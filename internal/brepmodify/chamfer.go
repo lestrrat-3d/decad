@@ -109,12 +109,9 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 		},
 		Sel: sel, Edges: edges, Blend: &blend, Asym: asym, CurveName: hooks.CurveName,
 		Loop: &capblend.Setback{Dc: dmm, DcDelta: dDelta, Ds: dmm, DsDelta: dDelta}, LoopKind: breprecord.BandChamfer}
-	if bp, ok := b.Payload.(breprecord.Payload); ok {
-		// Some selections need a whole-body chamfer instead of the usual edge route.
-		node, matched, err := breprecord.TryAllEdgeChamfer(ctx, env, b, bp, edges, dmm, dDelta, asym != nil)
-		if matched || err != nil {
-			return Result{Body: node}, err
-		}
+	// All twelve edges of a box, with or without through bores, take a whole-body chamfer instead of the edge routes.
+	if node, matched, err := breprecord.TryAllEdgeChamfer(ctx, env, b, edges, dmm, dDelta, asym != nil); matched || err != nil {
+		return Result{Body: node}, err
 	}
 	// A stacked shell's rounded cavity has no exact modify route; its faceted
 	// view takes the retained edge blend (brep-modify §2.1).
@@ -131,10 +128,6 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 			return retainedblend.Chamfer(ctx, env, view, fp, edges, dmm, dDelta, ref)
 		}); matched || err != nil {
 		return Result{Body: out}, err
-	}
-	// All twelve edges of a bare box take the same whole-body chamfer.
-	if node, matched, err := breprecord.TryBareBoxAllEdgeChamfer(ctx, env, b, edges, dmm, dDelta, asym != nil); matched || err != nil {
-		return Result{Body: node}, err
 	}
 	// As for Fillet: the retained edge blend on the faceted view of a
 	// stacked or slab-cut BRep (agent-docs/modify-design.md Part T T3).

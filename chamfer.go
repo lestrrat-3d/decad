@@ -132,7 +132,8 @@ import (
 //
 // All twelve straight edges of an exact axis-aligned box take
 // agent-docs/modify-design.md Part G §4.3b's simultaneous chamfer, with or
-// without a cross bore. Other partial cap selections outside §8.3.2 and
+// without circular bores through the box along one of its axes: the three
+// bevels at a corner meet in one point, and each bore stays as it was. Other partial cap selections outside §8.3.2 and
 // §8.3.3, and mixed cap/lateral selections, are SX4 (ErrUnsupported). A
 // setback across the cap that empties the cap contour is SX6 (ErrDegenerate), and bands whose
 // setbacks down the side reach the far end of the sweep are SX7

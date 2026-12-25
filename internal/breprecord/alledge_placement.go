@@ -15,7 +15,7 @@ type AxisMap struct {
 	sign   [3]int
 }
 
-// PlacedGeometry re-expresses the canonical box and through-y bore under an
+// PlacedGeometry re-expresses the canonical box and its bores under an
 // exact signed-axis isometry. Each published coordinate is compared with its
 // rational image, so the rebuilt corners still denote the rigid image of the
 // original body. Other rigid motions retain the bounded refusal in §4.3b.
@@ -43,10 +43,6 @@ func (p AllEdgeChamferPayload) PlacedGeometry() (AllEdgeChamferPayload, AxisMap,
 				fmt.Errorf(`%w: the all-edge chamfer needs a signed-axis placement`, decaderr.ErrUnsupported)
 		}
 	}
-	if p.Bored() && axisMap.source[1] != 1 {
-		return AllEdgeChamferPayload{}, AxisMap{},
-			fmt.Errorf(`%w: the placed all-edge chamfer bore must stay along y`, decaderr.ErrUnsupported)
-	}
 	translation := p.Xform.Translation()
 	shift := [3]float64{translation.X, translation.Y, translation.Z}
 	placed := p
@@ -66,22 +62,29 @@ func (p AllEdgeChamferPayload) PlacedGeometry() (AllEdgeChamferPayload, AxisMap,
 			placed.Box[axis][axisMap.sourceSide(axis, sourceSide)] = coordinate
 		}
 	}
-	center := p.Xform.Apply(r3.NewVec(p.Center[0], 0, p.Center[1]))
-	centerImage := [3]float64{center.X, center.Y, center.Z}
-	for _, axis := range []int{0, 2} {
-		if !p.Bored() {
-			break
+	// The bores turn with the box. A placed bore's two coordinates follow the
+	// placed bore axis in cyclic order, as AllEdgeBore states.
+	if p.Bored() {
+		for axis := range 3 {
+			if axisMap.source[axis] == p.BoreAxis {
+				placed.BoreAxis = axis
+			}
 		}
-		sourceAxis := axisMap.source[axis]
-		original := p.Center[0]
-		if sourceAxis == 2 {
-			original = p.Center[1]
+		placed.Bores = make([]AllEdgeBore, len(p.Bores))
+		for i, bore := range p.Bores {
+			image := p.Xform.Apply(p.BorePoint(0, bore.Center[0], bore.Center[1]))
+			coordinates := [3]float64{image.X, image.Y, image.Z}
+			placed.Bores[i].Radius = bore.Radius
+			for k := range 2 {
+				axis := (placed.BoreAxis + 1 + k) % 3
+				original := bore.Center[(axisMap.source[axis]-p.BoreAxis+2)%3]
+				if !finiteExactImage(coordinates[axis], float64(axisMap.sign[axis])*original, shift[axis]) {
+					return AllEdgeChamferPayload{}, AxisMap{},
+						fmt.Errorf(`%w: the placed all-edge chamfer bore center rounded`, decaderr.ErrUnsupported)
+				}
+				placed.Bores[i].Center[k] = coordinates[axis]
+			}
 		}
-		if !finiteExactImage(centerImage[axis], float64(axisMap.sign[axis])*original, shift[axis]) {
-			return AllEdgeChamferPayload{}, AxisMap{},
-				fmt.Errorf(`%w: the placed all-edge chamfer bore center rounded`, decaderr.ErrUnsupported)
-		}
-		placed.Center[axis/2] = centerImage[axis]
 	}
 	if !placed.AdmitBox() || !placed.ExactCoordinates() {
 		return AllEdgeChamferPayload{}, AxisMap{},

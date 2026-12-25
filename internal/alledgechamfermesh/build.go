@@ -25,8 +25,8 @@ import (
 )
 
 // Build tiles every planar face from its own exact corner vertices and chords
-// the unchanged circular bore once for its two cap holes and wall. The only
-// denoted-to-held volume difference is that bore's chord sliver plus the
+// each unchanged circular bore once for its two rims and its wall. The only
+// denoted-to-held volume difference is the bores' chord slivers plus the
 // certified station-position displacement. A record without a bore has
 // neither, and its mesh is the polyhedron of its exact corners. ctx and body
 // must be non-nil.
@@ -42,32 +42,8 @@ func Build(ctx context.Context, body *topo.Body, p breprecord.AllEdgeChamferPayl
 	p = geometry
 	faces := topobuild.Faces(body)
 	planes := 18
-	want := planes
-	if p.Bored() {
-		want++
-	}
-	if len(faces) != want {
-		return nil, fmt.Errorf(`%w: the all-edge chamfer has no 18 planes and its bore`, decaderr.ErrUnsupported)
-	}
-	var samples tessellation.ChordSamples[*topo.Face]
-	height := 0.0
-	if p.Bored() {
-		loop := sectionrecord.LoopRecord{Segments: []sectionrecord.CurveSegment{sectionrecord.CircleSeg{
-			Center: sectionrecord.Point2{U: p.Center[0], V: p.Center[1]},
-			Radius: units.Millimeters(p.Radius), CCW: true, TStart: 0, TEnd: 1,
-		}}}
-		heightMeasure := proofbound.BoundedSub(proofbound.ExactScalar(p.Box[1][1]),
-			proofbound.ExactScalar(p.Box[1][0]))
-		height = proofbound.AbsSumUpper(heightMeasure.Value, heightMeasure.Bound)
-		var err error
-		samples, err = tessellation.ChordLoop(ctx, loop, chord, height, freeform.NewFreeformWork(), nil, 0,
-			func(_ survey2d.SideWalk) (*topo.Face, error) { return faces[18], nil }, stationbound.ChordStationBound)
-		if err != nil {
-			return nil, err
-		}
-		if len(samples.Samples) < 3 {
-			return nil, fmt.Errorf(`%w: the bore has too few stations`, decaderr.ErrUnsupported)
-		}
+	if len(faces) != planes+len(p.Bores) {
+		return nil, fmt.Errorf(`%w: the all-edge chamfer has no 18 planes and its bores`, decaderr.ErrUnsupported)
 	}
 	mesh := new(topo.Mesh)
 	index := map[r3.Vec]int{}
@@ -82,16 +58,46 @@ func Build(ctx context.Context, body *topo.Body, p breprecord.AllEdgeChamferPayl
 		store = append(store, bound)
 		return len(mesh.Vertices) - 1
 	}
-	circle := [2][]int{make([]int, len(samples.Samples)), make([]int, len(samples.Samples))}
-	for side := range 2 {
-		for i, sample := range samples.Samples {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			v := r3.NewVec(sample.U, p.Box[1][side], sample.V)
-			circle[side][i] = add(v, proofbound.WalkEndBoundAllow(samples.BoundOf[i]))
+	// Each bore is chorded once; its stations serve both rims and the wall.
+	ends := p.Box[p.BoreAxis]
+	heightMeasure := proofbound.BoundedSub(proofbound.ExactScalar(ends[1]), proofbound.ExactScalar(ends[0]))
+	height := proofbound.AbsSumUpper(heightMeasure.Value, heightMeasure.Bound)
+	circles := make([][2][]int, len(p.Bores))
+	trim := map[*topo.Face]float64{}
+	var slack, slivers []float64
+	for i, bore := range p.Bores {
+		wall := faces[planes+i]
+		loop := sectionrecord.LoopRecord{Segments: []sectionrecord.CurveSegment{sectionrecord.CircleSeg{
+			Center: sectionrecord.Point2{U: bore.Center[0], V: bore.Center[1]},
+			Radius: units.Millimeters(bore.Radius), CCW: true, TStart: 0, TEnd: 1,
+		}}}
+		samples, err := tessellation.ChordLoop(ctx, loop, chord, height, freeform.NewFreeformWork(), nil, 0,
+			func(_ survey2d.SideWalk) (*topo.Face, error) { return wall, nil }, stationbound.ChordStationBound)
+		if err != nil {
+			return nil, err
 		}
+		if len(samples.Samples) < 3 {
+			return nil, fmt.Errorf(`%w: the bore has too few stations`, decaderr.ErrUnsupported)
+		}
+		for side := range 2 {
+			circles[i][side] = make([]int, len(samples.Samples))
+			for k, sample := range samples.Samples {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+				circles[i][side][k] = add(p.BorePoint(ends[side], sample.U, sample.V),
+					proofbound.WalkEndBoundAllow(samples.BoundOf[k]))
+			}
+		}
+		trim[wall] = samples.MaxSag
+		for side := range 2 {
+			pierced := faces[2*p.BoreAxis+side]
+			trim[pierced] = math.Max(trim[pierced], samples.MaxSag)
+		}
+		slack = append(slack, samples.WallSlack, proofbound.ProductUpper(2, samples.CapSlack))
+		slivers = append(slivers, proofbound.ProductUpper(height, samples.SegmentArea))
 	}
+	var pierced [2][][]int // each pierced face's outline and rims, as mesh vertices
 	for fi, face := range faces[:planes] {
 		plane, ok := face.Surface.(surfacegeom.Plane)
 		if !ok || len(face.Loops) == 0 {
@@ -108,12 +114,19 @@ func Build(ctx context.Context, body *topo.Body, p breprecord.AllEdgeChamferPayl
 			outer = append(outer, len(points)-1)
 		}
 		loops := [][]int{outer}
-		if p.Bored() && (fi == 2 || fi == 3) {
-			side := fi - 2
-			hole := make([]int, 0, len(circle[side]))
-			for _, meshIndex := range circle[side] {
-				v := mesh.Vertices[meshIndex]
-				local := plane.Frame.ToLocal(v)
+		if fi/2 == p.BoreAxis && fi < 6 {
+			pierced[fi%2] = append(pierced[fi%2], slices.Clone(meshIndices))
+			for i := range circles {
+				pierced[fi%2] = append(pierced[fi%2], circles[i][fi%2])
+			}
+		}
+		for i := range circles {
+			if fi/2 != p.BoreAxis || fi >= 6 {
+				break
+			}
+			hole := make([]int, 0, len(circles[i][fi%2]))
+			for _, meshIndex := range circles[i][fi%2] {
+				local := plane.Frame.ToLocal(mesh.Vertices[meshIndex])
 				points = append(points, sectionrecord.Point2{U: local.X, V: local.Y})
 				meshIndices = append(meshIndices, meshIndex)
 				hole = append(hole, len(points)-1)
@@ -131,12 +144,17 @@ func Build(ctx context.Context, body *topo.Body, p breprecord.AllEdgeChamferPayl
 			topobuild.AddTriangle(mesh, [3]int{meshIndices[tri[0]], meshIndices[tri[1]], meshIndices[tri[2]]}, face)
 		}
 	}
-	for i := range circle[0] {
-		j := (i + 1) % len(circle[0])
-		lo0, lo1 := circle[0][i], circle[0][j]
-		hi0, hi1 := circle[1][i], circle[1][j]
-		topobuild.AddTriangle(mesh, [3]int{lo0, lo1, hi0}, faces[18])
-		topobuild.AddTriangle(mesh, [3]int{lo1, hi1, hi0}, faces[18])
+	// The stations run counter-clockwise about the bore axis, so a wall
+	// triangle that steps along the axis before the next station faces the axis.
+	for b, circle := range circles {
+		wall := faces[planes+b]
+		for i := range circle[0] {
+			j := (i + 1) % len(circle[0])
+			lo0, lo1 := circle[0][i], circle[0][j]
+			hi0, hi1 := circle[1][i], circle[1][j]
+			topobuild.AddTriangle(mesh, [3]int{lo0, hi0, lo1}, wall)
+			topobuild.AddTriangle(mesh, [3]int{lo1, hi0, hi1}, wall)
+		}
 	}
 	if err := topobuild.RequireClosedMesh(mesh); err != nil {
 		return nil, err
@@ -149,14 +167,18 @@ func Build(ctx context.Context, body *topo.Body, p breprecord.AllEdgeChamferPayl
 		return nil, fmt.Errorf(`%w: the all-edge chamfer mesh has no positive enclosed volume`, decaderr.ErrUnsupported)
 	}
 	if verifyBoundary {
-		if err := loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), mesh.Vertices, mesh.Triangles); err != nil {
-			return nil, err
+		proven := p.Bored()
+		for side := 0; side < 2 && proven; side++ {
+			if proven, err = piercedFaceEmbedded(ctx, mesh, p, side, faces[2*p.BoreAxis+side], pierced[side]); err != nil {
+				return nil, err
+			}
 		}
-	}
-	trim := map[*topo.Face]float64{}
-	if p.Bored() {
-		trim = map[*topo.Face]float64{faces[2]: samples.MaxSag, faces[3]: samples.MaxSag,
-			faces[18]: samples.MaxSag}
+		// The exact 3D audit decides whatever the section proof does not, and words any refusal.
+		if !proven {
+			if err := loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), mesh.Vertices, mesh.Triangles); err != nil {
+				return nil, err
+			}
+		}
 	}
 	bounds, err := tessellation.FaceBounds(mesh.Triangles, mesh.Source, trim, nil, store, 0)
 	if err != nil {
@@ -169,19 +191,15 @@ func Build(ctx context.Context, body *topo.Body, p breprecord.AllEdgeChamferPayl
 	for i, tri := range mesh.Triangles {
 		topobuild.SetFaceBound(mesh, mesh.Source[i], max(store[tri[0]], store[tri[1]], store[tri[2]]))
 	}
-	mesh.AreaSlack = proofbound.AbsSumUpper(samples.WallSlack,
-		proofbound.ProductUpper(2, samples.CapSlack),
-		tessellation.StoreAreaAllow(mesh.Vertices, mesh.Triangles, store))
+	mesh.AreaSlack = proofbound.AbsSumUpper(append(slack,
+		tessellation.StoreAreaAllow(mesh.Vertices, mesh.Triangles, store))...)
 	if verifyAll {
 		storeMax, err := tessellation.StoreMax(store)
 		if err != nil {
 			return nil, err
 		}
-		terms := []float64{proofbound.SweptVolumeAllow(storeMax,
-			proofbound.PerturbedAreaUpper(mesh.Vertices, mesh.Triangles, storeMax))}
-		if p.Bored() {
-			terms = append([]float64{proofbound.ProductUpper(height, samples.SegmentArea)}, terms...)
-		}
+		terms := append(slivers, proofbound.SweptVolumeAllow(storeMax,
+			proofbound.PerturbedAreaUpper(mesh.Vertices, mesh.Triangles, storeMax)))
 		total, err := tessellation.SymDiff(terms)
 		if err != nil {
 			return nil, err

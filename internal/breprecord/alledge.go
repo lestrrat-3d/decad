@@ -24,20 +24,58 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// AllEdgeChamferPayload is the bounded box-with-one-cross-bore construction
-// in modify-general §4.3b, or the bare box when Radius is zero. The twelve
-// simultaneous cuts are half spaces; their three planes meet at
-// (d/2,d/2,d/2) at each original box corner.
+// AllEdgeChamferPayload is the bounded box construction in modify-general
+// §4.3b: a box, its twelve simultaneous edge cuts, and any number of circular
+// bores that run through it along one box axis. The cuts are half spaces;
+// their three planes meet at (d/2,d/2,d/2) at each original box corner.
 type AllEdgeChamferPayload struct {
-	Xform  r3.Transform
-	Box    [3][2]float64
-	Center [2]float64 // x and z of the through-y bore; zero without a bore
-	Radius float64    // zero for a box without a bore
-	D      float64
+	Xform    r3.Transform
+	Box      [3][2]float64
+	Bores    []AllEdgeBore // empty for a box without a bore
+	BoreAxis int           // the box axis every bore runs along
+	D        float64
 }
 
-// Bored reports whether the record carries the through-y bore.
-func (p AllEdgeChamferPayload) Bored() bool { return p.Radius != 0 }
+// AllEdgeBore is one circular through bore. Center holds its coordinates
+// along the two box axes that follow the bore axis in cyclic order.
+type AllEdgeBore struct {
+	Center [2]float64
+	Radius float64
+}
+
+// Bored reports whether the record carries a through bore.
+func (p AllEdgeChamferPayload) Bored() bool { return len(p.Bores) != 0 }
+
+// boreAxes returns the two box axes across the bores, in Center's order.
+func (p AllEdgeChamferPayload) boreAxes() (int, int) {
+	return (p.BoreAxis + 1) % 3, (p.BoreAxis + 2) % 3
+}
+
+// BorePoint places a point of the bores' cross plane at a coordinate along the bore axis.
+func (p AllEdgeChamferPayload) BorePoint(along, u, v float64) r3.Vec {
+	b, c := p.boreAxes()
+	var q [3]float64
+	q[p.BoreAxis], q[b], q[c] = along, u, v
+	return vec(q)
+}
+
+// BoresClear reports whether every bore lies strictly inside the two inset
+// faces it pierces, so that no bore meets a bevel.
+func (p AllEdgeChamferPayload) BoresClear() bool {
+	axes := [2]int{}
+	axes[0], axes[1] = p.boreAxes()
+	for _, bore := range p.Bores {
+		if !(bore.Radius > 0) {
+			return false
+		}
+		for k, axis := range axes {
+			if !(bore.Center[k]-bore.Radius > p.Box[axis][0]+p.D) || !(bore.Center[k]+bore.Radius < p.Box[axis][1]-p.D) {
+				return false
+			}
+		}
+	}
+	return true
+}
 
 // SurveyClass names the payload class a staged survey diagnostic reports
 // (internal/verifypublish), the name the evaluator has always published for it.
@@ -85,10 +123,12 @@ func (p AllEdgeChamferPayload) ExactCoordinates() bool {
 			return false
 		}
 	}
-	for _, center := range p.Center {
-		if !rationalSumEquals(center, p.Radius, center+p.Radius) ||
-			!rationalSumEquals(center, -p.Radius, center-p.Radius) {
-			return false
+	for _, bore := range p.Bores {
+		for _, center := range bore.Center {
+			if !rationalSumEquals(center, bore.Radius, center+bore.Radius) ||
+				!rationalSumEquals(center, -bore.Radius, center-bore.Radius) {
+				return false
+			}
 		}
 	}
 	return true
@@ -96,11 +136,6 @@ func (p AllEdgeChamferPayload) ExactCoordinates() bool {
 
 func rationalSumEquals(a, b, held float64) bool {
 	return proofarith.FloatRat(held).Cmp(new(big.Rat).Add(proofarith.FloatRat(a), proofarith.FloatRat(b))) == 0
-}
-
-func rationalMidpointEquals(interval [2]float64, held float64) bool {
-	sum := new(big.Rat).Add(proofarith.FloatRat(interval[0]), proofarith.FloatRat(interval[1]))
-	return new(big.Rat).Mul(proofarith.FloatRat(held), big.NewRat(2, 1)).Cmp(sum) == 0
 }
 
 // OuterBoxEdge reports whether e is a straight zero-bound edge running the
@@ -177,7 +212,6 @@ type allEdgePolygon struct {
 	normal r3.Vec
 	role   string
 	area   proofbound.BoundedScalar
-	hole   bool
 }
 
 func (p AllEdgeChamferPayload) polygons() []allEdgePolygon {
@@ -204,7 +238,7 @@ func (p AllEdgeChamferPayload) polygons() []allEdgePolygon {
 			area := proofbound.BoundedMul(
 				widthB, widthC)
 			out = append(out, allEdgePolygon{points: vecs(coords), normal: vec(n),
-				role: fmt.Sprintf("face(%d)", 2*axis+side), area: area, hole: axis == 1 && p.Bored()})
+				role: fmt.Sprintf("face(%d)", 2*axis+side), area: area})
 		}
 	}
 	sqrt2 := proofbound.BoundedSqrt(proofbound.ExactScalar(2))
@@ -327,11 +361,7 @@ func BuildAllEdgeChamfer(ctx context.Context, env topo.Env, p AllEdgeChamferPayl
 		faces = append(faces, face)
 	}
 	if geometry.Bored() {
-		bore, err := geometry.addBoreTopology(env.Alloc, body, ref, faces, vertex)
-		if err != nil {
-			return nil, err
-		}
-		faces = append(faces, bore)
+		faces = append(faces, geometry.addBoreTopology(env.Alloc, body, ref, faces, vertex)...)
 	}
 	if err := topobuild.AttachFaceLoops(ctx, faces); err != nil {
 		return nil, err
@@ -352,47 +382,51 @@ func BuildAllEdgeChamfer(ctx context.Context, env topo.Env, p AllEdgeChamferPayl
 	return body, nil
 }
 
+// addBoreTopology adds each bore's wall and its two rims. The rims cut one
+// disk each out of the two inset faces across the bore axis, faces[2*BoreAxis]
+// and its neighbour.
 func (p AllEdgeChamferPayload) addBoreTopology(alloc topo.Alloc, body *topo.Body, ref provenance.Producer,
-	faces []*topo.Face, vertex func(r3.Vec) *topo.Vertex) (*topo.Face, error) {
-	if len(faces) < 4 {
-		return nil, fmt.Errorf(`%w: the all-edge chamfer lacks its two bored faces`, decaderr.ErrUnsupported)
-	}
+	faces []*topo.Face, vertex func(r3.Vec) *topo.Vertex) []*topo.Face {
 	pi := stitchflux.PiScalar()
-	r := proofbound.ExactScalar(p.Radius)
-	disk := proofbound.BoundedMul(pi, proofbound.BoundedMul(r, r))
-	height := proofbound.BoundedSub(proofbound.ExactScalar(p.Box[1][1]), proofbound.ExactScalar(p.Box[1][0]))
-	wallArea := proofbound.BoundedMul(proofbound.BoundedMul(proofbound.ExactScalar(2), pi),
-		proofbound.BoundedMul(r, height))
-	bore := topobuild.NewFace(alloc, topo.Face{
-		Reversed:  true,
-		Area:      wallArea.Value,
-		AreaBound: wallArea.Bound,
-		Surface: surfacegeom.Cylinder{Origin: r3.NewVec(p.Center[0], p.Box[1][0], p.Center[1]),
-			Axis: r3.NewVec(0, 1, 0), Radius: units.Millimeters(p.Radius)},
-		Origins: []provenance.Ref{{Producer: ref, Role: "wall(6)"}},
-		Body:    body,
-	})
-	for side := range 2 {
-		face := faces[2+side]
-		area := proofbound.BoundedSub(proofbound.MeasuredScalar(face.Area, face.AreaBound), disk)
-		face.Area, face.AreaBound = area.Value, area.Bound
-		center := r3.NewVec(p.Center[0], p.Box[1][side], p.Center[1])
-		seam := vertex(center.Add(r3.NewVec(p.Radius, 0, 0)))
+	ends := p.Box[p.BoreAxis]
+	height := proofbound.BoundedSub(proofbound.ExactScalar(ends[1]), proofbound.ExactScalar(ends[0]))
+	axis := p.BorePoint(1, 0, 0)
+	walls := make([]*topo.Face, 0, len(p.Bores))
+	for i, bore := range p.Bores {
+		r := proofbound.ExactScalar(bore.Radius)
+		disk := proofbound.BoundedMul(pi, proofbound.BoundedMul(r, r))
 		circumference := proofbound.BoundedMul(proofbound.BoundedMul(proofbound.ExactScalar(2), pi), r)
-		edge := topobuild.NewEdge(alloc, topo.Edge{
-			Convex:       false,
-			Length:       circumference.Value,
-			LengthBound:  circumference.Bound,
-			CurveBounded: true,
-			Curve: surfacegeom.Circle3{Center: center, Axis: r3.NewVec(0, -1, 0),
-				Radius: units.Millimeters(p.Radius)},
-			Start: seam,
-			End:   seam,
+		wallArea := proofbound.BoundedMul(circumference, height)
+		wall := topobuild.NewFace(alloc, topo.Face{
+			Reversed:  true,
+			Area:      wallArea.Value,
+			AreaBound: wallArea.Bound,
+			Surface: surfacegeom.Cylinder{Origin: p.BorePoint(ends[0], bore.Center[0], bore.Center[1]),
+				Axis: axis, Radius: units.Millimeters(bore.Radius)},
+			Origins: []provenance.Ref{{Producer: ref, Role: fmt.Sprintf("wall(%d)", 6+i)}},
+			Body:    body,
 		})
-		face.Loops = append(face.Loops, topobuild.NewLoop(alloc, topo.Loop{CoEdges: []topo.CoEdge{{Edge: edge, Forward: side == 1}}}))
-		bore.Loops = append(bore.Loops, topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{{Edge: edge, Forward: side == 0}}}))
+		for side := range 2 {
+			face := faces[2*p.BoreAxis+side]
+			area := proofbound.BoundedSub(proofbound.MeasuredScalar(face.Area, face.AreaBound), disk)
+			face.Area, face.AreaBound = area.Value, area.Bound
+			center := p.BorePoint(ends[side], bore.Center[0], bore.Center[1])
+			seam := vertex(p.BorePoint(ends[side], bore.Center[0]+bore.Radius, bore.Center[1]))
+			edge := topobuild.NewEdge(alloc, topo.Edge{
+				Convex:       false,
+				Length:       circumference.Value,
+				LengthBound:  circumference.Bound,
+				CurveBounded: true,
+				Curve:        surfacegeom.Circle3{Center: center, Axis: axis.Scale(-1), Radius: units.Millimeters(bore.Radius)},
+				Start:        seam,
+				End:          seam,
+			})
+			face.Loops = append(face.Loops, topobuild.NewLoop(alloc, topo.Loop{CoEdges: []topo.CoEdge{{Edge: edge, Forward: side == 1}}}))
+			wall.Loops = append(wall.Loops, topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{{Edge: edge, Forward: side == 0}}}))
+		}
+		walls = append(walls, wall)
 	}
-	return bore, nil
+	return walls
 }
 
 func (p AllEdgeChamferPayload) measure(body *topo.Body, polygons []allEdgePolygon) error {
@@ -400,10 +434,39 @@ func (p AllEdgeChamferPayload) measure(body *topo.Body, polygons []allEdgePolygo
 	ly := proofbound.BoundedSub(proofbound.ExactScalar(p.Box[1][1]), proofbound.ExactScalar(p.Box[1][0]))
 	lz := proofbound.BoundedSub(proofbound.ExactScalar(p.Box[2][1]), proofbound.ExactScalar(p.Box[2][0]))
 	d := proofbound.ExactScalar(p.D)
-	r := proofbound.ExactScalar(p.Radius)
 	pi := stitchflux.PiScalar()
 	box := proofbound.BoundedMul(proofbound.BoundedMul(lx, ly), lz)
-	bore := proofbound.BoundedMul(proofbound.BoundedMul(pi, proofbound.BoundedMul(r, r)), ly)
+	// Each bore removes a cylinder through the whole box and adds its wall in
+	// place of two disks. offset sums each cylinder's first moment about the
+	// box midpoint along the two axes across the bores.
+	length := [3]proofbound.BoundedScalar{lx, ly, lz}[p.BoreAxis]
+	across := [2]int{}
+	across[0], across[1] = p.boreAxes()
+	var midpoint [3]proofbound.BoundedScalar
+	for axis := range 3 {
+		midpoint[axis] = proofbound.BoundedMul(proofbound.ExactScalar(0.5),
+			proofbound.BoundedAdd(proofbound.ExactScalar(p.Box[axis][0]), proofbound.ExactScalar(p.Box[axis][1])))
+	}
+	bore, disks, wall := proofbound.ExactScalar(0), proofbound.ExactScalar(0), proofbound.ExactScalar(0)
+	offset := [2]proofbound.BoundedScalar{proofbound.ExactScalar(0), proofbound.ExactScalar(0)}
+	offCenter := false
+	for _, b := range p.Bores {
+		r := proofbound.ExactScalar(b.Radius)
+		disk := proofbound.BoundedMul(pi, proofbound.BoundedMul(r, r))
+		cylinder := proofbound.BoundedMul(disk, length)
+		bore = proofbound.BoundedAdd(bore, cylinder)
+		disks = proofbound.BoundedAdd(disks, proofbound.BoundedMul(proofbound.ExactScalar(2), disk))
+		wall = proofbound.BoundedAdd(wall, proofbound.BoundedMul(proofbound.ExactScalar(2),
+			proofbound.BoundedMul(pi, proofbound.BoundedMul(r, length))))
+		for k, axis := range across {
+			arm := proofbound.BoundedSub(proofbound.ExactScalar(b.Center[k]), midpoint[axis])
+			if arm.Value == 0 && arm.Bound == 0 {
+				continue
+			}
+			offCenter = true
+			offset[k] = proofbound.BoundedAdd(offset[k], proofbound.BoundedMul(cylinder, arm))
+		}
+	}
 	d2 := proofbound.BoundedMul(d, d)
 	removed := proofbound.BoundedSub(
 		proofbound.BoundedMul(proofbound.ExactScalar(2),
@@ -419,26 +482,20 @@ func (p AllEdgeChamferPayload) measure(body *topo.Body, polygons []allEdgePolygo
 	for _, poly := range polygons {
 		area = proofbound.BoundedAdd(area, poly.area)
 	}
-	disks := proofbound.BoundedMul(proofbound.ExactScalar(2),
-		proofbound.BoundedMul(pi, proofbound.BoundedMul(r, r)))
-	wall := proofbound.BoundedMul(proofbound.ExactScalar(2),
-		proofbound.BoundedMul(pi, proofbound.BoundedMul(r, ly)))
 	area = proofbound.BoundedAdd(proofbound.BoundedSub(area, disks), wall)
 	body.Area = measurement.Measurement{Value: units.SquareMillimeters(area.Value), Bound: units.SquareMillimeters(area.Bound),
 		Exactness: measurement.ExactnessOf(area.Bound)}
-	// The admitted bore is centered in x and z and traverses the full y range.
-	// The twelve edge wedges are symmetric about all three box midplanes.
-	if p.Bored() && (!rationalMidpointEquals(p.Box[0], p.Center[0]) ||
-		!rationalMidpointEquals(p.Box[2], p.Center[1])) {
-		return fmt.Errorf(`%w: the all-edge chamfer requires a centered bore`, decaderr.ErrUnsupported)
+	// The twelve edge wedges are symmetric about all three box midplanes, so
+	// the chamfered box without its bores has its centroid at the midpoint m
+	// and the body's is m - offset/volume. A bore on a midplane has a zero arm
+	// there and moves nothing along that axis.
+	if offCenter {
+		for k, axis := range across {
+			midpoint[axis] = proofbound.BoundedSub(midpoint[axis], proofbound.BoundedDiv(offset[k], volume))
+		}
 	}
-	var midpoint [3]proofbound.BoundedScalar
-	centroidBound := 0.0
-	for axis := range 3 {
-		midpoint[axis] = proofbound.BoundedMul(proofbound.ExactScalar(0.5),
-			proofbound.BoundedAdd(proofbound.ExactScalar(p.Box[axis][0]), proofbound.ExactScalar(p.Box[axis][1])))
-		centroidBound = math.Max(centroidBound, midpoint[axis].Bound)
-	}
+	// The sum of the three component bounds is at or above the distance they allow.
+	centroidBound := proofbound.AbsSumUpper(midpoint[0].Bound, midpoint[1].Bound, midpoint[2].Bound)
 	centroid := r3.NewVec(midpoint[0].Value, midpoint[1].Value, midpoint[2].Value)
 	body.Centroid = measurement.VecMeasurement{Value: centroid, Bound: units.Millimeters(centroidBound),
 		Exactness: measurement.ExactnessOf(centroidBound)}

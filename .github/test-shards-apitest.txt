@@ -3795,3 +3795,7 @@
 15	0.65	TestCoilCutBoundsEndCorners
 15	0.05	TestTessellateFarSlenderCylinder
 15	1.24	TestExactCopyStatesItsSourcesVolume
+15	0.01	TestChamferAllEdgesOfHoledBox
+15	0.01	TestChamferAllEdgesOfHoledBoxMeshes
+15	0.01	TestChamferAllEdgesOfHoledBoxRefusesAHoleAtABevel
+15	0.01	TestChamferAllEdgesOfHoledBoxStaysPlaced

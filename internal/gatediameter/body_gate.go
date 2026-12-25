@@ -264,6 +264,13 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 	if payload, ok := body.Payload.(breprecord.Payload); ok {
 		return handledGate(brepGateDiameter(ctx, body, payload))
 	}
+	if _, ok := body.Payload.(breprecord.AllEdgeChamferPayload); ok {
+		// Every vertex is a corner of the placed record with a zero bound
+		// (breprecord.BuildAllEdgeChamfer builds only what ExactCoordinates
+		// admits), so two of them are two points of the body and their
+		// distance, rounded down, is at or below its diameter.
+		return handledGate(chainVertexGateDiameter(ctx, body, 0))
+	}
 	if _, ok := body.Payload.(patchchain.Payload); ok {
 		// A patch has no exact carrier model of its own (it is a single flat
 		// face, not a prism or a revolve), and no witness set gatewitness.Prism
