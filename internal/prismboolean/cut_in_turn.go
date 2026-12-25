@@ -6,15 +6,17 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
 // CutInTurn cuts target by each tool in order and builds only the last result
 // (agent-docs/prism-boolean-design.md Part G §3 "Cut by tools in turn"). Each
-// step is the section cut a pair of prisms takes (Try) on the record of the step
+// step is the section cut that a pair takes (cutRecord) on the record of the step
 // before, so the record built is the one that a chain of pair cuts ends with. It
-// admits plain solid prisms: for a Cut of two of them booleandispatch.Analytic
-// takes no route before Try. env names the producer of the last cut.
+// admits a plain solid prism or a stack as target, and plain solid prisms as
+// tools: for a Cut of these booleandispatch.Analytic takes no route before Try.
+// env names the producer of the last cut.
 //
 // matched=false with a nil error is a silent miss: an operand is not admitted, or
 // a step or the build misses or refuses. The caller then cuts pair by pair, which
@@ -22,8 +24,16 @@ import (
 // The result's planar faces inherit the roles of target and tools, and none of a
 // step between.
 func CutInTurn(ctx context.Context, env topo.Env, target *topo.Body, tools []*topo.Body) (*topo.Body, bool, error) {
-	section, ok := plainPrism(target)
-	if !ok {
+	var section topo.Payload
+	if stack, ok := target.Payload.(stackedrecord.Payload); ok {
+		// A displaced lining or a closed shell stays with the chain: Build reads more than the slabs of such a stack.
+		if stack.RepeatInsetLocal != 0 || stack.ClosedShell {
+			return nil, false, nil
+		}
+		section = stack
+	} else if prism, ok := plainPrism(target); ok {
+		section = prism
+	} else {
 		return nil, false, nil
 	}
 	for _, tool := range tools {
@@ -31,8 +41,8 @@ func CutInTurn(ctx context.Context, env topo.Env, target *topo.Body, tools []*to
 		if !ok {
 			return nil, false, nil
 		}
-		next, ok, err := Try(ctx, meshbool.OpCut, section, cutter)
-		if err != nil || !ok || next.Carriers != nil {
+		next, ok, err := cutRecord(ctx, section, cutter)
+		if err != nil || !ok {
 			return nil, false, ctx.Err()
 		}
 		section = next
@@ -48,6 +58,29 @@ func CutInTurn(ctx context.Context, env topo.Env, target *topo.Body, tools []*to
 		return nil, false, err
 	}
 	return body, true, ctx.Err()
+}
+
+// cutRecord is the record booleandispatch.Analytic builds for a Cut of section, a prism or a stack, by tool. It tries
+// the routes in that order. A pair whose first route gives any other record is a miss.
+func cutRecord(ctx context.Context, section topo.Payload, tool prismrecord.Payload) (topo.Payload, bool, error) {
+	if _, ok := section.(stackedrecord.Payload); ok {
+		if next, ok, err := TryStackedThroughCut(ctx, section, tool); ok || err != nil {
+			return next, ok, err
+		}
+		return stackedStep(TryStackedBlindCut(ctx, section, tool))
+	}
+	if next, ok, err := Try(ctx, meshbool.OpCut, section, tool); ok || err != nil {
+		return next, ok && next.Carriers == nil, err
+	}
+	if _, ok, err := TryCrossingBlindCut(ctx, section, tool); ok || err != nil {
+		return nil, false, err
+	}
+	return stackedStep(TryBlindStackedCut(ctx, section, tool))
+}
+
+// stackedStep states a stacked route's answer as cutRecord's.
+func stackedStep(next stackedrecord.Payload, ok bool, err error) (topo.Payload, bool, error) {
+	return next, ok, err
 }
 
 // plainPrism is body's record when it is a solid prism with neither an inset nor

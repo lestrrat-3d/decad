@@ -2570,13 +2570,18 @@ before. A stack of one outer outline always does, and stays a stack.
 ##### Cut by tools in turn
 
 A `combineTools` cut that does not merge its tools first tries
-`prismboolean.CutInTurn`. It runs the pair cut of two prisms (§3) on records: the
-section one tool leaves is the target of the next, and only the last one is
-built. So `n` holes cost `n` section cuts and one solid, and the solid is the one
-a chain of pair cuts ends with, under the same producer number. It admits a
-target and tools that are plain solid prisms, with neither an inset nor a carrier
-record. A miss or a refusal at any step, or of the build, leaves the whole
-feature to the chain of pair cuts, whose result or error the caller gets. Planar
+`prismboolean.CutInTurn`. It runs the pair cuts (§3) on records: the section one
+tool leaves is the target of the next, and only the last one is built. So `n`
+holes cost `n` section cuts and one solid, and the solid is the one a chain of
+pair cuts ends with, under the same producer number. The target is a plain solid
+prism, with neither an inset nor a carrier record, or a stack that is neither a
+closed shell nor a displaced lining. The tools are plain solid prisms, through or
+blind. A step tries the routes of `booleandispatch.Analytic` in their order
+(`cutRecord`): the first blind tool turns a prism into a stack, and the
+later ones cut that stack's slabs. A step whose route gives a BRep, such as a
+pocket across a through hole (A7) or opposed pockets that overlap (A8), is a
+miss. A miss or a refusal at any step, or of the build, leaves the whole feature
+to the chain of pair cuts, whose result or error the caller gets. Planar
 faces inherit the roles of the target and the tools (§11). The chain also adds
 those of the solids between, which no caller ever holds.
 
