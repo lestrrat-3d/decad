@@ -571,8 +571,9 @@ its own, so it takes them all. Volume needs no such term: §6 composes it withou
 **Work.** An edge is halved at most 14 times and read in at most 200 parts, and a second reading takes at most 20 planes and
 4,000 cells. `maxAlongWork` bounds the search for the edges of one operation, the rebuilding of its operands with their patches
 for the first read, and each pass that raises facet bounds or looks for near edges. `maxReadWork` bounds the reading of all
-edges one read asks for, and `maxCreaseWork` that of one of them. What an edge takes does not depend on the others, and a read
-past the total is refused as a whole, so its answer depends on their sum and not on their order. An edge read before counts
+edges one read asks for. What an edge takes does not depend on the others, and a read past the total is refused as a whole, so
+its answer depends on their sum and not on their order. An edge has no limit of its own: one costly edge must not refuse a
+read that the total still holds. An edge read before counts
 again (`AlongRead.work`). An edge without a bound is
 remembered (`AlongRead.refused`), and a later read that wants it answers at once. A reader that drops all its
 patches over a loose one (`topo.WithoutLoose`) has a read of some edges end at the first loose bound. A read of the whole
