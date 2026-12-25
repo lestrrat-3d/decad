@@ -12,8 +12,10 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// PrismStationWitnesses lifts the stations SectionStations lists on pp's
-// walls to both z0 and z1. allow is
+// PrismStationWitnesses lifts the stations SectionStations lists on the walls
+// of pp's outer loop to both z0 and z1. Every hole lies inside the outer loop,
+// so a farthest pair of the section never needs one, and leaving points out
+// only lowers a lower bound. allow is
 // the widest proven distance from a held point to the point of pp's recorded
 // walls it stands for: the station's own gap carried through the frame and
 // placement by Payload.PointBoundWith, together with the lift's own rounding.
@@ -31,7 +33,7 @@ func PrismStationWitnesses(budget *proofbound.WorkBudget, pp prismrecord.Payload
 // placement never enters the memo's key; the lift is read fresh every time.
 func PrismStationWitnessesMemo(budget *proofbound.WorkBudget, pp prismrecord.Payload, work *freeform.FreeformWork,
 	memo *StationMemo) ([]r3.Vec, float64, bool, error) {
-	stations, ok, err := memo.SectionStations(budget, append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...), work)
+	stations, ok, err := memo.SectionStations(budget, []sectionrecord.LoopRecord{pp.Profile.Outer}, work)
 	if err != nil || !ok {
 		return nil, 0, false, err
 	}

@@ -585,7 +585,7 @@ mid-height and `th0` at `z0`; with the arc's end vertex that is three
 angles. An arc closed by its chord is worst at a 240° sweep, where those
 three angles sit `2R·sin(120°)` apart against the wall's own diameter `2R`,
 a factor of `2/√3`. `diameter.PrismStationWitnesses` (`internal/diameter/prism.go`) places points
-on every wall at both `z0` and `z1`: each line wall's two walk ends, and on
+on every wall of the outer loop at both `z0` and `z1`: each line wall's two walk ends, and on
 each circular wall the points at evenly spaced fractions of its recorded
 parameter range, at most 15° apart, plus the points opposite its start and
 its end when it sweeps past 180°. Each station is a point the record denotes,
@@ -598,7 +598,10 @@ denotes. The stations never join `CFace.Wit`, which the clearance search
 reads. A wall that sweeps past 180° reads its own diameter up to rounding and
 that allowance, and every point of a wall of radius `R` lies within
 `2R·sin(3.75°)` of a station, so a farthest pair between two walls is missed
-by at most that much at each end.
+by at most that much at each end. A hole lies inside the outer loop, so its
+walls hold no end of a farthest pair and are not read. A solid brep skips a
+circular wall with its material outside the circle for the same reason
+(`gatediameter.concaveWall`).
 
 **Every `revolvePayload` reads its meridian stations swept to two or three
 angles**, solid or sheet, with or without a section displacement. Two points on circles of radii `r1` and `r2` about the axis, `dz`
