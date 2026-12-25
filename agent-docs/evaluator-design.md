@@ -2119,9 +2119,11 @@ zero in the mesh pass (`internal/meshbool/facet_cover.go`).
 - **Scope.** The unmetered mesh pass and the gate's broad gather search covers.
   The replayed and budgeted passes search bounding boxes, so their charges are
   the ones their budgets were sized for.
-- **Work.** The index build, each search and the gather's loops poll the
-  context. Two callers that find no index both build one, so neither waits on
-  the other. One index per prepared tessellation then serves both passes.
+- **Work.** The index build, each search, the ordering of what it finds and
+  the gather's loops poll the context. Two callers that find no cover index
+  both build one, so neither waits on the other, and one index per prepared
+  tessellation then serves both passes. A gate's box tree and its table of
+  gathered facets belong to that gate alone, and a cancelled gather drops them.
 
 ### Mass from the operands
 

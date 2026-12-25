@@ -3,7 +3,6 @@ package meshbool
 import (
 	"context"
 	"math"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
@@ -190,6 +189,7 @@ type facetCoverScan struct {
 	// seen holds, for each facet the last search reached, that search's epoch.
 	seen  []int32
 	epoch int32
+	order []int
 }
 
 func newFacetCoverScan(index *facetCoverIndex) *facetCoverScan {
@@ -236,17 +236,14 @@ func (s *facetCoverScan) reach(c [3]r3.Vec, box [2]r3.Vec, slack float64, poll f
 func (s *facetCoverScan) reached(j int) bool { return s.seen[j] == s.epoch }
 
 // appendNear appends to dst, in ascending order and once each, the facets a
-// search of c reaches (reach), and returns dst.
+// search of c reaches (reach), and returns dst. The ordering polls as the
+// search does.
 func (s *facetCoverScan) appendNear(dst []int, c [3]r3.Vec, box [2]r3.Vec, slack float64, poll func() error) ([]int, error) {
 	first := len(dst)
 	if err := s.reach(c, box, slack, poll, func(j int) { dst = append(dst, j) }); err != nil {
 		return dst, err
 	}
-	if poll != nil {
-		if err := poll(); err != nil {
-			return dst, err
-		}
-	}
-	slices.Sort(dst[first:])
-	return dst, nil
+	var err error
+	s.order, err = sortPolled(dst[first:], s.order, poll)
+	return dst, err
 }
