@@ -458,17 +458,29 @@ const maxCreaseHalves = 14
 // of the halves cover the window of the whole, so the larger of their bounds serves.
 func creaseBound(pair [2]*cornerMesh, ask creaseAsk) float64 {
 	s, around, guess := ask.s, ask.radius, ask.guess
-	e := math.Inf(1)
-	if sharesSheet(pair, s, around) {
-		// A body states its coarsest facet bound in any case, so to read below that gains nothing.
-		goal := max(closeBound*thickness(pair, s, around), slices.Max(pair[0].bm.FacetBound), slices.Max(pair[1].bm.FacetBound))
-		r := creaseReader{pair: pair, around: around, guess: guess, parts: maxCreaseParts, goal: goal, many: ask.many}
-		if e = r.part(s, 0); e <= max(goal, 4*thickness(pair, s, around)) {
+	least, e := around+min(guess, 0.001*pair[0].bm.diagonal()), math.Inf(1)
+	ordinary := func() float64 {
+		r := creaseReader{pair: pair, around: around, guess: guess, parts: maxCreaseParts, least: least}
+		return r.part(s, 0)
+	}
+	if !sharesSheet(pair, s, around) {
+		return ordinary()
+	}
+	// The body states the bound of the corner that led here, and its coarsest facet bound, in any case. To read below them
+	// gains nothing.
+	thick := thickness(pair, s, around)
+	goal := max(closeBound*thick, slices.Max(pair[0].bm.FacetBound), slices.Max(pair[1].bm.FacetBound))
+	first := guess > goal
+	if first {
+		if e = ordinary(); e <= guess {
 			return e
 		}
 	}
-	r := creaseReader{pair: pair, around: around, guess: guess, parts: maxCreaseParts}
-	return min(e, r.part(s, 0))
+	r := creaseReader{pair: pair, around: around, guess: guess, parts: maxCreaseParts, least: least / 4, goal: goal, many: ask.many}
+	if e = min(e, r.part(s, 0)); first || e <= max(goal, 4*thick) {
+		return e
+	}
+	return min(e, ordinary())
 }
 
 // maxCellLength is how many window widths long a segment may be for cellBound to read it before its halves.
@@ -489,7 +501,8 @@ const maxCreaseParts = 200
 type creaseReader struct {
 	pair          [2]*cornerMesh
 	around, guess float64
-	parts         int // how many more it may read
+	parts         int     // how many more it may read
+	least         float64 // no shorter part is halved
 	// goal, where it is not 0, asks for a bound near the facets' own: two meshes hold one curved face there, and
 	// segmentBound charges the coarser one more than once. many is creaseAsk.many.
 	goal float64
@@ -512,11 +525,7 @@ func (r *creaseReader) part(s [2]r3.Vec, depth int) float64 {
 	}
 	r.parts--
 	length := s[1].Sub(s[0]).Len()
-	least := around + min(r.guess, 0.001*pair[0].bm.diagonal())
-	if r.goal > 0 {
-		least /= 4
-	}
-	last := r.parts <= 0 || depth == maxCreaseHalves || length <= least
+	last := r.parts <= 0 || depth == maxCreaseHalves || length <= r.least
 	if r.goal > 0 {
 		return r.near(s, depth, last)
 	}

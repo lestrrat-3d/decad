@@ -508,7 +508,8 @@ and what a move into both shows, are the same.
 
 **Closer reading** (`coverBound`, `creaseReader.near`). Where both operands hold one curved face, the first reading charges the
 coarser mesh more than once. `sharesSheet` picks such edges by comparing facet planes. They are read down to `closeBound` times
-the coarsest facet bound near them, or to the coarsest one of the operands, which the result states anyway. All this decides
+the coarsest facet bound near them, or to the coarsest one of the operands, which the result states anyway. Where the corner
+that led to the edge states more than that, the first reading serves if it stays within the corner's bound. All this decides
 only how much is tried: the bound is the smallest that any reading gives, and each reading holds alone. The second reading
 costs the most, so an operation with more than `maxCellEdges` edges does without it here, and uses the first one only in the
 first `closeParts` parts of an edge.
