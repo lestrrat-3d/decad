@@ -149,9 +149,14 @@ func BuildThreeCircles(ctx context.Context, profiles [3]momentinput.Profile,
 	}
 	q2 := div(radii[2], radii[0])
 	b := sub(q2, rint(1))
-	verts, tris, sources, _, err := buildMesh(ctx, points, planes[0].Origin, h, rint(0), b, 2)
+	levels, _ := readLevels(planes[:]) // exactly equal, as required above
+	var rounding stationRounding
+	verts, tris, sources, _, err := buildMesh(ctx, points, planes[0].Origin, levels, rint(0), b, 2, &rounding)
 	if err != nil {
 		return Build{}, err
+	}
+	if rounding.gap != nil { // the nesting proof below reads the exact polygons
+		return Build{}, errInexactStation
 	}
 	for i, source := range sources {
 		if source < circleSides {

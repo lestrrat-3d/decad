@@ -2087,6 +2087,9 @@
 9	0.70	TestLoftPieceOfAChamferRefusesItsFaces
 9	skip	TestLoftSameKindCircleAgainstCircleAdmitted
 9	0.50	TestLoftSectionsCircularFitOffCenter
+9	3.00	TestLoftSectionsCornersKeepTheirOwnPaths
+9	3.00	TestLoftSectionsOfDecimalRectangles
+9	0.10	TestLoftSectionsRefuseASectionThatFolds
 9	0.01	TestLoftSectionsSixIndependentRectanglesHoldEverySection
 9	0.20	TestLoftSectionsVaryingCirclesRefuseOtherShapes
 9	0.01	TestLookupThreadReadsUnifiedNumberedSizes

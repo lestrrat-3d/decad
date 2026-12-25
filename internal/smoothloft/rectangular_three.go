@@ -139,12 +139,12 @@ func buildThreeRectangles(ctx context.Context, sections [3]rectangularSection,
 				decaderr.ErrUnsupported)
 		}
 	}
-	z0, z1, z2 := rf(planes[0].Origin.Z), rf(planes[1].Origin.Z), rf(planes[2].Origin.Z)
-	if z0.Cmp(z1) >= 0 || z1.Cmp(z2) >= 0 || mul(rint(2), z1).Cmp(add(z0, z2)) != 0 {
+	levels, ok := readLevels(planes[:])
+	if !ok {
 		return Build{}, fmt.Errorf("%w: rectangular loft planes need ascending, equally spaced Z levels",
 			decaderr.ErrUnsupported)
 	}
-	height := sub(z2, z0)
+	height := levels.height()
 	var widths, heights [3]*big.Rat
 	for i, section := range sections {
 		widths[i], heights[i] = section.width, section.height
@@ -169,8 +169,9 @@ func buildThreeRectangles(ctx context.Context, sections [3]rectangularSection,
 		return Build{}, fmt.Errorf("%w: rectangular loft exceeds its 0.05 mm bound within 128 bands",
 			decaderr.ErrUnsupported)
 	}
+	var rounding stationRounding
 	vertices, triangles, sources, err := rectangularMesh(ctx, sections[0].points, planes[0].Origin,
-		height, w, h, bands)
+		levels, w, h, bands, &rounding)
 	if err != nil {
 		return Build{}, err
 	}
@@ -187,10 +188,17 @@ func buildThreeRectangles(ctx context.Context, sections [3]rectangularSection,
 		mul(add(height, w.slopeMaximum), meanHeightGap),
 		mul(h.maximum, meanWidthSlopeGap))))
 	diameter := add(mul(rint(2), add(w.maximum, h.maximum)), height)
+	delta, volumeGap, areaGap, diameter = rounding.charge(len(triangles), delta, volumeGap, areaGap, diameter)
 	result := Build{Vertices: vertices, Triangles: triangles, Sources: sources, EdgeCount: 4,
 		MeshBound: proofbound.RatFloatUp(delta), VolSymDiff: proofbound.RatFloatUp(volumeGap),
-		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter),
-		RectangularSection: threeRectangularSection(planes[0].Origin, planes[2].Origin, w, h)}
+		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter)}
+	if levels.equal {
+		result.RectangularSection = threeRectangularSection(planes[0].Origin, planes[2].Origin, w, h)
+	}
+	if rounding.gap != nil {
+		// Rounded wall quads are no longer flat, so the shell's embedding is no part of the construction.
+		result.Held = heldAudit(vertices, triangles)
+	}
 	for _, value := range [...]float64{result.MeshBound, result.VolSymDiff, result.AreaSlack, result.Diameter} {
 		if math.IsNaN(value) || math.IsInf(value, 0) {
 			return Build{}, fmt.Errorf("%w: rectangular loft proof exceeds float64", decaderr.ErrUnsupported)
@@ -203,8 +211,8 @@ type rectangularStationDimension interface {
 	at(*big.Rat) *big.Rat
 }
 
-func rectangularMesh(ctx context.Context, points []sectionrecord.Point2, origin r3.Vec, height *big.Rat,
-	w, h rectangularStationDimension, bands int) ([]r3.Vec, [][3]int, []int, error) {
+func rectangularMesh(ctx context.Context, points []sectionrecord.Point2, origin r3.Vec, levels sectionLevels,
+	w, h rectangularStationDimension, bands int, rounding *stationRounding) ([]r3.Vec, [][3]int, []int, error) {
 	vertices := make([]r3.Vec, (bands+1)*len(points))
 	for i := range bands + 1 {
 		if err := ctx.Err(); err != nil {
@@ -212,7 +220,7 @@ func rectangularMesh(ctx context.Context, points []sectionrecord.Point2, origin 
 		}
 		t := div(rint(int64(i)), rint(int64(bands)))
 		width, halfHeight := w.at(t), h.at(t)
-		z, err := exactFloat(add(rf(origin.Z), mul(height, t)))
+		z, err := rounding.hold(levels.level(t))
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -224,11 +232,11 @@ func rectangularMesh(ctx context.Context, points []sectionrecord.Point2, origin 
 			if point.V < 0 {
 				y = new(big.Rat).Neg(y)
 			}
-			xf, err := exactFloat(add(rf(origin.X), x))
+			xf, err := rounding.hold(add(rf(origin.X), x))
 			if err != nil {
 				return nil, nil, nil, err
 			}
-			yf, err := exactFloat(add(rf(origin.Y), y))
+			yf, err := rounding.hold(add(rf(origin.Y), y))
 			if err != nil {
 				return nil, nil, nil, err
 			}

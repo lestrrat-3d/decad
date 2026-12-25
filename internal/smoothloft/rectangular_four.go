@@ -66,19 +66,12 @@ func buildFourRectangles(ctx context.Context, sections [4]rectangularSection,
 				decaderr.ErrUnsupported)
 		}
 	}
-	z0 := rf(planes[0].Origin.Z)
-	step := sub(rf(planes[1].Origin.Z), z0)
-	if step.Sign() <= 0 {
+	levels, ok := readLevels(planes[:])
+	if !ok {
 		return Build{}, fmt.Errorf("%w: rectangular loft planes need ascending, equally spaced Z levels",
 			decaderr.ErrUnsupported)
 	}
-	for i := 2; i < len(planes); i++ {
-		if rf(planes[i].Origin.Z).Cmp(add(z0, mul(rint(int64(i)), step))) != 0 {
-			return Build{}, fmt.Errorf("%w: rectangular loft planes need ascending, equally spaced Z levels",
-				decaderr.ErrUnsupported)
-		}
-	}
-	height := mul(rint(3), step)
+	height := levels.height()
 	var widths, depths [4]*big.Rat
 	for i, section := range sections {
 		widths[i], depths[i] = section.width, section.height
@@ -94,7 +87,11 @@ func buildFourRectangles(ctx context.Context, sections [4]rectangularSection,
 	curvature := add(w.curvatureUpper, h.curvatureUpper)
 	var bands int
 	var delta *big.Rat
-	for bands = 16; bands <= 128; bands *= 2 {
+	coarsest := 16
+	if !levels.equal {
+		coarsest = 24 // the height turns at the drawn levels, which lie at thirds, so rings must stand there
+	}
+	for bands = coarsest; bands <= 128; bands *= 2 {
 		delta = div(curvature, rint(int64(8*bands*bands)))
 		if delta.Cmp(big.NewRat(1, 20)) <= 0 {
 			break
@@ -104,8 +101,9 @@ func buildFourRectangles(ctx context.Context, sections [4]rectangularSection,
 		return Build{}, fmt.Errorf("%w: four rectangular sections exceed the 0.05 mm mesh bound",
 			decaderr.ErrUnsupported)
 	}
+	var rounding stationRounding
 	vertices, triangles, sources, err := rectangularMesh(ctx, sections[0].points, planes[0].Origin,
-		height, w, h, bands)
+		levels, w, h, bands, &rounding)
 	if err != nil {
 		return Build{}, err
 	}
@@ -124,10 +122,17 @@ func buildFourRectangles(ctx context.Context, sections [4]rectangularSection,
 		mul(add(height, w.slopeMaximum), meanDepthGap),
 		mul(h.maximum, meanWidthSlopeGap))))
 	diameter := add(mul(rint(2), add(w.maximum, h.maximum)), height)
+	delta, volumeGap, areaGap, diameter = rounding.charge(len(triangles), delta, volumeGap, areaGap, diameter)
 	result := Build{Vertices: vertices, Triangles: triangles, Sources: sources, EdgeCount: 4,
 		MeshBound: proofbound.RatFloatUp(delta), VolSymDiff: proofbound.RatFloatUp(volumeGap),
-		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter),
-		RectangularSection: fourRectangularSection(planes[0].Origin, planes[3].Origin, w, h)}
+		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter)}
+	if levels.equal {
+		result.RectangularSection = fourRectangularSection(planes[0].Origin, planes[3].Origin, w, h)
+	}
+	if rounding.gap != nil {
+		// Rounded wall quads are no longer flat, so the shell's embedding is no part of the construction.
+		result.Held = heldAudit(vertices, triangles)
+	}
 	for _, value := range [...]float64{result.MeshBound, result.VolSymDiff, result.AreaSlack, result.Diameter} {
 		if math.IsNaN(value) || math.IsInf(value, 0) {
 			return Build{}, fmt.Errorf("%w: four rectangular section proof exceeds float64",
