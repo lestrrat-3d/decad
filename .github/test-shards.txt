@@ -13,7 +13,7 @@
 #   shard 0:   27.62s over 3 tests
 #   shard 1:  170.74s over 34 tests
 #   shard 2:   52.24s over 38 tests
-#   shard 3:   47.72s over 52 tests
+#   shard 3:   55.12s over 53 tests
 #   shard 4:  183.28s over 40 tests
 #   shard 5:  108.42s over 37 tests
 #   shard 6:  126.03s over 37 tests
@@ -146,6 +146,7 @@
 3	1.00	TestStepCommitPathsGate
 3	0.01	TestStitchPlacedWithoutStretch
 3	0.60	TestStitchTurnsEachPieceByItself
+3	7.40	TestThreadValuesHoldWhereverThePartLies
 3	1.40	TestTwistLocalAreaRealBooleanArcSubset
 3	0.01	TestUnionFaceMergeFlushBoxes
 3	0.50	TestUnionSharedCapPartialSourceRevolveRefused

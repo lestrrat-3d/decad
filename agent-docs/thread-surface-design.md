@@ -73,7 +73,10 @@ to it.
 the recorded levels. The circle is the loop that the selected face names, not the nearest match.
 
 **Names and surfaces.** The faces carry the same origins as the cut's, on both hands and for both rods and bores. The
-flat end of a stopped groove is a `Plane` and its edge with the land is a `Line3`, as in the cut.
+flat end of a stopped groove is a `Plane` and its edge with the land is a `Line3`, as in the cut. That plane comes from
+the angle where the plan stops the groove, not from the held corners: their rounding can turn a plane through them by
+more than its normal states, the more so far from the origin. The face states how far the plane's normal may be from the
+true one (`TagDeparture`) and how far the true face may lie from the plane (`ExtentDelta`).
 
 ## 4. When it applies
 

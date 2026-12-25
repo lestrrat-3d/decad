@@ -3,6 +3,7 @@ package threadpart
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
@@ -14,6 +15,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/screwshell"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/surfacenormal"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
@@ -68,22 +71,11 @@ func (s *site) groups(ctx context.Context, m *mesh, sh *screwshell.Shell) (group
 			groups = append(groups, facetedrecord.Group{Origins: origins})
 			continue
 		}
-		// The groove's flat end is a plane, as the coil's own end is.
-		f := &topo.Face{Origins: origins, HasAxialDelta: true, Body: s.req.Part}
-		for i, t := range sh.Tris {
-			if sh.Wall[i] != w {
-				continue
-			}
-			if f.Surface == nil {
-				if f.Surface, err = topobuild.PlaneFromTriangle(m.verts, t); err != nil {
-					return nil, wall, nil, err
-				}
-			}
-			f.AxialDelta = max(f.AxialDelta, m.beta[t[0]], m.beta[t[1]], m.beta[t[2]])
+		f, err := s.end(m, sh)
+		if err != nil {
+			return nil, wall, nil, err
 		}
-		if f.Surface == nil {
-			return nil, wall, nil, declined("the groove has no flat end")
-		}
+		f.Origins = origins
 		end, err := booleaneval.TargetGroups(ctx, s.req.Part, []*topo.Face{f})
 		if err != nil {
 			return nil, wall, nil, err
@@ -103,6 +95,49 @@ func (s *site) groups(ctx context.Context, m *mesh, sh *screwshell.Shell) (group
 		src[i] = g
 	}
 	return groups, wall, src, nil
+}
+
+// end is the flat end of a stopped groove, on the plane through the axis at the angle the plan states. Its tag comes from
+// that angle, because the held corners turn a plane through them by far more than its own rounding.
+func (s *site) end(m *mesh, sh *screwshell.Shell) (*topo.Face, error) {
+	first := slices.Index(sh.Wall, screwshell.GrooveEnd)
+	if first < 0 {
+		return nil, declined("the groove has no flat end")
+	}
+	turns := s.req.Plan.Turns - math.Floor(s.req.Plan.Turns)
+	sin, cos := math.Sincos(2 * math.Pi * turns)
+	along := s.turn.Scale(cos).Sub(s.req.Frame.U().Scale(sin)) // the way the groove runs there
+	t := sh.Tris[first]
+	out := along
+	if m.verts[t[1]].Sub(m.verts[t[0]]).Cross(m.verts[t[2]].Sub(m.verts[t[0]])).Dot(along) < 0 {
+		out = along.Scale(-1)
+	}
+	o := s.req.Frame.Origin()
+	frame, err := r3.NewFrame(o, s.axis, out.Cross(s.axis))
+	if err != nil {
+		return nil, declined("the groove's flat end has no plane")
+	}
+	n := frame.N()
+	held := n.Scale(math.Copysign(1, n.Dot(along)))
+	tilt, st := surfacenormal.TurnedAllow(s.axis, s.req.Frame.U(), turns, s.req.Left, held)
+	if st != surfacenormal.Proven {
+		return nil, declined("the groove's flat end has no plane")
+	}
+	// The part's own axis and angle zero may stand off the selected face's.
+	tilt = proofbound.AbsSumUpper(tilt, 4*s.stretch, 0x1p-48)
+	// Each point of the flat end lies within its facet's bound of the facet.
+	off := 0.0
+	for i, t := range sh.Tris {
+		if sh.Wall[i] != screwshell.GrooveEnd {
+			continue
+		}
+		for _, v := range t {
+			p := m.verts[v]
+			off = max(off, proofbound.AbsSumUpper(m.beta[v], p.Sub(o).Dot(n), 0x1p-49*(taxi(p)+taxi(o))))
+		}
+	}
+	return &topo.Face{Surface: surfacegeom.Plane{Frame: frame}, RetainedTag: true, NormalBound: tilt, TagDeparture: tilt,
+		ExtentDelta: off, Body: s.req.Part}, nil
 }
 
 // body records the mesh with its bounds, and also returns the mesh's own bound. Every sum here rounds up. reach is the
