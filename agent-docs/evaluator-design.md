@@ -1125,6 +1125,11 @@ a new snapshot; existing walk caches are never mutated. This preserves concurren
 placement reads, work-limit failures and their metadata, and source-array edits
 cannot silently change the cached result's key.
 
+Extrude and Revolve integrate a line, circle and arc record once. The recorded-area check
+(`momentinput.Profile.FalsifyRecordedAreaKeeping`) integrates to the order the build reads and hands the result over
+in a `ProfileWalks`. It refuses what the area check alone refuses: a higher moment that overflows is not its concern.
+A free-form record keeps two integrations, because each one's work charge counts against the ceiling.
+
 A tessellation reads the same published set. `tessellateContext`'s prism arm
 chords the very loops the build resolved, so it replays the recorded charge onto
 its own counter and hands the walks to `tessellation.ChordLoop`, which reads them exactly as

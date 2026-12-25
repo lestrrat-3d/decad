@@ -247,7 +247,8 @@ func revolveProfileBuild(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	// own preflight continue it, and every walkOf under them spends what is left
 	// (agent-docs/spline-design.md §5.2).
 	work := freeform.NewFreeformWork()
-	if _, err := profile.FalsifyRecordedArea(profileArea, work); err != nil {
+	walks, err := profile.FalsifyRecordedAreaKeeping(ctx, profileArea, freeform.MomentSecondOrder, work)
+	if err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -309,7 +310,7 @@ func revolveProfileBuild(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	}
 
 	ref := d.producerID(ctx)
-	body, err := bodyResult(revolveplan.Build(ctx, envOf(documentNode(d), ref), revolvePayload{
+	body, err := bodyResult(revolveplan.BuildKept(ctx, envOf(documentNode(d), ref), revolvePayload{
 		Profile:       profile,
 		Frame:         frame,
 		Ax:            ax,
@@ -321,7 +322,7 @@ func revolveProfileBuild(ctx context.Context, d *Document, s *sketch.Sketch, p *
 		SurfaceResult: surfaceResult,
 		RadialProof:   ax.RadialProof,
 		AxisVec:       axisVec,
-	}, work))
+	}, walks, work))
 	if err != nil {
 		return nil, err
 	}

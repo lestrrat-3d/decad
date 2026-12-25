@@ -27,7 +27,8 @@ func (pw *ProfileWalks) WithIntegrals(ig Integrals, order freeform.MomentIntegra
 }
 
 // EvaluatorIntegralsUncheckedContext reads a bit-identical record's integration
-// after the original field validation and work charges. The cache owns a
+// after the original field validation and work charges. A nil pw keeps none, so
+// the profile is integrated. The cache owns a
 // separate record snapshot so aliased source edits cannot change its key.
 // Returned rationals are owned. See agent-docs/evaluator-design.md §8.
 func (pw *ProfileWalks) EvaluatorIntegralsUncheckedContext(ctx context.Context, profile Profile,

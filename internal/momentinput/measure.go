@@ -295,7 +295,7 @@ func (r Profile) EvaluatorArea(work *freeform.FreeformWork) (float64, error) {
 		return 0, err
 	}
 	ig, err := integrateMomentRecordWithPoll(func() error { return survey2d.WallBudgetStep(nil) },
-		pre, freeform.MomentAreaOrder, true, true)
+		pre, freeform.MomentAreaOrder, freeform.MomentAreaOrder, true, true)
 	return ig.Area, err
 }
 
@@ -326,7 +326,7 @@ func integrateMomentRecordBudget(pre FieldPreflight, order freeform.MomentIntegr
 }
 
 func integrateMomentRecordMode(pre FieldPreflight, order freeform.MomentIntegralOrder, checkFinite bool, budget *proofbound.WorkBudget) (Integrals, error) {
-	return integrateMomentRecordWithPoll(func() error { return survey2d.WallBudgetStep(budget) }, pre, order, checkFinite, false)
+	return integrateMomentRecordWithPoll(func() error { return survey2d.WallBudgetStep(budget) }, pre, order, order, checkFinite, false)
 }
 
 func integrateMomentRecordUncheckedContext(ctx context.Context, pre FieldPreflight, order freeform.MomentIntegralOrder) (Integrals, error) {
@@ -334,10 +334,11 @@ func integrateMomentRecordUncheckedContext(ctx context.Context, pre FieldPreflig
 }
 
 func integrateMomentRecordModeContext(ctx context.Context, pre FieldPreflight, order freeform.MomentIntegralOrder, checkFinite bool) (Integrals, error) {
-	return integrateMomentRecordWithPoll(ctx.Err, pre, order, checkFinite, false)
+	return integrateMomentRecordWithPoll(ctx.Err, pre, order, order, checkFinite, false)
 }
 
-func integrateMomentRecordWithPoll(poll func() error, pre FieldPreflight, order freeform.MomentIntegralOrder,
+// integrateMomentRecordWithPoll integrates to order. With checkFinite it refuses a sum whose fields up to finite overflow.
+func integrateMomentRecordWithPoll(poll func() error, pre FieldPreflight, order, finite freeform.MomentIntegralOrder,
 	checkFinite, areaOnly bool) (Integrals, error) {
 	var ig Integrals
 	for loopIndex, loop := range append([]LoopRecord{pre.Record.Outer}, pre.Record.Holes...) {
@@ -362,7 +363,7 @@ func integrateMomentRecordWithPoll(poll func() error, pre FieldPreflight, order 
 			if err != nil {
 				return Integrals{}, err
 			}
-			if checkFinite && !ig.IsFinite(order) {
+			if checkFinite && !ig.IsFinite(finite) {
 				return Integrals{}, fmt.Errorf(`%w: mass-property integration overflowed at loop %d segment %d`, ErrNotFinite, loopIndex, segmentIndex)
 			}
 		}
@@ -375,7 +376,7 @@ func integrateMomentRecordWithPoll(poll func() error, pre FieldPreflight, order 
 	if err := ig.RequirePositiveArea(); err != nil {
 		return Integrals{}, err
 	}
-	if checkFinite && !ig.IsFinite(order) {
+	if checkFinite && !ig.IsFinite(finite) {
 		return Integrals{}, fmt.Errorf(`%w: mass-property integration overflowed while restoring the profile origin`, ErrNotFinite)
 	}
 	return ig, nil

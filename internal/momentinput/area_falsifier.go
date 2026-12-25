@@ -28,15 +28,36 @@ func (profile Profile) FalsifyRecordedArea(sketchArea float64, work *freeform.Fr
 	return compareRecordedArea(ig.Area, sketchArea)
 }
 
-// FalsifyRecordedAreaContext is FalsifyRecordedArea with the record's
-// integration polling ctx; a canceled ctx returns ctx.Err() unchanged.
-func (profile Profile) FalsifyRecordedAreaContext(ctx context.Context, sketchArea float64,
-	work *freeform.FreeformWork) (float64, error) {
-	ig, err := profile.EvaluatorIntegralsContext(ctx, freeform.MomentAreaOrder, work)
+// FalsifyRecordedAreaKeeping is FalsifyRecordedArea for a caller that builds from the same record next. It polls ctx, and
+// a canceled ctx returns ctx.Err() unchanged. It integrates once, to the order the build reads, and returns the record's
+// walks with that integration for the build to reuse (ProfileWalks.EvaluatorIntegralsUncheckedContext). The area, its
+// comparison and every refusal are those of FalsifyRecordedArea: only an area that overflows is refused here, never a
+// higher moment, which the build does not refuse either. The walks are nil for a record they cannot be kept for, and the
+// build then integrates again.
+func (profile Profile) FalsifyRecordedAreaKeeping(ctx context.Context, sketchArea float64,
+	order freeform.MomentIntegralOrder, work *freeform.FreeformWork) (*ProfileWalks, error) {
+	capture := analyticWalkCapture{source: profile}
+	defer capture.disable()
+	pre, err := validateFieldsWithCapture(ctx.Err, profile, work, &capture)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return compareRecordedArea(ig.Area, sketchArea)
+	if !capture.active() {
+		order = freeform.MomentAreaOrder
+	}
+	ig, err := integrateMomentRecordWithPoll(ctx.Err, pre, order, freeform.MomentAreaOrder, true, false)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := compareRecordedArea(ig.Area, sketchArea); err != nil {
+		return nil, err
+	}
+	walks := capture.take(pre.Record)
+	if !walks.Reusable(profile) {
+		return nil, nil //nolint:nilnil // no walks is an answer: the build resolves its own
+	}
+	walks.Profile = profile
+	return walks.WithIntegrals(ig, order), nil
 }
 
 // FalsifyLoftRecordedArea compares the recorded area's own reading against

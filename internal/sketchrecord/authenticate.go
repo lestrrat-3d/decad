@@ -43,6 +43,11 @@ func AuthenticateProfile(s *sketch.Sketch, p *sketch.Profile) (*sketch.Profile, 
 			return nil, err
 		}
 	}
+	// The sketch's own copy of this region answers without a second arrangement. A caller's change, or a sketch that
+	// cannot answer, goes on to the full comparison and its refusals.
+	if built, ok := p.AsBuilt(); ok && sameProfileSnapshot(p, built) {
+		return built, nil
+	}
 	// A union's private member indices identify its source regions. Rebuild from
 	// Sketch and compare the entire snapshot; the caller's boundary is not input.
 	if members := p.UnionRegionIndices(); len(members) != 0 {
