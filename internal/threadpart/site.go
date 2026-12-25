@@ -95,14 +95,22 @@ func (s *site) across(x, y float64) sectionrecord.Point2 {
 	return sectionrecord.Point2{U: s.circle.Center.U + (x*s.cos - y*s.sin), V: s.circle.Center.V + (x*s.sin + y*s.cos)}
 }
 
+// span is how long the part is along the wall: the wall's own length, or the prism's for a blind hole.
+func (s *site) span() float64 {
+	if s.req.Blind != nil {
+		return s.part.Z1 - s.part.Z0
+	}
+	return s.req.Length
+}
+
 // level is the part's level at the height z of the wall. Both ends are the part's own floats.
 func (s *site) level(z float64) float64 {
 	switch {
-	case s.down && z == s.req.Length:
+	case s.down && z == s.span():
 		return s.part.Z0
 	case s.down:
 		return s.part.Z1 - z
-	case z == s.req.Length:
+	case z == s.span():
 		return s.part.Z1
 	}
 	return s.part.Z0 + z
@@ -129,7 +137,7 @@ func (s *site) input() (screwshell.Input, error) {
 	if s.down {
 		level = level.Scale(-1)
 	}
-	in.Slip = (math.Abs(req.Radius-s.circle.Radius.Base()) + math.Abs(req.Length-(pp.Z1-pp.Z0)) +
+	in.Slip = (math.Abs(req.Radius-s.circle.Radius.Base()) + math.Abs(s.span()-(pp.Z1-pp.Z0)) +
 		(4*s.stretch+0x1p-48)*(req.Radius+req.Pitch+req.Length) +
 		taxi(s.axis.Sub(level))*(req.Radius+req.Pitch+req.Length) +
 		taxi(req.Frame.Origin().Sub(pp.Point(c.U, c.V, s.level(0))))) * (1 + 0x1p-40)

@@ -128,8 +128,8 @@ func (p *plate) reference(work *proofbound.WorkBudget, room float64) (flat [][2]
 		}
 		d := v.Sub(o)
 		z := 0.0
-		if d.Dot(s.axis) > s.req.Length/2 {
-			end[i], z = 1, s.req.Length
+		if d.Dot(s.axis) > s.span()/2 {
+			end[i], z = 1, s.span()
 		}
 		if flat[i] = [2]float64{d.Dot(u), d.Dot(seen)}; i%2 == 1 {
 			if flat[i] = flat[i-1]; end[i] == end[i-1] {
@@ -253,6 +253,10 @@ type mesh struct {
 	// from is where each shell's corners start, facet where its facets do, and shells and facets how many the shells have.
 	from, facet    []int
 	shells, facets int
+	// floor is the facet each blind wall's floor starts at, by wall, and blind a floor under the least distance between
+	// two pieces that share no corner, one of them a floor's or a far fan's (§5, steps 14 to 17).
+	floor map[int]int
+	blind float64
 }
 
 // join puts the shells, the plate and the flat strips between their rims and rings into one mesh.
@@ -265,7 +269,8 @@ func join(work *proofbound.WorkBudget, walls []*threaded, p *plate) (*mesh, erro
 	if err := work.Reserve(uint64(2 * (corners + facets))); err != nil {
 		return nil, err
 	}
-	m := &mesh{verts: make([]r3.Vec, 0, corners), beta: make([]float64, 0, corners), tris: make([][3]int, 0, facets), role: make([]string, 0, facets)}
+	m := &mesh{verts: make([]r3.Vec, 0, corners+2*len(walls)), beta: make([]float64, 0, corners+2*len(walls)), tris: make([][3]int, 0, facets),
+		role: make([]string, 0, facets), floor: map[int]int{}, blind: math.Inf(1)}
 	for _, w := range walls {
 		if err := work.SpendWork(uint64(len(w.shell.Verts))); err != nil {
 			return nil, err
@@ -278,6 +283,14 @@ func join(work *proofbound.WorkBudget, walls []*threaded, p *plate) (*mesh, erro
 				return nil, err
 			}
 			m.tris = append(m.tris, [3]int{t[0] + off, t[1] + off, t[2] + off})
+		}
+	}
+	centres := len(m.verts) // a blind wall's two fans each turn about a corner on the axis, which the held check moves too
+	for _, w := range walls {
+		if w.req.Blind != nil {
+			c := w.circle.Center
+			m.verts = append(m.verts, w.in.At(0, 0, w.req.Length), w.part.Point(c.U, c.V, w.level(w.span())))
+			m.beta = append(m.beta, w.shell.Round, w.shell.Round)
 		}
 	}
 	off := len(m.verts)
@@ -298,8 +311,69 @@ func join(work *proofbound.WorkBudget, walls []*threaded, p *plate) (*mesh, erro
 		if err := m.strips(work, w, m.from[i], off); err != nil {
 			return nil, err
 		}
+		if w.req.Blind != nil {
+			m.floor[i] = len(m.tris)
+			if err := m.fans(work, w, m.from[i], off, centres); err != nil {
+				return nil, err
+			}
+			centres += 2
+		}
 	}
 	return m, nil
+}
+
+// floorRole is the role of the facets of a blind wall's floor, which is none of the part's faces.
+const floorRole = "floor"
+
+// fans closes a blind wall w: its floor over the shell's far rim, about the corner at, and the plate's far end over the
+// ring, about the corner after it. It lowers m.blind to the figures of §5, steps 14 to 17, as the held corners give them.
+func (m *mesh) fans(work *proofbound.WorkBudget, w *threaded, from, off, at int) error {
+	_, far := w.ends()
+	rim, ring := w.shell.Rim[1], w.ring[1]
+	if err := work.SpendWork(uint64(2*(len(rim)+len(ring)) + len(w.shell.Tris))); err != nil {
+		return err
+	}
+	put := func(a, b, c int, out r3.Vec, role string) {
+		if m.verts[b].Sub(m.verts[a]).Cross(m.verts[c].Sub(m.verts[a])).Dot(out) < 0 {
+			b, c = c, b
+		}
+		m.tris, m.role = append(m.tris, [3]int{a, b, c}), append(m.role, role)
+		pa, pb, pc := m.verts[a], m.verts[b], m.verts[c]
+		long := max(pb.Sub(pa).Len(), pc.Sub(pb).Len(), pa.Sub(pc).Len())
+		m.blind = min(m.blind, pb.Sub(pa).Cross(pc.Sub(pa)).Len()/long*(1-0x1p-40)) // the facet's least height
+	}
+	onRim := make(map[int]struct{}, len(rim))
+	for i, v := range rim {
+		onRim[v] = struct{}{}
+		put(at, v+from, rim[(i+1)%len(rim)]+from, w.axis.Scale(-1), floorRole) // the floor faces the mouth
+	}
+	for k, v := range ring {
+		put(at+1, v+off, ring[(k+1)%len(ring)]+off, w.axis, far)
+	}
+	// R3 at the floor's plane: every corner off the rim is at least rise above it, and a facet with one on it reaches at most along.
+	rise, along := math.Inf(1), 0.0
+	o := m.verts[at]
+	for _, t := range w.shell.Tris {
+		foot, long := false, 0.0
+		for k, v := range t {
+			_, on := onRim[v]
+			if foot = foot || on; !on {
+				rise = min(rise, o.Sub(m.verts[v+from]).Dot(w.axis))
+			}
+			long = max(long, m.verts[v+from].Sub(m.verts[t[(k+1)%3]+from]).Len())
+		}
+		if foot {
+			along = max(along, long)
+		}
+	}
+	m.blind = min(m.blind, w.span()-w.req.Length, rise*(1-0x1p-40), m.blind*rise/(rise+along)*(1-0x1p-40))
+	return nil
+}
+
+// blindRoom is half the least distance the blind walls' floors and far fans keep, once every corner has moved by need,
+// or infinite without a blind wall.
+func (m *mesh) blindRoom(need float64) float64 {
+	return (m.blind - 4*need) / 2 * (1 - 0x1p-40)
 }
 
 // strips joins the rims of w, whose corners start at from, to its rings on the plate, whose corners start at off.
@@ -313,6 +387,9 @@ func (m *mesh) strips(work *proofbound.WorkBudget, w *threaded, from, off int) e
 		m.tris, m.role = append(m.tris, [3]int{a, b, c}), append(m.role, names[e])
 	}
 	for e, ring := range w.ring {
+		if e == 1 && w.req.Blind != nil {
+			break // fans close it
+		}
 		n, rim := len(ring), w.shell.Rim[e]
 		at := func(i int) int { return rim[i%len(rim)] + from }
 		for k := range n {
