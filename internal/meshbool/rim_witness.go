@@ -226,7 +226,9 @@ func appendWitnessPoints(points []witnessPoint, m *cornerMesh, side, f int, s [2
 		// The weights below are off by less than 2⁻⁸ where this holds, so a point they take lies in the facet, and so in
 		// the circle. On a sliver, or far from the facet, they may be off by more, and every offset is read.
 		longest := foot.Sub(t[0]).Len() + reach
-		sure := longest*longest*d00*d11*max(d00, d11) < 0x1p80*den*den
+		// The circle is read along a way of length one. A part along a normal such as (1,−1,1)/√3 leaves no way at all:
+		// every offset is then the foot itself, and is read.
+		sure := across != (r3.Vec{}) && longest*longest*d00*d11*max(d00, d11) < 0x1p80*den*den
 		out := foot.Sub(centre)
 		for k, way := range ways[:count] {
 			lo, hi := math.Inf(-1), math.Inf(1)
