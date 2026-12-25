@@ -1014,6 +1014,8 @@
 4	0.05	TestSlotsOnTheirOwnPlanes
 4	0.16	TestScaleRoundStack
 4	4.05	TestHoleBesideACounterboreStaysSound
+4	0.25	TestVerifyDecidesAChainOfLongSpans
+4	7.40	TestCircularUnionLaterCutKeepsATightBox
 5	0.01	FuzzFillet
 5	0.01	TestArrangeRefusals
 5	0.01	TestAsymmetricChamferRevolveJunction
