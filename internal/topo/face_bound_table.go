@@ -1,8 +1,10 @@
 package topo
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -200,7 +202,8 @@ func (m *Mesh) ReplayFaceBoundCount() int {
 	return len(m.FaceBound)
 }
 
-// EachReplayFaceBound visits the stored bounds while charging the replay.
+// EachReplayFaceBound visits the stored bounds while charging the replay. The bounds of a map come in an order that is the
+// same in every run (orderedFaces), so a table filled from the visits is too.
 func (m *Mesh) EachReplayFaceBound(ctx context.Context, budget FaceBoundBudget, visit func(*Face, float64) error) error {
 	if m == nil || budget == nil || visit == nil {
 		return errFaceBoundTable10
@@ -214,13 +217,81 @@ func (m *Mesh) EachReplayFaceBound(ctx context.Context, budget FaceBoundBudget, 
 	if m.FaceBound == nil {
 		return errFaceBoundTable9
 	}
-	for face, bound := range m.FaceBound {
+	order, err := m.orderedFaces(ctx, budget)
+	if err != nil {
+		return err
+	}
+	for _, face := range order {
 		if err := budget.SpendWork(ctx, 1); err != nil {
 			return err
 		}
-		if err := visit(face, bound); err != nil {
+		if err := visit(face, m.FaceBound[face]); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// orderedFaces lists the faces of the map: first those that Source names, in the order of its facets, then the other
+// faces of their bodies, in the order of the shells. Any face left comes last, by its bound and its area.
+func (m *Mesh) orderedFaces(ctx context.Context, budget FaceBoundBudget) ([]*Face, error) {
+	n := uint64(len(m.FaceBound))
+	if err := budget.ReserveRecords(ctx, 2*n); err != nil {
+		return nil, err
+	}
+	// The list takes one pointer a face, and the set at most four with its empty slots.
+	if err := budget.ReserveArray(ctx, n, 5*uint64(unsafe.Sizeof((*Face)(nil)))); err != nil {
+		return nil, err
+	}
+	order, in := make([]*Face, 0, n), make(map[*Face]struct{}, n)
+	add := func(face *Face) error {
+		if err := budget.SpendWork(ctx, 1); err != nil {
+			return err
+		}
+		if _, ok := m.FaceBound[face]; !ok {
+			return nil
+		}
+		if _, ok := in[face]; !ok {
+			in[face] = struct{}{}
+			order = append(order, face)
+		}
+		return nil
+	}
+	for i := 0; i < len(m.Source) && len(order) < len(m.FaceBound); i++ {
+		if err := add(m.Source[i]); err != nil {
+			return nil, err
+		}
+	}
+	var body *Body
+	for i := 0; i < len(order) && len(order) < len(m.FaceBound); i++ {
+		if order[i] == nil || order[i].Body == nil || order[i].Body == body {
+			continue
+		}
+		body = order[i].Body
+		for _, lump := range body.Lumps {
+			for _, shell := range lump.Shells {
+				for _, face := range shell.Faces {
+					if err := add(face); err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+	}
+	if len(order) == len(m.FaceBound) {
+		return order, nil
+	}
+	known := len(order)
+	for face := range m.FaceBound {
+		if err := add(face); err != nil {
+			return nil, err
+		}
+	}
+	slices.SortFunc(order[known:], func(a, b *Face) int {
+		if c := cmp.Compare(m.FaceBound[a], m.FaceBound[b]); c != 0 || a == nil || b == nil {
+			return c
+		}
+		return cmp.Compare(a.Area, b.Area)
+	})
+	return order, nil
 }

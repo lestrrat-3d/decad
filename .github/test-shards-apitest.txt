@@ -812,7 +812,7 @@
 4	0.30	TestCopyPreservesFacetedProvenance
 4	2.30	TestCrossCylinderBoreMouthChamferRefusesUnprovedCases
 4	0.04	TestCrossingBlindPocketOnThroughHole
-4	109.70	TestCutChainedWindowOnBoreRims
+4	38.46	TestCutChainedWindowOnBoreRims
 4	0.01	TestCutSpanDisplacedLevelSurfaceTrim
 4	42.50	TestCutTwistedSweepCrossesTubeWall
 4	0.01	TestDisjointCutRetainsTargetPrismRecordNormalBound
@@ -3820,5 +3820,13 @@
 15	0.10	TestPlateWithHolesSectionOfBallIsExact
 15	0.10	TestRoundHolesDrawnAgainstATurnedPart
 15	0.25	TestVerifyDecidesAChainOfLongSpans
+15	2.00	TestSurfaceSplitPiecesTakeHolesAndPockets
+15	4.04	TestBodyDigestRepeatsForAShiftedUnion
 12	91.59	TestCircularUnionLaterCutKeepsATightBox
 0	7.54	TestAnEdgeWithoutAReadingStatesABoundBelowThePair
+15	0.43	TestUnionManyBossesOnAPlate
+15	0.44	TestUnionFewBossesKeepsThePairs
+15	0.31	TestSurfaceSplitManyHoles
+7	2.00	TestLowJoinKeepsTheWallAbove
+7	2.00	TestLowJoinThenBoolean
+7	2.00	TestMixedHeightJoins

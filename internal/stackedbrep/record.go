@@ -31,10 +31,7 @@ func cmpFloat(a, b float64) int {
 }
 
 func arcSegment(center, start, end Point2, ccw bool) CurveSegment {
-	if ccw {
-		return ArcSeg{Center: center, Start: start, End: end, TStart: 0, TEnd: 1}
-	}
-	return ArcSeg{Center: center, Start: end, End: start, TStart: 1, TEnd: 0}
+	return brepgeom.ArcPiece(center, start, end, ccw)
 }
 
 // loopOf restates one recorded loop as units between canonical vertices.
@@ -520,7 +517,12 @@ func (b *Engine) CutsOnLine(u Unit, level int) []Point2 {
 // within 1e-9 rad, or within the angle their own displacements can turn them
 // through, are not ordered by their held points and miss, as class B's split
 // does (general-boolean §5).
-func (b *Engine) circlePoints(u Unit) ([]Point2, error) {
+//
+// Once SplitByLevel is set, a vertex cuts the circle only where the body has it:
+// a point kept from an operand at every height, any other at a level that holds
+// it as an event. level is that level, or -2-k for the wall of slab k, which
+// only the points kept along that slab cut (keptAt).
+func (b *Engine) circlePoints(u Unit, level int) ([]Point2, error) {
 	c := u.Carrier.A
 	// A point displaced by d < R turns through at most asin(d/R) ≤ (π/2)·d/R
 	// about the centre, so 2·d/R covers it with the angles' own rounding.
@@ -574,6 +576,9 @@ func (b *Engine) circlePoints(u Unit) ([]Point2, error) {
 		if !closed && (p == u.From || p == u.To) {
 			continue
 		}
+		if b.byLevel && !b.keptAt(u.Carrier.A, p, level) && (level < 0 || !b.HasEvent(p, level)) {
+			continue
+		}
 		s := sweep(a0, angle(p))
 		if !closed {
 			toEnd := apart(p, u.To)
@@ -625,9 +630,39 @@ func ubWholeCircle(c Carrier, ccw bool) CurveSegment {
 	return seg
 }
 
+// SplitByLevel makes the build cut a circle's wall only at the points kept from
+// an operand, and each of its rims at the vertices its own level holds
+// (agent-docs/prism-boolean-design.md Part G §3 "Kept edges"). Without it every
+// vertex on a circle cuts its wall at every height.
+func (b *Engine) SplitByLevel() { b.byLevel = true }
+
+// rimCuts lists the vertices at level strictly inside the rim of the wall piece
+// u, in walk order. A whole circle's rim holds none or at least two.
+func (b *Engine) rimCuts(u Unit, closed bool, level int) ([]Point2, error) {
+	if !b.byLevel || u.Carrier.Kind != ubCircle {
+		return nil, nil
+	}
+	if closed {
+		u.From, u.To = Point2{}, Point2{} // a whole circle's unit names no ends
+	}
+	points, err := b.circlePoints(u, level)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case !closed:
+		return points[1 : len(points)-1], nil
+	case len(points) == 0:
+		return nil, nil
+	case len(points) == 2: // one vertex, back to itself: no arc states the rim
+		return nil, brepgeom.ErrStackedWallMiss
+	}
+	return points[:len(points)-1], nil
+}
+
 // UnitSegments writes a unit's record pieces: a plane line split at the
 // vertices at level, an oblique line whole, a circle split at every vertex
-// on it.
+// on it. level -1 writes a circle's wall pieces.
 func (b *Engine) UnitSegments(u Unit, closed bool, level int) ([]CurveSegment, error) {
 	switch u.Carrier.Kind {
 	case ubPlane:
@@ -646,7 +681,7 @@ func (b *Engine) UnitSegments(u Unit, closed bool, level int) ([]CurveSegment, e
 		}
 		return []CurveSegment{LineSeg{Start: u.From, End: u.To, TStart: 0, TEnd: 1}}, nil
 	}
-	points, err := b.circlePoints(u)
+	points, err := b.circlePoints(u, level)
 	if err != nil {
 		return nil, err
 	}

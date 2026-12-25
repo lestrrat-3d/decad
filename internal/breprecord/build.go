@@ -146,11 +146,18 @@ func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 				l.CoEdges = append(l.CoEdges, coedgeOf(ui))
 			}
 			face.Loops = loops
-		case len(uses) == 2:
-			face.Loops = []*topo.Loop{
-				topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{coedgeOf(uses[0])}}),
-				topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{coedgeOf(uses[1])}}),
+		case btopo.Walls[fi].Closed:
+			// A whole circle's wall has a loop a rim, of one edge or of the
+			// rim's pieces.
+			rims := [2]*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true}), topobuild.NewLoop(alloc, topo.Loop{Outer: true})}
+			for _, ui := range uses {
+				l := rims[0]
+				if btopo.Uses[ui].Part == brepgeom.Rim1 {
+					l = rims[1]
+				}
+				l.CoEdges = append(l.CoEdges, coedgeOf(ui))
 			}
+			face.Loops = rims[:]
 		default:
 			l := topobuild.NewLoop(alloc, topo.Loop{Outer: true})
 			for _, ui := range uses {
@@ -269,7 +276,7 @@ func buildEdge(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 			End:         end,
 		}), nil
 	case brepgeom.Rim0, brepgeom.Rim1:
-		w := btopo.Walls[owner.Face]
+		w := owner.Walk // the wall's, or the walk of the rim's piece
 		pp := f.View(bp.Xform)
 		bottom, top, _, _, err := prismrecord.BuildWallGeometryWith(alloc, pp, lifts.Of(pp.Frame), survey2d.SideWalk{SegmentWalk: w, Segs: []int{0}}, convex, w.Closed, start, end, start, end) //nolint:contextcheck // The ordinary wall builder has no replay context or budget.
 		if err != nil {

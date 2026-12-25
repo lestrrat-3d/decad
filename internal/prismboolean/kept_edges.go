@@ -2,6 +2,7 @@ package prismboolean
 
 import (
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -70,6 +71,7 @@ func keptCorners(budget *proofbound.WorkBudget, operands []*topo.Body, frame r3.
 		}
 		own := src.frame // the frame the regions below are recorded in
 		var regions []momentinput.Profile
+		var walls []breprecord.Face
 		switch p := operand.Payload.(type) {
 		case prismrecord.Payload:
 			own, regions = p.Frame, append(regions, p.Profile)
@@ -84,6 +86,7 @@ func keptCorners(budget *proofbound.WorkBudget, operands []*topo.Body, frame r3.
 					regions = append(regions, *f.Region)
 				}
 			}
+			walls = p.Faces
 		}
 		if err := budget.Step(); err != nil {
 			return nil, false, err
@@ -91,6 +94,29 @@ func keptCorners(budget *proofbound.WorkBudget, operands []*topo.Body, frame r3.
 		change, stated := frameInto(frame, own, operand.Payload.Transform())
 		if !stated {
 			return nil, false, nil
+		}
+		// A record whose rims are cut holds a wall's end over the wall's own
+		// height alone, where a rim's cut is no end of the wall beside it.
+		if change.same && slices.ContainsFunc(walls, breprecord.Face.HasRimCuts) {
+			for _, f := range walls {
+				if err := budget.Step(); err != nil {
+					return nil, false, err
+				}
+				if f.Planar() || f.Frame != own {
+					continue
+				}
+				w, err := boundarywalk.WalkOf(f.Wall, nil)
+				if err != nil {
+					return nil, false, err
+				}
+				if !w.IsCircular() || w.Closed {
+					continue
+				}
+				center := momentinput.Point2{U: w.CU, V: w.CV}
+				out = append(out, stackedunion.Corner{Center: center, P: momentinput.Point2{U: w.StartU, V: w.StartV}, Z0: f.Z0, Z1: f.Z1, Spanned: true},
+					stackedunion.Corner{Center: center, P: momentinput.Point2{U: w.EndU, V: w.EndV}, Z0: f.Z0, Z1: f.Z1, Spanned: true})
+			}
+			continue
 		}
 		for _, region := range regions {
 			if ok, err := read(region, change); err != nil || !ok {

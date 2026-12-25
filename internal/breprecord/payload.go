@@ -1,9 +1,12 @@
 package breprecord
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
@@ -90,6 +93,234 @@ type Face struct {
 	// Rounded is the prism's own Rounded record. Only the wall's normal record
 	// reads it.
 	Rounded *prismrecord.Rounding
+	// Rim0Cuts and Rim1Cuts are the vertices of the body strictly inside a
+	// circular wall's rim at Z0 and at Z1, in the wall's walk order: the rim is
+	// one edge between each two of them (Part G §4.2 "Rim pieces"). A whole
+	// circle's rim holds two or more, and its first piece starts at the first.
+	// Empty is the whole rim as one edge.
+	Rim0Cuts, Rim1Cuts []sectionrecord.Point2
+}
+
+// HasRimCuts reports whether a rim of the face is more than one edge.
+func (f Face) HasRimCuts() bool { return len(f.Rim0Cuts) != 0 || len(f.Rim1Cuts) != 0 }
+
+// rimPieces is the edges cuts make of the rim of the wall walked by w, each with
+// its walk. Every cut must lie further along the walk than the one before it,
+// and inside an open wall's sweep.
+func (f Face) rimPieces(w survey2d.SegmentWalk, cuts []sectionrecord.Point2, walk func(sectionrecord.CurveSegment) (survey2d.SegmentWalk, error)) ([]brepgeom.RimPiece, error) {
+	if len(cuts) == 0 {
+		return nil, nil
+	}
+	if !w.IsCircular() || (w.Closed && len(cuts) < 2) {
+		return nil, fmt.Errorf(`%w: a brep face's rim is cut where its wall states no arc between the cuts`, decaderr.ErrDegenerate)
+	}
+	points := slices.Clone(cuts)
+	if w.Closed {
+		points = append(points, cuts[0])
+	} else {
+		points = append(append([]sectionrecord.Point2{{U: w.StartU, V: w.StartV}}, points...), sectionrecord.Point2{U: w.EndU, V: w.EndV})
+	}
+	last := 0.0
+	for i, p := range cuts {
+		at := brepgeom.WalkSweep(w, p)
+		if (i > 0 || !w.Closed) && !(at > last) || (!w.Closed && !(at < math.Abs(w.Th1-w.Th0))) {
+			return nil, fmt.Errorf(`%w: a brep face's rim cuts are out of order or outside its wall`, decaderr.ErrDegenerate)
+		}
+		last = at
+	}
+	center := sectionrecord.Point2{U: w.CU, V: w.CV}
+	out := make([]brepgeom.RimPiece, len(points)-1)
+	for i := range out {
+		seg := brepgeom.ArcPiece(center, points[i], points[i+1], w.Th1 > w.Th0)
+		pw, err := walk(seg)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = brepgeom.RimPiece{Seg: seg, Walk: pw}
+	}
+	return out, nil
+}
+
+// WallCells is the wall walked by w cut at every cut of both its rims, in walk
+// order, a whole circle's from its walk's start: the pieces a mesh chords one by
+// one, so that each rim edge is a run of the wall's own vertices. nil where no
+// rim is cut.
+func (f Face) WallCells(w survey2d.SegmentWalk) []sectionrecord.CurveSegment {
+	points := f.cellPoints(w)
+	if points == nil {
+		return nil
+	}
+	center := sectionrecord.Point2{U: w.CU, V: w.CV}
+	out := make([]sectionrecord.CurveSegment, len(points)-1)
+	for i := range out {
+		out[i] = brepgeom.ArcPiece(center, points[i], points[i+1], w.Th1 > w.Th0)
+	}
+	return out
+}
+
+// cellPoints lists the ends of WallCells' pieces in walk order, a whole
+// circle's start at both ends.
+func (f Face) cellPoints(w survey2d.SegmentWalk) []sectionrecord.Point2 {
+	if !f.HasRimCuts() {
+		return nil
+	}
+	start := sectionrecord.Point2{U: w.StartU, V: w.StartV}
+	points := []sectionrecord.Point2{start}
+	for _, p := range append(slices.Clone(f.Rim0Cuts), f.Rim1Cuts...) {
+		if !slices.Contains(points, p) {
+			points = append(points, p)
+		}
+	}
+	slices.SortFunc(points[1:], func(a, b sectionrecord.Point2) int {
+		return cmp.Compare(brepgeom.WalkSweep(w, a), brepgeom.WalkSweep(w, b))
+	})
+	if w.Closed {
+		points = append(points, start)
+	} else {
+		points = append(points, sectionrecord.Point2{U: w.EndU, V: w.EndV})
+	}
+	return points
+}
+
+// MeshFace is swept face fi as a mesh chords it: with every cut that
+// CylinderCuts gives it.
+func (bp Payload) MeshFace(fi int, walls map[int]survey2d.SegmentWalk) Face {
+	f := bp.Faces[fi]
+	if cuts := bp.CylinderCuts(fi, walls); len(cuts) != 0 {
+		f.Rim0Cuts = append(slices.Clone(f.Rim0Cuts), cuts...)
+	}
+	return f
+}
+
+// sharedArcsAgree refuses a record in which two walls would chord an arc they
+// share from different points: over each edge that two rims pair on, the two
+// walls' pieces (MeshFace, WallCells) must have the same ends in the same order
+// about one centre in one sense. The pieces are then the same arcs bit for bit,
+// and a mesh that chords each wall piece by piece gives both the same run.
+func (bp Payload) sharedArcsAgree(built *brepgeom.Topology) error {
+	if !slices.ContainsFunc(bp.Faces, Face.HasRimCuts) {
+		return nil
+	}
+	run := func(u brepgeom.Use) ([]sectionrecord.Point2, survey2d.SegmentWalk) {
+		w := built.Walls[u.Face]
+		points := bp.MeshFace(u.Face, built.Walls).cellPoints(w)
+		if points == nil {
+			return []sectionrecord.Point2{{U: w.StartU, V: w.StartV}, {U: w.EndU, V: w.EndV}}, w
+		}
+		if u.Piece == 0 {
+			return points, w
+		}
+		from := slices.Index(points, sectionrecord.Point2{U: u.Walk.StartU, V: u.Walk.StartV})
+		to := slices.Index(points, sectionrecord.Point2{U: u.Walk.EndU, V: u.Walk.EndV})
+		switch {
+		case from < 0 || to < 0:
+			return nil, w
+		case to > from:
+			return points[from : to+1], w
+		}
+		return append(slices.Clone(points[from:len(points)-1]), points[:to+1]...), w
+	}
+	// Two stations at one angle have no cell between them.
+	for fi, w := range built.Walls {
+		points := bp.MeshFace(fi, built.Walls).cellPoints(w)
+		for i := 2; i < len(points)-1; i++ {
+			if !(brepgeom.WalkSweep(w, points[i]) > brepgeom.WalkSweep(w, points[i-1])) {
+				return fmt.Errorf(`%w: brep face %d is cut twice at the same angle`, decaderr.ErrUnsupported, fi)
+			}
+		}
+		n := len(points)
+		if n > 2 && (!(brepgeom.WalkSweep(w, points[1]) > 0) ||
+			!w.Closed && !(brepgeom.WalkSweep(w, points[n-2]) < brepgeom.WalkSweep(w, points[n-1]))) {
+			return fmt.Errorf(`%w: brep face %d is cut twice at the same angle`, decaderr.ErrUnsupported, fi)
+		}
+	}
+	for _, pair := range built.Edges {
+		a, b := built.Uses[pair[0]], built.Uses[pair[1]]
+		if !brepgeom.IsRim(a.Part) || !brepgeom.IsRim(b.Part) {
+			continue
+		}
+		ra, wa := run(a)
+		rb, wb := run(b)
+		ca, _ := CircleCentre(bp.Faces[a.Face].Wall)
+		cb, _ := CircleCentre(bp.Faces[b.Face].Wall)
+		if ra == nil || !slices.Equal(ra, rb) || ca != cb || (wa.Th1 > wa.Th0) != (wb.Th1 > wb.Th0) {
+			return fmt.Errorf(`%w: brep faces %d and %d would chord the arc they share from different points`, decaderr.ErrUnsupported, a.Face, b.Face)
+		}
+	}
+	return nil
+}
+
+// recordedRadius2 is the square of the radius a circular wall records, exactly:
+// a circle's own, or the distance of an arc's start from its centre. Two walk
+// radii can round to one float where these differ.
+func recordedRadius2(seg sectionrecord.CurveSegment) (*big.Rat, bool) {
+	rat := func(x float64) *big.Rat { return new(big.Rat).SetFloat64(x) }
+	sq := func(x *big.Rat) *big.Rat { return new(big.Rat).Mul(x, x) }
+	switch s := seg.(type) {
+	case sectionrecord.CircleSeg:
+		r := rat(s.Radius.Base()) // millimetres
+		if r == nil {
+			return nil, false
+		}
+		return sq(r), true
+	case sectionrecord.ArcSeg:
+		var d [2]*big.Rat
+		for i, x := range [2][2]float64{{s.Start.U, s.Center.U}, {s.Start.V, s.Center.V}} {
+			a, b := rat(x[0]), rat(x[1])
+			if a == nil || b == nil {
+				return nil, false
+			}
+			d[i] = sq(a.Sub(a, b))
+		}
+		return d[0].Add(d[0], d[1]), true
+	}
+	return nil, false
+}
+
+// CylinderCuts lists the points strictly inside swept face fi's walk at which
+// a wall of the same circle is cut or ends, where walls holds every swept
+// face's walk, a whole circle's walk start among them. A mesh cuts the wall at
+// each (MeshFace), so two walls chord an arc they share from the same ends
+// whatever cuts each one's far rim has; sharedArcsAgree refuses the record
+// where they still would not. nil for a record without rim cuts.
+func (bp Payload) CylinderCuts(fi int, walls map[int]survey2d.SegmentWalk) []sectionrecord.Point2 {
+	w := walls[fi]
+	if !w.IsCircular() || !slices.ContainsFunc(bp.Faces, Face.HasRimCuts) {
+		return nil
+	}
+	end := 2 * math.Pi
+	if !w.Closed {
+		end = brepgeom.WalkSweep(w, sectionrecord.Point2{U: w.EndU, V: w.EndV})
+	}
+	own, known := recordedRadius2(bp.Faces[fi].Wall)
+	centre, _ := CircleCentre(bp.Faces[fi].Wall)
+	var out []sectionrecord.Point2
+	for j, f := range bp.Faces {
+		o := walls[j]
+		// Only a wall that records the very same radius is on this wall's
+		// cylinder for certain. An arc records the distance of its start from
+		// its centre, so two walls of one circle can record different radii;
+		// such a pair shares no cut, and sharedArcsAgree declines the record.
+		if f.Planar() || !o.IsCircular() || f.Frame != bp.Faces[fi].Frame {
+			continue
+		}
+		c, hasCentre := CircleCentre(f.Wall)
+		if r, ok := recordedRadius2(f.Wall); !ok || !known || !hasCentre || c != centre || r.Cmp(own) != 0 {
+			continue
+		}
+		// A whole circle's wall is cut at its walk's start too.
+		points := append(slices.Clone(f.Rim0Cuts), f.Rim1Cuts...)
+		points = append(points, sectionrecord.Point2{U: o.StartU, V: o.StartV})
+		if !o.Closed {
+			points = append(points, sectionrecord.Point2{U: o.EndU, V: o.EndV})
+		}
+		for _, p := range points {
+			if at := brepgeom.WalkSweep(w, p); at > 0 && at < end && !slices.Contains(out, p) {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }
 
 // KeepCentre states that the wall stands on a circle about centre exactly, so
@@ -232,6 +463,9 @@ func (f Face) Reversed() Face {
 		f.WallLine = &back
 	}
 	f.Side0, f.Side1 = f.Side1, f.Side0
+	f.Rim0Cuts, f.Rim1Cuts = slices.Clone(f.Rim0Cuts), slices.Clone(f.Rim1Cuts)
+	slices.Reverse(f.Rim0Cuts)
+	slices.Reverse(f.Rim1Cuts)
 	return f
 }
 

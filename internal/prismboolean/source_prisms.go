@@ -251,10 +251,10 @@ func (g gathered) list(budget *proofbound.WorkBudget) (sourceList, bool, error) 
 
 // gatherSources combines every operand's source prisms by mark, in operand
 // order, with their one placement, in the first of sourceFrames that states
-// them all exactly. Without a turned solid among them they must share one frame
-// already.
-func gatherSources(budget *proofbound.WorkBudget, operands []*topo.Body, mark int) (gathered, error) {
-	frames, restate, err := sourceFrames(budget, operands)
+// them all exactly. Without planes or a turned solid among them they must share
+// one frame already.
+func gatherSources(budget *proofbound.WorkBudget, operands []*topo.Body, mark int, planes bool) (gathered, error) {
+	frames, restate, err := sourceFrames(budget, operands, planes)
 	if err != nil {
 		return gathered{}, err
 	}
@@ -326,7 +326,7 @@ func RememberSources(ctx context.Context, op meshbool.OperationKind, result *top
 		if own, _, err := sourcePrismsOf(budget, result, r3.Frame{}); err != nil || own != nil {
 			return err
 		}
-		from, err := gatherSources(budget, operands, mark)
+		from, err := gatherSources(budget, operands, mark, false)
 		if err != nil {
 			return err
 		}

@@ -327,6 +327,7 @@ func StackedRecord(ctx context.Context, budget *proofbound.WorkBudget, geom *sta
 			Frame: f.Frame, Region: region, Outward: f.Outward, Sweep: f.Sweep, Wall: f.Wall,
 			Z0: f.Z0, Z1: f.Z1, Z0Delta: f.Z0Delta, Z1Delta: f.Z1Delta,
 			Side0: f.Side0, Side1: f.Side1, Delta: f.Delta,
+			Rim0Cuts: f.Rim0Cuts, Rim1Cuts: f.Rim1Cuts,
 		})
 		if exactCircles {
 			face := &out.Faces[len(out.Faces)-1]

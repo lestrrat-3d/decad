@@ -14,7 +14,13 @@ import (
 
 func surfaceScene(ctx context.Context, budget *proofbound.WorkBudget, receiver, tool SurfaceOperand,
 	op SurfaceOperation) (*sketch.Sketch, map[sketch.Entity]Origin, []*sketch.Profile, error) {
-	segments, withinCap, err := RegionsWithinWorkCap(budget, receiver.Profile, tool.Profile)
+	limit := StandardSceneLimit
+	if op == SurfaceSplit {
+		// A split keeps every hole of its target, and a plate's round holes cost
+		// 256 segments each (agent-docs/surface-intersection-design.md §3.1).
+		limit = CircleSceneLimit
+	}
+	segments, withinCap, err := RegionsWithinSceneLimit(budget, limit, receiver.Profile, tool.Profile)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -26,7 +32,7 @@ func surfaceScene(ctx context.Context, budget *proofbound.WorkBudget, receiver, 
 				decaderr.ErrUnsupported, segments, MaxArrangementSegments), segments)
 		case SurfaceSplit:
 			return nil, nil, nil, WithWorkLimit(fmt.Errorf(`%w: the split scene charges %d arranger segments against the cap of %d`,
-				decaderr.ErrUnsupported, segments, MaxArrangementSegments), segments)
+				decaderr.ErrUnsupported, segments, limit.maximum()), segments)
 		default:
 			return nil, nil, nil, WithWorkLimit(fmt.Errorf(`%w: the extend scene charges %d segments against the cap of %d`,
 				decaderr.ErrUnsupported, segments, MaxArrangementSegments), segments)
@@ -36,7 +42,7 @@ func surfaceScene(ctx context.Context, budget *proofbound.WorkBudget, receiver, 
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	s, tags, _, err := BuildSceneRegions(budget,
+	s, tags, _, err := buildSceneRegions(budget, limit,
 		[]SceneProfile{{Outer: receiver.Profile.Outer, Holes: receiver.Profile.Holes}},
 		[]SceneProfile{{Outer: tool.Profile.Outer, Holes: tool.Profile.Holes}}, reexpress)
 	if err != nil {
@@ -84,7 +90,7 @@ type SurfaceCell struct {
 // ResolveSurfaceSplit selects and records the target's separated cells.
 func ResolveSurfaceSplit(ctx context.Context, budget *proofbound.WorkBudget,
 	target, tool SurfaceOperand) ([]SurfaceCell, error) {
-	_, tags, profiles, err := surfaceScene(ctx, budget, target, tool, SurfaceSplit)
+	scene, tags, profiles, err := surfaceScene(ctx, budget, target, tool, SurfaceSplit)
 	if err != nil {
 		return nil, err
 	}
@@ -107,6 +113,13 @@ func ResolveSurfaceSplit(ctx context.Context, budget *proofbound.WorkBudget,
 		cutDelta, err := SplitCellCutDelta(budget, cell)
 		if err != nil {
 			return nil, err
+		}
+		// A piece whose corners sketch certifies on both recorded lines is stated by those corners, so its cut moves
+		// nothing. The admission lets no operand with a displacement of its own reach this cut.
+		if len(cell.Holes) == 0 {
+			if exact, ok := reparameterizeExactLineLoop(scene, cell.Outer, profile.Outer.Segments); ok {
+				profile.Outer.Segments, cutDelta = exact, 0
+			}
 		}
 		result[i] = SurfaceCell{Profile: profile, CutDelta: cutDelta}
 	}

@@ -1435,8 +1435,9 @@ arc segments and `C` whole-circle segments, it admits at most
 the standard cap admits. The arranger works on pairs whose boxes overlap, and
 the segments of two whole circles overlap only near where the circles run close
 together, so pairs of circle segments are not charged: 64 nearly concentric
-circles join in under a second. 64 whole circles fit. Every other scene keeps
-the standard cap.
+circles join in under a second. 64 whole circles fit. A `Split`'s scene has
+this cap too (surface-intersection §3.1). Every other scene keeps the standard
+cap.
 
 **A work budget past that.** The many-prism stacked build and the extended
 one-scene `Union` (Part K §5.3) take the same kind of scene up to
@@ -2411,12 +2412,21 @@ pair without a mesh or a warning, before the first pair that needs one. Joining
 two at a time puts each joined outline's trimmed arcs into the next pair's
 scene, which A1's gate declines.
 
+It goes ahead of the pairs where the distinct sections that meet at one level,
+on either side of it, pass §10's standard cap together, as the sixteenth round
+boss on a plate does: a pair's interface scene holds every boss joined before
+it, so the chain would end in a refusal or a mesh. A smaller set keeps the
+chain's route and names. A long stepped shaft holds two sections at a level at
+most and stays with the pairs, whatever its segments add up to.
+
 **Admission.** Every operand is a `prismPayload` on one frame and placement,
 with no section displacement, no holes and only whole line, circle and arc
 segments, and the distinct levels of all operands, ordered exactly, number
-three or more. Operands on parallel planes with separate frames are not
-admitted. Operands of one section enter each scene once. Every failure is a
-silent miss to the next route, and only cancellation returns an error.
+three or more. Past that cap, operands on parallel planes with separate frames
+are stated in the first one's frame ("Sources on different planes"); one with
+no exact float image there is not admitted. Operands of one section enter each
+scene once. Every failure is a silent miss to the next route, and only
+cancellation returns an error.
 
 **Slabs.** A slab arranges the sections of the operands that cover it, all as
 A regions, under §10's work budget. One section is kept verbatim. Otherwise:
@@ -2492,8 +2502,10 @@ moving anything.
   to a plane's origin is a world coordinate, so it is a float there, and seldom
   one measured from another tool's origin.
 - **Operands.** Records pass between frames only when an operand is a turned
-  solid or was built from one. A set of plain prisms must share one frame: far
-  from the origin its mesh result can state a tighter wall normal than a BRep.
+  solid or was built from one, and in a `Union` of plain prisms whose sections
+  pass one scene's cap ("A1 of many prisms"). Any other set of plain
+  prisms must share one frame: far from the origin its mesh result can state a
+  tighter wall normal than a BRep.
 - **Map.** `prismplacement.AxisMapOf` solves one plane's axes and origin against
   the other's in exact fractions. The axes must be a signed permutation, with the
   sweeps parallel. The offset need not be a float.
@@ -2581,7 +2593,19 @@ later result too, where the other body leaves the edge alone.
 - **Splits.** The BRep build cuts a circle's wall at every vertex on the circle,
   at every height. A low notch, or a low body joined to a tall one, would so split
   the untouched rim above it. `keepsRoundEdges` finds a rim vertex where only such
-  a seam ends, inside a joined operand's edge, and the build misses.
+  a seam ends, inside a joined operand's edge.
+- **By level.** The build then runs once more and cuts each wall by level
+  (`stackedbrep.Engine.SplitByLevel`). A point kept from an operand still cuts its
+  circle's wall at every height, so the operand's own seams stay. An operand that
+  is itself such a record gives the ends of its circular walls, each over the
+  wall's own height alone (`stackedunion.Corner.Spanned`, `Engine.KeepOver`), so a
+  later Boolean keeps the whole wall above a low join. Any other vertex
+  cuts only the rim of the level that holds it as an event, and that rim is then
+  several edges (§4.2 "Rim pieces"). The wall above a low notch is one face with
+  its upper rim whole, over the two faces beside the notch. A piece that would run
+  through a level with a vertex inside it ends there. `keepsRoundEdges` reads this
+  result too, and a record this build does not close keeps the mesh path. A result
+  the first build already keeps is never built a second time.
 - **Flush faces.** A body flush with a rim's plane does cut the rim where it
   crosses it.
 
@@ -3921,8 +3945,33 @@ rim of exactly one swept wall, or one line of exactly one other planar face
 exact record identity in reference coordinates (same coordinates, same
 level). A result whose edges do not pair is `ErrUnsupported`
 (`BooleanEvaluatorFailure`): the build proves closure by counting, as the
-mesh audit does. A circular edge that bounds no swept wall, and a rim shared
-by two swept walls, are `ErrUnsupported` too. `Edge.IsConvex` reads the walked
+mesh audit does. A circular edge that bounds no swept wall, and a whole rim shared
+by two swept walls, are `ErrUnsupported` too.
+
+**Rim pieces.** A circular wall's rim is several edges where the body has
+vertices inside it (`Face.Rim0Cuts`, `Face.Rim1Cuts`, in the wall's walk order):
+one arc of the wall's circle between each two neighbours, made by
+`brepgeom.ArcPiece` as the planar loop segment across it is, so the two key
+alike. A whole circle's rim holds no cut or at least two. A piece pairs with a
+planar face's segment or with the rim of another wall piece of the same circle,
+the upper one's lower rim against the lower one's upper rim; the key states the
+circle, the level and both ends. Such an edge reads not convex, as a tangent
+junction does. The mesh chords a cut wall between the cuts of both rims
+(`Face.WallCells`), so each piece is a run of the wall's own vertices. It first
+gives every wall of one circle every cut and wall end of that circle that falls
+inside it (`Payload.CylinderCuts`, a whole circle's walk start among them) and
+gives every wall of the record one chord floor. Two walls that share an arc then
+chord it between the same points with the same count, whatever cuts the far rim
+of either holds, at the cost of a few more columns on that cylinder's other
+walls. Two walls are of one circle only where their frames and recorded centres
+are equal bit for bit and their recorded radii are equal exactly, a circle's own
+radius against the exact distance of an arc's start from its centre; a walk's
+rounded radius decides nothing, and no tolerance joins two walls. The record's
+topology also refuses a wall with two stations at one rounded angle, which have
+no cell between them. It refuses, `ErrUnsupported`, a record in which the
+pieces of two walls over an arc they pair on are not the same arcs in the same
+order (`Payload.sharedArcsAgree`), so no mesh is asked to close two different
+runs, and "Kept edges" keeps the mesh path for it. Only "Kept edges" builds such a record. `Edge.IsConvex` reads the walked
 boundary as evaluator §3 states. A rim reads the wall it runs along: a
 circular wall by its own turn, a straight wall by the role of the loop it
 belongs to. The planar face sharing the rim states that role: its own loop's

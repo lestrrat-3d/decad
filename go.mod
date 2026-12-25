@@ -5,8 +5,8 @@ go 1.27.4
 toolchain go1.27.5
 
 require (
-	github.com/lestrrat-3d/r3 v0.0.0-20261202061919-67b4419dffb9
-	github.com/lestrrat-3d/sketch v0.0.0-20261224205021-dac8d487bbc9
+	github.com/lestrrat-3d/r3 v0.0.0-20261225142900-4301e5a1c6b2
+	github.com/lestrrat-3d/sketch v0.0.0-20261225152621-c5d791584744
 	github.com/lestrrat-3d/step v0.0.0-20261207214223-6a33e01dfc50
 	github.com/lestrrat-3d/units v0.0.0-20261004210137-572d4a3c7f0a
 	github.com/lestrrat-go/option/v3 v3.0.0-alpha1

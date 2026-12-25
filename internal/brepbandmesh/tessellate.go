@@ -98,6 +98,20 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		return nil, err
 	}
 
+	// Two wall pieces that share an arc must chord it alike, so a record with a
+	// cut rim gives every wall the largest floor.
+	if slices.ContainsFunc(bp.Faces, breprecord.Face.HasRimCuts) {
+		most := 0
+		for _, n := range floors {
+			most = max(most, n)
+		}
+		for fi, f := range bp.Faces {
+			if !f.Planar() && most > 0 {
+				floors[fi] = most
+			}
+		}
+	}
+
 	refView := bp.RefView()
 	mesh := new(topo.Mesh)
 	var store, round []float64
@@ -139,6 +153,7 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		if s, ok := imposed[fi]; ok {
 			samples = &s
 		}
+		f = bp.MeshFace(fi, btopo.Walls)
 		wm, err := brepwallmesh.ChordWall(ctx, f, btopo.Walls[fi], btopo.Embeds[fi], face, budget, work, samples, floors[fi], stationBound, addVertex)
 		if err != nil {
 			return nil, err
@@ -149,12 +164,12 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 			// face, meets it, and no edge holds its polyline.
 			switch u := btopo.Uses[ui]; u.Part {
 			case brepgeom.Rim0:
-				if ei := btopo.EdgeOf[ui]; ei >= 0 {
-					edgePoly[ei] = wm.Bottom
+				if ei := btopo.EdgeOf[ui]; ei >= 0 && edgePoly[ei] == nil {
+					edgePoly[ei] = wm.RimRun(wm.Bottom, u)
 				}
 			case brepgeom.Rim1:
-				if ei := btopo.EdgeOf[ui]; ei >= 0 {
-					edgePoly[ei] = wm.Top
+				if ei := btopo.EdgeOf[ui]; ei >= 0 && edgePoly[ei] == nil {
+					edgePoly[ei] = wm.RimRun(wm.Top, u)
 				}
 			case brepgeom.Side0, brepgeom.Side1:
 				// The piece's two vertices are the wall's own row ends at

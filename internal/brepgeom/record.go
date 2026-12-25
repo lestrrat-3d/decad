@@ -155,11 +155,14 @@ const NoSweep = -1
 // first. Sweep is the reference axis the use's face sweeps along as a wall —
 // a swept face's own, a planar face's recorded one, NoSweep for a cap — and
 // Outward is a planar face's outward flag. Record is the recorded segment a
-// rim or loop-segment use walks, nil on a side line.
+// rim or loop-segment use walks, nil on a side line. Piece is one more than the
+// index of a rim's piece where the rim is cut into several edges
+// (FaceWalks.Rim0), and zero for any other use.
 type Use struct {
 	Face            int
 	Loop            int
 	Seg             int
+	Piece           int
 	Part            Part
 	Key             EdgeKey
 	From, To        [3]float64
@@ -201,7 +204,13 @@ type Split struct {
 // face's axis is its own frame normal's, and Build reads it from Embed.
 // PlanarSegs and WallSeg are the recorded segments Planar and Wall walk, in
 // the same order; Build copies each onto its uses' Record.
+//
+// Rim0 and Rim1 are the edges a swept circular face's rim at Z0 and at Z1 is cut
+// into, in the wall's walk order, where a vertex of the body lies inside the rim
+// (agent-docs/prism-boolean-design.md Part G §4.2 "Rim pieces"). Empty is the
+// whole rim as one edge.
 type FaceWalks struct {
+	Rim0, Rim1       []RimPiece
 	Embed            Embed
 	Planar           [][]survey2d.SegmentWalk
 	PlanarSegs       [][]sectionrecord.CurveSegment
@@ -213,6 +222,38 @@ type FaceWalks struct {
 	Z0, Z1           float64
 	Z0Delta, Z1Delta float64
 	Side0, Side1     []Split
+}
+
+// RimPiece is one edge of a swept face's rim: an arc of the wall's circle.
+type RimPiece struct {
+	Seg  sectionrecord.CurveSegment
+	Walk survey2d.SegmentWalk
+}
+
+// ArcPiece is the arc about center from one point to another, walked in the
+// given sense. A wall's rim piece and the planar loop segment that shares it
+// are both made here, so their records, walks and edge keys are identical.
+func ArcPiece(center, from, to sectionrecord.Point2, ccw bool) sectionrecord.CurveSegment {
+	if ccw {
+		return sectionrecord.ArcSeg{Center: center, Start: from, End: to, TStart: 0, TEnd: 1}
+	}
+	return sectionrecord.ArcSeg{Center: center, Start: to, End: from, TStart: 1, TEnd: 0}
+}
+
+// WalkSweep is the angle the circular walk w turns through from its start to
+// p, in [0, 2π).
+func WalkSweep(w survey2d.SegmentWalk, p sectionrecord.Point2) float64 {
+	d := math.Atan2(p.V-w.CV, p.U-w.CU) - math.Atan2(w.StartV-w.CV, w.StartU-w.CU)
+	if w.Th1 < w.Th0 {
+		d = -d
+	}
+	if d < 0 {
+		d += 2 * math.Pi
+	}
+	if d >= 2*math.Pi {
+		d -= 2 * math.Pi
+	}
+	return d
 }
 
 // SideLevels lists a side's levels from Z0 through its splits to Z1, each
@@ -292,9 +333,36 @@ func Build(faces []FaceWalks, open map[EdgeKey]struct{}, unsupported error) (*To
 			}
 			return u
 		}
-		add(rim(Rim0, f.Z0, f.Z0Delta, s0, t0, s0, t0, false))
+		// pieces adds a cut rim's edges: Rim0's in walk order, Rim1's against it.
+		pieces := func(part Part, list []RimPiece, z, zDelta float64) {
+			for n := range list {
+				i := n
+				if part == Rim1 {
+					i = len(list) - 1 - n
+				}
+				pw := list[i].Walk
+				from, to := e.Canon(pw.StartU, pw.StartV, z), e.Canon(pw.EndU, pw.EndV, z)
+				u := Use{Face: fi, Loop: -1, Seg: -1, Piece: i + 1, Part: part, Walk: pw, Record: list[i].Seg, Level: z,
+					LevelDelta: zDelta, From: from, To: to, DirFrom: from, DirTo: to, Sweep: e.Axis[2]}
+				u.Key, u.Sense = CurveKey(e, pw, z)
+				u.DirSense = u.Sense
+				if part == Rim1 {
+					u.From, u.To, u.Sense = to, from, !u.Sense
+				}
+				add(u)
+			}
+		}
+		if len(f.Rim0) != 0 {
+			pieces(Rim0, f.Rim0, f.Z0, f.Z0Delta)
+		} else {
+			add(rim(Rim0, f.Z0, f.Z0Delta, s0, t0, s0, t0, false))
+		}
 		if w.Closed {
-			add(rim(Rim1, f.Z1, f.Z1Delta, s1, s1, s1, s1, true))
+			if len(f.Rim1) != 0 {
+				pieces(Rim1, f.Rim1, f.Z1, f.Z1Delta)
+			} else {
+				add(rim(Rim1, f.Z1, f.Z1Delta, s1, s1, s1, s1, true))
+			}
 			continue
 		}
 		// Each side line is one use per piece between consecutive levels:
@@ -305,7 +373,11 @@ func Build(faces []FaceWalks, open map[EdgeKey]struct{}, unsupported error) (*To
 			add(Use{Face: fi, Loop: -1, Seg: -1, Part: Side1, Key: LineKey(lo, hi), Sweep: e.Axis[2],
 				From: lo, To: hi, DirFrom: lo, DirTo: hi, SideDelta: [2]float64{levels1[i].ZDelta, levels1[i+1].ZDelta}})
 		}
-		add(rim(Rim1, f.Z1, f.Z1Delta, t1, s1, s1, t1, true))
+		if len(f.Rim1) != 0 {
+			pieces(Rim1, f.Rim1, f.Z1, f.Z1Delta)
+		} else {
+			add(rim(Rim1, f.Z1, f.Z1Delta, t1, s1, s1, t1, true))
+		}
 		levels0 := f.SideLevels(false)
 		for i := len(levels0) - 1; i > 0; i-- {
 			lo, hi := e.Canon(w.StartU, w.StartV, levels0[i-1].Z), e.Canon(w.StartU, w.StartV, levels0[i].Z)
@@ -357,7 +429,12 @@ func Pair(uses []Use, open map[EdgeKey]struct{}, unsupported error) ([][2]int, [
 		if key.Circular && uses[a].Part == LoopSeg {
 			return nil, nil, nil, fmt.Errorf(`%w: a circular brep edge must bound a swept face`, unsupported)
 		}
-		if IsRim(uses[a].Part) && uses[b].Part != LoopSeg {
+		// Two wall pieces of one circle may share an arc at a level, the upper
+		// one's lower rim against the lower one's upper rim, where one of them is
+		// cut there: the key states the circle, the level and both ends.
+		seam := key.Circular && IsRim(uses[b].Part) && uses[a].Part != uses[b].Part &&
+			(uses[a].Piece > 0 || uses[b].Piece > 0)
+		if IsRim(uses[a].Part) && uses[b].Part != LoopSeg && !seam {
 			return nil, nil, nil, fmt.Errorf(`%w: a swept face's rim must meet a planar face`, unsupported)
 		}
 		edgeOf[a], edgeOf[b] = len(edges), len(edges)
@@ -421,6 +498,9 @@ func Convex(pair [2]int, uses []Use, embeds []Embed, walls map[int]survey2d.Segm
 	owner, other := uses[pair[0]], uses[pair[1]]
 	switch owner.Part {
 	case Rim0, Rim1:
+		if IsRim(other.Part) {
+			return false, nil // two pieces of one wall: no turn, as a tangent junction reads
+		}
 		if owner.Walk.IsCircular() {
 			return owner.Walk.Th1 >= owner.Walk.Th0, nil
 		}

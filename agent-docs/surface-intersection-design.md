@@ -264,13 +264,18 @@ the existing, unmodified `recordEdge`/`falsifyRange` pair (`internal/sketchrecor
 fragment's `TExact` admission and reject-only range falsifier applies exactly
 as it does for a caller-drawn profile.
 
-**`Split`'s pieces are `s.Profiles()`'s own results, taken verbatim.** The
+**`Split`'s pieces are `s.Profiles()`'s own results.** The
 private scene is owned by this call, and each selected cell comes from that
 scene's single arrangement. The seam records those cells directly, applying
 the same `TExact`, range and loop-closure checks as the profile recording path.
 The internal `momentinput.RecordProfileWithArea` still re-arranges a caller's
 sketch to authenticate a profile snapshot, because callers can change its
 exported fields.
+A cell without holes whose outline is all straight then takes the corners
+`sketch` certifies (`CertifyLineLineJunction`), as a Boolean cell does
+(`reparameterizeExactLineLoop`): each cut corner must lie on both recorded lines in
+exact fractions. Such a cell's `δ_cut` is zero. Any other cell keeps its
+fragments and their `δ_cut`.
 
 **`Extend`'s output is the receiver's own record with one range widened.** No
 assembly runs at all.
@@ -421,7 +426,7 @@ point pointing here.
 | RS5 | A fragment of the receiver's section lies on the tool's own boundary | `ErrUnsupported` | No |
 | RS6 | `Trim` keeps every fragment of the receiver, or none | `ErrDegenerate` | No |
 | RS7 | `Split`'s tool separates no part of the target | `ErrDegenerate` | No |
-| RS8 | The private scene exceeds `prismcells.MaxArrangementSegments` (4096), or the work budget exhausts before resolution completes | `ErrUnsupported` | No — a simpler input clears it |
+| RS8 | The private scene exceeds `prismcells.MaxArrangementSegments` (4096; for `Split` `prismcells.CircleSceneLimit`, which also holds 64 whole circles beside a few lines), or the work budget exhausts before resolution completes | `ErrUnsupported` | No — a simpler input clears it |
 | RS9 | `recordEdge`/`falsifyRange` rejects a surviving fragment (`TExact` disproven — an internal `sketch` inconsistency, reported upstream per seam §3) | `ErrUnrecordableProfile` | No, and it should not occur on a certified arrangement; a defensive check |
 | RS10 | A surviving walk's recorded segments do not join at an interior junction (`falsifyLoopJoins`, seam §3, run at interior junctions only per seam §2.2) | `ErrUnrecordableProfile` | No — a differently-drawn operand closes |
 | RS11 | `Trim`, `Extend` or `Split` handed a retired body, or bodies owned by different documents | `ErrRetiredBody` / `ErrForeignBody` | The existing uniform terms (core §6) |
@@ -567,7 +572,7 @@ and nothing here publishes a zero bound over a walk that closes only to within
 `Split`'s prism pieces read `evalPrism`'s own composition unchanged and its
 revolve pieces read §7.2's, each over its own cell's `δ_cut`, so a piece is
 `Exact` only where its cell's every edge is whole — the piece the tool did not
-touch.
+touch — or its cut corners are certified (§3.3).
 
 ### 7.2 The revolve arm of the solid readings
 
@@ -736,7 +741,7 @@ predicate, exactly as it must after a mesh boolean produces several lumps.
 | `Verify` | The sheet validity audit (surface §9.1) leaves the fourth leg, non-self-intersection, undecided for a trimmed sheet of either family: `chainrecord.Payload.ProvesSimple` and `revolveaxis.ProvesSimple` both withhold the proof when the section displacement is nonzero, so the section's validity is `ValidityUndecided` unless a proven violation makes it `ValidityInvalid`. The tolerance gate's diameter reads a trimmed prism sheet's vertices and stations through `gatediameter`'s chain arm, each charged the section displacement |
 | Surveys | A sheet has no material, so the wall and min-radius readings are `ScalarUnavailable` with `DiagSurveyPrerequisite` (surface Table V). The undercut survey has no arm for `chainPayload` or `chainRevolvePayload` and reads `CoverageUnavailable` |
 | Modify ops | `Fillet`/`Chamfer`/`Shell` already refuse a sheet (surface Table X) and already refuse a displaced receiver (`prismrecord.Payload.RequireExactSection`), so a trimmed body reaches none of them by either route |
-| `Split`'s pieces | Ordinary prisms or revolves. Every consumer that admits a `prismPayload` or `revolvePayload` admits a piece whose own cell was untouched; a prism piece carrying a cut reads as any other displaced prism does, under prism §12's own rows, and a revolve piece as §7.2's displaced revolve does, under that section's last paragraph |
+| `Split`'s pieces | Ordinary prisms or revolves. Every consumer that admits a `prismPayload` or `revolvePayload` admits a piece whose own cell was untouched or whose cut corners are certified (§3.3); a prism piece carrying a charged cut reads as any other displaced prism does, under prism §12's own rows, and a revolve piece as §7.2's displaced revolve does, under that section's last paragraph |
 
 ## 10. Decisions the user may want to overturn
 
