@@ -510,7 +510,8 @@ and what a move into both shows, are the same.
 coarser mesh more than once. `sharesSheet` picks such edges by comparing facet planes. They are read down to `closeBound` times
 the coarsest facet bound near them, or to the coarsest one of the operands, which the result states anyway. All this decides
 only how much is tried: the bound is the smallest that any reading gives, and each reading holds alone. The second reading
-costs the most, so an operation with more than `maxCellEdges` edges does without it here.
+costs the most, so an operation with more than `maxCellEdges` edges does without it here, and uses the first one only in the
+first `closeParts` parts of an edge.
 
 For a Union, `coverBound` reads the window along one direction `n`, a facet normal of operand `K`.
 
@@ -579,7 +580,7 @@ leaves the edit as it is, and `Verify` reports the result undecided.
 | `Body.Bounds` | the held box, with a bound of at least `E` |
 | `Face.Area`, `Body.Area` | the held bound plus the patches' areas |
 | `Vertex.Position`, `Edge.Curve` and `Edge.Length` at an unplaced corner | the late wide bound |
-| `Tessellate` | does not refuse over `E`, so `Mesh.Bound` may pass the tolerance asked for |
+| `Tessellate` | does not refuse over `E`, so `Mesh.Bound` may pass the tolerance asked for. A mesh under Refine's bounds leaves `E` out: with `E` present Refine proves every facet from the source solids, in both directions |
 
 `Mesh.Bound`, `Body.Bounds` and the topology readings take no context, so a first read they start runs to its end. A call that
 has a context reads the surface under it first: `Verify`, the motion and linkage checks, and, through `heldproof.ReadSurface`,

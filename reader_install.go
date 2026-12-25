@@ -68,7 +68,7 @@ func init() {
 		switch of := of.(type) {
 		case *Body:
 			if of != nil {
-				return topo.ReadSurface(ctx, bodyNode(of).SurfaceChecks())
+				return topo.ReadSurface(ctx, ownNode(of).SurfaceChecks())
 			}
 		case *Mesh:
 			if of != nil {
