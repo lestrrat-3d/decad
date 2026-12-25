@@ -1101,6 +1101,11 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 			}
 			facetedrecord.BindCopyLineage(ownNode(copied), source, composed, faceted.CopyLineage == nil, exact)
 		}
+		if isFaceted && exact != nil {
+			if err := facetedrecord.ExactCopyMass(ownNode(copied), node, exact); err != nil {
+				return nil, err
+			}
+		}
 		if kind == OperationCopy && isFaceted && exact != nil {
 			evidence, err := massdispatch.CaptureExactCopyMoments(ctx, node, ownNode(copied), exact)
 			if err != nil {

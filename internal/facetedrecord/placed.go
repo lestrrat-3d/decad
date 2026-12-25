@@ -562,3 +562,15 @@ func placedMass(body, source *topo.Body, delta r3.Transform, charge massmoment.M
 	}
 	return heldmass.Tighter(body, r)
 }
+
+// ExactCopyMass gives body, the copy of source that denotes source's true solid
+// under the exact rotation exact (PlacedWith), the volume and centroid source
+// states, carried through that map, where they are tighter than the placed
+// mesh's.
+func ExactCopyMass(body, source *topo.Body, exact *exactrotation.Rotation) error {
+	r, ok, err := heldmass.Mapped(heldmass.Of(source), exact.Linear(), exact.Translation(), 1)
+	if err != nil || !ok {
+		return err
+	}
+	return heldmass.Tighter(body, r)
+}
