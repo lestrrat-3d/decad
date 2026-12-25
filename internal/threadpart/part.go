@@ -41,11 +41,24 @@ type Wall struct {
 	// Blind names the floor of a blind hole, whose wall is Length deep from the part's near end, or is nil for a wall
 	// through the part (§3, "A blind hole").
 	Blind []provenance.Ref
+	// Head is the counterbore the wall starts at the floor of, or nil for a wall that starts at the part's end.
+	Head *Head
 	// Tool is the identity of the groove's coil, which names the groove's faces.
 	Tool provenance.Producer
 	// Floor is the floor under the bounds of the part cut by the groove's coil, for a stock whose facets lie at most
 	// sagitta inside the wall.
 	Floor func(ctx context.Context, sagitta float64) (coilshell.CutFloor, error)
+}
+
+// Head is a counterbore around a threaded wall (§3, "A counterbored hole"): a round recess from the part's near end to the
+// wall's.
+type Head struct {
+	Radius, Depth float64
+	// Face is a wall of Part, the plain part with a hole of the recess's radius through it: the recess's own surface.
+	Part *topo.Body
+	Face *topo.Face
+	// Wall and Floor name the recess's faces.
+	Wall, Floor []provenance.Ref
 }
 
 // Hooks are what the package needs of the document.
@@ -93,7 +106,12 @@ type threaded struct {
 	chord, gap float64 // the chord its plain rings keep, and how far past the groove's root the plate's ring stands
 	at         []float64
 	shell      *screwshell.Shell
-	ring       [2][]int // the plate's corners over each station, at the wall's near end and its far one
+	ring       [2][]int // the plate's corners over each angle of around, at the plate's near end and its far one
+	// around is the ring's own angles, split to a station's step: the stations, or more for a recess.
+	around []float64
+	split  int
+	low    []r3.Vec // the recess's ring at its floor, over around
+	band   screwshell.Band
 }
 
 func build(ctx context.Context, work *proofbound.WorkBudget, req Request, hooks Hooks) (*Part, error) {
@@ -138,6 +156,9 @@ func build(ctx context.Context, work *proofbound.WorkBudget, req Request, hooks 
 	need = max(need, p.stray)
 	room := screwshell.PlateMargin(p.clear, walls[0].span())
 	for _, w := range walls {
+		if h := w.req.Head; h != nil {
+			room = min(room, screwshell.PlateMargin(p.clear, min(h.Depth, w.req.Length)))
+		}
 		margin, err := w.margin(need)
 		if err != nil {
 			return nil, err
@@ -151,8 +172,8 @@ func build(ctx context.Context, work *proofbound.WorkBudget, req Request, hooks 
 	if err != nil {
 		return nil, err
 	}
-	if room = min(room, m.blindRoom(need)); !(room > need) {
-		return nil, declined("a blind hole's floor has too little room")
+	if room = min(room, m.flatRoom(need)); !(room > need) {
+		return nil, declined("a floor in the hole has too little room")
 	}
 	body, bound, err := m.body(ctx, work, hooks, req, walls, p, diameter, reach)
 	if err != nil {
@@ -178,6 +199,9 @@ func grooved(work *proofbound.WorkBudget, part *topo.Body, req Wall, tol float64
 	}
 	if req.Blind != nil && (req.External || !req.Stopped || !(s.span()-req.Length > 2*w.gap+1.1*w.chord)) {
 		return nil, declined("the floor lies within reach of the far end") // §4, rule 7
+	}
+	if h := req.Head; h != nil && (req.External || req.Blind != nil || !(h.Depth > 0) || !(h.Radius > w.in.Q[1][0]+2*w.gap+1.1*w.chord)) {
+		return nil, declined("the recess lies within reach of the groove") // §4, rule 7
 	}
 	return w, nil
 }
@@ -218,6 +242,9 @@ func (w *threaded) margin(need float64) (float64, error) {
 
 // ringRadius is the radius of the plate's ring in place of the wall.
 func (w *threaded) ringRadius() float64 {
+	if w.req.Head != nil {
+		return w.req.Head.Radius
+	}
 	if w.req.External {
 		return w.in.Q[1][0] - w.gap
 	}

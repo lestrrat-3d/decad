@@ -120,24 +120,36 @@ func (m *mesh) groups(ctx context.Context, work *proofbound.WorkBudget, req Requ
 		for i, x := range w.shell.Wall {
 			src[m.facet[k]+i] = wall[x]
 		}
-		if w.req.Blind == nil {
-			continue
+	}
+	for _, x := range m.own {
+		w := walls[x.wall]
+		of, f := req.Part, (*topo.Face)(nil)
+		var name []provenance.Ref
+		switch h := w.req.Head; {
+		case x.round:
+			of, f, name = h.Part, h.Face, h.Wall
+		case h != nil:
+			f, err = w.floor(m, req.Part, 0, m.tris[x.first:x.end])
+			name = h.Floor
+		default:
+			f, err = w.floor(m, req.Part, w.req.Length, m.tris[x.first:x.end])
+			name = w.req.Blind
 		}
-		f, err := w.floor(m, req.Part, m.floor[k])
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		floor, err := booleaneval.TargetGroups(ctx, req.Part, []*topo.Face{f})
+		group, err := booleaneval.TargetGroups(ctx, of, []*topo.Face{f})
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		for i := range w.shell.Rim[1] {
-			src[m.floor[k]+i] = len(groups)
+		group[0].Origins = name
+		for i := x.first; i < x.end; i++ {
+			src[i] = len(groups)
 		}
-		groups = append(groups, floor...)
+		groups = append(groups, group...)
 	}
 	for i := m.facets; i < len(m.tris); i++ {
-		if m.role[i] == floorRole {
+		if m.role[i] == ownRole {
 			continue
 		}
 		g, ok := byRole[m.role[i]]
@@ -196,11 +208,11 @@ func (s *threaded) end(work *proofbound.WorkBudget, part *topo.Body) (*topo.Face
 		NormalRecord: topo.RefNormalRecord(endTilt(tilt)), Body: part}, nil
 }
 
-// floor is the floor of a blind wall of part, whose facets start at first. Its tag is the plane
-// square to the wall's axis at its depth, read from the wall's frame and not from the held corners. It states how far the
-// tag's normal may be from the true one, and how far the true floor may lie from the tag.
-func (s *threaded) floor(m *mesh, part *topo.Body, first int) (*topo.Face, error) {
-	o, u := s.req.Frame.Origin().Add(s.axis.Scale(s.req.Length)), s.req.Frame.U()
+// floor is a floor in the hole of a wall of part, held as tris: a blind one's or a recess's. Its tag is the plane square to
+// the wall's axis at the height z, read from the wall's frame and not from the held corners. It states how far the tag's
+// normal may be from the true one, and how far the true floor may lie from the tag.
+func (s *threaded) floor(m *mesh, part *topo.Body, z float64, tris [][3]int) (*topo.Face, error) {
+	o, u := s.req.Frame.Origin().Add(s.axis.Scale(z)), s.req.Frame.U()
 	frame, err := r3.NewFrame(o, u, u.Cross(s.axis)) // its normal runs back to the mouth
 	if err != nil {
 		return nil, declined("the floor has no plane")
@@ -217,14 +229,14 @@ func (s *threaded) floor(m *mesh, part *topo.Body, first int) (*topo.Face, error
 	// The true floor is a level of the part, whose own normal may stand off the tag's.
 	tilt = min(2, proofbound.AbsSumUpper(tilt, taxi(n.Sub(level)), 4*s.stretch, 0x1p-48))
 	off := 0.0
-	for _, t := range m.tris[first : first+len(s.shell.Rim[1])] {
+	for _, t := range tris {
 		for _, v := range t {
 			p := m.verts[v]
 			off = max(off, proofbound.AbsSumUpper(m.beta[v], p.Sub(o).Dot(n), 0x1p-49*(taxi(p)+taxi(o))))
 		}
 	}
 	return &topo.Face{Surface: surfacegeom.Plane{Frame: frame}, RetainedTag: true, HasAxialDelta: true, AxialDelta: off,
-		NormalRecord: topo.RefNormalRecord(endTilt(tilt)), Origins: s.req.Blind, Body: part}, nil
+		NormalRecord: topo.RefNormalRecord(endTilt(tilt)), Body: part}, nil
 }
 
 // endTilt is the topo.NormalRecord of a groove's flat end: how far its plane's normal may be from the true one.
@@ -263,8 +275,8 @@ func (m *mesh) body(ctx context.Context, work *proofbound.WorkBudget, hooks Hook
 			return nil, 0, err
 		}
 		round = max(round, w.shell.Round)
-		area = proofbound.AbsSumUpper(append(w.shell.WallArea[:], w.shell.CapArea[0], w.shell.CapArea[1], area)...)
-		volume = proofbound.AbsSumUpper(volume, w.shell.Vol)
+		area = proofbound.AbsSumUpper(append(w.shell.WallArea[:], w.shell.CapArea[0], w.shell.CapArea[1], w.band.Wall, w.band.Cap, w.band.Cap, area)...)
+		volume = proofbound.AbsSumUpper(volume, w.shell.Vol, w.band.Vol)
 	}
 	moved, err := proofbound.PerturbedAreaUpperWithBudget(work, m.verts, m.tris, round)
 	if err != nil {
@@ -363,7 +375,17 @@ func faceAreas(work *proofbound.WorkBudget, out *topo.Body, req Request, walls [
 	own := faceShares{}
 	for _, w := range walls {
 		near, far := w.ends()
-		ends[near] = proofbound.AbsSumUpper(ends[near], w.shell.CapArea[0])
+		if h := w.req.Head; h != nil { // the near rim bounds the recess's floor, and its ring that floor and the near end
+			if err := own.set(work, h.Floor, proofbound.AbsSumUpper(w.shell.CapArea[0], w.band.Cap)); err != nil {
+				return err
+			}
+			if err := own.set(work, h.Wall, w.band.Wall); err != nil {
+				return err
+			}
+			ends[near] = proofbound.AbsSumUpper(ends[near], w.band.Cap)
+		} else {
+			ends[near] = proofbound.AbsSumUpper(ends[near], w.shell.CapArea[0])
+		}
 		if w.req.Blind != nil { // the far rim bounds the floor, and the far end has no rim
 			if err := own.set(work, w.req.Blind, w.shell.CapArea[1]); err != nil {
 				return err

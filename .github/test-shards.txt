@@ -25,7 +25,7 @@
 #   shard 10:  160.05s over 38 tests
 #   shard 11:   46.28s over 35 tests
 #   shard 12:  126.17s over 33 tests
-#   shard 13:   94.84s over 44 tests
+#   shard 13:   142.84s over 46 tests
 #   shard 14:  158.39s over 44 tests
 #   shard 15:   68.74s over 55 tests
 #
@@ -551,6 +551,8 @@
 13	2.60	TestUnionOfSectionsPastThePairLimit
 13	12.30	TestUnionSharedCapTangentCapsRefused
 13	8.30	TestUnionChargedRootDeclinesSeamAtLugEnd
+13	45.00	TestCounterboredHoleThreadIsBuiltDirectly
+13	3.00	TestCounterboreNearTheGrooveIsCut
 14	0.40	TestCLAUDEMDLayoutStaysCompact
 14	3.70	TestCertifyFacetedCopiesPassesExactMaps
 14	48.20	TestChamferConcaveArcEndHoldsItsBound

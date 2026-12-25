@@ -22,6 +22,7 @@ const chordFactor = meshbool.ChordFactor
 // site is the threaded wall in the part's own section coordinates. The thread is placed through the part's own map, so
 // its rims round as the part's other corners do.
 type site struct {
+	mouth   float64 // how far the part's near end lies before the wall's: the depth of its recess, or zero
 	req     Wall
 	part    prismrecord.Payload
 	loops   []sectionrecord.LoopRecord
@@ -66,6 +67,9 @@ func readSite(work *proofbound.WorkBudget, part *topo.Body, req Wall) (*site, er
 		return nil, declined("the threaded wall is not a whole loop of the section")
 	}
 	s.loop, s.circle = loop, circle
+	if req.Head != nil {
+		s.mouth = req.Head.Depth
+	}
 	l, err := massmoment.PrismRotation(pp.Frame, pp.Xform)
 	if err != nil {
 		return nil, err
@@ -95,9 +99,9 @@ func (s *site) across(x, y float64) sectionrecord.Point2 {
 	return sectionrecord.Point2{U: s.circle.Center.U + (x*s.cos - y*s.sin), V: s.circle.Center.V + (x*s.sin + y*s.cos)}
 }
 
-// span is how long the part is along the wall: the wall's own length, or the prism's for a blind hole.
+// span is how long the part is along the wall: the wall's own length, or the prism's for a blind or a counterbored hole.
 func (s *site) span() float64 {
-	if s.req.Blind != nil {
+	if s.req.Blind != nil || s.req.Head != nil {
 		return s.part.Z1 - s.part.Z0
 	}
 	return s.req.Length
@@ -105,15 +109,19 @@ func (s *site) span() float64 {
 
 // level is the part's level at the height z of the wall. Both ends are the part's own floats.
 func (s *site) level(z float64) float64 {
+	far := s.req.Length
+	if s.req.Blind != nil {
+		far = s.span()
+	}
 	switch {
-	case s.down && z == s.span():
+	case s.down && z == far:
 		return s.part.Z0
 	case s.down:
-		return s.part.Z1 - z
-	case z == s.span():
+		return s.part.Z1 - (z + s.mouth)
+	case z == far:
 		return s.part.Z1
 	}
-	return s.part.Z0 + z
+	return s.part.Z0 + (z + s.mouth)
 }
 
 // input is the groove as screwshell reads it.
@@ -131,15 +139,19 @@ func (s *site) input() (screwshell.Input, error) {
 	for _, v := range [3]r3.Vec{pp.Frame.Origin(), pp.Xform.Translation(), {X: c.U, Y: c.V, Z: max(math.Abs(pp.Z0), math.Abs(pp.Z1))}} {
 		in.Size += taxi(v)
 	}
+	long, wide := s.span(), req.Radius+req.Pitch+req.Length
+	if h := req.Head; h != nil {
+		in.Size += h.Radius + h.Depth
+		long, wide = h.Depth+req.Length, wide+h.Radius+h.Depth
+	}
 	// What the request states against what the part records: the radius, the length, where angle zero lies, the axis's
 	// direction, and its place at the near end.
 	level := pp.Xform.ApplyDir(pp.Frame.N())
 	if s.down {
 		level = level.Scale(-1)
 	}
-	in.Slip = (math.Abs(req.Radius-s.circle.Radius.Base()) + math.Abs(s.span()-(pp.Z1-pp.Z0)) +
-		(4*s.stretch+0x1p-48)*(req.Radius+req.Pitch+req.Length) +
-		taxi(s.axis.Sub(level))*(req.Radius+req.Pitch+req.Length) +
+	in.Slip = (math.Abs(req.Radius-s.circle.Radius.Base()) + math.Abs(long-(pp.Z1-pp.Z0)) +
+		(4*s.stretch+0x1p-48)*wide + taxi(s.axis.Sub(level))*wide +
 		taxi(req.Frame.Origin().Sub(pp.Point(c.U, c.V, s.level(0))))) * (1 + 0x1p-40)
 	if why := in.Admit(); why != "" {
 		return in, declined(why)
@@ -153,6 +165,9 @@ func taxi(v r3.Vec) float64 { return math.Abs(v.X) + math.Abs(v.Y) + math.Abs(v.
 // the plate's ring around its own groove, whose radius rings lists by loop.
 func (s *threaded) clearWalls(work *proofbound.WorkBudget, rings map[int]float64) error {
 	root, reach := s.in.Q[1][0], 2*s.gap+1.1*s.chord
+	if s.req.Head != nil {
+		root = s.req.Head.Radius
+	}
 	c := s.circle.Center
 	for i, l := range s.loops {
 		if err := work.SpendWork(uint64(1 + len(l.Segments))); err != nil {

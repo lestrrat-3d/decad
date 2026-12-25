@@ -13,8 +13,9 @@ the operation, its groove and the cut.
 | 5 | The route in `Hole` for a tapped through hole in a plain prism (§4): `thread_direct.go`, `internal/threadpart/bored.go` | Built |
 | 6 | Several threads in one part, by `Hole` and `Thread` (§3 to §7): `internal/threadpart/` | Built |
 | 7 | The route in `Hole` for a blind tapped hole in a plain prism (§3 "A blind hole", §5): `internal/threadpart/`, `thread_direct.go` | Built |
+| 8 | The route in `Hole` for a through hole with a `Counterbore` in a plain prism (§3 "A counterbored hole", §5): `internal/threadpart/`, `internal/screwshell/`, `thread_direct.go` | Built |
 
-A thread of a headed hole, of a `Boss`, of a part that is no plain prism with or without direct threads, and
+A thread of a hole with a `Countersink`, or of a blind hole with a head, of a `Boss`, of a part that is no plain prism with or without direct threads, and
 one with a lead-in, are cut. So is one in an image of a threaded part, which keeps no record of its walls. A thread made
 inside a `RunSteps` step is built directly as outside one, so both give the same body. Its cut may be built after the
 step has ended: it takes the producers the step reserved for it, and mints no level or curve.
@@ -104,6 +105,28 @@ one send the hole to the cut.
   the plate's end face. The plate's walls over the ring are left out as before.
 - Several blind and through holes share one plate. Each wall states its own two levels.
 
+**A counterbored hole.** The part is recorded as the plate's own prism with the bore's circle through it, and the recess as
+a step on that wall: its circle, the level of its floor, and the names of its wall and floor. `R₂` is the recess's radius
+and `H` its depth.
+
+- The shell starts at the recess floor, not at the mouth. Its axis frame has its origin there, as the tap's plan has, and
+  its length is the plate's thickness less `H`. The groove runs out into the recess, as it runs out of a plate.
+- The plate's ring for this wall is the recess's circle at `R₂`, on both ends of the plate. Each step between two stations
+  is split into equal parts until the ring's sides lie within the wall's chord of the circle.
+- The recess's wall is a band of two facets a side between the plate's ring at the mouth and a lower ring at the floor's
+  level. It is the `Cylinder` of the recess. Its corners stand on that cylinder, and each states the ring's sagitta and the
+  rounding as its distance from it.
+- The recess's floor is the strip from the lower ring to the shell's near rim. It is a `Plane` at the floor's level, with
+  the same two statements a blind hole's floor makes (`NormalRecord`, `AxialDelta`).
+- At the far end the strip from the plate's ring to the shell's far rim belongs to the plate's end face. It is wider than
+  on a plain hole, because the plate's ring is one circle on both ends.
+- The volume and the areas also carry what the ring's sides cut off the circle: `R₂²·Δ³/12` for each side of angle `Δ`,
+  times `H` for the volume, once for the mouth's face and once for the recess's floor, and `H·R₂·Δ³/24` for the band.
+- The names come from the tools or, where the cut route bores the plate with exact Booleans, from their result, as for a
+  blind hole. Two faces are left over there. The recess's wall is the one on the recess's own cylinder, with its corners
+  at the mouth and at the floor's level. The floor is square to the axis at that level, with its corners on the recess's
+  circle or the bore's. Any other pair sends the hole to the cut.
+
 **Several threads.** A threaded part keeps its plain part, the names of that part's faces, and its threaded walls
 (`threadpart.Request`). A further thread adds its bore to the plain part and its wall to the list, and the whole mesh is
 built anew, so no Boolean runs. One plate holds the ring of every wall. The faces keep their names, as a Boolean keeps
@@ -144,6 +167,8 @@ fails, `Thread` cuts. No rule refuses a part.
    A blind hole's floor is the far end plane of its wall. Its thread ends 0.01 of a pitch short of the floor at the
    least (`agent-docs/hole-design.md` §8 X4), so the rule holds for a thread of the full depth too. The floor lies
    farther from the part's far end than 0.05 of a pitch plus 1.1 chords, as another wall would (rule 4).
+   A recess is wider than the root by more than 0.05 of a pitch plus 1.1 chords. Rule 4 reads the recess's circle in place
+   of the root, for this wall and for its neighbours.
 8. The mesh is no coarser than the floor under the cut's bound (§7), and it can be read back at its own bound. A groove
    without that floor is cut.
 9. Its corners have more room than their rounding (§5), first for the shell and strips, then for the plate's facets and
@@ -336,6 +361,35 @@ most half of every figure above, `q` and `d` included.
     floor's level and the far end.
 18. **The floor and the plate's walls or its mouth end.** Seen along the axis the floor lies inside the ring, which
     rule 4 keeps clear of every wall, so step 8's figure holds. The mouth end is the hole's depth away.
+
+### A counterbored hole's recess
+
+The wall's own figures (steps 1 to 5) stay as they are. Those of steps 6 to 8 for a ring 0.025 of a pitch past the root
+stay in the least as well, although no such ring exists here: they only lower it. `g` is the least of three lengths: the
+least height of a facet in the wall's two strips, read from the mesh as built, the clearance `c` of the rims, and the
+clearance `d` of the plate's loops, the ring included. Four times `need` is taken off it.
+
+19. **One strip: `g`.** Its facets must all turn the same way. Its two loops, the rim and the ring, are simple and do not
+    cross, because the rim lies within the root's radius and every side of the ring outside it. So the strip does not
+    overlap itself, by the argument of step 10. R2 then gives the lesser of the facets' heights and the outline's clearance.
+    The rim's corners are `c` from its other sides (step 6), and the ring's are `d`.
+20. **A strip and the shell: `g·h/(h+t)`.** R3 with the strip's plane, at each end. The shell's corners on the rim are its
+    foot, and the strip uses every corner of the rim, so both feet are pieces of the strip's flat picture and step 19 keeps
+    separate ones `g` apart. The code reads the least rise and the longest side of the shell's
+    facets on that rim from the mesh, as step 15 does.
+21. **The recess's floor and the band: `g·H/(H+s)`,** where `s` is the ring's longest side. R3 with the floor's plane: the
+    band's corners on the lower ring are its foot, a piece of step 19's picture, and its other corners are `H` above.
+22. **The band by itself, with the plate's mouth face, and with the plate's walls.** The band is a wall of a plate as thick
+    as `H` over the ring, and the ring is a loop of the plate's section. So steps 12 and 13 hold with `H` in place of `L`.
+    The lower ring's corners have the same reference as the ring above them, at the height `H`, and `stray` counts them.
+23. **The band and the shell: `o`,** at least the width between the root and the ring's sides. Seen along the axis every
+    piece of the shell lies within the root's radius.
+24. **The recess's floor and the plate.** Seen along the axis the floor lies inside the ring, which is `d` from every other
+    wall of the plate. The mouth's face is `H` away and the far face `L − H`.
+25. **The far strip and the plate's far face:** step 11, with `g` for `q` and `d`: the strip and the
+    end face are one flat picture whose outline is the rim and the plate's other loops. The far strip and the band are `L − H` apart.
+
+The plate's room reads the least of `L`, `H` and `L − H` in place of `L`.
 
 The room is at most half of each of these figures too.
 

@@ -40,6 +40,7 @@ type directThread struct {
 	radius, length, pitch   float64
 	stopped, external, left bool
 	blind                   []provenance.Ref // the floor's origins where the hole is blind (threadpart.Wall)
+	head                    *threadpart.Head // the counterbore the bore starts at the floor of, or nil
 	ends                    []threadplan.End // of b, read before the commit retires it
 	// replan plans the same request on the cut of target and makes its tools, or is nil where target had one shape. What the
 	// plan reads differs there: the box's bound, by which a through tool is as long, the last bit of a length, and the exact
@@ -74,7 +75,7 @@ func (t directThread) run(ctx context.Context) (*Body, string, error) {
 	}
 	req := threadpart.Request{Part: bore.Part, Names: bore.Names, Result: base + 1 + producerID(len(t.tools)),
 		Walls: append(slices.Clip(bore.Walls), threadpart.Wall{Face: bore.Wall, Frame: t.frame, Plan: t.plan, Radius: t.radius,
-			Length: t.length, Pitch: t.pitch, Stopped: t.stopped, External: t.external, Left: t.left, Blind: t.blind, Tool: base,
+			Length: t.length, Pitch: t.pitch, Stopped: t.stopped, External: t.external, Left: t.left, Blind: t.blind, Head: t.head, Tool: base,
 			Floor: t.floor})}
 	part, why, err := threadpart.Build(ectx, t.work, req, t.hooks())
 	if part == nil || err != nil {
@@ -178,7 +179,7 @@ func directHoleThread(ctx context.Context, d *Document, b, shape *Body, spec hol
 	capture *operationHistoryCapture, work *proofbound.WorkBudget) (*Body, error) {
 	threads := ownThreads(shape)
 	_, through := spec.depth.(ThroughHole)
-	if !spec.tapsStraight() || len(bore) != 1 || h.in.Margin != 0 || !d.n.DefersBuild(ctx) ||
+	if !spec.tapsDirect() || h.in.Margin != 0 || !d.n.DefersBuild(ctx) ||
 		threads == nil && !threadpart.Plain(ownNode(shape)) {
 		return nil, nil //nolint:nilnil // the caller cuts the thread
 	}
@@ -197,6 +198,22 @@ func directHoleThread(ctx context.Context, d *Document, b, shape *Body, spec hol
 			return nil, err
 		}
 		return r.Bore(private, work, env, h.tap.frame, t.radius, wall.n.Origins)
+	}
+	if c := h.plan.Counterbore; c != nil {
+		of := threadpart.Request{Part: ownNode(shape)}
+		if threads != nil {
+			of = *threads
+		}
+		wall, _, _, err := boreWall(work, bore[1], h.tap.frame, false)
+		if wall != nil && err == nil {
+			t.head, err = of.Head(private, work, env, h.tap.frame, c.Radius, h.plan.HeadDepth, wall.n.Origins)
+		}
+		if t.head != nil && err == nil {
+			t.head.Floor, err = toolFloor(work, bore[1], h.tap.frame)
+		}
+		if t.head == nil || t.head.Floor == nil || err != nil {
+			return nil, ctx.Err() // the caller cuts the thread
+		}
 	}
 	if threads != nil {
 		if t.bare, err = tapEnds(work, h.tap, t.radius, bore, nil); err != nil {
@@ -223,6 +240,12 @@ func directHoleThread(ctx context.Context, d *Document, b, shape *Body, spec hol
 	} else {
 		trial, _ := topo.WithTrialChecks(private) // the threaded part does not rest on a mesh of the bored one
 		bored, exact, err := exactCut(trial, b, bore[0], env.Ref)
+		if exact && err == nil && t.head != nil {
+			var both bool
+			if bored, both, err = exactCut(trial, bored, bore[1], env.Ref+1); err == nil && !both {
+				return nil, ctx.Err() // the names of a mesh cut out of an exact part are the cut's to give
+			}
+		}
 		if err == nil && work.Err() != nil { // it may have been taken for a miss
 			err = work.Err()
 		}
@@ -231,12 +254,17 @@ func directHoleThread(ctx context.Context, d *Document, b, shape *Body, spec hol
 			return nil, ctx.Err() // the caller's own cut reports it
 		case !exact:
 			t.bore, err = onMesh(threadpart.Request{Part: ownNode(shape)})
-		case !through && len(bored.n.OperationWarnings) == 0:
+		case (!through || t.head != nil) && len(bored.n.OperationWarnings) == 0:
 			// Recorded as the prism's own section with one more circle, and a floor (§3, "A blind hole"), under the names
 			// the exact Boolean gives.
 			if t.bore, err = onMesh(threadpart.Request{Part: ownNode(shape)}); t.bore != nil && err == nil {
-				if t.blind, err = exactNames(work, t.bore, bored, h); t.blind == nil {
+				var wall, floor []provenance.Ref
+				if wall, floor, err = exactNames(work, t.bore, bored, h); floor == nil {
 					t.bore = nil
+				} else if t.head != nil {
+					t.head.Wall, t.head.Floor = wall, floor
+				} else {
+					t.blind = floor
 				}
 			}
 		case len(bored.n.OperationWarnings) == 0 && threadpart.Plain(ownNode(bored)):
@@ -259,7 +287,7 @@ func directHoleThread(ctx context.Context, d *Document, b, shape *Body, spec hol
 			return nil, ctx.Err() // the caller cuts the thread
 		}
 	} else if t.bore != nil {
-		t.length = t.bore.Length
+		t.length = t.bore.Length - h.plan.HeadDepth
 	} else if t.face == nil {
 		return nil, nil //nolint:nilnil // the caller cuts the thread
 	}
@@ -291,23 +319,25 @@ func (h holePlan) direct(work *proofbound.WorkBudget, spec holeSpec, tools []*Bo
 }
 
 // exactNames gives each face of bore's part, a prism with the hole through it, the origins of the face of bored on the same
-// surface, and returns the origins of the one face left over, the floor of the blind hole h. bored is the hole as an exact
-// Boolean records it. Where several faces lie on one surface, as two walls on one plane do, the corners tell them apart. It
-// returns nil where the faces do not match one for one. Its only error is one of work.
-func exactNames(work *proofbound.WorkBudget, bore *threadpart.Bore, bored *Body, h holePlan) ([]provenance.Ref, error) {
+// surface, and returns the origins of the faces left over: the floor of the blind hole h, or its counterbore's wall and
+// floor. bored is the hole as exact Booleans record it. Where several faces lie on one surface, as two walls on one plane do,
+// the corners tell them apart. It returns no floor where the faces do not match one for one. Its only error is one of work.
+func exactNames(work *proofbound.WorkBudget, bore *threadpart.Bore, bored *Body, h holePlan) (wall, floor []provenance.Ref, err error) {
 	var lists [2][]*topo.Face
 	for i, of := range [2]*topo.Body{bore.Part, ownNode(bored)} {
-		var err error
 		if lists[i], err = topobuild.FacesWithin(work, of); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	mine, theirs := lists[0], lists[1]
-	if len(theirs) != len(mine)+1 {
-		return nil, nil
+	mine, theirs, extra := lists[0], lists[1], 1
+	if h.plan.Counterbore != nil {
+		extra = 2
+	}
+	if len(theirs) != len(mine)+extra {
+		return nil, nil, nil
 	}
 	if err := work.Reserve(uint64(2 * len(theirs))); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	const near = 1e-9
 	same := func(a, b surfacegeom.Surface) bool {
@@ -326,7 +356,7 @@ func exactNames(work *proofbound.WorkBudget, bore *threadpart.Bore, bored *Body,
 	names, used := make([][]provenance.Ref, len(mine)), make([]bool, len(theirs))
 	for i, f := range mine {
 		if err := work.SpendWork(uint64(len(theirs))); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		var on []int // the faces on f's surface, then those of them with its corners
 		for k, g := range theirs {
@@ -337,34 +367,57 @@ func exactNames(work *proofbound.WorkBudget, bore *threadpart.Bore, bored *Body,
 		if len(on) > 1 {
 			for _, k := range on {
 				if err := work.SpendWork((1 + topobuild.UsesOf(f)) * (1 + topobuild.UsesOf(theirs[k]))); err != nil {
-					return nil, err
+					return nil, nil, err
 				}
 			}
 			on = slices.DeleteFunc(on, func(k int) bool { return !sameCorners(f, theirs[k], near) })
 		}
 		if len(on) != 1 || used[on[0]] || len(theirs[on[0]].Origins) == 0 {
-			return nil, nil
+			return nil, nil, nil
 		}
 		names[i], used[on[0]] = theirs[on[0]].Origins, true
 	}
-	// The plate has no face between its ends, so the one at the hole's depth is the floor, and the bore's circle bounds it.
-	floor, frame := theirs[slices.Index(used, false)], h.tap.frame
-	at := frame.Origin().Add(frame.V().Scale(h.plan.Bore.Length - h.plan.HeadDepth))
-	p, ok := floor.Surface.(surfacegeom.Plane)
-	if !ok || len(floor.Origins) == 0 || !(math.Abs(p.Frame.N().Dot(frame.V())) > 1-near) ||
-		!(math.Abs(p.Frame.Origin().Sub(at).Dot(frame.V())) < near) {
-		return nil, nil
+	// The plate has no face between its ends, so the flat one at the floor's level is the floor, and circles of the hole bound
+	// it. The recess's wall runs from there to the mouth on the recess's cylinder.
+	axis, mouth := h.tap.frame.V(), h.tap.frame.Origin()
+	level, inner := h.plan.Bore.Length-h.plan.HeadDepth, h.in.Diameter/2
+	outer := inner
+	if c := h.plan.Counterbore; c != nil {
+		level, outer = 0, c.Radius
 	}
-	if err := work.SpendWork(topobuild.UsesOf(floor)); err != nil {
-		return nil, err
+	place := func(v r3.Vec) (r, z float64) { // about the axis, from the mouth of the bore
+		z = v.Sub(mouth).Dot(axis)
+		return v.Sub(mouth).Sub(axis.Scale(z)).Len(), z
 	}
-	for _, c := range corners(floor) {
-		if !(math.Abs(c.Sub(at).Len()-h.in.Diameter/2) < near) {
-			return nil, nil
+	for k, g := range theirs {
+		if used[k] {
+			continue
+		}
+		if err := work.SpendWork(topobuild.UsesOf(g)); err != nil {
+			return nil, nil, err
+		}
+		ok := false
+		switch f := g.Surface.(type) {
+		case surfacegeom.Plane:
+			_, z := place(f.Frame.Origin())
+			ok, floor = math.Abs(f.Frame.N().Dot(axis)) > 1-near && math.Abs(z-level) < near, g.Origins
+		case surfacegeom.Cylinder:
+			r, _ := place(f.Origin)
+			ok, wall = f.Axis.Cross(axis).Len() < near && r < near && math.Abs(f.Radius.Base()-outer) < near, g.Origins
+		}
+		for _, c := range corners(g) {
+			r, z := place(c)
+			ok = ok && (math.Abs(r-outer) < near || math.Abs(r-inner) < near) && (math.Abs(z-level) < near || math.Abs(z+h.plan.HeadDepth) < near)
+		}
+		if !ok {
+			return nil, nil, nil
 		}
 	}
+	if len(floor) == 0 || (h.plan.Counterbore != nil) != (len(wall) > 0) {
+		return nil, nil, nil
+	}
 	bore.Names = names
-	return floor.Origins, nil
+	return wall, floor, nil
 }
 
 // corners lists where the edge uses of f start.
@@ -391,8 +444,12 @@ func sameCorners(a, b *topo.Face, near float64) bool {
 	return len(p) == len(q) && within(p, q) && within(q, p)
 }
 
-// tapsStraight reports whether s is a straight tapped hole, through the body or blind, without a head.
-func (s holeSpec) tapsStraight() bool { return s.thread != nil && s.head == nil }
+// tapsDirect reports whether s is a straight tapped hole, through the body or blind, or one through it with a counterbore.
+func (s holeSpec) tapsDirect() bool {
+	_, through := s.depth.(ThroughHole)
+	_, bored := s.head.(Counterbore)
+	return s.thread != nil && (s.head == nil || through && bored)
+}
 
 // toolFloor is the origins of the flat face of a bore's tool that lies farthest along the V axis of frame: the floor a
 // blind hole leaves. Its only error is one of work.
