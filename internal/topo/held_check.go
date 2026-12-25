@@ -33,6 +33,9 @@ type HeldCheck struct {
 	patches []SurfacePatch
 	edges   []SurfacePatch
 	from    []*HeldCheck
+	// Partial says that edges lacks some of a surface check's edges, because the walk that lists them stopped. The check
+	// then has no answer but a refusal, and a reader that asks for listed edges only must count it as refused.
+	Partial bool
 	// part reads the patches whose edges want names. Run and part take turns.
 	part func(ctx context.Context, want []bool) ([]SurfacePatch, error)
 }

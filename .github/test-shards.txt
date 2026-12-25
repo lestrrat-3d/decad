@@ -673,3 +673,7 @@
 15	2.10	TestAlignedPadCoverReadsTheSurfaceBound
 15	0.20	TestEmptyResultNeedsABoundForEachPatch
 15	0.20	TestCallsWithAContextStopDuringTheFirstRead
+15	0.20	TestEmptyResultNeedsTheEdgesListed
+15	0.20	TestPartialSurfaceIsInherited
+15	0.20	TestIntersectionVolumeStopsDuringTheFirstRead
+15	0.20	TestFacetPrintReadingStopsDuringTheFirstRead

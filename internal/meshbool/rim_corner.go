@@ -495,6 +495,9 @@ type cornerMesh struct {
 	twins map[[2]int]int
 	// reach is the largest reach near and nearPlace were asked for.
 	reach float64
+	// size is the operand's diagonal and coarsest its largest facet bound, once measured is set (measure).
+	size, coarsest float64
+	measured       bool
 	// beside is what nearSegment last found.
 	beside segFacets
 }
@@ -524,23 +527,33 @@ func (m *cornerMesh) twin(f, k int) (int, bool) {
 }
 
 // overlaps appends to dst the facets whose boxes, grown by their own bound, meet box. After a refused charge it finds none,
-// builds nothing and visits nothing. A pass that can be replayed charges what its replay has always charged.
+// builds nothing and visits nothing. In a pass that can be replayed the first charge also pays for as many nodes.
 func (m *cornerMesh) overlaps(dst []int, box [2]r3.Vec) []int {
 	if m.plant(); m.err != nil {
 		return dst
 	}
+	paid := 0
 	if m.metered {
-		from := len(dst)
-		dst, _ = m.tree.AppendOverlaps(dst, nil, box)
-		if m.spend(rimCornerWork + len(dst) - from); m.err != nil {
-			return dst[:from]
-		}
-		return dst
+		paid = rimCornerWork
 	}
 	if m.spend(rimCornerWork); m.err == nil {
-		dst, m.err = m.tree.appendOverlapsWork(dst, box, m.charge)
+		dst, m.err = m.tree.appendOverlapsPaid(dst, box, paid, m.charge)
 	}
 	return dst
+}
+
+// measure fills size and coarsest on first use, or nothing where its charge is refused.
+func (m *cornerMesh) measure() {
+	if m.measured {
+		return
+	}
+	if m.spend(2 * len(m.bm.Tris)); m.err != nil {
+		return
+	}
+	m.size, m.measured = m.bm.diagonal(), true
+	for _, by := range m.bm.FacetBound {
+		m.coarsest = max(m.coarsest, by)
+	}
 }
 
 // plant builds the tree on first use, or nothing where its charge is refused. An unmetered pass takes the one an

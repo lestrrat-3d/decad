@@ -109,6 +109,10 @@ func (m *Mesh) FacetPrintReading(ctx context.Context, req FacetPrintRequest) (Fa
 	if err != nil {
 		return FacetPrintReading{}, err
 	}
+	bound, err := m.n.SurfaceBound(ctx)
+	if err != nil {
+		return FacetPrintReading{}, err
+	}
 	return FacetPrintReading{BedHeightTolerance: req.BedHeightTolerance, DownwardRatioSquared: req.DownwardRatioSquared,
-		MeshBound: m.Bound(), MeshNearBedArea: bed, MeshSteepFacetArea: steep, MeshMaxDownwardRatio: maximum}, nil
+		MeshBound: units.Millimeters(bound), MeshNearBedArea: bed, MeshSteepFacetArea: steep, MeshMaxDownwardRatio: maximum}, nil
 }

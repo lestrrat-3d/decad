@@ -543,7 +543,8 @@ its own, so it takes them all. Volume needs no such term: §6 composes it withou
 for the first read, and each pass that raises facet bounds or looks for near edges. `maxCreaseWork` bounds the reading of one
 edge. Past the limit `ApplyPatches` raises every facet to the largest patch bound, and `NearEdges` names every edge it has not
 reached; both hold, and neither refuses. A search for near facets is charged before it builds a tree, visits nodes or
-reads facets, and stops at the first refusal. Past any other limit there is no bound. Each edge counts alone, so the answer
+reads facets, and stops at the first refusal. In a replayed corner pass the search's first charge also pays for its first 64
+nodes, so small searches cost a replay what they always did. An operand's size and coarsest bound are measured once. Past any other limit there is no bound. Each edge counts alone, so the answer
 depends neither on the number of workers nor on which edges a reader asks for. The build is never refused over them, and its
 own budget is not charged: a replay's answer must not depend on a bound that nobody may read. Every step checks the context.
 
@@ -567,7 +568,9 @@ patch is known, so the result is the same either way. If the corner pass looks a
 with that one read, and a third time with all of them. The result's own check proves later that the patches left out were too
 small to matter, and refuses where it cannot. A Boolean that ends empty has no result to carry a check, so it reads them at once, also where the gap tolerance moved an
 operand first. If one of them has no bound, the emptiness is unproven and the operation refuses with `ErrUnsupported`. Only
-boxes that hold both true solids and lie apart still prove an Intersect empty.
+boxes that hold both true solids and lie apart still prove an Intersect empty. The same holds for an operand whose check
+does not list all its edges (`HeldCheck.Partial`), because the walk along its creases stopped: no patch can then be found near
+or far. Every result and placed body made from it carries the mark on.
 
 **Edits.** `Fillet`, `Chamfer`, the rim windows and the native rims read the patches near what they edit
 (`facetedrecord.SettledNear`) and work on the raised bounds. The result keeps the source's check. A patch without a bound
