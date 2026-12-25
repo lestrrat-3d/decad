@@ -3881,3 +3881,4 @@
 9	1.00	TestTiltedCutGoesOn
 9	1.00	TestTiltedCutMisses
 9	4.32	TestTurnedSolidRingOfSlotsMesh
+10	0.37	TestTurnedCutMeshLevels

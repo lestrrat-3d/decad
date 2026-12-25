@@ -30,8 +30,10 @@ import (
 // annulus is the regularized difference of the two projected caps. The
 // source and result audits prove their vertex homotopies remain embedded;
 // the projection allowances below bound the geometry moved along those paths.
-func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src Sources) (*topo.Mesh, error) {
-	if !src.Host.SymDiffOK || !src.Tool.SymDiffOK {
+// Without proofs the audits check the facets' areas alone, and the mesh states
+// neither its embedding nor its volume proof.
+func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src Sources, proofs bool) (*topo.Mesh, error) {
+	if proofs && (!src.Host.SymDiffOK || !src.Tool.SymDiffOK) {
 		return nil, fmt.Errorf("%w: bore source meshes lack volume proofs", decaderr.ErrUnsupported)
 	}
 	radius := proofarith.FloatRat(p.Candidate.Meridian.MinRadius)
@@ -59,12 +61,12 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 		return nil, fmt.Errorf("%w: bore source meshes lack strict radial clearance", decaderr.ErrUnsupported)
 	}
 	if src.HostProjection > 0 {
-		if err := auditMesh(ctx, src.Host, proofbound.AbsSumUpper(src.Host.CoordBound, src.HostProjection)); err != nil {
+		if err := auditMesh(ctx, src.Host, proofbound.AbsSumUpper(src.Host.CoordBound, src.HostProjection), proofs); err != nil {
 			return nil, err
 		}
 	}
 	if src.ToolProjection > 0 {
-		if err := auditMesh(ctx, src.Tool, proofbound.AbsSumUpper(src.Tool.CoordBound, src.ToolProjection)); err != nil {
+		if err := auditMesh(ctx, src.Tool, proofbound.AbsSumUpper(src.Tool.CoordBound, src.ToolProjection), proofs); err != nil {
 			return nil, err
 		}
 	}
@@ -132,7 +134,7 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 			proofbound.AbsSumUpper(src.Host.FaceBound[src.HostCaps[end]], src.HostProjection),
 			proofbound.AbsSumUpper(src.Tool.FaceBound[src.ToolCaps[end]], src.ToolProjection)))
 	}
-	return finish(ctx, mesh, []movedPart{{src.Host, src.HostProjection}, {src.Tool, src.ToolProjection}})
+	return finish(ctx, mesh, []movedPart{{src.Host, src.HostProjection}, {src.Tool, src.ToolProjection}}, proofs)
 }
 
 // movedPart is a source mesh and how far its cap vertices move onto the shared cap plane.
@@ -141,8 +143,9 @@ type movedPart struct {
 	move float64
 }
 
-// finish checks the assembled mesh as a closed boundary and gives it the bounds of its sources.
-func finish(ctx context.Context, mesh *topo.Mesh, parts []movedPart) (*topo.Mesh, error) {
+// finish checks the assembled mesh as a closed boundary and gives it the bounds of its sources. Without proofs it states
+// no area slack and no volume bound.
+func finish(ctx context.Context, mesh *topo.Mesh, parts []movedPart, proofs bool) (*topo.Mesh, error) {
 	compactVertices(mesh)
 	if err := tessellation.RequireClosedMesh(mesh.Triangles); err != nil {
 		return nil, err
@@ -155,11 +158,14 @@ func finish(ctx context.Context, mesh *topo.Mesh, parts []movedPart) (*topo.Mesh
 		mesh.CoordBound = math.Max(mesh.CoordBound, proofbound.AbsSumUpper(p.mesh.CoordBound, p.move))
 		most = math.Max(most, p.move)
 	}
-	if err := auditMesh(ctx, mesh, mesh.CoordBound); err != nil {
+	if err := auditMesh(ctx, mesh, mesh.CoordBound, proofs); err != nil {
 		return nil, err
 	}
 	if tessellation.OrientationSign(mesh.Vertices, mesh.Triangles, mesh.Vertices[0]) <= 0 {
 		return nil, fmt.Errorf("%w: assembled mesh orientation is not positive", decaderr.ErrUnsupported)
+	}
+	if !proofs {
+		return mesh, nil
 	}
 	mesh.AreaSlack = revolvemesh.CoordinateAreaAllow(mesh.Vertices, mesh.Triangles, mesh.CoordBound)
 	mesh.VolSymDiff = projectionVolume(mesh, most)
@@ -193,7 +199,12 @@ func radiusAfterWorldAllowance(radius *big.Rat, stretch float64, allowances ...*
 	return new(big.Rat).Sub(radius, localGap), true
 }
 
-func auditMesh(ctx context.Context, mesh *topo.Mesh, delta float64) error {
+// auditMesh checks that every facet keeps its area under a displacement by
+// delta and, with contacts, that the facets meet only where they share corners.
+func auditMesh(ctx context.Context, mesh *topo.Mesh, delta float64, contacts bool) error {
+	if !contacts {
+		return revolvemesh.CheckRevolveFacetAreas(proofbound.NewWorkBudget(ctx), mesh.Vertices, mesh.Triangles, delta)
+	}
 	budget := proofbound.NewWorkBudget(ctx)
 	triangles, err := revolvemesh.RequireRevolveFacetAreas(budget, mesh.Vertices, mesh.Triangles, delta)
 	if err != nil {

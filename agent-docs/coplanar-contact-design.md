@@ -1699,6 +1699,7 @@ for one cut twice, because the record itself is no operand class there. The ordi
 discs, and each opened cap triangulated again between the outline, the straight holes and the discs' rims. A rim's corners
 are the hole mesh's own. The loops of a cap must clear one another by the bounds of their meshes, and the finished mesh
 passes the full contact audit.
+`VerifyNone` skips that audit and keeps the check of the facets' areas.
 
 ### 29.7 Tests
 

@@ -85,14 +85,14 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return nil, fmt.Errorf(`%w: a face of this sheet chords a curve with no proven allowance`, decaderr.ErrUnsupported)
 	}
 	if p, ok := b.Payload.(revolvebore.Payload); ok {
-		sources, err := revolveboretess.BuildSources(ctx, b, p, chord)
+		sources, err := revolveboretess.BuildSources(ctx, b, p, chord, verify >= Boundary)
 		if err != nil {
 			return nil, err
 		}
-		return revolveboretess.Assemble(ctx, b, p, sources)
+		return revolveboretess.Assemble(ctx, b, p, sources, verify >= Boundary)
 	}
 	if p, ok := b.Payload.(revolveinset.Payload); ok {
-		return revolveboretess.Inset(ctx, b, p, chord)
+		return revolveboretess.Inset(ctx, b, p, chord, verify >= Boundary)
 	}
 	if p, ok := b.Payload.(breprecord.AllEdgeChamferPayload); ok {
 		return alledgechamfermesh.Build(ctx, b, p, chord, verify >= Boundary, verify >= All)
