@@ -144,8 +144,7 @@ type BoolMesh struct {
 	// TrueSurfaceOf names the exact surface a facet's true piece lies on, where one is known. Only the
 	// corners of the rim read it (TrueSurface.near).
 	TrueSurfaceOf func(facet int) TrueSurface
-	// StatedSurfaceOf is TrueSurfaceOf for the solid the result states: on an operand the gap tolerance moved it names the
-	// surface at its unmoved place, which VertexBound and FacetBound reach. Only restsOn reads it.
+	// StatedSurfaceOf is TrueSurfaceOf on an attempt that moves no operand, and nil on any other. Only restsOn reads it.
 	StatedSurfaceOf func(facet int) TrueSurface
 	// LoadSurfaces reads the surfaces TrueSurfaceOf cannot answer without a walk of the operand's record. The first
 	// corner that asks for a surface runs it, once; step meters the walk and its error ends the Boolean.
