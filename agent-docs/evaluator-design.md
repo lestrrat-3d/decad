@@ -745,7 +745,7 @@ charge is the distance from the tag's normal to that of the plane the record put
 | A mitred sweep's (`sweepmitre.endRecord`) | the plane through the exact corners of one of the end's triangles |
 
 The record also says which of that plane's two normals faces out, from how the end is built: a coil's profile moves out
-of its far end, a loft's solid lies towards its other section, and a mitred sweep's exact triangle is wound to face out.
+of its far end, a loft's solid lies towards its other section, along a rung whose two ends are read exactly from the frames, and a mitred sweep's exact triangle is wound to face out.
 The held corners never choose it, because rounding can turn them the other way round. Where the side cannot be told the
 charge is 2, the distance between opposite normals. The end of a stopped thread keeps the coil's through the cut.
 

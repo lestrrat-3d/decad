@@ -252,12 +252,17 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 	// (loftmesh.Assemble), so each cap denotes its own section plane.
 	capStart.CapRecord = &topo.CapRecord{Frame: pl.Frame0, Xform: pl.Xform}
 	capEnd.CapRecord = &topo.CapRecord{Frame: pl.Frame1, Xform: pl.Xform}
-	// A rung of the first pair joins a point of each end, so the solid lies along it from either.
-	rung := [2]r3.Vec{pl.Frame0.ToWorldUV(pairs[0].V[0].U, pairs[0].V[0].V), pl.Frame1.ToWorldUV(pairs[0].W[0].U, pairs[0].W[0].V)}
+	// A rung of the first pair joins a point of each end, so the solid lies along it from either. Its ends are read
+	// exactly: a rounded rung can lie on the other side of a section far from the origin.
+	near, okNear := topobuild.FrameLift(pl.Frame0, pairs[0].V[0].U, pairs[0].V[0].V)
+	far, okFar := topobuild.FrameLift(pl.Frame1, pairs[0].W[0].U, pairs[0].W[0].V)
 	for i, end := range [2]*topo.Face{capStart, capEnd} {
-		if tag, ok := end.Surface.(surfacegeom.Plane); ok {
-			frame := [2]r3.Frame{pl.Frame0, pl.Frame1}[i]
-			end.NormalRecord = topo.RefNormalRecord(topobuild.PlacedFlatEnd(frame, pl.Xform, rung[i], rung[1-i], tag))
+		if tag, ok := end.Surface.(surfacegeom.Plane); ok && okNear && okFar {
+			frame, out := pl.Frame0, proofbound.IvVec3Sub(near, far)
+			if i == 1 {
+				frame, out = pl.Frame1, proofbound.IvVec3Sub(far, near)
+			}
+			end.NormalRecord = topo.RefNormalRecord(topobuild.PlacedFlatEnd(frame, pl.Xform, out, tag))
 		}
 	}
 	markChordedFaces(a.Cell, pairs, walls, capStart, capEnd)
