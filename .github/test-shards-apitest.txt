@@ -3792,3 +3792,4 @@
 15	0.05	TestTessellateFarSlenderCylinder
 15	1.24	TestExactCopyStatesItsSourcesVolume
 15	0.25	TestVerifyDecidesAChainOfLongSpans
+15	7.40	TestCircularUnionLaterCutKeepsATightBox
