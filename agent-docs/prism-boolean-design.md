@@ -568,6 +568,9 @@ close into exactly one simple loop — a disjoint pair of footprints producing
 two separate lumps, which the single-outer-loop `ProfileRecord` cannot
 represent — is not resolved (§4.4).
 
+The two rules below apply to the one loop a pair's `Union`, crossing `Cut` or crossing `Intersect` merges
+(`prismcells.restateExactCuts`).
+
 For a merged loop containing arcs and trimmed lines, preserve exact line junctions
 before a later operation walks the trimmed lines independently. Require a common
 section frame, zero input, walk and crossing displacement, and no shared spans.
@@ -588,7 +591,7 @@ On success, store whole lines between those endpoints and drop only the cut char
 Otherwise retain the original fragments and charge.
 
 **An all-line loop** (two boxes that cross, two flush boxes, a row of them) is
-restated the same way (`prismcells.exactLineLoop`), so a chain of such `Union`s
+restated the same way (`prismcells.exactLineLoop`), so a chain of such operations
 gains no displacement from step to step, and `Shell`, `Draft` and `Split` take the
 result. It requires zero input and walk displacement, and every shared span, if
 there is one, on one exact line (`CoincidentReading.ExactLineCarriers`). Operand B's re-expression is either the
