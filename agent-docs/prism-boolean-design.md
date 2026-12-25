@@ -2545,6 +2545,9 @@ states those names. They come from three kinds of body:
   plane and side with the same outer outline, and a flat side wall those of each
   source wall with the same outer outline. No outline cuts another here.
   Outlines are compared by the points of their records, bit for bit.
+- A set with an arc in an outline, such as a plate with rounded corners, goes to
+  the joins before the build: no rim here states an arc
+  (`unionmany.nameableDisplaced`).
 - A group of prisms on more than one interval, a face with no source, or a
   source wall with no face leaves the set to the joins. The group is asked
   before the build (`prismboolean.JoinsAsCircles`).

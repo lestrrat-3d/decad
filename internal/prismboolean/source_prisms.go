@@ -226,24 +226,24 @@ func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body, ref r3.Frame
 
 // displacedRound is an operand that is one displaced round prism, as a leaf only
 // a build of its own set reads. Its carrier record must prove that the section
-// it denotes is one whole circle too. nil is any other operand.
-func displacedRound(budget *proofbound.WorkBudget, body *topo.Body) (*SourcePrisms, error) {
+// it denotes is one whole circle too. ok is false for any other operand.
+func displacedRound(budget *proofbound.WorkBudget, body *topo.Body) (src *SourcePrisms, ok bool, err error) {
 	p, ok := prismrecord.OwnedPayload(body).(prismrecord.Payload)
 	if !ok || p.SurfaceResult || prismrecord.HasInset(p) || !(p.SectionDelta > 0) || proofbound.IsNonFinite(p.SectionDelta) ||
 		len(p.Profile.Holes) != 0 || len(p.Profile.Outer.Segments) != 1 {
-		return nil, nil
+		return nil, false, nil
 	}
 	if circle, ok := p.Profile.Outer.Segments[0].(momentinput.CircleSeg); !ok || !wholeAnalytic(circle) {
-		return nil, nil
+		return nil, false, nil
 	}
 	if _, ok, err := p.CarrierRecord(budget); err != nil || !ok {
-		return nil, err
+		return nil, false, err
 	}
 	return &SourcePrisms{frame: p.Frame, count: 1, curved: true, displaced: p.SectionDelta, prism: &stackedrecord.Slab{
 		Regions: []momentinput.Profile{{Outer: p.Profile.Outer}},
 		Z0:      p.Z0, Z1: p.Z1, Z0Delta: p.Z0Delta, Z1Delta: p.Z1Delta,
 		Z0Denoted: p.Z0Denoted, Z1Denoted: p.Z1Denoted,
-	}}, nil
+	}}, true, nil
 }
 
 // AnyCurvedJoin reports whether an operand remembers the prisms it was joined
@@ -303,7 +303,10 @@ func gatherSourcesIn(budget *proofbound.WorkBudget, operands []*topo.Body, mark 
 		}
 		src, joined, err := sourcePrismsOf(budget, operand, ref)
 		if err == nil && src == nil && displaced {
-			src, err = displacedRound(budget, operand)
+			var round bool
+			if src, round, err = displacedRound(budget, operand); !round {
+				return gathered{}, err
+			}
 		}
 		if err != nil || src == nil {
 			return gathered{}, err
