@@ -46,6 +46,9 @@ type Cut struct {
 	// Low and High enclose the removed solid's heights, and Reach how far along
 	// the bore's axis from Foot it extends.
 	Low, High, Reach iv
+	// slack bounds how far the shaft or tool, over its whole length, lies from
+	// where the held records place it (Payload.cuts).
+	slack float64
 }
 
 // cells is the number of cells each half of the cross-section is summed over.

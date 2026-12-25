@@ -1999,6 +1999,11 @@
 9	0.01	TestBlindCutKeepsExistingThroughHole
 9	0.01	TestBodyPatchCapsBothBoundedRimsOnARotatedSketchPlane
 9	0.01	TestBodyPatchPlanarHoleFillTessellates
+9	0.90	TestBoreByOtherOperationsKeepsItsRoute
+9	0.10	TestBoreFarFromItsOwnFrame
+9	2.00	TestBoreOutsideTheClassKeepsItsRoute
+9	2.00	TestBoreThroughShaftIsExact
+9	2.00	TestBoredShaftReaders
 9	0.01	TestBossRefusesAFaceThatIsNeitherPlanarNorCylindrical
 9	0.20	TestBossRibsStandAtTheWallOfARectangularBoss
 9	0.10	TestBrepChamferAllStraightOuterEdgesStagedSurvey

@@ -189,9 +189,12 @@ type FilletMiter3 struct{}
 // across, and (±sqrt(R² − (e + x)²) + y·cos a)/sin a along the bore, where e
 // is the offset between the axes and a the angle between them
 // (agent-docs/bored-shaft-design.md).
+// Bound encloses the distance, at each t, between that curve of the two held
+// cylinders and the true mouth.
 type CylinderCrossing3 struct {
 	Shaft, Bore Cylinder
 	Far         bool
+	Bound       units.Value
 }
 
 // NURBSCurve is a free-form edge's geometry, NURBSSurface's 1-D analog

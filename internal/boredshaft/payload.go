@@ -124,6 +124,11 @@ func axesOf(pp prismrecord.Payload, cu, cv float64) axes {
 // themselves rounded.
 const frameSlack = 0x1p-44
 
+// level is the largest error of the shaft's or a bore's place, as a share of the
+// shaft's radius, that still counts as rounding. A pair placed less exactly takes
+// the Boolean.
+const level = 0x1p-32
+
 // local encloses world vector v in the frame's coordinates, each widened by pad.
 func (a axes) local(v r3.Vec, pad float64) [3]iv {
 	pt := intervaljet.Point
@@ -200,6 +205,9 @@ func (p Payload) cuts() (axes, iv, []Cut, error) {
 		reach := scale + own.Origin.Len() + (tool.Prism.Z1 - tool.Prism.Z0)
 		// Both held centres are off the ones their records denote.
 		pad := intervaljet.Up((shaftOrigin+toolOrigin)*(1+defect) + (frameSlack+defect)*reach)
+		if !(shaftOrigin+pad <= level*radius) {
+			return axes{}, iv{}, nil, errMiss
+		}
 		bore := Bore{Point: shaft.local(own.Origin.Sub(shaft.Origin), pad), Dir: shaft.local(own.Z, intervaljet.Up(frameSlack+defect)),
 			Radius: wide(r, defect)}
 		cut, ok := Measure(R, bore)
@@ -221,6 +229,7 @@ func (p Payload) cuts() (axes, iv, []Cut, error) {
 				return axes{}, iv{}, nil, errMiss
 			}
 		}
+		cut.slack = pad
 		out[i] = cut
 	}
 	return shaft, R, out, nil
@@ -304,6 +313,9 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 			Origins:  tool.Origins,
 			Body:     body,
 		})
+		// A point of the true mouth is on both true cylinders, so it is no farther
+		// from a held one than the two lie apart along the shaft or the tool.
+		departure := intervaljet.Up(scale + 3*cut.slack)
 		for _, far := range [2]bool{false, true} {
 			// The mouth's one vertex is its point at x = r: there y = 0 and
 			// s = ±sqrt(R² − (e + r)²)/Sin, positive at the mouth the axis
@@ -326,7 +338,7 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 				// A hole's mouth is concave by the walked boundary, as a hole's rim is.
 				Convex:          false,
 				LengthUnbounded: true,
-				Curve:           surfacegeom.CylinderCrossing3{Shaft: shaftSurface, Bore: face.Surface.(surfacegeom.Cylinder), Far: far},
+				Curve:           surfacegeom.CylinderCrossing3{Shaft: shaftSurface, Bore: tool.Surface, Far: far, Bound: units.Millimeters(departure)},
 				Start:           v, End: v,
 				Faces: []*topo.Face{wall, face},
 			})
