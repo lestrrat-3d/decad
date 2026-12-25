@@ -233,7 +233,7 @@ func buildLoop(ctx context.Context, alloc topo.Alloc, pp prismrecord.Payload, li
 		} else {
 			start, end = verts[i], verts[(i+1)%n]
 		}
-		convex, err := boundarywalk.RimConvexity(ctx, w, holeLoop, work)
+		convex, undecided, err := boundarywalk.RimConvexity(ctx, w, holeLoop, work)
 		if err != nil {
 			return nil, err
 		}
@@ -265,7 +265,7 @@ func buildLoop(ctx context.Context, alloc topo.Alloc, pp prismrecord.Payload, li
 		default:
 			curve = surfacegeom.Line3{}
 		}
-		edge := topobuild.NewEdge(alloc, topo.Edge{Convex: convex, Length: w.Length, LengthBound: w.LengthBound, Curve: curve, Start: start, End: end})
+		edge := topobuild.NewEdge(alloc, topo.Edge{Convex: convex, ConvexityUndecided: undecided, Length: w.Length, LengthBound: w.LengthBound, Curve: curve, Start: start, End: end})
 		switch c := curve.(type) {
 		case surfacegeom.Circle3:
 			edge.CurveBound, edge.CurveBounded = pp.CircleCurveBound(w.CU, w.CV, pp.Z0, pp.Z0Delta, 0, w.Radius, w.RadiusBound, c.Center, c.Axis)

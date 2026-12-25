@@ -59,12 +59,12 @@ import (
 // curve — agent-docs/spline-design.md Table F); a Tier B or Tier C free-form
 // segment (a conic, a whole ellipse, or a NURBS curve with unequal weights) is
 // [ErrUnsupported]. A Tier A kind is admitted but not thereby built: each
-// free-form wall edge must also prove ONE curvature sign across every span and
-// joint of its chain (agent-docs/spline-design.md §6.5), and the whole profile's
-// free-form work must fit the fixed budget. A chain whose curvature genuinely
-// changes sign, or whose certificate the fixed subdivision depth does not
-// close, is [ErrUnsupported] (Table R row R19), as is a profile past the
-// budget (row R7). A free-form curve must meet its neighbours at shared
+// free-form wall edge must also be proven free of cusps and of joints that double
+// back (agent-docs/spline-design.md §6.5), and the whole profile's free-form work
+// must fit its budget, which grows with the pieces of its splines up to a fixed
+// end. A chain with a cusp is [ErrUnsupported] (Table R row R19), as is a profile
+// past the budget (row R7). A wall that bends both ways builds, and its rim edges
+// report [Edge.ConvexityUndecided]. A free-form curve must meet its neighbours at shared
 // endpoints unless sketch certifies a fit-spline/circle trim
 // (agent-docs/spline-design.md §2.1). Other crossing fragments are rejected as
 // ErrUnrecordableProfile before this runs. SurfaceResult omits the two
@@ -218,10 +218,10 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 	// (agent-docs/spline-design.md §5.2). A counter per phase would give the same
 	// record a fresh full ceiling in each.
 	work := freeform.NewFreeformWork()
-	// A fit-spline section costs about 70000 units per cubic piece, so the
+	// A spline section costs about 70000 units per cubic piece, so the
 	// ceiling scales with the piece count, as a loft's does with its stations.
 	loops := append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...)
-	work.RaiseLimit(freeform.SpanWorkLimit(sectionrecord.FitSplinePieces(loops...)))
+	work.RaiseLimit(freeform.SpanWorkLimit(sectionrecord.SplinePieces(loops...)))
 	// The profile is a live Sketch region that sketch authenticated, so its
 	// reconstruction may use the larger ceiling an authenticated loft does.
 	work.RaiseReconstructionLimit(freeform.LoftReconstructionWorkLimit)

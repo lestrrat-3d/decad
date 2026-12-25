@@ -29,7 +29,7 @@ import (
 const FreeformWorkLimit uint64 = 1 << 20
 
 // SpanWorkUnits is the free-form work allowance per cubic piece of a record's
-// fit splines, for an operation whose work scales with its piece count. A cubic
+// splines, for an operation whose work scales with its piece count. A cubic
 // piece of a fit-spline tooth section measures about 70000 units across the
 // area falsifier, the prism build and the extent reading, so this allows about
 // 1.9 times that.

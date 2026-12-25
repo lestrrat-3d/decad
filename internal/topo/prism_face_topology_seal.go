@@ -30,7 +30,7 @@ type prismFaceEdgeSeal struct {
 	adjacent             [2]*Face
 	adjacentCount        int
 	direction            r3.Vec
-	flags                [6]bool
+	flags                [7]bool
 	scalars              [4]uint64
 	level                denotation.LevelToken
 	denot                denotation.CurveToken
@@ -48,8 +48,8 @@ func prismFaceVertexSnapshot(v *Vertex) prismFaceVertexSeal {
 func prismFaceEdgeScalars(e *Edge) [4]uint64 {
 	return [4]uint64{math.Float64bits(e.Length), math.Float64bits(e.LengthBound), math.Float64bits(e.CurveBound), math.Float64bits(e.ChainBound)}
 }
-func prismFaceEdgeFlags(e *Edge) [6]bool {
-	return [6]bool{e.SelectorDirectionProven, e.Convex, e.LengthUnbounded, e.CurveBounded, e.CurveDirected, e.RetainedCurve}
+func prismFaceEdgeFlags(e *Edge) [7]bool {
+	return [7]bool{e.SelectorDirectionProven, e.Convex, e.ConvexityUndecided, e.LengthUnbounded, e.CurveBounded, e.CurveDirected, e.RetainedCurve}
 }
 
 func capturePrismFaceTopology(f *Face) (*prismFaceTopologySeal, bool) {

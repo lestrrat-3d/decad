@@ -12,8 +12,9 @@ import (
 // This file is agent-docs/spline-design.md §6.5: a proof of one wall edge's
 // curvature sign from the Bernstein coefficients of the curvature numerator
 // K = u'v" − v'u", over the exact polynomial Bézier chain spline_bezier.go's
-// §5.1 conversion produces, or a refusal (Table R row R19) where no single
-// sign covers the whole chain.
+// §5.1 conversion produces, Mixed where no single sign is proven for the whole
+// chain, or a refusal (Table R row R19) where the chain has a cusp or doubles
+// back.
 //
 // The subject is TOTAL over what that conversion can hand this section: a
 // span, a joint between two spans, a run of collapsed spans, a chain that
@@ -35,7 +36,8 @@ import (
 // row R6 retired), the one evaluator that owns Table R row R6's build path.
 
 // FreeformConvexitySign is one wall edge's fold verdict: whether the chain's
-// own curvature keeps one strict sign, or the chain is a straight walk. It is
+// own curvature keeps one strict sign, is not proven to keep one, or the chain
+// is a straight walk. It is
 // the certificate's whole output — never the `convex` bool itself, which a
 // caller reads by applying §6.5's orientation convention to this sign.
 type FreeformConvexitySign int
@@ -53,6 +55,10 @@ const (
 	FreeformConvexityPositive
 	// FreeformConvexityNegative is FreeformConvexityPositive's mirror.
 	FreeformConvexityNegative
+	// FreeformConvexityMixed is a regular chain no single sign is proven for:
+	// its curvature changes sign, or a span's certificate stays mixed at the
+	// depth cap. Every fold with it stays Mixed.
+	FreeformConvexityMixed
 )
 
 // FreeformWallConvexityContext is this file's entry point: agent-docs/spline-design.md
@@ -152,13 +158,9 @@ func FreeformWallConvexityContext(ctx context.Context, spans []BezierSpan, close
 			if err != nil {
 				return 0, err
 			}
-			if verdict, err = FoldConvexitySign(verdict, joint); err != nil {
-				return 0, err
-			}
+			verdict = FoldConvexitySign(verdict, joint)
 		}
-		if verdict, err = FoldConvexitySign(verdict, sign); err != nil {
-			return 0, err
-		}
+		verdict = FoldConvexitySign(verdict, sign)
 		prevLive = i
 	}
 	if firstLive < 0 {
@@ -180,9 +182,7 @@ func FreeformWallConvexityContext(ctx context.Context, spans []BezierSpan, close
 		if err != nil {
 			return 0, err
 		}
-		if verdict, err = FoldConvexitySign(verdict, joint); err != nil {
-			return 0, err
-		}
+		verdict = FoldConvexitySign(verdict, joint)
 	}
 	if reversed {
 		verdict = NegateConvexitySign(verdict)
@@ -318,7 +318,9 @@ func RpToBernstein(p polynomial.RatPoly, degree int) []*big.Rat {
 // Casteljau — spline_extreme.go's own BernsteinSplit, reused rather than
 // forked — down to the fixed depth cap FreeformLengthDepth
 // (spline_length.go), the same constant §6.1's own arc-length bracket
-// subdivides to. A child still mixed at that depth refuses, Table R row R19.
+// subdivides to. A child still mixed at that depth reads Mixed. So does a set
+// whose first and last coefficients have opposite strict signs: they are K's
+// own values at the two ends, so K changes sign between them.
 //
 // The joint a split CREATES is known 0 and is never folded explicitly here:
 // §6.5 proves the two meeting control edges are the identical vector, so
@@ -348,19 +350,19 @@ func BernsteinCurvatureSignContext(ctx context.Context, coeffs []*big.Rat, depth
 	case sawNegative && !sawPositive:
 		return FreeformConvexityNegative, nil
 	}
-	if depth <= 0 {
-		return 0, ErrFreeformConvexityDepthCap
+	if depth <= 0 || coeffs[0].Sign()*coeffs[len(coeffs)-1].Sign() < 0 {
+		return FreeformConvexityMixed, nil
 	}
 	left, right := BernsteinSplit(coeffs, Half)
 	leftSign, err := BernsteinCurvatureSignContext(ctx, left, depth-1)
-	if err != nil {
-		return 0, err
+	if err != nil || leftSign == FreeformConvexityMixed {
+		return leftSign, err
 	}
 	rightSign, err := BernsteinCurvatureSignContext(ctx, right, depth-1)
 	if err != nil {
 		return 0, err
 	}
-	return FoldConvexitySign(leftSign, rightSign)
+	return FoldConvexitySign(leftSign, rightSign), nil
 }
 
 // Half is the fixed midpoint parameter every subdivision below splits at —
@@ -452,20 +454,18 @@ func ControlEdgeVector(from, to RatPoint) (u, v *big.Rat) {
 
 // FoldConvexitySign is §6.5's own fold: 0 is the identity, a sign folds with
 // itself unchanged, and a positive verdict meeting a negative is a curvature
-// sign change the chain genuinely has — refuse, R19. It serves every fold
+// sign change the chain genuinely has, which is Mixed. It serves every fold
 // this file runs: span with span, span with joint, and a subdivided span's
 // two children (whose created joint is known 0 and so needs no separate
 // term).
-func FoldConvexitySign(a, b FreeformConvexitySign) (FreeformConvexitySign, error) {
+func FoldConvexitySign(a, b FreeformConvexitySign) FreeformConvexitySign {
 	switch {
 	case a == FreeformConvexityStraight:
-		return b, nil
-	case b == FreeformConvexityStraight:
-		return a, nil
-	case a == b:
-		return a, nil
+		return b
+	case b == FreeformConvexityStraight, a == b:
+		return a
 	default:
-		return 0, ErrFreeformConvexityConflict
+		return FreeformConvexityMixed
 	}
 }
 
@@ -482,7 +482,7 @@ func NegateConvexitySign(s FreeformConvexitySign) FreeformConvexitySign {
 	case FreeformConvexityNegative:
 		return FreeformConvexityPositive
 	default:
-		return FreeformConvexityStraight
+		return s
 	}
 }
 
@@ -503,30 +503,11 @@ var (
 	)
 )
 
-// ErrFreeformConvexityDepthCap is Table R row R19's subdivision cause: a
-// span's Bernstein curvature-sign coefficients are still mixed after
-// FreeformLengthDepth levels of exact midpoint subdivision. The mixture is
-// not always a hull over-estimate — a curve whose curvature genuinely changes
-// sign inside the span never resolves to one sign at any depth — so the cap
-// is what stops the recursion rather than a target it is expected to reach.
-var ErrFreeformConvexityDepthCap = fmt.Errorf(
-	`%w: a free-form span's curvature-sign certificate is still mixed at the fixed subdivision depth cap of %d levels`,
-	decaderr.ErrUnsupported, FreeformLengthDepth,
-)
-
 // ErrFreeformConvexityReversedJoint is Table R row R19's joint cause: two
 // consecutive live spans meet with their tangents pointing opposite ways —
 // the walk doubles back on itself, and no curvature sign covers a reversal.
 var ErrFreeformConvexityReversedJoint = fmt.Errorf(
 	`%w: a free-form wall edge's joint reverses — the walk doubles back on itself there`,
-	decaderr.ErrUnsupported,
-)
-
-// ErrFreeformConvexityConflict is Table R row R19's fold cause: two proven
-// signs disagree, whether across two spans, a span and a joint, or two
-// dyadic children — a curvature sign change the chain genuinely has.
-var ErrFreeformConvexityConflict = fmt.Errorf(
-	`%w: a free-form wall edge's chain has curvature signs that conflict across its spans or joints`,
 	decaderr.ErrUnsupported,
 )
 

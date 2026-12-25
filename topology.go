@@ -445,7 +445,15 @@ func (e *Edge) Faces() []*Face { return faceHandles(e.n.Faces) }
 // such a rim is a plain quarter-turn wedge a chamfer could take. Convexity
 // here is the walk's answer, not the wedge's: Concave() picks a hole's rim,
 // Convex() never does.
+//
+// A free-form rim edge whose wall is not proven to turn one way throughout,
+// as where a spline has an inflection, is neither: IsConvex is false,
+// ConvexityUndecided is true, and Convex() and Concave() both skip it.
 func (e *Edge) IsConvex() bool { return e.n.Convex }
+
+// ConvexityUndecided reports a free-form rim edge that IsConvex decides neither
+// way: its wall turns both ways, or is not proven to turn one way throughout.
+func (e *Edge) ConvexityUndecided() bool { return e.n.ConvexityUndecided }
 
 // EdgeWedge is the material wedge across an edge, which Edge.Wedge reads.
 type EdgeWedge int

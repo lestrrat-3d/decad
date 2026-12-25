@@ -52,7 +52,8 @@ The current `Sweep` implementation admits:
 
 These are not implemented:
 
-- other Tier A free-form profile boundaries, which follow `agent-docs/spline-design.md` reach;
+- other Tier A free-form profile boundaries on a path of more than one line, an arc or a closed path. A path of one
+  line is a prism and takes every boundary `Extrude` takes;
 - nonzero distributed twist over curved and composite paths beyond §17's cases;
 - a constrained 3D sketch recorded into the same `Path` (§4) without changing `Sweep`.
 

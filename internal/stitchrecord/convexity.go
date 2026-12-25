@@ -71,9 +71,9 @@ func sideTurned(src, now *topo.Face, xform r3.Transform) bool {
 func settleWelded(wedges *edgewedge.Reader, e *topo.Edge) {
 	switch wedges.Of(e) {
 	case edgewedge.Salient:
-		e.Convex = true
+		e.Convex, e.ConvexityUndecided = true, false
 	case edgewedge.Reflex:
-		e.Convex = false
+		e.Convex, e.ConvexityUndecided = false, false
 	}
 }
 
@@ -83,9 +83,9 @@ func settleWelded(wedges *edgewedge.Reader, e *topo.Edge) {
 func settleTurned(wedges *edgewedge.Reader, e *topo.Edge) {
 	switch wedges.Of(e) {
 	case edgewedge.Salient:
-		e.Convex = true
+		e.Convex, e.ConvexityUndecided = true, false
 	case edgewedge.Reflex:
-		e.Convex = false
+		e.Convex, e.ConvexityUndecided = false, false
 	default:
 		if _, line := e.Curve.(surfacegeom.Line3); line {
 			e.Convex = !e.Convex && facesMeetAtAnAngle(e)

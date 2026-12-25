@@ -258,14 +258,15 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 		}
 		lengthBound = place.LengthBound(old.Length, lengthBound)
 		ne := topobuild.NewEdge(alloc, topo.Edge{
-			Convex:          old.Convex,
-			Length:          old.Length,
-			LengthBound:     lengthBound,
-			LengthUnbounded: old.LengthUnbounded,
-			Denot:           old.CurveToken().Compose(xform).Ref(),
-			Curve:           curve,
-			Start:           start,
-			End:             end,
+			Convex:             old.Convex,
+			ConvexityUndecided: old.ConvexityUndecided,
+			Length:             old.Length,
+			LengthBound:        lengthBound,
+			LengthUnbounded:    old.LengthUnbounded,
+			Denot:              old.CurveToken().Compose(xform).Ref(),
+			Curve:              curve,
+			Start:              start,
+			End:                end,
 		})
 		ne.CurveBound, ne.CurveBounded = surfaceplace.PlacedCurveBound(
 			old.Curve, old.CurveBound, old.CurveBounded, curve, xform)

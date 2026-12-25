@@ -37,8 +37,9 @@ func JunctionVertexAt(segs []sectionrecord.CurveSegment, prev, next survey2d.Sid
 // or a free-form chain §6.5 proves straight) reads it, and a walk that DOES
 // turn — circular or genuinely curved free-form — decides convexity from its
 // own turn instead, exactly as prismrecord.BuildLoopSidesAs's per-kind switch did before
-// this was pulled out of it.
-func RimConvexity(ctx context.Context, w survey2d.SideWalk, holeLoop bool, work *freeform.FreeformWork) (bool, error) {
+// this was pulled out of it. undecided marks a free-form chain no single sign is proven for
+// (topo.Edge.ConvexityUndecided); convex is false there.
+func RimConvexity(ctx context.Context, w survey2d.SideWalk, holeLoop bool, work *freeform.FreeformWork) (convex, undecided bool, err error) {
 	switch w.Kind {
 	case survey2d.WalkCircular:
 		// A clockwise walk's material lies outside its circle, so the
@@ -46,7 +47,7 @@ func RimConvexity(ctx context.Context, w survey2d.SideWalk, holeLoop bool, work 
 		// hole's rim (clockwise) and a concave outer bite's (also
 		// clockwise) alike, while a counter-clockwise round keeps its
 		// convex rim. The loop's role decides nothing here.
-		return w.Th1 >= w.Th0, nil
+		return w.Th1 >= w.Th0, false, nil
 	case survey2d.WalkFreeform:
 		// §6.5's wall-edge convexity certificate (agent-docs/spline-design.md
 		// §6.5, Table R R19). It applies the one reversal negation
@@ -58,31 +59,33 @@ func RimConvexity(ctx context.Context, w survey2d.SideWalk, holeLoop bool, work 
 		// walk itself, exactly as it does for a circular hole wall.
 		verdict, err := freeform.FreeformWallConvexityContext(ctx, w.Spans, w.Closed, w.Reversed, w.FitInterpolated, work)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		switch verdict {
 		case freeform.FreeformConvexityPositive:
-			return true, nil
+			return true, false, nil
 		case freeform.FreeformConvexityNegative:
-			return false, nil
+			return false, false, nil
+		case freeform.FreeformConvexityMixed:
+			return false, true, nil
 		case freeform.FreeformConvexityStraight:
 			// Every live span lies on one line and no joint turns off it
 			// (§6.5's Table K): the chain has no turn of its own, so
 			// evaluator §3's straight-wall rule decides it by its loop's
 			// role — the same expression the default arm below uses.
-			return !holeLoop, nil
+			return !holeLoop, false, nil
 		}
-		// The three verdicts above are exhaustive today, so this is
-		// unreachable — but a future fourth verdict silently falling through
+		// The four verdicts above are exhaustive today, so this is
+		// unreachable — but a future fifth verdict silently falling through
 		// to !holeLoop would be a straight-wall answer for a wall this
 		// evaluator never proved straight, exactly the quiet wrong answer
 		// this project exists to prevent. Refuse explicitly rather than guess.
-		return false, fmt.Errorf(`%w: free-form wall convexity verdict %d is not handled by this evaluator`, decaderr.ErrUnsupported, verdict)
+		return false, false, fmt.Errorf(`%w: free-form wall convexity verdict %d is not handled by this evaluator`, decaderr.ErrUnsupported, verdict)
 	default:
 		// A straight wall has no turn of its own to disagree with the
 		// loop's: which side its material lies on is decided by the sense
 		// the whole loop is walked, and that sense IS the loop's role —
 		// the outer loop counter-clockwise, holes clockwise (internal/momentregion).
-		return !holeLoop, nil
+		return !holeLoop, false, nil
 	}
 }
