@@ -45,6 +45,8 @@ func CurveTypeName(c Curve) string {
 		return "decad.Ellipse3"
 	case FilletMiter3:
 		return "decad.FilletMiter3"
+	case CylinderCrossing3:
+		return "decad.CylinderCrossing"
 	case NURBSCurve:
 		return "decad.NURBSCurve"
 	case FacetedCurve:

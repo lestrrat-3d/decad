@@ -10,6 +10,7 @@ import (
 	"math"
 	"reflect"
 
+	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/denotation"
 	"github.com/lestrrat-3d/decad/internal/helicalsweep"
@@ -190,6 +191,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[twistsweep.Payload]():          {"Check"},
 	reflect.TypeFor[twistsweep.CompositePayload](): {"Check"},
 	reflect.TypeFor[coilshell.Payload]():           {"Held", "Walls"},
+	reflect.TypeFor[boredshaft.Payload]():          {"proven"},
 	// The body holds the payload's WideBound.
 	// Settled holds what the stitch that built the mesh proved of it, for the next Boolean to read.
 	reflect.TypeFor[facetedPayload]():       {"HeldChecks", "Wide", "WideMesh", "Settled"},

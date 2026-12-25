@@ -249,7 +249,7 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 //
 // Where only the cut of a body with two shapes has passed its checks, that shape answers. It is never built for this.
 func readerMesh(ctx context.Context, b *Body, tol units.Value, verify Verification) (*Mesh, error) {
-	if o := b.proven(ctx); o != b {
+	if o := b.proven(ctx); o != b && !b.cut.exact {
 		return b.cutMesh(ctx, o, tol, verify)
 	}
 	return ownMesh(ctx, b, tol, verify)
@@ -259,6 +259,9 @@ func readerMesh(ctx context.Context, b *Body, tol units.Value, verify Verificati
 // body's own mesh failing beside a cut, the mesh stays as it was before that call, with its proofs withheld. The call refuses only
 // where the cut has failed as well, with that check's own error.
 func ownMesh(ctx context.Context, b *Body, tol units.Value, verify Verification) (*Mesh, error) {
+	if b != nil && b.cut != nil && b.cut.exact {
+		return b.exactMesh(ctx, tol, verify)
+	}
 	// Read before the build, so a verification that ends meanwhile only leaves
 	// the proofs withheld.
 	pending := ctx != nil && verify >= VerifyBoundary && b != nil && topo.HeldChecksPending(ctx, ownNode(b))
