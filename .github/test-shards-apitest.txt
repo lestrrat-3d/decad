@@ -3918,3 +3918,7 @@
 10	0.37	TestTurnedCutMeshLevels
 9	1.00	TestBallMeetsHoledPlateExactly
 9	1.00	TestBallMeetsPlateHoleAtItsRim
+2	1.00	TestTurnedPartsOnAFlatFaceAreExact
+5	1.00	TestTurnedPartsBesideOneAnother
+7	1.00	TestTurnedPartsInContactGoToTheMesh
+12	0.10	TestCountersinkLeavesTheHolesBeforeIt
