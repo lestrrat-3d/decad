@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -242,12 +243,54 @@ func sum(a, b float64) *big.Rat {
 // integrate is the exact volume and first moment about the origin of the signed
 // tetrahedra from the origin to each facet of m. For a closed mesh they are the
 // solid's. Each vertex charges budget one step and each facet two.
+//
+// A float corner is a dyadic number, so the sums run in dyadic arithmetic
+// (proof.FloatDeterminant, proof.DyAcc) and turn rational once. A mesh with a
+// corner that is not finite takes the rational sums instead.
 func integrate(budget *proofbound.WorkBudget, m Held) (*big.Rat, [3]*big.Rat, error) {
-	x := make([]proof.Xpt, len(m.Verts))
-	for i, v := range m.Verts {
+	finite := true
+	for _, v := range m.Verts {
 		if err := budget.Step(); err != nil {
 			return nil, [3]*big.Rat{}, err
 		}
+		if !(math.Abs(v.X) <= math.MaxFloat64 && math.Abs(v.Y) <= math.MaxFloat64 && math.Abs(v.Z) <= math.MaxFloat64) {
+			finite = false
+		}
+	}
+	if !finite {
+		return integrateRational(budget, m)
+	}
+	var volume proof.DyAcc
+	var moments [3]proof.DyAcc
+	for _, t := range m.Tris {
+		// One step for the facet's volume and one for its moment.
+		if _, err := budget.StepN(2); err != nil {
+			return nil, [3]*big.Rat{}, err
+		}
+		a, b, c := m.Verts[t[0]], m.Verts[t[1]], m.Verts[t[2]]
+		det := proof.FloatDeterminant(a, b, c)
+		if det.IsZero() {
+			continue
+		}
+		volume.Add(det)
+		da, db, dc := proof.DyVec(a), proof.DyVec(b), proof.DyVec(c)
+		for axis := range 3 {
+			moments[axis].AddProduct(det, proof.DyAdd(proof.DyAdd(da[axis], db[axis]), dc[axis]))
+		}
+	}
+	var moment [3]*big.Rat
+	for i := range moment {
+		moment[i] = moments[i].Rat()
+		moment[i].Mul(moment[i], big.NewRat(1, 24))
+	}
+	v := volume.Rat()
+	return v.Mul(v, big.NewRat(1, 6)), moment, nil
+}
+
+// integrateRational is integrate in rational arithmetic, after its vertex steps.
+func integrateRational(budget *proofbound.WorkBudget, m Held) (*big.Rat, [3]*big.Rat, error) {
+	x := make([]proof.Xpt, len(m.Verts))
+	for i, v := range m.Verts {
 		x[i] = proof.XptOf(v)
 	}
 	volume := new(big.Rat)
