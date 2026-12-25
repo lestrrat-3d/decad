@@ -282,10 +282,8 @@ func witnessBlocked(m *cornerMesh, q r3.Vec, need float64, g int) bool {
 	return !(PointTriDistance(q, TriCorners(m.bm, g)) > by*(1+0x1p-20))
 }
 
-// witnessStillBlocked reports that facet g, which another point met, denies q as well. The search near q would list g
-// then: its box reaches farther than need past the facet's bound. witnessBlocked alone says so of a facet a little
-// farther away too, one the search may leave out.
+// witnessStillBlocked reports that facet g, which another point met, denies q as well: the search near q would list g
+// (boxesNear), and witnessBlocked rules q out over it. The float distance alone does not say that the search lists g.
 func witnessStillBlocked(m *cornerMesh, q r3.Vec, need float64, g int) bool {
-	by := proofbound.AbsSumUpper(need, m.bm.FacetBound[g])
-	return PointTriDistance(q, TriCorners(m.bm, g)) < by*(1-0x1p-20)
+	return BoxesOverlap(m.tree.tree.boxes[g], growBox([2]r3.Vec{q, q}, need)) && witnessBlocked(m, q, need, g)
 }
