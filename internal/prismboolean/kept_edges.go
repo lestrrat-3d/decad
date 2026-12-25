@@ -48,6 +48,9 @@ func keptCorners(budget *proofbound.WorkBudget, operands []*topo.Body, frame r3.
 				u, v, _ := boundarywalk.JunctionVertex(loop.Segments[at], prev, loop.Segments[i], next)
 				for _, w := range []survey2d.SegmentWalk{prev, next} {
 					if w.IsCircular() {
+						if err := budget.Step(); err != nil {
+							return false, err
+						}
 						center, okCenter := change.point(momentinput.Point2{U: w.CU, V: w.CV})
 						at, okAt := change.point(momentinput.Point2{U: u, V: v})
 						if !okCenter || !okAt {
@@ -81,6 +84,9 @@ func keptCorners(budget *proofbound.WorkBudget, operands []*topo.Body, frame r3.
 					regions = append(regions, *f.Region)
 				}
 			}
+		}
+		if err := budget.Step(); err != nil {
+			return nil, false, err
 		}
 		change, stated := frameInto(frame, own, operand.Payload.Transform())
 		if !stated {

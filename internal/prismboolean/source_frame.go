@@ -146,41 +146,36 @@ func (c frameChange) slab(budget *proofbound.WorkBudget, in stackedrecord.Slab) 
 	return in, okLow && okHigh, nil
 }
 
-// in states the tree in frame ref, nil where a leaf has no exact image there.
-// Each node charges budget one step.
-func (s *SourcePrisms) in(budget *proofbound.WorkBudget, ref r3.Frame, xform r3.Transform) (*SourcePrisms, error) {
-	change, ok := frameInto(ref, s.frame, xform)
-	if !ok {
-		return nil, nil //nolint:nilnil // Frames with no exact map are a miss, not an error.
+// frameChanges holds the change into frame ref from every frame met so far.
+type frameChanges struct {
+	ref   r3.Frame
+	xform r3.Transform
+	known map[r3.Frame]statedChange
+}
+
+type statedChange struct {
+	frameChange
+	ok bool
+}
+
+// from is the change from frame own, worked out once for one step.
+func (c *frameChanges) from(budget *proofbound.WorkBudget, own r3.Frame) (statedChange, error) {
+	if own == c.ref {
+		return statedChange{frameChange: frameChange{same: true}, ok: true}, nil
 	}
-	if change.same {
-		return s, nil
+	if have, ok := c.known[own]; ok {
+		return have, nil
 	}
-	var walk func(n *SourcePrisms) (*SourcePrisms, error)
-	walk = func(n *SourcePrisms) (*SourcePrisms, error) {
-		if err := budget.Step(); err != nil {
-			return nil, err
-		}
-		out := *n
-		out.frame = ref
-		if n.prism != nil {
-			slab, ok, err := change.slab(budget, *n.prism)
-			if err != nil || !ok {
-				return nil, err
-			}
-			out.prism = &slab
-			return &out, nil
-		}
-		var err error
-		if out.left, err = walk(n.left); err != nil || out.left == nil {
-			return nil, err
-		}
-		if out.right, err = walk(n.right); err != nil || out.right == nil {
-			return nil, err
-		}
-		return &out, nil
+	if err := budget.Step(); err != nil {
+		return statedChange{}, err
 	}
-	return walk(s)
+	var out statedChange
+	out.frameChange, out.ok = frameInto(c.ref, own, c.xform)
+	if c.known == nil {
+		c.known = map[r3.Frame]statedChange{}
+	}
+	c.known[own] = out
+	return out, nil
 }
 
 // sourceFrames lists the frames to try for the operands' source prisms, and
@@ -191,26 +186,33 @@ func (s *SourcePrisms) in(budget *proofbound.WorkBudget, ref r3.Frame, xform r3.
 //
 // Only operands that hold a turned solid are stated anew. The mesh of a turned
 // solid chords every rim, so the exact build is the tighter one; a set of plain
-// prisms keeps the route it has.
-func sourceFrames(operands []*topo.Body) (frames []r3.Frame, restate bool) {
-	first, ok := sourceFrame(operands)
-	if !ok {
-		return nil, false
+// prisms keeps the route it has. Each operand read charges budget one step. More
+// operands than maxSourcePrisms have no frame, since each states a prism.
+func sourceFrames(budget *proofbound.WorkBudget, operands []*topo.Body) (frames []r3.Frame, restate bool, err error) {
+	if len(operands) > maxSourcePrisms {
+		return nil, false, nil
 	}
-	frames = []r3.Frame{first}
 	for _, operand := range operands {
+		if err := budget.Step(); err != nil {
+			return nil, false, err
+		}
+		own, stated := sourceFrame(operand)
+		if stated && len(frames) == 0 {
+			frames = append(frames, own)
+		}
 		_, turned := operand.Payload.(revolveplan.Payload)
 		if src, ok := operand.UnionSources.(*SourcePrisms); ok {
 			turned = src.turned
 		}
 		restate = restate || turned
 	}
-	if !restate {
-		return frames, false
+	if len(frames) == 0 || !restate {
+		return frames, false, nil
 	}
+	first := frames[0]
 	world, err := r3.NewFrame(r3.Vec{}, first.U(), first.V())
 	if err == nil && world != first && world.U() == first.U() && world.V() == first.V() && world.N() == first.N() {
 		frames = append(frames, world)
 	}
-	return frames, true
+	return frames, true, nil
 }

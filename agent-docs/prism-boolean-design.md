@@ -2426,8 +2426,9 @@ in `topo.Body.UnionSources`), and a later Boolean arranges those.
   prism itself, such as the union of nested cylinders, stands for itself.
 - **Memory.** Sources form a tree. A result holds one node for its Boolean and
   shares its operands' nodes, so `n` joins whose results all stay in the
-  document's history hold about `2n` nodes.
-- **Placement.** The prisms are in the payload's unplaced frame. A placed copy
+  document's history hold about `2n` nodes. A prism keeps the frame it was drawn
+  in, so a build in another frame copies no node.
+- **Placement.** The prisms are in unplaced frames under the payload's placement. A placed copy
   that carries the same record carries its sources, and two operands moved
   apart no longer share a placement and miss.
 - **Pair.** `RebuildStacked` runs after every other analytic pair route
@@ -2468,6 +2469,10 @@ moving anything.
   value than its float, moves to no other height. Planes that face opposite ways
   reverse a walk, so only whole circles pass between them.
 - **Kept edges.** `keptCorners` maps an operand's round-edge ends the same way.
+- **Reading.** The stored tree is not restated. `SourcePrisms.list` maps each
+  prism from its own frame as the build reads it.
+- **Work.** Each operand, tree node, segment, frame map and mapped edge end is one
+  budget step. A set of more than 4,096 operands misses before the search for a frame.
 - **Misses.** One record without an exact image sends the pair to the mesh path.
 
 ##### Turned solid as source prisms
