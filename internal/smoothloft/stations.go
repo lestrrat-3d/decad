@@ -99,6 +99,17 @@ func (l sectionLevels) step(i int) *big.Rat { return sub(l.at[i+1], l.at[i]) }
 // height bounds the distance between the end levels, as if every step were the largest.
 func (l sectionLevels) height() *big.Rat { return mul(rint(int64(len(l.at)-1)), l.largest) }
 
+// lowHeight is height with the smallest step in place of the largest.
+func (l sectionLevels) lowHeight() *big.Rat {
+	least := l.step(0)
+	for i := 1; i < len(l.at)-1; i++ {
+		if s := l.step(i); s.Cmp(least) < 0 {
+			least = s
+		}
+	}
+	return mul(rint(int64(len(l.at)-1)), least)
+}
+
 // level is the height at the parameter t of the whole loft. It runs linearly between two drawn levels, so every drawn
 // section keeps its own.
 func (l sectionLevels) level(t *big.Rat) *big.Rat {

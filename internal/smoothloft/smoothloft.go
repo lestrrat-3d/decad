@@ -34,6 +34,8 @@ type Build struct {
 	RectangularSection   *RectangularSection
 	HomotheticSection    *HomotheticSection
 	CircularFitPrimitive bool
+	// BordersInSlack says that AreaSlack compares whole walls, so it contains what a face gains or loses along its border.
+	BordersInSlack bool
 	// Held is the crossing audit of the mesh where the route leaves one
 	// unrun; it is nil on a route whose shell is embedded by its own proof.
 	Held *topo.HeldCheck
@@ -185,20 +187,17 @@ func areaSlack(points []sectionrecord.Point2, a, b, qMax, h *big.Rat, n int) *bi
 	return sum
 }
 
-// buildMesh rings the loop scaled by the quadratic 1 + b*t + a*t² and returns the scale of every ring.
+// buildMesh rings the loop scaled by the quadratic 1 + b*t + a*t².
 func buildMesh(ctx context.Context, points []sectionrecord.Point2, origin r3.Vec,
-	levels sectionLevels, a, b *big.Rat, n int, rounding *stationRounding) ([]r3.Vec, [][3]int, []int, []*big.Rat, error) {
-	q := make([]*big.Rat, 0, n+1)
-	verts, tris, sources, err := ringMesh(ctx, points, points, origin, levels, n, func(t *big.Rat) []pair {
+	levels sectionLevels, a, b *big.Rat, n int, rounding *stationRounding) ([]r3.Vec, [][3]int, []int, error) {
+	return ringMesh(ctx, points, points, origin, levels, n, func(t *big.Rat) []pair {
 		scale := quadraticAt(a, b, t)
-		q = append(q, scale)
 		ring := make([]pair, len(points))
 		for j, p := range points {
 			ring[j] = pairOf(p).scale(scale)
 		}
 		return ring
 	}, rounding)
-	return verts, tris, sources, q, err
 }
 
 // ringMesh holds n+1 rings at equal steps of t, two triangles for each edge and band, and both end loops as caps.
@@ -314,35 +313,55 @@ func BuildThree(ctx context.Context, profiles [3]momentinput.Profile,
 	for _, p := range points[0] {
 		radiusOne = maxRat(radiusOne, add(abs(rf(p.U)), abs(rf(p.V))))
 	}
-	var n int
-	var delta *big.Rat
-	for n = 16; n <= 128; n *= 2 {
-		delta = div(mul(abs(a), radiusOne), rint(int64(4*n*n)))
-		if delta.Cmp(big.NewRat(1, 20)) <= 0 {
-			break
-		}
-	}
-	if n > 128 {
-		return Build{}, fmt.Errorf("%w: three-section loft exceeds its 0.05 mm mesh bound within 128 bands", decaderr.ErrUnsupported)
-	}
 	h := levels.height()
-	var rounding stationRounding
-	verts, tris, sources, q, err := buildMesh(ctx, points[0], planes[0].Origin, levels, a, b, n, &rounding)
+	paths := make([]cornerPath, len(points[0]))
+	for i, p := range points[0] {
+		paths[i] = cornerPath{start: pairOf(p), b: pairOf(p).scale(b), a: pairOf(p).scale(a)}
+	}
+	gapsAt := func(n int) (wallBounds, error) {
+		if err := ctx.Err(); err != nil {
+			return wallBounds{}, err
+		}
+		q := make([]*big.Rat, n+1)
+		for i := range q {
+			q[i] = quadraticAt(a, b, div(rint(int64(i)), rint(int64(n))))
+		}
+		heldIntegral := new(big.Rat)
+		for i := range n {
+			heldIntegral = add(heldIntegral, add(add(mul(q[i], q[i]), mul(q[i], q[i+1])), mul(q[i+1], q[i+1])))
+		}
+		heldIntegral = div(heldIntegral, rint(int64(3*n)))
+		areaGap := areaSlack(points[0], a, b, qMax, h, n)
+		flat, flatOK := new(big.Rat), true
+		for i := 0; i < len(paths) && flatOK; i++ {
+			var gap *big.Rat
+			if gap, flatOK = flatWallGap(paths[i], paths[(i+1)%len(paths)], levels.lowHeight(), h, n); flatOK {
+				flat.Add(flat, gap)
+			}
+		}
+		if flatOK && flat.Cmp(areaGap) < 0 {
+			areaGap = flat
+		}
+		return wallBounds{mesh: div(mul(abs(a), radiusOne), rint(int64(4*n*n))),
+			volume: mul(mul(area, h), abs(sub(squaredIntegral(a, b), heldIntegral))), area: areaGap}, nil
+	}
+	bands, bounds, ok, err := chooseBands(16, cornerSize(paths, h), gapsAt)
 	if err != nil {
 		return Build{}, err
 	}
-	heldIntegral := new(big.Rat)
-	for i := range n {
-		heldIntegral = add(heldIntegral, add(add(mul(q[i], q[i]), mul(q[i], q[i+1])), mul(q[i+1], q[i+1])))
+	if !ok {
+		return Build{}, fmt.Errorf("%w: three-section loft exceeds its 0.05 mm mesh bound within 128 bands", decaderr.ErrUnsupported)
 	}
-	heldIntegral = div(heldIntegral, rint(int64(3*n)))
-	volumeGap := mul(mul(area, h), abs(sub(squaredIntegral(a, b), heldIntegral)))
-	areaGap := areaSlack(points[0], a, b, qMax, h, n)
-	diameter := add(mul(rint(2), mul(qMax, radiusOne)), h)
-	delta, volumeGap, areaGap, diameter = rounding.charge(len(tris), delta, volumeGap, areaGap, diameter)
+	var rounding stationRounding
+	verts, tris, sources, err := buildMesh(ctx, points[0], planes[0].Origin, levels, a, b, bands, &rounding)
+	if err != nil {
+		return Build{}, err
+	}
+	reach := diameterBound(farthest(paths), h)
+	delta, volumeGap, areaGap, diameter := rounding.charge(len(tris), bounds.mesh, bounds.volume, bounds.area, reach)
 	result := Build{Vertices: verts, Triangles: tris, Sources: sources, EdgeCount: len(points[0]),
 		MeshBound: proofbound.RatFloatUp(delta), VolSymDiff: proofbound.RatFloatUp(volumeGap),
-		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter)}
+		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter), BordersInSlack: true}
 	if levels.equal {
 		result.HomotheticSection = newHomotheticSection(planes[0].Origin, planes[2].Origin.Z, points[0], a, b)
 	}

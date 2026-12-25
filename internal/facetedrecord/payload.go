@@ -36,6 +36,10 @@ type Payload struct {
 	// SmoothHomotheticSection retains the exact base walk and height scale of
 	// an original three-section whole-line LoftSections result.
 	SmoothHomotheticSection *smoothloft.HomotheticSection
+	// BordersInSlack says that AreaSlack already holds the area a face gains or loses along its border, so the area
+	// readings leave out their own term for it (agent-docs/faceted-vertex-bounds-design.md §4.2). Only the builder of a
+	// whole body can prove it. Placement, scaling and every operation that changes the mesh drop it.
+	BordersInSlack bool
 	// AxialSectionJoin marks a proven XY section swept through one axial
 	// interval. Its held vertical boundary chains retain a Z direction for
 	// selectors even though their curve type remains bounded FacetedCurve.

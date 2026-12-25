@@ -381,6 +381,7 @@ func chamferCaps(ctx context.Context, env topo.Env, fp facetedrecord.Payload,
 	result.VertexBound, result.MeshBound = bounds, bound
 	result.VolSymDiff, result.AreaSlack = volumeGap, proofbound.AbsSumUpper(fp.AreaSlack, area)
 	result.ExactCopyMoments = nil
+	result.BordersInSlack = false
 	result.LoftCylinderJoin, result.LoftCylinderBore = nil, nil
 	body, err := facetedrecord.Build(ctx, env, result)
 	if err != nil {

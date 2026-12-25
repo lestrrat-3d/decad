@@ -157,15 +157,31 @@ func buildThreeRectangles(ctx context.Context, sections [3]rectangularSection,
 	if err != nil {
 		return Build{}, err
 	}
-	var bands int
-	var delta *big.Rat
-	for bands = 16; bands <= 128; bands *= 2 {
-		delta = div(add(abs(w.a), abs(h.a)), rint(int64(4*bands*bands)))
-		if delta.Cmp(big.NewRat(1, 20)) <= 0 {
-			break
+	gapsAt := func(bands int) (wallBounds, error) {
+		nn := rint(int64(bands))
+		meanWidthGap := div(abs(w.a), mul(rint(6), mul(nn, nn)))
+		meanHeightGap := div(abs(h.a), mul(rint(6), mul(nn, nn)))
+		meanWidthSlopeGap := div(abs(w.a), mul(rint(2), nn))
+		meanHeightSlopeGap := div(abs(h.a), mul(rint(2), nn))
+		areaGap := mul(rint(4), add(add(
+			mul(add(height, h.slopeMaximum), meanWidthGap),
+			mul(w.maximum, meanHeightSlopeGap)), add(
+			mul(add(height, w.slopeMaximum), meanHeightGap),
+			mul(h.maximum, meanWidthSlopeGap))))
+		if flat, ok := rectangleWallGap(rectangleWall{w.maximum, w.slopeMaximum, mul(rint(2), abs(w.a))},
+			rectangleWall{h.maximum, h.slopeMaximum, mul(rint(2), abs(h.a))},
+			levels.lowHeight(), height, bands); ok && flat.Cmp(areaGap) < 0 {
+			areaGap = flat
 		}
+		return wallBounds{mesh: div(add(abs(w.a), abs(h.a)), rint(int64(4*bands*bands))),
+			volume: mul(mul(rint(4), height), add(mul(h.maximum, meanWidthGap), mul(w.maximum, meanHeightGap))),
+			area:   areaGap}, nil
 	}
-	if bands > 128 {
+	bands, bounds, ok, err := chooseBands(16, rectangleSize(w, h, height), gapsAt)
+	if err != nil {
+		return Build{}, err
+	}
+	if !ok {
 		return Build{}, fmt.Errorf("%w: rectangular loft exceeds its 0.05 mm bound within 128 bands",
 			decaderr.ErrUnsupported)
 	}
@@ -175,23 +191,11 @@ func buildThreeRectangles(ctx context.Context, sections [3]rectangularSection,
 	if err != nil {
 		return Build{}, err
 	}
-	nn := rint(int64(bands))
-	meanWidthGap := div(abs(w.a), mul(rint(6), mul(nn, nn)))
-	meanHeightGap := div(abs(h.a), mul(rint(6), mul(nn, nn)))
-	meanWidthSlopeGap := div(abs(w.a), mul(rint(2), nn))
-	meanHeightSlopeGap := div(abs(h.a), mul(rint(2), nn))
-	volumeGap := mul(mul(rint(4), height), add(
-		mul(h.maximum, meanWidthGap), mul(w.maximum, meanHeightGap)))
-	areaGap := mul(rint(4), add(add(
-		mul(add(height, h.slopeMaximum), meanWidthGap),
-		mul(w.maximum, meanHeightSlopeGap)), add(
-		mul(add(height, w.slopeMaximum), meanHeightGap),
-		mul(h.maximum, meanWidthSlopeGap))))
-	diameter := add(mul(rint(2), add(w.maximum, h.maximum)), height)
-	delta, volumeGap, areaGap, diameter = rounding.charge(len(triangles), delta, volumeGap, areaGap, diameter)
+	reach := diameterBound(add(mul(w.maximum, w.maximum), mul(h.maximum, h.maximum)), height)
+	delta, volumeGap, areaGap, diameter := rounding.charge(len(triangles), bounds.mesh, bounds.volume, bounds.area, reach)
 	result := Build{Vertices: vertices, Triangles: triangles, Sources: sources, EdgeCount: 4,
 		MeshBound: proofbound.RatFloatUp(delta), VolSymDiff: proofbound.RatFloatUp(volumeGap),
-		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter)}
+		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter), BordersInSlack: true}
 	if levels.equal {
 		result.RectangularSection = threeRectangularSection(planes[0].Origin, planes[2].Origin, w, h)
 	}

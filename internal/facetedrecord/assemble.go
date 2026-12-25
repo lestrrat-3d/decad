@@ -40,6 +40,7 @@ type Mesh struct {
 	// interval. Its held vertical boundary chains retain a Z direction for
 	// selectors even though their curve type remains bounded FacetedCurve.
 	AxialSectionJoin bool
+	BordersInSlack   bool // Payload.BordersInSlack
 	VolSymDiff       float64
 	AreaSlack        float64
 	DPair            float64
@@ -566,6 +567,9 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 				return nil, nil, 0, err
 			}
 			geom := facetproof.FacetedAreaGeom(delta, loopLen, area)
+			if in.BordersInSlack {
+				geom = 0
+			}
 			bodyGeom = proofbound.AbsSumUpper(bodyGeom, geom)
 			count := 0
 			slop := 0.0
