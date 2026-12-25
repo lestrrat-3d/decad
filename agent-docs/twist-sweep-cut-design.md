@@ -215,7 +215,13 @@ the tool's section box over its levels in the tool's frame, and the clipped
 points' box is measured. Only there can the two boundaries meet, so a long
 straight tool crossing a long diagonal bar reads the short crossing rather
 than the boxes' common part along the bar. The smaller of the two readings is
-the overlap. Held operands, the pair tolerance and the chain gate read the
+the overlap. A prism tool that ends inside the target, as a blind bore does,
+reads what the same tool passing through reads (`booleaneval.clipOverlap`,
+`throughBoxDiameter`): the clip leaves out the tool's levels, and the tool's
+box is lengthened along its axis past the target's box. A blind bore and a
+through bore of one section therefore chord the target alike, and the depth of
+a bore never makes the whole target finer. The overlap still serves a tool that
+is short across its own axis, such as a cross bore in a long bar. Held operands, the pair tolerance and the chain gate read the
 whole pair's diameter. When that attempt refuses at any stage,
 `booleandispatch.BodyScaled` runs the Cut again at the pair's diameter, so the
 finer chord never refuses a Cut the pair's chord admits. A tool of planes keeps
