@@ -446,7 +446,9 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 // turn at the corner is read from those directions, not from held vertices,
 // and refuses when they are too near parallel to tell. On the straight-edge
 // route a convex edge may end on a face reflex at the corner, which takes the
-// blend's end cap, and a concave edge adds the cap to every end face. gains
+// blend's end cap, and a concave edge on one that is convex there with both
+// faces trimmed, as a pocket's floor, which the fill covers. A concave edge adds
+// the cap to every other end face. gains
 // reports that G takes the blend's end cap, either way. Under a convex edge
 // whose face A or B extends past the corner, G also takes the cap, but gains
 // stays false: each caller decides that case itself, as the plane–cylinder
@@ -492,6 +494,9 @@ func (w *work) endFaceRun(end lineEnd, g faceLoops, chainA, chainB []int, kinds 
 	// corner may also end on a face reflex there, as a boss's side edge ends on
 	// the plate's top: the blend's end cap lies in the face's plane beside the
 	// corner, and the face takes it. Nothing else of the face may come near.
+	// There a concave edge whose two faces both trim at the corner may end on a
+	// face convex there, as a pocket's upright edge ends on its floor: the fill
+	// stands on the face, which loses the corner under it.
 	extended := kinds[0] == extends || kinds[1] == extends
 	var convexG bool
 	if dirs != nil {
@@ -517,7 +522,8 @@ func (w *work) endFaceRun(end lineEnd, g faceLoops, chainA, chainB []int, kinds 
 		convexG = turn > 0
 	}
 	takes := dirs != nil && convex && !extended && !convexG
-	if convexG != (convex || extended) && !takes {
+	covered := dirs != nil && !convex && !extended && convexG
+	if convexG != (convex || extended) && !takes && !covered {
 		return nil, false, fmt.Errorf("%w: an end face's corner does not match the edge's convexity",
 			decaderr.ErrUnsupported)
 	}
@@ -556,7 +562,7 @@ func (w *work) endFaceRun(end lineEnd, g faceLoops, chainA, chainB []int, kinds 
 		}
 		out2 = append(out2, lp)
 	}
-	return out2, takes || !convex, nil
+	return out2, takes || !convex && !covered, nil
 }
 
 // replaceEdge swaps the edge's run in face f's loops for the setback edge,
@@ -700,12 +706,12 @@ func (w *work) lineAreasExact(l line, spec blendSpec, convex bool, center, baseA
 		g := l.ends[i].g
 		// A convex edge takes the corner out of its end face, unless that face
 		// is reflex at the corner and gains the corner as the blend's end cap; a
-		// concave edge adds the notch's fill to it.
+		// concave edge adds the notch's fill to it, unless the fill stands on it.
 		corner := polyArea(l.ends[i].exact, pt(i, 0), pt(i, m))
 		if spec.fillet {
 			corner = spec.r * spec.r * (math.Tan(l.phi/2) - l.phi/2) / math.Abs(l.d.Dot(g.n))
 		}
-		if !convex || gains[i] {
+		if gains[i] {
 			corner = -corner
 		}
 		if mitred[i] {

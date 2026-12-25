@@ -3831,3 +3831,6 @@
 7	2.00	TestLowJoinKeepsTheWallAbove
 7	2.00	TestLowJoinThenBoolean
 7	2.00	TestMixedHeightJoins
+15	3.00	TestFacetedRetainedBlendBlindPocket
+15	6.00	TestCutClosedPipeInHalf
+15	3.00	TestShellBossThenFilletCavityEdges
