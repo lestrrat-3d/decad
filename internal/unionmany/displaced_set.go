@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
-	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismboolean"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -24,7 +23,7 @@ import (
 // joined, from a body of rest, or from a group of them that halves would join
 // before the mesh. ok=false with a nil error leaves the set to the pairs.
 func joinDisplaced(ctx context.Context, env, restEnv topo.Env, operands, joined []*topo.Body, rest []part) (*topo.Body, bool, error) {
-	if len(rest) < 2 || !nameableDisplaced(operands) {
+	if len(rest) < 2 || !anyDisplaced(operands) {
 		return nil, false, nil
 	}
 	var groups []meshFreeGroup
@@ -65,22 +64,13 @@ func joinDisplaced(ctx context.Context, env, restEnv topo.Env, operands, joined 
 	return node, true, nil
 }
 
-// nameableDisplaced reports whether operands are prisms, one of them displaced,
-// whose outlines hold lines and whole circles alone. boolupstream.AttachWhole names
-// no wall over an arc, so a build of a set with one would be thrown away.
-func nameableDisplaced(operands []*topo.Body) bool {
+// anyDisplaced is false for a set that is not all prisms, too.
+func anyDisplaced(operands []*topo.Body) bool {
 	displaced := false
 	for _, operand := range operands {
 		p, ok := operand.Payload.(prismrecord.Payload)
 		if !ok {
 			return false
-		}
-		for _, segment := range p.Profile.Outer.Segments {
-			switch segment.(type) {
-			case momentinput.LineSeg, momentinput.CircleSeg:
-			default:
-				return false
-			}
 		}
 		displaced = displaced || p.SectionDelta > 0
 	}
