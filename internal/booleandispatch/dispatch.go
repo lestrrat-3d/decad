@@ -76,7 +76,7 @@ type Hooks struct {
 // Analytic runs every route Body tries before the mesh pipeline, in Body's order.
 // ok=false with a nil error is a miss. A non-nil error is the route's refusal, already
 // mapped through hooks.AsBooleanError where Body maps it. It writes nothing to the
-// document. a and b must belong to one document. A hit's planar faces inherit
+// document. a and b must belong to one document. A hit's faces inherit
 // the operand roles boolupstream.Attach proves they lie inside
 // (agent-docs/prism-boolean-design.md §11).
 func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,

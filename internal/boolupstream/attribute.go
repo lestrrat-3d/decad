@@ -1,7 +1,7 @@
-// Package boolupstream attributes an analytic Boolean result's planar faces
-// to the operand faces they lie inside, so the operands' origin roles survive
-// the Boolean (agent-docs/prism-boolean-design.md §11). It only reads exact
-// plane identity, never a residual: a face it cannot decide inherits nothing.
+// Package boolupstream attributes an analytic Boolean result's faces to the
+// operand faces they lie inside, so the operands' origin roles survive the
+// Boolean (agent-docs/prism-boolean-design.md §11). A face it cannot decide
+// inherits nothing.
 package boolupstream
 
 import (
@@ -22,7 +22,7 @@ import (
 )
 
 // Attach records on result, which op built from operands a and b, the
-// operand roles each of its planar faces inherits (Attribute), in the result
+// operand roles each of its faces inherits (Attribute), in the result
 // payload's Upstream field and on the faces themselves. A result whose
 // payload is not a prism, stacked or brep record carries no Upstream field
 // and attaches nothing. It returns ctx.Err() when ctx is canceled.
@@ -40,8 +40,7 @@ func Attach(ctx context.Context, op meshbool.OperationKind, result, a, b *topo.B
 }
 
 // AttachUnion is Attach for a Union built from three or more operands at once:
-// a face inherits the roles of the only face of any operand on its plane with
-// its outward side.
+// a face inherits the roles of the one face of any operand it lies inside.
 func AttachUnion(ctx context.Context, result *topo.Body, operands []*topo.Body) error {
 	if !carries(result.Payload) {
 		return nil
@@ -77,11 +76,10 @@ func AttachCut(ctx context.Context, result, target *topo.Body, tools []*topo.Bod
 	return nil
 }
 
-// AttachFilleted is Attach for result, source with some edges filleted. A fillet
-// builds no planar face, so each planar face of result is a face of source cut
-// back or extended in its own plane, and inherits that face's names when it is
-// the only one of source on the plane with its outward side. A result that holds
-// its faces' names without a table, such as a faceted one, is left as it is.
+// AttachFilleted is Attach for result, source with some edges filleted. Each face
+// but the fillets' own is a face of source cut back or extended on its own
+// surface, and inherits that face's names. A result that holds its faces' names
+// without a table, such as a faceted one, is left as it is.
 func AttachFilleted(ctx context.Context, result, source *topo.Body) error {
 	if !carries(result.Payload) {
 		return nil
@@ -123,7 +121,9 @@ func carries(p topo.Payload) bool {
 	}
 }
 
-// Attribute returns the upstream roles of result's faces. A result face F
+// Attribute returns the upstream roles of result's faces. Every other face than
+// the ones placed here, and a face left undecided here, goes to sourceFace. A
+// result face F
 // whose CapRecord gives it an exact plane P (capplane.OfFace) and an outward
 // side s inherits the origins, own and upstream, of operand face G when G is
 // the ONLY operand face lying on P with the side F's points need: s for a
@@ -137,7 +137,7 @@ func carries(p topo.Payload) bool {
 // whose sweep direction crosses P. Any operand face it cannot place that way —
 // a displaced face with no denoted level, a Faceted or retained tag, a wall
 // parallel to P, a band patch, a face of another payload class with no
-// CapRecord — leaves F unattributed. Faces sharing one own-role list must all
+// CapRecord — leaves F to sourceFace. Faces sharing one own-role list must all
 // inherit the same roles, or none of them does, since the table is keyed by
 // role.
 func Attribute(ctx context.Context, op meshbool.OperationKind, result, a, b *topo.Body) (topo.UpstreamRoles, error) {
@@ -162,6 +162,10 @@ func attributeAll(ctx context.Context, result *topo.Body, operands []operand) (t
 	}
 	var rows []*row
 	byKey := map[string]*row{}
+	// A blind Cut by a group of separate prisms proves its faces' names from a
+	// group whose faces hold only their own (prismboolean.ReplayPublishBlindUpstream).
+	sp, stacked := result.Payload.(stackedrecord.Payload)
+	group := stacked && sp.IsGroup()
 	for _, f := range facesOf(result) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -175,6 +179,9 @@ func attributeAll(ctx context.Context, result *topo.Body, operands []operand) (t
 		}
 		key := strings.Join(roles, "\x00")
 		origins, ok := attribute(f, operands)
+		if !ok && !group {
+			origins, ok = sourceFace(f, operands)
+		}
 		r, seen := byKey[key]
 		if !seen {
 			r = &row{roles: roles, origins: origins, ok: ok}
@@ -216,10 +223,11 @@ type operandFace struct {
 	recOK   bool
 	plane   capplane.Plane
 	planeOK bool
+	outline outline
 }
 
 func readFace(g *topo.Face) operandFace {
-	out := operandFace{face: g}
+	out := operandFace{face: g, outline: readOutline(g)}
 	if g.CapRecord == nil {
 		return out
 	}
@@ -264,13 +272,7 @@ func attribute(f *topo.Face, operands []operand) ([]provenance.Ref, bool) {
 	if found == nil {
 		return nil, false
 	}
-	var out []provenance.Ref
-	for _, ref := range found.AllOrigins() {
-		if !slices.Contains(out, ref) {
-			out = append(out, ref)
-		}
-	}
-	return out, len(out) > 0
+	return originsOf(found)
 }
 
 // onPlane decides whether operand face g lies on plane with outward side

@@ -1515,12 +1515,14 @@ record's own segment positions, per decad's settled role rule (modify §9/§12:
 "a role indexes the record it labels"). Those fresh roles stay in
 `topo.Face.Origins`, which tessellators and modify ops key on.
 
-**A planar result face also inherits an operand face's roles when exact plane
-identity proves it lies inside exactly one operand face.**
+**A result face also inherits the roles of the one operand face it lies
+inside, whatever its surface.** An edge has no names of its own: a selector
+reads the names of its faces.
 `internal/boolupstream` runs after every route `booleandispatch.Analytic` takes
 and stores the inherited roles in `topo.Face.Upstream`, a field separate from
 `Origins`. Public `Face.Origins()` returns both, and `FaceCreatedBy`,
-`CreatedBy` and `OuterLoopOf` match either. The rule, per result face F:
+`CreatedBy` and `OuterLoopOf` match either. Steps 1 to 4 place a planar cap F by exact plane
+identity. Every other face, and a cap they leave undecided, takes step 5:
 
 1. F needs a `CapRecord` plane read exactly (`capplane.OfFace`): the record's
    denoted level `ZDenoted`, or its held level when F states a zero axial
@@ -1542,6 +1544,15 @@ and stores the inherited roles in `topo.Face.Upstream`, a field separate from
    face is undecided and G is the one face of either operand on P with the
    side step 2 asks for. Two candidates, as at the floor two flush boxes share,
    leave F with nothing.
+5. `sourceFace` rules out every operand face that cannot hold F, and F inherits
+   the names of the one that is left. A face is ruled out when its surface is of
+   another kind, when its surface's numbers differ by more than rounding
+   (relative 1e-9), when it bounds the other side, or when a plane keeps the two
+   outlines apart. Outlines that only touch, as where a level splits a wall,
+   are apart. Two faces left, or none, give F no name. A retained or `Faceted`
+   tag is never ruled out. The comparison decides names only, never geometry.
+   The result of a `Union` of separate prisms (`IsGroup`) takes no step 5: the
+   blind Cut by such a group proves its names from a group without them.
 
 The table is keyed by F's own role names, so faces sharing one role list must
 all inherit the same roles, or none of them does. It rides in the payload
@@ -1549,9 +1560,9 @@ all inherit the same roles, or none of them does. It rides in the payload
 without it, and only `Placed` re-attaches it, so a `Transform` or `Copy` keeps
 the inherited roles while a modify op that derives a new record from the
 payload carries none. The root fillet of a `Boss` is the one exception: it
-runs the pass again with the filleted body as the only operand
-(`boolupstream.AttachFilleted`), because a fillet builds no planar face. A result of any other payload class (a Loft, revolve or
-faceted route) inherits nothing from this pass.
+runs the pass again with the body before the fillet as the only operand
+(`boolupstream.AttachFilleted`). A result of any other payload class (a Loft,
+revolve or faceted route) inherits nothing from this pass.
 
 **A face that descends from another keeps the two lists apart.** The mesh path
 copies an operand face's `Origins` into the result face's `Origins` and its
