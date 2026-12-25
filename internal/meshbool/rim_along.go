@@ -1013,6 +1013,8 @@ type segFacets struct {
 	reach  float64
 	facets []segFacet
 	found  []int
+	// before is the list of the reading before, which the next one of the same segment takes its distances from.
+	before []segFacet
 }
 
 type segFacet struct {
@@ -1024,9 +1026,19 @@ func (m *cornerMesh) besideSegment(s [2]r3.Vec, reach float64) {
 	lo := r3.Vec{X: min(s[0].X, s[1].X), Y: min(s[0].Y, s[1].Y), Z: min(s[0].Z, s[1].Z)}
 	hi := r3.Vec{X: max(s[0].X, s[1].X), Y: max(s[0].Y, s[1].Y), Z: max(s[0].Z, s[1].Z)}
 	b := &m.beside
+	// A wider reading of the same segment finds the facets of the last one again, in the same order among the new ones.
+	// Their distances depend on the segment and the facet only.
+	old := b.facets
+	if b.s != s || math.IsInf(b.reach, -1) {
+		old = nil
+	}
 	b.found = m.overlaps(b.found[:0], growBox([2]r3.Vec{lo, hi}, reach))
-	b.s, b.reach, b.facets = s, reach, b.facets[:0]
+	b.s, b.reach, b.facets, b.before = s, reach, b.before[:0], b.facets
 	for _, t := range b.found {
+		if len(old) > 0 && old[0].facet == t {
+			b.facets, old = append(b.facets, old[0]), old[1:]
+			continue
+		}
 		b.facets = append(b.facets, segFacet{t, segTriApart(s, TriCorners(m.bm, t), m.unitNormal(t))})
 	}
 }
@@ -1067,6 +1079,8 @@ type segSide struct {
 	// what they all hold.
 	planes        []segPlane
 	union, common bool
+	// whole remembers options(true): segmentWithin asks for it in two of its modes.
+	whole []segOption
 }
 
 type segPlane struct {
@@ -1163,27 +1177,31 @@ type segOption struct {
 // gives no choice and leaves m.err set.
 func (s *segSide) options(whole bool, m *cornerMesh) []segOption {
 	if whole {
+		if s.whole != nil {
+			return s.whole
+		}
 		o := segOption{}
 		if s.common {
 			// A point of the set is at most overAll above each plane, and one deeper than under below all of them is in it.
 			for _, p := range s.planes {
 				o.moves = append(o.moves, surfaceMove{p.normal, proofbound.AbsSumUpper(p.overAll, p.under, s.delta)})
 			}
-			return []segOption{o}
-		}
-		// A curved patch may hold a normal of its own on every facet, so each is looked up, not searched for, and
-		// charged as it is read. The first of equal normals keeps its place.
-		seen := make(map[r3.Vec]struct{}, len(s.normals))
-		for _, n := range s.normals {
-			if m.spend(1); m.err != nil {
-				return nil
+		} else {
+			// A curved patch may hold a normal of its own on every facet, so each is looked up, not searched for, and
+			// charged as it is read. The first of equal normals keeps its place.
+			seen := make(map[r3.Vec]struct{}, len(s.normals))
+			for _, n := range s.normals {
+				if m.spend(1); m.err != nil {
+					return nil
+				}
+				if _, ok := seen[n]; !ok {
+					seen[n] = struct{}{}
+					o.moves = append(o.moves, surfaceMove{n, s.delta})
+				}
 			}
-			if _, ok := seen[n]; !ok {
-				seen[n] = struct{}{}
-				o.moves = append(o.moves, surfaceMove{n, s.delta})
-			}
 		}
-		return []segOption{o}
+		s.whole = []segOption{o}
+		return s.whole
 	}
 	if !s.union {
 		return nil

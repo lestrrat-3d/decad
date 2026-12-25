@@ -446,7 +446,15 @@ func moveDirection(a, b []surfaceMove, most float64) (way r3.Vec, steps int, ok 
 	}
 	// A much shorter move only has to go the right way.
 	weigh := func(m surfaceMove) float64 { return largest / max(m.by, largest*0x1p-4) }
-	x := a[0].normal.Scale(weigh(a[0]))
+	// The weights do not change from step to step, and a window may ask for hundreds of moves.
+	var few [64]float64
+	weights := few[:0]
+	for _, moves := range [2][]surfaceMove{a, b} {
+		for _, m := range moves {
+			weights = append(weights, weigh(m))
+		}
+	}
+	x := a[0].normal.Scale(weights[0])
 	// x is a mean of the vectors normal·weigh, so in any direction u one of them reaches no farther than |x| along u. The
 	// move along u that this one asks for is by/(normal·u) long, no less than by·weigh/|x|, and by·weigh is no less than
 	// shortest. The two margins cover the rounding of x and of this test.
@@ -456,15 +464,19 @@ func moveDirection(a, b []surfaceMove, most float64) (way r3.Vec, steps int, ok 
 		if shortest > most*(x.Len()+0x1p-30) {
 			return r3.Vec{}, steps, false
 		}
-		var low r3.Vec
-		least := math.Inf(1)
-		for _, moves := range [2][]surfaceMove{a, b} {
-			for _, m := range moves {
-				weight := weigh(m)
-				if d := m.normal.Dot(x) * weight; d < least {
-					least, low = d, m.normal.Scale(weight)
+		var lowest *surfaceMove
+		least, weight := math.Inf(1), 0.0
+		for k, moves := range [2][]surfaceMove{a, b} {
+			of := weights[k*len(a):]
+			for i := range moves {
+				if d := moves[i].normal.Dot(x) * of[i]; d < least {
+					least, lowest, weight = d, &moves[i], of[i]
 				}
 			}
+		}
+		var low r3.Vec
+		if lowest != nil {
+			low = lowest.normal.Scale(weight)
 		}
 		way := x.Sub(low)
 		if gap := x.Dot(way); !(gap > 0x1p-20*x.Dot(x)) {

@@ -45,8 +45,10 @@ func (p polytope) clip(n r3.Vec, h float64) polytope {
 	}
 	out := make(polytope, 0, len(p)+1)
 	// Faces that stay whole are shared. The cut ones take their corners from one piece of memory.
-	room := make([]r3.Vec, 0, corners+2*len(p))
-	lid := make([]r3.Vec, 0, 2*len(p))
+	// One piece of memory holds both: the cut faces' corners first, then the lid's.
+	most := corners + 2*len(p)
+	both := make([]r3.Vec, most+2*len(p))
+	room, lid := both[:0:most], both[most:most]
 	for _, f := range p {
 		from := len(room)
 		a := n.Dot(f[0]) - h
