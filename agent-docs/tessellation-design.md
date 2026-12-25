@@ -656,7 +656,12 @@ operand request, and `Body.Tessellate` never coarsens. The tessellator may refin
 admissible `n` to prove topology, non-intersection, or a finite private bound.
 It may NEVER coarsen. Refinement is deterministic:
 refine the first failing meridian walk in payload order; an angular failure
-increments the one global angular count; rebuild and re-audit.
+increments the one global angular count; rebuild and re-audit. A prism,
+straight sweep, stacked prism or analytic B-rep whose chords cannot prove its
+section loops simple and apart is rebuilt at half the chord, at most twelve
+times (`internal/tessdispatch`'s `refineChord`). Loops that touch fail at every
+chord, and the first refusal is returned. Any other error of a retry is
+returned unchanged.
 
 ## 4. Source faces and orientation
 
