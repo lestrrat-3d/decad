@@ -2085,6 +2085,32 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   welds above are not: they join corners at one position, or an edge inside the
   rounding allowance the bounds already charge.
 
+### Candidate facet pairs
+
+The mesh pass and the proximity gate classify a facet of one operand against a
+facet of the other only when the two can come within the slack in force, which is
+zero in the mesh pass (`internal/meshbool/facet_cover.go`).
+
+- **Input class.** Any two prepared operand meshes. The search reads the facets'
+  float corners, which are their true corners.
+- **Cover.** A facet's bounding box is a poor bound for a long thin facet that
+  runs across the axes: the box of a 30 mm strip of a turned bore reaches every
+  wall facet of the shaft it crosses. Such a facet is covered by up to 16 slabs
+  of its box across the box's longest axis. Each slab is the box of the convex
+  piece of the facet between two planes, widened past the float rounding of the
+  points where the facet's edges cross those planes. A facet that fills a fair
+  part of its box, or whose slabs have no finite bound, keeps the one box.
+- **Search.** Two points within the slack of each other lie in one cover box of
+  each facet, and the first box widened by the slack holds the second point. So
+  a pair whose widened cover boxes all miss is farther apart than the slack. The
+  mesh pass would classify it as no contact and the gate as far, and neither
+  reads it again. Every other pair is classified as before, in the same order.
+- **Scope.** The unmetered mesh pass and the gate's broad gather search covers.
+  The replayed and budgeted passes search bounding boxes, so their charges are
+  the ones their budgets were sized for.
+- **Cost.** One cover index per prepared tessellation serves both passes. A scan
+  that finds no candidate reads one box.
+
 ### Mass from the operands
 
 A mesh Boolean can read its volume and centroid from the ones its operands state
@@ -2095,7 +2121,8 @@ then costs the chording of the hole, and not that of every other round face.
   that of a `Union` is both operands' less what they share. The held solids obey
   the same sum. So the true volume is the held result's plus, over the kept
   operands, the true volume less the held one. Facets the result keeps from an
-  operand cancel in that sum, so only the others are integrated.
+  operand cancel in that sum, so only the others are integrated. Float corners
+  are dyadic numbers, so the sums run in dyadic arithmetic and turn rational once.
 - **Error.** The two shared volumes differ by at most the error of each operand
   inside the other one's box (`topo.LocatedError.Within`, tessellation §2.1). The
   bound adds the kept operands' own volume bounds and the volume the result's
