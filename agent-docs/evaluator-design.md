@@ -2240,6 +2240,84 @@ again.
 - **Work.** A skipped edge walk and a value taken over charge the budget nothing, so a cut that reads a record never
   uses more of its budget than one that does not.
 
+### Area from the operands
+
+A `Cut` and a `Union` read their area the same way (`heldmass.BooleanArea`). A hole
+drilled into a flat face of an exact plate then charges the rim of the hole, and
+not the chording of the plate's own round edges.
+
+Write `P` for the part of the first operand's boundary inside the second, and `Q`
+for the part of the second's inside the first. The pair has no coplanar contact,
+so `P` and `Q` are the two operands' patches and share only the rim.
+
+- **Sum.** The boundary of a `Cut` is the target's less `P` plus `Q`. That of a
+  `Union` is both operands' less `P` and `Q`. The held meshes obey the same sums,
+  so the true area is the stated area of each kept operand, plus the held
+  result's area, less the held area of each kept operand's mesh.
+- **Unclear parts.** The held meshes sort each point of an operand's facet as
+  inside or outside the other operand. Its true point may lie on the other side.
+  Move both held boundaries to the true ones along straight lines: a point of
+  facet `i` changes sides only when it meets the other boundary on the way, so it
+  starts within `δ(i) + δ(j)` of some facet `j` of the other operand.
+  `meshbool.CloseArea` sums the area of those parts over both operands, for each
+  pair of facets, and no facet counts with more than its own area. It reads no
+  held crossing, so it also covers an opening that the held facets do not show.
+  Two faces that cross at an angle `θ` owe `2·(δ(i) + δ(j))/sin θ` for each unit
+  of the rim's length on each side. Two that run side by side within their
+  bounds owe the whole strip, and the reading is then not the tighter one.
+- **Error of a face.** What remains is the difference between the true and the
+  held area of the faces of `P` and `Q`. Faceted-vertex-bounds §4.2 bounds it by
+  the area the face's boundary sweeps when it moves, plus the chord deficit of
+  its facets. The rim is settled by the unclear parts. An edge between two faces
+  of one operand moves by at most the larger bound of its two facets and sweeps
+  at most that times its length. It borders two faces and counts twice. The edge
+  counts with its held length and its length bound
+  (`proofbound.ChainLengthBound`).
+- **Which facets.** A true point of `P` lies in the box of the second operand's
+  true body, and the facet that stands for it lies within its own bound of that
+  point. So only a facet whose box, grown by its bound, meets the other
+  operand's box is read. That box is first grown by twice the largest bounds of
+  both operands, so that it holds every unclear part and what it lies close to.
+- **Chord deficit.** Tessellation §2 makes an operand's `areaSlack` hold for any
+  part of its surface, so a patch owes at most the whole of it. A facet of a
+  planar face owes none of it where the part read is clear of every chord of the
+  face's curved trims by the planar record's reach: there the true face is the
+  triangle on the true points of the facet's corners. Such a facet counts with
+  its planar bound, and adds what that bound can move its own area
+  (`proofbound.PerturbedTriangleAreaAllow`).
+- **Rounding.** The sums hold for the exact Boolean of the held meshes, and the
+  result holds its corners as floats. The bound adds the area the result's weld
+  dropped or a split changed (`StitchedMesh.RoundingAreaBound`). It adds how far
+  the move of a corner from its exact point to its float, a weld included,
+  changes the area of each facet that stays (`StitchedMesh.MoveArea`). It also
+  adds each kept operand's own area bound and the rounding of the float sums.
+- **Openings the mesh does not hold.** The mesh's own area bound moves the edges
+  the mesh holds. Where a round tool runs just under a face, the true tool may
+  break through it while the held one does not. The true result then lacks a
+  strip of the face and a strip of the tool's wall, and no held edge shows it.
+  So all the unclear parts are added to the payload's `AreaSlack`, for a `Cut`,
+  a `Union` and an `Intersect`. The body, each of its faces, a copy and a later
+  Boolean read that slack. The parts beside a held crossing are added too: a
+  crossing does not show that the facets hide no second opening near it.
+- **Pairs proven apart.** A pair of facets charges nothing where their source
+  planes prove the held and the true pieces apart on opposite sides of one plane
+  (`separatedSourcePlanes`). Each held point then moves to its true one inside
+  its own half-space, so the two pieces never meet on the way. A foot that stands
+  1e-13 mm off a block's face owes nothing for that face.
+- **Limit.** The result still does not hold such an opening as a face. Where the
+  wider bound stays within the tolerance `Verify` reads the body as `Sound`,
+  although a narrow opening within the held bounds may be missing. The body's
+  four readings and the areas of its faces cover it.
+- **When.** It runs where the volume route does, on an unshifted pair. An
+  `Intersect` keeps no operand and keeps its mesh's area, with the unclear parts
+  in its bound.
+- **Publishing.** `heldmass.TighterArea` follows the volume's rule: the new area
+  replaces the mesh's only under 63/64 of its bound, and two readings that no
+  value satisfies are a refusal. Face areas keep their own bounds.
+
+A cut that crosses a round wall still owes that operand's whole area slack. A
+tighter bound there needs each mesher to say where its area error lies.
+
 ### 9.1 A `Cut` that lost a point of its true boundary
 
 `facetedrecord.Payload.MeshBound` states that every point of the true boundary lies within it of a facet. A flat side of one

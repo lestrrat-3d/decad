@@ -2,33 +2,76 @@ package booleaneval
 
 import (
 	"context"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/heldmass"
+	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
 // TightenMass gives body, built from ev, the volume and centroid the operands'
-// own readings give, and the area of a closed form, where they are tighter than those of its mesh.
+// own readings give, and the area ev reads, where they are tighter than those of its mesh.
 func (ev *Evaluation) TightenMass(ctx context.Context, body *topo.Body) error {
 	if ev.mass == nil {
 		return nil
-	}
-	reading, err := ev.mass(ctx)
-	if err != nil || reading == nil {
-		return err
 	}
 	if ev.area != nil {
 		if err := heldmass.TighterArea(body, *ev.area); err != nil {
 			return err
 		}
 	}
+	reading, err := ev.mass(ctx)
+	if err != nil || reading == nil {
+		return err
+	}
 	return heldmass.Tighter(body, *reading)
 }
 
 // DropMass forgets the operands' readings, for a caller that changes ev's mesh.
 func (ev *Evaluation) DropMass() { ev.mass, ev.area = nil, nil }
+
+// pairArea reads the area of a Cut or a Union from its operands' stated ones
+// (heldmass.BooleanArea). ok is false for an Intersect, which keeps no operand,
+// and where no reading follows. unclear is the area of the close parts
+// (meshbool.CloseArea).
+func pairArea(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, ma, mb *topo.Mesh, bmA, bmB *meshbool.BoolMesh,
+	stitched *meshbool.StitchedMesh) (_ measurement.Measurement, unclear float64, ok bool, _ error) {
+	budget := proofbound.NewWorkBudget(ctx)
+	boxA, err := heldBox(budget, ma)
+	if err != nil {
+		return measurement.Measurement{}, 0, false, err
+	}
+	boxB, err := heldBox(budget, mb)
+	if err != nil {
+		return measurement.Measurement{}, 0, false, err
+	}
+	near := func(boundA, boundB []float64) (float64, error) {
+		return meshbool.CloseArea(ctx, bmA, bmB, boundA, boundB)
+	}
+	round := proofbound.AbsSumUpper(stitched.RoundingAreaBound(), stitched.MoveArea)
+	area, unclear, ok, err := heldmass.BooleanArea(budget, op == meshbool.OpUnion, areaOperand(a, ma, bmA, boxA), areaOperand(b, mb, bmB, boxB),
+		heldmass.Held{Verts: stitched.Verts, Tris: stitched.Tris}, round, near)
+	return area, unclear, ok && op != meshbool.OpIntersect, err
+}
+
+// areaOperand is body's prepared mesh bm for heldmass.BooleanArea. box holds the
+// true body.
+func areaOperand(body *topo.Body, m *topo.Mesh, bm *meshbool.BoolMesh, box topo.Box) heldmass.AreaOperand {
+	op := heldmass.AreaOperand{Held: heldmass.Held{Verts: bm.Verts, Tris: bm.Tris}, Src: bm.Src, Bound: bm.FacetBound,
+		Slack: m.AreaSlack, Box: box, Stated: body.Area}
+	if bm.PlanarOwn != nil {
+		// Chording moves a planar face only within its reach of a chord
+		// (topo.PlanarRecord). Clear of them the facet stands for the triangle
+		// on its corners' true points, within its planar bound.
+		op.Flat = func(t int, box topo.Box) (float64, bool) {
+			return bm.PlanarOwn[t], !math.IsInf(bm.PlanarOwn[t], 1) &&
+				meshbool.ChordClear(box.Lo, box.Hi, bm.PlanarChords[t], bm.PlanarReach[t])
+		}
+	}
+	return op
+}
 
 // locatedPair is what the volume errors of two operand meshes give a Boolean
 // (agent-docs/evaluator-design.md §9 "Mass from the operands"): the errors of
