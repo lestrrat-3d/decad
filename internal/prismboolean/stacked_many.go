@@ -35,7 +35,8 @@ func StackedUnionMany(ctx context.Context, env topo.Env, operands []*topo.Body) 
 // prismcells.MaxArrangementSegments together at one height, where no chain of
 // pairs joins them all without a mesh. Such a set may also hold prisms drawn on
 // parallel planes, which are stated in the first one's frame where every record
-// has an exact image there.
+// has an exact image there, and displaced round prisms clear of every
+// other section (displacedSections).
 func StackedUnionPastCap(ctx context.Context, env topo.Env, operands []*topo.Body) (*topo.Body, bool, error) {
 	return unionSet(ctx, env, operands, setRule{pastCap: true})
 }
@@ -140,6 +141,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	// Prisms of one section enter each scene once.
 	var sections []stackedunion.Section
 	of := make([]int, len(slabs))
+	var displaced []float64 // each section's own displacement
 	distinct := 0
 	for i, slab := range slabs {
 		of[i] = -1
@@ -147,6 +149,10 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 			same, err := momentinput.ExactLoopEqual(budget, have.Outer, slab.Regions[0].Outer)
 			if err != nil {
 				return nil, false, err
+			}
+			if same && (displaced[s] != 0 || all.displaced[i] != 0) {
+				// Equal records can denote two circles a ledge apart.
+				return nil, false, nil
 			}
 			if same {
 				of[i] = s
@@ -161,6 +167,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 			}
 			of[i] = len(sections)
 			sections = append(sections, slab.Regions[0])
+			displaced = append(displaced, all.displaced[i])
 		}
 	}
 	reach := make([][]int, len(levels)-1)
@@ -191,6 +198,10 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 			return nil, false, err
 		}
 	}
+	moved, apart, err := displacedSections(budget, sections, displaced)
+	if err != nil || !apart || moved > 0 && !all.unionOnly() {
+		return nil, false, err
+	}
 	var solid stackedunion.Solid
 	if !all.unionOnly() {
 		solid = func(k int, in func(section int) bool) bool {
@@ -201,7 +212,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: sources.frame, Xform: xform}, sections, levels, reach, solid, corners)
+	payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: sources.frame, Xform: xform, SectionDelta: moved}, sections, levels, reach, solid, corners)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -213,6 +224,35 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 		return nil, false, err
 	}
 	return body, true, nil
+}
+
+// displacedSections is the largest displacement among the sections, and whether
+// each displaced one, a whole circle, keeps clear of every other section by more
+// than both displacements (prismcells.CircleClear). Moving every circle to its
+// denoted place then crosses no outline, so the cells and loops of the recorded
+// sections are those of the denoted ones.
+func displacedSections(budget *proofbound.WorkBudget, sections []stackedunion.Section, displaced []float64) (float64, bool, error) {
+	largest := 0.0
+	for i, own := range displaced {
+		if own == 0 {
+			continue
+		}
+		largest = max(largest, own)
+		circle, ok := sections[i].Outer.Segments[0].(momentinput.CircleSeg)
+		if !ok {
+			return 0, false, nil
+		}
+		for j, other := range sections {
+			if j == i || j < i && displaced[j] != 0 {
+				continue
+			}
+			apart, err := prismcells.CircleClear(budget, circle, other.Outer, proofbound.AbsSumUpper(own, displaced[j]))
+			if err != nil || !apart {
+				return 0, false, err
+			}
+		}
+	}
+	return largest, true, nil
 }
 
 // pastSceneCap reports whether the sections of some slab pass the standard cap

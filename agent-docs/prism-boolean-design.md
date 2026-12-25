@@ -2409,13 +2409,13 @@ long stepped shaft holds two sections at a height at most and stays with the
 pairs, whatever its segments add up to.
 
 **Admission.** Every operand is a `prismPayload` on one frame and placement,
-with no section displacement, no holes and only whole line, circle and arc
-segments, and the distinct levels of all operands, ordered exactly, number
-three or more. Past that cap, operands on parallel planes with separate frames
-are stated in the first one's frame ("Sources on different planes"); one with
-no exact float image there is not admitted. Operands of one section enter each
-scene once. Every failure is a silent miss to the next route, and only
-cancellation returns an error.
+with no section displacement (but see "Displaced round prisms"), no holes and
+only whole line, circle and arc segments, and the distinct levels of all
+operands, ordered exactly, number three or more. Past that cap, operands on
+parallel planes with separate frames are stated in the first one's frame
+("Sources on different planes"); one with no exact float image there is not
+admitted. Operands of one section enter each scene once. Every failure is a
+silent miss to the next route, and only cancellation returns an error.
 
 **Slabs.** A slab arranges the sections of the operands that cover it, all as
 A regions, under §10's work budget. One section is kept verbatim. Otherwise:
@@ -2440,6 +2440,30 @@ end. A slab and an interface that arrange the same sections share one scene.
 (stacked §2.2), the result is the stacked prism a chain of pairs gives. Every
 other result is a `brepPayload` that keeps its `stack`. Faces inherit operand
 roles by §11.
+
+**Displaced round prisms.** A copy turned by a pattern has a rounded centre, so
+its section carries a displacement `d`. In a set past that cap such an operand
+is admitted when its section is one whole circle, its carrier record (Part K
+§3) proves the denoted section is one too, and the circle keeps clear of every
+other section of the set, at any height, by more than both displacements plus
+1e-6 of their coordinate size (`prismcells.CircleClear`). It may lie inside
+another section or outside it.
+
+- Moving each circle to its denoted place then meets no other outline, so every
+  scene's cells and loops are those of the denoted sections.
+- No displaced circle is cut. The largest `d` of the set is added to every
+  face's `delta` and to the kept `stack`.
+- The result is always a BRep, its walls claim no exact circle, and it remembers
+  no sources.
+- Two operands with one recorded section, either of them displaced, are a miss:
+  they can denote two circles with a ledge between them.
+- A displaced section with a straight wall is a miss, since a planar face has no
+  field for a wall that moved.
+
+decad compares the clearance itself, because the scene arranges recorded
+circles and knows no displacement. Separate boxes decide first. The rest is
+compared in exact fractions, since a float distance to a very short line can
+round past any margin.
 
 ##### A1 from remembered sources
 
