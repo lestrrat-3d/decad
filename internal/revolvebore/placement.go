@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -29,6 +30,9 @@ type AxialPrism struct {
 	reversed bool
 }
 
+// Reversed reports that the prism's normal runs against the axis, so that its start cap lies at the higher level.
+func (p AxialPrism) Reversed() bool { return p.reversed }
+
 // SourceSegment returns the index, in the outer loop of the prism before the map, of segment i of the mapped outer loop.
 func (p AxialPrism) SourceSegment(i int) int {
 	if p.reversed {
@@ -42,6 +46,16 @@ func (p AxialPrism) SourceSegment(i int) int {
 // mapped level is an axis coordinate. The frame is proven against the Revolve at the axis coordinates low and high,
 // which must be distinct and exact. ok is false when the prism's normal is not the axis or a mapped value rounds.
 func MapAxial(ctx context.Context, rp revolveplan.Payload, low, high float64, tool prismrecord.Payload) (AxialPrism, bool, error) {
+	return mapAxial(ctx, rp, low, high, tool, false)
+}
+
+// MapAxialSection is MapAxial for a prism whose section origin may lie off the axis: the map then moves the section
+// across the axis by an exact amount too. It maps the section's holes as well.
+func MapAxialSection(ctx context.Context, rp revolveplan.Payload, low, high float64, tool prismrecord.Payload) (AxialPrism, bool, error) {
+	return mapAxial(ctx, rp, low, high, tool, true)
+}
+
+func mapAxial(ctx context.Context, rp revolveplan.Payload, low, high float64, tool prismrecord.Payload, offAxis bool) (AxialPrism, bool, error) {
 	if !(low < high) {
 		return AxialPrism{}, false, nil
 	}
@@ -70,7 +84,7 @@ func MapAxial(ctx context.Context, rp revolveplan.Payload, low, high float64, to
 	if err != nil {
 		return AxialPrism{}, false, err
 	}
-	if !exactRelative(pa, pb, relative) {
+	if !exactRelative(pa, pb, relative, offAxis) {
 		return AxialPrism{}, false, nil
 	}
 	loop, z0, z1, ok, err := classbgeom.ReexpressAxialBoreTool(ctx, tool.Profile.Outer, relative,
@@ -79,6 +93,16 @@ func MapAxial(ctx context.Context, rp revolveplan.Payload, low, high float64, to
 		return AxialPrism{}, false, err
 	}
 	tool.Profile.Outer = loop
+	if offAxis {
+		// The holes follow the outer loop under the same map; a hole that does not map exactly is a miss.
+		holes := make([]sectionrecord.LoopRecord, len(tool.Profile.Holes))
+		for i, hole := range tool.Profile.Holes {
+			if holes[i], _, _, ok, err = classbgeom.ReexpressAxialBoreTool(ctx, hole, relative, pa, pb); err != nil || !ok {
+				return AxialPrism{}, false, err
+			}
+		}
+		tool.Profile.Holes = holes
+	}
 	tool.Frame, tool.Xform, tool.Z0, tool.Z1 = frame, rp.Xform, z0, z1
 	tool.Z0Denoted, tool.Z1Denoted = prismplacement.LevelDenotation{}, prismplacement.LevelDenotation{}
 	// An exact map between two right-handed frames whose normals share a line turns the section over exactly when the normals
@@ -118,7 +142,7 @@ func sameAxisLevels(rp revolveplan.Payload, target prismplacement.Operand, low, 
 
 // exactRelative checks the relative map against the two exact frame lifts.
 // Four affine points establish equality over every section point and level.
-func exactRelative(target, tool prismplacement.Operand, relative prismplacement.Relative) bool {
+func exactRelative(target, tool prismplacement.Operand, relative prismplacement.Relative, offAxis bool) bool {
 	var origin, ex, ey, ez r3.Vec
 	if relative.Identity {
 		shift := prismplacement.ZShift(target, tool)
@@ -132,7 +156,7 @@ func exactRelative(target, tool prismplacement.Operand, relative prismplacement.
 		basis := relative.Map.Basis()
 		ex, ey, ez = basis.EX, basis.EY, basis.EZ
 	}
-	if origin.X != 0 || origin.Y != 0 {
+	if !offAxis && (origin.X != 0 || origin.Y != 0) {
 		return false
 	}
 	for _, v := range []r3.Vec{origin, ex, ey, ez} {

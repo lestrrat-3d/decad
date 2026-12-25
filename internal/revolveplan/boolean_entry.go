@@ -27,7 +27,22 @@ func PrepareCommonAxis(ctx context.Context, op meshbool.OperationKind,
 	a, b *topo.Body) (Payload, bool, bool, error) {
 	ra, aok := a.Payload.(Payload)
 	rb, bok := b.Payload.(Payload)
-	if !aok || !bok || !CommonAxisPair(ra, rb) {
+	if !aok || !bok {
+		return Payload{}, false, false, nil
+	}
+	return ReduceCommonAxis(ctx, op, ra, rb, func(origin prismcells.Origin) ([]provenance.Ref, bool, error) {
+		if origin.IsB {
+			return SourceFace(b, rb, origin)
+		}
+		return SourceFace(a, ra, origin)
+	})
+}
+
+// ReduceCommonAxis is PrepareCommonAxis over two records. source names the faces a segment of either record comes
+// from, and reports false to leave the pair to another route.
+func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Payload,
+	source func(prismcells.Origin) ([]provenance.Ref, bool, error)) (Payload, bool, bool, error) {
+	if !CommonAxisPair(ra, rb) {
 		return Payload{}, false, false, nil
 	}
 	budget := proofbound.NewWorkBudget(ctx)
@@ -115,7 +130,7 @@ func PrepareCommonAxis(ctx context.Context, op meshbool.OperationKind,
 	if err := prismcells.AuditMergeSection(budget, ra.Meridian(), profile); err != nil {
 		return Payload{}, false, false, err
 	}
-	sources, ok, err := revolveBooleanSources(ctx, a, b, ra, rb, tags, coincident, chain)
+	sources, ok, err := revolveBooleanSources(ctx, source, tags, coincident, chain)
 	if err != nil || !ok {
 		return Payload{}, false, false, err
 	}
@@ -154,7 +169,7 @@ func commonAxisKeep(op meshbool.OperationKind) func(bool, bool) bool {
 	}
 }
 
-func revolveBooleanSources(ctx context.Context, a, b *topo.Body, ra, rb Payload,
+func revolveBooleanSources(ctx context.Context, source func(prismcells.Origin) ([]provenance.Ref, bool, error),
 	tags map[sketch.Entity]prismcells.Origin, coincident prismcells.CoincidentReading,
 	chain []sketch.BoundaryEdge) ([][]provenance.Ref, bool, error) {
 	sources := make([][]provenance.Ref, len(chain))
@@ -175,7 +190,7 @@ func revolveBooleanSources(ctx context.Context, a, b *topo.Body, ra, rb Payload,
 			origins = append(origins, partner)
 		}
 		for _, sourceOrigin := range origins {
-			refs, ok, err := revolveBooleanSourceFace(a, b, ra, rb, sourceOrigin)
+			refs, ok, err := source(sourceOrigin)
 			if err != nil || !ok {
 				return nil, false, err
 			}
@@ -185,14 +200,11 @@ func revolveBooleanSources(ctx context.Context, a, b *topo.Body, ra, rb Payload,
 	return sources, true, nil
 }
 
-func revolveBooleanSourceFace(a, b *topo.Body, ra, rb Payload,
-	origin prismcells.Origin) ([]provenance.Ref, bool, error) {
+// SourceFace names the faces of body, built from source, that the segment origin names comes from: none for a segment on
+// the axis.
+func SourceFace(body *topo.Body, source Payload, origin prismcells.Origin) ([]provenance.Ref, bool, error) {
 	if origin.Region != 0 || origin.Hole != -1 {
 		return nil, false, nil
-	}
-	body, source := a, ra
-	if origin.IsB {
-		body, source = b, rb
 	}
 	if origin.Segment < 0 || origin.Segment >= len(source.Profile.Outer.Segments) {
 		return nil, false, nil
