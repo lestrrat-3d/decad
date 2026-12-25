@@ -2597,6 +2597,41 @@ material, given the sections it lies in (`expression.go`).
 Every miss leaves the pair to the mesh path. `Section` and `Shell` read the
 result's own displaced faces and are not rebuilt from the sources.
 
+##### Coaxial rings
+
+A slab or an interface of such a build whose sections are all whole circles
+about one centre is read without a scene (`stackedunion/rings.go`). A stepped
+turned part is a stack of these, and a tool reaches few of its steps. This is a
+2D answer decad computes itself, for performance: the arrangement turns every
+circle into a chain of segments and searches them for crossings that circles
+about one centre cannot have, and `MergeRegionsExact` arranges the scene again
+for every region with a hole.
+
+- **Admission.** Every section is one counter-clockwise `CircleSeg` over its
+  whole range, with no hole. The centres are equal floats. The smallest radius,
+  and every gap between two neighbouring radii, is more than 1e-5 of the largest
+  radius. `sketch` can read closer circles as touching, or drop the ring between
+  them, so those keep their scene.
+- **Cells.** Cell `i` is the ring between circle `i` and the next smaller one, a
+  disc for the smallest. It lies in every section whose radius is at least its
+  own. `Solid` says which cells are material.
+- **Regions.** Neighbouring material cells are one region: the outer circle of
+  the last and, as a clockwise hole, the inner circle of the first. The section
+  audit reads each region as it reads a scene's.
+- **Faces.** A cell exposes a face as above. Neighbouring floors are one face,
+  and so are neighbouring ceilings.
+- **Miss.** A circle with material on one side of it below the interface, and on
+  the other side only above it, is a closed edge where the solid touches itself.
+  `solidManifold` refuses it in a scene, and it misses here.
+- **Order.** `sketch` lists the cells of nested circles in the order the circles
+  were created, which is section order. Regions and faces are listed by their
+  first cell in that order. A side with merged faces comes first, floors before
+  ceilings. The result is the scene's, float for float.
+- **Limits.** No scene limit or arrangement budget applies. `MaxManySegments`
+  still bounds the sections.
+
+A `Union` with no `Solid` keeps its scenes.
+
 ##### A1 face patch from perpendicular rectangular prisms
 
 Two authenticated rectangular prisms can share part of one planar face even
