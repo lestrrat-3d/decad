@@ -1,9 +1,12 @@
 package breprecord
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
@@ -90,6 +93,83 @@ type Face struct {
 	// Rounded is the prism's own Rounded record. Only the wall's normal record
 	// reads it.
 	Rounded *prismrecord.Rounding
+	// Rim0Cuts and Rim1Cuts are the vertices of the body strictly inside a
+	// circular wall's rim at Z0 and at Z1, in the wall's walk order: the rim is
+	// one edge between each two of them (Part G §4.2 "Rim pieces"). A whole
+	// circle's rim holds two or more, and its first piece starts at the first.
+	// Empty is the whole rim as one edge.
+	Rim0Cuts, Rim1Cuts []sectionrecord.Point2
+}
+
+// HasRimCuts reports whether a rim of the face is more than one edge.
+func (f Face) HasRimCuts() bool { return len(f.Rim0Cuts) != 0 || len(f.Rim1Cuts) != 0 }
+
+// rimPieces is the edges cuts make of the rim of the wall walked by w, each with
+// its walk. Every cut must lie further along the walk than the one before it,
+// and inside an open wall's sweep.
+func (f Face) rimPieces(w survey2d.SegmentWalk, cuts []sectionrecord.Point2, walk func(sectionrecord.CurveSegment) (survey2d.SegmentWalk, error)) ([]brepgeom.RimPiece, error) {
+	if len(cuts) == 0 {
+		return nil, nil
+	}
+	if !w.IsCircular() || (w.Closed && len(cuts) < 2) {
+		return nil, fmt.Errorf(`%w: a brep face's rim is cut where its wall states no arc between the cuts`, decaderr.ErrDegenerate)
+	}
+	points := slices.Clone(cuts)
+	if w.Closed {
+		points = append(points, cuts[0])
+	} else {
+		points = append(append([]sectionrecord.Point2{{U: w.StartU, V: w.StartV}}, points...), sectionrecord.Point2{U: w.EndU, V: w.EndV})
+	}
+	last := 0.0
+	for i, p := range cuts {
+		at := brepgeom.WalkSweep(w, p)
+		if (i > 0 || !w.Closed) && !(at > last) || (!w.Closed && !(at < math.Abs(w.Th1-w.Th0))) {
+			return nil, fmt.Errorf(`%w: a brep face's rim cuts are out of order or outside its wall`, decaderr.ErrDegenerate)
+		}
+		last = at
+	}
+	center := sectionrecord.Point2{U: w.CU, V: w.CV}
+	out := make([]brepgeom.RimPiece, len(points)-1)
+	for i := range out {
+		seg := brepgeom.ArcPiece(center, points[i], points[i+1], w.Th1 > w.Th0)
+		pw, err := walk(seg)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = brepgeom.RimPiece{Seg: seg, Walk: pw}
+	}
+	return out, nil
+}
+
+// WallCells is the wall walked by w cut at every cut of both its rims, in walk
+// order, a whole circle's from its walk's start: the pieces a mesh chords one by
+// one, so that each rim edge is a run of the wall's own vertices. nil where no
+// rim is cut.
+func (f Face) WallCells(w survey2d.SegmentWalk) []sectionrecord.CurveSegment {
+	if !f.HasRimCuts() {
+		return nil
+	}
+	start := sectionrecord.Point2{U: w.StartU, V: w.StartV}
+	points := []sectionrecord.Point2{start}
+	for _, p := range append(slices.Clone(f.Rim0Cuts), f.Rim1Cuts...) {
+		if !slices.Contains(points, p) {
+			points = append(points, p)
+		}
+	}
+	slices.SortFunc(points[1:], func(a, b sectionrecord.Point2) int {
+		return cmp.Compare(brepgeom.WalkSweep(w, a), brepgeom.WalkSweep(w, b))
+	})
+	if w.Closed {
+		points = append(points, start)
+	} else {
+		points = append(points, sectionrecord.Point2{U: w.EndU, V: w.EndV})
+	}
+	center := sectionrecord.Point2{U: w.CU, V: w.CV}
+	out := make([]sectionrecord.CurveSegment, len(points)-1)
+	for i := range out {
+		out[i] = brepgeom.ArcPiece(center, points[i], points[i+1], w.Th1 > w.Th0)
+	}
+	return out
 }
 
 // KeepCentre states that the wall stands on a circle about centre exactly, so
@@ -232,6 +312,9 @@ func (f Face) Reversed() Face {
 		f.WallLine = &back
 	}
 	f.Side0, f.Side1 = f.Side1, f.Side0
+	f.Rim0Cuts, f.Rim1Cuts = slices.Clone(f.Rim0Cuts), slices.Clone(f.Rim1Cuts)
+	slices.Reverse(f.Rim0Cuts)
+	slices.Reverse(f.Rim1Cuts)
 	return f
 }
 

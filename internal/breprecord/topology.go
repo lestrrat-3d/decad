@@ -109,6 +109,12 @@ func TopologyContext(ctx context.Context, bp Payload) (*Topology, error) {
 			return nil, err
 		}
 		face.Wall, face.WallSeg = w, f.Wall
+		if face.Rim0, err = f.rimPieces(w, f.Rim0Cuts, walk); err != nil {
+			return nil, err
+		}
+		if face.Rim1, err = f.rimPieces(w, f.Rim1Cuts, walk); err != nil {
+			return nil, err
+		}
 		faces[fi] = face
 	}
 	open, err := bp.LoopBandKeys(embeds, walk)

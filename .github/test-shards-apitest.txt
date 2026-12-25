@@ -3789,3 +3789,6 @@
 15	0.03	TestBodyDigestOfMeshSolid
 15	0.65	TestCoilCutBoundsEndCorners
 15	0.05	TestTessellateFarSlenderCylinder
+7	2.00	TestLowJoinKeepsTheWallAbove
+7	2.00	TestLowJoinThenBoolean
+7	2.00	TestMixedHeightJoins

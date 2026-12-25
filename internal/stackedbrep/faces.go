@@ -27,6 +27,9 @@ type FaceRecord struct {
 	// other face, and where a segment's radius is only a rounded reading or
 	// one circle stands for several.
 	Carrier brepgeom.CircleCarrier
+	// Rim0Cuts and Rim1Cuts are the vertices inside a circular wall's rims
+	// (Engine.SplitByLevel).
+	Rim0Cuts, Rim1Cuts []Point2
 }
 
 // pieceKey names one swept wall piece by carrier, ends and walk direction.
@@ -37,6 +40,78 @@ type pieceKey struct {
 	closed   bool
 }
 
+// markPieceEnds marks, for SplitByLevel, each end of a curved or oblique wall
+// piece as a vertex at a level where the piece starts or stops: the walls beside
+// it there are other pieces, and the side line they share is cut at that level.
+func (b *Engine) markPieceEnds() error {
+	type piece struct {
+		key  pieceKey
+		unit Unit
+	}
+	slabs := make([]map[pieceKey]piece, len(b.SlabLoops))
+	for k, loops := range b.SlabLoops {
+		slabs[k] = map[pieceKey]piece{}
+		for _, loop := range loops {
+			for _, u := range loop.Units {
+				if u.Carrier.Kind == PlaneCarrier {
+					continue
+				}
+				segs, err := b.UnitSegments(u, loop.Closed, -1)
+				if err != nil {
+					return err
+				}
+				for _, seg := range segs {
+					w, err := boundarywalk.WalkOf(seg, nil)
+					if err != nil {
+						return err
+					}
+					if w.Closed {
+						continue
+					}
+					from, to := Point2{U: w.StartU + 0, V: w.StartV + 0}, Point2{U: w.EndU + 0, V: w.EndV + 0}
+					key := pieceKey{c: u.Carrier, from: from, to: to, ccw: u.CCW}
+					slabs[k][key] = piece{key: key, unit: Unit{Carrier: u.Carrier, CCW: u.CCW, From: from, To: to}}
+				}
+			}
+		}
+	}
+	// A piece that is not in the slab below starts at this level, and one not in
+	// the slab above stops at the next.
+	var runs []struct {
+		p piece
+		k int
+	}
+	for k, pieces := range slabs {
+		for key, p := range pieces {
+			if _, below := slabs[max(k-1, 0)][key]; !below || k == 0 {
+				b.Event(key.from, k)
+				b.Event(key.to, k)
+			} else {
+				runs = append(runs, struct {
+					p piece
+					k int
+				}{p, k})
+			}
+			if _, above := slabs[min(k+1, len(slabs)-1)][key]; !above || k+1 == len(slabs) {
+				b.Event(key.from, k+1)
+				b.Event(key.to, k+1)
+			}
+		}
+	}
+	// So does a piece with a vertex inside it at the level between (sweptFaces).
+	for _, r := range runs {
+		inside, err := b.rimCuts(r.p.unit, false, r.k)
+		if err != nil {
+			return err
+		}
+		if len(inside) != 0 {
+			b.Event(r.p.key.from, r.k)
+			b.Event(r.p.key.to, r.k)
+		}
+	}
+	return nil
+}
+
 // sweptFaces joins identical curved or oblique wall pieces in adjacent slabs.
 // A body vertex at the intermediate level splits that side line.
 func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]FaceRecord, error) {
@@ -45,6 +120,7 @@ func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]Face
 		from, to Point2
 		closed   bool
 		carrier  Carrier
+		ccw      bool
 		k0, k1   int
 		splits   [2][]brepgeom.Split
 	}
@@ -56,7 +132,11 @@ func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]Face
 				if u.Carrier.Kind == PlaneCarrier {
 					continue
 				}
-				segs, err := b.UnitSegments(u, loop.Closed, k)
+				level := k
+				if b.byLevel {
+					level = -1
+				}
+				segs, err := b.UnitSegments(u, loop.Closed, level)
 				if err != nil {
 					return nil, err
 				}
@@ -67,7 +147,13 @@ func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]Face
 					}
 					from, to := Point2{U: w.StartU + 0, V: w.StartV + 0}, Point2{U: w.EndU + 0, V: w.EndV + 0}
 					key := pieceKey{c: u.Carrier, from: from, to: to, ccw: u.CCW, closed: w.Closed}
-					if r, ok := byKey[key]; ok && r.k1 == k-1 {
+					// A vertex inside the piece at this level is on no rim of a
+					// face that runs through the level, so the piece ends here.
+					inside, err := b.rimCuts(Unit{Carrier: u.Carrier, CCW: u.CCW, From: from, To: to}, w.Closed, k)
+					if err != nil {
+						return nil, err
+					}
+					if r, ok := byKey[key]; ok && r.k1 == k-1 && len(inside) == 0 {
 						if !w.Closed {
 							for side, p := range [2]Point2{from, to} {
 								if b.HasEvent(p, k) {
@@ -78,7 +164,7 @@ func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]Face
 						r.k1 = k
 						continue
 					}
-					r := &run{seg: seg, from: from, to: to, closed: w.Closed, carrier: u.Carrier, k0: k, k1: k}
+					r := &run{seg: seg, from: from, to: to, closed: w.Closed, carrier: u.Carrier, ccw: u.CCW, k0: k, k1: k}
 					runs = append(runs, r)
 					byKey[key] = r
 				}
@@ -88,9 +174,18 @@ func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]Face
 	out := make([]FaceRecord, 0, len(runs))
 	for _, r := range runs {
 		lo, hi := levels[r.k0], levels[r.k1+1]
+		piece := Unit{Carrier: r.carrier, CCW: r.ccw, From: r.from, To: r.to}
+		cuts0, err := b.rimCuts(piece, r.closed, r.k0)
+		if err != nil {
+			return nil, err
+		}
+		cuts1, err := b.rimCuts(piece, r.closed, r.k1+1)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, FaceRecord{Frame: ref, Wall: r.seg, Z0: lo.Held, Z1: hi.Held,
 			Z0Delta: lo.Delta, Z1Delta: hi.Delta, Side0: r.splits[0], Side1: r.splits[1], Delta: delta,
-			Carrier: b.recordedCircle(r.carrier)})
+			Carrier: b.recordedCircle(r.carrier), Rim0Cuts: cuts0, Rim1Cuts: cuts1})
 	}
 	return out, nil
 }
@@ -194,6 +289,11 @@ func (b *Engine) wallFaces(levels []Level, ref r3.Frame, delta float64) ([]FaceR
 // AssembleFaces records the horizontal caps, curved pieces and planar walls.
 // The caller validates planar regions and checks BRep closure.
 func (b *Engine) AssembleFaces(levels []Level, ref r3.Frame, delta float64) ([]FaceRecord, error) {
+	if b.byLevel {
+		if err := b.markPieceEnds(); err != nil {
+			return nil, err
+		}
+	}
 	var out []FaceRecord
 	for _, f := range b.Faces {
 		region, err := b.FaceRecord(f)

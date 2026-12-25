@@ -2557,7 +2557,16 @@ later result too, where the other body leaves the edge alone.
 - **Splits.** The BRep build cuts a circle's wall at every vertex on the circle,
   at every height. A low notch, or a low body joined to a tall one, would so split
   the untouched rim above it. `keepsRoundEdges` finds a rim vertex where only such
-  a seam ends, inside a joined operand's edge, and the build misses.
+  a seam ends, inside a joined operand's edge.
+- **By level.** The build then runs once more and cuts each wall by level
+  (`stackedbrep.Engine.SplitByLevel`). A point kept from an operand still cuts its
+  circle's wall at every height, so the operand's own seams stay. Any other vertex
+  cuts only the rim of the level that holds it as an event, and that rim is then
+  several edges (§4.2 "Rim pieces"). The wall above a low notch is one face with
+  its upper rim whole, over the two faces beside the notch. A piece that would run
+  through a level with a vertex inside it ends there. `keepsRoundEdges` reads this
+  result too, and a record this build does not close keeps the mesh path. A result
+  the first build already keeps is never built a second time.
 - **Flush faces.** A body flush with a rim's plane does cut the rim where it
   crosses it.
 
@@ -3847,8 +3856,21 @@ rim of exactly one swept wall, or one line of exactly one other planar face
 exact record identity in reference coordinates (same coordinates, same
 level). A result whose edges do not pair is `ErrUnsupported`
 (`BooleanEvaluatorFailure`): the build proves closure by counting, as the
-mesh audit does. A circular edge that bounds no swept wall, and a rim shared
-by two swept walls, are `ErrUnsupported` too. `Edge.IsConvex` reads the walked
+mesh audit does. A circular edge that bounds no swept wall, and a whole rim shared
+by two swept walls, are `ErrUnsupported` too.
+
+**Rim pieces.** A circular wall's rim is several edges where the body has
+vertices inside it (`Face.Rim0Cuts`, `Face.Rim1Cuts`, in the wall's walk order):
+one arc of the wall's circle between each two neighbours, made by
+`brepgeom.ArcPiece` as the planar loop segment across it is, so the two key
+alike. A whole circle's rim holds no cut or at least two. A piece pairs with a
+planar face's segment or with the rim of another wall piece of the same circle,
+the upper one's lower rim against the lower one's upper rim; the key states the
+circle, the level and both ends. Such an edge reads not convex, as a tangent
+junction does. The mesh chords a cut wall between the cuts of both rims
+(`Face.WallCells`), so each piece is a run of the wall's own vertices, and gives
+every wall of the record one chord floor so that two walls sharing an arc chord
+it alike. Only "Kept edges" builds such a record. `Edge.IsConvex` reads the walked
 boundary as evaluator §3 states. A rim reads the wall it runs along: a
 circular wall by its own turn, a straight wall by the role of the loop it
 belongs to. The planar face sharing the rim states that role: its own loop's

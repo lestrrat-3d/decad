@@ -49,11 +49,13 @@ type Section = profileRecord
 // stacked prism where every slab is one region and every interface nests
 // cleanly, as for two operands (Join), and a BRep otherwise. solid is nil for
 // a union, and otherwise says where the material is. corners are the ends of the
-// operands' round edges, which the result keeps. ok=false with a
+// operands' round edges, which the result keeps. byLevel cuts a circle's wall
+// at those ends alone, and each rim where its level holds a vertex
+// (stackedbrep.Engine.SplitByLevel). ok=false with a
 // nil error is a silent miss, and only cancellation returns an error.
 func Many(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload, sections []Section,
-	levels []stackedrecord.UnionLevel, reach [][]int, solid Solid, corners []Corner) (topo.Payload, bool, error) {
-	payload, err := buildMany(ctx, budget, base, sections, levels, reach, solid, corners)
+	levels []stackedrecord.UnionLevel, reach [][]int, solid Solid, corners []Corner, byLevel bool) (topo.Payload, bool, error) {
+	payload, err := buildMany(ctx, budget, base, sections, levels, reach, solid, corners, byLevel)
 	if err == nil {
 		return payload, true, nil
 	}
@@ -69,7 +71,7 @@ func Many(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload,
 }
 
 func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload, sections []Section,
-	levels []stackedrecord.UnionLevel, reach [][]int, solid Solid, corners []Corner) (topo.Payload, error) {
+	levels []stackedrecord.UnionLevel, reach [][]int, solid Solid, corners []Corner, byLevel bool) (topo.Payload, error) {
 	pairs := make([][2]int, len(reach))
 	for k, slab := range reach {
 		if len(slab) == 0 && solid == nil {
@@ -83,7 +85,7 @@ func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPay
 		st: &stackedUnionState{budget: budget, va: one, vb: one,
 			reexpress: &prismReexpression{Identity: true}},
 		levels: levels, reach: pairs, scenes: map[string]*ubScene{},
-		many: &manySections{sections: sections, slabs: reach, solid: solid, corners: corners,
+		many: &manySections{sections: sections, slabs: reach, solid: solid, corners: corners, byLevel: byLevel,
 			arrangements: prismcells.NewArrangementBudget()},
 	}
 	b.newManyEngine()
@@ -131,6 +133,7 @@ func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPay
 type manySections struct {
 	sections []Section
 	corners  []Corner
+	byLevel  bool
 	slabs    [][]int
 	merged   [][]profileRecord
 	edges    int
@@ -156,6 +159,9 @@ func (b *ubBuild) newManyEngine() {
 	b.geom = stackedbrep.NewEngine(held)
 	for _, c := range b.many.corners {
 		b.geom.Keep(c.Center, c.P)
+	}
+	if b.many.byLevel {
+		b.geom.SplitByLevel()
 	}
 }
 

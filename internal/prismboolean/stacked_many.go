@@ -174,16 +174,28 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: sources.frame, Xform: xform}, sections, levels, reach, solid, corners)
-	if err != nil || !ok {
-		return nil, false, err
+	// The first build cuts a circle's wall at every vertex on it, at every
+	// height. Where that splits a rim an operand's selectors name, the second
+	// cuts each wall by level (Part G §3 "Kept edges").
+	for _, byLevel := range []bool{false, true} {
+		payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: sources.frame, Xform: xform}, sections, levels, reach, solid, corners, byLevel)
+		if err != nil || !ok {
+			return nil, false, err
+		}
+		body, err := AnalyticBody(ctx, env, payload)
+		if err != nil && byLevel && ctx.Err() == nil {
+			return nil, false, nil // a record the second build does not close keeps the mesh path
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		kept, err := keepsRoundEdges(budget, operands, body)
+		if err != nil {
+			return nil, false, err
+		}
+		if kept {
+			return body, true, nil
+		}
 	}
-	body, err := AnalyticBody(ctx, env, payload)
-	if err != nil {
-		return nil, false, err
-	}
-	if kept, err := keepsRoundEdges(budget, operands, body); err != nil || !kept {
-		return nil, false, err
-	}
-	return body, true, nil
+	return nil, false, nil
 }
