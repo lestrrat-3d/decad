@@ -1435,8 +1435,9 @@ arc segments and `C` whole-circle segments, it admits at most
 the standard cap admits. The arranger works on pairs whose boxes overlap, and
 the segments of two whole circles overlap only near where the circles run close
 together, so pairs of circle segments are not charged: 64 nearly concentric
-circles join in under a second. 64 whole circles fit. Every other scene keeps
-the standard cap.
+circles join in under a second. 64 whole circles fit. A `Split`'s scene has
+this cap too (surface-intersection §3.1). Every other scene keeps the standard
+cap.
 
 **A work budget past that.** The many-prism stacked build and the extended
 one-scene `Union` (Part K §5.3) take the same kind of scene up to
@@ -2411,12 +2412,21 @@ pair without a mesh or a warning, before the first pair that needs one. Joining
 two at a time puts each joined outline's trimmed arcs into the next pair's
 scene, which A1's gate declines.
 
+It goes ahead of the pairs where the distinct sections that meet at one level,
+on either side of it, pass §10's standard cap together, as the sixteenth round
+boss on a plate does: a pair's interface scene holds every boss joined before
+it, so the chain would end in a refusal or a mesh. A smaller set keeps the
+chain's route and names. A long stepped shaft holds two sections at a level at
+most and stays with the pairs, whatever its segments add up to.
+
 **Admission.** Every operand is a `prismPayload` on one frame and placement,
 with no section displacement, no holes and only whole line, circle and arc
 segments, and the distinct levels of all operands, ordered exactly, number
-three or more. Operands on parallel planes with separate frames are not
-admitted. Operands of one section enter each scene once. Every failure is a
-silent miss to the next route, and only cancellation returns an error.
+three or more. Past that cap, operands on parallel planes with separate frames
+are stated in the first one's frame ("Sources on different planes"); one with
+no exact float image there is not admitted. Operands of one section enter each
+scene once. Every failure is a silent miss to the next route, and only
+cancellation returns an error.
 
 **Slabs.** A slab arranges the sections of the operands that cover it, all as
 A regions, under §10's work budget. One section is kept verbatim. Otherwise:
@@ -2492,8 +2502,10 @@ moving anything.
   to a plane's origin is a world coordinate, so it is a float there, and seldom
   one measured from another tool's origin.
 - **Operands.** Records pass between frames only when an operand is a turned
-  solid or was built from one. A set of plain prisms must share one frame: far
-  from the origin its mesh result can state a tighter wall normal than a BRep.
+  solid or was built from one, and in a `Union` of plain prisms whose sections
+  pass one scene's cap ("A1 of many prisms"). Any other set of plain
+  prisms must share one frame: far from the origin its mesh result can state a
+  tighter wall normal than a BRep.
 - **Map.** `prismplacement.AxisMapOf` solves one plane's axes and origin against
   the other's in exact fractions. The axes must be a signed permutation, with the
   sweeps parallel. The offset need not be a float.

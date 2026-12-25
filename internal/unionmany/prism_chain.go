@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"math"
 	"slices"
 
 	"github.com/lestrrat-3d/r3"
@@ -14,8 +15,10 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/prismboolean"
+	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/stackedunion"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -69,6 +72,9 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 	parts := make([]part, len(operands))
 	for i, operand := range operands {
 		parts[i] = part{body: operand, operand: i}
+	}
+	if node, ok, err := unionPastCap(ctx, env, operands); err != nil || ok {
+		return node, span, true, err
 	}
 	h := halves{hooks: hooks, surface: surface, exact: true}
 	if node, ok, err := h.join(ctx, env, parts); err != nil {
@@ -151,6 +157,98 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 	}
 	result.OperationWarnings = warnings.Records()
 	return result, span, true, nil
+}
+
+// unionPastCap joins the whole set as one stack ahead of its pairs where the
+// sections that meet at one level pass a pair scene's cap together
+// (prismboolean.StackedUnionPastCap): the chain would join pairs up to the cap
+// and then end in a refusal or a mesh. The result takes the chain's last
+// producer identity.
+func unionPastCap(ctx context.Context, env topo.Env, operands []*topo.Body) (*topo.Body, bool, error) {
+	if may, err := mayPassCap(ctx, operands); err != nil || !may {
+		return nil, false, err
+	}
+	env.Ref += provenance.Producer(len(operands) - 2)
+	return prismboolean.StackedUnionPastCap(ctx, env, operands)
+}
+
+// mayPassCap is false for a set unionPastCap would only turn down after work. The
+// pairs' scenes hold the held sections, so a set whose held sections stay within
+// the cap together needs no other build. Past it, a body that remembers the prisms
+// it was joined from (topo.Body.UnionSources) leaves the answer to
+// prismboolean.StackedUnionPastCap, which reads those and not the held section.
+// Every other body is read there as the one section it holds, so it must be a
+// prism without holes or displacement on a plane parallel to the others, and the sections that
+// meet at some level must pass the cap. Equal sections count again each time and
+// levels are compared in floats with a margin, so true decides nothing.
+//
+// Each section is counted once, up to the cap, with ctx polled between them. Sets
+// of up to 64 bodies allocate nothing.
+func mayPassCap(ctx context.Context, operands []*topo.Body) (bool, error) {
+	const limit = prismcells.MaxArrangementSegments
+	type span struct {
+		lo, hi   float64 // along the first operand's normal
+		segments int
+	}
+	var held [64]span
+	spans := held[:0]
+	total, remembered := 0, false
+	for _, operand := range operands {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		p, ok := operand.Payload.(prismrecord.Payload)
+		if !ok {
+			return false, nil
+		}
+		joined := operand.UnionSources != nil
+		remembered = remembered || joined
+		if !joined && (p.SectionDelta != 0 || len(p.Profile.Holes) > 0 || len(p.Profile.Outer.Segments) > stackedunion.MaxManySegments) {
+			return false, nil
+		}
+		n, ok := prismcells.ProfileSegments(&p.Profile, limit)
+		if !ok {
+			if !joined {
+				return false, nil
+			}
+			n = limit + 1
+		}
+		total += n
+		spans = append(spans, span{segments: n})
+	}
+	if total <= limit || remembered {
+		return total > limit, nil
+	}
+	var first prismrecord.Payload
+	margin := 0.0
+	for i, operand := range operands {
+		p, _ := operand.Payload.(prismrecord.Payload)
+		if i == 0 {
+			first = p
+		}
+		if p.Xform != first.Xform || math.Abs(p.Frame.N().Dot(first.Frame.N())) < 1-1e-9 {
+			return false, nil
+		}
+		a := first.Frame.ToLocal(p.Frame.ToWorld(r3.Vec{Z: p.Z0})).Z
+		b := first.Frame.ToLocal(p.Frame.ToWorld(r3.Vec{Z: p.Z1})).Z
+		origin := p.Frame.Origin()
+		size := 1 + math.Abs(a) + math.Abs(b) + math.Abs(origin.X) + math.Abs(origin.Y) + math.Abs(origin.Z)
+		margin = max(margin, 1e-9*size+2*(math.Abs(p.Z0Delta)+math.Abs(p.Z1Delta)))
+		spans[i].lo, spans[i].hi = min(a, b), max(a, b)
+	}
+	// The most sections meet where one of them begins.
+	for _, at := range spans {
+		meet := 0
+		for _, s := range spans {
+			if s.lo-margin <= at.lo && at.lo <= s.hi+margin {
+				meet += s.segments
+			}
+		}
+		if meet > limit {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // minHalved is the fewest bodies halves.join takes. Three bodies in halves are
