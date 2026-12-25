@@ -131,6 +131,8 @@ func witnessPart(pair [2]*cornerMesh, s [2]r3.Vec, around, step, size float64) f
 		// Around a point on the wrong side of the other operand its facet mostly lies there too, so the points beside it wait.
 		wrong := map[[2]int][]r3.Vec{}
 		spent := map[[3]int]int{}
+		// The facet that ruled out one point mostly rules out the next one too, so it is read before the tree is.
+		blocker := [2]int{-1, -1}
 		for _, q := range points {
 			if tries == maxWitnessTries {
 				break
@@ -151,10 +153,20 @@ func witnessPart(pair [2]*cornerMesh, s [2]r3.Vec, around, step, size float64) f
 			delta := own.bm.FacetBound[q.facet]
 			// The point is a rounded mix of the facet's corners, so a point of the facet lies within slack of it.
 			need := proofbound.AbsSumUpper(delta, slack)
-			if !witnessClear(other, q.at, need, true) {
+			if g := blocker[1-q.side]; g >= 0 {
+				if other.spend(1); other.err != nil {
+					return math.Inf(1)
+				}
+				other.reach = max(other.reach, need)
+				if witnessBlocked(other, q.at, need, g) {
+					continue
+				}
+			}
+			if g, clear := witnessClear(other, q.at, need, true); !clear {
+				blocker[1-q.side] = g
 				continue
 			}
-			if !witnessClear(other, q.at, need, false) {
+			if _, clear := witnessClear(other, q.at, need, false); !clear {
 				continue
 			}
 			tries++
@@ -227,25 +239,29 @@ func appendWitnessPoints(points []witnessPoint, m *cornerMesh, side, f int, s [2
 	return points
 }
 
-// witnessClear reports that q lies farther than need from every facet of m, past the facet's own bound. quick answers
-// from float distances, and may say no where the proof would say yes.
-func witnessClear(m *cornerMesh, q r3.Vec, need float64, quick bool) bool {
+// witnessClear reports that q lies farther than need from every facet of m, past the facet's own bound, or a facet that
+// denies it, -1 where the search stopped. quick answers from float distances, and may say no where the proof would say yes.
+func witnessClear(m *cornerMesh, q r3.Vec, need float64, quick bool) (int, bool) {
 	facets := m.boxesNear(q, need)
 	if m.err != nil {
-		return false
+		return -1, false
 	}
 	for _, g := range facets {
-		t := TriCorners(m.bm, g)
-		by := proofbound.AbsSumUpper(need, m.bm.FacetBound[g])
 		if quick {
-			if !(PointTriDistance(q, t) > by*(1+0x1p-20)) {
-				return false
+			if witnessBlocked(m, q, need, g) {
+				return g, false
 			}
 			continue
 		}
-		if !pointTriDistanceExceeds(q, t, by) {
-			return false
+		if !pointTriDistanceExceeds(q, TriCorners(m.bm, g), proofbound.AbsSumUpper(need, m.bm.FacetBound[g])) {
+			return g, false
 		}
 	}
-	return true
+	return -1, true
+}
+
+// witnessBlocked reports that facet g of m comes too near q, by the float distance.
+func witnessBlocked(m *cornerMesh, q r3.Vec, need float64, g int) bool {
+	by := proofbound.AbsSumUpper(need, m.bm.FacetBound[g])
+	return !(PointTriDistance(q, TriCorners(m.bm, g)) > by*(1+0x1p-20))
 }

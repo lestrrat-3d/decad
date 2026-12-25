@@ -44,7 +44,7 @@ func SettledNear(ctx context.Context, body *topo.Body, near func(topo.SurfacePat
 		return fp, true, nil
 	}
 	// A loose patch is too wide to work on, so it leaves the edit as one without a bound does.
-	patches, _, err := topo.SurfacePatchesOf(ctx, checks, want)
+	patches, _, err := topo.SurfacePatchesOf(topo.WithoutLoose(ctx), checks, want)
 	if err != nil {
 		return fp, true, ctx.Err()
 	}

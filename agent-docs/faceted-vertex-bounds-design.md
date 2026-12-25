@@ -570,8 +570,12 @@ its own, so it takes them all. Volume needs no such term: §6 composes it withou
 
 **Work.** An edge is halved at most 14 times and read in at most 200 parts, and a second reading takes at most 20 planes and
 4,000 cells. `maxAlongWork` bounds the search for the edges of one operation, the rebuilding of its operands with their patches
-for the first read, and each pass that raises facet bounds or looks for near edges. `maxCreaseWork` bounds the reading of one
-edge. Past the limit `ApplyPatches` raises every facet to the largest patch bound, and `NearEdges` names every edge it has not
+for the first read, and each pass that raises facet bounds or looks for near edges. `maxReadWork` bounds the reading of all
+edges of one operation together: each edge may take an equal share of it, and no more than `maxCreaseWork` (`creaseShare`).
+The share depends on the number of all the edges and on nothing a reader asked before. An edge without a bound is
+remembered (`AlongRead.refused`), and a later read that wants it answers at once. A reader that drops all its
+patches over a loose one (`topo.WithoutLoose`) has a read of some edges end at the first loose bound. A read of the whole
+check never ends there, so the bounds a body states do not depend on it. Past the limit `ApplyPatches` raises every facet to the largest patch bound, and `NearEdges` names every edge it has not
 reached; both hold, and neither refuses. A search for near facets is charged before it builds a tree, visits nodes or
 reads facets, and stops at the first refusal. In a replayed corner pass the search's first charge also pays for its first 64
 nodes, so small searches cost a replay what they always did. An operand's size and coarsest bound are measured once. The
@@ -580,7 +584,7 @@ facets around a corner, each crease edge, and each step through the corners whos
 readings charge each list of near facets every time they scan it, the planes of a second reading times the facets they are
 cut by, the facets a window's area is summed over, and each candidate point of a witness reading before it is made, sorted
 or compared. A side test of a live corner pass charges the operand's size once where the parity index is not built yet. Past
-any other limit there is no bound. Each edge counts alone, so the answer
+any other limit there is no bound, and the body states the size of the pair (`BindLateWide`). Each edge counts alone, so the answer
 depends neither on the number of workers nor on which edges a reader asks for. The build is never refused over them, and its
 own budget is not charged: a replay's answer must not depend on a bound that nobody may read. Every step checks the context.
 The loops over a whole operand look at it every few thousand items: the twin table, the box tree of the operand's facets,
