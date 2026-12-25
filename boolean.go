@@ -359,6 +359,11 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 	if a == b {
 		return nil, fmt.Errorf(`%w: a boolean needs two distinct bodies`, ErrDegenerate)
 	}
+	if op == meshbool.OpCut && cfg == (booleanConfig{}) {
+		if out, ok, err := directBore(ctx, d, a, b); ok || err != nil {
+			return out, err
+		}
+	}
 	if body, err := cutTurned(ctx, op, a, b, d.producerAt(ctx), cfg); err != nil {
 		return nil, err
 	} else if body != nil {

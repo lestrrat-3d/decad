@@ -73,6 +73,7 @@ configuration option.
 | `decad.NURBSCurve` | struct | Marks a free-form edge. The control points are private. | `Edge.Curve` |
 | `decad.FacetedCurve` | struct | A polygonal edge, with a bound on its displacement from the true curve. | `Edge.Curve` |
 | `decad.FilletMiter3` | struct | The intersection edge of two analytic fillet patches. | `Edge.Curve` |
+| `decad.CylinderCrossing` | struct | The closed edge where a round bore passes a round shaft's wall: both cylinders, which mouth, and how far the true edge can lie from them. | `Edge.Curve` |
 | `decad.Mesh` | struct | Triangles as positions and index triples, with a chord bound. | `Body.Tessellate` |
 | `decad.Path` | struct | An immutable ordered spatial curve in millimetres. | `decad.NewPath` |
 | `decad.PathSegment` | sealed interface | One directed segment of a spatial path. | `Path.Segments` |

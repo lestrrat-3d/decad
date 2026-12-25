@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync/atomic"
 
+	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/threadpart"
@@ -35,6 +36,17 @@ type cutShape struct {
 	finer bool
 	// threads is what the own mesh was built from, or nil for an image. A further thread builds it anew with one more wall.
 	threads *threadpart.Request
+	// exact marks a body whose own shape is exact faces with no mesh of its own (bore_direct.go). A reader that needs
+	// a mesh, a check or a placement of such a body builds the cut and reads that.
+	exact bool
+	// ready builds the cut of such a body for a reader with no context, with the values of the call that made the body.
+	ready func() (*Body, error)
+	// parts are the round prisms such a body was made from: its shaft and each bore's tool.
+	parts []*topo.Body
+	// refused is the Boolean's own refusal of the cut of such a body, nil until a reader has met it. check answers it
+	// among the body's held checks, so that no reader and no verification takes the body for a checked one.
+	refused atomic.Pointer[error]
+	check   *topo.HeldCheck
 }
 
 // call is the context that the parts of s put off run under for a caller with ctx.
@@ -48,11 +60,18 @@ func (b *Body) operand() *Body {
 	if o := b.builtCut(); o != nil {
 		return o
 	}
+	if b.cut != nil && b.cut.exact {
+		// No reader of a mesh knows the exact faces of this body, so one that built nothing reads the cut all the same.
+		if o, err := b.cut.ready(); err == nil {
+			return o
+		}
+	}
 	return b
 }
 
 // operandIn is operand after building the cut under ctx. It returns only a context error. Where the cut is
-// refused, operations read b's own shape.
+// refused, operations read b's own shape. A body whose own shape is exact faces has no mesh to read instead: it
+// returns the refusal, which names the cut.
 func (b *Body) operandIn(ctx context.Context) (*Body, error) {
 	if b == nil || b.cut == nil && b.spare == nil {
 		return b, nil
@@ -60,7 +79,13 @@ func (b *Body) operandIn(ctx context.Context) (*Body, error) {
 	if b.cut == nil {
 		return b.spareIn(ctx)
 	}
-	return b.shapeOf(ctx, b.cut)
+	o, err := b.shapeOf(ctx, b.cut)
+	if err == nil && o == b {
+		if refusal := b.cut.refused.Load(); refusal != nil {
+			return b, *refusal
+		}
+	}
+	return o, err
 }
 
 // shapeOf is the shape s of b, built under ctx at most once, or b itself where its build is refused. It returns only a
@@ -71,6 +96,9 @@ func (b *Body) shapeOf(ctx context.Context, s *cutShape) (*Body, error) {
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, ctxErr
+			}
+			if s.exact {
+				s.refused.Store(&err)
 			}
 			return b, nil
 		}
@@ -162,6 +190,14 @@ func (b *Body) passedCut(ctx context.Context) *Body {
 func (b *Body) proven(ctx context.Context) *Body {
 	if b == nil || b.cut == nil || ctx == nil {
 		return b
+	}
+	if b.cut.exact { // no such reader knows the exact faces; the cut's own unrun checks still withhold its proofs
+		o, err := b.operandIn(ctx)
+		if err != nil {
+			_ = b.cut.check.Run(ctx) // it keeps the refusal for the reader
+			return b
+		}
+		return o
 	}
 	if ok, err := topo.HeldChecksPassed(ctx, ownNode(b)); ok && err == nil {
 		return b
@@ -291,6 +327,28 @@ func (b *Body) ownImage(ctx context.Context, d *Document, area, far float64, pla
 	return out, nil
 }
 
+// exactMesh is the mesh of a body whose own shape is exact faces: the mesh of its cut, built here where no operation
+// has built it, with its facets on the body's own faces where the two shapes' faces match.
+func (b *Body) exactMesh(ctx context.Context, tol units.Value, verify Verification) (*Mesh, error) {
+	o, err := b.operandIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if mesh, err := b.cutMesh(ctx, o, tol, verify); err == nil || ctx.Err() != nil {
+		return mesh, err
+	}
+	return ownMesh(ctx, o, tol, verify)
+}
+
+// exactEdges maps the edges of b, the cut of a body whose own shape is exact faces, to that body's edges. It is nil for
+// every other body.
+func (b *Body) exactEdges() map[*topo.Edge]*topo.Edge {
+	if b.cutOf == nil || b.cutOf.cut == nil || !b.cutOf.cut.exact {
+		return nil
+	}
+	return boredshaft.PairEdges(ownNode(b), ownNode(b.cutOf))
+}
+
 // whole is the public body a handle stands for.
 func (b *Body) whole() *Body {
 	if b != nil && b.cutOf != nil {
@@ -413,11 +471,45 @@ func (b *Body) cutMesh(ctx context.Context, o *Body, tol units.Value, verify Ver
 
 // verifyLive verifies the live bodies, and reads a body as cut where its own shape leaves a question open.
 func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
+	// A body whose own shape is exact faces without a mesh is checked as cut from the start.
+	read := map[*topo.Body]*topo.Body{}
+	for i, n := range live {
+		b := bodyHandle(n)
+		if b.cut == nil || !b.cut.exact || n != bodyIdentityNode(b) {
+			continue
+		}
+		o, err := b.operandIn(ctx)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		if err != nil {
+			continue // its held check states the refusal
+		}
+		if len(read) == 0 {
+			live = slices.Clone(live)
+		}
+		read[n], live[i] = ownNode(o), ownNode(o)
+	}
+	if len(read) != 0 {
+		pairs := slices.Clone(cfg.SkippedPairs)
+		for i, p := range pairs {
+			if o := read[p.A]; o != nil {
+				pairs[i].A = o
+			}
+			if o := read[p.B]; o != nil {
+				pairs[i].B = o
+			}
+		}
+		cfg.SkippedPairs = pairs
+	}
 	return cutshape.Shapes{
 		Run: func(ctx context.Context, nodes []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
 			return verifyrun.Run(ctx, verifyHooks(ctx, d), nodes, cfg)
 		},
-		Kept: func(n *topo.Body) bool { b := bodyHandle(n); return b.cut != nil && n == bodyIdentityNode(b) },
+		Kept: func(n *topo.Body) bool {
+			b := bodyHandle(n)
+			return b.cut != nil && !b.cut.exact && n == bodyIdentityNode(b)
+		},
 		Cut: func(ctx context.Context, n *topo.Body) (*topo.Body, error) {
 			b := bodyHandle(n)
 			o, err := b.operandIn(ctx)

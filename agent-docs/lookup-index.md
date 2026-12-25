@@ -333,9 +333,11 @@ Internal packages for Revolve, Sweep, and coil geometry and records, and for pai
 
 
 Internal packages:
+- `boredshaft/`: A round shaft with round bores through its wall
 - `coil/`: Coil magnitude
 - `coilshell/`: The coil payload and its builder over nodes
 - `coneaxis/`: Exact axis vector of a Revolve about a coordinate-plane line
+- `crossmesh/`: The mesh of a bored round shaft straight from its exact faces
 - `cutshape/`: Rules for a body with two shapes
 - `equalbars/`: The mesh of the union or common part of two crossing round bars of one radius
 - `helicalpath/`: Records the exact inputs

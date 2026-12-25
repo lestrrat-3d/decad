@@ -47,5 +47,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/revolveboretess/` | Cap rim extraction and exact held-plane checks for Revolve bore meshes, the meshes of a prism with turned holes and bosses or a joined pipe and of a turned part with straight holes, and the proof that a whole cap is clear. |
 | `internal/pipejoin/` | The record of a straight prism with a bent round bar standing on its caps: its admission and body. See coplanar-contact §29.7. |
 | `internal/revolveinset/` | The records of a straight prism with turned holes and bosses and of a turned part less straight holes: cuts, joins, body and face names. See coplanar-contact §29.6, §29.8. |
+| `internal/boredshaft/` | A round shaft with round bores through its wall: the record, the proofs of the class, bounded integrals for volume, areas and centroid, and the exact topology. See bored-shaft design. |
+| `internal/crossmesh/` | The mesh of a bored round shaft straight from its exact faces: the corners on the mouths, the facets of each wall, the proven bounds and the held check. See bored-shaft §8. |
 | `internal/revolvesampling/` | Revolve meridian junctions, stations, samples and section readings. |
 | `internal/revolveproof/` | Meridian envelopes, facet budgets, circular and fitted-spline meridian volume charges, cell bounds, chain-arc source density, and point-Loft sector source contacts, root, seat and exterior-path proofs. See tessellation §8–§11, sweep §15.9, revolve-loft-sector and revolve-axis. |

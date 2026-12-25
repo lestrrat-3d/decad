@@ -206,6 +206,10 @@ func inheritHeldChecks(ctx context.Context, inputs []OperationInput, produced ..
 		switch in.Role {
 		case operationRoleSource, operationRoleTarget, operationRoleTool, operationRoleOperand, operationRoleSection:
 			if in.Body != nil {
+				if len(produced) == 1 && produced[0].cut != nil && produced[0].cut.exact && in.Body.cut != nil {
+					sources = append(sources, in.Body.cut.parts...) // its mesh rests on these, and on no earlier mesh
+					continue
+				}
 				o := in.Body.operand()
 				if len(produced) == 1 && produced[0].cut != nil {
 					o = in.Body // an image of the thread's own mesh; its cut inherits when built
