@@ -174,21 +174,38 @@ func (p Payload) Witnesses() ([]r3.Vec, float64) { return p.held.reach.witnesses
 // MeshReach is a distance that the mesh keeps to the wire, stated without making the mesh.
 func (p Payload) MeshReach() float64 { return p.held.bound }
 
-// Tessellate states the held mesh at an admitted chord. It makes the mesh for the first caller. The mesh's own bound decides
-// the chord, and one below every bound the mesh can have is refused without it.
-func (p Payload) Tessellate(ctx context.Context, chord float64) (*topo.Mesh, error) {
-	if chord < p.held.least {
-		return nil, p.held.finer(p.path, chord)
+// Tessellate states the standard mesh, or a finer one for a chord below that mesh's bound. Each is made for the first
+// caller. checked says that the caller asks for proofs. The finer mesh's own check then runs, or a modeling operation takes
+// it over; a caller that asks for none gets the mesh with its Refused set, or the refusal that is
+// already known.
+func (p Payload) Tessellate(ctx context.Context, chord float64, checked bool) (*topo.Mesh, error) {
+	if chord >= p.held.least {
+		held, err := p.held.read(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if chord >= held.Bound {
+			return cloneMesh(held), nil
+		}
 	}
-	held, err := p.held.read(ctx)
+	fine, err := p.held.finer(ctx, p, chord)
 	if err != nil {
 		return nil, err
 	}
-	if chord < held.Bound {
-		return nil, p.held.finer(p.path, chord)
+	mesh := cloneMesh(fine.mesh)
+	if !checked && !topo.AssumesChecks(ctx) {
+		mesh.Refused = func() error { return p.held.refusal(fine.at) }
+		return mesh, mesh.Refused()
 	}
+	if err := topo.SettleMeshChecks(ctx, []*topo.HeldCheck{fine.check}); err != nil {
+		return nil, err
+	}
+	return mesh, nil
+}
+
+func cloneMesh(held *topo.Mesh) *topo.Mesh {
 	mesh := *held
 	mesh.Vertices = slices.Clone(mesh.Vertices)
 	mesh.Triangles = slices.Clone(mesh.Triangles)
-	return &mesh, nil
+	return &mesh
 }

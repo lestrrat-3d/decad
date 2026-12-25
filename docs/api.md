@@ -298,12 +298,12 @@ faces of each cell cannot cross. A thin section or a large angle takes more cell
 64 cells returns `ErrUnsupported`. This rule does not cover the line-and-arc path, whose straight span is one cell:
 a wide, thin section can cross itself there, and `Verify` reports it as invalid.
 
-A helical sweep makes its mesh when a call first needs one. The mesh has 96 stations a turn, and at most 1020. A path of more
-than 10.625 turns spaces them wider, so its mesh bound is larger. `Tessellate` and STEP refuse a chord finer than the mesh
-bound, and the error of such a long path names a tolerance that is accepted. For example, a 5 mm
-helix radius and 1 mm wire radius with 3 mm pitch, a half turn, and two 5 mm tangent extensions give a
-bound of about 0.0112 mm. A mesh Boolean such as `Union` or `Cut` refuses when its pair chord is finer
-than that bound, as can happen with a similar-size cylinder.
+A helical sweep makes its mesh when a call first needs one. The standard mesh has 96 stations a turn, and at most 1020. A path
+of more than 10.625 turns spaces them wider, so its mesh bound is larger. For example, a 5 mm helix radius and 1 mm wire
+radius with 3 mm pitch, a half turn, and two 5 mm tangent extensions give a bound of about 0.0112 mm. A finer chord gets a
+mesh with more stations and more chords around the wire, up to 65528 triangles. `Tessellate`, STEP and a mesh Boolean such as
+`Union` or `Cut` refuse a chord that needs more, and the error names the smallest tolerance that is accepted. For a 1.5 mm
+wire on a 10 mm helix radius that is about 0.0034 mm for 2 turns and 0.0341 mm for 20.
 
 ### Feature methods
 

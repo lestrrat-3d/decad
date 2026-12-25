@@ -685,3 +685,4 @@
 15	0.60	TestVerifyExactPairSharedPose
 15	0.30	TestVerifyExactPairSharedPoseKeepsRefusals
 15	0.10	TestExportsRefuseACrossedWireMesh
+15	0.20	TestExportsRefuseARefusedFineWireMesh

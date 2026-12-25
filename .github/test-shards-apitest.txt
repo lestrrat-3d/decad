@@ -3830,8 +3830,8 @@
 15	3.00	TestFacetedRetainedBlendBlindPocket
 15	6.00	TestCutClosedPipeInHalf
 15	3.00	TestShellBossThenFilletCavityEdges
-15	0.30	TestSweepHelixOfTwentyTurns
-15	0.05	TestSweepHelixAcceptsTheMeshBound
+15	2.90	TestSweepHelixOfTwentyTurns
+15	0.31	TestSweepHelixAcceptsTheMeshBound
 15	4.30	TestEqualBarsMatchClosedForms
 15	0.65	TestEqualBarsOutsideTheClass
 15	0.05	TestEqualBarsStayExactAfterAMove

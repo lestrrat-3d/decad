@@ -363,7 +363,13 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 		}
 	}
 	key := math.Float64bits(chord)
-	if cached := tessCacheOf(ctx, b).Load(); cached != nil && cached.ChordBits == key && cached.Verify == int(verify) {
+	if cached := tessCacheOf(ctx, b).Load(); cached != nil && cached.ChordBits == key && cached.Verify == int(verify) &&
+		(cached.Mesh.Refused == nil || !topo.AssumesChecks(ctx)) {
+		if cached.Mesh.Refused != nil {
+			if err := cached.Mesh.Refused(); err != nil {
+				return nil, err
+			}
+		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
