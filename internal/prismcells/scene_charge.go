@@ -21,6 +21,7 @@ type SceneDelta struct {
 	sharedWidth     float64
 	sharedDisplaced bool
 	origins         map[sketch.Entity]Origin
+	cells           []*sketch.Profile
 }
 
 // Incoming returns the two displacements carried into the arrangement.
