@@ -2178,7 +2178,8 @@ stacked prism (one region per slab), or a brep that keeps the slabs it was
 built from (§4.1's `stack`: the A1 build's own result, with one or more
 regions per slab, holed only where the holed-operand gate admitted them, and
 the section displacement they carry). A
-class-B brep keeps no stack and is not an operand here. The levels of both
+class-B brep is not an operand here: it keeps no stack, or one marked `Joined`
+("Slabs of a one-face Union"). The levels of both
 operands cut the union into slabs, and every slab names the records
 reaching it: each operand's regions in its slab there.
 
@@ -2539,8 +2540,7 @@ another section or outside it.
   allowance (`chargeOwnWalls`, `internal/stackedunion/brep.go`), which is zero
   where no two sections cross. A displaced circle that no wall answers to by its
   centre leaves the charge on all of them.
-- The result is always a BRep, its walls claim no exact circle, and it remembers
-  no sources.
+- The result is always a BRep, and its walls claim no exact circle.
 - Two operands with one recorded section, either of them displaced, are a miss:
   they can denote two circles with a ledge between them.
 - A displaced section with a straight wall is a miss, since a planar face has no
@@ -2583,7 +2583,8 @@ states those names. They come from three kinds of body:
 displacement and refuse this record. The result
 therefore keeps the recipe of the mesh the joins in turn give ("Operations that
 cannot read the record"). `unionmany.PrismChain` sets `Hooks.Partial` where it
-takes this build and leaves the build out under `Hooks.Ordinary`.
+takes this build and leaves the build out under `Hooks.Ordinary`. The pair
+dispatch does both for every rebuild from remembered sources.
 
 ##### A1 from remembered sources
 
@@ -2593,10 +2594,18 @@ was built from and the Booleans that combine them (`prismboolean.SourcePrisms`
 in `topo.Body.UnionSources`), and a later Boolean arranges those.
 
 - **What remembers.** `RememberSources` records sources on a prism, stacked
-  prism or BRep result when every operand has them, on one placement and in one
-  frame ("Sources on different planes"): an operand's own remembered prisms, or
-  the operand itself when "A1 of many prisms" admits it as a prism.
-  A `Cut` or an `Intersect` records them only when an operand remembers its own,
+  prism or BRep result when every operand has them, on one placement and on
+  planes one frame can state exactly ("Sources on different planes"): an
+  operand's own remembered prisms, or the operand itself when "A1 of many
+  prisms" admits it as a prism.
+- **Holes.** A prism with holes stands for the prism of its outline less one
+  prism for each hole, over the same interval. Each hole's outline is walked the
+  other way round.
+- **Displaced prisms.** A displaced round prism ("Displaced round prisms") is
+  remembered with its displacement. Every rebuild checks again that its circle is
+  clear of every other section. Only `RebuildStacked` for a `Union` takes such a
+  set, since the pair dispatch keeps the recipe the refused operations need.
+- **Cuts and intersections.** A `Cut` or an `Intersect` records them only when an operand remembers its own,
   so one of two plain prisms records none. At most 4,096 prisms are kept. A mesh result has none, and neither does the
   result of any operation that is not a Boolean. A result that is an admitted
   prism itself, such as the union of nested cylinders, stands for itself.
@@ -2623,6 +2632,23 @@ A miss leaves the pair to the mesh path, whose result ends the chain of exact
 joins. The sources change no reading, so the body digest skips them. Role
 inheritance reads the operands as they stand (§11).
 
+##### Slabs of a one-face Union
+
+A class-B `Union` that stands a prism on one face of a BRep with a kept `stack`
+states that stack with the prism's section as one more region
+(`prismboolean.KeepStack`), for `Shell`, `Section` and point queries. The result
+is the target's solid and the prism, so the slabs state it when:
+
+- the stack has no displacement, and the prism has none and no hole;
+- the prism's frame has an exact image in the stack's ("Sources on different
+  planes"), and the prism spans exactly one slab, with plain levels;
+- the exact box of its outline lies apart from the box of every outer in that
+  slab, so the slab's regions stay disjoint.
+
+Any other class-B result keeps no stack. The kept one is marked `Joined`, and
+such a body is no A1 operand: the next boss stands on its one face again, which
+arranges that face alone and not every slab.
+
 ##### Sources on different planes
 
 Two tools drawn on two planes state their prisms in two frames. The plane may be
@@ -2634,11 +2660,11 @@ moving anything.
   The second keeps its axes and puts its origin at the world's. A position given
   to a plane's origin is a world coordinate, so it is a float there, and seldom
   one measured from another tool's origin.
-- **Operands.** Records pass between frames only when an operand is a turned
+- **Operands.** Records pass between frames where a result remembers its
+  sources and where a pair is built again from them, when an operand is a turned
   solid or was built from one, and in a `Union` of plain prisms whose sections
   pass one scene's cap ("A1 of many prisms"). Any other set of plain
-  prisms must share one frame: far from the origin its mesh result can state a
-  tighter wall normal than a BRep.
+  prisms must share one frame.
 - **Map.** `prismplacement.AxisMapOf` solves one plane's axes and origin against
   the other's in exact fractions. The axes must be a signed permutation, with the
   sweeps parallel. The offset need not be a float.

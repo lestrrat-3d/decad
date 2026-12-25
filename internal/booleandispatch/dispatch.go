@@ -366,9 +366,22 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	}
 	// agent-docs/prism-boolean-design.md Part G §3 "A1 from remembered sources":
 	// a joined body whose own section no route above takes is built again from
-	// the prisms it came from.
-	if body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b); ok || err != nil || op != meshbool.OpCut && op != meshbool.OpUnion {
-		return body, ok, err
+	// the prisms it came from. The mesh the ordinary pair gives stays beside the
+	// record for the operations that refuse it.
+	if !hooks.Ordinary {
+		body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b)
+		if err != nil {
+			return nil, false, err
+		}
+		if ok {
+			if hooks.Partial != nil {
+				*hooks.Partial = true
+			}
+			return body, true, nil
+		}
+	}
+	if op != meshbool.OpCut && op != meshbool.OpUnion {
+		return nil, false, nil
 	}
 	if body, ok, err := ownPlaneRoute(ctx, op, env, a.Payload, b.Payload); ok || err != nil {
 		return body, ok, err
@@ -893,7 +906,12 @@ func classB(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, h
 		p, ok, err = classbgeom.CutSteppedView(ctx, steps, b)
 		return p, false, ok, err
 	}
-	return classbgeom.OfPayloadsOrMesh(ctx, op, a, b, a.Transform(), hooks.Ordinary)
+	p, orMesh, ok, err = classbgeom.OfPayloadsOrMesh(ctx, op, a, b, a.Transform(), hooks.Ordinary)
+	if err != nil || !ok || op != meshbool.OpUnion {
+		return p, orMesh, ok, err
+	}
+	p, err = prismboolean.KeepStack(ctx, p, a, b)
+	return p, orMesh, err == nil, err
 }
 
 // commonAxisRevolve keeps the typed error boundary after the recorded meridians
