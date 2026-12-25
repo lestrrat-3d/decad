@@ -3,10 +3,12 @@ package prismcells
 import (
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
 // farHoleGap is the clearance, relative to the larger coordinate magnitude of
@@ -56,35 +58,55 @@ func loopBox(budget *proofbound.WorkBudget, loop momentinput.LoopRecord) (planeB
 	return box, len(loop.Segments) != 0, nil
 }
 
-// NearCutTarget returns the target a Cut scene arranges. A pair within the
-// arrangement cap keeps every hole. Over the cap, the holes strictly apart
-// from the tool leave the scene and come back as far, for the caller to put
-// back into its result. ok=false means the scene stays over the cap; segments
+// NearCutTarget returns the target a Cut scene arranges. The holes strictly
+// apart from the tool leave the scene and come back as far, for the caller to
+// put back into its result, when the pair is over the arrangement cap or the
+// tool is also apart from the outline. Every other pair keeps every hole. ok=false means the scene stays over the cap; segments
 // is then the whole pair's charge.
 func NearCutTarget(budget *proofbound.WorkBudget, target, tool prismrecord.Payload,
 	reexpress *Reexpression) (near prismrecord.Payload, far []momentinput.LoopRecord, segments int, ok bool, err error) {
 	segments, ok, err = RegionsWithinWorkCap(budget, target.Profile, tool.Profile)
-	if err != nil || ok {
+	if err != nil || ok && len(target.Profile.Holes) == 0 {
 		return target, nil, segments, ok, err
 	}
 	near, far, err = splitFarCutHoles(budget, target, tool, reexpress)
 	if err != nil || len(far) == 0 {
-		return target, nil, segments, false, err
+		return target, nil, segments, ok, err
 	}
-	_, ok, err = RegionsWithinWorkCap(budget, near.Profile, tool.Profile)
-	return near, far, segments, ok, err
+	if !ok {
+		_, ok, err = RegionsWithinWorkCap(budget, near.Profile, tool.Profile)
+		return near, far, segments, ok, err
+	}
+	// Within the cap the far holes leave the scene only for a tool that keeps clear of the outline too. Such a tool
+	// trims no loop, so the result is the one the whole scene gives, and its scene does not grow with the holes.
+	local, _, err := loopBox(budget, tool.Profile.Outer)
+	if err != nil {
+		return target, nil, segments, true, err
+	}
+	box, displaced := targetBox(local, target, tool, reexpress)
+	reaches, err := reachesLoops(budget, box, displaced, momentinput.Profile{Outer: target.Profile.Outer})
+	if err != nil || reaches {
+		return target, nil, segments, true, err
+	}
+	return near, far, segments, true, nil
 }
 
 // OrderApartTools reports the order in which a multi-tool Cut may apply its
 // tools to target one after another, as indices into tools. ok=false means the
 // caller unites the tools and cuts once.
 //
-// The order is available when the tools' sections exceed the arrangement cap
-// together, so one union scene cannot hold them; their outer boxes are
-// strictly apart on one plane, so no two tools touch or overlap; and at most
-// one tool can reach a loop of target. That tool goes last: cutting it trims
-// the loop it crosses, and no later Cut admits a trimmed circular carrier. A
-// target that already holds one, or a carrier record, has no such order.
+// The order is available when the tools' outer boxes are strictly apart on
+// one plane, so no two tools touch or overlap and no union has to join them,
+// and at most one tool can reach a loop of target. That tool goes last:
+// cutting it trims the loop it crosses, and no later Cut admits a trimmed
+// circular carrier. A target that already holds one, or a carrier record, has
+// no such order.
+//
+// Two sets keep the united tools, which cut target exactly where a tool alone
+// would not. A tool that reaches a loop needs a target without holes, so it
+// needs a scene over the cap, where NearCutTarget leaves the holes cut before
+// it out. A tool that meets no material has no exact cut of its own, so it is
+// cut in turn only where the tools together are over the cap.
 func OrderApartTools(budget *proofbound.WorkBudget, target prismrecord.Payload,
 	tools []prismrecord.Payload) (order []int, ok bool, err error) {
 	if target.Carriers != nil {
@@ -95,16 +117,10 @@ func OrderApartTools(budget *proofbound.WorkBudget, target prismrecord.Payload,
 		return nil, false, err
 	}
 	normal := target.Xform.ApplyDir(target.Frame.N())
-	profiles := make([]momentinput.Profile, len(tools))
-	for i, tool := range tools {
+	for _, tool := range tools {
 		if tool.Frame != tools[0].Frame || tool.Xform != tools[0].Xform || tool.Xform.ApplyDir(tool.Frame.N()) != normal {
 			return nil, false, nil
 		}
-		profiles[i] = tool.Profile
-	}
-	_, within, err := RegionsWithinWorkCap(budget, profiles...)
-	if err != nil || within {
-		return nil, false, err
 	}
 	reexpress, err := NewReexpression(target.PlacementOperand(), tools[0].PlacementOperand())
 	if err != nil {
@@ -112,6 +128,7 @@ func OrderApartTools(budget *proofbound.WorkBudget, target prismrecord.Payload,
 	}
 	boxes := make([]planeBox, len(tools))
 	var last []int
+	idle := false
 	for i, tool := range tools {
 		box, ok, err := loopBox(budget, tool.Profile.Outer)
 		if err != nil || !ok {
@@ -135,10 +152,29 @@ func OrderApartTools(budget *proofbound.WorkBudget, target prismrecord.Payload,
 			last = append(last, i)
 			continue
 		}
+		if !idle {
+			inside, err := insideMaterial(budget, mapped, target.Profile)
+			if err != nil {
+				return nil, false, err
+			}
+			idle = !inside
+		}
 		order = append(order, i)
 	}
 	if len(last) > 1 {
 		return nil, false, nil
+	}
+	if idle || len(last) == 1 {
+		var scene []momentinput.Profile
+		if !idle {
+			scene = append(scene, target.Profile)
+		}
+		for _, tool := range tools {
+			scene = append(scene, tool.Profile)
+		}
+		if _, within, err := RegionsWithinWorkCap(budget, scene...); err != nil || within {
+			return nil, false, err
+		}
 	}
 	return append(order, last...), true, nil
 }
@@ -189,6 +225,49 @@ func reachesLoops(budget *proofbound.WorkBudget, box planeBox, displaced float64
 			default:
 				return true, nil
 			}
+		}
+	}
+	return false, nil
+}
+
+// insideMaterial reports whether box, which reaches no loop of profile, lies in
+// its material: a ray from the box's middle crosses the loops an odd number of
+// times. It only picks between two sound routes, so a float reading serves, and
+// one that cannot be decided answers false.
+func insideMaterial(budget *proofbound.WorkBudget, box planeBox, profile momentinput.Profile) (bool, error) {
+	u, v := (box.u0+box.u1)/2, (box.v0+box.v1)/2
+	tol := farHoleGap * max(1, box.reach())
+	var walls []survey2d.SurveyElem
+	for _, loop := range append([]momentinput.LoopRecord{profile.Outer}, profile.Holes...) {
+		for _, segment := range loop.Segments {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
+			walk, err := boundarywalk.WalkOf(segment, nil)
+			if err != nil {
+				return false, nil //nolint:nilerr // A wall that cannot be read leaves the tools united.
+			}
+			wall, ok := survey2d.WalkElem(walk)
+			if !ok {
+				return false, nil
+			}
+			walls = append(walls, wall)
+		}
+	}
+	for _, angle := range [...]float64{0.5, 2.9, 5.3, 1.4} {
+		crossings, decided := 0, true
+		for _, wall := range walls {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
+			n, ok := survey2d.RayCrossings(wall, u, v, math.Cos(angle), math.Sin(angle), tol)
+			if decided = ok; !ok {
+				break
+			}
+			crossings += n
+		}
+		if decided {
+			return crossings%2 == 1, nil
 		}
 	}
 	return false, nil

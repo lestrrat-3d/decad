@@ -508,82 +508,103 @@ func (k *WallKernel) Contains(px, py float64, budget *proofbound.WorkBudget) (bo
 }
 
 // RayCrossings counts proper crossings of the ray p + t·d (t > 0) with one
-// element; good is false when a crossing is too ambiguous to count.
+// element; good is false when a crossing is too ambiguous to count. d is a unit
+// vector. A line is counted, or passed over, by the sides its two ends lie on, and
+// an arc by its centre's distance from the ray: where tol or rounding could change
+// that, no answer is given.
 func RayCrossings(e SurveyElem, px, py, dx, dy, tol float64) (int, bool) {
 	if e.Kind == SurveyLine {
-		ex, ey := e.Bx-e.Ax, e.By-e.Ay
-		seg := math.Hypot(ex, ey)
-		det := dx*(-ey) - (-ex)*dy
-		if math.Abs(det) <= 1e-12*math.Max(1, seg) {
-			// Parallel: an overlap along the ray line is ambiguous; a clean
-			// miss (the segment's line offset from the ray's) is a zero.
-			if math.Abs((e.Ax-px)*dy-(e.Ay-py)*dx) <= tol {
-				return 0, false
-			}
+		a, b := raySide(e.Ax-px, e.Ay-py, dx, dy, tol), raySide(e.Bx-px, e.By-py, dx, dy, tol)
+		if a != 0 && a == b {
 			return 0, true
+		}
+		ex, ey := e.Bx-e.Ax, e.By-e.Ay
+		det := ex*dy - ey*dx
+		if !(math.Abs(det) > 1e-12*math.Max(1, math.Hypot(ex, ey))) {
+			return 0, false // so near parallel that the crossing has no usable place
 		}
 		rx, ry := e.Ax-px, e.Ay-py
-		t := (rx*(-ey) + ex*ry) / det
-		u := (dx*ry - dy*rx) / det
-		uTol := tol / seg
-		if u < -uTol || u > 1+uTol {
+		n, m := ex*ry, ey*rx
+		if !(math.Abs(n-m) > 0x1p-50*(math.Abs(n)+math.Abs(m))) {
+			return 0, false // rounding could move the crossing to the other side of the ray start
+		}
+		t := (n - m) / det
+		if t < -tol {
 			return 0, true
 		}
-		if t <= tol {
-			if t > -tol {
-				return 0, false // the boundary passes through the ray start
-			}
-			return 0, true
-		}
-		if u <= uTol || u >= 1-uTol {
-			return 0, false // the ray grazes a segment endpoint
+		if !(t > tol) || a == 0 || b == 0 {
+			return 0, false // the boundary passes through the ray start, or the ray grazes an end
 		}
 		return 1, true
 	}
-	// Arc: |p + t·d − q|² = R².
-	fx, fy := px-e.Qx, py-e.Qy
-	b := fx*dx + fy*dy
-	cc := fx*fx + fy*fy - e.Rr*e.Rr
-	disc := b*b - cc
-	if disc <= 0 {
-		if disc > -tol*e.Rr {
-			// Grazing tangency: ambiguous only when it happens ahead of us.
-			if -b > 0 {
-				return 0, false
-			}
-		}
+	return arcCrossings(e, e.Qx-px, e.Qy-py, dx, dy, tol)
+}
+
+// arcCrossings is RayCrossings for an arc centred at (gx, gy) from the ray's start.
+// The centre's offset from the ray's line decides whether the ray meets the circle:
+// the difference of the squared lengths would lose it far from the start. slack
+// covers the rounding of that offset and of the radius, and spread what both do to
+// the half chord. Each test is written so that a NaN gives no answer.
+func arcCrossings(e SurveyElem, gx, gy, dx, dy, tol float64) (int, bool) {
+	along, offset := gx*dx+gy*dy, gx*dy-gy*dx
+	a, r := math.Abs(offset), e.Rr
+	slack := e.RrBound + 0x1p-50*(r+math.Abs(gx*dx)+math.Abs(gy*dy)+math.Abs(gx*dy)+math.Abs(gy*dx))
+	if outside := a - slack - r; outside > 0 && outside*(a+r) >= tol*r {
 		return 0, true
 	}
-	s := math.Sqrt(disc)
+	gap := r - a
+	most := math.Sqrt(math.Max(0, gap+slack) * (r + a + slack))
+	if !(gap > slack) {
+		// The ray grazes the circle: ambiguous unless that lies behind the start.
+		return 0, along+most+slack <= 0
+	}
+	s := math.Sqrt(gap * (r + a))
+	if !(s > tol) {
+		return 0, false
+	}
+	spread := slack + most - math.Sqrt((gap-slack)*(r+a))
 	n := 0
-	for _, t := range []float64{-b - s, -b + s} {
-		if t <= tol {
-			if t > -tol {
+	for _, side := range []float64{-s, s} {
+		t := along + side
+		if !(t > tol+spread) {
+			if !(t < -tol-spread) {
 				return 0, false
 			}
 			continue
 		}
-		x, y := px+t*dx, py+t*dy
-		th := math.Atan2(y-e.Qy, x-e.Qx)
 		if e.Closed {
 			n++
 			continue
 		}
+		th := math.Atan2(offset*dx+side*dy, side*dx-offset*dy)
 		lo, hi := e.ArcRange()
 		off := Mod2pi(th - lo)
 		ext := hi - lo
-		angTol := tol / e.Rr
-		if off <= angTol || math.Abs(off-ext) <= angTol || math.Abs(off-2*math.Pi) <= angTol {
+		// A point moved by spread turns by less than twice spread over the radius.
+		angTol := (tol+2*spread)/r + 0x1p-46
+		if !(off > angTol && math.Abs(off-ext) > angTol && math.Abs(off-2*math.Pi) > angTol) {
 			return 0, false
 		}
 		if off < ext {
 			n++
 		}
 	}
-	if math.Abs(s) <= tol {
-		return 0, false
-	}
 	return n, true
+}
+
+// raySide reports the side of the line through the ray's start along (dx, dy) that
+// the point (x, y), taken from that start, lies on: 1 or -1, or 0 within tol of the
+// line. 2^-50 of the two products covers their rounding.
+func raySide(x, y, dx, dy, tol float64) int {
+	p, q := x*dy, y*dx
+	reach := tol + 0x1p-50*(math.Abs(p)+math.Abs(q))
+	switch s := p - q; {
+	case s > reach:
+		return 1
+	case s < -reach:
+		return -1
+	}
+	return 0
 }
 
 // generate emits the closed-form candidate set: pair criticals (T2),

@@ -36,13 +36,25 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 	var warnings opdiagnostic.CompositeSummaries
 	acc := b
 	if merge && op == meshbool.OpCut && len(tools) > 1 {
-		cut, ok, err := cutTogether(ctx, d, b, tools, ref)
+		cut, ok, err := cutTogether(ctx, d, b, tools, ref, prismboolean.CutStackedMany)
 		if err != nil {
 			return nil, err
 		}
 		if ok {
 			acc, tools = cut, nil
 			ref++
+		}
+	}
+	if !merge && op == meshbool.OpCut && len(tools) > 1 {
+		// The numbers of the cuts between stay reserved, so the result has the one the loop below gives it.
+		last := ref + producerID(len(tools)-1)
+		cut, ok, err := cutTogether(ctx, d, b, tools, last, prismboolean.CutInTurn)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			acc, tools = cut, nil
+			ref = last + 1
 		}
 	}
 	if merge && len(tools) > 1 {
@@ -94,10 +106,12 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 	return acc, nil
 }
 
-// cutTogether removes every tool from b in one exact build where
-// prismboolean.CutStackedMany admits them, before the tools are united pair by
-// pair. It is in root to read the bodies' nodes and d's evaluation context.
-func cutTogether(ctx context.Context, d *Document, b *Body, tools []*Body, ref producerID) (*Body, bool, error) {
+// cutTogether removes every tool from b in one exact build where cut admits
+// them: prismboolean.CutStackedMany before the tools are united pair by pair, or
+// CutInTurn before b is cut by one after another. It is in root to read the
+// bodies' nodes and d's evaluation context.
+func cutTogether(ctx context.Context, d *Document, b *Body, tools []*Body, ref producerID,
+	cut func(context.Context, topo.Env, *topo.Body, []*topo.Body) (*topo.Body, bool, error)) (*Body, bool, error) {
 	ctx, err := d.evalContext(ctx)
 	if err != nil {
 		return nil, false, err
@@ -106,7 +120,7 @@ func cutTogether(ctx context.Context, d *Document, b *Body, tools []*Body, ref p
 	for i, tool := range tools {
 		nodes[i] = bodyNode(tool)
 	}
-	node, ok, err := prismboolean.CutStackedMany(ctx, envOf(documentNode(d), ref), bodyNode(b), nodes)
+	node, ok, err := cut(ctx, envOf(documentNode(d), ref), bodyNode(b), nodes)
 	if err != nil || !ok {
 		return nil, false, err
 	}

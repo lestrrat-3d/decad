@@ -2233,6 +2233,9 @@
 9	0.10	TestWallReadingBoundIsOnTheSpanningDiameter
 9	0.20	TestWallSplitSolidBallReadsDiameter
 9	0.01	TestWallsSelector
+9	1.79	TestCutExtrudeSixteenHolesInOneFeature
+9	0.03	TestCutExtrudeProfileBesideThePlate
+9	1.00	TestCutExtrudeNotchBesideAnotherProfileStaysExact
 10	0.04	TestArcFragmentRevolveReadingsAreTight
 10	0.01	TestArrangeTurnsRefusals
 10	0.02	TestBlindCutThenTwoThroughHoles
