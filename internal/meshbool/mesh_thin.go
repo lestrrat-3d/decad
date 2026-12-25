@@ -3,7 +3,6 @@ package meshbool
 import (
 	"context"
 	"math"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -87,21 +86,14 @@ func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mes
 		len(m.Source) != len(m.Triangles) || !m.SymDiffOK || m.ReplayFaceBounds != nil {
 		return m, nil
 	}
-	// One step for each facet and vertex covers its rows in the arrays made here.
-	if _, err := budget.StepN(uint64(len(m.Triangles) + len(m.Vertices))); err != nil {
-		return nil, err
-	}
-	t := &thinner{verts: m.Vertices, tris: slices.Clone(m.Triangles), src: m.Source, beta: slices.Clone(m.VertexBound),
+	t := &thinner{verts: m.Vertices, tris: make([][3]int, len(m.Triangles)), src: m.Source, beta: make([]float64, len(m.Vertices)),
 		gone: make([]bool, len(m.Triangles)), incident: make([][]int, len(m.Vertices)), hubs: make([]bool, len(m.Vertices)), near: make(map[int]bool, maxThinRing)}
-	// uses and backing take one row for each vertex and three for each facet.
-	if _, err := budget.StepN(uint64(3*len(m.Triangles) + len(m.Vertices))); err != nil {
-		return nil, err
-	}
 	uses := make([]int, len(m.Vertices))
-	for _, tri := range m.Triangles {
+	for f, tri := range m.Triangles {
 		if err := budget.Step(); err != nil {
 			return nil, err
 		}
+		t.tris[f] = tri
 		for _, v := range tri {
 			uses[v]++
 		}
@@ -113,6 +105,7 @@ func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mes
 			return nil, err
 		}
 		p := m.Vertices[v]
+		t.beta[v] = m.VertexBound[v]
 		size = max(size, math.Abs(p.X), math.Abs(p.Y), math.Abs(p.Z))
 		t.incident[v], backing = backing[:0:n], backing[n:]
 	}
@@ -160,15 +153,10 @@ func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mes
 }
 
 // thinnedFolds reports whether a facet with a moved corner has collapsed or
-// meets another facet of h improperly. It is the first-fold scan of
-// scanHeldFoldsShared with all of its work on budget: each facet box, grid cell,
-// cell entry, candidate and pair, and each row of its arrays, is a step.
+// meets another facet of h improperly. The scan charges a facet's box and a grid
+// candidate only to a budget with a record limit, and what it keeps only as
+// records, so here a record is a step as well.
 func thinnedFolds(ctx context.Context, budget *proofbound.WorkBudget, h HeldRounding) (bool, error) {
-	if err := ctx.Err(); err != nil {
-		return false, err
-	}
-	// The grid charges a facet's box and a candidate only to a budget with a record
-	// limit, and what it keeps only as records. Here a record is a step as well.
 	metered := *budget
 	metered.ReserveFn = func(n uint64) error {
 		if err := budget.Reserve(n); err != nil {
@@ -177,38 +165,8 @@ func thinnedFolds(ctx context.Context, budget *proofbound.WorkBudget, h HeldRoun
 		_, err := budget.StepN(n)
 		return err
 	}
-	// The scan's caches and flags take one row for each vertex and facet.
-	if err := metered.Reserve(uint64(len(h.Verts) + len(h.Tris))); err != nil {
-		return false, err
-	}
 	h.Movable = make([]bool, len(h.Verts))
-	e := newHeldEmbeddingScan(h, &metered, true)
-	if err := e.buildGrid(); err != nil {
-		return false, err
-	}
-	// A pair met again from its other facet was embedded, so done facets are passed
-	// over.
-	done := make([]bool, len(h.Tris))
-	for f, t := range h.Tris {
-		if err := metered.Step(); err != nil {
-			return false, err
-		}
-		if !h.Moved[t[0]] && !h.Moved[t[1]] && !h.Moved[t[2]] {
-			continue
-		}
-		if zeroXpt(e.normal(f)) {
-			return true, nil
-		}
-		cands, err := e.candidates(f)
-		if err != nil {
-			return false, err
-		}
-		if _, _, found, err := e.firstFoldAmong(f, cands, done); err != nil || found {
-			return found, err
-		}
-		done[f] = true
-	}
-	return false, nil
+	return HasHeldFoldReplay(ctx, h, &metered)
 }
 
 // remove removes vertex v if it can go, and reports whether it did.
@@ -218,9 +176,6 @@ func (t *thinner) remove(budget *proofbound.WorkBudget, v int) (bool, error) {
 	}
 	if len(t.incident[v]) == 0 {
 		return false, nil
-	}
-	if _, err := budget.StepN(uint64(len(t.incident[v]))); err != nil {
-		return false, err
 	}
 	if ok, err := t.readRing(budget, v); err != nil || !ok {
 		return false, err
@@ -293,12 +248,15 @@ func (t *thinner) remove(budget *proofbound.WorkBudget, v int) (bool, error) {
 }
 
 // readRing sets t.ring to the wedges around v in order. It reports false unless
-// they make one closed fan of a size that can be thinned. The caller has charged
-// v's facets; making each wedge charges budget one step, and so does each one read
+// they make one closed fan of a size that can be thinned. Each of
+// v's facets charges budget one step, and so does each wedge made and each one read
 // to order the ring.
 func (t *thinner) readRing(budget *proofbound.WorkBudget, v int) (bool, error) {
 	live := t.incident[v][:0]
 	for _, f := range t.incident[v] {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
 		if !t.gone[f] {
 			live = append(live, f)
 		}

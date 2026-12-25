@@ -927,9 +927,6 @@ func (e *heldEmbedding) readOnlyScanCopy(ctx context.Context, workers int, share
 	}
 	local.plane = make([]int, len(e.plane))
 	local.planeSense = make([]int8, len(e.planeSense))
-	for i := range local.plane {
-		local.plane[i] = -1
-	}
 	local.planes = map[string]int{}
 	local.sideSigns = make(map[[2]int]int)
 	local.stamp = nil
@@ -1077,9 +1074,6 @@ func newHeldEmbeddingScan(h HeldRounding, budget *proofbound.WorkBudget, memo bo
 		projected:   make([]heldProjectedFacet, len(h.Tris)),
 		projectedOK: make([]bool, len(h.Tris)),
 		planes:      map[string]int{},
-	}
-	for i := range e.plane {
-		e.plane[i] = -1
 	}
 	if memo {
 		e.box = make([][2]r3.Vec, len(h.Tris))
@@ -1247,7 +1241,7 @@ func (e *heldEmbedding) setVert(v int, p r3.Vec) {
 	for _, f := range e.inc[v] {
 		e.normOK[f] = false
 		e.fnormOK[f] = false
-		e.plane[f] = -1
+		e.plane[f] = 0
 		e.coneOK[f] = [3]bool{}
 		e.projectedOK[f] = false
 		if e.memoOn {
@@ -1778,13 +1772,14 @@ func unshared(t [3]int, shared []int) unsharedCorners {
 // integer direction with a positive leading component, and that direction's
 // exact offset at one corner. Two facets share an id exactly when they lie in
 // one plane, whichever way each is wound. A facet with no plane answers -2.
+// e.plane holds the answer plus one, and 0 for a facet not read yet.
 func (e *heldEmbedding) planeOf(i int) int {
-	if e.plane[i] != -1 {
-		return e.plane[i]
+	if held := e.plane[i]; held != 0 {
+		return held - 1
 	}
 	n := e.normal(i)
 	if zeroXpt(n) {
-		e.plane[i] = -2
+		e.plane[i] = -2 + 1
 		return -2
 	}
 	g := new(big.Int).GCD(nil, nil, n.X, n.Y)
@@ -1815,7 +1810,7 @@ func (e *heldEmbedding) planeOf(i int) int {
 		id = len(e.planes)
 		e.planes[string(key)] = id
 	}
-	e.plane[i] = id
+	e.plane[i] = id + 1
 	return id
 }
 

@@ -1116,7 +1116,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 				return Evaluation{}, err
 			}
 			if occB != nil && (hasShifts || coneMove != nil) {
-				occB = occB.Shifted(displacement)
+				if occB, err = occB.Shifted(budget, displacement); err != nil {
+					return Evaluation{}, err
+				}
 			}
 			if occB != nil {
 				deltaA, deltaB = occupancyleaf.BodyDeltas(a, ma), occupancyleaf.BodyDeltas(b, mb)

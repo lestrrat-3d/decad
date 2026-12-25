@@ -309,37 +309,45 @@ func CutCompose(a, b *Record, weld, deepTerm float64, sites [][2]r3.Vec) *Record
 
 // Shifted is r for a copy of its held mesh moved by at most d: every leaf's and
 // hole's two-sided bound and the drift grow by d, and the true solid is r's
-// own. A non-finite or negative d answers nil.
-func (r *Record) Shifted(d float64) *Record {
+// own. A non-finite or negative d answers nil. Each leaf and hole charges budget
+// one step.
+func (r *Record) Shifted(budget *proofbound.WorkBudget, d float64) (*Record, error) {
 	if proofbound.IsNonFinite(d) || d < 0 {
-		return nil
+		return nil, nil //nolint:nilnil // no record holds for such a move
+	}
+	grown := func(leaves []Leaf) ([]Leaf, error) {
+		var out []Leaf
+		for _, l := range leaves {
+			if err := budget.Step(); err != nil {
+				return nil, err
+			}
+			l.Delta = proofbound.AbsSumUpper(l.Delta, d)
+			out = append(out, l)
+		}
+		return out, nil
 	}
 	out := *r
-	out.Leaves = append([]Leaf(nil), r.Leaves...)
-	for i := range out.Leaves {
-		out.Leaves[i].Delta = proofbound.AbsSumUpper(out.Leaves[i].Delta, d)
+	var err error
+	if out.Leaves, err = grown(r.Leaves); err != nil {
+		return nil, err
 	}
-	out.Holes = append([]Leaf(nil), r.Holes...)
-	for i := range out.Holes {
-		out.Holes[i].Delta = proofbound.AbsSumUpper(out.Holes[i].Delta, d)
+	if out.Holes, err = grown(r.Holes); err != nil {
+		return nil, err
 	}
 	out.Drift = proofbound.AbsSumUpper(r.Drift, d)
 	out.Mesh = Binding{}
-	return &out
+	return &out, nil
 }
 
 // Thinned is r for another held mesh whose surface lies within d of r's own: a
-// point deep in it near a crossing may lie d deeper than in r's. Each leaf and
-// hole it copies charges budget one step.
+// point deep in it near a crossing may lie d deeper than in r's. It charges budget
+// as Shifted does.
 func (r *Record) Thinned(budget *proofbound.WorkBudget, d float64) (*Record, error) {
-	if _, err := budget.StepN(uint64(len(r.Leaves) + len(r.Holes))); err != nil {
-		return nil, err
-	}
-	out := r.Shifted(d)
+	out, err := r.Shifted(budget, d)
 	if out != nil {
 		out.Cross = proofbound.AbsSumUpper(out.Cross, d)
 	}
-	return out, nil
+	return out, err
 }
 
 // Inner returns the hole leaves' inner pieces, building them on first use. A
