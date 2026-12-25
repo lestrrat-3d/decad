@@ -83,10 +83,24 @@ type Mesh struct {
 	// it; nothing else writes it.
 	Owner any
 
+	// Thinned says how this mesh differs from the one its body holds, or is nil
+	// where it does not.
+	Thinned *Thinning
+
 	// planar is an optional record of the mesh's planar facets
 	// (PlanarRecord); planarKey ties it to the mesh it was proven for.
 	planar    *PlanarRecord
 	planarKey facetBoundKey
+}
+
+// Thinning is a removal of vertices from a body's held mesh along its own flat
+// patches (agent-docs/evaluator-design.md §9, "Cut points on flat patches").
+type Thinning struct {
+	// Move bounds how far any point of either mesh lies from the other.
+	Move float64
+	// Check proves that the removal folded no facet through another. A body
+	// built from the mesh inherits it.
+	Check *HeldCheck
 }
 
 // SetUniformBound makes bound every bound m states. It replaces the bound

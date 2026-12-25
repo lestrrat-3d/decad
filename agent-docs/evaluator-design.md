@@ -2117,6 +2117,31 @@ then costs the chording of the hole, and not that of every other round face.
   and centroid through the exact map. `Refine` keeps the same solid and mesh, so
   its result takes the source's reading as it is.
 
+### Cut points on flat patches
+
+The rim of a cut gets a corner wherever it crosses an edge between two facets, also
+where both lie on one flat piece of the surface. Each such corner leaves long slivers,
+and the next rim crosses them all. A chain of cuts would then grow its mesh with the
+square of its length. `meshbool.ThinOperand` therefore thins an operand of a mesh
+Boolean before the pair is cut.
+
+- **What goes.** A corner goes when its facets make one flat patch of a source face,
+  or two that meet along a straight seam through it. A neighbour takes its remaining
+  facets. Flat and straight mean within 16 float steps of the mesh's largest
+  coordinate, which covers the rounding of earlier cuts.
+- **What stays.** A corner stays where a new facet would claim less than the ones it
+  replaces, where the move is over 2^-20 of that claim, or where a new facet would turn
+  over or get too thin. A facet held exactly keeps its corners.
+- **Charges.** The area and the volume between the old facets and the new ones join the
+  operand's bounds, as does the distance the surface moved. The occupancy record adds
+  that distance to its drift and its crossing bound (body refine §6).
+- **When.** Only a faceted operand of 1024 facets or more with one plain bound per
+  corner is thinned, and only when an eighth of its facets go. The body keeps its own
+  mesh: the thinned one exists for the cut alone, so a body keeps its
+  readings.
+- **Check.** The result records the check that no new facet passes through another.
+  `Verify` runs it, and the cut does not.
+
 ### 9.1 A `Cut` that lost a point of its true boundary
 
 `facetedrecord.Payload.MeshBound` states that every point of the true boundary lies within it of a facet. A flat side of one

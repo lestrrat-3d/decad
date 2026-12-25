@@ -328,6 +328,16 @@ func (r *Record) Shifted(d float64) *Record {
 	return &out
 }
 
+// Thinned is r for another held mesh whose surface lies within d of r's own: a
+// point deep in it near a crossing may lie d deeper than in r's.
+func (r *Record) Thinned(d float64) *Record {
+	out := r.Shifted(d)
+	if out != nil {
+		out.Cross = proofbound.AbsSumUpper(out.Cross, d)
+	}
+	return out
+}
+
 // Inner returns the hole leaves' inner pieces, building them on first use. A
 // hole too thin to hold one offers none: a moved facet piece is then never
 // certified by containment in it, which only costs the search.

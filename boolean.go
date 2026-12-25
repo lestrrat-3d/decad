@@ -750,7 +750,13 @@ func (p pairMeshes) TessellateOperand(ctx context.Context, b *topo.Body, pairTol
 		}
 		return nil, false, err
 	}
-	return &m.n, restating, nil
+	mesh := &m.n
+	if fp, faceted := b.Payload.(facetedPayload); faceted && fp.PlainMesh() {
+		if mesh, err = meshbool.ThinOperand(ctx, proofbound.NewWorkBudget(ctx), mesh); err != nil {
+			return nil, false, err
+		}
+	}
+	return mesh, restating, nil
 }
 
 type operandChordKey struct{}

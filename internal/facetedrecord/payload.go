@@ -370,6 +370,12 @@ func (fp *Payload) RemapCapSideGroups(src []int) {
 	fp.CapSides, fp.CapSideLocals = sides, locals
 }
 
+// PlainMesh reports whether fp's vertex bounds are all it states of its facets,
+// so that another mesh of the same body loses nothing it holds.
+func (fp Payload) PlainMesh() bool {
+	return fp.SurfaceBounds() == nil && fp.FacetSlabs() == nil && !(fp.BoundaryBound() < fp.MeshBound)
+}
+
 // SurfaceBounds returns σ(f) per facet when Refine proved them for this
 // payload's own held mesh, and nil otherwise.
 func (fp Payload) SurfaceBounds() []float64 {

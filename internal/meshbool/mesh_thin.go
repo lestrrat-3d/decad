@@ -1,0 +1,460 @@
+package meshbool
+
+import (
+	"context"
+	"math"
+	"slices"
+
+	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/r3"
+)
+
+// This file removes the cut points an operand mesh does not need
+// (agent-docs/evaluator-design.md §9, "Cut points on flat patches"). The rim of a
+// cut gets one wherever it crosses an edge between two facets of one flat piece,
+// and each leaves long slivers that the next cut's rim crosses again, so a chain
+// of cuts would grow its mesh with the square of its length.
+
+const (
+	// minThinFacets is the least size of a mesh worth thinning, and thinGain the
+	// least share of its facets, as one part in thinGain, that must go.
+	minThinFacets = 1024
+	thinGain      = 8
+	// maxThinRing is the most facets a cut point may have and still be removed.
+	maxThinRing = 64
+	// thinSteps is how far a corner may stand from its patch's plane, or a cut
+	// point from its seam, in float steps of the mesh's largest coordinate. The
+	// rounding of an earlier Boolean moves each by about one.
+	thinSteps = 16
+	// thinHeight is the least height a new facet may have, in the same steps.
+	thinHeight = 1024
+	// thinShare is the least ratio of a facet's bound to a lift charged to it.
+	thinShare = 0x1p20
+)
+
+// thinWedge is one facet around a cut point: its index and its other two
+// corners, in the facet's winding.
+type thinWedge struct{ facet, a, b int }
+
+// thinPatch is a run of consecutive wedges of one source face whose corners all
+// lie near the plane through the cut point with the given unit normal.
+type thinPatch struct {
+	from, count int
+	normal      r3.Vec
+	// height bounds how far a corner lies from that plane.
+	height float64
+	// claim is the largest vertex bound of the wedges.
+	claim float64
+}
+
+type thinner struct {
+	verts []r3.Vec
+	tris  [][3]int
+	src   []*topo.Face
+	// beta is each vertex's bound.
+	beta []float64
+	gone []bool
+	// incident lists the facets around each vertex, removed ones included.
+	incident [][]int
+	// step is the float spacing at the mesh's largest coordinate.
+	step float64
+	ring []thinWedge
+	// area and volume bound what the removals changed, lift how far they moved
+	// any point of the surface, and removed counts facets.
+	area, volume, lift float64
+	removed            int
+	// hubs marks the vertices the new facets share.
+	hubs []bool
+}
+
+// ThinOperand returns m without each vertex whose facets make one flat patch of a
+// source face, or two that meet along a straight seam through it. Such a vertex
+// moves along the surface to a neighbour, which takes the remaining facets. The
+// result states bounds against the same body: it charges the area and volume the
+// moves changed, and its Thinned checks that they folded no facet through another. It
+// shares no changed slice with m, and is m itself when m is small, when too few
+// facets would go or when m states no vertex bounds. Every vertex visit and every
+// facet a visit reads charges budget one step.
+//
+// A vertex stays where a new facet would claim less than the ones it replaces, or
+// where the move is not negligible beside that claim. A facet held exactly
+// therefore keeps its vertices.
+func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mesh) (*topo.Mesh, error) {
+	if len(m.Triangles) < minThinFacets || len(m.VertexBound) != len(m.Vertices) ||
+		len(m.Source) != len(m.Triangles) || !m.SymDiffOK || m.ReplayFaceBounds != nil {
+		return m, nil
+	}
+	t := &thinner{verts: m.Vertices, tris: slices.Clone(m.Triangles), src: m.Source, beta: slices.Clone(m.VertexBound),
+		gone: make([]bool, len(m.Triangles)), incident: make([][]int, len(m.Vertices)), hubs: make([]bool, len(m.Vertices))}
+	uses := make([]int, len(m.Vertices))
+	for _, tri := range m.Triangles {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		for _, v := range tri {
+			uses[v]++
+		}
+	}
+	size := 0.0
+	backing := make([]int, 3*len(m.Triangles))
+	for v, n := range uses {
+		p := m.Vertices[v]
+		size = max(size, math.Abs(p.X), math.Abs(p.Y), math.Abs(p.Z))
+		t.incident[v], backing = backing[:0:n], backing[n:]
+	}
+	for f, tri := range m.Triangles {
+		for _, v := range tri {
+			t.incident[v] = append(t.incident[v], f)
+		}
+	}
+	t.step = proofbound.UlpOf(size)
+	// A removal can free the vertex beside it.
+	for again := true; again; {
+		again = false
+		for v := range m.Vertices {
+			if v%256 == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+			}
+			ok, err := t.remove(budget, v)
+			if err != nil {
+				return nil, err
+			}
+			again = again || ok
+		}
+	}
+	if t.removed*thinGain < len(m.Triangles) {
+		return m, nil
+	}
+	return t.mesh(m), nil
+}
+
+// remove removes vertex v if it can go, and reports whether it did.
+func (t *thinner) remove(budget *proofbound.WorkBudget, v int) (bool, error) {
+	if err := budget.Step(); err != nil {
+		return false, err
+	}
+	if len(t.incident[v]) == 0 {
+		return false, nil
+	}
+	if _, err := budget.StepN(uint64(len(t.incident[v]))); err != nil {
+		return false, err
+	}
+	if !t.readRing(v) {
+		return false, nil
+	}
+	n := len(t.ring)
+	first, ok := t.patch(v, 0, n)
+	if !ok {
+		return false, nil
+	}
+	patches := []thinPatch{first}
+	if first.count < n {
+		// The best wedge may have been one whose patch runs past the ring's start.
+		if first, ok = t.patch(v, first.from+first.count, n); !ok {
+			return false, nil
+		}
+		patches[0] = first
+	}
+	var seam [2]int
+	if first.count < n {
+		second, ok := t.patch(v, first.from+first.count, n-first.count)
+		if !ok || first.count+second.count != n {
+			return false, nil
+		}
+		patches = append(patches, second)
+		seam = [2]int{t.ring[first.from%n].a, t.ring[second.from%n].a}
+		if !t.straight(v, seam, patches) {
+			return false, nil
+		}
+	}
+	hub, best := -1, thinHeight*t.step
+	try := func(u int) error {
+		if _, err := budget.StepN(uint64(n + len(t.incident[u]))); err != nil {
+			return err
+		}
+		if h := t.leastHeight(u, patches); h > best && t.linked(u) {
+			hub, best = u, h
+		}
+		return nil
+	}
+	if len(patches) == 2 {
+		for _, u := range seam {
+			if err := try(u); err != nil {
+				return false, err
+			}
+		}
+	} else {
+		for i := range n {
+			if err := try(t.ring[i].a); err != nil {
+				return false, err
+			}
+		}
+	}
+	if hub < 0 {
+		return false, nil
+	}
+	t.move(v, hub, patches)
+	return true, nil
+}
+
+// readRing sets t.ring to the wedges around v in order. It reports false unless
+// they make one closed fan of a size that can be thinned.
+func (t *thinner) readRing(v int) bool {
+	live := t.incident[v][:0]
+	for _, f := range t.incident[v] {
+		if !t.gone[f] {
+			live = append(live, f)
+		}
+	}
+	t.incident[v] = live
+	if len(live) < 3 || len(live) > maxThinRing {
+		return false
+	}
+	t.ring = t.ring[:0]
+	for _, f := range live {
+		tri := t.tris[f]
+		for k := range 3 {
+			if tri[k] == v {
+				t.ring = append(t.ring, thinWedge{f, tri[(k+1)%3], tri[(k+2)%3]})
+			}
+		}
+	}
+	for i := 0; i+1 < len(t.ring); i++ {
+		j := i + 1
+		for j < len(t.ring) && t.ring[j].a != t.ring[i].b {
+			j++
+		}
+		if j == len(t.ring) {
+			return false
+		}
+		t.ring[i+1], t.ring[j] = t.ring[j], t.ring[i+1]
+	}
+	return len(t.ring) == len(live) && t.ring[len(t.ring)-1].b == t.ring[0].a
+}
+
+// patch grows a patch from the tallest of the count wedges at from on, in both
+// directions within them.
+func (t *thinner) patch(v, from, count int) (thinPatch, bool) {
+	n, p := len(t.ring), t.verts[v]
+	best, tall := -1, thinHeight*t.step
+	var normal r3.Vec
+	for i := from; i < from+count; i++ {
+		w := t.ring[i%n]
+		if x, h := facetHeight(p, t.verts[w.a], t.verts[w.b]); h > tall {
+			best, tall, normal = i, h, x
+		}
+	}
+	if best < 0 {
+		return thinPatch{}, false
+	}
+	out := thinPatch{from: best, normal: normal.Scale(1 / normal.Len())}
+	src := t.src[t.ring[best%n].facet]
+	add := func(i int) bool {
+		w := t.ring[i%n]
+		if t.src[w.facet] != src {
+			return false
+		}
+		a, b := t.verts[w.a], t.verts[w.b]
+		h := max(offPlane(out.normal, a, p), offPlane(out.normal, b, p))
+		// A wedge turned against the patch would fold it.
+		if h > thinSteps*t.step || !(a.Sub(p).Cross(b.Sub(p)).Dot(out.normal) > 0) {
+			return false
+		}
+		out.count++
+		out.height = max(out.height, h)
+		out.claim = max(out.claim, t.beta[v], t.beta[w.a], t.beta[w.b])
+		return true
+	}
+	if !add(best) {
+		return thinPatch{}, false
+	}
+	for hi := best + 1; hi < from+count; hi++ {
+		if !add(hi) {
+			break
+		}
+	}
+	for out.count < count && out.from > from && add(out.from-1) {
+		out.from--
+	}
+	return out, true
+}
+
+// facetHeight returns the cross product of a facet's edges and its height over
+// its longest edge.
+func facetHeight(a, b, c r3.Vec) (r3.Vec, float64) {
+	u, v := b.Sub(a), c.Sub(a)
+	x := u.Cross(v)
+	return x, x.Len() / max(u.Len(), v.Len(), c.Sub(b).Len())
+}
+
+// offPlane bounds how far q lies from the plane through p with normal n, which
+// is within 2^-50 of a unit vector. The rounded difference, products and sums and
+// n's own length lose under 2^-49 of the terms.
+func offPlane(n, q, p r3.Vec) float64 {
+	d := q.Sub(p)
+	return proofbound.AbsSumUpper(d.Dot(n), 0x1p-49*(math.Abs(d.X)+math.Abs(d.Y)+math.Abs(d.Z)))
+}
+
+// straight reports whether v lies between the ends of the seam, on it but for a
+// few float steps, and adds that distance to the patches' heights.
+func (t *thinner) straight(v int, seam [2]int, patches []thinPatch) bool {
+	if seam[0] == seam[1] {
+		return false
+	}
+	p, a, b := t.verts[v], t.verts[seam[0]], t.verts[seam[1]]
+	d, e := b.Sub(a), p.Sub(a)
+	if along := e.Dot(d); !(along > 0) || !(along < d.Dot(d)) {
+		return false
+	}
+	off := proofbound.AbsSumUpper(d.Cross(e).Len()/d.Len(), 0x1p-48*d.Len())
+	if off > thinSteps*t.step {
+		return false
+	}
+	for i := range patches {
+		patches[i].height = proofbound.AbsSumUpper(patches[i].height, off)
+	}
+	return true
+}
+
+// newFacets calls f with each wedge that keeps a facet when u takes the fan, and
+// its patch, until f returns false.
+func (t *thinner) newFacets(u int, patches []thinPatch, f func(w thinWedge, p *thinPatch) bool) bool {
+	for i := range patches {
+		p := &patches[i]
+		for k := p.from; k < p.from+p.count; k++ {
+			w := t.ring[k%len(t.ring)]
+			if w.a != u && w.b != u && !f(w, p) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// lift bounds how far the surface moves when a patch's fan is replaced. Both
+// fans lie within height of the patch's plane and cover the same part of it, but
+// for a strip along the seam no wider than height.
+func (p *thinPatch) lift() float64 { return proofbound.ProductUpper(4, p.height) }
+
+// leastHeight returns the least height of the facets u would take, or zero when
+// one turns over or its corners claim less than the facets it replaces did, by
+// more than a lift may add.
+func (t *thinner) leastHeight(u int, patches []thinPatch) float64 {
+	least := math.Inf(1)
+	if !t.newFacets(u, patches, func(w thinWedge, p *thinPatch) bool {
+		x, h := facetHeight(t.verts[u], t.verts[w.a], t.verts[w.b])
+		claim := max(t.beta[u], t.beta[w.a], t.beta[w.b])
+		if !(x.Dot(p.normal) > 0) || p.claim-claim > claim/thinShare || claim < thinShare*p.lift() {
+			return false
+		}
+		least = min(least, h)
+		return true
+	}) || math.IsInf(least, 1) {
+		return 0
+	}
+	return least
+}
+
+// linked reports whether u shares only its two neighbours in the ring with the
+// removed vertex, so that the move joins no two sheets of the surface.
+func (t *thinner) linked(u int) bool {
+	shared := 0
+	for _, w := range t.ring {
+		if w.a == u {
+			continue
+		}
+		for _, f := range t.incident[u] {
+			if tri := t.tris[f]; !t.gone[f] && (tri[0] == w.a || tri[1] == w.a || tri[2] == w.a) {
+				shared++
+				break
+			}
+		}
+	}
+	return shared == 2
+}
+
+// move gives v's facets to u and charges the change. With h the patch's height,
+// a triangle whose corners stand within h of a plane has at most h times two of
+// its sides more area than its shadow on it, and the shadows of both fans agree
+// but for the seam's strip. The volume between the fans is the tetrahedra on v
+// and each new facet. One lies in a slab 2h wide and its shadow is at most half
+// its surface, so its volume is at most h times that surface.
+func (t *thinner) move(v, u int, patches []thinPatch) {
+	at := t.verts
+	area := func(a, b, c int) float64 { return proofbound.PerturbedTriangleAreaUpper(at[a], at[b], at[c], 0) }
+	length := func(a, b int) float64 { return proofbound.DvLenUpper(proofbound.HeldDelta(at[b], at[a])) }
+	for i := range patches {
+		p, lift, around := &patches[i], patches[i].lift(), 0.0
+		for k := p.from; k < p.from+p.count; k++ {
+			w := t.ring[k%len(t.ring)]
+			around = proofbound.AbsSumUpper(around, length(v, w.a), length(v, w.b), length(u, w.a), length(u, w.b))
+		}
+		t.lift = proofbound.AbsSumUpper(t.lift, lift)
+		t.area = proofbound.AbsSumUpper(t.area, proofbound.ProductUpper(p.height, around))
+		t.newFacets(u, patches[i:i+1], func(w thinWedge, _ *thinPatch) bool {
+			surface := proofbound.AbsSumUpper(area(v, w.a, w.b), area(u, w.a, w.b), area(v, u, w.a), area(v, u, w.b))
+			t.volume = proofbound.AbsSumUpper(t.volume, proofbound.ProductUpper(p.height, surface))
+			// The corner that gives the facet its bound takes the lift, unless it
+			// already claims that much more than the old facets.
+			top := u
+			for _, c := range [2]int{w.a, w.b} {
+				if t.beta[c] > t.beta[top] {
+					top = c
+				}
+			}
+			t.beta[top] = max(t.beta[top], proofbound.AbsSumUpper(p.claim, lift))
+			t.tris[w.facet] = [3]int{u, w.a, w.b}
+			t.incident[u] = append(t.incident[u], w.facet)
+			return true
+		})
+	}
+	for _, w := range t.ring {
+		if w.a == u || w.b == u {
+			t.gone[w.facet] = true
+			t.removed++
+		}
+	}
+	t.incident[v] = nil
+	t.hubs[u] = true
+}
+
+// mesh returns the thinned copy of m.
+func (t *thinner) mesh(m *topo.Mesh) *topo.Mesh {
+	out := &topo.Mesh{Bound: 0, CoordBound: m.CoordBound, SymDiffOK: true, BoundaryOK: m.BoundaryOK,
+		VolSymDiff: proofbound.AbsSumUpper(m.VolSymDiff, t.volume), AreaSlack: proofbound.AbsSumUpper(m.AreaSlack, t.area),
+		FaceBound: make(map[*topo.Face]float64, len(m.FaceBound))}
+	remap := make([]int, len(m.Vertices))
+	for i := range remap {
+		remap[i] = -1
+	}
+	var moved []bool
+	for f, tri := range t.tris {
+		if t.gone[f] {
+			continue
+		}
+		face := t.src[f]
+		for k, v := range tri {
+			if remap[v] < 0 {
+				remap[v] = len(out.Vertices)
+				out.Vertices = append(out.Vertices, t.verts[v])
+				out.VertexBound = append(out.VertexBound, t.beta[v])
+				moved = append(moved, t.hubs[v])
+				out.Bound = max(out.Bound, t.beta[v])
+			}
+			tri[k] = remap[v]
+			out.FaceBound[face] = max(out.FaceBound[face], t.beta[v])
+		}
+		out.Triangles = append(out.Triangles, tri)
+		out.Source = append(out.Source, face)
+	}
+	out.Located = m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff).Moved(out.Vertices, out.Triangles, out.VolSymDiff, t.volume)
+	h := HeldRounding{Verts: out.Vertices, Tris: out.Triangles, Moved: moved, Movable: make([]bool, len(moved))}
+	out.Thinned = &topo.Thinning{Move: t.lift, Check: topo.NewHeldCheck(func(ctx context.Context) error {
+		_, err := EnforceHeldEmbedding(ctx, h)
+		return err
+	})}
+	return out
+}

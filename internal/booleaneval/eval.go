@@ -1272,6 +1272,11 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if stitched.Held != nil {
 		payload.HeldChecks = []*topo.HeldCheck{stitched.Held}
 	}
+	for _, m := range [2]*topo.Mesh{ma, mb} {
+		if m.Thinned != nil {
+			payload.HeldChecks = append(payload.HeldChecks, m.Thinned.Check)
+		}
+	}
 	if chainRefusal := errors.Join(bmA.ChainRefusal, bmB.ChainRefusal); leaveGates && (!separated || hasShifts || chainRefusal != nil) {
 		if chainRefusal != nil {
 			chainRefusal = meshbool.StagingError(op, chainRefusal)
