@@ -28,7 +28,7 @@ type ribSetup struct {
 
 // newRibSetup runs the gates WebPath applies before it reads its path: a
 // live solid body, a sketch, a thickness and an overrun.
-func newRibSetup(ctx context.Context, b *Body, s *sketch.Sketch, thickness units.Value, set webSettings) (ribSetup, error) {
+func newRibSetup(b *Body, s *sketch.Sketch, thickness units.Value, set webSettings) (ribSetup, error) {
 	var rs ribSetup
 	if b == nil || b.n.Doc == nil {
 		return rs, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
@@ -166,7 +166,7 @@ type webSettings struct {
 // joins the ribs to b.
 func webEntities(ctx context.Context, b *Body, s *sketch.Sketch, entities []sketch.Entity,
 	thickness units.Value, e Extent, set webSettings) (*Body, error) {
-	rs, err := newRibSetup(ctx, b, s, thickness, set)
+	rs, err := newRibSetup(b, s, thickness, set)
 	if err != nil {
 		return nil, err
 	}

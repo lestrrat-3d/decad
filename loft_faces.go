@@ -187,7 +187,7 @@ func loftFaces(ctx context.Context, sections []*Face, cfg loftFacesConfig) (*Bod
 				ErrDegenerate)
 		}
 	}
-	selected, source, err := collectLoftFaces(ctx, d, sections)
+	selected, source, err := collectLoftFaces(d, sections)
 	if err != nil {
 		return nil, err
 	}
@@ -240,10 +240,10 @@ func buildLoftFaces(ctx context.Context, d *Document, inputs []OperationInput,
 // sectionOperands is operandFace for each face of a loft. Where one is not on a live body of d it builds nothing and
 // returns the faces as they are, for collectLoftFaces to refuse.
 func (d *Document) sectionOperands(ctx context.Context, sections []*Face) ([]*Face, error) {
-	for _, f := range sections {
-		if f == nil || f.n.Body == nil || d.requireLive(bodyHandle(f.n.Body)) != nil {
-			return sections, nil
-		}
+	if slices.ContainsFunc(sections, func(f *Face) bool {
+		return f == nil || f.n.Body == nil || d.requireLive(bodyHandle(f.n.Body)) != nil
+	}) {
+		return sections, nil
 	}
 	out := make([]*Face, len(sections))
 	for i, f := range sections {
@@ -265,7 +265,7 @@ func faceInputs(faces []*Face, role string) []OperationInput {
 
 // collectLoftFaces authenticates the section faces through
 // revolveloftfaces.Collect, gating each section's body on d.
-func collectLoftFaces(ctx context.Context, d *Document, faces []*Face) ([]revolveloftfaces.LoftFacesSection, *pointSectionRecord, error) {
+func collectLoftFaces(d *Document, faces []*Face) ([]revolveloftfaces.LoftFacesSection, *pointSectionRecord, error) {
 	return revolveloftfaces.Collect(faceNodes(faces), func(b *topo.Body) error { return d.requireLive(bodyHandle(b)) })
 }
 
