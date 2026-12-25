@@ -117,6 +117,7 @@
 1	0.02	TestFeatureCommandsRefuseRetiredBodiesFirst
 1	7.70	TestFeatureCommandsReturnMidBuildCancellationByIdentity
 1	0.01	TestFilletContextCancellationAtCommitLeavesReceiverLive
+1	2.00	TestFilletKeepsTheSourceAreaBound
 1	0.01	TestFilletTooLargeRadius
 1	26.20	TestFlushRimSlotCut
 1	0.02	TestFreeformPrismChordsBothWalkDirectionsIdentically
