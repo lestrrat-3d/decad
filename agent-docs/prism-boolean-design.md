@@ -3877,7 +3877,8 @@ inside it (`Payload.CylinderCuts`, a whole circle's walk start among them) and
 gives every wall of the record one chord floor. Two walls that share an arc then
 chord it between the same points with the same count, whatever cuts the far rim
 of either holds, at the cost of a few more columns on that cylinder's other
-walls. The record's topology refuses, `ErrUnsupported`, a record in which the
+walls. Two walls are of one circle only where frame, centre and radius are the
+same floats; no tolerance joins them. The record's topology refuses, `ErrUnsupported`, a record in which the
 pieces of two walls over an arc they pair on are not the same arcs in the same
 order (`Payload.sharedArcsAgree`), so no mesh is asked to close two different
 runs, and "Kept edges" keeps the mesh path for it. Only "Kept edges" builds such a record. `Edge.IsConvex` reads the walked

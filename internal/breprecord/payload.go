@@ -252,10 +252,11 @@ func (bp Payload) CylinderCuts(fi int, walls map[int]survey2d.SegmentWalk) []sec
 	var out []sectionrecord.Point2
 	for j, f := range bp.Faces {
 		o := walls[j]
-		// An open arc reads its radius from its held start and a whole circle
-		// from its record, so one circle's walls differ by rounding there.
-		if f.Planar() || !o.IsCircular() || f.Frame != bp.Faces[fi].Frame || o.CU != w.CU || o.CV != w.CV ||
-			math.Abs(o.Radius-w.Radius) > 1e-9*w.Radius {
+		// Only a wall that reads the very same radius is on this wall's
+		// cylinder for certain. An open arc reads its radius from its held
+		// start, so a wall of the same circle can read another one; such a
+		// pair shares no cut, and sharedArcsAgree declines the record.
+		if f.Planar() || !o.IsCircular() || f.Frame != bp.Faces[fi].Frame || o.CU != w.CU || o.CV != w.CV || o.Radius != w.Radius {
 			continue
 		}
 		// A whole circle's wall is cut at its walk's start too.
