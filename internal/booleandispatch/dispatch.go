@@ -323,30 +323,29 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	return ownPlaneRoute(ctx, op, env, a.Payload, b.Payload)
 }
 
-// classBRoute builds classB's record. A record that kept its bands and does not build is a miss: it takes the mesh
-// path, as every other Cut that meets a band does.
+// classBRoute builds classB's record. A record that does not build is a miss when the mesh path took its pair before
+// class B did (classbgeom.OfPayloadsOrMesh).
 func classBRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b topo.Payload,
 	hooks Hooks) (*topo.Body, bool, error) {
-	payload, ok, err := classB(ctx, op, a, b, hooks)
+	payload, orMesh, ok, err := classB(ctx, op, a, b, hooks)
 	if err != nil {
 		if errors.Is(err, decaderr.ErrUnsupported) {
 			err = hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
 		}
 		return nil, false, err
 	}
-	if !ok {
+	if !ok || orMesh && hooks.Ordinary {
 		return nil, false, nil
 	}
 	if hooks.Ordinary && hasBands(payload) { // an operand of another record type can bring the bands
 		return nil, false, nil
 	}
 	body, err := prismboolean.AnalyticBody(ctx, env, payload)
-	banded := hasBands(payload)
-	if banded && err == nil && hooks.Partial != nil {
-		*hooks.Partial = true
-	}
-	if banded && errors.Is(err, decaderr.ErrUnsupported) {
+	if orMesh && errors.Is(err, decaderr.ErrUnsupported) {
 		return nil, false, nil
+	}
+	if err == nil && hooks.Partial != nil && (orMesh || hasBands(payload)) {
+		*hooks.Partial = true
 	}
 	return found(body, err)
 }
@@ -765,15 +764,15 @@ func hasBands(p topo.Payload) bool {
 }
 
 // classB attempts op over the pair of bodies. ok=false (err nil) is a silent
-// miss: the caller takes the mesh path unchanged. It is classbgeom.OfPayloads
-// over the operands' payloads, placed as the first operand is.
-func classB(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, hooks Hooks) (topo.Payload, bool, error) {
+// miss: the caller takes the mesh path unchanged. It is
+// classbgeom.OfPayloadsOrMesh over the operands' payloads, placed as the first operand is.
+func classB(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, hooks Hooks) (p topo.Payload, orMesh, ok bool, err error) {
 	// A body this evaluator did not build has no payload and no class.
 	if a == nil || b == nil {
-		return nil, false, nil
+		return nil, false, false, nil
 	}
 	if hooks.Ordinary && (hasBands(a) || hasBands(b)) {
-		return nil, false, nil
+		return nil, false, false, nil
 	}
 	// A turned shaft's Cut reads the shaft as the prism, or the stack of
 	// coaxial prisms, it denotes exactly
@@ -781,14 +780,16 @@ func classB(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, h
 	if rp, ok := a.(revolveplan.Payload); ok && op == meshbool.OpCut {
 		steps, ok := rp.CylinderSteps()
 		if !ok {
-			return nil, false, nil
+			return nil, false, false, nil
 		}
 		if len(steps) == 1 {
-			return classbgeom.CutPrismView(ctx, steps[0], b)
+			p, ok, err = classbgeom.CutPrismView(ctx, steps[0], b)
+			return p, false, ok, err
 		}
-		return classbgeom.CutSteppedView(ctx, steps, b)
+		p, ok, err = classbgeom.CutSteppedView(ctx, steps, b)
+		return p, false, ok, err
 	}
-	return classbgeom.OfPayloads(ctx, op, a, b, a.Transform(), 0)
+	return classbgeom.OfPayloadsOrMesh(ctx, op, a, b, a.Transform(), 0)
 }
 
 // commonAxisRevolve keeps the typed error boundary after the recorded meridians

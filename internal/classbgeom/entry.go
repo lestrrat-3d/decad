@@ -60,16 +60,22 @@ type Pair struct {
 	// apart from the tool, which the crossing reach does not admit
 	// (CoplanarFaces).
 	farWall bool
+	// quarter says B7 holds only by the quarter of a rounded corner's circle
+	// (CurvedApart).
+	quarter bool
 }
 
-// settle returns a build's answer. An unsupported refusal of a pair that only
-// B8's lift for a far wall or the target's bands let in is a miss: the mesh
-// path took that pair.
-func (cp Pair) settle(p topo.Payload, ok bool, err error) (topo.Payload, bool, error) {
-	if (cp.farWall || len(cp.x.LoopBands) != 0) && errors.Is(err, decaderr.ErrUnsupported) {
-		return nil, false, nil
+// orMesh says that only B8's lift for a far wall, the target's bands or a corner's
+// quarter let the pair in. The mesh path took such a pair, so an unsupported
+// refusal of its build is a miss.
+func (cp Pair) orMesh() bool { return cp.farWall || cp.quarter || len(cp.x.LoopBands) != 0 }
+
+// settle returns a build's answer, with orMesh for the body's own build.
+func (cp Pair) settle(p topo.Payload, ok bool, err error) (topo.Payload, bool, bool, error) {
+	if cp.orMesh() && errors.Is(err, decaderr.ErrUnsupported) {
+		return nil, false, false, nil
 	}
-	return p, ok, err
+	return p, cp.orMesh(), ok, err
 }
 
 // d is the reference axis Y sweeps along.
@@ -92,6 +98,14 @@ func (cp Pair) d() int { return cp.axis[2] }
 // and refuses the crossing reach, which charges the crossings it cuts no
 // angle for a displacement its records do not carry.
 func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform, delta float64) (topo.Payload, bool, error) {
+	p, _, ok, err := OfPayloadsOrMesh(ctx, op, a, b, placement, delta)
+	return p, ok, err
+}
+
+// OfPayloadsOrMesh is OfPayloads for a caller that builds the record's body.
+// orMesh says that the mesh path is to take the pair when that build refuses the
+// record as unsupported (Pair.orMesh).
+func OfPayloadsOrMesh(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform, delta float64) (p topo.Payload, orMesh, ok bool, err error) {
 	pairs := [][2]topo.Payload{{a, b}}
 	if op != meshbool.OpCut {
 		pairs = append(pairs, [2]topo.Payload{b, a})
@@ -100,7 +114,7 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 		cp, ok, err := admitPair(ctx, pair[0], pair[1], placement, delta,
 			lifts{flush: delta == 0, bands: delta == 0 && op != meshbool.OpIntersect})
 		if err != nil {
-			return nil, false, err
+			return nil, false, false, err
 		}
 		if !ok {
 			continue
@@ -111,7 +125,7 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 			// shared plane.
 			slabs, side, ok, err := FlushReach(ctx, cp.faces, cp.tool, cp.flush)
 			if err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 			if ok && flushOpAdmitted(op, side) {
 				return cp.settle(buildClassB(ctx, op, cp, slabs))
@@ -119,7 +133,7 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 		} else {
 			slabs, ok, err := ThroughReach(ctx, cp.faces, cp.tool, delta)
 			if err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 			if ok {
 				return cp.settle(buildClassB(ctx, op, cp, slabs))
@@ -130,12 +144,12 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 		if delta == 0 {
 			walk, ok, err := WalkReach(ctx, cp.faces, cp.tool)
 			if err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 			if ok {
-				bp, built, err := cp.settle(buildClassBWalk(ctx, op, cp, walk))
+				bp, orMesh, built, err := cp.settle(buildClassBWalk(ctx, op, cp, walk))
 				if err != nil || built {
-					return bp, built, err
+					return bp, orMesh, built, err
 				}
 			}
 		}
@@ -149,14 +163,14 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 			continue
 		}
 		if delta > 0 {
-			return nil, false, fmt.Errorf(`%w: the tool leaves class B's through reach, so the cut would take its crossing reach, and the crossings that reach cuts carry no charge for the displacement %s its operands carry beyond their records`, decaderr.ErrUnsupported, units.Millimeters(delta))
+			return nil, false, false, fmt.Errorf(`%w: the tool leaves class B's through reach, so the cut would take its crossing reach, and the crossings that reach cuts carry no charge for the displacement %s its operands carry beyond their records`, decaderr.ErrUnsupported, units.Millimeters(delta))
 		}
 		bp, ok, err := tryClassBCrossingCut(ctx, x, cp)
 		if err != nil || ok {
-			return bp, ok, err
+			return bp, cp.orMesh(), ok, err
 		}
 	}
-	return nil, false, nil
+	return nil, false, false, nil
 }
 
 // classBFaceView is X's face view, or ok=false where X has none this
@@ -347,7 +361,7 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	if !AxisAlignedPair(cp.faces, cp.tool.Profile) {
 		return Pair{}, false, nil
 	}
-	ok, err = CurvedApart(ctx, cp.faces, cp.tool, delta)
+	cp.quarter, ok, err = CurvedApart(ctx, cp.faces, cp.tool, delta)
 	if err != nil || !ok {
 		return Pair{}, false, err
 	}

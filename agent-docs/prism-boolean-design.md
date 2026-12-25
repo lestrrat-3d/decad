@@ -3655,8 +3655,13 @@ tube. For a brep target an arc wall whose recorded ends lie in one closed quarte
 of its circle, counter-clockwise from the first to the second by less than a half
 turn, has that quarter's square as its box (`FaceRecord.near`). Both facts are
 decided over exact rationals, and such an arc stays in the quarter. The whole
-circle's box would reach back over the wall beside a rounded corner. B7 keeps the
-whole circle's box, and so does every face of a prism or a stack.
+circle's box would reach back over the wall beside a rounded corner. B7 reads such
+an arc by the same square, so a round boss or hole close beside a rounded edge
+stays exact. Two boxes apart still prove the two walls apart. The three reaches
+pass a wall apart from the tool into the result unchanged, and none extends its arc.
+A pair that B7 lets in only by such a square takes the mesh path when class B
+does not support it, or when the body's build then refuses the record. Every face of a prism or a stack keeps the whole circle's box, as the crossing
+reach cuts the round walls of a prism.
 
 ##### Cut and Union of a body with blended loops
 
