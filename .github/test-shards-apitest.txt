@@ -1007,6 +1007,7 @@
 4	2.41	TestTurnedSolidAxialCutsStayExact
 4	3.18	TestSideDrillChargesOnlyItsOwnRim
 4	0.67	TestDrillAfterScaleChargesOnlyItsOwnRim
+4	1.00	TestHoleInAPlateOfManyRingsStaysExact
 4	1.47	TestHolesOnTheirOwnPlanesStayExact
 4	0.56	TestJoinAcrossPlanesNoFloatApart
 4	0.62	TestRoundToolsOnTheirOwnPlanes
