@@ -75,13 +75,16 @@ func EnclosingExposed(ctx context.Context, outer sectionrecord.LoopRecord,
 	return []momentinput.Profile{{Outer: reversed, Holes: holes}}, nil
 }
 
-// UnionExposed records a wider region with the narrower outer as a reversed hole.
+// UnionExposed records a wider region with the narrower outer as a reversed hole,
+// followed by the wider region's own holes. The caller proves that those holes
+// lie apart from the narrower region.
 func UnionExposed(ctx context.Context, wider, narrower momentinput.Profile) ([]momentinput.Profile, error) {
 	hole, err := offset2d.ReverseLoopRecordContext(ctx, narrower.Outer)
 	if err != nil {
 		return nil, err
 	}
-	return []momentinput.Profile{{Outer: wider.Outer, Holes: []sectionrecord.LoopRecord{hole}}}, nil
+	holes := append([]sectionrecord.LoopRecord{hole}, wider.Holes...)
+	return []momentinput.Profile{{Outer: wider.Outer, Holes: holes}}, nil
 }
 
 // ExclusiveHoles returns the recorded holes present on only one side of a

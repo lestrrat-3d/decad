@@ -103,5 +103,12 @@ func TryStackedUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool
 		return nil, false, err
 	}
 
+	if brepOnly {
+		// Holes that stay clear of the other operand pass through the stacked
+		// join unchanged; every other holed pair is the brep build's.
+		if out, ok, err := stackedunion.JoinClearHoles(ctx, budget, va, vb, reexpress, levels, shift); ok || err != nil {
+			return out, ok, err
+		}
+	}
 	return stackedunion.Join(ctx, budget, va, vb, reexpress, levels, shift, brepOnly)
 }
