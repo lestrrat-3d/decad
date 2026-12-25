@@ -98,13 +98,17 @@ func unionManyBodies(ctx context.Context, d *Document, ref producerID, operands 
 	if errors.As(err, &sectionRefusal) || !isManyUnionRefusal(err) {
 		return nil, 0, err
 	}
-	body, span, matched, chainErr := tryPrismUnionChain(ctx, ref, operands)
+	partial := false
+	body, span, matched, chainErr := tryPrismUnionChain(ctx, ref, operands, false, &partial)
 	if chainErr != nil {
 		return nil, 0, chainErr
 	}
 	if matched {
 		if joined, ok := rectangularSourceUnion(ctx, d, ref+span-1, body, operands); ok {
 			return joined, span, ctx.Err()
+		}
+		if partial {
+			body.keepChainMesh(ctx, d, ref, operands)
 		}
 		return body, span, ctx.Err()
 	}
@@ -121,10 +125,13 @@ func unionManyRoutes(ctx context.Context, d *Document, ref producerID, operands 
 
 // tryPrismUnionChain unwraps private Body.n fields and supplies the handle
 // allocator, typed-error hooks and root invariant predicate to unionmany.
-// Its caller has already resolved the document's evaluator tolerances.
-func tryPrismUnionChain(ctx context.Context, ref producerID, operands []*Body) (*Body, producerID, bool, error) {
+// Its caller has already resolved the document's evaluator tolerances. ordinary
+// and partial are booleandispatch.Hooks.Ordinary and Partial.
+func tryPrismUnionChain(ctx context.Context, ref producerID, operands []*Body, ordinary bool, partial *bool) (*Body, producerID, bool, error) {
+	hooks := booleanHooks(booleanConfig{ordinary: ordinary})
+	hooks.Partial = partial
 	node, span, matched, err := unionmany.PrismChain(ctx, envOf(operands[0].n.Doc, ref), bodyNodes(operands),
-		true, booleanHooks(booleanConfig{}), regroupSurfaces)
+		true, hooks, regroupSurfaces)
 	return bodyHandle(node), span, matched, err
 }
 

@@ -148,10 +148,15 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 		// be built at once from here.
 		finalEnv := env
 		finalEnv.Ref += span - 1
-		if node, ok, err := joinDisplaced(ctx, finalEnv, restEnv, operands, []*topo.Body{before, operand}, rest); err != nil {
-			return nil, 0, true, err
-		} else if ok {
-			return node, span, true, nil
+		if !hooks.Ordinary {
+			if node, ok, err := joinDisplaced(ctx, finalEnv, restEnv, operands, []*topo.Body{before, operand}, rest); err != nil {
+				return nil, 0, true, err
+			} else if ok {
+				if hooks.Partial != nil {
+					*hooks.Partial = true
+				}
+				return node, span, true, nil
+			}
 		}
 		node, ok, err := h.join(ctx, restEnv, rest)
 		if err != nil {

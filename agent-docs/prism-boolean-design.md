@@ -2552,6 +2552,12 @@ states those names. They come from three kinds of body:
   source wall with no face leaves the set to the joins. The group is asked
   before the build (`prismboolean.JoinsAsCircles`).
 
+**Recipe of displaced round prisms.** The operations that need faces without a
+displacement, such as a fillet of an upright edge, refuse this record. The result
+therefore keeps the recipe of the mesh the joins in turn give ("Operations that
+cannot read the record"). `unionmany.PrismChain` sets `Hooks.Partial` where it
+takes this build and leaves the build out under `Hooks.Ordinary`.
+
 ##### A1 from remembered sources
 
 A joined body's section holds trimmed arcs with rounded ends, which A1's gate
@@ -3653,7 +3659,9 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   operation, its operands and its producer (`Body.spare`). An operand with a
   recipe is read as its own mesh, so the chain is the one the mesh path gives
   for every step. A later Boolean, move or copy of such a body keeps a recipe
-  too. No mesh is built then. The operation history cannot serve as the recipe,
+  too, and so does a `Union` of displaced round prisms built at once, whose
+  recipe is the joins in turn. No mesh is built then. The operation history
+  cannot serve as the recipe,
   because a hole or a profile cut records no tool body.
 - **Second run.** A command reads the record. Where the run is `ErrUnsupported`
   and it read a body with a recipe, the command runs once more with each such

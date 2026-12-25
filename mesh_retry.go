@@ -136,6 +136,22 @@ func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Bo
 	}}
 }
 
+// keepChainMesh gives b, the exact record of a Union of operands, the recipe of the mesh that joining them in turn gives.
+func (b *Body) keepChainMesh(ctx context.Context, d *Document, ref producerID, operands []*Body) {
+	b.spare = &cutShape{values: ctx, build: func(ctx context.Context) (*Body, error) {
+		ctx = topo.WithTransientIDs(topo.WithProducer(ctx, ref), documentNode(d))
+		out, _, matched, err := tryPrismUnionChain(ctx, ref, operands, true, nil)
+		if err != nil {
+			return nil, err
+		}
+		if !matched || !boolchain.WarningsMoveNoGeometry(ownNode(out)) {
+			return nil, ErrUnsupported // as keepMesh refuses a shifted result
+		}
+		topo.InheritHeldChecks(ctx, ownNode(out), bodyNodes(operands))
+		return out, nil
+	}}
+}
+
 // keepMeshImage gives out, the image of b that place built, the recipe of the image of b's mesh.
 func (b *Body) keepMeshImage(ctx context.Context, out *Body, ref producerID, place func(context.Context, *Body) (*Body, error)) {
 	out.spare = &cutShape{values: ctx, build: func(ctx context.Context) (*Body, error) {
