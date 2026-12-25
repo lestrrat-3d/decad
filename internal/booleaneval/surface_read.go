@@ -176,10 +176,21 @@ func readNearSurfaces(ctx context.Context, a, b *topo.Body, bmA, bmB *meshbool.B
 	return s, ctx.Err()
 }
 
-// markUnplaced gives bm the marks of body's payload where mesh is its held one.
+// markUnplaced gives bm the marks of body's payload where mesh is its held one, and the reach the body states for them.
+// A vertex of bm that the gap tolerance moved lies that much farther from its true corner.
 func markUnplaced(body *topo.Body, mesh *topo.Mesh, bm *meshbool.BoolMesh) {
-	if fp, ok := body.Payload.(facetedrecord.Payload); ok && slices.Equal(mesh.Vertices, fp.Verts) {
-		bm.Unplaced = fp.UnplacedVertices()
+	fp, ok := body.Payload.(facetedrecord.Payload)
+	if !ok || !slices.Equal(mesh.Vertices, fp.Verts) {
+		return
+	}
+	bm.Unplaced = fp.UnplacedVertices()
+	if reach := fp.UnplacedReaches(); reach != nil && len(bm.Verts) == len(reach) {
+		bm.UnplacedReach = make([]float64, len(reach))
+		for v, far := range reach {
+			if far > 0 {
+				bm.UnplacedReach[v] = proofbound.AbsSumUpper(far, bm.Verts[v].Sub(fp.Verts[v]).Len()*(1+0x1p-40))
+			}
+		}
 	}
 }
 
@@ -313,7 +324,13 @@ func bindUnplaced(ctx context.Context, payload *facetedrecord.Payload, own *mesh
 				return ctx.Err()
 			}
 			if marked {
-				at[bm.Verts[v]] = math.Inf(1)
+				// The crease the corner slides on lies within the operand's reach of the vertex, and so does whatever
+				// this operation leaves of it.
+				far := math.Inf(1)
+				if len(bm.UnplacedReach) == len(bm.Unplaced) && bm.UnplacedReach[v] > 0 {
+					far = bm.UnplacedReach[v]
+				}
+				at[bm.Verts[v]] = max(at[bm.Verts[v]], far)
 			}
 		}
 	}

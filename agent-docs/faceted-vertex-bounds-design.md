@@ -563,8 +563,13 @@ than `witnessRooms` times it.
 it, so it lies no farther from the held corner than the farthest end of those edges plus their radius. The ends are those
 of the proven segments, so a slab's line past a held edge's end counts in full. Where the search came
 to a crease that an earlier corner found, that corner's edges count too, and so on. The search finds this when the Boolean is
-built, at no cost of its own. `Payload.UnplacedReach` carries it to the vertex. A mark taken over from an operand, a search
-that could not follow an edge, and a placed or scaled body state none.
+built, at no cost of its own. `Payload.UnplacedReach` carries it to the vertex. A search that could not follow an edge states none.
+
+A later Boolean keeps the reach of a mark it takes over from an operand (`BoolMesh.UnplacedReach`), plus how far the gap
+tolerance moved the vertex. The reach bounds every point of the creases the corner slides on, not only the corner, so
+whatever the operation leaves of them, and any end it gives them, lies within it. Where the vertex is also a corner of
+the operation's own, the larger reach holds. A placement or a uniform scale carries the reach under its stretch and
+rounding, as it carries the wide bound (`WideBound.Placed`). A rebuilt mesh marks every vertex and states none.
 
 **Areas.** Outside the patches every corner has a proven bound, and the area bound of §4.2 covers the difference. Within a
 patch a corner may slide any way along the crease. The crease stays within `w` of its held line and each rim segment within its

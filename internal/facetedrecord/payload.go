@@ -252,6 +252,26 @@ func (fp Payload) UnplacedVertices() []bool {
 	return fp.Unplaced
 }
 
+// UnplacedReaches is what BindUnplacedReach stated for the marks of this held mesh, or nil.
+func (fp Payload) UnplacedReaches() []float64 {
+	if marks := fp.UnplacedVertices(); marks == nil || len(fp.UnplacedReach) != len(marks) {
+		return nil
+	}
+	return fp.UnplacedReach
+}
+
+// placedReach is reach under a map that stretches a length by at most stretch, whose held vertices are rounded by at
+// most round (topo.WideBound.Placed).
+func placedReach(reach []float64, stretch, round float64) []float64 {
+	out := make([]float64, len(reach))
+	for v, far := range reach {
+		if far > 0 {
+			out[v] = proofbound.AbsSumUpper(proofbound.ProductUpper(far, stretch), round)
+		}
+	}
+	return out
+}
+
 // BindUnplacedReach states how far each marked vertex's true corner lies from it, zero for no statement. It follows
 // BindUnplaced.
 func (fp *Payload) BindUnplacedReach(reach []float64) {

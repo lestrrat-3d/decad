@@ -111,10 +111,12 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.BindLateWide(fp.LateWideBound().Placed(s, mesh.Round))
 	next.BindUnplaced(nil)
 	if marks := fp.UnplacedVertices(); marks != nil {
+		reach := fp.UnplacedReaches()
 		if rebuilt || len(next.Verts) != len(marks) {
-			marks = slices.Repeat([]bool{true}, len(next.Verts))
+			marks, reach = slices.Repeat([]bool{true}, len(next.Verts)), nil
 		}
 		next.BindUnplaced(marks)
+		next.BindUnplacedReach(placedReach(reach, s, mesh.Round))
 	}
 	var slabs []meshbool.FacetSlab
 	if !rebuilt {

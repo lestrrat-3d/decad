@@ -167,7 +167,9 @@ type BoolMesh struct {
 	Along *AlongRead
 	// Unplaced marks the vertices of an operand whose place nothing proves, nil for none.
 	Unplaced []bool
-	patches  []SurfacePatch // what ApplyPatches raised
+	// UnplacedReach bounds, for each marked vertex, how far its true corner lies from it, zero or nil for no statement.
+	UnplacedReach []float64
+	patches       []SurfacePatch // what ApplyPatches raised
 	// Corners is set by the mesh pass on the first operand: how close the two surfaces are where the rim has corners.
 	Corners CornerSurface
 	// Surface, when positive, is how far apart the operand's held and true boundary lie at most, for one whose vertex
