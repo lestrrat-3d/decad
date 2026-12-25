@@ -3904,3 +3904,7 @@
 9	1.00	TestTiltedCutMisses
 9	4.32	TestTurnedSolidRingOfSlotsMesh
 10	0.37	TestTurnedCutMeshLevels
+1	6.83	TestBossesKeepThePlateCapName
+1	1.04	TestTurnedBossesKeepThePlateCapName
+1	0.10	TestBlendsNameOnlyTheRestOfAFace
+1	0.05	TestFilletKeepsUpstreamRoles
