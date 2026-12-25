@@ -18,7 +18,7 @@ import (
 // boundary that lies in a prism tool's own box: the tool's section box over
 // its levels, in the tool's frame. Only there can the two boundaries meet and
 // a rim form. The target's boundary is its held mesh when it holds one, else
-// its own box's faces. Each facet is clipped to the tool's box in the tool's
+// its own box's faces (targetCorners). Each facet is clipped to the tool's box in the tool's
 // coordinates and the clipped points' box measured, so a straight tool that
 // crosses a long diagonal bar reads the short crossing, not the boxes'
 // common part along the bar. It is a chord choice only, read in floats: the
@@ -61,7 +61,7 @@ func clipOverlap(a, b *topo.Body) (ended, through float64, endedOK, throughOK bo
 	var boxTris [][3]r3.Vec
 	triangleCount := len(fp.Tris)
 	if !useFacets {
-		boxTris = boxFaces(a.Bounds.Min, a.Bounds.Max)
+		boxTris = boxFaces(targetCorners(a))
 		triangleCount = len(boxTris)
 	}
 	var within, column pointBox
@@ -200,13 +200,36 @@ func clipAxis(out, poly []r3.Vec, axis int, c float64, keepAbove bool) []r3.Vec 
 	return out
 }
 
-// boxFaces is the twelve triangles of the box lo-hi.
-func boxFaces(lo, hi r3.Vec) [][3]r3.Vec {
-	c := func(i int) r3.Vec { return boxCorner(lo, hi, i) }
+// targetCorners is the corners of a target's own box, in boxCorner's order. A
+// prism is boxed in its own frame: the box along the world's axes of a bar laid
+// diagonally is far larger than the bar, and a tool that passes through the bar
+// could end inside that box and read as a blind one. Any other target takes its
+// bounds.
+func targetCorners(a *topo.Body) [8]r3.Vec {
+	var corners [8]r3.Vec
+	if p, ok := a.Payload.(prismrecord.Payload); ok {
+		if lo, hi, ok := sectionBox(p.Profile.Outer); ok {
+			o, u, v, n := p.Frame.Origin(), p.Frame.U(), p.Frame.V(), p.Frame.N()
+			z0, z1 := min(p.Z0, p.Z1), max(p.Z0, p.Z1)
+			for i := range corners {
+				c := boxCorner(r3.Vec{X: lo[0], Y: lo[1], Z: z0}, r3.Vec{X: hi[0], Y: hi[1], Z: z1}, i)
+				corners[i] = p.Xform.Apply(o.Add(u.Scale(c.X)).Add(v.Scale(c.Y)).Add(n.Scale(c.Z)))
+			}
+			return corners
+		}
+	}
+	for i := range corners {
+		corners[i] = boxCorner(a.Bounds.Min, a.Bounds.Max, i)
+	}
+	return corners
+}
+
+// boxFaces is the twelve triangles of the box with corners c, in boxCorner's order.
+func boxFaces(c [8]r3.Vec) [][3]r3.Vec {
 	quads := [][4]int{{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}}
 	var out [][3]r3.Vec
 	for _, q := range quads {
-		out = append(out, [3]r3.Vec{c(q[0]), c(q[1]), c(q[2])}, [3]r3.Vec{c(q[0]), c(q[2]), c(q[3])})
+		out = append(out, [3]r3.Vec{c[q[0]], c[q[1]], c[q[2]]}, [3]r3.Vec{c[q[0]], c[q[2]], c[q[3]]})
 	}
 	return out
 }
