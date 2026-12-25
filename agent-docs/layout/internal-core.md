@@ -75,5 +75,4 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/facetgroup/` | Faces and edges of a faceted body from per-triangle groups, and their facet area and length. See body-wire design. |
 | `internal/triangulation/` | Hole bridging, ear clipping and edge swaps over `Point2`; indexed triangles and chording refusals. |
 | `internal/topo/` | Node data behind the root topology handles (Vertex to Document, Mesh), links, document liveness, sweep radii; `Payload`, `SimpleProver`, `HeldCheck`, `WideBound`, `TrueWall`, `FaceTruth`, `Env`, `Alloc`; `topotest` allocates bare nodes. See evaluator §3, §8, vertex-bounds §3.2.2. |
-| `internal/cutshape/` | Rules for a body with two shapes: the cell that builds the cut once under a live caller, face matching, the room and area floor of an image, and the passes `Verify` runs. See thread-surface §2, §7. |
 | `internal/topobuild/` | Topology assembly over nodes: faces and their roles, edges, shells, lumps, loft helpers, normals, mesh writes and vertex bounds, and solid and sheet audits. See evaluator §3, §5 and surface §2.2. |
