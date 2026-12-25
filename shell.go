@@ -176,7 +176,7 @@ func (s *shellSettings) config() (modifyoption.ShellConfig, error) {
 // stacked result that reads as neither is ErrUnsupported: SB3, the prism's own
 // S2, where it reads as a prism, and SB10 where it does not, each naming the
 // first face route S does not take (SG3). One exact exception is a pair of
-// nested rectangular slabs, or a round boss on a rectangular plate: removing the
+// nested rectangular slabs, or round bosses of one height on a rectangular plate: removing the
 // boss top or the plate bottom inward builds the plate and boss cavity with
 // rounded root patches (modify-general §3.1a, §3.1c).
 // A coaxial two-level counterbore has a separate inward route (§3.1e).

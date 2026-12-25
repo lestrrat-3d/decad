@@ -156,14 +156,14 @@ func (bc *Band) CapRing() ([]sectionrecord.Point2, []int, float64, float64) {
 }
 
 // OpenRing is the band ring that closes open use ui (u) of planar face fi:
-// the round boss shell's side ring on its ledge's hole, the round pocket
+// a round boss shell's side ring on its hole of the ledge, the round pocket
 // shell's cap ring on its floor, or the polyline a selected band's Place
 // returned in terminal. It returns the polyline, its sagitta and its
 // chord-versus-arc area; ok is false when no band ring closes the use.
 func OpenRing(bp breprecord.Payload, bands []Band, terminal map[int][]int, fi, ui int, u brepgeom.Use) ([]int, float64, float64, bool) {
-	if bp.BossShell != nil && bp.BossShell.Round != nil &&
-		fi == bp.BossShell.LedgeFace && u.Loop == 1 {
-		bc := &bands[len(bp.LoopBands)]
+	if bp.BossShell != nil && len(bp.BossShell.Rounds) != 0 &&
+		fi == bp.BossShell.LedgeFace && u.Loop > 0 {
+		bc := &bands[len(bp.LoopBands)+u.Loop-1]
 		poly := append(slices.Clone(bc.sideV), bc.sideV[0])
 		slices.Reverse(poly) // the ledge walks this hole clockwise
 		return poly, bc.lm.SideSag[0], tessellation.WalkSegmentArea(bc.lm.Walks[0].SegmentWalk, bc.lm.Count[0]), true

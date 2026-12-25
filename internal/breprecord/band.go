@@ -572,11 +572,12 @@ func (bp Payload) LoopBandKeys(embeds []brepgeom.Embed, walk func(sectionrecord.
 	if bp.BossShell != nil {
 		band := bp.BossShell
 		e := embeds[band.LedgeFace]
+		side, caps := band.Rings()
 		for _, ring := range []struct {
-			profile momentinput.Profile
-			z       float64
-		}{{band.SideProfile(), band.LowerZ}, {band.CapProfile(), band.InterfaceZ}} {
-			for _, seg := range ring.profile.Outer.Segments {
+			segments []sectionrecord.CurveSegment
+			z        float64
+		}{{side, band.LowerZ}, {caps, band.InterfaceZ}} {
+			for _, seg := range ring.segments {
 				if err := add(e, seg, ring.z); err != nil {
 					return nil, err
 				}
