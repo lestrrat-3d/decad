@@ -130,8 +130,8 @@ type BoolMesh struct {
 	// within the pre-pass slack of it, must carry a FacetBound no larger than
 	// Gate (agent-docs/faceted-vertex-bounds-design.md §5, RefuseCoarseHeldContact).
 	Gate float64
-	// ThinMove is topo.Mesh.ThinMove of the operand's mesh. The bounds of this one take it in, and the gate leaves it
-	// out: it asks how far the mesh the body holds lies from its surface.
+	// ThinMove is topo.Mesh.ThinMove of the operand's mesh. The gate asks how far the mesh the body holds lies from its
+	// surface, so it leaves this much room (overGate).
 	ThinMove float64
 	// PairChordLimit and ChainAllowance preserve the inputs to the local
 	// chain-depth gate. ChainAllowance is zero unless it raises the gate.

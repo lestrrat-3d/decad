@@ -2134,9 +2134,13 @@ Boolean before the pair is cut.
   over or get too thin. A facet held exactly keeps its corners.
 - **Charges.** The area and the volume between the old facets and the new ones join the
   operand's bounds, as does the distance the surface moved. The occupancy record adds
-  that distance to its drift and its crossing bound (body refine §6). The chain-depth
-  gate asks how far the body's own mesh lies from its surface, so it takes the distance
-  off again (`BoolMesh.ThinMove`): thinning refuses no pair the held mesh passes there.
+  that distance to its drift and its crossing bound (body refine §6).
+- **Refusals.** Thinning changes no verdict of the chain-depth gate. A thinned operand
+  passes only where the gate leaves room for the distance it moved
+  (`BoolMesh.ThinMove`). Otherwise `Verify` runs the gates on the meshes the bodies hold
+  and reports their answer. An operation that refuses a thinned pair evaluates it again
+  on the held meshes, and so do a move by the gap tolerance that needs pieces of a
+  thinned mesh and the trials that compare meshes (`booloperand.WithHeldMesh`).
 - **When.** Only a Boolean that builds a body thins its operands. The operand must be
   faceted, have 1024 facets or more and one plain bound per corner, and lose at least an
   eighth of its facets. The body keeps its own mesh: the thinned one exists for the cut

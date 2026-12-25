@@ -756,7 +756,7 @@ func (p pairMeshes) TessellateOperand(ctx context.Context, b *topo.Body, pairTol
 		return nil, false, err
 	}
 	mesh := &m.n
-	if fp, faceted := b.ReadPayload().(facetedPayload); p.thin && faceted && fp.PlainMesh() {
+	if fp, faceted := b.ReadPayload().(facetedPayload); p.thin && faceted && fp.PlainMesh() && !booloperand.WantsHeldMesh(ctx) {
 		if mesh, err = meshbool.ThinOperand(ctx, proofbound.NewWorkBudget(ctx), mesh); err != nil {
 			return nil, false, err
 		}

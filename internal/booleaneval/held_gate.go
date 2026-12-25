@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 
+	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -36,6 +37,7 @@ type gateAttempt struct {
 	capFace, coneFace *topo.Face
 	shifts            map[int]pieceShift
 	chain             error // the chain-depth gate's refusal, nil when it passed
+	thinned           bool  // an operand mesh was thinned, so a refusal is decided on the held meshes
 }
 
 // attemptContext reads values from the operation and cancellation from the
@@ -73,6 +75,15 @@ func (g gateAttempt) run(ctx context.Context) error {
 		}
 		return err
 	}
+	if g.thinned {
+		if g.chain == nil && attempt(ctx, true) == nil { //nolint:contextcheck // ctx joins the operation's values to the verification
+			return nil
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return g.runHeld(booloperand.WithHeldMesh(ctx), attempt) //nolint:contextcheck // ctx joins the operation's values to the verification
+	}
 	if err := attempt(ctx, true); err != nil || g.chain == nil { //nolint:contextcheck // ctx joins the operation's values to the verification
 		return err
 	}
@@ -81,6 +92,18 @@ func (g gateAttempt) run(ctx context.Context) error {
 		return attempt(trial, false) //nolint:contextcheck // trial derives from ctx
 	}
 	return g.chain
+}
+
+// runHeld answers on the meshes the bodies hold what thinned ones could not. A
+// chain-depth refusal of a thinned mesh stands only when the held meshes state it.
+func (g gateAttempt) runHeld(ctx context.Context, attempt func(context.Context, bool) error) error {
+	err := attempt(ctx, g.chain == nil)
+	if _, coarse := errors.AsType[*meshbool.CoarseHeldContactError](err); coarse && g.chain != nil {
+		if trial := coarseTrial(ctx, g.op, g.a, g.b); trial != nil {
+			return attempt(trial, false)
+		}
+	}
+	return err
 }
 
 // coarseTrial returns the context of the attempt that answers a chain-depth
