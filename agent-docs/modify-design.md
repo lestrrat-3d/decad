@@ -7211,6 +7211,49 @@ bound:
    `RatSqrtUp`. No tolerance enters. A cell that fails the precondition is
    charged the twist bound; a near-planar residual never admits anything.
 
+**Height filter.** Only a patch's largest charge is published, so a cell whose
+charge is at most the running maximum `M` needs no exact reading.
+`proof.CellHeightAtMost(M, …)` proves in floats that the height bound is stated
+and at most `M`; the charge is the smaller of the two bounds, so it is at most
+`M` too. A cell it cannot prove takes the exact readings, so the published
+maximum is the same number with or without the filter. Let `ε = 2⁻⁵³`:
+
+- The edges `e = vHi − vLo`, `f = wHi − wLo`, `p = wLo − vLo`,
+  `q = wHi − vHi` and `m = wHi − vLo` must be exact floats, each component
+  zero or in `[2⁻²⁰⁰, 2²⁰⁰]` (`exactDifference`); otherwise the filter answers
+  false. `2⁻⁴⁰⁰ ≤ M ≤ 2⁴⁰⁰` is required. Every nonzero product below is then at least
+  `2⁻⁹⁰⁶`, so none underflows, and none overflows: `S⁴ ≤ 2⁸⁰⁰` for `S` the
+  largest component magnitude of the five edges.
+- A cross product component is two products and one subtraction, each product
+  at most `S²`. Its error is at most `5εS²` and its float at most `2.01S²`.
+- A turn `n·c`, with `n = e × p` and `c` one of `e × q`, `f × q`, `f × p`, is
+  read as a float dot product of two such vectors. The two vectors' errors add
+  at most `3·(2.01·5 + 2·5)·εS⁴ < 61εS⁴` and the dot product's own rounding at
+  most `3.01ε·3·2.01²·S⁴ < 37εS⁴`. The sum is below `2⁻⁴⁶S⁴`. The filter asks
+  for more than `2⁻⁴⁵S⁴`, so each exact turn is positive, `n ≠ 0`, and the
+  precondition holds.
+- The float normal differs from `n` by at most `√3·5εS² < 9εS²`, and the
+  rounding of its length is at most `4ε·3.5S² = 14εS²`. The length less
+  `2⁻⁴⁸S² = 32εS²` is therefore below `|n|`.
+- `t = n·m = det[e, p, m]` is the exact sum of 24 floats.
+  `orientSignSum2`'s bound gives `|res − t| ≤ ε|t| + G` with `G = 2⁻⁹⁶·mag`,
+  so `|t| ≤ (|res| + G)/(1 − ε)`.
+- The filter answers true when `|res| + G ≤ M·N·(1 − 2⁻⁴⁰)` for `N` that lower
+  length, a product below `2⁸⁰³`. The factor covers the `ε` of the float sum
+  `|res| + G`, of the two products on the right and of `1/(1 − ε)`, so
+  `|H| ≤ M·(1 − 2⁻⁴¹)`.
+- The exact reading publishes `RatSqrtUp(H²)`, not `|H|`. Its seed is the root
+  of a 64-bit quotient, rounded to a float at most three times, and it steps up
+  one float at a time only while the square is below `H²`, so it ends at or
+  below the larger of its seed and the least float at or above `|H|`. For
+  `|H| ≥ 2⁻¹⁰²²` the seed lies within a few floats of `|H|`, so the eight steps
+  the walk allows suffice, and the answer is at most `|H|·(1 + 2⁻⁵⁰) ≤ M`. For
+  a smaller `|H|` the seed's own error is at most `2ε|H|`, under one subnormal
+  spacing `2⁻¹⁰⁷⁴`, and scaling it back adds at most half a spacing. The seed
+  lies within two spacings of `|H|`, two steps settle it, and the answer is at
+  most `|H| + 2·2⁻¹⁰⁷⁴ < 2⁻⁴⁰⁰ ≤ M`. So the published height bound is at most
+  `M`.
+
 Every ordinary cell of a fillet band is a planar trapezoid at the ideal
 corners: on a straight walk ring `k`'s chord runs along the walk's offset
 line, on a circular walk between two azimuths at radius `ρ_k`, and on a

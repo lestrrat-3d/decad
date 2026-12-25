@@ -307,8 +307,13 @@ func (fr *Rings) Emit(in Input, mesh *topo.Mesh,
 // (proofbound.CellHeightOffsetUpper; agent-docs/modify-design.md Part L §7.1).
 // Both bound the same distance, so their minimum does. A cell whose |T|/4 is
 // at most floor, the patch's running maximum, cannot raise that maximum, and
-// skips the exact height reading.
+// skips the exact height reading. A cell whose height bound is proven at most
+// floor in floats (proof.CellHeightAtMost) cannot raise it either: it answers
+// floor and skips both exact readings.
 func cellOffsetUpper(floor float64, vLo, vHi, wLo, wHi r3.Vec) float64 {
+	if proofarith.CellHeightAtMost(floor, vLo, vHi, wHi, wLo) {
+		return floor
+	}
 	twist := proofbound.CellTwistOffsetUpper(vLo, vHi, wLo, wHi)
 	if !(twist > floor) {
 		return twist

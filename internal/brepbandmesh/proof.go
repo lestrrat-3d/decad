@@ -30,7 +30,7 @@ func Motion(ctx context.Context, bands []Band, store, round []float64) ([]float6
 		for _, vi := range bc.sideV {
 			motion[vi] = math.Max(motion[vi], proofbound.AbsSumUpper(store[vi], bc.sideDelta))
 		}
-		if err := capblend.CapMotion(budget, bc.cbp, &bc.lm); err != nil {
+		if err := capblend.CapMotion(ctx, budget, bc.cbp, &bc.lm); err != nil {
 			return nil, err
 		}
 		if bc.fillet != nil {
