@@ -26,6 +26,9 @@ import (
 type Payload struct {
 	revolveseat.Inset
 	Names map[string]Names
+	// built holds the bodies of the first Voids as an earlier Build made them, for a later Build to copy. Nothing writes to
+	// them again.
+	built []*topo.Body
 }
 
 // Names are one face's provenance.
@@ -44,7 +47,7 @@ func (p Payload) Transform() r3.Transform { return p.Prism.Xform }
 // Placed rebuilds the body under a rigid placement. The admission's facts are about the parts beside each other in
 // their common coordinates, which the placement carries over unchanged.
 func (p Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
-	p.Prism.Xform, p.Voids = composed, slices.Clone(p.Voids)
+	p.Prism.Xform, p.Voids, p.built = composed, slices.Clone(p.Voids), nil
 	for i := range p.Voids {
 		p.Voids[i].Turned.Xform, p.Voids[i].Tool.Xform = composed, composed
 	}
@@ -57,7 +60,7 @@ type Hole struct {
 	Discs [2]*topo.Face
 }
 
-// Parts builds the prism and each hole's body under one producer.
+// Parts returns the prism and each hole's body, which other bodies share: a caller only reads the holes.
 func (p Payload) Parts(ctx context.Context, env topo.Env) (*topo.Body, []Hole, error) {
 	prism, err := prismrecord.Build(ctx, env, p.Prism, freeform.NewFreeformWork())
 	if err != nil {
@@ -68,7 +71,9 @@ func (p Payload) Parts(ctx context.Context, env topo.Env) (*topo.Body, []Hole, e
 	}
 	holes := make([]Hole, len(p.Voids))
 	for i, v := range p.Voids {
-		if holes[i].Body, err = revolveplan.Build(ctx, env, v.Turned, freeform.NewFreeformWork()); err != nil {
+		if i < len(p.built) {
+			holes[i].Body = p.built[i]
+		} else if holes[i].Body, err = revolveplan.Build(ctx, env, v.Turned, freeform.NewFreeformWork()); err != nil {
 			return nil, nil, err
 		}
 		faces := topobuild.FacesByRole(holes[i].Body)
@@ -92,6 +97,11 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	body, holes, err := p.Parts(ctx, env)
 	if err != nil {
 		return nil, err
+	}
+	p.built = make([]*topo.Body, len(holes))
+	for i, h := range holes {
+		p.built[i] = h.Body
+		holes[i] = h.copied(env.Alloc)
 	}
 	faces, sewn := topobuild.FacesByRole(body), make(map[*topo.Edge]struct{})
 	shell := body.Lumps[0].Shells[0]
@@ -136,7 +146,8 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 			stitchrecord.ReverseFaceOrientation(face)
 			face.Body = body
 			// The faces carry the operands' names alone, as a faceted Boolean's do, so either shape of the result has the same.
-			face.Origins = slices.DeleteFunc(slices.Clone(face.Origins), func(r provenance.Ref) bool { return r.Producer == env.Ref })
+			face.Origins = slices.DeleteFunc(slices.Clone(face.Origins),
+				func(r provenance.Ref) bool { return r.Producer == h.Body.Origin.Producer })
 			shell.Faces = append(shell.Faces, face)
 		}
 	}

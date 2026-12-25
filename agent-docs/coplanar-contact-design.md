@@ -1687,7 +1687,8 @@ takes its names from the wall whose segment it is.
 
 **Two shapes.** The body keeps the ordinary Boolean result as its second shape (`agent-docs/thread-surface-design.md` §2),
 built when an operation first reads it. `Cut`, `Hole` and the profile cuts first try the record itself (`cutTurned`), so a
-row of holes never builds that shape. Every other operation reads it and does what it does without the record. A build under
+row of holes never builds that shape. The record keeps the body of each hole, which the next cut copies, so a cut builds its
+own hole alone. A placement builds them all anew. Every other operation reads it and does what it does without the record. A build under
 private identities takes no record.
 
 **Section.** `Body.Section` answers from the operation's two operands, as for a mesh Boolean result

@@ -704,3 +704,4 @@
 9	0.30	TestInsetDeclinesTiltedCut
 9	0.30	TestTiltedCutDeclinesBeforeMeshing
 9	0.30	TestTiltedCutHoldsItsAreaError
+11	0.50	TestCountersinkChainCopiesItsHoles
