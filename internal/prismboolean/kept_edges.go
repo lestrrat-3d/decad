@@ -24,9 +24,9 @@ import (
 // the build the ends to hold, and keepsRoundEdges reads the result.
 
 // keptCorners lists the ends of the round edges of every operand that remembers
-// its sources, in the plane coordinates of frame. ok is false where one of them
+// its sources, in the plane coordinates of frame under xform. ok is false where one of them
 // is no float there.
-func keptCorners(budget *proofbound.WorkBudget, operands []*topo.Body, frame r3.Frame) (out []stackedunion.Corner, ok bool, err error) {
+func keptCorners(budget *proofbound.WorkBudget, operands []*topo.Body, frame r3.Frame, xform r3.Transform) (out []stackedunion.Corner, ok bool, err error) {
 	read := func(region momentinput.Profile, change frameChange) (bool, error) {
 		for _, loop := range append([]momentinput.LoopRecord{region.Outer}, region.Holes...) {
 			walks := make([]survey2d.SegmentWalk, len(loop.Segments))
@@ -91,7 +91,7 @@ func keptCorners(budget *proofbound.WorkBudget, operands []*topo.Body, frame r3.
 		if err := budget.Step(); err != nil {
 			return nil, false, err
 		}
-		change, stated := frameInto(frame, own, operand.Payload.Transform())
+		change, stated := movedInto(frame, own, xform, operand.Payload.Transform())
 		if !stated {
 			return nil, false, nil
 		}

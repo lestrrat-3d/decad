@@ -20,7 +20,7 @@ import (
 // statement in the other frame.
 
 // frameChange is the exact map of a plane's records into a parallel plane whose
-// axes are the first one's up to order and sign. Its offset need not be a float:
+// axes are the first one's up to order and sign, each under its own placement. Its offset need not be a float:
 // only the image of each record must be one.
 type frameChange struct {
 	same bool
@@ -41,6 +41,14 @@ func placedInto(into, from prismplacement.Operand) (frameChange, bool) {
 	}
 	m, ok := prismplacement.AxisMapOf(into, from)
 	return frameChange{AxisMap: m}, ok
+}
+
+// movedInto is placedInto from frame from under own to frame ref under xform. A placement
+// that mirrors one frame against the other has none, since a loop's walk would
+// turn round without the sweep.
+func movedInto(ref, from r3.Frame, xform, own r3.Transform) (frameChange, bool) {
+	c, ok := placedInto(prismplacement.Operand{Frame: ref, Xform: xform}, prismplacement.Operand{Frame: from, Xform: own})
+	return c, ok && (c.same || c.mirrors() == c.Flip)
 }
 
 // exactFloatSum is at plus each term, and whether the sum is a float exactly.
@@ -198,10 +206,12 @@ func (c frameChange) through(budget *proofbound.WorkBudget, in stackedrecord.Sla
 	return stackedrecord.Slab{Regions: []momentinput.Profile{{Outer: loop}}, Z0: math.Floor(low) - 1, Z1: math.Ceil(high) + 1}, true, nil
 }
 
-// frameChanges holds the change into frame ref from every frame met so far.
+// frameChanges holds the change into frame ref under xform from every frame met
+// so far under own.
 type frameChanges struct {
 	ref   r3.Frame
 	xform r3.Transform
+	own   r3.Transform
 	known map[r3.Frame]statedChange
 }
 
@@ -212,7 +222,7 @@ type statedChange struct {
 
 // from is the change from frame own, worked out once for one step.
 func (c *frameChanges) from(budget *proofbound.WorkBudget, own r3.Frame) (statedChange, error) {
-	if own == c.ref {
+	if own == c.ref && c.own == c.xform {
 		return statedChange{same: true, ok: true}, nil
 	}
 	if have, ok := c.known[own]; ok {
@@ -222,7 +232,7 @@ func (c *frameChanges) from(budget *proofbound.WorkBudget, own r3.Frame) (stated
 		return statedChange{}, err
 	}
 	var out statedChange
-	out.frameChange, out.ok = frameInto(c.ref, own, c.xform)
+	out.frameChange, out.ok = movedInto(c.ref, own, c.xform, c.own)
 	if c.known == nil {
 		c.known = map[r3.Frame]statedChange{}
 	}

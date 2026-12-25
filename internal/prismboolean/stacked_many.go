@@ -122,7 +122,9 @@ func circleGroup(operands []*topo.Body) (topo.Payload, bool) {
 
 // setRule says which sets of operands one stacked build takes.
 type setRule struct {
-	joinedOnly bool // only a set with a body that remembers its curved source prisms
+	// joinedOnly takes only a set with a body that remembers its curved source
+	// prisms, on parallel planes too, displaced round prisms among them.
+	joinedOnly bool
 	// pastCap takes only a set past one scene's cap at some level, and there
 	// also what StackedUnionPastCap names.
 	pastCap bool
@@ -204,10 +206,13 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	if err := budget.Err(); err != nil {
 		return nil, false, err
 	}
-	from, err := gatherSources(budget, operands, mark, rule.pastCap || rule.displaced, rule.displaced)
+	from, err := gatherSources(budget, operands, mark, rule.pastCap || rule.displaced || rule.joinedOnly, rule.displaced || rule.joinedOnly)
 	sources, xform, remembered := from.all, from.xform, from.remembered
 	if err != nil || sources == nil || sources.count < 3 && !sources.sector || rule.joinedOnly && (!remembered || !sources.curved) {
 		return nil, false, err
+	}
+	if sources.moved && !rule.displaced && !rule.joinedOnly {
+		return nil, false, nil // the caller keeps no recipe for the operations that refuse a displaced record
 	}
 	all, ok, err := from.list(budget)
 	if err != nil || !ok {
@@ -289,7 +294,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 			return all.holds(func(prism int) bool { return covers[k][prism] && in(of[prism]) })
 		}
 	}
-	corners, ok, err := keptCorners(budget, operands, sources.frame)
+	corners, ok, err := keptCorners(budget, operands, sources.frame, xform)
 	if err != nil || !ok {
 		return nil, false, err
 	}

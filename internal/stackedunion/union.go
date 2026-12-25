@@ -59,8 +59,8 @@ func OperandFromPayload(payload topo.Payload) (Operand, bool) {
 		return Operand{Proxy: p.OuterPrism(), Slabs: p.Slabs}, true
 	case brepPayload:
 		// An A1 result keeps the slabs it was built from; a class-B result
-		// keeps none and is no operand here.
-		if p.Stack == nil || len(p.Stack.Slabs) == 0 {
+		// keeps none, or marks them Joined, and is no operand here.
+		if p.Stack == nil || p.Stack.Joined || len(p.Stack.Slabs) == 0 {
 			return Operand{}, false
 		}
 		first, last := p.Stack.Slabs[0], p.Stack.Slabs[len(p.Stack.Slabs)-1]

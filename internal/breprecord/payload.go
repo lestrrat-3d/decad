@@ -380,6 +380,10 @@ type Stack struct {
 	// ExactCircles reports that every circle and arc of Slabs lies on the
 	// circle of the wall it denotes: Delta displaces their ends alone.
 	ExactCircles bool
+	// Joined marks slabs that a later one-face Union added a region to
+	// (prismboolean.KeepStack). They are no A1 operand: such a body joins the next one
+	// through that route again, or from its remembered sources.
+	Joined bool
 }
 
 // CutOperands are the exact prism records whose regularized Cut an eligible
@@ -393,7 +397,7 @@ type CutOperands struct {
 // Payload is the evaluator's record of an analytically trimmed body. Every
 // face frame is stated in the payload's unplaced coordinates and xform places
 // the whole body, as every payload does. stack is nil for every record but
-// an A1 result's. loopBands holds a route L chamfer's or fillet's bands
+// an A1 result's and a one-face Union's of one. loopBands holds a route L chamfer's or fillet's bands
 // (agent-docs/modify-design.md Part G §4.2 step 5, agent-docs/modify-design.md Part L §4):
 // each band's patches are faces of the body and no face of the record, and
 // the body build attaches them (band.go, fillet.go). It
