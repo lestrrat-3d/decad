@@ -196,7 +196,6 @@ Internal packages for arithmetic, records, geometry and mesh construction.
 
 
 Internal packages:
-- `alledgechamfermesh/`: Builds the all-edge Chamfer mesh
 - `boundaryaudit/`: Solid and sheet boundary audits
 - `boundarywalk/`: Bounded walks
 - `brepbandmesh/`: Meshes a brep body

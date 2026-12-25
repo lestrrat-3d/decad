@@ -632,7 +632,6 @@
 14	0.01	TestStitchPlacedJoinedCorners
 14	2.10	TestTangentCapExtensionOnRealChain
 14	0.01	TestThickenRibbonWalkClassRefusals
-14	1.70	TestTryAllEdgeChamferGates
 14	0.01	TestUnionFoldJournalCancelWhileQueryHoldsView
 14	5.70	TestUnionSeatedRevolve
 14	0.20	TestUnionSeparatedByGapSkipsRetainedSideProof

@@ -4318,95 +4318,19 @@ selected edges to route E's preparation and builds the body.
 setback, and supplies its bounded area and exact mass integrals to
 `internal/breprecord/partial.go`.
 
-#### 4.3b Simultaneous outer-edge chamfer of a box
+#### 4.3b All twelve edges of a box
 
-The symmetric `Chamfer` of all twelve straight outer edges of an exact
-axis-aligned box has one bounded construction, with any number of circular
-bores through the box along one box axis, or with none
-(`breprecord.TryAllEdgeChamfer`). The receiver is a straight prism with a
-rectangular section whose holes are whole circles, or a record with no loop
-bands. It MUST read as six zero-bound axis-aligned planes whose corners are
-the box's eight corners, and one inward cylinder per bore whose two rims are
-exact whole circles, each an inner loop of one of the two box planes across
-the bore axis. P1, the box with one through-y bore, and the bare box are two
-cases of it. The selected set is the twelve outer box edges.
-
-Every bore MUST lie strictly inside the two inset faces it pierces, so no
-bore meets a bevel; one that does not refuses "the bore reaches the all-edge
-chamfer". The setback and every resulting polygon corner and bore seam must
-equal their rational coordinate expressions as `float64` values. Thus
-`d = 1` and `d = 0.5` build on P1, while `d = 0.1` refuses rather than
-publishing rounded corners as exact. The bores stay pairwise apart because
-the receiver's own section holds them so.
+The symmetric `Chamfer` of all twelve outer edges of a box is §4.3d's record
+with no other edge selected. P1, the box with one through-y bore, a plate of
+many holes and the bare box are cases of it.
 
 **Corner shape.** Six inset box planes and twelve six-sided bevel planes meet
 at eight shared three-plane corners, each halfway along every setback from
 the box corner. The body is the box cut by the twelve bevel half spaces and
-by nothing else, so no face appears that the request did not name, the
-volume has the closed form below, and a box with holes gets the corner of
-the bare box. Chamfering the lateral edges first and the cap loops second
-would put a fourth bevel on each slanted wall and a different volume, so the
-record builds all twelve cuts at once.
-
-Each bore wall and its two circular rim edges remain unchanged. The result
-has eighteen planes and one cylinder per bore, and two incident faces at
-every edge. Bounded scalar operations hold each face area, edge length,
-volume, and centroid. If box side lengths are `Lx`, `Ly`, and `Lz`, setback
-is `d`, and bore `i` has radius `rᵢ` over the side length `L` along the bore
-axis, the volume is `Lx Ly Lz − Σ πrᵢ² L − 2d²(Lx + Ly + Lz) + 6d³`.
-The twelve wedges are symmetric about the three box midplanes, so the
-chamfered box without bores has its centroid at the box midpoint `m`. The
-body's centroid is `m − (Σ πrᵢ² L (cᵢ − m)) / V` along the two axes across
-the bores, with `cᵢ` the bore's centre and `V` the volume, and `m` along the
-bore axis. A bore centred on a midplane has a zero arm there, so a box whose
-bores all sit on both midplanes keeps the midpoint exactly.
-
-The mesh uses the analytic polygon vertices directly, and for each bore one
-set of chord stations on both rims and the cylinder. `VerifyAll` audits the
-closed, positive, crossing-free mesh and bounds occupied-volume difference
-by each bore's chord slivers times its length plus the station-position
-allowance.
-
-**Crossing proof.** `alledgechamfermesh.piercedFaceEmbedded` proves a bored
-mesh crossing-free on its two pierced faces. On each it reads the mesh's own held
-rim stations and inset outline, not the ideal circles, and asks three things:
-
-- the loops are clear of each other (`tessellation.SectionLoopClearance`);
-- each loop is simple (`tessellation.SectionWalkClearance`);
-- every triangle of the face faces outward, by an exact sign.
-
-They leave no crossing, given the closed-mesh audit that ran before:
-
-- *Pierced faces.* The triangles cover each point as often as the boundary
-  loops wind about it. All triangles face one way, so no count is negative:
-  no rim lies outside the outline or inside another rim, where the count would
-  be −1. Every other point counts 0 or 1, so the triangles do not overlap.
-- *Other planes.* Each is a strictly convex polygon with exact corners, and
-  every closed triangulation of such a polygon's corners is free of overlap.
-- *Bore walls.* Both rims hold the same two cross coordinates at each station,
-  so a wall is a simple polygon swept straight along the bore axis, and two
-  walls stand on polygons that are apart.
-- *Walls against planes.* The body without its bores is convex, and each rim
-  lies strictly inside its inset face. A segment between two such points, one
-  on each of two opposite faces, lies in the body's interior except at its
-  ends. Hence a chorded bore stays inside the convex body between its two rims
-  and meets no bevel and no other plane.
-
-Where one of the three is not shown, such as rims closer than the section's
-rounding floor, `loftmesh.LoftCrossingAudit` decides on the whole mesh and
-words any refusal. The section proof itself refuses nothing.
-
-`Verify` reads the body's diameter from its vertices, which are
-exact (`agent-docs/verification-design.md` §3).
-`Transform` and `Copy` re-evaluate the same record under a signed-axis
-isometry, which may turn any box axis onto any other; the bores turn with
-the box. The placed box endpoints and bore centres must equal their rational
-images under the transform's exact signed basis and recorded translation;
-the corner gate above then runs on the placed record. Each face keeps its
-source role under the axis and side mapping. The analytic readings are
-recomputed from the placed coordinates, and tessellation uses those same
-coordinates. A rounded coordinate or an oblique transform returns
-`ErrUnsupported` without changing the document.
+by nothing else, so no face appears that the request did not name, and a box
+with holes gets the corner of the bare box. Chamfering the lateral edges first
+and the cap loops second would put a fourth bevel on each slanted wall and a
+different volume, so the record builds all twelve cuts at once.
 
 #### 4.3c One rounded cap edge on a cross-drilled plate
 
@@ -4498,8 +4422,8 @@ Reach SX6, SX7, SX12, SX13, SX14 and SX15 keep their meanings per band, and
 base S6/S7/S8/S9 per rewritten face.
 
 Gate order for a brep or stacked `Chamfer`: after modify §4's stage 1,
-§4.3b tries the exact all-edge box, and §4.3d a selection that holds a box's
-twelve outer edges among others. Other selections then reach SX10,
+§4.3d tries a selection that holds a box's twelve outer edges, alone or among
+others. Other selections then reach SX10,
 SB2, SB1 and route P (brep-modify §6's stages 2a–2b):
 
 | Stage | Gates |
@@ -4528,9 +4452,8 @@ and returns the original SL1 when the selection is no network.
 | **BG2** | route L chamfer | `brepPayload` with `loopBands`, `stack` nil | the rewritten record's faces plus the band patches | `face(k)` / `wall(k)`; each patch `chamferLoop(f,l,p)` for face `f`, loop `l`, patch `p` in its band's own order |
 | **BG3** | rectangular-boss shell (§3.1a) | `brepPayload` with `bossShell`, `stack` nil | ordinary faces plus four cylinder patches and four ellipse seams; the closed arm groups the cavity as one void shell | `face(k)` / `wall(k)`; the patches carry `filletLoop` roles |
 | **BG4** | circular-boss shell (§3.1c) | `brepPayload` with `bossShell`, `stack` nil | ordinary faces plus one whole-turn torus patch for each boss | `face(k)` / `wall(k)`; the patch carries a `filletLoop` role |
-| **BG5** | box all-edge chamfer (§4.3b) | `allEdgeChamferPayload` (`breprecord.AllEdgeChamferPayload`) | six inset box planes, twelve bevel planes, one cylinder per bore | `face(k)` / `chamfer(axis,side,side)` / `wall(6+i)` |
 | **BG6** | coaxial counterbore shell (§3.1e) | `brepPayload` with `pocketShell`, `stack` nil | retained source faces, two cavity linings and floors, two opening rims, one whole-turn torus patch | `face(k)` / `wall(k)`; the patch carries a `filletLoop` role |
-| **BG7** | box outer-edge chamfer with other edges (§4.3d) | `brepPayload` with `boxBevel`, and `loopBands` for the other loops | the rewritten record's faces, the band patches and twelve bevels | `face(k)` / `wall(k)`; each bevel `chamfer(axis,side,side)` |
+| **BG7** | box outer-edge chamfer, alone or with other edges (§4.3b, §4.3d) | `brepPayload` with `boxBevel`, and `loopBands` for the other loops | the rewritten record's faces, the band patches and twelve bevels | `face(k)` / `wall(k)`; each bevel `chamfer(axis,side,side)` |
 
 A BG1 result is an ordinary brep: general-boolean §4.5 reads it unchanged.
 A BG2 result is a brep whose body carries extra faces, and each consumer
@@ -4553,7 +4476,6 @@ below reads the bands where the plain brep reader would miss them:
 
 BG3's and BG4's consumer rules are stated in §3.1a and §3.1c.
 BG6 reads §3.1b's downstream gates and §3.1e's proof.
-BG5's measurement, tessellation, and placement rules are stated in §4.3b.
 BG7 reads as BG2 with §4.3d's rules for its bevels.
 Other record-based consumers keep their existing payload gates.
 
