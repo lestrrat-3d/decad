@@ -13,6 +13,16 @@ import (
 // maxSlidCorners is the most slid corners FacetSlabs reads: it compares each with every other.
 const maxSlidCorners = 512
 
+// maxRimFacets is the most long facets at the new rim that FacetSlabs reads. Each reading searches the operand's facets
+// near the facet, about 40 µs, so 512 of them cost at most about 20 ms. In a measured chain of 27 joins along one curved
+// wall a join had about 230 long facets and took about 250 ms. A result with more is left at its vertex bounds.
+const maxRimFacets = 512
+
+// longRimFacet is how many times the largest bound of its corners a facet at the rim must be long for FacetSlabs to read
+// it. A pierce uses the slab only far from the rim's vertices, which a shorter facet has no room for: of the 2261 slabs
+// that the pierces of that chain used, 2255 were on facets at least 128 times as long.
+const longRimFacet = 128
+
 const (
 	// minFloatNormal is the least length of a facet's cross product whose float components offPlane reads: a shorter one
 	// may have lost digits to underflow.
@@ -61,19 +71,29 @@ func planeTurn(tri [3]r3.Vec, round float64) float64 {
 
 // FacetSlabs returns, for each facet of a result of bm and other, how far its true piece lies at most from its own plane,
 // or nil where no facet gains over its vertex bounds. A corner that slid along the rim stays on the true surface of each
-// of its faces, so it leaves the plane of a facet by far less than it moved
+// of its faces, so it leaves the plane of a facet by far less than it moved. A vertex of the rim does the same: its bound
+// says how far along the face the true rim may lie, and the face itself stays where the operand's facets hold it
 // (agent-docs/faceted-vertex-bounds-design.md §3.2.4). ctx only ends the reads.
 func (bm *BoolMesh) FacetSlabs(ctx context.Context, other *BoolMesh, out *StitchedMesh) ([]FacetSlab, error) {
-	if len(bm.Corners.Slid) == 0 || bm.DecidedBound != nil || other.DecidedBound != nil {
+	if bm.DecidedBound != nil || other.DecidedBound != nil {
 		return nil, nil
 	}
 	free := func(int) error { return nil }
 	pair := [2]*cornerMesh{{ctx: ctx, bm: bm, charge: free}, {ctx: ctx, bm: other, charge: free}}
-	side := map[int]int{}
+	side, facet := map[int]int{}, map[int]int{}
 	for k, m := range pair {
-		for _, src := range m.bm.Src {
-			side[src] = k
+		for i, src := range m.bm.Src {
+			side[src], facet[src] = k, i
 		}
+	}
+	read := map[int]bool{}
+	exact := func(src int) bool {
+		held, seen := read[src]
+		if i, known := facet[src]; known && !seen {
+			held = pair[side[src]].bm.exactSlab(i)
+			read[src] = held
+		}
+		return held
 	}
 	faceOf := func(t int) (int, [2]int, bool) {
 		k, known := side[out.Src[t]]
@@ -83,7 +103,11 @@ func (bm *BoolMesh) FacetSlabs(ctx context.Context, other *BoolMesh, out *Stitch
 		return k, [2]int{k, pair[k].bm.faceOf(out.Src[t])}, true
 	}
 	reach, err := slideReaches(ctx, pair, bm.Corners.Slid, out, faceOf)
-	if err != nil || len(reach) == 0 {
+	if err != nil {
+		return nil, err
+	}
+	long, err := longRimFacets(ctx, pair, out, exact)
+	if err != nil || len(reach) == 0 && len(long) == 0 {
 		return nil, err
 	}
 	slabs, gains := make([]FacetSlab, len(out.Tris)), false
@@ -93,21 +117,26 @@ func (bm *BoolMesh) FacetSlabs(ctx context.Context, other *BoolMesh, out *Stitch
 				return nil, err
 			}
 		}
+		// kept is the bound that stays: outside the long facets at the rim, that of a corner that did not slide.
 		full, kept, wide := 0.0, 0.0, 0.0
 		for _, v := range tri {
-			full = max(full, out.VertexBound[v])
+			at := out.VertexBound[v]
+			full = max(full, at)
 			if r, ok := reach[v]; ok {
 				wide = max(wide, r)
-			} else {
-				kept = max(kept, out.VertexBound[v])
+			} else if !long[t] {
+				kept = max(kept, at)
 			}
 		}
 		slabs[t] = FacetSlab{Half: full, Reach: max(full, wide)}
-		k, face, known := faceOf(t)
-		if !known || kept >= full {
+		if kept >= full {
 			continue
 		}
-		off := pair[k].offPlane(face[1], [3]r3.Vec{out.Verts[tri[0]], out.Verts[tri[1]], out.Verts[tri[2]]}, slabs[t].Reach, out.Move)
+		k, face, known := faceOf(t)
+		if !known {
+			continue
+		}
+		off := pair[k].offPlane(face[1], [3]r3.Vec{out.Verts[tri[0]], out.Verts[tri[1]], out.Verts[tri[2]]}, slabs[t].Reach, out.Move, full)
 		slabs[t].Half = min(full, max(kept, off))
 		gains = gains || slabs[t].Half < full
 	}
@@ -115,6 +144,54 @@ func (bm *BoolMesh) FacetSlabs(ctx context.Context, other *BoolMesh, out *Stitch
 		return nil, ctx.Err()
 	}
 	return slabs, ctx.Err()
+}
+
+// longRimFacets lists the facets of out that have a vertex on the new rim and are long against the largest bound of their
+// corners. A vertex is on the rim where no operand holds it with the bound it has. It lists none where there are more than
+// maxRimFacets. A facet whose source face is exact is left out: Slab reads its plane or cylinder when it is asked.
+func longRimFacets(ctx context.Context, pair [2]*cornerMesh, out *StitchedMesh, exact func(src int) bool) (map[int]bool, error) {
+	var long []int
+	own := map[r3.Vec]float64{}
+	for t, tri := range out.Tris {
+		if t%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		a, b, c := out.VertexBound[tri[0]], out.VertexBound[tri[1]], out.VertexBound[tri[2]]
+		full := max(a, b, c)
+		if min(a, b, c) >= full {
+			continue
+		}
+		p, q, r := out.Verts[tri[0]], out.Verts[tri[1]], out.Verts[tri[2]]
+		if !(max(q.Sub(p).Len(), r.Sub(p).Len(), r.Sub(q).Len()) >= longRimFacet*full) || exact(out.Src[t]) {
+			continue
+		}
+		long = append(long, t)
+		own[p], own[q], own[r] = math.Inf(1), math.Inf(1), math.Inf(1)
+	}
+	if len(long) == 0 {
+		return nil, ctx.Err()
+	}
+	for _, m := range pair {
+		for v, p := range m.bm.Verts {
+			if at, ok := own[p]; ok {
+				own[p] = min(at, m.bm.VertexBound[v])
+			}
+		}
+	}
+	rim := map[int]bool{}
+	for _, t := range long {
+		for _, v := range out.Tris[t] {
+			if own[out.Verts[v]] != out.VertexBound[v] {
+				rim[t] = true
+			}
+		}
+		if len(rim) > maxRimFacets {
+			return nil, ctx.Err()
+		}
+	}
+	return rim, ctx.Err()
 }
 
 // slideReaches gives, for each vertex of out that slid along the rim, how far from it the true corner of each of its faces
@@ -237,8 +314,8 @@ func (bm *BoolMesh) rimSlab(i int) float64 {
 //
 // Both planes and all six corners are exact. A float reading stands where its rounding, relative to the coordinates of
 // both triangles, is a negligible part of the bound. Otherwise the heights and the sine are exact and rounded up, so a
-// large source facet cannot hide the distance.
-func (m *cornerMesh) offPlane(face int, tri [3]r3.Vec, beta, move float64) float64 {
+// large source facet cannot hide the distance. The reading ends once it reaches limit, where it is of no more use.
+func (m *cornerMesh) offPlane(face int, tri [3]r3.Vec, beta, move, limit float64) float64 {
 	plane, ok := slabPlaneThrough(tri[0], tri[1], tri[2])
 	if !ok {
 		return math.Inf(1)
@@ -285,6 +362,9 @@ func (m *cornerMesh) offPlane(face int, tri [3]r3.Vec, beta, move float64) float
 			by = read(plane.farthestOf(corners), on.farthestOf(tri), plane.sine(on))
 		}
 		off, met = max(off, by), true
+		if off >= limit {
+			return off
+		}
 	}
 	if !met {
 		return math.Inf(1)

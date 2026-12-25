@@ -494,6 +494,7 @@
 11	0.01	TestReadMeshBodyKeepsAClosedReading
 11	0.01	TestRetainedRimRejectsNarrowStockAboveHinge
 11	0.80	TestRevolveBoreBoundaryBothSweepDirections
+9	0.40	TestRimBoundsStayPutDownAChain
 11	0.01	TestRunCommand
 11	0.01	TestRunStepsSnapshotRestoreAfterStepFailsRun
 11	0.10	TestShiftedRetryGroupsKeepSource

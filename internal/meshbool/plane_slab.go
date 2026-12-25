@@ -65,6 +65,27 @@ func (bm *BoolMesh) Slab(i int) float64 {
 	return bm.SlabBound[i]
 }
 
+// exactSlab reports whether the true piece of facet i lies on a plane or cylinder that Slab reads.
+func (bm *BoolMesh) exactSlab(i int) bool {
+	l := bm.lazy
+	if l == nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.plane != nil {
+		if _, _, ok := l.plane(i); ok {
+			return true
+		}
+	}
+	if l.cyl != nil {
+		if _, ok := l.cyl(i); ok {
+			return true
+		}
+	}
+	return false
+}
+
 func (bm *BoolMesh) tightenSlab(i int) {
 	l := bm.lazy
 	l.mu.Lock()

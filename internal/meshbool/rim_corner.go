@@ -669,6 +669,11 @@ func offCrease(t, w, slack float64, dirs []r3.Vec) float64 {
 // nearest point q of the held crease to the corner is then within t of p, and the way from q to the corner is square to
 // the crease there, so the corner lies within √(t² + w²) of p where the crease is straight (offCrease).
 //
+// A facet's part of d may be less than its bound. For a true point x in the piece of a near facet with normal n,
+// n·(q − x) = n·(q − p) − n·(x − p) ≥ t·s − a where a bounds |n·(x − p)|, so x is at least t·s − a from q, as it is
+// with d = a above. a is the facet's slab where its plane holds p, and its slab plus the height of p over its plane
+// where it does not (wallSlab).
+//
 // An operand the gap tolerance moved is decided against the moved solid, whose
 // bounds leave out the move, and the bound stated takes the charged w and d.
 func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int) (cornerBound, bool) {
@@ -725,10 +730,12 @@ func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int)
 			}
 			// A facet whose plane holds p stays within its slab about that plane.
 			own := other.bm.FacetBound[f]
+			clear := proofbound.AbsSumUpper(reach, run.decided, own, slack)
 			if other.bm.planeHolds(f, p.at, n, slack) {
-				own = other.bm.Slab(f)
+				own = min(other.bm.Slab(f), other.bm.wallSlab(f, p.at, n, clear))
 			} else {
 				flat = false
+				own = min(own, other.bm.wallSlab(f, p.at, n, clear))
 			}
 			d, charged = max(d, min(own, other.bm.decidedFacetBound(f))), max(charged, own)
 		}
@@ -784,6 +791,29 @@ func (bm *BoolMesh) planeHolds(f int, at, n r3.Vec, by float64) bool {
 	}
 	plane, ok := slabPlaneThrough(t[0], t[1], t[2])
 	return ok && plane.farthestOf([3]r3.Vec{at, at, at}) <= by
+}
+
+// wallSlab bounds |n·(x − at)| for the points x of the true piece of facet f, whose unit normal rounds to n, or is +Inf
+// where it states nothing. An earlier rim leaves a facet with vertices whose bounds say how far along the face the true
+// rim may lie from them, while the face itself stays within CornerSlab[f] of the facet's plane (FacetSlabs). As a guard
+// it is read only where that rim cannot come near: every vertex of f whose bound exceeds the slab must lie farther from
+// at than its bound plus clear, the distance within which the caller reads true points. The height of at over the plane
+// is a float reading, raised by the rounding of the way to the facet.
+func (bm *BoolMesh) wallSlab(f int, at, n r3.Vec, clear float64) float64 {
+	if bm.CornerSlab == nil || !(bm.CornerSlab[f] < bm.FacetBound[f]) {
+		return math.Inf(1)
+	}
+	slab := bm.CornerSlab[f]
+	for _, v := range bm.Tris[f] {
+		if bound := bm.VertexBound[v]; bound > slab {
+			far := proofbound.AbsSumUpper(bound, clear)
+			if way := bm.Verts[v].Sub(at); !(way.Len()*(1-cornerSlack) > far) {
+				return math.Inf(1)
+			}
+		}
+	}
+	way := bm.Verts[bm.Tris[f][0]].Sub(at)
+	return proofbound.AbsSumUpper(slab, math.Abs(way.Dot(n)), cornerSlack*way.Len())
 }
 
 // senseOf is the sign of dir against the normals of the facets at the corner, all of which the crease must pierce.

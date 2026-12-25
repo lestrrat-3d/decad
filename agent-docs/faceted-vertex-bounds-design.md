@@ -406,7 +406,8 @@ exists, as at a thin sliver, the corner's raised bounds stand.
 
 #### 3.2.4 How far a facet's true piece leaves its plane
 
-A corner that slid along the rim raises `δ` of every facet that touches it. The next Boolean would read that `δ` as the
+A corner that slid along the rim raises `δ` of every facet that touches it, and so does every other vertex of the rim: its
+`β` says how far along the face the true rim may lie. The next Boolean would read that `δ` as the
 facet's slab half-width and divide it by its own crossing sine, so the slide would count twice. A corner that slides stays
 on the true surfaces of its faces, and leaves the plane of a facet by much less than it moved.
 `Payload.FacetSlab` states that second distance for each facet of a mesh Boolean's result. `BoolMesh.FacetSlabs` reads it.
@@ -423,6 +424,19 @@ s + (B + s)·sin φ + (greatest height of t's corners over f's plane)
 
 The slab of `t` is the largest of these over every such `f`, and at least the `β` of each corner of `t` that did not slide.
 It is never more than `δ(t)`.
+
+A long facet at the rim has no such least value, because the reading above already covers every point within `B` of `t`. A
+facet is at the rim when one of its vertices is no operand's own vertex, held with that operand's `β`. It is long when its
+longest edge is at least `longRimFacet` times `δ(t)`, however thin it is. The reader below has no use for a shorter one,
+and the search around every facet of a rim would cost more than the join allows. A result with more than `maxRimFacets`
+long facets reads none of them this way, and a facet on a plane or cylinder that `BoolMesh.Slab` reads is not counted.
+
+`pierceBound` reads the slab for the other body's facets near a corner (§3.2.1). A facet whose true piece lies within `a`
+of the plane through the corner, taken along the facet's normal, counts with `a` in place of `δ`; `a` is the slab plus the
+corner's height over the facet's plane. The facet keeps `δ` unless each of its vertices whose `β` exceeds the slab lies
+farther from the corner than that `β` plus the distance within which the rule reads true points. So the rim of one join
+does not widen the corners a later join makes far from it on the same facet. A facet the rim of the last join does not
+touch keeps `δ`, so a wall that takes many joins across the same facets still collects the bounds of their rims.
 
 *Rounding.* The planes and all six corners are exact, so the heights and `sin φ` have exact values too. `offPlane` first
 reads them in floats and adds a rounding allowance relative to the coordinates of both triangles. The coordinates of `t`
