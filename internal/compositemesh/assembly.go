@@ -3,14 +3,17 @@ package compositemesh
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/compositesweep"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
+	"github.com/lestrrat-3d/decad/internal/tessaudit"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -196,14 +199,27 @@ func (a *Assembly) AfterBodyAudit(ctx context.Context) error {
 		}
 	}
 	auditBudget := proofbound.NewWorkBudget(ctx)
-	auditTris, err := revolvemesh.RequireRevolveFacetAreas(auditBudget,
-		a.mesh.Vertices, a.mesh.Triangles, a.coordinateBound)
-	if err != nil {
+	if err := revolvemesh.CheckRevolveFacetAreas(auditBudget,
+		a.mesh.Vertices, a.mesh.Triangles, a.coordinateBound); err != nil {
 		return err
 	}
 	if a.verifyBoundary {
-		if err := compositesweep.CrossSpanContactAudit(auditBudget, auditTris,
-			a.mesh.Triangles, a.triangleSpan, a.coordinateBound); err != nil {
+		// The pair tests can only refuse the mesh, so a modeling operation
+		// leaves them to Document.Verify (tessaudit.Leave). The work ceiling
+		// stays here, because that refusal is what chords an operand coarser.
+		boxes := make([][2]r3.Vec, len(a.mesh.Triangles))
+		for i, tri := range a.mesh.Triangles {
+			boxes[i] = meshbool.TriBox(a.mesh.Vertices, tri)
+		}
+		pairs, err := compositesweep.ListCrossSpanPairs(auditBudget, boxes,
+			a.mesh.Triangles, a.triangleSpan, a.coordinateBound)
+		if err != nil {
+			return err
+		}
+		verts, tris, spanOf := slices.Clone(a.mesh.Vertices), slices.Clone(a.mesh.Triangles), a.triangleSpan
+		if err := tessaudit.Leave(ctx, func(ctx context.Context) error {
+			return pairs.AuditMesh(proofbound.NewWorkBudget(ctx), verts, tris, spanOf)
+		}); err != nil {
 			return err
 		}
 	}

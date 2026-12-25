@@ -3617,6 +3617,7 @@
 15	0.01	TestSweepChainStagedSurveyNamesPayloadClass
 15	21.10	TestSweepHelixClosePitchMultipleTurns
 15	0.01	TestSweepHelixRefusesUnattachedAndOffCenterSections
+15	8.00	TestSweepManyBendTubeTessellates
 15	0.04	TestSweepMitredRefusals
 15	0.40	TestSweepMitredTreeBranch
 15	0.02	TestSweepPairPlanarDepartureFromEdge

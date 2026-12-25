@@ -601,10 +601,14 @@ coordinate movement, since each reduction's chording is already covered by
 its own occupied-volume proof and the analytic composite audit separates the
 true spans.
 
-The cross-span audit lists its pairs with the revolve audit's box sweep and
-drops every same-span pair from that list. The facet-pair-test cap counts each
-sweep visit and each kept cross-span pair, all before the first exact pair
-test. It does not count every pair of the mesh, so a long, finely chorded tube
+The cross-span audit first keeps the facets whose box comes within the audit's
+margin of the box of another span. No other facet can touch another span or
+share a vertex with it. It lists the pairs of those facets with the revolve
+audit's box sweep and drops every same-span pair from that list. The
+facet-pair-test cap counts each box test of the filter, each sweep visit and
+each kept cross-span pair, all before the first exact pair test. The pair tests
+are a held check: a modeling operation leaves them to `Document.Verify`
+(`agent-docs/tessellation-design.md` §9). The cap does not count every pair of the mesh, so a long, finely chorded tube
 whose triangles reach only their neighbours fits the cap. A mesh whose margin
 gives no sweep order (negative or NaN) walks every pair, and that walk keeps
 the all-pairs count against the cap.
