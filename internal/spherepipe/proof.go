@@ -19,6 +19,29 @@ type Grid struct {
 	Stations   []intervaljet.Interval
 	Rows       []float64
 	End, Start *EndColumn
+	// Proven, when set, is what this member's earlier grids proved. ProveWithin reads it and adds this grid's stations.
+	Proven *Proven
+}
+
+// Proven is a station range [Lo, Hi] over which every cell of one member passed
+// D4.1's tests for all rows, with the sign they had. Sign 0 proves nothing.
+//
+// Each test encloses its quantity at every point (u, t) of its cell, on the
+// exact pipe and not on the held strip. Cells that share their station bounds
+// leave no gap, so the tests hold on all of [Lo, Hi] × [0, 1] and on every
+// cell inside it. Lo and Hi are the outer bounds the cells were read over, so
+// testing a finer cell against them compares held floats and rounds nothing.
+//
+// A grid with a cell that passed only after a split is not recorded: a finer
+// cell there could need a split too, whose bounds are tighter than boundRange's.
+type Proven struct {
+	Lo, Hi float64
+	Sign   int
+}
+
+// covers reports whether the cells over [a, b] need no test of their own.
+func (p *Proven) covers(a, b float64, want int) bool {
+	return p != nil && p.Sign != 0 && p.Sign == want && a >= p.Lo && b <= p.Hi
 }
 
 // Proof is a member strip's proven reading (D4).
@@ -485,6 +508,7 @@ type cellResult struct {
 	sign           int
 	mismatch       bool // a sub-cell decided a sign other than the cell's
 	failed         cellCheck
+	split          bool // the tests needed more than the first split
 	chord          float64
 	areaLo, areaHi float64
 	phiHi          float64
@@ -617,10 +641,43 @@ func (m Member) proveRange(station *stationRange, t0, t1 float64, want int) (cel
 			break
 		}
 	}
+	res.split = station.bases[1] != nil
 	if ok && res.sign == 0 {
 		res.failed |= checkJacobian
 	}
 	return res, ok
+}
+
+// boundRange is proveRange's first level for a cell whose tests Proven answers:
+// the second partials' bounds with their chord, and φ's. ok is false where F or
+// φ has no enclosure, and the caller then proves the cell.
+func (m Member) boundRange(station *stationRange, t0, t1 float64, want int) (cellResult, bool) {
+	if station.bases[0] == nil {
+		station.bases[0] = m.subBases(station.lo, station.hi, 1)
+	}
+	sb := &station.bases[0][0]
+	if !sb.ok {
+		return cellResult{}, false
+	}
+	res := cellResult{sign: want}
+	c := dotValue(jetValues(sb.cell.a1), jetValues(sb.cell.a2))
+	var ok bool
+	if res.phiHi, ok = phiUpper(c); !ok || !(c.Hi < 1) {
+		return cellResult{}, false
+	}
+	for j := range rowSplit {
+		s0, s1 := splitPoint(t0, t1, j, rowSplit), splitPoint(t0, t1, j+1, rowSplit)
+		f, _, ok := m.evalBase(sb.cell, intervaljet.Interval{Lo: s0, Hi: s1})
+		if !ok {
+			return cellResult{}, false
+		}
+		for d := range 3 {
+			res.aa[d], res.ab[d] = max(res.aa[d], f[d].AA.Abs()), max(res.ab[d], f[d].AB.Abs())
+			res.bb[d] = max(res.bb[d], f[d].BB.Abs())
+		}
+	}
+	res.chord = cellChord(res.aa, res.ab, res.bb, intervaljet.Up(station.hi-station.lo), intervaljet.Up(t1-t0))
+	return res, true
 }
 
 // areaSplitU and areaSplitT split a cell for its area enclosure. The
@@ -722,10 +779,12 @@ func Prove(ctx context.Context, m Member, g Grid, want int, held func(k, j int) 
 // ProveWithin is Prove for a grid D3 may still double. Once every cell has
 // passed D4.1's tests, a grid whose cells' chord plus the held vertices'
 // sample already exceeds chordMax stops there: it returns false and a Proof
-// holding only Sign, Sample and that Chord, a lower bound of Prove's (the end
-// column can only raise it), and reads no area and no end column. Otherwise
-// it returns Prove's result and true. A grid it stops on refuses only what
-// its tests and its sample refuse.
+// holding only Sign, Sample and that Chord, a lower bound of Prove's, and reads
+// no area. The end columns' chord stops it the same way once every end cell
+// has passed. Otherwise it returns Prove's result and true. A grid it stops on
+// refuses only what its tests and its sample refuse.
+//
+// A cell g.Proven covers takes over its tests.
 func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j int) r3.Vec,
 	chordMax float64) (Proof, bool, error) {
 	n, rows := len(g.Stations)-1, g.Rows
@@ -766,6 +825,9 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 			decaderr.ErrUnsupported, maxStations, m.index)
 	}
 	outer := func(k int) (float64, float64) { return g.Stations[k].Lo, g.Stations[k+1].Hi }
+	if want == 0 && g.Proven != nil {
+		want = g.Proven.Sign
+	}
 	// The chain's sign comes from the first cell when the caller has none.
 	if want == 0 {
 		a, b := outer(0)
@@ -851,7 +913,19 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 	testStation := func(k int, withArea bool) error {
 		a, b := outer(k)
 		station := stationRange{lo: a, hi: b}
+		covered := g.Proven.covers(a, b, want)
 		for j := range mr {
+			if covered {
+				if res, ok := m.boundRange(&station, rows[j], rows[j+1], want); ok {
+					cells[k*mr+j] = res
+					if withArea {
+						if err := area(k, j); err != nil {
+							return err
+						}
+					}
+					continue
+				}
+			}
 			res, ok := m.proveRange(&station, rows[j], rows[j+1], want)
 			if !ok || res.failed != 0 {
 				return m.cellError(k, res.failed, ok)
@@ -884,6 +958,13 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 		}
 		return Proof{}, false, err
 	}
+	if g.Proven != nil && !slices.ContainsFunc(cells, func(c cellResult) bool { return c.split }) {
+		lo, _ := outer(0)
+		_, hi := outer(n - 1)
+		if !g.Proven.covers(lo, hi, want) {
+			*g.Proven = Proven{Lo: lo, Hi: hi, Sign: want}
+		}
+	}
 	p := Proof{Sign: want}
 	// The sample is read once. Its refusal waits until after the areas and
 	// the end column, where Prove reads it.
@@ -899,6 +980,30 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 		if c := proofbound.AbsSumUpper(chord, proofbound.Radius3D(sample)); sampleErr == nil && c > chordMax {
 			p.Sample, p.Chord = proofbound.Radius3D(sample), c
 			return p, false, nil
+		}
+	}
+	// The end cells' tests and chord come before any area, which a grid that
+	// their chord stops does not need. When an end cell of either column fails,
+	// the grid does not stop: addEnd refuses where the areas have reached it.
+	ends := []struct {
+		col   *EndColumn
+		k     int
+		cells []cellResult
+		err   error
+	}{{col: g.Start, k: -1}, {col: g.End, k: len(g.Stations)}}
+	for i := range ends {
+		e := &ends[i]
+		if e.col == nil {
+			continue
+		}
+		e.cells, e.err = m.proveEndCells(e.col, rows, e.k, want)
+	}
+	if sampled && sampleErr == nil && ends[0].err == nil && ends[1].err == nil {
+		for _, res := range slices.Concat(ends[0].cells, ends[1].cells) {
+			if c := proofbound.AbsSumUpper(res.chord, proofbound.Radius3D(sample)); c > chordMax {
+				p.Sample, p.Chord = proofbound.Radius3D(sample), c
+				return p, false, nil
+			}
 		}
 	}
 	if err := each(func(k int) error {
@@ -919,13 +1024,11 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 		p.AreaLo = intervaljet.Down(p.AreaLo + res.areaLo)
 		p.AreaHi = intervaljet.Up(p.AreaHi + res.areaHi)
 	}
-	if g.Start != nil {
-		if err := m.proveEnd(g.Start, g.Rows, -1, want, &p); err != nil {
-			return Proof{}, false, err
+	for _, e := range ends {
+		if e.col == nil {
+			continue
 		}
-	}
-	if g.End != nil {
-		if err := m.proveEnd(g.End, g.Rows, len(g.Stations), want, &p); err != nil {
+		if err := m.addEnd(e.col, rows, e.k, e.cells, e.err, &p); err != nil {
 			return Proof{}, false, err
 		}
 	}
@@ -943,9 +1046,26 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 	return p, true, nil
 }
 
-// proveEnd proves the end cells of the column end over the covering
-// rectangle of each row gap, from Last to far[j] × [t_j, t_{j+1}], and adds
-// their chord and area; k is their station in error texts. The cells' tests
+// proveEndCells proves the end cells of the column end over the covering
+// rectangle of each row gap, from Last to far[j] × [t_j, t_{j+1}], with their
+// chord; k is their station in error texts. It returns the cells before the
+// first that fails, and that one's error.
+func (m Member) proveEndCells(end *EndColumn, rows []float64, k, want int) ([]cellResult, error) {
+	cells := make([]cellResult, 0, len(rows)-1)
+	for j := range len(rows) - 1 {
+		lo, hi := end.span(j)
+		res, ok := m.proveRange(&stationRange{lo: lo, hi: hi}, rows[j], rows[j+1], want)
+		if !ok || res.failed != 0 {
+			return cells, m.cellError(k, res.failed, ok)
+		}
+		res.chord = cellChord(res.aa, res.ab, res.bb, end.fanWidth(j), intervaljet.Up(rows[j+1]-rows[j]))
+		cells = append(cells, res)
+	}
+	return cells, nil
+}
+
+// addEnd adds the chord and area of the column end's cells, as proveEndCells
+// returned them with cellErr. The cells' tests
 // read the whole rectangle; their chord reads its second partials with the
 // fan quads' width in u (fanWidth), as every fan quad lies in it. Their area
 // (D4.6) is the rectangle from Last to the gap's nearest root end L_j, the
@@ -954,14 +1074,13 @@ func ProveWithin(ctx context.Context, m Member, g Grid, want int, held func(k, j
 // end curve: the density over L_j to Θ's far end × piece times the sliver's
 // span, [Θ's near end − L_j, Θ's far end − L_j] in size, times the piece's
 // width in t.
-func (m Member) proveEnd(end *EndColumn, rows []float64, k, want int, p *Proof) error {
+func (m Member) addEnd(end *EndColumn, rows []float64, k int, cells []cellResult, cellErr error, p *Proof) error {
 	for j := range len(rows) - 1 {
-		lo, hi := end.span(j)
-		res, ok := m.proveRange(&stationRange{lo: lo, hi: hi}, rows[j], rows[j+1], want)
-		if !ok || res.failed != 0 {
-			return m.cellError(k, res.failed, ok)
+		if j == len(cells) {
+			return cellErr
 		}
-		p.Chord = max(p.Chord, cellChord(res.aa, res.ab, res.bb, end.fanWidth(j), intervaljet.Up(rows[j+1]-rows[j])))
+		res := cells[j]
+		p.Chord = max(p.Chord, res.chord)
 		if res.phiHi > p.PhiHi {
 			p.PhiHi, p.PhiStation = res.phiHi, k
 		}

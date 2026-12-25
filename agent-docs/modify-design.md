@@ -9851,8 +9851,22 @@ the ball touching the base and the seam: both members' strips share its row of v
 The rows are the saddle's rule for the widest section angle over the chain, the stations its rule per member,
 doubled while the proven chord exceeds `2τ`, `τ = 2⁻¹⁰·r`. `spherepipe.Prove` proves each member's cells regular,
 progressing and embedded with one Jacobian sign for the whole chain, and encloses its area. A grid the doubling
-discards stops once its cells pass their tests and their chord with the held sample already exceeds `2τ`
-(`spherepipe.ProveWithin`): it reads no area, so it refuses only what its tests and its sample refuse. Every
+discards stops once its cells pass their tests and their chord with the held sample exceeds `2τ`, or its end cells
+all pass and theirs does (`spherepipe.ProveWithin`): it reads no area, so it refuses only what its tests and its
+sample refuse.
+
+A finer grid takes over the tests of a member's earlier grids (`spherepipe.Proven`). A test encloses its quantity at
+every point `(u, t)` of its cell, on the exact pipe and not on the held strip, so it holds on every part of the cell.
+Neighbouring cells share their station bounds and all rows are read, so a grid whose cells pass proves
+`[Lo, Hi] × [0, 1]`, `Lo` and `Hi` the outer bounds of its end stations. A cell of a finer grid is covered when its
+own outer bounds lie in `[Lo, Hi]`, a comparison of held floats that rounds nothing; the rounding of the proven
+cells is already in their enclosures. A covered cell still bounds its own second partials for its chord, and its
+section angle, over the tests' first split; a grid with a cell that needed a deeper split is therefore not taken
+over. The end grid line of an open chain's end
+member moves outward as the stations double, so its last cells can lie outside `[Lo, Hi]` and are then tested, as
+end columns always are.
+
+Every
 pipe cell's test and area enclosure reads its midpoint's value through first-order jets (`intervaljet.Jet1`), which
 repeat the second-order jets' first-order operations and so give the same value bit for bit.
 
