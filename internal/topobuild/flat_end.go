@@ -10,45 +10,48 @@ import (
 
 // FlatEnd is the topo.NormalRecord of a flat end whose tag is a plane through three held corners
 // (PlaneFromTriangle). Their rounding turns that plane away from the one the record puts the end in, and far from the
-// origin by much more than the tag's own arithmetic. U and V enclose two directions of the recorded plane.
+// origin by much more than the tag's own arithmetic. U and V enclose two directions of the recorded plane, and Out a
+// direction that leaves the solid through it. Out need not be the normal: it only says which of the plane's two
+// normals is the outward one, so the held corners never choose it.
 type FlatEnd struct {
-	U, V proofbound.IvVec3
-	Tag  surfacegeom.Plane
+	U, V, Out proofbound.IvVec3
+	Tag       surfacegeom.Plane
 }
 
-// Charge is how far the tag's normal is from that of the recorded plane, taken on the tag's side.
+// Charge is how far the tag's normal is from the recorded plane's outward normal. Where Out does not tell the two
+// normals apart it is 2, since no two unit vectors are farther apart.
 func (e FlatEnd) Charge() topo.NormalCharge {
 	normal := proofbound.IvVec3Cross(e.U, e.V)
-	held := e.Tag.Frame.N()
-	if h, ok := proofbound.IvVec3Of(held); ok && proofbound.IvVec3Dot(normal, h).Hi.Sign() < 0 {
+	switch side := proofbound.IvVec3Dot(normal, e.Out); {
+	case side.Lo.Sign() > 0:
+	case side.Hi.Sign() < 0:
 		normal = proofbound.IvVec3Cross(e.V, e.U)
+	default:
+		return topo.NormalCharge{Turn: 2}
 	}
+	held := e.Tag.Frame.N()
 	turn, st := surfacenormal.EnclosedAllow(normal, held)
 	own, ownSt := surfacenormal.PlaneAllow(e.Tag.Frame, held)
 	if st != surfacenormal.Proven || ownSt != surfacenormal.Proven {
-		return topo.NormalCharge{Turn: 2} // no two unit vectors are farther apart
+		return topo.NormalCharge{Turn: 2}
 	}
-	return topo.NormalCharge{Turn: proofbound.AbsSumUpper(turn, own)}
+	return topo.NormalCharge{Turn: min(2, proofbound.AbsSumUpper(turn, own))}
 }
 
 // PlacedFlatEnd is the record of the end with the given tag that lies in the plane of frame under xform, each held number
-// read as it stands. It is nil where a number is not finite, and the end is then judged by its tag alone.
-func PlacedFlatEnd(frame r3.Frame, xform r3.Transform, tag surfacegeom.Plane) topo.NormalRecord {
+// read as it stands. from and to are a point of that end and one of the other end, both before xform, so the solid lies
+// towards to. It is nil where a number is not finite, and the end is then judged by its tag alone.
+func PlacedFlatEnd(frame r3.Frame, xform r3.Transform, from, to r3.Vec, tag surfacegeom.Plane) topo.NormalRecord {
 	b := xform.Basis()
-	var cols [3]proofbound.IvVec3
-	for i, c := range [3]r3.Vec{b.EX, b.EY, b.EZ} {
+	var in [7]proofbound.IvVec3 // the three columns, the frame's two directions, and the two points
+	for i, v := range [7]r3.Vec{b.EX, b.EY, b.EZ, frame.U(), frame.V(), from, to} {
 		var ok bool
-		if cols[i], ok = proofbound.IvVec3Of(c); !ok {
+		if in[i], ok = proofbound.IvVec3Of(v); !ok {
 			return nil
 		}
 	}
-	var dirs [2]proofbound.IvVec3
-	for i, d := range [2]r3.Vec{frame.U(), frame.V()} {
-		at, ok := proofbound.IvVec3Of(d)
-		if !ok {
-			return nil
-		}
-		dirs[i] = proofbound.IvVec3Add3(proofbound.IvVec3Mul(cols[0], at[0]), proofbound.IvVec3Mul(cols[1], at[1]), proofbound.IvVec3Mul(cols[2], at[2]))
+	placed := func(d proofbound.IvVec3) proofbound.IvVec3 {
+		return proofbound.IvVec3Add3(proofbound.IvVec3Mul(in[0], d[0]), proofbound.IvVec3Mul(in[1], d[1]), proofbound.IvVec3Mul(in[2], d[2]))
 	}
-	return FlatEnd{U: dirs[0], V: dirs[1], Tag: tag}
+	return FlatEnd{U: placed(in[3]), V: placed(in[4]), Out: placed(proofbound.IvVec3Sub(in[5], in[6])), Tag: tag}
 }

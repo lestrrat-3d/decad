@@ -23,15 +23,17 @@ import (
 // quad planar exactly, so a wall is ONE face whose loop has four edges, held
 // as two triangles split along the diagonal a prism's lateral quad uses.
 
-// endRecord is the record of a flat end with the given tag: the plane through the exact corners of tri, one of its triangles.
+// endRecord is the record of a flat end with the given tag: the plane through the exact corners of tri, one of its
+// triangles, whose winding is the shell's exact one and so faces out.
 func endRecord(exact []sweeparc.RatVec, tri [3]int, tag surfacegeom.Plane) topo.NormalRecord {
-	var dirs [2]proofbound.IvVec3
-	for i := range dirs {
-		for axis, c := range sweeparc.Sub(exact[tri[i+1]], exact[tri[0]]) {
+	var dirs [3]proofbound.IvVec3
+	u, v := sweeparc.Sub(exact[tri[1]], exact[tri[0]]), sweeparc.Sub(exact[tri[2]], exact[tri[0]])
+	for i, d := range [3]sweeparc.RatVec{u, v, sweeparc.Cross(u, v)} {
+		for axis, c := range d {
 			dirs[i][axis] = proofbound.PointInterval(c)
 		}
 	}
-	return topobuild.FlatEnd{U: dirs[0], V: dirs[1], Tag: tag}
+	return topobuild.FlatEnd{U: dirs[0], V: dirs[1], Out: dirs[2], Tag: tag}
 }
 
 // junctionConvex decides a junction edge's convexity the way

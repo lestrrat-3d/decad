@@ -744,7 +744,10 @@ charge is the distance from the tag's normal to that of the plane the record put
 | A loft's (`topobuild.PlacedFlatEnd`) | the section's frame under the placement, each held number read as it stands |
 | A mitred sweep's (`sweepmitre.endRecord`) | the plane through the exact corners of one of the end's triangles |
 
-The end of a stopped thread keeps the coil's through the cut.
+The record also says which of that plane's two normals faces out, from how the end is built: a coil's profile moves out
+of its far end, a loft's solid lies towards its other section, and a mitred sweep's exact triangle is wound to face out.
+The held corners never choose it, because rounding can turn them the other way round. Where the side cannot be told the
+charge is 2, the distance between opposite normals. The end of a stopped thread keeps the coil's through the cut.
 
 Every other planar face is judged by its tag alone, and its bound does not cover the step from a record to the tag: a cap
 of a displaced section, a rim band of a blended cap loop and a replaced payload. A native face whose recorded direction
