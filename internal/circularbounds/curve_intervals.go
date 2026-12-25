@@ -462,7 +462,7 @@ func circularLengthInterval(seg CurveSegment) (proofbound.RatInterval, bool) {
 // NEIGHBOURING parameter and prove a bound about a point no construction
 // named.
 func circularEndpointInterval(seg CurveSegment, rt *big.Rat) (proofbound.RatInterval, proofbound.RatInterval, bool) {
-	return circularOffsetEndpointInterval(seg, rt, new(big.Rat))
+	return circularOffsetEndpointInterval(seg, rt, new(big.Rat), nil)
 }
 
 // circularOffsetEndpointInterval is circularEndpointInterval read on the
@@ -473,7 +473,7 @@ func circularEndpointInterval(seg CurveSegment, rt *big.Rat) (proofbound.RatInte
 // enclosed rather than assumed. A nonzero offset whose resulting radius is
 // not positive denotes no offset circle and answers ok == false. A zero offset
 // keeps circularEndpointInterval's collapsed-radius reading unchanged.
-func circularOffsetEndpointInterval(seg CurveSegment, rt, radiusOffset *big.Rat) (proofbound.RatInterval, proofbound.RatInterval, bool) {
+func circularOffsetEndpointInterval(seg CurveSegment, rt, radiusOffset *big.Rat, memo *proofbound.TurnTrigMemo) (proofbound.RatInterval, proofbound.RatInterval, bool) {
 	switch seg := seg.(type) {
 	case CircleSeg:
 		radius, err := seg.Radius.In(units.Millimeter)
@@ -492,7 +492,7 @@ func circularOffsetEndpointInterval(seg CurveSegment, rt, radiusOffset *big.Rat)
 		if radiusOffset.Sign() != 0 && r.Sign() <= 0 {
 			return proofbound.RatInterval{}, proofbound.RatInterval{}, false
 		}
-		sin, cos := quarterTurnSinCos(rt)
+		sin, cos := quarterTurnSinCosWithMemo(rt, memo)
 		return proofbound.IntervalAdd(proofbound.PointInterval(cu), proofbound.IntervalScale(cos, r)),
 			proofbound.IntervalAdd(proofbound.PointInterval(cv), proofbound.IntervalScale(sin, r)), true
 	case ArcSeg:
@@ -594,9 +594,12 @@ func EndpointInterval(seg CurveSegment, rt *big.Rat) (proofbound.RatInterval, pr
 	return circularEndpointInterval(seg, rt)
 }
 
-// OffsetEndpointInterval encloses a radially offset circular point.
-func OffsetEndpointInterval(seg CurveSegment, rt, radiusOffset *big.Rat) (proofbound.RatInterval, proofbound.RatInterval, bool) {
-	return circularOffsetEndpointInterval(seg, rt, radiusOffset)
+// OffsetEndpointInterval encloses a radially offset circular point. A circle's
+// turn is read through memo, which may be nil; the enclosure is the same.
+func OffsetEndpointInterval(seg CurveSegment, rt, radiusOffset *big.Rat, memo *proofbound.TurnTrigMemo) (
+	proofbound.RatInterval, proofbound.RatInterval, bool,
+) {
+	return circularOffsetEndpointInterval(seg, rt, radiusOffset, memo)
 }
 
 // QuarterTurnSinCos encloses sine and cosine of a quarter-turn parameter.

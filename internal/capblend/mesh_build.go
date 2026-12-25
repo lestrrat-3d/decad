@@ -116,7 +116,7 @@ func tessellateMesh(ctx context.Context, b *topo.Body, cbp Payload, chord float6
 
 	if proveVolume {
 		for li := range lms {
-			if err := CapMotion(budget, cbp, &lms[li]); err != nil {
+			if err := CapMotion(ctx, budget, cbp, &lms[li]); err != nil {
 				return nil, nil, err
 			}
 		}

@@ -119,6 +119,15 @@ func WithChordTrigMemo(ctx context.Context) context.Context {
 	return context.WithValue(ctx, chordTrigMemoKey{}, newChordMemo())
 }
 
+// SharedStations gives ctx one set of station caches for one body's mesh, or
+// returns ctx when its caller already did. The caches are for sequential use.
+func SharedStations(ctx context.Context) context.Context {
+	if memo, _ := ctx.Value(chordTrigMemoKey{}).(*chordMemo); memo != nil {
+		return ctx
+	}
+	return WithChordTrigMemo(ctx)
+}
+
 // ChordStationBoundFunc is ChordStationBound, bit for bit, reusing exact circle
 // station offsets and arc station points during one build. It uses the caller's
 // cache when provided. The returned function is for sequential use.
@@ -226,6 +235,23 @@ func ChordStationBound(seg sectionrecord.CurveSegment, k, n int, heldU, heldV fl
 // underivable bound the tessellation refuses on (agent-docs/tessellation-design.md
 // §12), never a zero.
 func CapOffsetStationBound(seg sectionrecord.CurveSegment, k, n int, radiusOffset *big.Rat, heldU, heldV float64) proofbound.WalkEndBound {
+	return capOffsetStationBound(seg, k, n, radiusOffset, heldU, heldV, nil)
+}
+
+// CapOffsetStationBoundFunc is CapOffsetStationBound, bit for bit, reading a
+// circle's turns through ctx's station caches when it carries them.
+func CapOffsetStationBoundFunc(ctx context.Context) func(sectionrecord.CurveSegment, int, int, *big.Rat, float64, float64) proofbound.WalkEndBound {
+	memo, _ := ctx.Value(chordTrigMemoKey{}).(*chordMemo)
+	if memo == nil {
+		return CapOffsetStationBound
+	}
+	return func(seg sectionrecord.CurveSegment, k, n int, radiusOffset *big.Rat, heldU, heldV float64) proofbound.WalkEndBound {
+		return capOffsetStationBound(seg, k, n, radiusOffset, heldU, heldV, memo.trig)
+	}
+}
+
+func capOffsetStationBound(seg sectionrecord.CurveSegment, k, n int, radiusOffset *big.Rat, heldU, heldV float64,
+	trig *proofbound.TurnTrigMemo) proofbound.WalkEndBound {
 	underivable := proofbound.WalkEndBound{U: math.Inf(1), V: math.Inf(1)}
 	if n <= 0 || k < 0 || k > n || radiusOffset == nil {
 		return underivable
@@ -240,7 +266,7 @@ func CapOffsetStationBound(seg sectionrecord.CurveSegment, k, n int, radiusOffse
 	}
 	frac := new(big.Rat).SetFrac64(int64(k), int64(n))
 	rt := new(big.Rat).Add(start, new(big.Rat).Mul(frac, span))
-	uIv, vIv, ok := circularbounds.OffsetEndpointInterval(circularbounds.RecordSegment(seg), rt, radiusOffset)
+	uIv, vIv, ok := circularbounds.OffsetEndpointInterval(circularbounds.RecordSegment(seg), rt, radiusOffset, trig)
 	if !ok {
 		return underivable
 	}

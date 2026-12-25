@@ -82,6 +82,9 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	}
 	faceOf := func(fi int) (*topo.Face, error) { return faceOfRole(bp.Faces[fi].Role) }
 
+	// Equal rims read equal circle stations, so one body's bands and walls
+	// share one set of them.
+	ctx = stationbound.SharedStations(ctx)
 	bands, imposed, err := Chord(ctx, bp, btopo, budget)
 	if err != nil {
 		return nil, err

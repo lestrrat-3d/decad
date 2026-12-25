@@ -88,8 +88,9 @@ func connectorsAdmitted(cbp Payload) bool {
 	return !cbp.Draft && !cbp.Fillet && cbp.LoftSource == nil
 }
 
-// CapMotion reads the loop's numeric record through internal/tessellation.
-func CapMotion(budget *proofbound.WorkBudget, cbp Payload, lm *LoopMesh) error {
+// CapMotion reads the loop's numeric record through internal/tessellation, and
+// circle turns through ctx's station caches.
+func CapMotion(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, lm *LoopMesh) error {
 	// A restated arc moves every connector station by at most its shift, which
 	// the connector's order check charges (§7.1).
 	shift := 0.0
@@ -113,7 +114,8 @@ func CapMotion(budget *proofbound.WorkBudget, cbp Payload, lm *LoopMesh) error {
 	}
 	in.BandDelta[0], in.HasBandDelta[0] = cbp.BandDelta[BandKey{Loop: lm.LoopIndex, Start: true}]
 	in.BandDelta[1], in.HasBandDelta[1] = cbp.BandDelta[BandKey{Loop: lm.LoopIndex, Start: false}]
-	stationBound := stationbound.CapOffsetStationBound
+	offsetBound := stationbound.CapOffsetStationBoundFunc(ctx)
+	stationBound := offsetBound
 	if cbp.Fillet {
 		// An LF9′ arc's cap stations all sit on its pole, the stated contour
 		// there (filletband.PoleStationCentre).
@@ -125,7 +127,7 @@ func CapMotion(budget *proofbound.WorkBudget, cbp Payload, lm *LoopMesh) error {
 					V: proofbound.IntervalFloatError(proofbound.PointInterval(cv), heldV),
 				}
 			}
-			return stationbound.CapOffsetStationBound(seg, k, n, off, heldU, heldV)
+			return offsetBound(seg, k, n, off, heldU, heldV)
 		}
 	}
 	motion, err := tessellation.CapBlendCapMotion(budget, in, stationBound)
@@ -364,20 +366,20 @@ func ChordLoop(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, 
 	lm.ArcCount, lm.ArcSag = chords.ArcCount, chords.ArcSag
 	lm.ArcTh0, lm.ArcTh1, lm.LocusGap = chords.ArcTh0, chords.ArcTh1, chords.LocusGap
 
-	if err := emitSamples(budget, cbp, &lm); err != nil {
+	if err := emitSamples(ctx, budget, cbp, &lm); err != nil {
 		return LoopMesh{}, err
 	}
 	return lm, nil
 }
 
 // emitSamples adapts the resolved offset joins to the shared sampler.
-func emitSamples(budget *proofbound.WorkBudget, cbp Payload, lm *LoopMesh) error {
+func emitSamples(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, lm *LoopMesh) error {
 	samples, err := tessellation.SampleCapBlend(tessellation.CapBlendSampleInput{
 		Walks: lm.Walks, Segments: lm.Loop.Segments, Joins: SampleJoins(lm.Joins),
 		Count: lm.Count, CapRadius: lm.CapRadius, CapTh0: lm.CapTh0, CapTh1: lm.CapTh1,
 		ArcCount: lm.ArcCount, ArcTh0: lm.ArcTh0, ArcTh1: lm.ArcTh1,
 		Whole: lm.Whole, Chamfered: lm.Chamfered, D: cbp.LoopOffset(lm.LoopIndex),
-	}, budget, stationbound.ChordStationBound)
+	}, budget, stationbound.ChordStationBoundFunc(ctx))
 	if err != nil {
 		return err
 	}
