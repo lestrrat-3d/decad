@@ -100,7 +100,7 @@ func (bp Payload) faceMeasures(ctx context.Context, btopo *Topology) (func(fi in
 // fillet band's patches bulge past their directrices along an oblique axis,
 // so each adds its own extents (filletBandExtent).
 func Bounds(ctx context.Context, bp Payload) (measurement.Box, error) {
-	minC, maxC, bound, err := brepgeom.Bounds(ctx, len(bp.Faces)+len(bp.LoopBands), bp.extentReader(),
+	minC, maxC, bound, err := brepgeom.Bounds(ctx, bp.extentItems(), bp.extentReader(),
 		bp.SectionDelta(), bp.AxialDelta())
 	if err != nil {
 		return measurement.Box{}, err
@@ -169,6 +169,16 @@ func analyticWalks(ctx context.Context, profile momentinput.Profile) *momentinpu
 	return walks
 }
 
+// extentItems counts the record's faces, its loop bands and a bevelled box's
+// own corners.
+func (bp Payload) extentItems() int {
+	n := len(bp.Faces) + len(bp.LoopBands)
+	if bp.BoxBevel != nil {
+		n++
+	}
+	return n
+}
+
 // ExtentAt adapts one face or band to the shared BRep extent reader.
 func (bp Payload) ExtentAt(ctx context.Context, item int, axis r3.Vec,
 	work *freeform.FreeformWork) (float64, float64, float64, bool, error) {
@@ -180,6 +190,10 @@ func (bp Payload) extentWith(ctx context.Context, item int, axis r3.Vec,
 	work *freeform.FreeformWork, walks *momentinput.ProfileWalks) (float64, float64, float64, bool, error) {
 	if item < len(bp.Faces) {
 		lo, hi, bound, err := bp.Faces[item].View(bp.Xform).ExtentBoundedAlong(ctx, axis, work, walks)
+		return lo, hi, bound, true, err
+	}
+	if item == len(bp.Faces)+len(bp.LoopBands) {
+		lo, hi, bound, err := bp.BoxBevel.tips(bp).ExtentBoundedAlong(ctx, axis, work, nil)
 		return lo, hi, bound, true, err
 	}
 	band := bp.LoopBands[item-len(bp.Faces)]
@@ -199,7 +213,7 @@ func (bp Payload) ExtentAlong(g r3.Vec) (float64, float64, float64, error) {
 	if bp.SectionDelta() != 0 {
 		return 0, 0, 0, fmt.Errorf(`%w: a through-all stop cannot use a brep body with a proven section displacement`, decaderr.ErrUnsupported)
 	}
-	return brepgeom.ExtentAlong(context.Background(), len(bp.Faces)+len(bp.LoopBands), g, bp.ExtentAt)
+	return brepgeom.ExtentAlong(context.Background(), bp.extentItems(), g, bp.ExtentAt)
 }
 
 // networkMass is the loop network's own terms in the body's sums

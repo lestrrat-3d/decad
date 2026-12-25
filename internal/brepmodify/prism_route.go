@@ -249,9 +249,9 @@ func (c PrismCaps) SectionLoop(start bool, li int) int {
 // band patches, which no through-cut record holds (modify-general SG3). The
 // shapes roundedFloorShell builds never arrive here.
 func prismRoute(ctx context.Context, b *topo.Body, bp breprecord.Payload, req Request) (Route, error, error) {
-	if len(bp.LoopBands) > 0 {
+	if len(bp.LoopBands) > 0 || bp.BoxBevel != nil {
 		if req.Shell {
-			return Route{}, nil, fmt.Errorf(`%w: this evaluator shells no brep body carrying route L loop bands; their patches are oblique planes, cones, cylinders and tori no through-cut record holds (modify-general SG3)`, decaderr.ErrUnsupported)
+			return Route{}, nil, fmt.Errorf(`%w: this evaluator shells no brep body carrying route L loop bands or a bevelled box; their patches are oblique planes, cones, cylinders and tori no through-cut record holds (modify-general SG3)`, decaderr.ErrUnsupported)
 		}
 		return Route{}, nil, nil
 	}
@@ -301,7 +301,7 @@ func prismRoute(ctx context.Context, b *topo.Body, bp breprecord.Payload, req Re
 // as no prism. The reading must pass SB1's whole-record displacement rule
 // before it is used.
 func closedShellPrismReading(ctx context.Context, bp breprecord.Payload, inward bool) (prismrecord.Payload, bool, error) {
-	if bp.BossShell != nil || bp.PocketShell != nil || len(bp.LoopBands) > 0 {
+	if bp.HasPatches() {
 		return prismrecord.Payload{}, false, nil
 	}
 	readings, err := prismReadings(ctx, bp)

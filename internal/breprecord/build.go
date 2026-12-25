@@ -37,6 +37,11 @@ func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 	if err != nil {
 		return nil, err
 	}
+	if bp.BoxBevel != nil {
+		if err := bp.BoxBevel.clear(ctx, bp, btopo); err != nil {
+			return nil, err
+		}
+	}
 	body := alloc.NewBody()
 	body.Solid = true
 	body.Origin = provenance.Ref{Producer: ref, Role: provenance.RoleBody}
@@ -179,6 +184,14 @@ func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 	bands, err := attachLoopBands(ctx, alloc, body, ref, bp, open)
 	if err != nil {
 		return nil, err
+	}
+	if bp.BoxBevel != nil {
+		patches, mass, err := attachBoxBevel(ctx, alloc, body, ref, bp, open)
+		if err != nil {
+			return nil, err
+		}
+		bands.patches = append(bands.patches, patches...)
+		bands.mass.add(mass)
 	}
 	if bp.BossShell != nil {
 		patches, err := attachBossShellBand(ctx, alloc, body, ref, bp, open)

@@ -73,7 +73,7 @@ func pdRefusal(sb1 error, row, reason string) error {
 // reading, which is SB1 with PD1's or PD2's reason where no axis admits.
 func displacedReceiver(ctx context.Context, b *topo.Body, bp breprecord.Payload, req Request) (Route, error) {
 	sb1 := breprecord.RequireExactSection(bp, req.Op)
-	if req.Shell || req.Asym != nil || req.Blend == nil || len(bp.LoopBands) > 0 {
+	if req.Shell || req.Asym != nil || req.Blend == nil || bp.HasPatches() {
 		return Route{}, sb1
 	}
 	route, reason, err := displacedPrismRoute(ctx, b, bp, req, sb1)
