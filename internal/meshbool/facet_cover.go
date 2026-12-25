@@ -4,7 +4,6 @@ import (
 	"context"
 	"math"
 
-	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -151,7 +150,7 @@ func newFacetCoverIndex(ctx context.Context, bm *BoolMesh) (*facetCoverIndex, er
 			x.owner = append(x.owner, int32(j))
 		}
 	}
-	tree, err := newSpatialBoxTreeWork(boxes, proofbound.NewWorkBudget(ctx))
+	tree, err := newPolledBoxTree(boxes, ctx.Err)
 	if err != nil {
 		return nil, err
 	}
@@ -246,4 +245,120 @@ func (s *facetCoverScan) appendNear(dst []int, c [3]r3.Vec, box [2]r3.Vec, slack
 	var err error
 	s.order, err = sortPolled(dst[first:], s.order, poll)
 	return dst, err
+}
+
+// newPolledBoxTree indexes boxes for visitOverlaps, leaving out a box with a
+// NaN coordinate. It calls poll for every node it makes and every 4096 boxes
+// it reads, and stops at the first error.
+//
+// A node holds a run of boxes and splits it in two halves. Any split gives a
+// tree that finds every overlap, so the halves need not be ordered: a few
+// partitions about a middle box, on the lower corner along the node's longest
+// axis, put most of the low boxes first, and the split takes the run as it
+// then stands.
+func newPolledBoxTree(boxes [][2]r3.Vec, poll func() error) (heldBoxTree, error) {
+	ids := make([]int, 0, len(boxes))
+	for i, box := range boxes {
+		if i%4096 == 0 {
+			if err := poll(); err != nil {
+				return heldBoxTree{}, err
+			}
+		}
+		if !heldBoxHasNaN(box) {
+			ids = append(ids, i)
+		}
+	}
+	tree := heldBoxTree{boxes: boxes, nodes: make([]heldBoxNode, 0, heldBoxNodeCount(len(ids))), facets: ids}
+	if len(ids) == 0 {
+		return tree, nil
+	}
+	// work counts the boxes read since the last poll.
+	work := 0
+	spend := func(n int) error {
+		if work += n; work < 4096 {
+			return nil
+		}
+		work = 0
+		return poll()
+	}
+	var build func(from, to int) (int, error)
+	build = func(from, to int) (int, error) {
+		if err := poll(); err != nil {
+			return 0, err
+		}
+		part := ids[from:to]
+		idx := len(tree.nodes)
+		tree.nodes = append(tree.nodes, heldBoxNode{leafStart: -1})
+		bound := boxes[part[0]]
+		for n := 1; n < len(part); n += 1024 {
+			chunk := part[n:min(n+1024, len(part))]
+			if err := spend(len(chunk)); err != nil {
+				return 0, err
+			}
+			for _, id := range chunk {
+				other := boxes[id]
+				bound[0].X, bound[0].Y, bound[0].Z = min(bound[0].X, other[0].X), min(bound[0].Y, other[0].Y), min(bound[0].Z, other[0].Z)
+				bound[1].X, bound[1].Y, bound[1].Z = max(bound[1].X, other[1].X), max(bound[1].Y, other[1].Y), max(bound[1].Z, other[1].Z)
+			}
+		}
+		tree.nodes[idx].box = bound
+		if len(part) <= heldBoxLeafSize {
+			tree.nodes[idx].leafStart, tree.nodes[idx].leafCount = from, len(part)
+			return idx, nil
+		}
+		axis := 0
+		extent := [3]float64{bound[1].X - bound[0].X, bound[1].Y - bound[0].Y, bound[1].Z - bound[0].Z}
+		if extent[1] > extent[axis] {
+			axis = 1
+		}
+		if extent[2] > extent[axis] {
+			axis = 2
+		}
+		middle := len(part) / 2
+		lo, hi := 0, len(part)-1
+		for round := 0; round < 12 && lo < hi; round++ {
+			// Boxes before the pivot's key, with ties broken by index, go first.
+			mid := lo + (hi-lo)/2
+			part[mid], part[hi] = part[hi], part[mid]
+			pivot := part[hi]
+			key := heldBoxAxis(boxes[pivot][0], axis)
+			store := lo
+			for n := lo; n < hi; n += 1024 {
+				end := min(n+1024, hi)
+				if err := spend(end - n); err != nil {
+					return 0, err
+				}
+				for scan := n; scan < end; scan++ {
+					id := part[scan]
+					if k := heldBoxAxis(boxes[id][0], axis); k < key || k == key && id < pivot {
+						part[store], part[scan] = id, part[store]
+						store++
+					}
+				}
+			}
+			part[store], part[hi] = part[hi], part[store]
+			switch {
+			case middle < store:
+				hi = store - 1
+			case middle > store:
+				lo = store + 1
+			default:
+				lo, hi = middle, middle
+			}
+		}
+		left, err := build(from, from+middle)
+		if err != nil {
+			return 0, err
+		}
+		right, err := build(from+middle, to)
+		if err != nil {
+			return 0, err
+		}
+		tree.nodes[idx].left, tree.nodes[idx].right = left, right
+		return idx, nil
+	}
+	if _, err := build(0, len(ids)); err != nil {
+		return heldBoxTree{}, err
+	}
+	return tree, nil
 }

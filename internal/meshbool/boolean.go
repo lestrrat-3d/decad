@@ -296,7 +296,7 @@ func (s *contactGatherScratch) coverFor(ctx context.Context, bm *BoolMesh, fjs [
 			}
 			position[j] = -1
 		}
-		boxes, err := newSpatialBoxTreeWork(bm.Boxes, proofbound.NewWorkBudget(ctx))
+		boxes, err := newPolledBoxTree(bm.Boxes, ctx.Err)
 		if err != nil {
 			return nil, err
 		}
