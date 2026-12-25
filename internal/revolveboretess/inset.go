@@ -21,14 +21,14 @@ import (
 	"github.com/lestrrat-3d/decad/internal/triangulation"
 )
 
-// Inset meshes a prism with turned holes (agent-docs/coplanar-contact-design.md §29.6): the prism's mesh without the caps
-// that a hole opens, each hole's mesh turned over and without its discs, and each opened cap triangulated again with the
-// rims of the discs as holes. A rim's corners are the hole mesh's own, so both faces share them. The audit of the whole
+// Inset meshes a prism with turned holes and bosses (agent-docs/coplanar-contact-design.md §29.6): the prism's mesh
+// without the caps that a part opens, each hole's mesh turned over and each boss's as it is, without its discs, and each
+// opened cap triangulated again with the rims of the discs as holes. A rim's corners are the hole mesh's own, so both faces share them. The audit of the whole
 // mesh proves the parts apart everywhere else. Without proofs the audit checks the facets' areas alone, and the mesh
 // states neither its embedding nor its volume proof.
 func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord float64, proofs bool) (*topo.Mesh, error) {
 	env := topo.Env{Doc: &topo.Document{}, Ref: body.Origin.Producer, Alloc: ScratchAlloc{}}
-	prism, holes, err := p.Parts(ctx, env)
+	prism, holes, err := p.Bodies(ctx, env)
 	if err != nil {
 		return nil, err
 	}
@@ -37,9 +37,9 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 	if err != nil {
 		return nil, err
 	}
-	tools := make([]attached, len(holes))
+	tools, turned := make([]attached, len(holes)), p.Parts()
 	for i, h := range holes {
-		tm, err := revolvetess.TessellateRevolve(ctx, h.Body, p.Voids[i].Turned, chord, sourceLevel(proofs))
+		tm, err := revolvetess.TessellateRevolve(ctx, h.Body, turned[i].Turned, chord, sourceLevel(proofs))
 		if err != nil {
 			return nil, err
 		}
@@ -76,9 +76,9 @@ type attached struct {
 	turned bool
 }
 
-// attach is a hole beside its mesh.
+// attach is a hole or a boss beside its mesh.
 func attach(h revolveinset.Hole, mesh *topo.Mesh) attached {
-	tool := attached{body: h.Body, mesh: mesh, turned: true}
+	tool := attached{body: h.Body, mesh: mesh, turned: !h.Joined}
 	for c, disc := range h.Discs {
 		if disc != nil {
 			tool.discs[c] = []*topo.Face{disc}

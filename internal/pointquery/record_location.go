@@ -75,10 +75,10 @@ func readRecord(budget *proofbound.WorkBudget, payload topo.Payload) (reading, e
 	return unread{}, nil
 }
 
-// insetReading is a prism and the tools of its turned holes.
+// insetReading is a prism, the tools of its turned holes and those of its bosses.
 type insetReading struct {
-	prism reading
-	holes []reading
+	prism         reading
+	holes, bosses []reading
 }
 
 func readInset(budget *proofbound.WorkBudget, in revolveinset.Payload) (reading, error) {
@@ -94,10 +94,18 @@ func readInset(budget *proofbound.WorkBudget, in revolveinset.Payload) (reading,
 		}
 		out.holes = append(out.holes, hole)
 	}
+	for _, v := range in.Bosses {
+		boss, err := readRevolve(budget, v.Tool)
+		if err != nil {
+			return nil, err
+		}
+		out.bosses = append(out.bosses, boss)
+	}
 	return &out, nil
 }
 
-// locate meets the prism's answer with the complement of each hole's tool.
+// locate meets the prism's answer with the complement of each hole's tool, and joins each boss's tool to that. No
+// boss's tool reaches a hole.
 func (r *insetReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
 	at, decided, err := r.prism.locate(budget, p)
 	for _, tool := range r.holes {
@@ -107,6 +115,16 @@ func (r *insetReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location
 		var hole Location
 		if hole, decided, err = tool.locate(budget, p); decided && err == nil {
 			at = meet(at, complement(hole))
+			decided = at != Undecided
+		}
+	}
+	for _, tool := range r.bosses {
+		if err != nil || !decided || at == Inside {
+			break
+		}
+		var boss Location
+		if boss, decided, err = tool.locate(budget, p); decided && err == nil {
+			at = join(at, boss)
 			decided = at != Undecided
 		}
 	}

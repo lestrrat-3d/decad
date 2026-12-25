@@ -697,7 +697,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	return nil, first
 }
 
-// turnedHoles reports that b's own shape is the record of a prism with turned holes (agent-docs/coplanar-contact-design.md
+// turnedHoles reports that b's own shape is the record of a prism with turned holes and bosses (agent-docs/coplanar-contact-design.md
 // §29.6).
 func (b *Body) turnedHoles() bool {
 	_, ok := ownNode(b).ReadPayload().(revolveinset.Payload)
@@ -719,19 +719,27 @@ func (b *Body) sewnRecord() bool {
 	return ok || b.turnedHoles() || b.joinedPipe()
 }
 
-// cutTurned cuts tool from target in the record that target's own shape is. It returns no body where target is no such
-// record or the result is none, and the caller then reads the ordinary shapes. It must run before readOperands builds
-// target's. It is in root to read the private cut of both.
+// cutTurned cuts tool from target in the record that target's own shape is, or joins the two where either one's own shape
+// is that record. It returns no body where there is no such record or the result is none, and the caller then reads the
+// ordinary shapes. It must run before readOperands builds the record's. It is in root to read the private cut of both.
 func cutTurned(ctx context.Context, op meshbool.OperationKind, target, tool *Body, ref producerID, cfg booleanConfig) (*Body, error) {
 	d := documentHandle(target.n.Doc)
-	if op != meshbool.OpCut || cfg.matchingFaces || tool.cut != nil || !target.turnedHoles() || !d.n.DefersBuild(ctx) {
+	combine, first, second := revolveinset.Cut, target, tool
+	if op == meshbool.OpUnion {
+		if combine = revolveinset.Union; !first.turnedHoles() {
+			first, second = second, first
+		}
+	} else if op != meshbool.OpCut {
+		return nil, nil //nolint:nilnil // the caller takes the ordinary route
+	}
+	if cfg.matchingFaces || second.cut != nil || !first.turnedHoles() || !d.n.DefersBuild(ctx) {
 		return nil, nil //nolint:nilnil // the caller takes the ordinary route
 	}
 	evalCtx, err := d.evalContext(ctx)
 	if err != nil {
 		return nil, err
 	}
-	n, ok, err := revolveinset.Cut(evalCtx, envOf(documentNode(d), ref), ownNode(target), ownNode(tool))
+	n, ok, err := combine(evalCtx, envOf(documentNode(d), ref), ownNode(first), ownNode(second))
 	if err != nil || !ok {
 		return nil, err
 	}

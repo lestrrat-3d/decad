@@ -2,6 +2,7 @@ package revolvebore
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -35,24 +36,30 @@ func ApplyMeasurements(body, tool *topo.Body, mer Meridian) error {
 }
 
 // Subtract restates body's volume, area and centroid for its own solid less parts, which it holds and which are apart.
-// body already has the result's faces. It takes all parts in one step: a centroid states one bound for its three
-// coordinates together, so each further step would read that sum back for every one of them.
+// body already has the result's faces.
 func Subtract(body *topo.Body, parts ...*topo.Body) error {
-	return combine(body, proofbound.BoundedSub, parts)
+	return Combine(body, parts, nil)
 }
 
 // Add is Subtract for parts that lie outside body and join it.
 func Add(body *topo.Body, parts ...*topo.Body) error {
-	return combine(body, proofbound.BoundedAdd, parts)
+	return Combine(body, nil, parts)
 }
 
-func combine(body *topo.Body, op func(a, b proofbound.BoundedScalar) proofbound.BoundedScalar, parts []*topo.Body) error {
+// Combine is Subtract for the parts less and Add for the parts more, which are all apart. It takes them in one step: a
+// centroid states one bound for its three coordinates together, so each further step would read that sum back for every
+// one of them.
+func Combine(body *topo.Body, less, more []*topo.Body) error {
 	area := proofbound.BoundedScalar{}
 	for _, face := range topobuild.Faces(body) {
 		area = proofbound.BoundedAdd(area, proofbound.MeasuredScalar(face.Area, face.AreaBound))
 	}
 	volume, moment := moments(body)
-	for _, part := range parts {
+	for i, part := range slices.Concat(less, more) {
+		op := proofbound.BoundedSub
+		if i >= len(less) {
+			op = proofbound.BoundedAdd
+		}
 		other, turn := moments(part)
 		volume = op(volume, other)
 		for i := range moment {

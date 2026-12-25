@@ -15,16 +15,22 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// Inset is a straight prism less turned holes along its sweep (agent-docs/coplanar-contact-design.md §29.6).
+// Inset is a straight prism less turned holes and with turned bosses, all along its sweep
+// (agent-docs/coplanar-contact-design.md §29.6).
 type Inset struct {
-	Prism prismrecord.Payload
-	Voids []Void
+	Prism  prismrecord.Payload
+	Voids  []Part
+	Bosses []Part
 }
 
-// Void is one turned hole: the part of its tool between the prism's caps. It opens each cap whose Discs entry names a
-// segment of its outer loop, first the start cap and then the end cap. An entry of -1 leaves the cap whole. Every point
-// of the part is within reach of the axis, which meets the prism's plane at centre.
-type Void struct {
+// Parts are the holes and then the bosses.
+func (in Inset) Parts() []Part { return append(slices.Clip(in.Voids), in.Bosses...) }
+
+// Part is one turned part: a hole's tool between the prism's caps, or a boss beyond one of them. It opens each cap whose
+// Discs entry names a segment of its outer loop, first the start cap and then the end cap. An entry of -1 leaves the cap
+// whole. The axis meets the prism's plane at centre. Every point of the tool between the caps is within reach of the
+// axis, and every point of the tool at all within whole.
+type Part struct {
 	Turned revolveplan.Payload
 	// Tool is the whole tool, which holds the same points of the prism as Turned. Its meridian has no cut ends, so an exact
 	// reading can take it where it cannot take Turned.
@@ -32,21 +38,60 @@ type Void struct {
 	Discs  [2]int
 	centre point
 	reach  *big.Rat
+	whole  *big.Rat
 }
 
 // AddVoid returns in less the full Revolve tool along the prism's sweep. origins names the prism's faces by role. ok is
 // false when a condition fails or is not decided.
 func (in Inset) AddVoid(ctx context.Context, tool *topo.Body, origins func(role string) []provenance.Ref) (Inset, bool, error) {
-	prism := &topo.Body{Kind: topo.BodySolid, Solid: true, Payload: in.Prism}
-	got, ok, empty, err := section(ctx, meshbool.OpIntersect, tool, prism, origins)
-	if err != nil || !ok || empty || !got.inside || len(got.part.Profile.Holes) != 0 {
+	v, ok, err := in.part(ctx, meshbool.OpIntersect, tool, origins)
+	if err != nil || !ok || !apart(v, in.Voids, v.reach, false) || !apart(v, in.Bosses, v.whole, true) {
 		return Inset{}, false, err
+	}
+	in.Voids = append(slices.Clip(in.Voids), v)
+	return in, true, nil
+}
+
+// AddBoss returns in joined with the full Revolve tool along the prism's sweep, which stands out of one cap. The rest of
+// the tool lies in the prism, so the join takes its part beyond the cap alone. The answers are AddVoid's.
+func (in Inset) AddBoss(ctx context.Context, tool *topo.Body, origins func(role string) []provenance.Ref) (Inset, bool, error) {
+	v, ok, err := in.part(ctx, meshbool.OpCut, tool, origins)
+	if err != nil || !ok || !apart(v, in.Voids, v.whole, false) || !apart(v, in.Bosses, v.whole, true) ||
+		!holds(in.Prism.Profile, v.centre, v.whole) {
+		return Inset{}, false, err
+	}
+	in.Bosses = append(slices.Clip(in.Bosses), v)
+	return in, true, nil
+}
+
+// apart proves the circle of radius r about v's axis clear of the circle of every other part, which is that of its whole
+// tool where whole says so.
+func apart(v Part, others []Part, r *big.Rat, whole bool) bool {
+	for _, w := range others {
+		both := w.reach
+		if whole {
+			both = w.whole
+		}
+		both = new(big.Rat).Add(r, both)
+		if v.centre.sub(w.centre).norm2().Cmp(new(big.Rat).Mul(both, both)) <= 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// part reads the part of tool in the prism, for an Intersect, or outside it, for a Cut.
+func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.Body, origins func(role string) []provenance.Ref) (Part, bool, error) {
+	prism := &topo.Body{Kind: topo.BodySolid, Solid: true, Payload: in.Prism}
+	got, ok, empty, err := section(ctx, op, tool, prism, origins)
+	if err != nil || !ok || empty || !got.inside || len(got.part.Profile.Holes) != 0 {
+		return Part{}, false, err
 	}
 	charge, err := got.part.TrimEndCharge()
 	e := ratOf(charge)
 	if err != nil || e == nil {
 		//nolint:nilerr // A trim the record does not bound is an admission miss.
-		return Inset{}, false, nil
+		return Part{}, false, nil
 	}
 	segs := make([]mseg, len(got.part.Profile.Outer.Segments))
 	for i, seg := range got.part.Profile.Outer.Segments {
@@ -56,27 +101,32 @@ func (in Inset) AddVoid(ctx context.Context, tool *topo.Body, origins func(role 
 			segs[i], ok = got.chart.readSeg(seg)
 		}
 		if !ok || !segs[i].line && !segs[i].arc {
-			return Inset{}, false, nil
+			return Part{}, false, nil
 		}
 	}
-	v := Void{Turned: got.part, Tool: got.turned, centre: pointOf(got.prism.Centre), reach: got.band}
-	if v.Discs, ok = openings(segs, ratOf(got.prism.Z0), ratOf(got.prism.Z1), e); !ok || !v.centre.ok() {
-		return Inset{}, false, nil
+	v := Part{Turned: got.part, Tool: got.turned, centre: pointOf(got.prism.Centre), reach: got.band}
+	low, high := ratOf(got.prism.Z0), ratOf(got.prism.Z1)
+	if op == meshbool.OpIntersect {
+		v.Discs, ok = openings(segs, low, high, e)
+	} else if v.Discs, ok = openings(segs, high, nil, e); ok { // beyond the higher cap
+		v.Discs = [2]int{-1, v.Discs[0]}
+	} else if v.Discs, ok = openings(segs, nil, low, e); ok { // beyond the lower one
+		v.Discs = [2]int{v.Discs[1], -1}
+	}
+	if !ok || !v.centre.ok() {
+		return Part{}, false, nil
+	}
+	if v.whole, _, ok = got.chart.reach(got.turned, nil, nil); !ok {
+		return Part{}, false, nil
 	}
 	if got.prism.Reversed() {
 		v.Discs[0], v.Discs[1] = v.Discs[1], v.Discs[0]
 	}
-	for _, w := range in.Voids {
-		both := new(big.Rat).Add(v.reach, w.reach)
-		if v.centre.sub(w.centre).norm2().Cmp(new(big.Rat).Mul(both, both)) <= 0 {
-			return Inset{}, false, nil
-		}
-	}
-	return Inset{Prism: in.Prism, Voids: append(slices.Clip(in.Voids), v)}, true, nil
+	return v, true, nil
 }
 
-// On returns in with prism in place of its own, for a prism of the same frame, placement and levels. Each hole must again
-// lie strictly inside the section.
+// On returns in with prism in place of its own, for a prism of the same frame, placement and levels. Each part must
+// again lie strictly inside the section, a boss with its whole tool, so that no straight cut to this section meets it.
 func (in Inset) On(prism prismrecord.Payload) (Inset, bool) {
 	was := in.Prism
 	if prism.Frame != was.Frame || prism.Xform != was.Xform || prism.Z0 != was.Z0 || prism.Z1 != was.Z1 || !ExactPrism(prism) {
@@ -87,7 +137,13 @@ func (in Inset) On(prism prismrecord.Payload) (Inset, bool) {
 			return Inset{}, false
 		}
 	}
-	return Inset{Prism: prism, Voids: in.Voids}, true
+	for _, v := range in.Bosses {
+		if !holds(prism.Profile, v.centre, v.whole) {
+			return Inset{}, false
+		}
+	}
+	in.Prism = prism
+	return in, true
 }
 
 // HoldsDisc proves the closed disc of circle strictly inside profile and clear of its holes. Both are in one plane frame.
@@ -144,7 +200,7 @@ func carriersAbout(segs []sectionrecord.CurveSegment, centre point) ([]carrier, 
 }
 
 // openings finds the flat segments of a turned part that lie in the caps at low and high, and proves the rest of the part
-// strictly between them. An opening must run from the axis to a positive radius. The loop must keep to the axis in one
+// strictly between them. A nil level stands for no cap on that side. An opening must run from the axis to a positive radius. The loop must keep to the axis in one
 // run, which starts at an opening, and every other point must have a positive radius. charge bounds how far a cut end
 // moves. The end that a segment shares with an opening is denoted on the cap itself, so a line from there to an end
 // proven between the caps leaves the cap at a proven slope.
@@ -156,7 +212,7 @@ func openings(segs []mseg, low, high *big.Rat, charge *big.Rat) ([2]int, bool) {
 	none := [2]int{-1, -1}
 	for i, s := range segs {
 		for c, level := range []*big.Rat{low, high} {
-			if s.line && s.start.z.Cmp(level) == 0 && s.end.z.Cmp(level) == 0 {
+			if level != nil && s.line && s.start.z.Cmp(level) == 0 && s.end.z.Cmp(level) == 0 {
 				if discs[c] >= 0 {
 					return none, false
 				}
@@ -172,14 +228,18 @@ func openings(segs []mseg, low, high *big.Rat, charge *big.Rat) ([2]int, bool) {
 		if !e.natural {
 			least = charge
 		}
-		return gap(e.z, low, 1).Cmp(least) > 0 && gap(e.z, high, -1).Cmp(least) > 0
+		return (low == nil || gap(e.z, low, 1).Cmp(least) > 0) && (high == nil || gap(e.z, high, -1).Cmp(least) > 0)
 	}
 	off := func(e end) bool {
 		r := new(big.Rat).Abs(e.r)
 		return e.natural && r.Sign() > 0 || r.Cmp(charge) > 0
 	}
 	clears := func(s mseg) bool {
-		for _, d := range []*big.Rat{gap(s.cz, low, 1), gap(s.cz, high, -1)} {
+		for c, level := range []*big.Rat{low, high} {
+			if level == nil {
+				continue
+			}
+			d := gap(s.cz, level, 1-2*c)
 			d2 := new(big.Rat).Mul(d, d)
 			if misses := d2.Cmp(s.rMax2) > 0; misses && d.Sign() < 0 || !misses && d2.Cmp(s.rMin2) >= 0 {
 				return false

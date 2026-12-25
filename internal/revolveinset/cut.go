@@ -24,30 +24,60 @@ import (
 // which becomes one more hole, or, where target has holes already, a straight prism that cuts the section. ok is false
 // where the result is not proven to be such a record; another route must then answer.
 func Cut(ctx context.Context, env topo.Env, target, tool *topo.Body) (*topo.Body, bool, error) {
-	var p Payload
+	p, ok := recordOf(target)
+	if !ok {
+		return nil, false, nil
+	}
+	ok = false
+	var err error
+	switch k := tool.Payload.(type) {
+	case revolveplan.Payload:
+		p.Inset, ok, err = p.AddVoid(ctx, tool, p.origins)
+	case prismrecord.Payload:
+		if len(p.Voids)+len(p.Bosses) != 0 {
+			p, ok, err = p.cutStraight(ctx, tool, k)
+		}
+	}
+	return p.built(ctx, env, ok, err)
+}
+
+// Union joins a and b, of which one is a target of Cut and the other a full Revolve along its sweep, which stands out of
+// one of its caps. The answers are Cut's.
+func Union(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+	for _, pair := range [2][2]*topo.Body{{a, b}, {b, a}} {
+		p, ok := recordOf(pair[0])
+		if _, turned := pair[1].Payload.(revolveplan.Payload); !ok || !turned {
+			continue
+		}
+		var err error
+		p.Inset, ok, err = p.AddBoss(ctx, pair[1], p.origins)
+		return p.built(ctx, env, ok, err)
+	}
+	return nil, false, nil
+}
+
+// recordOf reads a straight prism, or a prism with turned parts, as the record.
+func recordOf(target *topo.Body) (Payload, bool) {
 	switch t := target.Payload.(type) {
 	case Payload:
-		p = t
+		return t, true
 	case prismrecord.Payload:
-		p = Payload{Prism: t, Names: make(map[string]Names)}
+		p := Payload{Names: make(map[string]Names)}
+		p.Prism = t
 		p.Prism.Carriers = nil // its owner is the target's body
 		for role, face := range topobuild.FacesByRole(target) {
 			p.Names[role] = namesOf(face)
 		}
-	default:
-		return nil, false, nil
+		return p, true
 	}
-	var ok bool
-	var err error
-	switch k := tool.Payload.(type) {
-	case revolveplan.Payload:
-		p.Inset, ok, err = p.AddVoid(ctx, tool, func(role string) []provenance.Ref { return p.Names[role].Origins })
-	case prismrecord.Payload:
-		if len(p.Voids) != 0 {
-			p, ok, err = p.cutStraight(ctx, tool, k)
-		}
-	}
-	if err != nil || !ok {
+	return Payload{}, false
+}
+
+func (p Payload) origins(role string) []provenance.Ref { return p.Names[role].Origins }
+
+// built is the body of p where admitted says that p was proven.
+func (p Payload) built(ctx context.Context, env topo.Env, admitted bool, err error) (*topo.Body, bool, error) {
+	if err != nil || !admitted {
 		return nil, false, err
 	}
 	body, err := Build(ctx, env, p)
@@ -86,7 +116,7 @@ func (p Payload) cutStraight(ctx context.Context, tool *topo.Body, k prismrecord
 		return Payload{}, false, nil
 	}
 	names, ok := p.renamed(next, loop, tool, !relative.Identity && relative.Map.Basis().EZ.Z < 0)
-	return Payload{Inset: in, Names: names, built: p.built}, ok, nil
+	return Payload{Inset: in, Names: names, made: p.made}, ok, nil
 }
 
 // renamed names the faces of next, the prism less a straight tool whose outer loop in the prism's frame is loop. backwards

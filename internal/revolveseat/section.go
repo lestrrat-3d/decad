@@ -234,7 +234,7 @@ func exactVec(v proofarith.DyV3) (r3.Vec, bool) {
 // reach bounds from above the distance from the axis of every meridian point whose axis coordinate lies between z0
 // and z1, and reports the sign of the meridian's side of the axis. A line with two exact ends at different levels counts
 // by its part between z0 and z1, whose radii lie between those at its ends. Another line counts with both ends and the
-// charge of a cut end. A whole arc counts by its carrier circle: the centre's distance plus the half chord of the circle
+// charge of a cut end. Two nil levels stand for the whole meridian. A whole arc counts by its carrier circle: the centre's distance plus the half chord of the circle
 // at the level between z0 and z1 nearest its centre. It reports false where a segment is of another kind.
 func (m meridian) reach(rp revolveplan.Payload, z0, z1 *big.Rat) (*big.Rat, int, bool) {
 	band, side := new(big.Rat), 0
@@ -250,10 +250,10 @@ func (m meridian) reach(rp revolveplan.Payload, z0, z1 *big.Rat) (*big.Rat, int,
 		switch {
 		case s.line:
 			lo, hi := order(s.start.z, s.end.z) // a segment of another kind may have no ends read
-			if new(big.Rat).Add(hi, m.charge).Cmp(z0) < 0 || new(big.Rat).Sub(lo, m.charge).Cmp(z1) > 0 {
+			if z0 != nil && (new(big.Rat).Add(hi, m.charge).Cmp(z0) < 0 || new(big.Rat).Sub(lo, m.charge).Cmp(z1) > 0) {
 				continue
 			}
-			if s.start.natural && s.end.natural && lo.Cmp(hi) != 0 {
+			if z0 != nil && s.start.natural && s.end.natural && lo.Cmp(hi) != 0 {
 				for _, z := range []*big.Rat{z0, z1} {
 					if z.Cmp(lo) < 0 {
 						z = lo
@@ -278,9 +278,9 @@ func (m meridian) reach(rp revolveplan.Payload, z0, z1 *big.Rat) (*big.Rat, int,
 			raise(s.end.r)
 			// d is how far the centre's level lies outside [z0, z1].
 			d := new(big.Rat)
-			if s.cz.Cmp(z0) < 0 {
+			if z0 != nil && s.cz.Cmp(z0) < 0 {
 				d.Sub(z0, s.cz)
-			} else if s.cz.Cmp(z1) > 0 {
+			} else if z0 != nil && s.cz.Cmp(z1) > 0 {
 				d.Sub(s.cz, z1)
 			}
 			half2 := new(big.Rat).Sub(s.rMax2, new(big.Rat).Mul(d, d))

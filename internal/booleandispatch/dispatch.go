@@ -64,7 +64,7 @@ type Hooks struct {
 	// MatchingFaces is the MatchingFaces method of decad.Cut and decad.Intersect: the caller intends the
 	// operands' faces to meet exactly where they meet within rounding.
 	MatchingFaces bool
-	// Inset admits the records of a prism with turned holes and of a turned part with straight ones
+	// Inset admits the records of a prism with turned holes and bosses and of a turned part with straight holes
 	// (internal/revolveinset), and of a prism with a joined pipe (internal/pipejoin). The caller keeps the mesh route's body
 	// beside it for the operations that follow.
 	Inset bool
@@ -89,6 +89,9 @@ type Hooks struct {
 func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
 	body, ok, err := analyticRoutes(ctx, op, env, a, b, hooks)
+	if err == nil && !ok && hooks.Inset && op == meshbool.OpUnion {
+		body, ok, err = revolveinset.Union(ctx, env, a, b) // agent-docs/coplanar-contact-design.md §29.6
+	}
 	if err == nil && !ok {
 		if body, a, b, err = straightSweepRoutes(ctx, op, env, a, b, hooks); err == nil {
 			ok = body != nil
