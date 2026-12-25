@@ -11,7 +11,7 @@ import (
 // several is its own error or ErrDegenerate, and a face that is not an
 // analytic plane is ErrUnsupported. feature names the caller in the message.
 func resolvePlanarFace(b *Body, sel FaceSelector, feature string) (Plane, VecMeasurement, error) {
-	faces, err := sel.SelectFaces(b)
+	faces, err := sel.SelectFaces(b.operand())
 	if err != nil {
 		return Plane{}, VecMeasurement{}, err
 	}

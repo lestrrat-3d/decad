@@ -80,31 +80,37 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	fp, ok := bodyNode(b).ReadPayload().(facetedPayload)
-	if !ok {
-		var err error
-		switch source := bodyNode(b).ReadPayload().(type) {
-		case prismPayload:
-			fp, err = prismScaleSource(ctx, b, source, s)
-		case revolvePayload:
-			fp, err = revolveScaleSource(ctx, b, source, s)
-		case stackedPrismPayload:
-			fp, err = stackedScaleSource(ctx, b, source)
-		case brepPayload:
-			fp, err = brepScaleSource(ctx, b, source)
-		default:
-			return nil, fmt.Errorf("%w: this body has no certified similarity source", ErrUnsupported)
+	ref := d.producerAt(ctx)
+	scaled, err := b.image(ctx, d, s*s, max(1, s)*(anchor.Len()+b.n.Bounds.Max.Len()+b.n.Bounds.Min.Len()), func(ctx context.Context, shape *Body) (*Body, error) {
+		fp, ok := ownNode(shape).ReadPayload().(facetedPayload)
+		if !ok {
+			var err error
+			switch source := ownNode(shape).ReadPayload().(type) {
+			case prismPayload:
+				fp, err = prismScaleSource(ctx, shape, source, s)
+			case revolvePayload:
+				fp, err = revolveScaleSource(ctx, shape, source, s)
+			case stackedPrismPayload:
+				fp, err = stackedScaleSource(ctx, shape, source)
+			case brepPayload:
+				fp, err = brepScaleSource(ctx, shape, source)
+			default:
+				return nil, fmt.Errorf("%w: this body has no certified similarity source", ErrUnsupported)
+			}
+			if err != nil {
+				return nil, err
+			}
 		}
+		next, err := facetedrecord.ScaleImage(ctx, ownNode(shape), fp, anchor, s)
 		if err != nil {
 			return nil, err
 		}
-	}
-	next, err := facetedrecord.ScaleImage(ctx, bodyNode(b), fp, anchor, s)
-	if err != nil {
-		return nil, err
-	}
-	ref := d.producerAt(ctx)
-	scaled, err := bodyResult(facetedrecord.Build(ctx, envOf(documentNode(d), ref), next))
+		scaled, err := bodyResult(facetedrecord.Build(ctx, envOf(documentNode(d), ref), next))
+		if err != nil {
+			return nil, err
+		}
+		return scaled, nil
+	})
 	if err != nil {
 		return nil, err
 	}

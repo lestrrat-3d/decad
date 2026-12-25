@@ -261,7 +261,7 @@ func revolveProfileBuild(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	// comes from the one edge the selector names. The named body stays live.
 	evalAxis := axis
 	if ea, ok := axis.(EdgeAxis); ok {
-		line, err := d.resolveEdgeAxis(ea)
+		line, err := d.resolveEdgeAxis(ctx, ea)
 		if err != nil {
 			return nil, err
 		}
@@ -295,7 +295,7 @@ func revolveProfileBuild(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	}
 	// The angular extent resolves in the caller's frame — a ToFaceAngular
 	// stop needs the resolved axis, which is why the axis gates run first.
-	phi0, phi1, full, den, _, err := d.resolveAngularExtent(a, d.angularStopCtx(frame, line, ax))
+	phi0, phi1, full, den, _, err := d.resolveAngularExtent(ctx, a, d.angularStopCtx(frame, line, ax))
 	if err != nil {
 		return nil, err
 	}
@@ -339,12 +339,12 @@ func revolveProfileBuild(ctx context.Context, d *Document, s *sketch.Sketch, p *
 // non-linear edge named as a revolve axis is ErrDegenerate. The axis runs
 // from the edge's start vertex toward its end vertex. It returns the derived
 // axis and the private producer identity used to track its dependency.
-func (d *Document) resolveEdgeAxis(ea EdgeAxis) (ConstructionAxis, error) {
+func (d *Document) resolveEdgeAxis(ctx context.Context, ea EdgeAxis) (ConstructionAxis, error) {
 	body := ea.Body
 	if body == nil {
 		return ConstructionAxis{}, fmt.Errorf(`%w: an edge axis names no body to resolve against`, ErrDegenerate)
 	}
-	if err := d.requireLive(body); err != nil {
+	if err := d.requireOperand(ctx, body); err != nil {
 		return ConstructionAxis{}, err
 	}
 	// A typed nil query is as empty a selector as an untyped nil: malformed
@@ -364,7 +364,7 @@ func (d *Document) resolveEdgeAxis(ea EdgeAxis) (ConstructionAxis, error) {
 	case q == nil:
 		return ConstructionAxis{}, errNilSelector
 	}
-	edges, err := q.SelectEdges(body)
+	edges, err := q.SelectEdges(body.operand())
 	if err != nil {
 		// The selector's own explicit assertion failed: SelectEdges already
 		// returned its SelectionError, and the caller gets it unchanged.
@@ -411,7 +411,7 @@ const angFullEps = 1e-12
 // displacement between the two is what every consumer charges, never a
 // reinterpretation of the record. Magnitudes are validated per core §8.1/§12;
 // a zero-angle sweep is ErrDegenerate, as is one past a full turn.
-func (d *Document) resolveAngularExtent(a AngularExtent, st angularStops) (float64, float64, bool, revolveangle.Sweep, []producerID, error) { //nolint:unparam // the stop refs have no consumer yet in either caller (the profile and chain forms of Revolve), matching resolveLinearExtent's own untracked linearSweep.inputs field — dependency tracking for a ToFaceAngular stop is not wired to the document.
+func (d *Document) resolveAngularExtent(ctx context.Context, a AngularExtent, st angularStops) (float64, float64, bool, revolveangle.Sweep, []producerID, error) { //nolint:unparam // the stop refs have no consumer yet in either caller (the profile and chain forms of Revolve), matching resolveLinearExtent's own untracked linearSweep.inputs field — dependency tracking for a ToFaceAngular stop is not wired to the document.
 	var phi0, phi1 float64
 	var den revolveangle.Sweep
 	var refs []producerID
@@ -456,11 +456,11 @@ func (d *Document) resolveAngularExtent(a AngularExtent, st angularStops) (float
 		phi0, phi1 = -half, half
 		den = revolveangle.Sweep{Phi0: stated.Neg(), Phi1: stated}
 	case TwoSidedAngle:
-		along, alongDen, oneRefs, err := d.resolveAngleSide(a.One, st, 1, "the along side")
+		along, alongDen, oneRefs, err := d.resolveAngleSide(ctx, a.One, st, 1, "the along side")
 		if err != nil {
 			return 0, 0, false, revolveangle.Sweep{}, nil, err
 		}
-		against, againstDen, twoRefs, err := d.resolveAngleSide(a.Two, st, -1, "the against side")
+		against, againstDen, twoRefs, err := d.resolveAngleSide(ctx, a.Two, st, -1, "the against side")
 		if err != nil {
 			return 0, 0, false, revolveangle.Sweep{}, nil, err
 		}
@@ -478,7 +478,7 @@ func (d *Document) resolveAngularExtent(a AngularExtent, st angularStops) (float
 		}
 		refs = append(oneRefs, twoRefs...)
 	case ToFaceAngular:
-		stop, ref, err := st.resolveToFaceAngular(a, 0, "a to-face extent")
+		stop, ref, err := st.resolveToFaceAngular(ctx, a, 0, "a to-face extent")
 		if err != nil {
 			return 0, 0, false, revolveangle.Sweep{}, nil, err
 		}
@@ -508,7 +508,7 @@ func (d *Document) resolveAngularExtent(a AngularExtent, st angularStops) (float
 // boundary angle and the exact angle it denotes (§6); travel is +1 for the
 // along side, −1 for the against side, and the denotation is scaled by the
 // same sign — exact, since travel is always ±1.
-func (d *Document) resolveAngleSide(s SideAngular, st angularStops, travel float64, what string) (float64, revolveangle.Angle, []producerID, error) {
+func (d *Document) resolveAngleSide(ctx context.Context, s SideAngular, st angularStops, travel float64, what string) (float64, revolveangle.Angle, []producerID, error) {
 	s, err := normalizeSideAngular(s)
 	if err != nil {
 		return 0, revolveangle.Angle{}, nil, err
@@ -525,7 +525,7 @@ func (d *Document) resolveAngleSide(s SideAngular, st angularStops, travel float
 		}
 		return travel * m, revolveangle.FromValue(s.A).Scale(travelR), nil, nil
 	case ToFaceAngular:
-		stop, ref, err := st.resolveToFaceAngular(s, travel, what)
+		stop, ref, err := st.resolveToFaceAngular(ctx, s, travel, what)
 		if err != nil {
 			return 0, revolveangle.Angle{}, nil, err
 		}
@@ -578,7 +578,7 @@ func revolveChain(ctx context.Context, d *Document, s *sketch.Sketch, ch *sketch
 	}
 	evalAxis := axis
 	if ea, ok := axis.(EdgeAxis); ok {
-		line, err := d.resolveEdgeAxis(ea)
+		line, err := d.resolveEdgeAxis(ctx, ea)
 		if err != nil {
 			return nil, err
 		}
@@ -617,7 +617,7 @@ func revolveChain(ctx context.Context, d *Document, s *sketch.Sketch, ch *sketch
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	phi0, phi1, full, den, _, err := d.resolveAngularExtent(a, d.angularStopCtx(frame, line, ax))
+	phi0, phi1, full, den, _, err := d.resolveAngularExtent(ctx, a, d.angularStopCtx(frame, line, ax))
 	if err != nil {
 		return nil, err
 	}

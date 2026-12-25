@@ -70,7 +70,7 @@ func bossRootEdges(body *Body, in bossRequest) ([]*Edge, error) {
 		normal r3.Vec
 	}
 	var planes []planeFace
-	for _, f := range body.Faces() {
+	for _, f := range body.operand().Faces() {
 		plane, ok := f.Surface().(Plane)
 		if !ok || math.Abs(plane.Frame.ToLocal(in.frame.Origin()).Z) > bossRootTol {
 			continue

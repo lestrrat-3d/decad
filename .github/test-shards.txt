@@ -13,7 +13,7 @@
 #   shard 0:   27.62s over 3 tests
 #   shard 1:  170.74s over 34 tests
 #   shard 2:   52.24s over 38 tests
-#   shard 3:   42.32s over 36 tests
+#   shard 3:   43.20s over 48 tests
 #   shard 4:  183.28s over 40 tests
 #   shard 5:  108.42s over 37 tests
 #   shard 6:  126.03s over 37 tests
@@ -107,10 +107,14 @@
 3	0.04	TestCirclePlacementReplaySnapshot
 3	0.80	TestCircleSourceCandidateProducer
 3	0.01	TestContactBoxAdmissionGates
+3	0.24	TestDigestReadsBothShapes
 3	0.01	TestEmptyBooleanDiagnosticsKeepAnAcceptedShift
+3	0.01	TestFacesNameBothShapes
+3	0.02	TestFacetedHoleSiteReadsTheCut
 3	10.80	TestFacetedSourcePatchSlabControl
 3	0.30	TestFlushContactClipBounds
 3	6.70	TestFreeformCutSecondPose
+3	0.06	TestImagesKeepBothShapes
 3	4.10	TestInsetDraftAllWalls
 3	0.10	TestInsetPublicMarkedFacetedBlend
 3	3.40	TestIntersectDiskSharedCapsWithRectangularPrism
@@ -121,11 +125,16 @@
 3	1.30	TestLoftFacesConeTangentEndBuildsExactEnd
 3	0.50	TestLoftThroughBoreCutGates
 3	0.01	TestObliqueBossRejectsPartialJunctionSource
+3	0.03	TestOneBuildForAll
+3	0.07	TestOperationsReadTheCut
 3	0.80	TestPlaneRimCutterExactArcStatesNoBound
 3	0.01	TestPlaneRimInexactBoundCarriesNone
 3	0.01	TestPrivateConstructionFilletTakesDistinctProducer
 3	0.10	TestProvePairSeparatedReadsEachCheckOnce
+3	0.07	TestQueriesAfterAFailedCheck
+3	0.01	TestQueriesReadTheOwnShape
 3	0.01	TestReadSTLBodiesShareNothing
+3	0.07	TestRefusedCutLeavesTheOwnShape
 3	0.30	TestRetainedOpenRootFilletExactTangentEnds
 3	0.01	TestRevolveSeatClipsOnPlateTop
 3	0.01	TestRunStepsGoexitBecomesError
@@ -138,6 +147,9 @@
 3	0.50	TestUnionSharedCapPartialSourceRevolveRefused
 3	0.01	TestUnionTouchingBoxCapAndWall
 3	8.80	TestVerifyKeptModelsAcrossWorkers
+3	0.03	TestVerifyLeavesWhatTheCutCannotHelp
+3	0.06	TestVerifyMotionReadsTheCut
+3	0.21	TestVerifyReadsTheCut
 4	1.00	TestArrangeCanceledMidwayLeavesTheDocumentUnchanged
 4	0.01	TestCICPUClassShard3
 4	12.60	TestCertifySectorAboutTiltedAxis

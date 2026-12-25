@@ -63,7 +63,7 @@ func moveFace(ctx context.Context, b *Body, sel FaceSelector, distance units.Val
 		return nil, errNilSelector
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	if b.Kind() != BodySolid {
@@ -82,7 +82,7 @@ func moveFace(ctx context.Context, b *Body, sel FaceSelector, distance units.Val
 	if mm == 0 {
 		return nil, fmt.Errorf(`%w: a zero face move changes nothing`, ErrDegenerate)
 	}
-	faces, err := sel.SelectFaces(b)
+	faces, err := sel.SelectFaces(b.operand())
 	if err != nil {
 		return nil, err
 	}

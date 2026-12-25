@@ -87,7 +87,9 @@ func (d *Document) VerifyMotion(ctx context.Context, moving []*Body, m Motion, o
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	requireGeometryNodes(live)
+	if live, err = verifiedOperands(ctx, live); err != nil {
+		return nil, err
+	}
 	run := motionengine.NewRun(ctx, motionHooks(), &d.n, live, cfg)
 	run.Spec = spec
 	run.Setup(bodyNodes(moving))

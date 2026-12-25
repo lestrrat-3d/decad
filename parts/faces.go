@@ -54,7 +54,7 @@ func readFaces(ctx context.Context, b *decad.Body, verified, contact bool) (*bod
 		return nil, err
 	}
 	bf := &bodyFaces{box: box, contact: contact, unproven: !proven}
-	mesh, tol, ver, err := meshOf(ctx, b, verified)
+	mesh, tol, ver, err := meshOf(ctx, b, verified, proven)
 	if err != nil {
 		if errors.Is(err, decad.ErrUnsupported) {
 			bf.unmeshed = true
@@ -90,8 +90,9 @@ func readFaces(ctx context.Context, b *decad.Body, verified, contact bool) (*bod
 // tolerance it settled on and whether the mesh is VerifyAll with its boundary
 // proven, which it is not while a check of b awaits Document.Verify. With
 // verified, every rung is tried at VerifyAll first, and only a body that refuses
-// all of them is read at VerifyNone.
-func meshOf(ctx context.Context, b *decad.Body, verified bool) (*decad.Mesh, float64, bool, error) {
+// all of them is read at VerifyNone. proven says that b's checks have passed: a
+// thread's own mesh may state no proof while its distances answer from the cut.
+func meshOf(ctx context.Context, b *decad.Body, verified, proven bool) (*decad.Mesh, float64, bool, error) {
 	levels := []decad.Verification{decad.VerifyNone}
 	if verified {
 		levels = []decad.Verification{decad.VerifyAll, decad.VerifyNone}
@@ -102,7 +103,7 @@ func meshOf(ctx context.Context, b *decad.Body, verified bool) (*decad.Mesh, flo
 			var mesh *decad.Mesh
 			mesh, err = b.Tessellate(ctx, units.Millimeters(tol), decad.WithVerification(level))
 			if err == nil {
-				return mesh, tol, level == decad.VerifyAll && mesh.BoundaryVerified(), nil
+				return mesh, tol, level == decad.VerifyAll && (proven || mesh.BoundaryVerified()), nil
 			}
 			if !errors.Is(err, decad.ErrUnsupported) {
 				return nil, 0, false, err

@@ -309,7 +309,7 @@ type booleanConfig struct{ matchingFaces bool }
 // restates, which arms the local gate. It stays in the root because it
 // returns a root *Mesh built by the root's tessellateContext.
 func tessellateBooleanOperand(ctx context.Context, b *Body, tolMM float64) (*Mesh, bool, error) {
-	floor, restating := booloperand.HeldFloor(bodyNode(b))
+	floor, restating := booloperand.HeldFloor(ownNode(b))
 	m, err := tessellateContext(ctx, b, units.Millimeters(max(tolMM, floor)), VerifyAll)
 	return m, restating, err
 }
@@ -740,7 +740,7 @@ func (p pairMeshes) TessellateOperand(ctx context.Context, b *topo.Body, pairTol
 		pairTol = min(pairTol, max(want, pairTol/maxChordRefinement))
 	}
 	pairTol *= float64(int(1) << p.rung)
-	m, restating, err := tessellateBooleanOperand(ctx, bodyHandle(b), pairTol)
+	m, restating, err := tessellateBooleanOperand(ctx, shapeHandle(b), pairTol)
 	if err != nil {
 		if p.ceiling != nil && booloperand.MeshTrialOf(ctx) == nil && booloperand.CoarsensOperand(b, err) {
 			*p.ceiling = true

@@ -137,7 +137,9 @@ type RegionReadings struct {
 // result's local Diagnostics slice (proposal §10); it is empty exactly when
 // Status is Sound.
 type BodyReportOf[BodyT comparable, FaceT any, CellT any] struct {
-	Body          BodyT
+	Body BodyT
+	// AsCut is set when this row is of a thread as cut, not of the body's own surface (ReportOf.Rechecked).
+	AsCut         bool
 	Status        Status
 	Validity      ValidityResultOf[BodyT, CellT]
 	Topology      HeldTopology
@@ -170,7 +172,27 @@ type ReportOf[BodyT comparable, FaceT any, CellT any] struct {
 	Clearances    []ClearanceOf[BodyT]
 	Diagnostics   []DiagnosticOf[BodyT, CellT]
 	SkippedPairs  []DiagnosticPairOf[BodyT]
-	Status        Status
+	// Rechecked lists, in body order, each threaded body this call read as cut because the body's own surface left a
+	// question open. Every reading that names a listed body (its row, and its side of each interference, clearance and
+	// pair diagnostic) is of the thread as cut. Every other reading is of the surface the body's own queries and
+	// exports use. Rechecked does not affect Status, and it changes no later reading.
+	Rechecked []RecheckOf[BodyT, FaceT, CellT]
+	Status    Status
+}
+
+// RecheckOf is one threaded body a report read as cut. Own is the row its own surface earned in the same call, the
+// surface its queries and exports use, and Reasons are the findings on that surface that led to the second reading. Cut is
+// the thread as cut, the surface the report's other readings of Body are of. It is a body for reading and exporting only.
+type RecheckOf[BodyT comparable, FaceT any, CellT any] struct {
+	Body    BodyT
+	Cut     BodyT
+	Own     *BodyReportOf[BodyT, FaceT, CellT]
+	Reasons []DiagnosticOf[BodyT, CellT]
+}
+
+// ReadAsCut reports whether every reading of body in r is of the thread as cut, not of the body's own surface.
+func (r *ReportOf[BodyT, FaceT, CellT]) ReadAsCut(body BodyT) bool {
+	return r != nil && slices.ContainsFunc(r.Rechecked, func(c RecheckOf[BodyT, FaceT, CellT]) bool { return c.Body == body })
 }
 
 // Passed reports whether the whole report is Sound for the effective request,

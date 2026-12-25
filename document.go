@@ -206,7 +206,11 @@ func inheritHeldChecks(ctx context.Context, inputs []OperationInput, produced ..
 		switch in.Role {
 		case operationRoleSource, operationRoleTarget, operationRoleTool, operationRoleOperand, operationRoleSection:
 			if in.Body != nil {
-				sources = append(sources, bodyIdentityNode(in.Body))
+				if len(produced) == 1 && produced[0].cut != nil {
+					sources = append(sources, bodyIdentityNode(in.Body)) // an image of the thread's own mesh; its cut inherits when built
+				} else {
+					sources = append(sources, bodyIdentityNode(in.Body.operand()))
+				}
 			}
 		}
 	}
@@ -280,7 +284,7 @@ func (d *Document) commitOperationSpanPrefixTransformIn(ctx context.Context, c *
 	stampOperationWarningKind(produced, kind)
 	d.appendOperationLocked(operation)
 	if kind == OperationExtrude || kind == OperationTransform {
-		if witness := prismrecord.SealCircleBuildWitness(bodyNode(produced)); witness != nil {
+		if witness := prismrecord.SealCircleBuildWitness(ownNode(produced)); witness != nil {
 			if d.circleBuilds == nil {
 				d.circleBuilds = make(map[*Body]*prismrecord.CircleBuildWitness)
 			}
@@ -718,6 +722,23 @@ func (d *Document) requireLiveIn(ctx context.Context, b *Body) error {
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
 		return journal.requireLive(b)
 	}
+	return d.requireOperand(ctx, b)
+}
+
+// requireOperand is requireLive for an operation that then reads b's operand, which it builds under ctx.
+func (d *Document) requireOperand(ctx context.Context, b *Body) error {
+	if err := d.requireLive(b); err != nil {
+		return err
+	}
+	_, err := b.operandIn(ctx)
+	return err
+}
+
+// requireMemberIn is requireLiveIn for a reader that builds nothing.
+func (d *Document) requireMemberIn(ctx context.Context, b *Body) error {
+	if journal := unionFoldJournalOf(ctx, d); journal != nil {
+		return journal.requireLive(b)
+	}
 	return d.requireLive(b)
 }
 
@@ -775,7 +796,7 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 	if !t.IsValid() {
 		return nil, fmt.Errorf(`%w: an invalid transform names no placement`, ErrDegenerate)
 	}
-	payload := bodyNode(body).ReadPayload()
+	payload := ownNode(body).ReadPayload()
 	if payload == nil {
 		return nil, fmt.Errorf(`%w: this evaluator cannot place a body it did not build`, ErrUnsupported)
 	}
@@ -788,12 +809,18 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 		return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
 	}
 	ref := d.producerAt(ctx)
-	placed, err := placeBodyPayload(ctx, body, d, ref, composed, kind == OperationTransform)
+	placed, err := body.image(ctx, d, 1, 0, func(ctx context.Context, shape *Body) (*Body, error) {
+		placed, err := placeBodyPayload(ctx, shape, d, ref, composed, kind == OperationTransform)
+		if err != nil {
+			return nil, err
+		}
+		if source, ok := ownNode(shape).ReadPayload().(facetedPayload); ok && source.CopyLineage != nil {
+			facetedrecord.BindCopyLineage(ownNode(placed), source.CopyLineage.Source, composed, false, nil)
+		}
+		return placed, nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	if source, ok := payload.(facetedPayload); ok && source.CopyLineage != nil {
-		facetedrecord.BindCopyLineage(bodyNode(placed), source.CopyLineage.Source, composed, false, nil)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -1009,7 +1036,7 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireLiveIn(ctx, b); err != nil {
+	if err := d.requireMemberIn(ctx, b); err != nil {
 		return nil, err
 	}
 	if !motion.IsValid() {
@@ -1032,7 +1059,7 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 			}
 		}
 	}
-	node := bodyNode(b)
+	node := ownNode(b)
 	if node.ReadPayload() == nil {
 		return nil, fmt.Errorf(`%w: this evaluator cannot copy a body it did not build`, ErrUnsupported)
 	}
@@ -1044,54 +1071,62 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 		return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
 	}
 	ref := d.producerAt(ctx)
-	var copied *Body
-	faceted, isFaceted := node.ReadPayload().(facetedPayload)
-	unchanged := isFaceted && exact == nil && motion == r3.Identity()
-	if (kind == OperationCopy || kind == OperationMirroredCopy) && exact == nil && ctx.Value(operationHistorySuppressedKey{}) == nil {
-		source := prismrecord.PlacementShapeOf(node)
-		if source != nil && source.AdmitsCopyMotion(motion) && source.Admits(composed) {
-			if _, err := d.evalContext(ctx); err != nil {
-				return nil, err
+	copied, err := b.image(ctx, d, 1, 0, func(ctx context.Context, shape *Body) (*Body, error) {
+		node := ownNode(shape)
+		var copied *Body
+		var err error
+		faceted, isFaceted := node.ReadPayload().(facetedPayload)
+		unchanged := isFaceted && exact == nil && motion == r3.Identity()
+		if (kind == OperationCopy || kind == OperationMirroredCopy) && exact == nil && ctx.Value(operationHistorySuppressedKey{}) == nil {
+			source := prismrecord.PlacementShapeOf(node)
+			if source != nil && source.AdmitsCopyMotion(motion) && source.Admits(composed) {
+				if _, err := d.evalContext(ctx); err != nil {
+					return nil, err
+				}
+				copied = reservePrismPlacement(ctx, d, ref, &prismPlacement{source: source, motion: composed})
+				if copied != nil {
+					copied.n.UnionSources = node.UnionSources
+				}
 			}
-			copied = reservePrismPlacement(ctx, d, ref, &prismPlacement{source: source, motion: composed})
-			if copied != nil {
-				copied.n.UnionSources = node.UnionSources
+		}
+		if copied == nil {
+			switch {
+			case isFaceted && exact != nil:
+				copied, err = bodyResult(faceted.PlacedWith(ctx, envOf(documentNode(d), ref), composed, exact))
+			case unchanged:
+				copied, err = bodyResult(faceted.CopyUnchanged(ctx, envOf(documentNode(d), ref), node))
+			default:
+				copied, err = placeBodyPayload(ctx, shape, d, ref, composed, false)
 			}
 		}
-	}
-	if copied == nil {
-		switch {
-		case isFaceted && exact != nil:
-			copied, err = bodyResult(faceted.PlacedWith(ctx, envOf(documentNode(d), ref), composed, exact))
-		case unchanged:
-			copied, err = bodyResult(faceted.CopyUnchanged(ctx, envOf(documentNode(d), ref), node))
-		default:
-			copied, err = placeBodyPayload(ctx, b, d, ref, composed, false)
-		}
-	}
-	if err != nil {
-		return nil, err
-	}
-	if isFaceted && !unchanged {
-		source := bodyNode(b)
-		if record := faceted.CopyLineage; record != nil {
-			source = record.Source
-		}
-		facetedrecord.BindCopyLineage(bodyNode(copied), source, composed, faceted.CopyLineage == nil, exact)
-	}
-	if kind == OperationCopy && isFaceted && exact != nil {
-		evidence, err := massdispatch.CaptureExactCopyMoments(ctx, bodyNode(b), bodyNode(copied), exact)
 		if err != nil {
 			return nil, err
 		}
-		if evidence != nil {
-			copiedPayload, ok := bodyNode(copied).ReadPayload().(facetedPayload)
-			if !ok {
-				return nil, fmt.Errorf("faceted exact-copy rebuild returned %T", bodyNode(copied).ReadPayload())
+		if isFaceted && !unchanged {
+			source := node
+			if record := faceted.CopyLineage; record != nil {
+				source = record.Source
 			}
-			copiedPayload.ExactCopyMoments = evidence
-			copied.n.Payload = copiedPayload
+			facetedrecord.BindCopyLineage(ownNode(copied), source, composed, faceted.CopyLineage == nil, exact)
 		}
+		if kind == OperationCopy && isFaceted && exact != nil {
+			evidence, err := massdispatch.CaptureExactCopyMoments(ctx, node, ownNode(copied), exact)
+			if err != nil {
+				return nil, err
+			}
+			if evidence != nil {
+				copiedPayload, ok := ownNode(copied).ReadPayload().(facetedPayload)
+				if !ok {
+					return nil, fmt.Errorf("faceted exact-copy rebuild returned %T", ownNode(copied).ReadPayload())
+				}
+				copiedPayload.ExactCopyMoments = evidence
+				copied.n.Payload = copiedPayload
+			}
+		}
+		return copied, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

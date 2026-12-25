@@ -51,7 +51,7 @@ func init() {
 		if !ok || b == nil {
 			return false, nil
 		}
-		return topo.HeldChecksPassed(ctx, bodyNode(b))
+		return topo.HeldChecksPassed(ctx, provenNode(ctx, b))
 	}
 	heldproof.Gate = func(ctx context.Context, bodies ...any) error {
 		nodes := make([]*topo.Body, len(bodies))
@@ -60,7 +60,7 @@ func init() {
 			if !ok || b == nil {
 				return fmt.Errorf("%w: the held-check gate needs bodies", ErrUnsupported)
 			}
-			nodes[i] = bodyNode(b)
+			nodes[i] = provenNode(ctx, b)
 		}
 		return topo.RequireHeldChecksPassed(ctx, nodes...)
 	}
@@ -76,7 +76,7 @@ func init() {
 		if !ok || b == nil {
 			return ""
 		}
-		return payloadclass.TypeName(bodyNode(b).ReadPayload())
+		return payloadclass.TypeName(ownNode(b).ReadPayload())
 	}
 }
 
@@ -88,7 +88,7 @@ func init() {
 		if !ok || b == nil {
 			return false
 		}
-		_, ok = bodyNode(b).ReadPayload().(facetedrecord.Payload)
+		_, ok = ownNode(b).ReadPayload().(facetedrecord.Payload)
 		return ok
 	}
 }

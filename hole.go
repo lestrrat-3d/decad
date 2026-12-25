@@ -314,7 +314,7 @@ func hole(ctx context.Context, b *Body, spec holeSpec) (*Body, error) {
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	if b.Kind() != BodySolid {
@@ -463,7 +463,7 @@ func (c *curvedHole) margin(in holeplan.Input) (float64, error) {
 // radial line through the hole's point, which MUST lie on the cylinder, and the site is
 // the plane tangent to the cylinder there.
 func resolveHoleSite(ctx context.Context, b *Body, spec holeSpec) (holeSite, error) {
-	faces, err := spec.face.SelectFaces(b)
+	faces, err := spec.face.SelectFaces(b.operand())
 	if err != nil {
 		return holeSite{}, err
 	}
@@ -637,7 +637,7 @@ func holeHeadInput(in *holeplan.Input, head HoleHead) error {
 // location lets the hole proceed (CLAUDE.md "reject-only").
 func holeAxisInsideBody(ctx context.Context, b *Body, in holeplan.Input, plan holeplan.Plan) error {
 	probe := in.At.Sub(in.Outward.Scale(plan.Bore.Length / 4))
-	where, err := b.LocatePoint(ctx, probe, units.Millimeters(holeTolerance))
+	where, err := b.operand().LocatePoint(ctx, probe, units.Millimeters(holeTolerance))
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr

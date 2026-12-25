@@ -118,7 +118,7 @@ func offset(ctx context.Context, b *Body, distance units.Value, side OffsetSide,
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	if sideErr != nil {
@@ -142,7 +142,7 @@ func offset(ctx context.Context, b *Body, distance units.Value, side OffsetSide,
 		return nil, err
 	}
 	result := bodyHandle(node)
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -197,7 +197,7 @@ func offsetSolid(ctx context.Context, d *Document, b *Body, side OffsetSide, dmm
 		}
 		return nil, fmt.Errorf("%w: the offset solid is not one the evaluator can prove: %s", ErrUnsupported, err)
 	}
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {

@@ -223,6 +223,9 @@ func infillInterior(ctx context.Context, b *Body, spec infillSpec) (*Body, error
 	if math.IsNaN(cell) || math.IsInf(cell, 0) || cell <= 0 {
 		return nil, fmt.Errorf(`%w: the infill cell must be a positive finite length`, ErrDegenerate)
 	}
+	if _, err := b.operandIn(ctx); err != nil {
+		return nil, err
+	}
 	box, err := b.heldBounds()
 	if err != nil {
 		return nil, err

@@ -31,7 +31,7 @@ func expandTangentChain(ctx context.Context, b *Body, sel EdgeSelector, seeds []
 			retained = retained && retainedblend.Chainable(edgeNode(e))
 		}
 		if retained {
-			g := tangentChainGraph{edges: b.Edges(), selector: sel, retained: true,
+			g := tangentChainGraph{edges: b.operand().Edges(), selector: sel, retained: true,
 				held:   tangentchain.HeldMesh{Verts: fp.Verts, Bounds: fp.VertexBound, Tris: fp.Tris, FaceOf: fp.FaceOf},
 				faceIx: map[*topo.Face]int{}}
 			for i, f := range topobuild.Faces(bodyNode(b)) {
@@ -41,7 +41,7 @@ func expandTangentChain(ctx context.Context, b *Body, sel EdgeSelector, seeds []
 		}
 		return nil, fmt.Errorf(`%w: a faceted boolean result carries no analytic carrier to prove a tangent continuation over; this evaluator modifies no faceted body (modify-reach SX9)`, ErrUnsupported)
 	}
-	return tangentchain.Expand(ctx, tangentChainGraph{edges: b.Edges(), selector: sel}, seeds)
+	return tangentchain.Expand(ctx, tangentChainGraph{edges: b.operand().Edges(), selector: sel}, seeds)
 }
 
 type tangentChainGraph struct {

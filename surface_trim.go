@@ -61,10 +61,10 @@ func extend(ctx context.Context, b *Body, edges *EdgeQuery, tool *Body) (*Body, 
 		return nil, errNilBody
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
-	if err := d.requireLive(tool); err != nil {
+	if err := d.requireOperand(ctx, tool); err != nil {
 		return nil, err
 	}
 	if err := d.requireSameContainer([]*Body{b, tool}); err != nil {
@@ -73,7 +73,7 @@ func extend(ctx context.Context, b *Body, edges *EdgeQuery, tool *Body) (*Body, 
 	if b == tool {
 		return nil, fmt.Errorf(`%w: an extension needs two distinct bodies`, ErrDegenerate)
 	}
-	selected, err := edges.SelectEdges(b)
+	selected, err := edges.SelectEdges(b.operand())
 	if err != nil {
 		return nil, err
 	}
@@ -158,10 +158,10 @@ func trim(ctx context.Context, b *Body, tool *Body, side TrimSide) (*Body, error
 		return nil, errNilBody
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
-	if err := d.requireLive(tool); err != nil {
+	if err := d.requireOperand(ctx, tool); err != nil {
 		return nil, err
 	}
 	if err := d.requireSameContainer([]*Body{b, tool}); err != nil {
@@ -234,10 +234,10 @@ func split(ctx context.Context, target, tool *Body) ([]*Body, error) {
 		return nil, errSplitNilTarget
 	}
 	d := documentHandle(target.n.Doc)
-	if err := d.requireLive(target); err != nil {
+	if err := d.requireOperand(ctx, target); err != nil {
 		return nil, err
 	}
-	if err := d.requireLive(tool); err != nil {
+	if err := d.requireOperand(ctx, tool); err != nil {
 		return nil, err
 	}
 	if err := d.requireSameContainer([]*Body{target, tool}); err != nil {

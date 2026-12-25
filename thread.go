@@ -176,7 +176,7 @@ func thread(ctx context.Context, b *Body, spec threadSpec) (*Body, error) {
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	if b.Kind() != BodySolid {
@@ -363,7 +363,7 @@ func threadForm(f ThreadForm) (threadplan.Form, error) {
 // resolveCylindricalFace resolves sel to exactly one face of b and returns it
 // with its cylinder.
 func resolveCylindricalFace(b *Body, sel FaceSelector) (*Face, Cylinder, error) {
-	faces, err := sel.SelectFaces(b)
+	faces, err := sel.SelectFaces(b.operand())
 	if err != nil {
 		return nil, Cylinder{}, err
 	}
@@ -443,7 +443,7 @@ func threadEnds(frame r3.Frame, b *Body) []threadplan.End {
 		return threadplan.Circle{Radius: c.Radius.Base(), At: at}, true
 	}
 	var ends []threadplan.End
-	for _, f := range b.Faces() {
+	for _, f := range b.operand().Faces() {
 		var rims []threadplan.Circle
 		for _, e := range f.Edges() {
 			if c, ok := circle(e); ok {
@@ -485,7 +485,7 @@ func tapEnds(tap *holeTap, radius float64, tools []*Body, b *Body) []threadplan.
 	if b == nil {
 		return ends
 	}
-	for _, f := range b.Faces() {
+	for _, f := range b.operand().Faces() {
 		p, ok := f.Surface().(Plane)
 		if ok && p.Frame.N().Cross(tap.frame.V()).Len() <= 1e-6 {
 			at := p.Frame.Origin().Sub(tap.frame.Origin()).Dot(tap.frame.V())

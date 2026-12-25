@@ -52,6 +52,19 @@ func (l PointLocation) String() string {
 // while a check left to [Document.Verify] is unrun on b. Retired bodies remain
 // readable. A sheet or unsound solid is ErrNotSolid.
 func (b *Body) LocatePoint(ctx context.Context, p r3.Vec, tol units.Value) (PointLocation, error) {
+	at, err := b.locatePoint(ctx, p, tol)
+	if err == nil && at != PointUndecided {
+		return at, err
+	}
+	if o := b.passedCut(ctx); o != nil { // the thread's own mesh leaves the point open
+		if again, err := o.locatePoint(ctx, p, tol); err == nil || b.proven(ctx) == o {
+			return again, err
+		}
+	}
+	return at, err
+}
+
+func (b *Body) locatePoint(ctx context.Context, p r3.Vec, tol units.Value) (PointLocation, error) {
 	if ctx == nil || b == nil || b.n.Doc == nil {
 		return PointUndecided, fmt.Errorf(`%w: point location requires a body and context`, ErrDegenerate)
 	}
@@ -100,7 +113,7 @@ func (m *Mesh) pointQueryData() *pointquery.PreparedMesh {
 // itself first. It stays in root because §8 reads the document's producer
 // records through historyProducers, which only root holds.
 func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (pointquery.Location, bool, error) {
-	node := bodyNode(b)
+	node := ownNode(b)
 	payload := node.ReadPayload()
 	switch payload.(type) {
 	case prismPayload, stackedPrismPayload, brepPayload, revolvePayload, facetedPayload:
@@ -161,7 +174,7 @@ func (f *Face) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (
 	if !proofbound.FiniteVec(p) {
 		return Measurement{}, fmt.Errorf(`%w: the query point must be finite`, ErrNotFinite)
 	}
-	mesh, err := readerMesh(ctx, bodyHandle(f.n.Body), tol, VerifyBoundary)
+	mesh, err := readerMesh(ctx, shapeHandle(f.n.Body), tol, VerifyBoundary)
 	if err != nil {
 		return Measurement{}, err
 	}
@@ -224,7 +237,7 @@ func (f *Face) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (Clo
 	if !proofbound.FiniteVec(p) {
 		return ClosestPoint{}, fmt.Errorf(`%w: the query point must be finite`, ErrNotFinite)
 	}
-	mesh, err := readerMesh(ctx, bodyHandle(f.n.Body), tol, VerifyBoundary)
+	mesh, err := readerMesh(ctx, shapeHandle(f.n.Body), tol, VerifyBoundary)
 	if err != nil {
 		return ClosestPoint{}, err
 	}

@@ -32,7 +32,7 @@ func draftMeshPrism(ctx context.Context, d *Document, b *Body, neutral *Face, se
 	}
 	coord := func(v r3.Vec) float64 { return [3]float64{v.X, v.Y, v.Z}[axis] }
 	level := coord(plane.Frame.Origin())
-	faces := b.Faces()
+	faces := b.operand().Faces()
 	capFaces := make([]bool, len(faces))
 	faceIndexes := make(map[*Face]int, len(faces))
 	for i, f := range faces {

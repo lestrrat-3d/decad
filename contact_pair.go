@@ -166,10 +166,10 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 	if a == b && a != nil {
 		return false, fmt.Errorf("%w: contact requires distinct bodies", ErrDegenerate)
 	}
-	if err := d.requireLiveIn(ctx, a); err != nil {
+	if err := d.requireMemberIn(ctx, a); err != nil {
 		return false, err
 	}
-	if err := d.requireLiveIn(ctx, b); err != nil {
+	if err := d.requireMemberIn(ctx, b); err != nil {
 		return false, err
 	}
 	if !a.n.Solid || a.n.Kind != topo.BodySolid || !b.n.Solid || b.n.Kind != topo.BodySolid {
@@ -198,15 +198,16 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 	}
 	// The proof reads each held mesh as the solid's own boundary, which an
 	// unanswered check has not established.
-	passedA, err := topo.HeldChecksPassed(ctx, bodyNode(a))
+	nodeA, nodeB := provenNode(ctx, a), provenNode(ctx, b)
+	passedA, err := topo.HeldChecksPassed(ctx, nodeA)
 	if err != nil {
 		return false, err
 	}
-	passedB, err := topo.HeldChecksPassed(ctx, bodyNode(b))
+	passedB, err := topo.HeldChecksPassed(ctx, nodeB)
 	if err != nil || !passedA || !passedB {
 		return false, err
 	}
-	return contactpair.ProveSeparated(ctx, verifyAllMesher{}, bodyNode(a), bodyNode(b), poseA, poseB, req)
+	return contactpair.ProveSeparated(ctx, verifyAllMesher{}, nodeA, nodeB, poseA, poseB, req)
 }
 
 // contactNodes is ContactPair's answer in node form: the sweeps read it
@@ -217,10 +218,10 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 	if a == b && a != nil {
 		return nil, fmt.Errorf("%w: contact requires distinct bodies", ErrDegenerate)
 	}
-	if err := d.requireLiveIn(ctx, a); err != nil {
+	if err := d.requireMemberIn(ctx, a); err != nil {
 		return nil, err
 	}
-	if err := d.requireLiveIn(ctx, b); err != nil {
+	if err := d.requireMemberIn(ctx, b); err != nil {
 		return nil, err
 	}
 	if !a.n.Solid || a.n.Kind != topo.BodySolid || !b.n.Solid || b.n.Kind != topo.BodySolid {
@@ -247,14 +248,15 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := topo.RequireHeldChecksPassed(ctx, bodyNode(a), bodyNode(b)); err != nil {
+	nodeA, nodeB := provenNode(ctx, a), provenNode(ctx, b)
+	if err := topo.RequireHeldChecksPassed(ctx, nodeA, nodeB); err != nil {
 		return nil, err
 	}
 	key := newPairReportKey(b, poseA, poseB, req)
 	if report, ok := a.pairReports.Load(key); ok {
 		return cloneNodeContactReport(report), nil
 	}
-	found, err := contactpair.Classify(ctx, verifyAllMesher{}, bodyNode(a), bodyNode(b), poseA, poseB, req)
+	found, err := contactpair.Classify(ctx, verifyAllMesher{}, nodeA, nodeB, poseA, poseB, req)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
 package decad
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math/big"
@@ -22,11 +23,11 @@ import (
 
 // resolveStopBody runs the body gates every body-relative stop shares with
 // EdgeAxis (core §8.1): the named body must be live in this document.
-func (d *Document) resolveStopBody(b *Body, what string) (*Body, error) {
+func (d *Document) resolveStopBody(ctx context.Context, b *Body, what string) (*Body, error) {
 	if b == nil {
 		return nil, fmt.Errorf(`%w: %s names no body to resolve against`, ErrDegenerate, what)
 	}
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	return b, nil
@@ -58,7 +59,7 @@ func selectImpliedOneFace(body *Body, sel FaceSelector, what string) (*Face, err
 	if err != nil {
 		return nil, err
 	}
-	faces, err := q.SelectFaces(body)
+	faces, err := q.SelectFaces(body.operand())
 	if err != nil {
 		// The selector's own explicit assertion failed: SelectFaces already
 		// returned its SelectionError, and the caller gets it unchanged.
@@ -105,8 +106,8 @@ func builtinFaceQuery(sel FaceSelector, what string) (*FaceQuery, error) {
 // a standalone ToFace, whose target face supplies the sense, and ±1 for a
 // TwoSided side (core §8.1). The exact level is the one the stop denotes
 // (extent.ToFaceDenotedLevel), nil when no record proves it.
-func (d *Document) resolveToFace(tf ToFace, frame r3.Frame, travel float64, what string) (float64, float64, *big.Rat, producerID, error) {
-	body, err := d.resolveStopBody(tf.Body, what)
+func (d *Document) resolveToFace(ctx context.Context, tf ToFace, frame r3.Frame, travel float64, what string) (float64, float64, *big.Rat, producerID, error) {
+	body, err := d.resolveStopBody(ctx, tf.Body, what)
 	if err != nil {
 		return 0, 0, nil, 0, err
 	}
@@ -157,8 +158,8 @@ func (d *Document) angularStopCtx(frame r3.Frame, line revolveaxis.Line2, ax axi
 // angle about the axis, caller frame, radians. It selects the live stop body
 // and its one face; extent.ToFaceAngularStop reads the face. travel is 0 for a
 // standalone ToFaceAngular and ±1 for a TwoSidedAngle side.
-func (st angularStops) resolveToFaceAngular(tfa ToFaceAngular, travel float64, what string) (float64, producerID, error) {
-	body, err := st.d.resolveStopBody(tfa.Body, what)
+func (st angularStops) resolveToFaceAngular(ctx context.Context, tfa ToFaceAngular, travel float64, what string) (float64, producerID, error) {
+	body, err := st.d.resolveStopBody(ctx, tfa.Body, what)
 	if err != nil {
 		return 0, 0, err
 	}

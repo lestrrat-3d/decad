@@ -76,7 +76,7 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(source.n.Doc)
-	if err := d.requireLive(source); err != nil {
+	if err := d.requireOperand(ctx, source); err != nil {
 		return nil, err
 	}
 	target, err := sectionrecord.MagnitudeIn(maxBound, units.Length, units.Millimeter, "the refinement bound")
@@ -123,7 +123,7 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 // face identities. The root adapter owns the document environment, the
 // tessellation entry and the history commit.
 func refineHoledPrism(ctx context.Context, d *Document, source *Body, pp prismPayload, maxBound units.Value) (*Body, error) {
-	if _, err := tessellateContext(ctx, source, maxBound, VerifyNone); err != nil {
+	if _, err := tessellateContext(ctx, source.operand(), maxBound, VerifyNone); err != nil {
 		return nil, err
 	}
 	node, err := pp.Placed(ctx, envOf(documentNode(d), d.producerID(ctx)), pp.Xform)

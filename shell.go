@@ -307,7 +307,7 @@ func shell(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modi
 
 	// Stage 1 pre-gates (§4): a live receiver (S17), the options, a valid
 	// magnitude (S15), a non-zero one (S14), then a selector that matches (S16).
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	// Table X (agent-docs/surface-design.md §11): refused ahead of the selector gate
@@ -342,7 +342,7 @@ func shell(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modi
 		case !isQuery:
 			return nil, fmt.Errorf(`%w: the shell's face selector is not a decad face query (%T)`, ErrDegenerate, sel)
 		}
-		removed, err := q.SelectFaces(b)
+		removed, err := q.SelectFaces(b.operand())
 		if err != nil {
 			return nil, err
 		}

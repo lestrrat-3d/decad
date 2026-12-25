@@ -723,6 +723,13 @@ report has an undecided-clearance diagnostic and no clearance row.
 `Report.Passed` is true only for `decad.Sound`. `Report.ForBody` returns one body's `*decad.BodyReport`.
 A `decad.Diagnostic` states each reason a report is not sound, with its `decad.DiagnosticCode`.
 
+A threaded body can keep two shapes: its own surface, which its queries and exports use, and the thread as cut, which
+later operations read. Where its own surface leaves a question open, `Verify` reads the thread as cut and lists the body
+in `Report.Rechecked`. `Report.ReadAsCut` tells whether the report's readings of a body are of the cut, and
+`BodyReport.AsCut` marks such a row. Each `decad.Recheck` holds the row of the body's own surface, the reasons for the
+second reading, and the cut as a body for reading and exporting only. No operation builds a body with two shapes yet, so
+`Report.Rechecked` is always empty.
+
 `decad.Union` can join bodies that touch only along an edge or at a corner into one body, by moving one within the
 gap tolerance. `Verify` reads such a body as `decad.Suspect` with `decad.DiagUnprovenConnection`: parts of it may only
 touch there. Overlap them by a real depth, or keep them as separate bodies.

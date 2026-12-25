@@ -116,7 +116,7 @@ func (b *Body) digestMemo(ctx context.Context) (*bodyDigestMemo, error) {
 	if ctx == nil {
 		return nil, fmt.Errorf("%w: a nil context", ErrDegenerate)
 	}
-	bodyNode(b)
+	ownNode(b)
 	if m := b.digest.Load(); m != nil {
 		return m, nil
 	}
@@ -128,6 +128,24 @@ func (b *Body) digestMemo(ctx context.Context) (*bodyDigestMemo, error) {
 		return nil, err
 	}
 	m := &bodyDigestMemo{sum: w.Sum, walk: w}
+	if b.cut != nil { // operations read today's cut, and the other queries the thread's own mesh
+		o, err := b.operandIn(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if o != b {
+			mo, err := o.digestMemo(ctx)
+			if err != nil {
+				return nil, err
+			}
+			h := sha256.New()
+			h.Write([]byte("decad.Digest.thread"))
+			h.Write(w.Sum[:])
+			h.Write(mo.sum[:])
+			m = &bodyDigestMemo{walk: mo.walk}
+			h.Sum(m.sum[:0])
+		}
+	}
 	if !b.digest.CompareAndSwap(nil, m) {
 		return b.digest.Load(), nil
 	}
@@ -179,7 +197,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending", "HeldChecks",
 		// UnionSources only lets a later Boolean build from exact sections. It says nothing about this body.
 		"UnionSources"},
-	reflect.TypeFor[Body](): {"pairReports", "digest", "placement"},
+	reflect.TypeFor[Body](): {"pairReports", "digest", "placement", "cut", "cutOf"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},
 	// memo is the distance that the slab's other fields give.

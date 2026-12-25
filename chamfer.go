@@ -261,7 +261,7 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 	doc := documentHandle(b.n.Doc)
 	// Stage 1 pre-gates (§4): a live receiver (S17), a valid magnitude (S15),
 	// a non-zero one (S13), then a selector that matches (S16).
-	if err := doc.requireLive(b); err != nil {
+	if err := doc.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	// Table X (agent-docs/surface-design.md §11): refused ahead of the selector gate
@@ -294,7 +294,7 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 	case q == nil:
 		return nil, errNilSelector
 	}
-	edges, err := q.SelectEdges(b)
+	edges, err := q.SelectEdges(b.operand())
 	if err != nil {
 		return nil, err
 	}

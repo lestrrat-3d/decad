@@ -28,13 +28,13 @@ type ribSetup struct {
 
 // newRibSetup runs the gates WebPath applies before it reads its path: a
 // live solid body, a sketch, a thickness and an overrun.
-func newRibSetup(b *Body, s *sketch.Sketch, thickness units.Value, set webSettings) (ribSetup, error) {
+func newRibSetup(ctx context.Context, b *Body, s *sketch.Sketch, thickness units.Value, set webSettings) (ribSetup, error) {
 	var rs ribSetup
 	if b == nil || b.n.Doc == nil {
 		return rs, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	rs.d = documentHandle(b.n.Doc)
-	if err := rs.d.requireLive(b); err != nil {
+	if err := rs.d.requireOperand(ctx, b); err != nil {
 		return rs, err
 	}
 	if b.Kind() != BodySolid {
@@ -166,7 +166,7 @@ type webSettings struct {
 // joins the ribs to b.
 func webEntities(ctx context.Context, b *Body, s *sketch.Sketch, entities []sketch.Entity,
 	thickness units.Value, e Extent, set webSettings) (*Body, error) {
-	rs, err := newRibSetup(b, s, thickness, set)
+	rs, err := newRibSetup(ctx, b, s, thickness, set)
 	if err != nil {
 		return nil, err
 	}
@@ -321,7 +321,7 @@ func boundsDisjoint(a, b *Body) (bool, error) {
 // requireRibAddsVolume refuses a union whose volume certifiably does not
 // exceed b's: the ribs lie inside the material already.
 func requireRibAddsVolume(before, after *Body) error {
-	vb, err := before.Volume()
+	vb, err := before.operand().Volume()
 	if err != nil {
 		return err
 	}

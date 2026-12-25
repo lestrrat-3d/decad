@@ -152,10 +152,10 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 	if release != nil {
 		defer release()
 	}
-	if err := d.requireLiveIn(ctx, a); err != nil {
+	if err := d.requireMemberIn(ctx, a); err != nil {
 		return nil, err
 	}
-	if err := d.requireLiveIn(ctx, b); err != nil {
+	if err := d.requireMemberIn(ctx, b); err != nil {
 		return nil, err
 	}
 	if a == b {
@@ -198,7 +198,8 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 	if err := validateRestSpeed(req.RestSpeed); err != nil {
 		return nil, err
 	}
-	if err := topo.RequireHeldChecksPassed(ctx, bodyNode(a), bodyNode(b)); err != nil {
+	nodeA, nodeB := provenNode(ctx, a), provenNode(ctx, b)
+	if err := topo.RequireHeldChecksPassed(ctx, nodeA, nodeB); err != nil {
 		return nil, err
 	}
 	hooks := sweeprun.Hooks{
@@ -207,7 +208,7 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 		},
 		Mesher: verifyAllMesher{},
 	}
-	found := sweeprun.NewReport(bodyNode(a), bodyNode(b), pathA, pathB, req)
-	result, err := sweeprun.Pair(ctx, hooks, bodyNode(a), bodyNode(b), pa, pb, req, resolution, found)
+	found := sweeprun.NewReport(nodeA, nodeB, pathA, pathB, req)
+	result, err := sweeprun.Pair(ctx, hooks, nodeA, nodeB, pa, pb, req, resolution, found)
 	return report.LiftSweepReport(seal.Key{}, result, &handleLift), err
 }

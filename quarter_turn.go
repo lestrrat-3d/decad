@@ -54,7 +54,7 @@ func quarterTurn(ctx context.Context, b *Body, axis, about r3.Vec, turns int) (*
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	if b.Kind() != BodySolid {

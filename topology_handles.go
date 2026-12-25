@@ -73,9 +73,9 @@ func bodyHandle(n *topo.Body) *Body {
 // bodyNode reads the topology and payload passed to a geometry consumer.
 func bodyNode(b *Body) *topo.Body {
 	if b != nil {
-		b.completePrismPlacement()
+		b = b.operand()
 	}
-	return bodyIdentityNode(b).RequireGeometry()
+	return ownNode(b)
 }
 
 // bodyIdentityNode reads the node used for document membership and identity.
@@ -323,7 +323,7 @@ func bodyNodes(bs []*Body) []*topo.Body {
 // requireGeometryNodes checks a live snapshot before it enters a geometry engine.
 func requireGeometryNodes(nodes []*topo.Body) {
 	for _, node := range nodes {
-		bodyNode(bodyHandle(node))
+		ownNode(bodyHandle(node))
 	}
 }
 
@@ -369,7 +369,7 @@ func placePayload(ctx context.Context, p topo.Payload, d *Document, ref producer
 // placement can authenticate published face patches and slab proofs.
 func placeBodyPayload(ctx context.Context, source *Body, d *Document, ref producerID,
 	composed r3.Transform, reusePatches bool) (*Body, error) {
-	node := bodyNode(source)
+	node := ownNode(source)
 	payload := node.ReadPayload()
 	fp, ok := payload.(facetedPayload)
 	if !ok {

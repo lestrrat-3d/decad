@@ -187,7 +187,7 @@ func fillet(ctx context.Context, b *Body, sel EdgeSelector, r units.Value, o mod
 	d := documentHandle(b.n.Doc)
 	// Stage 1 pre-gates (§4): a live receiver (S17), a valid magnitude (S15),
 	// a non-zero one (S13), then a selector that matches (S16).
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	// Table X (agent-docs/surface-design.md §11): refused ahead of the selector gate
@@ -214,7 +214,7 @@ func fillet(ctx context.Context, b *Body, sel EdgeSelector, r units.Value, o mod
 	case q == nil:
 		return nil, errNilSelector
 	}
-	edges, err := q.SelectEdges(b)
+	edges, err := q.SelectEdges(b.operand())
 	if err != nil {
 		return nil, err
 	}

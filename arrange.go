@@ -124,7 +124,7 @@ func arrange(ctx context.Context, bodies []*Body, bed ArrangeBed, turns bool, an
 	d := documentHandle(bodies[0].n.Doc)
 	seen := make(map[*Body]struct{}, len(bodies))
 	for _, b := range bodies {
-		if err := d.requireLive(b); err != nil {
+		if err := d.requireOperand(ctx, b); err != nil {
 			return nil, err
 		}
 		if _, dup := seen[b]; dup {

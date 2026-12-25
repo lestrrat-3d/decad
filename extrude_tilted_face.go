@@ -38,7 +38,7 @@ func extrudeToTiltedFace(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	if err != nil || cfg.Taper.Mag() != 0 || cfg.SurfaceResult {
 		return nil, false, nil
 	}
-	stop, err := d.resolveStopBody(tf.Body, "a to-face extent")
+	stop, err := d.resolveStopBody(ctx, tf.Body, "a to-face extent")
 	if err != nil {
 		return nil, false, nil
 	}

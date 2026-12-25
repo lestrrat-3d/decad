@@ -12,6 +12,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `steps.go` | `RunSteps`, `Step`, `WithStepWorkers`, `WithStepIdentities`; the step gate every commit calls, the step views of the history and the step-local rollback. See `agent-docs/steps-design.md`. |
 | `topology.go` | Topology types from `Body` to `Vertex` and public surface and curve variants. See API §6.1 and evaluator §3. |
 | `topology_handles.go` | Born-handle constructors, node-to-handle mapping, `handleAlloc` (with `ReplayNodeSize`) and `envOf` for internal builders, `bodyResult`, and `placePayload`. See evaluator §3, §8. |
+| `cut_shape.go` | The second shape of a body: the lazily built cut that operations read, its images under placement and scaling, the matching faces, and the adapter to `internal/cutshape/` for `Verify`. See thread-surface §2, §7. |
 | `container.go` | `Container`, the document's grouping of sketches, planes and bodies; placement of results, `ErrCrossContainer`, `ChildNamed`, `NewUniqueChild` and `VerifyContainers`. See `agent-docs/container-design.md`. |
 | `document.go` | `Document`: live body set, atomic operation publication, `RemoveCommand`, liveness gates, `Transform` and `Copy` with `CopyPlacement` and `copyBody`; the producer identity spelling and zero-vector predicate. See evaluator §8 and operation history. |
 | `circle_affine_replay.go` | Exact affine differences for replay of placed circle sources. |

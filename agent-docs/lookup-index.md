@@ -76,8 +76,8 @@ PathCount, PathPattern, PathSpacing, PatternCopies, Patterned, Payload, RemoveCo
 RevolveCommand, RimFillet, RunSteps, SheetMetal, SheetMetalCommand, SheetMetalReport, Side, Splits, Step
 StitchCommand, SurfaceResult, Sweep, SweepCommand, Taper, TextProfiles, TextSpec, Thicken, ThickenCommand
 Thread, ThreadCommand, ThreadForm, ThreadSize, ToFace, ToFaceAngular, Transform, Turns, UnstitchCommand
-VerifyContainers, Vertex, Walls, WebPath, WebPathCommand, WithChainTolerance, WithGapTolerance, WithParams
-WithRimSplit, WithStepIdentities, WithStepWorkers
+Verify, VerifyContainers, Vertex, Walls, WebPath, WebPathCommand, WithChainTolerance, WithGapTolerance
+WithParams, WithRimSplit, WithStepIdentities, WithStepWorkers
 
 Internal packages:
 - `extent/`: Exact `ToFace` level for a planar Revolve wall or angular cap
@@ -211,6 +211,7 @@ Internal packages:
 - `contactround/`: Source sphere and cylinder admission over body nodes
 - `crossbore/`: Recognizes the perpendicular cylinder Cut
 - `cuptess/`: Builds a cup payload's chorded mesh node
+- `cutshape/`: Rules for a body with two shapes
 - `extent/`: Unit bounds
 - `facetedrecord/`: Faceted payloads
 - `facetgroup/`: Faces and edges of a faceted body from per-triangle groups

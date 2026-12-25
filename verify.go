@@ -121,13 +121,13 @@ func (d *Document) resolveVerifyOptions(ctx context.Context, opts []VerifyOption
 			if value.a == value.b && value.a != nil {
 				return verifyConfig{}, fmt.Errorf("%w: a skipped pair needs two distinct bodies", ErrDegenerate)
 			}
-			if err := d.requireLiveIn(ctx, value.a); err != nil {
+			if err := d.requireMemberIn(ctx, value.a); err != nil {
 				return verifyConfig{}, err
 			}
-			if err := d.requireLiveIn(ctx, value.b); err != nil {
+			if err := d.requireMemberIn(ctx, value.b); err != nil {
 				return verifyConfig{}, err
 			}
-			skipped = append(skipped, verifyoption.SkippedPair{A: bodyNode(value.a), B: bodyNode(value.b)})
+			skipped = append(skipped, verifyoption.SkippedPair{A: bodyIdentityNode(value.a), B: bodyIdentityNode(value.b)})
 		default:
 			return verifyConfig{}, fmt.Errorf("%w: the verification option is not a decad option (%T)", ErrDegenerate, opt)
 		}
@@ -185,11 +185,15 @@ func (d *Document) Verify(ctx context.Context, opts ...VerifyOption) (*Report, e
 		return nil, err
 	}
 	requireGeometryNodes(live)
-	found, err := verifyrun.Run(ctx, verifyHooks(ctx, d), live, cfg)
+	found, err := d.verifyLive(ctx, live, cfg)
 	if err != nil {
 		return nil, err
 	}
-	return report.LiftVerifyReport(&verifyLift, found), nil
+	rep := report.LiftVerifyReport(&verifyLift, found)
+	for i := range rep.Rechecked {
+		rep.Rechecked[i].Cut = rep.Rechecked[i].Body.builtCut()
+	}
+	return rep, nil
 }
 
 // verifyHooks are the services Verify takes from the document: the verified

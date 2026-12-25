@@ -95,7 +95,7 @@ func (e *SelectionError) emptiedClauses() []PredicateResidual {
 func newSelectionError(kind SelectorKind, query string, body *Body, expected string,
 	actual int, residuals []PredicateResidual, branches int, err error) *SelectionError {
 	return &SelectionError{
-		Kind: kind, Query: query, Body: body, Expected: expected, Actual: actual,
+		Kind: kind, Query: query, Body: body.whole(), Expected: expected, Actual: actual,
 		Residuals: residuals, branches: branches, bodyRef: renderBodyRef(body), err: err,
 	}
 }

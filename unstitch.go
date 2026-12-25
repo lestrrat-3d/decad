@@ -79,7 +79,7 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 		return nil, errUnstitchNoPayload
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	if _, ok := bodyNode(b).ReadPayload().(facetedPayload); ok {
@@ -89,7 +89,7 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 		return nil, err
 	}
 
-	faces := b.Faces()
+	faces := b.operand().Faces()
 	// The loops the sheets run back are settled once, for all faces together: by
 	// proof for a solid's flat faces, by construction for a mirrored sheet.
 	settle := stitchrecord.MirroredWalls

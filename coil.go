@@ -152,7 +152,7 @@ func coilBody(ctx context.Context, d *Document, s *sketch.Sketch, p *sketch.Prof
 	// CS3: the axis, resolved into the plane exactly as Revolve resolves it.
 	evalAxis := axis
 	if ea, ok := axis.(EdgeAxis); ok {
-		line, err := d.resolveEdgeAxis(ea)
+		line, err := d.resolveEdgeAxis(ctx, ea)
 		if err != nil {
 			return nil, err
 		}

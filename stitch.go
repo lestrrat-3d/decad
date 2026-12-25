@@ -88,13 +88,13 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 		return nil, fmt.Errorf(`%w: Stitch requires at least one body`, ErrDegenerate)
 	}
 	for _, b := range bodies {
-		if b == nil || bodyNode(b).ReadPayload() == nil {
+		if b == nil || ownNode(b).ReadPayload() == nil {
 			return nil, fmt.Errorf(`%w: Stitch requires every operand to carry an evaluator payload`, ErrDegenerate)
 		}
 	}
 	d := documentHandle(bodies[0].n.Doc)
 	for _, b := range bodies {
-		if err := d.requireLive(b); err != nil {
+		if err := d.requireOperand(ctx, b); err != nil {
 			return nil, err
 		}
 	}

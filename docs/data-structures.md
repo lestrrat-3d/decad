@@ -225,6 +225,7 @@ configuration option.
 | `decad.Report` | struct | Request, body reports, interferences, clearances, diagnostics, skipped pairs and status. | `Document.Verify` |
 | `decad.VerifyRequest` | struct | The effective settings of one verification call. | `Report.Request` |
 | `decad.BodyReport` | struct | One body's status, validity, topology counts and survey results. | `Report.ForBody` |
+| `decad.Recheck` | struct | One threaded body the report read as cut: the cut, the row of the body's own surface, and the reasons. | `Report.Rechecked` |
 | `decad.Status` | enum | `decad.Sound`, `decad.Suspect`, `decad.Violating`, `decad.Interfering`, `decad.Unsound` or `decad.Unverified`. | `Report.Status` |
 | `decad.Diagnostic` | struct | A structured reason for a verdict. | `Report.Diagnostics` |
 | `decad.DiagnosticCode` | enum | A diagnostic's stable reason code. | `Diagnostic.Code` |

@@ -63,7 +63,7 @@ func resolveAsymmetricReference(b *Body, a *asymmetricChamferOpts, edges []*Edge
 	if a.Reference == nil {
 		return nil, fmt.Errorf(`%w (the asymmetric chamfer's reference)`, errNilSelector)
 	}
-	faces, err := a.Reference.SelectFaces(b)
+	faces, err := a.Reference.SelectFaces(b.operand())
 	if err != nil {
 		return nil, err
 	}

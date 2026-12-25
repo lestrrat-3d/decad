@@ -43,7 +43,7 @@ func prepareUnionMany(ctx context.Context, operands []*Body) (*Document, context
 	}
 	seen := make(map[*Body]struct{}, len(operands))
 	for _, operand := range operands {
-		if err := d.requireLive(operand); err != nil {
+		if err := d.requireOperand(ctx, operand); err != nil {
 			return nil, ctx, err
 		}
 		if _, duplicate := seen[operand]; duplicate {

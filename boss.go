@@ -291,7 +291,7 @@ func boss(ctx context.Context, b *Body, spec bossSpec) (*Body, error) {
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireLive(b); err != nil {
+	if err := d.requireOperand(ctx, b); err != nil {
 		return nil, err
 	}
 	if b.Kind() != BodySolid {
@@ -428,7 +428,7 @@ type bossRequest struct {
 // face is its own plane, and a cylindrical face gives the plane tangent to it at
 // the spec's point, which MUST lie on the cylinder, as a hole's site does.
 func resolveBossSite(ctx context.Context, b *Body, spec bossSpec) (holeSite, error) {
-	if faces, err := spec.face.SelectFaces(b); err == nil && len(faces) == 1 {
+	if faces, err := spec.face.SelectFaces(b.operand()); err == nil && len(faces) == 1 {
 		if cyl, ok := faces[0].Surface().(Cylinder); ok {
 			return cylinderHoleSite(faces[0], cyl, spec.at)
 		}
