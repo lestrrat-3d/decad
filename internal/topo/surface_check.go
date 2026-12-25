@@ -57,6 +57,13 @@ func SurfacePatches(ctx context.Context, checks []*HeldCheck) ([]SurfacePatch, e
 	return out, nil
 }
 
+// ReadSurface has checks read under ctx, so that no later reading computes them without it. A refusal is an answer: the
+// only error is that of ctx.
+func ReadSurface(ctx context.Context, checks []*HeldCheck) error {
+	_, _ = SurfacePatches(ctx, checks)
+	return ctx.Err()
+}
+
 // SurfacePatchesOf is SurfacePatches for the patches that want names, in the order of SurfaceEdges. It keeps checks
 // unanswered, so a patch without a bound among the others is not noticed.
 func SurfacePatchesOf(ctx context.Context, checks []*HeldCheck, want []bool) ([]SurfacePatch, error) {

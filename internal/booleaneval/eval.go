@@ -1184,9 +1184,22 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	if len(kept) == 0 {
 		err := fmt.Errorf(`%w: the %s result is empty`, decaderr.ErrBooleanFailed, op)
-		if apart, readErr := surfaces.clear(ctx); readErr != nil {
+		apart, readErr := surfaces.clear(ctx)
+		if readErr != nil {
 			return Evaluation{}, readErr
-		} else if !apart {
+		}
+		if surfaces.refused {
+			// The held facets say nothing beside a patch without a bound, and no body is left to state that. Only boxes that
+			// hold the true solids still prove an Intersect empty.
+			apart = op == meshbool.OpIntersect && measurement.BoxesDisjoint(a.StatedBounds(ctx), b.StatedBounds(ctx))
+			if err := ctx.Err(); err != nil {
+				return Evaluation{}, err
+			}
+			if !apart {
+				return Evaluation{}, meshbool.ErrUnprovenCorner()
+			}
+		}
+		if !apart {
 			return evaluate(context.WithValue(ctx, wideCornersKey{}, []meshbool.CornerReach(nil)), op, a, b, meshes, chordScale, capFace,
 				coneFace, twins, shifts, ordered, replay, fixed, targetAllowance)
 		}

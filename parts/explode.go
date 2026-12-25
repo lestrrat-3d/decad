@@ -8,6 +8,7 @@ import (
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/internal/explodeplan"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/decad/internal/jointinfer"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -204,6 +205,11 @@ func (s *Set) matchParams(c config) jointinfer.Params {
 func (s *Set) readJoint(ctx context.Context, j Joint, fc *faceCache, c config) (reading, error) {
 	pa, pb := s.parts[s.index[j.A]], s.parts[s.index[j.B]]
 	var r reading
+	for _, b := range [2]*decad.Body{pa.Body, pb.Body} {
+		if err := heldproof.ReadSurface(ctx, b); err != nil {
+			return r, err
+		}
+	}
 	boxA, boxB := toBox(pa.Body), toBox(pb.Body)
 	if pa.Body != nil && pb.Body != nil {
 		a, err := fc.get(ctx, pa.Body)

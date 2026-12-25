@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/export"
 	"github.com/lestrrat-3d/decad/internal/facetgroup"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/decad/internal/meshparse"
 	"github.com/lestrrat-3d/decad/internal/payloadclass"
 	"github.com/lestrrat-3d/decad/internal/stepbrep"
@@ -107,6 +108,9 @@ func Write(ctx context.Context, w io.Writer, body *decad.Body, verificationToler
 	if faceted {
 		mesh, err := body.Tessellate(ctx, verificationTolerance, decad.WithVerification(decad.VerifyBoundary))
 		if err != nil {
+			return err
+		}
+		if err := heldproof.ReadSurface(ctx, mesh); err != nil {
 			return err
 		}
 		sourceBound, err = mesh.Bound().In(units.Millimeter)

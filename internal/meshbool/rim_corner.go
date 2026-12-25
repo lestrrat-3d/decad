@@ -523,13 +523,35 @@ func (m *cornerMesh) twin(f, k int) (int, bool) {
 	return t, ok && err == nil
 }
 
-// plant builds the tree on first use. An unmetered pass takes the one an
+// overlaps appends to dst the facets whose boxes, grown by their own bound, meet box. After a refused charge it finds none,
+// builds nothing and visits nothing. A pass that can be replayed charges what its replay has always charged.
+func (m *cornerMesh) overlaps(dst []int, box [2]r3.Vec) []int {
+	if m.plant(); m.err != nil {
+		return dst
+	}
+	if m.metered {
+		from := len(dst)
+		dst, _ = m.tree.AppendOverlaps(dst, nil, box)
+		if m.spend(rimCornerWork + len(dst) - from); m.err != nil {
+			return dst[:from]
+		}
+		return dst
+	}
+	if m.spend(rimCornerWork); m.err == nil {
+		dst, m.err = m.tree.appendOverlapsWork(dst, box, m.charge)
+	}
+	return dst
+}
+
+// plant builds the tree on first use, or nothing where its charge is refused. An unmetered pass takes the one an
 // earlier pass left on the operand when that indexes the same boxes.
 func (m *cornerMesh) plant() {
 	if m.tree != nil {
 		return
 	}
-	m.spend(16 * len(m.bm.Tris))
+	if m.spend(16 * len(m.bm.Tris)); m.err != nil {
+		return
+	}
 	boxes := make([][2]r3.Vec, len(m.bm.Boxes))
 	for t, b := range m.bm.Boxes {
 		boxes[t] = growBox(b, m.bm.FacetBound[t])
@@ -553,10 +575,7 @@ func (m *cornerMesh) near(at r3.Vec, reach float64) []int {
 // boxesNear lists, among others, every facet near lists.
 func (m *cornerMesh) boxesNear(at r3.Vec, reach float64) []int {
 	m.reach = max(m.reach, reach)
-	m.plant()
-	found, _ := m.tree.AppendOverlaps(nil, nil, growBox([2]r3.Vec{at, at}, reach))
-	m.spend(rimCornerWork + len(found))
-	return found
+	return m.overlaps(nil, growBox([2]r3.Vec{at, at}, reach))
 }
 
 // comesNear reports whether near lists facet t, one that boxesNear lists.
