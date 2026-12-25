@@ -217,42 +217,32 @@ func appendWitnessPoints(points []witnessPoint, m *cornerMesh, side, f int, s [2
 	if w, ok := n.Cross(across).Normalize(); ok {
 		ways[2], ways[3], count = w, w.Scale(-1), 4
 	}
-	// A point of the facet lies within the circle of its corners around their middle. Most ways from a foot miss that
-	// circle, or cross it at a few of the offsets only, and the others need no reading.
-	centre := t[0].Add(t[1]).Add(t[2]).Scale(1.0 / 3)
-	round := max(t[0].Sub(centre).Len(), t[1].Sub(centre).Len(), t[2].Sub(centre).Len()) * (1 + 0x1p-20)
+	// The weights of a point are, but for rounding, those of the foot plus the offset times those of the way. An offset
+	// whose sum of the two lies clearly outside the facet needs no reading, and most do.
+	weights := func(rel r3.Vec) (float64, float64) {
+		p0, p1 := rel.Dot(e0), rel.Dot(e1)
+		return (d11*p0 - d01*p1) / den, (d00*p1 - d01*p0) / den
+	}
+	widest := max(d00, d11)
 	for i, from := range [3]r3.Vec{mid, s[0], s[1]} {
 		foot := from.Sub(n.Scale(n.Dot(from.Sub(t[0]))))
-		// The weights below are off by less than 2⁻⁸ where this holds, so a point they take lies in the facet, and so in
-		// the circle. On a sliver, or far from the facet, they may be off by more, and every offset is read.
-		longest := foot.Sub(t[0]).Len() + reach
-		// The circle is read along a way of length one. A part along a normal such as (1,−1,1)/√3 leaves no way at all:
-		// every offset is then the foot itself, and is read.
-		sure := across != (r3.Vec{}) && longest*longest*d00*d11*max(d00, d11) < 0x1p80*den*den
-		out := foot.Sub(centre)
+		// Where this holds, the rounding of a point's coordinates and of its weights moves a weight by less than 2⁻⁸,
+		// and so does that of each of the two terms. On a sliver, or far from the facet or from the origin, it may be
+		// more, and every offset is read.
+		size := foot.Len() + t[0].Len() + reach
+		sure := size*size*widest*widest*widest < 0x1p70*den*den
+		u0, v0 := weights(foot.Sub(t[0]))
 		for k, way := range ways[:count] {
-			lo, hi := math.Inf(-1), math.Inf(1)
-			if sure {
-				// |out + way·d| ≤ round, with room for the rounding of every term.
-				along, slack := out.Dot(way), 0x1p-30*(out.Dot(out)+round*round)
-				inside := along*along - (out.Dot(out) - round*round) + slack
-				if inside < 0 {
-					continue
-				}
-				root := math.Sqrt(inside)
-				pad := 0x1p-20 * (math.Abs(along) + root)
-				lo, hi = -along-root-pad, -along+root+pad
-			}
+			du, dv := weights(way)
 			for _, off := range witnessOffsets {
 				if off*step > reach {
 					break
 				}
-				if off*step < lo || off*step > hi {
+				if u, v := u0+du*(off*step), v0+dv*(off*step); sure && (u < -0x1p-5 || v < -0x1p-5 || u+v > 1+0x1p-4) {
 					continue
 				}
 				rel := foot.Add(way.Scale(off * step)).Sub(t[0])
-				p0, p1 := rel.Dot(e0), rel.Dot(e1)
-				u, v := (d11*p0-d01*p1)/den, (d00*p1-d01*p0)/den
+				u, v := weights(rel)
 				// Points on the facet's rim lie on its neighbours too, and seldom clear of anything.
 				if !(u >= 0x1p-6 && v >= 0x1p-6 && u+v <= 1-0x1p-6) {
 					continue
