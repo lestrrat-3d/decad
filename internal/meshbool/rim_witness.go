@@ -205,12 +205,36 @@ func appendWitnessPoints(points []witnessPoint, m *cornerMesh, side, f int, s [2
 	if w, ok := n.Cross(across).Normalize(); ok {
 		ways[2], ways[3], count = w, w.Scale(-1), 4
 	}
+	// A point of the facet lies within the circle of its corners around their middle. Most ways from a foot miss that
+	// circle, or cross it at a few of the offsets only, and the others need no reading.
+	centre := t[0].Add(t[1]).Add(t[2]).Scale(1.0 / 3)
+	round := max(t[0].Sub(centre).Len(), t[1].Sub(centre).Len(), t[2].Sub(centre).Len()) * (1 + 0x1p-20)
 	for i, from := range [3]r3.Vec{mid, s[0], s[1]} {
 		foot := from.Sub(n.Scale(n.Dot(from.Sub(t[0]))))
+		// The weights below are off by less than 2⁻⁸ where this holds, so a point they take lies in the facet, and so in
+		// the circle. On a sliver, or far from the facet, they may be off by more, and every offset is read.
+		longest := foot.Sub(t[0]).Len() + reach
+		sure := longest*longest*d00*d11*max(d00, d11) < 0x1p80*den*den
+		out := foot.Sub(centre)
 		for k, way := range ways[:count] {
+			lo, hi := math.Inf(-1), math.Inf(1)
+			if sure {
+				// |out + way·d| ≤ round, with room for the rounding of every term.
+				along, slack := out.Dot(way), 0x1p-30*(out.Dot(out)+round*round)
+				inside := along*along - (out.Dot(out) - round*round) + slack
+				if inside < 0 {
+					continue
+				}
+				root := math.Sqrt(inside)
+				pad := 0x1p-20 * (math.Abs(along) + root)
+				lo, hi = -along-root-pad, -along+root+pad
+			}
 			for _, off := range witnessOffsets {
 				if off*step > reach {
 					break
+				}
+				if off*step < lo || off*step > hi {
+					continue
 				}
 				rel := foot.Add(way.Scale(off * step)).Sub(t[0])
 				p0, p1 := rel.Dot(e0), rel.Dot(e1)
