@@ -162,11 +162,11 @@ func witnessPart(pair [2]*cornerMesh, s [2]r3.Vec, around, step, size float64) f
 					continue
 				}
 			}
-			if g, clear := witnessClear(other, q.at, need, true); !clear {
+			if g, free := witnessClear(other, q.at, need, true); !free {
 				blocker[1-q.side] = g
 				continue
 			}
-			if _, clear := witnessClear(other, q.at, need, false); !clear {
+			if _, free := witnessClear(other, q.at, need, false); !free {
 				continue
 			}
 			tries++
