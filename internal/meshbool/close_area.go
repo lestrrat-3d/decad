@@ -20,6 +20,12 @@ import (
 // facet counts with more than its own area. It reads no crossing of the held
 // facets, so it holds where they show none.
 //
+// A facet whose true piece lies in a plane on record moves along that plane only
+// (facetMove). Two points that meet on the way differ, along the normal of
+// either facet, by no more than both moves along that normal, so the slab about
+// each facet's plane is only that wide. An exact tool face that crosses such a
+// planar face square counts nothing: the planar face still lies in its plane.
+//
 // A pair that separatedSourcePlanes proves apart counts nothing. The held and
 // the true piece of each facet then lie in one open half-space, the other
 // facet's in the opposite one, so no line between a facet's own held and true
@@ -57,6 +63,7 @@ func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64
 			continue
 		}
 		regionA := newCloseRegion(ta)
+		regionA.move = newFacetMove(bmA, i, bound)
 		closeA := 0.0
 		for n, j := range near {
 			if n%4096 == 4095 {
@@ -73,6 +80,7 @@ func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64
 			}
 			if regions[j] == nil {
 				region := newCloseRegion(TriCorners(bmB, j))
+				region.move = newFacetMove(bmB, j, boundB[j])
 				regions[j] = &region
 			}
 			regionB := regions[j]
@@ -81,7 +89,8 @@ func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64
 			if regionB.misses(&ta, reach) || regionA.misses(&regionB.tri, reach) {
 				continue
 			}
-			partA, partB := regionB.partArea(&ta, reach), regionA.partArea(&regionB.tri, reach)
+			partA := regionB.partArea(&ta, reach, regionB.across(&regionA.move, reach))
+			partB := regionA.partArea(&regionB.tri, reach, regionA.across(&regionB.move, reach))
 			if partA == 0 && partB == 0 {
 				continue
 			}
@@ -105,6 +114,39 @@ func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64
 	return total, nil
 }
 
+// facetMove bounds how far a point of a facet moves on its way to its true
+// point: by bound at most. With flat set the facet's true piece lies in a plane
+// with unit normal n (truePlane), and off is how far the corners plus how far
+// the true piece lie from it, so the move has at most off along n.
+type facetMove struct {
+	n          r3.Vec
+	bound, off float64
+	flat       bool
+}
+
+func newFacetMove(bm *BoolMesh, f int, bound float64) facetMove {
+	out := facetMove{bound: bound}
+	plane, delta, ok := bm.truePlane(f)
+	if !ok {
+		return out
+	}
+	if out.n, out.flat = dyadicVec(plane.n).Normalize(); out.flat {
+		out.off = proofbound.AbsSumUpper(plane.farthest(bm, f), delta)
+	}
+	return out
+}
+
+// along bounds the move along the unit vector d: its part along n times the
+// cosine of n and d, and its part across n, at most bound, times their sine.
+// The 2⁻⁴⁰ cover the rounding of n, of d and of the sine.
+func (m *facetMove) along(d r3.Vec) float64 {
+	if !m.flat {
+		return m.bound
+	}
+	return min(m.bound, proofbound.AbsSumUpper(proofbound.ProductUpper(m.off, 1+0x1p-40),
+		proofbound.ProductUpper(m.bound, m.n.Cross(d).Len()+0x1p-40)))
+}
+
 // closeRegion holds the half-spaces that every point within a reach of a
 // triangle lies in, once each is moved out by the reach: the slab about its
 // plane, and for each edge the side of the edge's line the triangle is on.
@@ -120,7 +162,12 @@ func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64
 // whose largest sine is at most needleSine, takes the box about its longest edge
 // that holds its corners instead. Its six planes need no normal of the triangle.
 type closeRegion struct {
-	tri    [3]r3.Vec
+	tri [3]r3.Vec
+	// move is how the region's facet moves. normal is the unit normal of the
+	// two planes of the slab, which come first, or zero where the region has
+	// no slab.
+	move   facetMove
+	normal r3.Vec
 	origin r3.Vec
 	// planes[k] holds a point p where planes[k].n·(p-origin) is at most
 	// planes[k].d plus the reach. No plane has a zero normal.
@@ -154,7 +201,7 @@ func newCloseRegion(o [3]r3.Vec) closeRegion {
 	if !ok {
 		return out
 	}
-	out.size = e1.Len() + e2.Len()
+	out.size, out.normal = e1.Len()+e2.Len(), n
 	add(n, 0)
 	add(n.Scale(-1), 0)
 	for _, e := range [3][2]r3.Vec{{{}, e1}, {e1, e2}, {e2, {}}} {
@@ -206,9 +253,20 @@ func (c *closeRegion) boxNeedle(add func(r3.Vec, float64)) {
 	c.size, c.sine = long.Len(), 1
 }
 
-// place is t from the region's origin, and the reach widened for the rounding
+// across is the half-width of the slab about the region's plane that holds every
+// point of the other facet, which moves as other does, that can meet a point of
+// the region's facet on the way: at most reach, and at most what both moves have
+// along the slab's normal.
+func (c *closeRegion) across(other *facetMove, reach float64) float64 {
+	if c.normal == (r3.Vec{}) {
+		return reach
+	}
+	return min(reach, proofbound.AbsSumUpper(c.move.along(c.normal), other.along(c.normal)))
+}
+
+// place is t from the region's origin, and what widens a reach for the rounding
 // of every reading of it. ok is false when the region cannot read t.
-func (c *closeRegion) place(t *[3]r3.Vec, reach float64) (d [3]r3.Vec, size, wide float64, ok bool) {
+func (c *closeRegion) place(t *[3]r3.Vec, reach float64) (d [3]r3.Vec, size, pad float64, ok bool) {
 	if c.count == 0 {
 		return d, 0, 0, false
 	}
@@ -217,19 +275,19 @@ func (c *closeRegion) place(t *[3]r3.Vec, reach float64) (d [3]r3.Vec, size, wid
 		size = max(size, math.Abs(d[k].X)+math.Abs(d[k].Y)+math.Abs(d[k].Z))
 	}
 	size += c.size
-	wide = proofbound.AbsSumUpper(reach, size*0x1p-40/c.sine)
-	return d, size, wide, !proofbound.IsNonFinite(wide)
+	pad = size * 0x1p-40 / c.sine
+	return d, size, pad, !proofbound.IsNonFinite(proofbound.AbsSumUpper(reach, pad))
 }
 
 // misses reports whether t lies wholly outside the region widened by reach. It
 // is then farther than reach from the region's triangle.
 func (c *closeRegion) misses(t *[3]r3.Vec, reach float64) bool {
-	d, _, wide, ok := c.place(t, reach)
+	d, _, pad, ok := c.place(t, reach)
 	if !ok {
 		return false
 	}
 	for _, h := range c.planes[:c.count] {
-		limit := h.d + wide
+		limit := h.d + proofbound.AbsSumUpper(reach, pad)
 		if h.n.Dot(d[0]) > limit && h.n.Dot(d[1]) > limit && h.n.Dot(d[2]) > limit {
 			return true
 		}
@@ -238,16 +296,20 @@ func (c *closeRegion) misses(t *[3]r3.Vec, reach float64) bool {
 }
 
 // partArea bounds the area of the part of t within reach of the region's
-// triangle.
-func (c *closeRegion) partArea(t *[3]r3.Vec, reach float64) float64 {
-	d, size, wide, ok := c.place(t, reach)
+// triangle and within across of its plane.
+func (c *closeRegion) partArea(t *[3]r3.Vec, reach, across float64) float64 {
+	d, size, pad, ok := c.place(t, reach)
 	if !ok {
 		return polygonAreaUpper(t[:])
 	}
 	// Each clip of a convex polygon adds at most one corner.
 	var a, b [3 + len(c.planes)]r3.Vec
 	part, spare := append(a[:0], d[:]...), b[:0]
-	for _, h := range c.planes[:c.count] {
+	for k, h := range c.planes[:c.count] {
+		wide := proofbound.AbsSumUpper(reach, pad)
+		if k < 2 && c.normal != (r3.Vec{}) {
+			wide = proofbound.AbsSumUpper(across, pad)
+		}
 		next := clipWithin(spare, part, h.n, h.d+wide)
 		part, spare = next, part[:0]
 		if len(part) < 3 {
