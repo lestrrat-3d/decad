@@ -1699,6 +1699,31 @@ for one cut twice, because the record itself is no operand class there. The ordi
 discs, and each opened cap triangulated again between the outline, the straight holes and the discs' rims. A rim's corners
 are the hole mesh's own. The loops of a cap must clear one another by the bounds of their meshes, and the finished mesh
 passes the full contact audit.
+**Caps proved whole** (`revolveboretess.capClear`). The contact audit of a bored or inset mesh first tries to prove each
+cap as one piece. A proved cap's facets leave the check of single pairs, and the other pairs stay in it. The proof holds
+for every place of the corners within the mesh's displacement `δ`, as the pair check does. It reads heights over a plane
+close to the cap and distances with one coordinate dropped, and uses four figures, each rounded to the safe side:
+
+- `width`, at most the least altitude of the cap's facets, the opening of two successive rim chords, and the distance of
+  two rim chords that share no corner (`tessellation.SectionSpacing`). It must exceed `16δ`; the proof then uses
+  `width − 4δ`.
+- `reach`, at least the longest side of a cap facet, and `wave`, at least any cap corner's height, both widened for `δ`.
+- `rise = 4·wave·reach / width²`.
+
+The facets must turn one way, every corner must lie on a rim, and exactly one rim may run forward.
+
+- *The cap alone.* `width` keeps each facet's turn and each rim simple and clear of the others for every place within `δ`.
+  The facets cover a point as often as the rims wind about it: at most once for the one forward rim and never more for the
+  others. So they do not overlap seen from above, and the cap is the graph of a height over its outline.
+- *Its slope.* Two simplices of the cap without a common corner are at least `width` apart: the segment from a corner to an
+  edge leaves the corner's facets through an opposite side, or leaves the cap and meets another rim chord. A facet's slope
+  is at most `2·wave/width`, and the angle between two sides at a corner has a sine of at least `width/reach`. So the
+  heights of two points of the cap differ by at most `rise` times their distance.
+- *Everything else.* Every corner off the cap must lie below it by more than `wave`. A facet that starts on the rim, at a
+  corner or along a chord, must fall by more than `rise` times its run. It is then below the cap wherever both exist, so it
+  meets the cap only in the shared corner or chord.
+
+Where one of these is not shown, the cap stays in the pair check, which alone refuses a mesh.
 `VerifyNone` skips that audit and keeps the check of the facets' areas.
 
 ### 29.7 Tests

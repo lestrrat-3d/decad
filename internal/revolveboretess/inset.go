@@ -101,7 +101,7 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 			return nil, fmt.Errorf("%w: a source mesh lacks its volume proof", decaderr.ErrUnsupported)
 		}
 		if part.move > 0 {
-			if err := auditMesh(ctx, part.mesh, proofbound.AbsSumUpper(part.mesh.CoordBound, part.move), proofs); err != nil {
+			if err := auditMesh(ctx, part.mesh, proofbound.AbsSumUpper(part.mesh.CoordBound, part.move), proofs, flatCaps{}); err != nil {
 				return nil, err
 			}
 		}
@@ -149,7 +149,13 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 		}
 		topobuild.SetFaceBound(mesh, image[face], bound)
 	}
-	return finish(ctx, mesh, parts, proofs)
+	// A cap no hole opens is the prism's own, and it is flat too.
+	open := 0
+	if !drop[cover[0]] {
+		open = 1
+	}
+	caps := flatCaps{plane: newCapPlane(sweepNormal(p.Prism), axis[open]), faces: []*topo.Face{image[cover[0]], image[cover[1]]}}
+	return finish(ctx, mesh, parts, caps, proofs)
 }
 
 // capSheet is a cap to triangulate between loops of a mesh's vertices, read along one coordinate axis.
