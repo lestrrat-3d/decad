@@ -1,0 +1,321 @@
+package revolveseat
+
+import (
+	"context"
+	"math"
+	"math/big"
+	"slices"
+
+	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/prismcells"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/revolveaxis"
+	"github.com/lestrrat-3d/decad/internal/revolvebore"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
+	"github.com/lestrrat-3d/r3"
+)
+
+// Section reduces an Intersect of a full Revolve and a straight prism along its axis, or a Cut of the prism from the
+// Revolve, to the common-axis reduction of the Revolve and a stand-in (agent-docs/coplanar-contact-design.md §29.5): the
+// Revolve of the rectangle between the prism's two cap levels, out to a radius past everything the Revolve reaches
+// between them. The Revolve's part between the levels must lie inside the prism's section, so the prism and the
+// stand-in hold the same part of the Revolve, and neither holds anything of it outside the levels. The answers are
+// revolveplan.PrepareCommonAxis's; a miss leaves the pair to another route.
+func Section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (revolveplan.Payload, bool, bool, error) {
+	host, prism, hostFirst := a, b, true
+	rp, pp, ok := operandsHoled(host, prism, true)
+	if !ok {
+		host, prism, hostFirst = b, a, false
+		rp, pp, ok = operandsHoled(host, prism, true)
+	}
+	if !ok {
+		return revolveplan.Payload{}, false, false, nil
+	}
+	m, mapped, ok, err := axialPrism(ctx, rp, pp)
+	if err == nil && !ok {
+		// A ball is the same solid about any line through its centre, so it is read about the prism's normal.
+		if rp, ok = ballAlong(rp, pp.Frame.N(), pp.Frame.U()); ok {
+			m, mapped, ok, err = axialPrism(ctx, rp, pp)
+		}
+	}
+	if err != nil || !ok {
+		return revolveplan.Payload{}, false, false, err
+	}
+	walls := make([]carrier, len(mapped.Profile.Outer.Segments))
+	for i, seg := range mapped.Profile.Outer.Segments {
+		if walls[i], ok = readCarrier(seg); !ok {
+			return revolveplan.Payload{}, false, false, nil
+		}
+	}
+	band, side, ok := m.reach(rp, ratOf(mapped.Z0), ratOf(mapped.Z1))
+	if !ok {
+		return revolveplan.Payload{}, false, false, nil
+	}
+	// A circle about the axis is the stand-in's own outer wall, in any operation.
+	circle, isCircle := mapped.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
+	isCircle = isCircle && len(walls) == 1 && walls[0].circle && walls[0].c.norm2().Sign() == 0
+	rho := circle.Radius.Mag()
+	if isCircle && len(mapped.Profile.Holes) != 0 {
+		return revolveplan.Payload{}, false, false, nil
+	}
+	if !isCircle {
+		if op != meshbool.OpIntersect && (op != meshbool.OpCut || !hostFirst) || band.Sign() <= 0 {
+			return revolveplan.Payload{}, false, false, nil
+		}
+		turns, decided := insideLoop(walls)
+		if !decided || turns == 0 {
+			return revolveplan.Payload{}, false, false, nil
+		}
+		if overhang, ok := clearance(walls, band, turns); !ok || overhang != 0 {
+			return revolveplan.Payload{}, false, false, nil
+		}
+		// A hole that stays outside the band circle takes nothing the Revolve holds between the levels.
+		for _, hole := range mapped.Profile.Holes {
+			rim := make([]carrier, len(hole.Segments))
+			for i, seg := range hole.Segments {
+				if rim[i], ok = readCarrier(seg); !ok || !rim[i].clears(band) {
+					return revolveplan.Payload{}, false, false, nil
+				}
+			}
+			if around, decided := insideLoop(rim); !decided || around != 0 || len(rim) == 0 || len(rim) > maxSegments {
+				return revolveplan.Payload{}, false, false, nil
+			}
+		}
+		rho = 2 * proofbound.RatFloatUp(band)
+	}
+	stand, ok, err := m.standIn(ctx, rp, mapped.Z0, mapped.Z1, float64(side)*rho)
+	if err != nil || !ok {
+		return revolveplan.Payload{}, false, false, err
+	}
+	caps := [2]string{provenance.RoleCapStart, provenance.RoleCapEnd}
+	if mapped.Reversed() {
+		slices.Reverse(caps[:])
+	}
+	faces := topobuild.FacesByRole(prism)
+	first, second := rp, stand
+	if !hostFirst {
+		first, second = stand, rp
+	}
+	return revolveplan.ReduceCommonAxis(ctx, op, first, second, func(origin prismcells.Origin) ([]provenance.Ref, bool, error) {
+		if origin.IsB != hostFirst {
+			return revolveplan.SourceFace(host, rp, origin)
+		}
+		// The stand-in's loop is its axis run, the cap at Z1, its outer wall and the cap at Z0. Only a circle's wall is
+		// the prism's own; any other stand-in's lies past the Revolve, where the result has no point.
+		role := "side(0,0)"
+		switch origin.Segment {
+		case 0:
+			return nil, true, nil
+		case 1, 3:
+			role = caps[(3-origin.Segment)/2]
+		case 2:
+			if !isCircle {
+				return nil, false, nil
+			}
+		default:
+			return nil, false, nil
+		}
+		face := faces[role]
+		if face == nil {
+			return nil, false, nil
+		}
+		return slices.Clone(face.Origins), true, nil
+	})
+}
+
+// axialPrism reads rp's meridian and maps the prism pp into rp's axial frame.
+func axialPrism(ctx context.Context, rp revolveplan.Payload, pp prismrecord.Payload) (meridian, revolvebore.AxialPrism, bool, error) {
+	m, ok := readMeridian(rp)
+	if !ok {
+		return meridian{}, revolvebore.AxialPrism{}, false, nil
+	}
+	low, _ := m.runStart.z.Float64()
+	high, _ := m.runEnd.z.Float64()
+	if proofarith.RationalFloatError(m.runStart.z, low) != 0 || proofarith.RationalFloatError(m.runEnd.z, high) != 0 {
+		return meridian{}, revolvebore.AxialPrism{}, false, nil
+	}
+	mapped, ok, err := revolvebore.MapAxialSection(ctx, rp, min(low, high), max(low, high), pp)
+	return m, mapped, ok, err
+}
+
+// ballAlong restates a ball about the line through its centre along the unit vector along, with across, a unit vector
+// square to it, as the direction the meridian leaves the axis in. rp must be the Revolve of a half disc about its own
+// diameter: one whole arc whose centre and both ends lie on the axis, the ends equally far from the centre, closed along
+// the axis. The record keeps its meridian and its axis in plane coordinates and takes a new plane, so every point of
+// the plane keeps its distance from the centre. It reports false where rp is no such ball or the new plane is not exact.
+func ballAlong(rp revolveplan.Payload, along, across r3.Vec) (revolveplan.Payload, bool) {
+	m, ok := readMeridian(rp)
+	if !ok {
+		return revolveplan.Payload{}, false
+	}
+	var centre *sectionrecord.Point2
+	for i, s := range m.segs {
+		arc, isArc := rp.Profile.Outer.Segments[i].(sectionrecord.ArcSeg)
+		switch {
+		case s.line && s.start.r.Sign() == 0 && s.end.r.Sign() == 0:
+		case isArc && s.arc && centre == nil && s.start.r.Sign() == 0 && s.end.r.Sign() == 0:
+			c := pointOf(arc.Center)
+			if _, cr := m.chart(c); cr.Sign() != 0 || pointOf(arc.Start).sub(c).norm2().Cmp(pointOf(arc.End).sub(c).norm2()) != 0 {
+				return revolveplan.Payload{}, false
+			}
+			centre = &arc.Center
+		default:
+			return revolveplan.Payload{}, false
+		}
+	}
+	if centre == nil {
+		return revolveplan.Payload{}, false
+	}
+	// The old plane's axes are u and v, and its axis runs along du·u + dv·v. The new ones send that to along and the
+	// direction across the axis to across.
+	du, dv := proofarith.MustDyOf(rp.Ax.DU), proofarith.MustDyOf(rp.Ax.DV)
+	al, ac := proofarith.DyVec(along), proofarith.DyVec(across)
+	u := proofarith.DvSub(proofarith.DvScale(al, du), proofarith.DvScale(ac, dv))
+	v := proofarith.DvAdd(proofarith.DvScale(al, dv), proofarith.DvScale(ac, du))
+	old := rp.Frame
+	// The old plane sweeps a true ball only where its axes are exactly unit and square, and the axis direction exactly
+	// unit in them: a plane that is orthonormal to rounding alone sweeps a body whose radius differs across the axis.
+	one, ou, ov := proofarith.MustDyOf(1), proofarith.DyVec(old.U()), proofarith.DyVec(old.V())
+	if proofarith.DyCmp(proofarith.DvDot(ou, ou), one) != 0 || proofarith.DyCmp(proofarith.DvDot(ov, ov), one) != 0 ||
+		!proofarith.DvDot(ou, ov).IsZero() || proofarith.DyCmp(proofarith.DyAdd(proofarith.DyMul(du, du), proofarith.DyMul(dv, dv)), one) != 0 {
+		return revolveplan.Payload{}, false
+	}
+	cu, cv := proofarith.MustDyOf(centre.U), proofarith.MustDyOf(centre.V)
+	at := proofarith.DvAdd(proofarith.DyVec(old.Origin()),
+		proofarith.DvAdd(proofarith.DvScale(proofarith.DyVec(old.U()), cu), proofarith.DvScale(proofarith.DyVec(old.V()), cv)))
+	origin := proofarith.DvSub(at, proofarith.DvAdd(proofarith.DvScale(u, cu), proofarith.DvScale(v, cv)))
+	o, okO := exactVec(origin)
+	uf, okU := exactVec(u)
+	vf, okV := exactVec(v)
+	if !okO || !okU || !okV || !proofarith.DvDot(al, ac).IsZero() ||
+		proofarith.DyCmp(proofarith.DvDot(al, al), proofarith.MustDyOf(1)) != 0 || proofarith.DyCmp(proofarith.DvDot(ac, ac), proofarith.MustDyOf(1)) != 0 {
+		return revolveplan.Payload{}, false
+	}
+	frame, err := r3.NewFrame(o, uf, vf)
+	if err != nil || frame.Origin() != o || frame.U() != uf || frame.V() != vf {
+		return revolveplan.Payload{}, false
+	}
+	out := rp
+	out.Frame, out.AxisVec = frame, r3.Vec{}
+	return out, true
+}
+
+// exactVec is v as floats, and whether they are v exactly.
+func exactVec(v proofarith.DyV3) (r3.Vec, bool) {
+	var f [3]float64
+	for i := range f {
+		var exact bool
+		if f[i], exact = v[i].Float64(); !exact {
+			return r3.Vec{}, false
+		}
+	}
+	return r3.Vec{X: f[0], Y: f[1], Z: f[2]}, true
+}
+
+// reach bounds from above the distance from the axis of every meridian point whose axis coordinate lies between z0
+// and z1, and reports the sign of the meridian's side of the axis. A line counts with both ends and the charge of a cut
+// end. A whole arc counts by its carrier circle: the centre's distance plus the half chord of the circle at the level
+// between z0 and z1 nearest its centre. It reports false where a segment is of another kind.
+func (m meridian) reach(rp revolveplan.Payload, z0, z1 *big.Rat) (*big.Rat, int, bool) {
+	band, side := new(big.Rat), 0
+	raise := func(r *big.Rat) {
+		if r.Sign() != 0 && side == 0 {
+			side = r.Sign()
+		}
+		if r = new(big.Rat).Abs(r); r.Cmp(band) > 0 {
+			band = r
+		}
+	}
+	for i, s := range m.segs {
+		lo, hi := order(s.start.z, s.end.z)
+		switch {
+		case s.line:
+			if new(big.Rat).Add(hi, m.charge).Cmp(z0) < 0 || new(big.Rat).Sub(lo, m.charge).Cmp(z1) > 0 {
+				continue
+			}
+			for _, e := range []end{s.start, s.end} {
+				raise(e.r)
+				if !e.natural {
+					raise(new(big.Rat).Add(new(big.Rat).Abs(e.r), m.charge))
+				}
+			}
+		case s.arc:
+			arc, _ := rp.Profile.Outer.Segments[i].(sectionrecord.ArcSeg)
+			_, cr := m.chart(pointOf(arc.Center))
+			raise(s.start.r)
+			raise(s.end.r)
+			// d is how far the centre's level lies outside [z0, z1].
+			d := new(big.Rat)
+			if s.cz.Cmp(z0) < 0 {
+				d.Sub(z0, s.cz)
+			} else if s.cz.Cmp(z1) > 0 {
+				d.Sub(s.cz, z1)
+			}
+			half2 := new(big.Rat).Sub(s.rMax2, new(big.Rat).Mul(d, d))
+			if half2.Sign() <= 0 {
+				continue
+			}
+			half := ratOf(math.Nextafter(math.Sqrt(proofbound.RatFloatUp(half2)), math.Inf(1)))
+			if half == nil {
+				return nil, 0, false
+			}
+			raise(new(big.Rat).Add(new(big.Rat).Abs(cr), half))
+		default:
+			return nil, 0, false
+		}
+	}
+	return band, side, side != 0
+}
+
+// standIn is the Revolve about rp's axis of the rectangle between the axis levels z0 and z1 out to the signed distance
+// rho, with rp's frame and placement. Its loop is the axis run, the cap at z1, the outer wall and the cap at z0.
+func (m meridian) standIn(ctx context.Context, rp revolveplan.Payload, z0, z1, rho float64) (revolveplan.Payload, bool, error) {
+	at := func(z, r float64) (sectionrecord.Point2, bool) {
+		zr, rr := ratOf(z), ratOf(r)
+		if zr == nil || rr == nil {
+			return sectionrecord.Point2{}, false
+		}
+		// chart's inverse: the axis point at z, moved r across the axis.
+		u := new(big.Rat).Add(m.au, new(big.Rat).Sub(new(big.Rat).Mul(zr, m.du), new(big.Rat).Mul(rr, m.dv)))
+		v := new(big.Rat).Add(m.av, new(big.Rat).Add(new(big.Rat).Mul(zr, m.dv), new(big.Rat).Mul(rr, m.du)))
+		uf, _ := u.Float64()
+		vf, _ := v.Float64()
+		return sectionrecord.Point2{U: uf, V: vf},
+			proofarith.RationalFloatError(u, uf) == 0 && proofarith.RationalFloatError(v, vf) == 0
+	}
+	var p [4]sectionrecord.Point2
+	for i, zr := range [4][2]float64{{z0, 0}, {z1, 0}, {z1, rho}, {z0, rho}} {
+		var ok bool
+		if p[i], ok = at(zr[0], zr[1]); !ok {
+			return revolveplan.Payload{}, false, nil
+		}
+	}
+	out := rp
+	out.Profile.Outer.Segments = []sectionrecord.CurveSegment{seg(p[0], p[1]), seg(p[1], p[2]), seg(p[2], p[3]), seg(p[3], p[0])}
+	line := revolveaxis.Line2{AU: rp.Ax.AU, AV: rp.Ax.AV, DU: rp.Ax.DU, DV: rp.Ax.DV}
+	ax, side, err := revolveplan.ResolveAxisSide(ctx, out.Profile, line, freeform.NewFreeformWork())
+	if err := ctx.Err(); err != nil {
+		return revolveplan.Payload{}, false, err
+	}
+	if err != nil || side != 1 || ax != rp.Ax && !sameLine(ax, rp.Ax) {
+		//nolint:nilerr // An unresolved axis side is an admission miss; cancellation returned above.
+		return revolveplan.Payload{}, false, nil
+	}
+	out.Ax, out.RadialProof, out.AxisVec = ax, ax.RadialProof, rp.AxisVec
+	out.SourceSideOrigins, out.SectionCutsOnly = nil, false
+	return out, true, nil
+}
+
+// sameLine reports that two resolved axes are one recorded line with the same bounds, as the common-axis reduction
+// requires.
+func sameLine(a, b revolveaxis.Frame) bool {
+	return a.AU == b.AU && a.AV == b.AV && a.DU == b.DU && a.DV == b.DV &&
+		a.AUBound == b.AUBound && a.AVBound == b.AVBound && a.DUBound == b.DUBound && a.DVBound == b.DVBound
+}

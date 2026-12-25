@@ -1610,7 +1610,42 @@ marked. The other planar faces keep their planes: the removed part's own flat en
 No seat leaves the operands and the Union's path
 unchanged, refusals included.
 
-### 29.5 Tests
+### 29.5 A prism read as a Revolve
+
+An Intersect or a Cut of a full Revolve with a prism along its axis is often a turned body too: a ball cut off by the
+top of a plate, a ball with a bar through its centre. `revolveseat.Section` reads the prism as a stand-in Revolve and
+hands the pair to the common-axis reduction (`revolveplan.ReduceCommonAxis`, `agent-docs/prism-boolean-design.md`), which
+combines the two meridians in a private `sketch` scene and cuts an arc where the level crosses it. The input class is
+§29.1's, except that the prism's section origin may lie off the axis (`revolvebore.MapAxialSection`).
+
+The stand-in is the Revolve, about the host's axis, of the rectangle between the prism's two cap levels out to a
+radius `ϱ`. Its cap segments carry the prism's cap faces as their sources.
+
+- **A circle about the axis.** A section that is one whole circle centred on the axis is that Revolve with `ϱ` its
+  radius, in every operation, and the stand-in's outer wall carries the prism's wall.
+- **Any other section** stands in an Intersect, and in a Cut that takes the prism from the Revolve. The Revolve's part
+  between the two levels must lie inside the section: the circle of radius `band` about the axis lies inside every wall
+  with no overhang (§29.3), for `band` no less than the distance from the axis of any meridian point between the levels.
+  A line counts with both its ends and a cut end's charge. A whole arc counts by its carrier circle: its centre's
+  distance plus the half chord of that circle at the level nearest the centre, rounded up. `ϱ` is twice `band`. Between
+  the levels the prism and the stand-in both hold all of the Revolve's part, and outside them neither holds anything, so
+  the operation gives the same solid with either. A result edge whose source is the stand-in's outer wall is a miss.
+  The section may have holes here. Each hole must lie outside the band circle: every wall of it clears the circle and
+  its loop does not wind about the axis. Such a hole takes nothing the Revolve holds between the levels.
+
+**A ball about another line.** The Revolve of a half disc about its own diameter is a ball, and the same solid about
+any line through its centre. Where the prism's normal is not the Revolve's axis, `ballAlong` restates such a Revolve
+about the line through its centre along that normal. The meridian is one whole arc whose centre and two ends lie on
+the axis, the ends equally far from the centre, closed along the axis. The Revolve's own plane must have exactly unit, exactly
+square axes and an exactly unit axis direction in them, since a plane that is orthonormal to rounding alone sweeps a
+body whose radius differs across the axis. The record keeps its meridian and axis in plane
+coordinates and takes a new plane through the centre, whose origin and axes must be exact floats, so each face keeps its
+source. A cone or cylinder on a line through the centre is a Revolve already and needs no stand-in after that.
+
+A miss leaves the pair to the routes that follow, refusals included. Planes in several directions give a body that is
+not turned, and stay there.
+
+### 29.6 Tests
 
 | Test | Fixture | Asserts |
 |---|---|---|
@@ -1623,5 +1658,9 @@ unchanged, refusals included.
 | `TestUnionSeatedRevolveKeepsNoClippedProof` | the collar starting at the plate floor, a plate edge one unit in the last place inside the collar | no floor support or cap sides on the result, and the volume within its bound |
 | `TestUnionSeatedRevolveWallsWithoutOnePlane` | the same plate, its edge one unit in the last place inside the collar or touching it, in both operand orders, with the plate's normal along the axis and against it | the passed wall has no proven plane on the result and after a further Cut; every other plate face, and the touched wall, keeps its own |
 | `TestShellClosedReadsTheWallASeatPassed` | the same Union, its shaft cut off and one half cut away, with both normals and in both operand orders | `ShellClosed` refuses while the passed wall is left, and answers when the cut has taken it away |
+| `TestPlateSectionOfBallIsExact` | a ball of radius 15 centred 8 above a plate's top, whose sides touch the ball above that level; Intersect in both orders and the ball less the plate | two faces, the cap's volume `πh²(3R − h)/3` or the rest of the ball within a bound under 1e-6 mm³, a mesh at 0.01 mm, `Verify` Sound |
+| `TestBallLessBarThroughItsCentreIsExact` | a ball revolved about Z less a bar of radius 5 along X through its centre | two faces, the volume `4π/3·(R² − r²)^(3/2)` within a bound under 1e-6 mm³, a mesh at 0.01 mm, `Verify` Sound |
+| `TestBallOnRoundedPlaneKeepsItsRoute` | a unit ball revolved in a plane along (1, 1, 0), whose stored axis is unit to rounding only, less a bar along X through its centre | the ball is not restated: the volume bound stays above 1e-6 mm³ and holds the true volume |
+| `TestPlateWithHolesSectionOfBallIsExact` | the same plate with four through holes clear of the ball, and with one of them under it | with the holes clear, two faces, the cap's volume within a bound under 1e-6 mm³ and `Verify` Sound; with a hole under the ball, a volume below the cap's by more than 20 mm³ |
 | `TestAxialPrismNamesSourceSegments` | a mapped four-sided prism, its normal along the axis and against it, its section turned by quarters | each mapped segment is the image of the source segment it names |
 | `TestSeatClearanceAndWinding` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; which carriers come strictly inside; winding inside and outside; walls facing out or in |

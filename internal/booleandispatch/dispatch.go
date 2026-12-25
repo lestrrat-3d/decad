@@ -641,6 +641,10 @@ func classB(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (to
 func commonAxisRevolve(ctx context.Context, op meshbool.OperationKind, env topo.Env,
 	a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
 	result, admitted, empty, err := revolveplan.PrepareCommonAxis(ctx, op, a, b)
+	if err == nil && !admitted {
+		// A prism along the Revolve's axis that holds the Revolve's part between its caps stands for a Revolve too.
+		result, admitted, empty, err = revolveseat.Section(ctx, op, a, b)
+	}
 	if err != nil || !admitted {
 		return nil, false, err
 	}

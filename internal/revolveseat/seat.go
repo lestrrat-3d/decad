@@ -113,6 +113,11 @@ func Prepare(ctx context.Context, host, prism *topo.Body) (Seat, bool, error) {
 // displacement, if any, is cut rounding alone, and a straight solid prism with exact levels and no section
 // displacement or hole, both under one placement.
 func operands(host, prism *topo.Body) (revolveplan.Payload, prismrecord.Payload, bool) {
+	return operandsHoled(host, prism, false)
+}
+
+// operandsHoled is operands, with a prism whose section has holes taken too when holed is set.
+func operandsHoled(host, prism *topo.Body, holed bool) (revolveplan.Payload, prismrecord.Payload, bool) {
 	if host == nil || prism == nil || !host.Solid || !prism.Solid ||
 		host.Kind != topo.BodySolid || prism.Kind != topo.BodySolid {
 		return revolveplan.Payload{}, prismrecord.Payload{}, false
@@ -127,7 +132,7 @@ func operands(host, prism *topo.Body) (revolveplan.Payload, prismrecord.Payload,
 	}
 	pp, ok := prism.Payload.(prismrecord.Payload)
 	if !ok || pp.SurfaceResult || pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 || !(pp.Z0 < pp.Z1) ||
-		len(pp.Profile.Holes) != 0 || len(pp.Profile.Outer.Segments) == 0 ||
+		!holed && len(pp.Profile.Holes) != 0 || len(pp.Profile.Outer.Segments) == 0 ||
 		len(pp.Profile.Outer.Segments) > maxSegments || len(pp.BlendSegs) != 0 || pp.BlendKind != "" ||
 		pp.Xform != rp.Xform {
 		return revolveplan.Payload{}, prismrecord.Payload{}, false
