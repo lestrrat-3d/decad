@@ -90,8 +90,8 @@ func attach(h revolveinset.Hole, mesh *topo.Mesh) attached {
 // sew puts the meshes of base and its attached parts together without their shared discs. cover are base's low and high
 // flat face, which lie in the caps of the prism record.
 //
-// body has base's faces in place, with an opened cover's successor in the cover's, and each part's faces after them
-// without its discs.
+// body has base's faces in place, with an opened cover's successor in the cover's, then what the rings leave inside, and
+// each part's faces after them without its discs.
 func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base *topo.Body, cover [2]*topo.Face, pm *topo.Mesh,
 	tools []attached, proofs bool) (*topo.Mesh, error) {
 	parts := make([]movedPart, 1, len(tools)+1)
@@ -101,6 +101,18 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base 
 	}
 	drop := make(map[*topo.Face]bool)
 	faces, of := topobuild.Faces(body), topobuild.Faces(base)
+	// What a ring leaves inside is a face of its own, and those come first, by cap and by part.
+	islands := make(map[*topo.Face]*topo.Face)
+	for c := range cover {
+		for _, tool := range tools {
+			for _, disc := range tool.discs[c] {
+				if len(disc.Loops) == 2 && len(of) < len(faces) {
+					islands[disc] = faces[len(of)]
+					of = append(of, disc)
+				}
+			}
+		}
+	}
 	for _, tool := range tools {
 		for c, discs := range tool.discs {
 			for _, disc := range discs {
@@ -186,12 +198,35 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base 
 		for i, tool := range tools {
 			part := parts[i+1]
 			for _, disc := range tool.discs[c] {
-				rim, err := capRim(part.mesh, disc)
+				rims, err := capRims(part.mesh, disc)
 				if err != nil {
 					return nil, err
 				}
-				sheet.add(mesh, rim, shift[i+1], proofbound.AbsSumUpper(part.mesh.Bound, part.move))
-				bound = math.Max(bound, proofbound.AbsSumUpper(part.mesh.FaceBound[disc], part.move))
+				if len(rims) != len(disc.Loops) {
+					return nil, fmt.Errorf("%w: an opening's mesh has another number of rims", decaderr.ErrUnsupported)
+				}
+				slack := proofbound.AbsSumUpper(part.mesh.Bound, part.move)
+				off := proofbound.AbsSumUpper(part.mesh.FaceBound[disc], part.move)
+				if island := islands[disc]; island != nil {
+					ring := capSheet{axis: axis[c]}
+					ring.add(mesh, rims[0], shift[i+1], 0)
+					ring.add(mesh, rims[1], shift[i+1], 0)
+					if ring.outer() == 1 {
+						rims[0], rims[1] = rims[1], rims[0]
+					}
+					// The rim runs round the ring, whose facets a hole turns over. A boss's ring faces against the cap already.
+					if tool.turned {
+						slices.Reverse(rims[1])
+					}
+					inner := capSheet{axis: axis[c]}
+					inner.add(mesh, rims[1], shift[i+1], slack)
+					if err := inner.fill(ctx, mesh, island); err != nil {
+						return nil, err
+					}
+					topobuild.SetFaceBound(mesh, island, math.Max(off, proofbound.AbsSumUpper(pm.FaceBound[face], parts[0].move)))
+				}
+				sheet.add(mesh, rims[0], shift[i+1], slack)
+				bound = math.Max(bound, off)
 			}
 		}
 		if err := sheet.fill(ctx, mesh, image[face]); err != nil {
@@ -226,14 +261,23 @@ func (s *capSheet) add(mesh *topo.Mesh, at []int, shift int, bound float64) {
 	s.loops, s.slack = append(s.loops, loop), append(s.slack, bound)
 }
 
-// fill adds the sheet's triangles to mesh. The sheet's outer loop encloses every other one, so it has the largest area.
-func (s *capSheet) fill(ctx context.Context, mesh *topo.Mesh, face *topo.Face) error {
-	outer := 0
-	for i := range s.loops {
-		if math.Abs(loopArea(s.pts, s.loops[i])) > math.Abs(loopArea(s.pts, s.loops[outer])) {
-			outer = i
+// outer is the loop that encloses every other one. It reaches furthest towards low U, which stored coordinates tell
+// without rounding.
+func (s *capSheet) outer() int {
+	outer, least := 0, math.Inf(1)
+	for i, loop := range s.loops {
+		for _, at := range loop {
+			if u := s.pts[at].U; u < least {
+				outer, least = i, u
+			}
 		}
 	}
+	return outer
+}
+
+// fill adds the sheet's triangles to mesh.
+func (s *capSheet) fill(ctx context.Context, mesh *topo.Mesh, face *topo.Face) error {
+	outer := s.outer()
 	s.loops[0], s.loops[outer], s.slack[0], s.slack[outer] = s.loops[outer], s.loops[0], s.slack[outer], s.slack[0]
 	turn := exactLoopSign(s.pts, s.loops[0])
 	for i, loop := range s.loops {
@@ -259,14 +303,4 @@ func (s *capSheet) fill(ctx context.Context, mesh *topo.Mesh, face *topo.Face) e
 		topobuild.AddTriangle(mesh, [3]int{s.index[tri[0]], s.index[tri[1]], s.index[tri[2]]}, face)
 	}
 	return nil
-}
-
-// loopArea is twice the signed area of a loop in floats; it only ranks loops.
-func loopArea(pts []sectionrecord.Point2, loop []int) float64 {
-	sum := 0.0
-	for i, at := range loop {
-		a, b := pts[at], pts[loop[(i+1)%len(loop)]]
-		sum += a.U*b.V - a.V*b.U
-	}
-	return sum
 }

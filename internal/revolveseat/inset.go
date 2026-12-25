@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -83,7 +84,11 @@ func apart(v Part, others []Part, r *big.Rat, whole bool) bool {
 // part reads the part of tool in the prism, for an Intersect, or outside it, for a Cut.
 func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.Body, origins func(role string) []provenance.Ref) (Part, bool, error) {
 	prism := &topo.Body{Kind: topo.BodySolid, Solid: true, Payload: in.Prism}
-	got, ok, empty, err := section(ctx, op, tool, prism, origins)
+	got, ok, empty, err := section(ctx, op, tool, prism, 0, origins)
+	if quarters := clearQuarter(got.part); err == nil && ok && quarters != 0 {
+		// The circle's parameter starts within the part, which would leave two walls there.
+		got, ok, empty, err = section(ctx, op, tool, prism, quarters, origins)
+	}
 	if err != nil || !ok || empty || !got.inside || len(got.part.Profile.Holes) != 0 {
 		return Part{}, false, err
 	}
@@ -95,9 +100,12 @@ func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.
 	}
 	segs := make([]mseg, len(got.part.Profile.Outer.Segments))
 	for i, seg := range got.part.Profile.Outer.Segments {
-		if arc, cut := seg.(sectionrecord.ArcSeg); cut {
-			segs[i], ok = got.chart.readArc(arc), true
-		} else {
+		switch s := seg.(type) {
+		case sectionrecord.ArcSeg:
+			segs[i], ok = got.chart.readArc(s), true
+		case sectionrecord.CircleSeg:
+			segs[i], ok = got.chart.readCircle(s), true
+		default:
 			segs[i], ok = got.chart.readSeg(seg)
 		}
 		if !ok || !segs[i].line && !segs[i].arc {
@@ -116,13 +124,66 @@ func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.
 	if !ok || !v.centre.ok() {
 		return Part{}, false, nil
 	}
-	if v.whole, _, ok = got.chart.reach(got.turned, nil, nil); !ok {
+	if v.whole, _, ok = got.chart.reach(nil, nil); !ok {
 		return Part{}, false, nil
 	}
 	if got.prism.Reversed() {
 		v.Discs[0], v.Discs[1] = v.Discs[1], v.Discs[0]
 	}
 	return v, true, nil
+}
+
+// clearQuarter returns how many quarters of a circle after its parameter start lie clear of rp's loop, for a loop with
+// two arcs of one circle that meet at that start. It is zero for any other loop, and where no quarter is clear.
+func clearQuarter(rp revolveplan.Payload) int {
+	segs := rp.Profile.Outer.Segments
+	for i := range segs {
+		a, okA := segs[i].(sectionrecord.CircleSeg)
+		b, okB := segs[(i+1)%len(segs)].(sectionrecord.CircleSeg)
+		if !okA || !okB || a.Center != b.Center || a.Radius != b.Radius || a.CCW != b.CCW {
+			continue
+		}
+		low, high := b.TEnd, a.TStart
+		if !a.CCW {
+			low, high = high, low
+		}
+		if natural(a.TEnd, b.TStart) {
+			for k := 1; k < 4; k++ {
+				if t := float64(k) / 4; low < t && t < high {
+					return k
+				}
+			}
+		}
+	}
+	return 0
+}
+
+// quarterTurned restates rp, whose meridian is one circle, on its plane's axes turned by quarters quarter turns, so that
+// the circle's parameter starts that far round it. Every number only changes its place or its sign, so the body is the
+// same one. It reports false for another meridian, or where the plane does not hold the turned axes exactly.
+func quarterTurned(rp revolveplan.Payload, quarters int) (revolveplan.Payload, bool) {
+	if quarters == 0 {
+		return rp, true
+	}
+	segs := rp.Profile.Outer.Segments
+	c, ok := segs[0].(sectionrecord.CircleSeg)
+	if !ok || len(segs) != 1 {
+		return revolveplan.Payload{}, false
+	}
+	o, u, v := rp.Frame.Origin(), rp.Frame.U(), rp.Frame.V()
+	for range quarters {
+		u, v = v, r3.Vec{}.Sub(u)
+		c.Center = sectionrecord.Point2{U: c.Center.V, V: 0 - c.Center.U}
+		rp.Ax.AU, rp.Ax.AV = rp.Ax.AV, 0-rp.Ax.AU
+		rp.Ax.DU, rp.Ax.DV = rp.Ax.DV, 0-rp.Ax.DU
+	}
+	frame, err := r3.NewFrame(o, u, v)
+	if err != nil || frame.Origin() != o || frame.U() != u || frame.V() != v {
+		return revolveplan.Payload{}, false
+	}
+	rp.Frame, rp.AxisVec = frame, r3.Vec{}
+	rp.Profile.Outer.Segments = []sectionrecord.CurveSegment{c}
+	return rp, true
 }
 
 // On returns in with prism in place of its own, for a prism of the same frame, placement and levels. Each part must
@@ -205,6 +266,9 @@ func carriersAbout(segs []sectionrecord.CurveSegment, centre point) ([]carrier, 
 // moves. The end that a segment shares with an opening is denoted on the cap itself, so a line from there to an end
 // proven between the caps leaves the cap at a proven slope.
 //
+// A ring is the other kind of opening: both its radii are positive and proven unequal. Its part must be off the axis
+// everywhere and open no second cap, since with two rings the prism would fall apart.
+//
 // The circle of an arc must miss each cap's level or cross it, by a proven distance. The part lies between the caps, and a
 // circle that crosses a level is on both sides of it there, so an arc of the part meets a cap in its ends alone.
 func openings(segs []mseg, low, high *big.Rat, charge *big.Rat) ([2]int, bool) {
@@ -220,7 +284,7 @@ func openings(segs []mseg, low, high *big.Rat, charge *big.Rat) ([2]int, bool) {
 			}
 		}
 	}
-	if first < 0 || n < 3 {
+	if first < 0 || n < 2 {
 		return none, false
 	}
 	between := func(e end) bool {
@@ -252,10 +316,21 @@ func openings(segs []mseg, low, high *big.Rat, charge *big.Rat) ([2]int, bool) {
 	if axis.r.Sign() != 0 {
 		step, axis, rim = n-1, rim, axis
 	}
-	if axis.r.Sign() != 0 || !off(rim) {
+	ring := axis.r.Sign() != 0
+	if ring {
+		width := end{r: new(big.Rat).Sub(rim.r, axis.r), natural: rim.natural && axis.natural}
+		width.r.Abs(width.r)
+		if !width.natural {
+			width.r.Sub(width.r, charge) // both ends may be cut
+		}
+		if discs[0] >= 0 && discs[1] >= 0 || !off(axis) || !off(width) {
+			return none, false
+		}
+	}
+	if !off(rim) || !ring && n < 3 {
 		return none, false
 	}
-	onAxis, second := true, discs[0] >= 0 && discs[1] >= 0
+	onAxis, second := !ring, discs[0] >= 0 && discs[1] >= 0
 	for k, i := 1, (first+step)%n; k < n; k, i = k+1, (i+step)%n {
 		s, last := segs[i], k == n-1
 		from, to := s.start, s.end
@@ -271,7 +346,7 @@ func openings(segs []mseg, low, high *big.Rat, charge *big.Rat) ([2]int, bool) {
 		case s.arc:
 			// Only an end shared with an opening may be cut.
 			prev := (i + n - step) % n
-			if k == 1 || !clears(s) || !from.natural && prev != discs[0] && prev != discs[1] {
+			if k == 1 && !ring || !clears(s) || !from.natural && prev != discs[0] && prev != discs[1] {
 				return none, false
 			}
 			if last {
@@ -291,7 +366,7 @@ func openings(segs []mseg, low, high *big.Rat, charge *big.Rat) ([2]int, bool) {
 				return none, false
 			}
 		default:
-			if k == 1 || !between(to) || !off(to) {
+			if k == 1 && !ring || !between(to) || !off(to) {
 				return none, false
 			}
 			onAxis = false

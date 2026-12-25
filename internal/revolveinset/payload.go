@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
@@ -95,8 +96,8 @@ func (p Payload) Bodies(ctx context.Context, env topo.Env) (*topo.Body, []Hole, 
 				continue
 			}
 			disc := faces[fmt.Sprintf("side(0,%d)", seg)]
-			if disc == nil || len(disc.Loops) != 1 {
-				return nil, nil, fmt.Errorf("%w: a turned hole opens a cap in one disc", decaderr.ErrUnsupported)
+			if disc == nil || len(disc.Loops) != 1 && len(disc.Loops) != 2 {
+				return nil, nil, fmt.Errorf("%w: a turned part opens a cap in one disc or one ring", decaderr.ErrUnsupported)
 			}
 			holes[i].Discs[c] = disc
 		}
@@ -121,15 +122,14 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 		holes[i] = h.copied(env.Alloc)
 	}
 	faces := topobuild.FacesByRole(body)
+	for role, face := range faces {
+		names := p.Names[role]
+		face.Origins, face.Upstream = slices.Clone(names.Origins), slices.Clone(names.Upstream)
+	}
 	covers := [2]*topo.Face{faces[caps[0]], faces[caps[1]]}
 	sewn, err := openCaps(env, body, &covers, holes)
 	if err != nil {
 		return nil, err
-	}
-	faces[caps[0]], faces[caps[1]] = covers[0], covers[1]
-	for role, face := range faces {
-		names := p.Names[role]
-		face.Origins, face.Upstream = slices.Clone(names.Origins), slices.Clone(names.Upstream)
 	}
 	if err := sew(ctx, body, holes, sewn); err != nil {
 		return nil, err
@@ -139,7 +139,9 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 }
 
 // openCaps takes the holes' discs out of the flat faces covers of body, whose one shell holds them. An opened face is
-// replaced, in body and in covers, by a new one with the discs' rims as holes. It returns the edges of those rims.
+// replaced, in body and in covers, by a new one with the discs' rims as holes. A hole may open the face in a ring instead of
+// a disc. What the ring leaves inside is one more face, which openCaps adds to the body with the names of the opened one.
+// It returns the edges of the rims.
 func openCaps(env topo.Env, body *topo.Body, covers *[2]*topo.Face, holes []Hole) (map[*topo.Edge]struct{}, error) {
 	sewn := make(map[*topo.Edge]struct{})
 	shell := body.Lumps[0].Shells[0]
@@ -161,12 +163,14 @@ func openCaps(env topo.Env, body *topo.Body, covers *[2]*topo.Face, holes []Hole
 				kind = 1
 			}
 			discs[kind] = append(discs[kind], disc)
-			for _, use := range disc.Loops[0].CoEdges {
-				// Convex in the part's own body, it stays convex between the cap and a hole's wall. A boss's wall meets the cap in a
-				// concave edge.
-				sewn[use.Edge] = struct{}{}
-				if h.Joined {
-					use.Edge.Convex = false
+			for _, loop := range disc.Loops {
+				for _, use := range loop.CoEdges {
+					// Convex in the part's own body, it stays convex between the cap and a hole's wall. A boss's wall meets the cap in
+					// a concave edge.
+					sewn[use.Edge] = struct{}{}
+					if h.Joined {
+						use.Edge.Convex = false
+					}
 				}
 			}
 		}
@@ -176,10 +180,54 @@ func openCaps(env topo.Env, body *topo.Body, covers *[2]*topo.Face, holes []Hole
 				cover = topobuild.OpenFace(env.Alloc, body, cover, open, kind == 0)
 			}
 		}
+		cover.Origins, cover.Upstream = slices.Clone(old.Origins), slices.Clone(old.Upstream)
+		for _, h := range holes {
+			if disc := h.Discs[c]; disc != nil && len(disc.Loops) == 2 {
+				inner, err := island(env.Alloc, body, cover, disc, !h.Joined)
+				if err != nil {
+					return nil, err
+				}
+				shell.Faces = append(shell.Faces, inner)
+			}
+		}
 		shell.Faces[slices.Index(shell.Faces, old)] = cover
 		covers[c] = cover
 	}
 	return sewn, nil
+}
+
+// island makes the face that the ring disc leaves inside the opened face cover, and takes it out of cover's area.
+func island(alloc topo.Alloc, body *topo.Body, cover, disc *topo.Face, turned bool) (*topo.Face, error) {
+	loop := disc.Loops[1]
+	area, err := discArea(loop)
+	if err != nil {
+		return nil, err
+	}
+	rim := topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: topobuild.LoftLoopCoedges(loop.CoEdges, turned)})
+	inner := topobuild.NewFace(alloc, topo.Face{AxialDelta: cover.AxialDelta, HasAxialDelta: cover.HasAxialDelta,
+		NormalBound: cover.NormalBound, Surface: cover.Surface, CapRecord: cover.CapRecord, Body: body, Loops: []*topo.Loop{rim},
+		Origins: slices.Clone(cover.Origins), Upstream: slices.Clone(cover.Upstream)})
+	inner.Area, inner.AreaBound = area.Value, area.Bound
+	for _, use := range loop.CoEdges {
+		for i, face := range use.Edge.Faces {
+			if face == disc {
+				use.Edge.Faces[i] = inner
+			}
+		}
+	}
+	rest := proofbound.BoundedSub(proofbound.MeasuredScalar(cover.Area, cover.AreaBound), area)
+	cover.Area, cover.AreaBound = rest.Value, rest.Bound
+	return inner, nil
+}
+
+// discArea is the area inside a loop of one whole circle, read from the circle's length.
+func discArea(loop *topo.Loop) (proofbound.BoundedScalar, error) {
+	if len(loop.CoEdges) != 1 || loop.CoEdges[0].Edge.LengthUnbounded {
+		return proofbound.BoundedScalar{}, fmt.Errorf("%w: a ring's rim is not one measured circle", decaderr.ErrUnsupported)
+	}
+	rim := loop.CoEdges[0].Edge
+	length := proofbound.MeasuredScalar(rim.Length, rim.LengthBound)
+	return proofbound.BoundedDiv(proofbound.BoundedMul(length, length), proofbound.MeasuredScalar(4*math.Pi, 0x1p-50)), nil
 }
 
 // sew adds the holes' other faces to body, whose caps openCaps has opened, and takes the holes out of its measurements or

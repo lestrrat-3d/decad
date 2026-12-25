@@ -29,7 +29,7 @@ import (
 // stand-in hold the same part of the Revolve, and neither holds anything of it outside the levels. The answers are
 // revolveplan.PrepareCommonAxis's; a miss leaves the pair to another route.
 func Section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (revolveplan.Payload, bool, bool, error) {
-	cut, ok, empty, err := section(ctx, op, a, b, nil)
+	cut, ok, empty, err := section(ctx, op, a, b, 0, nil)
 	return cut.part, ok, empty, err
 }
 
@@ -45,13 +45,17 @@ type sectioned struct {
 	inside bool
 }
 
-// section is Section, with the names of the prism's faces from origins, or from the prism's body where that is nil.
-func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, origins func(role string) []provenance.Ref) (sectioned, bool, bool, error) {
+// section is Section, with the Revolve's circle restated by quarterTurned, and with the names of the prism's faces from
+// origins, or from the prism's body where that is nil.
+func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, quarters int, origins func(role string) []provenance.Ref) (sectioned, bool, bool, error) {
 	host, prism, hostFirst := a, b, true
 	rp, pp, ok := operandsHoled(host, prism, true)
 	if !ok {
 		host, prism, hostFirst = b, a, false
 		rp, pp, ok = operandsHoled(host, prism, true)
+	}
+	if ok {
+		rp, ok = quarterTurned(rp, quarters)
 	}
 	if !ok {
 		return sectioned{}, false, false, nil
@@ -72,7 +76,7 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, or
 			return sectioned{}, false, false, nil
 		}
 	}
-	band, side, ok := m.reach(rp, ratOf(mapped.Z0), ratOf(mapped.Z1))
+	band, side, ok := m.reach(ratOf(mapped.Z0), ratOf(mapped.Z1))
 	if !ok {
 		return sectioned{}, false, false, nil
 	}
@@ -140,9 +144,13 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, or
 
 // axialPrism reads rp's meridian and maps the prism pp into rp's axial frame.
 func axialPrism(ctx context.Context, rp revolveplan.Payload, pp prismrecord.Payload) (meridian, revolvebore.AxialPrism, bool, error) {
-	m, ok := readMeridian(rp)
+	m, ok := readLoop(rp)
 	if !ok {
 		return meridian{}, revolvebore.AxialPrism{}, false, nil
+	}
+	if m.axisFirst < 0 { // any two levels prove the frame
+		mapped, ok, err := revolvebore.MapAxialSection(ctx, rp, 0, 1, pp)
+		return m, mapped, ok, err
 	}
 	low, _ := m.runStart.z.Float64()
 	high, _ := m.runEnd.z.Float64()
@@ -236,7 +244,7 @@ func exactVec(v proofarith.DyV3) (r3.Vec, bool) {
 // by its part between z0 and z1, whose radii lie between those at its ends. Another line counts with both ends and the
 // charge of a cut end. Two nil levels stand for the whole meridian. A whole arc counts by its carrier circle: the centre's distance plus the half chord of the circle
 // at the level between z0 and z1 nearest its centre. It reports false where a segment is of another kind.
-func (m meridian) reach(rp revolveplan.Payload, z0, z1 *big.Rat) (*big.Rat, int, bool) {
+func (m meridian) reach(z0, z1 *big.Rat) (*big.Rat, int, bool) {
 	band, side := new(big.Rat), 0
 	raise := func(r *big.Rat) {
 		if r.Sign() != 0 && side == 0 {
@@ -246,7 +254,7 @@ func (m meridian) reach(rp revolveplan.Payload, z0, z1 *big.Rat) (*big.Rat, int,
 			band = r
 		}
 	}
-	for i, s := range m.segs {
+	for _, s := range m.segs {
 		switch {
 		case s.line:
 			lo, hi := order(s.start.z, s.end.z) // a segment of another kind may have no ends read
@@ -272,8 +280,6 @@ func (m meridian) reach(rp revolveplan.Payload, z0, z1 *big.Rat) (*big.Rat, int,
 				}
 			}
 		case s.arc:
-			arc, _ := rp.Profile.Outer.Segments[i].(sectionrecord.ArcSeg)
-			_, cr := m.chart(pointOf(arc.Center))
 			raise(s.start.r)
 			raise(s.end.r)
 			// d is how far the centre's level lies outside [z0, z1].
@@ -291,7 +297,7 @@ func (m meridian) reach(rp revolveplan.Payload, z0, z1 *big.Rat) (*big.Rat, int,
 			if half == nil {
 				return nil, 0, false
 			}
-			raise(new(big.Rat).Add(new(big.Rat).Abs(cr), half))
+			raise(new(big.Rat).Add(new(big.Rat).Abs(s.cr), half))
 		default:
 			return nil, 0, false
 		}

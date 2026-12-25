@@ -57,7 +57,7 @@ func CommonBored(ctx context.Context, a, b *topo.Body) (Bored, bool, error) {
 	if host != a {
 		first, second = whole, host
 	}
-	got, ok, empty, err := section(ctx, meshbool.OpIntersect, first, second, func(role string) []provenance.Ref {
+	got, ok, empty, err := section(ctx, meshbool.OpIntersect, first, second, 0, func(role string) []provenance.Ref {
 		if face := faces[role]; face != nil {
 			return face.Origins
 		}
