@@ -4230,7 +4230,38 @@ The mesh uses the analytic polygon vertices directly, and for each bore one
 set of chord stations on both rims and the cylinder. `VerifyAll` audits the
 closed, positive, crossing-free mesh and bounds occupied-volume difference
 by each bore's chord slivers times its length plus the station-position
-allowance. `Verify` reads the body's diameter from its vertices, which are
+allowance.
+
+**Crossing proof.** `alledgechamfermesh.piercedFaceEmbedded` proves a bored
+mesh crossing-free on its two pierced faces. On each it reads the mesh's own held
+rim stations and inset outline, not the ideal circles, and asks three things:
+
+- the loops are clear of each other (`tessellation.SectionLoopClearance`);
+- each loop is simple (`tessellation.SectionWalkClearance`);
+- every triangle of the face faces outward, by an exact sign.
+
+They leave no crossing, given the closed-mesh audit that ran before:
+
+- *Pierced faces.* The triangles cover each point as often as the boundary
+  loops wind about it. All triangles face one way, so no count is negative:
+  no rim lies outside the outline or inside another rim, where the count would
+  be −1. Every other point counts 0 or 1, so the triangles do not overlap.
+- *Other planes.* Each is a strictly convex polygon with exact corners, and
+  every closed triangulation of such a polygon's corners is free of overlap.
+- *Bore walls.* Both rims hold the same two cross coordinates at each station,
+  so a wall is a simple polygon swept straight along the bore axis, and two
+  walls stand on polygons that are apart.
+- *Walls against planes.* The body without its bores is convex, and each rim
+  lies strictly inside its inset face. A segment between two such points, one
+  on each of two opposite faces, lies in the body's interior except at its
+  ends. Hence a chorded bore stays inside the convex body between its two rims
+  and meets no bevel and no other plane.
+
+Where one of the three is not shown, such as rims closer than the section's
+rounding floor, `loftmesh.LoftCrossingAudit` decides on the whole mesh and
+words any refusal. The section proof itself refuses nothing.
+
+`Verify` reads the body's diameter from its vertices, which are
 exact (`agent-docs/verification-design.md` §3).
 `Transform` and `Copy` re-evaluate the same record under a signed-axis
 isometry, which may turn any box axis onto any other; the bores turn with

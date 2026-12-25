@@ -97,6 +97,7 @@ func Build(ctx context.Context, body *topo.Body, p breprecord.AllEdgeChamferPayl
 		slack = append(slack, samples.WallSlack, proofbound.ProductUpper(2, samples.CapSlack))
 		slivers = append(slivers, proofbound.ProductUpper(height, samples.SegmentArea))
 	}
+	var pierced [2][][]int // each pierced face's outline and rims, as mesh vertices
 	for fi, face := range faces[:planes] {
 		plane, ok := face.Surface.(surfacegeom.Plane)
 		if !ok || len(face.Loops) == 0 {
@@ -113,6 +114,12 @@ func Build(ctx context.Context, body *topo.Body, p breprecord.AllEdgeChamferPayl
 			outer = append(outer, len(points)-1)
 		}
 		loops := [][]int{outer}
+		if fi/2 == p.BoreAxis && fi < 6 {
+			pierced[fi%2] = append(pierced[fi%2], slices.Clone(meshIndices))
+			for i := range circles {
+				pierced[fi%2] = append(pierced[fi%2], circles[i][fi%2])
+			}
+		}
 		for i := range circles {
 			if fi/2 != p.BoreAxis || fi >= 6 {
 				break
@@ -160,8 +167,17 @@ func Build(ctx context.Context, body *topo.Body, p breprecord.AllEdgeChamferPayl
 		return nil, fmt.Errorf(`%w: the all-edge chamfer mesh has no positive enclosed volume`, decaderr.ErrUnsupported)
 	}
 	if verifyBoundary {
-		if err := loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), mesh.Vertices, mesh.Triangles); err != nil {
-			return nil, err
+		proven := p.Bored()
+		for side := 0; side < 2 && proven; side++ {
+			if proven, err = piercedFaceEmbedded(ctx, mesh, p, side, faces[2*p.BoreAxis+side], pierced[side]); err != nil {
+				return nil, err
+			}
+		}
+		// The exact 3D audit decides whatever the section proof does not, and words any refusal.
+		if !proven {
+			if err := loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), mesh.Vertices, mesh.Triangles); err != nil {
+				return nil, err
+			}
 		}
 	}
 	bounds, err := tessellation.FaceBounds(mesh.Triangles, mesh.Source, trim, nil, store, 0)
