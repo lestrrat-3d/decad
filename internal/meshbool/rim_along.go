@@ -69,6 +69,10 @@ type AlongRead struct {
 	a, b   *BoolMesh // compact copies (compact)
 	op     OperationKind
 	Points []AlongPoint
+	// Reach bounds, for each of Points, how far its true corner lies from At: the corner lies within its radius of one of
+	// the edges that hang together with the point (agent-docs/faceted-vertex-bounds-design.md §3.2.5). It is nil where
+	// Open.
+	Reach []float64
 	// edges are the crease edges the answer covers, found while the operands were whole.
 	edges  []creaseAsk
 	bounds []SurfacePatch // of the edges read so far
@@ -85,8 +89,13 @@ func newAlongRead(ctx context.Context, a, b *BoolMesh, op OperationKind, points 
 	pair[1].ownTwins()
 	r := &AlongRead{a: a.compact(), b: b.compact(), op: op, Points: points}
 	seen := map[[3]int]struct{}{}
-	for _, p := range points {
-		found, ok := alongCreases(pair, p, seen)
+	reach := make([]float64, 0, len(points))
+	// spans are each point's own edges in r.edges, owner the point that found a crease, and after the earlier points whose
+	// creases a point came to.
+	spans, owner, after := make([][2]int, 0, len(points)), map[[3]int]int{}, make([][]int, len(points))
+	for i, p := range points {
+		before := len(seen)
+		found, skipped, ok := alongCreases(pair, p, seen)
 		err := cmp.Or(ctx.Err(), pair[0].err, pair[1].err)
 		refused := errors.Is(err, errAlongWork)
 		if err != nil && !refused {
@@ -99,7 +108,37 @@ func newAlongRead(ctx context.Context, a, b *BoolMesh, op OperationKind, points 
 		if len(found) > 0 {
 			r.edges = append(r.edges, found...)
 		}
+		spans = append(spans, [2]int{len(r.edges) - len(found), len(r.edges)})
+		if len(seen) != before {
+			for key := range seen {
+				if _, ok := owner[key]; !ok {
+					owner[key] = i
+				}
+			}
+		}
+		// Where the point came to a crease an earlier point found, what hangs together with it from there on is among
+		// that point's edges, and so on.
+		for _, key := range skipped {
+			if j := owner[key]; !slices.Contains(after[i], j) {
+				after[i] = append(after[i], j)
+			}
+		}
+		far, took := p.Rim, map[int]bool{}
+		for todo := []int{i}; len(todo) > 0; {
+			j := todo[len(todo)-1]
+			todo = todo[:len(todo)-1]
+			if took[j] {
+				continue
+			}
+			took[j] = true
+			todo = append(todo, after[j]...)
+			for _, e := range r.edges[spans[j][0]:spans[j][1]] {
+				far = max(far, proofbound.AbsSumUpper(max(e.s[0].Sub(p.At).Len(), e.s[1].Sub(p.At).Len())*(1+0x1p-40), e.radius))
+			}
+		}
+		reach = append(reach, far)
 	}
+	r.Reach = reach
 	return r, nil
 }
 
@@ -242,8 +281,9 @@ func (r *AlongRead) Patches(ctx context.Context, own [2][]SurfacePatch, want []b
 }
 
 // alongCreases lists the crease edges that hang together with p and come near the other operand, but for those in seen.
-func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) ([]creaseAsk, bool) {
-	var found []creaseAsk
+// skipped lists those of them it came to.
+func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (found []creaseAsk, skipped [][3]int, ok bool) {
+	own := map[[3]int]struct{}{}
 	// The same crease comes up from many stretches, and the places on it do not depend on the stretch.
 	type edgePlace struct {
 		facet     int
@@ -274,7 +314,7 @@ func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (
 		for k, m := range pair {
 			facets[k] = m.nearPlace(nil, p.At, from[i])
 			if m.err != nil || m.openNear(facets[k], p.At, from[i]) {
-				return nil, false
+				return nil, skipped, false
 			}
 			for _, f := range facets[k] {
 				beside[k][f] = i + 1
@@ -285,6 +325,9 @@ func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (
 				for _, e := range m.creaseEdges(f) {
 					key := [3]int{side, e.facets[0], e.facets[1]}
 					if _, ok := seen[key]; ok {
+						if _, mine := own[key]; !mine && !slices.Contains(skipped, key) {
+							skipped = append(skipped, key)
+						}
 						continue
 					}
 					list := placesOf(side, e)
@@ -301,7 +344,7 @@ func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (
 						if !q.ok || l.apart(from[i]) {
 							continue
 						}
-						seen[key] = struct{}{}
+						seen[key], own[key] = struct{}{}, struct{}{}
 						a, b := m.bm.Verts[e.verts[0]], m.bm.Verts[e.verts[1]]
 						l.a, l.b, l.radius = a.Sub(p.At), b.Sub(p.At), l.whole
 						from = append(from, l)
@@ -312,7 +355,7 @@ func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (
 			}
 		}
 	}
-	return found, true
+	return found, skipped, true
 }
 
 // apart reports that l and o lie farther apart than their radii reach. The gap of their boxes, less its rounding, mostly

@@ -191,6 +191,9 @@ type Payload struct {
 	// Unplaced marks the vertices whose place nothing proves, by index in Verts.
 	Unplaced     []bool
 	UnplacedMesh occupancy.Binding
+	// UnplacedReach bounds how far the true corner of an unplaced vertex lies from the held one, by index in Verts. Zero
+	// states nothing, and the vertex takes the late wide bound.
+	UnplacedReach []float64
 
 	// Boundary bounds how far apart the held mesh and the true boundary lie, where a corner's vertex bound overstates that
 	// (agent-docs/faceted-vertex-bounds-design.md §3.2.3). It is read only while BoundaryMesh matches Verts and Tris.
@@ -235,7 +238,7 @@ func (fp *Payload) BindWide(w *topo.WideBound) {
 
 // BindUnplaced marks the vertices whose place nothing proves (topo.VertexNote.Wide), nil for none.
 func (fp *Payload) BindUnplaced(marks []bool) {
-	fp.Unplaced, fp.UnplacedMesh = nil, occupancy.Binding{}
+	fp.Unplaced, fp.UnplacedMesh, fp.UnplacedReach = nil, occupancy.Binding{}, nil
 	if slices.Contains(marks, true) {
 		fp.Unplaced, fp.UnplacedMesh = marks, occupancy.Bind(fp.Verts, fp.Tris)
 	}
@@ -247,6 +250,14 @@ func (fp Payload) UnplacedVertices() []bool {
 		return nil
 	}
 	return fp.Unplaced
+}
+
+// BindUnplacedReach states how far each marked vertex's true corner lies from it, zero for no statement. It follows
+// BindUnplaced.
+func (fp *Payload) BindUnplacedReach(reach []float64) {
+	if fp.Unplaced != nil && len(reach) == len(fp.Unplaced) {
+		fp.UnplacedReach = reach
+	}
 }
 
 // Settled is body's faceted payload for a reader of distances between surfaces: its MeshBound takes in the patches of
