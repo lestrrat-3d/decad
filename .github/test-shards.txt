@@ -225,6 +225,7 @@
 4	0.10	TestPointReadersUseTheSurfaceBound
 4	0.10	TestShiftedEmptyResultReadsThePatches
 4	0.10	TestRefineAndOccupancyLeaveUnreadPatchesOut
+4	0.50	TestRefineKeepsCrossingBoundsAwayFromAPatch
 4	0.10	TestExactReadersUseTheSurfaceBound
 4	0.10	TestUnionLowerSupportNeedsTheSurfaceClear
 4	0.10	TestWireFramesCarryTheSurfaceBound

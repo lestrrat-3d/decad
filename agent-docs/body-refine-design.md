@@ -202,6 +202,15 @@ takes the other alone (`occupancyleaf.BodyDeltas`), and every facet is certified
 as a coil's, leaves the body refused. The deep-point step needs no corner: it bounds how far a sliver between two walls
 reaches by the sine at which their facets cross.
 
+**Surface patches.** A body whose creases carry surface patches (vertex-bounds §3.2.1) reads them on first use, so its
+vertex bounds alone do not bound the facets a patch reaches. `Refine` reads every patch first
+(`facetedrecord.SettledWhole`) and takes each facet's crossing bound from the vertex bounds raised by the patches that
+reach it. Only those facets, and the ones already past a quarter of `maxBound`, are certified; the others keep their
+crossing bound, and the work stays that of a body without patches. Where a patch has no bound, or a check does not
+list all its edges, the vertex bounds are not whole, and every facet is certified as on a body with an unproven
+corner. That holds for the checks the body inherits as for those its payload holds. The result keeps the source's own vertex bounds and
+inherits its checks.
+
 **Search.** For each certified facet, candidate translations are tried in a fixed order: the facet normal; the
 three faces of every near piece that the facet's centroid is least deep behind; then the normalized sums of those.
 Lengths follow the ladder from `max(floor, maxBound/64)` by a factor of 1.25 up to `maxBound`. Containment in a
