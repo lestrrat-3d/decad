@@ -5,7 +5,6 @@ import (
 	"math"
 	"math/big"
 
-	"github.com/lestrrat-3d/decad/internal/ctxpoll"
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
@@ -137,9 +136,9 @@ func (cp Payload) CutFloor(ctx context.Context, stock CutStock) (CutFloor, error
 	var out CutFloor
 	edge := 1e-6*cp.Pitch + margin
 	steps := map[int64]cutFloorStep{}
-	poll := ctxpoll.New(ctx, 1<<12)
+	budget := proofbound.NewWorkBudget(ctx)
 	for j := range rec.N {
-		if err := poll.Add(1); err != nil {
+		if err := budget.Step(); err != nil {
 			return CutFloor{}, err
 		}
 		parts := rec.stepParts(j)

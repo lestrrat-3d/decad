@@ -9,9 +9,11 @@ import (
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/screwshell"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/threadplan"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -20,7 +22,7 @@ const chordFactor = meshbool.ChordFactor
 // site is the threaded wall in the part's own section coordinates. The thread is placed through the part's own map, so
 // its rims round as the part's other corners do.
 type site struct {
-	req     Request
+	req     Wall
 	part    prismrecord.Payload
 	loops   []sectionrecord.LoopRecord
 	loop    int                     // the threaded one
@@ -32,12 +34,27 @@ type site struct {
 	down           bool    // the wall's axis runs against the part's levels
 }
 
+// plain is the record of part where that is an unblended prism with no displacement (§4, rule 1).
+func plain(part *topo.Body) (prismrecord.Payload, bool) {
+	pp, ok := part.Payload.(prismrecord.Payload)
+	return pp, ok && !pp.SurfaceResult && !pp.InsetBlend && pp.BlendKind == "" && pp.SectionDelta == 0 && pp.Rounded == nil &&
+		pp.Z0Delta == 0 && pp.Z1Delta == 0
+}
+
+// Plain reports whether part may take a direct thread as far as its own record tells.
+func Plain(part *topo.Body) bool {
+	_, ok := plain(part)
+	return ok
+}
+
 // readSite accepts an unblended prism whose threaded wall is a whole circle of its section (§4, rules 1 and 2).
-func readSite(req Request) (*site, error) {
-	pp, ok := req.Part.Payload.(prismrecord.Payload)
-	if !ok || pp.SurfaceResult || pp.InsetBlend || pp.BlendKind != "" || pp.SectionDelta != 0 || pp.Rounded != nil ||
-		pp.Z0Delta != 0 || pp.Z1Delta != 0 {
+func readSite(work *proofbound.WorkBudget, part *topo.Body, req Wall) (*site, error) {
+	pp, ok := plain(part)
+	if !ok {
 		return nil, declined("the part is not a plain prism")
+	}
+	if err := take(work, 1+len(pp.Profile.Holes)); err != nil {
+		return nil, err
 	}
 	s := &site{req: req, part: pp, loops: append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...)}
 	loop, side, _ := displacedface.FaceLoop(req.Face)
@@ -106,9 +123,16 @@ func (s *site) input() (screwshell.Input, error) {
 	for _, v := range [3]r3.Vec{pp.Frame.Origin(), pp.Xform.Translation(), {X: c.U, Y: c.V, Z: max(math.Abs(pp.Z0), math.Abs(pp.Z1))}} {
 		in.Size += taxi(v)
 	}
-	// What the selected face reads against what the part records: its radius, its length and where angle zero lies.
+	// What the request states against what the part records: the radius, the length, where angle zero lies, the axis's
+	// direction, and its place at the near end.
+	level := pp.Xform.ApplyDir(pp.Frame.N())
+	if s.down {
+		level = level.Scale(-1)
+	}
 	in.Slip = (math.Abs(req.Radius-s.circle.Radius.Base()) + math.Abs(req.Length-(pp.Z1-pp.Z0)) +
-		(4*s.stretch+0x1p-48)*(req.Radius+req.Pitch+req.Length)) * (1 + 0x1p-40)
+		(4*s.stretch+0x1p-48)*(req.Radius+req.Pitch+req.Length) +
+		taxi(s.axis.Sub(level))*(req.Radius+req.Pitch+req.Length) +
+		taxi(req.Frame.Origin().Sub(pp.Point(c.U, c.V, s.level(0))))) * (1 + 0x1p-40)
 	if why := in.Admit(); why != "" {
 		return in, declined(why)
 	}
@@ -117,10 +141,15 @@ func (s *site) input() (screwshell.Input, error) {
 
 func taxi(v r3.Vec) float64 { return math.Abs(v.X) + math.Abs(v.Y) + math.Abs(v.Z) }
 
-// clearWalls requires every other wall to stand clear of the groove's root (§4, rule 4).
-func (s *site) clearWalls(root, reach float64) error {
+// clearWalls requires every other wall of the part to stand clear of the groove's root (§4, rule 4). A threaded one stands at
+// the plate's ring around its own groove, whose radius rings lists by loop.
+func (s *threaded) clearWalls(work *proofbound.WorkBudget, rings map[int]float64) error {
+	root, reach := s.in.Q[1][0], 2*s.gap+1.1*s.chord
 	c := s.circle.Center
 	for i, l := range s.loops {
+		if err := work.SpendWork(uint64(1 + len(l.Segments))); err != nil {
+			return err
+		}
 		if i == s.loop {
 			continue
 		}
@@ -134,8 +163,11 @@ func (s *site) clearWalls(root, reach float64) error {
 				near = math.Hypot(a.U+t*du, a.V+t*dv)
 				far = max(math.Hypot(a.U, a.V), math.Hypot(b.U, b.V))
 			case sectionrecord.CircleSeg:
-				d := math.Hypot(seg.Center.U-c.U, seg.Center.V-c.V)
-				near, far = math.Abs(d-seg.Radius.Base()), d+seg.Radius.Base()
+				d, r := math.Hypot(seg.Center.U-c.U, seg.Center.V-c.V), seg.Radius.Base()
+				if ring, ok := rings[i]; ok {
+					r = ring
+				}
+				near, far = math.Abs(d-r), d+r
 			default:
 				return declined("a neighbouring wall is neither flat nor round")
 			}
@@ -159,7 +191,10 @@ func (s *site) coilExtent() float64 {
 
 // ring is the circle of the given radius as straight sides between the stations at. It turns counterclockwise where the
 // threaded loop is the section's outer one.
-func (s *site) ring(at []float64, radius float64) sectionrecord.LoopRecord {
+func (s *site) ring(work *proofbound.WorkBudget, at []float64, radius float64) (sectionrecord.LoopRecord, error) {
+	if err := take(work, 3*len(at)); err != nil { // the points, their other order and the sides
+		return sectionrecord.LoopRecord{}, err
+	}
 	p := make([]sectionrecord.Point2, len(at))
 	for k, a := range at {
 		sin, cos := math.Sincos(2 * math.Pi * a)
@@ -172,5 +207,5 @@ func (s *site) ring(at []float64, radius float64) sectionrecord.LoopRecord {
 	for i := range p {
 		l.Segments[i] = sectionrecord.LineSeg{Start: p[i], End: p[(i+1)%len(p)], TEnd: 1}
 	}
-	return l
+	return l, nil
 }

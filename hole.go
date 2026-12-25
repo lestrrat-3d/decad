@@ -9,8 +9,12 @@ import (
 	"github.com/lestrrat-3d/decad/internal/holeplan"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/threadpart"
 	"github.com/lestrrat-3d/decad/internal/threadplan"
+	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
 	"github.com/lestrrat-3d/units"
@@ -166,6 +170,10 @@ type holeSpec struct {
 // containment with.
 const holeTolerance = 0.05
 
+// holeShallowest is the depth, in millimetres, at which Hole stops looking for material under At. It is ten times what At
+// may lie off its face.
+const holeShallowest = 1e-5
+
 // Hole returns the command that cuts a round hole into b and returns the
 // result, retiring b.
 //
@@ -190,8 +198,8 @@ const holeTolerance = 0.05
 // hole are ErrDegenerate. A face that is not an analytic plane, nor a convex
 // planar face of a faceted solid with exact vertices, is ErrUnsupported. A
 // selector that does not resolve to one face is the selector's own error. An at
-// more than 1e-6 mm off the face plane, or one that Body.LocatePoint certifies
-// lies outside the body along the hole axis, is ErrDegenerate; an undecided
+// more than 1e-6 mm off the face plane, or one with only points outside the body
+// under it as far as Body.LocatePoint certifies, is ErrDegenerate; an undecided
 // location does not refuse. A boolean the evaluator cannot decide is the
 // boolean's own error. Every failure leaves the document unchanged and b live.
 func Hole(b *Body, face FaceSelector, at r3.Vec, diameter units.Value, depth HoleDepth) *HoleCommand {
@@ -323,39 +331,94 @@ func hole(ctx context.Context, b *Body, spec holeSpec) (*Body, error) {
 	if spec.face == nil {
 		return nil, errNilSelector
 	}
+	if spec.tapsThrough() && ownThreads(b) != nil {
+		// One more thread needs no cut of those b has. Whatever stops it here is met again below, and refused there.
+		if out, _ := holeOn(ctx, d, b, b, spec, true); out != nil {
+			return out, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
 	if err := readOperands(ctx, b); err != nil {
 		return nil, err
 	}
-	in, err := holeInput(ctx, b, spec)
-	if err != nil {
-		return nil, err
+	return holeOn(ctx, d, b, b.operand(), spec, false)
+}
+
+// holePlan is a hole as one shape of its body places it.
+type holePlan struct {
+	in   holeplan.Input
+	plan holeplan.Plan
+	tap  *holeTap // nil without a thread
+}
+
+// planHole reads spec's face, reach and depth from shape. The thread is planned apart (planTap), after the checks of the bore.
+func planHole(ctx context.Context, shape *Body, spec holeSpec) (h holePlan, err error) {
+	if h.in, err = holeInput(ctx, shape, spec); err != nil {
+		return h, err
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return h, err
 	}
-	plan, err := holeplan.Compute(in)
+	h.plan, err = holeplan.Compute(h.in)
+	return h, err
+}
+
+// planTap plans the thread of spec, if it has one.
+func (h *holePlan) planTap(spec holeSpec) (err error) {
+	if spec.thread == nil {
+		return nil
+	}
+	_, through := spec.depth.(ThroughHole)
+	if h.tap, err = planHoleThread(spec.thread, through, h.in, h.plan); err != nil {
+		return subjectFault(OperationHole, spec.threadSubject, err)
+	}
+	return nil
+}
+
+// holeOn makes the hole of spec in b, planned on shape, a shape of b. With direct it only builds a direct thread on the own
+// mesh of a body with two shapes, and returns nil where there is none. Without it the hole is always made or refused.
+func holeOn(ctx context.Context, d *Document, b, shape *Body, spec holeSpec, direct bool) (*Body, error) {
+	work := threadpart.NewWork(ctx)
+	if direct {
+		ctx = proofbound.WithWork(ctx, work)
+	}
+	if err := work.SpendWork(topobuild.FaceCount(ownNode(shape))); err != nil && direct { // the selection
+		return nil, ctx.Err()
+	}
+	h, err := planHole(ctx, shape, spec)
 	if err != nil {
 		return nil, err
 	}
-	if err := holeAxisInsideBody(ctx, b, in, plan); err != nil {
+	if err := holeAxisInsideBody(ctx, work, shape, h.in, h.plan); err != nil {
 		return nil, err
 	}
-	var tap *holeTap
-	if spec.thread != nil {
-		_, through := spec.depth.(ThroughHole)
-		if tap, err = planHoleThread(spec.thread, through, in, plan); err != nil {
-			return nil, subjectFault(OperationHole, spec.threadSubject, err)
-		}
+	if err := h.planTap(spec); err != nil {
+		return nil, err
 	}
-	toolCtx, capture := privateConstructionContext(ctx)
+	in, plan, tap := h.in, h.plan, h.tap
+	toolCtx := ctx
+	if direct { // the tools stay out of the part, so they take none of the document's identities
+		toolCtx = topo.WithTransientIDs(ctx, documentNode(d))
+	}
+	toolCtx, capture := privateConstructionContext(toolCtx)
 	tools, err := buildHoleTools(toolCtx, d, plan)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { removeTools(ctx, tools) }()
+	if tap != nil && (direct || b.cut == nil) {
+		if out, err := directHoleThread(ctx, d, b, shape, spec, h, tools, capture, work); direct || out != nil || err != nil {
+			return out, err
+		}
+	}
 	if tap != nil {
-		coil, err := buildThreadCoil(toolCtx, d, tap.frame, tap.plan, tap.pitch, tap.leftHand, in.Margin == 0,
-			tapEnds(tap, in.Diameter/2, tools, b))
+		ends, err := tapEnds(proofbound.NewWorkBudget(ctx), tap, in.Diameter/2, tools, shape)
+		if err != nil {
+			return nil, err
+		}
+		coil, err := buildThreadCoil(toolCtx, d, tap.frame, tap.plan, tap.pitch, tap.leftHand, in.Margin == 0, ends)
 		if err != nil {
 			return nil, err
 		}
@@ -376,10 +439,6 @@ func hole(ctx context.Context, b *Body, spec holeSpec) (*Body, error) {
 func holeInput(ctx context.Context, b *Body, spec holeSpec) (holeplan.Input, error) {
 	in := holeplan.Input{Tapped: spec.thread != nil}
 	site, err := resolveHoleSite(ctx, b, spec)
-	if err != nil {
-		return in, err
-	}
-	box, err := b.heldBounds()
 	if err != nil {
 		return in, err
 	}
@@ -404,11 +463,9 @@ func holeInput(ctx context.Context, b *Body, spec holeSpec) (holeplan.Input, err
 	} else if in.Diameter, err = sectionrecord.MagnitudeIn(spec.diameter, units.Length, units.Millimeter, "the hole diameter"); err != nil {
 		return in, err
 	}
-	bound, err := box.Bound.In(units.Millimeter)
-	if err != nil {
-		return in, fmt.Errorf(`%w: the body bounds are not representable: %s`, ErrNotFinite, err)
+	if in, err = holeReach(in, b); err != nil {
+		return in, err
 	}
-	in.Reach = holeplan.Reach(box.Min, box.Max, site.frame.Origin(), site.outward, bound)
 	if err := holeDepthInput(&in, spec.depth); err != nil {
 		return in, err
 	}
@@ -466,7 +523,7 @@ func (c *curvedHole) margin(in holeplan.Input) (float64, error) {
 // radial line through the hole's point, which MUST lie on the cylinder, and the site is
 // the plane tangent to the cylinder there.
 func resolveHoleSite(ctx context.Context, b *Body, spec holeSpec) (holeSite, error) {
-	faces, err := spec.face.SelectFaces(b.operand())
+	faces, err := spec.face.SelectFaces(b)
 	if err != nil {
 		return holeSite{}, err
 	}
@@ -635,22 +692,51 @@ func holeHeadInput(in *holeplan.Input, head HoleHead) error {
 	return nil
 }
 
-// holeAxisInsideBody refuses a hole whose axis, a quarter of the bore in, lies
-// certifiably outside b. It can only refuse: an undecided or unreadable
-// location lets the hole proceed (CLAUDE.md "reject-only").
-func holeAxisInsideBody(ctx context.Context, b *Body, in holeplan.Input, plan holeplan.Plan) error {
-	probe := in.At.Sub(in.Outward.Scale(plan.Bore.Length / 4))
-	where, err := b.operand().LocatePoint(ctx, probe, units.Millimeters(holeTolerance))
+// holeReach is in with the distance from its face to the far side of the box that b itself holds.
+func holeReach(in holeplan.Input, b *Body) (holeplan.Input, error) {
+	box, err := heldBoundsOf(ownNode(b))
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return ctxErr
+		return in, err
+	}
+	bound, err := box.Bound.In(units.Millimeter)
+	if err != nil {
+		return in, fmt.Errorf(`%w: the body bounds are not representable: %s`, ErrNotFinite, err)
+	}
+	in.Reach = holeplan.Reach(box.Min, box.Max, in.Frame.Origin(), in.Outward, bound)
+	return in, nil
+}
+
+// holeAxisInsideBody refuses a hole whose axis lies certifiably outside b at every depth tried: a quarter of the bore in,
+// then a quarter of that, down to about the tolerance At may lie off its face. The depth alone cannot tell, because a
+// through hole's bore is as long as b's bounding box, which may reach far past the wall under the face. The check can
+// only refuse: an undecided or unreadable location lets the hole proceed (CLAUDE.md "reject-only"), and so does work that
+// runs out. Each depth is charged for all of b's facets, or its faces where it has none, and the first one also for the sorts
+// that index the facets: one at each level of a tree of them.
+func holeAxisInsideBody(ctx context.Context, work *proofbound.WorkBudget, b *Body, in holeplan.Input, plan holeplan.Plan) error {
+	size := uint64(1)
+	if fp, ok := ownNode(b).ReadPayload().(facetedPayload); ok {
+		size += 3 * uint64(len(fp.Tris)) // one pass for each axis
+	} else {
+		size += topobuild.FaceCount(ownNode(b))
+	}
+	for depth := plan.Bore.Length / 4; ; depth /= 4 {
+		if err := work.SpendWork(size); err != nil {
+			return ctx.Err()
 		}
-		return nil
+		where, err := b.LocatePoint(ctx, in.At.Sub(in.Outward.Scale(depth)), units.Millimeters(holeTolerance))
+		if err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+			return nil
+		}
+		if where != PointOutside {
+			return nil
+		}
+		if !(depth > holeShallowest) {
+			return fmt.Errorf(`%w: the hole axis at %v lies outside the body`, ErrDegenerate, in.At)
+		}
 	}
-	if where == PointOutside {
-		return fmt.Errorf(`%w: the hole axis at %v lies outside the body`, ErrDegenerate, in.At)
-	}
-	return nil
 }
 
 // buildHoleTools builds the tool bodies of plan in d, the bore first and the

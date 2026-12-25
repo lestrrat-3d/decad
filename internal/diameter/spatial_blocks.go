@@ -5,7 +5,6 @@ import (
 	"context"
 	"math"
 	"math/bits"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
@@ -35,12 +34,13 @@ type spatialBlock struct {
 // ordered and blocks are unchanged and the pair scan's polls and result are
 // those of the full sort.
 func spatialPointBlocks(ctx context.Context, points []r3.Vec) ([]spatialPoint, []spatialBlock, error) {
-	if err := ctx.Err(); err != nil {
+	budget := proofbound.NewWorkBudget(ctx)
+	if err := budget.Err(); err != nil {
 		return nil, nil, err
 	}
 	ordered := make([]spatialPoint, len(points))
 	for i, point := range points {
-		if err := spatialPoll(ctx, i); err != nil {
+		if err := budget.Step(); err != nil {
 			return nil, nil, err
 		}
 		ordered[i] = spatialPoint{value: point, index: i}
@@ -49,12 +49,12 @@ func spatialPointBlocks(ctx context.Context, points []r3.Vec) ([]spatialPoint, [
 	var partition func(int, int, int) error
 	// parentAxis is the axis the enclosing node split on, or -1 at the root.
 	partition = func(begin, end, parentAxis int) error {
-		if err := ctx.Err(); err != nil {
+		if err := budget.Err(); err != nil {
 			return err
 		}
 		lo, hi := ordered[begin].value, ordered[begin].value
-		for i, entry := range ordered[begin+1 : end] {
-			if err := spatialPoll(ctx, i); err != nil {
+		for _, entry := range ordered[begin+1 : end] {
+			if err := budget.Step(); err != nil {
 				return err
 			}
 			p := entry.value
@@ -63,7 +63,9 @@ func spatialPointBlocks(ctx context.Context, points []r3.Vec) ([]spatialPoint, [
 		}
 		if end-begin <= pointBlockSize {
 			if parentAxis >= 0 {
-				sortSpatial(ordered[begin:end], parentAxis)
+				if err := sortSpatialWithin(budget, ordered[begin:end], parentAxis); err != nil {
+					return err
+				}
 			}
 			blocks = append(blocks, spatialBlock{box: pointBlock{min: lo, max: hi}, begin: begin, end: end})
 			return nil
@@ -77,7 +79,7 @@ func spatialPointBlocks(ctx context.Context, points []r3.Vec) ([]spatialPoint, [
 			axis = 2
 		}
 		mid := begin + (end-begin)/2
-		if err := selectSpatial(ctx, ordered[begin:end], mid-begin, axis); err != nil {
+		if err := selectSpatial(budget, ordered[begin:end], mid-begin, axis); err != nil {
 			return err
 		}
 		if err := partition(begin, mid, axis); err != nil {
@@ -88,14 +90,7 @@ func spatialPointBlocks(ctx context.Context, points []r3.Vec) ([]spatialPoint, [
 	if err := partition(0, len(ordered), -1); err != nil {
 		return nil, nil, err
 	}
-	return ordered, blocks, ctx.Err()
-}
-
-func spatialPoll(ctx context.Context, i int) error {
-	if i%proofbound.WorkPollInterval == 0 {
-		return ctx.Err()
-	}
-	return nil
+	return ordered, blocks, budget.Err()
 }
 
 // spatialCompare orders points by their axis coordinate, then by original
@@ -113,25 +108,21 @@ func spatialCompare(a, b spatialPoint, axis int) int {
 	return cmp.Compare(a.index, b.index)
 }
 
-func sortSpatial(s []spatialPoint, axis int) {
-	slices.SortFunc(s, func(a, b spatialPoint) int { return spatialCompare(a, b, axis) })
-}
-
 // selectSpatial rearranges s so that s[k] is the point a full sort under
 // spatialCompare places there, every point before it orders below it and
 // every point after it above it.
-func selectSpatial(ctx context.Context, s []spatialPoint, k, axis int) error {
-	return selectSpatialRounds(ctx, s, k, axis, 2*bits.Len(uint(len(s))))
+func selectSpatial(budget *proofbound.WorkBudget, s []spatialPoint, k, axis int) error {
+	return selectSpatialRounds(budget, s, k, axis, 2*bits.Len(uint(len(s))))
 }
 
 // selectSpatialRounds is selectSpatial with at most limit partition rounds;
 // a range still open after them is sorted whole, which bounds the work on
 // inputs whose pivots split badly.
-func selectSpatialRounds(ctx context.Context, s []spatialPoint, k, axis, limit int) error {
+func selectSpatialRounds(budget *proofbound.WorkBudget, s []spatialPoint, k, axis, limit int) error {
 	lo, hi := 0, len(s)-1
 	for rounds := 0; lo < hi; rounds++ {
 		if rounds == limit {
-			return sortSpatialCancellable(ctx, s[lo:hi+1], axis)
+			return sortSpatialWithin(budget, s[lo:hi+1], axis)
 		}
 		// Median of three moved to hi, then a Lomuto partition around it.
 		mid := lo + (hi-lo)/2
@@ -147,7 +138,7 @@ func selectSpatialRounds(ctx context.Context, s []spatialPoint, k, axis, limit i
 		pivot := s[hi]
 		store := lo
 		for j := lo; j < hi; j++ {
-			if err := spatialPoll(ctx, j-lo); err != nil {
+			if err := budget.Step(); err != nil {
 				return err
 			}
 			if spatialCompare(s[j], pivot, axis) < 0 {
@@ -168,28 +159,9 @@ func selectSpatialRounds(ctx context.Context, s []spatialPoint, k, axis, limit i
 	return nil
 }
 
-// sortSpatialCancellable interrupts the selection fallback's unbounded sort.
-// Leaf sorts stay bounded by pointBlockSize.
-func sortSpatialCancellable(ctx context.Context, s []spatialPoint, axis int) error {
-	type stopped struct{}
-	var cancelErr error
-	func() {
-		defer func() {
-			if value := recover(); value != nil && value != (stopped{}) {
-				panic(value)
-			}
-		}()
-		work := 0
-		slices.SortFunc(s, func(a, b spatialPoint) int {
-			if err := spatialPoll(ctx, work); err != nil {
-				cancelErr = err
-				panic(stopped{})
-			}
-			work++
-			return spatialCompare(a, b, axis)
-		})
-	}()
-	return cancelErr
+// sortSpatialWithin sorts s, and stops where budget ends.
+func sortSpatialWithin(budget *proofbound.WorkBudget, s []spatialPoint, axis int) error {
+	return proofbound.SortWithin(budget, s, func(a, b spatialPoint) int { return spatialCompare(a, b, axis) })
 }
 
 func coordinate(p r3.Vec, axis int) float64 {
@@ -217,8 +189,9 @@ func blockPairDistanceUpperSq(a, b pointBlock) float64 {
 // changes only pruning: the winning pair still gets the exact-rational read.
 func extremePair(ctx context.Context, points []r3.Vec) (pairMaximum, error) {
 	extremes := [6]int{}
+	budget := proofbound.NewWorkBudget(ctx)
 	for i, p := range points {
-		if err := spatialPoll(ctx, i); err != nil {
+		if err := budget.Step(); err != nil {
 			return pairMaximum{}, err
 		}
 		for axis := range 3 {
@@ -245,7 +218,7 @@ func extremePair(ctx context.Context, points []r3.Vec) (pairMaximum, error) {
 			}
 		}
 	}
-	return best, ctx.Err()
+	return best, budget.Err()
 }
 
 func betterPair(candidate, best pairMaximum) bool {

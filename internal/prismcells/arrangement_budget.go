@@ -56,10 +56,11 @@ func (b *ArrangementBudget) BatchProfileCharges() bool { return true }
 // Profiles arranges s. A scene within CircleSceneLimit is arranged by
 // sketch's uncharged call, which returns the same regions in about half the
 // time. A larger one is charged, stops soon after ctx is done, and refuses with a
-// *WorkLimitError where the budget runs out.
+// *WorkLimitError where the budget runs out. Where ctx carries a budget, any scene
+// pays that one instead (ArrangeScene).
 func (b *ArrangementBudget) Profiles(ctx context.Context, s *sketch.Sketch) ([]*sketch.Profile, error) {
-	if CheckSceneWithinLimit(s, CircleSceneLimit) == nil {
-		return ProfilesContext(ctx, s.Profiles)
+	if proofbound.CarriedWork(ctx) != nil || CheckSceneWithinLimit(s, CircleSceneLimit) == nil {
+		return ArrangeScene(ctx, s)
 	}
 	profiles, err := s.ProfilesContext(ctx, b)
 	if err == nil {

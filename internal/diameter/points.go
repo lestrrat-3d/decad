@@ -32,7 +32,11 @@ func PointsContext(ctx context.Context, points []r3.Vec) (float64, bool, error) 
 	}
 	// NewWorkBudget's StepN charges the scan's skipped blocks in one move per
 	// poll.
-	return PointsWithBudget(proofbound.NewWorkBudget(ctx), points)
+	budget := proofbound.CarriedWork(ctx)
+	if budget == nil {
+		budget = proofbound.NewWorkBudget(ctx)
+	}
+	return PointsWithBudget(budget, points)
 }
 
 type pairMaximum struct {
@@ -112,6 +116,7 @@ func parallelScanSafe(points []r3.Vec) bool {
 
 func pointsContextSpatial(ctx context.Context, points []r3.Vec) (float64, bool, error) {
 	workers := min(runtime.GOMAXPROCS(0), 4)
+	work := proofbound.CarriedWork(ctx)
 	ordered, blocks, err := spatialPointBlocks(ctx, points)
 	if err != nil {
 		return 0, false, err
@@ -143,6 +148,11 @@ func pointsContextSpatial(ctx context.Context, points []r3.Vec) (float64, bool, 
 	if err := ctx.Err(); err != nil {
 		return 0, false, err
 	}
+	if work != nil {
+		if err := work.Err(); err != nil {
+			return 0, false, err
+		}
+	}
 	if best.distance == 0 {
 		return 0, true, nil
 	}
@@ -150,7 +160,8 @@ func pointsContextSpatial(ctx context.Context, points []r3.Vec) (float64, bool, 
 	return d, ok, nil
 }
 
-// scanSpatialBlocks breaks distance ties by the original point indices.
+// scanSpatialBlocks breaks distance ties by the original point indices. Where its context ends or the budget that it carries
+// runs out, it returns no pair, and the caller reads the reason from either.
 func scanSpatialBlocks(ctx context.Context, ordered []spatialPoint, blocks []spatialBlock,
 	best pairMaximum, worker, workers int) pairMaximum {
 	skipSq := 0.0
@@ -158,12 +169,15 @@ func scanSpatialBlocks(ctx context.Context, ordered []spatialPoint, blocks []spa
 		limit := best.distance * skipMargin
 		skipSq = limit * limit
 	}
-	work := 0
+	work, carried := 0, proofbound.CarriedWork(ctx)
 	// row and column hold the current block pair's points, copied to this frame:
 	// the race detector checks one copy per block instead of every read below.
 	var row, column [pointBlockSize]spatialPoint
 	for ai := worker; ai < len(blocks); ai += workers {
 		a := blocks[ai]
+		if carried != nil && carried.SpendWork(uint64(len(blocks)-ai)) != nil {
+			return pairMaximum{}
+		}
 		copy(row[:], ordered[a.begin:a.end])
 		for bi := ai; bi < len(blocks); bi++ {
 			b := blocks[bi]
@@ -183,6 +197,9 @@ func scanSpatialBlocks(ctx context.Context, ordered []spatialPoint, blocks []spa
 					return pairMaximum{}
 				}
 				continue
+			}
+			if carried != nil && carried.SpendWork(uint64((a.end-a.begin)*(b.end-b.begin))) != nil {
+				return pairMaximum{}
 			}
 			copy(column[:], ordered[b.begin:b.end])
 			for first := range a.end - a.begin {

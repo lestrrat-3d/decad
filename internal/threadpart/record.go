@@ -45,61 +45,99 @@ func coilRoles(profile [4][2]float64, external bool) [5]string {
 	return out
 }
 
-// groups lists the faces of the threaded part: the part's own first, then the groove's. src names each facet's.
-func (s *site) groups(ctx context.Context, m *mesh, sh *screwshell.Shell) (groups []facetedrecord.Group, wall [5]int, src []int, err error) {
-	faces := topobuild.Faces(s.req.Part)
-	if groups, err = booleaneval.TargetGroups(ctx, s.req.Part, faces); err != nil {
-		return nil, wall, nil, err
+// named is the origins that f, face i of the part, has in the threaded part.
+func (r Request) named(i int, f *topo.Face) []provenance.Ref {
+	if r.Names != nil {
+		return r.Names[i]
 	}
-	byRole := make(map[string]int, len(faces))
+	return f.Origins
+}
+
+// groups lists the faces of the threaded part: the part's own first, then each groove's. src names each facet's, and
+// lands the part's faces that are threaded.
+func (m *mesh) groups(ctx context.Context, work *proofbound.WorkBudget, req Request, walls []*threaded) (groups []facetedrecord.Group, lands map[int]*threaded, src []int, err error) {
+	faces, err := topobuild.FacesWithin(work, req.Part)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// Two indexes and the groups, with those of the grooves. A group's tag reads every edge of its face.
+	if err := take(work, 3*len(faces)+5*len(walls)); err != nil {
+		return nil, nil, nil, err
+	}
+	for _, f := range faces {
+		if err := work.SpendWork(1 + topobuild.UsesOf(f)); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	if groups, err = booleaneval.TargetGroups(ctx, req.Part, faces); err != nil {
+		return nil, nil, nil, err
+	}
+	byRole, at := make(map[string]int, len(faces)), make(map[*topo.Face]int, len(faces))
 	for i, f := range faces {
 		if len(f.Origins) == 0 {
-			return nil, wall, nil, declined("a face of the part has no origin")
+			return nil, nil, nil, declined("a face of the part has no origin")
 		}
-		byRole[f.Origins[0].Role] = i
-		if f == s.req.Face {
-			wall[screwshell.Land] = i
-		}
+		byRole[f.Origins[0].Role], at[f] = i, i
+		groups[i].Origins = req.named(i, f)
 	}
-	for w, role := range coilRoles(s.req.Plan.Profile, s.req.External) {
-		if role == "" || w == screwshell.GrooveEnd && !s.req.Stopped {
-			continue
-		}
-		wall[w] = len(groups)
-		origins := []provenance.Ref{{Producer: s.req.Tool, Role: role}}
-		if w != screwshell.GrooveEnd {
-			groups = append(groups, facetedrecord.Group{Origins: origins})
-			continue
-		}
-		f, err := s.end(m, sh)
-		if err != nil {
-			return nil, wall, nil, err
-		}
-		f.Origins = origins
-		end, err := booleaneval.TargetGroups(ctx, s.req.Part, []*topo.Face{f})
-		if err != nil {
-			return nil, wall, nil, err
-		}
-		groups = append(groups, end...)
+	lands = map[int]*threaded{}
+	if err := take(work, len(m.tris)); err != nil {
+		return nil, nil, nil, err
 	}
 	src = make([]int, len(m.tris))
-	for i, role := range m.role {
-		if i < m.walls {
-			src[i] = wall[sh.Wall[i]]
-			continue
-		}
-		g, ok := byRole[role]
+	for k, w := range walls {
+		var wall [5]int
+		land, ok := at[w.req.Face]
 		if !ok {
-			return nil, wall, nil, declined("a face of the plate is none of the part's")
+			return nil, nil, nil, declined("the threaded wall is none of the part's faces")
+		}
+		wall[screwshell.Land] = land
+		lands[wall[screwshell.Land]] = w
+		for x, role := range coilRoles(w.req.Plan.Profile, w.req.External) {
+			if role == "" || x == screwshell.GrooveEnd && !w.req.Stopped {
+				continue
+			}
+			wall[x] = len(groups)
+			origins := []provenance.Ref{{Producer: w.req.Tool, Role: role}}
+			if x != screwshell.GrooveEnd {
+				groups = append(groups, facetedrecord.Group{Origins: origins})
+				continue
+			}
+			f, err := w.end(work, req.Part)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			f.Origins = origins
+			end, err := booleaneval.TargetGroups(ctx, req.Part, []*topo.Face{f})
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			groups = append(groups, end...)
+		}
+		if err := work.SpendWork(uint64(len(w.shell.Wall))); err != nil {
+			return nil, nil, nil, err
+		}
+		for i, x := range w.shell.Wall {
+			src[m.facet[k]+i] = wall[x]
+		}
+	}
+	for i := m.facets; i < len(m.tris); i++ {
+		g, ok := byRole[m.role[i]]
+		if !ok {
+			return nil, nil, nil, declined("a face of the plate is none of the part's")
 		}
 		src[i] = g
 	}
-	return groups, wall, src, nil
+	return groups, lands, src, nil
 }
 
 // end is the flat end of a stopped groove, on the plane through the axis at the angle the plan states. Its tag comes from
 // that angle, because the held corners turn a plane through them by far more than its own rounding.
-func (s *site) end(m *mesh, sh *screwshell.Shell) (*topo.Face, error) {
+func (s *threaded) end(work *proofbound.WorkBudget, part *topo.Body) (*topo.Face, error) {
+	sh := s.shell
+	if err := work.SpendWork(uint64(2 * len(sh.Wall))); err != nil { // the search for the first facet, and the last loop
+		return nil, err
+	}
 	first := slices.Index(sh.Wall, screwshell.GrooveEnd)
 	if first < 0 {
 		return nil, declined("the groove has no flat end")
@@ -109,7 +147,7 @@ func (s *site) end(m *mesh, sh *screwshell.Shell) (*topo.Face, error) {
 	along := s.turn.Scale(cos).Sub(s.req.Frame.U().Scale(sin)) // the way the groove runs there
 	t := sh.Tris[first]
 	out := along
-	if m.verts[t[1]].Sub(m.verts[t[0]]).Cross(m.verts[t[2]].Sub(m.verts[t[0]])).Dot(along) < 0 {
+	if sh.Verts[t[1]].Sub(sh.Verts[t[0]]).Cross(sh.Verts[t[2]].Sub(sh.Verts[t[0]])).Dot(along) < 0 {
 		out = along.Scale(-1)
 	}
 	o := s.req.Frame.Origin()
@@ -132,12 +170,12 @@ func (s *site) end(m *mesh, sh *screwshell.Shell) (*topo.Face, error) {
 			continue
 		}
 		for _, v := range t {
-			p := m.verts[v]
-			off = max(off, proofbound.AbsSumUpper(m.beta[v], p.Sub(o).Dot(n), 0x1p-49*(taxi(p)+taxi(o))))
+			p := sh.Verts[v]
+			off = max(off, proofbound.AbsSumUpper(sh.Beta[v], p.Sub(o).Dot(n), 0x1p-49*(taxi(p)+taxi(o))))
 		}
 	}
 	return &topo.Face{Surface: surfacegeom.Plane{Frame: frame}, RetainedTag: true, HasAxialDelta: true, AxialDelta: off,
-		NormalRecord: topo.RefNormalRecord(endTilt(tilt)), Body: s.req.Part}, nil
+		NormalRecord: topo.RefNormalRecord(endTilt(tilt)), Body: part}, nil
 }
 
 // endTilt is the topo.NormalRecord of a groove's flat end: how far its plane's normal may be from the true one.
@@ -149,20 +187,41 @@ func (t endTilt) Charge() topo.NormalCharge { return topo.NormalCharge{Turn: flo
 // body records the mesh with its bounds, and also returns the mesh's own bound. Every sum here rounds up. reach is the
 // floor under the cut's surface bound: exports read this mesh and no other, so it must admit every tolerance the cut
 // would (§4, rule 8).
-func (s *site) body(ctx context.Context, hooks Hooks, m *mesh, sh *screwshell.Shell, p *plate, diameter, reach float64) (*topo.Body, float64, error) {
+func (m *mesh) body(ctx context.Context, work *proofbound.WorkBudget, hooks Hooks, req Request, walls []*threaded, p *plate, diameter, reach float64) (*topo.Body, float64, error) {
+	// The passes below that keep no count on work: the bound, the audit with its lists, the volume,
+	// the body's record, and the caller's reading of the mesh from it.
+	if err := take(work, 32*len(m.tris)); err != nil {
+		return nil, 0, err
+	}
 	bound := facetproof.FacetBoundMax(m.tris, m.beta)
 	if !(bound <= reach*(1-1e-6)) {
 		return nil, 0, declined("the cut's mesh may be finer")
 	}
-	groups, wall, src, err := s.groups(ctx, m, sh)
+	groups, lands, src, err := m.groups(ctx, work, req, walls)
 	if err != nil {
 		return nil, 0, err
 	}
-	// The placement stretches every area by at most the map's defect. The shell's corners also move by Round.
-	placed := proofbound.ProductUpper(proofbound.AbsSumUpper(1e-12, 4*s.stretch), proofbound.PerturbedAreaUpper(m.verts, m.tris, 0))
-	area := proofbound.AbsSumUpper(append(sh.WallArea[:], sh.CapArea[0], sh.CapArea[1], p.mesh.AreaSlack, placed)...)
-	volume := proofbound.AbsSumUpper(sh.Vol, p.mesh.VolSymDiff,
-		proofbound.SweptVolumeAllow(sh.Round, proofbound.PerturbedAreaUpper(m.verts, m.tris, sh.Round)))
+	// The placement stretches every area by at most the map's defect. The shells' corners also move by their Round.
+	held, err := proofbound.PerturbedAreaUpperWithBudget(work, m.verts, m.tris, 0)
+	if err != nil {
+		return nil, 0, err
+	}
+	placed := proofbound.ProductUpper(proofbound.AbsSumUpper(1e-12, 4*p.stretch), held)
+	round := 0.0
+	area, volume := proofbound.AbsSumUpper(p.mesh.AreaSlack, placed), p.mesh.VolSymDiff
+	for _, w := range walls {
+		if err := work.Step(); err != nil {
+			return nil, 0, err
+		}
+		round = max(round, w.shell.Round)
+		area = proofbound.AbsSumUpper(append(w.shell.WallArea[:], w.shell.CapArea[0], w.shell.CapArea[1], area)...)
+		volume = proofbound.AbsSumUpper(volume, w.shell.Vol)
+	}
+	moved, err := proofbound.PerturbedAreaUpperWithBudget(work, m.verts, m.tris, round)
+	if err != nil {
+		return nil, 0, err
+	}
+	volume = proofbound.AbsSumUpper(volume, proofbound.SweptVolumeAllow(round, moved))
 	if proofbound.IsNonFinite(area) || proofbound.IsNonFinite(volume) {
 		return nil, 0, declined("the threaded part has no finite bound")
 	}
@@ -177,21 +236,30 @@ func (s *site) body(ctx context.Context, hooks Hooks, m *mesh, sh *screwshell.Sh
 	if err != nil {
 		return nil, 0, err
 	}
-	out, err := facetedrecord.BuildWithProof(ctx, hooks.Env(s.req.Tool+1), fp, audit, measurement.CubicMillimeters(v, vb), exact)
+	out, err := facetedrecord.BuildWithProof(ctx, hooks.Env(req.Result), fp, audit, measurement.CubicMillimeters(v, vb), exact)
 	if err != nil {
 		return nil, 0, err
 	}
-	s.faceAreas(out, wall, sh, area, p.mesh.AreaSlack, placed)
+	if err := faceAreas(work, out, req, walls, lands, area, p.mesh.AreaSlack, placed); err != nil {
+		return nil, 0, err
+	}
 	return out, bound, nil
 }
 
 // heldCheck compares every facet with every other. The build leaves it to Verify.
 func heldCheck(m *mesh) *topo.HeldCheck {
 	return topo.NewHeldCheck(func(ctx context.Context) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		poll := proofbound.NewWorkBudget(ctx)
 		h := meshbool.HeldRounding{Verts: slices.Clone(m.verts), Tris: m.tris, Exact: make([]proof.Xpt, len(m.verts)),
 			Moved: make([]bool, len(m.verts)), Movable: make([]bool, len(m.verts))}
 		for i, v := range m.verts {
-			h.Exact[i], h.Moved[i] = proof.XptOf(v), i < m.shell // the plate's own pairs are a plain prism's
+			if err := poll.Step(); err != nil {
+				return err
+			}
+			h.Exact[i], h.Moved[i] = proof.XptOf(v), i < m.shells // the plate's own pairs are a plain prism's
 		}
 		return meshbool.CheckHeldRounding(ctx, h, m.beta, meshbool.DroppedFacets{})
 	})
@@ -205,53 +273,83 @@ type faceShare struct {
 	bound   float64
 }
 
-// set states the share of the face with origins, which are not empty, in place of an earlier one.
-func (fs faceShares) set(origins []provenance.Ref, bound float64) {
-	for i, x := range fs[origins[0]] {
-		if topobuild.SameOrigins(x.origins, origins) {
-			fs[origins[0]][i].bound = bound
-			return
+// find is the share of the face with origins, or nil. The search is charged for every origin it may compare.
+func (fs faceShares) find(work *proofbound.WorkBudget, origins []provenance.Ref) (*faceShare, error) {
+	if len(origins) == 0 {
+		return nil, nil //nolint:nilnil // no share
+	}
+	same := fs[origins[0]]
+	if err := work.SpendWork(uint64((1 + len(same)) * (1 + len(origins)))); err != nil {
+		return nil, err
+	}
+	for i := range same {
+		if topobuild.SameOrigins(same[i].origins, origins) {
+			return &same[i], nil
 		}
 	}
-	fs[origins[0]] = append(fs[origins[0]], faceShare{origins: origins, bound: bound})
+	return nil, nil //nolint:nilnil // no share
 }
 
-func (fs faceShares) of(origins []provenance.Ref) (float64, bool) {
-	if len(origins) > 0 {
-		for _, x := range fs[origins[0]] {
-			if topobuild.SameOrigins(x.origins, origins) {
-				return x.bound, true
+// set states the share of the face with origins, which are not empty, in place of an earlier one.
+func (fs faceShares) set(work *proofbound.WorkBudget, origins []provenance.Ref, bound float64) error {
+	x, err := fs.find(work, origins)
+	if x != nil {
+		x.bound = bound
+		return nil
+	}
+	if err == nil {
+		err = work.Reserve(1)
+	}
+	if err != nil {
+		return err
+	}
+	fs[origins[0]] = append(fs[origins[0]], faceShare{origins: origins, bound: bound})
+	return nil
+}
+
+// faceAreas charges each face for its own allowance in place of the whole body's, area. A threaded wall's faces carry
+// their walls' shares, an end face its rims' and the plate's, and any other face the plate's.
+func faceAreas(work *proofbound.WorkBudget, out *topo.Body, req Request, walls []*threaded, lands map[int]*threaded, area, plate, placed float64) error {
+	ends := map[string]float64{provenance.RoleCapStart: plate, provenance.RoleCapEnd: plate}
+	own := faceShares{}
+	for _, w := range walls {
+		near, far := w.ends()
+		ends[near] = proofbound.AbsSumUpper(ends[near], w.shell.CapArea[0])
+		ends[far] = proofbound.AbsSumUpper(ends[far], w.shell.CapArea[1])
+		for x, role := range coilRoles(w.req.Plan.Profile, w.req.External) {
+			if role != "" {
+				if err := own.set(work, []provenance.Ref{{Producer: w.req.Tool, Role: role}}, w.shell.WallArea[x]); err != nil {
+					return err
+				}
 			}
 		}
 	}
-	return 0, false
-}
-
-// faceAreas charges each face for its own allowance in place of the whole body's, area. The threaded wall's faces carry
-// their walls' shares, an end face its rim's and the plate's, and any other face the plate's.
-func (s *site) faceAreas(out *topo.Body, wall [5]int, sh *screwshell.Shell, area, plate, placed float64) {
-	near, far := s.ends()
-	own := faceShares{}
-	for i, f := range topobuild.Faces(s.req.Part) {
-		if i != wall[screwshell.Land] {
-			own.set(f.Origins, plate)
+	faces, err := topobuild.FacesWithin(work, req.Part)
+	if err != nil {
+		return err
+	}
+	for i, f := range faces {
+		bound, end := ends[f.Origins[0].Role]
+		if w := lands[i]; w != nil {
+			bound = w.shell.WallArea[screwshell.Land]
+		} else if !end {
+			bound = plate
 		}
-		switch f.Origins[0].Role {
-		case near:
-			own.set(f.Origins, proofbound.AbsSumUpper(plate, sh.CapArea[0]))
-		case far:
-			own.set(f.Origins, proofbound.AbsSumUpper(plate, sh.CapArea[1]))
+		if err := own.set(work, req.named(i, f), bound); err != nil {
+			return err
 		}
 	}
-	own.set(s.req.Face.Origins, sh.WallArea[screwshell.Land])
-	for w, role := range coilRoles(s.req.Plan.Profile, s.req.External) {
-		if role != "" {
-			own.set([]provenance.Ref{{Producer: s.req.Tool, Role: role}}, sh.WallArea[w])
+	if faces, err = topobuild.FacesWithin(work, out); err != nil {
+		return err
+	}
+	for _, f := range faces {
+		x, err := own.find(work, f.Origins)
+		if err != nil {
+			return err
+		}
+		if x != nil {
+			f.AreaBound = proofbound.AbsSumUpper(up(f.AreaBound, area), x.bound, placed)
 		}
 	}
-	for _, f := range topobuild.Faces(out) {
-		if x, ok := own.of(f.Origins); ok {
-			f.AreaBound = proofbound.AbsSumUpper(up(f.AreaBound, area), x, placed)
-		}
-	}
+	return nil
 }

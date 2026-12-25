@@ -68,7 +68,7 @@ func TraceChords[C comparable](ctx context.Context, section []CarrierSegment[C],
 	trace := sectionrecord.LineSeg{Start: a, End: z, TStart: 0, TEnd: 1}
 	traceEnt := s.CreateLine(point(a), point(z))
 	entity[traceEnt] = CarrierSegment[C]{Seg: trace, Carrier: carrier}
-	profiles, err := prismcells.ProfilesContext(ctx, s.Profiles)
+	profiles, err := prismcells.ArrangeScene(ctx, s)
 	if err != nil {
 		return nil, sectionrecord.LineSeg{}, err
 	}

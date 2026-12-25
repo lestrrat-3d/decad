@@ -8,8 +8,11 @@ import (
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/threadpart"
 	"github.com/lestrrat-3d/decad/internal/threadplan"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
 	"github.com/lestrrat-3d/units"
@@ -189,43 +192,83 @@ func thread(ctx context.Context, b *Body, spec threadSpec) (*Body, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !spec.leadSet && ownThreads(b) != nil {
+		// One more thread needs no cut of those b has. Whatever stops it here is met again below, and refused there.
+		if out, _ := threadOn(ctx, d, b, b, spec, pitch, true); out != nil {
+			return out, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
 	if err := readOperands(ctx, b); err != nil {
 		return nil, err
 	}
-	face, cyl, err := resolveCylindricalFace(b, spec.face)
-	if err != nil {
-		return nil, err
+	return threadOn(ctx, d, b, b.operand(), spec, pitch, false)
+}
+
+// planThread reads spec's wall from shape. The thread it returns has no document and no target yet.
+func planThread(work *proofbound.WorkBudget, shape *Body, spec threadSpec, pitch float64) (directThread, error) {
+	t := directThread{b: shape, kind: OperationThread, pitch: pitch, stopped: spec.lengthSet, left: spec.leftHand}
+	if err := work.SpendWork(topobuild.FaceCount(ownNode(shape))); err != nil { // the selection
+		return t, err
 	}
-	frame, length, external, radius, err := threadFrame(face, cyl)
+	face, cyl, err := resolveCylindricalFace(shape, spec.face)
 	if err != nil {
-		return nil, err
+		return t, err
 	}
-	partial, whole := spec.lengthSet, length
-	if partial {
-		threaded, err := sectionrecord.MagnitudeIn(spec.length, units.Length, units.Millimeter, "the thread length")
+	if err := work.SpendWork(topobuild.UsesOf(faceNode(face))); err != nil {
+		return t, err
+	}
+	t.face = face
+	if t.frame, t.length, t.external, t.radius, err = threadFrame(face, cyl); err != nil {
+		return t, err
+	}
+	threaded := t.length
+	if spec.lengthSet {
+		threaded, err = sectionrecord.MagnitudeIn(spec.length, units.Length, units.Millimeter, "the thread length")
 		if err != nil {
-			return nil, subjectFault(OperationThread, spec.lengthSubject, err)
+			return t, subjectFault(OperationThread, spec.lengthSubject, err)
 		}
-		if threaded > length {
-			return nil, subjectFault(OperationThread, spec.lengthSubject,
-				fmt.Errorf(`%w: a thread length of %g mm is longer than the %g mm face`, ErrDegenerate, threaded, length))
+		if threaded > t.length {
+			return t, subjectFault(OperationThread, spec.lengthSubject,
+				fmt.Errorf(`%w: a thread length of %g mm is longer than the %g mm face`, ErrDegenerate, threaded, t.length))
 		}
-		length = threaded
 	}
 	form, err := threadForm(spec.form)
 	if err != nil {
-		return nil, subjectFault(OperationThread, spec.formSubject, err)
+		return t, subjectFault(OperationThread, spec.formSubject, err)
 	}
-	plan, err := threadplan.ComputeForm(radius, pitch, length, external, partial, form)
+	if t.plan, err = threadplan.ComputeForm(t.radius, pitch, threaded, t.external, spec.lengthSet, form); err != nil {
+		return t, err
+	}
+	t.ends, err = threadEnds(work, t.frame, shape)
+	return t, err
+}
+
+// threadOn makes the thread of spec on b, planned on shape, a shape of b. With direct it only builds a direct thread on the
+// own mesh of a body with two shapes, and returns nil where there is none. Without it the thread is always made or refused.
+func threadOn(ctx context.Context, d *Document, b, shape *Body, spec threadSpec, pitch float64, direct bool) (*Body, error) {
+	work := proofbound.NewWorkBudget(ctx)
+	if direct {
+		work = threadpart.NewWork(ctx)
+		ctx = proofbound.WithWork(ctx, work)
+	}
+	t, err := planThread(work, shape, spec, pitch)
 	if err != nil {
 		return nil, err
 	}
+	face, frame, plan := t.face, t.frame, t.plan
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	cut := func(target *Body, consumed ...OperationInput) (*Body, error) {
 		toolCtx, capture := privateConstructionContext(ctx)
-		coil, err := buildThreadCoil(toolCtx, d, frame, plan, pitch, spec.leftHand, true, threadEnds(frame, target))
+		ends, err := threadEnds(proofbound.NewWorkBudget(ctx), frame, target.operand())
+		if err != nil {
+			return nil, err
+		}
+		coil, err := buildThreadCoil(toolCtx, d, frame, plan, pitch, spec.leftHand, true, ends)
 		if err != nil {
 			return nil, err
 		}
@@ -237,11 +280,25 @@ func thread(ctx context.Context, b *Body, spec threadSpec) (*Body, error) {
 		}
 		return combineTools(fine, d, OperationThread, target, meshbool.OpCut, tools, false, nil, capture, consumed...)
 	}
+	if direct {
+		t.d, t.target, t.work = d, b, work
+		if t.bore, err = ownThreads(shape).Plain(work, face.n.Origins); t.bore == nil || err != nil {
+			return nil, err // the wall is cut
+		}
+		t.replan = func(ctx context.Context, cut *Body) (directThread, error) {
+			next, err := planThread(proofbound.NewWorkBudget(ctx), cut, spec, pitch)
+			next.d, next.target = d, b
+			return next, err
+		}
+		out, _, err := t.run(ctx)
+		return out, err
+	}
 	if !spec.leadSet {
-		t := directThread{d: d, b: b, face: face, frame: frame, plan: plan, radius: radius, length: whole, pitch: pitch,
-			stopped: partial, external: external, left: spec.leftHand, ends: threadEnds(frame, b)}
-		if out, _, err := t.run(ctx); out != nil || err != nil {
-			return out, err
+		if b.cut == nil {
+			t.d, t.target = d, b
+			if out, _, err := t.run(ctx); out != nil || err != nil {
+				return out, err
+			}
 		}
 		return cut(b)
 	}
@@ -371,7 +428,7 @@ func threadForm(f ThreadForm) (threadplan.Form, error) {
 // resolveCylindricalFace resolves sel to exactly one face of b and returns it
 // with its cylinder.
 func resolveCylindricalFace(b *Body, sel FaceSelector) (*Face, Cylinder, error) {
-	faces, err := sel.SelectFaces(b.operand())
+	faces, err := sel.SelectFaces(b)
 	if err != nil {
 		return nil, Cylinder{}, err
 	}
@@ -435,7 +492,7 @@ func threadFrame(face *Face, cyl Cylinder) (frame r3.Frame, length float64, exte
 
 // threadEnds lists the flat and conical faces of b about the thread axis, frame's V axis: the faces a groove runs out
 // through (threadplan.FineRuns).
-func threadEnds(frame r3.Frame, b *Body) []threadplan.End {
+func threadEnds(work *proofbound.WorkBudget, frame r3.Frame, b *Body) ([]threadplan.End, error) {
 	origin, axis := frame.Origin(), frame.V()
 	circle := func(e *Edge) (threadplan.Circle, bool) {
 		c, ok := e.Curve().(Circle3)
@@ -450,8 +507,16 @@ func threadEnds(frame r3.Frame, b *Body) []threadplan.End {
 		}
 		return threadplan.Circle{Radius: c.Radius.Base(), At: at}, true
 	}
+	faces, err := topobuild.FacesWithin(work, ownNode(b))
+	if err != nil {
+		return nil, err
+	}
 	var ends []threadplan.End
-	for _, f := range b.operand().Faces() {
+	for _, n := range faces {
+		if err := work.SpendWork(1 + topobuild.UsesOf(n)); err != nil {
+			return nil, err
+		}
+		f := faceHandle(n)
 		var rims []threadplan.Circle
 		for _, e := range f.Edges() {
 			if c, ok := circle(e); ok {
@@ -471,7 +536,7 @@ func threadEnds(frame r3.Frame, b *Body) []threadplan.End {
 			ends = append(ends, threadplan.End{Inner: rims[0], Outer: rims[1]})
 		}
 	}
-	return ends
+	return ends, nil
 }
 
 // planeEnds is the plane of a face square to the thread axis that has the rim c, on both sides of the rim. Only one side
@@ -485,22 +550,34 @@ func planeEnds(c threadplan.Circle) []threadplan.End {
 
 // tapEnds lists the ends of a tapped bore: the faces of the bore's tools, and every flat face of b square to the axis,
 // which the bore of the given radius opens in. b is nil for a bore that opens in no face but its first.
-func tapEnds(tap *holeTap, radius float64, tools []*Body, b *Body) []threadplan.End {
+func tapEnds(work *proofbound.WorkBudget, tap *holeTap, radius float64, tools []*Body, b *Body) ([]threadplan.End, error) {
 	ends := planeEnds(threadplan.Circle{Radius: radius})
 	for _, t := range tools {
-		ends = append(ends, threadEnds(tap.frame, t)...)
+		more, err := threadEnds(work, tap.frame, t)
+		if err != nil {
+			return nil, err
+		}
+		ends = append(ends, more...)
 	}
 	if b == nil {
-		return ends
+		return ends, nil
 	}
-	for _, f := range b.operand().Faces() {
+	faces, err := topobuild.FacesWithin(work, ownNode(b))
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range faces {
+		if err := work.Step(); err != nil {
+			return nil, err
+		}
+		f := faceHandle(n)
 		p, ok := f.Surface().(Plane)
 		if ok && p.Frame.N().Cross(tap.frame.V()).Len() <= 1e-6 {
 			at := p.Frame.Origin().Sub(tap.frame.Origin()).Dot(tap.frame.V())
 			ends = append(ends, planeEnds(threadplan.Circle{Radius: radius, At: at})...)
 		}
 	}
-	return ends
+	return ends, nil
 }
 
 // buildThreadCoil coils the groove profile of plan about the V axis of frame, with more stations where it crosses ends.

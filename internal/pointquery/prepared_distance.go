@@ -14,10 +14,6 @@ import (
 // int32 fields of distanceNode and distanceIndex.order.
 func distanceIndexFits(n int) bool { return n <= math.MaxInt32 }
 
-// distancePollInterval is how many heap pops a distance query makes between
-// context checks.
-const distancePollInterval = 256
-
 // distanceIndex answers MeshDistanceSquared for one immutable held mesh whose
 // triangles were all checked once. A mesh that fails the check is not clean
 // and keeps MeshDistanceSquared. After construction the index is read-only,
@@ -35,34 +31,56 @@ func vecArray(v r3.Vec) [3]float64 { return [3]float64{v.X, v.Y, v.Z} }
 // makes on every call: every vertex finite, every triangle index in range and
 // every triangle's exact normal nonzero. It returns an index that is not clean
 // when any check fails, the mesh has no triangle or it has more triangles
-// than int32 addresses. The check does not poll a
-// context.
-func buildDistanceIndex(verts []r3.Vec, tris [][3]int) *distanceIndex {
-	d := &distanceIndex{}
+// than int32 addresses. Its only error is ctx's, or that of the budget ctx carries.
+func buildDistanceIndex(ctx context.Context, verts []r3.Vec, tris [][3]int) (*distanceIndex, error) {
+	budget, d := proofbound.NewWorkBudget(ctx), &distanceIndex{}
+	if err := d.build(budget, verts, tris); err != nil {
+		return nil, err
+	}
+	if err := budget.Err(); err != nil { // the caller may keep d
+		return nil, err
+	}
+	return d, nil
+}
+
+// build fills d, and leaves it not clean where a check fails.
+func (d *distanceIndex) build(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int) error {
 	if len(tris) == 0 || !distanceIndexFits(len(tris)) {
-		return d
+		return nil
 	}
 	for _, v := range verts {
+		if err := budget.Step(); err != nil {
+			return err
+		}
 		if !proofbound.FiniteVec(v) {
-			return d
+			return nil
 		}
 	}
 	for _, tri := range tris {
+		if err := budget.Step(); err != nil {
+			return err
+		}
 		if checkTriangleIndices(tri, len(verts)) != nil {
-			return d
+			return nil //nolint:nilerr // d stays not clean, which is the answer
 		}
 		a, b, c := verts[tri[0]], verts[tri[1]], verts[tri[2]]
 		if !normalNonzeroFloat(a, b, c) && degenerateTriangle(a, b, c) {
-			return d
+			return nil
 		}
 	}
-	d.clean = true
 	d.exact = make([]proof.DyV3, len(verts))
 	for i, v := range verts {
+		if err := budget.Step(); err != nil {
+			return err
+		}
 		d.exact[i] = proof.DyVec(v)
 	}
-	d.boxTree = buildBoxTree(verts, tris)
-	return d
+	var err error
+	if d.boxTree, err = buildBoxTree(budget, verts, tris); err != nil {
+		return err
+	}
+	d.clean = true
+	return nil
 }
 
 // boxLower is boxDistanceSquaredLower over the closed box [lo, hi]: the same
@@ -145,7 +163,7 @@ func (h *distanceHeap) pop() distanceEntry {
 // least its bound, so it cannot lower the minimum. Candidates are compared as
 // exact fractions; only a new minimum is normalised to a big.Rat. A cancelled
 // context returns its error, checked before the search and every
-// distancePollInterval heap pops.
+// proofbound.WorkPollInterval heap pops.
 func (d *distanceIndex) distanceSquared(ctx context.Context, p r3.Vec, tris [][3]int) (*big.Rat, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -158,17 +176,14 @@ func (d *distanceIndex) distanceSquared(ctx context.Context, p r3.Vec, tris [][3
 	heap := make(distanceHeap, 0, 64)
 	root := &d.nodes[0]
 	heap.push(distanceEntry{lower: boxLower(q, &root.lo, &root.hi), node: 0, slot: -1})
-	pops := 0
+	budget := proofbound.NewWorkBudget(ctx)
 	for len(heap) > 0 {
 		top := heap.pop()
 		if minimumRat != nil && top.lower >= minimumUpper {
 			break
 		}
-		pops++
-		if pops%distancePollInterval == 0 {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
+		if err := budget.Step(); err != nil {
+			return nil, err
 		}
 		if top.node < 0 {
 			tri := tris[d.order[top.slot]]

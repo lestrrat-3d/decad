@@ -136,7 +136,7 @@ func UnionMany(ctx context.Context, env topo.Env,
 	if charge.A != 0 || charge.B != 0 {
 		return nil, true, fmt.Errorf("%w: Union's prism scene moved a source boundary", decaderr.ErrUnsupported)
 	}
-	cells, err := prismcells.ProfilesContext(ctx, s.Profiles)
+	cells, err := prismcells.ArrangeScene(ctx, s)
 	if err != nil {
 		return nil, true, err
 	}

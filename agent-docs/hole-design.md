@@ -32,7 +32,7 @@ A method value that is refused names its method as the diagnostic's subject.
 | H5 | A head must be wider than the hole. A counterbore must be shallower than the hole. A countersink's cone depth, `(Dhead/2 − D/2)/tan(angle/2)`, must be shallower than the hole. A violation is `ErrDegenerate`. |
 | H6 | A through hole runs `holeplan.Reach` deep: the extent of the body's bounds behind the face, plus the bounds' own bound, plus `holeplan.ThroughMargin`. No tool face lies in a body face at the far side. |
 | H7 | Every tool starts `holeplan.MouthMargin` outside the face. No tool face lies in the face plane, because a coplanar contact is `BooleanUnsupportedContact`. |
-| H8 | `Body.LocatePoint` classifies the point a quarter of the bore depth inside the hole axis. A certified `PointOutside` is `ErrDegenerate`. Any other answer, including an error, lets the hole proceed: the check can refuse and never admits. |
+| H8 | `Body.LocatePoint` classifies points on the hole axis: a quarter of the bore in, then each a quarter as deep as the last, down to 1e-5 mm. `ErrDegenerate` needs a certified `PointOutside` at every depth. Any other answer, including an error, lets the hole proceed: the check can refuse and never admits. One depth is not enough, because a through hole's bore is as long as the body's bounding box and can reach far past a thin plate that was turned. |
 
 ## 2. Tools and the cut
 

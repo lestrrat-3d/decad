@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
 // HeldCheck is a check of a held mesh that its builder left unrun, because its
@@ -52,7 +53,7 @@ func (c *HeldCheck) Run(ctx context.Context) error {
 	if answered, err := c.Answer(); answered {
 		return err
 	}
-	err := c.run(ctx)
+	err := c.run(proofbound.WithWork(ctx, nil)) // the answer is kept, so no caller's budget may decide it
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
 	}

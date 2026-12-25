@@ -96,7 +96,10 @@ func NewSurface(ctx context.Context, verts []r3.Vec, tris [][3]int, bound float6
 		s.simplices[i] = classify(verts, tri)
 	}
 	s.allUsed = !slices.Contains(used, false)
-	s.tree = buildBoxTree(verts, tris)
+	var err error
+	if s.tree, err = buildBoxTree(proofbound.NewWorkBudget(ctx), verts, tris); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 

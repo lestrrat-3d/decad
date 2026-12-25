@@ -10,11 +10,11 @@
 # of zero. Rebalance only from measured costs.
 #
 # Shard totals at the last measurement:
-#   shard 0:   27.62s over 3 tests
+#   shard 0:   82.82s over 8 tests
 #   shard 1:  170.74s over 34 tests
-#   shard 2:   52.24s over 38 tests
-#   shard 3:   55.12s over 53 tests
-#   shard 4:  183.28s over 40 tests
+#   shard 2:   122.14s over 42 tests
+#   shard 3:   117.06s over 55 tests
+#   shard 4:  185.98s over 44 tests
 #   shard 5:  108.42s over 37 tests
 #   shard 6:  126.03s over 37 tests
 #   shard 7:  201.93s over 37 tests
@@ -27,6 +27,11 @@
 #   shard 14:  158.39s over 44 tests
 #   shard 15:   68.74s over 55 tests
 #
+0	4.00	TestDirectWorkCountsTheCap
+0	3.40	TestDirectWorkIsCounted
+0	13.50	TestTappingAPartWhoseCutIsRefused
+0	7.00	TestTappingAPlacedPlateMeshesNothingFirst
+0	27.30	TestThreadAfterATappedHole
 0	0.02	TestVerifyOverlappingPairsRace
 0	23.10	TestCutChargedJoinKeepsBoreRims
 0	4.50	TestUnionRoundedRootLugsSerial
@@ -97,6 +102,10 @@
 2	0.60	TestStitchMirroredCurvedCapWeldsToItsWall
 2	0.01	TestStitchPlacedTubeMirrored
 2	5.82	TestThreadCutStaysAboveItsFloors
+2	11.80	TestThreadsOfSeveralWallsAreBuiltDirectly
+2	26.30	TestThroughHoleThreadIsBuiltDirectly
+2	4.60	TestThroughHoleThreadIsReadByLaterOperations
+2	27.20	TestThroughHoleThreadOutsideTheClass
 2	1.40	TestTwistWideThinRectangleFullTurn
 2	0.01	TestUnionFaceMergeDovetailEnds
 2	0.50	TestUnionRetainedSideEdgeContactRefused
@@ -115,7 +124,9 @@
 3	10.80	TestFacetedSourcePatchSlabControl
 3	0.30	TestFlushContactClipBounds
 3	6.70	TestFreeformCutSecondPose
+3	45.00	TestFurtherThreadsAreBuiltDirectly
 3	0.11	TestHistoryFollowsTheShape
+3	16.94	TestHoleAxisIsFoundInTurnedThinPlates
 3	0.06	TestImagesKeepBothShapes
 3	4.10	TestInsetDraftAllWalls
 3	0.10	TestInsetPublicMarkedFacetedBlend

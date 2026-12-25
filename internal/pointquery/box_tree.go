@@ -1,8 +1,7 @@
 package pointquery
 
 import (
-	"slices"
-
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -24,14 +23,17 @@ type boxTree struct {
 	boxLo, boxHi [][3]float64
 }
 
-// buildBoxTree builds a tree over the boxes of a nonempty, validated triangle set.
-func buildBoxTree(verts []r3.Vec, tris [][3]int) boxTree {
+// buildBoxTree builds a tree over the boxes of a nonempty, validated triangle set. Its only error is one of budget.
+func buildBoxTree(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int) (boxTree, error) {
 	var t boxTree
 	n := len(tris)
 	lo := make([][3]float64, n)
 	hi := make([][3]float64, n)
 	mid := make([][3]float64, n)
 	for i, tri := range tris {
+		if err := budget.Step(); err != nil {
+			return boxTree{}, err
+		}
 		a, b, c := vecArray(verts[tri[0]]), vecArray(verts[tri[1]]), vecArray(verts[tri[2]])
 		for k := range 3 {
 			lo[i][k] = min(a[k], b[k], c[k])
@@ -43,22 +45,27 @@ func buildBoxTree(verts []r3.Vec, tris [][3]int) boxTree {
 	for i := range t.order {
 		t.order[i] = int32(i)
 	}
-	t.buildNode(lo, hi, mid, 0, n)
+	if _, err := t.buildNode(budget, lo, hi, mid, 0, n); err != nil {
+		return boxTree{}, err
+	}
 	t.boxLo = make([][3]float64, n)
 	t.boxHi = make([][3]float64, n)
 	for s, ti := range t.order {
 		t.boxLo[s], t.boxHi[s] = lo[ti], hi[ti]
 	}
-	return t
+	return t, nil
 }
 
 // buildNode appends the node over order[start:end], splitting at the median
 // box centre of the longest axis, and returns its index. A node's box is the
 // union of its triangles' boxes.
-func (t *boxTree) buildNode(lo, hi, mid [][3]float64, start, end int) int32 {
+func (t *boxTree) buildNode(budget *proofbound.WorkBudget, lo, hi, mid [][3]float64, start, end int) (int32, error) {
 	node := distanceNode{left: -1, right: -1}
 	node.lo, node.hi = lo[t.order[start]], hi[t.order[start]]
 	for _, ti := range t.order[start+1 : end] {
+		if err := budget.Step(); err != nil {
+			return 0, err
+		}
 		for k := range 3 {
 			node.lo[k] = min(node.lo[k], lo[ti][k])
 			node.hi[k] = max(node.hi[k], hi[ti][k])
@@ -68,7 +75,7 @@ func (t *boxTree) buildNode(lo, hi, mid [][3]float64, start, end int) int32 {
 	t.nodes = append(t.nodes, node)
 	if end-start <= distanceLeafSize {
 		t.nodes[id].leafStart, t.nodes[id].leafCount = int32(start), int32(end-start)
-		return id
+		return id, nil
 	}
 	axis, extent := 0, -1.0
 	for k := range 3 {
@@ -76,7 +83,7 @@ func (t *boxTree) buildNode(lo, hi, mid [][3]float64, start, end int) int32 {
 			axis, extent = k, e
 		}
 	}
-	slices.SortFunc(t.order[start:end], func(x, y int32) int {
+	err := proofbound.SortWithin(budget, t.order[start:end], func(x, y int32) int {
 		switch cx, cy := mid[x][axis], mid[y][axis]; {
 		case cx < cy:
 			return -1
@@ -85,11 +92,20 @@ func (t *boxTree) buildNode(lo, hi, mid [][3]float64, start, end int) int32 {
 		}
 		return int(x - y)
 	})
+	if err != nil {
+		return 0, err
+	}
 	half := (start + end) / 2
-	left := t.buildNode(lo, hi, mid, start, half)
-	right := t.buildNode(lo, hi, mid, half, end)
+	left, err := t.buildNode(budget, lo, hi, mid, start, half)
+	if err != nil {
+		return 0, err
+	}
+	right, err := t.buildNode(budget, lo, hi, mid, half, end)
+	if err != nil {
+		return 0, err
+	}
 	t.nodes[id].left, t.nodes[id].right = left, right
-	return id
+	return id, nil
 }
 
 // refit preserves node topology and leaf order while replacing every box.

@@ -45,7 +45,7 @@ type Shell struct {
 
 	ps     []corner
 	charge *charger
-	poll   *ctxpoll.Counter
+	spend  func(int) error
 }
 
 // corner is a corner's reference on the true surface. The angle is in turns and exact. The radius and the height carry
@@ -59,8 +59,9 @@ type line struct {
 }
 
 // Build makes the shell over the stations at, which Choose returned. Past a stopped groove the plain cylinder passes to
-// rings held within plain of it, where there is room for them and the whole shell stays within maxFacets. Beside a context
-// error it returns only decaderr.ErrDegenerate, for a stopped groove whose end is not one of the stations.
+// rings held within plain of it, where there is room for them and the whole shell stays within maxFacets. Beside an
+// error of its context or of Work it returns only decaderr.ErrDegenerate, for a stopped groove whose end is not one of the
+// stations.
 func (in Input) Build(ctx context.Context, at []float64, plain float64) (*Shell, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -70,6 +71,9 @@ func (in Input) Build(ctx context.Context, at []float64, plain float64) (*Shell,
 	}
 	if !slices.Contains(at, frac(in.Turns)) {
 		return nil, fmt.Errorf(`%w: no station lies where the groove ends`, decaderr.ErrDegenerate)
+	}
+	if err := in.charge(3 * len(at)); err != nil { // this loop, and those of parts and extend
+		return nil, err
 	}
 	step := 0.0
 	for k := range at {
@@ -89,6 +93,11 @@ func (in Input) Build(ctx context.Context, at []float64, plain float64) (*Shell,
 	parts, places := in.parts(at, plain)
 	if low.most(len(at))+extended(len(at), places) > maxFacets {
 		return in.shell(ctx, at)
+	}
+	if in.Work != nil {
+		if err := in.Work.Reserve(uint64(2 * extended(len(at), places))); err != nil {
+			return nil, err
+		}
 	}
 	sh, err := low.shell(ctx, at)
 	if err != nil {
@@ -129,7 +138,7 @@ func (in Input) extend(sh *Shell, at []float64, parts []int, z [3]float64) error
 		step := stepAt(at, k)
 		n := parts[k]
 		for i := range n {
-			if err := sh.poll.Add(1); err != nil {
+			if err := sh.spend(1); err != nil {
 				return err
 			}
 			fine = append(fine, at[k]+step*float64(i)/float64(n))
@@ -140,7 +149,7 @@ func (in Input) extend(sh *Shell, at []float64, parts []int, z [3]float64) error
 	ring := func(h float64) ([]int, error) {
 		ids := make([]int, n)
 		for i, a := range fine {
-			if err := sh.poll.Add(1); err != nil {
+			if err := sh.spend(1); err != nil {
 				return nil, err
 			}
 			ids[i] = sh.add(in, in.R, a, h)
@@ -156,14 +165,14 @@ func (in Input) extend(sh *Shell, at []float64, parts []int, z [3]float64) error
 		a, b := low[k], low[(k+1)%stations]
 		mid := first[k] + (first[k+1]-first[k])/2
 		for i := first[k]; i < mid; i++ {
-			if err := sh.poll.Add(1); err != nil {
+			if err := sh.spend(1); err != nil {
 				return err
 			}
 			sh.tri(a, up[(i+1)%n], up[i], Land)
 		}
 		sh.tri(a, b, up[mid%n], Land)
 		for i := mid; i < first[k+1]; i++ {
-			if err := sh.poll.Add(1); err != nil {
+			if err := sh.spend(1); err != nil {
 				return err
 			}
 			sh.tri(b, up[(i+1)%n], up[i], Land)
@@ -175,7 +184,7 @@ func (in Input) extend(sh *Shell, at []float64, parts []int, z [3]float64) error
 			return err
 		}
 		for i := range n {
-			if err := sh.poll.Add(2); err != nil {
+			if err := sh.spend(2); err != nil {
 				return err
 			}
 			j := (i + 1) % n
@@ -186,7 +195,7 @@ func (in Input) extend(sh *Shell, at []float64, parts []int, z [3]float64) error
 	}
 	sh.Rim[1], sh.CapArea[1], sh.First = up, 0, first
 	for i := range n {
-		if err := sh.poll.Add(1); err != nil {
+		if err := sh.spend(1); err != nil {
 			return err
 		}
 		sh.CapArea[1] = sumUp(sh.CapArea[1], sh.charge.round(fine[i], fine[(i+1)%n]))
@@ -238,7 +247,18 @@ func (b *builder) helix(k, v, m int) int {
 
 func (in Input) shell(ctx context.Context, at []float64) (*Shell, error) {
 	n, turns := len(at), int(in.L/in.P)+3
-	sh := &Shell{Round: in.round(), charge: newCharger(in), poll: ctxpoll.New(ctx, 1<<12)}
+	if in.Work != nil { // the facets, half as many corners with their references, and the corners of the edges
+		if err := in.Work.Reserve(uint64(2*in.most(n)) + uint64((turns+6)*4*n)); err != nil {
+			return nil, err
+		}
+		if err := in.charge((turns+6)*4*n + 16*n); err != nil {
+			return nil, err
+		}
+	}
+	sh := &Shell{Round: in.round(), charge: newCharger(in), spend: ctxpoll.New(ctx, 1<<12).Add}
+	if in.Work != nil {
+		sh.spend = in.charge
+	}
 	b := &builder{in: in, at: at, sh: sh, same: in.same(), ids: make([]int, (turns+6)*4*n), turns: turns, stop: -1}
 	for e, h := range [2]float64{0, in.L} {
 		for k := range n {
@@ -286,10 +306,10 @@ func (b *builder) wedge(k int) error {
 			}
 		}
 	}
-	if err := sh.poll.Add(4*b.turns + 2*len(ls)); err != nil {
+	if err := sh.spend(4*b.turns + 2*len(ls)); err != nil {
 		return err
 	}
-	slices.SortFunc(ls, func(a, b line) int { return cmp.Compare(a.h, b.h) })
+	slices.SortFunc(ls, func(a, b line) int { return cmp.Compare(a.h, b.h) }) // at most four lines for each turn
 	wall := Land
 	switch {
 	case len(ls) > 0:

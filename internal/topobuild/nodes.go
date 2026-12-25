@@ -1,6 +1,7 @@
 package topobuild
 
 import (
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/selectorquery"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -140,6 +141,51 @@ func CoEdgeEnd(n topo.CoEdge) *topo.Vertex {
 		return n.Edge.End
 	}
 	return n.Edge.Start
+}
+
+// FaceCount is the number of faces Faces lists. It reads the shells alone.
+func FaceCount(b *topo.Body) uint64 {
+	n := 0
+	for _, l := range b.ReadLumps() {
+		for _, s := range l.Shells {
+			n += len(s.Faces)
+		}
+	}
+	return uint64(n)
+}
+
+// FacesWithin is Faces for a caller with a budget: it reserves the list and charges a step a face before it makes one.
+func FacesWithin(budget *proofbound.WorkBudget, b *topo.Body) ([]*topo.Face, error) {
+	n := FaceCount(b)
+	if err := budget.Reserve(n); err != nil {
+		return nil, err
+	}
+	if err := budget.SpendWork(n); err != nil {
+		return nil, err
+	}
+	return Faces(b), nil
+}
+
+// UsesOf is the number of edge uses in the loops of f. It reads the loops alone.
+func UsesOf(f *topo.Face) uint64 {
+	n := len(f.Loops)
+	for _, l := range f.Loops {
+		n += len(l.CoEdges)
+	}
+	return uint64(n)
+}
+
+// OriginsWithin charges budget for every origin of faces, once for each index over them that the caller is about to make.
+func OriginsWithin(budget *proofbound.WorkBudget, faces []*topo.Face, indexes uint64) error {
+	if err := budget.Reserve(indexes * uint64(len(faces))); err != nil {
+		return err
+	}
+	for _, f := range faces {
+		if err := budget.SpendWork(indexes * uint64(1+len(f.Origins))); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // FacesByOrigins finds faces by their whole list of origins. It is keyed by the first origin and compares the rest.

@@ -10,10 +10,13 @@ the operation, its groove and the cut.
 | 2 | Floors under the cut's area bound and surface bound (§4 rule 8, §7): `internal/coilshell/cut_floor.go` | Built |
 | 3 | Two shapes of one body, `Verify` passes and the report's fields (§2, §7): `internal/cutshape/`, `cut_shape.go` | Built |
 | 4 | The section test, the plate, and the route in `Thread` for whole and stopped threads on rods and bores: `internal/threadpart/`, `thread_direct.go` | Built |
+| 5 | The route in `Hole` for a tapped through hole in a plain prism (§4): `thread_direct.go`, `internal/threadpart/bored.go` | Built |
+| 6 | Several threads in one part, by `Hole` and `Thread` (§3 to §7): `internal/threadpart/` | Built |
 
-A thread of `Hole` or `Boss`, and one with a lead-in, are cut. A thread made inside a `RunSteps` step is built directly
-as outside one, so both give the same body. Its cut may be built after the step has ended: it takes the producers the step
-reserved for it, and mints no level or curve.
+A thread of a blind or headed hole, of a `Boss`, of a part that is no plain prism with or without direct threads, and
+one with a lead-in, are cut. So is one in an image of a threaded part, which keeps no record of its walls. A thread made
+inside a `RunSteps` step is built directly as outside one, so both give the same body. Its cut may be built after the
+step has ended: it takes the producers the step reserved for it, and mints no level or curve.
 
 ## 1. Contract
 
@@ -70,6 +73,26 @@ four-sided cells, each split into two triangles.
 circle replaced by a polygon at the station angles, 0.025 of a pitch past the root. A flat strip joins the thread's rim
 to it.
 
+**The bored part.** A tapped `Hole` first gets its bore. Where an exact route of the Boolean makes that part a prism, its
+wall is threaded as `Thread` threads it. On a placed plate the Boolean would mesh both. That Boolean is not run: the part
+is recorded as the plate's own section with one more circle. Its faces keep the plate's origins and the hole's wall gets
+the tool's, as the mesh Boolean names them. This is the same part, because rule 4 of §4 keeps every other wall clear of
+the hole. The bore's coil, the bored part and the result have the producers the chain of cuts gives
+them, and the cut that later operations read is that whole chain.
+
+**Several threads.** A threaded part keeps its plain part, the names of that part's faces, and its threaded walls
+(`threadpart.Request`). A further thread adds its bore to the plain part and its wall to the list, and the whole mesh is
+built anew, so no Boolean runs. One plate holds the ring of every wall. The faces keep their names, as a Boolean keeps
+those of a mesh.
+
+**The cut of a further thread.** The put-off cut first takes the cut of the part before it. It then selects the face
+again and plans the hole or the thread on that cut, as `Hole` and `Thread` do on a part with one shape. The plan can
+differ: a through tool is as long as the body's box with its bound, and a mesh cut out of a placed part has no exact
+circles at the ends, by which the coil gets its finer stations. The cut numbers its levels and curves aside, so it takes
+none of the document's (`agent-docs/steps-design.md` I6). The private parts of a direct build do the same. Where the
+first cut is refused, operations read the direct mesh, and a further thread without a direct route is cut out of that
+mesh.
+
 **Placement.** Every corner goes through the prism's own `Payload.Point`, about the recorded circle's centre and between
 the recorded levels. The circle is the loop that the selected face names, not the nearest match.
 
@@ -87,7 +110,8 @@ fails, `Thread` cuts. No rule refuses a part.
 1. The body is an unblended prism with no displaced section or levels, and its frame is orthonormal to 1e-10.
 2. The threaded face is a whole circle of the section. The other loops are lines and circles.
 3. The mouth is at the circle's radius, and the root is strictly on the material side.
-4. Every other wall clears the root by 0.05 of a pitch plus 1.1 chords. The part's chord is below 0.022 of a pitch.
+4. Every other wall clears the root by 0.05 of a pitch plus 1.1 chords. Another threaded wall counts at its ring. The
+   part's chord is below 0.022 of a pitch.
 5. No flank is so steep that the surface folds: `(dρ/dz)·pitch·w/2π` stays below half the smallest radius for the step
    `w`.
 6. Neighbouring corners lie farther apart than their bounds. The step search stops at 1024 nominal steps a turn, before
@@ -101,8 +125,20 @@ fails, `Thread` cuts. No rule refuses a part.
 Rules 5 and 6 only avoid building a mesh that would be thrown away. A miss costs time, not a verdict.
 
 A shell has at most 2^20 facets, the ceiling a coil has, with its finer rings counted in before they are made. Without
-room for them the shell has none. The build and the plate's sweep look at the context on entry and then once per 4,096
-facets, corners or comparisons. The sweep makes at most 2^24 comparisons. Past either limit `Thread` cuts.
+room for them the shell has none. The plate's sweep makes at most 2^24 comparisons. One budget covers the whole attempt
+for all walls together (`threadpart.NewWork`): 2^30 units of work and 2^26 records. A unit is a facet, corner, side,
+face origin or comparison read. A record is one of those stored. The budget looks at the context once per 4,096 units
+and at each reservation. Past any limit the thread is cut.
+
+The attempt's context carries the budget from its start (`proofbound.WithWork`), before the bore's exact Boolean. Every
+counter a pass below makes from that context (`proofbound.NewWorkBudget`) pays the budget for each block of 256 steps
+before it takes them. So the cap's clearance, bridges and ears, the diameter's partitions and pairs, and every sort whose
+length grows with the part (`proofbound.SortWithin`) pay for what they do, not for an estimate. `sketch` pays the same
+budget for the bore's arrangement and stops with it or with the context (`prismcells.ArrangeScene`). A counter whose first
+block is refused fails at its first step, and no mesh or index is kept from a spent or canceled attempt. Passes that
+count nothing are charged by their size, and lists are reserved before they are made. The attempt asks once more before
+it commits, because a pass may take a spent budget for a miss of its own. The commit, the cut put off and the kept
+answer of a held check run without the budget.
 
 ## 5. Why the new surface's check cannot refuse
 
@@ -199,7 +235,13 @@ These figures come from the groove, the stations and the ring alone:
    This figure holds for the wall only. **A strip meets the plate's end face on the ring, so `o` says nothing about those
    two.** Step 11 covers them.
 
-The room of the thread is half the least of these.
+The room of the thread is half the least of these. A part with several threads has the least room of them.
+
+**Two threads.** Seen along the axis, each thread's wall and strips lie on their own side of its own ring. The plate's
+end face lies between the rings, and step 9 proves that the rings do not cross. The shortest way between pieces of two
+threads crosses the wall's distance `o` from the first ring and then the plate. So it is longer than the figure of step 8,
+or, for two strips at one end, than that of step 11, whose picture holds every strip. A strip has a corner on its ring, and
+two rings are `d` apart by the plate's clearance.
 
 ### The plate
 
@@ -311,6 +353,8 @@ the angle `w`, with radii `lo` to `hi`, `dr = hi − lo`, slope `s` and `b = |s|
 
 - A corner's reference has the exact angle the shell holds. Its radius and height are floats, so each enters as an
   interval as wide as the rounding and the snapping of end crossings allow.
+- Two end crossings take one station where they lie closer than the held placement's own error, and their corners' bound
+  holds that shift. A moved part's length is read back a little off, so crossings that share an angle can part by that much.
 - The flat end of a stopped groove keeps its own angle to the last bit. An end crossing within the rounding of that angle
   takes it, and so moves along its groove edge only. Two crossings that close share one station the same way.
 - A floor (`clearance.go`, `room.go`) is zero where a product or quotient is too small for its rounding to be relative.
@@ -346,6 +390,15 @@ facet's own on the root and the flanks. A facet of the land takes its flank's, b
 bound of both facets that meet there. A crest side counts only its length across the axis, because a clipped end moves
 along its flank. The same reading gives a floor under the cut's surface bound: the bound of a root corner the cut keeps.
 Every sum rounds down.
+
+The floors of several threads add up. Each Boolean of the chain adds the whole area allowance of its target to those of
+its tool and its rounding, and a body's area bound adds to that a sum over its facets. Threads that clear each other (§4,
+rule 4) share no facet, and a cut elsewhere keeps an earlier thread's corners with their bounds. The floor under the surface
+bound is the largest of the threads' floors, because the chain keeps every root corner.
+
+The coil of a further thread is planned on the cut before it, which may lack some of the exact circles the direct mesh
+has at the ends. The floors are then the lesser of those of two coils, one with all the ends and one with those every
+shape has, less a share of 2^-40 for the plan's floats.
 
 A root side and a crest side count only where they are proven to exist: whole root chords in the held stock, and whole
 mouth chords outside it. The stock's facets may lie as far as the cylinder's chord tolerance inside the true cylinder, so

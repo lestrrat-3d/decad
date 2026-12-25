@@ -45,7 +45,7 @@ func surfaceScene(ctx context.Context, budget *proofbound.WorkBudget, receiver, 
 	if err := budget.Err(); err != nil {
 		return nil, nil, nil, err
 	}
-	profiles, err := ProfilesContext(ctx, s.Profiles)
+	profiles, err := ArrangeScene(ctx, s)
 	if err != nil {
 		return nil, nil, nil, err
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/holeplan"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
@@ -381,8 +382,11 @@ func bossCombine(ctx context.Context, d *Document, b *Body, in bossRequest) (*Bo
 			if err != nil {
 				return nil, subjectFault(OperationBoss, in.boreSubject, err)
 			}
-			coil, err := buildThreadCoil(toolCtx, d, tap.frame, tap.plan, tap.pitch, tap.leftHand, true,
-				tapEnds(tap, in.bore.Diameter/2, bore, nil))
+			ends, err := tapEnds(proofbound.NewWorkBudget(ctx), tap, in.bore.Diameter/2, bore, nil)
+			if err != nil {
+				return nil, err
+			}
+			coil, err := buildThreadCoil(toolCtx, d, tap.frame, tap.plan, tap.pitch, tap.leftHand, true, ends)
 			if err != nil {
 				return nil, err
 			}

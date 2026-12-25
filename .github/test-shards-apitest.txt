@@ -16,7 +16,7 @@
 #   shard 3:  610.51s over 242 tests
 #   shard 4:  478.95s over 239 tests
 #   shard 5:  552.07s over 241 tests
-#   shard 6:  526.71s over 241 tests
+#   shard 6:  530.77s over 242 tests
 #   shard 7:  478.81s over 246 tests
 #   shard 8:  440.47s over 241 tests
 #   shard 9:  526.66s over 241 tests
@@ -1334,6 +1334,7 @@
 6	0.02	TestHoleOutlineKeepsTheShapeWhenListedClockwiseAndTurnsWithTheAngle
 6	1.10	TestHoleRadialOutOfATightBore
 6	21.40	TestHoleThreadHandedness
+6	4.06	TestHoleThroughATurnedThinPlate
 6	0.01	TestImplicitExactlyOneStopForeignSelectorRejected
 6	14.20	TestInfillFillsABlockWithTheGyroidOnlyInsideIt
 6	7.80	TestInfillKeepsASkinRoundThePart

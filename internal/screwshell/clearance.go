@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/ctxpoll"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
 // maxCompared is the most comparisons of a side with a side or a corner Clearance makes.
@@ -81,14 +82,29 @@ func Clearance(ctx context.Context, at [][2]float64, sides [][2]int, start float
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	poll := ctxpoll.New(ctx, 1<<12)
+	return clearance(ctxpoll.New(ctx, 1<<12).Add, at, sides, start)
+}
+
+// ClearanceWithin is Clearance that counts on work, and returns its error where it runs out.
+func ClearanceWithin(work *proofbound.WorkBudget, at [][2]float64, sides [][2]int, start float64) (float64, error) {
+	if err := work.Reserve(uint64(len(at) + 3*len(sides))); err != nil {
+		return 0, err
+	}
+	if err := work.SpendWork(uint64(2 * (len(at) + len(sides)))); err != nil { // the passes that copy
+		return 0, err
+	}
+	return clearance(func(n int) error { return work.SpendWork(uint64(n)) }, at, sides, start)
+}
+
+// clearance is Clearance, which charges its passes and comparisons before they run.
+func clearance(charge func(int) error, at [][2]float64, sides [][2]int, start float64) (float64, error) {
 	best, size := start, 0.0
 	next := make([]int, len(at))
 	for i := range next {
 		next[i] = -1
 	}
 	for _, s := range sides {
-		if err := poll.Add(1); err != nil {
+		if err := charge(1); err != nil {
 			return 0, err
 		}
 		a, b := at[s[0]], at[s[1]]
@@ -106,7 +122,7 @@ func Clearance(ctx context.Context, at [][2]float64, sides [][2]int, start float
 		}
 		o, area, off, j := at[i], 0.0, 0.0, i
 		for next[j] >= 0 {
-			if err := poll.Add(1); err != nil {
+			if err := charge(1); err != nil {
 				return 0, err
 			}
 			k := next[j]
@@ -126,18 +142,23 @@ func Clearance(ctx context.Context, at [][2]float64, sides [][2]int, start float
 	}
 	low := func(s [2]int) float64 { return min(at[s[0]][0], at[s[1]][0]) }
 	order := slices.Clone(sides)
-	slices.SortFunc(order, func(a, b [2]int) int { return cmp.Compare(low(a), low(b)) })
+	compares := &proofbound.WorkBudget{StepFn: func() error { return charge(1) }}
+	if err := proofbound.SortWithin(compares, order, func(a, b [2]int) int { return cmp.Compare(low(a), low(b)) }); err != nil {
+		return 0, err
+	}
 	corners := make([]int, len(sides))
 	for i, s := range sides {
 		corners[i] = s[0]
 	}
-	slices.SortFunc(corners, func(a, b int) int { return cmp.Or(cmp.Compare(at[a][0], at[b][0]), a-b) })
+	if err := proofbound.SortWithin(compares, corners, func(a, b int) int { return cmp.Or(cmp.Compare(at[a][0], at[b][0]), a-b) }); err != nil {
+		return 0, err
+	}
 	pad := 0x1p-50 * (size + best) // what the floats of the filters below may lose
 	var open [][2]int              // sides that may still lie within best of a corner to come
 	from, compared := 0, 0
 	spend := func() (bool, error) {
 		compared += len(open)
-		return compared <= maxCompared, poll.Add(len(open))
+		return compared <= maxCompared, charge(len(open))
 	}
 	for _, c := range corners {
 		p := at[c]

@@ -115,7 +115,7 @@ func CertifyLoftCapSourceOrder(ctx context.Context, budget *proofbound.WorkBudge
 				return no, false, err
 			}
 		} else {
-			raw, readErr := prismcells.ProfilesContext(ctx, scene.Profiles)
+			raw, readErr := prismcells.ArrangeScene(ctx, scene)
 			if readErr != nil {
 				return no, false, readErr
 			}

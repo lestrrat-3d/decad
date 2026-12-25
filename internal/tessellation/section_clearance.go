@@ -38,8 +38,14 @@ func SectionLoopClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 			return LoopClearanceFailure{}, false, err
 		}
 	}
+	work := proofbound.CarriedWork(ctx)
 	for i := range loopIdx {
 		for j := i + 1; j < len(loopIdx); j++ {
+			if work != nil {
+				if err := work.Step(); err != nil {
+					return LoopClearanceFailure{}, false, err
+				}
+			}
 			chordGate := loopSag[i] + loopSag[j]
 			gate := chordGate + floor
 			// The extra floor covers rounding in the projected chord point
@@ -137,10 +143,16 @@ func (box sectionLoopBox) cannotStraddle(a, b SectionPoint) bool {
 // boxes. Rounding in the orientation tests can report nearly collinear
 // chords as crossing, in which case the caller runs the full distance walk.
 func loopChordsCross(ctx context.Context, pts []SectionPoint, a, b []int, bBox sectionLoopBox) (bool, error) {
-	budget := proofbound.NewWorkBudget(ctx)
+	budget, carried := pairBudget(ctx)
 	for i, idx := range a {
 		a0, a1 := pts[idx], pts[a[(i+1)%len(a)]]
 		if bBox.cannotStraddle(a0, a1) {
+			if carried { // it counts the pairs that are read, and this one side
+				if err := budget.Step(); err != nil {
+					return false, err
+				}
+				continue
+			}
 			// Charge every skipped pair, including the same cancellation polls.
 			if _, err := budget.StepN(uint64(len(b))); err != nil {
 				return false, err
@@ -273,6 +285,14 @@ func chordSpan(a, b SectionPoint) sectionLoopBox {
 	return sectionLoopBox{min(a.U, b.U), max(a.U, b.U), min(a.V, b.V), max(a.V, b.V)}
 }
 
+// pairBudget counts the pairs of two loops: on the budget ctx carries, or else on a fresh one.
+func pairBudget(ctx context.Context) (budget *proofbound.WorkBudget, carried bool) {
+	if work := proofbound.CarriedWork(ctx); work != nil {
+		return work, true
+	}
+	return proofbound.NewWorkBudget(ctx), false
+}
+
 // loopPolylineDistance is the minimum distance between two closed sample
 // polylines, charged to a fresh budget for each loop pair. A chord pair whose
 // boxes are more than reach apart is only tested for crossing. reach is at
@@ -285,7 +305,7 @@ func chordSpan(a, b SectionPoint) sectionLoopBox {
 // and boxing the runs has a budget of its own.
 func loopPolylineDistance(ctx context.Context, pts []SectionPoint, a, b []int, reach float64) (float64, error) {
 	best := math.Inf(1)
-	budget := proofbound.NewWorkBudget(ctx)
+	budget, _ := pairBudget(ctx)
 	var runs []sectionLoopBox
 	if len(a) >= minRunLoop && len(b) >= minRunLoop {
 		var err error

@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/cutshape"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/threadpart"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/verifyrun"
 	"github.com/lestrrat-3d/units"
@@ -29,11 +31,13 @@ type cutShape struct {
 	area  atomic.Pointer[float64]
 	// room is how far the corners of the own mesh may still move with its check sure to pass.
 	room float64
+	// threads is what the own mesh was built from, or nil for an image. A further thread builds it anew with one more wall.
+	threads *threadpart.Request
 }
 
 // call is the context that the parts of s put off run under for a caller with ctx.
 func (s *cutShape) call(ctx context.Context) context.Context {
-	return topo.WithAssumedChecks(cutshape.WithValuesOf(ctx, s.values))
+	return topo.WithAssumedChecks(proofbound.WithWork(cutshape.WithValuesOf(ctx, s.values), nil))
 }
 
 // operand is the shape an operation reads: the cut of a body that keeps one, and b itself otherwise. It never builds:
