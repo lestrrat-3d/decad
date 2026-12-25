@@ -822,7 +822,7 @@ on `T` with slope `sin φ`, and `dist(y_T, P) ≤ |y_T − y| ≤ h`. So
 where the piece exists: beside a chord the true face can stop short of the held facet, or run past it. So for a facet
 the planar record (tessellation §2) covers:
 
-- Only a facet clear of every chord's region (`meshbool.FacetChordClear`) reads the record's own bound for its slab.
+- Only a facet clear of every chord's region (`meshbool.ChordIndex`) reads the record's own bound for its slab.
   Any other facet keeps its face's bound.
 - A contact on a clear facet checks the rim it makes (`meshbool.trimClearRim`). The true rim lies within the rim bound
   of the held segment, so the box around the segment must stay farther from every chord than the chording's reach plus

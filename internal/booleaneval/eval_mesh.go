@@ -297,12 +297,13 @@ func planarVertexBounds(m *topo.Mesh, boxes [][2]r3.Vec, rec *topo.PlanarRecord)
 		}
 	}
 	beta := make([]float64, len(m.Vertices))
+	chords := faceChords{rec: rec}
 	for t, tri := range m.Triangles {
 		f := m.Source[t]
 		full := m.FaceBound[f]
 		own := min(rec.Own[t], full)
 		onArc := curved[tri[0]] || curved[tri[1]] || curved[tri[2]]
-		if !onArc && !meshbool.FacetChordClear(m.Vertices, tri, boxes[t], rec.Chords[f], rec.Reach[f]) {
+		if !onArc && !chords.of(f).Clear(m.Vertices, tri, boxes[t]) {
 			own = full
 		}
 		for _, v := range tri {
@@ -316,6 +317,24 @@ func planarVertexBounds(m *topo.Mesh, boxes [][2]r3.Vec, rec *topo.PlanarRecord)
 	return beta
 }
 
+// faceChords indexes the chords of each planar face the first time a facet of it asks.
+type faceChords struct {
+	rec     *topo.PlanarRecord
+	indexes map[*topo.Face]*meshbool.ChordIndex
+}
+
+func (c *faceChords) of(f *topo.Face) *meshbool.ChordIndex {
+	x, ok := c.indexes[f]
+	if !ok {
+		if c.indexes == nil {
+			c.indexes = map[*topo.Face]*meshbool.ChordIndex{}
+		}
+		x = meshbool.NewChordIndex(c.rec.Chords[f], c.rec.Reach[f])
+		c.indexes[f] = x
+	}
+	return x
+}
+
 // setPlanarBounds attaches rec to bm and lowers every facet that is clear of
 // its face's chords to its planar bound. A facet a chord's region can reach
 // keeps its full bound, slab included: the true face can stop short of a rim
@@ -325,12 +344,13 @@ func setPlanarBounds(bm *meshbool.BoolMesh, m *topo.Mesh, rec *topo.PlanarRecord
 	bm.PlanarOwn = rec.Own
 	bm.PlanarChords = make([][][2]r3.Vec, n)
 	bm.PlanarReach, bm.PlanarFull = make([]float64, n), make([]float64, n)
+	chords := faceChords{rec: rec}
 	for t := range n {
 		f := m.Source[t]
 		bm.PlanarChords[t] = rec.Chords[f]
 		bm.PlanarReach[t] = rec.Reach[f]
 		bm.PlanarFull[t] = m.FaceBound[f]
-		if rec.Own[t] < bm.FacetBound[t] && meshbool.FacetChordClear(m.Vertices, m.Triangles[t], bm.Boxes[t], rec.Chords[f], rec.Reach[f]) {
+		if rec.Own[t] < bm.FacetBound[t] && chords.of(f).Clear(m.Vertices, m.Triangles[t], bm.Boxes[t]) {
 			bm.FacetBound[t] = rec.Own[t]
 			bm.SlabBound[t] = min(bm.SlabBound[t], rec.Own[t])
 		}

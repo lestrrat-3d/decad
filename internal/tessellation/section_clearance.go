@@ -3,6 +3,7 @@ package tessellation
 import (
 	"context"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -214,17 +215,64 @@ func SectionWalkClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 	return WalkClearanceFailure{}, false, nil
 }
 
+// chordRun is the number of consecutive chords loopPolylineDistance boxes
+// together, and minRunLoop the least loop for which it does.
+const (
+	chordRun   = 16
+	minRunLoop = 2 * chordRun
+)
+
+// chordRunBoxes returns the box of each run of chordRun chords of loop b. It is
+// nil when a point of either loop is outside the range cannotStraddle covers.
+func chordRunBoxes(pts []SectionPoint, a, b []int) []sectionLoopBox {
+	if sectionLoopBoxes(pts, [][]int{a}) == nil {
+		return nil
+	}
+	runs := make([][]int, 0, len(b)/chordRun+1)
+	for from := 0; from < len(b); from += chordRun {
+		to := from + chordRun
+		if to < len(b) {
+			runs = append(runs, b[from:to+1])
+			continue
+		}
+		runs = append(runs, append(slices.Clone(b[from:]), b[0]))
+	}
+	return sectionLoopBoxes(pts, runs)
+}
+
+func chordSpan(a, b SectionPoint) sectionLoopBox {
+	return sectionLoopBox{min(a.U, b.U), max(a.U, b.U), min(a.V, b.V), max(a.V, b.V)}
+}
+
 // loopPolylineDistance is the minimum distance between two closed sample
 // polylines, charged to a fresh budget for each loop pair. A chord pair whose
 // boxes are more than reach apart is only tested for crossing. reach is at
 // least the caller's gate: a result at or below that gate is the true minimum,
 // and a result above the caller's gate may exceed the true minimum.
+//
+// It passes over a run of b's chords at once where the run's box answers for each
+// of them: it lies more than reach from the chord of a, and no two points in it
+// lie on opposite sides of that chord. The budget is charged for each chord passed.
 func loopPolylineDistance(ctx context.Context, pts []SectionPoint, a, b []int, reach float64) (float64, error) {
 	best := math.Inf(1)
 	budget := proofbound.NewWorkBudget(ctx)
+	var runs []sectionLoopBox
+	if len(a) >= minRunLoop && len(b) >= minRunLoop {
+		runs = chordRunBoxes(pts, a, b)
+	}
 	for i := range a {
 		a0, a1 := pts[a[i]], pts[a[(i+1)%len(a)]]
-		for j := range b {
+		for j := 0; j < len(b); j++ {
+			if j%chordRun == 0 && runs != nil {
+				if run := runs[j/chordRun]; run.separated(chordSpan(a0, a1), reach) && run.cannotStraddle(a0, a1) {
+					n := min(chordRun, len(b)-j)
+					if _, err := budget.StepN(uint64(n)); err != nil {
+						return 0, err
+					}
+					j += n - 1
+					continue
+				}
+			}
 			if err := budget.Step(); err != nil {
 				return 0, err
 			}
