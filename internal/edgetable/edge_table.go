@@ -88,10 +88,20 @@ func pack(a, b int) (uint64, bool) {
 // final shift is reversible: seed and the constant are odd. One multiplication
 // alone keeps equal steps between keys equal, and for some seeds such keys pile
 // up, so the high half is folded into the low one before a second one.
-func (t *Table) slot(key uint64) uint64 {
-	k := (key - 1) * t.seed
-	return ((k ^ k>>32) * 0x9E3779B97F4A7C15) >> t.shift
+func (h hasher) slot(key uint64) uint64 {
+	k := (key - 1) * h.seed
+	return ((k ^ k>>32) * 0x9E3779B97F4A7C15) >> h.shift
 }
+
+// hasher is what slot reads of a table.
+type hasher struct {
+	seed  uint64
+	shift uint
+}
+
+func (t *Table) hasher() hasher { return hasher{seed: t.seed, shift: t.shift} }
+
+func (t *Table) slot(key uint64) uint64 { return t.hasher().slot(key) }
 
 // Len returns the number of distinct edges stored.
 func (t *Table) Len() int {

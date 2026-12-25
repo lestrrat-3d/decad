@@ -48,11 +48,7 @@ func FlipNeedles(ctx context.Context, verts []proof.Xpt, tris [][3]int, src []in
 // the caller; it only reads held.
 func flipNeedlesHeld(ctx context.Context, verts []proof.Xpt, held []r3.Vec, tris [][3]int, src []int, bounds []float64) (int, error) {
 	edges := edgetable.New(3 * len(tris))
-	for t, tri := range tris {
-		for k := range 3 {
-			edges.Set(tri[k], tri[(k+1)%3], t)
-		}
-	}
+	edges.SetFacets(tris, 0)
 	flips := 0
 	for range needlePasses {
 		changed := false

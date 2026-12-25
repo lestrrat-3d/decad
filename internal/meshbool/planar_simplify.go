@@ -84,9 +84,9 @@ func simplifyPlanarFaces(ctx context.Context, budget *proofbound.WorkBudget, in 
 			if err := ctx.Err(); err != nil {
 				return in, false, err
 			}
+			owner.SetFacets(in.Tris[f:min(f+256, len(in.Tris))], f)
 		}
 		for k := range 3 {
-			owner.Set(tri[k], tri[(k+1)%3], f)
 			incident[tri[k]] = append(incident[tri[k]], f)
 		}
 	}

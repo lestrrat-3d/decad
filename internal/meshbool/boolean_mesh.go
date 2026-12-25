@@ -915,14 +915,12 @@ func FacetAdjacencyContext(ctx context.Context, tris [][3]int) ([][]int, error) 
 		return nil, err
 	}
 	owner := edgetable.New(3 * len(tris))
-	for i, tri := range tris {
+	for i := range tris {
 		if i%256 == 0 {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-		}
-		for k := range 3 {
-			owner.Set(tri[k], tri[(k+1)%3], i)
+			owner.SetFacets(tris[i:min(i+256, len(tris))], i)
 		}
 	}
 	return facetAdjacencyFromOwner(ctx, tris, owner)
@@ -937,6 +935,7 @@ func facetAdjacencyFromOwner(ctx context.Context, tris [][3]int, owner *edgetabl
 	}
 	adj := make([][]int, len(tris))
 	var neighbors []int
+	edges := owner.View()
 	for i, tri := range tris {
 		if i%256 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -944,7 +943,7 @@ func facetAdjacencyFromOwner(ctx context.Context, tris [][3]int, owner *edgetabl
 			}
 		}
 		for k := range 3 {
-			if twin, ok := owner.Get(tri[(k+1)%3], tri[k]); ok && twin != i {
+			if twin, ok := edges.Get(tri[(k+1)%3], tri[k]); ok && twin != i {
 				if adj[i] == nil {
 					if neighbors == nil {
 						if err := ctx.Err(); err != nil {

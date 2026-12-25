@@ -1367,6 +1367,9 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   It does not remove every slow input, and there is no bound on the slots a
   call visits. One multiplication alone is not enough: an ordinary mesh has
   many edges in equal steps, and some numbers then pile them up.
+  A loop over a mesh fills a table with `SetFacets`, one block of up to 256
+  facets after each cancellation check, and reads it through a `View`. Both keep
+  the table's fields in locals, which `Set` and `Get` read again for every edge.
   For the same answers of the context, the results, errors, cancellation checks
   and charged steps are the same in every run, because a table has no iteration
   and no caller checks or charges for the slots a call visits. Only the time
