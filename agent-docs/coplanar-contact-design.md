@@ -1564,9 +1564,10 @@ the axis is inside the section. Both tests read the section exactly.
 - A line clears the disk when its exact distance from the origin exceeds the radius. An arc or circle is read over
   its whole carrier circle between the squared radii of its two ends, so a recorded end off the circle by rounding is
   covered; the circle clears the disk when the origin is farther from it than the radius on either side.
-- The axis is inside when the loop's winding number about it is not zero. Each line and arc contributes its chord's
-  angle, one atan2 of exactly computed values; a counter-clockwise arc that keeps the origin between itself and its
-  chord adds a full turn. The winding number is an integer, so a float sum whose error is far below π decides it.
+- The axis is inside when the loop's winding number about it is not zero. The chords of the lines and arcs, with a
+  chord over a junction whose two recorded ends differ, form a closed polygon, whose winding number is the signed count
+  of its crossings of one ray from the axis. A counter-clockwise arc that keeps the origin between itself and its
+  chord adds a full turn. Every sign is exact, and a chord through the axis decides nothing.
   A single whole circle compares the squared distance of its centre with its squared radius.
 
 When a wall comes within rounding of the band circle, as a fillet tangent to a collar does, the route gives up
@@ -1661,6 +1662,6 @@ not turned, and stay there.
 | `TestPlateSectionOfBallIsExact` | a ball of radius 15 centred 8 above a plate's top, whose sides touch the ball above that level; Intersect in both orders and the ball less the plate | two faces, the cap's volume `πh²(3R − h)/3` or the rest of the ball within a bound under 1e-6 mm³, a mesh at 0.01 mm, `Verify` Sound |
 | `TestBallLessBarThroughItsCentreIsExact` | a ball revolved about Z less a bar of radius 5 along X through its centre | two faces, the volume `4π/3·(R² − r²)^(3/2)` within a bound under 1e-6 mm³, a mesh at 0.01 mm, `Verify` Sound |
 | `TestBallOnRoundedPlaneKeepsItsRoute` | a unit ball revolved in a plane along (1, 1, 0), whose stored axis is unit to rounding only, less a bar along X through its centre | the ball is not restated: the volume bound stays above 1e-6 mm³ and holds the true volume |
-| `TestPlateWithHolesSectionOfBallIsExact` | the same plate with four through holes clear of the ball, and with one of them under it | with the holes clear, two faces, the cap's volume within a bound under 1e-6 mm³ and `Verify` Sound; with a hole under the ball, a volume below the cap's by more than 20 mm³ |
+| `TestPlateWithHolesSectionOfBallIsExact` | the same plate with four through holes clear of the ball, and with one of them under it | with the holes clear, one of them square, two faces, the cap's volume within a bound under 1e-6 mm³ and `Verify` Sound; with a hole under the ball, a volume below the cap's by more than 20 mm³; with a square hole around the ball's part in the plate, an error and no body |
 | `TestAxialPrismNamesSourceSegments` | a mapped four-sided prism, its normal along the axis and against it, its section turned by quarters | each mapped segment is the image of the source segment it names |
 | `TestSeatClearanceAndWinding` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; which carriers come strictly inside; winding inside and outside; walls facing out or in |

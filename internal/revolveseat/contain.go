@@ -1,7 +1,6 @@
 package revolveseat
 
 import (
-	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -87,43 +86,71 @@ func farApart(m, rho2, y *big.Rat) bool {
 	return new(big.Rat).Mul(m, m).Cmp(rhs) > 0
 }
 
-// insideLoop decides the loop's winding number about the origin, given that every carrier clears the origin.
-// The winding number is an integer, so a float sum of the swept angles decides it once its error is far below π:
-// each term is one atan2 of exactly computed values rounded once, within a few units in the last place, and a loop
-// this route admits has at most maxSegments terms. decided is false when a term has no stated angle.
+// insideLoop decides the loop's winding number about the origin exactly, given that every carrier clears the origin.
+// The chords of the loop, and a chord over each junction whose two ends differ, form a closed polygon. Its winding
+// number is the signed count of its crossings of the ray from the origin along +u, where a chord counts when just one
+// of its ends lies at v >= 0. An arc that keeps the origin between itself and its chord adds a full turn. decided is
+// false when a chord passes through the origin, or a whole circle is one segment of several.
 func insideLoop(ks []carrier) (turns int, decided bool) {
 	if len(ks) == 1 && ks[0].circle {
 		return max(0, ks[0].rMin2.Cmp(ks[0].c.norm2())), true // one turn when the centre lies inside
 	}
-	sum := 0.0
-	for _, k := range ks {
+	for i, k := range ks {
 		if k.circle {
 			return 0, false
 		}
 		// An arc's a and b are in counter-clockwise order whichever way the loop walks it.
-		a, b := k.a, k.b
-		cross, dot := a.cross(b), a.dot(b)
-		if cross.Sign() == 0 && dot.Sign() <= 0 {
+		n, ok := crossing(k.a, k.b)
+		if !ok {
 			return 0, false
 		}
-		y, _ := cross.Float64()
-		x, _ := dot.Float64()
-		angle := math.Atan2(y, x)
 		// A counter-clockwise arc lies right of its chord; the origin inside the carrier and right of the chord
 		// lies between them, so the arc sweeps one more turn than the chord.
-		if k.arc && k.c.norm2().Cmp(k.rMin2) < 0 && b.sub(a).cross(point{u: new(big.Rat).Neg(a.u), v: new(big.Rat).Neg(a.v)}).Sign() < 0 {
-			angle += 2 * math.Pi
+		if k.arc && k.c.norm2().Cmp(k.rMin2) < 0 && k.a.cross(k.b).Sign() < 0 {
+			n++
 		}
 		if k.arc && !k.ccw {
-			angle = -angle
+			n = -n
 		}
-		sum += angle
+		gap, ok := crossing(k.walkEnd(), ks[(i+1)%len(ks)].walkStart())
+		if !ok {
+			return 0, false
+		}
+		turns += n + gap
 	}
-	n := math.Round(sum / (2 * math.Pi))
-	if math.Abs(sum-2*math.Pi*n) > 0.5 {
+	return turns, true
+}
+
+// walkStart and walkEnd are the carrier's ends in the order the loop walks it.
+func (k carrier) walkStart() point {
+	if k.arc && !k.ccw {
+		return k.b
+	}
+	return k.a
+}
+
+func (k carrier) walkEnd() point {
+	if k.arc && !k.ccw {
+		return k.a
+	}
+	return k.b
+}
+
+// crossing is the signed crossing of the ray from the origin along +u by the segment from a to b, one when it passes
+// from v < 0 to v >= 0 and minus one the other way. It reports false when the segment holds the origin.
+func crossing(a, b point) (int, bool) {
+	side := a.cross(b).Sign()
+	if side == 0 && a.dot(b).Sign() <= 0 {
 		return 0, false
 	}
-	return int(n), true
+	up, down := a.v.Sign() < 0 && b.v.Sign() >= 0, b.v.Sign() < 0 && a.v.Sign() >= 0
+	switch {
+	case up && side > 0:
+		return 1, true
+	case down && side < 0:
+		return -1, true
+	}
+	return 0, true
 }
 
 // exits reports that the prism's outward normal points away from the axis wherever the carrier comes within band,
