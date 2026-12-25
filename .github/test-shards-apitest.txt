@@ -3771,7 +3771,7 @@
 15	0.08	TestBlendDisplacedOutlineWallNormal
 12	1.82	TestSetbackNearVertex
 15	13.37	TestMovedUnionKeepsTheTighterBound
-15	3.53	TestMovedUnionOfPointTouchKeepsTheTighterBound
+15	3.53	TestMovedUnionOfPointTouchReachesTheTrueCorners
 15	0.65	TestDisplacedWallNormal
 15	0.14	TestBlendJoinedCylindersNeedsEveryArc
 15	1.01	TestTurnedFlushCut

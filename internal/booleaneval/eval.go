@@ -526,7 +526,6 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// shifted retry, a fixed shifted tool, a bounded replay, or a mesher that stands a moved copy in for an operand.
 	carryRim := replay == nil && fixed == nil && !hasShifts && !movesOperand(meshes)
 	groups := make([]facetedrecord.Group, 0, totalFaces)
-	stated := make([]facetedrecord.Group, 0, totalFaces) // groups, with a moved operand's at their unmoved place
 	var sourceID map[*topo.Face]int
 	var fixedSourceID *topo.FaceBoundTable
 	if replay != nil {
@@ -683,7 +682,6 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			}
 			group = fixed.groups[ordinal]
 		}
-		stated = append(stated, group)
 		if hasShifts && i >= targetFaces {
 			// A moved piece's true faces lie on its tags translated by the
 			// shift, never on the unmoved tags.
@@ -1014,9 +1012,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		if !hasShifts {
 			loadCoilWalls(bmB, b, grooves, name)
 		}
-		if coneMove == nil && !(earlier.Distance > 0) && slices.ContainsFunc(stated, isTorus) {
-			bmA.StatedSurfaceOf, _ = trueSurfaces(nil, nil, stated[:targetFaces], srcA, 0)
-			bmB.StatedSurfaceOf, _ = trueSurfaces(nil, nil, stated[targetFaces:], srcB, targetFaces)
+		if coneMove == nil && !hasShifts && slices.ContainsFunc(groups, isTorus) {
+			bmA.StatedSurfaceOf, _ = trueSurfaces(nil, nil, groups[:targetFaces], srcA, 0)
+			bmB.StatedSurfaceOf, _ = trueSurfaces(nil, nil, groups[targetFaces:], srcB, targetFaces)
 		}
 	}
 	// The rim's corners read the same planes and bounds in every attempt (faceted-vertex-bounds-design §3.2.1), so a replay

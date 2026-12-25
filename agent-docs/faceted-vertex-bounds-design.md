@@ -251,8 +251,10 @@ end of its crease on the true end face is dropped (`pastEnd`).
 point the corner can be, so the corner needs no single place (`restsOn`). The crease is the circle in which an exact plane
 and an exact cylinder meet square to one another, and the other surface is an exact torus whose tube has that circle:
 its radius is the tube's, its plane holds the torus's axis, and its center lies on the torus's own circle
-(`circleOfTube`, decided exactly). An operand the gap tolerance moved is read at its unmoved place, where the stated solid
-has it (`BoolMesh.StatedSurfaceOf`), with bounds that hold the move.
+(`circleOfTube`, decided exactly). An attempt that moves an operand takes no such corner
+(`BoolMesh.StatedSurfaceOf` is nil there). The solid it states has the crease off the other's surface, and the two then
+meet at single points, however short the move: a circle moved in its own plane meets its old place in two points only,
+which can lie its radius away from the held corner.
 
 *Proof.* Let `w` be the largest `β` of the held crease edge's ends, `d` the largest `δ` of the torus's facets at `p`, and
 `ϱ` the lesser of the tube's radius and the radius of the torus's hole, so no part of the torus bends more than `1/ϱ`. The
