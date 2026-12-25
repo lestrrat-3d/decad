@@ -49,6 +49,9 @@ type operandSurfaces struct {
 	refused bool
 	// loose says that a patch it did read has a loose bound only, which the attempt left out of the facets' bounds.
 	loose bool
+	// whole says that the attempt read all the patches of an operand, and that they refuse. The pair's volume errors
+	// then keep no places (evaluate). It says so for this attempt's own read, never for what someone read before.
+	whole bool
 }
 
 // loosePatchesKey marks an attempt that takes loose patch bounds into the facets' bounds. An operation works on them
@@ -125,6 +128,7 @@ func readNearSurfaces(ctx context.Context, a, b *topo.Body, bmA, bmB *meshbool.B
 			patches, _, err = topo.SurfacePatchesOf(ctx, checks, near)
 		} else if patches, err = topo.SurfacePatches(ctx, checks); err != nil {
 			patches, _ = topo.StatedPatches(ctx, checks)
+			s.whole = true
 		}
 		if err != nil {
 			if ctx.Err() != nil {
