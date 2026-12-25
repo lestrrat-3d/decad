@@ -91,22 +91,21 @@ func clipOverlap(a, b *topo.Body) (ended, through float64, endedOK, throughOK bo
 	return ended, through, endedOK, throughOK
 }
 
-// throughBoxDiameter is meshbool.OverlapDiameter of the target and a prism tool
-// lengthened along its own axis until it passes the target's box at both
-// ends: the box overlap a through tool of the same section reads. target is
-// the target's chord share.
-func throughBoxDiameter(target meshbool.ChordOperand, a, b *topo.Body) (float64, bool) {
+// lengthenedTool is the chord share of a prism tool lengthened along its own
+// axis until it passes the target's box at both ends: the share a through tool
+// of the same section has that ends where the target's box does.
+func lengthenedTool(a, b *topo.Body) (meshbool.ChordOperand, bool) {
 	tool, ok := b.Payload.(prismrecord.Payload)
 	if !ok {
-		return 0, false
+		return meshbool.ChordOperand{}, false
 	}
 	lo, hi, ok := sectionBox(tool.Profile.Outer)
 	if !ok {
-		return 0, false
+		return meshbool.ChordOperand{}, false
 	}
 	inv, err := tool.Xform.Inverse()
 	if err != nil {
-		return 0, false
+		return meshbool.ChordOperand{}, false
 	}
 	o, u, v, n := tool.Frame.Origin(), tool.Frame.U(), tool.Frame.V(), tool.Frame.N()
 	z0, z1 := min(tool.Z0, tool.Z1), max(tool.Z0, tool.Z1)
@@ -120,7 +119,7 @@ func throughBoxDiameter(target meshbool.ChordOperand, a, b *topo.Body) (float64,
 		world.add(tool.Xform.Apply(o.Add(u.Scale(c.X)).Add(v.Scale(c.Y)).Add(n.Scale(c.Z))))
 	}
 	pad := booloperand.Extent(b).Hi.Sub(b.Bounds.Max)
-	return meshbool.OverlapDiameter(target, meshbool.ChordOperand{Lo: world.lo.Sub(pad), Hi: world.hi.Add(pad)})
+	return meshbool.ChordOperand{Lo: world.lo.Sub(pad), Hi: world.hi.Add(pad)}, true
 }
 
 // boxCorner is corner i of the box lo-hi, i's three low bits choosing hi on X, Y and Z.

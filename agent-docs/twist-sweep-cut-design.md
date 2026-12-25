@@ -216,9 +216,9 @@ points' box is measured. Only there can the two boundaries meet, so a long
 straight tool crossing a long diagonal bar reads the short crossing rather
 than the boxes' common part along the bar. The smaller of the two readings is
 the overlap. A prism tool that ends inside the target, as a blind bore does,
-reads what the same tool passing through reads (`booleaneval.clipOverlap`,
-`throughBoxDiameter`): the clip leaves out the tool's levels, and the tool's
-box is lengthened along its axis past the target's box. A blind bore and a
+reads what the same tool lengthened until it passes the target's box reads (`booleaneval.clipOverlap`,
+`lengthenedTool`): the clip leaves out the tool's levels, and the tool's
+box, with it the pair's diameter, is that of the lengthened tool. A blind bore and a
 through bore of one section therefore chord the target alike, and the depth of
 a bore never makes the whole target finer. The overlap still serves a tool that
 is short across its own axis, such as a cross bore in a long bar. Held operands, the pair tolerance and the chain gate read the
