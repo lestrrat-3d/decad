@@ -171,8 +171,10 @@ func (bm *BoolMesh) diagonal() float64 {
 
 // rimPoints groups the segments' ends by point, in key order.
 func rimPoints(segs []rimSegment, settled map[string]float64) []rimPoint {
-	index := map[string]int{}
-	var points []rimPoint
+	// The segments of closed rims have as many points as segments, and two of them meet at each point.
+	index := make(map[string]int, len(segs))
+	points := make([]rimPoint, 0, len(segs))
+	pairs := make([]int, 2*len(segs))
 	for s, seg := range segs {
 		for e, key := range seg.key {
 			if _, ok := settled[key]; ok {
@@ -182,7 +184,11 @@ func rimPoints(segs []rimSegment, settled map[string]float64) []rimPoint {
 			if !ok {
 				k = len(points)
 				index[key] = k
-				points = append(points, rimPoint{key: key, at: seg.p[e].Vec()})
+				point := rimPoint{key: key, at: seg.p[e].Vec()}
+				if len(pairs) > 0 {
+					point.segs, pairs = pairs[:0:2], pairs[2:]
+				}
+				points = append(points, point)
 			}
 			points[k].segs = append(points[k].segs, s)
 			points[k].rim = max(points[k].rim, seg.rim)

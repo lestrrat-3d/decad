@@ -1326,6 +1326,9 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   defer canonical 2D rationals until a reader requires them; exact homogeneous
   coordinates decide predicates and correctly rounded float caches decide
   conservative filters. `materializeXP2` owns their cache state and lifetime.
+- **Allocate the kept pieces once.** `meshBooleanStats` makes room for the
+  facets of both operands plus two pieces per rim point. That is only a size
+  hint: a Boolean that keeps more still grows the list.
 - **Intern cut vertices by exact identity.** A cutter vertex is its two
   projected coordinates, compared as their `RatString` texts are, and a
   segment endpoint whose homogeneous integers equal an interned one's is that

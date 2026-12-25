@@ -53,6 +53,16 @@ func pairCuts(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf fu
 	return pairCutsForOperation(ctx, ma, mb, memo, keyOf, OpCut)
 }
 
+// roomForSegments returns segs with room for four when it is empty. Most cut
+// facets hold three segments or more, and a list that starts at one is copied twice to
+// reach three.
+func roomForSegments(segs []Xseg) []Xseg {
+	if segs == nil {
+		return make([]Xseg, 0, 4)
+	}
+	return segs
+}
+
 func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyOf func(proof.Xpt) string,
 	op OperationKind) (pairCutsResult, error) {
 	// Exact contacts, per facet of each operand. Facet boxes prune the pairs.
@@ -205,12 +215,12 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		raiseRim(rims, segment.key[0], rim)
 		raiseRim(rims, segment.key[1], rim)
 		segments = append(segments, segment)
-		cutsA[i] = append(cutsA[i], Xseg{
+		cutsA[i] = append(roomForSegments(cutsA[i]), Xseg{
 			A: c.P0, B: c.P1,
 			AOnEdge: c.P0OnA, BOnEdge: c.P1OnA,
 			Partner: tb,
 		})
-		cutsB[j] = append(cutsB[j], Xseg{
+		cutsB[j] = append(roomForSegments(cutsB[j]), Xseg{
 			A: c.P0, B: c.P1,
 			AOnEdge: c.P0OnB, BOnEdge: c.P1OnB,
 			Partner: ta,
