@@ -2,6 +2,7 @@ package topo
 
 import (
 	"context"
+	"errors"
 	"math"
 	"slices"
 
@@ -18,6 +19,21 @@ type SurfacePatch struct {
 	// work on. A check with such a patch refuses as one without a bound does, and still states its patches.
 	Loose bool
 }
+
+// ErrLoosePatch is the refusal of a read under WithoutLoose that met a loose patch.
+var ErrLoosePatch = errors.New("a surface patch has a loose bound only")
+
+type withoutLooseKey struct{}
+
+// WithoutLoose is ctx for a reader of SurfacePatchesOf that drops every patch it asked for once one of them is loose. A
+// read may then end at the first loose patch, with ErrLoosePatch and no patches. A read of a whole check is never cut
+// short: its answer is kept, and other readers state the loose bounds.
+func WithoutLoose(ctx context.Context) context.Context {
+	return context.WithValue(ctx, withoutLooseKey{}, true)
+}
+
+// RefusesLoose reports whether ctx comes from WithoutLoose.
+func RefusesLoose(ctx context.Context) bool { return ctx.Value(withoutLooseKey{}) != nil }
 
 // NewSurfaceCheck returns a check whose answer is also a value: the patches read gives (SurfacePatches). It refuses where
 // read finds no bound. edges lists where the patches lie, known without a read: their Bound says nothing. read answers in

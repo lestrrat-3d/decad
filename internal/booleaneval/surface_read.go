@@ -3,6 +3,7 @@ package booleaneval
 import (
 	"cmp"
 	"context"
+	"errors"
 	"math"
 	"slices"
 
@@ -125,7 +126,11 @@ func readNearSurfaces(ctx context.Context, a, b *topo.Body, bmA, bmB *meshbool.B
 					s.left = append(s.left, e)
 				}
 			}
-			patches, _, err = topo.SurfacePatchesOf(ctx, checks, near)
+			read := ctx
+			if ctx.Value(loosePatchesKey{}) == nil {
+				read = topo.WithoutLoose(ctx)
+			}
+			patches, _, err = topo.SurfacePatchesOf(read, checks, near)
 		} else if patches, err = topo.SurfacePatches(ctx, checks); err != nil {
 			patches, _ = topo.StatedPatches(ctx, checks)
 			s.whole = true
@@ -136,6 +141,12 @@ func readNearSurfaces(ctx context.Context, a, b *topo.Body, bmA, bmB *meshbool.B
 			}
 			// Without a bound the body is unproven, and the result says so. A loose bound is left out as well, and the
 			// result says that too, unless this attempt is the one that proves a result empty.
+			// A read that ended at a loose patch has not looked at the others, of which one may have no bound. Only an empty
+			// result makes a difference between the two, and that one is decided again with the loose bounds taken in.
+			if errors.Is(err, topo.ErrLoosePatch) {
+				s.loose = true
+				continue
+			}
 			if patches == nil {
 				s.refused = true
 				continue

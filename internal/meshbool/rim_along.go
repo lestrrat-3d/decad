@@ -19,12 +19,14 @@ import (
 
 const (
 	maxAlongEdges = 4096
-	// maxAlongWork bounds the work newAlongRead does to follow the creases of one operation, and maxCreaseWork the work
-	// creaseBound does for one edge. Past either there is no bound, as where no window gives one. Neither draws on the
-	// budget of the pass that built the operands: a build is not refused over a bound that nobody may read. Each edge
-	// counts alone, so the answer does not depend on how many workers share the edges or on which edges are asked for.
+	// maxAlongWork bounds the work newAlongRead does to follow the creases of one operation, maxReadWork the work
+	// creaseBound does for all its edges together, and maxCreaseWork the work it does for one of them (creaseShare). Past
+	// any of them there is no bound, as where no window gives one. None draws on the budget of the pass that built the
+	// operands: a build is not refused over a bound that nobody may read. Each edge has a share of its own, so the answer
+	// does not depend on how many workers share the edges or on which edges are asked for.
 	maxAlongWork  = 1 << 28
-	maxCreaseWork = 1 << 28
+	maxReadWork   = 1 << 30
+	maxCreaseWork = 1 << 24
 	// wholeWork is what building one facet of an operand again counts for.
 	wholeWork = 64
 )
@@ -90,6 +92,9 @@ type AlongRead struct {
 	edges  []creaseAsk
 	bounds []SurfacePatch // of the edges read so far
 	known  []bool
+	// refused names the edges a read found no bound for. It would find none again, so a later one that wants such an edge
+	// answers at once.
+	refused []bool
 	// Open says that an edge could not be followed, so there is no answer, and edges lacks some.
 	Open bool
 }
@@ -268,19 +273,29 @@ type SurfacePatch = topo.SurfacePatch
 // Patches bounds how far apart the held and the true boundary lie near the edges. It reports false where it finds no bound.
 // Each edge is read once: the window is the whole stretch, so the answer does not depend on the corner that led to it. own
 // holds the operands' own patches, which raise their bounds near them: the operation may not have read them. want names
-// the edges to read, all where it is nil: the bounds of the others stay unset until a later call reads them. Calls must not
-// overlap.
+// the edges to read, all where it is nil: the bounds of the others stay unset until a later call reads them. Under
+// topo.WithoutLoose a read of some edges ends at the first loose bound, with topo.ErrLoosePatch. Calls must not overlap.
 func (r *AlongRead) Patches(ctx context.Context, own [2][]SurfacePatch, want []bool) ([]SurfacePatch, bool, error) {
 	if r.Open {
 		return nil, false, ctx.Err()
 	}
 	if r.known == nil {
-		r.known, r.bounds = make([]bool, len(r.edges)), make([]SurfacePatch, len(r.edges))
+		r.known, r.refused, r.bounds = make([]bool, len(r.edges)), make([]bool, len(r.edges)), make([]SurfacePatch, len(r.edges))
 	}
+	strict := want != nil && topo.RefusesLoose(ctx)
 	var asks []creaseAsk
 	var at []int
 	for i, e := range r.edges {
-		if !r.known[i] && (want == nil || want[i]) {
+		if want != nil && !want[i] {
+			continue
+		}
+		if r.refused[i] {
+			return nil, false, ctx.Err()
+		}
+		if strict && r.known[i] && r.bounds[i].Loose {
+			return nil, false, cmp.Or(ctx.Err(), topo.ErrLoosePatch)
+		}
+		if !r.known[i] {
 			e.many = len(r.edges) > maxCellEdges
 			asks, at = append(asks, e), append(at, i)
 		}
@@ -312,12 +327,25 @@ func (r *AlongRead) Patches(ctx context.Context, own [2][]SurfacePatch, want []b
 			raised[k] = &cornerMesh{ctx: ctx, bm: &high, charge: charge, op: r.op}
 		}
 	}
-	patches, ok := creaseBounds(ctx, pair, raised, slices.Concat(own[0], own[1]), asks, maxCreaseWork)
-	if err := ctx.Err(); err != nil || !ok {
-		return nil, false, err
+	patches, ok := creaseBounds(ctx, pair, raised, slices.Concat(own[0], own[1]), asks, creaseShare(len(r.edges)), strict)
+	if err := ctx.Err(); err != nil {
+		return nil, false, err // A canceled read says nothing about an edge.
 	}
+	loose := false
 	for i, p := range patches {
-		r.bounds[at[i]], r.known[at[i]] = p, true
+		switch {
+		case math.IsInf(p.Bound, 1):
+			r.refused[at[i]] = true
+		case p.Bound >= 0:
+			r.bounds[at[i]], r.known[at[i]] = p, true
+			loose = loose || p.Loose
+		}
+	}
+	if strict && loose {
+		return nil, false, topo.ErrLoosePatch
+	}
+	if !ok {
+		return nil, false, nil
 	}
 	return r.bounds, true, nil
 }
@@ -452,9 +480,15 @@ type creaseAsk struct {
 	memo map[*cornerMesh]float64
 }
 
+// creaseShare is the work each of an operation's edges may take: an equal part of maxReadWork, and no more than
+// maxCreaseWork. It depends on the number of all its edges, so the answer for one does not depend on which of them a
+// reader asks for, or in what order.
+func creaseShare(edges int) int { return min(maxCreaseWork, maxReadWork/max(1, edges)) }
+
 // creaseBounds is the creaseBound of each edge, or false where one has none. The edges do not depend on one another, so
-// workers share them. limit bounds the work each edge may take.
-func creaseBounds(ctx context.Context, pair, raised [2]*cornerMesh, patches []SurfacePatch, found []creaseAsk, limit int) ([]SurfacePatch, bool) {
+// workers share them. limit bounds the work each edge may take. An edge without a bound ends the read: its bound is +Inf,
+// and that of an edge nobody came to is negative. With strict a loose bound ends it as well.
+func creaseBounds(ctx context.Context, pair, raised [2]*cornerMesh, patches []SurfacePatch, found []creaseAsk, limit int, strict bool) ([]SurfacePatch, bool) {
 	workers, reserved := orderedwork.ReserveWorkers(min(8, len(found)))
 	if reserved != 0 {
 		defer orderedwork.ReleaseWorkers(reserved)
@@ -492,6 +526,9 @@ func creaseBounds(ctx context.Context, pair, raised [2]*cornerMesh, patches []Su
 	var next atomic.Int64
 	var failed atomic.Bool
 	out := make([]SurfacePatch, len(found))
+	for i := range out {
+		out[i].Bound = -1
+	}
 	run := func() {
 		var own [2][2]*cornerMesh
 		for i, meshes := range [2][2]*cornerMesh{pair, raised} {
@@ -540,6 +577,10 @@ func creaseBounds(ctx context.Context, pair, raised [2]*cornerMesh, patches []Su
 			}
 			out[i] = SurfacePatch{A: found[i].s[0], B: found[i].s[1], Radius: found[i].radius, Bound: e, Area: windowArea(by, found[i]), Loose: loose}
 			if math.IsInf(e, 1) || own[0][0].err != nil || own[0][1].err != nil || own[1][0].err != nil || own[1][1].err != nil {
+				out[i].Bound = math.Inf(1)
+				failed.Store(true)
+			}
+			if strict && loose {
 				failed.Store(true)
 			}
 		}
@@ -1079,7 +1120,14 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 		if len(a) == 0 || len(b) == 0 {
 			continue
 		}
+		// A move read from the faces' planes ends within the window when it is no longer than room. One against every normal
+		// also needs room for the operand's own bound around its end.
+		most := room
+		if mode[0] && !sides[0].common || mode[1] && !sides[1].common {
+			most = room / 2
+		}
 		far := 0.0
+	pairs:
 		for _, x := range a {
 			for _, y := range b {
 				if pair[0].spend(rimCornerWork + len(x.moves) + len(y.moves)); pair[0].err != nil {
@@ -1088,12 +1136,17 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 				if noFilm(pair, x.planes, y.planes) {
 					continue
 				}
-				far = max(far, shortestMove(x.moves, y.moves))
+				move, steps := shortestMoveSteps(x.moves, y.moves, most)
+				// The search reads both lists again at each step, and only then is it known how many it took.
+				if pair[0].spend(steps * (len(x.moves) + len(y.moves))); pair[0].err != nil {
+					return math.Inf(1)
+				}
+				if far = max(far, move); far > most {
+					break pairs // The longest one counts, and it does not end within the window.
+				}
 			}
 		}
-		// A move read from the faces' planes ends within the window when it is no longer than room. One against every normal
-		// also needs room for the operand's own bound around its end.
-		if need := map[bool]float64{true: 2, false: 1}[mode[0] && !sides[0].common || mode[1] && !sides[1].common]; need*far <= room {
+		if far <= most {
 			bound = min(bound, far)
 		}
 	}
@@ -1248,7 +1301,7 @@ func (m *cornerMesh) segPlanes(side *segSide, s [2]r3.Vec, reach float64, withou
 	for k, f := range side.planes {
 		asks[k] = surfaceMove{f.normal, 1}
 	}
-	out, ok := moveDirection(asks, asks)
+	out, _, ok := moveDirection(asks, asks, math.Inf(1))
 	if !ok {
 		return
 	}

@@ -385,24 +385,31 @@ func farthestMove(a, b [][]surfaceMove, most float64) float64 {
 
 // shortestMove bounds the length of the shortest move that does what a and b ask.
 func shortestMove(a, b []surfaceMove) float64 {
+	length, _ := shortestMoveSteps(a, b, math.Inf(1))
+	return length
+}
+
+// shortestMoveSteps is shortestMove with how many times it read the two lists, for a caller that charges for it. A caller
+// that has no use for a move longer than most may get +Inf for one.
+func shortestMoveSteps(a, b []surfaceMove, most float64) (float64, int) {
 	if len(a) == 1 && len(b) == 1 {
-		return pairMove(a[0], b[0])
+		return pairMove(a[0], b[0]), 1
 	}
-	u, ok := moveDirection(a, b)
+	u, steps, ok := moveDirection(a, b, most)
 	if !ok {
-		return math.Inf(1)
+		return math.Inf(1), steps
 	}
 	length := 0.0
 	for _, moves := range [2][]surfaceMove{a, b} {
 		for _, m := range moves {
 			along := m.normal.Dot(u) - cornerSlack
 			if along <= 0 {
-				return math.Inf(1)
+				return math.Inf(1), steps
 			}
 			length = max(length, proofbound.DivUpper(m.by, along))
 		}
 	}
-	return length
+	return length, steps
 }
 
 // pairMove is shortestMove for one plane each: straight along one normal where that also answers the other, or else to
@@ -425,21 +432,30 @@ func pairMove(a, b surfaceMove) float64 {
 
 // moveDirection looks for the direction of the shortest move that does what a and b ask: that of the point nearest the
 // origin in the hull of the vectors normal/by. shortestMove reads what the direction gives, so a poor one only costs
-// tightness.
-func moveDirection(a, b []surfaceMove) (r3.Vec, bool) {
-	largest := 0.0
+// tightness. steps is how many times it read the two lists. ok is false where it sees that every such move is longer than
+// most, or that there is none.
+func moveDirection(a, b []surfaceMove, most float64) (way r3.Vec, steps int, ok bool) {
+	largest, smallest := 0.0, math.Inf(1)
 	for _, moves := range [2][]surfaceMove{a, b} {
 		for _, m := range moves {
-			largest = max(largest, m.by)
+			largest, smallest = max(largest, m.by), min(smallest, m.by)
 		}
 	}
 	if !(largest > 0) {
-		return r3.Vec{}, false
+		return r3.Vec{}, 1, false
 	}
 	// A much shorter move only has to go the right way.
 	weigh := func(m surfaceMove) float64 { return largest / max(m.by, largest*0x1p-4) }
 	x := a[0].normal.Scale(weigh(a[0]))
+	// x is a mean of the vectors normal·weigh, so in any direction u one of them reaches no farther than |x| along u. The
+	// move along u that this one asks for is by/(normal·u) long, no less than by·weigh/|x|, and by·weigh is no less than
+	// shortest. The two margins cover the rounding of x and of this test.
+	shortest := min(largest, 0x1p4*smallest) * (1 - 0x1p-20)
 	for range maxGraphSteps {
+		steps++
+		if shortest > most*(x.Len()+0x1p-30) {
+			return r3.Vec{}, steps, false
+		}
 		var low r3.Vec
 		least := math.Inf(1)
 		for _, moves := range [2][]surfaceMove{a, b} {
@@ -456,7 +472,8 @@ func moveDirection(a, b []surfaceMove) (r3.Vec, bool) {
 		}
 		x = x.Sub(way.Scale(min(1, x.Dot(way)/way.Dot(way))))
 	}
-	return x.Normalize()
+	way, ok = x.Normalize()
+	return way, steps, ok
 }
 
 // surfaceBound bounds how far apart the boundary of the kept facets and the true boundary of the result lie, where the
