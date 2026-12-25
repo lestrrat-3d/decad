@@ -3,6 +3,7 @@ package prismrecord
 import (
 	"context"
 	"math"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
@@ -11,6 +12,59 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
+
+// FrameLift is the exact linear map L = B·[U V N] a payload lifts through
+// (massmoment.PrismRotation) and its stretch, read once for the many circles
+// of one frame and placement. Nothing writes to it after LiftMap returns.
+type FrameLift struct {
+	rotation [3][3]*big.Rat
+	stretch  float64
+	ok       bool
+}
+
+// LiftMap reads pp's FrameLift. It depends on the frame's axes and the
+// placement alone. A map that is not finite, or whose defect MapChargeOf
+// refuses, bounds no circle.
+func (pp Payload) LiftMap() FrameLift {
+	l, err := massmoment.PrismRotation(pp.Frame, pp.Xform)
+	if err != nil {
+		return FrameLift{}
+	}
+	charge, err := massmoment.MapChargeOf(l)
+	if err != nil {
+		return FrameLift{}
+	}
+	return FrameLift{rotation: l, stretch: charge.Stretch, ok: true}
+}
+
+// FrameLifts holds the FrameLift of every distinct frame of one build under
+// one placement. Two frames share an entry only where every float of their
+// axes has the same bits.
+type FrameLifts struct {
+	xform r3.Transform
+	lifts map[[9]uint64]*FrameLift
+}
+
+// NewFrameLifts returns an empty set for the payloads of one build, which all
+// carry the placement xform.
+func NewFrameLifts(xform r3.Transform) *FrameLifts {
+	return &FrameLifts{xform: xform, lifts: map[[9]uint64]*FrameLift{}}
+}
+
+// Of returns frame's FrameLift, reading it on the first request.
+func (s *FrameLifts) Of(frame r3.Frame) *FrameLift {
+	var key [9]uint64
+	for i, v := range [3]r3.Vec{frame.U(), frame.V(), frame.N()} {
+		key[3*i], key[3*i+1], key[3*i+2] = math.Float64bits(v.X), math.Float64bits(v.Y), math.Float64bits(v.Z)
+	}
+	lift, ok := s.lifts[key]
+	if !ok {
+		read := Payload{Frame: frame, Xform: s.xform}.LiftMap()
+		lift = &read
+		s.lifts[key] = lift
+	}
+	return lift
+}
 
 // This file holds the coordinate readings taken directly off the record: a
 // point in world space, the proven bound on that point, and the profile-wide
@@ -105,19 +159,20 @@ func (pp Payload) PointRound(u, v, z float64, held r3.Vec) float64 {
 // and ok false, when that bound is not below half the radius, where radial
 // projection onto the held circle stops being continuous.
 func (pp Payload) CircleCurveBound(cu, cv, z, zDelta, centerDelta, radius, radiusBound float64, center, axis r3.Vec) (float64, bool) {
-	l, err := massmoment.PrismRotation(pp.Frame, pp.Xform)
-	if err != nil {
-		return math.Inf(1), false
-	}
-	charge, err := massmoment.MapChargeOf(l)
-	if err != nil {
+	lift := pp.LiftMap()
+	return pp.circleCurveBound(&lift, cu, cv, z, zDelta, centerDelta, radius, radiusBound, center, axis)
+}
+
+// circleCurveBound is CircleCurveBound through pp's own FrameLift.
+func (pp Payload) circleCurveBound(lift *FrameLift, cu, cv, z, zDelta, centerDelta, radius, radiusBound float64, center, axis r3.Vec) (float64, bool) {
+	if !lift.ok {
 		return math.Inf(1), false
 	}
 	displaced := proofbound.AbsSumUpper(zDelta, proofbound.ProductUpper(2, pp.SectionDelta), centerDelta)
 	bound := proofbound.AbsSumUpper(
 		pp.PointRound(cu, cv, z, center),
-		massmoment.CircleImageGap(l, charge.Stretch, axis, radius, radiusBound),
-		proofbound.ProductUpper(proofbound.AbsSumUpper(1, charge.Stretch), displaced),
+		massmoment.CircleImageGap(lift.rotation, lift.stretch, axis, radius, radiusBound),
+		proofbound.ProductUpper(proofbound.AbsSumUpper(1, lift.stretch), displaced),
 	)
 	if proofbound.IsNonFinite(bound) || !(proofbound.ProductUpper(2, bound) < radius) {
 		return math.Inf(1), false

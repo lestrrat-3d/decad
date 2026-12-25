@@ -570,7 +570,10 @@ through that edge's curve bound (`agent-docs/surface-design.md` §5.2), which al
 charges the rim's float re-expression into the fitted frame. A prism-family
 cap rim's circle or arc carries that curve bound (`prismrecord.Payload.CircleCurveBound`): its
 centre's exact lift rounding, `massmoment.CircleImageGap`'s tilt and stretch
-terms, and the level and section displacements carried through L. `MassProperties` reads the exact image
+terms, and the level and section displacements carried through L. L and its charge depend on the frame's
+axes and the placement alone, so `breprecord.Build` reads them once per distinct frame
+(`prismrecord.FrameLifts`); two frames share a reading only where every float of their axes has the same
+bits. `MassProperties` reads the exact image
 under the same map (`agent-docs/multibody-dynamics-design.md` §8.1). The centroid takes no charge: an
 affine map carries a body's centroid to its image's centroid. The box takes
 none either: each reading is the extreme of the linear functional g·L over
@@ -586,6 +589,30 @@ of its placement's held basis B alone (`agent-docs/sweep-design.md` §17.5).
 The loft, the mitred sweep, the faceted boolean and the stitch compute their
 readings from world coordinates their own vertex bounds already cover, and
 take no charge.
+
+### 5.2 The seam point of a recorded circle
+
+A circular walk's end carries the distance from its held point `(hu, hv)` to the point the record denotes
+(`survey2d.SegmentWalk`'s `StartBound` and `EndBound`). For a `CircleSeg` with centre `(cu, cv)` and
+radius `r` in millimetres that point is `(cu + r·cos 2πt, cv + r·sin 2πt)`. At `t = 0` and `t = 1` the
+quarter-turn cosine and sine are exactly 1 and 0, so `boundarywalk.circleSeamBound` reads `(cu + r, cv)`
+in dyadic arithmetic. Every other parameter and segment reads the rational enclosure
+(`circularbounds.EndpointInterval`). The two publish the same floats at the seam:
+
+- **The exact number is the same.** The rational reading adds the point intervals `cu` and `1·r`, and `cv`
+  and `0·r`, without rounding, and its two ends coincide. For `r = 0` it answers `(cu, cv)`, which is
+  `(cu + r, cv)`. The sign of `r` enters neither reading. Both lift a float exactly, and both lift `−0`
+  to the number 0, so a negative zero in any of `cu`, `cv`, `r`, `hu`, `hv` changes neither answer.
+- **The refusals are the same.** A radius that is not a length, or a NaN or infinite `cu`, `cv` or `r`,
+  makes both components `+Inf` in either reading. A NaN or infinite `hu` or `hv` makes its own component
+  `+Inf`.
+- **The rounding is the same.** Write `S = |cu + r − hu|`, or `|cv − hv|`. Both readings round `S` to the
+  nearest float, ties to even, and step to the next float above when that was not exact. Every finite float
+  is an integer multiple of `2^−1074`, and so is `S`. Hence `S = 0`, where both answer 0; or
+  `S ≥ 2^−1074`, so neither rounds a nonzero `S` to 0. An `S` below `2^−1022` is itself a float and both
+  publish it unchanged.
+- **Overflow is the same.** `S` is below `3·2^1024`, a number either arithmetic holds exactly. Where it
+  rounds past the largest float both conversions answer `+Inf`, whose next float is `+Inf`.
 
 ## 6. Revolve
 

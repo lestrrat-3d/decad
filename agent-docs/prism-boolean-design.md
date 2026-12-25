@@ -3931,6 +3931,13 @@ pinned between vertices the record shares bit for bit, and a whole arc's
 terms read its recorded `End`, so consecutive walls meet exactly. A planar
 face's area is evaluator §4's region integral, junction charge included.
 
+`Bounds` reads each face along the three world axes in turn. A face of lines,
+arcs and circles resolves its walks once, on its first axis, and the readings
+share them; nothing of it stays on the record. Resolving polls the context
+before each segment, as a reading does. A free-form face resolves at
+every reading, which keeps its work charges, and so does a face whose walks do
+not resolve, which keeps the first failing face's own error.
+
 Each face's `delta`, `z0Delta`, `z1Delta` enter as prism-boolean §7 enters
 them for a prism. A planar face's area carries `2·δ·p + n·π·δ²`; a wall's
 length carries the length displacement, and its height both level
