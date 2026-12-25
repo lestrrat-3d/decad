@@ -326,26 +326,36 @@ func cancelOpposedFacets(tris [][3]int, src []int, facetBound []float64) ([][3]i
 //
 // Corners the rounding left at most weldUlps float steps apart along an edge
 // become one vertex, as corners that round to one float do. The facets between
-// them have no plane the held floats can state. When that weld opens the
-// boundary, joins two fans of facets at one vertex, removes a component or drops
-// a facet no kept one covers (weldUncovers), or moves a corner that a weld at
-// flatUlps steps leaves alone into another facet (weldFolds), the weld runs at
-// flatUlps steps. When that one fails too, the rounding runs without a weld.
+// them have no plane the held floats can state. Beside a facet that thin, corners
+// further apart become one too (needleHosts); that weld is tried first and the
+// one at weldUlps steps second. When a weld opens the boundary, joins two fans of
+// facets at one vertex, removes a component or drops a facet no kept one covers
+// (weldUncovers), or moves a corner that a weld at flatUlps steps leaves alone
+// into another facet (weldFolds), the next one runs, down to flatUlps steps. When
+// that one fails too, the rounding runs without a weld.
 func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
 	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool) (*StitchedMesh, error) {
+	beside, needles, err := needleHosts(ctx, approx, tris)
+	if err != nil {
+		return nil, err
+	}
 	wide, short, err := roundedHosts(ctx, approx, tris, weldUlps)
 	if err != nil {
 		return nil, err
 	}
-	if !short {
+	if !needles && !short {
 		return roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil)
 	}
 	narrow, narrowShort, err := roundedHosts(ctx, approx, tris, flatUlps)
 	if err != nil {
 		return nil, err
 	}
-	if further := weldsFurther(approx, wide, narrow); len(further) > 0 {
-		out, err := roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, false, wide)
+	for _, hosts := range [][]int{beside, wide} {
+		further := weldsFurther(approx, hosts, narrow)
+		if len(further) == 0 {
+			continue
+		}
+		out, err := roundStitchedAt(ctx, xverts, approx, xbeta, tris, src, edges, false, hosts)
 		if err == nil {
 			folds, err := weldFolds(ctx, out, further)
 			if err != nil {

@@ -1948,7 +1948,10 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   is measured from there, so its bound, the rounding volume and the dropped area
   all cover the move. The corners that short edges join take the position of the
   lowest vertex among them, and only when each lies within its own limit of that
-  vertex. Where the weld would leave an edge unpaired, join two fans of facets at
+  vertex. Two rim chords that cross at a small angle can put a corner much further
+  off along them. A facet at most four steps high therefore welds its edges up to
+  1024 steps long, and that weld is tried before the one at eight steps
+  (`meshbool.needleHosts`). Where the weld would leave an edge unpaired, join two fans of facets at
   one vertex or remove a whole component, the stitch welds at two float steps
   instead, and then rounds without a weld. It does the same where a facet the weld
   drops is not covered by a kept one (`meshbool.weldUncovers`). A weld past two
