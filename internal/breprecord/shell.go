@@ -682,7 +682,7 @@ func measureRoundBossShell(ctx context.Context, bp Payload, body *topo.Body) err
 	plateV := mul(area(b.Plate), h)
 	bossV := mul(pi, mul(mul(r, r), hb))
 	lowerV := mul(area(b.Lower), sub(point(b.LowerZ), point(b.CavityBottomZ)))
-	upperV := mul(pi, mul(mul(ri, ri), hb))
+	upperV := mul(pi, mul(mul(ri, ri), sub(point(b.CavityTopZ), point(b.InterfaceZ))))
 	// π[r²t − rπt²/2 + 2t³/3]
 	bandAreaIntegral := add(sub(mul(mul(r, r), t), scale(mul(mul(r, pi), t2), 1, 2)), scale(t3, 2, 3))
 	bandV := mul(pi, bandAreaIntegral)
@@ -694,6 +694,7 @@ func measureRoundBossShell(ctx context.Context, bp Payload, body *topo.Body) err
 	body.Volume = measurement.Measurement{Value: units.CubicMillimeters(v), Bound: units.CubicMillimeters(ve), Exactness: measurement.ExactnessOf(ve)}
 	plateCZ := scale(add(point(b.Z0), point(b.InterfaceZ)), 1, 2)
 	bossCZ := scale(add(point(b.InterfaceZ), point(b.TopZ)), 1, 2)
+	upperCZ := scale(add(point(b.InterfaceZ), point(b.CavityTopZ)), 1, 2)
 	lowerCZ := scale(add(point(b.CavityBottomZ), point(b.LowerZ)), 1, 2)
 	// π[r²t²/2 + (2/3 − π/2)rt³ + 5t⁴/12]
 	rt3 := mul(r, t3)
@@ -707,7 +708,7 @@ func measureRoundBossShell(ctx context.Context, bp Payload, body *topo.Body) err
 	mu := add(mul(plateNet, plateU), mul(bossNet, point(circle.Center.U)))
 	mv := add(mul(plateNet, plateVCenter), mul(bossNet, point(circle.Center.V)))
 	mz := sub(sub(add(mul(plateV, plateCZ), mul(bossV, bossCZ)),
-		add(mul(lowerV, lowerCZ), mul(upperV, bossCZ))), bandZ)
+		add(mul(lowerV, lowerCZ), mul(upperV, upperCZ))), bandZ)
 	var c [3]proofbound.BoundedScalar
 	for i, iv := range []proofbound.RatInterval{mu, mv, mz} {
 		q, ok := proofbound.IntervalQuo(iv, volume)

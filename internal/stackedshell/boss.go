@@ -119,8 +119,8 @@ func rectBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view 
 }
 
 // roundBoss admits one nested, concentric whole-circle boss over a
-// rectangular plate, open at its cap end. Every offset and level must be
-// exactly represented.
+// rectangular plate, open at its cap end or at its cap start (the plate
+// bottom). Every offset and level must be exactly represented.
 func roundBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view breprecord.Payload,
 	call Call) (*topo.Body, bool, error) {
 	if !twoSlabs(sp) {
@@ -131,7 +131,8 @@ func roundBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view
 	if !pOK || !cOK {
 		return nil, false, nil
 	}
-	if !call.Inward || !call.CapEnd {
+	bottomOpen := call.CapStart
+	if !call.Inward || !call.CapEnd && !bottomOpen {
 		return nil, false, nil
 	}
 	refuse := func(why string) (*topo.Body, bool, error) {
@@ -148,6 +149,18 @@ func roundBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view
 		return refuse("has insufficient floor, wall, or root clearance")
 	}
 	lowerZ, innerR := a.Z1-t, rad-t
+	cavityBottomZ, cavityTopZ := a.Z0+t, b.Z1
+	capZ, capName := b.Z1, "top cap"
+	if bottomOpen {
+		if b.Z1-b.Z0 <= t {
+			return refuse("has no cavity below the kept boss roof")
+		}
+		cavityBottomZ, cavityTopZ = a.Z0, b.Z1-t
+		if proofbound.ExactSumRound(cavityTopZ, b.Z1, -t) != 0 {
+			return refuse("needs an exactly represented cavity ceiling")
+		}
+		capZ, capName = a.Z0, "bottom cap"
+	}
 	if proofbound.ExactSumRound(lowerZ, a.Z1, -t) != 0 ||
 		proofbound.ExactSumRound(a.Z0+t, a.Z0, t) != 0 ||
 		proofbound.ExactSumRound(innerR, rad, -t) != 0 ||
@@ -168,27 +181,39 @@ func roundBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view
 		return refuse("has no recorded whole-circle boundary")
 	}
 	circle.Inner = inner
-	topCapIdx, why := soleCap(view.Faces, b.Z1, true, "top cap")
+	capIdx, why := soleCap(view.Faces, capZ, !bottomOpen, capName)
 	if why != "" {
 		return refuse(why)
 	}
-	r := newRecord(sp, view, topCapIdx, 12)
+	r := newRecord(sp, view, capIdx, 12)
 	lower := plate.Inset(t)
-	r.plane(lower.Profile(), a.Z0+t, true)
-	r.walls(lower.Profile(), a.Z0+t, lowerZ, true)
+	if bottomOpen {
+		rim, err := annulus(ctx, plate.Profile(), lower.Profile())
+		if err != nil {
+			return nil, true, err
+		}
+		r.plane(rim, a.Z0, false)
+	} else {
+		r.plane(lower.Profile(), cavityBottomZ, true)
+	}
+	r.walls(lower.Profile(), cavityBottomZ, lowerZ, true)
 	ledge, err := annulus(ctx, lower.Profile(), circle.Outer)
 	if err != nil {
 		return nil, true, err
 	}
 	ledgeFace := r.plane(ledge, lowerZ, false)
-	r.walls(circle.Inner, b.Z0, b.Z1, true)
-	rim, err := annulus(ctx, circle.Outer, circle.Inner)
-	if err != nil {
-		return nil, true, err
+	r.walls(circle.Inner, b.Z0, cavityTopZ, true)
+	if bottomOpen {
+		r.plane(circle.Inner, cavityTopZ, false)
+	} else {
+		rim, err := annulus(ctx, circle.Outer, circle.Inner)
+		if err != nil {
+			return nil, true, err
+		}
+		r.plane(rim, b.Z1, true)
 	}
-	r.plane(rim, b.Z1, true)
 	r.p.BossShell = &prismshell.BossShellBand{Plate: plate, Lower: lower, Round: &circle,
-		Z0: a.Z0, InterfaceZ: a.Z1, TopZ: b.Z1, LowerZ: lowerZ, CavityBottomZ: a.Z0 + t,
+		Z0: a.Z0, InterfaceZ: a.Z1, TopZ: b.Z1, CavityTopZ: cavityTopZ, LowerZ: lowerZ, CavityBottomZ: cavityBottomZ,
 		T: t, LedgeFace: ledgeFace, Frame: sp.Frame}
 	return r.build(ctx, env)
 }

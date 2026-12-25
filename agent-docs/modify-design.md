@@ -3493,8 +3493,7 @@ part makes on them. "builds" names the route that built it.
 | | | fillet the boss top rim | builds (route L fillet arm) |
 | | | chamfer the boss top rim, or the boss root | builds (route L) |
 | | | fillet the plate's vertical edges | builds (route E) |
-| | | shell removing the boss top | builds (§3.1c, for an exact nested circle) |
-| | | shell removing the bottom | SG3 |
+| | | shell removing the boss top or the plate bottom | builds (§3.1c, for an exact nested circle) |
 | **P4** drilled plate: 60×40×8 with four Ø5 holes in the sketch | prism | chamfer the hole mouths, the top loop, or both | builds (cap loop) |
 | | | fillet the hole mouths, or the top loop | builds (route L fillet arm, RF3) |
 | | | fillet the vertical edges; shell removing the top | builds |
@@ -3640,9 +3639,8 @@ needs and is kept to share the closed arm's exactness gate. `BossShellBand.Cavit
 cavity's bottom level, `z0 + t` above a kept floor and `z0` here; the measure
 reads the lower cavity over `[CavityBottomZ, z1 − t]`. For the same dimensions
 and thickness, the bottom-open volume is the closed volume less the lower
-inset's area times `t`. Of the bosses and pockets, only the rectangular boss
-opens at the plate bottom; the circular boss and the blind pocket keep SG3
-there. The counterbore (§3.1e) opens at `CapStart` when its large bore is at
+inset's area times `t`. The circular boss opens at the plate bottom the same way
+(§3.1c), and the blind pocket keeps SG3 there. The counterbore (§3.1e) opens at `CapStart` when its large bore is at
 the bottom.
 
 The top-open result keeps the source's exterior faces except the boss top.
@@ -3733,14 +3731,19 @@ its verified tessellation.
 
 Before route S reads a through-cut, `stackedshell.Build` admits two exact slabs in
 one frame: a hole-free axis-aligned rectangular plate and one whole-circle
-boss strictly inside it. The top boss face must be the only removed face, and
-the shell must be inward. Both sections, all levels, the circle radius and
+boss strictly inside it. The only removed face must be the boss top or the plate
+bottom, and the shell must be inward. Both sections, all levels, the circle radius and
 the thickness must have zero displacement. The plate height must exceed
 `2t`, the boss radius must exceed `t`, and the boss circle must lie strictly
 inside the plate's inset rectangle. The offset levels, radius and rectangle
 coordinates must be exactly represented. Other unions continue to SG3.
 
-The result keeps the source exterior except the boss top. Its cavity has the
+With the plate bottom removed, the result keeps the boss top as a roof. The
+boss must then be higher than `t`, and `z2 − t` exactly represented. The cavity
+runs over `[z0,z1-t]` in the plate, with a planar rim at `z0`, and ends in the
+boss at a ceiling at `z2 − t`. The rest is as below.
+
+With the boss top removed, the result keeps the rest of the exterior. Its cavity has the
 plate's inset rectangle over `[z0+t,z1-t]`, a ledge at `z1-t`, and the boss's
 concentric inset circle over `[z1,z2]`. One quarter-torus patch joins
 the ledge's circle of radius `r` to the inner cylinder of radius `r-t`. As in

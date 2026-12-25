@@ -198,7 +198,7 @@
 //	              inward, caps or one run of straight walls
 //	              along section axes removed                  builds
 //	Shell         exact nested rectangular or circular boss
-//	              on a rectangular plate, top removed         builds
+//	              on a rectangular plate, one cap removed     builds
 //	              nested rectangular slabs, no openings,
 //	              inward; reversed order needs an exact
 //	              frame flip                                    builds
