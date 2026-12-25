@@ -17,9 +17,9 @@ Navigation only; the linked sections own their contracts.
 Delivered: public diagnostic values, typed `BooleanError` and `SelectionError` accessors, mapped
 `OperationError` branches, and warnings for accepted Boolean shifts, raised chain allowances, tolerant Stitch
 merges, and accepted positive-reach repairs. Three-input Union chains, Patterned, private tool composites, direct
-modify routes, tangent trim, and mirrored assembly paths aggregate accepted summaries. `arrangement_segments` and fourteen `proofbound` resource names
+modify routes, tangent trim, and mirrored assembly paths aggregate accepted summaries. `arrangement_segments` and fifteen `proofbound` resource names
 (`proof_steps`, `replay_bytes`, `multiway_work`, `multiway_records`, `facet_pairs`, `pair_enumeration_steps`,
-`mesh_facets`, `facet_allocations`, `freeform_work_units`, `reconstruction_work_units`, `sweep_span_pairs`,
+`mesh_facets`, `mesh_stations`, `facet_allocations`, `freeform_work_units`, `reconstruction_work_units`, `sweep_span_pairs`,
 `sweep_faces`, `sweep_spans`, `shell_candidate_visits`) retain exact counts where their producers know them; overflowed counts, saturated estimates and opaque refusals
 stay unclassified. Arrangement-cap refusals retain their observed and maximum segment counts.
 

@@ -361,8 +361,8 @@ func RevolveContactAuditBoundedWithBudget(budget *proofbound.WorkBudget, data []
 	if len(data) != len(tris) {
 		return 0, fmt.Errorf("%w: revolve facet audit input lengths differ", decaderr.ErrUnsupported)
 	}
-	work, err := auditRevolveBoxes(budget, revolveAuditBoxes(data), tris, delta, charged, func() ([]RevolveAuditTri, error) {
-		return data, nil
+	work, err := auditRevolveBoxes(budget, revolveAuditBoxes(data), tris, delta, charged, func(margin float64) (revolveRowPairs, error) {
+		return revolveExactRowPairs(data, tris, delta, margin), nil
 	})
 	return work.Total, err
 }
@@ -385,27 +385,60 @@ func revolveRowsLen(rows [][]int32) int {
 	return n
 }
 
+// revolveRowPairs tests the candidate pairs of one mesh.
+type revolveRowPairs struct {
+	tris  [][3]int
+	apart func(i, j int) bool // the boxes prove the pair apart
+	// worker returns the pair test for one goroutine.
+	worker func() func(shared [3]int, count, i, j int) error
+}
+
+func revolveExactRowPairs(data []RevolveAuditTri, tris [][3]int, delta, margin float64) revolveRowPairs {
+	fans := certifiedRevolveFans(data, tris, delta)
+	return revolveRowPairs{
+		tris:  tris,
+		apart: func(i, j int) bool { return BoxGapExceeds(data[i].Box, data[j].Box, margin) },
+		worker: func() func([3]int, int, int, int) error {
+			axes := newRevolveAxisCache(len(data))
+			axes.fans = fans
+			return func(shared [3]int, count, i, j int) error {
+				return auditRevolvePairCached(data, tris, shared, count, i, j, delta, axes)
+			}
+		},
+	}
+}
+
+func revolveAuditRows(budget *proofbound.WorkBudget, data []RevolveAuditTri, tris [][3]int, rows [][]int32,
+	delta, margin float64, parallel bool) error {
+	return revolveExactRowPairs(data, tris, delta, margin).audit(budget, rows, parallel)
+}
+
+func revolveAuditRowsParallelWithPoll(budget *proofbound.WorkBudget, data []RevolveAuditTri, tris [][3]int,
+	rows [][]int32, delta, margin float64, poll <-chan time.Time, beforeWorker func()) error {
+	return revolveExactRowPairs(data, tris, delta, margin).auditParallel(budget, rows, poll, beforeWorker)
+}
+
 // revolveAuditRows audits every listed pair in (i, j) order and returns the
 // first error that order meets. With parallel set, the pairs run on several
 // goroutines and the result is still the serial one.
-func revolveAuditRows(budget *proofbound.WorkBudget, data []RevolveAuditTri, tris [][3]int, rows [][]int32,
-	delta, margin float64, parallel bool) error {
+func (p revolveRowPairs) audit(budget *proofbound.WorkBudget, rows [][]int32, parallel bool) error {
 	if parallel {
-		return revolveAuditRowsParallel(budget, data, tris, rows, delta, margin)
+		ticker := time.NewTicker(50 * time.Millisecond)
+		defer ticker.Stop()
+		return p.auditParallel(budget, rows, ticker.C, nil)
 	}
-	axes := newRevolveAxisCache(len(data))
-	axes.fans = certifiedRevolveFans(data, tris, delta)
+	test := p.worker()
 	for i, row := range rows {
 		for _, jj := range row {
 			j := int(jj)
 			if err := budget.Step(); err != nil {
 				return err
 			}
-			shared, count := tessellation.SharedVertexIndices(tris[i], tris[j])
-			if count == 0 && BoxGapExceeds(data[i].Box, data[j].Box, margin) {
+			shared, count := tessellation.SharedVertexIndices(p.tris[i], p.tris[j])
+			if count == 0 && p.apart(i, j) {
 				continue
 			}
-			if err := auditRevolvePairCached(data, tris, shared, count, i, j, delta, axes); err != nil {
+			if err := test(shared, count, i, j); err != nil {
 				return err
 			}
 		}
@@ -422,15 +455,7 @@ func revolveAuditRows(budget *proofbound.WorkBudget, data []RevolveAuditTri, tri
 // the caller touches the budget; workers never do. If cancellation interrupts
 // the workers, the caller runs the serial walk because stopped workers may not
 // have found an earlier facet error.
-func revolveAuditRowsParallel(budget *proofbound.WorkBudget, data []RevolveAuditTri, tris [][3]int, rows [][]int32,
-	delta, margin float64) error {
-	ticker := time.NewTicker(50 * time.Millisecond)
-	defer ticker.Stop()
-	return revolveAuditRowsParallelWithPoll(budget, data, tris, rows, delta, margin, ticker.C, nil)
-}
-
-func revolveAuditRowsParallelWithPoll(budget *proofbound.WorkBudget, data []RevolveAuditTri, tris [][3]int,
-	rows [][]int32, delta, margin float64, poll <-chan time.Time, beforeWorker func()) error {
+func (p revolveRowPairs) auditParallel(budget *proofbound.WorkBudget, rows [][]int32, poll <-chan time.Time, beforeWorker func()) error {
 	total := revolveRowsLen(rows)
 	is := make([]int32, 0, total)
 	js := make([]int32, 0, total)
@@ -440,7 +465,6 @@ func revolveAuditRowsParallelWithPoll(budget *proofbound.WorkBudget, data []Revo
 			js = append(js, j)
 		}
 	}
-	fans := certifiedRevolveFans(data, tris, delta)
 	workers := min(runtime.GOMAXPROCS(0), 4)
 	errs := make([]error, workers)
 	errAt := make([]int, workers)
@@ -457,8 +481,7 @@ func revolveAuditRowsParallelWithPoll(budget *proofbound.WorkBudget, data []Revo
 			if beforeWorker != nil {
 				beforeWorker()
 			}
-			axes := newRevolveAxisCache(len(data))
-			axes.fans = fans
+			test := p.worker()
 			for k := start; k < end; k++ {
 				if k%proofbound.WorkPollInterval == 0 && stopped.Load() {
 					return
@@ -467,11 +490,11 @@ func revolveAuditRowsParallelWithPoll(budget *proofbound.WorkBudget, data []Revo
 					return
 				}
 				i, j := int(is[k]), int(js[k])
-				shared, count := tessellation.SharedVertexIndices(tris[i], tris[j])
-				if count == 0 && BoxGapExceeds(data[i].Box, data[j].Box, margin) {
+				shared, count := tessellation.SharedVertexIndices(p.tris[i], p.tris[j])
+				if count == 0 && p.apart(i, j) {
 					continue
 				}
-				if err := auditRevolvePairCached(data, tris, shared, count, i, j, delta, axes); err != nil {
+				if err := test(shared, count, i, j); err != nil {
 					errs[w], errAt[w] = err, k
 					for {
 						cur := best.Load()
@@ -497,7 +520,7 @@ func revolveAuditRowsParallelWithPoll(budget *proofbound.WorkBudget, data []Revo
 			if err := budget.Err(); err != nil {
 				stopped.Store(true)
 				<-done
-				return revolveAuditRows(budget, data, tris, rows, delta, margin, false)
+				return p.audit(budget, rows, false)
 			}
 		}
 	}
@@ -603,23 +626,28 @@ func revolveFacetAreaAllowance(lu, lv, delta float64) float64 {
 // apex — whose defining incidences hold identically rather than numerically.
 // Only the strict-side readings are then charged a perturbation allowance.
 func AuditRevolvePair(data []RevolveAuditTri, tris [][3]int, shared [3]int, count, i, j int, delta float64) error {
+	return auditRevolvePairOf(&data[i], &data[j], tris[i], tris[j], shared, count, i, j, delta)
+}
+
+// auditRevolvePairOf is AuditRevolvePair on the two facets themselves; i and j only name them in an error.
+func auditRevolvePairOf(a, b *RevolveAuditTri, ta, tb [3]int, shared [3]int, count, i, j int, delta float64) error {
 	switch count {
 	case 3:
 		return fmt.Errorf(`%w: revolve facets %d and %d are the same triangle`, decaderr.ErrUnsupported, i, j)
 	case 0:
-		if revolveSeparated(&data[i], &data[j], delta) {
+		if revolveSeparated(a, b, delta) {
 			return nil
 		}
 		return fmt.Errorf(`%w: revolve facets %d and %d share no vertex, and this mesh cannot prove they stay apart under its own coordinate displacement`, decaderr.ErrUnsupported, i, j)
 	case 1:
-		if RevolveVertexIsolated(data[i], tris[i], data[j], tris[j], shared[0], delta) ||
-			RevolveVertexIsolated(data[j], tris[j], data[i], tris[i], shared[0], delta) {
+		if RevolveVertexIsolated(*a, ta, *b, tb, shared[0], delta) ||
+			RevolveVertexIsolated(*b, tb, *a, ta, shared[0], delta) {
 			return nil
 		}
 		return fmt.Errorf(`%w: revolve facets %d and %d do not provably meet only at the vertex they share`, decaderr.ErrUnsupported, i, j)
 	default:
-		if RevolveEdgeIsolated(data[i], tris[i], data[j], tris[j], shared, delta) ||
-			RevolveEdgeIsolated(data[j], tris[j], data[i], tris[i], shared, delta) {
+		if RevolveEdgeIsolated(*a, ta, *b, tb, shared, delta) ||
+			RevolveEdgeIsolated(*b, tb, *a, ta, shared, delta) {
 			return nil
 		}
 		return fmt.Errorf(`%w: revolve facets %d and %d do not provably meet only along the edge they share`, decaderr.ErrUnsupported, i, j)

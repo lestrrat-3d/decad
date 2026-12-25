@@ -1182,8 +1182,14 @@ keep their original visits and charges. Both strategies sort and compact the
 completed rows before the audit. Bounded replay uses its own candidate builder.
 
 The candidate scan takes its boxes from the same final stored vertices.
-Materialize the dyadic pair records only after candidate discovery and pair
-preflight fit the budget. Caching box centers and charging consecutive
+Read the facets for the pair tests only after candidate discovery and pair
+preflight fit the budget. A pair is first tested on float intervals
+(`revolvePairFloat`), on the axes the exact test uses. Each interval encloses the
+exact reading and each length is an upper bound, so a pair they prove apart is
+proven, and one they do not decide goes to the exact test on dyadic records built
+for that pair. The verdict and its error are those of the exact test. Only a
+vertex with enough facets for the fan proof has the dyadic records of its facets
+built ahead. Caching box centers and charging consecutive
 leaf visits together preserves traversal order, the successful charge count,
 and the first failed charge. For a finite nonnegative margin below the
 largest float, compare a rounded box gap with the margin's successor.

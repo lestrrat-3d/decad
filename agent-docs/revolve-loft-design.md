@@ -440,7 +440,8 @@ bevels: each cut succeeds through the retry of §2 and matches the analytic volu
 ### 2. The retry
 
 `booleanBodyWith` runs the pair at the pair tolerance first. When a revolve-meshed operand's mesh is refused with a
-work-limit error (`proofbound.WorkLimitError`: the facet ceiling or the facet-pair audit ceiling),
+work-limit error (`proofbound.WorkLimitError`: the facet ceiling, the facet-pair audit ceiling, or a composite sweep's own facet or
+profile station ceiling, `compositemesh.MaxFacets`),
 `booloperand.CoarsensOperand` says so and the pair is retried on rungs 1, 2 and 3. Rung `r` requests BOTH operands
 at `2^r` times their pair request, so neither is far finer than its partner. The first rung that answers wins.
 When no rung answers, the call reports the refusal the pair tolerance hit.

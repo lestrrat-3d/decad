@@ -156,7 +156,8 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 		}
 		topobuild.AddTriangle(a.mesh, [3]int{local[triangle[0]], local[triangle[1]], local[triangle[2]]}, face)
 		if len(a.mesh.Triangles) > MaxFacets {
-			return fmt.Errorf(`%w: the composite sweep mesh exceeds the fixed facet ceiling`, decaderr.ErrUnsupported)
+			return proofbound.WithWorkLimit(fmt.Errorf(`%w: the composite sweep mesh exceeds the fixed facet ceiling`, decaderr.ErrUnsupported),
+				"mesh_facets", uint64(len(a.mesh.Triangles)), MaxFacets)
 		}
 		a.triangleSpan = append(a.triangleSpan, i)
 		bound, ok := piece.FaceBound[piece.Source[t]]

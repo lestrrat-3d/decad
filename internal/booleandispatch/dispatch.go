@@ -645,6 +645,10 @@ func commonAxisRevolve(ctx context.Context, op meshbool.OperationKind, env topo.
 		// A prism along the Revolve's axis that holds the Revolve's part between its caps stands for a Revolve too.
 		result, admitted, empty, err = revolveseat.Section(ctx, op, a, b)
 	}
+	if err == nil && !admitted {
+		// A ball whose centre lies on the other Revolve's axis is a Revolve about that axis.
+		result, admitted, empty, err = revolveseat.BallPair(ctx, op, a, b)
+	}
 	if err != nil || !admitted {
 		return nil, false, err
 	}

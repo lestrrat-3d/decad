@@ -109,6 +109,16 @@ func Prepare(ctx context.Context, host, prism *topo.Body) (Seat, bool, error) {
 	return Seat{}, false, nil
 }
 
+// plainRevolve reports a full solid Revolve with an exact axis, no hole, blend or draft roles, and no section
+// displacement beyond cut rounding.
+func plainRevolve(rp revolveplan.Payload) bool {
+	return rp.Full && !rp.SurfaceResult && !rp.SectionWhole && (rp.SectionDelta == 0 || rp.SectionCutsOnly) &&
+		len(rp.Profile.Holes) == 0 && len(rp.Profile.Outer.Segments) <= maxSegments &&
+		len(rp.BlendSegs) == 0 && rp.BlendKind == "" && !rp.DraftCircleCaps && !rp.DraftCircleShellRoles &&
+		rp.Ax.AUBound == 0 && rp.Ax.AVBound == 0 && rp.Ax.DUBound == 0 && rp.Ax.DVBound == 0 &&
+		rp.Ax.Snap == (revolveaxis.SnapAllow{}) && rp.Ax.RadialAdmitAllow == 0
+}
+
 // operands reads the two records this route admits: a full solid Revolve whose axis is exact and whose section
 // displacement, if any, is cut rounding alone, and a straight solid prism with exact levels and no section
 // displacement or hole, both under one placement.
@@ -123,11 +133,7 @@ func operandsHoled(host, prism *topo.Body, holed bool) (revolveplan.Payload, pri
 		return revolveplan.Payload{}, prismrecord.Payload{}, false
 	}
 	rp, ok := host.Payload.(revolveplan.Payload)
-	if !ok || !rp.Full || rp.SurfaceResult || rp.SectionWhole || rp.SectionDelta != 0 && !rp.SectionCutsOnly ||
-		len(rp.Profile.Holes) != 0 || len(rp.Profile.Outer.Segments) > maxSegments ||
-		len(rp.BlendSegs) != 0 || rp.BlendKind != "" || rp.DraftCircleCaps || rp.DraftCircleShellRoles ||
-		rp.Ax.AUBound != 0 || rp.Ax.AVBound != 0 || rp.Ax.DUBound != 0 || rp.Ax.DVBound != 0 ||
-		rp.Ax.Snap != (revolveaxis.SnapAllow{}) || rp.Ax.RadialAdmitAllow != 0 {
+	if !ok || !plainRevolve(rp) {
 		return revolveplan.Payload{}, prismrecord.Payload{}, false
 	}
 	pp, ok := prism.Payload.(prismrecord.Payload)

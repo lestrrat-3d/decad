@@ -122,22 +122,21 @@ func (a RevolveFacetAudit) AuditWithMemo(ctx context.Context, memo *revolveconta
 }
 
 func (a RevolveFacetAudit) audit(budget *proofbound.WorkBudget, charged uint64) (revolvecontactmemo.Work, error) {
-	return auditRevolveBoxes(budget, a.boxes, a.tris, a.delta, charged, func() ([]RevolveAuditTri, error) {
-		data := make([]RevolveAuditTri, len(a.tris))
-		for i, tri := range a.tris {
-			if i%proofbound.WorkPollInterval == 0 {
-				if err := budget.Err(); err != nil {
-					return nil, err
-				}
-			}
-			data[i].fill(a.verts, tri)
+	return auditRevolveBoxes(budget, a.boxes, a.tris, a.delta, charged, func(margin float64) (revolveRowPairs, error) {
+		pairs, err := newAllFacetPairs(budget, a.verts, a.tris, a.delta)
+		if err != nil {
+			return revolveRowPairs{}, err
 		}
-		return data, nil
+		return revolveRowPairs{
+			tris:   a.tris,
+			apart:  func(i, j int) bool { return BoxGapExceeds(a.boxes[i], a.boxes[j], margin) },
+			worker: func() func([3]int, int, int, int) error { return pairs.Audit },
+		}, nil
 	})
 }
 
 func auditRevolveBoxes(budget *proofbound.WorkBudget, boxes [][2]r3.Vec, tris [][3]int, delta float64, charged uint64,
-	prepare func() ([]RevolveAuditTri, error),
+	prepare func(margin float64) (revolveRowPairs, error),
 ) (revolvecontactmemo.Work, error) {
 	margin := proofbound.ProductUpper(2, delta)
 	if !(margin >= 0) || proofbound.IsNonFinite(margin) {
@@ -164,12 +163,11 @@ func auditRevolveBoxes(budget *proofbound.WorkBudget, boxes [][2]r3.Vec, tris []
 	if count == 0 {
 		return work, budget.Err()
 	}
-	data, err := prepare()
+	pairs, err := prepare(margin)
 	if err != nil {
 		return work, err
 	}
-	err = revolveAuditRows(budget, data, tris, rows, delta, margin,
-		runtime.GOMAXPROCS(0) > 1 && count >= revolveParallelMinPairs)
+	err = pairs.audit(budget, rows, runtime.GOMAXPROCS(0) > 1 && count >= revolveParallelMinPairs)
 	return work, err
 }
 
