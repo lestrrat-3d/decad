@@ -369,8 +369,8 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	if body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b); ok || err != nil || op != meshbool.OpCut {
 		return body, ok, err
 	}
-	// agent-docs/prism-boolean-design.md §3.1 "Round tool on its own plane".
-	payload, ok, err := prismboolean.RoundToolCut(ctx, a.Payload, b.Payload)
+	// agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane".
+	payload, ok, err := prismboolean.OwnPlaneCut(ctx, a.Payload, b.Payload)
 	if err != nil || !ok {
 		return nil, false, err
 	}

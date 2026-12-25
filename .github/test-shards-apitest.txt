@@ -1008,6 +1008,7 @@
 4	1.47	TestHolesOnTheirOwnPlanesStayExact
 4	0.56	TestJoinAcrossPlanesNoFloatApart
 4	0.62	TestRoundToolsOnTheirOwnPlanes
+4	0.05	TestSlotsOnTheirOwnPlanes
 4	0.16	TestScaleRoundStack
 4	4.05	TestHoleBesideACounterboreStaysSound
 5	0.01	FuzzFillet

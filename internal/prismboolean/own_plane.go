@@ -16,18 +16,15 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// RoundToolCut cuts a round tool drawn on a plane of its own out of a prism or a
-// stacked prism (agent-docs/prism-boolean-design.md §3.1 "Round tool on its own
-// plane"). It states the tool in the target's frame, where that is exact, and runs
+// OwnPlaneCut cuts a tool of whole lines, arcs or one circle, drawn on a plane of
+// its own, out of a prism or a stacked prism (agent-docs/prism-boolean-design.md
+// §3.1 "Tool on its own plane"). It states the tool in the target's frame, where that is exact, and runs
 // the routes a tool drawn in that frame takes. A result with a displaced section
 // misses, as does every refusal: the mesh path builds those pairs.
-func RoundToolCut(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
+func OwnPlaneCut(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
 	tool, ok := b.(prismrecord.Payload)
 	if !ok || tool.SurfaceResult || prismrecord.HasInset(tool) || tool.SectionDelta != 0 ||
-		len(tool.Profile.Holes) != 0 || len(tool.Profile.Outer.Segments) != 1 {
-		return nil, false, nil
-	}
-	if s, round := tool.Profile.Outer.Segments[0].(momentinput.CircleSeg); !round || !wholeAnalytic(s) {
+		len(tool.Profile.Holes) != 0 {
 		return nil, false, nil
 	}
 	var frame r3.Frame
@@ -48,6 +45,14 @@ func RoundToolCut(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, e
 	budget := proofbound.NewWorkBudget(ctx)
 	if err := budget.Err(); err != nil {
 		return nil, false, err
+	}
+	for _, segment := range tool.Profile.Outer.Segments {
+		if err := budget.Step(); err != nil {
+			return nil, false, err
+		}
+		if !wholeAnalytic(segment) {
+			return nil, false, nil
+		}
 	}
 	if a.Transform() != tool.Xform || prismplacement.SharedAxisOf(
 		prismplacement.Operand{Frame: frame, Xform: tool.Xform}, tool.PlacementOperand()).OK {
