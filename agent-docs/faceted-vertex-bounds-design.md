@@ -633,10 +633,9 @@ coordinate. They raise the bounds of the facets beside them (`ApplyPatches`). Th
 patch is known, so the result is the same either way. A loose patch among those it reads raises no facet: the result's check takes the operand's
 patches over as they are and refuses as the operand's does, so its readers state them. If the corner pass looks as far as an unread patch, the Boolean runs again
 with that one read, and a third time with all of them. The result's own check proves later that the patches left out were too
-small to matter, and refuses where it cannot. That test takes the largest patch bound of both operands against the one `margin`. Testing each
-left-out patch with its own bound against the other operand's mesh gains no body: the patches that fail the test are
-loose ones, whose bound is far above `margin` and reaches the other operand in any case, so only a closer reading of
-those edges helps. A Boolean that ends empty has no result to carry a check, so it reads them at once, also where the gap tolerance moved an
+small to matter, and refuses where it cannot. That test takes the largest patch bound of both operands against the one `margin`, so an
+operand with a loose patch, whose bound is far above `margin`, fails it wherever the operation left a patch out, and the
+result then states the size of the pair. A Boolean that ends empty has no result to carry a check, so it reads them at once, also where the gap tolerance moved an
 operand first. A loose bound holds like any other, so where the attempt left one out it runs once more with the loose
 patches raised into the facets, and decides the emptiness from that. The boxes that authorise a moved operand take the
 stated bound the same way (`replayBoxes`). If one of them has no bound, the emptiness is unproven and the operation refuses with `ErrUnsupported`. Only

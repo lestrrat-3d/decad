@@ -3802,3 +3802,4 @@
 15	0.01	TestChamferAllEdgesOfHoledBoxStaysPlaced
 15	0.25	TestVerifyDecidesAChainOfLongSpans
 15	7.40	TestCircularUnionLaterCutKeepsATightBox
+15	0.40	TestAnEdgeWithoutAReadingStatesABoundBelowThePair
