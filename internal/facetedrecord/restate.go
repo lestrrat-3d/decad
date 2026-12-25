@@ -43,6 +43,7 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 	m := &topo.Mesh{
 		Vertices:   fp.Verts,
 		Triangles:  fp.Tris,
+		Settled:    fp.Settled.Of(fp.Verts, fp.Tris),
 		AreaSlack:  fp.AreaSlack,
 		VolSymDiff: fp.VolSymDiff,
 		SymDiffOK:  true,
@@ -85,6 +86,7 @@ func restateSurface(ctx context.Context, body *topo.Body, fp Payload, sigma []fl
 	m := &topo.Mesh{
 		Vertices:   fp.Verts,
 		Triangles:  fp.Tris,
+		Settled:    fp.Settled.Of(fp.Verts, fp.Tris),
 		AreaSlack:  fp.AreaSlack,
 		VolSymDiff: fp.VolSymDiff,
 		SymDiffOK:  true,

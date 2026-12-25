@@ -876,6 +876,36 @@ func perturbedAreaUpperAllows(budget *WorkBudget, verts []r3.Vec, tris [][3]int,
 
 // perturbedTerm is one triangle's perturbedTriangleAreaLifted reading; ok is
 // false when a corner is non-finite.
+// AreaTerm is one facet's proven area and edge lengths as PerturbedAreaUpper
+// sums them. It is a function of the facet's three corners in their order.
+type AreaTerm = perturbedTerm
+
+// PerturbedAreaUpperCarried is PerturbedAreaUpper that takes the term of facet
+// i from carried where carried returns true, and returns every facet's term.
+// carried must return the term an earlier call returned for a facet with the
+// same three corners, bit for bit and in the same order.
+func PerturbedAreaUpperCarried(verts []r3.Vec, tris [][3]int, delta float64, carried func(i int) (AreaTerm, bool)) (float64, []AreaTerm) {
+	terms := make([]AreaTerm, len(tris))
+	lifter := newVertexLifter(verts)
+	total := 0.0
+	for i, t := range tris {
+		term, ok := carried(i)
+		if !ok {
+			if xa, xb, xc, finite := lifter.triangle(t); finite {
+				term.area, term.lu, term.lv = perturbedTriangleAreaLifted(verts[t[0]], verts[t[1]], verts[t[2]], xa, xb, xc)
+				term.ok = true
+			}
+		}
+		terms[i] = term
+		if !term.ok {
+			total += math.Inf(1)
+			continue
+		}
+		total += AbsSumUpper(term.area, perturbedAllow(delta, term.lu, term.lv))
+	}
+	return UpRound(total + SumSlop(len(tris), total)), terms
+}
+
 type perturbedTerm struct {
 	area, lu, lv float64
 	ok           bool

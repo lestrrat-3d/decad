@@ -829,6 +829,12 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		cornerSlabs(a, ma, bmA, 0)
 		cornerSlabs(b, mb, bmB, slabMove)
 		bmA.Surface, bmB.Surface = operandSurface(a, ma, 0), operandSurface(b, mb, slabMove)
+		if s := ma.Settled.Of(bmA.Verts, bmA.Tris); s != nil {
+			bmA.VertKeys = s.Keys
+		}
+		if s := mb.Settled.Of(bmB.Verts, bmB.Tris); s != nil {
+			bmB.VertKeys = s.Keys
+		}
 		// A shifted, grown or fixed-tool attempt admits no coplanar pair, so
 		// the facets stay not exact (agent-docs/coplanar-contact-design.md §3.1).
 		if !hasShifts {
@@ -1180,7 +1186,14 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if replay != nil {
 		stitched, err = meshbool.StitchFacetsReplayContact(ctx, kept, replay, replayKeys, coplanarKeys)
 	} else {
-		stitched, err = meshbool.StitchFacetsWith(ctx, kept, meshbool.StitchOptions{Coplanar: coplanarKeys, SimplifyPlanar: true})
+		opts := meshbool.StitchOptions{Coplanar: coplanarKeys, SimplifyPlanar: true}
+		if !hasShifts {
+			opts.Operands = [2]meshbool.StitchOperand{
+				{Verts: bmA.Verts, Tris: bmA.Tris, Settled: ma.Settled},
+				{Verts: bmB.Verts, Tris: bmB.Tris, Settled: mb.Settled},
+			}
+		}
+		stitched, err = meshbool.StitchFacetsWith(ctx, kept, opts)
 	}
 	if err != nil {
 		if errors.Is(err, decaderr.ErrUnsupported) {
@@ -1235,6 +1248,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	payload := facetedrecord.Payload{
 		InsetRim:    insetRim,
 		Verts:       stitched.Verts,
+		Settled:     stitched.Settled,
 		VertexBound: stitched.VertexBound,
 		Tris:        stitched.Tris,
 		Src:         stitched.Src,
@@ -1322,7 +1336,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			err = fmt.Errorf("%w: bounded result audit refused", decaderr.ErrUnsupported)
 		}
 	} else {
-		audit, err = facetproof.AuditFacetedMesh(ctx, payload.Verts, payload.Tris)
+		audit, err = facetproof.AuditFacetedMeshCarried(ctx, payload.Verts, payload.Tris, payload.Settled)
 	}
 	if err != nil {
 		return Evaluation{}, err
@@ -1347,9 +1361,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if err := ctx.Err(); err != nil {
 		return Evaluation{}, err
 	}
+	defer payload.Settled.Release()
 	ev := Evaluation{Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
 	if located {
-		held := heldmass.Held{Verts: payload.Verts, Tris: payload.Tris}
+		held := heldmass.Held{Verts: payload.Verts, Tris: payload.Tris, Same: payload.Settled.SameOf(ma.Vertices, ma.Triangles)}
 		moved := payload.MeshBound
 		ev.mass = func(ctx context.Context) (*heldmass.Reading, error) {
 			return pair.mass(ctx, op, a, b, ma, mb, held, roundVol, moved, volumeBound)

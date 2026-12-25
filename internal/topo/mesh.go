@@ -14,6 +14,9 @@ type Mesh struct {
 	Vertices []r3.Vec
 	// Triangles are the facets, as index triples into Vertices.
 	Triangles [][3]int
+	// Settled is what the stitch that built Vertices and Triangles proved of
+	// them, or nil.
+	Settled *Settled
 	// Bound is the proven displacement of the mesh from the true boundary, in millimetres.
 	Bound float64
 	// CoordBound is the largest stored-vertex displacement from construction

@@ -23,6 +23,9 @@ import (
 // measurements compose from. It is what Transform re-evaluates under a composed
 // motion (agent-docs/evaluator-design.md §8).
 type Payload struct {
+	// Settled is what the stitch that built Verts and Tris proved of them, or
+	// nil. Its reader checks that it names the slices at hand.
+	Settled *topo.Settled
 	// InsetRim retains the trim restriction of a rectangular tube fillet
 	// through a faceted view or a disjoint mesh Boolean.
 	InsetRim bool

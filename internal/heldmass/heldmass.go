@@ -35,6 +35,9 @@ type Reading struct {
 type Held struct {
 	Verts []r3.Vec
 	Tris  [][3]int
+	// Same, on a result, holds per facet the facet of the first Source with
+	// equal corners in the same order, or -1. It is nil when unknown.
+	Same []int32
 }
 
 // Source is an operand whose true volume the result keeps apart from what the
@@ -153,10 +156,28 @@ func facetOf(m Held, t [3]int) facet {
 // result keeps from a Source cancels, and only the others are integrated. Each
 // facet read or integrated charges budget one step.
 func change(budget *proofbound.WorkBudget, sources []Source, result Held) (*big.Rat, [3]*big.Rat, error) {
+	// A result facet that Same pairs with a facet of the first Source cancels
+	// against that facet; the pairing is one to one once each Source facet
+	// is taken once.
+	var taken []bool
+	same := func(i int) bool { return false }
+	if len(sources) > 0 && len(result.Same) == len(result.Tris) {
+		taken = make([]bool, len(sources[0].Held.Tris))
+		paired := make([]bool, len(result.Tris))
+		for i, o := range result.Same {
+			if o >= 0 && int(o) < len(taken) && !taken[o] {
+				taken[o], paired[i] = true, true
+			}
+		}
+		same = func(i int) bool { return paired[i] }
+	}
 	count := make(map[facetKey]int, len(result.Tris))
-	for _, t := range result.Tris {
+	for i, t := range result.Tris {
 		if err := budget.Step(); err != nil {
 			return nil, [3]*big.Rat{}, err
+		}
+		if same(i) {
+			continue
 		}
 		if key, ok := facetOf(result, t).key(); ok {
 			count[key]++
@@ -167,10 +188,13 @@ func change(budget *proofbound.WorkBudget, sources []Source, result Held) (*big.
 		n := len(m.Verts)
 		m.Verts, m.Tris = append(m.Verts, f[:]...), append(m.Tris, [3]int{n, n + 1, n + 2})
 	}
-	for _, s := range sources {
-		for _, t := range s.Held.Tris {
+	for si, s := range sources {
+		for ti, t := range s.Held.Tris {
 			if err := budget.Step(); err != nil {
 				return nil, [3]*big.Rat{}, err
+			}
+			if si == 0 && taken != nil && taken[ti] {
+				continue
 			}
 			f := facetOf(s.Held, t)
 			if key, ok := f.key(); ok && count[key] > 0 {
@@ -180,9 +204,12 @@ func change(budget *proofbound.WorkBudget, sources []Source, result Held) (*big.
 			}
 		}
 	}
-	for _, t := range result.Tris {
+	for i, t := range result.Tris {
 		if err := budget.Step(); err != nil {
 			return nil, [3]*big.Rat{}, err
+		}
+		if same(i) {
+			continue
 		}
 		f := facetOf(result, t)
 		if key, ok := f.key(); ok && count[key] > 0 {

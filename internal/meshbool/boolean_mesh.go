@@ -38,6 +38,9 @@ type BoolMesh struct {
 	FnormsReady []bool
 	Boxes       [][2]r3.Vec
 	Src         []int
+	// VertKeys, when set, holds the canonical key of Xverts[v] or the empty
+	// string.
+	VertKeys []string
 	// TrueFace numbers the true face of each source face that is only a part of one: the source faces with one number
 	// are parts of one true face, and the edges between them are no creases (settleRimCorners). A source face it does
 	// not hold stands for a true face of its own.
@@ -254,6 +257,10 @@ type KeptFacet struct {
 	// the second operand.
 	Delta  float64
 	Second bool
+	// Whole is set for an uncut facet of its operand: corner k is that
+	// operand's vertex Tris[Facet][k], with corners 1 and 2 exchanged when
+	// Flipped is set.
+	Whole, Flipped bool
 	// Facet is the index in its operand of the facet this piece lies on.
 	Facet int
 }
@@ -679,7 +686,7 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 	if kept == nil {
 		kept = make([]KeptFacet, 0, len(m.Tris))
 	}
-	emit := func(tri [3]proof.Xpt, beta [3]float64, keys [3]string, src int, facet int) {
+	emit := func(tri [3]proof.Xpt, beta [3]float64, keys [3]string, src int, facet int, whole bool) {
 		if flip {
 			tri[1], tri[2] = tri[2], tri[1]
 			beta[1], beta[2] = beta[2], beta[1]
@@ -687,6 +694,7 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 		}
 		kept = append(kept, KeptFacet{
 			V: tri, Src: src, Beta: beta, Keys: keys, Delta: m.FacetBound[facet], Facet: facet, Second: opts.Second,
+			Whole: whole, Flipped: whole && flip,
 		})
 	}
 
@@ -707,7 +715,7 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 			for _, band := range opts.Band[i] {
 				band.raise(tri, &beta)
 			}
-			emit(tri, beta, keys, m.Src[i], i)
+			emit(tri, beta, keys, m.Src[i], i, false)
 		}
 	}
 
@@ -791,6 +799,8 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 		return nil, err
 	}
 	next := 0
+	// vertexKeys holds the key of each vertex an uncut facet has emitted.
+	var vertexKeys []string
 	queue := make([]int, 0, len(m.Tris)-len(cutFacets))
 	componentWork := 0
 	for i := range m.Tris {
@@ -843,11 +853,24 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 			continue
 		}
 		kept = slices.Grow(kept, len(members))
+		if vertexKeys == nil {
+			vertexKeys = make([]string, len(m.Xverts))
+		}
 		for _, f := range members {
 			t := m.Tris[f]
 			x := XtriCorners(m, f)
-			emit(x, [3]float64{m.VertexBound[t[0]], m.VertexBound[t[1]], m.VertexBound[t[2]]},
-				[3]string{keyOf(x[0]), keyOf(x[1]), keyOf(x[2])}, m.Src[f], f)
+			var keys [3]string
+			for k, v := range t {
+				if vertexKeys[v] == "" {
+					if m.VertKeys != nil && m.VertKeys[v] != "" {
+						vertexKeys[v] = m.VertKeys[v]
+					} else {
+						vertexKeys[v] = keyOf(x[k])
+					}
+				}
+				keys[k] = vertexKeys[v]
+			}
+			emit(x, [3]float64{m.VertexBound[t[0]], m.VertexBound[t[1]], m.VertexBound[t[2]]}, keys, m.Src[f], f, true)
 		}
 	}
 	return kept, nil
