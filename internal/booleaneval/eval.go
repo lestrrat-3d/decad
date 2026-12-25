@@ -1095,7 +1095,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	var kept []meshbool.KeptFacet
 	var maxRim, surface float64
-	var crossings map[[2]int]struct{}
+	var crossings map[[2]int]int
 	// coplanarKeys is what the coplanar pass accepted, nil when it accepted
 	// nothing (agent-docs/coplanar-contact-design.md §5).
 	var coplanarKeys *meshbool.ContactKeys

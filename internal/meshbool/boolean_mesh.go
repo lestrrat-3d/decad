@@ -346,9 +346,9 @@ type Stats struct {
 	// Coplanar is non-nil if and only if the coplanar pass accepted a point
 	// (agent-docs/coplanar-contact-design.md §5).
 	Coplanar *ContactKeys
-	// Crossings holds each pair of source ids, the first operand's first, whose facets a cut runs between.
-	// It is nil for an operand that carries no source ids.
-	Crossings map[[2]int]struct{}
+	// Crossings counts, per pair of source ids, the first operand's first, the runs of cut segments between facets of
+	// the two (crossingRuns). It is nil for an operand that carries no source ids.
+	Crossings map[[2]int]int
 }
 
 // ContactSite is one contact segment of facet I of the first operand and J of

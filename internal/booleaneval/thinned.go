@@ -37,8 +37,8 @@ type thinnedPair struct {
 	gate *topo.HeldCheck
 	// fold is the scan of the thinned result for a fold, which its rounding could leave, nil when it moved nothing.
 	fold *topo.HeldCheck
-	// crossings holds the source faces the held rim runs between (meshbool.Stats.Crossings).
-	crossings map[[2]int]struct{}
+	// crossings counts the runs of the held rim between each two source faces (meshbool.Stats.Crossings).
+	crossings map[[2]int]int
 }
 
 func thinnedPairOf(ctx context.Context) *thinnedPair {
@@ -50,9 +50,11 @@ func thinnedPairOf(ctx context.Context) *thinnedPair {
 func (p *thinnedPair) scans() bool { return p != nil && !p.scanned }
 
 // answer keeps what the held meshes answer, or returns why they must build the result themselves.
-func (p *thinnedPair) answer(gate gateAttempt, ma, mb *meshbool.BoolMesh, crossings map[[2]int]struct{},
+func (p *thinnedPair) answer(gate gateAttempt, ma, mb *meshbool.BoolMesh, crossings map[[2]int]int,
 	maxRim, dPair float64, separated bool) error {
-	if ma.UnprovenCorner {
+	// With no rim, only the place of one operand's surface says whether the other is inside it, and thinning moves
+	// that surface.
+	if ma.UnprovenCorner || len(crossings) == 0 {
 		return errThinDeclined
 	}
 	if err := meshbool.RefuseRimPastPair(maxRim, dPair); err != nil {
@@ -63,9 +65,9 @@ func (p *thinnedPair) answer(gate gateAttempt, ma, mb *meshbool.BoolMesh, crossi
 	return nil
 }
 
-// agrees reports whether the thinned meshes cross between the same source faces as the held ones, with every corner of
-// the rim proven. It is true of an attempt that thinned nothing.
-func (p *thinnedPair) agrees(crossings map[[2]int]struct{}, unproven bool) bool {
+// agrees reports whether the thinned meshes cross between the same source faces as the held ones, in as many runs for
+// each two faces, with every corner of the rim proven. It is true of an attempt that thinned nothing.
+func (p *thinnedPair) agrees(crossings map[[2]int]int, unproven bool) bool {
 	return p == nil || !unproven && maps.Equal(p.crossings, crossings)
 }
 
@@ -118,6 +120,11 @@ func thinnedMeshes(ctx context.Context, op meshbool.OperationKind, a, b *topo.Bo
 		if o.mesh, o.restating, err = meshes.TessellateOperand(ctx, o.body, o.chord); err != nil {
 			return nil, false, ctx.Err()
 		}
+		// A closed part that crosses nothing is kept or dropped by where the other operand's surface stands, and
+		// thinning moves that surface. No rim tells the two answers apart.
+		if one, err := meshbool.OneShell(proofbound.NewWorkBudget(ctx), o.mesh); err != nil || !one {
+			return nil, false, ctx.Err()
+		}
 		if !o.thinnable || o.mesh.Planar() != nil {
 			continue
 		}
@@ -154,12 +161,15 @@ func thinnable(b *topo.Body) bool {
 // thinnedAttempt is evaluate's unshifted attempt of a modeling operation with the operands thinned. Every answer that
 // can refuse the pair comes from the held meshes: they are scanned first, up to the cut of the first facet, and the
 // checks they leave to verification are the result's. ok is false when the pair has to be evaluated on them alone:
-// when nothing was thinned, when either call refuses, when the two rims run between different faces, or when the result
-// would fold. An error is only ever ctx's.
+// for an Intersect, when an operand is not one shell, when nothing was thinned, when either call refuses, when the held
+// meshes do not cross, when the two rims run between different faces or in different numbers of runs, or when the
+// result would fold. An error is only ever ctx's.
 func thinnedAttempt(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, meshes OperandMesher,
 	chordScale float64, twins *operandTwins) (Evaluation, bool, error) {
 	// A chain tolerance reports its use from the held facets, and a loft Union's source binds the meshes it was read on.
-	if ctx.Value(thinningKey{}) == nil || !leavesGates(ctx, nil, nil) || chaintol.Of(ctx) > 0 ||
+	// An Intersect keeps only what lies inside both operands, so a part that thinning puts on the other side of a
+	// surface appears or goes with nothing of the result near it.
+	if op == meshbool.OpIntersect || ctx.Value(thinningKey{}) == nil || !leavesGates(ctx, nil, nil) || chaintol.Of(ctx) > 0 ||
 		boolshift.EarlierMoveOf(ctx).Distance > 0 || ctx.Value(loftUnionSourceKey{}) != nil {
 		return Evaluation{}, false, nil
 	}

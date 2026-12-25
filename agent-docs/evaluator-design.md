@@ -2143,11 +2143,15 @@ Boolean before the pair is cut.
   attempt first scans the held pair as the ordinary one does, up to the cut of the first
   facet, and the gates that scan leaves are the ones `Verify` runs, on the held meshes and
   with every retry of theirs. The pair is evaluated on the held meshes alone when the scan
-  or the thinned build refuses, when a corner of either rim is unproven, when the two rims
-  run between different faces, or when the result would fold. So every move by the gap
+  or the thinned build refuses, when a corner of either rim is unproven, when the held
+  meshes do not cross, when the two rims run between different faces or in a different
+  number of runs between two faces, or when the result would fold. So every move by the gap
   tolerance, and every trial of a source record, reads held meshes.
 - **When.** Only a Boolean that builds a body thins its operands (`WithThinning`), on its
-  unmoved attempt and without a chain tolerance. The operand must be faceted, have 1024
+  unmoved attempt and without a chain tolerance. An Intersect never does, and neither does a
+  pair with an operand of more than one shell: whether a closed part that crosses nothing is
+  kept depends on where the other operand's surface stands, which thinning moves, and no rim
+  shows the difference. The operand must be faceted, have 1024
   facets or more and one plain bound per corner, and lose at least an eighth of its
   facets. The body keeps its own mesh, so its readings stay as they are.
 - **Embedding.** Another sheet can stand closer to a patch than the patch's corners stand

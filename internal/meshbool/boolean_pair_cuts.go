@@ -26,7 +26,7 @@ type pairCutsResult struct {
 	// Contacts is Stats.Contacts.
 	Contacts []ContactSite
 	// Crossings is Stats.Crossings.
-	Crossings map[[2]int]struct{}
+	Crossings map[[2]int]int
 	// CoplanarA and CoplanarB map each facet of an operand to the facets of
 	// the other that form an admitted coplanar pair with it
 	// (agent-docs/coplanar-contact-design.md §3.2). Both are nil unless a pair
@@ -554,10 +554,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		MaxRim: maxRim, MinSin: minSin, DeepTerm: deepTerm, Contacts: contactSites}
 	// A mesh built with no source ids has no source pair to name, and its cuts need none.
 	if len(ma.Src) == len(ma.Tris) && len(mb.Src) == len(mb.Tris) {
-		res.Crossings = make(map[[2]int]struct{})
-		for _, s := range segments {
-			res.Crossings[[2]int{ma.Src[s.facet[0]], mb.Src[s.facet[1]]}] = struct{}{}
-		}
+		res.Crossings = crossingRuns(ma, mb, segments)
 	}
 	if len(cp.coplanarA) > 0 {
 		res.CoplanarA, res.CoplanarB = cp.coplanarA, cp.coplanarB
@@ -895,4 +892,41 @@ func raiseRim(rims map[string]float64, k string, rim float64) {
 	if prev, ok := rims[k]; !ok || rim > prev {
 		rims[k] = rim
 	}
+}
+
+// crossingRuns counts, per pair of source ids, the runs of cut segments between facets of the two: segments of one pair
+// that share an end belong to one run.
+func crossingRuns(ma, mb *BoolMesh, segments []rimSegment) map[[2]int]int {
+	type end struct {
+		pair [2]int
+		key  string
+	}
+	parent := make([]int, len(segments))
+	find := func(i int) int {
+		for parent[i] != i {
+			parent[i] = parent[parent[i]]
+			i = parent[i]
+		}
+		return i
+	}
+	first := make(map[end]int, 2*len(segments))
+	runs := make(map[[2]int]int)
+	for i, s := range segments {
+		parent[i] = i
+		pair := [2]int{ma.Src[s.facet[0]], mb.Src[s.facet[1]]}
+		runs[pair]++
+		for _, key := range s.key {
+			e := end{pair: pair, key: key}
+			j, seen := first[e]
+			if !seen {
+				first[e] = i
+				continue
+			}
+			if a, b := find(i), find(j); a != b {
+				parent[a] = b
+				runs[pair]--
+			}
+		}
+	}
+	return runs
 }

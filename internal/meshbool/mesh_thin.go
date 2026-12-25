@@ -551,3 +551,44 @@ func (t *thinner) mesh(budget *proofbound.WorkBudget, m *topo.Mesh) (*topo.Mesh,
 	out.ThinMove = t.lift
 	return out, moved, nil
 }
+
+// OneShell reports whether the facets of m make one piece: every facet reaches every other across edges that two
+// facets share, read by the positions of their ends. A mesh of several closed parts is not one. Each facet charges
+// budget four steps.
+func OneShell(budget *proofbound.WorkBudget, m *topo.Mesh) (bool, error) {
+	if len(m.Triangles) == 0 {
+		return false, nil
+	}
+	parent := make([]int, len(m.Triangles))
+	find := func(i int) int {
+		for parent[i] != i {
+			parent[i] = parent[parent[i]]
+			i = parent[i]
+		}
+		return i
+	}
+	pieces := len(m.Triangles)
+	first := make(map[[2]r3.Vec]int, 3*len(m.Triangles)/2)
+	for f, tri := range m.Triangles {
+		if _, err := budget.StepN(4); err != nil {
+			return false, err
+		}
+		parent[f] = f
+		for k := range 3 {
+			a, b := m.Vertices[tri[k]], m.Vertices[tri[(k+1)%3]]
+			if b.X < a.X || b.X == a.X && (b.Y < a.Y || b.Y == a.Y && b.Z < a.Z) {
+				a, b = b, a
+			}
+			g, seen := first[[2]r3.Vec{a, b}]
+			if !seen {
+				first[[2]r3.Vec{a, b}] = f
+				continue
+			}
+			if x, y := find(f), find(g); x != y {
+				parent[x] = y
+				pieces--
+			}
+		}
+	}
+	return pieces == 1, nil
+}
