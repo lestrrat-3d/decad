@@ -73,7 +73,8 @@ type AlongRead struct {
 	edges  []creaseAsk
 	bounds []SurfacePatch // of the edges read so far
 	known  []bool
-	open   bool // an edge could not be followed, so there is no answer
+	// Open says that an edge could not be followed, so there is no answer, and edges lacks some.
+	Open bool
 }
 
 // newAlongRead finds the edges that hang together with points and keeps what reading the bounds near them needs.
@@ -92,7 +93,7 @@ func newAlongRead(ctx context.Context, a, b *BoolMesh, op OperationKind, points 
 			return nil, err
 		}
 		if refused || !ok || len(seen) > maxAlongEdges {
-			r.open = true
+			r.Open = true
 			return r, nil
 		}
 		if len(found) > 0 {
@@ -108,7 +109,7 @@ func (r *AlongRead) Edges() ([]SurfacePatch, bool) {
 	for _, e := range r.edges {
 		out = append(out, SurfacePatch{A: e.s[0], B: e.s[1], Radius: e.radius})
 	}
-	return out, !r.open
+	return out, !r.Open
 }
 
 // compact returns what the read of a surface bound needs of bm, without the exact coordinates and the tables that whole
@@ -189,7 +190,7 @@ type SurfacePatch = topo.SurfacePatch
 // the edges to read, all where it is nil: the bounds of the others stay unset until a later call reads them. Calls must not
 // overlap.
 func (r *AlongRead) Patches(ctx context.Context, own [2][]SurfacePatch, want []bool) ([]SurfacePatch, bool, error) {
-	if r.open {
+	if r.Open {
 		return nil, false, ctx.Err()
 	}
 	if r.known == nil {
@@ -353,7 +354,7 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 		m.plant()
 		m.loadSurfaces() // Once, before the workers share what it fills.
 		m.spend(len(m.bm.Tris))
-		if m.err != nil {
+		if m.measure(); m.err != nil { // Once, for every edge asks for it.
 			return nil, false
 		}
 	}
@@ -375,7 +376,8 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 		var own [2][2]*cornerMesh
 		for i, meshes := range [2][2]*cornerMesh{pair, raised} {
 			for k, m := range meshes {
-				own[i][k] = &cornerMesh{ctx: m.ctx, bm: m.bm, tree: m.tree, op: m.op, twins: m.twins, gate: &gate, loaded: true}
+				own[i][k] = &cornerMesh{ctx: m.ctx, bm: m.bm, tree: m.tree, op: m.op, twins: m.twins, gate: &gate, loaded: true,
+					size: m.size, coarsest: m.coarsest, measured: true}
 			}
 		}
 		for !failed.Load() {
@@ -458,7 +460,12 @@ const maxCreaseHalves = 14
 // of the halves cover the window of the whole, so the larger of their bounds serves.
 func creaseBound(pair [2]*cornerMesh, ask creaseAsk) float64 {
 	s, around, guess := ask.s, ask.radius, ask.guess
-	least, e := around+min(guess, 0.001*pair[0].bm.diagonal()), math.Inf(1)
+	for _, m := range pair {
+		if m.measure(); m.err != nil {
+			return math.Inf(1)
+		}
+	}
+	least, e := around+min(guess, 0.001*pair[0].size), math.Inf(1)
 	ordinary := func() float64 {
 		r := creaseReader{pair: pair, around: around, guess: guess, parts: maxCreaseParts, least: least}
 		return r.part(s, 0)
@@ -469,7 +476,7 @@ func creaseBound(pair [2]*cornerMesh, ask creaseAsk) float64 {
 	// The body states the bound of the corner that led here, and its coarsest facet bound, in any case. To read below them
 	// gains nothing.
 	thick := thickness(pair, s, around)
-	goal := max(closeBound*thick, slices.Max(pair[0].bm.FacetBound), slices.Max(pair[1].bm.FacetBound))
+	goal := max(closeBound*thick, pair[0].coarsest, pair[1].coarsest)
 	first := guess > goal
 	if first {
 		if e = ordinary(); e <= guess {
@@ -722,14 +729,14 @@ func thickness(pair [2]*cornerMesh, s [2]r3.Vec, around float64) float64 {
 }
 
 // segmentBound is graphBound for a window around a segment. Where goal is not 0 it tries more windows before it takes a
-// bound above that.
+// bound above that. Both operands must be measured.
 func segmentBound(pair [2]*cornerMesh, s [2]r3.Vec, around, guess float64, last bool, goal float64) (float64, float64) {
 	if len(pair[0].nearSegment(s, around)) == 0 || len(pair[1].nearSegment(s, around)) == 0 {
 		return 0, 0 // The boundaries do not come near one another here.
 	}
 	thick := thickness(pair, s, around)
 	// Below this the rounding of the planes over the operands' size hides which side a point lies on.
-	floor := 64 * cornerSlack * max(pair[0].bm.diagonal(), pair[1].bm.diagonal(), largestCoordinate(s[0]))
+	floor := 64 * cornerSlack * max(pair[0].size, pair[1].size, largestCoordinate(s[0]))
 	// The points that tell the inside from the outside lie farther than two facet bounds from every facet, so the smallest
 	// window has room for them.
 	best := math.Inf(1)

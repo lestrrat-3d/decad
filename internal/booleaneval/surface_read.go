@@ -41,7 +41,7 @@ type operandSurfaces struct {
 	// at least, past their radius.
 	left   []topo.SurfacePatch
 	margin float64
-	// refused says that a patch it did read has no bound. The body of a result says so itself.
+	// refused says that a patch it did read has no bound, or that an operand does not list all its edges. The body of a result says so itself.
 	refused bool
 }
 
@@ -80,6 +80,7 @@ func readNearSurfaces(ctx context.Context, a, b *topo.Body, bmA, bmB *meshbool.B
 		if len(checks) == 0 {
 			continue
 		}
+		s.refused = s.refused || topo.PartialSurface(checks)
 		fp, _ := body.Payload.(facetedrecord.Payload)
 		// A payload that does not place the patches itself says nothing about where on the body they lie.
 		placed := !slices.ContainsFunc(checks, func(c *topo.HeldCheck) bool { return !slices.Contains(fp.HeldChecks, c) })
@@ -144,11 +145,13 @@ func bindSurface(payload *facetedrecord.Payload, a, b *topo.Body, s operandSurfa
 		return
 	}
 	var edges []topo.SurfacePatch
+	partial := topo.PartialSurface(s.checks[0]) || topo.PartialSurface(s.checks[1])
 	for k, checks := range s.checks {
 		edges = append(edges, movedPatches(topo.SurfaceEdges(checks), proofbound.AbsSumUpper(round, float64(k)*s.move))...)
 	}
 	if own != nil {
-		found, _ := own.Edges()
+		found, all := own.Edges()
+		partial = partial || !all
 		edges = append(edges, movedPatches(found, round)...)
 	}
 	read := func(ctx context.Context, want []bool) ([]topo.SurfacePatch, error) {
@@ -183,7 +186,9 @@ func bindSurface(payload *facetedrecord.Payload, a, b *topo.Body, s operandSurfa
 		}
 		return out, nil
 	}
-	payload.HeldChecks = append(payload.HeldChecks, topo.NewSurfaceCheck(edges, read, slices.Concat(s.checks[0], s.checks[1])))
+	check := topo.NewSurfaceCheck(edges, read, slices.Concat(s.checks[0], s.checks[1]))
+	check.Partial = partial
+	payload.HeldChecks = append(payload.HeldChecks, check)
 	if wide := topo.PairWideBound(dPair, a, b); wide != nil {
 		payload.BindLateWide(wide)
 	} else {
