@@ -130,9 +130,6 @@ type BoolMesh struct {
 	// within the pre-pass slack of it, must carry a FacetBound no larger than
 	// Gate (agent-docs/faceted-vertex-bounds-design.md §5, RefuseCoarseHeldContact).
 	Gate float64
-	// ThinMove is topo.Mesh.ThinMove of the operand's mesh. The gate asks how far the mesh the body holds lies from its
-	// surface, so it leaves this much room (overGate).
-	ThinMove float64
 	// PairChordLimit and ChainAllowance preserve the inputs to the local
 	// chain-depth gate. ChainAllowance is zero unless it raises the gate.
 	PairChordLimit    float64
@@ -158,7 +155,10 @@ type BoolMesh struct {
 	// LeaveChainGate has the mesh pass keep the chain-depth gate's refusal in ChainRefusal and go on, for a modeling
 	// operation that leaves the gate to verification (agent-docs/command-api-design.md §3.1).
 	LeaveChainGate bool
-	ChainRefusal   error
+	// StopAtChainGate has the mesh pass end with the chain-depth gate's answer (ChainGateAnswer), before it cuts a
+	// facet. Only a Verify call that asks for both gates sets it, on the first operand.
+	StopAtChainGate bool
+	ChainRefusal    error
 	// Corners is set by the mesh pass on the first operand: how close the two surfaces are where the rim has corners.
 	Corners CornerSurface
 	// Surface, when positive, is how far apart the operand's held and true boundary lie at most, for one whose vertex

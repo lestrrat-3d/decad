@@ -124,7 +124,7 @@ func (m *BoolMesh) neverCoarse() bool {
 	}
 	for i := range m.Boxes {
 		// Slab starts at the facet's bound, only gets lower, and costs a proof.
-		if m.overGate(m.FacetBound[i]) && m.overGate(m.Slab(i)) {
+		if !(m.FacetBound[i] <= m.Gate) && !(m.Slab(i) <= m.Gate) {
 			return false
 		}
 	}
@@ -205,9 +205,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 		if deferred || len(broad.CloseA) == 0 {
 			return nil
 		}
-		coarse := (bmA.Gate > 0 && bmA.overGate(coarsestSlab(bmA, broad.CloseA))) || (bmB.Gate > 0 && bmB.overGate(coarsestSlab(bmB, broad.CloseB)))
-		// The gap of a thinned pair is searched on the meshes its bodies hold, after this refusal.
-		if coarse && bmA.ThinMove == 0 && bmB.ThinMove == 0 {
+		if (bmA.Gate > 0 && coarsestSlab(bmA, broad.CloseA) > bmA.Gate) || (bmB.Gate > 0 && coarsestSlab(bmB, broad.CloseB) > bmB.Gate) {
 			if separation == nil {
 				separation = proofbound.NewStrictReplayBudget()
 			}

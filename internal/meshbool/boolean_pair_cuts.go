@@ -261,10 +261,14 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	}
 	// The held-mesh gate runs on the classification's own answer and before
 	// any facet is cut (agent-docs/faceted-vertex-bounds-design.md §5).
-	if err := RefuseCoarseHeldContact(ma, 0, touchedA); err != nil {
-		return pairCutsResult{}, err
+	err := RefuseCoarseHeldContact(ma, 0, touchedA)
+	if err == nil {
+		err = RefuseCoarseHeldContact(mb, 1, touchedB)
 	}
-	if err := RefuseCoarseHeldContact(mb, 1, touchedB); err != nil {
+	if ma.StopAtChainGate {
+		return pairCutsResult{}, &ChainGateAnswer{Refusal: err}
+	}
+	if err != nil {
 		return pairCutsResult{}, err
 	}
 

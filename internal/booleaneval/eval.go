@@ -166,11 +166,16 @@ func VolumeReading(ctx context.Context, audit *facetproof.MeshAudit, volSymDiff 
 // b, so the pair is evaluated once more with them (contactRetry).
 //
 // A pair that a thinned operand mesh refuses is evaluated again on the meshes
-// the bodies hold, so thinning refuses no pair and changes no refusal.
+// the bodies hold, so thinning refuses no pair and changes no refusal. Only an
+// operation that leaves its gates to verification reads a thinned mesh, and only
+// without a chain tolerance, whose use it reports from the held facets.
 func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
 	ctx, done := withPreparedMeshes(ctx)
 	defer done()
+	if !leavesGates(ctx, nil, nil) || chaintol.Of(ctx) > 0 {
+		ctx = booloperand.WithHeldMesh(ctx)
+	}
 	var thinned atomic.Bool
 	ev, err := evaluatePair(context.WithValue(ctx, thinnedKey{}, &thinned), op, a, b, meshes, chordScale, capFace, coneFace)
 	if err == nil || !thinned.Load() || ctx.Err() != nil {
@@ -200,7 +205,7 @@ func evaluatePair(ctx context.Context, op meshbool.OperationKind, a, b *topo.Bod
 	if !contactRetry(ctx, err) {
 		return ev, err
 	}
-	opened, oerr := evaluateMoved(context.WithValue(ctx, gateRunKey{}, false), op, a, b, meshes, chordScale, capFace, coneFace)
+	opened, oerr := evaluateMoved(context.WithValue(booloperand.WithHeldMesh(ctx), gateRunKey{}, attemptGates), op, a, b, meshes, chordScale, capFace, coneFace)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return Evaluation{}, ctxErr
 	}
@@ -917,9 +922,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	bmB.AcrossFlat = op == meshbool.OpIntersect
 	if restatingA {
 		if fixed != nil {
-			configureChainGate(bmA, ma, tolMM, proofbound.AbsSumUpper(tolMM, targetAllowance))
+			configureChainGate(bmA, tolMM, proofbound.AbsSumUpper(tolMM, targetAllowance))
 		} else {
-			configureChainGate(bmA, ma, tolMM, chain)
+			configureChainGate(bmA, tolMM, chain)
 		}
 	}
 	if restatingB {
@@ -928,9 +933,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		// permits and the composition of the result's bounds charges it, so the
 		// gate allows the growth of the mesh bound the move charged.
 		if fixed != nil || replay != nil && hasShifts {
-			configureChainGate(bmB, unmoved, tolMM, proofbound.AbsSumUpper(tolMM, mb.Bound-unmoved.Bound))
+			configureChainGate(bmB, tolMM, proofbound.AbsSumUpper(tolMM, mb.Bound-unmoved.Bound))
 		} else {
-			configureChainGate(bmB, unmoved, tolMM+(mb.Bound-unmoved.Bound), chain)
+			configureChainGate(bmB, tolMM+(mb.Bound-unmoved.Bound), chain)
 			// A copy held off a shared cone is no coarser than the operand's own mesh, so its move is allowed on top.
 			if coneMove != nil {
 				bmB.Gate = proofbound.AbsSumUpper(bmB.Gate, coneMove.distance)
@@ -962,8 +967,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 	} else {
 		memo = meshbool.NewContactMemo(bmA, bmB)
-		memo.SkipEmpty = gateOnly(ctx)
-		memo.KindOnly = memo.SkipEmpty
+		memo.SkipEmpty = verifiesBuilt(ctx)
+		memo.KindOnly = gateOnly(ctx)
 	}
 	station, matchedStations := meshes.(*stationMesher)
 	matchedStations = matchedStations && station.matches(a, b, ma, mb)
@@ -1014,7 +1019,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// read without a built result keeps the refusal, which starts its shifted retry (agent-docs/gap-tolerance-design.md §5.2).
 	// Each operand also names the planes its features built, and the moved one names their images. The gate reads the
 	// moved operand against the solid the result states, so its bounds leave out the move.
-	bmA.SourcePlanes = gateOnly(ctx)
+	bmA.SourcePlanes = verifiesBuilt(ctx)
+	bmA.StopAtChainGate = ctx.Value(gateRunKey{}) == bothGates
 	if replay == nil && fixed == nil && !retainedPlaneSlabDisabled(ctx) {
 		grooves, split := meshbool.ThreadWallsOf(ctx), meshbool.SplitSurfacesOf(ctx)
 		of, name := trueSurfaces(grooves, split, groups[:targetFaces], srcA, 0)
@@ -1315,7 +1321,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if stitched.Held != nil {
 		payload.HeldChecks = []*topo.HeldCheck{stitched.Held}
 	}
-	if chainRefusal := errors.Join(bmA.ChainRefusal, bmB.ChainRefusal); leaveGates && (!separated || hasShifts || chainRefusal != nil) {
+	if chainRefusal := errors.Join(bmA.ChainRefusal, bmB.ChainRefusal); leaveGates && (thinned || !separated || hasShifts || chainRefusal != nil) {
 		if chainRefusal != nil {
 			chainRefusal = meshbool.StagingError(op, chainRefusal)
 		}

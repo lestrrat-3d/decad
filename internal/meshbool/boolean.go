@@ -96,6 +96,19 @@ func ExpectedBooleanForOperand(kind BooleanExpectedKind, operand int, err error)
 	return &BooleanExpectedError{Kind: kind, Operand: operand, Err: err}
 }
 
+// ChainGateAnswer ends a mesh pass that was asked only for the chain-depth gate's answer (BoolMesh.StopAtChainGate).
+// Refusal is nil where the gate passed.
+type ChainGateAnswer struct{ Refusal error }
+
+func (e *ChainGateAnswer) Error() string {
+	if e.Refusal == nil {
+		return "decad: the chain-depth gate passed"
+	}
+	return e.Refusal.Error()
+}
+
+func (e *ChainGateAnswer) Unwrap() error { return e.Refusal }
+
 // CoarseHeldContactError is RefuseCoarseHeldContact's refusal: operand
 // Operand's facets where the pair meets carry a bound of Bound, above Gate.
 // Tol is the pair's ordinary chord limit. The root restates it in the boolean's own
@@ -122,8 +135,7 @@ func (e *CoarseHeldContactError) Unwrap() error { return decaderr.ErrUnsupported
 // operand (m.Gate > 0) carries a facet bound above m.Gate, the pair's chord
 // tolerance, and quotes the largest such bound. An ungated operand passes.
 // Reject-only: it compares two proven numbers and admits nothing; a facet it
-// passes enters the composition with its own bound. A thinned operand passes only
-// where the mesh its body holds does too (overGate).
+// passes enters the composition with its own bound.
 func RefuseCoarseHeldContact(m *BoolMesh, operand int, facets []int) error {
 	if m.Gate <= 0 {
 		return nil
@@ -143,17 +155,6 @@ func coarsestSlab(m *BoolMesh, facets []int) float64 {
 	return worst
 }
 
-// overGate reports whether worst, a facet bound of m, is above m's gate. The
-// surface of a thinned operand lies within ThinMove of the mesh its body holds,
-// so a bound that close to the gate counts as above it. The caller then decides on
-// the mesh the body holds (booloperand.WithHeldMesh).
-func (m *BoolMesh) overGate(worst float64) bool {
-	if m.ThinMove > 0 {
-		worst = proofbound.AbsSumUpper(worst, m.ThinMove)
-	}
-	return !(worst <= m.Gate)
-}
-
 func refuseCoarseHeldMaximum(m *BoolMesh, operand int, worst float64) error {
 	if m.Gate <= 0 {
 		return nil
@@ -162,7 +163,7 @@ func refuseCoarseHeldMaximum(m *BoolMesh, operand int, worst float64) error {
 	if m.ChainAllowance > m.PairChordLimit && worst > m.PairChordLimit && worst <= m.ChainAllowance {
 		m.ChainAllowanceUsed = true
 	}
-	if !m.overGate(worst) {
+	if worst <= m.Gate {
 		return nil
 	}
 	refusal := ExpectedBooleanForOperand(BooleanExpectedStaging, operand,
