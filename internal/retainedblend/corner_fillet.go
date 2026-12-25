@@ -591,10 +591,19 @@ func octantDir(n [3]r3.Vec, m, a, b int) (r3.Vec, bool) {
 // the triangle's plane, which no point of the triangle comes nearer than.
 // The grid's shape does not depend on the corner's frame.
 func octantDeparture(m int) float64 {
-	n := [3]r3.Vec{{X: 1}, {Y: 1}, {Z: 1}}
-	at := func(a, b int) r3.Vec {
-		d, _ := octantDir(n, m, a, b)
-		return d
+	// On the unit axes octantDir's sum is the three sines themselves, so one table of them and one row of points per
+	// first index give every triangle its corners without computing a point again.
+	sines := make([]float64, m+1)
+	for i := range sines {
+		sines[i] = math.Sin(math.Pi / 2 * float64(i) / float64(m))
+	}
+	row := func(dst []r3.Vec, a int) []r3.Vec {
+		dst = dst[:0]
+		for b := 0; a+b <= m; b++ {
+			d, _ := r3.Vec{X: sines[a], Y: sines[b], Z: sines[m-a-b]}.Normalize()
+			dst = append(dst, d)
+		}
+		return dst
 	}
 	worst := 0.0
 	dep := func(p, q, s r3.Vec) {
@@ -603,13 +612,16 @@ func octantDeparture(m int) float64 {
 			worst = max(worst, 1-math.Abs(p.Dot(nrm))/l)
 		}
 	}
+	lo, hi := row(nil, 0), []r3.Vec(nil)
 	for a := range m {
+		hi = row(hi, a+1)
 		for b := range m - a {
-			dep(at(a, b), at(a+1, b), at(a, b+1))
+			dep(lo[b], hi[b], lo[b+1])
 			if b < m-a-1 {
-				dep(at(a+1, b), at(a+1, b+1), at(a, b+1))
+				dep(hi[b], hi[b+1], lo[b+1])
 			}
 		}
+		lo, hi = hi, lo
 	}
 	return worst
 }
