@@ -303,7 +303,7 @@ NOT be nil.
 
 <pre>func NewFacetedSTEPFile(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, body *decad.<a href="decad.md#Body">Body</a>, tol units.Value, header step.Header) (step.Document, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
-NewFacetedSTEPFile writes the verified tessellation as planar STEP faces.
+NewFacetedSTEPFile writes the tessellation as planar STEP faces.
 It accepts the same arguments and checks as NewSTEPFile. ctx and body must
 not be nil.
 
@@ -312,8 +312,9 @@ not be nil.
 
 <pre>func NewSTEPFile(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, body *decad.<a href="decad.md#Body">Body</a>, tol units.Value, header step.Header) (step.Document, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
-NewSTEPFile builds an AP214 file from one boundary-verified solid or supported sheet.
-tol is Body.Tessellate's chord tolerance. The caller supplies the mandatory
+NewSTEPFile builds an AP214 file from one solid or supported sheet. It runs
+no check of the body: call Verify for those. A refusal a verification has
+already found for the body is returned. tol is Body.Tessellate's chord tolerance. The caller supplies the mandatory
 header fields, including a timestamp; AP214's schema replaces Header.Schemas.
 Supported plane, cylinder, cone, sphere and torus boundaries retain analytic
 faces, lines, circles and ellipses. Other boundaries use one planar ADVANCED\_FACE per mesh triangle.

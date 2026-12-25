@@ -65,6 +65,7 @@ callers normally name them through decad.
 - [type QuantityVec](<#QuantityVec>)
 - [type ReadingKind](<#ReadingKind>)
   - [func (ReadingKind) String](<#ReadingKind.String>)
+- [type RecheckOf](<#RecheckOf>)
 - [type RefLift](<#RefLift>)
   - [func (\*RefLift\[B1, F1, B2, F2\]) Bodies](<#RefLift.Bodies>)
   - [func (\*RefLift\[B1, F1, B2, F2\]) Clearances](<#RefLift.Clearances>)
@@ -77,6 +78,7 @@ callers normally name them through decad.
   - [func LiftVerifyReport](<#LiftVerifyReport>)
   - [func (\*ReportOf\[BodyT, FaceT, CellT\]) ForBody](<#ReportOf.ForBody>)
   - [func (\*ReportOf\[BodyT, FaceT, CellT\]) Passed](<#ReportOf.Passed>)
+  - [func (\*ReportOf\[BodyT, FaceT, CellT\]) ReadAsCut](<#ReportOf.ReadAsCut>)
 - [type RigidDriftSegment](<#RigidDriftSegment>)
 - [type ScalarOutcome](<#ScalarOutcome>)
   - [func (ScalarOutcome) String](<#ScalarOutcome.String>)
@@ -171,7 +173,9 @@ String renders the pinned lower-snake token. An out-of-range value renders
 ### type BodyReportOf
 
 <pre>type BodyReportOf[BodyT <a href="https://pkg.go.dev/builtin#comparable">comparable</a>, FaceT <a href="https://pkg.go.dev/builtin#any">any</a>, CellT <a href="https://pkg.go.dev/builtin#any">any</a>] struct {
-    Body          BodyT
+    Body BodyT
+    // AsCut is set when this row is of a thread as cut, not of the body&#39;s own surface (ReportOf.Rechecked).
+    AsCut         <a href="https://pkg.go.dev/builtin#bool">bool</a>
     Status        <a href="#Status">Status</a>
     Validity      <a href="#ValidityResultOf">ValidityResultOf</a>[BodyT, CellT]
     Topology      <a href="#HeldTopology">HeldTopology</a>
@@ -914,6 +918,20 @@ String renders the pinned lower-snake token — the identity a caller branches
 on and a log prints, never the iota value. An out-of-range value renders
 "reading(\<n\>)", never a panic (verification §1.1).
 
+<a name="RecheckOf"></a>
+### type RecheckOf
+
+<pre>type RecheckOf[BodyT <a href="https://pkg.go.dev/builtin#comparable">comparable</a>, FaceT <a href="https://pkg.go.dev/builtin#any">any</a>, CellT <a href="https://pkg.go.dev/builtin#any">any</a>] struct {
+    Body    BodyT
+    Cut     BodyT
+    Own     *<a href="#BodyReportOf">BodyReportOf</a>[BodyT, FaceT, CellT]
+    Reasons []<a href="#DiagnosticOf">DiagnosticOf</a>[BodyT, CellT]
+}</pre>
+
+RecheckOf is one threaded body a report read as cut. Own is the row its own surface earned in the same call, the
+surface its queries and exports use, and Reasons are the findings on that surface that led to the second reading. Cut is
+the thread as cut, the surface the report's other readings of Body are of. It is a body for reading and exporting only.
+
 <a name="RefLift"></a>
 ### type RefLift
 
@@ -989,7 +1007,12 @@ ValidityValid.
     Clearances    []<a href="#ClearanceOf">ClearanceOf</a>[BodyT]
     Diagnostics   []<a href="#DiagnosticOf">DiagnosticOf</a>[BodyT, CellT]
     SkippedPairs  []<a href="#DiagnosticPairOf">DiagnosticPairOf</a>[BodyT]
-    Status        <a href="#Status">Status</a>
+    // Rechecked lists, in body order, each threaded body this call read as cut because the body&#39;s own surface left a
+    // question open. Every reading that names a listed body (its row, and its side of each interference, clearance and
+    // pair diagnostic) is of the thread as cut. Every other reading is of the surface the body&#39;s own queries and
+    // exports use. Rechecked does not affect Status, and it changes no later reading.
+    Rechecked []<a href="#RecheckOf">RecheckOf</a>[BodyT, FaceT, CellT]
+    Status    <a href="#Status">Status</a>
 }</pre>
 
 ReportOf is what Verify returns: the 3D counterpart of
@@ -1041,6 +1064,13 @@ can each read NotRequested on a Sound report. It returns false for a nil
 it is a convenience predicate over [Status](<#Status>), not a validator of a
 caller-built or decoded Report, so an unrecognized nested result enum
 never overrides a caller-assigned Sound [Status](<#Status>).
+
+<a name="ReportOf.ReadAsCut"></a>
+#### func (\*ReportOf\[BodyT, FaceT, CellT\]) ReadAsCut
+
+<pre>func (r *<a href="#ReportOf">ReportOf</a>[BodyT, FaceT, CellT]) ReadAsCut(body BodyT) <a href="https://pkg.go.dev/builtin#bool">bool</a></pre>
+
+ReadAsCut reports whether every reading of body in r is of the thread as cut, not of the body's own surface.
 
 <a name="RigidDriftSegment"></a>
 ### type RigidDriftSegment

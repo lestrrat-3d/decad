@@ -905,6 +905,7 @@ package.
   - [func QuarterTurn](<#QuarterTurn>)
   - [func (\*QuarterTurnCommand) Do](<#QuarterTurnCommand.Do>)
 - [type ReadingKind](<#ReadingKind>)
+- [type Recheck](<#Recheck>)
 - [type RectangularHole](<#RectangularHole>)
 - [type RefineCommand](<#RefineCommand>)
   - [func Refine](<#Refine>)
@@ -1934,7 +1935,9 @@ Area returns the total surface area of the body's boundary.
 <pre>func (b *<a href="#Body">Body</a>) Bounds() (<a href="#Box">Box</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
 Bounds returns the body's axis-aligned bounding box, as tight as the
-evaluator can prove, reporting its own exactness (core §6).
+evaluator can prove, reporting its own exactness (core §6). Where a corner of
+a mesh Boolean has no proven position, its Bound reaches past the whole body
+(agent-docs/faceted-vertex-bounds-design.md §3.2.2).
 
 <a name="Body.Centroid"></a>
 #### func (\*Body) Centroid
@@ -2060,7 +2063,7 @@ A straight prism with an undisplaced section and exact denoted levels
 (agent-docs/point-containment-design.md §7), stacked prism, stack BRep or
 line-only A7 crossing blind Cut (§9), and a full solid Revolve (§10) are
 classified against their own records in exact arithmetic where their
-boundaries are exact rational data, and a mesh Boolean result combines its
+boundaries are exact rational data, and a Boolean result combines its
 operands' exact answers through the operation history (§8); every other
 body and point reads the verified mesh. tol is the positive tessellation
 chord tolerance.
@@ -2286,7 +2289,9 @@ the returned Bound is the payload's own facet departure, which can sit either
 side of tol. A boolean-built body also only RESTATES its held mesh, so tol
 must be at least the body's own Bound: a
 finer tol is [ErrUnsupported](<#ErrUnsupported>), because the analytic identity is gone and no
-finer mesh can be proven. A prism the analytic prism boolean assembled holds
+finer mesh can be proven. Where a corner of that body has no proven position
+(agent-docs/faceted-vertex-bounds-design.md §3.2.2), Tessellate returns the
+held mesh at any tol, with no proof and a Bound past the whole body. A prism the analytic prism boolean assembled holds
 its section within a proven displacement of the section it denotes
 (agent-docs/prism-boolean-design.md §7); that displacement is reserved from tol
 before any chord is chosen, so a tol it exhausts is [ErrUnsupported](<#ErrUnsupported>) too.
@@ -5781,8 +5786,8 @@ counterbore not shallower than the hole and a countersink deeper than the
 hole are ErrDegenerate. A face that is not an analytic plane, nor a convex
 planar face of a faceted solid with exact vertices, is ErrUnsupported. A
 selector that does not resolve to one face is the selector's own error. An at
-more than 1e-6 mm off the face plane, or one that [Body](<#Body>).LocatePoint certifies
-lies outside the body along the hole axis, is ErrDegenerate; an undecided
+more than 1e-6 mm off the face plane, or one with only points outside the body
+under it as far as [Body](<#Body>).LocatePoint certifies, is ErrDegenerate; an undecided
 location does not refuse. A boolean the evaluator cannot decide is the
 boolean's own error. Every failure leaves the document unchanged and b live.
 
@@ -6851,6 +6856,12 @@ Bound can exceed that tolerance. It is zero only when every held boundary
 coordinate is exact. A scalar quantity is a units.Value (core §5.1): Kind
 Length, millimetres.
 
+Where a corner of a mesh Boolean has no proven position
+(agent-docs/faceted-vertex-bounds-design.md §3.2.2), Bound is larger than the
+whole body. Where a corner may only have slid along an edge
+(agent-docs/faceted-vertex-bounds-design.md §3.2.3), a tolerance below its
+position bound gets the smaller distance between the two surfaces.
+
 <a name="Mesh.BoundaryVerified"></a>
 #### func (\*Mesh) BoundaryVerified
 
@@ -6982,7 +6993,7 @@ and Level lies strictly between 0 and √2.
 FischerKochSLattice builds a Fischer-Koch S lattice, the field
 cos 2kx·sin ky·cos kz + cos kx·cos 2ky·sin kz + sin kx·cos ky·cos 2kz, whose solid is where
 \|g\| ≤ Level, as a closed [MeshBody](<#MeshBody>) filling the box of spec (agent-docs/lattice-design.md §4). Everything
-GyroidLattice says holds, except that the field runs from −√2 to √2 and Level lies strictly between 0 and √2.
+GyroidLattice says holds, except that Q is 6, the field runs from −√2 to √2 and Level lies strictly between 0 and √2.
 
 <a name="GyroidLattice"></a>
 #### func GyroidLattice
@@ -6994,15 +7005,35 @@ lightweight print infill, as a closed [MeshBody](<#MeshBody>) filling the box of
 (agent-docs/lattice-design.md). The box's faces cap the lattice, so the mesh
 is closed and wound outward, and its [MeshBody.Volume](<#MeshBody.Volume>) reads.
 
-The surface is the zero set of the field sampled on a grid and cut by
-marching tetrahedra, so it is as exact as the grid is fine: the mesh is not a
-B-rep, and its volume converges on the lattice's as Resolution grows. The
-lattice fills a box, not a body: nothing here takes a mesh body into a Boolean.
+The wall's two sides are cut by marching tetrahedra on a grid over the box.
+Every vertex lies on a face of the box or where the field's size is within two
+thousandths of Level of Level, or a rounding of the coordinates from there, except that a
+wall running along a grid edge can be cut short there, at a vertex inside it. The mesh is not a
+B-rep, and the flat triangles between the vertices can leave the wall by the field's bend in one
+step of the grid: E = Q·(2π/Cell)²·(hx² + hy² + hz²)/8 for the longest step h along each axis.
+Q is 2 for the gyroid, and E is at most 14.9·Q/Resolution² (0.12 at 16 samples to a cell).
+Every point the mesh holds has \|g\| ≤ 1.002·Level + E. Where Level is at least E the mesh also
+holds every point of the box with \|g\| ≤ 0.998·Level − E, so its volume lies between those two
+lattices' volumes. Where Level is below E, its volume has a ceiling in proportion to Level
+(agent-docs/lattice-design.md §2) but can be far from the lattice's, and pieces of the wall
+can be missing: take a finer Resolution. [MeshBody.Volume](<#MeshBody.Volume>)'s Bound covers the mesh and not
+its distance from the lattice. The mesh reaches a face of the box where the grid finds wall
+on it, so a piece between samples can leave its bounds short. So can a Level below E, where a grid cell wholly in
+the wall can have one node counted as outside, and a face with wall sampled only at such nodes is not reached.
+The lattice fills a box, not a body: nothing here takes a mesh body into a Boolean.
+
+A box takes a plainer cut where this grid finds no wall in it, where the mesh would pass 8 million triangles,
+where the box is so far from the origin that a step is under 2⁻³⁴ of its largest coordinate, where its steps are
+so long, past about 10¹⁵³ mm, that a triangle's normal might not fit a float, and where its cell is so small that a
+phase 2π·p/cell might not fit one. That cut leaves out the wall where it passes between two samples, none of the
+bounds above hold for its mesh, and its vertices can round
+together and leave [MeshBody.Report](<#MeshBody.Report>) showing it open.
 
 ctx MUST NOT be nil. A nil context, a box with no volume, a cell that is not
 positive, a level not between 0 and 3/2 (the gyroid field's largest value), a Resolution below 4, and a lattice
-that needs more than 8 million samples or 2 million triangles are
-ErrDegenerate. A cell of the wrong unit kind is ErrUnitKind and a negative one
+that needs more than 8 million samples, or more than 8 million triangles and 2 million by the plainer cut, are
+ErrDegenerate, as are a box under half of Cell/Resolution thick and one neither cut finds a wall in.
+A cell of the wrong unit kind is ErrUnitKind and a negative one
 ErrNegativeMagnitude. A level that is not dimensionless is ErrUnitKind.
 Non-finite corners are ErrNotFinite. A canceled context returns its error.
 
@@ -7015,7 +7046,7 @@ IWPLattice builds an I-graph and wrapped package (IWP) lattice, the field
 2(cos kx·cos ky + cos ky·cos kz + cos kz·cos kx) − (cos 2kx + cos 2ky + cos 2kz),
 whose solid is where \|g\| ≤ Level, as a closed [MeshBody](<#MeshBody>) filling the box of
 spec (agent-docs/lattice-design.md §4). Everything GyroidLattice says holds,
-except that the field runs from −5 to 3, so Level lies strictly between 0 and
+except that Q is 8 and the field runs from −5 to 3, so Level lies strictly between 0 and
 5, the largest \|g\|.
 
 <a name="LidinoidLattice"></a>
@@ -7027,7 +7058,7 @@ LidinoidLattice builds a Lidinoid lattice, the field
 ½(sin 2kx·cos ky·sin kz + sin 2ky·cos kz·sin kx + sin 2kz·cos kx·sin ky) −
 ½(cos 2kx·cos 2ky + cos 2ky·cos 2kz + cos 2kz·cos 2kx) + 0.15, whose solid is where \|g\| ≤ Level, as a closed
 [MeshBody](<#MeshBody>) filling the box of spec (agent-docs/lattice-design.md §4). Everything GyroidLattice says holds, except
-that the field runs from −1.35 to 1.15, so Level lies strictly between 0 and 1.35, the largest \|g\|.
+that Q is 7 and the field runs from −1.35 to 1.15, so Level lies strictly between 0 and 1.35, the largest \|g\|.
 
 <a name="NeoviusLattice"></a>
 #### func NeoviusLattice
@@ -7038,7 +7069,7 @@ NeoviusLattice builds a Neovius lattice, the field
 3(cos kx + cos ky + cos kz) + 4 cos kx·cos ky·cos kz, whose solid is where
 \|g\| ≤ Level, as a closed [MeshBody](<#MeshBody>) filling the box of spec
 (agent-docs/lattice-design.md §4). Everything GyroidLattice says holds, except
-that the field runs from −13 to 13 and Level lies strictly between 0 and 13.
+that Q is 7, the field runs from −13 to 13 and Level lies strictly between 0 and 13.
 
 <a name="NewMeshBody"></a>
 #### func NewMeshBody
@@ -7281,7 +7312,7 @@ error.
 SchwarzPLattice builds a Schwarz primitive (P) lattice, cos kx + cos ky + cos kz,
 a triply periodic wall of cubic symmetry whose solid is where \|g\| ≤ Level, as a
 closed [MeshBody](<#MeshBody>) filling the box of spec (agent-docs/lattice-design.md §4).
-Everything GyroidLattice says holds, except that the field runs from −3 to 3 and
+Everything GyroidLattice says holds, except that Q is 1, the field runs from −3 to 3 and
 Level lies strictly between 0 and 3.
 
 <a name="SplitPLattice"></a>
@@ -7293,7 +7324,7 @@ SplitPLattice builds a Split P lattice, the field
 1\.1(sin 2kx·sin kz·cos ky + sin 2ky·sin kx·cos kz + sin 2kz·sin ky·cos kx) −
 0\.2(cos 2kx·cos 2ky + cos 2ky·cos 2kz + cos 2kz·cos 2kx) − 0.4(cos 2kx + cos 2ky + cos 2kz), whose solid is where
 \|g\| ≤ Level, as a closed [MeshBody](<#MeshBody>) filling the box of spec (agent-docs/lattice-design.md §4). Everything
-GyroidLattice says holds, except that the field runs from −1.8 to about 1.81 and Level lies strictly between 0 and
+GyroidLattice says holds, except that Q is 9.8 and the field runs from −1.8 to about 1.81 and Level lies strictly between 0 and
 1\.8.
 
 <a name="SubDMesh"></a>
@@ -9103,6 +9134,13 @@ ErrDegenerate, and a second call returns ErrConsumed.
 
 ReadingKind names the bounded quantity carried by a diagnostic.
 
+<a name="Recheck"></a>
+### type Recheck
+
+<pre>type Recheck = report.<a href="report.md#RecheckOf">RecheckOf</a>[*<a href="#Body">Body</a>, *<a href="#Face">Face</a>, <a href="#JointCell">JointCell</a>]</pre>
+
+Recheck is one threaded body that a report read as cut.
+
 <a name="RectangularHole"></a>
 ### type RectangularHole
 
@@ -9472,8 +9510,8 @@ ScaledAtCommand scales a body uniformly about a point. Build it with
 
 ScaledAt returns the command that scales b uniformly about anchor. Do
 returns the positive uniform image of an authenticated point-loft
-Split slab, exact line/circular solid prism, line-only stack or stack-backed
-BRep, solid Revolve (complete or partial), audited faceted Boolean result,
+Split slab, exact line/circular solid prism, solid stack, solid BRep with
+no blend face, solid Revolve (complete or partial), audited faceted Boolean result,
 or other faceted solid about anchor, then retires b. A nil context or a nil b
 is ErrDegenerate. For a faceted result, Verify runs the crossing audit of the
 scaled held mesh.
