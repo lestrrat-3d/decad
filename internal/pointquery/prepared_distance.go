@@ -61,7 +61,7 @@ func (d *distanceIndex) build(budget *proofbound.WorkBudget, verts []r3.Vec, tri
 			return err
 		}
 		if checkTriangleIndices(tri, len(verts)) != nil {
-			return nil
+			return nil //nolint:nilerr // d stays not clean, which is the answer
 		}
 		a, b, c := verts[tri[0]], verts[tri[1]], verts[tri[2]]
 		if !normalNonzeroFloat(a, b, c) && degenerateTriangle(a, b, c) {
