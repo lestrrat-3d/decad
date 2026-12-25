@@ -48,7 +48,7 @@ func (v View) Get(a, b int) (int, bool) {
 // SetFacets stores first+i for the three directed edges of each facet tris[i],
 // in facet order, as three calls of Set per facet do.
 func (t *Table) SetFacets(tris [][3]int, first int) {
-	if t.side != nil || first < math.MinInt32 || first+len(tris) > math.MaxInt32 || 2*(t.flat+3*len(tris)) > len(t.keys) {
+	if t.side != nil || first < math.MinInt32 || first > math.MaxInt32-len(tris) || 2*(t.flat+3*len(tris)) > len(t.keys) {
 		for i, tri := range tris {
 			for k, a := range tri {
 				t.Set(a, tri[(k+1)%3], first+i)
