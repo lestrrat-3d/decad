@@ -145,7 +145,7 @@ func refuseUndecidableProximityCachedReplay(ctx context.Context, ma, mb *topo.Me
 				if err != nil {
 					return err
 				}
-				if deep {
+				if deep && crossesWhereClose(bmA, bmB, broad, broadSlack) {
 					continue
 				}
 			}
@@ -182,7 +182,7 @@ func refuseUndecidableProximityCachedReplay(ctx context.Context, ma, mb *topo.Me
 				if err != nil {
 					return err
 				}
-				if deep {
+				if deep && crossesWhereClose(bmA, bmB, contacts, tightSlack) {
 					continue
 				}
 			} else if narrowed {
@@ -196,7 +196,7 @@ func refuseUndecidableProximityCachedReplay(ctx context.Context, ma, mb *topo.Me
 				if err != nil {
 					return err
 				}
-				if deep {
+				if deep && crossesWhereClose(bmA, bmB, contacts, tightSlack) {
 					continue
 				}
 			}

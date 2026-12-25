@@ -228,7 +228,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 			if err != nil {
 				return err
 			}
-			if deep {
+			if deep && crossesWhereClose(bmA, bmB, broad, broadSlack) {
 				return nil
 			}
 		}
@@ -262,7 +262,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 			if err != nil {
 				return err
 			}
-			if deep {
+			if deep && crossesWhereClose(bmA, bmB, contacts, tightSlack) {
 				return nil
 			}
 		} else if narrowed {
@@ -273,7 +273,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 			if err != nil {
 				return err
 			}
-			if deep {
+			if deep && crossesWhereClose(bmA, bmB, contacts, tightSlack) {
 				return nil
 			}
 		}
@@ -312,7 +312,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 			if err != nil {
 				return err
 			}
-			if deep {
+			if deep && crossesWhereClose(bmA, bmB, contacts, tightSlack) {
 				return nil
 			}
 		}
@@ -766,4 +766,166 @@ func FacetChordClear(verts []r3.Vec, tri [3]int, box [2]r3.Vec, chords [][2]r3.V
 		}
 	}
 	return true
+}
+
+// crossReach is how far from the held crossing of a face pair, in slacks, a close part of two facets that do not
+// cross may lie. Two facets that cross at 30 degrees or more stay within the slack of each other no farther than
+// that from their crossing.
+const crossReach = 4
+
+// maxRimPieces caps the pieces crossesWhereClose splits one facet pair's close part into. The cap can only refuse.
+const maxRimPieces = 256
+
+// crossesWhereClose reports whether a depth proof may pass the face pair nc was gathered for at slack. A point deep
+// inside the other solid proves that the two solids overlap. It does not prove that the held facets show where
+// the two faces cross: a wall that runs just under a face stays inside it as held, while the true wall may break
+// through. So the place decides. For every pair of facets within the slack of each other, the part of one of them
+// that can lie within the slack of the other must lie within crossReach slacks of a segment where facets of this
+// face pair cross. That holds for a pair that crosses too: two facets that cross at a shallow angle stay close far
+// from their crossing. A contact of zero length is no crossing.
+//
+// The part of facet t within the slack of facet o lies inside t, inside the slab of that half-width about o's plane
+// and inside o's box grown by it, so the polygon clipped from t by those is a superset. The distance to a segment is
+// convex, so a triangle whose three corners are within the reach of one segment lies within it whole; a triangle
+// that is not is split until its pieces are, and a corner beyond the reach of every segment refuses at once.
+func crossesWhereClose(bmA, bmB *BoolMesh, nc NearContacts, slack float64) bool {
+	rim := make([][2]r3.Vec, 0, len(nc.Spans))
+	for _, s := range nc.Spans {
+		p0, p1, err := s.ends(bmA, bmB)
+		if err != nil {
+			return false
+		}
+		if a, b := p0.Vec(), p1.Vec(); a != b {
+			rim = append(rim, [2]r3.Vec{a, b})
+		}
+	}
+	if len(rim) == 0 {
+		return false
+	}
+	// The pads widen the close part and shorten the reach by a thousandth of the slack. closePartNearRim refuses a
+	// pair whose rounding could come to that much, so rounding can add a refusal and never drop one.
+	wide, reach := slack*(1+1e-3), crossReach*slack*(1-1e-3)
+	corners := func(m *BoolMesh, f int) [3]r3.Vec {
+		tri := m.Tris[f]
+		return [3]r3.Vec{m.Verts[tri[0]], m.Verts[tri[1]], m.Verts[tri[2]]}
+	}
+	for _, i := range nc.CloseA {
+		ta := corners(bmA, i)
+		for _, j := range nc.CloseB {
+			if !BoxesWithin(bmA.Boxes[i], bmB.Boxes[j], wide) {
+				continue
+			}
+			tb := corners(bmB, j)
+			if !closePartNearRim(ta, tb, bmB.Boxes[j], wide, reach, rim) && !closePartNearRim(tb, ta, bmA.Boxes[i], wide, reach, rim) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// closePartNearRim reports whether the part of triangle t inside the slab of half-width wide about triangle o's
+// plane and inside box grown by wide lies within reach of the segments of rim. An empty part does.
+//
+// The clip runs in floats. A coordinate of size m rounds by m·2⁻⁵³, and o's normal turns by that over the sine of
+// o's corner angle, so every clipped corner is off by less than 64 times their quotient. The pair is refused unless
+// a thousand times that fits in wide, which leaves the caller's pads a thousand times larger than the rounding. A
+// clipped part that is not empty and has no area is refused too.
+func closePartNearRim(t, o [3]r3.Vec, box [2]r3.Vec, wide, reach float64, rim [][2]r3.Vec) bool {
+	e1, e2 := o[1].Sub(o[0]), o[2].Sub(o[0])
+	normal := e1.Cross(e2)
+	n, ok := normal.Normalize()
+	sine := normal.Len() / (e1.Len() * e2.Len())
+	size := 0.0
+	for _, p := range [...]r3.Vec{t[0], t[1], t[2], o[0], o[1], o[2], box[0], box[1]} {
+		size = max(size, math.Abs(p.X), math.Abs(p.Y), math.Abs(p.Z))
+	}
+	if !ok || !(size*0x1p-47/sine*1e3 <= wide) {
+		return false
+	}
+	d := n.Dot(o[0])
+	part := t[:]
+	for _, h := range [...]struct {
+		n r3.Vec
+		d float64
+	}{
+		{n, d + wide}, {n.Scale(-1), wide - d},
+		{r3.Vec{X: 1}, box[1].X + wide}, {r3.Vec{X: -1}, wide - box[0].X},
+		{r3.Vec{Y: 1}, box[1].Y + wide}, {r3.Vec{Y: -1}, wide - box[0].Y},
+		{r3.Vec{Z: 1}, box[1].Z + wide}, {r3.Vec{Z: -1}, wide - box[0].Z},
+	} {
+		part = clipBelow(part, h.n, h.d)
+		if len(part) == 0 {
+			return true
+		}
+	}
+	if len(part) < 3 {
+		return false
+	}
+	pieces := maxRimPieces
+	for k := 1; k+1 < len(part); k++ {
+		if !triangleNearRim([3]r3.Vec{part[0], part[k], part[k+1]}, reach, rim, &pieces) {
+			return false
+		}
+	}
+	return true
+}
+
+// clipBelow returns the part of the convex polygon poly where n·p <= d.
+func clipBelow(poly []r3.Vec, n r3.Vec, d float64) []r3.Vec {
+	out := make([]r3.Vec, 0, len(poly)+1)
+	for k, p := range poly {
+		q := poly[(k+1)%len(poly)]
+		hp, hq := n.Dot(p)-d, n.Dot(q)-d
+		if hp <= 0 {
+			out = append(out, p)
+		}
+		if (hp < 0 && hq > 0) || (hp > 0 && hq < 0) {
+			out = append(out, p.Add(q.Sub(p).Scale(hp/(hp-hq))))
+		}
+	}
+	return out
+}
+
+// triangleNearRim reports whether every point of tri lies within reach of a segment of rim, splitting tri at most
+// *pieces times.
+func triangleNearRim(tri [3]r3.Vec, reach float64, rim [][2]r3.Vec, pieces *int) bool {
+	near := [3]bool{}
+	for _, s := range rim {
+		all := true
+		for k, p := range tri {
+			if segmentDistance(p, s) <= reach {
+				near[k] = true
+			} else {
+				all = false
+			}
+		}
+		if all {
+			return true
+		}
+	}
+	if !near[0] || !near[1] || !near[2] || *pieces <= 0 {
+		return false
+	}
+	*pieces--
+	// Split the longest edge at its middle.
+	k, longest := 0, -1.0
+	for e := range tri {
+		if l := tri[(e+1)%3].Sub(tri[e]).Len(); l > longest {
+			k, longest = e, l
+		}
+	}
+	a, b, c := tri[k], tri[(k+1)%3], tri[(k+2)%3]
+	mid := a.Add(b).Scale(0.5)
+	return triangleNearRim([3]r3.Vec{a, mid, c}, reach, rim, pieces) && triangleNearRim([3]r3.Vec{mid, b, c}, reach, rim, pieces)
+}
+
+// segmentDistance is the distance from p to segment s.
+func segmentDistance(p r3.Vec, s [2]r3.Vec) float64 {
+	e := s[1].Sub(s[0])
+	u := 0.0
+	if ee := e.Dot(e); ee > 0 {
+		u = math.Max(0, math.Min(1, p.Sub(s[0]).Dot(e)/ee))
+	}
+	return p.Sub(s[0].Add(e.Scale(u))).Len()
 }

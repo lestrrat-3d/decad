@@ -1549,7 +1549,23 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   but within `b`. A displacement within the bounds can pull such surfaces apart
   — chording a concave hole wall inward, for one, adds held material into the
   hole and makes truly disjoint surfaces meet — so a held meet at distance 0 or
-  a shallow penetration ≤ `b` proves nothing when `b > 0`. The interpenetration
+  a shallow penetration ≤ `b` proves nothing when `b > 0`.
+
+  A depth past `b` proves that the two solids overlap. It does not prove that
+  the held facets show where the two faces cross: a wall that runs just under a
+  face stays inside it as held, while the true wall may break through. So a
+  depth admits a face pair only where the held facets cross
+  (`crossesWhereClose`). For every pair of facets within `b` of each other, the
+  part of one of them that can lie within `b` of the other must lie within
+  `crossReach·b` of a segment where facets of this face pair cross. Two facets
+  that cross at 30° or more stay within `b` of each other no farther than that
+  from their crossing. A face pair with close facets and no crossing there
+  stays refused, and so does one that crosses at a shallow angle far from the
+  place where it is close. The rule only refuses: it admits no pair the depth
+  alone refuses. It does not prove that a second true crossing cannot hide
+  inside the reach of a held one.
+
+  The interpenetration
   depth is the maximum signed penetration of the two facet sets, decided by the
   exact predicates. A depth past `b` is proven by a WITNESS: an exact point of one
   operand's held facets that exact ray parity places strictly inside the other

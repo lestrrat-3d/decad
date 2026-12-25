@@ -48,7 +48,7 @@ func facesNearMissFromContacts(ctx context.Context, bmA, bmB *BoolMesh, nc NearC
 	if err != nil {
 		return false, err
 	}
-	return !deep, nil
+	return !deep || !crossesWhereClose(bmA, bmB, nc, slack), nil
 }
 
 // ProvenDepthExceeds is the reject-only depth discriminator behind the meet
