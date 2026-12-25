@@ -337,6 +337,7 @@ Internal packages:
 - `coil/`: Coil magnitude
 - `coilshell/`: The coil payload and its builder over nodes
 - `coneaxis/`: Exact axis vector of a Revolve about a coordinate-plane line
+- `crossmesh/`: The mesh of a bored round shaft straight from its exact faces
 - `cutshape/`: Rules for a body with two shapes
 - `helicalpath/`: Records the exact inputs
 - `helicalsweep/`: Builds and certifies the centered round-section Sweep over a helical span

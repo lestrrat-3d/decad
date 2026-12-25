@@ -37,6 +37,8 @@ type cutShape struct {
 	// exact marks a body whose own shape is exact faces with no mesh of its own (bore_direct.go). A reader that needs
 	// a mesh, a check or a placement of such a body builds the cut and reads that.
 	exact bool
+	// parts are the round prisms such a body was made from: its shaft and each bore's tool.
+	parts []*topo.Body
 	// refused is the Boolean's own refusal of the cut of such a body, nil until a reader has met it. check answers it
 	// among the body's held checks, so that no reader and no verification takes the body for a checked one.
 	refused atomic.Pointer[error]

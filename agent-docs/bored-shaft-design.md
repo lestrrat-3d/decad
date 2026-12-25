@@ -10,8 +10,9 @@ bores, except for one clearance proof against each of them.
 The body has two shapes, as a directly threaded part has (`agent-docs/thread-surface-design.md` §2, `cut_shape.go`).
 
 - Its own shape is `boredshaft.Payload`: the shaft's prism and one tool prism for each bore. `boredshaft.Build` states it.
-- Its second shape is the Boolean of the same two operands, built by the first reader that needs a mesh, under the producer
-  the cut reserved. Bounds and identities of that shape are the Boolean's own.
+- Its second shape is a mesh, built by the first reader that needs one, under the producer the cut reserved.
+  `internal/crossmesh/` builds it straight from the exact faces of all the bores at once (§8), so a chain of bores is meshed
+  once. Where it declines, the Boolean of the same two operands builds it.
 - `directBore` (`bore_direct.go`) runs in `performBoolean` before the operands are read as cut, and only where
   `Document.DefersBuild` allows. It reads the target's own node, so a chain of bores builds no mesh.
 - `cutShape.exact` marks the body. The own shape has no mesh of its own, so `readerMesh` and `Verify` read the second shape
@@ -96,9 +97,11 @@ one, a mesh in the world, has none.
 An edge query on the second shape also takes `EndpointAt` with an end read from the own shape, since that is the public one.
 `boredshaft.PairEdges` finds the edge it stands for: the one between the same two faces, on the same side of the shaft.
 
-Only running the Boolean proves that it will not refuse, and the cut does not run it. Where the first reader finds that it
-does refuse, `cutShape.refused` keeps that refusal, which names the cut. Every reader of a mesh and every later operation
-returns it, and the body's held check (`topo.HeldCheck`) gives it to `Verify`, which then never reports `Sound`.
+Only running the Boolean proves that it will not refuse, and the cut does not run it. Where §8 declines the mesh and the first
+reader finds that the Boolean refuses too, `cutShape.refused` keeps that refusal, which names the cut. Every reader of a
+mesh and every later operation returns it, and the body's held check (`topo.HeldCheck`) gives it to `Verify`, which then
+never reports `Sound`. The mesh of a later bore rests on the shaft and the tools (`cutShape.parts`), and not on the refused
+mesh.
 
 ## 7. Next class
 
@@ -107,3 +110,45 @@ cylinders and the bore to themselves and swaps the two wall crossings, so one cr
 volume less the inner wall's, and the areas halve the same way. Along the bore the removed piece spans the two roots at each
 cross-section point, so its first moment there is `(R² − Ri²)/2` times the bore's cross-section area over `sin a`, a closed
 form. `Measure` takes one radius at a time and serves both walls.
+
+## 8. The mesh from the exact faces
+
+`crossmesh.Build` works in the shaft's own coordinates (`boredshaft.Model`), where every corner's true place is an interval on
+both cylinders. Each cylinder is chorded at the tolerance the Boolean of the same cut asks for (`booleaneval.CutChords`).
+
+**Corners.** The shaft's lines are evenly spaced. They turn together where a mouth's end would lie beside one. A mouth has a
+corner wherever a shaft line crosses it, and between those as many as keep its chords near the curve. The two mouths' corners
+are paired by index, and each pair is one line of the bore's wall. Where lines cross both mouths at almost the same `t`, one pair
+serves both.
+
+**Facets.** The bore's wall is one quad for each two neighbouring lines. The shaft's wall between two of its lines is a cell. Its
+boundary is the two lines, the rims and the mouths' chords, and it is triangulated by the distance along the cell's chord and the
+height. Both cells beside a line read the same list of corners. The points of a line are bent inward by `2⁻²⁰` of the cell for the
+triangulation alone, so that three of them are never one facet.
+
+**Declining.** The build looks only at the sign of each wall facet, and at whether a facet at a mouth faces the way the bore leaves the
+shaft. A wrong sign leaves the mesh to the Boolean. This happens where a mouth comes within a small part of the chord tolerance
+of the shaft's side. The build does not compare facets with each other. That comparison is the mesh's held check, which `Verify` runs.
+
+**Volume error.** For a cell let `K` be the cylinder's circular segment over the cell times the shaft's height, and for a quad the
+bore's segment over the quad's angles times the length between the mouths. Every `K` is convex. The true wall over the patch, the
+patch with its corners at their true places, and the straight moves from its arcs to their chords all lie in `K`. Held patch minus
+true patch minus the moves of its edges is a closed surface in `K`, so it bounds a solid chain there. Each move is used by two
+patches in opposite directions and cancels in the sum. So the two solids differ only inside the union of the `K`, whose volumes
+are added up (`VolSymDiff`) and located in boxes. The boxes and a further charge cover the corners' move to their held places.
+The proof does not need the held facets to be free of crossings.
+
+**Distance.** A facet lies within the sagitta `s` of its wall along the radius. A mouth lies within `e` of its chord, at most
+`dt²/8` times an interval bound of its second derivative. The two are at right angles, so the bound of a facet at a mouth is
+`sqrt(s² + e²)`.
+
+**Area.** Each facet is charged what it exceeds its projection by, and its projection times the mean stretch of the cylinder over it.
+Over a point at the share `x` of the cell's half width the stretch is at most `x²` times the one at a line, and the mean of `x²`
+over a triangle is `(Σx² + (Σx)²)/12`. A quad's strip has every corner's angle from its middle bounded. Where the two mouths' corners
+of a line are not one place in the bore's cross-section, the quads beside it are charged the largest stretch and not the mean, and the line pays the area between the
+places on the wall that it stands for in the two strips. Each mouth chord is charged its length times `e` on both walls. All
+charges are positive, so any set of facets has at most their sum. On a very long shaft the bound can be up to a tenth looser than the Boolean's.
+
+**Stated volume.** The mesh stands for the same solid as the exact faces, so its body states their volume and centroid
+(`heldmass.Tighter`), with the bound of the integrals of §5. That bound says nothing of the facets. The volume the facets enclose
+differs from it by a chord error, which stays in `VolSymDiff` and in `Mesh.Bound`, and every reader of the mesh takes those.

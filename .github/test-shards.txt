@@ -684,3 +684,5 @@
 15	4.02	TestSharedConeDroppedTrialLeavesNoState
 15	0.29	TestSharedConeKeptTrialWritesState
 12	4.19	TestSharedConeOppositeSides
+15	10.58	TestBoredShaftMeshIsBuiltFromItsFaces
+15	1.55	TestBoredShaftMeshFallsBack
