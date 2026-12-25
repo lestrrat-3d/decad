@@ -462,7 +462,10 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 	if err := ctx.Err(); err != nil {
 		return nil, Stats{}, err
 	}
-	kept, err := keepSideWith(ctx, nil, ma, mb, cuts.CutsA, cuts.BlockedA, cuts.Rims, wantA, false, keyOf,
+	// Each rim point splits facets of both operands. This many pieces is what two closed operands keep when every
+	// crossing is simple, so the list seldom grows.
+	kept := make([]KeptFacet, 0, len(ma.Tris)+len(mb.Tris)+2*len(cuts.Rims))
+	kept, err = keepSideWith(ctx, kept, ma, mb, cuts.CutsA, cuts.BlockedA, cuts.Rims, wantA, false, keyOf,
 		keepOptions{Coplanar: cuts.CoplanarA, Op: op, Bounds: cuts.CoplanarBounds, Band: cuts.BandA})
 	if err != nil {
 		return nil, Stats{}, coplanarRefusal(cuts, err)
