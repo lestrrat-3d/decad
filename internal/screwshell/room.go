@@ -41,6 +41,7 @@ type Floors struct {
 	WallStrip float64 // the shell and a strip
 	Strip     float64 // two of one strip
 	WallPlate float64 // the shell and the plate, which the ring parts
+	Rim       float64 // a corner of a rim and the rim's other sides
 }
 
 // Floors works out the figures Margin takes the least of.
@@ -131,5 +132,6 @@ func (in Input) Floors(at []float64, gap, need float64) Floors {
 		WallStrip: strip * h / (h + t), // over the end's plane
 		Strip:     strip,
 		WallPlate: open - 2*need, // across the axis
+		Rim:       c,
 	}
 }

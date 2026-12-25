@@ -331,7 +331,7 @@ func hole(ctx context.Context, b *Body, spec holeSpec) (*Body, error) {
 	if spec.face == nil {
 		return nil, errNilSelector
 	}
-	if spec.tapsStraight() && ownThreads(b) != nil {
+	if spec.tapsDirect() && ownThreads(b) != nil {
 		// One more thread needs no cut of those b has. Whatever stops it here is met again below, and refused there.
 		if out, _ := holeOn(ctx, d, b, b, spec, true); out != nil {
 			return out, nil

@@ -113,6 +113,20 @@ func (r Request) Bore(ctx context.Context, work *proofbound.WorkBudget, env topo
 	return b, nil
 }
 
+// Head is a counterbore of the given radius and depth about the V axis of frame in the part r threads, with its wall's
+// name and none for its floor. It returns nil where the recess does not run along the prism.
+func (r Request) Head(ctx context.Context, work *proofbound.WorkBudget, env topo.Env, frame r3.Frame, radius, depth float64, wall []provenance.Ref) (*Head, error) {
+	part, at, _, err := addHole(ctx, work, env, r.Part, frame, radius)
+	if part == nil || err != nil {
+		return nil, err
+	}
+	faces, err := topobuild.FacesWithin(work, part)
+	if err != nil {
+		return nil, err
+	}
+	return &Head{Radius: radius, Depth: depth, Part: part, Face: faces[at], Wall: wall}, nil
+}
+
 // Plain is the wall of the part r threads that has the given origins and no thread, or nil. Its only error is one of work.
 func (r Request) Plain(work *proofbound.WorkBudget, origins []provenance.Ref) (*Bore, error) {
 	faces, err := topobuild.FacesWithin(work, r.Part)
