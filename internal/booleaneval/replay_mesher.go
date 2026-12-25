@@ -8,7 +8,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
-	"github.com/lestrrat-3d/decad/internal/prismboolean"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/tessdispatch"
@@ -175,11 +174,6 @@ func operandChordReplay(ctx context.Context, b *topo.Body, pairTol, dPair, chord
 	return evaluationOperandChord(ctx, b, pairTol, dPair, chordScale, false, budget)
 }
 
-// evaluationOperandChord is the chord operand b is meshed at. A body the exact
-// route built from a turned solid is meshed at half of it, no finer than its
-// own floor: it has no held mesh, and a later Boolean inherits this one's
-// chords (agent-docs/prism-boolean-design.md Part G §3 "Turned solid as source
-// prisms").
 func evaluationOperandChord(ctx context.Context, b *topo.Body, pairTol, diameter, scale float64, cutTarget bool, budget *proofbound.ReplayBudget) (float64, error) {
 	var share meshbool.ChordOperand
 	if budget == nil {
@@ -192,11 +186,7 @@ func evaluationOperandChord(ctx context.Context, b *topo.Body, pairTol, diameter
 		}
 	}
 	_, restating := booloperand.HeldFloor(b)
-	chord := share.EvaluationChord(pairTol, diameter, scale, restating, cutTarget)
-	if !restating && prismboolean.HasTurnedSource(b) {
-		chord = min(chord, max(chord/2, share.Floor*scale))
-	}
-	return chord, nil
+	return share.EvaluationChord(pairTol, diameter, scale, restating, cutTarget), nil
 }
 
 func facesReplay(ctx context.Context, b *topo.Body, budget *proofbound.ReplayBudget) ([]*topo.Face, error) {

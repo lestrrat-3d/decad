@@ -216,6 +216,7 @@ Internal packages:
 - `facetgroup/`: Faces and edges of a faceted body from per-triangle groups
 - `facetproof/`: Faceted shell audits
 - `gatewitness/`: Selects payload witness prisms and their displacement for Verify's fallback diameter
+- `heldmass/`: Volume and centroid of a Boolean
 - `massdispatch/`: Mass properties and mesh ladder
 - `measurement/`: Bounded reading carriers and volumes
 - `modifyselect/`: Modify's selected-edge context and corner match

@@ -3,6 +3,7 @@ package facetedrecord
 import (
 	"context"
 	"fmt"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
@@ -83,6 +84,17 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.Verts, next.Tris = mesh.Verts, mesh.Tris
 	next.VertexBound, next.MeshBound = mesh.VertexBound, mesh.MeshBound
 	next.VolSymDiff, next.AreaSlack = mesh.VolSymDiff, mesh.AreaSlack
+	cube := new(big.Rat).SetFloat64(s)
+	cube.Mul(cube, cube).Mul(cube, new(big.Rat).SetFloat64(s))
+	next.Located, err = fp.LocatedVolume().Image(budget, next.Verts, next.Tris, next.VolSymDiff,
+		func(p r3.Vec) r3.Vec { return anchor.Add(p.Sub(anchor).Scale(s)) },
+		func(p r3.Vec) float64 {
+			return topo.MapMiss(p.Sub(anchor), anchor, max(1, s)) + topo.MapMiss(p, anchor, max(1, s))
+		},
+		proofbound.RatFloatUp(cube), new(big.Rat).Mul(cube, new(big.Rat).SetFloat64(fp.VolSymDiff)))
+	if err != nil {
+		return Payload{}, err
+	}
 	next.HeldChecks = withHeldCheck(fp.HeldChecks, mesh.Held)
 	// Scaling the old diameter does not include the held vertices' new
 	// rounding, and the held box says nothing about true boundary the mesh

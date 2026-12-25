@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
@@ -114,11 +115,8 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := bodyNode(b).ReadPayload().(brepPayload); ok {
-		scaled.n.Volume, err = facetedrecord.ScaledVolume(bodyNode(b).Volume, scaled.n.Volume, s)
-		if err != nil {
-			return nil, err
-		}
+	if err := heldmass.ScaledFrom(&scaled.n, bodyNode(b), anchor, s); err != nil {
+		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

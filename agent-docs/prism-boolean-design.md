@@ -2478,14 +2478,9 @@ pair another route admits keeps that route's result.
   normal is a rounded one, and a tool frame turned about the axis have no such reading. The pair keeps the mesh path. So does a
   pair of two turned solids, neither of which states a frame.
 - **Later mesh Booleans.** The result has no held mesh, so a later mesh Boolean
-  meshes it afresh, and at the shared operand chord its volume bound would be
-  looser than one built on a mesh result of the same part. A body that remembers
-  a turned source is therefore meshed at half that chord, no finer than its own
-  floor (`booleaneval.evaluationOperandChord`, `prismboolean.HasTurnedSource`).
-  A turned plate with plain through holes alone can still state a looser volume
-  after a later cross cut than the mesh route does, because that route takes its
-  volume from the contained-Cut reading
-  (`agent-docs/contained-cut-moments-design.md`).
+  meshes it at the shared operand chord. It states its volume from this body's own
+  exact reading, and charges only the chording near the other operand
+  (`agent-docs/evaluator-design.md` §9, "Mass from the operands").
 
 ##### Cut by several tools
 

@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
+	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/joinedwall"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -119,6 +120,11 @@ func retainedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.B
 		Exactness: measurement.ExactnessOf(volBound), Bound: units.CubicMillimeters(volBound)}
 	view, err := facetedrecord.BuildWithProof(ctx, env, fp, audit, volume, volRat)
 	if err != nil {
+		return nil, true, viewBuildError{err}
+	}
+	// The view holds another mesh or other tags of the same solid, so b's
+	// readings are its own.
+	if err := heldmass.Tighter(view, heldmass.Of(b)); err != nil {
 		return nil, true, viewBuildError{err}
 	}
 	fp, ok = view.Payload.(facetedrecord.Payload)

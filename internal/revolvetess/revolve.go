@@ -385,6 +385,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	faceCells := map[*topo.Face]revFaceExtent{}
 	cellSlack := 0.0
 	cellVolume := new(big.Rat)
+	var chords []errorCell
 	for li := range loopMesh {
 		lm := loopMesh[li]
 		n := len(lm.samples)
@@ -420,7 +421,9 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 			}
 			cellSlack = proofbound.AbsSumUpper(cellSlack, proofbound.ProductUpper(float64(p.Angular), slack))
 			if !sheet {
-				cellVolume.Add(cellVolume, revolvemesh.RevolveCellSweptVolume(lo, hi, angularHomotopy))
+				swept := revolvemesh.RevolveCellSweptVolume(lo, hi, angularHomotopy)
+				cellVolume.Add(cellVolume, swept)
+				chords = append(chords, errorCell{loop: li, lo: lo, hi: hi, swept: swept})
 			}
 		}
 	}
@@ -561,6 +564,11 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 
 	if err := publishRevolveProof(mesh, faceCells, p, deltaC, deltaR, cellSlack, cellVolume); err != nil {
 		return nil, err
+	}
+	if mesh.SymDiffOK {
+		if err := locate(budget, mesh, p, chords, deltaC, deltaR); err != nil {
+			return nil, err
+		}
 	}
 	return mesh, nil
 }

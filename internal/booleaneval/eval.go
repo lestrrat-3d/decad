@@ -32,6 +32,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/gaptol"
+	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
@@ -68,6 +69,9 @@ type Evaluation struct {
 	VolumeBound float64
 	VolumeRat   *big.Rat
 	Audit       *facetproof.MeshAudit
+	// Mass is the volume and centroid read from the operands' own readings, or
+	// nil. The built body takes each where it is tighter than its mesh's.
+	Mass *heldmass.Reading
 	// OperandAGroups is the number of leading Payload.Groups that came from the first operand's faces; the
 	// groups after them came from the second operand's.
 	OperandAGroups   int
@@ -1241,6 +1245,20 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		DPair:       dPair,
 		Xform:       r3.Identity(),
 	}
+	// The pair's volume errors keep their places only where each mesh stands for
+	// its own operand and no contact was snapped. A gap-shifted mesh does: its
+	// volume error covers its shift. One whose sources an earlier shift moved
+	// does not state the true operand's volume.
+	located := replay == nil && fixed == nil && !(earlier.Distance > 0) && coneMove == nil && coplanarKeys == nil && !movesOperand(meshes) &&
+		capFace == nil && coneFace == nil && (hasShifts || mbDecide == mb) && !insetRim && !bmA.UnprovenCorner && !a.Unproven() && !b.Unproven()
+	var pair locatedPair
+	if located {
+		pair, err = locatePair(proofbound.NewWorkBudget(ctx), ma, mb)
+		if err != nil {
+			return Evaluation{}, err
+		}
+		payload.Located = topo.NewLocatedError(payload.Verts, payload.Tris, volSymDiff, pair.cells, proofbound.AbsSumUpper(pair.rest, roundVol))
+	}
 	if surface > 0 {
 		payload.BindBoundary(proofbound.AbsSumUpper(surface, stitched.Move))
 	}
@@ -1330,6 +1348,12 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		return Evaluation{}, err
 	}
 	ev := Evaluation{Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
+	if located {
+		ev.Mass, err = pair.mass(ctx, op, a, b, ma, mb, heldmass.Held{Verts: payload.Verts, Tris: payload.Tris}, roundVol, payload.MeshBound, volumeBound)
+		if err != nil {
+			return Evaluation{}, err
+		}
+	}
 	if hasShifts {
 		if replay != nil {
 			if err := replay.ReserveArray(ctx, 1, uint64(unsafe.Sizeof(ShiftSummary{}))); err != nil {

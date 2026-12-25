@@ -195,8 +195,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[helicalsweep.Payload](): {"held"},
 	reflect.TypeFor[sweepmitre.Payload]():   {"Held"},
 	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending", "HeldChecks",
-		// UnionSources only lets a later Boolean build from exact sections or mesh this body finer. It says nothing
-		// about this body.
+		// UnionSources only lets a later Boolean build from exact sections. It says nothing about this body.
 		"UnionSources"},
 	reflect.TypeFor[Body](): {"pairReports", "digest", "placement", "cut", "cutOf"},
 	// step names the build step that committed the operation, which is not part of what the body is.

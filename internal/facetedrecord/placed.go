@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/exactrotation"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
+	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -351,6 +352,18 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	next.HeldChecks = withHeldCheck(fp.HeldChecks, placed.Held)
 	boundary, carried := placedBoundary(fp, placed)
 	next.VertexBound, next.MeshBound, next.VolSymDiff = placed.VertexBound, placed.MeshBound, placed.VolSymDiff
+	next.Located = nil
+	if replay == nil && !proofbound.IsNonFinite(fp.VolSymDiff) {
+		// An exact rotation's float image is not delta's, so its record is not carried.
+		if located := fp.LocatedVolume(); located != nil && exact == nil {
+			next.Located, err = located.Image(budget, next.Verts, next.Tris, next.VolSymDiff, delta.Apply,
+				func(p r3.Vec) float64 { return topo.MapMiss(p, delta.Translation(), 2) },
+				proofbound.AbsSumUpper(1, charge.Volume), new(big.Rat).SetFloat64(fp.VolSymDiff))
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	next.SurfaceBound, next.SurfaceMesh = placedSurfaceBounds(fp, placed, proofbound.AbsSumUpper(1, charge.Stretch)), occupancy.Binding{}
 	if next.SurfaceBound != nil {
 		next.SurfaceMesh = occupancy.Bind(next.Verts, next.Tris)
@@ -450,6 +463,11 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	if err != nil {
 		return nil, err
 	}
+	if replay == nil && exact == nil && source != nil {
+		if err := placedMass(body, source, delta, charge); err != nil {
+			return nil, err
+		}
+	}
 	return body, nil
 }
 
@@ -526,4 +544,21 @@ func placedSurfaceBounds(fp Payload, placed facetproof.PlacedMesh, stretch float
 		}
 	}
 	return out
+}
+
+// placedMass gives body, the image of source under delta, the volume and
+// centroid source states, carried through the exact map, where they are tighter
+// than the placed mesh's.
+func placedMass(body, source *topo.Body, delta r3.Transform, charge massmoment.MapCharge) error {
+	linear, err := massmoment.PlacementRotation(delta)
+	if err != nil {
+		return err
+	}
+	tr := delta.Translation()
+	r, ok, err := heldmass.Mapped(heldmass.Of(source), linear,
+		[3]*big.Rat{ratOfPointPlane(tr.X), ratOfPointPlane(tr.Y), ratOfPointPlane(tr.Z)}, proofbound.AbsSumUpper(1, charge.Stretch))
+	if err != nil || !ok {
+		return err
+	}
+	return heldmass.Tighter(body, r)
 }

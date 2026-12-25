@@ -331,7 +331,9 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	// its area, and every computed coordinate's swept volume. Absolute sums
 	// throughout: an occupied-volume bound admits no cancellation.
 	areaUpper := tessellation.FaceAreaUpper(mesh.Vertices, mesh.Triangles, mesh.Source, store)
-	var terms []float64
+	var terms, rest []float64
+	var cells []topo.ErrorCell
+	locating := proofbound.NewWorkBudget(ctx)
 	for fi, f := range bp.Faces {
 		face, err := faceOf(fi)
 		if err != nil {
@@ -340,8 +342,8 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		if f.Planar() {
 			region := tessellation.BrepPlanarDisplacement(f.Delta, btopo.Planar[fi])
 			mesh.AreaSlack = proofbound.AbsSumUpper(mesh.AreaSlack, region)
-			terms = append(terms, proofbound.ProductUpper(f.Z0Delta,
-				proofbound.AbsSumUpper(areaUpper[face], faceCapSlack[face], region)))
+			term := proofbound.ProductUpper(f.Z0Delta, proofbound.AbsSumUpper(areaUpper[face], faceCapSlack[face], region))
+			terms, rest = append(terms, term), append(rest, term)
 			continue
 		}
 		w := btopo.Walls[fi]
@@ -349,9 +351,19 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		moved := proofbound.AbsSumUpper(height, f.Z0Delta, f.Z1Delta)
 		mesh.AreaSlack = proofbound.AbsSumUpper(mesh.AreaSlack,
 			proofbound.ProductUpper(proofbound.SectionDisplacementLength(f.Delta, 1), moved))
-		terms = append(terms,
-			proofbound.ProductUpper(height, walls[fi].SegmentArea),
-			proofbound.ProductUpper(moved, proofbound.SectionDisplacementArea(f.Delta, 1, proofbound.AbsSumUpper(w.Length, w.LengthBound))))
+		chorded := proofbound.ProductUpper(height, walls[fi].SegmentArea)
+		section := proofbound.ProductUpper(moved, proofbound.SectionDisplacementArea(f.Delta, 1, proofbound.AbsSumUpper(w.Length, w.LengthBound)))
+		terms, rest = append(terms, chorded, section), append(rest, section)
+		if len(bands) == 0 {
+			located, ok, err := walls[fi].ErrorCells(locating, f.Wall, mesh.Vertices, height, proofbound.AbsSumUpper(storeMax, f.Delta, f.Z0Delta, f.Z1Delta))
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				rest = append(rest, chorded)
+			}
+			cells = append(cells, located...)
+		}
 	}
 	mesh.AreaSlack = proofbound.AbsSumUpper(mesh.AreaSlack,
 		tessellation.StoreAreaAllow(mesh.Vertices, mesh.Triangles, store))
@@ -399,14 +411,20 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		}
 		terms = append(terms, VolumeTerms(bands, areaUpper)...)
 	}
-	terms = append(terms, proofbound.SweptVolumeAllow(storeMax,
-		proofbound.PerturbedAreaUpper(mesh.Vertices, mesh.Triangles, storeMax)))
+	swept := proofbound.SweptVolumeAllow(storeMax, proofbound.PerturbedAreaUpper(mesh.Vertices, mesh.Triangles, storeMax))
+	terms = append(terms, swept)
 	total, err := tessellation.SymDiff(terms)
 	if err != nil {
 		return nil, err
 	}
 	mesh.VolSymDiff = total
 	mesh.SymDiffOK = true
+	if len(cells) > 0 && !(stretch > 1) {
+		if cells, err = topo.MergeCells(locating, cells); err != nil {
+			return nil, err
+		}
+		mesh.Located = topo.NewLocatedError(mesh.Vertices, mesh.Triangles, total, cells, proofbound.AbsSumUpper(append(rest, swept)...))
+	}
 	return mesh, nil
 }
 

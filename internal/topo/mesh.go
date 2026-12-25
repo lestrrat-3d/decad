@@ -47,6 +47,9 @@ type Mesh struct {
 	// (agent-docs/surface-design.md §10), so SymDiffOK stays false permanently and
 	// VolSymDiff stays zero.
 	VolSymDiff float64
+	// Located says where the error VolSymDiff bounds lies, or is nil. Read it
+	// through LocatedError.Of.
+	Located *LocatedError
 	// SymDiffOK reports whether VolSymDiff is meaningful.
 	SymDiffOK bool
 	// BoundaryOK is agent-docs/tessellation-design.md §1's Embedding row: every

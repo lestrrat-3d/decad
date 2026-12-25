@@ -8,6 +8,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -151,5 +152,13 @@ func publishChargedWalls(ctx context.Context, env topo.Env, body *topo.Body) (*t
 		}
 		fp.Groups[i] = g
 	}
-	return buildCharged(ctx, env, fp, oldGeom)
+	out, err := buildCharged(ctx, env, fp, oldGeom)
+	if err != nil {
+		return nil, err
+	}
+	// Only tags changed, so out is the same solid and body's readings hold.
+	if err := heldmass.Tighter(out, heldmass.Of(body)); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

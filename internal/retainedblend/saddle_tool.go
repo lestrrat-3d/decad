@@ -490,6 +490,9 @@ func cutSaddles(ctx context.Context, env topo.Env, mesher booleaneval.OperandMes
 	if err != nil {
 		return nil, fmt.Errorf("%w: the saddle chamfer's result fails its held audit: %w", decaderr.ErrUnsupported, err)
 	}
+	if err := ev.TightenMass(out); err != nil {
+		return nil, err
+	}
 	var warnings opdiagnostic.CompositeSummaries
 	warnings.Add(ev.Diagnostics(meshbool.OpCut), 0)
 	out.OperationWarnings = warnings.Records()

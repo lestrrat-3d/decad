@@ -158,6 +158,9 @@ type Payload struct {
 	VolSymDiff float64
 	AreaSlack  float64
 	DPair      float64
+	// Located says where the error VolSymDiff bounds lies, or is nil. Read it
+	// through LocatedVolume.
+	Located *topo.LocatedError
 	// Enclosure is a box proven to contain the true result without reading
 	// the held mesh, or nil. The build reads it for the centroid bound and
 	// stores the payload without it, so no derived payload carries one.
@@ -290,6 +293,12 @@ func (fp *Payload) MoveTruth(by float64) {
 		slabs[t] = slab.Moved(by)
 	}
 	fp.BindFacetSlabs(slabs)
+}
+
+// LocatedVolume is Located where it is stated for this held mesh and
+// VolSymDiff, or nil.
+func (fp Payload) LocatedVolume() *topo.LocatedError {
+	return fp.Located.Of(fp.Verts, fp.Tris, fp.VolSymDiff)
 }
 
 // WideBound is the bound BindWide stated for this held mesh, or nil.

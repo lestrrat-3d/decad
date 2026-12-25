@@ -38,14 +38,12 @@ type SourcePrisms struct {
 	left, right *SourcePrisms
 	count       int  // leaves below, itself included
 	curved      bool // a leaf has a circular wall
-	turned      bool // a leaf is a ring of a turned solid
 }
 
 // combined is the Boolean of two nodes in one frame.
 func combined(left, right *SourcePrisms, mark int) *SourcePrisms {
 	return &SourcePrisms{frame: left.frame, mark: mark, left: left, right: right,
-		count: left.count + right.count, curved: left.curved || right.curved,
-		turned: left.turned || right.turned}
+		count: left.count + right.count, curved: left.curved || right.curved}
 }
 
 // sourceList is a SourcePrisms read out for one build.
@@ -155,7 +153,7 @@ func turnedSources(budget *proofbound.WorkBudget, rp revolveplan.Payload, ref r3
 			return nil, err
 		}
 		leaf := func(loop momentinput.LoopRecord) *SourcePrisms {
-			return &SourcePrisms{frame: ref, count: 1, curved: true, turned: true, prism: &stackedrecord.Slab{
+			return &SourcePrisms{frame: ref, count: 1, curved: true, prism: &stackedrecord.Slab{
 				Regions: []momentinput.Profile{{Outer: loop}}, Z0: cell.Z0, Z1: cell.Z1,
 			}}
 		}
@@ -216,13 +214,6 @@ func AnyCurvedJoin(operands []*topo.Body) bool {
 		}
 	}
 	return false
-}
-
-// HasTurnedSource reports whether body remembers the prisms it was built from,
-// a ring of a turned solid among them.
-func HasTurnedSource(body *topo.Body) bool {
-	src, ok := body.UnionSources.(*SourcePrisms)
-	return ok && src.turned
 }
 
 // gatherSources combines every operand's source prisms by mark, in operand

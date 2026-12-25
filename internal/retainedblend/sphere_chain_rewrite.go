@@ -43,6 +43,7 @@ var windowShifts = [windowTurns + 1]float64{0, 0.5, 0.25, 0.75, 0.125, 0.625, 0.
 func blendSphereChains(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Payload,
 	chains []sphereChain, rho float64) (*topo.Body, error) {
 	cur, curFP := b, fp
+	held := &heldRoute{source: b}
 	for ci, ch := range chains {
 		faceIndex := faceIndexOf(cur)
 		if ci > 0 {
@@ -52,6 +53,7 @@ func blendSphereChains(ctx context.Context, env topo.Env, b *topo.Body, fp facet
 			}
 		}
 		next, err := rewriteSphereChain(ctx, env, curFP, ch, rho, faceIndex)
+		next, err = held.step(ctx, cur, next, err)
 		if err != nil {
 			return nil, err
 		}
@@ -61,7 +63,7 @@ func blendSphereChains(ctx context.Context, env topo.Env, b *topo.Body, fp facet
 			return nil, fmt.Errorf("%w: the blended body lost its payload", decaderr.ErrBooleanFailed)
 		}
 	}
-	return cur, nil
+	return held.finish(ctx, cur)
 }
 
 // memberStrip is one member's strip: its stations, its end columns at an open chain's ends, the vertex of each
