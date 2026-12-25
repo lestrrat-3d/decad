@@ -480,12 +480,12 @@ analytic prism path does not take the pair.
 |---|---|---|---|
 | U1 | `TestCoplanarClip` | inside, crossing, shared edge, shared vertex, disjoint, collinear overlap | exact pieces; pieces along `ta`'s edges dropped |
 | U2 | `TestEdgeSide` | one fixture per outcome | crossing, graze, coplanar-bounded with the in-plane neighbour's index |
-| U3 | `TestKeepSideCoplanarEqualFootprints` | face to face, equal footprints, three ops | kept area and exact volume integral equal hand values |
-| U4 | `TestKeepSideCoplanarPartial` | partial footprint overlap | as U3; no two kept facets with the same key triple |
+| U3 | `TestKeepSideCoplanarVolumes/equal_footprints` | face to face, equal footprints, three ops | kept area and exact volume integral equal hand values |
+| U4 | `TestKeepSideCoplanarVolumes/partial` | partial footprint overlap | as U3; no two kept facets with the same key triple |
 | U5 | `TestKeepSideCoplanarSameFacing` | pocket flush with the top | `Cut` drops both copies; `Union` keeps A's only |
 | U6 | `TestKeepSideCoplanarMixedSides` | synthetic mixed facing | expected contact refusal |
 | U7 | `TestKeepSideCoplanarNoSegment` | facet with coplanar partners and no surviving segment | one region, classified by cover |
-| U8 | `TestKeepSideCoplanarInteriorCorner` | partner patch corner strictly inside a facet, with a partner diagonal ending there | no branch refusal; kept area equals hand value |
+| U8 | `TestKeepSideCoplanarVolumes/interior_corner` | partner patch corner strictly inside a facet, with a partner diagonal ending there | no branch refusal; kept area equals hand value |
 | U9 | `TestRoundedCoverBoxRejectStrictFiniteOnly`, `TestRoundedCoverBoxRejectFallsThroughForNonfiniteValues` | inside, edge and vertex probes, strict outside, nonfinite rounded values | only finite strict outside probes reject; all other cases retain exact coverage and errors |
 | G1 | `TestCoplanarGateInexactFace` | coplanar pair where B's face has `FaceBound > 0` and its facet `FacetBound == 0` | `TouchCoplanar`; red leg: admit on `FacetBound` alone |
 | G2 | `TestComposeOccupancyDropsCoplanar` (`internal/booleaneval`) | tracked `Union` with an admitted pair | no occupancy record; same held result as with tracking off |
