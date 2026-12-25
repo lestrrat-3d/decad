@@ -2461,9 +2461,9 @@ moving anything.
 - **Operands.** Records pass between frames only when an operand is a turned
   solid or was built from one. A set of plain prisms must share one frame: far
   from the origin its mesh result can state a tighter wall normal than a BRep.
-- **Map.** `prismplacement.SharedAxisOf` states planes that differ along the
-  sweep only, and `prismplacement.ComposeExact` states every other pair. Its
-  columns must be a signed permutation of the axes, with the sweeps parallel.
+- **Map.** `prismplacement.AxisMapOf` solves one plane's axes and origin against
+  the other's in exact fractions. The axes must be a signed permutation, with the
+  sweeps parallel. The offset need not be a float.
 - **Records.** Every center, line end, arc end and level must have an image that
   is a float exactly. A level that carries a displacement, or denotes another
   value than its float, moves to no other height. Planes that face opposite ways

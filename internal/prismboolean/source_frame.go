@@ -19,52 +19,36 @@ import (
 // statement in the other frame.
 
 // frameChange is the exact map of a plane's records into a parallel plane whose
-// axes are the first one's up to order and sign.
+// axes are the first one's up to order and sign. Its offset need not be a float:
+// only the image of each record must be one.
 type frameChange struct {
 	same bool
-	// at is the image of the origin, u and v those of the axes.
-	at, u, v r3.Vec
-	// flip marks planes that face opposite ways: a level z becomes at.Z - z.
-	flip bool
+	prismplacement.AxisMap
 }
 
 // frameInto is the change from frame from to frame ref, both under xform.
-// ok is false where the frames are not parallel or the map is no float.
+// ok is false where the frames are not parallel or turned by another angle.
 func frameInto(ref, from r3.Frame, xform r3.Transform) (frameChange, bool) {
 	if ref == from {
 		return frameChange{same: true}, true
 	}
 	into, out := prismplacement.Operand{Frame: ref}, prismplacement.Operand{Frame: from}
 	into.Xform, out.Xform = xform, xform
-	if along := prismplacement.SharedAxisOf(into, out); along.OK {
-		// The planes share their axes and stand apart along the sweep only.
-		shift, exact := along.Shift.Float64()
-		return frameChange{at: r3.Vec{Z: shift}, u: r3.Vec{X: 1}, v: r3.Vec{Y: 1}}, exact
-	}
-	place, stated, err := prismplacement.ComposeExact(into, out)
-	if err != nil || !stated {
-		return frameChange{}, false
-	}
-	basis := place.Map.Basis()
-	c := frameChange{at: place.Map.Translation(), u: basis.EX, v: basis.EY, flip: basis.EZ.Z < 0}
-	if basis.EZ != (r3.Vec{Z: 1}) && basis.EZ != (r3.Vec{Z: -1}) || !planeAxis(c.u) || !planeAxis(c.v) {
-		return frameChange{}, false
-	}
-	return c, true
+	m, ok := prismplacement.AxisMapOf(into, out)
+	return frameChange{AxisMap: m}, ok
 }
 
-func planeAxis(v r3.Vec) bool {
-	return v.Z == 0 && (v.X == 0 && (v.Y == 1 || v.Y == -1) || v.Y == 0 && (v.X == 1 || v.X == -1))
-}
-
-// exactFloatSum is a + b, and whether that float is the sum exactly.
-func exactFloatSum(a, b float64) (float64, bool) {
-	sum := a + b
-	ra, rb, rs := proof.FloatRat(a), proof.FloatRat(b), proof.FloatRat(sum)
-	if ra == nil || rb == nil || rs == nil {
-		return 0, false
+// exactFloatSum is at plus each term, and whether the sum is a float exactly.
+func exactFloatSum(at *big.Rat, terms ...float64) (float64, bool) {
+	sum := new(big.Rat).Set(at)
+	for _, term := range terms {
+		r := proof.FloatRat(term)
+		if r == nil {
+			return 0, false
+		}
+		sum.Add(sum, r)
 	}
-	return sum, new(big.Rat).Add(ra, rb).Cmp(rs) == 0
+	return sum.Float64()
 }
 
 // point is the image of p. One of its two terms on each axis is zero.
@@ -72,8 +56,8 @@ func (c frameChange) point(p momentinput.Point2) (momentinput.Point2, bool) {
 	if c.same {
 		return p, true
 	}
-	u, okU := exactFloatSum(c.at.X, c.u.X*p.U+c.v.X*p.V)
-	v, okV := exactFloatSum(c.at.Y, c.u.Y*p.U+c.v.Y*p.V)
+	u, okU := exactFloatSum(c.At[0], c.U.X*p.U, c.V.X*p.V)
+	v, okV := exactFloatSum(c.At[1], c.U.Y*p.U, c.V.Y*p.V)
 	return momentinput.Point2{U: u, V: v}, okU && okV
 }
 
@@ -98,12 +82,12 @@ func (c frameChange) loop(budget *proofbound.WorkBudget, in momentinput.LoopReco
 		case momentinput.LineSeg:
 			s.Start, a = c.point(s.Start)
 			s.End, b = c.point(s.End)
-			m, out.Segments[i] = !c.flip, s
+			m, out.Segments[i] = !c.Flip, s
 		case momentinput.ArcSeg:
 			s.Start, a = c.point(s.Start)
 			s.End, b = c.point(s.End)
 			s.Center, m = c.point(s.Center)
-			m, out.Segments[i] = m && !c.flip, s
+			m, out.Segments[i] = m && !c.Flip, s
 		}
 		if !a || !b || !m {
 			return out, false, nil
@@ -129,7 +113,7 @@ func (c frameChange) slab(budget *proofbound.WorkBudget, in stackedrecord.Slab) 
 		return in, false, err
 	}
 	in.Regions = []momentinput.Profile{{Outer: loop}}
-	if c.at.Z == 0 && !c.flip {
+	if c.At[2].Sign() == 0 && !c.Flip {
 		return in, true, nil
 	}
 	if !plainLevel(in.Z0, in.Z0Delta, in.Z0Denoted) || !plainLevel(in.Z1, in.Z1Delta, in.Z1Denoted) {
@@ -137,12 +121,12 @@ func (c frameChange) slab(budget *proofbound.WorkBudget, in stackedrecord.Slab) 
 	}
 	in.Z0Denoted, in.Z1Denoted = prismplacement.LevelDenotation{}, prismplacement.LevelDenotation{}
 	low, high := in.Z0, in.Z1
-	if c.flip {
+	if c.Flip {
 		low, high = -high, -low
 	}
 	var okLow, okHigh bool
-	in.Z0, okLow = exactFloatSum(c.at.Z, low)
-	in.Z1, okHigh = exactFloatSum(c.at.Z, high)
+	in.Z0, okLow = exactFloatSum(c.At[2], low)
+	in.Z1, okHigh = exactFloatSum(c.At[2], high)
 	return in, okLow && okHigh, nil
 }
 
