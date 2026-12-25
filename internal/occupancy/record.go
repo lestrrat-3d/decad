@@ -329,13 +329,17 @@ func (r *Record) Shifted(d float64) *Record {
 }
 
 // Thinned is r for another held mesh whose surface lies within d of r's own: a
-// point deep in it near a crossing may lie d deeper than in r's.
-func (r *Record) Thinned(d float64) *Record {
+// point deep in it near a crossing may lie d deeper than in r's. Each leaf and
+// hole it copies charges budget one step.
+func (r *Record) Thinned(budget *proofbound.WorkBudget, d float64) (*Record, error) {
+	if _, err := budget.StepN(uint64(len(r.Leaves) + len(r.Holes))); err != nil {
+		return nil, err
+	}
 	out := r.Shifted(d)
 	if out != nil {
 		out.Cross = proofbound.AbsSumUpper(out.Cross, d)
 	}
-	return out
+	return out, nil
 }
 
 // Inner returns the hole leaves' inner pieces, building them on first use. A

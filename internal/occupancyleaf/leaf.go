@@ -38,18 +38,28 @@ const Sides = 128
 const relativeSlack = 1e-12
 
 // Of returns body's occupancy record for the operand mesh the Boolean used,
-// or nil when the payload is outside the input class.
-func Of(body *topo.Body, mesh *topo.Mesh) *occupancy.Record {
+// or nil when the payload is outside the input class. A faceted body's record is
+// restated on budget for a mesh that leaves corners of the held one out.
+func Of(budget *proofbound.WorkBudget, body *topo.Body, mesh *topo.Mesh) (*occupancy.Record, error) {
+	if body != nil && mesh != nil && body.Kind == topo.BodySolid && mesh.ThinMove > 0 {
+		if p, faceted := body.Payload.(facetedrecord.Payload); faceted {
+			if rec := p.OccupancyRecord(); rec != nil {
+				return rec.Thinned(budget, mesh.ThinMove)
+			}
+			return nil, nil //nolint:nilnil // a body without a record is no error
+		}
+	}
+	return held(body, mesh), nil
+}
+
+// held is Of for the mesh the payload itself states.
+func held(body *topo.Body, mesh *topo.Mesh) *occupancy.Record {
 	if body == nil || mesh == nil || body.Kind != topo.BodySolid {
 		return nil
 	}
 	switch p := body.Payload.(type) {
 	case facetedrecord.Payload:
-		rec := p.OccupancyRecord()
-		if rec != nil && mesh.ThinMove > 0 {
-			return rec.Thinned(mesh.ThinMove)
-		}
-		return rec
+		return p.OccupancyRecord()
 	case prismrecord.Payload:
 		if p.SurfaceResult {
 			return nil

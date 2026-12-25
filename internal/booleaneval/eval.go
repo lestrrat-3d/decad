@@ -1103,12 +1103,19 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	trackOccupancy := !localCut && !separated && !matchedStations && !radiallyInset && (op == meshbool.OpUnion || op == meshbool.OpCut) &&
 		replay == nil && ordered == nil && fixed == nil && capFace == nil && coneFace == nil
 	if trackOccupancy {
-		if occA = occupancyleaf.Of(a, ma); occA != nil {
+		budget := proofbound.NewWorkBudget(ctx)
+		if occA, err = occupancyleaf.Of(budget, a, ma); err != nil {
+			return Evaluation{}, err
+		}
+		if occA != nil {
 			own, displacement := unmoved, shiftDisplacement
 			if coneMove != nil {
 				own, displacement = coneMove.unmoved, coneMove.distance
 			}
-			if occB = occupancyleaf.Of(b, own); occB != nil && (hasShifts || coneMove != nil) {
+			if occB, err = occupancyleaf.Of(budget, b, own); err != nil {
+				return Evaluation{}, err
+			}
+			if occB != nil && (hasShifts || coneMove != nil) {
 				occB = occB.Shifted(displacement)
 			}
 			if occB != nil {

@@ -77,7 +77,7 @@ type thinner struct {
 // moves changed. It shares no changed slice with m, and is m itself when m is
 // small, when too few facets would go, when a new facet would cross another, or
 // when m states no vertex bounds. Every vertex visit, every facet a visit
-// reads and every pair the crossing scan reads charges budget one step.
+// reads and every entry the crossing scan reads charges budget one step.
 //
 // A vertex stays where a new facet would claim less than the ones it replaces, or
 // where the move is not negligible beside that claim. A facet held exactly
@@ -87,12 +87,16 @@ func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mes
 		len(m.Source) != len(m.Triangles) || !m.SymDiffOK || m.ReplayFaceBounds != nil {
 		return m, nil
 	}
-	// The two copies below read every facet and vertex.
+	// One step for each facet and vertex covers its rows in the arrays made here.
 	if _, err := budget.StepN(uint64(len(m.Triangles) + len(m.Vertices))); err != nil {
 		return nil, err
 	}
 	t := &thinner{verts: m.Vertices, tris: slices.Clone(m.Triangles), src: m.Source, beta: slices.Clone(m.VertexBound),
 		gone: make([]bool, len(m.Triangles)), incident: make([][]int, len(m.Vertices)), hubs: make([]bool, len(m.Vertices)), near: make(map[int]bool, maxThinRing)}
+	// uses and backing take one row for each vertex and three for each facet.
+	if _, err := budget.StepN(uint64(3*len(m.Triangles) + len(m.Vertices))); err != nil {
+		return nil, err
+	}
 	uses := make([]int, len(m.Vertices))
 	for _, tri := range m.Triangles {
 		if err := budget.Step(); err != nil {
@@ -145,9 +149,7 @@ func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mes
 		return nil, err
 	}
 	// A patch may close on another sheet that stood within the patch's height.
-	// The scan charges budget for each facet and each candidate pair it reads.
-	h := HeldRounding{Verts: out.Vertices, Tris: out.Triangles, Moved: moved, Movable: make([]bool, len(moved))}
-	_, folds, err := scanHeldFoldsShared(ctx, h, true, budget, false)
+	folds, err := thinnedFolds(ctx, budget, HeldRounding{Verts: out.Vertices, Tris: out.Triangles, Moved: moved})
 	if err != nil {
 		return nil, err
 	}
@@ -155,6 +157,58 @@ func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mes
 		return m, nil
 	}
 	return out, nil
+}
+
+// thinnedFolds reports whether a facet with a moved corner has collapsed or
+// meets another facet of h improperly. It is the first-fold scan of
+// scanHeldFoldsShared with all of its work on budget: each facet box, grid cell,
+// cell entry, candidate and pair, and each row of its arrays, is a step.
+func thinnedFolds(ctx context.Context, budget *proofbound.WorkBudget, h HeldRounding) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	// The grid charges a facet's box and a candidate only to a budget with a record
+	// limit, and what it keeps only as records. Here a record is a step as well.
+	metered := *budget
+	metered.ReserveFn = func(n uint64) error {
+		if err := budget.Reserve(n); err != nil {
+			return err
+		}
+		_, err := budget.StepN(n)
+		return err
+	}
+	// The scan's caches and flags take one row for each vertex and facet.
+	if err := metered.Reserve(uint64(len(h.Verts) + len(h.Tris))); err != nil {
+		return false, err
+	}
+	h.Movable = make([]bool, len(h.Verts))
+	e := newHeldEmbeddingScan(h, &metered, true)
+	if err := e.buildGrid(); err != nil {
+		return false, err
+	}
+	// A pair met again from its other facet was embedded, so done facets are passed
+	// over.
+	done := make([]bool, len(h.Tris))
+	for f, t := range h.Tris {
+		if err := metered.Step(); err != nil {
+			return false, err
+		}
+		if !h.Moved[t[0]] && !h.Moved[t[1]] && !h.Moved[t[2]] {
+			continue
+		}
+		if zeroXpt(e.normal(f)) {
+			return true, nil
+		}
+		cands, err := e.candidates(f)
+		if err != nil {
+			return false, err
+		}
+		if _, _, found, err := e.firstFoldAmong(f, cands, done); err != nil || found {
+			return found, err
+		}
+		done[f] = true
+	}
+	return false, nil
 }
 
 // remove removes vertex v if it can go, and reports whether it did.
@@ -240,7 +294,8 @@ func (t *thinner) remove(budget *proofbound.WorkBudget, v int) (bool, error) {
 
 // readRing sets t.ring to the wedges around v in order. It reports false unless
 // they make one closed fan of a size that can be thinned. The caller has charged
-// v's facets; every wedge read to order the ring charges budget one step.
+// v's facets; making each wedge charges budget one step, and so does each one read
+// to order the ring.
 func (t *thinner) readRing(budget *proofbound.WorkBudget, v int) (bool, error) {
 	live := t.incident[v][:0]
 	for _, f := range t.incident[v] {
@@ -251,6 +306,9 @@ func (t *thinner) readRing(budget *proofbound.WorkBudget, v int) (bool, error) {
 	t.incident[v] = live
 	if len(live) < 3 || len(live) > maxThinRing {
 		return false, nil
+	}
+	if _, err := budget.StepN(uint64(len(live))); err != nil {
+		return false, err
 	}
 	t.ring = t.ring[:0]
 	for _, f := range live {
@@ -409,10 +467,10 @@ func (t *thinner) leastHeight(u int, patches []thinPatch) float64 {
 // removed vertex, so that the move joins no two sheets of the surface. It reads
 // each of u's facets once and charges budget one step for it.
 func (t *thinner) linked(budget *proofbound.WorkBudget, u int) (bool, error) {
-	clear(t.near)
-	if _, err := budget.StepN(uint64(len(t.ring))); err != nil {
+	if _, err := budget.StepN(uint64(len(t.near) + len(t.ring))); err != nil {
 		return false, err
 	}
+	clear(t.near)
 	for _, w := range t.ring {
 		if w.a != u {
 			t.near[w.a] = false
@@ -516,10 +574,6 @@ func (t *thinner) mesh(budget *proofbound.WorkBudget, m *topo.Mesh) (*topo.Mesh,
 		}
 		out.Triangles = append(out.Triangles, tri)
 		out.Source = append(out.Source, face)
-	}
-	// Restating the located errors reads both meshes.
-	if _, err := budget.StepN(uint64(len(m.Triangles) + len(out.Triangles))); err != nil {
-		return nil, nil, err
 	}
 	out.Located = m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff).Moved(out.Vertices, out.Triangles, out.VolSymDiff, t.volume)
 	out.ThinMove = t.lift
