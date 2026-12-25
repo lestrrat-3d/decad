@@ -27,8 +27,18 @@ type Sources struct {
 	ProjectionAxis                 int
 }
 
-// BuildSources meshes both source records and bounds their cap-plane projections.
-func BuildSources(ctx context.Context, body *topo.Body, payload revolvebore.Payload, chord float64) (Sources, error) {
+// sourceLevel is the level a turned source is meshed at. Its volume proof goes into the result's, so a result with
+// proofs needs all of it.
+func sourceLevel(proofs bool) revolvetess.Level {
+	if proofs {
+		return revolvetess.VerifyAll
+	}
+	return revolvetess.VerifyNone
+}
+
+// BuildSources meshes both source records and bounds their cap-plane projections. Without proofs the source meshes carry
+// no contact check and no volume proof.
+func BuildSources(ctx context.Context, body *topo.Body, payload revolvebore.Payload, chord float64, proofs bool) (Sources, error) {
 	var result Sources
 	c := payload.Candidate
 	env := topo.Env{Doc: &topo.Document{}, Ref: body.Origin.Producer, Alloc: scratchAlloc{}}
@@ -40,12 +50,12 @@ func BuildSources(ctx context.Context, body *topo.Body, payload revolvebore.Payl
 	if err != nil {
 		return result, err
 	}
-	result.Host, err = revolvetess.TessellateRevolve(ctx, host, c.Revolve, chord, revolvetess.VerifyAll)
+	result.Host, err = revolvetess.TessellateRevolve(ctx, host, c.Revolve, chord, sourceLevel(proofs))
 	if err != nil {
 		return result, err
 	}
 	result.Tool, err = prismtess.Build(ctx, tool, c.OriginalTool,
-		func(loop, seg int) string { return fmt.Sprintf("side(%d,%d)", loop, seg) }, chord, true, nil, 0)
+		func(loop, seg int) string { return fmt.Sprintf("side(%d,%d)", loop, seg) }, chord, proofs, nil, 0)
 	if err != nil {
 		return result, err
 	}

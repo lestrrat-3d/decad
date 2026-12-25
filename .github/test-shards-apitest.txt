@@ -1932,6 +1932,8 @@
 8	0.02	TestShellCupHoledUndercuts
 8	0.10	TestShellCupTwoHolesThroughStack
 8	0.01	TestShellCupWallToolVerdict
+8	0.50	TestShellHoledPlateRoundBoss
+8	0.05	TestShellHoledPlateRoundBossRefused
 8	0.40	TestShellRoundStackedBoss
 8	0.03	TestShellStackedBossOpenAtBottom
 8	1.60	TestSphereChainOracleOpenCap
@@ -2501,6 +2503,7 @@
 10	0.01	TestWallHeightArmAggregatesAgainstTheSectionSpan
 10	0.10	TestWallSolidBallReadsDiameter
 10	0.01	TestWallWedgePrismNoWall
+10	3.00	TestMirroredCopyKeepsEveryRecordsReadings
 11	0.02	TestArcFragmentSplitHemispheresAreTight
 11	0.02	TestAsymmetricChamferFeet
 11	0.01	TestBlindLevelRangeIntersectExactEnds
@@ -3880,3 +3883,4 @@
 9	1.00	TestTiltedCutGoesOn
 9	1.00	TestTiltedCutMisses
 9	4.32	TestTurnedSolidRingOfSlotsMesh
+10	0.37	TestTurnedCutMeshLevels

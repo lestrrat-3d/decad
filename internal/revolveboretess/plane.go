@@ -56,3 +56,6 @@ func capProjectionBound(tool prismrecord.Payload, level float64, points []r3.Vec
 	bound := proofbound.RatFloatUp(maxGap)
 	return bound, axis, !math.IsInf(bound, 0) && !math.IsNaN(bound)
 }
+
+// sweepNormal is the rounded direction of a prism's sweep in its placed frame.
+func sweepNormal(p prismrecord.Payload) r3.Vec { return p.Xform.ApplyDir(p.Frame.N()) }

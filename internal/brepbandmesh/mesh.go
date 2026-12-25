@@ -162,7 +162,7 @@ func (bc *Band) CapRing() ([]sectionrecord.Point2, []int, float64, float64) {
 // chord-versus-arc area; ok is false when no band ring closes the use.
 func OpenRing(bp breprecord.Payload, bands []Band, terminal map[int][]int, fi, ui int, u brepgeom.Use) ([]int, float64, float64, bool) {
 	if bp.BossShell != nil && len(bp.BossShell.Rounds) != 0 &&
-		fi == bp.BossShell.LedgeFace && u.Loop > 0 {
+		fi == bp.BossShell.LedgeFace && u.Loop > 0 && u.Loop <= len(bp.BossShell.Rounds) {
 		bc := &bands[len(bp.LoopBands)+u.Loop-1]
 		poly := append(slices.Clone(bc.sideV), bc.sideV[0])
 		slices.Reverse(poly) // the ledge walks this hole clockwise

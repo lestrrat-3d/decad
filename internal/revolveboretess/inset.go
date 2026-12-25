@@ -22,22 +22,23 @@ import (
 // Inset meshes a prism with turned holes (agent-docs/coplanar-contact-design.md §29.6): the prism's mesh without the caps
 // that a hole opens, each hole's mesh turned over and without its discs, and each opened cap triangulated again with the
 // rims of the discs as holes. A rim's corners are the hole mesh's own, so both faces share them. The audit of the whole
-// mesh proves the parts apart everywhere else.
-func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord float64) (*topo.Mesh, error) {
+// mesh proves the parts apart everywhere else. Without proofs the audit checks the facets' areas alone, and the mesh
+// states neither its embedding nor its volume proof.
+func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord float64, proofs bool) (*topo.Mesh, error) {
 	env := topo.Env{Doc: &topo.Document{}, Ref: body.Origin.Producer, Alloc: scratchAlloc{}}
 	prism, holes, err := p.Parts(ctx, env)
 	if err != nil {
 		return nil, err
 	}
 	pm, err := prismtess.Build(ctx, prism, p.Prism, func(loop, seg int) string { return fmt.Sprintf("side(%d,%d)", loop, seg) },
-		chord, true, nil, 0)
+		chord, proofs, nil, 0)
 	if err != nil {
 		return nil, err
 	}
 	parts := make([]movedPart, 1, len(holes)+1)
 	parts[0].mesh = pm
 	for i, h := range holes {
-		tm, err := revolvetess.TessellateRevolve(ctx, h.Body, p.Voids[i].Turned, chord, revolvetess.VerifyAll)
+		tm, err := revolvetess.TessellateRevolve(ctx, h.Body, p.Voids[i].Turned, chord, sourceLevel(proofs))
 		if err != nil {
 			return nil, err
 		}
@@ -96,11 +97,11 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 				}
 			}
 		}
-		if !part.mesh.SymDiffOK {
+		if proofs && !part.mesh.SymDiffOK {
 			return nil, fmt.Errorf("%w: a source mesh lacks its volume proof", decaderr.ErrUnsupported)
 		}
 		if part.move > 0 {
-			if err := auditMesh(ctx, part.mesh, proofbound.AbsSumUpper(part.mesh.CoordBound, part.move)); err != nil {
+			if err := auditMesh(ctx, part.mesh, proofbound.AbsSumUpper(part.mesh.CoordBound, part.move), proofs, flatCaps{}); err != nil {
 				return nil, err
 			}
 		}
@@ -148,7 +149,13 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 		}
 		topobuild.SetFaceBound(mesh, image[face], bound)
 	}
-	return finish(ctx, mesh, parts)
+	// A cap no hole opens is the prism's own, and it is flat too.
+	open := 0
+	if !drop[cover[0]] {
+		open = 1
+	}
+	caps := flatCaps{plane: newCapPlane(sweepNormal(p.Prism), axis[open]), faces: []*topo.Face{image[cover[0]], image[cover[1]]}}
+	return finish(ctx, mesh, parts, caps, proofs)
 }
 
 // capSheet is a cap to triangulate between loops of a mesh's vertices, read along one coordinate axis.
