@@ -31,12 +31,23 @@ import (
 func exactLineLoop(budget *proofbound.WorkBudget, scene *sketch.Sketch, tags map[sketch.Entity]Origin,
 	shared CoincidentReading, chain []sketch.BoundaryEdge,
 	segments []sectionrecord.CurveSegment) ([]sectionrecord.CurveSegment, bool, error) {
+	exact, _, ok, err := ExactLineLoop(budget, scene, tags, shared, chain, segments)
+	return exact, ok, err
+}
+
+// ExactLineLoop is exactLineLoop for a caller that names the faces of the loop.
+// pieces lists, for each segment of the result, the indices in chain of the
+// edges it stands for, in walk order: more than one where the loop runs
+// straight on through a cut.
+func ExactLineLoop(budget *proofbound.WorkBudget, scene *sketch.Sketch, tags map[sketch.Entity]Origin,
+	shared CoincidentReading, chain []sketch.BoundaryEdge,
+	segments []sectionrecord.CurveSegment) (exact []sectionrecord.CurveSegment, pieces [][]int, ok bool, err error) {
 	if ok, err := shared.ExactLineCarriers(budget); err != nil || !ok {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	runs, joined, err := joinLinePieces(budget, chain, segments)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	edges := make([]sketch.BoundaryEdge, len(runs))
 	for i, r := range runs {
@@ -55,8 +66,20 @@ func exactLineLoop(budget *proofbound.WorkBudget, scene *sketch.Sketch, tags map
 		ok, stop = cutAtCorner(budget, tags, [2]float64{p.U, p.V})
 		return ok && stop == nil
 	}
-	exact, ok := reparameterizeExactCurveLoop(certify, corner, edges, joined)
-	return exact, ok && stop == nil, stop
+	exact, ok = reparameterizeExactCurveLoop(certify, corner, edges, joined)
+	if !ok || stop != nil {
+		return nil, nil, false, stop
+	}
+	pieces = make([][]int, len(runs))
+	for i, r := range runs {
+		for k := r.first; ; k = (k + 1) % len(chain) {
+			pieces[i] = append(pieces[i], k)
+			if k == r.last {
+				break
+			}
+		}
+	}
+	return exact, pieces, true, nil
 }
 
 // linePiecesRun is consecutive chain edges of one line, from chain index first

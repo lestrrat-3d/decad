@@ -144,6 +144,18 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 	if err != nil || !resolved {
 		return Payload{}, false, false, err
 	}
+	// A cut end that meets a corner one of the two records states (a groove's wall that ends on the rim, a rod whose end
+	// lies on the other's axis) is that corner where exact arithmetic proves it.
+	var pieces [][]int
+	if cutDelta != 0 && reexpress.Delta == 0 && sceneDelta.Crossing == 0 {
+		exact, from, ok, err := prismcells.ExactLineLoop(budget, s, tags, coincident, chain, profile.Outer.Segments)
+		if err != nil {
+			return Payload{}, false, false, err
+		}
+		if ok {
+			profile.Outer.Segments, cutDelta, pieces = exact, 0, from
+		}
+	}
 	if err := prismcells.AuditMergeSection(budget, ra.Meridian(), profile); err != nil {
 		return Payload{}, false, false, err
 	}
@@ -159,6 +171,11 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 	sources, ok, err := revolveBooleanSources(ctx, source, tags, coincident, chain)
 	if err != nil || !ok {
 		return Payload{}, false, false, err
+	}
+	if pieces != nil {
+		if sources, err = joinSources(budget, sources, pieces); err != nil {
+			return Payload{}, false, false, err
+		}
 	}
 	line := revolveaxis.Line2{
 		AU: ra.Ax.AU, AV: ra.Ax.AV, AUBound: ra.Ax.AUBound, AVBound: ra.Ax.AVBound,
@@ -193,6 +210,31 @@ func commonAxisKeep(op meshbool.OperationKind) func(bool, bool) bool {
 	default:
 		return func(a, b bool) bool { return a && b }
 	}
+}
+
+// joinSources gives each joined segment the sources of all the chain edges it stands for, each once, in walk order. A
+// segment of one edge keeps that edge's list.
+func joinSources(budget *proofbound.WorkBudget, sources [][]provenance.Ref, pieces [][]int) ([][]provenance.Ref, error) {
+	out := make([][]provenance.Ref, len(pieces))
+	for i, edges := range pieces {
+		if len(edges) == 1 {
+			out[i] = sources[edges[0]]
+			continue
+		}
+		seen := map[provenance.Ref]bool{}
+		for _, k := range edges {
+			for _, ref := range sources[k] {
+				if err := budget.Step(); err != nil {
+					return nil, err
+				}
+				if !seen[ref] {
+					seen[ref] = true
+					out[i] = append(out[i], ref)
+				}
+			}
+		}
+	}
+	return out, nil
 }
 
 func revolveBooleanSources(ctx context.Context, source func(prismcells.Origin) ([]provenance.Ref, bool, error),
