@@ -584,15 +584,13 @@ func separateRoundedVertices(ctx context.Context, exact []proof.Xpt, approx []r3
 }
 
 // stitchEdgesPaired proves that every directed edge appears once and has its
-// reverse. edges must be empty. Each undirected key records the two directions
-// as bits; a repeated bit fails immediately, so a third use cannot cancel a
-// duplicate in the opposite direction. No reverse-key lookup is needed.
-func stitchEdgesPaired(tris [][3]int, edges *edgetable.Table) bool {
-	paired, _ := stitchEdgesPairedStep(uncharged, tris, edges)
-	return paired
-}
+// reverse. edges must be empty.
+func stitchEdgesPaired(tris [][3]int, edges *edgetable.Table) bool { return edges.Paired(tris) }
 
 // stitchEdgesPairedStep is stitchEdgesPaired that calls step before each facet.
+// Each undirected key records the two directions as bits; a repeated bit fails
+// immediately, so a third use cannot cancel a duplicate in the opposite
+// direction. No reverse-key lookup is needed.
 func stitchEdgesPairedStep(step func() error, tris [][3]int, edges *edgetable.Table) (bool, error) {
 	// open counts the keys whose direction bits are not yet both set. Bits only
 	// grow, so the final all-keys-are-3 check is open == 0, with no iteration.

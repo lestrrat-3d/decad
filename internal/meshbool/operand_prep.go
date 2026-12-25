@@ -50,6 +50,7 @@ func PrepContext(ctx context.Context, verts []r3.Vec, tris [][3]int, src []int) 
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
+			bm.Owner.SetFacets(tris[i:min(i+256, len(tris))], i)
 		}
 		a, b, c := tri[0], tri[1], tri[2]
 		d := proof.DvCross(proof.DvSubHeld(verts[b], verts[a], lifts[b], lifts[a]), proof.DvSubHeld(verts[c], verts[a], lifts[c], lifts[a]))
@@ -59,9 +60,6 @@ func PrepContext(ctx context.Context, verts []r3.Vec, tris [][3]int, src []int) 
 		}
 		bm.Norms[i] = n
 		bm.Boxes[i] = TriBox(bm.Verts, tri)
-		for k := range 3 {
-			bm.Owner.Set(tri[k], tri[(k+1)%3], i)
-		}
 	}
 	bm.depth, bm.boxTree = newDepthTables(), &lazyBoxTree{}
 	bm.heldFloatLift = true

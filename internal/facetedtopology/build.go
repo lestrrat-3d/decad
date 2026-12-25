@@ -165,12 +165,14 @@ func buildWithPlanar(
 		}
 	} else {
 		directed := newDirectedFacets(len(verts), 3*len(tris))
-		for i, t := range tris {
-			for k := range 3 {
+		for i := range tris {
+			for range 3 {
 				if err := budget.Step(); err != nil {
 					return err
 				}
-				directed.set(t[k], t[(k+1)%3], i)
+			}
+			if i%256 == 0 {
+				directed.setFacets(tris[i:min(i+256, len(tris))], i)
 			}
 		}
 		halfOwner = newHalfedgeOwners(directed, tris)

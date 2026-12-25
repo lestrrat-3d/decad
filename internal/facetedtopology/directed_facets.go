@@ -43,6 +43,23 @@ func (d directedFacets) set(u, v, facet int) {
 	d.table.Set(a, b, facet)
 }
 
+// setFacets sets the three directed edges of each facet tris[i] to first+i, in
+// facet order.
+func (d directedFacets) setFacets(tris [][3]int, first int) {
+	for i, t := range tris {
+		if !d.wide && max(uint64(t[0]), uint64(t[1]), uint64(t[2])) > math.MaxUint32 {
+			d.table.SetFacets(tris[:i], first)
+			for ; i < len(tris); i++ {
+				for k, u := range tris[i] {
+					d.set(u, tris[i][(k+1)%3], first+i)
+				}
+			}
+			return
+		}
+	}
+	d.table.SetFacets(tris, first) // key changes none of these pairs
+}
+
 func (d directedFacets) get(u, v int) (int, bool) {
 	a, b := d.key(u, v)
 	return d.table.Get(a, b)
@@ -85,16 +102,17 @@ func newHalfedgeOwners(d directedFacets, tris [][3]int) halfedgeOwners {
 	if h.distinct != n {
 		h.own = make([]int, n)
 	}
+	edges := d.table.View()
 	for i, t := range tris {
 		for k := range 3 {
 			o := 3*i + k
-			twin, ok := d.get(t[(k+1)%3], t[k])
+			twin, ok := edges.Get(d.key(t[(k+1)%3], t[k]))
 			if !ok {
 				twin = -1
 			}
 			h.twin[o] = twin
 			if h.own != nil {
-				h.own[o], _ = d.get(t[k], t[(k+1)%3])
+				h.own[o], _ = edges.Get(d.key(t[k], t[(k+1)%3]))
 			}
 		}
 	}
