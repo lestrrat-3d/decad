@@ -55,6 +55,8 @@ func clipOverlapDiameter(a, b *topo.Body) (float64, bool) {
 	seenLo := r3.Vec{X: math.Inf(1), Y: math.Inf(1), Z: math.Inf(1)}
 	seenHi := r3.Vec{X: math.Inf(-1), Y: math.Inf(-1), Z: math.Inf(-1)}
 	seen := false
+	// A triangle clipped by six planes has at most nine corners, so two lists serve every facet.
+	var bufA, bufB [9]r3.Vec
 	for i := range triangleCount {
 		var t [3]r3.Vec
 		if useFacets {
@@ -63,10 +65,10 @@ func clipOverlapDiameter(a, b *topo.Body) (float64, bool) {
 		} else {
 			t = boxTris[i]
 		}
-		poly := []r3.Vec{local(t[0]), local(t[1]), local(t[2])}
+		poly := append(bufA[:0], local(t[0]), local(t[1]), local(t[2]))
 		for axis := range 3 {
-			poly = clipAxis(poly, axis, coord(boxLo, axis), true)
-			poly = clipAxis(poly, axis, coord(boxHi, axis), false)
+			poly = clipAxis(bufB[:0], poly, axis, coord(boxLo, axis), true)
+			poly = clipAxis(bufA[:0], poly, axis, coord(boxHi, axis), false)
 		}
 		for _, p := range poly {
 			seen = true
@@ -95,18 +97,15 @@ func coord(v r3.Vec, axis int) float64 {
 }
 
 // clipAxis keeps the part of a convex polygon on one side of the plane
-// coordinate(axis) = c: above it when keepAbove, else below.
-func clipAxis(poly []r3.Vec, axis int, c float64, keepAbove bool) []r3.Vec {
-	if len(poly) == 0 {
-		return nil
-	}
+// coordinate(axis) = c: above it when keepAbove, else below. It appends the kept
+// part to out, which must not share poly's storage.
+func clipAxis(out, poly []r3.Vec, axis int, c float64, keepAbove bool) []r3.Vec {
 	inside := func(p r3.Vec) bool {
 		if keepAbove {
 			return coord(p, axis) >= c
 		}
 		return coord(p, axis) <= c
 	}
-	var out []r3.Vec
 	for i, p := range poly {
 		q := poly[(i+1)%len(poly)]
 		pin, qin := inside(p), inside(q)
