@@ -1797,6 +1797,7 @@
 8	0.01	TestCopyPlacementVariants
 8	0.10	TestCopyRotationFacetedCopyIsFacetedAndRotates
 8	0.20	TestCurvedFilletBandChord
+8	1.00	TestCutBesideARoundedRim
 8	0.30	TestCutDrillsHole
 8	0.01	TestCutEmbeddedToolMakesVoid
 8	0.01	TestDegenerateSplineRecordRefuses
@@ -1806,6 +1807,7 @@
 8	0.10	TestDraftRefusals
 8	1.10	TestDraftTwoArcNearTangentJoinBooleans
 8	0.01	TestDraftUndercutFlare
+8	1.00	TestDrillAPlateOfManyRoundedHoles
 8	0.04	TestEmbossDraftNegativeWidensTowardTheTop
 8	0.01	TestErrorVocabulary
 8	1.60	TestExportWritesDenseBodyAtEveryVerificationLevel
@@ -1832,6 +1834,7 @@
 8	0.30	TestHeldMeshPairFacetedBlockBesideDisc
 8	0.10	TestHolePolygonFlatsFaceUAndTurnsWithTheAngle
 8	0.01	TestHolePolygonHexagonThrough
+8	1.00	TestHolesRoundedOneByOneStayExact
 8	0.01	TestImplicitExactlyOneStopUnassertedZeroRewritten
 8	0.01	TestLinkagePoseAtWaypoints
 8	1.00	TestLoftCapAreaBoundsCoverTheCurve
@@ -1867,6 +1870,7 @@
 8	0.01	TestPlacedMeshSolidByAWholeTranslationStaysExact
 8	1.40	TestPlacedRetainedSlabRoundedPrism
 8	0.01	TestPlacementContextCancelsFullRevolveShellAssembly
+8	1.00	TestPocketsRoundedOneByOneStayExact
 8	0.01	TestPointLocationExactArc
 8	0.10	TestPointLoftParallelSheetRefusesShortToolAtomically
 8	0.30	TestPointLoftSplitAnchoredScalePreservesCapsAndVolume

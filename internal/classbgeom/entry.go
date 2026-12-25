@@ -2,6 +2,7 @@ package classbgeom
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
@@ -54,6 +55,20 @@ type Pair struct {
 	// flush names each tool cap (Z0, Z1) lying in a target plane, which only
 	// the flush reach admits (FlushReach).
 	flush [2]bool
+	// farWall says a tool wall shares its plane with a target face that lies
+	// apart from the tool, which the crossing reach does not admit
+	// (CoplanarFaces).
+	farWall bool
+}
+
+// settle returns a build's answer. An unsupported refusal of a pair that only
+// B8's lift for a far wall or the target's bands let in is a miss: the mesh
+// path took that pair.
+func (cp Pair) settle(p topo.Payload, ok bool, err error) (topo.Payload, bool, error) {
+	if (cp.farWall || len(cp.x.LoopBands) != 0) && errors.Is(err, decaderr.ErrUnsupported) {
+		return nil, false, nil
+	}
+	return p, ok, err
 }
 
 // d is the reference axis Y sweeps along.
@@ -81,7 +96,8 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 		pairs = append(pairs, [2]topo.Payload{b, a})
 	}
 	for _, pair := range pairs {
-		cp, ok, err := admitPair(ctx, pair[0], pair[1], placement, delta, delta == 0)
+		cp, ok, err := admitPair(ctx, pair[0], pair[1], placement, delta,
+			lifts{flush: delta == 0, bands: delta == 0 && op == meshbool.OpCut})
 		if err != nil {
 			return nil, false, err
 		}
@@ -97,7 +113,7 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 				return nil, false, err
 			}
 			if ok && flushOpAdmitted(op, side) {
-				return buildClassB(ctx, op, cp, slabs)
+				return cp.settle(buildClassB(ctx, op, cp, slabs))
 			}
 		} else {
 			slabs, ok, err := ThroughReach(ctx, cp.faces, cp.tool, delta)
@@ -105,7 +121,7 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 				return nil, false, err
 			}
 			if ok {
-				return buildClassB(ctx, op, cp, slabs)
+				return cp.settle(buildClassB(ctx, op, cp, slabs))
 			}
 		}
 		// A tube meeting several faces, or two the reaches above do not
@@ -116,13 +132,13 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 				return nil, false, err
 			}
 			if ok {
-				bp, built, err := buildClassBWalk(ctx, op, cp, walk)
+				bp, built, err := cp.settle(buildClassBWalk(ctx, op, cp, walk))
 				if err != nil || built {
 					return bp, built, err
 				}
 			}
 		}
-		if flush {
+		if flush || cp.farWall {
 			continue
 		}
 		// A Cut of a prism outside the through reach takes the crossing
@@ -144,8 +160,9 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 
 // classBFaceView is X's face view, or ok=false where X has none this
 // increment reads: a prism (not a surface result), a stacked prism whose
-// slabs keep one outer loop and one region, or a brep body.
-func classBFaceView(ctx context.Context, payload topo.Payload) (breprecord.Payload, bool, error) {
+// slabs keep one outer loop and one region, or a brep body. bands admits a
+// brep body with blended loops (wholeLoopBands).
+func classBFaceView(ctx context.Context, payload topo.Payload, bands bool) (breprecord.Payload, bool, error) {
 	switch p := payload.(type) {
 	case prismrecord.Payload:
 		if p.SurfaceResult {
@@ -172,8 +189,9 @@ func classBFaceView(ctx context.Context, payload topo.Payload) (breprecord.Paylo
 	case breprecord.Payload:
 		// A route L body's band patches are no face of its record, so the
 		// record is no face view of the body (agent-docs/modify-design.md Part G
-		// Table DG's DG4): the pair takes the mesh path.
-		if len(p.LoopBands) > 0 || p.BossShell != nil || p.PocketShell != nil {
+		// Table DG's DG4): the pair takes the mesh path, but for a Cut clear of
+		// every band (bandsClear).
+		if len(p.LoopBands) > 0 && (!bands || !wholeLoopBands(p)) || p.BossShell != nil || p.PocketShell != nil {
 			return breprecord.Payload{}, false, nil
 		}
 		return p, true, nil
@@ -200,19 +218,22 @@ func flushOpAdmitted(op meshbool.OperationKind, side FlushSide) bool {
 // bit for bit as signed reference axes at the reference origin (§4.1). Every
 // miss is silent. delta widens B7's boxes (OfPayloads).
 func AdmitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r3.Transform, delta float64) (Pair, bool, error) {
-	return admitPair(ctx, xPayload, yPayload, placement, delta, false)
+	return admitPair(ctx, xPayload, yPayload, placement, delta, lifts{})
 }
 
-// admitPair is AdmitPair with B8's flush lift: when allowFlush is true, a
-// tool cap may lie in target planes (CoplanarFaces), and the pair records
-// which caps do in flush.
-func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r3.Transform, delta float64, allowFlush bool) (Pair, bool, error) {
+// lifts names what admitPair takes beyond B1–B8. flush lets a tool cap lie in
+// target planes, and a tool wall in the plane of a face apart from the tool
+// (CoplanarFaces); the pair records both. bands is classBFaceView's.
+type lifts struct{ flush, bands bool }
+
+// admitPair is AdmitPair with the caller's lifts.
+func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r3.Transform, delta float64, lift lifts) (Pair, bool, error) {
 	// B1: X exposes a face view; Y is a prism.
 	y, okY := yPayload.(prismrecord.Payload)
 	if !okY || y.SurfaceResult {
 		return Pair{}, false, nil
 	}
-	x, ok, err := classBFaceView(ctx, xPayload)
+	x, ok, err := classBFaceView(ctx, xPayload, lift.bands)
 	if err != nil || !ok {
 		return Pair{}, false, err
 	}
@@ -242,13 +263,14 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 			}
 		}
 	}
+	_, isBrep := xPayload.(breprecord.Payload)
 	cp := Pair{x: x, embeds: embeds, ref: ref}
 	cp.faces = make([]FaceRecord, len(x.Faces))
 	for i, f := range x.Faces {
 		cp.faces[i] = FaceRecord{
 			Region: f.Region, Wall: f.Wall, Z0: f.Z0, Z1: f.Z1,
 			Z0Delta: f.Z0Delta, Z1Delta: f.Z1Delta, Outward: f.Outward,
-			Axis: embeds[i].Axis, Sign: embeds[i].Sign,
+			Axis: embeds[i].Axis, Sign: embeds[i].Sign, Brep: isBrep,
 		}
 	}
 	used := [3]bool{}
@@ -273,7 +295,7 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	// B3 for a prism or a stacked X: the sweeps are perpendicular. A
 	// co-directional pair is class A's. A brep body has no single sweep, and
 	// takes Y along any reference axis.
-	if _, isBrep := xPayload.(breprecord.Payload); !isBrep && cp.axis[2] == 2 {
+	if !isBrep && cp.axis[2] == 2 {
 		return Pair{}, false, nil
 	}
 	g, err := r3.NewFrame(ref.Origin(), yAxes[0], yAxes[1])
@@ -311,8 +333,11 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	if err != nil || !ok {
 		return Pair{}, false, err
 	}
-	cp.flush, ok, err = CoplanarFaces(ctx, cp.faces, cp.tool, allowFlush)
+	cp.flush, cp.farWall, ok, err = CoplanarFaces(ctx, cp.faces, cp.tool, lift.flush)
 	if err != nil || !ok {
+		return Pair{}, false, err
+	}
+	if ok, err = bandsClear(cp); err != nil || !ok {
 		return Pair{}, false, err
 	}
 	return cp, true, nil

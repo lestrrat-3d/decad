@@ -348,7 +348,12 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		}
 		return nil, false, err
 	} else if ok {
-		return found(prismboolean.AnalyticBody(ctx, env, payload))
+		body, err := prismboolean.AnalyticBody(ctx, env, payload)
+		// A record that kept its bands and does not build takes the mesh path,
+		// as every other Cut that meets a band does.
+		if bp, brep := payload.(breprecord.Payload); !brep || len(bp.LoopBands) == 0 || !errors.Is(err, decaderr.ErrUnsupported) {
+			return found(body, err)
+		}
 	}
 	if body, ok, err := commonAxisRevolve(ctx, op, env, a, b, hooks); err != nil {
 		if errors.Is(err, decaderr.ErrUnsupported) {

@@ -24,6 +24,7 @@ type SlabFaceInput struct {
 
 // SlabFace is one slab face rebuilt in the tool frame, before its section is cut.
 type SlabFace struct {
+	Face       int // the target face
 	Region     momentinput.Profile
 	Level      float64
 	LevelDelta float64
@@ -46,7 +47,7 @@ func RestateSlabFace(budget *proofbound.WorkBudget, f SlabFaceInput, e brepgeom.
 		return out
 	}
 	out := SlabFace{
-		Level: sign[2]*s.Level + 0, LevelDelta: s.LevelDelta,
+		Face: s.Face, Level: sign[2]*s.Level + 0, LevelDelta: s.LevelDelta,
 		Outward: float64(s.Outward)*sign[2] > 0, Sweep: f.Sweep,
 	}
 	if f.Region == nil {
