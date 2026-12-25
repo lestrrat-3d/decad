@@ -54,9 +54,9 @@ func tubeSlabs(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen f
 		if b.Widened(grow).Apart(tube) {
 			continue
 		}
-		if clear, err := tool.clearOf(f); err != nil {
+		if apart, err := tool.clearOf(f); err != nil {
 			return nil, false, err
-		} else if clear && widen == 0 {
+		} else if apart && widen == 0 {
 			continue
 		}
 		slab, ok := Across(AcrossFace{

@@ -93,7 +93,7 @@ func sourceFace(ctx context.Context, f *topo.Face, operands []operand, blended b
 				in = readOutline(f)
 			}
 			out := readOutline(g)
-			if outlinesApart(in, out) || blended && !(in.hull && out.hull) && blendFace(f) {
+			if outlinesApart(in, out) || blended && (!in.hull || !out.hull) && blendFace(f) {
 				continue
 			}
 			found = append(found, g)

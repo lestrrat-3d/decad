@@ -174,9 +174,9 @@ func CurvedApart(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen
 			continue
 		}
 		if widen == 0 {
-			if clear, err := tool.clearOf(f); err != nil {
+			if apart, err := tool.clearOf(f); err != nil {
 				return false, false, err
-			} else if clear {
+			} else if apart {
 				continue
 			}
 		}

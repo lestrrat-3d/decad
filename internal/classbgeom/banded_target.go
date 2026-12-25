@@ -49,19 +49,19 @@ func bandsClear(cp Pair) (bool, error) {
 			return false, err
 		}
 		if record.Axis[2] == cp.d() && !face.Apart(tube) {
-			clear, err := cp.tool.clearOf(record)
+			apart, err := cp.tool.clearOf(record)
 			if err != nil {
 				return false, err
 			}
-			if !clear {
+			if !apart {
 				continue
 			}
 			// The tube misses the face, so no reach reads it. A band between two
 			// circles is clear of a tool on one side of both.
-			if clear, err = cp.tool.clearOfBand(record, b); err != nil {
+			if apart, err = cp.tool.clearOfBand(record, b); err != nil {
 				return false, err
 			}
-			if clear {
+			if apart {
 				continue
 			}
 		}
