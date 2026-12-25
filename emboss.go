@@ -147,7 +147,7 @@ func emboss(ctx context.Context, b *Body, s *sketch.Sketch, profiles []*sketch.P
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireOperand(ctx, b); err != nil {
+	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
 	if b.Kind() != BodySolid {
@@ -173,6 +173,9 @@ func emboss(ctx context.Context, b *Body, s *sketch.Sketch, profiles []*sketch.P
 	frame, err := s.Plane().Frame()
 	if err != nil {
 		return nil, fmt.Errorf(`%w: the sketch plane has no frame: %s`, ErrDegenerate, err)
+	}
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
 	}
 	site, err := resolveEmbossSite(ctx, b, face, frame)
 	if err != nil {

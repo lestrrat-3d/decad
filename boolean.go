@@ -337,10 +337,10 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 		return nil, fmt.Errorf(`%w: the first operand belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(a.n.Doc)
-	if err := d.requireLiveIn(ctx, a); err != nil {
+	if err := d.requireMemberIn(ctx, a); err != nil {
 		return nil, err
 	}
-	if err := d.requireLiveIn(ctx, b); err != nil {
+	if err := d.requireMemberIn(ctx, b); err != nil {
 		return nil, err
 	}
 	if err := d.requireSameContainerIn(ctx, []*Body{a, b}); err != nil {
@@ -348,6 +348,9 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 	}
 	if a == b {
 		return nil, fmt.Errorf(`%w: a boolean needs two distinct bodies`, ErrDegenerate)
+	}
+	if err := readOperands(ctx, a, b); err != nil {
+		return nil, err
 	}
 	build, err := buildBoolean(ctx, d, op, a, b, cfg)
 	if err != nil {

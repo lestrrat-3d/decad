@@ -176,7 +176,7 @@ func thread(ctx context.Context, b *Body, spec threadSpec) (*Body, error) {
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireOperand(ctx, b); err != nil {
+	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
 	if b.Kind() != BodySolid {
@@ -187,6 +187,9 @@ func thread(ctx context.Context, b *Body, spec threadSpec) (*Body, error) {
 	}
 	pitch, err := sectionrecord.MagnitudeIn(spec.pitch, units.Length, units.Millimeter, "the thread pitch")
 	if err != nil {
+		return nil, err
+	}
+	if err := readOperands(ctx, b); err != nil {
 		return nil, err
 	}
 	face, cyl, err := resolveCylindricalFace(b, spec.face)

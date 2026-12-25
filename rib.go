@@ -34,7 +34,7 @@ func newRibSetup(ctx context.Context, b *Body, s *sketch.Sketch, thickness units
 		return rs, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	rs.d = documentHandle(b.n.Doc)
-	if err := rs.d.requireOperand(ctx, b); err != nil {
+	if err := rs.d.requireLive(b); err != nil {
 		return rs, err
 	}
 	if b.Kind() != BodySolid {
@@ -230,6 +230,9 @@ func joinRibs(ctx context.Context, rs ribSetup, b *Body, s *sketch.Sketch,
 			return nil, err
 		}
 		tools = append(tools, tool)
+		if err := readOperands(ctx, b); err != nil {
+			return nil, err
+		}
 		if err := requireRibTouches(b, tool); err != nil {
 			return nil, err
 		}

@@ -54,7 +54,7 @@ func quarterTurn(ctx context.Context, b *Body, axis, about r3.Vec, turns int) (*
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireOperand(ctx, b); err != nil {
+	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
 	if b.Kind() != BodySolid {
@@ -72,6 +72,9 @@ func quarterTurn(ctx context.Context, b *Body, axis, about r3.Vec, turns int) (*
 	quarters := ((int(sign)*turns)%4 + 4) % 4
 	if quarters == 0 {
 		return nil, fmt.Errorf(`%w: a whole number of turns changes nothing`, ErrDegenerate)
+	}
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
 	}
 	payload, ok := bodyNode(b).ReadPayload().(facetedPayload)
 	if !ok || len(payload.Tris) == 0 {

@@ -31,7 +31,7 @@ func pairedCutSources(ctx context.Context, d *Document, target, tool *Body) (pai
 	if _, suppressed := ctx.Value(operationHistorySuppressedKey{}).(*operationHistoryCapture); suppressed {
 		return pairedCutAncestry{}, false
 	}
-	if d.requireLiveIn(ctx, target) != nil || d.requireLiveIn(ctx, tool) != nil || target == tool {
+	if d.requireMemberIn(ctx, target) != nil || d.requireMemberIn(ctx, tool) != nil || target == tool {
 		return pairedCutAncestry{}, false
 	}
 	return pairedCutSnapshot(d.historyAt(ctx), target, tool)
@@ -318,7 +318,7 @@ func (s pairedHistorySource) BooleanProducer(body *topo.Body) (meshbool.Operatio
 			!s.authenticated(input.Body) || !slices.Contains(s.h.consumers[input.Body], op) {
 			return 0, nil, false
 		}
-		inputs = append(inputs, bodyNode(input.Body))
+		inputs = append(inputs, recordedSource(body, input.Body))
 	}
 	return kind, inputs, true
 }
@@ -584,7 +584,7 @@ func (h historyProducers) BooleanProducer(n *topo.Body) (meshbool.OperationKind,
 	h.d.n.LiveMu.RLock()
 	op := h.d.producers[bodyHandle(n)]
 	h.d.n.LiveMu.RUnlock()
-	return booleanHistoryOperation(op)
+	return booleanHistoryOperation(n, op)
 }
 
 type foldHistoryProducers struct{ journal *unionFoldJournal }
@@ -605,10 +605,10 @@ func (h foldHistoryProducers) BooleanProducer(n *topo.Body) (meshbool.OperationK
 	if _, staged := h.journal.staged[body]; !staged {
 		h.journal.readProducers[body] = op
 	}
-	return booleanHistoryOperation(op)
+	return booleanHistoryOperation(n, op)
 }
 
-func booleanHistoryOperation(op *Operation) (meshbool.OperationKind, []*topo.Body, bool) {
+func booleanHistoryOperation(n *topo.Body, op *Operation) (meshbool.OperationKind, []*topo.Body, bool) {
 	if op == nil {
 		return 0, nil, false
 	}
@@ -626,7 +626,7 @@ func booleanHistoryOperation(op *Operation) (meshbool.OperationKind, []*topo.Bod
 	var in []*topo.Body
 	for _, input := range op.inputs {
 		if input.Use == InputConsumed {
-			in = append(in, bodyNode(input.Body))
+			in = append(in, recordedSource(n, input.Body))
 		}
 	}
 	if kind == meshbool.OpCut {
@@ -662,7 +662,7 @@ func (h historyProducers) SameSetProducer(n *topo.Body) (*topo.Body, bool) {
 	if in.Body == nil || in.Use != InputConsumed || in.Role != operationRoleSource || in.Body.n.Doc != n.Doc {
 		return nil, false
 	}
-	return bodyNode(in.Body), true
+	return recordedSource(n, in.Body), true
 }
 
 // ExactShiftProducer reports the source of n and the exact world translation
@@ -691,7 +691,7 @@ func (h historyProducers) ExactShiftProducer(n *topo.Body) (*topo.Body, [3]*big.
 	}
 	lineage := payload.CopyLineage
 	if lineage == nil || !lineage.Direct || lineage.Exact == nil || !lineage.Exact.IsTranslation() ||
-		lineage.Source != bodyNode(in.Body) || lineage.SourceProducer != lineage.Source.Origin.Producer {
+		lineage.Source != recordedSource(n, in.Body) || lineage.SourceProducer != lineage.Source.Origin.Producer {
 		return nil, [3]*big.Rat{}, false
 	}
 	return lineage.Source, lineage.Exact.Translation(), true

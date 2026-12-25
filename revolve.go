@@ -344,7 +344,7 @@ func (d *Document) resolveEdgeAxis(ctx context.Context, ea EdgeAxis) (Constructi
 	if body == nil {
 		return ConstructionAxis{}, fmt.Errorf(`%w: an edge axis names no body to resolve against`, ErrDegenerate)
 	}
-	if err := d.requireOperand(ctx, body); err != nil {
+	if err := d.requireLive(body); err != nil {
 		return ConstructionAxis{}, err
 	}
 	// A typed nil query is as empty a selector as an untyped nil: malformed
@@ -363,6 +363,9 @@ func (d *Document) resolveEdgeAxis(ctx context.Context, ea EdgeAxis) (Constructi
 		return ConstructionAxis{}, fmt.Errorf(`%w: an edge axis's edge selector is not a decad edge query (%T)`, ErrDegenerate, ea.Edge)
 	case q == nil:
 		return ConstructionAxis{}, errNilSelector
+	}
+	if err := readOperands(ctx, body); err != nil {
+		return ConstructionAxis{}, err
 	}
 	edges, err := q.SelectEdges(body.operand())
 	if err != nil {

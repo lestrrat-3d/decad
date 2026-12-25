@@ -307,7 +307,7 @@ func shell(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modi
 
 	// Stage 1 pre-gates (§4): a live receiver (S17), the options, a valid
 	// magnitude (S15), a non-zero one (S14), then a selector that matches (S16).
-	if err := d.requireOperand(ctx, b); err != nil {
+	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
 	// Table X (agent-docs/surface-design.md §11): refused ahead of the selector gate
@@ -334,14 +334,18 @@ func shell(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modi
 	}
 	call := brepmodify.ShellCall{NoOpenings: o.NoOpenings, Inward: sense == Inward, T: t, Tmm: tmm, TDelta: tDelta,
 		CurveName: publicCurveName}
+	// Reject foreign implementations before invoking their callback.
+	switch {
+	case o.NoOpenings:
+	case nilSel:
+		return nil, errNilSelector
+	case !isQuery:
+		return nil, fmt.Errorf(`%w: the shell's face selector is not a decad face query (%T)`, ErrDegenerate, sel)
+	}
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
+	}
 	if !o.NoOpenings {
-		// Reject foreign implementations before invoking their callback.
-		switch {
-		case nilSel:
-			return nil, errNilSelector
-		case !isQuery:
-			return nil, fmt.Errorf(`%w: the shell's face selector is not a decad face query (%T)`, ErrDegenerate, sel)
-		}
 		removed, err := q.SelectFaces(b.operand())
 		if err != nil {
 			return nil, err

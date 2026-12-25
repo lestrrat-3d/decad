@@ -13,7 +13,7 @@
 #   shard 0:   27.62s over 3 tests
 #   shard 1:  170.74s over 34 tests
 #   shard 2:   52.24s over 38 tests
-#   shard 3:   43.20s over 48 tests
+#   shard 3:   45.32s over 51 tests
 #   shard 4:  183.28s over 40 tests
 #   shard 5:  108.42s over 37 tests
 #   shard 6:  126.03s over 37 tests
@@ -109,11 +109,13 @@
 3	0.01	TestContactBoxAdmissionGates
 3	0.24	TestDigestReadsBothShapes
 3	0.01	TestEmptyBooleanDiagnosticsKeepAnAcceptedShift
+3	2.00	TestEveryOperationBuildsTheCut
 3	0.01	TestFacesNameBothShapes
 3	0.02	TestFacetedHoleSiteReadsTheCut
 3	10.80	TestFacetedSourcePatchSlabControl
 3	0.30	TestFlushContactClipBounds
 3	6.70	TestFreeformCutSecondPose
+3	0.11	TestHistoryFollowsTheShape
 3	0.06	TestImagesKeepBothShapes
 3	4.10	TestInsetDraftAllWalls
 3	0.10	TestInsetPublicMarkedFacetedBlend
@@ -135,6 +137,7 @@
 3	0.01	TestQueriesReadTheOwnShape
 3	0.01	TestReadSTLBodiesShareNothing
 3	0.07	TestRefusedCutLeavesTheOwnShape
+3	0.01	TestRequestsAreCheckedBeforeTheCut
 3	0.30	TestRetainedOpenRootFilletExactTangentEnds
 3	0.01	TestRevolveSeatClipsOnPlateTop
 3	0.01	TestRunStepsGoexitBecomesError

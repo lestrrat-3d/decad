@@ -314,7 +314,7 @@ func hole(ctx context.Context, b *Body, spec holeSpec) (*Body, error) {
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireOperand(ctx, b); err != nil {
+	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
 	if b.Kind() != BodySolid {
@@ -322,6 +322,9 @@ func hole(ctx context.Context, b *Body, spec holeSpec) (*Body, error) {
 	}
 	if spec.face == nil {
 		return nil, errNilSelector
+	}
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
 	}
 	in, err := holeInput(ctx, b, spec)
 	if err != nil {

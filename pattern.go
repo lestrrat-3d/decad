@@ -180,7 +180,7 @@ func (b *Body) patternReceiver(ctx context.Context, spec PatternSpec) (*Document
 		return nil, resolvedPattern{}, false, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireOperand(ctx, b); err != nil {
+	if err := d.requireLive(b); err != nil {
 		return nil, resolvedPattern{}, false, err
 	}
 	resolved, err := resolvePatternSpec(spec)
@@ -188,6 +188,9 @@ func (b *Body) patternReceiver(ctx context.Context, spec PatternSpec) (*Document
 		return nil, resolvedPattern{}, false, err
 	}
 	rp := resolvedPattern{Spec: resolved}
+	if err := readOperands(ctx, b); err != nil {
+		return nil, resolvedPattern{}, false, err
+	}
 	payload := bodyNode(b).ReadPayload()
 	if payload == nil {
 		return nil, resolvedPattern{}, false, fmt.Errorf(`%w: this evaluator cannot copy a body it did not build`, ErrUnsupported)

@@ -167,7 +167,7 @@ func draft(ctx context.Context, b *Body, sel FaceSelector, neutral NeutralPlane,
 			return nil, err
 		}
 	}
-	if err := d.requireOperand(ctx, b); err != nil {
+	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
 	if err := refuseSheetOperand(b, "Draft"); err != nil {
@@ -188,6 +188,9 @@ func draft(ctx context.Context, b *Body, sel FaceSelector, neutral NeutralPlane,
 	}
 
 	// Stage 2: SD23, SD20, SD19's kind rules, SD22, SD21.
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
+	}
 	pp, err := draftrecord.Receiver(bodyNode(b))
 	if err != nil {
 		// A straight prism read from a mesh, drafted on all its walls, is a tapered extrude of its section
@@ -230,7 +233,7 @@ func draft(ctx context.Context, b *Body, sel FaceSelector, neutral NeutralPlane,
 		return nil, err
 	}
 	// Keep the consumed input aligned with document liveness at the commit edge.
-	if err := d.requireOperand(ctx, b); err != nil {
+	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -279,10 +282,10 @@ func (d *Document) resolveNeutralFace(ctx context.Context, nf NeutralFace) (*Fac
 	if nf.Body == nil {
 		return nil, fmt.Errorf(`%w: a neutral face names no body to resolve against`, ErrDegenerate)
 	}
-	if err := d.requireOperand(ctx, nf.Body); err != nil {
+	if err := d.requireLive(nf.Body); err != nil {
 		return nil, err
 	}
-	return selectImpliedOneFace(nf.Body, nf.Face, "the neutral face")
+	return selectImpliedOneFace(ctx, nf.Body, nf.Face, "the neutral face")
 }
 
 // requireFlatAnalyticNeutral is SD19's kind rules, MirrorFace's own: a curved

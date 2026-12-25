@@ -442,7 +442,7 @@ func (d *Document) validateOperation(operation *Operation, consumed []*Body) err
 	if len(operation.faceSuccessors) > 0 {
 		inputFaces := make(map[*topo.Face]struct{})
 		for _, input := range operation.inputs {
-			for _, lump := range bodyNode(input.Body).ReadLumps() {
+			for _, lump := range heldLumps(input.Body) {
 				for _, shell := range lump.Shells {
 					for _, face := range shell.Faces {
 						inputFaces[face] = struct{}{}
@@ -452,7 +452,7 @@ func (d *Document) validateOperation(operation *Operation, consumed []*Body) err
 		}
 		outputFaces := make(map[*topo.Face]struct{})
 		for _, output := range operation.outputs {
-			for _, lump := range bodyNode(output).ReadLumps() {
+			for _, lump := range heldLumps(output) {
 				for _, shell := range lump.Shells {
 					for _, face := range shell.Faces {
 						outputFaces[face] = struct{}{}
@@ -718,23 +718,7 @@ func (d *Document) requireLive(b *Body) error {
 	return nil
 }
 
-func (d *Document) requireLiveIn(ctx context.Context, b *Body) error {
-	if journal := unionFoldJournalOf(ctx, d); journal != nil {
-		return journal.requireLive(b)
-	}
-	return d.requireOperand(ctx, b)
-}
-
-// requireOperand is requireLive for an operation that then reads b's operand, which it builds under ctx.
-func (d *Document) requireOperand(ctx context.Context, b *Body) error {
-	if err := d.requireLive(b); err != nil {
-		return err
-	}
-	_, err := b.operandIn(ctx)
-	return err
-}
-
-// requireMemberIn is requireLiveIn for a reader that builds nothing.
+// requireMemberIn is requireLive under a union fold's journal where ctx carries one.
 func (d *Document) requireMemberIn(ctx context.Context, b *Body) error {
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
 		return journal.requireLive(b)
@@ -1015,9 +999,17 @@ func (c *CopyCommand) run(ctx context.Context) (*Body, error) {
 }
 
 // copyAsIs is copyBody under the source's own placement, the probe copy a
-// composite builds and retires again.
+// composite builds and retires again. The copy is ready for an operation to read.
 func copyAsIs(ctx context.Context, source *Body) (*Body, error) {
-	return copyBody(ctx, source, copyMotion{motion: r3.Identity()})
+	out, err := copyBody(ctx, source, copyMotion{motion: r3.Identity()})
+	if err != nil {
+		return nil, err
+	}
+	if err := readOperands(ctx, out); err != nil {
+		removeTools(ctx, []*Body{out})
+		return nil, err
+	}
+	return out, nil
 }
 
 // copyBody is Copy's implementation. ctx is not nil, and the errors it returns

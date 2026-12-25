@@ -75,11 +75,14 @@ func (c *UnstitchCommand) run(ctx context.Context) ([]*Body, error) {
 // unstitch is Unstitch's implementation. ctx is not nil, and the errors it returns carry no operation tag
 // (agent-docs/command-api-design.md §11).
 func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
-	if b == nil || b.n.Doc == nil || bodyNode(b).ReadPayload() == nil {
+	if b == nil || b.n.Doc == nil || ownNode(b).ReadPayload() == nil {
 		return nil, errUnstitchNoPayload
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireOperand(ctx, b); err != nil {
+	if err := d.requireLive(b); err != nil {
+		return nil, err
+	}
+	if err := readOperands(ctx, b); err != nil {
 		return nil, err
 	}
 	if _, ok := bodyNode(b).ReadPayload().(facetedPayload); ok {

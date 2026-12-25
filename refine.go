@@ -76,7 +76,7 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(source.n.Doc)
-	if err := d.requireOperand(ctx, source); err != nil {
+	if err := d.requireLive(source); err != nil {
 		return nil, err
 	}
 	target, err := sectionrecord.MagnitudeIn(maxBound, units.Length, units.Millimeter, "the refinement bound")
@@ -88,6 +88,9 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 	}
 	if source.Kind() != BodySolid {
 		return nil, fmt.Errorf(`%w: Refine needs a solid body`, ErrNotSolid)
+	}
+	if err := readOperands(ctx, source); err != nil {
+		return nil, err
 	}
 	payload := bodyNode(source).ReadPayload()
 	if pp, ok := payload.(prismPayload); ok && len(pp.Profile.Holes) != 0 {

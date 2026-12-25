@@ -92,10 +92,10 @@ func coneFromFace(ctx context.Context, body *Body, face FaceSelector, far units.
 		return nil, err
 	}
 	d := documentHandle(body.n.Doc)
-	if err := d.requireOperand(ctx, body); err != nil {
+	if err := d.requireLive(body); err != nil {
 		return nil, err
 	}
-	selected, err := selectImpliedOneFace(body, face, "ConeFromFace")
+	selected, err := selectImpliedOneFace(ctx, body, face, "ConeFromFace")
 	if err != nil {
 		return nil, err
 	}

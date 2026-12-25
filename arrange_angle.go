@@ -86,9 +86,12 @@ func footprintTurned(ctx context.Context, b *Body, step float64) (angle, width, 
 			if cerr != nil {
 				return 0, 0, 0, 0, cerr
 			}
-			cb, berr := c.heldBounds()
-			if m, err = boundMillimetres(c); err == nil {
-				err = berr
+			var cb Box
+			if err = readOperands(ctx, c); err == nil {
+				cb, err = c.heldBounds()
+			}
+			if err == nil {
+				m, err = boundMillimetres(c)
 			}
 			removeTools(ctx, []*Body{c})
 			if err != nil {

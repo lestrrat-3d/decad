@@ -38,14 +38,17 @@ func extrudeToTiltedFace(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	if err != nil || cfg.Taper.Mag() != 0 || cfg.SurfaceResult {
 		return nil, false, nil
 	}
-	stop, err := d.resolveStopBody(ctx, tf.Body, "a to-face extent")
+	stop, err := d.resolveStopBody(tf.Body, "a to-face extent")
 	if err != nil {
 		return nil, false, nil
+	}
+	if err := readOperands(ctx, stop); err != nil {
+		return nil, false, err
 	}
 	if _, ok := orthogonalOperand(stop); !ok {
 		return nil, false, nil
 	}
-	face, err := selectImpliedOneFace(stop, tf.Face, "the stop")
+	face, err := selectImpliedOneFace(ctx, stop, tf.Face, "the stop")
 	if err != nil {
 		return nil, false, nil
 	}

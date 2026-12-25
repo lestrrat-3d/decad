@@ -94,7 +94,7 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 	}
 	d := documentHandle(bodies[0].n.Doc)
 	for _, b := range bodies {
-		if err := d.requireOperand(ctx, b); err != nil {
+		if err := d.requireLive(b); err != nil {
 			return nil, err
 		}
 	}
@@ -107,6 +107,10 @@ func stitch(ctx context.Context, bodies []*Body) (*Body, error) {
 		}
 	}
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	if err := readOperands(ctx, bodies...); err != nil {
 		return nil, err
 	}
 

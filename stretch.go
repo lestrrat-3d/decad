@@ -54,11 +54,14 @@ func stretch(ctx context.Context, b *Body, anchor r3.Vec, x, y, z units.Value) (
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireOperand(ctx, b); err != nil {
+	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
 	if b.Kind() != BodySolid {
 		return nil, fmt.Errorf(`%w: Stretch needs a solid body`, ErrNotSolid)
+	}
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
 	}
 	payload, ok := bodyNode(b).ReadPayload().(facetedPayload)
 	if !ok || len(payload.Tris) == 0 {

@@ -130,7 +130,7 @@ func cutProfiles(ctx context.Context, kind OperationKind, target *Body, s *sketc
 		return nil, fmt.Errorf(`%w: a profile cut needs at least one profile`, ErrDegenerate)
 	}
 	d := documentHandle(target.n.Doc)
-	if err := d.requireOperand(ctx, target); err != nil {
+	if err := d.requireLive(target); err != nil {
 		return nil, err
 	}
 	if target.Kind() != BodySolid {
@@ -148,6 +148,9 @@ func cutProfiles(ctx context.Context, kind OperationKind, target *Body, s *sketc
 			return nil, err
 		}
 		tools = append(tools, tool)
+	}
+	if err := readOperands(ctx, target); err != nil {
+		return nil, err
 	}
 	tools, merge, err := planTools(ctx, target, tools)
 	if err != nil {

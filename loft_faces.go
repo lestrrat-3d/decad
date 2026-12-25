@@ -138,13 +138,6 @@ type loftFacesConfig struct{ tangent *coneTangentEnd }
 // loftFaces is LoftFaces's implementation. ctx is not nil, and the errors it
 // returns carry no operation tag (agent-docs/command-api-design.md §11).
 func loftFaces(ctx context.Context, sections []*Face, cfg loftFacesConfig) (*Body, error) {
-	sections = slices.Clone(sections)
-	for i, f := range sections {
-		var err error
-		if sections[i], err = operandFace(ctx, f); err != nil {
-			return nil, err
-		}
-	}
 	lo, hi := 2, maxLoftFacesSections
 	if cfg.tangent != nil {
 		lo, hi = 1, maxLoftFacesSections-1
@@ -166,15 +159,22 @@ func loftFaces(ctx context.Context, sections []*Face, cfg loftFacesConfig) (*Bod
 		if cfg.tangent.cone.n.Doc == nil {
 			return nil, fmt.Errorf("%w: the cone belongs to no document", ErrDegenerate)
 		}
-		if err := d.requireOperand(ctx, cfg.tangent.cone); err != nil {
+		if err := d.requireLive(cfg.tangent.cone); err != nil {
 			return nil, err
 		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	sections, err := d.sectionOperands(ctx, sections)
+	if err != nil {
+		return nil, err
+	}
 	var limit *facetedrecord.PointConeLimit
 	if cfg.tangent != nil {
+		if err := readOperands(ctx, cfg.tangent.cone); err != nil {
+			return nil, err
+		}
 		var ok bool
 		limit, ok = revolveplan.PointConeSource(bodyNode(cfg.tangent.cone))
 		if !ok || !limit.Axis.Canonical() {
@@ -237,6 +237,24 @@ func buildLoftFaces(ctx context.Context, d *Document, inputs []OperationInput,
 	return body, nil
 }
 
+// sectionOperands is operandFace for each face of a loft. Where one is not on a live body of d it builds nothing and
+// returns the faces as they are, for collectLoftFaces to refuse.
+func (d *Document) sectionOperands(ctx context.Context, sections []*Face) ([]*Face, error) {
+	for _, f := range sections {
+		if f == nil || f.n.Body == nil || d.requireLive(bodyHandle(f.n.Body)) != nil {
+			return sections, nil
+		}
+	}
+	out := make([]*Face, len(sections))
+	for i, f := range sections {
+		var err error
+		if out[i], err = operandFace(ctx, f); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 func faceInputs(faces []*Face, role string) []OperationInput {
 	inputs := make([]OperationInput, len(faces))
 	for i, face := range faces {
@@ -248,7 +266,7 @@ func faceInputs(faces []*Face, role string) []OperationInput {
 // collectLoftFaces authenticates the section faces through
 // revolveloftfaces.Collect, gating each section's body on d.
 func collectLoftFaces(ctx context.Context, d *Document, faces []*Face) ([]revolveloftfaces.LoftFacesSection, *pointSectionRecord, error) {
-	return revolveloftfaces.Collect(faceNodes(faces), func(b *topo.Body) error { return d.requireOperand(ctx, bodyHandle(b)) })
+	return revolveloftfaces.Collect(faceNodes(faces), func(b *topo.Body) error { return d.requireLive(bodyHandle(b)) })
 }
 
 // The LoftFaces cap-map carriers live in internal/loftface.

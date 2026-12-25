@@ -255,7 +255,7 @@ var bodyDigestEncoder = statedigest.New(statedigest.Config{
 	Prepare: func(p reflect.Value) {
 		switch p.Type() {
 		case bodyPtrType:
-			bodyNode((*Body)(p.UnsafePointer()))
+			ownNode((*Body)(p.UnsafePointer()))
 		case roundingPtrType:
 			(*prismrecord.Rounding)(p.UnsafePointer()).Table()
 		}

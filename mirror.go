@@ -230,10 +230,10 @@ func (d *Document) resolveMirrorFace(ctx context.Context, mf MirrorFace) (r3.Fra
 	if mf.Body == nil {
 		return r3.Frame{}, fmt.Errorf(`%w: a mirror face names no body to resolve against`, ErrDegenerate)
 	}
-	if err := d.requireOperand(ctx, mf.Body); err != nil {
+	if err := d.requireLive(mf.Body); err != nil {
 		return r3.Frame{}, err
 	}
-	face, err := selectImpliedOneFace(mf.Body, mf.Face, "the mirror face")
+	face, err := selectImpliedOneFace(ctx, mf.Body, mf.Face, "the mirror face")
 	if err != nil {
 		return r3.Frame{}, err
 	}

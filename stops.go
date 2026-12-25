@@ -23,11 +23,11 @@ import (
 
 // resolveStopBody runs the body gates every body-relative stop shares with
 // EdgeAxis (core §8.1): the named body must be live in this document.
-func (d *Document) resolveStopBody(ctx context.Context, b *Body, what string) (*Body, error) {
+func (d *Document) resolveStopBody(b *Body, what string) (*Body, error) {
 	if b == nil {
 		return nil, fmt.Errorf(`%w: %s names no body to resolve against`, ErrDegenerate, what)
 	}
-	if err := d.requireOperand(ctx, b); err != nil {
+	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
 	return b, nil
@@ -54,9 +54,12 @@ func (d *Document) resolveStopBody(ctx context.Context, b *Body, what string) (*
 // not a resolvable query: it is rejected as ErrDegenerate before SelectFaces
 // runs, so every count-not-one that reaches impliedOneFace is a concrete query
 // and cannot miss its SelectionError.
-func selectImpliedOneFace(body *Body, sel FaceSelector, what string) (*Face, error) {
+func selectImpliedOneFace(ctx context.Context, body *Body, sel FaceSelector, what string) (*Face, error) {
 	q, err := builtinFaceQuery(sel, what)
 	if err != nil {
+		return nil, err
+	}
+	if err := readOperands(ctx, body); err != nil {
 		return nil, err
 	}
 	faces, err := q.SelectFaces(body.operand())
@@ -107,7 +110,7 @@ func builtinFaceQuery(sel FaceSelector, what string) (*FaceQuery, error) {
 // TwoSided side (core §8.1). The exact level is the one the stop denotes
 // (extent.ToFaceDenotedLevel), nil when no record proves it.
 func (d *Document) resolveToFace(ctx context.Context, tf ToFace, frame r3.Frame, travel float64, what string) (float64, float64, *big.Rat, producerID, error) {
-	body, err := d.resolveStopBody(ctx, tf.Body, what)
+	body, err := d.resolveStopBody(tf.Body, what)
 	if err != nil {
 		return 0, 0, nil, 0, err
 	}
@@ -115,7 +118,7 @@ func (d *Document) resolveToFace(ctx context.Context, tf ToFace, frame r3.Frame,
 	if err != nil {
 		return 0, 0, nil, 0, err
 	}
-	face, err := selectImpliedOneFace(body, tf.Face, "the stop")
+	face, err := selectImpliedOneFace(ctx, body, tf.Face, "the stop")
 	if err != nil {
 		return 0, 0, nil, 0, err
 	}
@@ -159,11 +162,11 @@ func (d *Document) angularStopCtx(frame r3.Frame, line revolveaxis.Line2, ax axi
 // and its one face; extent.ToFaceAngularStop reads the face. travel is 0 for a
 // standalone ToFaceAngular and ±1 for a TwoSidedAngle side.
 func (st angularStops) resolveToFaceAngular(ctx context.Context, tfa ToFaceAngular, travel float64, what string) (float64, producerID, error) {
-	body, err := st.d.resolveStopBody(ctx, tfa.Body, what)
+	body, err := st.d.resolveStopBody(tfa.Body, what)
 	if err != nil {
 		return 0, 0, err
 	}
-	face, err := selectImpliedOneFace(body, tfa.Face, "the stop")
+	face, err := selectImpliedOneFace(ctx, body, tfa.Face, "the stop")
 	if err != nil {
 		return 0, 0, err
 	}

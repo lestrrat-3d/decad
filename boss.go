@@ -291,7 +291,7 @@ func boss(ctx context.Context, b *Body, spec bossSpec) (*Body, error) {
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireOperand(ctx, b); err != nil {
+	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
 	if b.Kind() != BodySolid {
@@ -299,6 +299,9 @@ func boss(ctx context.Context, b *Body, spec bossSpec) (*Body, error) {
 	}
 	if spec.face == nil {
 		return nil, errNilSelector
+	}
+	if err := readOperands(ctx, b); err != nil {
+		return nil, err
 	}
 	in, err := bossInput(ctx, b, spec)
 	if err != nil {

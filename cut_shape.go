@@ -3,6 +3,7 @@ package decad
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/cutshape"
@@ -35,14 +36,16 @@ func (s *cutShape) call(ctx context.Context) context.Context {
 	return topo.WithAssumedChecks(cutshape.WithValuesOf(ctx, s.values))
 }
 
-// operand is the shape an operation reads: the cut of a body that keeps one, and b itself otherwise. The operation's
-// live gate has built the cut under the operation's own context (Document.requireOperand).
+// operand is the shape an operation reads: the cut of a body that keeps one, and b itself otherwise. It never builds:
+// the operation's readOperands call has built the cut.
 func (b *Body) operand() *Body {
-	o, _ := b.operandIn(context.Background())
-	return o
+	if o := b.builtCut(); o != nil {
+		return o
+	}
+	return b
 }
 
-// operandIn is operand under ctx, which it needs to build the cut. It returns only a context error. Where the cut is
+// operandIn is operand after building the cut under ctx. It returns only a context error. Where the cut is
 // refused, operations read b's own shape.
 func (b *Body) operandIn(ctx context.Context) (*Body, error) {
 	if b == nil || b.cut == nil {
@@ -62,6 +65,18 @@ func (b *Body) operandIn(ctx context.Context) (*Body, error) {
 		o.n.Owner, o.cutOf = b, b
 		return o, nil
 	})
+}
+
+// readOperands builds the shapes that an operation reads, under its own ctx, and returns only a context error. An
+// operation calls it after the gates that need no geometry, so that they refuse a request ahead of a canceled build, and
+// before it first reads operand or bodyNode of one of bodies.
+func readOperands(ctx context.Context, bodies ...*Body) error {
+	for _, b := range bodies {
+		if _, err := b.operandIn(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // builtCut is the cut of b where an operation has built it and it was not refused, and nil otherwise.
@@ -100,6 +115,27 @@ func (b *Body) proven(ctx context.Context) *Body {
 		return o
 	}
 	return b
+}
+
+// recordedSource is the shape of source that n, a shape of its operation's result, was made from: the own mesh for the
+// own mesh of an image that keeps two shapes, and otherwise the cut where source has one. It builds nothing, since the
+// operation built the shape it read.
+func recordedSource(n *topo.Body, source *Body) *topo.Body {
+	if b := bodyHandle(n); b.cut == nil || n != &b.n {
+		if o := source.builtCut(); o != nil {
+			return ownNode(o)
+		}
+	}
+	return ownNode(source)
+}
+
+// heldLumps lists the lumps of b's own shape and of its cut where that is built.
+func heldLumps(b *Body) []*topo.Lump {
+	out := ownNode(b).ReadLumps()
+	if o := b.builtCut(); o != nil {
+		out = append(slices.Clip(out), ownNode(o).ReadLumps()...)
+	}
+	return out
 }
 
 func provenNode(ctx context.Context, b *Body) *topo.Body { return ownNode(b.proven(ctx)) }

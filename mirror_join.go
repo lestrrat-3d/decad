@@ -70,7 +70,10 @@ func (b *Body) mirroredJoin(ctx context.Context, plane MirrorPlane) (*Body, erro
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
 	d := documentHandle(b.n.Doc)
-	if err := d.requireOperand(ctx, b); err != nil {
+	if err := d.requireLive(b); err != nil {
+		return nil, err
+	}
+	if err := readOperands(ctx, b); err != nil {
 		return nil, err
 	}
 	if bodyNode(b).ReadPayload() == nil {
@@ -158,13 +161,13 @@ func (d *Document) resolveJoinWalls(ctx context.Context, b *Body, plane MirrorPl
 	if mf.Body == nil {
 		return nil, fmt.Errorf(`%w: a mirror face names no body to resolve against`, ErrDegenerate)
 	}
-	if err := d.requireOperand(ctx, mf.Body); err != nil {
+	if err := d.requireLive(mf.Body); err != nil {
 		return nil, err
 	}
 	if mf.Body != b {
 		return nil, fmt.Errorf(`%w: a mirror join needs its mirror line in the receiver's own record, so the mirror face must be a face of the receiver`, ErrUnsupported)
 	}
-	faces, err := selectAtLeastOneFace(b, mf.Face, "the mirror face")
+	faces, err := selectAtLeastOneFace(ctx, b, mf.Face, "the mirror face")
 	if err != nil {
 		return nil, err
 	}
@@ -202,9 +205,12 @@ var errJoinNeedsFace = fmt.Errorf(`%w: a mirror join needs the mirror line as a 
 // selectAtLeastOneFace resolves sel against body asserting at least one
 // match: an unasserted zero is ErrCardinality with Expected "at least 1",
 // and a failed assertion of the selector's own is returned unchanged.
-func selectAtLeastOneFace(body *Body, sel FaceSelector, what string) ([]*Face, error) {
+func selectAtLeastOneFace(ctx context.Context, body *Body, sel FaceSelector, what string) ([]*Face, error) {
 	q, err := builtinFaceQuery(sel, what)
 	if err != nil {
+		return nil, err
+	}
+	if err := readOperands(ctx, body); err != nil {
 		return nil, err
 	}
 	faces, err := q.SelectFaces(body.operand())

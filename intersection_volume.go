@@ -45,14 +45,17 @@ func (d *Document) intersectionVolume(ctx context.Context, a, b *Body) (Measurem
 		defer release()
 	}
 	ctx = topo.WithAssumedChecks(ctx) // Intersect builds under it, and this answer is Intersect's
-	if err := d.requireLiveIn(ctx, a); err != nil {
+	if err := d.requireMemberIn(ctx, a); err != nil {
 		return Measurement{}, err
 	}
-	if err := d.requireLiveIn(ctx, b); err != nil {
+	if err := d.requireMemberIn(ctx, b); err != nil {
 		return Measurement{}, err
 	}
 	if a == b {
 		return Measurement{}, fmt.Errorf(`%w: a boolean needs two distinct bodies`, ErrDegenerate)
+	}
+	if err := readOperands(ctx, a, b); err != nil {
+		return Measurement{}, err
 	}
 	// Two crossing balls are answered in closed form, with no body built. A
 	// canceled context or a bad document option takes the build, which reports it.
