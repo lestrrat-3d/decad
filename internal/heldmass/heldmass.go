@@ -115,6 +115,25 @@ func whole(ctx context.Context, result Held, near, round float64, box topo.Box) 
 // facet is a triangle by its corners, the least of them first.
 type facet [3]r3.Vec
 
+// facetKey is a facet's corners by their bits, for a map: two facets with a
+// key have the same one exactly when their corners are equal.
+type facetKey [9]uint64
+
+// key is f's facetKey, and false for a facet with a NaN coordinate, which
+// equals no facet. A negative zero takes the key of zero, which it equals.
+func (f facet) key() (facetKey, bool) {
+	var k facetKey
+	for i, v := range f {
+		for j, x := range [3]float64{v.X, v.Y, v.Z} {
+			if x != x {
+				return facetKey{}, false
+			}
+			k[3*i+j] = math.Float64bits(x + 0)
+		}
+	}
+	return k, true
+}
+
 func facetOf(m Held, t [3]int) facet {
 	f := facet{m.Verts[t[0]], m.Verts[t[1]], m.Verts[t[2]]}
 	less := func(a, b r3.Vec) bool {
@@ -134,12 +153,14 @@ func facetOf(m Held, t [3]int) facet {
 // result keeps from a Source cancels, and only the others are integrated. Each
 // facet read or integrated charges budget one step.
 func change(budget *proofbound.WorkBudget, sources []Source, result Held) (*big.Rat, [3]*big.Rat, error) {
-	count := make(map[facet]int, len(result.Tris))
+	count := make(map[facetKey]int, len(result.Tris))
 	for _, t := range result.Tris {
 		if err := budget.Step(); err != nil {
 			return nil, [3]*big.Rat{}, err
 		}
-		count[facetOf(result, t)]++
+		if key, ok := facetOf(result, t).key(); ok {
+			count[key]++
+		}
 	}
 	var gone, added Held
 	put := func(m *Held, f facet) {
@@ -152,8 +173,8 @@ func change(budget *proofbound.WorkBudget, sources []Source, result Held) (*big.
 				return nil, [3]*big.Rat{}, err
 			}
 			f := facetOf(s.Held, t)
-			if count[f] > 0 {
-				count[f]--
+			if key, ok := f.key(); ok && count[key] > 0 {
+				count[key]--
 			} else {
 				put(&gone, f)
 			}
@@ -163,8 +184,9 @@ func change(budget *proofbound.WorkBudget, sources []Source, result Held) (*big.
 		if err := budget.Step(); err != nil {
 			return nil, [3]*big.Rat{}, err
 		}
-		if f := facetOf(result, t); count[f] > 0 {
-			count[f]--
+		f := facetOf(result, t)
+		if key, ok := f.key(); ok && count[key] > 0 {
+			count[key]--
 			put(&added, f)
 		}
 	}
