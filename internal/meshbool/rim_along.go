@@ -1511,8 +1511,21 @@ func nearPatch(pair [2]*cornerMesh, p *rimPoint, reach float64) bool {
 
 // meetsPatch reports that a window reaching reach around s meets a patch.
 func meetsPatch(patches []SurfacePatch, s [2]r3.Vec, reach float64) bool {
-	for _, p := range patches {
-		size := largestCoordinate(s[0]) + largestCoordinate(s[1]) + largestCoordinate(p.A) + largestCoordinate(p.B)
+	// Every edge scans all the patches, and nearly all of them lie far off: the gap of the boxes then answers, by plain
+	// comparisons, before anything is copied or rounded upward.
+	lo := r3.Vec{X: min(s[0].X, s[1].X), Y: min(s[0].Y, s[1].Y), Z: min(s[0].Z, s[1].Z)}
+	hi := r3.Vec{X: max(s[0].X, s[1].X), Y: max(s[0].Y, s[1].Y), Z: max(s[0].Z, s[1].Z)}
+	own := plainLargest(&s[0]) + plainLargest(&s[1])
+	for i := range patches {
+		p := &patches[i]
+		size := own + plainLargest(&p.A) + plainLargest(&p.B)
+		// No smaller than the sum rounded upward below.
+		most := (plainAbs(p.Radius) + plainAbs(p.Bound) + plainAbs(reach) + cornerSlack*size) * (1 + 0x1p-40)
+		gap := max(min(p.A.X, p.B.X)-hi.X, lo.X-max(p.A.X, p.B.X), min(p.A.Y, p.B.Y)-hi.Y, lo.Y-max(p.A.Y, p.B.Y),
+			min(p.A.Z, p.B.Z)-hi.Z, lo.Z-max(p.A.Z, p.B.Z))
+		if gap*(1-0x1p-50) > most {
+			continue
+		}
 		by := proofbound.AbsSumUpper(p.Radius, p.Bound, reach, cornerSlack*size)
 		if !segSegDistanceExceeds(s, [2]r3.Vec{p.A, p.B}, by) {
 			return true
@@ -1520,6 +1533,9 @@ func meetsPatch(patches []SurfacePatch, s [2]r3.Vec, reach float64) bool {
 	}
 	return false
 }
+
+// plainLargest is largestCoordinate by comparisons.
+func plainLargest(v *r3.Vec) float64 { return max(plainAbs(v.X), plainAbs(v.Y), plainAbs(v.Z)) }
 
 // surfaceMost is Surface with the patches ApplyPatches applied, which Surface leaves out.
 func (bm *BoolMesh) surfaceMost() float64 {
