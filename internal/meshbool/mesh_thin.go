@@ -2,7 +2,6 @@ package meshbool
 
 import (
 	"context"
-	"errors"
 	"math"
 	"slices"
 
@@ -77,8 +76,8 @@ type thinner struct {
 // result states bounds against the same body: it charges the area and volume the
 // moves changed. It shares no changed slice with m, and is m itself when m is
 // small, when too few facets would go, when a new facet would cross another, or
-// when m states no vertex bounds. Every vertex visit and every facet a visit
-// reads charges budget one step.
+// when m states no vertex bounds. Every vertex visit, every facet a visit
+// reads and every pair the crossing scan reads charges budget one step.
 //
 // A vertex stays where a new facet would claim less than the ones it replaces, or
 // where the move is not negligible beside that claim. A facet held exactly
@@ -87,6 +86,10 @@ func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mes
 	if len(m.Triangles) < minThinFacets || len(m.VertexBound) != len(m.Vertices) ||
 		len(m.Source) != len(m.Triangles) || !m.SymDiffOK || m.ReplayFaceBounds != nil {
 		return m, nil
+	}
+	// The two copies below read every facet and vertex.
+	if _, err := budget.StepN(uint64(len(m.Triangles) + len(m.Vertices))); err != nil {
+		return nil, err
 	}
 	t := &thinner{verts: m.Vertices, tris: slices.Clone(m.Triangles), src: m.Source, beta: slices.Clone(m.VertexBound),
 		gone: make([]bool, len(m.Triangles)), incident: make([][]int, len(m.Vertices)), hubs: make([]bool, len(m.Vertices)), near: make(map[int]bool, maxThinRing)}
@@ -142,12 +145,14 @@ func ThinOperand(ctx context.Context, budget *proofbound.WorkBudget, m *topo.Mes
 		return nil, err
 	}
 	// A patch may close on another sheet that stood within the patch's height.
+	// The scan charges budget for each facet and each candidate pair it reads.
 	h := HeldRounding{Verts: out.Vertices, Tris: out.Triangles, Moved: moved, Movable: make([]bool, len(moved))}
-	if _, err := EnforceHeldEmbedding(ctx, h); err != nil {
-		if _, folds := errors.AsType[*HeldFoldError](err); folds {
-			return m, nil
-		}
+	_, folds, err := scanHeldFoldsShared(ctx, h, true, budget, false)
+	if err != nil {
 		return nil, err
+	}
+	if folds {
+		return m, nil
 	}
 	return out, nil
 }
@@ -163,25 +168,28 @@ func (t *thinner) remove(budget *proofbound.WorkBudget, v int) (bool, error) {
 	if _, err := budget.StepN(uint64(len(t.incident[v]))); err != nil {
 		return false, err
 	}
-	if !t.readRing(v) {
-		return false, nil
+	if ok, err := t.readRing(budget, v); err != nil || !ok {
+		return false, err
 	}
 	n := len(t.ring)
-	first, ok := t.patch(v, 0, n)
-	if !ok {
-		return false, nil
+	first, ok, err := t.patch(budget, v, 0, n)
+	if err != nil || !ok {
+		return false, err
 	}
 	patches := []thinPatch{first}
 	if first.count < n {
 		// The best wedge may have been one whose patch runs past the ring's start.
-		if first, ok = t.patch(v, first.from+first.count, n); !ok {
-			return false, nil
+		if first, ok, err = t.patch(budget, v, first.from+first.count, n); err != nil || !ok {
+			return false, err
 		}
 		patches[0] = first
 	}
 	var seam [2]int
 	if first.count < n {
-		second, ok := t.patch(v, first.from+first.count, n-first.count)
+		second, ok, err := t.patch(budget, v, first.from+first.count, n-first.count)
+		if err != nil {
+			return false, err
+		}
 		if !ok || first.count+second.count != n {
 			return false, nil
 		}
@@ -222,13 +230,18 @@ func (t *thinner) remove(budget *proofbound.WorkBudget, v int) (bool, error) {
 	if hub < 0 {
 		return false, nil
 	}
+	// The move reads each wedge three times.
+	if _, err := budget.StepN(uint64(3 * n)); err != nil {
+		return false, err
+	}
 	t.move(v, hub, patches)
 	return true, nil
 }
 
 // readRing sets t.ring to the wedges around v in order. It reports false unless
-// they make one closed fan of a size that can be thinned.
-func (t *thinner) readRing(v int) bool {
+// they make one closed fan of a size that can be thinned. The caller has charged
+// v's facets; every wedge read to order the ring charges budget one step.
+func (t *thinner) readRing(budget *proofbound.WorkBudget, v int) (bool, error) {
 	live := t.incident[v][:0]
 	for _, f := range t.incident[v] {
 		if !t.gone[f] {
@@ -237,7 +250,7 @@ func (t *thinner) readRing(v int) bool {
 	}
 	t.incident[v] = live
 	if len(live) < 3 || len(live) > maxThinRing {
-		return false
+		return false, nil
 	}
 	t.ring = t.ring[:0]
 	for _, f := range live {
@@ -253,17 +266,25 @@ func (t *thinner) readRing(v int) bool {
 		for j < len(t.ring) && t.ring[j].a != t.ring[i].b {
 			j++
 		}
+		if _, err := budget.StepN(uint64(j - i)); err != nil {
+			return false, err
+		}
 		if j == len(t.ring) {
-			return false
+			return false, nil
 		}
 		t.ring[i+1], t.ring[j] = t.ring[j], t.ring[i+1]
 	}
-	return len(t.ring) == len(live) && t.ring[len(t.ring)-1].b == t.ring[0].a
+	return len(t.ring) == len(live) && t.ring[len(t.ring)-1].b == t.ring[0].a, nil
 }
 
 // patch grows a patch from the tallest of the count wedges at from on, in both
-// directions within them.
-func (t *thinner) patch(v, from, count int) (thinPatch, bool) {
+// directions within them. Each wedge read charges budget one step.
+func (t *thinner) patch(budget *proofbound.WorkBudget, v, from, count int) (thinPatch, bool, error) {
+	// The search for the tallest reads each wedge, and the growth each once more
+	// but for one that stops it at either end.
+	if _, err := budget.StepN(uint64(2*count + 2)); err != nil {
+		return thinPatch{}, false, err
+	}
 	n, p := len(t.ring), t.verts[v]
 	best, tall := -1, thinHeight*t.step
 	var normal r3.Vec
@@ -274,7 +295,7 @@ func (t *thinner) patch(v, from, count int) (thinPatch, bool) {
 		}
 	}
 	if best < 0 {
-		return thinPatch{}, false
+		return thinPatch{}, false, nil
 	}
 	out := thinPatch{from: best, normal: normal.Scale(1 / normal.Len())}
 	src := t.src[t.ring[best%n].facet]
@@ -295,7 +316,7 @@ func (t *thinner) patch(v, from, count int) (thinPatch, bool) {
 		return true
 	}
 	if !add(best) {
-		return thinPatch{}, false
+		return thinPatch{}, false, nil
 	}
 	for hi := best + 1; hi < from+count; hi++ {
 		if !add(hi) {
@@ -305,7 +326,7 @@ func (t *thinner) patch(v, from, count int) (thinPatch, bool) {
 	for out.count < count && out.from > from && add(out.from-1) {
 		out.from--
 	}
-	return out, true
+	return out, true, nil
 }
 
 // facetHeight returns the cross product of a facet's edges and its height over
@@ -389,6 +410,9 @@ func (t *thinner) leastHeight(u int, patches []thinPatch) float64 {
 // each of u's facets once and charges budget one step for it.
 func (t *thinner) linked(budget *proofbound.WorkBudget, u int) (bool, error) {
 	clear(t.near)
+	if _, err := budget.StepN(uint64(len(t.ring))); err != nil {
+		return false, err
+	}
 	for _, w := range t.ring {
 		if w.a != u {
 			t.near[w.a] = false
@@ -492,6 +516,10 @@ func (t *thinner) mesh(budget *proofbound.WorkBudget, m *topo.Mesh) (*topo.Mesh,
 		}
 		out.Triangles = append(out.Triangles, tri)
 		out.Source = append(out.Source, face)
+	}
+	// Restating the located errors reads both meshes.
+	if _, err := budget.StepN(uint64(len(m.Triangles) + len(out.Triangles))); err != nil {
+		return nil, nil, err
 	}
 	out.Located = m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff).Moved(out.Vertices, out.Triangles, out.VolSymDiff, t.volume)
 	out.ThinMove = t.lift
