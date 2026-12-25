@@ -3912,3 +3912,4 @@
 1	0.02	TestPocketNamesDoNotReachTheBottom
 1	0.01	TestFlushArmNamesBothBottoms
 1	0.01	TestUnionFlushBoxesShareWallRoles
+1	0.10	TestFilletOnAWallsOwnCylinderTakesNoName

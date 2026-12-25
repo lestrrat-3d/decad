@@ -1557,17 +1557,7 @@ identity. Every other face, and a cap they leave undecided, takes step 5:
    The result of a `Union` of separate prisms (`IsGroup`) takes no step 5: the
    blind Cut by such a group proves its names from a group without them.
 
-**A wall inherits only from a Sweep read as a prism** (G1), so the names a
-caller selects on a straight `Sweep` stay after a Boolean; an extruded
-operand's wall names end there. The result's boundary lies in the operands'
-boundaries, so a wall lies inside the one operand face left when every other
-operand face is certainly on another surface: a plane against a cylinder, or
-two planes or two cylinders further apart than rounding explains. Two faces on
-one plane or cylinder are told apart when a plane lies between their outlines,
-as for a hole cut from each side of a plate (`boolupstream` `sweptWall`). The
-test only rules faces out. A retained tag or
-any other surface kind rules nothing out, and two faces left give no name. A
-wall that holds inherited names hands them on in the next Boolean.
+A face that holds inherited names hands them on in the next Boolean.
 
 The table is keyed by F's own role names, so faces sharing one role list must
 all inherit the same roles, or none of them does. It rides in the payload
@@ -1577,8 +1567,10 @@ the inherited roles while a modify op that derives a new record from the
 payload carries none. `Fillet` and `Chamfer` are the exception, the root fillet
 of a `Boss` included: where a face of the body before them inherited a name, the
 pass runs again with that body as the only operand (`boolupstream.AttachBlended`).
-A blend's own face lies in no operand face, so step 5 then gives a name only where
-both surfaces are read and, for a face with a blend's role, both outlines too. A result of any other payload class (a Loft,
+A face the Fillet or Chamfer made itself inherits nothing, also where it lies on
+the surface of a source face: the result's record marks it (`madeByBlend`). For
+every other face step 5 gives a name only where both surfaces are read and, for a
+face with an earlier blend's role, both outlines too. A result of any other payload class (a Loft,
 revolve or faceted route) inherits nothing from this pass.
 
 **A face that descends from another keeps the two lists apart.** The mesh path

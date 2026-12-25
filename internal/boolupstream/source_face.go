@@ -113,9 +113,11 @@ func sourceFace(ctx context.Context, f *topo.Face, operands []operand, blended b
 // blendFace reports that f carries the role of a fillet's or a chamfer's face, as
 // also a blend that was on the body before does.
 func blendFace(f *topo.Face) bool {
-	return slices.ContainsFunc(f.Origins, func(o provenance.Ref) bool {
-		return strings.HasPrefix(o.Role, "fillet") || strings.HasPrefix(o.Role, "chamfer")
-	})
+	return slices.ContainsFunc(f.Origins, func(o provenance.Ref) bool { return blendRole(o.Role) })
+}
+
+func blendRole(role string) bool {
+	return strings.HasPrefix(role, "fillet") || strings.HasPrefix(role, "chamfer")
 }
 
 // surfaceMark is one number of the surface a face lies on, with its kind: two
