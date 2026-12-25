@@ -282,8 +282,37 @@ func (c CornerSurface) Clear(ctx context.Context, edges []SurfacePatch, margin f
 
 // NearEdges tells which of edges bm comes within margin of, past the edge's own radius. Past the work limit it names every
 // edge left: to read too many costs time only.
+//
+// The limit is this call's own, so what the search takes changes no other step. Where even the most that every edge can
+// take stays under it, the answer cannot depend on the limit, and each edge's search ends at its first near facet.
 func (bm *BoolMesh) NearEdges(ctx context.Context, edges []SurfacePatch, margin float64) ([]bool, error) {
-	return bm.nearEdges(ctx, edges, margin, workLimit(ctx, maxAlongWork))
+	if len(edges) == 0 {
+		return []bool{}, ctx.Err()
+	}
+	m := &cornerMesh{ctx: ctx, bm: bm, charge: func(int) error { return ctx.Err() }}
+	if m.plant(); m.err != nil {
+		return nil, m.err
+	}
+	if !nearEdgesFit(len(edges), len(bm.Tris), len(m.tree.tree.nodes), maxAlongWork) {
+		return bm.nearEdges(ctx, edges, margin, workLimit(ctx, maxAlongWork))
+	}
+	out := make([]bool, len(edges))
+	for i, e := range edges {
+		s, reach := [2]r3.Vec{e.A, e.B}, proofbound.AbsSumUpper(e.Radius, margin)
+		var err error
+		if out[i], err = m.tree.anyOverlap(segmentBox(s, reach), ctx.Err, m.nearFacet(s, reach)); err != nil {
+			return nil, err
+		}
+	}
+	return out, ctx.Err()
+}
+
+// nearEdgesFit reports that nearEdges stays under limit whatever it finds: the tree (plant), and for each edge every node,
+// the nodes a charge names ahead, every facet, and the pass over the facets found.
+func nearEdgesFit(edges, facets, nodes, limit int) bool {
+	each := rimCornerWork + overlapPoll + nodes + facets + scanWork(facets)
+	left := limit - 16*facets
+	return left >= 0 && edges <= left/each
 }
 
 func (bm *BoolMesh) nearEdges(ctx context.Context, edges []SurfacePatch, margin float64, charge func(int) error) ([]bool, error) {
@@ -1026,17 +1055,27 @@ func segmentBound(pair [2]*cornerMesh, s [2]r3.Vec, around, guess float64, last 
 
 // anyNear reports that nearSegment lists a facet, and stops at the first.
 func (m *cornerMesh) anyNear(s [2]r3.Vec, reach float64) bool {
-	lo := r3.Vec{X: min(s[0].X, s[1].X), Y: min(s[0].Y, s[1].Y), Z: min(s[0].Z, s[1].Z)}
-	hi := r3.Vec{X: max(s[0].X, s[1].X), Y: max(s[0].Y, s[1].Y), Z: max(s[0].Z, s[1].Z)}
-	found := m.overlaps(m.beside.found[:0], growBox([2]r3.Vec{lo, hi}, reach))
+	found := m.overlaps(m.beside.found[:0], segmentBox(s, reach))
 	m.beside.found = found
 	if m.spend(scanWork(len(found))); m.err != nil {
 		return false // The caller reads the refusal.
 	}
+	return slices.ContainsFunc(found, m.nearFacet(s, reach))
+}
+
+// segmentBox is the box of the segment s grown by reach.
+func segmentBox(s [2]r3.Vec, reach float64) [2]r3.Vec {
+	lo := r3.Vec{X: min(s[0].X, s[1].X), Y: min(s[0].Y, s[1].Y), Z: min(s[0].Z, s[1].Z)}
+	hi := r3.Vec{X: max(s[0].X, s[1].X), Y: max(s[0].Y, s[1].Y), Z: max(s[0].Z, s[1].Z)}
+	return growBox([2]r3.Vec{lo, hi}, reach)
+}
+
+// nearFacet tells whether a facet is not proven to stay farther than reach from the segment s.
+func (m *cornerMesh) nearFacet(s [2]r3.Vec, reach float64) func(t int) bool {
 	slack := cornerSlack * (largestCoordinate(s[0]) + largestCoordinate(s[1]))
-	return slices.ContainsFunc(found, func(t int) bool {
+	return func(t int) bool {
 		return !(segTriApart(s, TriCorners(m.bm, t), m.unitNormal(t)) > proofbound.AbsSumUpper(reach, m.bm.FacetBound[t], slack))
-	})
+	}
 }
 
 func (m *cornerMesh) nearSegment(s [2]r3.Vec, reach float64) []int {

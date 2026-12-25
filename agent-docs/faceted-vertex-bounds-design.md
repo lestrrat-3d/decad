@@ -585,7 +585,8 @@ again (`AlongRead.work`). An edge without a bound is
 remembered (`AlongRead.refused`), and a later read that wants it answers at once. A reader that drops all its
 patches over a loose one (`topo.WithoutLoose`) has a read of some edges end at the first loose bound. A read of the whole
 check never ends there, so the bounds a body states do not depend on it. Past the limit `ApplyPatches` raises every facet to the largest patch bound, and `NearEdges` names every edge it has not
-reached; both hold, and neither refuses. A search for near facets is charged before it builds a tree, visits nodes or
+reached; both hold, and neither refuses. Where even the most work that all its edges can
+take stays under the limit, `NearEdges` ends each edge's search at the first near facet, and its answer is the same. A search for near facets is charged before it builds a tree, visits nodes or
 reads facets, and stops at the first refusal. In a replayed corner pass the search's first charge also pays for its first 64
 nodes, so small searches cost a replay what they always did. An operand's size and coarsest bound are measured once. The
 search for the edges also charges its own tables before it builds them: the twin table of each operand, each stretch of

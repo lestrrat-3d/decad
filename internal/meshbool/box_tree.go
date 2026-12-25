@@ -137,6 +137,41 @@ func (t BoxTree) appendOverlapsPaid(dst []int, box [2]r3.Vec, paid int, charge f
 	return dst, nil
 }
 
+// anyOverlap reports whether hit accepts a facet whose box shares a point with box, and stops at the first. It asks stop
+// before every overlapPoll nodes, and an error of stop ends it.
+func (t BoxTree) anyOverlap(box [2]r3.Vec, stop func() error, hit func(facet int) bool) (bool, error) {
+	nodes := t.tree.nodes
+	if len(nodes) == 0 {
+		return false, stop()
+	}
+	var room [128]int
+	stack := append(room[:0], 0)
+	for read := 0; len(stack) > 0; read++ {
+		if read%overlapPoll == 0 {
+			if err := stop(); err != nil {
+				return false, err
+			}
+		}
+		last := len(stack) - 1
+		node := &nodes[stack[last]]
+		stack = stack[:last]
+		if !BoxesOverlap(box, node.box) {
+			continue
+		}
+		if node.leafStart < 0 {
+			stack = append(stack, node.right, node.left)
+			continue
+		}
+		start, end := node.leafStart, node.leafStart+node.leafCount
+		for k, other := range t.tree.slotBoxes[start:end] {
+			if BoxesOverlap(box, other) && hit(t.tree.facets[start+k]) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
 // Overlaps reports whether any indexed box overlaps box (BoxesOverlap), and returns stack, which it uses as scratch.
 func (t BoxTree) Overlaps(stack []int, box [2]r3.Vec) (bool, []int) {
 	nodes := t.tree.nodes
