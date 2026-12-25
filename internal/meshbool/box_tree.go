@@ -117,8 +117,12 @@ func newSlabBox(mid r3.Vec, axes [3]r3.Vec, half [3]float64) *slabBox {
 // misses reports that box and s share no point: along one of s's axes the two lie apart. It rounds toward false. It is
 // asked for every node a search visits, so it reads no sign bit through math.Abs, which a race build checks at each call.
 func (s *slabBox) misses(box *[2]r3.Vec) bool {
-	// The sums below round by far less than this times their terms.
-	const round = 0x1p-40
+	// The sums below round by far less than round times their terms, and where a term is too small for that, a halving or
+	// a product that loses its last bits, by far less than tiny.
+	const (
+		round = 0x1p-40
+		tiny  = 0x1p-1000
+	)
 	c := r3.Vec{X: (box[0].X+box[1].X)/2 - s.mid.X, Y: (box[0].Y+box[1].Y)/2 - s.mid.Y, Z: (box[0].Z+box[1].Z)/2 - s.mid.Z}
 	h := r3.Vec{X: (box[1].X - box[0].X) / 2, Y: (box[1].Y - box[0].Y) / 2, Z: (box[1].Z - box[0].Z) / 2}
 	// No coordinate of the box or of mid is larger than this.
@@ -126,7 +130,7 @@ func (s *slabBox) misses(box *[2]r3.Vec) bool {
 	for k := range s.axes {
 		u, a := &s.axes[k], &s.abs[k]
 		spread := h.X*a.X + h.Y*a.Y + h.Z*a.Z
-		if plainAbs(u.X*c.X+u.Y*c.Y+u.Z*c.Z) > (s.half[k]+spread+round*size*(a.X+a.Y+a.Z))*(1+round) {
+		if plainAbs(u.X*c.X+u.Y*c.Y+u.Z*c.Z) > (s.half[k]+spread+round*size*(a.X+a.Y+a.Z)+tiny)*(1+round) {
 			return true
 		}
 	}

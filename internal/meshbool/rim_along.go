@@ -1520,8 +1520,8 @@ func meetsPatch(patches []SurfacePatch, s [2]r3.Vec, reach float64) bool {
 	for i := range patches {
 		p := &patches[i]
 		size := own + plainLargest(&p.A) + plainLargest(&p.B)
-		// No smaller than the sum rounded upward below.
-		most := (plainAbs(p.Radius) + plainAbs(p.Bound) + plainAbs(reach) + cornerSlack*size) * (1 + 0x1p-40)
+		// No smaller than the sum rounded upward below: the last term covers the numbers too small for the factor to raise.
+		most := (plainAbs(p.Radius) + plainAbs(p.Bound) + plainAbs(reach) + cornerSlack*size + 0x1p-1000) * (1 + 0x1p-40)
 		gap := max(min(p.A.X, p.B.X)-hi.X, lo.X-max(p.A.X, p.B.X), min(p.A.Y, p.B.Y)-hi.Y, lo.Y-max(p.A.Y, p.B.Y),
 			min(p.A.Z, p.B.Z)-hi.Z, lo.Z-max(p.A.Z, p.B.Z))
 		if gap*(1-0x1p-50) > most {
