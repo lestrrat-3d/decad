@@ -278,6 +278,19 @@ type contactGatherScratch struct {
 	normals []coverNormal
 }
 
+// coverReachMin is the fewest box-near candidates of a facet for which the
+// gather searches the covers. The search proves pairs far apart and never
+// changes a reading, so with fewer candidates reading each one costs less.
+const coverReachMin = 12
+
+// coverReachPays reports whether a search of the covers can prove pairs of the
+// facet in box far apart at slack: a cover is no thinner than a sixteenth of
+// the box, so a slack above a quarter of the box's longest side reaches past
+// the gaps between covers.
+func coverReachPays(box [2]r3.Vec, slack float64) bool {
+	return slack*4 <= max(box[1].X-box[0].X, box[1].Y-box[0].Y, box[1].Z-box[0].Z)
+}
+
 // coverFor returns a search of bm's facet covers and marks the facets fjs with
 // their places in the gathered list. The caller clears the marks with
 // clearPositions. It polls ctx as it goes.
@@ -592,7 +605,7 @@ func gatherNearContactsLogScratch(ctx context.Context, bmA *BoolMesh, fis []int,
 					return NearContacts{}, false, err
 				}
 				kept := len(candidateIDs)
-				if w, ok := coverGatherSlack(slack, max(coverMagnitude, boxMagnitude(bmA.Boxes[i]))); ok && kept > 0 {
+				if w, ok := coverGatherSlack(slack, max(coverMagnitude, boxMagnitude(bmA.Boxes[i]))); ok && kept >= coverReachMin && coverReachPays(bmA.Boxes[i], slack) {
 					if err := cover.reach(TriCorners(bmA, i), bmA.Boxes[i], w, ctx.Err, nil); err != nil {
 						return NearContacts{}, false, err
 					}

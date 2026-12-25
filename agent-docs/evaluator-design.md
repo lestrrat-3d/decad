@@ -2116,13 +2116,19 @@ zero in the mesh pass (`internal/meshbool/facet_cover.go`).
   float distance itself for the rest (`farBeyondCovers`). A skipped pair is one
   the gather classified as no contact and far, and read no more of. Corners or
   a slack past 2^200 skip nothing.
+  The gather searches the covers only for a facet with twelve or more box-near
+  candidates and a slack within a quarter of its box's longest side
+  (`coverReachMin`, `coverReachPays`). Elsewhere the search costs more than the
+  readings it saves, and every candidate is read.
 - **Scope.** The unmetered mesh pass and the gate's broad gather search covers.
   The replayed and budgeted passes search bounding boxes, so their charges are
   the ones their budgets were sized for.
 - **Work.** The index build, each search, the ordering of what it finds and
   the gather's loops poll the context. Two callers that find no cover index
   both build one, so neither waits on the other, and one index per prepared
-  tessellation then serves both passes. A gate's box tree and its table of
+  tessellation then serves both passes. The index and the gate's box tree
+  split each run of boxes about a middle box found by a few partitions
+  (`newPolledBoxTree`), which polls once for every 4096 boxes read. A gate's box tree and its table of
   gathered facets belong to that gate alone, and a cancelled gather drops them.
 
 ### Mass from the operands

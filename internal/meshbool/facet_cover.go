@@ -248,8 +248,8 @@ func (s *facetCoverScan) appendNear(dst []int, c [3]r3.Vec, box [2]r3.Vec, slack
 }
 
 // newPolledBoxTree indexes boxes for visitOverlaps, leaving out a box with a
-// NaN coordinate. It calls poll for every node it makes and every 4096 boxes
-// it reads, and stops at the first error.
+// NaN coordinate. It calls poll once for every 4096 boxes it reads, counting
+// a node it makes as a leaf of boxes, and stops at the first error.
 //
 // A node holds a run of boxes and splits it in two halves. Any split gives a
 // tree that finds every overlap, so the halves need not be ordered: a few
@@ -283,7 +283,7 @@ func newPolledBoxTree(boxes [][2]r3.Vec, poll func() error) (heldBoxTree, error)
 	}
 	var build func(from, to int) (int, error)
 	build = func(from, to int) (int, error) {
-		if err := poll(); err != nil {
+		if err := spend(heldBoxLeafSize); err != nil {
 			return 0, err
 		}
 		part := ids[from:to]
