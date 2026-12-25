@@ -145,7 +145,7 @@ type statedChange struct {
 // from is the change from frame own, worked out once for one step.
 func (c *frameChanges) from(budget *proofbound.WorkBudget, own r3.Frame) (statedChange, error) {
 	if own == c.ref {
-		return statedChange{frameChange: frameChange{same: true}, ok: true}, nil
+		return statedChange{same: true, ok: true}, nil
 	}
 	if have, ok := c.known[own]; ok {
 		return have, nil
