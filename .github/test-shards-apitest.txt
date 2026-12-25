@@ -1842,6 +1842,7 @@
 8	1.00	TestHolesRoundedOneByOneStayExact
 8	0.01	TestImplicitExactlyOneStopUnassertedZeroRewritten
 8	0.01	TestLinkagePoseAtWaypoints
+8	1.00	TestLocatePointFreePath
 8	1.00	TestLoftCapAreaBoundsCoverTheCurve
 8	0.20	TestLoftCapAreaOnUnstitchedSheets
 8	24.20	TestLoftCapChamferKeepsTheBore

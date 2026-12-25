@@ -46,7 +46,7 @@ const (
 // boundary and occupied-volume bounds exclude a different answer.
 func Locate(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int,
 	boundaryBound, symDiffBound float64) (Location, error) {
-	return locate(ctx, p, verts, tris, boundaryBound, symDiffBound, nil, nil, false)
+	return locate(ctx, p, verts, tris, boundaryBound, symDiffBound, nil, nil, nil)
 }
 
 // LocatePrepared reuses the parity projections and index in prepared across
@@ -57,7 +57,18 @@ func LocatePrepared(ctx context.Context, p r3.Vec, prepared *PreparedMesh,
 	if prepared == nil {
 		return Undecided, nil
 	}
-	return locate(ctx, p, prepared.verts, prepared.tris, boundaryBound, symDiffBound, nil, prepared, false)
+	return locate(ctx, p, prepared.verts, prepared.tris, boundaryBound, symDiffBound, nil, prepared, nil)
+}
+
+// LocatePreparedByPath is LocatePrepared, and where the ball proof cannot decide a point the mesh puts outside it
+// also tries a free path (escape.go) through the prepared distance index, at most maxPreparedEscapeScans distances.
+// axes are unit directions the path tries both ways, those of the body's own placement; they only steer it.
+func LocatePreparedByPath(ctx context.Context, p r3.Vec, prepared *PreparedMesh,
+	boundaryBound, symDiffBound float64, axes [3]r3.Vec) (Location, error) {
+	if prepared == nil {
+		return Undecided, nil
+	}
+	return locate(ctx, p, prepared.verts, prepared.tris, boundaryBound, symDiffBound, nil, prepared, &axes)
 }
 
 // LocateWithDistance reuses an exact held-mesh distance already computed for
@@ -67,7 +78,7 @@ func LocatePrepared(ctx context.Context, p r3.Vec, prepared *PreparedMesh,
 // result, or nil to compute it here.
 func LocateWithDistance(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int,
 	boundaryBound, symDiffBound float64, distanceSquared *big.Rat) (Location, error) {
-	return locate(ctx, p, verts, tris, boundaryBound, symDiffBound, distanceSquared, nil, true)
+	return locate(ctx, p, verts, tris, boundaryBound, symDiffBound, distanceSquared, nil, &[3]r3.Vec{})
 }
 
 // cleanDistanceIndex returns the distance index, built on first use, or nil
@@ -89,8 +100,9 @@ func (m *PreparedMesh) cleanDistanceIndex(ctx context.Context) (*distanceIndex, 
 	return m.distance, nil
 }
 
+// locate tries a free path where escape is set. A prepared mesh takes its axes; an unprepared one its own directions.
 func locate(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int,
-	boundaryBound, symDiffBound float64, distanceSquared *big.Rat, prepared *PreparedMesh, escape bool) (Location, error) {
+	boundaryBound, symDiffBound float64, distanceSquared *big.Rat, prepared *PreparedMesh, escape *[3]r3.Vec) (Location, error) {
 	if len(tris) == 0 || math.IsNaN(boundaryBound) || math.IsInf(boundaryBound, 0) ||
 		math.IsNaN(symDiffBound) || math.IsInf(symDiffBound, 0) ||
 		boundaryBound < 0 || symDiffBound < 0 {
@@ -179,10 +191,15 @@ func locate(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int,
 	if ballLowerBound.Cmp(proof.FloatRat(symDiffBound)) <= 0 {
 		// The ball is too small for the body's whole symmetric-difference bound. A point the held mesh puts outside
 		// may still reach the outside of both solids by a free path (escape.go), which reads no volume bound.
-		if inside || !escape {
+		if inside || escape == nil {
 			return Undecided, nil
 		}
-		free, err := escapeOutside(ctx, p, verts, tris, boundaryBound, distanceSquared)
+		var free bool
+		if prepared != nil {
+			free, err = prepared.escapeOutside(ctx, p, boundaryBound, distanceSquared, *escape)
+		} else {
+			free, err = escapeOutside(ctx, p, verts, tris, boundaryBound, distanceSquared)
+		}
 		if err != nil || !free {
 			return Undecided, err
 		}

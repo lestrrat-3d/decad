@@ -165,14 +165,20 @@ func (h *distanceHeap) pop() distanceEntry {
 // context returns its error, checked before the search and every
 // proofbound.WorkPollInterval heap pops.
 func (d *distanceIndex) distanceSquared(ctx context.Context, p r3.Vec, tris [][3]int) (*big.Rat, error) {
+	minimum, _, err := d.nearest(ctx, p, tris)
+	return minimum, err
+}
+
+// nearest is distanceSquared together with the index in tris of a triangle at that distance.
+func (d *distanceIndex) nearest(ctx context.Context, p r3.Vec, tris [][3]int) (*big.Rat, int, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, -1, err
 	}
 	q := vecArray(p)
 	point := proof.DyVec(p)
 	var minimum dyFraction
 	var minimumRat *big.Rat
-	minimumUpper := math.Inf(1)
+	minimumUpper, closest := math.Inf(1), -1
 	heap := make(distanceHeap, 0, 64)
 	root := &d.nodes[0]
 	heap.push(distanceEntry{lower: boxLower(q, &root.lo, &root.hi), node: 0, slot: -1})
@@ -183,16 +189,16 @@ func (d *distanceIndex) distanceSquared(ctx context.Context, p r3.Vec, tris [][3
 			break
 		}
 		if err := budget.Step(); err != nil {
-			return nil, err
+			return nil, -1, err
 		}
 		if top.node < 0 {
 			tri := tris[d.order[top.slot]]
 			distance, err := triangleDistanceFraction(point, d.exact[tri[0]], d.exact[tri[1]], d.exact[tri[2]])
 			if err != nil {
-				return nil, err
+				return nil, -1, err
 			}
 			if minimumRat == nil || distance.less(minimum) {
-				minimum = distance
+				minimum, closest = distance, int(d.order[top.slot])
 				minimumRat = distance.rat()
 				minimumUpper = proofbound.RatFloatUp(minimumRat)
 			}
@@ -214,5 +220,5 @@ func (d *distanceIndex) distanceSquared(ctx context.Context, p r3.Vec, tris [][3
 			}
 		}
 	}
-	return minimumRat, nil
+	return minimumRat, closest, nil
 }

@@ -101,8 +101,23 @@ func (b *Body) locatePoint(ctx context.Context, p r3.Vec, tol units.Value) (Poin
 	if err != nil {
 		return PointUndecided, err
 	}
-	result, err = pointquery.LocatePrepared(ctx, p, mesh.pointQueryData(), surface, mesh.n.VolSymDiff)
+	result, err = pointquery.LocatePreparedByPath(ctx, p, mesh.pointQueryData(), surface, mesh.n.VolSymDiff, placedAxes(ownNode(b)))
 	return PointLocation(result), err
+}
+
+// placedAxes are the world directions of the axes n's record was drawn along, before its placement turned it.
+func placedAxes(n *topo.Body) [3]r3.Vec {
+	axes := [3]r3.Vec{{X: 1}, {Y: 1}, {Z: 1}}
+	payload := n.ReadPayload()
+	if payload == nil {
+		return axes
+	}
+	if xf := payload.Transform(); xf.IsValid() {
+		for i, axis := range axes {
+			axes[i] = xf.ApplyDir(axis)
+		}
+	}
+	return axes
 }
 
 // heldReaderMesh is readerMesh for a point query. A body that holds a coarser
