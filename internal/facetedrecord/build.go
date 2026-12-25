@@ -3,6 +3,7 @@ package facetedrecord
 import (
 	"context"
 	"fmt"
+	"math"
 	"math/big"
 	"slices"
 
@@ -176,11 +177,17 @@ func markUnplaced(body *topo.Body, pp Payload) {
 	if marks == nil || body.LateWide == nil {
 		return
 	}
-	at := map[r3.Vec]struct{}{}
+	// The largest reach stated for a position holds for the vertex there, zero for none.
+	at := map[r3.Vec]float64{}
 	for v, marked := range marks {
-		if marked {
-			at[pp.Verts[v]] = struct{}{}
+		if !marked {
+			continue
 		}
+		reach := math.Inf(1)
+		if len(pp.UnplacedReach) == len(marks) && pp.UnplacedReach[v] > 0 {
+			reach = pp.UnplacedReach[v]
+		}
+		at[pp.Verts[v]] = max(at[pp.Verts[v]], reach)
 	}
 	for _, f := range topobuild.Faces(body) {
 		for _, loop := range f.Loops {
@@ -189,8 +196,12 @@ func markUnplaced(body *topo.Body, pp Payload) {
 					if v == nil || v.WideBound() != nil {
 						continue
 					}
-					if _, ok := at[v.Position]; ok {
-						v.Note = &topo.VertexNote{Level: v.LevelToken(), Wide: body.LateWide}
+					if reach, ok := at[v.Position]; ok {
+						wide := body.LateWide
+						if reach < wide.Reach {
+							wide = &topo.WideBound{Reach: reach, Area: wide.Area, Derived: wide.Derived}
+						}
+						v.Note = &topo.VertexNote{Level: v.LevelToken(), Wide: wide}
 					}
 				}
 			}
