@@ -671,3 +671,5 @@
 15	0.10	TestUnionLowerSupportNeedsTheSurfaceClear
 15	0.10	TestWireFramesCarryTheSurfaceBound
 15	2.10	TestAlignedPadCoverReadsTheSurfaceBound
+15	0.20	TestEmptyResultNeedsABoundForEachPatch
+15	0.20	TestCallsWithAContextStopDuringTheFirstRead

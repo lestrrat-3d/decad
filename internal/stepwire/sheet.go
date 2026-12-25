@@ -8,6 +8,7 @@ import (
 	"math"
 
 	"github.com/lestrrat-3d/decad"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/decad/internal/stepbrep"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -104,6 +105,9 @@ func writeFacetsKind(ctx context.Context, w io.Writer, mesh *decad.Mesh, magic s
 		if err != nil {
 			return err
 		}
+	}
+	if err := heldproof.ReadSurface(ctx, mesh); err != nil {
+		return err
 	}
 	bound, err := mesh.Bound().In(units.Millimeter)
 	if err != nil || math.IsNaN(bound) || math.IsInf(bound, 0) || bound < 0 {

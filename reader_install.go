@@ -44,7 +44,7 @@ func init() {
 
 // init installs the gates parts and dynamics ask before they state a proof about a body
 // (agent-docs/verification-design.md "Unrun held checks"). Root access is to
-// read the node a Body handle holds.
+// read the node a Body or Mesh handle holds.
 func init() {
 	heldproof.Reader = func(ctx context.Context, body any) (bool, error) {
 		b, ok := body.(*Body)
@@ -63,6 +63,19 @@ func init() {
 			nodes[i] = provenNode(ctx, b)
 		}
 		return topo.RequireHeldChecksPassed(ctx, nodes...)
+	}
+	heldproof.Surface = func(ctx context.Context, of any) error {
+		switch of := of.(type) {
+		case *Body:
+			if of != nil {
+				return topo.ReadSurface(ctx, bodyNode(of).SurfaceChecks())
+			}
+		case *Mesh:
+			if of != nil {
+				return topo.ReadSurface(ctx, of.n.Surface)
+			}
+		}
+		return ctx.Err()
 	}
 }
 

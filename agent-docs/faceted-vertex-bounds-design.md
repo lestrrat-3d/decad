@@ -507,8 +507,10 @@ and what a move into both shows, are the same.
 7. An exact test on the facets' planes decides whether a very thin cell is empty.
 
 **Closer reading** (`coverBound`, `creaseReader.near`). Where both operands hold one curved face, the first reading charges the
-coarser mesh more than once. `sharesSheet` picks such edges by comparing facet planes. It decides only how much is tried: the
-bound is the smallest that any reading gives, and each reading holds alone.
+coarser mesh more than once. `sharesSheet` picks such edges by comparing facet planes. They are read down to `closeBound` times
+the coarsest facet bound near them, or to the coarsest one of the operands, which the result states anyway. All this decides
+only how much is tried: the bound is the smallest that any reading gives, and each reading holds alone. The second reading
+costs the most, so an operation with more than `maxCellEdges` edges does without it here.
 
 For a Union, `coverBound` reads the window along one direction `n`, a facet normal of operand `K`.
 
@@ -538,9 +540,10 @@ its own, so it takes them all. Volume needs no such term: §6 composes it withou
 4,000 cells. `maxAlongWork` bounds the search for the edges of one operation, the rebuilding of its operands with their patches
 for the first read, and each pass that raises facet bounds or looks for near edges. `maxCreaseWork` bounds the reading of one
 edge. Past the limit `ApplyPatches` raises every facet to the largest patch bound, and `NearEdges` names every edge it has not
-reached; both hold, and neither refuses. Past any other limit there is no bound. Each edge counts alone, so the answer depends neither on the number of workers nor on
-which edges a reader asks for. The build is never refused over them, and its own budget is not charged: a replay's answer
-must not depend on a bound that nobody may read. Every step checks the context.
+reached; both hold, and neither refuses. A search for near facets is charged before it builds a tree, visits nodes or
+reads facets, and stops at the first refusal. Past any other limit there is no bound. Each edge counts alone, so the answer
+depends neither on the number of workers nor on which edges a reader asks for. The build is never refused over them, and its
+own budget is not charged: a replay's answer must not depend on a bound that nobody may read. Every step checks the context.
 
 **The first read.** The answer is a held check with a value (`topo.NewSurfaceCheck`). The body keeps the operands' vertices,
 facets, bounds and surface records as the operation met them; the exact data is built again from those, always the same. The
@@ -561,7 +564,8 @@ coordinate. They raise the bounds of the facets beside them (`ApplyPatches`). Th
 patch is known, so the result is the same either way. If the corner pass looks as far as an unread patch, the Boolean runs again
 with that one read, and a third time with all of them. The result's own check proves later that the patches left out were too
 small to matter, and refuses where it cannot. A Boolean that ends empty has no result to carry a check, so it reads them at once, also where the gap tolerance moved an
-operand first.
+operand first. If one of them has no bound, the emptiness is unproven and the operation refuses with `ErrUnsupported`. Only
+boxes that hold both true solids and lie apart still prove an Intersect empty.
 
 **Edits.** `Fillet`, `Chamfer`, the rim windows and the native rims read the patches near what they edit
 (`facetedrecord.SettledNear`) and work on the raised bounds. The result keeps the source's check. A patch without a bound
@@ -577,9 +581,10 @@ leaves the edit as it is, and `Verify` reports the result undecided.
 | `Vertex.Position`, `Edge.Curve` and `Edge.Length` at an unplaced corner | the late wide bound |
 | `Tessellate` | does not refuse over `E`, so `Mesh.Bound` may pass the tolerance asked for |
 
-`Mesh.Bound`, `Body.Bounds` and the topology readings take no context, so a first read they start runs to its end. A caller that
-needs to cancel it runs `Verify` first, which reads under its own context, as motion and linkage checks do. A body in the wire format (`agent-docs/body-wire-design.md`) is a mesh with one claimed
-bound and carries neither checks nor marks.
+`Mesh.Bound`, `Body.Bounds` and the topology readings take no context, so a first read they start runs to its end. A call that
+has a context reads the surface under it first: `Verify`, the motion and linkage checks, and, through `heldproof.ReadSurface`,
+the body writer, `GCodePerimeters` and the readings of `parts`. A body in the wire format
+(`agent-docs/body-wire-design.md`) is a mesh with one claimed bound and carries neither checks nor marks.
 
 | Measured (mm) | Largest distance of a sample from the other surface, over `E` |
 |---|---|

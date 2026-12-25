@@ -251,12 +251,11 @@ func (m *cornerMesh) offPlane(face int, tri [3]r3.Vec, beta, move float64) float
 	height := func(n, on r3.Vec, corners [3]r3.Vec) float64 {
 		return max(math.Abs(n.Dot(corners[0].Sub(on))), math.Abs(n.Dot(corners[1].Sub(on))), math.Abs(n.Dot(corners[2].Sub(on))))
 	}
-	m.plant()
 	box := growBox([2]r3.Vec{
 		{X: min(tri[0].X, tri[1].X, tri[2].X), Y: min(tri[0].Y, tri[1].Y, tri[2].Y), Z: min(tri[0].Z, tri[1].Z, tri[2].Z)},
 		{X: max(tri[0].X, tri[1].X, tri[2].X), Y: max(tri[0].Y, tri[1].Y, tri[2].Y), Z: max(tri[0].Z, tri[1].Z, tri[2].Z)},
 	}, proofbound.AbsSumUpper(beta, move))
-	found, _ := m.tree.AppendOverlaps(nil, nil, box)
+	found := m.overlaps(nil, box)
 	off, met := 0.0, false
 	for _, f := range found {
 		if m.bm.trueFace(f) != face {
