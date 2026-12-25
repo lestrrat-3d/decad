@@ -3858,6 +3858,52 @@ the band chords at one quarter of the requested tolerance so its azimuth,
 meridian and cell-twist departures fit the requested bound. The result has
 the same later-modify, class-B and clearance restrictions as §3.1b.
 
+#### 3.1f Exact shell of a plate with a filleted floor
+
+`brepmodify.roundedFloorShell` admits a record whose one loop band is a fillet of
+the whole outer loop of one cap of a prism, the wedge removed, with the opposite
+cap as the sole removed face and an inward shell. The radius `r`
+must have no conversion error, and must differ from a converted thickness `t` by more
+than that conversion's bound.
+
+`sharpFloorPrism` restores the prism: the band's recorded loop replaces the
+filleted cap's outer loop, and the two planar faces give the levels. It fillets
+that prism again and admits the record only when every face and the band come out
+equal, so a record of any other shape keeps SG3.
+
+Let `d` be the distance to the outline inside it, and `g_r(z)` the inset of the
+fillet at height `z`. The filleted solid is `{d ≥ g_r(z)}`. The points whose
+ball of radius `t` stays inside form `{d ≥ t + g_{r−t}(z−t)}` above the floor
+level `t`: the cavity of the sharp plate, its floor edge filleted by `r − t`.
+For `r ≤ t` the floor edge stays sharp. This needs the inset at each height to be
+the points at distance `g` or more, which holds where every outline corner is
+convex or tangent. The inset of a reflex corner gains an arc, so the exact test
+below refuses it. The holes of the plate are cut from both solids, and a cut
+passes through the offset, so each hole keeps the post of the plain shell.
+
+The prism is shelled as a cup (Part R §9.1), and route L fillets its slabs' face
+view twice: the inner floor's loop, which fills the corner, by `r − t`, then the
+outer floor's by `r`.
+
+An inset by a thickness such as 1.2 mm rounds. `gridThickness` therefore builds the
+cavity for a held thickness `t'`: `t` rounded to a multiple of the spacing of
+floats at the outline's largest coordinate. `offset2d.ExactAxisOffset` must prove
+that the inset by `t'` is exact: whole lines along the axes that moved by exactly
+`t'`, whole circles, and whole arcs whose ends lie on the axes through their centre
+and moved by exactly `t'` along them. The held body is then an exact shell, with
+exact corner spheres where the floor and upright radii are equal. Any other
+outline, a sloped wall for example, keeps SG3.
+
+Let `ε` bound `|t − t'|`, the thickness's unit conversion included. The denoted
+body has the same faces, each cavity wall moved along its normal by at most `ε`:
+both cavities are the points at a distance from the outer solid's boundary, so
+their faces are parallel and no normal turns. The floor level takes `ε` as its
+`ThicknessDelta`, the walls take the cup's `OffsetDelta`, and the inner band takes
+`loopmotion.Parallel`: a radius within `ε` (`LoopBand.RadiusDelta`), a contour and a
+seam that move by at most `2ε`, since corners are tangent or right angles, and the
+volume `2·2ε·H·P` of Part L §5.11. The equal radii `r − t` and `R − t` change
+together, so a corner sphere stays a sphere. Every stated bound is for `t`.
+
 #### 3.2 Removed faces and the sense
 
 The removed faces are read against the recognised record:
@@ -4030,7 +4076,7 @@ Modify §1's test picks every sentinel.
 |---|---|---|---|
 | **SG1** | `Sense(Outward)` with removed faces on a brep or stacked receiver (an outward closed shell through §3.2's prism reading builds, and so does an outward shell whose removed faces are the caps of a prism the record reads as: route P runs before route S and checks only which caps are removed) | yes; the dilation rounds the receiver's convex edges into tori and spheres this record does not hold | `ErrUnsupported` |
 | **SG2** | `ShellClosed` on a brep or stacked receiver outside §3.1a's nested rectangular boss and outside a shell of a brep record route P reads as a prism (§3.2); an outward one of a record that reads as a prism along more than one axis | yes; no other brep record carries a certified void shell | `ErrUnsupported` (replaces SX16's text for this call) |
-| **SG3** | the record is no through-cut record (Table TC) and is outside §3.1a–§3.1e: a blind port, a keyway, a crossing boss, a split or oblique wall, a displaced tool level | yes; its erosion may hold surfaces beyond the admitted cases | `ErrUnsupported`, naming the first face Table TC does not take |
+| **SG3** | the record is no through-cut record (Table TC) and is outside §3.1a–§3.1f: a blind port, a keyway, a crossing boss, a split or oblique wall, a displaced tool level | yes; its erosion may hold surfaces beyond the admitted cases | `ErrUnsupported`, naming the first face Table TC does not take |
 | **SG4** | a removed face that is a tool wall outside §3.1d, a tool floor or a hole wall of `S` | yes | `ErrUnsupported` |
 | **SG5** | a removed face that names no face of the record; a removed wall that is no straight wall along a section axis (a fillet cylinder: its rim is no planar face); a wall run whose end cuts backward along the removed carrier (a reflex corner: the rim lies inside the material). A set of walls that is no proper connected run is shell-opening SO6 | yes | `ErrUnsupported` |
 | **SG6** | a tool's dilation reaches material beyond its pierced wall (TC7), or a private class-B cut does not build a brep: two dilated tools within `2t`, a dilated tool reaching a cap of `A'`, an eroded miter off its axis, a dilated tool recorded within twice the cavity's charge of a cavity face, or a cut that takes the crossing reach while that charge is positive (§3.3 step 4) | yes | `ErrUnsupported`, naming the tool |

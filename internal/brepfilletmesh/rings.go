@@ -140,7 +140,7 @@ func (fr *Rings) Place(in Input, e brepgeom.Embed,
 	}
 	ring := tessellation.FilletRingInput{
 		Side: side, Cap: lm.CapPts, Radius: in.Band.Setback.Dc,
-		RadiusDelta: in.Band.Setback.DcDelta, CapLevel: in.Face.Z0,
+		RadiusDelta: in.Band.RadiusDelta(), CapLevel: in.Face.Z0,
 		CapLevelDelta: in.Face.Z0Delta, SideLevel: in.SideZ,
 		MaterialSign: in.Band.MatSign(in.Face), Count: n,
 		Noun: "a fillet band", RingNoun: "a fillet",
@@ -166,7 +166,7 @@ func (fr *Rings) Place(in Input, e brepgeom.Embed,
 		slices.Reverse(points[1:n])
 	}
 	if len(in.Curved) > 0 {
-		rIv, err := filletband.RadiusInterval(in.Band.Setback.Dc, in.Band.Setback.DcDelta)
+		rIv, err := filletband.RadiusInterval(in.Band.Setback.Dc, in.Band.RadiusDelta())
 		if err != nil {
 			return err
 		}

@@ -134,7 +134,7 @@ func brepMinRadius(b *topo.Body, bp breprecord.Payload) (radiusOutcome, bool) {
 			// The tag's Minor or Radius, which a placement leaves unchanged,
 			// within the radius's unit conversion.
 			fillets = append(fillets, radiussurvey.BrepFilletRadius{
-				Radius: band.Setback.Dc, Bound: band.Setback.DcDelta,
+				Radius: band.Setback.Dc, Bound: band.RadiusDelta(),
 			})
 		}
 	}

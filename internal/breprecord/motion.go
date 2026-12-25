@@ -14,13 +14,22 @@ import (
 // the one it denotes (agent-docs/modify-design.md Part L §5.11, "Charges").
 // LoopBand.Motion holds the proven bounds; it is zero on every other band.
 
+// RadiusDelta bounds how far a fillet band's true radius is from its recorded
+// one: the setback's own conversion, and what the band's Motion adds.
+func (b LoopBand) RadiusDelta() float64 {
+	if b.Motion.Radius == 0 {
+		return b.Setback.DcDelta
+	}
+	return proofbound.AbsSumUpper(b.Setback.DcDelta, b.Motion.Radius)
+}
+
 // PatchAreaAllow bounds what the outline's displacement adds to one patch's
 // area: the change of the walk's length times the band's cross-section length.
 func (b LoopBand) PatchAreaAllow() float64 {
 	if b.Motion.Shift == 0 {
 		return 0
 	}
-	across := proofbound.AbsSumUpper(b.Setback.Dc, b.Setback.DcDelta, b.Setback.AxialUpper())
+	across := proofbound.AbsSumUpper(b.Setback.Dc, b.RadiusDelta(), b.Setback.AxialUpper())
 	return proofbound.ProductUpper(proofbound.SectionDisplacementLength(b.Motion.Shift, 1), across)
 }
 

@@ -156,7 +156,7 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 	m := b.MatSign(f)
 	sideZ, _ := b.SideLevel(f)
 	r := b.Setback.Dc
-	rIv, err := filletband.RadiusInterval(b.Setback.Dc, b.Setback.DcDelta)
+	rIv, err := filletband.RadiusInterval(b.Setback.Dc, b.RadiusDelta())
 	if err != nil {
 		return nil, bandMass{}, err
 	}
@@ -661,7 +661,7 @@ func (bp Payload) FilletRestored(btopo *Topology) ([]Face, error) {
 // endpoint sum's rounding.
 func filletBandExtent(ctx context.Context, b LoopBand, f Face, xform r3.Transform, g r3.Vec, work *freeform.FreeformWork) (float64, float64, float64, error) {
 	pl := f.View(xform)
-	rIv, err := filletband.RadiusInterval(b.Setback.Dc, b.Setback.DcDelta)
+	rIv, err := filletband.RadiusInterval(b.Setback.Dc, b.RadiusDelta())
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -735,7 +735,7 @@ func straightFilletCarrier(b LoopBand, f Face, pl prismrecord.Payload, w survey2
 		}
 		return false
 	}
-	if !cardinal(pl.Frame.U()) || !cardinal(pl.Frame.V()) || !cardinal(pl.Frame.N()) || !cardinal(c.Axis) || pl.Xform != r3.Identity() || b.Setback.DcDelta != 0 || f.Delta != 0 {
+	if !cardinal(pl.Frame.U()) || !cardinal(pl.Frame.V()) || !cardinal(pl.Frame.N()) || !cardinal(c.Axis) || pl.Xform != r3.Identity() || b.RadiusDelta() != 0 || f.Delta != 0 {
 		return nil
 	}
 	if len(w.Segs) != 1 || w.Segs[0] < 0 || w.Segs[0] >= len(b.Orig.Segments) {

@@ -55,7 +55,7 @@ func bandsClear(cp Pair) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		grow := new(big.Rat).Add(proofarith.FloatRat(b.Setback.Dc), proofarith.FloatRat(b.Setback.DcDelta))
+		grow := new(big.Rat).Add(proofarith.FloatRat(b.Setback.Dc), proofarith.FloatRat(b.RadiusDelta()))
 		if !box.Widened(grow).Apart(tube) {
 			return false, nil
 		}

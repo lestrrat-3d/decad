@@ -246,7 +246,8 @@ func (c PrismCaps) SectionLoop(start bool, li int) int {
 // no prism: a prism reading would read its faces alone and drop the band
 // patches the body also holds, so a Fillet or Chamfer goes on to route E or
 // route L over the record. A Shell of it refuses, since its erosion meets the
-// band patches, which no through-cut record holds (modify-general SG3).
+// band patches, which no through-cut record holds (modify-general SG3). The
+// shapes roundedFloorShell builds never arrive here.
 func prismRoute(ctx context.Context, b *topo.Body, bp breprecord.Payload, req Request) (Route, error, error) {
 	if len(bp.LoopBands) > 0 {
 		if req.Shell {

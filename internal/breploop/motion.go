@@ -19,7 +19,12 @@ import (
 // tangent in the denoted outline itself. Recorded is the prism's carrier record
 // with one entry for each wall of the blend outline, a joined run taking its
 // first segment's, for breprecord.Payload.KeepCarriers.
+//
+// Inset is set instead of the other fields for a floor whose outline and fillet
+// both come from one held thickness: each wall of the denoted body is the recorded
+// one moved along its normal by at most Inset (agent-docs/modify-design.md §3.1f).
 type Displaced struct {
+	Inset    float64
 	Slack    float64
 	Smooth   [][]bool
 	Recorded prismrecord.CarrierRecord
@@ -136,6 +141,13 @@ func (r *State) proveMotion(sel Sel) (loopmotion.Motion, error) {
 	loops, err := offset2d.ProfileCornerLoopsBudget(r.Budget, *r.Payload.Faces[sel.Face].Region)
 	if err != nil {
 		return loopmotion.Motion{}, err
+	}
+	if inset := r.Displaced.Inset; inset > 0 {
+		motion, ok := loopmotion.Parallel(loops[sel.Loop].Walks, inset, sel.Setback.Dc)
+		if !ok {
+			return loopmotion.Motion{}, r.Refuse("SL7", `the outline has a wall that is no line, arc or circle`)
+		}
+		return motion, nil
 	}
 	if len(loops) != len(r.Displaced.Smooth) {
 		return loopmotion.Motion{}, r.Refuse("SL7", `the displaced outline's loops do not match its face`)

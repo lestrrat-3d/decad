@@ -385,7 +385,7 @@ func filletAcrossOf(budget *proofbound.WorkBudget, work *freeform.FreeformWork, 
 	if err != nil {
 		return filletAcross{}, err
 	}
-	rIv, err := filletband.RadiusInterval(b.Setback.Dc, b.Setback.DcDelta)
+	rIv, err := filletband.RadiusInterval(b.Setback.Dc, b.RadiusDelta())
 	if err != nil {
 		return filletAcross{}, err
 	}
