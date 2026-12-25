@@ -21,7 +21,8 @@ import (
 //
 // A STRAIGHT generator's densities collapse to a difference that is linear in
 // the meridian parameter, so its cell is decomposed in closed form
-// (revolvemesh.RevolveCellAreaSlack, tess §15's T2 choice). A CIRCULAR generator's does
+// (revolvemesh.RevolveCellAreaSlack, tess §15's T2 choice), or bounded over the
+// flat trapezoid where that reads less (RevolveTrapezoidAreaSlack). A CIRCULAR generator's does
 // not, so its cell takes certified interval subdivision instead
 // (revolvemesh.RevolveArcCellSlack, tess §15's T3 choice). coord is the composed coordinate
 // displacement, which the circular arms widen their meridian model by.
@@ -98,7 +99,17 @@ func CellSlack(b revolvemesh.RevolveBasis3Iv, angular revolvemesh.RevolveAngular
 		if !ok0 || !ok1 {
 			return 0, errRevolveCellSlack
 		}
-		return revolvemesh.RevolveCellAreaSlack(lo.Rho, hi.Rho, meridian, angular.Step, [2]proofbound.RatInterval{lowHalf, highHalf}), nil
+		// Either pairing proves the whole cell, so the smaller answer serves. The second reads the enclosures the
+		// ideal corners were placed at.
+		length, ok := proofbound.IntervalSqrt(proofbound.IntervalAdd(
+			proofbound.IntervalSquare(proofbound.IntervalSub(hi.ZIv, lo.ZIv)),
+			proofbound.IntervalSquare(proofbound.IntervalSub(hi.RhoIv, lo.RhoIv))))
+		if !ok {
+			return 0, errRevolveCellSlack
+		}
+		return min(
+			revolvemesh.RevolveCellAreaSlack(lo.Rho, hi.Rho, meridian, angular.Step, [2]proofbound.RatInterval{lowHalf, highHalf}),
+			revolvemesh.RevolveTrapezoidAreaSlack(lo.RhoIv, hi.RhoIv, length, angular.Step)), nil
 	}
 }
 

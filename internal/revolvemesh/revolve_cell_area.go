@@ -68,6 +68,24 @@ func RevolveCellAreaSlack(rho0, rho1 float64, meridian, step proofbound.RatInter
 	return proofbound.RatFloatUp(total)
 }
 
+// RevolveTrapezoidAreaSlack is the same cell's Ecell under a second pairing:
+// each true point pairs with the point of the flat trapezoid at its own angle
+// and meridian parameter (agent-docs/tessellation-design.md §15, T2). With h
+// half the step, the densities' ratio stays within h² of 1 while h ≤ 1, so the
+// cell's error is at most step³/8 · (ρ0 + ρ1) · L. It shrinks with the step on
+// a slanted cell too, where RevolveCellAreaSlack does not. A wider step answers
+// +Inf. rho0, rho1, meridian and step are enclosures; their upper ends serve.
+func RevolveTrapezoidAreaSlack(rho0, rho1, meridian, step proofbound.RatInterval) float64 {
+	if step.Hi.Cmp(big.NewRat(2, 1)) > 0 {
+		return math.Inf(1)
+	}
+	slack := new(big.Rat).Mul(step.Hi, step.Hi)
+	slack.Mul(slack, step.Hi)
+	slack.Mul(slack, new(big.Rat).Add(rho0.Hi, rho1.Hi))
+	slack.Mul(slack, meridian.Hi)
+	return proofbound.RatFloatUp(slack.Mul(slack, big.NewRat(1, 8)))
+}
+
 // RevolveFanAreaSlack is RevolveCellAreaSlack for a cell with ONE ring on the
 // axis: the held facets are a fan of single triangles rather than quads, and
 // the domain is the whole unit square with the pole edge collapsed.
