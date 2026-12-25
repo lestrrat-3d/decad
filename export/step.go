@@ -263,7 +263,7 @@ func stepVerification(ctx context.Context, body *decad.Body, tol units.Value) (d
 		return 0, fmt.Errorf("export: STEP: %w: a zero chord tolerance admits no chord", decad.ErrDegenerate)
 	}
 	if _, refusal := heldproof.Passed(ctx, body); refusal != nil {
-		return decad.VerifyBoundary, nil
+		return decad.VerifyBoundary, nil //nolint:nilerr // the mesh asked at this level returns the refusal
 	}
 	return decad.VerifyNone, nil
 }
