@@ -3800,3 +3800,4 @@
 15	0.01	TestChamferAllEdgesOfHoledBoxRefusesAHoleAtABevel
 15	0.01	TestChamferAllEdgesOfHoledBoxStaysPlaced
 15	0.25	TestVerifyDecidesAChainOfLongSpans
+15	7.40	TestCircularUnionLaterCutKeepsATightBox
