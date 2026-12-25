@@ -180,7 +180,7 @@ func CrossingPlane(target, tool *topo.Body) (Plane, bool) {
 	return crossing, crossing.Face != nil
 }
 
-// Reaches reports whether p may cross the outline of both of target's caps, at a slope and on an axis that Build takes. It
+// Reaches reports whether p may cross a wall of target between its caps, at a slope and on an axis that Build takes. It
 // reads the recorded outline alone, so that a pair Build would decline costs no mesh. An arc counts as its whole circle:
 // Build still decides.
 func (p Plane) Reaches(target *topo.Body) bool {
@@ -228,13 +228,9 @@ func (p Plane) Reaches(target *topo.Body) bool {
 			grow(s.Center, math.Hypot(s.Start.U-s.Center.U, s.Start.V-s.Center.V))
 		}
 	}
-	for _, z := range [2]float64{pp.Z0, pp.Z1} {
-		level := rise*z + at
-		if off := slack * (size + reach); lowest+level > off || highest+level < -off {
-			return false
-		}
-	}
-	return true
+	z0, z1 := rise*pp.Z0, rise*pp.Z1
+	off := slack * (size + reach)
+	return lowest+min(z0, z1)+at < off && highest+max(z0, z1)+at > -off
 }
 
 // unit is p in floats, with a normal of length 1.

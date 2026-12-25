@@ -9035,10 +9035,11 @@ and so avoids it. A `DeclareLoop` element that names an entity with a parameter 
 and circles, with holes or without, along a world axis, between exact levels and with no section displacement. A tube whose
 held cavity is not its exact inset (`prismrecord.HasInset`) goes on to the mesh Boolean. The tool is a
 prism over a strictly convex outline of at most 16 whole lines. Exactly one tool face crosses the target's box, and the box
-lies strictly inside every other face. The crossing plane meets both end levels inside the section and is neither parallel nor
+lies strictly inside every other face. The crossing plane may meet both end levels inside the section, one of them or none,
+where it leaves through the walls. It is neither parallel nor
 perpendicular to the sweep (its slope lies between 1/50 and 50). `Split` by a tilted sheet builds each piece as a Cut by such
 a prism, so it takes this route too. Every other pair goes on to the mesh Boolean, with the same answer as before.
-`tiltedcut.Plane.Reaches` reads the slope, the axis and the end levels from the recorded outline, before any mesh is made.
+`tiltedcut.Plane.Reaches` reads the slope, the axis and whether the plane meets a wall from the recorded outline, before any mesh is made.
 
 ### 2. Readings
 
@@ -9074,13 +9075,25 @@ none meet. Cut points on one line lie apart by more than
 the rounding.
 
 Rounding also slides a cut along its edge, by at most `2·round·(1 + run/rise)`, with `run` the edge's length and `rise` the
-change of `h` over it. `Mesh.Move` is the largest slide, and at least `4·round`. The mesh with the same facets and every
+change of `h` over it. `Mesh.Move` is the largest slide, and at least `4·round`.
+
+Where the target's bounds there are at most `4·round`, as at the corners of a block, the cut point is the float point nearest
+to the exact rational crossing of the held edge, and a height on the cut face is the float nearest to the plane's rational height.
+Each then moves by its own rounding alone, which is 0 where the exact value is a float. So a bevelled block keeps exact corners,
+and a later `Union` merges its faces and `ShellClosed` offsets them. `Mesh.Move` is the largest of these where all
+points are placed so. The base and the flat walls then get no corner under a cut of the top: the base is triangulated by itself,
+and each wall is a fan over its own corners.
+
+The mesh with the same facets and every
 vertex in its exact place bounds the exact cut of the target's mesh: two cuts whose order on the line changes with the slide
 only change how the same stretch of that line is divided. So the volume between the held mesh and that cut is at most `Move`
 times the area of the facets with every vertex moved by up to `Move` (`proofbound.PerturbedAreaUpper`).
 
 A cut point's bound is the target's bound divided by the sine of the angle between the edge and the line,
-plus the slide. On the cut face it grows by the slope's stretch `√(1 + |∇h|²)`. The target is chorded as the mesh Boolean chords it, divided by that stretch, so
+plus the slide. An end level may itself lie off by its corners' bound `d`, so a cut point placed
+exactly is charged `2·d·(1 + run/rise)` as well. A wall's bound holds for its corners on both levels, so the base corner's bound
+covers the corner above it. On the cut face the bound grows by the slope's stretch
+`√(1 + |∇h|²)`. The target is chorded as the mesh Boolean chords it, divided by that stretch, so
 later cuts and finer requests find a mesh no coarser than the mesh Boolean's.
 
 The held area misses more than the target's does (`Mesh.AreaSlack`). Let `G` be the area between the held section's outline
@@ -9098,12 +9111,14 @@ result and cannot read them here (Part G §3 "Operations that cannot read the re
 
 ### 4. Tests
 
-- `apitest.TestCutPlateByTiltedPlane`: a plate with holes, cut and intersected at several slopes and frames, against closed
+- `apitest.TestCutPlateByTiltedPlane`: plates and rings with holes, cut and intersected at several slopes and frames, against closed
   forms for volume and area, with the first moments of both parts against the plate's.
 - `apitest.TestSplitPlateByTiltedPlane`: both pieces against the same closed forms.
 - `apitest.TestTiltedCutGoesOn`: a moved piece and a second cut.
 - `TestInsetDeclinesTiltedCut`, `tiltedcut.TestMeasureRefusesNearTangent` and `tiltedcut.TestClearChecksBothWays`: a tube that
   is not its exact inset, a circle that nearly touches the line, and cuts too near another edge.
+- `trimshell.TestJoinedPartsKeepTheirShell` and `trimshell.TestTiltedCutKeepsTheRoundedTop`: bevelled blocks joined and shelled,
+  and cuts that leave a part of a rounded top, against exact corners, area and volume.
 - `tiltedcut.TestMoveCoversTheSlide`: held cut points on edges that nearly run along the line, against the exact ones.
 - `TestTiltedCutDeclinesBeforeMeshing`: pairs that the route leaves ask for no mesh.
 - `tiltedcut.TestReachesSeesPastLargeTerms`: a block near the origin on a frame 2^52 off is not declined.
