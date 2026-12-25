@@ -53,8 +53,9 @@ Let `P_j` be walked vertex `j` of the first section. Every corresponding
 vertex of section 1 must equal `q_1 P_j`, and every vertex of section 2 must
 equal `q_2 P_j`, in exact rational arithmetic over the recorded float values.
 The scales must be positive. Thus each section is an exact positive homothetic
-copy of the first, about the common plane origin. A mismatch returns
-`ErrUnsupported`; no tolerance or fitted transform can admit it. Sketch's
+copy of the first, about the common plane origin. Three loops of one edge count
+that are no such copies take §3.2, where every corner has its own path; no
+tolerance or fitted transform treats them as copies. Sketch's
 profile validity establishes the first loop's simple, positive-area region.
 On the quadratic-scale route, the first region must also be star-shaped about
 the common origin. For every
@@ -151,6 +152,75 @@ every band. The volume and area bounds take the largest step for every step, and
 their integrands are nonnegative. `Body.Section` reads three or four
 sections only where the levels are exactly equally spaced.
 
+### 3.2 Corners on their own paths
+
+Three loops of 3 to 64 whole lines and one edge count that are not exact scaled
+copies loft corner by corner. Polygons computed at three radii are an example:
+their float corners are proportional only up to rounding. The walks of
+the second and third loop first start at the corner that gives the smallest
+sum of squared corner distances to the loop before; the recorded start wins a
+tie. Corner `j` then runs on the quadratic `P_j(t)` through its three recorded
+places at `t = 0, 1/2, 1`, and wall `j` is the ruled surface between `P_j` and
+`P_(j+1)`. All three drawn sections are met exactly. For scaled copies this is
+the solid of §2.
+
+**Admission.** For every edge the quartic `cross(P_j(t), P_(j+1)(t))` must have five
+positive Bernstein coefficients on `[0,1]`. Then every edge at every height
+misses the origin, and the angle about it grows strictly along the edge. The
+number of turns of the loop is therefore the same at every height. It is one in the first
+section, which is a simple loop. A closed loop whose angle grows strictly
+and turns once meets every ray from the origin once, so every section
+is simple and star-shaped. A loop without this proof returns `ErrUnsupported`.
+
+**Notation.** `a_P` and `a_Q` are the quadratic coefficients of the two paths of a
+wall. A band has corners `A, B` below and `C, D` above, `E = B-A` and `F = D-C`.
+Write `F = lambda E + r` for a positive `lambda` near `E·F/E·E`; an edge without
+one needs more bands. `H` is the height bound and `N` the band count. Lengths are bounded by
+the sum of the absolute coordinates.
+
+**Mesh bound.** At one height the true edge and the straight edge between the
+band's rings differ by at most `max(|a_P|,|a_Q|)/(4N²)`. The two triangles cut that height in
+a path with one break. With `s` the height in the band, the break lies
+`s(1-s)/((1-s)+s lambda) r` off its partner on the straight edge, so at most
+`|r|/(4 min(1,lambda))`. The bound is the sum of both, and `N = 16, 32, 64, 128`
+is the first with at most 0.05 mm.
+
+**Volume.** At one height the loops differ at most by what the move between
+them sweeps. `X_P` bounds `|cross(a_P, P_(j+1)(t)-P_j(t))|` by its
+Bernstein coefficients, and `X_Q` is the same for `a_Q`. Each edge adds
+
+```text
+H/(6N²) ((X_P+X_Q)/2 + |cross(a_P,a_Q)|/(8N²))  +  sum over bands: (H/N) |cross(E,F)|/12
+```
+
+The first term is the move to the straight edge, the second the triangle
+between that edge and the broken path.
+
+**Area.** `V` bounds the sideways speed of both corners and `W` the length of
+the edge at every `t`. The true wall and the ruled wall between the same rings differ by
+at most
+
+```text
+|a_Q-a_P| (H+V)/(6N²) + W max(|a_P|,|a_Q|)/(2N)
+```
+
+For the ruled wall against the two triangles, let `D' = D-r`. The corners
+`A, B, C, D'` span a flat quad that both cover. Moving `D'` to `D` changes the
+triangles by at most `|r| (|E|+|F|+|AC|+|BD|+2|AD|+2|r|)/2` and the ruled
+wall by at most `|r| (max(|E|,|F|)+max(|AC|,|BD|))/2 + |r|²`.
+
+**A part of a wall.** A later cut keeps a part of the held triangles. Its partner on
+the true wall is found in three steps: each triangle maps linearly onto its half
+of the flat quad, the same point of the quad is read by the ruled wall's
+own parameters `(u,s)`, and the true wall takes the same `u` and height. The parameters of a
+triangle and of the ruled wall differ, so the middle step goes through
+the point and not through the parameters. Each step is one-to-one, and the
+terms above bound its change of area density at every point. The
+allowance therefore covers every part with its partner.
+
+The walls are not flat between rings, so the crossing audit is recorded as an unrun
+check. `Body.Section` has no exact curve for this route.
+
 ## 4. Occupied volume and measurements
 
 Let `A_0` be the exact rational shoelace area of the first loop and
@@ -197,7 +267,7 @@ departure bound. `Face.NormalAt` on a quadratic wall returns `ErrUnsupported`, a
 `NURBSSurface`.
 
 The admitted classes are specific constructions. General multi-section interpolation is not
-determined by profile boundaries, so nonhomothetic profiles outside §§10–12,
+determined by profile boundaries, so nonhomothetic profiles outside §3.2 and §§10–12,
 varying curved profiles outside §§7–9, arbitrary planes, guides, centerlines,
 and hole loops return `ErrUnsupported`. Nil context or document, or fewer than
 three sections, returns `ErrDegenerate`; more than thirty-two sections returns
