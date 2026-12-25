@@ -188,7 +188,7 @@ func draft(ctx context.Context, b *Body, sel FaceSelector, neutral NeutralPlane,
 	}
 
 	// Stage 2: SD23, SD20, SD19's kind rules, SD22, SD21.
-	if err := readOperands(ctx, b); err != nil {
+	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
 	pp, err := draftrecord.Receiver(bodyNode(b))

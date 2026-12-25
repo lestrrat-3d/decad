@@ -364,7 +364,7 @@ func (d *Document) resolveEdgeAxis(ctx context.Context, ea EdgeAxis) (Constructi
 	case q == nil:
 		return ConstructionAxis{}, errNilSelector
 	}
-	if err := readOperands(ctx, body); err != nil {
+	if err := readOperands(ctx, &body); err != nil {
 		return ConstructionAxis{}, err
 	}
 	edges, err := q.SelectEdges(body.operand())

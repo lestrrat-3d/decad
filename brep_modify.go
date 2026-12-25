@@ -63,7 +63,7 @@ func modifyHooks() brepmodify.Hooks {
 		Verified:       verifyAllMesher{},
 		AsBooleanError: asBooleanError,
 		Boolean: func(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body) (*topo.Body, error) {
-			out, err := booleanBody(ctx, op, bodyHandle(a), bodyHandle(b), env.Ref)
+			out, err := booleanBody(ctx, op, operandHandle(a), operandHandle(b), env.Ref)
 			return bodyNode(out), err
 		},
 		MeshSolid: func(ctx context.Context, env topo.Env, verts []r3.Vec, tris [][3]int, bound float64,

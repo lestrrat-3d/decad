@@ -188,6 +188,7 @@ func commitBlindGroupCut(ctx context.Context, d *Document, target, tool, result 
 	if err := budget.SpendWork(ctx, 128); err != nil {
 		return err
 	}
+	publicOperands(ctx, nil, nil, result)
 	inheritHeldChecks(ctx, operationInputsForBoolean(meshbool.OpCut, target, tool), result)
 	st, err := d.stepGate(ctx, operationInputsForBoolean(meshbool.OpCut, target, tool), []*Body{target, tool})
 	if err != nil {

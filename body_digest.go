@@ -201,7 +201,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	// Surface is the HeldChecks of the body the mesh is held by. Refused reads the kept answer of a check whose inputs
 	// the digest holds, and no payload keeps a mesh that has it set.
 	reflect.TypeFor[topo.Mesh](): {"Surface", "Refused"},
-	reflect.TypeFor[Body]():      {"pairReports", "digest", "placement", "cut", "cutOf"},
+	reflect.TypeFor[Body]():      {"pairReports", "digest", "placement", "cut", "cutOf", "spare"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},
 	// memo is the distance that the slab's other fields give.

@@ -78,8 +78,14 @@ func bodyNode(b *Body) *topo.Body {
 	return ownNode(b)
 }
 
-// bodyIdentityNode reads the node used for document membership and identity.
+// bodyIdentityNode reads the node used for document membership and identity, which for the private handle of a mesh
+// is the node of its public body.
 func bodyIdentityNode(b *Body) *topo.Body {
+	return shapeNode(b.public())
+}
+
+// shapeNode is the node that a handle itself holds. It does not build a geometry that was put off.
+func shapeNode(b *Body) *topo.Body {
 	if b == nil {
 		return nil
 	}

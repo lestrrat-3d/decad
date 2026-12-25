@@ -66,7 +66,7 @@ func (r rimFaceReader) bindSource(ctx context.Context, stock *Body, final *topo.
 		if f == nil || f.Body != bodyNode(cur) || !r.history.authenticated(cur) {
 			return none, false, nil
 		}
-		op := r.history.h.producers[cur]
+		op := r.history.h.producers[cur.public()]
 		switch op.kind {
 		case OperationExtrude, OperationLoft:
 			if len(op.inputs) != 0 || tool != (cutTools == 1) {
@@ -85,7 +85,7 @@ func (r rimFaceReader) bindSource(ctx context.Context, stock *Body, final *topo.
 			}
 			return rimextension.BoundFace{Body: bodyNode(cur), Native: f, Final: final}, true, nil
 		case OperationCut, OperationUnion:
-			_, ins, ok := r.history.BooleanProducer(bodyIdentityNode(cur))
+			_, ins, ok := r.history.BooleanProducer(shapeNode(cur))
 			p := f.Source
 			if !ok || p == nil || p.Blend || len(p.Members) != 0 || p.Operand < 0 || p.Operand >= len(ins) {
 				return none, false, nil
@@ -110,13 +110,13 @@ func (r rimFaceReader) bindSource(ctx context.Context, stock *Body, final *topo.
 			if p.Ordinal < 0 || p.Ordinal >= len(fs) || fs[p.Ordinal].Source != p.Parent {
 				return none, false, nil
 			}
-			f, cur = fs[p.Ordinal], bodyHandle(b)
+			f, cur = fs[p.Ordinal], operandHandle(b)
 		case OperationChamfer, OperationFillet:
 			if len(op.inputs) != 1 || op.inputs[0].Use != InputConsumed || op.inputs[0].Body == nil {
 				return none, false, nil
 			}
-			b := op.inputs[0].Body
-			if !slices.Contains(r.history.h.consumers[b], op) {
+			b := operandHandle(recordedSource(shapeNode(cur), op.inputs[0].Body))
+			if !slices.Contains(r.history.h.consumers[b.public()], op) {
 				return none, false, nil
 			}
 			if carrier && op.kind == OperationFillet && !tool && cutTools == 0 {
@@ -159,7 +159,7 @@ func (r rimFaceReader) bindSource(ctx context.Context, stock *Body, final *topo.
 				if v.Source == f.Source {
 					if previous != nil {
 						if carrier && equalRimCarrier(previous, v) {
-							op := r.history.h.producers[b]
+							op := r.history.h.producers[b.public()]
 							if op != nil && op.kind == OperationUnion && !v.Source.Blend && len(v.Source.Members) == 0 {
 								continue
 							}

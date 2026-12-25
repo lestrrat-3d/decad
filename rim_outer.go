@@ -34,9 +34,9 @@ func (r rimFaceReader) outerAncestor(ctx context.Context, body *Body, final *top
 		if f == nil || f.Body != bodyNode(cur) || !r.history.authenticated(cur) {
 			return nil, false, nil
 		}
-		op := r.history.h.producers[cur]
+		op := r.history.h.producers[cur.public()]
 		if rec := cur.upperRimProof; rec != nil {
-			if op.kind != OperationChamfer || rec.result != cur || len(op.inputs) != 1 || op.inputs[0].Body != rec.stock || op.inputs[0].Use != InputConsumed || !slices.Contains(r.history.h.consumers[rec.stock], op) {
+			if op.kind != OperationChamfer || rec.result != cur || len(op.inputs) != 1 || op.inputs[0].Body != rec.stock.public() || op.inputs[0].Use != InputConsumed || !slices.Contains(r.history.h.consumers[rec.stock.public()], op) {
 				return nil, false, nil
 			}
 			if cone {
@@ -51,21 +51,21 @@ func (r rimFaceReader) outerAncestor(ctx context.Context, body *Body, final *top
 		if len(op.inputs) == 0 || op.inputs[0].Body == nil || op.inputs[0].Use != InputConsumed {
 			return nil, false, nil
 		}
-		b := op.inputs[0].Body
+		b := operandHandle(recordedSource(shapeNode(cur), op.inputs[0].Body))
 		fs, err := r.faceList(ctx, bodyNode(b))
 		if err != nil {
 			return nil, false, err
 		}
 		switch op.kind {
 		case OperationCut:
-			_, ins, ok := r.history.BooleanProducer(bodyIdentityNode(cur))
+			_, ins, ok := r.history.BooleanProducer(shapeNode(cur))
 			p := f.Source
 			if !ok || ins[0] != bodyNode(b) || p == nil || p.Blend || len(p.Members) != 0 || p.Operand != 0 || p.Producer != b.n.Origin.Producer || p.Ordinal < 0 || p.Ordinal >= len(fs) || fs[p.Ordinal].Source != p.Parent {
 				return nil, false, nil
 			}
 			f = fs[p.Ordinal]
 		case OperationChamfer:
-			if len(op.inputs) != 1 || !slices.Contains(r.history.h.consumers[b], op) || f.Source == nil {
+			if len(op.inputs) != 1 || !slices.Contains(r.history.h.consumers[b.public()], op) || f.Source == nil {
 				return nil, false, nil
 			}
 			var prev *topo.Face

@@ -206,11 +206,13 @@ func inheritHeldChecks(ctx context.Context, inputs []OperationInput, produced ..
 		switch in.Role {
 		case operationRoleSource, operationRoleTarget, operationRoleTool, operationRoleOperand, operationRoleSection:
 			if in.Body != nil {
+				o := in.Body.operand()
 				if len(produced) == 1 && produced[0].cut != nil {
-					sources = append(sources, bodyIdentityNode(in.Body)) // an image of the thread's own mesh; its cut inherits when built
-				} else {
-					sources = append(sources, bodyIdentityNode(in.Body.operand()))
+					o = in.Body // an image of the thread's own mesh; its cut inherits when built
+				} else if m := in.Body.builtMesh(); m != nil && len(produced) != 0 && produced[0].fromMeshes {
+					o = m
 				}
+				sources = append(sources, shapeNode(o))
 			}
 		}
 	}
@@ -227,6 +229,7 @@ type transformPublication struct {
 func (d *Document) commitOperationSpanPrefixTransformIn(ctx context.Context, c *Container, kind OperationKind,
 	inputs []OperationInput, produced *Body, prefix, span producerID, transform *transformPublication,
 	consumed ...*Body) error {
+	publicOperands(ctx, inputs, consumed, produced)
 	inheritHeldChecks(ctx, inputs, produced)
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
 		if transform != nil {
@@ -319,6 +322,7 @@ func (d *Document) commitOperationManyIn(ctx context.Context, c *Container, kind
 // took: at least one for each output, and more where it also built private bodies.
 func (d *Document) commitOperationManyFacesIn(ctx context.Context, c *Container, kind OperationKind,
 	inputs []OperationInput, produced []*Body, faceSuccessors map[*Face]FaceHistory, span producerID, consumed ...*Body) error {
+	publicOperands(ctx, inputs, consumed, produced...)
 	inheritHeldChecks(ctx, inputs, produced...)
 	if !operationHistoryInputs(ctx, inputs) {
 		if err := ctx.Err(); err != nil {
@@ -796,6 +800,10 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 	}
 	ref := d.producerAt(ctx)
 	placed, err := body.image(ctx, d, 1, 0, func(ctx context.Context, shape *Body) (*Body, error) {
+		composed, err := ownNode(shape).ReadPayload().Transform().Then(t) // a mesh can hold another placement than body
+		if err != nil {
+			return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
+		}
 		placed, err := placeBodyPayload(ctx, shape, d, ref, composed, kind == OperationTransform)
 		if err != nil {
 			return nil, err
@@ -1007,7 +1015,7 @@ func copyAsIs(ctx context.Context, source *Body) (*Body, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := readOperands(ctx, out); err != nil {
+	if err := readOperands(ctx, &out); err != nil {
 		removeTools(ctx, []*Body{out})
 		return nil, err
 	}
@@ -1060,15 +1068,27 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	composed, err := node.ReadPayload().Transform().Then(motion)
-	if err != nil {
+	held := node.ReadPayload().Transform()
+	if _, err := held.Then(motion); err != nil {
 		return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
 	}
 	ref := d.producerAt(ctx)
 	copied, err := b.image(ctx, d, 1, 0, func(ctx context.Context, shape *Body) (*Body, error) {
 		node := ownNode(shape)
+		composed, err := node.ReadPayload().Transform().Then(motion) // a mesh can hold another placement than b
+		if err != nil {
+			return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
+		}
+		exact := exact
+		if b.spare != nil && shape != b && !onMeshes(ctx) {
+			// This is the mesh of the copied record, which moves by the float motion whatever exact says. The two are one solid
+			// only where both held one placement.
+			if node.ReadPayload().Transform() != held {
+				return nil, ErrUnsupported
+			}
+			exact = nil
+		}
 		var copied *Body
-		var err error
 		faceted, isFaceted := node.ReadPayload().(facetedPayload)
 		unchanged := isFaceted && exact == nil && motion == r3.Identity()
 		if (kind == OperationCopy || kind == OperationMirroredCopy) && exact == nil && ctx.Value(operationHistorySuppressedKey{}) == nil {

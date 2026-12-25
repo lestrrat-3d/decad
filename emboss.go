@@ -174,7 +174,7 @@ func emboss(ctx context.Context, b *Body, s *sketch.Sketch, profiles []*sketch.P
 	if err != nil {
 		return nil, fmt.Errorf(`%w: the sketch plane has no frame: %s`, ErrDegenerate, err)
 	}
-	if err := readOperands(ctx, b); err != nil {
+	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
 	site, err := resolveEmbossSite(ctx, b, face, frame)

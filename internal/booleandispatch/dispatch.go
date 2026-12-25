@@ -64,6 +64,11 @@ type Hooks struct {
 	// Inset admits the record of a prism with turned holes (internal/revolveinset). The caller keeps the mesh route's body
 	// beside it for the operations that follow.
 	Inset bool
+	// Ordinary leaves out the routes that set Partial.
+	Ordinary bool
+	// Partial is set, unless it is nil, where the result is a record that not every operation reads and Ordinary would
+	// give another result.
+	Partial *bool
 }
 
 // Analytic runs every route Body tries before the mesh pipeline, in Body's order.
@@ -346,7 +351,7 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	// agent-docs/prism-boolean-design.md Part G §3 class B: a perpendicular pair with a
 	// prism, stacked or brep operand builds a brep body (or, for Intersect, a
 	// prism). Same contract as above.
-	if payload, ok, err := classB(ctx, op, a, b); err != nil {
+	if payload, ok, err := classB(ctx, op, a, b, hooks); err != nil {
 		if errors.Is(err, decaderr.ErrUnsupported) {
 			return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
 		}
@@ -355,7 +360,11 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		body, err := prismboolean.AnalyticBody(ctx, env, payload)
 		// A record that kept its bands and does not build takes the mesh path,
 		// as every other Cut that meets a band does.
-		if bp, brep := payload.(breprecord.Payload); !brep || len(bp.LoopBands) == 0 || !errors.Is(err, decaderr.ErrUnsupported) {
+		banded := hasBands(payload)
+		if banded && err == nil && hooks.Partial != nil {
+			*hooks.Partial = true
+		}
+		if !banded || !errors.Is(err, decaderr.ErrUnsupported) {
 			return found(body, err)
 		}
 	}
@@ -636,12 +645,21 @@ func refuseSheetOperand(b *topo.Body, operation string) error {
 	return nil
 }
 
+// hasBands reports a brep record with blended loops, which not every operation reads.
+func hasBands(p topo.Payload) bool {
+	bp, ok := p.(breprecord.Payload)
+	return ok && len(bp.LoopBands) != 0
+}
+
 // classB attempts op over the pair of bodies. ok=false (err nil) is a silent
 // miss: the caller takes the mesh path unchanged. It is classbgeom.OfPayloads
 // over the operands' payloads, placed as the first operand is.
-func classB(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (topo.Payload, bool, error) {
+func classB(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, hooks Hooks) (topo.Payload, bool, error) {
 	// A body this evaluator did not build has no payload and no class.
 	if a.Payload == nil || b.Payload == nil {
+		return nil, false, nil
+	}
+	if hooks.Ordinary && (hasBands(a.Payload) || hasBands(b.Payload)) {
 		return nil, false, nil
 	}
 	// A turned shaft's Cut reads the shaft as the prism, or the stack of

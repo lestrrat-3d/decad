@@ -53,8 +53,8 @@ func pairedCutSnapshot(h *OperationHistory, target, tool *Body) (pairedCutAncest
 		if len(inputs) != 2 {
 			return result, false
 		}
-		unionBody, result.firstTool = bodyHandle(inputs[0]), bodyHandle(inputs[1])
-		result.prior = h.producers[target]
+		unionBody, result.firstTool = operandHandle(inputs[0]), operandHandle(inputs[1])
+		result.prior = h.producers[target.public()]
 		if !src.authenticated(result.firstTool) {
 			return pairedCutAncestry{}, false
 		}
@@ -63,8 +63,8 @@ func pairedCutSnapshot(h *OperationHistory, target, tool *Body) (pairedCutAncest
 	if !ok || kind != meshbool.OpUnion || len(inputs) != 2 {
 		return pairedCutAncestry{}, false
 	}
-	result.union = h.producers[unionBody]
-	result.sources = [2]*Body{bodyHandle(inputs[0]), bodyHandle(inputs[1])}
+	result.union = h.producers[unionBody.public()]
+	result.sources = [2]*Body{operandHandle(inputs[0]), operandHandle(inputs[1])}
 	if result.sources[0] == result.sources[1] || !src.authenticated(result.sources[0]) ||
 		!src.authenticated(result.sources[1]) {
 		return pairedCutAncestry{}, false
@@ -77,16 +77,17 @@ func pairedCutSnapshot(h *OperationHistory, target, tool *Body) (pairedCutAncest
 // Like other document mutation, concurrent modeling calls are not supported.
 func commitPairedCut(ctx context.Context, d *Document, target, tool, body *Body, span, base producerID,
 	ancestry pairedCutAncestry, original error) error {
-	inputs := operationInputsForBoolean(meshbool.OpCut, target, tool)
+	inputs, consumed := operationInputsForBoolean(meshbool.OpCut, target, tool), []*Body{target, tool}
+	publicOperands(ctx, inputs, consumed, body)
 	inheritHeldChecks(ctx, inputs, body)
 	operation := d.operation(OperationCut, inputs, body)
-	if err := d.validateOperation(operation, []*Body{target, tool}); err != nil {
+	if err := d.validateOperation(operation, consumed); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	st, err := d.stepGate(ctx, inputs, []*Body{target, tool})
+	st, err := d.stepGate(ctx, inputs, consumed)
 	if err != nil {
 		return err
 	}
@@ -138,10 +139,10 @@ func withJoinedLoftSource(ctx context.Context, d *Document, tool *Body) context.
 	}
 	var op *Operation
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
-		op = journal.historySnapshot().producers[tool]
+		op = journal.historySnapshot().producers[tool.public()]
 	} else {
 		d.n.LiveMu.RLock()
-		op = d.producers[tool]
+		op = d.producers[tool.public()]
 		d.n.LiveMu.RUnlock()
 	}
 	isUnion := false
@@ -196,7 +197,7 @@ func loftContinuationSnapshot(h *OperationHistory, target, tool *Body) (loftCont
 	if _, ok := bodyNode(tool).ReadPayload().(prismrecord.Payload); !ok {
 		return loftContinuationAncestry{}, false
 	}
-	return loftContinuationAncestry{stock: bodyHandle(inputs[0]), loft: bodyHandle(inputs[1]), prior: h.producers[target]}, true
+	return loftContinuationAncestry{stock: operandHandle(inputs[0]), loft: operandHandle(inputs[1]), prior: h.producers[target.public()]}, true
 }
 
 // loftCutContinuation binds authenticated public history to the node-only
@@ -236,16 +237,17 @@ func loftCutContinuation(ctx context.Context, d *Document, target, tool *Body, c
 // publishing the requested Cut with the private plan's producer span.
 func commitLoftContinuation(ctx context.Context, d *Document, target, tool, body *Body, base producerID,
 	ancestry loftContinuationAncestry) error {
-	inputs := operationInputsForBoolean(meshbool.OpCut, target, tool)
+	inputs, consumed := operationInputsForBoolean(meshbool.OpCut, target, tool), []*Body{target, tool}
+	publicOperands(ctx, inputs, consumed, body)
 	inheritHeldChecks(ctx, inputs, body)
 	operation := d.operation(OperationCut, inputs, body)
-	if err := d.validateOperation(operation, []*Body{target, tool}); err != nil {
+	if err := d.validateOperation(operation, consumed); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	st, err := d.stepGate(ctx, inputs, []*Body{target, tool})
+	st, err := d.stepGate(ctx, inputs, consumed)
 	if err != nil {
 		return err
 	}
@@ -284,6 +286,7 @@ func commitLoftContinuation(ctx context.Context, d *Document, target, tool, body
 }
 
 func (s pairedHistorySource) authenticated(body *Body) bool {
+	body = body.public()
 	if body == nil || body.n.Doc != s.h.doc {
 		return false
 	}
@@ -507,7 +510,7 @@ func regroupCommonStockUnion(ctx context.Context, d *Document, a, b *Body, cfg b
 		return nil, 0, false, nil
 	}
 	h := d.historyAt(ctx)
-	if slices.Index(h.operations, h.producers[a]) > slices.Index(h.operations, h.producers[b]) {
+	if slices.Index(h.operations, h.producers[a.public()]) > slices.Index(h.operations, h.producers[b.public()]) {
 		a, b = b, a
 	}
 	src := pairedHistorySource{h: h}

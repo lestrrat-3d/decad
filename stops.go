@@ -59,7 +59,7 @@ func selectImpliedOneFace(ctx context.Context, body *Body, sel FaceSelector, wha
 	if err != nil {
 		return nil, err
 	}
-	if err := readOperands(ctx, body); err != nil {
+	if err := readOperands(ctx, &body); err != nil {
 		return nil, err
 	}
 	faces, err := q.SelectFaces(body.operand())

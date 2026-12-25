@@ -230,7 +230,7 @@ func joinRibs(ctx context.Context, rs ribSetup, b *Body, s *sketch.Sketch,
 			return nil, err
 		}
 		tools = append(tools, tool)
-		if err := readOperands(ctx, b); err != nil {
+		if err := readOperands(ctx, &b); err != nil {
 			return nil, err
 		}
 		if err := requireRibTouches(b, tool); err != nil {

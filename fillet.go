@@ -214,7 +214,7 @@ func fillet(ctx context.Context, b *Body, sel EdgeSelector, r units.Value, o mod
 	case q == nil:
 		return nil, errNilSelector
 	}
-	if err := readOperands(ctx, b); err != nil {
+	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
 	edges, err := q.SelectEdges(b.operand())

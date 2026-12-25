@@ -82,7 +82,7 @@ func unstitch(ctx context.Context, b *Body) ([]*Body, error) {
 	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
-	if err := readOperands(ctx, b); err != nil {
+	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
 	if _, ok := bodyNode(b).ReadPayload().(facetedPayload); ok {

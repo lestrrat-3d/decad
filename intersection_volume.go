@@ -54,7 +54,7 @@ func (d *Document) intersectionVolume(ctx context.Context, a, b *Body) (Measurem
 	if a == b {
 		return Measurement{}, fmt.Errorf(`%w: a boolean needs two distinct bodies`, ErrDegenerate)
 	}
-	if err := readOperands(ctx, a, b); err != nil {
+	if err := readOperands(ctx, &a, &b); err != nil {
 		return Measurement{}, err
 	}
 	// Two crossing balls are answered in closed form, with no body built. A

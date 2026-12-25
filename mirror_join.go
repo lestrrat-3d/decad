@@ -73,7 +73,7 @@ func (b *Body) mirroredJoin(ctx context.Context, plane MirrorPlane) (*Body, erro
 	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
-	if err := readOperands(ctx, b); err != nil {
+	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
 	if bodyNode(b).ReadPayload() == nil {
@@ -164,7 +164,7 @@ func (d *Document) resolveJoinWalls(ctx context.Context, b *Body, plane MirrorPl
 	if err := d.requireLive(mf.Body); err != nil {
 		return nil, err
 	}
-	if mf.Body != b {
+	if mf.Body != b.public() {
 		return nil, fmt.Errorf(`%w: a mirror join needs its mirror line in the receiver's own record, so the mirror face must be a face of the receiver`, ErrUnsupported)
 	}
 	faces, err := selectAtLeastOneFace(ctx, b, mf.Face, "the mirror face")
@@ -210,7 +210,7 @@ func selectAtLeastOneFace(ctx context.Context, body *Body, sel FaceSelector, wha
 	if err != nil {
 		return nil, err
 	}
-	if err := readOperands(ctx, body); err != nil {
+	if err := readOperands(ctx, &body); err != nil {
 		return nil, err
 	}
 	faces, err := q.SelectFaces(body.operand())

@@ -87,7 +87,7 @@ func footprintTurned(ctx context.Context, b *Body, step float64) (angle, width, 
 				return 0, 0, 0, 0, cerr
 			}
 			var cb Box
-			if err = readOperands(ctx, c); err == nil {
+			if err = readOperands(ctx, &c); err == nil {
 				cb, err = c.heldBounds()
 			}
 			if err == nil {

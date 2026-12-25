@@ -42,7 +42,7 @@ func extrudeToTiltedFace(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	if err != nil {
 		return nil, false, nil
 	}
-	if err := readOperands(ctx, stop); err != nil {
+	if err := readOperands(ctx, &stop); err != nil {
 		return nil, false, err
 	}
 	if _, ok := orthogonalOperand(stop); !ok {

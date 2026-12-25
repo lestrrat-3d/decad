@@ -302,7 +302,11 @@ func intersect(ctx context.Context, a, b *Body, cfg booleanConfig) (*Body, error
 }
 
 // booleanConfig is the folded form of a call's methods.
-type booleanConfig struct{ matchingFaces bool }
+type booleanConfig struct {
+	matchingFaces bool
+	// ordinary leaves out the exact routes whose records some operations cannot read (booleandispatch.Hooks.Ordinary).
+	ordinary bool
+}
 
 // tessellateBooleanOperand meshes one boolean operand at its own request
 // tolerance: the pair tolerance, raised to a restating operand's held floor
@@ -356,7 +360,7 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 	} else if body != nil {
 		return commitBoolean(d, op, a, b, booleanBuild{ctx: ctx, route: routeSpan, body: body, span: 1})
 	}
-	if err := readOperands(ctx, a, b); err != nil {
+	if err := readOperands(ctx, &a, &b); err != nil {
 		return nil, err
 	}
 	build, err := buildBoolean(ctx, d, op, a, b, cfg)
@@ -421,7 +425,7 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 		return booleanBuild{ctx: ctx, route: routeOrthogonal, body: body}, nil
 	}
 	_, privateHistory := ctx.Value(operationHistorySuppressedKey{}).(*operationHistoryCapture)
-	if op == meshbool.OpCut && !cfg.matchingFaces && !privateHistory {
+	if op == meshbool.OpCut && !cfg.matchingFaces && !privateHistory && a.public() == a && b.public() == b { // a mesh is no blind Cut
 		evalCtx, err := d.evalContext(ctx)
 		if err != nil {
 			return booleanBuild{}, err
@@ -618,6 +622,7 @@ func booleanBody(ctx context.Context, op meshbool.OperationKind, a, b *Body, ref
 func booleanHooks(cfg booleanConfig) booleandispatch.Hooks {
 	return booleandispatch.Hooks{
 		MatchingFaces:    cfg.matchingFaces,
+		Ordinary:         cfg.ordinary,
 		Mesher:           pairMeshes{},
 		Verified:         verifyAllMesher{},
 		AsBooleanError:   asBooleanError,
@@ -633,7 +638,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	if body, err := cutTurned(ctx, op, a, b, ref, cfg); body != nil || err != nil {
 		return body, err
 	}
-	if err := readOperands(ctx, a, b); err != nil { // an earlier step of the same operation can have kept two shapes
+	if err := readOperands(ctx, &a, &b); err != nil { // an earlier step of the same operation can have kept two shapes
 		return nil, err
 	}
 	d := documentHandle(a.n.Doc)
@@ -641,18 +646,24 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	if err != nil {
 		return nil, err
 	}
-	var ceiling bool
+	var ceiling, partial bool
 	hooks := booleanHooks(cfg)
+	hooks.Partial = &partial
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}
 	hooks.Inset = !cfg.matchingFaces && d.n.DefersBuild(ctx)
 	result, err := bodyResult(booleandispatch.Body(ctx, op, envOf(documentNode(d), ref), bodyNode(a), bodyNode(b), hooks))
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
-	if err == nil {
+	keep := func(result *Body) {
 		if result.turnedHoles() {
 			result.keepBoolean(ctx, op, a, b, ref, cfg)
+		} else if !cfg.ordinary && (partial || a.spare != nil || b.spare != nil) {
+			result.keepMesh(ctx, op, a, b, ref, cfg)
 		}
+	}
+	if err == nil {
+		keep(result)
 	}
 	if err == nil || !ceiling {
 		return result, err
@@ -671,6 +682,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 			return nil, ctxErr
 		}
 		if err == nil {
+			keep(result)
 			return result, nil
 		}
 	}

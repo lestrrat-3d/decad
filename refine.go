@@ -90,7 +90,7 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 	if source.Kind() != BodySolid {
 		return nil, fmt.Errorf(`%w: Refine needs a solid body`, ErrNotSolid)
 	}
-	if err := readOperands(ctx, source); err != nil {
+	if err := readOperands(ctx, &source); err != nil {
 		return nil, err
 	}
 	payload := bodyNode(source).ReadPayload()

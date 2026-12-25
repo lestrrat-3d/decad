@@ -106,7 +106,7 @@ func (t directThread) hooks() threadpart.Hooks {
 	return threadpart.Hooks{
 		Env: func(ref provenance.Producer) topo.Env { return envOf(documentNode(t.d), ref) },
 		Mesh: func(ctx context.Context, b *topo.Body, chord float64) (*topo.Mesh, error) {
-			m, _, err := tessellateBooleanOperand(ctx, bodyHandle(b), chord)
+			m, _, err := tessellateBooleanOperand(ctx, operandHandle(b), chord)
 			if err != nil {
 				return nil, err
 			}

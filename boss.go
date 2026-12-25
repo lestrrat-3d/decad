@@ -301,7 +301,7 @@ func boss(ctx context.Context, b *Body, spec bossSpec) (*Body, error) {
 	if spec.face == nil {
 		return nil, errNilSelector
 	}
-	if err := readOperands(ctx, b); err != nil {
+	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
 	in, err := bossInput(ctx, b, spec)

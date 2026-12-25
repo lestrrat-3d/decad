@@ -36,7 +36,7 @@ func unionRefined(ctx context.Context, bodies []*Body, target float64) (*Body, e
 		return nil, fmt.Errorf("%w: a pair of bodies is no sector join of a blank and two or more teeth: %s",
 			ErrUnsupported, unionRefinedAdvice)
 	}
-	d, ctx, err := prepareUnionMany(ctx, bodies)
+	d, ctx, bodies, err := prepareUnionMany(ctx, bodies)
 	if err != nil {
 		return nil, err
 	}

@@ -201,7 +201,7 @@ func thread(ctx context.Context, b *Body, spec threadSpec) (*Body, error) {
 			return nil, err
 		}
 	}
-	if err := readOperands(ctx, b); err != nil {
+	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
 	return threadOn(ctx, d, b, b.operand(), spec, pitch, false)
