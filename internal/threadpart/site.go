@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/screwshell"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/threadplan"
@@ -47,10 +48,13 @@ func Plain(part *topo.Body) bool {
 }
 
 // readSite accepts an unblended prism whose threaded wall is a whole circle of its section (§4, rules 1 and 2).
-func readSite(part *topo.Body, req Wall) (*site, error) {
+func readSite(work *proofbound.WorkBudget, part *topo.Body, req Wall) (*site, error) {
 	pp, ok := plain(part)
 	if !ok {
 		return nil, declined("the part is not a plain prism")
+	}
+	if err := take(work, 1+len(pp.Profile.Holes)); err != nil {
+		return nil, err
 	}
 	s := &site{req: req, part: pp, loops: append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...)}
 	loop, side, _ := displacedface.FaceLoop(req.Face)
@@ -137,16 +141,15 @@ func (s *site) input() (screwshell.Input, error) {
 
 func taxi(v r3.Vec) float64 { return math.Abs(v.X) + math.Abs(v.Y) + math.Abs(v.Z) }
 
-// clearWalls requires every other wall of the part to stand clear of the groove's root (§4, rule 4). A threaded one among
-// walls stands at the plate's ring around its own groove.
-func (s *threaded) clearWalls(walls []*threaded) error {
+// clearWalls requires every other wall of the part to stand clear of the groove's root (§4, rule 4). A threaded one stands at
+// the plate's ring around its own groove, whose radius rings lists by loop.
+func (s *threaded) clearWalls(work *proofbound.WorkBudget, rings map[int]float64) error {
 	root, reach := s.in.Q[1][0], 2*s.gap+1.1*s.chord
 	c := s.circle.Center
-	rings := map[int]float64{}
-	for _, w := range walls {
-		rings[w.loop] = w.ringRadius()
-	}
 	for i, l := range s.loops {
+		if err := work.SpendWork(uint64(1 + len(l.Segments))); err != nil {
+			return err
+		}
 		if i == s.loop {
 			continue
 		}
@@ -188,7 +191,10 @@ func (s *site) coilExtent() float64 {
 
 // ring is the circle of the given radius as straight sides between the stations at. It turns counterclockwise where the
 // threaded loop is the section's outer one.
-func (s *site) ring(at []float64, radius float64) sectionrecord.LoopRecord {
+func (s *site) ring(work *proofbound.WorkBudget, at []float64, radius float64) (sectionrecord.LoopRecord, error) {
+	if err := take(work, 3*len(at)); err != nil { // the points, their other order and the sides
+		return sectionrecord.LoopRecord{}, err
+	}
 	p := make([]sectionrecord.Point2, len(at))
 	for k, a := range at {
 		sin, cos := math.Sincos(2 * math.Pi * a)
@@ -201,5 +207,5 @@ func (s *site) ring(at []float64, radius float64) sectionrecord.LoopRecord {
 	for i := range p {
 		l.Segments[i] = sectionrecord.LineSeg{Start: p[i], End: p[(i+1)%len(p)], TEnd: 1}
 	}
-	return l
+	return l, nil
 }

@@ -9,8 +9,12 @@ import (
 	"github.com/lestrrat-3d/decad/internal/holeplan"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/threadpart"
 	"github.com/lestrrat-3d/decad/internal/threadplan"
+	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
 	"github.com/lestrrat-3d/units"
@@ -329,7 +333,7 @@ func hole(ctx context.Context, b *Body, spec holeSpec) (*Body, error) {
 	}
 	if spec.tapsThrough() && ownThreads(b) != nil {
 		// One more thread needs no cut of those b has. Whatever stops it here is met again below, and refused there.
-		if out, _ := holeOn(ctx, d, b, b, spec); out != nil {
+		if out, _ := holeOn(ctx, d, b, b, spec, true); out != nil {
 			return out, nil
 		}
 		if err := ctx.Err(); err != nil {
@@ -339,45 +343,79 @@ func hole(ctx context.Context, b *Body, spec holeSpec) (*Body, error) {
 	if err := readOperands(ctx, b); err != nil {
 		return nil, err
 	}
-	return holeOn(ctx, d, b, b.operand(), spec)
+	return holeOn(ctx, d, b, b.operand(), spec, false)
 }
 
-// holeOn makes the hole of spec in b, whose face, bounds and flat ends it reads from shape. Where shape is the own mesh of a
-// body with two shapes, it builds only a direct thread, and returns nil where there is none.
-func holeOn(ctx context.Context, d *Document, b, shape *Body, spec holeSpec) (*Body, error) {
-	in, err := holeInput(ctx, shape, spec)
-	if err != nil {
-		return nil, err
+// holePlan is a hole as one shape of its body places it.
+type holePlan struct {
+	in   holeplan.Input
+	plan holeplan.Plan
+	tap  *holeTap // nil without a thread
+}
+
+// planHole reads spec's face, reach and depth from shape. The thread is planned apart (planTap), after the checks of the bore.
+func planHole(ctx context.Context, shape *Body, spec holeSpec) (h holePlan, err error) {
+	if h.in, err = holeInput(ctx, shape, spec); err != nil {
+		return h, err
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return h, err
 	}
-	plan, err := holeplan.Compute(in)
+	h.plan, err = holeplan.Compute(h.in)
+	return h, err
+}
+
+// planTap plans the thread of spec, if it has one.
+func (h *holePlan) planTap(spec holeSpec) (err error) {
+	if spec.thread == nil {
+		return nil
+	}
+	_, through := spec.depth.(ThroughHole)
+	if h.tap, err = planHoleThread(spec.thread, through, h.in, h.plan); err != nil {
+		return subjectFault(OperationHole, spec.threadSubject, err)
+	}
+	return nil
+}
+
+// holeOn makes the hole of spec in b, planned on shape, a shape of b. With direct it only builds a direct thread on the own
+// mesh of a body with two shapes, and returns nil where there is none. Without it the hole is always made or refused.
+func holeOn(ctx context.Context, d *Document, b, shape *Body, spec holeSpec, direct bool) (*Body, error) {
+	work := threadpart.NewWork(ctx)
+	if err := work.SpendWork(topobuild.FaceCount(ownNode(shape))); err != nil && direct { // the selection
+		return nil, ctx.Err()
+	}
+	h, err := planHole(ctx, shape, spec)
 	if err != nil {
 		return nil, err
 	}
-	if err := holeAxisInsideBody(ctx, shape, in, plan); err != nil {
+	if err := holeAxisInsideBody(ctx, work, shape, h.in, h.plan); err != nil {
 		return nil, err
 	}
-	var tap *holeTap
-	if spec.thread != nil {
-		_, through := spec.depth.(ThroughHole)
-		if tap, err = planHoleThread(spec.thread, through, in, plan); err != nil {
-			return nil, subjectFault(OperationHole, spec.threadSubject, err)
-		}
+	if err := h.planTap(spec); err != nil {
+		return nil, err
 	}
-	toolCtx, capture := privateConstructionContext(ctx)
+	in, plan, tap := h.in, h.plan, h.tap
+	toolCtx := ctx
+	if direct { // the tools stay out of the part, so they take none of the document's identities
+		toolCtx = topo.WithTransientIDs(ctx, documentNode(d))
+	}
+	toolCtx, capture := privateConstructionContext(toolCtx)
 	tools, err := buildHoleTools(toolCtx, d, plan)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { removeTools(ctx, tools) }()
-	if tap != nil {
-		if out, err := directHoleThread(ctx, d, b, shape, spec, in, tap, tools, capture); out != nil || err != nil || shape.cut != nil {
+	if tap != nil && (direct || b.cut == nil) {
+		if out, err := directHoleThread(ctx, d, b, shape, spec, h, tools, capture, work); direct || out != nil || err != nil {
 			return out, err
 		}
-		coil, err := buildThreadCoil(toolCtx, d, tap.frame, tap.plan, tap.pitch, tap.leftHand, in.Margin == 0,
-			tapEnds(tap, in.Diameter/2, tools, shape))
+	}
+	if tap != nil {
+		ends, err := tapEnds(proofbound.NewWorkBudget(ctx), tap, in.Diameter/2, tools, shape)
+		if err != nil {
+			return nil, err
+		}
+		coil, err := buildThreadCoil(toolCtx, d, tap.frame, tap.plan, tap.pitch, tap.leftHand, in.Margin == 0, ends)
 		if err != nil {
 			return nil, err
 		}
@@ -668,9 +706,19 @@ func holeReach(in holeplan.Input, b *Body) (holeplan.Input, error) {
 // holeAxisInsideBody refuses a hole whose axis lies certifiably outside b at every depth tried: a quarter of the bore in,
 // then a quarter of that, down to about the tolerance At may lie off its face. The depth alone cannot tell, because a
 // through hole's bore is as long as b's bounding box, which may reach far past the wall under the face. The check can
-// only refuse: an undecided or unreadable location lets the hole proceed (CLAUDE.md "reject-only").
-func holeAxisInsideBody(ctx context.Context, b *Body, in holeplan.Input, plan holeplan.Plan) error {
+// only refuse: an undecided or unreadable location lets the hole proceed (CLAUDE.md "reject-only"), and so does work that
+// runs out. Each depth is charged for all of b's facets, or its faces where it has none.
+func holeAxisInsideBody(ctx context.Context, work *proofbound.WorkBudget, b *Body, in holeplan.Input, plan holeplan.Plan) error {
+	size := uint64(1)
+	if fp, ok := ownNode(b).ReadPayload().(facetedPayload); ok {
+		size += uint64(len(fp.Tris))
+	} else {
+		size += topobuild.FaceCount(ownNode(b))
+	}
 	for depth := plan.Bore.Length / 4; ; depth /= 4 {
+		if err := work.SpendWork(size); err != nil {
+			return ctx.Err()
+		}
 		where, err := b.LocatePoint(ctx, in.At.Sub(in.Outward.Scale(depth)), units.Millimeters(holeTolerance))
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {

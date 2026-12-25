@@ -17,7 +17,7 @@ type marks struct {
 
 // Choose finds the stations: the coarsest step of at least N a turn whose facets stay within want of the surface,
 // halved at the end crossings as often as the corner spacing needs. It returns nil and the reason where 1024 a turn do
-// not do, or where the shell would have too many facets.
+// not do, where the shell would have too many facets, or where Work runs out.
 func (in Input) Choose(want float64) ([]float64, string) {
 	why := "the pitch is too fine for its radius"
 	for n := in.N; n <= 1024; n += max(1, n/6) {
@@ -27,6 +27,10 @@ func (in Input) Choose(want float64) ([]float64, string) {
 		for g := range 7 {
 			if in.departure(1/float64(n<<g), 0) > cornerWant {
 				continue
+			}
+			// stations and spaced read each angle for the eight crossings, and near each of those the step is halved g times.
+			if err := in.charge(16 * (n + 32*(g+2))); err != nil {
+				return nil, err.Error()
 			}
 			m, no := in.stations(n, g)
 			if no != "" {

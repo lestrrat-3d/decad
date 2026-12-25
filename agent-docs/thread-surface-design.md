@@ -81,9 +81,16 @@ them, and the cut that later operations read is that whole chain.
 
 **Several threads.** A threaded part keeps its plain part, the names of that part's faces, and its threaded walls
 (`threadpart.Request`). A further thread adds its bore to the plain part and its wall to the list, and the whole mesh is
-built anew, so no Boolean runs. One plate holds the ring of every wall. The faces keep their names, as a Boolean keeps those
-of a mesh. The put-off cut first takes the cut of the part before it. It then plans the hole's tools on that cut, because
-a through tool is as long as the body's box with its bound, and the Booleans take their chord from that length.
+built anew, so no Boolean runs. One plate holds the ring of every wall. The faces keep their names, as a Boolean keeps
+those of a mesh.
+
+**The cut of a further thread.** The put-off cut first takes the cut of the part before it. It then selects the face
+again and plans the hole or the thread on that cut, as `Hole` and `Thread` do on a part with one shape. The plan can
+differ: a through tool is as long as the body's box with its bound, and a mesh cut out of a placed part has no exact
+circles at the ends, by which the coil gets its finer stations. The cut numbers its levels and curves aside, so it takes
+none of the document's (`agent-docs/steps-design.md` I6). The private parts of a direct build do the same. Where the
+first cut is refused, operations read the direct mesh, and a further thread without a direct route is cut out of that
+mesh.
 
 **Placement.** Every corner goes through the prism's own `Payload.Point`, about the recorded circle's centre and between
 the recorded levels. The circle is the loop that the selected face names, not the nearest match.
@@ -117,8 +124,11 @@ fails, `Thread` cuts. No rule refuses a part.
 Rules 5 and 6 only avoid building a mesh that would be thrown away. A miss costs time, not a verdict.
 
 A shell has at most 2^20 facets, the ceiling a coil has, with its finer rings counted in before they are made. Without
-room for them the shell has none. The build and the plate's sweep look at the context on entry and then once per 4,096
-facets, corners or comparisons. The sweep makes at most 2^24 comparisons. Past either limit `Thread` cuts.
+room for them the shell has none. The plate's sweep makes at most 2^24 comparisons. One budget covers the whole attempt
+for all walls together (`threadpart.NewWork`): 2^28 units of work and 2^26 records. A unit is a facet, corner, side,
+face origin or comparison read. A record is one of those stored. Each pass charges its work and reserves its lists
+before it runs, and the budget looks at the context once per 4,096 units and at each reservation. Past any limit the
+thread is cut.
 
 ## 5. Why the new surface's check cannot refuse
 
@@ -375,6 +385,10 @@ The floors of several threads add up. Each Boolean of the chain adds the whole a
 its tool and its rounding, and a body's area bound adds to that a sum over its facets. Threads that clear each other (§4,
 rule 4) share no facet, and a cut elsewhere keeps an earlier thread's corners with their bounds. The floor under the surface
 bound is the largest of the threads' floors, because the chain keeps every root corner.
+
+The coil of a further thread is planned on the cut before it, which may lack some of the exact circles the direct mesh
+has at the ends. The floors are then the lesser of those of two coils, one with all the ends and one with those every
+shape has, less a share of 2^-40 for the plan's floats.
 
 A root side and a crest side count only where they are proven to exist: whole root chords in the held stock, and whole
 mouth chords outside it. The stock's facets may lie as far as the cylinder's chord tolerance inside the true cylinder, so

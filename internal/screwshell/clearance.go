@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"context"
 	"math"
+	"math/bits"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/ctxpoll"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
 // maxCompared is the most comparisons of a side with a side or a corner Clearance makes.
@@ -81,14 +83,31 @@ func Clearance(ctx context.Context, at [][2]float64, sides [][2]int, start float
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	poll := ctxpoll.New(ctx, 1<<12)
+	return clearance(ctxpoll.New(ctx, 1<<12).Add, at, sides, start)
+}
+
+// ClearanceWithin is Clearance that counts on work, and returns its error where it runs out.
+func ClearanceWithin(work *proofbound.WorkBudget, at [][2]float64, sides [][2]int, start float64) (float64, error) {
+	if err := work.Reserve(uint64(len(at) + 3*len(sides))); err != nil {
+		return 0, err
+	}
+	// The passes that copy, and the two sorts, whose comparisons are about the count times its bits.
+	n := len(at) + len(sides)
+	if err := work.SpendWork(uint64(2*n + 2*n*bits.Len(uint(n)))); err != nil {
+		return 0, err
+	}
+	return clearance(func(n int) error { return work.SpendWork(uint64(n)) }, at, sides, start)
+}
+
+// clearance is Clearance, which charges its passes and comparisons before they run.
+func clearance(charge func(int) error, at [][2]float64, sides [][2]int, start float64) (float64, error) {
 	best, size := start, 0.0
 	next := make([]int, len(at))
 	for i := range next {
 		next[i] = -1
 	}
 	for _, s := range sides {
-		if err := poll.Add(1); err != nil {
+		if err := charge(1); err != nil {
 			return 0, err
 		}
 		a, b := at[s[0]], at[s[1]]
@@ -106,7 +125,7 @@ func Clearance(ctx context.Context, at [][2]float64, sides [][2]int, start float
 		}
 		o, area, off, j := at[i], 0.0, 0.0, i
 		for next[j] >= 0 {
-			if err := poll.Add(1); err != nil {
+			if err := charge(1); err != nil {
 				return 0, err
 			}
 			k := next[j]
@@ -137,7 +156,7 @@ func Clearance(ctx context.Context, at [][2]float64, sides [][2]int, start float
 	from, compared := 0, 0
 	spend := func() (bool, error) {
 		compared += len(open)
-		return compared <= maxCompared, poll.Add(len(open))
+		return compared <= maxCompared, charge(len(open))
 	}
 	for _, c := range corners {
 		p := at[c]

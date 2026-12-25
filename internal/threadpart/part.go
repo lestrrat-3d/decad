@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/screwshell"
 	"github.com/lestrrat-3d/decad/internal/threadplan"
@@ -70,9 +71,9 @@ func (d declined) Error() string { return string(d) }
 
 // Build makes the threaded part. Where the part or the groove lies outside the class of agent-docs/thread-surface-design.md
 // §4 it returns no part and the reason. Any refusal on the way is such a reason too, because the cut may still succeed.
-// It returns only a context error.
-func Build(ctx context.Context, req Request, hooks Hooks) (*Part, string, error) {
-	part, err := build(ctx, req, hooks)
+// It returns only a context error. work, from NewWork, is charged for every pass, and the part is cut where it runs out.
+func Build(ctx context.Context, work *proofbound.WorkBudget, req Request, hooks Hooks) (*Part, string, error) {
+	part, err := build(ctx, work, req, hooks)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, "", ctxErr
 	}
@@ -92,21 +93,28 @@ type threaded struct {
 	ring       [2][]int // the plate's corners over each station, at the wall's near end and its far one
 }
 
-func build(ctx context.Context, req Request, hooks Hooks) (*Part, error) {
+func build(ctx context.Context, work *proofbound.WorkBudget, req Request, hooks Hooks) (*Part, error) {
 	tol, diameter, err := booloperand.PairChord(ctx, req.Part, req.Part)
 	if err != nil {
 		return nil, err
 	}
+	if err := take(work, len(req.Walls)); err != nil {
+		return nil, err
+	}
 	walls := make([]*threaded, len(req.Walls))
 	for i, w := range req.Walls {
-		if walls[i], err = grooved(req.Part, w, tol); err != nil {
+		if walls[i], err = grooved(work, req.Part, w, tol); err != nil {
 			return nil, err
 		}
 	}
 	// Several threads add up under the area bound, and the largest reach stands under the surface bound (§7).
 	var area, reach, need float64
+	rings := make(map[int]float64, len(walls)) // each threaded wall stands at the plate's ring around its groove
 	for _, w := range walls {
-		if err := w.clearWalls(walls); err != nil {
+		rings[w.loop] = w.ringRadius()
+	}
+	for _, w := range walls {
+		if err := w.clearWalls(work, rings); err != nil {
 			return nil, err
 		}
 		floor, err := w.stand(ctx, tol)
@@ -120,23 +128,27 @@ func build(ctx context.Context, req Request, hooks Hooks) (*Part, error) {
 			return nil, err
 		}
 	}
-	p, err := newPlate(ctx, hooks, req.Part, walls)
+	p, err := newPlate(ctx, work, hooks, req.Part, walls)
 	if err != nil {
 		return nil, err
 	}
 	need = max(need, p.stray)
 	room := screwshell.PlateMargin(p.clear, walls[0].req.Length)
 	for _, w := range walls {
-		room = min(room, w.in.Margin(w.at, w.gap, need))
+		margin, err := w.margin(need)
+		if err != nil {
+			return nil, err
+		}
+		room = min(room, margin)
 	}
 	if !(room > need) {
 		return nil, declined("the plate has a sliver or a narrow gap")
 	}
-	m, err := join(walls, p)
+	m, err := join(work, walls, p)
 	if err != nil {
 		return nil, err
 	}
-	body, bound, err := m.body(ctx, hooks, req, walls, p, diameter, reach)
+	body, bound, err := m.body(ctx, work, hooks, req, walls, p, diameter, reach)
 	if err != nil {
 		return nil, err
 	}
@@ -144,8 +156,8 @@ func build(ctx context.Context, req Request, hooks Hooks) (*Part, error) {
 }
 
 // grooved reads one wall and its groove. tol is the chord tolerance of the part's own Booleans.
-func grooved(part *topo.Body, req Wall, tol float64) (*threaded, error) {
-	s, err := readSite(part, req)
+func grooved(work *proofbound.WorkBudget, part *topo.Body, req Wall, tol float64) (*threaded, error) {
+	s, err := readSite(work, part, req)
 	if err != nil {
 		return nil, err
 	}
@@ -153,6 +165,7 @@ func grooved(part *topo.Body, req Wall, tol float64) (*threaded, error) {
 	if w.in, err = s.input(); err != nil {
 		return nil, err
 	}
+	w.in.Work = work
 	w.in.Gap, w.in.Fine = w.gap-1.1*w.chord, math.Sqrt(8*w.chord/req.Radius)
 	if !(w.in.Gap > 0) || !(4*w.gap < w.in.Q[1][0]) {
 		return nil, declined("the pitch is too fine for the part's chord, or the core is too thin")
@@ -166,8 +179,17 @@ func (w *threaded) stand(ctx context.Context, tol float64) (coilshell.CutFloor, 
 	if w.at, why = w.in.Choose(req.Plan.Departure(req.Pitch, int64(w.in.N))); w.at == nil {
 		return coilshell.CutFloor{}, declined(why)
 	}
-	if need := w.in.Rounding(); !(w.in.Margin(w.at, w.gap, need) > need) {
+	need := w.in.Rounding()
+	margin, err := w.margin(need)
+	if err != nil {
+		return coilshell.CutFloor{}, err
+	}
+	if !(margin > need) {
 		return coilshell.CutFloor{}, declined("the groove's corners lie too close for their rounding")
+	}
+	// The floor reads up to two coils, each with no more facets than the shell may have.
+	if err := w.in.Work.SpendWork(uint64(16 * float64(len(w.at)) * (req.Length/req.Pitch + 3))); err != nil {
+		return coilshell.CutFloor{}, err
 	}
 	// The cut meshes the part no coarser than its own chord, or one read from the larger box around the part and the coil.
 	floor, err := req.Floor(ctx, max(req.Plan.Chord(req.Pitch), (tol+w.coilExtent()*chordFactor)/booloperand.MaxChordRefinement*(1+0x1p-40)))
@@ -175,6 +197,14 @@ func (w *threaded) stand(ctx context.Context, tol float64) (coilshell.CutFloor, 
 		err = declined("no floor is known under the bound of the cut")
 	}
 	return floor, err
+}
+
+// margin is the wall's own room (screwshell's Margin), which reads each station for the steps and the eight crossings.
+func (w *threaded) margin(need float64) (float64, error) {
+	if err := w.in.Work.SpendWork(16 * uint64(len(w.at))); err != nil {
+		return 0, err
+	}
+	return w.in.Margin(w.at, w.gap, need), nil
 }
 
 // ringRadius is the radius of the plate's ring in place of the wall.

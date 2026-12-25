@@ -6,6 +6,7 @@ package screwshell
 import (
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -36,8 +37,18 @@ type Input struct {
 	Fine float64
 	// Gap is the clear width between the root and the plate's ring, less the plate's own bound. Zero means no plate.
 	Gap float64
+	// Work is the caller's budget for Choose and Build, or nil for Build to look at its context alone.
+	Work *proofbound.WorkBudget
 
 	full float64 // the cylinder's length where L stops short of it
+}
+
+// charge counts n units of work before they are done.
+func (in Input) charge(n int) error {
+	if in.Work == nil {
+		return nil
+	}
+	return in.Work.SpendWork(uint64(n))
 }
 
 // Groove is a thread plan's profile as Input.Q. The plan states which corners are root and which are mouth, and plans

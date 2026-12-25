@@ -6,13 +6,14 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/coilshell"
-	"github.com/lestrrat-3d/decad/internal/holeplan"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/threadpart"
 	"github.com/lestrrat-3d/decad/internal/threadplan"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -37,9 +38,12 @@ type directThread struct {
 	radius, length, pitch   float64
 	stopped, external, left bool
 	ends                    []threadplan.End // of b, read before the commit retires it
-	// replan plans the same hole on the cut of target and makes its tools, or is nil where target had one shape. A tool that
-	// runs through the body is as long as its box, whose bound is another on the cut, and the Booleans mesh by that length.
+	// replan plans the same request on the cut of target and makes its tools, or is nil where target had one shape. What the
+	// plan reads differs there: the box's bound, by which a through tool is as long, the last bit of a length, and the exact
+	// circles at the ends, of which bare are the ones that every shape of target has.
 	replan func(ctx context.Context, cut *Body) (directThread, error)
+	bare   []threadplan.End
+	work   *proofbound.WorkBudget // of the whole attempt, or nil for run to begin one
 }
 
 // run builds and commits the thread without a Boolean. It returns no body and the reason where the cut must be built
@@ -53,15 +57,21 @@ func (t directThread) run(ctx context.Context) (*Body, string, error) {
 	if err != nil {
 		return nil, "a document option is invalid", nil //nolint:nilerr // the cut reports it
 	}
+	if t.work == nil {
+		t.work = threadpart.NewWork(ctx)
+	}
 	base := d.producerAt(ctx) + t.prefix
 	bore := t.bore
 	if bore == nil {
 		bore = &threadpart.Bore{Part: bodyNode(t.b), Wall: faceNode(t.face)}
 	}
+	if err := t.work.Reserve(uint64(len(bore.Walls)) + 1); err != nil {
+		return nil, err.Error(), ctx.Err()
+	}
 	req := threadpart.Request{Part: bore.Part, Names: bore.Names, Result: base + 1 + producerID(len(t.tools)),
 		Walls: append(slices.Clip(bore.Walls), threadpart.Wall{Face: bore.Wall, Frame: t.frame, Plan: t.plan, Radius: t.radius,
 			Length: t.length, Pitch: t.pitch, Stopped: t.stopped, External: t.external, Left: t.left, Tool: base, Floor: t.floor})}
-	part, why, err := threadpart.Build(ectx, req, t.hooks())
+	part, why, err := threadpart.Build(ectx, t.work, req, t.hooks())
 	if part == nil || err != nil {
 		return nil, why, err
 	}
@@ -96,21 +106,34 @@ func (t directThread) hooks() threadpart.Hooks {
 	}
 }
 
-// floor is threadpart.Wall.Floor.
+// floor is threadpart.Wall.Floor. Where the cut is planned anew its coil may have fewer of the ends, so the floor is the
+// lesser for all of them and for the ones it surely has.
 func (t directThread) floor(ctx context.Context, sagitta float64) (coilshell.CutFloor, error) {
-	coil, err := recordThreadCoil(ctx, t.d, t.frame, t.plan, t.pitch, t.left, true, t.ends)
-	if err != nil {
-		return coilshell.CutFloor{}, err
+	of := func(ends []threadplan.End) (coilshell.CutFloor, error) {
+		coil, err := recordThreadCoil(ctx, t.d, t.frame, t.plan, t.pitch, t.left, true, ends)
+		if err != nil {
+			return coilshell.CutFloor{}, err
+		}
+		return coil.CutFloor(ctx, coilshell.CutStock{External: t.external, Radius: t.radius, Length: t.length, Sagitta: sagitta})
 	}
-	return coil.CutFloor(ctx, coilshell.CutStock{External: t.external, Radius: t.radius, Length: t.length, Sagitta: sagitta})
+	floor, err := of(t.ends)
+	if err != nil || t.replan == nil {
+		return floor, err
+	}
+	bare, err := of(t.bare)
+	const below = 1 - 0x1p-40 // the plan's floats differ in their last bits
+	floor.Area, floor.Reach = min(floor.Area, bare.Area)*below, min(floor.Reach, bare.Reach)*below
+	return floor, err
 }
 
-// cut is the same part as combineTools cuts it out of target, with the identities it gives, as a body the document does not hold.
+// cut is the same part as combineTools cuts it out of target, with the identities it gives, as a body the document does not
+// hold. It mints no identity of the document (agent-docs/steps-design.md I6): its own levels and curves are numbered aside.
 func (t directThread) cut(ctx context.Context) (*Body, error) {
 	out, err := t.target.operandIn(ctx) // a target with threads of its own is cut first
 	if err != nil {
 		return nil, err
 	}
+	ctx = topo.WithTransientIDs(ctx, documentNode(t.d))
 	toolCtx, capture := privateConstructionContext(ctx)
 	if t.replan != nil {
 		if t, err = t.replan(toolCtx, out); err != nil {
@@ -141,51 +164,51 @@ func (t directThread) cut(ctx context.Context) (*Body, error) {
 }
 
 // directHoleThread builds a straight hole through a plain prism, or through one with direct threads, with its own thread and
-// without a Boolean that meshes (agent-docs/thread-surface-design.md §4). shape is the shape of b that the hole was planned
-// on. bore holds the hole's tools, whose producers capture has counted. It returns no body where the hole must be cut with
-// its thread.
-func directHoleThread(ctx context.Context, d *Document, b, shape *Body, spec holeSpec, in holeplan.Input, tap *holeTap, bore []*Body,
-	capture *operationHistoryCapture) (*Body, error) {
+// without a Boolean that meshes (agent-docs/thread-surface-design.md §4). h is the plan of spec on shape, a shape of b, and
+// bore holds its tools, whose producers capture has counted. It returns no body where the hole must be cut with its thread.
+func directHoleThread(ctx context.Context, d *Document, b, shape *Body, spec holeSpec, h holePlan, bore []*Body,
+	capture *operationHistoryCapture, work *proofbound.WorkBudget) (*Body, error) {
 	threads := ownThreads(shape)
-	if !spec.tapsThrough() || len(bore) != 1 || in.Margin != 0 || !d.n.DefersBuild(ctx) ||
+	if !spec.tapsThrough() || len(bore) != 1 || h.in.Margin != 0 || !d.n.DefersBuild(ctx) ||
 		threads == nil && !threadpart.Plain(ownNode(shape)) {
 		return nil, nil //nolint:nilnil // the caller cuts the thread
 	}
+	t, err := h.direct(work, spec, bore, shape)
+	if err != nil {
+		return nil, ctx.Err() // the caller cuts the thread
+	}
 	// The coil takes the producer after the bore's, the bored part the next one, and the threaded part the last.
-	prefix := capture.producerSpan(ctx, d)
-	env := envOf(documentNode(d), d.producerAt(ctx)+prefix+1)
-	t := directThread{d: d, target: b, kind: OperationHole, tools: bore, prefix: prefix, frame: tap.frame, plan: tap.plan,
-		pitch: tap.pitch, stopped: spec.thread.lengthSet, left: tap.leftHand, radius: in.Diameter / 2,
-		ends: tapEnds(tap, in.Diameter/2, bore, shape)}
-	var err error
+	t.d, t.target, t.prefix, t.work = d, b, capture.producerSpan(ctx, d), work
+	env := envOf(documentNode(d), d.producerAt(ctx)+t.prefix+1)
+	private := topo.WithTransientIDs(ctx, documentNode(d)) // no part made here is one of the document's
 	if threads != nil {
-		wall, _, _ := boreWall(bore[0], tap.frame, false)
-		if wall == nil {
-			return nil, nil //nolint:nilnil // the caller cuts the thread
+		var wall *Face
+		if wall, _, _, err = boreWall(work, bore[0], h.tap.frame, false); wall == nil || err != nil {
+			return nil, ctx.Err() // the caller cuts the thread
 		}
-		t.bore, err = threads.Bore(ctx, env, tap.frame, t.radius, wall.n.Origins)
+		if t.bare, err = tapEnds(work, h.tap, t.radius, bore, nil); err != nil {
+			return nil, ctx.Err() // the caller cuts the thread
+		}
+		t.bore, err = threads.Bore(private, work, env, h.tap.frame, t.radius, wall.n.Origins)
 		t.replan = func(ctx context.Context, cut *Body) (directThread, error) {
-			t := t
-			in, err := holeReach(in, cut)
+			polled := proofbound.NewWorkBudget(ctx)
+			h, err := planHole(ctx, cut, spec)
 			if err != nil {
 				return t, err
 			}
-			plan, err := holeplan.Compute(in)
+			if err := h.planTap(spec); err != nil {
+				return t, err
+			}
+			tools, err := buildHoleTools(ctx, d, h.plan)
 			if err != nil {
 				return t, err
 			}
-			tap, err := planHoleThread(spec.thread, true, in, plan)
-			if err != nil {
-				return t, err
-			}
-			if t.tools, err = buildHoleTools(ctx, d, plan); err != nil {
-				return t, err
-			}
-			t.frame, t.plan, t.ends = tap.frame, tap.plan, tapEnds(tap, in.Diameter/2, t.tools, cut)
-			return t, nil
+			next, err := h.direct(polled, spec, tools, cut)
+			next.d, next.target = d, b
+			return next, err
 		}
 	} else {
-		trial, _ := topo.WithTrialChecks(ctx) // the threaded part does not rest on a mesh of the bored one
+		trial, _ := topo.WithTrialChecks(private) // the threaded part does not rest on a mesh of the bored one
 		var bored *Body
 		if bored, err = booleanBody(trial, meshbool.OpCut, b, bore[0], env.Ref); err != nil {
 			return nil, ctx.Err() // the caller's own cut reports it
@@ -195,9 +218,9 @@ func directHoleThread(ctx context.Context, d *Document, b, shape *Body, spec hol
 		}
 		if threadpart.Plain(bodyNode(bored)) {
 			t.b = bored
-			t.face, t.length, t.radius = boreWall(bored, tap.frame, true)
+			t.face, t.length, t.radius, err = boreWall(work, bored, h.tap.frame, true)
 		} else {
-			t.bore, err = threadpart.NewBore(ctx, env, bodyNode(b), bodyNode(bored), tap.frame, t.radius)
+			t.bore, err = threadpart.NewBore(private, work, env, bodyNode(b), bodyNode(bored), h.tap.frame, t.radius)
 		}
 	}
 	if err != nil {
@@ -210,6 +233,14 @@ func directHoleThread(ctx context.Context, d *Document, b, shape *Body, spec hol
 	}
 	out, _, err := t.run(ctx)
 	return out, err
+}
+
+// direct is the thread of h with the bore's tools, and with the ends that shape and they give it.
+func (h holePlan) direct(work *proofbound.WorkBudget, spec holeSpec, tools []*Body, shape *Body) (directThread, error) {
+	radius := h.in.Diameter / 2
+	ends, err := tapEnds(work, h.tap, radius, tools, shape)
+	return directThread{kind: OperationHole, tools: tools, frame: h.tap.frame, plan: h.tap.plan, pitch: h.tap.pitch,
+		stopped: spec.thread.lengthSet, left: h.tap.leftHand, radius: radius, ends: ends}, err
 }
 
 // tapsThrough reports whether s is a straight tapped hole through the body, without a head.
@@ -227,10 +258,19 @@ func ownThreads(b *Body) *threadpart.Request {
 }
 
 // boreWall is the round wall of part whose axis passes nearest to the origin of frame, with its length and radius: a tapped
-// bore's where opened is true, and its tool's otherwise. How far off it stands is part of the thread's bound (threadpart, Slip). It is nil where part has no such wall.
-func boreWall(part *Body, frame r3.Frame, opened bool) (wall *Face, length, radius float64) {
+// bore's where opened is true, and its tool's otherwise. How far off it stands is part of the thread's bound (threadpart,
+// Slip). It is nil where part has no such wall. Its only error is one of work.
+func boreWall(work *proofbound.WorkBudget, part *Body, frame r3.Frame, opened bool) (wall *Face, length, radius float64, err error) {
+	faces, err := topobuild.FacesWithin(work, ownNode(part))
+	if err != nil {
+		return nil, 0, 0, err
+	}
 	near := math.Inf(1)
-	for _, f := range part.Faces() {
+	for _, n := range faces {
+		if err := work.Step(); err != nil {
+			return nil, 0, 0, err
+		}
+		f := faceHandle(n)
 		cyl, ok := f.Surface().(Cylinder)
 		if !ok {
 			continue
@@ -240,9 +280,12 @@ func boreWall(part *Body, frame r3.Frame, opened bool) (wall *Face, length, radi
 		if !(off < near) {
 			continue
 		}
+		if err := work.SpendWork(topobuild.UsesOf(n)); err != nil {
+			return nil, 0, 0, err
+		}
 		if _, l, external, r, err := threadFrame(f, cyl); err == nil && external != opened {
 			wall, length, radius, near = f, l, r, off
 		}
 	}
-	return wall, length, radius
+	return wall, length, radius, nil
 }
