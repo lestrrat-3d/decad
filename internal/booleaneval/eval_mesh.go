@@ -125,13 +125,19 @@ func prepBoolMesh(ctx context.Context, m *topo.Mesh, src []int, retained bool) (
 	// facet clear of every chord to it, and hands the gate the rest for
 	// contacts that stay clear.
 	rec := m.Planar()
+	var chords *faceChords
 	if rec != nil {
-		beta = planarVertexBounds(m, bm.Boxes, rec)
+		chords = newFaceChords(ctx, rec)
+		if beta, err = planarVertexBounds(m, bm.Boxes, chords); err != nil {
+			return nil, err
+		}
 	}
 	bm.SetVertexBounds(beta)
 	setSplitFaces(bm, m)
 	if rec != nil {
-		setPlanarBounds(bm, m, rec)
+		if err := setPlanarBounds(bm, m, chords); err != nil {
+			return nil, err
+		}
 	}
 	if retained {
 		bm.SetChargedSlabBounds(retainedPlaneOf(m))
@@ -288,22 +294,36 @@ func hasCurvedFace(b *topo.Body) bool {
 // (agent-docs/faceted-vertex-bounds-design.md §2.1): a corner on a curved face
 // keeps the largest face bound there. A planar facet needs its face's bound
 // only where the region between a chord and its arc can reach it, and a corner
-// it has on a curved face already carries that, so its other corners take rec's.
-func planarVertexBounds(m *topo.Mesh, boxes [][2]r3.Vec, rec *topo.PlanarRecord) []float64 {
+// it has on a curved face already carries that, so its other corners take the record's.
+// Each facet read charges the chords' budget one step.
+func planarVertexBounds(m *topo.Mesh, boxes [][2]r3.Vec, chords *faceChords) ([]float64, error) {
+	rec := chords.rec
 	curved := make([]bool, len(m.Vertices))
 	for t, tri := range m.Triangles {
+		if err := chords.budget.Step(); err != nil {
+			return nil, err
+		}
 		if math.IsInf(rec.Own[t], 1) {
 			curved[tri[0]], curved[tri[1]], curved[tri[2]] = true, true, true
 		}
 	}
 	beta := make([]float64, len(m.Vertices))
 	for t, tri := range m.Triangles {
+		if err := chords.budget.Step(); err != nil {
+			return nil, err
+		}
 		f := m.Source[t]
 		full := m.FaceBound[f]
 		own := min(rec.Own[t], full)
 		onArc := curved[tri[0]] || curved[tri[1]] || curved[tri[2]]
-		if !onArc && !meshbool.FacetChordClear(m.Vertices, tri, boxes[t], rec.Chords[f], rec.Reach[f]) {
-			own = full
+		if !onArc {
+			apart, err := chords.isClear(m, t, boxes[t])
+			if err != nil {
+				return nil, err
+			}
+			if !apart {
+				own = full
+			}
 		}
 		for _, v := range tri {
 			if curved[v] {
@@ -313,26 +333,63 @@ func planarVertexBounds(m *topo.Mesh, boxes [][2]r3.Vec, rec *topo.PlanarRecord)
 			}
 		}
 	}
-	return beta
+	return beta, nil
 }
 
-// setPlanarBounds attaches rec to bm and lowers every facet that is clear of
-// its face's chords to its planar bound. A facet a chord's region can reach
+// faceChords indexes the chords of each planar face the first time a facet of it asks.
+type faceChords struct {
+	rec     *topo.PlanarRecord
+	budget  *proofbound.WorkBudget
+	indexes map[*topo.Face]*meshbool.ChordIndex
+}
+
+func newFaceChords(ctx context.Context, rec *topo.PlanarRecord) *faceChords {
+	return &faceChords{rec: rec, budget: proofbound.NewWorkBudget(ctx), indexes: map[*topo.Face]*meshbool.ChordIndex{}}
+}
+
+// isClear is meshbool.FacetChordClear for facet t of m, whose box is box.
+func (c *faceChords) isClear(m *topo.Mesh, t int, box [2]r3.Vec) (bool, error) {
+	f := m.Source[t]
+	x, ok := c.indexes[f]
+	if !ok {
+		var err error
+		if x, err = meshbool.NewChordIndex(c.budget, c.rec.Chords[f], c.rec.Reach[f]); err != nil {
+			return false, err
+		}
+		c.indexes[f] = x
+	}
+	return x.Clear(c.budget, m.Vertices, m.Triangles[t], box)
+}
+
+// setPlanarBounds attaches the chords' record to bm and lowers every facet that is
+// clear of its face's chords to its planar bound. A facet a chord's region can reach
 // keeps its full bound, slab included: the true face can stop short of a rim
-// on it, so its plane alone does not bound that rim.
-func setPlanarBounds(bm *meshbool.BoolMesh, m *topo.Mesh, rec *topo.PlanarRecord) {
-	n := len(m.Triangles)
+// on it, so its plane alone does not bound that rim. Each facet charges the chords'
+// budget one step, and a last poll follows them.
+func setPlanarBounds(bm *meshbool.BoolMesh, m *topo.Mesh, chords *faceChords) error {
+	n, rec := len(m.Triangles), chords.rec
 	bm.PlanarOwn = rec.Own
 	bm.PlanarChords = make([][][2]r3.Vec, n)
 	bm.PlanarReach, bm.PlanarFull = make([]float64, n), make([]float64, n)
 	for t := range n {
+		if err := chords.budget.Step(); err != nil {
+			return err
+		}
 		f := m.Source[t]
 		bm.PlanarChords[t] = rec.Chords[f]
 		bm.PlanarReach[t] = rec.Reach[f]
 		bm.PlanarFull[t] = m.FaceBound[f]
-		if rec.Own[t] < bm.FacetBound[t] && meshbool.FacetChordClear(m.Vertices, m.Triangles[t], bm.Boxes[t], rec.Chords[f], rec.Reach[f]) {
+		if !(rec.Own[t] < bm.FacetBound[t]) {
+			continue
+		}
+		apart, err := chords.isClear(m, t, bm.Boxes[t])
+		if err != nil {
+			return err
+		}
+		if apart {
 			bm.FacetBound[t] = rec.Own[t]
 			bm.SlabBound[t] = min(bm.SlabBound[t], rec.Own[t])
 		}
 	}
+	return chords.budget.Err()
 }

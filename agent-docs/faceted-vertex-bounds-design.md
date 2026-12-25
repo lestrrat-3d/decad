@@ -120,7 +120,7 @@ corners' true points, within the record's own bound:
 
 - A corner on a curved face takes the largest `faceBound` over the faces that touch it, as above.
 - Any other corner takes the largest own bound over the facets that touch it.
-- A facet with no corner on a curved face that a chord's region can reach (`meshbool.FacetChordClear`) counts with its
+- A facet with no corner on a curved face that a chord's region can reach (`meshbool.ChordIndex`) counts with its
   `faceBound`.
 
 So `δ(t) ≥ faceBound(face(t))` holds for every facet a chord's region can reach: it has a corner on a curved face, or
