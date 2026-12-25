@@ -1190,14 +1190,14 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	if len(kept) == 0 {
 		err := fmt.Errorf(`%w: the %s result is empty`, decaderr.ErrBooleanFailed, op)
-		if hasShifts {
-			return Evaluation{}, meshbool.ExpectedBooleanAfterShift(err, shiftDisplacement, gaptol.Reach(ctx))
-		}
 		if apart, readErr := surfaces.clear(ctx); readErr != nil {
 			return Evaluation{}, readErr
 		} else if !apart {
 			return evaluate(context.WithValue(ctx, wideCornersKey{}, []meshbool.CornerReach(nil)), op, a, b, meshes, chordScale, capFace,
 				coneFace, twins, shifts, ordered, replay, fixed, targetAllowance)
+		}
+		if hasShifts {
+			return Evaluation{}, meshbool.ExpectedBooleanAfterShift(err, shiftDisplacement, gaptol.Reach(ctx))
 		}
 		return Evaluation{}, meshbool.ExpectedBoolean(meshbool.BooleanExpectedEmpty, err)
 	}
@@ -1325,7 +1325,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			shifts, ordered, replay, fixed, targetAllowance)
 	}
 	bindSurface(&payload, a, b, surfaces, window, stitched.Move, bmA, bmB, dPair)
-	if bmA.UnprovenCorner || a.Unproven() || b.Unproven() {
+	if bmA.UnprovenCorner || a.AssumesCorner() || b.AssumesCorner() {
 		if wide := topo.PairWideBound(dPair, a, b); wide != nil {
 			payload.BindWide(wide)
 			// The centroid's yardstick must span the true body too.

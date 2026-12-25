@@ -105,11 +105,11 @@ func (w historyWalk) resolve(b walkBody) walkBody {
 // boxesDisjoint reports whether the bounds-inflated boxes of a and b, each
 // moved by its shift, have disjoint interiors. With equal shifts it is
 // measurement.BoxesDisjoint on the raw bounds.
-func boxesDisjoint(a, b walkBody) bool {
+func boxesDisjoint(ctx context.Context, a, b walkBody) bool {
 	if a.s.equal(b.s) {
-		return measurement.BoxesDisjoint(a.n.StatedBounds(), b.n.StatedBounds())
+		return measurement.BoxesDisjoint(a.n.StatedBounds(ctx), b.n.StatedBounds(ctx))
 	}
-	return boxesDisjointShifted(a.n.StatedBounds(), a.s, b.n.StatedBounds(), b.s)
+	return boxesDisjointShifted(a.n.StatedBounds(ctx), a.s, b.n.StatedBounds(ctx), b.s)
 }
 
 // boxesDisjointShifted is measurement.BoxesDisjoint for boxes moved by exact
