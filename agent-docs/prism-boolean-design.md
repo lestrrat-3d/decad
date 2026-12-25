@@ -3933,7 +3933,8 @@ face's area is evaluator §4's region integral, junction charge included.
 
 `Bounds` reads each face along the three world axes in turn. A face of lines,
 arcs and circles resolves its walks once, on its first axis, and the readings
-share them; nothing of it stays on the record. A free-form face resolves at
+share them; nothing of it stays on the record. Resolving polls the context
+before each segment, as a reading does. A free-form face resolves at
 every reading, which keeps its work charges, and so does a face whose walks do
 not resolve, which keeps the first failing face's own error.
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -12,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
@@ -115,7 +117,7 @@ func (bp Payload) extentReader() brepgeom.ExtentReader {
 		if item != held {
 			held, walks = item, nil
 			if item < len(bp.Faces) {
-				walks = analyticWalks(bp.Faces[item].View(bp.Xform).Profile)
+				walks = analyticWalks(ctx, bp.Faces[item].View(bp.Xform).Profile)
 			}
 		}
 		return bp.extentWith(ctx, item, axis, work, walks)
@@ -123,20 +125,33 @@ func (bp Payload) extentReader() brepgeom.ExtentReader {
 }
 
 // analyticWalks resolves a profile of lines, arcs and circles, which charge no
-// free-form work. It answers nil for any other profile, for one whose walks do
-// not resolve, and for one whose record cannot be compared with itself.
-func analyticWalks(profile momentinput.Profile) *momentinput.ProfileWalks {
-	for _, loop := range append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...) {
-		for _, seg := range loop.Segments {
+// free-form work, polling ctx before each segment as the reading does. It
+// answers nil where the reading must resolve the profile itself: for any other
+// profile, for one whose walks do not resolve or whose record cannot be
+// compared with itself, and once ctx is cancelled, which the reading reports.
+func analyticWalks(ctx context.Context, profile momentinput.Profile) *momentinput.ProfileWalks {
+	loops := append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...)
+	resolved := make([][]survey2d.SegmentWalk, len(loops))
+	for li, loop := range loops {
+		resolved[li] = make([]survey2d.SegmentWalk, len(loop.Segments))
+		for si, seg := range loop.Segments {
 			switch seg.(type) {
 			case sectionrecord.LineSeg, sectionrecord.ArcSeg, sectionrecord.CircleSeg:
 			default:
 				return nil
 			}
+			if ctx.Err() != nil {
+				return nil
+			}
+			w, err := boundarywalk.WalkOf(seg, nil)
+			if err != nil {
+				return nil
+			}
+			resolved[li][si] = w
 		}
 	}
-	walks, err := momentinput.ResolveProfileWalks(profile, nil)
-	if err != nil || !walks.Matches(profile) {
+	walks := &momentinput.ProfileWalks{Profile: profile, Outer: resolved[0], Holes: resolved[1:]}
+	if !walks.Matches(profile) {
 		return nil
 	}
 	return walks
