@@ -177,34 +177,9 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 			}
 		}
 		if b.Kind == breprecord.BandFillet {
-			rings := tessellation.FilletRingCount(b.Setback.AxialUpper(), chord)
-			fr, err := breprecord.FilletLoopOf(budget, b.Orig, b.Setback.Dc, b.Setback.DcDelta, f.Role, work)
-			if err != nil {
-				return nil, nil, err
-			}
-			bc.curved = make([]bool, len(fr.Walks))
-			rIv, err := filletband.RadiusInterval(b.Setback.Dc, b.Setback.DcDelta)
-			if err != nil {
-				return nil, nil, err
-			}
-			bc.near = fr.Loop.LocalReach(rIv)
-			for k, class := range fr.Loop.Corners {
-				if class != filletband.CurvedMiter {
-					continue
-				}
-				bc.curved[k] = true
-				prev := fr.Walks[(k+len(fr.Walks)-1)%len(fr.Walks)]
-				length, ok := filletband.CurvedMiterLength(prev, fr.Walks[k], b.Setback.AxialUpper())
-				if !ok {
-					return nil, nil, fmt.Errorf(`%w: fillet band %d's curved miter has no length enclosure`, decaderr.ErrUnsupported, bi)
-				}
-				needed := math.Ceil(2 * proofbound.RatFloatUp(length.Hi) / chord)
-				if proofbound.IsNonFinite(needed) || needed > 4096 {
-					return nil, nil, fmt.Errorf(`%w: fillet band %d's curved miter exceeds the mesh ring budget`, decaderr.ErrUnsupported, bi)
-				}
-				rings = max(rings, int(needed))
-			}
-			bc.fillet = &brepfilletmesh.Rings{Count: rings}
+			across := full[bi].across
+			bc.curved, bc.near = across.curved, across.near
+			bc.fillet = &brepfilletmesh.Rings{Count: across.rings}
 		}
 		bands[bi] = bc
 	}
@@ -390,6 +365,52 @@ func shareWall(imposed map[int]tessellation.ChordSamples[*topo.Face], networkWal
 type fullBand struct {
 	lm      capblend.LoopMesh
 	sideUse []int
+	across  filletAcross
+}
+
+// filletAcross is what a whole-loop fillet band settles before its loop is chorded: how many strips run across the edge, which
+// corners are curved miters, and the loop's own reach. It is zero for a chamfer.
+type filletAcross struct {
+	rings  int
+	curved []bool
+	near   []float64
+}
+
+// filletAcrossOf reads band bi's filletAcross for one chord. A curved miter asks for more strips where it is long.
+func filletAcrossOf(budget *proofbound.WorkBudget, work *freeform.FreeformWork, bi int, b breprecord.LoopBand, role string, chord float64) (filletAcross, error) {
+	if b.Kind != breprecord.BandFillet {
+		return filletAcross{}, nil
+	}
+	fr, err := breprecord.FilletLoopOf(budget, b.Orig, b.Setback.Dc, b.Setback.DcDelta, role, work)
+	if err != nil {
+		return filletAcross{}, err
+	}
+	rIv, err := filletband.RadiusInterval(b.Setback.Dc, b.Setback.DcDelta)
+	if err != nil {
+		return filletAcross{}, err
+	}
+	out := filletAcross{
+		rings:  tessellation.FilletRingCount(b.Setback.AxialUpper(), chord),
+		curved: make([]bool, len(fr.Walks)),
+		near:   fr.Loop.LocalReach(rIv),
+	}
+	for k, class := range fr.Loop.Corners {
+		if class != filletband.CurvedMiter {
+			continue
+		}
+		out.curved[k] = true
+		prev := fr.Walks[(k+len(fr.Walks)-1)%len(fr.Walks)]
+		length, ok := filletband.CurvedMiterLength(prev, fr.Walks[k], b.Setback.AxialUpper())
+		if !ok {
+			return filletAcross{}, fmt.Errorf(`%w: fillet band %d's curved miter has no length enclosure`, decaderr.ErrUnsupported, bi)
+		}
+		needed := math.Ceil(2 * proofbound.RatFloatUp(length.Hi) / chord)
+		if proofbound.IsNonFinite(needed) || needed > 4096 {
+			return filletAcross{}, fmt.Errorf(`%w: fillet band %d's curved miter exceeds the mesh ring budget`, decaderr.ErrUnsupported, bi)
+		}
+		out.rings = max(out.rings, int(needed))
+	}
+	return out, nil
 }
 
 // chordFullBands chords the record's whole-loop bands, by their index. Two of them may reach one wall, as a pocket's mouth
@@ -405,11 +426,15 @@ func chordFullBands(ctx context.Context, budget *proofbound.WorkBudget, work *fr
 			continue
 		}
 		f := bp.Faces[b.Face]
-		lm, err := chordFullBand(ctx, budget, work, bp, b, b.TessView(f, bp.Xform), chord, nil)
+		across, err := filletAcrossOf(budget, work, bi, b, f.Role, chord)
 		if err != nil {
 			return nil, err
 		}
-		band := fullBand{lm: lm, sideUse: make([]int, len(lm.Walks))}
+		lm, err := chordFullBand(ctx, budget, work, bp, b, b.TessView(f, bp.Xform), chord, across.rings, nil)
+		if err != nil {
+			return nil, err
+		}
+		band := fullBand{lm: lm, sideUse: make([]int, len(lm.Walks)), across: across}
 		sideZ, _ := b.SideLevel(f)
 		for i, w := range lm.Walks {
 			key, _ := brepgeom.CurveKey(btopo.Embeds[b.Face], w.SegmentWalk, sideZ)
@@ -439,7 +464,7 @@ func chordFullBands(ctx context.Context, budget *proofbound.WorkBudget, work *fr
 			continue
 		}
 		var err error
-		if band.lm, err = chordFullBand(ctx, budget, work, bp, b, b.TessView(bp.Faces[b.Face], bp.Xform), chord, least); err != nil {
+		if band.lm, err = chordFullBand(ctx, budget, work, bp, b, b.TessView(bp.Faces[b.Face], bp.Xform), chord, band.across.rings, least); err != nil {
 			return nil, err
 		}
 		full[bi] = band
@@ -447,17 +472,44 @@ func chordFullBands(ctx context.Context, budget *proofbound.WorkBudget, work *fr
 	return full, nil
 }
 
-// chordFullBand shares the patch's chord budget between the contour and the
-// meridian when the band does not share stations with another band.
-func chordFullBand(ctx context.Context, budget *proofbound.WorkBudget, work *freeform.FreeformWork, bp breprecord.Payload, b breprecord.LoopBand, cbp capblend.Payload, chord float64, least []int) (capblend.LoopMesh, error) {
-	if b.Kind == breprecord.BandFillet && len(bp.LoopBands) == 1 && bp.PocketShell == nil && bp.BossShell == nil {
-		// FilletRingCount targets half the chord for meridian sagitta.
-		// If the contour cannot take the other half within its station limit,
-		// keep the original sampling and its measured departure.
-		lm, err := capblend.ChordLoopAtLeast(ctx, budget, cbp, 0, b.Orig, chord/2, least, work)
-		if !errors.Is(err, freeform.ErrTooManyChords) {
-			return lm, err
+// chordFullBand chords one whole-loop band. A fillet's patch strays across the edge and along the loop, so where the whole
+// chord along the loop would add up to more than the chord, the loop gets what the strips across the edge leave of it. A band
+// that fits as it is keeps its samples. So does one that would pass the station limit, and one on a record with a band of
+// another kind, which chooses its counts alone and may share a wall with this one.
+func chordFullBand(ctx context.Context, budget *proofbound.WorkBudget, work *freeform.FreeformWork, bp breprecord.Payload, b breprecord.LoopBand, cbp capblend.Payload, chord float64, rings int, least []int) (capblend.LoopMesh, error) {
+	lm, err := capblend.ChordLoopAtLeast(ctx, budget, cbp, 0, b.Orig, chord, least, work)
+	if err != nil || b.Kind != breprecord.BandFillet || !onlyWholeLoops(bp) {
+		return lm, err
+	}
+	rest := math.Nextafter(chord-brepfilletmesh.MeridianSagitta(b.Setback.AxialUpper(), rings), math.Inf(-1))
+	if !(rest > 0) || loopSagitta(&lm) <= rest {
+		return lm, nil
+	}
+	finer, err := capblend.ChordLoopAtLeast(ctx, budget, cbp, 0, b.Orig, rest, least, work)
+	if errors.Is(err, freeform.ErrTooManyChords) {
+		return lm, nil
+	}
+	return finer, err
+}
+
+// loopSagitta is the largest sagitta a fillet patch of the loop is charged along the loop.
+func loopSagitta(lm *capblend.LoopMesh) float64 {
+	most := 0.0
+	for i, w := range lm.Walks {
+		if w.IsCircular() {
+			most = max(most, lm.SideSag[i], lm.CapSag[i])
+		}
+		if lm.Joins != nil && lm.Joins[i].Arc {
+			most = max(most, lm.ArcSag[i])
 		}
 	}
-	return capblend.ChordLoopAtLeast(ctx, budget, cbp, 0, b.Orig, chord, least, work)
+	return most
+}
+
+// onlyWholeLoops reports that every band of the record is a whole-loop band, so that chordFullBands settles every count two
+// of them share.
+func onlyWholeLoops(bp breprecord.Payload) bool {
+	return bp.PocketShell == nil && bp.BossShell == nil &&
+		!slices.ContainsFunc(bp.LoopBands, func(b breprecord.LoopBand) bool { return b.Selected != nil || b.Walks != nil }) &&
+		!slices.ContainsFunc(bp.Junctions, func(j breprecord.BandJunction) bool { return j.Kind == breprecord.JunctionTerminal })
 }

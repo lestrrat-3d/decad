@@ -25,13 +25,16 @@ type throughStop[T any] struct {
 type ThroughStops[T any] struct {
 	origin, dir  r3.Vec
 	travel, base float64
+	square       bool
 	exactBase    *big.Rat
 	stops        []throughStop[T]
 }
 
 // NewThroughStops starts a body-relative stop reading in the travel direction.
-func NewThroughStops[T any](origin, dir r3.Vec, travel float64) *ThroughStops[T] {
-	s := &ThroughStops[T]{origin: origin, dir: dir, travel: travel, base: origin.Dot(dir)}
+// square states that coordinates along dir order points as their sweep levels
+// do (squareSweepAxis).
+func NewThroughStops[T any](origin, dir r3.Vec, travel float64, square bool) *ThroughStops[T] {
+	s := &ThroughStops[T]{origin: origin, dir: dir, travel: travel, base: origin.Dot(dir), square: square}
 	if !proofbound.IsNonFinite(s.base) {
 		s.exactBase = ratDot(ratVec(origin), ratVec(dir))
 	}
@@ -73,9 +76,12 @@ func (s *ThroughStops[T]) Add(hi, bound, axial float64, ref T, denoted *big.Rat)
 // Finish publishes the held farthest stop, a bound covering every competing
 // far-end interval, dependencies ordered nearest far side first, and the
 // level the stop denotes. That level is the farthest body's denoted far side,
-// and only when every other body's far-end interval ends at or below the
-// farthest one's lower end, so no other body can be the true farthest. It is
-// nil otherwise.
+// and only when no other body can be the true farthest: its own denoted level
+// lies no farther, or, on a square sweep axis, its far-end interval ends at or
+// below the farthest one's lower end. It is nil otherwise.
+//
+// A held far side counts unit lengths along dir, a sweep level counts lengths
+// of dir. The bound covers the difference that dir's rounding makes.
 func (s *ThroughStops[T]) Finish() (float64, float64, []T, *big.Rat, error) {
 	if len(s.stops) == 0 {
 		return 0, 0, nil, nil, fmt.Errorf(`%w: a through-all sweep found no live body in its path`, decaderr.ErrDegenerate)
@@ -93,7 +99,7 @@ func (s *ThroughStops[T]) Finish() (float64, float64, []T, *big.Rat, error) {
 	denoted := last.denoted
 	for _, other := range s.stops[:len(s.stops)-1] {
 		upper := new(big.Rat).Add(proofarith.FloatRat(other.hi), proofarith.FloatRat(other.delta))
-		if upper.Cmp(lower) > 0 {
+		if !s.noFarther(other, last) && (!s.square || upper.Cmp(lower) > 0) {
 			denoted = nil
 		}
 		if excess := upper.Sub(upper, hi); excess.Cmp(reach) > 0 {
@@ -103,6 +109,13 @@ func (s *ThroughStops[T]) Finish() (float64, float64, []T, *big.Rat, error) {
 	stop := s.travel * (last.hi - s.base)
 	round := throughStopRound(s.origin, s.dir, last.hi, s.travel, stop)
 	delta := proofbound.AbsSumUpper(round, proofbound.RatFloatUp(reach))
+	if scale := s.scaleError(proofbound.AbsSumUpper(stop, delta)); scale != 0 {
+		delta = proofbound.AbsSumUpper(delta, scale)
+	}
+	if denoted != nil {
+		// The stop is the denoted level, so its distance from the held one is covered too.
+		delta = max(delta, proofarith.RationalFloatError(denoted, stop))
+	}
 	if proofbound.IsNonFinite(stop) || proofbound.IsNonFinite(delta) {
 		return 0, 0, nil, nil, fmt.Errorf("%w: through-all level or bound is not finite", decaderr.ErrUnsupported)
 	}
@@ -110,4 +123,29 @@ func (s *ThroughStops[T]) Finish() (float64, float64, []T, *big.Rat, error) {
 		denoted = new(big.Rat).Set(denoted)
 	}
 	return stop, delta, refs, denoted, nil
+}
+
+// noFarther reports that a's denoted level lies no farther along travel than b's.
+func (s *ThroughStops[T]) noFarther(a, b throughStop[T]) bool {
+	if a.denoted == nil || b.denoted == nil {
+		return false
+	}
+	order := a.denoted.Cmp(b.denoted)
+	return order == 0 || (order < 0) == (s.travel > 0)
+}
+
+// scaleError bounds how far a level of at most reach moves when unit lengths
+// along dir are read as multiples of dir: reach*|1/(dir.dir) - 1|, rounded up.
+func (s *ThroughStops[T]) scaleError(reach float64) float64 {
+	d := ratVec(s.dir)
+	at := proofarith.FloatRat(reach)
+	if at == nil || d[0] == nil || d[1] == nil || d[2] == nil {
+		return math.Inf(1)
+	}
+	square := ratDot(d, d)
+	if square.Sign() == 0 {
+		return math.Inf(1)
+	}
+	off := new(big.Rat).Sub(square.Inv(square), big.NewRat(1, 1))
+	return proofbound.RatFloatUp(off.Abs(off.Mul(off, at)))
 }

@@ -53,17 +53,13 @@ type denotedCaps interface {
 // farCapDenotation is the exact sweep-frame level of a stop body's far cap
 // along travel, or nil when the body states no such cap or the cap records no
 // denoted level. Both caps must be exact level sets of the sweep frame
-// (PlaneStop), so the body's material ends at the far one, and the sweep
-// normal must be exactly a unit vector, so a far coordinate along the normal
-// is that level. The far cap is the one whose held level lies strictly
-// farther along travel.
+// (PlaneStop), so the body's material ends at the far one. The level counts
+// held sweep normals from the sketch plane, as the sweep itself does, so the
+// normal's own rounding does not enter it. The far cap is the one whose held
+// level lies strictly farther along travel.
 func farCapDenotation(b *topo.Body, sweep r3.Frame, travel float64) *big.Rat {
 	dc, ok := b.Payload.(denotedCaps)
 	if !ok {
-		return nil
-	}
-	n := ratVec(sweep.N())
-	if n[0] == nil || n[1] == nil || n[2] == nil || ratDot(n, n).Cmp(big.NewRat(1, 1)) != 0 {
 		return nil
 	}
 	frame, xform, z0, z1, d0, d1 := dc.DenotedCapLevels()
@@ -94,13 +90,20 @@ func farCapDenotation(b *topo.Body, sweep r3.Frame, travel float64) *big.Rat {
 // dualSweepAxis checks that dotting the held basis with N extracts the local
 // sweep coordinate exactly. Even a small scale error grows with stop distance.
 func dualSweepAxis(frame r3.Frame) bool {
+	n := ratVec(frame.N())
+	return squareSweepAxis(frame) && ratDot(n, n).Cmp(big.NewRat(1, 1)) == 0
+}
+
+// squareSweepAxis checks that N is exactly perpendicular to U and V. A
+// coordinate along N then orders points as their sweep levels do.
+func squareSweepAxis(frame r3.Frame) bool {
 	u, v, n := ratVec(frame.U()), ratVec(frame.V()), ratVec(frame.N())
 	for i := range n {
 		if u[i] == nil || v[i] == nil || n[i] == nil {
 			return false
 		}
 	}
-	return ratDot(n, u).Sign() == 0 && ratDot(n, v).Sign() == 0 && ratDot(n, n).Cmp(big.NewRat(1, 1)) == 0
+	return ratDot(n, u).Sign() == 0 && ratDot(n, v).Sign() == 0
 }
 
 // ThroughAll resolves a through-all stop over the live bodies: the sweep runs
@@ -112,7 +115,7 @@ func dualSweepAxis(frame r3.Frame) bool {
 // No body in the path is ErrDegenerate.
 func ThroughAll(frame r3.Frame, travel float64, live []*topo.Body) (float64, float64, []provenance.Producer, *big.Rat, error) {
 	dir := frame.N().Scale(travel)
-	stops := NewThroughStops[provenance.Producer](frame.Origin(), dir, travel)
+	stops := NewThroughStops[provenance.Producer](frame.Origin(), dir, travel, squareSweepAxis(frame))
 	axisChecked := false
 	for _, b := range live {
 		// A sheet encloses no material to stop a sweep.

@@ -118,6 +118,12 @@ func (m *Mesh) Bound() units.Value {
 // ([ErrNegativeMagnitude]); a zero tolerance asks for a chord that is the
 // curve and is [ErrDegenerate].
 //
+// A [Fillet] that rounds only part of an edge loop, and a rounded [Shell],
+// may deviate by up to about 1.5 times tol on the rounded faces, and a seam
+// between two curved rounded faces may add a little more. [Mesh.Bound] always
+// covers the deviation the mesh really has, so compare it with tol where the
+// limit matters.
+//
 // Planar faces triangulate exactly. Circular and free-form boundaries are
 // chorded at parameter samples chosen once per boundary curve and shared by
 // every face that meets it — a cap and the cylinder wall use the same chording
