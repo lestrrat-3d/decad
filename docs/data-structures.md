@@ -511,9 +511,10 @@ at any tolerance, so it exports, but `Mesh.Bound`, `Body.Bounds`, `Vertex.Positi
 a bound larger than the whole body. `Body.Volume` keeps its own bound after a Boolean.
 
 An edge can also run along a face of the other body from end to end, as at a flush cap or on a cone both bodies share. The
-corner at its end has no proven place, so `Vertex.Position` states a bound larger than the whole body there. The surfaces
-still lie close together, and `Mesh.Bound`, `Body.Bounds` and the area readings state how close. The first of these readings,
-or the first `Verify`, computes that and keeps it. Only `Verify` can be cancelled, so call it first on a large body.
+corner at its end has no proven place, so `Vertex.Position` states how far the edges found there reach, or a bound larger
+than the whole body where none is found and after a placement, a scale or another Boolean. The surfaces still lie close
+together, and `Mesh.Bound`, `Body.Bounds` and the area readings state how close. The first of these readings, or the
+first `Verify`, computes that and keeps it. Only `Verify` can be cancelled, so call it first on a large body.
 
 ## Reports
 
