@@ -7318,24 +7318,26 @@ band whose patches are all straight walks between line–line miters, on a
 record with no displacement, publishes `Bound ≤ tol`
 (`TestBrepLoopFilletTessellateWithinTolerance` asserts it with 5 and 14 rings
 at `tol` 0.1 and 0.01 on the box's top loop at `r = 3`). There
-`s_φ = r·(1 − cos(Δφ/2))` is 0.037 mm at 5 rings and 0.0047 mm at 14. `capblend.ChordLoop`
-spends the whole chord budget on the in-plane walk count `n(w)`, so `s_ring`
-on a circular walk, and the connector arc's sagitta at a reflex corner,
-reach up to `tol`, and such a patch can read up to about `1.5·tol`. By the same
-formulas, at `tol
-= 0.01` the round boss's root loop filleted at `r = 1` has `s_φ` 0.0048 +
-`s_ring` 0.0098 = 0.0146 mm, the pocket mouth and the L prism's top loop at
-`r = 1.5` have `s_φ` 0.0046 + connector sagitta 0.0094 = 0.0141 mm, and the
-rounded plate's top loop at `r = 2` has `s_φ` 0.0043 + `s_ring` 0.0093 =
-0.0135 mm. At `tol = 0.1` only the round boss root exceeds `tol`, at 0.034 +
-0.091 = 0.126 mm.
+`s_φ = r·(1 − cos(Δφ/2))` is 0.037 mm at 5 rings and 0.0047 mm at 14. On a
+record whose bands are all whole loops, `brepbandmesh.chordFullBand` first
+chords the loop at the whole budget. Where `s_ring` on a circular walk, or the
+connector arc's sagitta at a reflex corner, then adds up with `s_φ` to more
+than `tol`, it chords the loop again with the budget `tol − s_φ`, so a patch
+without a seam gap or a cell twist stays within `tol`. A band that already
+fits keeps its samples. A pole cell is a single triangle and charges 0
+(`cellCharge`), so this holds on an LF9 sphere too, such as a corner of a box
+with every edge rounded (`TestRoundedBoxMeshKeepsTolerance`). Where the finer
+count passes the limit of stations, the walk keeps the whole budget.
+
+On a record with a partial band, a loop-network band or a shell band, a walk's
+count spends the whole budget, because a wall two bands share must get one
+count and those bands choose theirs by themselves. `s_ring` then reaches up to
+`tol`, and a patch can read up to about `1.5·tol`.
 
 An LF9 sphere patch on a partial or loop-network band publishes `s_φ` plus its
 side arc's sagitta, so it can read up to about `1.5·tol`; the plan-corner
 box's top chain (line, plan arc, line) filleted at `r = 5` publishes
-`65π²/4608` ≈ 0.139 mm at `tol = 0.1`. A full band's LF9 sphere, such as
-a corner of a box with every edge rounded, publishes the same sum: its pole
-cells are single triangles and charge 0 there too (`cellCharge`).
+`65π²/4608` ≈ 0.139 mm at `tol = 0.1`.
 
 ### 8. Reference fixtures
 
