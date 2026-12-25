@@ -27,6 +27,8 @@ import (
 type Tool struct {
 	Prism   prismrecord.Payload
 	Origins []provenance.Ref
+	// Faces are the origins of all the tool's faces, by role.
+	Faces   map[string][]provenance.Ref
 	Surface surfacegeom.Cylinder
 	Normal  *topo.NormalRef
 }
@@ -64,19 +66,13 @@ func Of(target, tool *topo.Body) (Payload, bool) {
 	if wall == nil || len(wall.Origins) == 0 {
 		return Payload{}, false
 	}
-	next := Tool{Prism: tp, Origins: wall.Origins, Surface: wall.Surface.(surfacegeom.Cylinder), Normal: wall.NormalRecord}
+	next := Tool{Prism: tp, Origins: wall.Origins, Faces: originsOf(tool), Surface: wall.Surface.(surfacegeom.Cylinder), Normal: wall.NormalRecord}
 	var p Payload
 	switch held := target.Payload.(type) {
 	case Payload:
 		p = Payload{Shaft: held.Shaft, Tools: append(append([]Tool(nil), held.Tools...), next), Origins: held.Origins, proven: held.proven}
 	case prismrecord.Payload:
-		p = Payload{Shaft: held, Tools: []Tool{next}, Origins: map[string][]provenance.Ref{}}
-		for _, f := range topobuild.Faces(target) {
-			// A copied shaft's faces name the producer they were copied from.
-			if len(f.Origins) != 0 {
-				p.Origins[f.Origins[0].Role] = f.Origins
-			}
-		}
+		p = Payload{Shaft: held, Tools: []Tool{next}, Origins: originsOf(target)}
 	default:
 		return Payload{}, false
 	}
@@ -84,6 +80,18 @@ func Of(target, tool *topo.Body) (Payload, bool) {
 		return Payload{}, false
 	}
 	return p, true
+}
+
+// originsOf lists the origins of b's faces by role. A copied body's faces name
+// the producer they were copied from.
+func originsOf(b *topo.Body) map[string][]provenance.Ref {
+	out := map[string][]provenance.Ref{}
+	for _, f := range topobuild.Faces(b) {
+		if len(f.Origins) != 0 {
+			out[f.Origins[0].Role] = f.Origins
+		}
+	}
+	return out
 }
 
 // Transform returns the shaft's accumulated placement.
@@ -242,45 +250,14 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	if err != nil {
 		return nil, err
 	}
-	body, err := prismrecord.Build(ctx, env, p.Shaft, freeform.NewFreeformWork())
+	body, wall, err := operand(ctx, env, p.Shaft, p.Origins)
 	if err != nil {
 		return nil, err
 	}
-	var wall *topo.Face
-	for _, f := range topobuild.Faces(body) {
-		if _, round := f.Surface.(surfacegeom.Cylinder); round {
-			wall = f
-		}
-	}
-	if wall == nil || len(body.Lumps) != 1 || len(body.Lumps[0].Shells) != 1 {
-		return nil, errMiss
-	}
-	// The shaft's faces are the ones it had before its first bore.
-	for _, f := range topobuild.Faces(body) {
-		for _, o := range f.Origins {
-			if kept, ok := p.Origins[o.Role]; ok && o.Producer == env.Ref {
-				f.Origins = kept
-				break
-			}
-		}
-	}
 	shell := body.Lumps[0].Shells[0]
 	shaftSurface := wall.Surface.(surfacegeom.Cylinder)
-	cu, cv, _, _ := circle(p.Shaft)
-	defect, off, _ := lift(p.Shaft, cu, cv)
-	// What a point read through the shaft's held frame is charged: the held
-	// centre's own distance from the denoted one, and the frame's defect and
-	// rounding over the size of the shaft.
-	scale := intervaljet.Up(off + (frameSlack+4*defect)*(radius.Hi+(p.Shaft.Z1-p.Shaft.Z0)+shaft.Origin.Len()))
-	// A stored value stands for its whole interval: the bound is the farther end.
-	state := func(x iv) (float64, float64) {
-		m := mid(x)
-		return m, intervaljet.Up(max(m-x.Lo, x.Hi-m))
-	}
+	scale := charge(p.Shaft, shaft, radius)
 
-	read := func(m measurement.Measurement) iv {
-		return iv{Lo: intervaljet.Down(m.Value.Base() - m.Bound.Base()), Hi: intervaljet.Up(m.Value.Base() + m.Bound.Base())}
-	}
 	volume, area := read(body.Volume), read(body.Area)
 	wallArea := iv{Lo: intervaljet.Down(wall.Area - wall.AreaBound), Hi: intervaljet.Up(wall.Area + wall.AreaBound)}
 	// The first moment of the body about the shaft's origin, in its coordinates.
@@ -312,60 +289,125 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 			Origins:  tool.Origins,
 			Body:     body,
 		})
-		gap, ok := crossingGap(radius, cut)
-		if !ok {
-			return nil, errMiss
-		}
-		departure := intervaljet.Up(scale + gap)
 		for _, far := range [2]bool{false, true} {
-			// The mouth's one vertex is its point at x = r: there y = 0 and
-			// s = ±sqrt(R² − (e + r)²)/Sin, positive at the mouth the axis
-			// leaves by.
-			root, ok := radius.Sq().Sub(cut.Offset.Add(cut.Radius).Sq()).Sqrt()
+			// A hole's mouth is concave by the walked boundary, as a hole's rim is.
+			edge, ok := mouthEdge(env.Alloc, shaft, scale, radius, cut, far, false, shaftSurface, tool.Surface, wall, face)
 			if !ok {
 				return nil, errMiss
 			}
-			along, _ := root.Div(cut.Sin)
-			if !far {
-				along = along.Neg()
-			}
-			var at [3]iv
-			for k := range at {
-				at[k] = cut.Foot[k].Add(cut.Radius.Mul(cut.Normal[k])).Add(along.Mul(cut.Axis[k]))
-			}
-			held, bound := shaft.world(at, scale)
-			v := topobuild.NewVertex(env.Alloc, topo.Vertex{Position: held, Bound: units.Millimeters(bound)})
-			edge := topobuild.NewEdge(env.Alloc, topo.Edge{
-				// A hole's mouth is concave by the walked boundary, as a hole's rim is.
-				Convex:          false,
-				LengthUnbounded: true,
-				Curve:           surfacegeom.CylinderCrossing3{Shaft: shaftSurface, Bore: tool.Surface, Far: far, Bound: units.Millimeters(departure)},
-				Start:           v, End: v,
-				Faces: []*topo.Face{wall, face},
-			})
 			wall.Loops = append(wall.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{CoEdges: []topo.CoEdge{{Edge: edge, Forward: !far}}}))
 			face.Loops = append(face.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{Outer: far, CoEdges: []topo.CoEdge{{Edge: edge, Forward: far}}}))
 		}
 		shell.Faces = append(shell.Faces, face)
 	}
-	if !(volume.Lo > 0) {
+	if !publish(body, shaft, scale, volume, area, moment) {
 		return nil, errMiss
+	}
+	wall.Area, wall.AreaBound = state(wallArea)
+	p.proven = cuts
+	body.Payload = p
+	return body, nil
+}
+
+// operand builds the round prism pp and returns its wall. Its faces keep the
+// origins that kept has for their roles.
+func operand(ctx context.Context, env topo.Env, pp prismrecord.Payload, kept map[string][]provenance.Ref) (*topo.Body, *topo.Face, error) {
+	body, err := prismrecord.Build(ctx, env, pp, freeform.NewFreeformWork())
+	if err != nil {
+		return nil, nil, err
+	}
+	var wall *topo.Face
+	for _, f := range topobuild.Faces(body) {
+		if _, round := f.Surface.(surfacegeom.Cylinder); round {
+			wall = f
+		}
+		for _, o := range f.Origins {
+			if was, ok := kept[o.Role]; ok && o.Producer == env.Ref {
+				f.Origins = was
+				break
+			}
+		}
+	}
+	if wall == nil || len(body.Lumps) != 1 || len(body.Lumps[0].Shells) != 1 {
+		return nil, nil, errMiss
+	}
+	return body, wall, nil
+}
+
+// charge is what a point read through the held frame of the shaft pp is charged:
+// the held centre's own distance from the denoted one, and the frame's defect and
+// rounding over the size of the shaft.
+func charge(pp prismrecord.Payload, frame axes, radius iv) float64 {
+	cu, cv, _, _ := circle(pp)
+	defect, off, _ := lift(pp, cu, cv)
+	return intervaljet.Up(off + (frameSlack+4*defect)*(radius.Hi+(pp.Z1-pp.Z0)+frame.Origin.Len()))
+}
+
+// mouthEdge is the closed edge of one mouth between a face of the shaft's wall
+// and one of the bore's. scale is the frame's charge.
+func mouthEdge(alloc topo.Alloc, frame axes, scale float64, radius iv, cut Cut, far, convex bool,
+	shaft, bore surfacegeom.Cylinder, wall, face *topo.Face) (*topo.Edge, bool) {
+	// The mouth's one vertex is its point at x = r: there y = 0 and
+	// s = ±sqrt(R² − (e + r)²)/Sin, positive at the mouth the axis leaves by.
+	root, ok := radius.Sq().Sub(cut.Offset.Add(cut.Radius).Sq()).Sqrt()
+	if !ok {
+		return nil, false
+	}
+	along, _ := root.Div(cut.Sin)
+	if !far {
+		along = along.Neg()
+	}
+	var at [3]iv
+	for k := range at {
+		at[k] = cut.Foot[k].Add(cut.Radius.Mul(cut.Normal[k])).Add(along.Mul(cut.Axis[k]))
+	}
+	held, bound := frame.world(at, scale)
+	v := topobuild.NewVertex(alloc, topo.Vertex{Position: held, Bound: units.Millimeters(bound)})
+	gap, ok := crossingGap(radius, cut)
+	if !ok {
+		return nil, false
+	}
+	departure := intervaljet.Up(scale + gap)
+	return topobuild.NewEdge(alloc, topo.Edge{
+		Convex:          convex,
+		LengthUnbounded: true,
+		Curve:           surfacegeom.CylinderCrossing3{Shaft: shaft, Bore: bore, Far: far, Bound: units.Millimeters(departure)},
+		Start:           v, End: v,
+		Faces: []*topo.Face{wall, face},
+	}), true
+}
+
+// publish states body's volume, area and centroid. moment is its first moment
+// about the frame's origin, and scale the frame's charge. ok is false where the
+// volume is not proven positive.
+func publish(body *topo.Body, frame axes, scale float64, volume, area iv, moment [3]iv) bool {
+	if !(volume.Lo > 0) {
+		return false
 	}
 	v, vb := state(volume)
 	body.Volume = measurement.Measurement{Value: units.CubicMillimeters(v), Exactness: measurement.ExactnessOf(vb), Bound: units.CubicMillimeters(vb)}
 	a, ab := state(area)
 	body.Area = measurement.Measurement{Value: units.SquareMillimeters(a), Exactness: measurement.ExactnessOf(ab), Bound: units.SquareMillimeters(ab)}
-	wall.Area, wall.AreaBound = state(wallArea)
 	var at [3]iv
 	for k := range at {
 		at[k], _ = moment[k].Div(volume)
 	}
-	held, bound := shaft.world(at, scale)
+	held, bound := frame.world(at, scale)
 	body.Centroid = measurement.VecMeasurement{Value: held, Exactness: measurement.ExactnessOf(bound), Bound: units.Millimeters(bound)}
-	body.VolumeLineage = nil // the lineage of the whole shaft does not state this volume
-	p.proven = cuts
-	body.Payload = p
-	return body, nil
+	body.VolumeLineage = nil // the lineage of the whole operand does not state this volume
+	return true
+}
+
+// state is x as a stored value, which stands for the whole interval: the bound is
+// the farther end.
+func state(x iv) (float64, float64) {
+	m := mid(x)
+	return m, intervaljet.Up(max(m-x.Lo, x.Hi-m))
+}
+
+// read encloses what m states.
+func read(m measurement.Measurement) iv {
+	return iv{Lo: intervaljet.Down(m.Value.Base() - m.Bound.Base()), Hi: intervaljet.Up(m.Value.Base() + m.Bound.Base())}
 }
 
 // mid is the middle of x.
