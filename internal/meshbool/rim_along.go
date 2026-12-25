@@ -297,8 +297,7 @@ func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (
 							q.place, q.ok = readPlace(pair, placeKey{side, [3]int{e.facets[0], e.facets[1], q.facet}}, e.verts, p.At)
 						}
 						l := q.place
-						if !q.ok || segSegDistanceExceeds([2]r3.Vec{l.a, l.b}, [2]r3.Vec{from[i].a, from[i].b},
-							proofbound.AbsSumUpper(l.radius, from[i].radius)) {
+						if !q.ok || l.apart(from[i]) {
 							continue
 						}
 						seen[key] = struct{}{}
@@ -313,6 +312,18 @@ func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (
 		}
 	}
 	return found, true
+}
+
+// apart reports that l and o lie farther apart than their radii reach. The gap of their boxes, less its rounding, mostly
+// answers.
+func (l meetPlace) apart(o meetPlace) bool {
+	reach := proofbound.AbsSumUpper(l.radius, o.radius)
+	for _, x := range [3][4]float64{{l.a.X, l.b.X, o.a.X, o.b.X}, {l.a.Y, l.b.Y, o.a.Y, o.b.Y}, {l.a.Z, l.b.Z, o.a.Z, o.b.Z}} {
+		if gap := max(min(x[0], x[1])-max(x[2], x[3]), min(x[2], x[3])-max(x[0], x[1])); gap*(1-0x1p-50) > reach {
+			return true
+		}
+	}
+	return segSegDistanceExceeds([2]r3.Vec{l.a, l.b}, [2]r3.Vec{o.a, o.b}, reach)
 }
 
 // aroundEdge lists the facets of m whose grown box meets that of the edge verts of other.
@@ -463,9 +474,13 @@ func creaseBound(pair [2]*cornerMesh, ask creaseAsk) float64 {
 // maxCellLength is how many window widths long a segment may be for cellBound to read it before its halves.
 const maxCellLength = 32
 
-// maxCellEdges is how many edges an operation may have for a second, closer reading to use cellBound, which costs the
-// most. The count is that of all edges, for an answer not to depend on which of them a reader asks for.
-const maxCellEdges = 128
+// maxCellEdges is how many edges an operation may have for a closer reading to use cellBound, and segmentBound in more
+// than the first closeParts parts of an edge. Both cost far more than coverBound. The count is that of all edges, for an
+// answer not to depend on which of them a reader asks for.
+const (
+	maxCellEdges = 128
+	closeParts   = 8
+)
 
 // maxCreaseParts bounds how many parts of one crease creaseBound reads.
 const maxCreaseParts = 200
@@ -543,13 +558,15 @@ func (r *creaseReader) near(s [2]r3.Vec, depth int, last bool) float64 {
 	if e <= r.goal {
 		return e
 	}
-	by, thick := segmentBound(r.pair, s, r.around, r.guess, last, r.goal)
-	e = min(e, by)
-	for _, room := range [2]float64{4, 16} {
-		if e <= r.goal || r.many {
-			break
+	if !r.many || r.parts >= maxCreaseParts-closeParts {
+		by, thick := segmentBound(r.pair, s, r.around, r.guess, last, r.goal)
+		e = min(e, by)
+		for _, room := range [2]float64{4, 16} {
+			if e <= r.goal || r.many {
+				break
+			}
+			e = min(e, cellBound(r.pair, s, r.around, room*thick))
 		}
-		e = min(e, cellBound(r.pair, s, r.around, room*thick))
 	}
 	if e > r.goal && !last {
 		return r.halves(s, depth, e)
