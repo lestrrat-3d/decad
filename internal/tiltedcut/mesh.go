@@ -8,7 +8,9 @@ import (
 	"math/big"
 	"slices"
 
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/triangulation"
 	"github.com/lestrrat-3d/r3"
@@ -23,6 +25,9 @@ type Mesh struct {
 	// Move bounds how far rounding moved a vertex off the exact cut of the target's own mesh, in millimetres. A cut point can
 	// slide along an edge that nearly runs along the line much further than a height is rounded.
 	Move float64
+	// AreaSlack bounds how much further the area of the piece, or of one of its faces, may lie from the mesh's than the
+	// target's area does, in square millimetres.
+	AreaSlack float64
 }
 
 // sheet reads world points as (u, v, w) with w along the sweep, right-handed. turned runs w against the world axis.
@@ -56,17 +61,22 @@ type outline struct {
 
 // mesher builds the piece in the plan of the section.
 type mesher struct {
-	at    sheet
-	z     [2]float64
-	a, b  float64 // the plane is w = a·u + b·v + c
-	c     float64
-	lean  float64 // the length of (a, b)
-	round float64 // bounds the rounding of a height and of a crossing's place
-	plan  []triangulation.Point2
-	beta  []float64    // how far the true outline may lie from a plan point's edges
-	level [][2]float64 // the plane's height over each level at a plan point
-	cross []int        // -1 for an outline vertex, else the level whose line the point lies on
-	move  float64      // Mesh.Move
+	at        sheet
+	z         [2]float64
+	a, b      float64 // the plane is w = a·u + b·v + c
+	c         float64
+	lean      float64 // the length of (a, b)
+	round     float64 // bounds the rounding of a height and of a crossing's place
+	plan      []triangulation.Point2
+	beta      []float64    // how far the true outline may lie from a plan point's edges
+	level     [][2]float64 // the plane's height over each level at a plan point
+	sharpened []bool       // for each cut point after the outline's: its bound holds its rounding
+	cross     []int        // -1 for an outline vertex, else the level whose line the point lies on
+	move      float64      // Mesh.Move
+	loose     bool         // a vertex took its rounding from round
+	exact     *[4]*big.Rat // the plane as exact[0]·u + exact[1]·v + exact[2]·w = exact[3]
+	flat      float64      // how far the true edge of a flat wall may lie from the held one
+	strip     float64      // bounds the area between the held outline and the true one under the cut face
 }
 
 // Build cuts the target's held mesh, with bounds at its vertices, by p and keeps the part outside the tool, or inside it. ok is false where the cut is
@@ -120,6 +130,11 @@ func prepare(target *topo.Body, mesh *topo.Mesh, bounds []float64, p Plane, outs
 	}
 	m.a, m.b, m.c = coefficient(c[m.at.u], -1), coefficient(c[m.at.v], -1), coefficient(p.Offset, 1)
 	m.lean = math.Hypot(m.a, m.b)
+	across := new(big.Rat).Set(c[axis])
+	if m.at.turned {
+		across.Neg(across)
+	}
+	m.exact = &[4]*big.Rat{c[m.at.u], c[m.at.v], across, p.Offset}
 	if !(m.lean < maxSlope && m.lean > 1.0/maxSlope) {
 		return fail()
 	}
@@ -147,6 +162,7 @@ func prepare(target *topo.Body, mesh *topo.Mesh, bounds []float64, p Plane, outs
 		case m.z[0]:
 			id[i] = len(m.plan)
 			bases++
+			// A wall's bound holds for its corners on both levels, so this bound covers the twin above too.
 			m.point(u, vv, bounds[i], -1)
 		default:
 			return fail()
@@ -203,6 +219,7 @@ func prepare(target *topo.Body, mesh *topo.Mesh, bounds []float64, p Plane, outs
 			return fail()
 		}
 	}
+	m.flat = proofbound.AbsSumUpper(mesh.CoordBound, m.round)
 	return m, base, top, edges, len(edges) == bases
 }
 
@@ -214,6 +231,53 @@ func (m *mesher) point(u, v, beta float64, cross int) int {
 	m.level = append(m.level, [2]float64{h - m.z[0], h - m.z[1]})
 	m.cross = append(m.cross, cross)
 	return len(m.plan) - 1
+}
+
+// sharp reports whether a plan point's bound is so small that the rounding of a cut there matters beside it.
+func (m *mesher) sharp(beta float64) bool { return m.exact != nil && beta <= 4*m.round }
+
+// over is how far (u, v, w) lies on the plane's upper side, times the length of its normal.
+func (m *mesher) over(q triangulation.Point2, w *big.Rat) *big.Rat {
+	sum := new(big.Rat).Mul(m.exact[0], proofarith.FloatRat(q.U))
+	sum.Add(sum, new(big.Rat).Mul(m.exact[1], proofarith.FloatRat(q.V)))
+	return sum.Sub(sum.Add(sum, new(big.Rat).Mul(m.exact[2], w)), m.exact[3])
+}
+
+// nearest is the float nearest to x, and how far x lies from it, rounded up.
+func nearest(x *big.Rat) (float64, float64) {
+	f, exact := x.Float64()
+	if exact {
+		return f, 0
+	}
+	off := new(big.Rat).Sub(x, proofarith.FloatRat(f))
+	return f, proofbound.RatFloatUp(off.Abs(off))
+}
+
+// cutPoint is the float point nearest to where the plane meets the held edge pq on level i, and how far it lies off.
+func (m *mesher) cutPoint(p, q triangulation.Point2, i int) (triangulation.Point2, float64, bool) {
+	z := proofarith.FloatRat(m.z[i])
+	from, to := m.over(p, z), m.over(q, z)
+	if from.Sign()*to.Sign() >= 0 {
+		return triangulation.Point2{}, 0, false
+	}
+	share := new(big.Rat).Quo(from, new(big.Rat).Sub(from, to))
+	along := func(a, b float64) (float64, float64) {
+		x := new(big.Rat).Sub(proofarith.FloatRat(b), proofarith.FloatRat(a))
+		return nearest(x.Add(x.Mul(x, share), proofarith.FloatRat(a)))
+	}
+	u, du := along(p.U, q.U)
+	v, dv := along(p.V, q.V)
+	return triangulation.Point2{U: u, V: v}, proofbound.AbsSumUpper(du, dv), true
+}
+
+// height is the plane's height at plan point i, and how far rounding moved it, or a negative number where round bounds that.
+func (m *mesher) height(i int) (float64, float64) {
+	q := m.plan[i]
+	if !m.sharp(m.beta[i]) {
+		return m.a*q.U + m.b*q.V + m.c, -1
+	}
+	w := m.over(q, new(big.Rat))
+	return nearest(w.Quo(w.Neg(w), m.exact[2]))
 }
 
 // zone says where a plan piece lies: 0 where the plane is under the base, 1 between the levels, 2 over the top.
@@ -276,12 +340,23 @@ func (m *mesher) clip(edges []outline) (cutPieces, bool) {
 			// Each height is off by at most round, so the edge's parameter t is off by at most round/rise, and the point by
 			// that share of the edge and the rounding of its own coordinates. The factor 2 covers the arithmetic here.
 			slide := 2 * m.round * (1 + run/rise)
-			off := beta*run*m.lean/rise + slide
+			at := triangulation.Point2{U: p.U + t*(q.U-p.U), V: p.V + t*(q.V-p.V)}
+			sharp, charge := false, slide
+			if m.sharp(beta) {
+				if near, miss, ok := m.cutPoint(p, q, i); ok {
+					// The level itself may lie off by beta, which slides the point by beta times run/rise along the edge. The heights
+					// held here exceed 4*round, so rise is right to a quarter, which the factor 2 covers.
+					at, slide, sharp = near, miss, true
+					charge = proofbound.AbsSumUpper(miss, 2*beta*run*m.lean/rise, 2*beta*(1+run/rise))
+				}
+			}
+			off := beta*run*m.lean/rise + charge
 			if !(off < 1e-2*(math.Abs(m.z[1]-m.z[0])+run)) {
 				return out, false
 			}
-			x := m.point(p.U+t*(q.U-p.U), p.V+t*(q.V-p.V), off*(1+1e-9), i)
-			m.move = max(m.move, slide)
+			x := m.point(at.U, at.V, off*(1+1e-9), i)
+			m.move, m.loose = max(m.move, slide), m.loose || !sharp
+			m.sharpened = append(m.sharpened, sharp)
 			m.level[x][i] = 0
 			crossings[i] = append(crossings[i], crossing{at: x, along: (m.a*m.plan[x].V - m.b*m.plan[x].U) / m.lean, up: lq[i] > 0})
 			cuts = append(cuts, x)
@@ -289,6 +364,7 @@ func (m *mesher) clip(edges []outline) (cutPieces, bool) {
 		if len(cuts) > 0 && !m.clear(e, cuts, edges, held) {
 			return out, false
 		}
+		under := false
 		ends := append(append([]int{e.from}, cuts...), e.to)
 		for k := range len(ends) - 1 {
 			// The two ends of a part lie on one side of each line, where one of them may be on it.
@@ -296,11 +372,21 @@ func (m *mesher) clip(edges []outline) (cutPieces, bool) {
 			for i := range l {
 				l[i] = m.level[ends[k]][i] + m.level[ends[k+1]][i]
 			}
-			out.outline = append(out.outline, piece{from: ends[k], to: ends[k+1], wall: e.wall, zone: zoneOf(l)})
+			zone := zoneOf(l)
+			under = under || zone == 1
+			out.outline = append(out.outline, piece{from: ends[k], to: ends[k+1], wall: e.wall, zone: zone})
+		}
+		if under {
+			// The held edge of a flat wall is off by the rounding of its ends alone, although a round wall may share them.
+			if _, ok := e.wall.Surface.(surfacegeom.Plane); ok {
+				beta = min(beta, m.flat)
+			}
+			length := proofbound.AbsSumUpper(math.Hypot(q.U-p.U, q.V-p.V), beta, beta)
+			m.strip = proofbound.AbsSumUpper(m.strip, proofbound.ProductUpper(beta, length))
 		}
 	}
 	for i, list := range crossings {
-		if len(list) == 0 || len(list)%2 != 0 {
+		if len(list)%2 != 0 {
 			return out, false
 		}
 		slices.SortFunc(list, func(x, y crossing) int { return cmp.Compare(x.along, y.along) })
@@ -319,7 +405,8 @@ func (m *mesher) clip(edges []outline) (cutPieces, bool) {
 			out.lines[i] = append(out.lines[i], [2]int{from.at, to.at})
 		}
 	}
-	return out, true
+	// A plane that passes over or under the whole section cuts nothing.
+	return out, slices.ContainsFunc(out.outline, func(p piece) bool { return p.zone == 1 })
 }
 
 // clear reports whether the outline still crosses itself nowhere once e runs through cuts, which rounding moved off it by
@@ -442,6 +529,28 @@ func inside(plan []triangulation.Point2, loop []int, p triangulation.Point2) boo
 	return in
 }
 
+// wallRun is the part of one outline edge under the piece: its plan points in order, a cut of the top between its ends.
+type wallRun struct {
+	at   []int
+	wall *topo.Face
+}
+
+// runs joins the pieces of the outline that meet at a cut of the top.
+func (m *mesher) runs(list []piece) []wallRun {
+	var out []wallRun
+	for _, p := range list {
+		switch n := len(out) - 1; {
+		case p.zone == 0:
+		case m.cross[p.from] == 1:
+			// Each cut lies on one edge, and that edge's pieces follow each other.
+			out[n].at = append(out[n].at, p.to)
+		default:
+			out = append(out, wallRun{at: []int{p.from, p.to}, wall: p.wall})
+		}
+	}
+	return out
+}
+
 // lift raises the plan pieces to the piece's faces.
 func (m *mesher) lift(ctx context.Context, pieces cutPieces, base, top *topo.Face) (Mesh, bool, error) {
 	var full, band [][2]int
@@ -467,19 +576,55 @@ func (m *mesher) lift(ctx context.Context, pieces cutPieces, base, top *topo.Fac
 		return Mesh{}, false, err
 	}
 	stretch := math.Sqrt(1+m.lean*m.lean) * (1 + 1e-9)
-	out := Mesh{Move: max(4*m.round, m.move)}
+	// A height is rounded where the plane runs under the top over a vertex of the outline.
+	type raised struct{ w, miss float64 }
+	heights := make([]raised, len(m.plan)-len(m.sharpened))
+	for i := range heights {
+		if m.level[i][0] < 0 || m.level[i][1] >= 0 {
+			continue
+		}
+		w, miss := m.height(i)
+		heights[i] = raised{w, miss}
+		m.move, m.loose = max(m.move, miss), m.loose || miss < 0
+	}
+	out := Mesh{Move: m.move}
+	if m.loose {
+		out.Move = max(4*m.round, m.move)
+	}
+	// The base needs no corner under a cut of the top. Where all points are placed exactly it gets none, so that it keeps the
+	// target's corners and a later Union can merge the faces.
+	split := m.loose || len(pieces.lines[1]) == 0
+	runs := m.runs(pieces.outline)
+	var floor [][3]int
+	if !split {
+		under := slices.Clone(pieces.lines[0])
+		for _, run := range runs {
+			under = append(under, [2]int{run.at[0], run.at[len(run.at)-1]})
+		}
+		if floor, ok, err = m.triangulate(ctx, under); err != nil || !ok {
+			return Mesh{}, false, err
+		}
+	}
 	low, up := make([]int, len(m.plan)), make([]int, len(m.plan))
 	for i, q := range m.plan {
 		if m.level[i][0] < 0 {
 			continue
 		}
-		low[i] = len(out.Verts)
-		out.Verts = append(out.Verts, m.at.join(q.U, q.V, m.z[0]))
+		stands := split || m.cross[i] != 1
+		if stands {
+			low[i] = len(out.Verts)
+			out.Verts = append(out.Verts, m.at.join(q.U, q.V, m.z[0]))
+		}
 		beta := m.beta[i]
 		if m.cross[i] >= 0 {
-			beta = proofbound.AbsSumUpper(beta*stretch, out.Move)
+			beta = proofbound.ProductUpper(beta, stretch)
+			if !m.sharpened[i-len(heights)] {
+				beta = proofbound.AbsSumUpper(beta, out.Move)
+			}
 		}
-		out.Bound = append(out.Bound, beta)
+		if stands {
+			out.Bound = append(out.Bound, beta)
+		}
 		if m.cross[i] == 0 {
 			up[i] = low[i]
 			continue
@@ -487,8 +632,12 @@ func (m *mesher) lift(ctx context.Context, pieces cutPieces, base, top *topo.Fac
 		up[i] = len(out.Verts)
 		w := m.z[1]
 		if m.cross[i] < 0 && m.level[i][1] < 0 {
-			w = m.a*q.U + m.b*q.V + m.c
-			beta = proofbound.AbsSumUpper(beta*stretch, out.Move)
+			w = heights[i].w
+			miss := heights[i].miss
+			if miss < 0 {
+				miss = out.Move
+			}
+			beta = proofbound.AbsSumUpper(proofbound.ProductUpper(beta, stretch), miss)
 		}
 		out.Verts = append(out.Verts, m.at.join(q.U, q.V, w))
 		out.Bound = append(out.Bound, beta)
@@ -497,10 +646,11 @@ func (m *mesher) lift(ctx context.Context, pieces cutPieces, base, top *topo.Fac
 		out.Tris = append(out.Tris, [3]int{a, b, c})
 		out.Source = append(out.Source, f)
 	}
-	for _, list := range [2][][3]int{high, tilted} {
-		for _, t := range list {
-			add(low[t[0]], low[t[2]], low[t[1]], base)
-		}
+	if split {
+		floor = slices.Concat(high, tilted)
+	}
+	for _, t := range floor {
+		add(low[t[0]], low[t[2]], low[t[1]], base)
 	}
 	for _, t := range high {
 		add(up[t[0]], up[t[1]], up[t[2]], top)
@@ -508,8 +658,23 @@ func (m *mesher) lift(ctx context.Context, pieces cutPieces, base, top *topo.Fac
 	for _, t := range tilted {
 		add(up[t[0]], up[t[1]], up[t[2]], nil)
 	}
+	if !split {
+		// A flat wall is a convex polygon: a fan from its first corner on the base, up its far end and back along its top.
+		for _, run := range runs {
+			from, last := run.at[0], run.at[len(run.at)-1]
+			rim := []int{low[last]}
+			for _, x := range slices.Backward(run.at) {
+				if up[x] != low[x] {
+					rim = append(rim, up[x])
+				}
+			}
+			for k := 1; k < len(rim); k++ {
+				add(low[from], rim[k-1], rim[k], run.wall)
+			}
+		}
+	}
 	for _, p := range pieces.outline {
-		if p.zone == 0 {
+		if p.zone == 0 || !split {
 			continue
 		}
 		if up[p.to] != low[p.to] {
@@ -519,5 +684,13 @@ func (m *mesher) lift(ctx context.Context, pieces cutPieces, base, top *topo.Fac
 			add(low[p.from], up[p.to], up[p.from], p.wall)
 		}
 	}
+	// The target's own slack holds both caps and the full height of the walls' missing length. The cut face takes the place of
+	// one cap and stretches what that misses, and a wall under it is up to the slope times higher or lower over an arc than
+	// over its chord.
+	_, moved, err := proofbound.PerturbedAreaUpperAllowsContext(ctx, out.Verts, out.Tris, out.Move)
+	if err != nil {
+		return Mesh{}, false, err
+	}
+	out.AreaSlack = proofbound.AbsSumUpper(append(moved, proofbound.ProductUpper(m.strip, stretch-1+m.lean*(1+1e-9)))...)
 	return out, true, ctx.Err()
 }
