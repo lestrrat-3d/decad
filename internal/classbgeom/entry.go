@@ -7,6 +7,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -161,7 +162,8 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 // classBFaceView is X's face view, or ok=false where X has none this
 // increment reads: a prism (not a surface result), a stacked prism whose
 // slabs keep one outer loop and one region, or a brep body. bands admits a
-// brep body with blended loops (wholeLoopBands).
+// brep body with blended loops (wholeLoopBands) and a prism with chamfered cap
+// loops (breprecord.OfCapBlend).
 func classBFaceView(ctx context.Context, payload topo.Payload, bands bool) (breprecord.Payload, bool, error) {
 	switch p := payload.(type) {
 	case prismrecord.Payload:
@@ -195,6 +197,17 @@ func classBFaceView(ctx context.Context, payload topo.Payload, bands bool) (brep
 			return breprecord.Payload{}, false, nil
 		}
 		return p, true, nil
+	case capblend.Payload:
+		if !bands {
+			return breprecord.Payload{}, false, nil
+		}
+		bp, ok, err := breprecord.OfCapBlend(ctx, p)
+		if err != nil {
+			// A chamfer that has no such record is a silent miss: the mesh path
+			// takes the body.
+			return breprecord.Payload{}, false, ctx.Err()
+		}
+		return bp, ok, nil
 	default:
 		return breprecord.Payload{}, false, nil
 	}
@@ -263,7 +276,11 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 			}
 		}
 	}
-	_, isBrep := xPayload.(breprecord.Payload)
+	isBrep := false
+	switch xPayload.(type) {
+	case breprecord.Payload, capblend.Payload:
+		isBrep = true
+	}
 	cp := Pair{x: x, embeds: embeds, ref: ref}
 	cp.faces = make([]FaceRecord, len(x.Faces))
 	for i, f := range x.Faces {
@@ -293,8 +310,9 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 		used[cp.axis[i]] = true
 	}
 	// B3 for a prism or a stacked X: the sweeps are perpendicular. A
-	// co-directional pair is class A's. A brep body has no single sweep, and
-	// takes Y along any reference axis.
+	// co-directional pair is class A's. A brep body, and a prism read as one for
+	// its chamfered cap loops, has no single sweep and takes Y along any
+	// reference axis.
 	if !isBrep && cp.axis[2] == 2 {
 		return Pair{}, false, nil
 	}

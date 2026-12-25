@@ -3654,6 +3654,13 @@ one whole loop: no partial band, no loop network, no displaced rim and no shell
 band (`internal/classbgeom/banded_target.go`). `Intersect` and every other band
 keep the mesh path.
 
+A prism with chamfered cap loops takes the same path. `breprecord.OfCapBlend`
+restates its record as the prism's faces with one chamfer band per loop and
+cap, the record route L builds for such a chamfer. The restatement needs an exact
+section, and a band that a later mesh Boolean of a brep body admits
+(`capblend.ExactOccupiedVolumeAdmission`). So a chamfered hole mouth with a
+reflex corner keeps the mesh path, which admits it on the prism's own record.
+
 - **Clear of the bands.** Read along its face's normal, a band covers the strip
   between the loop's recorded outline and its contour on the face. The face's
   region ends at the contour. W5 and the through reach's scene prove that the

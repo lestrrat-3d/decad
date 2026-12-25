@@ -156,7 +156,14 @@ func (s Setback) AxialUpper() float64 {
 	return math.Abs(s.Ds)
 }
 
-// setbackAt returns the setbacks of the cap a band with material sense
+// PlainChamfer reports whether the payload states a chamfer of an exact prism's
+// cap loops and nothing more: no draft or fillet reading, no loft source, no
+// rounding record and no inset cavity.
+func (cbp Payload) PlainChamfer() bool {
+	return !cbp.Draft && !cbp.Fillet && !cbp.insetBlend && len(cbp.DraftKept) == 0 && cbp.LoftSource == nil && cbp.Rounded == nil
+}
+
+// SetbackAt returns the setbacks of the cap a band with material sense
 // matSign sits on: positive is the start cap, negative the end cap.
 func (cbp Payload) SetbackAt(matSign float64) Setback {
 	if matSign > 0 {
