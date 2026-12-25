@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/bits"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/holeplan"
@@ -707,11 +708,16 @@ func holeReach(in holeplan.Input, b *Body) (holeplan.Input, error) {
 // then a quarter of that, down to about the tolerance At may lie off its face. The depth alone cannot tell, because a
 // through hole's bore is as long as b's bounding box, which may reach far past the wall under the face. The check can
 // only refuse: an undecided or unreadable location lets the hole proceed (CLAUDE.md "reject-only"), and so does work that
-// runs out. Each depth is charged for all of b's facets, or its faces where it has none.
+// runs out. Each depth is charged for all of b's facets, or its faces where it has none, and the first one also for the sorts
+// that index the facets: one at each level of a tree of them.
 func holeAxisInsideBody(ctx context.Context, work *proofbound.WorkBudget, b *Body, in holeplan.Input, plan holeplan.Plan) error {
 	size := uint64(1)
 	if fp, ok := ownNode(b).ReadPayload().(facetedPayload); ok {
 		size += uint64(len(fp.Tris))
+		depth := uint64(bits.Len64(size))
+		if err := work.SpendWork(size * depth * depth / 2); err != nil {
+			return ctx.Err()
+		}
 	} else {
 		size += topobuild.FaceCount(ownNode(b))
 	}

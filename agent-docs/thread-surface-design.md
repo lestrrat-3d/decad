@@ -125,10 +125,13 @@ Rules 5 and 6 only avoid building a mesh that would be thrown away. A miss costs
 
 A shell has at most 2^20 facets, the ceiling a coil has, with its finer rings counted in before they are made. Without
 room for them the shell has none. The plate's sweep makes at most 2^24 comparisons. One budget covers the whole attempt
-for all walls together (`threadpart.NewWork`): 2^28 units of work and 2^26 records. A unit is a facet, corner, side,
+for all walls together (`threadpart.NewWork`): 2^30 units of work and 2^26 records. A unit is a facet, corner, side,
 face origin or comparison read. A record is one of those stored. Each pass charges its work and reserves its lists
 before it runs, and the budget looks at the context once per 4,096 units and at each reservation. Past any limit the
-thread is cut.
+thread is cut. A pass whose work grows with its size alone is charged by that size. Three passes grow faster and take
+the budget from their context (`proofbound.WithWork`): the clearance between the loops of the plate's cap, the cap's
+bridges and ears, whose tests grow with the square of its corners, and the pairs of corners the diameter reads. They
+charge each block of comparisons as they come to it.
 
 ## 5. Why the new surface's check cannot refuse
 

@@ -94,6 +94,7 @@ type threaded struct {
 }
 
 func build(ctx context.Context, work *proofbound.WorkBudget, req Request, hooks Hooks) (*Part, error) {
+	ctx = proofbound.WithWork(ctx, work) // for the plate's cap and the diameter
 	tol, diameter, err := booloperand.PairChord(ctx, req.Part, req.Part)
 	if err != nil {
 		return nil, err

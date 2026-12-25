@@ -38,8 +38,14 @@ func SectionLoopClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 			return LoopClearanceFailure{}, false, err
 		}
 	}
+	work := proofbound.CarriedWork(ctx)
 	for i := range loopIdx {
 		for j := i + 1; j < len(loopIdx); j++ {
+			if work != nil {
+				if err := work.Step(); err != nil {
+					return LoopClearanceFailure{}, false, err
+				}
+			}
 			chordGate := loopSag[i] + loopSag[j]
 			gate := chordGate + floor
 			// The extra floor covers rounding in the projected chord point
@@ -137,15 +143,28 @@ func (box sectionLoopBox) cannotStraddle(a, b SectionPoint) bool {
 // boxes. Rounding in the orientation tests can report nearly collinear
 // chords as crossing, in which case the caller runs the full distance walk.
 func loopChordsCross(ctx context.Context, pts []SectionPoint, a, b []int, bBox sectionLoopBox) (bool, error) {
-	budget := proofbound.NewWorkBudget(ctx)
+	budget, work := proofbound.NewWorkBudget(ctx), proofbound.CarriedWork(ctx)
+	if work != nil {
+		if err := work.SpendWork(uint64(len(a))); err != nil {
+			return false, err
+		}
+	}
 	for i, idx := range a {
 		a0, a1 := pts[idx], pts[a[(i+1)%len(a)]]
 		if bBox.cannotStraddle(a0, a1) {
+			if work != nil { // it counts the pairs that are read
+				continue
+			}
 			// Charge every skipped pair, including the same cancellation polls.
 			if _, err := budget.StepN(uint64(len(b))); err != nil {
 				return false, err
 			}
 			continue
+		}
+		if work != nil {
+			if err := work.SpendWork(uint64(len(b))); err != nil {
+				return false, err
+			}
 		}
 		for j, idx := range b {
 			if err := budget.Step(); err != nil {
@@ -285,7 +304,7 @@ func chordSpan(a, b SectionPoint) sectionLoopBox {
 // and boxing the runs has a budget of its own.
 func loopPolylineDistance(ctx context.Context, pts []SectionPoint, a, b []int, reach float64) (float64, error) {
 	best := math.Inf(1)
-	budget := proofbound.NewWorkBudget(ctx)
+	budget, work := proofbound.NewWorkBudget(ctx), proofbound.CarriedWork(ctx)
 	var runs []sectionLoopBox
 	if len(a) >= minRunLoop && len(b) >= minRunLoop {
 		var err error
@@ -294,6 +313,11 @@ func loopPolylineDistance(ctx context.Context, pts []SectionPoint, a, b []int, r
 		}
 	}
 	for i := range a {
+		if work != nil {
+			if err := work.SpendWork(uint64(len(b))); err != nil {
+				return 0, err
+			}
+		}
 		a0, a1 := pts[a[i]], pts[a[(i+1)%len(a)]]
 		for j := 0; j < len(b); j++ {
 			if j%chordRun == 0 && runs != nil {

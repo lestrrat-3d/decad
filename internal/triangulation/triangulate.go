@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/bits"
 	"sort"
 	"unsafe"
 
@@ -73,7 +74,8 @@ func pointInTri(p, a, b, c Point2) bool {
 // Each hole is bridged into the outer boundary at its vertex of maximum u,
 // turning the region into one weakly-simple polygon, which ear clipping then
 // reduces; zero-area corners are dropped without emitting a facet. The caller
-// context reaches every quadratic bridge and ear-clipping walk.
+// context reaches every quadratic bridge and ear-clipping walk, and so does the
+// budget it carries (proofbound.WithWork).
 func Triangulate(ctx context.Context, pts []Point2, loops [][]int) ([][3]int, error) {
 	return triangulate(ctx, pts, loops, nil)
 }
@@ -143,6 +145,13 @@ func triangulate(ctx context.Context, pts []Point2, loops [][]int,
 		}
 	}
 	budget := proofbound.NewWorkBudget(ctx)
+	if work := proofbound.CarriedWork(ctx); work != nil {
+		budget = work // the bridges and the ears below read it from ctx
+		h := uint64(len(loops))
+		if err := work.SpendWork(uint64(len(loops[0])) + h*uint64(3+bits.Len64(h))); err != nil {
+			return nil, err
+		}
+	}
 	merged := append([]int(nil), loops[0]...)
 	holes := append([][]int(nil), loops[1:]...)
 	// Bridge right-to-left so each hole's visibility ray meets geometry that
@@ -242,6 +251,13 @@ func BridgeHole(ctx context.Context, pts []Point2, merged, hole []int) ([]int, e
 		return nil, fmt.Errorf(`%w: a hole needs at least three boundary samples`, decaderr.ErrDegenerate)
 	}
 	budget := proofbound.NewWorkBudget(ctx)
+	if work := proofbound.CarriedWork(ctx); work != nil {
+		budget = work
+		// The choice of the occurrence reads merged twice, and the splice copies both loops.
+		if err := work.SpendWork(3*uint64(len(merged)) + uint64(len(hole)) + 2); err != nil {
+			return nil, err
+		}
+	}
 	mi := 0
 	for i := 1; i < len(hole); i++ {
 		if err := budget.Step(); err != nil {
@@ -410,6 +426,17 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 	if len(poly) < 3 {
 		return tris, nil
 	}
+	// Each corner is read in blocks of up to 256, which a carried budget is charged for ahead of the block.
+	work := proofbound.CarriedWork(ctx)
+	charge := func(n int) error {
+		if work == nil {
+			return nil
+		}
+		return work.SpendWork(uint64(n))
+	}
+	if err := charge(2 * len(poly)); err != nil {
+		return nil, err
+	}
 	idx := make([]earVertex, len(poly))
 	for i, id := range poly {
 		if i%256 == 0 {
@@ -428,6 +455,11 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 		n := len(idx)
 		clipped := false
 		for i := range n {
+			if i%256 == 0 {
+				if err := charge(min(256, n-i)); err != nil {
+					return nil, err
+				}
+			}
 			ip, in := (i-1+n)%n, (i+1)%n
 			ia, ib, ic := idx[ip].index, idx[i].index, idx[in].index
 			cr := idx[i].turn
@@ -442,7 +474,7 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 					continue
 				}
 			} else {
-				blocked, err := earBlocked(ctx, idx, ip, i, in)
+				blocked, err := earBlocked(ctx, charge, idx, ip, i, in)
 				if err != nil {
 					return nil, err
 				}
@@ -450,6 +482,9 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 					continue
 				}
 				tris = append(tris, [3]int{ia, ib, ic})
+			}
+			if err := charge(n - i); err != nil { // the corners behind it move up
+				return nil, err
 			}
 			// Only the two neighbors change their turn when this corner leaves.
 			idx[ip].turn = Cross2(idx[(ip-1+n)%n].point, idx[ip].point, idx[in].point)
@@ -482,12 +517,15 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 // span the boundary edge beside it, and the fan would then miss that edge. A
 // collinear vertex coincident with one of the ear's own corners is a hole
 // bridge's duplicate and blocks nothing.
-func earBlocked(ctx context.Context, idx []earVertex, ip, i, in int) (bool, error) {
+func earBlocked(ctx context.Context, charge func(int) error, idx []earVertex, ip, i, in int) (bool, error) {
 	a, b, c := idx[ip].point, idx[i].point, idx[in].point
 	ab, bc, ca := newEarSide(a, b), newEarSide(b, c), newEarSide(c, a)
 	for j, vertex := range idx {
 		if j%256 == 0 {
 			if err := ctx.Err(); err != nil {
+				return false, err
+			}
+			if err := charge(min(256, len(idx)-j)); err != nil {
 				return false, err
 			}
 		}
