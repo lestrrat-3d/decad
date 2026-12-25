@@ -217,6 +217,9 @@ func isOperandMeshRefusal(err error) bool {
 func evaluateMoved(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
 	if capFace == nil && coneFace == nil {
+		if ev, ok, err := equalBars(ctx, op, a, b, meshes, chordScale); ok || err != nil {
+			return ev, err
+		}
 		if ev, ok, err := sharedConeJoin(ctx, op, a, b, meshes, chordScale); ok || err != nil {
 			return ev, err
 		}

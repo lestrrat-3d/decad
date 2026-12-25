@@ -3811,3 +3811,6 @@
 15	0.10	TestPlateSectionOfBallIsExact
 15	0.10	TestPlateWithHolesSectionOfBallIsExact
 15	0.10	TestRoundHolesDrawnAgainstATurnedPart
+15	1.00	TestEqualBarsMatchClosedForms
+15	1.00	TestEqualBarsOutsideTheClass
+15	1.00	TestEqualBarsStayExactAfterAMove
