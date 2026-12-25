@@ -461,9 +461,11 @@ func write(path, pkgDir string, assigned [][]string, costs map[string]float64, s
 	}
 	b.WriteString("# with the command in _shardgen/main.go's doc comment.\n")
 	b.WriteString("#\n")
-	b.WriteString("# A new test goes in the last numbered shard, never in the lightest shard,\n")
-	b.WriteString("# with its measured weight, or skip when it skips itself. CI refuses a weight\n")
-	b.WriteString("# of zero. Rebalance only from measured costs.\n")
+	b.WriteString("# A new test goes in the last numbered shard. When that shard would then end\n")
+	b.WriteString("# above about 220 s of its 240 s budget, the test goes by measured weight to a\n")
+	b.WriteString("# shard with room, and none may end above about 220 s. Tests already listed do\n")
+	b.WriteString("# not move. State the measured weight, or skip when the test skips itself. CI\n")
+	b.WriteString("# refuses a weight of zero. Rebalance only from measured costs.\n")
 	b.WriteString("#\n")
 	b.WriteString("# Shard totals at the last measurement:\n")
 	var rows strings.Builder
