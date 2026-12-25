@@ -666,7 +666,9 @@ func measureCounterboreShell(ctx context.Context, bp Payload, body *topo.Body) e
 // The void below each circular boss's inset wall keeps distance t from the
 // root circle, so at height u above lowerZ its radius is
 // r − sqrt(t² − (t−u)²). Its area and first height moment integrate to the
-// intervals below; pi is enclosed rationally.
+// intervals below; pi is enclosed rationally. Each hole of the plate takes its
+// cylinder out over the plate's height and gives its post back over the lower
+// cavity's.
 func measureRoundBossShell(ctx context.Context, bp Payload, body *topo.Body) error {
 	b := bp.BossShell
 	point := func(x float64) proofbound.RatInterval { return proofbound.PointInterval(proofarith.FloatRat(x)) }
@@ -682,8 +684,9 @@ func measureRoundBossShell(ctx context.Context, bp Payload, body *topo.Body) err
 	hb := sub(point(b.TopZ), point(b.InterfaceZ))
 	t := point(b.T)
 	t2, t3, t4 := mul(t, t), mul(mul(t, t), t), mul(mul(t, t), mul(t, t))
+	lowerH := sub(point(b.LowerZ), point(b.CavityBottomZ))
 	plateV := mul(area(b.Plate), h)
-	lowerV := mul(area(b.Lower), sub(point(b.LowerZ), point(b.CavityBottomZ)))
+	lowerV := mul(area(b.Lower), lowerH)
 	upperH := sub(point(b.CavityTopZ), point(b.InterfaceZ))
 	// The sums over the bosses: the volumes, the transitions' first height
 	// moments above lowerZ, and the net volume times the centre.
@@ -706,7 +709,18 @@ func measureRoundBossShell(ctx context.Context, bp Payload, body *topo.Body) err
 		bossV, upperV, bandV, bandFirst = add(bossV, boss), add(upperV, upper), add(bandV, band), add(bandFirst, first)
 		netU, netV = add(netU, mul(net, point(circle.Center.U))), add(netV, mul(net, point(circle.Center.V)))
 	}
-	volume := sub(sub(add(plateV, bossV), add(lowerV, upperV)), bandV)
+	holeV, postV := zero, zero
+	for _, post := range b.Posts {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		r, rw := point(post.Hole.Radius), point(post.Wall.Radius)
+		hole, wall := mul(pi, mul(mul(r, r), h)), mul(pi, mul(mul(rw, rw), lowerH))
+		net := sub(wall, hole)
+		holeV, postV = add(holeV, hole), add(postV, wall)
+		netU, netV = add(netU, mul(net, point(post.Hole.Center.U))), add(netV, mul(net, point(post.Hole.Center.V)))
+	}
+	volume := sub(sub(add(add(plateV, bossV), postV), add(add(lowerV, upperV), holeV)), bandV)
 	if volume.Lo.Sign() <= 0 {
 		return fmt.Errorf("%w: round boss shell has no proven positive volume", decaderr.ErrUnsupported)
 	}
@@ -722,8 +736,8 @@ func measureRoundBossShell(ctx context.Context, bp Payload, body *topo.Body) err
 	plateVCenter := scale(add(point(b.Plate.V0), point(b.Plate.V1)), 1, 2)
 	mu := add(mul(plateNet, plateU), netU)
 	mv := add(mul(plateNet, plateVCenter), netV)
-	mz := sub(sub(add(mul(plateV, plateCZ), mul(bossV, bossCZ)),
-		add(mul(lowerV, lowerCZ), mul(upperV, upperCZ))), bandZ)
+	mz := sub(sub(add(mul(sub(plateV, holeV), plateCZ), mul(bossV, bossCZ)),
+		add(mul(sub(lowerV, postV), lowerCZ), mul(upperV, upperCZ))), bandZ)
 	var c [3]proofbound.BoundedScalar
 	for i, iv := range []proofbound.RatInterval{mu, mv, mz} {
 		q, ok := proofbound.IntervalQuo(iv, volume)

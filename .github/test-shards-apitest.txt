@@ -1932,6 +1932,8 @@
 8	0.02	TestShellCupHoledUndercuts
 8	0.10	TestShellCupTwoHolesThroughStack
 8	0.01	TestShellCupWallToolVerdict
+8	0.50	TestShellHoledPlateRoundBoss
+8	0.05	TestShellHoledPlateRoundBossRefused
 8	0.40	TestShellRoundStackedBoss
 8	0.03	TestShellStackedBossOpenAtBottom
 8	1.60	TestSphereChainOracleOpenCap

@@ -137,6 +137,11 @@ type RoundBossCircle struct {
 	Radius       float64
 }
 
+// RoundPost is a round through hole of the plate of a round boss shell. Hole is
+// its circle and Wall the circle thickness T larger, both counter-clockwise: the
+// cavity keeps the post between them.
+type RoundPost struct{ Hole, Wall RoundBossCircle }
+
 // RecordedBossCircle accepts a complete counter-clockwise whole circle only.
 func RecordedBossCircle(p profileRecord) (RoundBossCircle, bool) {
 	if len(p.Holes) != 0 || len(p.Outer.Segments) != 1 {
@@ -158,12 +163,14 @@ func RecordedBossCircle(p profileRecord) (RoundBossCircle, bool) {
 // rectangular plate with one rectangular boss, or with the round bosses of
 // Rounds, which all have the same height. Each boss has two open rings: a hole
 // of the inner ledge at LowerZ and its upper cavity walls at InterfaceZ. The
-// ledge's hole k is Rounds[k]'s. CavityBottomZ is
+// ledge's hole k is Rounds[k]'s, and the holes after those are the Posts',
+// which have no ring. CavityBottomZ is
 // the level of the lower cavity's bottom: Z0+T above a kept floor, Z0 where
 // the cavity is open through the plate bottom.
 type BossShellBand struct {
 	Plate, Boss, Lower, Upper                BossRect
 	Rounds                                   []RoundBossCircle
+	Posts                                    []RoundPost
 	Z0, InterfaceZ, TopZ, CavityTopZ, LowerZ float64
 	CavityBottomZ                            float64
 	T                                        float64

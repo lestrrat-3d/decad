@@ -3732,7 +3732,7 @@ its verified tessellation.
 #### 3.1c Exact circular-boss shell
 
 Before route S reads a through-cut, `stackedshell.Build` admits two exact slabs in
-one frame: a hole-free axis-aligned rectangular plate and one whole-circle
+one frame: an axis-aligned rectangular plate and one whole-circle
 boss strictly inside it. The only removed face must be the boss top or the plate
 bottom, and the shell must be inward. Both sections, all levels, the circle radius and
 the thickness must have zero displacement. The plate height must exceed
@@ -3748,6 +3748,20 @@ by an exact comparison. With several bosses the only removed face is the plate
 bottom, because each boss has its own top. `BossShellBand.Rounds` lists the
 circles in the order of the ledge's holes. Every boss has its own torus, inner
 wall and roof or rim, and the volume and moments below are summed over the bosses.
+
+The plate may have whole-circle through holes. A cavity point keeps distance `t`
+from a hole's wall exactly when it lies outside the concentric circle of radius
+`r + t`, so each hole leaves a round post over the lower cavity's height: a wall
+of radius `r + t`, a hole in the ledge and in a kept floor, and a planar ring
+between the two circles at an open plate bottom. The post meets the ledge at a sharp
+corner, because the plate's top is flat there. `r + t` and the post's extents must be
+exactly represented. The post must lie strictly inside the plate's inset rectangle,
+and apart from every boss circle and every other post by an exact comparison. The
+root band of a boss stays inside its circle, so no post reaches it.
+`BossShellBand.Posts` lists the holes. The ledge holds them after the bosses'
+circles, and they use the ordinary wall rims, not a band's ring. A hole of
+radius `r` in a plate of height `h` changes the volume by `π(r+t)²·h′ − πr²h`,
+where `h′` is the height of the lower cavity.
 
 With the plate bottom removed, the result keeps the boss top as a roof. The
 boss must then be higher than `t`, and `z2 − t` exactly represented. The cavity
