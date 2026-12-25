@@ -302,6 +302,9 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 			return nil, err
 		}
 	}
+	if err := emitBoxBevel(bp, mesh, faceOfRole, addVertex); err != nil {
+		return nil, err
+	}
 	if bp.Xform.IsReflection() {
 		for i := range mesh.Triangles {
 			mesh.Triangles[i][1], mesh.Triangles[i][2] = mesh.Triangles[i][2], mesh.Triangles[i][1]

@@ -102,7 +102,7 @@ func ordinaryRecord(p topo.Payload) bool {
 	case stackedrecord.Payload:
 		return !p.ClosedShell && p.RepeatInsetLocal == 0 && p.Rounded == nil
 	case breprecord.Payload:
-		return !p.InsetRim && len(p.LoopBands) == 0 && len(p.Junctions) == 0 && p.BossShell == nil && p.PocketShell == nil &&
+		return !p.InsetRim && !p.HasPatches() && len(p.Junctions) == 0 &&
 			!slices.ContainsFunc(p.Faces, func(f breprecord.Face) bool {
 				return f.InsetWall || f.Blend != "" || f.Rounded != nil
 			})

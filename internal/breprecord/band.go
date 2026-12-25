@@ -484,20 +484,29 @@ func (f Face) RegionLoop(li int) sectionrecord.LoopRecord {
 // with no band.
 func (bp Payload) LoopBandKeys(embeds []brepgeom.Embed, walk func(sectionrecord.CurveSegment) (survey2d.SegmentWalk, error)) (map[brepgeom.EdgeKey]struct{}, error) {
 	open := map[brepgeom.EdgeKey]struct{}{}
-	if len(bp.LoopBands) == 0 && bp.BossShell == nil && bp.PocketShell == nil {
+	if !bp.HasPatches() {
 		return open, nil
 	}
-	add := func(e brepgeom.Embed, seg sectionrecord.CurveSegment, z float64) error {
+	addKey := func(e brepgeom.Embed, seg sectionrecord.CurveSegment, z float64) (brepgeom.EdgeKey, error) {
 		w, err := walk(seg)
 		if err != nil {
-			return err
+			return brepgeom.EdgeKey{}, err
 		}
 		key, _ := brepgeom.CurveKey(e, w, z)
 		if _, dup := open[key]; dup {
-			return fmt.Errorf(`%w: two chamfer band boundary edges of a brep record coincide`, decaderr.ErrUnsupported)
+			return brepgeom.EdgeKey{}, fmt.Errorf(`%w: two chamfer band boundary edges of a brep record coincide`, decaderr.ErrUnsupported)
 		}
 		open[key] = struct{}{}
-		return nil
+		return key, nil
+	}
+	add := func(e brepgeom.Embed, seg sectionrecord.CurveSegment, z float64) error {
+		_, err := addKey(e, seg, z)
+		return err
+	}
+	if bp.BoxBevel != nil {
+		if err := bp.BoxBevel.keys(bp, embeds, addKey); err != nil {
+			return nil, err
+		}
 	}
 	for bi, b := range bp.LoopBands {
 		if err := b.Validate(bp, bi); err != nil {
@@ -615,6 +624,8 @@ type openSet struct {
 	// Payload.Junctions (agent-docs/modify-design.md Part V §6); the
 	// network pass of attachLoopBands mints them before any band attaches.
 	junction []*topo.Edge
+	// bevel holds the edges of a bevelled box's twelve bevels (boxBevelEdges).
+	bevel map[brepgeom.EdgeKey]bevelEdge
 }
 
 // openEdges builds every band boundary edge (modify-general §4.2 step 5):
@@ -639,8 +650,13 @@ func openEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 	out := openSet{coedge: map[int]topo.CoEdge{}, cap: make([][]topo.CoEdge, n),
 		side: make([][]topo.CoEdge, n), capBySeg: make([]map[int]*topo.Edge, n),
 		terminal: make([]map[BandTerminal]*topo.Edge, n)}
-	if n == 0 {
+	if !bp.HasPatches() {
 		return out, nil
+	}
+	if bp.BoxBevel != nil {
+		if err := boxBevelEdges(alloc, bp, btopo, placeVertex, &out); err != nil {
+			return openSet{}, err
+		}
 	}
 	if len(bp.Junctions) > 0 {
 		out.junction = make([]*topo.Edge, len(bp.Junctions))

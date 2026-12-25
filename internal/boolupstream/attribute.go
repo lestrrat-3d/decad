@@ -377,7 +377,7 @@ func recordAxis(payload topo.Payload) ([3]*big.Rat, bool) {
 // band record already answers ok=false.
 func brepWallAxis(payload topo.Payload, g *topo.Face) ([3]*big.Rat, bool) {
 	p, ok := payload.(breprecord.Payload)
-	if !ok || len(p.LoopBands) > 0 || p.BossShell != nil || p.PocketShell != nil || len(g.Origins) == 0 {
+	if !ok || p.HasPatches() || len(g.Origins) == 0 {
 		return [3]*big.Rat{}, false
 	}
 	var k int

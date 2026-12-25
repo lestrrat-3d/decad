@@ -630,7 +630,7 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) 
 		}
 		faces[fi].Region = &profile
 	}
-	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: bands, Junctions: junctions, Reads: &r.reads, Walks: r.Payload.Walks}
+	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: bands, Junctions: junctions, BoxBevel: r.Payload.BoxBevel, Reads: &r.reads, Walks: r.Payload.Walks}
 	out.AssignRoles()
 	return out, nil
 }

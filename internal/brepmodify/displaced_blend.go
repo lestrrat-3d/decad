@@ -74,13 +74,13 @@ func pdRefusal(sb1 error, row, reason string) error {
 // any of these refusals, complete planar loops take displacedLoops.
 func displacedReceiver(ctx context.Context, env topo.Env, b *topo.Body, bp breprecord.Payload, req Request) (Route, error) {
 	sb1 := breprecord.RequireExactSection(bp, req.Op)
-	if req.Shell || req.Asym != nil || req.Blend == nil {
+	if req.Shell || req.Asym != nil || req.Blend == nil || bp.BoxBevel != nil {
 		return Route{}, sb1
 	}
 	if body, err := displacedLoops(ctx, env, bp, req); body != nil || err != nil {
 		return Route{Body: body}, err
 	}
-	if len(bp.LoopBands) > 0 {
+	if bp.HasPatches() {
 		return Route{}, sb1
 	}
 	route, reason, err := displacedPrismRoute(ctx, b, bp, req, sb1)

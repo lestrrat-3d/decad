@@ -4533,6 +4533,52 @@ the respective result volumes to 15279.5300–15279.5301,
 tessellates at 0.1 mm with `VerifyAll` and reports Sound under default
 `Document.Verify`.
 
+#### 4.3d A box's outer edges with other edges
+
+A symmetric `Chamfer` whose selection holds all twelve outer edges of a box,
+beside any other edges, takes `internal/brepmodify/box_bevel.go`. The receiver
+is a prism, a stacked body or a brep whose record is exact. The box is the
+extent of the record's vertices, and each of its twelve edges MUST be one
+selected edge at full length between the same six faces
+(`breploop.Selection.BevelBox`). Holes, pockets and closed cavities inside the
+box may be of any class the record holds.
+
+The record gains one element, `Payload.BoxBevel` (`breprecord.BoxBevel`): the
+box, the setback `d` and the six faces on its planes. Each of those faces has
+its outer loop moved in by `d`, and twelve flat bevels close the gap. At a box
+corner three bevels meet in the one point `d/2` inside it along each axis, the
+corner §4.3b builds, so the box loses `2d²(Lx + Ly + Lz) − 6d³`. The bevels are
+faces of the body, with roles `chamfer(axis,side,side)`, and no face of the
+record. The other selected edges then take route E or route L over that record,
+as they would on the receiver.
+
+| Refusal | Condition |
+|---|---|
+| "not exactly representable" | `l ± d` or `l ± d/2` is no float for a box level `l` |
+| "needs an exact millimetre setback" | the setback's unit conversion rounds |
+| "reaches outside the box" | a face of the record leaves the box, such as a boss on one of its sides |
+| "reaches the chamfer of the box's outer edges" | the clearance rule below fails |
+
+**Clearance rule.** A bevel removes the points whose distances to its two box
+sides add to less than `d`. For every inner loop of a box face, every other face
+and every loop band, the box around it has one distance to the nearer side
+along each axis, and each two of those distances MUST add to more than `d`,
+rounded against the claim (`BoxBevel.clear`, run by every build). A mouth that is
+clear on its own face does not give this: a cavity wider below its mouth can
+still reach an upright bevel. The rule is linear in the distances, so a band
+between two clear contours is clear too.
+
+**Mesh.** Each bevel is fanned over its six corners, which are the record's
+own, so it adds no chord term to any bound. The twelve bevels and the six sides
+bound a convex body, and by the clearance rule everything else lies inside
+that body and meets its boundary only in the inner loops of the six sides. A
+chord between two such points stays inside, so no inner facet meets a bevel.
+
+A consumer reads the bevels as Table DG states for a route L body, except that
+their normals are exact directions (`Payload.BevelPulls`) and they add no radius,
+no departure and no occupied-volume term. Class B, clearance carriers and the
+point query decline the record.
+
 #### 4.4 Table SL — refusals
 
 | SL | Call | Exists? | Sentinel |
@@ -4549,7 +4595,8 @@ Reach SX6, SX7, SX12, SX13, SX14 and SX15 keep their meanings per band, and
 base S6/S7/S8/S9 per rewritten face.
 
 Gate order for a brep or stacked `Chamfer`: after modify §4's stage 1,
-§4.3b tries the exact all-edge box. Other selections then reach SX10,
+§4.3b tries the exact all-edge box, and §4.3d a selection that holds a box's
+twelve outer edges among others. Other selections then reach SX10,
 SB2, SB1 and route P (brep-modify §6's stages 2a–2b):
 
 | Stage | Gates |
@@ -4580,6 +4627,7 @@ and returns the original SL1 when the selection is no network.
 | **BG4** | circular-boss shell (§3.1c) | `brepPayload` with `bossShell`, `stack` nil | ordinary faces plus one whole-turn torus patch for each boss | `face(k)` / `wall(k)`; the patch carries a `filletLoop` role |
 | **BG5** | box all-edge chamfer (§4.3b) | `allEdgeChamferPayload` (`breprecord.AllEdgeChamferPayload`) | six inset box planes, twelve bevel planes, one cylinder per bore | `face(k)` / `chamfer(axis,side,side)` / `wall(6+i)` |
 | **BG6** | coaxial counterbore shell (§3.1e) | `brepPayload` with `pocketShell`, `stack` nil | retained source faces, two cavity linings and floors, two opening rims, one whole-turn torus patch | `face(k)` / `wall(k)`; the patch carries a `filletLoop` role |
+| **BG7** | box outer-edge chamfer with other edges (§4.3d) | `brepPayload` with `boxBevel`, and `loopBands` for the other loops | the rewritten record's faces, the band patches and twelve bevels | `face(k)` / `wall(k)`; each bevel `chamfer(axis,side,side)` |
 
 A BG1 result is an ordinary brep: general-boolean §4.5 reads it unchanged.
 A BG2 result is a brep whose body carries extra faces, and each consumer
@@ -4603,6 +4651,7 @@ below reads the bands where the plain brep reader would miss them:
 BG3's and BG4's consumer rules are stated in §3.1a and §3.1c.
 BG6 reads §3.1b's downstream gates and §3.1e's proof.
 BG5's measurement, tessellation, and placement rules are stated in §4.3b.
+BG7 reads as BG2 with §4.3d's rules for its bevels.
 Other record-based consumers keep their existing payload gates.
 
 ### 6. What stays refused, and why

@@ -683,7 +683,7 @@ func (r *EdgeRoute) Rewrite(blends []*EdgeBlend) (Payload, error) {
 	// A receiver's route L bands keep their faces and loops: route E rewrites
 	// faces in place and appends its blend faces after them, and a selected
 	// edge ending on a band's boundary meets too few record edges (SB6).
-	out := Payload{Faces: append(faces, blendFaces...), Xform: r.BP.Xform, LoopBands: r.BP.LoopBands, Walks: r.BP.Walks}
+	out := Payload{Faces: append(faces, blendFaces...), Xform: r.BP.Xform, LoopBands: r.BP.LoopBands, BoxBevel: r.BP.BoxBevel, Walks: r.BP.Walks}
 	out.AssignRoles()
 	return out, nil
 }
