@@ -230,7 +230,8 @@ or crossing tangent extensions.
 
 `Coil`, a helical `Sweep`, a mitred or scaled `Sweep`, and a `Union`, `Cut` or `Intersect` that builds a mesh do not
 check that the built mesh is free of contact with itself, and neither does an operation that takes such a body.
-The check runs only in the `Verify` family: `Document.Verify`, `Document.VerifyMotion`, `Document.VerifyLinkage` and `Document.VerifyJointBox`. `Document.Verify`
+The check runs only in the `Verify` family: `Document.Verify`, `Document.VerifyMotion`, `Document.VerifyLinkage` and `Document.VerifyJointBox`.
+A helical `Sweep` is judged without its mesh, and after that the first call that relies on the mesh runs the mesh's check. `Document.Verify`
 reports a mitred or scaled sweep whose faces cross as invalid, and every other failure as validity undecided. The
 other three judge each body the same way.
 
@@ -297,8 +298,9 @@ faces of each cell cannot cross. A thin section or a large angle takes more cell
 64 cells returns `ErrUnsupported`. This rule does not cover the line-and-arc path, whose straight span is one cell:
 a wide, thin section can cross itself there, and `Verify` reports it as invalid.
 
-A helical sweep admits up to 10.625 turns within its fixed station count. Separation work can
-limit it further. `Tessellate` and STEP refuse a chord finer than the held mesh bound. For example, a 5 mm
+A helical sweep makes its mesh when a call first needs one. The mesh has 96 stations a turn, and at most 1020. A path of more
+than 10.625 turns spaces them wider, so its mesh bound is larger. `Tessellate` and STEP refuse a chord finer than the mesh
+bound, and the error of such a long path names a tolerance that is accepted. For example, a 5 mm
 helix radius and 1 mm wire radius with 3 mm pitch, a half turn, and two 5 mm tangent extensions give a
 bound of about 0.0112 mm. A mesh Boolean such as `Union` or `Cut` refuses when its pair chord is finer
 than that bound, as can happen with a similar-size cylinder.

@@ -25,7 +25,6 @@ type heldMesh struct {
 	Vertices          []r3.Vec
 	Triangles         [][3]int
 	SpanGroups        []int
-	RingStarts        []int
 	WallTriangles     int
 	StartCapTriangles int
 	MaxRound          float64
@@ -37,10 +36,7 @@ type heldMesh struct {
 // buildMesh allocates each span junction once. All side cells share the same
 // circumference step as the terminal cap fans.
 func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, place placementMap) (heldMesh, error) {
-	count, ok := coil.StationCount(rec.TotalTurns, stationsPerTurn)
-	if !ok || count <= 0 || count > loftmesh.MaxLoftAuditTriangles/(2*ringSize)-3 {
-		return heldMesh{}, fmt.Errorf("%w: the helical sweep exceeds the station work limit", decaderr.ErrUnsupported)
-	}
+	count := stationCount(rec)
 	intervals := int(count)
 	if rec.Before > 0 {
 		intervals++
@@ -69,7 +65,7 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 		out.MaxRound = max(out.MaxRound, errBound)
 		return nil
 	}
-	addRing := func(s helicalpath.Station, boundary bool, span int) error {
+	addRing := func(s helicalpath.Station, span int) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -79,9 +75,6 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 			if err := addPoint(b.IvVec3Add3(s.Center, radial[j], across[j])); err != nil {
 				return err
 			}
-		}
-		if boundary {
-			out.RingStarts = append(out.RingStarts, i)
 		}
 		if i == 0 {
 			return nil
@@ -97,7 +90,7 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 	first, last := start.Tip(-rec.Before), end.Tip(rec.After)
 	helixSpan := 0
 	if rec.Before > 0 {
-		if err := addRing(first, true, 0); err != nil {
+		if err := addRing(first, 0); err != nil {
 			return heldMesh{}, err
 		}
 		helixSpan = 1
@@ -116,12 +109,12 @@ func buildMesh(ctx context.Context, rec helicalpath.Record, wire b.RatInterval, 
 		if i == 0 {
 			span = 0
 		}
-		if err := addRing(station, i == 0 || i == count, span); err != nil {
+		if err := addRing(station, span); err != nil {
 			return heldMesh{}, err
 		}
 	}
 	if rec.After > 0 {
-		if err := addRing(last, true, helixSpan+1); err != nil {
+		if err := addRing(last, helixSpan+1); err != nil {
 			return heldMesh{}, err
 		}
 	}
