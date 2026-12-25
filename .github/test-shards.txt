@@ -13,7 +13,7 @@
 #   shard 0:   27.62s over 3 tests
 #   shard 1:  170.74s over 34 tests
 #   shard 2:   52.24s over 38 tests
-#   shard 3:   55.12s over 53 tests
+#   shard 3:   72.06s over 54 tests
 #   shard 4:  183.28s over 40 tests
 #   shard 5:  108.42s over 37 tests
 #   shard 6:  126.03s over 37 tests
@@ -116,6 +116,7 @@
 3	0.30	TestFlushContactClipBounds
 3	6.70	TestFreeformCutSecondPose
 3	0.11	TestHistoryFollowsTheShape
+3	16.94	TestHoleAxisIsFoundInTurnedThinPlates
 3	0.06	TestImagesKeepBothShapes
 3	4.10	TestInsetDraftAllWalls
 3	0.10	TestInsetPublicMarkedFacetedBlend

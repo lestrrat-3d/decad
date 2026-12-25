@@ -166,6 +166,10 @@ type holeSpec struct {
 // containment with.
 const holeTolerance = 0.05
 
+// holeShallowest is the depth, in millimetres, at which Hole stops looking for material under At. It is ten times what At
+// may lie off its face.
+const holeShallowest = 1e-5
+
 // Hole returns the command that cuts a round hole into b and returns the
 // result, retiring b.
 //
@@ -190,8 +194,8 @@ const holeTolerance = 0.05
 // hole are ErrDegenerate. A face that is not an analytic plane, nor a convex
 // planar face of a faceted solid with exact vertices, is ErrUnsupported. A
 // selector that does not resolve to one face is the selector's own error. An at
-// more than 1e-6 mm off the face plane, or one that Body.LocatePoint certifies
-// lies outside the body along the hole axis, is ErrDegenerate; an undecided
+// more than 1e-6 mm off the face plane, or one with only points outside the body
+// under it as far as Body.LocatePoint certifies, is ErrDegenerate; an undecided
 // location does not refuse. A boolean the evaluator cannot decide is the
 // boolean's own error. Every failure leaves the document unchanged and b live.
 func Hole(b *Body, face FaceSelector, at r3.Vec, diameter units.Value, depth HoleDepth) *HoleCommand {
@@ -635,22 +639,26 @@ func holeHeadInput(in *holeplan.Input, head HoleHead) error {
 	return nil
 }
 
-// holeAxisInsideBody refuses a hole whose axis, a quarter of the bore in, lies
-// certifiably outside b. It can only refuse: an undecided or unreadable
-// location lets the hole proceed (CLAUDE.md "reject-only").
+// holeAxisInsideBody refuses a hole whose axis lies certifiably outside b at every depth tried: a quarter of the bore in,
+// then a quarter of that, down to about the tolerance At may lie off its face. The depth alone cannot tell, because a
+// through hole's bore is as long as b's bounding box, which may reach far past the wall under the face. The check can
+// only refuse: an undecided or unreadable location lets the hole proceed (CLAUDE.md "reject-only").
 func holeAxisInsideBody(ctx context.Context, b *Body, in holeplan.Input, plan holeplan.Plan) error {
-	probe := in.At.Sub(in.Outward.Scale(plan.Bore.Length / 4))
-	where, err := b.operand().LocatePoint(ctx, probe, units.Millimeters(holeTolerance))
-	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return ctxErr
+	for depth := plan.Bore.Length / 4; ; depth /= 4 {
+		where, err := b.operand().LocatePoint(ctx, in.At.Sub(in.Outward.Scale(depth)), units.Millimeters(holeTolerance))
+		if err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+			return nil
 		}
-		return nil
+		if where != PointOutside {
+			return nil
+		}
+		if !(depth > holeShallowest) {
+			return fmt.Errorf(`%w: the hole axis at %v lies outside the body`, ErrDegenerate, in.At)
+		}
 	}
-	if where == PointOutside {
-		return fmt.Errorf(`%w: the hole axis at %v lies outside the body`, ErrDegenerate, in.At)
-	}
-	return nil
 }
 
 // buildHoleTools builds the tool bodies of plan in d, the bore first and the
