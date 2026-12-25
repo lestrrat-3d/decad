@@ -91,30 +91,40 @@ func ResolveAndBuildUnion(ctx context.Context, budget *proofbound.WorkBudget, pa
 		// the five.
 		SectionDelta: sceneDelta.Merged(pa.SectionDelta, pb.SectionDelta, reexpress.Delta, cutDelta),
 	}
-	// Two undisplaced operands on one frame with whole consumed segments and
-	// no shared span denote their exact carriers, so the result records them
-	// (agent-docs/prism-boolean-design.md Part K §5.2).
-	if result.SectionDelta != 0 && pa.SectionDelta == 0 && pb.SectionDelta == 0 && reexpress.Identity &&
-		sceneDelta.A == 0 && sceneDelta.B == 0 && !sceneDelta.HasSharedSpans() {
-		cr, ok, err := ExactOperandsRecord(chain, merged, result.SectionDelta)
-		if err != nil {
+	cr, err := recordExactOperands(&result, chain, pa, pb, reexpress, sceneDelta)
+	if err != nil {
+		return prismrecord.Payload{}, false, err
+	}
+	if cr != nil {
+		if cr.Seam, err = certifyCircleSeam(budget, chain, merged, pa.Profile, pb.Profile, sceneDelta.origins, cr); err != nil {
 			return prismrecord.Payload{}, false, err
-		}
-		if ok {
-			seam, err := certifyCircleSeam(budget, chain, merged, pa.Profile, pb.Profile, sceneDelta.origins, cr)
-			if err != nil {
-				return prismrecord.Payload{}, false, err
-			}
-			cr.Seam = seam
-			// CR4: the displacement is at least every loop's Lemma H bound, and
-			// a trimmed arc's is twice its larger junction entry.
-			if raised := max(result.SectionDelta, cr.HMax()); !proofbound.IsNonFinite(raised) {
-				result.SectionDelta, cr.SectionDelta = raised, raised
-				result.Carriers = cr
-			}
 		}
 	}
 	return result, true, nil
+}
+
+// recordExactOperands gives result, the merged section of pa and pb with the edges chain, its carrier record where both
+// operands are undisplaced on one frame, every consumed segment is whole and no span is shared
+// (agent-docs/prism-boolean-design.md Part K §5.2). It returns that record, and nil where result gets none.
+func recordExactOperands(result *prismrecord.Payload, chain []sketch.BoundaryEdge, pa, pb prismrecord.Payload,
+	reexpress *Reexpression, sceneDelta SceneDelta) (*prismrecord.CarrierRecord, error) {
+	if result.SectionDelta == 0 || pa.SectionDelta != 0 || pb.SectionDelta != 0 || !reexpress.Identity ||
+		sceneDelta.A != 0 || sceneDelta.B != 0 || sceneDelta.HasSharedSpans() {
+		return nil, nil //nolint:nilnil // no record is an ordinary answer
+	}
+	cr, ok, err := ExactOperandsRecord(chain, result.Profile, result.SectionDelta)
+	if err != nil || !ok {
+		return nil, err
+	}
+	// CR4: the displacement is at least every loop's Lemma H bound, and
+	// a trimmed arc's is twice its larger junction entry.
+	raised := max(result.SectionDelta, cr.HMax())
+	if proofbound.IsNonFinite(raised) {
+		return nil, nil //nolint:nilnil // as above
+	}
+	result.SectionDelta, cr.SectionDelta = raised, raised
+	result.Carriers = cr
+	return cr, nil
 }
 
 // AuditMergeSection runs the modify §5 audit (the root fillet_audit.go,
@@ -184,11 +194,11 @@ func ResolveAndBuildCutCrossing(ctx context.Context, budget *proofbound.WorkBudg
 		// same displacement terms, cutDelta and the crossing charge included.
 		SectionDelta: sceneDelta.Merged(target.SectionDelta, tool.SectionDelta, reexpress.Delta, cutDelta),
 	}
-	result, err = retainCertifiedDisjointCut(ctx, budget, target, tool, result)
-	if err != nil {
+	if _, err := recordExactOperands(&result, chain, target, tool, reexpress, sceneDelta); err != nil {
 		return prismrecord.Payload{}, false, err
 	}
-	if err := recordExactOperands(&result, chain, merged, target, tool, reexpress, sceneDelta); err != nil {
+	result, err = retainCertifiedDisjointCut(ctx, budget, target, tool, result)
+	if err != nil {
 		return prismrecord.Payload{}, false, err
 	}
 	return result, true, nil
@@ -235,35 +245,8 @@ func ResolveAndBuildIntersectCrossing(ctx context.Context, budget *proofbound.Wo
 		Z1Delta:      z1Delta,
 		SectionDelta: sceneDelta.Merged(pa.SectionDelta, pb.SectionDelta, reexpress.Delta, cutDelta),
 	}
-	if err := recordExactOperands(&result, chain, merged, pa, pb, reexpress, sceneDelta); err != nil {
+	if _, err := recordExactOperands(&result, chain, pa, pb, reexpress, sceneDelta); err != nil {
 		return prismrecord.Payload{}, false, err
 	}
 	return result, true, nil
-}
-
-// recordExactOperands gives a crossing Cut or Intersect the carrier record of
-// its operands (agent-docs/prism-boolean-design.md Part K §5.2), under the
-// conditions Union's own record takes: two undisplaced operands on one frame
-// with whole consumed segments and no shared span. The record is for Fillet and
-// Chamfer alone and the result's own SectionDelta stays.
-func recordExactOperands(result *prismrecord.Payload, chain []sketch.BoundaryEdge, merged momentinput.Profile,
-	pa, pb prismrecord.Payload, reexpress *Reexpression, sceneDelta SceneDelta) error {
-	if result.SectionDelta == 0 || result.Carriers != nil || pa.SectionDelta != 0 || pb.SectionDelta != 0 ||
-		!reexpress.Identity || sceneDelta.A != 0 || sceneDelta.B != 0 || sceneDelta.HasSharedSpans() {
-		return nil
-	}
-	cr, ok, err := ExactOperandsRecord(chain, merged, result.SectionDelta)
-	if err != nil || !ok {
-		return err
-	}
-	// The record's figure has to cover how far whole points move, not only the
-	// junctions. A junction stands within δ of the true one; an arc whose end
-	// slides along its circle to it moves points by at most (π/2)·δ along the
-	// circle, which Lemma H rounds up to 2δ. So a cut arc needs twice the
-	// junction figure that SectionDelta holds.
-	if raised := max(result.SectionDelta, cr.HMax()); !proofbound.IsNonFinite(raised) {
-		cr.SectionDelta = raised
-		result.BlendCarriers = cr
-	}
-	return nil
 }

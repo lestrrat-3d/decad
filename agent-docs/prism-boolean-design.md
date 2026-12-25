@@ -7382,9 +7382,10 @@ which gives `δ_End`. With no line–line junction of distinct read ends, every
 junction path of the source and of the instance is a chord or a point, whose
 ends move by at most these amounts, and the path rule (CR3) gives the entry.
 
-#### 5.2 Pair `Union` of two undisplaced operands
+#### 5.2 Pair `Union`, `Cut` or `Intersect` of two undisplaced operands
 
-The pair route's `Union` (`prismcells.ResolveAndBuildUnion`) sets a record when
+The pair route's `Union` (`prismcells.ResolveAndBuildUnion`) and its crossing `Cut` and `Intersect`
+(§4.2's crossing sub-case: `ResolveAndBuildCutCrossing`, `ResolveAndBuildIntersectCrossing`) set a record when
 both operands have `SectionDelta == 0`, the re-expression is the identity
 (prism-boolean §3.4), every consumed segment is whole (both walk charges zero),
 and the arrangement withdraws no span (`SceneDelta.HasSharedSpans` false: two
