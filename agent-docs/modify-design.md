@@ -4198,9 +4198,11 @@ terminal foot, any shared corner, patch plane, or both triangles' common
 orientation cannot be proved from the recorded lines and setbacks. Exact
 rational polygon integrals contribute the patches' volume and first moments.
 The patch normal and those signed integrals follow the planar face's outward
-direction for both the removed wedge and the filled boss root. The mesh uses
-those same four vertices per patch; `VerifyAll` checks its closed boundary
-and occupied volume. Curved, longer and disjoint chains continue to SL1.
+direction for both the removed wedge and the filled boss root. The integrals
+are read on the unplaced record, so a reflection turns the normal over and
+leaves them as they are. The mesh uses those same four vertices per patch;
+`VerifyAll` checks its closed boundary and occupied volume. Curved, longer and
+disjoint chains continue to SL1.
 
 `internal/breploop/partial.go` holds the selection gate, the restatement
 check, the record rewrite and the end-face terminals for this chamfer and

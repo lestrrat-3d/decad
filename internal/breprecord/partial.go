@@ -485,9 +485,10 @@ func attachPartialChamferBand(ctx context.Context, alloc topo.Alloc, body *topo.
 			return nil, bandMass{}, fmt.Errorf(`%w: partial chamfer patch %d has no normal: %v`,
 				decaderr.ErrUnsupported, i, err)
 		}
-		// The recorded loop can wind either way on opposite cap faces. Its
-		// divergence terms follow that winding, while the patch normal must
-		// always point from material toward the cap side of the removed wedge.
+		// The recorded loop can wind either way on opposite cap faces. The
+		// patch normal must always point from material toward the cap side of
+		// the removed wedge. Its divergence terms follow the winding on the
+		// unplaced record, which a reflection turns over on the placed one.
 		aligned := normal.Value.Dot(outwardCap)
 		if math.Abs(aligned) < 0.5 {
 			return nil, bandMass{}, fmt.Errorf(`%w: partial chamfer patch %d has ambiguous outward sense`,
@@ -495,6 +496,8 @@ func attachPartialChamferBand(ctx context.Context, alloc topo.Alloc, body *topo.
 		}
 		if aligned < 0 {
 			face.Reversed = true
+		}
+		if (aligned < 0) != bp.Xform.IsReflection() {
 			volume3.Neg(volume3)
 			for k := range moments {
 				moments[k].Neg(moments[k])
