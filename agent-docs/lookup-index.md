@@ -337,6 +337,7 @@ Internal packages:
 - `coilshell/`: The coil payload and its builder over nodes
 - `coneaxis/`: Exact axis vector of a Revolve about a coordinate-plane line
 - `cutshape/`: Rules for a body with two shapes
+- `equalbars/`: The mesh of the union or common part of two crossing round bars of one radius
 - `helicalpath/`: Records the exact inputs
 - `helicalsweep/`: Builds and certifies the centered round-section Sweep over a helical span
 - `loftfacestrim/`: Certifies the one-use LoftFaces toe Cut to heel Intersect cone continuation
