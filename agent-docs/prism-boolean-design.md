@@ -247,6 +247,19 @@ in that frame. Each segment is one budget step.
   scale meshes it anew at its own chord, so the area bound follows that chord. The
   rim edges of its holes are concave under `Edge.IsConvex`.
 
+**Second operand of a Union on its own plane.** A `Union` restates its second operand
+the same way (`prismboolean.OwnPlaneUnion`), under the same conditions on both
+operands, and then takes the equal-interval route of §3.2 and Part G §3's A1. It
+runs last too, and its result must carry no section displacement. Every miss
+and every refusal of those routes or of the build (`prismcells.TrialDeclined`)
+keep the mesh path; a cancellation and any other error are returned. `Intersect`
+does not restate.
+
+An arc drawn on a plane that faces the other way has no image where its two ends
+are not exactly as far from its centre: the image swaps the ends, and an arc's
+radius is its start's distance from the centre, so the swap would state another
+circle. Such a tool keeps the mesh path, for a `Cut` and a `Union` alike.
+
 G5 obtains `s` by dividing the largest-magnitude nonzero component of G3's
 exact composed-origin difference by the corresponding component of its exact
 transformed axis vector `R·N` (`N` when the common transform basis is the
@@ -746,7 +759,7 @@ regardless of who authored the input curves it was cut from.
 | `Cut` whose tool crosses an existing hole's boundary instead of enclosing it whole | no whole-loop match; a blind tool takes general-boolean §3 A7 (one hole), else the mesh path, and A9 where the mesh path refuses |
 | Two carriers closer than `sketch`'s vertex-merge distance (`1e-7` of the scene's larger extent) but not one carrier at round-off, so a merged cell reports `Valid == false`: two boxes with a gap, overlap or side step of 1e-9 mm | unresolved, next route, ending at the mesh path. `sketch`'s invalid cell proves nothing about the operands, and the mesh path reads the held facets with exact predicates, so it neither closes the gap nor widens the bound to cover it (`prismcells.mergeSurvivors`). A scene that only matches whole loops keeps RB1 |
 | `Intersect` with disjoint intervals | G5, mesh path (result is empty; unchanged `BooleanEmpty`) |
-| `Union` with a holed operand | G6, mesh path; unequal intervals with a hole sharing a span with the other outline build as an A1 brep (general-boolean §3 "A1 as a brep", holed operands) |
+| `Union` with a holed operand | G6, mesh path; unequal intervals build exactly where a prism's holes stay clear of a hole-free partner (Part G §3 "Holes that stay clear"), or as an A1 brep with a hole sharing a span with the other outline (general-boolean §3 "A1 as a brep", holed operands) |
 | A split arranged boundary with a nonzero source displacement, a nonzero walk charge, or a nonidentity re-expression — any one of the three alone | §3.4 safety routing, mesh path; a future crossing-sensitivity proof may admit it |
 | `Cut` with a holed tool | G6, mesh path; the surviving material inside each tool hole is a separate lump, so it waits on the multi-lump prism payload of the row below |
 | `Intersect` with a holed operand outside §3.1's one-hole clean-nesting arm | G6, mesh path; the result may require several regions or a split boundary |
@@ -1071,12 +1084,16 @@ Four separate things can displace the rebuilt section, and the result carries
 all four.
 
 **The re-expression, `δ_reexpress`.** Operand B's re-expressed coordinates carry
-it; operand A's are unchanged and carry nothing. It charges the rounding of
-applying the composed float map (`prismplacement.Point`).
+it; operand A's are unchanged and carry nothing. It charges two things
+(`prismplacement.Point`): the rounding of applying the composed float map, and
+how far that map itself lies from the exact one. `prismplacement.Compose`
+measures the second in exact arithmetic as a fixed distance plus a factor times
+the point's distance from B's origin (`TransError`, `TurnError`), so every route
+that maps B through `Compose` carries it. The factor also covers a radius the
+scene keeps while the map stretches it.
 
-The composed map is itself rounded, so for one class of pair `δ_reexpress` also
-charges, per mapped point, the distance from the held point to the exact `p + t`
-(`prismcells.NewChargedReexpression`). The class is: equal frame `U` and `V`,
+For one class of pair the distance from each held point to the exact `p + t`
+replaces the second charge (`prismcells.NewChargedReexpression`). The class is: equal frame `U` and `V`,
 equal placement bases, every stored float finite, a map that is not singular, an
 exact axial coefficient of zero, and a B record, holes included, of lines and
 whole circles whose lines keep distinct mapped ends. `t` is solved exactly from
@@ -1089,10 +1106,9 @@ section lies; contacts are still decided on the held points. It applies on the
 routes that build one prism from two plain prisms: the analytic Union and Cut,
 Intersect (with and without holes) and Verify's overlap-volume reading. An arc
 in B, operands turned within their planes, and a pair whose exact offset off the
-plane passes G3's rounded level comparison are outside the class. The stacked,
-grouped and BRep routes use the composed map without this charge, even for a
-pair inside the class. In these only the application rounding, if any, is
-charged, and the result can publish a short bound. The stepped through-bore
+plane passes G3's rounded level comparison are outside the class, and the
+stacked, grouped and BRep routes do not use it; they carry `Compose`'s charge.
+The stepped through-bore
 (`classbgeom.cutSteppedBore`) takes its analytic route only where the composed
 translation and all three columns equal the exact map between the two placements
 (`prismplacement.ComposeExact`, which first drops a placement the two share);
@@ -1423,10 +1439,11 @@ is apart from the tool's box by more than the operands' displacements plus
 verbatim (`prismcells.NearCutTarget`). This is a 2D answer decad computes
 itself, for performance: such a hole lies inside the target's outer loop,
 meets no other loop of the target, and cannot meet or hold the tool, so the
-arrangement returns it unchanged. It applies to the through `Cut` and to both
-slab cuts. A target with a carrier record keeps every hole in its scene, since
-the record is indexed by the full loop list, and a pair within the cap whose
-tool may reach the outline is arranged whole.
+arrangement returns it unchanged. It applies to the through `Cut`, to both
+slab cuts and to class B's scene of an opened face. A target with a carrier
+record keeps every hole in its scene, since the record is indexed by the full
+loop list, and a pair within the cap whose tool may reach the outline is
+arranged whole.
 
 **A wider cap for many circles.** The stacked build of many prisms (Part G §3
 "A1 of many prisms") runs under `prismcells.CircleSceneLimit`. Of `L` line and
@@ -2141,6 +2158,32 @@ class-B brep keeps no stack and is not an operand here. The levels of both
 operands cut the union into slabs, and every slab names the records
 reaching it: each operand's regions in its slab there.
 
+**Holes that stay clear.** Before the brep build, a prism `A` with holes joined
+to a hole-free operand `B` takes the stacked join where every hole stays clear
+of `B` (`stackedunion.JoinClearHoles`). Let `F` be `A` with its holes filled and
+`H` the hole prisms, so `A = F − H`. `H` spans `A`'s whole interval, so where no
+point of `B` lies over a hole in plan, `B ∩ H = ∅` and `A ∪ B = (F ∪ B) − H`.
+
+- *Conditions.* `A` is one slab with one region. `B` has one hole-free region
+  per slab. Neither is a brep or carries a section displacement, and the join
+  of `F` and `B` is a stacked record whose section displacement is zero, so
+  every record read below is the section it states.
+- *Clearance.* Each hole and all of `B`'s outers, read in `A`'s frame, get an
+  exact rational box. A line gives its ends. A circle gives its centre plus and
+  minus its radius, one float up. An arc counts as its whole disc: its reach is
+  a float whose exact square is at least the exact squared distance of its
+  start from its centre. Every hole's box must have a gap to `B`'s box on some
+  axis. Boxes that share a line are not apart.
+- *Record.* Every slab `A` reaches takes `A`'s holes and passes modify §5's
+  audit again. The holes lie inside `A`'s outer, which that slab's region
+  holds, and touch neither `A`'s outline nor `B`'s. Between two such slabs the
+  holes are wall columns and expose nothing. Where a slab `A` reaches meets one
+  only `B` reaches, the holes end on the exposed patch of `A`'s side (stacked
+  §2.2's union reading); any other exposed side is a miss.
+- *Misses.* Each miss, and each refusal met on the way (a scene over the
+  arrangement cap, an invalid cell, an audit), leaves the pair to the brep build
+  below and then to the mesh path. No refusal is added.
+
 **Holed operands.** A union whose operand holds a region with holes builds
 here only where one of those holes shares a span with the other operand's
 outline, as sketch resolves it (A3); every other holed pair takes the mesh
@@ -2524,7 +2567,9 @@ moving anything.
 ##### Turned solid as source prisms
 
 A full solid `Revolve` whose section has only edges along and across the axis
-is a stack of rings, and each ring is one cylinder less another. It therefore
+is a stack of rings, and each ring is one cylinder less another. Turned through
+one, two or three whole quarters, it is a stack of sectors ("Part of a turn"
+below). It therefore
 states source prisms of its own (`revolveplan.Payload.TurnedCells`,
 `prismboolean.turnedSources`), and a `Cut`, `Union` or `Intersect` with prisms
 along its axis builds from them. The section may hold a bore, steps, and
@@ -2547,11 +2592,26 @@ pair another route admits keeps that route's result.
   the scan stops when its context ends. A section whose rings would hold more
   cylinders than a body remembers sources misses before the scan passes that
   count.
-- **Misses.** A partial turn, a sheet, any axis, section or snap bound, a
+- **Part of a turn.** Both recorded angles must be whole quarter turns exactly
+  (`revolveangle.Sweep`, no radian part and no interval). Each gap is then one
+  prism with no hole: the outer arc, an end line, the inner arc back and the
+  other end line (`sectionrecord.Sector`). A gap that reaches the axis has two
+  lines to the center, or one line across for a half turn. The end planes hold
+  the frame's own axes, so every corner is the center plus or minus a radius
+  along one axis, and must be a float exactly. The rays at angle zero and a
+  quarter turn on are mapped into the frame of the sources. Where their planar
+  determinant is negative, the sweep runs clockwise there and the two ends
+  change places. A part of three quarters misses when a tool enters the level of
+  a step: that level's scene leaves a stretch of an end line that two steps share
+  without its partner (`prismcells.CrossingCharge`), so the pair keeps the mesh
+  path.
+- **Misses.** Any other angle, a sheet, any axis, section or snap bound, a
   section hole, a slanted or curved edge, a section on both sides of the axis,
   a radius within the axis classification tolerance, a revolve frame whose held
   normal is a rounded one, and a tool frame turned about the axis have no such reading. The pair keeps the mesh path. So does a
-  pair of two turned solids, neither of which states a frame.
+  pair of two turned solids, neither of which states a frame, and a pair whose
+  sources are two in all, such as a block and one turned cylinder. Two sources
+  are enough where one of them is a sector.
 - **Later mesh Booleans.** The result has no held mesh, so a later mesh Boolean
   meshes it at the shared operand chord. It states its volume from this body's own
   exact reading, and charges only the chording near the other operand
@@ -2606,6 +2666,9 @@ later result too, where the other body leaves the edge alone.
   through a level with a vertex inside it ends there. `keepsRoundEdges` reads this
   result too, and a record this build does not close keeps the mesh path. A result
   the first build already keeps is never built a second time.
+  A body with a sector of a turned solid among its sources is built by level
+  alone, so a lug joined to a part of a turn leaves the wall below and above it
+  uncut.
 - **Flush faces.** A body flush with a rim's plane does cut the rim where it
   crosses it.
 
@@ -2678,7 +2741,31 @@ for every region with a hole.
 - **Limits.** No scene limit or arrangement budget applies. `MaxManySegments`
   still bounds the sections.
 
-A `Union` with no `Solid` keeps its scenes.
+A plain `Union` has no `Solid`. Its interfaces are read the same way, with a
+point in the solid where any section holds it. So is a level of its stack form
+(`interfaceOf`): of two circles about one centre, the narrower nests in the
+wider. Its slabs keep their scenes, as the loop count of a union is read there.
+
+##### Coaxial sectors
+
+An interface whose sections are all sectors of one turn is read without a scene
+(`stackedunion/sectors.go`). Each step of a part turned through whole quarters
+is one such interface. In a scene the end lines of two sectors overlap, and
+`sketch` would cut one at the other's radius.
+
+- **Admission.** Every section is a loop that `sectionrecord.SectorOf` reads
+  back exactly. All share the centre, the first ray and the last ray, in that
+  order: a sector and the rest of its ring have the same two rays the other way
+  round. Two different radii, 0 for the centre included, lie more than 1e-5 of
+  the largest radius apart.
+- **Cells.** The radii of all sections, sorted, bound the cells. A cell lies in
+  a section whose own radii enclose it. Neighbouring floors are one face, and so
+  are neighbouring ceilings.
+- **Corners.** A face's two radii are radii of the sections, and its rays are
+  theirs, so its four corners are corners of the sections already. The end
+  wall is cut at the same points, because it reads the same junction table.
+- **Miss.** An arc with material on one side of it below the interface, and on
+  the other side only above it, is an edge where the solid touches itself.
 
 ##### A1 face patch from perpendicular rectangular prisms
 
@@ -3295,7 +3382,7 @@ then lines and circles only. The result is the `brepPayload` of §4.
 | B5 | Both operands carry `sectionDelta == 0`. | the traces and chords of §5 inherit no displacement to amplify |
 | B6 | Every segment of each operand is parallel or perpendicular to the OTHER operand's normal, read in its own frame: with `n' = (N_other · U, N_other · V)` (exact by B4: a signed unit axis or zero), a `LineSeg` has `d · n' == 0` or `d × n' == 0` exactly over the recorded endpoints; a `CircleSeg`/`ArcSeg` has no direction and passes. | a line wall neither parallel nor perpendicular to the other sweep meets a cylinder in an ellipse (class C) |
 | B7 | No curved wall of one operand comes within reach of a curved wall of the other: for every pair of circular segments across the operands, the two walls' bounding boxes (prism-extent, outward-rounded) are separated along some axis by an exact comparison. | cylinder × cylinder is a quartic; refused unless provably apart, which may refuse a valid pair |
-| B8 | No cap or wall of one operand is coplanar with a face of the other (same plane, exact: the two planes' recorded normals bit-identical and their origins' difference exactly along it), unless the pair is also co-directional, which class A owns. "Flush cap contact" below lifts B8 for a tool cap alone. | a coplanar contact across a perpendicular pair is an edge-on contact the per-face scenes do not classify |
+| B8 | No cap or wall of one operand is coplanar with a face of the other (same plane, exact: the two planes' recorded normals bit-identical and their origins' difference exactly along it), unless the pair is also co-directional, which class A owns. "Flush cap contact" below lifts B8 for a tool cap, and "Wall plane shared with a far face" for a tool wall that meets no face in its plane. | a coplanar contact across a perpendicular pair is an edge-on contact the per-face scenes do not classify |
 
 Every miss takes the mesh path with no error. The arrangement cap
 (`prismcells.MaxArrangementSegments`) and cancellation are prism-boolean §10's,
@@ -3333,7 +3420,8 @@ caps.
 Within that, the built reach is the through-nesting one, decided by exact
 comparisons of recorded coordinates. Let d be the reference axis Y sweeps
 along, and T Y's tube: its section's outward box (arcs by their radius
-rounded outward) swept over its interval. The faces of X whose boxes,
+rounded outward) swept over its interval, each end moved outwards by its
+displacement. The faces of X whose boxes,
 widened by their level displacements, are not strictly apart from T are one
 or two, each across d: a planar face whose normal lies on d, or a straight
 wall at constant d. Each sits strictly inside Y's interval, both level
@@ -3390,7 +3478,7 @@ level carries a displacement; such a cut lifts B8 as class B's own booleans
 do, and a positive charge keeps B8.
 `CoplanarFaces` compares every target cap and wall plane with every tool
 plane by exact equality of recorded axis and level. A target plane on a tool
-wall's plane still misses. A target plane on a tool cap's plane marks that
+wall's plane misses, but for the far face below. A target plane on a tool cap's plane marks that
 cap, and a marked pair takes only the flush reach (`FlushReach`) and, where
 it misses, the sweep walk of "Pin across several faces" below, never the
 through or crossing reach:
@@ -3438,6 +3526,52 @@ the far wall, by any length down to one ulp, meets that wall strictly inside
 its interval, so the flush reach misses it and the sweep walk below builds
 it; one stopping one ulp short of the far wall meets the near face alone and
 builds as a pin standing on it.
+
+##### Wall plane shared with a far face
+
+Pockets cut in one row share the planes of their side walls. When the caller
+charges no displacement, B8 lets a tool wall share its plane with a target face
+whose outward box is strictly apart from the tool's tube. Both boxes hold that
+plane's level on its own axis, so they can only be apart along the plane. The
+face and the tool then have no point in common, and no contact in the shared
+plane is left to classify. A gap of any size counts as apart; boxes that touch
+meet, and the pair misses. The through, flush and walk reaches build only from
+faces whose boxes meet the tube, so the far face passes into the result as it
+is. The crossing reach decides every face of the target and does not take such
+a pair (`Pair.farWall`).
+
+##### Rounded corner beside the tool
+
+The through, flush and walk reaches ask of each face whether its box meets the
+tube. For a brep target an arc wall whose recorded ends lie in one closed quarter
+of its circle, counter-clockwise from the first to the second by less than a half
+turn, has that quarter's square as its box (`FaceRecord.near`). Both facts are
+decided over exact rationals, and such an arc stays in the quarter. The whole
+circle's box would reach back over the wall beside a rounded corner. B7 keeps the
+whole circle's box, and so does every face of a prism or a stack.
+
+##### Cut of a body with blended loops
+
+A brep record with loop bands (`agent-docs/modify-design.md` Part L) is a face
+view of its body for a `Cut` with no displacement charge, when every band blends
+one whole loop: no partial band, no loop network, no displaced rim and no shell
+band (`internal/classbgeom/banded_target.go`). Every other operation and band
+keeps the mesh path.
+
+- **Clear of the bands.** Read along its face's normal, a band covers the strip
+  between the loop's recorded outline and its contour on the face. The face's
+  region ends at the contour. W5 and the through reach's scene prove that the
+  region of each face the tool meets holds the tool's section, so the tool is
+  clear of that face's bands. The band of any other face must have its box
+  strictly apart from the tube. The box is the outline between the face's level
+  and the side level, grown by the setback.
+- **Record.** Every face keeps its index, so the bands, their patches' roles and
+  the roles of all other faces stay. A planar face the tool opens takes the
+  tool's section as its last hole, in its own frame. A straight wall is restated
+  as a planar face at its index. The hole's walls and floor follow all faces.
+- **Mesh path.** A pair that only this rule or the far face's lets in, and that
+  class B or the BRep build of a banded record then does not support, takes the
+  mesh path.
 
 ##### Pin across several faces
 
@@ -5902,9 +6036,9 @@ one record, the rows above apply unchanged. Where they differ:
 
 | # | Union reading | Sentinel |
 |---|---|---|
-| I5 | Both regions are hole-free, and the narrower outer is proven nested in the wider region by prism-boolean §4.2's clean-nesting match when the union is built: the wider region's cell carries the narrower outer, whole, as its one hole, and `prismcells.RegionContact` reports no point between the two outers | `ErrUnsupported` |
+| I5 | Every hole of the narrower region is a hole of the wider one too, record for record, and runs through the interface (§6 "Cuts beside and through a boss"). The wider region's other holes all end at this interface and lie apart from the narrower region ("Holes that stay clear", Part G §3). The narrower outer is proven nested in the wider region by prism-boolean §4.2's clean-nesting match when the union is built: the wider region's cell carries the narrower outer, whole, as its one hole, and `prismcells.RegionContact` reports no point between the two outers | `ErrUnsupported` |
 | I6 | Exactly one side records exposed material: `lowerExposed` when the lower region is the wider one, `upperExposed` when the upper is | `ErrDegenerate` |
-| I7 | That side holds exactly one record, `{Outer: wider.Outer, Holes: [reverse(narrower.Outer)]}`. The audit re-derives it from the two regions and compares it record for record | `ErrDegenerate` |
+| I7 | That side holds exactly one record, `{Outer: wider.Outer, Holes: [reverse(narrower.Outer), ending...]}`, `ending` the wider region's holes the narrower one does not hold. Its patch is bounded by the two outer column rings and by the ring of each such hole's column. The audit re-derives it from the two regions and compares it record for record | `ErrDegenerate` |
 
 The audit checks the records the union reading names. The nesting itself is
 proven once, by the match that built the union, as I6's monotone holes are
@@ -6150,6 +6284,41 @@ reads its `sectionDelta` through `booloperand.sectionDisplacement`, as it reads 
 | `Verify` interference | `analyticBodiesEqual` answers undecided; the read-only mesh intersection reads §5's proof |
 | `Fillet` / `Chamfer` / `Shell` | through the brep face view (modify-reach RX3); a prism group and a stack enclosing a cavity have none (brep-modify SB2). `internal/stackedshell` reads a two-slab stack with that view for the exact boss, blind-pocket and counterbore shells (`agent-docs/modify-design.md` Part G §3.1a-§3.1c, §3.1e) |
 | `Thicken` / `Offset` / `Patch` / `Stitch` | not reachable: the body is a solid |
+
+#### Cuts beside and through a boss
+
+A union-built stack changes its outer loop between slabs. `TryStackedThroughCut`
+hands such a stack to `stackedrecord.CutOutlines`, for a spanning tool and a blind
+one. The tool is hole-free and must pass the pair gates against every outline.
+Each slab is decided alone:
+
+| Tool section against the slab | Slab |
+|---|---|
+| apart from its outer loop | kept |
+| the slab is outside the tool's sweep | kept |
+| strictly inside its outer loop, clear of every hole | cut by the stacked cut's own scene |
+| anything else | the pair is a miss and takes the mesh path |
+
+"Clear" is `prismcells.LoopClear`: a proven lower bound on the gap between every
+two segments (`sectionaudit.SegGapLower`, exact boxes first), less each loop's own
+allowance and the displacements, above the contact floor of the section. Touching is
+a miss. It does not read sketch's contact points. Which side the tool lies on comes
+from the arrangement's whole cells.
+
+The tool ends outside the slabs it cuts, or strictly inside one of them, which is
+split at that level. The other levels keep their floats, displacements and
+denotations. Where the outer loop changes and only one side is cut, the kept side
+must be apart from the tool's section too. Otherwise a drill from below that ends
+under a boss and crosses its outline would leave part of the boss's underside open,
+which no exposed record states.
+
+A hole cut through both sides of such an interface is one record in both regions and
+bounds no exposed patch. `EnclosesCavity` counts a hole column as a cavity only where
+the outer loop is the same on both sides of both its ends; elsewhere it opens on the
+wider side's exposed patch.
+
+`stackedrecord.SourcesOfCut` names the loop and the flat face each loop and each
+exposed patch of the result comes from.
 
 ### 7. Stages
 

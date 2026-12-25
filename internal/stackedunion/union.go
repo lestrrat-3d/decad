@@ -88,9 +88,36 @@ func (o Operand) view(region profileRecord) prismPayload {
 func Join(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
 	reexpress *prismReexpression, levels []stackedrecord.UnionLevel, shift *big.Rat,
 	brepOnly bool) (topo.Payload, bool, error) {
-	st := &stackedUnionState{budget: budget, va: va, vb: vb, reexpress: reexpress,
+	st := newUnionState(budget, va, vb, reexpress)
+	reach, ok := unionReach(va, vb, levels, shift)
+	if !ok {
+		return nil, false, nil
+	}
+	if brepOnly {
+		return st.brep(ctx, levels, reach)
+	}
+	sp, state, err := st.stacked(ctx, levels, reach)
+	if err != nil || state == stackMiss {
+		return nil, false, err
+	}
+	if state == stackBrep {
+		return st.brep(ctx, levels, reach)
+	}
+	sp.SectionDelta = st.sectionDelta()
+	if err := stackedrecord.Falsify(ctx, stackedrecord.Record{Slabs: sp.Slabs, Interfaces: sp.Interfaces}); err != nil {
+		return nil, false, err
+	}
+	return sp, true, nil
+}
+
+func newUnionState(budget *proofbound.WorkBudget, va, vb Operand, reexpress *prismReexpression) *stackedUnionState {
+	return &stackedUnionState{budget: budget, va: va, vb: vb, reexpress: reexpress,
 		bRecorded: map[int]profileRecord{}, scenes: map[[2]stackedUnionRegionRef]*Nesting{}}
-	sp := stackedPrismPayload{Frame: va.Proxy.Frame, Xform: va.Proxy.Xform}
+}
+
+// unionReach names, for each result slab between two levels, the slab of each
+// operand that reaches it, or -1. ok is false where neither reaches one.
+func unionReach(va, vb Operand, levels []stackedrecord.UnionLevel, shift *big.Rat) ([][2]int, bool) {
 	zero := new(big.Rat)
 	var reach [][2]int
 	for k := 0; k+1 < len(levels); k++ {
@@ -98,18 +125,35 @@ func Join(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
 		ia := stackedrecord.UnionSlabOf(va.Slabs, zero, lo.Exact, hi.Exact)
 		ib := stackedrecord.UnionSlabOf(vb.Slabs, shift, lo.Exact, hi.Exact)
 		if ia < 0 && ib < 0 {
-			return nil, false, nil
+			return nil, false
 		}
 		reach = append(reach, [2]int{ia, ib})
 	}
-	if brepOnly {
-		return st.brep(ctx, levels, reach)
-	}
+	return reach, true
+}
+
+// stackState says how the stacked record of a union ended.
+type stackState int
+
+const (
+	stackBuilt stackState = iota
+	// stackMiss is a pair no build covers: the mesh path.
+	stackMiss
+	// stackBrep is a pair the stacked record cannot state and the brep build may.
+	stackBrep
+)
+
+// stacked writes the slabs and interfaces of a union whose every slab is one
+// region and whose every interface nests cleanly. It sets no section
+// displacement and runs no audit.
+func (st *stackedUnionState) stacked(ctx context.Context, levels []stackedrecord.UnionLevel,
+	reach [][2]int) (stackedPrismPayload, stackState, error) {
+	sp := stackedPrismPayload{Frame: st.va.Proxy.Frame, Xform: st.va.Proxy.Xform}
 	for k := 0; k+1 < len(levels); k++ {
 		lo, hi := levels[k], levels[k+1]
 		region, ok, err := st.slabRegion(ctx, reach[k][0], reach[k][1])
 		if err != nil {
-			return nil, false, err
+			return sp, stackMiss, err
 		}
 		if !ok {
 			if reach[k][0] >= 0 && reach[k][1] >= 0 {
@@ -118,9 +162,9 @@ func Join(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
 				// build keeps several regions per slab and runs its own
 				// scene, void, apart and merge checks; its miss is the mesh
 				// path.
-				return st.brep(ctx, levels, reach)
+				return sp, stackBrep, nil
 			}
-			return nil, false, nil
+			return sp, stackMiss, nil
 		}
 		sp.Slabs = append(sp.Slabs, stackedrecord.Slab{Regions: []profileRecord{region},
 			Z0: lo.Held, Z1: hi.Held, Z0Delta: lo.Delta, Z1Delta: hi.Delta,
@@ -129,21 +173,17 @@ func Join(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
 	for k := 0; k+1 < len(sp.Slabs); k++ {
 		boundary, ok, err := st.interfaceOf(ctx, sp.Slabs[k].Regions[0], sp.Slabs[k+1].Regions[0])
 		if err != nil {
-			return nil, false, err
+			return sp, stackMiss, err
 		}
 		if !ok {
 			// A1's flush or crossing interface: the slabs are right and the
 			// stacked record cannot state the result, so the brep build
 			// classifies every interface's cells instead.
-			return st.brep(ctx, levels, reach)
+			return sp, stackBrep, nil
 		}
 		sp.Interfaces = append(sp.Interfaces, boundary)
 	}
-	sp.SectionDelta = st.sectionDelta()
-	if err := stackedrecord.Falsify(ctx, stackedrecord.Record{Slabs: sp.Slabs, Interfaces: sp.Interfaces}); err != nil {
-		return nil, false, err
-	}
-	return sp, true, nil
+	return sp, stackBuilt, nil
 }
 
 // sectionDelta is §7's formula, with each term the largest over every scene
@@ -358,12 +398,20 @@ func (st *stackedUnionState) interfaceOf(ctx context.Context, lower, upper profi
 		}
 		return stackedrecord.Interface{LowerExposed: none, UpperExposed: append([]profileRecord{}, none...)}, true, nil
 	}
-	m, err := InterfaceMatch(ctx, st.budget, st.va.Proxy, lower, upper)
-	if err != nil {
-		return stackedrecord.Interface{}, false, err
+	var m Nesting
+	aWider, circles := circlesApart(lower, upper)
+	switch {
+	case circles && aWider:
+		m.Nest = NestBInA
+	case circles:
+		m.Nest = NestAInB
+	default:
+		if m, err = InterfaceMatch(ctx, st.budget, st.va.Proxy, lower, upper); err != nil {
+			return stackedrecord.Interface{}, false, err
+		}
 	}
 	st.walkInterface = max(st.walkInterface, m.SceneDelta.A, m.SceneDelta.B)
-	if m.Nest != NestNone {
+	if m.Nest != NestNone && !circles {
 		// The narrower outer becomes a hole of the exposed face. The arrangement
 		// does not cut a tangency, so a narrower curve touching the wider
 		// outline at one point still nests whole, and the exposed face would

@@ -244,6 +244,41 @@ func SectionWalkClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 	return WalkClearanceFailure{}, false, nil
 }
 
+// SectionGaps returns lower bounds on the distance between two chords of one loop that share no station, and between
+// chords of two loops. Each is the measured distance less the section's rounding floor, so it may be negative, and
+// infinite where there is no such pair.
+func SectionGaps(ctx context.Context, pts []SectionPoint, loopIdx [][]int) (within, across float64, err error) {
+	floor, err := sectionClearanceFloor(ctx, pts)
+	if err != nil {
+		return 0, 0, err
+	}
+	within, across = math.Inf(1), math.Inf(1)
+	budget := proofbound.NewWorkBudget(ctx)
+	for i, idx := range loopIdx {
+		m := len(idx)
+		for a := range m {
+			for b := a + 2; b < m; b++ {
+				if err := budget.Step(); err != nil {
+					return 0, 0, err
+				}
+				if a == 0 && b == m-1 {
+					continue
+				}
+				within = min(within, sectionSegmentDistance(
+					pts[idx[a]], pts[idx[a+1]], pts[idx[b]], pts[idx[(b+1)%m]]))
+			}
+		}
+		for _, other := range loopIdx[i+1:] {
+			d, err := loopPolylineDistance(ctx, pts, idx, other, math.Inf(1))
+			if err != nil {
+				return 0, 0, err
+			}
+			across = min(across, d)
+		}
+	}
+	return within - floor, across - floor, nil
+}
+
 // chordRun is the number of consecutive chords loopPolylineDistance boxes
 // together, and minRunLoop the least loop for which it does.
 const (

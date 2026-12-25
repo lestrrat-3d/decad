@@ -40,13 +40,15 @@ type SourcePrisms struct {
 	left, right *SourcePrisms
 	count       int  // leaves below, itself included
 	curved      bool // a leaf has a circular wall
-	turned      bool // a leaf is a ring of a turned solid
+	turned      bool // a leaf is a ring or a sector of a turned solid
+	sector      bool // a leaf is a sector, of a solid turned part of the way
 }
 
 // combined is the Boolean of two nodes, built in frame.
 func combined(frame r3.Frame, left, right *SourcePrisms, mark int) *SourcePrisms {
 	return &SourcePrisms{frame: frame, mark: mark, left: left, right: right,
-		count: left.count + right.count, curved: left.curved || right.curved, turned: left.turned || right.turned}
+		count: left.count + right.count, curved: left.curved || right.curved,
+		turned: left.turned || right.turned, sector: left.sector || right.sector}
 }
 
 // sourceList is a SourcePrisms read out for one build.
@@ -166,7 +168,7 @@ func turnedSources(budget *proofbound.WorkBudget, rp revolveplan.Payload, ref r3
 			return nil, err
 		}
 		leaf := func(loop momentinput.LoopRecord) *SourcePrisms {
-			return &SourcePrisms{frame: ref, count: 1, curved: true, turned: true, prism: &stackedrecord.Slab{
+			return &SourcePrisms{frame: ref, count: 1, curved: true, turned: true, sector: !rp.Full, prism: &stackedrecord.Slab{
 				Regions: []momentinput.Profile{{Outer: loop}}, Z0: cell.Z0, Z1: cell.Z1,
 			}}
 		}

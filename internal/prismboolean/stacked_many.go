@@ -125,7 +125,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	}
 	from, err := gatherSources(budget, operands, mark, rule.pastCap)
 	sources, xform, remembered := from.all, from.xform, from.remembered
-	if err != nil || sources == nil || sources.count < 3 || rule.joinedOnly && (!remembered || !sources.curved) {
+	if err != nil || sources == nil || sources.count < 3 && !sources.sector || rule.joinedOnly && (!remembered || !sources.curved) {
 		return nil, false, err
 	}
 	all, ok, err := from.list(budget)
@@ -204,8 +204,12 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	}
 	// The first build cuts a circle's wall at every vertex on it, at every
 	// height. Where that splits a rim an operand's selectors name, the second
-	// cuts each wall by level (Part G §3 "Kept edges").
+	// cuts each wall by level (Part G §3 "Kept edges"). A body with a sector takes
+	// the second alone, so a lug on its wall leaves the wall below and above whole.
 	for _, byLevel := range []bool{false, true} {
+		if sources.sector && !byLevel {
+			continue
+		}
 		payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: sources.frame, Xform: xform}, sections, levels, reach, solid, corners, byLevel)
 		if err != nil || !ok {
 			return nil, false, err

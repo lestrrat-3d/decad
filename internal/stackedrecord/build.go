@@ -120,14 +120,17 @@ func (sp Payload) InterfacePatches(columns []WallColumn, bySlab [][]SlabLoop, k 
 
 // EnclosesCavity reports whether a stack encloses a cavity: a hole
 // column that starts and ends at interfaces, so an exposed floor closes it
-// below and an exposed ceiling above (§2.4's closed shell).
+// below and an exposed ceiling above (§2.4's closed shell). A hole that ends
+// where the outer loop changes opens there, on the wider side's exposed patch.
 func (sp Payload) EnclosesCavity() (bool, error) {
 	columns, _, err := sp.Columns()
 	if err != nil {
 		return false, err
 	}
 	for _, col := range columns {
-		if col.LoopIndex != 0 && col.Start > 0 && col.End < len(sp.Slabs)-1 {
+		if col.LoopIndex != 0 && col.Start > 0 && col.End < len(sp.Slabs)-1 &&
+			equalLoop(sp.Slabs[col.Start-1].Regions[0].Outer, sp.Slabs[col.Start].Regions[0].Outer) &&
+			equalLoop(sp.Slabs[col.End].Regions[0].Outer, sp.Slabs[col.End+1].Regions[0].Outer) {
 			return true, nil
 		}
 	}

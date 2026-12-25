@@ -282,23 +282,10 @@ func ApplyBlindCut(ctx context.Context, budget *proofbound.WorkBudget, sp Payloa
 			sp.Interfaces, reach.interfaceAt)
 	}
 	split := reach.split
-	innerHeld, _ := reach.inner.Float64()
-	if innerHeld <= sp.Slabs[split].Z0 || innerHeld >= sp.Slabs[split].Z1 {
+	result, prior, ok := splitSlab(sp, split, reach.inner, reach.innerDenoted, reach.innerDelta)
+	if !ok {
 		return Payload{}, false, nil
 	}
-	innerDelta := proofbound.AbsSumUpper(reach.innerDelta, proofarith.RationalFloatError(reach.inner, innerHeld))
-	level := prismplacement.DenoteLevel(reach.innerDenoted, innerHeld, innerDelta)
-	lower, upper := sp.Slabs[split], sp.Slabs[split]
-	lower.Z1, lower.Z1Delta, lower.Z1Denoted = innerHeld, innerDelta, level
-	upper.Z0, upper.Z0Delta, upper.Z0Denoted = innerHeld, innerDelta, level
-	result := sp
-	result.Slabs = make([]Slab, len(sp.Slabs)+1)
-	copy(result.Slabs, sp.Slabs[:split])
-	result.Slabs[split], result.Slabs[split+1] = lower, upper
-	copy(result.Slabs[split+2:], sp.Slabs[split+1:])
-	prior := make([]Interface, len(result.Slabs)-1)
-	copy(prior, sp.Interfaces[:split])
-	copy(prior[split+1:], sp.Interfaces[split:])
 	active := make([]bool, len(result.Slabs))
 	for k := range active {
 		active[k] = k <= split
@@ -307,6 +294,31 @@ func ApplyBlindCut(ctx context.Context, budget *proofbound.WorkBudget, sp Payloa
 		}
 	}
 	return CutSlabs(ctx, budget, result, outer, tool, reexpress, active, prior, -1)
+}
+
+// splitSlab divides slab split at the level held as inner's float, which denotes
+// innerDenoted where that is known, and returns the interfaces recorded so far with
+// an empty one between the two halves. ok is false when the float does not lie
+// strictly inside the slab.
+func splitSlab(sp Payload, split int, inner, innerDenoted *big.Rat, innerDelta float64) (Payload, []Interface, bool) {
+	held, _ := inner.Float64()
+	if held <= sp.Slabs[split].Z0 || held >= sp.Slabs[split].Z1 {
+		return Payload{}, nil, false
+	}
+	delta := proofbound.AbsSumUpper(innerDelta, proofarith.RationalFloatError(inner, held))
+	level := prismplacement.DenoteLevel(innerDenoted, held, delta)
+	lower, upper := sp.Slabs[split], sp.Slabs[split]
+	lower.Z1, lower.Z1Delta, lower.Z1Denoted = held, delta, level
+	upper.Z0, upper.Z0Delta, upper.Z0Denoted = held, delta, level
+	result := sp
+	result.Slabs = make([]Slab, len(sp.Slabs)+1)
+	copy(result.Slabs, sp.Slabs[:split])
+	result.Slabs[split], result.Slabs[split+1] = lower, upper
+	copy(result.Slabs[split+2:], sp.Slabs[split+1:])
+	prior := make([]Interface, len(result.Slabs)-1)
+	copy(prior, sp.Interfaces[:split])
+	copy(prior[split+1:], sp.Interfaces[split:])
+	return result, prior, true
 }
 
 // blindCutReach is where a blind tool's inner end lies in a stack: strictly

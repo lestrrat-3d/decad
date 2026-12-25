@@ -122,7 +122,7 @@ func trueCorner(pair [2]*cornerMesh, p *rimPoint) (r3.Vec, float64, bool) {
 			}
 		}
 	}
-	left, _ := trueParts(pair, places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
+	left, _, _ := trueParts(pair, places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
 	left = append(left, own...)
 	if len(left) == 0 {
 		return r3.Vec{}, 0, false
@@ -191,7 +191,7 @@ func ownParts(pair [2]*cornerMesh, segs []rimSegment, p *rimPoint) []meetBall {
 			}
 		}
 	}
-	left, _ := trueParts(pair, places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
+	left, _, _ := trueParts(pair, places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
 	p.own = &ownRead{keys, left}
 	return left
 }
@@ -231,22 +231,71 @@ func readJoined(pair [2]*cornerMesh, p *rimPoint) (placeSet, bool) {
 	}
 	reads := pair[0].reads
 	reads.reset()
-	set, beside, ok := followPlaces(pair, p, false, reads)
-	if !ok || len(beside) == 0 || !pinnedParts(pair, beside, p) {
+	set, beside, alone, ok := followPlaces(pair, p, false, reads)
+	if !ok || len(beside) == 0 || !pinnedParts(pair, beside, alone, p) {
 		return set, ok
 	}
-	if full, _, ok := followPlaces(pair, p, true, reads); ok && pinnedParts(pair, full.places, p) {
+	if full, _, alone, ok := followPlaces(pair, p, true, reads); ok && pinnedParts(pair, full.places, alone, p) {
 		return full, true
 	}
 	return set, true
 }
 
-// pinnedParts reports that the exact surfaces leave single points of places, at least one.
-func pinnedParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint) bool {
-	read := func(places []meetPlace) ([]meetBall, bool) {
-		return trueParts(pair, places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
+// placeSearch is what trueParts found for one place alone, searched until a ball is pinned.
+type placeSearch struct {
+	// steps is how many balls it went through, larger how many of them were not pinned, and left how many it left.
+	steps, larger, left int
+	done                bool
+}
+
+// placeTally adds up the searches of several places, each alone. first is the search of the first.
+type placeTally struct {
+	first              placeSearch
+	places, steps, all int
+	left, stuck        bool
+}
+
+func (t *placeTally) add(s placeSearch) {
+	if t.places == 0 {
+		t.first = s
 	}
-	if len(places) > 1 {
+	t.places++
+	t.steps += s.steps
+	t.all += s.steps + s.left
+	t.left = t.left || s.left > 0
+	t.stuck = t.stuck || !s.done
+}
+
+// pinnedParts reports whether the exact surfaces leave single points of the tallied places, at least one. It reports false
+// for known where only a search over all of them tells.
+//
+// That search takes the largest ball first, and a ball it shrinks or divides gives smaller ones only. So it goes through
+// every ball that is not pinned, of every place, before it accepts a pinned one. A place that alone is stuck at such a ball
+// stops it there. Without one it accepts a pinned ball as soon as a place has one, in all cases within the balls the
+// searches alone went through and left. Balls of one size may come in another order than alone, so those left count too.
+func (t *placeTally) pinnedParts() (pinned, known bool) {
+	switch {
+	case t.places == 1, !t.first.done:
+		return t.first.done && t.first.left > 0, true
+	case t.stuck:
+		return false, t.steps < maxMeetSteps
+	}
+	return t.left, t.all < maxMeetSteps
+}
+
+// pinnedParts reports that the exact surfaces leave single points of places, at least one. alone tallies the search of each
+// place alone. A metered pass always searches, for its charge to stay the same.
+func pinnedParts(pair [2]*cornerMesh, places []meetPlace, alone placeTally, p *rimPoint) bool {
+	if !pair[0].metered {
+		if pinned, known := alone.pinnedParts(); known {
+			return pinned
+		}
+	}
+	read := func(places []meetPlace) ([]meetBall, bool) {
+		left, _, done := trueParts(pair, places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
+		return left, done
+	}
+	if pair[0].metered && len(places) > 1 {
 		// A place whose surfaces share a line has no points of its own, whatever the others leave, and one tells that soon.
 		if _, done := read(places[:1]); !done {
 			return false
@@ -288,6 +337,8 @@ type placeReads struct {
 	number [2]map[int]int
 	edges  [2][][]edgeReads
 	places []meetPlace
+	// searches holds what followPlaces found for each place alone, nil where it was not searched.
+	searches []*placeSearch
 	// first holds for each place the first one with the same placeKey: two facets may share more than one crease edge.
 	first []int
 	// facets, numbers, found and seen are the working space of followPlaces. seen marks places it came by, by first.
@@ -302,7 +353,7 @@ func (r *placeReads) reset() {
 		clear(r.number[side])
 		r.edges[side] = r.edges[side][:0]
 	}
-	r.places, r.first = r.places[:0], r.first[:0]
+	r.places, r.first, r.searches = r.places[:0], r.first[:0], r.searches[:0]
 }
 
 // firstLike returns the index of the first place read for a crease edge in edges between facets with facet number z of
@@ -425,23 +476,38 @@ func (m *cornerMesh) loadSurfaces() {
 }
 
 // followPlaces is joinedPlaces for one reading of the creases that run along a wall: as places, or, where through is not
-// set, listed in beside and not followed. It reports false as soon as pinnedParts is sure to fail for the places it reads.
-func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeReads) (set placeSet, beside []meetPlace, ok bool) {
+// set, listed in beside and not followed. It reports false as soon as pinnedParts is sure to fail for the places it reads,
+// and tallies their searches in alone.
+func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeReads) (set placeSet, beside []meetPlace, alone placeTally, ok bool) {
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
 	reads.seen = reads.seen[:0]
 	steps := 0
-	// tooMany adds the steps pinnedParts needs for l to those of the places before, and reports that they are more than it
-	// takes. trueParts takes the largest ball first, so to end with a pinned one it must go through every larger ball of
+	// tooMany adds the steps pinnedParts needs for place n to those of the places before, and reports that they are more than
+	// it takes. trueParts takes the largest ball first, so to end with a pinned one it must go through every larger ball of
 	// every place, and a place has the same balls alone. pinnedParts then fails whatever else is found.
-	tooMany := func(l meetPlace) bool {
-		trueParts(pair, []meetPlace{l}, p, false, func(b meetBall) float64 { return b.radius }, func(top meetBall) bool {
+	tooMany := func(n int) bool {
+		if known := reads.searches[n]; known != nil {
+			steps += known.larger
+			alone.add(*known)
+			return steps > maxMeetSteps
+		}
+		before := steps
+		left, taken, done := trueParts(pair, []meetPlace{reads.places[n]}, p, false, func(b meetBall) float64 { return b.radius }, func(top meetBall) bool {
 			if p.pinned(top) {
 				return true
 			}
 			steps++
 			return steps > maxMeetSteps
 		})
-		return steps > maxMeetSteps
+		if steps > maxMeetSteps {
+			return true
+		}
+		found := placeSearch{steps: taken, larger: steps - before, left: len(left), done: done}
+		alone.add(found)
+		if !pair[0].metered {
+			reads.searches[n] = &found
+		}
+		return false
 	}
 	joined := []meetPlace{{}}
 	for i := 0; i < len(joined); i++ {
@@ -450,7 +516,7 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 		for k, m := range pair {
 			facets[k] = m.nearPlace(facets[k][:0], p.at, from)
 			if m.err != nil || m.openNear(facets[k], p.at, from) {
-				return placeSet{along: set.along}, nil, false
+				return placeSet{along: set.along}, nil, alone, false
 			}
 		}
 		for k, m := range pair {
@@ -467,26 +533,26 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 				if l.along && !through {
 					set.along = true
 					beside = append(beside, *l)
-					if tooMany(*l) {
-						return set, nil, false
+					if tooMany(n) {
+						return set, nil, alone, false
 					}
 					continue
 				}
 				if len(joined) >= maxMeetPlaces {
-					return placeSet{along: set.along}, nil, false
+					return placeSet{along: set.along}, nil, alone, false
 				}
-				if through && tooMany(*l) {
-					return set, nil, false
+				if through && tooMany(n) {
+					return set, nil, alone, false
 				}
 				joined = append(joined, *l)
 			}
 		}
 		if pair[0].err != nil || pair[1].err != nil {
-			return placeSet{along: set.along}, nil, false
+			return placeSet{along: set.along}, nil, alone, false
 		}
 	}
 	set.places = joined[1:]
-	return set, beside, true
+	return set, beside, alone, true
 }
 
 // nearPlace appends to found the facets whose boxes, grown by their own bound, come to the place l about at.
@@ -535,7 +601,7 @@ func readPlaces(pair [2]*cornerMesh, side int, at r3.Vec, reads *placeReads, vis
 					key := placeKey{side, [3]int{edge.facets[0], edge.facets[1], facet}}
 					if l, ok := readPlace(pair, key, edge.verts, at); ok {
 						reads.first = append(reads.first, reads.firstLike(edges[:k], edge.facets, z, len(reads.places)))
-						reads.places = append(reads.places, l)
+						reads.places, reads.searches = append(reads.places, l), append(reads.searches, nil)
 						edge.places[z] = len(reads.places)
 					}
 				}
@@ -854,7 +920,7 @@ func (q *meetBalls) pop() {
 // trueParts leaves reaches. charged also allows for the move of an operand the gap tolerance moved.
 func trueReach(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged bool) float64 {
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
-	left, _ := trueParts(pair, places, p, charged, func(b meetBall) float64 { return b.far }, func(top meetBall) bool {
+	left, _, _ := trueParts(pair, places, p, charged, func(b meetBall) float64 { return b.far }, func(top meetBall) bool {
 		return top.far <= p.rim || top.radius <= max(top.far*0x1p-20, 4*slack)
 	})
 	if len(left) == 0 {
@@ -868,9 +934,9 @@ func trueReach(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 // size is taken first. It is dropped where a slab misses it, shrunk to the box its slabs cut out, or divided along the line
 // two of the slabs share, until enough accepts it or its slabs say no more about it. It is also dropped where it lies past
 // the end of the crease (pastEnd). The balls left hold every point at each step, the first of them the largest by size, and
-// done reports that enough accepted it or that none is left.
+// done reports that enough accepted it or that none is left, and steps is how many balls were taken before.
 func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged bool, size func(meetBall) float64,
-	enough func(top meetBall) bool) (left []meetBall, done bool) {
+	enough func(top meetBall) bool) (left []meetBall, steps int, done bool) {
 	by := decidedReading
 	if charged {
 		by = chargedReading
@@ -981,7 +1047,7 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 		}
 	}
 	pair[0].spend(step)
-	return queue, done || len(queue) == 0
+	return queue, step, done || len(queue) == 0
 }
 
 // slabLine returns the line that the two of the slabs that cross best share: its point nearest the origin, its

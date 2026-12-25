@@ -538,6 +538,9 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 		}
 		memo, chord := revolvecontactmemo.ForDocument(ctx, p.body.Doc), p.chord
 		if err := tessaudit.Leave(ctx, func(ctx context.Context) error {
+			if apart, err := turnApart(ctx, rp, meridianSamples, p.Angular, coord); apart || err != nil {
+				return err
+			}
 			if !sheet {
 				// The mesh is closed (tessellation.RequireClosedMesh, above).
 				if apart, err := facets.SurroundsPoint(proofbound.NewWorkBudget(ctx)); apart || err != nil {

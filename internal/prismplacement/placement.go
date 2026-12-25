@@ -191,13 +191,18 @@ func IntersectZIntervalOverlaps(pa, pb Operand) bool {
 	return ok && a0.Below(z1) && z0.Below(a1)
 }
 
-// Relative is the composed map from B's plane-local coordinates into A's.
+// Relative is the composed map from B's plane-local coordinates into A's. As
+// Compose sets them, TransError + TurnError*r bounds how far the map puts a
+// line, an arc or a whole circle of B from its true place (misplacement), r
+// being the farthest from B's origin of a line's ends, of an arc's ends and
+// centre, or of the circle's own points.
 type Relative struct {
 	Map        r3.Transform
 	Identity   bool
 	Reflection bool
 	TransAbs   float64
 	TransError float64
+	TurnError  float64
 }
 
 // Compose builds the relative map in the same frame and transform order as
@@ -234,11 +239,76 @@ func Compose(pa, pb Operand) (Relative, error) {
 	if m, err = m.Then(invFrameA); err != nil {
 		return fail(err)
 	}
-	return Relative{
+	out := Relative{
 		Map:        m,
 		Reflection: m.IsReflection(),
 		TransAbs:   proofbound.VecMaxAbs(m.Translation()),
-	}, nil
+	}
+	out.TransError, out.TurnError = misplacement(pa, pb, m)
+	return out, nil
+}
+
+// misplacement measures in exact arithmetic how far A's lift after m differs
+// from B's lift, and returns the two bounds of Relative.
+//
+// The difference at B's point p is a fixed vector plus a linear map of p.
+// Dividing by the least stretch of A's lift, at least 1-d, reads both in A's
+// coordinates. The scene keeps a circle's radius, and rebuilds an arc from its
+// mapped centre and ends. The map stretches a section direction by a factor
+// within k of one, so a kept radius is off by at most k of it and an arc's by
+// at most 2k. An arc's circle reaches at most three times as far as the
+// farthest of its ends and centre, hence the factor three.
+func misplacement(pa, pb Operand, m r3.Transform) (float64, float64) {
+	liftA, columnsA := exactLift(pa)
+	liftB, columnsB := exactLift(pb)
+	basis := m.Basis()
+	apply := func(v r3.Vec) proofarith.DyV3 {
+		p := proofarith.DyVec(v)
+		return proofarith.DvAdd(proofarith.DvScale(columnsA[0], p[0]),
+			proofarith.DvAdd(proofarith.DvScale(columnsA[1], p[1]), proofarith.DvScale(columnsA[2], p[2])))
+	}
+	shift := proofarith.DvSub(liftB, proofarith.DvAdd(liftA, apply(m.Translation())))
+	turn := proofbound.AbsSumUpper(
+		proofarith.DvNormUp(proofarith.DvSub(columnsB[0], apply(basis.EX)), 0),
+		proofarith.DvNormUp(proofarith.DvSub(columnsB[1], apply(basis.EY)), 0))
+	// The least stretch of A's lift is at least 1 - d, because its square is.
+	d := orthonormalDefect(columnsA[:])
+	if !(d < 0.5) {
+		return math.Inf(1), math.Inf(1)
+	}
+	inPlane := func(length float64) float64 { return proofbound.UpRound(length / math.Nextafter(1-d, 0)) }
+	// Point drops the third coordinate, so the scene is stretched by the columns without it.
+	k := orthonormalDefect([]proofarith.DyV3{
+		proofarith.DyVec(r3.Vec{X: basis.EX.X, Y: basis.EX.Y}), proofarith.DyVec(r3.Vec{X: basis.EY.X, Y: basis.EY.Y})})
+	return inPlane(proofarith.DvNormUp(shift, 0)), proofbound.ProductUpper(3, proofbound.AbsSumUpper(inPlane(turn), 2*k))
+}
+
+// exactLift returns the exact origin of op's section and the images of its
+// frame's axes U, V and N.
+func exactLift(op Operand) (proofarith.DyV3, [3]proofarith.DyV3) {
+	zero := proofarith.DyVec(op.Xform.Translation())
+	axis := func(v r3.Vec) proofarith.DyV3 {
+		return proofarith.DvSub(proofarith.DvTransform(op.Xform, proofarith.DyVec(v)), zero)
+	}
+	return proofarith.DvTransform(op.Xform, proofarith.DyVec(op.Frame.Origin())),
+		[3]proofarith.DyV3{axis(op.Frame.U()), axis(op.Frame.V()), axis(op.Frame.N())}
+}
+
+// orthonormalDefect bounds how far the squared length of any unit combination
+// of columns lies from one: the sum of every entry of their Gram matrix less
+// the identity.
+func orthonormalDefect(columns []proofarith.DyV3) float64 {
+	var off []proofarith.Dyadic
+	for i, a := range columns {
+		for j, b := range columns {
+			entry := proofarith.DvDot(a, b)
+			if i == j {
+				entry = proofarith.DySubScalar(entry, proofarith.MustDyOf(1))
+			}
+			off = append(off, entry)
+		}
+	}
+	return proofarith.DyL1Upper(off...)
 }
 
 // Point maps one plane-local point and increases the placement-rounding
@@ -249,8 +319,9 @@ func Point(re Relative, delta *float64, p sectionrecord.Point2) sectionrecord.Po
 	}
 	out := re.Map.Apply(r3.NewVec(p.U, p.V, 0))
 	charge := proofbound.RigidRoundAllow(max(math.Abs(p.U), math.Abs(p.V)), re.TransAbs)
-	if re.TransError != 0 {
-		charge = proofbound.AbsSumUpper(charge, re.TransError)
+	if re.TransError != 0 || re.TurnError != 0 {
+		charge = proofbound.AbsSumUpper(charge, re.TransError,
+			proofbound.ProductUpper(re.TurnError, proofbound.AbsSumUpper(p.U, p.V)))
 	}
 	*delta = math.Max(*delta, charge)
 	return sectionrecord.Point2{U: out.X, V: out.Y}

@@ -420,10 +420,12 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	next.BindLateWide(fp.LateWideBound().Placed(proofbound.AbsSumUpper(1, charge.Stretch), placed.MeshBound))
 	next.BindUnplaced(nil)
 	if marks := fp.UnplacedVertices(); marks != nil {
+		reach := fp.UnplacedReaches()
 		if rebuilt || len(next.Verts) != len(marks) {
-			marks = slices.Repeat([]bool{true}, len(next.Verts))
+			marks, reach = slices.Repeat([]bool{true}, len(next.Verts)), nil
 		}
 		next.BindUnplaced(marks)
+		next.BindUnplacedReach(placedReach(reach, proofbound.AbsSumUpper(1, charge.Stretch), placed.MeshBound))
 	}
 	if proofbound.IsNonFinite(next.DPair) {
 		return nil, fmt.Errorf("%w: the placed pair diameter has no finite proof", decaderr.ErrUnsupported)

@@ -176,10 +176,16 @@ func readNearSurfaces(ctx context.Context, a, b *topo.Body, bmA, bmB *meshbool.B
 	return s, ctx.Err()
 }
 
-// markUnplaced gives bm the marks of body's payload where mesh is its held one.
-func markUnplaced(body *topo.Body, mesh *topo.Mesh, bm *meshbool.BoolMesh) {
-	if fp, ok := body.Payload.(facetedrecord.Payload); ok && slices.Equal(mesh.Vertices, fp.Verts) {
-		bm.Unplaced = fp.UnplacedVertices()
+// markUnplaced gives bm the marks of body's payload where mesh is its held one, and the reach the body states for them.
+// A moved operand states no reach: growth moves the far end of a crease more than the held vertex.
+func markUnplaced(body *topo.Body, mesh *topo.Mesh, bm *meshbool.BoolMesh, moved bool) {
+	fp, ok := body.Payload.(facetedrecord.Payload)
+	if !ok || !slices.Equal(mesh.Vertices, fp.Verts) {
+		return
+	}
+	bm.Unplaced = fp.UnplacedVertices()
+	if !moved {
+		bm.UnplacedReach = fp.UnplacedReaches()
 	}
 }
 
@@ -319,7 +325,13 @@ func bindUnplaced(ctx context.Context, payload *facetedrecord.Payload, own *mesh
 				return ctx.Err()
 			}
 			if marked {
-				at[bm.Verts[v]] = math.Inf(1)
+				// The crease the corner slides on lies within the operand's reach of the vertex, and so does whatever
+				// this operation leaves of it.
+				far := math.Inf(1)
+				if len(bm.UnplacedReach) == len(bm.Unplaced) && bm.UnplacedReach[v] > 0 {
+					far = bm.UnplacedReach[v]
+				}
+				at[bm.Verts[v]] = max(at[bm.Verts[v]], far)
 			}
 		}
 	}

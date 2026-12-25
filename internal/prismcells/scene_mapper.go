@@ -72,7 +72,11 @@ func NewChargedReexpression(budget *proofbound.WorkBudget, a, b prismrecord.Payl
 	if err != nil {
 		return nil, err
 	}
-	re.relative.TransError, re.exact = off, charged && off == 0
+	if charged {
+		// Every mapped point was compared with its exact place, and the two lifts share one linear map, so this
+		// distance replaces the bound over the whole section.
+		re.relative.TransError, re.relative.TurnError, re.exact = off, 0, off == 0
+	}
 	return re, nil
 }
 
@@ -136,14 +140,21 @@ func (re *Reexpression) MapPoint(p sectionrecord.Point2) sectionrecord.Point2 {
 // Outer and hole indices stay fixed. RewindLoop preserves the per-kind walk
 // rules, and a narrowed line's walked endpoints add their own charge.
 func (re *Reexpression) Rewind(budget *proofbound.WorkBudget, region SceneProfile) (SceneProfile, float64, error) {
-	mapPoint := func(p sectionrecord.Point2) (sectionrecord.Point2, error) { return re.MapPoint(p), nil }
-	outer, charge, err := RewindLoop(budget, region.Outer, mapPoint)
+	rewind := func(loop LoopRecord) (LoopRecord, float64, error) {
+		for _, seg := range loop.Segments {
+			if c, ok := seg.(CircleSeg); ok {
+				re.MapPoint(circleReach(c.Center.U, c.Center.V, c.Radius.Base()))
+			}
+		}
+		return RewindLoop(budget, loop, func(p sectionrecord.Point2) (sectionrecord.Point2, error) { return re.MapPoint(p), nil })
+	}
+	outer, charge, err := rewind(region.Outer)
 	if err != nil {
 		return SceneProfile{}, 0, err
 	}
 	result := SceneProfile{Outer: outer}
 	for _, hole := range region.Holes {
-		rewoundHole, holeCharge, err := RewindLoop(budget, hole, mapPoint)
+		rewoundHole, holeCharge, err := rewind(hole)
 		if err != nil {
 			return SceneProfile{}, 0, err
 		}

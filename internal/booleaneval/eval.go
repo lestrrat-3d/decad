@@ -60,6 +60,14 @@ type OperandMesher interface {
 	TessellateOperand(ctx context.Context, b *topo.Body, pairTol float64) (*topo.Mesh, bool, error)
 }
 
+// FlatResultError reports a mesh Boolean whose own result holds a shell of exactly zero volume, as a part a few float
+// steps thick does once its corners are rounded. The same defect in an operand never carries this type.
+type FlatResultError struct{ Err error }
+
+func (e *FlatResultError) Error() string { return e.Err.Error() }
+
+func (e *FlatResultError) Unwrap() error { return e.Err }
+
 // Evaluation is the geometry-only result of a mesh Boolean: the faceted
 // payload with the occupied volume, its proven bound and exact value, and the
 // closure audit. It holds no document reference or public model state.
@@ -821,8 +829,11 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if err != nil {
 		return Evaluation{}, err
 	}
-	markUnplaced(a, ma, bmA)
-	markUnplaced(b, unmoved, bmB)
+	// moved says that the second operand, or a source of either, is off its own place. A mesher's moved copy is not: it holds
+	// the true operand, which stays put, and its vertices are not the ones a body marks.
+	moved := hasShifts || coneMove != nil || fixed != nil
+	markUnplaced(a, ma, bmA, earlier.Distance > 0)
+	markUnplaced(b, unmoved, bmB, moved)
 	var sidesA, sidesB []meshbool.CapSide
 	if replay == nil && fixed == nil {
 		if (a.HasPlacedSlabs() || b.HasPlacedSlabs()) && !retainedPlaneSlabDisabled(ctx) {
@@ -1015,7 +1026,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		if !hasShifts {
 			loadCoilWalls(bmB, b, grooves, name)
 		}
-		if coneMove == nil && !hasShifts && slices.ContainsFunc(groups, isTorus) {
+		if !moved && slices.ContainsFunc(groups, restsSurface) {
 			bmA.StatedSurfaceOf, _ = trueSurfaces(nil, nil, groups[:targetFaces], srcA, 0)
 			bmB.StatedSurfaceOf, _ = trueSurfaces(nil, nil, groups[targetFaces:], srcB, targetFaces)
 		}
@@ -1391,6 +1402,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 	} else {
 		audit, err = facetproof.AuditFacetedMeshCarried(ctx, payload.Verts, payload.Tris, payload.Settled)
+		if errors.Is(err, facetproof.ErrFlatShell) {
+			err = &FlatResultError{Err: err}
+		}
 	}
 	if err != nil {
 		return Evaluation{}, err

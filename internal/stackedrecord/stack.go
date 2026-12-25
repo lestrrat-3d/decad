@@ -458,29 +458,31 @@ func falsifyLiningInterface(ctx context.Context, lower, upper Slab, boundary Int
 }
 
 // falsifyUnionInterface is §2.2's union reading of I5-I7 for an
-// interface whose two outer loops differ. Both regions must be hole-free, and
-// exactly one side records exactly one exposed patch: the wider region with
-// the narrower outer reversed as its hole (UnionExposed). The audit
+// interface whose two outer loops differ. Every hole of the narrower region
+// must be a hole of the wider one too, and exactly one side records exactly one
+// exposed patch: the wider region with the narrower outer reversed as its first
+// hole, then the wider region's holes that end at the interface (UnionExposed). The audit
 // re-derives that record from the two regions and the recorded side and
 // compares it record for record. That the narrower outer lies inside the
 // wider one is proven at construction by the clean-nesting match, as I6's
 // monotone holes are; this audit compares records and proves no geometry.
 func falsifyUnionInterface(ctx context.Context, lower, upper momentinput.Profile, boundary Interface, index int) error {
-	if len(lower.Holes) != 0 || len(upper.Holes) != 0 {
-		return fmt.Errorf(`%w: interface %d changes the outer loop between holed regions`, decaderr.ErrUnsupported, index)
-	}
 	var got []momentinput.Profile
 	var want []momentinput.Profile
 	var err error
+	wider, narrower := lower, upper
 	switch {
 	case len(boundary.LowerExposed) == 1 && len(boundary.UpperExposed) == 0:
 		got = boundary.LowerExposed
 		want, err = UnionExposed(ctx, lower, upper)
 	case len(boundary.UpperExposed) == 1 && len(boundary.LowerExposed) == 0:
-		got = boundary.UpperExposed
+		got, wider, narrower = boundary.UpperExposed, upper, lower
 		want, err = UnionExposed(ctx, upper, lower)
 	default:
 		return fmt.Errorf(`%w: interface %d changes the outer loop without exactly one exposed patch`, decaderr.ErrDegenerate, index)
+	}
+	if _, own := ExclusiveHoles(wider, narrower); len(own) != 0 {
+		return fmt.Errorf(`%w: interface %d ends a hole of the narrower region`, decaderr.ErrUnsupported, index)
 	}
 	if err != nil {
 		return err

@@ -150,3 +150,53 @@ func loopWalkAllowance(loop sectionrecord.LoopRecord, j int, w survey2d.SegmentW
 	}
 	return proofbound.AbsSumUpper(c, junctionClosing(loop.Segments[(j+n-1)%n], seg), junctionClosing(seg, loop.Segments[(j+1)%n]))
 }
+
+// LoopClear reports whether every segment of loop is proven further from every
+// segment of others than the contact floor of the section they form: the gap of
+// CertifiedContact, each loop's allowance widened by displaced, which bounds how
+// far a recorded point lies from the one it denotes. It says nothing of which
+// side loop lies on. Every doubt answers false.
+func LoopClear(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord,
+	others []sectionrecord.LoopRecord, displaced float64) (bool, error) {
+	floor, err := ContactFloorOf(budget, append([]sectionrecord.LoopRecord{loop}, others...))
+	if err != nil {
+		return false, err
+	}
+	read := func(loops ...sectionrecord.LoopRecord) ([]contactSegment, bool) {
+		var out []contactSegment
+		for _, l := range loops {
+			for j, seg := range l.Segments {
+				w, err := boundarywalk.WalkOf(seg, nil)
+				if err != nil || (!w.IsLine() && !w.IsCircular()) {
+					return nil, false
+				}
+				s := contactSegment{walk: w, c: proofbound.AbsSumUpper(loopWalkAllowance(l, j, w), displaced)}
+				s.box, s.boxed = widenedBox(arrangedEdge{walk: w, c: s.c})
+				out = append(out, s)
+			}
+		}
+		return out, len(out) != 0
+	}
+	own, ok := read(loop)
+	if !ok {
+		return false, nil
+	}
+	rest, ok := read(others...)
+	if !ok {
+		return false, nil
+	}
+	for _, a := range own {
+		for _, b := range rest {
+			if err := survey2d.WallBudgetStep(budget); err != nil {
+				return false, err
+			}
+			if a.boxed && b.boxed && boxGapLower(a.box, b.box) > floor {
+				continue
+			}
+			if !GapAbove(a.walk, b.walk, a.c, b.c, floor) {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}

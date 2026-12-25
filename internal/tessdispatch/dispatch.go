@@ -100,10 +100,14 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return cuptess.Tessellate(ctx, b, cp.View(), chord, verify >= All)
 	}
 	if sp, ok := b.Payload.(stackedrecord.Payload); ok {
-		return stackedrecord.Tessellate(ctx, b, sp, chord, verify >= All)
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return stackedrecord.Tessellate(ctx, b, sp, chord, verify >= All)
+		})
 	}
 	if bp, ok := b.Payload.(breprecord.Payload); ok {
-		return brepbandmesh.Tessellate(ctx, b, bp, chord, verify >= All)
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return brepbandmesh.Tessellate(ctx, b, bp, chord, verify >= All)
+		})
 	}
 	if _, ok := b.Payload.(loftrecord.ChainPayload); ok {
 		return loftrecord.TessellateChain(ctx, b)
@@ -235,7 +239,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 			return revolvetess.TessellateRevolveWithRoles(
 				ctx, b, sp.Revolve, chord, revolvetess.Level(verify), revolvetess.ArcRole(sp.ReverseArcCaps))
 		}
-		return prismMesh(ctx, b, sp.Prism, sweepWallRole, chord, verify, nil, 0)
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return prismMesh(ctx, b, sp.Prism, sweepWallRole, chord, verify, nil, 0)
+		})
 	}
 	pp, ok := b.Payload.(prismrecord.Payload)
 	if !ok {
@@ -243,7 +249,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		// implemented set so the refusal cannot misstate evaluator reach.
 		return nil, fmt.Errorf(`%w: tessellation does not support payload %s; supported payload classes are prism, patch, stacked prism, brep, chain-fed prism, sweep, mitred sweep, coil, revolve, cup, loft, cap-loop chamfer, draft (tapered extrude), stitch, and faceted`, decaderr.ErrUnsupported, payloadclass.TypeName(b.Payload))
 	}
-	return prismMesh(ctx, b, pp, PrismWallRole, chord, verify, nil, 0)
+	return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+		return prismMesh(ctx, b, pp, PrismWallRole, chord, verify, nil, 0)
+	})
 }
 
 // PrismWallRole names the wall face prismrecord.Build minted for segment seg

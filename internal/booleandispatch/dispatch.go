@@ -348,7 +348,12 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		}
 		return nil, false, err
 	} else if ok {
-		return found(prismboolean.AnalyticBody(ctx, env, payload))
+		body, err := prismboolean.AnalyticBody(ctx, env, payload)
+		// A record that kept its bands and does not build takes the mesh path,
+		// as every other Cut that meets a band does.
+		if bp, brep := payload.(breprecord.Payload); !brep || len(bp.LoopBands) == 0 || !errors.Is(err, decaderr.ErrUnsupported) {
+			return found(body, err)
+		}
 	}
 	if body, ok, err := commonAxisRevolve(ctx, op, env, a, b, hooks); err != nil {
 		if errors.Is(err, decaderr.ErrUnsupported) {
@@ -366,15 +371,24 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	// agent-docs/prism-boolean-design.md Part G §3 "A1 from remembered sources":
 	// a joined body whose own section no route above takes is built again from
 	// the prisms it came from.
-	if body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b); ok || err != nil || op != meshbool.OpCut {
+	if body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b); ok || err != nil || op != meshbool.OpCut && op != meshbool.OpUnion {
 		return body, ok, err
 	}
 	// agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane".
-	payload, ok, err := prismboolean.OwnPlaneCut(ctx, a.Payload, b.Payload)
+	ownPlane := prismboolean.OwnPlaneCut
+	if op == meshbool.OpUnion {
+		ownPlane = prismboolean.OwnPlaneUnion
+	}
+	payload, ok, err := ownPlane(ctx, a.Payload, b.Payload)
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	return found(prismboolean.AnalyticBody(ctx, env, payload))
+	body, err := prismboolean.AnalyticBody(ctx, env, payload)
+	if op == meshbool.OpUnion && prismcells.TrialDeclined(err) {
+		// A record the build does not take keeps the mesh path, as a miss does.
+		return nil, false, ctx.Err()
+	}
+	return found(body, err)
 }
 
 // found adapts a builder's (body, error) result to a route hit.
