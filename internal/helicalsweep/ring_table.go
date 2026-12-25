@@ -9,18 +9,18 @@ import (
 // of a ring are equal or equal with the opposite sign, so each size needs one
 // product.
 type ringTable struct {
-	factors [ringSize]b.RatInterval
+	factors []b.RatInterval
 	// source is the earliest position whose product serves this one, or the
 	// position itself. negated says that the product serves with its sign
 	// changed.
-	source  [ringSize]int
-	negated [ringSize]bool
+	source  []int
+	negated []bool
 }
 
 // newRingTable finds the repeats by comparing the factors' exact ends. It
 // assumes no symmetry of the factors: one without a match gets its own product.
-func newRingTable(factors [ringSize]b.RatInterval) *ringTable {
-	t := &ringTable{factors: factors}
+func newRingTable(factors []b.RatInterval) *ringTable {
+	t := &ringTable{factors: factors, source: make([]int, len(factors)), negated: make([]bool, len(factors))}
 	for j := range factors {
 		t.source[j] = j
 		opposite := b.IntervalNeg(factors[j])
@@ -41,8 +41,8 @@ func newRingTable(factors [ringSize]b.RatInterval) *ringTable {
 // products returns v times each factor, as b.IvVec3Mul gives it. That product
 // is the exact range, so the opposite factor gives the negated product.
 // Positions may share numbers, and callers must not write to them.
-func (t *ringTable) products(v b.IvVec3) [ringSize]b.IvVec3 {
-	var out [ringSize]b.IvVec3
+func (t *ringTable) products(v b.IvVec3) []b.IvVec3 {
+	out := make([]b.IvVec3, len(t.source))
 	for j, k := range t.source {
 		switch {
 		case k == j:

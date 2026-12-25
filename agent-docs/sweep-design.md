@@ -1910,13 +1910,20 @@ vertex. The mesh is made for the first reader that asks and kept
 (`internal/helicalsweep/held_wire.go`). It uses 32 chords around the section and at least 96
 intervals per helix turn, rounded up from the full angular extent. The crossing
 audit's triangle ceiling permits at most 1,020 helix intervals. A path of more
-than 10.625 turns shares those, so its bound is wider, and a finer chord's
-refusal names it. The wall states that bound when the solid is built: the cell
+than 10.625 turns shares those, so its bound is wider. The wall states that bound when the solid is built: the cell
 terms from the counts, and for the corners 16 float steps of the box's largest
 coordinate on each axis. A mesh whose corners are rounded by more is refused.
-A fixed held mesh refuses a requested chord finer than its bound. For a
-5 mm helix radius, 1 mm wire radius, 3 mm pitch, half turn and two 5 mm
-extensions, the bound is about 0.0112 mm. STEP uses the same chord gate.
+A chord below that mesh's bound gets a finer mesh. The bound formula gives, for
+each ring of 12 to 512 chords in steps of 4, the fewest stations that meet the
+chord, and the counts with the fewest triangles win. A float estimate proposes
+the stations and the outward bound decides. Where no counts within the
+triangle ceiling meet the chord, the refusal names the smallest bound that
+some do. The finer mesh carries its own audit beside the body's. A reader that
+asks for proofs runs it, and a modeling operation hands it to its result. A
+mesh made for a reader that asks for no proof is marked `Unchecked`, and no
+modeling operation takes it from the cache. The body keeps the last finer mesh.
+For a 5 mm helix radius, 1 mm wire radius, 3 mm pitch, half turn and two 5 mm
+extensions, the standard bound is about 0.0112 mm. STEP uses the same chord gate.
 
 At a station, enclose the position and each frame vector by directed
 interval arithmetic on the authored helix record. Evaluate each ring sample
