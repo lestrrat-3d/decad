@@ -5,9 +5,11 @@
 # by measured cost so the shards stay level as the suite grows. Regenerate
 # with the command in _shardgen/main.go's doc comment.
 #
-# A new test goes in the last numbered shard, never in the lightest shard,
-# with its measured weight, or skip when it skips itself. CI refuses a weight
-# of zero. Rebalance only from measured costs.
+# A new test goes in the last numbered shard. When that shard would then end
+# above about 220 s of its 240 s budget, the test goes by measured weight to a
+# shard with room, and none may end above about 220 s. Tests already listed do
+# not move. State the measured weight, or skip when the test skips itself. CI
+# refuses a weight of zero. Rebalance only from measured costs.
 #
 # Shard totals at the last measurement:
 #   shard 0:   82.82s over 8 tests

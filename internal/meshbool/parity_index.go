@@ -632,7 +632,8 @@ func (idx *ParityIndex) addTriangle(pm *ParityMesh, pl *parityPlacement, tri [3]
 		x0, x1 := maxf(idx.u.lo[i], box.MinU), minf(idx.u.hi[i], box.MaxU)
 		lo, hi := math.Inf(1), math.Inf(-1)
 		for k := range 3 {
-			e := &edges[k]
+			// A copy, not a pointer: the race detector checks each read through a pointer, and none of a local.
+			e := edges[k]
 			au, av, bu, bv := e.au, e.av, e.bu, e.bv
 			if bu < x0 || au > x1 {
 				continue
@@ -647,6 +648,7 @@ func (idx *ParityIndex) addTriangle(pm *ParityMesh, pl *parityPlacement, tri [3]
 					return false
 				}
 				e.s, e.absB, e.onePlusS, e.sloped = s, absf(av), 1+absf(s), true
+				edges[k] = e
 			}
 			for _, x := range [2]float64{maxf(x0, au), minf(x1, bu)} {
 				switch x {
