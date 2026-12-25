@@ -74,7 +74,7 @@ func (b *Body) StatedArea(ctx context.Context) measurement.Measurement {
 // read states the widest bound, which proves nothing.
 func (b *Body) StatedBounds(ctx context.Context) measurement.Box {
 	box := b.Bounds
-	if surface, err := b.SurfaceBound(ctx); err == nil && surface > box.Bound.Base() {
+	if surface, ok := StatedSurface(ctx, b.SurfaceChecks()); ok && surface > box.Bound.Base() {
 		box.Bound, box.Exactness = units.Millimeters(surface), measurement.Approximate
 	}
 	if w := b.SettledWide(ctx); w != nil {

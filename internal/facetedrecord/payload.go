@@ -259,7 +259,9 @@ func Settled(ctx context.Context, body *topo.Body) (Payload, bool, error) {
 			return fp, ok, ctx.Err()
 		}
 		bound = math.MaxFloat64 / 4
-		if body.LateWide != nil {
+		if stated, ok := topo.StatedSurface(ctx, body.SurfaceChecks()); ok {
+			bound = stated
+		} else if body.LateWide != nil {
 			bound = body.LateWide.Reach
 		}
 	}

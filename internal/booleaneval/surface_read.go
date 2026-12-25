@@ -182,7 +182,14 @@ func bindSurface(payload *facetedrecord.Payload, a, b *topo.Body, s operandSurfa
 			if !ok {
 				return nil, meshbool.ErrUnprovenCorner()
 			}
+			asked := ownWant(want, len(out))
 			out = append(out, movedPatches(patches, round)...)
+			for i, p := range patches {
+				if p.Loose && (asked == nil || asked[i]) {
+					// A bound, but none an operation may work on: the check refuses and states its patches.
+					return out, meshbool.ErrUnprovenCorner()
+				}
+			}
 		}
 		return out, nil
 	}
