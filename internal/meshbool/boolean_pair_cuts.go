@@ -115,7 +115,11 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	work := 0
 	// Facet covers find the candidates: a pair they leave out shares no point (facetCoverScan.appendNear), so it
 	// would have classified as no contact and added nothing. The candidates come sorted.
-	cover := newFacetCoverScan(mb.pairCover())
+	index, err := mb.pairCover(ctx)
+	if err != nil {
+		return pairCutsResult{}, err
+	}
+	cover := newFacetCoverScan(index)
 	candidates := make([]int, 0, 64)
 	nativeRims := axialRimsFor(ctx, ma, mb)
 	contacts := NewContactBatchExecutor(ctx, ma, mb, memo, ContactWorkers(ctx), func(pair ContactPair, c TriContact) error {
@@ -235,16 +239,19 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		if err := ctx.Err(); err != nil {
 			return pairCutsResult{}, err
 		}
-		candidates = cover.appendNear(candidates[:0], TriCorners(ma, i), ma.Boxes[i], 0)
+		var err error
+		if candidates, err = cover.appendNear(candidates[:0], TriCorners(ma, i), ma.Boxes[i], 0, ctx.Err); err != nil {
+			return pairCutsResult{}, err
+		}
 		for _, j := range candidates {
-			if !BoxesOverlap(ma.Boxes[i], mb.Boxes[j]) {
-				continue
-			}
 			work++
 			if work%256 == 0 {
 				if err := ctx.Err(); err != nil {
 					return pairCutsResult{}, err
 				}
+			}
+			if !BoxesOverlap(ma.Boxes[i], mb.Boxes[j]) {
+				continue
 			}
 			if full() && facePairs.holds(ma, mb, i, j) {
 				continue

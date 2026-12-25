@@ -1,9 +1,11 @@
 package meshbool
 
 import (
+	"context"
 	"math"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -129,11 +131,17 @@ type facetCoverIndex struct {
 }
 
 // newFacetCoverIndex indexes the facets of bm. It reads bm's float corners,
-// which are the facets' true corners (TriBox).
-func newFacetCoverIndex(bm *BoolMesh) *facetCoverIndex {
+// which are the facets' true corners (TriBox). The build polls ctx as it reads
+// the facets and as it builds the tree.
+func newFacetCoverIndex(ctx context.Context, bm *BoolMesh) (*facetCoverIndex, error) {
 	x := &facetCoverIndex{facets: len(bm.Tris), owner: make([]int32, 0, len(bm.Tris))}
 	boxes := make([][2]r3.Vec, 0, len(bm.Tris))
 	for j := range bm.Tris {
+		if j%64 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
 		// The tree leaves out a box with a NaN coordinate, as BoxesOverlap is false for it.
 		if heldBoxHasNaN(bm.Boxes[j]) {
 			continue
@@ -144,28 +152,42 @@ func newFacetCoverIndex(bm *BoolMesh) *facetCoverIndex {
 			x.owner = append(x.owner, int32(j))
 		}
 	}
-	x.tree = newQueryBoxTree(boxes)
+	tree, err := newSpatialBoxTreeWork(boxes, proofbound.NewWorkBudget(ctx))
+	if err != nil {
+		return nil, err
+	}
+	x.tree = tree
 	if len(x.tree.nodes) > 0 {
 		x.root = x.tree.nodes[0].box
 	}
-	return x
+	return x, nil
 }
 
-// pairCover is newFacetCoverIndex(bm), built once per tessellation that
-// PrepContext prepared.
-func (bm *BoolMesh) pairCover() *facetCoverIndex {
+// pairCover is the cover index of bm's facets, shared by every mesh of one
+// tessellation that PrepContext prepared. Two callers that find none both
+// build one, so neither waits on the other, and all later callers read the
+// first one stored.
+func (bm *BoolMesh) pairCover(ctx context.Context) (*facetCoverIndex, error) {
 	t := bm.boxTree
 	if t == nil {
-		return newFacetCoverIndex(bm)
+		return newFacetCoverIndex(ctx, bm)
 	}
-	t.coverOnce.Do(func() { t.cover = newFacetCoverIndex(bm) })
-	return t.cover
+	if x := t.cover.Load(); x != nil {
+		return x, nil
+	}
+	x, err := newFacetCoverIndex(ctx, bm)
+	if err != nil {
+		return nil, err
+	}
+	t.cover.CompareAndSwap(nil, x)
+	return t.cover.Load(), nil
 }
 
 // facetCoverScan is one goroutine's search of a facetCoverIndex.
 type facetCoverScan struct {
 	index *facetCoverIndex
 	cover [][2]r3.Vec
+	// seen holds, for each facet the last search reached, that search's epoch.
 	seen  []int32
 	epoch int32
 }
@@ -174,30 +196,57 @@ func newFacetCoverScan(index *facetCoverIndex) *facetCoverScan {
 	return &facetCoverScan{index: index, seen: make([]int32, index.facets)}
 }
 
-// appendNear appends to dst, in ascending order and once each, facets of the
-// indexed mesh, and returns dst. They include every facet that comes within
-// slack of the triangle c, whose bounding box is box: two points within slack
-// of each other lie in one cover box of each triangle, and the first of those,
-// widened by slack, holds the second point. A facet dst gains may still be far.
-func (s *facetCoverScan) appendNear(dst []int, c [3]r3.Vec, box [2]r3.Vec, slack float64) []int {
+// reach starts a search and reaches facets of the indexed mesh, calling visit
+// once for each as it does. They include every facet that comes within slack
+// of the triangle c, whose bounding box is box: two points within slack of
+// each other lie in one cover box of each triangle, and the first of those,
+// widened by slack, holds the second point. A facet it reaches may still be
+// far. Until the next search, reached reports the facets of this one. The
+// search calls poll as visitOverlaps does and stops at its first error.
+func (s *facetCoverScan) reach(c [3]r3.Vec, box [2]r3.Vec, slack float64, poll func() error, visit func(j int)) error {
 	x := s.index
-	if len(x.tree.nodes) == 0 || !BoxesOverlap(expandBoxForSlack(box, slack), x.root) {
-		return dst
+	if s.epoch == math.MaxInt32 {
+		clear(s.seen)
+		s.epoch = 0
 	}
 	s.epoch++
-	first := len(dst)
+	if len(x.tree.nodes) == 0 || !BoxesOverlap(expandBoxForSlack(box, slack), x.root) {
+		return nil
+	}
 	s.cover = appendFacetCover(s.cover[:0], c, box)
 	for _, part := range s.cover {
-		// The visit returns no error, and neither does a scan without a poll.
-		_ = x.tree.visitOverlaps(expandBoxForSlack(part, slack), nil, func(k int) error {
+		err := x.tree.visitOverlaps(expandBoxForSlack(part, slack), poll, func(k int) error {
 			j := x.owner[k]
 			if s.seen[j] != s.epoch {
 				s.seen[j] = s.epoch
-				dst = append(dst, int(j))
+				if visit != nil {
+					visit(int(j))
+				}
 			}
 			return nil
 		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// reached reports whether the last search reached facet j.
+func (s *facetCoverScan) reached(j int) bool { return s.seen[j] == s.epoch }
+
+// appendNear appends to dst, in ascending order and once each, the facets a
+// search of c reaches (reach), and returns dst.
+func (s *facetCoverScan) appendNear(dst []int, c [3]r3.Vec, box [2]r3.Vec, slack float64, poll func() error) ([]int, error) {
+	first := len(dst)
+	if err := s.reach(c, box, slack, poll, func(j int) { dst = append(dst, j) }); err != nil {
+		return dst, err
+	}
+	if poll != nil {
+		if err := poll(); err != nil {
+			return dst, err
+		}
 	}
 	slices.Sort(dst[first:])
-	return dst
+	return dst, nil
 }

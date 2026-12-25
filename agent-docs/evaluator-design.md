@@ -2102,14 +2102,26 @@ zero in the mesh pass (`internal/meshbool/facet_cover.go`).
   part of its box, or whose slabs have no finite bound, keeps the one box.
 - **Search.** Two points within the slack of each other lie in one cover box of
   each facet, and the first box widened by the slack holds the second point. So
-  a pair whose widened cover boxes all miss is farther apart than the slack. The
-  mesh pass would classify it as no contact and the gate as far, and neither
-  reads it again. Every other pair is classified as before, in the same order.
+  a pair whose widened cover boxes all miss is farther apart than the slack.
+- **Mesh pass.** Its slack is zero and its test is exact: a pair the search
+  leaves out shares no point, classifies as no contact and adds nothing. The
+  pass reads the pairs the search finds, in ascending order.
+- **Gate.** The gate calls a pair far only when its float distance reads above
+  the slack too (`TriTriDistanceExceeds`), and that reading can fall below the
+  true distance. So the gather still lists the pairs whose bounding boxes come
+  within the slack, in the same order, and skips one only when both hold. Its
+  covers miss at a slack widened past the rounding of the readings between
+  edges and corners (`coverGatherSlack`). And the six readings along the facet
+  normals exceed the slack, which a plane test settles for most pairs and the
+  float distance itself for the rest (`farBeyondCovers`). A skipped pair is one
+  the gather classified as no contact and far, and read no more of. Corners or
+  a slack past 2^200 skip nothing.
 - **Scope.** The unmetered mesh pass and the gate's broad gather search covers.
   The replayed and budgeted passes search bounding boxes, so their charges are
   the ones their budgets were sized for.
-- **Cost.** One cover index per prepared tessellation serves both passes. A scan
-  that finds no candidate reads one box.
+- **Work.** The index build, each search and the gather's loops poll the
+  context. Two callers that find no index both build one, so neither waits on
+  the other. One index per prepared tessellation then serves both passes.
 
 ### Mass from the operands
 

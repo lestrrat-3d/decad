@@ -264,40 +264,140 @@ type contactGatherScratch struct {
 	misses  []ContactPair
 	results []ContactBatchResult
 	hits    []TriContact
-	// cover indexes the second mesh's facets by their covers, and position
-	// holds each of its facets' place in the gathered list, or -1.
-	cover     *facetCoverScan
-	coverOf   *BoolMesh
-	position  []int32
-	nearScrap []int
+	// cover searches the second mesh's facet covers, and position holds each
+	// of its facets' place in the gathered list, or -1.
+	cover    *facetCoverScan
+	coverOf  *BoolMesh
+	position []int32
+	boxScrap []int
+	stack    []int
+	// normals holds the normals of the second mesh's facets read so far.
+	normals []coverNormal
 }
 
-// coverFor returns the cover index of bm's facets and marks the facets fjs with
-// their places in it, when fjs ascends, as the facets of one face do. The
-// caller clears the marks with clearPositions.
-func (s *contactGatherScratch) coverFor(bm *BoolMesh, fjs []int) *facetCoverScan {
-	for k := 1; k < len(fjs); k++ {
-		if fjs[k] <= fjs[k-1] {
-			return nil
-		}
-	}
+// coverFor returns a search of bm's facet covers and marks the facets fjs with
+// their places in the gathered list. The caller clears the marks with
+// clearPositions. It polls ctx as it goes.
+func (s *contactGatherScratch) coverFor(ctx context.Context, bm *BoolMesh, fjs []int) (*facetCoverScan, error) {
 	if s.cover == nil || s.coverOf != bm {
-		s.cover, s.coverOf = newFacetCoverScan(bm.pairCover()), bm
-		s.position = make([]int32, len(bm.Tris))
-		for j := range s.position {
-			s.position[j] = -1
+		index, err := bm.pairCover(ctx)
+		if err != nil {
+			return nil, err
 		}
+		position := make([]int32, len(bm.Tris))
+		for j := range position {
+			if j%4096 == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+			}
+			position[j] = -1
+		}
+		s.cover, s.coverOf, s.position = newFacetCoverScan(index), bm, position
+		s.normals = make([]coverNormal, len(bm.Tris))
 	}
 	for k, j := range fjs {
+		if k%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				s.clearPositions(fjs[:k])
+				return nil, err
+			}
+		}
 		s.position[j] = int32(k)
 	}
-	return s.cover
+	return s.cover, nil
 }
 
 func (s *contactGatherScratch) clearPositions(fjs []int) {
 	for _, j := range fjs {
 		s.position[j] = -1
 	}
+}
+
+// coverGatherSlack is the slack a gather at slack searches facet covers with,
+// for corners of magnitude at most m, and whether it may search them at all.
+// Two facets the search keeps apart have their cover boxes more than the
+// returned slack apart along some axis, for each pair of boxes. Then every
+// distance TriTriDistance reads between an edge of one and an edge or a corner
+// of the other exceeds slack after its nudge: its float closest points lie
+// within 2^-50*m of the facets along each axis, the float length of their
+// offset is at least 1-2^-50 of its largest component, which is above 2^-400
+// and so does not underflow when squared, and the nudge takes 1e-12 of it. No
+// step of those readings overflows or makes a NaN at magnitudes up to 2^200.
+func coverGatherSlack(slack, m float64) (float64, bool) {
+	if !(slack >= 0 && slack <= 0x1p200 && m <= 0x1p200) {
+		return 0, false
+	}
+	return math.Nextafter(slack+slack*0x1p-38+m*0x1p-47+0x1p-400, math.Inf(1)), true
+}
+
+// coverNormal is a facet's float normal as farBeyondCovers reads it.
+type coverNormal struct {
+	n r3.Vec
+	// nn is n.Dot(n), and reach is its square root scaled up past its rounding, or
+	// 0 when nn is too small for the quick test.
+	nn, reach float64
+	set       bool
+}
+
+func coverNormalOf(t [3]r3.Vec) coverNormal {
+	n := triNormal(t)
+	c := coverNormal{n: n, nn: n.Dot(n), set: true}
+	if c.nn >= 0x1p-900 && c.nn <= math.MaxFloat64 {
+		c.reach = math.Sqrt(c.nn) * (1 + 0x1p-40)
+	}
+	return c
+}
+
+// footExceeds reports whether the distance pointTriFoot reads from p to the
+// plane through t0 with the normal c exceeds slack after its nudge, were the
+// foot inside the facet. wide is coverGatherSlack's slack.
+//
+// The reading is the length of p less its foot, which is n*h rounded three
+// times, h = s/nn and s = n.Dot(p.Sub(t0)). At magnitudes up to 2^200 it is at
+// least |s|/|n| less 2^-48 of the magnitude, to 2^-49 of itself. So a float s
+// with |s| > wide*reach puts the reading above slack/(1-1e-12), with no need
+// to form it: wide exceeds slack by 2^-38 of it and 2^-47 of the magnitude.
+// Any other s takes the reading itself.
+func (c *coverNormal) footExceeds(p, t0 r3.Vec, slack, wide float64) bool {
+	if !(c.nn > 0) {
+		// pointTriFoot reads no foot along such a normal.
+		return true
+	}
+	s := c.n.Dot(p.Sub(t0))
+	if c.reach > 0 && math.Abs(s) > wide*c.reach {
+		return true
+	}
+	return distanceCandidateExceeds(footDistance(p, t0, c.n, c.nn), slack)
+}
+
+// farBeyondCovers reports whether TriTriDistance(ta, tb) > slack, for two
+// facets whose covers a search at wide = coverGatherSlack(slack, m) keeps
+// apart, with na and nb their normals. The edge and corner-to-edge readings
+// exceed slack by that search, which leaves the six readings along a facet
+// normal. They are tried first as if every foot fell inside its facet, and
+// the whole distance is read when one fails.
+func farBeyondCovers(ta, tb [3]r3.Vec, na, nb *coverNormal, slack, wide float64) bool {
+	for i := range 3 {
+		if !nb.footExceeds(ta[i], tb[0], slack, wide) || !na.footExceeds(tb[i], ta[0], slack, wide) {
+			return TriTriDistance(ta, tb) > slack
+		}
+	}
+	return true
+}
+
+// boxMagnitude is the largest coordinate magnitude of a box, or NaN.
+func boxMagnitude(box [2]r3.Vec) float64 {
+	m := 0.0
+	for _, p := range box {
+		for _, x := range [3]float64{p.X, p.Y, p.Z} {
+			if x != x {
+				return x
+			}
+			m = max(m, math.Abs(x))
+		}
+	}
+	return m
 }
 
 func gatherNearContactsLog(ctx context.Context, bmA *BoolMesh, fis []int, bmB *BoolMesh, fjs []int, slack float64, memo *ContactMemo, run ContactBatchRunner, limit int, log *gatheredLog, noLookup bool) (NearContacts, bool, error) {
@@ -370,16 +470,24 @@ func gatherNearContactsLogScratch(ctx context.Context, bmA *BoolMesh, fis []int,
 	var tree heldBoxTree
 	var candidateIDs []int
 	nextPoll := 256
-	// A cover index finds fewer pairs than the boxes do, and every pair it
-	// leaves out is farther apart than slack (facetCoverIndex.appendNear): the
-	// gather would have classified it ContactNone and far, and read no more of it.
+	// A search of facet covers proves most box-near pairs farther apart than
+	// slack (facetCoverScan.reach). Such a pair is skipped when its float
+	// reading is far too (farBeyondCovers): the gather would have classified it
+	// ContactNone and far, and read no more of it. Every other pair is queued in
+	// the order the boxes give.
 	var cover *facetCoverScan
+	var boxes BoxTree
+	coverMagnitude := 0.0
 	if useTree && scratch != nil {
-		if cover = scratch.coverFor(bmB, fjs); cover != nil {
-			defer scratch.clearPositions(fjs)
-			candidateIDs = scratch.nearScrap[:0]
-			defer func() { scratch.nearScrap = candidateIDs[:0] }()
+		var err error
+		if cover, err = scratch.coverFor(ctx, bmB, fjs); err != nil {
+			return NearContacts{}, false, err
 		}
+		defer scratch.clearPositions(fjs)
+		boxes = bmB.pairTree()
+		coverMagnitude = boxMagnitude(cover.index.root)
+		candidateIDs = scratch.boxScrap[:0]
+		defer func() { scratch.boxScrap = candidateIDs[:0] }()
 	}
 	if useTree && cover == nil {
 		boxes := make([][2]r3.Vec, len(fjs))
@@ -393,25 +501,36 @@ func gatherNearContactsLogScratch(ctx context.Context, bmA *BoolMesh, fis []int,
 		if useTree {
 			candidateIDs = candidateIDs[:0]
 			box := expandBoxForSlack(bmA.Boxes[i], slack)
+			covered, wide := false, 0.0
+			var normalA coverNormal
 			if cover != nil {
+				candidateIDs, scratch.stack = boxes.AppendOverlaps(candidateIDs, scratch.stack, box)
 				kept := 0
-				candidateIDs = cover.appendNear(candidateIDs, TriCorners(bmA, i), bmA.Boxes[i], slack)
-				for _, j := range candidateIDs {
-					if position := scratch.position[j]; position >= 0 && BoxesOverlap(box, bmB.Boxes[j]) {
+				for n, j := range candidateIDs {
+					if n%4096 == 4095 {
+						if err := ctx.Err(); err != nil {
+							return NearContacts{}, false, err
+						}
+					}
+					if position := scratch.position[j]; position >= 0 {
 						candidateIDs[kept] = int(position)
 						kept++
 					}
 				}
 				candidateIDs = candidateIDs[:kept]
-			} else {
-				if err := tree.visitOverlaps(box, nil, func(position int) error {
-					candidateIDs = append(candidateIDs, position)
-					return nil
-				}); err != nil {
-					return NearContacts{}, false, err
+				if w, ok := coverGatherSlack(slack, max(coverMagnitude, boxMagnitude(bmA.Boxes[i]))); ok && kept > 0 {
+					if err := cover.reach(TriCorners(bmA, i), bmA.Boxes[i], w, ctx.Err, nil); err != nil {
+						return NearContacts{}, false, err
+					}
+					covered, wide, normalA = true, w, coverNormalOf(TriCorners(bmA, i))
 				}
-				sort.Ints(candidateIDs)
+			} else if err := tree.visitOverlaps(box, nil, func(position int) error {
+				candidateIDs = append(candidateIDs, position)
+				return nil
+			}); err != nil {
+				return NearContacts{}, false, err
 			}
+			sort.Ints(candidateIDs)
 			rowStart := work
 			for _, position := range candidateIDs {
 				target := rowStart + position + 1
@@ -424,6 +543,15 @@ func gatherNearContactsLogScratch(ctx context.Context, bmA *BoolMesh, fis []int,
 				j := fjs[position]
 				if !BoxesWithin(bmA.Boxes[i], bmB.Boxes[j], slack) {
 					continue
+				}
+				if covered && !cover.reached(j) {
+					normalB := &scratch.normals[j]
+					if !normalB.set {
+						*normalB = coverNormalOf(TriCorners(bmB, j))
+					}
+					if farBeyondCovers(TriCorners(bmA, i), TriCorners(bmB, j), &normalA, normalB, slack, wide) {
+						continue
+					}
 				}
 				if err := contacts.Add(i, j); err != nil {
 					if err == ErrContactBatchStop {
@@ -998,6 +1126,15 @@ func pointTriFoot(p r3.Vec, t [3]r3.Vec, n r3.Vec) (float64, bool) {
 		}
 	}
 	return 0, false
+}
+
+// footDistance is the distance pointTriFoot returns for a foot it places
+// inside the facet whose first corner is t0: the same operations in the same
+// order, for n with n.Dot(n) == nn > 0.
+func footDistance(p, t0, n r3.Vec, nn float64) float64 {
+	h := n.Dot(p.Sub(t0)) / nn
+	foot := p.Sub(n.Scale(h))
+	return p.Sub(foot).Len()
 }
 
 // PointInTriangle reports whether a point already on the triangle's plane lies

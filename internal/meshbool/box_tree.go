@@ -2,6 +2,7 @@ package meshbool
 
 import (
 	"sync"
+	"sync/atomic"
 
 	"github.com/lestrrat-3d/r3"
 )
@@ -22,8 +23,7 @@ type lazyBoxTree struct {
 	once sync.Once
 	tree BoxTree
 	// cover is the facets' cover index (BoolMesh.pairCover).
-	coverOnce sync.Once
-	cover     *facetCoverIndex
+	cover atomic.Pointer[facetCoverIndex]
 }
 
 // pairTree is NewBoxTree(bm.Boxes), built once per tessellation that
