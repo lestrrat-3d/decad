@@ -699,6 +699,9 @@
 9	0.50	TestReadersBesideARunOnMeshes
 9	0.10	TestRunOnMeshesDropsTheChecksOfTheRefusedRun
 9	0.50	TestMeshOfAnExactlyPlacedCopy
+9	1.00	TestScaleReadsTheMeshOfABlend
+9	0.20	TestSameSelection
+9	0.05	TestCirclesOfTwoPlanesDoNotCoincide
 9	0.05	TestRunOnShapesAllocatesNothing
 9	0.20	TestDigestOfAJoinedMesh
 9	0.30	TestInsetDeclinesTiltedCut

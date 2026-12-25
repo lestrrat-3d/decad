@@ -3696,6 +3696,15 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   A copy by an exact rotation or lift moves a record by the rounded motion, so
   the mesh of that copy takes the rounded motion too, and its recipe is refused
   where the mesh and the record hold different placements.
+- **Blends.** A fillet or chamfer of a record with a recipe keeps the recipe of
+  the same blend on the mesh (`commitBlend` in `brep_modify.go`). The recipe is
+  refused unless the selector picks the same edges on both shapes
+  (`sameSelection`): each picked straight or circular edge lies where exactly
+  one edge of the other shape does, and that one is picked too. Each edge of an
+  asymmetric chamfer must also have the same reference face, told from the other
+  face at the edge by its plane or cylinder. A blend whose mesh
+  result takes several producer identities is refused as well, because later
+  operations have those identities by then.
 - **Private to the command.** `readOperands` gives the command a private handle
   of the mesh, which the command reads instead of the body. The body itself
   never changes, so a query, `Verify` or another command that runs at the same

@@ -217,30 +217,38 @@ func fillet(ctx context.Context, b *Body, sel EdgeSelector, r units.Value, o mod
 	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
+	return commitBlend(ctx, OperationFillet, b, func(ctx context.Context, b *Body, _ bool) (blended, error) {
+		return filletShape(ctx, b, sel, q, rmm, rDelta, o)
+	})
+}
+
+// filletShape rounds the edges of the shape b that q selects, and commits nothing.
+func filletShape(ctx context.Context, b *Body, sel EdgeSelector, q *EdgeQuery, rmm, rDelta float64, o modifyoption.FilletConfig) (blended, error) {
 	edges, err := q.SelectEdges(b.operand())
 	if err != nil {
-		return nil, err
+		return blended{}, err
 	}
 	// Reach stage 2 (agent-docs/modify-design.md Part R §4/§5): the seed query's
 	// cardinality has been enforced above; the tangent chain expands it.
 	if o.TangentChain {
 		if edges, err = expandTangentChain(ctx, b, sel, edges); err != nil {
-			return nil, err
+			return blended{}, err
 		}
 	}
 
 	call := brepmodify.FilletCall{
 		Sel: fmt.Sprint(sel), Edges: edgeNodes(edges), R: rmm, RDelta: rDelta, Hooks: modifyHooks(),
 	}
-	res, err := brepmodify.Fillet(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), call)
+	env := envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx))
+	res, err := brepmodify.Fillet(ctx, env, bodyNode(b), call)
 	if err != nil {
 		// A rim of a mesh result that a level of its operand split is blended whole (agent-docs/modify-design.md Part B §2.3).
-		if joined, ok := brepmodify.JoinedFacetFillet(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), call); ok {
-			return commitResult(ctx, OperationFillet, b, joined)
+		if joined, ok := brepmodify.JoinedFacetFillet(ctx, env, bodyNode(b), call); ok {
+			return blended{Result: joined, edges: edges}, nil
 		}
-		return nil, err
+		return blended{}, err
 	}
-	return commitResult(ctx, OperationFillet, b, res)
+	return blended{Result: res, edges: edges}, nil
 }
 
 // cornerLoop is survey2d.CornerLoop: one boundary loop resolved into its
