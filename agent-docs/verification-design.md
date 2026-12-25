@@ -639,6 +639,15 @@ face is its wall over the whole of its two levels, its side splits adding
 vertices and removing nothing, and a planar face's view holds its region at
 its one level. A face whose stations cannot be read adds none.
 
+**An `allEdgeChamferPayload` reads its own vertices.** The box all-edge
+chamfer (`agent-docs/modify-design.md` Part G §4.3b) builds only a record
+whose every polygon corner and bore seam equals its rational expression as a
+`float64`, so each vertex is a point of the body with a zero bound.
+`DirectBodyGateDiameter` reads the greatest distance between two of them,
+rounded toward zero. The body is convex apart from its bore, so that
+distance is its diameter up to the rounding. Its area holds `√2` and so
+carries a bound, and this reference is what the gate judges that bound by.
+
 **The pair's `D` reads both bodies' points together.** `pairkernel.PairGateDiameter`
 (`internal/clearance/pairkernel/gate.go`) joins the point sets each body proves lie on it
 (`bodyGatePoints` there and `internal/gatediameter/body_gate_points.go`:
