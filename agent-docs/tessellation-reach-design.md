@@ -505,7 +505,8 @@ A route L band on a brep body (`agent-docs/modify-design.md` Part G Table DG's
 DG3) is chorded by the same loop chording over the receiver's loop in its
 face's frame. The brep tessellator hands the wall beside each walk the
 band's side-ring points as its own samples, so the three share one count and
-one set of vertices.
+one set of vertices. Where two whole-loop bands reach one wall, both chord it at
+the larger of the counts they ask for.
 
 For each loop, resolve its walks as `tessellation.ChordLoop` does. For a circular walk `w` chamfered on cap `c`:
 

@@ -468,6 +468,7 @@
 10	14.10	TestUnionChargedRootKeepsRimStarts
 10	7.40	TestUnionChargedRootNeedsRealClearance
 10	15.55	TestAlignedPadCoverReadsTheSurfaceBound
+10	0.10	TestTurnedHolesKeepTheBooleanUnbuilt
 11	0.01	TestAxialLoftPrismUnionRefusesVaryingSource
 11	0.12	TestChamferCapRunShallowEnd
 11	0.70	TestChamferConvexCapTwoCalls
@@ -688,4 +689,3 @@
 15	0.10	TestExportsRefuseACrossedWireMesh
 15	0.20	TestExportsRefuseARefusedFineWireMesh
 0	0.05	TestALeftOutPatchIsReadAgainstTheOtherBody
-15	0.10	TestTurnedHolesKeepTheBooleanUnbuilt

@@ -19,6 +19,8 @@ type CapBlendChordInput struct {
 	D, Chord         float64
 	Setback          CapBlendSetback
 	FootDelta        float64
+	// Least, when set, holds the fewest chords each circular wall may take, by walk.
+	Least []int
 }
 
 // CapBlendChords records one count per wall shared by every side and cap ring.
@@ -80,6 +82,9 @@ func ChordCapBlendLoop(in CapBlendChordInput, budget *proofbound.WorkBudget,
 				return CapBlendChords{}, err
 			}
 			count = max(nSide, nCap)
+		}
+		if in.Least != nil {
+			count = max(count, in.Least[i])
 		}
 		out.Count[i] = count
 		out.SideSag[i] = ChordSagitta(w.Radius, math.Abs(w.Th1-w.Th0), count)

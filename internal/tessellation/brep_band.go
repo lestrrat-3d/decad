@@ -32,58 +32,15 @@ type BandWallInput struct {
 // ImposeBandWall orders a band's side-ring points along the receiving wall.
 // A mismatched end or direction refuses instead of yielding unshared vertices.
 func ImposeBandWall[F comparable](in BandWallInput) (ChordSamples[F], error) {
-	refuse := func(why string) error {
-		return fmt.Errorf(`%w: a chamfer band's side contour and the wall beside it %s`, decaderr.ErrUnsupported, why)
+	order, err := in.order()
+	if err != nil {
+		return ChordSamples[F]{}, err
 	}
 	i, w := in.WalkIndex, in.WallWalk
 	count := in.Counts[i]
-	ring := func(k int) (sectionrecord.Point2, proofbound.WalkEndBound) {
-		idx := in.SideStarts[i] + k
-		if k == count {
-			idx = in.SideStarts[(i+1)%len(in.Counts)]
-		}
-		c := in.FaceEmbed.Canon(in.SidePoints[idx].U, in.SidePoints[idx].V, in.SideLevel)
-		l := in.WallEmbed.Local(c)
-		return sectionrecord.Point2{U: l[0], V: l[1]}, in.SideBounds[idx]
-	}
-	order := make([]int, 0, count)
-	if !w.Closed {
-		start, end := sectionrecord.Point2{U: w.StartU, V: w.StartV}, sectionrecord.Point2{U: w.EndU, V: w.EndV}
-		p0, _ := ring(0)
-		pn, _ := ring(count)
-		switch {
-		case p0 == start && pn == end:
-			for k := range count {
-				order = append(order, k)
-			}
-		case pn == start && p0 == end:
-			for k := count; k >= 1; k-- {
-				order = append(order, k)
-			}
-		default:
-			return ChordSamples[F]{}, refuse(`disagree on the wall's ends`)
-		}
-	} else {
-		p0, _ := ring(0)
-		p1, _ := ring(1)
-		cross := (p0.U-w.CU)*(p1.V-w.CV) - (p0.V-w.CV)*(p1.U-w.CU)
-		if cross == 0 || !w.IsCircular() {
-			return ChordSamples[F]{}, refuse(`disagree on the wall's direction`)
-		}
-		order = append(order, 0)
-		if (cross > 0) == (w.Th1 > w.Th0) {
-			for k := 1; k < count; k++ {
-				order = append(order, k)
-			}
-		} else {
-			for k := count - 1; k >= 1; k-- {
-				order = append(order, k)
-			}
-		}
-	}
 	out := ChordSamples[F]{Walks: 1}
 	for j, k := range order {
-		p, bound := ring(k)
+		p, bound := in.ring(k)
 		if j == 0 && !w.Closed {
 			bound = boundarywalk.DenotedStartBound(in.WallSegment, w)
 		}
@@ -97,6 +54,105 @@ func ImposeBandWall[F comparable](in BandWallInput) (ChordSamples[F], error) {
 		out.CapSlack = out.SegmentArea
 	}
 	return out, nil
+}
+
+// TakeBandWall gives a band the points that another band imposed on the wall beside it, in place of its own side-ring
+// points there, which it overwrites. The two bands may walk the wall in opposite directions, and a station computed from
+// the far end can differ in its last bit, so the rings would not share their vertices. The band still denotes its own
+// stations: each bound it holds grows by the distance its point moved. A point that would move further than the two bounds
+// together cannot hold the same station and is refused.
+func TakeBandWall[F comparable](in BandWallInput, samples ChordSamples[F]) error {
+	order, err := in.order()
+	if err != nil {
+		return err
+	}
+	if len(samples.Samples) != len(order) {
+		return in.refuse(`disagree on the wall's chord count`)
+	}
+	for j, k := range order {
+		if !in.WallWalk.Closed && (k == 0 || k == in.Counts[in.WalkIndex]) {
+			continue // the wall's own end, which order has compared
+		}
+		own, ownBound := in.ring(k)
+		p := samples.Samples[j]
+		reach := proofbound.AbsSumUpper(proofbound.WalkEndBoundAllow(ownBound), proofbound.WalkEndBoundAllow(samples.BoundOf[j]))
+		if !(math.Abs(p.U-own.U) <= reach) || !(math.Abs(p.V-own.V) <= reach) {
+			return in.refuse(`disagree on the wall's stations`)
+		}
+		idx := in.SideStarts[in.WalkIndex] + k
+		was := in.SidePoints[idx]
+		level := in.WallEmbed.Local(in.FaceEmbed.Canon(was.U, was.V, in.SideLevel))[2]
+		l := in.FaceEmbed.Local(in.WallEmbed.Canon(p.U, p.V, level))
+		in.SidePoints[idx] = sectionrecord.Point2{U: l[0], V: l[1]}
+		in.SideBounds[idx] = proofbound.WalkEndBound{
+			U: proofbound.AbsSumUpper(ownBound.U, movedUpper(was.U, l[0])),
+			V: proofbound.AbsSumUpper(ownBound.V, movedUpper(was.V, l[1])),
+		}
+	}
+	return nil
+}
+
+// movedUpper is at least the distance from a to b.
+func movedUpper(a, b float64) float64 {
+	if a == b {
+		return 0
+	}
+	return proofbound.UpRound(math.Abs(a - b))
+}
+
+func (in BandWallInput) refuse(why string) error {
+	return fmt.Errorf(`%w: a chamfer band's side contour and the wall beside it %s`, decaderr.ErrUnsupported, why)
+}
+
+// ring is side-ring point k of the band's walk beside the wall, in the wall's own section, with its bound.
+func (in BandWallInput) ring(k int) (sectionrecord.Point2, proofbound.WalkEndBound) {
+	idx := in.SideStarts[in.WalkIndex] + k
+	if k == in.Counts[in.WalkIndex] {
+		idx = in.SideStarts[(in.WalkIndex+1)%len(in.Counts)]
+	}
+	l := in.WallEmbed.Local(in.FaceEmbed.Canon(in.SidePoints[idx].U, in.SidePoints[idx].V, in.SideLevel))
+	return sectionrecord.Point2{U: l[0], V: l[1]}, in.SideBounds[idx]
+}
+
+// order lists the side-ring points in the order the wall takes them, without the wall's end.
+func (in BandWallInput) order() ([]int, error) {
+	w, count := in.WallWalk, in.Counts[in.WalkIndex]
+	order := make([]int, 0, count)
+	if !w.Closed {
+		start, end := sectionrecord.Point2{U: w.StartU, V: w.StartV}, sectionrecord.Point2{U: w.EndU, V: w.EndV}
+		p0, _ := in.ring(0)
+		pn, _ := in.ring(count)
+		switch {
+		case p0 == start && pn == end:
+			for k := range count {
+				order = append(order, k)
+			}
+		case pn == start && p0 == end:
+			for k := count; k >= 1; k-- {
+				order = append(order, k)
+			}
+		default:
+			return nil, in.refuse(`disagree on the wall's ends`)
+		}
+	} else {
+		p0, _ := in.ring(0)
+		p1, _ := in.ring(1)
+		cross := (p0.U-w.CU)*(p1.V-w.CV) - (p0.V-w.CV)*(p1.U-w.CU)
+		if cross == 0 || !w.IsCircular() {
+			return nil, in.refuse(`disagree on the wall's direction`)
+		}
+		order = append(order, 0)
+		if (cross > 0) == (w.Th1 > w.Th0) {
+			for k := 1; k < count; k++ {
+				order = append(order, k)
+			}
+		} else {
+			for k := count - 1; k >= 1; k-- {
+				order = append(order, k)
+			}
+		}
+	}
+	return order, nil
 }
 
 // CurvedMiterInput names the offset carriers and held radius of a fillet band.

@@ -300,6 +300,12 @@ func loopMotionUpper(lm *LoopMesh) float64 {
 // reflex corner's connector arc is a directrix of its own and chords with its
 // own count.
 func ChordLoop(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, li int, loop sectionrecord.LoopRecord, chord float64, work *freeform.FreeformWork) (LoopMesh, error) {
+	return ChordLoopAtLeast(ctx, budget, cbp, li, loop, chord, nil, work)
+}
+
+// ChordLoopAtLeast is ChordLoop with no fewer than least[i] chords on the circular wall of walk i. A nil least asks for
+// none. A band takes it where another band chords the same wall more finely.
+func ChordLoopAtLeast(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, li int, loop sectionrecord.LoopRecord, chord float64, least []int, work *freeform.FreeformWork) (LoopMesh, error) {
 	if err := ctx.Err(); err != nil {
 		return LoopMesh{}, err
 	}
@@ -344,7 +350,7 @@ func ChordLoop(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, 
 	chords, err := tessellation.ChordCapBlendLoop(tessellation.CapBlendChordInput{
 		Walks: walks, Segments: loop.Segments, Joins: SampleJoins(lm.Joins),
 		Whole: lm.Whole, Chamfered: lm.Chamfered, D: cbp.LoopOffset(li), Chord: chord,
-		Setback: ProofSetback(cbp.LoopSetback(li)), FootDelta: cbp.LoopBandDelta(li),
+		Setback: ProofSetback(cbp.LoopSetback(li)), FootDelta: cbp.LoopBandDelta(li), Least: least,
 	}, budget, func(w survey2d.SideWalk, d float64) (float64, error) {
 		// A collapsed walk, an LF9 sphere or an LF9′ arc, has no cap
 		// segment. Every LF9′ candidate reaching the mesh passed PoleRead when

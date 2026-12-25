@@ -80,8 +80,10 @@ func (bc *Band) filletInput() brepfilletmesh.Input {
 
 // Chord chords every band of the record and imposes each wall walk's count
 // on the face beside it. The result maps a swept face's index to the samples
-// its wall must take. A wall two bands reach must take one count from both,
-// or the body refuses. A fillet band adds its interior ring count
+// its wall must take. Two whole-loop bands that reach one wall both take the
+// larger count (chordFullBands), and the later one takes the earlier one's
+// points there. Any other two must agree by themselves, or
+// the body refuses. A fillet band adds its interior ring count
 // (agent-docs/modify-design.md Part L §7.1). The boss and pocket shells, when the
 // record holds them, append one band each after the record's own bands.
 func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topology, chord float64) ([]Band, map[int]tessellation.ChordSamples[*topo.Face], error) {
@@ -102,13 +104,24 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 	work := freeform.NewFreeformWork()
 	bands := make([]Band, len(bp.LoopBands))
 	imposed := map[int]tessellation.ChordSamples[*topo.Face]{}
+	networkWall := map[int]bool{}
 	for bi, b := range bp.LoopBands {
 		if err := b.Validate(bp, bi); err != nil {
 			return nil, nil, err
 		}
+	}
+	isNetwork := func(bi int) bool {
+		_, ok := junctionBand[bi]
+		return ok || bp.LoopBands[bi].Walks != nil
+	}
+	full, err := chordFullBands(ctx, budget, work, bp, btopo, openAt, isNetwork, chord)
+	if err != nil {
+		return nil, nil, err
+	}
+	for bi, b := range bp.LoopBands {
 		f := bp.Faces[b.Face]
 		cbp := b.TessView(f, bp.Xform)
-		if _, ok := junctionBand[bi]; b.Walks != nil || ok {
+		if isNetwork(bi) {
 			bc, err := chordNetwork(ctx, bp, btopo, bi, chord)
 			if err != nil {
 				return nil, nil, err
@@ -120,7 +133,7 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 					}
 					continue
 				}
-				imposed[w.face] = w.samples
+				imposed[w.face], networkWall[w.face] = w.samples, true
 			}
 			bands[bi] = bc
 			continue
@@ -142,42 +155,26 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 			bands[bi] = bc
 			continue
 		}
-		lm, err := chordFullBand(ctx, budget, work, bp, b, cbp, chord)
-		if err != nil {
-			return nil, nil, err
-		}
+		lm := full[bi].lm
 		sideZ, sideDelta := b.SideLevel(f)
-		bc := Band{band: b, face: f, cbp: cbp, lm: lm, start: b.MatSign(f) > 0, sideZ: sideZ, sideDelta: sideDelta}
+		bc := Band{band: b, face: f, cbp: cbp, lm: lm, start: b.MatSign(f) > 0, sideZ: sideZ, sideDelta: sideDelta, sideUse: full[bi].sideUse}
 		e := btopo.Embeds[b.Face]
-		for i, w := range lm.Walks {
-			key, _ := brepgeom.CurveKey(e, w.SegmentWalk, sideZ)
-			ui, ok := openAt[key]
-			if !ok {
-				return nil, nil, fmt.Errorf(`%w: chamfer band %d's side contour is not a boundary of the record`, decaderr.ErrUnsupported, bi)
-			}
-			bc.sideUse = append(bc.sideUse, ui)
+		for i, ui := range bc.sideUse {
 			u := btopo.Uses[ui]
 			if !brepgeom.IsRim(u.Part) {
 				continue
 			}
 			wallFace := bp.Faces[u.Face]
-			samples, err := tessellation.ImposeBandWall[*topo.Face](tessellation.BandWallInput{
+			wall := tessellation.BandWallInput{
 				FaceEmbed: e, WallEmbed: btopo.Embeds[u.Face],
 				WallSegment: wallFace.Wall, WallWalk: btopo.Walls[u.Face],
 				WalkIndex: i, SideLevel: sideZ, WallHeight: wallFace.Z1 - wallFace.Z0,
-				Counts: lm.Count, SideStarts: lm.SideStart, SidePoints: slices.Clone(lm.SidePts),
+				Counts: lm.Count, SideStarts: lm.SideStart, SidePoints: lm.SidePts,
 				SideBounds: lm.SideBound, SideSag: lm.SideSag,
-			})
-			if err != nil {
-				return nil, nil, fmt.Errorf("chamfer band %d: %w", bi, err)
 			}
-			if prior, ok := imposed[u.Face]; ok {
-				if len(prior.Samples) != len(samples.Samples) {
-					return nil, nil, fmt.Errorf(`%w: two chamfer bands chord the wall of face %d at different counts`, decaderr.ErrUnsupported, u.Face)
-				}
-				continue
+			if err := shareWall(imposed, networkWall, u.Face, bi, wall); err != nil {
+				return nil, nil, err
 			}
-			imposed[u.Face] = samples
 		}
 		if b.Kind == breprecord.BandFillet {
 			rings := tessellation.FilletRingCount(b.Setback.AxialUpper(), chord)
@@ -365,17 +362,99 @@ func chordPartialFillet(ctx context.Context, b breprecord.LoopBand, f breprecord
 		fillet: &brepfilletmesh.Rings{Count: tessellation.FilletRingCount(b.Setback.AxialUpper(), chord)}, partial: partial}, nil
 }
 
+// shareWall imposes whole-loop band bi's side ring on the wall of face, or, where another whole-loop band imposed the wall
+// first, gives band bi that band's points. A wall a network band imposed only has to agree on the count.
+func shareWall(imposed map[int]tessellation.ChordSamples[*topo.Face], networkWall map[int]bool, face, bi int, wall tessellation.BandWallInput) error {
+	samples, err := tessellation.ImposeBandWall[*topo.Face](wall)
+	if err != nil {
+		return fmt.Errorf("chamfer band %d: %w", bi, err)
+	}
+	prior, ok := imposed[face]
+	switch {
+	case !ok:
+		imposed[face] = samples
+	case len(prior.Samples) != len(samples.Samples):
+		return fmt.Errorf(`%w: two chamfer bands chord the wall of face %d at different counts`, decaderr.ErrUnsupported, face)
+	case !networkWall[face]:
+		if err := tessellation.TakeBandWall(wall, prior); err != nil {
+			return fmt.Errorf("chamfer band %d: %w", bi, err)
+		}
+	}
+	return nil
+}
+
+// fullBand is one whole-loop band's chording and the topology use of each side-contour piece.
+type fullBand struct {
+	lm      capblend.LoopMesh
+	sideUse []int
+}
+
+// chordFullBands chords the record's whole-loop bands, by their index. Two of them may reach one wall, as a pocket's mouth
+// and its floor do at each rounded corner, and their arcs on the flat faces differ in radius, so they may ask for different
+// counts. The wall then takes the larger count, and a band that asked for less is chorded again with it. A wall's count
+// changes no other wall of the band, so once is enough (agent-docs/modify-design.md Part L §7.1).
+func chordFullBands(ctx context.Context, budget *proofbound.WorkBudget, work *freeform.FreeformWork, bp breprecord.Payload, btopo *breprecord.Topology,
+	openAt map[brepgeom.EdgeKey]int, isNetwork func(int) bool, chord float64) (map[int]fullBand, error) {
+	full := map[int]fullBand{}
+	most := map[int]int{} // the largest count asked of each wall face
+	for bi, b := range bp.LoopBands {
+		if b.Selected != nil || isNetwork(bi) {
+			continue
+		}
+		f := bp.Faces[b.Face]
+		lm, err := chordFullBand(ctx, budget, work, bp, b, b.TessView(f, bp.Xform), chord, nil)
+		if err != nil {
+			return nil, err
+		}
+		band := fullBand{lm: lm, sideUse: make([]int, len(lm.Walks))}
+		sideZ, _ := b.SideLevel(f)
+		for i, w := range lm.Walks {
+			key, _ := brepgeom.CurveKey(btopo.Embeds[b.Face], w.SegmentWalk, sideZ)
+			ui, ok := openAt[key]
+			if !ok {
+				return nil, fmt.Errorf(`%w: chamfer band %d's side contour is not a boundary of the record`, decaderr.ErrUnsupported, bi)
+			}
+			band.sideUse[i] = ui
+			if u := btopo.Uses[ui]; brepgeom.IsRim(u.Part) {
+				most[u.Face] = max(most[u.Face], lm.Count[i])
+			}
+		}
+		full[bi] = band
+	}
+	for bi, b := range bp.LoopBands {
+		band, ok := full[bi]
+		if !ok {
+			continue
+		}
+		least, short := slices.Clone(band.lm.Count), false
+		for i, ui := range band.sideUse {
+			if u := btopo.Uses[ui]; brepgeom.IsRim(u.Part) && most[u.Face] > least[i] {
+				least[i], short = most[u.Face], true
+			}
+		}
+		if !short {
+			continue
+		}
+		var err error
+		if band.lm, err = chordFullBand(ctx, budget, work, bp, b, b.TessView(bp.Faces[b.Face], bp.Xform), chord, least); err != nil {
+			return nil, err
+		}
+		full[bi] = band
+	}
+	return full, nil
+}
+
 // chordFullBand shares the patch's chord budget between the contour and the
 // meridian when the band does not share stations with another band.
-func chordFullBand(ctx context.Context, budget *proofbound.WorkBudget, work *freeform.FreeformWork, bp breprecord.Payload, b breprecord.LoopBand, cbp capblend.Payload, chord float64) (capblend.LoopMesh, error) {
+func chordFullBand(ctx context.Context, budget *proofbound.WorkBudget, work *freeform.FreeformWork, bp breprecord.Payload, b breprecord.LoopBand, cbp capblend.Payload, chord float64, least []int) (capblend.LoopMesh, error) {
 	if b.Kind == breprecord.BandFillet && len(bp.LoopBands) == 1 && bp.PocketShell == nil && bp.BossShell == nil {
 		// FilletRingCount targets half the chord for meridian sagitta.
 		// If the contour cannot take the other half within its station limit,
 		// keep the original sampling and its measured departure.
-		lm, err := capblend.ChordLoop(ctx, budget, cbp, 0, b.Orig, chord/2, work)
+		lm, err := capblend.ChordLoopAtLeast(ctx, budget, cbp, 0, b.Orig, chord/2, least, work)
 		if !errors.Is(err, freeform.ErrTooManyChords) {
 			return lm, err
 		}
 	}
-	return capblend.ChordLoop(ctx, budget, cbp, 0, b.Orig, chord, work)
+	return capblend.ChordLoopAtLeast(ctx, budget, cbp, 0, b.Orig, chord, least, work)
 }
