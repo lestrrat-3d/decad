@@ -247,13 +247,16 @@ func NewWorkBudget(ctx context.Context) *WorkBudget {
 		}
 		return work.SpendWork(WorkPollInterval)
 	}
-	_ = pay() // the first poll or Err reports a refusal
+	left := uint64(WorkPollInterval)
+	if pay() != nil {
+		left = 1 // nothing is paid, so the first step asks again and reports the refusal
+	}
 	return &WorkBudget{ErrFn: func() error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		return work.Err()
-	}, poll: &workPoll{err: pay, left: WorkPollInterval}}
+	}, poll: &workPoll{err: pay, left: left}}
 }
 
 // StepN is n calls of Step stopping at the first error; it returns how many

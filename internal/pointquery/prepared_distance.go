@@ -33,44 +33,54 @@ func vecArray(v r3.Vec) [3]float64 { return [3]float64{v.X, v.Y, v.Z} }
 // when any check fails, the mesh has no triangle or it has more triangles
 // than int32 addresses. Its only error is ctx's, or that of the budget ctx carries.
 func buildDistanceIndex(ctx context.Context, verts []r3.Vec, tris [][3]int) (*distanceIndex, error) {
-	budget := proofbound.NewWorkBudget(ctx)
-	d := &distanceIndex{}
+	budget, d := proofbound.NewWorkBudget(ctx), &distanceIndex{}
+	if err := d.build(budget, verts, tris); err != nil {
+		return nil, err
+	}
+	if err := budget.Err(); err != nil { // the caller may keep d
+		return nil, err
+	}
+	return d, nil
+}
+
+// build fills d, and leaves it not clean where a check fails.
+func (d *distanceIndex) build(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int) error {
 	if len(tris) == 0 || !distanceIndexFits(len(tris)) {
-		return d, nil
+		return nil
 	}
 	for _, v := range verts {
 		if err := budget.Step(); err != nil {
-			return nil, err
+			return err
 		}
 		if !proofbound.FiniteVec(v) {
-			return d, nil
+			return nil
 		}
 	}
 	for _, tri := range tris {
 		if err := budget.Step(); err != nil {
-			return nil, err
+			return err
 		}
 		if checkTriangleIndices(tri, len(verts)) != nil {
-			return d, nil
+			return nil
 		}
 		a, b, c := verts[tri[0]], verts[tri[1]], verts[tri[2]]
 		if !normalNonzeroFloat(a, b, c) && degenerateTriangle(a, b, c) {
-			return d, nil
+			return nil
 		}
 	}
 	d.exact = make([]proof.DyV3, len(verts))
 	for i, v := range verts {
 		if err := budget.Step(); err != nil {
-			return nil, err
+			return err
 		}
 		d.exact[i] = proof.DyVec(v)
 	}
 	var err error
 	if d.boxTree, err = buildBoxTree(budget, verts, tris); err != nil {
-		return nil, err
+		return err
 	}
 	d.clean = true
-	return d, nil
+	return nil
 }
 
 // boxLower is boxDistanceSquaredLower over the closed box [lo, hi]: the same

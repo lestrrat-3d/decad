@@ -457,6 +457,11 @@ func finishTessellation(ctx context.Context, b *Body, body *topo.Body, node *top
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if work := proofbound.CarriedWork(ctx); work != nil {
+		if err := work.Err(); err != nil { // a spent attempt keeps nothing
+			return nil, err
+		}
+	}
 	if b.blindProof != nil && !bounded {
 		return mesh, nil
 	}

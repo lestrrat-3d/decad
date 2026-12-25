@@ -133,11 +133,12 @@ and at each reservation. Past any limit the thread is cut.
 The attempt's context carries the budget from its start (`proofbound.WithWork`), before the bore's exact Boolean. Every
 counter a pass below makes from that context (`proofbound.NewWorkBudget`) pays the budget for each block of 256 steps
 before it takes them. So the cap's clearance, bridges and ears, the diameter's partitions and pairs, and every sort whose
-length grows with the part (`proofbound.SortWithin`) pay for what they do, not for an estimate. `sketch` cannot count on
-the budget, so an arrangement pays first for every pair its segments can make. Passes that count nothing are charged by
-their size, and lists are reserved before they are made. The attempt asks once more before it commits, because a pass may
-take a spent budget for a miss of its own. The commit, the cut put off and the kept answer of a held check run without
-the budget.
+length grows with the part (`proofbound.SortWithin`) pay for what they do, not for an estimate. `sketch` pays the same
+budget for the bore's arrangement and stops with it or with the context (`prismcells.ArrangeScene`). A counter whose first
+block is refused fails at its first step, and no mesh or index is kept from a spent or canceled attempt. Passes that
+count nothing are charged by their size, and lists are reserved before they are made. The attempt asks once more before
+it commits, because a pass may take a spent budget for a miss of its own. The commit, the cut put off and the kept
+answer of a held check run without the budget.
 
 ## 5. Why the new surface's check cannot refuse
 
