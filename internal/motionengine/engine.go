@@ -344,9 +344,20 @@ func (r *Run) ReadBodies(groups [][]*topo.Body) {
 		if fp, ok, err := facetedrecord.Settled(r.Ctx, mv.Body); ok && err == nil {
 			mv.HeldRadius = motionbound.HeldRadiusUpper(fp.Verts, fp.MeshBound)
 		}
-		mv.Area = proofbound.AbsSumUpper(mv.Body.Area.Value.Base(), mv.Body.Area.Bound.Base())
+		mv.Area = moverAreaUpper(r.Ctx, mv.Body)
 		mv.Sigma = motionbound.BasisSigmaLower(mv.Body.Payload.Transform())
 	}
+}
+
+// moverAreaUpper is an upper bound on the area of b's true boundary: the area b states, which carries its surface
+// patches, plus that reading's bound. A canceled read gives +Inf, which allows for any loss and so proves no collision,
+// and the run's next context poll returns the error.
+func moverAreaUpper(ctx context.Context, b *topo.Body) float64 {
+	stated := b.StatedArea(ctx)
+	if ctx.Err() != nil {
+		return math.Inf(1)
+	}
+	return proofbound.AbsSumUpper(stated.Value.Base(), stated.Bound.Base())
 }
 
 // formPairs forms every mover's row of pairs in pair order and settles each
