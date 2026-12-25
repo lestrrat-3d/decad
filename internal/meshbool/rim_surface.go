@@ -330,6 +330,10 @@ func (m *cornerMesh) endsAt(f, g hollowFace, at r3.Vec, reach float64, facets []
 // holds reports that p is proven to lie in m, or outside it when without is set.
 func (m *cornerMesh) holds(p r3.Vec, without bool) bool {
 	m.spend(rimCornerWork)
+	if !m.metered && !m.bm.Parity.allIndexed() {
+		// Without an index the test reads every facet. A pass that can be replayed keeps its one charge.
+		m.spend(len(m.bm.Tris))
+	}
 	if m.err != nil {
 		return false
 	}

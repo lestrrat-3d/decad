@@ -337,7 +337,12 @@ type Edge struct {
 func (e *Edge) Curve() Curve {
 	c := publicCurve(e.n.Curve)
 	if f, ok := c.(FacetedCurve); ok {
-		if w := e.wide(); w != nil {
+		w := e.wide()
+		if w == nil {
+			// Its true points lie within its own bound of the chain, or within the corner's reach of the corner.
+			w = topo.UnplacedWide(e.n.Start, e.n.End)
+		}
+		if w != nil {
 			f.Bound = w.Length(f.Bound)
 			return f
 		}
@@ -351,6 +356,27 @@ func (e *Edge) wide() *topo.WideBound {
 		return nil
 	}
 	return e.n.Faces[0].Body.SettledWide(context.Background())
+}
+
+// lengthWide is the wide bound the edge's length is read under: that of its body, or the body's late one where the edge
+// ends at an unplaced corner. A corner's reach bounds where the edge ends and not how long it is, so the reach of the
+// whole body stands in.
+func (e *Edge) lengthWide() *topo.WideBound {
+	if w := e.wide(); w != nil {
+		return w
+	}
+	if topo.UnplacedWide(e.n.Start, e.n.End) == nil {
+		return nil
+	}
+	return lateWide(e.n.Faces[0].Body)
+}
+
+// lateWide is the bound a reading of n takes that no proof covers: its late wide bound, or one that says nothing.
+func lateWide(n *topo.Body) *topo.WideBound {
+	if n.LateWide != nil {
+		return n.LateWide
+	}
+	return &topo.WideBound{Reach: math.MaxFloat64, Area: math.MaxFloat64}
 }
 
 // Start returns the edge's start vertex.
@@ -482,7 +508,7 @@ func (e *Edge) Length() (Measurement, error) {
 	if e.n.LengthUnbounded {
 		return Measurement{}, fmt.Errorf(`%w: this edge's true length has no proven bound this evaluator can publish`, ErrUnsupported)
 	}
-	if w := e.wide(); w != nil {
+	if w := e.lengthWide(); w != nil {
 		bound, ok := e.n.WideLengthBound(w)
 		if !ok {
 			return Measurement{}, fmt.Errorf(`%w: this edge's true length has no proven bound this evaluator can publish`, ErrUnsupported)
@@ -558,7 +584,12 @@ func (f *Face) wide() *topo.WideBound {
 func (f *Face) Surface() Surface {
 	s := publicSurface(f.n.Surface)
 	if faceted, ok := s.(Faceted); ok {
-		if wide := f.wide(); wide != nil {
+		wide := f.wide()
+		if wide == nil {
+			// Its true points lie within its own bound of the held ones, or within a corner's reach of that corner.
+			wide = f.n.CornerWide()
+		}
+		if wide != nil {
 			faceted.Bound = wide.Length(faceted.Bound)
 			return faceted
 		}
@@ -584,8 +615,11 @@ func (f *Face) Edges() []*Edge {
 // built from straight chords reads that straight piece; a Loft's cap bound
 // covers the curve its profile records.
 func (f *Face) Area() (Measurement, error) {
-	if wide := f.wide(); wide != nil {
-		return wide.AreaReading(f.n.Area, f.n.AreaBound), nil
+	// The patches bound the area the operands have near them, which holds for each face (topo.Body.StatedWide).
+	if f.n.Body != nil {
+		if wide := f.n.Body.StatedWide(context.Background()); wide != nil {
+			return wide.AreaReading(f.n.Area, f.n.AreaBound), nil
+		}
 	}
 	bound := f.n.AreaBound
 	if f.n.Body != nil {
@@ -609,6 +643,10 @@ func (f *Face) Centroid() (VecMeasurement, error) {
 	}
 	if wide := f.wide(); wide != nil {
 		return widerPoint(f.n.Centroid, wide), nil
+	}
+	if f.n.Body != nil && f.n.CornerWide() != nil {
+		// No proof says how far the centroid follows a corner that slides.
+		return widerPoint(f.n.Centroid, lateWide(f.n.Body)), nil
 	}
 	return f.n.Centroid, nil
 }

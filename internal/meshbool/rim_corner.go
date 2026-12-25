@@ -573,8 +573,18 @@ func (m *cornerMesh) plant() {
 		m.tree = m.bm.cornerTree
 		return
 	}
-	tree := NewBoxTree(boxes)
-	m.tree = &tree
+	if m.ctx == nil {
+		tree := NewBoxTree(boxes)
+		m.tree = &tree
+	} else {
+		// The build is paid for above, and stops with the caller.
+		tree, err := newBoxTreeContext(m.ctx, boxes)
+		if err != nil {
+			m.err = err
+			return
+		}
+		m.tree = &tree
+	}
 	if !m.metered {
 		m.bm.cornerTree = m.tree
 	}

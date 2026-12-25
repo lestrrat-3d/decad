@@ -295,6 +295,12 @@ func HeldChecksPending(ctx context.Context, b *Body) bool {
 // Inside a modeling operation the checks count as passed and are recorded; a
 // verification runs them.
 func HeldChecksPassed(ctx context.Context, b *Body) (bool, error) {
+	return heldChecksPassed(ctx, b, false)
+}
+
+// heldChecksPassed is HeldChecksPassed. With stated, a surface check that refused over a loose patch alone counts as
+// passed (RequireHeldChecksStated).
+func heldChecksPassed(ctx context.Context, b *Body, stated bool) (bool, error) {
 	if AssumesChecks(ctx) || ctx.Value(verifyingKey{}) != nil {
 		err := SettleHeldChecks(ctx, b)
 		return err == nil, err
@@ -309,6 +315,9 @@ func HeldChecksPassed(ctx context.Context, b *Body) (bool, error) {
 			}
 			answered = true
 		}
+		if stated && c.surface && answered && err != nil && c.stated {
+			err = nil // Every patch has a bound, and the caller's readings take it in.
+		}
 		passed = passed && answered && err == nil
 		if refusal == nil {
 			refusal = err
@@ -321,9 +330,21 @@ func HeldChecksPassed(ctx context.Context, b *Body) (bool, error) {
 // bodies and has no undecided form to return: it returns the first refusal a
 // check has given, and ErrUnsupported while one is unrun (HeldChecksPassed).
 func RequireHeldChecksPassed(ctx context.Context, bodies ...*Body) error {
+	return requireHeldChecks(ctx, false, bodies)
+}
+
+// RequireHeldChecksStated is RequireHeldChecksPassed for a call that only states how far apart surfaces lie, and reads
+// every held mesh with the bounds of its surface patches taken in (Mesh.SurfaceBound, facetedrecord.Settled). A surface
+// check that refused over a loose patch alone does not refuse such a call: each of its patches has a proven bound, and
+// the answer states it.
+func RequireHeldChecksStated(ctx context.Context, bodies ...*Body) error {
+	return requireHeldChecks(ctx, true, bodies)
+}
+
+func requireHeldChecks(ctx context.Context, stated bool, bodies []*Body) error {
 	passed := true
 	for _, b := range bodies {
-		ok, err := HeldChecksPassed(ctx, b)
+		ok, err := heldChecksPassed(ctx, b, stated)
 		if err != nil {
 			return err
 		}

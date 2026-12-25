@@ -31,6 +31,9 @@ const (
 
 var errAlongWork = errors.New("surface bound work limit")
 
+// alongPoll is how many items a loop over a whole operand reads between two looks at its context.
+const alongPoll = 4096
+
 // workLimit is a charge that refuses past limit, and answers ctx.
 func workLimit(ctx context.Context, limit int) func(int) error {
 	return func(n int) error {
@@ -47,8 +50,18 @@ func (m *cornerMesh) ownTwins() {
 	if m.bm.Owner != nil {
 		return
 	}
+	// The table is paid for before it is built, and the build stops with the caller.
+	if m.spend(3 * len(m.bm.Tris)); m.err != nil {
+		return
+	}
 	m.twins = make(map[[2]int]int, 3*len(m.bm.Tris))
 	for t, tri := range m.bm.Tris {
+		if t%alongPoll == 0 {
+			if m.err = m.ctx.Err(); m.err != nil {
+				m.twins = nil
+				return
+			}
+		}
 		for k := range 3 {
 			m.twins[[2]int{tri[k], tri[(k+1)%3]}] = t
 		}
@@ -93,15 +106,21 @@ func newAlongRead(ctx context.Context, a, b *BoolMesh, op OperationKind, points 
 	// spans are each point's own edges in r.edges, owner the point that found a crease, and after the earlier points whose
 	// creases a point came to.
 	spans, owner, after := make([][2]int, 0, len(points)), map[[3]int]int{}, make([][]int, len(points))
+	// stopped answers for a step: an error of the caller ends the read, and a refused charge leaves it open.
+	stopped := func() (open bool, err error) {
+		err = cmp.Or(ctx.Err(), pair[0].err, pair[1].err)
+		if errors.Is(err, errAlongWork) {
+			return true, nil
+		}
+		return false, err
+	}
 	for i, p := range points {
-		before := len(seen)
-		found, skipped, ok := alongCreases(pair, p, seen)
-		err := cmp.Or(ctx.Err(), pair[0].err, pair[1].err)
-		refused := errors.Is(err, errAlongWork)
-		if err != nil && !refused {
+		found, skipped, owned, ok := alongCreases(pair, p, seen)
+		open, err := stopped()
+		if err != nil {
 			return nil, err
 		}
-		if refused || !ok || len(seen) > maxAlongEdges {
+		if open || !ok || len(seen) > maxAlongEdges {
 			r.Open = true
 			return r, nil
 		}
@@ -109,32 +128,42 @@ func newAlongRead(ctx context.Context, a, b *BoolMesh, op OperationKind, points 
 			r.edges = append(r.edges, found...)
 		}
 		spans = append(spans, [2]int{len(r.edges) - len(found), len(r.edges)})
-		if len(seen) != before {
-			for key := range seen {
-				if _, ok := owner[key]; !ok {
-					owner[key] = i
-				}
-			}
+		for _, key := range owned {
+			owner[key] = i
 		}
 		// Where the point came to a crease an earlier point found, what hangs together with it from there on is among
 		// that point's edges, and so on.
+		pair[0].spend(len(owned) + len(skipped))
+		follows := map[int]struct{}{}
 		for _, key := range skipped {
-			if j := owner[key]; !slices.Contains(after[i], j) {
+			j := owner[key]
+			if _, ok := follows[j]; !ok {
+				follows[j] = struct{}{}
 				after[i] = append(after[i], j)
 			}
 		}
-		far, took := p.Rim, map[int]bool{}
-		for todo := []int{i}; len(todo) > 0; {
+		// Many points may come to the same earlier ones, so the way through them is charged like the search.
+		far, took := p.Rim, map[int]struct{}{}
+		for todo := []int{i}; len(todo) > 0 && pair[0].err == nil; {
 			j := todo[len(todo)-1]
 			todo = todo[:len(todo)-1]
-			if took[j] {
+			if _, ok := took[j]; ok {
 				continue
 			}
-			took[j] = true
+			took[j] = struct{}{}
 			todo = append(todo, after[j]...)
+			if pair[0].spend(1 + len(after[j]) + spans[j][1] - spans[j][0]); pair[0].err != nil {
+				break
+			}
 			for _, e := range r.edges[spans[j][0]:spans[j][1]] {
 				far = max(far, proofbound.AbsSumUpper(max(e.s[0].Sub(p.At).Len(), e.s[1].Sub(p.At).Len())*(1+0x1p-40), e.radius))
 			}
+		}
+		if open, err := stopped(); err != nil {
+			return nil, err
+		} else if open {
+			r.Open = true
+			return r, nil
 		}
 		reach = append(reach, far)
 	}
@@ -188,18 +217,31 @@ func (c CornerReach) Near(e SurfacePatch, times, margin float64) bool {
 
 // Clear reports as apart that no window of a corner comes near edges, none of which lies within margin of both operands. A window
 // under a quarter of margin does not. The others are wide, and stay margin and 4 times their reach away. window is the
-// largest of the first kind.
-func (c CornerSurface) Clear(edges []SurfacePatch, margin float64) (window float64, wide []CornerReach, apart bool) {
+// largest of the first kind. Each wide window is read against every edge, so it stops with ctx, whose error is its only
+// one.
+func (c CornerSurface) Clear(ctx context.Context, edges []SurfacePatch, margin float64) (window float64, wide []CornerReach, apart bool, err error) {
 	apart = true
+	read := 0
 	for _, w := range c.reaches {
 		if 4*w.Reach < margin {
 			window = max(window, w.Reach)
 			continue
 		}
 		wide = append(wide, w)
-		apart = apart && !slices.ContainsFunc(edges, func(e SurfacePatch) bool { return w.Near(e, 4, margin) })
+		for from := 0; apart && from < len(edges); from += alongPoll {
+			if err := ctx.Err(); err != nil {
+				return 0, nil, false, err
+			}
+			part := edges[from:min(len(edges), from+alongPoll)]
+			apart = !slices.ContainsFunc(part, func(e SurfacePatch) bool { return w.Near(e, 4, margin) })
+		}
+		if read++; read%alongPoll == 0 {
+			if err := ctx.Err(); err != nil {
+				return 0, nil, false, err
+			}
+		}
 	}
-	return window, wide, apart
+	return window, wide, apart, ctx.Err()
 }
 
 // NearEdges tells which of edges bm comes within margin of, past the edge's own radius. Past the work limit it names every
@@ -281,9 +323,11 @@ func (r *AlongRead) Patches(ctx context.Context, own [2][]SurfacePatch, want []b
 }
 
 // alongCreases lists the crease edges that hang together with p and come near the other operand, but for those in seen.
-// skipped lists those of them it came to.
-func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (found []creaseAsk, skipped [][3]int, ok bool) {
+// skipped lists those of them it came to, and owned the ones it added to seen. It reports false where it cannot follow
+// them, and where a charge is refused or the caller stops (cornerMesh.err).
+func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (found []creaseAsk, skipped, owned [][3]int, ok bool) {
 	own := map[[3]int]struct{}{}
+	came := map[[3]int]struct{}{}
 	// The same crease comes up from many stretches, and the places on it do not depend on the stretch.
 	type edgePlace struct {
 		facet     int
@@ -295,7 +339,11 @@ func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (
 		key := [3]int{side, e.facets[0], e.facets[1]}
 		list, ok := places[key]
 		if !ok {
-			for _, z := range pair[1-side].aroundEdge(pair[side], e.verts) {
+			around := pair[1-side].aroundEdge(pair[side], e.verts)
+			if pair[1-side].spend(len(around)); pair[1-side].err != nil {
+				return nil
+			}
+			for _, z := range around {
 				if e.touches(pair[1-side].bm, z) {
 					list = append(list, edgePlace{facet: z})
 				}
@@ -304,17 +352,18 @@ func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (
 		}
 		return list
 	}
-	var beside [2][]int // the last stretch that comes near each facet
-	for k, m := range pair {
-		beside[k] = make([]int, len(m.bm.Tris))
-	}
+	// beside is the last stretch that comes near each facet. It holds the facets met only: a table of every facet for
+	// each corner would cost the size of the operand whatever the corner reads.
+	beside := [2]map[int]int{{}, {}}
+	stopped := func() bool { return pair[0].err != nil || pair[1].err != nil }
 	from := []meetPlace{{radius: p.Rim}}
 	for i := 0; i < len(from) && len(seen) <= maxAlongEdges; i++ {
 		var facets [2][]int
 		for k, m := range pair {
 			facets[k] = m.nearPlace(nil, p.At, from[i])
-			if m.err != nil || m.openNear(facets[k], p.At, from[i]) {
-				return nil, skipped, false
+			// Its facets are read below once for their edges and once for the mesh's end.
+			if m.spend(2 * len(facets[k])); m.err != nil || m.openNear(facets[k], p.At, from[i]) {
+				return nil, skipped, owned, false
 			}
 			for _, f := range facets[k] {
 				beside[k][f] = i + 1
@@ -325,12 +374,18 @@ func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (
 				for _, e := range m.creaseEdges(f) {
 					key := [3]int{side, e.facets[0], e.facets[1]}
 					if _, ok := seen[key]; ok {
-						if _, mine := own[key]; !mine && !slices.Contains(skipped, key) {
-							skipped = append(skipped, key)
+						if _, mine := own[key]; !mine {
+							if _, ok := came[key]; !ok {
+								came[key] = struct{}{}
+								skipped = append(skipped, key)
+							}
 						}
 						continue
 					}
 					list := placesOf(side, e)
+					if m.spend(1 + len(list)); stopped() {
+						return nil, skipped, owned, false
+					}
 					for j := range list {
 						q := &list[j]
 						if beside[1-side][q.facet] != i+1 {
@@ -345,17 +400,26 @@ func alongCreases(pair [2]*cornerMesh, p AlongPoint, seen map[[3]int]struct{}) (
 							continue
 						}
 						seen[key], own[key] = struct{}{}, struct{}{}
-						a, b := m.bm.Verts[e.verts[0]], m.bm.Verts[e.verts[1]]
-						l.a, l.b, l.radius = a.Sub(p.At), b.Sub(p.At), l.whole
+						owned = append(owned, key)
+						// The walk goes on from the whole crease edge, and the patch covers it: the segment and the radius
+						// that readPlace proved together (meetPlace.span). The held edge with the tube's radius would
+						// leave out the stretch past the held ends that the true crease can reach.
+						l.a, l.b, l.radius = l.span[0], l.span[1], l.whole
 						from = append(from, l)
-						found = append(found, creaseAsk{s: [2]r3.Vec{a, b}, radius: l.radius, guess: p.Rim})
+						// The patch is stated about the world's origin, and the sum rounds.
+						a, b := p.At.Add(l.a), p.At.Add(l.b)
+						round := cornerSlack * (largestCoordinate(p.At) + largestCoordinate(l.a) + largestCoordinate(l.b))
+						found = append(found, creaseAsk{s: [2]r3.Vec{a, b}, radius: proofbound.AbsSumUpper(l.radius, round), guess: p.Rim})
 						break
 					}
 				}
 			}
 		}
+		if stopped() {
+			return nil, skipped, owned, false
+		}
 	}
-	return found, skipped, true
+	return found, skipped, owned, true
 }
 
 // apart reports that l and o lie farther apart than their radii reach. The gap of their boxes, less its rounding, mostly
@@ -403,15 +467,27 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 			return nil, false
 		}
 	}
+	// Workers ask both operands' parity at once, so it is filled before them. One worker has it filled too: what a point
+	// test is charged depends on the index (holds), and must not depend on the number of workers. The fill is paid for
+	// above and stops with the caller.
+	ctx := pair[0].ctx
 	if workers > 1 {
-		// Workers ask both operands' parity at once.
 		var wg sync.WaitGroup
 		for _, m := range pair {
 			for axis := range 3 {
-				wg.Go(func() { m.bm.Parity.fillAxis(axis) })
+				wg.Go(func() { m.bm.Parity.fillAxis(ctx, axis) })
 			}
 		}
 		wg.Wait()
+	} else {
+		for _, m := range pair {
+			for axis := range 3 {
+				m.bm.Parity.fillAxis(ctx, axis)
+			}
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, false // The fill is partial, and workers must not go on filling it at once.
 	}
 	var gate sync.Mutex
 	var next atomic.Int64
@@ -438,7 +514,11 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 					m.charge, m.beside.s, m.beside.reach = charge, [2]r3.Vec{}, math.Inf(-1)
 				}
 			}
+			// The scan of the patches is exact and counts against the edge. Past the limit the edge has no bound.
 			unmet := func(reach float64) bool {
+				if own[0][0].spend(len(patches)); own[0][0].err != nil {
+					return false
+				}
 				return !meetsPatch(patches, found[i].s, proofbound.AbsSumUpper(reach, found[i].radius))
 			}
 			found[i].memo = map[*cornerMesh]float64{}
@@ -460,7 +540,7 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 				e, loose = witnessBound(by, found[i]), true
 			}
 			out[i] = SurfacePatch{A: found[i].s[0], B: found[i].s[1], Radius: found[i].radius, Bound: e, Area: windowArea(by, found[i]), Loose: loose}
-			if math.IsInf(e, 1) || by[0].err != nil || by[1].err != nil {
+			if math.IsInf(e, 1) || own[0][0].err != nil || own[0][1].err != nil || own[1][0].err != nil || own[1][1].err != nil {
 				failed.Store(true)
 			}
 		}
@@ -481,6 +561,8 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 // each is made of pieces of the operands, so their areas differ by no more (agent-docs/faceted-vertex-bounds-design.md
 // §3.2.5). How far the area of a facet's true piece is from the facet's own is in the operands' area bounds.
 func windowArea(pair [2]*cornerMesh, e creaseAsk) float64 {
+	// windowAreaWork is what clipping one facet to the window counts for.
+	const windowAreaWork = 8
 	mid := e.s[0].Add(e.s[1]).Scale(0.5)
 	way := e.s[1].Sub(e.s[0])
 	along, ok := way.Normalize()
@@ -489,7 +571,11 @@ func windowArea(pair [2]*cornerMesh, e creaseAsk) float64 {
 	}
 	sum := 0.0
 	for _, m := range pair {
-		for _, f := range m.nearSegment(e.s, e.radius) {
+		facets := m.nearSegment(e.s, e.radius)
+		if m.spend(windowAreaWork * len(facets)); m.err != nil {
+			return math.Inf(1) // The caller reads the refusal.
+		}
+		for _, f := range facets {
 			tri := TriCorners(m.bm, f)
 			for c := range tri {
 				tri[c] = tri[c].Sub(mid)
@@ -847,6 +933,9 @@ func (m *cornerMesh) anyNear(s [2]r3.Vec, reach float64) bool {
 	hi := r3.Vec{X: max(s[0].X, s[1].X), Y: max(s[0].Y, s[1].Y), Z: max(s[0].Z, s[1].Z)}
 	found := m.overlaps(m.beside.found[:0], growBox([2]r3.Vec{lo, hi}, reach))
 	m.beside.found = found
+	if m.spend(scanWork(len(found))); m.err != nil {
+		return false // The caller reads the refusal.
+	}
 	slack := cornerSlack * (largestCoordinate(s[0]) + largestCoordinate(s[1]))
 	return slices.ContainsFunc(found, func(t int) bool {
 		return !(segTriApart(s, TriCorners(m.bm, t), m.unitNormal(t)) > proofbound.AbsSumUpper(reach, m.bm.FacetBound[t], slack))
@@ -858,6 +947,11 @@ func (m *cornerMesh) nearSegment(s [2]r3.Vec, reach float64) []int {
 	if m.beside.s != s || !(reach <= m.beside.reach) {
 		m.besideSegment(s, reach)
 	}
+	// Each reading of the remembered list is charged: an edge asks for it at many reaches. After a refusal it lists
+	// nothing, which every caller's own look at the refusal covers.
+	if m.spend(scanWork(len(m.beside.facets))); m.err != nil {
+		return nil
+	}
 	slack := cornerSlack * (largestCoordinate(s[0]) + largestCoordinate(s[1]))
 	var out []int
 	for _, f := range m.beside.facets {
@@ -867,6 +961,10 @@ func (m *cornerMesh) nearSegment(s [2]r3.Vec, reach float64) []int {
 	}
 	return out
 }
+
+// scanWork is what one pass over n remembered facets counts for: a comparison each, far less than the search that
+// found them.
+func scanWork(n int) int { return 1 + n/8 }
 
 // segFacets lists the facets whose boxes come within reach of the segment s, each with a distance the two are proven to
 // keep. The readings of one segment differ in their reach only.
@@ -949,7 +1047,9 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 		if len(facets) == 0 {
 			return 0 // The boundaries do not come near one another here.
 		}
-		m.spend(rimCornerWork + len(facets))
+		if m.spend(rimCornerWork + len(facets)); m.err != nil {
+			return math.Inf(1)
+		}
 		side := &sides[k]
 		for _, f := range facets {
 			n := m.unitNormal(f)
@@ -964,7 +1064,9 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 		if own := m.bm.surfaceMost(); own > 0 {
 			side.delta = min(side.delta, own)
 		}
-		m.segPlanes(side, s, reach, without, facets, mean)
+		if m.segPlanes(side, s, reach, without, facets, mean); m.err != nil {
+			return math.Inf(1)
+		}
 	}
 	bound := math.Inf(1)
 	for _, mode := range [4][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
@@ -1109,6 +1211,11 @@ func (m *cornerMesh) segPlanes(side *segSide, s [2]r3.Vec, reach float64, withou
 			}
 		}
 	}
+	// Every plane is read against every facet's part.
+	if m.spend(len(side.planes) * len(facets)); m.err != nil {
+		side.planes = nil
+		return
+	}
 	slack := 4 * cornerSlack * size
 	for k := range side.planes {
 		f := &side.planes[k]
@@ -1195,8 +1302,12 @@ func clipToBox(t [3]r3.Vec, axes [3]r3.Vec, half [3]float64) []r3.Vec {
 // patches the creases stay within their ends' bounds.
 func nearPatch(pair [2]*cornerMesh, p *rimPoint, reach float64) bool {
 	for _, m := range pair {
-		if m.bm.Unplaced == nil {
+		if m.bm.Unplaced == nil || len(m.bm.patches) == 0 {
 			continue
+		}
+		// The scan of the patches is exact. After a refusal the pass ends with it (cornerMesh.err), whatever this says.
+		if m.spend(len(m.bm.patches)); m.err != nil {
+			return true
 		}
 		if meetsPatch(m.bm.patches, [2]r3.Vec{p.at, p.at}, reach) {
 			return true

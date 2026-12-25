@@ -235,6 +235,8 @@
 4	0.20	TestPartialSurfaceIsInherited
 4	0.20	TestIntersectionVolumeStopsDuringTheFirstRead
 4	0.20	TestFacetPrintReadingStopsDuringTheFirstRead
+4	0.10	TestEdgesAndFacesFollowAnUnplacedCorner
+4	0.10	TestContactStatesALoosePatch
 5	0.10	TestAxialLoftPrismUnionManyIndependentTabs
 5	18.80	TestBlindGroupFaceLedger
 5	0.60	TestBooleanDispatchAnalyticPrefix

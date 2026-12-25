@@ -31,7 +31,14 @@ type heldBoxTree struct {
 	// facet count if it contains any non-query facet. Only cleanPairs uses it.
 	queryCeiling []int
 	oriented     bool
+	// halt, where set, is asked at every node of more than heldBoxHaltSize facets while the tree is built. Once it
+	// reports true the build stops, and the tree must not be used.
+	halt   func() bool
+	halted bool
 }
+
+// heldBoxHaltSize is the least node at which a build asks heldBoxTree.halt.
+const heldBoxHaltSize = 4096
 
 type heldBoxNode struct {
 	box                  [2]r3.Vec
@@ -194,6 +201,12 @@ func buildBoxTree(boxes [][2]r3.Vec, keepSlotBoxes bool) heldBoxTree {
 }
 
 func buildBoxTreeSplit(boxes [][2]r3.Vec, keepSlotBoxes, byArea bool) heldBoxTree {
+	tree, _ := buildBoxTreeHalting(boxes, keepSlotBoxes, byArea, nil)
+	return tree
+}
+
+// buildBoxTreeHalting is buildBoxTreeSplit that stops once halt reports true, and then reports false with no tree.
+func buildBoxTreeHalting(boxes [][2]r3.Vec, keepSlotBoxes, byArea bool, halt func() bool) (heldBoxTree, bool) {
 	facets := make([]int, 0, len(boxes))
 	for i, box := range boxes {
 		// BoxesOverlap is false for a box with a NaN coordinate.
@@ -203,7 +216,10 @@ func buildBoxTreeSplit(boxes [][2]r3.Vec, keepSlotBoxes, byArea bool) heldBoxTre
 		facets = append(facets, i)
 	}
 	tree := heldBoxTree{nodes: make([]heldBoxNode, 0, heldBoxNodeCount(len(facets))), boxes: boxes,
-		facets: make([]int, 0, len(facets))}
+		facets: make([]int, 0, len(facets)), halt: halt}
+	if halt != nil && halt() {
+		return heldBoxTree{}, false
+	}
 	if len(facets) > 0 {
 		var keys *heldBoxKeys
 		if byArea {
@@ -211,13 +227,17 @@ func buildBoxTreeSplit(boxes [][2]r3.Vec, keepSlotBoxes, byArea bool) heldBoxTre
 		}
 		tree.build(boxes, facets, keys)
 	}
+	if tree.halted {
+		return heldBoxTree{}, false
+	}
+	tree.halt = nil
 	if keepSlotBoxes {
 		tree.slotBoxes = make([][2]r3.Vec, len(tree.facets))
 		for s, facet := range tree.facets {
 			tree.slotBoxes[s] = boxes[facet]
 		}
 	}
-	return tree
+	return tree, true
 }
 
 func heldBoxNodeCount(facets int) int {
@@ -351,6 +371,12 @@ func (tree *heldBoxTree) build(boxes [][2]r3.Vec, facets []int, keys *heldBoxKey
 // buildIn is build for facets whose union box is box.
 func (tree *heldBoxTree) buildIn(boxes [][2]r3.Vec, facets []int, keys *heldBoxKeys, box [2]r3.Vec) int {
 	index := len(tree.nodes)
+	if tree.halt != nil && len(facets) > heldBoxHaltSize && !tree.halted {
+		tree.halted = tree.halt()
+	}
+	if tree.halted {
+		return index
+	}
 	tree.nodes = append(tree.nodes, heldBoxNode{box: box, leafStart: -1})
 	if len(facets) <= heldBoxLeafSize {
 		tree.nodes[index].leafStart = len(tree.facets)
@@ -379,6 +405,9 @@ func (tree *heldBoxTree) buildIn(boxes [][2]r3.Vec, facets []int, keys *heldBoxK
 	}
 	left := tree.buildIn(boxes, facets[:middle], keys, halves[0])
 	right := tree.buildIn(boxes, facets[middle:], keys, halves[1])
+	if tree.halted {
+		return index
+	}
 	tree.nodes[index].left, tree.nodes[index].right = left, right
 	return index
 }

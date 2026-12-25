@@ -1198,6 +1198,11 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			if !apart {
 				return Evaluation{}, meshbool.ErrUnprovenCorner()
 			}
+		} else if surfaces.loose {
+			// The attempt left loose bounds out of the facets beside the other operand. They hold, so the emptiness is
+			// decided with them taken in.
+			return evaluate(withLoosePatches(ctx), op, a, b, meshes, chordScale, capFace, coneFace, twins, shifts, ordered,
+				replay, fixed, targetAllowance)
 		}
 		if !apart {
 			return evaluate(context.WithValue(ctx, wideCornersKey{}, []meshbool.CornerReach(nil)), op, a, b, meshes, chordScale, capFace,
@@ -1317,13 +1322,18 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if bmA.UnprovenCorner {
 		payload.HeldChecks = append(payload.HeldChecks, topo.NewUnprovenCheck(meshbool.ErrUnprovenCorner()))
 	}
-	window, wide, apart := bmA.Corners.Clear(surfaces.left, surfaces.margin)
+	window, wide, apart, err := bmA.Corners.Clear(ctx, surfaces.left, surfaces.margin)
+	if err != nil {
+		return Evaluation{}, err
+	}
 	if !apart {
 		// A corner was read so far around that it may have met an operand's unread patch.
 		return evaluate(nearWideCorners(ctx, wide), op, a, b, meshes, chordScale, capFace, coneFace, twins,
 			shifts, ordered, replay, fixed, targetAllowance)
 	}
-	bindSurface(&payload, a, b, surfaces, window, stitched.Move, bmA, bmB, dPair)
+	if err := bindSurface(ctx, &payload, a, b, surfaces, window, stitched.Move, bmA, bmB, dPair); err != nil {
+		return Evaluation{}, err
+	}
 	if bmA.UnprovenCorner || a.AssumesCorner() || b.AssumesCorner() {
 		if wide := topo.PairWideBound(dPair, a, b); wide != nil {
 			payload.BindWide(wide)
