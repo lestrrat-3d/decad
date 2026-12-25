@@ -12,8 +12,9 @@ the operation, its groove and the cut.
 | 4 | The section test, the plate, and the route in `Thread` for whole and stopped threads on rods and bores: `internal/threadpart/`, `thread_direct.go` | Built |
 | 5 | The route in `Hole` for a tapped through hole in a plain prism (§4): `thread_direct.go`, `internal/threadpart/bored.go` | Built |
 | 6 | Several threads in one part, by `Hole` and `Thread` (§3 to §7): `internal/threadpart/` | Built |
+| 7 | The route in `Hole` for a blind tapped hole in a plain prism (§3 "A blind hole", §5): `internal/threadpart/`, `thread_direct.go` | Built |
 
-A thread of a blind or headed hole, of a `Boss`, of a part that is no plain prism with or without direct threads, and
+A thread of a headed hole, of a `Boss`, of a part that is no plain prism with or without direct threads, and
 one with a lead-in, are cut. So is one in an image of a threaded part, which keeps no record of its walls. A thread made
 inside a `RunSteps` step is built directly as outside one, so both give the same body. Its cut may be built after the
 step has ended: it takes the producers the step reserved for it, and mints no level or curve.
@@ -80,6 +81,29 @@ the tool's, as the mesh Boolean names them. This is the same part, because rule 
 the hole. The bore's coil, the bored part and the result have the producers the chain of cuts gives
 them, and the cut that later operations read is that whole chain.
 
+**A blind hole.** The part is still recorded as the plate's own prism, with the hole as a step on it: the circle, the
+level of its mouth and the level of its floor. A mesh Boolean on a placed plate is not run. Where the cut route bores
+the plate with an exact Boolean, that Boolean is run once for its names alone: it records a stacked prism, whose faces
+carry its own names, and the direct part must carry the same. Each face of the direct part takes the names of the
+stacked face on the same plane or cylinder. Several faces can lie on one plane, as two walls of two pockets do, and the
+two parts may list them in different orders, so there the corners must match too. The one stacked face left over names the
+floor: it is square to the axis at the hole's depth, with its corners on the bore's circle. Faces that do not match one for
+one send the hole to the cut.
+
+- The shell is as long as the hole is deep, not as the plate is thick. Its groove is a stopped one, because a thread
+  ends short of the floor (`agent-docs/thread-design.md`), so its far rim is a plain circle at the floor's level, at the
+  chord the cut meshes the cylinder at.
+- The floor is a fan of facets from one corner on the axis to every corner of that rim. It is a `Plane` at the recorded
+  floor level, with the tool's far end as its origin. Its tag comes from the wall's frame and the depth, not from the
+  held corners, as a stopped groove's flat end does. The face states how far the tag's normal may be from the true one
+  (`NormalRecord`: the frame's own allowance and the part's stretch) and how far the true floor may lie from the tag
+  (`AxialDelta`: the largest of each fan corner's bound plus its held distance from the plane), so both hold for a
+  plate drawn or placed far from the origin.
+- The plate is the same prism as for a through hole, with the ring on both ends. At the mouth a strip joins the ring to
+  the shell's rim. At the other end a second fan closes the ring, from a corner on the axis, and its facets belong to
+  the plate's end face. The plate's walls over the ring are left out as before.
+- Several blind and through holes share one plate. Each wall states its own two levels.
+
 **Several threads.** A threaded part keeps its plain part, the names of that part's faces, and its threaded walls
 (`threadpart.Request`). A further thread adds its bore to the plain part and its wall to the list, and the whole mesh is
 built anew, so no Boolean runs. One plate holds the ring of every wall. The faces keep their names, as a Boolean keeps
@@ -117,6 +141,9 @@ fails, `Thread` cuts. No rule refuses a part.
 6. Neighbouring corners lie farther apart than their bounds. The step search stops at 1024 nominal steps a turn, before
    the extra stations at end crossings.
 7. A stopped groove ends clear of both end planes.
+   A blind hole's floor is the far end plane of its wall. Its thread ends 0.01 of a pitch short of the floor at the
+   least (`agent-docs/hole-design.md` §8 X4), so the rule holds for a thread of the full depth too. The floor lies
+   farther from the part's far end than 0.05 of a pitch plus 1.1 chords, as another wall would (rule 4).
 8. The mesh is no coarser than the floor under the cut's bound (§7), and it can be read back at its own bound. A groove
    without that floor is cut.
 9. Its corners have more room than their rounding (§5), first for the shell and strips, then for the plate's facets and
@@ -290,6 +317,28 @@ against one figure.
 The room of the plate is `min(d, L)/4.5`, because `2√5` is 4.47. The room is the smaller of the two rooms. So it is at
 most half of every figure above, `q` and `d` included.
 
+### A blind hole's floor and far end
+
+`f` is the height of the floor above the far end, lowered by `2·need`, and `c₁` the least side of the shell's far rim.
+
+14. **The floor alone: `c₁·cos(π/n)`.** All `n` facets share the corner on the axis, so two
+    separate pieces lie in different facets and none holds that corner. The fan is one flat picture that does not
+    overlap itself, a convex polygon cut from an inner point, so R2 gives the least height of a facet. That is the
+    height on a spoke, `c₁·cos(π/n)` for `n` equal sides, and the code takes the least over the facets as built.
+15. **The floor and the shell: step 14's figure times `h₁/(h₁+t)`.** Use R3 with the floor's plane. The floor lies in
+    it. A shell piece's foot is its corners on the far rim, and the floor uses every corner of that rim, the finer
+    ones too, so both feet are pieces of the fan's flat picture and step 14 keeps separate ones apart. Every other
+    corner of the shell is at least `h₁` above the plane, the height of the last ring lowered by the shell's rounding,
+    and no side of the shell reaches farther along the plane than `t`. A piece without a foot is `h₁` away.
+16. **The far fan.** With the plate's end face it is one flat picture, as the strip is in step 11: both use the ring's
+    corners and fill its two sides. The ring's least side `c₂` takes the place of `q`, in the form of step 14.
+17. **The floor or the shell, and the far end face or the far fan: `f`.** They lie on two sides of the slab between the
+    floor's level and the far end.
+18. **The floor and the plate's walls or its mouth end.** Seen along the axis the floor lies inside the ring, which
+    rule 4 keeps clear of every wall, so step 8's figure holds. The mouth end is the hole's depth away.
+
+The room is at most half of each of these figures too.
+
 ### Every kind of pair
 
 One figure may stand for several kinds of pairs only where its step covers each of them. This table lists all kinds. The
@@ -307,6 +356,12 @@ flat end and the finer rings of a stopped groove count as wall.
 | Plate's end face, plate's wall | `min(d, L)/√2` | 13 |
 | Plate's wall, plate's wall | `min(d, L)/√5` | 12 |
 | Strip or end face, one at the other end | `L` | 11 |
+| Floor, same floor | `c₁·cos(π/n)` | 14 |
+| Floor, shell | Step 14's figure times `h₁/(h₁+t)` | 15 |
+| Far fan, plate's end face at that end or itself | Smaller of `c₂·cos(π/n)` and `d` | 16 |
+| Floor or shell, far fan or far end face | `f` | 17 |
+| Floor, plate's wall | `o − 2·need` | 18 |
+| Floor, strip or end face at the mouth | The hole's depth | 18 |
 
 ### Rounding
 

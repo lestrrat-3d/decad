@@ -120,8 +120,26 @@ func (m *mesh) groups(ctx context.Context, work *proofbound.WorkBudget, req Requ
 		for i, x := range w.shell.Wall {
 			src[m.facet[k]+i] = wall[x]
 		}
+		if w.req.Blind == nil {
+			continue
+		}
+		f, err := w.floor(m, req.Part, m.floor[k])
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		floor, err := booleaneval.TargetGroups(ctx, req.Part, []*topo.Face{f})
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		for i := range w.shell.Rim[1] {
+			src[m.floor[k]+i] = len(groups)
+		}
+		groups = append(groups, floor...)
 	}
 	for i := m.facets; i < len(m.tris); i++ {
+		if m.role[i] == floorRole {
+			continue
+		}
 		g, ok := byRole[m.role[i]]
 		if !ok {
 			return nil, nil, nil, declined("a face of the plate is none of the part's")
@@ -176,6 +194,37 @@ func (s *threaded) end(work *proofbound.WorkBudget, part *topo.Body) (*topo.Face
 	}
 	return &topo.Face{Surface: surfacegeom.Plane{Frame: frame}, RetainedTag: true, HasAxialDelta: true, AxialDelta: off,
 		NormalRecord: topo.RefNormalRecord(endTilt(tilt)), Body: part}, nil
+}
+
+// floor is the floor of a blind wall of part, whose facets start at first. Its tag is the plane
+// square to the wall's axis at its depth, read from the wall's frame and not from the held corners. It states how far the
+// tag's normal may be from the true one, and how far the true floor may lie from the tag.
+func (s *threaded) floor(m *mesh, part *topo.Body, first int) (*topo.Face, error) {
+	o, u := s.req.Frame.Origin().Add(s.axis.Scale(s.req.Length)), s.req.Frame.U()
+	frame, err := r3.NewFrame(o, u, u.Cross(s.axis)) // its normal runs back to the mouth
+	if err != nil {
+		return nil, declined("the floor has no plane")
+	}
+	n := frame.N()
+	level := s.part.Xform.ApplyDir(s.part.Frame.N())
+	if !s.down {
+		level = level.Scale(-1)
+	}
+	tilt, st := surfacenormal.PlaneAllow(frame, n)
+	if st != surfacenormal.Proven {
+		tilt = 2
+	}
+	// The true floor is a level of the part, whose own normal may stand off the tag's.
+	tilt = min(2, proofbound.AbsSumUpper(tilt, taxi(n.Sub(level)), 4*s.stretch, 0x1p-48))
+	off := 0.0
+	for _, t := range m.tris[first : first+len(s.shell.Rim[1])] {
+		for _, v := range t {
+			p := m.verts[v]
+			off = max(off, proofbound.AbsSumUpper(m.beta[v], p.Sub(o).Dot(n), 0x1p-49*(taxi(p)+taxi(o))))
+		}
+	}
+	return &topo.Face{Surface: surfacegeom.Plane{Frame: frame}, RetainedTag: true, HasAxialDelta: true, AxialDelta: off,
+		NormalRecord: topo.RefNormalRecord(endTilt(tilt)), Origins: s.req.Blind, Body: part}, nil
 }
 
 // endTilt is the topo.NormalRecord of a groove's flat end: how far its plane's normal may be from the true one.
@@ -315,7 +364,13 @@ func faceAreas(work *proofbound.WorkBudget, out *topo.Body, req Request, walls [
 	for _, w := range walls {
 		near, far := w.ends()
 		ends[near] = proofbound.AbsSumUpper(ends[near], w.shell.CapArea[0])
-		ends[far] = proofbound.AbsSumUpper(ends[far], w.shell.CapArea[1])
+		if w.req.Blind != nil { // the far rim bounds the floor, and the far end has no rim
+			if err := own.set(work, w.req.Blind, w.shell.CapArea[1]); err != nil {
+				return err
+			}
+		} else {
+			ends[far] = proofbound.AbsSumUpper(ends[far], w.shell.CapArea[1])
+		}
 		for x, role := range coilRoles(w.req.Plan.Profile, w.req.External) {
 			if role != "" {
 				if err := own.set(work, []provenance.Ref{{Producer: w.req.Tool, Role: role}}, w.shell.WallArea[x]); err != nil {

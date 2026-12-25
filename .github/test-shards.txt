@@ -18,7 +18,7 @@
 #   shard 3:   117.06s over 55 tests
 #   shard 4:  185.98s over 44 tests
 #   shard 5:  108.42s over 37 tests
-#   shard 6:  126.03s over 37 tests
+#   shard 6:  176.03s over 38 tests
 #   shard 7:  201.93s over 37 tests
 #   shard 8:  231.14s over 42 tests
 #   shard 9:  126.22s over 35 tests
@@ -286,6 +286,7 @@
 6	0.02	TestUnionFoldJournalRevalidatesSources
 6	3.20	TestUnionSharedCapPartialOverlap
 6	0.50	TestUnionUncertainSweptWallContactRefused
+6	50.00	TestBlindHoleThreadIsBuiltDirectly
 7	0.01	TestCICPUClassShard6
 7	1.00	TestCIWorkflowRaceShardsCoverEveryPackage
 7	12.40	TestChamferCapLoopSubsetEnds

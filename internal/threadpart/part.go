@@ -38,6 +38,9 @@ type Wall struct {
 	Radius, Length, Pitch float64
 	// Stopped is a groove that ends inside the wall, External one on a rod, and Left a left-handed one.
 	Stopped, External, Left bool
+	// Blind names the floor of a blind hole, whose wall is Length deep from the part's near end, or is nil for a wall
+	// through the part (§3, "A blind hole").
+	Blind []provenance.Ref
 	// Tool is the identity of the groove's coil, which names the groove's faces.
 	Tool provenance.Producer
 	// Floor is the floor under the bounds of the part cut by the groove's coil, for a stock whose facets lie at most
@@ -133,7 +136,7 @@ func build(ctx context.Context, work *proofbound.WorkBudget, req Request, hooks 
 		return nil, err
 	}
 	need = max(need, p.stray)
-	room := screwshell.PlateMargin(p.clear, walls[0].req.Length)
+	room := screwshell.PlateMargin(p.clear, walls[0].span())
 	for _, w := range walls {
 		margin, err := w.margin(need)
 		if err != nil {
@@ -147,6 +150,9 @@ func build(ctx context.Context, work *proofbound.WorkBudget, req Request, hooks 
 	m, err := join(work, walls, p)
 	if err != nil {
 		return nil, err
+	}
+	if room = min(room, m.blindRoom(need)); !(room > need) {
+		return nil, declined("a blind hole's floor has too little room")
 	}
 	body, bound, err := m.body(ctx, work, hooks, req, walls, p, diameter, reach)
 	if err != nil {
@@ -169,6 +175,9 @@ func grooved(work *proofbound.WorkBudget, part *topo.Body, req Wall, tol float64
 	w.in.Gap, w.in.Fine = w.gap-1.1*w.chord, math.Sqrt(8*w.chord/req.Radius)
 	if !(w.in.Gap > 0) || !(4*w.gap < w.in.Q[1][0]) {
 		return nil, declined("the pitch is too fine for the part's chord, or the core is too thin")
+	}
+	if req.Blind != nil && (req.External || !req.Stopped || !(s.span()-req.Length > 2*w.gap+1.1*w.chord)) {
+		return nil, declined("the floor lies within reach of the far end") // §4, rule 7
 	}
 	return w, nil
 }
