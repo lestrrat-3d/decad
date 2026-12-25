@@ -21,7 +21,7 @@ const chordFactor = meshbool.ChordFactor
 // site is the threaded wall in the part's own section coordinates. The thread is placed through the part's own map, so
 // its rims round as the part's other corners do.
 type site struct {
-	req     Request
+	req     Wall
 	part    prismrecord.Payload
 	loops   []sectionrecord.LoopRecord
 	loop    int                     // the threaded one
@@ -47,8 +47,8 @@ func Plain(part *topo.Body) bool {
 }
 
 // readSite accepts an unblended prism whose threaded wall is a whole circle of its section (§4, rules 1 and 2).
-func readSite(req Request) (*site, error) {
-	pp, ok := plain(req.Part)
+func readSite(part *topo.Body, req Wall) (*site, error) {
+	pp, ok := plain(part)
 	if !ok {
 		return nil, declined("the part is not a plain prism")
 	}
@@ -137,9 +137,15 @@ func (s *site) input() (screwshell.Input, error) {
 
 func taxi(v r3.Vec) float64 { return math.Abs(v.X) + math.Abs(v.Y) + math.Abs(v.Z) }
 
-// clearWalls requires every other wall to stand clear of the groove's root (§4, rule 4).
-func (s *site) clearWalls(root, reach float64) error {
+// clearWalls requires every other wall of the part to stand clear of the groove's root (§4, rule 4). A threaded one among
+// walls stands at the plate's ring around its own groove.
+func (s *threaded) clearWalls(walls []*threaded) error {
+	root, reach := s.in.Q[1][0], 2*s.gap+1.1*s.chord
 	c := s.circle.Center
+	rings := map[int]float64{}
+	for _, w := range walls {
+		rings[w.loop] = w.ringRadius()
+	}
 	for i, l := range s.loops {
 		if i == s.loop {
 			continue
@@ -154,8 +160,11 @@ func (s *site) clearWalls(root, reach float64) error {
 				near = math.Hypot(a.U+t*du, a.V+t*dv)
 				far = max(math.Hypot(a.U, a.V), math.Hypot(b.U, b.V))
 			case sectionrecord.CircleSeg:
-				d := math.Hypot(seg.Center.U-c.U, seg.Center.V-c.V)
-				near, far = math.Abs(d-seg.Radius.Base()), d+seg.Radius.Base()
+				d, r := math.Hypot(seg.Center.U-c.U, seg.Center.V-c.V), seg.Radius.Base()
+				if ring, ok := rings[i]; ok {
+					r = ring
+				}
+				near, far = math.Abs(d-r), d+r
 			default:
 				return declined("a neighbouring wall is neither flat nor round")
 			}

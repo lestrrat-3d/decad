@@ -189,10 +189,25 @@ func thread(ctx context.Context, b *Body, spec threadSpec) (*Body, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !spec.leadSet && ownThreads(b) != nil {
+		// One more thread needs no cut of those b has. Whatever stops it here is met again below, and refused there.
+		if out, _ := threadOn(ctx, d, b, b, spec, pitch); out != nil {
+			return out, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
 	if err := readOperands(ctx, b); err != nil {
 		return nil, err
 	}
-	face, cyl, err := resolveCylindricalFace(b, spec.face)
+	return threadOn(ctx, d, b, b.operand(), spec, pitch)
+}
+
+// threadOn makes the thread of spec on b, whose faces it reads from shape. Where shape is the own mesh of a body with two
+// shapes, it builds only a direct thread, and returns nil where there is none.
+func threadOn(ctx context.Context, d *Document, b, shape *Body, spec threadSpec, pitch float64) (*Body, error) {
+	face, cyl, err := resolveCylindricalFace(shape, spec.face)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +240,7 @@ func thread(ctx context.Context, b *Body, spec threadSpec) (*Body, error) {
 	}
 	cut := func(target *Body, consumed ...OperationInput) (*Body, error) {
 		toolCtx, capture := privateConstructionContext(ctx)
-		coil, err := buildThreadCoil(toolCtx, d, frame, plan, pitch, spec.leftHand, true, threadEnds(frame, target))
+		coil, err := buildThreadCoil(toolCtx, d, frame, plan, pitch, spec.leftHand, true, threadEnds(frame, target.operand()))
 		if err != nil {
 			return nil, err
 		}
@@ -239,8 +254,13 @@ func thread(ctx context.Context, b *Body, spec threadSpec) (*Body, error) {
 	}
 	if !spec.leadSet {
 		t := directThread{d: d, b: b, target: b, kind: OperationThread, face: face, frame: frame, plan: plan, radius: radius, length: whole, pitch: pitch,
-			stopped: partial, external: external, left: spec.leftHand, ends: threadEnds(frame, b)}
-		if out, _, err := t.run(ctx); out != nil || err != nil {
+			stopped: partial, external: external, left: spec.leftHand, ends: threadEnds(frame, shape)}
+		if threads := ownThreads(shape); threads != nil {
+			if t.bore = threads.Plain(face.n.Origins); t.bore == nil {
+				return nil, nil //nolint:nilnil // the wall is cut
+			}
+		}
+		if out, _, err := t.run(ctx); out != nil || err != nil || shape.cut != nil {
 			return out, err
 		}
 		return cut(b)
@@ -371,7 +391,7 @@ func threadForm(f ThreadForm) (threadplan.Form, error) {
 // resolveCylindricalFace resolves sel to exactly one face of b and returns it
 // with its cylinder.
 func resolveCylindricalFace(b *Body, sel FaceSelector) (*Face, Cylinder, error) {
-	faces, err := sel.SelectFaces(b.operand())
+	faces, err := sel.SelectFaces(b)
 	if err != nil {
 		return nil, Cylinder{}, err
 	}
@@ -451,7 +471,7 @@ func threadEnds(frame r3.Frame, b *Body) []threadplan.End {
 		return threadplan.Circle{Radius: c.Radius.Base(), At: at}, true
 	}
 	var ends []threadplan.End
-	for _, f := range b.operand().Faces() {
+	for _, f := range b.Faces() {
 		var rims []threadplan.Circle
 		for _, e := range f.Edges() {
 			if c, ok := circle(e); ok {
@@ -493,7 +513,7 @@ func tapEnds(tap *holeTap, radius float64, tools []*Body, b *Body) []threadplan.
 	if b == nil {
 		return ends
 	}
-	for _, f := range b.operand().Faces() {
+	for _, f := range b.Faces() {
 		p, ok := f.Surface().(Plane)
 		if ok && p.Frame.N().Cross(tap.frame.V()).Len() <= 1e-6 {
 			at := p.Frame.Origin().Sub(tap.frame.Origin()).Dot(tap.frame.V())
