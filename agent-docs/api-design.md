@@ -656,6 +656,14 @@ type Ellipse3 struct {
 // keeps the offset-foot parameterization private; the edge is not a NURBS or
 // a chain of chords.
 type FilletMiter3 struct{ /* private */ }
+
+// CylinderCrossing is the closed edge where a round bore's wall passes a round
+// shaft's wall; Far is true for the mouth at which the bore's axis leaves the
+// shaft (agent-docs/bored-shaft-design.md).
+type CylinderCrossing struct {
+	Shaft, Bore Cylinder
+	Far         bool
+}
 // NURBSCurve is a free-form edge's geometry, NURBSSurface's 1-D analog
 // (agent-docs/spline-design.md §7).
 type NURBSCurve struct{ /* private */ }

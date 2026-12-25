@@ -202,6 +202,14 @@ type Ellipse3 struct {
 // FilletMiter3 is the intersection edge of two analytic fillet patches.
 type FilletMiter3 struct{}
 
+// CylinderCrossing is the closed edge where a round bore's wall passes a round
+// shaft's wall. Shaft and Bore are the two cylinders, and Far is true for the
+// mouth at which the bore's axis, followed along Bore.Axis, leaves the shaft.
+type CylinderCrossing struct {
+	Shaft, Bore Cylinder
+	Far         bool
+}
+
 // NURBSCurve marks a free-form edge. Its control points remain private.
 type NURBSCurve struct{}
 
@@ -209,13 +217,14 @@ type NURBSCurve struct{}
 // held chord chain to the curve it represents.
 type FacetedCurve struct{ Bound units.Value }
 
-func (Line3) curve()        {}
-func (Circle3) curve()      {}
-func (Arc3) curve()         {}
-func (Ellipse3) curve()     {}
-func (FilletMiter3) curve() {}
-func (NURBSCurve) curve()   {}
-func (FacetedCurve) curve() {}
+func (Line3) curve()            {}
+func (Circle3) curve()          {}
+func (Arc3) curve()             {}
+func (Ellipse3) curve()         {}
+func (FilletMiter3) curve()     {}
+func (CylinderCrossing) curve() {}
+func (NURBSCurve) curve()       {}
+func (FacetedCurve) curve()     {}
 
 func publicCurve(c surfacegeom.Curve) Curve {
 	if c == nil {
@@ -232,6 +241,8 @@ func publicCurve(c surfacegeom.Curve) Curve {
 		return Ellipse3(v)
 	case surfacegeom.FilletMiter3:
 		return FilletMiter3(v)
+	case surfacegeom.CylinderCrossing3:
+		return CylinderCrossing{Shaft: Cylinder(v.Shaft), Bore: Cylinder(v.Bore), Far: v.Far}
 	case surfacegeom.NURBSCurve:
 		return NURBSCurve(v)
 	case surfacegeom.FacetedCurve:

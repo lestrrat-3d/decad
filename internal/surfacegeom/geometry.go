@@ -180,6 +180,20 @@ type Ellipse3 struct {
 // stays in the fillet band's record.
 type FilletMiter3 struct{}
 
+// CylinderCrossing3 is a closed edge where a round bore's wall passes a round
+// shaft's wall: the points of both cylinders on one side of the shaft. Far
+// names the mouth at which the bore's axis leaves the shaft; the other is the
+// one it enters by. With n the unit normal to both axes and x = r·cos t,
+// y = r·sin t the bore's cross-section coordinates along n and across it, the
+// point at t is the bore's axis point nearest the shaft's axis plus x·n, y
+// across, and (±sqrt(R² − (e + x)²) + y·cos a)/sin a along the bore, where e
+// is the offset between the axes and a the angle between them
+// (agent-docs/bored-shaft-design.md).
+type CylinderCrossing3 struct {
+	Shaft, Bore Cylinder
+	Far         bool
+}
+
 // NURBSCurve is a free-form edge's geometry, NURBSSurface's 1-D analog
 // (agent-docs/spline-design.md §7). It reports no Kind at all: Curve is sealed by
 // its marker method alone and declares no Kind method, so this variant seals
@@ -195,13 +209,14 @@ type FacetedCurve struct {
 	Bound units.Value
 }
 
-func (Line3) curve()        {}
-func (Circle3) curve()      {}
-func (Arc3) curve()         {}
-func (Ellipse3) curve()     {}
-func (FilletMiter3) curve() {}
-func (NURBSCurve) curve()   {}
-func (FacetedCurve) curve() {}
+func (Line3) curve()             {}
+func (Circle3) curve()           {}
+func (Arc3) curve()              {}
+func (Ellipse3) curve()          {}
+func (FilletMiter3) curve()      {}
+func (CylinderCrossing3) curve() {}
+func (NURBSCurve) curve()        {}
+func (FacetedCurve) curve()      {}
 
 // CircleOf reads a circular curve's held center, axis and radius.
 func CircleOf(c Curve) (r3.Vec, r3.Vec, float64, bool) {

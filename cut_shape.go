@@ -33,6 +33,9 @@ type cutShape struct {
 	room float64
 	// threads is what the own mesh was built from, or nil for an image. A further thread builds it anew with one more wall.
 	threads *threadpart.Request
+	// exact marks a body whose own shape is exact faces with no mesh of its own (bore_direct.go). A reader that needs
+	// a mesh, a check or a placement of such a body builds the cut and reads that.
+	exact bool
 }
 
 // call is the context that the parts of s put off run under for a caller with ctx.
@@ -45,6 +48,13 @@ func (s *cutShape) call(ctx context.Context) context.Context {
 func (b *Body) operand() *Body {
 	if o := b.builtCut(); o != nil {
 		return o
+	}
+	if b.cut != nil && b.cut.exact {
+		// No reader of a mesh knows the exact faces of this body, so one that built nothing reads the cut all the same,
+		// built here with the values of the call that made the body.
+		if o, err := b.operandIn(context.WithoutCancel(b.cut.values)); err == nil {
+			return o
+		}
 	}
 	return b
 }
@@ -122,6 +132,12 @@ func (b *Body) passedCut(ctx context.Context) *Body {
 // proven is the shape a reader that rests on passed checks reads: b's own, or the cut where only that one has passed.
 func (b *Body) proven(ctx context.Context) *Body {
 	if b == nil || b.cut == nil || ctx == nil {
+		return b
+	}
+	if b.cut.exact { // no such reader knows the exact faces; the cut's own unrun checks still withhold its proofs
+		if o, err := b.operandIn(ctx); err == nil {
+			return o
+		}
 		return b
 	}
 	if ok, err := topo.HeldChecksPassed(ctx, ownNode(b)); ok && err == nil {
@@ -234,6 +250,22 @@ func (b *Body) ownImage(ctx context.Context, d *Document, area, far float64, pla
 	return out, nil
 }
 
+// exactMesh is the mesh of a body whose own shape is exact faces: the mesh of its cut, built here where no operation
+// has built it, with its facets on the body's own faces where the two shapes' faces match.
+func (b *Body) exactMesh(ctx context.Context, tol units.Value, verify Verification) (*Mesh, error) {
+	o, err := b.operandIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if o == b {
+		return nil, fmt.Errorf(`%w: this body's mesh could not be built`, ErrUnsupported)
+	}
+	if mesh, err := b.cutMesh(ctx, o, tol, verify); err == nil || ctx.Err() != nil {
+		return mesh, err
+	}
+	return ownMesh(ctx, o, tol, verify)
+}
+
 // whole is the public body a handle stands for.
 func (b *Body) whole() *Body {
 	if b != nil && b.cutOf != nil {
@@ -341,11 +373,44 @@ func (b *Body) cutMesh(ctx context.Context, o *Body, tol units.Value, verify Ver
 
 // verifyLive verifies the live bodies, and reads a body as cut where its own shape leaves a question open.
 func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
+	// A body whose own shape is exact faces without a mesh is checked as cut from the start.
+	read := map[*topo.Body]*topo.Body{}
+	for i, n := range live {
+		b := bodyHandle(n)
+		if b.cut == nil || !b.cut.exact || n != bodyIdentityNode(b) {
+			continue
+		}
+		o, err := b.operandIn(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if o != b {
+			if len(read) == 0 {
+				live = slices.Clone(live)
+			}
+			read[n], live[i] = ownNode(o), ownNode(o)
+		}
+	}
+	if len(read) != 0 {
+		pairs := slices.Clone(cfg.SkippedPairs)
+		for i, p := range pairs {
+			if o := read[p.A]; o != nil {
+				pairs[i].A = o
+			}
+			if o := read[p.B]; o != nil {
+				pairs[i].B = o
+			}
+		}
+		cfg.SkippedPairs = pairs
+	}
 	return cutshape.Shapes{
 		Run: func(ctx context.Context, nodes []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
 			return verifyrun.Run(ctx, verifyHooks(ctx, d), nodes, cfg)
 		},
-		Kept: func(n *topo.Body) bool { b := bodyHandle(n); return b.cut != nil && n == bodyIdentityNode(b) },
+		Kept: func(n *topo.Body) bool {
+			b := bodyHandle(n)
+			return b.cut != nil && !b.cut.exact && n == bodyIdentityNode(b)
+		},
 		Cut: func(ctx context.Context, n *topo.Body) (*topo.Body, error) {
 			b := bodyHandle(n)
 			o, err := b.operandIn(ctx)
