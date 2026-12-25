@@ -80,10 +80,11 @@ func OfPrismWithRoles(pp prismrecord.Payload) (Payload, []string, error) {
 
 // OfStacked is a stacked prism's face view (§4.1): one swept face per
 // segment of every loop column (agent-docs/prism-boolean-design.md Part S §2.3), then the
-// two caps and every interface's exposed floors and ceilings. The record is
+// caps, one for every region of the first and the last slab, and every
+// interface's exposed floors and ceilings. The record is
 // audited first, so a stack its own build refuses has no face view either. A
 // prism group (one slab of several disjoint regions) has no face view and is
-// ErrUnsupported: the record states one region per cap. So is a stack
+// ErrUnsupported: a face view is of one connected body. So is a stack
 // enclosing a cavity (a closed shell, EnclosesCavity).
 func OfStacked(ctx context.Context, sp stackedrecord.Payload) (Payload, error) {
 	bp, _, err := OfStackedWithRoles(ctx, sp)
@@ -137,8 +138,12 @@ func OfStackedWithRoles(ctx context.Context, sp stackedrecord.Payload) (Payload,
 		sourceRoles = append(sourceRoles, sourceRole)
 	}
 	first, last := sp.Slabs[0], sp.Slabs[len(sp.Slabs)-1]
-	addPlanar(first.Regions[0], first.Z0, first.Z0Delta, false, provenance.RoleCapStart)
-	addPlanar(last.Regions[0], last.Z1, last.Z1Delta, true, provenance.RoleCapEnd)
+	for _, region := range first.Regions {
+		addPlanar(region, first.Z0, first.Z0Delta, false, provenance.RoleCapStart)
+	}
+	for _, region := range last.Regions {
+		addPlanar(region, last.Z1, last.Z1Delta, true, provenance.RoleCapEnd)
+	}
 	for k, boundary := range sp.Interfaces {
 		z, zDelta := sp.Slabs[k].Z1, sp.Slabs[k].Z1Delta
 		for e, region := range boundary.LowerExposed {

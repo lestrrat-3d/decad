@@ -74,7 +74,7 @@ func FilletUndercuts(budget *proofbound.WorkBudget, roles map[string]*topo.Face,
 		verdict, ok := survey2d.PatchPullVerdict(m, pull, sign, rng)
 		return ListVerdict(faces, undecided, face, verdict, ok)
 	}
-	rIv, err := filletband.RadiusInterval(band.Setback.Dc, band.Setback.DcDelta)
+	rIv, err := filletband.RadiusInterval(band.Setback.Dc, band.RadiusDelta())
 	if err != nil {
 		return false
 	}

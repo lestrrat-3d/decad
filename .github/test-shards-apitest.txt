@@ -2182,6 +2182,9 @@
 9	0.01	TestShellCupInwardBox
 9	0.01	TestShellFaceThicknessRefusals
 9	0.10	TestShellOpensAnLShapedMeshSolid
+9	2.00	TestShellRoundedFloor
+9	0.10	TestShellRoundedFloorRefused
+9	0.20	TestShellRoundedFloorTurned
 9	0.70	TestShellSideOpeningArcs
 9	0.40	TestShellSideOpeningCircleJunctions
 9	0.01	TestShellStackedBossOpenAtBottomRefusesCollapsedCavity

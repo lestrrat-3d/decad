@@ -138,6 +138,9 @@ func buildShell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall)
 			return node, err
 		}
 	}
+	if out, taken, err := roundedFloorShell(ctx, env, b, call); taken || err != nil {
+		return out, err
+	}
 	// A brep or stacked receiver takes the brep route
 	// (agent-docs/modify-design.md Part B §2), ahead of the generic refusal.
 	route, err := Receiver(ctx, env, b, Request{Op: "shells", Shell: true,

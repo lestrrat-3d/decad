@@ -4,8 +4,10 @@ import (
 	"context"
 
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismshell"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -53,13 +55,36 @@ func (c *CapShell) Build(ctx context.Context, env topo.Env) (*topo.Body, error) 
 	if bothCaps {
 		return prismshell.BuildBands(ctx, env, c.in, c.offset, offsetDelta)
 	}
-	// A one-cap shell is a cup, for any k ≥ 0: the offset section's loops are
-	// proven simple and correctly nested by the §5 audit, and the cup wraps a
-	// wall band around each post, all hanging off the one floor slab (one
-	// lump). It records the offset section's displacement beside it (§9).
-	cup, err := ViewFor(c.in, c.offset, offsetDelta, c.removedEnd).Payload(ctx)
+	cup, err := c.record(ctx, offsetDelta)
 	if err != nil {
 		return nil, err
 	}
 	return Build(ctx, env, cup)
+}
+
+// record is a one-cap shell's cup, for any k ≥ 0: the offset section's loops are
+// proven simple and correctly nested by the §5 audit, and the cup wraps a
+// wall band around each post, all hanging off the one floor slab (one
+// lump). It records the offset section's displacement beside it (§9).
+func (c *CapShell) record(ctx context.Context, offsetDelta float64) (Payload, error) {
+	return ViewFor(c.in, c.offset, offsetDelta, c.removedEnd).Payload(ctx)
+}
+
+// ExactStack is the slabs of a one-cap inward shell whose offset section is
+// exactly its prism's section moved inward by the held thickness
+// (offset2d.ExactAxisOffset). They carry the section's displacement only where the
+// thickness has a delta. ok is false where the section is not that exact.
+func (c *CapShell) ExactStack(ctx context.Context) (stack stackedrecord.Payload, ok bool, err error) {
+	if c.in.KeptCaps != 1 || c.in.Sense < 0 || c.in.Prism.SectionDelta != 0 ||
+		!offset2d.ExactAxisOffset(c.in.Prism.Profile, c.offset, c.in.HeldThickness) {
+		return stackedrecord.Payload{}, false, nil
+	}
+	delta := 0.0
+	if c.in.ThicknessDelta != 0 {
+		if delta, err = c.in.SectionDelta(c.budget); err != nil {
+			return stackedrecord.Payload{}, false, err
+		}
+	}
+	cup, err := c.record(ctx, delta)
+	return cup.Stack, err == nil, err
 }

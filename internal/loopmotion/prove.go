@@ -34,9 +34,31 @@ type Input struct {
 // is how far any point of the contour, at any height, lies from its true point.
 // Volume bounds the symmetric difference of the two bands and Strip the band's
 // own volume. Seam bounds the change of a corner seam's length and Turn the
-// turn of a patch's normal.
+// turn of a patch's normal. Radius is how far the band's radius is from its
+// recorded one; only Parallel sets it.
 type Motion struct {
-	Shift, Volume, Strip, Reach, Seam, Turn float64
+	Shift, Volume, Strip, Reach, Seam, Turn, Radius float64
+}
+
+// Parallel is the motion of a fillet of radius r along a whole loop of right-angle
+// or tangent corners when the true body has every wall moved along its
+// normal by at most inset, and the fillet's radius changed by as much
+// (agent-docs/modify-design.md §3.1f). No normal turns. A miter moves by at most √2
+// times the inset, so twice the inset bounds every shift. ok is false for a wall
+// that is no line, arc or circle.
+func Parallel(walks []survey2d.SideWalk, inset, r float64) (Motion, bool) {
+	p := &proof{in: Input{Reach: r, Height: r}, h: proofbound.ProductUpper(2, inset)}
+	p.shift = p.h
+	for _, w := range walks {
+		own, ok := newWall(w.SegmentWalk)
+		if !ok {
+			return Motion{}, false
+		}
+		p.own = append(p.own, own)
+	}
+	out := p.motion()
+	out.Turn, out.Radius = 0, inset
+	return out, !proofbound.IsNonFinite(out.Volume) && !proofbound.IsNonFinite(out.Strip)
 }
 
 type cornerKind int
