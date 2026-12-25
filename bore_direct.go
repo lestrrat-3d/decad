@@ -37,9 +37,18 @@ func directBore(ctx context.Context, d *Document, a, b *Body) (*Body, bool, erro
 			if err := readOperands(ctx, a, b); err != nil {
 				return nil, err
 			}
-			return booleanBody(topo.WithProducer(ctx, ref), meshbool.OpCut, a, b, ref)
+			cut, err := booleanBody(topo.WithProducer(ctx, ref), meshbool.OpCut, a, b, ref)
+			if err == nil {
+				topo.InheritHeldChecks(ctx, ownNode(cut), []*topo.Body{bodyNode(a), bodyNode(b)})
+			}
+			return cut, err
 		},
 		floor: func(context.Context) (float64, error) { return 0, nil }}
+	out.cut.check = topo.NewHeldCheck(func(ctx context.Context) error {
+		_, err := out.operandIn(ctx)
+		return err
+	})
+	out.n.HeldChecks = append(out.n.HeldChecks, out.cut.check)
 	kind := operationKindForBoolean(meshbool.OpCut)
 	if err := d.commitOperationIn(ctx, nil, kind, operationInputsForBoolean(meshbool.OpCut, a, b), out, a, b); err != nil {
 		return nil, false, err

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync/atomic"
 
+	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/threadpart"
@@ -36,6 +37,10 @@ type cutShape struct {
 	// exact marks a body whose own shape is exact faces with no mesh of its own (bore_direct.go). A reader that needs
 	// a mesh, a check or a placement of such a body builds the cut and reads that.
 	exact bool
+	// refused is the Boolean's own refusal of the cut of such a body, nil until a reader has met it. check answers it
+	// among the body's held checks, so that no reader and no verification takes the body for a checked one.
+	refused atomic.Pointer[error]
+	check   *topo.HeldCheck
 }
 
 // call is the context that the parts of s put off run under for a caller with ctx.
@@ -60,16 +65,30 @@ func (b *Body) operand() *Body {
 }
 
 // operandIn is operand after building the cut under ctx. It returns only a context error. Where the cut is
-// refused, operations read b's own shape.
+// refused, operations read b's own shape. A body whose own shape is exact faces has no mesh to read instead: it
+// returns the refusal, which names the cut.
 func (b *Body) operandIn(ctx context.Context) (*Body, error) {
 	if b == nil || b.cut == nil {
 		return b, nil
 	}
+	o, err := b.buildCut(ctx)
+	if err == nil && o == b {
+		if refusal := b.cut.refused.Load(); refusal != nil {
+			return b, *refusal
+		}
+	}
+	return o, err
+}
+
+func (b *Body) buildCut(ctx context.Context) (*Body, error) {
 	return b.cut.cell.Get(ctx, func(ctx context.Context) (*Body, error) {
 		o, err := b.cut.build(b.cut.call(ctx))
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, ctxErr
+			}
+			if b.cut.exact {
+				b.cut.refused.Store(&err)
 			}
 			return b, nil
 		}
@@ -135,10 +154,12 @@ func (b *Body) proven(ctx context.Context) *Body {
 		return b
 	}
 	if b.cut.exact { // no such reader knows the exact faces; the cut's own unrun checks still withhold its proofs
-		if o, err := b.operandIn(ctx); err == nil {
-			return o
+		o, err := b.operandIn(ctx)
+		if err != nil {
+			_ = b.cut.check.Run(ctx) // it keeps the refusal for the reader
+			return b
 		}
-		return b
+		return o
 	}
 	if ok, err := topo.HeldChecksPassed(ctx, ownNode(b)); ok && err == nil {
 		return b
@@ -257,13 +278,19 @@ func (b *Body) exactMesh(ctx context.Context, tol units.Value, verify Verificati
 	if err != nil {
 		return nil, err
 	}
-	if o == b {
-		return nil, fmt.Errorf(`%w: this body's mesh could not be built`, ErrUnsupported)
-	}
 	if mesh, err := b.cutMesh(ctx, o, tol, verify); err == nil || ctx.Err() != nil {
 		return mesh, err
 	}
 	return ownMesh(ctx, o, tol, verify)
+}
+
+// exactEdges maps the edges of b, the cut of a body whose own shape is exact faces, to that body's edges. It is nil for
+// every other body.
+func (b *Body) exactEdges() map[*topo.Edge]*topo.Edge {
+	if b.cutOf == nil || b.cutOf.cut == nil || !b.cutOf.cut.exact {
+		return nil
+	}
+	return boredshaft.PairEdges(ownNode(b), ownNode(b.cutOf))
 }
 
 // whole is the public body a handle stands for.
@@ -381,15 +408,16 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			continue
 		}
 		o, err := b.operandIn(ctx)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		if err != nil {
-			return nil, err
+			continue // its held check states the refusal
 		}
-		if o != b {
-			if len(read) == 0 {
-				live = slices.Clone(live)
-			}
-			read[n], live[i] = ownNode(o), ownNode(o)
+		if len(read) == 0 {
+			live = slices.Clone(live)
 		}
+		read[n], live[i] = ownNode(o), ownNode(o)
 	}
 	if len(read) != 0 {
 		pairs := slices.Clone(cfg.SkippedPairs)

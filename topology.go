@@ -205,9 +205,12 @@ type FilletMiter3 struct{}
 // CylinderCrossing is the closed edge where a round bore's wall passes a round
 // shaft's wall. Shaft and Bore are the two cylinders, and Far is true for the
 // mouth at which the bore's axis, followed along Bore.Axis, leaves the shaft.
+// Bound encloses the distance between the curve those two cylinders define and
+// the true edge.
 type CylinderCrossing struct {
 	Shaft, Bore Cylinder
 	Far         bool
+	Bound       units.Value
 }
 
 // NURBSCurve marks a free-form edge. Its control points remain private.
@@ -242,7 +245,7 @@ func publicCurve(c surfacegeom.Curve) Curve {
 	case surfacegeom.FilletMiter3:
 		return FilletMiter3(v)
 	case surfacegeom.CylinderCrossing3:
-		return CylinderCrossing{Shaft: Cylinder(v.Shaft), Bore: Cylinder(v.Bore), Far: v.Far}
+		return CylinderCrossing{Shaft: Cylinder(v.Shaft), Bore: Cylinder(v.Bore), Far: v.Far, Bound: v.Bound}
 	case surfacegeom.NURBSCurve:
 		return NURBSCurve(v)
 	case surfacegeom.FacetedCurve:

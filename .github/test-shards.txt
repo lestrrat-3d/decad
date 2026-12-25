@@ -389,6 +389,7 @@
 9	0.01	TestQuarterRootBracketPreflight
 9	0.20	TestQuarterSourceHeldY1MissingRealJunction
 9	4.90	TestRecordConeToeGates
+9	0.20	TestRefusedBoreFailsSafely
 9	0.01	TestRetainedRimProtectsMovedTool
 9	0.01	TestRoundedBoxContactFaceReadsABound
 9	0.01	TestRunStepsSecondRunSeesFullHistory

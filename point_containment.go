@@ -52,8 +52,12 @@ func (l PointLocation) String() string {
 // while a check left to [Document.Verify] is unrun on b. Retired bodies remain
 // readable. A sheet or unsound solid is ErrNotSolid.
 func (b *Body) LocatePoint(ctx context.Context, p r3.Vec, tol units.Value) (PointLocation, error) {
-	if b != nil && b.cut != nil && b.cut.exact {
-		return b.proven(ctx).locatePoint(ctx, p, tol)
+	if ctx != nil && b != nil && b.cut != nil && b.cut.exact {
+		o, err := b.operandIn(ctx)
+		if err != nil {
+			return PointUndecided, err
+		}
+		return o.locatePoint(ctx, p, tol)
 	}
 	at, err := b.locatePoint(ctx, p, tol)
 	if err == nil && at != PointUndecided {

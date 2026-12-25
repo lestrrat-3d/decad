@@ -33,6 +33,8 @@ With `a` the angle between the axes, `n` the unit normal to both, `e` the offset
 `n`, `R` and `r` the radii, and Foot the bore's axis point nearest the shaft's axis, `boredshaft.Measure` and
 `Payload.cuts` prove with outward-rounded intervals:
 
+- The two held places are off by at most `2⁻³²·R` (`level`), which is rounding. A pair placed less exactly, such as one whose
+  frame origin and placement cancel, takes the Boolean.
 - `|e| + r < R`, so the mouths are two separate closed curves without a tangency.
 - `sin a ≥ 1/8`.
 - Every removed point has a height within `(r + R·|cos a|)/sin a` of Foot's, and that slab lies strictly between the ends.
@@ -58,6 +60,9 @@ counter-clockwise seen from the tip of the bore's axis `d`, and the edge runs th
 shaft's wall walks the far mouth against the edge and the near one along it, so the wall is on the walk's left seen from
 outside; the bore's wall walks each the other way.
 
+The two named cylinders are held ones. `Bound` encloses the distance from any point of the true mouth to either of them: such
+a point is on both true cylinders, so it is no farther from a held one than the two lie apart.
+
 ## 5. Stated values
 
 Each is one integral over `x` in `[−r, r]`, scaled by `4/sin a`:
@@ -80,8 +85,15 @@ its centroid the quotient of the remaining first moment and volume. The mouth ed
 | Volume, Area, Centroid, Faces, Edges, selectors | own |
 | A later bore in the class | own, plus one tool |
 | Tessellate and every reader of a mesh | second, with facets named by the own faces where the two shapes' faces match |
-| Verify | second |
+| Verify | second, or the own one with the refusal as its held check where the second was refused |
 | Any other operation | second, as for every body with two shapes |
+
+An edge query on the second shape also takes `EndpointAt` with an end read from the own shape, since that is the public one.
+`boredshaft.PairEdges` finds the edge it stands for: the one between the same two faces, on the same side of the shaft.
+
+Only running the Boolean proves that it will not refuse, and the cut does not run it. Where the first reader finds that it
+does refuse, `cutShape.refused` keeps that refusal, which names the cut. Every reader of a mesh and every later operation
+returns it, and the body's held check (`topo.HeldCheck`) gives it to `Verify`, which then never reports `Sound`.
 
 ## 7. Next class
 
