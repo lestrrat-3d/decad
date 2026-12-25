@@ -710,12 +710,25 @@ func sameRegion(budget *proofbound.WorkBudget, a, b profileRecord) (bool, error)
 // plate's floor round separate bosses, becomes one planar face with those
 // holes when prismcells.RingContact finds no two of its rings touching; a
 // cut's holed cell misses. A stacked operand's equal regions on both sides,
-// outer and holes alike (sameRegion), enter once.
+// outer and holes alike (sameRegion), enter once. Coaxial circles need no
+// scene (rings.go).
 func (b *ubBuild) interfaceFaces(ctx context.Context, k int) error {
 	sides, refsA, refsB, ok, err := b.interfaceRefs(k)
 	if err != nil || !ok {
 		return err
 	}
+	if b.many != nil && b.many.solid != nil {
+		if rings, ok, err := b.ringsOf(refsA); err != nil {
+			return err
+		} else if ok {
+			return b.ringFaces(rings, k)
+		}
+	}
+	return b.sceneFaces(ctx, k, sides, refsA, refsB)
+}
+
+// sceneFaces is interfaceFaces read off the scene of its records.
+func (b *ubBuild) sceneFaces(ctx context.Context, k int, sides [2][]ifaceSide, refsA, refsB []ubRef) error {
 	sc, err := b.scene(ctx, refsA, refsB)
 	if err != nil {
 		return err

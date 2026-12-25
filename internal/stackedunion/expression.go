@@ -48,6 +48,17 @@ func (b *ubBuild) solidSlabRegions(ctx context.Context, k int) ([]profileRecord,
 		}
 		return []profileRecord{b.record(refs[0])}, nil
 	}
+	if rings, ok, err := b.ringsOf(refs); err != nil {
+		return nil, err
+	} else if ok {
+		return b.ringSlabRegions(rings, k)
+	}
+	return b.sceneSlabRegions(ctx, refs, k)
+}
+
+// sceneSlabRegions is solidSlabRegions of two or more sections, read off their
+// scene.
+func (b *ubBuild) sceneSlabRegions(ctx context.Context, refs []ubRef, k int) ([]profileRecord, error) {
 	sc, err := b.scene(ctx, refs, nil)
 	if err != nil {
 		return nil, err
