@@ -299,8 +299,8 @@ func (pm *ParityMesh) parityBoxBounds(axis, u, v int) ([]ParityFacetBox, float64
 			proofbound.IsNonFinite(b.MinV) || proofbound.IsNonFinite(b.MaxV) {
 			return nil, 0, 0, 0, 0, false
 		}
-		umin, umax = math.Min(umin, b.MinU), math.Max(umax, b.MaxU)
-		vmin, vmax = math.Min(vmin, b.MinV), math.Max(vmax, b.MaxV)
+		umin, umax = minf(umin, b.MinU), maxf(umax, b.MaxU)
+		vmin, vmax = minf(vmin, b.MinV), maxf(vmax, b.MaxV)
 	}
 	if !(umin < umax) || !(vmin < vmax) {
 		return nil, 0, 0, 0, 0, false
@@ -616,53 +616,94 @@ func (idx *ParityIndex) addTriangle(pm *ParityMesh, pl *parityPlacement, tri [3]
 		vert := pm.Verts[tri[k]]
 		pu[k], pv[k] = CoordOf(vert, u), CoordOf(vert, v)
 	}
+	// Each edge is ordered along u once for the facet. Its slope is taken at the first column that needs it and
+	// kept: the slope depends on the edge alone, so every column reads the value it would have computed.
+	var edges [3]parityEdge
+	for k := range 3 {
+		l := (k + 1) % 3
+		e := parityEdge{au: pu[k], av: pv[k], bu: pu[l], bv: pv[l]}
+		if e.au > e.bu {
+			e.au, e.av, e.bu, e.bv = e.bu, e.bv, e.au, e.av
+		}
+		edges[k] = e
+	}
 	i0, i1 := idx.u.cellOf(box.MinU), idx.u.cellOf(box.MaxU)
 	for i := i0; i <= i1; i++ {
-		x0, x1 := math.Max(idx.u.lo[i], box.MinU), math.Min(idx.u.hi[i], box.MaxU)
+		x0, x1 := maxf(idx.u.lo[i], box.MinU), minf(idx.u.hi[i], box.MaxU)
 		lo, hi := math.Inf(1), math.Inf(-1)
 		for k := range 3 {
-			l := (k + 1) % 3
-			au, av, bu, bv := pu[k], pv[k], pu[l], pv[l]
-			if au > bu {
-				au, av, bu, bv = bu, bv, au, av
-			}
+			e := &edges[k]
+			au, av, bu, bv := e.au, e.av, e.bu, e.bv
 			if bu < x0 || au > x1 {
 				continue
 			}
 			if au == bu {
-				lo, hi = math.Min(lo, math.Min(av, bv)), math.Max(hi, math.Max(av, bv))
+				lo, hi = minf(lo, minf(av, bv)), maxf(hi, maxf(av, bv))
 				continue
 			}
-			s, ok := parityLineSlope(float64(bu-au), float64(bv-av))
-			if !ok {
-				return false
+			if !e.sloped {
+				s, ok := parityLineSlope(float64(bu-au), float64(bv-av))
+				if !ok {
+					return false
+				}
+				e.s, e.absB, e.onePlusS, e.sloped = s, absf(av), 1+absf(s), true
 			}
-			absB, onePlusS := absf(av), 1+absf(s)
-			for _, x := range [2]float64{math.Max(x0, au), math.Min(x1, bu)} {
+			for _, x := range [2]float64{maxf(x0, au), minf(x1, bu)} {
 				switch x {
 				case au:
-					lo, hi = math.Min(lo, av), math.Max(hi, av)
+					lo, hi = minf(lo, av), maxf(hi, av)
 				case bu:
-					lo, hi = math.Min(lo, bv), math.Max(hi, bv)
+					lo, hi = minf(lo, bv), maxf(hi, bv)
 				default:
-					y, m, ok := lineAt(au, av, s, absB, onePlusS, x, absf(x))
+					y, m, ok := lineAt(au, av, e.s, e.absB, e.onePlusS, x, absf(x))
 					if !ok {
 						return false
 					}
-					lo, hi = math.Min(lo, y-m), math.Max(hi, y+m)
+					lo, hi = minf(lo, y-m), maxf(hi, y+m)
 				}
 			}
 		}
 		if lo != lo || hi != hi {
 			return false
 		}
-		lo, hi = math.Max(lo, box.MinV), math.Min(hi, box.MaxV)
+		lo, hi = maxf(lo, box.MinV), minf(hi, box.MaxV)
 		if lo > hi {
 			continue
 		}
 		pl.addRun(i, idx.v.cellOf(lo), idx.v.cellOf(hi), false)
 	}
 	return true
+}
+
+// parityEdge is one projected edge of a facet, ordered so that au <= bu, with the slope and the two fixed terms of
+// its margin (lineAt) once sloped is set.
+type parityEdge struct {
+	au, av, bu, bv    float64
+	s, absB, onePlusS float64
+	sloped            bool
+}
+
+// minf is math.Min. An ordered pair needs one comparison; equal operands, where the sign of a zero decides, and a
+// NaN go to math.Min, so every result is the bits math.Min returns.
+func minf(x, y float64) float64 {
+	if x < y {
+		return x
+	}
+	if y < x {
+		return y
+	}
+	return math.Min(x, y)
+}
+
+// maxf is math.Max, as minf is math.Min.
+func maxf(x, y float64) float64 {
+	if x > y {
+		return x
+	}
+	if y > x {
+		return y
+	}
+	return math.Max(x, y)
 }
 
 // lineAt evaluates the line through (a, b) with slope s at the finite x, with
