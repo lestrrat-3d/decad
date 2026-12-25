@@ -99,7 +99,7 @@ func (t directThread) cut(ctx context.Context) (*Body, error) {
 	var warnings opdiagnostic.CompositeSummaries
 	warnings.Add(out.n.OperationWarnings, int(OperationThread))
 	out.n.OperationWarnings = warnings.Records()
-	topo.InheritHeldChecks(ctx, &out.n, []*topo.Body{bodyNode(t.b)})
+	topo.InheritHeldChecks(ctx, ownNode(out), []*topo.Body{bodyNode(t.b)})
 	stampOperationWarningKind(out, OperationThread)
 	return out, nil
 }

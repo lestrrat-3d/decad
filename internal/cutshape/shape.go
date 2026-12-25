@@ -1,7 +1,6 @@
 package cutshape
 
 import (
-	"fmt"
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
@@ -12,20 +11,17 @@ import (
 // Pair maps the faces of one shape of a body to those of the other. Both shapes have one face for each list of origins.
 // Where they do not, ok is false.
 func Pair(from, to *topo.Body) (faces map[*topo.Face]*topo.Face, ok bool) {
-	key := func(f *topo.Face) string { return fmt.Sprint(f.Origins) }
 	fs, ts := topobuild.Faces(from), topobuild.Faces(to)
-	at := make(map[string]*topo.Face, len(ts))
-	for _, f := range ts {
-		at[key(f)] = f
-	}
+	left := topobuild.NewFacesByOrigins(ts)
 	faces = make(map[*topo.Face]*topo.Face, len(fs))
 	for _, f := range fs {
-		if t := at[key(f)]; t != nil {
-			faces[f] = t
-			delete(at, key(f))
+		t := left.Take(f.Origins)
+		if t == nil {
+			return faces, false
 		}
+		faces[f] = t
 	}
-	return faces, len(faces) == len(fs) && len(fs) == len(ts)
+	return faces, len(fs) == len(ts)
 }
 
 // ImageRoom is how far the corners of a mesh may still move after a placement or a scaling, where they could move by

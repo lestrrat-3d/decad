@@ -21,7 +21,7 @@
 #   shard 8:  231.14s over 42 tests
 #   shard 9:  126.22s over 35 tests
 #   shard 10:  160.05s over 38 tests
-#   shard 11:   37.28s over 34 tests
+#   shard 11:   46.28s over 35 tests
 #   shard 12:  126.17s over 33 tests
 #   shard 13:   94.84s over 44 tests
 #   shard 14:  158.39s over 44 tests
@@ -450,6 +450,7 @@
 11	1.30	TestStitchCurvedCapKeepsItsTrianglesPlaced
 11	0.01	TestStitchGapDiameter
 11	0.01	TestThickenAdmissionGates
+11	9.00	TestThreadInAStepKeepsBothShapes
 11	4.50	TestTwistWideThinRectangleAngles
 11	0.70	TestUnionFaceMergeKeepsOffsetCapApart
 11	0.01	TestUnionFoldJournalLaterPairIdentityExhaustion

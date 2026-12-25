@@ -11,8 +11,9 @@ the operation, its groove and the cut.
 | 3 | Two shapes of one body, `Verify` passes and the report's fields (§2, §7): `internal/cutshape/`, `cut_shape.go` | Built |
 | 4 | The section test, the plate, and the route in `Thread` for whole and stopped threads on rods and bores: `internal/threadpart/`, `thread_direct.go` | Built |
 
-A thread of `Hole` or `Boss`, one with a lead-in, and one made inside a `RunSteps` step, whose identities end with the
-step, are cut.
+A thread of `Hole` or `Boss`, and one with a lead-in, are cut. A thread made inside a `RunSteps` step is built directly
+as outside one, so both give the same body. Its cut may be built after the step has ended: it takes the producers the step
+reserved for it, and mints no level or curve.
 
 ## 1. Contract
 

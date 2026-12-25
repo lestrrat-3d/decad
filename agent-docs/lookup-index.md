@@ -211,7 +211,6 @@ Internal packages:
 - `contactround/`: Source sphere and cylinder admission over body nodes
 - `crossbore/`: Recognizes the perpendicular cylinder Cut
 - `cuptess/`: Builds a cup payload's chorded mesh node
-- `cutshape/`: Rules for a body with two shapes
 - `extent/`: Unit bounds
 - `facetedrecord/`: Faceted payloads
 - `facetgroup/`: Faces and edges of a faceted body from per-triangle groups
@@ -336,6 +335,7 @@ Internal packages:
 - `coil/`: Coil magnitude
 - `coilshell/`: The coil payload and its builder over nodes
 - `coneaxis/`: Exact axis vector of a Revolve about a coordinate-plane line
+- `cutshape/`: Rules for a body with two shapes
 - `helicalpath/`: Records the exact inputs
 - `helicalsweep/`: Builds and certifies the centered round-section Sweep over a helical span
 - `loftfacestrim/`: Certifies the one-use LoftFaces toe Cut to heel Intersect cone continuation
