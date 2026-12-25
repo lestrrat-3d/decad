@@ -52,6 +52,15 @@ type State struct {
 	SplitArcs bool
 	// terminalOf maps an open use to the band terminal it bounds.
 	terminalOf map[int]breprecord.TerminalRef
+	// natural holds the budget steps naturalFaceLoops counted on each planar
+	// face it passed, under the SplitArcs it read.
+	natural map[naturalFace]uint64
+}
+
+// naturalFace names one passed naturalFaceLoops reading.
+type naturalFace struct {
+	face      int
+	splitArcs bool
 }
 
 // Sel is one touched planar loop and its classified neighbouring faces.
@@ -90,7 +99,7 @@ func New(ctx context.Context, bp breprecord.Payload, op string, kind breprecord.
 		return nil, err
 	}
 	r := &State{Payload: bp, Topology: topo, Budget: proofbound.NewWorkBudget(ctx),
-		LoopUse: map[[3]int]int{}, Op: op, Kind: kind, Setback: setback}
+		LoopUse: map[[3]int]int{}, Op: op, Kind: kind, Setback: setback, natural: map[naturalFace]uint64{}}
 	for ui, u := range topo.Uses {
 		if u.Part == brepgeom.LoopSeg {
 			r.LoopUse[[3]int{u.Face, u.Loop, u.Seg}] = ui
@@ -130,6 +139,11 @@ func (r *State) partner(ui int) int {
 // naturalFaceLoops is LB4 over one face: every segment runs over its natural
 // range, and no loop of a planar face holds two consecutive segments on one
 // carrier (route E's EB5). It returns the reason a face fails, or "".
+//
+// Every selected loop asks for its own face, so a planar face that passed is
+// not read again: the repeat reports a cancelled budget and counts the same
+// steps as the reading did. A budget that does not count its steps reads the
+// face again.
 func (r *State) naturalFaceLoops(fi int) (string, error) {
 	f := r.Payload.Faces[fi]
 	if !f.Planar() {
@@ -138,6 +152,15 @@ func (r *State) naturalFaceLoops(fi int) (string, error) {
 		}
 		return "", nil
 	}
+	key := naturalFace{face: fi, splitArcs: r.SplitArcs}
+	if steps, ok := r.natural[key]; ok {
+		if err := r.Budget.Err(); err != nil {
+			return "", err
+		}
+		_, err := r.Budget.StepN(steps)
+		return "", err
+	}
+	before, counted := r.Budget.CountedSteps()
 	loops, err := offset2d.ProfileCornerLoopsBudget(r.Budget, *f.Region)
 	if err != nil {
 		return "", err
@@ -160,6 +183,9 @@ func (r *State) naturalFaceLoops(fi int) (string, error) {
 				return fmt.Sprintf(`brep face %s holds two consecutive arcs on one circle`, f.Role), nil
 			}
 		}
+	}
+	if after, _ := r.Budget.CountedSteps(); counted {
+		r.natural[key] = after - before
 	}
 	return "", nil
 }
