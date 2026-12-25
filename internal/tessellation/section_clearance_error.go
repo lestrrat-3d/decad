@@ -24,7 +24,9 @@ func RequireLoopClearance(ctx context.Context, pts []SectionPoint,
 	if failure.Distance > failure.Floor && failure.ChordGate > 0 {
 		msg += `; retry with a finer chord tolerance to reduce the gate`
 	}
-	return NewExpectedError(fmt.Errorf(`%w: %s`, decaderr.ErrDegenerate, msg))
+	refusal := NewExpectedError(fmt.Errorf(`%w: %s`, decaderr.ErrDegenerate, msg))
+	refusal.AnyChord = failure.ChordGate == 0
+	return refusal
 }
 
 // RequireWalkClearance maps the first within-loop clearance failure to the

@@ -14,7 +14,8 @@ const maxChordHalvings = 12
 // refineChord builds a mesh at chord, and at half the chord again while the
 // chords are too coarse to prove the section's loops simple and apart
 // (agent-docs/tessellation-design.md §3). A finer mesh meets the requested
-// tolerance too. Any other error ends the retries and is returned as it is, so
+// tolerance too. A refusal of straight walls alone holds at every chord and ends
+// the retries. Any other error ends the retries and is returned as it is, so
 // a spent work budget or a cancellation reaches the caller. When every chord is
 // too coarse the first refusal is returned, because it names the gate at the
 // tolerance the caller asked for.
@@ -35,6 +36,6 @@ func refineChord(chord float64, build func(chord float64) (*topo.Mesh, error)) (
 }
 
 func tooCoarse(err error) bool {
-	_, ok := errors.AsType[*tessellation.ExpectedError](err)
-	return ok
+	refusal, ok := errors.AsType[*tessellation.ExpectedError](err)
+	return ok && !refusal.AnyChord
 }

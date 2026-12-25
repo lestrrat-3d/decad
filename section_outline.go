@@ -273,7 +273,8 @@ func (c SectionClearance) Lower() units.Value {
 // The two outlines' planes must be the same frame: origin, U and V agree
 // within 1e-9 (millimetres in the origin, and in each component of the
 // unit axes). Otherwise, an outline without a loop, a loop of fewer than three
-// points or a point that is not finite, the result is ErrDegenerate.
+// points or a point that is not finite, the result is ErrDegenerate. Finite
+// points so far apart that the arithmetic overflows give ErrNotFinite.
 func (s SectionOutline) Clearance(other SectionOutline) (SectionClearance, error) {
 	if !s.Plane.IsValid() || !s.Plane.Equal(other.Plane, sectionPlaneTolerance) {
 		return SectionClearance{}, fmt.Errorf(`%w: section outlines must lie in the same plane`, ErrDegenerate)

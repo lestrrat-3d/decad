@@ -3875,3 +3875,5 @@
 15	1.00	TestSplitPlateByTiltedPlane
 15	1.00	TestTiltedCutGoesOn
 15	1.00	TestTiltedCutMisses
+5	4.32	TestTurnedSolidRingOfSlotsMesh
+5	0.30	TestSectionClearanceRefusesPointsWithNoPlaceInThePlane
