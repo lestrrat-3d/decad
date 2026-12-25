@@ -65,7 +65,7 @@ func (a arcRim) rowAngles(p arcProfile, s float64, ref [2]float64) ([2]float64, 
 
 // rewriteArc blends one open arc and builds the body over the rewritten mesh.
 func rewriteArc(ctx context.Context, env topo.Env, fp facetedrecord.Payload, a arcRim, spec blendSpec,
-	role string, ord int, faceIndex map[*topo.Face]int) (*topo.Body, error) {
+	role string, ord int, faceIndex map[*topo.Face]int, route *heldRoute) (*topo.Body, error) {
 	cyl := a.cyl[0] != nil
 	if cyl && !spec.fillet {
 		return nil, fmt.Errorf("%w: a chamfer of an arc that ends on a cylinder is not built", decaderr.ErrUnsupported)
@@ -525,6 +525,7 @@ func rewriteArc(ctx context.Context, env topo.Env, fp facetedrecord.Payload, a a
 	w.chargeBand(stripFrom, bandAxis{o: a.center, n: n, ok: true}, max(a.radius, rows[m-1].rho),
 		filletSag(spec, (1-ss[m-1])*math.Pi/2), slack)
 	w.removedTrue, tag.trueArea = a.arcAreas(profile, rows, tb)
+	route.noArea = true // arcAreas does not charge the error of its sums
 	w.arcPlanePieces(a, rows, ends, tb, tag.trueArea, spec)
 	if cyl {
 		var capAreas [2]float64

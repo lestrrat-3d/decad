@@ -277,6 +277,7 @@
 5	0.01	TestUnionFoldJournalSeesPendingRestore
 5	12.40	TestUnionOfCommonStockIntersects
 5	0.60	TestUnionTouchingTwoSweptWalls
+6	1.00	TestArcFilletKeepsTheMeshAreaBound
 6	0.01	TestAxialLoftPrismUnionRectangularTab
 6	0.01	TestCICPUClassShard5
 6	0.02	TestCircleSourceCandidateNearChord

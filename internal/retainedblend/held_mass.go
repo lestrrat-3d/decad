@@ -7,13 +7,16 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/heldmass"
+	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/units"
 )
 
-// heldRoute carries the volume and centroid a body states through the rewrites
-// of one route (agent-docs/modify-design.md Part E §6.3, "Mass from the source").
+// heldRoute carries the volume, centroid and area a body states through the
+// rewrites of one route (agent-docs/modify-design.md Part E §6.3, "Mass from the
+// source" and "Area from the source").
 //
 // Outside the regions K the rewrites change, the held and the true solids keep
 // the error they had, but for the slab of each re-triangulated plane face. So the
@@ -23,6 +26,8 @@ import (
 type heldRoute struct {
 	source *topo.Body
 	boxes  []topo.Box
+	// noArea is set where a rewrite did not prove how its AreaSlack grew: the body then keeps the area of its mesh.
+	noArea bool
 }
 
 // step records one rewrite of cur into next: the region it changed, and where
@@ -41,6 +46,7 @@ func (h *heldRoute) step(ctx context.Context, cur, next *topo.Body, err error) (
 		return nil, err
 	}
 	h.boxes = append(h.boxes, box)
+	h.noArea = h.noArea || !(fp.AreaSlack >= old.AreaSlack)
 	fp.Located = old.LocatedVolume().Moved(fp.Verts, fp.Tris, fp.VolSymDiff, proofbound.UpRound(fp.VolSymDiff-old.VolSymDiff))
 	next.Payload = fp
 	return next, nil
@@ -53,6 +59,9 @@ func (h *heldRoute) finish(ctx context.Context, out *topo.Body) (*topo.Body, err
 	fp, ok := out.Payload.(facetedrecord.Payload)
 	if !okOld || !ok || len(h.boxes) == 0 {
 		return out, nil
+	}
+	if err := h.finishArea(ctx, out, old, fp); err != nil {
+		return nil, err
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	near := old.VolSymDiff
@@ -84,6 +93,33 @@ func (h *heldRoute) finish(ctx context.Context, out *topo.Body) (*topo.Body, err
 		return nil, fmt.Errorf("the blended body's readings: %w", err)
 	}
 	return out, nil
+}
+
+// finishArea gives out the area its source states plus what the held area changed by, where that is tighter than the area of
+// out's mesh. Each rewrite adds to AreaSlack at least how far its held change is from the true one, so the source's own
+// bound, that growth and the rounding of the sums bound the result. The border terms of the faces enter only through the
+// source's bound, and a rewrite does not charge them again.
+func (h *heldRoute) finishArea(ctx context.Context, out *topo.Body, old, fp facetedrecord.Payload) error {
+	if h.noArea || proofbound.IsNonFinite(old.AreaSlack) || proofbound.IsNonFinite(fp.AreaSlack) {
+		return nil
+	}
+	if err := proofbound.NewWorkBudget(ctx).SpendWork(uint64(len(old.Tris) + len(fp.Tris))); err != nil {
+		return err
+	}
+	was, wasSlop := heldArea(old.Verts, old.Tris)
+	is, isSlop := heldArea(fp.Verts, fp.Tris)
+	stated := h.source.Area
+	value := stated.Value.Base() + (is - was)
+	bound := proofbound.AbsSumUpper(stated.Bound.Base(), proofbound.UpRound(fp.AreaSlack-old.AreaSlack), wasSlop, isSlop,
+		proofbound.SumSlop(3, proofbound.AbsSumUpper(stated.Value.Base(), was, is)))
+	if proofbound.IsNonFinite(value) || proofbound.IsNonFinite(bound) {
+		return nil
+	}
+	if err := heldmass.TighterArea(out, measurement.Measurement{Value: units.SquareMillimeters(value),
+		Exactness: measurement.ExactnessOf(bound), Bound: units.SquareMillimeters(bound)}); err != nil {
+		return fmt.Errorf("the blended body's area: %w", err)
+	}
+	return nil
 }
 
 // only is step and finish for a route of one rewrite.

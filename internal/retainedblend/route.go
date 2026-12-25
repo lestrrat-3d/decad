@@ -411,7 +411,7 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 				step, err = spec.assign(targets[i].ref, a.planeFace, a.wallFace)
 			}
 			if err == nil {
-				next, err = rewriteArc(ctx, env, curFP, a, step, role, ord, faceIndex)
+				next, err = rewriteArc(ctx, env, curFP, a, step, role, ord, faceIndex, held)
 			}
 		case sphereArcKind:
 			var a sphereArc
@@ -908,7 +908,7 @@ func blendChains(ctx context.Context, env topo.Env, b *topo.Body, fp facetedreco
 				return nil, fmt.Errorf("%w: a chain edge's selection ordinal is not found", decaderr.ErrUnsupported)
 			}
 		}
-		next, err := rewriteChain(ctx, env, curFP, cyc, ords, cref, spec, op, faceIndexOf(cur))
+		next, err := rewriteChain(ctx, env, curFP, cyc, ords, cref, spec, op, faceIndexOf(cur), held)
 		next, err = held.step(ctx, cur, next, err)
 		if err != nil {
 			return nil, err

@@ -11130,8 +11130,8 @@ old facets the rewrite replaced, and `Δ_true` for the exact area of the blend
 face less the exact area of the annulus and the wall band it removes. Both
 bodies have the same area elsewhere, but for the facets that a vertex on a held
 edge splits. `splitSeams` bounds that change, and `AreaSlack` takes it as well.
-So the held total differs from the true one by the old difference plus `Δ_held − Δ_true`. The old difference was proven
-only with `G + AreaSlack`, where `G` sums every face's geometric term (the
+So the held total differs from the true one by the old difference plus
+`Δ_held − Δ_true`. The old difference was proven only with `G + AreaSlack`, where `G` sums every face's geometric term (the
 smaller of its largest facet bound times its perimeter and its facets'
 perturbation allowance, `facetedrecord.FaceAreaGeom`). The rebuilt body
 charges its own sum `G'`, each term computed afresh from the face's new facets,
@@ -11742,6 +11742,24 @@ from the source's own: the source's volume plus what the held volume changed by.
 
 The reading replaces the mesh's by the rule of `heldmass.Tighter`
 (`agent-docs/evaluator-design.md` §9).
+
+**Area from the source.** `heldRoute` reads the area the same way: the area the
+source states plus what the held area changed by.
+
+- **Bound.** Each rewrite adds to `AreaSlack` at least `|Δ_held − Δ_true|`
+  (Area, above). So the source's own area bound, the growth of `AreaSlack` and the
+  rounding of the sums bound the result. The mesh's own bound charges the border
+  terms of every rebuilt face as well, although `Δ_true` already covers how the
+  borders moved.
+- **Whole body only.** The area bounds of the faces and `AreaSlack` stay as they
+  are, because a later cut keeps only a part.
+- **Left out.** The exact areas of a lone arc between end faces (`arcAreas`,
+  `capArea`) and of a chain arc with a free end (`areasFree`, `cornerAreaOf`) are
+  sums over 4000 steps that do not charge their error. A route that took one keeps
+  the area of its mesh.
+- **After it.** A placement carries the stated area by its own stretch
+  (`heldmass.MappedArea`). A restated view and a step that only changes tags pass
+  on volume and centroid only.
 
 ### 7. Receiver and dispatch
 
