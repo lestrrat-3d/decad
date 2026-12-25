@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/crossbore"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -818,6 +819,12 @@ func hasBands(p topo.Payload) bool {
 	return ok && len(bp.LoopBands) != 0
 }
 
+// givesBands reports an operand whose every class B result has blended loops: a record with them, and a chamfered prism.
+func givesBands(p topo.Payload) bool {
+	_, chamfered := p.(capblend.Payload)
+	return chamfered || hasBands(p)
+}
+
 // classB attempts op over the pair of bodies. ok=false (err nil) is a silent
 // miss: the caller takes the mesh path unchanged. It is
 // classbgeom.OfPayloadsOrMesh over the operands' payloads, placed as the first operand is.
@@ -826,7 +833,7 @@ func classB(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, h
 	if a == nil || b == nil {
 		return nil, false, false, nil
 	}
-	if hooks.Ordinary && (hasBands(a) || hasBands(b)) {
+	if hooks.Ordinary && (givesBands(a) || givesBands(b)) {
 		return nil, false, false, nil
 	}
 	// A turned shaft's Cut reads the shaft as the prism, or the stack of
@@ -844,7 +851,7 @@ func classB(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, h
 		p, ok, err = classbgeom.CutSteppedView(ctx, steps, b)
 		return p, false, ok, err
 	}
-	return classbgeom.OfPayloadsOrMesh(ctx, op, a, b, a.Transform(), 0)
+	return classbgeom.OfPayloadsOrMesh(ctx, op, a, b, a.Transform(), hooks.Ordinary)
 }
 
 // commonAxisRevolve keeps the typed error boundary after the recorded meridians

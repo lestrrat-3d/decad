@@ -3706,6 +3706,10 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   recipe is the joins in turn. No mesh is built then. The operation history
   cannot serve as the recipe,
   because a hole or a profile cut records no tool body.
+  Replaying a step (`Hooks.Ordinary`) misses class B before its section is
+  built where the record could only be dropped: an operand with blended loops, a
+  chamfered prism, and a `Cut` that only the mesh fallback lets in
+  (`Pair.orMesh`).
 - **Second run.** A command reads the record. Where the run is `ErrUnsupported`
   and it read a body with a recipe, the command runs once more with each such
   body read as its mesh. No other error starts a second run, and an answer of

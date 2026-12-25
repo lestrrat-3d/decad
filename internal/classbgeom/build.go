@@ -3,6 +3,7 @@ package classbgeom
 import (
 	"context"
 	"fmt"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -11,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -144,6 +146,51 @@ func buildClassB(ctx context.Context, op meshbool.OperationKind, cp Pair, reach 
 	return out, true, nil
 }
 
+// leavesOuter reports that a point of loop lies outside the box that holds outer,
+// both in one plane, so loop does not lie inside outer. The points tested are a
+// line's ends and a whole circle's extremes. False proves nothing.
+func leavesOuter(loop, outer sectionrecord.LoopRecord) bool {
+	if len(outer.Segments) == 0 {
+		return false
+	}
+	var hull Box2
+	for i, seg := range outer.Segments {
+		b, err := SegmentBox(seg)
+		if err != nil {
+			return false
+		}
+		if i > 0 {
+			b = Union(hull, b)
+		}
+		hull = b
+	}
+	for _, seg := range loop.Segments {
+		var b Box2
+		switch s := seg.(type) {
+		case sectionrecord.LineSeg:
+			var err error
+			if b, err = SegmentBox(s); err != nil {
+				return false
+			}
+		case sectionrecord.CircleSeg:
+			u, v, r := proofarith.FloatRat(s.Center.U), proofarith.FloatRat(s.Center.V), proofarith.FloatRat(s.Radius.Base())
+			if u == nil || v == nil || r == nil {
+				return false
+			}
+			b.Lo = [2]*big.Rat{new(big.Rat).Sub(u, r), new(big.Rat).Sub(v, r)}
+			b.Hi = [2]*big.Rat{u.Add(u, r), v.Add(v, r)}
+		default:
+			continue
+		}
+		for k := range 2 {
+			if b.Lo[k].Cmp(hull.Lo[k]) < 0 || b.Hi[k].Cmp(hull.Hi[k]) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // classBPerpendicularRegion is the perpendicular-face scene (§5) of one slab
 // face: its region and Y's section, both in g, resolved by prism-boolean's
 // clean-nesting Cut match and authenticated through RecordProfile. Over the
@@ -171,6 +218,9 @@ func classBPerpendicularRegion(ctx context.Context, cp Pair, region momentinput.
 	if !within {
 		return momentinput.Profile{}, false, prismcells.WithWorkLimit(fmt.Errorf(`%w: the class-B face scene charges at least %d arranger segments against this evaluator's cap of %d`,
 			decaderr.ErrUnsupported, segments, prismcells.MaxArrangementSegments), segments)
+	}
+	if len(cp.x.LoopBands) != 0 && leavesOuter(tool.Profile.Outer, region.Outer) {
+		return momentinput.Profile{}, false, nil // the scene has no nested match, and the arrangement would only say so
 	}
 	s, match, sceneDelta, resolved, err := prismcells.ResolveCut(ctx, budget, near.Profile, tool.Profile, reexpress)
 	if err != nil || !resolved || sceneDelta.A != 0 || sceneDelta.B != 0 {

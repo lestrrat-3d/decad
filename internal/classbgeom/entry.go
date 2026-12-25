@@ -99,15 +99,16 @@ func (cp Pair) d() int { return cp.axis[2] }
 // and refuses the crossing reach, which charges the crossings it cuts no
 // angle for a displacement its records do not carry.
 func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform, delta float64) (topo.Payload, bool, error) {
-	p, _, ok, err := OfPayloadsOrMesh(ctx, op, a, b, placement, delta)
+	p, _, ok, err := ofPayloads(ctx, op, a, b, placement, delta, false, false)
 	return p, ok, err
 }
 
 // OfPayloadsOrMesh is OfPayloads for a caller that builds the record's body.
 // orMesh says that the mesh path is to take the pair when that build refuses the
-// record as unsupported (Pair.orMesh).
-func OfPayloadsOrMesh(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform, delta float64) (p topo.Payload, orMesh, ok bool, err error) {
-	return ofPayloads(ctx, op, a, b, placement, delta, false)
+// record as unsupported (Pair.orMesh). ordinary says that the caller drops an orMesh record, so a Cut that could only
+// give one is a miss before its section is built.
+func OfPayloadsOrMesh(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform, ordinary bool) (p topo.Payload, orMesh, ok bool, err error) {
+	return ofPayloads(ctx, op, a, b, placement, 0, false, ordinary)
 }
 
 // InsideRoundWalls is OfPayloads for a tool beside or inside round walls that
@@ -115,11 +116,11 @@ func OfPayloadsOrMesh(ctx context.Context, op meshbool.OperationKind, a, b topo.
 // (ToolRecord.ByCircle). It takes the pairs every other exact route leaves, so
 // its caller treats a refusal as a miss.
 func InsideRoundWalls(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform) (topo.Payload, bool, error) {
-	p, _, ok, err := ofPayloads(ctx, op, a, b, placement, 0, true)
+	p, _, ok, err := ofPayloads(ctx, op, a, b, placement, 0, true, false)
 	return p, ok, err
 }
 
-func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform, delta float64, byCircle bool) (p topo.Payload, orMesh, ok bool, err error) {
+func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform, delta float64, byCircle, ordinary bool) (p topo.Payload, orMesh, ok bool, err error) {
 	pairs := [][2]topo.Payload{{a, b}}
 	if op != meshbool.OpCut {
 		pairs = append(pairs, [2]topo.Payload{b, a})
@@ -132,6 +133,9 @@ func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 		}
 		if !ok {
 			continue
+		}
+		if ordinary && op == meshbool.OpCut && cp.orMesh() {
+			return nil, false, false, nil
 		}
 		flush := cp.flush[0] || cp.flush[1]
 		if flush {
