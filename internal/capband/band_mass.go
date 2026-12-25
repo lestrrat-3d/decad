@@ -41,6 +41,35 @@ func LevelVolume(in BandMassInput) float64 {
 	return proofbound.ProductUpper(areaMax, in.LevelDelta)
 }
 
+// sweepArea returns the area that SweptVolumeAllow and SweptMomentAllow multiply by Delta, so that the product bounds the
+// volume swept while the cap's contour moves from the held C0 to the denoted C1. patchArea sums the patches' areas.
+//
+// The side level moves first, with the held contour (LevelVolume), so the contour moves at the denoted levels, H apart.
+// Move C along the straight lines between matching points, each at most Delta long and in the cap's plane. The two disks
+// then sweep nothing. A patch P(u, t) = (1−t)·S(u) + t·C(u) moves at t·v, with v in that plane and |v| ≤ Delta. Of its
+// ruling P_t only the height H counts against v and P_u, which both lie in the plane, so it sweeps at most
+//
+//	Delta·H·∬ t·|P_u|,  P_u = (1−t)·S' + t·C'.
+//
+// At the start H·∬|P_u| is at most the area of the patch with the held contour at the denoted levels, which the patch's
+// own bound covers (BandLevelAreaAllow). After a share s of the way P_u differs from that by at most s·t·|C1'−C0'|, which
+// adds at most Delta·H/6·∫|C1'−C0'|. That integral is at most 2·Delta for a line. An arc of radius R ≥ 4·Delta changes its
+// length by at most 6π·Delta and its direction by at most π·Delta/R over at most 2πR of length
+// (SectionDisplacementLength), together under 13π·Delta. Two arcs of radii under 6·Delta and 4·Delta are shorter than
+// 20π·Delta together. So each patch adds 20π/6·Delta·H, and 20π/6 < 10.5.
+//
+// H is bounded by the held difference plus LevelDelta. The difference alone says nothing about H: it can round to zero.
+func sweepArea(in BandMassInput, patchArea proofbound.BoundedScalar) float64 {
+	area := proofbound.AbsSumUpper(patchArea.Value, patchArea.Bound, in.CapArea.Value, in.CapArea.Bound)
+	if in.Delta <= 0 {
+		return area
+	}
+	gap := proofbound.BoundedSub(in.CapLevel, in.SideLevel)
+	height := proofbound.AbsSumUpper(gap.Value, gap.Bound, in.LevelDelta)
+	turn := proofbound.ProductUpper(proofbound.ProductUpper(10.5*float64(len(in.Patches)), in.Delta), height)
+	return proofbound.AbsSumUpper(area, turn)
+}
+
 // BandVolume integrates the band's two flat closing disks and its patches.
 // Each term keeps its own bound before cancellation. The cap contour's
 // displacement and the side level's displacement are charged once after the
@@ -71,9 +100,7 @@ func BandVolume(in BandMassInput, work *freeform.FreeformWork) (proofbound.Bound
 			proofbound.AbsSumUpper(in.CapLevel.Value, in.CapLevel.Bound)))
 	}
 	result := proofbound.BoundedQuotient(fluxTotal.Value, fluxTotal.Bound, 3, 0)
-	areaUpper := proofbound.AbsSumUpper(patchAreaTotal.Value, patchAreaTotal.Bound,
-		in.CapArea.Value, in.CapArea.Bound)
-	result.Bound = proofbound.AbsSumUpper(result.Bound, proofbound.SweptVolumeAllow(in.Delta, areaUpper))
+	result.Bound = proofbound.AbsSumUpper(result.Bound, proofbound.SweptVolumeAllow(in.Delta, sweepArea(in, patchAreaTotal)))
 	result.Bound = proofbound.AbsSumUpper(result.Bound, LevelVolume(in))
 	return result, nil
 }
@@ -114,14 +141,12 @@ func BandMoment(in BandMassInput, work *freeform.FreeformWork) (
 
 	levelVolume := LevelVolume(in)
 	if in.Delta > 0 || locusVolume > 0 || levelVolume > 0 {
-		areaUpper := proofbound.AbsSumUpper(patchAreaTotal.Value, patchAreaTotal.Bound,
-			in.CapArea.Value, in.CapArea.Bound)
 		coordUpper, err := CoordUpper(in.Loop, in.CapBoundary, in.Delta,
 			in.SideLevel, in.CapLevel, work)
 		if err != nil {
 			return proofbound.BoundedScalar{}, proofbound.BoundedScalar{}, proofbound.BoundedScalar{}, err
 		}
-		allow := proofbound.SweptMomentAllow(in.Delta, areaUpper, coordUpper)
+		allow := proofbound.SweptMomentAllow(in.Delta, sweepArea(in, patchAreaTotal), coordUpper)
 		if locusVolume > 0 {
 			locusReach := proofbound.AbsSumUpper(coordUpper, locusRadialGap)
 			allow = proofbound.AbsSumUpper(allow, proofbound.ProductUpper(locusVolume, locusReach))

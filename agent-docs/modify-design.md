@@ -2448,7 +2448,9 @@ need it, each composing a different existing bound for a different reason:
   denotes;
 - the BAND VOLUME composes `sweptVolumeAllow(delta, areaUpper)` exactly ONCE,
   after the flux sum, with `areaUpper` the band's own patch area plus the
-  cap-level disk area it closes on — never inside the disk area's own bound or
+  cap-level disk area it closes on, plus `20π/6 · delta · H` for each patch,
+  what the turning contour adds on the way, with `H` the held height plus the
+  side level's displacement (`capband.sweepArea`) — never inside the disk area's own bound or
   inside a patch's own flux term, because the flux integral already reads the
   SAME displaced cap-level coordinates the disk does, and composing the term
   in both places would charge it twice;

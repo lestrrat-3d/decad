@@ -1652,9 +1652,11 @@ the centroid bound at least `|c − (L·c0 + t)| + (1 + e)·r0`, with `e` the
 stretch. The first is computed in rationals and rounded up once. Of the second,
 the distance is computed in rationals and its root rounded up, while the radius
 and the sum are float operations rounded outward. No published value changes.
-A translation and an exact turn add nothing. A mirror is compared even where its
-basis is exact, since nothing else ties the flux of a mirrored solid, whose
-planes are given right-handed frames again, to the image.
+The two are compared even where the basis is exact. A translation or an exact
+turn still rounds the tag of each face by itself, and the allowance the flux
+integral adds for `delta` uses the area at rest, which is no proof for the area on
+the way. The planes of a mirrored solid are given right-handed frames again.
+Nothing but the comparison ties the value to the image.
 
 **A stitched circular prism also compares its centroid with its record.** The
 flux integral reads the held faces, whose rim centres are rounded world points,
