@@ -421,7 +421,8 @@ Each span runs its own positive-area and facet-contact audits. The combined
 mesh runs the closed-boundary or sheet-boundary audit, vertex-link audit,
 positive-area audit and cross-span facet-contact audit. The cross-span audit
 charges construction and placement coordinate movement, including join
-movement. It reads its pairs from the revolve audit's box sweep, which lists
+movement. It reads its pairs from the revolve audit's box sweep over the facets
+whose box comes within the margin of another span's box. The sweep lists
 every pair the box-gap test keeps and every pair sharing a vertex. It audits
 them in the all-pairs walk's order, so it returns the same first refusal. Chording is covered by each span's own proof and by the analytic
 composite separation audit. For a solid, the occupied-volume symmetric
@@ -589,7 +590,8 @@ if that attempt exceeds `maxFacetsPerMesh`, or if adding it would exceed
 `maxFacetWorkPerCall`. The revolve contact audit is a held check of the finished mesh
 (`tessaudit.Leave`). A mesh asked for by `Body.Tessellate` at `VerifyBoundary` or above runs it at once and
 returns its refusal. A mesh built inside a modeling operation records it unrun, and the result carries it to
-`Document.Verify`. The pair ceiling is not left to the check: every build at `VerifyBoundary` or above scans for
+`Document.Verify`. A composite sweep's cross-span pair tests are a held check of the same kind.
+The pair ceiling is not left to the check: every build at `VerifyBoundary` or above scans for
 the candidate pairs, counts them against the ceiling and refuses past it, because that refusal is what chords a
 boolean operand coarser. A cached mesh keeps its unrun checks and settles them again on every hit. A contact never
 starts a finer attempt. The audit
