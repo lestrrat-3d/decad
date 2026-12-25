@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
@@ -43,7 +44,12 @@ func LocateStackBrep(ctx context.Context, p r3.Vec, bp breprecord.Payload) (Loca
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	if cut := bp.PointQueryCut; cut != nil {
-		if bp.Stack != nil || !cut.Target.Profile.AllLines() || !cut.Tool.Profile.AllLines() ||
+		for _, operand := range [...]prismrecord.Payload{cut.Target, cut.Tool} {
+			if straight, err := operand.Profile.AllLinesWithin(budget); err != nil || !straight {
+				return Undecided, false, err
+			}
+		}
+		if bp.Stack != nil ||
 			len(cut.Target.Profile.Holes) != 1 || len(cut.Tool.Profile.Holes) != 0 ||
 			cut.Target.SectionDelta != 0 || cut.Tool.SectionDelta != 0 ||
 			len(bp.Faces) == 0 || len(bp.LoopBands) != 0 || bp.BossShell != nil || bp.PocketShell != nil {
@@ -103,6 +109,9 @@ func LocateStackBrep(ctx context.Context, p r3.Vec, bp breprecord.Payload) (Loca
 			return Undecided, false, err
 		}
 		for _, region := range slab.Regions {
+			if err := budget.Step(); err != nil {
+				return Undecided, false, err
+			}
 			rings, ok, err := readProfile(budget, region)
 			if err != nil || !ok {
 				return Undecided, false, err

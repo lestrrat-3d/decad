@@ -466,7 +466,9 @@ func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, x
 		return nil, err
 	}
 	if hosts != nil {
-		if weldUncovers(welded, dropped) {
+		if bare, err := weldUncovers(uncharged, welded, dropped); err != nil {
+			return nil, err
+		} else if bare {
 			return nil, errRoundedBoundary
 		}
 		links := make(map[int]map[int][]int)
@@ -475,11 +477,13 @@ func roundStitchedAt(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, x
 				links[remap[i]] = map[int][]int{}
 			}
 		}
-		if weldPinches(out.Tris, links) {
+		if pinched, err := weldPinches(uncharged, out.Tris, links); err != nil {
+			return nil, err
+		} else if pinched {
 			return nil, errRoundedBoundary
 		}
 	}
-	split, err := splitCollapsed(ctx, out, roundedFrom{exact: xverts, remap: remap})
+	split, err := splitCollapsed(ctx, uncharged, out, roundedFrom{exact: xverts, remap: remap})
 	if err != nil {
 		return nil, err
 	}
@@ -584,10 +588,19 @@ func separateRoundedVertices(ctx context.Context, exact []proof.Xpt, approx []r3
 // as bits; a repeated bit fails immediately, so a third use cannot cancel a
 // duplicate in the opposite direction. No reverse-key lookup is needed.
 func stitchEdgesPaired(tris [][3]int, edges *edgetable.Table) bool {
+	paired, _ := stitchEdgesPairedStep(uncharged, tris, edges)
+	return paired
+}
+
+// stitchEdgesPairedStep is stitchEdgesPaired that calls step before each facet.
+func stitchEdgesPairedStep(step func() error, tris [][3]int, edges *edgetable.Table) (bool, error) {
 	// open counts the keys whose direction bits are not yet both set. Bits only
 	// grow, so the final all-keys-are-3 check is open == 0, with no iteration.
 	open := 0
 	for _, tri := range tris {
+		if err := step(); err != nil {
+			return false, err
+		}
 		for k, a := range tri {
 			b := tri[(k+1)%3]
 			var direction uint8 = 1
@@ -601,7 +614,7 @@ func stitchEdgesPaired(tris [][3]int, edges *edgetable.Table) bool {
 			v, found := edges.Get(a, b)
 			seen := uint8(v)
 			if seen&direction != 0 {
-				return false
+				return false, nil
 			}
 			now := seen | direction
 			edges.Set(a, b, int(now))
@@ -612,7 +625,7 @@ func stitchEdgesPaired(tris [][3]int, edges *edgetable.Table) bool {
 			}
 		}
 	}
-	return open == 0
+	return open == 0, nil
 }
 
 // maxGap is the largest of gaps, polling ctx every 256 vertices.
@@ -818,33 +831,62 @@ func (m *StitchedMesh) recordHeldCheck(apart func(i int) bool, remap []int) {
 // the call; the adjacency never fails except on context cancellation, which the
 // entry check still reports.
 func RefuseWeldedAwayComponent(ctx context.Context, tris [][3]int, dropped []bool) error {
-	if err := ctx.Err(); err != nil {
+	whole, err := weldsAwayComponent(ctx, uncharged, tris, dropped)
+	if err != nil {
 		return err
+	}
+	if whole {
+		return fmt.Errorf(`%w: a whole component of the result welds away under float rounding — the lump would vanish from the body, and no volume, lump count or bound could then be trusted; this evaluator refuses rather than drop it`, decaderr.ErrUnsupported)
+	}
+	return nil
+}
+
+// weldsAwayComponent reports whether a component of tris has no facet left. step
+// is called before each facet is read, on every pass; the adjacency's own pass
+// over the facets is charged before it runs, and polls ctx.
+func weldsAwayComponent(ctx context.Context, step func() error, tris [][3]int, dropped []bool) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
 	}
 	anyDropped := false
 	for _, d := range dropped {
+		if err := step(); err != nil {
+			return false, err
+		}
 		if d {
 			anyDropped = true
 			break
 		}
 	}
 	if !anyDropped {
-		return nil
+		return false, nil
 	}
 	comp := make([]int, len(tris))
 	for i := range comp {
+		if err := step(); err != nil {
+			return false, err
+		}
 		comp[i] = -1
+	}
+	// The adjacency reads every facet twice.
+	for range 2 * len(tris) {
+		if err := step(); err != nil {
+			return false, err
+		}
 	}
 	adj, err := FacetAdjacencyContext(ctx, tris)
 	if err != nil {
-		return err
+		return false, err
 	}
 	work := 0
 	for i := range tris {
 		if i%256 == 0 {
 			if err := ctx.Err(); err != nil {
-				return err
+				return false, err
 			}
+		}
+		if err := step(); err != nil {
+			return false, err
 		}
 		if comp[i] != -1 {
 			continue
@@ -856,8 +898,11 @@ func RefuseWeldedAwayComponent(ctx context.Context, tris [][3]int, dropped []boo
 			work++
 			if work%256 == 0 {
 				if err := ctx.Err(); err != nil {
-					return err
+					return false, err
 				}
+			}
+			if err := step(); err != nil {
+				return false, err
 			}
 			f := queue[0]
 			queue = queue[1:]
@@ -871,10 +916,10 @@ func RefuseWeldedAwayComponent(ctx context.Context, tris [][3]int, dropped []boo
 			}
 		}
 		if !alive {
-			return fmt.Errorf(`%w: a whole component of the result welds away under float rounding — the lump would vanish from the body, and no volume, lump count or bound could then be trusted; this evaluator refuses rather than drop it`, decaderr.ErrUnsupported)
+			return true, nil
 		}
 	}
-	return nil
+	return false, nil
 }
 
 // dyadicVertexDenotes reports whether p is exactly the float vertex v, from
