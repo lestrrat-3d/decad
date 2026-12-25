@@ -81,7 +81,7 @@ func NewTree(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int) (*Tre
 	if err := budget.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := t.build(budget, 0, len(tris)); err != nil {
+	if _, err := t.build(budget, make([]keyed, len(tris)), 0, len(tris)); err != nil {
 		return nil, err
 	}
 	if err := budget.Err(); err != nil {
@@ -145,8 +145,8 @@ func Min(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int) (Result, 
 	return best, nil
 }
 
-// build makes the node over order[first:end] and returns its index.
-func (t *Tree) build(budget *proofbound.WorkBudget, first, end int) (int, error) {
+// build makes the node over order[first:end] and returns its index. keys is room for sorting that many triangles.
+func (t *Tree) build(budget *proofbound.WorkBudget, keys []keyed, first, end int) (int, error) {
 	if err := budget.Step(); err != nil {
 		return 0, err
 	}
@@ -168,17 +168,16 @@ func (t *Tree) build(budget *proofbound.WorkBudget, first, end int) (int, error)
 	case extent.Z >= extent.X && extent.Z >= extent.Y:
 		axis = func(v r3.Vec) float64 { return v.Z }
 	}
-	centre := func(i int) float64 {
+	sortByKey(t.order[first:end], keys, func(i int) float64 {
 		tri := t.tris[i]
 		return axis(t.verts[tri[0]].Add(t.verts[tri[1]]).Add(t.verts[tri[2]]))
-	}
-	sortByKey(t.order[first:end], centre)
+	})
 	mid := (first + end) / 2
-	left, err := t.build(budget, first, mid)
+	left, err := t.build(budget, keys, first, mid)
 	if err != nil {
 		return 0, err
 	}
-	right, err := t.build(budget, mid, end)
+	right, err := t.build(budget, keys, mid, end)
 	if err != nil {
 		return 0, err
 	}
@@ -195,8 +194,8 @@ func (t *Tree) rangeBox(budget *proofbound.WorkBudget, first, end int) (box, err
 		}
 		for _, vi := range t.tris[i] {
 			v := t.verts[vi]
-			lo = r3.Vec{X: math.Min(lo.X, v.X), Y: math.Min(lo.Y, v.Y), Z: math.Min(lo.Z, v.Z)}
-			hi = r3.Vec{X: math.Max(hi.X, v.X), Y: math.Max(hi.Y, v.Y), Z: math.Max(hi.Z, v.Z)}
+			lo = r3.Vec{X: min(lo.X, v.X), Y: min(lo.Y, v.Y), Z: min(lo.Z, v.Z)}
+			hi = r3.Vec{X: max(hi.X, v.X), Y: max(hi.Y, v.Y), Z: max(hi.Z, v.Z)}
 		}
 	}
 	return box{lo: lo, hi: hi}, nil
@@ -208,14 +207,17 @@ func (t *Tree) rangeBox(budget *proofbound.WorkBudget, first, end int) (box, err
 // it reads charges budget one step.
 func (t *Tree) nearestHit(budget *proofbound.WorkBudget, origin, dir r3.Vec, skip int, minDist, limit float64, side Side) (float64, int, bool, error) {
 	best, bestTri, found := limit, -1, false
-	stack := []int{0}
+	r := newRay(origin, dir)
+	// A tree of any size a mesh can have is far shallower than this, and append takes over if one is not.
+	var held [64]int
+	stack := append(held[:0], 0)
 	for len(stack) > 0 {
 		if err := budget.Step(); err != nil {
 			return 0, -1, false, err
 		}
-		n := t.nodes[stack[len(stack)-1]]
+		n := &t.nodes[stack[len(stack)-1]]
 		stack = stack[:len(stack)-1]
-		if !rayMeetsBox(origin, dir, n.box, best) {
+		if !r.meets(&n.box, best) {
 			continue
 		}
 		if n.left < 0 {
@@ -238,30 +240,6 @@ func (t *Tree) nearestHit(budget *proofbound.WorkBudget, origin, dir r3.Vec, ski
 		stack = append(stack, n.left, n.right)
 	}
 	return best, bestTri, found, nil
-}
-
-// rayMeetsBox reports whether the ray reaches the box within maxDist, by the
-// slab test.
-func rayMeetsBox(o, d r3.Vec, b box, maxDist float64) bool {
-	tMin, tMax := 0.0, maxDist
-	for _, s := range [3][3]float64{{o.X, d.X, 0}, {o.Y, d.Y, 1}, {o.Z, d.Z, 2}} {
-		lo, hi := [3]float64{b.lo.X, b.lo.Y, b.lo.Z}[int(s[2])], [3]float64{b.hi.X, b.hi.Y, b.hi.Z}[int(s[2])]
-		if s[1] == 0 {
-			if s[0] < lo || s[0] > hi {
-				return false
-			}
-			continue
-		}
-		t0, t1 := (lo-s[0])/s[1], (hi-s[0])/s[1]
-		if t0 > t1 {
-			t0, t1 = t1, t0
-		}
-		tMin, tMax = math.Max(tMin, t0), math.Min(tMax, t1)
-		if tMin > tMax {
-			return false
-		}
-	}
-	return true
 }
 
 // hitTriangle is the Möller–Trumbore ray-triangle test: the distance along the

@@ -31,7 +31,13 @@ not gives a reading without meaning.
 ## 3. Cost
 
 The mesh is sorted into a bounding-volume tree of leaves of at most four triangles, and each ray prunes against the
-smallest sample found so far. The work polls the verification budget once per ray, so a canceled context stops it.
+smallest sample found so far. Each node and each triangle a ray reads is a step of the verification budget, so a canceled
+context stops it.
+
+A ray meets a tree box by the slab test (`internal/meshthick/ray.go`). The test multiplies by the ray's inverse, and where
+the answer lies within the rounding of that, it divides instead, so it answers as the test by division does on every ray.
+`TestRayMeetsAsByDivision` compares the two on rays through corners, where the last bit decides. The order in which a ray
+visits the boxes stays fixed: hits a rounding apart are common on flat walls, and another order could publish another of them.
 
 ## 4. Verification
 
