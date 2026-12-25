@@ -1,0 +1,157 @@
+package revolveinset
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/lestrrat-3d/decad/internal/classbgeom"
+	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/prismcells"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/revolveseat"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
+)
+
+// Cut removes tool from target, a straight prism or a prism with turned holes. The tool is a full Revolve along the sweep,
+// which becomes one more hole, or, where target has holes already, a straight prism that cuts the section. ok is false
+// where the result is not proven to be such a record; another route must then answer.
+func Cut(ctx context.Context, env topo.Env, target, tool *topo.Body) (*topo.Body, bool, error) {
+	var p Payload
+	switch t := target.Payload.(type) {
+	case Payload:
+		p = t
+	case prismrecord.Payload:
+		p = Payload{Prism: t, Names: make(map[string]Names)}
+		p.Prism.Carriers = nil // its owner is the target's body
+		for role, face := range topobuild.FacesByRole(target) {
+			p.Names[role] = namesOf(face)
+		}
+	default:
+		return nil, false, nil
+	}
+	var ok bool
+	var err error
+	switch k := tool.Payload.(type) {
+	case revolveplan.Payload:
+		p.Inset, ok, err = p.AddVoid(ctx, tool, func(role string) []provenance.Ref { return p.Names[role].Origins })
+	case prismrecord.Payload:
+		if len(p.Voids) != 0 {
+			p, ok, err = p.cutStraight(ctx, tool, k)
+		}
+	}
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	body, err := Build(ctx, env, p)
+	if errors.Is(err, decaderr.ErrUnsupported) {
+		return nil, false, ctx.Err()
+	}
+	return body, err == nil, err
+}
+
+// cutStraight removes a straight tool from the prism by the exact section cut. The holes stay as they are, provided that
+// the new section again holds each of them strictly inside. The tool is first restated in the prism's own frame, exactly,
+// because the section cut takes no pair whose normals oppose, such as a plate drawn on its top and a hole from above.
+func (p Payload) cutStraight(ctx context.Context, tool *topo.Body, k prismrecord.Payload) (Payload, bool, error) {
+	if len(k.Profile.Holes) != 0 || !revolveseat.ExactPrism(k) || !classbgeom.NaturalRecord(loopsOf(k.Profile)) {
+		return Payload{}, false, nil
+	}
+	plate, by := p.Prism.PlacementOperand(), k.PlacementOperand()
+	relative, stated, err := prismplacement.ComposeExact(plate, by)
+	if err != nil || !stated {
+		return Payload{}, false, ctx.Err()
+	}
+	loop, low, high, exact, err := classbgeom.ReexpressAxialBoreTool(ctx, k.Profile.Outer, relative, plate, by)
+	if err != nil || !exact {
+		return Payload{}, false, err
+	}
+	k = prismrecord.Payload{Profile: momentinput.Profile{Outer: loop}, Frame: p.Prism.Frame, Xform: p.Prism.Xform, Z0: low, Z1: high}
+	next, ok, err := prismcells.TryAnalytic(ctx, meshbool.OpCut, p.Prism, k)
+	if errors.Is(err, decaderr.ErrUnsupported) {
+		return Payload{}, false, ctx.Err()
+	}
+	if err != nil || !ok {
+		return Payload{}, false, err
+	}
+	in, ok := p.On(next)
+	if !ok {
+		return Payload{}, false, nil
+	}
+	names, ok := p.renamed(next, loop, tool, !relative.Identity && relative.Map.Basis().EZ.Z < 0)
+	return Payload{Inset: in, Names: names}, ok, nil
+}
+
+// renamed names the faces of next, the prism less a straight tool whose outer loop in the prism's frame is loop. backwards
+// says that loop runs against the tool's own order. It reads only a cut that leaves every loop of the two sections whole, so
+// each segment of next is one of theirs.
+func (p Payload) renamed(next prismrecord.Payload, loop sectionrecord.LoopRecord, tool *topo.Body, backwards bool) (map[string]Names, bool) {
+	old, now := loopsOf(p.Prism.Profile), loopsOf(next.Profile)
+	if !classbgeom.NaturalRecord(old) || !classbgeom.NaturalRecord(now) {
+		return nil, false
+	}
+	from := make(map[[7]float64]Names)
+	add := func(seg sectionrecord.CurveSegment, names Names, named bool) bool {
+		_, twice := from[keyOf(seg)]
+		from[keyOf(seg)] = names
+		return named && !twice
+	}
+	for l, loop := range old {
+		for s, seg := range loop.Segments {
+			if names, named := p.Names[fmt.Sprintf("side(%d,%d)", l, s)]; !add(seg, names, named) {
+				return nil, false
+			}
+		}
+	}
+	walls := topobuild.FacesByRole(tool)
+	for s, seg := range loop.Segments {
+		if backwards {
+			s = len(loop.Segments) - 1 - s
+		}
+		wall := walls[fmt.Sprintf("side(0,%d)", s)]
+		if wall == nil || !add(seg, namesOf(wall), true) {
+			return nil, false
+		}
+	}
+	out := map[string]Names{caps[0]: p.Names[caps[0]], caps[1]: p.Names[caps[1]]}
+	for l, loop := range now {
+		for s, seg := range loop.Segments {
+			names, found := from[keyOf(seg)]
+			if !found {
+				return nil, false
+			}
+			out[fmt.Sprintf("side(%d,%d)", l, s)] = names
+		}
+	}
+	return out, true
+}
+
+func loopsOf(p momentinput.Profile) []sectionrecord.LoopRecord {
+	return append([]sectionrecord.LoopRecord{p.Outer}, p.Holes...)
+}
+
+// keyOf tells whole segments apart whichever way they are walked: a line by its ends, an arc by its ends and centre, and
+// a circle by its centre and radius. Two kinds that share a key count as one segment named twice.
+func keyOf(seg sectionrecord.CurveSegment) [7]float64 {
+	var a, b, c sectionrecord.Point2
+	var radius float64
+	switch s := seg.(type) {
+	case sectionrecord.LineSeg:
+		a, b = s.Start, s.End
+	case sectionrecord.ArcSeg:
+		a, b, c = s.Start, s.End, s.Center
+	case sectionrecord.CircleSeg:
+		c, radius = s.Center, s.Radius.Base()
+	}
+	if a.U > b.U || a.U == b.U && a.V > b.V {
+		a, b = b, a
+	}
+	return [7]float64{a.U, a.V, b.U, b.V, c.U, c.V, radius}
+}

@@ -46,6 +46,8 @@ type operandSurfaces struct {
 	// at least, past their radius.
 	left   []topo.SurfacePatch
 	margin float64
+	// leftOf names, for each of left, its operand and its place among that operand's patches.
+	leftOf [][2]int
 	// refused says that a patch it did read has no bound, or that an operand does not list all its edges. The body of a result says so itself.
 	refused bool
 	// loose says that a patch it did read has a loose bound only, which the attempt left out of the facets' bounds.
@@ -123,7 +125,7 @@ func readNearSurfaces(ctx context.Context, a, b *topo.Body, bmA, bmB *meshbool.B
 				}
 				near[i] = near[i] || slices.ContainsFunc(wide, func(w meshbool.CornerReach) bool { return w.Near(e, 5, s.margin) })
 				if !near[i] {
-					s.left = append(s.left, e)
+					s.left, s.leftOf = append(s.left, e), append(s.leftOf, [2]int{k, i})
 				}
 			}
 			read := ctx
@@ -191,8 +193,8 @@ func markUnplaced(body *topo.Body, mesh *topo.Mesh, bm *meshbool.BoolMesh, moved
 
 // bindSurface gives payload the one check that states its surface patches, those of its operands and the ones of the
 // operation's own edges, and marks the corners whose place nothing proves.
-func bindSurface(ctx context.Context, payload *facetedrecord.Payload, a, b *topo.Body, s operandSurfaces, window, round float64,
-	bmA, bmB *meshbool.BoolMesh, dPair float64) error {
+func bindSurface(ctx context.Context, payload *facetedrecord.Payload, a, b *topo.Body, s operandSurfaces, window float64,
+	wide []meshbool.CornerReach, round float64, bmA, bmB *meshbool.BoolMesh, dPair float64) error {
 	own := bmA.Along
 	if own != nil {
 		// This is the first step that asks for the creases, and only an attempt that got this far pays for them.
@@ -216,10 +218,15 @@ func bindSurface(ctx context.Context, payload *facetedrecord.Payload, a, b *topo
 		partial = partial || !all
 		edges = append(edges, movedPatches(found, round)...)
 	}
+	// kept are the operands as the attempt read them, for the patches it left unread.
+	var kept [2]*meshbool.BoolMesh
+	if len(s.left) > 0 {
+		kept = [2]*meshbool.BoolMesh{bmA.Kept(), bmB.Kept()}
+	}
 	read := func(ctx context.Context, want []bool) ([]topo.SurfacePatch, error) {
 		var operands [2][]topo.SurfacePatch
 		var out []topo.SurfacePatch
-		most := 0.0
+		var most [2]float64
 		// loose keeps the refusal of an operand whose patches all have a bound, one of them a loose one. The result states
 		// them, and refuses as the operand does.
 		var loose error
@@ -234,13 +241,15 @@ func bindSurface(ctx context.Context, payload *facetedrecord.Payload, a, b *topo
 			}
 			operands[k] = movedPatches(patches, float64(k)*s.move)
 			for _, p := range operands[k] {
-				most = max(most, p.Bound)
+				most[k] = max(most[k], p.Bound)
 			}
 			out = append(out, movedPatches(operands[k], round)...)
 		}
 		// The operation left patches unread because the other operand stays clear of them. That has to hold for the true
 		// solids too, and for every window it read.
-		if len(s.left) > 0 && !(proofbound.AbsSumUpper(2*most, 2*window) < s.margin) {
+		if apart, err := s.leftClear(ctx, kept, operands, most, window, wide); err != nil {
+			return nil, err
+		} else if !apart {
 			return nil, meshbool.ErrUnprovenCorner()
 		}
 		if own != nil {
@@ -271,6 +280,53 @@ func bindSurface(ctx context.Context, payload *facetedrecord.Payload, a, b *topo
 		payload.BindLateWide(&topo.WideBound{Reach: math.MaxFloat64, Area: math.MaxFloat64})
 	}
 	return nil
+}
+
+// leftClear reports whether every patch the attempt left unread stays clear of the other operand's true boundary, and of
+// every window the attempt read. Near such a patch the operand's true boundary lies within the patch's own bound of the
+// held one. The other operand's lies within a facet's bound of that facet, or within the largest bound of that operand's
+// patches, most, since any of them may lie there. Where the margin the attempt kept does not hold both, the patch is read
+// against the other operand again, as far as both reach, and against each wide window: kept holds the operands with the
+// facet bounds the attempt read, wide the windows too large to count into window.
+// Its only error is that of ctx.
+func (s operandSurfaces) leftClear(ctx context.Context, kept [2]*meshbool.BoolMesh, operands [2][]topo.SurfacePatch, most [2]float64, window float64,
+	wide []meshbool.CornerReach) (bool, error) {
+	// far are the patches of each operand to read again, each with its reach added to its radius, so that one rebuild of the
+	// other operand and one work total serve them all.
+	var far [2][]topo.SurfacePatch
+	for n, e := range s.left {
+		k, i := s.leftOf[n][0], s.leftOf[n][1]
+		if i >= len(operands[k]) {
+			return false, ctx.Err()
+		}
+		reach := proofbound.AbsSumUpper(operands[k][i].Bound, most[1-k], 2*window)
+		if reach < s.margin {
+			continue
+		}
+		// A wide window was held margin and 4 times its reach away from e (CornerSurface.Clear). It must stay as far beyond
+		// the longer reach.
+		for from := 0; from < len(wide); from += surfacePoll {
+			if err := ctx.Err(); err != nil {
+				return false, err
+			}
+			part := wide[from:min(len(wide), from+surfacePoll)]
+			if slices.ContainsFunc(part, func(w meshbool.CornerReach) bool { return w.Near(e, 4, reach) }) {
+				return false, nil
+			}
+		}
+		e.Radius = proofbound.AbsSumUpper(e.Radius, reach)
+		far[k] = append(far[k], e)
+	}
+	for k, edges := range far {
+		if len(edges) == 0 {
+			continue
+		}
+		near, err := kept[1-k].KeptNearEdges(ctx, edges, 0)
+		if err != nil || slices.Contains(near, true) {
+			return false, ctx.Err()
+		}
+	}
+	return true, ctx.Err()
 }
 
 // clear reports whether the patches the attempt left unread are too small to matter to a result that states no body, which

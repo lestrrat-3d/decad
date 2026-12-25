@@ -149,8 +149,10 @@ func cutProfiles(ctx context.Context, kind OperationKind, target *Body, s *sketc
 		}
 		tools = append(tools, tool)
 	}
-	if err := readOperands(ctx, target); err != nil {
-		return nil, err
+	if len(tools) != 1 || !target.turnedHoles() { // one tool may be one more hole of that record, and combineTools reads on
+		if err := readOperands(ctx, target); err != nil {
+			return nil, err
+		}
 	}
 	tools, merge, err := planTools(ctx, target, tools)
 	if err != nil {

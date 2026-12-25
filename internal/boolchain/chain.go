@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -189,8 +190,8 @@ func Expandable(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body,
 }
 
 // RecordedOperands is Expandable extended to the exact records of a Boolean: a
-// BRep or a stacked prism with no operation warning that moves geometry and no
-// private shift, whose producer is a Cut of two inputs or a Union or Intersect
+// BRep, a stacked prism or a prism with turned holes with no operation warning
+// that moves geometry and no private shift, whose producer is a Cut of two inputs or a Union or Intersect
 // of two or more. The exact routes build the regularized operation over their
 // inputs, and a displacement on the record bounds how far its held corners lie
 // from that set, so the set is the operation itself. A body whose record
@@ -200,7 +201,7 @@ func Expandable(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body,
 func RecordedOperands(budget *proofbound.WorkBudget, src RecordedSource, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool, error) {
 	recorded := false
 	switch p := n.Payload.(type) {
-	case breprecord.Payload, stackedrecord.Payload:
+	case breprecord.Payload, stackedrecord.Payload, revolveinset.Payload:
 		if n.PrivateShift != nil {
 			return 0, nil, false, nil
 		}

@@ -11,6 +11,18 @@ import (
 
 // capRim returns the one directed boundary of a cap's triangle patch.
 func capRim(mesh *topo.Mesh, face *topo.Face) ([]int, error) {
+	rims, err := capRims(mesh, face)
+	if err != nil {
+		return nil, err
+	}
+	if len(rims) != 1 {
+		return nil, fmt.Errorf("%w: cap mesh has more than one rim", decaderr.ErrUnsupported)
+	}
+	return rims[0], nil
+}
+
+// capRims returns every directed boundary of a cap's triangle patch, each from its lowest vertex.
+func capRims(mesh *topo.Mesh, face *topo.Face) ([][]int, error) {
 	type edge struct{ a, b int }
 	counts := make(map[edge]int)
 	uses := make(map[edge]edge)
@@ -47,21 +59,25 @@ func capRim(mesh *topo.Mesh, face *topo.Face) ([]int, error) {
 		keys = append(keys, v)
 	}
 	slices.Sort(keys)
-	start := keys[0]
-	rim := make([]int, 0, len(next))
-	for v := start; ; {
-		rim = append(rim, v)
-		end, ok := next[v]
-		if !ok || len(rim) > len(next) {
-			return nil, fmt.Errorf("%w: cap mesh rim does not close", decaderr.ErrUnsupported)
+	var rims [][]int
+	for _, start := range keys {
+		if _, ok := next[start]; !ok {
+			continue
 		}
-		if end == start {
-			break
+		var rim []int
+		for v := start; ; {
+			end, ok := next[v]
+			if !ok {
+				return nil, fmt.Errorf("%w: cap mesh rim does not close", decaderr.ErrUnsupported)
+			}
+			rim = append(rim, v)
+			delete(next, v)
+			if end == start {
+				break
+			}
+			v = end
 		}
-		v = end
+		rims = append(rims, rim)
 	}
-	if len(rim) != len(next) {
-		return nil, fmt.Errorf("%w: cap mesh has more than one rim", decaderr.ErrUnsupported)
-	}
-	return rim, nil
+	return rims, nil
 }

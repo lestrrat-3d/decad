@@ -34,6 +34,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveboretess"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolvetess"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
@@ -89,6 +90,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 			return nil, err
 		}
 		return revolveboretess.Assemble(ctx, b, p, sources)
+	}
+	if p, ok := b.Payload.(revolveinset.Payload); ok {
+		return revolveboretess.Inset(ctx, b, p, chord)
 	}
 	if p, ok := b.Payload.(breprecord.AllEdgeChamferPayload); ok {
 		return alledgechamfermesh.Build(ctx, b, p, chord, verify >= Boundary, verify >= All)

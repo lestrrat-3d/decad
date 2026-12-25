@@ -28,6 +28,8 @@ type AxialPrism struct {
 	prismrecord.Payload
 	// reversed says that the prism's normal runs against the axis, so that its outer loop was walked backwards.
 	reversed bool
+	// Centre is where the axis meets the section plane of the prism before the map, exactly.
+	Centre sectionrecord.Point2
 }
 
 // Reversed reports that the prism's normal runs against the axis, so that its start cap lies at the higher level.
@@ -108,7 +110,13 @@ func mapAxial(ctx context.Context, rp revolveplan.Payload, low, high float64, to
 	// An exact map between two right-handed frames whose normals share a line turns the section over exactly when the normals
 	// oppose, and ReexpressAxialBoreTool then walks the loop backwards.
 	reversed := !relative.Identity && relative.Map.Basis().EZ.Z < 0
-	return AxialPrism{Payload: tool, reversed: reversed}, true, nil
+	centre := sectionrecord.Point2{}
+	if !relative.Identity {
+		// The map's section axes are signed unit axes, so each sum here has one term that is not zero.
+		t, m := relative.Map.Translation(), relative.Map.Basis()
+		centre = sectionrecord.Point2{U: -(m.EX.X*t.X + m.EX.Y*t.Y), V: -(m.EY.X*t.X + m.EY.Y*t.Y)}
+	}
+	return AxialPrism{Payload: tool, reversed: reversed, Centre: centre}, true, nil
 }
 
 // sameRevolveCaps compares both cap axis points and planes denoted by the

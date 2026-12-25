@@ -2285,12 +2285,14 @@
 10	0.03	TestCommonAxisRevolveUnionKeepsBothCoincidentWallSources
 10	2.50	TestCompositeCommandsCopyTheirArguments
 10	23.60	TestCompositeCommandsReturnMidBuildCancellationByIdentity
+10	0.10	TestConeThroughPlateIsExact
 10	0.01	TestContactPairBandNeedsAnExactFace
 10	0.03	TestContactPairPlanarManifoldNotch
 10	0.30	TestContactPairRulingRefusals
 10	0.01	TestContactPairSignedAxisPose
 10	0.01	TestContainerResultFollowsSketchNotAmbientState
 10	0.01	TestCopyPreservesFilletRoles
+10	0.10	TestCountersunkPlateIsExact
 10	18.10	TestCrossCylinderBoreMouthChamferVerified
 10	91.90	TestCutChainedTwistedBoresAndWindows
 10	0.01	TestCutExtrudeRefusalLeavesTargetLive
@@ -2392,6 +2394,7 @@
 10	0.01	TestRevolveToFaceAngularGates
 10	0.01	TestRevolveWallNormalCoversFarTiltedAxis
 10	2.80	TestRevolvedShaftClassBBlend
+10	0.30	TestRoundedPlateWithPocketMeshes
 10	0.01	TestRunStepsErrors
 10	0.70	TestRunStepsView
 10	3.90	TestSTLAlignedCaptureLifetime
@@ -2459,6 +2462,8 @@
 10	0.01	TestToFaceRefusesFootprintDependentStop
 10	5.50	TestTouchingRingsShareNoVolume
 10	0.70	TestTranslatedBlindCutKeepsThinFloor
+10	1.00	TestTurnedHolesRefuseContact
+10	24.28	TestTurnedSolidRingOfSlots
 10	0.01	TestUndercutWallTiltedOffItsHeldTangent
 10	0.01	TestUnionFaceMergeCutStepDown
 10	9.50	TestUnionHubAndRadialLugsAboutPermutedAxis
@@ -3856,3 +3861,6 @@
 15	6.00	TestUnplacedCornerKeepsItsReach
 15	6.00	TestSharedCylinderCornersRest
 15	6.00	TestMovedRimMeetsTheSurfaceAtPoints
+4	0.30	TestLocatePointBelowTheHeldMeshBoundReadsTheHeldMesh
+4	0.30	TestDistanceToPointBelowTheHeldMeshBoundStatesThatBound
+4	0.30	TestPointQueriesKeepTheirAnswerWhereTheHeldMeshIsFineEnough

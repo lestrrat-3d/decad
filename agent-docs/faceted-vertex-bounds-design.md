@@ -652,9 +652,14 @@ coordinate. They raise the bounds of the facets beside them (`ApplyPatches`). Th
 patch is known, so the result is the same either way. A loose patch among those it reads raises no facet: the result's check takes the operand's
 patches over as they are and refuses as the operand's does, so its readers state them. If the corner pass looks as far as an unread patch, the Boolean runs again
 with that one read, and a third time with all of them. The result's own check proves later that the patches left out were too
-small to matter, and refuses where it cannot. That test takes the largest patch bound of both operands against the one `margin`, so an
-operand with a loose patch, whose bound is far above `margin`, fails it wherever the operation left a patch out, and the
-result then states the size of the pair. A Boolean that ends empty has no result to carry a check, so it reads them at once, also where the gap tolerance moved an
+small to matter, and refuses where it cannot (`operandSurfaces.leftClear`). Near a patch left out, its operand's true
+boundary lies within the patch's bound of the held one, loose or not, and the other operand's within a facet's bound of that
+facet or within the largest bound of that operand's patches, since any of them may lie there. With the windows the operation
+read, twice, that sum must stay under `margin`. Where it does not, the patch is read against the other operand's mesh again
+at that sum, with the facet bounds the operation worked on, and only a patch that then comes near refuses. A corner window
+too wide to count among the windows is held that sum and 4 times its own reach away from the patch, as the operation held it
+`margin` and 4 times its reach away. So an operand's
+loose patch, whose bound is far above `margin`, does not refuse every later operation on the body. A Boolean that ends empty has no result to carry a check, so it reads them at once, also where the gap tolerance moved an
 operand first. A loose bound holds like any other, so where the attempt left one out it runs once more with the loose
 patches raised into the facets, and decides the emptiness from that. The boxes that authorise a moved operand take the
 stated bound the same way (`replayBoxes`). If one of them has no bound, the emptiness is unproven and the operation refuses with `ErrUnsupported`. Only

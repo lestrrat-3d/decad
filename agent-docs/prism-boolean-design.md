@@ -1457,10 +1457,11 @@ this cap too (surface-intersection §3.1). Every other scene keeps the standard
 cap.
 
 **A work budget past that.** The many-prism stacked build and the extended
-one-scene `Union` (Part K §5.3) take the same kind of scene up to
-`16·MaxArrangementSegments` segments, 256 whole circles
+one-scene `Union` (Part K §5.3) take a scene of up to
+`16·MaxArrangementSegments` segments of any kind, 256 whole circles or about 245 slots
 (`prismcells.BudgetedSceneLimit`). A segment count cannot bound such a scene:
-256 circles that all cross one another meet in about 65,000 places. So a scene
+256 circles that all cross one another meet in about 65,000 places, and long
+lines can make every pair of segments one whose boxes overlap. So a scene
 past the cap above is arranged by sketch's `ProfilesContext`, which charges its
 work, records and bytes to a `prismcells.ArrangementBudget` and reads `ctx` as it
 goes. One budget covers every scene of a build: 2³⁴ units of work, 2²⁵ records
@@ -2623,20 +2624,25 @@ pair another route admits keeps that route's result.
 that merges its tools, first try `prismboolean.CutStackedMany`: the target less
 every tool, in one stacked build. It admits a target that is a turned solid, or
 that remembers its sources and is a BRep or a stack of more than one outer
-outline. The scene limit is the many-prism one, so a bolt circle past the pair
-Union's 16 whole circles builds. A miss unites the tools pair by pair as
+outline. The scene limit is the many-prism one, so a bolt circle or a ring of
+slots past the pair Union's cap builds. A miss unites the tools pair by pair as
 before. A stack of one outer outline always does, and stays a stack.
 
 ##### Cut by tools in turn
 
 A `combineTools` cut that does not merge its tools first tries
-`prismboolean.CutInTurn`. It runs the pair cut of two prisms (§3) on records: the
-section one tool leaves is the target of the next, and only the last one is
-built. So `n` holes cost `n` section cuts and one solid, and the solid is the one
-a chain of pair cuts ends with, under the same producer number. It admits a
-target and tools that are plain solid prisms, with neither an inset nor a carrier
-record. A miss or a refusal at any step, or of the build, leaves the whole
-feature to the chain of pair cuts, whose result or error the caller gets. Planar
+`prismboolean.CutInTurn`. It runs the pair cuts (§3) on records: the section one
+tool leaves is the target of the next, and only the last one is built. So `n`
+holes cost `n` section cuts and one solid, and the solid is the one a chain of
+pair cuts ends with, under the same producer number. The target is a plain solid
+prism, with neither an inset nor a carrier record, or a stack that is neither a
+closed shell nor a displaced lining. The tools are plain solid prisms, through or
+blind. A step tries the routes of `booleandispatch.Analytic` in their order
+(`cutRecord`): the first blind tool turns a prism into a stack, and the
+later ones cut that stack's slabs. A step whose route gives a BRep, such as a
+pocket across a through hole (A7) or opposed pockets that overlap (A8), is a
+miss. A miss or a refusal at any step, or of the build, leaves the whole feature
+to the chain of pair cuts, whose result or error the caller gets. Planar
 faces inherit the roles of the target and the tools (§11). The chain also adds
 those of the solids between, which no caller ever holds.
 

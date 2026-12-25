@@ -340,6 +340,12 @@ func hole(ctx context.Context, b *Body, spec holeSpec) (*Body, error) {
 			return nil, err
 		}
 	}
+	if b.turnedHoles() && spec.thread == nil {
+		// One more hole of the record needs no cut of those b has. A refusal is met again below, on the other shape.
+		if out, err := holeOn(ctx, d, b, b, spec, false); err == nil || ctx.Err() != nil {
+			return out, err
+		}
+	}
 	if err := readOperands(ctx, b); err != nil {
 		return nil, err
 	}

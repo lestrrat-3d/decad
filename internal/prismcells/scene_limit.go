@@ -33,9 +33,9 @@ const (
 	// circles overlap only near the circles' crossings
 	// (agent-docs/prism-boolean-design.md §10).
 	CircleSceneLimit
-	// BudgetedSceneLimit is CircleSceneLimit up to MaxBudgetedArrangementSegments
-	// segments. Its caller must arrange the scene with an ArrangementBudget: that
-	// many circles may cross in more places than CircleSceneLimit's can.
+	// BudgetedSceneLimit admits up to MaxBudgetedArrangementSegments segments of
+	// any kind. Its caller must arrange the scene with an ArrangementBudget,
+	// which stops a scene of too many overlapping pairs or crossings.
 	BudgetedSceneLimit
 )
 
@@ -43,8 +43,8 @@ const (
 // the limit.
 func (l SceneLimit) admits(other, circle int) bool {
 	total := other + circle
-	return total <= MaxArrangementSegments || l != StandardSceneLimit && total <= l.maximum() &&
-		other*(other-1)/2+other*circle <= maxArrangementPairs
+	return total <= MaxArrangementSegments || total <= l.maximum() &&
+		(l == BudgetedSceneLimit || other*(other-1)/2+other*circle <= maxArrangementPairs)
 }
 
 // maximum is the segment cap a refusal under the limit names.
