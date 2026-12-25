@@ -687,3 +687,4 @@
 15	0.30	TestVerifyExactPairSharedPoseKeepsRefusals
 15	0.10	TestExportsRefuseACrossedWireMesh
 15	0.20	TestExportsRefuseARefusedFineWireMesh
+0	0.05	TestALeftOutPatchIsReadAgainstTheOtherBody

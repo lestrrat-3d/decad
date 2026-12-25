@@ -226,6 +226,18 @@ func (bm *BoolMesh) compact() *BoolMesh {
 		PlanarFull: bm.PlanarFull, Unplaced: bm.Unplaced, Surface: bm.Surface, LoadSurfaces: bm.LoadSurfaces}
 }
 
+// Kept is what a later reading of bm against an edge needs (KeptNearEdges), without the tables that reading builds again.
+func (bm *BoolMesh) Kept() *BoolMesh { return bm.compact() }
+
+// KeptNearEdges is NearEdges for a mesh that Kept returned.
+func (bm *BoolMesh) KeptNearEdges(ctx context.Context, edges []SurfacePatch, margin float64) ([]bool, error) {
+	w, err := bm.whole(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return w.NearEdges(ctx, edges, margin)
+}
+
 // whole builds the operand a compact copy stands for. The exact coordinates follow from the held ones, so every call gives
 // the same.
 func (bm *BoolMesh) whole(ctx context.Context) (*BoolMesh, error) {
