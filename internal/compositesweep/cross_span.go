@@ -83,31 +83,38 @@ func ListCrossSpanPairs(budget *proofbound.WorkBudget, boxes [][2]r3.Vec,
 	return out, nil
 }
 
-// AuditMesh tests the listed pairs on the mesh they were listed for. It builds
-// the audit record of a facet only where a pair names it, so a caller that
-// leaves the audit for later keeps the vertices and not the records.
+// AuditMesh tests the listed pairs on the mesh they were listed for. It reads
+// a facet only where a pair names it, so a caller that leaves the audit for
+// later keeps the vertices and no records.
 func (p CrossSpanPairs) AuditMesh(budget *proofbound.WorkBudget, verts []r3.Vec, triangles [][3]int, spanOf []int) error {
-	data := make([]revolvemesh.RevolveAuditTri, len(triangles))
-	need := make([]bool, len(triangles))
+	if p.all {
+		data := make([]revolvemesh.RevolveAuditTri, len(triangles))
+		for i := range triangles {
+			if err := budget.Step(); err != nil {
+				return err
+			}
+			var ok bool
+			if data[i], ok = revolvemesh.NewRevolveAuditTri(verts, triangles[i]); !ok {
+				return fmt.Errorf(`%w: composite sweep facet %d has a vertex that is not finite`, decaderr.ErrUnsupported, i)
+			}
+		}
+		return p.audit(budget, data, triangles, spanOf)
+	}
+	// Every listed pair shares a vertex or has boxes the gap test does not separate.
+	pairs := revolvemesh.NewFacetPairs(verts, triangles, p.delta)
 	for i, row := range p.rows {
-		need[i] = need[i] || len(row) != 0
-		for _, j := range row {
-			need[j] = true
+		for _, listed := range row {
+			if err := budget.Step(); err != nil {
+				return err
+			}
+			j := int(listed)
+			shared, count := tessellation.SharedVertexIndices(triangles[i], triangles[j])
+			if err := pairs.Audit(shared, count, i, j); err != nil {
+				return err
+			}
 		}
 	}
-	for i := range triangles {
-		if !need[i] && !p.all {
-			continue
-		}
-		if err := budget.Step(); err != nil {
-			return err
-		}
-		var ok bool
-		if data[i], ok = revolvemesh.NewRevolveAuditTri(verts, triangles[i]); !ok {
-			return fmt.Errorf(`%w: composite sweep facet %d has a vertex that is not finite`, decaderr.ErrUnsupported, i)
-		}
-	}
-	return p.audit(budget, data, triangles, spanOf)
+	return budget.Err()
 }
 
 func (p CrossSpanPairs) audit(budget *proofbound.WorkBudget, data []revolvemesh.RevolveAuditTri,
