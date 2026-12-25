@@ -41,12 +41,29 @@ type UpstreamEntry struct {
 
 // Apply sets Upstream on every face of b whose own role names equal an
 // entry's Roles, and clears it on every other face. A nil table clears
-// every face.
+// every face. The faces share the table's lists, so nothing may write into
+// either; an append makes its own copy.
 func (t UpstreamRoles) Apply(b *Body) {
+	// Nearly every face has one role: those are found without reading the table.
+	single := make(map[string]int, len(t))
+	for i, e := range t {
+		if len(e.Roles) != 1 {
+			continue
+		}
+		if _, seen := single[e.Roles[0]]; !seen {
+			single[e.Roles[0]] = i
+		}
+	}
 	for _, l := range b.Lumps {
 		for _, s := range l.Shells {
 			for _, f := range s.Faces {
-				f.Upstream = t.lookup(f)
+				if len(f.Origins) != 1 {
+					f.Upstream = t.lookup(f)
+				} else if i, ok := single[f.Origins[0].Role]; ok {
+					f.Upstream = slices.Clip(t[i].Origins)
+				} else {
+					f.Upstream = nil
+				}
 			}
 		}
 	}
@@ -65,7 +82,7 @@ func (t UpstreamRoles) lookup(f *Face) []provenance.Ref {
 			}
 		}
 		if match {
-			return slices.Clone(e.Origins)
+			return slices.Clip(e.Origins)
 		}
 	}
 	return nil

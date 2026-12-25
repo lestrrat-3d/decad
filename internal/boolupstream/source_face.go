@@ -14,7 +14,7 @@ import (
 // value. It decides names only, never geometry.
 const rounding = 1e-9
 
-// outline is what sourceFace reads of one face, read once for all its pairs.
+// outline is what outlinesApart reads of one face.
 type outline struct {
 	face *topo.Face
 	// hull reports that lo, hi and middle hold: the face's box and the middle
@@ -63,24 +63,86 @@ func readOutline(f *topo.Face) outline {
 // that one and inherits its names. ok is false where two are left, as for a
 // face that is part of both operands, or none.
 func sourceFace(f *topo.Face, operands []operand) ([]provenance.Ref, bool) {
-	in := readOutline(f)
+	mark := markOf(f)
+	var in outline
 	var found *topo.Face
-	for _, o := range operands {
-		for i := range o.faces {
-			g := &o.faces[i]
-			if surfacesApart(f, g.face, o.flip) || outlinesApart(in, g.outline) {
+	for i := range operands {
+		o := &operands[i]
+		slack := 16 * rounding * (1 + mark.size + o.size)
+		for j, other := range o.marks {
+			if mark.kind != surfaceUnread && other.kind != surfaceUnread &&
+				(mark.kind != other.kind || math.Abs(mark.key-other.key) > slack) {
+				continue
+			}
+			g := o.faces[j].face
+			if surfacesApart(f, g, o.flip) {
+				continue
+			}
+			if in.face == nil {
+				in = readOutline(f)
+			}
+			if outlinesApart(in, readOutline(g)) {
 				continue
 			}
 			if found != nil {
 				return nil, false
 			}
-			found = g.face
+			found = g
 		}
 	}
 	if found == nil {
 		return nil, false
 	}
 	return originsOf(found)
+}
+
+// surfaceMark is one number of the surface a face lies on, with its kind: two
+// faces whose marks differ lie on different surfaces. It passes over most pairs
+// of faces before surfacesApart reads all their numbers.
+type surfaceMark struct {
+	kind surfaceMarkKind
+	key  float64
+	// size is the largest length the key was formed from, for its rounding.
+	size float64
+}
+
+type surfaceMarkKind uint8
+
+const (
+	surfaceUnread surfaceMarkKind = iota
+	surfacePlane
+	surfaceCylinder
+	surfaceCone
+	surfaceSphere
+	surfaceTorus
+)
+
+func markOf(f *topo.Face) surfaceMark {
+	if f.RetainedTag {
+		return surfaceMark{}
+	}
+	// The weights only keep the rows and columns of a grid of axes apart.
+	at := func(p r3.Vec) float64 { return 0.53*p.X + 0.79*p.Y + 0.31*p.Z }
+	// foot is the axis's point nearest the origin, the same for any point given.
+	foot := func(p, axis r3.Vec) r3.Vec { return p.Sub(axis.Scale(p.Dot(axis))) }
+	switch s := f.Surface.(type) {
+	case surfacegeom.Plane:
+		p := s.Frame.Origin()
+		return surfaceMark{kind: surfacePlane, key: math.Abs(p.Dot(s.Frame.N())), size: p.Len()}
+	case surfacegeom.Cylinder:
+		r := s.Radius.Base()
+		return surfaceMark{kind: surfaceCylinder, key: at(foot(s.Origin, s.Axis)) + r, size: s.Origin.Len() + r}
+	case surfacegeom.Cone:
+		return surfaceMark{kind: surfaceCone, key: at(foot(s.Origin, s.Axis)), size: s.Origin.Len()}
+	case surfacegeom.Sphere:
+		r := s.Radius.Base()
+		return surfaceMark{kind: surfaceSphere, key: at(s.Center) + r, size: s.Center.Len() + r}
+	case surfacegeom.Torus:
+		r := s.Major.Base() + s.Minor.Base()
+		return surfaceMark{kind: surfaceTorus, key: at(s.Center) + r, size: s.Center.Len() + r}
+	default:
+		return surfaceMark{}
+	}
 }
 
 // originsOf lists every name of a face once. A face's inherited names are

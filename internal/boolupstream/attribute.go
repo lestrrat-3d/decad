@@ -148,6 +148,9 @@ func readOperand(body *topo.Body, flip bool) operand {
 	out := operand{body: body, flip: flip}
 	for _, g := range facesOf(body) {
 		out.faces = append(out.faces, readFace(g))
+		mark := markOf(g)
+		out.marks = append(out.marks, mark)
+		out.size = max(out.size, mark.size)
 	}
 	out.axis, out.axisOK = recordAxis(body.Payload)
 	return out
@@ -211,6 +214,10 @@ type operand struct {
 	flip   bool
 	axis   [3]*big.Rat
 	axisOK bool
+	// marks holds each face's surfaceMark, in the order of faces, and size the
+	// largest size of one.
+	marks []surfaceMark
+	size  float64
 }
 
 // operandFace is an operand face with its exact planes read once: rec is its
@@ -223,11 +230,10 @@ type operandFace struct {
 	recOK   bool
 	plane   capplane.Plane
 	planeOK bool
-	outline outline
 }
 
 func readFace(g *topo.Face) operandFace {
-	out := operandFace{face: g, outline: readOutline(g)}
+	out := operandFace{face: g}
 	if g.CapRecord == nil {
 		return out
 	}
@@ -235,6 +241,10 @@ func readFace(g *topo.Face) operandFace {
 		return out
 	}
 	out.rec, out.recOK = capplane.OfRecord(g.CapRecord)
+	if g.CapRecord.ZDenoted == nil && g.HasAxialDelta && g.AxialDelta == 0 {
+		out.plane, out.planeOK = out.rec, out.recOK // what capplane.OfFace reads here
+		return out
+	}
 	out.plane, out.planeOK = capplane.OfFace(g)
 	return out
 }
@@ -255,7 +265,12 @@ func attribute(f *topo.Face, operands []operand) ([]provenance.Ref, bool) {
 		if o.flip {
 			want = -side
 		}
+		// Every wall of a prism or stacked record is swept along the one axis.
+		crosses := o.axisOK && plane.Crosses(o.axis)
 		for _, g := range o.faces {
+			if crosses && g.face.CapRecord == nil {
+				continue
+			}
 			on, ok := onPlane(plane, want, o, g)
 			if !ok {
 				return nil, false
