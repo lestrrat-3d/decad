@@ -27,6 +27,21 @@ type HeldCheck struct {
 	before atomic.Pointer[[]*HeldCheck]
 	// unproven marks a check of no mesh: the body's bounds assume a proof that nothing gave (NewUnprovenCheck).
 	unproven bool
+	// surface marks a check whose answer is also a value (NewSurfaceCheck), patches is that value, set before the answer is
+	// kept, and from lists the checks it stands for.
+	surface bool
+	// stated says that the check refused over loose patches alone, so patches still holds a bound for every edge.
+	stated  bool
+	patches []SurfacePatch
+	edges   []SurfacePatch
+	from    []*HeldCheck
+	// own is the index of the first edge the check reads itself: the ones before it are those of from, in order.
+	own int
+	// Partial says that edges lacks some of a surface check's edges, because the walk that lists them stopped. The check
+	// then has no answer but a refusal, and a reader that asks for listed edges only must count it as refused.
+	Partial bool
+	// part reads the patches whose edges want names. Run and part take turns.
+	part func(ctx context.Context, want []bool) ([]SurfacePatch, error)
 }
 
 type heldAnswer struct{ err error }
@@ -41,15 +56,10 @@ func NewHeldCheck(run func(context.Context) error) *HeldCheck {
 // answer reached under a canceled ctx is not kept. While another call runs the
 // check, Run waits for its answer or for ctx.
 func (c *HeldCheck) Run(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
+	if err := c.take(ctx); err != nil {
 		return err
 	}
-	select {
-	case c.turn <- struct{}{}:
-		defer func() { <-c.turn }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	defer c.release()
 	if answered, err := c.Answer(); answered {
 		return err
 	}
@@ -59,8 +69,25 @@ func (c *HeldCheck) Run(ctx context.Context) error {
 	}
 	c.answer.Store(&heldAnswer{err: err})
 	c.run = nil
+	if err == nil {
+		c.part = nil // A refusal keeps it: some of the patches may still have a bound (patchesOf).
+	}
 	return err
 }
+
+func (c *HeldCheck) take(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case c.turn <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c *HeldCheck) release() { <-c.turn }
 
 // Answer returns the kept answer without running the check. answered is false
 // while no run has completed.
@@ -199,7 +226,8 @@ func WithVerifying(ctx context.Context) context.Context {
 //   - A verification runs all of them but the moot ones (HeldCheck.Moot) and
 //     returns the first refusal.
 //   - Any other reader runs none. It returns the first refusal a verification
-//     has already found, and otherwise reads b as its operations built it.
+//     has already found, and otherwise reads b as its operations built it. A
+//     check that states patches (NewSurfaceCheck) refuses no such reader.
 func SettleHeldChecks(ctx context.Context, b *Body) error {
 	checks := b.UnrunChecks()
 	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
@@ -209,6 +237,9 @@ func SettleHeldChecks(ctx context.Context, b *Body) error {
 	verifying := ctx.Value(verifyingKey{}) != nil
 	var refusal error
 	for _, c := range checks {
+		if c.surface && !verifying {
+			continue // Its refusal widens what the reader states (SettledWide), read before or after this call.
+		}
 		var err error
 		if verifying && !c.Moot(checks) {
 			err = c.Run(ctx)
@@ -255,7 +286,7 @@ func HeldChecksPending(ctx context.Context, b *Body) bool {
 	checks := b.UnrunChecks()
 	return slices.ContainsFunc(checks, func(c *HeldCheck) bool {
 		answered, _ := c.Answer()
-		return !answered && !c.Moot(checks)
+		return !answered && !c.surface && !c.Moot(checks)
 	})
 }
 
@@ -266,6 +297,12 @@ func HeldChecksPending(ctx context.Context, b *Body) bool {
 // Inside a modeling operation the checks count as passed and are recorded; a
 // verification runs them.
 func HeldChecksPassed(ctx context.Context, b *Body) (bool, error) {
+	return heldChecksPassed(ctx, b, false)
+}
+
+// heldChecksPassed is HeldChecksPassed. With stated, a surface check that refused over a loose patch alone counts as
+// passed (RequireHeldChecksStated).
+func heldChecksPassed(ctx context.Context, b *Body, stated bool) (bool, error) {
 	if AssumesChecks(ctx) || ctx.Value(verifyingKey{}) != nil {
 		err := SettleHeldChecks(ctx, b)
 		return err == nil, err
@@ -274,6 +311,15 @@ func HeldChecksPassed(ctx context.Context, b *Body) (bool, error) {
 	var refusal error
 	for _, c := range b.UnrunChecks() {
 		answered, err := c.Answer()
+		if !answered && c.surface {
+			if err = c.Run(ctx); ctx.Err() != nil {
+				return false, ctx.Err()
+			}
+			answered = true
+		}
+		if stated && c.surface && answered && err != nil && c.stated {
+			err = nil // Every patch has a bound, and the caller's readings take it in.
+		}
 		passed = passed && answered && err == nil
 		if refusal == nil {
 			refusal = err
@@ -286,9 +332,21 @@ func HeldChecksPassed(ctx context.Context, b *Body) (bool, error) {
 // bodies and has no undecided form to return: it returns the first refusal a
 // check has given, and ErrUnsupported while one is unrun (HeldChecksPassed).
 func RequireHeldChecksPassed(ctx context.Context, bodies ...*Body) error {
+	return requireHeldChecks(ctx, false, bodies)
+}
+
+// RequireHeldChecksStated is RequireHeldChecksPassed for a call that only states how far apart surfaces lie, and reads
+// every held mesh with the bounds of its surface patches taken in (Mesh.SurfaceBound, facetedrecord.Settled). A surface
+// check that refused over a loose patch alone does not refuse such a call: each of its patches has a proven bound, and
+// the answer states it.
+func RequireHeldChecksStated(ctx context.Context, bodies ...*Body) error {
+	return requireHeldChecks(ctx, true, bodies)
+}
+
+func requireHeldChecks(ctx context.Context, stated bool, bodies []*Body) error {
 	passed := true
 	for _, b := range bodies {
-		ok, err := HeldChecksPassed(ctx, b)
+		ok, err := heldChecksPassed(ctx, b, stated)
 		if err != nil {
 			return err
 		}
@@ -324,6 +382,9 @@ func InheritHeldChecks(ctx context.Context, produced *Body, sources []*Body) {
 	own, _ := produced.Payload.(HeldChecker)
 	checks = slices.DeleteFunc(checks, func(c *HeldCheck) bool {
 		answered, err := c.Answer()
+		if c.surface {
+			return slices.ContainsFunc(produced.HeldChecks, func(k *HeldCheck) bool { return slices.Contains(k.from, c) })
+		}
 		return answered && err == nil || own != nil && c == own.HeldMeshCheck()
 	})
 	inherited := slices.Clone(checks)

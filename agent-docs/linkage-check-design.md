@@ -3584,7 +3584,10 @@ asks for. Relative to the mover at rest, a point of that path is `M_t·x + c` wi
 area scales by at most its square: `A = (Area.Value + Area.Bound)·(1 + linear/σ)²`, up-rounded, where
 `linear` is `η_k`'s own linear factor `‖B(C_k) − R·B(P0)‖_F` and `σ` a proven lower bound on the smallest
 singular value of `B(P0)`, read exactly off its columns as `√(1 − ‖B(P0)ᵀB(P0) − I‖_F)` rounded down. A pose
-whose linear part matches the ideal one exactly takes `A = Area.Value + Area.Bound` unscaled. For a
+whose linear part matches the ideal one exactly takes `A = Area.Value + Area.Bound` unscaled. `Area` is
+the reading the body states (`topo.Body.StatedArea`), which carries what its surface patches add to the held area
+bound (`agent-docs/faceted-vertex-bounds-design.md` §3.2.5); a canceled read takes `A = +Inf`, which proves no
+collision. For a
 `Between` the ideal linear part is `R(s·θ, n)·B(From)`, which is orthogonal only as far as `B(From)` is:
 `r3` admits a basis skewed up to `1e-9`, so `‖R·B(From)‖₂ ≤ σ_max`, where `σ_max` is a proven upper bound on
 the largest singular value of `B(From)` — `√(1 + ‖B(From)ᵀB(From) − I‖_F)` rounded up, `motionbound.BasisSigmaLower`'s

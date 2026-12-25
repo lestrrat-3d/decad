@@ -49,6 +49,9 @@ func readFaces(ctx context.Context, b *decad.Body, verified, contact bool) (*bod
 	if err != nil {
 		return nil, err
 	}
+	if err := heldproof.ReadSurface(ctx, b); err != nil {
+		return nil, err
+	}
 	box, err := b.Bounds()
 	if err != nil {
 		return nil, err
@@ -60,6 +63,9 @@ func readFaces(ctx context.Context, b *decad.Body, verified, contact bool) (*bod
 			bf.unmeshed = true
 			return bf, nil
 		}
+		return nil, err
+	}
+	if err := heldproof.ReadSurface(ctx, mesh); err != nil {
 		return nil, err
 	}
 	bf.meshTol, bf.meshBound, bf.verified = tol, mesh.Bound().Base(), ver

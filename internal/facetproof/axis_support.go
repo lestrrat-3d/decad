@@ -14,6 +14,9 @@ type LowerSupport struct {
 	Plane          proof.Dyadic
 	FootLo, FootHi [2]proof.Dyadic
 	SourceGroup    int
+	// Clear is how far the held lower bound of the other operand lies above Plane. The proof holds while the mesh's bound
+	// stays below it.
+	Clear proof.Dyadic
 }
 
 // AxisSupportInput contains the faceted payload and the source-face admission
@@ -125,6 +128,9 @@ func ProveAxisSupport(ctx context.Context, in AxisSupportInput) (AxisSupportProo
 	if certifiedUnion {
 		out.Plane = proof.DyAdd(in.Lower.Plane, proof.MustDyOf(in.Pose.Translation().Z))
 		bound := proof.MustDyOf(in.MeshBound)
+		if in.Lower.Clear.Sign() > 0 && proof.DyCmp(bound, in.Lower.Clear) >= 0 {
+			return AxisSupportProof{}, false, nil
+		}
 		if proof.DyCmp(proof.DyAdd(out.OuterLo[2], bound), out.Plane) < 0 {
 			return AxisSupportProof{}, false, nil
 		}

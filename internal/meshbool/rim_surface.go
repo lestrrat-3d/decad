@@ -24,7 +24,8 @@ type CornerSurface struct {
 	// Rims holds the bound of each rim point settleRimCorners raised, as it was before, by its key.
 	Rims map[string]float64
 	// Slid holds the held places of the corners, as true, and of the points a corner may have passed (FacetSlabs).
-	Slid map[r3.Vec]bool
+	Slid    map[r3.Vec]bool
+	reaches []CornerReach // of the corners read (Clear)
 }
 
 // slide records that the bound of the rim point at the position at covers a slide along the rim, and whether the point is a corner.
@@ -177,7 +178,7 @@ func (m *cornerMesh) sideNear(at r3.Vec, reach float64, without bool) (surfaceSi
 		}
 		side.normals, side.delta = append(side.normals, n), max(side.delta, m.bm.FacetBound[f])
 	}
-	if own := m.bm.Surface; own > 0 {
+	if own := m.bm.surfaceMost(); own > 0 {
 		side.delta = min(side.delta, own)
 	}
 	side.faces = m.hollowFaces(at, reach, without, facets, side)
@@ -329,6 +330,10 @@ func (m *cornerMesh) endsAt(f, g hollowFace, at r3.Vec, reach float64, facets []
 // holds reports that p is proven to lie in m, or outside it when without is set.
 func (m *cornerMesh) holds(p r3.Vec, without bool) bool {
 	m.spend(rimCornerWork)
+	if !m.metered && !m.bm.Parity.allIndexed() {
+		// Without an index the test reads every facet. A pass that can be replayed keeps its one charge.
+		m.spend(len(m.bm.Tris))
+	}
 	if m.err != nil {
 		return false
 	}
@@ -380,11 +385,18 @@ func farthestMove(a, b [][]surfaceMove, most float64) float64 {
 
 // shortestMove bounds the length of the shortest move that does what a and b ask.
 func shortestMove(a, b []surfaceMove) float64 {
+	return shortestMoveWithin(a, b, math.Inf(1), nil)
+}
+
+// shortestMoveWithin is shortestMove for a caller that has no use for a move longer than most, and may get +Inf for one. pay
+// is asked before each reading of the two lists, with their length, and ends the search with +Inf where it says no. nil
+// always says yes.
+func shortestMoveWithin(a, b []surfaceMove, most float64, pay func(int) bool) float64 {
 	if len(a) == 1 && len(b) == 1 {
 		return pairMove(a[0], b[0])
 	}
-	u, ok := moveDirection(a, b)
-	if !ok {
+	u, ok := moveDirection(a, b, most, pay)
+	if !ok || pay != nil && !pay(len(a)+len(b)) {
 		return math.Inf(1)
 	}
 	length := 0.0
@@ -420,12 +432,17 @@ func pairMove(a, b surfaceMove) float64 {
 
 // moveDirection looks for the direction of the shortest move that does what a and b ask: that of the point nearest the
 // origin in the hull of the vectors normal/by. shortestMove reads what the direction gives, so a poor one only costs
-// tightness.
-func moveDirection(a, b []surfaceMove) (r3.Vec, bool) {
-	largest := 0.0
+// tightness. It reports false where it sees that every such move is longer than most, that there is none, or where pay
+// (shortestMoveWithin) says no.
+func moveDirection(a, b []surfaceMove, most float64, pay func(int) bool) (r3.Vec, bool) {
+	// The two readings before the steps.
+	if pay != nil && !pay(2*(len(a)+len(b))) {
+		return r3.Vec{}, false
+	}
+	largest, smallest := 0.0, math.Inf(1)
 	for _, moves := range [2][]surfaceMove{a, b} {
 		for _, m := range moves {
-			largest = max(largest, m.by)
+			largest, smallest = max(largest, m.by), min(smallest, m.by)
 		}
 	}
 	if !(largest > 0) {
@@ -433,17 +450,36 @@ func moveDirection(a, b []surfaceMove) (r3.Vec, bool) {
 	}
 	// A much shorter move only has to go the right way.
 	weigh := func(m surfaceMove) float64 { return largest / max(m.by, largest*0x1p-4) }
-	x := a[0].normal.Scale(weigh(a[0]))
+	// The weights do not change from step to step, and a window may ask for hundreds of moves.
+	var few [64]float64
+	weights := few[:0]
+	for _, moves := range [2][]surfaceMove{a, b} {
+		for _, m := range moves {
+			weights = append(weights, weigh(m))
+		}
+	}
+	x := a[0].normal.Scale(weights[0])
+	// x is a mean of the vectors normal·weigh, so in any direction u one of them reaches no farther than |x| along u. The
+	// move along u that this one asks for is by/(normal·u) long, no less than by·weigh/|x|, and by·weigh is no less than
+	// shortest. The two margins cover the rounding of x and of this test.
+	shortest := min(largest, 0x1p4*smallest) * (1 - 0x1p-20)
 	for range maxGraphSteps {
-		var low r3.Vec
-		least := math.Inf(1)
-		for _, moves := range [2][]surfaceMove{a, b} {
-			for _, m := range moves {
-				weight := weigh(m)
-				if d := m.normal.Dot(x) * weight; d < least {
-					least, low = d, m.normal.Scale(weight)
+		if shortest > most*(x.Len()+0x1p-30) || pay != nil && !pay(len(a)+len(b)) {
+			return r3.Vec{}, false
+		}
+		var lowest *surfaceMove
+		least, weight := math.Inf(1), 0.0
+		for k, moves := range [2][]surfaceMove{a, b} {
+			of := weights[k*len(a):]
+			for i := range moves {
+				if d := moves[i].normal.Dot(x) * of[i]; d < least {
+					least, lowest, weight = d, &moves[i], of[i]
 				}
 			}
+		}
+		var low r3.Vec
+		if lowest != nil {
+			low = lowest.normal.Scale(weight)
 		}
 		way := x.Sub(low)
 		if gap := x.Dot(way); !(gap > 0x1p-20*x.Dot(x)) {

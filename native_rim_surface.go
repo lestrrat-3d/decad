@@ -41,6 +41,16 @@ func directUpperRim(ctx context.Context, env topo.Env, b *topo.Body, capFace, wa
 	return directUpperRimAt(ctx, env, b, capFace, wall, center, hinge, radius, d, height, budget, nil)
 }
 
+// settledRim is b's payload with the surface patches that may reach the support of a rim rewrite taken into its bounds:
+// all above hinge within 9/8 of radius of the vertical axis through center.
+func settledRim(ctx context.Context, b *topo.Body, center rimPoint, radius float64, hinge *big.Rat) (facetedrecord.Payload, bool, error) {
+	r := proofbound.ProductUpper(1.125, radius)
+	inf := math.Inf(1)
+	lo := r3.Vec{X: math.Nextafter(proofbound.RatFloatDown(center[0])-r, -inf), Y: proofbound.RatFloatDown(hinge), Z: math.Nextafter(proofbound.RatFloatDown(center[2])-r, -inf)}
+	hi := r3.Vec{X: math.Nextafter(proofbound.RatFloatUp(center[0])+r, inf), Y: inf, Z: math.Nextafter(proofbound.RatFloatUp(center[2])+r, inf)}
+	return facetedrecord.SettledNear(ctx, b.RequireGeometry(), facetedrecord.InBox(lo, hi))
+}
+
 func directUpperRimAt(ctx context.Context, env topo.Env, b *topo.Body, capFace, wall *topo.Face, center rimPoint,
 	trueHinge *big.Rat, radius, d, height float64, budget *proofbound.ReplayBudget, foot *alignedRimFoot) (brepmodify.Result, bool, error) {
 	hinge := trueHinge
@@ -72,6 +82,10 @@ func directUpperRimAt(ctx context.Context, env topo.Env, b *topo.Body, capFace, 
 	}
 	if !finite(radius) || !finite(d) {
 		return none, false, nil
+	}
+	old, ok, err := settledRim(ctx, b, center, radius, hinge)
+	if !ok || err != nil {
+		return none, false, err
 	}
 	for i, v := range old.Verts {
 		if !finite(v.X) || !finite(v.Y) || !finite(v.Z) {

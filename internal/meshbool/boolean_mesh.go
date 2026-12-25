@@ -144,6 +144,9 @@ type BoolMesh struct {
 	// TrueSurfaceOf names the exact surface a facet's true piece lies on, where one is known. Only the
 	// corners of the rim read it (TrueSurface.near).
 	TrueSurfaceOf func(facet int) TrueSurface
+	// StatedSurfaceOf is TrueSurfaceOf for the solid the result states: on an operand the gap tolerance moved it names the
+	// surface at its unmoved place, which VertexBound and FacetBound reach. Only restsOn reads it.
+	StatedSurfaceOf func(facet int) TrueSurface
 	// LoadSurfaces reads the surfaces TrueSurfaceOf cannot answer without a walk of the operand's record. The first
 	// corner that asks for a surface runs it, once; step meters the walk and its error ends the Boolean.
 	LoadSurfaces func(step func(int) error) error
@@ -159,6 +162,12 @@ type BoolMesh struct {
 	// operation that leaves the gate to verification (agent-docs/command-api-design.md §3.1).
 	LeaveChainGate bool
 	ChainRefusal   error
+	// Along is set by the mesh pass on the first operand where a corner lies on a crease that runs along the other
+	// operand. Its answer bounds the result's surface there. The corners' own places stay unproven.
+	Along *AlongRead
+	// Unplaced marks the vertices of an operand whose place nothing proves, nil for none.
+	Unplaced []bool
+	patches  []SurfacePatch // what ApplyPatches raised
 	// Corners is set by the mesh pass on the first operand: how close the two surfaces are where the rim has corners.
 	Corners CornerSurface
 	// Surface, when positive, is how far apart the operand's held and true boundary lie at most, for one whose vertex

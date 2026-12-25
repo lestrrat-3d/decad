@@ -14,19 +14,21 @@
 # Shard totals at the last measurement:
 #   shard 0:   82.82s over 8 tests
 #   shard 1:  170.74s over 34 tests
-#   shard 2:   122.14s over 42 tests
-#   shard 3:   117.06s over 55 tests
-#   shard 4:  185.98s over 44 tests
+#   shard 2:  154.13s over 43 tests
+#   shard 3:  117.06s over 55 tests
+#   shard 4:  190.93s over 69 tests
 #   shard 5:  108.42s over 37 tests
 #   shard 6:  176.03s over 38 tests
 #   shard 7:  201.93s over 37 tests
 #   shard 8:  231.14s over 42 tests
 #   shard 9:  126.22s over 35 tests
-#   shard 10:  160.05s over 38 tests
+#   shard 10:  175.60s over 39 tests
 #   shard 11:   46.28s over 35 tests
 #   shard 12:  126.17s over 33 tests
 #   shard 13:   142.84s over 46 tests
 #   shard 14:  158.39s over 44 tests
+#   shard 13:  195.04s over 45 tests
+#   shard 14:  191.02s over 45 tests
 #   shard 15:   68.74s over 55 tests
 #
 0	4.00	TestDirectWorkCountsTheCap
@@ -113,6 +115,7 @@
 2	0.50	TestUnionRetainedSideEdgeContactRefused
 2	0.02	TestVerifyConcurrentWithVerify
 2	1.20	TestVerifyOpenRootFilletFlushContact
+2	31.99	TestFirstReadStatesOneBound
 3	0.03	TestAxialLoftPrismUnionIndependentUnequalTabs
 3	0.01	TestCICPUClassShard2
 3	0.04	TestCirclePlacementReplaySnapshot
@@ -212,6 +215,31 @@
 4	0.01	TestBooleanHistoryInputsChargesBeforeItReads
 4	0.01	TestScaleSourceGroupsChargesEachRead
 4	1.66	TestLocatedErrorHoldsEverySliver
+4	0.40	TestReadersUseTheSurfaceBound
+4	1.50	TestEditsUseTheSurfaceBound
+4	0.05	TestSettledNearReadsAllAtASharpEdge
+4	0.10	TestCopiesKeepApartByTheSurfaceBound
+4	0.10	TestFineMeshStatesTheSurfaceBound
+4	0.10	TestARefusedPatchAnswersEveryOrderAlike
+4	0.10	TestFacesStateTheLateBound
+4	0.10	TestADerivedResultKeepsTheRefusedPatch
+4	0.10	TestVerifyStopsDuringTheFirstRead
+4	0.10	TestPointReadersUseTheSurfaceBound
+4	0.10	TestShiftedEmptyResultReadsThePatches
+4	0.10	TestRefineAndOccupancyLeaveUnreadPatchesOut
+4	0.10	TestExactReadersUseTheSurfaceBound
+4	0.10	TestUnionLowerSupportNeedsTheSurfaceClear
+4	0.10	TestWireFramesCarryTheSurfaceBound
+4	0.20	TestEmptyResultNeedsABoundForEachPatch
+4	0.20	TestCallsWithAContextStopDuringTheFirstRead
+4	0.20	TestEmptyResultNeedsTheEdgesListed
+4	0.20	TestPartialSurfaceIsInherited
+4	0.20	TestIntersectionVolumeStopsDuringTheFirstRead
+4	0.20	TestFacetPrintReadingStopsDuringTheFirstRead
+4	0.10	TestEdgesAndFacesFollowAnUnplacedCorner
+4	0.10	TestContactStatesALoosePatch
+4	0.10	TestALoosePatchElsewhereLeavesALaterCutAlone
+4	0.30	TestEarlierReadingsLeaveACutAndAnEditAlone
 5	0.10	TestAxialLoftPrismUnionManyIndependentTabs
 5	18.80	TestBlindGroupFaceLedger
 5	0.60	TestBooleanDispatchAnalyticPrefix
@@ -439,6 +467,7 @@
 10	14.70	TestUnionSharedCapObliqueLoftAndCone
 10	14.10	TestUnionChargedRootKeepsRimStarts
 10	7.40	TestUnionChargedRootNeedsRealClearance
+10	15.55	TestAlignedPadCoverReadsTheSurfaceBound
 11	0.01	TestAxialLoftPrismUnionRefusesVaryingSource
 11	0.12	TestChamferCapRunShallowEnd
 11	0.70	TestChamferConvexCapTwoCalls
@@ -553,6 +582,7 @@
 13	8.30	TestUnionChargedRootDeclinesSeamAtLugEnd
 13	45.00	TestCounterboredHoleThreadIsBuiltDirectly
 13	3.00	TestCounterboreNearTheGrooveIsCut
+13	100.20	TestBooleanReadsNearPatchesOnly
 14	0.40	TestCLAUDEMDLayoutStaysCompact
 14	3.70	TestCertifyFacetedCopiesPassesExactMaps
 14	48.20	TestChamferConcaveArcEndHoldsItsBound
@@ -597,6 +627,7 @@
 14	0.20	TestUnionSeparatedByGapSkipsRetainedSideProof
 14	9.80	TestUnionChargedRootKeepsUntouchedRims
 14	3.20	TestUnionChargedRootKeepsTaperedTip
+14	32.63	TestFirstReadFollowsAPlacement
 15	0.01	TestCICPUClassShard0
 15	5.50	TestChamferCapRunShallowConcaveEnd
 15	0.30	TestChamferConcaveEndKeepsItsRelief
@@ -651,4 +682,4 @@
 15	0.88	TestSharedConeAttemptKeepsCeiling
 15	4.02	TestSharedConeDroppedTrialLeavesNoState
 15	0.29	TestSharedConeKeptTrialWritesState
-15	4.19	TestSharedConeOppositeSides
+12	4.19	TestSharedConeOppositeSides

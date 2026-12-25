@@ -83,6 +83,12 @@ func trueSurfaces(walls meshbool.ThreadWalls, split meshbool.SplitSurfaces, grou
 	return func(facet int) meshbool.TrueSurface { return surfaces[src[facet]-first] }, name
 }
 
+// isTorus reports that g keeps a torus, the only surface meshbool.BoolMesh.StatedSurfaceOf is read for.
+func isTorus(g facetedrecord.Group) bool {
+	_, ok := g.Surface.(surfacegeom.Torus)
+	return ok
+}
+
 // exactWall is the TrueWall of g's tag, nil where the tag states no exact curved surface.
 func exactWall(g facetedrecord.Group) *topo.TrueWall {
 	if _, plane := g.Surface.(surfacegeom.Plane); plane || tagSurface(g) == (meshbool.TrueSurface{}) {

@@ -3,6 +3,7 @@ package facetedrecord
 import (
 	"context"
 	"fmt"
+	"math"
 	"math/big"
 	"slices"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -52,7 +54,8 @@ func buildWithCarriers(ctx context.Context, env topo.Env, pp Payload,
 	pp.Enclosure = nil
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
-	body.Wide = pp.WideBound()
+	body.Wide, body.LateWide = pp.WideBound(), pp.LateWideBound()
+	markUnplaced(body, pp)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -83,7 +86,8 @@ func BuildWithProofBounded(ctx context.Context, budget *proofbound.WorkBudget, e
 	pp.Enclosure = nil
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
-	body.Wide = pp.WideBound()
+	body.Wide, body.LateWide = pp.WideBound(), pp.LateWideBound()
+	markUnplaced(body, pp)
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
@@ -114,7 +118,8 @@ func BuildWithProofReplay(ctx context.Context, budget *proofbound.WorkBudget, en
 	pp.Enclosure = nil
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
-	body.Wide = pp.WideBound()
+	body.Wide, body.LateWide = pp.WideBound(), pp.LateWideBound()
+	markUnplaced(body, pp)
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
@@ -163,4 +168,43 @@ func meshOfPayload(pp Payload) Mesh {
 		Groups: pp.Groups, AxialSectionJoin: pp.AxialSectionJoin,
 		VolSymDiff: pp.VolSymDiff, AreaSlack: pp.AreaSlack, DPair: pp.DPair, Enclosure: pp.Enclosure}
 	return in
+}
+
+// markUnplaced gives the topological vertices at pp's unplaced corners the late WideBound: no surface bound says where such
+// a corner is.
+func markUnplaced(body *topo.Body, pp Payload) {
+	marks := pp.UnplacedVertices()
+	if marks == nil || body.LateWide == nil {
+		return
+	}
+	// The largest reach stated for a position holds for the vertex there, zero for none.
+	at := map[r3.Vec]float64{}
+	for v, marked := range marks {
+		if !marked {
+			continue
+		}
+		reach := math.Inf(1)
+		if len(pp.UnplacedReach) == len(marks) && pp.UnplacedReach[v] > 0 {
+			reach = pp.UnplacedReach[v]
+		}
+		at[pp.Verts[v]] = max(at[pp.Verts[v]], reach)
+	}
+	for _, f := range topobuild.Faces(body) {
+		for _, loop := range f.Loops {
+			for _, ce := range loop.CoEdges {
+				for _, v := range [2]*topo.Vertex{ce.Edge.Start, ce.Edge.End} {
+					if v == nil || v.WideBound() != nil {
+						continue
+					}
+					if reach, ok := at[v.Position]; ok {
+						wide := body.LateWide
+						if reach < wide.Reach {
+							wide = &topo.WideBound{Reach: reach, Area: wide.Area, Derived: wide.Derived}
+						}
+						v.Note = &topo.VertexNote{Level: v.LevelToken(), Wide: wide}
+					}
+				}
+			}
+		}
+	}
 }

@@ -1,6 +1,9 @@
 package meshbool
 
 import (
+	"cmp"
+	"context"
+	"math"
 	"sync"
 	"sync/atomic"
 
@@ -16,6 +19,15 @@ type BoxTree struct{ tree heldBoxTree }
 
 // NewBoxTree indexes boxes.
 func NewBoxTree(boxes [][2]r3.Vec) BoxTree { return BoxTree{tree: newScanBoxTree(boxes)} }
+
+// newBoxTreeContext is NewBoxTree that stops when ctx ends, with ctx's error and no tree.
+func newBoxTreeContext(ctx context.Context, boxes [][2]r3.Vec) (BoxTree, error) {
+	tree, ok := buildBoxTreeHalting(boxes, true, true, func() bool { return ctx.Err() != nil })
+	if !ok {
+		return BoxTree{}, cmp.Or(ctx.Err(), context.Canceled)
+	}
+	return BoxTree{tree: tree}, nil
+}
 
 // lazyBoxTree is the BoxTree over one tessellation's facet boxes. The first
 // pair scan of any BoolMesh that shares it builds it.
@@ -67,6 +79,153 @@ func (t BoxTree) AppendOverlaps(dst, stack []int, box [2]r3.Vec) ([]int, []int) 
 		}
 	}
 	return dst, stack
+}
+
+// overlapPoll is how many nodes appendOverlapsWork visits for one charge.
+const overlapPoll = 64
+
+// appendOverlapsWork is AppendOverlaps that charges the nodes it visits, some at a time and before it visits them, and
+// the facets it finds before it appends them. It stops at the first refusal and then finds nothing.
+func (t BoxTree) appendOverlapsWork(dst []int, box [2]r3.Vec, charge func(int) error) ([]int, error) {
+	return t.appendOverlapsPaid(dst, box, 0, charge)
+}
+
+// appendOverlapsPaid is appendOverlapsWork for a caller that has charged the first paid nodes.
+func (t BoxTree) appendOverlapsPaid(dst []int, box [2]r3.Vec, paid int, charge func(int) error) ([]int, error) {
+	return t.appendWithinPaid(dst, box, nil, paid, charge)
+}
+
+// slabBox is a box askew to the axes: the points v with |axes[k]·(v-mid)| <= half[k] for each k. The axes need not be
+// square to one another, nor of length 1.
+type slabBox struct {
+	mid  r3.Vec
+	axes [3]r3.Vec
+	half [3]float64
+	// abs holds the axes' absolute values and far the largest of mid's, both for misses.
+	abs [3]r3.Vec
+	far float64
+}
+
+func newSlabBox(mid r3.Vec, axes [3]r3.Vec, half [3]float64) *slabBox {
+	s := &slabBox{mid: mid, axes: axes, half: half, far: largestCoordinate(mid)}
+	for k, u := range axes {
+		s.abs[k] = r3.Vec{X: math.Abs(u.X), Y: math.Abs(u.Y), Z: math.Abs(u.Z)}
+	}
+	return s
+}
+
+// misses reports that box and s share no point: along one of s's axes the two lie apart. It rounds toward false. It is
+// asked for every node a search visits, so it reads no sign bit through math.Abs, which a race build checks at each call.
+func (s *slabBox) misses(box *[2]r3.Vec) bool {
+	// The sums below round by far less than round times their terms, and where a term is too small for that, a halving or
+	// a product that loses its last bits, by far less than tiny.
+	const (
+		round = 0x1p-40
+		tiny  = 0x1p-1000
+	)
+	c := r3.Vec{X: (box[0].X+box[1].X)/2 - s.mid.X, Y: (box[0].Y+box[1].Y)/2 - s.mid.Y, Z: (box[0].Z+box[1].Z)/2 - s.mid.Z}
+	h := r3.Vec{X: (box[1].X - box[0].X) / 2, Y: (box[1].Y - box[0].Y) / 2, Z: (box[1].Z - box[0].Z) / 2}
+	// No coordinate of the box or of mid is larger than this.
+	size := 2*s.far + plainAbs(c.X) + plainAbs(c.Y) + plainAbs(c.Z) + h.X + h.Y + h.Z
+	for k := range s.axes {
+		u, a := &s.axes[k], &s.abs[k]
+		spread := h.X*a.X + h.Y*a.Y + h.Z*a.Z
+		if plainAbs(u.X*c.X+u.Y*c.Y+u.Z*c.Z) > (s.half[k]+spread+round*size*(a.X+a.Y+a.Z)+tiny)*(1+round) {
+			return true
+		}
+	}
+	return false
+}
+
+// plainAbs is |x| by a comparison. A NaN stays one.
+func plainAbs(x float64) float64 {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
+// appendWithinPaid is appendOverlapsPaid that, where within is not nil, also leaves out the boxes that within misses.
+func (t BoxTree) appendWithinPaid(dst []int, box [2]r3.Vec, within *slabBox, paid int, charge func(int) error) ([]int, error) {
+	nodes := t.tree.nodes
+	from := len(dst)
+	if len(nodes) == 0 {
+		return dst, charge(1)
+	}
+	var room [128]int
+	stack := append(room[:0], 0)
+	for left := paid; len(stack) > 0; left-- {
+		if left == 0 {
+			if err := charge(overlapPoll); err != nil {
+				return dst[:from], err
+			}
+			left = overlapPoll
+		}
+		last := len(stack) - 1
+		node := &nodes[stack[last]]
+		stack = stack[:last]
+		if !BoxesOverlap(box, node.box) || within != nil && within.misses(&node.box) {
+			continue
+		}
+		if node.leafStart < 0 {
+			stack = append(stack, node.right, node.left)
+			continue
+		}
+		start, end := node.leafStart, node.leafStart+node.leafCount
+		facets, boxes, hits := t.tree.facets[start:end], t.tree.slotBoxes[start:end], 0
+		for k := range boxes {
+			if BoxesOverlap(box, boxes[k]) && (within == nil || !within.misses(&boxes[k])) {
+				hits++
+			}
+		}
+		if hits == 0 {
+			continue
+		}
+		if err := charge(hits); err != nil {
+			return dst[:from], err
+		}
+		for k := range boxes {
+			if BoxesOverlap(box, boxes[k]) && (within == nil || !within.misses(&boxes[k])) {
+				dst = append(dst, facets[k])
+			}
+		}
+	}
+	return dst, nil
+}
+
+// anyOverlap reports whether hit accepts a facet whose box shares a point with box, and stops at the first. It asks stop
+// before every overlapPoll nodes, and an error of stop ends it.
+func (t BoxTree) anyOverlap(box [2]r3.Vec, stop func() error, hit func(facet int) bool) (bool, error) {
+	nodes := t.tree.nodes
+	if len(nodes) == 0 {
+		return false, stop()
+	}
+	var room [128]int
+	stack := append(room[:0], 0)
+	for read := 0; len(stack) > 0; read++ {
+		if read%overlapPoll == 0 {
+			if err := stop(); err != nil {
+				return false, err
+			}
+		}
+		last := len(stack) - 1
+		node := &nodes[stack[last]]
+		stack = stack[:last]
+		if !BoxesOverlap(box, node.box) {
+			continue
+		}
+		if node.leafStart < 0 {
+			stack = append(stack, node.right, node.left)
+			continue
+		}
+		start, end := node.leafStart, node.leafStart+node.leafCount
+		for k, other := range t.tree.slotBoxes[start:end] {
+			if BoxesOverlap(box, other) && hit(t.tree.facets[start+k]) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // Overlaps reports whether any indexed box overlaps box (BoxesOverlap), and returns stack, which it uses as scratch.

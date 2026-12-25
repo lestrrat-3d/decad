@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad"
+	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -144,6 +145,9 @@ func viewBounds(ctx context.Context, b *decad.Body, box decad.Box, pl r3.Transfo
 	}
 	mesh, _, _, err := meshOf(ctx, b, false, false)
 	if err != nil {
+		return decad.Box{}, err
+	}
+	if err := heldproof.ReadSurface(ctx, mesh); err != nil {
 		return decad.Box{}, err
 	}
 	lo := r3.Vec{X: math.Inf(1), Y: math.Inf(1), Z: math.Inf(1)}

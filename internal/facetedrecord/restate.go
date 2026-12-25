@@ -21,6 +21,7 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 	}
 	if chord < fp.MeshBound {
 		if sigma := fp.SurfaceBounds(); sigma != nil {
+			// Refine's bounds hold beside a crease too, so the mesh needs no surface checks.
 			return restateSurface(ctx, body, fp, sigma, chord)
 		}
 		// A corner's vertex bound can overstate how far apart the surfaces lie
@@ -33,7 +34,12 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 		for t, tri := range fp.Tris {
 			facets[t] = min(bound, max(fp.VertexBound[tri[0]], fp.VertexBound[tri[1]], fp.VertexBound[tri[2]]))
 		}
-		return restateSurface(ctx, body, fp, facets, chord)
+		m, err := restateSurface(ctx, body, fp, facets, chord)
+		if err != nil {
+			return nil, err
+		}
+		stateSurface(m, body)
+		return m, nil
 	}
 	src, err := facetproof.RestateSources(ctx, topobuild.Faces(body), fp.FaceOf,
 		len(fp.Verts), len(fp.VertexBound), len(fp.Tris))
@@ -50,6 +56,7 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 		Located:    fp.LocatedVolume(),
 		Source:     src,
 	}
+	stateSurface(m, body)
 	// The payload's own per-vertex record is restated unchanged, and each
 	// face's bound is the largest δ(t) over its own facets
 	// (agent-docs/faceted-vertex-bounds-design.md §4.4), so the next boolean's
@@ -60,6 +67,15 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 		return nil, fmt.Errorf(`%w: a faceted payload's mesh bound is not the largest of its facet bounds`, decaderr.ErrBooleanFailed)
 	}
 	return m, nil
+}
+
+// stateSurface gives m, the held mesh of body, the checks that say how far the true surface lies from it beside a crease.
+// No bound of the mesh's own shows that, whatever the tolerance.
+func stateSurface(m *topo.Mesh, body *topo.Body) {
+	m.Surface = body.SurfaceChecks()
+	if body.LateWide != nil {
+		m.LateReach = body.LateWide.Reach
+	}
 }
 
 // restateSurface restates a refined payload's held mesh under its surface

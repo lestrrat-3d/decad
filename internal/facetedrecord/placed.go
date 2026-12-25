@@ -349,7 +349,11 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		}
 	}
 	next.Verts, next.Tris = placed.Verts, placed.Tris
-	next.HeldChecks = withHeldCheck(fp.HeldChecks, placed.Held)
+	surfaceRound := 0.0
+	for v, beta := range placed.VertexBound {
+		surfaceRound = max(surfaceRound, beta-fp.VertexBound[v])
+	}
+	next.HeldChecks = withHeldCheck(topo.MovedSurfaces(fp.HeldChecks, delta.Apply, proofbound.AbsSumUpper(1, charge.Stretch), 2*surfaceRound), placed.Held)
 	boundary, carried := placedBoundary(fp, placed)
 	next.VertexBound, next.MeshBound, next.VolSymDiff = placed.VertexBound, placed.MeshBound, placed.VolSymDiff
 	next.Located = nil
@@ -412,6 +416,14 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		proofbound.ProductUpper(fp.DPair, proofbound.AbsSumUpper(1, charge.Stretch)),
 		proofbound.ProductUpper(2, placed.MeshBound)))
 	next.BindWide(fp.WideBound().Placed(proofbound.AbsSumUpper(1, charge.Stretch), placed.MeshBound))
+	next.BindLateWide(fp.LateWideBound().Placed(proofbound.AbsSumUpper(1, charge.Stretch), placed.MeshBound))
+	next.BindUnplaced(nil)
+	if marks := fp.UnplacedVertices(); marks != nil {
+		if rebuilt || len(next.Verts) != len(marks) {
+			marks = slices.Repeat([]bool{true}, len(next.Verts))
+		}
+		next.BindUnplaced(marks)
+	}
 	if proofbound.IsNonFinite(next.DPair) {
 		return nil, fmt.Errorf("%w: the placed pair diameter has no finite proof", decaderr.ErrUnsupported)
 	}

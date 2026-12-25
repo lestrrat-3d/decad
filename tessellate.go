@@ -105,7 +105,10 @@ func (m *Mesh) SourceFaces() []*Face { return faceHandles(m.n.Source) }
 // whole body. Where a corner may only have slid along an edge
 // (agent-docs/faceted-vertex-bounds-design.md §3.2.3), a tolerance below its
 // position bound gets the smaller distance between the two surfaces.
-func (m *Mesh) Bound() units.Value { return units.Millimeters(m.n.Bound) }
+func (m *Mesh) Bound() units.Value {
+	bound, _ := m.n.SurfaceBound(context.Background())
+	return units.Millimeters(bound)
+}
 
 // Tessellate approximates the body's boundary as a triangle mesh whose
 // chording deviates from the held analytic faces by no more than tol. Inherited

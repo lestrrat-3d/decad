@@ -231,7 +231,7 @@ func prismOverlapVolume(ctx context.Context, alloc topo.Alloc, a, b *topo.Body) 
 func orthogonalOverlapVolume(a, b *topo.Body) (vocab.Measurement, bool) {
 	pa, okA := a.Payload.(facetedrecord.Payload)
 	pb, okB := b.Payload.(facetedrecord.Payload)
-	if !okA || !okB || !zeroBound(pa) || !zeroBound(pb) {
+	if !okA || !okB || !zeroBound(pa) || !zeroBound(pb) || len(a.SurfaceChecks())+len(b.SurfaceChecks()) > 0 {
 		return vocab.Measurement{}, false
 	}
 	sum, bound, err := orthoshell.OverlapVolume(pa.Verts, pa.Tris, pb.Verts, pb.Tris)

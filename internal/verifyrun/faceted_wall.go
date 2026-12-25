@@ -88,6 +88,9 @@ func recordedWall(ctx context.Context, budget *proofbound.WorkBudget, mesher ver
 // the solid's grid, a reading with a lower end as well as an upper one, so a wall thick enough is proven as well as one
 // too thin. ok is false when the body is outside that class and the rays take it.
 func orthogonalWall(budget *proofbound.WorkBudget, pl facetedrecord.Payload) (wallOutcome, bool) {
+	if pl.MeshBound != 0 {
+		return wallOutcome{}, false
+	}
 	for _, beta := range pl.VertexBound {
 		if beta != 0 {
 			return wallOutcome{}, false

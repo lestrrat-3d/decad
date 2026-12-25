@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
@@ -94,7 +95,8 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	if err != nil {
 		return Payload{}, err
 	}
-	next.HeldChecks = withHeldCheck(fp.HeldChecks, mesh.Held)
+	next.HeldChecks = withHeldCheck(topo.MovedSurfaces(fp.HeldChecks, func(p r3.Vec) r3.Vec { return anchor.Add(p.Sub(anchor).Scale(s)) },
+		s, 2*mesh.Round), mesh.Held)
 	// Scaling the old diameter does not include the held vertices' new
 	// rounding, and the held box says nothing about true boundary the mesh
 	// misses. The centroid's yardstick must cover both the true body and this
@@ -106,6 +108,14 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.DPair = max(diameter, proofbound.AbsSumUpper(
 		proofbound.ProductUpper(fp.DPair, s), proofbound.ProductUpper(2, mesh.Round)))
 	next.BindWide(fp.WideBound().Placed(s, mesh.Round))
+	next.BindLateWide(fp.LateWideBound().Placed(s, mesh.Round))
+	next.BindUnplaced(nil)
+	if marks := fp.UnplacedVertices(); marks != nil {
+		if rebuilt || len(next.Verts) != len(marks) {
+			marks = slices.Repeat([]bool{true}, len(next.Verts))
+		}
+		next.BindUnplaced(marks)
+	}
 	var slabs []meshbool.FacetSlab
 	if !rebuilt {
 		slabs = fp.carriedSlabs(next.Verts, next.Tris, next.VertexBound, s, func([3]int) float64 { return mesh.Round })

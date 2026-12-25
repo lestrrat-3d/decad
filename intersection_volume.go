@@ -68,5 +68,9 @@ func (d *Document) intersectionVolume(ctx context.Context, a, b *Body) (Measurem
 	if err != nil {
 		return Measurement{}, err
 	}
+	// The reading below has no context of its own.
+	if err := topo.ReadSurface(ctx, ownNode(build.body).SurfaceChecks()); err != nil {
+		return Measurement{}, err
+	}
 	return build.body.Volume()
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"math"
 	"slices"
+	"sync"
 
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -90,6 +91,7 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 		return false, err
 	}
 	points := rimPoints(segs, settled)
+	var along []AlongPoint
 	pair := [2]*cornerMesh{{ctx: ctx, bm: ma, charge: charge, metered: metered, op: op}, {ctx: ctx, bm: mb, charge: charge, metered: metered, op: op}}
 	corners, unproven, misses, vague := false, false, 0, vagueCorner*min(ma.diagonal(), mb.diagonal())
 	for i := range points {
@@ -109,6 +111,8 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 		if fixed || len(faces[0]) == 1 && len(faces[1]) == 1 {
 			continue
 		}
+		most := [2]float64{pair[0].reach, pair[1].reach}
+		pair[0].reach, pair[1].reach = 0, 0
 		// Every crease through the point must pierce the other operand.
 		bound, ok := cornerBound{}, len(faces[0]) <= 2 && len(faces[1]) <= 2
 		for k := range pair {
@@ -119,7 +123,11 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 			}
 		}
 		// The places also give the smaller bound where the pierce rule divides by a small angle.
-		if (!ok || bound.rim > looseCorner*p.rim) && misses < maxMeetMisses {
+		off := nearPatch(pair, p, p.rim)
+		if off {
+			ok = false
+		}
+		if !off && (!ok || bound.rim > looseCorner*p.rim) && misses < maxMeetMisses {
 			met, found := meetBound(pair, p)
 			if !found && !p.runsAlong() {
 				misses++
@@ -131,16 +139,41 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 				misses++
 			}
 		}
+		rests := !off && (!ok || bound.rim > vague) && p.runsAlong() && restsOn(pair, segs, p, faces)
+		if !off && nearPatch(pair, p, max(pair[0].reach, pair[1].reach, bound.rim)) {
+			off, ok, rests = true, false, false
+		}
+		if reach := max(pair[0].reach, pair[1].reach, bound.rim); reach > 0 {
+			ma.Corners.reaches = append(ma.Corners.reaches, CornerReach{p.at, reach})
+		}
+		pair[0].reach, pair[1].reach = max(most[0], pair[0].reach), max(most[1], pair[1].reach)
 		if err := cmp.Or(pair[0].err, pair[1].err); err != nil {
 			return false, err
 		}
 		if !ok || bound.rim > vague {
-			// A corner on a crease that runs along a facet keeps its segments' bound, which may be too small, and the
-			// result does not report it (agent-docs/faceted-vertex-bounds-design.md §3.2.1, "Known false bound").
-			unproven = unproven || !p.runsAlong()
+			// No place is stated for a corner on a crease that runs along a facet, unless the crease rests on the other's
+			// surface: the corner then keeps its segments' bound. Ma.Along bounds how far apart the surfaces lie there
+			// when that is first read (AlongRead).
+			if off || p.runsAlong() {
+				along = append(along, AlongPoint{At: p.at, Rim: p.rim, Rests: rests})
+			} else {
+				unproven = true
+			}
 			continue
 		}
 		p.rim, p.moved, p.decided, p.corner, corners = max(p.rim, bound.rim), bound.rim, bound.decided, true, true
+	}
+	exact := func(bm *BoolMesh) bool {
+		return !slices.ContainsFunc(bm.FacetBound, func(b float64) bool { return b != 0 })
+	}
+	if exact(ma) && exact(mb) {
+		along = nil // The held solids are the true ones, so their corners are too.
+	}
+	if len(along) > 0 {
+		var err error
+		if ma.Along, err = lateAlongRead(ctx, ma, mb, op, along); err != nil {
+			return false, err
+		}
 	}
 	if !corners {
 		return unproven, nil
@@ -456,6 +489,17 @@ type cornerMesh struct {
 	// err is the first refusal of charge or of the replay edge table. The mesh
 	// reads as having no twin facets after it, and settleRimCorners returns it.
 	err error
+	// gate guards the parity mesh and the surface tables, which fill as they are read, where workers share the operands.
+	gate *sync.Mutex
+	// twins, when set, stands for the operand's metered edge table (ownTwins).
+	twins map[[2]int]int
+	// reach is the largest reach near and nearPlace were asked for.
+	reach float64
+	// size is the operand's diagonal and coarsest its largest facet bound, once measured is set (measure).
+	size, coarsest float64
+	measured       bool
+	// beside is what nearSegment last found.
+	beside segFacets
 }
 
 func (m *cornerMesh) spend(n int) {
@@ -472,18 +516,58 @@ func (m *cornerMesh) twin(f, k int) (int, bool) {
 	if m.bm.Owner != nil {
 		return m.bm.TwinFacet(f, k)
 	}
+	if m.twins != nil {
+		tri := m.bm.Tris[f]
+		t, ok := m.twins[[2]int{tri[(k+1)%3], tri[k]}]
+		return t, ok && t != f
+	}
 	t, ok, err := m.bm.twinFacetReplay(m.ctx, f, k)
 	m.err = err
 	return t, ok && err == nil
 }
 
-// plant builds the tree on first use. An unmetered pass takes the one an
+// overlaps appends to dst the facets whose boxes, grown by their own bound, meet box. After a refused charge it finds none,
+// builds nothing and visits nothing. In a pass that can be replayed the first charge also pays for as many nodes.
+func (m *cornerMesh) overlaps(dst []int, box [2]r3.Vec) []int { return m.overlapsWithin(dst, box, nil) }
+
+// overlapsWithin is overlaps that leaves out the facets whose grown boxes within misses, where it is not nil.
+func (m *cornerMesh) overlapsWithin(dst []int, box [2]r3.Vec, within *slabBox) []int {
+	if m.plant(); m.err != nil {
+		return dst
+	}
+	paid := 0
+	if m.metered {
+		paid = rimCornerWork
+	}
+	if m.spend(rimCornerWork); m.err == nil {
+		dst, m.err = m.tree.appendWithinPaid(dst, box, within, paid, m.charge)
+	}
+	return dst
+}
+
+// measure fills size and coarsest on first use, or nothing where its charge is refused.
+func (m *cornerMesh) measure() {
+	if m.measured {
+		return
+	}
+	if m.spend(2 * len(m.bm.Tris)); m.err != nil {
+		return
+	}
+	m.size, m.measured = m.bm.diagonal(), true
+	for _, by := range m.bm.FacetBound {
+		m.coarsest = max(m.coarsest, by)
+	}
+}
+
+// plant builds the tree on first use, or nothing where its charge is refused. An unmetered pass takes the one an
 // earlier pass left on the operand when that indexes the same boxes.
 func (m *cornerMesh) plant() {
 	if m.tree != nil {
 		return
 	}
-	m.spend(16 * len(m.bm.Tris))
+	if m.spend(16 * len(m.bm.Tris)); m.err != nil {
+		return
+	}
 	boxes := make([][2]r3.Vec, len(m.bm.Boxes))
 	for t, b := range m.bm.Boxes {
 		boxes[t] = growBox(b, m.bm.FacetBound[t])
@@ -492,8 +576,18 @@ func (m *cornerMesh) plant() {
 		m.tree = m.bm.cornerTree
 		return
 	}
-	tree := NewBoxTree(boxes)
-	m.tree = &tree
+	if m.ctx == nil {
+		tree := NewBoxTree(boxes)
+		m.tree = &tree
+	} else {
+		// The build is paid for above, and stops with the caller.
+		tree, err := newBoxTreeContext(m.ctx, boxes)
+		if err != nil {
+			m.err = err
+			return
+		}
+		m.tree = &tree
+	}
 	if !m.metered {
 		m.bm.cornerTree = m.tree
 	}
@@ -506,10 +600,8 @@ func (m *cornerMesh) near(at r3.Vec, reach float64) []int {
 
 // boxesNear lists, among others, every facet near lists.
 func (m *cornerMesh) boxesNear(at r3.Vec, reach float64) []int {
-	m.plant()
-	found, _ := m.tree.AppendOverlaps(nil, nil, growBox([2]r3.Vec{at, at}, reach))
-	m.spend(rimCornerWork + len(found))
-	return found
+	m.reach = max(m.reach, reach)
+	return m.overlaps(nil, growBox([2]r3.Vec{at, at}, reach))
 }
 
 // comesNear reports whether near lists facet t, one that boxesNear lists.

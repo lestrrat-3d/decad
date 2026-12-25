@@ -526,6 +526,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// shifted retry, a fixed shifted tool, a bounded replay, or a mesher that stands a moved copy in for an operand.
 	carryRim := replay == nil && fixed == nil && !hasShifts && !movesOperand(meshes)
 	groups := make([]facetedrecord.Group, 0, totalFaces)
+	stated := make([]facetedrecord.Group, 0, totalFaces) // groups, with a moved operand's at their unmoved place
 	var sourceID map[*topo.Face]int
 	var fixedSourceID *topo.FaceBoundTable
 	if replay != nil {
@@ -682,6 +683,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			}
 			group = fixed.groups[ordinal]
 		}
+		stated = append(stated, group)
 		if hasShifts && i >= targetFaces {
 			// A moved piece's true faces lie on its tags translated by the
 			// shift, never on the unmoved tags.
@@ -810,6 +812,16 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// composition and the held-mesh gate read the smaller of it and the
 	// crossing bound; vertex bounds, and so every reading of the new result's
 	// old rims, keep the crossing record. A moved copy adds its move.
+	surfaceMove := shiftDisplacement
+	if coneMove != nil {
+		surfaceMove = max(surfaceMove, coneMove.distance)
+	}
+	surfaces, err := readNearSurfaces(ctx, a, b, bmA, bmB, surfaceMove)
+	if err != nil {
+		return Evaluation{}, err
+	}
+	markUnplaced(a, ma, bmA)
+	markUnplaced(b, unmoved, bmB)
 	var sidesA, sidesB []meshbool.CapSide
 	if replay == nil && fixed == nil {
 		if (a.HasPlacedSlabs() || b.HasPlacedSlabs()) && !retainedPlaneSlabDisabled(ctx) {
@@ -1002,6 +1014,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		if !hasShifts {
 			loadCoilWalls(bmB, b, grooves, name)
 		}
+		if coneMove == nil && !(earlier.Distance > 0) && slices.ContainsFunc(stated, isTorus) {
+			bmA.StatedSurfaceOf, _ = trueSurfaces(nil, nil, stated[:targetFaces], srcA, 0)
+			bmB.StatedSurfaceOf, _ = trueSurfaces(nil, nil, stated[targetFaces:], srcB, targetFaces)
+		}
 	}
 	// The rim's corners read the same planes and bounds in every attempt (faceted-vertex-bounds-design §3.2.1), so a replay
 	// that moves its only piece names them too.
@@ -1174,6 +1190,30 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	if len(kept) == 0 {
 		err := fmt.Errorf(`%w: the %s result is empty`, decaderr.ErrBooleanFailed, op)
+		apart, readErr := surfaces.clear(ctx)
+		if readErr != nil {
+			return Evaluation{}, readErr
+		}
+		if surfaces.refused {
+			// The held facets say nothing beside a patch without a bound, and no body is left to state that. Only boxes that
+			// hold the true solids still prove an Intersect empty.
+			apart = op == meshbool.OpIntersect && measurement.BoxesDisjoint(a.StatedBounds(ctx), b.StatedBounds(ctx))
+			if err := ctx.Err(); err != nil {
+				return Evaluation{}, err
+			}
+			if !apart {
+				return Evaluation{}, meshbool.ErrUnprovenCorner()
+			}
+		} else if surfaces.loose {
+			// The attempt left loose bounds out of the facets beside the other operand. They hold, so the emptiness is
+			// decided with them taken in.
+			return evaluate(withLoosePatches(ctx), op, a, b, meshes, chordScale, capFace, coneFace, twins, shifts, ordered,
+				replay, fixed, targetAllowance)
+		}
+		if !apart {
+			return evaluate(context.WithValue(ctx, wideCornersKey{}, []meshbool.CornerReach(nil)), op, a, b, meshes, chordScale, capFace,
+				coneFace, twins, shifts, ordered, replay, fixed, targetAllowance)
+		}
 		if hasShifts {
 			return Evaluation{}, meshbool.ExpectedBooleanAfterShift(err, shiftDisplacement, gaptol.Reach(ctx))
 		}
@@ -1262,9 +1302,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// The pair's volume errors keep their places only where each mesh stands for
 	// its own operand and no contact was snapped. A gap-shifted mesh does: its
 	// volume error covers its shift. One whose sources an earlier shift moved
-	// does not state the true operand's volume.
+	// does not state the true operand's volume. Whether an operand's surface check has refused is not asked
+	// (Body.Unproven): that would depend on who has read the operand before. Only this attempt's own whole read counts.
 	located := replay == nil && fixed == nil && !(earlier.Distance > 0) && coneMove == nil && coplanarKeys == nil && !movesOperand(meshes) &&
-		capFace == nil && coneFace == nil && (hasShifts || mbDecide == mb) && !insetRim && !bmA.UnprovenCorner && !a.Unproven() && !b.Unproven()
+		capFace == nil && coneFace == nil && (hasShifts || mbDecide == mb) && !insetRim && !bmA.UnprovenCorner && !a.AssumesCorner() && !b.AssumesCorner() && !surfaces.whole
 	var pair locatedPair
 	if located {
 		pair, err = locatePair(proofbound.NewWorkBudget(ctx), ma, mb)
@@ -1296,7 +1337,19 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if bmA.UnprovenCorner {
 		payload.HeldChecks = append(payload.HeldChecks, topo.NewUnprovenCheck(meshbool.ErrUnprovenCorner()))
 	}
-	if bmA.UnprovenCorner || a.Unproven() || b.Unproven() {
+	window, wide, apart, err := bmA.Corners.Clear(ctx, surfaces.left, surfaces.margin)
+	if err != nil {
+		return Evaluation{}, err
+	}
+	if !apart {
+		// A corner was read so far around that it may have met an operand's unread patch.
+		return evaluate(nearWideCorners(ctx, wide), op, a, b, meshes, chordScale, capFace, coneFace, twins,
+			shifts, ordered, replay, fixed, targetAllowance)
+	}
+	if err := bindSurface(ctx, &payload, a, b, surfaces, window, stitched.Move, bmA, bmB, dPair); err != nil {
+		return Evaluation{}, err
+	}
+	if bmA.UnprovenCorner || a.AssumesCorner() || b.AssumesCorner() {
 		if wide := topo.PairWideBound(dPair, a, b); wide != nil {
 			payload.BindWide(wide)
 			// The centroid's yardstick must span the true body too.

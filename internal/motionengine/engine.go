@@ -287,7 +287,7 @@ func (r *Run) Setup(moving []*topo.Body) {
 	for i := range r.Movers {
 		mv := &r.Movers[i]
 		if r.Spec.Kind != motionbound.MotionPrismatic {
-			mv.Rho = motionbound.MoverAxisRadius(mv.Body.Bounds, r.Spec.Frame)
+			mv.Rho = motionbound.MoverAxisRadius(mv.Body.StatedBounds(r.Ctx), r.Spec.Frame)
 		}
 		// The swept box covers every pose from where the path's box was read:
 		// for a Revolute or a Prismatic that is the mover at rest — the
@@ -298,7 +298,7 @@ func (r *Run) Setup(moving []*topo.Body) {
 			motionbound.MoverTravel(r.Spec.Frame, mv.Rho, zero, r.Spec.FromP),
 			motionbound.MoverTravel(r.Spec.Frame, mv.Rho, zero, r.Spec.ToP),
 		)
-		lo, hi, ok := motionbound.MoverSweptBox(mv.Body.Bounds, r.Spec.Frame, travel)
+		lo, hi, ok := motionbound.MoverSweptBox(mv.Body.StatedBounds(r.Ctx), r.Spec.Frame, travel)
 		swept[i] = SweptBox{Lo: lo, Hi: hi, Ok: ok}
 	}
 	r.FormPairs(swept)
@@ -340,12 +340,24 @@ func (r *Run) ReadBodies(groups [][]*topo.Body) {
 		mv := &r.Movers[i]
 		mv.R0 = moverRecordRadius(r.Ctx, mv.Body)
 		mv.HeldRadius = math.Inf(1)
-		if fp, ok := mv.Body.Payload.(facetedrecord.Payload); ok {
+		// A canceled read leaves the radius infinite, which proves nothing.
+		if fp, ok, err := facetedrecord.Settled(r.Ctx, mv.Body); ok && err == nil {
 			mv.HeldRadius = motionbound.HeldRadiusUpper(fp.Verts, fp.MeshBound)
 		}
-		mv.Area = proofbound.AbsSumUpper(mv.Body.Area.Value.Base(), mv.Body.Area.Bound.Base())
+		mv.Area = moverAreaUpper(r.Ctx, mv.Body)
 		mv.Sigma = motionbound.BasisSigmaLower(mv.Body.Payload.Transform())
 	}
+}
+
+// moverAreaUpper is an upper bound on the area of b's true boundary: the area b states, which carries its surface
+// patches, plus that reading's bound. A canceled read gives +Inf, which allows for any loss and so proves no collision,
+// and the run's next context poll returns the error.
+func moverAreaUpper(ctx context.Context, b *topo.Body) float64 {
+	stated := b.StatedArea(ctx)
+	if ctx.Err() != nil {
+		return math.Inf(1)
+	}
+	return proofbound.AbsSumUpper(stated.Value.Base(), stated.Bound.Base())
 }
 
 // formPairs forms every mover's row of pairs in pair order and settles each
@@ -357,7 +369,7 @@ func (r *Run) FormPairs(swept []SweptBox) {
 	for i, mv := range r.Movers {
 		row := make([]Pair, 0, len(r.Statics))
 		for _, st := range r.Statics {
-			state, lower := motionrun.ClassifyStaticPair(mv.Body, st.Body,
+			state, lower := motionrun.ClassifyStaticPair(r.Ctx, mv.Body, st.Body,
 				mv.Validity.Outcome == vocab.ValidityValid, st.Validity.Outcome == vocab.ValidityValid,
 				swept[i].Lo, swept[i].Hi, swept[i].Ok)
 			pair := Pair{Other: -1, Declared: r.isDeclared(mv.Body, st.Body), Lower: lower}
@@ -478,7 +490,7 @@ func (m *Single) moverPoints(pose *Pose, i int, hull bool) (cornerBounds, bool) 
 	if got, ok := m.points[key]; ok {
 		return got, true
 	}
-	points, ok := BodyPoints(m.r.Movers[i].Body, hull)
+	points, ok := BodyPoints(m.r.Ctx, m.r.Movers[i].Body, hull)
 	if !ok {
 		return cornerBounds{}, false
 	}
@@ -500,7 +512,7 @@ func (m *Single) staticPoints(k int, hull bool) (cornerBounds, bool) {
 	if got, ok := m.points[key]; ok {
 		return got, true
 	}
-	points, ok := BodyPoints(m.r.Statics[k].Body, hull)
+	points, ok := BodyPoints(m.r.Ctx, m.r.Statics[k].Body, hull)
 	if !ok {
 		return cornerBounds{}, false
 	}

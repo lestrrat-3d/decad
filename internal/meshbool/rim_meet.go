@@ -32,6 +32,12 @@ const (
 type meetPlace struct {
 	a, b   r3.Vec
 	radius float64
+	// whole is how far the true crease lies from the segment span at most, all along it: the held edge with its ends'
+	// bound, or the line the crease's two slabs share, reaching the ends' bound past the held ends, with the tube around
+	// it. The two go together: the tube says nothing past the held ends without the longer segment. Neither depends on
+	// facets[2].
+	whole float64
+	span  [2]r3.Vec
 	// side is the operand the crease belongs to, facets the crease's two facets and the other operand's one.
 	side   int
 	facets [3]int
@@ -378,6 +384,11 @@ func (m *cornerMesh) creaseEdges(f int) []creaseEdge {
 func (m *cornerMesh) surfaceOf(f int) TrueSurface {
 	s, ok := m.surfaces[f]
 	if !ok {
+		// SourcePlaneOf fills a table as it goes, so workers take turns.
+		if m.gate != nil {
+			m.gate.Lock()
+			defer m.gate.Unlock()
+		}
 		m.loadSurfaces()
 		s = m.bm.surfaceOf(f)
 		if m.surfaces == nil {
@@ -480,12 +491,10 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 
 // nearPlace appends to found the facets whose boxes, grown by their own bound, come to the place l about at.
 func (m *cornerMesh) nearPlace(found []int, at r3.Vec, l meetPlace) []int {
-	m.plant()
+	m.reach = max(m.reach, l.radius)
 	lo := r3.Vec{X: min(l.a.X, l.b.X), Y: min(l.a.Y, l.b.Y), Z: min(l.a.Z, l.b.Z)}
 	hi := r3.Vec{X: max(l.a.X, l.b.X), Y: max(l.a.Y, l.b.Y), Z: max(l.a.Z, l.b.Z)}
-	found, _ = m.tree.AppendOverlaps(found, nil, growBox([2]r3.Vec{at.Add(lo), at.Add(hi)}, l.radius))
-	m.spend(rimCornerWork + len(found))
-	return found
+	return m.overlaps(found, growBox([2]r3.Vec{at.Add(lo), at.Add(hi)}, l.radius))
 }
 
 // meetPlaces lists the places, by their index in reads, of the creases of operand side among the facets near the corner. A
@@ -706,6 +715,7 @@ func meetPlaceOf(pair [2]*cornerMesh, side int, facets [3]int, verts [2]int, at 
 		a, b = foot.Add(dir.Scale(from-over)), foot.Add(dir.Scale(to+over))
 		l.a, l.b, l.radius = a, b, proofbound.AbsSumUpper(tube, slack)
 	}
+	l.whole, l.span = l.radius, [2]r3.Vec{a, b}
 	// lo and hi bound the stretch as shares of the edge.
 	along := b.Sub(a)
 	lo, hi := 0.0, 1.0

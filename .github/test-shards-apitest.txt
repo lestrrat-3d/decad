@@ -1014,6 +1014,7 @@
 4	0.05	TestSlotsOnTheirOwnPlanes
 4	0.16	TestScaleRoundStack
 4	4.05	TestHoleBesideACounterboreStaysSound
+4	0.10	TestFlushRecessUnionStatesATightBox
 5	0.01	FuzzFillet
 5	0.01	TestArrangeRefusals
 5	0.01	TestAsymmetricChamferRevolveJunction
@@ -3496,7 +3497,7 @@
 15	7.50	TestFacetedRetainedBlendArcEndPlane
 15	18.00	TestFacetedRetainedBlendNotchedRound
 15	4.30	TestFacetedRetainedBlendRevolvedShaft
-15	80.00	TestFacetedRetainedBlendSphereChainAfterArcTangentTorus
+4	80.00	TestFacetedRetainedBlendSphereChainAfterArcTangentTorus
 15	3.70	TestFacetedRetainedBlendStraight
 15	0.01	TestFeatureCommandsRefuseMethodFaultsAtTheirGate
 15	0.03	TestFilletContactToleranceScaleInvariant
@@ -3621,9 +3622,9 @@
 15	77.70	TestSweepAxialCutMissesTakeTheMeshPath
 15	0.01	TestSweepChainCompositeRefusals
 15	0.01	TestSweepChainStagedSurveyNamesPayloadClass
-15	21.10	TestSweepHelixClosePitchMultipleTurns
+4	21.10	TestSweepHelixClosePitchMultipleTurns
 15	0.01	TestSweepHelixRefusesUnattachedAndOffCenterSections
-15	8.00	TestSweepManyBendTubeTessellates
+4	8.00	TestSweepManyBendTubeTessellates
 15	0.04	TestSweepMitredRefusals
 15	0.40	TestSweepMitredTreeBranch
 15	0.02	TestSweepPairPlanarDepartureFromEdge
@@ -3789,11 +3790,11 @@
 15	0.01	TestPlainBlendRestatedBevel
 15	0.32	TestPlainBlendCarriedNormal
 15	0.05	TestPlainBlendBrepNormal
-15	3.61	TestSharedConeHubAndLug
+4	6.95	TestSharedConeHubAndLug
 15	4.41	TestSharedConeBlock
 15	1.04	TestSharedConeNearlyTheSame
 15	2.95	TestSharedConeCornerOnRim
-15	12.19	TestSharedConeTurnedLugs
+4	30.58	TestSharedConeTurnedLugs
 15	0.01	TestGyroidLatticeBuildsABoxTooLargeForItsTriangles
 15	0.01	TestGyroidLatticeReturnsNoMeshOnceCanceled
 15	1.49	TestTwistCutMeshStatesItsMeasuredGap
@@ -3811,3 +3812,6 @@
 15	0.10	TestPlateSectionOfBallIsExact
 15	0.10	TestPlateWithHolesSectionOfBallIsExact
 15	0.10	TestRoundHolesDrawnAgainstATurnedPart
+15	0.25	TestVerifyDecidesAChainOfLongSpans
+12	91.59	TestCircularUnionLaterCutKeepsATightBox
+0	7.54	TestAnEdgeWithoutAReadingStatesABoundBelowThePair

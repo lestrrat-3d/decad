@@ -18,13 +18,22 @@ import (
 // float-pose regions; recordGap subsequently charges the ideal pose deviation.
 func (r *Run) facetedGap(i, k int, a, b *topo.Body) (pairkernel.Result, bool, error) {
 	for _, source := range []*topo.Body{r.Movers[i].Body, r.Partner(i, k)} {
-		p, ok := source.Payload.(facetedrecord.Payload)
+		p, ok, err := facetedrecord.Settled(r.Ctx, source)
+		if err != nil {
+			return pairkernel.Result{}, false, err
+		}
 		if !ok || p.MeshBound != 0 {
 			return pairkernel.Result{}, false, nil
 		}
 	}
-	pa, okA := a.Payload.(facetedrecord.Payload)
-	pb, okB := b.Payload.(facetedrecord.Payload)
+	pa, okA, err := facetedrecord.Settled(r.Ctx, a)
+	if err != nil {
+		return pairkernel.Result{}, false, err
+	}
+	pb, okB, err := facetedrecord.Settled(r.Ctx, b)
+	if err != nil {
+		return pairkernel.Result{}, false, err
+	}
 	if !okA || !okB {
 		return pairkernel.Result{}, false, nil
 	}

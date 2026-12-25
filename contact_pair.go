@@ -249,7 +249,8 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 		return nil, err
 	}
 	nodeA, nodeB := provenNode(ctx, a), provenNode(ctx, b)
-	if err := topo.RequireHeldChecksPassed(ctx, nodeA, nodeB); err != nil {
+	// The classifiers read each held mesh with its patches' bounds, loose ones too, so those refuse nothing here.
+	if err := topo.RequireHeldChecksStated(ctx, nodeA, nodeB); err != nil {
 		return nil, err
 	}
 	key := newPairReportKey(b, poseA, poseB, req)

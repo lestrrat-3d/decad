@@ -280,7 +280,7 @@ func (b *boxRun[B]) cellProjection(c *boxCell[B], i, k int, readings map[cellRea
 		key := cellReadingKey{mover: m, below: below, hull: hull}
 		corners, ok := readings[key]
 		if !ok {
-			points, okPoints := motionengine.BodyPoints(r.Movers[m].Body, hull)
+			points, okPoints := motionengine.BodyPoints(r.Ctx, r.Movers[m].Body, hull)
 			if !okPoints {
 				return projectionSide{}, false
 			}
@@ -366,7 +366,7 @@ func (b *boxRun[B]) staticReading(k int, hull bool) (cornerBounds, bool) {
 	if got, ok := b.statics[key]; ok {
 		return got, true
 	}
-	points, ok := motionengine.BodyPoints(b.run.Statics[k].Body, hull)
+	points, ok := motionengine.BodyPoints(b.run.Ctx, b.run.Statics[k].Body, hull)
 	if !ok {
 		return cornerBounds{}, false
 	}

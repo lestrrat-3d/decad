@@ -3,6 +3,7 @@ package topo
 import (
 	"context"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -54,19 +55,30 @@ func (w *WideBound) AreaReading(area, bound float64) measurement.Measurement {
 		Bound: units.SquareMillimeters(max(bound, area, w.Area))}
 }
 
-// StatedArea is the area reading b publishes: its held one, widened on an unproven body.
-func (b *Body) StatedArea() measurement.Measurement {
-	if b.Wide == nil {
+// StatedArea is the area reading b publishes: its held one, widened by b's surface patches, or on an unproven body. A
+// canceled read states the widest bound.
+func (b *Body) StatedArea(ctx context.Context) measurement.Measurement {
+	w := b.StatedWide(ctx)
+	if w != nil {
+		return w.AreaReading(b.Area.Value.Base(), b.Area.Bound.Base())
+	}
+	more := b.SurfaceArea(ctx)
+	if more == 0 {
 		return b.Area
 	}
-	return b.Wide.AreaReading(b.Area.Value.Base(), b.Area.Bound.Base())
+	return measurement.Measurement{Value: b.Area.Value, Exactness: measurement.Approximate,
+		Bound: units.SquareMillimeters(proofbound.AbsSumUpper(b.Area.Bound.Base(), more))}
 }
 
-// StatedBounds is the box b publishes: its held one, widened on an unproven body.
-func (b *Body) StatedBounds() measurement.Box {
+// StatedBounds is the box b publishes: its held one, widened by b's surface patches, or on an unproven body. A canceled
+// read states the widest bound, which proves nothing.
+func (b *Body) StatedBounds(ctx context.Context) measurement.Box {
 	box := b.Bounds
-	if b.Wide != nil {
-		box.Bound, box.Exactness = b.Wide.Length(box.Bound), measurement.Approximate
+	if surface, ok := StatedSurface(ctx, b.SurfaceChecks()); ok && surface > box.Bound.Base() {
+		box.Bound, box.Exactness = units.Millimeters(surface), measurement.Approximate
+	}
+	if w := b.StatedWide(ctx); w != nil {
+		box.Bound, box.Exactness = w.Length(box.Bound), measurement.Approximate
 	}
 	return box
 }
@@ -79,9 +91,20 @@ func NewUnprovenCheck(err error) *HeldCheck {
 	return c
 }
 
-// Unproven reports whether b's bounds rest on a proof that nothing gave.
+// AssumesCorner reports whether b was built on a corner proof that nothing gave (NewUnprovenCheck).
+func (b *Body) AssumesCorner() bool {
+	return slices.ContainsFunc(b.UnrunChecks(), func(c *HeldCheck) bool { return c.unproven })
+}
+
+// Unproven reports whether b's bounds rest on a proof that nothing gave, as far as its checks have been read. An operation
+// must not ask: what it builds would depend on who has read b before.
 func (b *Body) Unproven() bool {
 	for _, c := range b.UnrunChecks() {
+		if c.surface {
+			if answered, err := c.Answer(); answered && err != nil {
+				return true
+			}
+		}
 		if c.unproven {
 			return true
 		}
@@ -94,7 +117,11 @@ func (b *Body) AreaUpper() float64 {
 	if b.Wide != nil {
 		return b.Wide.Area
 	}
-	return proofbound.AbsSumUpper(b.Area.Value.Base(), b.Area.Bound.Base())
+	held := proofbound.AbsSumUpper(b.Area.Value.Base(), b.Area.Bound.Base())
+	if b.LateWide != nil {
+		return max(held, b.LateWide.Area) // The patches may be unread, and the late bound holds without them.
+	}
+	return held
 }
 
 // PairWideBound is the WideBound of a mesh Boolean result that is unproven
@@ -106,22 +133,29 @@ func (b *Body) AreaUpper() float64 {
 func PairWideBound(pair float64, operands ...*Body) *WideBound {
 	w := &WideBound{Reach: proofbound.ProductUpper(pair, 1+0x1p-50)}
 	for _, b := range operands {
-		if b.Wide == nil && b.Unproven() {
+		wide, ok := b.wideAtMost()
+		if !ok {
 			return nil
 		}
-		if b.Wide != nil {
-			w.Reach = proofbound.AbsSumUpper(w.Reach, b.Wide.Reach)
-			w.Derived = w.Derived || b.Wide.Derived
+		if wide != nil {
+			w.Reach = min(math.MaxFloat64, proofbound.AbsSumUpper(w.Reach, wide.Reach))
+			w.Derived = w.Derived || wide.Derived
 		}
-		w.Area = proofbound.AbsSumUpper(w.Area, b.AreaUpper())
+		w.Area = min(math.MaxFloat64, proofbound.AbsSumUpper(w.Area, b.AreaUpper()))
 	}
 	return w
 }
 
-// widen gives an unproven body its WideBound when its builder stated none, and
+// widen gives an unproven body its WideBound when its builder stated none, one that carries patches its late one, and
 // hands it to the body's vertices, which hold no link to their body.
 func widen(b *Body, sources []*Body) {
-	if b.GeometryPending || !b.Unproven() {
+	if b.GeometryPending {
+		return
+	}
+	if b.LateWide == nil && len(b.SurfaceChecks()) > 0 {
+		b.LateWide = derivedWideBound(b, sources)
+	}
+	if !b.AssumesCorner() {
 		return
 	}
 	if b.Wide == nil {
@@ -162,8 +196,8 @@ func derivedWideBound(b *Body, sources []*Body) *WideBound {
 		}
 		lo = r3.Vec{X: min(lo.X, sl.X), Y: min(lo.Y, sl.Y), Z: min(lo.Z, sl.Z)}
 		hi = r3.Vec{X: max(hi.X, sh.X), Y: max(hi.Y, sh.Y), Z: max(hi.Z, sh.Z)}
-		if s.Wide != nil {
-			reach = proofbound.AbsSumUpper(reach, s.Wide.Reach)
+		if wide, _ := s.wideAtMost(); wide != nil {
+			reach = proofbound.AbsSumUpper(reach, wide.Reach)
 		}
 		area = proofbound.AbsSumUpper(area, s.AreaUpper())
 	}
@@ -174,9 +208,9 @@ func derivedWideBound(b *Body, sources []*Body) *WideBound {
 	}
 	reach = proofbound.AbsSumUpper(proofbound.ProductUpper(reach, grown), 2*boxDiameter(lo, hi), 2*diam)
 	return &WideBound{
-		Reach: reach,
-		Area: proofbound.AbsSumUpper(b.Area.Value.Base(), 2*proofbound.ProductUpper(proofbound.ProductUpper(area, grown), grown),
-			proofbound.ProductUpper(float64(faces), 4*proofbound.ProductUpper(reach, reach))),
+		Reach: min(math.MaxFloat64, reach),
+		Area: min(math.MaxFloat64, proofbound.AbsSumUpper(b.Area.Value.Base(), 2*proofbound.ProductUpper(proofbound.ProductUpper(area, grown), grown),
+			proofbound.ProductUpper(float64(faces), 4*proofbound.ProductUpper(reach, reach)))),
 		Derived: true,
 	}
 }
