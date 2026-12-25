@@ -966,8 +966,17 @@ func slabAlong(pair [2]*cornerMesh, k int, axes [3]r3.Vec, s [2]r3.Vec, around, 
 	wide := proofbound.AbsSumUpper(around, delta)
 	slack := 8 * cornerSlack * (largestCoordinate(mid) + half + deep)
 	lowest, highest := math.Inf(1), math.Inf(-1)
+	lo := r3.Vec{X: min(s[0].X, s[1].X), Y: min(s[0].Y, s[1].Y), Z: min(s[0].Z, s[1].Z)}
+	hi := r3.Vec{X: max(s[0].X, s[1].X), Y: max(s[0].Y, s[1].Y), Z: max(s[0].Z, s[1].Z)}
+	var found []int
 	for side, x := range pair {
-		for _, f := range x.nearSegment(s, 3*deep) {
+		// Only a facet with a point in the largest box clipped to below counts, and its grown box then meets that box.
+		// The slab is deep and thin, so most facets within its depth of the segment lie outside it.
+		x.reach = max(x.reach, 3*deep)
+		most := proofbound.AbsSumUpper(max(wide, proofbound.AbsSumUpper(around, x.coarsest)), slack)
+		within := newSlabBox(mid, axes, [3]float64{half + most, most, proofbound.AbsSumUpper(deep, x.coarsest, slack)})
+		found = x.overlapsWithin(found[:0], growBox([2]r3.Vec{lo, hi}, 3*deep), within)
+		for _, f := range found {
 			if x.spend(rimCornerWork); x.err != nil {
 				return none
 			}

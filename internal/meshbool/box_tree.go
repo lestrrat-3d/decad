@@ -3,6 +3,7 @@ package meshbool
 import (
 	"cmp"
 	"context"
+	"math"
 	"sync"
 	"sync/atomic"
 
@@ -91,6 +92,57 @@ func (t BoxTree) appendOverlapsWork(dst []int, box [2]r3.Vec, charge func(int) e
 
 // appendOverlapsPaid is appendOverlapsWork for a caller that has charged the first paid nodes.
 func (t BoxTree) appendOverlapsPaid(dst []int, box [2]r3.Vec, paid int, charge func(int) error) ([]int, error) {
+	return t.appendWithinPaid(dst, box, nil, paid, charge)
+}
+
+// slabBox is a box askew to the axes: the points v with |axes[k]·(v-mid)| <= half[k] for each k. The axes need not be
+// square to one another, nor of length 1.
+type slabBox struct {
+	mid  r3.Vec
+	axes [3]r3.Vec
+	half [3]float64
+	// abs holds the axes' absolute values and far the largest of mid's, both for misses.
+	abs [3]r3.Vec
+	far float64
+}
+
+func newSlabBox(mid r3.Vec, axes [3]r3.Vec, half [3]float64) *slabBox {
+	s := &slabBox{mid: mid, axes: axes, half: half, far: largestCoordinate(mid)}
+	for k, u := range axes {
+		s.abs[k] = r3.Vec{X: math.Abs(u.X), Y: math.Abs(u.Y), Z: math.Abs(u.Z)}
+	}
+	return s
+}
+
+// misses reports that box and s share no point: along one of s's axes the two lie apart. It rounds toward false. It is
+// asked for every node a search visits, so it reads no sign bit through math.Abs, which a race build checks at each call.
+func (s *slabBox) misses(box *[2]r3.Vec) bool {
+	// The sums below round by far less than this times their terms.
+	const round = 0x1p-40
+	c := r3.Vec{X: (box[0].X+box[1].X)/2 - s.mid.X, Y: (box[0].Y+box[1].Y)/2 - s.mid.Y, Z: (box[0].Z+box[1].Z)/2 - s.mid.Z}
+	h := r3.Vec{X: (box[1].X - box[0].X) / 2, Y: (box[1].Y - box[0].Y) / 2, Z: (box[1].Z - box[0].Z) / 2}
+	// No coordinate of the box or of mid is larger than this.
+	size := 2*s.far + plainAbs(c.X) + plainAbs(c.Y) + plainAbs(c.Z) + h.X + h.Y + h.Z
+	for k := range s.axes {
+		u, a := &s.axes[k], &s.abs[k]
+		spread := h.X*a.X + h.Y*a.Y + h.Z*a.Z
+		if plainAbs(u.X*c.X+u.Y*c.Y+u.Z*c.Z) > (s.half[k]+spread+round*size*(a.X+a.Y+a.Z))*(1+round) {
+			return true
+		}
+	}
+	return false
+}
+
+// plainAbs is |x| by a comparison. A NaN stays one.
+func plainAbs(x float64) float64 {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
+// appendWithinPaid is appendOverlapsPaid that, where within is not nil, also leaves out the boxes that within misses.
+func (t BoxTree) appendWithinPaid(dst []int, box [2]r3.Vec, within *slabBox, paid int, charge func(int) error) ([]int, error) {
 	nodes := t.tree.nodes
 	from := len(dst)
 	if len(nodes) == 0 {
@@ -108,7 +160,7 @@ func (t BoxTree) appendOverlapsPaid(dst []int, box [2]r3.Vec, paid int, charge f
 		last := len(stack) - 1
 		node := &nodes[stack[last]]
 		stack = stack[:last]
-		if !BoxesOverlap(box, node.box) {
+		if !BoxesOverlap(box, node.box) || within != nil && within.misses(&node.box) {
 			continue
 		}
 		if node.leafStart < 0 {
@@ -117,8 +169,8 @@ func (t BoxTree) appendOverlapsPaid(dst []int, box [2]r3.Vec, paid int, charge f
 		}
 		start, end := node.leafStart, node.leafStart+node.leafCount
 		facets, boxes, hits := t.tree.facets[start:end], t.tree.slotBoxes[start:end], 0
-		for _, other := range boxes {
-			if BoxesOverlap(box, other) {
+		for k := range boxes {
+			if BoxesOverlap(box, boxes[k]) && (within == nil || !within.misses(&boxes[k])) {
 				hits++
 			}
 		}
@@ -128,8 +180,8 @@ func (t BoxTree) appendOverlapsPaid(dst []int, box [2]r3.Vec, paid int, charge f
 		if err := charge(hits); err != nil {
 			return dst[:from], err
 		}
-		for k, other := range boxes {
-			if BoxesOverlap(box, other) {
+		for k := range boxes {
+			if BoxesOverlap(box, boxes[k]) && (within == nil || !within.misses(&boxes[k])) {
 				dst = append(dst, facets[k])
 			}
 		}

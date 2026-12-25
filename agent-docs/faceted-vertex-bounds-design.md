@@ -525,6 +525,9 @@ For a Union, `coverBound` reads the window along one direction `n`, a facet norm
    of `K` in that tube and `highest` the highest held point of either operand. Facets are clipped to the tube grown by `δ`, the
    largest bound of any facet that comes within its own bound of the tube, so every true point in the tube has its held point
    among those read.
+   The read asks the facet tree for the tube alone (`slabBox`): a facet whose box, grown by its bound, lies apart from
+   the tube along one of the tube's three axes has no point in it and is left out, which changes no height read. The tube is
+   deep and thin, so most facets within `deep` of the edge are of that kind.
 2. So above `highest + δ` the tube holds no boundary of either operand, held or true, and below `lowest − δ` none of `K`'s.
    Each of the two parts is connected. One exact point test, farther than `δ` from every facet, answers for the whole part: the
    upper one lies outside both operands, the lower one inside `K`.

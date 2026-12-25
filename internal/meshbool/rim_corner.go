@@ -528,7 +528,10 @@ func (m *cornerMesh) twin(f, k int) (int, bool) {
 
 // overlaps appends to dst the facets whose boxes, grown by their own bound, meet box. After a refused charge it finds none,
 // builds nothing and visits nothing. In a pass that can be replayed the first charge also pays for as many nodes.
-func (m *cornerMesh) overlaps(dst []int, box [2]r3.Vec) []int {
+func (m *cornerMesh) overlaps(dst []int, box [2]r3.Vec) []int { return m.overlapsWithin(dst, box, nil) }
+
+// overlapsWithin is overlaps that leaves out the facets whose grown boxes within misses, where it is not nil.
+func (m *cornerMesh) overlapsWithin(dst []int, box [2]r3.Vec, within *slabBox) []int {
 	if m.plant(); m.err != nil {
 		return dst
 	}
@@ -537,7 +540,7 @@ func (m *cornerMesh) overlaps(dst []int, box [2]r3.Vec) []int {
 		paid = rimCornerWork
 	}
 	if m.spend(rimCornerWork); m.err == nil {
-		dst, m.err = m.tree.appendOverlapsPaid(dst, box, paid, m.charge)
+		dst, m.err = m.tree.appendWithinPaid(dst, box, within, paid, m.charge)
 	}
 	return dst
 }
