@@ -22,7 +22,7 @@ const maxSourcePrisms = 4096
 
 // SourcePrisms are the prisms an analytic Boolean result was built from
 // (agent-docs/prism-boolean-design.md Part G §3 "A1 from remembered sources"):
-// one slab of one undisplaced, hole-free region each, in one frame, and the
+// one slab of one undisplaced, hole-free region each, and the
 // Booleans that combine them. A joined body's own section is cut and rounded,
 // so a later Boolean arranges these instead. topo.Body.UnionSources holds it,
 // and it never changes once made. Its placement is the body's.
@@ -31,6 +31,8 @@ const maxSourcePrisms = 4096
 // result shares its operands' nodes, so each Boolean of a chain adds its own
 // node and its new prism alone, however many results stay alive.
 type SourcePrisms struct {
+	// frame is the frame a leaf's slab is recorded in, and for a Boolean the one
+	// it was built in. The leaves below keep their own; list states them in one.
 	frame r3.Frame
 	// prism is a leaf's slab, nil for a Boolean of left and right by mark.
 	prism       *stackedrecord.Slab
@@ -38,12 +40,13 @@ type SourcePrisms struct {
 	left, right *SourcePrisms
 	count       int  // leaves below, itself included
 	curved      bool // a leaf has a circular wall
+	turned      bool // a leaf is a ring of a turned solid
 }
 
-// combined is the Boolean of two nodes in one frame.
-func combined(left, right *SourcePrisms, mark int) *SourcePrisms {
-	return &SourcePrisms{frame: left.frame, mark: mark, left: left, right: right,
-		count: left.count + right.count, curved: left.curved || right.curved}
+// combined is the Boolean of two nodes, built in frame.
+func combined(frame r3.Frame, left, right *SourcePrisms, mark int) *SourcePrisms {
+	return &SourcePrisms{frame: frame, mark: mark, left: left, right: right,
+		count: left.count + right.count, curved: left.curved || right.curved, turned: left.turned || right.turned}
 }
 
 // sourceList is a SourcePrisms read out for one build.
@@ -55,29 +58,41 @@ type sourceList struct {
 	expr []int
 }
 
-// list reads the tree out, left operands first.
-func (s *SourcePrisms) list(budget *proofbound.WorkBudget) (sourceList, error) {
-	out := sourceList{prisms: make([]stackedrecord.Slab, 0, s.count), expr: make([]int, 0, 2*s.count-1)}
-	var walk func(n *SourcePrisms) error
-	walk = func(n *SourcePrisms) error {
+// list reads the tree out, left operands first, with every prism stated in frame
+// ref under xform. ok is false where one has no exact image there. The tree is
+// left as it is. Each node charges budget one step.
+func (s *SourcePrisms) list(budget *proofbound.WorkBudget, ref r3.Frame, xform r3.Transform) (out sourceList, ok bool, err error) {
+	changes := frameChanges{ref: ref, xform: xform}
+	out = sourceList{prisms: make([]stackedrecord.Slab, 0, s.count), expr: make([]int, 0, 2*s.count-1)}
+	var walk func(n *SourcePrisms) (bool, error)
+	walk = func(n *SourcePrisms) (bool, error) {
 		if err := budget.Step(); err != nil {
-			return err
+			return false, err
 		}
 		if n.prism != nil {
+			change, err := changes.from(budget, n.frame)
+			if err != nil || !change.ok {
+				return false, err
+			}
+			slab, ok, err := change.slab(budget, *n.prism)
+			if err != nil || !ok {
+				return false, err
+			}
 			out.expr = append(out.expr, len(out.prisms))
-			out.prisms = append(out.prisms, *n.prism)
-			return nil
+			out.prisms = append(out.prisms, slab)
+			return true, nil
 		}
-		if err := walk(n.left); err != nil {
-			return err
+		if ok, err := walk(n.left); err != nil || !ok {
+			return false, err
 		}
-		if err := walk(n.right); err != nil {
-			return err
+		if ok, err := walk(n.right); err != nil || !ok {
+			return false, err
 		}
 		out.expr = append(out.expr, n.mark)
-		return nil
+		return true, nil
 	}
-	return out, walk(s)
+	ok, err = walk(s)
+	return out, ok, err
 }
 
 const (
@@ -126,16 +141,14 @@ func (s sourceList) holds(in func(prism int) bool) bool {
 	return stack[0]
 }
 
-// sourceFrame is the frame the first operand that states one holds its source
-// prisms in. A turned solid states none: its cylinders are read in this frame.
-func sourceFrame(operands []*topo.Body) (r3.Frame, bool) {
-	for _, operand := range operands {
-		if src, ok := operand.UnionSources.(*SourcePrisms); ok {
-			return src.frame, true
-		}
-		if p, ok := operand.Payload.(prismrecord.Payload); ok {
-			return p.Frame, true
-		}
+// sourceFrame is the frame operand holds its source prisms in, if it states one.
+// A turned solid states none: its cylinders are read in the frame another gives.
+func sourceFrame(operand *topo.Body) (r3.Frame, bool) {
+	if src, ok := operand.UnionSources.(*SourcePrisms); ok {
+		return src.frame, true
+	}
+	if p, ok := operand.Payload.(prismrecord.Payload); ok {
+		return p.Frame, true
 	}
 	return r3.Frame{}, false
 }
@@ -153,19 +166,19 @@ func turnedSources(budget *proofbound.WorkBudget, rp revolveplan.Payload, ref r3
 			return nil, err
 		}
 		leaf := func(loop momentinput.LoopRecord) *SourcePrisms {
-			return &SourcePrisms{frame: ref, count: 1, curved: true, prism: &stackedrecord.Slab{
+			return &SourcePrisms{frame: ref, count: 1, curved: true, turned: true, prism: &stackedrecord.Slab{
 				Regions: []momentinput.Profile{{Outer: loop}}, Z0: cell.Z0, Z1: cell.Z1,
 			}}
 		}
 		ring := leaf(cell.Outer)
 		if cell.Bored {
-			ring = combined(ring, leaf(cell.Inner), exprCut)
+			ring = combined(ref, ring, leaf(cell.Inner), exprCut)
 		}
 		if all == nil {
 			all = ring
 			continue
 		}
-		all = combined(all, ring, exprUnion)
+		all = combined(ref, all, ring, exprUnion)
 	}
 	return all, nil
 }
@@ -216,30 +229,79 @@ func AnyCurvedJoin(operands []*topo.Body) bool {
 	return false
 }
 
-// gatherSources combines every operand's source prisms by mark, in operand
-// order, with their one placement. remembered reports whether any operand is a
-// joined body. A nil result means an operand has none, or stands elsewhere.
-func gatherSources(budget *proofbound.WorkBudget, operands []*topo.Body, mark int) (all *SourcePrisms, xform r3.Transform, remembered bool, err error) {
-	ref, ok := sourceFrame(operands)
-	if !ok {
-		return nil, r3.Transform{}, false, nil
+// gathered is the operands' source prisms under one Boolean.
+type gathered struct {
+	// all is the tree, built in frame all.frame. nil means an operand has no
+	// source prisms, or stands elsewhere.
+	all   *SourcePrisms
+	xform r3.Transform
+	// remembered reports whether any operand is a joined body.
+	remembered bool
+	// stated is all read out in its frame, when the gathering had to do that.
+	stated *sourceList
+}
+
+// list reads the gathered prisms out in the frame they are built in.
+func (g gathered) list(budget *proofbound.WorkBudget) (sourceList, bool, error) {
+	if g.stated != nil {
+		return *g.stated, true, nil
 	}
+	return g.all.list(budget, g.all.frame, g.xform)
+}
+
+// gatherSources combines every operand's source prisms by mark, in operand
+// order, with their one placement, in the first of sourceFrames that states
+// them all exactly. Without a turned solid among them they must share one frame
+// already.
+func gatherSources(budget *proofbound.WorkBudget, operands []*topo.Body, mark int) (gathered, error) {
+	frames, restate, err := sourceFrames(budget, operands)
+	if err != nil {
+		return gathered{}, err
+	}
+	for _, ref := range frames {
+		if out, err := gatherSourcesIn(budget, operands, mark, ref, restate); err != nil || out.all != nil {
+			return out, err
+		}
+	}
+	return gathered{}, nil
+}
+
+func gatherSourcesIn(budget *proofbound.WorkBudget, operands []*topo.Body, mark int, ref r3.Frame, restate bool) (gathered, error) {
+	var out gathered
+	elsewhere := false // an operand's prisms are stated in another frame than ref
 	for i, operand := range operands {
+		if err := budget.Step(); err != nil {
+			return gathered{}, err
+		}
 		src, joined, err := sourcePrismsOf(budget, operand, ref)
 		if err != nil || src == nil {
-			return nil, r3.Transform{}, false, err
+			return gathered{}, err
 		}
-		remembered = remembered || joined
+		out.remembered = out.remembered || joined
+		at := operand.Payload.Transform()
+		if i > 0 && (at != out.xform || out.all.count+src.count > maxSourcePrisms) {
+			return gathered{}, nil
+		}
+		if src.frame != ref {
+			if !restate {
+				return gathered{}, nil
+			}
+			elsewhere = true
+		}
 		if i == 0 {
-			all, xform = src, operand.Payload.Transform()
+			out.all, out.xform = src, at
 			continue
 		}
-		if src.frame != all.frame || operand.Payload.Transform() != xform || all.count+src.count > maxSourcePrisms {
-			return nil, r3.Transform{}, false, nil
-		}
-		all = combined(all, src, mark)
+		out.all = combined(ref, out.all, src, mark)
 	}
-	return all, xform, remembered, nil
+	if elsewhere {
+		list, ok, err := out.all.list(budget, ref, out.xform)
+		if err != nil || !ok {
+			return gathered{}, err
+		}
+		out.stated = &list
+	}
+	return out, nil
 }
 
 // RememberSources records on an analytic result of op the prisms it was built
@@ -264,12 +326,12 @@ func RememberSources(ctx context.Context, op meshbool.OperationKind, result *top
 		if own, _, err := sourcePrismsOf(budget, result, r3.Frame{}); err != nil || own != nil {
 			return err
 		}
-		all, xform, remembered, err := gatherSources(budget, operands, mark)
+		from, err := gatherSources(budget, operands, mark)
 		if err != nil {
 			return err
 		}
-		if all != nil && (remembered || op == meshbool.OpUnion) && result.Payload.Transform() == xform {
-			result.UnionSources = all
+		if from.all != nil && (from.remembered || op == meshbool.OpUnion) && result.Payload.Transform() == from.xform {
+			result.UnionSources = from.all
 		}
 		return nil
 	}()

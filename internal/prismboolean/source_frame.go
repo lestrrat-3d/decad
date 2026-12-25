@@ -1,0 +1,202 @@
+package prismboolean
+
+import (
+	"math/big"
+
+	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
+	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
+	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/r3"
+)
+
+// This file states source prisms drawn on different planes in one frame
+// (agent-docs/prism-boolean-design.md Part G §3 "Sources on different planes").
+// It moves nothing: a record whose image is not a float exactly has no
+// statement in the other frame.
+
+// frameChange is the exact map of a plane's records into a parallel plane whose
+// axes are the first one's up to order and sign. Its offset need not be a float:
+// only the image of each record must be one.
+type frameChange struct {
+	same bool
+	prismplacement.AxisMap
+}
+
+// frameInto is the change from frame from to frame ref, both under xform.
+// ok is false where the frames are not parallel or turned by another angle.
+func frameInto(ref, from r3.Frame, xform r3.Transform) (frameChange, bool) {
+	if ref == from {
+		return frameChange{same: true}, true
+	}
+	into, out := prismplacement.Operand{Frame: ref}, prismplacement.Operand{Frame: from}
+	into.Xform, out.Xform = xform, xform
+	m, ok := prismplacement.AxisMapOf(into, out)
+	return frameChange{AxisMap: m}, ok
+}
+
+// exactFloatSum is at plus each term, and whether the sum is a float exactly.
+func exactFloatSum(at *big.Rat, terms ...float64) (float64, bool) {
+	sum := new(big.Rat).Set(at)
+	for _, term := range terms {
+		r := proof.FloatRat(term)
+		if r == nil {
+			return 0, false
+		}
+		sum.Add(sum, r)
+	}
+	return sum.Float64()
+}
+
+// point is the image of p. One of its two terms on each axis is zero.
+func (c frameChange) point(p momentinput.Point2) (momentinput.Point2, bool) {
+	if c.same {
+		return p, true
+	}
+	u, okU := exactFloatSum(c.At[0], c.U.X*p.U, c.V.X*p.V)
+	v, okV := exactFloatSum(c.At[1], c.U.Y*p.U, c.V.Y*p.V)
+	return momentinput.Point2{U: u, V: v}, okU && okV
+}
+
+// loop is the image of a loop of whole lines, circles and arcs. Planes that
+// face opposite ways reverse a loop's walk, which only a circle's record does
+// not see, so any other loop there has no image. Each segment charges budget one
+// step.
+func (c frameChange) loop(budget *proofbound.WorkBudget, in momentinput.LoopRecord) (momentinput.LoopRecord, bool, error) {
+	if c.same {
+		return in, true, nil
+	}
+	out := momentinput.LoopRecord{Segments: make([]momentinput.CurveSegment, len(in.Segments))}
+	for i, segment := range in.Segments {
+		if err := budget.Step(); err != nil {
+			return out, false, err
+		}
+		var a, b, m bool
+		switch s := segment.(type) {
+		case momentinput.CircleSeg:
+			s.Center, m = c.point(s.Center)
+			a, b, out.Segments[i] = true, true, s
+		case momentinput.LineSeg:
+			s.Start, a = c.point(s.Start)
+			s.End, b = c.point(s.End)
+			m, out.Segments[i] = !c.Flip, s
+		case momentinput.ArcSeg:
+			s.Start, a = c.point(s.Start)
+			s.End, b = c.point(s.End)
+			s.Center, m = c.point(s.Center)
+			m, out.Segments[i] = m && !c.Flip, s
+		}
+		if !a || !b || !m {
+			return out, false, nil
+		}
+	}
+	return out, true, nil
+}
+
+// plainLevel reports whether a level denotes its held float and no other value.
+func plainLevel(held, delta float64, d prismplacement.LevelDenotation) bool {
+	exact, own := prismplacement.DenotedLevel(held, delta, d), proof.FloatRat(held)
+	return delta == 0 && exact != nil && own != nil && exact.Cmp(own) == 0
+}
+
+// slab is the image of a leaf's slab. A level that carries a displacement or
+// denotes another value than its float keeps both only where it does not move.
+func (c frameChange) slab(budget *proofbound.WorkBudget, in stackedrecord.Slab) (stackedrecord.Slab, bool, error) {
+	if c.same {
+		return in, true, nil
+	}
+	loop, ok, err := c.loop(budget, in.Regions[0].Outer)
+	if err != nil || !ok {
+		return in, false, err
+	}
+	in.Regions = []momentinput.Profile{{Outer: loop}}
+	if c.At[2].Sign() == 0 && !c.Flip {
+		return in, true, nil
+	}
+	if !plainLevel(in.Z0, in.Z0Delta, in.Z0Denoted) || !plainLevel(in.Z1, in.Z1Delta, in.Z1Denoted) {
+		return in, false, nil
+	}
+	in.Z0Denoted, in.Z1Denoted = prismplacement.LevelDenotation{}, prismplacement.LevelDenotation{}
+	low, high := in.Z0, in.Z1
+	if c.Flip {
+		low, high = -high, -low
+	}
+	var okLow, okHigh bool
+	in.Z0, okLow = exactFloatSum(c.At[2], low)
+	in.Z1, okHigh = exactFloatSum(c.At[2], high)
+	return in, okLow && okHigh, nil
+}
+
+// frameChanges holds the change into frame ref from every frame met so far.
+type frameChanges struct {
+	ref   r3.Frame
+	xform r3.Transform
+	known map[r3.Frame]statedChange
+}
+
+type statedChange struct {
+	frameChange
+	ok bool
+}
+
+// from is the change from frame own, worked out once for one step.
+func (c *frameChanges) from(budget *proofbound.WorkBudget, own r3.Frame) (statedChange, error) {
+	if own == c.ref {
+		return statedChange{same: true, ok: true}, nil
+	}
+	if have, ok := c.known[own]; ok {
+		return have, nil
+	}
+	if err := budget.Step(); err != nil {
+		return statedChange{}, err
+	}
+	var out statedChange
+	out.frameChange, out.ok = frameInto(c.ref, own, c.xform)
+	if c.known == nil {
+		c.known = map[r3.Frame]statedChange{}
+	}
+	c.known[own] = out
+	return out, nil
+}
+
+// sourceFrames lists the frames to try for the operands' source prisms, and
+// whether prisms held in another frame may be stated there. The first is that of
+// the first operand that states one. The second keeps its axes and has its origin
+// at the world's: a position given to a plane's own origin is a world coordinate,
+// so it is a float there and seldom one from another tool's origin.
+//
+// Only operands that hold a turned solid are stated anew. The mesh of a turned
+// solid chords every rim, so the exact build is the tighter one; a set of plain
+// prisms keeps the route it has. Each operand read charges budget one step. More
+// operands than maxSourcePrisms have no frame, since each states a prism.
+func sourceFrames(budget *proofbound.WorkBudget, operands []*topo.Body) (frames []r3.Frame, restate bool, err error) {
+	if len(operands) > maxSourcePrisms {
+		return nil, false, nil
+	}
+	for _, operand := range operands {
+		if err := budget.Step(); err != nil {
+			return nil, false, err
+		}
+		own, stated := sourceFrame(operand)
+		if stated && len(frames) == 0 {
+			frames = append(frames, own)
+		}
+		_, turned := operand.Payload.(revolveplan.Payload)
+		if src, ok := operand.UnionSources.(*SourcePrisms); ok {
+			turned = src.turned
+		}
+		restate = restate || turned
+	}
+	if len(frames) == 0 || !restate {
+		return frames, false, nil
+	}
+	first := frames[0]
+	world, err := r3.NewFrame(r3.Vec{}, first.U(), first.V())
+	if err == nil && world != first && world.U() == first.U() && world.V() == first.V() && world.N() == first.N() {
+		frames = append(frames, world)
+	}
+	return frames, true, nil
+}

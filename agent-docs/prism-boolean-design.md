@@ -2417,17 +2417,18 @@ was built from and the Booleans that combine them (`prismboolean.SourcePrisms`
 in `topo.Body.UnionSources`), and a later Boolean arranges those.
 
 - **What remembers.** `RememberSources` records sources on a prism, stacked
-  prism or BRep result when every operand has them, on one frame and placement:
-  an operand's own remembered prisms, or the operand itself when "A1 of many
-  prisms" admits it as a prism. A `Cut` or an `Intersect` records them only
-  when an operand remembers its own, so one of two plain prisms records none.
-  At most 4,096 prisms are kept. A mesh result has none, and neither does the
+  prism or BRep result when every operand has them, on one placement and in one
+  frame ("Sources on different planes"): an operand's own remembered prisms, or
+  the operand itself when "A1 of many prisms" admits it as a prism.
+  A `Cut` or an `Intersect` records them only when an operand remembers its own,
+  so one of two plain prisms records none. At most 4,096 prisms are kept. A mesh result has none, and neither does the
   result of any operation that is not a Boolean. A result that is an admitted
   prism itself, such as the union of nested cylinders, stands for itself.
 - **Memory.** Sources form a tree. A result holds one node for its Boolean and
   shares its operands' nodes, so `n` joins whose results all stay in the
-  document's history hold about `2n` nodes.
-- **Placement.** The prisms are in the payload's unplaced frame. A placed copy
+  document's history hold about `2n` nodes. A prism keeps the frame it was drawn
+  in, so a build in another frame copies no node.
+- **Placement.** The prisms are in unplaced frames under the payload's placement. A placed copy
   that carries the same record carries its sources, and two operands moved
   apart no longer share a placement and miss.
 - **Pair.** `RebuildStacked` runs after every other analytic pair route
@@ -2446,6 +2447,34 @@ A miss leaves the pair to the mesh path, whose result ends the chain of exact
 joins. The sources change no reading, so the body digest skips them. Role
 inheritance reads the operands as they stand (§11).
 
+##### Sources on different planes
+
+Two tools drawn on two planes state their prisms in two frames. The plane may be
+centred on the hole it draws, stand at another height, or face the other way.
+`gatherSources` states all of them in one frame (`source_frame.go`), without
+moving anything.
+
+- **Frames tried.** The first is the frame of the first operand that has one.
+  The second keeps its axes and puts its origin at the world's. A position given
+  to a plane's origin is a world coordinate, so it is a float there, and seldom
+  one measured from another tool's origin.
+- **Operands.** Records pass between frames only when an operand is a turned
+  solid or was built from one. A set of plain prisms must share one frame: far
+  from the origin its mesh result can state a tighter wall normal than a BRep.
+- **Map.** `prismplacement.AxisMapOf` solves one plane's axes and origin against
+  the other's in exact fractions. The axes must be a signed permutation, with the
+  sweeps parallel. The offset need not be a float.
+- **Records.** Every center, line end, arc end and level must have an image that
+  is a float exactly. A level that carries a displacement, or denotes another
+  value than its float, moves to no other height. Planes that face opposite ways
+  reverse a walk, so only whole circles pass between them.
+- **Kept edges.** `keptCorners` maps an operand's round-edge ends the same way.
+- **Reading.** The stored tree is not restated. `SourcePrisms.list` maps each
+  prism from its own frame as the build reads it.
+- **Work.** Each operand, tree node, segment, frame map and mapped edge end is one
+  budget step. A set of more than 4,096 operands misses before the search for a frame.
+- **Misses.** One record without an exact image sends the pair to the mesh path.
+
 ##### Turned solid as source prisms
 
 A full solid `Revolve` whose section has only edges along and across the axis
@@ -2461,8 +2490,8 @@ pair another route admits keeps that route's result.
   that cover the span. The boundary is one closed loop, so by parity the section
   fills the gap between the first and second of them by radius, the third and
   fourth, and so on. Each gap is one ring over that span.
-- **Frame.** The rings are stated in the frame of the first operand that has
-  one. `prismplacement.ComposeExact` must state the map between the two frames
+- **Frame.** The rings are stated in the frame the sources are gathered in
+  ("Sources on different planes"). `prismplacement.ComposeExact` must state the map between the two frames
   exactly, and the map must be a signed permutation of the axes that takes the
   revolve axis to the sweep direction, so a circle about the axis is the same
   set in both. The sweep turns a rim through `U×V` of the revolve frame's held
