@@ -207,6 +207,8 @@
 1	0.01	TestShellCupTessellateOutwardBox
 1	0.10	TestShellGivesEachDirectionItsOwnThickness
 1	4.30	TestShellOffsetRectangularBoss
+1	0.87	TestShellRoundBossesFromBelow
+1	0.09	TestShellRoundBossesRefused
 1	0.01	TestShellSenseDispatch
 1	0.01	TestSolidFromMeshFaceTagsAreExactPlanes
 1	0.30	TestSphereChainOracleRingSector
@@ -1018,8 +1020,6 @@
 4	0.10	TestFlushRecessUnionStatesATightBox
 4	1.00	TestPartTurnWithAHoleIsExact
 4	1.00	TestTurnOffTheQuartersKeepsItsMesh
-5	0.87	TestShellRoundBossesFromBelow
-5	0.09	TestShellRoundBossesRefused
 5	0.01	FuzzFillet
 5	0.01	TestArrangeRefusals
 5	0.01	TestAsymmetricChamferRevolveJunction
@@ -1958,6 +1958,7 @@
 8	0.20	TestSweepCompositePlacedMesh
 8	0.10	TestSweepCompositeStraightCircularHoleMesh
 8	0.60	TestSweepHelixFiniteLegSeparation
+8	5.00	TestSweepHelixMeshOfTwentyTurns
 8	0.01	TestSweepLineGatesLeaveDocumentUnchanged
 8	0.01	TestSweepPairCylinderDiskTrackRefusals
 8	0.01	TestSweepPairRollingTravel
