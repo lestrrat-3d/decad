@@ -106,8 +106,13 @@ The callers of a point location ask many points of one mesh, such as a
 lattice's. Its chains therefore look for their way through the prepared mesh's
 distance index with at most `maxPreparedEscapeScans` floating-point distances,
 after one lookup at the point that finds the directions to try. Only a chain
-that arrives is measured exactly, and every radius and overlap of it is then
-checked as above. Those exact distances are not part of the limit. They step straight away from the nearest triangle,
+that arrives is checked, and every overlap of it is compared exactly as above.
+Its `L_i` are first proven floating-point lower bounds (`triangleDistanceLower`):
+for any vector `n`, no point `q` of a triangle has `n·(q − q_i)` below the least
+value of its corners, so that value over `|n|`, less a rounding allowance, is a
+lower bound, and `n` runs to about the nearest point of the triangle. Where these
+bounds do not prove the chain, its exact distances decide. Neither lookup is part
+of the limit. The chains step straight away from the nearest triangle,
 along its edges, and along the axes of the body's own placement in place of the
 world's, so a turned body is left the way the straight one is. The likeliest
 directions come first (`escapeWalk.ordered`): one that leaves the box within two

@@ -130,8 +130,18 @@ func (b pathBall) meets(next pathBall) bool {
 		ballsOverlap(b.center, b.radius, next.center, next.radius)
 }
 
-// ballsOverlap reports whether |b − a| < ra + rb, compared exactly.
+// ballsOverlap reports whether |b − a| < ra + rb for positive radii. Rounded numbers answer only where the balls overlap
+// by more than their rounding: the squares carry less than 2⁻⁴⁹ of relative error, and reach of at least 2⁻⁹⁰⁰ exceeds
+// any underflow by far.
 func ballsOverlap(a r3.Vec, ra float64, b r3.Vec, rb float64) bool {
+	d, reach := b.Sub(a), ra+rb
+	if r2 := reach * reach; r2 >= 0x1p-900 && r2 <= math.MaxFloat64 && d.Dot(d) < r2*(1-0x1p-48) {
+		return true
+	}
+	return ballsOverlapExact(a, ra, b, rb)
+}
+
+func ballsOverlapExact(a r3.Vec, ra float64, b r3.Vec, rb float64) bool {
 	gap := subtract(exactVec(b), exactVec(a))
 	reach := new(big.Rat).Add(proof.FloatRat(ra), proof.FloatRat(rb))
 	return dot(gap, gap).Cmp(new(big.Rat).Mul(reach, reach)) < 0
@@ -161,8 +171,8 @@ func escapeOutside(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int,
 }
 
 // preparedWalk is a walk of a point location over a mesh with a clean distance index. It looks for a path with
-// floating-point distances, so a point it leaves undecided costs almost no exact arithmetic, and measures only the
-// path it found exactly.
+// floating-point distances, so a point it leaves undecided costs almost no exact arithmetic, and proves only the path it
+// found.
 type preparedWalk struct {
 	*escapeWalk
 	mesh  *PreparedMesh
@@ -186,25 +196,53 @@ func (m *PreparedMesh) walk(ctx context.Context, boundaryBound float64) (*prepar
 		})}, nil
 }
 
-// proves replaces the radii of path by exact lower bounds and reports whether the balls are connected to the one of
-// radius r0 at p. It stops at the first ball that is not.
-func (w *preparedWalk) proves(ctx context.Context, p r3.Vec, r0 float64, path []pathBall) (bool, error) {
+// proves replaces the radii of path by lower bounds of the clear radii and reports whether the balls are connected to
+// the one of radius r0 at p and the last radius is enough. It measures the path with proven floating-point bounds
+// first, and exactly where those do not reach.
+func (w *preparedWalk) proves(ctx context.Context, p r3.Vec, r0 float64, path []pathBall, enough func(float64) bool) (bool, error) {
+	exact := func(ctx context.Context, q r3.Vec) (float64, error) {
+		ds, err := w.index.distanceSquared(ctx, q, w.mesh.tris)
+		if err != nil {
+			return 0, err
+		}
+		return clearRadius(ds, w.bound), nil
+	}
+	rounded := func(ctx context.Context, q r3.Vec) (float64, error) {
+		d, err := w.index.distanceLower(ctx, q, w.mesh.verts, w.mesh.tris)
+		return proof.NextDown(d - w.bound), err
+	}
+	for _, radius := range []func(context.Context, r3.Vec) (float64, error){rounded, exact} {
+		ok, err := measured(ctx, p, r0, path, radius)
+		if err != nil || ok && enough(path[len(path)-1].radius) {
+			return ok && err == nil, err
+		}
+	}
+	return false, nil
+}
+
+// anyRadius is enough for a path that ends outside.
+func anyRadius(float64) bool { return true }
+
+// measured gives the balls of path the radii radius returns and reports whether they are connected to the one of radius
+// r0 at p. It stops at the first ball that is not.
+func measured(ctx context.Context, p r3.Vec, r0 float64, path []pathBall,
+	radius func(context.Context, r3.Vec) (float64, error)) (bool, error) {
 	at := pathBall{p, r0}
 	for i := range path {
 		if !proofbound.FiniteVec(path[i].center) {
 			return false, nil
 		}
-		ds, err := w.index.distanceSquared(ctx, path[i].center, w.mesh.tris)
+		r, err := radius(ctx, path[i].center)
 		if err != nil {
 			return false, err
 		}
-		path[i].radius = clearRadius(ds, w.bound)
+		path[i].radius = r
 		if !at.meets(path[i]) {
 			return false, nil
 		}
 		at = path[i]
 	}
-	return true, nil
+	return len(path) > 0, nil
 }
 
 // escapeOutside reports whether a free path proves p outside the held solid and the true one. distanceSquared is p's
@@ -224,7 +262,10 @@ func (m *PreparedMesh) escapeOutside(ctx context.Context, p r3.Vec, boundaryBoun
 	if err != nil || !found {
 		return false, err
 	}
-	return w.proves(ctx, p, r0, path)
+	if len(path) == 0 { // p lies beyond the box itself
+		return true, nil
+	}
+	return w.proves(ctx, p, r0, path, anyRadius)
 }
 
 // reachesDeep reports whether a free path leads from p, which the held mesh puts inside, to a ball whose volume alone
@@ -240,13 +281,12 @@ func (m *PreparedMesh) reachesDeep(ctx context.Context, p r3.Vec, boundaryBound,
 	if err != nil || len(path) == 0 {
 		return false, err
 	}
-	if ok, err := w.proves(ctx, p, r0, path); err != nil || !ok {
-		return false, err
-	}
-	// The last ball's volume 4πR³/3 exceeds 4R³.
-	ball := proof.FloatRat(path[len(path)-1].radius)
-	volume := new(big.Rat).Mul(new(big.Rat).Mul(ball, ball), ball)
-	return volume.Mul(volume, big.NewRat(4, 1)).Cmp(proof.FloatRat(symDiffBound)) > 0, nil
+	return w.proves(ctx, p, r0, path, func(r float64) bool {
+		// The last ball's volume 4πR³/3 exceeds 4R³.
+		ball := proof.FloatRat(r)
+		volume := new(big.Rat).Mul(new(big.Rat).Mul(ball, ball), ball)
+		return volume.Mul(volume, big.NewRat(4, 1)).Cmp(proof.FloatRat(symDiffBound)) > 0
+	})
 }
 
 // deep looks for the path of reachesDeep and returns its balls after the one at p, or none. The path runs along the
@@ -304,6 +344,57 @@ func (d *distanceIndex) roughNearest(ctx context.Context, p r3.Vec, verts []r3.V
 		return nil
 	})
 	return best, closest, err
+}
+
+// distanceLower is a proven lower bound on the distance from p to the triangles, in floating point: the least
+// triangleDistanceLower. A triangle visit skips lies at least as far away as the square root of upper, which is no less
+// than the bound found so far.
+func (d *distanceIndex) distanceLower(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int) (float64, error) {
+	least, upper := math.Inf(1), math.Inf(1)
+	err := d.visit(ctx, p, &upper, func(i int32) error {
+		t := tris[i]
+		if at := triangleDistanceLower(p, &[3]r3.Vec{verts[t[0]], verts[t[1]], verts[t[2]]}); at < least {
+			least, upper = at, proof.NextUp(at*at)
+		}
+		return nil
+	})
+	return least, err
+}
+
+// triangleDistanceLower is a proven lower bound on the distance from p to the closed triangle t, or zero where rounded
+// numbers prove none. For any vector n, no point q of t has n·(q − p) below the least n·(v − p) of the corners v, so
+// that least value over |n| is a lower bound. n runs from p to about the nearest point of t, which makes the bound
+// nearly the distance; a wrong n only lowers it. With u = 2⁻⁵³ and m the float sum of |n_i·(v_i − p_i)|, each float
+// product sum, fused or not, is within 5u·m of the exact one, and 2⁻¹⁰⁰⁰ covers any underflow. The factor 1 − 2⁻⁴⁸
+// covers the roundings of the subtraction, of n·n, its root and the quotient, under 6u together, as n·n is at least
+// 2⁻⁹⁰⁰ and finite and the quotient at least 2⁻¹⁰⁰⁰ (supportDistance).
+func triangleDistanceLower(p r3.Vec, t *[3]r3.Vec) float64 {
+	n := nearestOnTriangle(p, t).Sub(p)
+	n2 := n.Dot(n)
+	if !(n2 >= 0x1p-900 && n2 <= math.MaxFloat64) {
+		return 0
+	}
+	least := math.Inf(1)
+	for _, v := range t {
+		w := v.Sub(p)
+		m := math.Abs(n.X*w.X) + math.Abs(n.Y*w.Y) + math.Abs(n.Z*w.Z)
+		along := n.Dot(w) - (m*0x1p-48 + 0x1p-1000)
+		if !(along >= 0x1p-900) {
+			return 0
+		}
+		least = min(least, along)
+	}
+	return supportDistance(least, n2)
+}
+
+// supportDistance is least/√n2 rounded down, or zero where that is not at least 2⁻¹⁰⁰⁰ and finite: a quotient near the
+// smallest numbers rounds by more than the factor covers.
+func supportDistance(least, n2 float64) float64 {
+	d := least / math.Sqrt(n2)
+	if !(d >= 0x1p-1000 && d <= math.MaxFloat64) {
+		return 0
+	}
+	return d * (1 - 0x1p-48)
 }
 
 // awayFrom is the unit normal of triangle t on q's side, or zero for a triangle that has none.
