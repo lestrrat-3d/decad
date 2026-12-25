@@ -73,8 +73,13 @@ func (t BoxTree) AppendOverlaps(dst, stack []int, box [2]r3.Vec) ([]int, []int) 
 const overlapPoll = 64
 
 // appendOverlapsWork is AppendOverlaps that charges the nodes it visits, some at a time and before it visits them, and
-// the facets it finds before it returns them. It stops at the first refusal and then finds nothing.
+// the facets it finds before it appends them. It stops at the first refusal and then finds nothing.
 func (t BoxTree) appendOverlapsWork(dst []int, box [2]r3.Vec, charge func(int) error) ([]int, error) {
+	return t.appendOverlapsPaid(dst, box, 0, charge)
+}
+
+// appendOverlapsPaid is appendOverlapsWork for a caller that has charged the first paid nodes.
+func (t BoxTree) appendOverlapsPaid(dst []int, box [2]r3.Vec, paid int, charge func(int) error) ([]int, error) {
 	nodes := t.tree.nodes
 	from := len(dst)
 	if len(nodes) == 0 {
@@ -82,7 +87,7 @@ func (t BoxTree) appendOverlapsWork(dst []int, box [2]r3.Vec, charge func(int) e
 	}
 	var room [128]int
 	stack := append(room[:0], 0)
-	for left := 0; len(stack) > 0; left-- {
+	for left := paid; len(stack) > 0; left-- {
 		if left == 0 {
 			if err := charge(overlapPoll); err != nil {
 				return dst[:from], err
@@ -100,15 +105,23 @@ func (t BoxTree) appendOverlapsWork(dst []int, box [2]r3.Vec, charge func(int) e
 			continue
 		}
 		start, end := node.leafStart, node.leafStart+node.leafCount
-		facets := t.tree.facets[start:end]
-		for k, other := range t.tree.slotBoxes[start:end] {
+		facets, boxes, hits := t.tree.facets[start:end], t.tree.slotBoxes[start:end], 0
+		for _, other := range boxes {
+			if BoxesOverlap(box, other) {
+				hits++
+			}
+		}
+		if hits == 0 {
+			continue
+		}
+		if err := charge(hits); err != nil {
+			return dst[:from], err
+		}
+		for k, other := range boxes {
 			if BoxesOverlap(box, other) {
 				dst = append(dst, facets[k])
 			}
 		}
-	}
-	if err := charge(len(dst) - from); err != nil {
-		return dst[:from], err
 	}
 	return dst, nil
 }

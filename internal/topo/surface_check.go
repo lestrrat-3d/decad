@@ -99,6 +99,11 @@ func (c *HeldCheck) patchesOf(ctx context.Context, want []bool) ([]SurfacePatch,
 	return c.part(ctx, want)
 }
 
+// PartialSurface reports whether one of checks does not list all its edges (HeldCheck.Partial).
+func PartialSurface(checks []*HeldCheck) bool {
+	return slices.ContainsFunc(checks, func(c *HeldCheck) bool { return c.Partial })
+}
+
 // SurfaceEdges lists where the patches of checks lie, without reading them.
 func SurfaceEdges(checks []*HeldCheck) []SurfacePatch {
 	var out []SurfacePatch
@@ -158,6 +163,7 @@ func MovedSurfaces(checks []*HeldCheck, place func(r3.Vec) r3.Vec, stretch, roun
 			patches, err := c.patchesOf(ctx, want)
 			return move(patches), err
 		}, source)
+		out[i].Partial = c.Partial
 	}
 	return out
 }
