@@ -3683,10 +3683,11 @@ reflex corner keeps the mesh path, which admits it on the prism's own record.
   region ends at the contour. W5 and the through reach's scene prove that the
   region of each face the tool meets holds the tool's section, so the tool is
   clear of that face's bands on both sides of the face: inside the body for a
-  hole, and outside it for a boss beside another boss's rounded root. The band of any other face must have its box
-  strictly apart from the tube. A tool standing on a round boss meets the box of
-  the boss's wall, and "Tool inside a round wall" below takes it. The band's box is the outline between the face's level
-  and the side level, grown by the setback.
+  hole, and outside it for a boss beside another boss's rounded root. The band
+  of any other face must have its box strictly apart from the tube. A tool
+  standing on a round boss meets the box of the boss's wall, and "Tool inside a
+  round wall" below takes it. The band's box is the outline between the face's
+  level and the side level, grown by the setback.
 - **Record.** Every face keeps its index, so the bands, their patches' roles and
   the roles of all other faces stay. A planar face the tool opens takes the
   tool's section as its last hole, in its own frame. A straight wall is restated
@@ -3771,8 +3772,15 @@ takes keeps its record, its face order and its roles.
   circles, a section inside both or outside both is clear of it. So a hole
   through a boss with a rounded foot is clear of the foot. Any other band keeps
   the box test.
+- **Stepped stacks.** This pass also reads a stacked prism whose outer loop
+  changes from slab to slab, with one region in each slab: a plate with a boss.
+  Its face view is the one of a stack with one outer loop, a wall per loop
+  column and a planar face per exposed region, and it takes a tool along any
+  reference axis, its own sweep included. So the second boss joins a plate whose
+  first boss is drilled, and the result is a BRep record.
 - **Misses.** Whatever this pass does not build, by a miss or a refusal, takes
-  the mesh path. A turned part is read once a Boolean has made it a BRep record.
+  the mesh path. Every body it builds keeps the recipe of the mesh path's body
+  ("Operations that cannot read the record"). A turned part is read once a Boolean has made it a BRep record.
 
 ##### Pin across several faces
 

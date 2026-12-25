@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -188,10 +189,11 @@ func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 
 // classBFaceView is X's face view, or ok=false where X has none this
 // increment reads: a prism (not a surface result), a stacked prism whose
-// slabs keep one outer loop and one region, or a brep body. bands admits a
+// slabs keep one outer loop and one region, or a brep body. lift.bands admits a
 // brep body with blended loops (wholeLoopBands) and a prism with chamfered cap
-// loops (breprecord.OfCapBlend).
-func classBFaceView(ctx context.Context, payload topo.Payload, bands bool) (breprecord.Payload, bool, error) {
+// loops (breprecord.OfCapBlend). lift.byCircle admits a stack whose outer loop
+// changes from slab to slab, with one region in each: a plate with a boss.
+func classBFaceView(ctx context.Context, payload topo.Payload, lift lifts) (breprecord.Payload, bool, error) {
 	switch p := payload.(type) {
 	case prismrecord.Payload:
 		if p.SurfaceResult {
@@ -203,7 +205,7 @@ func classBFaceView(ctx context.Context, payload topo.Payload, bands bool) (brep
 		if p.IsGroup() {
 			return breprecord.Payload{}, false, nil
 		}
-		if len(p.OuterRuns()) != 1 {
+		if len(p.OuterRuns()) != 1 && (!lift.byCircle || !oneRegionEach(p)) {
 			return breprecord.Payload{}, false, nil
 		}
 		bp, err := breprecord.OfStacked(ctx, p)
@@ -220,12 +222,12 @@ func classBFaceView(ctx context.Context, payload topo.Payload, bands bool) (brep
 		// record is no face view of the body (agent-docs/modify-design.md Part G
 		// Table DG's DG4): the pair takes the mesh path, but for a Cut clear of
 		// every band (bandsClear).
-		if len(p.LoopBands) > 0 && (!bands || !wholeLoopBands(p)) || p.BossShell != nil || p.PocketShell != nil {
+		if len(p.LoopBands) > 0 && (!lift.bands || !wholeLoopBands(p)) || p.BossShell != nil || p.PocketShell != nil {
 			return breprecord.Payload{}, false, nil
 		}
 		return p, true, nil
 	case capblend.Payload:
-		if !bands {
+		if !lift.bands {
 			return breprecord.Payload{}, false, nil
 		}
 		bp, ok, err := breprecord.OfCapBlend(ctx, p)
@@ -238,6 +240,11 @@ func classBFaceView(ctx context.Context, payload topo.Payload, bands bool) (brep
 	default:
 		return breprecord.Payload{}, false, nil
 	}
+}
+
+// oneRegionEach reports whether every slab of sp has one region.
+func oneRegionEach(sp stackedrecord.Payload) bool {
+	return !slices.ContainsFunc(sp.Slabs, func(s stackedrecord.Slab) bool { return len(s.Regions) != 1 })
 }
 
 // flushOpAdmitted reports whether op over a flush pair builds the solid the
@@ -264,7 +271,7 @@ func AdmitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 // lifts names what admitPair takes beyond B1–B8. flush lets a tool cap lie in
 // target planes, and a tool wall in the plane of a face apart from the tool
 // (CoplanarFaces); the pair records both. bands is classBFaceView's, and
-// byCircle is ToolRecord.ByCircle.
+// byCircle is ToolRecord.ByCircle and classBFaceView's.
 type lifts struct{ flush, bands, byCircle bool }
 
 // admitPair is AdmitPair with the caller's lifts.
@@ -274,7 +281,7 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	if !okY || y.SurfaceResult {
 		return Pair{}, false, nil
 	}
-	x, ok, err := classBFaceView(ctx, xPayload, lift.bands)
+	x, ok, err := classBFaceView(ctx, xPayload, lift)
 	if err != nil || !ok {
 		return Pair{}, false, err
 	}
@@ -305,9 +312,11 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 		}
 	}
 	isBrep := false
-	switch xPayload.(type) {
+	switch p := xPayload.(type) {
 	case breprecord.Payload, capblend.Payload:
 		isBrep = true
+	case stackedrecord.Payload:
+		isBrep = len(p.OuterRuns()) != 1
 	}
 	cp := Pair{x: x, embeds: embeds, ref: ref}
 	cp.faces = make([]FaceRecord, len(x.Faces))
@@ -338,9 +347,10 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 		used[cp.axis[i]] = true
 	}
 	// B3 for a prism or a stacked X: the sweeps are perpendicular. A
-	// co-directional pair is class A's. A brep body, and a prism read as one for
-	// its chamfered cap loops, has no single sweep and takes Y along any
-	// reference axis.
+	// co-directional pair is class A's. A brep body, a prism read as one for its
+	// chamfered cap loops, and a stepped stack (classBFaceView admits one only
+	// with lift.byCircle) have no single sweep and take Y along any reference
+	// axis.
 	if !isBrep && cp.axis[2] == 2 {
 		return Pair{}, false, nil
 	}

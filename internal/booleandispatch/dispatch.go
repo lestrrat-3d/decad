@@ -124,7 +124,7 @@ func straightSweepRoutes(ctx context.Context, op meshbool.OperationKind, env top
 		func() (*topo.Body, bool, error) { return recordRoutes(ctx, op, env, a.Payload, b.Payload, hooks) },
 		func() (*topo.Body, bool, error) { return classBRoute(ctx, op, env, a.Payload, b.Payload, hooks) },
 		func() (*topo.Body, bool, error) { return ownPlaneRoute(ctx, op, env, a.Payload, b.Payload) },
-		func() (*topo.Body, bool, error) { return insideRoundWalls(ctx, op, env, a.Payload, b.Payload) },
+		func() (*topo.Body, bool, error) { return insideRoundWalls(ctx, op, env, a.Payload, b.Payload, hooks) },
 	} {
 		body, ok, err := route()
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -324,15 +324,16 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	if body, ok, err := ownPlaneRoute(ctx, op, env, a.Payload, b.Payload); ok || err != nil {
 		return body, ok, err
 	}
-	return insideRoundWalls(ctx, op, env, a.Payload, b.Payload)
+	return insideRoundWalls(ctx, op, env, a.Payload, b.Payload, hooks)
 }
 
 // insideRoundWalls is class B for a tool beside or inside round walls along its sweep (agent-docs/prism-boolean-design.md
 // Part G §3 "Tool inside a round wall"). It is the last exact route, so every pair another one takes keeps its result,
 // and whatever it does not build takes the mesh path. Only cancellation is an error. Any operation but a Cut or a Union
-// is a miss.
-func insideRoundWalls(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b topo.Payload) (*topo.Body, bool, error) {
-	if a == nil || b == nil || op != meshbool.OpCut && op != meshbool.OpUnion {
+// is a miss. Every record it builds has another result with Ordinary, so it sets Partial.
+func insideRoundWalls(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b topo.Payload,
+	hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || a == nil || b == nil || op != meshbool.OpCut && op != meshbool.OpUnion {
 		return nil, false, nil
 	}
 	payload, ok, err := classbgeom.InsideRoundWalls(ctx, op, a, b, a.Transform())
@@ -342,6 +343,9 @@ func insideRoundWalls(ctx context.Context, op meshbool.OperationKind, env topo.E
 	body, err := prismboolean.AnalyticBody(ctx, env, payload)
 	if err != nil {
 		return nil, false, ctx.Err()
+	}
+	if hooks.Partial != nil {
+		*hooks.Partial = true
 	}
 	return body, true, nil
 }
