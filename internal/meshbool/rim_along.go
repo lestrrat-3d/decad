@@ -312,7 +312,7 @@ func (r *AlongRead) Patches(ctx context.Context, own [2][]SurfacePatch, want []b
 			raised[k] = &cornerMesh{ctx: ctx, bm: &high, charge: charge, op: r.op}
 		}
 	}
-	patches, ok := creaseBounds(pair, raised, slices.Concat(own[0], own[1]), asks, maxCreaseWork)
+	patches, ok := creaseBounds(ctx, pair, raised, slices.Concat(own[0], own[1]), asks, maxCreaseWork)
 	if err := ctx.Err(); err != nil || !ok {
 		return nil, false, err
 	}
@@ -454,7 +454,7 @@ type creaseAsk struct {
 
 // creaseBounds is the creaseBound of each edge, or false where one has none. The edges do not depend on one another, so
 // workers share them. limit bounds the work each edge may take.
-func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []creaseAsk, limit int) ([]SurfacePatch, bool) {
+func creaseBounds(ctx context.Context, pair, raised [2]*cornerMesh, patches []SurfacePatch, found []creaseAsk, limit int) ([]SurfacePatch, bool) {
 	workers, reserved := orderedwork.ReserveWorkers(min(8, len(found)))
 	if reserved != 0 {
 		defer orderedwork.ReleaseWorkers(reserved)
@@ -470,7 +470,6 @@ func creaseBounds(pair, raised [2]*cornerMesh, patches []SurfacePatch, found []c
 	// Workers ask both operands' parity at once, so it is filled before them. One worker has it filled too: what a point
 	// test is charged depends on the index (holds), and must not depend on the number of workers. The fill is paid for
 	// above and stops with the caller.
-	ctx := pair[0].ctx
 	if workers > 1 {
 		var wg sync.WaitGroup
 		for _, m := range pair {
