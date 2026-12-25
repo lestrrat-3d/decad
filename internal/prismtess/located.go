@@ -23,7 +23,7 @@ func locatedError(budget *proofbound.WorkBudget, mesh *topo.Mesh, slivers, sagit
 	var cells []topo.ErrorCell
 	for li, idx := range loops {
 		if len(slivers[li]) != len(idx) {
-			return nil, nil
+			return nil, nil //nolint:nilnil // a loop whose slivers are not told apart locates nothing
 		}
 		for k, j := range idx {
 			if err := budget.Step(); err != nil {
@@ -43,7 +43,7 @@ func locatedError(budget *proofbound.WorkBudget, mesh *topo.Mesh, slivers, sagit
 		}
 	}
 	if len(cells) == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil // a prism with no circular chord has no error to locate
 	}
 	cells, err := topo.MergeCells(budget, cells)
 	if err != nil {

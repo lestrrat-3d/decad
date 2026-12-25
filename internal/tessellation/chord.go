@@ -245,21 +245,24 @@ func WalkSegmentArea(w survey2d.SegmentWalk, n int) float64 {
 }
 
 // walkUppers bounds the radius and the sweep a circular walk denotes from above.
-// The held radius carries RadiusBound. The two held angles are each a few
-// rounded operations on a turn, and Length, where the walk states it, is within
-// LengthBound of the denoted radius times the denoted sweep. ok is false for a
-// walk or a count that states no bound.
+// The held radius carries RadiusBound. Length, where the walk states it, is
+// within LengthBound of the denoted radius times the denoted sweep. That bounds
+// the sweep alone, also where both held angles round to one value; without it,
+// the held angles carry an allowance for the few rounded operations on a turn
+// that gave them. ok is false for a walk or a count that states no bound.
 func walkUppers(w survey2d.SegmentWalk, n int) (float64, float64, bool) {
 	if n <= 0 || proofbound.IsNonFinite(w.Radius) || proofbound.IsNonFinite(w.Th0) || proofbound.IsNonFinite(w.Th1) {
 		return 0, 0, false
 	}
-	if w.Radius <= 0 || w.Th0 == w.Th1 {
+	if w.Radius <= 0 {
 		return 0, 0, true
 	}
 	radius := proofbound.AbsSumUpper(w.Radius, w.RadiusBound)
 	sweep := proofbound.AbsSumUpper(w.Th1-w.Th0, proofbound.ProductUpper(0x1p-48, proofbound.AbsSumUpper(w.Th0, w.Th1)))
-	if lower := math.Nextafter(w.Radius-w.RadiusBound, 0); w.Length > 0 && lower > 0 {
+	if lower := math.Nextafter(w.Radius-w.RadiusBound, 0); (w.Length > 0 || w.LengthBound > 0) && lower > 0 {
 		sweep = max(sweep, proofbound.DivUpper(proofbound.AbsSumUpper(w.Length, w.LengthBound), lower))
+	} else {
+		sweep = proofbound.AbsSumUpper(sweep, 0x1p-45)
 	}
 	return radius, sweep, !proofbound.IsNonFinite(radius) && !proofbound.IsNonFinite(sweep)
 }

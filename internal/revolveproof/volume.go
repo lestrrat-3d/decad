@@ -54,21 +54,28 @@ func MeridianMoment(walks WalkLoops, counts [][]int, sweep float64, full bool) f
 
 // FreeformMeridianMoment charges each fitted-spline cell's bowed meridian
 // tube separately before multiplying by the outward bound on the sweep angle.
-func FreeformMeridianMoment(chains [][]*freeform.FreeformChain, walks WalkLoops, sweep float64, full bool) float64 {
+// Each chain and each cell charges budget one step.
+func FreeformMeridianMoment(budget *proofbound.WorkBudget, chains [][]*freeform.FreeformChain, walks WalkLoops, sweep float64, full bool) (float64, error) {
 	total := 0.0
 	for li, loop := range chains {
 		for k, chain := range loop {
+			if err := budget.Step(); err != nil {
+				return 0, err
+			}
 			if chain == nil {
 				continue
 			}
 			rho := proofbound.AbsSumUpper(walks.Walks(li)[k].AxisRadiusUpper, chain.Sagitta)
 			for _, arc := range chain.CellArcUpper {
+				if err := budget.Step(); err != nil {
+					return 0, err
+				}
 				area := proofbound.SectionDisplacementArea(chain.Sagitta, 1, arc)
 				total = proofbound.AbsSumUpper(total, proofbound.ProductUpper(area, rho))
 			}
 		}
 	}
-	return proofbound.ProductUpper(SweepUpper(sweep, full), total)
+	return proofbound.ProductUpper(SweepUpper(sweep, full), total), nil
 }
 
 // SweepUpper is an upward-rounded bound on the swept angle Mmeridian

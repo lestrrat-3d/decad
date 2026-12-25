@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/revolveshell"
@@ -115,6 +116,10 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 	}
 	node, err := facetedrecord.Build(ectx, envOf(documentNode(d), d.producerID(ectx)), fp)
 	if err != nil {
+		return nil, err
+	}
+	// The result is the same solid under the same mesh, so the source's own volume and centroid hold for it.
+	if err := heldmass.Tighter(node, heldmass.Of(bodyNode(source))); err != nil {
 		return nil, err
 	}
 	return commitModifyResult(ctx, OperationRefine, source, bodyHandle(node))

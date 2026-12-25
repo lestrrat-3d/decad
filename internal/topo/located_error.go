@@ -98,7 +98,8 @@ func (e *LocatedError) Moved(verts []r3.Vec, tris [][3]int, total, swept float64
 // section is the same along the whole of its length. The sliver lies within by
 // of the quadrilateral with corners b0 and b1 at one end and t0 and t1 at the
 // other. Each of slices equal lengths holds an equal share, and its cell is the
-// box of that length's corners, grown by by and by the interpolation's rounding.
+// box of that length's corners, grown by the sum of by and the interpolation's
+// rounding.
 // Each cell charges budget one step.
 func AppendSliver(budget *proofbound.WorkBudget, cells []ErrorCell, b0, b1, t0, t1 r3.Vec, by, volume float64, slices int) ([]ErrorCell, error) {
 	wide := 0.0
@@ -170,7 +171,7 @@ func (e *LocatedError) Within(budget *proofbound.WorkBudget, boxes ...Box) (floa
 func (e *LocatedError) Image(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, total float64,
 	point func(r3.Vec) r3.Vec, miss func(Box) float64, factor float64, least *big.Rat) (*LocatedError, error) {
 	if e == nil || proofbound.IsNonFinite(total) {
-		return nil, nil
+		return nil, nil //nolint:nilnil // an error with no place has an image with none
 	}
 	cells := make([]ErrorCell, len(e.Cells))
 	for i, c := range e.Cells {

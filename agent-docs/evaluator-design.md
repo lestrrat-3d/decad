@@ -2108,7 +2108,8 @@ then costs the chording of the hole, and not that of every other round face.
   change from one body to the next would show the difference.
 - **Later steps.** The result keeps both operands' cells, so the next cut reads
   its own region too. A placement and a uniform scale carry the source's volume
-  and centroid through the exact map.
+  and centroid through the exact map. `Refine` keeps the same solid and mesh, so
+  its result takes the source's reading as it is.
 
 ### 9.1 A `Cut` that lost a point of its true boundary
 

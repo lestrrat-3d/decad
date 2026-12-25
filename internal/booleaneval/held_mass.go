@@ -110,10 +110,10 @@ func (p locatedPair) mass(ctx context.Context, op meshbool.OperationKind, a, b *
 		add(b, mb)
 	case meshbool.OpIntersect:
 	default:
-		return nil, nil
+		return nil, nil //nolint:nilnil // no other operation reads its operands' mass
 	}
 	if !(bound < held) {
-		return nil, nil
+		return nil, nil //nolint:nilnil // the result's own mesh reads at least as tightly
 	}
 	r, ok, err := heldmass.Boolean(ctx, sources, result, p.near, round, p.box.Grown(moved))
 	if err != nil || !ok {

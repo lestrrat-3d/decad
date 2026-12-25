@@ -31,15 +31,19 @@ type errorCell struct {
 // intervals. A share lies within the two sagittas of the held quad, whose
 // corners sit within the coordinate stages of the ideal ones. The other stages'
 // error may lie anywhere. area bounds the mesh's area over both coordinate
-// stages.
-func locate(budget *proofbound.WorkBudget, m *topo.Mesh, p *revolvePlan, chords []errorCell, area, deltaC, deltaR float64) error {
+// stages, and freeform is the free-form meridian's term of the volume error.
+// Each chord charges budget one step.
+func locate(budget *proofbound.WorkBudget, m *topo.Mesh, p *revolvePlan, chords []errorCell, area, freeform, deltaC, deltaR float64) error {
 	coord := proofbound.AbsSumUpper(deltaC, deltaR)
-	rest := proofbound.AbsSumUpper(revolveFreeformMeridianMoment(p),
+	rest := proofbound.AbsSumUpper(freeform,
 		proofbound.SweptVolumeAllow(deltaC, area), proofbound.SweptVolumeAllow(deltaR, area),
 		revolveaxis.SectionVolumeAllow(p.rp.SectionDelta, p.Sweep, p.rp.Sweep().Bound, p.section))
 	sweep := revolveproof.SweepUpper(p.Sweep, p.rp.Full)
 	var cells []topo.ErrorCell
 	for _, c := range chords {
+		if err := budget.Step(); err != nil {
+			return err
+		}
 		w := p.resolved[c.loop].Walks[c.lo.Walk]
 		count := p.Meridian[c.loop][c.lo.Walk]
 		rho := proofbound.AbsSumUpper(math.Max(c.lo.Rho, c.hi.Rho), c.lo.Sag, coord)

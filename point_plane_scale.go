@@ -110,7 +110,7 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 		if err != nil {
 			return nil, err
 		}
-		return scaled, heldmass.ScaledFrom(&scaled.n, ownNode(shape), anchor, s)
+		return scaled, heldmass.ScaledFrom(ownNode(scaled), ownNode(shape), anchor, s)
 	})
 	if err != nil {
 		return nil, err

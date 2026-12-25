@@ -41,13 +41,10 @@ import (
 //     integral (below) leaves a factor that depends on dφ ALONE. It is
 //     therefore proven once per mesh rather than once per cell.
 
-func revolveFreeformMeridianMoment(p *revolvePlan) float64 {
-	return revolveproof.FreeformMeridianMoment(p.Freeform, revolveWalkView(p.resolved), p.Sweep, p.rp.Full)
-}
-
 // revolveSymDiff reads the occupied-volume difference bound. area bounds the
-// mesh's area with every vertex moved by deltaC + deltaR.
-func revolveSymDiff(area float64, p *revolvePlan, angular *big.Rat, deltaC, deltaR float64) (float64, error) {
+// mesh's area with every vertex moved by deltaC + deltaR, and freeform is the
+// free-form meridian's term.
+func revolveSymDiff(area, freeform float64, p *revolvePlan, angular *big.Rat, deltaC, deltaR float64) (float64, error) {
 	return revolveproof.SymDiff(area, revolveWalkView(p.resolved),
-		p.Meridian, p.Sweep, p.rp.Full, revolveFreeformMeridianMoment(p), angular, deltaC, deltaR)
+		p.Meridian, p.Sweep, p.rp.Full, freeform, angular, deltaC, deltaR)
 }
