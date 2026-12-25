@@ -366,10 +366,35 @@ func shortEdgeHosts(ctx context.Context, step func() error, m RoundedMesh) ([]in
 // where an edge is short at steps float steps of its corner's largest
 // coordinate. short reports whether a corner takes a position other than its own.
 func roundedHosts(ctx context.Context, verts []r3.Vec, tris [][3]int, steps float64) (hosts []int, short bool, err error) {
+	return movingHosts(ctx, verts, tris, roundedAllow(verts, steps))
+}
+
+// needleHosts is roundedHosts at weldUlps steps, and at needleWeldUlps steps for
+// the corners beside a needle (needleCorners). short is false where the mesh has
+// no such corner.
+func needleHosts(ctx context.Context, verts []r3.Vec, tris [][3]int) (hosts []int, short bool, err error) {
+	corners, err := needleCorners(ctx, verts, tris)
+	if err != nil || len(corners) == 0 {
+		return nil, false, err
+	}
+	allow := roundedAllow(verts, weldUlps)
+	for v := range corners {
+		allow[v] = 2 * needleWeldUlps * proofbound.UlpOf(largestCoord(verts[v]))
+	}
+	return movingHosts(ctx, verts, tris, allow)
+}
+
+// roundedAllow is a RoundedMesh.Allow that makes an edge short at steps float
+// steps of its corner's largest coordinate.
+func roundedAllow(verts []r3.Vec, steps float64) []float64 {
 	allow := make([]float64, len(verts))
 	for i, v := range verts {
-		allow[i] = 2 * steps * proofbound.UlpOf(max(math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z)))
+		allow[i] = 2 * steps * proofbound.UlpOf(largestCoord(v))
 	}
+	return allow
+}
+
+func movingHosts(ctx context.Context, verts []r3.Vec, tris [][3]int, allow []float64) (hosts []int, short bool, err error) {
 	hosts, _, err = shortEdgeHosts(ctx, uncharged, RoundedMesh{Verts: verts, Tris: tris, Allow: allow})
 	if err != nil {
 		return nil, false, err
@@ -380,6 +405,66 @@ func roundedHosts(ctx context.Context, verts []r3.Vec, tris [][3]int, steps floa
 		}
 	}
 	return nil, false, nil
+}
+
+// needleCorners returns the corners of each edge longer than weldUlps float steps
+// and no longer than needleWeldUlps of a facet whose height is at most
+// needleThinUlps steps. Two chords that cross at a small angle can put their
+// crossing that far from the corner both pass within a step of. The facet between
+// the two is thinner than the held floats can state, so the rounding may turn it
+// over. A corner the plain weld joins to such a corner is returned with it: left
+// behind, it would keep the thin facet.
+func needleCorners(ctx context.Context, verts []r3.Vec, tris [][3]int) (map[int]struct{}, error) {
+	corners := map[int]struct{}{}
+	near := func(a, b int, steps float64) bool {
+		limit := steps * proofbound.UlpOf(max(largestCoord(verts[a]), largestCoord(verts[b])))
+		d := verts[b].Sub(verts[a])
+		// The per-coordinate test skips the length of almost every edge.
+		return math.Abs(d.X) <= limit && math.Abs(d.Y) <= limit && math.Abs(d.Z) <= limit && d.Len() <= limit
+	}
+	for t, tri := range tris {
+		if t%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		for k, a := range tri {
+			b, c := tri[(k+1)%3], tri[(k+2)%3]
+			if !near(a, b, needleWeldUlps) || near(a, b, weldUlps) {
+				continue
+			}
+			u, w := verts[b].Sub(verts[a]), verts[c].Sub(verts[a])
+			step := proofbound.UlpOf(max(largestCoord(verts[a]), largestCoord(verts[b]), largestCoord(verts[c])))
+			if u.Cross(w).Len() > needleThinUlps*step*max(u.Len(), w.Len()) {
+				continue
+			}
+			corners[a], corners[b] = struct{}{}, struct{}{}
+		}
+	}
+	if len(corners) == 0 {
+		return corners, nil
+	}
+	for t, tri := range tris {
+		if t%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		for k, a := range tri {
+			b := tri[(k+1)%3]
+			_, first := corners[a]
+			_, second := corners[b]
+			if first != second && near(a, b, weldUlps) {
+				corners[a], corners[b] = struct{}{}, struct{}{}
+			}
+		}
+	}
+	return corners, nil
+}
+
+// largestCoord is v's largest coordinate by size.
+func largestCoord(v r3.Vec) float64 {
+	return max(math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z))
 }
 
 // rebuildWelded welds m's vertices by the float position each takes, which is
@@ -536,6 +621,14 @@ const flatUlps = 2
 // weldUlps is how many float steps of its corner's largest coordinate an edge
 // of the stitched mesh may be long and still be welded away.
 const weldUlps = 8
+
+const (
+	// needleWeldUlps is weldUlps for an edge of a facet no thicker than
+	// needleThinUlps steps. Rim chords cross at angles down to about a thousandth,
+	// where one step sideways moves the crossing a thousand steps along.
+	needleWeldUlps = 1024
+	needleThinUlps = 4
+)
 
 // collapsed reports whether the distinct held corners of tri lie on one line,
 // or, when near is set, within flatUlps float steps of one.

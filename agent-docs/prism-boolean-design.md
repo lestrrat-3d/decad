@@ -229,6 +229,24 @@ edge blend builds), a scene over the arrangement cap, and any `ErrUnsupported`
 the match raises. A tool also moved across the sweep is outside the arm for the
 same reason: its re-expression charges the hole.
 
+**Tool on its own plane.** A `Cut` of a prism or a stacked prism by a hole-free
+prism of whole lines and arcs or one whole circle, drawn on a parallel plane with
+another origin, other axes or the opposite normal, still takes the exact routes
+(`prismboolean.OwnPlaneCut`). It states the tool in the target's frame by the map
+of Part G §3 "Sources on different planes", so every center, corner and level must
+be a float exactly there. The through and blind routes then read it as a tool drawn
+in that frame. Each segment is one budget step.
+
+- **Order.** It runs last, so a pair another route admits keeps that route's result.
+- **Result.** It must carry no section displacement. A tool that crosses or touches a
+  wall charges the section and misses, and `Fillet` and `Chamfer` keep the mesh
+  result they need there.
+- **Misses.** Another tool section, a displaced operand, a center or corner without
+  an exact image and every refusal of those routes keep the mesh path.
+- **Later steps.** The part is the one a single plane gives. A later mesh Boolean or
+  scale meshes it anew at its own chord, so the area bound follows that chord. The
+  rim edges of its holes are concave under `Edge.IsConvex`.
+
 G5 obtains `s` by dividing the largest-magnitude nonzero component of G3's
 exact composed-origin difference by the corresponding component of its exact
 transformed axis vector `R·N` (`N` when the common transform basis is the
@@ -1814,15 +1832,19 @@ areas, residuals), never merely "it ran" — CLAUDE.md's own rule.
   step with a bound below 1e-9 mm³, a `sectionDelta` of exactly `0.0` and
   `Fillet` still available on the third result. The same tools on
   `CreateOffsetPlane(XY, 0)` and on XY itself give the same three volumes.
-- The shared-axis arm's exclusions each take the mesh path: a tool whose
-  offset plane is `CreatePlaneFromFrame` with an in-plane origin component;
+- The shared-axis arm's exclusions each take the mesh path: a square tool whose
+  offset plane is `CreatePlaneFromFrame` with an in-plane origin component that
+  leaves its corners no exact image;
   a tool sketched on an offset of a tilted base plane (the test asserts the
   two frames' `U` differ in the stored bits, so the fixture cannot silently
   stop being the one under test); a tool moved along the normal and sideways
-  through `Transform`; and a tool sketched on a plane above the
-  target whose `V` is flipped, so its normal opposes the target's. Each
+  through `Transform`; and a square tool sketched on a plane above the
+  target whose `V` is flipped, so its normal opposes the target's, with such an
+  origin. Each
   asserts a `Faceted` face on the result, or the mesh path's own refusal
-  where that path refuses the pair.
+  where that path refuses the pair. A round or square tool with exact images on
+  either of those two planes takes §3.1's "Tool on its own plane", and its volume
+  is exact.
 - A tool sketched on `CreateOffsetPlane(XY, 32)` above the 16 mm plate and
   extruded `Against` 48 mm (the same z −16..32 solid) is admitted by the
   shared-axis arm: the result has no `Faceted` face, its volume is within
@@ -2467,7 +2489,8 @@ moving anything.
 - **Records.** Every center, line end, arc end and level must have an image that
   is a float exactly. A level that carries a displacement, or denotes another
   value than its float, moves to no other height. Planes that face opposite ways
-  reverse a walk, so only whole circles pass between them.
+  turn a walk around, so the image of a loop lists its segments from last to first
+  and swaps the ends of each. An arc still runs counter-clockwise then.
 - **Kept edges.** `keptCorners` maps an operand's round-edge ends the same way.
 - **Reading.** The stored tree is not restated. `SourcePrisms.list` maps each
   prism from its own frame as the build reads it.

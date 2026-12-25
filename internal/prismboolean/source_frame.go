@@ -62,9 +62,10 @@ func (c frameChange) point(p momentinput.Point2) (momentinput.Point2, bool) {
 }
 
 // loop is the image of a loop of whole lines, circles and arcs. Planes that
-// face opposite ways reverse a loop's walk, which only a circle's record does
-// not see, so any other loop there has no image. Each segment charges budget one
-// step.
+// face opposite ways turn a loop's walk around, so there the image lists the
+// segments from last to first and swaps the ends of each. An arc still runs
+// counter-clockwise from its start to its end then, and a circle's record does
+// not see the change. Each segment charges budget one step.
 func (c frameChange) loop(budget *proofbound.WorkBudget, in momentinput.LoopRecord) (momentinput.LoopRecord, bool, error) {
 	if c.same {
 		return in, true, nil
@@ -74,20 +75,30 @@ func (c frameChange) loop(budget *proofbound.WorkBudget, in momentinput.LoopReco
 		if err := budget.Step(); err != nil {
 			return out, false, err
 		}
+		at := i
+		if c.Flip {
+			at = len(in.Segments) - 1 - i
+		}
 		var a, b, m bool
 		switch s := segment.(type) {
 		case momentinput.CircleSeg:
 			s.Center, m = c.point(s.Center)
-			a, b, out.Segments[i] = true, true, s
+			a, b, out.Segments[at] = true, true, s
 		case momentinput.LineSeg:
 			s.Start, a = c.point(s.Start)
 			s.End, b = c.point(s.End)
-			m, out.Segments[i] = !c.Flip, s
+			if c.Flip {
+				s.Start, s.End = s.End, s.Start
+			}
+			m, out.Segments[at] = true, s
 		case momentinput.ArcSeg:
 			s.Start, a = c.point(s.Start)
 			s.End, b = c.point(s.End)
 			s.Center, m = c.point(s.Center)
-			m, out.Segments[i] = m && !c.Flip, s
+			if c.Flip {
+				s.Start, s.End = s.End, s.Start
+			}
+			out.Segments[at] = s
 		}
 		if !a || !b || !m {
 			return out, false, nil

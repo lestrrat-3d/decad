@@ -9,43 +9,29 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
-// stackedScaleSource converts only exact line-section stacks. The stack's
-// own tessellator proves the recorded sections and their occupied volume;
-// the additional facet audit proves the held mesh is embedded before its
-// positive similarity reuses that mesh.
+// stackedScaleSource takes a solid stack. Its own tessellator proves the
+// recorded sections and their occupied volume. A line-only stack with no
+// displacement is held at one coarse chord, with its facets audited for contact
+// here. Any other is held like a BRep with round walls (roundScaleSource).
 func stackedScaleSource(ctx context.Context, b *Body, source stackedPrismPayload) (facetedPayload, error) {
-	if b.Kind() != BodySolid || !b.IsSolid() || !source.Xform.IsValid() ||
-		source.SectionDelta != 0 || len(source.Slabs) == 0 {
-		return facetedPayload{}, fmt.Errorf("%w: scale needs an exact line-section solid stack", ErrUnsupported)
+	if b.Kind() != BodySolid || !b.IsSolid() || !source.Xform.IsValid() || len(source.Slabs) == 0 {
+		return facetedPayload{}, fmt.Errorf("%w: scale needs a solid stack", ErrUnsupported)
 	}
-	for _, slab := range source.Slabs {
-		if slab.Z0Delta != 0 || slab.Z1Delta != 0 {
-			return facetedPayload{}, fmt.Errorf("%w: a stack level carries displacement", ErrUnsupported)
-		}
-		for _, region := range slab.Regions {
-			if !region.AllLines() {
-				return facetedPayload{}, fmt.Errorf("%w: a stack section is not line-only", ErrUnsupported)
-			}
-		}
+	budget := proofbound.NewWorkBudget(ctx)
+	straight, err := source.StraightAndExact(budget)
+	if err != nil {
+		return facetedPayload{}, err
 	}
-	for _, boundary := range source.Interfaces {
-		for _, exposed := range append(append([]profileRecord(nil), boundary.LowerExposed...), boundary.UpperExposed...) {
-			if !exposed.AllLines() {
-				return facetedPayload{}, fmt.Errorf("%w: a stack interface is not line-only", ErrUnsupported)
-			}
-		}
+	if straight {
+		return certifiedLineStackScaleSource(ctx, b)
 	}
-	return certifiedLineStackScaleSource(ctx, b)
+	return roundScaleSource(ctx, b, budget)
 }
 
 // brepScaleSource takes a solid BRep that breprecord.Payload.ScaleSource
 // admits. A line-only stack with no displacement is held at one coarse chord.
-// Any other, with a round wall or a displaced corner, is held at
-// brepScaleChord: its VerifyAll mesh charges the displacement and the chords in
-// each face bound. That source carries no contact audit, so
-// facetedrecord.ScaleImage leaves the crossing audit of its held mesh to Verify.
-// A transformed source is accepted through its own certified mesh, which
-// already includes placement error.
+// Any other takes roundScaleSource. A transformed source is accepted through its
+// own certified mesh, which already includes placement error.
 func brepScaleSource(ctx context.Context, b *Body, source brepPayload) (facetedPayload, error) {
 	if b.Kind() != BodySolid || !b.IsSolid() {
 		return facetedPayload{}, fmt.Errorf("%w: scale needs a solid BRep", ErrUnsupported)
@@ -58,6 +44,14 @@ func brepScaleSource(ctx context.Context, b *Body, source brepPayload) (facetedP
 	if straight {
 		return certifiedLineStackScaleSource(ctx, b)
 	}
+	return roundScaleSource(ctx, b, budget)
+}
+
+// roundScaleSource holds a BRep or a stack with a round wall or a displacement
+// at brepScaleChord: its VerifyAll mesh charges the displacement and the chords
+// in each face bound. That source carries no contact audit, so
+// facetedrecord.ScaleImage leaves the crossing audit of its held mesh to Verify.
+func roundScaleSource(ctx context.Context, b *Body, budget *proofbound.WorkBudget) (facetedPayload, error) {
 	chord, err := brepScaleChord(budget, b)
 	if err != nil {
 		return facetedPayload{}, err

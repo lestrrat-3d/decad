@@ -14,7 +14,7 @@ import (
 
 // ScaledAt returns the command that scales b uniformly about anchor. Do
 // returns the positive uniform image of an authenticated point-loft
-// Split slab, exact line/circular solid prism, line-only stack, solid BRep with
+// Split slab, exact line/circular solid prism, solid stack, solid BRep with
 // no blend face, solid Revolve (complete or partial), audited faceted Boolean result,
 // or other faceted solid about anchor, then retires b. A nil context or a nil b
 // is ErrDegenerate. For a faceted result, Verify runs the crossing audit of the
