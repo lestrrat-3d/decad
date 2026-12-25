@@ -48,6 +48,7 @@ type FaceClause[R comparable] struct {
 
 type EdgeView[R comparable] interface {
 	SelectorConvex() bool
+	SelectorConcave() bool
 	SelectorFree() bool
 	SelectorLineDirection() (r3.Vec, bool)
 	SelectorEndpoints() (r3.Vec, r3.Vec)
@@ -124,7 +125,7 @@ func (p EdgeClause[R]) Matches(e EdgeView[R]) bool {
 	case ConvexKind:
 		return e.SelectorConvex()
 	case ConcaveKind:
-		return !e.SelectorConvex()
+		return e.SelectorConcave()
 	case FreeKind:
 		return e.SelectorFree()
 	case ParallelToKind:

@@ -518,6 +518,7 @@ func (e *Edge) Start() *Vertex
 func (e *Edge) End() *Vertex
 func (e *Edge) Length() (Measurement, error)
 func (e *Edge) IsConvex() bool
+func (e *Edge) ConvexityUndecided() bool // a free-form rim edge IsConvex decides neither way
 func (e *Edge) Wedge() EdgeWedge   // the material angle: WedgeSalient, WedgeReflex or WedgeUndecided
 
 type EdgeWedge int // WedgeUndecided, WedgeSalient, WedgeReflex; String() "undecided" / "salient" / "reflex"
@@ -554,8 +555,11 @@ which turns not at all — by the role of its loop (outer convex, hole concave).
 The on-axis edge shared by both caps of a partial revolve is convex when the
 sweep is under a half turn. So **a hole's rim edges are concave**, as are those of
 a concave round bitten out of the outer boundary, even though the material across
-such a rim is a plain quarter-turn wedge a chamfer could take. It is a decided
-answer either way — `Concave()` selects those rims, `Convex()` never does.
+such a rim is a plain quarter-turn wedge a chamfer could take. `Concave()`
+selects those rims, `Convex()` never does. The answer is decided for every edge
+but one kind: a free-form rim whose wall is not proven to turn one way
+throughout, as at an inflection. There `IsConvex` is false,
+`Edge.ConvexityUndecided` is true, and neither predicate matches.
 
 **`Edge.Wedge` is the MATERIAL angle across the edge, read from the two faces'
 outward normals.** `WedgeReflex` is a material angle over a half turn (a boss
@@ -1977,7 +1981,8 @@ func FaceCreatedBy(f FeatureRef) FacePredicate // provenance, the face analog of
 
 `Convex()` and `Concave()` read `Edge.IsConvex` (§6.1): the walked-boundary
 convexity, not the material angle across the edge. A hole's rim edges are
-concave, so a fillet meant for them asks for `Concave()`.
+concave, so a fillet meant for them asks for `Concave()`. Neither matches an edge
+whose `ConvexityUndecided` is true.
 
 `Reflex()` and `Salient()` read `Edge.Wedge` (§6.1), the material angle, so
 `Fillet(Edges(Reflex()), r)` rounds a boss root or an inside corner of a

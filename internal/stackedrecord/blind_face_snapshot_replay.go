@@ -51,8 +51,8 @@ type blindEdgeSnapshot struct {
 func blindFaceBits(f *topo.Face) ([6]uint64, [5]bool) {
 	return [6]uint64{math.Float64bits(f.Area), math.Float64bits(f.AreaBound), math.Float64bits(f.AxialDelta), math.Float64bits(f.NormalBound), math.Float64bits(f.HeldNormalBound), math.Float64bits(f.TagDeparture)}, [5]bool{f.HasCentroid, f.HasAxialDelta, f.HeldPlanar, f.Reversed, f.RetainedTag}
 }
-func blindEdgeBits(e *topo.Edge) ([4]uint64, [5]bool) {
-	return [4]uint64{math.Float64bits(e.Length), math.Float64bits(e.LengthBound), math.Float64bits(e.CurveBound), math.Float64bits(e.ChainBound)}, [5]bool{e.SelectorDirectionProven, e.Convex, e.LengthUnbounded, e.CurveBounded, e.CurveDirected}
+func blindEdgeBits(e *topo.Edge) ([4]uint64, [6]bool) {
+	return [4]uint64{math.Float64bits(e.Length), math.Float64bits(e.LengthBound), math.Float64bits(e.CurveBound), math.Float64bits(e.ChainBound)}, [6]bool{e.SelectorDirectionProven, e.Convex, e.ConvexityUndecided, e.LengthUnbounded, e.CurveBounded, e.CurveDirected}
 }
 func blindUnitBits(a, b units.Value) bool {
 	if len(a.Unit().Symbol()) > 64 || len(b.Unit().Symbol()) > 64 {

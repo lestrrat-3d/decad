@@ -169,7 +169,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	// record's cubic piece count (prismrecord.Build), and replaying its charge
 	// below must meet the same ceiling or a record that built would refuse
 	// to tessellate.
-	work.RaiseLimit(freeform.SpanWorkLimit(sectionrecord.FitSplinePieces(
+	work.RaiseLimit(freeform.SpanWorkLimit(sectionrecord.SplinePieces(
 		append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...)...)))
 	// The build that produced this body already resolved every boundary
 	// segment's walk and published the set onto the payload (internal/prismrecord/build.go,

@@ -268,7 +268,7 @@ func buildSides(ctx context.Context, env topo.Env, body *topo.Body, pp Payload, 
 		}
 		// holeLoop is always false: a chain has no hole, and the whole walk
 		// takes the loop-0 (outer) convention (agent-docs/surface-design.md §13.4).
-		convex, err := boundarywalk.RimConvexity(ctx, w, false, work)
+		convex, undecided, err := boundarywalk.RimConvexity(ctx, w, false, work)
 		if err != nil {
 			return nil, proofbound.BoundedScalar{}, err
 		}
@@ -276,6 +276,7 @@ func buildSides(ctx context.Context, env topo.Env, body *topo.Body, pp Payload, 
 		if err != nil {
 			return nil, proofbound.BoundedScalar{}, err
 		}
+		bottomEdge.ConvexityUndecided, topEdge.ConvexityUndecided = undecided, undecided
 		surf = prismView.RecordedWallTag(surf, w.SegmentWalk, chain.Segments, w.Segs)
 		origins, err := prismrecord.SideOrigins(ctx, ref, chainIdx, w.Segs)
 		if err != nil {

@@ -83,8 +83,8 @@
 //	Extrude       line/circle/arc/Tier A free-form segments   builds
 //	  Tier B/C free-form segment (conic, ellipse, unequal-
 //	    weight NURBS)                                         ErrUnsupported
-//	  Tier A chain proving no single curvature sign across
-//	    its spans and joints (spline design §6.5, R19)        ErrUnsupported
+//	  Tier A chain with a cusp or a joint that doubles
+//	    back (spline design §6.5, R19)                        ErrUnsupported
 //	  free-form work past the fixed budget (R7)               ErrUnsupported
 //	  Taper   line/circle/arc walls, G1 circular joins,
 //	    Distance/ToFace/ThroughAll/Symmetric/TwoSided extent    builds

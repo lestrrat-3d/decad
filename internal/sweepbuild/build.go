@@ -120,8 +120,12 @@ func alongPath(ctx context.Context, env topo.Env, profile momentinput.Profile, p
 	if err := sweepinput.ValidateSweepPathGeometry(path, plane); err != nil {
 		return nil, err
 	}
-	if err := sweepinput.ValidateAnalyticProfile(profile); err != nil {
-		return nil, err
+	// One line is a prism, and the prism builder has its own answer for every
+	// segment kind (prismrecord.Build). Every other path reads the profile itself.
+	if len(path.Segments) != 1 || path.Segments[0].Arc {
+		if err := sweepinput.ValidateAnalyticProfile(profile); err != nil {
+			return nil, err
+		}
 	}
 
 	if sweepinput.SamePathPoint(path.Start, path.End) {
