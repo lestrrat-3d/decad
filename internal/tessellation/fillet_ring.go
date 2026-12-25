@@ -169,9 +169,10 @@ func filletInterpolate(s, c, f float64, fRat *big.Rat) (float64, float64, bool) 
 // rational arithmetic over the held vertices and compared at the far ends.
 // A facet the enclosure cannot state answers +Inf.
 func FilletMeshAreaDeficit(verts []r3.Vec, tris [][3]int, trueArea, trueBound float64) float64 {
-	sum := proofbound.PointInterval(new(big.Rat))
 	// Shared vertices are exact dyadics. The cross product and squared
-	// norm remain exact, so only the square root needs an interval.
+	// norm remain exact, so only the square root needs an interval. Its ends
+	// are floats, so both sums stay dyadic and are halved once.
+	var sumLo, sumHi proofarith.DyAcc
 	exactVerts := make(map[int]proofarith.DyV3)
 	exactVertex := func(index int) (proofarith.DyV3, bool) {
 		if v, ok := exactVerts[index]; ok {
@@ -193,18 +194,21 @@ func FilletMeshAreaDeficit(verts []r3.Vec, tris [][3]int, trueArea, trueBound fl
 			return math.Inf(1)
 		}
 		cross := proofarith.DvCross(proofarith.DvSub(b, a), proofarith.DvSub(c, a))
-		normSq := proofarith.DvDot(cross, cross).Rat()
-		norm, ok := proofbound.IntervalSqrt(proofbound.PointInterval(normSq))
-		if !ok {
+		normLo, normHi := proofarith.DvNormBounds(cross)
+		lo, okLo := proofarith.DyOf(normLo)
+		hi, okHi := proofarith.DyOf(normHi)
+		if !okLo || !okHi {
 			return math.Inf(1)
 		}
-		sum = proofbound.IntervalAdd(sum, proofbound.IntervalScale(norm, big.NewRat(1, 2)))
+		sumLo.Add(lo)
+		sumHi.Add(hi)
 	}
 	ra, rb := proofarith.FloatRat(trueArea), proofarith.FloatRat(trueBound)
 	if ra == nil || rb == nil {
 		return math.Inf(1)
 	}
 	tLo, tHi := new(big.Rat).Sub(ra, rb), new(big.Rat).Add(ra, rb)
-	worst := proofbound.RatMax(proofbound.RatMax(new(big.Rat).Sub(sum.Hi, tLo), new(big.Rat).Sub(tHi, sum.Lo)), new(big.Rat))
+	areaLo, areaHi := proofarith.DyShift(sumLo.Dyadic(), -1).Rat(), proofarith.DyShift(sumHi.Dyadic(), -1).Rat()
+	worst := proofbound.RatMax(proofbound.RatMax(new(big.Rat).Sub(areaHi, tLo), new(big.Rat).Sub(tHi, areaLo)), new(big.Rat))
 	return proofbound.RatFloatUp(worst)
 }
