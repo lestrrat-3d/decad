@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/compositesweep"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -197,7 +198,7 @@ func PlanProfileCounts(ctx context.Context, sp sweeprecord.Payload, chord float6
 		for si := range loop.Segments {
 			count := counts[StationKey{li, si}]
 			if count > MaxFacets-loopSamples {
-				return nil, 0, 0, fmt.Errorf(`%w: the composite sweep profile exceeds the fixed mesh station ceiling`, decaderr.ErrUnsupported)
+				return nil, 0, 0, stationCeiling(total + loopSamples + count)
 			}
 			loopSamples += count
 		}
@@ -205,11 +206,18 @@ func PlanProfileCounts(ctx context.Context, sp sweeprecord.Payload, chord float6
 			return nil, 0, 0, fmt.Errorf(`%w: a composite sweep mesh loop needs at least three profile samples`, decaderr.ErrDegenerate)
 		}
 		if loopSamples > MaxFacets-total {
-			return nil, 0, 0, fmt.Errorf(`%w: the composite sweep profile exceeds the fixed mesh station ceiling`, decaderr.ErrUnsupported)
+			return nil, 0, 0, stationCeiling(total + loopSamples)
 		}
 		total += loopSamples
 	}
 	return counts, total, freeformTarget, nil
+}
+
+// stationCeiling refuses a profile of count stations or more with the counts a Boolean's coarser request reads
+// (agent-docs/revolve-loft-design.md, Operand coarsening §2).
+func stationCeiling(count int) error {
+	return proofbound.WithWorkLimit(fmt.Errorf(`%w: the composite sweep profile exceeds the fixed mesh station ceiling`, decaderr.ErrUnsupported),
+		"mesh_stations", uint64(count), MaxFacets)
 }
 
 // RevolveFloor maps shared profile counts to a reduced arc span.

@@ -3815,3 +3815,6 @@
 15	0.25	TestVerifyDecidesAChainOfLongSpans
 12	91.59	TestCircularUnionLaterCutKeepsATightBox
 0	7.54	TestAnEdgeWithoutAReadingStatesABoundBelowThePair
+15	3.00	TestFacetedRetainedBlendBlindPocket
+15	6.00	TestCutClosedPipeInHalf
+15	3.00	TestShellBossThenFilletCavityEdges
