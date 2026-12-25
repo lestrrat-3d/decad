@@ -189,10 +189,18 @@ func locate(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int,
 	ballLowerBound.Mul(ballLowerBound, radius)
 	ballLowerBound.Mul(ballLowerBound, big.NewRat(4, 1))
 	if ballLowerBound.Cmp(proof.FloatRat(symDiffBound)) <= 0 {
-		// The ball is too small for the body's whole symmetric-difference bound. A point the held mesh puts outside
-		// may still reach the outside of both solids by a free path (escape.go), which reads no volume bound.
-		if inside || escape == nil {
+		// The ball is too small for the body's whole symmetric-difference bound. A free path (escape.go) may still
+		// lead a point the held mesh puts outside to the outside of both solids, which reads no volume bound, and one
+		// it puts inside to a ball that is large enough.
+		if escape == nil || inside && prepared == nil {
 			return Undecided, nil
+		}
+		if inside {
+			deep, err := prepared.reachesDeep(ctx, p, boundaryBound, symDiffBound, distanceSquared, *escape)
+			if err != nil || !deep {
+				return Undecided, err
+			}
+			return Inside, nil
 		}
 		var free bool
 		if prepared != nil {

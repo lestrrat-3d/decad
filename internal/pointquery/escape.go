@@ -15,7 +15,8 @@ import (
 // This file proves a point outside a body by a free path (agent-docs/point-containment-design.md §2, "Free path"):
 // a chain of overlapping balls, each clear of the held boundary by more than the boundary bound B, from the point to
 // beyond the held mesh's box widened by B. Neither the held boundary nor the true one meets the chain, so both
-// solids give the point the membership they give the chain's far end, which lies outside both.
+// solids give the point the membership they give the chain's far end, which lies outside both. A point location proves
+// a point inside the same way, by a chain to a ball larger than the volume the two solids can differ by.
 
 const (
 	// maxEscapeSteps is the most balls one direction's chain takes.
@@ -87,16 +88,20 @@ func (w *escapeWalk) outside(ctx context.Context, p r3.Vec, distanceSquared *big
 			if !(rn > r0*escapeShrink) {
 				break
 			}
-			// The two balls overlap: |next − q| < r + rn, compared exactly.
-			gap := subtract(exactVec(next), exactVec(q))
-			reach := new(big.Rat).Add(proof.FloatRat(r), proof.FloatRat(rn))
-			if dot(gap, gap).Cmp(new(big.Rat).Mul(reach, reach)) >= 0 {
+			if !ballsOverlap(q, r, next, rn) {
 				break
 			}
 			q, r = next, rn
 		}
 	}
 	return false, nil
+}
+
+// ballsOverlap reports whether |b − a| < ra + rb, compared exactly.
+func ballsOverlap(a r3.Vec, ra float64, b r3.Vec, rb float64) bool {
+	gap := subtract(exactVec(b), exactVec(a))
+	reach := new(big.Rat).Add(proof.FloatRat(ra), proof.FloatRat(rb))
+	return dot(gap, gap).Cmp(new(big.Rat).Mul(reach, reach)) < 0
 }
 
 // escapeOutside walks over every triangle of the held mesh. distanceSquared is p's exact squared distance to it.
@@ -140,11 +145,79 @@ func (m *PreparedMesh) escapeOutside(ctx context.Context, p r3.Vec, boundaryBoun
 	return w.outside(ctx, p, distanceSquared, w.ordered(p, r, axes, m.verts, m.tris[nearest]))
 }
 
-// ordered lists the directions of a walk with few distances: both ways along axes, the body's own, and along each edge
-// of the triangle nearest p. The likeliest way out comes first: a direction that leaves the box within two or three
-// balls of radius r, then the triangle's long edges, which run along a bore's wall, then the other directions in the
-// triangle's plane, which keep their distance from it, then the rest. Within each kind the nearest side of the box
-// comes first.
+// reachesDeep reports whether a free path leads from p, which the held mesh puts inside, to a ball whose volume alone
+// exceeds symDiffBound. Both solids give p the membership they give that whole ball, so they cannot differ on it. The
+// path runs along the directions of ordered and turns away from the nearest triangle wherever that makes the ball
+// grow. It drops a direction once the ball falls below 9/10 of the first.
+func (m *PreparedMesh) reachesDeep(ctx context.Context, p r3.Vec, boundaryBound, symDiffBound float64,
+	distanceSquared *big.Rat, axes [3]r3.Vec) (bool, error) {
+	index, err := m.cleanDistanceIndex(ctx)
+	if err != nil || index == nil {
+		return false, err
+	}
+	r0 := clearRadius(distanceSquared, boundaryBound)
+	if !(r0 > 0) {
+		return false, nil
+	}
+	_, first, err := index.nearest(ctx, p, m.tris)
+	if err != nil {
+		return false, err
+	}
+	root, needed := &index.nodes[0], proof.FloatRat(symDiffBound)
+	w := newEscapeWalk(r3.NewVec(root.lo[0], root.lo[1], root.lo[2]), r3.NewVec(root.hi[0], root.hi[1], root.hi[2]),
+		boundaryBound, maxPreparedEscapeScans, nil)
+	for _, along := range w.ordered(p, r0, axes, m.verts, m.tris[first]) {
+		q, r, nearest := p, r0, first
+		for turn := true; ; {
+			d := along
+			if turn {
+				d = awayFrom(q, m.verts, m.tris[nearest])
+			}
+			if w.scans <= 0 {
+				return false, nil
+			}
+			w.scans--
+			next := q.Add(d.Scale(r * (1 - 0x1p-10)))
+			ds, near, err := index.nearest(ctx, next, m.tris)
+			if err != nil {
+				return false, err
+			}
+			rn := clearRadius(ds, boundaryBound)
+			if turn && !(rn > 1.1*r) {
+				turn = false
+				continue
+			}
+			if !(rn > 0.9*r0) || !ballsOverlap(q, r, next, rn) {
+				break
+			}
+			// The ball's volume 4πR³/3 exceeds 4R³.
+			ball := proof.FloatRat(rn)
+			volume := new(big.Rat).Mul(new(big.Rat).Mul(ball, ball), ball)
+			if volume.Mul(volume, big.NewRat(4, 1)).Cmp(needed) > 0 {
+				return true, nil
+			}
+			q, r, nearest, turn = next, rn, near, true
+		}
+	}
+	return false, nil
+}
+
+// awayFrom is the unit normal of triangle t on q's side, or zero for a triangle that has none.
+func awayFrom(q r3.Vec, verts []r3.Vec, t [3]int) r3.Vec {
+	a := verts[t[0]]
+	n, _ := verts[t[1]].Sub(a).Cross(verts[t[2]].Sub(a)).Normalize()
+	if q.Sub(a).Dot(n) < 0 {
+		return n.Scale(-1)
+	}
+	return n
+}
+
+// ordered lists the directions of a walk with few distances: straight away from the triangle nearest p, both ways along
+// axes, the body's own, and along each edge of that triangle. The likeliest way out comes first: a direction that
+// leaves the box within two or three balls of radius r, then the one away from the triangle, then its long edges, which
+// run along a bore's wall, then the other directions in the triangle's plane, which keep their distance from it, then
+// the rest. Within each kind the nearest side of the box comes first. A direction close to an earlier one is left out,
+// because its balls would end where the earlier ones did.
 func (w *escapeWalk) ordered(p r3.Vec, r float64, axes [3]r3.Vec, verts []r3.Vec, nearest [3]int) []r3.Vec {
 	a, b, c := verts[nearest[0]], verts[nearest[1]], verts[nearest[2]]
 	longest := max(b.Sub(a).Len(), c.Sub(b).Len(), a.Sub(c).Len())
@@ -162,20 +235,23 @@ func (w *escapeWalk) ordered(p r3.Vec, r float64, axes [3]r3.Vec, verts []r3.Vec
 		}
 		ways = append(ways, way{d, kind, exit})
 	}
+	if flat {
+		add(awayFrom(p, verts, nearest), 1)
+	}
 	for _, e := range [3]r3.Vec{b.Sub(a), c.Sub(b), a.Sub(c)} {
 		if d, ok := e.Normalize(); ok {
-			kind := 2
+			kind := 3
 			if e.Len() > longest/2 {
-				kind = 1
+				kind = 2
 			}
 			add(d, kind)
 			add(d.Scale(-1), kind)
 		}
 	}
 	for _, d := range axes {
-		kind := 3
+		kind := 4
 		if flat && math.Abs(d.Dot(normal)) < 0.05 {
-			kind = 2
+			kind = 3
 		}
 		add(d, kind)
 		add(d.Scale(-1), kind)
@@ -183,9 +259,11 @@ func (w *escapeWalk) ordered(p r3.Vec, r float64, axes [3]r3.Vec, verts []r3.Vec
 	slices.SortStableFunc(ways, func(x, y way) int {
 		return cmp.Or(cmp.Compare(x.kind, y.kind), cmp.Compare(x.exit, y.exit))
 	})
-	dirs := make([]r3.Vec, len(ways))
-	for i, x := range ways {
-		dirs[i] = x.dir
+	dirs := make([]r3.Vec, 0, len(ways))
+	for _, x := range ways {
+		if !slices.ContainsFunc(dirs, func(d r3.Vec) bool { return d.Dot(x.dir) > 0.95 }) {
+			dirs = append(dirs, x.dir)
+		}
 	}
 	return dirs
 }
