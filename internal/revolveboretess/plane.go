@@ -41,19 +41,18 @@ func capProjectionBound(tool prismrecord.Payload, level float64, points []r3.Vec
 			axis = i
 		}
 	}
-	normalAxis := normal[axis].Rat()
-	maxGap := new(big.Rat)
+	// Every gap is a residual over the one normal component, so the largest residual gives the largest gap.
+	var most proofarith.Dyadic
 	for _, point := range points {
 		if !proofbound.FiniteVec(point) {
 			return 0, 0, false
 		}
-		residual := proofarith.DvDot(normal, proofarith.DvSub(proofarith.DyVec(point), anchor)).Rat()
-		gap := new(big.Rat).Abs(new(big.Rat).Quo(residual, normalAxis))
-		if gap.Cmp(maxGap) > 0 {
-			maxGap.Set(gap)
+		residual := proofarith.DyAbs(proofarith.DvDot(normal, proofarith.DvSub(proofarith.DyVec(point), anchor)))
+		if proofarith.DyCmp(residual, most) > 0 {
+			most = residual
 		}
 	}
-	bound := proofbound.RatFloatUp(maxGap)
+	bound := proofbound.RatFloatUp(new(big.Rat).Quo(most.Rat(), proofarith.DyAbs(normal[axis]).Rat()))
 	return bound, axis, !math.IsInf(bound, 0) && !math.IsNaN(bound)
 }
 

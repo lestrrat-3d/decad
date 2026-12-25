@@ -6,6 +6,7 @@ import (
 
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
@@ -192,7 +193,7 @@ func chordOpening(a, p, b tessellation.SectionPoint) float64 {
 }
 
 // loopTurn is the sign of the area a loop runs round, or zero where rounding hides it.
-func loopTurn(pts []tessellation.SectionPoint, loop []int) float64 {
+func loopTurn(pts []sectionrecord.Point2, loop []int) float64 {
 	sum, size, from := 0.0, 0.0, pts[loop[0]]
 	for i := 1; i+1 < len(loop); i++ {
 		a, b := pts[loop[i]], pts[loop[i+1]]

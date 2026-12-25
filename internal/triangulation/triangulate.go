@@ -521,6 +521,8 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 func earBlocked(ctx context.Context, charge func(int) error, idx []earVertex, ip, i, in int) (bool, error) {
 	a, b, c := idx[ip].point, idx[i].point, idx[in].point
 	ab, bc, ca := newEarSide(a, b), newEarSide(b, c), newEarSide(c, a)
+	lowU, highU := min(a.U, b.U, c.U), max(a.U, b.U, c.U)
+	lowV, highV := min(a.V, b.V, c.V), max(a.V, b.V, c.V)
 	for j, vertex := range idx {
 		if j%256 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -535,6 +537,10 @@ func earBlocked(ctx context.Context, charge func(int) error, idx []earVertex, ip
 		}
 		p, turn := vertex.point, vertex.turn
 		if turn > 0 || (turn == 0 && (p == a || p == b || p == c)) {
+			continue
+		}
+		// No corner outside the ear's box lies in the ear. Most corners of a face with many holes end here.
+		if p.U < lowU || p.U > highU || p.V < lowV || p.V > highV {
 			continue
 		}
 		first, second := ab.cross(p), bc.cross(p)

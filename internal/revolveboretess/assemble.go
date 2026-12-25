@@ -258,7 +258,11 @@ func project(v r3.Vec, axis int) sectionrecord.Point2 {
 	}
 }
 
+// exactLoopSign is the sign of the area a loop runs round. Rounded numbers answer where they can.
 func exactLoopSign(pts []sectionrecord.Point2, loop []int) int {
+	if turn := loopTurn(pts, loop); turn != 0 {
+		return int(turn)
+	}
 	sum := new(big.Rat)
 	for i, index := range loop {
 		a, b := pts[index], pts[loop[(i+1)%len(loop)]]
