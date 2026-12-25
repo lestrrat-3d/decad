@@ -210,19 +210,28 @@ first passes the overlap's diameter (`meshbool.OverlapDiameter`) in place of
 at one end of a long bar chords the pair as finely as a short bar would, and
 the result's held facets near the cut keep a smaller bound. For a prism tool
 the overlap is read tighter (`booleaneval.clipOverlapDiameter`): the target's
-held facets, or its box's faces when it holds no mesh, are clipped in floats to
-the tool's section box over its levels in the tool's frame, and the clipped
-points' box is measured. Only there can the two boundaries meet, so a long
-straight tool crossing a long diagonal bar reads the short crossing rather
-than the boxes' common part along the bar. The smaller of the two readings is
-the overlap. Held operands, the pair tolerance and the chain gate read the
-whole pair's diameter. When that attempt refuses at any stage,
-`booleandispatch.BodyScaled` runs the Cut again at the pair's diameter, so the
-finer chord never refuses a Cut the pair's chord admits. A tool of planes keeps
-the pair's chord: its rim lies on its own exact planes. Unions keep it too;
-the same rule on Unions asks some revolves for more facets than their mesh
-ceiling allows. The ratio keeps ordinary pairs on the pair's chord. The same
-soundness argument covers the finer request.
+held facets, or its box's faces when it holds no mesh (a prism's box stands in
+the prism's own frame, `targetCorners`), are clipped in floats to the tool's
+section box over its levels in the tool's frame, and the clipped points' box is
+measured. Only there can the two boundaries meet, so a long straight tool
+crossing a long diagonal bar reads the short crossing rather than the boxes'
+common part along the bar. The smaller of the two readings is the overlap. A
+prism tool that ends inside the target, as a blind bore does, reads what the
+same tool lengthened until it just passes through the target reads
+(`booleaneval.clipOverlap`, `lengthenedTool`): the clip leaves out the tool's
+levels, the tool runs to where the target leaves its column, and the tool's
+box, with it the pair's diameter, is that of the lengthened tool. A blind bore
+and a through bore of one section therefore chord the target alike, and the
+depth of a bore never makes the whole target finer. The overlap still serves a
+tool that is short across its own axis, such as a cross bore in a long bar.
+Held operands, the pair tolerance and the chain gate read the whole pair's
+diameter. When that attempt refuses at any stage, `booleandispatch.BodyScaled`
+runs the Cut again at the pair's diameter, so the finer chord never refuses a
+Cut the pair's chord admits. A tool of planes keeps the pair's chord: its rim
+lies on its own exact planes. Unions keep it too; the same rule on Unions asks
+some revolves for more facets than their mesh ceiling allows. The ratio keeps
+ordinary pairs on the pair's chord. The same soundness argument covers the
+finer request.
 
 When the overlap exceeds the ratio threshold, a solid single-circle prism cutting a faceted target
 uses the target's inflated box diameter if the cutter enlarges the pair box. The bore wall lies
