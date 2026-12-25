@@ -164,7 +164,10 @@ rule of §10.4 turns the held relation into the partition's: a held gap whose
 lower end clears the summed `δ` is `boundaryaudit.PairDisjoint` with the interval widened
 by `δ` outward; a held touch is `boundaryaudit.PairTouching` only at `δ = 0`; a held
 overlap is `boundaryaudit.PairOverlapping` at `δ = 0` or through a vertex proven deeper
-than `δ` (`pair.PlanarDeepVertex`); anything else stays `boundaryaudit.PairUndecided`. The
+than `δ` (`pair.PlanarDeepVertex`); anything else stays `boundaryaudit.PairUndecided`. That
+search ends early where one facet plane leaves the solids at most `δ` of overlap along its normal, as
+between the pieces of a `Split`: no vertex is then deeper than `δ`
+(`internal/pair/planar/planar_support.go`). The
 arm only ever adds a verdict: it never replaces one the analytic kernel
 reached. A pair of prisms or stitched solids keeps the analytic kernel's
 answer, a cup is never tessellated for verification
