@@ -3826,3 +3826,6 @@
 15	0.43	TestUnionManyBossesOnAPlate
 15	0.44	TestUnionFewBossesKeepsThePairs
 15	0.31	TestSurfaceSplitManyHoles
+7	2.00	TestLowJoinKeepsTheWallAbove
+7	2.00	TestLowJoinThenBoolean
+7	2.00	TestMixedHeightJoins
