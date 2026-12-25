@@ -231,14 +231,14 @@ func overlapDiameter(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 	if !ok {
 		return 0, PairDiameter
 	}
-	c, through, clipped, column := clipOverlap(a, b)
-	if clipped && c < d {
-		d = c
+	ended, through, clipped, column := clipOverlap(a, b)
+	if clipped && ended < d {
+		d = ended
 	}
 	// A tool that ends inside the target, as a blind bore does, reads what the same tool lengthened until it passes
 	// through reads, the pair's diameter included, so the two chord the target alike. The overlap rule still serves
 	// a tool that is short across its own axis.
-	if column && (!clipped || through > c) {
+	if column && (!clipped || through > ended) {
 		if long, ok := lengthenedTool(a, b); ok {
 			if box, ok := meshbool.OverlapDiameter(target, long); ok {
 				d = max(d, min(through, box))
