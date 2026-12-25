@@ -2210,7 +2210,9 @@ then costs the chording of the hole, and not that of every other round face.
   its own region too. A placement and a uniform scale carry the source's volume
   and centroid through the exact map, and so does a copy that denotes an exact
   rotation or lift translation of its source (`facetedrecord.ExactCopyMass`). `Refine` keeps the same solid and mesh, so
-  its result takes the source's reading as it is.
+  its result takes the source's reading as it is. A placement carries the source's
+  surface area the same way (`heldmass.MappedArea`), which matters where a closed
+  form gave it (prism-boolean Part T).
 
 ### Facts carried to the next cut
 

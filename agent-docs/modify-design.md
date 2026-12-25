@@ -2448,7 +2448,9 @@ need it, each composing a different existing bound for a different reason:
   denotes;
 - the BAND VOLUME composes `sweptVolumeAllow(delta, areaUpper)` exactly ONCE,
   after the flux sum, with `areaUpper` the band's own patch area plus the
-  cap-level disk area it closes on — never inside the disk area's own bound or
+  cap-level disk area it closes on, plus `20π/6 · delta · H` for each patch,
+  what the turning contour adds on the way, with `H` the held height plus the
+  side level's displacement (`capband.sweepArea`) — never inside the disk area's own bound or
   inside a patch's own flux term, because the flux integral already reads the
   SAME displaced cap-level coordinates the disk does, and composing the term
   in both places would charge it twice;
@@ -4065,6 +4067,15 @@ identifies and admits no geometry.
 | **LB5** | The side level `L_F ∓ d` lies strictly inside every (sw) face's interval and strictly short of every (pl) neighbour line's far end: the band reaches `d` along the wall and must not reach another vertex (reach SX7's `reach ≥ height`, read per adjacent face). | SX7 |
 | **LB6** | The adjacent faces all leave `F` on one side: every (sw) face's interval and every (pl) neighbour line lie on `F`'s inner side (against `F`'s outward normal), or all on its outer side. | SL2 |
 | **LB7** | Touched loops that share edges form a loop network (Part V §6): every network band descends (`σ = −1`); every shared edge is a straight line along one reference axis on two planar touched faces normal to the two other axes, and no face pair shares two edges; every sphere vertex meets exactly three straight record edges along three distinct axes and three planar faces in one convex octant, where the touched loop's corner and both its neighbouring corners are uncharged and the corner is an LF4 miter. | SL5 |
+
+A record can hold a flat face beside a loop as a straight wall swept across `n`,
+with the loop's edge as its side line. That is so on a plate drilled across the
+loop's face. LB3 reads such a wall once it is restated as its planar rectangle
+(`breprecord.RestateWalls`), so complete loops restate every wall that holds a
+selected edge as a side line before LB3 (`buildCompleteLoops`). The face keeps
+its index and its coordinates. A curved, oblique, split or level-displaced wall
+does not restate, and the loops are then read, and refused, on the record as it
+is.
 
 Every touched loop asks LB4 of its own face, so a planar face that passed is not
 read again within one selection. The repeat reports a cancelled context and

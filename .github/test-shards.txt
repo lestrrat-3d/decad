@@ -699,3 +699,5 @@
 9	0.50	TestMeshOfAnExactlyPlacedCopy
 9	0.05	TestRunOnShapesAllocatesNothing
 9	0.20	TestDigestOfAJoinedMesh
+9	0.30	TestInsetDeclinesTiltedCut
+9	0.30	TestTiltedCutDeclinesBeforeMeshing

@@ -561,7 +561,7 @@ func placedSurfaceBounds(fp Payload, placed facetproof.PlacedMesh, stretch float
 	return out
 }
 
-// placedMass gives body, the image of source under delta, the volume and
+// placedMass gives body, the image of source under delta, the volume, area and
 // centroid source states, carried through the exact map, where they are tighter
 // than the placed mesh's.
 func placedMass(body, source *topo.Body, delta r3.Transform, charge massmoment.MapCharge) error {
@@ -575,16 +575,22 @@ func placedMass(body, source *topo.Body, delta r3.Transform, charge massmoment.M
 	if err != nil || !ok {
 		return err
 	}
+	if err := heldmass.MappedArea(body, source, charge.Stretch); err != nil {
+		return err
+	}
 	return heldmass.Tighter(body, r)
 }
 
 // ExactCopyMass gives body, the copy of source that denotes source's true solid
-// under the exact rotation exact (PlacedWith), the volume and centroid source
+// under the exact rotation exact (PlacedWith), the volume, area and centroid source
 // states, carried through that map, where they are tighter than the placed
 // mesh's.
 func ExactCopyMass(body, source *topo.Body, exact *exactrotation.Rotation) error {
 	r, ok, err := heldmass.Mapped(heldmass.Of(source), exact.Linear(), exact.Translation(), 1)
 	if err != nil || !ok {
+		return err
+	}
+	if err := heldmass.MappedArea(body, source, 0); err != nil {
 		return err
 	}
 	return heldmass.Tighter(body, r)

@@ -23,6 +23,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/revolveangle/` | Exact angle denotations and certified sweep extremes. See evaluator §6 and sweep §3. |
 | `internal/spherelens/` | Closed-form enclosure of the volume two crossing balls share. See sphere-lens-design. |
 | `internal/equalbars/` | The mesh of the union or common part of two crossing round bars of one radius, with its bounds. See equal-bars-design. |
+| `internal/tiltedcut/` | Volume, area, centroid and mesh of a prism cut by one tilted plane. See prism-boolean Part T. |
 | `internal/sweeparc/` | Exact circle carriers, rational vectors, axis lines, plane gates and angle bounds. See sweep §3. |
 | `internal/sweepinput/` | Recorded Sweep `Path`, exact path records, tangent gates, path validation, recorded section gates and closed-path class gates. See sweep §3, §5, §15.4. |
 | `internal/sweepmitre/` | The mitred sweep payload and its builder over nodes: profile gates, exact sections, placement, rounding, triangle assembly, Table BM topology and measurements. See sweep §16, evaluator §8. |

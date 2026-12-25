@@ -542,7 +542,18 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		}
 		seated = a != first || b != second
 	}
-	eval, err := booleaneval.Evaluate(ctx, op, a, b, hooks.Mesher, scale, nil, nil)
+	var eval booleaneval.Evaluation
+	var tilted bool
+	var err error
+	if !hooks.Ordinary {
+		eval, tilted, err = booleaneval.TiltedCut(ctx, op, a, b, hooks.Mesher, scale)
+	}
+	if tilted && hooks.Partial != nil {
+		*hooks.Partial = true
+	}
+	if err == nil && !tilted {
+		eval, err = booleaneval.Evaluate(ctx, op, a, b, hooks.Mesher, scale, nil, nil)
+	}
 	if err != nil {
 		if op == meshbool.OpCut && unmovedEmpty(err) {
 			if lost := booleaneval.LostCutPoint(ctx, a, b, nil); lost != nil {

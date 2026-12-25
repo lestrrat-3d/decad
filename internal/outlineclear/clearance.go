@@ -8,8 +8,11 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -40,14 +43,21 @@ const checkEvery = 1 << 12
 // counter-clockwise seen from u x v and a hole clockwise, so a point is in
 // material when the loops' winding numbers around it sum to a positive
 // number. Every loop has at least three finite points, and both sets hold at
-// least one loop; Clearance does not recheck either.
+// least one loop; Clearance does not recheck either. A point too far from
+// origin for a finite place in the plane is decaderr.ErrNotFinite.
 //
 // Distances are measured between the points projected into the plane. Two
 // bounding-box trees prune the segment pairs, so the cost is near
 // (n+m)log(n+m) for outlines of n and m segments that stay apart.
 func Clearance(ctx context.Context, origin, u, v r3.Vec, a, b [][]r3.Vec) (Result, error) {
-	sa := project(origin, u, v, a)
-	sb := project(origin, u, v, b)
+	sa, err := project(origin, u, v, a)
+	if err != nil {
+		return Result{}, err
+	}
+	sb, err := project(origin, u, v, b)
+	if err != nil {
+		return Result{}, err
+	}
 	ta, tb := build(slices.Clone(sa)), build(slices.Clone(sb))
 	s := &search{done: ctx.Done(), err: ctx.Err, a: ta, b: tb}
 
@@ -77,19 +87,24 @@ type seg struct {
 	loop   int
 }
 
-func project(origin, u, v r3.Vec, loops [][]r3.Vec) []seg {
+func project(origin, u, v r3.Vec, loops [][]r3.Vec) ([]seg, error) {
 	var out []seg
 	for li, loop := range loops {
+		at := make([][2]float64, len(loop))
 		for i, p := range loop {
-			q := loop[(i+1)%len(loop)]
-			out = append(out, seg{
-				p:  [2]float64{p.Sub(origin).Dot(u), p.Sub(origin).Dot(v)},
-				q:  [2]float64{q.Sub(origin).Dot(u), q.Sub(origin).Dot(v)},
-				p3: p, q3: q, loop: li,
-			})
+			at[i] = [2]float64{p.Sub(origin).Dot(u), p.Sub(origin).Dot(v)}
+			for _, x := range at[i] {
+				if math.IsNaN(x) || math.IsInf(x, 0) {
+					return nil, fmt.Errorf(`%w: an outline's point has no finite place in the plane`, decaderr.ErrNotFinite)
+				}
+			}
+		}
+		for i, p := range loop {
+			next := (i + 1) % len(loop)
+			out = append(out, seg{p: at[i], q: at[next], p3: p, q3: loop[next], loop: li})
 		}
 	}
-	return out
+	return out, nil
 }
 
 // box is minX, minY, maxX, maxY.
@@ -283,19 +298,35 @@ func (s *search) nearest(na, nb int) error {
 
 func lerp(p, q r3.Vec, t float64) r3.Vec { return p.Add(q.Sub(p).Scale(t)) }
 
-func orient(a, b, c [2]float64) float64 {
-	return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
+// turn is the exact sign of (b - a) × (c - a).
+func turn(a, b, c [2]float64) int {
+	return proof.Orient2Sign(a[0], a[1], b[0], b[1], c[0], c[1])
 }
 
 // cross reports whether the segments properly cross, each strictly on both
-// sides of the other's line, and where along each.
+// sides of the other's line, and where along each. Exact signs decide, because
+// on segments along nearly one line rounded turns are noise.
 func cross(a, b seg) (float64, float64, bool) {
-	o1, o2 := orient(b.p, b.q, a.p), orient(b.p, b.q, a.q)
-	o3, o4 := orient(a.p, a.q, b.p), orient(a.p, a.q, b.q)
-	if o1 == 0 || o2 == 0 || o3 == 0 || o4 == 0 || (o1 > 0) == (o2 > 0) || (o3 > 0) == (o4 > 0) {
+	if turn(b.p, b.q, a.p)*turn(b.p, b.q, a.q) >= 0 || turn(a.p, a.q, b.p)*turn(a.p, a.q, b.q) >= 0 {
 		return 0, 0, false
 	}
-	return o1 / (o1 - o2), o3 / (o3 - o4), true
+	return crossingShare(b, a), crossingShare(a, b), true
+}
+
+// crossingShare is where along b the line of a meets it, from 0 at b.p to 1 at
+// b.q. The ends of b MUST lie strictly on opposite sides of that line. The ratio
+// is exact before its last rounding; a crossing ends the search, so few are read.
+func crossingShare(a, b seg) float64 {
+	diff := func(x, y float64) *big.Rat { return new(big.Rat).Sub(proof.FloatRat(x), proof.FloatRat(y)) }
+	height := func(c [2]float64) *big.Rat {
+		left := diff(a.q[0], a.p[0])
+		left.Mul(left, diff(c[1], a.p[1]))
+		right := diff(a.q[1], a.p[1])
+		return left.Sub(left, right.Mul(right, diff(c[0], a.p[0])))
+	}
+	from, to := height(b.p), height(b.q)
+	t, _ := new(big.Rat).Quo(from, to.Sub(from, to)).Float64()
+	return t
 }
 
 // pointSeg returns the squared distance from c to the segment and the
@@ -360,7 +391,7 @@ func inside(from, to []seg) (r3.Vec, bool) {
 func winding(c [2]float64, segs []seg) (int, bool) {
 	w := 0
 	for _, s := range segs {
-		o := orient(s.p, s.q, c)
+		o := turn(s.p, s.q, c)
 		if o == 0 && c[0] >= math.Min(s.p[0], s.q[0]) && c[0] <= math.Max(s.p[0], s.q[0]) &&
 			c[1] >= math.Min(s.p[1], s.q[1]) && c[1] <= math.Max(s.p[1], s.q[1]) {
 			return 0, true

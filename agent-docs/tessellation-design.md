@@ -660,7 +660,10 @@ increments the one global angular count; rebuild and re-audit. A prism,
 straight sweep, stacked prism or analytic B-rep whose chords cannot prove its
 section loops simple and apart is rebuilt at half the chord, at most twelve
 times (`internal/tessdispatch`'s `refineChord`). Loops that touch fail at every
-chord, and the first refusal is returned. Any other error of a retry is
+chord, and the first refusal is returned. Straight walls carry no sagitta, so a
+clearance refusal between two of them ends the retries at once. Whether two
+chords cross is read from exact orientation signs (`proof.Orient2Sign`), because
+rounded signs are noise on chords along nearly one line. Any other error of a retry is
 returned unchanged.
 
 ## 4. Source faces and orientation

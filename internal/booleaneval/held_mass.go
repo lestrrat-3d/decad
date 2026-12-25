@@ -10,7 +10,7 @@ import (
 )
 
 // TightenMass gives body, built from ev, the volume and centroid the operands'
-// own readings give where they are tighter than those of its mesh.
+// own readings give, and the area of a closed form, where they are tighter than those of its mesh.
 func (ev *Evaluation) TightenMass(ctx context.Context, body *topo.Body) error {
 	if ev.mass == nil {
 		return nil
@@ -19,11 +19,16 @@ func (ev *Evaluation) TightenMass(ctx context.Context, body *topo.Body) error {
 	if err != nil || reading == nil {
 		return err
 	}
+	if ev.area != nil {
+		if err := heldmass.TighterArea(body, *ev.area); err != nil {
+			return err
+		}
+	}
 	return heldmass.Tighter(body, *reading)
 }
 
 // DropMass forgets the operands' readings, for a caller that changes ev's mesh.
-func (ev *Evaluation) DropMass() { ev.mass = nil }
+func (ev *Evaluation) DropMass() { ev.mass, ev.area = nil, nil }
 
 // locatedPair is what the volume errors of two operand meshes give a Boolean
 // (agent-docs/evaluator-design.md §9 "Mass from the operands"): the errors of

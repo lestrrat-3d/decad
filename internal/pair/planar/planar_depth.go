@@ -47,6 +47,9 @@ func planarDeepVertex(a, b *PlanarSolid, margin proof.Dyadic, scanFirst int, pol
 	}
 	_, marginRadiusUp := proof.FloatBounds(marginRadius)
 	k := &planarKernel{a: pa, b: pb, poll: poll}
+	if apart, err := k.supportsApart(pa, pb, marginRadius); err != nil || apart {
+		return false, err
+	}
 	for _, side := range [][2]*planarPrep{{pa, pb}, {pb, pa}} {
 		from, to := side[0], side[1]
 		for v, point := range from.s.Verts {

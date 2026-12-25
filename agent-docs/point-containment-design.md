@@ -79,9 +79,9 @@ faceted result the ball rule decides only far from the boundary: a point in a
 bore of a large mesh Boolean result can have `4R³` far below `S`.
 `S` is composed by set algebra over the operations that made the body and
 names no region, so no part of it can be read as the share near `p`. A point the
-held mesh puts outside is then proved outside, for a distance query, by a free
-path, which reads `B` and no volume. Point location keeps the ball rule alone,
-since its callers ask many points of fine meshes, such as a lattice's.
+held mesh puts outside is then proved outside by a free path, which reads `B` and
+no volume. A distance query and a point location both take it where the ball rule
+ends undecided, so an answer the ball rule gives costs nothing more.
 
 Take points `q_0 = p, q_1, …, q_k` with exact held-mesh distances
 `L_i` (rounded down) and `R_i = L_i − B > 0`. The open ball of radius `R_i` about
@@ -100,8 +100,20 @@ it. A direction takes at most 64 balls and is dropped when a ball falls below
 1/8 of the first or the balls stop overlapping; a query spends at most 128 exact
 mesh distances on chains (`maxEscapeSteps`, `maxEscapeScans`, `escapeShrink` in
 `internal/pointquery/escape.go`). The directions only steer the search; each
-chain is checked exactly. A
-point the held mesh puts inside, or one whose chains all stop, stays
+chain is checked exactly.
+
+The callers of a point location ask many points of one mesh, such as a
+lattice's. Its chains therefore read the prepared mesh's distance index and
+spend at most `maxPreparedEscapeScans` distances. They step along the axes of
+the body's own placement in place of the world's, so a turned body is left the
+way the straight one is, and along the edges of the nearest triangle. The
+likeliest directions come first (`escapeWalk.ordered`): one that leaves the box
+within two or three balls, then that triangle's long edges, then the other
+directions in its plane, then the rest. A mesh whose index is not clean gets no
+chain, since each distance would read every triangle. A point left undecided
+costs that fixed number of index searches at most.
+
+A point the held mesh puts inside, or one whose chains all stop, stays
 undecided. The proof is only as sound as `B`: an understated `B` lets a chain
 pass a true boundary the held mesh does not show (`TestLocateByFreePath`).
 
@@ -130,6 +142,11 @@ outside. No nearest-face selection or local normal decides membership.
   rotation (`apitest/point_distance_free_path_test.go`). A closed cavity has no
   free path, a path within `B` of the mesh proves nothing, and an understated
   `B` would answer wrongly (`internal/pointquery/escape_test.go`).
+- A point in the hole of a chamfered plate, whose ball cannot clear the plate's
+  symmetric-difference bound at a 0.1 mm tolerance, is located outside by a free
+  path, also after a rotation (`apitest/point_location_free_path_test.go`). A
+  tunnel longer than the walk's distances reach stays undecided after exactly
+  that many (`internal/pointquery/escape_prepared_test.go`).
 - A rotated body answers in world coordinates. A sheet returns `ErrNotSolid`.
 - A canceled context, invalid point and invalid tolerance return their stated
   errors without changing the document.

@@ -17,6 +17,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/retainedblend"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -1170,12 +1171,17 @@ func ringSimple(ring []pt2) bool {
 }
 
 // segmentsMeet reports whether the closed segments ab and ce share a point.
+// Its signs are exact, because on segments along nearly one line rounded signs
+// are noise.
 func segmentsMeet(a, b, c, e pt2) bool {
-	d1 := b.sub(a).cross(c.sub(a))
-	d2 := b.sub(a).cross(e.sub(a))
-	d3 := e.sub(c).cross(a.sub(c))
-	d4 := e.sub(c).cross(b.sub(c))
-	if ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)) {
+	if max(a.x, b.x) < min(c.x, e.x) || max(c.x, e.x) < min(a.x, b.x) ||
+		max(a.y, b.y) < min(c.y, e.y) || max(c.y, e.y) < min(a.y, b.y) {
+		return false
+	}
+	turn := func(p, q, r pt2) int { return proof.Orient2Sign(p.x, p.y, q.x, q.y, r.x, r.y) }
+	d1, d2 := turn(a, b, c), turn(a, b, e)
+	d3, d4 := turn(c, e, a), turn(c, e, b)
+	if d1*d2 < 0 && d3*d4 < 0 {
 		return true
 	}
 	onSegment := func(p, q, r pt2) bool {

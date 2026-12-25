@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 )
@@ -38,26 +39,18 @@ func SectionLoopClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 			return LoopClearanceFailure{}, false, err
 		}
 	}
-	work := proofbound.CarriedWork(ctx)
+	budget := pairBudget(ctx)
 	for i := range loopIdx {
 		for j := i + 1; j < len(loopIdx); j++ {
-			if work != nil {
-				if err := work.Step(); err != nil {
-					return LoopClearanceFailure{}, false, err
-				}
+			if err := budget.Step(); err != nil {
+				return LoopClearanceFailure{}, false, err
 			}
 			chordGate := loopSag[i] + loopSag[j]
 			gate := chordGate + floor
 			// The extra floor covers rounding in the projected chord point
 			// and the subtraction of the box endpoints.
 			if bounds != nil && bounds[i].separated(bounds[j], gate+floor) {
-				cross, err := loopChordsCross(ctx, pts, loopIdx[i], loopIdx[j], bounds[j])
-				if err != nil {
-					return LoopClearanceFailure{}, false, err
-				}
-				if !cross {
-					continue
-				}
+				continue
 			}
 			// The floor bounds rounding only while squares of these sizes stay finite and normal.
 			reach := math.Inf(1)
@@ -81,7 +74,7 @@ type sectionLoopBox struct {
 }
 
 // sectionLoopBoxes returns the box of each loop, or nil when a loop is empty or a
-// point is out of the range cannotStraddle covers. Each point charges one step.
+// point is out of the range add takes. Each point charges one step.
 func sectionLoopBoxes(ctx context.Context, pts []SectionPoint, loopIdx [][]int) ([]sectionLoopBox, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	boxes := make([]sectionLoopBox, len(loopIdx))
@@ -120,56 +113,6 @@ func (box *sectionLoopBox) add(p SectionPoint) bool {
 func (a sectionLoopBox) separated(b sectionLoopBox, gate float64) bool {
 	return b.minU-a.maxU > gate || a.minU-b.maxU > gate ||
 		b.minV-a.maxV > gate || a.minV-b.maxV > gate
-}
-
-// cannotStraddle reports that no two points in the box give strictly
-// opposite signs with the original floating-point determinant. For fixed
-// chord endpoints its rounded operations are monotone in each coordinate.
-// sectionLoopBoxes limits the coordinates so all intermediates stay finite.
-func (box sectionLoopBox) cannotStraddle(a, b SectionPoint) bool {
-	lowU, highU := box.maxU, box.minU
-	lowV, highV := box.minV, box.maxV
-	if b.V < a.V {
-		lowU, highU = highU, lowU
-	}
-	if b.U < a.U {
-		lowV, highV = highV, lowV
-	}
-	return sectionCross(a, b, SectionPoint{U: lowU, V: lowV}) >= 0 ||
-		sectionCross(a, b, SectionPoint{U: highU, V: highV}) <= 0
-}
-
-// loopChordsCross preserves the float crossing predicate even for disjoint
-// boxes. Rounding in the orientation tests can report nearly collinear
-// chords as crossing, in which case the caller runs the full distance walk.
-func loopChordsCross(ctx context.Context, pts []SectionPoint, a, b []int, bBox sectionLoopBox) (bool, error) {
-	budget, carried := pairBudget(ctx)
-	for i, idx := range a {
-		a0, a1 := pts[idx], pts[a[(i+1)%len(a)]]
-		if bBox.cannotStraddle(a0, a1) {
-			if carried { // it counts the pairs that are read, and this one side
-				if err := budget.Step(); err != nil {
-					return false, err
-				}
-				continue
-			}
-			// Charge every skipped pair, including the same cancellation polls.
-			if _, err := budget.StepN(uint64(len(b))); err != nil {
-				return false, err
-			}
-			continue
-		}
-		for j, idx := range b {
-			if err := budget.Step(); err != nil {
-				return false, err
-			}
-			b0, b1 := pts[idx], pts[b[(j+1)%len(b)]]
-			if sectionSegmentsCross(a0, a1, b0, b1) {
-				return true, nil
-			}
-		}
-	}
-	return false, nil
 }
 
 // OutAndBack indexes an open polyline of n points starting at base as a
@@ -288,7 +231,7 @@ const (
 
 // chordRunBoxes returns the box of each run of chordRun chords of loop b, the last
 // chord closing the loop. It is nil when a point of either loop is outside the range
-// cannotStraddle covers. Each point of a and each chord of b charges one step.
+// add takes. Each point of a and each chord of b charges one step.
 func chordRunBoxes(ctx context.Context, pts []SectionPoint, a, b []int) ([]sectionLoopBox, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	inRange := emptySectionBox()
@@ -321,26 +264,25 @@ func chordSpan(a, b SectionPoint) sectionLoopBox {
 }
 
 // pairBudget counts the pairs of two loops: on the budget ctx carries, or else on a fresh one.
-func pairBudget(ctx context.Context) (budget *proofbound.WorkBudget, carried bool) {
+func pairBudget(ctx context.Context) *proofbound.WorkBudget {
 	if work := proofbound.CarriedWork(ctx); work != nil {
-		return work, true
+		return work
 	}
-	return proofbound.NewWorkBudget(ctx), false
+	return proofbound.NewWorkBudget(ctx)
 }
 
 // loopPolylineDistance is the minimum distance between two closed sample
 // polylines, charged to a fresh budget for each loop pair. A chord pair whose
-// boxes are more than reach apart is only tested for crossing. reach is at
+// boxes are more than reach apart is passed over. reach is at
 // least the caller's gate: a result at or below that gate is the true minimum,
 // and a result above the caller's gate may exceed the true minimum.
 //
-// It passes over a run of b's chords at once where the run's box answers for each
-// of them: it lies more than reach from the chord of a, and no two points in it
-// lie on opposite sides of that chord. The budget is charged for each chord passed,
-// and boxing the runs has a budget of its own.
+// It passes over a run of b's chords at once where the run's box lies more than
+// reach from the chord of a. The budget is charged for each chord passed, and
+// boxing the runs has a budget of its own.
 func loopPolylineDistance(ctx context.Context, pts []SectionPoint, a, b []int, reach float64) (float64, error) {
 	best := math.Inf(1)
-	budget, _ := pairBudget(ctx)
+	budget := pairBudget(ctx)
 	var runs []sectionLoopBox
 	if len(a) >= minRunLoop && len(b) >= minRunLoop {
 		var err error
@@ -352,7 +294,7 @@ func loopPolylineDistance(ctx context.Context, pts []SectionPoint, a, b []int, r
 		a0, a1 := pts[a[i]], pts[a[(i+1)%len(a)]]
 		for j := 0; j < len(b); j++ {
 			if j%chordRun == 0 && runs != nil {
-				if run := runs[j/chordRun]; run.separated(chordSpan(a0, a1), reach) && run.cannotStraddle(a0, a1) {
+				if run := runs[j/chordRun]; run.separated(chordSpan(a0, a1), reach) {
 					n := min(chordRun, len(b)-j)
 					if _, err := budget.StepN(uint64(n)); err != nil {
 						return 0, err
@@ -367,9 +309,6 @@ func loopPolylineDistance(ctx context.Context, pts []SectionPoint, a, b []int, r
 			b0, b1 := pts[b[j]], pts[b[(j+1)%len(b)]]
 			if min(b0.U, b1.U)-max(a0.U, a1.U) > reach || min(a0.U, a1.U)-max(b0.U, b1.U) > reach ||
 				min(b0.V, b1.V)-max(a0.V, a1.V) > reach || min(a0.V, a1.V)-max(b0.V, b1.V) > reach {
-				if sectionSegmentsCross(a0, a1, b0, b1) {
-					best = 0
-				}
 				continue
 			}
 			best = math.Min(best, sectionSegmentDistance(a0, a1, b0, b1))
@@ -387,17 +326,20 @@ func sectionSegmentDistance(a0, a1, b0, b1 SectionPoint) float64 {
 	return math.Min(d, sectionPointSegmentDistance(b1, a0, a1))
 }
 
+// sectionSegmentsCross reports whether each segment has its ends strictly on
+// opposite sides of the other's line. The signs are exact, because on segments
+// along nearly one line rounded signs are noise. Segments with disjoint boxes
+// cannot meet and need no signs. Segments that only touch do not cross; the
+// distance of their ends is then zero to rounding.
 func sectionSegmentsCross(a0, a1, b0, b1 SectionPoint) bool {
-	d1 := sectionCross(b0, b1, a0)
-	d2 := sectionCross(b0, b1, a1)
-	d3 := sectionCross(a0, a1, b0)
-	d4 := sectionCross(a0, a1, b1)
-	return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
-		((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
+	return !chordSpan(a0, a1).separated(chordSpan(b0, b1), 0) &&
+		sectionTurn(b0, b1, a0)*sectionTurn(b0, b1, a1) < 0 &&
+		sectionTurn(a0, a1, b0)*sectionTurn(a0, a1, b1) < 0
 }
 
-func sectionCross(a, b, c SectionPoint) float64 {
-	return (b.U-a.U)*(c.V-a.V) - (b.V-a.V)*(c.U-a.U)
+// sectionTurn is the exact sign of (b - a) × (c - a).
+func sectionTurn(a, b, c SectionPoint) int {
+	return proof.Orient2Sign(a.U, a.V, b.U, b.V, c.U, c.V)
 }
 
 func sectionPointSegmentDistance(p, s0, s1 SectionPoint) float64 {

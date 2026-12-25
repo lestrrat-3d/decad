@@ -15,7 +15,7 @@ of the form "core §N" are to `agent-docs/api-design.md`; "modify §N" to
 
 ## Parts
 
-This file holds 9 parts. A section number with no part prefix is a section of Part B.
+This file holds 10 parts. A section number with no part prefix is a section of Part B.
 `Part X §N` is section N of part X. Short names such as `general §3` in comments and design docs
 mean the same part. The parts keep their own section numbers.
 
@@ -30,6 +30,7 @@ mean the same part. The parts keep their own section numbers.
 | Part P | Pattern union | `pattern-union` | Joining prism and axial Loft pattern copies to a base through `Union` |
 | Part U | Union fold | `union-fold` | The two-at-a-time fold of a many-body `Union` no certified route takes |
 | Part A | Boolean of axial extrusions by the 2D Boolean of their sections | `axial-section-boolean` | Union of axial extrusions through sketch loop containment |
+| Part T | Prism cut by a tilted plane | `tilted-cut` | `Cut` and `Intersect` of a prism with a convex prism of which one face crosses it, and `Split` by a tilted sheet |
 
 ## 1. Problem
 
@@ -9007,3 +9008,80 @@ and so avoids it. A `DeclareLoop` element that names an entity with a parameter 
   route ahead of the prism-pattern route and take all 2N root fillets with a verified boundary and volume. At 27 teeth the
   fillet reaches the involute flank, which the prism-pattern fillet refuses. `TestRimToothPatternFilletVolumeBound`: the
   rounded 17-tooth pattern at 10 mm thick reads its volume within 0.5 mm³.
+
+## Part T — Prism cut by a tilted plane
+
+### 1. What it takes
+
+`booleaneval.TiltedCut` runs before the mesh Boolean for `Cut` and `Intersect`. The target is a solid prism of lines, arcs
+and circles, with holes or without, along a world axis, between exact levels and with no section displacement. A tube whose
+held cavity is not its exact inset (`prismrecord.HasInset`) goes on to the mesh Boolean. The tool is a
+prism over a strictly convex outline of at most 16 whole lines. Exactly one tool face crosses the target's box, and the box
+lies strictly inside every other face. The crossing plane meets both end levels inside the section and is neither parallel nor
+perpendicular to the sweep (its slope lies between 1/50 and 50). `Split` by a tilted sheet builds each piece as a Cut by such
+a prism, so it takes this route too. Every other pair goes on to the mesh Boolean, with the same answer as before.
+`tiltedcut.Plane.Reaches` reads the slope, the axis and the end levels from the recorded outline, before any mesh is made.
+
+### 2. Readings
+
+`tiltedcut.CrossingPlane` reads the tool's faces as exact rational planes from its record and placement. In the section's
+coordinates the kept height over a point is `min(max(h, 0), T)`, with `h` linear and `T` the thickness. Write `C0` for the part
+of the section with `h > 0` and `C1` for the part with `h > T`. Volume and first moments are integrals of `h` over `C0` less the
+same integrals of `h − T` over `C1`. The area is `|C0| + |C1|`, plus `(|C0| − |C1|)·√(1 + |∇h|²)` for the cut face, plus the
+integral of the height along the outline.
+
+`tiltedcut.Measure` clips each loop by itself and closes it along the line, so no outline of `C0` or `C1` is needed and a part
+in several pieces needs no special case. Lines are exact. Arcs use the intervals of `internal/circularbounds`. An arc's cut
+parameter is a float: each cut end is charged for its proven distance from the line and for the gap to the chord that closes
+the loop. An end more than 1e-7 mm off the line, a walk whose side is not proven, or a circle that touches the line to
+within 1e-12 of its own rise is a miss.
+
+decad computes these cuts itself instead of asking `sketch`. The line and the outline only bound integrals, each cut is
+enclosed and charged, and no crossing becomes a recorded entity. A `sketch` scene would record float cut points of the line
+and lose the exact plane, and its arrangement of 49 holes with two lines is not needed for any reading.
+
+### 3. Mesh
+
+`tiltedcut.Build` cuts the target's own mesh. All its vertices stand on the two end levels in matching pairs, so its outline
+in plan is one set of directed edges. The outline is cut where the plane meets either level, and the parts `C1` and `C0 − C1`
+are triangulated in plan and lifted to the base, the top and the cut face. Walls stand on the outline's edges.
+
+The mesh does not cross itself. Its caps and its cut face are functions over one plan triangulation with positive facets, the
+top stays above the base by more than the rounding, and walls stand upright on the plan outline. That outline is the held
+section's, which the target's mesh proved simple, except for the cut points. Rounding moves a cut point off its edge by less
+than an eighth of four distances: from the cut to the ends of its edge, from any other plan vertex to that edge, and from
+the ends and the cuts of that edge to every edge they do not belong to (`mesher.clear`). A cut that slides along its edge
+changes no outline. As the cuts move from there onto their held places, two edges first meet at an end of one of them, so
+none meet. Cut points on one line lie apart by more than
+the rounding.
+
+Rounding also slides a cut along its edge, by at most `2·round·(1 + run/rise)`, with `run` the edge's length and `rise` the
+change of `h` over it. `Mesh.Move` is the largest slide, and at least `4·round`. The mesh with the same facets and every
+vertex in its exact place bounds the exact cut of the target's mesh: two cuts whose order on the line changes with the slide
+only change how the same stretch of that line is divided. So the volume between the held mesh and that cut is at most `Move`
+times the area of the facets with every vertex moved by up to `Move` (`proofbound.PerturbedAreaUpper`).
+
+A cut point's bound is the target's bound divided by the sine of the angle between the edge and the line,
+plus the slide. On the cut face it grows by the slope's stretch `√(1 + |∇h|²)`. The target is chorded as the mesh Boolean chords it, divided by that stretch, so
+later cuts and finer requests find a mesh no coarser than the mesh Boolean's.
+
+The plane is exact, so the piece differs from the true one only where the target's mesh does, and by `Move`. The result keeps
+the target's located errors (`Payload.Located`), with the volume that `Move` sweeps in the rest.
+
+The result sets `booleandispatch.Hooks.Partial`, because `Refine` reads the two operands' patches in the mesh Boolean's
+result and cannot read them here (Part G §3 "Operations that cannot read the record").
+
+### 4. Tests
+
+- `apitest.TestCutPlateByTiltedPlane`: a plate with holes, cut and intersected at several slopes and frames, against closed
+  forms for volume and area, with the first moments of both parts against the plate's.
+- `apitest.TestSplitPlateByTiltedPlane`: both pieces against the same closed forms.
+- `apitest.TestTiltedCutGoesOn`: a moved piece and a second cut.
+- `TestInsetDeclinesTiltedCut`, `tiltedcut.TestMeasureRefusesNearTangent` and `tiltedcut.TestClearChecksBothWays`: a tube that
+  is not its exact inset, a circle that nearly touches the line, and cuts too near another edge.
+- `tiltedcut.TestMoveCoversTheSlide`: held cut points on edges that nearly run along the line, against the exact ones.
+- `TestTiltedCutDeclinesBeforeMeshing`: pairs that the route leaves ask for no mesh.
+- `tiltedcut.TestReachesSeesPastLargeTerms`: a block near the origin on a frame 2^52 off is not declined.
+- `apitest.TestTiltedCutRefines`: `Refine` of a cut block.
+- `apitest.TestTiltedCutKeepsErrorsInPlace`: the bound of a corner that no hole reaches.
+- `apitest.TestTiltedCutMisses`: a tool edge inside the plate and a plane through a corner keep their volume.

@@ -1842,6 +1842,7 @@
 8	1.00	TestHolesRoundedOneByOneStayExact
 8	0.01	TestImplicitExactlyOneStopUnassertedZeroRewritten
 8	0.01	TestLinkagePoseAtWaypoints
+8	1.00	TestLocatePointFreePath
 8	1.00	TestLoftCapAreaBoundsCoverTheCurve
 8	0.20	TestLoftCapAreaOnUnstitchedSheets
 8	24.20	TestLoftCapChamferKeepsTheBore
@@ -2006,6 +2007,7 @@
 9	0.02	TestArcFragmentPrismReadingsAreTight
 9	0.01	TestArrangeTurnsLeavesAFlatBodyAlone
 9	0.40	TestAsymmetricChamferOnBrepLoop
+9	0.50	TestBlendTheEndFaceOfADrilledPlate
 9	0.01	TestBlindCutKeepsExistingThroughHole
 9	0.01	TestBodyPatchCapsBothBoundedRimsOnARotatedSketchPlane
 9	0.01	TestBodyPatchPlanarHoleFillTessellates
@@ -2250,6 +2252,9 @@
 9	1.79	TestCutExtrudeSixteenHolesInOneFeature
 9	0.03	TestCutExtrudeProfileBesideThePlate
 9	1.00	TestCutExtrudeNotchBesideAnotherProfileStaysExact
+9	2.00	TestCutPlateByTiltedPlane
+9	0.30	TestSectionClearanceRefusesPointsWithNoPlaceInThePlane
+9	1.00	TestSplitPlateByTiltedPlane
 10	0.04	TestArcFragmentRevolveReadingsAreTight
 10	0.01	TestArrangeTurnsRefusals
 10	0.02	TestBlindCutThenTwoThroughHoles
@@ -3870,3 +3875,8 @@
 15	0.60	TestUnionTurnedBossesOnADisc
 15	0.16	TestUnionTurnedBossesOnAPlate
 15	0.37	TestUnionTurnedBossesKeepInnerNames
+9	0.30	TestTiltedCutRefines
+9	0.30	TestTiltedCutKeepsErrorsInPlace
+9	1.00	TestTiltedCutGoesOn
+9	1.00	TestTiltedCutMisses
+9	4.32	TestTurnedSolidRingOfSlotsMesh

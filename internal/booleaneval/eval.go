@@ -80,6 +80,8 @@ type Evaluation struct {
 	// mass reads the volume and centroid from the operands' own readings, or is
 	// nil. TightenMass runs it, so an evaluation that builds no body does not.
 	mass func(context.Context) (*heldmass.Reading, error)
+	// area is a closed-form reading of the surface area, or nil. TightenMass uses it too.
+	area *measurement.Measurement
 	// OperandAGroups is the number of leading Payload.Groups that came from the first operand's faces; the
 	// groups after them came from the second operand's.
 	OperandAGroups   int

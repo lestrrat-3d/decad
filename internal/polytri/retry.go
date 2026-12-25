@@ -3,7 +3,6 @@ package polytri
 import (
 	"context"
 	"errors"
-	"math"
 
 	"github.com/lestrrat-3d/decad/internal/meshslice"
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -17,10 +16,6 @@ const (
 	maxRetryWork = 1 << 27 // units
 	retryPoll    = 1 << 12 // units between two Err calls
 )
-
-// turnFloor is the least sum of the two products' magnitudes at which turn
-// trusts their float difference: underflow costs far less than the margin.
-const turnFloor = 0x1p-900
 
 // ringForm says what is known of whether a face's rings are exactly well formed.
 type ringForm int
@@ -185,21 +180,5 @@ func blocker(points []Point, places []int, ear [3]int) int {
 
 // turn is the exact sign of (b - a) x (c - a). Every coordinate MUST be finite.
 func turn(a, b, c Point) int {
-	// float64() stops a fused multiply-add, which the bound below does not cover.
-	l := float64((b[0] - a[0]) * (c[1] - a[1]))
-	r := float64((b[1] - a[1]) * (c[0] - a[0]))
-	d, s := l-r, math.Abs(l)+math.Abs(r)
-	if s >= turnFloor && math.Abs(d) > s*0x1p-50 {
-		if d > 0 {
-			return 1
-		}
-		return -1
-	}
-	if sign, ok := proof.Orient2SignExpansion(a[0], a[1], b[0], b[1], c[0], c[1]); ok {
-		return sign
-	}
-	ax, ay := proof.DyOfFinite(a[0]), proof.DyOfFinite(a[1])
-	return proof.DyCmp(
-		proof.DyMul(proof.DySubScalar(proof.DyOfFinite(b[0]), ax), proof.DySubScalar(proof.DyOfFinite(c[1]), ay)),
-		proof.DyMul(proof.DySubScalar(proof.DyOfFinite(b[1]), ay), proof.DySubScalar(proof.DyOfFinite(c[0]), ax)))
+	return proof.Orient2Sign(a[0], a[1], b[0], b[1], c[0], c[1])
 }

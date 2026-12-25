@@ -76,17 +76,13 @@ type restMass struct {
 // has taken an unknown part of the basis' stretch and no charge by |det L|
 // alone covers it: a basis that stretches a cylinder along its axis and shrinks
 // it across can keep the volume while the value grows. The value is therefore
-// compared with the image itself. No value changes and no bound shrinks, and an
-// exactly orthonormal basis that keeps its hand changes nothing.
+// compared with the image itself. No value changes and no bound shrinks.
 //
-// A mirror is compared even where its basis is exact: the flux of a mirrored
-// solid reads planes whose frames were built again right-handed, so nothing but
-// the comparison ties its value to the image.
+// The two are compared even where the basis is exact. A move rounds the tag of
+// each face by itself, so the allowance MassFromFlux adds for it is no proof,
+// and the flux of a mirrored solid reads planes whose frames were built again
+// right-handed. Nothing but the comparison ties the value to the image.
 func (p placement) chargeCurvedMass(body *topo.Body, rest *restMass) error {
-	det := massmoment.Determinant(p.basis)
-	if p.charge == (massmoment.MapCharge{}) && det.Sign() > 0 {
-		return nil
-	}
 	if rest == nil {
 		return fmt.Errorf(`%w: a placed curved stitched solid has no reading at rest to place`, decaderr.ErrUnsupported)
 	}
@@ -98,6 +94,7 @@ func (p placement) chargeCurvedMass(body *topo.Body, rest *restMass) error {
 		return fmt.Errorf(`%w: a placed curved stitched solid has a reading that is not finite`, decaderr.ErrNotFinite)
 	}
 
+	det := massmoment.Determinant(p.basis)
 	det.Abs(det)
 	off := new(big.Rat).Sub(volume, at.Mul(at, det))
 	off.Abs(off).Add(off, spread.Mul(spread, det))
