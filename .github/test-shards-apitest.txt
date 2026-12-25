@@ -3813,5 +3813,5 @@
 15	0.10	TestPlateWithHolesSectionOfBallIsExact
 15	0.10	TestRoundHolesDrawnAgainstATurnedPart
 15	0.25	TestVerifyDecidesAChainOfLongSpans
-15	7.40	TestCircularUnionLaterCutKeepsATightBox
-15	0.40	TestAnEdgeWithoutAReadingStatesABoundBelowThePair
+12	91.59	TestCircularUnionLaterCutKeepsATightBox
+0	7.54	TestAnEdgeWithoutAReadingStatesABoundBelowThePair
