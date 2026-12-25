@@ -49,6 +49,12 @@ func statedPatches(ctx context.Context, checks []*HeldCheck) (patches []SurfaceP
 	return patches, true
 }
 
+// StatedPatches is SurfacePatches for a reader that needs a bound for every patch and can use a loose one: a check that
+// refuses over a loose patch alone still gives its patches. ok is false where one gives none.
+func StatedPatches(ctx context.Context, checks []*HeldCheck) (patches []SurfacePatch, ok bool) {
+	return statedPatches(ctx, checks)
+}
+
 // StatedSurface is the largest bound of the patches of checks, loose ones included. ok is false where one has no bound.
 func StatedSurface(ctx context.Context, checks []*HeldCheck) (bound float64, ok bool) {
 	patches, ok := statedPatches(ctx, checks)
@@ -84,17 +90,24 @@ func SurfacePatches(ctx context.Context, checks []*HeldCheck) ([]SurfacePatch, e
 	return out, nil
 }
 
-// ReadSurface has checks read under ctx, so that no later reading computes them without it. A refusal is an answer: the
-// only error is that of ctx.
+// ReadSurface has checks read under ctx, so that no later reading computes them without it. It reads every check: one
+// that refuses does not stop a reader that states bounds (StatedSurface), which goes on to the next. A refusal is an
+// answer: the only error is that of ctx.
 func ReadSurface(ctx context.Context, checks []*HeldCheck) error {
-	_, _ = SurfacePatches(ctx, checks)
-	return ctx.Err()
+	for _, c := range checks {
+		_ = c.Run(ctx)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // SurfacePatchesOf is SurfacePatches for the patches that want names, in the order of SurfaceEdges. It keeps checks
-// unanswered, so a patch without a bound among the others is not noticed.
-func SurfacePatchesOf(ctx context.Context, checks []*HeldCheck, want []bool) ([]SurfacePatch, error) {
-	var out []SurfacePatch
+// unanswered, so a patch without a bound among the others is not noticed. Where the checks refuse over loose patches
+// alone, loose reports it, and the patches come with the refusal: each of them has a bound.
+func SurfacePatchesOf(ctx context.Context, checks []*HeldCheck, want []bool) (out []SurfacePatch, loose bool, err error) {
+	var refusal error
 	for _, c := range checks {
 		mine := want[:len(c.edges)]
 		want = want[len(c.edges):]
@@ -103,7 +116,15 @@ func SurfacePatchesOf(ctx context.Context, checks []*HeldCheck, want []bool) ([]
 		}
 		patches, err := c.patchesOf(ctx, mine)
 		if err != nil {
-			return nil, err
+			if ctx.Err() != nil || len(patches) != len(mine) {
+				return nil, false, err
+			}
+			for i, p := range patches {
+				if mine[i] && !(p.Bound < math.Inf(1)) {
+					return nil, false, err
+				}
+			}
+			refusal = err
 		}
 		for i, p := range patches {
 			if mine[i] {
@@ -111,7 +132,7 @@ func SurfacePatchesOf(ctx context.Context, checks []*HeldCheck, want []bool) ([]
 			}
 		}
 	}
-	return out, nil
+	return out, refusal != nil, refusal
 }
 
 func (c *HeldCheck) patchesOf(ctx context.Context, want []bool) ([]SurfacePatch, error) {
@@ -119,8 +140,8 @@ func (c *HeldCheck) patchesOf(ctx context.Context, want []bool) ([]SurfacePatch,
 		return nil, err
 	}
 	defer c.release()
-	if answered, err := c.Answer(); answered && err == nil {
-		return c.patches, nil
+	if answered, err := c.Answer(); answered && (err == nil || c.stated) {
+		return c.patches, err // Every patch has a bound, whatever the answer.
 	}
 	// Whether the whole check has refused says nothing here, or the answer would depend on who has read it before.
 	return c.part(ctx, want)
@@ -191,6 +212,9 @@ func MovedSurfaces(checks []*HeldCheck, place func(r3.Vec) r3.Vec, stretch, roun
 				return move(c.patches), err
 			}
 			patches, err := c.patchesOf(ctx, want)
+			if patches == nil {
+				return nil, err
+			}
 			return move(patches), err
 		}, source)
 		out[i].Partial = c.Partial
@@ -221,9 +245,18 @@ func (m *Mesh) SurfaceBound(ctx context.Context) (float64, error) {
 	return bound, nil
 }
 
-// SettledWide is b's WideBound: the one its builder stated, or the late one where a check that states patches refuses. It
-// reads b's surface for that, on the first call. A canceled read answers the late one, which holds either way.
-func (b *Body) SettledWide(ctx context.Context) *WideBound {
+// SettledWide is b's WideBound for a reading of one edge or face: the one its builder stated, or the late one where a
+// check that states patches refuses. A patch bounds how far apart the two whole boundaries lie, and says nothing of
+// which edge or face a point belongs to, so a check that refuses over a loose patch alone widens these readings like
+// any other refusal. It reads b's surface for that, on the first call. A canceled read answers the late one, which
+// holds either way.
+func (b *Body) SettledWide(ctx context.Context) *WideBound { return b.settledWide(ctx, false) }
+
+// StatedWide is SettledWide for a reading of the whole boundary, which the patches of a check bound although one of them
+// is loose (StatedSurface, SurfaceArea).
+func (b *Body) StatedWide(ctx context.Context) *WideBound { return b.settledWide(ctx, true) }
+
+func (b *Body) settledWide(ctx context.Context, stated bool) *WideBound {
 	if b.Wide != nil {
 		return b.Wide
 	}
@@ -231,7 +264,7 @@ func (b *Body) SettledWide(ctx context.Context) *WideBound {
 		if c.Run(ctx) == nil {
 			continue
 		}
-		if answered, _ := c.Answer(); answered && c.stated {
+		if answered, _ := c.Answer(); stated && answered && c.stated {
 			continue // Its patches all have a bound, and the readers of SurfaceBound state it.
 		}
 		if b.LateWide == nil {
@@ -240,6 +273,38 @@ func (b *Body) SettledWide(ctx context.Context) *WideBound {
 		return b.LateWide
 	}
 	return nil
+}
+
+// UnplacedWide is the widest bound the unplaced corners among vs state (VertexNote.Wide), nil where none of them is one.
+// An edge or a face that ends at such a corner follows it: its true points lie within its own bound of the held ones, or
+// within the corner's reach of the corner.
+func UnplacedWide(vs ...*Vertex) *WideBound {
+	var out *WideBound
+	for _, v := range vs {
+		if v == nil {
+			continue
+		}
+		if w := v.WideBound(); w != nil && (out == nil || w.Reach > out.Reach) {
+			out = w
+		}
+	}
+	return out
+}
+
+// CornerWide is UnplacedWide for the corners of f.
+func (f *Face) CornerWide() *WideBound {
+	var out *WideBound
+	for _, loop := range f.Loops {
+		for _, ce := range loop.CoEdges {
+			if ce.Edge == nil {
+				continue
+			}
+			if w := UnplacedWide(ce.Edge.Start, ce.Edge.End); w != nil && (out == nil || w.Reach > out.Reach) {
+				out = w
+			}
+		}
+	}
+	return out
 }
 
 // wideAtMost is a WideBound that holds for b whatever its surface checks answer, without a read: nil for a body that needs

@@ -182,10 +182,17 @@ func replayBoxes(ctx context.Context, body *topo.Body, mesh *topo.Mesh, move r3.
 	}
 	surface, err := body.SurfaceBound(ctx)
 	if err != nil {
-		if ctx.Err() != nil || body.LateWide == nil {
-			return ReplayBox{}, err
+		if ctx.Err() != nil {
+			return ReplayBox{}, ctx.Err()
 		}
-		surface = body.LateWide.Reach // A box past the whole body, which no other box is proven clear of.
+		// A loose patch still has a bound, and a box takes any bound that holds.
+		if stated, ok := topo.StatedSurface(ctx, body.SurfaceChecks()); ok {
+			surface = stated
+		} else if body.LateWide == nil {
+			return ReplayBox{}, err
+		} else {
+			surface = body.LateWide.Reach // A box past the whole body, which no other box is proven clear of.
+		}
 	}
 	trueBound := max(body.Bounds.Bound.Base(), surface)
 	if err := budget.ReserveRecords(ctx, 256); err != nil {

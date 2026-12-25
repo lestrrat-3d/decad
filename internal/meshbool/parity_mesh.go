@@ -323,18 +323,37 @@ func (pm *ParityMesh) FacetBoxes(axis int) []ParityFacetBox {
 
 // fillAxis fills everything MeshParityAllContext would otherwise fill as it goes along the rays of one axis. With all
 // three axes filled its callers only read the mesh, so any number of them may ask at once.
-func (pm *ParityMesh) fillAxis(axis int) {
+// It stops when ctx ends, between its steps and every parityFillPoll items of a step, and leaves the axis as any query
+// may: what is filled stays, and the rest fills as it is read.
+func (pm *ParityMesh) fillAxis(ctx context.Context, axis int) {
 	ray := AxisRays[2*axis]
 	boxes := pm.FacetBoxes(axis)
 	for t := range boxes {
+		if t%parityFillPoll == 0 && ctx.Err() != nil {
+			return
+		}
 		if !boxes[t].Built {
 			boxes[t] = pm.BuildFacetBox(axis, ray.U, ray.V, t)
 		}
 	}
 	for v := range pm.Verts {
+		if v%parityFillPoll == 0 && ctx.Err() != nil {
+			return
+		}
 		pm.VertexProjection(axis, ray.U, ray.V, v)
 	}
+	if ctx.Err() != nil {
+		return
+	}
 	pm.parityIndex(axis, ray.U, ray.V)
+}
+
+// parityFillPoll is how many items fillAxis fills between two looks at its context.
+const parityFillPoll = 1024
+
+// allIndexed reports that a query reads an index on every axis, and so only the facets near its rays.
+func (pm *ParityMesh) allIndexed() bool {
+	return pm.index[0] != nil && pm.index[1] != nil && pm.index[2] != nil
 }
 
 // NewParityMesh prepares verts and tris for repeated parity queries. It stores

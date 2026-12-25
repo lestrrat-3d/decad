@@ -462,7 +462,10 @@ first read.
 
 **The edges.** Start at the corner and follow the creases that hang together with it by the places of §3.2.1
 (`alongCreases`). The true corner lies in one of those places, so it lies within `Radius` of one of the edges found, for
-`Radius` the place's own width.
+`Radius` the place's own width. A place proof encloses the true crease in a tube around one segment, and that segment
+is not always the held edge: where a slab bounds the crease, it is the slab's line, which may run past the edge's ends
+(`slabLine`). The edge found is the segment and the radius that were proven together (`meetPlace.span`, `whole`), never
+one of them with the other's partner, so the tube holds the true crease wherever the corner slides along it.
 
 **First reading** (`segmentWithin`). It is the proof of §3.2.3 with a window around a whole segment. The two sets `X` and `Y`,
 and what a move into both shows, are the same.
@@ -543,12 +546,17 @@ If a point test fails or the tube is not high enough, there is no bound from thi
    end of the part. So `E = far + Radius + δ(t)` plus rounding holds for the part, and the largest over the parts for the
    edge.
 
-The points tried lie on the facets near the part, straight across it from its middle and its ends, nearest first, and a
-point beside one already found on the wrong side waits. A patch bounded this way is marked (`SurfacePatch.Loose`). Its bound
-is several facet bounds wide, so the windows a last part is still read in are no wider than `witnessRooms` times it.
+The points tried lie on the facets near the part, along up to four ways in each facet's plane from the part's middle and its
+ends, nearest first, and a point beside one already found on the wrong side waits. Each way of each facet stops after three
+points on the wrong side, so that the few ways that lead to the kept side get their turn where a crease ends on the other
+operand's face. A part that one operand has no facet within `Radius` and the facet's bound of needs no point: neither
+boundary of that operand passes there, as in the first reading, and `E = 0` for it. A patch bounded this way is marked
+(`SurfacePatch.Loose`). Its bound is several facet bounds wide, so the windows a last part is still read in are no wider
+than `witnessRooms` times it.
 
 **The corner's reach** (`AlongRead.Reach`). The true corner lies within `Radius` of one of the edges that hang together with
-it, so it lies no farther from the held corner than the farthest end of those edges plus their radius. Where the search came
+it, so it lies no farther from the held corner than the farthest end of those edges plus their radius. The ends are those
+of the proven segments, so a slab's line past a held edge's end counts in full. Where the search came
 to a crease that an earlier corner found, that corner's edges count too, and so on. The search finds this when the Boolean is
 built, at no cost of its own. `Payload.UnplacedReach` carries it to the vertex. A mark taken over from an operand, a search
 that could not follow an edge, and a placed or scaled body state none.
@@ -566,9 +574,20 @@ for the first read, and each pass that raises facet bounds or looks for near edg
 edge. Past the limit `ApplyPatches` raises every facet to the largest patch bound, and `NearEdges` names every edge it has not
 reached; both hold, and neither refuses. A search for near facets is charged before it builds a tree, visits nodes or
 reads facets, and stops at the first refusal. In a replayed corner pass the search's first charge also pays for its first 64
-nodes, so small searches cost a replay what they always did. An operand's size and coarsest bound are measured once. Past any other limit there is no bound. Each edge counts alone, so the answer
+nodes, so small searches cost a replay what they always did. An operand's size and coarsest bound are measured once. The
+search for the edges also charges its own tables before it builds them: the twin table of each operand, each stretch of
+facets around a corner, each crease edge, and each step through the corners whose creases a later corner came to. The
+readings charge each list of near facets every time they scan it, the planes of a second reading times the facets they are
+cut by, the facets a window's area is summed over, and each candidate point of a witness reading before it is made, sorted
+or compared. A side test of a live corner pass charges the operand's size once where the parity index is not built yet. Past
+any other limit there is no bound. Each edge counts alone, so the answer
 depends neither on the number of workers nor on which edges a reader asks for. The build is never refused over them, and its
 own budget is not charged: a replay's answer must not depend on a bound that nobody may read. Every step checks the context.
+The loops over a whole operand look at it every few thousand items: the twin table, the box tree of the operand's facets,
+which stops between nodes of more than 4,096 facets (`buildBoxTreeHalting`), the three axes of the parity index, which the
+read fills before its workers start, the scan of wide corner windows against the edges (`CornerSurface.Clear`) and the
+matching of unplaced corners to vertices (`bindUnplaced`). One build step of the parity index and the first split of the box
+tree run to their end once started.
 
 **The first read.** The answer is a held check with a value (`topo.NewSurfaceCheck`). The body keeps the operands' vertices,
 facets, bounds and surface records as the operation met them; the exact data is built again from those, always the same. The
@@ -576,9 +595,14 @@ first reader computes the patches, and others wait for it. A cancelled read is n
 includes those of its operands, and a placed or scaled body has one that moves its source's (`topo.MovedSurfaces`). Two operands
 whose facet bounds are all zero are the true solids and get no check. Where a patch has no bound the check refuses:
 `Verify` reports the body undecided, and every other reading states the late wide bound (`Body.LateWide`), which is §3.2.2's.
-Where every patch has a bound but one is marked loose, the check refuses too, so `Verify` and later operations decide as
-they do without a bound. The readings of distance and area below state the patches' bounds all the same
-(`topo.StatedSurface`): they are proven, and far below the late wide bound.
+Where every patch has a bound but one is marked loose, the check refuses too, so `Verify` decides as it does without a
+bound, and the check still gives its patches (`topo.StatedPatches`). The readings of the whole boundary below state the
+patches' bounds all the same (`topo.StatedSurface`, `Body.StatedWide`): they are proven, and far below the late wide bound.
+A reading of one edge or face does not: a patch says how far apart the two whole boundaries lie, not which edge or face a
+point belongs to, so any refusal widens it to the late bound (`Body.SettledWide`). `ContactPair` has no undecided form,
+so it refuses a body with a patch that has no bound, and answers one with loose patches, whose bounds its classifiers take
+in like any other (`topo.RequireHeldChecksStated`). A reader with several checks reads every
+one of them under its context, past one that refuses (`topo.ReadSurface`), so that none is left for a call without one.
 
 **No order of calls changes an answer.** Only `Verify` runs a surface check as a condition (`topo.SettleHeldChecks`). Any other
 operation uses a patch's value, or the late wide bound where there is none, and never asks whether the check has been read. The
@@ -589,10 +613,13 @@ before and after `Mesh.Bound`, `Body.Bounds` or `Verify`.
 **Later Booleans** (`readNearSurfaces`). A Boolean reads only the patches that the other operand's mesh comes within `margin`
 of, for `margin` 32 times the larger of the edge's radius and the pair's coarsest facet bound, and at least `1e-6` of the largest
 coordinate. They raise the bounds of the facets beside them (`ApplyPatches`). The choice reads geometry only, never whether a
-patch is known, so the result is the same either way. If the corner pass looks as far as an unread patch, the Boolean runs again
+patch is known, so the result is the same either way. A loose patch raises no facet: the result's check takes the operand's
+patches over as they are and refuses as the operand's does, so its readers state them. If the corner pass looks as far as an unread patch, the Boolean runs again
 with that one read, and a third time with all of them. The result's own check proves later that the patches left out were too
 small to matter, and refuses where it cannot. A Boolean that ends empty has no result to carry a check, so it reads them at once, also where the gap tolerance moved an
-operand first. If one of them has no bound, the emptiness is unproven and the operation refuses with `ErrUnsupported`. Only
+operand first. A loose bound holds like any other, so where the attempt left one out it runs once more with the loose
+patches raised into the facets, and decides the emptiness from that. The boxes that authorise a moved operand take the
+stated bound the same way (`replayBoxes`). If one of them has no bound, the emptiness is unproven and the operation refuses with `ErrUnsupported`. Only
 boxes that hold both true solids and lie apart still prove an Intersect empty. The same holds for an operand whose check
 does not list all its edges (`HeldCheck.Partial`), because the walk along its creases stopped: no patch can then be found near
 or far. Every result and placed body made from it carries the mark on.
@@ -608,7 +635,10 @@ leaves the edit as it is, and `Verify` reports the result undecided.
 | `Mesh.Bound` of either tessellation, point and surface distances, section outlines, contact, motion, the gap between copies, `Verify`'s wall, pull, clearance and interference | the larger of the held bound and `E` |
 | `Body.Bounds` | the held box, with a bound of at least `E` |
 | `Face.Area`, `Body.Area` | the held bound plus the patches' areas |
-| `Vertex.Position`, `Edge.Curve` and `Edge.Length` at an unplaced corner | the corner's reach, or the late wide bound where none is stated |
+| `Vertex.Position` at an unplaced corner | the corner's reach, or the late wide bound where none is stated |
+| `Edge.Curve` and `Face.Surface` of an edge or face that ends at an unplaced corner | the widest reach of its corners: a true point lies within the entity's own bound of the held one, or within the reach of that corner |
+| `Edge.Length` and `Face.Centroid` there | the late wide bound: a reach says where the edge ends, not how long it is or how the centroid follows |
+| `Vertex.Position`, `Edge.Curve`, `Edge.Length`, `Face.Surface`, `Face.Centroid` where a check refuses, over a loose patch too | the late wide bound |
 | `Tessellate` | does not refuse over `E`, so `Mesh.Bound` may pass the tolerance asked for. A mesh under Refine's bounds leaves `E` out: with `E` present Refine proves every facet from the source solids, in both directions |
 
 `Mesh.Bound`, `Body.Bounds` and the topology readings take no context, so a first read they start runs to its end. A call that

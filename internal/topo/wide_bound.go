@@ -58,7 +58,7 @@ func (w *WideBound) AreaReading(area, bound float64) measurement.Measurement {
 // StatedArea is the area reading b publishes: its held one, widened by b's surface patches, or on an unproven body. A
 // canceled read states the widest bound.
 func (b *Body) StatedArea(ctx context.Context) measurement.Measurement {
-	w := b.SettledWide(ctx)
+	w := b.StatedWide(ctx)
 	if w != nil {
 		return w.AreaReading(b.Area.Value.Base(), b.Area.Bound.Base())
 	}
@@ -77,7 +77,7 @@ func (b *Body) StatedBounds(ctx context.Context) measurement.Box {
 	if surface, ok := StatedSurface(ctx, b.SurfaceChecks()); ok && surface > box.Bound.Base() {
 		box.Bound, box.Exactness = units.Millimeters(surface), measurement.Approximate
 	}
-	if w := b.SettledWide(ctx); w != nil {
+	if w := b.StatedWide(ctx); w != nil {
 		box.Bound, box.Exactness = w.Length(box.Bound), measurement.Approximate
 	}
 	return box

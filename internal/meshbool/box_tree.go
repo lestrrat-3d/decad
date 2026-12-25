@@ -1,6 +1,8 @@
 package meshbool
 
 import (
+	"cmp"
+	"context"
 	"sync"
 	"sync/atomic"
 
@@ -16,6 +18,15 @@ type BoxTree struct{ tree heldBoxTree }
 
 // NewBoxTree indexes boxes.
 func NewBoxTree(boxes [][2]r3.Vec) BoxTree { return BoxTree{tree: newScanBoxTree(boxes)} }
+
+// newBoxTreeContext is NewBoxTree that stops when ctx ends, with ctx's error and no tree.
+func newBoxTreeContext(ctx context.Context, boxes [][2]r3.Vec) (BoxTree, error) {
+	tree, ok := buildBoxTreeHalting(boxes, true, true, func() bool { return ctx.Err() != nil })
+	if !ok {
+		return BoxTree{}, cmp.Or(ctx.Err(), context.Canceled)
+	}
+	return BoxTree{tree: tree}, nil
+}
 
 // lazyBoxTree is the BoxTree over one tessellation's facet boxes. The first
 // pair scan of any BoolMesh that shares it builds it.

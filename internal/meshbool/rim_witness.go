@@ -14,7 +14,13 @@ const (
 	// maxWitnessParts bounds how many parts witnessBound reads one edge in, and maxWitnessTries how many points of one part
 	// it places in the other operand.
 	maxWitnessParts = 64
-	maxWitnessTries = 48
+	maxWitnessTries = 192
+	// maxWitnessWrong is how many points of one facet along one way from one foot may lie on the wrong side of the other
+	// operand before the rest of that way is left out. Where a crease ends on the other operand's face, most ways from
+	// it stay on the wrong side for as far as they are read, and the few that do not must still get their turn.
+	maxWitnessWrong = 3
+	// witnessSortWork is what ordering one candidate point counts for.
+	witnessSortWork = 4
 )
 
 // witnessBound bounds how far apart the held and the true boundary lie within the edge's radius of it, from one point per
@@ -73,7 +79,9 @@ type witnessPoint struct {
 	at    r3.Vec
 	side  int
 	facet int
-	far   float64
+	// way numbers the foot and the direction from it that the point lies along (appendWitnessPoints).
+	way int
+	far float64
 }
 
 // witnessPart is witnessBound for one part of the edge. A witness q lies on a held facet t of one operand and is proven
@@ -86,17 +94,34 @@ func witnessPart(pair [2]*cornerMesh, s [2]r3.Vec, around, step, size float64) f
 	mid := s[0].Add(s[1]).Scale(0.5)
 	half := s[1].Sub(s[0]).Len() / 2
 	slack := 8 * cornerSlack * size
+	// Where one operand has no facet within its own bound of the part's window, neither its held nor its true boundary
+	// passes there: the window lies wholly inside it or wholly outside it, held and true alike, and the result's
+	// boundary there is the other operand's or none. The two then differ by that operand's own facet bounds only, as in
+	// segmentBound.
+	for _, m := range pair {
+		if len(m.nearSegment(s, around)) == 0 {
+			if pair[0].err != nil || pair[1].err != nil {
+				return math.Inf(1)
+			}
+			return 0
+		}
+	}
 	for _, wide := range [2]float64{6, 24} {
 		reach := proofbound.AbsSumUpper(half, wide*step)
 		var points []witnessPoint
 		for k, m := range pair {
 			facets := m.near(mid, reach)
-			if m.spend(rimCornerWork * len(facets)); m.err != nil {
-				return math.Inf(1)
-			}
 			for _, f := range facets {
+				// Charged facet by facet, so that a long list stops with the caller.
+				if m.spend(rimCornerWork); m.err != nil {
+					return math.Inf(1)
+				}
 				points = appendWitnessPoints(points, m, k, f, s, mid, reach, step)
 			}
+		}
+		// Sorting the points, and looking each one up among the points that wait, is charged before it is done.
+		if pair[0].spend(witnessSortWork * len(points)); pair[0].err != nil {
+			return math.Inf(1)
 		}
 		slices.SortFunc(points, func(x, y witnessPoint) int {
 			return cmp.Or(cmp.Compare(x.far, y.far), cmp.Compare(x.side, y.side), cmp.Compare(x.facet, y.facet),
@@ -105,11 +130,21 @@ func witnessPart(pair [2]*cornerMesh, s [2]r3.Vec, around, step, size float64) f
 		tries := 0
 		// Around a point on the wrong side of the other operand its facet mostly lies there too, so the points beside it wait.
 		wrong := map[[2]int][]r3.Vec{}
+		spent := map[[3]int]int{}
 		for _, q := range points {
 			if tries == maxWitnessTries {
 				break
 			}
-			if slices.ContainsFunc(wrong[[2]int{q.side, q.facet}], func(w r3.Vec) bool { return w.Sub(q.at).Len() < 2*step }) {
+			if spent[[3]int{q.side, q.facet, q.way}] >= maxWitnessWrong {
+				continue
+			}
+			waits := wrong[[2]int{q.side, q.facet}]
+			if len(waits) > 0 {
+				if pair[0].spend(len(waits)); pair[0].err != nil {
+					return math.Inf(1)
+				}
+			}
+			if slices.ContainsFunc(waits, func(w r3.Vec) bool { return w.Sub(q.at).Len() < 2*step }) {
 				continue
 			}
 			own, other := pair[q.side], pair[1-q.side]
@@ -129,6 +164,7 @@ func witnessPart(pair [2]*cornerMesh, s [2]r3.Vec, around, step, size float64) f
 					return math.Inf(1)
 				}
 				wrong[[2]int{q.side, q.facet}] = append(wrong[[2]int{q.side, q.facet}], q.at)
+				spent[[3]int{q.side, q.facet, q.way}]++
 				continue
 			}
 			return proofbound.AbsSumUpper(proofbound.ProductUpper(q.far, 1+0x1p-40), around, delta, 2*slack)
@@ -169,9 +205,9 @@ func appendWitnessPoints(points []witnessPoint, m *cornerMesh, side, f int, s [2
 	if w, ok := n.Cross(across).Normalize(); ok {
 		ways[2], ways[3], count = w, w.Scale(-1), 4
 	}
-	for _, from := range [3]r3.Vec{mid, s[0], s[1]} {
+	for i, from := range [3]r3.Vec{mid, s[0], s[1]} {
 		foot := from.Sub(n.Scale(n.Dot(from.Sub(t[0]))))
-		for _, way := range ways[:count] {
+		for k, way := range ways[:count] {
 			for _, off := range witnessOffsets {
 				if off*step > reach {
 					break
@@ -184,7 +220,7 @@ func appendWitnessPoints(points []witnessPoint, m *cornerMesh, side, f int, s [2
 					continue
 				}
 				at := t[0].Scale(1 - u - v).Add(t[1].Scale(u)).Add(t[2].Scale(v))
-				points = append(points, witnessPoint{at: at, side: side, facet: f, far: max(at.Sub(s[0]).Len(), at.Sub(s[1]).Len())})
+				points = append(points, witnessPoint{at: at, side: side, facet: f, way: 4*i + k, far: max(at.Sub(s[0]).Len(), at.Sub(s[1]).Len())})
 			}
 		}
 	}
