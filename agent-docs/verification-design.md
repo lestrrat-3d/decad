@@ -644,7 +644,7 @@ chamfer (`agent-docs/modify-design.md` Part G §4.3b) builds only a record
 whose every polygon corner and bore seam equals its rational expression as a
 `float64`, so each vertex is a point of the body with a zero bound.
 `DirectBodyGateDiameter` reads the greatest distance between two of them,
-rounded toward zero. The body is convex apart from its bore, so that
+rounded toward zero. The body is convex apart from its bores, so that
 distance is its diameter up to the rounding. Its area holds `√2` and so
 carries a bound, and this reference is what the gate judges that bound by.
 
