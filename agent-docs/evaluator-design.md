@@ -1179,7 +1179,8 @@ receiver.
 
 A solid `brepPayload` with a round wall or a displaced corner, and no blend face,
 loop band or shell band (`breprecord.Payload.ScaleSource`), takes the same
-transfer. Its `Tessellate(VerifyAll)` charges the displacement and each chord in
+transfer. So does a solid `stackedPrismPayload` with a round wall or a displacement
+(`stackedrecord.Payload.StraightAndExact`). Its `Tessellate(VerifyAll)` charges the displacement and each chord in
 the face bounds. The chord is one quarter of the one a Boolean of the body with itself would use, no finer than the
 body's own floor. The volume and centroid do not depend on it, and a later Boolean charges the chords near its cut
 alone, so it serves the area and the wall readings. A refusal at that chord is the operation's refusal, with no second

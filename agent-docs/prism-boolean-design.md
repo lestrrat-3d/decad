@@ -229,6 +229,24 @@ edge blend builds), a scene over the arrangement cap, and any `ErrUnsupported`
 the match raises. A tool also moved across the sweep is outside the arm for the
 same reason: its re-expression charges the hole.
 
+**Round tool on its own plane.** A `Cut` of a prism or a stacked prism by a
+hole-free prism of one whole circle, drawn on a parallel plane with another origin,
+other axes or the opposite normal, still takes the exact routes
+(`prismboolean.RoundToolCut`). It states the tool in the target's frame by the
+map of Part G §3 "Sources on different planes", so the center and both levels must
+be floats exactly there. The through and blind routes then read it as a tool drawn
+in that frame.
+
+- **Order.** It runs last, so a pair another route admits keeps that route's result.
+- **Result.** It must carry no section displacement. A tool that crosses or touches a
+  wall charges the section and misses, and `Fillet` and `Chamfer` keep the mesh
+  result they need there.
+- **Misses.** Another tool section, a displaced operand, a center without an exact
+  image and every refusal of those routes keep the mesh path.
+- **Later steps.** The part is the one a single plane gives. A later mesh Boolean or
+  scale meshes it anew at its own chord, so the area bound follows that chord. The
+  rim edges of its holes are concave under `Edge.IsConvex`.
+
 G5 obtains `s` by dividing the largest-magnitude nonzero component of G3's
 exact composed-origin difference by the corresponding component of its exact
 transformed axis vector `R·N` (`N` when the common transform basis is the
