@@ -287,3 +287,83 @@ func witnessBlocked(m *cornerMesh, q r3.Vec, need float64, g int) bool {
 func witnessStillBlocked(m *cornerMesh, q r3.Vec, need float64, g int) bool {
 	return BoxesOverlap(m.tree.tree.boxes[g], growBox([2]r3.Vec{q, q}, need)) && witnessBlocked(m, q, need, g)
 }
+
+// farWitnessGrowth is how much wider each further search of farWitness is than the one before.
+const farWitnessGrowth = 8
+
+// farWitness is witnessBound for an edge that no point near it bounds: the same proof, with a point at any distance. Steps
+// 1 to 4 of the witness reading never use that the point lies near the edge, only how far it lies from the edge's farther
+// end. It tries the points of appendWitnessPoints and the middles of the facets around the edge, nearest first, with a
+// step that grows from search to search until one holds both operands whole. It is +Inf where no such point lies clear
+// of the other operand on the side the result keeps.
+func farWitness(pair [2]*cornerMesh, ask creaseAsk) float64 {
+	s, around := ask.s, ask.radius
+	thick := thickness(pair, s, around)
+	if pair[0].err != nil || pair[1].err != nil {
+		return math.Inf(1)
+	}
+	mid := s[0].Add(s[1]).Scale(0.5)
+	half := s[1].Sub(s[0]).Len() / 2
+	size := max(pair[0].size, pair[1].size, largestCoordinate(s[0]), largestCoordinate(s[1]))
+	slack := 8 * cornerSlack * size
+	// A search this wide holds every facet of both operands.
+	whole := proofbound.AbsSumUpper(half, 2*size, 2*mid.Len())
+	last := witnessOffsets[len(witnessOffsets)-1]
+	for step := farWitnessGrowth * proofbound.AbsSumUpper(around, 2*thick, 64*cornerSlack*size); ; step *= farWitnessGrowth {
+		reach := proofbound.AbsSumUpper(half, last*step)
+		var points []witnessPoint
+		for k, m := range pair {
+			for _, f := range m.near(mid, reach) {
+				if m.spend(rimCornerWork); m.err != nil {
+					return math.Inf(1)
+				}
+				points = appendWitnessPoints(points, m, k, f, s, mid, reach, step)
+				t := TriCorners(m.bm, f)
+				at := t[0].Add(t[1]).Add(t[2]).Scale(1.0 / 3)
+				points = append(points, witnessPoint{at: at, side: k, facet: f, far: max(at.Sub(s[0]).Len(), at.Sub(s[1]).Len())})
+			}
+		}
+		if pair[0].err != nil || pair[1].err != nil {
+			return math.Inf(1)
+		}
+		if pair[0].spend(witnessSortWork * len(points)); pair[0].err != nil {
+			return math.Inf(1)
+		}
+		slices.SortFunc(points, func(x, y witnessPoint) int {
+			return cmp.Or(cmp.Compare(x.far, y.far), cmp.Compare(x.side, y.side), cmp.Compare(x.facet, y.facet),
+				cmp.Compare(x.at.X, y.at.X), cmp.Compare(x.at.Y, y.at.Y), cmp.Compare(x.at.Z, y.at.Z))
+		})
+		tries := 0
+		for _, q := range points {
+			if tries == maxWitnessTries {
+				break
+			}
+			own, other := pair[q.side], pair[1-q.side]
+			delta := own.bm.FacetBound[q.facet]
+			// The point is a rounded mix of the facet's corners, so a point of the facet lies within slack of it.
+			need := proofbound.AbsSumUpper(delta, slack)
+			free := false
+			if _, free = witnessClear(other, q.at, need, true); free {
+				_, free = witnessClear(other, q.at, need, false)
+			}
+			if other.err != nil {
+				return math.Inf(1)
+			}
+			if !free {
+				continue
+			}
+			tries++
+			without := other.op == OpUnion || other.op == OpCut && q.side == 0
+			if !other.holds(q.at, without) {
+				if other.err != nil {
+					return math.Inf(1)
+				}
+				continue
+			}
+			return proofbound.AbsSumUpper(proofbound.ProductUpper(q.far, 1+0x1p-40), around, delta, 2*slack)
+		}
+		if pair[0].err != nil || pair[1].err != nil || !(reach < whole) {
+			return math.Inf(1)
+		}
+	}
+}

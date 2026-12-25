@@ -595,6 +595,11 @@ func creaseBounds(ctx context.Context, pair, raised [2]*cornerMesh, patches []Su
 				// the patches in the facets' bounds, which hold wherever the point lies.
 				by = own[1]
 				e, loose = witnessBound(by, found[i]), true
+				if math.IsInf(e, 1) && by[0].err == nil && by[1].err == nil {
+					// No point near the edge serves. One farther off still does, and only here: the windows of the
+					// readings above are sized by the near points alone (witnessRooms).
+					e = farWitness(by, found[i])
+				}
 			}
 			out[i] = SurfacePatch{A: found[i].s[0], B: found[i].s[1], Radius: found[i].radius, Bound: e, Area: windowArea(by, found[i]), Loose: loose}
 			if math.IsInf(e, 1) || own[0][0].err != nil || own[0][1].err != nil || own[1][0].err != nil || own[1][1].err != nil {

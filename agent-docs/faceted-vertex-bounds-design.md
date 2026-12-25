@@ -550,7 +550,12 @@ The points tried lie on the facets near the part, along up to four ways in each 
 ends, nearest first, and a point beside one already found on the wrong side waits. Each way of each facet stops after three
 points on the wrong side, so that the few ways that lead to the kept side get their turn where a crease ends on the other
 operand's face. A part that one operand has no facet within `Radius` and the facet's bound of needs no point: neither
-boundary of that operand passes there, as in the first reading, and `E = 0` for it. A patch bounded this way is marked
+boundary of that operand passes there, as in the first reading, and `E = 0` for it. Where a part finds no point, the
+whole edge takes one from farther off (`farWitness`): steps 1 to 4 never use that `q` lies near, only `far`. It tries the
+same points with a step eight times longer each time, and the middles of the facets, nearest first, until a search holds
+both operands whole, so an edge has no bound only where none of those points is proven clear on the kept side, or the
+work ends. Only the
+last fallback asks for it: `witnessRooms` reads the near points alone. A patch bounded either way is marked
 (`SurfacePatch.Loose`). Its bound is several facet bounds wide, so the windows a last part is still read in are no wider
 than `witnessRooms` times it.
 
@@ -628,7 +633,10 @@ coordinate. They raise the bounds of the facets beside them (`ApplyPatches`). Th
 patch is known, so the result is the same either way. A loose patch among those it reads raises no facet: the result's check takes the operand's
 patches over as they are and refuses as the operand's does, so its readers state them. If the corner pass looks as far as an unread patch, the Boolean runs again
 with that one read, and a third time with all of them. The result's own check proves later that the patches left out were too
-small to matter, and refuses where it cannot. A Boolean that ends empty has no result to carry a check, so it reads them at once, also where the gap tolerance moved an
+small to matter, and refuses where it cannot. That test takes the largest patch bound of both operands against the one `margin`. Testing each
+left-out patch with its own bound against the other operand's mesh gains no body: the patches that fail the test are
+loose ones, whose bound is far above `margin` and reaches the other operand in any case, so only a closer reading of
+those edges helps. A Boolean that ends empty has no result to carry a check, so it reads them at once, also where the gap tolerance moved an
 operand first. A loose bound holds like any other, so where the attempt left one out it runs once more with the loose
 patches raised into the facets, and decides the emptiness from that. The boxes that authorise a moved operand take the
 stated bound the same way (`replayBoxes`). If one of them has no bound, the emptiness is unproven and the operation refuses with `ErrUnsupported`. Only
