@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/splinebezier"
 	"github.com/lestrrat-3d/units"
@@ -517,15 +518,28 @@ func shiftPoints(points []Point2, shift func(Point2) Point2) []Point2 {
 // AllLines reports whether every loop of the profile is a non-empty chain of
 // straight segments.
 func (profile Profile) AllLines() bool {
+	straight, _ := profile.AllLinesWithin(&proofbound.WorkBudget{StepFn: func() error { return nil }})
+	return straight
+}
+
+// AllLinesWithin is AllLines that charges budget one step for each loop and
+// segment it reads.
+func (profile Profile) AllLinesWithin(budget *proofbound.WorkBudget) (bool, error) {
 	for _, loop := range append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...) {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
 		if len(loop.Segments) == 0 {
-			return false
+			return false, nil
 		}
 		for _, segment := range loop.Segments {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
 			if _, ok := segment.(sectionrecord.LineSeg); !ok {
-				return false
+				return false, nil
 			}
 		}
 	}
-	return true
+	return true, nil
 }

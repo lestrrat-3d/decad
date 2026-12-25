@@ -121,6 +121,9 @@ func exactRevolveAxis(rp revolveplan.Payload) (revolveAxis, bool) {
 // segment, ring piece and point it reads charges budget one step.
 func readMeridian(budget *proofbound.WorkBudget, rp revolveplan.Payload, axis revolveAxis) (profileRing, bool, error) {
 	for _, loop := range append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...) {
+		if err := budget.Step(); err != nil {
+			return profileRing{}, false, err
+		}
 		for _, segment := range loop.Segments {
 			if err := budget.Step(); err != nil {
 				return profileRing{}, false, err
@@ -138,6 +141,9 @@ func readMeridian(budget *proofbound.WorkBudget, rp revolveplan.Payload, axis re
 		return profileRing{}, false, err
 	}
 	for _, ring := range append([]loopRing{rings.outer}, rings.holes...) {
+		if err := budget.Step(); err != nil {
+			return profileRing{}, false, err
+		}
 		var points []planePoint
 		if ring.circle != nil {
 			center, ok := recordPoint(ring.circle.Center)

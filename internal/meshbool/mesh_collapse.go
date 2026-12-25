@@ -38,7 +38,10 @@ import (
 // from gives the exact points the held vertices were rounded from. A facet off
 // one line is split only when they show that the rounding could have put it
 // there; without them no such facet is.
-func splitCollapsed(ctx context.Context, m *StitchedMesh, from roundedFrom) ([]facetSplit, error) {
+//
+// step is called before each facet, exact point and facet to remove is read, on
+// every pass.
+func splitCollapsed(ctx context.Context, step func() error, m *StitchedMesh, from roundedFrom) ([]facetSplit, error) {
 	// The facets on one line go first, so a facet just off one never blocks them.
 	var splits []facetSplit
 	var edges *edgetable.Table
@@ -50,13 +53,16 @@ func splitCollapsed(ctx context.Context, m *StitchedMesh, from roundedFrom) ([]f
 					return nil, err
 				}
 			}
+			if err := step(); err != nil {
+				return nil, err
+			}
 			if m.collapsed(tri, near) {
 				collapsed = append(collapsed, t)
 			}
 		}
 		if near {
 			var err error
-			if collapsed, err = m.flattenedByRounding(ctx, collapsed, from); err != nil {
+			if collapsed, err = m.flattenedByRounding(ctx, step, collapsed, from); err != nil {
 				return nil, err
 			}
 		}
@@ -66,6 +72,9 @@ func splitCollapsed(ctx context.Context, m *StitchedMesh, from roundedFrom) ([]f
 		if edges == nil {
 			edges = edgetable.New(3 * len(m.Tris))
 			for t, tri := range m.Tris {
+				if err := step(); err != nil {
+					return nil, err
+				}
 				for k := range 3 {
 					edges.Set(tri[k], tri[(k+1)%3], t)
 				}
@@ -73,11 +82,17 @@ func splitCollapsed(ctx context.Context, m *StitchedMesh, from roundedFrom) ([]f
 		}
 		flat := make(map[int]bool, len(collapsed))
 		for _, t := range collapsed {
+			if err := step(); err != nil {
+				return nil, err
+			}
 			flat[t] = true
 		}
 		// A facet in the way of one to remove goes too, though the rounding did
 		// not flatten it: no split of the first ends while the second stands.
 		for i := 0; i < len(collapsed); i++ {
+			if err := step(); err != nil {
+				return nil, err
+			}
 			if o, ok := m.acrossLongest(collapsed[i], edges); ok && !flat[o] && m.collapsed(m.Tris[o], near) {
 				flat[o] = true
 				collapsed = append(collapsed, o)
@@ -94,6 +109,9 @@ func splitCollapsed(ctx context.Context, m *StitchedMesh, from roundedFrom) ([]f
 					if err := ctx.Err(); err != nil {
 						return nil, err
 					}
+				}
+				if err := step(); err != nil {
+					return nil, err
 				}
 				// An earlier split may have replaced the facet at t.
 				if !m.collapsed(m.Tris[t], near) {
@@ -122,10 +140,14 @@ type roundedFrom struct {
 }
 
 // moves returns, for each vertex of the facets listed, an upper bound
-// on the distance from it to the furthest exact point it is held for.
-func (r roundedFrom) moves(ctx context.Context, m *StitchedMesh, facets []int) (map[int]float64, error) {
+// on the distance from it to the furthest exact point it is held for. Each facet
+// and exact point it reads calls step first.
+func (r roundedFrom) moves(ctx context.Context, step func() error, m *StitchedMesh, facets []int) (map[int]float64, error) {
 	out := make(map[int]float64, 3*len(facets))
 	for _, t := range facets {
+		if err := step(); err != nil {
+			return nil, err
+		}
 		for _, v := range m.Tris[t] {
 			out[v] = 0
 		}
@@ -135,6 +157,9 @@ func (r roundedFrom) moves(ctx context.Context, m *StitchedMesh, facets []int) (
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
+		}
+		if err := step(); err != nil {
+			return nil, err
 		}
 		v := i
 		if r.remap != nil {
@@ -156,16 +181,19 @@ func (r roundedFrom) moves(ctx context.Context, m *StitchedMesh, facets []int) (
 // may have flattened or folded: the middle corner stands no further from the
 // longest edge than that corner and the edge moved between them. A point of the
 // edge moves no further than one of its ends.
-func (m *StitchedMesh) flattenedByRounding(ctx context.Context, facets []int, from roundedFrom) ([]int, error) {
+func (m *StitchedMesh) flattenedByRounding(ctx context.Context, step func() error, facets []int, from roundedFrom) ([]int, error) {
 	if len(facets) == 0 || len(from.exact) == 0 {
 		return nil, nil
 	}
-	moves, err := from.moves(ctx, m, facets)
+	moves, err := from.moves(ctx, step, m, facets)
 	if err != nil {
 		return nil, err
 	}
 	var out []int
 	for _, t := range facets {
+		if err := step(); err != nil {
+			return nil, err
+		}
 		tri := m.Tris[t]
 		height2, _, ok := m.flatHeight(tri)
 		if !ok {
@@ -231,17 +259,21 @@ type RoundedMesh struct {
 // reports from the unwelded vertices, so the rebuild refuses nothing. A changed
 // result shares no slice with m, and has no Exact.
 func RebuildRounded(ctx context.Context, m RoundedMesh) (RoundedMesh, bool, error) {
-	return rebuildRounded(ctx, func() error { return nil }, m)
+	return rebuildRounded(ctx, uncharged, m)
 }
 
-// RebuildRoundedWithin is RebuildRounded that also charges budget one step for
-// each facet it tests, and for each vertex and facet a weld copies.
+// uncharged is the step of a caller that keeps no work budget.
+func uncharged() error { return nil }
+
+// RebuildRoundedWithin is RebuildRounded that also charges budget one step
+// before each vertex, facet, link and split it reads, on every pass of the
+// tests, the welds, the checks on a weld and the splits.
 func RebuildRoundedWithin(ctx context.Context, budget *proofbound.WorkBudget, m RoundedMesh) (RoundedMesh, bool, error) {
 	return rebuildRounded(ctx, budget.Step, m)
 }
 
 func rebuildRounded(ctx context.Context, step func() error, m RoundedMesh) (RoundedMesh, bool, error) {
-	hosts, short, err := shortEdgeHosts(ctx, m)
+	hosts, short, err := shortEdgeHosts(ctx, step, m)
 	if err != nil {
 		return m, false, err
 	}
@@ -273,7 +305,8 @@ func rebuildRounded(ctx context.Context, step func() error, m RoundedMesh) (Roun
 // short when it is no longer than half the Allow of its higher end. Vertices
 // join one host only when each lies within half its own Allow of it, so no chain
 // of short edges moves a vertex further. short reports whether any vertex moves.
-func shortEdgeHosts(ctx context.Context, m RoundedMesh) ([]int, bool, error) {
+// step is called before each facet, vertex and guest is read.
+func shortEdgeHosts(ctx context.Context, step func() error, m RoundedMesh) ([]int, bool, error) {
 	if m.Allow == nil {
 		return nil, false, nil
 	}
@@ -292,6 +325,9 @@ func shortEdgeHosts(ctx context.Context, m RoundedMesh) ([]int, bool, error) {
 				return nil, false, err
 			}
 		}
+		if err := step(); err != nil {
+			return nil, false, err
+		}
 		for k, a := range tri {
 			b := tri[(k+1)%3]
 			if lo, hi := min(a, b), max(a, b); !within(hi, lo) {
@@ -300,10 +336,18 @@ func shortEdgeHosts(ctx context.Context, m RoundedMesh) ([]int, bool, error) {
 			if hosts == nil {
 				hosts = make([]int, len(m.Verts))
 				for i := range hosts {
+					if err := step(); err != nil {
+						return nil, false, err
+					}
 					hosts[i] = i
 				}
 			}
 			host, joins := min(hosts[a], hosts[b]), max(hosts[a], hosts[b])
+			for range guests[joins] {
+				if err := step(); err != nil {
+					return nil, false, err
+				}
+			}
 			if host == joins || !within(joins, host) ||
 				slices.ContainsFunc(guests[joins], func(v int) bool { return !within(v, host) }) {
 				continue
@@ -326,7 +370,7 @@ func roundedHosts(ctx context.Context, verts []r3.Vec, tris [][3]int, steps floa
 	for i, v := range verts {
 		allow[i] = 2 * steps * proofbound.UlpOf(max(math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z)))
 	}
-	hosts, _, err = shortEdgeHosts(ctx, RoundedMesh{Verts: verts, Tris: tris, Allow: allow})
+	hosts, _, err = shortEdgeHosts(ctx, uncharged, RoundedMesh{Verts: verts, Tris: tris, Allow: allow})
 	if err != nil {
 		return nil, false, err
 	}
@@ -387,22 +431,33 @@ func rebuildWelded(ctx context.Context, step func() error, m RoundedMesh, hosts 
 	if len(out.Tris) == 0 {
 		return m, false, nil
 	}
-	if err := RefuseWeldedAwayComponent(ctx, m.Tris, dropped); err != nil {
-		return m, false, ctx.Err()
+	if whole, err := weldsAwayComponent(ctx, step, m.Tris, dropped); err != nil || whole {
+		return m, false, err
 	}
-	if hosts != nil && weldUncovers(held, dropped) {
-		return m, false, nil
+	if hosts != nil {
+		if bare, err := weldUncovers(step, held, dropped); err != nil || bare {
+			return m, false, err
+		}
 	}
-	if !stitchEdgesPaired(out.Tris, edgetable.New(3*len(out.Tris))) || weldPinches(out.Tris, welded) {
-		return m, false, nil
+	if paired, err := stitchEdgesPairedStep(step, out.Tris, edgetable.New(3*len(out.Tris))); err != nil || !paired {
+		return m, false, err
+	}
+	if pinched, err := weldPinches(step, out.Tris, welded); err != nil || pinched {
+		return m, false, err
 	}
 	stitched := &StitchedMesh{Verts: out.Verts, Tris: out.Tris, Src: out.Src}
-	splits, err := splitCollapsed(ctx, stitched, roundedFrom{exact: m.Exact, remap: remap})
+	splits, err := splitCollapsed(ctx, step, stitched, roundedFrom{exact: m.Exact, remap: remap})
 	if err != nil {
 		return m, false, err
 	}
 	if len(splits) == 0 && len(out.Verts) == len(m.Verts) && len(out.Tris) == len(m.Tris) {
 		return m, false, nil
+	}
+	// The area, volume, vertex and moved passes read every split.
+	for range splits {
+		if err := step(); err != nil {
+			return m, false, err
+		}
 	}
 	out.SplitArea, out.SplitVolume = splitCharges(splits)
 	chargeSplits(splits, out.VertexBound)
@@ -632,18 +687,25 @@ func (m *StitchedMesh) splitNeighbour(t int, edges *edgetable.Table, near bool, 
 // within the rounding bound of a point there. So the bound covers the facet when
 // that segment is an edge of a kept facet, or that point a corner of one.
 // Otherwise the weld has flattened a thin spike or fin of any height, whose
-// tip may be that height away from the surface that is left.
-func weldUncovers(tris [][3]int, dropped []bool) bool {
+// tip may be that height away from the surface that is left. step is called
+// before each facet is read, on both passes.
+func weldUncovers(step func() error, tris [][3]int, dropped []bool) (bool, error) {
 	// Each key holds the segment's ends, lower first, equal for a point.
 	bare := make(map[[2]int]struct{})
 	for t, tri := range tris {
+		if err := step(); err != nil {
+			return false, err
+		}
 		if dropped[t] {
 			bare[[2]int{min(tri[0], tri[1], tri[2]), max(tri[0], tri[1], tri[2])}] = struct{}{}
 		}
 	}
 	for t, tri := range tris {
 		if len(bare) == 0 {
-			return false
+			return false, nil
+		}
+		if err := step(); err != nil {
+			return false, err
 		}
 		if dropped[t] {
 			continue
@@ -654,15 +716,19 @@ func weldUncovers(tris [][3]int, dropped []bool) bool {
 			delete(bare, [2]int{min(a, b), max(a, b)})
 		}
 	}
-	return len(bare) > 0
+	return len(bare) > 0, nil
 }
 
 // weldPinches reports whether the facets at a welded vertex form more than one
 // fan. links holds an empty link for each welded vertex and is filled here. A
 // scan of the welded mesh lets facets meet at a shared vertex, so a weld that
-// joins two fans would hide their contact.
-func weldPinches(tris [][3]int, links map[int]map[int][]int) bool {
+// joins two fans would hide their contact. step is called before each facet,
+// welded vertex and visit to a link's end.
+func weldPinches(step func() error, tris [][3]int, links map[int]map[int][]int) (bool, error) {
 	for _, tri := range tris {
+		if err := step(); err != nil {
+			return false, err
+		}
 		for k, center := range tri {
 			link, ok := links[center]
 			if !ok {
@@ -674,6 +740,9 @@ func weldPinches(tris [][3]int, links map[int]map[int][]int) bool {
 		}
 	}
 	for _, link := range links {
+		if err := step(); err != nil {
+			return false, err
+		}
 		var stack []int
 		for v := range link {
 			stack = append(stack, v)
@@ -681,6 +750,9 @@ func weldPinches(tris [][3]int, links map[int]map[int][]int) bool {
 		}
 		seen := make(map[int]bool, len(link))
 		for len(stack) > 0 {
+			if err := step(); err != nil {
+				return false, err
+			}
 			v := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
 			if seen[v] {
@@ -690,8 +762,8 @@ func weldPinches(tris [][3]int, links map[int]map[int][]int) bool {
 			stack = append(stack, link[v]...)
 		}
 		if len(seen) != len(link) {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
