@@ -80,13 +80,29 @@ func InterfacePatches(sp Record, columns []Column, bySlab [][]SlabLoop, k int) (
 		if lowerOuter < 0 || upperOuter < 0 || columns[lowerOuter].End != k || columns[upperOuter].Start != k+1 {
 			return nil, fmt.Errorf(`%w: interface %d changes the outer loop but a wall column crosses it`, decaderr.ErrDegenerate, k)
 		}
+		// A hole of the wider region ends at the interface: its wall column's
+		// ring there bounds the exposed patch too.
 		for e, exposed := range boundary.LowerExposed {
-			patches = append(patches, Patch{Role: fmt.Sprintf("floor(%d,%d)", k, e), Floor: true, Record: exposed,
-				Loops: []PatchLoop{{Column: lowerOuter, Top: true, Outer: true}, {Column: upperOuter}}})
+			loops := []PatchLoop{{Column: lowerOuter, Top: true, Outer: true}, {Column: upperOuter}}
+			for _, hole := range lower.Holes {
+				ci, err := holeColumn(columns, holeColumns(bySlab[k]), hole, k, false)
+				if err != nil {
+					return nil, err
+				}
+				loops = append(loops, PatchLoop{Column: ci, Top: true})
+			}
+			patches = append(patches, Patch{Role: fmt.Sprintf("floor(%d,%d)", k, e), Floor: true, Record: exposed, Loops: loops})
 		}
 		for e, exposed := range boundary.UpperExposed {
-			patches = append(patches, Patch{Role: fmt.Sprintf("ceiling(%d,%d)", k, e), Record: exposed,
-				Loops: []PatchLoop{{Column: upperOuter, Outer: true}, {Column: lowerOuter, Top: true}}})
+			loops := []PatchLoop{{Column: upperOuter, Outer: true}, {Column: lowerOuter, Top: true}}
+			for _, hole := range upper.Holes {
+				ci, err := holeColumn(columns, holeColumns(bySlab[k+1]), hole, k+1, true)
+				if err != nil {
+					return nil, err
+				}
+				loops = append(loops, PatchLoop{Column: ci})
+			}
+			patches = append(patches, Patch{Role: fmt.Sprintf("ceiling(%d,%d)", k, e), Record: exposed, Loops: loops})
 		}
 		return patches, nil
 	}

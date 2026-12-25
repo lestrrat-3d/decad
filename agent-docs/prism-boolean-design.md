@@ -758,7 +758,7 @@ regardless of who authored the input curves it was cut from.
 | `Cut` whose tool crosses an existing hole's boundary instead of enclosing it whole | no whole-loop match; a blind tool takes general-boolean §3 A7 (one hole), else the mesh path, and A9 where the mesh path refuses |
 | Two carriers closer than `sketch`'s vertex-merge distance (`1e-7` of the scene's larger extent) but not one carrier at round-off, so a merged cell reports `Valid == false`: two boxes with a gap, overlap or side step of 1e-9 mm | unresolved, next route, ending at the mesh path. `sketch`'s invalid cell proves nothing about the operands, and the mesh path reads the held facets with exact predicates, so it neither closes the gap nor widens the bound to cover it (`prismcells.mergeSurvivors`). A scene that only matches whole loops keeps RB1 |
 | `Intersect` with disjoint intervals | G5, mesh path (result is empty; unchanged `BooleanEmpty`) |
-| `Union` with a holed operand | G6, mesh path; unequal intervals with a hole sharing a span with the other outline build as an A1 brep (general-boolean §3 "A1 as a brep", holed operands) |
+| `Union` with a holed operand | G6, mesh path; unequal intervals build exactly where a prism's holes stay clear of a hole-free partner (Part G §3 "Holes that stay clear"), or as an A1 brep with a hole sharing a span with the other outline (general-boolean §3 "A1 as a brep", holed operands) |
 | A split arranged boundary with a nonzero source displacement, a nonzero walk charge, or a nonidentity re-expression — any one of the three alone | §3.4 safety routing, mesh path; a future crossing-sensitivity proof may admit it |
 | `Cut` with a holed tool | G6, mesh path; the surviving material inside each tool hole is a separate lump, so it waits on the multi-lump prism payload of the row below |
 | `Intersect` with a holed operand outside §3.1's one-hole clean-nesting arm | G6, mesh path; the result may require several regions or a split boundary |
@@ -2140,6 +2140,31 @@ the section displacement they carry). A
 class-B brep keeps no stack and is not an operand here. The levels of both
 operands cut the union into slabs, and every slab names the records
 reaching it: each operand's regions in its slab there.
+
+**Holes that stay clear.** Before the brep build, a prism `A` with holes joined
+to a hole-free operand `B` takes the stacked join where every hole stays clear
+of `B` (`stackedunion.JoinClearHoles`). Let `F` be `A` with its holes filled and
+`H` the hole prisms, so `A = F − H`. `H` spans `A`'s whole interval, so where no
+point of `B` lies over a hole in plan, `B ∩ H = ∅` and `A ∪ B = (F ∪ B) − H`.
+
+- *Conditions.* `A` is one slab with one region. `B` has one hole-free region
+  per slab. Neither is a brep or carries a section displacement, and the join
+  of `F` and `B` is a stacked record whose section displacement is zero, so
+  every record read below is the section it states.
+- *Clearance.* Each hole and all of `B`'s outers, read in `A`'s frame, get an
+  exact rational box. A line gives its ends. A circle gives its centre plus and
+  minus its radius, one float up. An arc counts as its whole disc: its reach is
+  a float whose exact square is at least the exact squared distance of its
+  start from its centre. Every hole's box must have a gap to `B`'s box on some
+  axis. Boxes that share a line are not apart.
+- *Record.* Every slab `A` reaches takes `A`'s holes and passes modify §5's
+  audit again. The holes lie inside `A`'s outer, which that slab's region
+  holds, and touch neither `A`'s outline nor `B`'s. Between two such slabs the
+  holes are wall columns and expose nothing. Where a slab `A` reaches meets one
+  only `B` reaches, the holes end on the exposed patch of `A`'s side (stacked
+  §2.2's union reading); any other exposed side is a miss.
+- *Misses.* Each miss, and each refusal of the audits, leaves the pair to the
+  brep build below and then to the mesh path. No refusal is added.
 
 **Holed operands.** A union whose operand holds a region with holes builds
 here only where one of those holes shares a span with the other operand's
@@ -5784,9 +5809,9 @@ one record, the rows above apply unchanged. Where they differ:
 
 | # | Union reading | Sentinel |
 |---|---|---|
-| I5 | Both regions are hole-free, and the narrower outer is proven nested in the wider region by prism-boolean §4.2's clean-nesting match when the union is built: the wider region's cell carries the narrower outer, whole, as its one hole, and `prismcells.RegionContact` reports no point between the two outers | `ErrUnsupported` |
+| I5 | The narrower region is hole-free. The wider region may hold holes that all end at this interface and lie apart from the narrower region ("Holes that stay clear", Part G §3). The narrower outer is proven nested in the wider region by prism-boolean §4.2's clean-nesting match when the union is built: the wider region's cell carries the narrower outer, whole, as its one hole, and `prismcells.RegionContact` reports no point between the two outers | `ErrUnsupported` |
 | I6 | Exactly one side records exposed material: `lowerExposed` when the lower region is the wider one, `upperExposed` when the upper is | `ErrDegenerate` |
-| I7 | That side holds exactly one record, `{Outer: wider.Outer, Holes: [reverse(narrower.Outer)]}`. The audit re-derives it from the two regions and compares it record for record | `ErrDegenerate` |
+| I7 | That side holds exactly one record, `{Outer: wider.Outer, Holes: [reverse(narrower.Outer), wider.Holes...]}`. Its patch is bounded by the two outer column rings and by the ring of each such hole's column. The audit re-derives it from the two regions and compares it record for record | `ErrDegenerate` |
 
 The audit checks the records the union reading names. The nesting itself is
 proven once, by the match that built the union, as I6's monotone holes are
