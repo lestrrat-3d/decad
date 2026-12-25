@@ -11308,8 +11308,9 @@ so a window band a margin wide at the sphere's radius would need thousands of su
 **Area.** Write `Δ_held` for the held area of the new facets less that of the
 old facets the rewrite replaced, and `Δ_true` for the exact area of the blend
 face less the exact area of the annulus and the wall band it removes. Both
-bodies have the same area elsewhere, so the held total differs from the true one
-by the old difference plus `Δ_held − Δ_true`. The old difference was proven
+bodies have the same area elsewhere, but for the facets that a vertex on a held
+edge splits. `splitSeams` bounds that change, and `AreaSlack` takes it as well.
+So the held total differs from the true one by the old difference plus `Δ_held − Δ_true`. The old difference was proven
 only with `G + AreaSlack`, where `G` sums every face's geometric term (the
 smaller of its largest facet bound times its perimeter and its facets'
 perturbation allowance, `facetedrecord.FaceAreaGeom`). The rebuilt body
