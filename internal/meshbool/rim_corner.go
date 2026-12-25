@@ -471,7 +471,8 @@ func (m *cornerMesh) twin(f, k int) (int, bool) {
 	return t, ok && err == nil
 }
 
-// plant builds the tree on first use.
+// plant builds the tree on first use. An unmetered pass takes the one an
+// earlier pass left on the operand when that indexes the same boxes.
 func (m *cornerMesh) plant() {
 	if m.tree != nil {
 		return
@@ -481,8 +482,15 @@ func (m *cornerMesh) plant() {
 	for t, b := range m.bm.Boxes {
 		boxes[t] = growBox(b, m.bm.FacetBound[t])
 	}
+	if !m.metered && m.bm.cornerTree != nil && slices.Equal(m.bm.cornerTree.tree.boxes, boxes) {
+		m.tree = m.bm.cornerTree
+		return
+	}
 	tree := NewBoxTree(boxes)
 	m.tree = &tree
+	if !m.metered {
+		m.bm.cornerTree = m.tree
+	}
 }
 
 // near lists the facets that come within reach plus their own bound of at.

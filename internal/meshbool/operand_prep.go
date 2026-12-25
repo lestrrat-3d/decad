@@ -26,6 +26,7 @@ import (
 func PrepContext(ctx context.Context, verts []r3.Vec, tris [][3]int, src []int) (*BoolMesh, error) {
 	bm := &BoolMesh{Verts: verts, Tris: tris, Src: src}
 	bm.Xverts = make([]proof.Xpt, len(verts))
+	lifts := make([]proof.DyV3, len(verts))
 	for i, v := range verts {
 		if i%256 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -35,7 +36,8 @@ func PrepContext(ctx context.Context, verts []r3.Vec, tris [][3]int, src []int) 
 		if proofbound.IsNonFinite(v.X) || proofbound.IsNonFinite(v.Y) || proofbound.IsNonFinite(v.Z) {
 			return nil, fmt.Errorf(`%w: a mesh vertex is not finite`, decaderr.ErrBooleanFailed)
 		}
-		bm.Xverts[i] = proof.XptOf(v)
+		lifts[i] = proof.DyVec(v)
+		bm.Xverts[i] = proof.XptOfLift(lifts[i])
 	}
 	bm.Norms = make([]proof.Xpt, len(tris))
 	bm.Fnorms = make([]r3.Vec, len(tris))
@@ -49,8 +51,8 @@ func PrepContext(ctx context.Context, verts []r3.Vec, tris [][3]int, src []int) 
 				return nil, err
 			}
 		}
-		a, b, c := proof.DyVec(bm.Verts[tri[0]]), proof.DyVec(bm.Verts[tri[1]]), proof.DyVec(bm.Verts[tri[2]])
-		d := proof.DvCross(proof.DvSub(b, a), proof.DvSub(c, a))
+		a := lifts[tri[0]]
+		d := proof.DvCross(proof.DvSub(lifts[tri[1]], a), proof.DvSub(lifts[tri[2]], a))
 		n := proof.Xpt(proof.XhpStripTwosOwned(proof.XhpOfDyadics(d[0], d[1], d[2])))
 		if n.X.Sign() == 0 && n.Y.Sign() == 0 && n.Z.Sign() == 0 {
 			return nil, fmt.Errorf(`%w: an operand holds a collapsed facet, which carries no plane and no interior — a contact made on it could not be classified at all, so this evaluator refuses the operand rather than examine it in part`, decaderr.ErrUnsupported)
@@ -61,15 +63,15 @@ func PrepContext(ctx context.Context, verts []r3.Vec, tris [][3]int, src []int) 
 			bm.Owner.Set(tri[k], tri[(k+1)%3], i)
 		}
 	}
-	bm.setDepthNormals()
-	bm.setDepthBlocks()
+	bm.depth, bm.boxTree = newDepthTables(), &lazyBoxTree{}
 	bm.heldFloatLift = true
 	return bm, nil
 }
 
 // Prepared holds what PrepContext computes from an operand's vertices and
-// facets alone. Nothing writes to it after that, so several BoolMeshes of one
-// tessellation may share it, each with its own bounds, gates and caches.
+// facets alone. Nothing writes to it after that but the first depth search
+// (depthTables) and the first pair scan (lazyBoxTree), so several BoolMeshes of one tessellation may share it, each
+// with its own bounds, gates and caches.
 type Prepared struct{ mesh *BoolMesh }
 
 // Prepared returns the part of bm that other BoolMeshes of its tessellation may
@@ -86,8 +88,7 @@ func (bm *BoolMesh) shared(src []int) *BoolMesh {
 		Verts: bm.Verts, Tris: bm.Tris, Src: src,
 		Xverts: bm.Xverts, Norms: bm.Norms, Boxes: bm.Boxes, Owner: bm.Owner,
 		Fnorms: make([]r3.Vec, len(bm.Tris)), FnormsReady: make([]bool, len(bm.Tris)),
-		depthLevels: bm.depthLevels, depthKappa: bm.depthKappa,
-		depthNorms: bm.depthNorms, depthReach: bm.depthReach,
+		depth: bm.depth, boxTree: bm.boxTree,
 		heldFloatLift: bm.heldFloatLift,
 	}
 }

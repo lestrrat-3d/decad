@@ -3,6 +3,7 @@ package boundaryaudit
 import (
 	"cmp"
 	"context"
+	"math/bits"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -123,6 +124,9 @@ func (t *positionTree) groups() ([]int, error) {
 		}
 		for k := 0; k < len(queue); k++ {
 			group[queue[k]] = start
+			if queue[k] == start {
+				continue // the first search took everything start reaches
+			}
 			queue, err = t.take(root, queue[k], queue)
 			if err != nil {
 				return nil, err
@@ -157,10 +161,8 @@ func (t *positionTree) build(start, end int) (int, error) {
 	case size.Z >= size.X:
 		along = func(v r3.Vec) float64 { return v.Z }
 	}
-	slices.SortFunc(t.order[start:end], func(a, b int) int {
-		return cmp.Compare(along(t.pos[a]), along(t.pos[b]))
-	})
 	mid := start + (end-start)/2
+	t.partition(start, end, mid, along)
 	left, err := t.build(start, mid)
 	if err != nil {
 		return 0, err
@@ -171,6 +173,44 @@ func (t *positionTree) build(start, end int) (int, error) {
 	}
 	t.nodes[id].left, t.nodes[id].right = left, right
 	return id, nil
+}
+
+// partition reorders order[start:end] so that no position before mid lies past
+// one from mid on. The search joins the same positions whatever the split, so
+// the order within each half is free.
+func (t *positionTree) partition(start, end, mid int, along func(r3.Vec) float64) {
+	order := t.order
+	for lo, hi, steps := start, end-1, 2*bits.Len(uint(end-start)); lo < hi; steps-- {
+		if steps == 0 {
+			slices.SortFunc(order[lo:hi+1], func(a, b int) int {
+				return cmp.Compare(along(t.pos[a]), along(t.pos[b]))
+			})
+			return
+		}
+		pivot := along(t.pos[order[lo+(hi-lo)/2]])
+		i, j := lo, hi
+		for i <= j {
+			for along(t.pos[order[i]]) < pivot {
+				i++
+			}
+			for along(t.pos[order[j]]) > pivot {
+				j--
+			}
+			if i <= j {
+				order[i], order[j] = order[j], order[i]
+				i++
+				j--
+			}
+		}
+		switch {
+		case mid <= j:
+			hi = j
+		case mid >= i:
+			lo = i
+		default:
+			return
+		}
+	}
 }
 
 // take appends to found every position under node that is not yet taken and lies

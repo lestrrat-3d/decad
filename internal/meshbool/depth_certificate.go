@@ -162,17 +162,27 @@ func depthNormalShift(n proof.Xpt) int {
 }
 
 // setDepthNormals fills the depth scan's per-facet normals from Norms and the
-// largest vertex coordinate magnitude from Verts. Every preparation calls it
-// once Norms is filled, and a caller that changes Verts, Tris or Norms
+// largest vertex coordinate magnitude from Verts. A budgeted preparation calls
+// it once Norms is filled, any other mesh on its first depth search
+// (prepareDepth), and a caller that changes Verts, Tris or Norms
 // afterwards must call it again. It charges no budget work: the budgeted
 // preparations already charged each exact normal it rounds, and they reserve
 // the depthNorms array.
-func (bm *BoolMesh) setDepthNormals() {
+func (bm *BoolMesh) setDepthNormals() { bm.fillDepthNormals(nil) }
+
+// fillDepthNormals is setDepthNormals until stop ends it (depthStops). It
+// reports whether it finished.
+func (bm *BoolMesh) fillDepthNormals(stop func() bool) bool {
 	bm.depthNorms = make([]r3.Vec, len(bm.Tris))
 	for i := range bm.Tris {
+		if depthStops(stop, i) {
+			return false
+		}
 		bm.depthNorms[i] = depthNormalOf(bm.Norms[i])
 	}
-	bm.depthReach = vertexReach(bm.Verts)
+	var done bool
+	bm.depthReach, done = vertexReachUntil(bm.Verts, stop)
+	return done
 }
 
 // depthNormal is facet i's depth normal: depthNormalOf of the exact normal of
@@ -198,9 +208,19 @@ func (bm *BoolMesh) depthCoordReach() float64 {
 // vertexReach is the largest coordinate magnitude over verts, NaN when one is
 // NaN.
 func vertexReach(verts []r3.Vec) float64 {
+	m, _ := vertexReachUntil(verts, nil)
+	return m
+}
+
+// vertexReachUntil is vertexReach until stop ends it (depthStops). It reports
+// whether it finished.
+func vertexReachUntil(verts []r3.Vec, stop func() bool) (float64, bool) {
 	m := 0.0
-	for _, v := range verts {
+	for i, v := range verts {
+		if depthStops(stop, i) {
+			return 0, false
+		}
 		m = max(m, math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z))
 	}
-	return m
+	return m, true
 }

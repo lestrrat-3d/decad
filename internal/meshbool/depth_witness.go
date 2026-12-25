@@ -77,6 +77,8 @@ func ProvenDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *B
 // the same two meshes, in the same roles, have proven: aInB for bmA's points
 // against bmB, bInA for the reverse. A nil one keeps none.
 func provenDepthExceeds(ctx context.Context, bmA *BoolMesh, closeA []int, bmB *BoolMesh, closeB []int, spans []ContactSpan, b float64, aInB, bInA *provenDepths) (bool, error) {
+	bmA.prepareDepth(ctx)
+	bmB.prepareDepth(ctx)
 	deep, err := deepWitnessInside(ctx, bmA, closeA, bmB, b, aInB)
 	if err != nil || deep {
 		return deep, err

@@ -106,7 +106,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	work := 0
 	// The area-split tree keeps the long thin facets of a cone or a cylinder apart. The candidates are sorted below, so
 	// the tree's order reaches no answer.
-	boxTree := NewBoxTree(mb.Boxes)
+	boxTree := mb.pairTree()
 	candidates, stack := make([]int, 0, 64), make([]int, 0, 64)
 	nativeRims := axialRimsFor(ctx, ma, mb)
 	contacts := NewContactBatchExecutor(ctx, ma, mb, memo, ContactWorkers(ctx), func(pair ContactPair, c TriContact) error {

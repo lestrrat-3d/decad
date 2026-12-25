@@ -152,6 +152,7 @@ func SplitSpread(ctx context.Context, kept []KeptFacet, a, b *BoolMesh, floor fl
 		var pieces [3]KeptFacet
 		split := false
 		for level, margin := range spreadMargins {
+			other.prepareDepth(ctx)
 			pts, ok, err := spreadPoints(ctx, f, hi, lo, other, clearance*margin, level, cut[side], &hint, charge)
 			if err != nil {
 				return nil, err

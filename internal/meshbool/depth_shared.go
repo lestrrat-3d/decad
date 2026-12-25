@@ -211,6 +211,8 @@ func walkFacetFromSpanShared(ctx context.Context, mid proof.Xpt, m *BoolMesh, fi
 
 func provenDepthExceedsShared(ctx context.Context, a *BoolMesh, closeA []int, b *BoolMesh,
 	closeB []int, spans []ContactSpan, threshold float64, budget *proofbound.WorkBudget) (bool, error) {
+	a.prepareDepth(ctx)
+	b.prepareDepth(ctx)
 	deep, err := deepWitnessInsideCached(ctx, a, closeA, b, threshold, budget)
 	if err != nil || deep {
 		return deep, err
