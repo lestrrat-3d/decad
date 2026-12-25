@@ -581,7 +581,7 @@ and every refinement retry. `MaxFacetPairTestsPerCall` counts each revolve
 candidate-sweep visit and reserves one step for every candidate pair it may
 test across refinement attempts. Neither counter resets during refinement.
 A composite sweep's cross-span audit charges the same ceiling the same way:
-its span-box tests, its sweep visits and the cross-span candidate pairs it keeps
+its sweep visits plus the cross-span candidate pairs it keeps
 (`agent-docs/sweep-design.md` §10).
 
 Before building any slice, derive the candidate facet count from every walk's
