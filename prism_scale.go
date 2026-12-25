@@ -133,6 +133,11 @@ func certifiedScaleSource(ctx context.Context, b *Body, chord float64) (facetedP
 	if err != nil {
 		return facetedPayload{}, err
 	}
+	return meshScaleSource(ctx, b, mesh)
+}
+
+// meshScaleSource is certifiedScaleSource on a VerifyAll mesh of b the caller holds.
+func meshScaleSource(ctx context.Context, b *Body, mesh *Mesh) (facetedPayload, error) {
 	if !mesh.n.BoundaryOK || !mesh.n.SymDiffOK || len(mesh.n.Vertices) == 0 || len(mesh.n.Triangles) == 0 {
 		return facetedPayload{}, fmt.Errorf("%w: the source mesh has no complete similarity proof", ErrUnsupported)
 	}

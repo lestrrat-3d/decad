@@ -1213,6 +1213,12 @@ curved area difference without a rim term. A sheet Revolve, and any
 source without complete mesh proofs, refuses
 without retiring the source.
 
+A solid stack or BRep with a round wall or a displacement keeps its curved faces
+too: each face takes the tag and the charges a mesh Boolean copies from it
+(`booleaneval.FaceGroups`), and the scale maps a retained Plane, Cylinder, Sphere
+or Torus tag as it does on a mesh Boolean's result. A face with no such tag
+publishes `Faceted`.
+
 The faceted payload marks this source class so a later `Transform`, `Copy` or
 `ScaledAt` can repeat the proof from its held mesh and bounds.
 Booleans and modify rewrites do not inherit that source marker. A failed

@@ -2450,7 +2450,8 @@ levels is `Exact`. A nonzero `Stack.Delta` makes `Body.Section` refuse the
 stack's own reading (through its `SectionDelta`,
 `internal/sectionclip/reconstruct.go`) and read the operands instead
 (`agent-docs/section-design.md`). `ScaledAt` (`stack_brep_scale.go`) scales the
-body's mesh, whose bounds charge it. A further Union carries it as its stacked
+body's mesh, whose bounds charge it, and keeps on each face the tag a mesh
+Boolean of the body copies (`booleaneval.FaceGroups`). A further Union carries it as its stacked
 operand's `SectionDelta` and misses silently (`internal/stackedunion/brep.go`).
 
 **Audit and consumers.** Each planar face runs modify §5's audit, and the
@@ -4550,7 +4551,7 @@ ordinary mesh-path operand and export input.
 |---|---|
 | `Union`/`Cut`/`Intersect` with a prism, stacked or brep partner | class B again over the face view (§5), so a cross-drilled plate takes a second cross hole and a coplanar blind cut alike; a co-directional `Union` on an A1 result reads its `stack` and is A1 again (§3); a pair outside both takes the mesh path over §4.4's mesh |
 | `Transform` / `Copy` / `Mirrored` | re-lifts every face frame under the composed motion; a reflection flips `outward` and every wall's winding, exactly as `prismPayload.Reflected()` does |
-| `ScaledAt` | A solid BRep with no blend face or band, displaced or not, becomes a certified faceted image; source roles and planar tags follow the scale (evaluator §8). |
+| `ScaledAt` | A solid BRep with no blend face or band, displaced or not, becomes a certified faceted image; source roles and the tags a mesh Boolean would copy, curved ones too, follow the scale (evaluator §8). |
 | `Fillet` / `Chamfer` / `Shell` | `agent-docs/modify-design.md` Part B: a brep that reads as a prism along a reference axis takes the prism's own ops (route P); an axis-parallel straight edge takes the brep rewrite (route E) and the result is a `brepPayload`; every other call refuses by that document's Table SB |
 | `ThroughAll` / `ToFace` stops | a planar face's level is its frame and `z0`, and the face carries its cap record (`topo.CapRecord`: that frame, the placement and `z0`); a directional extent reads the per-face extremes (§4.3), and refuses a record carrying a `delta` as a prism's does |
 | `Verify` validity | by construction (§4.2); the structural audit runs |

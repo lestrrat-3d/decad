@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/units"
 )
 
 // stackedScaleSource takes a solid stack. Its own tessellator proves the
@@ -56,9 +58,24 @@ func roundScaleSource(ctx context.Context, b *Body, budget *proofbound.WorkBudge
 	if err != nil {
 		return facetedPayload{}, err
 	}
-	fp, err := certifiedScaleSource(ctx, b, chord)
+	mesh, err := tessellateContext(ctx, b.operand(), units.Millimeters(chord), VerifyAll)
 	if err != nil {
 		return facetedPayload{}, err
+	}
+	fp, err := meshScaleSource(ctx, b, mesh)
+	if err != nil {
+		return facetedPayload{}, err
+	}
+	// The held mesh is one a Boolean could keep, so each face carries the tag a Boolean would copy from it, curved ones too
+	// (agent-docs/faceted-source-retention-design.md §3). A face without such a tag keeps its scale group.
+	groups, err := booleaneval.FaceGroups(ctx, bodyNode(b), &mesh.n)
+	if err != nil {
+		return facetedPayload{}, err
+	}
+	for i, group := range groups {
+		if group.Surface != nil {
+			fp.Groups[i] = group
+		}
 	}
 	fp.SimilaritySource, fp.ContactAudited = false, false
 	fp.FaceOf = fp.Src // certifiedScaleSource makes one group of each face, in face order; neither slice is written
