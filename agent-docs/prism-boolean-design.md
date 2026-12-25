@@ -3668,7 +3668,8 @@ edges.
 #### Common-axis full revolutions
 
 Two solid full-Revolve bodies with the same stored plane frame, placement,
-axis anchor and direction share one rotational motion. For this bounded
+axis anchor and direction share one rotational motion, and so does a mirrored copy
+described below. For this bounded
 class, `Union`, `Cut` and `Intersect` arrange their authenticated meridian
 profiles in one private Sketch scene. Sketch decides each cell's membership
 and certifies every retained cut parameter. The result revolves the selected
@@ -3716,6 +3717,20 @@ alone cannot join a positive gap, so the reading only refuses:
   second, by exact cross and dot signs (the first end on the arc, the second on
   the arc's remainder after it). A circle withdrawn whole must have a circle
   partner.
+
+A second operand with another placement is admitted where it is the first one's
+mirror kind: a copy of a full Revolve mirrored across a plane square to the shared
+axis (`revolveplan.axisMirror`). The exact map from its meridian plane into the first
+one's must be stated by the held floats (`prismplacement.ComposeExact`), must keep the
+plane and its normal, turn the axis direction around, keep the direction across the
+axis, and put the second anchor on the first axis line. Both axes must carry no bound.
+The two records must also state the same direction and length out of their planes, up to
+sign: a revolve reads that column as the exact cross product of its frame's U and V
+(`massmoment.PlaneMap`), which can differ from the held normal by a rounding.
+These are exact comparisons, so an axis one bit off misses. The map then keeps every
+radius, and the second meridian is restated in the first plane, walked backwards. A
+point whose mirrored coordinates round, or a trimmed arc, misses. The restated
+meridian then takes the same path as a pair with equal placements.
 
 The Revolve walk resolver joins consecutive straight walks on the snapped
 axis when their held ends meet and both travel in the same direction. The

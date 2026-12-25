@@ -1784,6 +1784,11 @@
 8	0.10	TestClearanceRevolveSteepConeContainsTruth
 8	1.30	TestCoilFullTurnArcPublishesClosedRims
 8	0.01	TestCollapseMeshRefusals
+8	0.03	TestCommonAxisRevolveMirroredCopy
+8	0.01	TestCommonAxisRevolveMirroredCopyKeepsOrigins
+8	0.01	TestCommonAxisRevolveMirroredCopyOfAnotherDepth
+8	0.40	TestCommonAxisRevolveMirroredCopyOffAxis
+8	0.20	TestConeOnFlatFaceIsSound
 8	0.01	TestContactPairBandCancels
 8	0.01	TestContactPairPlanarManifoldEdgeCrossing
 8	0.01	TestContactPairRulingResolutionGates

@@ -23,8 +23,7 @@ func AxisIdentical(a, b revolveaxis.Frame) bool {
 // CommonAxisPair checks whether two revolve records can use the analytic
 // common-axis Boolean path.
 func CommonAxisPair(a, b Payload) bool {
-	if !a.Full || !b.Full || a.SurfaceResult || b.SurfaceResult ||
-		a.SectionDelta != 0 || b.SectionDelta != 0 || a.SectionWhole || b.SectionWhole ||
+	if !plainFullTurn(a) || !plainFullTurn(b) ||
 		a.Frame != b.Frame || a.Xform != b.Xform || a.Phi0 != b.Phi0 || a.Phi1 != b.Phi1 {
 		return false
 	}
@@ -32,4 +31,10 @@ func CommonAxisPair(a, b Payload) bool {
 		a.Ax.DU == b.Ax.DU && a.Ax.DV == b.Ax.DV &&
 		a.Ax.AUBound == b.Ax.AUBound && a.Ax.AVBound == b.Ax.AVBound &&
 		a.Ax.DUBound == b.Ax.DUBound && a.Ax.DVBound == b.Ax.DVBound
+}
+
+// plainFullTurn reports whether p is a solid full turn of a meridian that
+// carries no displacement.
+func plainFullTurn(p Payload) bool {
+	return p.Full && !p.SurfaceResult && p.SectionDelta == 0 && !p.SectionWhole
 }
