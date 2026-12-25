@@ -1288,9 +1288,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// The pair's volume errors keep their places only where each mesh stands for
 	// its own operand and no contact was snapped. A gap-shifted mesh does: its
 	// volume error covers its shift. One whose sources an earlier shift moved
-	// does not state the true operand's volume.
+	// does not state the true operand's volume. Whether an operand's surface check has refused is not asked
+	// (Body.Unproven): that would depend on who has read the operand before. Only this attempt's own whole read counts.
 	located := replay == nil && fixed == nil && !(earlier.Distance > 0) && coneMove == nil && coplanarKeys == nil && !movesOperand(meshes) &&
-		capFace == nil && coneFace == nil && (hasShifts || mbDecide == mb) && !insetRim && !bmA.UnprovenCorner && !a.Unproven() && !b.Unproven()
+		capFace == nil && coneFace == nil && (hasShifts || mbDecide == mb) && !insetRim && !bmA.UnprovenCorner && !a.AssumesCorner() && !b.AssumesCorner() && !surfaces.whole
 	var pair locatedPair
 	if located {
 		pair, err = locatePair(proofbound.NewWorkBudget(ctx), ma, mb)
