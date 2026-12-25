@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"slices"
 	"strings"
@@ -22,6 +23,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/units"
 )
@@ -349,6 +351,11 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 	if a == b {
 		return nil, fmt.Errorf(`%w: a boolean needs two distinct bodies`, ErrDegenerate)
 	}
+	if body, err := cutTurned(ctx, op, a, b, d.producerAt(ctx), cfg); err != nil {
+		return nil, err
+	} else if body != nil {
+		return commitBoolean(d, op, a, b, booleanBuild{ctx: ctx, route: routeSpan, body: body, span: 1})
+	}
 	if err := readOperands(ctx, a, b); err != nil {
 		return nil, err
 	}
@@ -623,6 +630,12 @@ func booleanHooks(cfg booleanConfig) booleandispatch.Hooks {
 
 func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body, ref producerID,
 	cfg booleanConfig) (*Body, error) {
+	if body, err := cutTurned(ctx, op, a, b, ref, cfg); body != nil || err != nil {
+		return body, err
+	}
+	if err := readOperands(ctx, a, b); err != nil { // an earlier step of the same operation can have kept two shapes
+		return nil, err
+	}
 	d := documentHandle(a.n.Doc)
 	ctx, err := d.evalContext(ctx)
 	if err != nil {
@@ -631,9 +644,15 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	var ceiling bool
 	hooks := booleanHooks(cfg)
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}
+	hooks.Inset = !cfg.matchingFaces && d.n.DefersBuild(ctx)
 	result, err := bodyResult(booleandispatch.Body(ctx, op, envOf(documentNode(d), ref), bodyNode(a), bodyNode(b), hooks))
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
+	}
+	if err == nil {
+		if result.turnedHoles() {
+			result.keepBoolean(ctx, op, a, b, ref, cfg)
+		}
 	}
 	if err == nil || !ceiling {
 		return result, err
@@ -656,6 +675,51 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 		}
 	}
 	return nil, first
+}
+
+// turnedHoles reports that b's own shape is the record of a prism with turned holes (agent-docs/coplanar-contact-design.md
+// §29.6).
+func (b *Body) turnedHoles() bool {
+	_, ok := ownNode(b).ReadPayload().(revolveinset.Payload)
+	return ok
+}
+
+// cutTurned cuts tool from target in the record that target's own shape is. It returns no body where target is no such
+// record or the result is none, and the caller then reads the ordinary shapes. It must run before readOperands builds
+// target's. It is in root to read the private cut of both.
+func cutTurned(ctx context.Context, op meshbool.OperationKind, target, tool *Body, ref producerID, cfg booleanConfig) (*Body, error) {
+	d := documentHandle(target.n.Doc)
+	if op != meshbool.OpCut || cfg.matchingFaces || tool.cut != nil || !target.turnedHoles() || !d.n.DefersBuild(ctx) {
+		return nil, nil //nolint:nilnil // the caller takes the ordinary route
+	}
+	evalCtx, err := d.evalContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	n, ok, err := revolveinset.Cut(evalCtx, envOf(documentNode(d), ref), ownNode(target), ownNode(tool))
+	if err != nil || !ok {
+		return nil, err
+	}
+	out := bodyHandle(n)
+	out.keepBoolean(evalCtx, op, target, tool, ref, cfg)
+	return out, nil
+}
+
+// keepBoolean gives b, the exact record of op on x and y, the ordinary result as its second shape
+// (agent-docs/coplanar-contact-design.md §29.6). Every other operation reads that one, so it does all it did without the
+// record.
+func (b *Body) keepBoolean(ctx context.Context, op meshbool.OperationKind, x, y *Body, ref producerID, cfg booleanConfig) {
+	b.cut = &cutShape{values: ctx, room: math.Inf(1),
+		build: func(ctx context.Context) (*Body, error) {
+			// A build under private identities takes no such record.
+			ctx = topo.WithTransientIDs(topo.WithProducer(ctx, ref), x.n.Doc)
+			out, err := booleanBodyWith(ctx, op, x, y, ref, cfg)
+			if err == nil {
+				err = containedCutQuantities(ctx, out, x, y)
+			}
+			return out, err
+		},
+		floor: func(context.Context) (float64, error) { return 0, nil }}
 }
 
 // asBooleanError maps an evaluateBoolean or facetedrecord.BuildWithProof error to the

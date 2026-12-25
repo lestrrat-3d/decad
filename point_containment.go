@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/pointquery"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
@@ -119,7 +120,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	node := ownNode(b)
 	payload := node.ReadPayload()
 	switch payload.(type) {
-	case prismPayload, stackedPrismPayload, brepPayload, revolvePayload, facetedPayload:
+	case prismPayload, stackedPrismPayload, brepPayload, revolvePayload, facetedPayload, revolveinset.Payload:
 	default:
 		return pointquery.Undecided, false, nil
 	}

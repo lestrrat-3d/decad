@@ -55,7 +55,9 @@ A method value that is refused names its method as the diagnostic's subject.
 
 `Hole` returns what `Cut` returns for the same tools. A round hole is `Approximate` because no `CircleSeg` build is
 exact (`agent-docs/prism-boolean-design.md` §7). The bore wall is one cylinder face and a countersink wall is one cone
-face. A countersink cut gives a faceted result, in which each planar face of the body stays one face. Beside a drafted
+face. On a plate that is one straight prism, countersunk holes clear of each other and of every wall stay exact too
+(`agent-docs/coplanar-contact-design.md` §29.6). Any other countersink cut gives a faceted result, in which each planar
+face of the body stays one face. Beside a drafted
 bore the cone's foot is a flat ring of its own.
 
 ## 4. Not covered

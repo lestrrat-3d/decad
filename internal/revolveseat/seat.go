@@ -137,17 +137,21 @@ func operandsHoled(host, prism *topo.Body, holed bool) (revolveplan.Payload, pri
 		return revolveplan.Payload{}, prismrecord.Payload{}, false
 	}
 	pp, ok := prism.Payload.(prismrecord.Payload)
-	if !ok || pp.SurfaceResult || pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 || !(pp.Z0 < pp.Z1) ||
-		!holed && len(pp.Profile.Holes) != 0 || len(pp.Profile.Outer.Segments) == 0 ||
-		len(pp.Profile.Outer.Segments) > maxSegments || len(pp.BlendSegs) != 0 || pp.BlendKind != "" ||
-		pp.Xform != rp.Xform {
-		return revolveplan.Payload{}, prismrecord.Payload{}, false
-	}
-	den0, den1, z0, z1 := pp.DenotedZ0(), pp.DenotedZ1(), ratOf(pp.Z0), ratOf(pp.Z1)
-	if den0 == nil || den1 == nil || z0 == nil || z1 == nil || den0.Cmp(z0) != 0 || den1.Cmp(z1) != 0 {
+	if !ok || !holed && len(pp.Profile.Holes) != 0 || pp.Xform != rp.Xform || !ExactPrism(pp) {
 		return revolveplan.Payload{}, prismrecord.Payload{}, false
 	}
 	return rp, pp, true
+}
+
+// ExactPrism reports a straight solid prism whose section and levels are held as denoted.
+func ExactPrism(pp prismrecord.Payload) bool {
+	if pp.SurfaceResult || pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 || !(pp.Z0 < pp.Z1) ||
+		len(pp.Profile.Outer.Segments) == 0 || len(pp.Profile.Outer.Segments) > maxSegments ||
+		len(pp.BlendSegs) != 0 || pp.BlendKind != "" {
+		return false
+	}
+	den0, den1, z0, z1 := pp.DenotedZ0(), pp.DenotedZ1(), ratOf(pp.Z0), ratOf(pp.Z1)
+	return den0 != nil && den1 != nil && z0 != nil && z1 != nil && den0.Cmp(z0) == 0 && den1.Cmp(z1) == 0
 }
 
 // clearance proves the band circle of radius band inside the prism section, whose loop winds s times about the axis.

@@ -31,29 +31,35 @@ func ApplyMeasurements(body, tool *topo.Body, mer Meridian) error {
 		}
 		end.Area, end.AreaBound = area.Value, area.Bound
 	}
+	return Subtract(body, tool)
+}
+
+// Subtract restates body's volume, area and centroid for its own solid less parts, which it holds and which are apart.
+// body already has the result's faces. It takes all parts in one step: a centroid states one bound for its three
+// coordinates together, so each further step would read that sum back for every one of them.
+func Subtract(body *topo.Body, parts ...*topo.Body) error {
 	area := proofbound.BoundedScalar{}
 	for _, face := range topobuild.Faces(body) {
 		area = proofbound.BoundedAdd(area, proofbound.MeasuredScalar(face.Area, face.AreaBound))
 	}
-	hostVolume := proofbound.MeasuredScalar(body.Volume.Value.Base(), body.Volume.Bound.Base())
-	toolVolume := proofbound.MeasuredScalar(tool.Volume.Value.Base(), tool.Volume.Bound.Base())
-	volume := proofbound.BoundedSub(hostVolume, toolVolume)
+	volume, moment := moments(body)
+	for _, part := range parts {
+		less, turn := moments(part)
+		volume = proofbound.BoundedSub(volume, less)
+		for i := range moment {
+			moment[i] = proofbound.BoundedSub(moment[i], turn[i])
+		}
+	}
 	if proofbound.AdmitAbove(volume, 0) != proofbound.SurvAdmit {
-		return fmt.Errorf("%w: bore volume is not proven positive", decaderr.ErrUnsupported)
+		return fmt.Errorf("%w: result volume is not proven positive", decaderr.ErrUnsupported)
 	}
 	var centroid [3]proofbound.BoundedScalar
-	hostXYZ := [3]float64{body.Centroid.Value.X, body.Centroid.Value.Y, body.Centroid.Value.Z}
-	toolXYZ := [3]float64{tool.Centroid.Value.X, tool.Centroid.Value.Y, tool.Centroid.Value.Z}
 	for i := range centroid {
-		hostMoment := proofbound.BoundedMul(hostVolume,
-			proofbound.MeasuredScalar(hostXYZ[i], body.Centroid.Bound.Base()))
-		toolMoment := proofbound.BoundedMul(toolVolume,
-			proofbound.MeasuredScalar(toolXYZ[i], tool.Centroid.Bound.Base()))
-		centroid[i] = proofbound.BoundedDiv(proofbound.BoundedSub(hostMoment, toolMoment), volume)
+		centroid[i] = proofbound.BoundedDiv(moment[i], volume)
 	}
 	bound := proofbound.AbsSumUpper(centroid[0].Bound, centroid[1].Bound, centroid[2].Bound)
 	if proofbound.IsNonFinite(bound) {
-		return fmt.Errorf("%w: bore centroid has no finite bound", decaderr.ErrUnsupported)
+		return fmt.Errorf("%w: result centroid has no finite bound", decaderr.ErrUnsupported)
 	}
 	body.Volume = measurement.Measurement{Value: units.CubicMillimeters(volume.Value),
 		Bound: units.CubicMillimeters(volume.Bound), Exactness: measurement.ExactnessOf(volume.Bound)}
@@ -62,4 +68,15 @@ func ApplyMeasurements(body, tool *topo.Body, mer Meridian) error {
 	body.Centroid = measurement.VecMeasurement{Value: r3.Vec{X: centroid[0].Value, Y: centroid[1].Value, Z: centroid[2].Value},
 		Bound: units.Millimeters(bound), Exactness: measurement.ExactnessOf(bound)}
 	return topobuild.ValidateAnalyticMeasurements(body)
+}
+
+// moments are a body's volume and that volume's first moment along each axis.
+func moments(body *topo.Body) (proofbound.BoundedScalar, [3]proofbound.BoundedScalar) {
+	volume := proofbound.MeasuredScalar(body.Volume.Value.Base(), body.Volume.Bound.Base())
+	at, bound := body.Centroid.Value, body.Centroid.Bound.Base()
+	return volume, [3]proofbound.BoundedScalar{
+		proofbound.BoundedMul(volume, proofbound.MeasuredScalar(at.X, bound)),
+		proofbound.BoundedMul(volume, proofbound.MeasuredScalar(at.Y, bound)),
+		proofbound.BoundedMul(volume, proofbound.MeasuredScalar(at.Z, bound)),
+	}
 }

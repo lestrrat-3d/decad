@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -16,7 +17,7 @@ import (
 // LocateRecord classifies the world point p against the solid an analytic
 // payload's own record denotes, in exact rational arithmetic: a straight
 // prism (agent-docs/point-containment-design.md §7), a stacked prism or a
-// stack BRep (§9) and a full solid Revolve (§10). Every other payload, and
+// stack BRep (§9), a full solid Revolve (§10) and a prism less turned holes. Every other payload, and
 // every record or point those routes leave open, reports decided false; the
 // caller then classifies against the verified mesh (§2). p must be finite.
 func LocateRecord(ctx context.Context, p r3.Vec, payload topo.Payload) (Location, bool, error) {
@@ -29,11 +30,32 @@ func LocateRecord(ctx context.Context, p r3.Vec, payload topo.Payload) (Location
 		return LocateStackBrep(ctx, p, pp)
 	case revolveplan.Payload:
 		return LocateRevolve(ctx, p, pp)
+	case revolveinset.Payload:
+		return locateInset(ctx, p, pp)
 	}
 	if err := ctx.Err(); err != nil {
 		return Undecided, false, err
 	}
 	return Undecided, false, nil
+}
+
+// locateInset meets the prism's answer with the complement of each hole's tool.
+func locateInset(ctx context.Context, p r3.Vec, in revolveinset.Payload) (Location, bool, error) {
+	at, decided, err := LocatePrism(ctx, p, in.Prism)
+	for _, v := range in.Voids {
+		if err != nil || !decided || at == Outside {
+			break
+		}
+		var hole Location
+		if hole, decided, err = LocateRevolve(ctx, p, v.Tool); decided && err == nil {
+			at = meet(at, complement(hole))
+			decided = at != Undecided
+		}
+	}
+	if err != nil || !decided {
+		return Undecided, false, err
+	}
+	return at, true, nil
 }
 
 // placedLocal solves a prism-family record's denoted affine map for the

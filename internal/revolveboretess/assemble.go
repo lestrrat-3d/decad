@@ -18,7 +18,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
-	"github.com/lestrrat-3d/decad/internal/triangulation"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -119,52 +118,31 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 	}
 	axis := src.ProjectionAxis
 	for end := range 2 {
-		var pts []sectionrecord.Point2
-		var index []int
-		loops := make([][]int, 2)
-		for li, rim := range [][]int{src.HostRims[end], src.ToolRims[end]} {
-			for _, vi := range rim {
-				if li == 1 {
-					vi += toolOffset
-				}
-				loops[li] = append(loops[li], len(pts))
-				pts = append(pts, project(mesh.Vertices[vi], axis))
-				index = append(index, vi)
-			}
-		}
-		orientation := exactLoopSign(pts, loops[0])
-		if orientation == 0 || exactLoopSign(pts, loops[1]) == 0 {
-			return nil, fmt.Errorf("%w: bore cap projects to a degenerate loop", decaderr.ErrUnsupported)
-		}
-		if orientation < 0 {
-			slices.Reverse(loops[0])
-		}
-		if exactLoopSign(pts, loops[1]) > 0 {
-			slices.Reverse(loops[1])
-		}
-		if err := tessellation.RequireLoopClearance(ctx, pts, loops, []float64{
-			proofbound.AbsSumUpper(src.Host.Bound, src.HostProjection),
-			proofbound.AbsSumUpper(src.Tool.Bound, src.ToolProjection)}); err != nil {
-			return nil, err
-		}
-		tris, err := triangulation.Triangulate(ctx, pts, loops)
-		if err != nil {
-			return nil, err
-		}
+		sheet := capSheet{axis: axis}
+		sheet.add(mesh, src.HostRims[end], 0, proofbound.AbsSumUpper(src.Host.Bound, src.HostProjection))
+		sheet.add(mesh, src.ToolRims[end], toolOffset, proofbound.AbsSumUpper(src.Tool.Bound, src.ToolProjection))
 		capFace := byRole[fmt.Sprintf("side(0,%d)", []int{p.Candidate.Meridian.LowCapSegment, p.Candidate.Meridian.HighCapSegment}[end])]
 		if capFace == nil {
 			return nil, fmt.Errorf("%w: bore cap face role is missing", decaderr.ErrUnsupported)
 		}
-		for _, tri := range tris {
-			if orientation < 0 {
-				tri[1], tri[2] = tri[2], tri[1]
-			}
-			topobuild.AddTriangle(mesh, [3]int{index[tri[0]], index[tri[1]], index[tri[2]]}, capFace)
+		if err := sheet.fill(ctx, mesh, capFace); err != nil {
+			return nil, err
 		}
 		topobuild.SetFaceBound(mesh, capFace, math.Max(
 			proofbound.AbsSumUpper(src.Host.FaceBound[src.HostCaps[end]], src.HostProjection),
 			proofbound.AbsSumUpper(src.Tool.FaceBound[src.ToolCaps[end]], src.ToolProjection)))
 	}
+	return finish(ctx, mesh, []movedPart{{src.Host, src.HostProjection}, {src.Tool, src.ToolProjection}})
+}
+
+// movedPart is a source mesh and how far its cap vertices move onto the shared cap plane.
+type movedPart struct {
+	mesh *topo.Mesh
+	move float64
+}
+
+// finish checks the assembled mesh as a closed boundary and gives it the bounds of its sources.
+func finish(ctx context.Context, mesh *topo.Mesh, parts []movedPart) (*topo.Mesh, error) {
 	compactVertices(mesh)
 	if err := tessellation.RequireClosedMesh(mesh.Triangles); err != nil {
 		return nil, err
@@ -172,24 +150,26 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 	if err := tessellation.RequireVertexLinks(ctx, len(mesh.Vertices), mesh.Triangles); err != nil {
 		return nil, err
 	}
-	mesh.CoordBound = math.Max(proofbound.AbsSumUpper(src.Host.CoordBound, src.HostProjection),
-		proofbound.AbsSumUpper(src.Tool.CoordBound, src.ToolProjection))
+	most := 0.0
+	for _, p := range parts {
+		mesh.CoordBound = math.Max(mesh.CoordBound, proofbound.AbsSumUpper(p.mesh.CoordBound, p.move))
+		most = math.Max(most, p.move)
+	}
 	if err := auditMesh(ctx, mesh, mesh.CoordBound); err != nil {
 		return nil, err
 	}
 	if tessellation.OrientationSign(mesh.Vertices, mesh.Triangles, mesh.Vertices[0]) <= 0 {
-		return nil, fmt.Errorf("%w: bore mesh orientation is not positive", decaderr.ErrUnsupported)
+		return nil, fmt.Errorf("%w: assembled mesh orientation is not positive", decaderr.ErrUnsupported)
 	}
-	mesh.AreaSlack = proofbound.AbsSumUpper(src.Host.AreaSlack, src.Tool.AreaSlack,
-		revolvemesh.CoordinateAreaAllow(mesh.Vertices, mesh.Triangles, mesh.CoordBound),
-		revolvemesh.CoordinateAreaAllow(src.Host.Vertices, src.Host.Triangles, src.HostProjection),
-		revolvemesh.CoordinateAreaAllow(src.Tool.Vertices, src.Tool.Triangles, src.ToolProjection))
-	projection := math.Max(src.HostProjection, src.ToolProjection)
-	mesh.VolSymDiff = proofbound.AbsSumUpper(src.Host.VolSymDiff, src.Tool.VolSymDiff,
-		projectionVolume(src.Host, src.HostProjection), projectionVolume(src.Tool, src.ToolProjection),
-		projectionVolume(mesh, projection))
+	mesh.AreaSlack = revolvemesh.CoordinateAreaAllow(mesh.Vertices, mesh.Triangles, mesh.CoordBound)
+	mesh.VolSymDiff = projectionVolume(mesh, most)
+	for _, p := range parts {
+		mesh.AreaSlack = proofbound.AbsSumUpper(mesh.AreaSlack, p.mesh.AreaSlack,
+			revolvemesh.CoordinateAreaAllow(p.mesh.Vertices, p.mesh.Triangles, p.move))
+		mesh.VolSymDiff = proofbound.AbsSumUpper(mesh.VolSymDiff, p.mesh.VolSymDiff, projectionVolume(p.mesh, p.move))
+	}
 	if proofbound.IsNonFinite(mesh.AreaSlack) || proofbound.IsNonFinite(mesh.VolSymDiff) {
-		return nil, fmt.Errorf("%w: bore projection has no finite proof", decaderr.ErrUnsupported)
+		return nil, fmt.Errorf("%w: assembled mesh has no finite proof", decaderr.ErrUnsupported)
 	}
 	mesh.SymDiffOK = true
 	return mesh, nil

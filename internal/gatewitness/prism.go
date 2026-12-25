@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -86,6 +87,10 @@ func Prism(payload topo.Payload) (prismrecord.Payload, float64, bool) {
 		displacement := proofbound.AbsSumUpper(witness.SectionDelta, witness.AxialDelta())
 		witness.SectionDelta = 0
 		return witness, displacement, true
+	case revolveinset.Payload:
+		// The holes stay strictly inside the prism's section, so the body has the prism's diameter
+		// (agent-docs/coplanar-contact-design.md §29.6).
+		return pl.Prism, proofbound.AbsSumUpper(pl.Prism.SectionDelta, pl.Prism.AxialDelta()), pl.Prism.SectionDelta == 0
 	default:
 		return prismrecord.Payload{}, 0, false
 	}

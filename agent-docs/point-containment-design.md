@@ -412,8 +412,9 @@ which is that function for a mesh result and the last bullet for an exact one:
   makes the body a leaf. A gap-shifted retry or an embedding reach moved
   accepted geometry, so the result is not the operation over its inputs,
   however small the move.
-- An exact result is a `breprecord.Payload` or a `stackedrecord.Payload` with
-  no warning that moves geometry, no `PrivateShift`, and a producer with two
+- An exact result is a `breprecord.Payload`, a `stackedrecord.Payload` or a
+  `revolveinset.Payload` (`agent-docs/coplanar-contact-design.md` §29.6) with no
+  warning that moves geometry, no `PrivateShift`, and a producer with two
   inputs for a `Cut` or at least two for a `Union` or an `Intersect`. The exact
   routes build the regularized operation over those inputs. Where a wall is
   crossed the record holds rounded corners, and its displacement bounds how far

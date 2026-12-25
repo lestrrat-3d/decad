@@ -29,6 +29,24 @@ import (
 // stand-in hold the same part of the Revolve, and neither holds anything of it outside the levels. The answers are
 // revolveplan.PrepareCommonAxis's; a miss leaves the pair to another route.
 func Section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (revolveplan.Payload, bool, bool, error) {
+	cut, ok, empty, err := section(ctx, op, a, b, nil)
+	return cut.part, ok, empty, err
+}
+
+// sectioned is Section's answer with what proved it: the Revolve as read, its meridian chart, the prism in its axial
+// frame, a bound on how far from the axis the Revolve reaches between the levels, and whether the prism's section was
+// proven to hold the Revolve's part between the levels strictly inside.
+type sectioned struct {
+	part   revolveplan.Payload
+	turned revolveplan.Payload
+	chart  meridian
+	prism  revolvebore.AxialPrism
+	band   *big.Rat
+	inside bool
+}
+
+// section is Section, with the names of the prism's faces from origins, or from the prism's body where that is nil.
+func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, origins func(role string) []provenance.Ref) (sectioned, bool, bool, error) {
 	host, prism, hostFirst := a, b, true
 	rp, pp, ok := operandsHoled(host, prism, true)
 	if !ok {
@@ -36,7 +54,7 @@ func Section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (r
 		rp, pp, ok = operandsHoled(host, prism, true)
 	}
 	if !ok {
-		return revolveplan.Payload{}, false, false, nil
+		return sectioned{}, false, false, nil
 	}
 	m, mapped, ok, err := axialPrism(ctx, rp, pp)
 	if err == nil && !ok {
@@ -46,64 +64,56 @@ func Section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (r
 		}
 	}
 	if err != nil || !ok {
-		return revolveplan.Payload{}, false, false, err
+		return sectioned{}, false, false, err
 	}
 	walls := make([]carrier, len(mapped.Profile.Outer.Segments))
 	for i, seg := range mapped.Profile.Outer.Segments {
 		if walls[i], ok = readCarrier(seg); !ok {
-			return revolveplan.Payload{}, false, false, nil
+			return sectioned{}, false, false, nil
 		}
 	}
 	band, side, ok := m.reach(rp, ratOf(mapped.Z0), ratOf(mapped.Z1))
 	if !ok {
-		return revolveplan.Payload{}, false, false, nil
+		return sectioned{}, false, false, nil
 	}
 	// A circle about the axis is the stand-in's own outer wall, in any operation.
 	circle, isCircle := mapped.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
 	isCircle = isCircle && len(walls) == 1 && walls[0].circle && walls[0].c.norm2().Sign() == 0
 	rho := circle.Radius.Mag()
 	if isCircle && len(mapped.Profile.Holes) != 0 {
-		return revolveplan.Payload{}, false, false, nil
+		return sectioned{}, false, false, nil
 	}
 	if !isCircle {
 		if op != meshbool.OpIntersect && (op != meshbool.OpCut || !hostFirst) || band.Sign() <= 0 {
-			return revolveplan.Payload{}, false, false, nil
+			return sectioned{}, false, false, nil
 		}
-		turns, decided := insideLoop(walls)
-		if !decided || turns == 0 {
-			return revolveplan.Payload{}, false, false, nil
-		}
-		if overhang, ok := clearance(walls, band, turns); !ok || overhang != 0 {
-			return revolveplan.Payload{}, false, false, nil
-		}
-		// A hole that stays outside the band circle takes nothing the Revolve holds between the levels.
-		for _, hole := range mapped.Profile.Holes {
-			rim := make([]carrier, len(hole.Segments))
-			for i, seg := range hole.Segments {
-				if rim[i], ok = readCarrier(seg); !ok || !rim[i].clears(band) {
-					return revolveplan.Payload{}, false, false, nil
-				}
-			}
-			if around, decided := insideLoop(rim); !decided || around != 0 || len(rim) == 0 || len(rim) > maxSegments {
-				return revolveplan.Payload{}, false, false, nil
-			}
+		if !holds(mapped.Profile, point{u: new(big.Rat), v: new(big.Rat)}, band) {
+			return sectioned{}, false, false, nil
 		}
 		rho = 2 * proofbound.RatFloatUp(band)
 	}
 	stand, ok, err := m.standIn(ctx, rp, mapped.Z0, mapped.Z1, float64(side)*rho)
 	if err != nil || !ok {
-		return revolveplan.Payload{}, false, false, err
+		return sectioned{}, false, false, err
 	}
 	caps := [2]string{provenance.RoleCapStart, provenance.RoleCapEnd}
 	if mapped.Reversed() {
 		slices.Reverse(caps[:])
 	}
-	faces := topobuild.FacesByRole(prism)
+	if origins == nil {
+		faces := topobuild.FacesByRole(prism)
+		origins = func(role string) []provenance.Ref {
+			if face := faces[role]; face != nil {
+				return face.Origins
+			}
+			return nil
+		}
+	}
 	first, second := rp, stand
 	if !hostFirst {
 		first, second = stand, rp
 	}
-	return revolveplan.ReduceCommonAxis(ctx, op, first, second, func(origin prismcells.Origin) ([]provenance.Ref, bool, error) {
+	part, ok, empty, err := revolveplan.ReduceCommonAxis(ctx, op, first, second, func(origin prismcells.Origin) ([]provenance.Ref, bool, error) {
 		if origin.IsB != hostFirst {
 			return revolveplan.SourceFace(host, rp, origin)
 		}
@@ -122,12 +132,10 @@ func Section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (r
 		default:
 			return nil, false, nil
 		}
-		face := faces[role]
-		if face == nil {
-			return nil, false, nil
-		}
-		return slices.Clone(face.Origins), true, nil
+		names := origins(role)
+		return slices.Clone(names), names != nil, nil
 	})
+	return sectioned{part: part, turned: rp, chart: m, prism: mapped, band: band, inside: !isCircle}, ok, empty, err
 }
 
 // axialPrism reads rp's meridian and maps the prism pp into rp's axial frame.
@@ -224,9 +232,10 @@ func exactVec(v proofarith.DyV3) (r3.Vec, bool) {
 }
 
 // reach bounds from above the distance from the axis of every meridian point whose axis coordinate lies between z0
-// and z1, and reports the sign of the meridian's side of the axis. A line counts with both ends and the charge of a cut
-// end. A whole arc counts by its carrier circle: the centre's distance plus the half chord of the circle at the level
-// between z0 and z1 nearest its centre. It reports false where a segment is of another kind.
+// and z1, and reports the sign of the meridian's side of the axis. A line with two exact ends at different levels counts
+// by its part between z0 and z1, whose radii lie between those at its ends. Another line counts with both ends and the
+// charge of a cut end. A whole arc counts by its carrier circle: the centre's distance plus the half chord of the circle
+// at the level between z0 and z1 nearest its centre. It reports false where a segment is of another kind.
 func (m meridian) reach(rp revolveplan.Payload, z0, z1 *big.Rat) (*big.Rat, int, bool) {
 	band, side := new(big.Rat), 0
 	raise := func(r *big.Rat) {
@@ -242,6 +251,18 @@ func (m meridian) reach(rp revolveplan.Payload, z0, z1 *big.Rat) (*big.Rat, int,
 		switch {
 		case s.line:
 			if new(big.Rat).Add(hi, m.charge).Cmp(z0) < 0 || new(big.Rat).Sub(lo, m.charge).Cmp(z1) > 0 {
+				continue
+			}
+			if s.start.natural && s.end.natural && lo.Cmp(hi) != 0 {
+				for _, z := range []*big.Rat{z0, z1} {
+					if z.Cmp(lo) < 0 {
+						z = lo
+					} else if z.Cmp(hi) > 0 {
+						z = hi
+					}
+					t := new(big.Rat).Quo(new(big.Rat).Sub(z, s.start.z), new(big.Rat).Sub(s.end.z, s.start.z))
+					raise(new(big.Rat).Add(s.start.r, t.Mul(t, new(big.Rat).Sub(s.end.r, s.start.r))))
+				}
 				continue
 			}
 			for _, e := range []end{s.start, s.end} {

@@ -3856,3 +3856,6 @@
 15	6.00	TestUnplacedCornerKeepsItsReach
 15	6.00	TestSharedCylinderCornersRest
 15	6.00	TestMovedRimMeetsTheSurfaceAtPoints
+15	0.10	TestCountersunkPlateIsExact
+15	0.10	TestConeThroughPlateIsExact
+15	1.00	TestTurnedHolesRefuseContact

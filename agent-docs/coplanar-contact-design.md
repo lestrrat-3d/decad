@@ -1627,7 +1627,8 @@ radius `ϱ`. Its cap segments carry the prism's cap faces as their sources.
 - **Any other section** stands in an Intersect, and in a Cut that takes the prism from the Revolve. The Revolve's part
   between the two levels must lie inside the section: the circle of radius `band` about the axis lies inside every wall
   with no overhang (§29.3), for `band` no less than the distance from the axis of any meridian point between the levels.
-  A line counts with both its ends and a cut end's charge. A whole arc counts by its carrier circle: its centre's
+  A line with two exact ends at different levels counts by its part between the two cap levels. Another line counts with
+  both its ends and a cut end's charge. A whole arc counts by its carrier circle: its centre's
   distance plus the half chord of that circle at the level nearest the centre, rounded up. `ϱ` is twice `band`. Between
   the levels the prism and the stand-in both hold all of the Revolve's part, and outside them neither holds anything, so
   the operation gives the same solid with either. A result edge whose source is the stand-in's outer wall is a miss.
@@ -1654,7 +1655,52 @@ centre and every restated point must be exact floats.
 A miss leaves the pair to the routes that follow, refusals included. Planes in several directions give a body that is
 not turned, and stay there.
 
-### 29.6 Tests
+### 29.6 A prism less turned holes
+
+A countersunk hole in a plate is a turned solid taken out of a straight prism. `revolveinset.Payload` records such a body
+exactly: the prism's own record and a list of turned holes (`revolveseat.Void`), each opening one cap or both. `Cut`,
+`Hole`, `CutExtrude` and `CutRevolve` build it. A join of a turned part has no such record.
+
+**Admission of a hole** (`Inset.AddVoid`). The tool is a full Revolve along the prism's sweep, under §29.1's exactness.
+
+- `Section` (§29.5) reads the tool's part between the caps by its second arm, so the circle of radius `band` about the
+  axis lies strictly inside the section and clear of its holes. A round prism about the same axis takes §29.5's first
+  arm and is a turned body itself.
+- The part's meridian has one flat segment in each cap it opens, from the axis to a positive radius. It keeps to the axis in
+  one run, which ends at an opening. Every other point has a positive radius and lies strictly between the caps, a cut end
+  by more than its charge. The segment that leaves an opening's rim therefore leaves the cap at a proven slope.
+- Two holes are apart: the squared distance of their centres is larger than the squared sum of their radii `band`. All
+  terms are exact. The centre is the axis in the prism's own section coordinates, read off the exact map of
+  `revolvebore.MapAxialSection`.
+
+Each hole's part is then disjoint from the others and from the prism's walls. The boundary is the prism's walls, each cap
+less its discs, and the holes' other faces seen from outside. It is one shell: a hole meets the outside in its discs, and
+the material around it hangs together, since each axis run is one piece. Volume and first moments are the prism's less the
+holes', with every bound added. All holes are subtracted in one step, because a centroid states one bound for its three
+coordinates together and a step per hole would add that sum to each of them again. The body has the prism's diameter, because the farthest points of a prism lie on the
+outline of its section and no hole reaches that.
+
+**A later straight cut** (`Payload.cutStraight`). `(P − T) − K = (P − K) − T`, so the exact section cut of §3 of
+`agent-docs/prism-boolean-design.md` answers for the prism alone. Its result must keep the prism's frame, placement and
+levels, and hold each hole's circle strictly inside again. It must also leave every loop of both sections whole: a face
+takes its names from the wall whose segment it is.
+
+**Two shapes.** The body keeps the ordinary Boolean result as its second shape (`agent-docs/thread-surface-design.md` §2),
+built when an operation first reads it. `Cut`, `Hole` and the profile cuts first try the record itself (`cutTurned`), so a
+row of holes never builds that shape. Every other operation reads it and does what it does without the record. A build under
+private identities takes no record.
+
+**Section.** `Body.Section` answers from the operation's two operands, as for a mesh Boolean result
+(`agent-docs/section-design.md`): `boolchain.RecordedOperands` accepts the record. Only a plate cut once by `Cut` has them.
+It returns `ErrUnsupported` for a plate made with `Hole`, `CutExtrude` or `CutRevolve`, which record no such operands, and
+for one cut twice, because the record itself is no operand class there. The ordinary Boolean result refuses both too.
+
+**Mesh** (`revolveboretess.Inset`). The prism's mesh without the opened caps, each hole's mesh turned over and without its
+discs, and each opened cap triangulated again between the outline, the straight holes and the discs' rims. A rim's corners
+are the hole mesh's own. The loops of a cap must clear one another by the bounds of their meshes, and the finished mesh
+passes the full contact audit.
+
+### 29.7 Tests
 
 | Test | Fixture | Asserts |
 |---|---|---|
@@ -1672,5 +1718,12 @@ not turned, and stay there.
 | `TestBallOnRoundedPlaneKeepsItsRoute` | a unit ball revolved in a plane along (1, 1, 0), whose stored axis is unit to rounding only, less a bar along X through its centre | the ball is not restated: the volume bound stays above 1e-6 mm³ and holds the true volume |
 | `TestBallWithConeFromItsCentreIsExact` | a ball revolved about Z and a cone along X whose point is the ball's centre; Intersect in both orders and the ball less the cone | the spherical sector `2π/3·R³·(1 − cos 45°)`, or the ball less it, within a bound under 1e-6 mm³, and `Verify` Sound |
 | `TestPlateWithHolesSectionOfBallIsExact` | the same plate with four through holes clear of the ball, and with one of them under it | with the holes clear, one of them square, two faces, the cap's volume within a bound under 1e-6 mm³ and `Verify` Sound; with a hole under the ball, a volume below the cap's by more than 20 mm³; with a square hole around the ball's part in the plate, an error and no body |
+| `TestCountersunkPlateIsExact` | a plate with eight countersunk and four plain holes, made with `Hole` on the face facing up, and with its plane drawn upside down | one flat face up, a cone and a cylinder for each countersink, the volume within a bound under 1e-6 mm³, the centroid's bound under 1e-10 mm, a mesh at 0.1 mm and `Verify` Sound without building the second shape |
+| `TestConeThroughPlateIsExact` | one cone through both faces of a plate | seven faces, the volume within a bound under 1e-6 mm³, a section between the faces, a mesh at 0.1 mm and `Verify` Sound |
+| `TestTurnedHolesKeepTheBooleanUnbuilt` | queries, `Verify` and a further hole on a countersunk plate | the ordinary Boolean stays unbuilt until an operation needs it |
+| `TestHoldsReadsADiscAwayFromTheOrigin` | discs inside a section, over its edge and over one of its holes | only the disc strictly inside is held |
+| `TestTurnedHolesRefuseContact` | two countersinks whose circles touch or overlap, one that touches the plate's edge, one over a straight hole | the ordinary Boolean's body, its volume within its bound |
+| `TestTurnedHoleOpenings` | meridians with one and two openings, and with a second axis run, an arc over a cap, a ring, a flat step in a cap or a cut end within its charge | the openings found, or none |
+| `TestReachCountsALineBetweenTheLevels` | a cone that runs on past a cap | the radius at the cap when both ends are exact, and the far end's with its charge when one is cut |
 | `TestAxialPrismNamesSourceSegments` | a mapped four-sided prism, its normal along the axis and against it, its section turned by quarters | each mapped segment is the image of the source segment it names |
 | `TestSeatClearanceAndWinding` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; which carriers come strictly inside; winding inside and outside; walls facing out or in |
