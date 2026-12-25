@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -14,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedbrep"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -272,9 +274,11 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 		faceDelta = proofbound.AbsSumUpper(faceDelta, b.aliasCharge)
 	}
 	displaced := b.many != nil && b.many.displaced > 0
+	wallDelta := faceDelta
 	if displaced {
 		// A displaced round prism's circle enters every loop whole, so its wall
 		// and the boundary of each face it is on are within its own displacement.
+		// Every other wall keeps the allowance alone (chargeOwnWalls).
 		faceDelta = proofbound.AbsSumUpper(faceDelta, b.many.displaced)
 	}
 	stackDelta := proofbound.AbsSumUpper(b.cutDelta, faceDelta)
@@ -288,6 +292,9 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 	out, err := breprecord.StackedRecord(ctx, b.st.budget, b.geom, faceLevels, b.st.va.Proxy.Frame, b.st.va.Proxy.Xform, faceDelta, exactCircles)
 	if err != nil {
 		return brepPayload{}, err
+	}
+	if displaced {
+		chargeOwnWalls(out.Faces, b.many.displacedCentres, wallDelta)
 	}
 	if b.many != nil && b.many.solid != nil {
 		cavity, err := breprecord.HasCavity(ctx, out, b.st.va.Proxy.Frame)
@@ -319,6 +326,37 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 		out.PointQueryCut = &breprecord.CutOperands{Target: b.st.va.Proxy, Tool: b.st.vb.Proxy}
 	}
 	return out, nil
+}
+
+// chargeOwnWalls gives each swept wall that stands on no displaced circle the
+// displacement own in place of the faces' common one: a displaced circle meets no
+// other section, so it moves no other wall. centres are the displaced circles'
+// recorded centres, and a circular wall about one of them keeps the common
+// charge. All walls keep it unless every centre has a wall.
+func chargeOwnWalls(faces []breprecord.Face, centres []sectionrecord.Point2, own float64) {
+	var unmoved []int
+	met := make([]bool, len(centres))
+	for i, f := range faces {
+		if f.Wall == nil {
+			continue
+		}
+		centre, circular := breprecord.CircleCentre(f.Wall)
+		moved := false
+		for k, c := range centres {
+			if circular && c == centre {
+				moved, met[k] = true, true
+			}
+		}
+		if _, line := f.Wall.(sectionrecord.LineSeg); !moved && (circular || line) {
+			unmoved = append(unmoved, i)
+		}
+	}
+	if slices.Contains(met, false) {
+		return
+	}
+	for _, i := range unmoved {
+		faces[i].Delta = own
+	}
 }
 
 func lineOnlyOperand(op Operand) bool {

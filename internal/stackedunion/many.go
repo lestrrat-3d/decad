@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -41,8 +42,8 @@ const (
 type Section = profileRecord
 
 // Many builds the union of prisms on base's frame and placement. sections are
-// their distinct hole-free sections, base's SectionDelta the largest displacement
-// of any, where a displaced section is a whole circle its caller proved clear of
+// their distinct hole-free sections and displaced their own displacements, nil for
+// none, where a displaced section is a whole circle its caller proved clear of
 // every other section. levels are every distinct
 // level in order, two or more, and reach[k] the indices, ascending, of the
 // sections of the prisms that cover the slab from levels[k] to levels[k+1],
@@ -55,9 +56,9 @@ type Section = profileRecord
 // at those ends alone, and each rim where its level holds a vertex
 // (stackedbrep.Engine.SplitByLevel). ok=false with a
 // nil error is a silent miss, and only cancellation returns an error.
-func Many(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload, sections []Section,
+func Many(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload, sections []Section, displaced []float64,
 	levels []stackedrecord.UnionLevel, reach [][]int, solid Solid, corners []Corner, byLevel bool) (topo.Payload, bool, error) {
-	payload, err := buildMany(ctx, budget, base, sections, levels, reach, solid, corners, byLevel)
+	payload, err := buildMany(ctx, budget, base, sections, displaced, levels, reach, solid, corners, byLevel)
 	if err == nil {
 		return payload, true, nil
 	}
@@ -72,7 +73,7 @@ func Many(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload,
 	return nil, false, nil
 }
 
-func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload, sections []Section,
+func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPayload, sections []Section, displaced []float64,
 	levels []stackedrecord.UnionLevel, reach [][]int, solid Solid, corners []Corner, byLevel bool) (topo.Payload, error) {
 	pairs := make([][2]int, len(reach))
 	for k, slab := range reach {
@@ -84,14 +85,24 @@ func buildMany(ctx context.Context, budget *proofbound.WorkBudget, base prismPay
 	}
 	// A displaced circle meets no other section, so it charges no crossing and
 	// enters the result through the faces alone (run).
-	displaced := base.SectionDelta
-	base.SectionDelta = 0
+	var moved float64
+	var movedCentres []sectionrecord.Point2
+	for i, own := range displaced {
+		if own == 0 {
+			continue
+		}
+		centre, ok := breprecord.CircleCentre(sections[i].Outer.Segments[0])
+		if !ok {
+			return nil, errUBMiss
+		}
+		moved, movedCentres = max(moved, own), append(movedCentres, centre)
+	}
 	one := Operand{Proxy: base}
 	b := &ubBuild{
 		st: &stackedUnionState{budget: budget, va: one, vb: one,
 			reexpress: &prismReexpression{Identity: true}},
 		levels: levels, reach: pairs, scenes: map[string]*ubScene{},
-		many: &manySections{sections: sections, slabs: reach, solid: solid, corners: corners, byLevel: byLevel, displaced: displaced,
+		many: &manySections{sections: sections, slabs: reach, solid: solid, corners: corners, byLevel: byLevel, displaced: moved, displacedCentres: movedCentres,
 			arrangements: prismcells.NewArrangementBudget()},
 	}
 	b.newManyEngine()
@@ -145,6 +156,8 @@ type manySections struct {
 	edges    int
 	// displaced is the largest displacement of a section, a whole circle.
 	displaced float64
+	// displacedCentres are the recorded centres of the displaced sections.
+	displacedCentres []sectionrecord.Point2
 	// arrangements bounds the scenes of many circles together.
 	arrangements *prismcells.ArrangementBudget
 	// solid is nil for a union. first is the slab, as solid counts them, that

@@ -301,7 +301,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 		if sources.sector && !byLevel {
 			continue
 		}
-		payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: sources.frame, Xform: xform, SectionDelta: moved}, sections, levels, reach, solid, corners, byLevel)
+		payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: sources.frame, Xform: xform}, sections, displaced, levels, reach, solid, corners, byLevel)
 		if err != nil || !ok {
 			return nil, false, err
 		}

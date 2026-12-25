@@ -13,7 +13,7 @@ import (
 
 // stackedViewCharge lists, by index in topobuild.Faces order, the swept
 // circular walls of b whose view keeps its Cylinder tag and states a bound on
-// it, with that bound. A wall in circles states none. It is nil when the record bp is exact (no section
+// it, with that bound. A wall in circles, or exact by its own record (exactWall), states none. It is nil when the record bp is exact (no section
 // displacement and no carrier charge) or when the bound is not a finite
 // nonnegative number.
 //
@@ -35,7 +35,7 @@ func stackedViewCharge(b *topo.Body, bp breprecord.Payload, circles joinedwall.W
 	}
 	var out map[int]float64
 	for i, f := range topobuild.Faces(b) {
-		if _, recorded := circles.Tags[i]; recorded || !chargedViewWall(b, f) {
+		if _, recorded := circles.Tags[i]; recorded || !chargedViewWall(b, f) || exactWall(b, bp, f) {
 			continue
 		}
 		if out == nil {

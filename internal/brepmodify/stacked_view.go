@@ -32,7 +32,8 @@ func stackedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Bo
 	// vertices: an arc takes its radius from its first vertex and an oblique
 	// plane passes through its walked ends, so it lies only within the record's
 	// section displacement of the wall it denotes, and a holed union's merged
-	// carrier lies CarrierCharge from it. Where either is nonzero:
+	// carrier lies CarrierCharge from it. Where either is nonzero, a wall whose own
+	// record states no displacement keeps its tag as it is (exactWall), and of the others:
 	//   - a circular wall whose operand circle the record states takes that
 	//     circle as its tag, which is the surface it denotes, and states no
 	//     displacement (joinedwall.Of);
@@ -70,8 +71,8 @@ func stackedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Bo
 // stackedViewUntag lists, by index in topobuild.Faces order, the faces of b
 // whose surface the view must not keep as a retained tag: every face but a
 // planar record face, a circular wall of recorded circle or with a charge
-// (stackedViewCharge) and a tilted
-// oblique wall (tilt, from stackedViewTilt) once the record bp carries a section
+// (stackedViewCharge), a tilted oblique wall (tilt, from stackedViewTilt) and a
+// wall whose own record is exact (exactWall) once the record bp carries a section
 // displacement or a carrier charge, and none otherwise.
 func stackedViewUntag(b *topo.Body, bp breprecord.Payload, tilt map[int]viewTilt, circles joinedwall.Walls) map[int]struct{} {
 	if bp.SectionDelta() == 0 && bp.CarrierCharge == 0 {
@@ -83,7 +84,7 @@ func stackedViewUntag(b *topo.Body, bp breprecord.Payload, tilt map[int]viewTilt
 		_, charged := charge[i]
 		_, tilted := tilt[i]
 		_, recorded := circles.Tags[i]
-		if recorded || charged || tilted || recordPlanarFace(b, f) {
+		if recorded || charged || tilted || recordPlanarFace(b, f) || exactWall(b, bp, f) {
 			continue
 		}
 		untag[i] = struct{}{}
@@ -107,6 +108,14 @@ func recordPlanarFace(b *topo.Body, f *topo.Face) bool {
 		}
 	}
 	return false
+}
+
+// exactWall reports whether f is a swept wall of b whose own record in bp states
+// no displacement, while the largest one of bp belongs to another wall
+// (stackedunion.Many's displaced sections).
+func exactWall(b *topo.Body, bp breprecord.Payload, f *topo.Face) bool {
+	k, ok := recordWallIndex(b, bp, f)
+	return ok && bp.CarrierCharge == 0 && bp.Faces[k].Delta == 0
 }
 
 // viewBlendAfter is view's blend where it builds one, for a route that refused

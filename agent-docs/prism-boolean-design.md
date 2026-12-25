@@ -2510,8 +2510,13 @@ another section or outside it.
 
 - Moving each circle to its denoted place then meets no other outline, so every
   scene's cells and loops are those of the denoted sections.
-- No displaced circle is cut. The largest `d` of the set is added to every
-  face's `delta` and to the kept `stack`.
+- No displaced circle is cut, and none meets another section's outline, so it
+  moves neither another wall nor that wall's ends. The largest `d` of the set is
+  added to the `delta` of every planar face, of each wall on a displaced circle,
+  and to the kept `stack`. Every other swept wall keeps the build's own
+  allowance (`chargeOwnWalls`, `internal/stackedunion/brep.go`), which is zero
+  where no two sections cross. A displaced circle that no wall answers to by its
+  centre leaves the charge on all of them.
 - The result is always a BRep, its walls claim no exact circle, and it remembers
   no sources.
 - Two operands with one recorded section, either of them displaced, are a miss:
@@ -2552,8 +2557,8 @@ states those names. They come from three kinds of body:
   source wall with no face leaves the set to the joins. The group is asked
   before the build (`prismboolean.JoinsAsCircles`).
 
-**Recipe of displaced round prisms.** The operations that need faces without a
-displacement, such as a fillet of an upright edge, refuse this record. The result
+**Recipe of displaced round prisms.** Some operations need every face without a
+displacement and refuse this record. The result
 therefore keeps the recipe of the mesh the joins in turn give ("Operations that
 cannot read the record"). `unionmany.PrismChain` sets `Hooks.Partial` where it
 takes this build and leaves the build out under `Hooks.Ordinary`.
