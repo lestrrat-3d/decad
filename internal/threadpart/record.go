@@ -136,9 +136,15 @@ func (s *site) end(m *mesh, sh *screwshell.Shell) (*topo.Face, error) {
 			off = max(off, proofbound.AbsSumUpper(m.beta[v], p.Sub(o).Dot(n), 0x1p-49*(taxi(p)+taxi(o))))
 		}
 	}
-	return &topo.Face{Surface: surfacegeom.Plane{Frame: frame}, RetainedTag: true, NormalBound: tilt, TagDeparture: tilt,
-		ExtentDelta: off, Body: s.req.Part}, nil
+	return &topo.Face{Surface: surfacegeom.Plane{Frame: frame}, RetainedTag: true, HasAxialDelta: true, AxialDelta: off,
+		NormalRecord: topo.RefNormalRecord(endTilt(tilt)), Body: s.req.Part}, nil
 }
+
+// endTilt is the topo.NormalRecord of a groove's flat end: how far its plane's normal may be from the true one.
+type endTilt float64
+
+// Charge is the tilt.
+func (t endTilt) Charge() topo.NormalCharge { return topo.NormalCharge{Turn: float64(t)} }
 
 // body records the mesh with its bounds, and also returns the mesh's own bound. Every sum here rounds up. reach is the
 // floor under the cut's surface bound: exports read this mesh and no other, so it must admit every tolerance the cut
