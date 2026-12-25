@@ -3867,3 +3867,6 @@
 4	0.30	TestLocatePointBelowTheHeldMeshBoundReadsTheHeldMesh
 4	0.30	TestDistanceToPointBelowTheHeldMeshBoundStatesThatBound
 4	0.30	TestPointQueriesKeepTheirAnswerWhereTheHeldMeshIsFineEnough
+15	0.60	TestUnionTurnedBossesOnADisc
+15	0.16	TestUnionTurnedBossesOnAPlate
+15	0.37	TestUnionTurnedBossesKeepInnerNames

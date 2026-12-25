@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -41,12 +42,92 @@ func StackedUnionPastCap(ctx context.Context, env topo.Env, operands []*topo.Bod
 	return unionSet(ctx, env, operands, setRule{pastCap: true})
 }
 
+// StackedUnionDisplaced is StackedUnionMany for a set with displaced round prisms
+// among its operands, each clear of every other section (displacedSections), on
+// one plane or on parallel ones, as StackedUnionPastCap states them. Its faces
+// inherit nothing here: the caller names them (boolupstream.AttachWhole).
+func StackedUnionDisplaced(ctx context.Context, env topo.Env, operands []*topo.Body) (*topo.Body, bool, error) {
+	body, ok, err := stackedUnion(ctx, env, operands, exprUnion, setRule{displaced: true})
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	boolupstream.CarryRounding(body, operands...)
+	return body, true, nil
+}
+
+// GroupByLastJoin is the prism group that joining operands in halves ends with
+// (agent-docs/prism-boolean-design.md §4.8), built by its last join alone: each
+// half enters as one record of its own circles. operands are two or more prisms of
+// one whole circle, on one frame, placement and interval, that the caller proved
+// clear of each other. matched=false with a nil error is a silent miss, and only
+// cancellation returns an error.
+func GroupByLastJoin(ctx context.Context, env topo.Env, operands []*topo.Body) (*topo.Body, bool, error) {
+	half := (len(operands) + 1) / 2
+	left, ok := circleGroup(operands[:half])
+	if !ok {
+		return nil, false, ctx.Err()
+	}
+	right, ok := circleGroup(operands[half:])
+	if !ok {
+		return nil, false, ctx.Err()
+	}
+	payload, ok, err := TryGroupUnion(ctx, left, right)
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	body, err := AnalyticBody(ctx, env, payload)
+	if err != nil {
+		return nil, false, ctx.Err()
+	}
+	return body, true, nil
+}
+
+// JoinsAsCircles reports whether operands are as GroupByLastJoin takes them, apart
+// from the proof that they are clear of each other.
+func JoinsAsCircles(operands []*topo.Body) bool {
+	_, ok := circleGroup(operands)
+	return ok && len(operands) >= 2
+}
+
+// circleGroup is the record of operands as one prism group, or the one operand's
+// own.
+func circleGroup(operands []*topo.Body) (topo.Payload, bool) {
+	if len(operands) == 0 {
+		return nil, false
+	}
+	first, ok := operands[0].Payload.(prismrecord.Payload)
+	if !ok {
+		return nil, false
+	}
+	slab := stackedrecord.Slab{Z0: first.Z0, Z1: first.Z1, Z0Denoted: first.Z0Denoted, Z1Denoted: first.Z1Denoted}
+	displaced := 0.0
+	for _, operand := range operands {
+		p, ok := operand.Payload.(prismrecord.Payload)
+		if !ok || p.Frame != first.Frame || p.Xform != first.Xform || len(p.Profile.Holes) != 0 || len(p.Profile.Outer.Segments) != 1 ||
+			!prismplacement.UnionZIntervalMatches(first.PlacementOperand(), p.PlacementOperand()) {
+			return nil, false
+		}
+		if circle, ok := p.Profile.Outer.Segments[0].(momentinput.CircleSeg); !ok || !wholeAnalytic(circle) {
+			return nil, false
+		}
+		displaced = max(displaced, p.SectionDelta)
+		slab.Z0Delta, slab.Z1Delta = max(slab.Z0Delta, p.Z0Delta), max(slab.Z1Delta, p.Z1Delta)
+		slab.Regions = append(slab.Regions, p.Profile)
+	}
+	if len(operands) == 1 {
+		return first, true
+	}
+	return stackedrecord.Payload{Slabs: []stackedrecord.Slab{slab}, Frame: first.Frame, Xform: first.Xform, SectionDelta: displaced}, true
+}
+
 // setRule says which sets of operands one stacked build takes.
 type setRule struct {
 	joinedOnly bool // only a set with a body that remembers its curved source prisms
 	// pastCap takes only a set past one scene's cap at some level, and there
 	// also what StackedUnionPastCap names.
 	pastCap bool
+	// displaced takes only a set with a displaced round prism (displacedRound).
+	displaced bool
 }
 
 func unionSet(ctx context.Context, env topo.Env, operands []*topo.Body, rule setRule) (*topo.Body, bool, error) {
@@ -123,7 +204,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	if err := budget.Err(); err != nil {
 		return nil, false, err
 	}
-	from, err := gatherSources(budget, operands, mark, rule.pastCap)
+	from, err := gatherSources(budget, operands, mark, rule.pastCap || rule.displaced, rule.displaced)
 	sources, xform, remembered := from.all, from.xform, from.remembered
 	if err != nil || sources == nil || sources.count < 3 && !sources.sector || rule.joinedOnly && (!remembered || !sources.curved) {
 		return nil, false, err
@@ -141,6 +222,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	// Prisms of one section enter each scene once.
 	var sections []stackedunion.Section
 	of := make([]int, len(slabs))
+	var displaced []float64 // each section's own displacement
 	distinct := 0
 	for i, slab := range slabs {
 		of[i] = -1
@@ -148,6 +230,10 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 			same, err := momentinput.ExactLoopEqual(budget, have.Outer, slab.Regions[0].Outer)
 			if err != nil {
 				return nil, false, err
+			}
+			if same && (displaced[s] != 0 || all.displaced[i] != 0) {
+				// Equal records can denote two circles a ledge apart.
+				return nil, false, nil
 			}
 			if same {
 				of[i] = s
@@ -162,6 +248,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 			}
 			of[i] = len(sections)
 			sections = append(sections, slab.Regions[0])
+			displaced = append(displaced, all.displaced[i])
 		}
 	}
 	reach := make([][]int, len(levels)-1)
@@ -192,6 +279,10 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 			return nil, false, err
 		}
 	}
+	moved, apart, err := displacedSections(budget, sections, displaced)
+	if err != nil || !apart || rule.displaced && moved == 0 || moved > 0 && !all.unionOnly() {
+		return nil, false, err
+	}
 	var solid stackedunion.Solid
 	if !all.unionOnly() {
 		solid = func(k int, in func(section int) bool) bool {
@@ -210,7 +301,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 		if sources.sector && !byLevel {
 			continue
 		}
-		payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: sources.frame, Xform: xform}, sections, levels, reach, solid, corners, byLevel)
+		payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: sources.frame, Xform: xform, SectionDelta: moved}, sections, levels, reach, solid, corners, byLevel)
 		if err != nil || !ok {
 			return nil, false, err
 		}
@@ -230,6 +321,35 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 		}
 	}
 	return nil, false, nil
+}
+
+// displacedSections is the largest displacement among the sections, and whether
+// each displaced one, a whole circle, keeps clear of every other section by more
+// than both displacements (prismcells.CircleClear). Moving every circle to its
+// denoted place then crosses no outline, so the cells and loops of the recorded
+// sections are those of the denoted ones.
+func displacedSections(budget *proofbound.WorkBudget, sections []stackedunion.Section, displaced []float64) (float64, bool, error) {
+	largest := 0.0
+	for i, own := range displaced {
+		if own == 0 {
+			continue
+		}
+		largest = max(largest, own)
+		circle, ok := sections[i].Outer.Segments[0].(momentinput.CircleSeg)
+		if !ok {
+			return 0, false, nil
+		}
+		for j, other := range sections {
+			if j == i || j < i && displaced[j] != 0 {
+				continue
+			}
+			apart, err := prismcells.CircleClear(budget, circle, other.Outer, proofbound.AbsSumUpper(own, displaced[j]))
+			if err != nil || !apart {
+				return 0, false, err
+			}
+		}
+	}
+	return largest, true, nil
 }
 
 // pastSceneCap reports whether the sections that meet at some level, those of the

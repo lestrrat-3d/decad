@@ -27,14 +27,14 @@ Read `agent-docs/testing.md` for the private-test and shard rules.
 
 Boolean files and modify operations. The rules for rows live in `agent-docs/layout.md`.
 
-Asymmetric, Body, CapRecord, Chamfer, ChamferAngle, ChamferAngleCommand, ChamferCommand, Cut, Digest, Do
-Document, Edge, ExtendCommand, FaceThickness, Fillet, FilletChord, FilletChordCommand, FilletCommand
-Intersect, IntersectionVolume, MoveFace, MoveFaceCommand, PairDigest, QuarterTurn, Refine, RefineTo
-RefinedSurfaceBounds, ScaledAt, Sense, Shell, ShellClosed, ShellClosedCommand, ShellCommand, ShellSense
-SplitCommand, TangentChain, TrimCommand, Union, Upstream
+Asymmetric, AttachWhole, Body, CapRecord, Chamfer, ChamferAngle, ChamferAngleCommand, ChamferCommand, Cut
+Digest, Do, Document, Edge, ExtendCommand, FaceThickness, Fillet, FilletChord, FilletChordCommand
+FilletCommand, Intersect, IntersectionVolume, MoveFace, MoveFaceCommand, PairDigest, QuarterTurn, Refine
+RefineTo, RefinedSurfaceBounds, ScaledAt, Sense, Shell, ShellClosed, ShellClosedCommand, ShellCommand
+ShellSense, SplitCommand, TangentChain, TrimCommand, Union, Upstream
 
 Internal packages:
-- `boolupstream/`: Attributes an analytic Boolean result's planar faces to the one operand face exact plane identity proves each lies inside
+- `boolupstream/`: Attributes an analytic Boolean result's planar faces to the operand face each lies inside by exact plane
 - `capplane/`: Reads a `CapRecord` plane
 - `facemerge/`: Relabels a mesh Boolean result's source groups so adjacent exactly coplanar same-facing faces of the two operands become one face
 - `facetedrecord/`: Faceted payloads

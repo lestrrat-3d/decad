@@ -2464,13 +2464,13 @@ chain's route and names. A long stepped shaft holds two sections at a level at
 most and stays with the pairs, whatever its segments add up to.
 
 **Admission.** Every operand is a `prismPayload` on one frame and placement,
-with no section displacement, no holes and only whole line, circle and arc
-segments, and the distinct levels of all operands, ordered exactly, number
-three or more. Past that cap, operands on parallel planes with separate frames
-are stated in the first one's frame ("Sources on different planes"); one with
-no exact float image there is not admitted. Operands of one section enter each
-scene once. Every failure is a silent miss to the next route, and only
-cancellation returns an error.
+with no section displacement (but see "Displaced round prisms"), no holes and
+only whole line, circle and arc segments, and the distinct levels of all
+operands, ordered exactly, number three or more. Past that cap, operands on
+parallel planes with separate frames are stated in the first one's frame
+("Sources on different planes"); one with no exact float image there is not
+admitted. Operands of one section enter each scene once. Every failure is a
+silent miss to the next route, and only cancellation returns an error.
 
 **Slabs.** A slab arranges the sections of the operands that cover it, all as
 A regions, under §10's work budget. One section is kept verbatim. Otherwise:
@@ -2495,6 +2495,62 @@ end. A slab and an interface that arrange the same sections share one scene.
 (stacked §2.2), the result is the stacked prism a chain of pairs gives. Every
 other result is a `brepPayload` that keeps its `stack`. Faces inherit operand
 roles by §11.
+
+**Displaced round prisms.** A copy turned by a pattern has a rounded centre, so
+its section carries a displacement `d`. No pair of such a copy and the body it
+stands on joins without a mesh. Once a left-to-right join has made one and a
+body is still to join, `prismboolean.StackedUnionDisplaced` tries the whole set
+as one stack. Operands may lie on parallel planes, as past the cap. A displaced
+operand is admitted when its section is one whole circle, its carrier record (Part K
+§3) proves the denoted section is one too, and the circle keeps clear of every
+other section of the set, at any height, by more than both displacements plus
+1e-6 of their coordinate size (`prismcells.CircleClear`). It may lie inside
+another section or outside it.
+
+- Moving each circle to its denoted place then meets no other outline, so every
+  scene's cells and loops are those of the denoted sections.
+- No displaced circle is cut. The largest `d` of the set is added to every
+  face's `delta` and to the kept `stack`.
+- The result is always a BRep, its walls claim no exact circle, and it remembers
+  no sources.
+- Two operands with one recorded section, either of them displaced, are a miss:
+  they can denote two circles with a ledge between them.
+- A displaced section with a straight wall is a miss, since a planar face has no
+  field for a wall that moved.
+
+decad compares the clearance itself, because the scene arranges recorded
+circles and knows no displacement. Separate boxes decide first. The rest is
+compared in exact fractions, since a float distance to a very short line can
+round past any margin.
+
+**Names of displaced round prisms.** The joins this build replaces would leave a
+face every name of the bodies it came through, so `unionmany.joinDisplaced`
+states those names. They come from three kinds of body:
+
+| Body | How it is known |
+|---|---|
+| The last exact result of the left-to-right joins, and the operand whose join needed the mesh | The chain made them before this build. |
+| Each operand still to join | It is an operand. |
+| Each group of operands §4.8's halves would join before the mesh | `meshFreeGroups` halves the same sorted list, with the mesh in it, and takes the same producer identities. |
+
+- A group's names are read from its last join alone
+  (`prismboolean.GroupByLastJoin`): each half enters as one record of its own
+  circles. A group numbers its regions by where they lie, so the joins inside a
+  half change no name.
+- Where one group's circles pass a pair scene's cap, the halves would refuse and
+  no group names a face, so none is built.
+- `boolupstream.AttachWhole` gives each face the origins of the source faces it
+  lies on: a wall those of each source wall over the same recorded segment that
+  spans its height, a planar face those of each source face on the same exact
+  plane and side with the same outer outline, and a flat side wall those of each
+  source wall with the same outer outline. No outline cuts another here.
+  Outlines are compared by the points of their records, bit for bit.
+- A set with an arc in an outline, such as a plate with rounded corners, goes to
+  the joins before the build: no rim here states an arc
+  (`unionmany.nameableDisplaced`).
+- A group of prisms on more than one interval, a face with no source, or a
+  source wall with no face leaves the set to the joins. The group is asked
+  before the build (`prismboolean.JoinsAsCircles`).
 
 ##### A1 from remembered sources
 
