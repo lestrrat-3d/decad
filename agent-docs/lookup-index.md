@@ -71,16 +71,16 @@ Alignment, Angle, Arrange, ArrangeBed, ArrangeCommand, Axis, Bindings, Body, Bos
 BossShaped, Build, ChildNamed, CircularCorrespondence, Coil, CoilCommand, ConeFromFace, ConeFromFaceCommand
 Container, Copy, CopyPlacement, Cut, CutExtrude, CutRevolve, Do, Document, Draft, DraftCommand, Emboss
 EmbossCommand, EmbossMode, ErrCrossContainer, ExactOnly, Expr, Extrude, ExtrudeCommand, Fillet, Follow
-FollowAbout, FromChains, FromProfiles, Hole, HoleShape, HoleShaped, HoleThread, KFactor, LeftHand, Loft
-LoftChain, LoftFaces, LoftFacesCommand, LoftFacesToCone, LoftFromPoint, LoftSections, LoftSectionsCommand
-LookupThread, MirrorPlane, Mirrored, MirroredCopy, MirroredJoin, NeutralPlane, NewUniqueChild, Offset
-OffsetCommand, Overrun, Param, ParamInt, Params, PatchEdgesCommand, PatchProfile, PatchProfileCommand
-PathCount, PathPattern, PathSpacing, PatternCopies, Patterned, Payload, RemoveCommand, ReplayNodeSize, Revolve
-RevolveCommand, RimFillet, RunSteps, SheetMetal, SheetMetalCommand, SheetMetalReport, Side, Splits, Step
-StitchCommand, SurfaceResult, Sweep, SweepCommand, Taper, TextProfiles, TextSpec, Thicken, ThickenCommand
-Thread, ThreadCommand, ThreadForm, ThreadSize, ToFace, ToFaceAngular, Transform, Turns, UnstitchCommand
-Verify, VerifyContainers, Vertex, Walls, WebPath, WebPathCommand, WithChainTolerance, WithGapTolerance
-WithParams, WithRimSplit, WithStepIdentities, WithStepWorkers
+FollowAbout, FromChains, FromProfiles, Hole, HoleShape, HoleShaped, HoleThread, Intersect, KFactor, LeftHand
+Loft, LoftChain, LoftFaces, LoftFacesCommand, LoftFacesToCone, LoftFromPoint, LoftSections
+LoftSectionsCommand, LookupThread, MirrorPlane, Mirrored, MirroredCopy, MirroredJoin, NeutralPlane
+NewUniqueChild, Offset, OffsetCommand, Overrun, Param, ParamInt, Params, PatchEdgesCommand, PatchProfile
+PatchProfileCommand, PathCount, PathPattern, PathSpacing, PatternCopies, Patterned, Payload, RemoveCommand
+ReplayNodeSize, Revolve, RevolveCommand, RimFillet, RunSteps, SheetMetal, SheetMetalCommand, SheetMetalReport
+Side, Splits, Step, StitchCommand, SurfaceResult, Sweep, SweepCommand, Taper, TextProfiles, TextSpec, Thicken
+ThickenCommand, Thread, ThreadCommand, ThreadForm, ThreadSize, ToFace, ToFaceAngular, Transform, Turns, Union
+UnstitchCommand, Verify, VerifyContainers, Vertex, Walls, WebPath, WebPathCommand, WithChainTolerance
+WithGapTolerance, WithParams, WithRimSplit, WithStepIdentities, WithStepWorkers
 
 Internal packages:
 - `extent/`: Exact `ToFace` level for a planar Revolve wall or angular cap

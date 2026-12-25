@@ -1992,7 +1992,6 @@
 9	0.01	TestBlindCutKeepsExistingThroughHole
 9	0.01	TestBodyPatchCapsBothBoundedRimsOnARotatedSketchPlane
 9	0.01	TestBodyPatchPlanarHoleFillTessellates
-9	0.90	TestBoreByOtherOperationsKeepsItsRoute
 9	0.10	TestBoreFarFromItsOwnFrame
 9	2.00	TestBoreOutsideTheClassKeepsItsRoute
 9	2.00	TestBoreThroughShaftIsExact
@@ -3806,3 +3805,6 @@
 15	0.01	TestChamferAllEdgesOfHoledBoxMeshes
 15	0.01	TestChamferAllEdgesOfHoledBoxRefusesAHoleAtABevel
 15	0.01	TestChamferAllEdgesOfHoledBoxStaysPlaced
+15	1.79	TestCrossingBarsAgainstTheMesh
+15	1.28	TestCrossingBarsAreExact
+15	0.95	TestCrossingBarsOutsideTheClass

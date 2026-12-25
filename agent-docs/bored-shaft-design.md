@@ -107,3 +107,29 @@ cylinders and the bore to themselves and swaps the two wall crossings, so one cr
 volume less the inner wall's, and the areas halve the same way. Along the bore the removed piece spans the two roots at each
 cross-section point, so its first moment there is `(R² − Ri²)/2` times the bore's cross-section area over `sin a`, a closed
 form. `Measure` takes one radius at a time and serves both walls.
+
+## Crossing bars
+
+`Union` and `Intersect` of two round bars take the exact route where cutting the thinner bar from the thicker one is in the
+class of §3 with one bore. `boredshaft.BarsOf` tries both orders of the operands, and every other pair keeps the Boolean.
+With V, A and M the volume, area and first moment of the bars (1 the thicker), and Vc, As, Ab and Mc the volume, the shaft's
+wall area, the bore's wall area and the first moment that `Measure` encloses:
+
+| Value | Union | Common part |
+|---|---|---|
+| Volume | V1 + V2 - Vc | Vc |
+| Area | A1 + A2 - As - Ab | As + Ab |
+| First moment | M1 + M2 - Mc | Mc = Foot·Vc + n·Moment |
+| Box | the box of both bars' boxes | the extremes of the two mouths |
+
+- A union has seven faces: the thicker bar's ends and its wall with two mouths, and the thinner bar's ends and the two outer
+  pieces of its wall. The common part has three: two patches of the thicker bar's wall, and the thinner bar's wall between them.
+- The mouths lie alike about Foot (a half turn about n swaps them), so each patch has half of As, and each outer piece of the
+  thinner wall is the wall up to Foot less half of Ab.
+- A union keeps the outer side of both walls at a mouth, so its mouths are concave and each loop runs as in a cut shaft. The
+  common part keeps the inner side of both, so its mouths are convex and both loops run the other way.
+- Every face of the common part is made of straight lines that end on the mouths, so its box is the box of the two mouths. Each
+  side is a largest value of a linear function over eight arcs, enclosed by halving cells until both ends of the enclosure are
+  close, or until a fixed number of cells is read. The cells still open then count at their upper ends, which widens the bound.
+- `Document.IntersectionVolume` builds the same common part as `Intersect` and returns its volume, so the two agree and fall
+  back together.

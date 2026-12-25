@@ -41,7 +41,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/revolvetess/` | Assembles Revolve and chain Sweep angular meshes over topology nodes, including station coordinates, retries, sheet and solid audits, and proof publication. See tessellation §8–§11 and sweep §15.8–§15.9. |
 | `internal/revolveplan/` | Revolve and chain records, node builders, mesh walks, pair gates and complete ring proof. Root `revolvePayload` aliases its record. See evaluator §6, §8; general-boolean §3; surface-intersection §2.1; revolve-axis. |
 | `internal/revolvebore/` | Operand gates for an axial prism bore through a Revolve, and the exact map of a coaxial prism into the Revolve's axial frame. |
-| `internal/boredshaft/` | A round shaft with round bores through its wall: the record, the proofs of the class, bounded integrals for volume, areas and centroid, and the exact topology. See bored-shaft design. |
+| `internal/boredshaft/` | A round shaft with round bores through its wall, and the union or common part of two crossing round bars: the records, the proofs of the class, bounded integrals for volume, areas and centroid, and the exact topology. See bored-shaft design. |
 | `internal/revolveseat/` | Clips a full Revolve at the cap level of a coaxial prism that contains its part on the prism side, with the exact containment and inside checks. See coplanar-contact §29. |
 | `internal/revolveboretess/` | Cap rim extraction and exact held-plane checks for Revolve bore meshes. |
 | `internal/revolvesampling/` | Revolve meridian junctions, stations, samples and section readings. |

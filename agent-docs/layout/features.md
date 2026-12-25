@@ -34,7 +34,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `thread_table.go` | Public `LookupThread` and `ThreadSize`: the metric coarse and Unified pitch tables and the designation parser. See thread design §9. |
 | `thread.go` | `Thread`, `ThreadCommand` with its methods, `ThreadForm` and its constructors: face and pitch gates, the axis-plane frame, then the direct route or a private `Coil` and `Cut`. `internal/threadplan/` plans the groove and its sampling density. See thread design. |
 | `thread_direct.go` | Hands a `Thread` request, or a tapped through or blind `Hole`, to `internal/threadpart/` and publishes its body with the postponed cut as its second shape. See thread-surface §2, §4. |
-| `bore_direct.go` | Recognises a round bore through a round shaft in `Cut`, publishes the exact body from `internal/boredshaft/` and keeps the Boolean as its second shape. See bored-shaft §1. |
+| `bore_direct.go` | Recognises a round bore through a round shaft in `Cut` and two crossing round bars in `Union` and `Intersect`, publishes the exact body from `internal/boredshaft/` and keeps the Boolean as its second shape. See bored-shaft §1 and "Crossing bars". |
 | `path_pattern.go` | The `PathPattern` command, its `PathCount` and `PathSpacing` stations and `Follow` and `FollowAbout`: gates, path sampling through `internal/pathsample/`, then one `Copy` per instance. See path-pattern design. |
 | `prism_placement.go` | Shared source records and deferred world geometry for exact prism copies. See mirror-pattern §4.6. |
 | `pattern.go` | The `PatternCopies` and `Patterned` commands, pattern specs, admission, Copy/Union fallback and publication; `internal/patternassembly/` plans frame-keeping instances and disjoint groups. See mirror-pattern §4.3, §6. |
