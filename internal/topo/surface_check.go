@@ -2,6 +2,7 @@ package topo
 
 import (
 	"context"
+	"math"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -84,9 +85,10 @@ func (c *HeldCheck) patchesOf(ctx context.Context, want []bool) ([]SurfacePatch,
 		return nil, err
 	}
 	defer c.release()
-	if answered, err := c.Answer(); answered {
-		return c.patches, err
+	if answered, err := c.Answer(); answered && err == nil {
+		return c.patches, nil
 	}
+	// Whether the whole check has refused says nothing here, or the answer would depend on who has read it before.
 	return c.part(ctx, want)
 }
 
@@ -161,6 +163,9 @@ func (m *Mesh) SurfaceBound(ctx context.Context) (float64, error) {
 	}
 	patches, err := SurfacePatches(ctx, m.Surface)
 	if err != nil {
+		if m.LateReach == 0 {
+			return math.MaxFloat64, ctx.Err() // Nothing states how far off the surface is.
+		}
 		return max(m.Bound, m.LateReach), ctx.Err()
 	}
 	bound := m.Bound
@@ -170,20 +175,34 @@ func (m *Mesh) SurfaceBound(ctx context.Context) (float64, error) {
 	return bound, nil
 }
 
-// WideNow is b's WideBound: the one its builder stated, or the late one once a check that states patches has refused.
-func (b *Body) WideNow() *WideBound {
-	if b.Wide != nil || b.LateWide == nil || !b.Unproven() {
+// SettledWide is b's WideBound: the one its builder stated, or the late one where a check that states patches refuses. It
+// reads b's surface for that, on the first call. A canceled read answers the late one, which holds either way.
+func (b *Body) SettledWide(ctx context.Context) *WideBound {
+	if b.Wide != nil {
 		return b.Wide
 	}
-	return b.LateWide
+	for _, c := range b.SurfaceChecks() {
+		if c.Run(ctx) == nil {
+			continue
+		}
+		if b.LateWide == nil {
+			return &WideBound{Reach: math.MaxFloat64, Area: math.MaxFloat64}
+		}
+		return b.LateWide
+	}
+	return nil
 }
 
-// SettledWide is WideNow after b's surface is read.
-func (b *Body) SettledWide() *WideBound {
-	if b.LateWide != nil {
-		for _, c := range b.SurfaceChecks() {
-			_ = c.Run(context.Background())
-		}
+// wideAtMost is a WideBound that holds for b whatever its surface checks answer, without a read: nil for a body that needs
+// none. ok is false where b needs one and states none.
+func (b *Body) wideAtMost() (w *WideBound, ok bool) {
+	switch {
+	case b.Wide != nil:
+		return b.Wide, true
+	case b.AssumesCorner():
+		return nil, false
+	case len(b.SurfaceChecks()) > 0:
+		return b.LateWide, b.LateWide != nil
 	}
-	return b.WideNow()
+	return nil, true
 }

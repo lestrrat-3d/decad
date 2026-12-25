@@ -84,7 +84,10 @@ func readNearSurfaces(ctx context.Context, a, b *topo.Body, bmA, bmB *meshbool.B
 		var patches []topo.SurfacePatch
 		var err error
 		if placed && (!again || wide != nil) {
-			near := bms[1-k].NearEdges(ctx, edges[k], s.margin)
+			near, nearErr := bms[1-k].NearEdges(ctx, edges[k], s.margin)
+			if nearErr != nil {
+				return s, nearErr
+			}
 			for i, e := range edges[k] {
 				near[i] = near[i] || slices.ContainsFunc(wide, func(w meshbool.CornerReach) bool { return w.Near(e, 5, s.margin) })
 				if !near[i] {
@@ -103,7 +106,9 @@ func readNearSurfaces(ctx context.Context, a, b *topo.Body, bmA, bmB *meshbool.B
 		}
 		patches = movedPatches(patches, float64(k)*move)
 		if placed {
-			bms[k].ApplyPatches(patches)
+			if err := bms[k].ApplyPatches(ctx, patches); err != nil {
+				return s, err
+			}
 			continue
 		}
 		most := 0.0

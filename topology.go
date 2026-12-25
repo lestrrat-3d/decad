@@ -3,6 +3,7 @@ package decad
 import (
 	"context"
 	"fmt"
+	"math"
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/edgewedge"
@@ -349,7 +350,7 @@ func (e *Edge) wide() *topo.WideBound {
 	if len(e.n.Faces) == 0 || e.n.Faces[0].Body == nil {
 		return nil
 	}
-	return e.n.Faces[0].Body.SettledWide()
+	return e.n.Faces[0].Body.SettledWide(context.Background())
 }
 
 // Start returns the edge's start vertex.
@@ -545,12 +546,22 @@ func (f *Face) NormalAt(p r3.Vec) (VecMeasurement, error) {
 	return m, err
 }
 
+// wide is the wide bound of the face's body, nil on a proven one.
+func (f *Face) wide() *topo.WideBound {
+	if f.n.Body == nil {
+		return nil
+	}
+	return f.n.Body.SettledWide(context.Background())
+}
+
 // Surface returns the face's tagged geometry.
 func (f *Face) Surface() Surface {
 	s := publicSurface(f.n.Surface)
-	if faceted, ok := s.(Faceted); ok && f.n.Body != nil && f.n.Body.SettledWide() != nil {
-		faceted.Bound = f.n.Body.SettledWide().Length(faceted.Bound)
-		return faceted
+	if faceted, ok := s.(Faceted); ok {
+		if wide := f.wide(); wide != nil {
+			faceted.Bound = wide.Length(faceted.Bound)
+			return faceted
+		}
 	}
 	return s
 }
@@ -573,8 +584,8 @@ func (f *Face) Edges() []*Edge {
 // built from straight chords reads that straight piece; a Loft's cap bound
 // covers the curve its profile records.
 func (f *Face) Area() (Measurement, error) {
-	if f.n.Body != nil && f.n.Body.SettledWide() != nil {
-		return f.n.Body.SettledWide().AreaReading(f.n.Area, f.n.AreaBound), nil
+	if wide := f.wide(); wide != nil {
+		return wide.AreaReading(f.n.Area, f.n.AreaBound), nil
 	}
 	bound := f.n.AreaBound
 	if f.n.Body != nil {
@@ -596,8 +607,8 @@ func (f *Face) Centroid() (VecMeasurement, error) {
 	if !f.n.HasCentroid {
 		return VecMeasurement{}, fmt.Errorf("%w: this face has no bounded area centroid", ErrUnsupported)
 	}
-	if f.n.Body != nil && f.n.Body.SettledWide() != nil {
-		return widerPoint(f.n.Centroid, f.n.Body.SettledWide()), nil
+	if wide := f.wide(); wide != nil {
+		return widerPoint(f.n.Centroid, wide), nil
 	}
 	return f.n.Centroid, nil
 }
@@ -759,7 +770,7 @@ func (b *Body) Bounds() (Box, error) {
 	if _, err := heldBoundsOf(n); err != nil {
 		return Box{}, err
 	}
-	return n.StatedBounds(), nil
+	return n.StatedBounds(context.Background()), nil
 }
 
 // heldBounds is the box an operation of this package reads to size its tools and place bodies. On a body with an
@@ -782,16 +793,28 @@ func (b *Body) Volume() (Measurement, error) {
 	if !n.Solid {
 		return Measurement{}, ErrNotSolid
 	}
-	if n.Wide != nil && n.Wide.Derived {
+	if wide := derivedWide(n); wide != nil {
 		// The true body lies within Reach of any one held point.
-		ball := proofbound.ProductUpper(4.2*n.Wide.Reach, proofbound.ProductUpper(n.Wide.Reach, n.Wide.Reach))
+		ball := min(math.MaxFloat64, proofbound.ProductUpper(4.2*wide.Reach, proofbound.ProductUpper(wide.Reach, wide.Reach)))
 		return measurement.CubicMillimeters(n.Volume.Value.Base(), max(n.Volume.Bound.Base(), n.Volume.Value.Base(), ball)), nil
 	}
 	return n.Volume, nil
 }
 
+// derivedWide is the wide bound of a body whose volume and centroid proofs read an unproven boundary
+// (topo.WideBound.Derived), nil for any other.
+func derivedWide(n *topo.Body) *topo.WideBound {
+	if (n.Wide == nil || !n.Wide.Derived) && (n.LateWide == nil || !n.LateWide.Derived) {
+		return nil
+	}
+	if wide := n.SettledWide(context.Background()); wide != nil && wide.Derived {
+		return wide
+	}
+	return nil
+}
+
 // Area returns the total surface area of the body's boundary.
-func (b *Body) Area() (Measurement, error) { return ownNode(b).StatedArea(), nil }
+func (b *Body) Area() (Measurement, error) { return ownNode(b).StatedArea(context.Background()), nil }
 
 // Centroid returns the centroid of the region [Body.Volume] measures, on the
 // same condition. A body that is not a solid has none: ErrNotSolid.
@@ -800,8 +823,8 @@ func (b *Body) Centroid() (VecMeasurement, error) {
 	if !n.Solid {
 		return VecMeasurement{}, ErrNotSolid
 	}
-	if n.Wide != nil && n.Wide.Derived {
-		return widerPoint(n.Centroid, n.Wide), nil
+	if wide := derivedWide(n); wide != nil {
+		return widerPoint(n.Centroid, wide), nil
 	}
 	return n.Centroid, nil
 }

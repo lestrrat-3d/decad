@@ -1,6 +1,7 @@
 package motionengine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -86,7 +87,7 @@ func (r *Run) settleConstant(i, k int) error {
 	pair := &r.Pairs[i][k]
 	pair.Constant = false
 	mover, partner := r.Movers[i].Body, r.Partner(i, k)
-	boxProven := measurement.BoxesDisjoint(mover.StatedBounds(), partner.StatedBounds())
+	boxProven := measurement.BoxesDisjoint(mover.StatedBounds(r.Ctx), partner.StatedBounds(r.Ctx))
 	res, fast := pairkernel.AxisBoxes(mover, partner)
 	if !fast {
 		var err error
@@ -243,7 +244,7 @@ func (r *Run) evaluatePair(mp *Pose, i, k int, a, b *Placed) error {
 	if b != nil {
 		target, etaB, allowance = b.Body, b.eta, proofbound.AbsSumUpper(a.allowance, b.allowance)
 	}
-	boxProven := measurement.BoxesDisjoint(a.Body.StatedBounds(), target.StatedBounds())
+	boxProven := measurement.BoxesDisjoint(a.Body.StatedBounds(r.Ctx), target.StatedBounds(r.Ctx))
 	res, fast := pairkernel.AxisBoxes(a.Body, target)
 	if !fast {
 		var err error
@@ -737,7 +738,7 @@ func (c *PoseBodyCache) Put(key [12]uint64, body *topo.Body) *topo.Body {
 // BodyPoints is a body's static point reading: its prism hull points when hull
 // is set and the body has them, and otherwise the eight corners
 // of its Bounds box inflated by its own Bound.
-func BodyPoints(b *topo.Body, hull bool) (cornerReading, bool) {
+func BodyPoints(ctx context.Context, b *topo.Body, hull bool) (cornerReading, bool) {
 	if hull {
 		if pp, isPrism := b.Payload.(prismrecord.Payload); isPrism {
 			points, pad, k, ok := linkagebound.PrismHullPoints(linkagebound.PrismHull{
@@ -752,7 +753,7 @@ func BodyPoints(b *topo.Body, hull bool) (cornerReading, bool) {
 			}
 		}
 	}
-	lo, hi, ok := motionbound.BoxCornersExact(b.StatedBounds(), new(big.Rat))
+	lo, hi, ok := motionbound.BoxCornersExact(b.StatedBounds(ctx), new(big.Rat))
 	if !ok {
 		return cornerReading{}, false
 	}

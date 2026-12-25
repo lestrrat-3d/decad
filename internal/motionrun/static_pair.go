@@ -1,6 +1,8 @@
 package motionrun
 
 import (
+	"context"
+
 	"github.com/lestrrat-3d/decad/internal/motionbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -18,13 +20,13 @@ const (
 
 // ClassifyStaticPair checks validity before swept-box exclusion and sheet
 // status, preserving the order used by the shared motion/linkage engine.
-func ClassifyStaticPair(mover, stationary *topo.Body, moverValid, stationaryValid bool,
+func ClassifyStaticPair(ctx context.Context, mover, stationary *topo.Body, moverValid, stationaryValid bool,
 	sweptLo, sweptHi motionbound.RatVec, sweptOK bool) (StaticPairState, float64) {
 	if !moverValid || !stationaryValid {
 		return StaticPairInvalid, 0
 	}
 	if sweptOK {
-		if lower, ok := motionbound.SweptBoxLower(sweptLo, sweptHi, stationary.StatedBounds()); ok {
+		if lower, ok := motionbound.SweptBoxLower(sweptLo, sweptHi, stationary.StatedBounds(ctx)); ok {
 			return StaticPairExcluded, lower
 		}
 	}

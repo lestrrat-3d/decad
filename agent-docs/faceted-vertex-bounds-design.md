@@ -481,6 +481,8 @@ and what a move into both shows, are the same.
    plane and face each other, and all their held facets near the edge lie on one plane exactly (`samePlaneHeld`). The held
    facets count too: held slightly apart, they leave a thin piece the true solid lacks.
 6. `E` is the longest of the shortest moves over the pairs left, plus rounding.
+7. Any plane serves a face, because `over` and `under` are measured from the plane taken. The closer reading below takes one
+   square to the mean normal of the face's facets, which makes both small on a curved face.
 
 **Second reading** (`cellBound`). It answers for mixed regions, equal cones and slivers, where the first gives no bound.
 
@@ -498,8 +500,32 @@ and what a move into both shows, are the same.
    `u` with `|n·u| > turn` crosses the surface at most once. It must also leave the slabs concerned before the window ends. A
    window near the axis is refused, which keeps out a cone's apex and its other half. On the side of an operand the gap
    tolerance moved this step is left out, because its records describe the unmoved solid.
-6. Two faces share one split only where their exact records are equal. The held facets always stay apart.
+6. Two faces share one split only where their exact records are equal. Their true surface is then one surface, and it also lies
+   in the slab the record itself gives over the window (`sheetSlab`): the height at the middle, plus or minus how far the
+   surface can bend away from its plane there. The slab of the pair is what both allow, so it does not grow with how coarsely
+   a mesh holds the surface. For the held side and for the goals it is widened again to take in both faces' held facets.
 7. An exact test on the facets' planes decides whether a very thin cell is empty.
+
+**Closer reading** (`coverBound`, `creaseReader.near`). Where both operands hold one curved face, the first reading charges the
+coarser mesh more than once. `sharesSheet` picks such edges by comparing facet planes. It decides only how much is tried: the
+bound is the smallest that any reading gives, and each reading holds alone.
+
+For a Union, `coverBound` reads the window along one direction `n`, a facet normal of operand `K`.
+
+1. Take every line along `n` through the window, for a height `deep` above and below its middle. `lowest` is the lowest held point
+   of `K` in that tube and `highest` the highest held point of either operand. Facets are clipped to the tube grown by `δ`, the
+   largest bound of any facet that comes within its own bound of the tube, so every true point in the tube has its held point
+   among those read.
+2. So above `highest + δ` the tube holds no boundary of either operand, held or true, and below `lowest − δ` none of `K`'s.
+   Each of the two parts is connected. One exact point test, farther than `δ` from every facet, answers for the whole part: the
+   upper one lies outside both operands, the lower one inside `K`.
+3. Every line then starts inside the Union and ends outside it, held and true alike. It crosses the held boundary between
+   `lowest` and `highest`, and the true one between `lowest − δ` and `highest + δ`. All of either boundary in the tube lies
+   there too, because below that `K` fills the tube.
+4. A point of the one boundary in the window therefore has a point of the other on its own line, at most
+   `highest − lowest + δ` away.
+
+If a point test fails or the tube is not high enough, there is no bound from this reading.
 
 **Areas.** Outside the patches every corner has a proven bound, and the area bound of §4.2 covers the difference. Within a
 patch a corner may slide any way along the crease. The crease stays within `w` of its held line and each rim segment within its
@@ -509,8 +535,10 @@ of pieces of the operands there, so their areas differ by no more than the area 
 its own, so it takes them all. Volume needs no such term: §6 composes it without a corner.
 
 **Work.** An edge is halved at most 14 times and read in at most 200 parts, and a second reading takes at most 20 planes and
-4,000 cells. `maxAlongWork` bounds the search for the edges of one operation and `maxCreaseWork` the reading of one edge. Past any
-of these limits there is no bound. Each edge counts alone, so the answer depends neither on the number of workers nor on
+4,000 cells. `maxAlongWork` bounds the search for the edges of one operation, the rebuilding of its operands with their patches
+for the first read, and each pass that raises facet bounds or looks for near edges. `maxCreaseWork` bounds the reading of one
+edge. Past the limit `ApplyPatches` raises every facet to the largest patch bound, and `NearEdges` names every edge it has not
+reached; both hold, and neither refuses. Past any other limit there is no bound. Each edge counts alone, so the answer depends neither on the number of workers nor on
 which edges a reader asks for. The build is never refused over them, and its own budget is not charged: a replay's answer
 must not depend on a bound that nobody may read. Every step checks the context.
 
@@ -519,14 +547,21 @@ facets, bounds and surface records as the operation met them; the exact data is 
 first reader computes the patches, and others wait for it. A cancelled read is not kept. A result has one check, which
 includes those of its operands, and a placed or scaled body has one that moves its source's (`topo.MovedSurfaces`). Two operands
 whose facet bounds are all zero are the true solids and get no check. Where a patch has no bound the check refuses:
-`Verify` reports the body undecided, and public readings state the late wide bound (`Body.LateWide`), which is §3.2.2's.
+`Verify` reports the body undecided, and every other reading states the late wide bound (`Body.LateWide`), which is §3.2.2's.
+
+**No order of calls changes an answer.** Only `Verify` runs a surface check as a condition (`topo.SettleHeldChecks`). Any other
+operation uses a patch's value, or the late wide bound where there is none, and never asks whether the check has been read. The
+late bound is known when the body is built, a result derived from such a body takes over one of its own (`topo.widen`), and a
+patch found by a partial read is kept when the whole read refuses. So `Tessellate`, a Boolean or an edit gives the same result
+before and after `Mesh.Bound`, `Body.Bounds` or `Verify`.
 
 **Later Booleans** (`readNearSurfaces`). A Boolean reads only the patches that the other operand's mesh comes within `margin`
 of, for `margin` 32 times the larger of the edge's radius and the pair's coarsest facet bound, and at least `1e-6` of the largest
 coordinate. They raise the bounds of the facets beside them (`ApplyPatches`). The choice reads geometry only, never whether a
 patch is known, so the result is the same either way. If the corner pass looks as far as an unread patch, the Boolean runs again
 with that one read, and a third time with all of them. The result's own check proves later that the patches left out were too
-small to matter, and refuses where it cannot. A Boolean that ends empty has no result to carry a check, so it reads them at once.
+small to matter, and refuses where it cannot. A Boolean that ends empty has no result to carry a check, so it reads them at once, also where the gap tolerance moved an
+operand first.
 
 **Edits.** `Fillet`, `Chamfer`, the rim windows and the native rims read the patches near what they edit
 (`facetedrecord.SettledNear`) and work on the raised bounds. The result keeps the source's check. A patch without a bound
@@ -536,20 +571,20 @@ leaves the edit as it is, and `Verify` reports the result undecided.
 
 | Reading | Beside a patch |
 |---|---|
-| `Mesh.Bound`, point and surface distances, section outlines, contact, motion, the gap between copies, `Verify`'s wall, pull, clearance and interference | the larger of the held bound and `E` |
+| `Mesh.Bound` of either tessellation, point and surface distances, section outlines, contact, motion, the gap between copies, `Verify`'s wall, pull, clearance and interference | the larger of the held bound and `E` |
 | `Body.Bounds` | the held box, with a bound of at least `E` |
 | `Face.Area`, `Body.Area` | the held bound plus the patches' areas |
 | `Vertex.Position`, `Edge.Curve` and `Edge.Length` at an unplaced corner | the late wide bound |
 | `Tessellate` | does not refuse over `E`, so `Mesh.Bound` may pass the tolerance asked for |
 
 `Mesh.Bound`, `Body.Bounds` and the topology readings take no context, so a first read they start runs to its end. A caller that
-needs to cancel it runs `Verify` first. A body in the wire format (`agent-docs/body-wire-design.md`) is a mesh with one claimed
+needs to cancel it runs `Verify` first, which reads under its own context, as motion and linkage checks do. A body in the wire format (`agent-docs/body-wire-design.md`) is a mesh with one claimed
 bound and carries neither checks nor marks.
 
 | Measured (mm) | Largest distance of a sample from the other surface, over `E` |
 |---|---|
 | Random box pairs (`TestCreaseBoundCoversBoxes`) | 0.94 |
-| Random cones (`TestCreaseBoundCoversCones`) | 0.31 |
+| Random cones (`TestCreaseBoundCoversCones`) | 0.48 |
 | Random round walls (`TestCreaseBoundCoversRoundWalls`) | 0.97 |
 
 ### 3.3 A new vertex on an operand facet that is not a rim point

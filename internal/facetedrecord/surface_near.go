@@ -52,7 +52,9 @@ func SettledNear(ctx context.Context, body *topo.Body, near func(topo.SurfacePat
 		return fp, true, err
 	}
 	bm.SetVertexBounds(fp.VertexBound)
-	bm.ApplyPatches(patches)
+	if err := bm.ApplyPatches(ctx, patches); err != nil {
+		return fp, true, err
+	}
 	raised, most := slices.Clone(fp.VertexBound), 0.0
 	for t, tri := range fp.Tris {
 		// The facet's own bound is no larger than its corners' unless a patch raised it.
