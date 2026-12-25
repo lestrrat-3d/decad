@@ -125,6 +125,9 @@ func TopologyContext(ctx context.Context, bp Payload) (*Topology, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := bp.sharedArcsAgree(built); err != nil {
+		return nil, err
+	}
 	return &Topology{Embeds: embeds, Walls: built.Walls, Planar: built.Planar,
 		Uses: built.Uses, Edges: built.Edges, EdgeOf: built.EdgeOf, Open: built.Open,
 		FaceUses: built.FaceUses, CoordUpper: built.CoordUpper}, nil

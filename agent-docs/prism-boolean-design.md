@@ -3873,10 +3873,14 @@ circle, the level and both ends. Such an edge reads not convex, as a tangent
 junction does. The mesh chords a cut wall between the cuts of both rims
 (`Face.WallCells`), so each piece is a run of the wall's own vertices. It first
 gives every wall of one circle every cut and wall end of that circle that falls
-inside it (`Payload.CylinderCuts`) and gives every wall of the record one chord
-floor. Two walls that share an arc then chord it between the same points with the
-same count, whatever cuts the far rim of either holds, at the cost of a few more
-columns on that cylinder's other walls. Only "Kept edges" builds such a record. `Edge.IsConvex` reads the walked
+inside it (`Payload.CylinderCuts`, a whole circle's walk start among them) and
+gives every wall of the record one chord floor. Two walls that share an arc then
+chord it between the same points with the same count, whatever cuts the far rim
+of either holds, at the cost of a few more columns on that cylinder's other
+walls. The record's topology refuses, `ErrUnsupported`, a record in which the
+pieces of two walls over an arc they pair on are not the same arcs in the same
+order (`Payload.sharedArcsAgree`), so no mesh is asked to close two different
+runs, and "Kept edges" keeps the mesh path for it. Only "Kept edges" builds such a record. `Edge.IsConvex` reads the walked
 boundary as evaluator §3 states. A rim reads the wall it runs along: a
 circular wall by its own turn, a straight wall by the role of the loop it
 belongs to. The planar face sharing the rim states that role: its own loop's
