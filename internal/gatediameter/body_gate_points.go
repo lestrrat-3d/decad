@@ -90,7 +90,13 @@ func chainGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *t
 		return diameter.GatePoints{}, false, err
 	}
 	view := pp.Prism()
-	stations, read, err := diameter.PrismGatePoints(budget, []prismrecord.Payload{view}, proofbound.AbsSumUpper(pp.SectionDelta, view.AxialDelta()))
+	// A prism reads its outer loop alone, so each chain is a prism of its own.
+	prisms := make([]prismrecord.Payload, len(pp.Chains))
+	for i, chain := range pp.Chains {
+		prisms[i] = view
+		prisms[i].Profile = momentinput.Profile{Outer: sectionrecord.LoopRecord(chain)}
+	}
+	stations, read, err := diameter.PrismGatePoints(budget, prisms, proofbound.AbsSumUpper(pp.SectionDelta, view.AxialDelta()))
 	if err != nil {
 		return diameter.GatePoints{}, false, err
 	}
@@ -218,7 +224,9 @@ func brepGateDiameter(ctx context.Context, body *topo.Body, bp breprecord.Payloa
 // and z1, so every station on it is a point of the face. A planar face's
 // view holds its region at its one level, so every station on the region's
 // boundary is a point of the face. A face whose stations cannot be read (a
-// free-form wall) adds none, and the vertices still hold its corners. The
+// free-form wall) adds none, and the vertices still hold its corners. Nor does
+// a concave circular wall of a solid (concaveWall), which holds no end of a
+// farthest pair beside its corners. The
 // recorded body lies within the largest section displacement plus the
 // largest level displacement of the body the record denotes, so allow is
 // that sum plus the widest vertex bound or station gap.
@@ -229,6 +237,9 @@ func brepGatePoints(budget *proofbound.WorkBudget, body *topo.Body, bp breprecor
 	}
 	work := freeform.NewFreeformWork()
 	for _, f := range bp.Faces {
+		if body.Kind == topo.BodySolid && concaveWall(f) {
+			continue
+		}
 		stations, stationAllow, read, err := diameter.PrismStationWitnesses(budget, f.View(bp.Xform), work)
 		if err != nil {
 			return diameter.GatePoints{}, false, err
@@ -239,6 +250,22 @@ func brepGatePoints(budget *proofbound.WorkBudget, body *topo.Body, bp breprecor
 	}
 	g.Allow = proofbound.AbsSumUpper(bp.SectionDelta(), bp.AxialDelta(), g.Allow)
 	return g, true, nil
+}
+
+// concaveWall reports whether f is a circular wall with its material outside
+// the circle, such as the wall of a hole. A swept face walks its wall with the
+// material on its left, so that walk runs clockwise. Around every point of such
+// a wall but its two ends, the solid holds a short piece of the tangent to both
+// sides, so the point is no end of a farthest pair of the solid.
+func concaveWall(f breprecord.Face) bool {
+	switch wall := f.Wall.(type) {
+	case sectionrecord.CircleSeg:
+		return !wall.CCW
+	case sectionrecord.ArcSeg:
+		return wall.TStart > wall.TEnd
+	default:
+		return false
+	}
 }
 
 // BodyGatePoints lists non-faceted points the body proves lie on it for the pair
