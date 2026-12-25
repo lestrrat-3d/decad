@@ -11,10 +11,9 @@ import (
 )
 
 const (
-	// maxWitnessParts bounds how many parts witnessBound reads one edge in, maxWitnessGrid how finely it lays points over
-	// one facet, and maxWitnessTries how many points of one part it tests.
+	// maxWitnessParts bounds how many parts witnessBound reads one edge in, and maxWitnessTries how many points of one part
+	// it places in the other operand.
 	maxWitnessParts = 64
-	maxWitnessGrid  = 12
 	maxWitnessTries = 48
 )
 
@@ -23,6 +22,19 @@ const (
 // reading"). It needs no reading of the faces in the window, so it answers where the windows of the other readings hold
 // too many of them. It is +Inf where it finds no such point.
 func witnessBound(pair [2]*cornerMesh, ask creaseAsk) float64 {
+	if ask.memo != nil {
+		if e, ok := ask.memo[pair[0]]; ok {
+			return e
+		}
+	}
+	e := witnessRead(pair, ask)
+	if ask.memo != nil && pair[0].err == nil && pair[1].err == nil {
+		ask.memo[pair[0]] = e
+	}
+	return e
+}
+
+func witnessRead(pair [2]*cornerMesh, ask creaseAsk) float64 {
 	s, around := ask.s, ask.radius
 	thick := thickness(pair, s, around)
 	if pair[0].err != nil || pair[1].err != nil {
@@ -74,7 +86,7 @@ func witnessPart(pair [2]*cornerMesh, s [2]r3.Vec, around, step, size float64) f
 	mid := s[0].Add(s[1]).Scale(0.5)
 	half := s[1].Sub(s[0]).Len() / 2
 	slack := 8 * cornerSlack * size
-	for _, wide := range [3]float64{3, 8, 24} {
+	for _, wide := range [2]float64{6, 24} {
 		reach := proofbound.AbsSumUpper(half, wide*step)
 		var points []witnessPoint
 		for k, m := range pair {
@@ -128,26 +140,50 @@ func witnessPart(pair [2]*cornerMesh, s [2]r3.Vec, around, step, size float64) f
 	return math.Inf(1)
 }
 
-// appendWitnessPoints lays points over facet f of m, about step apart, and appends those within reach of mid.
+// witnessOffsets are the distances from the part, in steps, at which appendWitnessPoints places points.
+var witnessOffsets = [...]float64{1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10, 12, 16, 20, 24}
+
+// appendWitnessPoints appends points of facet f of m beside the part: in the facet's plane, straight across the part from
+// its middle and from each end, at the offsets no farther than reach. A point is a mix of the facet's corners, so it lies
+// on the facet whatever rounding its weights took.
 func appendWitnessPoints(points []witnessPoint, m *cornerMesh, side, f int, s [2]r3.Vec, mid r3.Vec, reach, step float64) []witnessPoint {
 	t := TriCorners(m.bm, f)
-	longest := max(t[1].Sub(t[0]).Len(), t[2].Sub(t[1]).Len(), t[0].Sub(t[2]).Len())
-	n := 1
-	if longest > step {
-		n = int(min(maxWitnessGrid, math.Ceil(longest/step)))
+	n := m.unitNormal(f)
+	if n == (r3.Vec{}) {
+		return points
 	}
-	// Points on the facet's rim lie on its neighbours too, and seldom clear of anything. The grid keeps off it.
-	for i := range n {
-		for j := range n - i {
-			for _, shift := range [2]float64{1, 2} {
-				if shift == 2 && j == n-i-1 {
+	e0, e1 := t[1].Sub(t[0]), t[2].Sub(t[0])
+	d00, d01, d11 := e0.Dot(e0), e0.Dot(e1), e1.Dot(e1)
+	den := d00*d11 - d01*d01
+	if !(den > 0) {
+		return points
+	}
+	along := s[1].Sub(s[0])
+	across, ok := n.Cross(along).Normalize()
+	if !ok {
+		// The part runs square to the facet, or has no length: any way in the plane serves.
+		across, _ = n.Cross(r3.Vec{X: n.Y, Y: n.Z, Z: -n.X}).Normalize()
+	}
+	ways := [4]r3.Vec{across, across.Scale(-1)}
+	count := 2
+	if w, ok := n.Cross(across).Normalize(); ok {
+		ways[2], ways[3], count = w, w.Scale(-1), 4
+	}
+	for _, from := range [3]r3.Vec{mid, s[0], s[1]} {
+		foot := from.Sub(n.Scale(n.Dot(from.Sub(t[0]))))
+		for _, way := range ways[:count] {
+			for _, off := range witnessOffsets {
+				if off*step > reach {
+					break
+				}
+				rel := foot.Add(way.Scale(off * step)).Sub(t[0])
+				p0, p1 := rel.Dot(e0), rel.Dot(e1)
+				u, v := (d11*p0-d01*p1)/den, (d00*p1-d01*p0)/den
+				// Points on the facet's rim lie on its neighbours too, and seldom clear of anything.
+				if !(u >= 0x1p-6 && v >= 0x1p-6 && u+v <= 1-0x1p-6) {
 					continue
 				}
-				u, v := (float64(i)+shift/3)/float64(n), (float64(j)+shift/3)/float64(n)
 				at := t[0].Scale(1 - u - v).Add(t[1].Scale(u)).Add(t[2].Scale(v))
-				if at.Sub(mid).Len() > reach {
-					continue
-				}
 				points = append(points, witnessPoint{at: at, side: side, facet: f, far: max(at.Sub(s[0]).Len(), at.Sub(s[1]).Len())})
 			}
 		}
