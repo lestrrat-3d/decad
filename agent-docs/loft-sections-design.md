@@ -46,7 +46,7 @@ Any other five or more sections must be rectangles and stop at thirty-two.
 
 For the three-section homothetic route, all three planes have world-XY `U` and
 `V` axes, the same XY origin, and strictly increasing Z origins with the middle
-Z exactly halfway between the ends. A different pose or spacing returns `ErrUnsupported`. The returned body
+Z halfway between the ends up to rounding (§3.1). A different pose or spacing returns `ErrUnsupported`. The returned body
 is a solid; the route has no surface-result or alignment method.
 
 Let `P_j` be walked vertex `j` of the first section. Every corresponding
@@ -92,10 +92,8 @@ degrees `(1,2)`, so each wall reports `NURBSSurface`. The two end caps report
 Choose a power-of-two band count `N`, beginning at 16 and doubling through
 128, until the rational displacement bound below is at most 0.05 mm. More
 than 64 base edges or failure within 128 bands returns `ErrUnsupported`.
-Every ring vertex and Z level is evaluated as an exact rational and must be
-exactly representable as a finite float64; otherwise the route returns
-`ErrUnsupported`. This keeps the held vertex table equal to its stated
-piecewise-linear interpolation, with no uncharged coordinate rounding.
+Every ring vertex and Z level is evaluated as an exact rational and rounded to
+the nearest float64 (§3.1).
 
 At each `t_i=i/N`, the held ring uses the exact `q(t_i)` section. Adjacent
 rings connect by a linear scale `l_i(t)`. Each edge's four corners lie in one
@@ -116,6 +114,42 @@ gets `D` as its source-face and vertex certificate. Cap facets have no
 interpolation error, but may carry the same conservative bound. A request to
 `Tessellate` below the held bound refuses; a request at or above it restates
 the audited facets with their live source faces and `VerifyAll` proof.
+
+### 3.1 Rounded stations and drawn levels
+
+This section holds for the routes of §§1-5 and §§10-12. The circular route of
+§7 needs exact stations and refuses others.
+
+Let `g` be the largest rounding of one coordinate over all rings. No corner
+moves by more than `rho = 2g`, and neither does any point, because the map
+from the exact mesh to the held one is linear on every triangle. Let `L` be the
+diameter bound of the exact mesh plus `2 rho`. It bounds every triangle edge
+before, after and during the move. For `m` triangles the charges are
+
+```text
+mesh bound: rho    volume: m rho L²/2    area: m 2 rho (L + rho)
+```
+
+A moving triangle sweeps at most `rho` times its largest area on the way, and
+an edge changes its length by at most `2 rho`. A mesh whose stations are all
+exact has no charge. Rounded wall quads are no longer flat, so a rounded
+mesh carries the crossing audit as an unrun check.
+
+The levels `z_0..z_n` must be equally spaced up to their own rounding: some
+`a` and `s` exist with every `z_i` within one ulp of the largest level of
+`a + i s`. For a fixed `s` a start `a` exists exactly when no two levels ask
+for different ones, so each pair of levels bounds `s` and one interval
+decides. Levels such as `0, 0.1, 0.2, 0.3` pass.
+
+No drawn section moves to another level. The curves keep equal parameter steps
+per section, and the height runs linearly from one drawn level to the next.
+The slope at a drawn level then jumps by the rounding of the levels. A ring
+stands at every level where the height turns: three sections have a middle
+ring, four sections whose levels are not exactly equally spaced use 24, 48 or 96
+bands, and every span of §12 ends at drawn levels. So the height is linear on
+every band. The volume and area bounds take the largest step for every step, and
+their integrands are nonnegative. `Body.Section` reads three or four
+sections only where the levels are exactly equally spaced.
 
 ## 4. Occupied volume and measurements
 
@@ -484,8 +518,8 @@ embedded. Each source edge sweeps one quadratic wall and names one live
 `NURBSSurface` face; the two end caps are planar.
 
 The held shell uses `N` equal-height bands, with `N=16,32,64,128` chosen as
-the first for which `D=(|a_w|+|a_h|)/(4N²) <= 0.05 mm`. Every exact rational
-ring corner and height must be representable as a finite float64. At a band,
+the first for which `D=(|a_w|+|a_h|)/(4N²) <= 0.05 mm`. Ring corners and
+heights are rounded and charged by §3.1. At a band,
 linear interpolation of the two endpoint widths and heights makes every
 horizontal or vertical wall quad planar; two triangles tile it exactly.
 The first and last rings also tile the end caps. The faceted shell audit
@@ -529,7 +563,7 @@ its own rounding charge. Round every rational proof upward. The diameter
 upper bound `2(W+K)+H` covers the source and held shells. The existing
 faceted placement, `Tessellate(VerifyAll)`, mesh-boolean, and export paths
 consume the resulting payload. A nonpositive dimension, failed Bernstein
-gate, unrepresentable station, or unmet 128-band bound returns
+gate, or unmet 128-band bound returns
 `ErrUnsupported` without committing a body.
 
 ## 11. Four independently varying rectangular sections
@@ -555,7 +589,7 @@ differences. Let `X=max(B_0,B_1,B_2,B_3)` and
 `P_x=3 max_i|B_(i+1)-B_i|`; the Bernstein hull bounds the dimension and
 its derivative. Choose the first `N=16,32,64,128` for which
 `D=(M_w+M_h)/(8N²) <= 0.05 mm`. Every ring coordinate at `t=i/N`
-must be exactly representable by finite float64. The held wall joins
+is rounded and charged by §3.1. The held wall joins
 adjacent exact rings by linear interpolation. Each side quad is planar
 because one coordinate is fixed on that side of a rectangular ring; its
 two triangles tile the quad. The two caps use the first and last rings.
@@ -588,7 +622,7 @@ non-cancelling area allowance
 The exact rational terms round upward before entering the faceted payload.
 The diameter bound is `2(W+K)+H`. Placement, `Tessellate(VerifyAll)`,
 booleans, and export consume that payload. A failed positive-control gate,
-plane/spacing gate, exact-station gate, or 128-band bound returns
+plane/spacing gate, or 128-band bound returns
 `ErrUnsupported` without committing a body.
 
 ## 12. Five to thirty-two independently varying rectangular sections
@@ -617,8 +651,8 @@ and positive dimensions make distinct sections disjoint.
 For each span, use §11's exact maximum second derivative `M_x`, Bernstein
 maximum `X`, and derivative maximum `P_x`. Choose that span's first
 `N_i=16,32,64,128` with `(M_w+M_h)/(8N_i²) <= 0.05 mm`. Reject if no
-count qualifies or any ring coordinate cannot be held exactly by finite
-float64. One ring at each shared section is used by both neighboring spans.
+count qualifies. Ring coordinates are rounded and charged by §3.1. One ring at
+each shared section is used by both neighboring spans.
 Each wall quad is planar and split into two triangles. The first and last
 rings form planar caps; the closed faceted shell audit precedes body commit.
 

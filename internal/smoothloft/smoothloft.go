@@ -62,10 +62,12 @@ func maxRat(x, y *big.Rat) *big.Rat {
 	return y
 }
 
+var errInexactStation = fmt.Errorf("%w: a smooth loft station cannot be held exactly in float64", decaderr.ErrUnsupported)
+
 func exactFloat(q *big.Rat) (float64, error) {
 	f, _ := q.Float64()
 	if math.IsNaN(f) || math.IsInf(f, 0) || rf(f).Cmp(q) != 0 {
-		return 0, fmt.Errorf("%w: a smooth loft station cannot be held exactly in float64", decaderr.ErrUnsupported)
+		return 0, errInexactStation
 	}
 	return f, nil
 }
@@ -189,7 +191,7 @@ func areaSlack(points []sectionrecord.Point2, a, b, qMax, h *big.Rat, n int) *bi
 }
 
 func buildMesh(ctx context.Context, points []sectionrecord.Point2, origin r3.Vec,
-	h, a, b *big.Rat, n int) ([]r3.Vec, [][3]int, []int, []*big.Rat, error) {
+	levels sectionLevels, a, b *big.Rat, n int, rounding *stationRounding) ([]r3.Vec, [][3]int, []int, []*big.Rat, error) {
 	q := make([]*big.Rat, n+1)
 	verts := make([]r3.Vec, (n+1)*len(points))
 	for i := range q {
@@ -198,17 +200,16 @@ func buildMesh(ctx context.Context, points []sectionrecord.Point2, origin r3.Vec
 		}
 		t := div(rint(int64(i)), rint(int64(n)))
 		q[i] = quadraticAt(a, b, t)
-		z := add(rf(origin.Z), mul(h, t))
-		zf, err := exactFloat(z)
+		zf, err := rounding.hold(levels.level(t))
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}
 		for j, p := range points {
-			xf, err := exactFloat(add(rf(origin.X), mul(q[i], rf(p.U))))
+			xf, err := rounding.hold(add(rf(origin.X), mul(q[i], rf(p.U))))
 			if err != nil {
 				return nil, nil, nil, nil, err
 			}
-			yf, err := exactFloat(add(rf(origin.Y), mul(q[i], rf(p.V))))
+			yf, err := rounding.hold(add(rf(origin.Y), mul(q[i], rf(p.V))))
 			if err != nil {
 				return nil, nil, nil, nil, err
 			}
@@ -262,8 +263,8 @@ func BuildThree(ctx context.Context, profiles [3]momentinput.Profile,
 			return Build{}, fmt.Errorf("%w: three-section loft planes must share world-XY axes and origin", decaderr.ErrUnsupported)
 		}
 	}
-	z0, z1, z2 := rf(planes[0].Origin.Z), rf(planes[1].Origin.Z), rf(planes[2].Origin.Z)
-	if z0.Cmp(z1) >= 0 || z1.Cmp(z2) >= 0 || mul(rint(2), z1).Cmp(add(z0, z2)) != 0 {
+	levels, ok := readLevels(planes[:])
+	if !ok {
 		return Build{}, fmt.Errorf("%w: three-section loft planes need ascending, equally spaced Z levels", decaderr.ErrUnsupported)
 	}
 	area := areaOf(points[0])
@@ -303,8 +304,9 @@ func BuildThree(ctx context.Context, profiles [3]momentinput.Profile,
 	if n > 128 {
 		return Build{}, fmt.Errorf("%w: three-section loft exceeds its 0.05 mm mesh bound within 128 bands", decaderr.ErrUnsupported)
 	}
-	h := sub(z2, z0)
-	verts, tris, sources, q, err := buildMesh(ctx, points[0], planes[0].Origin, h, a, b, n)
+	h := levels.height()
+	var rounding stationRounding
+	verts, tris, sources, q, err := buildMesh(ctx, points[0], planes[0].Origin, levels, a, b, n, &rounding)
 	if err != nil {
 		return Build{}, err
 	}
@@ -316,10 +318,17 @@ func BuildThree(ctx context.Context, profiles [3]momentinput.Profile,
 	volumeGap := mul(mul(area, h), abs(sub(squaredIntegral(a, b), heldIntegral)))
 	areaGap := areaSlack(points[0], a, b, qMax, h, n)
 	diameter := add(mul(rint(2), mul(qMax, radiusOne)), h)
+	delta, volumeGap, areaGap, diameter = rounding.charge(len(tris), delta, volumeGap, areaGap, diameter)
 	result := Build{Vertices: verts, Triangles: tris, Sources: sources, EdgeCount: len(points[0]),
 		MeshBound: proofbound.RatFloatUp(delta), VolSymDiff: proofbound.RatFloatUp(volumeGap),
-		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter),
-		HomotheticSection: newHomotheticSection(planes[0].Origin, planes[2].Origin.Z, points[0], a, b)}
+		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter)}
+	if levels.equal {
+		result.HomotheticSection = newHomotheticSection(planes[0].Origin, planes[2].Origin.Z, points[0], a, b)
+	}
+	if rounding.gap != nil {
+		// Rounded wall quads are no longer flat, so the shell's embedding is no part of the construction.
+		result.Held = heldAudit(verts, tris)
+	}
 	for _, v := range [...]float64{result.MeshBound, result.VolSymDiff, result.AreaSlack, result.Diameter} {
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return Build{}, fmt.Errorf("%w: three-section loft proof exceeds float64", decaderr.ErrUnsupported)

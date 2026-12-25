@@ -47,17 +47,10 @@ func BuildManyRectangles(ctx context.Context, profiles []momentinput.Profile,
 				decaderr.ErrUnsupported)
 		}
 	}
-	z0 := rf(planes[0].Origin.Z)
-	step := sub(rf(planes[1].Origin.Z), z0)
-	if step.Sign() <= 0 {
+	levels, ok := readLevels(planes)
+	if !ok {
 		return Build{}, fmt.Errorf("%w: rectangular loft planes need ascending, equally spaced Z levels",
 			decaderr.ErrUnsupported)
-	}
-	for i := 2; i < len(planes); i++ {
-		if rf(planes[i].Origin.Z).Cmp(add(z0, mul(rint(int64(i)), step))) != 0 {
-			return Build{}, fmt.Errorf("%w: rectangular loft planes need ascending, equally spaced Z levels",
-				decaderr.ErrUnsupported)
-		}
 	}
 	widths, depths := make([]*big.Rat, len(sections)), make([]*big.Rat, len(sections))
 	for i, section := range sections {
@@ -103,23 +96,29 @@ func BuildManyRectangles(ctx context.Context, profiles []momentinput.Profile,
 		meanH := div(h.curvatureUpper, mul(rint(12), mul(nn, nn)))
 		slopeW := div(w.curvatureUpper, mul(rint(2), nn))
 		slopeH := div(h.curvatureUpper, mul(rint(2), nn))
+		step := levels.step(i)
 		volumeGap = add(volumeGap, mul(mul(rint(4), step),
 			add(mul(h.maximum, meanW), mul(w.maximum, meanH))))
 		areaGap = add(areaGap, mul(rint(4), add(add(
 			mul(add(step, h.slopeMaximum), meanW), mul(w.maximum, slopeH)), add(
 			mul(add(step, w.slopeMaximum), meanH), mul(h.maximum, slopeW)))))
 	}
+	var rounding stationRounding
 	vertices, triangles, sources, err := rectangularSpanMesh(ctx, sections[0].points, planes[0].Origin,
-		step, spans, totalBands)
+		levels, spans, totalBands, &rounding)
 	if err != nil {
 		return Build{}, err
 	}
-	height := mul(rint(int64(len(spans))), step)
-	diameter := add(mul(rint(2), add(maximumWidth, maximumDepth)), height)
+	diameter := add(mul(rint(2), add(maximumWidth, maximumDepth)), levels.height())
+	meshBound, volumeGap, areaGap, diameter = rounding.charge(len(triangles), meshBound, volumeGap, areaGap, diameter)
 	result := Build{Vertices: vertices, Triangles: triangles, Sources: sources, EdgeCount: 4,
 		MeshBound: proofbound.RatFloatUp(meshBound), VolSymDiff: proofbound.RatFloatUp(volumeGap),
 		AreaSlack: proofbound.RatFloatUp(areaGap), Diameter: proofbound.RatFloatUp(diameter),
-		RectangularSection: manyRectangularSection(planes[0].Origin, step, spans)}
+		RectangularSection: manyRectangularSection(planes[0].Origin, levels, spans)}
+	if rounding.gap != nil {
+		// Rounded wall quads are no longer flat, so the shell's embedding is no part of the construction.
+		result.Held = heldAudit(vertices, triangles)
+	}
 	for _, value := range [...]float64{result.MeshBound, result.VolSymDiff, result.AreaSlack, result.Diameter} {
 		if math.IsNaN(value) || math.IsInf(value, 0) {
 			return Build{}, fmt.Errorf("%w: rectangular section proof exceeds float64", decaderr.ErrUnsupported)
@@ -151,7 +150,7 @@ func rectangularHermiteSpan(start, end, startSlope, endSlope *big.Rat) (rectangu
 }
 
 func rectangularSpanMesh(ctx context.Context, points []sectionrecord.Point2, origin r3.Vec,
-	step *big.Rat, spans []rectangularSpan, totalBands int) ([]r3.Vec, [][3]int, []int, error) {
+	levels sectionLevels, spans []rectangularSpan, totalBands int, rounding *stationRounding) ([]r3.Vec, [][3]int, []int, error) {
 	vertices := make([]r3.Vec, (totalBands+1)*len(points))
 	ring := 0
 	for i, span := range spans {
@@ -164,7 +163,7 @@ func rectangularSpanMesh(ctx context.Context, points []sectionrecord.Point2, ori
 			}
 			t := div(rint(int64(j)), rint(int64(span.bands)))
 			w, h := span.width.at(t), span.depth.at(t)
-			z, err := exactFloat(add(rf(origin.Z), mul(step, add(rint(int64(i)), t))))
+			z, err := rounding.hold(add(levels.at[i], mul(levels.step(i), t)))
 			if err != nil {
 				return nil, nil, nil, err
 			}
@@ -176,11 +175,11 @@ func rectangularSpanMesh(ctx context.Context, points []sectionrecord.Point2, ori
 				if point.V < 0 {
 					y = new(big.Rat).Neg(y)
 				}
-				xf, err := exactFloat(add(rf(origin.X), x))
+				xf, err := rounding.hold(add(rf(origin.X), x))
 				if err != nil {
 					return nil, nil, nil, err
 				}
-				yf, err := exactFloat(add(rf(origin.Y), y))
+				yf, err := rounding.hold(add(rf(origin.Y), y))
 				if err != nil {
 					return nil, nil, nil, err
 				}
