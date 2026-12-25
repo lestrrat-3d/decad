@@ -27,6 +27,7 @@ const (
 	ShapeTorusBand                    // a torus band between two whole parallels
 	ShapeTorusPatch                   // a torus patch of two parallel runs and two meridians
 	ShapeTorusHorn                    // a horn torus patch closing at its apex
+	ShapeTorusBend                    // a pipe bend between two whole tube circles
 )
 
 // LoopKind is the loop entity a bound names.
@@ -499,7 +500,7 @@ func (c *classifier) torus(f, surface stepread.Entity, class FaceClass, walked [
 		}
 	}
 	refuse := func() (FaceClass, error) {
-		return FaceClass{}, fmt.Errorf("%w: the loop of face #%d is not a ring, band, patch or horn patch of its torus", decaderr.ErrUnsupported, f.ID)
+		return FaceClass{}, fmt.Errorf("%w: the loop of face #%d is not a ring, band, patch, horn patch or pipe bend of its torus", decaderr.ErrUnsupported, f.ID)
 	}
 	if start < 0 {
 		return refuse()
@@ -544,6 +545,8 @@ func (c *classifier) torus(f, surface stepread.Entity, class FaceClass, walked [
 			class.Shape = ShapeTorusBand
 		case wholeA && wholeB && a[0].id == b[0].id && whole(m1.walked, eps) && m1.entity == m2.entity:
 			class.Shape = ShapeTorusRing
+		case t.pipeBend(a, b, m1.walked, m2.walked, eps):
+			class.Shape = ShapeTorusBend
 		default:
 			return refuse()
 		}

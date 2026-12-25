@@ -39,7 +39,7 @@ func FaceArea(ctx context.Context, m *stepread.Model, t Topology, face int) (pro
 		area, err = g.wallArea(m.Entities[t.Faces[face].Entity], class)
 	case ShapeWholeSphere, ShapeSphereCap, ShapeSpherePatch:
 		area, err = g.sphereArea(m.Entities[t.Faces[face].Entity], class)
-	case ShapeTorusRing, ShapeTorusBand, ShapeTorusPatch, ShapeTorusHorn:
+	case ShapeTorusRing, ShapeTorusBand, ShapeTorusPatch, ShapeTorusHorn, ShapeTorusBend:
 		area, err = g.torusArea(m.Entities[t.Faces[face].Entity], class)
 	default:
 		return proofbound.RatInterval{}, fmt.Errorf("%w: face shape %d is not measured", decaderr.ErrUnsupported, class.Shape)

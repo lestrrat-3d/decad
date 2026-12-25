@@ -10,9 +10,9 @@ import (
 )
 
 // torusArea encloses a torus face's area in square file units (D8): 4π²Rr for a ring, and r·|Δu|·|R·Δv + (h₁ − h₀)|
-// for a band, patch or horn patch, with Δu run a's summed walk sweep about the torus axis, Δv meridian m₁'s walk sweep
+// for a band, patch, horn patch or pipe bend, with Δu run a's summed walk sweep about the torus axis, Δv meridian m₁'s walk sweep
 // re-expressed about the tube direction t̂ = ρ̂ × ẑ, and h₀, h₁ the heights of m₁'s walk-start and walk-end vertices
-// along ẑ. A patch or horn whose other meridian's |Δv| lies more than ladderSweepSlack outside m₁'s is
+// along ẑ. A patch, horn or bend whose other meridian's |Δv| lies more than ladderSweepSlack outside m₁'s is
 // decaderr.ErrUnsupported.
 func (g *measureGeometry) torusArea(f stepread.Entity, class FaceClass) (proofbound.RatInterval, error) {
 	surface, err := g.c.r.entity(f.Params[2], "surface")
