@@ -1917,8 +1917,10 @@ A chord below that mesh's bound gets a finer mesh. The bound formula gives, for
 each ring of 12 to 512 chords in steps of 4, the fewest stations that meet the
 chord, and the counts with the fewest triangles win. A float estimate proposes
 the stations and the outward bound decides. Where no counts within the
-triangle ceiling meet the chord, the refusal names the smallest bound that
-some do. The finer mesh carries its own audit beside the body's. A reader that
+triangle ceiling meet the chord, the search allows 262,144 triangles, and the
+crossing audit reads such a mesh in tiles, as a large `Coil` shell's
+(`loftmesh.LoftCrossingAuditTiled`). Where those do not meet it either, the
+refusal names the smallest bound that some do. The finer mesh carries its own audit beside the body's. A reader that
 asks for proofs runs it, and a modeling operation hands it to its result. A
 mesh made for a reader that asks for no proof is stated without the audit, and
 no modeling operation takes it from the cache. Once the audit has refused a

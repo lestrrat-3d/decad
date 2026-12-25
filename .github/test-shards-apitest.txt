@@ -1956,6 +1956,7 @@
 8	0.20	TestSweepCompositePlacedMesh
 8	0.10	TestSweepCompositeStraightCircularHoleMesh
 8	0.60	TestSweepHelixFiniteLegSeparation
+8	5.00	TestSweepHelixMeshOfTwentyTurns
 8	0.01	TestSweepLineGatesLeaveDocumentUnchanged
 8	0.01	TestSweepPairCylinderDiskTrackRefusals
 8	0.01	TestSweepPairRollingTravel
