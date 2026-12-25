@@ -68,7 +68,7 @@ func stackedViewTilt(b *topo.Body, bp breprecord.Payload) map[int]viewTilt {
 // wallTilt is stackedViewTilt's reading of one face.
 func wallTilt(b *topo.Body, bp breprecord.Payload, f *topo.Face) (viewTilt, bool) {
 	plane, ok := f.Surface.(surfacegeom.Plane)
-	if !ok || recordPlanarFace(b, f) {
+	if !ok || recordPlanarFace(b, f) || exactWall(b, bp, f) {
 		return viewTilt{}, false
 	}
 	k, ok := recordWallIndex(b, bp, f)

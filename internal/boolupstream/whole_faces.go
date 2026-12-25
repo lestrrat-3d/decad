@@ -115,18 +115,33 @@ func heightIn(ref r3.Frame, record *topo.CapRecord) float64 {
 	return ref.ToLocal(record.Frame.ToWorld(r3.Vec{Z: record.Z})).Z
 }
 
-// rim is one line, arc or whole circle by its points: from and to are the ends
-// of a line or an arc in a fixed order, and centre and radius a circle's.
+// rim is one line, arc or whole circle by its points. from and to are the ends of
+// a line, in a fixed order, or of an arc swept counter-clockwise about axis, so the
+// two arcs of one circle between the same ends differ. centre and radius are a
+// circle's or an arc's, and axis an arc's.
 type rim struct {
-	from, to, centre r3.Vec
-	radius           float64
+	from, to, centre, axis r3.Vec
+	radius                 float64
+}
+
+func before(a, b r3.Vec) bool {
+	return a.X < b.X || a.X == b.X && (a.Y < b.Y || a.Y == b.Y && a.Z < b.Z)
 }
 
 func openRim(a, b r3.Vec) rim {
-	if b.X < a.X || b.X == a.X && (b.Y < a.Y || b.Y == a.Y && b.Z < a.Z) {
+	if before(b, a) {
 		a, b = b, a
 	}
 	return rim{from: a, to: b}
+}
+
+// arcRim is the arc from a to b counter-clockwise about axis. The same arc read
+// from b to a about the opposite axis gives the same rim.
+func arcRim(centre, axis r3.Vec, radius float64, a, b r3.Vec) rim {
+	if before(axis, r3.Vec{}) {
+		axis, a, b = axis.Scale(-1), b, a
+	}
+	return rim{from: a, to: b, centre: centre, axis: axis, radius: radius}
 }
 
 func edgeRim(e *topo.Edge) (rim, bool) {
@@ -135,18 +150,28 @@ func edgeRim(e *topo.Edge) (rim, bool) {
 		return rim{centre: c.Center, radius: c.Radius.Base()}, true
 	case surfacegeom.Line3:
 		return openRim(e.Start.Position, e.End.Position), true
+	case surfacegeom.Arc3:
+		return arcRim(c.Center, c.Axis, c.Radius.Base(), e.Start.Position, e.End.Position), true
 	default:
 		return rim{}, false
 	}
 }
 
-// segmentRim is the rim base states for a recorded line or whole circle at z.
+// segmentRim is the rim base states for a recorded line, whole arc or whole circle
+// at z. An arc's radius is the one boundarywalk reads from its record.
 func segmentRim(base prismrecord.Payload, segment sectionrecord.CurveSegment, z float64) (rim, bool) {
 	switch s := segment.(type) {
 	case sectionrecord.CircleSeg:
 		return rim{centre: base.Point(s.Center.U, s.Center.V, z), radius: math.Abs(s.Radius.Base())}, true
 	case sectionrecord.LineSeg:
 		return openRim(base.Point(s.Start.U, s.Start.V, z), base.Point(s.End.U, s.End.V, z)), true
+	case sectionrecord.ArcSeg:
+		axis := base.Dir(0, 0, 1)
+		if base.Reflected() {
+			axis = axis.Scale(-1)
+		}
+		return arcRim(base.Point(s.Center.U, s.Center.V, z), axis, math.Hypot(s.Start.U-s.Center.U, s.Start.V-s.Center.V),
+			base.Point(s.Start.U, s.Start.V, z), base.Point(s.End.U, s.End.V, z)), true
 	default:
 		return rim{}, false
 	}

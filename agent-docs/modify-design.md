@@ -4922,7 +4922,12 @@ departure and no displacement. A shift moves the second operand alone, so a
 shifted Boolean's result records the first operand's cylinders only. A placement
 keeps the record where the tag and the cylinder both map exactly.
 
-Where the record states no circle and a displacement is nonzero,
+A wall whose own record states no displacement, in a body where another wall
+does, keeps its tag as it is (`exactWall`,
+`internal/brepmodify/stacked_view.go`): a union with turned round prisms charges
+their walls alone (general-boolean §3 "Displaced round prisms").
+
+Where the record states no circle and a displacement is nonzero for the wall,
 a circular wall keeps its `Cylinder` tag and states `w = max(SectionDelta,
 CarrierCharge)` as the tag's `AxialDelta` (`stackedViewCharge`,
 `internal/brepmodify/stacked_view_charge.go`): its circle lies within `w` of
@@ -10793,7 +10798,10 @@ proven distance of the true plane from the tag along its normal. A route never
 reads the tag as exact past δ. Each reader adds `4δ/minSine` per plane it reads
 (`planeCharge`) to its slack, which the vertex-agreement test of SR6 and the
 bounds of §6.3 both carry. A tangent chain charges every plane of the held
-body, summed in the order of the held faces. A negative or non-finite δ makes
+body, summed in the order of the held faces. Its slack carries that sum. A
+strip's published tag states the charge of its base and its own wall alone
+(`stripCharge`), since its surface is built from those two: a displaced wall
+elsewhere on the body leaves the strip's cone, torus or plane exact. A negative or non-finite δ makes
 the face no retained plane, so the edge is outside Table RR (SR1). The charge
 widens the published bound or the route refuses; no residual admits a
 displaced plane.
@@ -10826,6 +10834,13 @@ other route refuses it by the texts above. The charge is a statement about the
 wall, not about the blend, so the blend that kept the wall leaves it unchanged.
 A curved group that states a displacement and is no `Cylinder`, or whose δ is
 negative or not finite, is untagged, with the area shortfall charged.
+
+The closed rim's own cone or torus states no δ. The true one is the tag moved
+by at most the rim's charge `c`, its radii within `c`, so the group states a
+departed tag, as a placed one does: `NormalBound` is `HeldNormalTerm(T, 2c)`
+(`departedTag`, `internal/retainedblend/rewrite.go`), by the argument of the
+`NormalAt` row below. `TagDeparture` is then nonzero, so every positional reader
+refuses the face (E12, SR1). A term of 1 or more leaves the face `Faceted`.
 
 The view marks each wall it charges (`Group.ViewCharge`, copied to
 `topo.Face.ViewCharge`), and the mark is the one difference between a wall

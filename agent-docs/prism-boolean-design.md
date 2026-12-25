@@ -2510,8 +2510,13 @@ another section or outside it.
 
 - Moving each circle to its denoted place then meets no other outline, so every
   scene's cells and loops are those of the denoted sections.
-- No displaced circle is cut. The largest `d` of the set is added to every
-  face's `delta` and to the kept `stack`.
+- No displaced circle is cut, and none meets another section's outline, so it
+  moves neither another wall nor that wall's ends. The largest `d` of the set is
+  added to the `delta` of every planar face, of each wall on a displaced circle,
+  and to the kept `stack`. Every other swept wall keeps the build's own
+  allowance (`chargeOwnWalls`, `internal/stackedunion/brep.go`), which is zero
+  where no two sections cross. A displaced circle that no wall answers to by its
+  centre leaves the charge on all of them.
 - The result is always a BRep, its walls claim no exact circle, and it remembers
   no sources.
 - Two operands with one recorded section, either of them displaced, are a miss:
@@ -2545,13 +2550,18 @@ states those names. They come from three kinds of body:
   spans its height, a planar face those of each source face on the same exact
   plane and side with the same outer outline, and a flat side wall those of each
   source wall with the same outer outline. No outline cuts another here.
-  Outlines are compared by the points of their records, bit for bit.
-- A set with an arc in an outline, such as a plate with rounded corners, goes to
-  the joins before the build: no rim here states an arc
-  (`unionmany.nameableDisplaced`).
+  Outlines are compared by the points of their records, bit for bit. An arc is
+  its centre, radius, axis and the two ends in the order it is swept, so it is
+  never taken for the rest of its circle.
 - A group of prisms on more than one interval, a face with no source, or a
   source wall with no face leaves the set to the joins. The group is asked
   before the build (`prismboolean.JoinsAsCircles`).
+
+**Recipe of displaced round prisms.** Some operations need every face without a
+displacement and refuse this record. The result
+therefore keeps the recipe of the mesh the joins in turn give ("Operations that
+cannot read the record"). `unionmany.PrismChain` sets `Hooks.Partial` where it
+takes this build and leaves the build out under `Hooks.Ordinary`.
 
 ##### A1 from remembered sources
 
@@ -3654,7 +3664,9 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   operation, its operands and its producer (`Body.spare`). An operand with a
   recipe is read as its own mesh, so the chain is the one the mesh path gives
   for every step. A later Boolean, move or copy of such a body keeps a recipe
-  too. No mesh is built then. The operation history cannot serve as the recipe,
+  too, and so does a `Union` of displaced round prisms built at once, whose
+  recipe is the joins in turn. No mesh is built then. The operation history
+  cannot serve as the recipe,
   because a hole or a profile cut records no tool body.
 - **Second run.** A command reads the record. Where the run is `ErrUnsupported`
   and it read a body with a recipe, the command runs once more with each such

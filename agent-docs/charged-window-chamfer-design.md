@@ -176,6 +176,7 @@ reflex side within the junction's slab. `σ = 3δ + δ_P + max_J c_J` is the she
   §5.6's size gate, since the true radius may be `R − δ`; the sublevel model needs the setback inside it.
 - **Strips beside an oblique wall.** A line strip whose wall states `ExtentDelta` is not published as a tag: its true
   plane tilts with the wall, which no plane `AxialDelta` states. It stays `Faceted`, with its area shortfall charged.
+  Every other strip states the charge of its base and its own wall (`stripCharge`), not the chain's whole sum.
   A strip beside a charged cylinder stays `Faceted` as retained-edge-blend §6.1 states; a strip beside a displaced
   plane keeps today's `AxialDelta` tag.
 - **Area.** Each chain edge's blend group, and each wall and base group the rewrite changes, adds to `AreaSlack`

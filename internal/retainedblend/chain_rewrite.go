@@ -775,7 +775,13 @@ func rewriteChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, c
 		// which no plane AxialDelta states (charged-window-chamfer-design.md §3.3, "Strips beside an
 		// oblique wall").
 		if !chainObliqueWall(en.wall) {
-			bg = w.tagGroup(bg, tag)
+			// The strip's surface is built from the base and its own wall, so it moves with those two
+			// alone. The slack also holds the charge of every other held face.
+			own, err := stripCharge(base, en.wall)
+			if err != nil {
+				return nil, err
+			}
+			bg = w.tagGroupCharged(bg, tag, own)
 		}
 		groups = append(groups, bg)
 	}

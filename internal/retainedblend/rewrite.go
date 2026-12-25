@@ -605,15 +605,20 @@ type blendTag struct {
 }
 
 // tagGroup completes g, the group of a blend face, with the tag's surface. The
-// blend is built from planes that may lie off their tags by up to w.r.charge
+// blend is built from planes that may lie off their tags by up to charge
 // (planeCharge), so its own surface may lie that far off the tag too. A plane
 // states that as its AxialDelta. A curved blend surface is not published as a
 // retained tag with a charge: the face stays faceted. With no charge the tag is published exactly as built.
 func (w *work) tagGroup(g facetedrecord.Group, tag blendTag) facetedrecord.Group {
+	return w.tagGroupCharged(g, tag, w.r.charge)
+}
+
+// tagGroupCharged is tagGroup for a blend whose own plane and wall state charge.
+func (w *work) tagGroupCharged(g facetedrecord.Group, tag blendTag, charge float64) facetedrecord.Group {
 	if w.noTorus {
 		return g
 	}
-	if w.r.charge == 0 {
+	if charge == 0 {
 		g.Surface, g.Retained, g.Reversed = tag.surface, true, tag.reversed
 		g.FilletCarrier = tag.torusCarrier
 		return g
@@ -622,7 +627,31 @@ func (w *work) tagGroup(g facetedrecord.Group, tag blendTag) facetedrecord.Group
 		return g
 	}
 	g.Surface, g.Retained, g.Reversed = tag.surface, true, tag.reversed
-	g.AxialDelta, g.HasAxialDelta = w.r.charge, true
+	g.AxialDelta, g.HasAxialDelta = charge, true
+	return g
+}
+
+// departedTag publishes a closed rim's cone or torus that tagGroup left untagged because the rim's
+// plane or wall states a displacement. The true surface is the tag moved by at most the rim's charge,
+// with radii that differ by at most that, so g states the normal's departure as a placed tag does
+// (NormalBound, topo.Face.TagDeparture), and every reader of positions refuses it as such. The term is
+// chargedWallTerm's: HeldNormalTerm at twice the charge. A term of 1 or more leaves the face faceted.
+func (w *work) departedTag(g facetedrecord.Group, tag blendTag) facetedrecord.Group {
+	if g.Retained || w.noTorus || !(w.r.charge > 0) {
+		return g
+	}
+	if w.r.wallFace == nil {
+		return g
+	}
+	if _, cyl := w.r.wallFace.Surface.(surfacegeom.Cylinder); !cyl {
+		return g // a sphere's rim charges by its own rule
+	}
+	rhoLower := math.Nextafter(min(w.r.radius, w.r.radius+w.r.kappa*w.spec.planeSetback())-w.r.slack(), 0)
+	term, ok := facetedrecord.HeldNormalTerm(tag.surface, proofbound.ProductUpper(2, w.r.charge), rhoLower)
+	if !ok {
+		return g
+	}
+	g.Surface, g.Retained, g.Reversed, g.NormalBound = tag.surface, true, tag.reversed, term
 	return g
 }
 

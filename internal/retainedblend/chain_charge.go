@@ -157,6 +157,16 @@ func heldCharge(charge float64, f *topo.Face) (float64, error) {
 	return charge, nil
 }
 
+// stripCharge is how far the true surface of a chain's strip may lie from its tag: the charge of
+// the two faces it is built from.
+func stripCharge(base, wall *topo.Face) (float64, error) {
+	charge, err := heldCharge(0, base)
+	if err != nil {
+		return 0, err
+	}
+	return heldCharge(charge, wall)
+}
+
 // chainCharges is what a charged closed chamfer chain adds to its bounds (§3.2, §3.3). It is
 // the zero value for a chain that reads no charged face, which adds nothing.
 type chainCharges struct {
