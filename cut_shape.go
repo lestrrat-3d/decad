@@ -60,7 +60,7 @@ func (b *Body) operandIn(ctx context.Context) (*Body, error) {
 			return b, nil
 		}
 		if o.n.Origin != b.n.Origin {
-			panic(fmt.Sprintf("the cut's identity %v is not the body's %v", o.n.Origin, b.n.Origin))
+			panic("decad: the cut has another identity than its body")
 		}
 		o.n.Owner, o.cutOf = b, b
 		return o, nil
@@ -133,7 +133,7 @@ func (b *Body) proven(ctx context.Context) *Body {
 // own mesh of an image that keeps two shapes, and otherwise the cut where source has one. It builds nothing, since the
 // operation built the shape it read.
 func recordedSource(n *topo.Body, source *Body) *topo.Body {
-	if b := bodyHandle(n); b.cut == nil || n != &b.n {
+	if b := bodyHandle(n); b.cut == nil || n != bodyIdentityNode(b) {
 		if o := source.builtCut(); o != nil {
 			return ownNode(o)
 		}
@@ -220,7 +220,7 @@ func (b *Body) ownImage(ctx context.Context, d *Document, area, far float64, pla
 			if err != nil {
 				return nil, err
 			}
-			topo.InheritHeldChecks(ctx, &placed.n, []*topo.Body{ownNode(o)})
+			topo.InheritHeldChecks(ctx, ownNode(placed), []*topo.Body{ownNode(o)})
 			return placed, nil
 		},
 		floor: func(ctx context.Context) (float64, error) {
@@ -241,7 +241,7 @@ func (b *Body) whole() *Body {
 // shapeHandle returns the handle that holds n: the private one for the cut of a body.
 func shapeHandle(n *topo.Body) *Body {
 	b := bodyHandle(n)
-	if b != nil && b.cut != nil && &b.n != n {
+	if b != nil && b.cut != nil && n != bodyIdentityNode(b) {
 		return b.cut.cell.Load()
 	}
 	return b
@@ -300,10 +300,10 @@ func builtCutFace(f *Face) *Face {
 	}
 	b := bodyHandle(f.n.Body)
 	o := b.builtCut()
-	if o == nil || f.n.Body != &b.n {
+	if o == nil || f.n.Body != bodyIdentityNode(b) {
 		return f
 	}
-	if to, ok := cutshape.Pair(&b.n, ownNode(o)); ok {
+	if to, ok := cutshape.Pair(ownNode(b), ownNode(o)); ok {
 		return faceHandle(to[&f.n])
 	}
 	return f
@@ -315,7 +315,7 @@ func (b *Body) cutMesh(ctx context.Context, o *Body, tol units.Value, verify Ver
 	if err != nil {
 		return nil, err
 	}
-	own, ok := cutshape.Pair(ownNode(o), &b.n)
+	own, ok := cutshape.Pair(ownNode(o), ownNode(b))
 	if !ok {
 		return nil, fmt.Errorf(`%w: the faces of this body and of its cut do not match`, ErrUnsupported)
 	}
@@ -341,7 +341,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 		Run: func(ctx context.Context, nodes []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
 			return verifyrun.Run(ctx, verifyHooks(ctx, d), nodes, cfg)
 		},
-		Kept: func(n *topo.Body) bool { b := bodyHandle(n); return b.cut != nil && n == &b.n },
+		Kept: func(n *topo.Body) bool { b := bodyHandle(n); return b.cut != nil && n == bodyIdentityNode(b) },
 		Cut: func(ctx context.Context, n *topo.Body) (*topo.Body, error) {
 			b := bodyHandle(n)
 			o, err := b.operandIn(ctx)

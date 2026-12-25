@@ -26,6 +26,9 @@ live set and `Document.settleOperationsLocked` sorts the operation list into ste
 - **I3 Serial order inside a step.** A step's calls run one after another, so its cursors move the same way every
   run. A mint made on one of decad's own worker goroutines inside a call takes its id from a private transient
   source (below), never from the step's block.
+- **I6 Builds put off.** A step may leave part of a build to a later reader, also one after the run
+  (`topo.Document.DefersBuild`). That build reads the producer the step reserved for it (`topo.WithProducer`) and mints
+  no level or curve, so it needs nothing of the step's block and moves no counter.
 - **I4 Order on return.** The live set and the operation list are stable-sorted by step, bodies live before the run
   first. Within a step they keep commit order. Containers list their bodies in live-set order.
 - **I5 Numeric order.** Block bases grow with the step index, so the numeric order of ids across the document equals

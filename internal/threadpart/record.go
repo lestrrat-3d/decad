@@ -197,31 +197,60 @@ func heldCheck(m *mesh) *topo.HeldCheck {
 	})
 }
 
+// faceShares are the area allowances of the threaded part's faces, by their origins.
+type faceShares map[provenance.Ref][]faceShare
+
+type faceShare struct {
+	origins []provenance.Ref
+	bound   float64
+}
+
+// set states the share of the face with origins, which are not empty, in place of an earlier one.
+func (fs faceShares) set(origins []provenance.Ref, bound float64) {
+	for i, x := range fs[origins[0]] {
+		if topobuild.SameOrigins(x.origins, origins) {
+			fs[origins[0]][i].bound = bound
+			return
+		}
+	}
+	fs[origins[0]] = append(fs[origins[0]], faceShare{origins: origins, bound: bound})
+}
+
+func (fs faceShares) of(origins []provenance.Ref) (float64, bool) {
+	if len(origins) > 0 {
+		for _, x := range fs[origins[0]] {
+			if topobuild.SameOrigins(x.origins, origins) {
+				return x.bound, true
+			}
+		}
+	}
+	return 0, false
+}
+
 // faceAreas charges each face for its own allowance in place of the whole body's, area. The threaded wall's faces carry
 // their walls' shares, an end face its rim's and the plate's, and any other face the plate's.
 func (s *site) faceAreas(out *topo.Body, wall [5]int, sh *screwshell.Shell, area, plate, placed float64) {
 	near, far := s.ends()
-	own := map[string]float64{}
-	key := func(origins []provenance.Ref) string { return fmt.Sprint(origins) }
+	own := faceShares{}
 	for i, f := range topobuild.Faces(s.req.Part) {
 		if i != wall[screwshell.Land] {
-			own[key(f.Origins)] = plate
+			own.set(f.Origins, plate)
 		}
 		switch f.Origins[0].Role {
 		case near:
-			own[key(f.Origins)] = proofbound.AbsSumUpper(plate, sh.CapArea[0])
+			own.set(f.Origins, proofbound.AbsSumUpper(plate, sh.CapArea[0]))
 		case far:
-			own[key(f.Origins)] = proofbound.AbsSumUpper(plate, sh.CapArea[1])
+			own.set(f.Origins, proofbound.AbsSumUpper(plate, sh.CapArea[1]))
 		}
 	}
-	own[key(s.req.Face.Origins)] = sh.WallArea[screwshell.Land]
+	own.set(s.req.Face.Origins, sh.WallArea[screwshell.Land])
 	for w, role := range coilRoles(s.req.Plan.Profile, s.req.External) {
 		if role != "" {
-			own[key([]provenance.Ref{{Producer: s.req.Tool, Role: role}})] = sh.WallArea[w]
+			own.set([]provenance.Ref{{Producer: s.req.Tool, Role: role}}, sh.WallArea[w])
 		}
 	}
 	for _, f := range topobuild.Faces(out) {
-		if x, ok := own[key(f.Origins)]; ok {
+		if x, ok := own.of(f.Origins); ok {
 			f.AreaBound = proofbound.AbsSumUpper(up(f.AreaBound, area), x, placed)
 		}
 	}

@@ -1,6 +1,7 @@
 package topobuild
 
 import (
+	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/selectorquery"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -139,6 +140,61 @@ func CoEdgeEnd(n topo.CoEdge) *topo.Vertex {
 		return n.Edge.End
 	}
 	return n.Edge.Start
+}
+
+// FacesByOrigins finds faces by their whole list of origins. It is keyed by the first origin and compares the rest.
+type FacesByOrigins map[provenance.Ref][]*topo.Face
+
+// NewFacesByOrigins indexes faces.
+func NewFacesByOrigins(faces []*topo.Face) FacesByOrigins {
+	at := make(FacesByOrigins, len(faces))
+	for _, f := range faces {
+		first := firstOrigin(f.Origins)
+		at[first] = append(at[first], f)
+	}
+	return at
+}
+
+// Take removes and returns the one face with these origins in this order. It returns nil where there is none, or more
+// than one.
+func (at FacesByOrigins) Take(origins []provenance.Ref) *topo.Face {
+	first, found := firstOrigin(origins), -1
+	faces := at[first]
+	for i, f := range faces {
+		if !SameOrigins(f.Origins, origins) {
+			continue
+		}
+		if found >= 0 {
+			return nil
+		}
+		found = i
+	}
+	if found < 0 {
+		return nil
+	}
+	f := faces[found]
+	at[first] = append(faces[:found:found], faces[found+1:]...)
+	return f
+}
+
+// SameOrigins reports whether a and b list the same origins in the same order.
+func SameOrigins(a, b []provenance.Ref) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i, o := range a {
+		if o != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func firstOrigin(origins []provenance.Ref) provenance.Ref {
+	if len(origins) == 0 {
+		return provenance.Ref{}
+	}
+	return origins[0]
 }
 
 // FacesByRole selects the last face carrying each role from b's own step,
