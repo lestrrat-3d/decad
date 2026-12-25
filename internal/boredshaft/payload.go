@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -50,6 +51,8 @@ type Payload struct {
 	// proven are the measured cuts of the first bores, kept from the body the
 	// record was read from, so a later cut measures its own bore only.
 	proven []Cut
+	// host is the solid that has Shaft as one of its walls, and nil where Shaft is the whole shaft.
+	host *host
 }
 
 // RecordsBoolean marks the record, and Bars with it, as the exact result of a
@@ -70,6 +73,8 @@ func Of(target, tool *topo.Body) (Payload, bool) {
 		p = held.with(next)
 	case prismrecord.Payload:
 		p = Payload{Shaft: held, Origins: originsOf(target)}.with(next)
+	case revolveplan.Payload:
+		return hostOf(target, held, next)
 	default:
 		return Payload{}, false
 	}
@@ -210,6 +215,9 @@ func (p Payload) cuts() (axes, iv, []Cut, error) {
 		if !ok {
 			return axes{}, iv{}, nil, errMiss
 		}
+		if p.host != nil && !p.host.clear(s, p.Tools[i].Prism) {
+			return axes{}, iv{}, nil, errMiss
+		}
 		for _, earlier := range out[:i] {
 			if !distinct(earlier, cut) {
 				return axes{}, iv{}, nil, errMiss
@@ -228,7 +236,7 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	if err != nil {
 		return nil, err
 	}
-	body, wall, err := operand(ctx, env, p.Shaft, p.Origins)
+	body, wall, err := p.rebuild(ctx, env)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +245,9 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	if !ok {
 		return nil, errMiss
 	}
-	scale := charge(p.Shaft, shaft, radius)
+	// The centroid of a longer or wider solid can lie farther out than any point of the shaft.
+	defect, _, _ := lift(p.Shaft, 0, 0)
+	scale := intervaljet.Up(charge(p.Shaft, shaft, radius) + (frameSlack+4*defect)*body.Centroid.Value.Sub(shaft.Origin).Len())
 
 	volume, area := read(body.Volume), read(body.Area)
 	wallArea := iv{Lo: intervaljet.Down(wall.Area - wall.AreaBound), Hi: intervaljet.Up(wall.Area + wall.AreaBound)}

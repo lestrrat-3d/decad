@@ -174,6 +174,23 @@ charges are positive, so any set of facets has at most their sum.
 (`heldmass.Tighter`), with the bound of the integrals of §5. That bound says nothing of the facets. The volume the facets enclose
 differs from it by a chord error, which stays in `VolSymDiff` and in `Mesh.Bound`, and every reader of the mesh takes those.
 
+## Bores through a wall of another solid
+
+`Of` also takes a turned solid. `revolveplan.Payload.RoundWalls` lists its round walls, for a full turn about one of the sketch
+plane's own axes with a meridian of whole lines, arcs and circles. Each wall is an exact cylinder between its rims, and the
+record's `Shaft` is that cylinder. `boredshaft.host` keeps the solid's own record and what its faces were called.
+
+- **The cut.** With the bore in the class of §3 for that cylinder, its finite tool must also be apart along the axis from every
+  other meridian segment that is not on the axis (`host.clear`). Over the tool's heights the meridian region is then a bounded set
+  with no end but the axis and the wall, so the solid there is the cylinder, with its material inside the wall. What the tool takes
+  from the solid is what it takes from the cylinder, and §5's figures hold.
+- The spans are read from the record and widened by what the held map can stretch and shear them, as the tool's place is (`hold`).
+- **The faces.** `Build` rebuilds the solid from its own record, checks that every face has the surface it had, and gives each its
+  old origins. The mouths, the bore's wall and the figures are then added as for a plain shaft.
+- **The Boolean keeps** a hole along the axis, a step, a groove or a chamfer beside the tool, a part turn, a sheet, a second hole
+  through another step, and joined bars or a pipe with such a shaft.
+- The mesh of the shaft alone is not the solid's, so `Payload.Model` refuses and the first reader of a mesh runs the Boolean.
+
 ## Crossing bars
 
 `Union` and `Intersect` of two round bars take the exact route where cutting the thinner bar from the thicker one is in the

@@ -3987,3 +3987,6 @@
 5	0.60	TestRefineOfExactBars
 7	1.50	TestStepsAfterExactBars
 7	0.70	TestBoxOnExactPipe
+7	0.60	TestHoleInTurnedShaftIsExact
+12	0.80	TestTwoHolesInOneStep
+5	0.40	TestHolesInTurnedShaftOutsideTheClass

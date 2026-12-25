@@ -19,6 +19,9 @@ type Model struct {
 
 // Model proves p and reads it in the shaft's coordinates.
 func (p Payload) Model() (Model, error) {
+	if p.host != nil {
+		return Model{}, errMiss // the mesh of the shaft alone is not the host's
+	}
 	frame, radius, cuts, err := p.cuts()
 	if err != nil {
 		return Model{}, err

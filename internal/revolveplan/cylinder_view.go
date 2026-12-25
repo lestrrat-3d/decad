@@ -303,3 +303,38 @@ func staircase(profile momentinput.Profile, along, across func(sectionrecord.Poi
 	})
 	return steps, at, true
 }
+
+// axisView is axisReading with the frame and centre of the circles about the axis (axisFrame): a meridian point's
+// coordinate along the axis and across it, and the axis line's own across coordinate.
+type axisView struct {
+	along, across func(sectionrecord.Point2) float64
+	at            float64
+	frame         r3.Frame
+	center        sectionrecord.Point2
+	xform         r3.Transform
+}
+
+// axisView holds the conditions of CylinderSteps on the turn, the axis and the frame.
+func (rp Payload) axisView() (axisView, bool) {
+	along, across, at, onV, ok := rp.axisReading()
+	if !ok {
+		return axisView{}, false
+	}
+	frame, center, ok := rp.axisFrame(at, onV)
+	if !ok {
+		return axisView{}, false
+	}
+	return axisView{along: along, across: across, at: at, frame: frame, center: center, xform: rp.Xform}, true
+}
+
+// prism is the cylinder about the axis that s states.
+func (v axisView) prism(s meridianStep) prismrecord.Payload {
+	circle := sectionrecord.CircleSeg{Center: v.center, Radius: units.Millimeters(s.radius), CCW: true, TStart: 0, TEnd: 1}
+	return prismrecord.Payload{
+		Profile: momentinput.Profile{Outer: sectionrecord.LoopRecord{Segments: []sectionrecord.CurveSegment{circle}}},
+		Frame:   v.frame,
+		Z0:      s.lo,
+		Z1:      s.hi,
+		Xform:   v.xform,
+	}
+}
