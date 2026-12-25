@@ -43,14 +43,15 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 		if err != nil {
 			return nil, err
 		}
-		tools[i] = attached{body: h.Body, mesh: tm}
-		for c, disc := range h.Discs {
-			if disc != nil {
-				tools[i].discs[c] = []*topo.Face{disc}
-			}
-		}
+		tools[i] = attach(h, tm)
 	}
-	return sew(ctx, body, p.Prism, prism, pm, tools, true, proofs)
+	return sew(ctx, body, p.Prism, prism, prismCaps(prism), pm, tools, proofs)
+}
+
+// prismCaps are a prism's low and high cap.
+func prismCaps(prism *topo.Body) [2]*topo.Face {
+	roles := topobuild.FacesByRole(prism)
+	return [2]*topo.Face{roles[provenance.RoleCapStart], roles[provenance.RoleCapEnd]}
 }
 
 // Join meshes a prism with a joined pipe (agent-docs/coplanar-contact-design.md §29.7) from the meshes of its two parts,
@@ -63,32 +64,43 @@ func Join(ctx context.Context, body *topo.Body, p pipejoin.Payload, prism, pipe 
 			tool.discs[c] = append(tool.discs[c], discs[end])
 		}
 	}
-	return sew(ctx, body, p.Prism, prism, prismMesh, []attached{tool}, false, true)
+	return sew(ctx, body, p.Prism, prism, prismCaps(prism), prismMesh, []attached{tool}, true)
 }
 
-// attached is a part that shares discs with the prism's low and high cap.
+// attached is a part that shares discs with the low and high flat face of the body it is sewn to.
 type attached struct {
 	body  *topo.Body
 	mesh  *topo.Mesh
 	discs [2][]*topo.Face
+	// turned says that the part is taken out of the body, so that its triangles face the other way.
+	turned bool
 }
 
-// sew puts the meshes of a prism and its attached parts together without their shared discs. turned says that the parts
-// are taken out of the prism, so that their triangles face the other way.
+// attach is a hole beside its mesh.
+func attach(h revolveinset.Hole, mesh *topo.Mesh) attached {
+	tool := attached{body: h.Body, mesh: mesh, turned: true}
+	for c, disc := range h.Discs {
+		if disc != nil {
+			tool.discs[c] = []*topo.Face{disc}
+		}
+	}
+	return tool
+}
+
+// sew puts the meshes of base and its attached parts together without their shared discs. cover are base's low and high
+// flat face, which lie in the caps of the prism record.
 //
-// body has the prism's faces in place, with an opened cap's successor in the cap's, and each part's faces after them
+// body has base's faces in place, with an opened cover's successor in the cover's, and each part's faces after them
 // without its discs.
-func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, prism *topo.Body, pm *topo.Mesh,
-	tools []attached, turned, proofs bool) (*topo.Mesh, error) {
+func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base *topo.Body, cover [2]*topo.Face, pm *topo.Mesh,
+	tools []attached, proofs bool) (*topo.Mesh, error) {
 	parts := make([]movedPart, 1, len(tools)+1)
 	parts[0].mesh = pm
 	for _, tool := range tools {
 		parts = append(parts, movedPart{mesh: tool.mesh})
 	}
-	roles := topobuild.FacesByRole(prism)
-	cover := [2]*topo.Face{roles[provenance.RoleCapStart], roles[provenance.RoleCapEnd]}
 	drop := make(map[*topo.Face]bool)
-	faces, of := topobuild.Faces(body), topobuild.Faces(prism)
+	faces, of := topobuild.Faces(body), topobuild.Faces(base)
 	for _, tool := range tools {
 		for c, discs := range tool.discs {
 			for _, disc := range discs {
@@ -150,7 +162,7 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, prism
 			if drop[face] {
 				continue
 			}
-			if i > 0 && turned {
+			if i > 0 && tools[i-1].turned {
 				tri[1], tri[2] = tri[2], tri[1]
 			}
 			topobuild.AddTriangle(mesh, [3]int{tri[0] + shift[i], tri[1] + shift[i], tri[2] + shift[i]}, image[face])
@@ -186,7 +198,7 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, prism
 		}
 		topobuild.SetFaceBound(mesh, image[face], bound)
 	}
-	// A cap no part opens is the prism's own, and it is flat too.
+	// A cover no part opens is base's own, and it is flat too.
 	open := 0
 	if !drop[cover[0]] {
 		open = 1

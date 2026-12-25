@@ -103,12 +103,32 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 		p.built[i] = h.Body
 		holes[i] = h.copied(env.Alloc)
 	}
-	faces, sewn := topobuild.FacesByRole(body), make(map[*topo.Edge]struct{})
+	faces := topobuild.FacesByRole(body)
+	covers := [2]*topo.Face{faces[caps[0]], faces[caps[1]]}
+	sewn, err := openCaps(env, body, &covers, holes)
+	if err != nil {
+		return nil, err
+	}
+	faces[caps[0]], faces[caps[1]] = covers[0], covers[1]
+	for role, face := range faces {
+		names := p.Names[role]
+		face.Origins, face.Upstream = slices.Clone(names.Origins), slices.Clone(names.Upstream)
+	}
+	if err := sew(ctx, body, holes, sewn); err != nil {
+		return nil, err
+	}
+	body.Payload = p
+	return body, nil
+}
+
+// openCaps takes the holes' discs out of the flat faces covers of body, whose one shell holds them. An opened face is
+// replaced, in body and in covers, by a new one with the discs' rims as holes. It returns the edges of those rims.
+func openCaps(env topo.Env, body *topo.Body, covers *[2]*topo.Face, holes []Hole) (map[*topo.Edge]struct{}, error) {
+	sewn := make(map[*topo.Edge]struct{})
 	shell := body.Lumps[0].Shells[0]
-	for c, role := range caps {
-		old := faces[role]
+	for c, old := range covers {
 		if old == nil {
-			return nil, fmt.Errorf("%w: a prism with turned holes has no such cap", decaderr.ErrUnsupported)
+			return nil, fmt.Errorf("%w: a body with holes has no such cap", decaderr.ErrUnsupported)
 		}
 		if !slices.ContainsFunc(holes, func(h Hole) bool { return h.Discs[c] != nil }) {
 			continue
@@ -126,13 +146,15 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 		}
 		cover := topobuild.OpenFace(env.Alloc, body, old, discs, true)
 		shell.Faces[slices.Index(shell.Faces, old)] = cover
-		faces[role] = cover
+		covers[c] = cover
 	}
-	for role, face := range faces {
-		names := p.Names[role]
-		face.Origins, face.Upstream = slices.Clone(names.Origins), slices.Clone(names.Upstream)
-	}
-	// Seen from the prism, each wall of a hole faces the other way and each edge between two of them bends the other way.
+	return sewn, nil
+}
+
+// sew adds the holes' other faces to body, whose caps openCaps has opened, and takes the holes out of its measurements.
+func sew(ctx context.Context, body *topo.Body, holes []Hole, sewn map[*topo.Edge]struct{}) error {
+	shell := body.Lumps[0].Shells[0]
+	// Seen from the body, each wall of a hole faces the other way and each edge between two of them bends the other way.
 	for _, h := range holes {
 		for _, edge := range topobuild.Edges(h.Body) {
 			if _, seam := sewn[edge]; !seam {
@@ -152,20 +174,16 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 		}
 	}
 	if err := compositesweep.AuditBoundary(ctx, body, sewn); err != nil {
-		return nil, err
+		return err
 	}
 	for _, edge := range topobuild.Edges(body) {
 		if len(edge.Faces) != 2 {
-			return nil, fmt.Errorf("%w: the boundary of a prism with turned holes is not closed", decaderr.ErrUnsupported)
+			return fmt.Errorf("%w: the boundary of a body with holes is not closed", decaderr.ErrUnsupported)
 		}
 	}
 	parts := make([]*topo.Body, len(holes))
 	for i, h := range holes {
 		parts[i] = h.Body
 	}
-	if err := revolvebore.Subtract(body, parts...); err != nil {
-		return nil, err
-	}
-	body.Payload = p
-	return body, nil
+	return revolvebore.Subtract(body, parts...)
 }
