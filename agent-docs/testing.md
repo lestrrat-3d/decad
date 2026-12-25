@@ -90,6 +90,8 @@ commit the result.
 - The `CI gate` job in `ci.yml` is the one required status check on `main`.
   It needs every other job and fails when any failed or was cancelled. A new
   job joins its `needs` list; shard names need no rules change.
+- `ci.yml` runs no Windows or macOS tests. `nightly-platforms.yml` runs the whole suite on both at 18:00 UTC, and by hand
+  through `workflow_dispatch`.
 - Measure PR completion from workflow creation through its last required check.
   Job execution budgets exclude runner queue and artifact-build time. A passing
   budget does not establish the five-minute PR target.
