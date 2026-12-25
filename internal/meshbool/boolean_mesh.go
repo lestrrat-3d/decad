@@ -347,6 +347,7 @@ type Stats struct {
 	// (agent-docs/coplanar-contact-design.md §5).
 	Coplanar *ContactKeys
 	// Crossings holds each pair of source ids, the first operand's first, whose facets a cut runs between.
+	// It is nil for an operand that carries no source ids.
 	Crossings map[[2]int]struct{}
 }
 

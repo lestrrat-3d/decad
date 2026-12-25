@@ -551,9 +551,13 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	}
 
 	res := pairCutsResult{CutsA: cutsA, CutsB: cutsB, BlockedA: blockedA, BlockedB: blockedB, Rims: rims,
-		MaxRim: maxRim, MinSin: minSin, DeepTerm: deepTerm, Contacts: contactSites, Crossings: map[[2]int]struct{}{}}
-	for _, s := range segments {
-		res.Crossings[[2]int{ma.Src[s.facet[0]], mb.Src[s.facet[1]]}] = struct{}{}
+		MaxRim: maxRim, MinSin: minSin, DeepTerm: deepTerm, Contacts: contactSites}
+	// A mesh built with no source ids has no source pair to name, and its cuts need none.
+	if len(ma.Src) == len(ma.Tris) && len(mb.Src) == len(mb.Tris) {
+		res.Crossings = make(map[[2]int]struct{})
+		for _, s := range segments {
+			res.Crossings[[2]int{ma.Src[s.facet[0]], mb.Src[s.facet[1]]}] = struct{}{}
+		}
 	}
 	if len(cp.coplanarA) > 0 {
 		res.CoplanarA, res.CoplanarB = cp.coplanarA, cp.coplanarB
