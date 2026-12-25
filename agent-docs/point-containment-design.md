@@ -104,9 +104,10 @@ chain is checked exactly.
 
 The callers of a point location ask many points of one mesh, such as a
 lattice's. Its chains therefore look for their way through the prepared mesh's
-distance index with at most `maxPreparedEscapeScans` floating-point distances.
-Only a chain that arrives is measured exactly, and every radius and overlap of
-it is then checked as above. They step straight away from the nearest triangle,
+distance index with at most `maxPreparedEscapeScans` floating-point distances,
+after one lookup at the point that finds the directions to try. Only a chain
+that arrives is measured exactly, and every radius and overlap of it is then
+checked as above. Those exact distances are not part of the limit. They step straight away from the nearest triangle,
 along its edges, and along the axes of the body's own placement in place of the
 world's, so a turned body is left the way the straight one is. The likeliest
 directions come first (`escapeWalk.ordered`): one that leaves the box within two

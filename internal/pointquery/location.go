@@ -60,8 +60,10 @@ func LocatePrepared(ctx context.Context, p r3.Vec, prepared *PreparedMesh,
 	return locate(ctx, p, prepared.verts, prepared.tris, boundaryBound, symDiffBound, nil, prepared, nil)
 }
 
-// LocatePreparedByPath is LocatePrepared, and where the ball proof cannot decide a point the mesh puts outside it
-// also tries a free path (escape.go) through the prepared distance index, at most maxPreparedEscapeScans distances.
+// LocatePreparedByPath is LocatePrepared, and where the ball proof cannot decide a point it also looks for a free path
+// (escape.go) through the prepared distance index. One lookup at the point finds the directions to try, and the search
+// takes at most maxPreparedEscapeScans steps, each one floating-point lookup. A path that arrives is then measured
+// exactly, ball by ball, which comes on top of both.
 // axes are unit directions the path tries both ways, those of the body's own placement; they only steer it.
 func LocatePreparedByPath(ctx context.Context, p r3.Vec, prepared *PreparedMesh,
 	boundaryBound, symDiffBound float64, axes [3]r3.Vec) (Location, error) {
