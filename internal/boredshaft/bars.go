@@ -143,6 +143,24 @@ func BuildBars(ctx context.Context, env topo.Env, p Bars) (*topo.Body, error) {
 	return body, topobuild.ValidateAnalyticMeasurements(body)
 }
 
+// Far reports whether f, one of the two pieces of a bar's wall, lies at the far
+// mouth (cutshape.Sided). Every point of such a piece lies on its mouth's side of
+// the plane past reads, so the mean of its edges' ends does too.
+func (p Bars) Far(f *topo.Face) bool {
+	var mean r3.Vec
+	ends := 0.0
+	for _, loop := range f.Loops {
+		for _, c := range loop.CoEdges {
+			mean = mean.Add(c.Edge.Start.Position)
+			ends++
+		}
+	}
+	cu, cv, _, _ := circle(p.Shaft)
+	shaft := axesOf(p.Shaft, cu, cv)
+	x := surfacegeom.CylinderCrossing3{Shaft: surfacegeom.Cylinder{Origin: shaft.Origin, Axis: shaft.Z}, Bore: p.Tools[0].Surface}
+	return past(x, mean.Scale(1/max(ends, 1)))
+}
+
 // beforeFoot is the share of the bar's length that lies before cut's Foot, a
 // point of the bar's axis, and what reading a point of the bar through the
 // shaft's frame is charged on top of scale.

@@ -8,14 +8,33 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
-// Pair maps the faces of one shape of a body to those of the other. Both shapes have one face for each list of origins.
-// Where they do not, ok is false.
+// Sided is the record of a body that may hold two faces of one list of origins: two pieces of one operand's face. Far
+// reports which of the two f is, for a face of either shape of the body, from where it lies.
+type Sided interface {
+	Far(f *topo.Face) bool
+}
+
+// Pair maps the faces of one shape of a body to those of the other. Both shapes have one face for each list of origins,
+// or two that the record of one shape tells apart (Sided). Where they do not, ok is false.
 func Pair(from, to *topo.Body) (faces map[*topo.Face]*topo.Face, ok bool) {
 	fs, ts := topobuild.Faces(from), topobuild.Faces(to)
 	left := topobuild.NewFacesByOrigins(ts)
+	sided, _ := from.Payload.(Sided)
+	if sided == nil {
+		sided, _ = to.Payload.(Sided)
+	}
 	faces = make(map[*topo.Face]*topo.Face, len(fs))
+	var like []*topo.Face
 	for _, f := range fs {
-		t := left.Take(f.Origins)
+		if t := left.Take(f.Origins); t != nil {
+			faces[f] = t
+		} else if like = append(like, f); sided == nil {
+			return faces, false
+		}
+	}
+	for _, f := range like {
+		far := sided.Far(f)
+		t := left.TakeWhere(f.Origins, func(t *topo.Face) bool { return sided.Far(t) == far })
 		if t == nil {
 			return faces, false
 		}

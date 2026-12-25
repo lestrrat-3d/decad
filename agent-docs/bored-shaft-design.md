@@ -131,5 +131,7 @@ wall area, the bore's wall area and the first moment that `Measure` encloses:
 - Every face of the common part is made of straight lines that end on the mouths, so its box is the box of the two mouths. Each
   side is a largest value of a linear function over eight arcs, enclosed by halving cells until both ends of the enclosure are
   close, or until a fixed number of cells is read. The cells still open then count at their upper ends, which widens the bound.
+- The two pieces of one wall have the same origins. `cutshape.Pair` matches the exact faces to the mesh's faces by origins,
+  and asks the record (`cutshape.Sided`) for the side of the shaft where two faces share them.
 - `Document.IntersectionVolume` builds the same common part as `Intersect` and returns its volume, so the two agree and fall
   back together.
