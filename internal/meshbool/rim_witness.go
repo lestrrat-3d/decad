@@ -158,7 +158,7 @@ func witnessPart(pair [2]*cornerMesh, s [2]r3.Vec, around, step, size float64) f
 					return math.Inf(1)
 				}
 				other.reach = max(other.reach, need)
-				if witnessBlocked(other, q.at, need, g) {
+				if witnessStillBlocked(other, q.at, need, g) {
 					continue
 				}
 			}
@@ -280,4 +280,12 @@ func witnessClear(m *cornerMesh, q r3.Vec, need float64, quick bool) (int, bool)
 func witnessBlocked(m *cornerMesh, q r3.Vec, need float64, g int) bool {
 	by := proofbound.AbsSumUpper(need, m.bm.FacetBound[g])
 	return !(PointTriDistance(q, TriCorners(m.bm, g)) > by*(1+0x1p-20))
+}
+
+// witnessStillBlocked reports that facet g, which another point met, denies q as well. The search near q would list g
+// then: its box reaches farther than need past the facet's bound. witnessBlocked alone says so of a facet a little
+// farther away too, one the search may leave out.
+func witnessStillBlocked(m *cornerMesh, q r3.Vec, need float64, g int) bool {
+	by := proofbound.AbsSumUpper(need, m.bm.FacetBound[g])
+	return PointTriDistance(q, TriCorners(m.bm, g)) < by*(1-0x1p-20)
 }

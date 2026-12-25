@@ -1176,9 +1176,8 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 				if noFilm(pair, x.planes, y.planes) {
 					continue
 				}
-				move, steps := shortestMoveSteps(x.moves, y.moves, most)
-				// The search reads both lists again at each step, and only then is it known how many it took.
-				if pair[0].spend(steps * (len(x.moves) + len(y.moves))); pair[0].err != nil {
+				move := shortestMoveWithin(x.moves, y.moves, most, pair[0].pay)
+				if pair[0].err != nil {
 					return math.Inf(1)
 				}
 				if far = max(far, move); far > most {
@@ -1191,6 +1190,12 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 		}
 	}
 	return proofbound.AbsSumUpper(bound, cornerSlack*(largestCoordinate(s[0])+largestCoordinate(s[1])))
+}
+
+// pay is spend for a search that stops where it says no.
+func (m *cornerMesh) pay(n int) bool {
+	m.spend(n)
+	return m.err == nil
 }
 
 type segOption struct {
@@ -1345,7 +1350,7 @@ func (m *cornerMesh) segPlanes(side *segSide, s [2]r3.Vec, reach float64, withou
 	for k, f := range side.planes {
 		asks[k] = surfaceMove{f.normal, 1}
 	}
-	out, _, ok := moveDirection(asks, asks, math.Inf(1))
+	out, ok := moveDirection(asks, asks, math.Inf(1), m.pay)
 	if !ok {
 		return
 	}
