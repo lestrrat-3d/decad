@@ -3,6 +3,7 @@ package facetedrecord
 import (
 	"context"
 	"fmt"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
@@ -12,7 +13,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
-	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -38,13 +38,25 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 		len(fp.Verts) == 0 || len(fp.VertexBound) != len(fp.Verts) {
 		return Payload{}, fmt.Errorf("%w: this body has no certified similarity source", decaderr.ErrUnsupported)
 	}
-	if booleanSource && !CertifiedFacetedSimilaritySource(fp, len(topobuild.Faces(body))) {
-		return Payload{}, fmt.Errorf("%w: the Boolean similarity source has no complete proof", decaderr.ErrUnsupported)
+	budget := proofbound.NewWorkBudget(ctx)
+	if booleanSource || facetedSource {
+		faces, err := faceCount(budget, body)
+		if err != nil {
+			return Payload{}, err
+		}
+		complete, err := CertifiedFacetedSimilaritySource(budget, fp, faces)
+		if err != nil {
+			return Payload{}, err
+		}
+		if !complete {
+			kind := "Boolean"
+			if facetedSource {
+				kind = "faceted"
+			}
+			return Payload{}, fmt.Errorf("%w: the %s similarity source has no complete proof", decaderr.ErrUnsupported, kind)
+		}
 	}
 	if facetedSource {
-		if !CertifiedFacetedSimilaritySource(fp, len(topobuild.Faces(body))) {
-			return Payload{}, fmt.Errorf("%w: the faceted similarity source has no complete proof", decaderr.ErrUnsupported)
-		}
 		verts, tris, audited := fp.Verts, fp.Tris, fp.ContactAudited
 		fp.HeldChecks = withHeldCheck(fp.HeldChecks, topo.NewHeldCheck(func(ctx context.Context) error {
 			if err := massmoment.AuditMesh(ctx, verts, tris, audited); err != nil {
@@ -56,7 +68,6 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	if fp.PointSimilarity != nil && fp.PointSimilarity.Slice != fp.PointPlane {
 		return Payload{}, fmt.Errorf("%w: the slab similarity source does not match its Split source", decaderr.ErrUnsupported)
 	}
-	budget := proofbound.NewWorkBudget(ctx)
 	mesh, err := facetproof.ScaleMesh(ctx, budget, fp.Verts, fp.Tris, fp.VertexBound,
 		fp.VolSymDiff, fp.AreaSlack, anchor, s)
 	if err != nil {
@@ -66,19 +77,33 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.SmoothRectSection = nil
 	next.SmoothHomotheticSection = nil
 	rebuilt := false
-	next.Src, rebuilt, err = mesh.Rebuild(ctx, next.Src)
+	next.Src, rebuilt, err = mesh.RebuildWithin(ctx, budget, next.Src)
 	if err != nil {
 		return Payload{}, err
 	}
 	next.Verts, next.Tris = mesh.Verts, mesh.Tris
 	next.VertexBound, next.MeshBound = mesh.VertexBound, mesh.MeshBound
 	next.VolSymDiff, next.AreaSlack = mesh.VolSymDiff, mesh.AreaSlack
+	cube := new(big.Rat).SetFloat64(s)
+	cube.Mul(cube, cube).Mul(cube, new(big.Rat).SetFloat64(s))
+	next.Located, err = fp.LocatedVolume().Image(budget, next.Verts, next.Tris, next.VolSymDiff,
+		func(p r3.Vec) r3.Vec { return anchor.Add(p.Sub(anchor).Scale(s)) },
+		// p−anchor is at most |p|+|anchor|, so both join the scaled terms.
+		func(b topo.Box) float64 { return topo.MapMiss(b, anchor.Scale(max(1, s)), max(1, s)) },
+		proofbound.RatFloatUp(cube), new(big.Rat).Mul(cube, new(big.Rat).SetFloat64(fp.VolSymDiff)))
+	if err != nil {
+		return Payload{}, err
+	}
 	next.HeldChecks = withHeldCheck(fp.HeldChecks, mesh.Held)
 	// Scaling the old diameter does not include the held vertices' new
 	// rounding, and the held box says nothing about true boundary the mesh
 	// misses. The centroid's yardstick must cover both the true body and this
 	// rounded held body; mesh.Round covers the rounding at both ends of a pair.
-	next.DPair = max(SourceDiameterUpper(next.Verts, next.MeshBound), proofbound.AbsSumUpper(
+	diameter, err := sourceDiameterUpper(next.Verts, next.MeshBound, budget.Step)
+	if err != nil {
+		return Payload{}, err
+	}
+	next.DPair = max(diameter, proofbound.AbsSumUpper(
 		proofbound.ProductUpper(fp.DPair, s), proofbound.ProductUpper(2, mesh.Round)))
 	next.BindWide(fp.WideBound().Placed(s, mesh.Round))
 	var slabs []meshbool.FacetSlab
@@ -118,8 +143,12 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.PointSection, next.PointCone = nil, nil
 	next.ExactSourceVerts, next.ExactSourceTris = nil, nil
 	next.LowerSupport = nil
-	next.Groups = append([]Group(nil), fp.Groups...)
+	next.Groups = make([]Group, len(fp.Groups))
 	for i := range next.Groups {
+		if err := budget.Step(); err != nil {
+			return Payload{}, err
+		}
+		next.Groups[i] = fp.Groups[i]
 		group := &next.Groups[i]
 		group.FilletCarrier = nil
 		group.TrueCylinder = nil
@@ -127,9 +156,6 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 		// A similarity scales the true patch while the record states the unscaled circle and plane
 		// (agent-docs/faceted-source-retention-design.md §3.6).
 		group.PlaneRim = nil
-		if err := budget.Step(); err != nil {
-			return Payload{}, err
-		}
 		if group.HasCentroid {
 			centroid, centroidErr := SimilarCapCentroid(group.Centroid, anchor, s)
 			group.Centroid, err = centroid, centroidErr
@@ -208,4 +234,22 @@ func CarryPointPlaneScale(source Payload, scaled *Payload, anchor r3.Vec, factor
 	record.Steps = append(record.Steps, PointPlaneSimilarityStep{Anchor: anchor, Factor: factor,
 		MeshBound: scaled.MeshBound, CapDisplacement: scaled.PointPlaneCapDisplacement})
 	scaled.PointSimilarity = &record
+}
+
+// faceCount counts body's faces. Each lump and shell read charges budget one
+// step.
+func faceCount(budget *proofbound.WorkBudget, body *topo.Body) (int, error) {
+	n := 0
+	for _, lump := range body.Lumps {
+		if err := budget.Step(); err != nil {
+			return 0, err
+		}
+		for _, shell := range lump.Shells {
+			if err := budget.Step(); err != nil {
+				return 0, err
+			}
+			n += len(shell.Faces)
+		}
+	}
+	return n, nil
 }

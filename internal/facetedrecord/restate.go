@@ -46,6 +46,7 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 		AreaSlack:  fp.AreaSlack,
 		VolSymDiff: fp.VolSymDiff,
 		SymDiffOK:  true,
+		Located:    fp.LocatedVolume(),
 		Source:     src,
 	}
 	// The payload's own per-vertex record is restated unchanged, and each
@@ -87,6 +88,7 @@ func restateSurface(ctx context.Context, body *topo.Body, fp Payload, sigma []fl
 		AreaSlack:  fp.AreaSlack,
 		VolSymDiff: fp.VolSymDiff,
 		SymDiffOK:  true,
+		Located:    fp.LocatedVolume(),
 		Source:     src,
 	}
 	for t := range m.Triangles {

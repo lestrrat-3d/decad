@@ -37,7 +37,10 @@ Internal packages:
 - `boolupstream/`: Attributes an analytic Boolean result's planar faces to the one operand face exact plane identity proves each lies inside
 - `capplane/`: Reads a `CapRecord` plane
 - `facemerge/`: Relabels a mesh Boolean result's source groups so adjacent exactly coplanar same-facing faces of the two operands become one face
+- `facetedrecord/`: Faceted payloads
+- `facetproof/`: Faceted shell audits
 - `flushface/`: Decides whether two coplanar held outlines keep their arrangement under their vertex bounds
+- `heldmass/`: Volume and centroid of a Boolean
 - `occupancyleaf/`: Reads a Boolean operand payload
 - `unionmany/`: Orders certified many-operand Union routes
 
@@ -212,9 +215,7 @@ Internal packages:
 - `crossbore/`: Recognizes the perpendicular cylinder Cut
 - `cuptess/`: Builds a cup payload's chorded mesh node
 - `extent/`: Unit bounds
-- `facetedrecord/`: Faceted payloads
 - `facetgroup/`: Faces and edges of a faceted body from per-triangle groups
-- `facetproof/`: Faceted shell audits
 - `gatewitness/`: Selects payload witness prisms and their displacement for Verify's fallback diameter
 - `massdispatch/`: Mass properties and mesh ladder
 - `measurement/`: Bounded reading carriers and volumes

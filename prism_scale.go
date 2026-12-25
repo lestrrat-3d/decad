@@ -6,13 +6,10 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/lestrrat-3d/decad/internal/facetproof"
-	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
-	"github.com/lestrrat-3d/decad/internal/surfacegeom"
-	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -89,33 +86,32 @@ func certifiedScaleSource(ctx context.Context, b *Body, chord float64) (facetedP
 	if !mesh.n.BoundaryOK || !mesh.n.SymDiffOK || len(mesh.n.Vertices) == 0 || len(mesh.n.Triangles) == 0 {
 		return facetedPayload{}, fmt.Errorf("%w: the source mesh has no complete similarity proof", ErrUnsupported)
 	}
-	vertexBound, err := topobuild.VertexBounds(&mesh.n)
+	budget := proofbound.NewWorkBudget(ctx)
+	vertexBound, err := topobuild.VertexBoundsWithin(budget, &mesh.n)
 	if err != nil {
 		return facetedPayload{}, err
 	}
-	faces := b.operand().Faces()
-	groups := make([]facetGroup, len(faces))
-	faceID := make(map[*topo.Face]int, len(faces))
-	for i, face := range faces {
-		if err := ctx.Err(); err != nil {
+	groups, faceID, err := facetedrecord.ScaleSourceGroups(budget, bodyNode(b))
+	if err != nil {
+		return facetedPayload{}, err
+	}
+	source, meshBound := make([]int, len(mesh.n.Triangles)), 0.0
+	for t, tri := range mesh.n.Triangles {
+		if err := budget.Step(); err != nil {
 			return facetedPayload{}, err
 		}
-		switch surface := face.n.Surface.(type) {
-		case surfacegeom.Plane:
-			groups[i] = facetGroup{Origins: face.originRefs(), Upstream: face.upstreamRefs(), Surface: surface, Planar: true}
-		default:
-			// The source mesh supplies every curved-face displacement. The
-			// image keeps origins and publishes Faceted without a normal tag.
-			groups[i] = facetGroup{Origins: face.originRefs(), Upstream: face.upstreamRefs()}
+		id, ok := faceID[mesh.n.Source[t]]
+		if !ok {
+			return facetedPayload{}, fmt.Errorf("%w: a facet's source is not a face of the body", ErrBooleanFailed)
 		}
-		faceID[faceNode(face)] = i
-	}
-	source, err := meshbool.SourceIDs(ctx, mesh.n.Source, faceID)
-	if err != nil {
-		return facetedPayload{}, err
+		source[t] = id
+		meshBound = max(meshBound, vertexBound[tri[0]], vertexBound[tri[1]], vertexBound[tri[2]])
 	}
 	lo, hi := mesh.n.Vertices[0], mesh.n.Vertices[0]
 	for _, vertex := range mesh.n.Vertices[1:] {
+		if err := budget.Step(); err != nil {
+			return facetedPayload{}, err
+		}
 		lo = r3.NewVec(math.Min(lo.X, vertex.X), math.Min(lo.Y, vertex.Y), math.Min(lo.Z, vertex.Z))
 		hi = r3.NewVec(math.Max(hi.X, vertex.X), math.Max(hi.Y, vertex.Y), math.Max(hi.Z, vertex.Z))
 	}
@@ -135,8 +131,9 @@ func certifiedScaleSource(ctx context.Context, b *Body, chord float64) (facetedP
 		Tris:             mesh.n.Triangles,
 		Src:              source,
 		Groups:           groups,
-		MeshBound:        facetproof.FacetBoundMax(mesh.n.Triangles, vertexBound),
+		MeshBound:        meshBound,
 		VolSymDiff:       mesh.n.VolSymDiff,
+		Located:          mesh.n.Located,
 		AreaSlack:        mesh.n.AreaSlack,
 		DPair:            diameter,
 		Xform:            r3.Identity(),

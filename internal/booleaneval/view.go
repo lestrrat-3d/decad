@@ -92,6 +92,7 @@ func View(ctx context.Context, a *topo.Body, meshes OperandMesher) (facetedrecor
 		Xform:       r3.Identity(),
 	}
 	payload.BindWide(a.Wide)
+	payload.Located = m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff).Moved(payload.Verts, payload.Tris, sym, 0)
 	audit, err := facetproof.AuditFacetedMesh(ctx, payload.Verts, payload.Tris)
 	if err != nil {
 		return facetedrecord.Payload{}, nil, err

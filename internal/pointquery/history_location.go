@@ -10,15 +10,15 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// LocateBoolean classifies the world point p against the set a mesh Boolean
-// result denotes, by combining its operands' answers through the operation
+// LocateBoolean classifies the world point p against the set a Boolean
+// result denotes, by its own record where that decides, else by combining its operands' answers through the operation
 // history src records (agent-docs/point-containment-design.md §8). Only a
-// body boolchain.Expandable accepts is combined; an operand is read through
+// body boolchain.RecordedOperands accepts is combined; an operand is read through
 // LocateRecord or, when it is itself such a result, through its own operands.
 // Every other operand reads Undecided. decided is false when the combination
 // leaves the point open; the caller then classifies against the verified
 // mesh (§2). p must be finite and n and src must not be nil.
-func LocateBoolean(ctx context.Context, p r3.Vec, n *topo.Body, src boolchain.Source) (Location, bool, error) {
+func LocateBoolean(ctx context.Context, p r3.Vec, n *topo.Body, src boolchain.RecordedSource) (Location, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return Undecided, false, err
 	}
@@ -34,7 +34,7 @@ func LocateBoolean(ctx context.Context, p r3.Vec, n *topo.Body, src boolchain.So
 type historyWalk struct {
 	budget *proofbound.WorkBudget
 	p      r3.Vec
-	src    boolchain.Source
+	src    boolchain.RecordedSource
 }
 
 // locate classifies the walk's point against n: an analytic record through
@@ -48,9 +48,9 @@ func (w historyWalk) locate(ctx context.Context, n *topo.Body) (Location, error)
 	if err != nil || decided {
 		return result, err
 	}
-	kind, inputs, ok := boolchain.Expandable(w.src, n)
-	if !ok {
-		return Undecided, nil
+	kind, inputs, ok, err := boolchain.RecordedOperands(w.budget, w.src, n)
+	if err != nil || !ok {
+		return Undecided, err
 	}
 	switch kind {
 	case meshbool.OpUnion:

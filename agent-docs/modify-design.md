@@ -11454,6 +11454,25 @@ zero.
 The `Verify` and `VerifyAll` results come from the faceted audit of the rebuilt
 body, not from these terms.
 
+**Mass from the source.** A blend changes the source only in a region `K`
+around each blended edge. `retainedblend.heldRoute` reads the volume and centroid
+from the source's own: the source's volume plus what the held volume changed by.
+
+- **Bound.** It adds the source's own volume bound, what the rewrites added to
+  `VolSymDiff`, and the source's volume error inside the boxes of all `K`
+  (tessellation §2.1). A source that states no cells charges its whole error.
+- **Box.** The box of `K` holds every vertex only one of the two meshes has and
+  every vertex of the blend's own facets, grown by both mesh bounds.
+- **Plane faces.** A re-triangulated plane face moves its slab error outside `K`.
+  No cell ever holds slab error; it is in `Rest`, which every reading counts.
+- **Once per call.** Several blends of one call are read together at the end, so
+  a later one does not charge the earlier ones again.
+- **View.** A blend on a restated body starts from the volume and centroid that
+  body states. A step that only changes tags keeps its source's readings.
+
+The reading replaces the mesh's by the rule of `heldmass.Tighter`
+(`agent-docs/evaluator-design.md` §9).
+
 ### 7. Receiver and dispatch
 
 This section extends reach RX6's receiver row and narrows SX9.

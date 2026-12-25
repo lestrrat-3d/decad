@@ -19,11 +19,15 @@ import (
 // WallSlack and CapSlack keep the two area charges separate so a sheet can
 // omit the cap charge. SegmentArea is also read by the volume proof.
 // PerimeterUpper bounds the analytic loop length used in a section
-// displacement's area charge.
+// displacement's area charge. SliverOf[j] is the part of SegmentArea between
+// sample j's outgoing chord and its circular arc, and zero for a straight chord.
+// It is nil where the parts are not told apart: for a free-form walk and for a
+// loop another caller made.
 type ChordSamples[F any] struct {
 	Samples        []sectionrecord.Point2
 	FaceOf         []F
 	SagOf          []float64
+	SliverOf       []float64
 	BoundOf        []proofbound.WalkEndBound
 	MaxSag         float64
 	WallSlack      float64
@@ -77,7 +81,8 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 	countFloor func(survey2d.SideWalk) int, freeformTarget float64, observe Emission[F]) (ChordSamples[F], error) {
 	var samples []sectionrecord.Point2
 	var faceOf []F
-	var sagOf []float64
+	var sagOf, sliverOf []float64
+	split := true
 	var boundOf []proofbound.WalkEndBound
 	var maxSag, wallSlack, capSlack, segmentArea float64
 	for i, w := range walks {
@@ -98,8 +103,10 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 			samples = append(samples, sectionrecord.Point2{U: w.StartU, V: w.StartV})
 			faceOf = append(faceOf, face)
 			sagOf = append(sagOf, 0)
+			sliverOf = append(sliverOf, 0)
 			boundOf = append(boundOf, start)
 		case survey2d.WalkFreeform:
+			split = false
 			target := chord
 			if freeformTarget > 0 {
 				if freeformTarget > chord {
@@ -144,9 +151,11 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 				}
 			}
 			maxSag = math.Max(maxSag, sag)
-			wallSlack = proofbound.AbsSumUpper(wallSlack, proofbound.ProductUpper(WalkWallSlack(w.SegmentWalk, n, height), 1+1e-9))
-			capSlack = proofbound.AbsSumUpper(capSlack, proofbound.ProductUpper(WalkSegmentArea(w.SegmentWalk, n), 1+1e-9))
-			segmentArea = proofbound.AbsSumUpper(segmentArea, WalkSegmentArea(w.SegmentWalk, n))
+			wallSlack = proofbound.AbsSumUpper(wallSlack, WalkWallSlack(w.SegmentWalk, n, height))
+			walkArea := WalkSegmentArea(w.SegmentWalk, n)
+			capSlack = proofbound.AbsSumUpper(capSlack, walkArea)
+			segmentArea = proofbound.AbsSumUpper(segmentArea, walkArea)
+			sliver := proofbound.DivUpper(walkArea, float64(n))
 			// Circular walks are not coalesced. Their stations name exact
 			// fractions of the recorded segment's parameter window.
 			seg := segments[w.Segs[0]]
@@ -163,6 +172,7 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 				samples = append(samples, p)
 				faceOf = append(faceOf, face)
 				sagOf = append(sagOf, sag)
+				sliverOf = append(sliverOf, sliver)
 				boundOf = append(boundOf, bound)
 			}
 		default:
@@ -173,8 +183,12 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 			observe(i, first, prev.Segs[len(prev.Segs)-1], w, start, ChordSamples[F]{Samples: samples[first:], FaceOf: faceOf[first:], SagOf: sagOf[first:], BoundOf: boundOf[first:]})
 		}
 	}
+	if !split {
+		sliverOf = nil
+	}
 	return ChordSamples[F]{
 		Samples:     samples,
+		SliverOf:    sliverOf,
 		FaceOf:      faceOf,
 		SagOf:       sagOf,
 		BoundOf:     boundOf,

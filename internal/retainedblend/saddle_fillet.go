@@ -105,12 +105,14 @@ func SaddleFillet(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrec
 		keys[i] = s.key
 	}
 	cur, curFP := b, fp
+	held := &heldRoute{source: b}
 	for i, key := range keys {
 		s, err := findSaddle(cur, curFP, key)
 		if err != nil {
 			return nil, true, err
 		}
 		next, err := filletSaddle(ctx, env, curFP, s, rho, i, faceIndexOf(cur))
+		next, err = held.step(ctx, cur, next, err)
 		if err != nil {
 			return nil, true, err
 		}
@@ -120,7 +122,8 @@ func SaddleFillet(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrec
 			return nil, true, fmt.Errorf("%w: the blended body lost its payload", decaderr.ErrBooleanFailed)
 		}
 	}
-	return cur, true, nil
+	out, err := held.finish(ctx, cur)
+	return out, true, err
 }
 
 // findSaddle finds the saddle with key on body, which an earlier step may

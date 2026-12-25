@@ -96,5 +96,6 @@ func chargeSeat(eval *booleaneval.Evaluation, seat revolveseat.Seat, a, b *topo.
 	p.CapSides, p.CapSideLocals, p.CapSideMesh = nil, nil, occupancy.Binding{}
 	eval.VolumeBound = proofbound.AbsSumUpper(eval.VolumeBound, seat.VolumeCharge)
 	eval.VolumeRat = nil
+	eval.DropMass()
 	eval.HasSimilarity = false
 }

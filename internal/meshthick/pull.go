@@ -45,7 +45,11 @@ func Undercuts(budget *proofbound.WorkBudget, t *Tree, pull r3.Vec, clearance fl
 			dir = pull.Scale(-1)
 		}
 		origin := a.Add(b).Add(c).Scale(1.0 / 3)
-		if _, _, ok := t.nearestHit(origin, dir, i, clearance, math.Inf(1), Entering); ok {
+		_, _, hit, err := t.nearestHit(budget, origin, dir, i, clearance, math.Inf(1), Entering)
+		if err != nil {
+			return nil, err
+		}
+		if hit {
 			blocked = append(blocked, i)
 		}
 	}

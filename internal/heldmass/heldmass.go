@@ -1,0 +1,381 @@
+// Package heldmass reads the volume and centroid of a Boolean, a placement or a
+// uniform scale from the readings its source bodies already state, where that is
+// tighter than reading the result's own held mesh
+// (agent-docs/evaluator-design.md §9 "Mass from the operands").
+package heldmass
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/big"
+
+	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/facetproof"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/units"
+)
+
+// ErrDisagree reports two readings of one quantity whose intervals do not meet.
+// One of them is wrong.
+var ErrDisagree = errors.New("two readings of one body disagree")
+
+// Reading is a volume and a centroid of one body.
+type Reading struct {
+	Volume   measurement.Measurement
+	Centroid measurement.VecMeasurement
+}
+
+// Held is one closed oriented mesh.
+type Held struct {
+	Verts []r3.Vec
+	Tris  [][3]int
+}
+
+// Source is an operand whose true volume the result keeps apart from what the
+// operands share: the target of a Cut, or either operand of a Union.
+type Source struct {
+	Reading Reading
+	Held    Held
+}
+
+// Boolean reads the true result C of a Cut or a Union from its held mesh.
+//
+// The volume of C is the volume of its Sources less the volume the operands
+// share, and the held result's is the same sum over the held solids. The two
+// shared volumes differ by at most near, the operands' error inside each other.
+// So V(C) is the held result's volume plus, over the Sources, the true volume
+// less the held one, within near, the Sources' own bounds and round, the volume
+// the held result's rounding swept. First moments about any point obey the same
+// sum, with every error volume at most reach from that point.
+//
+// box holds the true and held operands and result. ok is false when no
+// finite reading follows.
+func Boolean(ctx context.Context, sources []Source, result Held, near, round float64, box topo.Box) (Reading, bool, error) {
+	if len(sources) == 0 {
+		return whole(ctx, result, near, round, box)
+	}
+	budget := proofbound.NewWorkBudget(ctx)
+	// The first Source's centroid is near the result's.
+	about, ok := ratVec(sources[0].Reading.Centroid.Value)
+	if !ok {
+		return Reading{}, false, nil
+	}
+	volume, moment, err := change(budget, sources, result)
+	if err != nil {
+		return Reading{}, false, err
+	}
+	shift(moment, volume, about)
+	slack := new(big.Rat).Add(proof.FloatRat(near), proof.FloatRat(round))
+	momentSlack := new(big.Rat).Mul(slack, farthest(about, box.Lo, box.Hi))
+	for _, s := range sources {
+		v, dv := proof.FloatRat(s.Reading.Volume.Value.Base()), proof.FloatRat(s.Reading.Volume.Bound.Base())
+		dc := proof.FloatRat(s.Reading.Centroid.Bound.Base())
+		c, ok := ratVec(s.Reading.Centroid.Value)
+		if v == nil || dv == nil || dc == nil || !ok {
+			return Reading{}, false, nil
+		}
+		volume.Add(volume, v)
+		slack.Add(slack, dv)
+		var arm [3]*big.Rat
+		for i := range arm {
+			arm[i] = new(big.Rat).Sub(c[i], about[i])
+			moment[i].Add(moment[i], new(big.Rat).Mul(v, arm[i]))
+		}
+		// The true moment is within dv·|arm| + (v + dv)·dc of v·arm.
+		momentSlack.Add(momentSlack, new(big.Rat).Mul(dv, normUpper(arm)))
+		momentSlack.Add(momentSlack, new(big.Rat).Mul(new(big.Rat).Add(v, dv), dc))
+	}
+	return read(volume, slack, moment, momentSlack, about)
+}
+
+// whole is Boolean for a result that keeps no Source: an Intersect.
+func whole(ctx context.Context, result Held, near, round float64, box topo.Box) (Reading, bool, error) {
+	volume, moment, err := integrate(proofbound.NewWorkBudget(ctx), result)
+	if err != nil || volume.Sign() <= 0 {
+		return Reading{}, false, err
+	}
+	var about [3]*big.Rat
+	for i := range about {
+		f, _ := new(big.Rat).Quo(moment[i], volume).Float64()
+		if about[i] = proof.FloatRat(f); about[i] == nil {
+			return Reading{}, false, nil
+		}
+	}
+	shift(moment, volume, about)
+	slack := new(big.Rat).Add(proof.FloatRat(near), proof.FloatRat(round))
+	return read(volume, slack, moment, new(big.Rat).Mul(slack, farthest(about, box.Lo, box.Hi)), about)
+}
+
+// facet is a triangle by its corners, the least of them first.
+type facet [3]r3.Vec
+
+func facetOf(m Held, t [3]int) facet {
+	f := facet{m.Verts[t[0]], m.Verts[t[1]], m.Verts[t[2]]}
+	less := func(a, b r3.Vec) bool {
+		return a.X < b.X || a.X == b.X && (a.Y < b.Y || a.Y == b.Y && a.Z < b.Z)
+	}
+	switch {
+	case less(f[1], f[0]) && !less(f[2], f[1]):
+		return facet{f[1], f[2], f[0]}
+	case less(f[2], f[0]):
+		return facet{f[2], f[0], f[1]}
+	}
+	return f
+}
+
+// change is result's exact volume and first moment about the origin less those
+// of every Source's mesh. Both are sums over oriented facets, so a facet that
+// result keeps from a Source cancels, and only the others are integrated. Each
+// facet read or integrated charges budget one step.
+func change(budget *proofbound.WorkBudget, sources []Source, result Held) (*big.Rat, [3]*big.Rat, error) {
+	count := make(map[facet]int, len(result.Tris))
+	for _, t := range result.Tris {
+		if err := budget.Step(); err != nil {
+			return nil, [3]*big.Rat{}, err
+		}
+		count[facetOf(result, t)]++
+	}
+	var gone, added Held
+	put := func(m *Held, f facet) {
+		n := len(m.Verts)
+		m.Verts, m.Tris = append(m.Verts, f[:]...), append(m.Tris, [3]int{n, n + 1, n + 2})
+	}
+	for _, s := range sources {
+		for _, t := range s.Held.Tris {
+			if err := budget.Step(); err != nil {
+				return nil, [3]*big.Rat{}, err
+			}
+			f := facetOf(s.Held, t)
+			if count[f] > 0 {
+				count[f]--
+			} else {
+				put(&gone, f)
+			}
+		}
+	}
+	for _, t := range result.Tris {
+		if err := budget.Step(); err != nil {
+			return nil, [3]*big.Rat{}, err
+		}
+		if f := facetOf(result, t); count[f] > 0 {
+			count[f]--
+			put(&added, f)
+		}
+	}
+	volume, moment, err := integrate(budget, added)
+	if err != nil {
+		return nil, [3]*big.Rat{}, err
+	}
+	v, m, err := integrate(budget, gone)
+	if err != nil {
+		return nil, [3]*big.Rat{}, err
+	}
+	for i := range moment {
+		moment[i].Sub(moment[i], m[i])
+	}
+	return volume.Sub(volume, v), moment, nil
+}
+
+// read rounds a volume and a first moment about a point, each with its slack,
+// to a Reading.
+func read(volume, slack *big.Rat, moment [3]*big.Rat, momentSlack *big.Rat, about [3]*big.Rat) (Reading, bool, error) {
+	floor := new(big.Rat).Sub(volume, slack)
+	if floor.Sign() <= 0 {
+		return Reading{}, false, nil
+	}
+	var arm, at [3]*big.Rat
+	for i := range arm {
+		arm[i] = new(big.Rat).Quo(moment[i], volume)
+		at[i] = new(big.Rat).Add(about[i], arm[i])
+	}
+	// |M/V − m/v| is at most (dM + |m/v|·dV) over the least V.
+	miss := new(big.Rat).Mul(normUpper(arm), slack)
+	miss.Add(miss, momentSlack).Quo(miss, floor)
+	v, _ := volume.Float64()
+	dv := proofbound.AbsSumUpper(proofbound.RatFloatUp(slack), proofbound.RatAbsDiff(volume, v))
+	c, dc, ok := roundPoint(at, proofbound.RatFloatUp(miss))
+	if !ok || proofbound.IsNonFinite(v) || proofbound.IsNonFinite(dv) {
+		return Reading{}, false, nil
+	}
+	return newReading(v, dv, c, dc), true, nil
+}
+
+// gain is the most of its present size a bound may keep when a reading replaces
+// another. Two readings of one body state values up to both bounds apart, so
+// moving to one that is no tighter in effect would make the change between a body
+// and the next one built from it look larger than it is.
+const gain = 63.0 / 64
+
+// Tighter replaces the volume and the centroid of body, each on its own, by r's
+// where r's bound is smaller by the factor gain. Two intervals of one quantity that do not meet are
+// ErrDisagree, and body is left unchanged.
+func Tighter(body *topo.Body, r Reading) error {
+	v, held := r.Volume, body.Volume
+	gap := new(big.Rat).Sub(proof.FloatRat(v.Value.Base()), proof.FloatRat(held.Value.Base()))
+	if gap.Abs(gap).Cmp(sum(v.Bound.Base(), held.Bound.Base())) > 0 {
+		return fmt.Errorf("%w: %w: the volume", decaderr.ErrUnsupported, ErrDisagree)
+	}
+	c, own := r.Centroid, body.Centroid
+	apart := sum(c.Bound.Base(), own.Bound.Base())
+	if d := proof.DvDot(proofbound.HeldDelta(c.Value, own.Value), proofbound.HeldDelta(c.Value, own.Value)); d.Rat().Cmp(apart.Mul(apart, apart)) > 0 {
+		return fmt.Errorf("%w: %w: the centroid", decaderr.ErrUnsupported, ErrDisagree)
+	}
+	if v.Bound.Base() < gain*held.Bound.Base() {
+		body.Volume = v
+	}
+	if c.Bound.Base() < gain*own.Bound.Base() {
+		body.Centroid = c
+	}
+	return nil
+}
+
+func sum(a, b float64) *big.Rat {
+	return new(big.Rat).Add(proof.FloatRat(a), proof.FloatRat(b))
+}
+
+// integrate is the exact volume and first moment about the origin of the signed
+// tetrahedra from the origin to each facet of m. For a closed mesh they are the
+// solid's. Each vertex charges budget one step and each facet two.
+func integrate(budget *proofbound.WorkBudget, m Held) (*big.Rat, [3]*big.Rat, error) {
+	x := make([]proof.Xpt, len(m.Verts))
+	for i, v := range m.Verts {
+		if err := budget.Step(); err != nil {
+			return nil, [3]*big.Rat{}, err
+		}
+		x[i] = proof.XptOf(v)
+	}
+	volume := new(big.Rat)
+	for _, t := range m.Tris {
+		if err := budget.Step(); err != nil {
+			return nil, [3]*big.Rat{}, err
+		}
+		volume.Add(volume, proof.XdotRat(x[t[0]], proof.Xcross(x[t[1]], x[t[2]])))
+	}
+	moment, err := facetproof.FirstMoments(budget, x, m.Tris)
+	if err != nil {
+		return nil, [3]*big.Rat{}, err
+	}
+	for i := range moment {
+		moment[i] = new(big.Rat).Mul(moment[i], big.NewRat(1, 24))
+	}
+	return volume.Mul(volume, big.NewRat(1, 6)), moment, nil
+}
+
+// shift moves a first moment of volume from the origin to about.
+func shift(moment [3]*big.Rat, volume *big.Rat, about [3]*big.Rat) {
+	for i := range moment {
+		moment[i].Sub(moment[i], new(big.Rat).Mul(volume, about[i]))
+	}
+}
+
+// farthest bounds the distance from p to any point of the box from lo to hi.
+func farthest(p [3]*big.Rat, lo, hi r3.Vec) *big.Rat {
+	a, _ := ratVec(lo)
+	b, _ := ratVec(hi)
+	var arm [3]*big.Rat
+	for i := range arm {
+		down, up := new(big.Rat).Sub(p[i], a[i]), new(big.Rat).Sub(b[i], p[i])
+		if arm[i] = down.Abs(down); up.Abs(up).Cmp(down) > 0 {
+			arm[i] = up
+		}
+	}
+	return normUpper(arm)
+}
+
+// normUpper bounds the length of v from above.
+func normUpper(v [3]*big.Rat) *big.Rat {
+	var up [3]float64
+	for i, q := range v {
+		up[i] = proofbound.RatFloatUp(new(big.Rat).Abs(q))
+	}
+	return proof.FloatRat(proofbound.DvLenUpper(proof.DyVec(r3.NewVec(up[0], up[1], up[2]))))
+}
+
+func ratVec(v r3.Vec) ([3]*big.Rat, bool) {
+	out := [3]*big.Rat{proof.FloatRat(v.X), proof.FloatRat(v.Y), proof.FloatRat(v.Z)}
+	return out, out[0] != nil && out[1] != nil && out[2] != nil
+}
+
+// roundPoint rounds p to floats and adds the gap to bound.
+func roundPoint(p [3]*big.Rat, bound float64) (r3.Vec, float64, bool) {
+	var f [3]float64
+	gap := 0.0
+	for i, q := range p {
+		f[i], _ = q.Float64()
+		gap = max(gap, proofbound.RatAbsDiff(q, f[i]))
+	}
+	v := r3.NewVec(f[0], f[1], f[2])
+	bound = proofbound.AbsSumUpper(bound, proofbound.Radius3D(gap))
+	return v, bound, proofbound.FiniteVec(v) && !proofbound.IsNonFinite(bound)
+}
+
+// Mapped reads the image of a body under p -> linear*p + move from the body's own
+// reading. The image denotes that exact map of the body's true set, so its volume is
+// |det linear| times the source's and its centroid the image of the source's.
+// stretch bounds the factor linear scales a length by. ok is false when no
+// finite reading follows.
+func Mapped(source Reading, linear [3][3]*big.Rat, move [3]*big.Rat, stretch float64) (Reading, bool, error) {
+	v, dv := proof.FloatRat(source.Volume.Value.Base()), proof.FloatRat(source.Volume.Bound.Base())
+	c, ok := ratVec(source.Centroid.Value)
+	if v == nil || dv == nil || !ok {
+		return Reading{}, false, nil
+	}
+	det := massmoment.Determinant(linear)
+	det.Abs(det)
+	volume, slack := v.Mul(v, det), dv.Mul(dv, det)
+	var at [3]*big.Rat
+	for i := range at {
+		at[i] = new(big.Rat).Set(move[i])
+		for j := range c {
+			at[i].Add(at[i], new(big.Rat).Mul(linear[i][j], c[j]))
+		}
+	}
+	f, _ := volume.Float64()
+	df := proofbound.AbsSumUpper(proofbound.RatFloatUp(slack), proofbound.RatAbsDiff(volume, f))
+	p, dp, ok := roundPoint(at, proofbound.ProductUpper(source.Centroid.Bound.Base(), stretch))
+	if !ok || proofbound.IsNonFinite(f) || proofbound.IsNonFinite(df) {
+		return Reading{}, false, nil
+	}
+	return newReading(f, df, p, dp), true, nil
+}
+
+func newReading(v, dv float64, c r3.Vec, dc float64) Reading {
+	return Reading{
+		Volume: measurement.Measurement{Value: units.CubicMillimeters(v), Exactness: measurement.ExactnessOf(dv),
+			Bound: units.CubicMillimeters(dv)},
+		Centroid: measurement.VecMeasurement{Value: c, Exactness: measurement.ExactnessOf(dc), Bound: units.Millimeters(dc)},
+	}
+}
+
+// Of is the reading body states.
+func Of(body *topo.Body) Reading { return Reading{Volume: body.Volume, Centroid: body.Centroid} }
+
+// ScaledFrom gives body, the image of source scaled by s about anchor, the volume
+// and centroid source states, carried through the exact map, where they are
+// tighter than the image's own mesh gives.
+func ScaledFrom(body, source *topo.Body, anchor r3.Vec, s float64) error {
+	factor := proof.FloatRat(s)
+	move, ok := ratVec(anchor)
+	if factor == nil || !ok {
+		return nil
+	}
+	var linear [3][3]*big.Rat
+	for i := range linear {
+		for j := range linear[i] {
+			linear[i][j] = new(big.Rat)
+		}
+		linear[i][i].Set(factor)
+		move[i].Sub(move[i], new(big.Rat).Mul(factor, move[i]))
+	}
+	r, ok, err := Mapped(Of(source), linear, move, s)
+	if err != nil || !ok {
+		return err
+	}
+	return Tighter(body, r)
+}

@@ -11,9 +11,10 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
-	"github.com/lestrrat-3d/decad/internal/stationbound"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
+	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/r3"
 )
 
 // WallMesh is one swept face's chording: its rim polylines at z0 and z1 as
@@ -45,8 +46,11 @@ type WallMesh struct {
 // imposed, when non-nil, replaces the chording with the samples a route L band
 // states for this wall (tessellation.ImposeBandWall); the wall's own end is still appended.
 // countFloor is the wall's smallest chord count (CountFloors), 0 for none.
+// stationBound is stationbound.ChordStationBoundFunc's, shared by a body's walls.
 func ChordWall[F any](ctx context.Context, f breprecord.Face, w survey2d.SegmentWalk, e brepgeom.Embed, face F, chord float64,
-	work *freeform.FreeformWork, imposed *tessellation.ChordSamples[F], countFloor int, addVertex func([3]float64, proofbound.WalkEndBound) int) (WallMesh, error) {
+	work *freeform.FreeformWork, imposed *tessellation.ChordSamples[F], countFloor int,
+	stationBound func(sectionrecord.CurveSegment, int, int, float64, float64) proofbound.WalkEndBound,
+	addVertex func([3]float64, proofbound.WalkEndBound) int) (WallMesh, error) {
 	walk := survey2d.SideWalk{SegmentWalk: w, Segs: []int{0}}
 	var sampled tessellation.ChordSamples[F]
 	if imposed != nil {
@@ -55,7 +59,7 @@ func ChordWall[F any](ctx context.Context, f breprecord.Face, w survey2d.Segment
 		var err error
 		sampled, err = tessellation.SampleLoopWithCountFloor[F]([]survey2d.SideWalk{walk}, []sectionrecord.CurveSegment{f.Wall}, chord,
 			f.Z1-f.Z0, work, proofbound.NewWorkBudget(ctx), func(survey2d.SideWalk) (F, error) { return face, nil },
-			stationbound.ChordStationBound, func(survey2d.SideWalk) int { return countFloor }, 0)
+			stationBound, func(survey2d.SideWalk) int { return countFloor }, 0)
 		if err != nil {
 			return WallMesh{}, err
 		}
@@ -173,4 +177,38 @@ func WallClearance(ctx context.Context, bp breprecord.Payload, btopo *breprecord
 		}
 	}
 	return nil
+}
+
+// errorSlices is the number of cells ErrorCells makes of one chord's sliver.
+// The sliver runs the wall's whole height, and a tool that crosses the wall
+// meets only a part of it.
+const errorSlices = 8
+
+// ErrorCells locates the volume between a circular wall and its chords. The
+// sliver between one chord's facet and its arc has one section over the wall's
+// whole height, and ChordWall's stations divide the arc evenly, so every sliver
+// has the same share of SegmentArea. verts are the mesh's vertices and reach is
+// how far a held vertex and a wall level lie from the true ones. ok is false for
+// a wall of another class or with one chord; its error stays unlocated.
+func (wm WallMesh) ErrorCells(budget *proofbound.WorkBudget, wall sectionrecord.CurveSegment, verts []r3.Vec, height, reach float64) ([]topo.ErrorCell, bool, error) {
+	switch wall.(type) {
+	case sectionrecord.CircleSeg, sectionrecord.ArcSeg:
+	default:
+		return nil, false, nil
+	}
+	n := len(wm.Cols) - 1
+	if n < 2 {
+		return nil, false, nil
+	}
+	share := proofbound.ProductUpper(height, proofbound.DivUpper(wm.SegmentArea, float64(n)))
+	by := proofbound.AbsSumUpper(proofbound.ProductUpper(2, wm.Sag), reach)
+	cells := make([]topo.ErrorCell, 0, n*errorSlices)
+	for j := range n {
+		var err error
+		cells, err = topo.AppendSliver(budget, cells, verts[wm.Bottom[j]], verts[wm.Bottom[j+1]], verts[wm.Top[j]], verts[wm.Top[j+1]], by, share, errorSlices)
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	return cells, true, nil
 }

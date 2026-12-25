@@ -3,6 +3,10 @@ package decad
 import (
 	"context"
 	"fmt"
+
+	"github.com/lestrrat-3d/decad/internal/booloperand"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
 // stackedScaleSource converts only exact line-section stacks. The stack's
@@ -34,43 +38,61 @@ func stackedScaleSource(ctx context.Context, b *Body, source stackedPrismPayload
 	return certifiedLineStackScaleSource(ctx, b)
 }
 
-// brepScaleSource takes only A1's recorded line-only stack with unmodified
-// planar faces. A transformed source is accepted through its own certified
-// mesh, which already includes placement error in each face bound.
+// brepScaleSource takes a solid BRep that breprecord.Payload.ScaleSource
+// admits. A line-only stack with no displacement is held at one coarse chord.
+// Any other, with a round wall or a displaced corner, is held at
+// brepScaleChord: its VerifyAll mesh charges the displacement and the chords in
+// each face bound. That source carries no contact audit, so
+// facetedrecord.ScaleImage leaves the crossing audit of its held mesh to Verify.
+// A transformed source is accepted through its own certified mesh, which
+// already includes placement error.
 func brepScaleSource(ctx context.Context, b *Body, source brepPayload) (facetedPayload, error) {
-	if b.Kind() != BodySolid || !b.IsSolid() || !source.Xform.IsValid() ||
-		source.Stack == nil || source.Stack.Delta != 0 || len(source.Stack.Slabs) == 0 ||
-		len(source.LoopBands) != 0 || source.BossShell != nil || source.PocketShell != nil {
-		return facetedPayload{}, fmt.Errorf("%w: scale needs an exact line-section stack BRep", ErrUnsupported)
+	if b.Kind() != BodySolid || !b.IsSolid() {
+		return facetedPayload{}, fmt.Errorf("%w: scale needs a solid BRep", ErrUnsupported)
 	}
-	for _, slab := range source.Stack.Slabs {
-		if slab.Z0Delta != 0 || slab.Z1Delta != 0 {
-			return facetedPayload{}, fmt.Errorf("%w: a BRep stack level carries displacement", ErrUnsupported)
-		}
-		for _, region := range slab.Regions {
-			if !region.AllLines() {
-				return facetedPayload{}, fmt.Errorf("%w: a BRep stack section is not line-only", ErrUnsupported)
-			}
-		}
+	budget := proofbound.NewWorkBudget(ctx)
+	straight, err := source.ScaleSource(budget)
+	if err != nil {
+		return facetedPayload{}, err
 	}
-	for _, face := range source.Faces {
-		if face.Delta != 0 || face.Z0Delta != 0 || face.Z1Delta != 0 || face.Blend != "" {
-			return facetedPayload{}, fmt.Errorf("%w: a BRep face has no exact line-section proof", ErrUnsupported)
-		}
-		if face.Planar() {
-			if !face.Region.AllLines() {
-				return facetedPayload{}, fmt.Errorf("%w: a BRep face is not line-only", ErrUnsupported)
-			}
-		} else if _, ok := face.Wall.(lineSeg); !ok {
-			return facetedPayload{}, fmt.Errorf("%w: a BRep wall is not line-only", ErrUnsupported)
-		}
-		for _, split := range append(append([]brepSplit(nil), face.Side0...), face.Side1...) {
-			if split.ZDelta != 0 {
-				return facetedPayload{}, fmt.Errorf("%w: a BRep wall split carries displacement", ErrUnsupported)
-			}
-		}
+	if straight {
+		return certifiedLineStackScaleSource(ctx, b)
 	}
-	return certifiedLineStackScaleSource(ctx, b)
+	chord, err := brepScaleChord(budget, b)
+	if err != nil {
+		return facetedPayload{}, err
+	}
+	fp, err := certifiedScaleSource(ctx, b, chord)
+	if err != nil {
+		return facetedPayload{}, err
+	}
+	fp.SimilaritySource, fp.ContactAudited = false, false
+	fp.FaceOf = fp.Src // certifiedScaleSource makes one group of each face, in face order; neither slice is written
+	return fp, nil
+}
+
+// brepScaleChordShare is the part of the chord a Boolean of the body with
+// itself would use that a scale source is held at. A later scale or placement
+// cannot refine the held mesh. The volume and centroid come from the source
+// (heldmass.ScaledFrom) and a later Boolean charges the chords near its cut
+// alone, so the share serves the area and the wall readings.
+const brepScaleChordShare = 4
+
+// brepScaleChord is the chord b is meshed at to be scaled.
+func brepScaleChord(budget *proofbound.WorkBudget, b *Body) (float64, error) {
+	share, err := booloperand.ChordShareWithin(budget, bodyNode(b))
+	if err != nil {
+		return 0, err
+	}
+	tol, _, ok := meshbool.PairChordFrom(share, share)
+	if !ok {
+		return 0, fmt.Errorf("%w: the body has no extent to chord", ErrUnsupported)
+	}
+	chord := max(tol/brepScaleChordShare, share.Floor)
+	if !(chord > 0) || proofbound.IsNonFinite(chord) {
+		return 0, fmt.Errorf("%w: the body leaves no representable chord", ErrUnsupported)
+	}
+	return chord, nil
 }
 
 func certifiedLineStackScaleSource(ctx context.Context, b *Body) (facetedPayload, error) {

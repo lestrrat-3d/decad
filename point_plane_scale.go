@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
@@ -13,8 +14,8 @@ import (
 
 // ScaledAt returns the command that scales b uniformly about anchor. Do
 // returns the positive uniform image of an authenticated point-loft
-// Split slab, exact line/circular solid prism, line-only stack or stack-backed
-// BRep, solid Revolve (complete or partial), audited faceted Boolean result,
+// Split slab, exact line/circular solid prism, line-only stack, solid BRep with
+// no blend face, solid Revolve (complete or partial), audited faceted Boolean result,
 // or other faceted solid about anchor, then retires b. A nil context or a nil b
 // is ErrDegenerate. For a faceted result, Verify runs the crossing audit of the
 // scaled held mesh.
@@ -109,7 +110,7 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 		if err != nil {
 			return nil, err
 		}
-		return scaled, nil
+		return scaled, heldmass.ScaledFrom(ownNode(scaled), ownNode(shape), anchor, s)
 	})
 	if err != nil {
 		return nil, err

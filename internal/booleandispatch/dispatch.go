@@ -557,6 +557,10 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		return nil, hooks.AsBooleanError(op, err)
 	}
 
+	if err := eval.TightenMass(ctx, body); err != nil {
+		return nil, hooks.AsBooleanError(op, err)
+	}
+
 	body.OperationWarnings = append(body.OperationWarnings, eval.Diagnostics(op)...)
 	if op == meshbool.OpCut && (eval.ShiftCertificate.IsTranslation() || eval.ShiftCertificate.IsPureGrowth()) ||
 		op == meshbool.OpUnion && eval.ShiftCertificate != nil && eval.ShiftCertificate.IsSingleComponentAdjustment() {

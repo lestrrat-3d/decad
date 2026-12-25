@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
@@ -59,15 +60,16 @@ func SmoothHomotheticSectionRecord(fp facetedPayload, plane r3.Frame) (profileRe
 // the plane frame's local coordinates. The exact frame and strict interior-level
 // check used for a prism applies to each slab separately. An interface level
 // names two different sections, so neither slab admits it. The proxy is the
-// stacked-union operand's prism proxy and slabs are its slabs.
-func SectionBrepStackRecord(ctx context.Context, proxy prismPayload, slabs []stackedrecord.Slab, plane r3.Frame) (
+// stacked-union operand's prism proxy and slabs are its slabs. Each slab charges
+// budget one step.
+func SectionBrepStackRecord(budget *proofbound.WorkBudget, proxy prismPayload, slabs []stackedrecord.Slab, plane r3.Frame) (
 	profileRecord, error,
 ) {
 	if proxy.SectionDelta != 0 {
 		return profileRecord{}, fmt.Errorf(`%w: a slab stack has a displaced source profile`, decaderr.ErrUnsupported)
 	}
 	for _, slab := range slabs {
-		if err := ctx.Err(); err != nil {
+		if err := budget.Step(); err != nil {
 			return profileRecord{}, err
 		}
 		candidate := proxy

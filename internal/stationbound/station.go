@@ -38,15 +38,79 @@ type circleStationKey struct {
 	k, n       int
 }
 
+// An arc's station depends on its whole record.
+type arcStationKey struct {
+	arc  sectionrecord.ArcSeg
+	k, n int
+}
+
+// arcReading is an arc's parameter-independent bounds and its recorded window.
+type arcReading struct {
+	end         circularbounds.PreparedEndpoint
+	start, span *big.Rat
+	ok          bool
+}
+
 type chordMemo struct {
 	trig    *proofbound.TurnTrigMemo
 	offsets map[circleStationKey][2]proofbound.RatInterval
+	arcs    map[sectionrecord.ArcSeg]arcReading
+	points  map[arcStationKey][2]proofbound.RatInterval
 }
 
 func newChordMemo() *chordMemo {
 	return &chordMemo{
 		trig:    proofbound.NewBoundedTurnTrigMemo(chordMemoLimit),
 		offsets: make(map[circleStationKey][2]proofbound.RatInterval),
+		arcs:    make(map[sectionrecord.ArcSeg]arcReading),
+		points:  make(map[arcStationKey][2]proofbound.RatInterval),
+	}
+}
+
+// arcReadingOf prepares arc as ChordStationBound reads it.
+func arcReadingOf(arc sectionrecord.ArcSeg) arcReading {
+	seg, err := sectionrecord.NormalizeSegment(arc)
+	if err != nil {
+		return arcReading{}
+	}
+	end, ok := circularbounds.PrepareEndpoint(circularbounds.RecordSegment(seg))
+	if !ok {
+		return arcReading{}
+	}
+	start, span, ok := loftmesh.CircularSegmentRange(seg)
+	return arcReading{end: end, start: start, span: span, ok: ok}
+}
+
+// arcBound is ChordStationBound at an arc's interior station, with the arc's
+// bounds and the station's enclosure kept for walls that share the record.
+func (m *chordMemo) arcBound(arc sectionrecord.ArcSeg, k, n int, heldU, heldV float64) proofbound.WalkEndBound {
+	underivable := proofbound.WalkEndBound{U: math.Inf(1), V: math.Inf(1)}
+	key := arcStationKey{arc: arc, k: k, n: n}
+	point, cached := m.points[key]
+	if !cached {
+		reading, ok := m.arcs[arc]
+		if !ok {
+			reading = arcReadingOf(arc)
+			if len(m.arcs) < chordMemoLimit {
+				m.arcs[arc] = reading
+			}
+		}
+		if !reading.ok {
+			return underivable
+		}
+		rt := new(big.Rat).SetFrac64(int64(k), int64(n))
+		rt.Add(reading.start, rt.Mul(rt, reading.span))
+		u, v, ok := reading.end.At(rt)
+		if !ok {
+			return underivable
+		}
+		point = [2]proofbound.RatInterval{u, v}
+		if len(m.points) < chordMemoLimit {
+			m.points[key] = point
+		}
+	}
+	return proofbound.WalkEndBound{
+		U: proofbound.IntervalFloatError(point[0], heldU), V: proofbound.IntervalFloatError(point[1], heldV),
 	}
 }
 
@@ -55,19 +119,23 @@ func WithChordTrigMemo(ctx context.Context) context.Context {
 	return context.WithValue(ctx, chordTrigMemoKey{}, newChordMemo())
 }
 
-// ChordStationBoundFunc reuses exact circle station offsets during one prism
-// build and uses the caller's cache when provided. The returned function is for sequential use.
+// ChordStationBoundFunc is ChordStationBound, bit for bit, reusing exact circle
+// station offsets and arc station points during one build. It uses the caller's
+// cache when provided. The returned function is for sequential use.
 func ChordStationBoundFunc(ctx context.Context) func(sectionrecord.CurveSegment, int, int, float64, float64) proofbound.WalkEndBound {
 	memo, _ := ctx.Value(chordTrigMemoKey{}).(*chordMemo)
 	return func(seg sectionrecord.CurveSegment, k, n int, heldU, heldV float64) proofbound.WalkEndBound {
+		if memo == nil {
+			memo = newChordMemo()
+		}
+		if arc, ok := seg.(sectionrecord.ArcSeg); ok && k > 0 && k < n {
+			return memo.arcBound(arc, k, n, heldU, heldV)
+		}
 		record, ok := seg.(sectionrecord.CircleSeg)
 		if !ok || k <= 0 || k >= n {
 			return ChordStationBound(seg, k, n, heldU, heldV)
 		}
 		underivable := proofbound.WalkEndBound{U: math.Inf(1), V: math.Inf(1)}
-		if memo == nil {
-			memo = newChordMemo()
-		}
 		key := circleStationKey{radius: record.Radius, start: record.TStart, end: record.TEnd, k: k, n: n}
 		offset, cached := memo.offsets[key]
 		if cached {

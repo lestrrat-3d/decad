@@ -132,7 +132,9 @@ volSymDiff      = upRound(Mprism_analytic + Msection + Maxial + Mstore)
 chorded polygon area plus `areaSlack`. The cup composes `hO*E(O) + hC*E(C)` (tess §6) in place of the first
 term. `symDiffOK = true` for both.
 
-`tessellation.WalkWallSlack` (the wall half) and `tessellation.WalkSegmentArea` (the exact `Σ a_c` per walk) are separate functions, so `segs` is reachable on its own.
+`tessellation.WalkWallSlack` (the wall half) and `tessellation.WalkSegmentArea` (`Σ a_c` per walk) are separate
+functions, so `segs` is reachable on its own. Each is a proven upper bound: the walk's radius and sweep are taken at
+their largest, and `x − sin x` is bounded by its series, never by a float difference of the two.
 
 ### Failure behavior
 

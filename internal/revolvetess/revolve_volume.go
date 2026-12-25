@@ -4,7 +4,6 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/revolveproof"
-	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
 // This file adapts agent-docs/tessellation-design.md §13's increment T4
@@ -42,12 +41,10 @@ import (
 //     integral (below) leaves a factor that depends on dφ ALONE. It is
 //     therefore proven once per mesh rather than once per cell.
 
-func revolveFreeformMeridianMoment(p *revolvePlan) float64 {
-	return revolveproof.FreeformMeridianMoment(p.Freeform, revolveWalkView(p.resolved), p.Sweep, p.rp.Full)
-}
-
-// revolveSymDiff reads the occupied-volume difference bound.
-func revolveSymDiff(m *topo.Mesh, p *revolvePlan, angular *big.Rat, deltaC, deltaR float64) (float64, error) {
-	return revolveproof.SymDiff(m.Vertices, m.Triangles, revolveWalkView(p.resolved),
-		p.Meridian, p.Sweep, p.rp.Full, revolveFreeformMeridianMoment(p), angular, deltaC, deltaR)
+// revolveSymDiff reads the occupied-volume difference bound. area bounds the
+// mesh's area with every vertex moved by deltaC + deltaR, and freeform is the
+// free-form meridian's term.
+func revolveSymDiff(area, freeform float64, p *revolvePlan, angular *big.Rat, deltaC, deltaR float64) (float64, error) {
+	return revolveproof.SymDiff(area, revolveWalkView(p.resolved),
+		p.Meridian, p.Sweep, p.rp.Full, freeform, angular, deltaC, deltaR)
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
@@ -25,7 +26,7 @@ func LocateStacked(ctx context.Context, p r3.Vec, sp stackedrecord.Payload) (Loc
 	if sp.SectionDelta != 0 {
 		return Undecided, false, nil
 	}
-	return locateSlabs(ctx, p, sp.Slabs, sp.Frame, sp.Xform)
+	return locateSlabs(proofbound.NewWorkBudget(ctx), p, sp.Slabs, sp.Frame, sp.Xform)
 }
 
 // LocateStackBrep classifies the world point p against a BRep that keeps the
@@ -41,14 +42,23 @@ func LocateStackBrep(ctx context.Context, p r3.Vec, bp breprecord.Payload) (Loca
 	if err := ctx.Err(); err != nil {
 		return Undecided, false, err
 	}
+	budget := proofbound.NewWorkBudget(ctx)
 	if cut := bp.PointQueryCut; cut != nil {
-		if bp.Stack != nil || !cut.Target.Profile.AllLines() || !cut.Tool.Profile.AllLines() ||
+		for _, operand := range [...]prismrecord.Payload{cut.Target, cut.Tool} {
+			if straight, err := operand.Profile.AllLinesWithin(budget); err != nil || !straight {
+				return Undecided, false, err
+			}
+		}
+		if bp.Stack != nil ||
 			len(cut.Target.Profile.Holes) != 1 || len(cut.Tool.Profile.Holes) != 0 ||
 			cut.Target.SectionDelta != 0 || cut.Tool.SectionDelta != 0 ||
 			len(bp.Faces) == 0 || len(bp.LoopBands) != 0 || bp.BossShell != nil || bp.PocketShell != nil {
 			return Undecided, false, nil
 		}
 		for _, face := range bp.Faces {
+			if err := budget.Step(); err != nil {
+				return Undecided, false, err
+			}
 			if face.Blend != "" {
 				return Undecided, false, nil
 			}
@@ -70,11 +80,17 @@ func LocateStackBrep(ctx context.Context, p r3.Vec, bp breprecord.Payload) (Loca
 		return Undecided, false, nil
 	}
 	for _, face := range bp.Faces {
+		if err := budget.Step(); err != nil {
+			return Undecided, false, err
+		}
 		if face.Delta != 0 || face.Z0Delta != 0 || face.Z1Delta != 0 || face.Blend != "" {
 			return Undecided, false, nil
 		}
 		for _, splits := range [...][]brepgeom.Split{face.Side0, face.Side1} {
 			for _, split := range splits {
+				if err := budget.Step(); err != nil {
+					return Undecided, false, err
+				}
 				if split.ZDelta != 0 {
 					return Undecided, false, nil
 				}
@@ -88,29 +104,41 @@ func LocateStackBrep(ctx context.Context, p r3.Vec, bp breprecord.Payload) (Loca
 	// (agent-docs/prism-boolean-design.md Part G §4.1); the route reads only
 	// loops whose junctions close at two equal ends, where that vertex is
 	// the recorded end itself.
-	budget := proofbound.NewWorkBudget(ctx)
 	for _, slab := range stack.Slabs {
+		if err := budget.Step(); err != nil {
+			return Undecided, false, err
+		}
 		for _, region := range slab.Regions {
+			if err := budget.Step(); err != nil {
+				return Undecided, false, err
+			}
 			rings, ok, err := readProfile(budget, region)
-			if err != nil || !ok || !rings.closed() {
+			if err != nil || !ok {
+				return Undecided, false, err
+			}
+			if closed, err := rings.closed(budget); err != nil || !closed {
 				return Undecided, false, err
 			}
 		}
 	}
-	return locateSlabs(ctx, p, stack.Slabs, bp.Faces[0].Frame, bp.Xform)
+	return locateSlabs(budget, p, stack.Slabs, bp.Faces[0].Frame, bp.Xform)
 }
 
 // locateSlabs classifies p against the union of every slab's regions swept
 // over its interval in the plane coordinates frame and xform place
 // (§9.2). Every level must carry zero displacement, and the record must pass
 // the reject-only stack checks: a slab, a region per slab, Z0 < Z1, and one
-// held level shared by consecutive slabs.
-func locateSlabs(ctx context.Context, p r3.Vec, slabs []stackedrecord.Slab, frame r3.Frame, xform r3.Transform) (Location, bool, error) {
+// held level shared by consecutive slabs. Each slab, level and region it reads
+// charges budget one step.
+func locateSlabs(budget *proofbound.WorkBudget, p r3.Vec, slabs []stackedrecord.Slab, frame r3.Frame, xform r3.Transform) (Location, bool, error) {
 	if len(slabs) == 0 {
 		return Undecided, false, nil
 	}
 	levels := make([]*big.Rat, 0, len(slabs)+1)
 	for i, slab := range slabs {
+		if err := budget.Step(); err != nil {
+			return Undecided, false, err
+		}
 		if slab.Z0Delta != 0 || slab.Z1Delta != 0 || len(slab.Regions) == 0 {
 			return Undecided, false, nil
 		}
@@ -134,7 +162,6 @@ func locateSlabs(ctx context.Context, p r3.Vec, slabs []stackedrecord.Slab, fram
 	if z.Cmp(levels[0]) < 0 || z.Cmp(levels[n]) > 0 {
 		return Outside, true, nil
 	}
-	budget := proofbound.NewWorkBudget(ctx)
 	slabClass := func(i int) (Location, error) {
 		if i < 0 || i >= n {
 			return Outside, nil
@@ -154,6 +181,9 @@ func locateSlabs(ctx context.Context, p r3.Vec, slabs []stackedrecord.Slab, fram
 	}
 	var result Location
 	for k := range levels {
+		if err := budget.Step(); err != nil {
+			return Undecided, false, err
+		}
 		cmp := z.Cmp(levels[k])
 		if cmp == 0 {
 			below, err := slabClass(k - 1)

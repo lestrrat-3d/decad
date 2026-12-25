@@ -92,9 +92,9 @@ func ImposeBandWall[F comparable](in BandWallInput) (ChordSamples[F], error) {
 	}
 	if w.IsCircular() {
 		out.MaxSag = in.SideSag[i]
-		out.WallSlack = proofbound.ProductUpper(WalkWallSlack(w, count, in.WallHeight), 1+1e-9)
-		out.CapSlack = proofbound.ProductUpper(WalkSegmentArea(w, count), 1+1e-9)
+		out.WallSlack = WalkWallSlack(w, count, in.WallHeight)
 		out.SegmentArea = WalkSegmentArea(w, count)
+		out.CapSlack = out.SegmentArea
 	}
 	return out, nil
 }

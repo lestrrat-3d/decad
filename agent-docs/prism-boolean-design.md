@@ -2344,11 +2344,12 @@ axis-aligned plane at its recorded level, a circle about its recorded centre
 each pinned arc is within it of the face it denotes; a swept piece's band
 and a planar face's area term read it as §4.3 states, and a planar face's
 level moves by its level displacement alone. An all-planar result with float
-levels is `Exact`. A nonzero `Stack.Delta` is read by `Body.Section` (through
-its `SectionDelta`, `internal/sectionclip/reconstruct.go`) and `ScaledAt`
-(`stack_brep_scale.go`), which refuse it, and by a further Union, whose
-stacked operand then carries it as its `SectionDelta` and misses silently
-(`internal/stackedunion/brep.go`).
+levels is `Exact`. A nonzero `Stack.Delta` makes `Body.Section` refuse the
+stack's own reading (through its `SectionDelta`,
+`internal/sectionclip/reconstruct.go`) and read the operands instead
+(`agent-docs/section-design.md`). `ScaledAt` (`stack_brep_scale.go`) scales the
+body's mesh, whose bounds charge it. A further Union carries it as its stacked
+operand's `SectionDelta` and misses silently (`internal/stackedunion/brep.go`).
 
 **Audit and consumers.** Each planar face runs modify §5's audit, and the
 record must pair every edge by §4.2's count; a record this build leaves
@@ -2444,6 +2445,52 @@ in `topo.Body.UnionSources`), and a later Boolean arranges those.
 A miss leaves the pair to the mesh path, whose result ends the chain of exact
 joins. The sources change no reading, so the body digest skips them. Role
 inheritance reads the operands as they stand (§11).
+
+##### Turned solid as source prisms
+
+A full solid `Revolve` whose section has only edges along and across the axis
+is a stack of rings, and each ring is one cylinder less another. It therefore
+states source prisms of its own (`revolveplan.Payload.TurnedCells`,
+`prismboolean.turnedSources`), and a `Cut`, `Union` or `Intersect` with prisms
+along its axis builds from them. The section may hold a bore, steps, and
+grooves in the wall or in an end face. This is the last analytic route, so a
+pair another route admits keeps that route's result.
+
+- **Reading.** Sort the levels of the edges across the axis. Between two
+  neighbouring levels the section's boundary is the set of edges along the axis
+  that cover the span. The boundary is one closed loop, so by parity the section
+  fills the gap between the first and second of them by radius, the third and
+  fourth, and so on. Each gap is one ring over that span.
+- **Frame.** The rings are stated in the frame of the first operand that has
+  one. `prismplacement.ComposeExact` must state the map between the two frames
+  exactly, and the map must be a signed permutation of the axes that takes the
+  revolve axis to the sweep direction, so a circle about the axis is the same
+  set in both. The sweep turns a rim through `U×V` of the revolve frame's held
+  axes, so its held normal must equal that product exactly. Every center, level
+  and radius must be a float exactly.
+- **Work.** Every edge and every edge read against a span is one budget step, so
+  the scan stops when its context ends. A section whose rings would hold more
+  cylinders than a body remembers sources misses before the scan passes that
+  count.
+- **Misses.** A partial turn, a sheet, any axis, section or snap bound, a
+  section hole, a slanted or curved edge, a section on both sides of the axis,
+  a radius within the axis classification tolerance, a revolve frame whose held
+  normal is a rounded one, and a tool frame turned about the axis have no such reading. The pair keeps the mesh path. So does a
+  pair of two turned solids, neither of which states a frame.
+- **Later mesh Booleans.** The result has no held mesh, so a later mesh Boolean
+  meshes it at the shared operand chord. It states its volume from this body's own
+  exact reading, and charges only the chording near the other operand
+  (`agent-docs/evaluator-design.md` §9, "Mass from the operands").
+
+##### Cut by several tools
+
+`CutExtrude` and `CutRevolve` with several profiles, and any `combineTools` cut
+that merges its tools, first try `prismboolean.CutStackedMany`: the target less
+every tool, in one stacked build. It admits a target that is a turned solid, or
+that remembers its sources and is a BRep or a stack of more than one outer
+outline. The scene limit is the many-prism one, so a bolt circle past the pair
+Union's 16 whole circles builds. A miss unites the tools pair by pair as
+before. A stack of one outer outline always does, and stays a stack.
 
 ##### Kept edges
 
@@ -3890,7 +3937,7 @@ ordinary mesh-path operand and export input.
 |---|---|
 | `Union`/`Cut`/`Intersect` with a prism, stacked or brep partner | class B again over the face view (§5), so a cross-drilled plate takes a second cross hole and a coplanar blind cut alike; a co-directional `Union` on an A1 result reads its `stack` and is A1 again (§3); a pair outside both takes the mesh path over §4.4's mesh |
 | `Transform` / `Copy` / `Mirrored` | re-lifts every face frame under the composed motion; a reflection flips `outward` and every wall's winding, exactly as `prismPayload.Reflected()` does |
-| `ScaledAt` | An A1 stack-backed, line-only solid with zero section and level displacement becomes a certified faceted image; source roles and planar tags follow the scale (evaluator §8). |
+| `ScaledAt` | A solid BRep with no blend face or band, displaced or not, becomes a certified faceted image; source roles and planar tags follow the scale (evaluator §8). |
 | `Fillet` / `Chamfer` / `Shell` | `agent-docs/modify-design.md` Part B: a brep that reads as a prism along a reference axis takes the prism's own ops (route P); an axis-parallel straight edge takes the brep rewrite (route E) and the result is a `brepPayload`; every other call refuses by that document's Table SB |
 | `ThroughAll` / `ToFace` stops | a planar face's level is its frame and `z0`, and the face carries its cap record (`topo.CapRecord`: that frame, the placement and `z0`); a directional extent reads the per-face extremes (§4.3), and refuses a record carrying a `delta` as a prism's does |
 | `Verify` validity | by construction (§4.2); the structural audit runs |

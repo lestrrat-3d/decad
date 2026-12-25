@@ -388,8 +388,11 @@ func directUpperRimAt(ctx context.Context, env topo.Env, b *topo.Body, capFace, 
 		p.Groups[i].HasCentroid = false
 	}
 	p.DPair = proofbound.AbsSumUpper(old.DPair, 2*p.MeshBound, 2*d)
-	if !old.BooleanSimilaritySource || !b.Solid || old.Xform != r3.Identity() || !facetedrecord.CertifiedFacetedSimilaritySource(old, len(faces)) {
+	if !old.BooleanSimilaritySource || !b.Solid || old.Xform != r3.Identity() {
 		return none, false, nil
+	}
+	if complete, err := facetedrecord.CertifiedFacetedSimilaritySource(proofbound.NewWorkBudget(ctx), old, len(faces)); err != nil || !complete {
+		return none, false, err
 	}
 	local, ok, err := rimLocalTriangles(ctx, old, p, lo, hi, budget)
 	if !ok || err != nil {

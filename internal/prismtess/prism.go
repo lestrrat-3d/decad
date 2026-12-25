@@ -143,6 +143,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	// chording — watertightness by construction.
 	mesh := new(topo.Mesh)
 	var chorded []tessellation.PrismLoop[*topo.Face]
+	var slivers, sagittas [][]float64
 	// One free-form counter for the whole chorded record (see tessellation.ChordLoop).
 	work := freeform.NewFreeformWork()
 	if freeformTarget > 0 {
@@ -203,6 +204,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		if obs != nil {
 			obs.finish(ctx, cl)
 		}
+		slivers, sagittas = append(slivers, cl.SliverOf), append(sagittas, cl.SagOf)
 		chorded = append(chorded, tessellation.PrismLoop[*topo.Face]{Samples: cl.Samples, FaceOf: cl.FaceOf,
 			SagOf: cl.SagOf, BoundOf: cl.BoundOf, MaxSag: cl.MaxSag,
 			WallSlack: cl.WallSlack, CapSlack: cl.CapSlack, SegmentArea: cl.SegmentArea,
@@ -450,6 +452,13 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	}
 	mesh.VolSymDiff = total
 	mesh.SymDiffOK = true
+	if replay == nil {
+		reach := proofbound.AbsSumUpper(storeMax, pp.SectionDelta, pp.Z0Delta, pp.Z1Delta)
+		mesh.Located, err = locatedError(vertexBudget, mesh, slivers, sagittas, topology.LoopIdx, height, reach, total, proofbound.AbsSumUpper(terms[1:]...))
+		if err != nil {
+			return nil, err
+		}
+	}
 	setPlanarFacetBounds(mesh, faceTrim, faceAxial, vertexStore, pp.SectionDelta, replay != nil)
 	return mesh, nil
 }

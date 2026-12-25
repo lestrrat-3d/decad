@@ -367,6 +367,37 @@ include the recorded displacement, all chains share one angular sequence, and ex
 intervals are compared with their source faces. The
 open-sheet audit and facet contact audit run before a verified mesh is returned.
 
+### 2.1 Where the volume error lies
+
+A mesh may also say where its volume error lies (`topo.LocatedError`, held in
+`Mesh.Located`). It is a list of cells, each a box and the most error volume in
+it, and a `Rest` that may lie anywhere. Together they cover
+`TrueBody △ MeshSolid`. `Within` adds `Rest` and every cell that meets one of the
+boxes it is given, and never exceeds `volSymDiff`. An operation that changes a
+body in one region reads there only the error of that region.
+
+- **Key.** The record is keyed to the mesh's vertex and triangle arrays and its
+  `volSymDiff`. `Of` drops it for any other mesh or total, so a stale one is
+  never read. A mesh without one is read as one cell, its whole error in its box.
+- **Prism walls** (`internal/prismtess`). Each circular chord's sliver has one
+  section over the whole height, so it is cut into 16 equal lengths. A loop with
+  a free-form walk states no record.
+- **BRep walls** (`brepwallmesh.WallMesh.ErrorCells`). A circular wall's sliver
+  is cut into 8 equal lengths. Every other wall's error joins `Rest`.
+- **Revolves** (`internal/revolvetess`). One angular step maps the ideal mesh and
+  the body onto themselves, so each meridian chord's error lies in equal shares
+  in its angular intervals. A straight wall of constant radius is also cut into 8
+  equal lengths. A free-form generator's error joins `Rest`.
+- **Boxes.** A cell is the box of the chord's held corners, grown by the sagittas
+  that bound the sliver and by the coordinate displacement.
+- **Rounding.** The coordinate, section and placement stages sweep the whole
+  boundary, so their volume joins `Rest`.
+- **Size.** At most 16,384 cells are kept. A longer list joins its neighbours in
+  pairs until it fits.
+- **Maps.** A placement and a uniform scale map each box and grow it by the
+  map's rounding (`LocatedError.Image`). A gap shift, a view and a blend keep the
+  cells and add the volume they moved to `Rest` (`LocatedError.Moved`).
+
 ### Composite sweep shared grid
 
 A composite Sweep plans one chord count per recorded line or circular profile

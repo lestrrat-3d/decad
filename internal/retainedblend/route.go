@@ -187,6 +187,7 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 		plan, ok := planOpenRoot(fp, edges, faceIndex)
 		if ok {
 			out, err := rewriteOpenRoot(ctx, env, fp, plan, spec, faceIndex)
+			out, err = (&heldRoute{source: b}).only(ctx, out, err)
 			return out, true, err
 		}
 	}
@@ -204,6 +205,7 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 			}
 			if ok {
 				out, err := rewriteMitreRun(ctx, env, fp, run, spec, op, faceIndex)
+				out, err = (&heldRoute{source: b}).only(ctx, out, err)
 				return out, true, err
 			}
 		}
@@ -226,6 +228,7 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 					ords[i] = i
 				}
 				out, err := rewriteCorners(ctx, env, fp, plan, spec, op, ords, faceIndex)
+				out, err = (&heldRoute{source: b}).only(ctx, out, err)
 				return out, true, err
 			}
 		}
@@ -358,6 +361,7 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 		}
 	}
 	cur, curFP := b, fp
+	held := &heldRoute{source: b}
 	for i, e := range edges {
 		if i > 0 {
 			var ok bool
@@ -458,6 +462,7 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 				next, err = rewriteRim(ctx, env, curFP, r, step, role, ord, faceIndex)
 			}
 		}
+		next, err = held.step(ctx, cur, next, err)
 		if err != nil {
 			return nil, true, err
 		}
@@ -466,6 +471,10 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 		if curFP, ok = next.Payload.(facetedrecord.Payload); !ok {
 			return nil, true, fmt.Errorf("%w: the blended body lost its payload", decaderr.ErrBooleanFailed)
 		}
+	}
+	cur, err = held.finish(ctx, cur)
+	if err != nil {
+		return nil, true, err
 	}
 	if mixed != nil {
 		out, err := blendChains(ctx, env, cur, curFP, mixed.edges, mixed.refs, mixed.chains, spec, op, true)
@@ -850,6 +859,7 @@ func blendChains(ctx context.Context, env topo.Env, b *topo.Body, fp facetedreco
 		}
 	}
 	cur, curFP := b, fp
+	held := &heldRoute{source: b}
 	for ci, c := range chains {
 		cyc := c
 		again := ci > 0 || refind
@@ -888,6 +898,7 @@ func blendChains(ctx context.Context, env topo.Env, b *topo.Body, fp facetedreco
 			}
 		}
 		next, err := rewriteChain(ctx, env, curFP, cyc, ords, cref, spec, op, faceIndexOf(cur))
+		next, err = held.step(ctx, cur, next, err)
 		if err != nil {
 			return nil, err
 		}
@@ -897,7 +908,7 @@ func blendChains(ctx context.Context, env topo.Env, b *topo.Body, fp facetedreco
 			return nil, fmt.Errorf("%w: the blended body lost its payload", decaderr.ErrBooleanFailed)
 		}
 	}
-	return cur, nil
+	return held.finish(ctx, cur)
 }
 
 // sameEdgeKey reports whether a and b join the same two points, whichever way

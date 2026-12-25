@@ -241,6 +241,9 @@ func ConeHeelBoolean(ctx context.Context, op meshbool.OperationKind, env topo.En
 	if err != nil {
 		return nil, true, err
 	}
+	if err := eval.TightenMass(ctx, body); err != nil {
+		return nil, true, err
+	}
 	body.OperationWarnings = eval.Diagnostics(op)
 	result, ok := body.Payload.(facetedrecord.Payload)
 	if !ok {

@@ -51,8 +51,14 @@ func LocateRevolve(ctx context.Context, p r3.Vec, rp revolveplan.Payload) (Locat
 			return Undecided, false, err
 		}
 		result := regionLocation(class)
-		if result == OnBoundary && axisPiecesOnly(rings, base, axis) {
-			result = Inside
+		if result == OnBoundary {
+			only, err := axisPiecesOnly(budget, rings, base, axis)
+			if err != nil {
+				return Undecided, false, err
+			}
+			if only {
+				result = Inside
+			}
 		}
 		return result, result != Undecided, nil
 	}
@@ -111,10 +117,17 @@ func exactRevolveAxis(rp revolveplan.Payload) (revolveAxis, bool) {
 // readMeridian reads the recorded meridian into exact rings (§10.1): every
 // segment whole, every junction closing at two equal ends, and every
 // recorded point and centre on the material side of the axis, either on it
-// or clear of the build's snap band. Any other meridian reports false.
+// or clear of the build's snap band. Any other meridian reports false. Each
+// segment, ring piece and point it reads charges budget one step.
 func readMeridian(budget *proofbound.WorkBudget, rp revolveplan.Payload, axis revolveAxis) (profileRing, bool, error) {
 	for _, loop := range append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...) {
+		if err := budget.Step(); err != nil {
+			return profileRing{}, false, err
+		}
 		for _, segment := range loop.Segments {
+			if err := budget.Step(); err != nil {
+				return profileRing{}, false, err
+			}
 			if line, ok := segment.(sectionrecord.LineSeg); ok && !isWholeRange(line.TStart, line.TEnd) {
 				return profileRing{}, false, nil
 			}
@@ -124,10 +137,13 @@ func readMeridian(budget *proofbound.WorkBudget, rp revolveplan.Payload, axis re
 	if err != nil || !ok {
 		return profileRing{}, false, err
 	}
-	if !rings.closed() {
-		return profileRing{}, false, nil
+	if closed, err := rings.closed(budget); err != nil || !closed {
+		return profileRing{}, false, err
 	}
 	for _, ring := range append([]loopRing{rings.outer}, rings.holes...) {
+		if err := budget.Step(); err != nil {
+			return profileRing{}, false, err
+		}
 		var points []planePoint
 		if ring.circle != nil {
 			center, ok := recordPoint(ring.circle.Center)
@@ -137,12 +153,21 @@ func readMeridian(budget *proofbound.WorkBudget, rp revolveplan.Payload, axis re
 			points = append(points, center)
 		}
 		for _, edge := range ring.edges {
+			if err := budget.Step(); err != nil {
+				return profileRing{}, false, err
+			}
 			points = append(points, edge.from, edge.to)
 		}
 		for _, arc := range ring.arcs {
+			if err := budget.Step(); err != nil {
+				return profileRing{}, false, err
+			}
 			points = append(points, arc.center)
 		}
 		for _, q := range points {
+			if err := budget.Step(); err != nil {
+				return profileRing{}, false, err
+			}
 			rho := axis.rho(q)
 			if rho.Sign() < 0 || (rho.Sign() > 0 && rho.Cmp(axis.snap) <= 0) {
 				return profileRing{}, false, nil
@@ -213,25 +238,34 @@ func revolveLocal(p r3.Vec, rp revolveplan.Payload, axis revolveAxis) (ratVec, b
 // axisPiecesOnly reports whether every boundary piece of the meridian
 // through the axis point q is a line with both ends exactly on the axis
 // line (§10.3's axis rule). A circle or arc through q, or a line leaving the
-// axis, reports false.
-func axisPiecesOnly(rings profileRing, q planePoint, axis revolveAxis) bool {
+// axis, reports false. Each loop and piece charges budget one step.
+func axisPiecesOnly(budget *proofbound.WorkBudget, rings profileRing, q planePoint, axis revolveAxis) (bool, error) {
 	for _, ring := range append([]loopRing{rings.outer}, rings.holes...) {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
 		if ring.circle != nil && locateInCircle(*ring.circle, q) == regionBoundary {
-			return false
+			return false, nil
 		}
 		for _, arc := range ring.arcs {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
 			if arc.holds(q) == regionBoundary {
-				return false
+				return false, nil
 			}
 		}
 		for _, edge := range ring.edges {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
 			if edge.chord || !onSegment(edge.from, edge.to, q) {
 				continue
 			}
 			if axis.rho(edge.from).Sign() != 0 || axis.rho(edge.to).Sign() != 0 {
-				return false
+				return false, nil
 			}
 		}
 	}
-	return true
+	return true, nil
 }

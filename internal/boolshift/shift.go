@@ -430,6 +430,10 @@ func shiftOperandMeshCore(ctx context.Context, m *topo.Mesh, pc Pieces, shifts m
 	if proofbound.IsNonFinite(next.AreaSlack) || proofbound.IsNonFinite(next.VolSymDiff) {
 		return nil, nil, 0, ErrShiftDeclined
 	}
+	next.Located = nil
+	if replay == nil {
+		next.Located = m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff).Moved(next.Vertices, next.Triangles, next.VolSymDiff, volume)
+	}
 	if sh, moved := shifts[0]; moved && sh.Grow == 0 && pc.count == 1 && replay == nil {
 		carryPlanar(m, decided, sh.Move, proofbound.Radius3D(round))
 		carryPlanar(m, &next, sh.Move, worst)

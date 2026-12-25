@@ -1162,9 +1162,24 @@ Booleans and modify rewrites do not inherit that source marker. A failed
 embedding, non-finite bound or canceled context returns without retiring the
 receiver.
 
+A solid `brepPayload` with a round wall or a displaced corner, and no blend face,
+loop band or shell band (`breprecord.Payload.ScaleSource`), takes the same
+transfer. Its `Tessellate(VerifyAll)` charges the displacement and each chord in
+the face bounds. The chord is one quarter of the one a Boolean of the body with itself would use, no finer than the
+body's own floor. The volume and centroid do not depend on it, and a later Boolean charges the chords near its cut
+alone, so it serves the area and the wall readings. A refusal at that chord is the operation's refusal, with no second
+try. The operation runs no crossing audit on the held mesh: the image carries it as an unrun check, and `Verify` runs
+it (`agent-docs/command-api-design.md` §3.1). The image keeps where the source mesh's volume error lies (`agent-
+docs/tessellation-design.md` §2.1).
+
+Any `brepPayload` source also publishes a volume: the image denotes the similar set, so its volume is the
+source's volume times the factor cubed. `heldmass.ScaledFrom` takes that reading
+where it is tighter than the mesh's, and refuses where the two disagree (§9,
+"Mass from the operands").
+
 An exact line-only `stackedPrismPayload`, or an A1 `brepPayload` that keeps its
 stack, takes this transfer when it is a solid with zero section and level
-displacements. A BRep also needs line-only planar and swept faces, no blend or
+displacements. This BRep also needs line-only planar and swept faces, no blend or
 shell band, and zero side-line split displacement. The source's own
 `Tessellate(VerifyAll)` must supply the complete boundary and occupied-volume
 proof at 0.1 mm. An exact facet-pair audit checks the held mesh for contact
@@ -2063,6 +2078,38 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   by distance and charge nothing for it (decad never repairs). A placement's
   welds above are not: they join corners at one position, or an edge inside the
   rounding allowance the bounds already charge.
+
+### Mass from the operands
+
+A mesh Boolean can read its volume and centroid from the ones its operands state
+(`internal/heldmass`, `booleaneval.locatedPair`). A hole drilled across a plate
+then costs the chording of the hole, and not that of every other round face.
+
+- **Sum.** The volume of a `Cut` is the target's less what the operands share, and
+  that of a `Union` is both operands' less what they share. The held solids obey
+  the same sum. So the true volume is the held result's plus, over the kept
+  operands, the true volume less the held one. Facets the result keeps from an
+  operand cancel in that sum, so only the others are integrated.
+- **Error.** The two shared volumes differ by at most the error of each operand
+  inside the other one's box (`topo.LocatedError.Within`, tessellation §2.1). The
+  bound adds the kept operands' own volume bounds and the volume the result's
+  rounding swept. An `Intersect` keeps no operand, so its bound is the shared
+  volume's alone.
+- **Centroid.** First moments about a point near the centroid obey the same sum,
+  with each error volume at most as far from the point as the farthest corner of
+  the box of both operands.
+- **When.** The route runs on a plain pair and on one gap shift. A replay, a fixed
+  operand, a shared cap or cone reading and a moved operand keep the mesh's
+  reading.
+- **Publishing.** `heldmass.Tighter` replaces the volume and the centroid, each on
+  its own, only where the new bound is under 63/64 of the mesh's. Two readings
+  that no value satisfies are a refusal, because one of them is wrong. A gain
+  below that keeps the mesh's value: readings may differ by both bounds, and the
+  change from one body to the next would show the difference.
+- **Later steps.** The result keeps both operands' cells, so the next cut reads
+  its own region too. A placement and a uniform scale carry the source's volume
+  and centroid through the exact map. `Refine` keeps the same solid and mesh, so
+  its result takes the source's reading as it is.
 
 ### 9.1 A `Cut` that lost a point of its true boundary
 

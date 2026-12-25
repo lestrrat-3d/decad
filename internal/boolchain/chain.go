@@ -5,10 +5,12 @@
 package boolchain
 
 import (
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -34,6 +36,14 @@ type Source interface {
 	// consumed inputs in order (a Cut's target then its tool). ok is false when n has no
 	// such producer.
 	BooleanProducer(n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool)
+}
+
+// RecordedSource also reads a producer under a work budget. RecordedProducer is
+// BooleanProducer that charges budget one step for each recorded input before
+// it reads the input, kept or not. The error is the budget's.
+type RecordedSource interface {
+	Source
+	RecordedProducer(budget *proofbound.WorkBudget, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool, error)
 }
 
 // Flatten returns the normal form of op over a and b, expanding each operand that
@@ -176,6 +186,48 @@ func Expandable(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body,
 		return 0, nil, false
 	}
 	return src.BooleanProducer(n)
+}
+
+// RecordedOperands is Expandable extended to the exact records of a Boolean: a
+// BRep or a stacked prism with no operation warning that moves geometry and no
+// private shift, whose producer is a Cut of two inputs or a Union or Intersect
+// of two or more. The exact routes build the regularized operation over their
+// inputs, and a displacement on the record bounds how far its held corners lie
+// from that set, so the set is the operation itself. A body whose record
+// changed since, by a placement or a modify operation, has another producer.
+// Each operation warning and each recorded input charges budget one step before
+// it is read, and the error is the budget's.
+func RecordedOperands(budget *proofbound.WorkBudget, src RecordedSource, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool, error) {
+	recorded := false
+	switch p := n.Payload.(type) {
+	case breprecord.Payload, stackedrecord.Payload:
+		if n.PrivateShift != nil {
+			return 0, nil, false, nil
+		}
+		recorded = true
+	case facetedrecord.Payload:
+		if p.PointCone != nil {
+			return 0, nil, false, nil
+		}
+	default:
+		return 0, nil, false, nil
+	}
+	for _, r := range n.OperationWarnings {
+		if err := budget.Step(); err != nil {
+			return 0, nil, false, err
+		}
+		if !movesNoGeometry(r) {
+			return 0, nil, false, nil
+		}
+	}
+	kind, inputs, ok, err := src.RecordedProducer(budget, n)
+	if err != nil || !ok {
+		return 0, nil, false, err
+	}
+	if recorded && (len(inputs) < 2 || kind == meshbool.OpCut && len(inputs) != 2) {
+		return 0, nil, false, nil
+	}
+	return kind, inputs, true, nil
 }
 
 // CommonStockSource authenticates Boolean producers and a direct unchanged Copy.

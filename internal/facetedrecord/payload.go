@@ -158,6 +158,9 @@ type Payload struct {
 	VolSymDiff float64
 	AreaSlack  float64
 	DPair      float64
+	// Located says where the error VolSymDiff bounds lies, or is nil. Read it
+	// through LocatedVolume.
+	Located *topo.LocatedError
 	// Enclosure is a box proven to contain the true result without reading
 	// the held mesh, or nil. The build reads it for the centroid bound and
 	// stores the payload without it, so no derived payload carries one.
@@ -292,6 +295,12 @@ func (fp *Payload) MoveTruth(by float64) {
 	fp.BindFacetSlabs(slabs)
 }
 
+// LocatedVolume is Located where it is stated for this held mesh and
+// VolSymDiff, or nil.
+func (fp Payload) LocatedVolume() *topo.LocatedError {
+	return fp.Located.Of(fp.Verts, fp.Tris, fp.VolSymDiff)
+}
+
 // WideBound is the bound BindWide stated for this held mesh, or nil.
 func (fp Payload) WideBound() *topo.WideBound {
 	if fp.Wide == nil || !fp.WideMesh.Matches(fp.Verts, fp.Tris) {
@@ -392,39 +401,57 @@ func (Payload) SurveyClass() string { return "facetedPayload" }
 // CertifiedFacetedSimilaritySource checks a faceted solid's geometry field
 // shapes, proof terms, and source-group mapping before ScaleMesh consumes it.
 // It holds for a marked Boolean result and for an unmarked faceted solid; the
-// latter also needs a fresh mesh audit (ScaleImage).
-func CertifiedFacetedSimilaritySource(fp Payload, faceCount int) bool {
+// latter also needs a fresh mesh audit (ScaleImage). Each vertex bound, facet,
+// source entry and group read charges budget one step; the error is the budget's.
+func CertifiedFacetedSimilaritySource(budget *proofbound.WorkBudget, fp Payload, faceCount int) (bool, error) {
 	if len(fp.Tris) == 0 || len(fp.Tris) != len(fp.Src) ||
 		len(fp.Tris) != len(fp.FaceOf) || len(fp.Groups) == 0 || faceCount == 0 ||
 		fp.MeshBound < 0 || fp.VolSymDiff < 0 || fp.AreaSlack < 0 || fp.DPair <= 0 ||
 		proofbound.IsNonFinite(fp.MeshBound) || proofbound.IsNonFinite(fp.VolSymDiff) ||
 		proofbound.IsNonFinite(fp.AreaSlack) || proofbound.IsNonFinite(fp.DPair) {
-		return false
+		return false, nil
 	}
 	for _, beta := range fp.VertexBound {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
 		if beta < 0 || proofbound.IsNonFinite(beta) {
-			return false
+			return false, nil
 		}
 	}
-	if fp.MeshBound < facetproof.FacetBoundMax(fp.Tris, fp.VertexBound) {
-		return false
+	for _, tri := range fp.Tris {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
+		if fp.MeshBound < max(fp.VertexBound[tri[0]], fp.VertexBound[tri[1]], fp.VertexBound[tri[2]]) {
+			return false, nil
+		}
 	}
 	for _, source := range fp.Src {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
 		if source < 0 || source >= len(fp.Groups) {
-			return false
+			return false, nil
 		}
 	}
 	for _, face := range fp.FaceOf {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
 		if face < 0 || face >= faceCount {
-			return false
+			return false, nil
 		}
 	}
 	for _, group := range fp.Groups {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
 		if len(group.Origins) == 0 {
-			return false
+			return false, nil
 		}
 	}
-	return true
+	return true, nil
 }
 
 // ExtentAlong is the through-all stop's reading of a held mesh whose vertices carry no bound: the least and greatest
