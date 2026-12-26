@@ -9351,7 +9351,7 @@ inset rim, and the build of a result's ordinary shape. The *gap reach* is how fa
 
 | | `Cut` a − b | `Intersect` | `Union` |
 |---|---|---|---|
-| Apart | a | `BooleanEmpty` | the mesh path |
+| Apart | a | `BooleanEmpty` | the record of both (§4), else the mesh path |
 | b in a | the paths that follow | b | a |
 | a in b | `BooleanEmpty` | a | b |
 | Same solid | `BooleanEmpty` | a | a |
@@ -9377,8 +9377,28 @@ held boxes say apart, a record only where the two boxes are the same floats, and
 other. A `Cut` does not run it for a tool's box inside the target's, which `massdispatch.CaptureContainedCutQuantities` does after
 the mesh path.
 
-### §4 Tests
+### §4 Solids that are apart in one record
 
+`internal/apartrecord` holds the solids of a `Union` whose stated boxes prove them further apart than the gap reach: each
+one's record, its faces' names, its box, and one proven distance `Gap` between any two. Each solid is a prism, a stack, a BRep, a
+full Revolve, or a prism or turned part of `internal/revolveinset`, with no check left to run. The body lists the lumps of all
+of them. Volume, area and centroid are sums, and a record of more than 64 solids is not made.
+
+**Placement.** A move builds every solid from the records of the `Union`, so the rounding of one move never adds to the next. The
+distance shrinks by the map's stretch and by twice the largest rounding of one solid's placement. Where it is not above zero the
+move takes the ordinary shape.
+
+**The ordinary shape.** The body keeps the mesh `Union` as its second shape, built when an operation first reads it. Tessellate,
+LocatePoint, Verify, mass and placement read the record. Every other operation reads the second shape and hands on its refusal.
+
+**Its mesh** is the meshes of the solids side by side. The chord is at most a quarter of `Gap`, and `Gap` must exceed the two
+largest mesh bounds together, so two solids' meshes cannot meet and no check between them runs.
+
+### §5 Tests
+
+- `apitest.TestUnionKeepsApartSolids`: readings, a turn, and a third solid after a `Union` of a box and a ball.
+- `decad.TestApartSolidsSecondShape`: which operations read the ordinary shape, and that they hand on its refusal.
+- `decad.TestApartSolidsFarMove`: a move whose rounding uses up the distance.
 - `apitest.TestLyingPairsKeepOnePart`: each answer of §2 against the operand's own readings and roles, also after a placement.
 - `apitest.TestTouchingPairsAreApart`: a ball over a box at gaps of 0, 1e-6 and 0.005 mm.
 - `apitest.TestLyingPairsLeaveUnprovenPairs`: a tool that sticks out, and two equal discs a step apart.

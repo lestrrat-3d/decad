@@ -4070,6 +4070,7 @@
 1	1.00	TestRevolveCornerOnTheAxisPinches
 4	4.00	TestRevolveCornerOnTheAxisBelowAFullTurn
 1	1.00	TestCutPinchedOnTheAxis
+2	0.20	TestUnionKeepsApartSolids
 4	2.00	TestRevolveWholeCircleOnTheAxis
 14	0.43	TestCountersunkFlangeIsExact
 0	2.22	TestCountersinkNearTheHubGoesToTheMesh

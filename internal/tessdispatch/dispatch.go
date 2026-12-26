@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/payloadclass"
 
 	"github.com/lestrrat-3d/r3"
@@ -96,6 +97,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
 			return revolveboretess.Inset(ctx, b, p, chord, verify >= Boundary)
 		})
+	}
+	if p, ok := b.Payload.(apartrecord.Payload); ok {
+		return apartMesh(ctx, b, p, chord, verify, opts)
 	}
 	if p, ok := b.Payload.(pipejoin.Payload); ok {
 		return joinedPipeMesh(ctx, b, p, chord, opts)

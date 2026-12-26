@@ -41,7 +41,10 @@ type cutShape struct {
 	// exact marks a body whose own shape is exact faces with no mesh of its own (bore_direct.go). A reader that needs
 	// a mesh, a check or a placement of such a body builds the cut and reads that.
 	exact bool
-	// ready builds the cut of such a body for a reader with no context, with the values of the call that made the body.
+	// strict marks a body whose own shape only some readers know (internal/apartrecord). They read it, and it has a mesh
+	// and a placement of its own. Every other operation reads the cut, and where that is refused passes the refusal on.
+	strict bool
+	// ready builds the cut of either for a reader with no context, with the values of the call that made the body.
 	ready func() (*Body, error)
 	// parts are the round prisms such a body was made from: its shaft or thickest bar first, and
 	// then each bore's tool or further bar in the order they came.
@@ -63,8 +66,8 @@ func (b *Body) operand() *Body {
 	if o := b.builtCut(); o != nil {
 		return o
 	}
-	if b.cut != nil && b.cut.exact {
-		// No reader of a mesh knows the exact faces of this body, so one that built nothing reads the cut all the same.
+	if b.cut != nil && b.cut.ready != nil {
+		// No reader of a mesh knows the own shape of this body, so one that built nothing reads the cut all the same.
 		if o, err := b.cut.ready(); err == nil {
 			return o
 		}
@@ -105,7 +108,7 @@ func (b *Body) shapeOf(ctx context.Context, s *cutShape) (*Body, error) {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, ctxErr
 			}
-			if s.exact {
+			if s.exact || s.strict {
 				s.refused.Store(&err)
 			}
 			return b, nil
@@ -335,6 +338,7 @@ func (b *Body) ownImage(ctx context.Context, d *Document, area, far float64, pla
 			x, err := b.cut.floor(ctx)
 			return cutshape.ImageFloor(x, area), err
 		}}
+	out.strictCut(ctx)
 	return out, nil
 }
 
@@ -524,6 +528,9 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 		Cut: func(ctx context.Context, n *topo.Body) (*topo.Body, error) {
 			b := bodyHandle(n)
 			o, err := b.operandIn(ctx)
+			if b.cut.strict && err != nil && ctx.Err() == nil {
+				return nil, nil // there is no second shape to read
+			}
 			if err != nil || o == b {
 				return nil, err
 			}

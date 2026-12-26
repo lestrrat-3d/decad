@@ -3,6 +3,7 @@
 package tessaudit
 
 import (
+	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/patchchain"
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
@@ -50,6 +51,9 @@ func AuditsFacetContact(p topo.Payload) bool {
 		return true
 	}
 	if _, ok := p.(pipejoin.Payload); ok {
+		return true
+	}
+	if _, ok := p.(apartrecord.Payload); ok {
 		return true
 	}
 	if _, ok := p.(revolveinset.Bored); ok {
