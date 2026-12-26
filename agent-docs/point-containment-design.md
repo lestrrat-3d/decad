@@ -103,18 +103,40 @@ mesh distances on chains (`maxEscapeSteps`, `maxEscapeScans`, `escapeShrink` in
 chain is checked exactly.
 
 The callers of a point location ask many points of one mesh, such as a
-lattice's. Its chains therefore read the prepared mesh's distance index and
-spend at most `maxPreparedEscapeScans` distances. They step along the axes of
-the body's own placement in place of the world's, so a turned body is left the
-way the straight one is, and along the edges of the nearest triangle. The
-likeliest directions come first (`escapeWalk.ordered`): one that leaves the box
-within two or three balls, then that triangle's long edges, then the other
-directions in its plane, then the rest. A mesh whose index is not clean gets no
-chain, since each distance would read every triangle. A point left undecided
-costs that fixed number of index searches at most.
+lattice's. Its chains therefore look for their way through the prepared mesh's
+distance index with at most `maxPreparedEscapeScans` floating-point distances,
+after one lookup at the point that finds the directions to try. Only a chain
+that arrives is checked, and every overlap of it is compared exactly as above.
+Its `L_i` are first proven floating-point lower bounds (`triangleDistanceLower`):
+for any vector `n`, no point `q` of a triangle has `n·(q − q_i)` below the least
+value of its corners, so that value over `|n|`, less a rounding allowance, is a
+lower bound, and `n` runs to about the nearest point of the triangle. Where these
+bounds do not prove the chain, its exact distances decide. Neither lookup is part
+of the limit. The chains step straight away from the nearest triangle,
+along its edges, and along the axes of the body's own placement in place of the
+world's, so a turned body is left the way the straight one is. The likeliest
+directions come first (`escapeWalk.ordered`): one that leaves the box within two
+or three balls, then the one away from the triangle, then that triangle's second
+longest edge (the longest is the diagonal of a bore's strip), then the other
+directions in its plane, then the rest. A direction within about 18° of an
+earlier one is left out to spend the distances on different ones; a narrow
+opening can be missed that way. A mesh whose index is not clean gets no chain,
+since each distance would read every triangle. A point left undecided costs that
+fixed number of floating-point index searches at most, except where the exact
+check refuses the chain.
 
-A point the held mesh puts inside, or one whose chains all stop, stays
-undecided. The proof is only as sound as `B`: an understated `B` lets a chain
+**Path to a larger ball.** A point location also decides a point the held mesh
+puts inside, such as one in a thin wall. Its chain ends in a ball with
+`4R³ > S` in place of the outside. Neither boundary meets the chain, so each
+solid gives `p` the membership it gives that whole ball. If the two differed on
+`p`, they would differ on a volume above `S`. The chain follows the same
+directions and turns away from the nearest triangle wherever that makes the ball
+at least 1.1 times larger, so it leaves a thin wall for the thicker part of the
+body. It drops a direction once the ball falls below 9/10 of the first, and it
+spends the same `maxPreparedEscapeScans` distances (`PreparedMesh.reachesDeep`).
+
+A point whose chains all stop stays undecided, and so does one the held mesh
+puts inside in a distance query, which takes no path to a larger ball. The proof is only as sound as `B`: an understated `B` lets a chain
 pass a true boundary the held mesh does not show (`TestLocateByFreePath`).
 
 The distance kernel tests the orthogonal projection onto each triangle's

@@ -60,8 +60,10 @@ func LocatePrepared(ctx context.Context, p r3.Vec, prepared *PreparedMesh,
 	return locate(ctx, p, prepared.verts, prepared.tris, boundaryBound, symDiffBound, nil, prepared, nil)
 }
 
-// LocatePreparedByPath is LocatePrepared, and where the ball proof cannot decide a point the mesh puts outside it
-// also tries a free path (escape.go) through the prepared distance index, at most maxPreparedEscapeScans distances.
+// LocatePreparedByPath is LocatePrepared, and where the ball proof cannot decide a point it also looks for a free path
+// (escape.go) through the prepared distance index. One lookup at the point finds the directions to try, and the search
+// takes at most maxPreparedEscapeScans steps, each one floating-point lookup. A path that arrives is then proven
+// ball by ball, exactly where rounded bounds do not reach, which comes on top of both.
 // axes are unit directions the path tries both ways, those of the body's own placement; they only steer it.
 func LocatePreparedByPath(ctx context.Context, p r3.Vec, prepared *PreparedMesh,
 	boundaryBound, symDiffBound float64, axes [3]r3.Vec) (Location, error) {
@@ -189,10 +191,18 @@ func locate(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int,
 	ballLowerBound.Mul(ballLowerBound, radius)
 	ballLowerBound.Mul(ballLowerBound, big.NewRat(4, 1))
 	if ballLowerBound.Cmp(proof.FloatRat(symDiffBound)) <= 0 {
-		// The ball is too small for the body's whole symmetric-difference bound. A point the held mesh puts outside
-		// may still reach the outside of both solids by a free path (escape.go), which reads no volume bound.
-		if inside || escape == nil {
+		// The ball is too small for the body's whole symmetric-difference bound. A free path (escape.go) may still
+		// lead a point the held mesh puts outside to the outside of both solids, which reads no volume bound, and one
+		// it puts inside to a ball that is large enough.
+		if escape == nil || inside && prepared == nil {
 			return Undecided, nil
+		}
+		if inside {
+			deep, err := prepared.reachesDeep(ctx, p, boundaryBound, symDiffBound, distanceSquared, *escape)
+			if err != nil || !deep {
+				return Undecided, err
+			}
+			return Inside, nil
 		}
 		var free bool
 		if prepared != nil {

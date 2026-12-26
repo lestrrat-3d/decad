@@ -171,43 +171,58 @@ func (d *distanceIndex) distanceSquared(ctx context.Context, p r3.Vec, tris [][3
 
 // nearest is distanceSquared together with the index in tris of a triangle at that distance.
 func (d *distanceIndex) nearest(ctx context.Context, p r3.Vec, tris [][3]int) (*big.Rat, int, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, -1, err
-	}
-	q := vecArray(p)
 	point := proof.DyVec(p)
 	var minimum dyFraction
 	var minimumRat *big.Rat
-	minimumUpper, closest := math.Inf(1), -1
+	upper, closest := math.Inf(1), -1
+	err := d.visit(ctx, p, &upper, func(i int32) error {
+		tri := tris[i]
+		distance, err := triangleDistanceFraction(point, d.exact[tri[0]], d.exact[tri[1]], d.exact[tri[2]])
+		if err != nil {
+			return err
+		}
+		if minimumRat == nil || distance.less(minimum) {
+			minimum, closest = distance, int(i)
+			minimumRat = distance.rat()
+			upper = proofbound.RatFloatUp(minimumRat)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, -1, err
+	}
+	return minimumRat, closest, nil
+}
+
+// visit calls each for the triangles in ascending order of their box bound, and stops at the first entry whose bound is
+// at or above *upper, which each lowers. *upper starts at +Inf, and every box bound is finite.
+func (d *distanceIndex) visit(ctx context.Context, p r3.Vec, upper *float64, each func(tri int32) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	q := vecArray(p)
 	heap := make(distanceHeap, 0, 64)
 	root := &d.nodes[0]
 	heap.push(distanceEntry{lower: boxLower(q, &root.lo, &root.hi), node: 0, slot: -1})
 	budget := proofbound.NewWorkBudget(ctx)
 	for len(heap) > 0 {
 		top := heap.pop()
-		if minimumRat != nil && top.lower >= minimumUpper {
+		if top.lower >= *upper {
 			break
 		}
 		if err := budget.Step(); err != nil {
-			return nil, -1, err
+			return err
 		}
 		if top.node < 0 {
-			tri := tris[d.order[top.slot]]
-			distance, err := triangleDistanceFraction(point, d.exact[tri[0]], d.exact[tri[1]], d.exact[tri[2]])
-			if err != nil {
-				return nil, -1, err
-			}
-			if minimumRat == nil || distance.less(minimum) {
-				minimum, closest = distance, int(d.order[top.slot])
-				minimumRat = distance.rat()
-				minimumUpper = proofbound.RatFloatUp(minimumRat)
+			if err := each(d.order[top.slot]); err != nil {
+				return err
 			}
 			continue
 		}
 		node := &d.nodes[top.node]
 		if node.leafCount > 0 {
 			for s := node.leafStart; s < node.leafStart+node.leafCount; s++ {
-				if lower := boxLower(q, &d.boxLo[s], &d.boxHi[s]); minimumRat == nil || lower < minimumUpper {
+				if lower := boxLower(q, &d.boxLo[s], &d.boxHi[s]); lower < *upper {
 					heap.push(distanceEntry{lower: lower, node: -1, slot: s})
 				}
 			}
@@ -215,10 +230,10 @@ func (d *distanceIndex) nearest(ctx context.Context, p r3.Vec, tris [][3]int) (*
 		}
 		for _, child := range [2]int32{node.left, node.right} {
 			c := &d.nodes[child]
-			if lower := boxLower(q, &c.lo, &c.hi); minimumRat == nil || lower < minimumUpper {
+			if lower := boxLower(q, &c.lo, &c.hi); lower < *upper {
 				heap.push(distanceEntry{lower: lower, node: child, slot: -1})
 			}
 		}
 	}
-	return minimumRat, closest, nil
+	return nil
 }
