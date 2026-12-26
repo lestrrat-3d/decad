@@ -3962,10 +3962,11 @@ farthest corner `(48, 14)` sits at exactly `50` mm from the axis and at polar an
    identical in membership and order; every body's live state unchanged; a `Copy` after the call
    receives the producer identity it would have received before it. Two calls on the same inputs return
    reports equal in every field.
-8. **Pose deviation is charged.** For a `Revolute` stated in degrees with `Center` at `(1e6, 0, 0)`, assert
-   that the pose's `Clearance.Gap.Bound` exceeds the same pose's bound with `Center` at the origin, and that
-   both are below the tolerance gate for a 50 mm body. The leg is small by construction; the test shows it is
-   nonzero and sized to the pivot.
+8. **Pose deviation is charged.** For a `Revolute` to the float64 nearest `π/2` with `Center` at `(1e6, 0, 0)`,
+   assert that the pose's `Clearance.Gap.Bound` exceeds the same pose's bound with `Center` at the origin, and
+   that both are below the tolerance gate for a 50 mm body. The leg is small by construction; the test shows it
+   is nonzero and sized to the pivot. Stated as 90 degrees the turn is exact: the far `Center` adds nothing,
+   until it is `(1e6, 2^-35, 0)`, where the pose's shift rounds by `2^-35` and the bound is at least that.
 9. **Errors.** One subtest per row of §8's table, each asserting `errors.Is` and that the document is
    unchanged.
 10. **Cancellation.** A context cancelled during bisection returns `ctx.Err()` and a nil report, with the
