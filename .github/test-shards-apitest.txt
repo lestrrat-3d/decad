@@ -1088,6 +1088,12 @@
 4	0.10	TestFlushRecessUnionStatesATightBox
 4	1.00	TestPartTurnWithAHoleIsExact
 4	1.00	TestTurnOffTheQuartersKeepsItsMesh
+5	0.02	TestMassPropertiesBallOnEitherAxis
+5	0.10	TestMassPropertiesConcurrentCallsAgree
+5	0.20	TestMassPropertiesKeepTheirAnswer
+5	0.10	TestMassPropertiesKeptAnswerStaysWithItsBody
+5	0.30	TestMassPropertiesOfTurnedPartsAreExact
+5	0.05	TestMassPropertiesWaitForVerifyEachTime
 5	0.60	TestTessellateThinBentPipe
 5	31.00	TestVerifyJointBoxThreeJointFlatMinimum
 5	30.00	TestSweepAxialCutMissesTakeTheMeshPath
@@ -1453,7 +1459,6 @@
 6	0.30	TestLoftSplitsArcs
 6	0.01	TestLookupThreadReadsAMetricPitchStated
 6	0.01	TestMassPropertiesCompositeSweepTurnedFrame
-6	0.10	TestMassPropertiesKeptAnswerStaysWithItsBody
 6	0.01	TestMassPropertiesRotatedBox
 6	0.01	TestMeshBodyMassPropertiesMatchesTheExportedBlock
 6	0.01	TestMeshImportLimitsRefuseLargeInput
@@ -2226,10 +2231,8 @@
 9	0.01	TestLoftSectionsSixIndependentRectanglesHoldEverySection
 9	0.20	TestLoftSectionsVaryingCirclesRefuseOtherShapes
 9	0.01	TestLookupThreadReadsUnifiedNumberedSizes
-9	0.02	TestMassPropertiesBallOnEitherAxis
 9	0.01	TestMassPropertiesDisplacedLevelBox
 9	0.01	TestMassPropertiesStitchedTetrahedron
-9	0.05	TestMassPropertiesWaitForVerifyEachTime
 9	2.40	TestMeshBodyClearanceReadings
 9	0.01	TestMeshBodyQueriesRefuseWhatEncloseNothing
 9	0.01	TestMeshImportOBJRoundTripsAnExportedBlock
@@ -2737,8 +2740,6 @@
 11	0.01	TestLoftSplitsLeaveAnUnsplitLoftAlone
 11	1.70	TestLoftUnionMatchingExtrusionWithoutShift
 11	0.01	TestLookupThreadRefusals
-11	0.10	TestMassPropertiesConcurrentCallsAgree
-11	0.30	TestMassPropertiesOfTurnedPartsAreExact
 11	0.01	TestMassPropertiesOneSpanSweeps
 11	0.01	TestMassPropertiesTrianglePrism
 11	0.01	TestMeshBodySectionCavity
@@ -3237,7 +3238,6 @@
 13	0.90	TestLoopChamferDartWiderThanHalf
 13	0.01	TestLoopCoEdgesFollowDirectedBoundary
 13	0.70	TestLoopFilletPoleRefusals
-13	0.20	TestMassPropertiesKeepTheirAnswer
 13	0.01	TestMassPropertiesRevolveArcWedge
 13	0.01	TestMeshBodyClearanceRefusals
 13	0.01	TestMeshBodySectionObliqueCubeHexagon
