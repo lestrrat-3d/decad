@@ -89,7 +89,8 @@ func RecordSegment(start r3.Vec, segment Segment, index int) (PathRecord, error)
 }
 
 func recordCarrier(start, end r3.Vec, carrier sweeparc.Record, index int) (PathRecord, error) {
-	phi, angle, err := sweeparc.ArcAngle(carrier.RadiusStart, carrier.RadiusEnd, carrier.Axis)
+	from, to := carrier.Radii()
+	phi, angle, err := sweeparc.ArcAngle(from, to, carrier.Axis)
 	if err != nil {
 		return PathRecord{}, fmt.Errorf(`path segment %d: %w`, index, err)
 	}

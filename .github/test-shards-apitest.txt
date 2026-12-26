@@ -2665,6 +2665,10 @@
 11	0.01	TestRefineMeshKeepsEveryOriginalCorner
 11	8.40	TestRefineSectorJoinKeepsLaterOperations
 6	25.30	TestRefineSectorJoinReachesTargetBound
+6	0.20	TestSweepAnyAngleKeepsRunsApart
+6	0.05	TestSweepAnyAngleRefusesAKink
+6	0.30	TestSweepAnyAngleRefusesPiecesThatTouch
+6	0.30	TestSweepRoundedPathChargesItsBounds
 11	8.90	TestRefineTubeEyes
 11	0.10	TestRemeshMeshEvensTheEdgesAndTheValences
 11	0.01	TestRemeshMeshFlipsEdgesTowardSixNeighbours
@@ -3950,6 +3954,7 @@
 5	1.00	TestScaledStraightRevolveStaysSound
 5	1.50	TestClearanceOfShelledAndStackedBodies
 5	1.00	TestClearanceAtTheEndOfATurnedPart
+5	1.00	TestSweepPathWithRoundedPoints
 7	0.05	TestRevolvesAboutOneLineStayExact
 7	0.05	TestCutByARodOfTheSameRadius
 7	0.50	TestShelledAndStackedBodiesThatMeet
@@ -3980,10 +3985,16 @@
 1	1.00	TestPlacedShaftBoredThenMoved
 12	1.00	TestSectionCrossingBars
 1	16.90	TestRefineOfExactBars
+1	0.05	TestSweepPathBeyondRoundingRefuses
 7	11.40	TestStepsAfterExactBars
 7	22.40	TestBoxOnExactPipe
 14	2.60	TestHoleInTurnedShaftIsExact
 4	5.50	TestTwoHolesInOneStep
 4	2.00	TestHolesInTurnedShaftOutsideTheClass
+4	0.50	TestSweepAnyAngleVerticesHoldTheGivenMotion
+4	1.00	TestSweepBendsByAnyAngle
+4	0.50	TestSweepRoundedPathDrawnOffTheOrigin
 3	13.00	TestAreaWhereWallsLieOnOneAnother
 14	6.00	TestAreaOfADiscLessARodOnItsWall
+14	0.10	TestSweepRoundedPathChargesItsNormals
+14	0.05	TestSweepSmallPipeFarAwayRefuses

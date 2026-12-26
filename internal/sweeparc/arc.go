@@ -21,18 +21,29 @@ type Record struct {
 	RadiusEnd    RatVec
 	Axis         RatVec
 	Around       bool
+	// Rounded marks a stated circle whose given end misses it by no more than RoundingAllowance.
+	Rounded bool
 }
 
-// RecordAround records an explicit center and oriented axis as exact inputs.
+// RecordAround records an explicit center and oriented axis as exact inputs. Radii that are unequal, or not square to
+// the axis, by no more than the rounding of the coordinates explains give a Rounded record.
 func RecordAround(start, center, axis, end r3.Vec) (Record, error) {
 	c, a := VecOf(center), VecOf(axis)
 	r0, r1 := Sub(VecOf(start), c), Sub(VecOf(end), c)
 	radius := Dot(r0, r0)
-	if IsZero(a) || radius.Sign() == 0 || start == end ||
-		Dot(r1, r1).Cmp(radius) != 0 || Dot(a, r0).Sign() != 0 || Dot(a, r1).Sign() != 0 {
-		return Record{}, fmt.Errorf(`%w: an arc requires distinct equal-radius endpoints perpendicular to its nonzero axis`, decaderr.ErrDegenerate)
+	if !IsZero(a) && radius.Sign() != 0 && start != end {
+		if Dot(r1, r1).Cmp(radius) == 0 && Dot(a, r0).Sign() == 0 && Dot(a, r1).Sign() == 0 {
+			return Record{Center: c, RadiusStart: r0, RadiusEnd: r1, Axis: a, Around: true}, nil
+		}
+		out := Record{Center: c, RadiusStart: r0, RadiusEnd: r1, Axis: a, Around: true, Rounded: true}
+		miss, ok := out.EndMiss()
+		tilt := Sub(r0, out.square(r0))
+		if allowed := RoundingAllowance(start, center, end); ok && miss <= allowed &&
+			proofbound.RatSqrtUp(Dot(tilt, tilt)) <= allowed {
+			return out, nil
+		}
 	}
-	return Record{Center: c, RadiusStart: r0, RadiusEnd: r1, Axis: a, Around: true}, nil
+	return Record{}, fmt.Errorf(`%w: an arc requires distinct equal-radius endpoints perpendicular to its nonzero axis`, decaderr.ErrDegenerate)
 }
 
 // RecordArc derives the exact circle through the three stated points.
