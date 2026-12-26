@@ -766,3 +766,5 @@
 3	0.10	TestHeldNotchesKeepsEachOnce
 3	1.00	TestMovedBoreTakesNoBooleanMeshAhead
 3	1.00	TestMovedBoreProvesAPlacementThatStays
+8	0.50	TestBlendBesideTurnedHolesKeepsItsSecondShape
+8	0.01	TestOrElseKeepsTheFirstFormsAnswer
