@@ -4119,6 +4119,19 @@ shared-placement condition of B.3 (`AdmitPair`) as it does for an Extrude
 pair, and keeps the mesh path, where retained-edge-blend §2 blends those
 edges.
 
+#### Revolved tube as a prism
+
+A full solid `Revolve` of a staircase that lies clear of its axis, with its straight side towards the axis, denotes a stack
+of coaxial round slabs with one bore through all of them. A rectangle is the staircase of one step, an extruded ring.
+`revolveplan.Payload.TubeSteps` returns the slabs' prism records in order along the axis, and names the meridian segment
+behind each face. It admits under the shaft's conditions above, with the bore's line in place of the axis line: it is the
+one line along the axis nearest to it, and every rim lies on the side of it away from the axis. The bore's distance from
+the axis is a float exactly and above the axis classification tolerance. The plane's held normal must be the exact cross
+product of its held axes, compared as exact numbers: the revolve reads its map through that product
+(`massmoment.RevolveRotation`) and the prism through the held normal (`massmoment.PrismRotation`).
+
+`Thread` reads a turned tube this way (`agent-docs/thread-surface-design.md` §4, rule 1). A `Cut` does not.
+
 #### Common-axis full revolutions
 
 Two solid full-Revolve bodies with the same stored plane frame, placement,
