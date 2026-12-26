@@ -820,7 +820,7 @@
 4	0.04	TestCrossingBlindPocketOnThroughHole
 4	38.46	TestCutChainedWindowOnBoreRims
 4	0.01	TestCutSpanDisplacedLevelSurfaceTrim
-4	42.50	TestCutTwistedSweepCrossesTubeWall
+8	42.50	TestCutTwistedSweepCrossesTubeWall
 4	0.01	TestDisjointCutRetainsTargetPrismRecordNormalBound
 4	0.01	TestDraftMassProperties
 4	0.10	TestDraftNearTangentJoinPastLimitRefuses
@@ -993,7 +993,7 @@
 4	0.01	TestVerifyDiagnosticsWallTooThin
 4	3.10	TestVerifyEndCapSeparator
 4	0.40	TestVerifyJointBoxLoopTurnBack
-4	30.70	TestVerifyJointBoxThreeJointFlatMinimum
+10	30.70	TestVerifyJointBoxThreeJointFlatMinimum
 4	4.50	TestVerifyJointBoxTwoArms
 4	0.70	TestVerifyLinkageLayerExclusion
 4	17.40	TestVerifyLinkageLoopFold
@@ -2560,7 +2560,7 @@
 11	0.01	TestChamferAllEdgesOfBareBoxMeshes
 11	0.01	TestChamferBreaksNestingRefused
 11	0.01	TestChamferSelectorAdmission
-1	22.20	TestCircularUnionContact
+0	22.20	TestCircularUnionContact
 11	0.10	TestClassBFlushPinBothCapsInTargetPlanes
 11	0.01	TestClearanceCoaxialPegInTube
 11	0.20	TestClearanceRodPiercingBallIsNeverSound

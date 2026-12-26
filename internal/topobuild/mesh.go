@@ -112,6 +112,16 @@ func RequireClosedMesh(m *topo.Mesh) error {
 // each payload's own tessellator reads. Open shells, and facets whose face no
 // closed shell holds, decide nothing and are left out.
 func RequireShellWinding(ctx context.Context, m *topo.Mesh, lumps []*topo.Lump) error {
+	index, void := FacetShells(m, lumps)
+	if index == nil {
+		return nil
+	}
+	return tessellation.RequireShellWinding(ctx, m.Vertices, m.Triangles, index, void)
+}
+
+// FacetShells is the closed shell of each facet of m, -1 for a facet of none, and which of the closed shells in lumps
+// are voids. The first is nil for a body of fewer than two closed shells.
+func FacetShells(m *topo.Mesh, lumps []*topo.Lump) ([]int, []bool) {
 	shellOf := map[*topo.Face]int{}
 	var void []bool
 	for _, lump := range lumps {
@@ -126,7 +136,7 @@ func RequireShellWinding(ctx context.Context, m *topo.Mesh, lumps []*topo.Lump) 
 		}
 	}
 	if len(void) < 2 || len(m.Source) != len(m.Triangles) {
-		return nil
+		return nil, nil
 	}
 	index := make([]int, len(m.Triangles))
 	for i, f := range m.Source {
@@ -136,7 +146,7 @@ func RequireShellWinding(ctx context.Context, m *topo.Mesh, lumps []*topo.Lump) 
 		}
 		index[i] = s
 	}
-	return tessellation.RequireShellWinding(ctx, m.Vertices, m.Triangles, index, void)
+	return index, void
 }
 
 // LiftAuditError maps an internal/tessellation refusal onto the public

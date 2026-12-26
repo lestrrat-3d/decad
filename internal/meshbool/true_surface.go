@@ -113,7 +113,13 @@ func (s TrueSurface) near(at r3.Vec) (func(center r3.Vec, reach float64) (slab, 
 	case s.Torus != nil:
 		return func(c r3.Vec, reach float64) (slab, bool) { return torusTangent(s.Torus, at.Add(c), reach) }, true
 	case s.Cylinder != nil:
-		return func(c r3.Vec, reach float64) (slab, bool) { return cylinderTangent(s.Cylinder, at.Add(c), reach) }, true
+		axis, ok := s.Cylinder.Axis.Normalize()
+		return func(c r3.Vec, reach float64) (slab, bool) {
+			if !ok {
+				return slab{}, false
+			}
+			return cylinderTangent(s.Cylinder, axis, at.Add(c), reach)
+		}, true
 	case s.Plane == nil:
 		return nil, false
 	}
@@ -128,14 +134,14 @@ func (s TrueSurface) near(at r3.Vec) (func(center r3.Vec, reach float64) (slab, 
 	}, ok
 }
 
-// cylinderTangent is the slab of near for F = ρ − Radius, whose second derivative is at most 1/ρ.
-func cylinderTangent(c *SlabCylinder, at r3.Vec, reach float64) (slab, bool) {
-	axis, ok := c.Axis.Normalize()
+// cylinderTangent is the slab of near for F = ρ − Radius, whose second derivative is at most 1/ρ. axis is the unit vector
+// along c.Axis.
+func cylinderTangent(c *SlabCylinder, axis, at r3.Vec, reach float64) (slab, bool) {
 	from := at.Sub(c.Origin)
 	away := from.Sub(axis.Scale(from.Dot(axis)))
 	rho := away.Len()
 	least := rho - 2*reach
-	if !ok || !(least > 0) || !(c.Radius > 0) || !(c.Delta >= 0) {
+	if !(least > 0) || !(c.Radius > 0) || !(c.Delta >= 0) {
 		return slab{}, false
 	}
 	size := largestCoordinate(at) + largestCoordinate(c.Origin) + from.Len() + c.Radius

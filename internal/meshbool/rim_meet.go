@@ -122,7 +122,7 @@ func trueCorner(pair [2]*cornerMesh, p *rimPoint) (r3.Vec, float64, bool) {
 			}
 		}
 	}
-	left, _, _ := trueParts(pair, places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
+	left, _, _ := trueParts(pair, places, p, false, nil, func(b meetBall) float64 { return b.radius }, p.pinned)
 	left = append(left, own...)
 	if len(left) == 0 {
 		return r3.Vec{}, 0, false
@@ -191,7 +191,7 @@ func ownParts(pair [2]*cornerMesh, segs []rimSegment, p *rimPoint) []meetBall {
 			}
 		}
 	}
-	left, _, _ := trueParts(pair, places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
+	left, _, _ := trueParts(pair, places, p, false, nil, func(b meetBall) float64 { return b.radius }, p.pinned)
 	p.own = &ownRead{keys, left}
 	return left
 }
@@ -292,7 +292,7 @@ func pinnedParts(pair [2]*cornerMesh, places []meetPlace, alone placeTally, p *r
 		}
 	}
 	read := func(places []meetPlace) ([]meetBall, bool) {
-		left, _, done := trueParts(pair, places, p, false, func(b meetBall) float64 { return b.radius }, p.pinned)
+		left, _, done := trueParts(pair, places, p, false, nil, func(b meetBall) float64 { return b.radius }, p.pinned)
 		return left, done
 	}
 	if pair[0].metered && len(places) > 1 {
@@ -481,42 +481,103 @@ func (m *cornerMesh) loadSurfaces() {
 func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeReads) (set placeSet, beside []meetPlace, alone placeTally, ok bool) {
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
 	reads.seen = reads.seen[:0]
-	steps := 0
-	// tooMany adds the steps pinnedParts needs for place n to those of the places before, and reports that they are more than
-	// it takes. trueParts takes the largest ball first, so to end with a pinned one it must go through every larger ball of
-	// every place, and a place has the same balls alone. pinnedParts then fails whatever else is found.
-	tooMany := func(n int) bool {
+	// asked lists the places whose searches count, each with what its search found, nil where it is put off, and how far the
+	// operands were read when it was asked for. steps adds up the balls that were not pinned, and owed how many more the
+	// searches put off go through at least. hopeless reports that these are more than pinnedParts takes, which then fails
+	// whatever else is found.
+	type askedPlace struct {
+		n     int
+		found *placeSearch
+		reach [2]float64
+	}
+	var asked []askedPlace
+	steps, owed, hopeless := 0, 0, false
+	// search searches place n alone, after others that went through sum balls that were not pinned, until there are too many.
+	// It takes the largest ball first, so to end with a pinned one it must go through every larger ball, and a search over
+	// several places through those of each.
+	search := func(n, sum int) (found *placeSearch, all int) {
 		if known := reads.searches[n]; known != nil {
-			steps += known.larger
-			alone.add(*known)
-			return steps > maxMeetSteps
+			return known, sum + known.larger
 		}
-		before := steps
-		left, taken, done := trueParts(pair, []meetPlace{reads.places[n]}, p, false, func(b meetBall) float64 { return b.radius }, func(top meetBall) bool {
+		larger := 0
+		left, taken, done := trueParts(pair, []meetPlace{reads.places[n]}, p, false, nil, func(b meetBall) float64 { return b.radius }, func(top meetBall) bool {
 			if p.pinned(top) {
 				return true
 			}
-			steps++
-			return steps > maxMeetSteps
+			larger++
+			return sum+larger > maxMeetSteps
 		})
-		if steps > maxMeetSteps {
-			return true
+		found = &placeSearch{steps: taken, larger: larger, left: len(left), done: done}
+		if !pair[0].metered && sum+larger <= maxMeetSteps {
+			reads.searches[n] = found
 		}
-		found := placeSearch{steps: taken, larger: steps - before, left: len(left), done: done}
-		alone.add(found)
-		if !pair[0].metered {
-			reads.searches[n] = &found
+		return found, sum + larger
+	}
+	// tooMany reports that the searches so far went through too many balls. It puts the search of place n off where
+	// sharedSteps tells a part of them: the next place may settle it.
+	tooMany := func(n int) bool {
+		a := askedPlace{n: n, reach: [2]float64{pair[0].reach, pair[1].reach}}
+		if !hopeless {
+			least := 0
+			if reads.searches[n] == nil && !pair[0].metered {
+				least = sharedSteps(pair, reads.places[n], p)
+			}
+			if owed += least; least == 0 {
+				var all int
+				a.found, all = search(n, steps+owed)
+				steps = all - owed
+			}
+			if hopeless = steps+owed > maxMeetSteps; hopeless {
+				a.found = nil
+			}
+		}
+		asked = append(asked, a)
+		return hopeless && owed == 0
+	}
+	// stopped reports whether the searches of the places asked for before the reach became next went through too many balls,
+	// none put off. A search ends after maxMeetSteps balls, also one that sharedSteps finds longer, so a hopeless corner is
+	// not always stopped. Where it is, how far the operands were read goes back to the place where that happened: it bounds
+	// what a corner without places depends on.
+	stopped := func(next [2]float64) bool {
+		sum := 0
+		for i := range asked {
+			a := &asked[i]
+			if a.reach == next {
+				return false
+			}
+			found := a.found
+			if found == nil {
+				found, sum = search(a.n, sum)
+			} else {
+				sum += found.larger
+			}
+			if sum > maxMeetSteps {
+				pair[0].reach, pair[1].reach = a.reach[0], a.reach[1]
+				return true
+			}
+			a.found = found
 		}
 		return false
+	}
+	// fail ends the reading and returns the corner's answer without places.
+	fail := func() placeSet {
+		if !pair[0].metered {
+			stopped([2]float64{pair[0].reach, pair[1].reach})
+		}
+		return placeSet{along: set.along}
 	}
 	joined := []meetPlace{{}}
 	for i := 0; i < len(joined); i++ {
 		from := joined[i]
+		if next := [2]float64{max(pair[0].reach, from.radius), max(pair[1].reach, from.radius)}; hopeless &&
+			next != [2]float64{pair[0].reach, pair[1].reach} && stopped(next) {
+			return placeSet{along: set.along}, nil, alone, false
+		}
 		facets, numbers := &reads.facets, &reads.numbers
 		for k, m := range pair {
 			facets[k] = m.nearPlace(facets[k][:0], p.at, from)
 			if m.err != nil || m.openNear(facets[k], p.at, from) {
-				return placeSet{along: set.along}, nil, alone, false
+				return fail(), nil, alone, false
 			}
 		}
 		for k, m := range pair {
@@ -534,22 +595,36 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 					set.along = true
 					beside = append(beside, *l)
 					if tooMany(n) {
-						return set, nil, alone, false
+						return fail(), nil, alone, false
 					}
 					continue
 				}
 				if len(joined) >= maxMeetPlaces {
-					return placeSet{along: set.along}, nil, alone, false
+					return fail(), nil, alone, false
 				}
 				if through && tooMany(n) {
-					return set, nil, alone, false
+					return fail(), nil, alone, false
 				}
 				joined = append(joined, *l)
 			}
 		}
 		if pair[0].err != nil || pair[1].err != nil {
-			return placeSet{along: set.along}, nil, alone, false
+			return fail(), nil, alone, false
 		}
+	}
+	if hopeless {
+		return fail(), nil, alone, false
+	}
+	for i := range asked {
+		a := &asked[i]
+		if a.found == nil {
+			var found *placeSearch
+			if found, steps = search(a.n, steps); steps > maxMeetSteps {
+				return fail(), nil, alone, false
+			}
+			a.found = found
+		}
+		alone.add(*a.found)
 	}
 	set.places = joined[1:]
 	return set, beside, alone, true
@@ -874,6 +949,8 @@ type meetBall struct {
 	radius, far float64
 	// size is what trueParts takes the balls in order of.
 	size float64
+	// depth is how many balls it was made from, one from the other.
+	depth int
 }
 
 // meetBalls is a heap of balls with the largest size first. It orders them as container/heap does, without an allocation for
@@ -920,7 +997,7 @@ func (q *meetBalls) pop() {
 // trueParts leaves reaches. charged also allows for the move of an operand the gap tolerance moved.
 func trueReach(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged bool) float64 {
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
-	left, _, _ := trueParts(pair, places, p, charged, func(b meetBall) float64 { return b.far }, func(top meetBall) bool {
+	left, _, _ := trueParts(pair, places, p, charged, nil, func(b meetBall) float64 { return b.far }, func(top meetBall) bool {
 		return top.far <= p.rim || top.radius <= max(top.far*0x1p-20, 4*slack)
 	})
 	if len(left) == 0 {
@@ -934,8 +1011,9 @@ func trueReach(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 // size is taken first. It is dropped where a slab misses it, shrunk to the box its slabs cut out, or divided along the line
 // two of the slabs share, until enough accepts it or its slabs say no more about it. It is also dropped where it lies past
 // the end of the crease (pastEnd). The balls left hold every point at each step, the first of them the largest by size, and
-// done reports that enough accepted it or that none is left, and steps is how many balls were taken before.
-func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged bool, size func(meetBall) float64,
+// done reports that enough accepted it or that none is left, and steps is how many balls were taken before. With
+// shared it goes on only until that has its count.
+func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged bool, shared *sharedLine, size func(meetBall) float64,
 	enough func(top meetBall) bool) (left []meetBall, steps int, done bool) {
 	by := decidedReading
 	if charged {
@@ -945,9 +1023,9 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 		side, facet int
 		surface     TrueSurface
 	}
-	known := map[facetKey]func(r3.Vec, float64) slab{}
+	known := map[facetKey]pieceSlab{}
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
-	read := func(side, f int, planes [2]TrueSurface) func(r3.Vec, float64) slab {
+	read := func(side, f int, planes [2]TrueSurface) pieceSlab {
 		surface := pair[side].surfaceOf(f)
 		for _, plane := range planes {
 			// The three pieces meet in the plane of one, so this one lies on its curve there.
@@ -969,8 +1047,9 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 		if charged {
 			move = bm.moveOf(f)
 		}
+		heldAt := func(center r3.Vec) slab { return slab{normal: unit, height: unit.Dot(corner.Sub(center)), half: half} }
 		s := func(center r3.Vec, reach float64) slab {
-			held := slab{normal: unit, height: unit.Dot(corner.Sub(center)), half: half}
+			held := heldAt(center)
 			if !ok {
 				return held
 			}
@@ -980,28 +1059,33 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 			}
 			return held
 		}
-		known[key] = s
-		return s
+		piece := pieceSlab{at: s, held: heldAt, surface: surface, half: half, exact: exact}
+		known[key] = piece
+		return piece
 	}
 	ends := make([][]creaseEnd, len(places))
 	for i, l := range places {
 		ends[i] = pair[l.side].creaseEnds(l, p.at)
 	}
+	reaches := make([]float64, len(places))
+	for i, l := range places {
+		reaches[i] = l.reach()
+	}
 	var queue meetBalls
-	push := func(place int, center r3.Vec, radius float64) {
+	push := func(place, depth int, center r3.Vec, radius float64) {
 		far := proofbound.AbsSumUpper(center.Len()*(1+cornerSlack), radius)
-		ball := meetBall{place: place, center: center, radius: radius, far: min(far, places[place].reach())}
+		ball := meetBall{place: place, center: center, radius: radius, far: min(far, reaches[place]), depth: depth}
 		ball.size = size(ball)
 		queue.push(ball)
 	}
-	surfaces := make([][3]func(r3.Vec, float64) slab, len(places))
+	surfaces := make([][3]pieceSlab, len(places))
 	for i, l := range places {
 		sides := [3]int{l.side, l.side, 1 - l.side}
 		for k, f := range l.facets {
 			o, q := (k+1)%3, (k+2)%3
 			surfaces[i][k] = read(sides[k], f, [2]TrueSurface{pair[sides[o]].surfaceOf(l.facets[o]), pair[sides[q]].surfaceOf(l.facets[q])})
 		}
-		push(i, l.a.Add(l.b).Scale(0.5), proofbound.AbsSumUpper(l.b.Sub(l.a).Len()/2*(1+cornerSlack), l.radius, slack))
+		push(i, 0, l.a.Add(l.b).Scale(0.5), proofbound.AbsSumUpper(l.b.Sub(l.a).Len()/2*(1+cornerSlack), l.radius, slack))
 	}
 	step := 0
 	for ; len(queue) > 0; step++ {
@@ -1013,8 +1097,10 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 		var s [3]slab
 		missed := false
 		for k, surface := range surfaces[top.place] {
-			s[k] = surface(top.center, top.radius)
-			missed = missed || math.Abs(s[k].height) > proofbound.AbsSumUpper(s[k].half, top.radius)*(1+cornerSlack)
+			s[k] = surface.at(top.center, top.radius)
+			if missed = math.Abs(s[k].height) > proofbound.AbsSumUpper(s[k].half, top.radius)*(1+cornerSlack); missed {
+				break
+			}
 		}
 		if missed || pastEnd(ends[top.place], s, top) {
 			continue
@@ -1024,13 +1110,18 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 			done = true
 			break
 		}
+		if shared != nil {
+			shared.read(surfaces[top.place], ends[top.place], top)
+			queue.push(top)
+			break
+		}
 		center, radius, ok := planesMeet([3]r3.Vec{s[0].normal, s[1].normal, s[2].normal},
 			[3]float64{s[0].height, s[1].height, s[2].height}, [3]float64{s[0].half, s[1].half, s[2].half})
 		if ok && center.Len() > proofbound.AbsSumUpper(radius, top.radius)*(1+cornerSlack) {
 			continue
 		}
 		if ok && radius <= top.radius/2 {
-			push(top.place, top.center.Add(center), radius)
+			push(top.place, top.depth+1, top.center.Add(center), radius)
 			continue
 		}
 		foot, along, tube, ok := slabLine(s)
@@ -1043,11 +1134,158 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 		}
 		// The points in the ball and near the line lie within the radius of the line's point nearest the ball's center.
 		for _, way := range [2]float64{-half, half} {
-			push(top.place, top.center.Add(foot).Add(along.Scale(way)), part)
+			push(top.place, top.depth+1, top.center.Add(foot).Add(along.Scale(way)), part)
 		}
 	}
 	pair[0].spend(step)
 	return queue, step, done || len(queue) == 0
+}
+
+// pieceSlab gives the slab a facet's true piece lies in near a point: at, the thinner of the slab held, of half width half,
+// and the one of the surface (TrueSurface.near), which exact gives where a surface is known.
+type pieceSlab struct {
+	at      func(center r3.Vec, reach float64) slab
+	held    func(center r3.Vec) slab
+	surface TrueSurface
+	half    float64
+	exact   func(center r3.Vec, reach float64) (slab, bool)
+}
+
+// steady reports that the held slab stays the same about every ball that holds a point of b, but for a rounding of its height
+// below an eighth of its half width. The center of such a ball lies within 2 radii of b's, and the slab's half width holds
+// 4·cornerSlack times the way to the facet's corner already.
+func (s *pieceSlab) steady(b meetBall) bool {
+	return 0x1p-48*(b.center.Len()+2*b.radius) <= s.half/8
+}
+
+// sharedLine counts how many balls that are not pinned the search of one place goes through at least, taking the largest
+// ball first until one is pinned. It tells where the three pieces share a stretch of a straight line, such as where a round
+// face runs into a flat one along its axis, for the search can only divide it.
+//
+// Take the first ball b, and the points of the line in b that lie before the faces that end the crease. No later step drops
+// one of them, x:
+//
+//   - It is one line for every ball: it lies in the middle half of the held slabs, which stay the same (steady), and nearer
+//     to the exact surfaces than half their slabs' least width at any center. So x lies in every slab, however round a
+//     surface is.
+//   - The balls that shrinking and dividing give hold all points their ball and the three slabs share, so x.
+//   - The ends are planes, whose slabs do not turn, so pastEnd keeps every ball that holds x.
+//
+// So the pinned balls that come of b hold the whole stretch. Each covers at most twice the pinned radius of it, so half the
+// stretch over that radius is the least number of them, and a ball is divided in two, so one less is the least number of
+// balls that are not pinned.
+type sharedLine struct {
+	at            r3.Vec // the corner
+	pinned, slack float64
+	steps         int // the count, or 0 where it cannot tell
+}
+
+// sharedSteps is how many balls that are not pinned the search of l alone goes through at least, or 0 where it cannot tell.
+func sharedSteps(pair [2]*cornerMesh, l meetPlace, p *rimPoint) int {
+	c := &sharedLine{at: p.at, pinned: p.rim * 0x1p-10, slack: cornerSlack * largestCoordinate(p.at)}
+	trueParts(pair, []meetPlace{l}, p, false, c, func(b meetBall) float64 { return b.radius }, p.pinned)
+	return c.steps
+}
+
+// read counts from the ball b, which is not pinned.
+func (c *sharedLine) read(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) {
+	if c.pinned > 0 {
+		half := c.stretch(pieces, ends, b)
+		c.steps = max(int(min(math.Ceil(half*(1-0x1p-20)/(c.pinned*(1+0x1p-20))), 1<<30))-1, 0)
+	}
+}
+
+// minLineSine is the least sine between two planes for stretch to read the line they share.
+const minLineSine = 0x1p-4
+
+// stretch returns half the length of the stretch in b of a straight line that all three pieces share, or 0. The line is
+// where two exact planes among them cross. It must lie within slack of each exact surface and in the middle half of each
+// held slab all along the stretch, and before the ends, which must be planes.
+func (c *sharedLine) stretch(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) float64 {
+	var planes []slab
+	for _, piece := range pieces {
+		if piece.surface.Plane == nil {
+			continue
+		}
+		s, ok := piece.exact(b.center, b.radius)
+		if !ok {
+			return 0
+		}
+		planes = append(planes, s)
+	}
+	if len(planes) < 2 {
+		return 0
+	}
+	last := planes[len(planes)-1]
+	foot, along, _, ok := slabLine([3]slab{planes[0], last, planes[0]})
+	off := foot.Len() / b.radius
+	if !ok || planes[0].normal.Cross(last.normal).Len() < minLineSine || !(off < 1) {
+		return 0
+	}
+	to := b.radius * math.Sqrt((1-off)*(1+off)) * (1 - 0x1p-20)
+	from := -to
+	for _, e := range ends {
+		if e.plane == nil {
+			return 0
+		}
+		s, ok := e.surface(b.center, b.radius)
+		if !ok {
+			return 0
+		}
+		// The points before the end have side·(normal·x − height) ≥ half, more than they need.
+		side := math.Copysign(1, s.normal.Dot(e.into))
+		at, rate := side*(s.normal.Dot(foot)-s.height)-s.half, side*s.normal.Dot(along)
+		switch cut := -at / rate; {
+		case math.Abs(rate) < minEndSine:
+			return 0
+		case rate > 0:
+			from = max(from, cut)
+		default:
+			to = min(to, cut)
+		}
+	}
+	if !(from < to) {
+		return 0
+	}
+	x, y := foot.Add(along.Scale(from)), foot.Add(along.Scale(to))
+	// A plane is farthest from the stretch at one of its ends.
+	within := func(s slab, by float64) bool {
+		return math.Abs(s.normal.Dot(x)-s.height) <= by && math.Abs(s.normal.Dot(y)-s.height) <= by
+	}
+	for _, piece := range pieces {
+		if !within(piece.held(b.center), piece.half/2) || !piece.steady(b) || !piece.surface.holdsLine(c.at.Add(b.center), x, y) {
+			return 0
+		}
+	}
+	for _, s := range planes {
+		if !within(s, c.slack) {
+			return 0
+		}
+	}
+	return (to - from) / 2
+}
+
+// holdsLine reports whether the stretch from x to y, relative to at, lies on the cylinder s, as near as its slab tells at any
+// center. It holds for any plane, which stretch reads itself, and for no other surface.
+func (s TrueSurface) holdsLine(at, x, y r3.Vec) bool {
+	if s.Cylinder == nil {
+		return s.Plane != nil
+	}
+	axis, ok := s.Cylinder.Axis.Normalize()
+	// Wherever it is read, the slab is at least 8·cornerSlack·size thick to either side. The rounding here is less than
+	// cornerSlack·size/8 for a stretch that does not lie much farther off than size.
+	size := largestCoordinate(s.Cylinder.Origin) + s.Cylinder.Radius
+	if !ok || !(largestCoordinate(at)+x.Len()+y.Len() <= 4*size) {
+		return false
+	}
+	away := func(v r3.Vec) r3.Vec {
+		from := at.Add(v).Sub(s.Cylinder.Origin)
+		return from.Sub(axis.Scale(from.Dot(axis)))
+	}
+	p, q, slack := away(x), away(y), cornerSlack*size
+	// Between its ends the stretch comes nearer to the axis by at most the square of half its lean over the radius.
+	return math.Abs(p.Len()-s.Cylinder.Radius) <= slack && math.Abs(q.Len()-s.Cylinder.Radius) <= slack &&
+		q.Sub(p).Len() <= math.Sqrt(slack)*math.Sqrt(s.Cylinder.Radius)
 }
 
 // slabLine returns the line that the two of the slabs that cross best share: its point nearest the origin, its
@@ -1087,6 +1325,8 @@ type creaseEnd struct {
 	// into points from the end along the edge, and surface is the face's slab.
 	into    r3.Vec
 	surface func(r3.Vec, float64) (slab, bool)
+	// plane is the surface where it is a plane.
+	plane *SourcePlane
 }
 
 // creaseEnds lists the ends of the crease edge of l that one more face closes. at is the corner.
@@ -1123,8 +1363,9 @@ func (m *cornerMesh) creaseEnds(l meetPlace, at r3.Vec) []creaseEnd {
 		if end < 0 || f != l.facets[0] || len(faces) != 3 {
 			continue
 		}
-		if surface, ok := m.surfaceOf(end).near(at); ok {
-			ends = append(ends, creaseEnd{at: bm.Verts[v].Sub(at), into: into, surface: surface})
+		s := m.surfaceOf(end)
+		if surface, ok := s.near(at); ok {
+			ends = append(ends, creaseEnd{at: bm.Verts[v].Sub(at), into: into, surface: surface, plane: s.Plane})
 		}
 	}
 	return ends
