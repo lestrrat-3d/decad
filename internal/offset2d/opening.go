@@ -155,7 +155,9 @@ func exactOpeningCut(k, r survey2d.SideWalk, atEnd bool, o opening, s, t, tol fl
 	if atEnd {
 		kU, kV, rU, rV = k.TanOutU, k.TanOutV, r.TanInU, r.TanInV
 	}
-	if kU*rU+kV*rV == 0 {
+	// Each product is rounded on its own. A fused product would leave a right
+	// angle that is turned in the plane off zero by its rounding error.
+	if float64(kU*rU)+float64(kV*rV) == 0 {
 		return Point{U: o.vU + s*t*(-o.kV), V: o.vV + s*t*o.kU}, true
 	}
 	if !k.IsCircular() {
