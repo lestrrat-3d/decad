@@ -113,7 +113,17 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 			return fmt.Errorf(`%w: patch %d of the chamfer band on loop %d does not state the geometry of the wall it descends from`, decaderr.ErrDegenerate, next+i, in.Loop)
 		}
 		count := in.Count[i]
-		twist := 0.0
+		// offset bounds how far a held cell lies from its ruled patch. twist bounds the
+		// same distance more widely, and the area charge reads it alone.
+		sagitta, offset, twist := 0.0, 0.0, 0.0
+		if w.IsCircular() {
+			sagitta = math.Max(in.SideSag[i], in.CapSag[i])
+			if g.Skew > 0 {
+				// A cell whose windows differ by rounding alone is flat to
+				// rounding. The start value lets the float test decide it.
+				offset = sagitta * 0x1p-30
+			}
+		}
 		first := len(mesh.Triangles())
 		for k := range count {
 			s0 := in.SideStart[i] + k
@@ -132,9 +142,10 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 			mesh.AddTriangle([3]int{lo0, hi1, hi0}, face)
 			if g.Circular && g.Skew > 0 {
 				verts := mesh.Vertices()
-				twist = math.Max(twist, proofbound.CellTwistOffsetUpper(
-					verts[in.SideV[s0]], verts[in.SideV[s1]],
-					verts[in.CapV[c0]], verts[in.CapV[c1]]))
+				side0, side1 := verts[in.SideV[s0]], verts[in.SideV[s1]]
+				cap0, cap1 := verts[in.CapV[c0]], verts[in.CapV[c1]]
+				offset = math.Max(offset, proofbound.CellOffsetUpper(offset, side0, side1, cap0, cap1))
+				twist = math.Max(twist, proofbound.CellTwistOffsetUpper(side0, side1, cap0, cap1))
 			}
 		}
 		if proofbound.IsNonFinite(g.Skew) {
@@ -142,12 +153,10 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 		}
 		locus := 0.0
 		radiusRound := 0.0
-		sagitta := 0.0
 		if in.Joins != nil {
 			locus = math.Max(in.LocusGap[i], in.LocusGap[(i+1)%n])
 		}
 		if w.IsCircular() {
-			sagitta = math.Max(in.SideSag[i], in.CapSag[i])
 			inside := 1.0
 			if w.Th1 < w.Th0 {
 				inside = -1
@@ -158,9 +167,10 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 			}
 			radiusRound = proofarith.AddRoundError(w.Radius, -inside*d, in.CapRadius[i])
 		}
-		patchDelta := proofbound.AbsSumUpper(twist, sagitta,
-			proofbound.ProductUpper(g.CapRadius, g.Skew), locus, radiusRound)
-		mesh.Bump(face, proofbound.AbsSumUpper(patchDelta, in.Delta, in.LevelDelta, in.Axial))
+		skewGap := proofbound.ProductUpper(g.CapRadius, g.Skew)
+		mesh.Bump(face, proofbound.AbsSumUpper(proofbound.AbsSumUpper(math.Min(offset, twist), sagitta, skewGap, locus, radiusRound),
+			in.Delta, in.LevelDelta, in.Axial))
+		patchDelta := proofbound.AbsSumUpper(twist, sagitta, skewGap, locus, radiusRound)
 		mesh.AddAreaSlack(g.AreaAllow, capBlendFacetAllow(mesh.Vertices(), mesh.Triangles(), first, patchDelta))
 	}
 	return nil

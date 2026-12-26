@@ -540,8 +540,12 @@ over all of them.
 Term derivations (this section owns them; each is a positional twin of a term modify-reach §8.3 already
 publishes in another dimension):
 
-- `twist = cellTwistOffsetUpper(vLo, vHi, wLo, wHi)` — held pair to bilinear patch (loft §5.2's
-  `maxTwistOffsetUpper` row, per cell).
+- `twist` — held pair to bilinear patch: the largest `proofbound.CellOffsetUpper` over the patch's cells, the smaller of
+  the twist bound (loft §5.2's `maxTwistOffsetUpper` row, per cell) and the height bound (modify Part L §7.1). The two
+  chords of a cell have unequal lengths because the two circles have unequal radii. Where the windows agree to rounding the
+  chords are parallel to rounding, so the cell is flat to rounding, and the height bound is rounding-sized while the twist
+  bound is a quarter of the difference in length. The running maximum starts at `2⁻³⁰·sagitta`, which the float filter
+  can compare against, so such a patch takes no exact reading.
 - `sagitta = max(chordSagitta(sideRadius, th1−th0, n), chordSagitta(capRadius, capTh1−capTh0, n))` —
   bilinear patch between the two chords to the ruled patch between the two arcs: at matched fraction each
   chord point is within its own uniform-angle sagitta of the arc point (loft §5.2's matched paragraph: "a
@@ -578,7 +582,8 @@ publishes in another dimension):
 - `band.delta`, `levelDelta`, `deltaAxial` (`capBandLevel`), `deltaStore` (§3's mechanism over `prismLike`).
 
 `faceBound(patch) = upRound(Σ terms)`; `bound = max`. `areaSlack` per patch: `proofbound.PerturbedTriangleAreaAllow`
-over the `twist + sagitta + skewGap + locusGap` displacement plus `contourAllow + bandLevelAreaAllow` the
+over the `twist + sagitta + skewGap + locusGap` displacement, with `twist` here the twist bound alone and never the
+smaller height bound, whose proof is about distance and not area, plus `contourAllow + bandLevelAreaAllow` the
 payload already publishes per patch; the trimmed walls and caps charge the prism's own terms.
 
 ### Occupied volume — `volSymDiff` for an admitted band
