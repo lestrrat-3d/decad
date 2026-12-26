@@ -19,6 +19,8 @@ type iv = intervaljet.Interval
 type Bore struct {
 	Point, Dir [3]iv
 	Radius     iv
+	// Slip is Cut.Slip.
+	Slip float64
 }
 
 // Cut is what one bore removes from a shaft of radius R, each value enclosed.
@@ -56,6 +58,10 @@ type Cut struct {
 	// above are those of the whole bore either way (taken).
 	Ends  [2]iv
 	Stops [2]bool
+	// Slip bounds how far, anywhere across the shaft, a point of the held bore's
+	// wall or floor can lie from the one the tool's record denotes, measured in
+	// the shaft's coordinates.
+	Slip float64
 }
 
 // cells is the number of cells each half of the cross-section is summed over.
@@ -91,7 +97,7 @@ func place(R iv, b Bore) (Cut, bool) {
 		return Cut{}, false
 	}
 	var c Cut
-	c.Sin, c.Cos, c.Axis, c.Radius = sin, d[2], d, r
+	c.Sin, c.Cos, c.Axis, c.Radius, c.Slip = sin, d[2], d, r, b.Slip
 	nx, _ := d[1].Neg().Div(sin)
 	ny, _ := d[0].Div(sin)
 	c.Normal = [3]iv{nx, ny, pt(0)}
