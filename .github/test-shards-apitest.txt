@@ -2839,6 +2839,7 @@
 8	1.70	TestBlendCupEdges
 8	0.10	TestBlendedCupTakesMoreSteps
 8	0.10	TestBlendCupRefusals
+8	0.20	TestBlendCupWithRoundedWall
 8	0.15	TestCopyInPlaceOverlapsItsSource
 4	0.10	TestPointOnAWallIsItsOwnClosestPoint
 14	12.00	TestPatternUnionFlanksCrossTheBaseThenFilletBoreChamfer

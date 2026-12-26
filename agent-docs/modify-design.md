@@ -5143,7 +5143,7 @@ charged holed union.
 |---|---|---|---|
 | **RB1** | `brepPayload`, `sectionDelta() == 0` | route P, else route E (Table EB) or route L (modify-general §4); an asymmetric chamfer skips P | route P, else route S (modify-general §3) |
 | **RB2** | `stackedPrismPayload` whose `breprecord.OfStacked` succeeds (one region per slab, not a group) | as RB1 over the face view; asymmetric references use the source-face role at each record index | as RB1 |
-| **RB3** | `brepPayload` or stacked receiver with a section displacement | route P's displaced reading (§4.4) for a lateral Fillet or symmetric Chamfer that passes Table PD; otherwise SB1 | SB1 |
+| **RB3** | `brepPayload` or stacked receiver with a section displacement | route P's displaced reading (§4.4) for a lateral Fillet or symmetric Chamfer that passes Table PD, or route L for complete planar loops (Part L §5.11); otherwise SB1 | SB1 |
 | **RB4** | `facetedPayload` | reach SX9 (permanent) | reach SX9 |
 | **RB5** | `brepPayload` carrying a boss or pocket shell band | the faceted view's retained edge blend (§2.1), else SB11 | SB11; a closed shell is modify-general SG2 |
 | **RB6** | `prismPayload` with a section displacement | With a valid `CarrierRecord` of the receiver body (`prismrecord.CarrierRecordOf`) and a lateral selection (carrier-record-design §7): the carrier route; a Table CB refusal is `Fillet`'s `ErrUnsupported`, and `Chamfer` falls through. Complete cap loops then take Part L §5.11; a `Chamfer` it refuses falls through. Otherwise `Chamfer`: the faceted view's retained edge blend over loops with exact carriers (§2.2; a loop is exact when `ExactCarriers` lists it or the body's own record holds every entry of it at zero), else `RequireExactSection`'s refusal; `Fillet`: that refusal. A `Chamfer` that selects every edge of complete cap loops, each exact in that record, builds a `capblend.DisplacedPayload` (carrier-record-design §8.1); every refusal of that route but cancellation falls through to the rows above | that refusal |
@@ -7194,7 +7194,9 @@ the strip the band takes off it, a box grown by the margin
 hold none of its other walls. Two recorded points approach each other by less than
 `m` between the recorded faces and the denoted ones, so the strip is clear in both.
 LB5 adds `m` to every reach. A record that merges near-equal circles
-(`CarrierCharge`), or one of a shell's rounded cavity, does not take it. A round
+(`CarrierCharge`), or one that keeps a shell's rounded cavity beside its faces
+(`InsetRim`, `BossShell`, `PocketShell`), does not take it. The stack of a one-cap
+shell does: RB7 charges the bound of its offset wall to the whole section. A round
 boss turned about an axis is such a record: its centre is rounded, and the outline
 of the face it stands on is exact. Every refusal here leaves SB1 in charge.
 
