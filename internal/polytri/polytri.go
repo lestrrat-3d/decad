@@ -34,7 +34,8 @@ type Point [2]float64
 // joined again with each hole at a place whose inside angle holds it, and cut
 // with exact signs, so every triangle of that answer is counter-clockwise on the
 // given points. That is done only where the rings are exactly well formed and
-// the joined ring is no longer than the second cutting takes. A face refused both
+// the joined ring is no longer than the second cutting takes. Where some hole's
+// place does not hold it, this second way is tried first. A face refused both
 // ways keeps the error of the first, unless the context ends.
 //
 // An answer whose triangles cover over 1e-6 more than the outline's area less
@@ -104,6 +105,7 @@ func TriangulateCounted(ctx context.Context, poll *ctxpoll.Counter, outer []Poin
 		return points[pending[a].indices[pending[a].right]][0] > points[pending[b].indices[pending[b].right]][0]
 	})
 	outline := ring
+	away := false // some hole is joined at a place that faces away from it
 	for _, h := range pending {
 		// The join reads and copies the ring and the hole it takes in.
 		if err := poll.Add(len(ring) + len(h.indices)); err != nil {
@@ -112,6 +114,17 @@ func TriangulateCounted(ctx context.Context, poll *ctxpoll.Counter, outer []Poin
 		if ring, err = bridge(points, ring, h.indices, h.right, false); err != nil {
 			ring = nil
 			break
+		}
+		away = away || joinedAway(points, ring, h)
+	}
+	if away && err == nil {
+		// Two bridges cross at that place, so the first cutting seldom gives an answer.
+		again, stop := cutFacing(ctx, points, outline, ring, pending, outer, holes, formUnknown)
+		if stop != nil {
+			return points, nil, stop
+		}
+		if again != nil {
+			return points, again, nil
 		}
 	}
 	form := formUnknown
@@ -140,6 +153,9 @@ func TriangulateCounted(ctx context.Context, poll *ctxpoll.Counter, outer []Poin
 		if err == nil {
 			return points, tris, nil
 		}
+		if away {
+			return refused, nil, err
+		}
 	}
 	again, stop := cutFacing(ctx, points, outline, ring, pending, outer, holes, form)
 	if stop != nil {
@@ -155,6 +171,16 @@ func TriangulateCounted(ctx context.Context, poll *ctxpoll.Counter, outer []Poin
 type holeRing struct {
 	indices []int
 	right   int
+}
+
+// joinedAway reports whether the hole just joined into ring stands at a place of
+// its outline point whose inside angle does not hold the hole's rightmost point.
+func joinedAway(points []Point, ring []int, h holeRing) bool {
+	entry := h.indices[h.right]
+	at := slices.Index(ring, entry) // the bridge runs from at-1 to the hole
+	back := at + len(h.indices) + 1 // and ends at the second copy of that point
+	prev, next := ring[(at+len(ring)-2)%len(ring)], ring[(back+1)%len(ring)]
+	return !facesPoint(points, []int{prev, ring[at-1], next}, 1, points[entry])
 }
 
 // cutFacing cuts a face that is refused with its holes joined in the ring refused
@@ -368,41 +394,34 @@ func inTriangle(a, b, c, p Point) bool {
 // products lies between two Adds. Those passed before such a refusal are not
 // added, and it can come without a look. stopped is poll's error, which ends the
 // cutting.
-func clip(points []Point, ring []int,
+func clip(points []Point, joined []int,
 	poll *ctxpoll.Counter) (tris [][3]int, work uint64, excess bool, stopped, err error) {
-	joined := ring
-	ring = append([]int(nil), ring...)
+	ring := newEarRing(points, joined, cross)
 	var counted uint64 // units of work added to poll
-	for len(ring) > 3 {
+	for len(ring.corners) > 3 {
 		found := false
-		for i := range ring {
-			prev, cur, next := ring[(i+len(ring)-1)%len(ring)], ring[i], ring[(i+1)%len(ring)]
-			a, b, c := points[prev], points[cur], points[next]
-			if cross(a, b, c) <= 0 {
+		for i := range ring.corners {
+			if ring.corners[i].turn <= 0 {
 				work++
 				continue
 			}
-			blocked, read := false, len(ring)
-			for j, other := range ring {
-				p := points[other]
-				if other == prev || other == cur || other == next || p == a || p == b || p == c {
-					continue
-				}
-				if inTriangle(a, b, c, p) {
-					blocked, read = true, j+1
-					break
-				}
+			at := ring.knownBlocker(i)
+			if at < 0 {
+				at = ring.block(i, ring.floatBlocker(i))
+			}
+			read := len(ring.corners)
+			if at >= 0 {
+				read = at + 1
 			}
 			work += uint64(read) + 1
 			if stop := poll.Add(int(work - counted)); stop != nil {
 				return nil, work, false, stop, nil
 			}
 			counted = work
-			if blocked {
+			if at >= 0 {
 				continue
 			}
-			tris = append(tris, [3]int{prev, cur, next})
-			ring = append(ring[:i], ring[i+1:]...)
+			tris = append(tris, ring.cut(i))
 			found = true
 			break
 		}
@@ -411,7 +430,7 @@ func clip(points []Point, ring []int,
 			return nil, work, false, nil, fmt.Errorf("%w: the boundary has no ear to cut", ErrDegenerate)
 		}
 	}
-	a, b, c := ring[0], ring[1], ring[2]
+	a, b, c := ring.corners[0].index, ring.corners[1].index, ring.corners[2].index
 	if cross(points[a], points[b], points[c]) > 0 {
 		tris = append(tris, [3]int{a, b, c})
 	} else if overcovers(points, joined, [3]int{a, b, c}) {
