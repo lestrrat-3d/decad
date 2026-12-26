@@ -93,9 +93,10 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		body, ok, err = revolveinset.Union(ctx, env, a, b) // agent-docs/coplanar-contact-design.md §29.6
 	}
 	if err == nil && !ok {
-		if body, a, b, err = straightSweepRoutes(ctx, op, env, a, b, hooks); err == nil {
-			ok = body != nil
+		if body, a, b, err = straightSweepRoutes(ctx, op, env, a, b, hooks); err == nil && body == nil {
+			body, a, b, err = movedRevolveRoutes(ctx, op, env, a, b, hooks)
 		}
+		ok = err == nil && body != nil
 	}
 	if err != nil || !ok || body == nil {
 		return body, ok, err
@@ -150,6 +151,38 @@ func straightSweepRoutes(ctx context.Context, op meshbool.OperationKind, env top
 		}
 	}
 	return nil, a, b, nil
+}
+
+// movedRevolveRoutes runs the routes of a Revolve beside a prism on a pair that is placed differently, with one operand
+// written under the other's placement (agent-docs/coplanar-contact-design.md §29.9). Its answers are
+// straightSweepRoutes'. A Revolve about the prism's axis sets hooks.Partial; the other results keep the ordinary Boolean
+// by themselves.
+func movedRevolveRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, *topo.Body, *topo.Body, error) {
+	if !hooks.Inset || hooks.Ordinary || needsInsetMesh(a, b) {
+		return nil, a, b, nil
+	}
+	ra, rb, ok := revolveseat.OnePlacement(a, b)
+	if !ok {
+		return nil, a, b, nil
+	}
+	body, ok, err := commonAxisRevolve(ctx, op, env, ra, rb, hooks)
+	switch {
+	case err == nil && ok:
+		if hooks.Partial != nil {
+			*hooks.Partial, *hooks.FinerMesh = true, true
+		}
+	case err == nil && op == meshbool.OpIntersect:
+		body, ok, err = revolveinset.Common(ctx, env, ra, rb)
+	case err == nil && op == meshbool.OpCut:
+		body, ok, err = revolveinset.Cut(ctx, env, ra, rb)
+	case err == nil && op == meshbool.OpUnion:
+		body, ok, err = revolveinset.Union(ctx, env, ra, rb)
+	}
+	if err != nil || !ok {
+		return nil, a, b, ctx.Err()
+	}
+	return body, ra, rb, nil
 }
 
 // prismReading is sweep's node with pp as its record: what the attribution of a result's faces reads. It has no handle,

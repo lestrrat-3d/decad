@@ -2,13 +2,13 @@ package revolvebore
 
 import (
 	"context"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
-	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -28,12 +28,7 @@ type AxialPrism struct {
 	prismrecord.Payload
 	// reversed says that the prism's normal runs against the axis, so that its outer loop was walked backwards.
 	reversed bool
-	// Centre is where the axis meets the section plane of the prism before the map, exactly.
-	Centre sectionrecord.Point2
 }
-
-// Reversed reports that the prism's normal runs against the axis, so that its start cap lies at the higher level.
-func (p AxialPrism) Reversed() bool { return p.reversed }
 
 // SourceSegment returns the index, in the outer loop of the prism before the map, of segment i of the mapped outer loop.
 func (p AxialPrism) SourceSegment(i int) int {
@@ -48,36 +43,11 @@ func (p AxialPrism) SourceSegment(i int) int {
 // mapped level is an axis coordinate. The frame is proven against the Revolve at the axis coordinates low and high,
 // which must be distinct and exact. ok is false when the prism's normal is not the axis or a mapped value rounds.
 func MapAxial(ctx context.Context, rp revolveplan.Payload, low, high float64, tool prismrecord.Payload) (AxialPrism, bool, error) {
-	return mapAxial(ctx, rp, low, high, tool, false)
-}
-
-// MapAxialSection is MapAxial for a prism whose section origin may lie off the axis: the map then moves the section
-// across the axis by an exact amount too. It maps the section's holes as well.
-func MapAxialSection(ctx context.Context, rp revolveplan.Payload, low, high float64, tool prismrecord.Payload) (AxialPrism, bool, error) {
-	return mapAxial(ctx, rp, low, high, tool, true)
-}
-
-func mapAxial(ctx context.Context, rp revolveplan.Payload, low, high float64, tool prismrecord.Payload, offAxis bool) (AxialPrism, bool, error) {
-	if !(low < high) {
+	target, ok := axialFrame(rp, low, high)
+	if !ok {
 		return AxialPrism{}, false, nil
 	}
-	b := rp.Basis()
-	if rp.Lift().BasisRound(b) != ([4]float64{}) {
-		return AxialPrism{}, false, nil
-	}
-	frame, err := r3.NewFrame(b.A3, b.E0, b.E1)
-	if err != nil {
-		//nolint:nilerr // An unrepresentable frame is an admission miss.
-		return AxialPrism{}, false, nil
-	}
-	if frame.U() != b.E0 || frame.V() != b.E1 || frame.N() != b.W {
-		return AxialPrism{}, false, nil
-	}
-	target := prismrecord.Payload{Frame: frame, Xform: rp.Xform, Z0: low, Z1: high}
 	pa, pb := target.PlacementOperand(), tool.PlacementOperand()
-	if !sameAxisLevels(rp, pa, low, high) {
-		return AxialPrism{}, false, nil
-	}
 	composeA, composeB := pa, pb
 	if pa.Xform == pb.Xform {
 		composeA.Xform, composeB.Xform = r3.Identity(), r3.Identity()
@@ -86,7 +56,7 @@ func mapAxial(ctx context.Context, rp revolveplan.Payload, low, high float64, to
 	if err != nil {
 		return AxialPrism{}, false, err
 	}
-	if !exactRelative(pa, pb, relative, offAxis) {
+	if !exactRelative(pa, pb, relative) {
 		return AxialPrism{}, false, nil
 	}
 	loop, z0, z1, ok, err := classbgeom.ReexpressAxialBoreTool(ctx, tool.Profile.Outer, relative,
@@ -95,28 +65,71 @@ func mapAxial(ctx context.Context, rp revolveplan.Payload, low, high float64, to
 		return AxialPrism{}, false, err
 	}
 	tool.Profile.Outer = loop
-	if offAxis {
-		// The holes follow the outer loop under the same map; a hole that does not map exactly is a miss.
-		holes := make([]sectionrecord.LoopRecord, len(tool.Profile.Holes))
-		for i, hole := range tool.Profile.Holes {
-			if holes[i], _, _, ok, err = classbgeom.ReexpressAxialBoreTool(ctx, hole, relative, pa, pb); err != nil || !ok {
-				return AxialPrism{}, false, err
-			}
-		}
-		tool.Profile.Holes = holes
-	}
-	tool.Frame, tool.Xform, tool.Z0, tool.Z1 = frame, rp.Xform, z0, z1
+	tool.Frame, tool.Xform, tool.Z0, tool.Z1 = target.Frame, rp.Xform, z0, z1
 	tool.Z0Denoted, tool.Z1Denoted = prismplacement.LevelDenotation{}, prismplacement.LevelDenotation{}
 	// An exact map between two right-handed frames whose normals share a line turns the section over exactly when the normals
 	// oppose, and ReexpressAxialBoreTool then walks the loop backwards.
-	reversed := !relative.Identity && relative.Map.Basis().EZ.Z < 0
-	centre := sectionrecord.Point2{}
-	if !relative.Identity {
-		// The map's section axes are signed unit axes, so each sum here has one term that is not zero.
-		t, m := relative.Map.Translation(), relative.Map.Basis()
-		centre = sectionrecord.Point2{U: -(m.EX.X*t.X + m.EX.Y*t.Y), V: -(m.EY.X*t.X + m.EY.Y*t.Y)}
+	return AxialPrism{Payload: tool, reversed: !relative.Identity && relative.Map.Basis().EZ.Z < 0}, true, nil
+}
+
+// AxialSpan is a prism read along a Revolve's axis.
+type AxialSpan struct {
+	// Centre is where the axis meets the prism's section plane, exactly, in the section's own coordinates.
+	Centre [2]*big.Rat
+	// Z0 and Z1 are the prism's caps as exact axis coordinates, Z0 the lower one. Reversed says that the prism's normal runs
+	// against the axis, so that its start cap lies at Z1.
+	Z0, Z1   float64
+	Reversed bool
+}
+
+// SpanOf reads the prism tool, whose normal must run along the Revolve's axis or against it, as MapAxial maps it. The
+// section stays where it is, so a corner whose distance from the axis is no float is no miss. ok is false when a cap's axis
+// coordinate rounds, when the section's axes are not the axial frame's up to order and sign, or when a check of MapAxial fails.
+func SpanOf(rp revolveplan.Payload, low, high float64, tool prismrecord.Payload) (AxialSpan, bool) {
+	target, ok := axialFrame(rp, low, high)
+	if !ok {
+		return AxialSpan{}, false
 	}
-	return AxialPrism{Payload: tool, reversed: reversed, Centre: centre}, true, nil
+	m, ok := prismplacement.AxisMapOf(tool.PlacementOperand(), target.PlacementOperand())
+	if !ok {
+		return AxialSpan{}, false
+	}
+	// The axis point at coordinate s lies at At[2] + s in the prism's levels, or at At[2] - s where the two directions oppose.
+	level := func(z float64) (float64, bool) {
+		s := proofarith.FloatRat(z)
+		if s == nil {
+			return 0, false
+		}
+		if s.Sub(s, m.At[2]); m.Flip {
+			s.Neg(s)
+		}
+		held, _ := s.Float64()
+		return held, proofarith.RationalFloatError(s, held) == 0
+	}
+	z0, ok0 := level(tool.Z0)
+	z1, ok1 := level(tool.Z1)
+	if m.Flip {
+		z0, z1 = z1, z0
+	}
+	return AxialSpan{Centre: [2]*big.Rat{m.At[0], m.At[1]}, Z0: z0, Z1: z1, Reversed: m.Flip}, ok0 && ok1 && z0 < z1
+}
+
+// axialFrame is a prism from low to high in the exact frame whose origin is the Revolve's axis point and whose normal is
+// its axis direction, proven against the Revolve at both levels.
+func axialFrame(rp revolveplan.Payload, low, high float64) (prismrecord.Payload, bool) {
+	if !(low < high) {
+		return prismrecord.Payload{}, false
+	}
+	b := rp.Basis()
+	if rp.Lift().BasisRound(b) != ([4]float64{}) {
+		return prismrecord.Payload{}, false
+	}
+	frame, err := r3.NewFrame(b.A3, b.E0, b.E1)
+	if err != nil || frame.U() != b.E0 || frame.V() != b.E1 || frame.N() != b.W {
+		return prismrecord.Payload{}, false
+	}
+	target := prismrecord.Payload{Frame: frame, Xform: rp.Xform, Z0: low, Z1: high}
+	return target, sameAxisLevels(rp, target.PlacementOperand(), low, high)
 }
 
 // sameRevolveCaps compares both cap axis points and planes denoted by the
@@ -150,7 +163,7 @@ func sameAxisLevels(rp revolveplan.Payload, target prismplacement.Operand, low, 
 
 // exactRelative checks the relative map against the two exact frame lifts.
 // Four affine points establish equality over every section point and level.
-func exactRelative(target, tool prismplacement.Operand, relative prismplacement.Relative, offAxis bool) bool {
+func exactRelative(target, tool prismplacement.Operand, relative prismplacement.Relative) bool {
 	var origin, ex, ey, ez r3.Vec
 	if relative.Identity {
 		shift := prismplacement.ZShift(target, tool)
@@ -164,7 +177,7 @@ func exactRelative(target, tool prismplacement.Operand, relative prismplacement.
 		basis := relative.Map.Basis()
 		ex, ey, ez = basis.EX, basis.EY, basis.EZ
 	}
-	if !offAxis && (origin.X != 0 || origin.Y != 0) {
+	if origin.X != 0 || origin.Y != 0 {
 		return false
 	}
 	for _, v := range []r3.Vec{origin, ex, ey, ez} {

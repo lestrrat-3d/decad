@@ -25,6 +25,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
+	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/units"
 )
@@ -742,6 +743,11 @@ func cutTurned(ctx context.Context, op meshbool.OperationKind, target, tool *Bod
 		return nil, err
 	}
 	n, ok, err := combine(evalCtx, envOf(documentNode(d), ref), ownNode(first), ownNode(second))
+	if err == nil && !ok { // a part placed otherwise than the record
+		if x, y, moved := revolveseat.OnePlacement(ownNode(first), ownNode(second)); moved {
+			n, ok, err = combine(evalCtx, envOf(documentNode(d), ref), x, y)
+		}
+	}
 	if err != nil || !ok {
 		return nil, err
 	}

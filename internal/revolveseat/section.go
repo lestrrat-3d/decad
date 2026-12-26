@@ -33,14 +33,15 @@ func Section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (r
 	return cut.part, ok, empty, err
 }
 
-// sectioned is Section's answer with what proved it: the Revolve as read, its meridian chart, the prism in its axial
-// frame, a bound on how far from the axis the Revolve reaches between the levels, and whether the prism's section was
+// sectioned is Section's answer with what proved it: the Revolve as read, its meridian chart, the prism's caps along the
+// axis, where the axis meets its section, a bound on how far from the axis the Revolve reaches between the levels, and whether the prism's section was
 // proven to hold the Revolve's part between the levels strictly inside.
 type sectioned struct {
 	part   revolveplan.Payload
 	turned revolveplan.Payload
 	chart  meridian
-	prism  revolvebore.AxialPrism
+	span   revolvebore.AxialSpan
+	centre point
 	band   *big.Rat
 	inside bool
 }
@@ -60,48 +61,47 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, qu
 	if !ok {
 		return sectioned{}, false, false, nil
 	}
-	m, mapped, ok, err := axialPrism(ctx, rp, pp)
-	if err == nil && !ok {
+	m, span, ok := axialSpan(rp, pp)
+	if !ok {
 		// A ball is the same solid about any line through its centre, so it is read about the prism's normal.
 		if rp, ok = ballAlong(rp, pp.Frame.N(), pp.Frame.U()); ok {
-			m, mapped, ok, err = axialPrism(ctx, rp, pp)
+			m, span, ok = axialSpan(rp, pp)
 		}
 	}
-	if err != nil || !ok {
-		return sectioned{}, false, false, err
+	if !ok {
+		return sectioned{}, false, false, nil
 	}
-	walls := make([]carrier, len(mapped.Profile.Outer.Segments))
-	for i, seg := range mapped.Profile.Outer.Segments {
-		if walls[i], ok = readCarrier(seg); !ok {
-			return sectioned{}, false, false, nil
-		}
+	centre := point{u: span.Centre[0], v: span.Centre[1]}
+	walls, ok := carriersAbout(pp.Profile.Outer.Segments, centre)
+	if !ok {
+		return sectioned{}, false, false, nil
 	}
-	band, side, ok := m.reach(ratOf(mapped.Z0), ratOf(mapped.Z1))
+	band, side, ok := m.reach(ratOf(span.Z0), ratOf(span.Z1))
 	if !ok {
 		return sectioned{}, false, false, nil
 	}
 	// A circle about the axis is the stand-in's own outer wall, in any operation.
-	circle, isCircle := mapped.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
+	circle, isCircle := pp.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
 	isCircle = isCircle && len(walls) == 1 && walls[0].circle && walls[0].c.norm2().Sign() == 0
 	rho := circle.Radius.Mag()
-	if isCircle && len(mapped.Profile.Holes) != 0 {
+	if isCircle && len(pp.Profile.Holes) != 0 {
 		return sectioned{}, false, false, nil
 	}
 	if !isCircle {
 		if op != meshbool.OpIntersect && (op != meshbool.OpCut || !hostFirst) || band.Sign() <= 0 {
 			return sectioned{}, false, false, nil
 		}
-		if !holds(mapped.Profile, point{u: new(big.Rat), v: new(big.Rat)}, band) {
+		if !holds(pp.Profile, centre, band) {
 			return sectioned{}, false, false, nil
 		}
 		rho = 2 * proofbound.RatFloatUp(band)
 	}
-	stand, ok, err := m.standIn(ctx, rp, mapped.Z0, mapped.Z1, float64(side)*rho)
+	stand, ok, err := m.standIn(ctx, rp, span.Z0, span.Z1, float64(side)*rho)
 	if err != nil || !ok {
 		return sectioned{}, false, false, err
 	}
 	caps := [2]string{provenance.RoleCapStart, provenance.RoleCapEnd}
-	if mapped.Reversed() {
+	if span.Reversed {
 		slices.Reverse(caps[:])
 	}
 	if origins == nil {
@@ -139,26 +139,26 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, qu
 		names := origins(role)
 		return slices.Clone(names), names != nil, nil
 	})
-	return sectioned{part: part, turned: rp, chart: m, prism: mapped, band: band, inside: !isCircle}, ok, empty, err
+	return sectioned{part: part, turned: rp, chart: m, span: span, centre: centre, band: band, inside: !isCircle}, ok, empty, err
 }
 
-// axialPrism reads rp's meridian and maps the prism pp into rp's axial frame.
-func axialPrism(ctx context.Context, rp revolveplan.Payload, pp prismrecord.Payload) (meridian, revolvebore.AxialPrism, bool, error) {
+// axialSpan reads rp's meridian and the prism pp along rp's axis.
+func axialSpan(rp revolveplan.Payload, pp prismrecord.Payload) (meridian, revolvebore.AxialSpan, bool) {
 	m, ok := readLoop(rp)
 	if !ok {
-		return meridian{}, revolvebore.AxialPrism{}, false, nil
+		return meridian{}, revolvebore.AxialSpan{}, false
 	}
-	if m.axisFirst < 0 { // any two levels prove the frame
-		mapped, ok, err := revolvebore.MapAxialSection(ctx, rp, 0, 1, pp)
-		return m, mapped, ok, err
+	low, high := 0.0, 1.0 // any two levels prove the frame
+	if m.axisFirst >= 0 {
+		from, _ := m.runStart.z.Float64()
+		to, _ := m.runEnd.z.Float64()
+		if proofarith.RationalFloatError(m.runStart.z, from) != 0 || proofarith.RationalFloatError(m.runEnd.z, to) != 0 {
+			return meridian{}, revolvebore.AxialSpan{}, false
+		}
+		low, high = min(from, to), max(from, to)
 	}
-	low, _ := m.runStart.z.Float64()
-	high, _ := m.runEnd.z.Float64()
-	if proofarith.RationalFloatError(m.runStart.z, low) != 0 || proofarith.RationalFloatError(m.runEnd.z, high) != 0 {
-		return meridian{}, revolvebore.AxialPrism{}, false, nil
-	}
-	mapped, ok, err := revolvebore.MapAxialSection(ctx, rp, min(low, high), max(low, high), pp)
-	return m, mapped, ok, err
+	span, ok := revolvebore.SpanOf(rp, low, high, pp)
+	return m, span, ok
 }
 
 // ballCentre returns the centre of the ball rp sweeps, in plane coordinates, for m read from rp. It reports false where
