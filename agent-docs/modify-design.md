@@ -4361,6 +4361,9 @@ bound a convex body, and by the clearance rule everything else lies inside
 that body and meets its boundary only in the inner loops of the six sides. A
 chord between two such points stays inside, so no inner facet meets a bevel.
 
+**Plane.** A bevel's plane is a wall's: it takes its directions from the recorded line and the box axis it runs along,
+never from placed corners, which are rounded, and carries the wall record that bounds `Face.NormalAt`.
+
 A consumer reads the bevels as Table DG states for a route L body, except that
 their normals are exact directions (`Payload.BevelPulls`) and they add no radius,
 no departure and no occupied-volume term. Class B, clearance carriers and the

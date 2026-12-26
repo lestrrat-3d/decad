@@ -2024,6 +2024,7 @@
 8	0.01	TestWebPathOfOneLineIsARib
 8	0.18	TestVerifyThinOverlapUndecided
 6	0.30	TestChamferEveryEdgeOfPocketedBox
+11	0.10	TestChamferEveryEdgeOfBoxNormalsFarAway
 11	0.50	TestChamferEveryEdgeOfPocketedBoxStaysPlaced
 9	0.10	TestChamferBoxEdgesAndRectangularMouth
 13	0.10	TestChamferEveryEdgeOfBoxRefusals
