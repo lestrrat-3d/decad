@@ -53,6 +53,8 @@ type Body struct {
 	// PointReading holds pointquery's reading of Payload for point location, made by the first exact query; like the
 	// other caches it never changes the body's logical geometry.
 	PointReading atomic.Value
+	// KeptMesh is the Mesh.Kept of the body this one is a placement of, or nil. It is set before the body is published.
+	KeptMesh any
 	// SweepRadii caches recent rotational sweep radius readings; like the
 	// other caches it never changes the body's logical geometry.
 	SweepRadii radiusmemo.RadiusMemo

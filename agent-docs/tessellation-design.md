@@ -133,8 +133,43 @@ holds the mesh's node), and a hit maps that node back to the one `*Mesh` that
 holds it. The cache pointer is mutable implementation state only. It does not
 change the body's logical geometry, topology, measurements, or payload,
 and a cached mesh remains read-only through the public API. `Transform`
-and `Copy` construct new bodies with independent cache state;
-their face pointers differ, so they never inherit the source body's entry.
+and `Copy` construct new bodies with independent cache state. They never inherit
+the source body's entry, because its mesh names the source's faces.
+
+**A moved revolve or sweep takes the parts of its source's mesh.** The mesher computes each
+vertex unplaced and carries it through the placement last. The first mesh leaves its
+unplaced vertices, its triangles and one role per run of triangles (`Mesh.Kept`,
+`internal/revolvetess/kept.go`, `internal/compositemesh/kept.go`), and a placement passes them on (`Body.KeptMesh`).
+The placement itself builds no mesh. The parts name no body and no face. The mesher
+takes them when the body asks for a mesh and its own plan chose the same level and
+the same counts. The vertices and the triangles are then those of a fresh mesh, bit
+for bit, and a reflection swaps two corners of every triangle as it does there.
+
+The proofs that read placed vertices rest on one length, `shift`: the two rounding
+stages of the placements and the stretch of their linear parts times the size of the
+body (`internal/keptmesh`). Up to a rigid motion each vertex lies within `shift` of the
+source's. The figures follow from it:
+
+- The bounds of a revolve's vertices, faces and volume come from their own formulas (§10, §11)
+  at the new placement. The rounding of that placement is read off the moved vertices, exactly
+  as a fresh mesh reads it (`revolvemesh.PlacedRound`), so the distances are the fresh mesh's.
+  The areas they need are the source's, grown by `shift`.
+- The area slack keeps the source's cell terms, which read no placement: a circular
+  cell is widened by the meridian's own displacement, and the source charged at least that.
+- The mesh encloses a positive volume while the source's volume exceeds what a move of
+  every vertex by `shift` can sweep.
+- The first mesh proves the area and the separation of its facets at a displacement
+  with room for a move of 1024 mm, and at its own displacement where that is refused.
+  The moved mesh reads those answers while `shift` and its own displacement fit in the
+  room. Otherwise its own vertices are checked.
+
+A sweep of several spans keeps the joined mesh. Each span's mesher leaves the unplaced
+vertices and the room of its own facet checks, and the joined mesh adds the room of the
+checks between spans. All of them must hold the move. Every figure is the source's plus
+what a move of each vertex by `shift` adds, so it needs no span's formula.
+
+Where one of these does not hold, the body is meshed anew. A mesh with refined counts or
+a free-form section leaves no parts.
 
 `Verify` also holds a cache of its own for the length of one call. It meshes
 each body once, at one chord, for every pair that reaches the read-only mesh

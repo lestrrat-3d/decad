@@ -11,16 +11,15 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/keptmesh"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
-	"github.com/lestrrat-3d/decad/internal/revolvecontactmemo"
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolveproof"
 	"github.com/lestrrat-3d/decad/internal/revolvesampling"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
-	"github.com/lestrrat-3d/decad/internal/tessaudit"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 
@@ -29,6 +28,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 
 	"github.com/lestrrat-3d/decad/internal/tessellation"
+	"github.com/lestrrat-3d/r3"
 )
 
 type revolvePayload = revolveplan.Payload
@@ -128,6 +128,8 @@ type revolvePlan struct {
 	// the distance from it to the meridian the record denotes. Zero for every
 	// payload no construction displaced.
 	section revolveaxis.SectionCharge
+	// keep says that the mesh leaves its parts for the mesh of the same record under another placement (keptRevolve).
+	keep bool
 	// verify is how much of agent-docs/tessellation-design.md §1's proof this build
 	// runs: below VerifyBoundary the facet-contact audit is left out, and at or
 	// above it the audit is a held check (tessaudit.Leave). Below VerifyAll the per-cell
@@ -177,6 +179,13 @@ func tessellateRevolve(ctx context.Context, b *topo.Body, rp revolvePayload,
 	if err != nil {
 		return nil, err
 	}
+	plan.keep = !plan.hasFreeform()
+	if k, ok := b.KeptMesh.(*keptRevolve); ok && plan.keep && floor == nil && angular == 0 {
+		mesh, err := k.place(ctx, plan)
+		if mesh != nil || err != nil {
+			return mesh, err
+		}
+	}
 	for attempt := 0; ; attempt++ {
 		mesh, err := buildRevolveMesh(ctx, plan)
 		if err == nil {
@@ -201,6 +210,7 @@ func tessellateRevolve(ctx context.Context, b *topo.Body, rp revolvePayload,
 		if rerr := plan.Refine(plan.resolved, refine.retry); rerr != nil {
 			return nil, refine.err
 		}
+		plan.keep = false
 	}
 }
 
@@ -349,7 +359,15 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	// Rings share their meridian samples with the cell builder, so the
 	// emitted vertex indices stay attached to the same samples.
 	budget := proofbound.NewWorkBudget(ctx)
-	vertices, deltaC, deltaR, err := revolvemesh.EmitRings(
+	emit := revolvemesh.EmitPlacedRings
+	if !p.keep {
+		emit = func(loops [][]revolvemesh.RevMeridian, angular revolvemesh.RevolveAngular, basis revolvemesh.RevolveBasis,
+			ideal revolvemesh.RevolveBasis3Iv, xform r3.Transform, full bool, budget *proofbound.WorkBudget) (placed, unplaced []r3.Vec, deltaC, deltaR float64, err error) {
+			placed, deltaC, deltaR, err = revolvemesh.EmitRings(loops, angular, basis, ideal, xform, full, budget)
+			return placed, nil, deltaC, deltaR, err
+		}
+	}
+	vertices, unplaced, deltaC, deltaR, err := emit(
 		meridianSamples, angular, p.basis, p.ideal, rp.Xform, rp.Full, budget)
 	if err != nil {
 		return nil, err
@@ -390,6 +408,8 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	cellSlack := 0.0
 	cellVolume := new(big.Rat)
 	var chords []errorCell
+	var faces []faceRun
+	walls := map[*topo.Face]string{}
 	for li := range loopMesh {
 		lm := loopMesh[li]
 		n := len(lm.samples)
@@ -405,13 +425,16 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 			if lo.OnAxis && hi.OnAxis {
 				return nil, fmt.Errorf(`%w: a revolve generator with both ends on the axis sweeps no face, yet the recorded walk is not an axis line`, decaderr.ErrUnsupported)
 			}
-			face, err := p.faceOf(fmt.Sprintf("side(%d,%d)", li, lm.resolved.Walks[k].Segs[0]))
+			role := fmt.Sprintf("side(%d,%d)", li, lm.resolved.Walks[k].Segs[0])
+			face, err := p.faceOf(role)
 			if err != nil {
 				return nil, err
 			}
+			walls[face] = role
 			revolvemesh.EmitCellTriangles(lo, hi, p.Angular, func(tri [3]int) {
 				topobuild.AddTriangle(mesh, tri, face)
 			})
+			faces = append(faces, faceRun{role: role, end: len(mesh.Triangles)})
 			cur := faceCells[face]
 			cur.rho = math.Max(cur.rho, math.Max(lo.Rho, hi.Rho))
 			cur.sag = math.Max(cur.sag, lo.Sag)
@@ -474,6 +497,8 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 			angular.Samples-1, func(end, start [3]int) {
 				topobuild.AddTriangle(mesh, end, capEnd)
 				topobuild.AddTriangle(mesh, start, capStart)
+				faces = append(faces, faceRun{role: provenance.RoleCapEnd, end: len(mesh.Triangles) - 1},
+					faceRun{role: provenance.RoleCapStart, end: len(mesh.Triangles)})
 			}); err != nil {
 			return nil, err
 		}
@@ -522,64 +547,57 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	// carries, at every verification level (agent-docs/tessellation-design.md §1's
 	// Geometry row, §9's own paragraph): a zero-area facet has no normal, so a
 	// renderer and the boolean both need it.
-	areaBudget := proofbound.NewWorkBudget(ctx)
-	if p.verify < VerifyBoundary {
-		if err := revolvemesh.CheckRevolveFacetAreas(areaBudget, mesh.Vertices, mesh.Triangles, coord); err != nil {
-			return nil, err
-		}
-	} else {
-		// PrepareRevolveFacetAudit makes the same positive-area proof.
-		// The contact audit can only refuse the mesh, so a modeling operation
-		// leaves it to Document.Verify (tessaudit.Leave). Its work ceiling stays
-		// here, because that refusal is what chords an operand coarser.
-		verts, tris := slices.Clone(mesh.Vertices), slices.Clone(mesh.Triangles)
-		facets, err := revolvemesh.PrepareRevolveFacetAudit(areaBudget, verts, tris, coord)
-		if err != nil {
-			return nil, err
-		}
-		if err := p.work.pairs.Check(ctx, facets); err != nil {
-			return nil, err
-		}
-		memo, chord := revolvecontactmemo.ForDocument(ctx, p.body.Doc), p.chord
-		if err := tessaudit.Leave(ctx, func(ctx context.Context) error {
-			if apart, err := turnApart(ctx, rp, meridianSamples, p.Angular, coord); apart || err != nil {
-				return err
-			}
-			if !sheet {
-				// The mesh is closed (tessellation.RequireClosedMesh, above).
-				if apart, err := facets.SurroundsPoint(proofbound.NewWorkBudget(ctx)); apart || err != nil {
-					return err
-				}
-			}
-			_, err := facets.AuditWithMemo(ctx, memo, chord, 0)
-			return err
-		}); err != nil {
-			return nil, err
-		}
+	room := coord
+	if p.keep {
+		room = keptmesh.RoomFor(coord, proofbound.AbsSumUpper(p.coordMax, deltaC), rp.Xform)
+	}
+	facets, err := checkFacets(ctx, p, mesh.Vertices, mesh.Triangles, meridianSamples, coord, room)
+	if err != nil {
+		return nil, err
 	}
 	// The signed-volume orientation check decides nothing on an open mesh:
 	// the sum is anchor-dependent when nothing pins where the missing
 	// material would have been (agent-docs/tessellation-design.md §1.2). A
 	// partial-sweep sheet is open and skips it; a solid, or a full-turn
 	// sheet — which carries no free edge at all — is closed and keeps it.
+	volume := 0.0
 	if !sheet || rp.Full {
 		anchor := rp.Xform.Apply(p.basis.A3)
-		if !proofbound.FiniteVec(anchor) || tessellation.OrientationSign(mesh.Vertices, mesh.Triangles, anchor) <= 0 {
-			return nil, fmt.Errorf(`%w: this revolve's assembled cells do not enclose a positive volume`, decaderr.ErrUnsupported)
+		if !proofbound.FiniteVec(anchor) {
+			return nil, errRevolveOrientation
 		}
+		sign, size := tessellation.SixfoldVolume(mesh.Vertices, mesh.Triangles, anchor)
+		if sign <= 0 {
+			return nil, errRevolveOrientation
+		}
+		volume = math.Max(0, freeform.DownRound(size/6))
 	}
 
-	area, freeform, err := publishRevolveProof(budget, mesh, faceCells, p, deltaC, deltaR, cellSlack, cellVolume)
+	area, freeformVolume, err := publishRevolveProof(budget, mesh, faceCells, p, deltaC, deltaR, cellSlack, cellVolume, heldFacets{mesh})
 	if err != nil {
 		return nil, err
 	}
 	if mesh.SymDiffOK {
-		if err := locate(budget, mesh, p, chords, area, freeform, deltaC, deltaR); err != nil {
+		if err := locate(budget, mesh, p, chords, area, freeformVolume, deltaC, deltaR); err != nil {
 			return nil, err
 		}
 	}
+	if p.keep {
+		kept := &keptRevolve{
+			record: rp, verify: p.verify, counts: p.Counts, samples: meridianSamples,
+			unplaced: unplaced, triangles: slices.Clone(mesh.Triangles), faces: faces, walls: make(map[string]revFaceExtent, len(faceCells)),
+			deltaC: deltaC, deltaR: deltaR, facets: facets, volume: volume, area: area,
+			cellSlack: cellSlack, cellVolume: cellVolume, chords: chords,
+		}
+		for face, extent := range faceCells {
+			kept.walls[walls[face]] = extent
+		}
+		mesh.Kept = kept
+	}
 	return mesh, nil
 }
+
+var errRevolveOrientation = fmt.Errorf(`%w: this revolve's assembled cells do not enclose a positive volume`, decaderr.ErrUnsupported)
 
 // revFaceExtent is what one source face's own §10.1 bound reads: the largest
 // radius any of its cells reaches, which sets its angular displacement, and the
@@ -671,8 +689,8 @@ func (loops revolveFacetLoops) AxisWalk(i, walk int) bool {
 // it never added a term to, and is never read. It returns its bound on the
 // mesh's area with every vertex moved by deltaC + deltaR and the free-form
 // meridian's term of the volume error, both 0 for a sheet. Each facet and each
-// free-form cell those read charges budget.
-func publishRevolveProof(budget *proofbound.WorkBudget, m *topo.Mesh, faceCells map[*topo.Face]revFaceExtent, p *revolvePlan, deltaC, deltaR, cellSlack float64, cellVolume *big.Rat) (area, freeform float64, err error) {
+// free-form cell those read charges budget. facets reads the sums over the facets.
+func publishRevolveProof(budget *proofbound.WorkBudget, m *topo.Mesh, faceCells map[*topo.Face]revFaceExtent, p *revolvePlan, deltaC, deltaR, cellSlack float64, cellVolume *big.Rat, facets facetAreas) (area, freeform float64, err error) {
 	coord := proofbound.AbsSumUpper(deltaC, deltaR)
 	// moved is the section displacement every face reads beside its chording
 	// and coordinate stages (revolvePlan.section); zero folds nothing.
@@ -713,7 +731,7 @@ func publishRevolveProof(budget *proofbound.WorkBudget, m *topo.Mesh, faceCells 
 		// would otherwise leave behind).
 		return 0, 0, nil
 	}
-	slack := proofbound.AbsSumUpper(cellSlack, revolvemesh.CoordinateAreaAllow(m.Vertices, m.Triangles, coord))
+	slack := proofbound.AbsSumUpper(cellSlack, facets.moved(coord))
 	if allow := revolveaxis.SectionAreaAllow(p.rp.SectionDelta, p.Sweep, p.rp.Sweep().Bound,
 		p.resolved, !p.rp.Full && !p.rp.SurfaceResult, p.section); allow > 0 {
 		slack = proofbound.AbsSumUpper(slack, allow)
@@ -725,7 +743,7 @@ func publishRevolveProof(budget *proofbound.WorkBudget, m *topo.Mesh, faceCells 
 	if p.rp.SurfaceResult {
 		return 0, 0, nil
 	}
-	area, err = proofbound.PerturbedAreaUpperWithBudget(budget, m.Vertices, m.Triangles, coord)
+	area, err = facets.area(budget, coord)
 	if err != nil {
 		return 0, 0, err
 	}
