@@ -835,6 +835,13 @@ the contour displacement each held vertex sits within of its corner foot and
 cap arcs, which its corners alone read as `√420`. A reflex corner's
 connector arc is read at its ends alone.
 
+A round hole adds neither its wall nor its mouths where the outer loop is unchamfered and the hole's widest circle
+lies inside the convex hull of the outer loop's stations by a margin (`gatediameter.capOutline`), which grows with the
+body's distance from the origin. Each point of the hole then lies inside the convex hull of points that are read, and
+no such point is an end of the farthest pair. The greatest held distance stays the same, and the published value can
+only grow, by a smaller allowance. A hole that meets the outline is part of the outer loop, and one that reaches past
+a chord between two stations is read as before.
+
 What `gatediameter.FallbackGateDiameter` (`internal/gatediameter/body_gate.go`)
 reports is `diameter.PrismGateDiameter`'s reading over
 those witness prisms. A station is a point of the body only when the witness
