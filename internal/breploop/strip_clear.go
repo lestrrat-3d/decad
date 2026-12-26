@@ -111,7 +111,7 @@ func (r *State) requireStripsClear(sel Sel, selected []bool, blends []*breprecor
 		}
 	}
 	// The boxes' corners carry a few roundings at their own size, the strips reach, and a displaced face its stated distance.
-	clear := func(box refBox, moved float64) bool {
+	standsClear := func(box refBox, moved float64) bool {
 		for _, strip := range strips {
 			if !strip.apart(box, proofbound.AbsSumUpper(moved, reach, 1e-9*(1+scale))) {
 				return false
@@ -133,7 +133,7 @@ func (r *State) requireStripsClear(sel Sel, selected []bool, blends []*breprecor
 		} else {
 			ok = box.addWalk(canon, r.Topology.Walls[fi], face.Z0, face.Z1)
 		}
-		if !ok || !clear(box, proofbound.AbsSumUpper(face.Delta, face.Z0Delta, face.Z1Delta)) {
+		if !ok || !standsClear(box, proofbound.AbsSumUpper(face.Delta, face.Z0Delta, face.Z1Delta)) {
 			return r.Refuse("SL1", `another face lies beside or below a strip of the partial chamfer`)
 		}
 	}
@@ -145,7 +145,7 @@ func (r *State) requireStripsClear(sel Sel, selected []bool, blends []*breprecor
 			w, err := boundarywalk.WalkOf(seg, nil)
 			ok = ok && err == nil && box.addWalk(r.Topology.Embeds[b.Face].Canon, w, face.Z0, sideZ)
 		}
-		if !ok || !clear(box, proofbound.AbsSumUpper(face.Delta, sideDelta, b.Setback.Dc, b.Setback.DcDelta)) {
+		if !ok || !standsClear(box, proofbound.AbsSumUpper(face.Delta, sideDelta, b.Setback.Dc, b.Setback.DcDelta)) {
 			return r.Refuse("SL1", `an earlier blend lies beside a strip of the partial chamfer`)
 		}
 	}

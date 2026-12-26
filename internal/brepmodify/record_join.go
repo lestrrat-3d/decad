@@ -16,26 +16,25 @@ import (
 // them (agent-docs/modify-design.md Part R §5, test 6). A placed body's points and normals are rounded, and so is the
 // normal of a slanted wall; the outline is not. The record is read at the first question.
 type RecordJoins struct {
-	ctx   context.Context
 	body  *topo.Body
 	read  bool
 	state *breploop.State
 }
 
 // NewRecordJoins prepares the questions about b.
-func NewRecordJoins(ctx context.Context, b *topo.Body) *RecordJoins {
-	return &RecordJoins{ctx: ctx, body: b}
+func NewRecordJoins(b *topo.Body) *RecordJoins {
+	return &RecordJoins{body: b}
 }
 
 // Smooth reports whether e and c are neighbours on one outline of a planar face and meet there at an exact tangent join
 // (capband.JoinIsG1), with a wall square to that face beside each. The walls then share the outline's normal at the join up
 // to its sign; the caller has excluded opposite normals. It reports false where the record does not say so.
-func (j *RecordJoins) Smooth(e, c *topo.Edge) bool {
+func (j *RecordJoins) Smooth(ctx context.Context, e, c *topo.Edge) bool {
 	if !lineOrArc(e) || !lineOrArc(c) {
 		return false
 	}
 	if !j.read {
-		j.read, j.state = true, j.open()
+		j.read, j.state = true, j.open(ctx)
 	}
 	if j.state == nil {
 		return false
@@ -81,7 +80,7 @@ func (j *RecordJoins) squareUses(pair []int) []int {
 }
 
 // open reads the body's record, or returns nil where it has none whose outlines are exact.
-func (j *RecordJoins) open() *breploop.State {
+func (j *RecordJoins) open(ctx context.Context) *breploop.State {
 	var bp breprecord.Payload
 	switch p := j.body.ReadPayload().(type) {
 	case prismrecord.Payload:
@@ -97,7 +96,7 @@ func (j *RecordJoins) open() *breploop.State {
 	if breprecord.RequireExactSection(bp, "reads") != nil {
 		return nil
 	}
-	state, err := breploop.New(j.ctx, bp, "reads", breprecord.BandChamfer, nil)
+	state, err := breploop.New(ctx, bp, "reads", breprecord.BandChamfer, nil)
 	if err != nil {
 		return nil
 	}

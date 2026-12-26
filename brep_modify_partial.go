@@ -43,7 +43,7 @@ func expandTangentChain(ctx context.Context, b *Body, sel EdgeSelector, seeds []
 		return nil, fmt.Errorf(`%w: a faceted boolean result carries no analytic carrier to prove a tangent continuation over; this evaluator modifies no faceted body (modify-reach SX9)`, ErrUnsupported)
 	}
 	return tangentchain.Expand(ctx, tangentChainGraph{edges: b.operand().Edges(), selector: sel,
-		joins: brepmodify.NewRecordJoins(ctx, bodyNode(b))}, seeds)
+		joins: brepmodify.NewRecordJoins(bodyNode(b))}, seeds)
 }
 
 type tangentChainGraph struct {
@@ -65,7 +65,7 @@ func (g tangentChainGraph) Endpoints(e *Edge) (*Vertex, *Vertex) {
 	return vertexHandle(e.n.Start), vertexHandle(e.n.End)
 }
 
-func (g tangentChainGraph) Continue(e, c *Edge, v *Vertex) clearance.DegState {
+func (g tangentChainGraph) Continue(ctx context.Context, e, c *Edge, v *Vertex) clearance.DegState {
 	if g.retained {
 		// A candidate whose faces the tags cannot read, such as an earlier bevel's edge, is no continuation when its
 		// direction at v is proven apart from e's: the oracle's "no" needs no tags.
@@ -88,7 +88,7 @@ func (g tangentChainGraph) Continue(e, c *Edge, v *Vertex) clearance.DegState {
 		return state
 	}
 	state := tangentchain.Continues(edgeNode(e), edgeNode(c), vertexNode(v))
-	if state == clearance.DegUnknown && g.joins.Smooth(edgeNode(e), edgeNode(c)) {
+	if state == clearance.DegUnknown && g.joins.Smooth(ctx, edgeNode(e), edgeNode(c)) {
 		return clearance.DegYes
 	}
 	return state
