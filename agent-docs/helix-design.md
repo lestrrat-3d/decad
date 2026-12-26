@@ -518,6 +518,18 @@ pairs, and the facet cap of CS8 bounds the set. The true solid's simplicity
 is CP5's; the audit proves the HELD shell embedded, which is what every
 mesh consumer (`BoundaryVerified`, the boolean) reads.
 
+**One ring answers for all.** Where the station steps are equal, `HeldMeshCheck` first asks `ringPattern.proves`. Ring `j` is the
+wall between the stations `j` and `j + 1`. With `S` the exact screw move of one step about the denoted unit axis, `M = L·S·L⁻¹`
+is an affine bijection, so `M^-i` carries the held facets of the rings `i ≤ j` to those of the rings `0` and `j − i` without
+changing how they meet. Each held corner lies within `r = MaxRound` of the point it stands for, and the linear part of `M^-i`
+stretches a length by at most `κ = (1 + e)/(1 − e)`. The image is therefore a held facet of ring `0` or `j − i` with each corner
+moved by at most `(1 + κ)·r`, and a corner that two facets share moves as one. `revolvemesh`'s displacement audit proves over ring
+`0` and the rings near it that no such move makes two facets meet outside their shared corners. A ring whose box is further from
+that of ring `0` than twice that distance needs no test. Each cap goes through `loftmesh.LoftCrossingAudit` with the rings near it.
+Whatever this does not prove goes to the audit of the whole shell, which alone refuses. Each audit gets the facets
+of its rings and the corners of those alone. So the cost of a proof does not grow with the turns, apart from one pass over the
+corners for the rings' boxes and a few over those boxes.
+
 ### 5.6 Placement
 
 A placement re-runs §5.1–§5.5 from the record under the composed map
