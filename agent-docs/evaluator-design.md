@@ -2383,9 +2383,12 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   wider bound stays within the tolerance `Verify` reads the body as `Sound`,
   although a narrow opening within the held bounds may be missing. The body's
   four readings and the areas of its faces cover it.
-- **When.** It runs where the volume route does, on an unshifted pair. An
-  `Intersect` keeps no operand and keeps its mesh's area, with the unclear parts
-  in its bound.
+- **When.** It runs where the volume route does, on an unshifted pair.
+- **Common part.** The boundary of an `Intersect` is `P` plus `Q` and nothing
+  else, and the held result is the held `P` plus the held `Q`. So its true area
+  is the held result's area, within the unclear parts and the error of the faces
+  of `P` and `Q` (`heldmass.CommonArea`). No operand's stated or held area
+  enters.
 - **Publishing.** `heldmass.TighterArea` follows the volume's rule: the new area
   replaces the mesh's only under 63/64 of its bound, and two readings that no
   value satisfies are a refusal. Face areas keep their own bounds.
