@@ -176,6 +176,9 @@ func cornerPathGaps(ctx context.Context, paths []cornerPath, low, height *big.Ra
 	}
 	g := wallBounds{new(big.Rat), new(big.Rat), new(big.Rat)}
 	tooFar := wallBounds{mesh: rint(1), volume: rint(0), area: rint(0)}
+	// The band charges are floats and sum cheaply. g.area carries one long denominator per edge, and adding each charge to it
+	// costs most of a build of many edges.
+	strips := new(big.Rat)
 	for j, p := range paths {
 		if err := ctx.Err(); err != nil {
 			return wallBounds{}, err
@@ -234,12 +237,13 @@ func cornerPathGaps(ctx context.Context, paths []cornerPath, low, height *big.Ra
 			if math.IsInf(charge, 0) {
 				return tooFar, nil
 			}
-			g.area.Add(g.area, rf(charge))
+			strips.Add(strips, rf(charge))
 		}
 		g.mesh = maxRat(g.mesh, add(bow, twist))
 		if g.mesh.Cmp(big.NewRat(1, 20)) > 0 {
 			return tooFar, nil
 		}
 	}
+	g.area.Add(g.area, strips)
 	return g, nil
 }
