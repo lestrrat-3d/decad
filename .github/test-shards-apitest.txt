@@ -4075,3 +4075,4 @@
 15	0.50	TestTurnedToolWithItsOwnPlacementMoves
 8	1.00	TestPinchedToolIsRefused
 8	1.00	TestFlangeBoreAfterADrillKeepsTheHub
+8	1.00	TestSideWallPartsTessellate
