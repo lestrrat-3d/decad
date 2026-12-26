@@ -559,12 +559,12 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 		}
 		return false
 	}
-	// fail ends the reading without places.
-	fail := func() (placeSet, []meetPlace, placeTally, bool) {
+	// fail ends the reading and returns the corner's answer without places.
+	fail := func() placeSet {
 		if !pair[0].metered {
 			stopped([2]float64{pair[0].reach, pair[1].reach})
 		}
-		return placeSet{along: set.along}, nil, alone, false
+		return placeSet{along: set.along}
 	}
 	joined := []meetPlace{{}}
 	for i := 0; i < len(joined); i++ {
@@ -577,7 +577,7 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 		for k, m := range pair {
 			facets[k] = m.nearPlace(facets[k][:0], p.at, from)
 			if m.err != nil || m.openNear(facets[k], p.at, from) {
-				return fail()
+				return fail(), nil, alone, false
 			}
 		}
 		for k, m := range pair {
@@ -595,32 +595,32 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 					set.along = true
 					beside = append(beside, *l)
 					if tooMany(n) {
-						return fail()
+						return fail(), nil, alone, false
 					}
 					continue
 				}
 				if len(joined) >= maxMeetPlaces {
-					return fail()
+					return fail(), nil, alone, false
 				}
 				if through && tooMany(n) {
-					return fail()
+					return fail(), nil, alone, false
 				}
 				joined = append(joined, *l)
 			}
 		}
 		if pair[0].err != nil || pair[1].err != nil {
-			return fail()
+			return fail(), nil, alone, false
 		}
 	}
 	if hopeless {
-		return fail()
+		return fail(), nil, alone, false
 	}
 	for i := range asked {
 		a := &asked[i]
 		if a.found == nil {
 			var found *placeSearch
 			if found, steps = search(a.n, steps); steps > maxMeetSteps {
-				return fail()
+				return fail(), nil, alone, false
 			}
 			a.found = found
 		}
