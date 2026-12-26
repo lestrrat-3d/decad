@@ -3536,7 +3536,7 @@ then lines and circles only. The result is the `brepPayload` of §4.
 | B3 | The composed world normals are exactly perpendicular: `N_A · N_B == 0.0` over the stored `r3.Vec` floats (`ApplyDir` on each frame's `N()`). | a decision over stored floats, as G3 is; a near-perpendicular pair takes the mesh path |
 | B4 | The relative frame map is a signed axis permutation: every dot product among `{U_A, V_A, N_A}` and `{U_B, V_B, N_B}` (world, through `ApplyDir`) is exactly `0`, `1` or `−1`. | keeps every trace line exact (§5); the datum planes XY/XZ/YZ and their offsets meet it; a general pair waits on A6's charge (§8) |
 | B5 | Both operands carry `sectionDelta == 0`. | the traces and chords of §5 inherit no displacement to amplify |
-| B6 | Every segment of each operand is parallel or perpendicular to the OTHER operand's normal, read in its own frame: with `n' = (N_other · U, N_other · V)` (exact by B4: a signed unit axis or zero), a `LineSeg` has `d · n' == 0` or `d × n' == 0` exactly over the recorded endpoints; a `CircleSeg`/`ArcSeg` has no direction and passes. | a line wall neither parallel nor perpendicular to the other sweep meets a cylinder in an ellipse (class C) |
+| B6 | Every segment of each operand is parallel or perpendicular to the OTHER operand's normal, read in its own frame: with `n' = (N_other · U, N_other · V)` (exact by B4: a signed unit axis or zero), a `LineSeg` has `d · n' == 0` or `d × n' == 0` exactly over the recorded endpoints; a `CircleSeg`/`ArcSeg` has no direction and passes. | a line wall neither parallel nor perpendicular to the other sweep meets a cylinder in an ellipse (class C); "Tool inside a round wall" reads it wall by wall |
 | B7 | No curved wall of one operand comes within reach of a curved wall of the other: for every pair of circular segments across the operands, the two walls' bounding boxes (prism-extent, outward-rounded) are separated along some axis by an exact comparison. | cylinder × cylinder is a quartic; refused unless provably apart, which may refuse a valid pair |
 | B8 | No cap or wall of one operand is coplanar with a face of the other (same plane, exact: the two planes' recorded normals bit-identical and their origins' difference exactly along it), unless the pair is also co-directional, which class A owns. "Flush cap contact" below lifts B8 for a tool cap, and "Wall plane shared with a far face" for a tool wall that meets no face in its plane. | a coplanar contact across a perpendicular pair is an edge-on contact the per-face scenes do not classify |
 
@@ -3866,6 +3866,21 @@ takes keeps its record, its face order and its roles.
   column and a planar face per exposed region, and it takes a tool along any
   reference axis, its own sweep included. So the second boss joins a plate whose
   first boss is drilled, and the result is a BRep record.
+- **Pocket floors.** A stack with one outer loop is read the same way, so a boss
+  or a second pocket on the floor of a blind pocket is a tool flush on one planar
+  face. A boss that reaches the rim passes through the opening of the face around
+  it. `Pair.markOpenings` marks such a face clear on two proofs: `sketch` arranges
+  the section inside one hole of the face (`prismcells.MatchCutNoOp`), and
+  `prismcells.LoopClear` proves a gap between the two outlines. The hole's own walls
+  and every other face are still held against the tool's full reach.
+- **Slanted lines.** B6 keeps a tool's wall from meeting a slanted wall in an
+  ellipse. This pass reads it wall by wall (`slantedApart`): the tool's own lines
+  follow the axes, and each slanted wall of the target has its box, grown by its
+  levels' displacements, strictly apart from the tool's tube. A planar face may
+  have slanted edges, since `sketch` arranges the one the tool stands on. A band's
+  box spans its outline and its contour, because at a sharp corner between slanted
+  lines of a hole the contour lies further out than the setback. So a tool works on
+  the flat faces of a chamfered box. Such a pair never takes the crossing reach.
 - **Misses.** Whatever this pass does not build, by a miss or a refusal, takes
   the mesh path. Every body it builds keeps the recipe of the mesh path's body
   ("Operations that cannot read the record"). A turned part is read once a Boolean has made it a BRep record.

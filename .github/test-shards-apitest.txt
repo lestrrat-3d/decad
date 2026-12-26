@@ -262,6 +262,7 @@
 1	0.01	TestThickenPatchConversionBound
 1	0.01	TestThickenRibbonCorner
 1	0.01	TestThroughStopDenotedLevelFixtures
+1	1.00	TestToolOnAPocketFloor
 1	0.01	TestTransformKeepsUpstreamRolesOfEveryRecord
 1	0.01	TestUnderflowingSplineAreaPublishesBoundedZero
 1	0.01	TestUnionFlushBoxesShareCapRoles
@@ -1269,6 +1270,7 @@
 5	0.01	TestThickenPatchSides
 5	0.01	TestThickenStraightSweepSheetBuildsReplayableSolid
 5	0.01	TestTiltedPrismPublishesBoundedVolume
+5	1.00	TestToolOnASlantedBody
 5	0.01	TestUndercutArcWindowFollowsTheRecord
 5	0.01	TestUnionCommandCopiesItsBodies
 5	0.10	TestUnionHoledSharedSpanSharpSector

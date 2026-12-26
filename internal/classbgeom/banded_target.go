@@ -66,7 +66,13 @@ func bandsClear(cp Pair) (bool, error) {
 			}
 		}
 		side, sideDelta := b.SideLevel(f)
-		box, err := FaceBox(b.Orig.Segments, min(f.Z0, side), max(f.Z0, side), sideDelta, sideDelta, record.Axis, record.Sign)
+		if b.Loop < 0 || b.Loop >= len(record.loops()) {
+			return false, nil
+		}
+		// Every strip of the band lies between the outline and the contour. At a sharp
+		// corner of a hole between slanted lines the contour reaches further than the setback.
+		outlines := slices.Concat(b.Orig.Segments, record.loops()[b.Loop].Segments)
+		box, err := FaceBox(outlines, min(f.Z0, side), max(f.Z0, side), sideDelta, sideDelta, record.Axis, record.Sign)
 		if err != nil {
 			return false, err
 		}

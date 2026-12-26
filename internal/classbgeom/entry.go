@@ -57,6 +57,9 @@ type Pair struct {
 	// flush names each tool cap (Z0, Z1) lying in a target plane, which only
 	// the flush reach admits (FlushReach).
 	flush [2]bool
+	// slanted says that a line of the target runs along no reference axis, and that
+	// slantedApart holds.
+	slanted bool
 	// farWall says a tool wall shares its plane with a target face that lies
 	// apart from the tool, which the crossing reach does not admit
 	// (CoplanarFaces).
@@ -171,8 +174,8 @@ func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 				}
 			}
 		}
-		if flush || cp.farWall {
-			continue
+		if flush || cp.farWall || cp.slanted {
+			continue // the crossing reach reads every line of the target along an axis
 		}
 		// A Cut of a prism outside the through reach takes the crossing
 		// reach (crossing_cut.go).
@@ -385,9 +388,12 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 		ByCircle: lift.byCircle,
 	}
 	// B6: every line runs along a reference axis. Under B4 that is parallel
-	// or perpendicular to the other operand's normal.
+	// or perpendicular to the other operand's normal. With lift.byCircle a line of
+	// the target may slant where no wall of the tool reaches it (slantedApart).
 	if !AxisAlignedPair(cp.faces, cp.tool.Profile) {
-		return Pair{}, false, nil
+		if cp.slanted, err = slantedApart(cp.faces, cp.tool); err != nil || !cp.slanted {
+			return Pair{}, false, err
+		}
 	}
 	if lift.byCircle {
 		if err := cp.markOpenings(ctx); err != nil {

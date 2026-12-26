@@ -134,6 +134,32 @@ func AxisAlignedPair(faces []FaceRecord, tool momentinput.Profile) bool {
 	return true
 }
 
+// slantedApart is B6 for a target with lines along no reference axis, in the pass that
+// reads round walls by their circle (ToolRecord.ByCircle). The tool's own lines still
+// follow the axes. A slanted wall must have its box strictly apart from the tool's tube,
+// both grown by their levels' displacements, so no wall of the tool meets it and it
+// passes into the result as it is. A planar face may have slanted edges: sketch reads
+// the one the tool stands on, and any other is held clear by the reaches.
+func slantedApart(faces []FaceRecord, tool ToolRecord) (bool, error) {
+	if !tool.ByCircle || !AxisAligned([]sectionrecord.LoopRecord{tool.Profile.Outer}) {
+		return false, nil
+	}
+	tube, err := tool.tube()
+	if err != nil {
+		return false, err
+	}
+	for _, f := range faces {
+		if f.Region != nil || AxisAligned(f.loops()) {
+			continue
+		}
+		wall, err := f.box()
+		if err != nil || !wall.Apart(tube) {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 // CurvedApart is B7: each curved wall pair has outward boxes separated on an
 // axis, the target's by FaceRecord.near, or the target's wall clears the tool by
 // its circle (clearOf). quarter says that some pair is apart only by near, its
