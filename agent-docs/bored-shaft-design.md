@@ -100,7 +100,9 @@ bars" below), and adds the floor's area `πr²`.
 point is `Foot + x·n + y·m + s·d` with `m = d × n`, and integrating over `s` and then `y` leaves three more integrals over
 `x`, of `x²·h·w`, `h³·w` and `h·w³` with `h² = r² − x²` and `w² = R² − (e + x)²`, summed as above. A blind bore's odd
 moments are moments of the disc `x² + y² ≤ r²`, and its even ones half the through bore's less the disc's up to the floor.
-A pipe's bore takes what it takes at `R` less what it takes at `Ri`. `Body.MassProperties` reads this before `Verify`, and
+A pipe's bore takes what it takes at `R` less what it takes at `Ri`. Rounded maps can leave a section slightly elliptic
+or a floor slightly tilted, so each removed moment is widened by the volume of the shell between the stated and the denoted
+bore times the farthest distance, or its square. `Body.MassProperties` reads this before `Verify`, and
 builds no second shape. Crossing bars, a union, a shaft that is one wall of a larger solid and a shaft with displaced ends
 are read from their meshes.
 

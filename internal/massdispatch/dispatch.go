@@ -147,6 +147,9 @@ func BoredProperties(ctx context.Context, b *topo.Body, density units.Value) (re
 	if err := massmoment.CheckDensity(density); err != nil {
 		return massmoment.MassReadings{}, true, err
 	}
+	if err := ctx.Err(); err != nil {
+		return massmoment.MassReadings{}, true, err
+	}
 	if readings, ok := heldReadings(b, density); ok {
 		return readings, true, nil
 	}
