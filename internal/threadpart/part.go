@@ -1,4 +1,4 @@
-// Package threadpart builds a prism with threads on its circular walls, without a mesh Boolean
+// Package threadpart builds a prism or a stack of prisms with threads on its circular walls, without a mesh Boolean
 // (agent-docs/thread-surface-design.md). internal/screwshell makes each threaded wall. This package tests the section,
 // meshes the rest of the part as a plate whose threaded circles are moved past their grooves' roots, joins each wall to it
 // at both ends with a flat strip, and records the bounds of the whole.
@@ -19,7 +19,7 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// Request is a plain prism with a thread on each of Walls, which are different circular walls of it.
+// Request is a plain prism, or a plain stack, with a thread on each of Walls, which are different circular walls of it.
 type Request struct {
 	Part *topo.Body
 	// Names are the origins the part's faces have in the threaded part, in topobuild.Faces order, or nil for their own.
@@ -154,7 +154,7 @@ func build(ctx context.Context, work *proofbound.WorkBudget, req Request, hooks 
 		return nil, err
 	}
 	need = max(need, p.stray)
-	room := screwshell.PlateMargin(p.clear, walls[0].span())
+	room := screwshell.PlateMargin(p.clear, step(p.heights))
 	for _, w := range walls {
 		if h := w.req.Head; h != nil {
 			room = min(room, screwshell.PlateMargin(p.clear, min(h.Depth, w.req.Length)))

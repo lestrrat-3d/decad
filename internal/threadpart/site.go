@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/coilshell"
-	"github.com/lestrrat-3d/decad/internal/displacedface"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -24,7 +23,8 @@ const chordFactor = meshbool.ChordFactor
 type site struct {
 	mouth   float64 // how far the part's near end lies before the wall's: the depth of its recess, or zero
 	req     Wall
-	part    prismrecord.Payload
+	part    prismrecord.Payload // for a stack only its frame, its two ends and its placement
+	stack   *stack              // or nil for a prism
 	loops   []sectionrecord.LoopRecord
 	loop    int                     // the threaded one
 	circle  sectionrecord.CircleSeg // that loop
@@ -48,18 +48,32 @@ func Plain(part *topo.Body) bool {
 	return ok
 }
 
-// readSite accepts an unblended prism whose threaded wall is a whole circle of its section (§4, rules 1 and 2).
+// readSite accepts an unblended prism, or a plain stack, whose threaded wall is a whole circle of its section (§4, rules 1 and 2).
 func readSite(work *proofbound.WorkBudget, part *topo.Body, req Wall) (*site, error) {
 	pp, ok := plain(part)
-	if !ok {
-		return nil, declined("the part is not a plain prism")
+	s := &site{req: req}
+	if ok {
+		if err := take(work, 1+len(pp.Profile.Holes)); err != nil {
+			return nil, err
+		}
+		s.loops = append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...)
+	} else {
+		var err error
+		if s.stack, err = stepped(work, part); err != nil {
+			return nil, err
+		}
+		pp = s.stack.OuterPrism()
+		for _, c := range s.stack.columns {
+			s.loops = append(s.loops, c.Loop)
+		}
 	}
-	if err := take(work, 1+len(pp.Profile.Holes)); err != nil {
-		return nil, err
+	s.part = pp
+	loop, side := s.loopOf(req.Face)
+	outer := loop == 0
+	if side && s.stack != nil {
+		outer = s.stack.columns[loop].LoopIndex == 0
 	}
-	s := &site{req: req, part: pp, loops: append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...)}
-	loop, side, _ := displacedface.FaceLoop(req.Face)
-	if !side || loop >= len(s.loops) || (loop == 0) != req.External || len(s.loops[loop].Segments) != 1 {
+	if !side || loop >= len(s.loops) || outer != req.External || len(s.loops[loop].Segments) != 1 {
 		return nil, declined("the threaded wall is not a whole loop of the section")
 	}
 	circle, ok := s.loops[loop].Segments[0].(sectionrecord.CircleSeg)
@@ -67,6 +81,9 @@ func readSite(work *proofbound.WorkBudget, part *topo.Body, req Wall) (*site, er
 		return nil, declined("the threaded wall is not a whole loop of the section")
 	}
 	s.loop, s.circle = loop, circle
+	if s.stack != nil && (!s.through() || req.Blind != nil || req.Head != nil) {
+		return nil, declined("the threaded wall ends at a shoulder")
+	}
 	if req.Head != nil {
 		s.mouth = req.Head.Depth
 	}

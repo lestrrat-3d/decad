@@ -95,9 +95,9 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 			return computeChamfer(loop, ci, dA, dB)
 		},
 	}
-	blend.SizeDelta = dDelta
+	blend.SizeDelta, blend.Even = dDelta, dmm
 	if asym != nil {
-		blend.SizeDelta = max(dDelta, asym.DDelta, asym.OtherDelta)
+		blend.SizeDelta, blend.Even = max(dDelta, asym.DDelta, asym.OtherDelta), 0
 	}
 	// Give the boundary-representation (brep) builder the selected edges and
 	// setback rules together. This lets it reuse the same request when the

@@ -78,7 +78,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		return Result{Body: out}, err
 	}
 	blend := BlendOp{
-		Size: rmm, SizeDelta: rDelta,
+		Size: rmm, SizeDelta: rDelta, Even: rmm,
 		Kind: "fillet",
 		Corner: func(loop survey2d.CornerLoop, _, ci int, _ *topo.Edge) (*offset2d.Blend, error) {
 			return offset2d.Fillet(loop.Walks, ci, rmm, sectionaudit.Tolerance)

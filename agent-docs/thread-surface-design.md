@@ -14,9 +14,10 @@ the operation, its groove and the cut.
 | 6 | Several threads in one part, by `Hole` and `Thread` (§3 to §7): `internal/threadpart/` | Built |
 | 7 | The route in `Hole` for a blind tapped hole in a plain prism (§3 "A blind hole", §5): `internal/threadpart/`, `thread_direct.go` | Built |
 | 8 | The route in `Hole` for a through hole with a `Counterbore` in a plain prism (§3 "A counterbored hole", §5): `internal/threadpart/`, `internal/screwshell/`, `thread_direct.go` | Built |
+| 9 | The route in `Thread` for a wall that runs through a whole stack or a turned tube with steps outside (§4 rule 1, §5 "A stack"): `internal/threadpart/stack.go` | Built |
 
-A thread of a hole with a `Countersink`, or of a blind hole with a head, of a `Boss`, of a part that is no plain prism with or without direct threads, and
-one with a lead-in, are cut. So is one in an image of a threaded part, which keeps no record of its walls. A thread made
+A thread of a hole with a `Countersink`, or of a blind hole with a head, of a `Boss`, of a hole in a stack, of a wall that ends at a shoulder, of
+any other part that is no plain prism with or without direct threads, and one with a lead-in, are cut. So is one in an image of a threaded part, which keeps no record of its walls. A thread made
 inside a `RunSteps` step is built directly as outside one, so both give the same body. Its cut may be built after the
 step has ended: it takes the producers the step reserved for it, and mints no level or curve.
 
@@ -26,7 +27,7 @@ step has ended: it takes the producers the step reserved for it, and mints no le
 - Checks run only inside the `Verify` calls (`agent-docs/command-api-design.md` §3.1), and the report says which surface
   each result covers.
 - Work is limited and stops with the caller's context. Every stated bound is an upper bound with its rounding included.
-- The input class is geometric: a straight-flanked groove on a whole circular wall of an unblended prism, under the
+- The input class is geometric: a straight-flanked groove on a whole circular wall of an unblended prism or stack, under the
   rules of §4. A part outside the class takes the cut.
 
 ## 2. Who reads which shape
@@ -154,10 +155,14 @@ true one (`NormalRecord`, which only `NormalAt` reads) and how far the true face
 Rules 1 to 7 and the first half of rule 9 read the inputs and the station angles, before any mesh exists. Where one
 fails, `Thread` cuts. No rule refuses a part.
 
-1. The body is an unblended prism with no displaced section or levels, and its frame is orthonormal to 1e-10.
+1. The body is an unblended prism with no displaced section or levels, and its frame is orthonormal to 1e-10. Or it is a
+   stack of such prisms along one axis: `stackedrecord.Payload` with one region a slab, no displacement and one face at each
+   shoulder, whose threaded wall runs from one end to the other. A turned tube, plain or with steps outside, is read as the
+   prism or stack with a round hole that denotes the same solid (`threadpart.Tube`, `agent-docs/prism-boolean-design.md`
+   Part G §3 "Revolved tube as a prism"). The threaded part's faces have the tube's names.
 2. The threaded face is a whole circle of the section. The other loops are lines and circles.
 3. The mouth is at the circle's radius, and the root is strictly on the material side.
-4. Every other wall clears the root by 0.05 of a pitch plus 1.1 chords. Another threaded wall counts at its ring. The
+4. Every other wall of every slab clears the root by 0.05 of a pitch plus 1.1 chords. Another threaded wall counts at its ring. The
    part's chord is below 0.022 of a pitch.
 5. No flank is so steep that the surface folds: `(dρ/dz)·pitch·w/2π` stays below half the smallest radius for the step
    `w`.
@@ -393,6 +398,30 @@ The plate's room reads the least of `L`, `H` and `L − H` in place of `L`.
 
 The room is at most half of each of these figures too.
 
+### A stack
+
+The plate of a stack is the stack with the ring in every slab. Its reference is an exact stack: the section of each slab is
+the loops the mesh holds there, and the levels are floats taken as exact numbers. Each corner belongs to the level nearest
+to it. `L` is now the least distance between two levels. `d` is the clearance of all loops laid over one another, seen
+along the axis, and the least height of any flat facet. A loop that several slabs share without a break is one wall and
+counts once. Two walls over the same loop at other heights would touch in this picture, so the clearance is zero there and
+`Thread` cuts.
+
+26. **One flat face.** The outline of each flat face, an end or a shoulder, is read from its own facets, and `Clearance`
+    must prove by itself that it is one outer loop with holes. So step 10 holds for each face alone, and step 11 for two
+    pieces of it. The strips lie at the two ends only.
+27. **Two walls, and a wall and the face it ends at.** Steps 12 and 13 use the wall's own height `H ≥ L`. Two sides that meet
+    at a corner of the section belong to one loop without a break, so to walls of the same two ends. The gap `(1−2m)·H`
+    along the axis is positive there, so it is at least `(1−2m)·L`. Walls of different loops are `d` apart as seen along the axis.
+28. **Two flat faces at different levels** are `L` apart.
+29. **A wall and a shoulder it does not end at.** If the shoulder's level lies beyond the wall's ends, they are `L` apart. If
+    the wall passes the level, they are `d` apart as seen along the axis: the code requires one corner of the wall's loop
+    to lie surely outside every facet of the shoulder. The loop does not cross the shoulder's outline, so all of it lies
+    outside. The shortest way from it to any point of the shoulder, inner ones too, meets the outline first, and that is `d` away.
+30. **The shell and a shoulder.** The ring passes every shoulder's level, so by step 29 every shoulder lies outside it. Seen
+    along the axis the shell lies within the root's radius and step 8's figure holds.
+31. **A strip and a shoulder** lie at different levels, `L` apart.
+
 ### Every kind of pair
 
 One figure may stand for several kinds of pairs only where its step covers each of them. This table lists all kinds. The
@@ -408,7 +437,10 @@ flat end and the finer rings of a stopped groove count as wall.
 | Strip, plate's wall | Smaller of `q` and `d` | 11 |
 | Plate's end face, same end face | `d` | 11 |
 | Plate's end face, plate's wall | `min(d, L)/√2` | 13 |
-| Plate's wall, plate's wall | `min(d, L)/√5` | 12 |
+| Plate's wall, plate's wall | `min(d, L)/√5` | 12, 27 |
+| Shoulder, itself, or the plate's wall that ends or passes there | As the plate's end face, `d` for a wall that passes | 26, 27, 29 |
+| Shoulder, an end face, strip or shoulder at another level | `L` | 28, 31 |
+| Shoulder, shell | `o − 2·need` | 30 |
 | Strip or end face, one at the other end | `L` | 11 |
 | Floor, same floor | `c₁·cos(π/n)` | 14 |
 | Floor, shell | Step 14's figure times `h₁/(h₁+t)` | 15 |
@@ -434,7 +466,7 @@ Each figure is a floor on the exact number, not a rounded value.
   largest coordinate for its own rounding. It keeps the new mesh only while room is left. Otherwise the image is that of
   the cut. `Verify` plays no part in that choice.
 
-If the plate has a corner between its two ends, or a wall facet of another make, `Thread` cuts.
+If the plate has a corner off its levels, or a wall facet of another make, `Thread` cuts.
 
 **This is not a check outside `Verify`.** The sweep reads the outline only, to choose the route, and it states nothing
 about the result. The full check still runs in `Verify`, and its answer still decides.

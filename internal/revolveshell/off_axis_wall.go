@@ -5,6 +5,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
 // OffAxisWall is the wall region of a meridian that is its own
@@ -13,7 +14,7 @@ import (
 // shell's S11a construction and §5 audit (S8, S11b, S9) unchanged, and so does
 // its displacement: the prism cup's offset2d.OffsetSectionDelta over the same
 // loop. tol is the shell tolerance both offset constructions bind.
-func OffAxisWall(budget *proofbound.WorkBudget, profile momentinput.Profile, s, tmm, tDelta, tol float64) (momentinput.Profile, float64, error) {
+func OffAxisWall(budget *proofbound.WorkBudget, profile momentinput.Profile, walks []survey2d.SideWalk, s, tmm, tDelta, tol float64) (momentinput.Profile, float64, error) {
 	offset, err := offset2d.OffsetProfile(budget, profile, s, tmm, tol)
 	if err != nil {
 		return momentinput.Profile{}, 0, err
@@ -21,7 +22,11 @@ func OffAxisWall(budget *proofbound.WorkBudget, profile momentinput.Profile, s, 
 	if err := offset2d.AuditOffsetSectionBudget(budget, profile, offset); err != nil {
 		return momentinput.Profile{}, 0, err
 	}
-	delta, err := offset2d.OffsetSectionDelta(budget, profile, s, tmm, tDelta, tol)
+	amount, err := offset2d.OffsetAmount(s, tmm, tDelta)
+	if err != nil {
+		return momentinput.Profile{}, 0, err
+	}
+	delta, err := offset2d.SectionDeltaFromWalks(budget, [][]survey2d.SideWalk{walks}, s, tmm, amount, tol)
 	if err != nil {
 		return momentinput.Profile{}, 0, err
 	}

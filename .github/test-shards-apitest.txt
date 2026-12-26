@@ -1319,6 +1319,7 @@
 6	0.01	TestContainerChildNamed
 6	0.40	TestCoplanarContactEdgeAndVertexOnly
 6	0.01	TestCopyPlacementPreservesChamferRoles
+6	2.00	TestCutBallTakesFilletChamferAndShell
 6	0.01	TestCutBlindTrenchSplitsCapIntoTwoFaces
 6	0.01	TestCutStarHoleOuterLoopIsNotTheLongest
 6	4.40	TestCutTwistedOffAxisSweepThroughTubeWall
@@ -1420,6 +1421,7 @@
 6	0.01	TestRevolveEdgeAxisMustBeCoplanar
 6	0.10	TestRevolveFittedSplinePartial
 6	2.20	TestRevolveGrooveCornerBlends
+6	0.40	TestRevolveGrooveRoundedCornersTakeBlends
 6	0.01	TestRevolvePlacedRigidMotion
 6	0.20	TestRevolveQuarterCapRadialRimFilletMeasurements
 6	3.80	TestRevolveSectorRepeatedAnnularCylinderCutVerified
@@ -2913,7 +2915,6 @@
 12	0.01	TestRevolveBoundsExactOffsetAnchor
 12	0.01	TestRevolveChainSnappedPoleEnclosesRadialWallArea
 12	0.10	TestRevolveEdgeAxisGates
-12	0.03	TestRevolveGrooveDisplacedMeridianRefuses
 12	0.01	TestRevolveReflexSweepBoundsBoundaryStayTight
 12	0.01	TestRevolveSnappedRimEnclosesAreaAndVolume
 12	1.00	TestRevolveTessellateFullSphere

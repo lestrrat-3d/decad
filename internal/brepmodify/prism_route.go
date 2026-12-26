@@ -80,6 +80,9 @@ type BlendOp struct {
 	// Size is a fillet's radius, zero for a chamfer, whose blends state their setbacks. SizeDelta is how far a size
 	// may be from the one asked for. Only blendRounding reads them.
 	Size, SizeDelta float64
+	// Even is the one size every blend of the call has: a fillet's radius or an even chamfer's distance. It is zero for a
+	// chamfer with two distances.
+	Even float64
 }
 
 // Route is what the brep route hands back to the op. It is empty for a

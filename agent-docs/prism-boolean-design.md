@@ -4119,6 +4119,19 @@ shared-placement condition of B.3 (`AdmitPair`) as it does for an Extrude
 pair, and keeps the mesh path, where retained-edge-blend §2 blends those
 edges.
 
+#### Revolved tube as a prism
+
+A full solid `Revolve` of a staircase that lies clear of its axis, with its straight side towards the axis, denotes a stack
+of coaxial round slabs with one bore through all of them. A rectangle is the staircase of one step, an extruded ring.
+`revolveplan.Payload.TubeSteps` returns the slabs' prism records in order along the axis, and names the meridian segment
+behind each face. It admits under the shaft's conditions above, with the bore's line in place of the axis line: it is the
+one line along the axis nearest to it, and every rim lies on the side of it away from the axis. The bore's distance from
+the axis is a float exactly and above the axis classification tolerance. The plane's held normal must be the exact cross
+product of its held axes, compared as exact numbers: the revolve reads its map through that product
+(`massmoment.RevolveRotation`) and the prism through the held normal (`massmoment.PrismRotation`).
+
+`Thread` reads a turned tube this way (`agent-docs/thread-surface-design.md` §4, rule 1). A `Cut` does not.
+
 #### Common-axis full revolutions
 
 Two solid full-Revolve bodies with the same stored plane frame, placement,
@@ -4148,9 +4161,12 @@ those corners, under the rules of §4.2's union of aligned boxes: the corner lie
 exactly on the cut line, inside the kept piece, and no entity of the scene can
 cut beside it within Sketch's joining distance. Pieces of one line that run
 straight on become one wall with the origins of all of them. Any other result cut through a
-source line or arc carries the cut parameter's displacement through
-`revolvePayload.SectionDelta`, and a blend or shell of it refuses
-(`revolveplan.RequireExactSection`). A kept
+source line or arc also carries the cut parameter's displacement through
+`revolvePayload.SectionDelta`. A blend or shell of a displaced result needs its
+`revolveplan.Payload.Carriers` (Part K §5.2, "Common-axis Boolean"), and refuses
+without one (`revolveplan.RequireExactSection`;
+`apitest/revolve_groove_blend_test.go`,
+`TestRevolveGrooveRoundedCornersTakeBlends`). A kept
 wall retains its source face's origins; a coincident wall retains both source
 faces' origins. Every shared span must lie on exactly the same recorded
 carrier (`prismcells.CoincidentReading.ExactCarriers`). Sketch's identity band
@@ -7191,6 +7207,12 @@ closing path between them (a chord, or the supporting lines' corner, which is
 `O` itself) stays within the larger `δ_cut` of `O` (CR3). The proof applies no
 V1: with no displacement nothing moves, and it rests on `sketch`'s certified cut
 parameters (`TExact`, which `sketchrecord.RecordEdge` requires) and topology.
+
+**Common-axis Boolean.** `revolveplan.ReduceCommonAxis` makes the same record for its result's meridian
+(`exactOperandCarriers`, `revolveplan.Payload.Carriers`) where cut rounding is the meridian's whole error. A line both
+operands share, such as the axis, counts as one exact carrier: the reduction admits a shared line or circle only where
+both operands hold it exactly (`CoincidentReading.ExactCarriers`). `SectionDelta` of the record covers all its entries and
+may exceed the payload's own.
 
 #### 5.3 Extended one-scene `Union`
 

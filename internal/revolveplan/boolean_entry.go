@@ -194,6 +194,9 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 	// only their absence attests the cut rounding as the whole displacement.
 	inA, inB := sceneDelta.Incoming(0, 0, reexpress.Delta)
 	result.SectionCutsOnly = max(inA, inB, sceneDelta.Crossing) == 0
+	if result.Carriers, err = exactOperandCarriers(chain, result, sceneDelta); err != nil {
+		return Payload{}, false, false, err
+	}
 	result.RadialProof = ax.RadialProof
 	result.SourceSideOrigins = [][][]provenance.Ref{sources}
 	result.BlendSegs = nil

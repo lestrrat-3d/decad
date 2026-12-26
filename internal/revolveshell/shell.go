@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/shellsurvey"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -49,10 +50,10 @@ import (
 // is +1 inward, −1 outward.
 func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Payload,
 	startCap, endCap *topo.Face, removed []*topo.Face, s float64, t units.Value, tmm, tDelta, tol float64) (*topo.Body, error) {
-	// The section-displacement guard, read as a modify refusal: the offset
-	// is of the recorded meridian, and a meridian displaced from the one it
-	// denotes has no proven offset (prismrecord.Payload.RequireExactSection's prism reading).
-	if err := revolveplan.RequireExactSection(rp, "this evaluator's revolve shell"); err != nil {
+	budget := proofbound.NewWorkBudget(ctx)
+	// A displaced meridian is offset only where its record says how far each corner is from the exact one.
+	carriers, err := exactCurveCarriers(budget, rp)
+	if err != nil {
 		return nil, err
 	}
 
@@ -83,7 +84,6 @@ func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Paylo
 		return nil, fmt.Errorf(`%w: a partial-revolve shell must remove both angular caps; a kept cap's wall is a plane at constant distance from it, which no revolve holds (modify-reach SX8)`, decaderr.ErrUnsupported)
 	}
 
-	budget := proofbound.NewWorkBudget(ctx)
 	if err := budget.Err(); err != nil {
 		return nil, err
 	}
@@ -92,6 +92,9 @@ func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Paylo
 		return nil, err
 	}
 	walks := loops[0].Walks
+	if rp.SectionDelta != 0 && !widenCorners(walks, carriers) {
+		return nil, revolveplan.RequireExactSection(rp, "this evaluator's revolve shell")
+	}
 	axisAt := -1
 	for i, w := range walks {
 		if !rp.Ax.IsAxis(rp.Ax.Walk(w.SegmentWalk)) {
@@ -135,7 +138,7 @@ func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Paylo
 		wall, delta, err = SideWall(budget, rp.Profile, rp.Ax, walks, axisAt, removedWalks,
 			s, tmm, tDelta, tol, offset2d.AuditOffsetSectionBudget)
 	case axisAt < 0:
-		wall, delta, err = OffAxisWall(budget, rp.Profile, s, tmm, tDelta, tol)
+		wall, delta, err = OffAxisWall(budget, rp.Profile, walks, s, tmm, tDelta, tol)
 	default:
 		wall, delta, err = AxisWall(budget, rp.Profile, rp.Ax, walks, axisAt,
 			s, tmm, tDelta, tol, offset2d.AuditOffsetSectionBudget)
@@ -150,6 +153,11 @@ func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Paylo
 		return nil, err
 	}
 
+	// The kept wall is the receiver's own outline, so the wall carries the receiver's error too.
+	if rp.SectionDelta != 0 {
+		delta = max(delta, carriers.SectionDelta)
+	}
+
 	// The wall region is a NEW record: its own side gate, axis-contact audit and
 	// snap allowances are proven here about the receiver's oriented axis. The
 	// construction keeps it on the axis's non-negative side except where the
@@ -162,6 +170,20 @@ func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Paylo
 			return nil, fmt.Errorf(`%w: the shell's offset meridian reaches the revolve axis, where it would meet its own mirror image; a trimmed-offset kernel is not available (modify-reach SX8): %v`, decaderr.ErrUnsupported, err)
 		}
 		return nil, err
+	}
+	if rp.SectionDelta != 0 {
+		var onAxis []sectionrecord.Point2
+		if axisAt >= 0 {
+			w := walks[axisAt]
+			onAxis = []sectionrecord.Point2{{U: w.StartU, V: w.StartV}, {U: w.EndU, V: w.EndV}}
+		}
+		holds, err := wallHolds(budget, wall, ax, onAxis, delta)
+		if err != nil {
+			return nil, err
+		}
+		if !holds {
+			return nil, revolveplan.RequireExactSection(rp, "this evaluator's revolve shell")
+		}
 	}
 
 	return revolveplan.Build(ctx, env, revolveplan.Payload{

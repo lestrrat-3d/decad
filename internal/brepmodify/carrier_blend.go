@@ -149,12 +149,6 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 	if len(loops) != len(sections) || len(cr.Segment) != len(sections) {
 		return Result{}, false, nil
 	}
-	blendAt := make([]map[int]*offset2d.Blend, len(loops))
-	corners := make([]map[int]*cbCorner, len(loops))
-	for i := range blendAt {
-		blendAt[i] = map[int]*offset2d.Blend{}
-		corners[i] = map[int]*cbCorner{}
-	}
 	var matched []modifyselect.MatchedCorner
 	for ei, e := range edges {
 		li, ci, found, err := modifyselect.MatchCorner(budget, pp, loops, e)
@@ -164,16 +158,90 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 		if !found {
 			return Result{}, false, nil
 		}
-		mc := modifyselect.NewMatchedCorner(ei, e, li, ci, loops[li])
-		matched = append(matched, mc)
-		blendAt[li][ci] = nil
-		corners[li][ci] = &cbCorner{matched: mc}
+		matched = append(matched, modifyselect.NewMatchedCorner(ei, e, li, ci, loops[li]))
 	}
-	fail := func(err error) (Result, bool, error) {
-		if _, ok := errors.AsType[*CarrierRefusal](err); ok {
-			return Result{}, true, fmt.Errorf(`%w; selector %s`, err, sel)
-		}
+	var seamed *seamedSection
+	if seamRoute {
+		seamed = &seamedSection{seam: seam, original: original, record: originalRecord, prepared: pp}
+	}
+	section, err := blendCarrierSection(ctx, budget, pp.Profile, cr, loops, matched, sel, size, fillet, seamed)
+	if err != nil {
 		return Result{}, true, err
+	}
+	kind, record := carrierBlendKind(fillet), section.record
+	out := prismrecord.Payload{
+		Profile:      section.profile,
+		Frame:        pp.Frame,
+		Z0:           pp.Z0,
+		Z1:           pp.Z1,
+		Z0Delta:      pp.Z0Delta,
+		Z1Delta:      pp.Z1Delta,
+		Z0Denoted:    pp.Z0Denoted,
+		Z1Denoted:    pp.Z1Denoted,
+		Xform:        pp.Xform,
+		BlendSegs:    section.segs,
+		Rounded:      blendRounding(pp, &cr, record.SectionDelta, loops, section.blendAt, section.profile, size, sizeDelta, section.seams),
+		BlendKind:    kind,
+		SectionDelta: record.SectionDelta,
+		InsetBlend:   pp.InsetBlend || prismrecord.HasInset(pp),
+	}
+	if record.SectionDelta != 0 {
+		out.Carriers = &record
+	}
+	var body *topo.Body
+	if out.Carriers != nil {
+		body, err = prismrecord.BuildWithRecord(ctx, env, out, *out.Carriers)
+	} else {
+		body, err = prismrecord.Build(ctx, env, out, freeform.NewFreeformWork())
+	}
+	if err != nil {
+		return Result{}, true, err
+	}
+	return Result{Body: body}, true, nil
+}
+
+// seamedSection is what the certified circle seam's route adds to a section's blend: the seam, the receiver and its record
+// as they were, and the prism whose section has the seam merged.
+type seamedSection struct {
+	seam     *prismrecord.CircleSeam
+	original prismrecord.Payload
+	record   prismrecord.CarrierRecord
+	prepared prismrecord.Payload
+}
+
+// blendedSection is a section with its selected corners blended: the profile, its connectors by loop, its carrier record,
+// and what the rounding record of a prism reads of the construction.
+type blendedSection struct {
+	profile momentinput.Profile
+	segs    []map[int]struct{}
+	record  prismrecord.CarrierRecord
+	blendAt []map[int]*offset2d.Blend
+	seams   [][]seamMove
+}
+
+// blendCarrierSection is the part of §7 that reads the section alone: it blends the matched corners of source, whose
+// record is cr and whose corner walks are loops, and proves the result's own record. It serves every body that is made
+// from one section. seamed is nil outside the circle seam's route. A Table CB refusal is a *CarrierRefusal.
+func blendCarrierSection(ctx context.Context, budget *proofbound.WorkBudget, source momentinput.Profile, cr prismrecord.CarrierRecord,
+	loops []survey2d.CornerLoop, matched []modifyselect.MatchedCorner, sel string, size float64, fillet bool,
+	seamed *seamedSection) (blendedSection, error) {
+	sections := append([]sectionrecord.LoopRecord{source.Outer}, source.Holes...)
+	seamRoute := seamed != nil
+	blendAt := make([]map[int]*offset2d.Blend, len(loops))
+	corners := make([]map[int]*cbCorner, len(loops))
+	for i := range blendAt {
+		blendAt[i] = map[int]*offset2d.Blend{}
+		corners[i] = map[int]*cbCorner{}
+	}
+	for _, mc := range matched {
+		blendAt[mc.Loop][mc.Corner] = nil
+		corners[mc.Loop][mc.Corner] = &cbCorner{matched: mc}
+	}
+	fail := func(err error) (blendedSection, error) {
+		if _, ok := errors.AsType[*CarrierRefusal](err); ok {
+			return blendedSection{}, fmt.Errorf(`%w; selector %s`, err, sel)
+		}
+		return blendedSection{}, err
 	}
 
 	// CB0: a merged walk of a loop with a selected corner carries no entry.
@@ -195,7 +263,7 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 		nseg := len(sections[li].Segments)
 		for ci, c := range corners[li] {
 			if err := survey2d.WallBudgetStep(budget); err != nil {
-				return Result{}, true, err
+				return blendedSection{}, err
 			}
 			c.arrive, c.leave = walks[(ci+n-1)%n], walks[ci]
 			epsA, _, endJ, _ := walkEntries(cr, li, c.arrive, nseg)
@@ -211,11 +279,11 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 			var okA, okB bool
 			c.a, okA = newCBCarrier(sections[li].Segments[c.arrive.Segs[len(c.arrive.Segs)-1]], c.arrive, epsA)
 			c.b, okB = newCBCarrier(sections[li].Segments[c.leave.Segs[0]], c.leave, epsB)
-			if seamRoute && li == 0 && c.arrive.Segs[len(c.arrive.Segs)-1] == seam.First {
-				c.a, okA = newCBCarrier(seam.Source, c.arrive, 0)
+			if seamRoute && li == 0 && c.arrive.Segs[len(c.arrive.Segs)-1] == seamed.seam.First {
+				c.a, okA = newCBCarrier(seamed.seam.Source, c.arrive, 0)
 			}
-			if seamRoute && li == 0 && c.leave.Segs[0] == seam.First {
-				c.b, okB = newCBCarrier(seam.Source, c.leave, 0)
+			if seamRoute && li == 0 && c.leave.Segs[0] == seamed.seam.First {
+				c.b, okB = newCBCarrier(seamed.seam.Source, c.leave, 0)
 			}
 			if !okA || !okB {
 				return fail(cbRefusal("CB0", c.where(), `a carrier at the corner is not a finite line or circle, or a displaced circle has a radius below twice its displacement`))
@@ -227,7 +295,7 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 			blendAt[li][ci] = blend
 		}
 	}
-	if seamRoute && !checkSeamSetbacks(seam, original, originalRecord, loops, blendAt, corners) {
+	if seamRoute && !checkSeamSetbacks(seamed.seam, seamed.original, seamed.record, loops, blendAt, corners) {
 		return fail(cbRefusal("CB5", "", `the certified circle seam's directed feet or setbacks cannot be proven in order`))
 	}
 	widened, err := carrierWiden(cr, sections, loops, blendAt, corners)
@@ -235,22 +303,22 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 		return fail(err)
 	}
 
-	profile, blendSegs, err := offset2d.RewriteProfileBudget(budget, pp.Profile, loops, blendAt)
+	profile, blendSegs, err := offset2d.RewriteProfileBudget(budget, source, loops, blendAt)
 	if err != nil {
-		return Result{}, true, err
+		return blendedSection{}, err
 	}
 	// S6 runs on the cutbacks as constructed first: an overrun there is the
 	// ordinary audit's own verdict. Only an overrun the CB5 widening adds is
 	// a Table CB refusal, which a chamfer falls through on.
-	if err := offset2d.AuditRewriteBudget(budget, pp.Profile, profile, loops, blendAt); err != nil {
+	if err := offset2d.AuditRewriteBudget(budget, source, profile, loops, blendAt); err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return Result{}, true, err
+			return blendedSection{}, err
 		}
-		return Result{}, true, modifyselect.WrapAuditError(sel, matched, err)
+		return blendedSection{}, modifyselect.WrapAuditError(sel, matched, err)
 	}
-	if err := offset2d.AuditRewriteBudget(budget, pp.Profile, profile, loops, widened); err != nil && rowOn("CB5") {
+	if err := offset2d.AuditRewriteBudget(budget, source, profile, loops, widened); err != nil && rowOn("CB5") {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return Result{}, true, err
+			return blendedSection{}, err
 		}
 		return fail(cbRefusal("CB5", "", `the displacement widens a cutback past what S6 admits: %v`, err))
 	}
@@ -277,15 +345,15 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 		if hook != nil && hook.Record != nil {
 			hook.Record(&record)
 		}
-		ok, err := seamResultJunctions(hook, budget, original, seam, loops, blendAt, corners, profile, seams, record)
+		ok, err := seamResultJunctions(hook, budget, seamed.original, seamed.seam, loops, blendAt, corners, profile, seams, record)
 		if err != nil {
-			return Result{}, true, err
+			return blendedSection{}, err
 		}
 		if !ok {
 			return fail(cbRefusal("CB7", "", `the circle seam rewrite has an unproved arc correspondence or adjacent junction`))
 		}
-		if err := seamReconstruction(ctx, profile, pp); err != nil {
-			return Result{}, true, err
+		if err := seamReconstruction(ctx, profile, seamed.prepared); err != nil {
+			return blendedSection{}, err
 		}
 	}
 	record, err = carrierFinishRecord(record)
@@ -293,41 +361,12 @@ func CarrierLateralBlend(ctx context.Context, env topo.Env, pp prismrecord.Paylo
 		return fail(err)
 	}
 	if seamRoute {
-		record.SectionDelta = math.Max(record.SectionDelta, originalRecord.SectionDelta)
+		record.SectionDelta = math.Max(record.SectionDelta, seamed.record.SectionDelta)
 	}
 	if err := carrierAuditTransfer(budget, record); err != nil {
 		return fail(err)
 	}
-	kind := carrierBlendKind(fillet)
-	out := prismrecord.Payload{
-		Profile:      profile,
-		Frame:        pp.Frame,
-		Z0:           pp.Z0,
-		Z1:           pp.Z1,
-		Z0Delta:      pp.Z0Delta,
-		Z1Delta:      pp.Z1Delta,
-		Z0Denoted:    pp.Z0Denoted,
-		Z1Denoted:    pp.Z1Denoted,
-		Xform:        pp.Xform,
-		BlendSegs:    blendSegs,
-		Rounded:      blendRounding(pp, &cr, record.SectionDelta, loops, blendAt, profile, size, sizeDelta, seams),
-		BlendKind:    kind,
-		SectionDelta: record.SectionDelta,
-		InsetBlend:   pp.InsetBlend || prismrecord.HasInset(pp),
-	}
-	if record.SectionDelta != 0 {
-		out.Carriers = &record
-	}
-	var body *topo.Body
-	if out.Carriers != nil {
-		body, err = prismrecord.BuildWithRecord(ctx, env, out, *out.Carriers)
-	} else {
-		body, err = prismrecord.Build(ctx, env, out, freeform.NewFreeformWork())
-	}
-	if err != nil {
-		return Result{}, true, err
-	}
-	return Result{Body: body}, true, nil
+	return blendedSection{profile: profile, segs: blendSegs, record: record, blendAt: blendAt, seams: seams}, nil
 }
 
 // cornerBlend builds one selected corner's blend from the recorded carriers

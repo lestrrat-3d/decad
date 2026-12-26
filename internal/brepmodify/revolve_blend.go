@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/modifyselect"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
@@ -52,14 +55,20 @@ type revolveJunction struct {
 // (agent-docs/modify-design.md Part R §4 stages 4 to 6, §7). Stage 1 — the live
 // receiver, the magnitude and the selector — has already run in the caller.
 func BlendRevolveJunctions(ctx context.Context, env topo.Env, sel string, edges []*topo.Edge, rp revolveplan.Payload, op BlendOp) (*topo.Body, error) {
-	// The section-displacement guard, read as a modify refusal: the rewrite
-	// is of the recorded meridian, and a meridian displaced from the one it
-	// denotes has no proven rewrite (prismrecord.Payload.RequireExactSection's prism reading).
-	if err := revolveplan.RequireExactSection(rp, "this evaluator's junction "+op.Kind); err != nil {
-		return nil, err
-	}
-
 	budget := proofbound.NewWorkBudget(ctx)
+	// A displaced meridian is rewritten on its carriers, by one exact size. Without a valid record nothing says where
+	// its lines and circles run.
+	var carriers *prismrecord.CarrierRecord
+	if rp.SectionDelta != 0 {
+		cr, ok, err := rp.CarrierRecord(budget)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || op.Even == 0 || op.SizeDelta != 0 {
+			return nil, revolveplan.RequireExactSection(rp, "this evaluator's junction "+op.Kind)
+		}
+		carriers = &cr
+	}
 	loops, err := offset2d.ProfileCornerLoopsBudget(budget, rp.Profile)
 	if err != nil {
 		return nil, err
@@ -92,6 +101,14 @@ func BlendRevolveJunctions(ctx context.Context, env topo.Env, sel string, edges 
 		blendAt[li][ci] = nil // marked; the blend is computed in stage 5
 	}
 
+	if carriers != nil {
+		section, err := blendCarrierSection(ctx, budget, rp.Profile, *carriers, loops, matched, sel, op.Even, op.Kind == string(breprecord.BandFillet), nil)
+		if err != nil {
+			return nil, err
+		}
+		return buildBlendedMeridian(ctx, env, sel, matched, rp, op.Kind, section.profile, section.segs, &section.record)
+	}
+
 	// Stage 5: the construction's own gates per corner — S4, then S5 for a
 	// fillet (a chord has no S5).
 	for _, corner := range matched {
@@ -121,6 +138,13 @@ func BlendRevolveJunctions(ctx context.Context, env topo.Env, sel string, edges 
 		return nil, modifyselect.WrapAuditError(sel, matched, err)
 	}
 
+	return buildBlendedMeridian(ctx, env, sel, matched, rp, op.Kind, profile, blendSegs, nil)
+}
+
+// buildBlendedMeridian turns rp's rewritten meridian over rp's own angles. record is the rewritten meridian's carrier
+// record, nil where the receiver has no error.
+func buildBlendedMeridian(ctx context.Context, env topo.Env, sel string, matched []modifyselect.MatchedCorner, rp revolveplan.Payload,
+	kind string, profile momentinput.Profile, segs []map[int]struct{}, record *prismrecord.CarrierRecord) (*topo.Body, error) {
 	// The rewritten meridian is a NEW record: no axis resolution has seen it,
 	// so its own side gate, axis-contact audit and snap allowances are proven
 	// here, and the build below continues the same free-form work counter
@@ -131,7 +155,7 @@ func BlendRevolveJunctions(ctx context.Context, env topo.Env, sel string, edges 
 		return nil, modifyselect.WrapAuditError(sel, matched, err)
 	}
 
-	return revolveplan.Build(ctx, env, revolveplan.Payload{
+	out := revolveplan.Payload{
 		Profile:     profile,
 		Frame:       rp.Frame,
 		Ax:          ax,
@@ -141,9 +165,13 @@ func BlendRevolveJunctions(ctx context.Context, env topo.Env, sel string, edges 
 		Den:         rp.Den,
 		Xform:       rp.Xform,
 		RadialProof: ax.RadialProof,
-		BlendSegs:   blendSegs,
-		BlendKind:   op.Kind,
-	}, work)
+		BlendSegs:   segs,
+		BlendKind:   kind,
+	}
+	if record != nil && record.SectionDelta != 0 {
+		out.SectionDelta, out.SectionWhole, out.Carriers = record.SectionDelta, true, record
+	}
+	return revolveplan.Build(ctx, env, out, work)
 }
 
 // revolveJunctionsOf lists every off-axis junction of the receiver, per loop,
