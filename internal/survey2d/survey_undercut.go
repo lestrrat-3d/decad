@@ -219,7 +219,7 @@ func DecideIntervalComponent(num, scale2 proofbound.RatInterval, pull2 *big.Rat)
 // firmly keeps an opposed verdict only where a turn of the pull by up to m.Allow, an angle whose sine it bounds, cannot
 // undo it. low bounds from above the least component of the face, and high from below the greatest, each times
 // sqrt(scale2 * pull2). A component c stays below zero and off -1 under the turn where -c and sqrt(1-c²) both exceed
-// Allow.
+// Allow. Near -1 the component is also held off by the map's own stretch of lengths (planeStretch).
 func (m PlacedFrameMap) firmly(verdict PullVerdict, low, high *big.Rat, scale2 proofbound.RatInterval, pull2 *big.Rat) PullVerdict {
 	if verdict != PullOpposes || m.Allow == 0 {
 		return verdict
@@ -230,12 +230,28 @@ func (m PlacedFrameMap) firmly(verdict PullVerdict, low, high *big.Rat, scale2 p
 	}
 	allow2.Mul(allow2, allow2)
 	least := new(big.Rat).Mul(new(big.Rat).Mul(scale2.Hi, pull2), allow2)
-	most := new(big.Rat).Mul(new(big.Rat).Mul(scale2.Lo, pull2), allow2.Sub(big.NewRat(1, 1), allow2))
+	off := allow2.Sub(big.NewRat(1, 1), allow2)
+	off.Sub(off, m.planeStretch())
+	most := new(big.Rat).Mul(new(big.Rat).Mul(scale2.Lo, pull2), off)
 	if low.Sign() >= 0 || new(big.Rat).Mul(low, low).Cmp(least) <= 0 ||
 		high.Sign() < 0 && new(big.Rat).Mul(high, high).Cmp(most) >= 0 {
 		return PullUndecided
 	}
 	return verdict
+}
+
+// planeStretch bounds how far the squared length of the image of a unit direction of the record's plane may sit from one.
+// A wall's component is read against its recorded length, so on a map that is only near a rotation a face exactly opposite
+// the pull reads this much short of it.
+func (m PlacedFrameMap) planeStretch() *big.Rat {
+	magnitude := func(x proofbound.RatInterval) *big.Rat {
+		return proofbound.RatMax(new(big.Rat).Abs(x.Lo), new(big.Rat).Abs(x.Hi))
+	}
+	one := proofbound.PointInterval(big.NewRat(1, 1))
+	uu := magnitude(proofbound.IntervalSub(proofbound.IvVec3NormSq(m.Du), one))
+	vv := magnitude(proofbound.IntervalSub(proofbound.IvVec3NormSq(m.Dv), one))
+	uv := magnitude(proofbound.IvVec3Dot(m.Du, m.Dv))
+	return new(big.Rat).Add(proofbound.RatMax(uu, vv), uv.Mul(uv, big.NewRat(2, 1)))
 }
 
 // CapNormalDecision answers §6's rule for a planar face whose outward normal

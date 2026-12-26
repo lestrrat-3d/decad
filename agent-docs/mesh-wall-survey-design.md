@@ -137,7 +137,8 @@ for a cap blend or a draft, and the placement's linear part for a BRep, whose fa
 M = QS as in C1 and n a record face's unit normal, the stored image's normal is normalize(M^-T n) =
 Q normalize(S^-1 n), and sin of its angle to Qn is at most e. So where e > 0 (and e <= 2^-44) the normal rule runs with
 `Allow` = 2(2^-51 + 2e): a wall, cap or band patch is listed only where it stays opposed for every turn of the pull of
-that size, and is then opposed both on the stored image and on Q's body. A face closer than that is undecided. An
+that size, and is then opposed both on the stored image and on Q's body. A face closer than that is undecided. A wall's
+component is read against its recorded length, so near -1 it is also held off by the map's stretch of lengths in the plane. An
 all-clear stands only with a whole-body free proof along p on the stored image, which M^-1 carries to the record, where
 C4 holds exactly. A sheet has no such proof and clears nothing. Where e = 0 nothing changes.
 

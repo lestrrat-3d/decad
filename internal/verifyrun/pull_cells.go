@@ -110,7 +110,7 @@ func rigidPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifi
 		if b.Kind != topo.BodySolid {
 			return out, nil
 		}
-		if free, err := provenFree(ctx, budget, view.body, view.own, c, pull); err != nil || free {
+		if free, err := provenFree(ctx, budget, view.body, view.own, c, view.along(pull, c)); err != nil || free {
 			return out, err
 		}
 		cleared = true
@@ -177,6 +177,15 @@ func ownView(ctx context.Context, b *topo.Body, own topo.Payload) (ownBody, erro
 		of[f] = theirs[role]
 	}
 	return ownBody{body: built, own: own, of: of}, nil
+}
+
+// along is the direction the faces of v.body are read against: the pull in the world for the judged body, and c for a
+// build in the record's own coordinates.
+func (v ownBody) along(pull, c r3.Vec) r3.Vec {
+	if v.of == nil {
+		return pull
+	}
+	return c
 }
 
 // faces names the judged body's faces for those of v.body. ok is false where one has no face of the same role.
