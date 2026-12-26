@@ -728,3 +728,5 @@
 12	0.20	TestPiecesOfCopiedBarsDiffer
 1	0.90	TestMeshOfHoleInTurnedShaft
 6	0.40	TestTurnedMeshStatesEveryCharge
+4	0.40	TestVerifyLooksAtTheWindingCoarsely
+4	0.60	TestVerifyRefusesACavityMarkedAsMaterial

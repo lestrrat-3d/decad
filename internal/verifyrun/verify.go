@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -26,6 +27,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/verifyoption"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
 // Run verifies bodies, which the caller lists in document order, and returns
@@ -626,6 +628,10 @@ func shellWindingDisproved(ctx context.Context, mesher verifiedmesh.DraftMesher,
 	if !ok {
 		return "", nil
 	}
+	wound := shellsClearlyWound(ctx, mesher, b, chord)
+	if err := ctx.Err(); err != nil || wound {
+		return "", err
+	}
 	_, err := mesher.VerifyNone(ctx, b, chord)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return "", ctxErr
@@ -634,6 +640,51 @@ func shellWindingDisproved(ctx context.Context, mesher verifiedmesh.DraftMesher,
 		return winding.Msg, nil
 	}
 	return "", nil
+}
+
+// coarseWindingChord is how many times coarser than the winding audit's mesh its first look is.
+const coarseWindingChord = 100
+
+// shellsClearlyWound is the winding audit's first look, at a coarse mesh of b. It reports whether every closed shell's
+// facets close, wind the right way, and enclose more volume than their area times twice the two chords. The audit only
+// falsifies, so a clear look ends it and proves nothing; any other look leaves it to the mesh at chord.
+func shellsClearlyWound(ctx context.Context, mesher verifiedmesh.DraftMesher, b *topo.Body, chord float64) bool {
+	m, err := mesher.VerifyNone(ctx, b, coarseWindingChord*chord)
+	if err != nil {
+		return false
+	}
+	index, void := topobuild.FacetShells(m, b.Lumps)
+	budget := proofbound.NewWorkBudget(ctx)
+	shells := make([][][3]int, len(void))
+	for i, s := range index {
+		if budget.Step() != nil {
+			return false
+		}
+		if s >= 0 {
+			shells[s] = append(shells[s], m.Triangles[i])
+		}
+	}
+	for s, tris := range shells {
+		if len(tris) == 0 || tessellation.RequireClosedMesh(tris) != nil {
+			return false
+		}
+		anchor, volume, area := m.Vertices[tris[0][0]], 0.0, 0.0
+		for _, t := range tris {
+			if budget.Step() != nil {
+				return false
+			}
+			u, v, w := m.Vertices[t[0]].Sub(anchor), m.Vertices[t[1]].Sub(anchor), m.Vertices[t[2]].Sub(anchor)
+			volume += u.Dot(v.Cross(w)) / 6
+			area += v.Sub(u).Cross(w.Sub(u)).Len() / 2
+		}
+		if void[s] {
+			volume = -volume
+		}
+		if !(volume > area*2*(coarseWindingChord+1)*chord && volume <= math.MaxFloat64) {
+			return false
+		}
+	}
+	return len(shells) > 0
 }
 
 // aggregateStatus is the worst-wins precedence of verification §6.
