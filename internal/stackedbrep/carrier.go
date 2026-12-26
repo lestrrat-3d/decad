@@ -71,8 +71,11 @@ func crossingOffset(ei, sj ubEnd, p Point2) float64 {
 // Unit is one maximal run of a loop's consecutive segments on one carrier,
 // walked in one sense, between its two canonical vertices.
 type Unit struct {
-	Carrier  Carrier
-	CCW      bool
+	Carrier Carrier
+	CCW     bool
+	// Forward says that a unit on a slanted line walks from Carrier.A to
+	// Carrier.B, read from the segment's record (walksForward).
+	Forward  bool
 	From, To Point2
 }
 
@@ -151,6 +154,14 @@ func NewEngine(levels []float64) *Engine {
 
 // Allow is the largest canonical-vertex displacement recorded by the builder.
 func (b *Engine) Allow() float64 { return b.allow }
+
+// walksForward reports whether seg, on the slanted line c, walks from c.A to c.B.
+// It compares recorded ends and the order of the parameters, never a cut end,
+// which rounds. false for any other segment.
+func walksForward(seg CurveSegment, c Carrier) bool {
+	line, ok := seg.(LineSeg)
+	return ok && c.Kind == ubLine && (line.Start == c.A) == (line.TStart < line.TEnd)
+}
 
 // carrierOf reads a segment's carrier from its record and walk.
 func ubCarrierOf(seg CurveSegment, w survey2d.SegmentWalk) (Carrier, error) {

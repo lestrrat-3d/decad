@@ -49,6 +49,7 @@ func (b *Engine) LoopOf(region brepgeom.Profile, budget *proofbound.WorkBudget) 
 	ends := make([]ubEnd, n)
 	ccw := make([]bool, n)
 	dir := make([]Point2, n)
+	forward := make([]bool, n)
 	for i, seg := range segs {
 		if err := budget.Step(); err != nil {
 			return Loop{}, err
@@ -65,6 +66,7 @@ func (b *Engine) LoopOf(region brepgeom.Profile, budget *proofbound.WorkBudget) 
 			return Loop{}, err
 		}
 		own := carriers[i]
+		forward[i] = walksForward(seg, own)
 		carriers[i] = b.Canonical(own)
 		if carriers[i].Kind == ubCircle && (carriers[i] != own || w.RadiusBound != 0) {
 			b.displaced[carriers[i]] = struct{}{}
@@ -86,7 +88,7 @@ func (b *Engine) LoopOf(region brepgeom.Profile, budget *proofbound.WorkBudget) 
 		if carriers[i].Kind == ubCircle {
 			return ccw[i] == ccw[j]
 		}
-		return dir[i].U*dir[j].U+dir[i].V*dir[j].V > 0
+		return forward[i] == forward[j] && dir[i].U*dir[j].U+dir[i].V*dir[j].V > 0
 	}
 	start := -1
 	for i := range n {
@@ -120,7 +122,7 @@ func (b *Engine) LoopOf(region brepgeom.Profile, budget *proofbound.WorkBudget) 
 	}
 	units := make([]Unit, len(groups))
 	for gi, g := range groups {
-		units[gi] = Unit{Carrier: carriers[g.first], CCW: ccw[g.first]}
+		units[gi] = Unit{Carrier: carriers[g.first], CCW: ccw[g.first], Forward: forward[g.first]}
 	}
 	for gi := range groups {
 		gj := (gi + 1) % len(groups)
