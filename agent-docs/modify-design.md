@@ -11027,6 +11027,11 @@ kept faces their own statements back.
   charged tags may be turned too: it states the turn as `NormalBound` and keeps
   three of its corners, each with its charge, as its `TruePlane`, so a later
   blend reads it again.
+- *What stays refused.* A round rim, since a turned plane meets a wall in an
+  ellipse. A face whose corners carry bounds too wide to fix its plane, as a
+  slanted cut after the turn leaves them. A face with an inner mesh vertex that
+  a mirror left off its rounded plane, since the rewrite drops only vertices
+  that lie exactly on it.
 
 A turn above `1e-9`, a denoted patch and a stated `ExtentDelta` have no such
 reading and stay SR1. So does every curved face. A moved wall may lean against
