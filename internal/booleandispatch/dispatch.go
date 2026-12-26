@@ -165,7 +165,7 @@ func movedRevolveRoutes(ctx context.Context, op meshbool.OperationKind, env topo
 	}
 	ra, rb, ok := revolveseat.OnePlacement(ctx, a, b)
 	if !ok {
-		return nil, a, b, nil
+		return throughSide(ctx, op, env, a, b, hooks)
 	}
 	var body *topo.Body
 	var err error
@@ -188,10 +188,27 @@ func movedRevolveRoutes(ctx context.Context, op meshbool.OperationKind, env topo
 	case err == nil && op == meshbool.OpUnion:
 		body, ok, err = revolveinset.Union(ctx, env, ra, rb)
 	}
-	if err != nil || !ok {
+	if err == nil && !ok {
+		return throughSide(ctx, op, env, ra, rb, hooks)
+	}
+	if err != nil {
 		return nil, a, b, ctx.Err()
 	}
 	return body, ra, rb, nil
+}
+
+// throughSide is the last of movedRevolveRoutes: a box and a Revolve through one of its side walls
+// (agent-docs/coplanar-contact-design.md §29.6). Any refusal is a miss, which leaves the pair to the mesh path. A result
+// that is a Revolve sets hooks.Partial, as in movedRevolveRoutes.
+func throughSide(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, *topo.Body, *topo.Body, error) {
+	body, ok, err := revolveinset.Across(ctx, op, env, a, b)
+	if err != nil || !ok {
+		return nil, a, b, ctx.Err()
+	}
+	if _, turned := body.Payload.(revolveplan.Payload); turned && hooks.Partial != nil {
+		*hooks.Partial, *hooks.FinerMesh = true, true
+	}
+	return body, a, b, nil
 }
 
 // besideFloats says that body is a Revolve whose plane origin takes two floats per coordinate.

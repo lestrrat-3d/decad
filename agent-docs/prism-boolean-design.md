@@ -4677,7 +4677,9 @@ whole-loop match that needs it refuses as RB1.
 - **Re-sweep a box as a prism along the tool's axis** so a cross hole becomes
   a clean-nesting cut. It works once and fails to compose: the result is a
   prism along y whose next cut along z finds no prism at all, and the face
-  roles change under the caller.
+  roles change under the caller. A box with turned holes is no such prism:
+  its record names its own faces and keeps the ordinary Boolean beside it
+  (`agent-docs/coplanar-contact-design.md` §29.6 "A box read across its sweep").
 - **Loosen B3/B4 to a tolerance.** A near-perpendicular pair's traces are
   then rounded lines, and a cut on a rounded line amplifies by `1/sin θ` with
   no charge; Class B has no such charge (A6's charge covers only the prism

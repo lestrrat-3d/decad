@@ -1727,6 +1727,25 @@ holes' and with the bosses', with every bound added. All parts are taken in one 
 coordinates together and a step per hole would add that sum to each of them again. The body has the prism's diameter, because the farthest points of a prism lie on the
 outline of its section and no hole reaches that. With a boss that diameter is a lower bound.
 
+**A box read across its sweep** (`Across`). The record takes a tool only along the prism's own sweep. A box is a prism
+along each of its three axes. Where every other exact route has missed a Boolean of a box and a full Revolve,
+`acrossSweep` therefore reads the box as the prism along its section's `U` and then along its `V`, and runs the admissions
+above unchanged. So a ball gives the same body through a side wall as through the top.
+
+- The new frame has the old one's origin, and its axes are the old `V, N` (or `N, U`), with the third equal to `U` (or
+  `V`). `Payload.ExactBoxInFrame` proves in dyadic numbers that the three are orthonormal, that each is an old axis bit for
+  bit, and that each new coordinate is a float. The new section and levels are therefore the same six planes: the two
+  records name one set of points. A box in a frame that is orthonormal to rounding only is left to the mesh path.
+- Only an exact prism whose section is a whole rectangle along `U` and `V` is read so.
+- Each new wall and cap is one of the six old faces, found by its axis and its end, and takes that face's names.
+
+Two reasons speak against such a reading for a plain prism (`agent-docs/prism-boolean-design.md` Part G §8): the next cut
+finds no prism, and the face roles change. Neither holds here. A later operation that the record does not take reads the
+ordinary Boolean beside it, and the record names its faces itself.
+
+An Intersect of the pair, and a Cut of the box from the Revolve, take the same reading into the common-axis reduction of
+§29.5, with the flat ends named after the box's faces. The result is a Revolve of its own.
+
 **A later straight cut** (`Payload.cutStraight`). `(P − T) − K = (P − K) − T`, so the exact section cut of §3 of
 `agent-docs/prism-boolean-design.md` answers for the prism alone. Its result must keep the prism's frame, placement and
 levels, and hold each hole's and boss's circle strictly inside again, so no straight tool passes through a boss. It must also leave every loop of both sections whole: a face
@@ -1903,6 +1922,7 @@ the attribution of the result's faces, and it is not kept.
 | `TestCountersunkPlateIsExact` | a plate with eight countersunk and four plain holes, made with `Hole` on the face facing up, and with its plane drawn upside down | one flat face up, a cone and a cylinder for each countersink, the volume within a bound under 1e-6 mm³, the centroid's bound under 1e-10 mm, a mesh at 0.1 mm and `Verify` Sound without building the second shape |
 | `TestConeThroughPlateIsExact` | one cone through both faces of a plate | seven faces, the volume within a bound under 1e-6 mm³, a section between the faces, a mesh at 0.1 mm and `Verify` Sound |
 | `TestBentPipeOnPlateIsExact` | a handle above and below a plate, a handle on a plate with 49 holes, a bar with one free end | the closed volume and area within bounds under 1e-6, the face count, `Verify` Sound, and a fillet afterwards |
+| `TestTurnedToolsThroughEveryBoxFace` | a box drawn upright and lying down; a ball, a half ball, a cone, a cylinder, a stepped tool and a ring through each of its six faces, cut and joined | the faces by kind, the closed volume within a bound under 1e-6 mm³, each box face under its own name in its own plane with the area the tool leaves, and `Verify` Sound |
 | `TestJoinedPipeKeepsTheBooleanUnbuilt` | `Verify` and a turn of a plate with a handle | the ordinary Boolean stays unbuilt, and has the same faces when built |
 | `TestJoinedPipeRecordNeedsCleanFeet` | a tube, and bars through the plate, sunk in, over its edge and on a hole | no record, and the ordinary Boolean's volume within its bound |
 | `TestTurnedHolesKeepTheBooleanUnbuilt` | queries, `Verify` and a further hole on a countersunk plate | the ordinary Boolean stays unbuilt until an operation needs it |

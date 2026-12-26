@@ -3996,3 +3996,4 @@
 8	0.50	TestThinRoundWallsMeshAtACoarseChord
 8	0.10	TestThinRingPatchMeshesAtACoarseChord
 5	2.00	TestMovedCylinderIsExact
+1	2.17	TestTurnedToolsThroughEveryBoxFace
