@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/revolveshell"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -32,8 +33,9 @@ const refineWorkLimit = 1 << 28
 // its axis, a Sweep along lines and arcs, or a Coil, placed or not), each Union taken
 // on its own two operands, optionally followed by Cuts whose tools are
 // extruded cylinders. A straight prism with a hole, which is what a Cut that
-// drills a prism clean through returns when it needs no mesh, is taken too:
-// it holds no mesh, so the result is the same prism, once it tessellates
+// drills a prism clean through returns when it needs no mesh, is taken too, as
+// is any prism or stacked prism a Union, Cut or Intersect returned: such a body
+// holds no mesh, so the result is the same body, once it tessellates
 // within maxBound. Any other body, or a mesh
 // whose bound cannot be proven within maxBound inside the fixed work ceiling,
 // is ErrUnsupported and changes nothing. A Union result that was placed after
@@ -96,8 +98,8 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 		return nil, err
 	}
 	payload := bodyNode(source).ReadPayload()
-	if pp, ok := payload.(prismPayload); ok && len(pp.Profile.Holes) != 0 {
-		return refineHoledPrism(ctx, d, source, pp, maxBound)
+	if refinesByRecord(ctx, d, source, payload) {
+		return refineRecord(ctx, d, source, payload, maxBound)
 	}
 	fp, ok := payload.(facetedPayload)
 	if !ok {
@@ -133,16 +135,33 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 	return commitModifyResult(ctx, OperationRefine, source, bodyHandle(node))
 }
 
-// refineHoledPrism refines a straight prism with a hole. The prism holds no
+// refinesByRecord reports whether source is a straight prism with a hole, or
+// the prism or stacked prism of a Union, Cut or Intersect. Root reads the
+// document's operation record.
+func refinesByRecord(ctx context.Context, d *Document, source *Body, payload topo.Payload) bool {
+	switch p := payload.(type) {
+	case prismPayload:
+		if len(p.Profile.Holes) != 0 {
+			return true
+		}
+	case stackedPrismPayload:
+	default:
+		return false
+	}
+	_, _, ok := historySourceIn(ctx, d).BooleanProducer(bodyNode(source))
+	return ok
+}
+
+// refineRecord refines a body refinesByRecord takes. It holds no
 // mesh to certify: every Tessellate chords its record afresh, so a mesh at
 // maxBound is the whole proof, and the result is the same record under fresh
 // face identities. The root adapter owns the document environment, the
 // tessellation entry and the history commit.
-func refineHoledPrism(ctx context.Context, d *Document, source *Body, pp prismPayload, maxBound units.Value) (*Body, error) {
+func refineRecord(ctx context.Context, d *Document, source *Body, payload topo.Payload, maxBound units.Value) (*Body, error) {
 	if _, err := tessellateContext(ctx, source.operand(), maxBound, VerifyNone); err != nil {
 		return nil, err
 	}
-	node, err := pp.Placed(ctx, envOf(documentNode(d), d.producerID(ctx)), pp.Xform)
+	node, err := payload.Placed(ctx, envOf(documentNode(d), d.producerID(ctx)), payload.Transform())
 	if err != nil {
 		return nil, err
 	}

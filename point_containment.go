@@ -194,7 +194,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 		return pointquery.Undecided, false, fmt.Errorf(`%w: a zero chord tolerance admits no chord`, ErrDegenerate)
 	}
 	switch payload.(type) {
-	case facetedPayload, brepPayload, stackedPrismPayload, pipejoin.Payload, boolchain.BooleanRecord:
+	case facetedPayload, brepPayload, prismPayload, stackedPrismPayload, pipejoin.Payload, boolchain.BooleanRecord:
 		return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 	}
 	return pointquery.LocateRecord(ctx, p, node)

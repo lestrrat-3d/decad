@@ -83,7 +83,8 @@ first, and removing the extent fails the second.
 
 ## 7. Face centroids
 
-`SolidFromMesh` gives each planar face its area centroid. Coplanar triangles of one orientation have areas in the ratio
+`SolidFromMesh` gives each planar face its area centroid. `Face.Centroid` of a prism whose mesh carries a zero bound
+reads the same rational from that mesh, built when asked (`exactMeshCentroid`). Coplanar triangles of one orientation have areas in the ratio
 of the dot products of their normals with the first one's, so the centroid is the exact rational
 `Σ wᵢ(aᵢ+bᵢ+cᵢ)/3 / Σ wᵢ` over the vertices' exact float values, `(a+b+c)/3` for a face of one triangle, rounded to
 the nearest float per coordinate by dyadic quotient rounding, with no rational formed. Its bound is

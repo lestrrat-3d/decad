@@ -1415,6 +1415,7 @@
 6	0.01	TestCopyPlacementPreservesChamferRoles
 6	2.00	TestCutBallTakesFilletChamferAndShell
 6	0.01	TestCutBlindTrenchSplitsCapIntoTwoFaces
+6	0.10	TestCutDiscAnswersThroughItsOperands
 6	0.01	TestCutStarHoleOuterLoopIsNotTheLongest
 6	4.40	TestCutTwistedOffAxisSweepThroughTubeWall
 6	5.40	TestCutTwistedSweepRefinementRimBound
@@ -3331,6 +3332,7 @@
 13	0.01	TestStitchSphereVolumeBoundEncloses
 13	0.70	TestStitchUnmarkedPollCount
 13	0.01	TestStitchedRevolveCentroidCoversAnchorSum
+13	0.10	TestStraightPrismAnswersThroughItsMesh
 13	0.01	TestStretchAboutAnAnchorAndOfAnLShape
 13	0.01	TestSurfaceExtendArcReceiverToNearestCut
 13	0.01	TestSurfaceExtrudeSheetDeterminism

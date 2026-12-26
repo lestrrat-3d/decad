@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/meshplane"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/units"
@@ -106,8 +107,8 @@ func orthogonalOperand(b *Body) (facetedPayload, bool) {
 
 // orthogonalMeshOf returns the tessellation of a solid that is not itself faceted, such as an extruded
 // rectilinear profile, as an operand when the mesh is the body exactly: it holds no displacement bound, so every
-// vertex lies on the body's boundary, and every triangle is square to an axis. It is asked only beside a faceted
-// operand; two bodies that are not faceted keep their own routes.
+// vertex lies on the body's boundary, and every triangle is square to an axis. A Boolean asks it only beside a
+// faceted operand; two bodies that are not faceted keep their own routes.
 func orthogonalMeshOf(ctx context.Context, b *Body) (facetedPayload, bool) {
 	if bodyNode(b).ReadPayload() == nil || b.Kind() != BodySolid {
 		return facetedPayload{}, false
@@ -117,6 +118,43 @@ func orthogonalMeshOf(ctx context.Context, b *Body) (facetedPayload, bool) {
 		return facetedPayload{}, false
 	}
 	return facetedPayload{Verts: mesh.n.Vertices, Tris: mesh.n.Triangles}, true
+}
+
+// squareSidedMesh returns the mesh a faceted solid holds, or that of a prism orthogonalMeshOf takes. The mesh of a
+// prism is built here, when an operation asks for it.
+func squareSidedMesh(ctx context.Context, b *Body) (facetedPayload, bool) {
+	switch payload := bodyNode(b).ReadPayload().(type) {
+	case facetedPayload:
+		return payload, len(payload.Tris) > 0
+	case prismPayload:
+		return orthogonalMeshOf(ctx, b)
+	}
+	return facetedPayload{}, false
+}
+
+// exactMeshCentroid reads the area centroid of a flat face of a prism whose mesh is the prism exactly.
+func exactMeshCentroid(f *Face) (VecMeasurement, bool) {
+	if f.n.Body == nil {
+		return VecMeasurement{}, false
+	}
+	if _, ok := f.n.Body.ReadPayload().(prismPayload); !ok {
+		return VecMeasurement{}, false
+	}
+	mesh, err := tessellateContext(context.Background(), bodyHandle(f.n.Body), units.Millimeters(0.1), VerifyNone)
+	if err != nil || mesh.n.Bound != 0 {
+		return VecMeasurement{}, false
+	}
+	var tris [][3]int
+	for i, source := range mesh.n.Source {
+		if source == &f.n {
+			tris = append(tris, mesh.n.Triangles[i])
+		}
+	}
+	_, groups := meshplane.Groups(mesh.n.Vertices, tris)
+	if len(groups) != 1 || !groups[0].HasCentroid {
+		return VecMeasurement{}, false
+	}
+	return groups[0].Centroid, true
 }
 
 // orthogonalUnionMany is orthogonalBoolean for the union of three or more bodies, under producer identity ref: every

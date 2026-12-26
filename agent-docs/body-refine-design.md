@@ -127,7 +127,8 @@ A straight solid prism whose section has at least one hole holds no mesh: each `
 requested tolerance. It is what a `Cut` that drills a prism through returns when `agent-docs/prism-boolean-design.md`
 §3.1 builds it without a mesh, where another placement of the same tool gives a held mesh, so `Refine` takes both.
 `Refine` checks that the prism tessellates at `maxBound`, which charges the record's displacements, and returns the
-same record under fresh face identities. A hole-free prism is no `Cut` result of this kind and is refused.
+same record under fresh face identities. A prism or a stacked prism that a `Union`, `Cut` or `Intersect` built is
+taken in the same way, with or without a hole. Any other hole-free prism is refused.
 
 ### Sector joins
 

@@ -61,7 +61,8 @@ const (
 // profile-fed prism sheet offsets by the certified per-feature section offset
 // of agent-docs/modify-design.md §8, growing a radius-distance arc at each convex
 // corner and mitering each concave one. Every other sheet family is ErrUnsupported (agent-docs/surface-design.md Table R row R37). A solid
-// offsets only when it is a faceted solid whose faces all square to a world axis, such as a mesh solid
+// offsets only when its faces all square to a world axis and it is a faceted solid, such as a mesh solid, or an
+// extrusion or Boolean result whose corners are exact floats
 // (agent-docs/orthogonal-design.md): each face moves along its outward normal, outward for OffsetPositive
 // and inward for OffsetNegative, the neighbouring faces extended or trimmed to meet, and the result is a second
 // solid; any other solid is ErrUnsupported.
@@ -164,12 +165,15 @@ func offset(ctx context.Context, b *Body, distance units.Value, side OffsetSide,
 	return result, nil
 }
 
-// offsetSolid offsets a faceted solid every face of which squares to a world axis (agent-docs/orthogonal-design.md):
+// offsetSolid offsets a faceted solid, or a prism that is its own mesh exactly, every face of which squares to a world axis (agent-docs/orthogonal-design.md):
 // each face moves along its outward normal by the distance, outward for OffsetPositive and inward for OffsetNegative, and
 // the result is a second solid, the receiver staying live as for a sheet. Any other solid is ErrUnsupported.
 func offsetSolid(ctx context.Context, d *Document, b *Body, side OffsetSide, dmm float64) (*Body, error) {
-	payload, ok := bodyNode(b).ReadPayload().(facetedPayload)
-	if !ok || len(payload.Tris) == 0 {
+	payload, ok := squareSidedMesh(ctx, b)
+	if !ok {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		return nil, fmt.Errorf(`%w: Offset requires a sheet body (or a faceted solid whose faces all square to an axis, such as a mesh solid)`, ErrUnsupported)
 	}
 	for _, beta := range payload.VertexBound {
