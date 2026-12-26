@@ -322,7 +322,7 @@
 7	96.20	TestChamferHubPawlRunsClockwise
 7	0.01	TestClosedRingCoverage
 7	0.03	TestContactSphereAdmissionGates
-7	46.60	TestDigestTypeCoverage
+2	21.00	TestDigestTypeCoverage
 7	0.20	TestDirectLoftRuledCircleWallHasBodyNode
 7	0.02	TestFacetPrintIndependentOracle
 7	0.70	TestFlushContactChordedLoft
@@ -355,7 +355,7 @@
 7	1.00	TestScaleReadsTheMeshOfABlend
 7	0.20	TestSameSelection
 7	0.05	TestCirclesOfTwoPlanesDoNotCoincide
-8	55.30	TestBodyGeometryBoundary
+5	18.50	TestBodyGeometryBoundary
 8	0.01	TestCICPUClassShard7
 8	3.00	TestChamferCapRunsWithSharedCornerAndShallowEnds
 5	96.00	TestChamferKeyholeRimRun

@@ -1040,11 +1040,31 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if sh, ok := ordered.Single(replay); ok {
 		moves = map[int]boolshift.PieceShift{0: sh}
 	}
+	// planesMoved says that bmB names the exact images of b's planes under this attempt's move alone.
+	planesMoved := false
+	var planesUnmoved func(facet int) (meshbool.SourcePlane, bool)
 	if (ordered == nil || moves != nil) && !(earlier.Distance > 0) && !retainedPlaneSlabDisabled(ctx) {
 		bmA.SourcePlaneOf = sourcePlanes(a, ma, walls[0])
 		bmB.SourcePlaneOf = sourcePlanes(b, unmoved, walls[1])
 		if hasShifts {
+			planesUnmoved = bmB.SourcePlaneOf
 			bmB.SourcePlaneOf = boolshift.MovedPlanes(unmoved, piecesB, moves, bmB.SourcePlaneOf)
+			planesMoved = true
+			// The move keeps a plane a plane and its normal, so a face's facets still share one.
+			sheetB := sheets(b, unmoved, walls[1])
+			movedB := boolshift.MovedPlanes(unmoved, piecesB, moves, func(facet int) (meshbool.SourcePlane, bool) {
+				plane, _, ok := sheetB(facet)
+				return plane, ok
+			})
+			bmA.SheetOf = sheets(a, ma, walls[0])
+			bmB.SheetOf = func(facet int) (meshbool.SourcePlane, *topo.Face, bool) {
+				_, face, ok := sheetB(facet)
+				if !ok {
+					return meshbool.SourcePlane{}, nil, false
+				}
+				plane, ok := movedB(facet)
+				return plane, face, ok
+			}
 			if bmB.DecidedBound, err = topobuild.VertexBounds(mbDecide); err != nil {
 				return Evaluation{}, err
 			}
@@ -1457,6 +1477,15 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		// The mesh's own bound moves the edges it holds. The true bodies can meet where it holds none, but only in
 		// the close parts. Copies and later Booleans read the record, not the body's stated area.
+		payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)
+	} else if hasShifts {
+		// The result holds the Boolean with the shifted second mesh. Where two walls lie on one another the shift
+		// leaves it strips that the Boolean of the operands themselves lacks, or takes some away. No reading is
+		// made here, so the close parts are charged alone, each facet of the second mesh with the shift added.
+		unclear, err := closeParts(ctx, bmA, bmB, meshbool.Shifted{Shift: surfaceMove, Op: op, MovedPlanes: planesMoved, Unmoved: planesUnmoved})
+		if err != nil {
+			return Evaluation{}, err
+		}
 		payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)
 	}
 	ev := Evaluation{area: area, Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}

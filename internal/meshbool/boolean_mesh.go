@@ -144,6 +144,10 @@ type BoolMesh struct {
 	// SourcePlaneOf names the plane a facet comes from where the slab planes name none: a face its feature built, and
 	// every face of an operand the gap tolerance moved. Only truePlane reads it.
 	SourcePlaneOf func(facet int) (SourcePlane, bool)
+	// SheetOf names a plane parallel to the one the true piece of a facet lies in, and the flat face the facet belongs
+	// to, where no plane is named without a distance: a flat face that states a departure along its normal. The facets
+	// of one face share one true plane. Only flatSheet reads it.
+	SheetOf func(facet int) (SourcePlane, *topo.Face, bool)
 	// TrueSurfaceOf names the exact surface a facet's true piece lies on, where one is known. Only the
 	// corners of the rim read it (TrueSurface.near).
 	TrueSurfaceOf func(facet int) TrueSurface

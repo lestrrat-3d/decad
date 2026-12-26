@@ -2288,6 +2288,46 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   Two faces that cross at an angle `θ` owe `2·(δ(i) + δ(j))/sin θ` for each unit
   of the rim's length on each side. Two that run side by side within their
   bounds owe the whole strip, and the reading is then not the tighter one.
+  A pair of exact facets (`BoolMesh.Exact`) counts nothing: each is its own true
+  piece, so neither moves and no point of one meets the other on its way.
+- **Shifted second mesh.** A Boolean that shifts its second mesh makes no area
+  reading and states the held area of the Boolean with the shifted mesh. That
+  mesh stands for the moved operand (gap-tolerance §5.2), and the stated area
+  promises one thing more, as the volume does: with its bound it also holds the
+  area of the Boolean of the operands as given. Where two walls lie on one true
+  surface, the shifted result keeps strips of both walls which that Boolean
+  lacks. The unclear parts are therefore charged to its area slack too
+  (`booleaneval.closeParts`, `meshbool.CloseAreaShifted`). A facet of the second
+  mesh counts with its bound plus the shift, a flat one moves off its plane on
+  record by the shift more, and two source planes prove a pair apart only with a
+  gap wider by the shift. A piece that the retry grew by the factor `k` changes
+  every area by `(1+k)²`, far from the other body too, so the moved mesh's own
+  area slack holds `|(1+k)² − 1|` times the piece's held area and times the
+  slack it came with (`boolshift` `shiftOperandMeshCore`).
+- **Parallel flat sheets.** Under a shift two flat facets in parallel planes may
+  pass through one another. A union and a common part keep exactly one of two
+  sheets that face the same way, whichever is in front, and a cut keeps exactly
+  one of two that face opposite ways (`meshbool` `keepsOneSheet`). The kept area
+  then does not change at the meeting, and the pair counts only the parts within
+  the reach of an edge where the other facet's flat sheet ends (`edgeParts`).
+  The other three kinds keep both sheets or none, depending on the side, so
+  they count in full, unless the operand's own plane shows that the move
+  changed nothing (`staysOnItsSide`): the sheet lay strictly on the same side
+  before the move, or exactly in the other sheet's plane and the held one lies
+  on the side that keeps neither. The rule reads the facing from the exact normals, and
+  applies only where the second mesh names the exact images of its operand's
+  planes (`boolshift.MovedPlanes`), since those keep every normal.
+  A sheet is a facet whose true piece lies in a named plane (`flatSheet`): the
+  plane on record with no distance, or, for a flat face that states a departure
+  along its normal only, a plane parallel to its tag (`BoolMesh.SheetOf`). The
+  held corners need not lie in it. The kinds that keep one sheet also read two
+  sheets whose planes differ by a sine of at most `sheetTilt`: over one piece
+  of ground the two differ in area by less than that sine, which the pair
+  counts on top of the edge parts, and the kept parts meet along the line
+  where the planes cross with no wall between. The side-dependent kinds need
+  exactly parallel planes and held corners that lie in them. A sheet goes on
+  across an edge to a facet of the same face or one whose named plane is its
+  own; at every other edge it ends and the edge part counts.
 - **Error of a face.** What remains is the difference between the true and the
   held area of the faces of `P` and `Q`. Faceted-vertex-bounds §4.2 bounds it by
   the area the face's boundary sweeps when it moves, plus the chord deficit of

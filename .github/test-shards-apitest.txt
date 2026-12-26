@@ -3904,7 +3904,7 @@
 7	2.00	TestMixedHeightJoins
 7	1.00	TestWorkOnAChamferedPlate
 7	1.00	TestHolesDownThroughRoundBosses
-7	0.50	TestStepFlushWithAChamferedRimIsSound
+0	6.00	TestStepFlushWithAChamferedRim
 7	0.10	TestFilletOnAWallsOwnCylinderTakesNoName
 7	0.01	TestUnionFlushBoxesShareWallRoles
 7	0.01	TestFlushArmNamesBothBottoms
@@ -3983,3 +3983,5 @@
 14	2.60	TestHoleInTurnedShaftIsExact
 4	5.50	TestTwoHolesInOneStep
 4	2.00	TestHolesInTurnedShaftOutsideTheClass
+3	13.00	TestAreaWhereWallsLieOnOneAnother
+14	6.00	TestAreaOfADiscLessARodOnItsWall
