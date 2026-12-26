@@ -72,6 +72,26 @@ func BoxesDisjoint(a, b Box) bool {
 		inflatedBoxEndsDisjoint(b.Max.Z, ib, a.Min.Z, ia)
 }
 
+// BoxesApart reports whether a proven gap of more than gap millimetres on some axis lies between the two bodies boxed.
+func BoxesApart(a, b Box, gap float64) bool {
+	// Three rounded sums and one rounded difference move a side by less than four units of 2^-53.
+	least := (a.Bound.Base() + b.Bound.Base() + gap) * (1 + 0x1p-50)
+	apart := func(high, low float64) bool { return math.Nextafter(low-high, math.Inf(-1)) > least }
+	return apart(a.Max.X, b.Min.X) || apart(b.Max.X, a.Min.X) ||
+		apart(a.Max.Y, b.Min.Y) || apart(b.Max.Y, a.Min.Y) ||
+		apart(a.Max.Z, b.Min.Z) || apart(b.Max.Z, a.Min.Z)
+}
+
+// ReachesPast reports whether the body boxed by a is proven to reach past the
+// body boxed by b on some side, whatever both bounds hide. a's body then does
+// not lie inside b's.
+func ReachesPast(a, b Box) bool {
+	r := a.Bound.Base() + b.Bound.Base()
+	return a.Min.X+r < b.Min.X || a.Max.X-r > b.Max.X ||
+		a.Min.Y+r < b.Min.Y || a.Max.Y-r > b.Max.Y ||
+		a.Min.Z+r < b.Min.Z || a.Max.Z-r > b.Max.Z
+}
+
 // inflatedBoxEndsDisjoint compares the exact inflated endpoints. A strict
 // float comparison has the same ordering because rounding is monotone; when
 // both expressions round to the same float, compare their dyadic values.

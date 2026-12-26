@@ -73,14 +73,21 @@ func (b *Body) StatedArea(ctx context.Context) measurement.Measurement {
 // StatedBounds is the box b publishes: its held one, widened by b's surface patches, or on an unproven body. A canceled
 // read states the widest bound, which proves nothing.
 func (b *Body) StatedBounds(ctx context.Context) measurement.Box {
+	box, _ := b.ProvenBounds(ctx)
+	return box
+}
+
+// ProvenBounds is StatedBounds, and whether each surface patch of b gave its bound, so that the box proves where b lies.
+func (b *Body) ProvenBounds(ctx context.Context) (measurement.Box, bool) {
 	box := b.Bounds
-	if surface, ok := StatedSurface(ctx, b.SurfaceChecks()); ok && surface > box.Bound.Base() {
+	surface, ok := StatedSurface(ctx, b.SurfaceChecks())
+	if ok && surface > box.Bound.Base() {
 		box.Bound, box.Exactness = units.Millimeters(surface), measurement.Approximate
 	}
 	if w := b.StatedWide(ctx); w != nil {
 		box.Bound, box.Exactness = w.Length(box.Bound), measurement.Approximate
 	}
-	return box
+	return box, ok
 }
 
 // NewUnprovenCheck returns the check of a body whose bounds assume a proof that

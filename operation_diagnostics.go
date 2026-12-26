@@ -262,7 +262,7 @@ func operationError(kind OperationKind, err error) error {
 		switch expected.Kind {
 		case meshbool.BooleanExpectedEmpty:
 			code, stage = OpDiagResultEmpty, OperationStageResult
-		case meshbool.BooleanExpectedContact:
+		case meshbool.BooleanExpectedContact, meshbool.BooleanExpectedUnprovenEmpty:
 			code = OpDiagUnsupportedContact
 		case meshbool.BooleanExpectedCoarseTessellation:
 			code = OpDiagTessellationUnresolved

@@ -15,7 +15,7 @@ of the form "core §N" are to `agent-docs/api-design.md`; "modify §N" to
 
 ## Parts
 
-This file holds 10 parts. A section number with no part prefix is a section of Part B.
+This file holds 11 parts. A section number with no part prefix is a section of Part B.
 `Part X §N` is section N of part X. Short names such as `general §3` in comments and design docs
 mean the same part. The parts keep their own section numbers.
 
@@ -31,6 +31,7 @@ mean the same part. The parts keep their own section numbers.
 | Part U | Union fold | `union-fold` | The two-at-a-time fold of a many-body `Union` no certified route takes |
 | Part A | Boolean of axial extrusions by the 2D Boolean of their sections | `axial-section-boolean` | Union of axial extrusions through sketch loop containment |
 | Part T | Prism cut by a tilted plane | `tilted-cut` | `Cut` and `Intersect` of a prism with a convex prism of which one face crosses it, and `Split` by a tilted sheet |
+| Part L | Pairs whose answer is one operand | `lying-pair` | Booleans of parts that lie apart, one in the other, or are one solid |
 
 ## 1. Problem
 
@@ -3700,7 +3701,8 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
 - **Recipe.** The result keeps the recipe of the mesh path's body: the
   operation, its operands and its producer (`Body.spare`). An operand with a
   recipe is read as its own mesh, so the chain is the one the mesh path gives
-  for every step. A later Boolean, move or copy of such a body keeps a recipe
+  for every step. Each step tries the grid route of boxy solids first
+  (agent-docs/orthogonal-design.md), as a Boolean of public bodies does. A later Boolean, move or copy of such a body keeps a recipe
   too, and so does a `Union` of displaced round prisms built at once, whose
   recipe is the joins in turn. No mesh is built then. The operation history
   cannot serve as the recipe,
@@ -9288,3 +9290,60 @@ result and cannot read them here (Part G §3 "Operations that cannot read the re
 - `apitest.TestTiltedCutRefines`: `Refine` of a cut block.
 - `apitest.TestTiltedCutKeepsErrorsInPlace`: the bound of a corner that no hole reaches.
 - `apitest.TestTiltedCutMisses`: a tool edge inside the plate and a plane through a corner keep their volume.
+
+## Part L — Pairs whose answer is one operand
+
+Where two solids lie apart, one inside the other, or are the same solid, a Boolean gives back one operand or nothing.
+`internal/lyingpair` proves how they lie and builds the kept operand's record again. `booleandispatch.BodyScaled` asks it
+after every exact route has missed and before it meshes a part, so no other exact answer changes.
+
+### §1 The pair
+
+Both operands are solids with a record and no unproven corner. The route declines a pair under `MatchingFaces`, a pair with an
+inset rim, and the build of a result's ordinary shape. The *gap reach* is how far the document may move a vertex to close a gap
+(`agent-docs/gap-tolerance-design.md`). Only a `Union` closes the gap between two parts, so only there does a pair no further apart than that keep the mesh path. A `Cut` or an
+`Intersect` that takes the mesh path can still move an operand in its retry.
+
+| Answer | Proof |
+|---|---|
+| Apart, for a `Cut` or an `Intersect` | The two stated boxes, each widened by its bound, share no inside (`measurement.BoxesDisjoint`). Solids that touch pass too. Each surface patch must have a bound (`topo.Body.ProvenBounds`). |
+| Apart, for a `Union` | On one axis the gap between those boxes is more than both bounds and the gap reach together, with every rounding against the claim (`measurement.BoxesApart`). |
+| Contained | `pairkernel.Pair` gives a containment certificate whose `BoundaryGapLower` is more than the gap reach. |
+| Same solid | Two straight prisms or two full Revolves with the same frame, placement, levels or axis, and curve records, in which no displacement stands between the record and what it denotes (`revolveseat.SamePrism`, `SameRevolve`). Equal floats beside a displacement prove nothing. |
+
+### §2 The answer
+
+| | `Cut` a − b | `Intersect` | `Union` |
+|---|---|---|---|
+| Apart | a | `BooleanEmpty` | the mesh path |
+| b in a | the paths that follow | b | a |
+| a in b | `BooleanEmpty` | a | b |
+| Same solid | `BooleanEmpty` | a | a |
+
+A cavity in a prism has a record of its own (`agent-docs/coplanar-contact-design.md` §29.6).
+
+The result is the kept operand's payload, built again at its own placement under the new producer, as a placement by the identity
+gives it. A held mesh takes the path of an unchanged copy, so no vertex rounds again. Every reading and bound is the operand's own.
+The kept operand is a prism, a stack, a BRep, a full Revolve or a held mesh. Any other record keeps the mesh path, since it
+cannot carry inherited names through a placement.
+
+**Names.** Each face has a role under the new producer and inherits every role of the operand's face it is, in `Upstream` or, for a
+Revolve, in `SourceSideOrigins`. The faces pair up by their order in the two builds, and a pair whose role names differ is a miss.
+Where both operands are the same solid a face inherits from both. No face is named after the operand that left none.
+
+**Later operations** read the record. One that refuses it runs once more on the ordinary result (Part G §3, "Operations that
+cannot read the record").
+
+### §3 What a pair that is neither pays
+
+A pair of boxes that meet without nesting costs float comparisons and no allocation. The surface patches are read only once the
+held boxes say apart, a record only where the two boxes are the same floats, and the pair kernel runs only where one box holds the
+other. A `Cut` does not run it for a tool's box inside the target's, which `massdispatch.CaptureContainedCutQuantities` does after
+the mesh path.
+
+### §4 Tests
+
+- `apitest.TestLyingPairsKeepOnePart`: each answer of §2 against the operand's own readings and roles, also after a placement.
+- `apitest.TestTouchingPairsAreApart`: a ball over a box at gaps of 0, 1e-6 and 0.005 mm.
+- `apitest.TestLyingPairsLeaveUnprovenPairs`: a tool that sticks out, and two equal discs a step apart.
+- `revolveseat.TestSamePrismNeedsExactRecords`: equal records with a displacement are not one solid.

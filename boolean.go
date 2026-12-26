@@ -27,6 +27,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/verifyrun"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -636,6 +637,13 @@ func booleanBody(ctx context.Context, op meshbool.OperationKind, a, b *Body, ref
 	return booleanBodyWith(ctx, op, a, b, ref, booleanConfig{})
 }
 
+// confirmEmpty asks the pair proof of Verify over d's bodies whether an empty mesh result holds.
+func confirmEmpty(d *Document) func(context.Context, meshbool.OperationKind, *topo.Body, *topo.Body, error) error {
+	return func(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, err error) error {
+		return verifyrun.ConfirmEmpty(ctx, verifyHooks(ctx, d), op, a, b, err)
+	}
+}
+
 // booleanHooks supplies the root-owned parts of booleandispatch for one call's options.
 func booleanHooks(cfg booleanConfig) booleandispatch.Hooks {
 	return booleandispatch.Hooks{
@@ -669,6 +677,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	}
 	var ceiling, partial, finer bool
 	hooks := booleanHooks(cfg)
+	hooks.ConfirmEmpty = confirmEmpty(d)
 	hooks.Partial, hooks.FinerMesh = &partial, &finer
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}
 	hooks.Inset = !cfg.matchingFaces && d.n.DefersBuild(ctx)
@@ -815,7 +824,7 @@ func asBooleanError(op meshbool.OperationKind, err error) error {
 		switch expected.Kind {
 		case meshbool.BooleanExpectedEmpty:
 			return newBooleanError(op, BooleanEmpty, ErrBooleanFailed, err)
-		case meshbool.BooleanExpectedContact, meshbool.BooleanExpectedUnsupported:
+		case meshbool.BooleanExpectedContact, meshbool.BooleanExpectedUnsupported, meshbool.BooleanExpectedUnprovenEmpty:
 			return newBooleanError(op, BooleanUnsupportedContact, ErrUnsupported, err)
 		case meshbool.BooleanExpectedStaging, meshbool.BooleanExpectedVolumeProof, meshbool.BooleanExpectedCoarseTessellation:
 			return err
@@ -838,7 +847,10 @@ func newBooleanError(op meshbool.OperationKind, code BooleanErrorCode, sentinel,
 		err:  sentinel,
 	}
 	var expected *meshbool.BooleanExpectedError
-	if errors.As(orig, &expected) && expected.AppliedShift != nil {
+	if errors.As(orig, &expected) && expected.Kind == meshbool.BooleanExpectedUnprovenEmpty {
+		result.most = expected.Missed
+	}
+	if expected != nil && expected.AppliedShift != nil {
 		result.shift = &OperationChange{
 			Mechanism:         OperationChangeGapShift,
 			DisplacementBound: units.Millimeters(expected.AppliedShift.DisplacementBound),

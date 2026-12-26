@@ -376,6 +376,17 @@ func swappedEmpty(ctx context.Context, a, b *topo.Body, meshes OperandMesher, ch
 	return nil
 }
 
+// missedVolume is the most volume of a true Boolean result that can lie off the result of the meshes a and b: a point that
+// the two results differ in lies where one mesh differs from its solid. A moved mesh carries its move in its own bound.
+func missedVolume(a, b *topo.Mesh) float64 {
+	symA, errA := meshbool.OperandSymDiff(a.BoundaryOK, a.SymDiffOK, a.VolSymDiff)
+	symB, errB := meshbool.OperandSymDiff(b.BoundaryOK, b.SymDiffOK, b.VolSymDiff)
+	if errA != nil || errB != nil {
+		return math.Inf(1)
+	}
+	return proofbound.AbsSumUpper(symA, symB)
+}
+
 // isEmptyResult reports whether err is the empty result of a Boolean.
 func isEmptyResult(err error) bool {
 	expected, ok := errors.AsType[*meshbool.BooleanExpectedError](err)
@@ -1262,10 +1273,11 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			return evaluate(context.WithValue(ctx, wideCornersKey{}, []meshbool.CornerReach(nil)), op, a, b, meshes, chordScale, capFace,
 				coneFace, twins, shifts, ordered, replay, fixed, targetAllowance)
 		}
+		missed := missedVolume(ma, mb)
 		if hasShifts {
-			return Evaluation{}, meshbool.ExpectedBooleanAfterShift(err, shiftDisplacement, gaptol.Reach(ctx))
+			return Evaluation{}, meshbool.EmptyByFacets(meshbool.ExpectedBooleanAfterShift(err, shiftDisplacement, gaptol.Reach(ctx)), missed)
 		}
-		return Evaluation{}, meshbool.ExpectedBoolean(meshbool.BooleanExpectedEmpty, err)
+		return Evaluation{}, meshbool.EmptyByFacets(meshbool.ExpectedBoolean(meshbool.BooleanExpectedEmpty, err), missed)
 	}
 	if err := ctx.Err(); err != nil {
 		return Evaluation{}, err

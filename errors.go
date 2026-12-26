@@ -175,7 +175,10 @@ const (
 	// BooleanUnsupportedContact is a VALID model whose boolean geometry reaches a
 	// limit: a tessellated curved-surface tangency or near-contact, a coplanar
 	// face-on-face overlap, a grazing edge, an isolated-point pinch, or an
-	// analytic prism-arrangement refusal wrapping [ErrUnsupported]. The input
+	// analytic prism-arrangement refusal wrapping [ErrUnsupported]. An Intersect
+	// or a Cut whose facets leave nothing is one too, unless the bodies are proven
+	// to leave nothing: they may overlap, or a skin may remain, by less than the
+	// facets show, and the message states the most volume that can be. The input
 	// names a real solid and the refusal is the evaluator's reach, so the
 	// [BooleanError] wraps [ErrUnsupported], never [ErrDegenerate]. Choose a
 	// construction that does not lean on that limit, or wait for a later evaluator.
@@ -234,6 +237,9 @@ type BooleanError struct {
 	msg   string
 	err   error
 	shift *OperationChange
+	// most is set where the facets of the operands left nothing and no proof says that the bodies do: the true result
+	// holds at most this many cubic millimetres.
+	most *float64
 }
 
 // Error reports the operation and the underlying human-readable reason.

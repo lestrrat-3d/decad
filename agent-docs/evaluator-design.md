@@ -2469,6 +2469,26 @@ visit, also where it is one whole circle and has no junction. Its own limit ends
 the one check at the end, sees returns its error. The refusal is `BooleanExpectedContact` without contact data, so no move
 follows it.
 
+### 9.2 An empty result is proven of the solids
+
+Facets lie off their solids, so a mesh evaluation that keeps no facet says nothing of an overlap, or of a skin left by a
+`Cut`, thinner than that. `booleaneval` marks such an empty result with `BooleanExpectedError.Missed`: the two meshes'
+symmetric-difference volumes together, since a point in which the true result and the held one differ lies where one mesh
+differs from its solid. The result of an exact route carries no mark and stands.
+
+`verifyrun.ConfirmEmpty` keeps a marked empty result only with a proof, asked with the checks a modeling operation leaves to
+`Verify` switched on, because an empty result has no body that `Verify` could check:
+
+- **`Intersect`:** the widened boxes share no inside, or `Verify`'s pair proof ends with no overlap, no diagnostic and nothing
+  undecided. A touch is such a proof only where it is exact.
+- **`Cut`:** the target's widened box lies in an exact box tool, the history or the pair proof puts the target inside the tool,
+  or an unmoved `Cut` that passed the proximity gate keeps no facet. `agent-docs/interference-design.md` §6.1 holds for the
+  target and the outside of the tool.
+
+Without a proof the result is `BooleanExpectedUnprovenEmpty`, published as `BooleanUnsupportedContact`. Its message states the
+most volume in question: `Missed`, and for an `Intersect` no more than the widened boxes share. `IntersectionVolume` returns 0
+with that bound. A crossing is never dropped on doubt.
+
 ## 10. Verify — how each answer is computed
 
 - **Feature-built bodies** are valid **by construction, and the proof is the

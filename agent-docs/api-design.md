@@ -1245,7 +1245,9 @@ whose spheres cross, answered by the closed-form lens volume (`agent-docs/sphere
 operation history, producer numbering, level and curve counters and containers are unchanged and both operands stay
 live; like `Verify`, it mints its identities from a private transient source (`queryContext`). Every error is `Intersect`'s, wrapped with `operationError(OperationIntersect, err)` so its diagnostics carry the
 `OperationIntersect` tag, and an empty result is the `*BooleanError` with
-`BooleanEmpty` that carries the gap shift, if one applied. It differs from `Intersect` in two gates: the operands may
+`BooleanEmpty` that carries the gap shift, if one applied. Where `Intersect` refuses an empty facet result that nothing
+proves (`agent-docs/evaluator-design.md` §9.2), the query answers 0 with the most volume the bodies can share as its bound,
+because a measurement has a place for it. It differs from `Intersect` in two gates: the operands may
 sit in different containers, since nothing lands in either, and it is a method on the document, as §6.3 makes a query.
 A retired operand is `ErrRetiredBody`, because `Intersect` has no answer for one. It takes no options in v1, and it is a query, not a command: it has no `Do` and no consumed state.
 
@@ -1355,12 +1357,14 @@ type BooleanErrorCode int
 
 const (
     // BooleanEmpty is a NORMAL geometric outcome: the result encloses no
-    // volume — a disjoint Intersect, an all-removing Cut. Wraps ErrBooleanFailed.
+    // volume — a disjoint Intersect, an all-removing Cut. It is proven of the
+    // bodies, never read off their facets alone. Wraps ErrBooleanFailed.
     BooleanEmpty BooleanErrorCode = iota
     // BooleanUnsupportedContact is a VALID model whose boolean geometry reaches
     // a limit: a curved-surface tangency or near-contact, a coplanar
     // face-on-face overlap, a grazing edge, an isolated-point pinch, or a
-    // analytic prism-arrangement refusal wrapping ErrUnsupported.
+    // analytic prism-arrangement refusal wrapping ErrUnsupported, or an empty
+    // facet result that nothing proves (evaluator-design §9.2).
     // Wraps ErrUnsupported.
     BooleanUnsupportedContact
     // BooleanEvaluatorFailure is an internal invariant break: the stitched
