@@ -1650,8 +1650,9 @@ an ambient assembly context (§4). The zero `Transform{}` is invalid
 (`Transform.IsValid`) and is `ErrDegenerate` (§12). `Transform` checks `ctx` through any
 faceted-payload rebuild and returns its error without changing the document.
 
-`ScaledAt` retires an authenticated point-loft planar Split slab, an exact
-line/circular solid prism, a solid Revolve, complete or partial, whose section has no
+`ScaledAt` retires an authenticated point-loft planar Split slab, a
+line/circular solid prism with exact end levels (its section may carry a
+displacement, and the image's bounds hold it scaled), a solid Revolve, complete or partial, whose section has no
 displacement, a solid stacked prism, a solid BRep with no blend face, a
 faceted result of the generic mesh Boolean, or any other faceted solid whose
 held mesh passes its audit, after a positive, finite,

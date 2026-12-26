@@ -2008,6 +2008,7 @@
 8	0.01	TestPrismBooleanExactMapChargesNothingFarAway
 8	0.01	TestPrismCutReflectedTargetByArcTool
 8	4.40	TestPrismPatternEmbeddedJoinKeepsAxialRootsAndCapLoops
+8	0.5	TestPrismScaledAtCarriesASectionDisplacement
 8	0.01	TestPrismUnionChainedSecondOperandReexpressionAccumulatesDisplacement
 8	0.01	TestPrismUnionWholeEdgeMergeStaysExact
 8	0.01	TestR3IdentityApplyIsBitIdentical
