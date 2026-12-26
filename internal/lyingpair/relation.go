@@ -38,7 +38,8 @@ func relate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (re
 		return neither, nil
 	}
 	reach := gaptol.Reach(ctx)
-	// Only a Union may close a gap. A Cut and an Intersect of solids that touch have the answer of solids apart.
+	// Only a Union closes the gap between two solids. A Cut and an Intersect of solids that touch have the answer of solids
+	// apart; one that takes the mesh path can still move an operand in its retry.
 	separate := measurement.BoxesDisjoint
 	if op == meshbool.OpUnion {
 		separate = func(a, b measurement.Box) bool { return measurement.BoxesApart(a, b, reach) }
