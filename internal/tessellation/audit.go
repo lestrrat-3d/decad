@@ -6,6 +6,7 @@ package tessellation
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/orderedwork"
@@ -404,8 +405,64 @@ func requireCycleOrPathLink(center int, link map[int][]int) error {
 // agent-docs/tessellation-design.md §4's signed-volume audit runs on it too, for
 // every payload class that assembles its own triangle set.
 func OrientationSign(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec) int {
-	return orientationSum(vertices, triangles, anchor,
-		orderedwork.EachWorkers(len(triangles), orientationParallelMin)).Sign()
+	sign, _ := SixfoldVolume(vertices, triangles, anchor)
+	return sign
+}
+
+// SixfoldVolume is the sign of the sum OrientationSign reads, six times the signed
+// volume a closed mesh encloses, and a lower bound on the size of that sum. The
+// rounded sum answers where its error bound leaves the sign no doubt, and the exact
+// sum answers otherwise.
+func SixfoldVolume(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec) (sign int, size float64) {
+	if sum, off, ok := roundedOrientationSum(vertices, triangles, anchor); ok && math.Abs(sum) > off {
+		// off is far above the smallest normal float, so one step down covers the subtraction.
+		size = math.Nextafter(math.Abs(sum)-off, 0)
+		if sum < 0 {
+			return -1, size
+		}
+		return 1, size
+	}
+	exact := orientationSum(vertices, triangles, anchor, orderedwork.EachWorkers(len(triangles), orientationParallelMin))
+	if f, ok := exact.Float64(); ok {
+		size = math.Abs(f)
+	} else {
+		size = math.Nextafter(math.Abs(f), 0)
+	}
+	return exact.Sign(), size
+}
+
+// roundedOrientationSum is orientationSum in floats, and a bound on its distance
+// from the exact sum. ok is false where a coordinate passes 2^300 from the anchor or
+// is not finite.
+//
+// Let e = 2^-53, and n the triangle count. Each of the six triple products of a
+// triangle passes at most eight roundings (three differences, two products and
+// three sums) and at most n more while the triangles are summed. So the sum is off
+// by at most ((1+e)^(n+8) - 1) times the sum of the absolute products. weight is
+// that sum in floats, all of its terms positive, so it is low by at most the same
+// factor. For n of at most 2^30, twice (n+8)e covers both, and the later rounding of the
+// bound. A product that underflows loses at most 2^-1075, times a coordinate of at
+// most 2^300, so all of them together stay under the added 2^-700.
+func roundedOrientationSum(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec) (sum, off float64, ok bool) {
+	if len(triangles) > 1<<30 {
+		return 0, 0, false
+	}
+	weight, reach := 0.0, 0.0
+	for _, t := range triangles {
+		a, b, c := vertices[t[0]].Sub(anchor), vertices[t[1]].Sub(anchor), vertices[t[2]].Sub(anchor)
+		ax, ay, az := math.Abs(a.X), math.Abs(a.Y), math.Abs(a.Z)
+		yz, zy := float64(b.Y*c.Z), float64(b.Z*c.Y)
+		zx, xz := float64(b.Z*c.X), float64(b.X*c.Z)
+		xy, yx := float64(b.X*c.Y), float64(b.Y*c.X)
+		sum += float64(a.X*(yz-zy)) + float64(a.Y*(zx-xz)) + float64(a.Z*(xy-yx))
+		weight += float64(ax*(math.Abs(yz)+math.Abs(zy))) + float64(ay*(math.Abs(zx)+math.Abs(xz))) + float64(az*(math.Abs(xy)+math.Abs(yx)))
+		reach = max(reach, ax, ay, az, math.Abs(b.X), math.Abs(b.Y), math.Abs(b.Z), math.Abs(c.X), math.Abs(c.Y), math.Abs(c.Z))
+	}
+	// Written so that a NaN is refused too.
+	if !(reach <= 0x1p300) {
+		return 0, 0, false
+	}
+	return sum, float64(2*float64(len(triangles)+8)*proofbound.UnitRoundoff*weight) + 0x1p-700, true
 }
 
 const (
