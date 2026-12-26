@@ -84,26 +84,47 @@ var blendWeightDerivatives = func() [2][2]intervaljet.Jet {
 	return [2][2]intervaljet.Jet{{one.Sub(lower), lower}, {one.Sub(upper), upper}}
 }()
 
+// rowBlend holds, for each half of the row range, the products of a pipeBase's directions with the blend weights'
+// derivatives, which no row changes. A half is filled at its first row. It serves one base and one goroutine.
+type rowBlend [2]struct {
+	ready    bool
+	from, to [3]intervaljet.JetTimes
+}
+
 // evalBase encloses F and ŵ over t ∈ T from a u-only base (saddlecanal's
 // evalBase with the member's ball radius).
 func (m Member) evalBase(base pipeBase, T intervaljet.Interval) (intervaljet.JVec, intervaljet.JVec, bool) {
-	var from, to intervaljet.JVec
-	var weights [2]intervaljet.Jet
-	one, two := intervaljet.Point(1), intervaljet.Point(2)
+	return m.evalRow(&base, new(rowBlend), T)
+}
+
+// evalRow is evalBase for one of several rows over base. blend is empty before the first and serves base alone.
+func (m Member) evalRow(base *pipeBase, blend *rowBlend, T intervaljet.Interval) (intervaljet.JVec, intervaljet.JVec, bool) {
+	half := 0
+	upper := T.Mul(intervaljet.Point(2))
 	switch {
 	case T.Hi <= 0.5:
-		from, to = base.a1, base.bisector
-		weights = blendWeightDerivatives[0]
-		weights[1].V = T.Mul(two)
 	case T.Lo >= 0.5:
-		from, to = base.bisector, base.a2
-		weights = blendWeightDerivatives[1]
-		weights[1].V = T.Mul(two).Sub(one)
+		half, upper = 1, upper.Sub(intervaljet.Point(1))
 	default:
 		return intervaljet.JVec{}, intervaljet.JVec{}, false
 	}
-	weights[0].V = one.Sub(weights[1].V)
-	w := from.Mul(weights[0]).Add(to.Mul(weights[1]))
+	b := &blend[half]
+	if !b.ready {
+		from, to := &base.a1, &base.bisector
+		if half == 1 {
+			from, to = &base.bisector, &base.a2
+		}
+		for i := range 3 {
+			b.from[i] = from[i].Times(blendWeightDerivatives[half][0])
+			b.to[i] = to[i].Times(blendWeightDerivatives[half][1])
+		}
+		b.ready = true
+	}
+	lower := intervaljet.Point(1).Sub(upper)
+	var w intervaljet.JVec
+	for i := range 3 {
+		w[i] = b.from[i].Mul(lower).Add(b.to[i].Mul(upper))
+	}
 	u, ok := unitJets(w)
 	if !ok {
 		return intervaljet.JVec{}, intervaljet.JVec{}, false
@@ -665,9 +686,10 @@ func (m Member) boundRange(station *stationRange, t0, t1 float64, want int) (cel
 	if res.phiHi, ok = phiUpper(c); !ok || !(c.Hi < 1) {
 		return cellResult{}, false
 	}
+	var blend rowBlend
 	for j := range rowSplit {
 		s0, s1 := splitPoint(t0, t1, j, rowSplit), splitPoint(t0, t1, j+1, rowSplit)
-		f, _, ok := m.evalBase(sb.cell, intervaljet.Interval{Lo: s0, Hi: s1})
+		f, _, ok := m.evalRow(&sb.cell, &blend, intervaljet.Interval{Lo: s0, Hi: s1})
 		if !ok {
 			return cellResult{}, false
 		}
@@ -711,14 +733,16 @@ func (m Member) areaRect(a, b, t0, t1 float64) (float64, float64, bool) {
 // values and ok.
 func (m Member) areaOn(sbs []subBase, t0, t1 float64) (float64, float64, bool) {
 	lo, hi := 0.0, 0.0
-	for _, sb := range sbs {
+	for k := range sbs {
+		sb := &sbs[k]
 		if !sb.ok {
 			return 0, 0, false
 		}
+		var blend rowBlend
 		for j := range areaSplitT {
 			s0, s1 := splitPoint(t0, t1, j, areaSplitT), splitPoint(t0, t1, j+1, areaSplitT)
 			sm := s0 + (s1-s0)/2
-			f, _, ok1 := m.evalBase(sb.cell, intervaljet.Interval{Lo: s0, Hi: s1})
+			f, _, ok1 := m.evalRow(&sb.cell, &blend, intervaljet.Interval{Lo: s0, Hi: s1})
 			fm, _, ok2 := m.evalBase1(sb.at, intervaljet.Point(sm))
 			if !ok1 || !ok2 {
 				return 0, 0, false

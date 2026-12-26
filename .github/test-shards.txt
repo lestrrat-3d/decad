@@ -109,6 +109,7 @@
 2	0.01	TestStitchPlacedTubeMirrored
 4	35.00	TestCutChargedJoinFallsBack
 10	28.00	TestDirectWorkCountsTheCap
+13	22.00	TestFirstReadStatesOneBound
 13	5.82	TestThreadCutStaysAboveItsFloors
 15	20.00	TestThreadKeepsBothShapes
 15	11.80	TestThreadsOfSeveralWallsAreBuiltDirectly
@@ -317,7 +318,6 @@
 6	3.20	TestUnionSharedCapPartialOverlap
 6	0.50	TestUnionUncertainSweptWallContactRefused
 6	50.00	TestBlindHoleThreadIsBuiltDirectly
-7	22.00	TestFirstReadStatesOneBound
 7	0.01	TestCICPUClassShard6
 7	1.00	TestCIWorkflowRaceShardsCoverEveryPackage
 3	12.40	TestChamferCapLoopSubsetEnds
