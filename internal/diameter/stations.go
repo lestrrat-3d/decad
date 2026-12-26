@@ -8,8 +8,10 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/splinebezier"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/r3"
 )
@@ -33,7 +35,9 @@ type Station struct {
 // 240-degree arc are only 2R·sin(120 degrees) apart, while the wall spans 2R.
 // Each station's parameter is an exact rational fraction of the recorded
 // range. CircularPointBound encloses the gap from the held sine and cosine
-// to the point the record denotes at that parameter.
+// to the point the record denotes at that parameter. A free-form wall
+// contributes both ends and the parameter middle of every converted Bézier
+// span, which are exact rational points of the curve.
 // A segment that cannot be read returns false; cancellation returns its error.
 func SectionStations(budget *proofbound.WorkBudget, loops []sectionrecord.LoopRecord,
 	work *freeform.FreeformWork) ([]Station, bool, error) {
@@ -64,6 +68,22 @@ func SectionStations(budget *proofbound.WorkBudget, loops []sectionrecord.LoopRe
 					return nil, false, nil
 				}
 				continue
+			case survey2d.WalkFreeform:
+				for _, span := range w.Spans {
+					if err := budget.Step(); err != nil {
+						return nil, false, err
+					}
+					if len(span) == 0 {
+						return nil, false, nil
+					}
+					for _, point := range [3]freeform.RatPoint{span[0], spanMiddle(span), span[len(span)-1]} {
+						s, ok := stationAt(point)
+						if !ok || !add(s.U, s.V, s.Bound) {
+							return nil, false, nil
+						}
+					}
+				}
+				continue
 			case survey2d.WalkCircular:
 			default:
 				return nil, false, nil
@@ -87,6 +107,34 @@ func SectionStations(budget *proofbound.WorkBudget, loops []sectionrecord.LoopRe
 		}
 	}
 	return out, true, nil
+}
+
+// stationAt rounds an exact point of the record to a station that carries the
+// rounding.
+func stationAt(point freeform.RatPoint) (Station, bool) {
+	held, ok := splinebezier.Point2Of(point)
+	if !ok {
+		return Station{}, false
+	}
+	return Station{U: held.U, V: held.V, Bound: proofbound.WalkEndBound{
+		U: proofarith.RationalFloatError(point.U, held.U),
+		V: proofarith.RationalFloatError(point.V, held.V),
+	}}, true
+}
+
+// spanMiddle is the exact point of a Bézier span at t = 1/2: the mean of its
+// control points weighted by the binomial coefficients.
+func spanMiddle(span freeform.BezierSpan) freeform.RatPoint {
+	u, v := new(big.Rat), new(big.Rat)
+	degree := int64(len(span) - 1)
+	weight, term := new(big.Rat), new(big.Rat)
+	for i, point := range span {
+		weight.SetInt(new(big.Int).Binomial(degree, int64(i)))
+		u.Add(u, term.Mul(weight, point.U))
+		v.Add(v, term.Mul(weight, point.V))
+	}
+	share := new(big.Rat).SetFrac(big.NewInt(1), new(big.Int).Lsh(big.NewInt(1), uint(degree)))
+	return freeform.RatPoint{U: u.Mul(u, share), V: v.Mul(v, share)}
 }
 
 // ChainWalkEndpointAllow covers computed walk endpoint coordinates omitted

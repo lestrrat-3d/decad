@@ -183,6 +183,7 @@
 1	0.20	TestRevolveFilletSurveys
 1	0.01	TestRevolveNegativeSideRegion
 1	0.01	TestRevolveRejectsSpindleTorusArc
+1	1.00	TestRevolveSplineWallArea
 1	0.01	TestRevolveSweepBoundTightens
 1	1.10	TestRevolveTessellateConcaveTorusWall
 1	0.01	TestRevolveVerifySoundAnnular
