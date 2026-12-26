@@ -407,6 +407,7 @@
 2	0.02	TestPatternedCircularGroup
 3	39.00	TestFacetedRetainedBlendSphereCornerSeamClear
 4	0.50	TestCopyAndMovedExtrudeNames
+3	38.00	TestCutChainedWindowOnBoreRims
 3	22.40	TestPatternedPairwiseRingOverlap
 2	0.01	TestPlacementCommandsRunOnceAndConsume
 2	0.01	TestPlanarUnionAreaBoundIsTiny
@@ -828,7 +829,6 @@
 4	0.30	TestCopyPreservesFacetedProvenance
 4	2.30	TestCrossCylinderBoreMouthChamferRefusesUnprovedCases
 4	0.04	TestCrossingBlindPocketOnThroughHole
-4	38.46	TestCutChainedWindowOnBoreRims
 4	0.01	TestCutSpanDisplacedLevelSurfaceTrim
 4	0.01	TestDisjointCutRetainsTargetPrismRecordNormalBound
 4	0.01	TestDraftMassProperties
@@ -1004,7 +1004,6 @@
 4	0.01	TestVerifyDiagnosticsWallTooThin
 4	3.10	TestVerifyEndCapSeparator
 4	0.40	TestVerifyJointBoxLoopTurnBack
-10	30.70	TestVerifyJointBoxThreeJointFlatMinimum
 4	4.50	TestVerifyJointBoxTwoArms
 4	0.70	TestVerifyLinkageLayerExclusion
 4	17.40	TestVerifyLinkageLoopFold
@@ -1036,6 +1035,7 @@
 4	0.10	TestFlushRecessUnionStatesATightBox
 4	1.00	TestPartTurnWithAHoleIsExact
 4	1.00	TestTurnOffTheQuartersKeepsItsMesh
+5	31.00	TestVerifyJointBoxThreeJointFlatMinimum
 5	30.00	TestSweepAxialCutMissesTakeTheMeshPath
 5	23.00	TestCutTwistedSweepCrossesTubeWall
 5	19.00	TestHoleThreadOutOfABore
