@@ -21,6 +21,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionclip"
 	"github.com/lestrrat-3d/decad/internal/stackedunion"
+	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
@@ -29,6 +30,7 @@ import (
 // Refusal messages, one per gate, so a caller and its tests can tell them apart.
 const (
 	msgOperand  = `section needs an exact section of whole lines, arcs and circles of each Boolean operand`
+	msgMissed   = `the section plane misses the body`
 	msgRegion   = `the Boolean section is not a set of exact regions`
 	msgJunction = `the Boolean section has a junction Sketch does not certify exact`
 	msgCurveCut = `the Boolean section cuts an arc or circle, and Sketch certifies no exact arc junction`
@@ -48,17 +50,23 @@ func Section(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, 
 		return nil, nil, err
 	}
 	budget := proofbound.NewWorkBudget(ctx)
-	pa, err := operandSection(budget, a, plane)
+	pa, err := operandSection(ctx, budget, a, plane)
 	if err != nil {
 		return nil, nil, err
 	}
-	pb, err := operandSection(budget, b, plane)
+	pb, err := operandSection(ctx, budget, b, plane)
 	if err != nil {
 		return nil, nil, err
+	}
+	if len(pa) == 0 && len(pb) == 0 {
+		return nil, nil, fmt.Errorf(`%w: %s`, decaderr.ErrUnsupported, msgMissed)
 	}
 	regions, err := combine(ctx, pa, pb, keep)
 	if err != nil {
 		return nil, nil, err
+	}
+	if len(regions) == 0 {
+		return nil, nil, fmt.Errorf(`%w: %s`, decaderr.ErrUnsupported, msgMissed)
 	}
 	return sectionclip.ReconstructExactSections(ctx, regions, plane)
 }
@@ -224,8 +232,22 @@ func agrees(budget *proofbound.WorkBudget, reading prismcells.NestedReading, mat
 // arcs and circles, in a signed axis permutation of plane and maps every
 // region into plane's own coordinates.
 // Each candidate frame, region, hole and segment it reads charges budget one
-// step.
-func operandSection(budget *proofbound.WorkBudget, p topo.Payload, plane r3.Frame) ([]momentinput.Profile, error) {
+// step. An operand the plane is proven to miss has an empty section, with no
+// region.
+func operandSection(ctx context.Context, budget *proofbound.WorkBudget, p topo.Payload, plane r3.Frame) ([]momentinput.Profile, error) {
+	pp, isPrism := p.(prismrecord.Payload)
+	if isPrism && exactPrism(pp) && misses(ctx, prismExtent(pp), plane) {
+		return nil, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if path, ok := p.(sweeprecord.Payload); ok {
+		records, ok, err := pathSection(ctx, budget, path, plane)
+		if err != nil || ok {
+			return records, err
+		}
+	}
 	for _, perm := range permutations {
 		if err := budget.Step(); err != nil {
 			return nil, err
@@ -274,7 +296,7 @@ func exactRecords(budget *proofbound.WorkBudget, p topo.Payload, frame r3.Frame)
 		return sectionclip.RevolveNormalSection(budget, rp, frame)
 	}
 	pp, isPrism := p.(prismrecord.Payload)
-	if isPrism && (pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 || prismrecord.HasInset(p)) {
+	if isPrism && !exactPrism(pp) {
 		return nil, false, nil
 	}
 	if operand, ok := stackedunion.OperandFromPayload(p); ok {
@@ -293,6 +315,9 @@ func exactRecords(budget *proofbound.WorkBudget, p topo.Payload, frame r3.Frame)
 		return []momentinput.Profile{record}, true, nil
 	}
 	if record, ok := sectionclip.CardinalCircleSectionRecord(pp, frame); ok {
+		return []momentinput.Profile{record}, true, nil
+	}
+	if record, ok := sectionclip.SquareCircleSectionRecord(pp, frame); ok {
 		return []momentinput.Profile{record}, true, nil
 	}
 	return nil, false, nil

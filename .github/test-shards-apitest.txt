@@ -2392,6 +2392,7 @@
 9	1.00	TestCutExtrudeNotchBesideAnotherProfileStaysExact
 9	2.00	TestCutPlateByTiltedPlane
 9	0.30	TestSectionClearanceRefusesPointsWithNoPlaceInThePlane
+3	0.20	TestSectionOfPlateWithHandle
 9	1.00	TestSplitPlateByTiltedPlane
 10	26.00	TestHoleThreadRefusals
 10	13.00	TestRetainedEdgeCurveSphereSphereBodies

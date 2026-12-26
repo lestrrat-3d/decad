@@ -1948,7 +1948,8 @@ no such record and takes the route it took before.
 
 **Later operations.** The body keeps the ordinary Boolean result as its second shape, as in §29.6, and every later operation
 reads that one. `LocatePoint` reads the two operands through `boolchain.RecordedOperands`, and the mesh where they leave the
-point open. `Body.Section` refuses the body, as it refuses the ordinary result.
+point open. `Body.Section` reads them too and
+answers where the plane misses the bar or cuts its straight runs square (`agent-docs/section-design.md`).
 
 **Mesh** (`revolveboretess.Join`). The parts' meshes are sewn as in §29.6, with the bar's triangles left as they are
 and the bore's turned over. A chord that is long beside the wall would run the bore's facets into the bar's, so the mesh takes
