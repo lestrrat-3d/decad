@@ -22,8 +22,18 @@ const crowdReach = 16
 // apart are nearest at an end of one of them, or face each other at a critical
 // disk of their pair, away from every corner. An arc that turns back to its own
 // end, or is itself that small, counts too.
+//
+// The caps of a partial turn are no edges of the section. Where a disk that both
+// touch spans, the thinnest one lies at the section's lowest point, so that point
+// too must be proven to leave the caps farther apart.
 func (k *WallKernel) crowded(budget *proofbound.WorkBudget) (bool, error) {
 	reach, same := crowdReach*k.Tol, 0x1p-48*k.Scale
+	if k.WedgeSpans {
+		room := proofbound.BoundedMul(proofbound.ExactScalar(k.lowest(same)), k.WedgeS)
+		if proofbound.AdmitAbove(room, reach) != proofbound.SurvAdmit {
+			return true, nil
+		}
+	}
 	for i, e := range k.Elems {
 		if e.Kind == SurveyArc && e.Rr <= 4*reach {
 			return true, nil
@@ -62,6 +72,27 @@ func (k *WallKernel) crowded(budget *proofbound.WorkBudget) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// lowest is a lower bound of the section's height above the axis. slack covers
+// the rounding of an arc's computed points.
+func (k *WallKernel) lowest(slack float64) float64 {
+	low := math.Inf(1)
+	for _, e := range k.Elems {
+		if e.Kind == SurveyLine {
+			low = min(low, e.Ay, e.By)
+			continue
+		}
+		off := slack + e.RrBound
+		if e.ArcContains(-math.Pi / 2) {
+			low = min(low, e.Qy-e.Rr-off)
+		}
+		if !e.Closed {
+			ends := e.ends()
+			low = min(low, ends[0][1]-off, ends[1][1]-off)
+		}
+	}
+	return low
 }
 
 // ends is the element's two end points. An arc's are computed.
