@@ -893,7 +893,7 @@
 4	0.04	TestPointLocationHistoryRefusals
 4	0.10	TestPointLocationHistoryUndecidedOperand
 4	0.80	TestPointLoftSplitPieceRefusesPlanesOutsideItsSlab
-4	0.01	TestPrismCutDisjointFootprintFallsBack
+4	0.01	TestPrismCutDisjointFootprintKeepsTarget
 4	3.40	TestPrismCutOffsetPlaneExclusionsTakeMeshPath
 4	0.60	TestPrismGroupSixHoleCut
 4	0.01	TestPrismScaledAtRefusesSheetSource

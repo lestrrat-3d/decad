@@ -27,11 +27,11 @@ Read `agent-docs/testing.md` for the private-test and shard rules.
 
 Boolean files and modify operations. The rules for rows live in `agent-docs/layout.md`.
 
-Asymmetric, AttachWhole, Body, CapRecord, Chamfer, ChamferAngle, ChamferAngleCommand, ChamferCommand, Cut
-Digest, Do, Document, Edge, ExtendCommand, FaceThickness, Fillet, FilletChord, FilletChordCommand
-FilletCommand, Intersect, IntersectionVolume, MoveFace, MoveFaceCommand, PairDigest, QuarterTurn, Refine
-RefineTo, RefinedSurfaceBounds, ScaledAt, Sense, Shell, ShellClosed, ShellClosedCommand, ShellCommand
-ShellSense, SplitCommand, TangentChain, TrimCommand, Union, Upstream
+Asymmetric, AttachKept, AttachWhole, Body, CapRecord, Chamfer, ChamferAngle, ChamferAngleCommand
+ChamferCommand, Cut, Digest, Do, Document, Edge, ExtendCommand, FaceThickness, Fillet, FilletChord
+FilletChordCommand, FilletCommand, Intersect, IntersectionVolume, MoveFace, MoveFaceCommand, PairDigest
+QuarterTurn, Refine, RefineTo, RefinedSurfaceBounds, ScaledAt, Sense, Shell, ShellClosed, ShellClosedCommand
+ShellCommand, ShellSense, SplitCommand, TangentChain, TrimCommand, Union, Upstream
 
 Internal packages:
 - `boolupstream/`: Attributes an analytic Boolean result's faces to the operand face each lies inside
@@ -41,6 +41,7 @@ Internal packages:
 - `facetproof/`: Faceted shell audits
 - `flushface/`: Decides whether two coplanar held outlines keep their arrangement under their vertex bounds
 - `heldmass/`: Volume and centroid of a Boolean
+- `lyingpair/`: Answers a Boolean of two parts that lie apart
 - `occupancyleaf/`: Reads a Boolean operand payload
 - `unionmany/`: Orders certified many-operand Union routes
 

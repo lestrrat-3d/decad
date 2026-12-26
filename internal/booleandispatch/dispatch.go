@@ -28,6 +28,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftfacestrim"
 	"github.com/lestrrat-3d/decad/internal/loftmirror"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
+	"github.com/lestrrat-3d/decad/internal/lyingpair"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/obliqueboss"
@@ -613,6 +614,17 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		return nil, err
 	} else if ok {
 		return n, nil
+	}
+	// agent-docs/prism-boolean-design.md Part L: a result that is one operand or nothing.
+	if !hooks.Ordinary && !hooks.MatchingFaces && !needsInsetMesh(a, b) {
+		if n, ok, err := lyingpair.Boolean(ctx, op, env, a, b); err != nil {
+			return nil, hooks.AsBooleanError(op, err)
+		} else if ok {
+			if hooks.Partial != nil {
+				*hooks.Partial = true
+			}
+			return n, nil
+		}
 	}
 	// agent-docs/prism-boolean-design.md Part G §3 A9: a notch whose outline is tangent to the target's at a recorded
 	// vertex of both has an exact build, which the mesh path can only chord.

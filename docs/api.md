@@ -601,6 +601,10 @@ wall is cut along its circle at the other body's height. A body forgets
 its extrusions after any other operation, and a body moved apart from the others combines by its own shape. Every call
 builds from all the extrusions again, so one call is faster.
 
+A Boolean of two bodies that lie apart, or of which one lies inside the other, gives back one of them exactly where that is the
+answer, and so does one of a body with its own double. A `Cut` or an `Intersect` that leaves nothing is a `BooleanError` with
+the code `BooleanEmpty`. A ball or another turned body cut out of the inside of an extrusion leaves an exact cavity.
+
 ## Sheets and surfaces
 
 A sheet encloses no material, so `Body.Volume` and `Body.Centroid` return `decad.ErrNotSolid` for it.
