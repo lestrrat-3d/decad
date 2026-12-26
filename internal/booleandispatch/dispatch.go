@@ -164,13 +164,10 @@ func movedRevolveRoutes(ctx context.Context, op meshbool.OperationKind, env topo
 		return nil, a, b, nil
 	}
 	ra, rb, ok := revolveseat.OnePlacement(ctx, a, b)
-	if !ok {
-		return throughSide(ctx, op, env, a, b, hooks)
-	}
 	var body *topo.Body
 	var err error
-	// A plane origin held as two floats belongs in a prism's turned parts alone.
-	inPart := besideFloats(ra) || besideFloats(rb)
+	// A plane origin held as two floats belongs in a prism's turned parts alone, and so does a placement of its own.
+	inPart := !ok || besideFloats(ra) || besideFloats(rb) || ra.Payload.Transform() != rb.Payload.Transform()
 	if ok = false; !inPart {
 		body, ok, err = commonAxisRevolve(ctx, op, env, ra, rb, hooks)
 	}

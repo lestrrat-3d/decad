@@ -100,9 +100,12 @@ func cylinderUnder(ctx context.Context, body *topo.Body, to r3.Transform) (*topo
 		}
 		names[i+1] = slices.Clone(face.Origins)
 	}
-	turned, ok := revolveplan.Payload{Profile: meridian, Frame: frame, OriginRest: rest, Ax: ax, Phi1: 2 * math.Pi, Full: true,
-		Den: revolveangle.FullTurn(), Xform: pp.Xform, RadialProof: ax.RadialProof, SourceSideOrigins: [][][]provenance.Ref{names}}.Under(to)
-	if !ok || turned.OriginRest == (r3.Vec{}) {
+	own := revolveplan.Payload{Profile: meridian, Frame: frame, OriginRest: rest, Ax: ax, Phi1: 2 * math.Pi, Full: true,
+		Den: revolveangle.FullTurn(), Xform: pp.Xform, RadialProof: ax.RadialProof, SourceSideOrigins: [][][]provenance.Ref{names}}
+	turned, ok := own.Under(to)
+	if !ok {
+		turned = own // a rounded turn: only a turned part of a prism (lean) takes it
+	} else if turned.OriginRest == (r3.Vec{}) {
 		return nil, false
 	}
 	return &topo.Body{Solid: true, Origin: body.Origin, Kind: body.Kind, Doc: body.Doc, Payload: turned}, true

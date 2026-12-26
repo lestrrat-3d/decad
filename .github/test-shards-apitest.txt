@@ -3997,3 +3997,8 @@
 8	0.10	TestThinRingPatchMeshesAtACoarseChord
 5	2.00	TestMovedCylinderIsExact
 1	2.17	TestTurnedToolsThroughEveryBoxFace
+15	2.00	TestTurnedToolsThroughSeveralWalls
+15	2.00	TestToolsThatMeetMoreThanOneWall
+15	2.00	TestTurnedToolIsExact
+15	0.80	TestHolesInACircleAreExact
+15	0.50	TestTurnedToolWithItsOwnPlacementMoves
