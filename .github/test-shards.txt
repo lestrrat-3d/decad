@@ -103,8 +103,8 @@
 2	4.70	TestShellClosedReadsTheWallASeatPassed
 2	0.60	TestStitchMirroredCurvedCapWeldsToItsWall
 2	0.01	TestStitchPlacedTubeMirrored
-2	5.82	TestThreadCutStaysAboveItsFloors
-2	11.80	TestThreadsOfSeveralWallsAreBuiltDirectly
+13	5.82	TestThreadCutStaysAboveItsFloors
+15	11.80	TestThreadsOfSeveralWallsAreBuiltDirectly
 2	26.30	TestThroughHoleThreadIsBuiltDirectly
 2	4.60	TestThroughHoleThreadIsReadByLaterOperations
 2	27.20	TestThroughHoleThreadOutsideTheClass
@@ -316,7 +316,7 @@
 6	50.00	TestBlindHoleThreadIsBuiltDirectly
 7	0.01	TestCICPUClassShard6
 7	1.00	TestCIWorkflowRaceShardsCoverEveryPackage
-7	12.40	TestChamferCapLoopSubsetEnds
+3	12.40	TestChamferCapLoopSubsetEnds
 7	0.10	TestChamferConvexCapRefusals
 7	96.20	TestChamferHubPawlRunsClockwise
 7	0.01	TestClosedRingCoverage
@@ -721,10 +721,10 @@
 1	7.28	TestThreadOnATurnedTube
 5	8.90	TestCrossingLugsClosedRingDeclined
 6	5.50	TestCrossingLugsGroovedHub
-12	0.20	TestRefusedBoreFailsSafely
-2	12.75	TestBoredShaftMeshIsBuiltFromItsFaces
-4	1.20	TestBoredShaftMeshFallsBack
-7	0.20	TestUnbuiltCrossingBarsRead
+12	2.30	TestRefusedBoreFailsSafely
+2	51.40	TestBoredShaftMeshIsBuiltFromItsFaces
+4	4.20	TestBoredShaftMeshFallsBack
+7	0.40	TestUnbuiltCrossingBarsRead
 12	0.20	TestPiecesOfCopiedBarsDiffer
-1	0.90	TestMeshOfHoleInTurnedShaft
-6	0.40	TestTurnedMeshStatesEveryCharge
+1	7.30	TestMeshOfHoleInTurnedShaft
+6	2.50	TestTurnedMeshStatesEveryCharge
