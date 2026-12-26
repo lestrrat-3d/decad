@@ -99,7 +99,14 @@ func RevolveSectorCapBoundary(path []pointcone.SectorNode, section facetedrecord
 	nodes := append([]pointcone.SectorNode(nil), path...)
 	for _, i := range []int{0, len(nodes) - 1} {
 		nodes[i].RootBoundary = true
-		nodes[i].Angle = basis.Angle(nodes[i].P) + 2*math.Pi
+		angle := basis.Angle(nodes[i].P)
+		for _, turn := range []float64{0, 2 * math.Pi, -2 * math.Pi} {
+			// Crossing sectors built as one may run past the angle π.
+			nodes[i].Angle = angle + turn + 2*math.Pi
+			if nodes[i].Angle >= sector[0] && nodes[i].Angle <= sector[1] {
+				break
+			}
+		}
 		if nodes[i].Angle < sector[0] || nodes[i].Angle > sector[1] {
 			return nil, fmt.Errorf("%w: root contact is outside the angular sector", decaderr.ErrUnsupported)
 		}

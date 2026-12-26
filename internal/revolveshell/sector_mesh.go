@@ -3,6 +3,7 @@ package revolveshell
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -35,11 +36,12 @@ func rootSpanDescends(section facetedrecord.RevolveSectionCertificate) bool {
 
 // BuildRevolveSectorMesh closes an admitted sector against the root face's
 // two ordered section rings. The section walk, rather than a profile role,
-// selects the rings shared with the blank mesh.
+// selects the rings shared with the blank mesh. placed holds the source faces of
+// each member of the sector's group, nil for the unplaced source.
 func BuildRevolveSectorMesh(mesh *facetedrecord.JoinedMesh, ring facetedrecord.RevolvedSectionRing,
 	section facetedrecord.RevolveSectionCertificate, nodes, original []pointcone.SectorNode, caps [][3]int,
 	edges []pointcone.SectorEdge, rootNode []int, record *facetedrecord.PointConeTrimRecord,
-	motion r3.Transform, placedGroups []facetedrecord.Group, samples *SectorSamples) (float64, float64, error) {
+	motion r3.Transform, placed [][]facetedrecord.Group, samples *SectorSamples) (float64, float64, error) {
 	if mesh == nil || record == nil || record.Base.PointSection == nil ||
 		len(nodes) != len(rootNode) || len(nodes) != len(original) || len(nodes) < 3 ||
 		section.RootSpan < 0 || section.RootSpan >= len(ring.Rings) {
@@ -50,31 +52,36 @@ func BuildRevolveSectorMesh(mesh *facetedrecord.JoinedMesh, ring facetedrecord.R
 		lowSpan, highSpan = highSpan, lowSpan
 	}
 	baseGroup := len(mesh.Groups)
-	if placedGroups != nil && len(placedGroups) != len(record.Base.Groups)+2 {
-		return 0, 0, fmt.Errorf("%w: placed sector lost its source faces", decaderr.ErrUnsupported)
-	}
-	for i, group := range record.Base.Groups {
-		if i == len(record.Base.Groups)-1 {
-			break
+	sides := len(record.Base.Groups) - 1
+	var capFaces [2]facetedrecord.Group
+	for member, placedGroups := range placed {
+		if placedGroups != nil && len(placedGroups) != len(record.Base.Groups)+2 {
+			return 0, 0, fmt.Errorf("%w: placed sector lost its source faces", decaderr.ErrUnsupported)
 		}
-		group.Surface = surfacegeom.NURBSSurface{}
+		for i, group := range record.Base.Groups[:sides] {
+			group.Surface = surfacegeom.NURBSSurface{}
+			if placedGroups != nil {
+				group = placedGroups[i]
+			}
+			mesh.Groups = append(mesh.Groups, group)
+		}
+		faces := [2]facetedrecord.Group{facetedrecord.PointConeFacetGroup(record.Upper, false),
+			facetedrecord.PointConeFacetGroup(record.Lower, true)}
 		if placedGroups != nil {
-			group = placedGroups[i]
+			faces = [2]facetedrecord.Group(placedGroups[sides+1:])
 		}
-		mesh.Groups = append(mesh.Groups, group)
+		if member == 0 {
+			capFaces = faces
+			continue
+		}
+		// Crossing sectors share their two cone faces.
+		for i := range capFaces {
+			capFaces[i].Origins = slices.Concat(capFaces[i].Origins, faces[i].Origins)
+			capFaces[i].Upstream = slices.Concat(capFaces[i].Upstream, faces[i].Upstream)
+		}
 	}
-	upperGroup := len(mesh.Groups)
-	upperFace := facetedrecord.PointConeFacetGroup(record.Upper, false)
-	if placedGroups != nil {
-		upperFace = placedGroups[len(record.Base.Groups)]
-	}
-	mesh.Groups = append(mesh.Groups, upperFace)
-	lowerGroup := len(mesh.Groups)
-	lowerFace := facetedrecord.PointConeFacetGroup(record.Lower, true)
-	if placedGroups != nil {
-		lowerFace = placedGroups[len(record.Base.Groups)+1]
-	}
-	mesh.Groups = append(mesh.Groups, lowerFace)
+	upperGroup, lowerGroup := len(mesh.Groups), len(mesh.Groups)+1
+	mesh.Groups = append(mesh.Groups, capFaces[:]...)
 	upper, lower := make([]int, len(nodes)), make([]int, len(nodes))
 	maxRound, maxSnap := 0.0, 0.0
 	// The cone samples depend only on the unplaced cap station and
@@ -152,7 +159,7 @@ func BuildRevolveSectorMesh(mesh *facetedrecord.JoinedMesh, ring facetedrecord.R
 		if edge.Group < 0 {
 			continue
 		}
-		if edge.Group >= len(record.Base.Groups)-1 {
+		if edge.Group >= sides*len(placed) {
 			return 0, 0, fmt.Errorf("%w: sector face role is missing", decaderr.ErrUnsupported)
 		}
 		u, v := edge.U, edge.V

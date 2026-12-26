@@ -73,8 +73,8 @@ func sectorUnionManyAt(ctx context.Context, env topo.Env,
 				}
 				sources = append(sources, placed)
 			}
-			if !RevolveSectorSourcesSeparate(sources, cert.Section.Axis) {
-				return nil, true, fmt.Errorf("%w: complete sector sources are not separate", decaderr.ErrUnsupported)
+			if _, err := sectorGroups(cert, sources); err != nil {
+				return nil, true, err
 			}
 			ceiling = min(ceiling, SectorJoinDefaultCeiling)
 			if !(ceiling > 0) {
@@ -187,7 +187,9 @@ func NextSectorUnion(ctx context.Context, op meshbool.OperationKind,
 	sectors = append(sectors, record.Placed...)
 	sectors = append(sectors, p)
 	if !RevolveSectorSourcesSeparate(sectors, axis) {
-		return nil, false, nil
+		if _, err := sectorGroups(record.Certificate, sectors); err != nil {
+			return nil, false, nil //nolint:nilerr // The mesh Boolean may still join a set this route declines.
+		}
 	}
 	body, err := buildSectorsJoin(ctx, env,
 		record.Certificate, sectors, RecordCeiling(record))

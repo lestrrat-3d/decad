@@ -5,7 +5,6 @@ import (
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
-	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/pointcone"
 	"github.com/lestrrat-3d/r3"
@@ -24,22 +23,21 @@ var errSectorSeam = fmt.Errorf("%w: a sector ends at the revolved section's seam
 type SectorSeamAnchor struct {
 	// Sector is the sector whose root covers the seam, or -1.
 	Sector int
-	// Angle is the seam's angle in the frame of the first source, before the
+	// Angle is the seam's angle in the frame of the source, before the
 	// motion of Sector. It is set only when Sector is not negative.
 	Angle float64
 }
 
-// sectorSeamAnchor finds the source whose placed root sector covers the seam.
-// sector is the root sector of the unplaced source.
-func sectorSeamAnchor(basis facetproof.AngleBasis, sector [2]float64,
-	sources []facetedrecord.Payload) (*SectorSeamAnchor, error) {
+// sectorSeamAnchor finds the group whose placed root sector covers the seam.
+func sectorSeamAnchor(basis facetproof.AngleBasis, groups []sectorGroup) (*SectorSeamAnchor, error) {
 	seam := r3.Vec{Y: 1}
 	if basis.General {
 		seam = basis.E0
 	}
-	start := (sector[0]+sector[1])/2 - math.Pi
-	for i, source := range sources {
-		back, err := source.Xform.Inverse()
+	for i, group := range groups {
+		sector := group.Sector
+		start := (sector[0]+sector[1])/2 - math.Pi
+		back, err := group.Motion.Inverse()
 		if err != nil {
 			return nil, fmt.Errorf("%w: placed sector has no inverse motion", decaderr.ErrUnsupported)
 		}
@@ -49,14 +47,6 @@ func sectorSeamAnchor(basis facetproof.AngleBasis, sector [2]float64,
 		}
 	}
 	return &SectorSeamAnchor{Sector: -1}, nil
-}
-
-// source returns the angle the source cap needs a root station at, or nil.
-func (a *SectorSeamAnchor) source() *float64 {
-	if a == nil || a.Sector < 0 {
-		return nil
-	}
-	return &a.Angle
 }
 
 // at reports whether node, a root station of the unplaced cap, is the seam's
