@@ -2902,6 +2902,7 @@
 14	1.93	TestStackBrepScaledAtKeepsCylinders
 14	0.25	TestClosestPointBelowTheHeldMeshBoundReadsTheHeldMesh
 14	1.00	TestBallInsideABoxLeavesACavity
+14	0.50	TestCavityAtAnyDepthStaysExact
 14	0.50	TestCavityBesideAnOpenHole
 12	8.60	TestCutTangentPocketTakesMeshPath
 12	3.73	TestFlangeBoreAfterADrillKeepsTheHub

@@ -91,7 +91,8 @@ func placedGapWithin(row [3]float64, p r3.Vec, t, held, limit float64) bool {
 	for i, r := range row {
 		x := VecComponent(p, i)
 		exact = exact && (r == 0 || math.Abs(r) == 1)
-		product := r * x
+		// float64() rounds the product here, as in ringGapWithin: fused into the sum, it would count productLow twice.
+		product := float64(r * x)
 		productLow := math.FMA(r, x, -product)
 		lead, leadLow = ringTwoSum(lead, product)
 		low += leadLow + productLow
