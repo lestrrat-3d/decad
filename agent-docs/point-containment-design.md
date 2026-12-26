@@ -4,9 +4,10 @@
 A straight prism with an undisplaced section and exact denoted levels is
 classified against its own record in exact arithmetic (§7), and so are an
 undisplaced stacked prism, the BRep a stacked `Union` keeps its slabs on (§9),
-a line-only A7 crossing blind `Cut` (§9.1), and a full solid `Revolve` (§10). A
+a line-only A7 crossing blind `Cut` (§9.1), a full solid `Revolve` (§10), a partial one and a solid `Sweep` of lines and
+arcs (§11). A
 mesh Boolean result first combines its operands' exact answers through the
-operation history (§8). Every other body, and every point §7 to §10 leave
+operation history (§8). Every other body, and every point §7 to §11 leave
 open, reads a verified mesh and its occupied-volume proof (§2). The query does
 not change the body or the document.
 
@@ -893,3 +894,71 @@ The route polls the context through §7's budget per segment and ring edge.
 - `surdSign` is checked against agreeing terms, vanishing terms, opposed
   terms of either larger magnitude and exact cancellation, and the surd
   point's tests against a rational point where `R` is a square.
+
+## 11. Partial turns and sweeps
+
+A solid `Sweep` along one line or a full circle is read as its prism (§7) or full revolution (§10). This section reads a
+partial solid `Revolve`, a sweep along one arc, and a composite sweep of lines and arcs. Its answers rest on rounded signs
+(§7.5). There is no exact query behind a turn, so a sign that is not certain leaves the point to §2.
+
+### 11.1 Admission
+
+- The section is made of whole lines, whole circles and whole arcs, and every junction closes at two equal ends. Its
+  displacement is zero.
+- A turn is rigid in its plane's own coordinates, which the held `U`, `V` and `U × V` carry into the world exactly as §10.2
+  states, so a tilted plane needs no more. A composite mixes turns with prisms, whose normal is the held `N`, and its
+  frames follow each other by turns in the world. Its held axes must be exactly orthonormal: `U·U = V·V = 1`,
+  `U·V = 0`, `U × V = N` over rationals.
+- A turn is less than a full one, its section lies strictly on one side of the axis (`RadialLower > 0`), and the radial
+  admission and snap allowances are zero. The axis may carry its bounds `AUBound`, `AVBound`, `DUBound` and `DVBound`:
+  they widen the ranges of its numbers.
+- The sine of the turn's angle has a certain sign, which tells whether the turn is wider than a half, or the turn is
+  exactly a half.
+- A composite's path is carried again from its first section (`sweeptransport`). Every frame on it must be exact. Each run
+  must hold exactly the frame of its path point, the one section and the one placement, and what the path's own record
+  gives there (`sweeprecord.SpanPayload.Follows`): the levels of a line, the axis and both angles of an arc. A bend that
+  turns against the path and an axial run (`agent-docs/sweep-design.md` §19) are refused.
+
+The last test proves each joint. A run that starts in a section and moves as the path's record says ends in the frame carried
+to the next path point, and the next run holds that frame exactly, so both end in one and the same section. A small gap
+between two computed discs would prove nothing. A record with a run moved by one step of a float, a shorter line or a
+smaller turn is left to §2.
+
+### 11.2 A turn
+
+`(u, v, y)` are the point's coordinates in the section's plane and along its normal. With the axis `(A, d)`, `|d| = 1` and
+the section on its left, `x = d × ((u, v) − A)` is the distance of the point's foot from the axis and `ρ = √(x² + y²)` the
+point's own. The turn carries the section point `(u, v) + (ρ − x)·(−d_v, d_u)` through the point. For `x > 0`, `ρ − x` is
+read as `y²/(ρ + x)`, which keeps the range narrow near the section's plane. §7.3 classifies the section point.
+
+A point is past the end at angle `φ₀` when `y·cos φ₀ − x·sin φ₀ ≥ 0`, and before the end at `φ₁` when
+`x·sin φ₁ − y·cos φ₁ ≥ 0`. A turn up to a half holds the points that pass both tests, a wider one those that pass either.
+The sines and cosines are the enclosures of the denoted angles.
+
+### 11.3 A composite
+
+Run `i` lies between the planes of the sections `i` and `i + 1`. The sign of the point's height over each plane is exact:
+it is read in rounded numbers first and by the exact map where that is not certain. These signs take the place of §11.2's
+angle tests. A straight run asks §7.3 at `(u, v)`, exactly where the rounded signs are not certain.
+
+A run's class counts its two sections as part of its interior where they are joints. That is sound for the union: both
+neighbours hold the whole section, and their material lies on opposite sides of it near it. Hence:
+
+- a point inside any run is inside;
+- a point outside every run is outside;
+- a point on the wall of one straight run, off its sections, and outside all others is on the boundary, and so is a point
+  on the open end of a straight run;
+- the rim of a joint, the end of a bend and every other point go to §2.
+
+### 11.4 Verification
+
+- A bored pipe of three lines and two bends answers in its bore, its wall and outside, 1e-9 mm either side of each wall, in
+  every run, exactly at each joint and 1e-15 and 1e-9 of a run beside it, and on a copy turned about a skew axis. Points
+  on its open ends, on its wall and in its bore wall read the boundary. No mesh is built. The expected answers come
+  from the pipe's centre line.
+- The pipe joined to a plate answers through §8.
+- Single bends from 37° to 323°, a half turn among them, and bends whose section lies across the axis from the path answer
+  1e-9 rad either side of both ends. So do rings turned to both sides of their sketch by degrees and radians, also in a tilted plane whose held axes are not exactly
+  orthonormal.
+- A pipe is not read by this route when its last run is moved by one step of a float, a line is one step shorter, or a bend
+  has a smaller angle or another axis.

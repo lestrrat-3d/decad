@@ -681,10 +681,13 @@ such profiles answer the same way, and so does the BRep a `Union` builds when
 a boss stands flush with the plate's outline or crosses it. A full solid `Revolve` answers
 exactly when its meridian is made of whole lines, whole circles and such
 whole arcs, its axis is resolved exactly, and its sweep is `FullRevolution`
-or a whole turn in degrees; points on the axis are included. Such a body
+or a whole turn in degrees; points on the axis are included. A partial solid
+`Revolve` whose section keeps clear of the axis, and a solid `Sweep` along lines
+and arcs with one of these sections, answer without a mesh for a point off
+their boundary. Such a body
 answers `PointOnBoundary` for a point exactly on its boundary and
 `PointInside` or `PointOutside` for a point off it. An extrude whose computed level lacks an exact denotation, a chamfered end,
-a pocket crossing a through hole, a partial or radian-stated revolve, every
+a pocket crossing a through hole, a revolve stated as a whole turn in radians, every
 other body except the Boolean results described next, and a point on an
 arc's chord or on two loops at once are classified through the verified mesh
 at the given tolerance and can read `PointUndecided` near the boundary.

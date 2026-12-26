@@ -736,3 +736,8 @@
 13	0.40	TestVerifyLooksAtTheWindingCoarsely
 13	0.60	TestVerifyRefusesACavityMarkedAsMaterial
 13	0.30	TestLocatePointBuildsNoMeshForAClearPoint
+13	2.00	TestLocatePointInBentPipe
+6	0.50	TestLocatePointInJoinedPipe
+4	2.00	TestLocatePointInOneBend
+14	2.00	TestLocatePointInPartialRevolve
+6	0.50	TestLocatePointNeedsTheRecordedPath

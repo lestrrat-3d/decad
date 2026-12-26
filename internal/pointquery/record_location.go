@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
+	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
@@ -42,7 +43,7 @@ func LocateRecord(ctx context.Context, p r3.Vec, n *topo.Body) (Location, bool, 
 	budget := proofbound.NewWorkBudget(ctx)
 	kept, ok := n.PointReading.Load().(*reading)
 	if !ok {
-		r, err := readRecord(budget, n.Payload)
+		r, err := readRecord(ctx, budget, n.Payload)
 		if err != nil {
 			return Undecided, false, err
 		}
@@ -57,7 +58,7 @@ func LocateRecord(ctx context.Context, p r3.Vec, n *topo.Body) (Location, bool, 
 	return (*kept).locate(budget, p)
 }
 
-func readRecord(budget *proofbound.WorkBudget, payload topo.Payload) (reading, error) {
+func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo.Payload) (reading, error) {
 	switch pp := payload.(type) {
 	case prismrecord.Payload:
 		return readPrism(budget, pp)
@@ -71,6 +72,8 @@ func readRecord(budget *proofbound.WorkBudget, payload topo.Payload) (reading, e
 		return readInset(budget, pp)
 	case revolveinset.Bored:
 		return readBored(budget, pp)
+	case sweeprecord.Payload:
+		return readSweep(ctx, budget, pp)
 	}
 	return unread{}, nil
 }
