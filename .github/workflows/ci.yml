@@ -224,8 +224,9 @@ jobs:
     steps:
       # A merge usually puts the very tree on main that its pull request run tested. The root shards then have nothing
       # new to test and save no cache, so they are skipped. The proof is the artifact CI gate stores, named after the
-      # tested tree, on a pull request run of this workflow that ended in success. Without it, or when this step
-      # fails, the output stays empty and every shard runs.
+      # tested tree, on a pull request run of this workflow in this repository that ended in success, as did its
+      # CI gate and all its root shards. Without it, or when this step fails, the output stays empty and every shard
+      # runs.
       - name: Look for a green pull request run of this tree
         id: tested
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -233,16 +234,20 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          REPOSITORY_ID: ${{ github.repository_id }}
         run: |
           api="repos/${GITHUB_REPOSITORY}"
           tree="$(gh api "${api}/git/commits/${GITHUB_SHA}" --jq .tree.sha)"
           [[ "$tree" =~ ^[0-9a-f]{40}$ ]]
           runs="$(gh api "${api}/actions/artifacts?name=green-tree-${tree}" --jq '.artifacts[].workflow_run
-            | select(.head_repository_id == .repository_id) | .id')"
+            | select("\(.repository_id) \(.head_repository_id)" == env.REPOSITORY_ID + " " + env.REPOSITORY_ID) | .id')"
           for run in $runs; do
             state="$(gh api "${api}/actions/runs/${run}" --jq '"\(.event) \(.path) \(.conclusion)"')"
-            echo "tree ${tree}: run ${run} is ${state}"
-            if [ "$state" = "pull_request .github/workflows/ci.yml success" ]; then
+            jobs="$(gh api "${api}/actions/runs/${run}/jobs?per_page=100" --jq '[.jobs[]
+              | select(.name == "CI gate" or (.name | test("^test \\(ubuntu-latest, -race, [0-9]+\\)$")))]
+              | "\(map(select(.name == "CI gate")) | length) \(length) \(map(select(.conclusion == "success")) | length)"')"
+            echo "tree ${tree}: run ${run} is ${state}; gates, gates and root shards, successful ones: ${jobs}"
+            if [ "$state" = "pull_request .github/workflows/ci.yml success" ] && [ "$jobs" = "1 17 17" ]; then
               echo "run=${run}" >> "$GITHUB_OUTPUT"
               break
             fi
@@ -1010,10 +1015,11 @@ jobs:
             *" failure "*|*" cancelled "*) exit 1 ;;
           esac
 
-      # The merge commit this run tested holds the tree. The next push to main looks for it (race-binary).
+      # The merge commit this run tested holds the tree. The next push to main looks for it (race-binary), which
+      # also counts the 16 root shards.
       - name: Read the tested tree
         id: tree
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && needs.test-root-race.result == 'success'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
