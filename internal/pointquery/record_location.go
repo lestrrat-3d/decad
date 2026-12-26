@@ -5,6 +5,7 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -74,6 +75,8 @@ func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo
 		return readBored(budget, pp)
 	case sweeprecord.Payload:
 		return readSweep(ctx, budget, pp)
+	case coilshell.Payload:
+		return readCoil(budget, pp)
 	}
 	return unread{}, nil
 }

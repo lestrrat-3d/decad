@@ -5,9 +5,9 @@ A straight prism with an undisplaced section and exact denoted levels is
 classified against its own record in exact arithmetic (§7), and so are an
 undisplaced stacked prism, the BRep a stacked `Union` keeps its slabs on (§9),
 a line-only A7 crossing blind `Cut` (§9.1), a full solid `Revolve` (§10), a partial one and a solid `Sweep` of lines and
-arcs (§11). A
+arcs (§11), and a `Coil` (§12). A
 mesh Boolean result first combines its operands' exact answers through the
-operation history (§8). Every other body, and every point §7 to §11 leave
+operation history (§8). Every other body, and every point §7 to §12 leave
 open, reads a verified mesh and its occupied-volume proof (§2). The query does
 not change the body or the document.
 
@@ -955,3 +955,39 @@ neighbours hold the whole section, and their material lies on opposite sides of 
   orthonormal.
 - A pipe is not read by this route when its last run is moved by one step of a float, a line is one step shorter, or a bend
   has a smaller angle or another axis.
+
+## 12. Coils
+
+A `Coil` denotes the image of its closed section `Ω` under `agent-docs/helix-design.md` §3's screw map
+`Φ(ρ, ζ, θ)`, `θ ∈ [0, 2π·turns]`, in the plane's own coordinates, lifted by the held `U`, `V` and `N` (its §5.3). The route
+reads the section, axis, pitch, turns and hand from the record. It reads no held facet, so it needs neither a mesh nor the
+crossing audit that `Verify` runs. Its answers rest on rounded signs (§7.5), and a sign that is not certain leaves the
+point to §2. A section test that fails because the point is level with a corner is asked once more with heights counted
+along a slanted direction (`profileRing.locateRounded`): how often a loop winds about a point does not depend on that
+direction. §11's turns do the same.
+
+**Admission.** The section is made of whole lines, whole circles and whole arcs whose every junction closes at two equal
+ends. The axis may carry its bounds, which widen the ranges of its numbers.
+
+**Classification.** The point goes into the plane's coordinates by the exact inverse of the held map. Its height `h` along
+the axis, its distance `ρ` from it and the angle's share `t` of a turn come as ranges. Every `(ρ, h − pitch·τ)` with
+`τ = t + m`, `m` whole, screws onto the point at the turn `τ`, and no other place does. A range that certainly lies outside
+`[0, turns]` drops the place. §7.3 classifies each of the others. Only the few `m` that bring the height into the section's
+own reach are tried.
+
+- The point is inside when one place is inside `Ω` and strictly between the ends. `Φ` has the Jacobian `ρ > 0`, so it
+  carries a neighbourhood of that place onto one of the point.
+- The point is outside when no place lies in `Ω` with `τ ∈ [0, turns]`. The coil is closed and the point is not on it.
+- Every other point goes to §2.
+
+Neither answer needs `Φ` to meet no point twice.
+
+**The angle.** `turnOf` divides the smaller coordinate by the larger, subtracts the nearest of 17 table angles
+`atan(k/16)`, and sums the alternating series of the rest, below 1/16, over eight terms. The first dropped term bounds the
+remainder. The table and `1/2π` come from `proofbound`'s rational enclosures. The result is a range less than 2⁻⁴⁹ of a turn
+wide for an exact point. The branch of the angle runs from −3/8 to 5/8, so a range about any axis direction is one piece.
+
+**Verification.** A coil of a triangle answers 1e-3, 1e-6 and 1e-9 mm either side of each wall at twelve angles, for both
+hands, both senses of the axis, from 0.4 to 3.3 turns, in a tilted plane and on a placed copy, 1e-9 of a turn either side of
+both ends, and on the axis. The expected answers come from the screw formula. `turnOf` is compared with
+`proofbound.Atan2Interval` over all directions and beside each table step.
