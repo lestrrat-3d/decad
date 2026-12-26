@@ -729,12 +729,21 @@ void shell negative; either wound against its kind is a
 lump reading disagrees with its facets (a cavity read as a second, inside-out
 lump). The reading only falsifies: a shell whose facets do not close on their
 own, an open shell, and a facet of no closed shell decide nothing and are
-left out. `Document.Verify` meshes a solid of two or more closed shells at its
-single-body chord (`meshbool.PairChordFrom` over the body alone) at
-`VerifyNone` (`verifiedmesh.DraftMesher`), since the reading needs no boundary
-or occupied-volume proof, and reads a
-`ShellWindingError` as `DiagInvalidBody` (`agent-docs/verification-design.md`);
-any other tessellation outcome leaves the structural verdict standing.
+left out. `Document.Verify` takes it of a solid of two or more closed shells
+(`verifyrun.shellWindingDisproved`), at `VerifyNone` (`verifiedmesh.DraftMesher`),
+since the reading needs no boundary or occupied-volume proof:
+
+1. The first look is a mesh at 100 times the body's single-body chord
+   (`meshbool.PairChordFrom` over the body alone). It ends the audit when every
+   closed shell's facets close, wind the right way, and enclose more volume than
+   their area times twice the two chords. An audit that only falsifies has nothing
+   to prove here, so a clear look is no evidence that the body is valid.
+2. Any other look, a refusal included, leaves the audit to the mesh at the
+   single-body chord. Its `ShellWindingError` reads as `DiagInvalidBody`
+   (`agent-docs/verification-design.md`), and any other outcome leaves the
+   structural verdict standing.
+
+So only the mesh at the single-body chord calls a body invalid.
 
 **Below `VerifyBoundary`, "outward" is the construction's own convention and
 not a geometric reading.** The audits above prove the winding consistent across

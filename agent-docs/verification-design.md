@@ -1008,7 +1008,7 @@ work also grows with the number of unresolved body pairs, before any opt-in
 survey or clearance work is counted. Interference design §7.2 owns the
 algorithm and its cancellation checks. A solid of two or more closed shells
 is meshed once more, at `VerifyNone`, during its body check, for §6's per-shell winding
-reading.
+reading: coarsely, and at its single-body chord only when the coarse look is not clear.
 
 There is no useful universal timeout: bodies differ in facet count, pair-box
 overlap, and the proof path they reach. Choose a service or request budget from
@@ -1533,8 +1533,9 @@ The body flow is normative:
 
 1. Decide validity and populate unconditional boundary readings; populate region
    readings only for a proven solid (§1). A solid the structural audit passes
-   whose lumps hold two or more closed shells is also meshed at its own
-   single-body chord at `VerifyNone`, and a shell wound against its kind there
+   whose lumps hold two or more closed shells is also meshed at `VerifyNone`,
+   first coarsely and, unless that look is clear, at its own single-body chord,
+   and a shell wound against its kind in the second mesh
    (`agent-docs/tessellation-design.md` §4's per-shell reading) proves the
    lump reading wrong: the body is invalid, with one `DiagInvalidBody` naming
    that shell. The reading only falsifies; any other mesh outcome leaves the
