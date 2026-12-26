@@ -4199,3 +4199,6 @@
 5	0.5	TestBlendsOnAMovedBooleanResult
 4	0.3	TestUnionOfAClearTubeOnAFace
 4	0.3	TestUnionHoledClearBossIsExact
+4	0.3	TestUnionOfAPostInAShell
+4	0.2	TestShellPostUnionTakesLaterSteps
+4	0.2	TestShellPostUnionKeepsMeshPath

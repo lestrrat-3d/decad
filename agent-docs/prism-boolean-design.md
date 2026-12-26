@@ -2241,6 +2241,8 @@ stacked prism (one region per slab), or a brep that keeps the slabs it was
 built from (§4.1's `stack`: the A1 build's own result, with one or more
 regions per slab, holed only where the holed-operand gate admitted them, and
 the section displacement they carry). A
+cup whose offset section carries no displacement is read as the stacked
+record it stores (modify-design Part R §9.1), by `Union` alone. A
 class-B brep is not an operand here: it keeps no stack, or one marked `Joined`
 ("Slabs of a one-face Union"). The levels of both
 operands cut the union into slabs, and every slab names the records
@@ -2308,7 +2310,10 @@ boss wall continues the window wall below the plate's face.
   record without one is a new enclosed void and a miss. The kept cells merge
   (`MergeLoopsExactLineCuts`) into one counter-clockwise outer that takes
   every clockwise loop as a hole; several outers with a hole miss, several
-  without one are proven apart as above. Each holed region is audited by
+  without one are proven apart as above. A pair taken for its clear outlines
+  cuts no entity, so its kept cells that share one are one region and the
+  rest stand apart, each merged with its own holes: a post inside a cavity.
+  Each holed region is audited by
   ring rotation: the first rotation of its rings' starting segments, among
   at most eight, that modify §5's audit passes is kept. A rotation changes
   no geometry, only the loop point the nesting test classifies, and that
