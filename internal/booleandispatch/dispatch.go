@@ -43,6 +43,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/revolveshell"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/tiltedcut"
@@ -735,6 +736,13 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		}
 	}
 
+	// Last before the mesh path: a tool that Transform placed, read in a cylinder's numbers.
+	if n, ok, err := placedToolRoutes(ctx, op, env, a, b, hooks); err != nil {
+		return nil, err
+	} else if ok {
+		return n, nil
+	}
+
 	// The mesh that an earlier step gives is finer than one of the whole record at this pair's chord. A tilted cut of a prism
 	// reads the record itself.
 	if hooks.StoredMeshes != nil && (op == meshbool.OpUnion || !tiltedcut.Candidate(a, b)) {
@@ -751,6 +759,56 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		}
 	}
 	return meshPair(ctx, op, env, a, b, hooks, scale)
+}
+
+// plainCylinder reports whether p is a prism of one whole circle with no hole.
+func plainCylinder(p topo.Payload) bool {
+	pp, ok := p.(prismrecord.Payload)
+	if !ok || len(pp.Profile.Holes) != 0 || len(pp.Profile.Outer.Segments) != 1 {
+		return false
+	}
+	_, ok = pp.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
+	return ok
+}
+
+// placedToolRoutes runs the prism routes of a Cut again for a tool that Transform placed otherwise than a plain cylinder target,
+// stated in the target's frame and placement (agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane"). It runs after every
+// other exact route, so every pair one of them takes keeps its result. Its pair took the mesh path before, so whatever it
+// does not build still does, and only cancellation is an error. Every record it builds has another result with Ordinary,
+// so it sets Partial.
+func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, bool, error) {
+	_, meshOnly := ctx.Value(meshOnlyKey{}).(struct{})
+	if meshOnly || hooks.Ordinary || op != meshbool.OpCut || needsInsetMesh(a, b) || !plainCylinder(a.Payload) {
+		return nil, false, nil
+	}
+	tool, ok, err := prismboolean.PlacedTool(ctx, a.Payload, b.Payload, true)
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	body, ok, err := prismPair(ctx, op, env, prismrecord.OwnedPayload(a), tool, hooks)
+	if !ok && err == nil {
+		body, ok, err = recordRoutes(ctx, op, env, a.Payload, tool, hooks)
+	}
+	if !ok && err == nil {
+		body, ok, err = classBRoute(ctx, op, env, a.Payload, tool, hooks)
+	}
+	if !ok && err == nil {
+		body, ok, err = insideRoundWalls(ctx, op, env, a.Payload, tool, hooks)
+	}
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	if hooks.Partial != nil {
+		*hooks.Partial, *hooks.FinerMesh = true, true
+	}
+	if err := boolupstream.Attach(ctx, op, body, a, b); err != nil {
+		return nil, false, err
+	}
+	if err := prismboolean.RememberSources(ctx, op, body, []*topo.Body{a, b}); err != nil {
+		return nil, false, err
+	}
+	return body, true, nil
 }
 
 // meshPair is BodyScaled after its exact routes.

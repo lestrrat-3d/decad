@@ -51,12 +51,27 @@ func OwnPlaneUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, 
 	return out, ok && err == nil, err
 }
 
+// PlacedTool states b, placed differently from a as a tool moved by Transform is, in a's frame and placement, whatever
+// axes the two share: the routes that want one placement then read it (agent-docs/prism-boolean-design.md §3.1 "Tool on
+// its own plane"). It misses where the two are placed alike, and wherever ownPlaneTool cannot state b exactly.
+func PlacedTool(ctx context.Context, a, b topo.Payload, cut bool) (prismrecord.Payload, bool, error) {
+	if a == nil || b == nil || a.Transform() == b.Transform() {
+		return prismrecord.Payload{}, false, nil
+	}
+	return statedTool(ctx, a, b, cut, true)
+}
+
 // ownPlaneTool states b in a's frame. It misses unless b is an undisplaced,
 // hole-free prism of whole analytic segments whose every center, corner and level
 // has an exact image there, and unless the routes before it could not read b. The two may be placed differently, as a tool
 // moved by Transform is. cut says that b is taken out of a, and a tool that reaches past both ends of a then needs no exact
 // image of its own levels.
 func ownPlaneTool(ctx context.Context, a, b topo.Payload, cut bool) (prismrecord.Payload, bool, error) {
+	return statedTool(ctx, a, b, cut, false)
+}
+
+// statedTool is ownPlaneTool, and with shared it also states a tool that shares the target's axes.
+func statedTool(ctx context.Context, a, b topo.Payload, cut, shared bool) (prismrecord.Payload, bool, error) {
 	tool, ok := b.(prismrecord.Payload)
 	if !ok || tool.SurfaceResult || prismrecord.HasInset(tool) || tool.SectionDelta != 0 ||
 		len(tool.Profile.Holes) != 0 {
@@ -93,7 +108,7 @@ func ownPlaneTool(ctx context.Context, a, b topo.Payload, cut bool) (prismrecord
 		}
 	}
 	into := prismplacement.Operand{Frame: frame, Xform: a.Transform()}
-	if prismplacement.SharedAxisOf(into, tool.PlacementOperand()).OK {
+	if !shared && prismplacement.SharedAxisOf(into, tool.PlacementOperand()).OK {
 		// The routes before this one read a tool that shares the target's axes.
 		return prismrecord.Payload{}, false, nil
 	}

@@ -4174,3 +4174,5 @@
 15	0.90	TestBoredPipeHasNoWallUnderOneMillimetre
 10	5.00	TestVerifyCoaxialPairs
 10	5.00	TestVerifyParallelPairs
+4	0.10	TestToolsMovedByTransformStayExactOnACylinder
+5	0.10	TestToolsMovedNearlyTangentKeepTheMesh
