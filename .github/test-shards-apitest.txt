@@ -530,6 +530,7 @@
 2	4.00	TestTurnedPartsOnAFlatFaceAreExact
 3	22.00	TestLoftMirrorCylinderBoreChamfersExteriorCaps
 3	19.00	TestSweepTwistStraightStationsNegativeAndLimits
+3	19.00	TestBallCavityAnswersItsSurveys
 3	14.00	TestSweepMitredClusteredBranchUnionChain
 3	0.01	TestArrangeLayersRefusals
 3	0.01	TestAsymmetricChamferReferenceRefused
@@ -776,6 +777,7 @@
 3	0.02	TestWallReadingBoundEnclosesCurvedWeb
 3	0.01	TestWithChordToleranceRefusesBadTolerances
 4	10.00	TestFacetedRetainedBlendSlantedEndBound
+4	8.30	TestKeptBoxJoinedThenShelled
 4	3.00	TestMovedBallTakesBlends
 4	0.03	FuzzBoolean
 4	0.01	TestArrangePlacesBodiesInShelves
@@ -1532,7 +1534,6 @@
 6	1.00	TestLyingPairsKeepOnePart
 6	0.50	TestLyingPairsLeaveUnprovenPairs
 6	0.50	TestTouchingPairsAreApart
-4	0.30	TestKeptBoxJoinedThenShelled
 7	0.01	TestArcAroundInputAndOwnership
 7	0.01	TestArrangeStacksWhatTheBedCannotHoldInLayers
 7	4.20	TestBallMeetsPlateHoleAtItsRim
@@ -2544,6 +2545,8 @@
 10	0.10	TestWallSolidBallReadsDiameter
 10	0.01	TestWallWedgePrismNoWall
 10	3.00	TestMirroredCopyKeepsEveryRecordsReadings
+11	6.40	TestEmptyIntersectIsProven
+11	6.00	TestEmptyCutIsProven
 11	0.02	TestArcFragmentSplitHemispheresAreTight
 11	0.02	TestAsymmetricChamferFeet
 11	0.01	TestBlindLevelRangeIntersectExactEnds
@@ -2793,7 +2796,6 @@
 14	12.00	TestPatternUnionFlanksCrossTheBaseThenFilletBoreChamfer
 14	0.25	TestClosestPointBelowTheHeldMeshBoundReadsTheHeldMesh
 14	1.00	TestBallInsideABoxLeavesACavity
-13	1.50	TestBallCavityAnswersItsSurveys
 14	0.50	TestCavityBesideAnOpenHole
 12	0.01	TestArcSegExactQuarterDisk
 12	0.03	TestAsymmetricChamferOnBrepLoopSideOverrun
@@ -3986,6 +3988,7 @@
 4	31.80	TestBoresThatLeaveThePipe
 7	0.60	TestThinOverlapIsNeverSound
 7	0.10	TestTouchStaysSoundWhenMoved
+11	0.40	TestEmptyIntersectOfARoundedBox
 12	0.10	TestBoreFarFromItsOwnFrame
 12	6.60	TestBoreOutsideTheClassKeepsItsRoute
 4	3.00	TestBoreThroughShaftIsExact

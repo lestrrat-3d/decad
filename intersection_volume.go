@@ -2,8 +2,11 @@ package decad
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 
+	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/spherelens"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -21,7 +24,8 @@ import (
 // For every other pair the answer is Intersect's, bit for bit: the Measurement equals the Volume of the body
 // Intersect returns for the same operands in the same document state, and every error is the error Intersect
 // returns, tagged OperationIntersect with the same diagnostics. An empty intersection is the *BooleanError with Code BooleanEmpty, carrying the gap
-// shift Intersect reports, if one applied. The one difference is the container rule: a and b may sit in different
+// shift Intersect reports, if one applied. Where Intersect refuses because its facets leave nothing and the bodies are
+// not proven to share nothing, the answer is a volume of 0 whose bound is the most they can share. The other difference is the container rule: a and b may sit in different
 // containers (agent-docs/container-design.md §3).
 //
 // A nil ctx, a nil body and a == b are ErrDegenerate; a body of another document is ErrForeignBody; a retired
@@ -73,6 +77,10 @@ func (d *Document) intersectionVolume(ctx context.Context, a, b *Body) (Measurem
 		}
 	}
 	build, err := buildBoolean(ctx, d, meshbool.OpIntersect, a, b, booleanConfig{})
+	if be, ok := errors.AsType[*BooleanError](err); ok && be.most != nil && !math.IsInf(*be.most, 1) {
+		// Intersect refuses, because it has no body to give. The volume has a place for the bound.
+		return measurement.CubicMillimeters(0, *be.most), nil
+	}
 	if err != nil {
 		return Measurement{}, err
 	}

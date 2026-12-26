@@ -58,6 +58,9 @@ type Hooks struct {
 	Verified verifiedmesh.Mesher
 	// AsBooleanError maps an evaluator error to the public typed BooleanError.
 	AsBooleanError func(meshbool.OperationKind, error) error
+	// ConfirmEmpty, unless it is nil, replaces an empty result of the mesh pipeline by a refusal where the solids are not
+	// proven to give one (verifyrun.ConfirmEmpty).
+	ConfirmEmpty func(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, err error) error
 	// DirectShellUnion is the LoftFaces direct-shell Union route.
 	DirectShellUnion func(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error)
 	// LowerSupport certifies a faceted Union result's lower support plane.
@@ -610,6 +613,10 @@ func Body(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *to
 // and no shared replay meter.
 func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks, scale float64) (*topo.Body, error) {
+	if confirm, asError := hooks.ConfirmEmpty, hooks.AsBooleanError; confirm != nil {
+		hooks.ConfirmEmpty = nil
+		hooks.AsBooleanError = func(op meshbool.OperationKind, err error) error { return asError(op, confirm(ctx, op, a, b, err)) }
+	}
 	if n, ok, err := Analytic(ctx, op, env, a, b, hooks); err != nil {
 		return nil, err
 	} else if ok {

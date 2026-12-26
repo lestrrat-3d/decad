@@ -49,6 +49,9 @@ const (
 	// the same public error as BooleanExpectedStaging; it exists so Verify can say
 	// which of the two happened.
 	BooleanExpectedVolumeProof
+	// BooleanExpectedUnprovenEmpty is an empty result that nothing proves: the facets left nothing, and the solids may
+	// share, or leave, up to BooleanExpectedError.Missed. The public Booleans report it as BooleanUnsupportedContact.
+	BooleanExpectedUnprovenEmpty
 )
 
 // BooleanExpectedError identifies an ordinary geometric non-result for the
@@ -60,6 +63,9 @@ type BooleanExpectedError struct {
 	Operand      int
 	Err          error
 	AppliedShift *AppliedShift
+	// Missed is set on an empty result that facets gave: no more volume of the true result than this, in cubic
+	// millimetres, can lie off them. An exact route leaves it nil.
+	Missed *float64
 }
 
 // AppliedShift describes a shift accepted by a retry whose final result is
@@ -85,6 +91,19 @@ func ExpectedBooleanAfterShift(err error, displacementBound, allowedReach float6
 	}
 	expected.AppliedShift = &AppliedShift{DisplacementBound: displacementBound, AllowedReach: allowedReach}
 	return expected
+}
+
+// EmptyByFacets marks the empty result err as one that facets gave, which miss at most missed of the true result.
+func EmptyByFacets(err error, missed float64) error {
+	if expected, ok := errors.AsType[*BooleanExpectedError](err); ok && expected.Kind == BooleanExpectedEmpty {
+		expected.Missed = &missed
+	}
+	return err
+}
+
+// UnprovenEmpty is the refusal err of an empty result that nothing proves. The true result holds at most most.
+func UnprovenEmpty(err error, most float64) error {
+	return &BooleanExpectedError{Kind: BooleanExpectedUnprovenEmpty, Operand: -1, Err: err, Missed: &most}
 }
 
 // ExpectedBooleanForOperand retains which operand hit a pre-contact staging

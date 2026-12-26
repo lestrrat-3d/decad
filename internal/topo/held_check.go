@@ -244,6 +244,11 @@ func WithAssumedChecks(ctx context.Context) context.Context {
 	return context.WithValue(ctx, assumedChecksKey{}, new(AssumedChecks))
 }
 
+// WithoutAssumedChecks returns ctx for a question whose answer must hold by itself, asked inside a modeling operation.
+func WithoutAssumedChecks(ctx context.Context) context.Context {
+	return context.WithValue(ctx, assumedChecksKey{}, nil)
+}
+
 // WithTrialChecks returns a context whose checks are recorded apart from ctx's
 // own until the returned function hands them over. A modeling operation uses it
 // to try a construction it may drop, so that its result inherits no check of a

@@ -733,6 +733,9 @@ func axisBoxPrism(b *topo.Body) bool {
 	return box.RectangularProfile(pp.Profile)
 }
 
+// AxisBox reports whether b is a rectangular solid whose exact Bounds are the solid itself.
+func AxisBox(b *topo.Body) bool { return axisBoxPrism(b) }
+
 // AxisBoxes gives the closed-form gap of two certified rectangular solids. A
 // positive box gap also excludes nesting. Contact and near-contact keep the
 // general kernel's existing certificate and tolerance decisions.
