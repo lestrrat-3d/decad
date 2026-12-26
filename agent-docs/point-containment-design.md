@@ -1045,3 +1045,53 @@ wide for an exact point. The branch of the angle runs from −3/8 to 5/8, so a r
 hands, both senses of the axis, from 0.4 to 3.3 turns, in a tilted plane and on a placed copy, 1e-9 of a turn either side of
 both ends, and on the axis. The expected answers come from the screw formula. `turnOf` is compared with
 `proofbound.Atan2Interval` over all directions and beside each table step.
+
+## 13. Blended face edges
+
+A `Fillet` or `Chamfer` along edges of a planar face, whose walls leave the face square to it, takes a wedge from the body or
+fills a concave corner with one. The result denotes the receiver less, or joined with, those wedges
+(`internal/pointquery/blend_location.go`). The receiver is read by its own record, and each wedge by one plane distance.
+
+**The record.** A capblend payload states its prism and its chamfered loops, so it is read as it is. Every other result is a
+BRep, whose blended faces do not name the receiver. The blend keeps the receiver's record and the wedges on it
+(`breprecord.BlendSource`, `PointQueryBlend`), where it did nothing else (`internal/brepmodify/cap_wedge.go`):
+
+- On a prism, every selected edge lies on a cap. The edges may be whole loops or some of a loop's segments.
+- On any other exact record, the selection is complete loops that share no edge.
+- The setbacks are exact, the two of a chamfer are the caller's one distance, and the receiver's record has no section
+  displacement, inset rim or carrier charge.
+
+A rebuild and a placement drop it. A moved result is read through its source (§8.2).
+
+**Admission.** The receiver's record is one this document reads. The face's level is exact, its region reads by §7.3, and
+the blended loop closes at every junction. A part of a loop holds straight edges alone, and just one of the two points
+beside the middle of each lies in the face, which tells the side of the material.
+
+**The wedge.** Let `s` be the setback along the wall, `c` the one along the face, and `t` the height left from the point to
+the end of the band on the wall, from 0 to `s`. Every level curve of the band is an exact offset of the blended edges
+(`agent-docs/modify-design.md` Part L), at the distance
+
+- `a(t) = c·t/s` for a chamfer, and
+- `a(t) = r − √(r² − t²)` for a radius `r = s = c`.
+
+A point is in the wedge when its foot is in the face's region and its distance `d` in the plane from the blended edges is
+less than `a(t)`. It is on the band when `d = a(t)`. `RequireBandReach` and the closure of the built body keep the band clear
+of every other edge of the face. A point in the face's plane, or in a wall under a blended edge, counts as in the wedge
+where the wedge meets it: on the other side of that face the receiver has no material, and where the wedge fills a corner
+it has nothing else. §8.3's algebra then gives the answer.
+
+**Some edges of a loop.** A point is in the wedge when its foot lies between the ends of a blended edge, on the material side,
+nearer than `a(t)`. It is outside when it is farther than `a(t)` from the line of every blended edge. A point beyond the end
+of an edge and near its line goes to §2, because the neighbour's wall shapes the band there.
+
+**Signs.** The rounded test compares `d²` with `a(t)²` in intervals, with §6.1's distances. The exact test needs no root for a
+straight edge: `d < a(t)` is `d² < (c·t/s)²`, or `d < r` with `4·r²·d² < (d² + t²)²`. For a circle or an arc of rational
+radius `R`, `d = |√w − R|`, and each comparison is the sign of `a + b·√w` (§10.3). An arc of any other radius has rounded
+signs only.
+
+**Verification.** Unit fixtures blend a disc, a bored plate, an L, an oblique four-sided face and a face with an arc, by a
+chamfer, a steep chamfer and a round, whole and along one edge, in a turned placement. 3000 points each, most of them
+1e-7 mm off the band, agree with the formula, and so do the exact tests alone. Points on the faces, the wall and the band
+of an unmoved plate answer on the boundary, one with a 3-4-5 round. A filled corner between a plate and a boss answers in,
+on and beyond the fillet. Through the public API, a cylinder with rounded and chamfered rims, a box with one and with two
+rounded edges and a boss with a rounded root answer 1e-6 mm either side of every face, after a turn and after a later `Cut`.

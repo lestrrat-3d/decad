@@ -4409,7 +4409,8 @@ type brepPayload struct {
 ```
 
 The code's types are `breprecord.Face` and `breprecord.Payload` (`internal/breprecord/payload.go`), with exported
-field names. They add `Blend` (route E's fillet or chamfer face), `Stack`, `PointQueryCut`, `SlabCut`,
+field names. They add `Blend` (route E's fillet or chamfer face), `Stack`, `PointQueryCut`,
+`PointQueryBlend`, `SlabCut`,
 `CarrierCharge` and `LoopBands`, which other documents own.
 
 A prism is a `brepPayload` with two planar faces and one swept face per

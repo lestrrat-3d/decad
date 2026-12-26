@@ -50,7 +50,8 @@ func (l PointLocation) String() string {
 // (agent-docs/point-containment-design.md §7), stacked prism, stack BRep or
 // line-only A7 crossing blind Cut (§9), and a full solid Revolve (§10) are
 // classified against their own records in exact arithmetic where their
-// boundaries are exact rational data. A Boolean result, also a moved one,
+// boundaries are exact rational data, and so is one with blended edges of its
+// planar faces (§13). A Boolean result, also a moved one,
 // combines its operands' exact answers through the operation history (§8). Every other
 // body and point reads the verified mesh. tol is the positive tessellation
 // chord tolerance. A body that holds a coarser mesh than tol asks for is read
@@ -177,7 +178,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	node := ownNode(b)
 	payload := node.ReadPayload()
 	switch payload.(type) {
-	case prismPayload, stackedPrismPayload, brepPayload, revolvePayload, facetedPayload, revolveinset.Payload,
+	case prismPayload, stackedPrismPayload, brepPayload, capBlendPayload, revolvePayload, facetedPayload, revolveinset.Payload,
 		revolveinset.Bored, pipejoin.Payload, apartrecord.Payload, sweeprecord.Payload, coilshell.Payload, boolchain.BooleanRecord:
 	default:
 		return pointquery.Undecided, false, nil

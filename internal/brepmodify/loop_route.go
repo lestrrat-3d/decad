@@ -81,7 +81,8 @@ func (s brepLoopSelection) edges() []*topo.Edge {
 // Other selections take L or its SL1 refusal; where that refusal names
 // complete loops of a symmetric Fillet that cannot be partitioned, the loop
 // network pre-pass runs first (networkPrePass).
-func brepLoopRoute(ctx context.Context, env topo.Env, bp breprecord.Payload, call Request) (*topo.Body, error) {
+// from is the receiver's own record, which bp states as faces.
+func brepLoopRoute(ctx context.Context, env topo.Env, from topo.Payload, bp breprecord.Payload, call Request) (*topo.Body, error) {
 	if bp.Walks == nil {
 		bp.Walks = &breprecord.WalkReads{}
 	}
@@ -92,6 +93,16 @@ func brepLoopRoute(ctx context.Context, env topo.Env, bp breprecord.Payload, cal
 	if err := r.matchEdges(); err != nil {
 		return nil, err
 	}
+	body, err := r.route(ctx, env)
+	if err != nil {
+		return nil, err
+	}
+	return body, r.keepWedges(ctx, from, body)
+}
+
+// route is brepLoopRoute over the matched edges.
+func (r *brepLoopRead) route(ctx context.Context, env topo.Env) (*topo.Body, error) {
+	bp, call := r.state.Payload, r.call
 	if r.fullSelection().singleStraightEdges() {
 		body, err := BlendEdges(ctx, env, bp, call)
 		var mismatch *breprecord.MaterialWedgeMismatchError
@@ -530,7 +541,7 @@ func PrismFaceViewBlend(ctx context.Context, env topo.Env, pp prismrecord.Payloa
 	if call.Asym != nil {
 		call.Asym.RecordRoles = sourceRoles
 	}
-	return brepLoopRoute(ctx, env, bp, call)
+	return brepLoopRoute(ctx, env, pp, bp, call)
 }
 
 // DisplacedLoopBlend is PrismFaceViewBlend for a prism recorded within a proven

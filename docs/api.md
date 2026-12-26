@@ -687,9 +687,11 @@ whole arcs, its axis is resolved exactly, and its sweep is `FullRevolution`
 or a whole turn in degrees; points on the axis are included. A partial solid
 `Revolve` whose section keeps clear of the axis, a solid `Sweep` along lines
 and arcs and a `Coil` with one of these sections answer without a mesh for a
-point off their boundary. Such a body
+point off their boundary. A `Fillet` or an equal `Chamfer` along edges of such a body's end faces answers from the
+record too: whole loops, or some straight edges of an extrude's end, except beside the ends of a blended edge whose
+neighbour is not blended. Such a body
 answers `PointOnBoundary` for a point exactly on its boundary and
-`PointInside` or `PointOutside` for a point off it. An extrude whose computed level lacks an exact denotation, a chamfered end,
+`PointInside` or `PointOutside` for a point off it. An extrude whose computed level lacks an exact denotation,
 a pocket crossing a through hole, a revolve stated as a whole turn in radians, every
 other body except the Boolean results described next, and a point on an
 arc's chord or on two loops at once are classified through the verified mesh

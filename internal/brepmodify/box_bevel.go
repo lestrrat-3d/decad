@@ -43,7 +43,7 @@ func boxBevel(ctx context.Context, env topo.Env, b *topo.Body, call Request) (*t
 	if len(rest) > 0 {
 		inner := call
 		inner.Edges = r.selection(rest).edges()
-		body, err := brepLoopRoute(ctx, env, bevelled, inner)
+		body, err := brepLoopRoute(ctx, env, bevelled, bevelled, inner)
 		return body, true, err
 	}
 	bevelled.AssignRoles()

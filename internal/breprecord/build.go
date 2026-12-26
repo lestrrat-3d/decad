@@ -26,9 +26,9 @@ import (
 // the record's faces, bound their other side (band.go). Every node comes from
 // env.Alloc, and the body links env.Doc under producer env.Ref.
 func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
-	// Point-query Cut sources describe only the A7 body first built from them.
+	// Point-query sources describe only the A7 or blended body first built from them.
 	// Rebuilds must not carry them across edits or placement changes.
-	bp.PointQueryCut = nil
+	bp.PointQueryCut, bp.PointQueryBlend = nil, nil
 	if bp.Reads == nil {
 		bp.Reads = &LoopReads{}
 	}

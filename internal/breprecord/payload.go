@@ -417,6 +417,9 @@ type Payload struct {
 	// PointQueryCut keeps the exact source prisms of a line-only crossing blind
 	// cut for point queries. Generic rebuilds drop it.
 	PointQueryCut *CutOperands
+	// PointQueryBlend keeps the receiver of a Fillet or Chamfer and the wedges it
+	// took or filled, for point queries. Generic rebuilds drop it.
+	PointQueryBlend *BlendSource
 	// SlabCut marks a record a blind Cut built through stackedunion's BRep build
 	// (general-boolean §3 A7, A9). Like Stack, it admits the record to the
 	// faceted-view fillet that runs after the receiver routes refuse
@@ -512,7 +515,7 @@ func (bp Payload) Transform() r3.Transform { return bp.Xform }
 // unchanged.
 func (bp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	bp.Xform = composed
-	bp.PointQueryCut = nil
+	bp.PointQueryCut, bp.PointQueryBlend = nil, nil
 	up := bp.Upstream
 	body, err := Build(ctx, env, bp)
 	if err != nil || len(up) == 0 {
