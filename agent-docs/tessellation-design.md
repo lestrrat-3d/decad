@@ -136,7 +136,7 @@ and a cached mesh remains read-only through the public API. `Transform`
 and `Copy` construct new bodies with independent cache state. They never inherit
 the source body's entry, because its mesh names the source's faces.
 
-**A moved revolve or sweep takes the parts of its source's mesh.** The mesher computes each
+**A moved revolve, sweep or extrude takes the parts of its source's mesh.** The mesher computes each
 vertex unplaced and carries it through the placement last. The first mesh leaves its
 unplaced vertices, its triangles and one role per run of triangles (`Mesh.Kept`,
 `internal/revolvetess/kept.go`, `internal/compositemesh/kept.go`), and a placement passes them on (`Body.KeptMesh`).
@@ -168,8 +168,13 @@ vertices and the room of its own facet checks, and the joined mesh adds the room
 checks between spans. All of them must hold the move. Every figure is the source's plus
 what a move of each vertex by `shift` adds, so it needs no span's formula.
 
-Where one of these does not hold, the body is meshed anew. A mesh with refined counts or
-a free-form section leaves no parts.
+Where one of these does not hold, the body is meshed anew. A revolve or sweep mesh with
+refined counts or a free-form section leaves no parts.
+
+An extrude keeps the parts that read its section alone: the chorded loops, their proven
+clearance and the triangles of the caps (`internal/prismtess/kept.go`). They serve the
+same section and levels at the same chord. The vertices, the mesh check and every figure
+are computed anew, so they are those of a fresh mesh, and a figure of zero stays zero.
 
 `Verify` also holds a cache of its own for the length of one call. It meshes
 each body once, at one chord, for every pair that reaches the read-only mesh
