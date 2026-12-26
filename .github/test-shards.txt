@@ -739,6 +739,7 @@
 6	5.50	TestCrossingLugsGroovedHub
 12	2.30	TestRefusedBoreFailsSafely
 2	51.40	TestBoredShaftMeshIsBuiltFromItsFaces
+15	0.30	TestExactBarsRefuseInertiaWithoutAMesh
 4	4.20	TestBoredShaftMeshFallsBack
 7	0.40	TestUnbuiltCrossingBarsRead
 12	0.20	TestPiecesOfCopiedBarsDiffer
