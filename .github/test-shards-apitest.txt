@@ -43,6 +43,12 @@
 0	12.80	TestThreadEndCornersLieOnTheHelix
 0	56.40	TestThreadsMeshFinely
 1	69.60	TestFacetedRetainedBlendSphereCornerKMemberRadiusPointThree
+1	0.02	TestMassPropertiesBallOnEitherAxis
+1	0.10	TestMassPropertiesConcurrentCallsAgree
+1	0.20	TestMassPropertiesKeepTheirAnswer
+1	0.10	TestMassPropertiesKeptAnswerStaysWithItsBody
+1	0.30	TestMassPropertiesOfTurnedPartsAreExact
+1	0.05	TestMassPropertiesWaitForVerifyEachTime
 1	0.30	TestTessellateThinCup
 1	1.00	TestTessellateThinRingFeatures
 1	10.50	TestTurnedToolsThroughEveryBoxFace
@@ -1088,12 +1094,6 @@
 4	0.10	TestFlushRecessUnionStatesATightBox
 4	1.00	TestPartTurnWithAHoleIsExact
 4	1.00	TestTurnOffTheQuartersKeepsItsMesh
-5	0.02	TestMassPropertiesBallOnEitherAxis
-5	0.10	TestMassPropertiesConcurrentCallsAgree
-5	0.20	TestMassPropertiesKeepTheirAnswer
-5	0.10	TestMassPropertiesKeptAnswerStaysWithItsBody
-5	0.30	TestMassPropertiesOfTurnedPartsAreExact
-5	0.05	TestMassPropertiesWaitForVerifyEachTime
 5	0.60	TestTessellateThinBentPipe
 5	31.00	TestVerifyJointBoxThreeJointFlatMinimum
 5	30.00	TestSweepAxialCutMissesTakeTheMeshPath
