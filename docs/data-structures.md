@@ -459,7 +459,9 @@ an exact `Union`, `Cut` or `Intersect` result also lists the roles of the operan
 `decad.CapEnd(boss)` on the top of a boss joined to a plate. A flat face that several operands' faces merged into, such
 as the floor of two flush boxes, lists the roles of each one that provably shares area with it. A face of a faceted (mesh) result lists the roles of the operand face
 it was cut from; where two operands' faces are adjacent and exactly coplanar, the one merged face lists the roles of
-both. Selectors such as `decad.FaceCreatedBy` match on any of these roles.
+both. Moving such a result with `Transform` keeps these roles and adds the ones the body had itself, so
+`decad.CapEnd(u)` still finds the top of `u` after a move. `Copy` keeps only the inherited roles of an exact result.
+Selectors such as `decad.FaceCreatedBy` match on any of these roles.
 
 ## Surfaces and curves
 

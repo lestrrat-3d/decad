@@ -1748,7 +1748,12 @@ source's, reproduced from the same record:
   Boolean result's prism, stacked or brep payload also carries the operand
   roles its faces inherited (prism-boolean §11), keyed by each face's own role
   name, and the copy re-attaches them verbatim, as a faceted copy keeps its
-  upstream origins;
+  upstream origins. A `Transform` of a body that inherited such a role also hands on
+  the roles the body minted itself (`boolupstream.AttachMoved`), over any number of
+  moves: every name that found a face before the move finds it after, as on a faceted body.
+  A `Copy` hands on the inherited roles alone: its source stays live, and every
+  instance of a pattern would answer to `CapEnd(source)`. A moved body that
+  inherited nothing, such as a moved `Extrude` result, holds only its own roles;
 - the `body` role — `Body.Origin()` — uses the copy's own private producer
   identity in every case.
 

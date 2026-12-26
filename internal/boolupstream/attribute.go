@@ -86,7 +86,7 @@ func AttachBlended(ctx context.Context, result, source *topo.Body) error {
 	if !carries(result.Payload) {
 		return nil
 	}
-	if !slices.ContainsFunc(facesOf(source), func(f *topo.Face) bool { return len(f.Upstream) != 0 }) {
+	if !Named(source) {
 		return nil
 	}
 	table, err := attributeAll(ctx, result, []operand{readOperand(source, false)}, madeByBlend(result, source))

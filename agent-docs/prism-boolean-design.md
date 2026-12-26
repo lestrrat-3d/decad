@@ -1564,7 +1564,8 @@ all inherit the same roles, or none of them does. It rides in the payload
 (`Upstream` on the prism, stacked, brep and rim chamfer records). Build stores the payload
 without it, and only `Placed` re-attaches it, so a `Transform` or `Copy` keeps
 the inherited roles while a modify op that derives a new record from the
-payload carries none. `Fillet` and `Chamfer` are the exception, the root fillet
+payload carries none. `Transform` then adds the roles the moved body minted
+itself to a table that was not empty (`boolupstream.AttachMoved`); `Copy` does not. `Fillet` and `Chamfer` are the exception, the root fillet
 of a `Boss` included: where a face of the body before them inherited a name, the
 pass runs again with that body as the only operand (`boolupstream.AttachBlended`).
 A face the Fillet or Chamfer made itself inherits nothing, also where it lies on
