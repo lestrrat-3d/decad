@@ -235,6 +235,11 @@ type loopRing struct {
 // straight chord). A lone segment must be a circle. ok is false for any
 // segment the route does not read.
 func readRing(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord) (loopRing, bool, error) {
+	return readRingWith(budget, loop, nil)
+}
+
+// readRingWith is readRing that, with cut, also reads a cut circle, its ends read to within cut.off.
+func readRingWith(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord, cut *circleEnds) (loopRing, bool, error) {
 	segments := make([]sectionrecord.CurveSegment, len(loop.Segments))
 	for i, segment := range loop.Segments {
 		if err := budget.Step(); err != nil {
@@ -271,6 +276,20 @@ func readRing(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord) (loo
 			starts[i], ends[i] = planePointOf(*start).kept(), planePointOf(*end).kept()
 		case sectionrecord.ArcSeg:
 			arc, ok := exactArc(s)
+			if !ok {
+				return loopRing{}, false, nil
+			}
+			starts[i], ends[i] = arc.start, arc.end
+			if arc.sign < 0 {
+				starts[i], ends[i] = arc.end, arc.start
+			}
+			arcOf[i] = len(arcs)
+			arcs = append(arcs, arc)
+		case sectionrecord.CircleSeg:
+			if cut == nil {
+				return loopRing{}, false, nil
+			}
+			arc, ok := cut.arc(s)
 			if !ok {
 				return loopRing{}, false, nil
 			}

@@ -83,6 +83,9 @@ func keptReading(ctx context.Context, budget *proofbound.WorkBudget, n *topo.Bod
 func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo.Payload) (reading, error) {
 	switch pp := payload.(type) {
 	case prismrecord.Payload:
+		if pp.SectionDelta != 0 {
+			return readDisplacedPrism(budget, pp)
+		}
 		return readPrism(budget, pp)
 	case slantprism.Payload:
 		return readSlant(budget, pp)

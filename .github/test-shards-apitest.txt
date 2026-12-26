@@ -173,6 +173,7 @@
 1	1.50	TestPlacementCommandsReturnMidBuildCancellationByIdentity
 1	0.01	TestPlanarManifoldWithholdsCornerThroughTwoFaces
 1	0.01	TestPointLocationExactStackedBoss
+3	1.00	TestPointLocationFullFlat
 1	4.60	TestPointLoftParallelSheetEightSlices
 1	0.10	TestPrismCutCleanNestingBoreThroughHub
 1	0.01	TestPrismCutCleanNestingKeepsAToolVertexTheFormulaMisses
