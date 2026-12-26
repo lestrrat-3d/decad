@@ -62,7 +62,7 @@ func selectImpliedOneFace(ctx context.Context, body *Body, sel FaceSelector, wha
 	if err := readOperands(ctx, &body); err != nil {
 		return nil, err
 	}
-	faces, err := q.SelectFaces(body.operand())
+	faces, err := selectFaces(q, body)
 	if err != nil {
 		// The selector's own explicit assertion failed: SelectFaces already
 		// returned its SelectionError, and the caller gets it unchanged.

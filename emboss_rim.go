@@ -37,7 +37,7 @@ func embossRimEdges(body *Body, plane Plane, outward r3.Vec, height float64, mod
 		level = height
 	}
 	var edges []*Edge
-	for _, f := range body.operand().Faces() {
+	for _, f := range body.whole().Faces() {
 		p, ok := f.Surface().(Plane)
 		if !ok {
 			continue

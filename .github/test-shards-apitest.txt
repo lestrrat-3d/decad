@@ -1273,6 +1273,7 @@
 5	0.14	TestCapNamesOnlyTheFaceItShares
 5	0.10	TestBlendsNameOnlyTheRestOfAFace
 5	3.50	TestTurnedPartsBesideOneAnother
+5	6.00	TestBlendOfARimAsSeen
 6	0.10	FuzzReadSTEP
 6	0.01	TestAnalyticChordsAreCharged
 6	0.01	TestArrangeRefusesBadBodyLists
@@ -1515,6 +1516,7 @@
 6	0.01	TestWallConcentricRingCarriesRadiusDifferenceBound
 6	0.01	TestWallSectorTooTightForItsFlats
 6	0.02	TestWeldedBoxCoversABoundedOperand
+6	1.00	TestCutKeepsTheNamesOfBevels
 7	0.01	TestArcAroundInputAndOwnership
 7	0.01	TestArrangeStacksWhatTheBedCannotHoldInLayers
 7	4.20	TestBallMeetsPlateHoleAtItsRim
@@ -3886,6 +3888,7 @@
 12	0.10	TestStraightSweepNamesOneOfTwoWalls
 12	0.05	TestFilletKeepsUpstreamRoles
 12	0.02	TestPocketNamesDoNotReachTheBottom
+12	1.50	TestBlendOfAHoleBesideABall
 0	7.54	TestAnEdgeWithoutAReadingStatesABoundBelowThePair
 15	0.43	TestUnionManyBossesOnAPlate
 15	0.44	TestUnionFewBossesKeepsThePairs

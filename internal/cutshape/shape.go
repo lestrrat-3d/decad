@@ -2,6 +2,7 @@ package cutshape
 
 import (
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -22,6 +23,36 @@ func Pair(from, to *topo.Body) (faces map[*topo.Face]*topo.Face, ok bool) {
 		faces[f] = t
 	}
 	return faces, len(fs) == len(ts)
+}
+
+// FaceMates maps each face of one shape of a body to the one face of the other with its origins. A face has no entry where
+// another face of its shape, or several of the other one, have them too.
+func FaceMates(from, to *topo.Body) map[*topo.Face]*topo.Face {
+	if faces, ok := Pair(from, to); ok {
+		return faces
+	}
+	fs := topobuild.Faces(from)
+	mine, theirs := topobuild.NewFacesByOrigins(fs), topobuild.NewFacesByOrigins(topobuild.Faces(to))
+	faces := make(map[*topo.Face]*topo.Face, len(fs))
+	for _, f := range fs {
+		if mine.Take(f.Origins) != f {
+			continue
+		}
+		if t := theirs.Take(f.Origins); t != nil {
+			faces[f] = t
+		}
+	}
+	return faces
+}
+
+// AllowFaces is EdgeMates.Allow for faces and the mates that FaceMates gives them.
+func AllowFaces(mates map[*topo.Face]*topo.Face, picked, found []*topo.Face) bool {
+	for f, mate := range mates {
+		if mate != nil && slices.Contains(found, mate) != slices.Contains(picked, f) {
+			return false
+		}
+	}
+	return true
 }
 
 // ImageRoom is how far the corners of a mesh may still move after a placement or a scaling, where they could move by

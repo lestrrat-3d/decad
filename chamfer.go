@@ -307,7 +307,7 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 // chamferShape bevels the edges of the shape b that q selects. Only the wedge route commits its result, and it is left out
 // for a recipe, which commits nothing.
 func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector, q *EdgeQuery, dmm, dDelta float64, o chamferSettings, recipe bool) (blended, error) {
-	edges, err := q.SelectEdges(b.operand())
+	edges, err := selectBlendEdges(q, b, recipe)
 	if err != nil {
 		return blended{}, err
 	}
@@ -356,7 +356,7 @@ func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector,
 	var asym *brepmodify.Asymmetric
 	var refs map[*topo.Edge]*topo.Face
 	if o.asym != nil {
-		if refs, err = resolveAsymmetricReference(b, o.asym, edges); err != nil {
+		if refs, err = resolveAsymmetricReference(b, o.asym, edges, recipe); err != nil {
 			return blended{}, err
 		}
 		asym = &brepmodify.Asymmetric{Body: bodyNode(b), Refs: refs, D: dmm, Other: o.asym.OtherMM,

@@ -196,7 +196,7 @@ func draft(ctx context.Context, b *Body, sel FaceSelector, neutral NeutralPlane,
 		// A straight prism read from a mesh, drafted on all its walls, is a tapered extrude of its section
 		// (agent-docs/orthogonal-design.md B21).
 		if errors.Is(err, ErrUnsupported) && !isFrame {
-			if selected, serr := sel.SelectFaces(b.operand()); serr == nil {
+			if selected, serr := selectFaces(sel, b); serr == nil {
 				if out, handled, derr := draftMeshPrism(ctx, d, b, neutralFace, selected, angle); derr != nil {
 					return nil, derr
 				} else if handled {
@@ -217,7 +217,7 @@ func draft(ctx context.Context, b *Body, sel FaceSelector, neutral NeutralPlane,
 	if err != nil {
 		return nil, err
 	}
-	faces, err := sel.SelectFaces(b.operand())
+	faces, err := selectFaces(sel, b)
 	if err != nil {
 		return nil, err
 	}

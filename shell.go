@@ -347,7 +347,7 @@ func shell(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modi
 		return nil, err
 	}
 	if !o.NoOpenings {
-		removed, err := q.SelectFaces(b.operand())
+		removed, err := selectFaces(q, b)
 		if err != nil {
 			return nil, err
 		}

@@ -529,7 +529,7 @@ func (c *curvedHole) margin(in holeplan.Input) (float64, error) {
 // radial line through the hole's point, which MUST lie on the cylinder, and the site is
 // the plane tangent to the cylinder there.
 func resolveHoleSite(ctx context.Context, b *Body, spec holeSpec) (holeSite, error) {
-	faces, err := spec.face.SelectFaces(b)
+	faces, err := selectFacesOf(spec.face, b, b)
 	if err != nil {
 		return holeSite{}, err
 	}

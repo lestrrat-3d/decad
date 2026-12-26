@@ -474,6 +474,9 @@
 0	7.40	TestUnionChargedRootNeedsRealClearance
 10	15.55	TestAlignedPadCoverReadsTheSurfaceBound
 10	0.10	TestTurnedHolesKeepTheBooleanUnbuilt
+10	0.30	TestSelectionReachesTheOtherShape
+10	0.10	TestSelectionWithoutAProvenCounterpart
+10	0.20	TestOperationsSelectThroughOneEntry
 11	0.01	TestAxialLoftPrismUnionRefusesVaryingSource
 11	0.12	TestChamferCapRunShallowEnd
 11	0.70	TestChamferConvexCapTwoCalls

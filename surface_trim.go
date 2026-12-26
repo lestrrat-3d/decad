@@ -80,7 +80,7 @@ func extend(ctx context.Context, b *Body, edges *EdgeQuery, tool *Body) (*Body, 
 	if err := readOperands(ctx, &b, &tool); err != nil {
 		return nil, err
 	}
-	selected, err := edges.SelectEdges(b.operand())
+	selected, err := selectEdges(edges, b)
 	if err != nil {
 		return nil, err
 	}

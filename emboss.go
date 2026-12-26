@@ -314,7 +314,7 @@ type embossCylinder struct {
 // cylindrical face gives the plane of the sketch frame when that is tangent to the
 // cylinder.
 func resolveEmbossSite(ctx context.Context, b *Body, face FaceSelector, sketchFrame r3.Frame) (embossSite, error) {
-	if faces, err := face.SelectFaces(b.operand()); err == nil && len(faces) == 1 {
+	if faces, err := selectFaces(face, b); err == nil && len(faces) == 1 {
 		if cyl, ok := faces[0].Surface().(Cylinder); ok {
 			return cylinderEmbossSite(faces[0], cyl, sketchFrame)
 		}
