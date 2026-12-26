@@ -37,13 +37,16 @@ func SectionLoopClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 }
 
 // loopClearanceFailures returns the first failing pair, or with the shapes of the
-// loops every pair that neither its shapes nor its sagitta tubes prove apart.
+// loops every pair that neither its shapes nor its sagitta tubes prove apart. Then
+// a pair's floor holds the slack of both loops, which no finer chord reduces.
 func loopClearanceFailures(ctx context.Context, pts []SectionPoint, loopIdx [][]int, loopSag []float64,
 	shapes []LoopShape) ([]LoopClearanceFailure, error) {
-	floor, err := sectionClearanceFloor(ctx, pts)
+	section, err := sectionClearanceFloor(ctx, pts)
 	if err != nil {
 		return nil, err
 	}
+	// The floor bounds rounding only while squares of these sizes stay finite and normal.
+	inRange := section > 0x1p-440 && section < 0x1p440
 	var failures []LoopClearanceFailure
 	var bounds []sectionLoopBox
 	if len(loopIdx) > 2 {
@@ -57,6 +60,10 @@ func loopClearanceFailures(ctx context.Context, pts []SectionPoint, loopIdx [][]
 			if err := budget.Step(); err != nil {
 				return nil, err
 			}
+			floor := section
+			if shapes != nil {
+				floor = proofbound.AbsSumUpper(section, shapes[i].Slack, shapes[j].Slack)
+			}
 			chordGate := loopSag[i] + loopSag[j]
 			gate := chordGate + floor
 			// The extra floor covers rounding in the projected chord point
@@ -64,7 +71,7 @@ func loopClearanceFailures(ctx context.Context, pts []SectionPoint, loopIdx [][]
 			if bounds != nil && bounds[i].separated(bounds[j], gate+floor) {
 				continue
 			}
-			if shapes != nil {
+			if shapes != nil && inRange {
 				apart, err := shapesApart(ctx, pts, loopIdx[i], loopIdx[j], shapes[i], shapes[j], floor)
 				if err != nil {
 					return nil, err
@@ -73,16 +80,15 @@ func loopClearanceFailures(ctx context.Context, pts []SectionPoint, loopIdx [][]
 					continue
 				}
 			}
-			// The floor bounds rounding only while squares of these sizes stay finite and normal.
 			reach := math.Inf(1)
-			if floor > 0x1p-440 && floor < 0x1p440 {
+			if inRange {
 				reach = gate + floor
 			}
 			d, err := loopPolylineDistance(ctx, pts, loopIdx[i], loopIdx[j], reach)
 			if err != nil {
 				return nil, err
 			}
-			if d <= gate {
+			if !(d > gate) { // an unordered distance proves nothing
 				failures = append(failures, LoopClearanceFailure{LoopA: i, LoopB: j, Distance: d, Floor: floor, ChordGate: chordGate})
 				if shapes == nil {
 					return failures, nil
@@ -368,10 +374,19 @@ func sectionTurn(a, b, c SectionPoint) int {
 
 func sectionPointSegmentDistance(p, s0, s1 SectionPoint) float64 {
 	du, dv := s1.U-s0.U, s1.V-s0.V
+	pu, pv := p.U-s0.U, p.V-s0.V
+	if size := max(math.Abs(du), math.Abs(dv), math.Abs(pu), math.Abs(pv)); size < 0x1p-400 || size > 0x1p400 {
+		// A power of two keeps the ratio, and the squares stay finite and normal.
+		scale := 0x1p600
+		if size > 1 {
+			scale = 0x1p-600
+		}
+		du, dv, pu, pv = du*scale, dv*scale, pu*scale, pv*scale
+	}
 	l2 := du*du + dv*dv
 	t := 0.0
 	if l2 > 0 {
-		t = math.Min(1, math.Max(0, ((p.U-s0.U)*du+(p.V-s0.V)*dv)/l2))
+		t = math.Min(1, math.Max(0, (pu*du+pv*dv)/l2))
 	}
-	return math.Hypot(p.U-(s0.U+t*du), p.V-(s0.V+t*dv))
+	return math.Hypot(p.U-(s0.U+t*(s1.U-s0.U)), p.V-(s0.V+t*(s1.V-s0.V)))
 }

@@ -801,7 +801,7 @@ any one of these proves the pair apart:
 
 Each comparison adds the float floor and, for both loops, the largest store bound
 of their vertices and the section displacement. A pair these do not decide is
-held to the sagitta sum above.
+held to the sagitta sum above plus the same three terms. No retry reduces them.
 
 Failure triggers refinement. Exhausted refinement → `ErrUnsupported`.
 

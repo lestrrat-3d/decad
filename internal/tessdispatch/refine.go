@@ -50,12 +50,18 @@ func refineLoops(chord float64, build func(chord float64, limits tessellation.Lo
 		if !tooCoarse(err) {
 			return mesh, err
 		}
-		if refusal, _ := errors.AsType[*tessellation.ExpectedError](err); len(refusal.Limits) == 0 {
+		refusal, _ := errors.AsType[*tessellation.ExpectedError](err)
+		finer := len(refusal.Limits) == 0
+		if finer {
 			at /= 2
-		} else {
-			for loop, limit := range refusal.Limits {
-				limits[loop] = max(finest, limits.Chord(loop, limit))
-			}
+		}
+		for loop, limit := range refusal.Limits {
+			held := limits.Chord(loop, at)
+			limits[loop] = max(finest, min(held, limit))
+			finer = finer || limits[loop] < held
+		}
+		if !finer {
+			break // the same mesh again
 		}
 		mesh, err = build(at, limits)
 	}
