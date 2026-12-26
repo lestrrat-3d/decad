@@ -140,7 +140,7 @@ func Run(ctx context.Context, h Hooks, bodies []*topo.Body, cfg verifyConfig) (*
 		undecided = undecided || o.undecided
 	}
 
-	report.Status = aggregateStatus(report, undecided)
+	report.Status = AggregateStatus(report, undecided)
 	return publishReport(req, report.Bodies, report.Interferences, report.Clearances, report.Diagnostics,
 		skip.inOrder(bodies), report.Status), nil
 }
@@ -702,8 +702,8 @@ func shellsClearlyWound(ctx context.Context, mesher verifiedmesh.DraftMesher, b 
 	return len(shells) > 0
 }
 
-// aggregateStatus is the worst-wins precedence of verification §6.
-func aggregateStatus(r *Report, undecided bool) vocab.Status {
+// AggregateStatus is the worst-wins precedence of verification §6. undecided adds a question about a pair.
+func AggregateStatus(r *Report, undecided bool) vocab.Status {
 	for _, br := range r.Bodies {
 		if br.Status == vocab.Unsound {
 			return vocab.Unsound

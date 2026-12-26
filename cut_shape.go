@@ -34,6 +34,8 @@ type cutShape struct {
 	room float64
 	// finer reports that the mesh route of a later Boolean reads this shape, because it is finer than the record's mesh.
 	finer bool
+	// slanted says that the cut is sure to have a facet that squares to no axis, as a thread's flanks have.
+	slanted bool
 	// threads is what the own mesh was built from, or nil for an image. A further thread builds it anew with one more wall.
 	threads *threadpart.Request
 	// exact marks a body whose own shape is exact faces with no mesh of its own (bore_direct.go). A reader that needs
@@ -315,7 +317,7 @@ func (b *Body) ownImage(ctx context.Context, d *Document, area, far float64, pla
 	if !(room > 0) {
 		return nil, ctx.Err()
 	}
-	out.cut = &cutShape{values: ctx, room: room,
+	out.cut = &cutShape{values: ctx, room: room, slanted: b.cut.slanted,
 		build: func(ctx context.Context) (*Body, error) {
 			ctx = topo.WithProducer(ctx, next)
 			o, err := b.operandIn(ctx)
@@ -531,6 +533,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			floor, err := bodyHandle(n).cut.areaFloor(ctx)
 			return err == nil && cutshape.MissesArea(floor, cfg.Rel, n), err
 		},
+		Slanted: func(n *topo.Body) bool { return bodyHandle(n).cut.slanted },
 	}.Verify(ctx, live, cfg)
 }
 

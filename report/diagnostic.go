@@ -6,7 +6,11 @@ import (
 
 // DiagnosticPairOf names the two bodies of a pair diagnostic, in the report's own
 // stable pair order (interference design §2).
-type DiagnosticPairOf[BodyT comparable] struct{ A, B BodyT }
+type DiagnosticPairOf[BodyT comparable] struct {
+	A, B BodyT
+	// ACut and BCut say that this was read on the cut of A or of B, a body with two shapes (ReportOf.Rechecked).
+	ACut, BCut bool
+}
 
 // DiagnosticOf is one structured, branchable reason a body or a pair is not Sound
 // (verification §1.1). It never decides the verdict — Status is still §6's
@@ -43,6 +47,8 @@ type DiagnosticOf[BodyT comparable, CellT any] struct {
 type InterferenceOf[BodyT comparable] struct {
 	A, B   BodyT
 	Volume Measurement
+	// ACut and BCut say that this was read on the cut of A or of B, a body with two shapes (ReportOf.Rechecked).
+	ACut, BCut bool
 }
 
 // ClearanceOf is the minimum gap between a pair of proven-disjoint bodies
@@ -62,4 +68,6 @@ type InterferenceOf[BodyT comparable] struct {
 type ClearanceOf[BodyT comparable] struct {
 	A, B BodyT
 	Gap  Measurement
+	// ACut and BCut say that this was read on the cut of A or of B, a body with two shapes (ReportOf.Rechecked).
+	ACut, BCut bool
 }

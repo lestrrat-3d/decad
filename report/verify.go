@@ -72,7 +72,9 @@ type BoundsReading struct {
 // non-valid body's validity substitutes for it), plus the reading's own
 // precision finding when it fired.
 type WallResultOf[BodyT comparable, CellT any] struct {
-	Request     *WallRequest
+	Request *WallRequest
+	// AsCut is set where the answer is of the body as cut, beside core readings that may be of its own shape.
+	AsCut       bool
 	Outcome     ScalarOutcome
 	Minimum     *ScalarReading
 	Assessment  Assessment
@@ -84,7 +86,9 @@ type WallResultOf[BodyT comparable, CellT any] struct {
 // uncertain face appears. Faces appear once each, in their body's Faces()
 // order.
 type UndercutResultOf[BodyT comparable, FaceT any, CellT any] struct {
-	Request     *UndercutRequest
+	Request *UndercutRequest
+	// AsCut is set where the answer is of the body as cut, beside core readings that may be of its own shape.
+	AsCut       bool
 	Coverage    Coverage
 	Faces       []FaceT
 	Assessment  Assessment
@@ -94,6 +98,8 @@ type UndercutResultOf[BodyT comparable, FaceT any, CellT any] struct {
 // ConcaveRadiusResultOf is one body's concave-radius survey result (proposal
 // §6). It has no Assessment field: Verify accepts no radius requirement.
 type ConcaveRadiusResultOf[BodyT comparable, CellT any] struct {
+	// AsCut is set where the answer is of the body as cut, beside core readings that may be of its own shape.
+	AsCut       bool
 	Outcome     ScalarOutcome
 	Minimum     *ScalarReading
 	Diagnostics []DiagnosticOf[BodyT, CellT]
@@ -138,7 +144,8 @@ type RegionReadings struct {
 // Status is Sound.
 type BodyReportOf[BodyT comparable, FaceT any, CellT any] struct {
 	Body BodyT
-	// AsCut is set when this row is of a thread as cut, not of the body's own surface (ReportOf.Rechecked).
+	// AsCut is set when the validity and the core readings of this row are of the body as cut, not of its own shape
+	// (ReportOf.Rechecked). Each survey result states its own.
 	AsCut         bool
 	Status        Status
 	Validity      ValidityResultOf[BodyT, CellT]
@@ -172,17 +179,17 @@ type ReportOf[BodyT comparable, FaceT any, CellT any] struct {
 	Clearances    []ClearanceOf[BodyT]
 	Diagnostics   []DiagnosticOf[BodyT, CellT]
 	SkippedPairs  []DiagnosticPairOf[BodyT]
-	// Rechecked lists, in body order, each threaded body this call read as cut because the body's own surface left a
-	// question open. Every reading that names a listed body (its row, and its side of each interference, clearance and
-	// pair diagnostic) is of the thread as cut. Every other reading is of the surface the body's own queries and
+	// Rechecked lists, in body order, each body with two shapes for which this call read an answer from the cut, because
+	// the body's own shape left that question open. AsCut marks the rows and the survey results that are of the cut, and
+	// ACut and BCut the pairs. Every other reading is of the shape the body's own queries and
 	// exports use. Rechecked does not affect Status, and it changes no later reading.
 	Rechecked []RecheckOf[BodyT, FaceT, CellT]
 	Status    Status
 }
 
-// RecheckOf is one threaded body a report read as cut. Own is the row its own surface earned in the same call, the
-// surface its queries and exports use, and Reasons are the findings on that surface that led to the second reading. Cut is
-// the thread as cut, the surface the report's other readings of Body are of. It is a body for reading and exporting only.
+// RecheckOf is one body with two shapes, such as a threaded one, for which a report read an answer from the cut. Own is
+// the row its own shape earned in the same call, the shape its queries and exports use, and Reasons are the findings that
+// led to the second reading. Cut is the body as cut. It is a body for reading and exporting only.
 type RecheckOf[BodyT comparable, FaceT any, CellT any] struct {
 	Body    BodyT
 	Cut     BodyT
@@ -190,9 +197,9 @@ type RecheckOf[BodyT comparable, FaceT any, CellT any] struct {
 	Reasons []DiagnosticOf[BodyT, CellT]
 }
 
-// ReadAsCut reports whether every reading of body in r is of the thread as cut, not of the body's own surface.
+// ReadAsCut reports whether the validity and the core readings of body in r are of the body as cut, not of its own shape.
 func (r *ReportOf[BodyT, FaceT, CellT]) ReadAsCut(body BodyT) bool {
-	return r != nil && slices.ContainsFunc(r.Rechecked, func(c RecheckOf[BodyT, FaceT, CellT]) bool { return c.Body == body })
+	return r != nil && slices.ContainsFunc(r.Bodies, func(b *BodyReportOf[BodyT, FaceT, CellT]) bool { return b.Body == body && b.AsCut })
 }
 
 // Passed reports whether the whole report is Sound for the effective request,

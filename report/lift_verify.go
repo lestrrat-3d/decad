@@ -26,7 +26,7 @@ func (l *RefLift[B1, F1, B2, F2]) diagnostic(d *DiagnosticOf[B1, JointCell]) Dia
 		Required: d.Required, At: d.At, Cell: d.Cell, Message: d.Message,
 	}
 	if d.Pair != nil {
-		out.Pair = &DiagnosticPairOf[B2]{A: l.Body(d.Pair.A), B: l.Body(d.Pair.B)}
+		out.Pair = &DiagnosticPairOf[B2]{A: l.Body(d.Pair.A), B: l.Body(d.Pair.B), ACut: d.Pair.ACut, BCut: d.Pair.BCut}
 	}
 	return out
 }
@@ -46,12 +46,12 @@ func (l *RefLift[B1, F1, B2, F2]) body(b *BodyReportOf[B1, F1, JointCell]) *Body
 	return &BodyReportOf[B2, F2, JointCell]{
 		Body: l.Body(b.Body), AsCut: b.AsCut, Status: b.Status, Validity: l.validity(b.Validity), Topology: b.Topology,
 		Area: b.Area, Bounds: b.Bounds, Region: b.Region,
-		Wall: WallResultOf[B2, JointCell]{Request: b.Wall.Request, Outcome: b.Wall.Outcome, Minimum: b.Wall.Minimum,
+		Wall: WallResultOf[B2, JointCell]{Request: b.Wall.Request, AsCut: b.Wall.AsCut, Outcome: b.Wall.Outcome, Minimum: b.Wall.Minimum,
 			Assessment: b.Wall.Assessment, Diagnostics: l.diagnostics(b.Wall.Diagnostics)},
-		Undercut: UndercutResultOf[B2, F2, JointCell]{Request: b.Undercut.Request, Coverage: b.Undercut.Coverage,
+		Undercut: UndercutResultOf[B2, F2, JointCell]{Request: b.Undercut.Request, AsCut: b.Undercut.AsCut, Coverage: b.Undercut.Coverage,
 			Faces: liftSlice(b.Undercut.Faces, l.Face), Assessment: b.Undercut.Assessment,
 			Diagnostics: l.diagnostics(b.Undercut.Diagnostics)},
-		ConcaveRadius: ConcaveRadiusResultOf[B2, JointCell]{Outcome: b.ConcaveRadius.Outcome,
+		ConcaveRadius: ConcaveRadiusResultOf[B2, JointCell]{AsCut: b.ConcaveRadius.AsCut, Outcome: b.ConcaveRadius.Outcome,
 			Minimum: b.ConcaveRadius.Minimum, Diagnostics: l.diagnostics(b.ConcaveRadius.Diagnostics)},
 		Diagnostics: l.diagnostics(b.Diagnostics),
 	}
@@ -68,10 +68,10 @@ func LiftVerifyReport[B1 comparable, F1 any, B2 comparable, F2 any](l *RefLift[B
 		Request: r.Request,
 		Bodies:  liftSlice(r.Bodies, l.body),
 		Interferences: liftSlice(r.Interferences, func(i InterferenceOf[B1]) InterferenceOf[B2] {
-			return InterferenceOf[B2]{A: l.Body(i.A), B: l.Body(i.B), Volume: i.Volume}
+			return InterferenceOf[B2]{A: l.Body(i.A), B: l.Body(i.B), Volume: i.Volume, ACut: i.ACut, BCut: i.BCut}
 		}),
 		Clearances: liftSlice(r.Clearances, func(c ClearanceOf[B1]) ClearanceOf[B2] {
-			return ClearanceOf[B2]{A: l.Body(c.A), B: l.Body(c.B), Gap: c.Gap}
+			return ClearanceOf[B2]{A: l.Body(c.A), B: l.Body(c.B), Gap: c.Gap, ACut: c.ACut, BCut: c.BCut}
 		}),
 		Diagnostics: l.diagnostics(r.Diagnostics),
 		SkippedPairs: liftSlice(r.SkippedPairs, func(p DiagnosticPairOf[B1]) DiagnosticPairOf[B2] {
@@ -86,13 +86,13 @@ func LiftVerifyReport[B1 comparable, F1 any, B2 comparable, F2 any](l *RefLift[B
 
 func (l *RefLift[B1, F1, B2, F2]) interferences(in []InterferenceOf[B1]) []InterferenceOf[B2] {
 	return liftSlice(in, func(i InterferenceOf[B1]) InterferenceOf[B2] {
-		return InterferenceOf[B2]{A: l.Body(i.A), B: l.Body(i.B), Volume: i.Volume}
+		return InterferenceOf[B2]{A: l.Body(i.A), B: l.Body(i.B), Volume: i.Volume, ACut: i.ACut, BCut: i.BCut}
 	})
 }
 
 func (l *RefLift[B1, F1, B2, F2]) clearances(in []ClearanceOf[B1]) []ClearanceOf[B2] {
 	return liftSlice(in, func(c ClearanceOf[B1]) ClearanceOf[B2] {
-		return ClearanceOf[B2]{A: l.Body(c.A), B: l.Body(c.B), Gap: c.Gap}
+		return ClearanceOf[B2]{A: l.Body(c.A), B: l.Body(c.B), Gap: c.Gap, ACut: c.ACut, BCut: c.BCut}
 	})
 }
 

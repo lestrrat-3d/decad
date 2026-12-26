@@ -99,7 +99,7 @@ func (t directThread) run(ctx context.Context) (*Body, string, error) {
 	if t.replan != nil {
 		pin -= t.prefix // the cut makes the hole's tools anew
 	}
-	out.cut = &cutShape{values: ctx, room: part.Room, threads: &req,
+	out.cut = &cutShape{values: ctx, room: part.Room, slanted: true, threads: &req,
 		build: func(ctx context.Context) (*Body, error) { return t.cut(topo.WithProducer(ctx, pin)) },
 		floor: func(context.Context) (float64, error) { return part.AreaFloor, nil }}
 	if err := d.commitOperationSpanPrefixIn(ctx, nil, t.kind,
