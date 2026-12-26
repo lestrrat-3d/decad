@@ -61,8 +61,8 @@ type FaceClass struct {
 	Shape FaceShape
 	// Sense is the face's same_sense: false when its normal points against the surface's.
 	Sense bool
-	// Loops are the face's bounds in list order. A planar face's outer bound is its FACE_OUTER_BOUND, else its first
-	// (I3).
+	// Loops are the face's bounds in list order. A planar face's outer bound is its FACE_OUTER_BOUND, else the one
+	// with the largest area (I3).
 	Loops []Loop
 	// Arcs are a ladder's two CIRCLE edges in walk order.
 	Arcs [2]OrientedEdge
@@ -116,7 +116,7 @@ func Classify(m *stepread.Model, t Topology, face int) (FaceClass, error) {
 	}
 	switch class.Kind {
 	case SurfacePlane:
-		return c.plane(f, class)
+		return c.plane(f, class, walked)
 	case SurfaceCylinder, SurfaceCone:
 		return c.wall(f, surface, class, walked)
 	case SurfaceSphere:
@@ -268,7 +268,7 @@ func fullTurn(c circleGeom, start, end r3.Vec) bool {
 	return end.Sub(start).Len() < 1e-9*math.Max(1, c.radius)
 }
 
-func (c *classifier) plane(f stepread.Entity, class FaceClass) (FaceClass, error) {
+func (c *classifier) plane(f stepread.Entity, class FaceClass, walked [][]classifyEdge) (FaceClass, error) {
 	class.Shape = ShapePlane
 	hasOuter := slices.ContainsFunc(class.Loops, func(l Loop) bool { return l.Outer })
 	outers := 0
@@ -276,17 +276,85 @@ func (c *classifier) plane(f stepread.Entity, class FaceClass) (FaceClass, error
 		if class.Loops[i].Kind == LoopVertex {
 			return FaceClass{}, fmt.Errorf("%w: face #%d is a plane bounded by a VERTEX_LOOP", decaderr.ErrUnsupported, f.ID)
 		}
-		if !hasOuter && i == 0 {
-			class.Loops[i].Outer = true
-		}
 		if class.Loops[i].Outer {
 			outers++
 		}
+	}
+	if !hasOuter && len(class.Loops) > 0 {
+		at, err := c.largestLoop(class.Loops, walked)
+		if err != nil {
+			return FaceClass{}, err
+		}
+		class.Loops[at].Outer, outers = true, 1
 	}
 	if outers != 1 {
 		return FaceClass{}, fmt.Errorf("%w: face #%d has %d outer bounds", ErrMalformed, f.ID, outers)
 	}
 	return class, nil
+}
+
+// largestLoop is the index of the plane loop with the largest area, the first of equals: the outline of a face that
+// marks none. Each loop's area vector is taken from its vertex points and curve entities alone (T3): ½Σ p×q over its
+// lines, and ½(o×(q−p) + r²θ·n̂) over an arc about o that turns θ about n̂, all about one point of the first loop.
+func (c *classifier) largestLoop(loops []Loop, walked [][]classifyEdge) (int, error) {
+	if len(loops) == 1 {
+		return 0, nil
+	}
+	at, largest := 0, -1.0
+	var about r3.Vec
+	placed := false
+	from := func(p r3.Vec) r3.Vec {
+		if !placed {
+			about, placed = p, true
+		}
+		return p.Sub(about)
+	}
+	for i, loop := range loops {
+		var sum r3.Vec
+		if loop.Kind == LoopPoly {
+			points, err := c.polyLoop(loop.Bound)
+			if err != nil {
+				return 0, err
+			}
+			for j, p := range points {
+				sum = sum.Add(from(p).Cross(from(points[(j+1)%len(points)])))
+			}
+		}
+		for _, e := range walked[i] {
+			w := e.walked
+			p, q := from(w.points[0]), from(w.points[len(w.points)-1])
+			if w.circle == nil {
+				sum = sum.Add(p.Cross(q))
+				continue
+			}
+			sum = sum.Add(from(w.circle.f.o).Cross(q.Sub(p))).Add(w.circle.f.z.Scale(w.circle.radius * w.circle.radius * w.sweep))
+		}
+		if area := sum.Len(); area > largest {
+			at, largest = i, area
+		}
+	}
+	return at, nil
+}
+
+// polyLoop reads the points of the POLY_LOOP a bound names.
+func (c *classifier) polyLoop(bound int) ([]r3.Vec, error) {
+	loop, err := c.r.entity(c.r.m.Entities[bound].Params[1], "loop")
+	if err != nil {
+		return nil, err
+	}
+	if len(loop.Params) < 2 {
+		return nil, fmt.Errorf("%w: POLY_LOOP #%d lists nothing", ErrMalformed, loop.ID)
+	}
+	refs, _ := loop.Params[1].(stepread.List)
+	out := make([]r3.Vec, 0, len(refs))
+	for _, ref := range refs {
+		p, err := c.r.point(ref)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // wall classifies a cylinder or cone face as a band or a ladder.

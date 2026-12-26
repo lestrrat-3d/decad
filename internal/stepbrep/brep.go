@@ -744,7 +744,8 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 	}
 	var outerRing []r3.Vec
 	var holeRings [][]r3.Vec
-	for i, bv := range bounds {
+	marked := hasOuter(r, bounds)
+	for _, bv := range bounds {
 		ring, outer, err := r.ring(bv)
 		if err != nil {
 			return err
@@ -752,7 +753,7 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 		if len(ring) < 3 {
 			return fmt.Errorf("%w: a bound of face #%d has %d vertices", ErrMalformed, f.ID, len(ring))
 		}
-		if outer || (i == 0 && outerRing == nil && !hasOuter(r, bounds)) {
+		if outer {
 			if outerRing != nil {
 				return fmt.Errorf("%w: face #%d has two outer bounds", ErrMalformed, f.ID)
 			}
@@ -760,6 +761,13 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 		} else {
 			holeRings = append(holeRings, ring)
 		}
+	}
+	if !marked {
+		// No bound is marked, so the outline is the one that encloses the others, which has the largest area
+		// (I3). Where no bound encloses the others, the triangulation below refuses the face.
+		i := largestRing(holeRings)
+		outerRing = holeRings[i]
+		holeRings = slices.Delete(holeRings, i, i+1)
 	}
 	if outerRing == nil {
 		return fmt.Errorf("%w: face #%d has no outer bound", ErrMalformed, f.ID)
@@ -844,6 +852,22 @@ func (r *reader) addPlanarTriangle(p, q, s r3.Vec, flipped bool) error {
 	}
 	r.tris = append(r.tris, [3]int{a, b, c})
 	return nil
+}
+
+// largestRing is the index of the ring of rings with the largest area, the first of equals. rings is not empty. The
+// area is taken about the first point of the first ring, so that a face far from the origin keeps its digits.
+func largestRing(rings [][]r3.Vec) int {
+	at, largest, about := 0, -1.0, rings[0][0]
+	for i, ring := range rings {
+		var sum r3.Vec
+		for j, p := range ring {
+			sum = sum.Add(p.Sub(about).Cross(ring[(j+1)%len(ring)].Sub(about)))
+		}
+		if area := sum.Len(); area > largest {
+			at, largest = i, area
+		}
+	}
+	return at
 }
 
 // hasOuter reports whether some bound of the face is a FACE_OUTER_BOUND.
