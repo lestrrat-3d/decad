@@ -24,6 +24,22 @@ func PrismWorldMoments(ctx context.Context, record PrismRecord, anchor r3.Vec) (
 		return Moments{}, fmt.Errorf("%w: prism world moments have invalid frame, placement, or anchor", decaderr.ErrUnsupported)
 	}
 
+	local, err := prismFrameMoments(ctx, record)
+	if err != nil {
+		return Moments{}, err
+	}
+	world, err := worldMoments(local, record.Frame, record.Transform, anchor)
+	if err != nil {
+		return Moments{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return Moments{}, err
+	}
+	return world, nil
+}
+
+// prismFrameMoments integrates a prism about its frame's origin, along the frame's axes.
+func prismFrameMoments(ctx context.Context, record PrismRecord) (Moments, error) {
 	midpoint, err := PrismMidLevel(record.Z0, record.Z1)
 	if err != nil {
 		return Moments{}, err
@@ -33,9 +49,12 @@ func PrismWorldMoments(ctx context.Context, record PrismRecord, anchor r3.Vec) (
 	if err != nil {
 		return Moments{}, err
 	}
-	local = Shift(local, [3]*big.Rat{new(big.Rat), new(big.Rat), midpoint})
+	return Shift(local, [3]*big.Rat{new(big.Rat), new(big.Rat), midpoint}), nil
+}
 
-	linear, err := PrismRotation(record.Frame, record.Transform)
+// worldMoments carries moments about frame's origin, along its axes, to world coordinates about anchor.
+func worldMoments(local Moments, frame r3.Frame, transform r3.Transform, anchor r3.Vec) (Moments, error) {
+	linear, err := PrismRotation(frame, transform)
 	if err != nil {
 		return Moments{}, err
 	}
@@ -44,22 +63,15 @@ func PrismWorldMoments(ctx context.Context, record PrismRecord, anchor r3.Vec) (
 	}
 	world := Transform(roundOut(local), linear)
 
-	frameOrigin := record.Frame.ToWorldUV(0, 0)
-	heldOrigin := record.Transform.Apply(frameOrigin)
-	originBound := proofbound.ExactFrameLiftRound(record.Frame, record.Transform, 0, 0, 0, heldOrigin)
+	frameOrigin := frame.ToWorldUV(0, 0)
+	heldOrigin := transform.Apply(frameOrigin)
+	originBound := proofbound.ExactFrameLiftRound(frame, transform, 0, 0, 0, heldOrigin)
 	if !proofbound.FiniteVec(heldOrigin) || proofbound.IsNonFinite(originBound) || originBound < 0 {
 		return Moments{}, fmt.Errorf("%w: prism origin lift has no finite rounding bound", decaderr.ErrUnsupported)
 	}
 	delta := proofbound.HeldDelta(heldOrigin, anchor)
 	world = Shift(world, [3]*big.Rat{delta[0].Rat(), delta[1].Rat(), delta[2].Rat()})
-	world, err = WidenTranslation(world, originBound)
-	if err != nil {
-		return Moments{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		return Moments{}, err
-	}
-	return world, nil
+	return WidenTranslation(world, originBound)
 }
 
 // WidenTranslation encloses a common translation uncertainty in every

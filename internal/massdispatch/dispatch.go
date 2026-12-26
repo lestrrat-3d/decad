@@ -9,6 +9,8 @@ import (
 	pairbox "github.com/lestrrat-3d/decad/internal/pair/box"
 	"github.com/lestrrat-3d/r3"
 
+	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/contactround"
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -89,15 +91,25 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 			return massmoment.CompositeUnitInertia(ctx, parts, b.Centroid.Value)
 		})
 	}
+	if faces, ok := b.Payload.(breprecord.Payload); ok {
+		if record, ok := facesOf(faces); ok {
+			return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
+				return record.UnitInertia(ctx, b.Centroid.Value)
+			})
+		}
+	}
+	if chamfered, ok := b.Payload.(capblend.Payload); ok {
+		if record, ok := blendedPrismOf(chamfered); ok {
+			return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
+				return record.UnitInertia(ctx, b.Centroid.Value)
+			})
+		}
+	}
 	if sweep, ok := b.Payload.(sweeprecord.Payload); ok && sweep.Off == (sweeprecord.OffPath{}) {
 		return orMeshReads(massmoment.SweepProperties(ctx, sweep.MassRecord(), b.Centroid, density))
 	}
 	if pipe, ok := b.Payload.(pipejoin.Payload); ok {
 		return orMeshReads(massmoment.SweepProperties(ctx, pipe.MassRecord(), b.Centroid, density))
-	}
-	if pipe, ok := b.Payload.(pipejoin.Payload); ok {
-		result, err := massmoment.SweepProperties(ctx, pipe.MassRecord(), b.Centroid, density)
-		return analyticOrMeshMassProperties(ctx, mesher, b, density, result, err)
 	}
 	if cup, ok := b.Payload.(cupwall.Payload); ok {
 		outer, cavity := cup.View().MassRecords()
