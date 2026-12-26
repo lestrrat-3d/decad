@@ -15,11 +15,10 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
-	"github.com/lestrrat-3d/units"
 )
 
-// This file reads the planes and cylinder walls whose tags a move, a mirror or a turned operand left rounded
-// (agent-docs/modify-design.md Part E §6.1, "Moved planes and walls"). Such a tag states TagDeparture, which no route
+// This file reads the planes whose tags a move, a mirror or a turned operand left rounded
+// (agent-docs/modify-design.md Part E §6.1, "Moved planes"). Such a tag states TagDeparture, which no route
 // reads. blendMoved restates each as a displaced one, whose AxialDelta every route charges, blends that view of the body,
 // and gives the kept faces their own statements back.
 
@@ -40,11 +39,12 @@ func blendAny(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.
 	return out, recognized, err
 }
 
-// blendMoved runs blend where the selected edges touch a tag that a move rounded. handled is false when they touch none,
+// blendMoved runs blend where the selected edges, each between two planes, touch a tag that a move rounded. A plane that
+// turned from its tag meets a wall in an ellipse, which no route charges. handled is false when they touch none,
 // when a touched tag has no such reading, or when no route recognizes an edge.
 func blendMoved(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge,
 	spec blendSpec, delta float64, op string) (*topo.Body, bool, error) {
-	if !touchesMoved(b, edges) {
+	if !betweenPlanes(edges) || !touchesMoved(b, edges) {
 		return nil, false, nil
 	}
 	groups, ok := movedGroups(b, fp)
@@ -80,14 +80,26 @@ func blendMoved(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecor
 	}
 	next := slices.Clone(built.Groups)
 	for i, g := range kept {
-		next[i].NormalBound, next[i].AxialDelta, next[i].HasAxialDelta, next[i].ViewCharge =
-			g.NormalBound, g.AxialDelta, g.HasAxialDelta, g.ViewCharge
+		next[i].NormalBound, next[i].AxialDelta, next[i].HasAxialDelta = g.NormalBound, g.AxialDelta, g.HasAxialDelta
 	}
 	for i := len(kept); i < len(next); i++ {
 		next[i] = turnedStrip(next[i], i, built)
 	}
 	out, err = restate(ctx, env, out, built, next)
 	return out, true, err
+}
+
+// betweenPlanes reports whether every edge lies between two retained planes.
+func betweenPlanes(edges []*topo.Edge) bool {
+	return !slices.ContainsFunc(edges, func(e *topo.Edge) bool {
+		return len(e.Faces) != 2 || slices.ContainsFunc(e.Faces, func(f *topo.Face) bool {
+			if f == nil {
+				return true
+			}
+			_, plane := f.Surface.(surfacegeom.Plane)
+			return !plane || !f.RetainedTag
+		})
+	})
 }
 
 // touchesMoved reports whether a face beside an edge, or at one of its ends, has a tag that states a departure.
@@ -110,7 +122,7 @@ func touchesMoved(b *topo.Body, edges []*topo.Edge) bool {
 	})
 }
 
-// movedGroups is fp's groups with each departed Plane and Cylinder tag restated as a displaced one. A tag with no such
+// movedGroups is fp's groups with each departed Plane tag restated as a displaced one. A tag with no such
 // reading stays as it is, and its own refusal stands. ok is false when none is restated.
 func movedGroups(b *topo.Body, fp facetedrecord.Payload) ([]facetedrecord.Group, bool) {
 	groups := slices.Clone(fp.Groups)
@@ -131,18 +143,15 @@ func movedGroups(b *topo.Body, fp facetedrecord.Payload) ([]facetedrecord.Group,
 	}
 	for gi, r := range read {
 		g := &groups[gi]
-		_, cylinder := g.Surface.(surfacegeom.Cylinder)
-		g.NormalBound, g.AxialDelta, g.HasAxialDelta, g.ViewCharge = 0, r.delta, true, cylinder
+		g.NormalBound, g.AxialDelta, g.HasAxialDelta = 0, r.delta, true
 		// The plane stays what these corners fixed, whatever corners the blend gives the face.
-		if r.truth != nil {
-			g.TruePlane = r.truth
-		}
+		g.TruePlane = r.truth
 	}
 	return groups, len(read) > 0
 }
 
-// movedDelta bounds how far the true surface of f lies from its departed tag near any of verts: the displacement the
-// routes charge, and for a plane the statement it was read from. ok is false for a face whose tag states no departure or
+// movedDelta bounds how far the true plane of f lies from its departed tag near any of verts: the displacement the
+// routes charge, and the statement it was read from. ok is false for a face that is no plane, or whose tag states no departure or
 // has no such bound.
 func movedDelta(f *topo.Face, verts []r3.Vec) (float64, *topo.TruePlane, bool) {
 	if !f.RetainedTag || !(f.TagDeparture > 0) || f.Denoted != nil || f.ExtentDelta != 0 || f.InsetPlane {
@@ -152,46 +161,38 @@ func movedDelta(f *topo.Face, verts []r3.Vec) (float64, *topo.TruePlane, bool) {
 	if !ok {
 		return 0, nil, false
 	}
-	switch tag := f.Surface.(type) {
-	case surfacegeom.Plane:
-		// Every departure of a retained plane keeps the true face planar, so its corners fix the true plane.
-		truth := f.TruePlane
-		if truth.Unproven() {
-			return 0, nil, false
-		}
-		if !truth.Names(tag) {
-			if stated != 0 {
-				return 0, nil, false
-			}
-			truth = facetedrecord.FaceTruePlane(tag, f)
-		}
-		if truth.Exact() {
-			return 0, truth, true
-		}
-		corners, through := truth.Corners()
-		if !through {
-			return 0, nil, false
-		}
-		off, tilt, ok := planeGap(tag, corners)
-		if !ok || !(tilt <= maxMovedTilt) {
-			return 0, nil, false
-		}
-		reach := 0.0
-		for _, v := range verts {
-			reach = max(reach, v.Sub(corners[0].At).Len())
-		}
-		// A blend's own points lie within its body's size of the held corners.
-		return proofbound.AbsSumUpper(off, proofbound.ProductUpper(tilt, 3*reach)), truth, true
-	case surfacegeom.Cylinder:
-		// The departure holds at least HeldNormalTerm of twice the displacement (facetedrecord.PlacedTagDeparture,
-		// departedStrip), which is four times it over the radius.
-		radius, err := tag.Radius.In(units.Millimeter)
-		if err != nil || !(radius > 0) || !(f.TagDeparture <= maxMovedTilt) {
-			return 0, nil, false
-		}
-		return proofbound.AbsSumUpper(stated, proofbound.ProductUpper(f.TagDeparture, radius/4)), nil, true
+	tag, plane := f.Surface.(surfacegeom.Plane)
+	if !plane {
+		return 0, nil, false
 	}
-	return 0, nil, false
+	// Every departure of a retained plane keeps the true face planar, so its corners fix the true plane.
+	truth := f.TruePlane
+	if truth.Unproven() {
+		return 0, nil, false
+	}
+	if !truth.Names(tag) {
+		if stated != 0 {
+			return 0, nil, false
+		}
+		truth = facetedrecord.FaceTruePlane(tag, f)
+	}
+	if truth.Exact() {
+		return 0, truth, true
+	}
+	corners, through := truth.Corners()
+	if !through {
+		return 0, nil, false
+	}
+	off, tilt, ok := planeGap(tag, corners)
+	if !ok || !(tilt <= maxMovedTilt) {
+		return 0, nil, false
+	}
+	reach := 0.0
+	for _, v := range verts {
+		reach = max(reach, v.Sub(corners[0].At).Len())
+	}
+	// A blend's own points lie within its body's size of the held corners.
+	return proofbound.AbsSumUpper(off, proofbound.ProductUpper(tilt, 3*reach)), truth, true
 }
 
 // planeGap bounds the plane through a point of each corner's ball against tag: how far it lies off tag at the corners,
