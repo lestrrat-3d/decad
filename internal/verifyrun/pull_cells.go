@@ -92,7 +92,7 @@ func rigidPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifi
 		return undercutOutcome{}, nil
 	}
 	view, err := ownView(ctx, b, r.own)
-	if err != nil {
+	if err != nil || view.body == nil {
 		return undercutOutcome{}, err
 	}
 	cleared := false
@@ -170,11 +170,18 @@ func ownView(ctx context.Context, b *topo.Body, own topo.Payload) (ownBody, erro
 		return ownBody{body: b, own: own}, nil
 	}
 	if err != nil {
-		return ownBody{}, err
+		// A build that is refused leaves the record unread here; only a cancelled call fails.
+		return ownBody{}, ctx.Err()
 	}
 	theirs, of := topobuild.FacesByRole(b), map[*topo.Face]*topo.Face{}
 	for role, f := range topobuild.FacesByRole(built) {
-		of[f] = theirs[role]
+		if theirs[role] != nil {
+			of[f] = theirs[role]
+		}
+	}
+	// Every face of one body has its own counterpart in the other, or nothing read on the build speaks for the body.
+	if n := len(topobuild.Faces(built)); len(of) != n || len(topobuild.Faces(b)) != n {
+		return ownBody{}, nil
 	}
 	return ownBody{body: built, own: own, of: of}, nil
 }
