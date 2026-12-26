@@ -482,7 +482,8 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 	var loftSource loftContinuationAncestry
 	loftUsed := false
 	if op == meshbool.OpCut && !cfg.matchingFaces &&
-		(errors.Is(err, ErrUnsupported) || err == nil && body != nil && !boolchain.WarningsMoveNoGeometry(bodyNode(body))) {
+		(errors.Is(err, ErrUnsupported) ||
+			err == nil && body != nil && !body.apartSolids() && !boolchain.WarningsMoveNoGeometry(bodyNode(body))) {
 		candidate, source, ok, continuationErr := loftCutContinuation(ctx, d, a, b, cfg)
 		if continuationErr != nil {
 			return booleanBuild{}, continuationErr
@@ -529,13 +530,17 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 		}
 		body, span = rescued, used
 	}
+	// Solids that are apart are exact, and reading their node builds the kept mesh, so neither step below reads them.
+	// The build of that mesh takes the quantities of a Cut itself (keepBoolean).
+	apart := body.apartSolids()
 	// A rectangular cut rebuilt from its sources moves no operand, so it goes before a result that moved one.
-	if op == meshbool.OpCut && !privateHistory && !pairedUsed && !loftUsed && !boolchain.WarningsMoveNoGeometry(bodyNode(body)) {
+	if op == meshbool.OpCut && !apart && !privateHistory && !pairedUsed && !loftUsed &&
+		!boolchain.WarningsMoveNoGeometry(bodyNode(body)) {
 		if rebuilt, built := rectangularSourceCut(ctx, d, a, b); built {
 			return booleanBuild{ctx: ctx, route: routeOrthogonal, body: rebuilt}, nil
 		}
 	}
-	if op == meshbool.OpCut {
+	if op == meshbool.OpCut && !apart {
 		if err := containedCutQuantities(ctx, body, a, b); err != nil {
 			return booleanBuild{}, err
 		}
