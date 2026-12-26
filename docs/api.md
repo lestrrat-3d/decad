@@ -680,14 +680,18 @@ an undisplaced section and exact denoted levels, including distances in other
 units. Its profile must be made of lines, whole circles with a millimetre radius and
 whole arcs whose end lies exactly on the start's radius. A blind pocket, a
 boss united onto a plate and other stacked prisms with undisplaced levels and
-such profiles answer the same way, and so does the BRep a `Union` builds when
+such profiles answer the same way. So does a `Shell`'s cup over such a profile whose offset outline and thickness are
+exact, an `Extrude` that ends on a slanted face, and the BRep a `Union` builds when
 a boss stands flush with the plate's outline or crosses it. A full solid `Revolve` answers
 exactly when its meridian is made of whole lines, whole circles and such
 whole arcs, its axis is resolved exactly, and its sweep is `FullRevolution`
 or a whole turn in degrees; points on the axis are included. A partial solid
 `Revolve` whose section keeps clear of the axis, a solid `Sweep` along lines
 and arcs and a `Coil` with one of these sections answer without a mesh for a
-point off their boundary. A `Fillet` or an equal `Chamfer` along edges of such a body's end faces answers from the
+point off their boundary. A sweep along rounded numbers,
+such as a line and a bend of 37 degrees, answers so for a point with enough clearance from its walls, ends and joints,
+where the clearance needed is a few times the distance by which the built body may differ from the path's own.
+A `Fillet` or an equal `Chamfer` along edges of such a body's end faces answers from the
 record too: whole loops, or some straight edges of an extrude's end, except beside the ends of a blended edge whose
 neighbour is not blended. Such a body
 answers `PointOnBoundary` for a point exactly on its boundary and

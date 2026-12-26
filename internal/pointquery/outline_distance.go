@@ -84,6 +84,8 @@ func straightWalls(r nearestReading) bool {
 	switch r := r.(type) {
 	case *prismReading:
 		return !r.profile.rings.curved()
+	case *roundedLineReading:
+		return !r.line.profile.rings.curved()
 	case *slabReading:
 		return !slices.ContainsFunc(r.regions, func(regions []regionReading) bool {
 			return slices.ContainsFunc(regions, func(region regionReading) bool { return region.rings.curved() })

@@ -523,6 +523,15 @@ that is not finite, or a point without its enclosure, gives no certain sign.
 A reading stopped at any step it is charged for is not kept, and eight
 goroutines share one body's reading.
 
+### 7.6 A slanted end
+
+A `slantPrismPayload` (`agent-docs/orthogonal-design.md` B22) states a prism's section and frame, the sketch plane as
+one cap, and the other cap as the plane `z = a·u + b·v + c` with `a` and `b` exact and `c` within `delta`. The point's
+exact plane coordinates give its side of the sketch plane and its height over the slanted plane. A height over `delta` or
+under `−delta` is a side; one between them leaves open a point that the sketch plane and the section do not put outside.
+A record without displacement has `delta = 0`, and a point exactly on the slanted cap is on the boundary. The section is
+read as §7.3 reads a prism's.
+
 ## 8. Boolean results through history
 
 `pointquery.LocateBoolean` classifies a point against a Boolean result
@@ -749,9 +758,12 @@ Two payloads carry a slab stack:
   cap. The route requires that first face to be a planar cap (a region and no
   sweep) and reads §7.2's map with its frame and the payload's placement.
 
+A shell's cup (`cupPayload`, `agent-docs/modify-design.md` Part R §9.1) stores its own two-slab stack, and
+`pointquery.readCup` reads that stack where the offset region's displacement and the thickness's conversion
+displacement are zero.
+
 A crossing blind cut (general-boolean §3 A7), an opposed-pocket result (A8)
-and a class-B result keep no A1 operand stack, a cup holds its record in its
-own payload, and a displaced stack is not its held record; all of them go to
+and a class-B result keep no A1 operand stack, and a displaced stack or cup is not its held record; all of them go to
 §2 unless the A7 result carries its query-only source prisms. That field is
 attached only while the initial BRep body is built, when both inputs and every
 result slab contain lines only and both input sections have zero displacement.
@@ -1022,7 +1034,21 @@ neighbours hold the whole section, and their material lies on opposite sides of 
   on the open end of a straight run;
 - the rim of a joint, the end of a bend and every other point go to §2.
 
-### 11.4 Verification
+### 11.4 A path built beside the given one
+
+A sweep along rounded numbers (`agent-docs/sweep-design.md` §3.6), such as a line and a bend of 37°, records the
+distance `D` within which each piece of the stated body differs from the built one: a point farther than `D` outside a
+built piece is outside the stated piece, and a point farther than `D` inside one is inside it.
+`pointquery.readRoundedSweep` reads each built piece in its own held frame: a line as its section and its length, a bend
+as §11.2's turn. The pieces share no exact section, so the joints of §11.3 are not used. The point's coordinates in a
+piece's frame are widened by `2·D` each, so a point with enough clearance is decided; the undecided band is no sharp
+distance, as a corner of that box lies `2·√3·D` from the point, plus rounding. The point is inside where that box lies inside one piece, outside where it lies
+outside all of them, and goes to §2 otherwise, so no point is on the boundary. This route also reads a single rounded
+line or bend. A single rounded line also measures: §6.1's distance off the built prism, with the placed `D` added to each
+side of the interval and to the distance by which the nearest point may miss. The path's `Off.Distance` is that of the unplaced record; the point is carried back through the placement
+before it is widened.
+
+### 11.5 Verification
 
 - A bored pipe of three lines and two bends answers in its bore, its wall and outside, 1e-9 mm either side of each wall, in
   every run, exactly at each joint and 1e-15 and 1e-9 of a run beside it, and on a copy turned about a skew axis. Points

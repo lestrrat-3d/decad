@@ -143,11 +143,16 @@ func (w historyWalk) depth(ctx context.Context, n *topo.Body) (nearestPlace, boo
 	if err != nil {
 		return nearestPlace{}, false, err
 	}
-	r, ok := kept.reading.(*prismReading)
+	r, ok := kept.reading.(depthReading)
 	if !ok {
 		return nearestPlace{}, false, nil
 	}
 	return r.depth(w.budget, w.p)
+}
+
+// depthReading is a reading that also measures a point its solid holds.
+type depthReading interface {
+	depth(budget *proofbound.WorkBudget, p *queryPoint) (nearestPlace, bool, error)
 }
 
 // depth is the least of the distances to the two caps and to the outline, for a point the prism certainly holds.
