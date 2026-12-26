@@ -157,8 +157,8 @@ func (b *builder) ends() (ends []float64, near bool) {
 func (b *builder) turnLines(others ...*builder) {
 	ends, near := b.ends()
 	for _, o := range others {
-		more, close := o.ends()
-		ends, near = append(ends, more...), near || close
+		more, beside := o.ends()
+		ends, near = append(ends, more...), near || beside
 	}
 	if near {
 		slices.Sort(ends)
