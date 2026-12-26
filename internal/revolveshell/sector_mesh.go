@@ -74,10 +74,11 @@ func BuildRevolveSectorMesh(mesh *facetedrecord.JoinedMesh, ring facetedrecord.R
 			capFaces = faces
 			continue
 		}
-		// Crossing sectors share their two cone faces.
+		// Crossing sectors share their two cone faces. Copies keep their
+		// source's names, so most repeat.
 		for i := range capFaces {
-			capFaces[i].Origins = slices.Concat(capFaces[i].Origins, faces[i].Origins)
-			capFaces[i].Upstream = slices.Concat(capFaces[i].Upstream, faces[i].Upstream)
+			capFaces[i].Origins = slices.Compact(slices.Concat(capFaces[i].Origins, faces[i].Origins))
+			capFaces[i].Upstream = slices.Compact(slices.Concat(capFaces[i].Upstream, faces[i].Upstream))
 		}
 	}
 	upperGroup, lowerGroup := len(mesh.Groups), len(mesh.Groups)+1
