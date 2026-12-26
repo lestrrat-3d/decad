@@ -4163,3 +4163,5 @@
 5	0.10	TestPointDistanceUnverifiedMouth
 4	0.50	TestVerifyReadsTheGapOfACutBodyFromItsFaces
 3	0.30	TestPointLocationSlantedEnd
+7	0.30	TestPointDistanceShelledCup
+3	0.30	TestPointLocationShelledCup

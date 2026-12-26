@@ -3,6 +3,7 @@ package pointquery
 import (
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -19,6 +20,15 @@ func readStacked(budget *proofbound.WorkBudget, sp stackedrecord.Payload) (readi
 		return unread{}, nil
 	}
 	return readSlabs(budget, sp.Slabs, sp.Frame, sp.Xform)
+}
+
+// readCup reads a shell's cup by the slabs it stores, which are the body where neither the offset outline nor the
+// thickness is displaced (§9.1). Any other cup is unread.
+func readCup(budget *proofbound.WorkBudget, cp cupwall.Payload) (reading, error) {
+	if cp.OffsetDelta != 0 || cp.ThicknessDelta != 0 {
+		return unread{}, nil
+	}
+	return readStacked(budget, cp.Stack)
 }
 
 // readStackBrep reads a BRep that keeps the

@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
+	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -87,6 +88,8 @@ func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo
 		return readSlant(budget, pp)
 	case stackedrecord.Payload:
 		return readStacked(budget, pp)
+	case cupwall.Payload:
+		return readCup(budget, pp)
 	case breprecord.Payload:
 		if pp.PointQueryBlend != nil {
 			return readBlend(ctx, budget, *pp.PointQueryBlend)

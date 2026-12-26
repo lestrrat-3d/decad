@@ -758,9 +758,12 @@ Two payloads carry a slab stack:
   cap. The route requires that first face to be a planar cap (a region and no
   sweep) and reads §7.2's map with its frame and the payload's placement.
 
+A shell's cup (`cupPayload`, `agent-docs/modify-design.md` Part R §9.1) stores its own two-slab stack, and
+`pointquery.readCup` reads that stack where the offset region's displacement and the thickness's conversion
+displacement are zero.
+
 A crossing blind cut (general-boolean §3 A7), an opposed-pocket result (A8)
-and a class-B result keep no A1 operand stack, a cup holds its record in its
-own payload, and a displaced stack is not its held record; all of them go to
+and a class-B result keep no A1 operand stack, and a displaced stack or cup is not its held record; all of them go to
 §2 unless the A7 result carries its query-only source prisms. That field is
 attached only while the initial BRep body is built, when both inputs and every
 result slab contain lines only and both input sections have zero displacement.
