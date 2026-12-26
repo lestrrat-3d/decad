@@ -2,7 +2,6 @@ package decad
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/brepmodify"
@@ -60,9 +59,7 @@ import (
 // (agent-docs/modify-design.md Part R §5); sel's cardinality assertion applies to
 // the seeds it names. A continuation that branches or that this evaluator
 // cannot decide is ErrUnsupported (SX2), and so is a faceted boolean result
-// (SX9), refused before expansion. Without TangentChain an edge that runs
-// smoothly into the rest of a planar face's outline still takes its
-// continuation along that outline when no route rounds it alone.
+// (SX9), refused before expansion.
 //
 // On a revolve, Fillet rounds swept meridian junctions instead
 // (agent-docs/modify-design.md Part R §7): a latitude Circle3 of a full turn or a
@@ -245,30 +242,6 @@ func filletShape(ctx context.Context, b *Body, sel, q EdgeSelector, rmm, rDelta 
 		}
 	}
 
-	res, err := filletEdges(ctx, b, sel, edges, rmm, rDelta)
-	if err != nil && !o.TangentChain && errors.Is(err, ErrUnsupported) {
-		// A selected edge that runs smoothly into the rest of its face's outline has no free end there, so its round takes
-		// the continuation as Chamfer's bevel does (agent-docs/modify-design.md Part M §5.3). Only a refusal asks for it, so a
-		// selection some route builds as named keeps that result.
-		grown, gerr := growAlongOutline(ctx, b, sel, edges)
-		if gerr != nil {
-			return blended{}, gerr
-		}
-		if len(grown) > len(edges) {
-			chain, chainErr := filletEdges(ctx, b, sel, grown, rmm, rDelta)
-			if chainErr == nil || !errors.Is(chainErr, ErrUnsupported) {
-				res, edges, err = chain, grown, chainErr
-			}
-		}
-	}
-	if err != nil {
-		return blended{}, err
-	}
-	return blended{Result: res, edges: edges}, nil
-}
-
-// filletEdges builds the fillet of edges on b. The result is not yet committed.
-func filletEdges(ctx context.Context, b *Body, sel EdgeSelector, edges []*Edge, rmm, rDelta float64) (brepmodify.Result, error) {
 	call := brepmodify.FilletCall{
 		Sel: fmt.Sprint(sel), Edges: edgeNodes(edges), R: rmm, RDelta: rDelta, Hooks: modifyHooks(),
 	}
@@ -277,11 +250,11 @@ func filletEdges(ctx context.Context, b *Body, sel EdgeSelector, edges []*Edge, 
 	if err != nil {
 		// A rim of a mesh result that a level of its operand split is blended whole (agent-docs/modify-design.md Part B §2.3).
 		if joined, ok := brepmodify.JoinedFacetFillet(ctx, env, bodyNode(b), call); ok {
-			return joined, nil
+			return blended{Result: joined, edges: edges}, nil
 		}
-		return brepmodify.Result{}, err
+		return blended{}, err
 	}
-	return res, nil
+	return blended{Result: res, edges: edges}, nil
 }
 
 // cornerLoop is survey2d.CornerLoop: one boundary loop resolved into its

@@ -3,7 +3,6 @@ package decad
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/brepmodify"
 	"github.com/lestrrat-3d/decad/internal/clearance"
@@ -45,30 +44,6 @@ func expandTangentChain(ctx context.Context, b *Body, sel EdgeSelector, seeds []
 	}
 	return tangentchain.Expand(ctx, tangentChainGraph{edges: b.operand().Edges(), selector: sel,
 		joins: brepmodify.NewRecordJoins(ctx, bodyNode(b))}, seeds)
-}
-
-// growAlongOutline is expandTangentChain for a Fillet whose selection was refused as named: seeds with their tangent
-// continuations along the outline of a planar face each seed bounds. It returns seeds where the expansion is undecided or
-// an edge it adds leaves those outlines, and an error only where ctx is done.
-func growAlongOutline(ctx context.Context, b *Body, sel EdgeSelector, seeds []*Edge) ([]*Edge, error) {
-	grown, err := expandTangentChain(ctx, b, sel, seeds)
-	if err != nil {
-		return seeds, ctx.Err()
-	}
-	outlines := map[*topo.Face]struct{}{}
-	for _, e := range seeds {
-		for _, f := range edgeNode(e).Faces {
-			if _, ok := f.Surface.(surfacegeom.Plane); ok {
-				outlines[f] = struct{}{}
-			}
-		}
-	}
-	for _, e := range grown {
-		if !slices.ContainsFunc(edgeNode(e).Faces, func(f *topo.Face) bool { _, ok := outlines[f]; return ok }) {
-			return seeds, nil
-		}
-	}
-	return grown, nil
 }
 
 type tangentChainGraph struct {

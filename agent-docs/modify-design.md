@@ -12369,10 +12369,7 @@ of §1 give two closed chains.
 `Chamfer` without `TangentChain` expands the selection the same way, as the target CAD's tangent chain does: a
 selected edge that ends at a proven tangent junction takes its continuation, and its bevel has no free end there.
 An expansion the walk cannot decide keeps the selection as named. `Fillet` without the option builds what the caller
-named where a route takes it. Where every route refuses, it takes the continuation too, but only along the outline of
-the planar faces the named edges bound (`growAlongOutline`), and tries once more; so a top edge follows its outline
-round a rounded corner, and a bar's edge does not run on over other faces. If that attempt is unsupported as well, the
-first refusal stands. A selection that names every edge of a chain builds the chain. A `Fillet` edge, or a `Chamfer` edge
+named. A selection that names every edge of a chain builds the chain. A `Fillet` edge, or a `Chamfer` edge
 whose expansion was undecided, that ends at a proven tangent junction whose continuation is not selected is SM2
 (§10).
 
@@ -12962,8 +12959,8 @@ axis are refused. The edge between a `Cylinder` and a `Torus` blend of a fillet 
   which near tangency does not give.
 - **Blend each chain edge on the evolving mesh.** Blending one edge alone leaves a flat end cap in `Π_J`; the
   next edge's blend then removes that cap to zero area, which no end rule builds.
-- **Expand every `Fillet`'s tangent chain without `TangentChain`.** A selection some route builds as named keeps that
-  result. Only a refused one grows, and only along its own planar outline (§5.3); elsewhere SM2 names the option.
+- **Expand a `Fillet`'s tangent chain without `TangentChain`.** Cardinality applies to what the caller named
+  (reach §2). SM2 names the option instead. `Chamfer` expands it (§5.3), as the target CAD's chamfer does.
 - **Re-derive the copy's or the scaled body's tag from its moved polygons.** It blesses a surface from the
   polygons it should be checked against (CLAUDE.md).
 - **Scale or rotate a tag and set its bound to 0.** The origin and radius round; a zero bound would claim the

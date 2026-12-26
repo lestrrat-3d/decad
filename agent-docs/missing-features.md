@@ -28,17 +28,17 @@ so the refusal stays. Adding a case needs that reason.
 - A `Fillet` or `Chamfer` of zero size, or one that consumes its face (`ErrDegenerate`, SR3 and SR4 in
   `agent-docs/modify-design.md` Part E). A cross hole's mouth filleted with `2ρ ≥ R − r` is one: no ball of
   radius ρ inside the shaft and outside the bore touches both walls (§4.10).
-- A `Fillet` of an edge that ends at a proven tangent (G1) junction whose continuation the selection leaves out and
-  leaves the outline of the planar faces the edge bounds, without `TangentChain`, and a `Chamfer` of one whose chain
-  expansion is undecided. It refuses `ErrUnsupported`
+- A `Fillet` of an edge that ends at a proven tangent (G1) junction whose continuation the selection leaves out,
+  without `TangentChain`, and a `Chamfer` of one whose chain expansion is undecided. It refuses `ErrUnsupported`
   with "the selected edge ends at the tangent junction … whose continuation is not selected; TangentChain
-  selects the whole chain": brep-modify SB7 on a brep result (`internal/brepmodify/edge_route.go`) and retained-modify-reach SM2 on a mesh Boolean result
+  selects the whole chain": brep-modify SB7 on a brep result (`internal/brepmodify/edge_route.go`, such as a plate
+  unioned with a rounded-rectangle boss) and retained-modify-reach SM2 on a mesh Boolean result
   (`internal/retainedblend/chain.go`). A solid that ends the blend at the junction exists: a flat cap in the junction
   plane beside the sharp continuation (`agent-docs/modify-design.md` Part M §15). decad does not model it,
   because the target CAD blends along tangent edges (Fusion's tangent chain, `isTangentChain` on a fillet or chamfer
   edge set), so its blend has no free end at a G1 junction. `TangentChain`, or a selection that names every edge
-  of the chain, builds that result; `Chamfer` extends its selection along the chain by itself, and a refused `Fillet`
-  does so along its own planar outline (`agent-docs/modify-design.md` Part M §5.3).
+  of the chain, builds that result; `Chamfer` extends its selection along the chain by itself
+  (`agent-docs/modify-design.md` Part R §5.1).
 - A two-distance `Chamfer` whose `Asymmetric` reference names none, or more than one, of the faces beside
   some selected edge, such as `Facing(+z)` for both outlines of the drilled rounded box under `TangentChain`. It
   refuses `ErrCardinality` with "the asymmetric chamfer's reference … names 0 of the faces adjacent to selected

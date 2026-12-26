@@ -5628,9 +5628,7 @@ continues them with proven G1 continuity before any receiver gate runs
 (agent-docs/modify-design.md Part R §5); sel's cardinality assertion applies to
 the seeds it names. A continuation that branches or that this evaluator
 cannot decide is ErrUnsupported (SX2), and so is a faceted boolean result
-(SX9), refused before expansion. Without TangentChain an edge that runs
-smoothly into the rest of a planar face's outline still takes its
-continuation along that outline when no route rounds it alone.
+(SX9), refused before expansion.
 
 On a revolve, Fillet rounds swept meridian junctions instead
 (agent-docs/modify-design.md Part R §7): a latitude [Circle3](<#Circle3>) of a full turn or a
