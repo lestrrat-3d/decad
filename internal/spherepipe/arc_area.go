@@ -160,16 +160,25 @@ type ArcAreaCheck struct {
 
 type arcAreaObserverKey struct{}
 
-// ObserveArcAreas returns ctx carrying observe: every station cell whose area the closed form reads under a proof
-// run with that context also reads its row-by-row enclosure and reports both to observe. observe may be called from
-// several goroutines at once. It exists so a test can require the closed form inside the row-by-row enclosure on its
-// fixtures, alongside other tests; it never changes a proof.
-func ObserveArcAreas(ctx context.Context, observe func(ArcAreaCheck)) context.Context {
-	return context.WithValue(ctx, arcAreaObserverKey{}, observe)
+type arcAreaObserver struct {
+	members func(int) bool
+	observe func(ArcAreaCheck)
 }
 
-// arcAreaObserverOf is ctx's ObserveArcAreas observer, or nil.
-func arcAreaObserverOf(ctx context.Context) func(ArcAreaCheck) {
-	observe, _ := ctx.Value(arcAreaObserverKey{}).(func(ArcAreaCheck))
-	return observe
+// ObserveArcAreas returns ctx carrying observe: every station cell whose area the closed form reads under a proof
+// run with that context also reads its row-by-row enclosure and reports both to observe. members selects the members
+// to read, by index; nil selects all. observe may be called from several goroutines at once. It exists so a test can
+// require the closed form inside the row-by-row enclosure on its fixtures, alongside other tests; it never changes a
+// proof.
+func ObserveArcAreas(ctx context.Context, members func(int) bool, observe func(ArcAreaCheck)) context.Context {
+	return context.WithValue(ctx, arcAreaObserverKey{}, arcAreaObserver{members: members, observe: observe})
+}
+
+// arcAreaObserverOf is ctx's ObserveArcAreas observer for the member of the given index, or nil.
+func arcAreaObserverOf(ctx context.Context, member int) func(ArcAreaCheck) {
+	o, _ := ctx.Value(arcAreaObserverKey{}).(arcAreaObserver)
+	if o.members != nil && !o.members(member) {
+		return nil
+	}
+	return o.observe
 }

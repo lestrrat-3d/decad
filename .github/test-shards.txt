@@ -70,6 +70,10 @@
 1	1.20	TestUnionSharedCapTrimmedRevolveOnPlate
 1	0.01	TestVerifyLeavesCountersUnchanged
 1	29.40	TestUnionChargedRootRefusalFallsBack
+2	76.00	TestThroughHoleThreadOutsideTheClass
+2	66.00	TestThroughHoleThreadIsBuiltDirectly
+2	21.00	TestFirstReadStatesOneBound
+2	17.00	TestThroughHoleThreadIsReadByLaterOperations
 2	0.01	TestArrangeSuccessRecordsOneTransformEntryPerBody
 2	0.01	TestCICPUClassShard10
 2	8.80	TestCertifySectorAboutPermutedAxisMatchesX
@@ -107,15 +111,11 @@
 13	5.82	TestThreadCutStaysAboveItsFloors
 15	20.00	TestThreadKeepsBothShapes
 15	11.80	TestThreadsOfSeveralWallsAreBuiltDirectly
-2	26.30	TestThroughHoleThreadIsBuiltDirectly
-2	4.60	TestThroughHoleThreadIsReadByLaterOperations
-2	27.20	TestThroughHoleThreadOutsideTheClass
 2	1.40	TestTwistWideThinRectangleFullTurn
 2	0.01	TestUnionFaceMergeDovetailEnds
 2	0.50	TestUnionRetainedSideEdgeContactRefused
 2	0.02	TestVerifyConcurrentWithVerify
 2	1.20	TestVerifyOpenRootFilletFlushContact
-2	31.99	TestFirstReadStatesOneBound
 3	0.03	TestAxialLoftPrismUnionIndependentUnequalTabs
 3	0.01	TestCICPUClassShard2
 3	0.04	TestCirclePlacementReplaySnapshot
@@ -322,7 +322,6 @@
 7	96.20	TestChamferHubPawlRunsClockwise
 7	0.01	TestClosedRingCoverage
 7	0.03	TestContactSphereAdmissionGates
-2	21.00	TestDigestTypeCoverage
 7	0.20	TestDirectLoftRuledCircleWallHasBodyNode
 7	0.02	TestFacetPrintIndependentOracle
 7	0.70	TestFlushContactChordedLoft
@@ -477,6 +476,7 @@
 10	0.30	TestSelectionReachesTheOtherShape
 10	0.10	TestSelectionWithoutAProvenCounterpart
 10	0.20	TestOperationsSelectThroughOneEntry
+11	20.00	TestDigestTypeCoverage
 11	0.01	TestAxialLoftPrismUnionRefusesVaryingSource
 11	0.12	TestChamferCapRunShallowEnd
 11	0.70	TestChamferConvexCapTwoCalls
