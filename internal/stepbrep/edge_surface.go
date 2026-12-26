@@ -13,11 +13,26 @@ import (
 // cone the face states. Such a wall is read from its edges' vertex points and circle alone, so a file whose edges leave
 // its surface would be read as another solid.
 
-// statedCone is a cone as a face states it: away is the distance of a point from it.
+// statedCone is a cone as a face states it: the apex side of base + h·tan(half) about the axis, h the height above
+// origin.
 type statedCone struct {
-	id     int
-	origin r3.Vec
-	away   func(r3.Vec) float64
+	id           int
+	origin, axis r3.Vec
+	base         float64
+	sin, cos     float64
+}
+
+// about splits p into its distance from the axis and its height along it.
+func (s statedCone) about(p r3.Vec) (float64, float64) {
+	d := p.Sub(s.origin)
+	h := d.Dot(s.axis)
+	return d.Sub(s.axis.Scale(h)).Len(), h
+}
+
+// off is the signed distance of p from the cone, positive outside it.
+func (s statedCone) off(p r3.Vec) float64 {
+	rho, h := s.about(p)
+	return (rho-s.base)*s.cos - h*s.sin
 }
 
 // slack is the largest distance from a surface or curve placed at origin that a point p is taken to lie on it: 1e-6 mm,
@@ -48,33 +63,52 @@ func (r *reader) statedCone(s stepread.Entity) (statedCone, error) {
 	if !okRadius || !okAngle || !(radius >= 0) || !(half > 0 && half < math.Pi/2) {
 		return statedCone{}, refuse
 	}
-	base, slope, lean := float64(radius)*r.scale, math.Tan(half), math.Cos(half)
-	return statedCone{id: s.ID, origin: f.o, away: func(p r3.Vec) float64 {
-		d := p.Sub(f.o)
-		h := d.Dot(f.z)
-		return math.Abs(d.Sub(f.z.Scale(h)).Len()-base-h*slope) * lean
-	}}, nil
+	sin, cos := math.Sincos(half)
+	return statedCone{id: s.ID, origin: f.o, axis: f.z, base: float64(radius) * r.scale, sin: sin, cos: cos}, nil
 }
 
 // holds refuses the first of points that does not lie on s.
 func (s statedCone) holds(points ...r3.Vec) error {
 	for _, p := range points {
-		if off := s.away(p); !(off <= slack(s.origin, p)) {
-			return fmt.Errorf("%w: a boundary point lies %g mm off #%d", decaderr.ErrUnsupported, off, s.id)
+		if off := math.Abs(s.off(p)); !(off <= slack(s.origin, p)) {
+			return s.refuse(off)
 		}
 	}
 	return nil
 }
 
-// segment refuses a straight segment that does not lie on s. A line meets a cone in two points unless it lies on it, so
-// three points decide.
+func (s statedCone) refuse(off float64) error {
+	return fmt.Errorf("%w: a boundary lies up to %g mm off #%d", decaderr.ErrUnsupported, off, s.id)
+}
+
+// segment refuses a straight segment that is not shown to lie on s all along. off is convex along a segment, so it is
+// nowhere above its larger end value, and nowhere below twice its middle value less that end value.
 func (s statedCone) segment(a, b r3.Vec) error {
-	return s.holds(a, a.Add(b.Sub(a).Scale(0.5)), b)
+	middle := a.Add(b.Sub(a).Scale(0.5))
+	high := max(s.off(a), s.off(b))
+	low := min(s.off(middle), 2*s.off(middle)-high)
+	if reach := max(high, -low); !(reach <= slack(s.origin, middle)) {
+		return s.refuse(reach)
+	}
+	return s.holds(a, b)
+}
+
+// circle refuses a circle that is not shown to lie on s all the way round. About the circle's centre, its points differ
+// from a ring square to the cone's axis and centred on it by at most the centre's distance from the axis and
+// radius·(1 − cos tilt) across it, and by radius·sin tilt along it.
+func (s statedCone) circle(c circleGeom) error {
+	away, h := s.about(c.f.o)
+	sinTilt, cosTilt := c.f.z.Cross(s.axis).Len(), math.Abs(c.f.z.Dot(s.axis))
+	across := away + c.radius*sinTilt*sinTilt/(1+cosTilt)
+	reach := (math.Abs(c.radius-s.base-h*s.sin/s.cos)+across)*s.cos + c.radius*sinTilt*s.sin
+	if !(reach <= slack(s.origin, c.f.o)+0x1p-48*c.radius) {
+		return s.refuse(reach)
+	}
+	return nil
 }
 
 // edgeOnSurface refuses an EDGE_CURVE unless both its vertices lie on the LINE or CIRCLE it names and that curve's part
-// between them lies on s: the segment for a line, and the whole circle for a circle. Eight points of a circle decide,
-// as a circle meets a cone in four points at most unless it lies on it.
+// between them lies on s: the segment for a line, and the whole circle for a circle.
 func (r *reader) edgeOnSurface(s statedCone, edge stepread.Entity) error {
 	walked, err := r.edgeEnds(edge)
 	if err != nil {
@@ -87,11 +121,8 @@ func (r *reader) edgeOnSurface(s statedCone, edge stepread.Entity) error {
 	var origin r3.Vec
 	var away func(r3.Vec) float64
 	if c := walked.circle; c != nil {
-		for k := range 8 {
-			sin, cos := math.Sincos(float64(k) * math.Pi / 4)
-			if err := s.holds(c.f.o.Add(c.f.x.Scale(c.radius * cos)).Add(c.f.y.Scale(c.radius * sin))); err != nil {
-				return err
-			}
+		if err := s.circle(*c); err != nil {
+			return err
 		}
 		origin = c.f.o
 		away = func(p r3.Vec) float64 {
