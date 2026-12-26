@@ -52,6 +52,7 @@
 1	0.03	TestLoftContactPartitionRealVaryingCapJunctions
 1	0.10	TestLoftFacesInheritsSectionChecks
 1	0.01	TestMirrorFaceStatedAxialDelta
+1	5.70	TestMovedRevolveLaterStepsAgree
 1	0.01	TestPathPatternSuccessRecordsOneCopyEntryPerInstance
 1	0.20	TestPlacedLoftBoreChargesPlacement
 1	1.20	TestPlaneRimCutterUnboundedArcCarriesNone
@@ -259,7 +260,6 @@
 5	4.40	TestLoftMirrorCylinderPlaceTeethCancelled
 5	0.10	TestLoftVolumeComposeBudgetAndCancellation
 5	0.80	TestLoftVolumeComposeRealDisplacedNonjunction
-5	5.70	TestMovedRevolveLaterStepsAgree
 5	0.01	TestOperationDiagnosticEnumsAndBooleanError
 5	0.01	TestPointConeOutsideWitnessRejectsUncertainContact
 5	1.10	TestPointLoftAuditsDecideCapsAsFamilies

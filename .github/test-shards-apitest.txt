@@ -821,6 +821,7 @@
 4	38.46	TestCutChainedWindowOnBoreRims
 4	0.01	TestCutSpanDisplacedLevelSurfaceTrim
 8	42.50	TestCutTwistedSweepCrossesTubeWall
+4	0.60	TestCutWidensHoles
 4	0.01	TestDisjointCutRetainsTargetPrismRecordNormalBound
 4	0.01	TestDraftMassProperties
 4	0.10	TestDraftNearTangentJoinPastLimitRefuses
