@@ -82,22 +82,23 @@ func Clearance(ctx context.Context, at [][2]float64, sides [][2]int, start float
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	return clearance(ctxpoll.New(ctx, 1<<12).Add, at, sides, start)
+	return clearance(ctxpoll.New(ctx, 1<<12).Add, at, sides, start, false)
 }
 
-// ClearanceWithin is Clearance that counts on work, and returns its error where it runs out.
-func ClearanceWithin(work *proofbound.WorkBudget, at [][2]float64, sides [][2]int, start float64) (float64, error) {
+// ClearanceWithin is Clearance that counts on work, and returns its error where it runs out. With several, any number of
+// loops above zero may turn counterclockwise, as in the sections of a stack laid over one another.
+func ClearanceWithin(work *proofbound.WorkBudget, at [][2]float64, sides [][2]int, start float64, several bool) (float64, error) {
 	if err := work.Reserve(uint64(len(at) + 3*len(sides))); err != nil {
 		return 0, err
 	}
 	if err := work.SpendWork(uint64(2 * (len(at) + len(sides)))); err != nil { // the passes that copy
 		return 0, err
 	}
-	return clearance(func(n int) error { return work.SpendWork(uint64(n)) }, at, sides, start)
+	return clearance(func(n int) error { return work.SpendWork(uint64(n)) }, at, sides, start, several)
 }
 
 // clearance is Clearance, which charges its passes and comparisons before they run.
-func clearance(charge func(int) error, at [][2]float64, sides [][2]int, start float64) (float64, error) {
+func clearance(charge func(int) error, at [][2]float64, sides [][2]int, start float64, several bool) (float64, error) {
 	best, size := start, 0.0
 	next := make([]int, len(at))
 	for i := range next {
@@ -137,7 +138,7 @@ func clearance(charge func(int) error, at [][2]float64, sides [][2]int, start fl
 			outer++
 		}
 	}
-	if outer != 1 || !(best > small && best < large) {
+	if outer == 0 || outer > 1 && !several || !(best > small && best < large) {
 		return 0, nil
 	}
 	low := func(s [2]int) float64 { return min(at[s[0]][0], at[s[1]][0]) }
@@ -194,7 +195,18 @@ func clearance(charge func(int) error, at [][2]float64, sides [][2]int, start fl
 	return best, nil
 }
 
+// Outside says that p surely lies outside the facet a, b, c, which turns counterclockwise.
+func Outside(p, a, b, c [2]float64) bool {
+	for _, s := range [3][2][2]float64{{a, b}, {b, c}, {c, a}} {
+		if area, off := turned(s[0], s[1], p); area < -off {
+			return true
+		}
+	}
+	return false
+}
+
 // PlateMargin is half a floor under the distance between any two pieces of the plate that share no corner. d is the same
-// floor, not halved, for its section with the end face's facets, and l its length. Two walls are min(d, l) over the root
+// floor, not halved, for its section with the end face's facets, and l its length, or for a stack the least
+// distance between two levels. Two walls are min(d, l) over the root
 // of 5 apart, and a wall and an end face min(d, l) over the root of 2 (agent-docs/thread-surface-design.md §5, steps 12 and 13).
 func PlateMargin(d, l float64) float64 { return surely(min(d, l) / 4.5 * below) }

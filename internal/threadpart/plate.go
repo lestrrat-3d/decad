@@ -6,11 +6,7 @@ import (
 	"math/bits"
 	"slices"
 
-	"github.com/lestrrat-3d/decad/internal/displacedface"
-	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
-	"github.com/lestrrat-3d/decad/internal/momentinput"
-	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/screwshell"
@@ -30,13 +26,14 @@ type plate struct {
 	// The corners' reference is an exact prism (§5). stray is the most a held corner stands off its own there, and clear a
 	// floor under the least distance between two separate pieces of the reference's section and end face.
 	stray, clear float64
+	heights      []float64 // the levels of the flat faces, as site.heights gives them
 }
 
 func newPlate(ctx context.Context, work *proofbound.WorkBudget, hooks Hooks, part *topo.Body, walls []*threaded) (*plate, error) {
 	if err := take(work, len(walls[0].loops)); err != nil {
 		return nil, err
 	}
-	pp, loops := walls[0].part, slices.Clone(walls[0].loops)
+	loops := slices.Clone(walls[0].loops)
 	chord, gap := math.Inf(1), math.Inf(1)
 	for _, w := range walls {
 		if err := w.divide(work); err != nil {
@@ -70,9 +67,7 @@ func newPlate(ctx context.Context, work *proofbound.WorkBudget, hooks Hooks, par
 		return nil, err
 	}
 	// The plate is a means to its mesh, so it takes none of the document's levels and curves.
-	body, err := prismrecord.Build(topo.WithTransientIDs(ctx, part.Doc), hooks.Env(part.Origin.Producer), prismrecord.Payload{
-		Profile: momentinput.Profile{Outer: loops[0], Holes: loops[1:]}, Frame: pp.Frame, Xform: pp.Xform,
-		Z0: pp.Z0, Z1: pp.Z1, Z0Denoted: pp.Z0Denoted, Z1Denoted: pp.Z1Denoted}, freeform.NewFreeformWork())
+	body, err := walls[0].ringed(topo.WithTransientIDs(ctx, part.Doc), hooks.Env(part.Origin.Producer), loops)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +81,7 @@ func newPlate(ctx context.Context, work *proofbound.WorkBudget, hooks Hooks, par
 	if err := take(work, len(m.Triangles)+len(m.Vertices)); err != nil {
 		return nil, err
 	}
-	p := &plate{site: walls[0].site, mesh: m, role: make([]string, len(m.Triangles))}
+	p := &plate{site: walls[0].site, mesh: m, role: make([]string, len(m.Triangles)), heights: walls[0].heights()}
 	if p.beta, err = topobuild.VertexBoundsWithin(work, m); err != nil {
 		return nil, err
 	}
@@ -98,7 +93,7 @@ func newPlate(ctx context.Context, work *proofbound.WorkBudget, hooks Hooks, par
 	if err != nil {
 		return nil, err
 	}
-	if p.clear, err = screwshell.ClearanceWithin(work, flat, sides, thin); err != nil {
+	if p.clear, err = screwshell.ClearanceWithin(work, flat, sides, thin, p.stack != nil); err != nil {
 		return nil, err
 	}
 	for _, w := range walls {
@@ -176,9 +171,10 @@ func (p *plate) origin() (o, u, seen r3.Vec) {
 }
 
 // reference reads the exact prism the plate's corners belong to: over the plane loops flat, whose floats are taken as
-// exact numbers, between the heights 0 and the wall's length. The mesher lists the two corners over one section point one
-// after the other, so flat is taken from the first and kept for the second. end is 0 for a corner at the near end, 1 at
-// the far one.
+// exact numbers, between the heights 0 and the wall's length, or for a stack over the loops of each slab between its two
+// levels. The mesher lists the two corners over one section point one
+// after the other, so flat is taken from the first and kept for the second. end is the
+// number of the corner's level in heights.
 func (p *plate) reference(work *proofbound.WorkBudget, room float64) (flat [][2]float64, end []int, err error) {
 	s := p.site
 	verts := p.mesh.Vertices
@@ -195,10 +191,13 @@ func (p *plate) reference(work *proofbound.WorkBudget, room float64) (flat [][2]
 			return nil, nil, err
 		}
 		d := v.Sub(o)
-		z := 0.0
-		if d.Dot(s.axis) > s.span()/2 {
-			end[i], z = 1, s.span()
+		h := d.Dot(s.axis)
+		k, _ := slices.BinarySearch(p.heights, h)
+		if k == len(p.heights) || k > 0 && h-p.heights[k-1] <= p.heights[k]-h {
+			k--
 		}
+		z := p.heights[k]
+		end[i] = k
 		if flat[i] = [2]float64{d.Dot(u), d.Dot(seen)}; i%2 == 1 {
 			if flat[i] = flat[i-1]; end[i] == end[i-1] {
 				return nil, nil, declined("the plate has a corner between its ends")
@@ -217,6 +216,7 @@ func (p *plate) reference(work *proofbound.WorkBudget, room float64) (flat [][2]
 func (p *plate) faces(work *proofbound.WorkBudget, flat [][2]float64, end []int, walls []*threaded) (thin float64, sides [][2]int, onRing map[int]map[int]struct{}, err error) {
 	near, far := p.ends()
 	thin, onRing = math.Inf(1), map[int]map[int]struct{}{}
+	flats, columns := map[string]*flatFace{}, map[int]*column{}
 	for _, w := range walls {
 		onRing[w.loop] = map[int]struct{}{}
 	}
@@ -228,16 +228,41 @@ func (p *plate) faces(work *proofbound.WorkBudget, flat [][2]float64, end []int,
 			return 0, nil, nil, err
 		}
 		role := p.mesh.Source[i].Origins[0].Role
-		if role == near || role == far {
+		level := end[t[0]] == end[t[1]] && end[t[1]] == end[t[2]]
+		if role == near || role == far || p.stack != nil && level {
 			p.role[i] = role
-			a, b, c := flat[t[0]], flat[t[1]], flat[t[2]]
-			if role == far {
-				b, c = c, b
+			if p.rises(role) {
+				t[1], t[2] = t[2], t[1]
 			}
-			thin = min(thin, screwshell.Height(a, b, c))
+			thin = min(thin, screwshell.Height(flat[t[0]], flat[t[1]], flat[t[2]]))
+			if p.stack == nil {
+				continue
+			}
+			if !level {
+				return 0, nil, nil, declined("the plate has a flat face off its level")
+			}
+			if err := work.Reserve(1); err != nil {
+				return 0, nil, nil, err
+			}
+			if flats[role] == nil {
+				flats[role] = &flatFace{level: end[t[0]]}
+			}
+			f := flats[role]
+			if f.level != end[t[0]] {
+				return 0, nil, nil, declined("the plate has a flat face off its level")
+			}
+			f.tris = append(f.tris, t)
 			continue
 		}
-		li, side, _ := displacedface.FaceLoop(p.mesh.Source[i])
+		li, side := p.loopOf(p.mesh.Source[i])
+		if p.stack != nil {
+			if !side {
+				return 0, nil, nil, declined("the plate has a wall of another make")
+			}
+			if columns[li] == nil {
+				columns[li] = &column{low: min(end[t[0]], end[t[1]], end[t[2]]), high: max(end[t[0]], end[t[1]], end[t[2]]), corner: t[0]}
+			}
+		}
 		ring, dropped := onRing[li]
 		dropped = dropped && side
 		if !dropped {
@@ -255,9 +280,14 @@ func (p *plate) faces(work *proofbound.WorkBudget, flat [][2]float64, end []int,
 			if c^1 != a && c^1 != b {
 				return 0, nil, nil, declined("the plate has a wall of another make")
 			}
-			if end[a] == 0 { // the end face runs the other way along it
+			if end[a] < end[c] { // the face at its lower end runs the other way along it
 				sides = append(sides, [2]int{b, a})
 			}
+		}
+	}
+	if p.stack != nil {
+		if thin, err = shoulders(work, flat, flats, columns, thin); err != nil {
+			return 0, nil, nil, err
 		}
 	}
 	return thin, sides, onRing, nil
@@ -271,7 +301,7 @@ func (s *site) ends() (near, far string) {
 	return provenance.RoleCapStart, provenance.RoleCapEnd
 }
 
-// stations finds the ring's two corners over each of its angles. end is 1 at the far end of the plate's own site.
+// stations finds the ring's two corners over each of its angles. end is zero at the near end of the plate's own site.
 func (s *threaded) stations(work *proofbound.WorkBudget, p *plate, end []int, onRing map[int]struct{}) error {
 	at, turned := s.around, 0
 	if s.down != p.down {
@@ -301,7 +331,11 @@ func (s *threaded) stations(work *proofbound.WorkBudget, p *plate, end []int, on
 		if before := (k + len(at) - 1) % len(at); apart(before) < apart(k) {
 			k = before
 		}
-		s.ring[end[v]^turned][k%len(at)] = v
+		e := turned
+		if end[v] != 0 {
+			e = 1 - turned
+		}
+		s.ring[e][k%len(at)] = v
 	}
 	if slices.Contains(s.ring[0], -1) || slices.Contains(s.ring[1], -1) {
 		return declined("the plate's ring lost a corner")

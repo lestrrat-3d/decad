@@ -68,6 +68,13 @@ func (t directThread) run(ctx context.Context) (*Body, string, error) {
 	base := d.producerAt(ctx) + t.prefix
 	bore := t.bore
 	if bore == nil {
+		private := topo.WithTransientIDs(ctx, documentNode(d)) // the stand-in is none of the document's bodies
+		bore, err = threadpart.Tube(private, t.work, envOf(documentNode(d), base), bodyNode(t.b), faceNode(t.face))
+		if err != nil {
+			return nil, err.Error(), ctx.Err()
+		}
+	}
+	if bore == nil {
 		bore = &threadpart.Bore{Part: bodyNode(t.b), Wall: faceNode(t.face)}
 	}
 	if err := t.work.Reserve(uint64(len(bore.Walls)) + 1); err != nil {
