@@ -13,9 +13,9 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
-// This file is class B's Cut of a brep body with blended loops
-// (agent-docs/prism-boolean-design.md Part G §3 "Cut of a body with blended
-// loops"). The record's bands stay, so every face keeps its place in the record.
+// This file is class B's Cut and Union of a brep body with blended loops
+// (agent-docs/prism-boolean-design.md Part G §3 "Cut and Union of a body with
+// blended loops"). The record's bands stay, so every face keeps its place in the record.
 
 // wholeLoopBands reports whether every band of p blends one whole loop alone:
 // no partial band, no loop network and no displaced rim, whose bands name more
@@ -32,7 +32,8 @@ func wholeLoopBands(p breprecord.Payload) bool {
 // the contour. So a tool whose section the face's region holds is clear of the
 // band, and each reach proves that of every face its tube meets. The band of
 // any other face must have its box strictly apart from the tube: its outline
-// between the face's level and the side level, grown by the setback.
+// between the face's level and the side level, grown by the setback. A face the
+// tool clears by its circle has bands to clear the same way (clearOfBand).
 func bandsClear(cp Pair) (bool, error) {
 	if len(cp.x.LoopBands) == 0 {
 		return true, nil
@@ -48,7 +49,21 @@ func bandsClear(cp Pair) (bool, error) {
 			return false, err
 		}
 		if record.Axis[2] == cp.d() && !face.Apart(tube) {
-			continue
+			apart, err := cp.tool.clearOf(record)
+			if err != nil {
+				return false, err
+			}
+			if !apart {
+				continue
+			}
+			// The tube misses the face, so no reach reads it. A band between two
+			// circles is clear of a tool on one side of both.
+			if apart, err = cp.tool.clearOfBand(record, b); err != nil {
+				return false, err
+			}
+			if apart {
+				continue
+			}
 		}
 		side, sideDelta := b.SideLevel(f)
 		box, err := FaceBox(b.Orig.Segments, min(f.Z0, side), max(f.Z0, side), sideDelta, sideDelta, record.Axis, record.Sign)

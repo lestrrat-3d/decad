@@ -136,7 +136,7 @@ that pair.
 
 | # | Condition | Why exact, not tolerant |
 |---|---|---|
-| G1 | Both operands' payload is `prismPayload`. | Structural — the class this design's reduction applies to (modify §2's same reduction, extended to two operands). |
+| G1 | Both operands' payload is `prismPayload`. A solid `Sweep` along one line counts as the prism it was built through when no route takes the pair as given: the routes that read only the operands' records then run on that prism, and a miss or refusal there takes the mesh path (`internal/booleandispatch` `straightSweepRoutes`). | Structural — the class this design's reduction applies to (modify §2's same reduction, extended to two operands). A one-line `Sweep` is built by the prism evaluator, so its prism record is its own geometry. |
 | G2 | None: a reflected accumulated placement admits (Part G §3 A4). When the composed relative map of §4.1 is a reflection (`Transform.IsReflection`), operand B's record is re-wound before any entity is created; two operands under one reflected placement meet G3's shared-axis arm with no re-expression. | G3 reads the world normal through `ApplyDir`, which maps a reflection's sweep direction like any other. The re-winding restores the "outer CCW, holes CW" convention §4.2's flag comparison reads. |
 | G3 | The composed world normals agree exactly, and the coplanar, shared-frame-axis, or placed-axis arm below holds. | Use stored floats and exact rational arithmetic for the axis arms; a rounded residual never admits a pair. |
 | G4 | Every segment of both operands' `ProfileRecord` (`Outer` and every loop of `Holes`) is a `LineSeg`, `CircleSeg`, or `ArcSeg`. | `geom.BoundaryEdge.TExact`'s own contract is a **whole-scene** gate (`sketch`'s `geom/region.go`): one `Ellipse`/`EllipticalArc`/`Conic`/`Spline`/`ClosedSpline`/`FitSpline`/`NURBS` anywhere in an arrangement makes every bound in it — including unrelated line/circle/arc edges — report `TExact = false`. A single free-form segment on either operand would silently blind the whole combination, not just its own edges, so the gate excludes the kind entirely rather than trying to admit "the free-form parts don't touch." The free-form segment is not admitted (§4.4's last row). |
@@ -1515,12 +1515,14 @@ record's own segment positions, per decad's settled role rule (modify §9/§12:
 "a role indexes the record it labels"). Those fresh roles stay in
 `topo.Face.Origins`, which tessellators and modify ops key on.
 
-**A planar result face also inherits an operand face's roles when exact plane
-identity proves it lies inside exactly one operand face.**
+**A result face also inherits the roles of the one operand face it lies
+inside, whatever its surface.** An edge has no names of its own: a selector
+reads the names of its faces.
 `internal/boolupstream` runs after every route `booleandispatch.Analytic` takes
 and stores the inherited roles in `topo.Face.Upstream`, a field separate from
 `Origins`. Public `Face.Origins()` returns both, and `FaceCreatedBy`,
-`CreatedBy` and `OuterLoopOf` match either. The rule, per result face F:
+`CreatedBy`, `OuterLoopOf` and `Walls` match either. Steps 1 to 4 place a planar cap F by exact plane
+identity. Every other face, and a cap they leave undecided, takes step 5:
 
 1. F needs a `CapRecord` plane read exactly (`capplane.OfFace`): the record's
    denoted level `ZDenoted`, or its held level when F states a zero axial
@@ -1541,15 +1543,35 @@ and stores the inherited roles in `topo.Face.Upstream`, a field separate from
 4. F inherits the origins, own and upstream, of operand face G only when no
    face is undecided and G is the one face of either operand on P with the
    side step 2 asks for. Two candidates, as at the floor two flush boxes share,
-   leave F with nothing.
+   go to step 5.
+5. `sourceFace` rules out every operand face that cannot hold F, and F inherits
+   the names of the one that is left. A face is ruled out when its surface is of
+   another kind, when its surface's numbers differ by more than rounding
+   (relative 1e-9), when it bounds the other side, or when a plane keeps the two
+   outlines apart. Outlines that only touch, as where a level splits a wall,
+   are apart. Where several faces are left and F is flat, F inherits the names of
+   each one proven to share area with it (`mergedOrigins`, by the clearance
+   kernel's `CoplanarRelation`); an undecided one gives none. No face left, or
+   several on a curved F, give F no name. A retained or `Faceted`
+   tag is never ruled out. The comparison decides names only, never geometry.
+   The result of a `Union` of separate prisms (`IsGroup`) takes no step 5: the
+   blind Cut by such a group proves its names from a group without them.
+
+A face that holds inherited names hands them on in the next Boolean.
 
 The table is keyed by F's own role names, so faces sharing one role list must
 all inherit the same roles, or none of them does. It rides in the payload
-(`Upstream` on the prism, stacked and brep records). Build stores the payload
+(`Upstream` on the prism, stacked, brep and rim chamfer records). Build stores the payload
 without it, and only `Placed` re-attaches it, so a `Transform` or `Copy` keeps
 the inherited roles while a modify op that derives a new record from the
-payload carries none. A result of any other payload class (a Loft, revolve or
-faceted route) inherits nothing from this pass.
+payload carries none. `Fillet` and `Chamfer` are the exception, the root fillet
+of a `Boss` included: where a face of the body before them inherited a name, the
+pass runs again with that body as the only operand (`boolupstream.AttachBlended`).
+A face the Fillet or Chamfer made itself inherits nothing, also where it lies on
+the surface of a source face: the result's record marks it (`madeByBlend`). For
+every other face step 5 gives a name only where both surfaces are read and, for a
+face with an earlier blend's role, both outlines too. A result of any other payload class (a Loft,
+revolve or faceted route) inherits nothing from this pass.
 
 **A face that descends from another keeps the two lists apart.** The mesh path
 copies an operand face's `Origins` into the result face's `Origins` and its
@@ -3628,28 +3650,44 @@ tube. For a brep target an arc wall whose recorded ends lie in one closed quarte
 of its circle, counter-clockwise from the first to the second by less than a half
 turn, has that quarter's square as its box (`FaceRecord.near`). Both facts are
 decided over exact rationals, and such an arc stays in the quarter. The whole
-circle's box would reach back over the wall beside a rounded corner. B7 keeps the
-whole circle's box, and so does every face of a prism or a stack.
+circle's box would reach back over the wall beside a rounded corner. B7 reads such
+an arc by the same square, so a round boss or hole close beside a rounded edge
+stays exact. Two boxes apart still prove the two walls apart. The three reaches
+pass a wall apart from the tool into the result unchanged, and none extends its arc.
+A pair that B7 lets in only by such a square takes the mesh path when class B
+does not support it, or when the body's build then refuses the record. Every face of a prism or a stack keeps the whole circle's box, as the crossing
+reach cuts the round walls of a prism.
 
-##### Cut of a body with blended loops
+##### Cut and Union of a body with blended loops
 
 A brep record with loop bands (`agent-docs/modify-design.md` Part L) is a face
-view of its body for a `Cut` with no displacement charge, when every band blends
+view of its body for a `Cut` or a `Union` with no displacement charge, when every band blends
 one whole loop: no partial band, no loop network, no displaced rim and no shell
-band (`internal/classbgeom/banded_target.go`). Every other operation and band
-keeps the mesh path.
+band (`internal/classbgeom/banded_target.go`). `Intersect` and every other band
+keep the mesh path.
+
+A prism with chamfered cap loops takes the same path. `breprecord.OfCapBlend`
+restates its record as the prism's faces with one chamfer band per loop and
+cap, the record route L builds for such a chamfer. The restatement needs an exact
+section, and a band that a later mesh Boolean of a brep body admits
+(`capblend.ExactOccupiedVolumeAdmission`). So a chamfered hole mouth with a
+reflex corner keeps the mesh path, which admits it on the prism's own record.
 
 - **Clear of the bands.** Read along its face's normal, a band covers the strip
   between the loop's recorded outline and its contour on the face. The face's
   region ends at the contour. W5 and the through reach's scene prove that the
   region of each face the tool meets holds the tool's section, so the tool is
-  clear of that face's bands. The band of any other face must have its box
-  strictly apart from the tube. The box is the outline between the face's level
-  and the side level, grown by the setback.
+  clear of that face's bands on both sides of the face: inside the body for a
+  hole, and outside it for a boss beside another boss's rounded root. The band
+  of any other face must have its box strictly apart from the tube. A tool
+  standing on a round boss meets the box of the boss's wall, and "Tool inside a
+  round wall" below takes it. The band's box is the outline between the face's
+  level and the side level, grown by the setback.
 - **Record.** Every face keeps its index, so the bands, their patches' roles and
   the roles of all other faces stay. A planar face the tool opens takes the
   tool's section as its last hole, in its own frame. A straight wall is restated
-  as a planar face at its index. The hole's walls and floor follow all faces.
+  as a planar face at its index. The hole's walls and floor, or the boss's walls
+  and top, follow all faces.
 - **Mesh path.** A pair that only this rule or the far face's lets in, and that
   class B or the BRep build of a banded record then does not support, takes the
   mesh path.
@@ -3668,6 +3706,10 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   recipe is the joins in turn. No mesh is built then. The operation history
   cannot serve as the recipe,
   because a hole or a profile cut records no tool body.
+  Replaying a step (`Hooks.Ordinary`) misses class B before its section is
+  built where the record could only be dropped: an operand with blended loops, a
+  chamfered prism, and a `Cut` that only the mesh fallback lets in
+  (`Pair.orMesh`).
 - **Second run.** A command reads the record. Where the run is `ErrUnsupported`
   and it read a body with a recipe, the command runs once more with each such
   body read as its mesh. No other error starts a second run, and an answer of
@@ -3675,12 +3717,28 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   refusal is the answer, except that a canceled context is returned as it is.
   Each run records the checks it assumes apart, so a result inherits only those
   of its own run.
+- **Later mesh Booleans.** A Boolean that no exact route takes reads the mesh
+  of an operand ahead of its record, and the record where that is refused. The
+  first step meshed the operand at the chord of a smaller pair, so its mesh is
+  finer than one of the record at the later pair's chord. The result is then
+  the mesh path's own and keeps no recipe. A rounded body that was only cut is
+  the exception: its record meshes as fine at the later pair's chord, for less
+  (`cutShape.finer`, set by `Hooks.FinerMesh`).
 - **One build.** The mesh is built once for a body, for all callers. A body
   whose recipe is refused is read as its record. A recipe whose Boolean shifts
   an operand is refused, because its mesh is another solid than the record.
   A copy by an exact rotation or lift moves a record by the rounded motion, so
   the mesh of that copy takes the rounded motion too, and its recipe is refused
   where the mesh and the record hold different placements.
+- **Blends.** A fillet or chamfer of a record with a recipe keeps the recipe of
+  the same blend on the mesh (`commitBlend` in `brep_modify.go`). The recipe is
+  refused unless the selector picks the same edges on both shapes
+  (`sameSelection`): each picked straight or circular edge lies where exactly
+  one edge of the other shape does, and that one is picked too. Each edge of an
+  asymmetric chamfer must also have the same reference face, told from the other
+  face at the edge by its plane or cylinder. A blend whose mesh
+  result takes several producer identities is refused as well, because later
+  operations have those identities by then.
 - **Private to the command.** `readOperands` gives the command a private handle
   of the mesh, which the command reads instead of the body. The body itself
   never changes, so a query, `Verify` or another command that runs at the same
@@ -3688,6 +3746,47 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   history (`publicOperands`) and notes on the result that meshes made it
   (`Body.fromMeshes`). A walk of the history then reads the mesh of each such
   input, whose faces the result's faces name.
+
+##### Tool inside a round wall
+
+A hole drilled down through a round boss, and a pin on top of one, lie in the
+box of the boss's wall and never meet the wall. After every other exact route
+has missed, a `Cut` or a `Union` runs class B once more and reads each round wall
+along the tool's sweep by its circle (`classbgeom.InsideRoundWalls`,
+`internal/classbgeom/round_wall.go`). It comes last, so a pair another route
+takes keeps its record, its face order and its roles.
+
+- **Side of a circle.** The tool's section is inside a circle when its outline
+  is: both ends of each line, and the whole circle of each curve. It is outside
+  when its box is, or, for one whole circle, when the two circles are apart.
+  Every comparison is strict, between exact squares, with each radius moved
+  against the test by its bound. A disk is convex, so an outline inside it holds
+  the section inside it. A section round the circle is neither.
+- **Faces left out.** A round wall along the sweep whose circle the section is
+  inside or outside of is at a positive distance from the tool's tube, at every
+  height. So is a planar face across the sweep when one of its holes is a whole
+  circle with the section inside, or its outline is one with the section outside.
+  The top of a plate round a boss is such a face for a hole down through the
+  boss. The reaches skip both, and B7 skips the wall.
+- **Why the reaches still hold.** Their proofs need an open set round the tube
+  that meets no other face ("Pin across several faces", step 1). The tube is
+  compact and each face left out is closed and apart from it, so the tube grown
+  by a small enough step is such a set, and it is connected between two levels
+  as the box was.
+- **Bands.** A band of a face the tool meets is clear as before. The band of a
+  face left out lies between its outline and its contour. Where both are whole
+  circles, a section inside both or outside both is clear of it. So a hole
+  through a boss with a rounded foot is clear of the foot. Any other band keeps
+  the box test.
+- **Stepped stacks.** This pass also reads a stacked prism whose outer loop
+  changes from slab to slab, with one region in each slab: a plate with a boss.
+  Its face view is the one of a stack with one outer loop, a wall per loop
+  column and a planar face per exposed region, and it takes a tool along any
+  reference axis, its own sweep included. So the second boss joins a plate whose
+  first boss is drilled, and the result is a BRep record.
+- **Misses.** Whatever this pass does not build, by a miss or a refusal, takes
+  the mesh path. Every body it builds keeps the recipe of the mesh path's body
+  ("Operations that cannot read the record"). A turned part is read once a Boolean has made it a BRep record.
 
 ##### Pin across several faces
 

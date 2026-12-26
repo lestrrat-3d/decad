@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/brepmodify"
 	"github.com/lestrrat-3d/decad/internal/extent"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/decad/internal/topo"
 
 	"github.com/lestrrat-3d/units"
 )
@@ -298,35 +299,43 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
+	return commitBlend(ctx, OperationChamfer, b, func(ctx context.Context, b *Body, recipe bool) (blended, error) {
+		return chamferShape(ctx, doc, b, sel, q, dmm, dDelta, o, recipe)
+	})
+}
+
+// chamferShape bevels the edges of the shape b that q selects. Only the wedge route commits its result, and it is left out
+// for a recipe, which commits nothing.
+func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector, q *EdgeQuery, dmm, dDelta float64, o chamferSettings, recipe bool) (blended, error) {
 	edges, err := q.SelectEdges(b.operand())
 	if err != nil {
-		return nil, err
+		return blended{}, err
 	}
 	// Native rim and cutter routes run outside brepmodify.Chamfer.
 	if err := brepmodify.RequireRimBlendProof(bodyNode(b)); err != nil {
-		return nil, err
+		return blended{}, err
 	}
 	// A tangent edge on an overlapping cylinder ends the exposed run at its
 	// support. Establish this from both original solids before growing a chain.
 	if !o.tangentChain && o.asym == nil && len(edges) == 1 && dDelta == 0 {
 		out, ok, err := extendStraightRim(ctx, doc, b, edgeNodes(edges)[0], dmm)
 		if err != nil {
-			return nil, err
+			return blended{}, err
 		}
 		if !ok {
 			out, ok, err = extendOuterRim(ctx, doc, b, edgeNodes(edges)[0], dmm)
 			if err != nil {
-				return nil, err
+				return blended{}, err
 			}
 		}
 		if !ok {
 			out, ok, err = extendTransverseRim(ctx, doc, b, edgeNodes(edges)[0], dmm)
 			if err != nil {
-				return nil, err
+				return blended{}, err
 			}
 		}
 		if ok {
-			return commitResult(ctx, OperationChamfer, b, out)
+			return blended{Result: out, edges: edges}, nil
 		}
 	}
 	// Reach stage 2 (agent-docs/modify-design.md Part R §4/§5): the seed query's
@@ -334,7 +343,7 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 	// first so every added edge can also receive an asymmetric reference face.
 	if o.tangentChain {
 		if edges, err = expandTangentChain(ctx, b, sel, edges); err != nil {
-			return nil, err
+			return blended{}, err
 		}
 	} else if grown, gerr := expandTangentChain(ctx, b, sel, edges); gerr == nil && len(grown) > len(edges) {
 		// A selected edge that ends at a proven tangent junction takes its continuation, as the target CAD's tangent
@@ -345,10 +354,10 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 	// Reach stage 3 (§6, SX3): the asymmetric reference resolves against the
 	// receiver, after expansion, to one adjacent face per chamfered edge.
 	var asym *brepmodify.Asymmetric
+	var refs map[*topo.Edge]*topo.Face
 	if o.asym != nil {
-		refs, err := resolveAsymmetricReference(b, o.asym, edges)
-		if err != nil {
-			return nil, err
+		if refs, err = resolveAsymmetricReference(b, o.asym, edges); err != nil {
+			return blended{}, err
 		}
 		asym = &brepmodify.Asymmetric{Body: bodyNode(b), Refs: refs, D: dmm, Other: o.asym.OtherMM,
 			DDelta: dDelta, OtherDelta: o.asym.OtherDelta}
@@ -362,19 +371,21 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 		// Convex edges of an axis-square solid that share a corner have no route of their own: the solid less the wedge of
 		// each edge is their chamfer (agent-docs/orthogonal-design.md B17).
 		if errors.Is(err, ErrUnsupported) && asym == nil && !o.tangentChain {
-			if out, handled, werr := chamferByWedges(ctx, doc, b, edges, dmm); werr != nil {
-				return nil, werr
-			} else if handled {
-				return out, nil
+			if !recipe {
+				if out, handled, werr := chamferByWedges(ctx, doc, b, edges, dmm); werr != nil {
+					return blended{}, werr
+				} else if handled {
+					return blended{committed: out}, nil
+				}
 			}
 			// Whole loops with sharp corners on a mesh Boolean result are cut by a polyhedral cutter, after the exact
 			// wedge route has declined them (agent-docs/modify-design.md Part M §15a).
 			if res, matched, lerr := brepmodify.RetainedLoopChamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), modifyHooks(),
 				bodyNode(b), edgeNodes(edges), dmm, dDelta, nil); matched {
 				if lerr != nil {
-					return nil, lerr
+					return blended{}, lerr
 				}
-				return commitResult(ctx, OperationChamfer, b, res)
+				return blended{Result: res, edges: edges, refs: refs}, nil
 			}
 		}
 		// A chamfer of whole runs of a cap loop's edges, each ending at a sharp corner (agent-docs/modify-design.md Part R
@@ -383,9 +394,9 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 			if res, matched, perr := brepmodify.PartialLoopChamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), modifyHooks(),
 				bodyNode(b), edgeNodes(edges), dmm, dDelta, nil); matched {
 				if perr != nil {
-					return nil, perr
+					return blended{}, perr
 				}
-				return commitResult(ctx, OperationChamfer, b, res)
+				return blended{Result: res, edges: edges, refs: refs}, nil
 			}
 		}
 		// Tangent chains of a mesh Boolean result that share no base plane are cut by one swept cutter per chain
@@ -394,18 +405,18 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 			if res, matched, cerr := brepmodify.ChainCutterChamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), modifyHooks(),
 				bodyNode(b), edgeNodes(edges), dmm, dDelta, nil); matched {
 				if cerr != nil {
-					return nil, cerr
+					return blended{}, cerr
 				}
-				return commitResult(ctx, OperationChamfer, b, res)
+				return blended{Result: res, edges: edges, refs: refs}, nil
 			}
 		}
 		// The same three cutters take a stacked BRep through its faceted view (agent-docs/modify-design.md Part B §2.3).
 		if errors.Is(err, ErrUnsupported) && asym == nil {
 			if res, matched, verr := brepmodify.ViewCutterChamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), modifyHooks(),
 				bodyNode(b), edgeNodes(edges), dmm, dDelta, !o.tangentChain); verr != nil {
-				return nil, verr
+				return blended{}, verr
 			} else if matched {
-				return commitResult(ctx, OperationChamfer, b, res)
+				return blended{Result: res, edges: edges, refs: refs}, nil
 			}
 		}
 		if errors.Is(err, ErrUnsupported) && asym == nil && !o.tangentChain && len(edges) == 1 && dDelta == 0 {
@@ -414,18 +425,18 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 				rr, ok, re = alignedNativeRim(ctx, doc, b, edgeNodes(edges)[0], dmm)
 			}
 			if re != nil {
-				return nil, re
+				return blended{}, re
 			}
 			if ok {
-				return commitResult(ctx, OperationChamfer, b, rr)
+				return blended{Result: rr, edges: edges, refs: refs}, nil
 			}
 		}
 		// A rim of a mesh result that a level of its operand split is blended whole, after every route that reads the result as
 		// it stands (agent-docs/modify-design.md Part B §2.3).
 		if joined, ok := brepmodify.JoinedFacetChamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), call); ok {
-			return commitResult(ctx, OperationChamfer, b, joined)
+			return blended{Result: joined, edges: edges, refs: refs}, nil
 		}
-		return nil, err
+		return blended{}, err
 	}
-	return commitResult(ctx, OperationChamfer, b, res)
+	return blended{Result: res, edges: edges, refs: refs}, nil
 }

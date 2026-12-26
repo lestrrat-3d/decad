@@ -3,6 +3,7 @@ package classbgeom
 import (
 	"context"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -30,6 +31,9 @@ type ToolRecord struct {
 	Z0Delta, Z1Delta float64
 	Axis             [3]int
 	Sign             [3]float64
+	// ByCircle reads a round wall or a round loop along the sweep by its circle
+	// (clearOf), so a tool inside the wall of a round boss does not meet it.
+	ByCircle bool
 }
 
 func (f FaceRecord) box() (Box3, error) {
@@ -43,8 +47,10 @@ func (f FaceRecord) box() (Box3, error) {
 // near is box for asking whether the face meets the tool's tube. An arc wall of
 // a brep record that stays in one quarter of its circle takes that quarter's
 // square in place of the whole circle's, so a rounded corner does not reach back
-// over its neighbours. A prism keeps the whole circle, and with it the reach
-// that builds the pair.
+// over its neighbours, nor over a round tool beside it. The face passes into the
+// result as it is, or as a face across the sweep, and nothing extends its arc.
+// A prism keeps the whole circle, and with it the reach that builds the pair:
+// the crossing reach cuts its round walls.
 func (f FaceRecord) near() (Box3, error) {
 	arc, ok := f.Wall.(sectionrecord.ArcSeg)
 	if !f.Brep || !ok {
@@ -126,28 +132,14 @@ func AxisAlignedPair(faces []FaceRecord, tool momentinput.Profile) bool {
 }
 
 // CurvedApart is B7: each curved wall pair has outward boxes separated on an
-// axis. widen is a displacement every face and the tool may carry beyond
-// their records: both boxes of a pair grow by it on every side before the
-// comparison. Class B's own boolean passes zero.
-func CurvedApart(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen float64) (bool, error) {
+// axis, the target's by FaceRecord.near, or the target's wall clears the tool by
+// its circle (clearOf). quarter says that some pair is apart only by near, its
+// whole circle's box meeting the tool's. widen is a displacement every face and
+// the tool may carry beyond their records: both boxes of a pair grow by it on
+// every side before the comparison, and no wall is read by its circle. Class B's
+// own boolean passes zero.
+func CurvedApart(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen float64) (quarter, ok bool, err error) {
 	grow := proofarith.FloatRat(widen)
-	var xs []Box3
-	for _, f := range faces {
-		if err := ctx.Err(); err != nil {
-			return false, err
-		}
-		if f.Region != nil {
-			continue
-		}
-		if _, line := f.Wall.(sectionrecord.LineSeg); line {
-			continue
-		}
-		b, err := f.box()
-		if err != nil {
-			return false, err
-		}
-		xs = append(xs, b.Widened(grow))
-	}
 	var ys []Box3
 	lz, hz := tool.reach()
 	for _, seg := range tool.Profile.Outer.Segments {
@@ -156,18 +148,45 @@ func CurvedApart(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen
 		}
 		b, err := SegmentBox(seg)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		ys = append(ys, Place(b, lz, hz, tool.Axis, tool.Sign).Widened(grow))
 	}
-	for _, a := range xs {
-		for _, b := range ys {
-			if !a.Apart(b) {
-				return false, nil
+	meets := func(b Box3) bool {
+		b = b.Widened(grow)
+		return slices.ContainsFunc(ys, func(y Box3) bool { return !b.Apart(y) })
+	}
+	for _, f := range faces {
+		if err := ctx.Err(); err != nil {
+			return false, false, err
+		}
+		if f.Region != nil {
+			continue
+		}
+		if _, line := f.Wall.(sectionrecord.LineSeg); line {
+			continue
+		}
+		whole, err := f.box()
+		if err != nil {
+			return false, false, err
+		}
+		if !meets(whole) {
+			continue
+		}
+		if widen == 0 {
+			if apart, err := tool.clearOf(f); err != nil {
+				return false, false, err
+			} else if apart {
+				continue
 			}
 		}
+		near, err := f.near()
+		if err != nil || meets(near) {
+			return false, false, err
+		}
+		quarter = true
 	}
-	return true, nil
+	return quarter, true, nil
 }
 
 // CoplanarFaces is B8 with its flush lift (agent-docs/prism-boolean-design.md Part G

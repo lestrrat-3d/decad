@@ -46,7 +46,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/sketchrecord/` | Sketch snapshot authentication, edge conversion, and join checks. See sketch-seam §2. |
 | `internal/splinebezier/` | Bézier conversion of recorded splines. See `agent-docs/spline-design.md` §5.1. |
 | `internal/boundarywalk/` | Bounded walks, coalescing, junctions, rim convexity, survey and modify loops over records. |
-| `internal/classbgeom/` | Class B: the entry over two payloads, stepped shaft crossing and coaxial-bore cuts, cuts of bodies with loop bands, gates B1-B8, through and flush reaches, sweep walk and result records. See general-boolean §3 B, §5. |
+| `internal/classbgeom/` | Class B: the entry over two payloads, stepped shaft crossing and coaxial-bore cuts, cuts and joins of bodies with loop bands, tools inside round walls, gates B1-B8, through and flush reaches, sweep walk and result records. See general-boolean §3 B, §5. |
 | `internal/crossbore/` | Recognizes the perpendicular cylinder Cut, admits the bore-mouth chamfer, builds the held mesh, proves its cells and computes boundary, volume and area bounds. See cross-cylinder-bore-chamfer design. |
 | `internal/brepgeom/` / `internal/stackedbrep/` | BRep geometry, topology and shared endpoint matching. See general-boolean §4–§5. |
 | `internal/brepwallmesh/` | Chords BRep swept walls, also round thin planar loops, and checks their clearance. See general-boolean §4.4 and tessellation §5. |
@@ -66,7 +66,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/partialband/` | Selected cap-edge fillet band sample layouts and open boundary polylines. See loop-fillet §7.1. |
 | `internal/partialchamfer/` | Exact partial-chamfer quad gates and mass. See modify-general §4.3a. |
 | `internal/stationbound/` | Bounds circular chord stations and offset cap stations against their exact recorded parameters. |
-| `internal/breprecord/` | BRep records, route E gates and rewrite, reference-face identity, all-edge chamfer records, their admission and node builders; root payloads alias them. See general-boolean §4, brep-modify §5, modify-general §4, evaluator §8. |
+| `internal/breprecord/` | BRep records, the record of a rim-chamfered prism, route E gates and rewrite, reference-face identity, all-edge chamfer records, their admission and node builders; root payloads alias them. See general-boolean §4, brep-modify §5, modify-general §4, evaluator §8. |
 | `internal/alledgechamfermesh/` | Builds the all-edge Chamfer mesh and its face, area and occupied-volume bounds. See modify-general §4.3b and tessellation §2. |
 | `internal/breploop/` | Route L/V selected-edge matching, loop decisions, loop networks, asymmetric assignments, record topology, reach, contours and rewrite over one budget, and the partial-loop fillet and chamfer rewrites. Root binds public selectors and face references. See modify-general §4, §4.3a and vertex-blend §6. |
 | `internal/capblend/` | Chamfer payload/build: setbacks, draft bounds, offsets, patches, cap edges, departure/mass bounds, refusal, admission, witness prisms, mesh-loop chording/motion, the shared band emitter and audited mesh assembly. Root `capBlendPayload` alias. See modify-reach §8, tessellation-reach §7. |

@@ -491,9 +491,10 @@ func (f *Face) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (Clo
 func (f *Face) NormalAt(p r3.Vec) (VecMeasurement, error) // a computed direction: a measurement
 func (f *Face) Origins() []FeatureRef // provenance: every feature role that created it — canonicalization
                                       // may merge coplanar faces, and a merged face carries ALL contributing
-                                      // roles, an analytic Boolean's face adds the roles of the one operand
-                                      // face it provably lies inside (prism-boolean §11); FaceCreatedBy
-                                      // matches on any of them
+                                      // roles, an analytic Boolean's face adds the roles of every operand
+                                      // face it provably shares area with (prism-boolean §11); FaceCreatedBy
+                                      // matches on any of them. An operation that makes its own tool, as CutExtrude
+                                      // does, reserves that tool's FeatureID, so no later feature gets it
 
 type Loop struct{ /* ... */ }
 
@@ -2030,11 +2031,11 @@ cup (a cup mints `capStart` and a `shellCap` pocket floor, no `capEnd`). To name
 a cap that an ordinary mesh boolean's operand contributed, select
 `FaceCreatedBy(CapStart(originalBody))` against the upstream body whose
 provenance the mesh boolean preserved (§9). The same selection names a face of
-an analytic `Union` / `Cut` / `Intersect` result when exact plane identity
-proves the face lies inside exactly one operand face (prism-boolean §11): the
-boss top of a plate-and-boss `Union` answers both `CapEnd(boss)` and the
-result's own `CapEnd(u)`, while a floor two flush operands share answers
-neither operand's `CapStart`.
+an analytic `Union` / `Cut` / `Intersect` result by every operand face it lies
+inside or provably shares area with (prism-boolean §11): the boss top of a
+plate-and-boss `Union` answers both `CapEnd(boss)` and the result's own
+`CapEnd(u)`, and a floor two flush operands share answers both operands'
+`CapStart`.
 
 The **indexed** `side(i, j)` roles stay positional and get no helper: a wall
 is named by geometry — `Faces(Planar(), Facing(v))` — never by a hand-counted

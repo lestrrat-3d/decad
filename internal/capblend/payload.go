@@ -113,6 +113,25 @@ type Payload struct {
 	// station polygon. Its fit-spline allowances remain attached to the
 	// resulting body and mesh; the bore remains an exact circular hole.
 	LoftSource *LoftSource
+	// Upstream holds the names the faces inherited from the body the chamfer cut
+	// (agent-docs/prism-boolean-design.md §11). Build leaves it empty.
+	Upstream topo.UpstreamRoles
+}
+
+// WithUpstream records table as the names the faces of body, a body this package
+// built, inherited.
+func WithUpstream(body *topo.Body, table topo.UpstreamRoles) {
+	switch p := body.Payload.(type) {
+	case Payload:
+		p.Upstream = table
+		body.Payload = p
+	case DisplacedPayload:
+		p.Base.Upstream = table
+		body.Payload = p
+	default:
+		return
+	}
+	table.Apply(body)
 }
 
 // Setback is one chamfered cap's two setbacks (agent-docs/modify-design.md Part R
@@ -137,7 +156,14 @@ func (s Setback) AxialUpper() float64 {
 	return math.Abs(s.Ds)
 }
 
-// setbackAt returns the setbacks of the cap a band with material sense
+// PlainChamfer reports whether the payload states a chamfer of an exact prism's
+// cap loops and nothing more: no draft or fillet reading, no loft source, no
+// rounding record and no inset cavity.
+func (cbp Payload) PlainChamfer() bool {
+	return !cbp.Draft && !cbp.Fillet && !cbp.insetBlend && len(cbp.DraftKept) == 0 && cbp.LoftSource == nil && cbp.Rounded == nil
+}
+
+// SetbackAt returns the setbacks of the cap a band with material sense
 // matSign sits on: positive is the start cap, negative the end cap.
 func (cbp Payload) SetbackAt(matSign float64) Setback {
 	if matSign > 0 {
@@ -224,8 +250,13 @@ func (cbp Payload) Transform() r3.Transform { return cbp.Xform }
 // §8): every gate this PR enforces is a closed-form fact of the RECORD, so a
 // placed body re-derives the identical chamfer.
 func (cbp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
-	cbp.Xform = composed
-	return Build(ctx, env, cbp)
+	up := cbp.Upstream
+	cbp.Xform, cbp.Upstream = composed, nil
+	body, err := Build(ctx, env, cbp)
+	if err == nil && len(up) != 0 {
+		WithUpstream(body, up)
+	}
+	return body, err
 }
 
 // SurveyClass names the payload class a staged survey diagnostic reports

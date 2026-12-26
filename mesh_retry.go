@@ -61,7 +61,30 @@ func (b *Body) spareIn(ctx context.Context) (*Body, error) {
 	return b.shapeOf(ctx, b.spare)
 }
 
-// builtMesh is the mesh of b where a run on meshes has built it and it was not refused, and nil otherwise.
+// finerSpare reports that b has a recipe whose mesh the mesh route of a later Boolean reads ahead of the record.
+func (b *Body) finerSpare() bool { return b.cut == nil && b.spare != nil && b.spare.finer }
+
+// storedMeshes gives the mesh route of a Boolean of a and b, which no exact route took, the mesh of each with finerSpare.
+func storedMeshes(a, b *Body) func(context.Context, *topo.Body, *topo.Body) (*topo.Body, *topo.Body, bool, error) {
+	return func(ctx context.Context, na, nb *topo.Body) (*topo.Body, *topo.Body, bool, error) {
+		nodes, changed := [2]*topo.Body{na, nb}, false
+		for i, o := range [2]*Body{a, b} {
+			if !o.finerSpare() {
+				continue
+			}
+			mesh, err := o.shapeOf(ctx, o.spare)
+			if err != nil {
+				return nil, nil, false, err
+			}
+			if mesh != o {
+				nodes[i], changed = ownNode(mesh), true
+			}
+		}
+		return nodes[0], nodes[1], changed, nil
+	}
+}
+
+// builtMesh is the mesh of b where an operation has built it and it was not refused, and nil otherwise.
 func (b *Body) builtMesh() *Body {
 	if b == nil || b.cut != nil || b.spare == nil {
 		return nil
@@ -112,7 +135,8 @@ func operandHandle(n *topo.Body) *Body {
 func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Body, ref producerID, cfg booleanConfig) {
 	cfg.ordinary = true
 	b.spare = &cutShape{values: ctx, build: func(ctx context.Context) (*Body, error) {
-		ctx = topo.WithTransientIDs(topo.WithProducer(ctx, ref), x.n.Doc)
+		ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), x.n.Doc)
+		defer release()
 		shapes := [2]*Body{x, y}
 		for i, s := range shapes {
 			if s.cut != nil || s.spare == nil {
@@ -139,8 +163,9 @@ func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Bo
 // keepChainMesh gives b, the exact record of a Union of operands, the recipe of the mesh that joining them in turn gives.
 func (b *Body) keepChainMesh(ctx context.Context, d *Document, ref producerID, operands []*Body) {
 	b.spare = &cutShape{values: ctx, build: func(ctx context.Context) (*Body, error) {
-		ctx = topo.WithTransientIDs(topo.WithProducer(ctx, ref), documentNode(d))
-		out, _, matched, err := tryPrismUnionChain(ctx, ref, operands, true, nil)
+		ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), documentNode(d))
+		defer release()
+		out, _, matched, err := tryPrismUnionChain(ctx, ref, operands, true, nil, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -154,8 +179,9 @@ func (b *Body) keepChainMesh(ctx context.Context, d *Document, ref producerID, o
 
 // keepMeshImage gives out, the image of b that place built, the recipe of the image of b's mesh.
 func (b *Body) keepMeshImage(ctx context.Context, out *Body, ref producerID, place func(context.Context, *Body) (*Body, error)) {
-	out.spare = &cutShape{values: ctx, build: func(ctx context.Context) (*Body, error) {
-		ctx = topo.WithTransientIDs(topo.WithProducer(ctx, ref), b.n.Doc)
+	out.spare = &cutShape{values: ctx, finer: b.finerSpare(), build: func(ctx context.Context) (*Body, error) {
+		ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), b.n.Doc)
+		defer release()
 		o, err := b.shapeOf(ctx, b.spare)
 		if err != nil {
 			return nil, err

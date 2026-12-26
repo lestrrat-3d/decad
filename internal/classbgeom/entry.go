@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -59,16 +61,22 @@ type Pair struct {
 	// apart from the tool, which the crossing reach does not admit
 	// (CoplanarFaces).
 	farWall bool
+	// quarter says B7 holds only by the quarter of a rounded corner's circle
+	// (CurvedApart).
+	quarter bool
 }
 
-// settle returns a build's answer. An unsupported refusal of a pair that only
-// B8's lift for a far wall or the target's bands let in is a miss: the mesh
-// path took that pair.
-func (cp Pair) settle(p topo.Payload, ok bool, err error) (topo.Payload, bool, error) {
-	if (cp.farWall || len(cp.x.LoopBands) != 0) && errors.Is(err, decaderr.ErrUnsupported) {
-		return nil, false, nil
+// orMesh says that only B8's lift for a far wall, the target's bands or a corner's
+// quarter let the pair in. The mesh path took such a pair, so an unsupported
+// refusal of its build is a miss.
+func (cp Pair) orMesh() bool { return cp.farWall || cp.quarter || len(cp.x.LoopBands) != 0 }
+
+// settle returns a build's answer, with orMesh for the body's own build.
+func (cp Pair) settle(p topo.Payload, ok bool, err error) (topo.Payload, bool, bool, error) {
+	if cp.orMesh() && errors.Is(err, decaderr.ErrUnsupported) {
+		return nil, false, false, nil
 	}
-	return p, ok, err
+	return p, cp.orMesh(), ok, err
 }
 
 // d is the reference axis Y sweeps along.
@@ -91,18 +99,43 @@ func (cp Pair) d() int { return cp.axis[2] }
 // and refuses the crossing reach, which charges the crossings it cuts no
 // angle for a displacement its records do not carry.
 func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform, delta float64) (topo.Payload, bool, error) {
+	p, _, ok, err := ofPayloads(ctx, op, a, b, placement, delta, false, false)
+	return p, ok, err
+}
+
+// OfPayloadsOrMesh is OfPayloads for a caller that builds the record's body.
+// orMesh says that the mesh path is to take the pair when that build refuses the
+// record as unsupported (Pair.orMesh). ordinary says that the caller drops an orMesh record, so a Cut that could only
+// give one is a miss before its section is built.
+func OfPayloadsOrMesh(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform, ordinary bool) (p topo.Payload, orMesh, ok bool, err error) {
+	return ofPayloads(ctx, op, a, b, placement, 0, false, ordinary)
+}
+
+// InsideRoundWalls is OfPayloads for a tool beside or inside round walls that
+// run along its sweep, each read by its circle and not by the circle's box
+// (ToolRecord.ByCircle). It takes the pairs every other exact route leaves, so
+// its caller treats a refusal as a miss.
+func InsideRoundWalls(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform) (topo.Payload, bool, error) {
+	p, _, ok, err := ofPayloads(ctx, op, a, b, placement, 0, true, false)
+	return p, ok, err
+}
+
+func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, placement r3.Transform, delta float64, byCircle, ordinary bool) (p topo.Payload, orMesh, ok bool, err error) {
 	pairs := [][2]topo.Payload{{a, b}}
 	if op != meshbool.OpCut {
 		pairs = append(pairs, [2]topo.Payload{b, a})
 	}
 	for _, pair := range pairs {
 		cp, ok, err := admitPair(ctx, pair[0], pair[1], placement, delta,
-			lifts{flush: delta == 0, bands: delta == 0 && op == meshbool.OpCut})
+			lifts{flush: delta == 0, bands: delta == 0 && op != meshbool.OpIntersect, byCircle: byCircle})
 		if err != nil {
-			return nil, false, err
+			return nil, false, false, err
 		}
 		if !ok {
 			continue
+		}
+		if ordinary && op == meshbool.OpCut && cp.orMesh() {
+			return nil, false, false, nil
 		}
 		flush := cp.flush[0] || cp.flush[1]
 		if flush {
@@ -110,7 +143,7 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 			// shared plane.
 			slabs, side, ok, err := FlushReach(ctx, cp.faces, cp.tool, cp.flush)
 			if err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 			if ok && flushOpAdmitted(op, side) {
 				return cp.settle(buildClassB(ctx, op, cp, slabs))
@@ -118,7 +151,7 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 		} else {
 			slabs, ok, err := ThroughReach(ctx, cp.faces, cp.tool, delta)
 			if err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 			if ok {
 				return cp.settle(buildClassB(ctx, op, cp, slabs))
@@ -129,12 +162,12 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 		if delta == 0 {
 			walk, ok, err := WalkReach(ctx, cp.faces, cp.tool)
 			if err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 			if ok {
-				bp, built, err := cp.settle(buildClassBWalk(ctx, op, cp, walk))
+				bp, orMesh, built, err := cp.settle(buildClassBWalk(ctx, op, cp, walk))
 				if err != nil || built {
-					return bp, built, err
+					return bp, orMesh, built, err
 				}
 			}
 		}
@@ -148,21 +181,23 @@ func OfPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 			continue
 		}
 		if delta > 0 {
-			return nil, false, fmt.Errorf(`%w: the tool leaves class B's through reach, so the cut would take its crossing reach, and the crossings that reach cuts carry no charge for the displacement %s its operands carry beyond their records`, decaderr.ErrUnsupported, units.Millimeters(delta))
+			return nil, false, false, fmt.Errorf(`%w: the tool leaves class B's through reach, so the cut would take its crossing reach, and the crossings that reach cuts carry no charge for the displacement %s its operands carry beyond their records`, decaderr.ErrUnsupported, units.Millimeters(delta))
 		}
 		bp, ok, err := tryClassBCrossingCut(ctx, x, cp)
 		if err != nil || ok {
-			return bp, ok, err
+			return bp, cp.orMesh(), ok, err
 		}
 	}
-	return nil, false, nil
+	return nil, false, false, nil
 }
 
 // classBFaceView is X's face view, or ok=false where X has none this
 // increment reads: a prism (not a surface result), a stacked prism whose
-// slabs keep one outer loop and one region, or a brep body. bands admits a
-// brep body with blended loops (wholeLoopBands).
-func classBFaceView(ctx context.Context, payload topo.Payload, bands bool) (breprecord.Payload, bool, error) {
+// slabs keep one outer loop and one region, or a brep body. lift.bands admits a
+// brep body with blended loops (wholeLoopBands) and a prism with chamfered cap
+// loops (breprecord.OfCapBlend). lift.byCircle admits a stack whose outer loop
+// changes from slab to slab, with one region in each: a plate with a boss.
+func classBFaceView(ctx context.Context, payload topo.Payload, lift lifts) (breprecord.Payload, bool, error) {
 	switch p := payload.(type) {
 	case prismrecord.Payload:
 		if p.SurfaceResult {
@@ -174,7 +209,7 @@ func classBFaceView(ctx context.Context, payload topo.Payload, bands bool) (brep
 		if p.IsGroup() {
 			return breprecord.Payload{}, false, nil
 		}
-		if len(p.OuterRuns()) != 1 {
+		if len(p.OuterRuns()) != 1 && (!lift.byCircle || !oneRegionEach(p)) {
 			return breprecord.Payload{}, false, nil
 		}
 		bp, err := breprecord.OfStacked(ctx, p)
@@ -191,13 +226,29 @@ func classBFaceView(ctx context.Context, payload topo.Payload, bands bool) (brep
 		// record is no face view of the body (agent-docs/modify-design.md Part G
 		// Table DG's DG4): the pair takes the mesh path, but for a Cut clear of
 		// every band (bandsClear).
-		if len(p.LoopBands) > 0 && (!bands || !wholeLoopBands(p)) || p.BossShell != nil || p.PocketShell != nil {
+		if len(p.LoopBands) > 0 && (!lift.bands || !wholeLoopBands(p)) || p.BossShell != nil || p.PocketShell != nil {
 			return breprecord.Payload{}, false, nil
 		}
 		return p, true, nil
+	case capblend.Payload:
+		if !lift.bands {
+			return breprecord.Payload{}, false, nil
+		}
+		bp, ok, err := breprecord.OfCapBlend(ctx, p)
+		if err != nil {
+			// A chamfer that has no such record is a silent miss: the mesh path
+			// takes the body.
+			return breprecord.Payload{}, false, ctx.Err()
+		}
+		return bp, ok, nil
 	default:
 		return breprecord.Payload{}, false, nil
 	}
+}
+
+// oneRegionEach reports whether every slab of sp has one region.
+func oneRegionEach(sp stackedrecord.Payload) bool {
+	return !slices.ContainsFunc(sp.Slabs, func(s stackedrecord.Slab) bool { return len(s.Regions) != 1 })
 }
 
 // flushOpAdmitted reports whether op over a flush pair builds the solid the
@@ -223,8 +274,9 @@ func AdmitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 
 // lifts names what admitPair takes beyond B1–B8. flush lets a tool cap lie in
 // target planes, and a tool wall in the plane of a face apart from the tool
-// (CoplanarFaces); the pair records both. bands is classBFaceView's.
-type lifts struct{ flush, bands bool }
+// (CoplanarFaces); the pair records both. bands is classBFaceView's, and
+// byCircle is ToolRecord.ByCircle and classBFaceView's.
+type lifts struct{ flush, bands, byCircle bool }
 
 // admitPair is AdmitPair with the caller's lifts.
 func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r3.Transform, delta float64, lift lifts) (Pair, bool, error) {
@@ -233,7 +285,7 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	if !okY || y.SurfaceResult {
 		return Pair{}, false, nil
 	}
-	x, ok, err := classBFaceView(ctx, xPayload, lift.bands)
+	x, ok, err := classBFaceView(ctx, xPayload, lift)
 	if err != nil || !ok {
 		return Pair{}, false, err
 	}
@@ -263,7 +315,13 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 			}
 		}
 	}
-	_, isBrep := xPayload.(breprecord.Payload)
+	isBrep := false
+	switch p := xPayload.(type) {
+	case breprecord.Payload, capblend.Payload:
+		isBrep = true
+	case stackedrecord.Payload:
+		isBrep = len(p.OuterRuns()) != 1
+	}
 	cp := Pair{x: x, embeds: embeds, ref: ref}
 	cp.faces = make([]FaceRecord, len(x.Faces))
 	for i, f := range x.Faces {
@@ -293,8 +351,10 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 		used[cp.axis[i]] = true
 	}
 	// B3 for a prism or a stacked X: the sweeps are perpendicular. A
-	// co-directional pair is class A's. A brep body has no single sweep, and
-	// takes Y along any reference axis.
+	// co-directional pair is class A's. A brep body, a prism read as one for its
+	// chamfered cap loops, and a stepped stack (classBFaceView admits one only
+	// with lift.byCircle) have no single sweep and take Y along any reference
+	// axis.
 	if !isBrep && cp.axis[2] == 2 {
 		return Pair{}, false, nil
 	}
@@ -323,13 +383,14 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	cp.tool = ToolRecord{
 		Profile: shifted.Profile, Z0: shifted.Z0, Z1: shifted.Z1,
 		Z0Delta: shifted.Z0Delta, Z1Delta: shifted.Z1Delta, Axis: cp.axis, Sign: cp.sign,
+		ByCircle: lift.byCircle,
 	}
 	// B6: every line runs along a reference axis. Under B4 that is parallel
 	// or perpendicular to the other operand's normal.
 	if !AxisAlignedPair(cp.faces, cp.tool.Profile) {
 		return Pair{}, false, nil
 	}
-	ok, err = CurvedApart(ctx, cp.faces, cp.tool, delta)
+	cp.quarter, ok, err = CurvedApart(ctx, cp.faces, cp.tool, delta)
 	if err != nil || !ok {
 		return Pair{}, false, err
 	}

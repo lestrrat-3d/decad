@@ -3,9 +3,13 @@ package decad
 import (
 	"context"
 	"fmt"
+	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/r3"
 
+	"github.com/lestrrat-3d/decad/internal/boolchain"
+	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/brepmodify"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -40,8 +44,14 @@ func commitModifyResult(ctx context.Context, kind OperationKind, b, body *Body) 
 
 // commitResult commits a modify op's result in place of its receiver. A result
 // evaluated under several producer identities advances the document past all
-// of them; the node routes that build one have already read the context.
+// of them; the node routes that build one have already read the context. The faces
+// of a Fillet or Chamfer keep the names b's faces inherited.
 func commitResult(ctx context.Context, kind OperationKind, b *Body, r brepmodify.Result) (*Body, error) {
+	if kind == OperationFillet || kind == OperationChamfer {
+		if err := boolupstream.AttachBlended(ctx, r.Body, bodyNode(b)); err != nil {
+			return nil, err
+		}
+	}
 	body := bodyHandle(r.Body)
 	if r.Span > 1 {
 		d := documentHandle(b.n.Doc)
@@ -52,6 +62,110 @@ func commitResult(ctx context.Context, kind OperationKind, b *Body, r brepmodify
 		return body, nil
 	}
 	return commitModifyResult(ctx, kind, b, body)
+}
+
+// blended is the result of a fillet or chamfer of the selected edges, and refs the reference face of each edge of an
+// asymmetric chamfer. committed is set instead where the route committed it.
+type blended struct {
+	brepmodify.Result
+	edges     []*Edge
+	refs      map[*topo.Edge]*topo.Face
+	committed *Body
+}
+
+// commitBlend commits what blend makes of b, and gives it the recipe of the same blend on b's mesh where b has one. blend
+// commits nothing where recipe is true.
+func commitBlend(ctx context.Context, kind OperationKind, b *Body, blend func(ctx context.Context, b *Body, recipe bool) (blended, error)) (*Body, error) {
+	ref := documentHandle(b.n.Doc).producerAt(ctx)
+	res, err := blend(ctx, b, false)
+	if err != nil || res.committed != nil {
+		return res.committed, err
+	}
+	if out := bodyHandle(res.Body); b.spare != nil {
+		b.keepMeshImage(ctx, out, ref, func(ctx context.Context, mesh *Body) (*Body, error) {
+			r, err := blend(ctx, mesh, true)
+			if err != nil {
+				return nil, err
+			}
+			// A result of several identities would hold ones that later operations have by now, and a shift, other
+			// edges or other reference faces make another solid than the record.
+			if r.Span > 1 || r.Body.Origin != out.n.Origin || !boolchain.WarningsMoveNoGeometry(r.Body) || !sameSelection(b, mesh, res, r) {
+				return nil, ErrUnsupported
+			}
+			return bodyHandle(r.Body), nil
+		})
+	}
+	return commitResult(ctx, kind, b, res.Result)
+}
+
+// sameSelection reports whether x of a and y of b, blends of two shapes of one solid, took the same edges with the same
+// reference faces: each edge lies where exactly one edge of the other shape does, and that one was taken too.
+func sameSelection(a, b *Body, x, y blended) bool {
+	mate := func(e *topo.Edge, all []*topo.Edge) *topo.Edge {
+		var at *topo.Edge
+		for _, o := range all {
+			if edgesCoincide(e, o) {
+				if at != nil {
+					return nil
+				}
+				at = o
+			}
+		}
+		return at
+	}
+	allA, allB, taken := edgeNodes(a.Edges()), edgeNodes(b.Edges()), edgeNodes(y.edges)
+	for _, e := range edgeNodes(x.edges) {
+		o := mate(e, allB)
+		if o == nil || mate(o, allA) != e || !slices.Contains(taken, o) || x.refs != nil && !sameSide(e, o, x.refs[e], y.refs[o]) {
+			return false
+		}
+	}
+	return len(x.edges) == len(y.edges) && len(x.refs) == len(y.refs)
+}
+
+// sameSide reports whether f of e and g of o, two edges at one place, are the same one of the two faces that meet there. It
+// is false where the surfaces do not tell the two apart.
+func sameSide(e, o *topo.Edge, f, g *topo.Face) bool {
+	rest := func(e *topo.Edge, f *topo.Face) *topo.Face {
+		if i := slices.Index(e.Faces, f); i >= 0 && len(e.Faces) == 2 {
+			return e.Faces[1-i]
+		}
+		return nil
+	}
+	alike := func(p, q *topo.Face) bool {
+		switch s := p.Surface.(type) {
+		case surfacegeom.Plane:
+			r, ok := q.Surface.(surfacegeom.Plane)
+			return ok && parallel(s.Frame.N(), r.Frame.N())
+		case surfacegeom.Cylinder:
+			r, ok := q.Surface.(surfacegeom.Cylinder)
+			return ok && parallel(s.Axis, r.Axis)
+		}
+		return false
+	}
+	f2, g2 := rest(e, f), rest(o, g)
+	return f2 != nil && g2 != nil && alike(f, g) && alike(f2, g2) && !alike(f, g2) && !alike(f2, g)
+}
+
+// parallel reports whether two unit directions agree up to sign and rounding.
+func parallel(a, b r3.Vec) bool { return a.Cross(b).Len() <= 0x1p-20 }
+
+// edgesCoincide reports whether two straight or two circular edges lie at one place within the bounds of their vertices.
+// Those bounds say nothing of a circle's plane, so the held axes must be equal up to sign.
+func edgesCoincide(a, b *topo.Edge) bool {
+	slack := 0x1p-40*(1+a.Start.Position.Len()) + max(a.Start.Bound.Base(), a.End.Bound.Base()) + max(b.Start.Bound.Base(), b.End.Bound.Base())
+	near := func(p, q r3.Vec) bool { return p.Sub(q).Len() <= slack }
+	switch c := a.Curve.(type) {
+	case surfacegeom.Line3:
+		_, ok := b.Curve.(surfacegeom.Line3)
+		p, q, r, s := a.Start.Position, a.End.Position, b.Start.Position, b.End.Position
+		return ok && (near(p, r) && near(q, s) || near(p, s) && near(q, r))
+	case surfacegeom.Circle3:
+		o, ok := b.Curve.(surfacegeom.Circle3)
+		r := c.Radius.Base()
+		return ok && near(c.Center, o.Center) && math.Abs(r-o.Radius.Base()) <= slack && (c.Axis == o.Axis || c.Axis == o.Axis.Scale(-1))
+	}
+	return false
 }
 
 // modifyHooks are the root-owned parts of Fillet and Chamfer: the Boolean

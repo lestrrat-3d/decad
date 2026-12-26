@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/crossbore"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -42,6 +43,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveshell"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
+	"github.com/lestrrat-3d/decad/internal/tiltedcut"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
@@ -68,20 +70,30 @@ type Hooks struct {
 	Inset bool
 	// Ordinary leaves out the routes that set Partial.
 	Ordinary bool
+	// StoredMeshes, unless it is nil, gives the shapes that the mesh pipeline reads of the operands. changed is false where
+	// they are the operands themselves. OfStored is set where the result was made of such shapes, and is nil only with it.
+	StoredMeshes func(ctx context.Context, a, b *topo.Body) (ma, mb *topo.Body, changed bool, err error)
+	OfStored     *bool
 	// Partial is set, unless it is nil, where the result is a record that not every operation reads and Ordinary would
-	// give another result.
-	Partial *bool
+	// give another result. FinerMesh, not nil with it, is set too unless the record is a drilled rounded plate: its own mesh
+	// at a later pair's chord is as fine as the one Ordinary gives, and costs less.
+	Partial, FinerMesh *bool
 }
 
 // Analytic runs every route Body tries before the mesh pipeline, in Body's order.
 // ok=false with a nil error is a miss. A non-nil error is the route's refusal, already
 // mapped through hooks.AsBooleanError where Body maps it. It writes nothing to the
-// document. a and b must belong to one document. A hit's planar faces inherit
+// document. a and b must belong to one document. A hit's faces inherit
 // the operand roles boolupstream.Attach proves they lie inside
 // (agent-docs/prism-boolean-design.md §11).
 func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
 	body, ok, err := analyticRoutes(ctx, op, env, a, b, hooks)
+	if err == nil && !ok {
+		if body, a, b, err = straightSweepRoutes(ctx, op, env, a, b, hooks); err == nil {
+			ok = body != nil
+		}
+	}
 	if err != nil || !ok || body == nil {
 		return body, ok, err
 	}
@@ -92,6 +104,55 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		return nil, false, err
 	}
 	return body, true, nil
+}
+
+// straightSweepRoutes reads each one-line Sweep operand as the prism it was built through
+// (sweeprecord.StraightPrismReduction) and runs the routes that take the operands' records alone. It returns the result
+// with the operands as they were read, for the attribution of the result's faces. A nil body is a miss. So is a
+// refusal: the mesh path takes the pair, as it does where no route matches. A result sets hooks.Partial: a mesh result has
+// answers that its record does not give, such as Refine.
+func straightSweepRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, *topo.Body, *topo.Body, error) {
+	pa, okA := sweeprecord.StraightPrismReduction(a.Payload)
+	pb, okB := sweeprecord.StraightPrismReduction(b.Payload)
+	if !okA && !okB || hooks.Ordinary || needsInsetMesh(a, b) {
+		return nil, a, b, nil
+	}
+	if okA {
+		a = prismReading(a, pa)
+	}
+	if okB {
+		b = prismReading(b, pb)
+	}
+	for _, route := range [...]func() (*topo.Body, bool, error){
+		func() (*topo.Body, bool, error) {
+			return prismPair(ctx, op, env, prismrecord.OwnedPayload(a), prismrecord.OwnedPayload(b), hooks)
+		},
+		func() (*topo.Body, bool, error) { return recordRoutes(ctx, op, env, a.Payload, b.Payload, hooks) },
+		func() (*topo.Body, bool, error) { return classBRoute(ctx, op, env, a.Payload, b.Payload, hooks) },
+		func() (*topo.Body, bool, error) { return ownPlaneRoute(ctx, op, env, a.Payload, b.Payload) },
+		func() (*topo.Body, bool, error) { return insideRoundWalls(ctx, op, env, a.Payload, b.Payload, hooks) },
+	} {
+		body, ok, err := route()
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, a, b, ctxErr
+		}
+		if err != nil || ok {
+			if err != nil {
+				body = nil
+			} else if hooks.Partial != nil {
+				*hooks.Partial, *hooks.FinerMesh = true, true
+			}
+			return body, a, b, nil
+		}
+	}
+	return nil, a, b, nil
+}
+
+// prismReading is sweep's node with pp as its record: what the attribution of a result's faces reads. It has no handle,
+// so no route that meshes or publishes an operand may take it.
+func prismReading(sweep *topo.Body, pp prismrecord.Payload) *topo.Body {
+	return &topo.Body{Solid: sweep.Solid, Origin: sweep.Origin, Kind: sweep.Kind, Doc: sweep.Doc, Lumps: sweep.Lumps, Payload: pp}
 }
 
 // analyticRoutes is Analytic's dispatch over the routes, before attribution.
@@ -208,131 +269,11 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	// BooleanUnsupportedContact below, preserving errors.Is(err,
 	// decaderr.ErrUnsupported); ErrDegenerate and ErrUnrecordableProfile pass through
 	// unwrapped, keeping their own documented sentinels.
-	if pp, ok, err := prismboolean.Try(ctx, op, prismrecord.OwnedPayload(a), prismrecord.OwnedPayload(b)); err != nil {
-		if errors.Is(err, decaderr.ErrUnsupported) {
-			return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
-		}
-		return nil, false, err
-	} else if ok {
-		body, err := prismboolean.AnalyticBody(ctx, env, pp)
-		if err != nil {
-			return nil, false, err
-		}
-		if err := ctx.Err(); err != nil {
-			return nil, false, err
-		}
-		return body, true, nil
+	if n, ok, err := prismPair(ctx, op, env, prismrecord.OwnedPayload(a), prismrecord.OwnedPayload(b), hooks); ok || err != nil {
+		return n, ok, err
 	}
-	if op == meshbool.OpUnion {
-		if payload, ok, err := prismboolean.TryFacePatchUnion(ctx, a.Payload, b.Payload); err != nil {
-			if errors.Is(err, decaderr.ErrUnsupported) {
-				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
-			}
-			return nil, false, err
-		} else if ok {
-			return found(prismboolean.AnalyticBody(ctx, env, payload))
-		}
-		// agent-docs/prism-boolean-design.md Part G §3 A1: unequal sweep intervals that
-		// overlap or touch build a stacked prism, or a brep where an
-		// interface is flush or crossing. Same contract as above.
-		if payload, ok, err := prismboolean.TryStackedUnion(ctx, a.Payload, b.Payload); err != nil {
-			if errors.Is(err, decaderr.ErrUnsupported) {
-				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
-			}
-			return nil, false, err
-		} else if ok {
-			body, err := prismboolean.AnalyticBody(ctx, env, payload)
-			if err != nil {
-				return nil, false, err
-			}
-			if err := ctx.Err(); err != nil {
-				return nil, false, err
-			}
-			return body, true, nil
-		}
-		// agent-docs/prism-boolean-design.md Part G §3 A5: a prism-group operand, or
-		// survivors that close into several disjoint loops.
-		if payload, ok, err := prismboolean.TryGroupUnion(ctx, a.Payload, b.Payload); err != nil {
-			if errors.Is(err, decaderr.ErrUnsupported) {
-				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
-			}
-			return nil, false, err
-		} else if ok {
-			return found(prismboolean.AnalyticBody(ctx, env, payload))
-		}
-	}
-	if op == meshbool.OpCut {
-		if node, ok, err := loftrecord.ThroughBoreCut(ctx, env, a.Payload, b.Payload); err != nil {
-			return nil, false, err
-		} else if ok {
-			return node, true, nil
-		}
-		if sp, ok, err := prismboolean.TryStackedThroughCut(ctx, a.Payload, b.Payload); err != nil {
-			if errors.Is(err, decaderr.ErrUnsupported) {
-				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
-			}
-			return nil, false, err
-		} else if ok {
-			body, err := stackedrecord.Build(ctx, env, sp, stackedrecord.OwnPlan{})
-			if err != nil {
-				return nil, false, err
-			}
-			if err := ctx.Err(); err != nil {
-				return nil, false, err
-			}
-			return body, true, nil
-		}
-		if sp, ok, err := prismboolean.TryStackedBlindCut(ctx, a.Payload, b.Payload); err != nil {
-			if errors.Is(err, decaderr.ErrUnsupported) {
-				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
-			}
-			return nil, false, err
-		} else if ok {
-			body, err := stackedrecord.Build(ctx, env, sp, stackedrecord.OwnPlan{})
-			if err != nil {
-				return nil, false, err
-			}
-			if err := ctx.Err(); err != nil {
-				return nil, false, err
-			}
-			return body, true, nil
-		}
-		// agent-docs/prism-boolean-design.md Part G §3 A8: opposed pockets that
-		// overlap in plan at the interface the tool ends at.
-		if bp, ok, err := prismboolean.TryOpposedBlindCut(ctx, a.Payload, b.Payload); err != nil {
-			return nil, false, err
-		} else if ok {
-			return found(prismboolean.AnalyticBody(ctx, env, bp))
-		}
-		if bp, ok, err := prismboolean.TryCrossingBlindCut(ctx, a.Payload, b.Payload); err != nil {
-			return nil, false, err
-		} else if ok {
-			return found(prismboolean.AnalyticBody(ctx, env, bp))
-		}
-		if sp, ok, err := prismboolean.TryBlindStackedCut(ctx, a.Payload, b.Payload); err != nil {
-			if errors.Is(err, decaderr.ErrUnsupported) {
-				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
-			}
-			return nil, false, err
-		} else if ok {
-			body, err := stackedrecord.Build(ctx, env, sp, stackedrecord.OwnPlan{})
-			if err != nil {
-				return nil, false, err
-			}
-			if err := ctx.Err(); err != nil {
-				return nil, false, err
-			}
-			return body, true, nil
-		}
-		// agent-docs/prism-boolean-design.md Part G §3 A5: a prism-group tool.
-		if pp, ok, err := prismboolean.TryGroupCut(ctx, a.Payload, b.Payload); err != nil {
-			if errors.Is(err, decaderr.ErrUnsupported) {
-				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
-			}
-			return nil, false, err
-		} else if ok {
-			return found(prismboolean.AnalyticBody(ctx, env, pp))
-		}
+	if n, ok, err := recordRoutes(ctx, op, env, a.Payload, b.Payload, hooks); ok || err != nil {
+		return n, ok, err
 	}
 	if op == meshbool.OpCut {
 		// agent-docs/sweep-design.md §19: a full revolution about one straight
@@ -353,22 +294,8 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	// agent-docs/prism-boolean-design.md Part G §3 class B: a perpendicular pair with a
 	// prism, stacked or brep operand builds a brep body (or, for Intersect, a
 	// prism). Same contract as above.
-	if payload, ok, err := classB(ctx, op, a, b, hooks); err != nil {
-		if errors.Is(err, decaderr.ErrUnsupported) {
-			return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
-		}
-		return nil, false, err
-	} else if ok {
-		body, err := prismboolean.AnalyticBody(ctx, env, payload)
-		// A record that kept its bands and does not build takes the mesh path,
-		// as every other Cut that meets a band does.
-		banded := hasBands(payload)
-		if banded && err == nil && hooks.Partial != nil {
-			*hooks.Partial = true
-		}
-		if !banded || !errors.Is(err, decaderr.ErrUnsupported) {
-			return found(body, err)
-		}
+	if body, ok, err := classBRoute(ctx, op, env, a.Payload, b.Payload, hooks); ok || err != nil {
+		return body, ok, err
 	}
 	if body, ok, err := commonAxisRevolve(ctx, op, env, a, b, hooks); err != nil {
 		if errors.Is(err, decaderr.ErrUnsupported) {
@@ -401,12 +328,75 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	if body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b); ok || err != nil || op != meshbool.OpCut && op != meshbool.OpUnion {
 		return body, ok, err
 	}
-	// agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane".
-	ownPlane := prismboolean.OwnPlaneCut
-	if op == meshbool.OpUnion {
-		ownPlane = prismboolean.OwnPlaneUnion
+	if body, ok, err := ownPlaneRoute(ctx, op, env, a.Payload, b.Payload); ok || err != nil {
+		return body, ok, err
 	}
-	payload, ok, err := ownPlane(ctx, a.Payload, b.Payload)
+	return insideRoundWalls(ctx, op, env, a.Payload, b.Payload, hooks)
+}
+
+// insideRoundWalls is class B for a tool beside or inside round walls along its sweep (agent-docs/prism-boolean-design.md
+// Part G §3 "Tool inside a round wall"). It is the last exact route, so every pair another one takes keeps its result,
+// and whatever it does not build takes the mesh path. Only cancellation is an error. Any operation but a Cut or a Union
+// is a miss. Every record it builds has another result with Ordinary, so it sets Partial.
+func insideRoundWalls(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b topo.Payload,
+	hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || a == nil || b == nil || op != meshbool.OpCut && op != meshbool.OpUnion {
+		return nil, false, nil
+	}
+	payload, ok, err := classbgeom.InsideRoundWalls(ctx, op, a, b, a.Transform())
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	body, err := prismboolean.AnalyticBody(ctx, env, payload)
+	if err != nil {
+		return nil, false, ctx.Err()
+	}
+	if hooks.Partial != nil {
+		*hooks.Partial, *hooks.FinerMesh = true, true
+	}
+	return body, true, nil
+}
+
+// classBRoute builds classB's record. A record that does not build is a miss when the mesh path took its pair before
+// class B did (classbgeom.OfPayloadsOrMesh).
+func classBRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b topo.Payload,
+	hooks Hooks) (*topo.Body, bool, error) {
+	payload, orMesh, ok, err := classB(ctx, op, a, b, hooks)
+	if err != nil {
+		if errors.Is(err, decaderr.ErrUnsupported) {
+			err = hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
+		}
+		return nil, false, err
+	}
+	if !ok || orMesh && hooks.Ordinary {
+		return nil, false, nil
+	}
+	if hooks.Ordinary && hasBands(payload) { // an operand of another record type can bring the bands
+		return nil, false, nil
+	}
+	body, err := prismboolean.AnalyticBody(ctx, env, payload)
+	if orMesh && errors.Is(err, decaderr.ErrUnsupported) {
+		return nil, false, nil
+	}
+	if err == nil && hooks.Partial != nil && (orMesh || hasBands(payload)) {
+		*hooks.Partial = true
+		*hooks.FinerMesh = op != meshbool.OpCut || !hasBands(a)
+	}
+	return found(body, err)
+}
+
+// ownPlaneRoute is a Cut or Union with an operand on its own plane (agent-docs/prism-boolean-design.md §3.1 "Tool on its
+// own plane"). Any other operation is a miss.
+func ownPlaneRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b topo.Payload) (*topo.Body, bool, error) {
+	ownPlane := prismboolean.OwnPlaneCut
+	switch op {
+	case meshbool.OpCut:
+	case meshbool.OpUnion:
+		ownPlane = prismboolean.OwnPlaneUnion
+	default:
+		return nil, false, nil
+	}
+	payload, ok, err := ownPlane(ctx, a, b)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -416,6 +406,144 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		return nil, false, ctx.Err()
 	}
 	return found(body, err)
+}
+
+// prismPair is the co-directional prism pair (agent-docs/prism-boolean-design.md §4).
+func prismPair(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b topo.Payload,
+	hooks Hooks) (*topo.Body, bool, error) {
+	if pp, ok, err := prismboolean.Try(ctx, op, a, b); err != nil {
+		if errors.Is(err, decaderr.ErrUnsupported) {
+			return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
+		}
+		return nil, false, err
+	} else if ok {
+		body, err := prismboolean.AnalyticBody(ctx, env, pp)
+		if err != nil {
+			return nil, false, err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		return body, true, nil
+	}
+	return nil, false, nil
+}
+
+// recordRoutes runs the prism, stacked and loft bore routes that read nothing but the operands' records.
+func recordRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b topo.Payload,
+	hooks Hooks) (*topo.Body, bool, error) {
+	if op == meshbool.OpUnion {
+		if payload, ok, err := prismboolean.TryFacePatchUnion(ctx, a, b); err != nil {
+			if errors.Is(err, decaderr.ErrUnsupported) {
+				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
+			}
+			return nil, false, err
+		} else if ok {
+			return found(prismboolean.AnalyticBody(ctx, env, payload))
+		}
+		// agent-docs/prism-boolean-design.md Part G §3 A1: unequal sweep intervals that
+		// overlap or touch build a stacked prism, or a brep where an
+		// interface is flush or crossing. Same contract as above.
+		if payload, ok, err := prismboolean.TryStackedUnion(ctx, a, b); err != nil {
+			if errors.Is(err, decaderr.ErrUnsupported) {
+				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
+			}
+			return nil, false, err
+		} else if ok {
+			body, err := prismboolean.AnalyticBody(ctx, env, payload)
+			if err != nil {
+				return nil, false, err
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, false, err
+			}
+			return body, true, nil
+		}
+		// agent-docs/prism-boolean-design.md Part G §3 A5: a prism-group operand, or
+		// survivors that close into several disjoint loops.
+		if payload, ok, err := prismboolean.TryGroupUnion(ctx, a, b); err != nil {
+			if errors.Is(err, decaderr.ErrUnsupported) {
+				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
+			}
+			return nil, false, err
+		} else if ok {
+			return found(prismboolean.AnalyticBody(ctx, env, payload))
+		}
+	}
+	if op == meshbool.OpCut {
+		if node, ok, err := loftrecord.ThroughBoreCut(ctx, env, a, b); err != nil {
+			return nil, false, err
+		} else if ok {
+			return node, true, nil
+		}
+		if sp, ok, err := prismboolean.TryStackedThroughCut(ctx, a, b); err != nil {
+			if errors.Is(err, decaderr.ErrUnsupported) {
+				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
+			}
+			return nil, false, err
+		} else if ok {
+			body, err := stackedrecord.Build(ctx, env, sp, stackedrecord.OwnPlan{})
+			if err != nil {
+				return nil, false, err
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, false, err
+			}
+			return body, true, nil
+		}
+		if sp, ok, err := prismboolean.TryStackedBlindCut(ctx, a, b); err != nil {
+			if errors.Is(err, decaderr.ErrUnsupported) {
+				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
+			}
+			return nil, false, err
+		} else if ok {
+			body, err := stackedrecord.Build(ctx, env, sp, stackedrecord.OwnPlan{})
+			if err != nil {
+				return nil, false, err
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, false, err
+			}
+			return body, true, nil
+		}
+		// agent-docs/prism-boolean-design.md Part G §3 A8: opposed pockets that
+		// overlap in plan at the interface the tool ends at.
+		if bp, ok, err := prismboolean.TryOpposedBlindCut(ctx, a, b); err != nil {
+			return nil, false, err
+		} else if ok {
+			return found(prismboolean.AnalyticBody(ctx, env, bp))
+		}
+		if bp, ok, err := prismboolean.TryCrossingBlindCut(ctx, a, b); err != nil {
+			return nil, false, err
+		} else if ok {
+			return found(prismboolean.AnalyticBody(ctx, env, bp))
+		}
+		if sp, ok, err := prismboolean.TryBlindStackedCut(ctx, a, b); err != nil {
+			if errors.Is(err, decaderr.ErrUnsupported) {
+				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
+			}
+			return nil, false, err
+		} else if ok {
+			body, err := stackedrecord.Build(ctx, env, sp, stackedrecord.OwnPlan{})
+			if err != nil {
+				return nil, false, err
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, false, err
+			}
+			return body, true, nil
+		}
+		// agent-docs/prism-boolean-design.md Part G §3 A5: a prism-group tool.
+		if pp, ok, err := prismboolean.TryGroupCut(ctx, a, b); err != nil {
+			if errors.Is(err, decaderr.ErrUnsupported) {
+				return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
+			}
+			return nil, false, err
+		} else if ok {
+			return found(prismboolean.AnalyticBody(ctx, env, pp))
+		}
+	}
+	return nil, false, nil
 }
 
 // found adapts a builder's (body, error) result to a route hit.
@@ -456,6 +584,27 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		}
 	}
 
+	// The mesh that an earlier step gives is finer than one of the whole record at this pair's chord. A tilted cut of a prism
+	// reads the record itself.
+	if hooks.StoredMeshes != nil && (op == meshbool.OpUnion || !tiltedcut.Candidate(a, b)) {
+		ma, mb, changed, err := hooks.StoredMeshes(ctx, a, b)
+		if err != nil {
+			return nil, err
+		}
+		if changed {
+			body, err := meshPair(ctx, op, env, ma, mb, hooks, scale)
+			if err == nil || ctx.Err() != nil {
+				*hooks.OfStored = err == nil
+				return body, err
+			}
+		}
+	}
+	return meshPair(ctx, op, env, a, b, hooks, scale)
+}
+
+// meshPair is BodyScaled after its exact routes.
+func meshPair(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks, scale float64) (*topo.Body, error) {
 	// A small overlap and a protruding cylindrical tool can each justify
 	// a finer chord. Preserve the existing small-overlap fallback. For the
 	// target-sized request retry only geometric refusals.
@@ -670,31 +819,39 @@ func hasBands(p topo.Payload) bool {
 	return ok && len(bp.LoopBands) != 0
 }
 
+// givesBands reports an operand whose every class B result has blended loops: a record with them, and a chamfered prism.
+func givesBands(p topo.Payload) bool {
+	_, chamfered := p.(capblend.Payload)
+	return chamfered || hasBands(p)
+}
+
 // classB attempts op over the pair of bodies. ok=false (err nil) is a silent
-// miss: the caller takes the mesh path unchanged. It is classbgeom.OfPayloads
-// over the operands' payloads, placed as the first operand is.
-func classB(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, hooks Hooks) (topo.Payload, bool, error) {
+// miss: the caller takes the mesh path unchanged. It is
+// classbgeom.OfPayloadsOrMesh over the operands' payloads, placed as the first operand is.
+func classB(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, hooks Hooks) (p topo.Payload, orMesh, ok bool, err error) {
 	// A body this evaluator did not build has no payload and no class.
-	if a.Payload == nil || b.Payload == nil {
-		return nil, false, nil
+	if a == nil || b == nil {
+		return nil, false, false, nil
 	}
-	if hooks.Ordinary && (hasBands(a.Payload) || hasBands(b.Payload)) {
-		return nil, false, nil
+	if hooks.Ordinary && (givesBands(a) || givesBands(b)) {
+		return nil, false, false, nil
 	}
 	// A turned shaft's Cut reads the shaft as the prism, or the stack of
 	// coaxial prisms, it denotes exactly
 	// (agent-docs/prism-boolean-design.md Part G §3 "Revolved shaft as a prism").
-	if rp, ok := a.Payload.(revolveplan.Payload); ok && op == meshbool.OpCut {
+	if rp, ok := a.(revolveplan.Payload); ok && op == meshbool.OpCut {
 		steps, ok := rp.CylinderSteps()
 		if !ok {
-			return nil, false, nil
+			return nil, false, false, nil
 		}
 		if len(steps) == 1 {
-			return classbgeom.CutPrismView(ctx, steps[0], b.Payload)
+			p, ok, err = classbgeom.CutPrismView(ctx, steps[0], b)
+			return p, false, ok, err
 		}
-		return classbgeom.CutSteppedView(ctx, steps, b.Payload)
+		p, ok, err = classbgeom.CutSteppedView(ctx, steps, b)
+		return p, false, ok, err
 	}
-	return classbgeom.OfPayloads(ctx, op, a.Payload, b.Payload, a.Payload.Transform(), 0)
+	return classbgeom.OfPayloadsOrMesh(ctx, op, a, b, a.Transform(), hooks.Ordinary)
 }
 
 // commonAxisRevolve keeps the typed error boundary after the recorded meridians
