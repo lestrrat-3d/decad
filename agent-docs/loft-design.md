@@ -3355,8 +3355,18 @@ scales this departure by at most one, so the same bound covers the whole fan.
 The cap's region difference is bounded by the section displacement area tube.
 Its cone has at most the distance from the apex to the plane origin times that
 area, divided by three, in occupied-volume difference. A separate swept-mesh
-term covers rounding of the held far vertices. The area proof adds the cap
-region difference and an upper bound on both the true and held wall areas.
+term covers rounding of the held far vertices. The area bound is the sum over
+the walls and the cap of how far each true piece's area is from the held one,
+with no term for the whole area. For each wall, the held triangle is within a
+rounding allowance of the chord triangle `T` over the true ends of its source
+piece. The wall over a straight piece is `T`. For an arc or circle piece that
+turns by at most half a circle, `coneLift.wallAreaGap` bounds the cone's area
+against `T` from the piece's turn, its sagitta and the apex's height over the
+section plane. Any other piece, and an arc the apex is too low over, adds an
+upper bound on both its true and held wall areas. Two segments may denote
+distinct ends where they meet, so each junction also adds an upper bound on the
+cone over the connector between them. The cap adds its region
+difference and the rounding of its triangles' corners.
 Every mesh facet retains a source face role; `VerifyAll` checks the closed
 boundary and publishes the finite occupied-volume allowance.
 

@@ -171,13 +171,13 @@ func (c *Cut) integrate(R iv) bool {
 	}
 	width := pt(h)
 	volume, moment, shaft, bore := sums[0], sums[1], sums[2], sums[3]
-	scale := func(sum iv, k float64) iv {
-		out, _ := sum.Mul(width).Mul(pt(k)).Div(c.Sin)
+	scale := func(sum iv) iv {
+		out, _ := sum.Mul(width).Mul(pt(4)).Div(c.Sin)
 		return out
 	}
-	c.Volume, c.Moment = scale(volume, 4), scale(moment, 4)
-	c.ShaftArea = scale(shaft.Mul(R), 4)
-	c.BoreArea = scale(bore.Mul(c.Radius), 4)
+	c.Volume, c.Moment = scale(volume), scale(moment)
+	c.ShaftArea = scale(shaft.Mul(R))
+	c.BoreArea = scale(bore.Mul(c.Radius))
 	return true
 }
 
