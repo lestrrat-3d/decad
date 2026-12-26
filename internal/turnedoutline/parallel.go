@@ -49,8 +49,8 @@ func shares(p, q rect, d2 *big.Rat) bool {
 	outer, _ := radii(p.r1, q.r1)
 	_, inQ := radii(p.r0, q.r1)
 	_, inP := radii(q.r0, p.r1)
-	return d2.Cmp(sq(outer)) < 0 && !(inQ.Sign() >= 0 && d2.Cmp(sq(inQ)) <= 0) &&
-		!(inP.Sign() >= 0 && d2.Cmp(sq(inP)) <= 0)
+	return d2.Cmp(sq(outer)) < 0 && (inQ.Sign() < 0 || d2.Cmp(sq(inQ)) > 0) &&
+		(inP.Sign() < 0 || d2.Cmp(sq(inP)) > 0)
 }
 
 // lens encloses the area two discs of radius r and s share, their centres the square root of d2 apart. The half angle

@@ -1,6 +1,7 @@
 package turnedoutline
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"math/big"
@@ -59,25 +60,40 @@ func Between(ctx context.Context, a, b *topo.Body) (Reading, bool, error) {
 	for i := range x.axis.at {
 		d2.Add(d2, sq(new(big.Rat).Sub(proof.FloatRat(x.axis.at[i]), proof.FloatRat(y.axis.at[i]))))
 	}
-	budget := proofbound.NewWorkBudget(ctx)
+	return measure(ctx, proofbound.NewWorkBudget(ctx), x, y, placed{d2: d2, det: det, stretch: stretch})
+}
+
+// placed is what two parts' records leave out: the square of the distance between their lines, and the determinant and
+// the distance from a rotation of the placement they share.
+type placed struct{ d2, det, stretch *big.Rat }
+
+// measure reads the two parts, spending budget once per rectangle pair a scan compares.
+func measure(ctx context.Context, budget *proofbound.WorkBudget, x, y part, at placed) (Reading, bool, error) {
+	d2, det, stretch := at.d2, at.det, at.stretch
+	one, ok := big.NewRat(1, 1), true
+	// The cap comes before every scan of two parts on two lines, which compares each rectangle pair.
+	if d2.Sign() != 0 && len(x.rects)*len(y.rects) > maxRectPairs {
+		return Reading{}, false, ctx.Err()
+	}
 	var common proofbound.RatInterval
+	var overlap bool
 	var err error
 	if d2.Sign() == 0 {
 		common, err = cellVolume(budget, x, y)
+		overlap = err == nil && common.Hi.Sign() > 0
 	} else {
-		if len(x.rects)*len(y.rects) > maxLensPairs {
-			common, ok = proofbound.PointInterval(new(big.Rat)), !anyShare(x.rects, y.rects, d2)
-		} else {
+		overlap, err = anyShare(budget, x.rects, y.rects, d2)
+		if err == nil && overlap {
+			if len(x.rects)*len(y.rects) > maxLensPairs {
+				return Reading{}, false, ctx.Err()
+			}
 			common, ok, err = lensVolume(budget, x.rects, y.rects, d2)
 		}
-		if !ok {
-			return Reading{}, false, ctx.Err()
-		}
 	}
-	if err != nil {
-		return Reading{}, false, err
+	if err != nil || !ok {
+		return Reading{}, false, cmp.Or(err, ctx.Err())
 	}
-	if anyShare(x.rects, y.rects, d2) {
+	if overlap {
 		// v is the float nearest the volume's lower end, and the bound is its exact distance to the farther end. A
 		// lower end at or below zero states no overlap.
 		lo := new(big.Rat).Mul(common.Lo, det)
@@ -92,7 +108,7 @@ func Between(ctx context.Context, a, b *topo.Body) (Reading, bool, error) {
 		return Reading{Overlap: true, Volume: v, Bound: proofbound.RatFloatUp(far)}, true, ctx.Err()
 	}
 	if len(x.rects)*len(y.rects) > maxRectPairs {
-		return Reading{}, false, ctx.Err()
+		return Reading{}, false, ctx.Err() // parts on one line reach the scan below uncapped
 	}
 	// least encloses the square of the distance.
 	var least, most *big.Rat
@@ -124,15 +140,18 @@ func Between(ctx context.Context, a, b *topo.Body) (Reading, bool, error) {
 }
 
 // anyShare reports that some rectangle pair shares volume.
-func anyShare(x, y []rect, d2 *big.Rat) bool {
+func anyShare(budget *proofbound.WorkBudget, x, y []rect, d2 *big.Rat) (bool, error) {
 	for _, p := range x {
 		for _, q := range y {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
 			if min(p.z1, q.z1) > max(p.z0, q.z0) && shares(p, q, d2) {
-				return true
+				return true, nil
 			}
 		}
 	}
-	return false
+	return false, nil
 }
 
 // cellVolume is the volume two parts on one line share: π times the sum of (r1² − r0²)·(z1 − z0) over the cells both
