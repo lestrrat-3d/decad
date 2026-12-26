@@ -112,8 +112,8 @@ func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.
 			return Part{}, false, nil
 		}
 	}
-	v := Part{Turned: got.part, Tool: got.turned, centre: pointOf(got.prism.Centre), reach: got.band}
-	low, high := ratOf(got.prism.Z0), ratOf(got.prism.Z1)
+	v := Part{Turned: got.part, Tool: got.turned, centre: got.centre, reach: got.band}
+	low, high := ratOf(got.span.Z0), ratOf(got.span.Z1)
 	if op == meshbool.OpIntersect {
 		v.Discs, ok = openings(segs, low, high, e)
 	} else if v.Discs, ok = openings(segs, high, nil, e); ok { // beyond the higher cap
@@ -127,7 +127,7 @@ func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.
 	if v.whole, _, ok = got.chart.reach(nil, nil); !ok {
 		return Part{}, false, nil
 	}
-	if got.prism.Reversed() {
+	if got.span.Reversed {
 		v.Discs[0], v.Discs[1] = v.Discs[1], v.Discs[0]
 	}
 	return v, true, nil

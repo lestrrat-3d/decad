@@ -9,9 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
-	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
-	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -70,24 +68,33 @@ func CommonBored(ctx context.Context, a, b *topo.Body) (Bored, bool, error) {
 	if !ok {
 		return Bored{}, false, nil
 	}
-	low, _ := got.chart.runStart.z.Float64()
-	high, _ := got.chart.runEnd.z.Float64()
-	mapped, ok, err := revolvebore.MapAxialSection(ctx, got.turned, min(low, high), max(low, high), pp)
-	if err != nil || !ok || len(mapped.Profile.Holes) != len(pp.Profile.Holes) {
-		return Bored{}, false, err
-	}
 	out := Bored{Turned: got.part, Tool: got.turned, Plate: plate, Ends: ends}
-	axis, least := point{u: new(big.Rat), v: new(big.Rat)}, proofbound.RatFloatDown(inner)
-	for i, hole := range mapped.Profile.Holes {
-		if revolvebore.InsideRadius(hole, least) {
+	for i, hole := range pp.Profile.Holes {
+		if within(hole, got.centre, inner) {
 			post := plate
 			post.Profile = momentinput.Profile{Outer: reverseLoop(pp.Profile.Holes[i])}
 			out.Posts, out.Loops = append(out.Posts, post), append(out.Loops, i)
-		} else if !outside(hole, axis, got.band) {
+		} else if !outside(hole, got.centre, got.band) {
 			return Bored{}, false, nil
 		}
 	}
 	return out, len(out.Posts) != 0, nil
+}
+
+// within proves every point of loop nearer to centre than reach. An arc is read over its whole carrier circle.
+func within(loop sectionrecord.LoopRecord, centre point, reach *big.Rat) bool {
+	rim, ok := carriersAbout(loop.Segments, centre)
+	if !ok || reach.Sign() <= 0 {
+		return false
+	}
+	reach2 := new(big.Rat).Mul(reach, reach)
+	return !slices.ContainsFunc(rim, func(k carrier) bool {
+		if k.arc {
+			// reach > |c| + rMax
+			return !farApart(new(big.Rat).Sub(new(big.Rat).Sub(reach2, k.c.norm2()), k.rMax2), k.rMax2, k.c.norm2())
+		}
+		return k.a.norm2().Cmp(reach2) >= 0 || k.b.norm2().Cmp(reach2) >= 0
+	})
 }
 
 // ends finds the two flat ends of a part between the prism's caps, first the one in the start cap, and a radius that the
@@ -100,7 +107,7 @@ func (s sectioned) ends() ([2]int, *big.Rat, bool) {
 	if err != nil || e == nil {
 		return none, nil, false
 	}
-	levels, out := [2]*big.Rat{ratOf(s.prism.Z0), ratOf(s.prism.Z1)}, none
+	levels, out := [2]*big.Rat{ratOf(s.span.Z0), ratOf(s.span.Z1)}, none
 	var inner *big.Rat
 	keep := func(r *big.Rat) {
 		if r = new(big.Rat).Abs(r); inner == nil || r.Cmp(inner) < 0 {
@@ -137,7 +144,7 @@ func (s sectioned) ends() ([2]int, *big.Rat, bool) {
 	if out[0] < 0 || out[1] < 0 || inner.Sub(inner, e).Sign() <= 0 {
 		return none, nil, false
 	}
-	if s.prism.Reversed() {
+	if s.span.Reversed {
 		out[0], out[1] = out[1], out[0]
 	}
 	return out, inner, true
