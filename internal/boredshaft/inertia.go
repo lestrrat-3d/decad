@@ -59,7 +59,7 @@ func (p Payload) UnitInertia(ctx context.Context, anchor r3.Vec) (massmoment.Uni
 		}
 		// From a pipe the bore takes what it takes from the solid shaft less what lies in the hollow.
 		inner := hollows[i]
-		inner.Ends, inner.Stops = cuts[i].Ends, cuts[i].Stops
+		inner.Ends, inner.Stops, inner.Slip = cuts[i].Ends, cuts[i].Stops, cuts[i].Slip
 		if m, ok = inner.moments(hollow); !ok {
 			return massmoment.UnitInertia{}, refused
 		}
@@ -189,8 +189,8 @@ func (c Cut) moments(R iv) (solidMoments, bool) {
 			second[i][j] = second[j][i]
 		}
 	}
-	// The removed points are those of the bore's true faces, which lie within shell of the ones stated above: an elliptic
-	// section or a tilted floor shifts a signed moment that the widened readings cancel.
+	// The integrals above are those of a round bore with a square floor. The denoted one is a slightly elliptic bore with a
+	// tilted floor, and the two differ only inside a shell, whose volume bounds what each moment can differ by.
 	shell, far := c.shell(R)
 	volume = give(volume, shell)
 	first[0], first[1], first[2] = give(first[0], shell*far), give(first[1], shell*far), give(first[2], shell*far)
@@ -226,20 +226,24 @@ func (c Cut) moments(R iv) (solidMoments, bool) {
 	return out, true
 }
 
-// shell bounds the volume between the bore c states and the one its tool denotes, and far the distance from the origin of
-// every point of either. The widths of c's readings and of R bound how far a face can lie from where c states it, and both
-// removed sets are convex and inside a cylinder of the bore's radius and of length 2(R + r)/Sin.
+// shell bounds the volume in which the bore c states and the one its tool denotes differ inside a shaft of radius R, and
+// far the distance from the origin of every point there. The removed set is the shaft, which is exact in its own
+// coordinates, cut by the bore's cylinder and, for a blind one, by the floor's side. Changing the cylinder changes the set
+// only where the radial distance lies within Slip of the radius, and changing the floor only where the height lies within
+// Slip of it, inside the cylinder. Neither bound needs the two surfaces to cross the shaft alike.
 func (c Cut) shell(R iv) (volume, far float64) {
-	width := func(x iv) float64 { return intervaljet.Up(x.Hi - x.Lo) }
-	radius := intervaljet.Up(c.Radius.Hi + width(c.Radius))
-	length := intervaljet.Up(intervaljet.Up(2*intervaljet.Up(R.Hi+radius)) / c.Sin.Lo)
-	move := width(R) + width(c.Radius) + width(c.Offset) + width(c.Ends[0]) + width(c.Ends[1])
-	far = intervaljet.Up(length + radius)
-	for i := range c.Foot {
-		move += width(c.Foot[i]) + width(c.Normal[i])*radius + width(c.Axis[i])*length
-		far = intervaljet.Up(far + max(-c.Foot[i].Lo, c.Foot[i].Hi))
+	up := func(x float64) float64 { return intervaljet.Up(x * (1 + 0x1p-40)) }
+	d := c.Slip
+	outer := up(c.Radius.Hi + d)
+	// The bore's length inside the shaft, and past it by what the floor or an end can move.
+	length := up(up(up(2*up(R.Hi+outer))/c.Sin.Lo) + up(2*d))
+	volume = up(math.Pi * up(up(4*c.Radius.Hi)*d) * length) // π((r+d)² − (r−d)²)·L
+	if c.blind() {
+		volume = up(volume + up(math.Pi*up(outer*outer)*up(2*d)))
 	}
-	move = intervaljet.Up(move * (1 + 0x1p-40))
-	area := intervaljet.Up(2 * math.Pi * radius * (length + radius) * (1 + 0x1p-40))
-	return intervaljet.Up(2 * area * move), far
+	far = up(length + outer)
+	for i := range c.Foot {
+		far = up(far + max(-c.Foot[i].Lo, c.Foot[i].Hi))
+	}
+	return volume, far
 }
