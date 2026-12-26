@@ -113,16 +113,17 @@ type Route struct {
 // builds the result or refuses with a Table SB or Table SL row.
 //
 // A receiver whose record carries a section displacement takes route P's
-// displaced reading (§4.4) instead, and no other route: a symmetric Fillet or
-// Chamfer of lateral edges whose reading passes Table PD's record gates, or
-// SB1.
+// displaced reading (§4.4) instead: a symmetric Fillet or Chamfer of lateral
+// edges whose reading passes Table PD's record gates. One of complete planar
+// loops takes route L (agent-docs/modify-design.md Part L §5.11). Every other
+// call is SB1.
 func Receiver(ctx context.Context, env topo.Env, b *topo.Body, req Request) (Route, error) {
 	bp, sourceRoles, ok, err := brepModifyRecord(ctx, b.Payload, req.Op)
 	if err != nil || !ok {
 		return Route{}, err
 	}
 	if bp.SectionDelta() != 0 {
-		return displacedReceiver(ctx, b, bp, req)
+		return displacedReceiver(ctx, env, b, bp, req)
 	}
 	if req.Asym != nil {
 		req.Asym.RecordRoles = sourceRoles

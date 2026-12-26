@@ -1,6 +1,8 @@
 package breploop
 
 import (
+	"math"
+
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capband"
@@ -136,24 +138,125 @@ func profileLoops(p momentinput.Profile) []sectionrecord.LoopRecord {
 	return append([]sectionrecord.LoopRecord{p.Outer}, p.Holes...)
 }
 
+// faceDisplacement is what the record's own faces say about the touched loop sel,
+// one of the count loops of its face. A face's Delta bounds how far every point of
+// its loops lies from the point it denotes, so it is Lemma H's bound for all of
+// them. A junction is tangent in the denoted outline where both its walls state no
+// displacement and the recorded join is tangent. ok is false where a face beside
+// the loop is touched itself, belongs to an earlier band, or is a planar one that
+// stripClear does not clear.
+func (r *State) faceDisplacement(sel Sel, count int) (*Displaced, bool) {
+	f := r.Payload.Faces[sel.Face]
+	segments := f.RegionLoop(sel.Loop).Segments
+	if len(sel.Beside) != len(segments) {
+		return nil, false
+	}
+	out := &Displaced{Slack: f.Delta, Smooth: make([][]bool, count)}
+	exact := make([]bool, len(segments))
+	for i, b := range sel.Beside {
+		if b.Touched || b.Terminal != nil || b.Planar && !r.stripClear(sel, b) {
+			return nil, false
+		}
+		wall := r.Payload.Faces[r.Topology.Uses[b.Use].Face]
+		slack := wall.Delta
+		if b.Planar {
+			slack = proofbound.AbsSumUpper(slack, wall.Z0Delta)
+		}
+		out.Slack = max(out.Slack, slack)
+		exact[i] = slack == 0
+	}
+	smooth := make([]bool, len(segments))
+	for k := range segments {
+		before := (k + len(segments) - 1) % len(segments)
+		smooth[k] = exact[before] && exact[k] && capband.JoinIsG1(segments[before], segments[k])
+	}
+	out.Smooth[sel.Loop] = smooth
+	return out, true
+}
+
+// displacementMargin is more than any two points of the record move toward each
+// other between the recorded faces and the denoted ones: each moves by at most a
+// face's section displacement and a level's.
+func (r *State) displacementMargin() float64 {
+	return proofbound.ProductUpper(4, proofbound.AbsSumUpper(r.Payload.SectionDelta(), r.Payload.AxialDelta()))
+}
+
+// stripClear reports whether the strip that sel's band takes off the planar face
+// beside it holds none of that face's other walls, in the denoted outline too. The
+// strip runs from the shared edge along the touched face's normal by the band's
+// reach. It is read as a box grown by displacementMargin, and each other wall as
+// its box, a circular one as its whole circle's. The two walls that meet the shared
+// edge run along that normal (LB3); RequireBandReach holds their length to the
+// same margin.
+func (r *State) stripClear(sel Sel, b Beside) bool {
+	pu := r.Topology.Uses[b.Use]
+	e := r.Topology.Embeds[pu.Face]
+	eF := r.Topology.Embeds[sel.Face]
+	n := eF.Axis[2]
+	level := eF.Canon(0, 0, r.Payload.Faces[sel.Face].Z0)[n]
+	across := 3 - n - e.Axis[2]
+	margin := r.displacementMargin()
+	reach := proofbound.AbsSumUpper(sel.Setback.AxialUpper(), margin)
+	var strip [2][3]float64
+	strip[0][n], strip[1][n] = widened(level, level, reach)
+	strip[0][across], strip[1][across] = widened(min(pu.From[across], pu.To[across]), max(pu.From[across], pu.To[across]), margin)
+	for li, walks := range r.Topology.Planar[pu.Face] {
+		for si, w := range walks {
+			if ui := r.LoopUse[[3]int{pu.Face, li, si}]; ui == b.Use || ui == b.Nb[0] || ui == b.Nb[1] {
+				continue
+			}
+			var p, q [3]float64
+			switch {
+			case w.IsLine():
+				p, q = e.Canon(w.StartU, w.StartV, 0), e.Canon(w.EndU, w.EndV, 0)
+			case w.IsCircular():
+				p, q = e.Canon(w.CU-w.Radius, w.CV-w.Radius, 0), e.Canon(w.CU+w.Radius, w.CV+w.Radius, 0)
+			default:
+				return false
+			}
+			meets := true
+			for _, k := range [2]int{n, across} {
+				lo, hi := widened(min(p[k], q[k]), max(p[k], q[k]), w.RadiusBound)
+				meets = meets && lo <= strip[1][k] && hi >= strip[0][k]
+			}
+			if meets {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// widened is the interval from lo to hi grown by at least by on each side.
+func widened(lo, hi, by float64) (float64, float64) {
+	return math.Nextafter(lo-by, math.Inf(-1)), math.Nextafter(hi+by, math.Inf(1))
+}
+
 // proveMotion runs loopmotion.Prove on one touched loop.
 func (r *State) proveMotion(sel Sel) (loopmotion.Motion, error) {
 	loops, err := offset2d.ProfileCornerLoopsBudget(r.Budget, *r.Payload.Faces[sel.Face].Region)
 	if err != nil {
 		return loopmotion.Motion{}, err
 	}
-	if inset := r.Displaced.Inset; inset > 0 {
+	displaced := r.Displaced
+	if r.OwnDisplacement {
+		var ok bool
+		if displaced, ok = r.faceDisplacement(sel, len(loops)); !ok {
+			return loopmotion.Motion{}, r.Refuse("SL7", `a face beside the displaced loop has another wall where the blend ends`)
+		}
+	}
+	if inset := displaced.Inset; inset > 0 {
 		motion, ok := loopmotion.Parallel(loops[sel.Loop].Walks, inset, sel.Setback.Dc)
 		if !ok {
 			return loopmotion.Motion{}, r.Refuse("SL7", `the outline has a wall that is no line, arc or circle`)
 		}
 		return motion, nil
 	}
-	if len(loops) != len(r.Displaced.Smooth) {
+	if len(loops) != len(displaced.Smooth) {
 		return loopmotion.Motion{}, r.Refuse("SL7", `the displaced outline's loops do not match its face`)
 	}
-	in := loopmotion.Input{Loop: sel.Loop, Smooth: r.Displaced.Smooth[sel.Loop],
-		Slack: r.Displaced.Slack, Reach: proofbound.AbsSumUpper(sel.Setback.Dc, sel.Setback.DcDelta),
+	in := loopmotion.Input{Loop: sel.Loop, Smooth: displaced.Smooth[sel.Loop],
+		Slack: displaced.Slack, Reach: proofbound.AbsSumUpper(sel.Setback.Dc, sel.Setback.DcDelta),
 		Height: sel.Setback.AxialUpper()}
 	for _, loop := range loops {
 		in.Loops = append(in.Loops, loop.Walks)
