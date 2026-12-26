@@ -37,6 +37,13 @@ func (pw *ProfileWalks) WithIntegrals(ig Integrals, order freeform.MomentIntegra
 // agent-docs/evaluator-design.md §8.
 func (pw *ProfileWalks) EvaluatorIntegralsUncheckedContext(ctx context.Context, profile Profile,
 	order freeform.MomentIntegralOrder, work *freeform.FreeformWork) (Integrals, error) {
+	// Deciding whether the kept integrals are this profile's compares it segment by segment, so a canceled context is
+	// refused before that, and again before they are copied.
+	if pw != nil && pw.integrals != nil {
+		if err := ctx.Err(); err != nil {
+			return Integrals{}, err
+		}
+	}
 	kept := pw != nil && pw.integrals != nil && pw.integralOrder == order && pw.Reusable(profile) &&
 		sectionrecord.IdenticalRecord(pw.integralProfile, profile)
 	var pre FieldPreflight
