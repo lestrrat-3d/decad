@@ -281,7 +281,11 @@ func ownMesh(ctx context.Context, b *Body, tol units.Value, verify Verification)
 	pending := ctx != nil && verify >= VerifyBoundary && b != nil && topo.HeldChecksPending(ctx, ownNode(b))
 	mesh, err := tessellateContext(ctx, b, tol, verify)
 	if tessellation.IsClearanceRefusal(err) {
-		if kept, ok := b.keptMesh(ctx, tol, verify); ok {
+		kept, ok, keptErr := b.keptMesh(ctx, tol, verify)
+		if keptErr != nil {
+			return nil, keptErr
+		}
+		if ok {
 			return kept, nil
 		}
 	}
@@ -327,21 +331,28 @@ func ownMesh(ctx context.Context, b *Body, tol units.Value, verify Verification)
 }
 
 // keptMesh is the mesh of the ordinary Boolean result kept beside b's record, for a record with a section too thin to
-// chord. ok is false where b keeps none, or where that result has no mesh at tol either.
-func (b *Body) keptMesh(ctx context.Context, tol units.Value, verify Verification) (*Mesh, bool) {
+// chord, with its facets on b's own faces (cutMesh). ok is false where b keeps none, where that result has no mesh at
+// tol either, or where the faces of the two do not match. An error is the context's own.
+func (b *Body) keptMesh(ctx context.Context, tol units.Value, verify Verification) (*Mesh, bool, error) {
 	s := b.spare
 	if s == nil && b.cut != nil && b.cut.strict {
 		s = b.cut
 	}
 	if s == nil {
-		return nil, false
+		return nil, false, nil
 	}
 	o, err := b.shapeOf(ctx, s)
-	if err != nil || o == b {
-		return nil, false
+	if err != nil {
+		return nil, false, err
 	}
-	mesh, err := tessellateContext(ctx, o, tol, verify)
-	return mesh, err == nil
+	if o == b {
+		return nil, false, nil
+	}
+	mesh, err := b.cutMesh(ctx, o, tol, verify)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, false, ctxErr
+	}
+	return mesh, err == nil, nil
 }
 
 // tessellateContext is the read-only evaluator's cancellable tessellation

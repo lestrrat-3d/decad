@@ -20,6 +20,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/units"
 )
 
 // line is the axis of a part: the coordinate it runs along, where it crosses the other two, and the placement over both.
@@ -97,7 +98,9 @@ func circle(loop sectionrecord.LoopRecord) (sectionrecord.CircleSeg, bool) {
 	}
 	c, ok := loop.Segments[0].(sectionrecord.CircleSeg)
 	whole := c.CCW && c.TStart == 0 && c.TEnd == 1 || !c.CCW && c.TStart == 1 && c.TEnd == 0
-	return c, ok && whole && c.Radius.Base() > 0
+	// A radius in another unit is rounded on the way to millimetres, so it is no exact part.
+	r := c.Radius.Mag()
+	return c, ok && whole && c.Radius.Unit() == units.Millimeter && r > 0 && !math.IsInf(r, 1)
 }
 
 // heldLevel reports whether the level a prism denotes is the float it holds.
@@ -202,11 +205,20 @@ func readTurned(body *topo.Body, p revolveplan.Payload) (part, bool) {
 	if at[coord[across]], ok = sum(origin[coord[across]], sign[across]*pivot[across]); !ok {
 		return part{}, false
 	}
-	// radius and height state a recorded meridian point.
+	// radius and height state a recorded meridian point. The radius is signed from the axis, and side holds the sign of
+	// the first one off it: a meridian with radii of both signs folds over the axis, and one within the snap tolerance of
+	// the operand's own build is the axis to that build, whatever the record states.
+	side := 0.0
 	radius := func(q sectionrecord.Point2) (float64, bool) {
 		c := [2]float64{q.U, q.V}
 		r, ok := sum(c[across], -pivot[across])
-		return math.Abs(r), ok
+		if !ok || r == 0 {
+			return 0, ok
+		}
+		if side == 0 {
+			side = math.Copysign(1, r)
+		}
+		return math.Abs(r), math.Copysign(1, r) == side && math.Abs(r) > ax.SnapTol
 	}
 	height := func(q sectionrecord.Point2) (float64, bool) {
 		c := [2]float64{q.U, q.V}

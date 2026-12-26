@@ -9545,18 +9545,23 @@ of whole lines, each along or across the axis (at most 128), each ending exactly
 undisplaced, stated on coordinate axes, and every radius and height, an offset plus a level, is a float exactly. The two
 parts share one axis line, the same floats, under one placement. Anything else is a miss.
 
+**Proven radii.** Revolving takes a radius within the axis's snap tolerance for the axis. A part is read only where
+its nonzero radii lie beyond its own build's tolerance on one side of the axis, and a turned record is built only
+where every nonzero radius lies beyond the new one. A prism operand states its radii in millimetres.
+
 **The answer.** The radii and heights of both cut the half plane into cells, and each cell is in a part or not. The set
 operation on cells is the result. This route asks no `sketch` scene, for correctness: `sketch` joins lines that lie
 within its tolerance of each other, and every comparison here is between floats the records hold.
 
-- A result of one piece that is a single rectangle, where the first part is extruded, is a prism in that part's frame.
+- A result of one piece that is a single rectangle, where the first part is extruded and no curved wall of the
+  rectangle lies on a face of both parts, is a prism in that part's frame.
 - Any other piece is a full turn of its outline. Each wall carries the names of every operand face that shares length
   with it.
 - Several pieces are kept as solids that are apart (Part L). Only the build that may keep such a record asks for them.
 - An `Intersect` with no cell is the empty result only where no rectangle of one part meets one of the other, edges and
   corners included. Parts that touch miss.
 
-**Misses.** A result misses where two of its cells meet at a corner alone, where it shuts in a void, where a `Cut`
+**Misses.** Two parts that fill the same cells miss. A result misses where two of its cells meet at a corner alone, where it shuts in a void, where a `Cut`
 removes nothing or everything, and where it has a wall or a slot narrower than twice the mesher's floor (1e-9 of the
 section's span and four ulps of its largest coordinate). No mesh of such a record reads it, and the ordinary result's
 own mesh may have moved geometry, so the kept mesh could not stand in.

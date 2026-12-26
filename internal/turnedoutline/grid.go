@@ -1,6 +1,10 @@
 package turnedoutline
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/lestrrat-3d/decad/internal/proofbound"
+)
 
 // grid is the half plane of radius and height cut along every radius and height the two parts hold. Cell (i, j) spans
 // r[i] to r[i+1] and z[j] to z[j+1]; r starts at the axis.
@@ -27,26 +31,41 @@ func gridOf(a, b part) grid {
 	return g
 }
 
-func (g grid) fill(rects []rect) mask {
+// fill marks the cells each rectangle spans. Every side of a rectangle is a line of the grid, so its cells are found by
+// search, and budget counts one step for each.
+func (g grid) fill(budget *proofbound.WorkBudget, rects []rect) (mask, error) {
 	m := newMask(len(g.r)-1, len(g.z)-1)
 	for _, c := range rects {
-		for j := range m.nz {
-			for i := range m.nr {
-				if c.r0 <= g.r[i] && g.r[i+1] <= c.r1 && c.z0 <= g.z[j] && g.z[j+1] <= c.z1 {
-					m.in[j*m.nr+i] = true
+		i0, _ := slices.BinarySearch(g.r, c.r0)
+		i1, _ := slices.BinarySearch(g.r, c.r1)
+		j0, _ := slices.BinarySearch(g.z, c.z0)
+		j1, _ := slices.BinarySearch(g.z, c.z1)
+		for j := j0; j < j1; j++ {
+			for i := i0; i < i1; i++ {
+				if err := budget.Step(); err != nil {
+					return mask{}, err
 				}
+				m.in[j*m.nr+i] = true
 			}
 		}
 	}
-	return m
+	return m, nil
 }
 
-// apart reports whether no rectangle of a shares a point with one of b, edges and corners included.
-func apart(a, b []rect) bool {
-	for _, x := range a {
-		for _, y := range b {
-			if x.r0 <= y.r1 && y.r0 <= x.r1 && x.z0 <= y.z1 && y.z0 <= x.z1 {
-				return false
+// apart reports whether no filled cell of a shares a point with one of b, edges and corners included. Both are masks of
+// one grid, so two cells share a point exactly where their indices differ by at most one each way.
+func apart(a, b mask) bool {
+	for j := range a.nz {
+		for i := range a.nr {
+			if !a.at(i, j) {
+				continue
+			}
+			for dj := -1; dj <= 1; dj++ {
+				for di := -1; di <= 1; di++ {
+					if b.at(i+di, j+dj) {
+						return false
+					}
+				}
 			}
 		}
 	}

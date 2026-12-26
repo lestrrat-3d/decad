@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolveangle"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
@@ -45,7 +46,20 @@ func Boolean(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b 
 		return Result{}, false, ctx.Err()
 	}
 	g := gridOf(x, y)
-	inX, inY := g.fill(x.rects), g.fill(y.rects)
+	budget := proofbound.NewWorkBudget(ctx)
+	inX, err := g.fill(budget, x.rects)
+	if err != nil {
+		return Result{}, false, err
+	}
+	inY, err := g.fill(budget, y.rects)
+	if err != nil {
+		return Result{}, false, err
+	}
+	// Two parts that fill the same cells are one solid twice. The routes that keep an operand state it with its own
+	// readings and names, which no record built here repeats.
+	if slices.Equal(inX.in, inY.in) {
+		return Result{}, false, ctx.Err()
+	}
 	out := newMask(inX.nr, inX.nz)
 	for c := range out.in {
 		switch op {
@@ -60,7 +74,7 @@ func Boolean(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b 
 		}
 	}
 	if !slices.Contains(out.in, true) {
-		return Result{Empty: true}, op == meshbool.OpIntersect && apart(x.rects, y.rects), ctx.Err()
+		return Result{Empty: true}, op == meshbool.OpIntersect && apart(inX, inY), ctx.Err()
 	}
 	if op == meshbool.OpCut && slices.Equal(out.in, inX.in) || !out.plain() {
 		return Result{}, false, ctx.Err()
@@ -84,22 +98,24 @@ func thin(g grid, out mask) bool {
 	rFar, zFar := g.r[len(g.r)-1], math.Max(math.Abs(g.z[0]), math.Abs(g.z[len(g.z)-1]))
 	far := math.Max(rFar, zFar)
 	floor := 2 * (1e-9*math.Hypot(rFar, g.z[len(g.z)-1]-g.z[0]) + 4*(math.Nextafter(far, math.Inf(1))-far))
-	narrow := func(at []float64, lines int, in func(line, k int) bool) bool {
+	// closed says that the low end of a line bounds an empty run too: the axis closes a bore, and nothing lies below a
+	// part.
+	narrow := func(at []float64, lines int, closed bool, in func(line, k int) bool) bool {
 		n := len(at) - 1
 		for line := range lines {
 			for k, end := 0, 0; k < n; k = end {
 				for end = k + 1; end < n && in(line, end) == in(line, k); end++ {
 				}
 				// A run of material is a wall wherever it is. A run of empty cells is a slot between two of material.
-				if at[end]-at[k] <= floor && (in(line, k) || k > 0 && end < n) {
+				if at[end]-at[k] <= floor && (in(line, k) || (closed || k > 0) && end < n) {
 					return true
 				}
 			}
 		}
 		return false
 	}
-	return narrow(g.r, out.nz, func(j, i int) bool { return out.at(i, j) }) ||
-		narrow(g.z, out.nr, func(i, j int) bool { return out.at(i, j) })
+	return narrow(g.r, out.nz, true, func(j, i int) bool { return out.at(i, j) }) ||
+		narrow(g.z, out.nr, false, func(i, j int) bool { return out.at(i, j) })
 }
 
 // build makes the body of one piece, or keeps several as solids that are apart. A nil body with no error is a miss.
@@ -139,13 +155,27 @@ func build(ctx context.Context, op meshbool.OperationKind, env topo.Env, g grid,
 
 func buildPiece(ctx context.Context, env topo.Env, g grid, piece mask, x, y part) (*topo.Body, error) {
 	corners := piece.corners()
-	if len(corners) == 4 && x.prism != nil {
+	// A bare prism takes its faces' names from the operands afterwards, which reads no curved wall two of them share.
+	// Such a wall is stated by a turned record.
+	if len(corners) == 4 && x.prism != nil && !sharedWall(g, corners, x, y) {
 		lo, hi := corners[0], corners[2]
 		if p, ok := extruded(*x.prism, g.r[lo[0]], g.r[hi[0]], g.z[lo[1]], g.z[hi[1]]); ok {
 			return prismrecord.Build(ctx, env, p, freeform.NewFreeformWork())
 		}
 	}
 	return turned(ctx, env, g, corners, x, y)
+}
+
+// sharedWall reports that both parts have a curved face along a wall of the rectangle with these corners.
+func sharedWall(g grid, corners [][2]int, x, y part) bool {
+	z0, z1 := g.z[corners[0][1]], g.z[corners[2][1]]
+	for _, r := range []float64{g.r[corners[0][0]], g.r[corners[2][0]]} {
+		on := func(e edge) bool { return e.wall && e.at == r && r > 0 && e.lo < z1 && z0 < e.hi }
+		if slices.ContainsFunc(x.edges, on) && slices.ContainsFunc(y.edges, on) {
+			return true
+		}
+	}
+	return false
 }
 
 // extruded is the prism in like's frame about like's circle, from radius r0 to r1 and height z0 to z1.
@@ -230,6 +260,13 @@ func turned(ctx context.Context, env topo.Env, g grid, corners [][2]int, x, y pa
 		return nil, err
 	}
 	phi0, phi1, den := 0.0, 2*math.Pi, revolveangle.FullTurn()
+	// The resolved axis takes a radius within its snap tolerance for the axis itself, which would close a thin bore. The
+	// record states the outline only where every nonzero radius stays clear of that.
+	for _, p := range points {
+		if p.U != 0 && !(p.U > ax.SnapTol) {
+			return nil, nil //nolint:nilnil // the caller misses
+		}
+	}
 	if side < 0 {
 		phi0, phi1 = -phi1, -phi0
 		den.Phi0, den.Phi1 = den.Phi1.Neg(), den.Phi0.Neg()

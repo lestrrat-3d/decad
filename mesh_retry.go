@@ -66,9 +66,12 @@ func runOnShapes[T any](ctx context.Context, run func(context.Context) (T, error
 	first := topo.WithAssumedChecks(ctx)
 	topo.LetAskMeshRecipe(first)
 	out, err := run(first)
+	if err == nil { // ahead of the reads of err, one of which allocates
+		return out, nil
+	}
 	asked := errors.Is(err, errAsksMeshes)
 	refused := errors.Is(err, ErrUnsupported) || tessellation.IsClearanceRefusal(err)
-	if err == nil || !refused || !asked && !topo.ReadMeshRecipe(first) || ctx.Err() != nil {
+	if !refused || !asked && !topo.ReadMeshRecipe(first) || ctx.Err() != nil {
 		return out, err
 	}
 	// The refused run's checks are no part of the second one, which records its own.
