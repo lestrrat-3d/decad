@@ -210,11 +210,11 @@
 1	0.01	TestShellCupTessellateOutwardBox
 1	0.10	TestShellGivesEachDirectionItsOwnThickness
 1	4.30	TestShellOffsetRectangularBoss
-1	2.00	TestShellOneRoundedEdge
-1	1.00	TestShellOneRoundedEdgeLater
+1	0.89	TestShellOneRoundedEdge
+1	0.75	TestShellOneRoundedEdgeLater
 1	0.87	TestShellRoundBossesFromBelow
 1	0.09	TestShellRoundBossesRefused
-1	2.00	TestShellRoundInWall
+1	0.72	TestShellRoundInWall
 1	0.01	TestShellSenseDispatch
 1	0.01	TestSolidFromMeshFaceTagsAreExactPlanes
 1	0.30	TestSphereChainOracleRingSector
@@ -945,7 +945,7 @@
 4	0.01	TestShellCupHoledMinRadius
 4	0.10	TestShellCupHoledTessellateOutward
 4	0.01	TestShellCupWallContextCancellationDuringFollowUpLeavesDocumentUnchanged
-4	0.3	TestShellRoundInWallAlongX
+4	0.21	TestShellRoundInWallAlongX
 4	1.00	TestShellRoundInWallKeepsRefusal
 4	0.01	TestShellSideOpeningObliqueRefusals
 4	0.20	TestShellStackedWrongCapRefuses
@@ -1465,7 +1465,7 @@
 4	0.05	TestShellPocketKeepsItsTopRefusals
 6	0.05	TestShellSideOpeningUChannel
 6	0.10	TestShellStackedBossOpenAtBottomOffCentre
-1	0.60	TestShellWallSwallowsRound
+1	0.82	TestShellWallSwallowsRound
 6	0.60	TestSideNotchCutTangentFork
 6	0.01	TestSolidFromMeshTakesPartInBooleans
 6	0.04	TestStackedUnionBrepChainedDenotedLevel
@@ -2220,7 +2220,7 @@
 9	0.01	TestShellCupInwardBox
 9	0.01	TestShellFaceThicknessRefusals
 4	1.00	TestShellFilletedBox
-1	5.00	TestShellKeepingTopThenBlend
+8	23.04	TestShellKeepingTopThenBlend
 9	0.10	TestShellOpensAnLShapedMeshSolid
 9	2.00	TestShellRoundedFloor
 9	0.10	TestShellRoundedFloorRefused
@@ -2726,7 +2726,7 @@
 11	0.01	TestShellCupOutwardBox
 11	0.10	TestShellGrowsOutwardFromAMeshSolid
 11	0.01	TestShellOfAMeshSolidRefusals
-4	2.00	TestShellRoundBossesClosed
+4	0.47	TestShellRoundBossesClosed
 11	0.01	TestShellTubeKeepsDenotedLevel
 4	0.05	TestShellWallSwallowsRoundRefusals
 11	0.02	TestStackedBlindCutReusesExactInterface
@@ -3214,11 +3214,11 @@
 13	0.10	TestShellCounterboreRefusesInsufficientShoulder
 13	0.01	TestShellCupSeparatesComputedOpenAndExactFloorBounds
 13	0.03	TestShellOutwardSmallThicknessArcRadiiRoundApart
-1	0.80	TestShellPocketKeepsItsTop
+1	0.25	TestShellPocketKeepsItsTop
 13	0.20	TestShellRefusals
 13	0.10	TestShellStackedBossConcaveRadius
 13	0.30	TestShellStackedBossKeepsThicknessAtRoot
-4	0.40	TestShellTurnedOpenAtBothEnds
+4	0.72	TestShellTurnedOpenAtBothEnds
 13	0.01	TestSolidBodiesReportSolidKindAndNoFreeBoundary
 13	0.03	TestStackedOpposedObliqueLoops
 13	0.01	TestStackedUnionKnifeEdgeNestedWedge
@@ -4030,6 +4030,6 @@
 4	4.00	TestRevolveCornerOnTheAxisBelowAFullTurn
 1	1.00	TestCutPinchedOnTheAxis
 4	2.00	TestRevolveWholeCircleOnTheAxis
-14	17.50	TestCountersunkFlangeIsExact
-0	5.00	TestCountersinkNearTheHubGoesToTheMesh
+14	0.43	TestCountersunkFlangeIsExact
+0	2.22	TestCountersinkNearTheHubGoesToTheMesh
 7	0.10	TestShellOpensAnObliqueSide
