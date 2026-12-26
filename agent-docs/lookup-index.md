@@ -242,7 +242,7 @@ Internal packages:
 - `provenance/`: Producer identity
 - `seal/`: The key that opens the sealed accessors on `report/` sweep records
 - `sectionaudit/`: Rewrite audit order
-- `sectionrecord/`: Curve records and validation.
+- `sectionrecord/`: Curve records
 - `selectorquery/`: Selector matching on node views
 - `sketchrecord/`: Sketch snapshot authentication
 - `splinebezier/`: Bézier conversion of recorded splines

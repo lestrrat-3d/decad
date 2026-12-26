@@ -112,7 +112,13 @@ func circleSeamBound(seg CircleSeg, heldU, heldV float64) proofbound.WalkEndBoun
 // An enclosure the recorded data cannot state yields +Inf on both components,
 // the underivable bound every consumer refuses on.
 func circularPointBound(seg CurveSegment, t *big.Rat, heldU, heldV float64) proofbound.WalkEndBound {
-	uIv, vIv, ok := circularEndpointInterval(seg, t)
+	return CircularPointBoundMemo(seg, t, heldU, heldV, nil)
+}
+
+// CircularPointBoundMemo is CircularPointBound reading a circle's turn through
+// trig, which may be nil. The bound is the same.
+func CircularPointBoundMemo(seg CurveSegment, t *big.Rat, heldU, heldV float64, trig *proofbound.TurnTrigMemo) proofbound.WalkEndBound {
+	uIv, vIv, ok := circularEndpointInterval(seg, t, trig)
 	if !ok {
 		return proofbound.WalkEndBound{U: math.Inf(1), V: math.Inf(1)}
 	}
