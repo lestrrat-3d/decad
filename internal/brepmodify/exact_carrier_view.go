@@ -23,6 +23,9 @@ import (
 // stay in the view as plain obstacles of the strip check. The retained edge
 // blend then builds only where every face it rewrites carries an exact tag.
 //
+// Where that builds nothing, a side face of which only the ends moved
+// (displacedface.PrismExactWalls) keeps its tag too.
+//
 // matched is false when b is no displaced prism, when no face would keep a
 // side tag, or by shellViewBlend's rule; the caller then keeps its own
 // refusal.
@@ -45,10 +48,28 @@ func exactCarrierViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *to
 		recorded = &record
 	}
 	untag, kept, err := displacedSideFaces(proofbound.NewWorkBudget(ctx), b, pp, recorded)
-	if err != nil || !kept {
+	if err != nil {
 		return nil, false, err
 	}
-	return retainedViewBlend(ctx, env, hooks, b, edges, refs, untag, nil, nil, joinedwall.Walls{}, blend)
+	view := func(untag map[int]struct{}) (*topo.Body, bool, error) {
+		return retainedViewBlend(ctx, env, hooks, b, edges, refs, untag, nil, nil, joinedwall.Walls{}, blend)
+	}
+	var out *topo.Body
+	matched := false
+	if kept {
+		if out, matched, err = view(untag); matched && err == nil {
+			return out, true, nil
+		}
+	}
+	// The first refusal stands unless the walls of which only the ends moved,
+	// taken as exact too, let the blend build.
+	byWall, more, wallErr := displacedface.PrismExactWalls(proofbound.NewWorkBudget(ctx), b, pp, recorded)
+	if ctx.Err() == nil && wallErr == nil && more && len(byWall) < len(untag) {
+		if whole, ok, wholeErr := view(byWall); ok && wholeErr == nil {
+			return whole, true, nil
+		}
+	}
+	return out, matched, err
 }
 
 // displacedSideFaces lists, by index in topobuild.Faces order, every face of
