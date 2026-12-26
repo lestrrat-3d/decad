@@ -22,6 +22,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/orderedwork"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/tolerance"
 	"github.com/lestrrat-3d/decad/internal/verifyoption"
@@ -583,7 +584,11 @@ func BodyValidityEvidence(ctx context.Context, b *topo.Body) (ValidityEvidence, 
 		evidence.Sheet = boundaryaudit.AuditSheetBoundary(ctx, b)
 	default:
 		fp, faceted := b.Payload.(facetedrecord.Payload)
-		evidence.Clean = boundaryaudit.AuditSolidBoundary(b, faceted && fp.ContactAudited && len(fp.Tris) > 0)
+		turned := 0
+		if rp, ok := b.Payload.(revolveplan.Payload); ok {
+			turned = rp.TurnedSplines()
+		}
+		evidence.Clean = boundaryaudit.AuditSolidBoundary(b, faceted && fp.ContactAudited && len(fp.Tris) > 0, turned)
 		evidence.Built = b.Payload != nil
 		evidence.Solid = b.Solid
 	}

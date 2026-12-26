@@ -16,8 +16,9 @@ import (
 // least one edge. auditedFacetedImage reports whether b's payload is a faceted
 // image whose embedded closed mesh passed the build's contact audit and holds
 // at least one triangle; the caller reads it because that payload's package
-// imports this one.
-func AuditSolidBoundary(b *topo.Body, auditedFacetedImage bool) bool {
+// imports this one. turnedSplines is how many faces the payload sweeps by a
+// full turn of one closed spline: each closes both ways and has no edge.
+func AuditSolidBoundary(b *topo.Body, auditedFacetedImage bool, turnedSplines int) bool {
 	faces := topobuild.Faces(b)
 	if len(faces) == 0 {
 		return false
@@ -32,6 +33,11 @@ func AuditSolidBoundary(b *topo.Body, auditedFacetedImage bool) bool {
 				continue
 			case surfacegeom.KindFaceted:
 				if auditedFacetedImage && len(faces) == 1 && len(topobuild.Edges(b)) == 0 {
+					continue
+				}
+				return false
+			case surfacegeom.KindNURBS:
+				if turnedSplines--; turnedSplines >= 0 {
 					continue
 				}
 				return false
