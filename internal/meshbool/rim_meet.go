@@ -1123,7 +1123,14 @@ type pieceSlab struct {
 // So the pinned balls that come of b hold every kept point. Each covers at most twice the pinned radius of the line, so T
 // over that radius is the least number of them, and a ball is divided in two, so one less is the least number of balls that
 // are not pinned. Balls of one depth do not come of one another, and their numbers add up.
+//
+// A straight line all three pieces share, such as where a round face runs into a flat one along its axis, needs less
+// (onLine). It is one line for every ball: it lies in the held slabs, which do not change, and within cornerSlack times p's
+// largest coordinate of the exact surfaces, whose slabs are all thicker than that. So no step drops a point of it that lies
+// before the faces that end the crease, however round a surface is, and all its points in b before those faces are kept.
 type sharedCurve struct {
+	// at is the corner.
+	at            r3.Vec
 	pinned, slack float64
 	// taken counts the balls at each depth, and sure adds up the least numbers of those at that depth.
 	taken, sure [maxSharedDepth + 1]int
@@ -1134,7 +1141,7 @@ type sharedCurve struct {
 // sharedSteps is how many balls that are not pinned the search of l alone goes through at least, or 0 where it cannot tell.
 // It stops counting at more than enough.
 func sharedSteps(pair [2]*cornerMesh, l meetPlace, p *rimPoint, enough int) int {
-	c := &sharedCurve{pinned: p.rim * 0x1p-10, slack: cornerSlack * largestCoordinate(p.at), enough: enough}
+	c := &sharedCurve{at: p.at, pinned: p.rim * 0x1p-10, slack: cornerSlack * largestCoordinate(p.at), enough: enough}
 	trueParts(pair, []meetPlace{l}, p, false, c, func(b meetBall) float64 { return b.radius }, p.pinned)
 	return c.steps
 }
@@ -1163,6 +1170,9 @@ func (c *sharedCurve) add(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) boo
 func (c *sharedCurve) least(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) int {
 	if !(b.radius > c.pinned) || !(c.pinned > 0) {
 		return 0
+	}
+	if half := c.onLine(pieces, ends, b); half > 0 {
+		return c.balls(half)
 	}
 	// The surfaces must be so flat about b that their own slabs, not the held ones, are read about every later ball too.
 	flat := b.radius / 16
@@ -1210,8 +1220,103 @@ func (c *sharedCurve) least(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) i
 	if !ok || !(off < 1) {
 		return 0
 	}
-	reach := b.radius * math.Sqrt((1-off)*(1+off)) * (1 - 0x1p-20)
-	return max(int(min(math.Ceil(reach/(c.pinned*(1+0x1p-20))), 1<<30))-1, 0)
+	return c.balls(b.radius * math.Sqrt((1-off)*(1+off)))
+}
+
+// balls is the least number of balls that are not pinned a ball comes to that holds kept points along 2·half of a line.
+func (c *sharedCurve) balls(half float64) int {
+	return max(int(min(math.Ceil(half*(1-0x1p-20)/(c.pinned*(1+0x1p-20))), 1<<30))-1, 0)
+}
+
+// minLineSine is the least sine between two planes for onLine to read the line they share.
+const minLineSine = 0x1p-4
+
+// onLine returns half the length of the stretch in b of a straight line that all three pieces share, or 0. The line is
+// where two exact planes among them cross. It must lie within slack of each exact surface and in the middle half of each
+// held slab all along the stretch, and before the ends, which must be planes.
+func (c *sharedCurve) onLine(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) float64 {
+	var planes []slab
+	for _, piece := range pieces {
+		if piece.surface.Plane == nil {
+			continue
+		}
+		s, ok := piece.exact(b.center, b.radius)
+		if !ok {
+			return 0
+		}
+		planes = append(planes, s)
+	}
+	if len(planes) < 2 {
+		return 0
+	}
+	last := planes[len(planes)-1]
+	foot, along, _, ok := slabLine([3]slab{planes[0], last, planes[0]})
+	off := foot.Len() / b.radius
+	if !ok || planes[0].normal.Cross(last.normal).Len() < minLineSine || !(off < 1) {
+		return 0
+	}
+	to := b.radius * math.Sqrt((1-off)*(1+off)) * (1 - 0x1p-20)
+	from := -to
+	for _, e := range ends {
+		if e.plane == nil {
+			return 0
+		}
+		s, ok := e.surface(b.center, b.radius)
+		if !ok {
+			return 0
+		}
+		// The points before the end have side·(normal·x − height) ≥ half, more than they need.
+		side := math.Copysign(1, s.normal.Dot(e.into))
+		at, rate := side*(s.normal.Dot(foot)-s.height)-s.half, side*s.normal.Dot(along)
+		switch cut := -at / rate; {
+		case math.Abs(rate) < minEndSine:
+			return 0
+		case rate > 0:
+			from = max(from, cut)
+		default:
+			to = min(to, cut)
+		}
+	}
+	if !(from < to) {
+		return 0
+	}
+	x, y := foot.Add(along.Scale(from)), foot.Add(along.Scale(to))
+	// A plane is farthest from the stretch at one of its ends.
+	within := func(s slab, by float64) bool {
+		return math.Abs(s.normal.Dot(x)-s.height) <= by && math.Abs(s.normal.Dot(y)-s.height) <= by
+	}
+	for _, piece := range pieces {
+		if !within(piece.held(b.center), piece.half/2) || !piece.surface.holdsLine(c.at.Add(b.center), x, y, c.slack) {
+			return 0
+		}
+	}
+	for _, s := range planes {
+		if !within(s, c.slack) {
+			return 0
+		}
+	}
+	return (to - from) / 2
+}
+
+// holdsLine reports whether the stretch from x to y, relative to at, lies within slack of the cylinder s. It holds for any
+// plane, which onLine reads itself, and for no other surface.
+func (s TrueSurface) holdsLine(at, x, y r3.Vec, slack float64) bool {
+	if s.Cylinder == nil {
+		return s.Plane != nil
+	}
+	axis, ok := s.Cylinder.Axis.Normalize()
+	if !ok {
+		return false
+	}
+	away := func(v r3.Vec) r3.Vec {
+		from := at.Add(v).Sub(s.Cylinder.Origin)
+		return from.Sub(axis.Scale(from.Dot(axis)))
+	}
+	p, q := away(x), away(y)
+	// Between its ends the stretch comes nearer to the axis by at most the square of half its lean over the radius.
+	lean := q.Sub(p).Len()
+	return math.Abs(p.Len()-s.Cylinder.Radius) <= slack/2 && math.Abs(q.Len()-s.Cylinder.Radius) <= slack/2 &&
+		lean*lean <= slack*s.Cylinder.Radius
 }
 
 // planeGap is how far a point of the middle plane of s within reach of the origin can lie from the middle plane of t.
@@ -1257,8 +1362,9 @@ type creaseEnd struct {
 	// into points from the end along the edge, and surface is the face's slab.
 	into    r3.Vec
 	surface func(r3.Vec, float64) (slab, bool)
-	// simple reports a plane or a cylinder.
+	// simple reports a plane or a cylinder, and plane is the plane.
 	simple bool
+	plane  *SourcePlane
 }
 
 // creaseEnds lists the ends of the crease edge of l that one more face closes. at is the corner.
@@ -1297,7 +1403,7 @@ func (m *cornerMesh) creaseEnds(l meetPlace, at r3.Vec) []creaseEnd {
 		}
 		s := m.surfaceOf(end)
 		if surface, ok := s.near(at); ok {
-			ends = append(ends, creaseEnd{at: bm.Verts[v].Sub(at), into: into, surface: surface, simple: s.Plane != nil || s.Cylinder != nil})
+			ends = append(ends, creaseEnd{at: bm.Verts[v].Sub(at), into: into, surface: surface, simple: s.Plane != nil || s.Cylinder != nil, plane: s.Plane})
 		}
 	}
 	return ends
