@@ -583,7 +583,7 @@ func BodyValidityEvidence(ctx context.Context, b *topo.Body) (ValidityEvidence, 
 		evidence.Sheet = boundaryaudit.AuditSheetBoundary(ctx, b)
 	default:
 		fp, faceted := b.Payload.(facetedrecord.Payload)
-		evidence.Clean = boundaryaudit.AuditSolidBoundary(b, faceted && fp.ContactAudited && len(fp.Tris) > 0)
+		evidence.Clean = boundaryaudit.AuditSolidBoundary(b, faceted && len(fp.Tris) > 0)
 		evidence.Built = b.Payload != nil
 		evidence.Solid = b.Solid
 	}

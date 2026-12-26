@@ -13,11 +13,12 @@ import (
 // AuditSolidBoundary checks the structural invariants of a solid's held
 // boundary: every edge bounds exactly two faces (manifold and watertight at
 // once, for a closed skin), and every face carries at least one loop with at
-// least one edge. auditedFacetedImage reports whether b's payload is a faceted
-// image whose embedded closed mesh passed the build's contact audit and holds
-// at least one triangle; the caller reads it because that payload's package
-// imports this one.
-func AuditSolidBoundary(b *topo.Body, auditedFacetedImage bool) bool {
+// least one edge, or is closed by itself. facetedImage reports whether b's payload
+// is a faceted image that holds at least one triangle; the caller reads it because
+// that payload's package imports this one. Whether the faces of such an image meet
+// or cross is no part of this answer: the build's contact audit or the checks the
+// body holds decide it, for a face with edges and for one without.
+func AuditSolidBoundary(b *topo.Body, facetedImage bool) bool {
 	faces := topobuild.Faces(b)
 	if len(faces) == 0 {
 		return false
@@ -25,16 +26,15 @@ func AuditSolidBoundary(b *topo.Body, auditedFacetedImage bool) bool {
 	for _, f := range faces {
 		if len(f.Loops) == 0 {
 			// A closed surface of revolution bounds a solid with no edges
-			// at all. A faceted one-face image may have the same topology
-			// only after its embedded closed mesh passed the build audit.
+			// at all. So does a face of a faceted image: its build proved the
+			// mesh closed and walks a loop along every edge the face shares.
 			switch f.Surface.Kind() {
 			case surfacegeom.KindSphere, surfacegeom.KindTorus:
 				continue
 			case surfacegeom.KindFaceted:
-				if auditedFacetedImage && len(faces) == 1 && len(topobuild.Edges(b)) == 0 {
-					continue
+				if !facetedImage {
+					return false
 				}
-				return false
 			default:
 				return false
 			}

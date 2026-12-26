@@ -1206,8 +1206,11 @@ of either image. A meridian with an arc takes that chord alone: the fine one ask
 for far more facets there and still leaves the area bound beyond that tolerance. The mesh
 keeps each source face's origin roles. Planar faces keep scaled plane tags;
 curved faces publish `Faceted`, including a sphere's one face with no edge or
-loop. The faceted topology builder admits that zero-boundary case only for a
-closed, edge-connected, single-face mesh. That face has zero rim perimeter;
+loop. The faceted topology builder admits a face without a loop only where its
+facets are one closed, edge-connected patch that no plane carries. A body may
+hold several, beside faces with edges: a ball joined to a box it does not touch
+stays one face. `Verify` accepts such a face on any faceted record; whether
+faces meet or cross is read by the crossing check. That face has zero rim perimeter;
 the source mesh's proved `areaSlack`, scaled by the factor squared, covers its
 curved area difference without a rim term. A sheet Revolve, and any
 source without complete mesh proofs, refuses
