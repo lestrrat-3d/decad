@@ -29,6 +29,7 @@
 #   shard 14:  191.02s over 45 tests
 #   shard 15:   65.45s over 56 tests
 #
+0	34.00	TestUnionChargedRootDeclinesSeamAtLugEnd
 0	3.40	TestDirectWorkIsCounted
 0	13.50	TestTappingAPartWhoseCutIsRefused
 0	7.00	TestTappingAPlacedPlateMeshesNothingFirst
@@ -74,6 +75,7 @@
 2	66.00	TestThroughHoleThreadIsBuiltDirectly
 2	21.00	TestFirstReadStatesOneBound
 2	17.00	TestThroughHoleThreadIsReadByLaterOperations
+2	1.00	TestSharedArcUlpRadiiMissEveryExactRoute
 2	0.01	TestArrangeSuccessRecordsOneTransformEntryPerBody
 2	0.01	TestCICPUClassShard10
 2	8.80	TestCertifySectorAboutPermutedAxisMatchesX
@@ -588,7 +590,6 @@
 13	0.10	TestUnionFoldJournalStepScopes
 13	2.60	TestUnionOfSectionsPastThePairLimit
 13	12.30	TestUnionSharedCapTangentCapsRefused
-13	8.30	TestUnionChargedRootDeclinesSeamAtLugEnd
 13	45.00	TestCounterboredHoleThreadIsBuiltDirectly
 13	3.00	TestCounterboreNearTheGrooveIsCut
 13	1.00	TestBooleanReadsNearPatchesOnly

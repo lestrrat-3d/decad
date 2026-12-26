@@ -29,7 +29,12 @@
 #   shard 14:  512.20s over 238 tests
 #   shard 15:  608.98s over 353 tests
 #
-0	618.60	TestCommonAxisRevolveSharedArcSpanUlpRadii
+0	180.00	TestCommonAxisRevolveSharedArcSpanUlpRadii
+0	34.00	TestProvePairSeparatedWaitsForTheSectorJoinAudit
+0	33.00	TestCountersunkPlateIsExact
+0	30.00	TestHoleThreadRefusals
+0	30.00	TestBossRootFilletSpokedHub
+0	16.00	TestLoftMirrorJoinCapChamferKeepsTheBore
 0	13.00	TestFacetedUndercutSurveyChargesTheBoundAcrossTheRay
 0	2.60	TestTappedMouthCornersLieWithinTheirBounds
 0	12.80	TestThreadEndCornersLieOnTheHelix
@@ -281,6 +286,7 @@
 1	0.01	TestWallPartialRevolve
 1	0.01	TestZeroPathHasNoSegments
 2	77.00	TestBossesKeepThePlateCapName
+2	28.00	TestCoilTrimmedSteepWedgeJoinsRing
 2	24.00	TestBrepRoundedEdgeFilletHalfRadius
 2	24.00	TestFacetedRetainedBlendSphereSkewBuild
 2	21.00	TestFacetedRetainedCornerFilletRepeats
@@ -396,7 +402,6 @@
 2	0.20	TestPatternUnionFoldsPolygonalPinsIntoAMeshPlate
 2	0.02	TestPatternedCircularGroup
 3	39.00	TestFacetedRetainedBlendSphereCornerSeamClear
-3	32.00	TestHoleThreadRefusals
 3	22.40	TestPatternedPairwiseRingOverlap
 2	0.01	TestPlacementCommandsRunOnceAndConsume
 2	0.01	TestPlanarUnionAreaBoundIsTiny
@@ -522,6 +527,7 @@
 2	0.01	TestZeroAndNilBodyOperandsAreRejected
 2	0.40	TestBooleanAreaFromTheOperands
 2	4.00	TestTurnedPartsOnAFlatFaceAreExact
+3	14.00	TestSweepMitredClusteredBranchUnionChain
 3	0.01	TestArrangeLayersRefusals
 3	0.01	TestAsymmetricChamferReferenceRefused
 3	0.20	TestBlindBoreThenCircularThroughHoles
@@ -561,7 +567,6 @@
 3	0.01	TestClosestPointOfFace
 3	0.60	TestCoilPublicArcRimFollowsWalkSense
 3	11.60	TestCommonAxisRevolveArcMeridianMisses
-3	26.50	TestCommonAxisRevolveUnionOverlappingCylinders
 3	0.01	TestCompositeNilSelectorsAreRefusedAfterTheBodyGates
 3	0.10	TestContactPairExactPlanarNesting
 3	0.01	TestContactPairMemoKeysEveryInput
@@ -589,6 +594,7 @@
 3	0.02	TestFacetedPrismUnionChamferOfEdgeBesideFarLugBuilds
 4	22.00	TestRetainedArcDiskUnion
 4	20.00	TestChargedChainChamferMixed
+5	52.00	TestBlendOfARimAsSeen
 5	38.00	TestUnionArcToothSectorJoinRefusals
 7	51.20	TestFacetedRetainedBlendSharedEndPlanes
 3	68.70	TestFacetedRetainedBlendSphereGalleryCornerBuild
@@ -766,6 +772,7 @@
 3	0.01	TestVertexPlacedPrismBoundEnclosesDisplacement
 3	0.02	TestWallReadingBoundEnclosesCurvedWeb
 3	0.01	TestWithChordToleranceRefusesBadTolerances
+4	10.00	TestFacetedRetainedBlendSlantedEndBound
 4	3.00	TestMovedBallTakesBlends
 4	0.03	FuzzBoolean
 4	0.01	TestArrangePlacesBodiesInShelves
@@ -806,7 +813,6 @@
 4	0.01	TestClearancePlacedRotatedCube
 4	0.01	TestClosestPointOffSurfaceStatesTheMeshBound
 4	7.60	TestCoilThreadEndClippedVolume
-4	24.80	TestCoilTrimmedSteepWedgeJoinsRing
 4	0.60	TestCollapseMeshMovesVerticesByHalfTheirEdge
 4	0.01	TestCompositeShapedConstructorsRefuseANilShape
 4	0.01	TestContactPairOrientedAxisFaceWitness
@@ -820,7 +826,6 @@
 4	0.04	TestCrossingBlindPocketOnThroughHole
 4	38.46	TestCutChainedWindowOnBoreRims
 4	0.01	TestCutSpanDisplacedLevelSurfaceTrim
-8	42.50	TestCutTwistedSweepCrossesTubeWall
 4	0.01	TestDisjointCutRetainsTargetPrismRecordNormalBound
 4	0.01	TestDraftMassProperties
 4	0.10	TestDraftNearTangentJoinPastLimitRefuses
@@ -1024,6 +1029,9 @@
 4	0.10	TestFlushRecessUnionStatesATightBox
 4	1.00	TestPartTurnWithAHoleIsExact
 4	1.00	TestTurnOffTheQuartersKeepsItsMesh
+5	30.00	TestSweepAxialCutMissesTakeTheMeshPath
+5	23.00	TestCutTwistedSweepCrossesTubeWall
+5	19.00	TestHoleThreadOutOfABore
 5	0.01	FuzzFillet
 5	0.01	TestArrangeRefusals
 5	0.01	TestAsymmetricChamferRevolveJunction
@@ -1272,7 +1280,6 @@
 5	0.14	TestCapNamesOnlyTheFaceItShares
 5	0.10	TestBlendsNameOnlyTheRestOfAFace
 5	3.50	TestTurnedPartsBesideOneAnother
-5	6.00	TestBlendOfARimAsSeen
 6	1.00	TestReduceMeshWithinStaysWithinItsStatedDistance
 6	0.10	FuzzReadSTEP
 6	0.01	TestAnalyticChordsAreCharged
@@ -1342,7 +1349,6 @@
 6	0.03	TestFacetedPrismUnionFilletOfPlacedUnionTakesTheRetainedRoute
 6	19.60	TestFacetedRetainedBlendEndRoundChordRow
 6	6.10	TestFacetedRetainedBlendOpenChain
-6	11.80	TestFacetedRetainedBlendSlantedEndBound
 6	31.00	TestFacetedRetainedBlendSphereArcAreaInsideRowArea
 6	69.60	TestFacetedRetainedBlendSphereCornerKMemberRadiusPointThree
 6	12.50	TestFilletBandCutBoundRepeats
@@ -1714,7 +1720,6 @@
 7	0.01	TestSweepClosedRacetrackRefusesAxisContact
 7	0.10	TestSweepCompositeSheetMesh
 7	0.01	TestSweepLineFilletVerticalEdgesVerified
-7	11.70	TestSweepMitredClusteredBranchUnionChain
 7	0.01	TestSweepPairCylinderDiskTrack
 7	0.02	TestSweepPairRollingReplayResolution
 7	0.10	TestSweepPairSupportSetBand
@@ -2114,7 +2119,6 @@
 9	0.01	TestLoftAlignmentSelectsTheCorrespondence
 9	0.01	TestLoftCoplanarSectionsRefuse
 9	21.40	TestLoftFilletTwistedGearMirrorJoin
-9	39.70	TestLoftMirrorJoinCapChamferKeepsTheBore
 9	0.01	TestLoftMirrorUnionSealsTheSharedCap
 9	1.00	TestLoftPieceCapMeshesAsTheLoft
 9	0.70	TestLoftPieceOfAChamferRefusesItsFaces
@@ -2279,6 +2283,7 @@
 9	0.30	TestSectionClearanceRefusesPointsWithNoPlaceInThePlane
 9	1.00	TestSplitPlateByTiltedPlane
 10	13.00	TestRetainedEdgeCurveSphereSphereBodies
+10	10.00	TestBossRootTangentRefusesKinkedJoint
 10	0.04	TestArcFragmentRevolveReadingsAreTight
 10	0.01	TestArrangeTurnsRefusals
 10	0.02	TestBlindCutThenTwoThroughHoles
@@ -2324,7 +2329,6 @@
 10	0.01	TestContactPairSignedAxisPose
 10	0.01	TestContainerResultFollowsSketchNotAmbientState
 10	0.01	TestCopyPreservesFilletRoles
-10	0.10	TestCountersunkPlateIsExact
 10	18.10	TestCrossCylinderBoreMouthChamferVerified
 10	91.90	TestCutChainedTwistedBoresAndWindows
 10	0.01	TestCutExtrudeRefusalLeavesTargetLive
@@ -2539,8 +2543,6 @@
 11	0.50	TestBooleanRimVertexBoundCoversTrimAmplification
 11	0.20	TestBossOnTheUnderside
 11	0.01	TestBossRootFilletRefusalsLeaveTheBodyLive
-11	40.90	TestBossRootFilletSpokedHub
-11	5.40	TestBossRootTangentRefusesKinkedJoint
 11	2.30	TestBossWithGussetRibs
 11	0.10	TestBrepChamferAllStraightOuterEdgesPlacementComposition
 11	0.01	TestBrepLoopFilletPublicRevolveCapRefuses
@@ -2859,7 +2861,6 @@
 12	1.30	TestHoleRadialBlindIntoARod
 12	0.01	TestHoleRectangularThrough
 12	19.60	TestHoleThreadInARod
-12	22.70	TestHoleThreadOutOfABore
 12	9.00	TestHoleThreadThroughPlate
 12	0.01	TestInfillSkinRefusalsLeaveTheBlockLive
 12	0.01	TestLoftCapAreaExactMapKeepsBound
@@ -3381,7 +3382,6 @@
 14	0.02	TestPrismUnionEnclosedVoidTakesMeshPath
 14	0.30	TestPrismUnionLineJunctionThroughCut
 14	0.01	TestProvePairSeparatedKeepsContactPairValidationOrder
-14	40.00	TestProvePairSeparatedWaitsForTheSectorJoinAudit
 14	0.01	TestReadIGESRefusals
 14	0.01	TestReadSTEPReadsARodAtTheChord
 14	0.01	TestReadSTEPRoundTripsABlock
@@ -3496,6 +3496,7 @@
 14	1.50	TestCutUnchargedJoinKeepsBandBoreRimStart
 14	0.02	TestMassPropertiesCoverTheStoredTurn
 14	0.01	TestMassPropertiesOfABarelyTurnedBall
+15	9.00	TestCommonAxisRevolveUnionOverlappingCylinders
 15	0.02	TestArrangeAngleLaysADiagonalBarSquareToTheBed
 15	0.10	TestAsymmetricChamferOnBrepStraightEdge
 15	0.01	TestAsymmetricChamferOnPrismCapEdge
@@ -3682,7 +3683,6 @@
 15	0.70	TestSurveySweepEnclosesHalfDiscTruths
 15	0.01	TestSweepArcMatchesRevolveFromObliqueSketchPlane
 15	0.10	TestSweepArcTessellatesAsItsRevolve
-15	77.70	TestSweepAxialCutMissesTakeTheMeshPath
 15	0.01	TestSweepChainCompositeRefusals
 15	0.01	TestSweepChainStagedSurveyNamesPayloadClass
 4	21.10	TestSweepHelixClosePitchMultipleTurns
