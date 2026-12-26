@@ -62,7 +62,7 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.P
 		spec.asym = &asymSpec{refs: ref.Refs, other: ref.Other}
 		dDelta = math.Max(math.Abs(dDelta), math.Abs(ref.OtherDelta))
 	}
-	out, recognized, err := blend(ctx, env, b, fp, edges, spec, dDelta, "chamfer")
+	out, recognized, err := blendAny(ctx, env, b, fp, edges, spec, dDelta, "chamfer")
 	return publishCharged(ctx, env, out, recognized, err)
 }
 
