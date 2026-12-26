@@ -149,7 +149,8 @@ func (r *reader) onStatedCone(surface stepread.Entity, f frame, points []r3.Vec)
 		d := p.Sub(f.o)
 		h := d.Dot(f.z)
 		off := (d.Sub(f.z.Scale(h)).Len() - float64(radius)*r.scale - h*slope) * lean
-		if !(math.Abs(off) <= 1e-6+1e-9*(f.o.Len()+d.Len())) {
+		// 1e-6 mm, and the rounding of the two places subtracted, which alone grows with the distance from the origin.
+		if !(math.Abs(off) <= 1e-6+0x1p-48*(f.o.Len()+p.Len())) {
 			return fmt.Errorf("a boundary point lies %g mm off #%d", off, surface.ID)
 		}
 	}
@@ -180,8 +181,8 @@ func planeAngleUnit(m *stepread.Model) (float64, error) {
 	return size, nil
 }
 
-// angleSize is the size in radians of the plane angle unit e: 1 for the plain SI radian, π/180 for a DEGREE that states
-// that factor of it.
+// angleSize is the size in radians of the plane angle unit e: 1 for the plain SI radian, and for a DEGREE the factor of
+// it that the file states, a PLANE_ANGLE_MEASURE within 1e-9 of π/180.
 func angleSize(m *stepread.Model, e stepread.Entity) (float64, bool) {
 	if isRadian(e) {
 		return 1, true
@@ -206,11 +207,12 @@ func angleSize(m *stepread.Model, e stepread.Entity) (float64, bool) {
 		}
 		measure, okMeasure := params[0].(stepread.Typed)
 		base, okBase := params[1].(stepread.Ref)
-		if !okMeasure || !okBase || len(measure.Values) != 1 || !isRadian(m.Entities[int(base)]) {
+		if !okMeasure || !okBase || measure.Name != "PLANE_ANGLE_MEASURE" || len(measure.Values) != 1 ||
+			!isRadian(m.Entities[int(base)]) {
 			return 0, false
 		}
 		factor, ok := measure.Values[0].(stepread.Number)
-		return math.Pi / 180, ok && math.Abs(float64(factor)-math.Pi/180) <= 1e-9
+		return float64(factor), ok && math.Abs(float64(factor)-math.Pi/180) <= 1e-9
 	}
 	return 0, false
 }
