@@ -167,7 +167,7 @@ func movedRevolveRoutes(ctx context.Context, op meshbool.OperationKind, env topo
 	if !hooks.Inset || hooks.Ordinary || needsInsetMesh(a, b) {
 		return nil, a, b, nil
 	}
-	ra, rb, ok := revolveseat.OnePlacement(a, b)
+	ra, rb, ok := revolveseat.OnePlacement(ctx, a, b)
 	if !ok {
 		return nil, a, b, nil
 	}

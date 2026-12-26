@@ -4059,3 +4059,4 @@
 14	0.43	TestCountersunkFlangeIsExact
 0	2.22	TestCountersinkNearTheHubGoesToTheMesh
 7	0.10	TestShellOpensAnObliqueSide
+5	2.00	TestMovedCylinderIsExact

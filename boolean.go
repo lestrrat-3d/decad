@@ -771,7 +771,7 @@ func cutTurned(ctx context.Context, op meshbool.OperationKind, target, tool *Bod
 	}
 	n, ok, err := combine(evalCtx, envOf(documentNode(d), ref), ownNode(first), ownNode(second))
 	if err == nil && !ok { // a part placed otherwise than the record
-		if x, y, moved := revolveseat.OnePlacement(ownNode(first), ownNode(second)); moved {
+		if x, y, moved := revolveseat.OnePlacement(evalCtx, ownNode(first), ownNode(second)); moved {
 			n, ok, err = combine(evalCtx, envOf(documentNode(d), ref), x, y)
 		}
 	}
