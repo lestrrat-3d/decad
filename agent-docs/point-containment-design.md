@@ -315,7 +315,7 @@ Every number is an `intervaljet.Interval`, rounded outward, over the enclosures 
 | Circle | As an arc without ends. Within `2^-26·r` of the centre the ray is not known well, and the circle's point along U is taken: every point of it is about as near. |
 | Outline | The least lower value and the least upper value over all pieces. The point is that of the piece with the least upper value, so of two pieces equal within rounding either may be named and the range covers both. |
 | Prism | `sqrt(s + h²)`, `s` the squared distance in the plane, zero over the section, and `h` the height beyond the nearer level. |
-| Revolve | The lesser of the distances at the two meridian points of §10.3. No other half plane holds a nearer point. The meridian is read in units of the axis direction's length. |
+| Revolve | The distance at the meridian point of §10.3 on the section's side of the axis. No other half plane holds a nearer point. The meridian is read in units of the axis direction's length. |
 | Stack | The least over the prisms of its slabs, whose union it is. A slab farther up or down than a prism read before is left out. |
 | Turned bosses | The lesser of the prism's distance and each boss's whole tool's: the body is their union. |
 | Turned holes | They only take material away, so the prism's distance is a lower bound. It is the answer where the prism's nearest point certainly lies clear of every hole's tool, by that tool's own distance. A point in a hole, or over its mouth and nearer to the prism than to a boss, uses the mesh. |

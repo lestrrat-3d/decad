@@ -6,7 +6,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/r3"
 )
 
 // This file answers the sign tests of the exact routes in floats with a proven error first

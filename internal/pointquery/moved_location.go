@@ -84,8 +84,9 @@ func (k *keptRecord) motionOf(budget *proofbound.WorkBudget, n *topo.Body, move 
 	if n.PrivateShift == nil && boolchain.WarningsMoveNoGeometry(n) {
 		out.into, out.ok = readMotion(n.Payload, move)
 	}
-	// A mirrored join is recorded as a mirror too. It keeps its source's placement, so its map does not reflect.
-	out.ok = out.ok && (out.into.det.Sign() < 0) == move.Mirrored
+	// A mirrored join is recorded as a mirror too. It keeps its source's placement, so its map does not reflect. A Transform
+	// may reflect without being recorded as a mirror.
+	out.ok = out.ok && (!move.Mirrored || out.into.det.Sign() < 0)
 	k.motion.Store(&out)
 	return &out, nil
 }

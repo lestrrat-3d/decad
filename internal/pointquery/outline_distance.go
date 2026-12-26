@@ -222,8 +222,8 @@ func (r regionReading) nearest(budget *proofbound.WorkBudget, p r3.Vec, into *pa
 	return square, foot, true, nil
 }
 
-// nearest measures in the half plane through p. The solid's points in any other direction from the axis lie no nearer than
-// those of its two meridians in p's own plane, so the lesser of the two distances is the answer.
+// nearest measures in the half plane from the axis through p. The section lies on that side of the axis (readMeridian), so
+// no other half plane holds a nearer point.
 func (r *revolveReading) nearest(budget *proofbound.WorkBudget, p r3.Vec) (nearestPlace, bool, error) {
 	near := r.into.rounded(pointAt(p))
 	root, ok := near[1].Sq().Add(near[2].Sq()).Sqrt()
@@ -231,28 +231,20 @@ func (r *revolveReading) nearest(budget *proofbound.WorkBudget, p r3.Vec) (neare
 	if !ok || !okLength {
 		return nearestPlace{}, false, nil
 	}
-	u, v := r.anchor.u.Add(near[0].Mul(r.along.u)), r.anchor.v.Add(near[0].Mul(r.along.v))
-	du, dv := root.Mul(r.across.u), root.Mul(r.across.v)
-	best := intervaljet.Interval{Lo: math.Inf(1), Hi: math.Inf(1)}
-	var at nearPoint
-	sign := intervaljet.Point(1)
-	for i, q := range [2]nearPoint{{u: u.Add(du), v: v.Add(dv)}, {u: u.Sub(du), v: v.Sub(dv)}} {
-		square, f, ok, err := r.rings.nearest(budget, q)
-		if err != nil || !ok {
-			return nearestPlace{}, false, err
-		}
-		if square.Hi < best.Hi {
-			at, sign = f, intervaljet.Point(float64(1-2*i))
-		}
-		best = intervaljet.Interval{Lo: min(best.Lo, square.Lo), Hi: min(best.Hi, square.Hi)}
+	square, at, ok, err := r.rings.nearest(budget, nearPoint{
+		u: r.anchor.u.Add(near[0].Mul(r.along.u)).Add(root.Mul(r.across.u)),
+		v: r.anchor.v.Add(near[0].Mul(r.along.v)).Add(root.Mul(r.across.v)),
+	})
+	if err != nil || !ok {
+		return nearestPlace{}, false, err
 	}
-	least, ok := best.Sqrt()
+	least, ok := square.Sqrt()
 	if !ok {
 		return nearestPlace{}, false, nil
 	}
 	a, d := r.anchor, nearPoint{u: nearRat(r.axis.d.u), v: nearRat(r.axis.d.v)}
 	ou, ov := at.u.Sub(a.u), at.v.Sub(a.v)
-	rho := d.u.Mul(ov).Sub(d.v.Mul(ou)).Mul(sign)
+	rho := d.u.Mul(ov).Sub(d.v.Mul(ou))
 	foot := [3]intervaljet.Interval{ou.Mul(d.u).Add(ov.Mul(d.v)), rho, intervaljet.Point(0)}
 	// Beside the axis every direction is about as near, and p's own is not known well.
 	if x, y, known := unitDirection(near[1], near[2], root, rho.Abs()); known {
