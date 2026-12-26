@@ -93,13 +93,17 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return revolveboretess.Assemble(ctx, b, p, sources, verify >= Boundary)
 	}
 	if p, ok := b.Payload.(revolveinset.Payload); ok {
-		return revolveboretess.Inset(ctx, b, p, chord, verify >= Boundary)
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return revolveboretess.Inset(ctx, b, p, chord, verify >= Boundary)
+		})
 	}
 	if p, ok := b.Payload.(pipejoin.Payload); ok {
 		return joinedPipeMesh(ctx, b, p, chord, opts)
 	}
 	if p, ok := b.Payload.(revolveinset.Bored); ok {
-		return revolveboretess.Bored(ctx, b, p, chord, verify >= Boundary)
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return revolveboretess.Bored(ctx, b, p, chord, verify >= Boundary)
+		})
 	}
 	if p, ok := b.Payload.(breprecord.AllEdgeChamferPayload); ok {
 		return alledgechamfermesh.Build(ctx, b, p, chord, verify >= Boundary, verify >= All)
@@ -108,7 +112,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return facetedrecord.Restate(ctx, b, fp, chord)
 	}
 	if cp, ok := b.Payload.(cupwall.Payload); ok {
-		return cuptess.Tessellate(ctx, b, cp.View(), chord, verify >= All)
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return cuptess.Tessellate(ctx, b, cp.View(), chord, verify >= All)
+		})
 	}
 	if sp, ok := b.Payload.(stackedrecord.Payload); ok {
 		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
@@ -175,7 +181,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return &mesh, nil
 	}
 	if pp, ok := b.Payload.(patchchain.Payload); ok {
-		return patchmesh.Profile(ctx, b, pp, chord, patchmesh.Level(verify))
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return patchmesh.Profile(ctx, b, pp, chord, patchmesh.Level(verify))
+		})
 	}
 	if rp, ok := b.Payload.(revolveplan.Payload); ok {
 		return revolvetess.TessellateRevolve(ctx, b, rp, chord, revolvetess.Level(verify))
@@ -184,16 +192,24 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return revolvetess.TessellateChainRevolve(ctx, b, rp, chord, revolvetess.Level(verify))
 	}
 	if cbp, ok := b.Payload.(capblend.Payload); ok {
-		return capBlendMesh(ctx, b, cbp, chord, verify)
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return capBlendMesh(ctx, b, cbp, chord, verify)
+		})
 	}
 	if dp, ok := b.Payload.(capblend.DisplacedPayload); ok {
-		return displacedCapBlendMesh(ctx, b, dp, chord, verify)
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return displacedCapBlendMesh(ctx, b, dp, chord, verify)
+		})
 	}
 	if dp, ok := b.Payload.(draftrecord.Payload); ok {
-		return draftrecord.Tessellate(ctx, b, dp, chord, verify >= All)
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return draftrecord.Tessellate(ctx, b, dp, chord, verify >= All)
+		})
 	}
 	if dp, ok := b.Payload.(draftrecord.TwoSidedPayload); ok {
-		return draftrecord.TessellateTwoSided(ctx, b, topo.Env{Doc: b.Doc, Ref: b.Origin.Producer, Alloc: opts.Alloc}, dp, chord, verify >= All)
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return draftrecord.TessellateTwoSided(ctx, b, topo.Env{Doc: b.Doc, Ref: b.Origin.Producer, Alloc: opts.Alloc}, dp, chord, verify >= All)
+		})
 	}
 	if sp, ok := b.Payload.(stitchrecord.Payload); ok {
 		if sp.Tris == nil {

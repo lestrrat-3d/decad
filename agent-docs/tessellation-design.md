@@ -659,8 +659,10 @@ admissible `n` to prove topology, non-intersection, or a finite private bound.
 It may NEVER coarsen. Refinement is deterministic:
 refine the first failing meridian walk in payload order; an angular failure
 increments the one global angular count; rebuild and re-audit. A prism,
-straight sweep, stacked prism or analytic B-rep whose chords cannot prove its
-section loops simple and apart is rebuilt at half the chord, at most twelve
+straight sweep, stacked prism, analytic B-rep, cup, flat patch, tapered
+extrude, prism with a chamfered or rounded cap loop, prism with turned holes or
+turned part with straight holes whose chords cannot prove its section loops simple and apart is
+rebuilt at half the chord, at most twelve
 times (`internal/tessdispatch`'s `refineChord`). Loops that touch fail at every
 chord, and the first refusal is returned. Straight walls carry no sagitta, so a
 clearance refusal between two of them ends the retries at once. Whether two

@@ -3987,3 +3987,5 @@
 4	2.00	TestHolesInTurnedShaftOutsideTheClass
 3	13.00	TestAreaWhereWallsLieOnOneAnother
 14	6.00	TestAreaOfADiscLessARodOnItsWall
+4	1.00	TestThinRoundWallsMeshAtACoarseChord
+5	1.00	TestThinRingPatchMeshesAtACoarseChord
