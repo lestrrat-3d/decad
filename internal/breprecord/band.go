@@ -654,7 +654,7 @@ func openEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 		return out, nil
 	}
 	if bp.BoxBevel != nil {
-		if err := boxBevelEdges(alloc, bp, btopo, placeVertex, &out); err != nil {
+		if err := boxBevelEdges(alloc, bp, btopo, placeVertex, &out); err != nil { //nolint:contextcheck // The ordinary wall builder has no replay context or budget.
 			return openSet{}, err
 		}
 	}
