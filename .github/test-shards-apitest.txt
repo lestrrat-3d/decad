@@ -4151,3 +4151,5 @@
 11	0.10	TestChamferEveryEdgeOfBoxNormalsFarAway
 15	2.00	TestTurnedToolIsExact
 15	0.50	TestTurnedToolWithItsOwnPlacementMoves
+13	0.80	TestPointLocationMovedBoolean
+6	0.60	TestPointLocationMovedMeshBoolean

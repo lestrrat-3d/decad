@@ -715,8 +715,8 @@ described above, and an operand that is itself such a result is read the same
 way. A point on the boundary of two operands at once, or where an
 operand has no exact answer, falls back to the verified mesh. A result with
 any operation diagnostic other than `OpDiagChainAllowanceApplied` (a shifted
-retry or an embedding reach, for example), a Boolean that trims a `LoftFromPoint` cone, and a moved or copied
-result always read the verified mesh.
+retry or an embedding reach, for example) and a Boolean that trims a `LoftFromPoint` cone always read the verified mesh. A
+moved, mirrored or copied result answers as its source does at the point carried back.
 
 Surfaces are `decad.Plane`, `decad.Cylinder`, `decad.Cone`, `decad.Sphere`, `decad.Torus`, `decad.Faceted`,
 `decad.NURBSSurface` and others, told apart by `decad.SurfaceKind`. A `decad.Mesh` is an output only. It is never

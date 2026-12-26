@@ -543,8 +543,8 @@ which is that function for a mesh result and the last bullet for an exact one:
   crossed the record holds rounded corners, and its displacement bounds how far
   they lie from the denoted ones, so the set stays the operation itself. §9
   answers first; it declines a displaced record, and the operands then answer.
-  A placement or a modify operation is another producer, so a moved or filleted
-  result is a leaf.
+  A modify operation is another producer, so a filleted result is a leaf. A
+  placement is read through its source (§8.2).
 
 Every other body is a leaf.
 
@@ -555,13 +555,23 @@ stacked prism or a BRep by §9, and a revolve by §10. A leaf those routes do
 not decide, and every other leaf, reads undecided. The route reads no leaf's
 mesh: that would tessellate each retired operand at `VerifyAll`.
 
-The route does not walk `Transform` or `Copy`. A placed mesh result denotes
-its source's set under its own placement record (an exact rotation or the
-float delta, `facetedrecord.PlacedWith`), and §7 takes only a float query
-point, so classifying the inverse-placed point would need a rational query
-route §7 does not have. Such a body, as a query or as an operand, is a leaf
-and reads undecided. A placed prism leaf, such as a rotated `Copy` operand,
-is solved through its own held placement (§7.2).
+A body made by one `Transform`, `Mirror` or `Copy` is read through its source (`internal/pointquery/moved_location.go`).
+The query point is carried back by the exact inverse of the map between the two solids, and the walk goes on at the
+source with that rational point. The map comes from the two records:
+
+- An exact record (a BRep, a stacked prism, a prism or shaft with turned holes, a joined pipe) denotes the image of one
+  local solid under its placement, read as exact rationals. The moved record differs in the placement alone, so the map
+  is the new placement times the inverse of the old one. Both records must be of one type.
+- A mesh result denotes the image under the float delta that its vertices were moved by (`facetedrecord.PlacementDelta`).
+  A copy that denotes an exact rotation is read by that rotation, and one whose rotation is not kept stays open. So does
+  a motion that leaves the held placement as it was although it moved the solid.
+- A body with a `PrivateShift`, or with a warning that moves geometry, stays open.
+- The map of a recorded mirror must reflect. A `MirroredJoin` is recorded as a mirror too, but it is a union that keeps
+  its source's placement, so its map does not reflect and it stays open.
+
+A carried point (`pointquery.queryPoint`) holds an interval for each coordinate and works out its rational coordinates
+only when a rounded sign of §7.5 is not certain. The map is kept with the body's reading. A placed prism leaf, such as a
+rotated `Copy` operand, is solved through its own held placement (§7.2).
 
 ### 8.3 Set algebra
 
@@ -641,8 +651,7 @@ they leave open. A refused mesh therefore refuses only such a point.
 - A 30 × 30 × 4 plate united with a 20 mm wide plate copied with a 45° turn
   about the x axis, a mesh result with no warning, answers inside 0.001 mm
   and 1e-9 mm under the flat top face, on that face, and outside 0.001 mm and
-  1e-9 mm over it. An identity `Copy` of it reads §2 alone, which leaves the
-  face and the 1e-9 mm points undecided. A point on the top face inside the
+  1e-9 mm over it. An identity `Copy` of it gives the same answers. A point on the top face inside the
   turned plate answers inside; one on the turned plate's end face stays
   undecided.
 - A 20 × 20 × 8 plate cut by a radius-2 pin through it answers on the pin's
@@ -660,11 +669,17 @@ they leave open. A refused mesh therefore refuses only such a point.
   arc beyond the box, the pie's answer is undecided and so is the result.
 - The 30 × 30 × 4 plate united with its full-width turned copy shares the
   plates' end faces, takes a gap-shifted retry, and stays undecided on its top
-  face and 0.001 mm under it. A `Transform` of the warning-free crossed plates
+  face and 0.001 mm under it, also after a shift. A `Transform` of the warning-free crossed plates
   stays undecided on the image of the top face and 1e-9 mm under it.
 - A shaft with a cross hole, a shaft with a round branch, two joined bars and
   their common part locate clear points and points 1e-9 mm beside one wall with
   no mesh built. A point on both walls builds it (`bore_locate_test.go`).
+- A box with a cross hole answers 1e-6 mm either side of its walls and of the hole's wall after a copy, a shift, a turn,
+  a mirror, and a second turn. So do the crossed plates after a turn, after an exact copy, and as the target of a later
+  `Cut`.
+- Unit fixtures move a `Cut` far away, by a turn and by a mirror, in every pair, as a mesh, a BRep and a stack, and read
+  1e-9 mm either side of its faces. They leave open a mirrored join, a mirror whose map does not reflect, a gap shift, a
+  private shift, a source of another type, a lost motion, and an exact copy whose rotation is not kept.
 - Unit fixtures check the meet, union and complement tables of §8.3 for
   every answer, each operation over two overlapping cubes, the
   fold over three inputs, a `Cut` over a `Union`, and each stop, which reads

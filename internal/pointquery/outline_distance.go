@@ -52,7 +52,7 @@ func RecordClosest(ctx context.Context, p r3.Vec, n *topo.Body) (Closest, bool, 
 	if err != nil {
 		return Closest{}, false, err
 	}
-	r, ok := (*kept).(nearestReading)
+	r, ok := kept.reading.(nearestReading)
 	if !ok || straightWalls(r) {
 		return Closest{}, false, nil
 	}
@@ -118,7 +118,7 @@ func (r *prismReading) nearest(budget *proofbound.WorkBudget, p r3.Vec) (nearest
 // nearest takes the nearest of the slabs' prisms, whose union the stack is. A slab that lies farther up or down than a
 // prism read before is not read.
 func (r *slabReading) nearest(budget *proofbound.WorkBudget, p r3.Vec) (nearestPlace, bool, error) {
-	z := r.into.rounded(p)[2]
+	z := r.into.rounded(pointAt(p))[2]
 	best := intervaljet.Interval{Lo: math.Inf(1), Hi: math.Inf(1)}
 	var foot [3]intervaljet.Interval
 	for i, regions := range r.regions {
@@ -180,7 +180,7 @@ func nearestOutside(budget *proofbound.WorkBudget, r reading, p r3.Vec) (nearest
 	if !ok {
 		return nearestPlace{}, false, nil
 	}
-	if at, decided, err := n.locate(budget, p); err != nil || !decided || at != Outside {
+	if at, decided, err := n.locate(budget, pointAt(p)); err != nil || !decided || at != Outside {
 		return nearestPlace{}, false, err
 	}
 	return n.nearest(budget, p)
@@ -199,13 +199,13 @@ func (r regionReading) nearest(budget *proofbound.WorkBudget, p r3.Vec, into *pa
 	if !r.ok {
 		return square, foot, false, nil
 	}
-	foot = into.rounded(p)
+	foot = into.rounded(pointAt(p))
 	z := foot[2]
 	foot[2] = intervaljet.Interval{Lo: min(max(z.Lo, z0.near.Lo), z1.near.Lo), Hi: min(max(z.Hi, z0.near.Hi), z1.near.Hi)}
 	q := &roundedPoint{u: foot[0], v: foot[1]}
 	class, err := r.locate(budget, q)
 	if err == nil && q.uncertain {
-		local := into.exact(p)
+		local := into.exact(pointAt(p))
 		class, err = r.locate(budget, planePoint{u: local[0], v: local[1]})
 	}
 	if err != nil || class == regionUndecided {
@@ -225,7 +225,7 @@ func (r regionReading) nearest(budget *proofbound.WorkBudget, p r3.Vec, into *pa
 // nearest measures in the half plane through p. The solid's points in any other direction from the axis lie no nearer than
 // those of its two meridians in p's own plane, so the lesser of the two distances is the answer.
 func (r *revolveReading) nearest(budget *proofbound.WorkBudget, p r3.Vec) (nearestPlace, bool, error) {
-	near := r.into.rounded(p)
+	near := r.into.rounded(pointAt(p))
 	root, ok := near[1].Sq().Add(near[2].Sq()).Sqrt()
 	length, okLength := nearRat(r.axis.d2).Sqrt()
 	if !ok || !okLength {

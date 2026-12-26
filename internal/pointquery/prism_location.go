@@ -7,7 +7,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/r3"
 )
 
 // prismReading is a prism record with an undisplaced section and exact levels
@@ -48,7 +47,7 @@ func readPrism(budget *proofbound.WorkBudget, pp prismrecord.Payload) (reading, 
 	return &prismReading{into: into, z0: newLevel(z0), z1: newLevel(z1), profile: profile}, nil
 }
 
-func (r *prismReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+func (r *prismReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Location, bool, error) {
 	near := r.into.rounded(p)
 	q := &roundedPoint{u: near[0], v: near[1]}
 	lower, upper := q.sign(near[2].Sub(r.z0.near)), q.sign(near[2].Sub(r.z1.near))

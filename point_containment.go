@@ -50,8 +50,8 @@ func (l PointLocation) String() string {
 // (agent-docs/point-containment-design.md §7), stacked prism, stack BRep or
 // line-only A7 crossing blind Cut (§9), and a full solid Revolve (§10) are
 // classified against their own records in exact arithmetic where their
-// boundaries are exact rational data, and a Boolean result combines its
-// operands' exact answers through the operation history (§8); every other
+// boundaries are exact rational data. A Boolean result, also a moved one,
+// combines its operands' exact answers through the operation history (§8). Every other
 // body and point reads the verified mesh. tol is the positive tessellation
 // chord tolerance. A body that holds a coarser mesh than tol asks for is read
 // at the mesh it holds. Where a body's mesh is refused, a point that its record

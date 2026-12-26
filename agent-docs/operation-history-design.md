@@ -149,7 +149,8 @@ evaluates a set-equal regrouping of the chain. It is not replay:
 
 `agent-docs/point-containment-design.md` §8 owns the second reader. `Body.LocatePoint` on a mesh Boolean result
 walks the same producer records, under the eligibility regroup uses, to the retained operand bodies. It combines
-their exact point classifications by the set algebra of the recorded operation. It re-runs no geometry, builds
+their exact point classifications by the set algebra of the recorded operation. For a body that a `Transform`, `Mirror`
+or `Copy` recorded, it goes to that record's source with the point carried back. It re-runs no geometry, builds
 no body and publishes nothing. A missing record or an ineligible body reads undecided and leaves the point to the
 verified mesh.
 

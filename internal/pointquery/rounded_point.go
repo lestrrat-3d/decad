@@ -111,7 +111,7 @@ func (q *roundedPoint) radialOf(d disk) int {
 	return q.sign(q.u.Sub(d.center.near.u).Sq().Add(q.v.Sub(d.center.near.v).Sq()).Sub(d.near))
 }
 
-// partMap carries a world point into a record's own coordinates: it solves matrix·x = p − offset. adjugate and det are
+// partMap carries a point into a record's own coordinates: it solves matrix·x = p − offset. adjugate and det are
 // matrix's, and near* enclose the matrix, its inverse and the offset. stretch bounds how far matrix's length factor lies
 // from 1 (massmoment.MapCharge).
 type partMap struct {
@@ -146,8 +146,8 @@ func newPartMap(matrix [3][3]*big.Rat, offset ratVec) (partMap, bool) {
 }
 
 // exact is p in the record's coordinates.
-func (m partMap) exact(p r3.Vec) ratVec {
-	from := subtract(exactVec(p), m.offset)
+func (m *partMap) exact(p *queryPoint) ratVec {
+	from := subtract(p.rat(), m.offset)
 	var out ratVec
 	for i := range out {
 		out[i] = dot(m.adjugate[i], from)
@@ -157,8 +157,8 @@ func (m partMap) exact(p r3.Vec) ratVec {
 }
 
 // rounded encloses exact(p).
-func (m partMap) rounded(p r3.Vec) [3]intervaljet.Interval {
-	from := [3]intervaljet.Interval{intervaljet.Point(p.X), intervaljet.Point(p.Y), intervaljet.Point(p.Z)}
+func (m *partMap) rounded(p *queryPoint) [3]intervaljet.Interval {
+	from := p.near
 	for i := range from {
 		from[i] = from[i].Sub(m.nearOffset[i])
 	}

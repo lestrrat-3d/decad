@@ -9,7 +9,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/r3"
 )
 
 // coilReading is a coil read as its section, screwed about an axis in its plane
@@ -94,7 +93,7 @@ func (r *coilReading) height(near [3]intervaljet.Interval) intervaljet.Interval 
 // locate screws the point back into the section's plane, once for each whole turn that can bring it to the section. The
 // coil is the image of the section over all its turns, so the point is inside when one of these places is inside the
 // section between the ends, and outside when none is on it.
-func (r *coilReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+func (r *coilReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Location, bool, error) {
 	near := r.section.rounded(p)
 	x, y := r.offset(near), near[2]
 	distance, ok := x.Sq().Add(y.Sq()).Sqrt()
