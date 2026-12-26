@@ -3313,6 +3313,8 @@
 4	2.00	TestMovedRoundToolIsExact
 5	0.10	TestMovedToolMakesASecondHole
 4	0.50	TestRoundToolAtAnOddPlaceIsExact
+4	0.50	TestRoundToolAtAnOddHeightIsExact
+4	0.50	TestRoundToolMovedByAnOddStepIsExact
 13	0.50	TestTwoCavitiesStayInOneLump
 13	0.50	TestSeparateLumpsStaySeparate
 13	2.00	TestPointInsideIsItsOwnClosestPoint
