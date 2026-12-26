@@ -3993,3 +3993,7 @@
 14	6.00	TestAreaOfADiscLessARodOnItsWall
 8	0.50	TestThinRoundWallsMeshAtACoarseChord
 8	0.10	TestThinRingPatchMeshesAtACoarseChord
+5	0.60	TestTessellateThinBentPipe
+1	0.30	TestTessellateThinCup
+1	1.00	TestTessellateThinRingFeatures
+4	0.50	TestTessellateCloseHolesStayCoarse

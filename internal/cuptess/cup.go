@@ -34,7 +34,7 @@ import (
 // verifyAll decides whether the area-slack and occupied-volume proofs at the end
 // of the build are composed at all; every audit and every face bound above
 // them runs at each level (agent-docs/tessellation-design.md §1).
-func Tessellate(ctx context.Context, body *topo.Body, cp cupwall.View, chord float64, verifyAll bool) (*topo.Mesh, error) {
+func Tessellate(ctx context.Context, body *topo.Body, cp cupwall.View, chord float64, limits tessellation.LoopLimits, verifyAll bool) (*topo.Mesh, error) {
 	byRole := map[string]*topo.Face{}
 	for _, f := range topobuild.Faces(body) {
 		for _, o := range f.Origins {
@@ -103,11 +103,15 @@ func Tessellate(ctx context.Context, body *topo.Body, cp cupwall.View, chord flo
 		walks   int
 		perim   float64
 	}
+	// limits names a ring by its place here, the outer region's first.
+	var shapes []tessellation.LoopShape
 	chordRing := func(loop sectionrecord.LoopRecord, h, lo, hi, loDelta, hiDelta float64, role string, area *float64) (ring, error) {
 		// A cup chords the DERIVED region loops — an offset cavity, an outer
 		// contour — which no payload holds a resolution of, so each segment
 		// resolves through walkOf here as it always has.
-		cl, err := tessellation.ChordLoop(ctx, loop, chord, h, work, nil, 0, func(w survey2d.SideWalk) (*topo.Face, error) {
+		key, stored := len(shapes), len(vertexStore)
+		tol := limits.Chord(key, chord)
+		cl, err := tessellation.ChordLoop(ctx, loop, tol, h, work, nil, 0, func(w survey2d.SideWalk) (*topo.Face, error) {
 			return faceOfRole(fmt.Sprintf(role, w.Segs[0]))
 		}, stationbound.ChordStationBound)
 		if err != nil {
@@ -137,6 +141,7 @@ func Tessellate(ctx context.Context, body *topo.Body, cp cupwall.View, chord flo
 			faceTrim[f] = math.Max(faceTrim[f], cl.SagOf[i])
 			faceAxial[f] = wallAxial
 		}
+		shapes = append(shapes, cl.Shape(key, tol, vertexStore[stored:], cp.OffsetDelta))
 		return r, nil
 	}
 	// Each region's own lo/hi level displacement, in the order chordRing takes
@@ -199,7 +204,7 @@ func Tessellate(ctx context.Context, body *topo.Body, cp cupwall.View, chord flo
 	}
 	rimFace := func(i int) (*topo.Face, error) { return faceOfRole(fmt.Sprintf("rim(%d)", i)) }
 	assembled, err := tessellation.AssembleCup(ctx, oTopology, cTopology, openIsMax, capStart, shellCap,
-		rimFace, tessellation.RequireLoopClearance, triangulation.Triangulate, faceTrim, faceAxial,
+		rimFace, tessellation.RequireShapesClear(shapes), triangulation.Triangulate, faceTrim, faceAxial,
 		cp.ZOuterDelta, cp.ZCavDelta, cp.ZOpenDelta)
 	if err != nil {
 		return nil, err

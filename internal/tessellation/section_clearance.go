@@ -29,21 +29,33 @@ type WalkClearanceFailure struct {
 // SectionLoopClearance checks distinct chorded loops against their summed
 // sagitta tubes and the section's translation-honest rounding floor.
 func SectionLoopClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]int, loopSag []float64) (LoopClearanceFailure, bool, error) {
-	floor, err := sectionClearanceFloor(ctx, pts)
-	if err != nil {
+	failures, err := loopClearanceFailures(ctx, pts, loopIdx, loopSag, nil)
+	if err != nil || len(failures) == 0 {
 		return LoopClearanceFailure{}, false, err
 	}
+	return failures[0], true, nil
+}
+
+// loopClearanceFailures returns the first failing pair, or with the shapes of the
+// loops every pair that neither its shapes nor its sagitta tubes prove apart.
+func loopClearanceFailures(ctx context.Context, pts []SectionPoint, loopIdx [][]int, loopSag []float64,
+	shapes []LoopShape) ([]LoopClearanceFailure, error) {
+	floor, err := sectionClearanceFloor(ctx, pts)
+	if err != nil {
+		return nil, err
+	}
+	var failures []LoopClearanceFailure
 	var bounds []sectionLoopBox
 	if len(loopIdx) > 2 {
 		if bounds, err = sectionLoopBoxes(ctx, pts, loopIdx); err != nil {
-			return LoopClearanceFailure{}, false, err
+			return nil, err
 		}
 	}
 	budget := pairBudget(ctx)
 	for i := range loopIdx {
 		for j := i + 1; j < len(loopIdx); j++ {
 			if err := budget.Step(); err != nil {
-				return LoopClearanceFailure{}, false, err
+				return nil, err
 			}
 			chordGate := loopSag[i] + loopSag[j]
 			gate := chordGate + floor
@@ -52,6 +64,15 @@ func SectionLoopClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 			if bounds != nil && bounds[i].separated(bounds[j], gate+floor) {
 				continue
 			}
+			if shapes != nil {
+				apart, err := shapesApart(ctx, pts, loopIdx[i], loopIdx[j], shapes[i], shapes[j], floor)
+				if err != nil {
+					return nil, err
+				}
+				if apart {
+					continue
+				}
+			}
 			// The floor bounds rounding only while squares of these sizes stay finite and normal.
 			reach := math.Inf(1)
 			if floor > 0x1p-440 && floor < 0x1p440 {
@@ -59,14 +80,17 @@ func SectionLoopClearance(ctx context.Context, pts []SectionPoint, loopIdx [][]i
 			}
 			d, err := loopPolylineDistance(ctx, pts, loopIdx[i], loopIdx[j], reach)
 			if err != nil {
-				return LoopClearanceFailure{}, false, err
+				return nil, err
 			}
 			if d <= gate {
-				return LoopClearanceFailure{LoopA: i, LoopB: j, Distance: d, Floor: floor, ChordGate: chordGate}, true, nil
+				failures = append(failures, LoopClearanceFailure{LoopA: i, LoopB: j, Distance: d, Floor: floor, ChordGate: chordGate})
+				if shapes == nil {
+					return failures, nil
+				}
 			}
 		}
 	}
-	return LoopClearanceFailure{}, false, nil
+	return failures, nil
 }
 
 type sectionLoopBox struct {

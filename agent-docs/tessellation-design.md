@@ -658,13 +658,25 @@ operand request, and `Body.Tessellate` never coarsens. The tessellator may refin
 admissible `n` to prove topology, non-intersection, or a finite private bound.
 It may NEVER coarsen. Refinement is deterministic:
 refine the first failing meridian walk in payload order; an angular failure
-increments the one global angular count; rebuild and re-audit. A prism,
-straight sweep, stacked prism, analytic B-rep, cup, flat patch, tapered
-extrude, prism with a chamfered or rounded cap loop, prism with turned holes or
-turned part with straight holes whose chords cannot prove its section loops simple and apart is
-rebuilt at half the chord, at most twelve
-times (`internal/tessdispatch`'s `refineChord`). Loops that touch fail at every
-chord, and the first refusal is returned. Straight walls carry no sagitta, so a
+increments the one global angular count; rebuild and re-audit. A prism, sweep,
+stacked prism, cup, planar patch, tapered extrude, prism with a chamfered or
+rounded cap loop, prism with turned holes, turned part with straight holes or
+analytic B-rep whose chords cannot prove its section loops simple and apart is
+rebuilt with finer chords, at most twelve times (`internal/tessdispatch`):
+
+- A prism, a sweep, a stacked prism and a cup are rebuilt with a tolerance for each loop (`refineLoops`). The
+  refusal lists every failing pair of loops (`tessellation.LoopLimits`), and only
+  those loops become finer. A circle round another circle takes at once the
+  tolerance the space between them needs (`nestedLimit`); any other loop takes
+  half its own. A loop two pairs name takes the smaller, so the order of the
+  pairs does not matter. No retry reads the mesh or bound of an earlier one.
+- The key of a tolerance is the loop that is chorded ONCE: a profile loop, a
+  stacked prism's column, a cup's ring. A composite sweep's profile loop holds one
+  count for all its spans. Every face at the loop reads that one chording.
+- The others are rebuilt as a whole at half the chord (`refineChord`).
+- When twelve such retries prove nothing, `refineChord` decides.
+
+Loops that touch fail at every chord, and the first refusal is returned. Straight walls carry no sagitta, so a
 clearance refusal between two of them ends the retries at once. Whether two
 chords cross is read from exact orientation signs (`proof.Orient2Sign`), because
 rounded signs are noise on chords along nearly one line. Any other error of a retry is
@@ -775,6 +787,21 @@ Before cap triangulation, prove:
 - holes are pairwise exterior;
 - every non-adjacent walk pair, within one loop or across loops, clears by more
   than its summed sagitta bounds plus the scale-anchored float floor.
+
+A loop that is one whole circle can clear another loop without the full sagitta
+sum (`tessellation.RequireShapesClear`). Its arcs and chords stay in its disc, so
+any one of these proves the pair apart:
+
+- both are circles, and their centers lie farther apart than the sum of the radii;
+- the other is a circle round this one, and every chord of it on whose inner side
+  this disc's center lies is farther from that center than this radius: the arcs
+  of the outer circle bulge away from the disc;
+- every other chord is farther from the center than this radius plus the sagitta
+  of that chord alone.
+
+Each comparison adds the float floor and, for both loops, the largest store bound
+of their vertices and the section displacement. A pair these do not decide is
+held to the sagitta sum above.
 
 Failure triggers refinement. Exhausted refinement → `ErrUnsupported`.
 

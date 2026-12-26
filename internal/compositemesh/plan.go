@@ -98,9 +98,10 @@ func workLimit(freeformTarget float64) uint64 {
 // PlanProfileCounts chooses one parameter count per recorded profile
 // segment before any span emits vertices. Each circular reduction's own count
 // is a lower bound. Fitted splines instead share the smallest certified
-// chording target across their prism and Revolve spans.
+// chording target across their prism and Revolve spans. A loop limits names is
+// chorded at its finer tolerance on every span.
 func PlanProfileCounts(ctx context.Context, sp sweeprecord.Payload, chord float64,
-	resolve ResolveRevolve) (map[StationKey]int, int, float64, error) {
+	limits tessellation.LoopLimits, resolve ResolveRevolve) (map[StationKey]int, int, float64, error) {
 	loops := append([]sectionrecord.LoopRecord{sp.Prism.Profile.Outer}, sp.Prism.Profile.Holes...)
 	counts := map[StationKey]int{}
 	work := sweeprecord.NewCompositeWork(sp.Prism.Profile)
@@ -120,13 +121,14 @@ func PlanProfileCounts(ctx context.Context, sp sweeprecord.Payload, chord float6
 				if err != nil {
 					return nil, 0, 0, err
 				}
-				n, _, err := tessellation.ChordCount(walk, chord, tessellation.ChordWalkMin(walk))
+				n, _, err := tessellation.ChordCount(walk, limits.Chord(li, chord), tessellation.ChordWalkMin(walk))
 				if err != nil {
 					return nil, 0, 0, err
 				}
 				counts[key] = n
 			case sectionrecord.FitSplineSeg:
 				hasFreeform = true
+				freeformTarget = limits.Chord(li, freeformTarget)
 			default:
 				return nil, 0, 0, fmt.Errorf(`%w: composite sweep mesh profile stations do not cover segment %T`, decaderr.ErrUnsupported, seg)
 			}

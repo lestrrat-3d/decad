@@ -112,13 +112,13 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return facetedrecord.Restate(ctx, b, fp, chord)
 	}
 	if cp, ok := b.Payload.(cupwall.Payload); ok {
-		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
-			return cuptess.Tessellate(ctx, b, cp.View(), chord, verify >= All)
+		return refineLoops(chord, func(chord float64, limits tessellation.LoopLimits) (*topo.Mesh, error) {
+			return cuptess.Tessellate(ctx, b, cp.View(), chord, limits, verify >= All)
 		})
 	}
 	if sp, ok := b.Payload.(stackedrecord.Payload); ok {
-		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
-			return stackedrecord.Tessellate(ctx, b, sp, chord, verify >= All)
+		return refineLoops(chord, func(chord float64, limits tessellation.LoopLimits) (*topo.Mesh, error) {
+			return stackedrecord.Tessellate(ctx, b, sp, chord, limits, verify >= All)
 		})
 	}
 	if bp, ok := b.Payload.(breprecord.Payload); ok {
@@ -260,14 +260,16 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		// One-span sweeps reuse the prism or revolve mesh of their exact
 		// analytic reduction. A sheet carries no occupied-volume proof.
 		if len(sp.Spans) != 0 {
-			return compositeSweepMesh(ctx, b, sp, chord, verify, opts.Alloc)
+			return refineLoops(chord, func(chord float64, limits tessellation.LoopLimits) (*topo.Mesh, error) {
+				return compositeSweepMesh(ctx, b, sp, chord, limits, verify, opts.Alloc)
+			})
 		}
 		if sp.Arc {
 			return revolvetess.TessellateRevolveWithRoles(
 				ctx, b, sp.Revolve, chord, revolvetess.Level(verify), revolvetess.ArcRole(sp.ReverseArcCaps))
 		}
-		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
-			return prismMesh(ctx, b, sp.Prism, sweepWallRole, chord, verify, nil, 0)
+		return refineLoops(chord, func(chord float64, limits tessellation.LoopLimits) (*topo.Mesh, error) {
+			return prismMesh(ctx, b, sp.Prism, sweepWallRole, chord, limits, verify, nil, 0)
 		})
 	}
 	pp, ok := b.Payload.(prismrecord.Payload)
@@ -276,8 +278,8 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		// implemented set so the refusal cannot misstate evaluator reach.
 		return nil, fmt.Errorf(`%w: tessellation does not support payload %s; supported payload classes are prism, patch, stacked prism, brep, chain-fed prism, sweep, mitred sweep, coil, revolve, cup, loft, cap-loop chamfer, draft (tapered extrude), stitch, and faceted`, decaderr.ErrUnsupported, payloadclass.TypeName(b.Payload))
 	}
-	return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
-		return prismMesh(ctx, b, pp, PrismWallRole, chord, verify, nil, 0)
+	return refineLoops(chord, func(chord float64, limits tessellation.LoopLimits) (*topo.Mesh, error) {
+		return prismMesh(ctx, b, pp, PrismWallRole, chord, limits, verify, nil, 0)
 	})
 }
 
@@ -293,9 +295,9 @@ func sweepWallRole(loop, seg int) string { return fmt.Sprintf("side(0,%d,%d)", l
 // prismMesh builds the prism mesh of b with the wall roles and count floor the
 // caller names.
 func prismMesh(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
-	wallRole func(loop, seg int) string, chord float64, verify Verify,
+	wallRole func(loop, seg int) string, chord float64, limits tessellation.LoopLimits, verify Verify,
 	countFloor func(loop, seg int) int, freeformTarget float64) (*topo.Mesh, error) {
-	return prismtess.Build(ctx, b, pp, wallRole, chord, verify >= All, countFloor, freeformTarget)
+	return prismtess.BuildLimited(ctx, b, pp, wallRole, chord, limits, verify >= All, countFloor, freeformTarget)
 }
 
 // requireMeshAudit dispatches agent-docs/tessellation-design.md §1's mandatory
@@ -319,7 +321,7 @@ func bodyPatchMesh(ctx context.Context, b *topo.Body, pp patchchain.BodyPayload,
 	var err error
 	if prism, ok := patchchain.CircularPrismSource(pp); ok {
 		source, sourceErr := prismMesh(ctx, pp.Faces[0].Body, prism,
-			PrismWallRole, chord, Boundary, nil, 0)
+			PrismWallRole, chord, nil, Boundary, nil, 0)
 		if sourceErr != nil {
 			return nil, sourceErr
 		}
@@ -390,8 +392,9 @@ func joinedPipeMesh(ctx context.Context, b *topo.Body, p pipejoin.Payload, chord
 // reduced spans. The station adapter admits recorded lines and circular walks
 // and fitted splines whose span meshes expose the same profile parameter at
 // each join. It maps those samples by profile index, never spatial proximity.
-func compositeSweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payload, chord float64, verify Verify, alloc topo.Alloc) (*topo.Mesh, error) {
-	counts, profileSamples, freeformTarget, err := compositemesh.PlanProfileCounts(ctx, sp, chord, revolvetess.ResolveRevolveWithLimit)
+// limits is keyed by profile loop and reaches every span through the shared counts.
+func compositeSweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payload, chord float64, limits tessellation.LoopLimits, verify Verify, alloc topo.Alloc) (*topo.Mesh, error) {
+	counts, profileSamples, freeformTarget, err := compositemesh.PlanProfileCounts(ctx, sp, chord, limits, revolvetess.ResolveRevolveWithLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -438,7 +441,7 @@ func compositeSweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payloa
 				piece = node
 			}
 		default:
-			piece, err = prismMesh(ctx, part, span.Prism, PrismWallRole, chord, verify,
+			piece, err = prismMesh(ctx, part, span.Prism, PrismWallRole, chord, limits, verify,
 				func(loop, seg int) int { return counts[compositemesh.StationKey{Loop: loop, Segment: seg}] }, freeformTarget)
 		}
 		if err != nil {

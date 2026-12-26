@@ -26,7 +26,8 @@ import (
 )
 
 // Tessellate builds the stacked record's mesh from the body's own face nodes.
-func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64, proveVolume bool) (*topo.Mesh, error) {
+// limits is keyed by column, whose one chording every slab and patch shares.
+func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64, limits tessellation.LoopLimits, proveVolume bool) (*topo.Mesh, error) {
 	if !sp.OpposedSectionExact() {
 		return nil, fmt.Errorf(`%w: opposed holes at a stacked interface carry section displacement`, decaderr.ErrUnsupported)
 	}
@@ -83,12 +84,14 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 		return len(mesh.Vertices) - 1
 	}
 	rings := make([]tessellation.StackedRing[*topo.Face], len(columns))
+	shapes := make([]tessellation.LoopShape, len(columns))
 	for ci, col := range columns {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		first, last := sp.Slabs[col.Start], sp.Slabs[col.End]
-		cl, err := tessellation.ChordLoop(ctx, col.Loop, budget, last.Z1-first.Z0, work, nil, col.LoopIndex,
+		tol, stored := limits.Chord(ci, budget), len(vertexStore)
+		cl, err := tessellation.ChordLoop(ctx, col.Loop, tol, last.Z1-first.Z0, work, nil, col.LoopIndex,
 			func(w survey2d.SideWalk) (*topo.Face, error) {
 				return faceOfRole(fmt.Sprintf("slab(%d).region(%d).side(%d,%d)",
 					col.Start, col.Region, col.LoopIndex, w.Segs[0]))
@@ -106,6 +109,7 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 			r.Bottom[j] = addVertex(p, first.Z0, cl.BoundOf[j])
 			r.Top[j] = addVertex(p, last.Z1, cl.BoundOf[j])
 		}
+		shapes[ci] = cl.Shape(ci, tol, vertexStore[stored:], sp.SectionDelta)
 		for j, face := range cl.FaceOf {
 			next := (j + 1) % len(cl.Samples)
 			topobuild.AddTriangle(mesh, [3]int{r.Bottom[j], r.Bottom[next], r.Top[next]}, face)
@@ -120,10 +124,11 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 	}
 	for _, slabColumns := range bySlab {
 		columnsInSlab := make([]int, len(slabColumns))
+		slabShapes := make([]tessellation.LoopShape, len(slabColumns))
 		for i, entry := range slabColumns {
-			columnsInSlab[i] = entry.Column
+			columnsInSlab[i], slabShapes[i] = entry.Column, shapes[entry.Column]
 		}
-		if err := tessellation.StackedSlabClearance(ctx, rings, columnsInSlab, tessellation.RequireLoopClearance); err != nil {
+		if err := tessellation.StackedSlabClearance(ctx, rings, columnsInSlab, tessellation.RequireShapesClear(slabShapes)); err != nil {
 			return nil, err
 		}
 	}
@@ -133,14 +138,19 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 	// plays in the patch is read reversed; a -N patch flips its triangles.
 	emitPatch := func(face *topo.Face, loops []PatchLoop, reverseFace bool, axial float64) error {
 		patchLoops := make([]tessellation.StackedPatchLoop, len(loops))
+		patchShapes := make([]tessellation.LoopShape, len(loops))
 		for i, loop := range loops {
 			patchLoops[i] = tessellation.StackedPatchLoop{
 				Column: loop.Column, Top: loop.Top, Outer: loop.Outer,
 				ColumnOuter: columns[loop.Column].LoopIndex == 0,
 			}
+			patchShapes[i] = shapes[loop.Column]
+			if patchLoops[i].ColumnOuter != loop.Outer {
+				patchShapes[i].SagOf = nil // the patch reads the ring reversed
+			}
 		}
 		patch, err := tessellation.StackedPatchTriangles(ctx, rings, patchLoops, reverseFace,
-			tessellation.RequireLoopClearance, triangulation.Triangulate)
+			tessellation.RequireShapesClear(patchShapes), triangulation.Triangulate)
 		if err != nil {
 			return err
 		}
