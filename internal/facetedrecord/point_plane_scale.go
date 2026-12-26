@@ -3,6 +3,7 @@ package facetedrecord
 import (
 	"context"
 	"fmt"
+
 	"math/big"
 	"slices"
 
@@ -157,6 +158,10 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.ExactSourceVerts, next.ExactSourceTris = nil, nil
 	next.LowerSupport = nil
 	next.Groups = make([]Group, len(fp.Groups))
+	coneLows, err := scaledConeLows(budget.Step, fp.Groups, next.Src, next.Tris, next.Verts, anchor, s)
+	if err != nil {
+		return Payload{}, err
+	}
 	for i := range next.Groups {
 		if err := budget.Step(); err != nil {
 			return Payload{}, err
@@ -166,6 +171,10 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 		group.FilletCarrier = nil
 		group.TrueCylinder = nil
 		group.TrueWall = nil
+		// A scale too small to change the tag's floats still moves the true plane, so each claim that a plane is
+		// exact goes, unless the image is exact below.
+		wasExact := group.PlacedPlane != nil && group.Surface == surfacegeom.Surface(*group.PlacedPlane)
+		group.PlacedPlane, group.MeshSlab, group.placedSlab = nil, nil, nil
 		// A similarity scales the true patch while the record states the unscaled circle and plane
 		// (agent-docs/faceted-source-retention-design.md §3.6).
 		group.PlaneRim = nil
@@ -182,23 +191,36 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 			// here. Dropping it to Faceted claims less than the source did.
 			group.Surface, group.Denoted, group.NormalBound, group.Reversed = nil, nil, 0, false
 		}
-		if group.Retained && group.Denoted == nil {
+		if group.Retained {
 			// A uniform scale keeps every normal, so a retained Plane,
-			// Cylinder, Sphere or Torus keeps its tag at the image of ScaleTag.
+			// Cylinder, Cone, Sphere or Torus keeps its tag at the image of
+			// ScaleTag or scaleCone. A denoted face takes the exact image of
+			// the surface it denotes along.
 			// The group's own departure carries over (an angle survives the
 			// scale) and the image adds only its rounding.
-			if moved, add, stated := ScaleTag(group.Surface, anchor, s); stated {
+			moved, add, stated := ScaleTag(group.Surface, anchor, s)
+			if cone, ok := group.Surface.(surfacegeom.Cone); ok {
+				moved, add, stated = scaleCone(cone, anchor, s, next.MeshBound, coneLows[i])
+			}
+			if stated {
 				group.TruePlane = scaledTruePlane(*group, moved, anchor, s)
 				group.Surface = moved
+				if plane, ok := moved.(surfacegeom.Plane); ok && wasExact && add == 0 {
+					group.PlacedPlane = &plane // no rounding: the image's origin and frame are the exact ones
+				}
 				group.NormalBound = min(2, proofbound.AbsSumUpper(group.NormalBound, add))
 				group.NormalRecord = topo.ScaledNormalRecord(group.NormalRecord, s)
+				if group.Denoted != nil {
+					denoted := group.Denoted.Scaled(anchor, s)
+					group.Denoted = &denoted
+				}
 				scaleDisplacement(group, s)
 				continue
 			}
 		}
 		if _, plane := group.Surface.(surfacegeom.Plane); group.Retained && (!plane || group.Denoted != nil) {
-			// A scaled retained Cone, denoted face, or tag with no stated
-			// bound reads Faceted: its tag has no similarity image here.
+			// A tag with no stated bound reads Faceted: it has no similarity
+			// image here.
 			group.Surface, group.Denoted, group.Retained, group.NormalBound = nil, nil, false, 0
 		}
 		if plane, ok := group.Surface.(surfacegeom.Plane); ok {

@@ -35,10 +35,15 @@ func chargedWallTerm(surface surfacegeom.Surface, delta, axial float64) (float64
 }
 
 // heldGroupTerm is the held normal term of a retained group: HeldNormalTerm at
-// the facets' displacement, or chargedWallTerm for a charged Cylinder.
+// the facets' displacement, or chargedWallTerm for a charged Cylinder. A Cone
+// that already states the trivial normal bound 2 keeps it: no displacement can
+// turn a unit normal further.
 func heldGroupTerm(g Group, delta, rhoLower float64) (float64, bool) {
 	if chargedWall(g) {
 		return chargedWallTerm(g.Surface, delta, g.AxialDelta)
+	}
+	if _, cone := g.Surface.(surfacegeom.Cone); cone && g.NormalBound >= 2 {
+		return 2, true
 	}
 	return HeldNormalTerm(g.Surface, delta, rhoLower)
 }

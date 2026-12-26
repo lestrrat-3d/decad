@@ -128,8 +128,8 @@ A group takes the tag only when all of these hold; a group that fails stays
 |---|---|---|
 | A1 | The operand face's surface is `Plane`, `Cylinder`, `Cone`, `Sphere` or `Torus` | Each has a normal whose sensitivity to a displaced point reads from its radii and, for a cone, its axial range (§3.3) |
 | A2 | A built operand face with no denoted patch has `NormalBound == 0`, or is a flat patch that Claim F bounds; a retained face or a face with a denoted patch is admitted | A built face with a stated tilt (a ruled chamfer band's cone, a tilted-frame cylinder) departs from its tag by more than the tilt, so its tag is not its geometry. A flat patch (`topo.Face.FlatPatch`) is the exception: its true patch is planar, so the tilt and Claim F's extent say where it is, and the group keeps the tag as an oblique plane with `NormalBound` the tilt and `ExtentDelta` the extent, the form charged-window-chamfer §2.2 gives a stacked view's oblique wall. A denoted patch proves the normal against the surface it denotes, which the result's patch still lies on, so the group carries the patch and `NormalAt` keeps judging against it |
-| A3 | A `Sphere` group's patches all have a loop | A loop-less `Sphere` face is a closed analytic surface to `AuditSolidBoundary` (`internal/boundaryaudit/audit.go`) |
-| A4 | After assembly, `2·δ_f / R < 1` for a curved group (§3.3) | Past that the normal bound is the trivial 2 and the tag says nothing a reader can use |
+| A3 | A patch with no loop is a `Sphere` or `Torus` and the body's only face | A loop-less face is a closed surface. `AuditSolidBoundary` (`internal/boundaryaudit/audit.go`) accepts a retained one on the audited closed mesh, as it does a one-face `Faceted` image |
+| A4 | After assembly, `2·δ_f / R < 1` for a curved group (§3.3) | Past that the normal bound is the trivial 2 and the tag says nothing a reader can use. A `Cone` group that states the bound 2 already, as the scaled image of a cone that reaches its axis does, keeps its tag |
 | A5 | The operand face is not already `Faceted` with no retained tag | Nothing to carry |
 
 **Claim F (a flat patch's extent).** A route-L chamfer band's flat patch (`internal/capblend`, modify-reach §8) states
@@ -497,7 +497,7 @@ does with a retained tag; the audit in §7 keeps the table complete.
 | `internal/clearance/stitch_carriers.go`, `internal/stackedrecord/mesh.go` | `Plane` | gated by `stitchPayload` / `stackedPrismPayload`; unreachable from a faceted payload |
 | `export/step_analytic.go` `supportsAnalyticSTEP` | `Plane`/`Cylinder` plus each loop's edge curves | a retained face's edges are `FacetedCurve`, which the loop check refuses, so the whole body takes the faceted writer |
 | `section.go` cardinal cone section | two faces, one `Cone`, one `Plane` | also requires the revolve payload record; a faceted payload never matches |
-| `internal/boundaryaudit/audit.go` | `KindFaceted` for one-face loop-less images | A3 keeps a loop-less `Sphere` retained face out |
+| `internal/boundaryaudit/audit.go` | `KindFaceted` for one-face loop-less images | a retained loop-less `Sphere` or `Torus` takes the same proof (A3) |
 
 A reader that treats `Surface()` as the built geometry of a face's loops
 (exact polygons in the plane, exact circle for a rim) is gated by payload
@@ -532,10 +532,8 @@ For row P3 of §1, with this design:
 Two readings change that are not improvements. A retained face no longer
 publishes `Faceted.Bound`, its held displacement `δ_f`; a caller reads it from
 the face's vertex bounds. `ScaledAt` keeps a retained `Plane`, `Cylinder`,
-`Sphere` or `Torus` at its similar image, charged for rounding only
-(`agent-docs/modify-design.md` Part M §7). A retained `Cone` or
-denoted face reads `Faceted` afterwards, because the scaled tag has no
-similarity proof here.
+`Cone`, `Sphere` or `Torus` at its similar image, charged for rounding only
+(`agent-docs/modify-design.md` Part M §7).
 
 What does not change: the held polygons, `Volume`, `Area`, `Centroid`,
 `Box`, every vertex and edge bound, `Verify` results, and the tessellation.
@@ -554,7 +552,7 @@ the clause named.
 | Cut / Union / Intersect orientation | `NormalAt` of every retained face points out of the material (sampled at the centroid of an interior facet) | invert the `Cut` flip: the hole wall's normal points into the void |
 | Second generation | a Boolean of P3's result keeps its untouched planes and blends | read the operand's `Surface` through `Faceted` only: the chain loses the tags |
 | A4 refusal of the tag | a patch with `δ_f ≥ R/2` reads `Faceted`; its siblings keep the tag | drop A4: `NormalAt` reports a bound of 2 on a face that claims an analytic cylinder |
-| A3 | a Boolean that leaves one loop-less sphere face reads `Faceted` | drop A3: `AuditSolidBoundary` accepts a body whose only face is a retained loop-less sphere |
+| A3 | a scaled whole ball and a scaled whole ring keep `Sphere` and `Torus` and stay valid | drop the only-face case: both read `Faceted` |
 | `internal/contactfaceted/floor.go` predicate | the support proof still finds the floor face of a retained-plane body | keep the old `Kind == Faceted` test: the proof finds no valid face and the contact returns `ContactPayloadUnsupported` |
 | `ToFace` on a retained plane | the stop level equals the plane's exact coordinate; `AxialDelta` is the operand's | clear `CapRecord` on the group: `ToFace` refuses |
 | Placement | a translated and a 20°-rotated copy of P3 report `NormalAt` bounds within 1e-9 of the unplaced copy's, and the rotated normal lies within the two bounds of the rotated reading; a plane that the rotation turns never reads as an exact mirror plane | keep the old constant 2: the placed `NormalAt` bound is 2 |

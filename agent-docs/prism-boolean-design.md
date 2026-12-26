@@ -4524,7 +4524,7 @@ ordinary mesh-path operand and export input.
 |---|---|
 | `Union`/`Cut`/`Intersect` with a prism, stacked or brep partner | class B again over the face view (§5), so a cross-drilled plate takes a second cross hole and a coplanar blind cut alike; a co-directional `Union` on an A1 result reads its `stack` and is A1 again (§3); a pair outside both takes the mesh path over §4.4's mesh |
 | `Transform` / `Copy` / `Mirrored` | re-lifts every face frame under the composed motion; a reflection flips `outward` and every wall's winding, exactly as `prismPayload.Reflected()` does |
-| `ScaledAt` | A solid BRep with no blend face or band, displaced or not, becomes a certified faceted image; source roles and planar tags follow the scale (evaluator §8). |
+| `ScaledAt` | A solid BRep with no blend face or band, displaced or not, becomes a certified faceted image; source roles and face tags follow the scale (evaluator §8). |
 | `Fillet` / `Chamfer` / `Shell` | `agent-docs/modify-design.md` Part B: a brep that reads as a prism along a reference axis takes the prism's own ops (route P); an axis-parallel straight edge takes the brep rewrite (route E) and the result is a `brepPayload`; every other call refuses by that document's Table SB |
 | `ThroughAll` / `ToFace` stops | a planar face's level is its frame and `z0`, and the face carries its cap record (`topo.CapRecord`: that frame, the placement and `z0`); a directional extent reads the per-face extremes (§4.3), and refuses a record carrying a `delta` as a prism's does |
 | `Verify` validity | by construction (§4.2); the structural audit runs |
@@ -6545,7 +6545,7 @@ reads its `sectionDelta` through `booloperand.sectionDisplacement`, as it reads 
 | Consumer | Behaviour |
 |---|---|
 | `Transform` / `Copy` | re-evaluates the payload under the composed motion |
-| `ScaledAt` | Exact line-only solid sections with zero section and level displacement become a certified faceted image; source roles and planar tags follow the scale (evaluator §8). |
+| `ScaledAt` | Exact line-only solid sections with zero section and level displacement become a certified faceted image; source roles and face tags follow the scale (evaluator §8). |
 | later `Cut` with a prism tool | A spanning tool or a blind tool ending inside a slab or exactly at an interface builds when each reached slab holds one region and proves a clean cut or no change inside a hole; a reached slab of several regions leaves the pair to another route; opposed interface holes require exact, separated sections, and overlapping ones build a BRep (§7). |
 | `Union` with a stacked operand | Part G §3 A1: every slab region hole-free, or holed under §3 "A1 as a brep"'s holed-operand gate (a brep result), the stack splits at every level of both operands; a prism-group operand over the partner's interval is A5's |
 | `Cut` by a prism-group tool | Part G §3 A5 on a prism target: one arrangement for every lump |

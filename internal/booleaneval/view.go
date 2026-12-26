@@ -40,29 +40,13 @@ func View(ctx context.Context, a *topo.Body, meshes OperandMesher) (facetedrecor
 	if err != nil {
 		return facetedrecord.Payload{}, nil, err
 	}
-	twin, err := unplacedTwin(ctx, a)
+	groups, err := FaceGroups(ctx, a, m)
 	if err != nil {
 		return facetedrecord.Payload{}, nil, err
 	}
-	placed, err := placedOperandDepartures(a, twin, m)
-	if err != nil {
-		return facetedrecord.Payload{}, nil, err
-	}
-	walls, err := displacedface.Walls(proofbound.NewWorkBudget(ctx), a)
-	if err != nil {
-		return facetedrecord.Payload{}, nil, err
-	}
-	faces := topobuild.Faces(a)
-	groups := make([]facetedrecord.Group, 0, len(faces))
-	sourceID := make(map[*topo.Face]int, len(faces))
-	for i, f := range faces {
-		if i%256 == 0 {
-			if err := ctx.Err(); err != nil {
-				return facetedrecord.Payload{}, nil, err
-			}
-		}
-		sourceID[f] = len(groups)
-		groups = append(groups, sourceGroup(a, 0, i, f, false, placed, walls, false))
+	sourceID := make(map[*topo.Face]int, len(groups))
+	for i, f := range topobuild.Faces(a) {
+		sourceID[f] = i
 	}
 	src, err := meshbool.SourceIDs(ctx, m.Source, sourceID)
 	if err != nil {
@@ -99,4 +83,32 @@ func View(ctx context.Context, a *topo.Body, meshes OperandMesher) (facetedrecor
 		return facetedrecord.Payload{}, nil, err
 	}
 	return payload, audit, nil
+}
+
+// FaceGroups is one group per face of the solid a, in topobuild.Faces order, with the tag, the charges, the roles and the
+// identity a mesh Boolean copies from that face. m is a's own mesh. A face SourceTag declines has a group with no surface.
+func FaceGroups(ctx context.Context, a *topo.Body, m *topo.Mesh) ([]facetedrecord.Group, error) {
+	twin, err := unplacedTwin(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	placed, err := placedOperandDepartures(a, twin, m)
+	if err != nil {
+		return nil, err
+	}
+	walls, err := displacedface.Walls(proofbound.NewWorkBudget(ctx), a)
+	if err != nil {
+		return nil, err
+	}
+	faces := topobuild.Faces(a)
+	groups := make([]facetedrecord.Group, 0, len(faces))
+	for i, f := range faces {
+		if i%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		groups = append(groups, sourceGroup(a, 0, i, f, false, placed, walls, false))
+	}
+	return groups, nil
 }

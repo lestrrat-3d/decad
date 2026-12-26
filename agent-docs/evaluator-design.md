@@ -1186,9 +1186,11 @@ The centroid's diameter allowance takes the larger of the scaled source
 diameter and the rounded image's held coordinate-box diagonal plus twice
 its mesh displacement. This includes any vertex movement in the image.
 The source-face groups keep their origin roles; each planar frame's origin is
-scaled around the caller's anchor. A circular source wall becomes a `Faceted`
-face with the inherited boundary bound; this path has no scaled curved-normal
-certificate. The result is not a new `prismPayload`.
+scaled around the caller's anchor. Every source class of this section keeps the
+surface of each face: `certifiedScaleSource` gives its group the tag and the
+charges a mesh Boolean copies from that face (`booleaneval.FaceGroups`), and the
+similarity maps the tag (`agent-docs/modify-design.md` Part M §7). The result is
+not a new `prismPayload`.
 
 A solid `revolvePayload`, complete or partial, with zero section displacement
 takes the same transfer after its own `Tessellate(VerifyAll)` proves boundary
@@ -1204,9 +1206,8 @@ the image refuses the finer chord, `ScaledAt` takes the one every other meridian
 takes, `nextafter(0.05/max(1, factor), 0)` mm. `Verify` runs the crossing check
 of either image. A meridian with an arc takes that chord alone: the fine one asks
 for far more facets there and still leaves the area bound beyond that tolerance. The mesh
-keeps each source face's origin roles. Planar faces keep scaled plane tags;
-curved faces publish `Faceted`, including a sphere's one face with no edge or
-loop. The faceted topology builder admits that zero-boundary case only for a
+keeps each source face's origin roles and its surface, including the one face of
+a whole ball or ring, which has no edge or loop. The faceted topology builder admits that zero-boundary case only for a
 closed, edge-connected, single-face mesh. That face has zero rim perimeter;
 the source mesh's proved `areaSlack`, scaled by the factor squared, covers its
 curved area difference without a rim term. A sheet Revolve, and any
@@ -1243,7 +1244,7 @@ shell band, and zero side-line split displacement. The source's own
 `Tessellate(VerifyAll)` must supply the complete boundary and occupied-volume
 proof at 0.1 mm. An exact facet-pair audit checks the held mesh for contact
 before `facetproof.ScaleMesh` maps its vertices. The image keeps each source
-face's origin roles and planar tag. It becomes `facetedPayload`, so later
+face's origin roles and tag. It becomes `facetedPayload`, so later
 structural stack and BRep operations do not read its old, unscaled records.
 The source remains live if any authentication, mesh proof or similarity fails.
 
@@ -1257,9 +1258,9 @@ source group and built face id per triangle, and a mesh bound at least as large
 as every facet's vertex bound. It refuses a source group without an origin
 role. `facetproof.ScaleMesh` then applies the same rational similarity,
 embedding audit and area/volume charges to the Boolean mesh. A retained
-`Plane`, `Cylinder`, `Sphere` or `Torus` tag keeps its similar image
-(`agent-docs/modify-design.md` Part M §7). A retained `Cone`, every
-denoted surface and every unretained curved tag read `Faceted`: none has a
+`Plane`, `Cylinder`, `Cone`, `Sphere` or `Torus` tag keeps its similar image
+(`agent-docs/modify-design.md` Part M §7), with the surface it denotes. An
+unretained curved tag reads `Faceted`: it has no
 similarity image here, and `Faceted` claims less than the source tag did. The scaled
 result carries source-face roles and its plane tags, but drops
 structural Boolean records whose original coordinates would no longer name
@@ -1280,9 +1281,9 @@ faceted reading already trusts: `Restate` publishes them as a complete
 boundary and occupied-volume proof, and a Boolean takes them as an operand
 proof. The audit supplies the embedded source mesh that `ScaleMesh` assumes.
 The image then takes the transfer above. Plane tags and retained `Cylinder`,
-`Sphere` and `Torus` tags scale to their similar images, so a retained
-blend's cylinders and tori keep their kind with scaled radii. A retained
-`Cone`, every denoted tag and every unretained curved tag read `Faceted`.
+`Cone`, `Sphere` and `Torus` tags scale to their similar images, so a retained
+blend's cylinders and tori keep their kind with scaled radii. An
+unretained curved tag reads `Faceted`.
 Every structural source record is dropped, including a point loft's
 `PointSection` and any point-plane record that is not a Split slab's. A sheet
 has no faceted record, so it does not reach this path. A failed shell,

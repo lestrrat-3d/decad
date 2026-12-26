@@ -20,12 +20,12 @@ import (
 // is ErrDegenerate. For a faceted result, Verify runs the crossing audit of the
 // scaled held mesh.
 // Source roles and certified boundary and occupied-volume bounds follow the
-// image. A faceted Boolean result keeps the retained Plane, Cylinder, Sphere
-// and Torus surfaces of its faces, scaled with the body; a retained Cone or
-// denoted face reads Faceted. Another faceted solid follows the same rule:
-// plane faces and retained Cylinder, Sphere and Torus faces keep their scaled
-// surfaces, and retained Cone, denoted and unretained curved faces read
-// Faceted. A refused or canceled call leaves the document unchanged.
+// image. A prism, a stack, a BRep and a Revolve keep the Plane, Cylinder, Cone,
+// Sphere or Torus of each face, scaled with the body. A faceted result keeps its
+// plane faces and its retained surfaces of these kinds. Any other curved face,
+// and one whose mesh is too coarse to bound a normal, reads Faceted. A cone face
+// that reaches its axis keeps its surface; NormalAt states only the bound 2
+// where that face has a normal, and refuses its apex. A refused or canceled call leaves the document unchanged.
 func ScaledAt(b *Body, anchor r3.Vec, factor units.Value) *ScaledAtCommand {
 	c := &ScaledAtCommand{b: b, anchor: anchor, factor: factor}
 	if b == nil {

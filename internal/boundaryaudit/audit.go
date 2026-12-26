@@ -27,7 +27,12 @@ func AuditSolidBoundary(b *topo.Body, auditedFacetedImage bool) bool {
 			// A closed surface of revolution bounds a solid with no edges
 			// at all. A faceted one-face image may have the same topology
 			// only after its embedded closed mesh passed the build audit.
-			switch f.Surface.Kind() {
+			// A tag such an image keeps from its source needs the same proof.
+			kind := f.Surface.Kind()
+			if f.RetainedTag && (kind == surfacegeom.KindSphere || kind == surfacegeom.KindTorus) {
+				kind = surfacegeom.KindFaceted
+			}
+			switch kind {
 			case surfacegeom.KindSphere, surfacegeom.KindTorus:
 				continue
 			case surfacegeom.KindFaceted:

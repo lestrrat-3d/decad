@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
@@ -20,8 +21,7 @@ import (
 
 // prismScaleSource turns an authenticated line/circular prism into the
 // certified faceted source consumed by ScaleMesh. The prism tessellator gives
-// its shared-edge topology, source-face map and occupied-volume proof. A
-// curved face becomes Faceted because this path has no scaled normal proof.
+// its shared-edge topology, source-face map and occupied-volume proof.
 func prismScaleSource(ctx context.Context, b *Body, prism prismPayload, factor float64) (facetedPayload, error) {
 	curved, eligible := prismcells.ScaleSourceProfile(prism.Profile)
 	if prism.SurfaceResult || prism.SectionDelta != 0 || prism.Z0Delta != 0 || prism.Z1Delta != 0 ||
@@ -125,9 +125,9 @@ func auditHeldScaleContact(ctx context.Context, fp facetedPayload) error {
 }
 
 // certifiedScaleSource transfers an authenticated source mesh to the
-// similarity evaluator. Curved faces become Faceted; planar source tags and
-// all face origins remain attached to their source facet groups, a face's
-// inherited Boolean roles as the group's Upstream (prism-boolean §11).
+// similarity evaluator. Each facet group keeps its source face's surface as a
+// mesh Boolean would (booleaneval.FaceGroups), its origins, and the roles it
+// inherited from a Boolean as the group's Upstream (prism-boolean §11).
 func certifiedScaleSource(ctx context.Context, b *Body, chord float64) (facetedPayload, error) {
 	mesh, err := tessellateContext(ctx, b.operand(), units.Millimeters(chord), VerifyAll)
 	if err != nil {
@@ -144,6 +144,16 @@ func certifiedScaleSource(ctx context.Context, b *Body, chord float64) (facetedP
 	groups, faceID, err := facetedrecord.ScaleSourceGroups(budget, bodyNode(b))
 	if err != nil {
 		return facetedPayload{}, err
+	}
+	tagged, err := booleaneval.FaceGroups(ctx, bodyNode(b), &mesh.n)
+	if err != nil {
+		return facetedPayload{}, err
+	}
+	for i, face := range topobuild.Faces(bodyNode(b)) {
+		// A face that states no tag here keeps the plain group.
+		if tagged[i].Retained {
+			groups[faceID[face]] = tagged[i]
+		}
 	}
 	source, meshBound := make([]int, len(mesh.n.Triangles)), 0.0
 	for t, tri := range mesh.n.Triangles {

@@ -1652,15 +1652,15 @@ solids include `LoftSections` and `LoftFromPoint` results and retained
 `Fillet` or `Chamfer` results of a mesh Boolean. It accepts
 rigidly placed and previously scaled copies of these classes. A Split slab
 keeps its original cap origins, face-centroid certificates and rational source
-cut maps. A prism or Revolve keeps its source-face roles and planar tags, while
-curved faces become `Faceted`; later operations that require an analytic source
-can refuse it. A stacked prism or stack-backed BRep keeps its source-face roles
-and planar tags but loses its structural section record after scale. A faceted
+cut maps. A prism, Revolve, stacked prism or stack-backed BRep keeps its
+source-face roles and the plane, cylinder, cone, sphere or torus of each face,
+with scaled radii, but loses its section record; later operations that require
+an analytic source can refuse it. A faceted
 Boolean keeps its source-face roles, its planar tags and its retained
-cylinder, sphere and torus tags, but loses structural Boolean source records
+cylinder, cone, sphere and torus tags, but loses structural Boolean source records
 after scale. Any other faceted solid keeps its source-face roles, its planar
-tags and its retained cylinder, sphere and torus tags, such as those of a
-retained `Fillet` or `Chamfer`; its retained cones, denoted faces and
+tags and its retained cylinder, cone, sphere and torus tags, such as those of a
+retained `Fillet` or `Chamfer`; its
 unretained curved faces become `Faceted`, and it loses its structural source
 records, such as a point loft's source Sketch. These
 classes rebuild the held mesh with scaled vertex, area and occupied-volume
