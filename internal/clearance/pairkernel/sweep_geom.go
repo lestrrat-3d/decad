@@ -74,7 +74,7 @@ func (g *bodyGeom) runCarriers(budget *proofbound.WorkBudget, run sweeprecord.Sp
 		if run.Prism.SurfaceResult {
 			return nil, 0, false, nil
 		}
-		built, ok, err := clearance.BuildPrismBodyCarriers(budget, run.Prism)
+		built, ok, err := clearance.BuildPrismBodyCarriers(budget, run.Prism, nil)
 		return built.Faces, built.Delta, ok, err
 	}
 	if run.Revolve.SurfaceResult {

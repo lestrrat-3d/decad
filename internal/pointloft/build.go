@@ -160,7 +160,10 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 		return facetedrecord.Payload{}, nil, err
 	}
 	volumeGap := proofbound.AbsSumUpper(conedGap, proofbound.SweptVolumeAllow(liftGap, areaUpper))
-	wallAreaGap := 0.0
+	lift := newConeLift(record.Plane, record.Apex)
+	// A wall's corners are stations on the source curve, off it by rounding only. meshBound is the chords' gap too.
+	endBound := proofbound.AbsSumUpper(proofbound.ProductUpper(stationRound, basisUpper), liftGap)
+	wallGap := 0.0
 	for j := range pair.W {
 		if j%256 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -171,11 +174,33 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 		d0 := proofbound.DvLenUpper(proofbound.HeldDelta(verts[j+1], record.Apex))
 		d1 := proofbound.DvLenUpper(proofbound.HeldDelta(verts[jn+1], record.Apex))
 		reach := proofbound.AbsSumUpper(max(d0, d1), meshBound)
-		trueUpper := proofbound.ProductUpper(proofbound.ProductUpper(reach, pair.ArcUpperW[j]), 0.5)
+		// ArcUpperW is a length in the section, which the plane's map may stretch.
+		arcUpper := proofbound.ProductUpper(pair.ArcUpperW[j], lift.stretch)
+		trueUpper := proofbound.ProductUpper(proofbound.ProductUpper(reach, arcUpper), 0.5)
+		// Where one segment meets the next, the two may denote distinct ends, and the true wall holds the
+		// cone over the connector between them too. Both ends are within endBound of the station, so the
+		// connector is at most 2·endBound long and lies that near the station.
+		if j == 0 || pair.Segment[j] != pair.Segment[j-1] {
+			wallGap = proofbound.AbsSumUpper(wallGap,
+				proofbound.ProductUpper(proofbound.AbsSumUpper(d0, endBound), endBound))
+		}
 		heldUpper := proofbound.PerturbedTriangleAreaUpper(verts[0], verts[jn+1], verts[j+1], 0)
-		wallAreaGap = proofbound.AbsSumUpper(wallAreaGap, trueUpper, heldUpper)
+		// The two areas together bound their difference for any piece. A line or a circle has a tighter bound.
+		gap := proofbound.AbsSumUpper(trueUpper, heldUpper)
+		sag := proofbound.AbsSumUpper(pair.MatchedDelta[j], stationRound, sectionDelta)
+		if near, ok := lift.wallAreaGap(record.Profile.Outer.Segments[pair.Segment[j]], verts[0], verts[jn+1],
+			verts[j+1], endBound, pair.ArcUpperW[j], sag); ok {
+			gap = min(gap, near)
+		}
+		wallGap = proofbound.AbsSumUpper(wallGap, gap)
 	}
-	areaGap := proofbound.AbsSumUpper(wallAreaGap, capArea, areaUpper)
+	// The far cap's triangles cover the station polygon but for the lift's rounding of their corners, and capArea
+	// parts that polygon from the true section.
+	for _, tri := range tris[len(pair.W):] {
+		capArea = proofbound.AbsSumUpper(capArea,
+			proofbound.PerturbedTriangleAreaAllow(verts[tri[0]], verts[tri[1]], verts[tri[2]], liftGap))
+	}
+	areaGap := proofbound.AbsSumUpper(wallGap, capArea)
 	if proofbound.IsNonFinite(volumeGap) || proofbound.IsNonFinite(areaGap) {
 		return facetedrecord.Payload{}, nil, fmt.Errorf("%w: the point loft has no finite volume or area proof", decaderr.ErrUnsupported)
 	}

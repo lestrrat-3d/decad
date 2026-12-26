@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/sketchrecord"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
@@ -94,6 +95,18 @@ func momentRecordScene(record Profile) (*sketch.Sketch, bool) {
 // arrangement and certified record match the source region. The returned
 // Sketch is on frame and may enter a public feature through the usual seam.
 func ReconstructProfileOnFrame(ctx context.Context, record Profile, frame r3.Frame) (*sketch.Sketch, *sketch.Profile, error) {
+	return reconstructProfile(ctx, record, frame, false)
+}
+
+// RebuildsOnFrame is nil where Sketch arranges record's region from its own
+// curves on frame. It returns no region: an arc across its circle's parameter
+// zero whose end the record holds rounded matches the unrounded one (recordsMatch).
+func RebuildsOnFrame(ctx context.Context, record Profile, frame r3.Frame) error {
+	_, _, err := reconstructProfile(ctx, record, frame, true)
+	return err
+}
+
+func reconstructProfile(ctx context.Context, record Profile, frame r3.Frame, rounded bool) (*sketch.Sketch, *sketch.Profile, error) {
 	world := sketch.NewWorld()
 	plane, err := world.CreatePlaneFromFrame(frame)
 	if err != nil {
@@ -126,7 +139,7 @@ func ReconstructProfileOnFrame(ctx context.Context, record Profile, frame r3.Fra
 		// The scene belongs to this call and profile came directly from its
 		// current arrangement, so no caller snapshot needs authentication.
 		outer, holes, err := sketchrecord.RecordProfileLoops(profile)
-		if err == nil && momentRecordsEqual(record, Profile{Outer: outer, Holes: holes}) {
+		if err == nil && recordsMatch(record, Profile{Outer: outer, Holes: holes}, rounded) {
 			return s, profile, nil
 		}
 	}
@@ -182,7 +195,7 @@ func ReconstructProfilesOnFrame(ctx context.Context, records []Profile, frame r3
 			continue
 		}
 		for i, record := range records {
-			if out[i] == nil && momentRecordsEqual(record, Profile{Outer: outer, Holes: holes}) {
+			if out[i] == nil && RecordsEqual(record, Profile{Outer: outer, Holes: holes}) {
 				out[i] = profile
 				break
 			}
@@ -290,7 +303,26 @@ func addMomentRecordEntitiesInto(record Profile, s *sketch.Sketch, poll func() e
 // RecordsEqual reports whether two records state the same region: the same
 // segments in the same walk, whichever segment each loop starts at and whatever
 // order the holes come in.
-func RecordsEqual(a, b Profile) bool { return momentRecordsEqual(a, b) }
+//
+// An arc across its circle's parameter zero is one segment in a record and two in
+// a region sketch reports (sectionrecord.JoinCircleSeam). The two are equal only
+// where the joined range holds the ends of both pieces exactly.
+func RecordsEqual(a, b Profile) bool { return recordsMatch(a, b, false) }
+
+// recordsMatch is RecordsEqual. With rounded, the end of such an arc that the
+// joined range holds rounded matches every end that rounds to it. That answers
+// whether sketch arranges the region, not which numbers its ends have.
+func recordsMatch(a, b Profile, rounded bool) bool {
+	if momentRecordsEqual(a, b) {
+		return true
+	}
+	if !crossesSeam(a) && !crossesSeam(b) {
+		return false
+	}
+	joinedA, exactA := joinSeams(a)
+	joinedB, exactB := joinSeams(b)
+	return (rounded || exactA && exactB) && momentRecordsEqual(joinedA, joinedB)
+}
 
 func momentRecordsEqual(a, b Profile) bool {
 	if !momentLoopsEqual(a.Outer, b.Outer) || len(a.Holes) != len(b.Holes) {
@@ -485,4 +517,29 @@ func arcChords(seg ArcSeg) uint64 {
 		return 2
 	}
 	return chords
+}
+
+func crossesSeam(p Profile) bool {
+	return slices.ContainsFunc(append([]LoopRecord{p.Outer}, p.Holes...), func(loop LoopRecord) bool {
+		return slices.ContainsFunc(loop.Segments, func(seg CurveSegment) bool {
+			circle, ok := seg.(CircleSeg)
+			return ok && circle.CrossesSeam()
+		})
+	})
+}
+
+// joinSeams is p with the arcs across parameter zero joined. exact is false where
+// a joined range rounds.
+func joinSeams(p Profile) (out Profile, exact bool) {
+	exact = true
+	join := func(loop LoopRecord) LoopRecord {
+		joined, _, shift := sectionrecord.JoinLoopSeams(loop)
+		exact = exact && !slices.ContainsFunc(shift, func(moved float64) bool { return moved != 0 })
+		return joined
+	}
+	out.Outer = join(p.Outer)
+	for _, hole := range p.Holes {
+		out.Holes = append(out.Holes, join(hole))
+	}
+	return out, exact
 }

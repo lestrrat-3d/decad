@@ -103,9 +103,9 @@ func NearCutTarget(budget *proofbound.WorkBudget, target, tool prismrecord.Paylo
 // no such order.
 //
 // Two sets keep the united tools, which cut target exactly where a tool alone
-// would not. A tool that reaches a loop needs a target without holes, so it
-// needs a scene over the cap, where NearCutTarget leaves the holes cut before
-// it out. A tool that meets no material has no exact cut of its own, so it is
+// would not. A tool that reaches a loop of a displaced target needs that target
+// without holes, so it needs a scene over the cap, where NearCutTarget leaves
+// the holes cut before it out. A tool that meets no material has no exact cut of its own, so it is
 // cut in turn only where the tools together are over the cap.
 func OrderApartTools(budget *proofbound.WorkBudget, target prismrecord.Payload,
 	tools []prismrecord.Payload) (order []int, ok bool, err error) {
@@ -342,14 +342,24 @@ func WithFarHoles(region momentinput.Profile, far []momentinput.LoopRecord) mome
 }
 
 // restoreFarHoles puts the holes splitFarCutHoles set aside back into the
-// Cut's result, ahead of the holes its scene arranged. The result drops any
-// carrier record, which names only the arranged loops; its SectionDelta
-// already covers every entry. Exact carriers are listed again over the whole
-// section.
+// Cut's result, ahead of the holes its scene arranged. A hole of an undisplaced
+// target denotes itself, so a carrier record of the result takes it with zero
+// entries. A displaced target's far holes have no entries to give, and the
+// record is dropped. Exact carriers are listed again over the whole section.
 func restoreFarHoles(budget *proofbound.WorkBudget, result, target prismrecord.Payload,
 	far []momentinput.LoopRecord) (prismrecord.Payload, error) {
 	result.Profile = WithFarHoles(result.Profile, far)
-	result.Carriers = nil
+	if arranged := result.Carriers; arranged != nil {
+		result.Carriers = nil
+		if target.SectionDelta == 0 {
+			cr := prismrecord.ZeroCarrierRecord(result.Profile)
+			cr.SectionDelta = arranged.SectionDelta
+			cr.Segment[0], cr.Junction[0] = arranged.Segment[0], arranged.Junction[0]
+			copy(cr.Segment[1+len(far):], arranged.Segment[1:])
+			copy(cr.Junction[1+len(far):], arranged.Junction[1:])
+			result.Carriers = &cr
+		}
+	}
 	var err error
 	result.ExactCarriers, err = prismrecord.ListExactCarriers(budget, result, target)
 	if err != nil {

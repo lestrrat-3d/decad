@@ -102,7 +102,7 @@ func ChordShare(ctx context.Context, b *topo.Body) meshbool.ChordOperand {
 	return share
 }
 
-// ChordShareWithin is ChordShare of a BRep or a stacked prism that charges budget
+// ChordShareWithin is ChordShare of a prism, a BRep or a stacked prism that charges budget
 // one step and one more for each BRep face it reads. The error is the budget's,
 // or ErrUnsupported for another payload.
 func ChordShareWithin(budget *proofbound.WorkBudget, b *topo.Body) (meshbool.ChordOperand, error) {
@@ -111,6 +111,8 @@ func ChordShareWithin(budget *proofbound.WorkBudget, b *topo.Body) (meshbool.Cho
 	}
 	section := 0.0
 	switch p := b.Payload.(type) {
+	case prismrecord.Payload:
+		section = p.SectionDelta
 	case stackedrecord.Payload:
 		section = p.SectionDelta
 	case breprecord.Payload:
@@ -121,7 +123,7 @@ func ChordShareWithin(budget *proofbound.WorkBudget, b *topo.Body) (meshbool.Cho
 			section = max(section, face.Delta)
 		}
 	default:
-		return meshbool.ChordOperand{}, fmt.Errorf("%w: a charged chord share needs a BRep or a stacked prism", decaderr.ErrUnsupported)
+		return meshbool.ChordOperand{}, fmt.Errorf("%w: a charged chord share needs a prism, a BRep or a stacked prism", decaderr.ErrUnsupported)
 	}
 	share := Extent(b)
 	share.Floor = proofbound.ProductUpper(2, section)

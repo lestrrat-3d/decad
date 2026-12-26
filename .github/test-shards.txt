@@ -727,6 +727,7 @@
 9	0.30	TestTiltedCutHoldsItsAreaError
 11	0.50	TestCountersinkChainCopiesItsHoles
 4	0.20	TestMovedRevolveKeepsItsMeshThroughAChain
+4	1.00	TestMovedRevolveKeepsTheWorkCeiling
 14	0.10	TestMovedRevolveMeshesInParallel
 11	19.10	TestUnionCrossingLugs
 11	24.40	TestUnionCrossingLugsRows

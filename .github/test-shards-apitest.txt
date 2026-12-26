@@ -440,6 +440,7 @@
 2	0.01	TestPathPatternSpacingPlacesCopiesAtTheStatedDistance
 2	0.20	TestPatternUnionFoldsPolygonalPinsIntoAMeshPlate
 2	0.02	TestPatternedCircularGroup
+3	1.10	TestBlindBoreIsExact
 3	39.00	TestFacetedRetainedBlendSphereCornerSeamClear
 4	14.00	TestFlangedBentPipeIsExact
 4	1.44	TestLoftSectionsWholeCirclesAreTurned
@@ -448,6 +449,8 @@
 4	0.51	TestSweepPathWithRoundedPoints
 4	0.50	TestCopyAndMovedExtrudeNames
 3	38.00	TestCutChainedWindowOnBoreRims
+3	0.10	TestLoftFromPointHalfDiscStatesATightAreaBound
+3	0.10	TestLoftFromPointStatesATightAreaBound
 3	22.40	TestPatternedPairwiseRingOverlap
 2	0.01	TestPlacementCommandsRunOnceAndConsume
 2	0.01	TestPlanarUnionAreaBoundIsTiny
@@ -883,6 +886,7 @@
 4	0.30	TestCopyPreservesFacetedProvenance
 4	2.30	TestCrossCylinderBoreMouthChamferRefusesUnprovedCases
 4	0.04	TestCrossingBlindPocketOnThroughHole
+4	2.0	TestCutAcrossHoles
 4	0.01	TestCutSpanDisplacedLevelSurfaceTrim
 4	0.01	TestDisjointCutRetainsTargetPrismRecordNormalBound
 4	0.01	TestDraftMassProperties

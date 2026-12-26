@@ -1,8 +1,6 @@
 package prismcells
 
 import (
-	"math"
-
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -26,36 +24,10 @@ func (d SceneDelta) HasSharedSpans() bool { return len(d.shared.Spans) > 0 }
 // the record does not fit sectionDelta and the caller sets none.
 func ExactOperandsRecord(chain []sketch.BoundaryEdge, merged momentinput.Profile,
 	sectionDelta float64) (*prismrecord.CarrierRecord, bool, error) {
-	segs := merged.Outer.Segments
-	if len(merged.Holes) != 0 || len(chain) != len(segs) || len(segs) == 0 {
+	if len(merged.Holes) != 0 {
 		return nil, false, nil
 	}
-	cr := prismrecord.ZeroCarrierRecord(merged)
-	cr.SectionDelta = sectionDelta
-	n := len(segs)
-	for j := range n {
-		k := (j + 1) % n
-		endCut, endDelta, err := cutEnd(chain[j], segs[j], false)
-		if err != nil {
-			return nil, false, err
-		}
-		startCut, startDelta, err := cutEnd(chain[k], segs[k], true)
-		if err != nil {
-			return nil, false, err
-		}
-		delta := 0.0
-		if endCut {
-			delta = endDelta
-		}
-		if startCut {
-			delta = math.Max(delta, startDelta)
-		}
-		if delta > sectionDelta {
-			return nil, false, nil
-		}
-		cr.Junction[0][j] = delta
-	}
-	return &cr, true, nil
+	return exactLoopsRecord([][]sketch.BoundaryEdge{chain}, merged, sectionDelta)
 }
 
 // cutEnd reports whether the arrangement computed the parameter at one end

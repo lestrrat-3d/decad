@@ -54,6 +54,19 @@ func FaceLoop(f *topo.Face) (li int, side, isCap bool) {
 // keeps its tag. record, when non-nil, is b's valid owned carrier record.
 func PrismSideFaces(budget *proofbound.WorkBudget, b *topo.Body, pp prismrecord.Payload,
 	record *prismrecord.CarrierRecord) (map[int]struct{}, bool, error) {
+	return prismSideFaces(budget, b, pp, record, false)
+}
+
+// PrismExactWalls is PrismSideFaces that also keeps a side face of another loop
+// where record states no displacement of any segment the face has. Only the ends of
+// such a wall moved, along the wall, so its recorded surface is the one it denotes.
+func PrismExactWalls(budget *proofbound.WorkBudget, b *topo.Body, pp prismrecord.Payload,
+	record *prismrecord.CarrierRecord) (map[int]struct{}, bool, error) {
+	return prismSideFaces(budget, b, pp, record, true)
+}
+
+func prismSideFaces(budget *proofbound.WorkBudget, b *topo.Body, pp prismrecord.Payload,
+	record *prismrecord.CarrierRecord, byWall bool) (map[int]struct{}, bool, error) {
 	exact := map[int]bool{}
 	untag := map[int]struct{}{}
 	kept := false
@@ -80,13 +93,29 @@ func PrismSideFaces(budget *proofbound.WorkBudget, b *topo.Body, pp prismrecord.
 			isExact = isExact || (record != nil && record.ExactLoop(li))
 			exact[li] = isExact
 		}
-		if !isExact {
+		if !isExact && (!byWall || !exactSegments(f, record)) {
 			untag[fi] = struct{}{}
 			continue
 		}
 		kept = true
 	}
 	return untag, kept, nil
+}
+
+// exactSegments reports whether record states every segment of the side face f
+// undisplaced.
+func exactSegments(f *topo.Face, record *prismrecord.CarrierRecord) bool {
+	if record == nil {
+		return false
+	}
+	for _, o := range f.Origins {
+		var l, j int
+		if n, err := fmt.Sscanf(o.Role, "side(%d,%d)", &l, &j); err != nil || n != 2 ||
+			l < 0 || l >= len(record.Segment) || j < 0 || j >= len(record.Segment[l]) || record.Segment[l][j] != 0 {
+			return false
+		}
+	}
+	return len(f.Origins) != 0
 }
 
 // Walls is the set of displaced walls of body b, read once for the body: the

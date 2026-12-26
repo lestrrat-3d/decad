@@ -229,6 +229,12 @@ completes (§5). A placed or
 certificate-welded stitched solid therefore reads a real, bounded `Clearance`
 row instead of leaving the pair undecided.
 
+**A prism with a section displacement has a model only where its walls are exact** (`BuildPrismBodyCarriers`,
+`internal/clearance/body_carriers.go`): its body holds a valid carrier record (prism-boolean Part K §3) with every
+segment entry zero, as the cut across a hole records. Each wall then lies on its true carrier and only its ends moved
+along it, so the model charges the section displacement, times the lift's stretch, as one more term of the per-body
+displacement. Every other displaced section leaves the pair undecided.
+
 **A stacked prism's model (`addStacked`, `internal/clearance/pairkernel/geom.go`) is its record read face by face**: one
 carrier for each side wall of each wall column, for each cap and for each exposed part of an interface. A cup is such a
 record and takes the same model, and so does a stack that encloses a cavity, whose walls face the cavity. The faces come
@@ -453,6 +459,12 @@ only in trim):
 | `Circle3` × `Torus` | P8 — circle × spine, ⊕ |
 | `Circle3` × `Cone` | BB, 1-variable |
 | a vertex × any surface or curve | CF |
+
+An edge or a vertex that touches the spine of a cylinder, sphere or torus has no
+direction that places its feet. On a cylinder every foot shares the spine
+foot's axial station, so a station outside the face's window leaves none.
+Elsewhere each foot is at least the radius less the spine distance away, and
+the cell reports that lower bound alone.
 
 For two complete circle edges with axes exactly along world Z, centers that
 differ along only world X or Y, and a projected center distance strictly greater

@@ -78,7 +78,7 @@ func buildBars(ctx context.Context, env topo.Env, p Bars) (*topo.Body, [][2]*top
 	}
 	b := barsBuild{alloc: env.Alloc, frame: frame, radius: radius, scale: charge(p.Shaft, frame, radius), common: p.Common, body: body}
 	if p.Common {
-		err = b.commonPart(cuts[0], p.Tools[0], wall)
+		err = b.commonPart(ctx, env, cuts[0], p.Tools[0], wall)
 	} else {
 		err = b.union(ctx, env, p, cuts, wall)
 	}
@@ -164,17 +164,32 @@ func (b *barsBuild) mouths(cut Cut, scale float64, walls, bars [2]*topo.Face) er
 		// does for the shaft. The common part keeps the inner side of both.
 		way := far == b.common
 		walls[m].Loops = append(walls[m].Loops, topobuild.NewLoop(b.alloc, topo.Loop{Outer: b.common, CoEdges: []topo.CoEdge{{Edge: edge, Forward: way}}}))
-		bars[m].Loops = append(bars[m].Loops, topobuild.NewLoop(b.alloc, topo.Loop{Outer: b.common && far, CoEdges: []topo.CoEdge{{Edge: edge, Forward: !way}}}))
+		bars[m].Loops = append(bars[m].Loops, topobuild.NewLoop(b.alloc, topo.Loop{Outer: b.common && far && !cut.blind(), CoEdges: []topo.CoEdge{{Edge: edge, Forward: !way}}}))
 	}
 	return nil
 }
 
-func (b *barsBuild) commonPart(cut Cut, tool Tool, wall *topo.Face) error {
+func (b *barsBuild) commonPart(ctx context.Context, env topo.Env, cut Cut, tool Tool, wall *topo.Face) error {
 	b.add(cut.taken(b.radius))
 	like, half := topo.Face{Surface: wall.Surface, NormalRecord: wall.NormalRecord, Origins: wall.Origins}, intervaljet.Point(0.5)
-	walls := [2]*topo.Face{b.part(like, cut.ShaftArea.Mul(half)), b.part(like, cut.ShaftArea.Mul(half))}
-	inner := b.part(barWall(tool), cut.BoreArea)
-	b.body.Lumps[0].Shells[0].Faces = []*topo.Face{walls[0], walls[1], inner}
+	var walls [2]*topo.Face
+	var faces []*topo.Face
+	for m := range walls {
+		if !cut.Stops[m] {
+			walls[m] = b.part(like, cut.ShaftArea.Mul(half))
+			faces = append(faces, walls[m])
+		}
+	}
+	inner := b.part(barWall(tool), cut.boreWall())
+	faces = append(faces, inner)
+	if cut.blind() {
+		end, err := floorOf(ctx, env, tool, cut, inner)
+		if err != nil {
+			return err
+		}
+		faces = append(faces, end)
+	}
+	b.body.Lumps[0].Shells[0].Faces = faces
 	box, ok := commonBox(b.frame, b.radius, cut, b.scale)
 	if !ok {
 		return errMiss

@@ -52,7 +52,8 @@ type Cut struct {
 	// point of the far mouth lies before. The near mouth lies before its negative.
 	Inner iv
 	// Ends are the places of the tool's two ends, counted alike, and Stops tells
-	// of each whether it lies inside the shaft. At most one does.
+	// of each whether it lies inside the shaft. At most one does. The integrals
+	// above are those of the whole bore either way (taken).
 	Ends  [2]iv
 	Stops [2]bool
 }
@@ -65,6 +66,12 @@ const cells = 512
 // axis is within 1/8 of parallel to the shaft's, or the bore is not strictly
 // inside the shaft's radius by the arithmetic's own rounding.
 func Measure(R iv, b Bore) (Cut, bool) {
+	c, ok := place(R, b)
+	return c, ok && c.integrate(R)
+}
+
+// place is Measure without the four integrals, which cost far more than all the rest.
+func place(R iv, b Bore) (Cut, bool) {
 	pt := intervaljet.Point
 	r := b.Radius
 	if !(R.Lo > 0) || !(r.Lo > 0) {
@@ -102,6 +109,25 @@ func Measure(R iv, b Bore) (Cut, bool) {
 		c.Foot[i] = p[i].Sub(along.Mul(d[i]))
 	}
 
+	// A removed point is Foot + x·n + y·m + s·d with |y| ≤ r and
+	// |s·Sin − y·Cos| ≤ sqrt(R² − (e + x)²) ≤ R: its height above Foot is
+	// y/Sin + w·Cos/Sin with |w| ≤ R.
+	rise, _ := r.Add(R.Mul(pt(c.Cos.Abs()))).Div(sin)
+	c.Low, c.High = c.Foot[2].Sub(rise), c.Foot[2].Add(rise)
+	lean := r.Mul(pt(c.Cos.Abs()))
+	c.Reach, _ = R.Add(lean).Div(sin)
+	// A mouth's point is at (y·Cos ± sqrt(R² − (e + x)²))/Sin.
+	least, ok := R.Sq().Sub(edge.Sq()).Sqrt()
+	if !ok {
+		return Cut{}, false
+	}
+	c.Inner, _ = least.Sub(lean).Div(sin)
+	return c, true
+}
+
+// integrate fills in the four integrals of c, which place made for the same R.
+func (c *Cut) integrate(R iv) bool {
+	pt := intervaljet.Point
 	// x = ±r(1 − t²)/(1 + t²) for t in [0, 1] makes sqrt(r² − x²) = 2rt/(1 + t²)
 	// and dx = 4rt/(1 + t²)² dt, so every integrand below is rational in t but
 	// for the one root of the shaft. Each cell is summed by its midpoint's
@@ -112,11 +138,11 @@ func Measure(R iv, b Bore) (Cut, bool) {
 	con := intervaljet.JetConst
 	integrands := func(t jet, sign float64) ([4]jet, bool) {
 		one := con(pt(1)).Add(t.Mul(t))
-		x, _ := con(r).Mul(con(pt(1)).Sub(t.Mul(t))).Div(one)
+		x, _ := con(c.Radius).Mul(con(pt(1)).Sub(t.Mul(t))).Div(one)
 		x = x.Scale(pt(sign))
-		half, _ := con(pt(2).Mul(r)).Mul(t).Div(one) // sqrt(r² − x²)
-		speed, _ := con(pt(2)).Mul(half).Div(one)    // |dx/dt|
-		angle, _ := con(pt(2)).Div(one)              // |dx/dt| over sqrt(r² − x²)
+		half, _ := con(pt(2).Mul(c.Radius)).Mul(t).Div(one) // sqrt(r² − x²)
+		speed, _ := con(pt(2)).Mul(half).Div(one)           // |dx/dt|
+		angle, _ := con(pt(2)).Div(one)                     // |dx/dt| over sqrt(r² − x²)
 		off := con(c.Offset).Add(x)
 		chord, ok := con(R.Sq()).Sub(off.Mul(off)).Sqrt() // sqrt(R² − (e + x)²)
 		if !ok || !(chord.V.Lo > 0) {
@@ -135,7 +161,7 @@ func Measure(R iv, b Bore) (Cut, bool) {
 		for _, sign := range [2]float64{1, -1} {
 			bend, ok := integrands(over, sign)
 			if !ok {
-				return Cut{}, false
+				return false
 			}
 			at, _ := integrands(mid, sign)
 			for k := range sums {
@@ -145,28 +171,14 @@ func Measure(R iv, b Bore) (Cut, bool) {
 	}
 	width := pt(h)
 	volume, moment, shaft, bore := sums[0], sums[1], sums[2], sums[3]
-	scale := func(sum iv, k float64) iv {
-		out, _ := sum.Mul(width).Mul(pt(k)).Div(sin)
+	scale := func(sum iv) iv {
+		out, _ := sum.Mul(width).Mul(pt(4)).Div(c.Sin)
 		return out
 	}
-	c.Volume, c.Moment = scale(volume, 4), scale(moment, 4)
-	c.ShaftArea = scale(shaft.Mul(R), 4)
-	c.BoreArea = scale(bore.Mul(r), 4)
-
-	// A removed point is Foot + x·n + y·m + s·d with |y| ≤ r and
-	// |s·Sin − y·Cos| ≤ sqrt(R² − (e + x)²) ≤ R: its height above Foot is
-	// y/Sin + w·Cos/Sin with |w| ≤ R.
-	rise, _ := r.Add(R.Mul(pt(c.Cos.Abs()))).Div(sin)
-	c.Low, c.High = c.Foot[2].Sub(rise), c.Foot[2].Add(rise)
-	lean := r.Mul(pt(c.Cos.Abs()))
-	c.Reach, _ = R.Add(lean).Div(sin)
-	// A mouth's point is at (y·Cos ± sqrt(R² − (e + x)²))/Sin.
-	least, ok := R.Sq().Sub(edge.Sq()).Sqrt()
-	if !ok {
-		return Cut{}, false
-	}
-	c.Inner, _ = least.Sub(lean).Div(sin)
-	return c, true
+	c.Volume, c.Moment = scale(volume), scale(moment)
+	c.ShaftArea = scale(shaft.Mul(R))
+	c.BoreArea = scale(bore.Mul(c.Radius))
+	return true
 }
 
 // crossingGap bounds how far apart two mouths lie at the same t, both of cylinders
@@ -193,12 +205,47 @@ func crossingGap(R iv, c Cut) (float64, bool) {
 }
 
 // Clear reports whether a and b are proven to remove no common point. Every
-// point a bore removes is within its radius of the piece of its axis within
-// Reach of Foot, so the two are apart where those two pieces are. Disjoint height
-// slabs prove it at once.
+// point a bore removes is within its radius of its axis, at a place in within. So
+// the two are apart where those pieces of the axes are. Disjoint height
+// slabs prove it at once, and so does a flat end with all of the other bore beyond it.
 func Clear(a, b Cut) bool {
-	return a.High.Hi < b.Low.Lo || b.High.Hi < a.Low.Lo ||
-		apart(a, b, iv{Lo: -a.Reach.Hi, Hi: a.Reach.Hi}, iv{Lo: -b.Reach.Hi, Hi: b.Reach.Hi})
+	return a.High.Hi < b.Low.Lo || b.High.Hi < a.Low.Lo || beyondEnd(a, b) || beyondEnd(b, a) ||
+		apart(a, b, a.within(), b.within())
+}
+
+// within holds the places along the axis, counted from Foot, of every point that c removes.
+func (c Cut) within() iv {
+	out := iv{Lo: -c.Reach.Hi, Hi: c.Reach.Hi}
+	if c.Stops[0] {
+		out.Lo = c.Ends[0].Lo
+	}
+	if c.Stops[1] {
+		out.Hi = c.Ends[1].Hi
+	}
+	return out
+}
+
+// blind reports whether c ends inside the shaft.
+func (c Cut) blind() bool { return c.Stops[0] || c.Stops[1] }
+
+// beyondEnd reports whether the flat end of a inside the shaft lies between all that a removes and all that b does.
+func beyondEnd(a, b Cut) bool {
+	if !a.blind() {
+		return false
+	}
+	var from, cos iv
+	for k := range 3 {
+		from = from.Add(b.Foot[k].Sub(a.Foot[k]).Mul(a.Axis[k]))
+		cos = cos.Add(a.Axis[k].Mul(b.Axis[k]))
+	}
+	// A point of b lies within its radius times the sine of the angle between the axes of its own place on b's.
+	square := iv{Hi: max(0, intervaljet.Point(1).Sub(cos.Sq()).Hi)}
+	sin, ok := square.Sqrt()
+	if !ok {
+		return false
+	}
+	places := give(from.Add(b.within().Mul(cos)), b.Radius.Mul(sin).Hi)
+	return a.Stops[0] && places.Hi < a.Ends[0].Lo || a.Stops[1] && places.Lo > a.Ends[1].Hi
 }
 
 // ClearOutside reports whether the two bars that a and b were measured from are
@@ -247,6 +294,8 @@ var pi = iv{Lo: math.Pi, Hi: math.Nextafter(math.Pi, 4)}
 // area that ends up inside, and the first moment of the common part about the
 // shaft's origin.
 //
+// The common part of the two has the same volume, area and first moment.
+//
 // A bar that passes the shaft takes what Measure states. One that stops at the
 // place E takes, over its cross-section (x, y) with y along Axis × Normal, the
 // length from E to the one mouth at (y·Cos ± w)/Sin, w² = R² − (e + x)². The terms
@@ -263,9 +312,8 @@ func (c Cut) taken(R iv) (volume, area iv, moment [3]iv) {
 		}
 		return c.Volume, c.ShaftArea.Add(c.BoreArea), moment
 	}
-	half, r2 := pt(0.5), c.Radius.Sq()
-	disc := pi.Mul(r2)
-	bend := disc.Mul(r2).Mul(pt(0.25)) // ∫y² over the disc
+	half, disc := pt(0.5), pi.Mul(c.Radius.Sq())
+	bend := disc.Mul(c.Radius.Sq()).Mul(pt(0.25)) // ∫y² over the disc
 	from := stop.Mul(mouth)
 	volume = c.Volume.Mul(half).Sub(from.Mul(disc))
 	area = c.ShaftArea.Add(c.BoreArea).Mul(half).Sub(from.Mul(pt(2)).Mul(pi).Mul(c.Radius)).Add(disc)
@@ -278,6 +326,27 @@ func (c Cut) taken(R iv) (volume, area iv, moment [3]iv) {
 			Add(upright[k].Mul(across).Add(c.Axis[k].Mul(along)).Mul(mouth))
 	}
 	return volume, area, moment
+}
+
+// boreWall is the area of the bore's wall inside the shaft. One that stops at E runs from there to its one mouth.
+func (c Cut) boreWall() iv {
+	around := intervaljet.Point(2).Mul(pi).Mul(c.Radius)
+	half := c.BoreArea.Mul(intervaljet.Point(0.5))
+	switch {
+	case c.Stops[0]:
+		return half.Sub(c.Ends[0].Mul(around))
+	case c.Stops[1]:
+		return half.Add(c.Ends[1].Mul(around))
+	}
+	return c.BoreArea
+}
+
+// shaftWall is the area that the mouths of c take from the shaft's wall.
+func (c Cut) shaftWall() iv {
+	if c.blind() {
+		return c.ShaftArea.Mul(intervaljet.Point(0.5))
+	}
+	return c.ShaftArea
 }
 
 // apart reports whether the pieces s of a's axis and t of b's are proven farther

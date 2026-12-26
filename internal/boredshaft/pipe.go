@@ -104,7 +104,7 @@ func (p Pipe) clearOf(tool prismrecord.Payload, rings [2]Ring) bool {
 	if !ok {
 		return false
 	}
-	bore, ok := s.measure(tool, true)
+	bore, ok := s.place(tool)
 	if !ok {
 		return false
 	}
@@ -352,17 +352,17 @@ func (s seat) hold(tool prismrecord.Payload) (b Bore, length iv, ok bool) {
 		Radius: wide(r, defect)}, wide(tool.Z1-tool.Z0, defect), true
 }
 
-// measure encloses what cutting tool from s removes, and proves the class of
+// place reads where tool passes s, and proves the class of
 // agent-docs/bored-shaft-design.md §3 for the two alone: the mouths lie between the
-// ends of s, and the tool passes the whole wall, with both its ends farther along
-// its axis from Foot than any removed point. A joined bar may have one of them
-// inside s instead.
-func (s seat) measure(tool prismrecord.Payload, joined bool) (Cut, bool) {
+// ends of s, and each end of the tool lies farther along its axis from Foot than any
+// removed point, or one of them has its whole flat end inside s. The cut it returns
+// has no integrals yet.
+func (s seat) place(tool prismrecord.Payload) (Cut, bool) {
 	bore, length, ok := s.hold(tool)
 	if !ok {
 		return Cut{}, false
 	}
-	cut, ok := Measure(s.radius, bore)
+	cut, ok := place(s.radius, bore)
 	if !ok || !(cut.Low.Lo > s.prism.Z0Delta) || !(cut.High.Hi < s.height.Lo) {
 		return Cut{}, false
 	}
@@ -373,7 +373,7 @@ func (s seat) measure(tool prismrecord.Payload, joined bool) (Cut, bool) {
 	cut.Ends = [2]iv{give(from.Neg(), tool.Z0Delta), give(length.Sub(from), tool.Z1Delta)}
 	for k, beyond := range [2]bool{cut.Ends[0].Hi < -cut.Reach.Hi, cut.Ends[1].Lo > cut.Reach.Hi} {
 		cut.Stops[k] = !beyond
-		if !beyond && (!joined || cut.Stops[1-k] || !stopsInside(s.radius, s.prism.Z0Delta, s.height.Lo, cut, cut.Ends[k])) {
+		if !beyond && (cut.Stops[1-k] || !stopsInside(s.radius, s.prism.Z0Delta, s.height.Lo, cut, cut.Ends[k])) {
 			return Cut{}, false
 		}
 	}

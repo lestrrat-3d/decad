@@ -338,6 +338,5 @@ func checkSeamSetbacks(source *prismrecord.CircleSeam, original prismrecord.Payl
 
 // seamReconstruction demands that Sketch reproduce the bounded section.
 func seamReconstruction(ctx context.Context, profile momentinput.Profile, pp prismrecord.Payload) error {
-	_, _, err := momentinput.ReconstructProfileOnFrame(ctx, profile, pp.Frame)
-	return err
+	return momentinput.RebuildsOnFrame(ctx, profile, pp.Frame)
 }

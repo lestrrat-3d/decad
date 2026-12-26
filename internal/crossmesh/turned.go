@@ -60,9 +60,12 @@ func BuildTurned(ctx context.Context, m boredshaft.Model, host *topo.Body, wall 
 	budget := proofbound.NewWorkBudget(ctx)
 	rims := slices.Clone(b.on) // a bore adds its corners to copies of these
 	for i, c := range m.Cuts {
-		b.out.order = append(b.out.order, FirstBore+i)
-		if err := b.bore(budget, FirstBore+i, c, tol[i+1]); err != nil {
+		b.out.order = append(b.out.order, FirstBore+2*i)
+		if err := b.bore(budget, FirstBore+2*i, c, tol[i+1]); err != nil {
 			return nil, err
+		}
+		if len(b.out.Facets[FirstBore+2*i+1]) != 0 {
+			b.out.order = append(b.out.order, FirstBore+2*i+1)
 		}
 	}
 	out, err := b.walls(ctx, budget)

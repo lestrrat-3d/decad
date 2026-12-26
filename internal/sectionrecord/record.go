@@ -122,8 +122,10 @@ type CircleSeg struct {
 	Center Point2      `json:"center"`
 	Radius units.Value `json:"radius"`
 	CCW    bool        `json:"ccw"`
-	TStart float64     `json:"t_start"` // the full period for a whole edge
-	TEnd   float64     `json:"t_end"`
+	// The full period for a whole edge. One arc across parameter zero runs past
+	// 0 or 1 (JoinCircleSeam).
+	TStart float64 `json:"t_start"`
+	TEnd   float64 `json:"t_end"`
 }
 
 // ArcSeg mirrors geom.Arc: three pinned points, the arc swept

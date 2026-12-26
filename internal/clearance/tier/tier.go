@@ -132,6 +132,15 @@ func (k *Kernel) VertexFace(budget *proofbound.WorkBudget, v r3.Vec, f *clearanc
 	default:
 		d, foot := clearance.SpineDistOf(f, v)
 		if d <= k.tol {
+			// The vertex is on the spine, so no direction places the feet; the
+			// curve tier's feOffsetEmit reads an edge through it the same way.
+			if f.Kind == clearance.CkCylinder && f.ZWin.Classify(foot.Sub(f.Anchor).Dot(f.Axis), k.tol) == -1 {
+				return nil
+			}
+			if near := clearance.PointDist(f.Radius).Minus(clearance.SpineDist(f, v)); near.Lo > k.tol {
+				sink.LoOnly(near.Lo)
+				return nil
+			}
 			sink.Unsure = true
 			return nil
 		}

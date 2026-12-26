@@ -646,6 +646,35 @@ missing from the first cell. The first cell is the whole result, recorded throug
 cut, with the same charges and no cut charge. The enclosed holes' walls are gone, and the tool's wall takes their
 place. A tool that touches a hole it encloses is a miss (below).
 
+**`Cut` whose tool crosses a hole of the target.** A through tool that crosses a hole, or the outline of a target
+with holes, leaves cells no whole-loop match takes. `prismcells.resolveAndBuildHoledCut`
+(`internal/prismcells/holed_cut.go`) arranges the tool with every loop of the target that `NearCutTarget` leaves in the
+scene, reads each cell against the whole target and against the tool (`ClassifyRegions`), and merges the target's cells
+outside the tool into closed loops. It admits:
+
+- undisplaced operands, a section map that is the identity or proven exact at every mapped point, no walk charge and
+  no shared wall;
+- a result of one region. Every merged loop keeps the material on its left, so its outer loop is the one with a
+  positive area. `LoopAreaEnclosure` proves the sign of each; two outer loops are two lumps and miss;
+- loops that keep apart: none shares an entity or a point with another. The points are those of sketch's own queries
+  (`RegionContact`), as for a tangent contact below, and §6's audit then proves the nesting.
+
+**One arc across parameter zero.** `sketch` cuts a circle where its parameter is zero, so an arc that passes that point
+arrives as two edges, `[lo, 1]` and `[0, hi]`. This cut states them as one `CircleSeg` (`sectionrecord.JoinCircleSeam`),
+so the wall is one face with no upright edge inside it, as on the mesh path. The range is `[lo − 1, hi]` where
+`lo ≥ 1/2`, an exact shift, and `[lo, 1 + hi]` otherwise. The second may round; the junctions at both ends of the arc
+are then charged the circle's speed times the exact rounding (`joinSeams`, `internal/prismcells/holed_cut.go`). Both
+forms keep the arc's angles among those an `ArcSeg` reaches. Two edges that make a whole circle are not joined.
+Record validation admits exactly these two forms. `RecordsEqual` joins both sides and finds them equal only where the
+joined range holds the ends of both pieces exactly, and every function that returns a `sketch` region for a record asks
+that. Two checks return no region and only ask whether `sketch` arranges the record's region from its own curves:
+validation and `RebuildsOnFrame`. For them an end the record holds rounded matches each end that rounds to it
+(`recordsMatch`). No other cut and no `Union` writes these forms.
+
+The result carries §7's cut charge and a carrier record (Part K §5.2), so later lateral blends read it. A hole set
+aside before the arrangement comes back whole, with zero entries in that record. Everything else is a miss, never a
+refusal, and takes the mesh path.
+
 **A tangent contact is not clean nesting.** Sketch's arrangement neither cuts
 nor flags a clean tangency: a tool circle or arc touching a target wall at one
 interior point leaves both loops whole, so the match above succeeds. The cut
@@ -770,7 +799,7 @@ regardless of who authored the input curves it was cut from.
 | `Cut` whose tool ends inside the target and whose boundary crosses the target's (a side notch) | mesh path; where the tool is tangent to the outline at a recorded vertex or the mesh path refuses, general-boolean §3 A9's BRep |
 | `Cut` whose tool lies strictly inside both target ends (an enclosed void) | G5, mesh path; a void shell is not a stage this design admits |
 | Interface-aligned blind `Cut` whose displaced tool end or interface has no recorded denoted level, whose denoted levels differ, touching opposed holes, or section displacement | Equal denoted levels with monotone holes and proved separate opposed holes build, and overlapping opposed holes of axis-aligned lines, circles and arcs at an undisplaced level build general-boolean §3 A8's BRep; these cases take the mesh path (stacked §2.1, §7 stage 3) |
-| `Cut` whose tool crosses an existing hole's boundary instead of enclosing it whole | no whole-loop match; a blind tool takes general-boolean §3 A7 (one hole), else the mesh path, and A9 where the mesh path refuses |
+| `Cut` whose tool crosses an existing hole's boundary instead of enclosing it whole | a through tool builds as §4.2 "`Cut` whose tool crosses a hole of the target" states; a blind tool takes general-boolean §3 A7 (one hole), else the mesh path, and A9 where the mesh path refuses |
 | Two carriers closer than `sketch`'s vertex-merge distance (`1e-7` of the scene's larger extent) but not one carrier at round-off, so a merged cell reports `Valid == false`: two boxes with a gap, overlap or side step of 1e-9 mm | unresolved, next route, ending at the mesh path. `sketch`'s invalid cell proves nothing about the operands, and the mesh path reads the held facets with exact predicates, so it neither closes the gap nor widens the bound to cover it (`prismcells.mergeSurvivors`). A scene that only matches whole loops keeps RB1 |
 | `Intersect` with disjoint intervals | G5, mesh path (result is empty; unchanged `BooleanEmpty`) |
 | `Union` with a holed operand | G6, mesh path; unequal intervals build exactly where a prism's holes stay clear of a hole-free partner (Part G §3 "Holes that stay clear"), or as an A1 brep with a hole sharing a span with the other outline (general-boolean §3 "A1 as a brep", holed operands) |
@@ -779,7 +808,7 @@ regardless of who authored the input curves it was cut from.
 | `Intersect` with a holed operand outside §3.1's one-hole clean-nesting arm | G6, mesh path; the result may require several regions or a split boundary |
 | A shared span `prismcells.CoincidentEdges` cannot attribute to one partner, or a cell walking a circular run past another cell's vertex | unresolved, mesh path (Part G §3 A3) |
 | A displaced pair whose shared span lies inside or outside the result | mesh path: the true walls can part, and no recorded edge bounds the sliver (Part G §3 A3) |
-| A holed `Cut` target whose tool does not clear it via clean nesting (the crossing classifier is scoped to hole-free operands on both sides, §4.2) | mesh path, except general-boolean §3 A7's blind Cut across one through hole, and A9's where the mesh path refuses; the clean-nesting path above still covers a holed target whose tool does not touch it |
+| A holed `Cut` target whose tool does not clear it via clean nesting and that §4.2's holed crossing does not admit (a displaced operand, a trimmed circular carrier such as an earlier crossing left, a shared wall, loops that touch, two lumps) | mesh path, except general-boolean §3 A7's blind Cut across one through hole, and A9's where the mesh path refuses; the clean-nesting path above still covers a holed target whose tool does not touch it |
 | A `Cut` tool whose circle or arc touches a target wall at one point without crossing it (a round pocket tangent to a hole or to the outer wall) | mesh path through §4.2's tangent-contact query: a blind pocket builds a faceted result; a tool through the whole target takes the mesh path too, where the shifted retry opens both caps and moves it off the wall, and which refuses it with `BooleanUnsupportedContact` when the gap tolerance is too small |
 | A `Cut`/`Intersect` selection covering two or more disjoint regions (a multi-region coplanar overlap) | no BODY is built: a `ProfileRecord` carries one outer loop, so resolution fails to close one (§4.2) and the pair takes the mesh path, waiting on a multi-lump prism payload that is not currently planned. `Verify`'s interference reading answers such a pair anyway, without a body, through §4.5's overlap-area reading |
 | A disjoint-footprint `Union` (two separate lumps) | resolution fails to close one loop (§4.2); Part G §3 A5 builds a prism group when the loops are proven disjoint. `Verify` answers the pair through its disjoint/overlap partition (`agent-docs/verification-design.md` §1) rather than through §4.5 |
@@ -1611,7 +1640,7 @@ face this rule leaves unnamed selects by geometric predicate (`Facing`,
 |---|---|
 | Tessellation | The result is an ordinary `prismPayload` and `agent-docs/tessellation-design.md` §5's prism contract applies, with §7's section displacement as a term of its own there: it displaces the analytic boundary a mesh approximates, so it does not ride in that contract's stored-coordinate rounding term, while the per-end axial displacement still does. Tessellation §5 reserves the section displacement from the requested tolerance before chording, refuses a tolerance it exhausts, and charges it to every face bound and to `areaSlack`, so chording plus that displacement stays within `tol`. The reservation covers no other term: the per-end axial displacement rides on top of it and can lift the published `Bound` above `tol`, which tessellation §1's Tolerance row allows. A mesh of an assembled body is `Exact`-trimmed only where every one of those displacements is zero. |
 | `ThroughAll` / `ThroughAllSide` | The stop adds the section's reach along the sweep direction to the recorded extent bound. See the projection rule below. |
-| Clearance kernel | Unchanged where `δ == 0` — dispatches on payload class; `prismPayload` already has full analytic support (`internal/clearance/pairkernel`'s coplanar `Plane`×`Plane` certificate, `offsetPair`, etc.). Where `δ > 0` the kernel builds no model for the body and the pair reads `Suspect`: every certificate it emits is an exact statement about the carriers it read, and a carrier the payload holds only within `δ` of the one it denotes cannot support one. Widening the kernel's own candidate intervals by `δ` is a separate piece of work, not this design's. |
+| Clearance kernel | Unchanged where `δ == 0` — dispatches on payload class; `prismPayload` already has full analytic support (`internal/clearance/pairkernel`'s coplanar `Plane`×`Plane` certificate, `offsetPair`, etc.). Where `δ > 0` and the body holds a valid carrier record with every segment entry zero, every wall lies on its true carrier, and the model charges `δ` as displacement (`agent-docs/clearance-design.md` §2). Where `δ > 0` without one the kernel builds no model for the body and the pair reads `Suspect`: every certificate it emits is an exact statement about the carriers it read, and a carrier the payload holds only within `δ` of the one it denotes cannot support one. Widening the kernel's own candidate intervals by `δ` is a separate piece of work, not this design's. |
 | Interference (`Verify`) | **Reads the analytic path through two read-only entry points, tried in order.** After its containment and represented-set-equality certificates, `internal/verifyrun/interference.go`'s `MeasuredInterference` calls `booleandispatch.AnalyticIntersect` (`boolean.go`) — a read-only twin of `performBoolean`'s analytic dispatch that runs `prismboolean.Try`/`prismrecord.Build` under a temporary producer identity and never commits, so it consumes neither operand — and publishes the built payload's own volume. A pair that twin does not admit (`ok == false`) next reaches §4.5's overlap-area reading, which measures a selection covering any number of disjoint regions and publishes a volume with no body at all; the two-stage order keeps every pair the twin already answers byte-identical. A pair neither admits falls back unchanged to `evaluateBoolean`'s read-only mesh intersection. Both analytic answers are still subject to §6's positive-volume gate (`agent-docs/interference-design.md` §6). "Admitted" covers `Union`'s select-all path, `Cut`/`Intersect`'s clean-nesting sub-case, the crossing sub-case, and a multi-region coplanar overlap. `agent-docs/interference-design.md` §5.2 records the boundary this closes. |
 | Surveys (wall/undercut/min-radius) | No new code — they dispatch on payload class, and support is immediate where `δ == 0`. The undercut reading is a normal-direction membership and is unaffected at any `δ`. The wall and min-radius readings publish the bound their own arithmetic proves at `δ == 0` — a candidate's own division or square root, never the section displacement — and are staged at `δ > 0`, answering undecided (`Suspect`, never a silent pass): `δ` is not a term either reading may absorb into that bound, because the wall reading is not a quantity a displacement widens by a fixed amount — its allowance-angle contact families (verification §6) can change membership under a boundary perturbation, so a proven displaced reading needs the survey's own theory extended, not a term added to a bound. |
 | `Verify`'s structural/tolerance gates | Structurally unchanged — `prismPayload` is valid by construction as always. The TOLERANCE gate anchors each reading against a reference the body's own geometry supplies, and at `δ > 0` it cannot read that geometry through the clearance kernel's model, which the row above declines to build. It reads station witnesses on the body's OWN recorded section instead (`gatewitness.Prism`), each charged its own lift's gap, and hands them to the same shared reader every arm publishes through: `diameter.PointsWithBudget` states the winning pair's own distance computed over exact rationals and rounded toward zero, never the float scan's norm. The gate then shrinks that station maximum by twice the SUM of `δ`, the axial displacement and the widest station gap, rounding the shrunken value toward zero as well (`diameter.LowerForDisplacement`), which verification design §3 proves a lower bound on the denoted body's own diameter. A displaced body is therefore judged on the same terms as any other: a reading passes when its bound meets the tolerance and reports `Suspect` with a stated `Required` threshold when it does not. |
@@ -1965,7 +1994,7 @@ it denotes:
   sets each record is only within its own `δ` of.
 - `prismrecord.Payload.RequireExactSection` refuses the receiver for
   `Fillet`/`Chamfer`/`Shell` with `ErrUnsupported`, since a rewrite of that
-  section has no proven displacement of its own. A `Chamfer` it refuses
+  section has no proven displacement of its own. A `Fillet` or `Chamfer` it refuses
   first tries brep-modify §2.2's faceted view, which rewrites no recorded
   coordinate.
 
@@ -7325,6 +7354,11 @@ parameters (`TExact`, which `sketchrecord.RecordEdge` requires) and topology.
 operands share, such as the axis, counts as one exact carrier: the reduction admits a shared line or circle only where
 both operands hold it exactly (`CoincidentReading.ExactCarriers`). `SectionDelta` of the record covers all its entries and
 may exceed the payload's own.
+
+A `Cut` across a hole of the target (prism-boolean §4.2) sets the same record over every loop of its result
+(`prismcells.exactLoopsRecord`), by the same proof: both operands are undisplaced, the tool's mapped carriers are
+exact, and the merged loops are cycles of the same arrangement. A hole left out of that arrangement is the target's
+own loop, so its entries are zero.
 
 #### 5.3 Extended one-scene `Union`
 

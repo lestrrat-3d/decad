@@ -34,11 +34,12 @@ type Tool struct {
 	Normal  *topo.NormalRef
 }
 
-// Payload is a round shaft with round bores through its wall. Shaft is the
+// Payload is a round shaft with round bores through its wall, each open at both
+// ends or with a flat floor inside the shaft. Shaft is the
 // shaft's own prism, one whole circle swept along its normal, and Tools the
 // bores' tools in the order they were cut. Build proves again that each bore
-// passes the wall as two separate mouths between the ends and apart from every
-// other bore.
+// passes the wall as one or two separate mouths between the ends and apart from
+// every other bore.
 type Payload struct {
 	Shaft prismrecord.Payload
 	Tools []Tool
@@ -46,7 +47,7 @@ type Payload struct {
 	// gives them, so the faces keep the identities the shaft had.
 	Origins map[string][]provenance.Ref
 	// joined marks the record of a union, whose tools must be apart from one
-	// another only outside the shaft, and may each end inside it on one side.
+	// another only outside the shaft.
 	joined bool
 	// proven are the measured cuts of the first bores, kept from the body the
 	// record was read from, so a later cut measures its own bore only.
@@ -211,7 +212,7 @@ func (p Payload) cuts() (axes, iv, []Cut, error) {
 	}
 	out := make([]Cut, len(p.Tools))
 	for i := copy(out, p.proven); i < len(out); i++ {
-		cut, ok := s.measure(p.Tools[i].Prism, p.joined)
+		cut, ok := s.place(p.Tools[i].Prism)
 		if !ok {
 			return axes{}, iv{}, nil, errMiss
 		}
@@ -223,13 +224,16 @@ func (p Payload) cuts() (axes, iv, []Cut, error) {
 				return axes{}, iv{}, nil, errMiss
 			}
 		}
+		if !cut.integrate(s.radius) {
+			return axes{}, iv{}, nil, errMiss
+		}
 		out[i] = cut
 	}
 	return s.frame, s.radius, out, nil
 }
 
-// Build creates the shaft's topology with two closed mouths in its wall and one
-// wall for each bore, and states volume, area and centroid from the shaft's own
+// Build creates the shaft's topology with the closed mouths in its wall, one
+// wall for each bore and a floor for each blind one, and states volume, area and centroid from the shaft's own
 // less what each bore's integrals enclose. It builds no mesh.
 func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	shaft, radius, cuts, err := p.cuts()
@@ -260,18 +264,27 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	}
 	for i, cut := range cuts {
 		tool := p.Tools[i]
-		lever, ok := cut.Moment.Div(cut.Volume)
-		if !ok {
-			return nil, errMiss
+		inside := cut.boreWall()
+		if cut.blind() {
+			gone, _, first := cut.taken(radius)
+			for k := range moment {
+				moment[k] = moment[k].Sub(first[k])
+			}
+			volume = volume.Sub(gone)
+		} else {
+			lever, ok := cut.Moment.Div(cut.Volume)
+			if !ok {
+				return nil, errMiss
+			}
+			for k := range moment {
+				moment[k] = moment[k].Sub(cut.Foot[k].Add(lever.Mul(cut.Normal[k])).Mul(cut.Volume))
+			}
+			volume = volume.Sub(cut.Volume)
 		}
-		for k := range moment {
-			moment[k] = moment[k].Sub(cut.Foot[k].Add(lever.Mul(cut.Normal[k])).Mul(cut.Volume))
-		}
-		volume = volume.Sub(cut.Volume)
-		area = area.Sub(cut.ShaftArea).Add(cut.BoreArea)
-		wallArea = wallArea.Sub(cut.ShaftArea)
+		area = area.Sub(cut.shaftWall()).Add(inside)
+		wallArea = wallArea.Sub(cut.shaftWall())
 
-		boreArea, boreAreaBound := state(cut.BoreArea)
+		boreArea, boreAreaBound := state(inside)
 		face := topobuild.NewFace(env.Alloc, topo.Face{
 			Area: boreArea, AreaBound: boreAreaBound,
 			Surface: tool.Surface, NormalRecord: tool.Normal,
@@ -280,16 +293,35 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 			Origins:  tool.Origins,
 			Body:     body,
 		})
-		for _, far := range [2]bool{false, true} {
+		shell.Faces = append(shell.Faces, face)
+		if cut.blind() {
+			floor, err := floorOf(ctx, env, tool, cut, face)
+			if err != nil {
+				return nil, err
+			}
+			// The body lies on the other side of the floor and of its rim than the tool does.
+			rim := floor.Loops[0].CoEdges[0].Edge
+			rim.Convex = !rim.Convex
+			for _, f := range [2]*topo.Face{face, floor} {
+				use := &f.Loops[0].CoEdges[0]
+				use.Forward = !use.Forward
+			}
+			floor.Reversed = !floor.Reversed
+			area = area.Add(faceArea(floor))
+			shell.Faces = append(shell.Faces, floor)
+		}
+		for m, far := range [2]bool{false, true} {
+			if cut.Stops[m] {
+				continue
+			}
 			// A hole's mouth is concave by the walked boundary, as a hole's rim is.
 			edge, ok := mouthEdge(env.Alloc, shaft, scale, radius, cut, far, false, shaftSurface, tool.Surface, wall, face)
 			if !ok {
 				return nil, errMiss
 			}
 			wall.Loops = append(wall.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{CoEdges: []topo.CoEdge{{Edge: edge, Forward: !far}}}))
-			face.Loops = append(face.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{Outer: far, CoEdges: []topo.CoEdge{{Edge: edge, Forward: far}}}))
+			face.Loops = append(face.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{Outer: far && !cut.blind(), CoEdges: []topo.CoEdge{{Edge: edge, Forward: far}}}))
 		}
-		shell.Faces = append(shell.Faces, face)
 	}
 	if !publish(body, shaft, scale, volume, area, moment) {
 		return nil, errMiss
@@ -298,6 +330,29 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	p.proven = cuts
 	body.Payload = p
 	return body, nil
+}
+
+// floorOf is the flat end of tool inside the shaft, as the tool has it. Its rim becomes the first loop of wall.
+func floorOf(ctx context.Context, env topo.Env, tool Tool, cut Cut, wall *topo.Face) (*topo.Face, error) {
+	bar, whole, err := operand(ctx, env, tool.Prism, tool.Faces)
+	if err != nil {
+		return nil, err
+	}
+	for _, end := range topobuild.Faces(bar) {
+		if end == whole || !cut.Stops[endOf(tool.Prism, end)] {
+			continue
+		}
+		for _, loop := range whole.Loops {
+			rim := loop.CoEdges[0].Edge
+			if len(loop.CoEdges) != 1 || len(end.Loops) != 1 || len(end.Loops[0].CoEdges) != 1 || end.Loops[0].CoEdges[0].Edge != rim {
+				continue
+			}
+			end.Body, rim.Faces = wall.Body, []*topo.Face{wall, end}
+			wall.Loops = append([]*topo.Loop{loop}, wall.Loops...)
+			return end, nil
+		}
+	}
+	return nil, errMiss
 }
 
 // operand builds the round prism pp and returns its wall. Its faces keep the

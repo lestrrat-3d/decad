@@ -42,7 +42,9 @@ func (m *Mesh) Body(ctx context.Context, env topo.Env, own *topo.Body, single *f
 			face = m.pipe.face(f, faces[:i])
 		} else if m.bars {
 			face = m.barFace(f, faces[:i])
-		} else if s, flat := f.Surface.(surfacegeom.Plane); flat {
+		} else if s, flat := f.Surface.(surfacegeom.Plane); flat && bore > FirstBore {
+			face = bore - 1 // the floor of the bore before it
+		} else if flat {
 			// The rims' first vertices are on the two ends.
 			o, n := s.Frame.Origin(), s.Frame.N()
 			face = End
@@ -51,7 +53,7 @@ func (m *Mesh) Body(ctx context.Context, env topo.Env, own *topo.Body, single *f
 			}
 		} else if f.Reversed {
 			face = bore
-			bore++
+			bore += 2
 		}
 		if face >= len(m.Facets) {
 			return nil, declined("a bore has no facets")

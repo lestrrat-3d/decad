@@ -58,7 +58,8 @@ func (p FieldPreflight) PlanAt(loopIndex, segmentIndex int) Plan {
 // finds a region that records as record does and whose snapshot occurs exactly
 // once in the scene's list. It stops at the first such region. The scene is
 // private and does not change, so one arrangement serves the list and every
-// lookup in it. Each valid region is charged one arrangement before it is
+// lookup in it. An arc end that record holds rounded matches as recordsMatch
+// says. Each valid region is charged one arrangement before it is
 // compared.
 func (p FieldPreflight) matchesSketch(record Profile) (bool, error) {
 	record = normalizeReconstructionWeights(record)
@@ -78,7 +79,7 @@ func (p FieldPreflight) matchesSketch(record Profile) (bool, error) {
 			continue
 		}
 		outer, holes, err := sketchrecord.RecordProfileLoops(profile)
-		if err == nil && momentRecordsEqual(record, Profile{Outer: outer, Holes: holes}) {
+		if err == nil && recordsMatch(record, Profile{Outer: outer, Holes: holes}, true) {
 			return true, nil
 		}
 	}
