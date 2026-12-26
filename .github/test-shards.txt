@@ -29,7 +29,6 @@
 #   shard 14:  191.02s over 45 tests
 #   shard 15:   65.45s over 56 tests
 #
-0	4.00	TestDirectWorkCountsTheCap
 0	3.40	TestDirectWorkIsCounted
 0	13.50	TestTappingAPartWhoseCutIsRefused
 0	7.00	TestTappingAPlacedPlateMeshesNothingFirst
@@ -103,7 +102,10 @@
 2	4.70	TestShellClosedReadsTheWallASeatPassed
 2	0.60	TestStitchMirroredCurvedCapWeldsToItsWall
 2	0.01	TestStitchPlacedTubeMirrored
+4	35.00	TestCutChargedJoinFallsBack
+10	28.00	TestDirectWorkCountsTheCap
 13	5.82	TestThreadCutStaysAboveItsFloors
+15	20.00	TestThreadKeepsBothShapes
 15	11.80	TestThreadsOfSeveralWallsAreBuiltDirectly
 2	26.30	TestThroughHoleThreadIsBuiltDirectly
 2	4.60	TestThroughHoleThreadIsReadByLaterOperations
@@ -275,7 +277,6 @@
 5	0.01	TestUnionFoldJournalSeesPendingRestore
 5	12.40	TestUnionOfCommonStockIntersects
 5	0.60	TestUnionTouchingTwoSweptWalls
-5	7.70	TestCutChargedJoinFallsBack
 6	0.01	TestAxialLoftPrismUnionRectangularTab
 6	0.01	TestCICPUClassShard5
 6	0.02	TestCircleSourceCandidateNearChord
@@ -391,7 +392,6 @@
 8	2.20	TestThreadImagesKeepBothShapes
 8	4.00	TestThreadIsCutOutsideTheClass
 8	1.90	TestThreadIsReadFromManyGoroutines
-8	5.20	TestThreadKeepsBothShapes
 8	0.90	TestThreadRoomIsSafe
 8	1.90	TestThreadStopsWithItsContext
 8	0.20	TestTopoDocumentWriteGuard
