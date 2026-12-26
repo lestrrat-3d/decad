@@ -132,8 +132,8 @@ func (bp Payload) extentReader() brepgeom.ExtentReader {
 				walks = analyticWalks(ctx, bp.Faces[item].View(bp.Xform).Profile, bp.Walks)
 			}
 		}
-		if item >= len(bp.Faces) {
-			onFaces, err := bp.bandEndsOnFaces(ctx, bp.LoopBands[item-len(bp.Faces)], axis, work)
+		if band := item - len(bp.Faces); band >= 0 && band < len(bp.LoopBands) {
+			onFaces, err := bp.bandEndsOnFaces(ctx, bp.LoopBands[band], axis, work)
 			if err != nil || onFaces {
 				return 0, 0, 0, false, err
 			}
