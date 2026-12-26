@@ -187,21 +187,9 @@ func (c *FilletCommand) run(ctx context.Context) (*Body, error) {
 	return fillet(ctx, c.b, c.sel, c.r, modifyoption.FilletConfig{TangentChain: c.chain.on})
 }
 
-// runChain is run with the selection grown along its tangent chain. It refuses, and builds nothing, where the chain is
-// undecided or adds no edge to the named ones.
+// runChain is run with the selection grown along its tangent chain, refused where the chain adds no edge.
 func (c *FilletCommand) runChain(ctx context.Context) (*Body, error) {
-	edges, err := selectBlendEdges(c.sel, c.b, false)
-	if err != nil {
-		return nil, err
-	}
-	grown, err := expandTangentChain(ctx, c.b, c.sel, edges)
-	if err != nil {
-		return nil, err
-	}
-	if len(grown) <= len(edges) {
-		return nil, fmt.Errorf(`%w: the tangent chain adds no edge to the fillet's selection`, ErrUnsupported)
-	}
-	return fillet(ctx, c.b, c.sel, c.r, modifyoption.FilletConfig{TangentChain: true})
+	return fillet(ctx, c.b, c.sel, c.r, modifyoption.FilletConfig{TangentChain: true, LongerChain: true})
 }
 
 // fillet is Fillet's implementation. ctx is not nil, and the errors it returns
@@ -261,8 +249,12 @@ func filletShape(ctx context.Context, b *Body, sel, q EdgeSelector, rmm, rDelta 
 	// Reach stage 2 (agent-docs/modify-design.md Part R §4/§5): the seed query's
 	// cardinality has been enforced above; the tangent chain expands it.
 	if o.TangentChain {
+		named := len(edges)
 		if edges, err = expandTangentChain(ctx, b, sel, edges); err != nil {
 			return blended{}, err
+		}
+		if o.LongerChain && len(edges) <= named {
+			return blended{}, fmt.Errorf(`%w: the tangent chain adds no edge to the fillet's selection`, ErrUnsupported)
 		}
 	}
 
