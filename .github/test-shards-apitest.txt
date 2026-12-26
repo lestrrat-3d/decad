@@ -3964,6 +3964,7 @@
 12	0.50	TestVerifyAgainReadsTheSame
 2	0.30	TestCommonAxisRevolveMirroredArcs
 2	1.50	TestClearanceOfPipes
+2	0.50	TestClosedSplineTurnsToARing
 4	0.70	TestVerifyDecidesWallsOfManySidedParts
 4	0.50	TestVerifyNeverPassesAHairThinWall
 9	2.10	TestCrossingBarsAgainstTheMesh
@@ -3980,6 +3981,7 @@
 7	0.10	TestTouchStaysSoundWhenMoved
 12	0.10	TestBoreFarFromItsOwnFrame
 12	6.60	TestBoreOutsideTheClassKeepsItsRoute
+12	0.10	TestClosedSplineBoundsAreTight
 4	3.00	TestBoreThroughShaftIsExact
 7	4.30	TestBoredShaftReaders
 7	0.10	TestMouthBoundNearTheShaftsSide
