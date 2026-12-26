@@ -111,8 +111,8 @@ func (r *displacedReading) locate(budget *proofbound.WorkBudget, p *queryPoint) 
 		return Outside, true, nil
 	}
 	q := planePoint{u: local[0], v: local[1]}
-	clear, err := r.farFrom(budget, q)
-	if err != nil || !clear {
+	far, err := r.farFrom(budget, q)
+	if err != nil || !far {
 		return Undecided, false, err
 	}
 	class, err := r.rings.locate(budget, q)
@@ -126,7 +126,7 @@ func (r *displacedReading) locate(budget *proofbound.WorkBudget, p *queryPoint) 
 	return at, at != Undecided, nil
 }
 
-// clear reports that q lies farther than margin from every part of the recorded outline.
+// farFrom reports that q lies farther than margin from every part of the recorded outline.
 func (r *displacedReading) farFrom(budget *proofbound.WorkBudget, q planePoint) (bool, error) {
 	for _, ring := range append([]loopRing{r.rings.outer}, r.rings.holes...) {
 		if ring.circle != nil {
