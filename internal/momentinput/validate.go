@@ -52,27 +52,7 @@ func scaleMomentRecordForValidation(record Profile, anchor Point2) (Profile, err
 	}
 	for _, loop := range append([]LoopRecord{record.Outer}, record.Holes...) {
 		for _, segment := range loop.Segments {
-			switch segment := segment.(type) {
-			case LineSeg:
-				grow(segment.Start)
-				grow(segment.End)
-			case CircleSeg:
-				grow(segment.Center)
-				radius, _ := segment.Radius.In(units.Millimeter)
-				scale = math.Max(scale, radius)
-			case ArcSeg:
-				grow(segment.Center)
-				grow(segment.Start)
-				grow(segment.End)
-			case SplineSeg:
-				growAll(segment.Control, grow)
-			case ClosedSplineSeg:
-				growAll(segment.Control, grow)
-			case NURBSSeg:
-				growAll(segment.Control, grow)
-			case FitSplineSeg:
-				growAll(segment.Fit, grow)
-			}
+			scale = math.Max(scale, growSegment(segment, grow))
 		}
 	}
 	if scale == 0 {
@@ -139,6 +119,32 @@ func scaleMomentRecordForValidation(record Profile, anchor Point2) (Profile, err
 	return Profile{Outer: scaled[0], Holes: scaled[1:]}, nil
 }
 
+// growSegment passes grow every point a segment states and returns a circle's radius, zero for any other kind.
+func growSegment(segment CurveSegment, grow func(Point2)) float64 {
+	switch segment := segment.(type) {
+	case LineSeg:
+		grow(segment.Start)
+		grow(segment.End)
+	case CircleSeg:
+		grow(segment.Center)
+		radius, _ := segment.Radius.In(units.Millimeter)
+		return radius
+	case ArcSeg:
+		grow(segment.Center)
+		grow(segment.Start)
+		grow(segment.End)
+	case SplineSeg:
+		growAll(segment.Control, grow)
+	case ClosedSplineSeg:
+		growAll(segment.Control, grow)
+	case NURBSSeg:
+		growAll(segment.Control, grow)
+	case FitSplineSeg:
+		growAll(segment.Fit, grow)
+	}
+	return 0
+}
+
 func growAll(points []Point2, grow func(Point2)) {
 	for _, point := range points {
 		grow(point)
@@ -154,7 +160,7 @@ func growAll(points []Point2, grow func(Point2)) {
 // would even run (validateFreeformMomentSegment), so they are read directly
 // from the same conversion the build's own survey2d.WalkKind ==
 // survey2d.WalkFreeform arm reads (extrude.go's prismrecord.BuildLoopSidesAs).
-func validateMomentSegment(segment CurveSegment, work *freeform.FreeformWork, capture *analyticWalkCapture) (CurveSegment, segmentEnds, Plan, error) {
+func validateMomentSegment(segment CurveSegment, loop LoopRecord, work *freeform.FreeformWork, capture *analyticWalkCapture) (CurveSegment, segmentEnds, Plan, error) {
 	segment, err := sectionrecord.NormalizeSegment(segment)
 	if err != nil {
 		return nil, segmentEnds{}, Plan{}, err
@@ -179,14 +185,14 @@ func validateMomentSegment(segment CurveSegment, work *freeform.FreeformWork, ca
 		}
 		return checked, ends, plan, nil
 	}
-	checked, ends, err := validateAnalyticMomentSegment(segment, work, capture)
+	checked, ends, err := validateAnalyticMomentSegment(segment, loop, work, capture)
 	return checked, ends, Plan{}, err
 }
 
 // validateAnalyticMomentSegment normalizes and checks one line, circle or arc
 // segment — the kinds integrated from their own closed forms, with no
 // conversion and so no charge against the record's work counter.
-func validateAnalyticMomentSegment(segment CurveSegment, work *freeform.FreeformWork, capture *analyticWalkCapture) (CurveSegment, segmentEnds, error) {
+func validateAnalyticMomentSegment(segment CurveSegment, loop LoopRecord, work *freeform.FreeformWork, capture *analyticWalkCapture) (CurveSegment, segmentEnds, error) {
 	switch segment := segment.(type) {
 	case LineSeg:
 		if !freeform.FiniteMomentValues(
@@ -239,7 +245,7 @@ func validateAnalyticMomentSegment(segment CurveSegment, work *freeform.Freeform
 		if !freeform.FiniteMomentValues(startRadius, endRadius) {
 			return nil, segmentEnds{}, fmt.Errorf(`%w: an arc segment's derived radius is not finite`, ErrNotFinite)
 		}
-		if !arcPinnedRadiiJoin(segment, startRadius, endRadius) {
+		if !arcPinnedRadiiJoin(segment, loop, startRadius, endRadius) {
 			return nil, segmentEnds{}, fmt.Errorf(
 				`%w: an arc segment's pinned start and end radii differ (%g and %g)`,
 				ErrDegenerate,
@@ -429,22 +435,40 @@ func validateMomentRange(start, end float64) error {
 // states — its six coordinates and the two radii — never of the radius alone.
 // A fillet's or shell's corner arc rounds its centre and feet at the
 // coordinate's own scale, so its radii differ by ulps of the coordinate even
-// when the radius is a thousand times smaller. The check is reject-only: a
+// when the radius is a thousand times smaller. An arc beside the origin states
+// small numbers only, but a rewrite computes it from the walls beside it: where
+// its own numbers leave the radii apart, the scale is the largest its loop
+// states, a circular wall's radius included. The check is reject-only: a
 // larger difference disproves the record as an arc (ErrDegenerate); a smaller
 // one proves nothing and is CHARGED by every circular bracket through
 // arcEndRadialRatio (internal/circularbounds/curve_intervals.go), never trusted.
-func arcPinnedRadiiJoin(seg ArcSeg, startRadius, endRadius float64) bool {
-	scale := max(
-		math.Abs(seg.Center.U), math.Abs(seg.Center.V),
-		math.Abs(seg.Start.U), math.Abs(seg.Start.V),
-		math.Abs(seg.End.U), math.Abs(seg.End.V),
-		math.Abs(startRadius), math.Abs(endRadius),
-	)
-	if scale == 0 {
+func arcPinnedRadiiJoin(seg ArcSeg, loop LoopRecord, startRadius, endRadius float64) bool {
+	scale := max(math.Abs(startRadius), math.Abs(endRadius))
+	grow := func(p Point2) {
+		// A coordinate that is not finite is its own segment's refusal.
+		if freeform.FiniteMomentValues(p.U, p.V) {
+			scale = max(scale, math.Abs(p.U), math.Abs(p.V))
+		}
+	}
+	joins := func() bool {
+		return scale == 0 || math.Abs(startRadius-endRadius) <= 1024*(scale-math.Nextafter(scale, 0))
+	}
+	growSegment(seg, grow)
+	if joins() {
 		return true
 	}
-	ulp := scale - math.Nextafter(scale, 0)
-	return math.Abs(startRadius-endRadius) <= 1024*ulp
+	for _, s := range loop.Segments {
+		s, err := sectionrecord.NormalizeSegment(s)
+		if err != nil {
+			continue
+		}
+		radius := growSegment(s, grow)
+		if arc, ok := s.(ArcSeg); ok {
+			radius = math.Hypot(arc.Start.U-arc.Center.U, arc.Start.V-arc.Center.V)
+		}
+		grow(Point2{U: radius})
+	}
+	return joins()
 }
 
 // validateWholeCircleRegion keeps exact whole-circle regions independent of
