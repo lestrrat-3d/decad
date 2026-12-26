@@ -818,11 +818,15 @@ func blendTurned(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery,
 	if !ok {
 		return nil, ctx.Err()
 	}
+	picked, ok := at.edges.(pickedEdges)
+	if !ok {
+		return nil, ctx.Err()
+	}
 	next, err := blend(evalCtx, bodyHandle(base), at, true)
 	if err != nil || next.Span > 1 {
 		return nil, ctx.Err()
 	}
-	n, ok, err := p.Blended(evalCtx, env, base, edgeNodes(at.edges.(pickedEdges).edges), next.Body)
+	n, ok, err := p.Blended(evalCtx, env, base, edgeNodes(picked.edges), next.Body)
 	if err != nil || !ok {
 		return nil, err
 	}

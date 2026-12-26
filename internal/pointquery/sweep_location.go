@@ -198,21 +198,25 @@ func readBend(rp revolveplan.Payload) (*turnReading, bool) {
 		return nil, false
 	}
 	out := &turnReading{
-		bend: bend{
-			anchor: nearPoint{u: around(ax.AU, ax.AUBound), v: around(ax.AV, ax.AVBound)},
-			along:  nearPoint{u: around(ax.DU, ax.DUBound), v: around(ax.DV, ax.DVBound)},
-		},
-		from: nearPoint{u: nearSpan(cos0), v: nearSpan(sin0)},
-		to:   nearPoint{u: nearSpan(cos1), v: nearSpan(sin1)},
+		anchor: nearPoint{u: around(ax.AU, ax.AUBound), v: around(ax.AV, ax.AVBound)},
+		along:  nearPoint{u: around(ax.DU, ax.DUBound), v: around(ax.DV, ax.DVBound)},
+		from:   nearPoint{u: nearSpan(cos0), v: nearSpan(sin0)},
+		to:     nearPoint{u: nearSpan(cos1), v: nearSpan(sin1)},
 	}
 	q := &roundedPoint{} // the sine of the turn tells it from a half
 	out.wide = q.sign(out.to.v.Mul(out.from.u).Sub(out.to.u.Mul(out.from.v))) < 0
 	if q.uncertain && !compositesweep.RevolveHalfTurn(rp) {
 		return nil, false
 	}
-	*q = roundedPoint{}
-	q.sign(out.along.u.Sq().Add(out.along.v.Sq()).Sub(intervaljet.Point(1)))
-	return out, q.uncertain // a length that is certainly not one is no direction
+	return out, unitLength(out.along)
+}
+
+// unitLength reports that d may have length one, as the direction of an axis has. A length certainly off it is no
+// direction.
+func unitLength(d nearPoint) bool {
+	q := &roundedPoint{}
+	q.sign(d.u.Sq().Add(d.v.Sq()).Sub(intervaljet.Point(1)))
+	return q.uncertain
 }
 
 func around(x, bound float64) intervaljet.Interval {
@@ -225,6 +229,7 @@ func nearSpan(x proofbound.RatInterval) intervaljet.Interval {
 
 // locate joins the runs. A run's class counts its sections at a joint as its interior: both neighbours hold the whole
 // section there, their material on opposite sides of it.
+// A point on the rim of a joint stays open: a straight neighbour also reads it on its boundary, and a bend cannot place it.
 func (r *sweepReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
 	at := Outside
 	near, side := r.section(0, p)
@@ -284,11 +289,8 @@ func (r *sweepReading) run(budget *proofbound.WorkBudget, i int, p r3.Vec, near 
 			class, err = r.profile.locate(budget, planePoint{u: local[0], v: local[1]})
 		}
 		at := regionLocation(class)
-		switch {
-		case at == Inside && open:
+		if at == Inside && open {
 			at = OnBoundary
-		case at == OnBoundary && !open && (side == 0 || nextSide == 0):
-			at = Undecided // on the rim of a joint
 		}
 		return at, err
 	}
@@ -316,7 +318,7 @@ func (b *bend) classify(budget *proofbound.WorkBudget, profile profileRing, near
 	if !ok {
 		return Undecided, nil
 	}
-	class, err := profile.locate(budget, q)
+	class, err := profile.locateRounded(budget, q)
 	if err != nil || q.uncertain || (open && class == regionInside) {
 		return Undecided, err
 	}

@@ -46,6 +46,8 @@ func newDisk(center planePoint, radiusSquared *big.Rat) disk {
 type roundedPoint struct {
 	u, v      intervaljet.Interval
 	uncertain bool
+	// oblique counts heights along a slanted direction instead of v.
+	oblique bool
 }
 
 func (q *roundedPoint) sign(x intervaljet.Interval) int {
@@ -83,7 +85,22 @@ func (q *roundedPoint) heightOf(a planePoint) int {
 		q.uncertain = true
 		return 0
 	}
-	return q.sign(q.v.Sub(a.near.v))
+	height := q.v.Sub(a.near.v)
+	if q.oblique {
+		height = height.Add(q.u.Sub(a.near.u).Mul(intervaljet.Point(0.6180339887)))
+	}
+	return q.sign(height)
+}
+
+// locateRounded is locate for a point known only as a range. A point level with a corner has no certain height over it, so
+// such a point is asked again along a slanted direction: a loop winds about a point as often seen from any side.
+func (pr profileRing) locateRounded(budget *proofbound.WorkBudget, q *roundedPoint) (regionClass, error) {
+	class, err := pr.locate(budget, q)
+	if err != nil || !q.uncertain {
+		return class, err
+	}
+	q.uncertain, q.oblique = false, true
+	return pr.locate(budget, q)
 }
 
 func (q *roundedPoint) radialOf(d disk) int {
