@@ -2610,8 +2610,8 @@ in `topo.Body.UnionSources`), and a later Boolean arranges those.
   other way round.
 - **Displaced prisms.** A displaced round prism ("Displaced round prisms") is
   remembered with its displacement. Every rebuild checks again that its circle is
-  clear of every other section. Only `RebuildStacked` for a `Union` takes such a
-  set, since the pair dispatch keeps the recipe the refused operations need.
+  clear of every other section. Only `RebuildWide` takes such a set, since the
+  pair dispatch keeps the recipe the refused operations need.
 - **Cuts and intersections.** A `Cut` or an `Intersect` records them only when an operand remembers its own,
   so one of two plain prisms records none. At most 4,096 prisms are kept. A mesh result has none, and neither does the
   result of any operation that is not a Boolean. A result that is an admitted
@@ -2623,9 +2623,12 @@ in `topo.Body.UnionSources`), and a later Boolean arranges those.
 - **Placement.** The prisms are in unplaced frames under the payload's placement. A placed copy
   that carries the same record carries its sources, and two operands moved
   apart no longer share a placement and miss.
-- **Pair.** `RebuildStacked` runs after every other analytic pair route
-  misses, when an operand remembers its sources. It builds the union of all of
-  them with `stackedunion.Many`, under the same caps, so a pair costs what the
+- **Pair.** `RebuildStacked` runs after the pair routes of Part G miss, when an
+  operand remembers its sources and all of them are undisplaced prisms without
+  holes, on one plane and one placement. Every other set waits for
+  `RebuildWide`, the last exact route: the routes between them keep a stack or
+  the exact direction of a wall, which a rebuild from held corners rounds. Both
+  build the union of all prisms with `stackedunion.Many`, under the same caps, so a pair costs what the
   whole set costs in one `Union`. A set of straight-walled prisms is left to
   the pair's own routes: the box grid route needs a faceted operand, and it
   joins boxes exactly round an enclosed void, where a rebuilt stack misses.
@@ -2806,8 +2809,8 @@ An operand that is a plain prism keeps no edges, as in one `Union` of a set.
 
 ##### Cut and Intersect from remembered sources
 
-`RebuildStacked` takes a `Cut`, an `Intersect` and a `Union` that holds one the
-same way. `SourcePrisms` keeps the Booleans in postfix order, and
+`RebuildStacked` and `RebuildWide` take a `Cut`, an `Intersect` and a `Union`
+that holds one the same way. `SourcePrisms` keeps the Booleans in postfix order, and
 `stackedunion.Many` gets them as `Solid`: whether a point of slab `k` is
 material, given the sections it lies in (`expression.go`).
 
