@@ -227,6 +227,7 @@ linters:
           - errcheck
           - errchkjson
           - forcetypeassert
+          - goconst
         path: /*_test.go
       - linters:
           - forbidigo
