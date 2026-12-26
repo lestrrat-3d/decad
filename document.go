@@ -815,7 +815,7 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 		return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
 	}
 	ref := d.producerAt(ctx)
-	placed, err := body.image(ctx, d, 1, 0, func(ctx context.Context, shape *Body) (*Body, error) {
+	place := func(ctx context.Context, shape *Body) (*Body, error) {
 		composed, err := ownNode(shape).ReadPayload().Transform().Then(t) // a mesh can hold another placement than body
 		if err != nil {
 			return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
@@ -831,7 +831,11 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 			boolupstream.AttachMoved(ownNode(placed), ownNode(shape))
 		}
 		return placed, nil
-	})
+	}
+	placed, moved, err := movedBores(ctx, d, body, t, place)
+	if err == nil && !moved {
+		placed, err = body.image(ctx, d, 1, 0, place)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1094,7 +1098,7 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 		return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
 	}
 	ref := d.producerAt(ctx)
-	copied, err := b.image(ctx, d, 1, 0, func(ctx context.Context, shape *Body) (*Body, error) {
+	place := func(ctx context.Context, shape *Body) (*Body, error) {
 		node := ownNode(shape)
 		composed, err := node.ReadPayload().Transform().Then(motion) // a mesh can hold another placement than b
 		if err != nil {
@@ -1164,7 +1168,15 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 			}
 		}
 		return copied, nil
-	})
+	}
+	var copied *Body
+	var err error
+	if exact == nil {
+		copied, _, err = movedBores(ctx, d, b, motion, place)
+	}
+	if err == nil && copied == nil {
+		copied, err = b.image(ctx, d, 1, 0, place)
+	}
 	if err != nil {
 		return nil, err
 	}

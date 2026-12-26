@@ -52,17 +52,17 @@ func under(body *topo.Body, to r3.Transform) (*topo.Body, bool) {
 		out.Payload = moved
 		return out, ok
 	case prismrecord.Payload:
-		moved, ok := prismUnder(p, to)
+		moved, ok := PrismUnder(p, to)
 		out.Payload = moved
 		return out, ok
 	}
 	return nil, false
 }
 
-// prismUnder is the exact prism pp written under the placement to. Its section and its levels stay as they are, and its
+// PrismUnder is the exact prism pp written under the placement to. Its section and its levels stay as they are, and its
 // plane is restated so that the plane's origin and axes, and the held normal its levels are measured along, lie exactly
 // where they were.
-func prismUnder(pp prismrecord.Payload, to r3.Transform) (prismrecord.Payload, bool) {
+func PrismUnder(pp prismrecord.Payload, to r3.Transform) (prismrecord.Payload, bool) {
 	if !ExactPrism(pp) {
 		return prismrecord.Payload{}, false
 	}

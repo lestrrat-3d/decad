@@ -109,7 +109,8 @@ bars" below), and adds the floor's area `πr²`.
 | Any other operation | second, as for every body with two shapes |
 
 A placement composes its motion with the placement of the shape it is given. The own shape has the shaft's, and the second
-one, a mesh in the world, has none.
+one, a mesh in the world, has none. Where the record carries the motion ("Copies and placements"), the own shape is placed
+and the second one is made anew.
 
 An edge query on the second shape also takes `EndpointAt` with an end read from the own shape, since that is the public one.
 `boredshaft.PairEdges` finds the edge it stands for: the one between the same two faces, on the same side of the shaft.
@@ -311,3 +312,27 @@ the Boolean.
 - `crossmesh.BuildPipe` meshes both unions with `BuildBars` and turns Inner's facets round. An opened end is the plane polygon
   between the two rims there. The true solids differ from the two meshes in the cells of either, so their volume and area errors
   add up. With every corner at its true place a ring is the bar's end less the bore's, so it adds only its corners' move.
+
+## Copies and placements
+
+`Copy`, `Transform` and a placed copy of a bored shaft, crossing bars or a bored pipe keep the exact record where the motion
+is no reflection (`boredshaft.Rebuild`, `movedBores`). The operands keep their frames, sections and levels, and every one
+takes one shared placement: the shaft's, followed by the motion, composed once. An operand written under another
+placement is first restated under the shaft's (`revolveseat.PrismUnder`), and the body stays on the mesh where that takes
+a rounding. The moved record therefore denotes exactly the image of its local solid: no operand is rounded against
+another, the mouth curves and the cap trims move with the body, and point queries carry a point back through the two
+placements (`pointquery.readMotion`). The body is built from the moved record as a fresh cut is. A record under no motion,
+as a plain copy's, keeps its measured cuts, so no integral is run again.
+
+A moved record denotes its solid under the held placement, with whatever rounding the composition committed
+(`agent-docs/interference-design.md` §3.2, `agent-docs/point-containment-design.md` §8.2), so chains of moves stay exact.
+The readings take the charge of a placed prism for a map that is not an exact isometry
+(`agent-docs/evaluator-design.md` §5.1), the widest of the record's prisms'.
+
+The image's second shape is the mesh of the moved faces (§8). Where `internal/crossmesh` declines, and under no motion,
+it is the placement of the source's second shape, so a later operation on a plain copy reads what it reads of the source.
+
+The image is made the other way, from the source's second shape, where the motion is a reflection, where a moved record is
+not proven to stay in the class, and where a turned solid with a bore (below) is moved: `crossmesh.BuildTurned` reads that
+solid's mesh where it was built. A mirrored prism would state other circles than its source, so no exact map would carry
+a point of one to the other.

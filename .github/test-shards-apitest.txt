@@ -4176,3 +4176,9 @@
 10	5.00	TestVerifyParallelPairs
 4	0.10	TestToolsMovedByTransformStayExactOnACylinder
 5	0.10	TestToolsMovedNearlyTangentKeepTheMesh
+11	6.00	TestCopyAndTransformKeepBores
+8	4.70	TestCrossCylinderBoreMouthChamferOfAPlacedCopy
+8	2.00	TestMovedPipeBoreFromMixedPlacements
+8	1.00	TestMovedBoreNearTheSide
+8	1.00	TestMovesThatRoundAwayKeepTheAnswers
+8	1.00	TestMovedBoreKeepsItsContact

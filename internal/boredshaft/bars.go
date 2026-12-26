@@ -61,7 +61,13 @@ func BarsOf(a, b *topo.Body, common bool) (Bars, bool) {
 // builds no mesh.
 func BuildBars(ctx context.Context, env topo.Env, p Bars) (*topo.Body, error) {
 	body, _, err := buildBars(ctx, env, p)
-	return body, err
+	if err != nil {
+		return nil, err
+	}
+	if err := chargeMap(body, p.prisms()); err != nil {
+		return nil, err
+	}
+	return body, nil
 }
 
 // buildBars is BuildBars, and lists the flat ends of a union's bars, the thickest
