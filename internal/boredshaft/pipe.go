@@ -290,6 +290,9 @@ func BuildPipe(ctx context.Context, env topo.Env, p Pipe) (*topo.Body, error) {
 	if !publish(body, s.frame, b.scale, b.volume, b.area, b.moment) {
 		return nil, errMiss
 	}
+	if err := chargeMap(body, append(p.Outer.prisms(), p.Inner.prisms()...)); err != nil {
+		return nil, err
+	}
 	body.Payload = p
 	return body, topobuild.ValidateAnalyticMeasurements(body)
 }

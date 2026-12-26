@@ -1,0 +1,66 @@
+package decad
+
+import (
+	"context"
+
+	"github.com/lestrrat-3d/decad/internal/boredshaft"
+	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/r3"
+)
+
+// movedBores is the image or the copy of b under motion where b is a bored shaft, crossing bars or a bored pipe: the
+// result keeps exact faces, proven again in their new place (agent-docs/bored-shaft-design.md,
+// "Copies and placements"). Its second shape is
+// built as that of a fresh cut is, from the moved faces, and is place applied to b's where that declines and under no
+// motion. ok is false where
+// b is no such body, the motion is outside what the record carries or the document cannot put a build off.
+func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
+	place func(context.Context, *Body) (*Body, error)) (*Body, bool, error) {
+	if b.cut == nil || !b.cut.exact || !d.n.DefersBuild(ctx) || onMeshes(ctx) {
+		return nil, false, nil
+	}
+	ref := d.producerAt(ctx)
+	ectx, err := d.evalContext(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	node, ok := boredshaft.Rebuild(ectx, envOf(documentNode(d), ref), ownNode(b).ReadPayload(), motion)
+	if !ok {
+		return nil, false, ctx.Err()
+	}
+	out, err := bodyResult(node, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	out.n.UnionSources = ownNode(b).UnionSources
+	out.cut = &cutShape{values: ctx, exact: true, parts: b.cut.parts,
+		build: func(ctx context.Context) (*Body, error) {
+			// A plain copy takes the source's own second shape, so later operations read what they read of the source.
+			if motion != r3.Identity() {
+				if mesh, err := exactMesh(ctx, d, out, nil, nil, ref); err == nil || ctx.Err() != nil {
+					return mesh, err
+				}
+			}
+			ctx = topo.WithProducer(ctx, ref)
+			o, err := b.operandIn(ctx)
+			if err != nil {
+				return nil, err
+			}
+			placed, err := place(ctx, o)
+			if err == nil {
+				topo.InheritHeldChecks(ctx, ownNode(placed), []*topo.Body{ownNode(o)})
+			}
+			return placed, err
+		},
+		ready: func() (*Body, error) { return out.operandIn(context.WithoutCancel(ctx)) },
+		floor: func(context.Context) (float64, error) { return 0, nil }}
+	out.cut.check = topo.NewHeldCheck(func(ctx context.Context) error {
+		_, err := out.operandIn(ctx)
+		return err
+	})
+	out.n.HeldChecks = append(out.n.HeldChecks, out.cut.check)
+	if b.spare != nil {
+		b.keepMeshImage(ctx, out, ref, place)
+	}
+	return out, true, nil
+}

@@ -193,7 +193,7 @@ func boredMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 		return nil, err
 	}
 	var record *facetedrecord.CrossCylinderBoreRecord
-	if a.cut == nil {
+	if a != nil && a.cut == nil {
 		record = crossbore.RecognizeBore(ownNode(a), ownNode(b))
 	}
 	out, err := bodyResult(mesh.Body(ctx, envOf(documentNode(d), ref), ownNode(body), record))

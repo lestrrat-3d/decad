@@ -439,6 +439,9 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	if hole != nil {
 		hole.Area, hole.AreaBound = state(holeArea)
 	}
+	if err := chargeMap(body, p.prisms()); err != nil {
+		return nil, err
+	}
 	p.proven, p.inner = cuts, hollows
 	body.Payload = p
 	if p.tube != nil {
