@@ -212,7 +212,8 @@ Shell         brep read as a prism cut by through tools,
               inward, caps or one run of straight walls
               along section axes removed                  builds
 Shell         exact nested rectangular or circular boss
-              on a rectangular plate, top removed         builds
+              on a rectangular plate, one cap removed, or
+              several round bosses, plate bottom removed  builds
               nested rectangular slabs, no openings,
               inward; reversed order needs an exact
               frame flip                                    builds
@@ -486,6 +487,7 @@ package.
   - [func (\*CutRevolveCommand) Do](<#CutRevolveCommand.Do>)
 - [type Cylinder](<#Cylinder>)
   - [func (Cylinder) Kind](<#Cylinder.Kind>)
+- [type CylinderCrossing](<#CylinderCrossing>)
 - [type Diagnostic](<#Diagnostic>)
 - [type DiagnosticCode](<#DiagnosticCode>)
 - [type DiagnosticPair](<#DiagnosticPair>)
@@ -1953,13 +1955,14 @@ same condition. A body that is not a solid has none: ErrNotSolid.
 <pre>func (b *<a href="#Body">Body</a>) ClosestPoint(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, p r3.Vec, tol units.Value) (<a href="#ClosestPoint">ClosestPoint</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
 [ClosestPoint](<#ClosestPoint>) finds the point of this solid nearest p (agent-docs/point-containment-design.md).
-It reads the verified mesh boundary DistanceToPoint measures: the nearest
-mesh point is found in exact rational arithmetic and rounded to floats, and
-the result states how far that point can lie from the true boundary. When
-p is inside or on the solid, p is returned. tol is the positive
-tessellation chord tolerance. A body with an unrun check left to
-[Document.Verify](<#Document.Verify>) is ErrUnsupported. Retired bodies remain readable; sheets
-return ErrNotSolid.
+When [Body.LocatePoint](<#Body.LocatePoint>) proves p inside or on the solid, p is returned. For
+any other point it reads the verified mesh boundary DistanceToPoint measures:
+the nearest mesh point is found in exact rational arithmetic and rounded to
+floats, and the result states how far that point can lie from the true
+boundary. tol is the positive tessellation chord tolerance. A body that holds
+a coarser mesh than tol asks for is read at the mesh it holds, and OffSurface
+shows it. A body with an unrun check left to [Document.Verify](<#Document.Verify>) is
+ErrUnsupported. Retired bodies remain readable; sheets return ErrNotSolid.
 
 <a name="Body.Digest"></a>
 #### func (\*Body) Digest
@@ -1993,11 +1996,14 @@ representations, so it is not a file format.
 <pre>func (b *<a href="#Body">Body</a>) DistanceToPoint(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, p r3.Vec, tol units.Value) (<a href="#Measurement">Measurement</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
 DistanceToPoint measures the minimum distance in millimetres from p to this
-solid. An interior or boundary point has distance zero. The result encloses
-the true distance using a verified mesh boundary; when membership cannot be
-proved, its lower bound is zero. tol is the positive tessellation chord
-tolerance. A body with an unrun check left to [Document.Verify](<#Document.Verify>) is
-ErrUnsupported. Retired bodies remain readable; sheets return ErrNotSolid.
+solid. An interior or boundary point has distance zero, without a mesh where
+the body's own record proves it. The result encloses the true distance using
+a verified mesh boundary; when membership cannot be proved, its lower bound
+is zero. tol is the positive tessellation chord tolerance, not an accuracy: a
+body that holds a coarser mesh than tol asks for is read at the mesh it
+holds, and the result's Bound shows it. A body with an unrun check left to
+[Document.Verify](<#Document.Verify>) is ErrUnsupported. Retired bodies remain readable; sheets
+return ErrNotSolid.
 
 <a name="Body.Document"></a>
 #### func (\*Body) Document
@@ -2066,7 +2072,8 @@ classified against their own records in exact arithmetic where their
 boundaries are exact rational data, and a Boolean result combines its
 operands' exact answers through the operation history (§8); every other
 body and point reads the verified mesh. tol is the positive tessellation
-chord tolerance.
+chord tolerance. A body that holds a coarser mesh than tol asks for is read
+at the mesh it holds.
 An approximate boundary can leave points near it undecided; a finer
 tolerance may decide them. A point that needs the mesh is PointUndecided
 while a check left to [Document.Verify](<#Document.Verify>) is unrun on b. Retired bodies remain
@@ -2160,7 +2167,9 @@ two such prism, slab or full Revolve bodies sections as the planar operation
 of their sections, one profile per region with its holes, when every
 segment is a whole line, arc or circle, no arc or circle is cut, Sketch
 proves which operand each cell lies in, and every line junction Sketch
-certifies exact; a gap-shifted result is refused. The
+certifies exact; a gap-shifted result is refused. A plate with countersunk
+holes sections the same way, so only after one Cut: Hole records no such two
+bodies, and a plate with such a hole is no operand of a second Cut here. The
 bounded result enters only straight solid Extrude with an independent [Distance](<#Distance>).
 An inward rectangular tube with rounded inset corners returns its
 recorded outer and inner polygons on a plane preserving its own axes.
@@ -2218,6 +2227,12 @@ the representation (core §11). tol is a magnitude: Kind Length
 ([ErrUnitKind](<#ErrUnitKind>) otherwise), finite ([ErrNotFinite](<#ErrNotFinite>)), non-negative
 ([ErrNegativeMagnitude](<#ErrNegativeMagnitude>)); a zero tolerance asks for a chord that is the
 curve and is [ErrDegenerate](<#ErrDegenerate>).
+
+A [Fillet](<#Fillet>) that rounds only part of an edge loop, and a rounded [Shell](<#Shell>),
+may deviate by up to about 1.5 times tol on the rounded faces, and a seam
+between two curved rounded faces may add a little more. [Mesh.Bound](<#Mesh.Bound>) always
+covers the deviation the mesh really has, so compare it with tol where the
+limit matters.
 
 Planar faces triangulate exactly. Circular and free-form boundaries are
 chorded at parameter samples chosen once per boundary curve and shared by
@@ -2874,7 +2889,8 @@ expansion the oracle cannot decide leaves the selection as named.
 
 All twelve straight edges of an exact axis-aligned box take
 agent-docs/modify-design.md Part G §4.3b's simultaneous chamfer, with or
-without a cross bore. Other partial cap selections outside §8.3.2 and
+without circular bores through the box along one of its axes: the three
+bevels at a corner meet in one point, and each bore stays as it was. Other partial cap selections outside §8.3.2 and
 §8.3.3, and mixed cap/lateral selections, are SX4 (ErrUnsupported). A
 setback across the cap that empties the cap contour is SX6 (ErrDegenerate), and bands whose
 setbacks down the side reach the far end of the sweep are SX7
@@ -3029,8 +3045,10 @@ ClosestPoint is the nearest point to a query point that [Body](<#Body>).ClosestP
 [Face](<#Face>).ClosestPoint read. Point lies within OffSurface of the true boundary (or
 patch), and its distance from the query point is within OffSurface of the
 true minimum distance. [Distance](<#Distance>) is the reading DistanceToPoint gives. A
-query point inside or on a solid is its own closest point, with OffSurface
-zero.
+query point proven inside or on a solid is its own closest point, with
+OffSurface zero. Where [Body.LocatePoint](<#Body.LocatePoint>) leaves the location undecided, Point
+is on the mesh and OffSurface is no less than its distance from the query
+point.
 
 <a name="CoEdge"></a>
 ### type CoEdge
@@ -3760,6 +3778,21 @@ unit direction, and Radius is its radius.
 <pre>func (<a href="#Cylinder">Cylinder</a>) Kind() <a href="#SurfaceKind">SurfaceKind</a></pre>
 
 Kind reports KindCylinder.
+
+<a name="CylinderCrossing"></a>
+### type CylinderCrossing
+
+<pre>type CylinderCrossing struct {
+    Shaft, Bore <a href="#Cylinder">Cylinder</a>
+    Far         <a href="https://pkg.go.dev/builtin#bool">bool</a>
+    Bound       units.Value
+}</pre>
+
+CylinderCrossing is the closed edge where a round bore's wall passes a round
+shaft's wall. Shaft and Bore are the two cylinders, and Far is true for the
+mouth at which the bore's axis, followed along Bore.Axis, leaves the shaft.
+Bound encloses the distance between the curve those two cylinders define and
+the true edge.
 
 <a name="Diagnostic"></a>
 ### type Diagnostic
@@ -9662,7 +9695,8 @@ positive.
 The two outlines' planes must be the same frame: origin, U and V agree
 within 1e-9 (millimetres in the origin, and in each component of the
 unit axes). Otherwise, an outline without a loop, a loop of fewer than three
-points or a point that is not finite, the result is ErrDegenerate.
+points or a point that is not finite, the result is ErrDegenerate. Finite
+points so far apart that the arithmetic overflows give ErrNotFinite.
 
 <a name="SectionOutline.PolygonArea"></a>
 #### func (SectionOutline) PolygonArea
@@ -9990,8 +10024,9 @@ ErrUnsupported, and a wall run refuses as a prism side opening does
 stacked result that reads as neither is ErrUnsupported: SB3, the prism's own
 S2, where it reads as a prism, and SB10 where it does not, each naming the
 first face route S does not take (SG3). One exact exception is a pair of
-nested rectangular slabs: removing the boss top inward builds the plate
-and boss cavity with four cylinder root patches (modify-general §3.1a).
+nested rectangular slabs, or round bosses of one height on a rectangular plate: removing the
+boss top or the plate bottom inward builds the plate and boss cavity with
+rounded root patches (modify-general §3.1a, §3.1c).
 A coaxial two-level counterbore has a separate inward route (§3.1e).
 
 <a name="ShellCommand.Do"></a>
@@ -10187,7 +10222,11 @@ its generator: both straight sweeps, or both revolves about one axis
 (agent-docs/surface-intersection-design.md §2.1). A PatchProfile sheet across a
 prism's sweep cuts it at that height and returns the lower piece first: the
 sheet's sketch plane is the target's own moved along its normal, and its outline
-reaches past the target's on every side (§3.5). Any other pair, or a miss on
+reaches past the target's on every side (§3.5). A PatchProfile sheet at any other
+place or angle cuts any solid along its plane and returns two bodies, the one
+behind the sheet's normal first, with the faces and bounds a Cut on that side
+gives; a side that falls into separate parts stays one body of several lumps. The
+sheet reaches past the target's bounding box in its own plane (§3.6). Any other pair, or a miss on
 either gate, is ErrUnsupported. Both operands are consumed only
 after every piece has been built. A tool that separates no target cell is
 ErrDegenerate, as is a nil context given to Do or a nil target. The document is the
@@ -11493,7 +11532,13 @@ WithMinWallThickness asks whether a wall is thinner than minimum.
 
 <pre>func WithPullDirection(v r3.Vec) <a href="#VerifyOption">VerifyOption</a></pre>
 
-WithPullDirection asks for undercuts against the stated direction.
+WithPullDirection asks for undercuts against the stated direction. A body
+moved by Transform is read as moved rigidly, and v as every direction its
+numbers can state: each may be off by 2^-51 (about 4.4e-16) of v's length,
+the rounding of an angle within one turn, and by the rounding of the body's
+own matrix. An exact body that comes free along its own axis or wall
+direction among them is free. An undercut is stated against the numbers of v
+alone: it does not claim that every other direction v can state is blocked.
 
 <a name="WithSkippedPair"></a>
 #### func WithSkippedPair
