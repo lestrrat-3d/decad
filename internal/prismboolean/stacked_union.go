@@ -2,8 +2,8 @@ package prismboolean
 
 import (
 	"context"
-	"github.com/lestrrat-3d/decad/internal/cupwall"
 
+	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
