@@ -221,10 +221,12 @@ once per budget step. A cancelled context still returns the context error.
 `LocatePoint`'s parity step on a prepared mesh calls `MeshParityAllContext`,
 which returns what the scan over facets 0 to n-1 returns.
 
-The distance query reads §2's mesh proof only; it does not consult §7 or §8.
-When §2 proves the point outside, that interval encloses the distance to the
-solid. When §2 proves inside or on the boundary, return exact zero. When the
-occupied-volume proof is missing or membership is undecided, use
+The body's exact record comes first (§7 to §10). A point it proves inside or
+on the boundary has exact distance zero and needs no mesh, unless a check of
+the body has not passed. The mesh is asked for membership only where the record
+leaves it open. When the point is proven outside, that interval encloses the
+distance to the solid. When §2 proves inside or on the boundary, return exact
+zero. When the occupied-volume proof is missing or membership is undecided, use
 `[0, sqrt(D²) + B]`: zero covers an interior point, and the upper end covers
 an exterior one. Round the interval's midpoint once, then round its farther
 endpoint distance outward for `Measurement.Bound`. A non-finite value or bound
@@ -281,15 +283,17 @@ reading `DistanceToPoint` gives for the same call, and `Point` is the mesh point
 |---|---|
 | Q1 | `pointquery.MeshClosest` finds the exact minimum squared distance `D²` over the held triangles, as `MeshDistanceSquared` does, together with the triangle point that attains it. A point whose projection falls inside the triangle takes the foot of the perpendicular. Otherwise it takes the nearest point of the three edges. All of it is exact rational arithmetic. |
 | Q2 | `Point` is that rational point rounded to the nearest floats. `OffSurface` is the verified mesh bound `B` (the face's source bound for a face) plus the distance from the rational point to `Point`, rounded up. |
-| Q3 | `Body.ClosestPoint` returns `p` itself with `OffSurface` zero when §2 proves `p` inside or on the solid. Otherwise it returns the mesh point of Q2, also when membership is undecided. |
-| Q4 | `Point` lies within `OffSurface` of the true boundary, because the mesh departs from it by at most `B`. Its distance from `p` is `sqrt(D²)` and so lies within `OffSurface` of the true distance. |
+| Q3 | `Body.ClosestPoint` returns `p` itself with `OffSurface` zero when `LocatePoint` or §4 proves `p` inside or on the solid. Otherwise it returns the mesh point of Q2, also when membership is undecided. |
+| Q4 | `Point` lies within `OffSurface` of the true boundary, because the mesh departs from it by at most `B`. Its distance from `p` is `sqrt(D²)` and so lies within `OffSurface` of the true distance when `p` is outside. |
+| Q5 | When membership is undecided, the true distance may be zero. `OffSurface` is then `max(B, sqrt(D²))` plus the rounding of Q2, so Q4's distance statement holds on both sides. |
 
 `Point` is one nearest mesh point. Where two places on the boundary are almost equally near, `Point` can sit at
-either, and the other can be much farther along the boundary than `OffSurface`; only Q4's distance statement is
+either, and the other can be much farther along the boundary than `OffSurface`; only the distance statement of Q4 and Q5 is
 guaranteed. A face's `Point` lies on the face's own patch.
 
-Verify a box for interior, boundary, face, edge and corner queries against the analytic nearest point. Verify a box
-cap for a point beside it and above it.
+Verify every exact kind, a pipe and a coil at random points inside and outside against a closed form. Verify a box for
+interior, boundary, face, edge and corner queries against the analytic nearest point. Verify a box cap for a point
+beside it and above it.
 
 ## 7. Exact prism route
 

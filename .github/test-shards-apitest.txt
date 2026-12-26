@@ -2767,6 +2767,8 @@
 11	0.10	TestVoidRevolveModifyOps
 11	0.01	TestWallHeightCarriesAxialDelta
 11	0.01	TestWallThinPlateViolating
+4	0.10	TestPointOnAWallIsItsOwnClosestPoint
+14	0.25	TestClosestPointBelowTheHeldMeshBoundReadsTheHeldMesh
 12	0.01	TestArcSegExactQuarterDisk
 12	0.03	TestAsymmetricChamferOnBrepLoopSideOverrun
 12	0.40	TestAxialSectionUnionPlateAndTongue
@@ -3246,6 +3248,7 @@
 13	1.50	TestCutInsideABoxLeavesACavity
 13	0.50	TestTwoCavitiesStayInOneLump
 13	0.50	TestSeparateLumpsStaySeparate
+13	2.00	TestPointInsideIsItsOwnClosestPoint
 14	0.01	TestArrangeAngleKeepsABodyThatIsAlreadySquare
 14	0.06	TestAsymmetricChamferOnObliquePrismCapEdge
 14	3.20	TestAxialSectionUnionLiftedLobeKeepsCapLevel

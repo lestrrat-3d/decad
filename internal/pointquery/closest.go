@@ -24,7 +24,8 @@ type Closest struct {
 	// face, as BodyDistance and FaceDistance read it.
 	Distance measurement.Measurement
 	// OffSurface bounds, in millimetres, how far Point lies from the true
-	// boundary: the mesh's displacement bound plus the rounding of Point.
+	// boundary: the mesh's displacement bound plus the rounding of Point. It is
+	// no less than the distance to Point where the query point may lie inside.
 	OffSurface float64
 }
 
@@ -160,6 +161,12 @@ func roundPoint(q [3]*big.Rat) (r3.Vec, float64, error) {
 // BodyClosest reads the nearest point of the solid a VerifyAll mesh stands for.
 // A point in or on the solid is its own nearest point.
 func BodyClosest(ctx context.Context, p r3.Vec, mesh *topo.Mesh) (Closest, error) {
+	return BodyClosestAt(ctx, p, mesh, Undecided)
+}
+
+// BodyClosestAt is BodyClosest for a point whose proven location in the solid is at. Undecided leaves the location to the
+// mesh.
+func BodyClosestAt(ctx context.Context, p r3.Vec, mesh *topo.Mesh, at Location) (Closest, error) {
 	surface, err := mesh.SurfaceBound(ctx)
 	if err != nil {
 		return Closest{}, err
@@ -167,11 +174,14 @@ func BodyClosest(ctx context.Context, p r3.Vec, mesh *topo.Mesh) (Closest, error
 	if !mesh.BoundaryOK || proofbound.IsNonFinite(surface) || surface < 0 {
 		return Closest{}, fmt.Errorf(`%w: closest point needs a verified finite mesh boundary bound`, decaderr.ErrUnsupported)
 	}
+	if at == Inside || at == OnBoundary {
+		return Closest{Point: p, Distance: ZeroDistance()}, nil
+	}
 	distanceSquared, nearest, err := MeshClosest(ctx, p, mesh.Vertices, mesh.Triangles)
 	if err != nil {
 		return Closest{}, err
 	}
-	distance, location, err := bodyDistanceFrom(ctx, p, mesh, distanceSquared)
+	distance, location, err := bodyDistanceFrom(ctx, p, mesh, distanceSquared, at)
 	if err != nil {
 		return Closest{}, err
 	}
@@ -182,7 +192,12 @@ func BodyClosest(ctx context.Context, p r3.Vec, mesh *topo.Mesh) (Closest, error
 	if err != nil {
 		return Closest{}, err
 	}
-	return Closest{Point: point, Distance: distance, OffSurface: sumUp(surface, round)}, nil
+	off := surface
+	if location != Outside {
+		// The point may lie inside, where the least distance is zero and the mesh point's own distance is all error.
+		off = max(off, proofbound.RatSqrtUp(distanceSquared))
+	}
+	return Closest{Point: point, Distance: distance, OffSurface: sumUp(off, round)}, nil
 }
 
 // FaceClosest reads the nearest point of the trimmed patch of face.
