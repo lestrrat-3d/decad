@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
@@ -34,14 +35,18 @@ type ShellInput struct {
 func prismFaces(bp breprecord.Payload) []brepgeom.PrismRectFace {
 	faces := make([]brepgeom.PrismRectFace, len(bp.Faces))
 	for i, f := range bp.Faces {
-		faces[i] = brepgeom.PrismRectFace{
-			Frame: f.Frame, Region: f.Region, Wall: f.Wall, Z0: f.Z0, Z1: f.Z1,
-			Z0Delta: f.Z0Delta, Z1Delta: f.Z1Delta,
-			Split0: len(f.Side0) != 0, Split1: len(f.Side1) != 0,
-			Outward: f.Outward, Role: f.Role,
-		}
+		faces[i] = prismFace(f)
 	}
 	return faces
+}
+
+func prismFace(f breprecord.Face) brepgeom.PrismRectFace {
+	return brepgeom.PrismRectFace{
+		Frame: f.Frame, Region: f.Region, Wall: f.Wall, Z0: f.Z0, Z1: f.Z1,
+		Z0Delta: f.Z0Delta, Z1Delta: f.Z1Delta,
+		Split0: len(f.Side0) != 0, Split1: len(f.Side1) != 0,
+		Outward: f.Outward, Role: f.Role,
+	}
 }
 
 // Cut is one Table TC reading of a record along reference axis k: the
@@ -75,9 +80,9 @@ type Tool struct {
 // ReadCut reads the record as Table TC's through-cut record along
 // reference axis k (modify-general §3.1), or reports false with the reason,
 // which names the first face the table does not take. The error is a context
-// error only.
-func ReadCut(ctx context.Context, bp breprecord.Payload, embeds []brepgeom.Embed, k int) (Cut, string, bool, error) {
-	record, reason, err := ReadThroughFaces(ctx, prismFaces(bp), embeds, k)
+// error only. swept is ReadThroughFaces's.
+func ReadCut(ctx context.Context, bp breprecord.Payload, embeds []brepgeom.Embed, k int, swept bool) (Cut, string, bool, error) {
+	record, reason, err := ReadThroughFaces(ctx, prismFaces(bp), embeds, k, swept)
 	if err != nil || reason != "" {
 		return Cut{}, reason, false, err
 	}
@@ -117,9 +122,11 @@ func ReadCut(ctx context.Context, bp breprecord.Payload, embeds []brepgeom.Embed
 }
 
 // ReadAnyAxis reads Table TC along reference axes 0, 1, 2 in order
-// and returns the first reading. Where none reads, the refusal is SG3, led by
-// route P's refusal (brep-modify SB3) where some axis read as a prism and by
-// SB10 where none did. It names the first face Table TC does not take along
+// and returns the first reading. Only where none reads does it take straight
+// walls swept across the axis: a body cut by a through tool also reads that way
+// along the tool's axis, as a prism with a hole. Where that reads none either,
+// the refusal is SG3, led by route P's refusal (brep-modify SB3) where some axis
+// read as a prism and by SB10 where none did. It names the first face Table TC does not take along
 // the first axis whose caps TC1 reads, else along the first axis holding more
 // than two planar faces across it, else along axis 0.
 func ReadAnyAxis(ctx context.Context, bp breprecord.Payload, refusal error) (Cut, error) {
@@ -128,7 +135,7 @@ func ReadAnyAxis(ctx context.Context, bp breprecord.Payload, refusal error) (Cut
 		reasons := make([]string, 3)
 		rank := make([]int, 3)
 		for k := range 3 {
-			tc, why, ok, err := ReadCut(ctx, bp, embeds, k)
+			tc, why, ok, err := ReadCut(ctx, bp, embeds, k, false)
 			if err != nil {
 				return Cut{}, err
 			}
@@ -140,6 +147,15 @@ func ReadAnyAxis(ctx context.Context, bp breprecord.Payload, refusal error) (Cut
 				rank[k] = 2
 			} else if breprecord.ThroughCapsCount(bp, embeds, k) > 2 {
 				rank[k] = 1
+			}
+		}
+		for k := range 3 {
+			tc, _, ok, err := ReadCut(ctx, bp, embeds, k, true)
+			if err != nil {
+				return Cut{}, err
+			}
+			if ok {
+				return tc, nil
 			}
 		}
 		best := 0
@@ -165,7 +181,7 @@ type Section struct {
 
 // ErodeSection is stage 3 on S with caps alone removed (§3.3 step 1):
 // S18 and S10's section limit, S10's height limit for a kept cap, then S11a
-// as offset2d.OffsetProfile(S, +1, t) is built. The caller audits the offset and
+// as offset2d.WallProfile(S, +1, t) is built. The caller audits the offset and
 // proves its displacement.
 func (tc Cut) ErodeSection(budget *proofbound.WorkBudget, rm Removal, call ShellInput) (Section, error) {
 	section := tc.Caps.Section
@@ -180,7 +196,7 @@ func (tc Cut) ErodeSection(budget *proofbound.WorkBudget, rm Removal, call Shell
 	if maxT := h - call.Tolerance*math.Max(1, h); rm.KeptCaps() > 0 && call.HeldThickness >= maxT {
 		return Section{}, fmt.Errorf(`%w: the shell thickness %s meets or exceeds the accepted maximum %s (the sweep height %s less the evaluator's rounding tolerance); use a thickness strictly below the accepted maximum`, decaderr.ErrDegenerate, call.Thickness, units.Millimeters(max(maxT, 0)), units.Millimeters(h))
 	}
-	eroded, err := offset2d.OffsetProfile(budget, section, 1, call.HeldThickness, call.Tolerance)
+	eroded, err := offset2d.WallProfile(budget, section, 1, call.HeldThickness, call.Tolerance)
 	if err != nil {
 		return Section{}, err
 	}
@@ -467,12 +483,21 @@ type rimPlaneRecord struct {
 // statement is the rectangle it sweeps over [zlo, zhi] in the signed
 // permutation frame across its normal axis whose normal is its outward
 // normal, restating a wall along k as a planar face does (breprecord.Face.sweep).
+// A straight wall swept across k is read from the section segment it claims.
 func (tc Cut) rimPlane(bp breprecord.Payload, fi int) (rimPlaneRecord, error) {
 	f, e := bp.Faces[fi], tc.Embeds[fi]
 	if f.Planar() {
 		return rimPlaneRecord{face: f, e: e, axis: e.Axis[2], level: e.Sign[2]*f.Z0 + 0, wall: tc.Kinds[fi] == brepgeom.ThroughPierced}, nil
 	}
-	wall, reason := RestateWall(f.Wall, e, bp.Faces[0].Frame, tc.Axis, tc.Caps.Zlo, tc.Caps.Zhi)
+	line, lineEmbed := f.Wall, e
+	if e.Axis[2] != tc.Axis {
+		si, ok := claimedSide(prismFace(f), e, tc.Caps, tc.Axis, freeform.NewFreeformWork())
+		if !ok {
+			return rimPlaneRecord{}, rimError(f, "its wall claims no side of the section")
+		}
+		line, lineEmbed = tc.Caps.Section.Outer.Segments[si], tc.Caps.Embed
+	}
+	wall, reason := RestateWall(line, lineEmbed, bp.Faces[0].Frame, tc.Axis, tc.Caps.Zlo, tc.Caps.Zhi)
 	if reason != "" {
 		return rimPlaneRecord{}, rimError(f, reason)
 	}

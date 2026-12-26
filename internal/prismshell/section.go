@@ -126,6 +126,10 @@ func SideOpeningRegions(budget *proofbound.WorkBudget, in SideOpeningInput,
 	first, last := chain[0], chain[len(chain)-1]
 	start := offset2d.OpenEnd{Removed: rLast}
 	end := offset2d.OpenEnd{Removed: rFirst}
+	// A round the wall swallows leaves the offset chain, not the kept record.
+	if chain, err = offset2d.SwallowRounds(budget, chain, false, s, tmm, tDelta, tol); err != nil {
+		return Section{}, err
+	}
 	off, err := offset2d.OffsetOpenChain(budget, chain, offset2d.Curve{}, start, end, s, tmm, tol)
 	if err != nil {
 		return Section{}, offset2d.InLoop(err, 0)
