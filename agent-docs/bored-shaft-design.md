@@ -61,7 +61,10 @@ No proof starts from a rounded position. Each prism's held centre is charged its
 (`prismrecord.Payload.PointBound`), which covers a frame origin and a placement that cancel, and each held map its defect
 from a rigid one (`LiftFactor`): the bore's position is widened by both centres' bounds, and every radius, length, direction
 and coordinate by four times the defects, which covers the stretch and shear of a section across an axis, plus `frameSlack`
-for the rounding of the reading itself. A pair any proof leaves open is outside the class.
+for the rounding of the reading itself. That rounding and the stretch act on lengths of the two bodies and, in the bore's
+position, on the offset between the two centres. The position is first charged by both centres' distances from the origin;
+where that exceeds `level`, as far from the origin it does, it is charged by twice the offset instead, the centres' own
+bounds staying as they are. A pair any proof leaves open is outside the class.
 
 ## 4. The mouth
 
