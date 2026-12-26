@@ -33,7 +33,11 @@ func cylinderBeside(ctx context.Context, a, b *topo.Body) (*topo.Body, *topo.Bod
 	if !okA && !okB {
 		return a, b, false
 	}
-	moved, ok := cylinderUnder(ctx, *turned, other.Payload.Transform())
+	moved, ok := TurnedCylinder(ctx, *turned, other.Payload.Transform())
+	if ok {
+		rp, _ := moved.Payload.(revolveplan.Payload)
+		ok = rp.OriginRest != (r3.Vec{})
+	}
 	if ok {
 		*turned = moved
 	}
@@ -54,12 +58,12 @@ func wholeCircle(payload topo.Payload) (sectionrecord.CircleSeg, bool) {
 	return circle, ok
 }
 
-// cylinderUnder is body, a straight cylinder, written as a Revolve under the placement to. The Revolve turns the rectangle
+// TurnedCylinder is body, a straight cylinder, written as a Revolve under the placement to. The Revolve turns the rectangle
 // between the cylinder's two levels about the line through its centre, in the plane of the sweep and the section's U. That
 // plane starts at the centre, whose three coordinates are sums that need not be floats: they are held as two floats each,
 // and ok is false where two do not hold one. The turn runs in the plane of U and the exact product of the sweep and U, which
 // must be the section's V up to sign. The node has no faces. Its record names the cylinder's faces by segment.
-func cylinderUnder(ctx context.Context, body *topo.Body, to r3.Transform) (*topo.Body, bool) {
+func TurnedCylinder(ctx context.Context, body *topo.Body, to r3.Transform) (*topo.Body, bool) {
 	circle, ok := wholeCircle(body.Payload)
 	if !ok || body.Kind != topo.BodySolid || !body.Solid {
 		return nil, false
@@ -102,7 +106,7 @@ func cylinderUnder(ctx context.Context, body *topo.Body, to r3.Transform) (*topo
 	}
 	turned, ok := revolveplan.Payload{Profile: meridian, Frame: frame, OriginRest: rest, Ax: ax, Phi1: 2 * math.Pi, Full: true,
 		Den: revolveangle.FullTurn(), Xform: pp.Xform, RadialProof: ax.RadialProof, SourceSideOrigins: [][][]provenance.Ref{names}}.Under(to)
-	if !ok || turned.OriginRest == (r3.Vec{}) {
+	if !ok {
 		return nil, false
 	}
 	return &topo.Body{Solid: true, Origin: body.Origin, Kind: body.Kind, Doc: body.Doc, Payload: turned}, true

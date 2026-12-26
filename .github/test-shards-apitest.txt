@@ -1206,6 +1206,7 @@
 4	0.50	TestRoundEndOfABar
 4	0.60	TestRoundEndSharedWithABall
 4	0.20	TestRoundEndedDrill
+1	0.30	TestHolesOnOneAxis
 5	0.01	TestScaleBodyMeshStretchesARodIntoAnEllipticalOne
 5	0.01	TestSectionBlindPocketFeedsExtrude
 5	0.01	TestSectionCardinalRectanglePlacementAndAxisSense

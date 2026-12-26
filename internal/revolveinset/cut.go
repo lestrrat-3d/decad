@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
@@ -33,13 +34,54 @@ func Cut(ctx context.Context, env topo.Env, target, tool *topo.Body) (*topo.Body
 	var err error
 	switch k := tool.Payload.(type) {
 	case revolveplan.Payload:
-		p.Inset, ok, err = p.AddVoid(ctx, tool, p.origins)
+		p, ok, err = p.cutTurned(ctx, tool)
 	case prismrecord.Payload:
 		if len(p.Voids)+len(p.Bosses) != 0 {
-			p, ok, err = p.cutStraight(ctx, tool, k)
+			was := p
+			if p, ok, err = p.cutStraight(ctx, tool, k); err == nil && !ok {
+				// A round tool that ends in the prism, or that meets a turned hole, may be a turned hole itself.
+				if turned, round := revolveseat.TurnedCylinder(ctx, tool, was.Prism.Xform); round {
+					p, ok, err = was.cutTurned(ctx, turned)
+				}
+			}
 		}
 	}
 	return p.built(ctx, env, ok, err)
+}
+
+// cutTurned removes a full Revolve along the sweep: as a hole of its own, or joined with the hole on its axis.
+func (p Payload) cutTurned(ctx context.Context, tool *topo.Body) (Payload, bool, error) {
+	in, ok, err := p.AddVoid(ctx, tool, p.origins)
+	if err != nil || ok {
+		p.Inset = in
+		return p, ok, err
+	}
+	in, at, ok, err := p.JoinVoid(ctx, tool, p.origins)
+	if err != nil || ok {
+		if ok && at < len(p.made[0]) {
+			p.made[0] = slices.Delete(slices.Clone(p.made[0]), at, at+1)
+		}
+		p.Inset = in
+		return p, ok, err
+	}
+	in, at, ok, err = p.JoinHole(ctx, tool, p.allOrigins)
+	if err != nil || !ok {
+		return Payload{}, false, err
+	}
+	// The section's later holes move up by one place.
+	names := maps.Clone(p.Names)
+	for l := at + 1; l <= len(p.Prism.Profile.Holes); l++ {
+		for s := range p.Prism.Profile.Holes[l-1].Segments {
+			delete(names, fmt.Sprintf("side(%d,%d)", l, s))
+		}
+	}
+	for l := at + 1; l <= len(in.Prism.Profile.Holes); l++ {
+		for s := range in.Prism.Profile.Holes[l-1].Segments {
+			names[fmt.Sprintf("side(%d,%d)", l, s)] = p.Names[fmt.Sprintf("side(%d,%d)", l+1, s)]
+		}
+	}
+	p.Inset, p.Names = in, names
+	return p, true, nil
 }
 
 // Union joins a and b, of which one is a target of Cut and the other a full Revolve along its sweep, which stands out of
@@ -82,12 +124,21 @@ func recordOf(target, tool *topo.Body) (Payload, bool) {
 	return p, true
 }
 
-// origins names the face that the prism's face of the given role lies in.
-func (p Payload) origins(role string) []provenance.Ref {
+// namesAt are the names of the face that the prism's face of the given role lies in.
+func (p Payload) namesAt(role string) Names {
 	if c := slices.Index(caps[:], role); c >= 0 {
 		role = p.capRoles()[c]
 	}
-	return p.Names[role].Origins
+	return p.Names[role]
+}
+
+// origins names the face that the prism's face of the given role lies in.
+func (p Payload) origins(role string) []provenance.Ref { return p.namesAt(role).Origins }
+
+// allOrigins is origins with the older names, for a wall that becomes a turned part's, whose record has one list.
+func (p Payload) allOrigins(role string) []provenance.Ref {
+	n := p.namesAt(role)
+	return slices.Concat(n.Origins, n.Upstream)
 }
 
 // built is the body of p where admitted says that p was proven.

@@ -117,7 +117,11 @@ func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.
 			return Part{}, false, nil
 		}
 	}
-	v := Part{Turned: got.part, Tool: got.turned, centre: got.centre, reach: got.band}
+	whole, ok, err := named(tool, got.turned)
+	if err != nil || !ok {
+		return Part{}, false, err
+	}
+	v := Part{Turned: got.part, Tool: whole, centre: got.centre, reach: got.band}
 	low, high := ratOf(got.span.Z0), ratOf(got.span.Z1)
 	if op == meshbool.OpIntersect {
 		if enclosed(segs, low, high) {

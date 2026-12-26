@@ -67,9 +67,9 @@ func ballInto(ctx context.Context, ball, other revolveplan.Payload) (revolveplan
 	// The centre in other's plane coordinates, which must hold it exactly.
 	from, to := ball.Frame, other.Frame
 	cu, cv := proofarith.MustDyOf(centre.U), proofarith.MustDyOf(centre.V)
-	at := proofarith.DvAdd(proofarith.DyVec(from.Origin()),
+	at := proofarith.DvAdd(trueOrigin(ball),
 		proofarith.DvAdd(proofarith.DvScale(proofarith.DyVec(from.U()), cu), proofarith.DvScale(proofarith.DyVec(from.V()), cv)))
-	d := proofarith.DvSub(at, proofarith.DyVec(to.Origin()))
+	d := proofarith.DvSub(at, trueOrigin(other))
 	tu, tv := proofarith.DyVec(to.U()), proofarith.DyVec(to.V())
 	pu, okU := proofarith.DvDot(d, tu).Float64()
 	pv, okV := proofarith.DvDot(d, tv).Float64()
@@ -120,6 +120,7 @@ func ballInto(ctx context.Context, ball, other revolveplan.Payload) (revolveplan
 		// An unresolved axis side is an admission miss; cancellation returned above.
 		return miss()
 	}
+	out.OriginRest = other.OriginRest
 	out.Frame, out.Ax, out.RadialProof, out.AxisVec = to, other.Ax, other.Ax.RadialProof, other.AxisVec
 	// A whole turn sweeps the same solid from any start in either direction, and an axis that was turned to face its
 	// profile records its turn from -2π to 0.

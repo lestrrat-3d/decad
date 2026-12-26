@@ -110,7 +110,7 @@ func acrossSweep(box *topo.Body, turn int) (Payload, bool) {
 		}
 		was[axis][end] = fmt.Sprintf("side(0,%d)", i)
 	}
-	old, ok := recordOf(box)
+	old, ok := recordOf(box, nil) // a prism, so no tool is read
 	if !ok {
 		return Payload{}, false
 	}

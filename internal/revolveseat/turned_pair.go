@@ -114,6 +114,7 @@ func turnedInto(ctx context.Context, rp, other revolveplan.Payload) (revolveplan
 		// An unresolved axis side is an admission miss.
 		return miss()
 	}
+	out.OriginRest = other.OriginRest
 	out.Frame, out.Xform, out.Ax, out.RadialProof, out.AxisVec = other.Frame, other.Xform, ax, ax.RadialProof, other.AxisVec
 	// A whole turn sweeps the same solid from any start in either direction.
 	out.Phi0, out.Phi1, out.Den = other.Phi0, other.Phi1, other.Den
@@ -172,9 +173,14 @@ func readAxisLine(rp revolveplan.Payload) (axisLine, bool) {
 		return proofarith.DvAdd(proofarith.DvScale(proofarith.DyVec(rp.Frame.U()), proofarith.MustDyOf(u)),
 			proofarith.DvScale(proofarith.DyVec(rp.Frame.V()), proofarith.MustDyOf(v)))
 	}
-	at := proofarith.DvTransform(rp.Xform, proofarith.DvAdd(proofarith.DyVec(rp.Frame.Origin()), inPlane(rp.Ax.AU, rp.Ax.AV)))
+	at := proofarith.DvTransform(rp.Xform, proofarith.DvAdd(trueOrigin(rp), inPlane(rp.Ax.AU, rp.Ax.AV)))
 	along := proofarith.DvSub(proofarith.DvTransform(rp.Xform, inPlane(rp.Ax.DU, rp.Ax.DV)), proofarith.DyVec(rp.Xform.Translation()))
 	return axisLine{at: at, along: along, chart: c}, true
+}
+
+// trueOrigin is the origin of rp's plane before the placement, exactly.
+func trueOrigin(rp revolveplan.Payload) proofarith.DyV3 {
+	return proofarith.DvAdd(proofarith.DyVec(rp.Frame.Origin()), proofarith.DyVec(rp.OriginRest))
 }
 
 // unitPlacement reports that rp's placement keeps every length and angle exactly.

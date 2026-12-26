@@ -1715,6 +1715,24 @@ own disc gives, all take that bound. `reach` reads the tool over both levels, so
 tool that ends at the rounded level is refused, because the true cap may lie on either side of its end. `Section` (§29.5) and
 §29.8 refuse a rounded level, since their results have no place for the charge.
 
+**A second tool on a hole's axis** (`Inset.JoinVoid`). A tool that `AddVoid` refuses may touch a hole whose axis is exactly its own: a
+ball under a drilled hole, a wider mouth. `P − V − T = P − (V ∪ T)`, so the hole's whole tool and the new one are joined by the
+exact routes for two Revolves (`revolveplan.PrepareCommonAxis`, `TurnedPair`, `BallPair`). The joined tool goes through `AddVoid`
+against the prism and all other parts, and its hole takes the old one's place. `Part.Tool` holds the names of the tool's
+faces by segment for this. Two tools that do not touch have no joined record, and the pair is a miss.
+
+A straight round hole of the prism's section takes such a tool too (`Inset.JoinHole`): a drilled hole that gets a wider mouth. The
+hole leaves the section and becomes the full Revolve of a rectangle about the tool's axis, which ends beyond both caps. Its wall
+keeps both lists of the hole's names, and the section's later holes move up by one place.
+
+**A straight round tool beside a turned part.** Where `cutStraight` refuses a straight cylinder, because it ends in the prism or
+meets a turned part, `revolveseat.TurnedCylinder` writes it as the full Revolve of a rectangle, with its faces' names. That tool
+then takes the routes above. `TurnedPair` and `BallPair` read the plane's whole origin (§29.9), both floats of each coordinate, so
+two axes that differ in the second float alone are two lines.
+
+A joined tool whose outline is cut where the two tools cross, such as a ball wider than the drill, is refused by `Section`, which
+reads whole segments only.
+
 **Admission of a boss** (`Inset.AddBoss`). The same reading serves the tool's part outside the slab, which `Section` gives as
 the Revolve less the prism. `P ∪ T = P ∪ (T − slab)`, because the first condition above holds the rest of the tool inside
 the prism. The part opens one cap, and every other point lies strictly beyond that cap. The circle that counts for a boss is
