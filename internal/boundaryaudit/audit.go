@@ -17,8 +17,10 @@ import (
 // is a faceted image that holds at least one triangle; the caller reads it because
 // that payload's package imports this one. Whether the faces of such an image meet
 // or cross is no part of this answer: the build's contact audit or the checks the
-// body holds decide it, for a face with edges and for one without.
-func AuditSolidBoundary(b *topo.Body, facetedImage bool) bool {
+// body holds decide it, for a face with edges and for one without. turnedSplines
+// is how many faces the payload sweeps by a full turn of one closed spline: each
+// closes both ways and has no edge.
+func AuditSolidBoundary(b *topo.Body, facetedImage bool, turnedSplines int) bool {
 	faces := topobuild.Faces(b)
 	if len(faces) == 0 {
 		return false
@@ -41,6 +43,11 @@ func AuditSolidBoundary(b *topo.Body, facetedImage bool) bool {
 				if !facetedImage {
 					return false
 				}
+			case surfacegeom.KindNURBS:
+				if turnedSplines--; turnedSplines >= 0 {
+					continue
+				}
+				return false
 			default:
 				return false
 			}

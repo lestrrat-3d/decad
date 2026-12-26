@@ -249,6 +249,7 @@ func revolveProfileBuild(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	// own preflight continue it, and every walkOf under them spends what is left
 	// (agent-docs/spline-design.md §5.2).
 	work := freeform.NewFreeformWork()
+	work.RaiseLimit(revolveplan.WorkLimit(profile))
 	walks, err := profile.FalsifyRecordedAreaKeeping(ctx, profileArea, freeform.MomentSecondOrder, work)
 	if err != nil {
 		return nil, err

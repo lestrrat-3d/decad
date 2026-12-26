@@ -217,7 +217,7 @@ func tessellateRevolve(ctx context.Context, b *topo.Body, rp revolvePayload,
 // ResolveRevolve adapts the payload's private axis and profile records to
 // the shared count-independent revolve mesh resolution.
 func ResolveRevolve(ctx context.Context, rp revolvePayload) (*revolveplan.Resolution, error) {
-	return ResolveRevolveWithLimit(ctx, rp, 0)
+	return ResolveRevolveWithLimit(ctx, rp, revolveplan.WorkLimit(rp.Profile))
 }
 
 // ResolveRevolveWithLimit applies the composite sweep's shared work ceiling.
@@ -255,18 +255,16 @@ func planRevolveWithRoleCountFloor(ctx context.Context, b *topo.Body, rp revolve
 		return f, nil
 	}
 
-	workLimit := uint64(0)
+	workLimit := revolveplan.WorkLimit(rp.Profile)
 	if freeformTarget > 0 {
-		workLimit = sweeprecord.CompositeFitWorkLimit
+		workLimit = max(workLimit, sweeprecord.CompositeFitWorkLimit)
 	}
 	res, err := ResolveRevolveWithLimit(ctx, rp, workLimit)
 	if err != nil {
 		return nil, err
 	}
 	sectionWork := freeform.NewFreeformWork()
-	if workLimit > 0 {
-		sectionWork.RaiseLimit(workLimit)
-	}
+	sectionWork.RaiseLimit(workLimit)
 	section, err := revolveaxis.ChargeOf(rp.Profile, rp.Ax, rp.SectionDelta, sectionWork)
 	if err != nil {
 		return nil, err

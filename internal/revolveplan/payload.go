@@ -191,10 +191,40 @@ func scanWithMinimumBound(ctx context.Context, profile momentinput.Profile, gu, 
 // run the other way: against the normal as built and with it once mirrored.
 func (rp Payload) SheetRunsAgainst() bool { return rp.SurfaceResult && !rp.Full && rp.Reflected() }
 
+// TurnedSplines counts the loops of one whole closed spline that a full turn sweeps clear of the axis. The spline closes
+// the face one way and the turn the other, so it has no edge.
+func (rp Payload) TurnedSplines() int {
+	n := 0
+	if rp.Full && rp.Ax.RadialLower > 0 {
+		for _, loop := range append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...) {
+			if len(loop.Segments) != 1 {
+				continue
+			}
+			if s, ok := loop.Segments[0].(sectionrecord.ClosedSplineSeg); ok && prismcells.WholeSegmentRange(s.TStart, s.TEnd) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// WorkLimit is the free-form work ceiling of one operation over the meridian profile. It grows with the pieces of the
+// splines, as an extrude's does.
+func WorkLimit(profile momentinput.Profile) uint64 {
+	return freeform.TurnWorkLimit(sectionrecord.SplinePieces(append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...)...))
+}
+
+// workCounter is a fresh counter under rp's own ceiling.
+func (rp Payload) workCounter() *freeform.FreeformWork {
+	work := freeform.NewFreeformWork()
+	work.RaiseLimit(WorkLimit(rp.Profile))
+	return work
+}
+
 // Placed re-evaluates the same record under the composed motion.
 func (rp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	rp.Xform = composed
-	return Build(ctx, env, rp, freeform.NewFreeformWork())
+	return Build(ctx, env, rp, rp.workCounter())
 }
 
 // Lift is the record rp's sweep basis is built from: the plane frame and the
