@@ -1852,6 +1852,7 @@ of the record take the ordinary Boolean.
 | `TestJoinedPipeRecordNeedsCleanFeet` | a tube, and bars through the plate, sunk in, over its edge and on a hole | no record, and the ordinary Boolean's volume within its bound |
 | `TestTurnedHolesKeepTheBooleanUnbuilt` | queries, `Verify` and a further hole on a countersunk plate | the ordinary Boolean stays unbuilt until an operation needs it |
 | `TestBlendBesideTurnedHolesStaysExact` | a fillet, a chamfer, a chamfer of two distances and a further hole on a countersunk plate, beside the ordinary shapes | the closed volume within a bound under 1e-6 mm³ after each step, the same faces and names, `Verify` Sound with the second shape unbuilt |
+| `TestBlendBesideABallOrGrooveStaysExact` | a rounded upright edge of a cube with a ball, a half ball or a ring on its top, cut and joined | the closed volume within a bound under 1e-6 mm³, `Verify` Sound and the ordinary Boolean of both steps unbuilt |
 | `TestTurnedHolesInARoundedPlateAreExact` | a plate with four rounded corners, countersunk afterwards | the closed volume within a bound under 1e-6 mm³, and the same faces as the ordinary shape |
 | `TestBlendThatReachesATurnedHoleLeavesTheRecord` | a bevel that meets a countersink's circle | no record |
 | `TestHoldsReadsADiscAwayFromTheOrigin` | discs inside a section, over its edge and over one of its holes | only the disc strictly inside is held |
