@@ -6,8 +6,10 @@ import (
 	"math"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/compositesweep"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/keptmesh"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
@@ -152,17 +154,18 @@ type Request struct {
 	Anew func(context.Context) error
 }
 
-// Place builds the asked mesh from the parts k holds. A nil mesh with a nil error means that the body has to be meshed anew:
+// Place builds the asked mesh from the parts k holds. False with a nil error means that the body has to be meshed anew:
 // its plan chose other counts or another level, or a proof does not carry over.
 //
-// The source's figures bound the distance of its mesh from its body. The moved body is a rigid image of that one but for the
-// stretch, and each moved vertex lies within the shift of its source's image. So every figure grows by what the shift moves.
-func (k *Kept) Place(ctx context.Context, r Request) (*topo.Mesh, error) {
+// The source's figures bound the distance of its mesh from its body. The linear map from the source's placement to the new one
+// carries both along, and each moved vertex lies within the shift of its source's image. So every figure grows by the map's
+// stretch and by what the shift moves (keptmesh.Move).
+func (k *Kept) Place(ctx context.Context, r Request) (*topo.Mesh, bool, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if k.boundary != r.Boundary || k.all != r.All || !maps.Equal(k.counts, r.Counts) || !sameSpans(k.spans, r.Payload.Spans) {
-		return nil, nil
+		return nil, false, nil
 	}
 	for i, span := range r.Payload.Spans {
 		if !span.Arc || span.Axial {
@@ -170,10 +173,10 @@ func (k *Kept) Place(ctx context.Context, r Request) (*topo.Mesh, error) {
 		}
 		angular, err := spanAngular(ctx, span.Revolve, r.Chord, k.counts, r.Resolve)
 		if err != nil {
-			return nil, ctx.Err()
+			return nil, false, ctx.Err()
 		}
 		if angular != k.angular[i] {
-			return nil, nil
+			return nil, false, nil
 		}
 	}
 	from, to := k.xform, r.Payload.Transform()
@@ -182,27 +185,28 @@ func (k *Kept) Place(ctx context.Context, r Request) (*topo.Mesh, error) {
 		fromRound = keptmesh.Round(k.coordMax, proofbound.VecMaxAbs(from.Translation()))
 	}
 	move, ok := keptmesh.MoveOf(from, to, fromRound, k.coordMax)
-	need := proofbound.AbsSumUpper(move.Shift, k.coordBound)
+	coord := proofbound.AbsSumUpper(move.Length(k.coordBound), move.Shift)
+	need := proofbound.AbsSumUpper(move.Shift, coord) // every mesh within coord of the placed one
 	if !ok || !(need <= keptmesh.ShiftMax) {
-		return nil, nil
+		return nil, false, nil
 	}
 	edges := keptmesh.EdgesOf(k.unplaced, k.triangles)
 	swept := edges.Swept(move.Shift, move.Size)
 	if !r.Payload.SurfaceResult && !(k.volume > swept) {
-		return nil, nil
+		return nil, false, nil
 	}
-	if ok, err := k.apart(ctx, need, r.Anew); !ok || err != nil {
-		return nil, err
+	if ok, err := k.apart(ctx, to, coord, need, r.Anew); !ok || err != nil {
+		return nil, false, err
 	}
 
-	mesh := &topo.Mesh{Kept: k, CoordBound: proofbound.AbsSumUpper(k.coordBound, move.Shift), SymDiffOK: k.symDiffOK,
+	mesh := &topo.Mesh{Kept: k, CoordBound: coord, SymDiffOK: k.symDiffOK,
 		Vertices: make([]r3.Vec, len(k.unplaced)), Triangles: slices.Clone(k.triangles),
 		Source: make([]*topo.Face, 0, len(k.triangles)), FaceBound: make(map[*topo.Face]float64, len(k.bounds))}
 	for i, v := range k.unplaced {
 		mesh.Vertices[i] = to.Apply(v)
 	}
 	if !proofbound.AllFinite(mesh.Vertices) {
-		return nil, nil
+		return nil, false, nil
 	}
 	if from.IsReflection() != to.IsReflection() {
 		for i := range mesh.Triangles {
@@ -212,28 +216,28 @@ func (k *Kept) Place(ctx context.Context, r Request) (*topo.Mesh, error) {
 	for _, run := range k.runs {
 		face, ok := r.ByRole[run.role]
 		if !ok {
-			return nil, nil
+			return nil, false, nil
 		}
 		for len(mesh.Source) < run.end {
 			mesh.Source = append(mesh.Source, face)
 		}
-		bound := proofbound.AbsSumUpper(k.bounds[run.role], move.Shift)
+		bound := proofbound.AbsSumUpper(move.Length(k.bounds[run.role]), move.Shift)
 		mesh.FaceBound[face] = math.Max(mesh.FaceBound[face], bound)
 		mesh.Bound = math.Max(mesh.Bound, bound)
 	}
 	if !(mesh.Bound <= r.Chord) {
-		return nil, nil
+		return nil, false, nil
 	}
 	if k.all {
-		mesh.AreaSlack = proofbound.AbsSumUpper(k.areaSlack, edges.AreaMoved(move.Shift))
-		mesh.VolSymDiff = proofbound.AbsSumUpper(k.volSymDiff, swept)
+		mesh.AreaSlack = move.AreaSlack(k.areaSlack, edges)
+		mesh.VolSymDiff = move.SymDiff(k.volSymDiff, swept)
 	}
-	return mesh, nil
+	return mesh, true, nil
 }
 
-// apart settles the facet checks of the placed mesh, whose vertices lie within need of where the source's checks hold them. It
-// is false where the source's do not answer for that.
-func (k *Kept) apart(ctx context.Context, need float64, anew func(context.Context) error) (bool, error) {
+// apart settles the facet checks of the placed mesh, whose own displacement is coord. Every mesh within coord of it lies within
+// need of the source's. It is false where the source's checks do not answer for that.
+func (k *Kept) apart(ctx context.Context, to r3.Transform, coord, need float64, anew func(context.Context) error) (bool, error) {
 	checked := k.rooms[:0:0]
 	for _, room := range k.rooms {
 		if !(need <= room.Area) {
@@ -245,6 +249,11 @@ func (k *Kept) apart(ctx context.Context, need float64, anew func(context.Contex
 	}
 	if !k.boundary {
 		return true, nil
+	}
+	for _, room := range checked {
+		if ok, err := room.Admits(ctx, to, coord); !ok || err != nil {
+			return false, err
+		}
 	}
 	passed := func(ctx context.Context) (bool, error) {
 		for _, room := range checked {
@@ -266,6 +275,23 @@ func (k *Kept) apart(ctx context.Context, need float64, anew func(context.Contex
 		}
 		return anew(ctx) // its vertices are the same, so its own checks decide
 	})})
+}
+
+// crossSpansAdmitted is the Room.Admits of the checks between spans. The work of their scan grows with the displacement, so the
+// larger one RoomFor adds covers the coordinate bound a fresh mesh reads.
+func crossSpansAdmitted(unplaced []r3.Vec, tris [][3]int, spanOf []int) func(context.Context, r3.Transform, float64) (bool, error) {
+	return func(ctx context.Context, to r3.Transform, coord float64) (bool, error) {
+		verts, coordMax := make([]r3.Vec, len(unplaced)), 0.0
+		for i, v := range unplaced {
+			verts[i], coordMax = to.Apply(v), max(coordMax, proofbound.VecMaxAbs(v))
+		}
+		boxes := make([][2]r3.Vec, len(tris))
+		for i, tri := range tris {
+			boxes[i] = meshbool.TriBox(verts, tri)
+		}
+		_, err := compositesweep.ListCrossSpanPairs(proofbound.NewWorkBudget(ctx), boxes, tris, spanOf, keptmesh.RoomFor(coord, coordMax, to))
+		return err == nil, ctx.Err()
+	}
 }
 
 // enclosed is a lower bound on the volume of a closed mesh, 0 where it is not positive.

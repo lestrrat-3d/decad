@@ -387,13 +387,13 @@ func compositeSweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payloa
 		}
 	}
 	if k, ok := b.KeptMesh.(*compositemesh.Kept); ok && freeformTarget == 0 && !anew {
-		mesh, err := k.Place(ctx, compositemesh.Request{Payload: sp, ByRole: byRole, Chord: chord, Counts: counts,
+		mesh, placed, err := k.Place(ctx, compositemesh.Request{Payload: sp, ByRole: byRole, Chord: chord, Counts: counts,
 			Boundary: verify >= Boundary, All: verify >= All, Resolve: revolvetess.ResolveRevolveWithLimit,
 			Anew: func(ctx context.Context) error {
 				_, err := compositeSweepMesh(ctx, b, sp, chord, verify, alloc, true)
 				return err
 			}})
-		if mesh != nil || err != nil {
+		if placed || err != nil {
 			return mesh, err
 		}
 	}

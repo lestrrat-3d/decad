@@ -165,8 +165,18 @@ source's. The figures follow from it:
 
 A sweep of several spans keeps the joined mesh. Each span's mesher leaves the unplaced
 vertices and the room of its own facet checks, and the joined mesh adds the room of the
-checks between spans. All of them must hold the move. Every figure is the source's plus
-what a move of each vertex by `shift` adds, so it needs no span's formula.
+checks between spans. All of them must hold the move. No figure needs a span's formula:
+the linear map from one placement to the other carries the source's mesh and body along
+together, and each moved vertex lies within `shift` of its image. With `e` the sum of the
+stretch of both placements, the map changes a length by at most `e`, an area by at most
+`2e` and a volume by at most `8e` of itself (`keptmesh.Move`). So each distance and the
+volume between mesh and body take that part of themselves, the area slack takes it of the
+areas of mesh and body, and each takes what a move of every vertex by `shift` adds.
+
+The work ceiling of the contact checks (§5) reads boxes that turn with the body. The kept
+mesh is therefore admitted at its own placement, span by span and between spans
+(`Room.Admits`). Where the ceiling refuses it, the body is meshed anew and the fresh mesh
+decides, so a refusal never depends on whether the source had a mesh.
 
 Where one of these does not hold, the body is meshed anew. A revolve or sweep mesh with
 refined counts or a free-form section leaves no parts.

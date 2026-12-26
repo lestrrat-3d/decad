@@ -181,8 +181,8 @@ func tessellateRevolve(ctx context.Context, b *topo.Body, rp revolvePayload,
 	}
 	plan.keep = !plan.hasFreeform()
 	if k, ok := b.KeptMesh.(*keptRevolve); ok && plan.keep && floor == nil && angular == 0 {
-		mesh, err := k.place(ctx, plan)
-		if mesh != nil || err != nil {
+		mesh, placed, err := k.place(ctx, plan)
+		if placed || err != nil {
 			return mesh, err
 		}
 	}
@@ -591,6 +591,9 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 		}
 		for face, extent := range faceCells {
 			kept.walls[walls[face]] = extent
+		}
+		if facets.Check != nil {
+			facets.Admits = spanAdmitted(kept.unplaced, kept.triangles, p.coordMax, deltaC)
 		}
 		mesh.Kept = kept
 	}

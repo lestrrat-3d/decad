@@ -103,6 +103,27 @@ func checkFacets(ctx context.Context, p *revolvePlan, verts []r3.Vec, tris [][3]
 	return out, topo.SettleMeshChecks(ctx, []*topo.HeldCheck{out.Check})
 }
 
+// pairsAdmitted reports whether the ceiling on the work of the contact audit admits the mesh at coord, its own displacement. A
+// fresh mesh that passes there is admitted, whatever the ceiling says to its room. pairs is not charged.
+func pairsAdmitted(ctx context.Context, pairs revolvemesh.PairWork, verts []r3.Vec, tris [][3]int, coord float64) (bool, error) {
+	err := pairs.Check(ctx, revolvemesh.FacetBoxes(verts, tris, coord))
+	return err == nil, ctx.Err()
+}
+
+// spanAdmitted is the Room.Admits of a revolve that is a span of a sweep. It reads the displacement a fresh mesh of the span
+// has at the placement, not the one of the whole sweep.
+func spanAdmitted(unplaced []r3.Vec, tris [][3]int, coordMax, deltaC float64) func(context.Context, r3.Transform, float64) (bool, error) {
+	return func(ctx context.Context, to r3.Transform, _ float64) (bool, error) {
+		verts := make([]r3.Vec, len(unplaced))
+		for i, v := range unplaced {
+			verts[i] = to.Apply(v)
+		}
+		round := keptmesh.Round(proofbound.AbsSumUpper(coordMax, deltaC), proofbound.VecMaxAbs(to.Translation()))
+		round = math.Min(round, revolvemesh.PlacedRound(to, unplaced, verts))
+		return pairsAdmitted(ctx, revolvemesh.PairWork{}, verts, tris, proofbound.AbsSumUpper(deltaC, round))
+	}
+}
+
 // facetsApart returns the proof that a mesh of p's record has no contact between facets but at the corners and edges they share.
 func facetsApart(ctx context.Context, p *revolvePlan, samples [][]revolvemesh.RevMeridian) func(context.Context, revolvemesh.RevolveFacetAudit, float64) error {
 	rp, chord, angular, memo := p.rp, p.chord, p.Angular, revolvecontactmemo.ForDocument(ctx, p.body.Doc)
@@ -160,26 +181,26 @@ func sameSweep(a, b *revolvePayload) bool {
 		a.SectionDelta == b.SectionDelta && a.SectionWhole == b.SectionWhole
 }
 
-// place builds the mesh of p's body from the parts k holds. A nil mesh with a nil error means that the body has to be meshed
+// place builds the mesh of p's body from the parts k holds. False with a nil error means that the body has to be meshed
 // anew: its plan chose other counts or another level, or a proof does not carry over.
-func (k *keptRevolve) place(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
+func (k *keptRevolve) place(ctx context.Context, p *revolvePlan) (*topo.Mesh, bool, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !sameSweep(&k.record, &p.rp) || k.verify != p.verify || k.counts.Angular != p.Angular || !slices.EqualFunc(k.counts.Meridian, p.Meridian, slices.Equal[[]int]) {
-		return nil, nil
+		return nil, false, nil
 	}
 	move, ok := keptmesh.MoveOf(k.record.Xform, p.rp.Xform, k.deltaR, proofbound.AbsSumUpper(p.coordMax, k.deltaC))
 	deltaR, shift := move.Round, move.Shift
 	coord := proofbound.AbsSumUpper(k.deltaC, deltaR)
 	need := proofbound.AbsSumUpper(shift, coord)
 	if !ok || !(need <= keptmesh.ShiftMax) || k.deltaC > p.deltaCPrior || deltaR > p.deltaRPrior {
-		return nil, nil
+		return nil, false, nil
 	}
 	sheet := p.rp.SurfaceResult
 	edges := keptmesh.EdgesOf(k.unplaced, k.triangles)
 	if (!sheet || p.rp.Full) && !(k.volume > edges.Swept(shift, move.Size)) {
-		return nil, nil
+		return nil, false, nil
 	}
 
 	mesh := &topo.Mesh{Kept: k, Vertices: make([]r3.Vec, len(k.unplaced)),
@@ -188,7 +209,7 @@ func (k *keptRevolve) place(ctx context.Context, p *revolvePlan) (*topo.Mesh, er
 		mesh.Vertices[i] = p.rp.Xform.Apply(v)
 	}
 	if !proofbound.AllFinite(mesh.Vertices) {
-		return nil, nil
+		return nil, false, nil
 	}
 	deltaR = math.Min(deltaR, revolvemesh.PlacedRound(p.rp.Xform, k.unplaced, mesh.Vertices))
 	coord = proofbound.AbsSumUpper(k.deltaC, deltaR)
@@ -202,7 +223,7 @@ func (k *keptRevolve) place(ctx context.Context, p *revolvePlan) (*topo.Mesh, er
 	for _, run := range k.faces {
 		face, err := p.faceOf(run.role)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if extent, ok := k.walls[run.role]; ok {
 			cells[face] = extent
@@ -212,7 +233,7 @@ func (k *keptRevolve) place(ctx context.Context, p *revolvePlan) (*topo.Mesh, er
 		}
 	}
 	if ok, err := k.carryFacets(ctx, p, mesh, coord, need); !ok || err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	budget := proofbound.NewWorkBudget(ctx)
@@ -220,15 +241,15 @@ func (k *keptRevolve) place(ctx context.Context, p *revolvePlan) (*topo.Mesh, er
 		shiftedFacets{held: k.area, edges: edges, shift: shift})
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, false, ctx.Err()
 		}
-		return nil, nil
+		return nil, false, nil
 	}
 	if mesh.SymDiffOK {
 		// A closure that reads the plan must not keep the body's faces.
 		plan, verts := *p, mesh.Vertices
 		plan.body, plan.faceOf = nil, nil
-		mesh.Located = topo.NewLateLocatedError(mesh.Vertices, mesh.Triangles, mesh.VolSymDiff, func() []topo.ErrorCell {
+		mesh.Located = topo.NewLateLocatedError(mesh.Vertices, mesh.Triangles, mesh.VolSymDiff, func() []topo.ErrorCell { //nolint:contextcheck // The cells are read after this call and its context have ended.
 			cells, err := errorCells(proofbound.NewWorkBudget(context.Background()), verts, &plan, k.chords, coord)
 			if err != nil {
 				return nil
@@ -236,7 +257,7 @@ func (k *keptRevolve) place(ctx context.Context, p *revolvePlan) (*topo.Mesh, er
 			return append([]topo.ErrorCell{}, cells...)
 		}, unlocated(p, area, freeform, k.deltaC, deltaR))
 	}
-	return mesh, nil
+	return mesh, true, nil
 }
 
 // carryFacets settles the two facet checks for the placed mesh. It is false where they refuse it.
@@ -246,11 +267,16 @@ func (k *keptRevolve) carryFacets(ctx context.Context, p *revolvePlan, m *topo.M
 		if p.verify >= VerifyBoundary && !topo.AssumesChecks(ctx) {
 			return false, nil
 		}
+		pairs := p.work.pairs
 		_, err := checkFacets(ctx, p, m.Vertices, m.Triangles, k.samples, coord, coord)
+		p.work.pairs = pairs // the body may still be meshed anew
 		return err == nil, ctx.Err()
 	}
 	if p.verify < VerifyBoundary {
 		return true, nil
+	}
+	if ok, err := pairsAdmitted(ctx, p.work.pairs, m.Vertices, m.Triangles, coord); !ok || err != nil {
+		return false, err
 	}
 	verts, tris, source, apart := slices.Clone(m.Vertices), slices.Clone(m.Triangles), k.facets, facetsApart(ctx, p, k.samples)
 	check := topo.NewHeldCheck(func(ctx context.Context) error {
