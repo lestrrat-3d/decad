@@ -8,12 +8,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/units"
 )
-
-// recordGapMax is the most, in millimetres, by which a full revolve face's tag may lie off its record and still be
-// written as the surface. A turn or a mirror rounds the tag, and the record keeps the exact image
-// (agent-docs/step-export-design.md "Geometry contract").
-const recordGapMax = 1e-11
 
 // recordGap adds up how far a tag lies off a record, every term an upper bound in millimetres.
 type recordGap struct {
@@ -23,17 +19,18 @@ type recordGap struct {
 	sum    *big.Rat
 }
 
-// tagNearRecord reports whether f, a full wall or flat end of a revolve, lies within recordGapMax of its record's
-// surface, a flat or cylindrical one with its circular rims. It is false for a cap of a partial sweep and for a Cone (WrittenConeOf).
+// recordGapOf bounds, in millimetres, how far the curved tag of f lies from the wall its revolve record sweeps, over
+// the recorded run. A turn or a mirror rounds the tag, and the record keeps the exact image
+// (agent-docs/step-export-design.md "Geometry contract"). ok is false for a cap of a partial sweep.
 //
 // The record's basis G is the image of an orthonormal frame under a placement held in floats. With e the sum of the
 // magnitudes of GᵀG − I and e < 1, an orthonormal frame R lies within e of G, so the recorded surface lies within e·D of
 // the true surface of revolution about R's third axis, D bounding a point's distance from the record's origin. Turning
 // that axis onto the tag's moves a point at distance d from the turning centre by at most d times the chord between them.
-func tagNearRecord(f *topo.Face) bool {
+func recordGapOf(f *topo.Face) (float64, bool) {
 	r := f.Denoted
 	if r == nil || !r.Valid || r.Cap {
-		return false
+		return 0, false
 	}
 	g := recordGap{origin: r.Origin, axis: r.Basis[2], defect: new(big.Rat), sum: new(big.Rat)}
 	for i := range 3 {
@@ -46,7 +43,7 @@ func tagNearRecord(f *topo.Face) bool {
 		}
 	}
 	if g.defect.Cmp(big.NewRat(1, 2)) >= 0 {
-		return false
+		return 0, false
 	}
 	ok := false
 	switch s := f.Surface.(type) {
@@ -54,7 +51,7 @@ func tagNearRecord(f *topo.Face) bool {
 		major, okMajor := stitchflux.RatMillimetres(s.Major)
 		minor, okMinor := stitchflux.RatMillimetres(s.Minor)
 		if !r.Circular || !okMajor || !okMinor {
-			return false
+			return 0, false
 		}
 		reach := new(big.Rat).Add(major, minor)
 		g.length(r.Centre[1], major)
@@ -64,7 +61,7 @@ func tagNearRecord(f *topo.Face) bool {
 	case surfacegeom.Sphere:
 		radius, okRadius := stitchflux.RatMillimetres(s.Radius)
 		if !r.Circular || !okRadius {
-			return false
+			return 0, false
 		}
 		g.length(r.Centre[1], new(big.Rat))
 		g.length(r.Radius, radius)
@@ -73,16 +70,16 @@ func tagNearRecord(f *topo.Face) bool {
 	case surfacegeom.Cylinder:
 		radius, okRadius := stitchflux.RatMillimetres(s.Radius)
 		if r.Circular || !okRadius || len(r.Ends) == 0 {
-			return false
+			return 0, false
 		}
-		ok = g.wall(r.Ends, s.Origin, s.Axis, radius) && rimsNearRecord(f, g, r.Ends)
-	case surfacegeom.Plane:
+		ok = g.wall(r.Ends, s.Origin, s.Axis, radius)
+	case surfacegeom.Cone:
 		if r.Circular || len(r.Ends) == 0 {
-			return false
+			return 0, false
 		}
-		ok = g.flat(r.Ends, s.Frame) && rimsNearRecord(f, g, r.Ends)
+		ok = g.cone(r.Ends, s)
 	}
-	return ok && g.sum.Cmp(new(big.Rat).SetFloat64(recordGapMax)) <= 0
+	return ratUp(g.sum), ok
 }
 
 // length charges the gap between a recorded length and the tag's.
@@ -147,65 +144,44 @@ func (g *recordGap) wall(ends [][2][2]proofbound.RatInterval, origin, axis r3.Ve
 	return true
 }
 
-// flat charges a plane: the recorded axis point of every end against the tag, and the turn between the two over the
-// widest end.
-func (g *recordGap) flat(ends [][2][2]proofbound.RatInterval, frame r3.Frame) bool {
-	o, okOrigin := proofbound.IvVec3Of(frame.Origin())
-	n, okNormal := proofbound.IvVec3Of(frame.N())
-	if !okOrigin || !okNormal {
+// cone charges a cone: at both ends of every recorded run, the recorded radius against the tag's at that height and the
+// recorded axis there against the tag's line. A run that ends in its tip also moves the tip along the axis, by what the radius
+// there misses over the slope. The slope's enclosure keeps clear of zero, and no recorded end lies past the tag's tip by
+// more than is charged.
+func (g *recordGap) cone(ends [][2][2]proofbound.RatInterval, s surfacegeom.Cone) bool {
+	o, okOrigin := proofbound.IvVec3Of(s.Origin)
+	a, okAxis := proofbound.IvVec3Of(s.Axis)
+	radius, okRadius := stitchflux.RatMillimetres(s.Radius)
+	angle, err := s.HalfAngle.In(units.Radian)
+	held := new(big.Rat).SetFloat64(angle)
+	if !okOrigin || !okAxis || !okRadius || err != nil || held == nil || held.Sign() <= 0 {
+		return false
+	}
+	slope, ok := proofbound.RadTanSpan(proofbound.PointInterval(held))
+	if !ok || slope.Lo.Sign() <= 0 {
 		return false
 	}
 	reach := new(big.Rat)
 	for _, run := range ends {
 		for _, end := range run {
-			if rho := proofbound.IntervalAbsUpper(end[1]); rho.Cmp(reach) > 0 {
+			at := proofbound.IvVec3Sub(g.at(end[0]), o)
+			height := proofbound.IvVec3Dot(at, a)
+			tag := proofbound.IntervalAdd(proofbound.PointInterval(radius), proofbound.IntervalMul(height, slope))
+			miss := proofbound.IntervalAbsUpper(proofbound.IntervalSub(end[1], tag))
+			g.sum.Add(g.sum, miss)
+			if end[1].Lo.Sign() <= 0 && end[1].Hi.Sign() >= 0 {
+				g.sum.Add(g.sum, miss.Quo(miss, slope.Lo))
+			}
+			off := normUpper(proofbound.IvVec3Cross(at, a))
+			g.sum.Add(g.sum, off.Mul(off, big.NewRat(2, 1)))
+			rho := proofbound.IntervalAbsUpper(end[1])
+			g.stretch(end[0], rho)
+			if rho.Cmp(reach) > 0 {
 				reach = rho
 			}
 		}
 	}
-	for _, run := range ends {
-		for _, end := range run {
-			off := proofbound.IntervalAbsUpper(proofbound.IvVec3Dot(proofbound.IvVec3Sub(g.at(end[0]), o), n))
-			g.sum.Add(g.sum, off.Mul(off, big.NewRat(2, 1)))
-			g.stretch(end[0], reach)
-		}
-	}
-	return g.tilt(frame.N(), reach)
-}
-
-// rimsNearRecord reports whether every full circle that bounds f lies within recordGapMax of a recorded end's.
-func rimsNearRecord(f *topo.Face, g recordGap, ends [][2][2]proofbound.RatInterval) bool {
-	for _, loop := range f.Loops {
-		for _, ce := range loop.CoEdges {
-			rim, ok := ce.Edge.Curve.(surfacegeom.Circle3)
-			if !ok {
-				continue
-			}
-			if !g.nearEnd(rim, ends) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-func (g recordGap) nearEnd(rim surfacegeom.Circle3, ends [][2][2]proofbound.RatInterval) bool {
-	radius, ok := stitchflux.RatMillimetres(rim.Radius)
-	if !ok {
-		return false
-	}
-	ceiling := new(big.Rat).SetFloat64(recordGapMax)
-	for _, run := range ends {
-		for _, end := range run {
-			gap := recordGap{origin: g.origin, axis: g.axis, defect: g.defect, sum: new(big.Rat)}
-			gap.length(end[1], radius)
-			gap.stretch(end[0], radius)
-			if gap.point(rim.Center, end[0]) && gap.tilt(rim.Axis, radius) && gap.sum.Cmp(ceiling) <= 0 {
-				return true
-			}
-		}
-	}
-	return false
+	return g.tilt(s.Axis, reach)
 }
 
 // normUpper bounds a vector's length by the sum of its coordinates' magnitudes.

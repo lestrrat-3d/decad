@@ -9,27 +9,21 @@ import (
 	"github.com/lestrrat-3d/decad/internal/heldproof"
 	"github.com/lestrrat-3d/decad/internal/meshparse"
 	"github.com/lestrrat-3d/decad/internal/payloadclass"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
-// init installs the reader export's STEP writer calls to keep a face whose
-// tag departs from its surface out of the analytic arm
+// init installs the reader export's STEP writer calls to prove how far a
+// face lies from the surface it writes for it
 // (agent-docs/step-export-design.md). It lives in the root because it reads
 // the unexported node a Face handle holds.
 func init() {
-	facedeparture.Reader = func(face any) bool {
+	facedeparture.GapReader = func(face any, written surfacegeom.Surface) (float64, bool) {
 		f, ok := face.(*Face)
 		if !ok || f == nil {
-			return true
+			return 0, false
 		}
-		return facedeparture.TagDeparts(&f.n)
-	}
-	facedeparture.ConeReader = func(face any) (facedeparture.WrittenCone, bool) {
-		f, ok := face.(*Face)
-		if !ok || f == nil {
-			return facedeparture.WrittenCone{}, false
-		}
-		return facedeparture.WrittenConeOf(&f.n)
+		return facedeparture.GapOf(&f.n, written)
 	}
 }
 

@@ -3,96 +3,91 @@ package export
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad"
-	"github.com/lestrrat-3d/decad/internal/facedeparture"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/step"
 	"github.com/lestrrat-3d/step/ap214"
 	"github.com/lestrrat-3d/units"
 )
 
-// supportsAnalyticCone reports whether a cone face is a full wall
-// (supportsAnalyticConeWall), a pointed wall of one circle whose record states
-// its tip (facedeparture.WrittenCone) or a patch (supportsAnalyticConePatch).
+// supportsAnalyticCone reports whether a cone face is a full wall of two circles, a wall of one circle that ends in its tip,
+// or a patch of one loop of at least three edges, arcs and generator lines with both kinds present. A
+// chamfer's corner patch is such a loop: two arcs and two generators at a
+// convex corner, or one arc and two generators meeting at the apex vertex at
+// a reflex one.
 func supportsAnalyticCone(face *decad.Face, cone decad.Cone) bool {
 	loops := face.Loops()
-	written, ok := facedeparture.StatedCone(face)
-	if ok {
-		cone = decad.Cone(written.Cone)
+	for _, loop := range loops {
+		if !supportsAnalyticCircleLoop(loop) {
+			return len(loops) == 1 && supportsAnalyticConePatch(loop)
+		}
+		// The wall must keep clear of its tip, or end in it.
+		radius, ok := loopCircleRadius(loop)
+		if !ok || !(radius > statedUncertainty) {
+			return false
+		}
 	}
-	if ok && written.Pointed {
-		return supportsAnalyticCircleLoop(loops[0])
-	}
-	if len(loops) == 1 {
-		return supportsAnalyticConePatch(loops[0], cone)
-	}
-	if !supportsAnalyticConeWall(loops, cone) {
-		return false
+	if len(loops) != 2 {
+		return len(loops) == 1
 	}
 	_, agree, err := orientFullWall(face, cone.Origin, cone.Axis)
 	return err == nil && agree
 }
 
-// supportsAnalyticConePatch admits a cone face of one loop of at least three
-// edges on a cone whose Radius is exactly zero, so its Origin is the apex:
-// each edge an Arc3 about the cone's axis (its Axis the cone's or its
-// negation and its Center on the axis, exactly, with both vertices in its
-// plane, arcInItsPlane) or a Line3 along a generator (an exactly zero cross
-// product of its two ends taken from the apex), with both kinds present and
-// every vertex Exact (loopVerticesExact). A
-// chamfer's corner patch is such a loop: two arcs and two generators at a
-// convex corner, or one arc and two generators meeting at the apex vertex at
-// a reflex one.
-func supportsAnalyticConePatch(loop *decad.Loop, cone decad.Cone) bool {
-	coedges := loop.CoEdges()
-	if len(coedges) < 3 || cone.Radius.Mag() != 0 || !loopVerticesExact(loop) {
-		return false
+// loopCircleRadius is the radius of a one-circle loop's circle, in millimetres.
+func loopCircleRadius(loop *decad.Loop) (float64, bool) {
+	circle, ok := loop.CoEdges()[0].Edge().Curve().(decad.Circle3)
+	if !ok {
+		return 0, false
 	}
+	radius, err := circle.Radius.In(units.Millimeter)
+	return radius, err == nil
+}
+
+// supportsAnalyticConePatch is supportsAnalyticCone for a patch.
+func supportsAnalyticConePatch(loop *decad.Loop) bool {
 	arcs, lines := 0, 0
-	for _, ce := range coedges {
-		edge := ce.Edge()
-		switch c := edge.Curve().(type) {
+	for _, ce := range loop.CoEdges() {
+		switch ce.Edge().Curve().(type) {
 		case decad.Arc3:
-			if !axesAlign(c.Axis, cone.Axis) || c.Center.Sub(cone.Origin).Cross(cone.Axis) != (r3.Vec{}) ||
-				!arcInItsPlane(edge, c) {
-				return false
-			}
 			arcs++
 		case decad.Line3:
-			a := edge.Start().Position().Value.Sub(cone.Origin)
-			b := edge.End().Position().Value.Sub(cone.Origin)
-			if a == b || a.Cross(b) != (r3.Vec{}) {
-				return false
-			}
 			lines++
 		default:
 			return false
 		}
 	}
-	return arcs > 0 && lines > 0
+	return arcs+lines >= 3 && arcs > 0 && lines > 0
 }
 
-// supportsAnalyticConeWall reports whether a cone face is a full wall: two
-// one-circle loops, neither at the apex, whose start vertices lie on one meridian
-// of the cone, so a straight seam between them runs along a generator.
-func supportsAnalyticConeWall(loops []*decad.Loop, cone decad.Cone) bool {
-	if len(loops) != 2 {
-		return false
+// writtenCone is the cone the file states for a cone face with these loops. One bounded by whole circles is placed on the
+// first, so its placement has a radius above zero; a patch keeps its tag.
+func writtenCone(loops []*decad.Loop, cone decad.Cone) decad.Cone {
+	if len(loops) == 0 || !supportsAnalyticCircleLoop(loops[0]) {
+		return cone
 	}
-	for _, loop := range loops {
-		if !supportsAnalyticCircleLoop(loop) {
-			return false
-		}
+	if rim, ok := loops[0].CoEdges()[0].Edge().Curve().(decad.Circle3); ok {
+		cone.Origin, cone.Radius = rim.Center, rim.Radius
 	}
-	start := loops[0].CoEdges()[0].Start().Position().Value
-	end := loops[1].CoEdges()[0].Start().Position().Value
-	a, okA := radialAbout(cone.Origin, cone.Axis, start)
-	b, okB := radialAbout(cone.Origin, cone.Axis, end)
-	if !okA || !okB {
-		return false
+	return cone
+}
+
+// coneTip is a cone's tip.
+func coneTip(cone decad.Cone) (r3.Vec, error) {
+	if cone.Radius.Mag() == 0 {
+		return cone.Origin, nil
 	}
-	return a.Cross(b) == (r3.Vec{}) && a.Dot(b) > 0
+	radius, err := cone.Radius.In(units.Millimeter)
+	if err != nil {
+		return r3.Vec{}, err
+	}
+	angle, err := cone.HalfAngle.In(units.Radian)
+	if err != nil {
+		return r3.Vec{}, err
+	}
+	return cone.Origin.Sub(cone.Axis.Scale(radius / math.Tan(angle))), nil
 }
 
 // conicalSurface writes the cone as a CONICAL_SURFACE placed at its Origin
@@ -140,19 +135,17 @@ func (b *analyticSTEPBuilder) addConePatchFace(ctx context.Context, face *decad.
 // addConeFace writes a cone patch (addConePatchFace), or a full conical wall as
 // a CONICAL_SURFACE bounded by its two circles and a seam along the generator
 // between their start vertices, the way addCylinderFace writes a cylinder. A
-// turned wall is placed on its own recorded rim (facedeparture.WrittenCone).
+// wall whose starts lie on no one generator keeps its circles as two bounds,
+// as addCylinderFace does.
 func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face, cone decad.Cone) (step.Reference, error) {
 	loops := face.Loops()
-	written, ok := facedeparture.StatedCone(face)
-	if ok {
-		cone = decad.Cone(written.Cone)
-	}
-	if ok && written.Pointed {
-		return b.addPointedConeFace(ctx, face, written)
-	}
 	if len(loops) == 1 {
+		if supportsAnalyticCircleLoop(loops[0]) {
+			return b.addPointedConeFace(ctx, face, cone)
+		}
 		return b.addConePatchFace(ctx, face, cone)
 	}
+	cone = writtenCone(loops, cone)
 	first := loops[0].CoEdges()[0]
 	second := loops[1].CoEdges()[0]
 	start := first.Start().Position().Value
@@ -175,6 +168,9 @@ func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face,
 	}
 	if err := ctx.Err(); err != nil {
 		return 0, err
+	}
+	if !onOneMeridian(cone.Origin, cone.Axis, start, end) {
+		return b.addTwoCircleWall(surface, wall, [2]step.Reference{firstEdge, secondEdge}, [2]bool{first.IsForward(), second.IsForward()}), nil
 	}
 	seamStart := b.addVertex(first.Start())
 	seamEnd := b.addVertex(second.Start())
@@ -199,22 +195,27 @@ func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face,
 // addPointedConeFace writes a wall of one circle that ends in its tip: a vertex
 // at the tip and a seam along the generator from the circle's start to it, used
 // once each way. The circle is walked as patchWalks decided.
-func (b *analyticSTEPBuilder) addPointedConeFace(ctx context.Context, face *decad.Face, written facedeparture.WrittenCone) (step.Reference, error) {
+func (b *analyticSTEPBuilder) addPointedConeFace(ctx context.Context, face *decad.Face, tag decad.Cone) (step.Reference, error) {
 	reverse, ok := b.walks[face]
 	if !ok {
 		return 0, fmt.Errorf("%w: a pointed cone has no decided walk", decad.ErrUnsupported)
 	}
 	rim := face.Loops()[0].CoEdges()[0]
 	start := rim.Start().Position().Value
-	reference, ok := radialAbout(written.Cone.Origin, written.Cone.Axis, start)
+	apex, err := coneTip(tag)
+	if err != nil {
+		return 0, err
+	}
+	cone := writtenCone(face.Loops(), tag)
+	reference, ok := radialAbout(cone.Origin, cone.Axis, start)
 	if !ok {
 		return 0, fmt.Errorf("%w: cone has no radial reference", decad.ErrDegenerate)
 	}
-	direction, ok := written.Tip.Sub(start).Normalize()
+	direction, ok := apex.Sub(start).Normalize()
 	if !ok {
 		return 0, fmt.Errorf("%w: cone seam has no direction", decad.ErrDegenerate)
 	}
-	surface, err := b.conicalSurface(decad.Cone(written.Cone), reference)
+	surface, err := b.conicalSurface(cone, reference)
 	if err != nil {
 		return 0, err
 	}
@@ -230,7 +231,7 @@ func (b *analyticSTEPBuilder) addPointedConeFace(ctx context.Context, face *deca
 		return 0, err
 	}
 	seamStart := b.addVertex(rim.Start())
-	tip := b.Add(ap214.VertexPoint("", b.addPoint(written.Tip)))
+	tip := b.Add(ap214.VertexPoint("", b.addPoint(apex)))
 	line := b.Add(ap214.Line("", b.points[rim.Start()], b.Add(ap214.Vector("", b.addDirection(direction), 1))))
 	seam := b.Add(ap214.EdgeCurve("", seamStart, tip, line, true))
 	loop := b.Add(ap214.EdgeLoop("",

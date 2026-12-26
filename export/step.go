@@ -185,7 +185,7 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 	analytic := false
 	var closed *closedstep.Coverage
 	if !forceFaceted && lumpsHaveOneOuterShell(body) {
-		if tagsUndeparted(body) && len(body.Faces()) == 1 {
+		if len(body.Faces()) == 1 {
 			c, ok, e := admitClosedSTEP(ctx, body)
 			if e != nil {
 				return stepPlan{}, e
@@ -310,7 +310,7 @@ func assembleSTEPFile(ctx context.Context, body *decad.Body, header step.Header,
 		}
 	}
 	b := &fileBuilder{Builder: ap214.NewBuilder(header)}
-	sc := b.addSTEPContext()
+	sc := b.addSTEPContext(plan.analytic, !plan.analytic)
 	product := b.Add(ap214.Product("1", header.Name, productDescription, sc.productContext))
 	b.Add(ap214.ProductRelatedProductCategory("part", product))
 	formation := b.Add(ap214.ProductDefinitionFormation("1", "", product))
@@ -323,13 +323,13 @@ func assembleSTEPFile(ctx context.Context, body *decad.Body, header step.Header,
 		if err != nil {
 			return step.Document{}, err
 		}
-		representation := b.Add(step.NewEntity("MANIFOLD_SURFACE_SHAPE_REPRESENTATION", step.String(header.Name), step.NewList(model), sc.representation))
+		representation := b.Add(step.NewEntity("MANIFOLD_SURFACE_SHAPE_REPRESENTATION", step.String(header.Name), step.NewList(model), sc.of(plan)))
 		b.Add(ap214.ShapeDefinitionRepresentation(shape, representation))
 		return b.Build()
 	}
 	var representation step.Reference
 	if plan.compactFacets {
-		compact, err := b.addCompactSTEPRepresentation(ctx, header.Name, plan, sc.representation)
+		compact, err := b.addCompactSTEPRepresentation(ctx, header.Name, plan, sc.of(plan))
 		if err != nil {
 			return step.Document{}, err
 		}
@@ -339,7 +339,7 @@ func assembleSTEPFile(ctx context.Context, body *decad.Body, header step.Header,
 		if err != nil {
 			return step.Document{}, err
 		}
-		representation = b.Add(ap214.AdvancedBrepShapeRepresentation(header.Name, sc.representation, items...))
+		representation = b.Add(ap214.AdvancedBrepShapeRepresentation(header.Name, sc.of(plan), items...))
 	}
 	b.Add(ap214.ShapeDefinitionRepresentation(shape, representation))
 	if err := ctx.Err(); err != nil {
@@ -396,21 +396,61 @@ func (b *fileBuilder) addCompactSTEPRepresentation(
 	)), nil
 }
 
-// stepContext holds the shared unit, representation and application contexts
-// every product of a file refers to.
-type stepContext struct{ representation, productContext, app step.Reference }
+// statedUncertainty is the uncertainty, in the file's millimetres, that the
+// context of every part with exact faces states: the proven departure of each
+// of its faces, edges and vertices from the body is at most this
+// (agent-docs/step-export-design.md "Geometry contract"). The writer prints the
+// shortest decimal text that gives a float back bit for bit, so printing adds
+// nothing to it.
+const statedUncertainty = 1e-7
 
-// addSTEPContext writes the units, the geometric representation context, the
-// application context and protocol, and the product context.
-func (b *fileBuilder) addSTEPContext() stepContext {
+// stepContext holds the shared representation and application contexts the
+// products of a file refer to. exact states statedUncertainty and faceted
+// states none; one a file does not use is zero.
+type stepContext struct{ exact, faceted, productContext, app step.Reference }
+
+// of is the context of a part written by plan.
+func (c stepContext) of(plan stepPlan) step.Reference {
+	if plan.analytic {
+		return c.exact
+	}
+	return c.faceted
+}
+
+// shared is the context of the file's own records: the one of its faceted parts, if it has any, since those state nothing.
+func (c stepContext) shared() step.Reference {
+	if c.faceted != 0 {
+		return c.faceted
+	}
+	return c.exact
+}
+
+// addSTEPContext writes the units, a geometric representation context for the
+// exact parts and one for the faceted parts, each only where it is asked for,
+// the application context and protocol, and the product context.
+func (b *fileBuilder) addSTEPContext(exact, faceted bool) stepContext {
 	millimetre := b.Add(ap214.Millimetre())
 	radian := b.Add(ap214.Radian())
 	steradian := b.Add(ap214.Steradian())
-	representationContext := b.Add(ap214.GeometricRepresentationContext("3D", "model", millimetre, radian, steradian))
-	app := b.Add(ap214.ApplicationContext("automotive design"))
-	b.Add(ap214.ApplicationProtocolDefinition("international standard", 2003, app))
-	productContext := b.Add(ap214.ProductContext("mechanical parts", app, "mechanical"))
-	return stepContext{representation: representationContext, productContext: productContext, app: app}
+	var c stepContext
+	if exact {
+		uncertainty := b.Add(step.NewEntity("UNCERTAINTY_MEASURE_WITH_UNIT",
+			step.Typed{Type: "LENGTH_MEASURE", Value: step.Real(statedUncertainty)}, millimetre,
+			step.String("distance_accuracy_value"), step.String("largest departure of a face, edge or vertex")))
+		c.exact = b.Add(step.NewComplexEntity(
+			step.NewRecord("GEOMETRIC_REPRESENTATION_CONTEXT", step.Integer(3)),
+			step.NewRecord("GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT", step.NewList(uncertainty)),
+			step.NewRecord("GLOBAL_UNIT_ASSIGNED_CONTEXT", step.NewList(millimetre, radian, steradian)),
+			step.NewRecord("REPRESENTATION_CONTEXT", step.String("3D"), step.String("model")),
+		))
+	}
+	if faceted {
+		c.faceted = b.Add(ap214.GeometricRepresentationContext("3D", "model", millimetre, radian, steradian))
+	}
+	c.app = b.Add(ap214.ApplicationContext("automotive design"))
+	b.Add(ap214.ApplicationProtocolDefinition("international standard", 2003, c.app))
+	c.productContext = b.Add(ap214.ProductContext("mechanical parts", c.app, "mechanical"))
+	return c
 }
 
 // addSTEPSolids writes the plan's faces and returns one item per lump,

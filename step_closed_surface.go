@@ -50,11 +50,14 @@ func readClosedSurface(ctx context.Context, body, face any) (closedstep.Coverage
 	if lo.Span != nil || hi.Span != nil || lo.Rad == nil || hi.Rad == nil || lo.Turn == nil || hi.Turn == nil || lo.Rad.Cmp(hi.Rad) != 0 || new(big.Rat).Sub(hi.Turn, lo.Turn).Cmp(big.NewRat(1, 1)) != 0 {
 		return closedstep.Coverage{}, false, nil
 	}
-	if facedeparture.TagDeparts(&f.n) {
+	gap, ok := facedeparture.TagGapOf(&f.n)
+	if !ok {
 		return closedstep.Coverage{}, false, nil
 	}
-	if rp.Xform.Basis() != r3.Identity().Basis() || !facedeparture.TagIsRecord(&f.n) {
-		return placedClosedSurface(ctx, b, f, rp)
+	if gap != 0 || rp.Xform.Basis() != r3.Identity().Basis() {
+		c, ok, err := placedClosedSurface(ctx, b, f, rp)
+		c.Gap = gap
+		return c, ok, err
 	}
 	if tag, ok := f.Surface().(Torus); ok {
 		rec, ok, err := rp.CompleteRing(ctx)
@@ -108,7 +111,7 @@ func readClosedSurface(ctx context.Context, body, face any) (closedstep.Coverage
 }
 
 // placedClosedSurface reads a complete ring or ball that a turn, a mirror or a rounded shift placed. The record proves the complete surface
-// before the placement, and the placed tag states it: facedeparture.TagDeparts has found it near the placed record.
+// before the placement, and the placed tag states it, facedeparture.TagGapOf away from the placed record.
 func placedClosedSurface(ctx context.Context, b *Body, f *Face, rp revolveplan.Payload) (closedstep.Coverage, bool, error) {
 	switch tag := f.Surface().(type) {
 	case Torus:

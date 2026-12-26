@@ -8,7 +8,7 @@ import (
 )
 
 // Coverage contains call-local complete-surface data. It is exactly represented unless Placed, where a move
-// rounded it and it lies within facedeparture's recordGapMax of the exact surface.
+// rounded it and it lies within Gap millimetres of the exact surface.
 type Coverage struct {
 	Center          r3.Vec
 	Radius          float64
@@ -16,6 +16,7 @@ type Coverage struct {
 	Major, Minor    float64
 	Ring            bool
 	Placed          bool
+	Gap             float64
 }
 
 // Reader is installed by the root package to authenticate private source data.

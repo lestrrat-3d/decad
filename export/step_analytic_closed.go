@@ -12,8 +12,8 @@ import (
 	"github.com/lestrrat-3d/step/ap214"
 )
 
-// admitClosedSTEP reads a body of one complete sphere or ring. The points the writer adds to it are exact, or rounded by
-// less than moveGapMax.
+// admitClosedSTEP reads a body of one complete sphere or ring. The points the writer adds to it are exact, or rounded so
+// little that they and the surface keep within statedUncertainty.
 func admitClosedSTEP(ctx context.Context, body *decad.Body) (closedstep.Coverage, bool, error) {
 	c, ok, err := closedstep.Read(ctx, body, body.Faces()[0])
 	if !ok || err != nil {
@@ -44,10 +44,10 @@ func exactPole(body *decad.Body, c closedstep.Coverage) bool {
 	return err == nil && normal.Bound.Base() == 0 && normal.Value == r3.NewVec(0, 0, 1)
 }
 
-// placedWell reports whether the vertex and the curves the writer adds to a placed surface of the given reach are rounded
-// by less than moveGapMax.
+// placedWell reports whether a placed surface of the given reach, and the vertex and the curves the writer adds to it, keep
+// within statedUncertainty.
 func placedWell(c closedstep.Coverage, reach float64) bool {
-	return 0x1p-49*(c.Center.Len()+reach) <= moveGapMax
+	return c.Gap+0x1p-49*(c.Center.Len()+reach) <= statedUncertainty
 }
 
 // facesOut reports whether the only face of body has its outward normal along out at p. A complete surface written as

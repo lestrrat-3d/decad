@@ -96,8 +96,8 @@ reader handles the STEP geometry in `agent-docs/format-io-design.md` STEP import
 cylinders, cones, sphere caps, whole spheres and star-shaped sphere patches, and torus rings,
 bands, patches, horn patches and pipe bends. Curved walls, sphere and torus grids and circular edges are
 sampled only at tessellation time, so a `DCS1` body refines at every receiver tolerance.
-A cone face's area is read from its circles and tip, which the sender writes exactly, never from the
-stated half-angle, so the written cone's departure (`agent-docs/step-export-design.md`) does not reach it. A
+A cone face's area is read from its circles and tip, which the sender writes within the uncertainty its file states
+(`agent-docs/step-export-design.md`), never from the stated half-angle. A
 receiver that does not read a cone's tip refuses such a `DCS1` body with `ErrUnsupported`.
 Unsupported STEP entities return `ErrUnsupported`.
 
@@ -119,12 +119,11 @@ by rounding at a step boundary (STEP import I17).
 | Planes, cylinders, a box filleted along its edges, a rod filleted at its circular edges | `DCS1` | Writer analytic arm; reader I11, I12, I15, I17, I18 |
 | Whole sphere or regular ring from a full Revolve | `DCS1` | Writer complete-surface arm; reader I17 ring, I18 whole sphere |
 | Box corner fillet balls, loop fillet torus patches, pocket mouth horn patches | `DCS1` | Writer patch arms; reader I17, I18 |
-| Round bar or pipe swept along lines and arcs, where every bend's tag and rims hold exactly | `DCS1` | Writer pipe bend arm; reader I17 pipe bend |
-| Revolved hemisphere, a capsule end, or other sphere face bounded by one great circle | `DCS1` | Writer great-circle cap; reader I15 |
-| Sphere face bounded by a smaller circle | `DCS2` | Writer refuses: the circle is not proven to lie on the sphere |
-| Any cone today | `DCS2` | Writer refuses: no producer's cone tag is proven, and an apex without a vertex is refused |
+| Round bar or pipe swept along lines and arcs, where every bend's tag and rims hold within the stated uncertainty | `DCS1` | Writer pipe bend arm; reader I17 pipe bend |
+| Revolved hemisphere, a capsule end, a dome, or other sphere face bounded by one circle | `DCS1` | Writer sphere cap; reader I15 |
+| Cones between two circles, cones that end in their tip, loop chamfer corner cones | `DCS1` | Writer cone arms; reader I12 |
 | A body with a cavity or several lumps | as its faces | One solid per lump, one void shell per cavity on either arm (`agent-docs/step-export-design.md` §9) |
-| A face whose tag states a departure | `DCS2` | Writer faceted arm (`agent-docs/step-export-design.md`) |
+| A face, edge or vertex not proven within the uncertainty the file states | `DCS2` | Writer faceted arm (`agent-docs/step-export-design.md`, Stated uncertainty) |
 | A held-facet payload (`facetedrecord.Payload`) | `DCS2` | Held facets and their bound |
 
 `internal/stepbrep.ReadAtTolerance` accepts the requested circular chord. Its edge sampler

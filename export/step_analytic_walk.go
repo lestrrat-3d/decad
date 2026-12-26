@@ -15,28 +15,6 @@ import (
 // do not decide: no neighbour reaches it, or two neighbours disagree.
 var errPatchUnoriented = errors.New("a patch face's walk is not decided by its neighbours")
 
-// loopVerticesExact reports whether every vertex a loop walks is Exact. It
-// only refuses: a patch vertex whose position carries a bound is not proven
-// to lie on the arcs, generators and surface the file states through it, so
-// the body takes the faceted writer.
-func loopVerticesExact(loop *decad.Loop) bool {
-	for _, ce := range loop.CoEdges() {
-		if ce.Start().Position().Exactness != decad.Exact {
-			return false
-		}
-	}
-	return true
-}
-
-// arcInItsPlane reports whether both of an arc edge's vertices lie in the
-// plane through the arc's Center normal to its Axis, by an exactly zero dot
-// product. It only refuses: an arc record whose Axis does not hold its own
-// vertices states a circle the edge does not run on.
-func arcInItsPlane(edge *decad.Edge, arc decad.Arc3) bool {
-	return edge.Start().Position().Value.Sub(arc.Center).Dot(arc.Axis) == 0 &&
-		edge.End().Position().Value.Sub(arc.Center).Dot(arc.Axis) == 0
-}
-
 // isWalkedPatch reports whether a face is written by the edge-use rule
 // (patchWalks): a cone or sphere face bounded by one loop, a torus face
 // bounded by one loop of three edges (isHornPatch), or a pipe bend, whose two
