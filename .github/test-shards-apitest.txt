@@ -1458,6 +1458,7 @@
 6	0.10	TestShellStackedBossOpenAtBottomOffCentre
 6	0.60	TestSideNotchCutTangentFork
 6	0.01	TestSolidFromMeshTakesPartInBooleans
+6	0.90	TestStackBrepScaledAtKeepsCylinders
 6	0.04	TestStackedUnionBrepChainedDenotedLevel
 6	0.20	TestStackedUnionFlangeOnShaft
 6	2.70	TestStackedUnionSeparateBosses
@@ -2057,6 +2058,7 @@
 9	0.01	TestChamferAllEdgesOfBareBox
 9	0.01	TestChamferArcArcCorner
 9	19.40	TestChamferFreeformRimRefusals
+9	0.40	TestChamferLoopThroughDisplacedCorners
 9	0.01	TestChamferPartOfBareBoxEdgesStaysRefused
 9	6.90	TestChamferTangentChainAcrossPlanesStep
 9	0.10	TestClassBFlushPinUnion
@@ -2248,6 +2250,7 @@
 9	0.01	TestToFaceRefusesFacetedLoftCap
 9	0.01	TestUndercutNearTangentPullDecidedAtRecordedStart
 9	0.01	TestUnionDisjointCubes
+9	0.90	TestUnionFlushArmOnTurnedBosses
 9	0.10	TestUnionOfTiltedPrismsCrossingMidWall
 9	1.80	TestUnionSlopedHubCapAndRadialLug
 9	0.01	TestUnionTranslatedEqualCirclePrisms
@@ -2741,6 +2744,7 @@
 11	0.01	TestToFaceRefusesNanoradianTilt
 11	1.50	TestTwistedSweepRoundedShellUnsupportedCallsAreAtomic
 11	0.01	TestUndercutsPrismClear
+11	1.00	TestUnionBossesInTurnOnHoledPlate
 11	0.01	TestUnionFaceMergeDovetailEnds
 11	0.70	TestUnionFaceMergeThenCut
 11	0.10	TestUnionHoledSharedSpanKidneySlot
@@ -3021,6 +3025,7 @@
 13	0.01	TestArrangeAngleCoarseStepMissesTheBestAngle
 13	1.50	TestArrangeLayersClearBodiesTheirBoxesFallShortOf
 13	0.01	TestAsymmetricChamferOnBrepRestatedEndFaces
+13	1.20	TestBlendLoopBesideTurnedBosses
 13	0.02	TestBlindLevelRangeStackedUnion
 13	0.01	TestBodyPatchCircularPrismSheetTessellates
 13	0.01	TestBooleanCommandsRefuseNilContextBeforeAnyOperand
@@ -3185,6 +3190,7 @@
 13	0.10	TestShellStackedBossConcaveRadius
 13	0.30	TestShellStackedBossKeepsThicknessAtRoot
 13	0.01	TestSolidBodiesReportSolidKindAndNoFreeBoundary
+13	1.40	TestStackBrepScaledAtFarFromTheOrigin
 13	0.03	TestStackedOpposedObliqueLoops
 13	0.01	TestStackedUnionKnifeEdgeNestedWedge
 13	5.70	TestStitchCurvedLoftMovedFullSet
