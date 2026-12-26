@@ -363,6 +363,10 @@ Internal packages:
 - `revolveshell/`: Shells a Revolve
 - `revolvetess/`: Assembles Revolve and chain Sweep angular meshes over topology nodes
 - `screwshell/`: The threaded wall built directly on the true groove surface
+- `slantend/`: The slanted end of a sweep as one linear level over the section
+- `slantprism/`: The record
+- `slantstop/`: Reads a flat face as the slanted end of a sweep
+- `slanttess/`: The mesh of an extrude with a slanted cap
 - `spherelens/`: Closed-form enclosure of the volume two crossing balls share
 - `sweeparc/`: Exact circle carriers
 - `sweepbuild/`: Dispatches profile-fed and chain-fed Sweep builds over nodes

@@ -38,6 +38,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolvetess"
+	"github.com/lestrrat-3d/decad/internal/slantprism"
+	"github.com/lestrrat-3d/decad/internal/slanttess"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchtess"
@@ -267,11 +269,16 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		}
 		return mesh, nil
 	}
+	if sp, ok := b.Payload.(slantprism.Payload); ok {
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return slanttess.Build(ctx, b, sp, chord, verify >= All)
+		})
+	}
 	pp, ok := b.Payload.(prismrecord.Payload)
 	if !ok {
 		// Chording is per payload kind. Name both the staged kind and the
 		// implemented set so the refusal cannot misstate evaluator reach.
-		return nil, fmt.Errorf(`%w: tessellation does not support payload %s; supported payload classes are prism, patch, stacked prism, brep, chain-fed prism, sweep, mitred sweep, coil, revolve, cup, loft, cap-loop chamfer, draft (tapered extrude), stitch, and faceted`, decaderr.ErrUnsupported, payloadclass.TypeName(b.Payload))
+		return nil, fmt.Errorf(`%w: tessellation does not support payload %s; supported payload classes are prism, prism with a slanted end, patch, stacked prism, brep, chain-fed prism, sweep, mitred sweep, coil, revolve, cup, loft, cap-loop chamfer, draft (tapered extrude), stitch, and faceted`, decaderr.ErrUnsupported, payloadclass.TypeName(b.Payload))
 	}
 	return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
 		return prismMesh(ctx, b, pp, PrismWallRole, chord, verify, nil, 0)

@@ -4117,6 +4117,13 @@
 5	0.40	TestUnionKeepsAWholeBall
 7	0.10	TestShellOpensAnObliqueSide
 4	0.40	TestChamferLoopThroughDisplacedCorners
+4	0.50	TestCopySlantedEnd
+4	0.50	TestExtrudeToSlantedFace
+4	0.50	TestExtrudeToSlantedFaceDownWithOffset
+4	0.50	TestExtrudeToSlantedFaceEdges
+4	0.50	TestExtrudeToSlantedFaceRefusals
+4	0.50	TestExtrudeToSlantedFaceWithHole
+4	0.50	TestExtrudeToTurnedFace
 11	0.10	TestChamferEveryEdgeOfBoxNormalsFarAway
 15	2.00	TestTurnedToolIsExact
 15	0.50	TestTurnedToolWithItsOwnPlacementMoves

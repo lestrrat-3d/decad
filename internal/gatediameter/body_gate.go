@@ -19,6 +19,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/slantprism"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/sweepmitre"
@@ -186,6 +187,18 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 			return handledGate(d, ok, err)
 		}
 		d, ok = diameter.LowerForDisplacement(d, payload.Delta)
+		return handledGate(d, ok, nil)
+	}
+	if payload, ok := body.Payload.(slantprism.Payload); ok {
+		points, allow, ok := payload.Witnesses()
+		if !ok {
+			return handledGate(0, false, nil)
+		}
+		d, ok, err := diameter.PointsContext(ctx, points)
+		if err != nil || !ok {
+			return handledGate(d, ok, err)
+		}
+		d, ok = diameter.LowerForDisplacement(d, allow)
 		return handledGate(d, ok, nil)
 	}
 	if payload, ok := body.Payload.(coilshell.Payload); ok {

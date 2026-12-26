@@ -676,7 +676,7 @@ func axisOperationInputs(axis Axis) []OperationInput {
 func angularExtentOperationInputs(extent AngularExtent) []OperationInput {
 	var inputs []OperationInput
 	add := func(stop ToFaceAngular) {
-		inputs = append(inputs, OperationInput{Body: stop.Body, Role: "stop", Use: InputReferenced})
+		inputs = append(inputs, OperationInput{Body: stop.Body, Role: operationRoleStop, Use: InputReferenced})
 	}
 	switch extent := extent.(type) {
 	case *ToFaceAngular:

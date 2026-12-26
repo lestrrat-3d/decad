@@ -1,6 +1,6 @@
 // Package slantend states the level at which a sweep ends on a plane that is not square to it, and reads lengths, areas
 // and volumes under that level from closed forms over lines, arcs and circles
-// (agent-docs/orthogonal-design.md B20). It knows no payload: a holder states the level in its own section coordinates.
+// (agent-docs/orthogonal-design.md B22). It knows no payload: a holder states the level in its own section coordinates.
 package slantend
 
 import (

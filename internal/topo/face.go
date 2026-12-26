@@ -149,7 +149,8 @@ type Face struct {
 	// exactly while Surface equals it (agent-docs/coplanar-contact-design.md §17). nil for every other face.
 	PlacedPlane *surfacegeom.Plane
 	// TruePlane is facetedrecord.Group.TruePlane on a face of a mesh Boolean. A prism's straight wall carries the exact
-	// statement when its recorded line proves it (prismrecord.Payload.StateWallPlane). It is nil for every other face.
+	// statement when its recorded line proves it (prismrecord.Payload.StateWallPlane), and a slanted cap three of its plane's
+	// points (slantprism). It is nil for every other face.
 	TruePlane *TruePlane
 	// truth holds what is stated of the face's true patch past Surface (FaceTruth), nil where nothing is.
 	truth *FaceTruth
