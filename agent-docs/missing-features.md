@@ -28,17 +28,17 @@ so the refusal stays. Adding a case needs that reason.
 - A `Fillet` or `Chamfer` of zero size, or one that consumes its face (`ErrDegenerate`, SR3 and SR4 in
   `agent-docs/modify-design.md` Part E). A cross hole's mouth filleted with `2ρ ≥ R − r` is one: no ball of
   radius ρ inside the shaft and outside the bore touches both walls (§4.10).
-- A `Fillet` of an edge that ends at a proven tangent (G1) junction whose continuation the selection leaves out,
-  without `TangentChain`, and a `Chamfer` of one whose chain expansion is undecided. It refuses `ErrUnsupported`
+- A `Fillet` of an edge that ends at a proven tangent (G1) junction whose continuation the selection leaves out and
+  leaves the outline of the planar faces the edge bounds, without `TangentChain`, and a `Chamfer` of one whose chain
+  expansion is undecided. It refuses `ErrUnsupported`
   with "the selected edge ends at the tangent junction … whose continuation is not selected; TangentChain
-  selects the whole chain": brep-modify SB7 on a brep result (`internal/brepmodify/edge_route.go`, such as a plate
-  unioned with a rounded-rectangle boss) and retained-modify-reach SM2 on a mesh Boolean result
+  selects the whole chain": brep-modify SB7 on a brep result (`internal/brepmodify/edge_route.go`) and retained-modify-reach SM2 on a mesh Boolean result
   (`internal/retainedblend/chain.go`). A solid that ends the blend at the junction exists: a flat cap in the junction
   plane beside the sharp continuation (`agent-docs/modify-design.md` Part M §15). decad does not model it,
   because the target CAD blends along tangent edges (Fusion's tangent chain, `isTangentChain` on a fillet or chamfer
   edge set), so its blend has no free end at a G1 junction. `TangentChain`, or a selection that names every edge
-  of the chain, builds that result; `Chamfer` extends its selection along the chain by itself
-  (`agent-docs/modify-design.md` Part R §5.1).
+  of the chain, builds that result; `Chamfer` extends its selection along the chain by itself, and a refused `Fillet`
+  does so along its own planar outline (`agent-docs/modify-design.md` Part M §5.3).
 - A two-distance `Chamfer` whose `Asymmetric` reference names none, or more than one, of the faces beside
   some selected edge, such as `Facing(+z)` for both outlines of the drilled rounded box under `TangentChain`. It
   refuses `ErrCardinality` with "the asymmetric chamfer's reference … names 0 of the faces adjacent to selected
@@ -135,7 +135,7 @@ Ranked by how many ordinary machined or printed parts each gap stops end to end.
 | Shell of a revolve keeping an angular cap, with a holed meridian or one meeting the axis twice, or whose outward wall reaches the axis | `ErrUnsupported` (SX8) (`internal/revolveshell/shell.go`) | `agent-docs/modify-design.md` Part R §9.3 |
 | Fillet/chamfer of a revolve cap edge outside one bounded 90° rectangular radial-rim blend, or an edge on the axis | `ErrUnsupported` (SX5) (`internal/brepmodify/revolve_blend.go`) | `agent-docs/modify-design.md` Part R §7 |
 | Fillet or chamfer of a cap edge outside the convex prism cutter or exact P8 front top edge | `ErrUnsupported` (SB7); an edge ending at a proven tangent junction is a correct refusal (Correct refusals); admitted cases build as faceted results | `agent-docs/modify-design.md` Part G §4.3c |
-| Chamfer of a prism's partial cap loop or a brep/stacked cap chain outside one or two adjacent straight rising inner edges or two adjacent straight descending outer edges, and outside chains of line and arc edges whose ends §8.3.2 admits (a convex corner turned by 10 degrees or more after a line, or 45 degrees or more after an arc, beside a next edge that holds the bevel's run-out, or a concave corner turned by up to 90 degrees beside a line; §8.3.2 builds those as a faceted cut, on a prism or on a retained planar face of a mesh Boolean result whose other faces stand clear of the cutter), or §8.3.3's convex sections (a straight prism whose section is one strictly convex loop of lines takes an `Asymmetric` chamfer of cap edges short of a whole loop, and a later `Chamfer` of that result's remaining cap edges rebuilds every bevel together), or cap and lateral edges together outside the all-edge case of an admitted axis-aligned box, bored or bare | `ErrUnsupported` (SX4, SL1) | `agent-docs/modify-design.md` Part R Table SX, §8.3.2 and §8.3.3, `agent-docs/modify-design.md` Part G §4.3a–§4.3b |
+| Chamfer of a prism's partial cap loop or a brep/stacked cap chain outside one or two adjacent straight rising inner edges or two adjacent straight descending outer edges or a smooth chain of descending outer lines and arcs with free ends on lines, and outside chains of line and arc edges whose ends §8.3.2 admits (a convex corner turned by 10 degrees or more after a line, or 45 degrees or more after an arc, beside a next edge that holds the bevel's run-out, or a concave corner turned by up to 90 degrees beside a line; §8.3.2 builds those as a faceted cut, on a prism or on a retained planar face of a mesh Boolean result whose other faces stand clear of the cutter), or §8.3.3's convex sections (a straight prism whose section is one strictly convex loop of lines takes an `Asymmetric` chamfer of cap edges short of a whole loop, and a later `Chamfer` of that result's remaining cap edges rebuilds every bevel together), or cap and lateral edges together outside the all-edge case of an admitted axis-aligned box, bored or bare | `ErrUnsupported` (SX4, SL1) | `agent-docs/modify-design.md` Part R Table SX, §8.3.2 and §8.3.3, `agent-docs/modify-design.md` Part G §4.3a–§4.3b |
 | Placement of the dedicated all-edge chamfer result under an oblique transform or one rounding a required corner | `ErrUnsupported` (`breprecord.AllEdgeChamferPayload.Placed`) | `agent-docs/modify-design.md` Part G §4.3b |
 | Cap-loop chamfer at a corner where a circular wall meets a neighbour tangentially but runs back against it (a tangent cusp), or turns past the G1 tolerance too slightly to enclose | `ErrUnsupported` (SX14) (`internal/capblend/gate.go`) | `agent-docs/modify-design.md` Part R Table SX |
 | Asymmetric brep or stacked chamfer selection outside routes E/L | `ErrUnsupported` (SX16); E takes straight edges, L takes full planar loops; a straight prism's own cap edges take Part R §8.3.3 when its section is one strictly convex loop of lines | `agent-docs/modify-design.md` Part R §6, `agent-docs/modify-design.md` Part G §4 |

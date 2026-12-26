@@ -169,6 +169,16 @@ func brepLoopRoute(ctx context.Context, env topo.Env, bp breprecord.Payload, cal
 			}
 		}
 	}
+	if call.LoopKind == breprecord.BandChamfer {
+		body, matched, err := r.chamferSmoothChain(ctx, env)
+		if matched && err == nil {
+			return body, nil
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		// The readings below state why the selection has no exact chamfer.
+	}
 	if call.LoopKind == breprecord.BandChamfer && len(call.Edges) == 2 {
 		if sel, selected, ok := r.fullSelection().view.PartialSelectedLoop(); ok {
 			return brepChamferPartialLoop(ctx, env, bp, call, sel, selected)

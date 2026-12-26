@@ -103,7 +103,17 @@ func VolumeTerms(bands []Band, areaUpper map[*topo.Face]float64) []float64 {
 			continue
 		}
 		if bc.partial != nil {
-			continue // straight planar cells have no chord-versus-surface volume
+			// Straight cells have no chord-versus-surface volume. At every
+			// level an arc's strip misses the circular segments of a circle
+			// no larger than its side arc.
+			segments := 0.0
+			for _, walk := range bc.partial.Walks {
+				if walk.Sag > 0 {
+					segments = proofbound.AbsSumUpper(segments, tessellation.WalkSegmentArea(bc.partial.Side[walk.Index].SegmentWalk, len(walk.Cols)-1))
+				}
+			}
+			chordVolume = proofbound.AbsSumUpper(chordVolume, proofbound.ProductUpper(bc.band.Setback.AxialUpper(), segments))
+			continue
 		}
 		loop := bc.lm.Proof()
 		loop.ZLo, loop.ZHi = proofbound.MeasuredScalar(0, 0), proofbound.MeasuredScalar(0, 0)
@@ -154,8 +164,10 @@ func OccupiedVolumeAdmission(budget *proofbound.WorkBudget, bp breprecord.Payloa
 			continue
 		}
 		if b.Selected != nil {
-			// The selected chamfer has only straight, planar strips, whose
-			// shared vertices are the record's exact contour endpoints.
+			// The selected chamfer has straight, planar strips, whose shared
+			// vertices are the record's exact contour endpoints, or a chain
+			// with arcs, every inner corner of which the build proved exactly
+			// tangent (breprecord.AdmitSmoothChamfer).
 			continue
 		}
 		refusal, err := capblend.ExactOccupiedVolumeAdmission(budget, b.TessView(bp.Faces[b.Face], bp.Xform))

@@ -1145,7 +1145,7 @@ or to a finite set of named analytic patches:
 
 The extension does **not** add a general B-rep kernel:
 
-- no partial cap-loop `Chamfer` beyond modify-general §4.3a's straight chains;
+- no partial cap-loop `Chamfer` beyond modify-general §4.3a's straight chains and smooth chains along arcs;
 - no mixed lateral-edge + cap-edge blend in one call;
 - no variable-radius fillet;
 - no topology-changing offset;
@@ -1243,7 +1243,7 @@ more specific SX row replaces that base refusal.
 | **SX1** | a `Sense` value that names no wall sense | no single intent | `ErrDegenerate` |
 | **SX2** | tangent continuation is branch-ambiguous or the analytic oracle cannot decide G1 continuity | evaluator cannot know which chain caller named | `ErrUnsupported` |
 | **SX3** | asymmetric reference is nil, invalid, or does not identify exactly one adjacent face per expanded edge | invalid selector / cardinality | existing selector error; otherwise `ErrCardinality` |
-| **SX4** | a partial prism cap-loop `Chamfer` of at least two edges outside §8.3.2's whole runs and §8.3.3's convex sections, a mixed lateral/cap `Chamfer`, a mixed revolve/cap selection, or one prism or brep loop with mixed asymmetric face assignments; route E admits one straight cap edge and route V admits complete cap loops with independent straight edges for `Fillet` | body exists; endpoint/setback transition not built | `ErrUnsupported` |
+| **SX4** | a partial prism cap-loop `Chamfer` of at least two edges outside Part G §4.3a's chains along arcs, §8.3.2's whole runs and §8.3.3's convex sections, a mixed lateral/cap `Chamfer`, a mixed revolve/cap selection, or one prism or brep loop with mixed asymmetric face assignments; route E admits one straight cap edge and route V admits complete cap loops with independent straight edges for `Fillet` | body exists; endpoint/setback transition not built | `ErrUnsupported` |
 | **SX5** | selected revolve edge is neither a swept meridian junction nor §7.2's single quarter-turn rectangular cap rim | body exists; other cap-edge/general rolling blends are not built | `ErrUnsupported` |
 | **SX6** | cap-loop offset loses a carrier, reaches an empty circular offset, or has no regular radius-`r` envelope; LF9's exact-radius inward arc with straight G1 neighbours is the fillet exception (Part V) | no regular requested blend | `ErrDegenerate` |
 | **SX7** | cap-loop center paths cross/touch non-adjacent paths, a patch self-intersects, two cap bands meet, or trims need merging; §8.3.3's bands reaching the sweep height or bevels consuming a section edge | body exists under trimming/merge kernel | `ErrUnsupported` |
@@ -1343,6 +1343,10 @@ tests are proven:
 3. Two faces adjacent to `e` map one-to-one to two faces adjacent to `c`.
 4. Each mapped face pair has the same outward normal at `v`.
 5. Curves and surfaces are analytic variants supported by the oracle.
+6. Where the oracle cannot decide tests 2 to 4 on a prism or brep, the record can: `e` and `c` are neighbours on one
+   outline of a planar face, that outline has at least three walks and an exact tangent join there (`capband.JoinIsG1`),
+   and the face beside each stands square to the outline's face. A placed body and a slanted wall hold rounded normals,
+   and the outline does not (`internal/brepmodify/record_join.go`).
 
 Use unnormalised analytic directions:
 
@@ -1352,7 +1356,7 @@ Use unnormalised analytic directions:
 - cylinder/cone/sphere/torus normal: carrier numerator before normalisation.
 
 Feed collinearity and equality to the exact-float degeneracy oracle. A
-tolerance may prove `no`; it may NEVER prove `yes`. `unknown` is SX2, not a
+tolerance may prove `no`; it may NEVER prove `yes`. An `unknown` that test 6 leaves is SX2, not a
 chain stop, because silently stopping under-fillets the caller's rule.
 
 Continuation outcomes at one endpoint:
@@ -4376,15 +4380,36 @@ The patch normal and those signed integrals follow the planar face's outward
 direction for both the removed wedge and the filled boss root. The integrals
 are read on the unplaced record, so a reflection turns the normal over and
 leaves them as they are. The mesh uses those same four vertices per patch;
-`VerifyAll` checks its closed boundary and occupied volume. Curved, longer and
-disjoint chains continue to SL1.
+`VerifyAll` checks its closed boundary and occupied volume. Straight chains of
+three or more edges and disjoint chains continue to SL1.
+
+**Chains along arcs.** A chain on a descending outer loop may also run along
+arcs, as the outline of a box with rounded upright edges does. The gate is
+`breprecord.AdmitSmoothChamfer`: every inner corner is an exact tangent join
+(`capband.JoinIsG1`), every free end lies on a straight walk, and every arc
+has its material inside and a radius of at least the setback. Each line gives
+a planar strip and each arc a conical one (`capblend.BuildOpenBand`). A cone
+whose arc has exactly the setback as its radius ends in its tip on the face;
+the straight strips on both sides then meet in that one vertex. Two strips
+share one slant edge, whose ends are the one recorded corner and the one
+recorded foot, and each strip's area, normal and flux charge the contour's
+distance from the true offset and the levels' rounding. The band's volume and
+moments are a complete loop's sums over the strips it has.
+
+The section audits do not read a face that meets the strips only in space,
+such as the floor of a blind bore below them.
+`internal/breploop/strip_clear.go` therefore refuses unless the box of every
+such face, and of every earlier blend, lies apart from the box of each strip.
+A selection the exact band refuses goes on to the routes that cut it.
 
 `internal/breploop/partial.go` holds the selection gate, the restatement
 check, the record rewrite and the end-face terminals for this chamfer and
 for the selected-chain fillet: a terminal line for the chamfer and a
 terminal arc for the fillet. `internal/brepmodify/partial_route.go` passes the
 selected edges to route E's preparation and builds the body.
-`internal/partialchamfer/` checks each patch's exact plane, winding and
+`internal/breprecord/partial_cone.go` holds the arc chain's gate and its
+attachment to the record. `internal/partialchamfer/` checks each straight
+patch's exact plane, winding and
 setback, and supplies its bounded area and exact mass integrals to
 `internal/breprecord/partial.go`.
 
@@ -4510,7 +4535,7 @@ tessellates at 0.1 mm with `VerifyAll` and reports Sound under default
 
 | SL | Call | Exists? | Sentinel |
 |---|---|---|---|
-| **SL1** | a partial loop outside the admissible fillet chains of Part V §2, one per planar loop, §4.3a's one or two inner-root or two outer-edge chamfer, or §4.3b's box all-edge chamfer; two loops sharing an edge for a `Chamfer`, or mixed with single edges or a partial chain; loops whose walls do not restate (Part V §6); or, for a `Chamfer`, any loops mixed with single edges | yes | `ErrUnsupported` |
+| **SL1** | a partial loop outside the admissible fillet chains of Part V §2, one per planar loop, §4.3a's one or two inner-root or two outer-edge chamfer or smooth chain along arcs, or §4.3b's box all-edge chamfer; two loops sharing an edge for a `Chamfer`, or mixed with single edges or a partial chain; loops whose walls do not restate (Part V §6); or, for a `Chamfer`, any loops mixed with single edges | yes | `ErrUnsupported` |
 | **SL2** | an adjacent face outside LB3/LB4/LB6: a curved or oblique neighbour, a split side line, a neighbour whose own loop continues past the vertex on a curve, walls on both sides of `F`; a selected circular walk of a partial fillet chain outside LF2, or an earlier band's terminal the end-face rewrite moves (Part V §2) | yes | `ErrUnsupported` |
 | **SL3** | retired: a `Fillet` of complete loops builds through Part L's fillet arm or refuses with that document's Table SF | — | — |
 | **SL4** | an asymmetric route L reference with no unambiguous record-face identity | yes | reach SX16 |
@@ -12344,7 +12369,10 @@ of §1 give two closed chains.
 `Chamfer` without `TangentChain` expands the selection the same way, as the target CAD's tangent chain does: a
 selected edge that ends at a proven tangent junction takes its continuation, and its bevel has no free end there.
 An expansion the walk cannot decide keeps the selection as named. `Fillet` without the option builds what the caller
-named. A selection that names every edge of a chain builds the chain. A `Fillet` edge, or a `Chamfer` edge
+named where a route takes it. Where every route refuses, it takes the continuation too, but only along the outline of
+the planar faces the named edges bound (`growAlongOutline`), and tries once more; so a top edge follows its outline
+round a rounded corner, and a bar's edge does not run on over other faces. If that attempt is unsupported as well, the
+first refusal stands. A selection that names every edge of a chain builds the chain. A `Fillet` edge, or a `Chamfer` edge
 whose expansion was undecided, that ends at a proven tangent junction whose continuation is not selected is SM2
 (§10).
 
@@ -12934,8 +12962,8 @@ axis are refused. The edge between a `Cylinder` and a `Torus` blend of a fillet 
   which near tangency does not give.
 - **Blend each chain edge on the evolving mesh.** Blending one edge alone leaves a flat end cap in `Π_J`; the
   next edge's blend then removes that cap to zero area, which no end rule builds.
-- **Expand a `Fillet`'s tangent chain without `TangentChain`.** Cardinality applies to what the caller named
-  (reach §2). SM2 names the option instead. `Chamfer` expands it (§5.3), as the target CAD's chamfer does.
+- **Expand every `Fillet`'s tangent chain without `TangentChain`.** A selection some route builds as named keeps that
+  result. Only a refused one grows, and only along its own planar outline (§5.3); elsewhere SM2 names the option.
 - **Re-derive the copy's or the scaled body's tag from its moved polygons.** It blesses a surface from the
   polygons it should be checked against (CLAUDE.md).
 - **Scale or rotate a tag and set its bound to 0.** The origin and radius round; a zero bound would claim the

@@ -921,12 +921,20 @@ func attachLoopBands(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref
 			continue
 		}
 		if b.Selected != nil {
-			patches, mass, err := attachPartialChamferBand(ctx, alloc, body, ref, bp, bi, open, embeds[b.Face])
+			var patches []*topo.Face
+			var geom []capblend.Patch
+			var mass bandMass
+			var err error
+			if b.HasSelectedArc() {
+				patches, geom, mass, err = attachSmoothChamferBand(ctx, alloc, body, ref, bp, bi, open, embeds[b.Face], work)
+			} else {
+				patches, mass, err = attachPartialChamferBand(ctx, alloc, body, ref, bp, bi, open, embeds[b.Face])
+			}
 			if err != nil {
 				return bandsBuilt{}, err
 			}
 			out.patches = append(out.patches, patches...)
-			out.geom = append(out.geom, nil)
+			out.geom = append(out.geom, geom)
 			out.mass.add(mass)
 			out.strips = append(out.strips, mass.vol3)
 			continue
@@ -977,11 +985,17 @@ func attachLoopBands(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref
 // (Embeds), so F's first moments map onto the reference axes by F's
 // signed permutation.
 func bandMassOf(ctx context.Context, b LoopBand, f Face, e brepgeom.Embed, cbp capblend.Payload, band capblend.BandResult, work *freeform.FreeformWork) (bandMass, error) {
-	m := b.MatSign(f)
-	in, err := capblend.ReadBandMass(ctx, 0, b.Orig, cbp, band.Geom, f.Z0, m, band.Delta, band.Closure)
+	in, err := capblend.ReadBandMass(ctx, 0, b.Orig, cbp, band.Geom, f.Z0, b.MatSign(f), band.Delta, band.Closure)
 	if err != nil {
 		return bandMass{}, err
 	}
+	return bandMassFrom(in, b, e, work)
+}
+
+// bandMassFrom is bandMassOf over a band's readings. The two disks it takes out are the ones in states, so it also reads
+// the patches of a band along part of a loop.
+func bandMassFrom(in capband.BandMassInput, b LoopBand, e brepgeom.Embed, work *freeform.FreeformWork) (bandMass, error) {
+	m := in.MaterialSign
 	volume, err := capband.BandVolume(in, work)
 	if err != nil {
 		return bandMass{}, err
@@ -1039,7 +1053,7 @@ func bandMassOf(ctx context.Context, b LoopBand, f Face, e brepgeom.Embed, cbp c
 		scale := proofbound.RatMul(eps, big.NewRat(int64(e.Sign[i]), 1))
 		out.moments[e.Axis[i]] = proofbound.IntervalScale(local[i], scale)
 	}
-	for _, g := range band.Geom {
+	for _, g := range in.Patches {
 		pa, pb := capband.AreaOf(g)
 		out.area = proofbound.BoundedAdd(out.area, proofbound.MeasuredScalar(pa, pb))
 	}

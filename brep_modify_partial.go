@@ -3,7 +3,9 @@ package decad
 import (
 	"context"
 	"fmt"
+	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/brepmodify"
 	"github.com/lestrrat-3d/decad/internal/clearance"
 	"github.com/lestrrat-3d/decad/internal/retainedblend"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -41,7 +43,32 @@ func expandTangentChain(ctx context.Context, b *Body, sel EdgeSelector, seeds []
 		}
 		return nil, fmt.Errorf(`%w: a faceted boolean result carries no analytic carrier to prove a tangent continuation over; this evaluator modifies no faceted body (modify-reach SX9)`, ErrUnsupported)
 	}
-	return tangentchain.Expand(ctx, tangentChainGraph{edges: b.operand().Edges(), selector: sel}, seeds)
+	return tangentchain.Expand(ctx, tangentChainGraph{edges: b.operand().Edges(), selector: sel,
+		joins: brepmodify.NewRecordJoins(ctx, bodyNode(b))}, seeds)
+}
+
+// growAlongOutline is expandTangentChain for a Fillet whose selection was refused as named: seeds with their tangent
+// continuations along the outline of a planar face each seed bounds. It returns seeds where the expansion is undecided or
+// an edge it adds leaves those outlines, and an error only where ctx is done.
+func growAlongOutline(ctx context.Context, b *Body, sel EdgeSelector, seeds []*Edge) ([]*Edge, error) {
+	grown, err := expandTangentChain(ctx, b, sel, seeds)
+	if err != nil {
+		return seeds, ctx.Err()
+	}
+	outlines := map[*topo.Face]struct{}{}
+	for _, e := range seeds {
+		for _, f := range edgeNode(e).Faces {
+			if _, ok := f.Surface.(surfacegeom.Plane); ok {
+				outlines[f] = struct{}{}
+			}
+		}
+	}
+	for _, e := range grown {
+		if !slices.ContainsFunc(edgeNode(e).Faces, func(f *topo.Face) bool { _, ok := outlines[f]; return ok }) {
+			return seeds, nil
+		}
+	}
+	return grown, nil
 }
 
 type tangentChainGraph struct {
@@ -53,6 +80,8 @@ type tangentChainGraph struct {
 	// reads them from the body's payload because a Boolean's chord-chain edge has no direction of its own.
 	held   tangentchain.HeldMesh
 	faceIx map[*topo.Face]int
+	// joins answers from the record what the oracle cannot decide on a body that is not retained.
+	joins *brepmodify.RecordJoins
 }
 
 func (g tangentChainGraph) Edges() []*Edge { return g.edges }
@@ -83,7 +112,11 @@ func (g tangentChainGraph) Continue(e, c *Edge, v *Vertex) clearance.DegState {
 		}
 		return state
 	}
-	return tangentchain.Continues(edgeNode(e), edgeNode(c), vertexNode(v))
+	state := tangentchain.Continues(edgeNode(e), edgeNode(c), vertexNode(v))
+	if state == clearance.DegUnknown && g.joins.Smooth(edgeNode(e), edgeNode(c)) {
+		return clearance.DegYes
+	}
+	return state
 }
 
 func (g tangentChainGraph) Ambiguous(v *Vertex, proven, undecided int) error {

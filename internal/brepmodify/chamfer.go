@@ -349,6 +349,16 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	// use either construction.
 	startLoops, endLoops, lateral, err := ClassifyChamferSelection(ctx, pp, caps, sel, edges)
 	if err != nil {
+		// Part of a cap's outline that runs along an arc is a chain of the exact face view (Part G §4.3a).
+		if asym == nil && errors.Is(err, decaderr.ErrUnsupported) {
+			node, matched, viewErr := prismSmoothChain(ctx, env, pp, loopCall)
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return Result{}, ctxErr
+			}
+			if matched && viewErr == nil {
+				return Result{Body: node}, nil
+			}
+		}
 		return Result{}, err
 	}
 	if sweepStraight && !lateral {

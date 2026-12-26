@@ -175,7 +175,9 @@ Fillet        complete prism cap loop(s), as a brep       builds
   brep loop selection partial or sharing an edge;
     a face beside the loop curved,
     oblique, split, or on both sides of its face          ErrUnsupported
-  partial cap-loop or mixed cap-loop chamfer               ErrUnsupported
+  chamfer along a smooth part of an outer cap loop with
+    arcs                                                   builds
+  other partial cap-loop or mixed cap-loop chamfer         ErrUnsupported
   cap-loop setback the radius or sweep cannot name        ErrUnsupported
   cap-loop corner whose offset cannot be enclosed         ErrUnsupported
   revolve cap edge or edge on the axis                    ErrUnsupported
@@ -5626,7 +5628,9 @@ continues them with proven G1 continuity before any receiver gate runs
 (agent-docs/modify-design.md Part R §5); sel's cardinality assertion applies to
 the seeds it names. A continuation that branches or that this evaluator
 cannot decide is ErrUnsupported (SX2), and so is a faceted boolean result
-(SX9), refused before expansion.
+(SX9), refused before expansion. Without TangentChain an edge that runs
+smoothly into the rest of a planar face's outline still takes its
+continuation along that outline when no route rounds it alone.
 
 On a revolve, Fillet rounds swept meridian junctions instead
 (agent-docs/modify-design.md Part R §7): a latitude [Circle3](<#Circle3>) of a full turn or a
