@@ -20,6 +20,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/prooflineage"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/statedigest"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/sweepmitre"
@@ -192,6 +193,8 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[twistsweep.CompositePayload](): {"Check"},
 	reflect.TypeFor[coilshell.Payload]():           {"Held", "Walls"},
 	reflect.TypeFor[boredshaft.Payload]():          {"proven", "inner"},
+	// reads is set only on the copy one build reads from.
+	reflect.TypeFor[revolveplan.Payload](): {"reads"},
 	// The body holds the payload's WideBound.
 	// Settled holds what the stitch that built the mesh proved of it, for the next Boolean to read.
 	reflect.TypeFor[facetedPayload]():       {"HeldChecks", "Wide", "WideMesh", "Settled"},

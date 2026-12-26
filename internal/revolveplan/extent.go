@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismextent"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/r3"
@@ -88,7 +89,15 @@ func (rp Payload) extentInput() revolveaxis.ExtentInput {
 // Each axis's bound includes its full displacement before the box takes the
 // largest, so the box and through-all stops use the same extent proof.
 func Bounds(ctx context.Context, rp Payload, work *freeform.FreeformWork) (measurement.Box, error) {
-	low, high, bound, err := revolveaxis.Bounds(ctx, rp.extentInput(), work, prismextent.ProfileBoundaryExtremes)
+	return boundsReading(ctx, rp, nil, work)
+}
+
+// boundsReading is Bounds reading walks, which may be nil, rp's own uncharged resolution.
+func boundsReading(ctx context.Context, rp Payload, walks *momentinput.ProfileWalks,
+	work *freeform.FreeformWork) (measurement.Box, error) {
+	in := rp.extentInput()
+	in.Walks = walks
+	low, high, bound, err := revolveaxis.Bounds(ctx, in, work, prismextent.ProfileBoundaryExtremes)
 	if err != nil {
 		return measurement.Box{}, err
 	}

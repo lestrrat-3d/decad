@@ -14,19 +14,28 @@ import (
 func ResolveAxisSide(
 	ctx context.Context, profile momentinput.Profile, line revolveaxis.Line2, work *freeform.FreeformWork,
 ) (revolveaxis.Frame, float64, error) {
+	return resolveAxisSide(ctx, profile, line, work, nil)
+}
+
+// resolveAxisSide is ResolveAxisSide reading walks, which may be nil, where they are profile's own uncharged resolution.
+func resolveAxisSide(
+	ctx context.Context, profile momentinput.Profile, line revolveaxis.Line2, work *freeform.FreeformWork,
+	walks *momentinput.ProfileWalks,
+) (revolveaxis.Frame, float64, error) {
+	walks = walks.Uncharged(profile)
 	nU, nV := -line.DV, line.DU
-	radial, err := prismextent.ProfileBoundaryReach(ctx, profile, nU, nV, work, nil)
+	radial, err := prismextent.ProfileBoundaryReach(ctx, profile, nU, nV, work, walks)
 	if err != nil {
 		return revolveaxis.Frame{}, 0, err
 	}
-	zlo, zhi, zBound, err := prismextent.ProfileBoundaryExtremes(ctx, profile, line.DU, line.DV, work, nil)
+	zlo, zhi, zBound, err := prismextent.ProfileBoundaryExtremes(ctx, profile, line.DU, line.DV, work, walks)
 	if err != nil {
 		return revolveaxis.Frame{}, 0, err
 	}
 
 	// The side gate charges the scan's dot-product rounding separately from
 	// the positional bounds returned with the extremes.
-	coordUpper, err := momentinput.CoordinateEnvelope(profile, work, nil)
+	coordUpper, err := momentinput.CoordinateEnvelope(profile, work, walks)
 	if err != nil {
 		return revolveaxis.Frame{}, 0, err
 	}
@@ -55,7 +64,7 @@ func ResolveAxisSide(
 				reach.Lo, reach.Hi, reach.LoBound, reach.HiBound, coordUpper)
 		}
 	}
-	snap, err := revolveaxis.AuditProfileAxisContact(ax, profile, work)
+	snap, err := revolveaxis.AuditProfileAxisContact(ax, profile, work, walks)
 	if err != nil {
 		return revolveaxis.Frame{}, 0, err
 	}

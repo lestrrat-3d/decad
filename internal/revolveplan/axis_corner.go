@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
 // AxisCorners reports that the outer loop may touch the axis at a corner between two swept walls. In a solid's partial turn
@@ -21,12 +22,17 @@ func (rp Payload) AxisCorners() bool { return !rp.Full && !rp.SurfaceResult }
 // PinchedOnAxis reports that the body meets itself at a single point of its axis. It reads the walls that the build and the
 // mesh read, where a corner within Ax.SnapTol of the axis lies on it, also one that is proven clear of it.
 func (rp Payload) PinchedOnAxis(ctx context.Context) (bool, error) {
+	return rp.pinchedOnAxis(ctx, nil)
+}
+
+func (rp Payload) pinchedOnAxis(ctx context.Context, walks *momentinput.ProfileWalks) (bool, error) {
+	walks = walks.Uncharged(rp.Profile)
 	for li, loop := range append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...) {
 		if li == 0 && rp.AxisCorners() {
 			continue
 		}
 		resolved, err := revolveaxis.ResolveLoopWithFreeform(ctx, loop, freeform.NewFreeformWork(), "the axis contact audit",
-			rp.ChargedWalk, rp.Ax.SnapTol, rp.Ax.FreeformLower)
+			rp.ChargedWalk, rp.Ax.SnapTol, rp.Ax.FreeformLower, loopWalks(walks, li))
 		if err != nil {
 			return false, err
 		}
@@ -38,21 +44,30 @@ func (rp Payload) PinchedOnAxis(ctx context.Context) (bool, error) {
 }
 
 // RefusePinch refuses a drawn section whose sweep would pinch on the axis. A Boolean keeps such a result, and Verify
-// reports it.
-func (rp Payload) RefusePinch(ctx context.Context) error {
-	pinched, err := rp.PinchedOnAxis(ctx)
+// reports it. walks, which may be nil, is what the recorded-area check kept of the profile.
+func (rp Payload) RefusePinch(ctx context.Context, walks *momentinput.ProfileWalks) error {
+	pinched, err := rp.pinchedOnAxis(ctx, walks)
 	if err == nil && pinched {
 		err = fmt.Errorf(`%w: the boundary touches the revolve axis at a corner, where this sweep pinches the surface to a single point`, decaderr.ErrDegenerate)
 	}
 	return err
 }
 
+// loopWalks is loop li of an uncharged resolution, and nil of none.
+func loopWalks(walks *momentinput.ProfileWalks, li int) []survey2d.SegmentWalk {
+	if walks == nil {
+		return nil
+	}
+	return walks.LoopWalks(li)
+}
+
 // ResolveDrawnProfile is ResolveAxisSide for a solid's section. Where the axis audit refuses a whole circle that touches
 // the axis, the profile it returns is that circle cut at the touching point. A circle that the audit takes keeps its record.
 func ResolveDrawnProfile(
 	ctx context.Context, profile momentinput.Profile, line revolveaxis.Line2, work *freeform.FreeformWork,
+	walks *momentinput.ProfileWalks,
 ) (momentinput.Profile, revolveaxis.Frame, float64, error) {
-	ax, side, err := ResolveAxisSide(ctx, profile, line, work)
+	ax, side, err := resolveAxisSide(ctx, profile, line, work, walks)
 	if errors.Is(err, revolveaxis.ErrClosedContact) {
 		if cut, ok := openAtAxis(profile, line); ok {
 			profile = cut

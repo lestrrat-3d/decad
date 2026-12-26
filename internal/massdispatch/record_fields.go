@@ -45,7 +45,9 @@ var recordFields = map[reflect.Type]string{
 		"ExactCarriers Carriers Rounded Walks SurfaceResult Upstream tube tubeOwner InsetBlend",
 	reflect.TypeFor[revolveplan.Payload](): "Profile Frame OriginRest Ax Phi0 Phi1 Full Den Xform SurfaceResult SectionDelta SectionWhole " +
 		"SectionCutsOnly Carriers RadialProof AxisVec BlendSegs BlendKind SourceSideOrigins " +
-		"DraftCircleCaps DraftCircleShellRoles",
+		"DraftCircleCaps DraftCircleShellRoles " +
+		// reads is set only on the copy one build reads from, and is nil on every stored payload.
+		"reads",
 	reflect.TypeFor[revolveangle.Sweep](): "Phi0 Phi1",
 	reflect.TypeFor[revolveaxis.Frame](): "AU AV AUBound AVBound DU DV DUBound DVBound SnapTol RadialAdmitAllow RadialProof RadialLower FreeformLower " +
 		"AxialExtentUpper Snap",
