@@ -134,8 +134,9 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 
 // rebuildWide builds a joined body again from the prisms it came from where they stand on different planes, have holes or
 // are displaced (agent-docs/prism-boolean-design.md Part G §3 "A1 from remembered sources"). It is the last exact route, so
-// every pair another one takes keeps its result. The mesh that Ordinary gives stays beside the record for the operations
-// that refuse it, so a result sets Partial.
+// every pair another one takes keeps its result. That holds for A9 too, which BodyScaled tries after Analytic: a Cut that
+// A9 builds gets A9's record here. The mesh that Ordinary gives stays beside the record for the operations that refuse it,
+// so a result sets Partial.
 func rebuildWide(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
 	if hooks.Ordinary || needsInsetMesh(a, b) {
 		return nil, false, nil
@@ -143,6 +144,15 @@ func rebuildWide(ctx context.Context, op meshbool.OperationKind, env topo.Env, a
 	body, ok, err := prismboolean.RebuildWide(ctx, op, env, a, b)
 	if err != nil || !ok {
 		return nil, false, err
+	}
+	if op == meshbool.OpCut {
+		notched, ok, err := sideNotchBody(ctx, env, a, b)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, false, ctxErr
+		}
+		if err == nil && ok {
+			body = notched
+		}
 	}
 	if hooks.Partial != nil {
 		*hooks.Partial = true
@@ -790,6 +800,18 @@ func needsInsetMesh(a, b *topo.Body) bool {
 // sideNotch builds general-boolean §3 A9's BRep for a Cut, with the planar
 // faces' operand roles Analytic attaches to every analytic hit.
 func sideNotch(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+	body, ok, err := sideNotchBody(ctx, env, a, b)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	if err := boolupstream.Attach(ctx, meshbool.OpCut, body, a, b); err != nil {
+		return nil, false, err
+	}
+	return body, true, nil
+}
+
+// sideNotchBody is sideNotch without the operand roles.
+func sideNotchBody(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
 	if needsInsetMesh(a, b) {
 		return nil, false, ctx.Err()
 	}
@@ -797,14 +819,7 @@ func sideNotch(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, 
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	body, err := prismboolean.AnalyticBody(ctx, env, bp)
-	if err != nil {
-		return nil, false, err
-	}
-	if err := boolupstream.Attach(ctx, meshbool.OpCut, body, a, b); err != nil {
-		return nil, false, err
-	}
-	return body, true, nil
+	return found(prismboolean.AnalyticBody(ctx, env, bp))
 }
 
 // retryTargetChord retries a geometric refusal at the original pair chord.
