@@ -2,6 +2,8 @@ package massdispatch
 
 import (
 	"reflect"
+	"slices"
+	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
@@ -19,39 +21,34 @@ import (
 // recordFields names every field of the records that this package integrates: those it reads, those it refuses where they
 // are set, and those that do not change the solid. A record with any other field set goes to the mesh (fieldGuard). Whoever
 // adds a field to one of these types reads it here first and then names it.
-var recordFields = map[reflect.Type][]string{
-	reflect.TypeFor[revolvebore.Payload](): {"Candidate", "placement"},
-	reflect.TypeFor[revolvebore.Candidate](): {"Revolve", "Tool", "OriginalTool", "ToolReversed", "Meridian", "Caps",
-		"TargetOrigins", "ToolOrigins"},
-	reflect.TypeFor[revolveinset.Payload](): {"Inset", "Names", "made"},
-	reflect.TypeFor[revolveseat.Inset]():    {"Prism", "Voids", "Bosses"},
-	reflect.TypeFor[revolveseat.Part]():     {"Turned", "Tool", "Discs", "centre", "reach", "whole"},
-	reflect.TypeFor[revolveinset.Bored]():   {"Bored", "Walls"},
-	reflect.TypeFor[revolveseat.Bored]():    {"Turned", "Tool", "Plate", "Posts", "Loops", "Ends"},
-	reflect.TypeFor[stackedrecord.Payload](): {"Slabs", "Interfaces", "Frame", "Xform", "SectionDelta", "Rounded",
-		"RepeatInsetLocal", "ClosedShell", "Upstream"},
-	reflect.TypeFor[stackedrecord.Slab](): {"Regions", "Z0", "Z1", "Z0Delta", "Z1Delta", "Z0Denoted", "Z1Denoted"},
-	reflect.TypeFor[breprecord.Payload](): {"InsetRim", "Faces", "Xform", "Stack", "PointQueryCut", "SlabCut",
-		"CarrierCharge", "LoopBands", "Junctions", "BossShell", "PocketShell", "LoopPatches", "Upstream", "Reads"},
-	reflect.TypeFor[breprecord.Face](): {"InsetWall", "Frame", "Region", "Outward", "Sweep", "Wall", "Z0", "Z1",
-		"Z0Delta", "Z1Delta", "Side0", "Side1", "Delta", "Role", "Blend", "WallCarrier", "WallLine", "CarrierKnown",
-		"CarrierDelta", "Rounded", "Rim0Cuts", "Rim1Cuts"},
-	reflect.TypeFor[breprecord.LoopBand](): {"Face", "Loop", "Orig", "Setback", "Sigma", "Kind", "Selected", "CapWalk",
-		"CapArc", "Terminals", "Restore", "Walks", "Corners", "SphereFaces", "Motion"},
-	reflect.TypeFor[capblend.Payload](): {"Profile", "Frame", "Z0", "Z1", "Z0Delta", "Z1Delta", "Z1Denoted", "Xform",
-		"Rounded", "Start", "End", "StartLoops", "EndLoops", "Patches", "BandDelta", "Draft", "insetBlend", "Fillet",
-		"DraftKept", "LoftSource", "Upstream"},
-	reflect.TypeFor[capblend.Setback](): {"Dc", "DcDelta", "Ds", "DsDelta"},
-	reflect.TypeFor[prismrecord.Payload](): {"Profile", "Frame", "Z0", "Z1", "Z0Delta", "Z1Delta", "Z0Denoted", "Z1Denoted",
-		"Xform", "BlendSegs", "BlendKind", "SectionDelta", "ExactCarriers", "Carriers", "Rounded", "Walks", "SurfaceResult",
-		"Upstream", "tube", "tubeOwner", "InsetBlend"},
-	reflect.TypeFor[revolveplan.Payload](): {"Profile", "Frame", "Ax", "Phi0", "Phi1", "Full", "Den", "Xform",
-		"SurfaceResult", "SectionDelta", "SectionWhole", "SectionCutsOnly", "Carriers", "RadialProof", "AxisVec",
-		"BlendSegs", "BlendKind", "SourceSideOrigins", "DraftCircleCaps", "DraftCircleShellRoles"},
-	reflect.TypeFor[revolveangle.Sweep](): {"Phi0", "Phi1"},
-	reflect.TypeFor[revolveaxis.Frame](): {"AU", "AV", "AUBound", "AVBound", "DU", "DV", "DUBound", "DVBound", "SnapTol",
-		"RadialAdmitAllow", "RadialProof", "RadialLower", "AxialExtentUpper", "Snap"},
-	reflect.TypeFor[revolveaxis.SnapAllow](): {"Area", "First", "Mixed", "Second"},
+var recordFields = map[reflect.Type]string{
+	reflect.TypeFor[revolvebore.Payload]():   "Candidate placement",
+	reflect.TypeFor[revolvebore.Candidate](): "Revolve Tool OriginalTool ToolReversed Meridian Caps TargetOrigins ToolOrigins",
+	reflect.TypeFor[revolveinset.Payload]():  "Inset Names made",
+	reflect.TypeFor[revolveseat.Inset]():     "Prism Voids Bosses",
+	reflect.TypeFor[revolveseat.Part]():      "Turned Tool Discs centre reach whole",
+	reflect.TypeFor[revolveinset.Bored]():    "Bored Walls",
+	reflect.TypeFor[revolveseat.Bored]():     "Turned Tool Plate Posts Loops Ends",
+	reflect.TypeFor[stackedrecord.Payload](): "Slabs Interfaces Frame Xform SectionDelta Rounded RepeatInsetLocal ClosedShell Upstream",
+	reflect.TypeFor[stackedrecord.Slab]():    "Regions Z0 Z1 Z0Delta Z1Delta Z0Denoted Z1Denoted",
+	reflect.TypeFor[breprecord.Payload](): "InsetRim Faces Xform Stack PointQueryCut SlabCut CarrierCharge LoopBands Junctions BossShell " +
+		"PocketShell LoopPatches Upstream Reads",
+	reflect.TypeFor[breprecord.Face](): "InsetWall Frame Region Outward Sweep Wall Z0 Z1 Z0Delta Z1Delta Side0 Side1 Delta Role Blend " +
+		"WallCarrier WallLine CarrierKnown CarrierDelta Rounded Rim0Cuts Rim1Cuts",
+	reflect.TypeFor[breprecord.LoopBand](): "Face Loop Orig Setback Sigma Kind Selected CapWalk CapArc Terminals Restore Walks Corners " +
+		"SphereFaces Motion",
+	reflect.TypeFor[capblend.Payload](): "Profile Frame Z0 Z1 Z0Delta Z1Delta Z1Denoted Xform Rounded Start End StartLoops EndLoops " +
+		"Patches BandDelta Draft insetBlend Fillet DraftKept LoftSource Upstream",
+	reflect.TypeFor[capblend.Setback](): "Dc DcDelta Ds DsDelta",
+	reflect.TypeFor[prismrecord.Payload](): "Profile Frame Z0 Z1 Z0Delta Z1Delta Z0Denoted Z1Denoted Xform BlendSegs BlendKind SectionDelta " +
+		"ExactCarriers Carriers Rounded Walks SurfaceResult Upstream tube tubeOwner InsetBlend",
+	reflect.TypeFor[revolveplan.Payload](): "Profile Frame Ax Phi0 Phi1 Full Den Xform SurfaceResult SectionDelta SectionWhole " +
+		"SectionCutsOnly Carriers RadialProof AxisVec BlendSegs BlendKind SourceSideOrigins " +
+		"DraftCircleCaps DraftCircleShellRoles",
+	reflect.TypeFor[revolveangle.Sweep](): "Phi0 Phi1",
+	reflect.TypeFor[revolveaxis.Frame](): "AU AV AUBound AVBound DU DV DUBound DVBound SnapTol RadialAdmitAllow RadialProof RadialLower " +
+		"AxialExtentUpper Snap",
+	reflect.TypeFor[revolveaxis.SnapAllow](): "Area First Mixed Second",
 }
 
 var recordGuard = newFieldGuard(recordFields)
@@ -62,17 +59,13 @@ type fieldGuard map[reflect.Type]guardedFields
 
 type guardedFields struct{ unnamed, inner []int }
 
-func newFieldGuard(named map[reflect.Type][]string) fieldGuard {
+func newFieldGuard(named map[reflect.Type]string) fieldGuard {
 	g := make(fieldGuard)
 	for t, names := range named {
 		var fields guardedFields
 		for i := range t.NumField() {
 			f := t.Field(i)
-			known := false
-			for _, name := range names {
-				known = known || name == f.Name
-			}
-			if !known {
+			if !slices.Contains(strings.Fields(names), f.Name) {
 				fields.unnamed = append(fields.unnamed, i)
 			} else if _, listed := named[elementOf(f.Type)]; listed {
 				fields.inner = append(fields.inner, i)
