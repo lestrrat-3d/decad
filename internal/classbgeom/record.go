@@ -38,7 +38,10 @@ func NaturalRecord(loops []sectionrecord.LoopRecord) bool {
 
 // ShiftedRecord moves a tool's record to its axes at the reference origin.
 // Every coordinate uses the exact rational dot of the origins' difference
-// with an axis. ok is false when a moved coordinate or level rounds.
+// with an axis. ok is false when a moved coordinate or level rounds, and when
+// the three dots do not state the difference: stored axes are orthonormal only
+// to rounding, so a dot may be a float and still not be the coordinate along its
+// axis (statesOffset).
 func ShiftedRecord(ref, from, to r3.Frame, loops []sectionrecord.LoopRecord, z0, z1 float64) (
 	[]sectionrecord.LoopRecord, float64, float64, bool) {
 	ox, oy := ref.Origin(), from.Origin()
@@ -55,7 +58,7 @@ func ShiftedRecord(ref, from, to r3.Frame, loops []sectionrecord.LoopRecord, z0,
 			proofbound.RatMul(diff[2], proofarith.FloatRat(axis.Z)),
 		)
 	}
-	ok := true
+	ok := statesOffset(shift, [3]r3.Vec{to.U(), to.V(), to.N()}, diff)
 	move := func(value float64, i int) float64 {
 		exact := new(big.Rat).Add(proofarith.FloatRat(value), shift[i])
 		held, _ := exact.Float64()
@@ -85,6 +88,23 @@ func ShiftedRecord(ref, from, to r3.Frame, loops []sectionrecord.LoopRecord, z0,
 		}
 	}
 	return moved, move(z0, 2), move(z1, 2), ok
+}
+
+// statesOffset reports whether shift[0]·u + shift[1]·v + shift[2]·n is exactly
+// diff, for the stored axes u, v and n. A point of a record is its frame's origin
+// plus its coordinates times those same axes, so the moved record then states
+// the points of the first one.
+func statesOffset(shift [3]*big.Rat, axes [3]r3.Vec, diff [3]*big.Rat) bool {
+	var sum [3]*big.Rat
+	for k := range sum {
+		sum[k] = new(big.Rat)
+	}
+	for i, axis := range axes {
+		for k, c := range [3]float64{axis.X, axis.Y, axis.Z} {
+			sum[k].Add(sum[k], proofbound.RatMul(shift[i], proofarith.FloatRat(c)))
+		}
+	}
+	return sum[0].Cmp(diff[0]) == 0 && sum[1].Cmp(diff[1]) == 0 && sum[2].Cmp(diff[2]) == 0
 }
 
 // AxisAligned reports whether every line of the record follows one local

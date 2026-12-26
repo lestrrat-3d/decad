@@ -17,7 +17,8 @@ import (
 // difference with its axis. The shift is admitted only where every shifted
 // coordinate and level is itself a float, so the re-expression rounds
 // nothing, and each denoted level moves by the same shift: a datum plane and its CreateOffsetPlane at a float distance meet
-// that, and a pair whose sums would round misses.
+// that, and a pair whose sums would round misses. So does one whose axes, stored
+// to rounding, do not carry the shift back to the origin difference (ShiftedRecord).
 //
 // With rounded, a level whose sum rounds is admitted where the level it denotes is
 // known: it is held at the nearest float, its displacement grows by that rounding, and

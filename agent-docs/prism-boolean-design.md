@@ -3570,7 +3570,10 @@ of the origin difference with each axis. The pair is admitted only when
 every moved coordinate and level is a float (the last pass also takes a level
 that rounds, "Tool inside a round wall"), so a datum plane and its
 `CreateOffsetPlane` at a float distance meet it and a shift that would round
-misses. B3 binds a prism or stacked X; a brep X has no single sweep and takes
+misses. Stored axes are orthonormal only to rounding, so on a tilted frame a dot
+may be a float and still not be the coordinate along its axis. The three shifts
+times the stored axes must therefore give the origin difference exactly
+(`statesOffset`), and a pair where they do not misses. B3 binds a prism or stacked X; a brep X has no single sweep and takes
 Y along any reference axis, so a cross-drilled bar takes a hole down its own
 caps.
 
