@@ -77,7 +77,7 @@ func optionalMomentError(ctx context.Context, err error) (*prooflineage.Containe
 }
 
 func admittedCutPrism(body *topo.Body, target bool) (prismrecord.Payload, bool) {
-	if body == nil || !body.Solid || body.Kind != topo.BodySolid {
+	if body == nil || !body.Solid || body.Kind != topo.BodySolid || !recordGuard.admits(body.Payload) {
 		return prismrecord.Payload{}, false
 	}
 	pp, ok := body.Payload.(prismrecord.Payload)

@@ -77,6 +77,10 @@ var errMeshReads = errors.New("massdispatch: the verified mesh reads this body")
 // recordProperties integrates b's own record. It returns errMeshReads where b's record has no exact route, or that route
 // refuses with decaderr.ErrUnsupported and the mesh may still answer.
 func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (massmoment.MassReadings, error) {
+	// A record with a part that this package does not know goes to the mesh, which reads the whole solid.
+	if !recordGuard.admits(b.Payload) {
+		return massmoment.MassReadings{}, errMeshReads
+	}
 	if radius, ok := contactround.BallRadius(b); ok {
 		charge, err := placementCharge(b.Payload.Transform())
 		if err != nil {
@@ -88,9 +92,8 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 		return massmoment.SourceCylinder(ctx, cylinder.Axis, cylinder.Box.Lo, cylinder.Box.Hi,
 			b.Centroid, density)
 	}
-	// A record with a part that this package does not know goes to the mesh, which reads the whole solid.
-	if !recordGuard.admits(b.Payload) {
-		return massmoment.MassReadings{}, errMeshReads
+	if prism, ok := b.Payload.(prismrecord.Payload); ok {
+		return prismProperties(ctx, b, prism, density)
 	}
 	if revolve, ok := b.Payload.(revolveplan.Payload); ok {
 		return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
@@ -126,10 +129,11 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 		outer, cavity := cup.View().MassRecords()
 		return orMeshReads(massmoment.CupProperties(ctx, outer, cavity, b.Centroid, density))
 	}
-	pp, ok := b.Payload.(prismrecord.Payload)
-	if !ok {
-		return massmoment.MassReadings{}, errMeshReads
-	}
+	return massmoment.MassReadings{}, errMeshReads
+}
+
+// prismProperties integrates a straight prism.
+func prismProperties(ctx context.Context, b *topo.Body, pp prismrecord.Payload, density units.Value) (massmoment.MassReadings, error) {
 	if pp.SurfaceResult {
 		return massmoment.MassReadings{}, fmt.Errorf("%w: certified volume moments are unavailable for this solid", decaderr.ErrUnsupported)
 	}
