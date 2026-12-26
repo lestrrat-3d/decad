@@ -3,8 +3,8 @@
 // boss, the circular bosses, the rectangular blind pocket and the coaxial
 // counterbore. RoundBosses runs the circular bosses over a Union's record.
 // Build runs the four open shells before route S's through-cut
-// reading. Closed runs the closed rectangular boss on Shell's ShellClosed
-// path. Each builder reads only the two-slab stacked record and its face view,
+// reading. Closed runs the closed boss and pocket shells on Shell's ShellClosed
+// path, and RoundBosses also takes a call that removes no face. Each builder reads only the two-slab stacked record and its face view,
 // refuses any offset it cannot represent exactly, and builds its result
 // through breprecord.
 package stackedshell
@@ -67,9 +67,9 @@ func RoundBosses(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vi
 	return roundBoss(ctx, env, sp, view, call)
 }
 
-// Closed is the ShellClosed stacked route: the nested rectangular boss
-// shell that keeps every face, over sp's face view, and then over the
-// reversed stack when the lower slab is the narrower one
+// Closed is the ShellClosed stacked route: the nested rectangular boss, the
+// circular bosses or the rectangular blind pocket, keeping every face, over
+// sp's face view, and then the rectangular boss over the reversed stack when the lower slab is the narrower one
 // (prismshell.ReverseClosedBossStack). A stack with no face view is unmatched,
 // but a cancelled context is returned as the error.
 func Closed(ctx context.Context, env topo.Env, sp stackedrecord.Payload, call Call) (*topo.Body, bool, error) {
@@ -80,9 +80,11 @@ func Closed(ctx context.Context, env topo.Env, sp stackedrecord.Payload, call Ca
 	if err != nil {
 		return nil, false, nil //nolint:nilerr // a stack with no face view is unmatched; the caller refuses it
 	}
-	body, matched, err := rectBoss(ctx, env, sp, view, call)
-	if matched || err != nil {
-		return body, matched, err
+	for _, build := range []builder{rectBoss, roundBoss, blindPocket} {
+		body, matched, err := build(ctx, env, sp, view, call)
+		if matched || err != nil {
+			return body, matched, err
+		}
 	}
 	reversed, eligible, err := prismshell.ReverseClosedBossStack(ctx, sp)
 	if err != nil || !eligible {

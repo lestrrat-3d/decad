@@ -40,8 +40,16 @@ type PocketShellBand struct {
 	Rounded              profileRecord
 	Z0, FloorZ, TopZ     float64
 	LowerZ, T            float64
-	FloorFace            int
-	Frame                r3.Frame
+	// CavityBottomZ and CavityTopZ are the levels of the cavity round a blind
+	// pocket: Z0+T above a kept bottom and TopZ-T below a kept top, Z0 and TopZ
+	// where the cavity is open there. A counterbore states neither.
+	CavityBottomZ, CavityTopZ float64
+	FloorFace                 int
+	// OuterFaceCount is the number of leading record faces on the outside, and
+	// Closed reports a cavity with no opening.
+	OuterFaceCount int
+	Closed         bool
+	Frame          r3.Frame
 }
 
 // CapProfile returns the profile of the band's cap ring.

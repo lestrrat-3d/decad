@@ -1462,6 +1462,7 @@
 6	0.10	TestShellCupDownstream
 6	0.01	TestShellCupHoledRimLoopOrder
 6	0.01	TestShellCupWallQualifyingPinch
+4	0.05	TestShellPocketKeepsItsTopRefusals
 6	0.05	TestShellSideOpeningUChannel
 6	0.10	TestShellStackedBossOpenAtBottomOffCentre
 1	0.60	TestShellWallSwallowsRound
@@ -2219,6 +2220,7 @@
 9	0.01	TestShellCupInwardBox
 9	0.01	TestShellFaceThicknessRefusals
 4	1.00	TestShellFilletedBox
+1	5.00	TestShellKeepingTopThenBlend
 9	0.10	TestShellOpensAnLShapedMeshSolid
 9	2.00	TestShellRoundedFloor
 9	0.10	TestShellRoundedFloorRefused
@@ -2724,6 +2726,7 @@
 11	0.01	TestShellCupOutwardBox
 11	0.10	TestShellGrowsOutwardFromAMeshSolid
 11	0.01	TestShellOfAMeshSolidRefusals
+4	2.00	TestShellRoundBossesClosed
 11	0.01	TestShellTubeKeepsDenotedLevel
 4	0.05	TestShellWallSwallowsRoundRefusals
 11	0.02	TestStackedBlindCutReusesExactInterface
@@ -3211,6 +3214,7 @@
 13	0.10	TestShellCounterboreRefusesInsufficientShoulder
 13	0.01	TestShellCupSeparatesComputedOpenAndExactFloorBounds
 13	0.03	TestShellOutwardSmallThicknessArcRadiiRoundApart
+1	0.80	TestShellPocketKeepsItsTop
 13	0.20	TestShellRefusals
 13	0.10	TestShellStackedBossConcaveRadius
 13	0.30	TestShellStackedBossKeepsThicknessAtRoot

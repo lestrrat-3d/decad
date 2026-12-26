@@ -102,6 +102,15 @@ func buildShell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall)
 				return n, nil
 			}
 		}
+		// The slabs a Union's record keeps: a plate with round bosses.
+		if bp, ok := b.Payload.(breprecord.Payload); ok && call.Inward {
+			if sp, ok := unionStack(bp); ok {
+				n, matched, err := stackedshell.RoundBosses(ctx, env, sp, bp, stackedshell.Call{Inward: true, T: tmm, TDelta: tDelta})
+				if matched || err != nil {
+					return n, err
+				}
+			}
+		}
 		// Trim-graph design Component 6: the closed inward shell of a convex planar mesh Boolean result. A receiver
 		// the route declines keeps the SX9 refusal below.
 		if fp, ok := b.Payload.(facetedrecord.Payload); ok {
