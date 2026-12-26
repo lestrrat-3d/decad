@@ -169,7 +169,8 @@ func (d *distanceIndex) distanceSquared(ctx context.Context, p r3.Vec, tris [][3
 	return minimum, err
 }
 
-// nearest is distanceSquared together with the index in tris of a triangle at that distance.
+// nearest is distanceSquared together with the index in tris of the first triangle at that distance. A triangle visit skips
+// is no such one: a box bound lies below the distance itself unless both are zero, and then p is the nearest point.
 func (d *distanceIndex) nearest(ctx context.Context, p r3.Vec, tris [][3]int) (*big.Rat, int, error) {
 	point := proof.DyVec(p)
 	var minimum dyFraction
@@ -181,11 +182,17 @@ func (d *distanceIndex) nearest(ctx context.Context, p r3.Vec, tris [][3]int) (*
 		if err != nil {
 			return err
 		}
-		if minimumRat == nil || distance.less(minimum) {
-			minimum, closest = distance, int(i)
-			minimumRat = distance.rat()
-			upper = proofbound.RatFloatUp(minimumRat)
+		if minimumRat != nil {
+			if order := distance.cmp(minimum); order >= 0 {
+				if order == 0 {
+					closest = min(closest, int(i))
+				}
+				return nil
+			}
 		}
+		minimum, closest = distance, int(i)
+		minimumRat = distance.rat()
+		upper = proofbound.RatFloatUp(minimumRat)
 		return nil
 	})
 	if err != nil {

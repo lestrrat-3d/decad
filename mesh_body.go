@@ -231,7 +231,7 @@ func (m *MeshBody) DistanceToPoint(ctx context.Context, p r3.Vec) (Measurement, 
 	if err != nil {
 		return Measurement{}, err
 	}
-	return distanceResult(pointquery.BodyDistance(ctx, p, &held))
+	return distanceResult(pointquery.BodyDistance(ctx, p, &held, m.pointQueryData(), pointquery.Undecided))
 }
 
 // ClosestPoint finds the point of the closed mesh's region nearest p: p itself
@@ -243,5 +243,5 @@ func (m *MeshBody) ClosestPoint(ctx context.Context, p r3.Vec) (ClosestPoint, er
 	if err != nil {
 		return ClosestPoint{}, err
 	}
-	return closestResult(pointquery.BodyClosest(ctx, p, &held))
+	return closestResult(pointquery.BodyClosest(ctx, p, &held, m.pointQueryData(), pointquery.Undecided))
 }

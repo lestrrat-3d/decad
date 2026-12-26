@@ -147,9 +147,9 @@ func ballsOverlapExact(a r3.Vec, ra float64, b r3.Vec, rb float64) bool {
 	return dot(gap, gap).Cmp(new(big.Rat).Mul(reach, reach)) < 0
 }
 
-// escapeOutside walks over every triangle of the held mesh. distanceSquared is p's exact squared distance to it.
-func escapeOutside(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int, boundaryBound float64,
-	distanceSquared *big.Rat) (bool, error) {
+// escapeExactly walks with exact distances to the held mesh. distanceSquared is p's exact squared distance to it.
+func (m *PreparedMesh) escapeExactly(ctx context.Context, p r3.Vec, boundaryBound float64, distanceSquared *big.Rat) (bool, error) {
+	verts := m.verts
 	if len(verts) == 0 {
 		return false, nil
 	}
@@ -159,14 +159,14 @@ func escapeOutside(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int,
 		hi = r3.NewVec(math.Max(hi.X, v.X), math.Max(hi.Y, v.Y), math.Max(hi.Z, v.Z))
 	}
 	w := newEscapeWalk(lo, hi, boundaryBound, maxEscapeScans, func(ctx context.Context, q r3.Vec) (float64, int, error) {
-		ds, err := MeshDistanceSquared(ctx, q, verts, tris)
+		ds, err := m.distanceSquared(ctx, q)
 		if err != nil {
 			return 0, -1, err
 		}
 		return clearRadius(ds, boundaryBound), -1, nil
 	})
 	r0 := clearRadius(distanceSquared, boundaryBound)
-	path, found, err := w.outside(ctx, p, r0, escapeDirections(p, verts, tris))
+	path, found, err := w.outside(ctx, p, r0, escapeDirections(p, verts, m.tris))
 	return found && connected(p, r0, path), err
 }
 

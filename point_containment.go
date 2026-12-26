@@ -252,7 +252,7 @@ func (b *Body) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (
 	if err != nil {
 		return Measurement{}, err
 	}
-	return distanceResult(pointquery.BodyDistanceAt(ctx, p, &mesh.n, b.meshSide(ctx, p, tol, side)))
+	return distanceResult(pointquery.BodyDistance(ctx, p, &mesh.n, mesh.pointQueryData(), b.meshSide(ctx, p, tol, side)))
 }
 
 // DistanceToPoint measures the minimum distance in millimetres from p to this
@@ -321,7 +321,7 @@ func (b *Body) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (Clo
 	if err != nil {
 		return ClosestPoint{}, err
 	}
-	return closestResult(pointquery.BodyClosestAt(ctx, p, &mesh.n, b.meshSide(ctx, p, tol, side)))
+	return closestResult(pointquery.BodyClosest(ctx, p, &mesh.n, mesh.pointQueryData(), b.meshSide(ctx, p, tol, side)))
 }
 
 // ClosestPoint finds the point of this face's trimmed patch nearest p. It

@@ -142,6 +142,23 @@ func MeshClosest(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int) (
 	return best, bestPoint, nil
 }
 
+// closest is MeshClosest over the prepared mesh, through its distance index.
+func (m *PreparedMesh) closest(ctx context.Context, p r3.Vec) (*big.Rat, [3]*big.Rat, error) {
+	index, err := m.cleanDistanceIndex(ctx)
+	if err != nil {
+		return nil, [3]*big.Rat{}, err
+	}
+	if index == nil {
+		return MeshClosest(ctx, p, m.verts, m.tris)
+	}
+	_, i, err := index.nearest(ctx, p, m.tris)
+	if err != nil {
+		return nil, [3]*big.Rat{}, err
+	}
+	t := m.tris[i]
+	return triangleNearest(exactVec(p), exactVec(m.verts[t[0]]), exactVec(m.verts[t[1]]), exactVec(m.verts[t[2]]))
+}
+
 // roundPoint rounds an exact point to the nearest floats and returns the
 // distance, rounded up, between the two.
 func roundPoint(q [3]*big.Rat) (r3.Vec, float64, error) {
@@ -159,14 +176,9 @@ func roundPoint(q [3]*big.Rat) (r3.Vec, float64, error) {
 }
 
 // BodyClosest reads the nearest point of the solid a VerifyAll mesh stands for.
-// A point in or on the solid is its own nearest point.
-func BodyClosest(ctx context.Context, p r3.Vec, mesh *topo.Mesh) (Closest, error) {
-	return BodyClosestAt(ctx, p, mesh, Undecided)
-}
-
-// BodyClosestAt is BodyClosest for a point whose proven location in the solid is at. Undecided leaves the location to the
-// mesh.
-func BodyClosestAt(ctx context.Context, p r3.Vec, mesh *topo.Mesh, at Location) (Closest, error) {
+// A point in or on the solid is its own nearest point. at is the point's proven location in the solid; Undecided leaves
+// that to the mesh. prepared holds mesh's triangles.
+func BodyClosest(ctx context.Context, p r3.Vec, mesh *topo.Mesh, prepared *PreparedMesh, at Location) (Closest, error) {
 	surface, err := mesh.SurfaceBound(ctx)
 	if err != nil {
 		return Closest{}, err
@@ -177,11 +189,11 @@ func BodyClosestAt(ctx context.Context, p r3.Vec, mesh *topo.Mesh, at Location) 
 	if at == Inside || at == OnBoundary {
 		return Closest{Point: p, Distance: ZeroDistance()}, nil
 	}
-	distanceSquared, nearest, err := MeshClosest(ctx, p, mesh.Vertices, mesh.Triangles)
+	distanceSquared, nearest, err := prepared.closest(ctx, p)
 	if err != nil {
 		return Closest{}, err
 	}
-	distance, location, err := bodyDistanceFrom(ctx, p, mesh, distanceSquared, at)
+	distance, location, err := bodyDistanceFrom(ctx, p, mesh, prepared, distanceSquared, at)
 	if err != nil {
 		return Closest{}, err
 	}

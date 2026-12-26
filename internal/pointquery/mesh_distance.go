@@ -36,13 +36,9 @@ func RatIntervalMeasurement(lo, hi *big.Rat) (measurement.Measurement, bool) {
 // BodyDistance bounds the distance from p to the solid a VerifyAll mesh stands
 // for. An interior or boundary point has distance zero; when membership cannot
 // be proved the lower bound is zero.
-func BodyDistance(ctx context.Context, p r3.Vec, mesh *topo.Mesh) (measurement.Measurement, error) {
-	return BodyDistanceAt(ctx, p, mesh, Undecided)
-}
-
-// BodyDistanceAt is BodyDistance for a point whose proven location in the solid is at. Undecided leaves the location to
-// the mesh.
-func BodyDistanceAt(ctx context.Context, p r3.Vec, mesh *topo.Mesh, at Location) (measurement.Measurement, error) {
+// at is the point's proven location in the solid; Undecided leaves that to
+// the mesh. prepared holds mesh's triangles.
+func BodyDistance(ctx context.Context, p r3.Vec, mesh *topo.Mesh, prepared *PreparedMesh, at Location) (measurement.Measurement, error) {
 	surface, err := mesh.SurfaceBound(ctx)
 	if err != nil {
 		return measurement.Measurement{}, err
@@ -53,11 +49,11 @@ func BodyDistanceAt(ctx context.Context, p r3.Vec, mesh *topo.Mesh, at Location)
 	if at == Inside || at == OnBoundary {
 		return ZeroDistance(), nil
 	}
-	distanceSquared, err := MeshDistanceSquared(ctx, p, mesh.Vertices, mesh.Triangles)
+	distanceSquared, err := prepared.distanceSquared(ctx, p)
 	if err != nil {
 		return measurement.Measurement{}, err
 	}
-	result, _, err := bodyDistanceFrom(ctx, p, mesh, distanceSquared, at)
+	result, _, err := bodyDistanceFrom(ctx, p, mesh, prepared, distanceSquared, at)
 	return result, err
 }
 
@@ -69,14 +65,14 @@ func ZeroDistance() measurement.Measurement {
 // bodyDistanceFrom reads the body distance from the exact squared distance to
 // the mesh and reports where the point lies. location is what is already
 // proven of that; Undecided asks the mesh.
-func bodyDistanceFrom(ctx context.Context, p r3.Vec, mesh *topo.Mesh, distanceSquared *big.Rat, location Location) (measurement.Measurement, Location, error) {
+func bodyDistanceFrom(ctx context.Context, p r3.Vec, mesh *topo.Mesh, prepared *PreparedMesh, distanceSquared *big.Rat,
+	location Location) (measurement.Measurement, Location, error) {
 	surface, err := mesh.SurfaceBound(ctx)
 	if err != nil {
 		return measurement.Measurement{}, location, err
 	}
 	if location == Undecided && mesh.SymDiffOK {
-		location, err = LocateWithDistance(ctx, p, mesh.Vertices, mesh.Triangles,
-			surface, mesh.VolSymDiff, distanceSquared)
+		location, err = LocateWithDistance(ctx, p, prepared, surface, mesh.VolSymDiff, distanceSquared)
 		if err != nil {
 			return measurement.Measurement{}, location, err
 		}

@@ -46,9 +46,12 @@ func cross(a, b ratVec) ratVec {
 // dyFraction is the exact value num/den, den positive.
 type dyFraction struct{ num, den proof.Dyadic }
 
-// less reports whether f < g, by cross-multiplying the positive denominators.
-func (f dyFraction) less(g dyFraction) bool {
-	return proof.DyCmp(proof.DyMul(f.num, g.den), proof.DyMul(g.num, f.den)) < 0
+// less reports whether f < g.
+func (f dyFraction) less(g dyFraction) bool { return f.cmp(g) < 0 }
+
+// cmp is the sign of f − g, by cross-multiplying the positive denominators.
+func (f dyFraction) cmp(g dyFraction) int {
+	return proof.DyCmp(proof.DyMul(f.num, g.den), proof.DyMul(g.num, f.den))
 }
 
 // rat is the fraction as a reduced big.Rat, the one normalisation a triangle
