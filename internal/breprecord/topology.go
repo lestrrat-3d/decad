@@ -146,7 +146,7 @@ func (btopo *Topology) Region(ctx context.Context, bp Payload, fi int) (brepgeom
 		return r, nil
 	}
 	f := bp.Faces[fi]
-	r, err := brepgeom.RegionOf(ctx, f.Region, f.Delta, btopo.Planar[fi])
+	r, err := brepgeom.RegionOf(ctx, f.Region, f.Delta, btopo.Planar[fi], bp.Walks.circles())
 	if err != nil {
 		return brepgeom.Region{}, err
 	}
