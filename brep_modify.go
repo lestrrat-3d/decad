@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
 // This file is the root's side of agent-docs/modify-design.md Part B's receiver
@@ -73,17 +74,25 @@ type blended struct {
 	committed *Body
 }
 
-// commitBlend commits what blend makes of b, and gives it the recipe of the same blend on b's mesh where b has one. blend
-// commits nothing where recipe is true.
-func commitBlend(ctx context.Context, kind OperationKind, b *Body, blend func(ctx context.Context, b *Body, recipe bool) (blended, error)) (*Body, error) {
+// blendPick is what a fillet or chamfer takes of a shape. refs is nil where the operation still has to resolve them.
+type blendPick struct {
+	edges EdgeSelector
+	refs  map[*topo.Edge]*topo.Face
+}
+
+// blendFunc blends the edges of the shape b that on selects. It commits nothing where recipe is true.
+type blendFunc func(ctx context.Context, b *Body, on blendPick, recipe bool) (blended, error)
+
+// commitBlend commits what blend makes of b, and gives it the recipe of the same blend on b's mesh where b has one.
+func commitBlend(ctx context.Context, kind OperationKind, b *Body, on blendPick, blend blendFunc) (*Body, error) {
 	ref := documentHandle(b.n.Doc).producerAt(ctx)
-	res, err := blend(ctx, b, false)
+	res, err := blend(ctx, b, on, false)
 	if err != nil || res.committed != nil {
 		return res.committed, err
 	}
 	if out := bodyHandle(res.Body); b.spare != nil {
 		b.keepMeshImage(ctx, out, ref, func(ctx context.Context, mesh *Body) (*Body, error) {
-			r, err := blend(ctx, mesh, true)
+			r, err := blend(ctx, mesh, on, true)
 			if err != nil {
 				return nil, err
 			}
@@ -101,26 +110,28 @@ func commitBlend(ctx context.Context, kind OperationKind, b *Body, blend func(ct
 // sameSelection reports whether x of a and y of b, blends of two shapes of one solid, took the same edges with the same
 // reference faces: each edge lies where exactly one edge of the other shape does, and that one was taken too.
 func sameSelection(a, b *Body, x, y blended) bool {
-	mate := func(e *topo.Edge, all []*topo.Edge) *topo.Edge {
-		var at *topo.Edge
-		for _, o := range all {
-			if edgesCoincide(e, o) {
-				if at != nil {
-					return nil
-				}
-				at = o
-			}
-		}
-		return at
-	}
 	allA, allB, taken := edgeNodes(a.Edges()), edgeNodes(b.Edges()), edgeNodes(y.edges)
 	for _, e := range edgeNodes(x.edges) {
-		o := mate(e, allB)
-		if o == nil || mate(o, allA) != e || !slices.Contains(taken, o) || x.refs != nil && !sameSide(e, o, x.refs[e], y.refs[o]) {
+		o := edgeMate(e, allB)
+		if o == nil || edgeMate(o, allA) != e || !slices.Contains(taken, o) || x.refs != nil && !sameSide(e, o, x.refs[e], y.refs[o]) {
 			return false
 		}
 	}
 	return len(x.edges) == len(y.edges) && len(x.refs) == len(y.refs)
+}
+
+// edgeMate is the one of all that lies where e does, or nil where none or several do.
+func edgeMate(e *topo.Edge, all []*topo.Edge) *topo.Edge {
+	var at *topo.Edge
+	for _, o := range all {
+		if edgesCoincide(e, o) {
+			if at != nil {
+				return nil
+			}
+			at = o
+		}
+	}
+	return at
 }
 
 // sameSide reports whether f of e and g of o, two edges at one place, are the same one of the two faces that meet there. It
@@ -145,6 +156,57 @@ func sameSide(e, o *topo.Edge, f, g *topo.Face) bool {
 	}
 	f2, g2 := rest(e, f), rest(o, g)
 	return f2 != nil && g2 != nil && alike(f, g) && alike(f2, g2) && !alike(f, g2) && !alike(f2, g)
+}
+
+// pickedEdges is a selection already made.
+type pickedEdges struct {
+	EdgeSelector
+	edges []*Edge
+}
+
+func (p pickedEdges) SelectEdges(*Body) ([]*Edge, error) { return p.edges, nil }
+
+// pickAt picks the straight edges of to that lie where edges do, in the same order, with the faces on the sides that refs
+// names. ok is false where one of them is no such edge or is not there exactly once.
+func pickAt(q *EdgeQuery, edges []*Edge, refs map[*topo.Edge]*topo.Face, to *topo.Body) (blendPick, bool) {
+	straight := func(e *topo.Edge) bool {
+		_, line := e.Curve.(surfacegeom.Line3)
+		return line && e.Start != nil && e.End != nil
+	}
+	var all []*topo.Edge
+	for _, e := range topobuild.Edges(to) {
+		if straight(e) {
+			all = append(all, e)
+		}
+	}
+	picked := pickedEdges{EdgeSelector: q, edges: make([]*Edge, len(edges))}
+	out := blendPick{}
+	if refs != nil {
+		out.refs = make(map[*topo.Edge]*topo.Face, len(refs))
+	}
+	for i, e := range edgeNodes(edges) {
+		if !straight(e) {
+			return blendPick{}, false
+		}
+		at := edgeMate(e, all)
+		if at == nil {
+			return blendPick{}, false
+		}
+		picked.edges[i] = edgeHandle(at)
+		if refs == nil {
+			continue
+		}
+		for _, f := range at.Faces {
+			if sameSide(e, at, refs[e], f) {
+				out.refs[at] = f
+			}
+		}
+		if out.refs[at] == nil {
+			return blendPick{}, false
+		}
+	}
+	out.edges = picked
+	return out, true
 }
 
 // parallel reports whether two unit directions agree up to sign and rounding.

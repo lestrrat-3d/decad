@@ -1715,11 +1715,18 @@ outline of its section and no hole reaches that. With a boss that diameter is a 
 levels, and hold each hole's and boss's circle strictly inside again, so no straight tool passes through a boss. It must also leave every loop of both sections whole: a face
 takes its names from the wall whose segment it is.
 
+**A later fillet or chamfer** (`blendTurned`, `Payload.Blended`). Upright edges of the prism are blended on the prism alone,
+by the exact corner rewrite of `agent-docs/modify-design.md` §5. `(P − T)` blended is `(P blended) − T` where the blend
+keeps clear of each hole and boss, and `Inset.On` proves that: the new section must again hold each one's circle strictly
+inside. The edges are matched between the two bodies by their place. A wall that is cut back keeps its names. A blend's face is
+named by the place of its edge in the selection, `fillet(i)` or `chamfer(i)`, as on a mesh. A selection with any other
+edge, a blend that reaches a hole and one that the prism refuses take the ordinary route.
+
 **Two shapes.** The body keeps the ordinary Boolean result as its second shape (`agent-docs/thread-surface-design.md` §2),
 built when an operation first reads it. `Cut`, `Union`, `Hole` and the profile cuts first try the record itself
 (`cutTurned`), so a row of holes never builds that shape. The record keeps the body of each hole and boss, which the next
-operation copies, so it builds its own part alone. A placement builds them all anew. Every other operation reads the second
-shape and does what it does without the record. A build under
+operation copies, so it builds its own part alone. A placement builds them all anew. `Fillet` and `Chamfer` try the record
+too (`blendTurned`). Every other operation reads the second shape and does what it does without the record. A build under
 private identities takes no record.
 
 **Section.** `Body.Section` answers from the operation's two operands, as for a mesh Boolean result
@@ -1844,6 +1851,9 @@ of the record take the ordinary Boolean.
 | `TestJoinedPipeKeepsTheBooleanUnbuilt` | `Verify` and a turn of a plate with a handle | the ordinary Boolean stays unbuilt, and has the same faces when built |
 | `TestJoinedPipeRecordNeedsCleanFeet` | a tube, and bars through the plate, sunk in, over its edge and on a hole | no record, and the ordinary Boolean's volume within its bound |
 | `TestTurnedHolesKeepTheBooleanUnbuilt` | queries, `Verify` and a further hole on a countersunk plate | the ordinary Boolean stays unbuilt until an operation needs it |
+| `TestBlendBesideTurnedHolesStaysExact` | a fillet, a chamfer, a chamfer of two distances and a further hole on a countersunk plate, beside the ordinary shapes | the closed volume within a bound under 1e-6 mm³ after each step, the same faces and names, `Verify` Sound with the second shape unbuilt |
+| `TestTurnedHolesInARoundedPlateAreExact` | a plate with four rounded corners, countersunk afterwards | the closed volume within a bound under 1e-6 mm³, and the same faces as the ordinary shape |
+| `TestBlendThatReachesATurnedHoleLeavesTheRecord` | a bevel that meets a countersink's circle | no record |
 | `TestHoldsReadsADiscAwayFromTheOrigin` | discs inside a section, over its edge and over one of its holes | only the disc strictly inside is held |
 | `TestTurnedHolesRefuseContact` | two countersinks whose circles touch or overlap, one that touches the plate's edge, one over a straight hole | the ordinary Boolean's body, its volume within its bound |
 | `TestTurnedHoleOpenings` | meridians with one and two openings, and with a second axis run, an arc over a cap, a ring, a flat step in a cap or a cut end within its charge | the openings found, or none |

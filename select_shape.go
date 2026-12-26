@@ -64,6 +64,13 @@ func selectBlendFaces(sel FaceSelector, b *Body, recipe bool) ([]*Face, error) {
 	return selectFaces(sel, b)
 }
 
+// selectSeenEdges resolves sel on b as the caller sees it, for an operation on b's own record. It leaves the other shape
+// unbuilt.
+func selectSeenEdges(sel EdgeSelector, b *Body) ([]*Edge, error) { return sel.SelectEdges(b.whole()) }
+
+// selectSeenFaces is selectSeenEdges for faces.
+func selectSeenFaces(sel FaceSelector, b *Body) ([]*Face, error) { return sel.SelectFaces(b.whole()) }
+
 // selectFaces is selectEdges for faces.
 func selectFaces(sel FaceSelector, b *Body) ([]*Face, error) {
 	return selectFacesOf(sel, b, b.operand())
