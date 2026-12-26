@@ -80,6 +80,14 @@ type Hooks struct {
 	Partial, FinerMesh *bool
 }
 
+type meshOnlyKey struct{}
+
+// WithMeshOnly returns a context under which Analytic takes no exact route, so Body hands the pair to the mesh path. It
+// is for tests that need a mesh result from operands an exact route would take; production code never sets it.
+func WithMeshOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, meshOnlyKey{}, struct{}{})
+}
+
 // Analytic runs every route Body tries before the mesh pipeline, in Body's order.
 // ok=false with a nil error is a miss. A non-nil error is the route's refusal, already
 // mapped through hooks.AsBooleanError where Body maps it. It writes nothing to the
@@ -88,6 +96,9 @@ type Hooks struct {
 // (agent-docs/prism-boolean-design.md §11).
 func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
+	if _, mesh := ctx.Value(meshOnlyKey{}).(struct{}); mesh {
+		return nil, false, nil
+	}
 	body, ok, err := analyticRoutes(ctx, op, env, a, b, hooks)
 	if err == nil && !ok && hooks.Inset && op == meshbool.OpUnion {
 		body, ok, err = revolveinset.Union(ctx, env, a, b) // agent-docs/coplanar-contact-design.md §29.6

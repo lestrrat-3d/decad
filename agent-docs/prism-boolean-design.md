@@ -238,6 +238,11 @@ of Part G §3 "Sources on different planes", so every center, corner and level m
 be a float exactly there. The through and blind routes then read it as a tool drawn
 in that frame. Each segment is one budget step.
 
+The two bodies may be placed differently, as a drill that `Transform` puts at each of its holes: `prismplacement.AxisMapOf`
+solves the tool's placed frame against the target's placed one, and the result has the target's placement. In a `Cut` of
+a prism, a tool that reaches past both of its caps needs no exact image of its own levels, because the cut reads nothing of them.
+`frameChange.through` gives such a tool whole numbers past the caps instead.
+
 - **Order.** It runs last, so a pair another route admits keeps that route's result.
 - **Result.** It must carry no section displacement. A tool that crosses or touches a
   wall charges the section and misses, and `Fillet` and `Chamfer` keep the mesh
@@ -1918,7 +1923,7 @@ areas, residuals), never merely "it ran" — CLAUDE.md's own rule.
   volume bound contains the exact rational volume `area · (fl(0.3))`. The
   fixture is shown to fail with the charge deleted.
 - The chain-depth refusal's wording: two tools transformed 16 mm down and
-  0.125 mm sideways (the exact axis arms exclude the sideways offset)
+  0.125 mm sideways, cut on the mesh path (`booleandispatch.WithMeshOnly`),
   leave rims coarser than the next pair's chord tolerance. A third tool clear
   of them cuts; a pin placed on the second hole's rim is refused with a plain
   `ErrUnsupported` that is not a `BooleanError`, names the `target`, quotes the
@@ -2644,9 +2649,11 @@ moving anything.
   sweeps parallel. The offset need not be a float.
 - **Records.** Every center, line end, arc end and level must have an image that
   is a float exactly. A level that carries a displacement, or denotes another
-  value than its float, moves to no other height. Planes that face opposite ways
-  turn a walk around, so the image of a loop lists its segments from last to first
-  and swaps the ends of each. An arc still runs counter-clockwise then.
+  value than its float, moves to no other height. A map that mirrors the plane
+  (the determinant of its in-plane part is −1) turns a walk around, so the image
+  of a loop lists its segments from last to first and swaps the ends of each. An
+  arc still runs counter-clockwise then. Whether the sweeps run opposite ways is
+  a separate matter: two placements that mirror differently give either alone.
 - **Kept edges.** `keptCorners` maps an operand's round-edge ends the same way.
 - **Reading.** The stored tree is not restated. `SourcePrisms.list` maps each
   prism from its own frame as the build reads it.
