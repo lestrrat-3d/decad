@@ -9,7 +9,6 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
-	"github.com/lestrrat-3d/decad/internal/keptmesh"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -145,6 +144,22 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	mesh := new(topo.Mesh)
 	var chorded []tessellation.PrismLoop[*topo.Face]
 	var slivers, sagittas [][]float64
+	var section *keptPrism // what this mesh leaves for the body under another placement
+	reused := false
+	var roleOf map[*topo.Face]string
+	if replay == nil && obs == nil && countFloor == nil && freeformTarget == 0 {
+		if k, ok := b.KeptMesh.(*keptPrism); ok && k.fits(pp, chord) {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if chorded, reused = k.chorded(byRole); reused {
+				section, slivers, sagittas = k, k.slivers, k.sagittas
+			}
+		}
+		if !reused {
+			section, roleOf = newKept(pp, chord), map[*topo.Face]string{}
+		}
+	}
 	// One free-form counter for the whole chorded record (see tessellation.ChordLoop).
 	work := freeform.NewFreeformWork()
 	if freeformTarget > 0 {
@@ -167,7 +182,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	// section, a body an older evaluator built — leaves pw nil and every loop
 	// resolves through walkOf as before.
 	pw := pp.Walks
-	if pw.Reusable(pp.Profile) {
+	if !reused && pw.Reusable(pp.Profile) {
 		// The build admitted this charge under its own reconstruction ceiling,
 		// so replaying it is bound by that same figure, never a larger one.
 		work.RaiseReconstructionLimit(pw.ReconstructionSpent)
@@ -178,6 +193,9 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		pw = nil
 	}
 	loops := append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...)
+	if reused {
+		loops = nil
+	}
 	stationBound := stationbound.ChordStationBoundFunc(ctx)
 	for li, loop := range loops {
 		if err := ctx.Err(); err != nil {
@@ -196,7 +214,12 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 				}, replay)
 		} else {
 			cl, err = tessellation.ChordObserved(ctx, loop, budget, pp.Z1-pp.Z0, work, pw, li, func(w survey2d.SideWalk) (*topo.Face, error) {
-				return faceOfRole(wallRole(li, w.Segs[0]))
+				role := wallRole(li, w.Segs[0])
+				f, err := faceOfRole(role)
+				if roleOf != nil && err == nil {
+					roleOf[f] = role
+				}
+				return f, err
 			}, stationBound, floor, freeformTarget, obs.loop(ctx, li, loop))
 		}
 		if err != nil {
@@ -210,6 +233,12 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 			SagOf: cl.SagOf, BoundOf: cl.BoundOf, MaxSag: cl.MaxSag,
 			WallSlack: cl.WallSlack, CapSlack: cl.CapSlack, SegmentArea: cl.SegmentArea,
 			Walks: cl.Walks, PerimeterUpper: cl.PerimeterUpper})
+		if section != nil {
+			section.add(chorded[li], roleOf)
+		}
+	}
+	if section != nil && !reused {
+		section.slivers, section.sagittas = slivers, sagittas
 	}
 	var topology tessellation.PrismTopology[*topo.Face]
 	if replay != nil {
@@ -290,17 +319,25 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		return nil, err
 	}
 	mesh.CoordBound = storeMax
-	if kept != nil {
+	triangulate := triangulation.Triangulate
+	switch {
+	case kept != nil:
 		mesh.Kept = kept
+	case section != nil:
+		mesh.Kept, triangulate = section, section.triangulate
 	}
 
 	// Prove loop clearance before both caps reuse the wall rings' vertices.
 	var capErr error
+	clearance := tessellation.RequireLoopClearance
+	if reused {
+		clearance = func(context.Context, []sectionrecord.Point2, [][]int, []float64) error { return nil } // proven on the same samples
+	}
 	if replay != nil {
 		capErr = rectangleCapsReplay(ctx, &topology, capStart, capEnd, pp.Z0Delta, pp.Z1Delta, replay)
 	} else {
 		capErr = tessellation.PrismCaps(ctx, &topology, sheet, capStart, capEnd,
-			pp.Z0Delta, pp.Z1Delta, tessellation.RequireLoopClearance, triangulation.Triangulate)
+			pp.Z0Delta, pp.Z1Delta, clearance, triangulate)
 	}
 	if capErr != nil {
 		return nil, capErr
@@ -473,13 +510,6 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	setPlanarFacetBounds(mesh, faceTrim, faceAxial, vertexStore, pp.SectionDelta, replay != nil)
 	return mesh, nil
 }
-
-// unplaced is the Mesh.Kept of a piece of a composite sweep: its vertices before the placement. Its proofs read the section
-// alone, so it has no facet check.
-type unplaced []r3.Vec
-
-// Parts implements compositemesh.Piece.
-func (u unplaced) Parts() ([]r3.Vec, *keptmesh.Room) { return u, nil }
 
 // setPlanarFacetBounds records the mesh's planar record
 // (tessellation.PlanarFacetRecord): away from every chord of an arc, a cap or
