@@ -248,6 +248,47 @@ func AttachBlendRecord(body *topo.Body, rec *CarrierRecord) {
 	body.Payload = built
 }
 
+// recordsOf answers the records of pp that are bound to body and that body's
+// payload still holds.
+func (pp Payload) recordsOf(body *topo.Body) (carriers, blend *CarrierRecord) {
+	if body == nil {
+		return nil, nil
+	}
+	held, ok := body.Payload.(Payload)
+	if !ok {
+		return nil, nil
+	}
+	if rec := pp.Carriers; rec != nil && rec.owner == body && held.Carriers == rec {
+		carriers = rec
+	}
+	if rec := pp.BlendCarriers; rec != nil && rec.owner == body && held.BlendCarriers == rec {
+		blend = rec
+	}
+	return carriers, blend
+}
+
+// bindRecords binds copies of the held records of a payload to the body built
+// from that same section, which Build left without any.
+func bindRecords(body *topo.Body, carriers, blend *CarrierRecord) {
+	built, ok := body.Payload.(Payload)
+	if !ok || carriers == nil && blend == nil {
+		return
+	}
+	bind := func(rec *CarrierRecord) *CarrierRecord {
+		if rec == nil {
+			return nil
+		}
+		bound := rec.Clone()
+		bound.owner = body
+		return &bound
+	}
+	built.Carriers, built.BlendCarriers = bind(carriers), bind(blend)
+	body.Payload = built
+	if carriers != nil {
+		built.noteEntries(body)
+	}
+}
+
 // BlendView is body's payload as Fillet and Chamfer read it: where the body
 // holds only a BlendCarriers record, that record is its carrier record and the
 // section displacement is the record's. Any other payload answers itself.

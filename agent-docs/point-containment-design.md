@@ -532,6 +532,23 @@ under `−delta` is a side; one between them leaves open a point that the sketch
 A record without displacement has `delta = 0`, and a point exactly on the slanted cap is on the boundary. The section is
 read as §7.3 reads a prism's.
 
+### 7.7 A displaced section
+
+A record with a positive `SectionDelta` and no `Rounded` is read with the same
+levels and frame. Each recorded loop corresponds point for point to the denoted
+loop, closing paths included, with matched points at most `SectionDelta` apart
+(prism-boolean Part K §3, CR1–CR4 and Lemma H). The straight-line motion between the
+two never passes through a point farther than `SectionDelta` from every line,
+arc, circle and closing path of the recorded loop, so that point has the same
+winding number about both (Corollary W). The route answers for it from the
+recorded outline. A nearer point is undecided.
+A blend over such a receiver is not read: its wedges stand at the recorded edges.
+
+A cut circle is the arc between its two turns. Each end is read at the middle
+of its sine and cosine enclosure, and the two widths times the radius join the
+margin. The distance to an arc is bounded from below: farther than the margin
+from the arc's circle, or farther than it to the far side of the arc's chord.
+
 ## 8. Boolean results through history
 
 `pointquery.LocateBoolean` classifies a point against a Boolean result

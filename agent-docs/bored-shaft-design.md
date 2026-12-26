@@ -96,11 +96,21 @@ its centroid the quotient of the remaining first moment and volume. The mouth ed
 A blind bore removes half of the through bore's volume and areas, moved by where its floor is (`Cut.taken`, "Crossing
 bars" below), and adds the floor's area `πr²`.
 
+**Inertia.** `boredshaft.Payload.UnitInertia` states a shaft or a pipe as its prism's moments less each bore's. A removed
+point is `Foot + x·n + y·m + s·d` with `m = d × n`, and integrating over `s` and then `y` leaves three more integrals over
+`x`, of `x²·h·w`, `h³·w` and `h·w³` with `h² = r² − x²` and `w² = R² − (e + x)²`, summed as above. A blind bore's odd
+moments are moments of the disc `x² + y² ≤ r²`, and its even ones half the through bore's less the disc's up to the floor.
+A pipe's bore takes what it takes at `R` less what it takes at `Ri`. Rounded maps can leave a section slightly elliptic
+or a floor slightly tilted. `Cut.Slip` bounds, across the shaft, how far the stated wall or floor lies from the denoted
+one, so the two removed sets differ only within `Slip` of the radius or, inside the cylinder, of the floor's height. Each
+moment is widened by the volume of that shell times the farthest distance, or its square.
+
 ## 6. Readers
 
 | Reader | Shape read |
 |---|---|
 | Volume, Area, Centroid, Faces, Edges, selectors | own |
+| `MassProperties` | own, where §5 states the inertia, and else second |
 | A later bore in the class | own, plus one tool |
 | `Body.Section` | the two operands, through the operation history (`agent-docs/section-design.md`); refused where an operand is itself a Boolean result |
 | `LocatePoint` | the operands, through the operation history (`agent-docs/point-containment-design.md` §8); second where they leave the point open |
@@ -118,7 +128,7 @@ An edge query on the second shape also takes `EndpointAt` with an end read from 
 Only running the Boolean proves that it will not refuse, and the cut does not run it. Where §8 declines the mesh and the first
 reader finds that the Boolean refuses too, `cutShape.refused` keeps that refusal, which names the cut. Every reader of a
 mesh and every later operation returns it, and the body's held check (`topo.HeldCheck`) gives it to `Verify`, which then
-never reports `Sound`. `Body.MassProperties` is refused before `Verify` without building the second shape. The mesh of a
+never reports `Sound`. Where §5 states no inertia, `Body.MassProperties` is refused before `Verify` without building the second shape. The mesh of a
 later bore rests on the shaft and the tools (`cutShape.parts`), and not on the refused mesh.
 
 ## 7. Bores through both walls of a pipe

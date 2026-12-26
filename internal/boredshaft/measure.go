@@ -19,6 +19,8 @@ type iv = intervaljet.Interval
 type Bore struct {
 	Point, Dir [3]iv
 	Radius     iv
+	// Slip is Cut.Slip.
+	Slip float64
 }
 
 // Cut is what one bore removes from a shaft of radius R, each value enclosed.
@@ -56,6 +58,10 @@ type Cut struct {
 	// above are those of the whole bore either way (taken).
 	Ends  [2]iv
 	Stops [2]bool
+	// Slip bounds how far, anywhere across the shaft, a point of the held bore's
+	// wall or floor can lie from the one the tool's record denotes, measured in
+	// the shaft's coordinates.
+	Slip float64
 }
 
 // cells is the number of cells each half of the cross-section is summed over.
@@ -91,7 +97,7 @@ func place(R iv, b Bore) (Cut, bool) {
 		return Cut{}, false
 	}
 	var c Cut
-	c.Sin, c.Cos, c.Axis, c.Radius = sin, d[2], d, r
+	c.Sin, c.Cos, c.Axis, c.Radius, c.Slip = sin, d[2], d, r, b.Slip
 	nx, _ := d[1].Neg().Div(sin)
 	ny, _ := d[0].Div(sin)
 	c.Normal = [3]iv{nx, ny, pt(0)}
@@ -127,9 +133,35 @@ func place(R iv, b Bore) (Cut, bool) {
 
 // integrate fills in the four integrals of c, which place made for the same R.
 func (c *Cut) integrate(R iv) bool {
+	sums, ok := c.sum(R, func(q quad) [4]intervaljet.Jet {
+		volume := q.chord.Mul(q.half).Mul(q.speed)
+		inverse, _ := q.half.Mul(q.speed).Div(q.chord)
+		return [4]intervaljet.Jet{volume, q.x.Mul(volume), inverse, q.chord.Mul(q.angle)}
+	})
+	if !ok {
+		return false
+	}
+	pt := intervaljet.Point
+	volume, moment, shaft, bore := sums[0], sums[1], sums[2], sums[3]
+	scale := func(sum iv) iv {
+		out, _ := sum.Mul(pt(4)).Div(c.Sin)
+		return out
+	}
+	c.Volume, c.Moment = scale(volume), scale(moment)
+	c.ShaftArea = scale(shaft.Mul(R))
+	c.BoreArea = scale(bore.Mul(c.Radius))
+	return true
+}
+
+// quad is what an integrand reads at one place of the cross-section: x, half = sqrt(r² − x²), chord =
+// sqrt(R² − (e + x)²), speed = |dx/dt| and angle = |dx/dt| over half.
+type quad struct{ x, half, chord, speed, angle intervaljet.Jet }
+
+// sum integrates each of f's integrands over x from −r to r. ok is false where the shaft's root is not proven positive.
+func (c *Cut) sum(R iv, f func(quad) [4]intervaljet.Jet) ([4]iv, bool) {
 	pt := intervaljet.Point
 	// x = ±r(1 − t²)/(1 + t²) for t in [0, 1] makes sqrt(r² − x²) = 2rt/(1 + t²)
-	// and dx = 4rt/(1 + t²)² dt, so every integrand below is rational in t but
+	// and dx = 4rt/(1 + t²)² dt, so every integrand is rational in t but
 	// for the one root of the shaft. Each cell is summed by its midpoint's
 	// value: a cell of width h integrates to h times that value plus h³/24
 	// times the second derivative somewhere in the cell, which is enclosed
@@ -148,9 +180,7 @@ func (c *Cut) integrate(R iv) bool {
 		if !ok || !(chord.V.Lo > 0) {
 			return [4]jet{}, false
 		}
-		volume := chord.Mul(half).Mul(speed)
-		inverse, _ := half.Mul(speed).Div(chord)
-		return [4]jet{volume, x.Mul(volume), inverse, chord.Mul(angle)}, true
+		return f(quad{x: x, half: half, chord: chord, speed: speed, angle: angle}), true
 	}
 	const h = 1.0 / cells
 	var sums [4]iv
@@ -161,7 +191,7 @@ func (c *Cut) integrate(R iv) bool {
 		for _, sign := range [2]float64{1, -1} {
 			bend, ok := integrands(over, sign)
 			if !ok {
-				return false
+				return sums, false
 			}
 			at, _ := integrands(mid, sign)
 			for k := range sums {
@@ -169,16 +199,10 @@ func (c *Cut) integrate(R iv) bool {
 			}
 		}
 	}
-	width := pt(h)
-	volume, moment, shaft, bore := sums[0], sums[1], sums[2], sums[3]
-	scale := func(sum iv) iv {
-		out, _ := sum.Mul(width).Mul(pt(4)).Div(c.Sin)
-		return out
+	for k := range sums {
+		sums[k] = sums[k].Mul(pt(h))
 	}
-	c.Volume, c.Moment = scale(volume), scale(moment)
-	c.ShaftArea = scale(shaft.Mul(R))
-	c.BoreArea = scale(bore.Mul(c.Radius))
-	return true
+	return sums, true
 }
 
 // crossingGap bounds how far apart two mouths lie at the same t, both of cylinders

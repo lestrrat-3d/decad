@@ -354,7 +354,9 @@ func (s seat) hold(tool prismrecord.Payload) (b Bore, length iv, ok bool) {
 		return Bore{}, iv{}, false
 	}
 	return Bore{Point: s.frame.local(own.Origin.Sub(s.frame.Origin), pad), Dir: s.frame.local(own.Z, intervaljet.Up(frameSlack+defect)),
-		Radius: wide(r, defect)}, wide(tool.Z1-tool.Z0, defect), true
+		Radius: wide(r, defect),
+		// Twice the pad, for the point, and twice again what the direction and the radius can add across the reach.
+		Slip: intervaljet.Up(2 * (pad + (frameSlack+defect)*(reach+r)))}, wide(tool.Z1-tool.Z0, defect), true
 }
 
 // place reads where tool passes s, and proves the class of
@@ -376,6 +378,7 @@ func (s seat) place(tool prismrecord.Payload) (Cut, bool) {
 		from = from.Add(cut.Foot[k].Sub(bore.Point[k]).Mul(cut.Axis[k]))
 	}
 	cut.Ends = [2]iv{give(from.Neg(), tool.Z0Delta), give(length.Sub(from), tool.Z1Delta)}
+	cut.Slip = intervaljet.Up(bore.Slip + math.Abs(tool.Z0Delta) + math.Abs(tool.Z1Delta))
 	for k, beyond := range [2]bool{cut.Ends[0].Hi < -cut.Reach.Hi, cut.Ends[1].Lo > cut.Reach.Hi} {
 		cut.Stops[k] = !beyond
 		// A bore in a pipe may stop only in the hollow, with its whole flat end.

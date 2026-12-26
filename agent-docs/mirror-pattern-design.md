@@ -543,9 +543,9 @@ charge, `R` the recorded radius, `R_E` a lower bound on the moved
 entry and every loop's `h_loop`. A source with a line–line junction whose two
 read ends differ (two narrowed lines), and a displaced source, give no record.
 The producer mints the record with `prismrecord.BuildWithRecord`, which binds it to
-the instance's body. `prismrecord.Build` always clears a record, and `Placed`
-re-evaluates through `Build`, so a `Transform` or `Copy` of a recorded instance
-carries none. The record lets `Fillet` and `Chamfer` read the instance's lateral
+the instance's body. `prismrecord.Build` always clears a record, and `PlacedFrom`
+binds a copy to the body it builds, so a `Transform` or `Copy` of a recorded
+instance keeps it (prism-boolean §3.4). The record lets `Fillet` and `Chamfer` read the instance's lateral
 corners through `prismrecord.CarrierRecordOf` (carrier-record-design §3.4, §7).
 
 `PatternCopies` builds exactly these records too, one `prismPayload` per

@@ -173,6 +173,7 @@
 1	1.50	TestPlacementCommandsReturnMidBuildCancellationByIdentity
 1	0.01	TestPlanarManifoldWithholdsCornerThroughTwoFaces
 1	0.01	TestPointLocationExactStackedBoss
+3	1.00	TestPointLocationFullFlat
 1	4.60	TestPointLoftParallelSheetEightSlices
 1	0.10	TestPrismCutCleanNestingBoreThroughHub
 1	0.01	TestPrismCutCleanNestingKeepsAToolVertexTheFormulaMisses
@@ -4174,6 +4175,8 @@
 15	0.50	TestBoredPipeMeshOfBoresOneAboveTheNext
 15	0.50	TestBoredPipeMeshKeepsItsWallsApart
 15	0.90	TestBoredPipeHasNoWallUnderOneMillimetre
+15	1.00	TestBoredShaftInertiaComesFromTheExactFaces
+15	0.50	TestTurnedBlindBoreInertia
 10	5.00	TestVerifyCoaxialPairs
 10	5.00	TestVerifyParallelPairs
 4	0.10	TestToolsMovedByTransformStayExactOnACylinder
@@ -4192,3 +4195,4 @@
 5	0.3	TestVerifyReadsTheGapToTheRimOfARoundOpening
 5	0.1	TestVerifyDoesNotReadTheRimOfAScaledMeridian
 4	0.2	TestFlushCountersinkOverAHole
+5	0.5	TestBlendsOnAMovedBooleanResult

@@ -379,7 +379,17 @@ func placeBodyPayload(ctx context.Context, source *Body, d *Document, ref produc
 	payload := node.ReadPayload()
 	fp, ok := payload.(facetedPayload)
 	if !ok {
-		placed, err := placePayload(ctx, payload, d, ref, composed)
+		var placed *Body
+		var err error
+		if pp, isPrism := payload.(prismPayload); isPrism {
+			// A prism's carrier records go with a move of the body that owns them.
+			if ctx, err = d.evalContext(ctx); err != nil {
+				return nil, err
+			}
+			placed, err = bodyResult(pp.PlacedFrom(ctx, envOf(&d.n, ref), composed, node))
+		} else {
+			placed, err = placePayload(ctx, payload, d, ref, composed)
+		}
 		if err == nil {
 			// The placement moves the record alone, so its sources still hold.
 			placed.n.UnionSources = node.UnionSources

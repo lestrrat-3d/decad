@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -22,6 +23,8 @@ import (
 // are set, and those that do not change the solid. A record with any other field set goes to the mesh (fieldGuard). Whoever
 // adds a field to one of these types reads it here first and then names it.
 var recordFields = map[reflect.Type]string{
+	reflect.TypeFor[boredshaft.Payload]():    "Shaft Tools Origins joined proven host tube inner",
+	reflect.TypeFor[boredshaft.Drilled]():    "Payload",
 	reflect.TypeFor[revolvebore.Payload]():   "Candidate placement",
 	reflect.TypeFor[revolvebore.Candidate](): "Revolve Tool OriginalTool ToolReversed Meridian Caps TargetOrigins ToolOrigins",
 	reflect.TypeFor[revolveinset.Payload]():  "Inset Names made",
