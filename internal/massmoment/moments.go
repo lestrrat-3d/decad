@@ -82,3 +82,40 @@ func combine(a, b Moments, op func(proofbound.RatInterval, proofbound.RatInterva
 	}
 	return out
 }
+
+// momentBits is how many leading bits roundOut keeps of an interval's end.
+const momentBits = 192
+
+// roundOut encloses m in intervals with short ends. A sum over many round parts carries one long fraction of each
+// otherwise. An interval that is a single point is exact and stays as it is.
+func roundOut(m Moments) Moments {
+	m.Volume = roundOutInterval(m.Volume)
+	for i := range m.First {
+		m.First[i] = roundOutInterval(m.First[i])
+		for j := range m.Second[i] {
+			m.Second[i][j] = roundOutInterval(m.Second[i][j])
+		}
+	}
+	return m
+}
+
+func roundOutInterval(iv proofbound.RatInterval) proofbound.RatInterval {
+	if iv.Lo.Cmp(iv.Hi) == 0 {
+		return iv
+	}
+	size := func(x *big.Rat) int { return x.Num().BitLen() - x.Denom().BitLen() }
+	shift := momentBits - max(size(iv.Lo), size(iv.Hi))
+	// floor is the largest multiple of 2^-shift at or below x.
+	floor := func(x *big.Rat) *big.Rat {
+		num, den := new(big.Int).Set(x.Num()), new(big.Int).Set(x.Denom())
+		one := big.NewInt(1)
+		if shift >= 0 {
+			q := num.Div(num.Lsh(num, uint(shift)), den)
+			return new(big.Rat).SetFrac(q, one.Lsh(one, uint(shift)))
+		}
+		q := num.Div(num, den.Lsh(den, uint(-shift)))
+		return new(big.Rat).SetInt(q.Lsh(q, uint(-shift)))
+	}
+	hi := floor(new(big.Rat).Neg(iv.Hi))
+	return proofbound.RatInterval{Lo: floor(iv.Lo), Hi: hi.Neg(hi)}
+}

@@ -106,8 +106,8 @@ An edge query on the second shape also takes `EndpointAt` with an end read from 
 Only running the Boolean proves that it will not refuse, and the cut does not run it. Where §8 declines the mesh and the first
 reader finds that the Boolean refuses too, `cutShape.refused` keeps that refusal, which names the cut. Every reader of a
 mesh and every later operation returns it, and the body's held check (`topo.HeldCheck`) gives it to `Verify`, which then
-never reports `Sound`. The mesh of a later bore rests on the shaft and the tools (`cutShape.parts`), and not on the refused
-mesh.
+never reports `Sound`. `Body.MassProperties` is refused before `Verify` without building the second shape. The mesh of a
+later bore rests on the shaft and the tools (`cutShape.parts`), and not on the refused mesh.
 
 ## 7. Next class
 

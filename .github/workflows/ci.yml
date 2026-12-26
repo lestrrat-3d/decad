@@ -373,6 +373,7 @@ jobs:
             TestEditsUseTheSurfaceBound
             TestTurnedToolWithAnUnreadOutline
             TestFlangedBentPipeIsExact
+            TestAreaWhereWallsLieOnOneAnother
           )
           log="${RUNNER_TEMP}/full-cases.log"
           go test -count=1 -v -timeout 10m -run "^($(IFS='|'; echo "${tests[*]}"))\$" . ./apitest/ | tee "$log"

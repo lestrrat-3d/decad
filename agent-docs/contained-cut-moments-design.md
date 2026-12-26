@@ -117,7 +117,7 @@ already uses world axes. Apply the requested density only at query time.
 
 Publish the center from the same `R.Volume` and `R.First` used for inertia.
 Round coordinate interval midpoints outward and convert their maximum error
-to a Euclidean radius with `Radius3D`, as `HeldMeshMassProperties` does.
+to a Euclidean radius with `Radius3D`, as `PublishMeshIntervals` does.
 Call `massmoment.Publish` to round scalars and prove positive definiteness.
 Do not substitute `Body.Centroid` for this calculation, or reconstruct second
 moments from the selected Volume and centroid alone.

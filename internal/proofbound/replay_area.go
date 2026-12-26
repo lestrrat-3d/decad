@@ -69,6 +69,11 @@ func replayAreaTerms(ctx context.Context, b *WorkBudget, verts []r3.Vec, tris []
 		if !FiniteVec(a) || !FiniteVec(c) || !FiniteVec(d) {
 			continue
 		}
+		// The same reading as triangleTerm, so both give one bound.
+		if term, ok := roundedTriangleTerm(a, c, d); ok {
+			terms[i] = term
+			continue
+		}
 		var u, v [3]*big.Rat
 		for j := range 3 {
 			aa := [3]float64{a.X, a.Y, a.Z}[j]

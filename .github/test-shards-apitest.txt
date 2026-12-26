@@ -44,6 +44,7 @@
 0	56.40	TestThreadsMeshFinely
 1	69.60	TestFacetedRetainedBlendSphereCornerKMemberRadiusPointThree
 1	10.50	TestTurnedToolsThroughEveryBoxFace
+1	10.10	TestVerifyLinkageReadingFloor
 1	0.90	TestAPIReferenceNamesExist
 1	0.44	TestLoftNearlyCoaxialCirclesStaysRuled
 1	0.38	TestBlendLoopBesideTurnedBosses
@@ -315,7 +316,16 @@
 2	21.00	TestFacetedRetainedCornerFilletRepeats
 2	14.00	TestLatticeKindsDifferFromTheGyroidAndEachOther
 2	14.00	TestLoftCapChamferRoundedTwistedGear
-2	10.10	TestVerifyLinkageReadingFloor
+2	0.05	TestMassPropertiesBallOnEitherAxis
+2	1.50	TestMassPropertiesConcurrentCallsAgree
+2	4.60	TestMassPropertiesKeepTheirAnswer
+2	0.60	TestMassPropertiesKeptAnswerStaysWithItsBody
+2	1.50	TestMassPropertiesOfTurnedPartsAreExact
+2	0.60	TestMassPropertiesWaitForVerifyEachTime
+2	0.50	TestTessellateCloseHolesStayCoarse
+2	0.20	TestTessellateThinBentPipe
+2	0.30	TestTessellateThinCup
+2	0.50	TestTessellateThinRingFeatures
 2	8.00	TestSweepManyBendTubeTessellates
 2	1.15	TestClosedSplineTurnsToARing
 2	0.10	TestScaleKeepsRoundPrismWalls
@@ -4122,6 +4132,7 @@
 2	0.20	TestUnionKeepsApartSolids
 4	2.00	TestRevolveWholeCircleOnTheAxis
 14	0.43	TestCountersunkFlangeIsExact
+14	1	TestFlatRingPartsInertia
 0	2.22	TestCountersinkNearTheHubGoesToTheMesh
 5	0.40	TestUnionKeepsAWholeBall
 7	0.10	TestShellOpensAnObliqueSide

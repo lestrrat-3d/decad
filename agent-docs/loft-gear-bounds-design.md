@@ -62,8 +62,9 @@ skirtLeg = ProductUpper(ProductUpper(matchedDelta, delta), seamPerimeterUpper)  
 - `seamPerimeterUpper` sums, over EVERY wall cell, charged or not, and both of its sides, the larger of that
   side's `arcLenUpper_k` and its held chord's exact length (`CellSpanUpper`).
 - `PerturbedAreaUpper` (`internal/proofbound`) runs over every held triangle, walls and caps alike. It reads
-  each triangle's area as `RatSqrtUp` of the exact rational `|u × v|²/4` and its edge lengths through
-  `RatSqrtUp` of their exact squared lengths, so no float cross product enters it.
+  each triangle's area and edge lengths in floats with their whole rounding charged, at most `2^-40` of the area.
+  A triangle too thin for that takes the root of the exact `|u × v|²/4` and of its exact squared edge lengths,
+  rounded up (`triangleTerm`).
 
 **Derivation.** Write `w_S` for the winding function of a closed oriented surface `S`; the signed tetrahedron
 sum of a closed triangulated surface is `∫ w_S`. If a family of closed surfaces is the image of a map

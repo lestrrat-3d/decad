@@ -708,13 +708,25 @@ operand request, and `Body.Tessellate` never coarsens. The tessellator may refin
 admissible `n` to prove topology, non-intersection, or a finite private bound.
 It may NEVER coarsen. Refinement is deterministic:
 refine the first failing meridian walk in payload order; an angular failure
-increments the one global angular count; rebuild and re-audit. A prism,
-straight sweep, stacked prism, analytic B-rep, cup, flat patch, tapered
-extrude, prism with a chamfered or rounded cap loop, prism with turned holes or
-turned part with straight holes whose chords cannot prove its section loops simple and apart is
-rebuilt at half the chord, at most twelve
-times (`internal/tessdispatch`'s `refineChord`). Loops that touch fail at every
-chord, and the first refusal is returned. Straight walls carry no sagitta, so a
+increments the one global angular count; rebuild and re-audit. A prism, sweep,
+stacked prism, cup, planar patch, tapered extrude, prism with a chamfered or
+rounded cap loop, prism with turned holes, turned part with straight holes or
+analytic B-rep whose chords cannot prove its section loops simple and apart is
+rebuilt with finer chords, at most twelve times (`internal/tessdispatch`):
+
+- A prism, a sweep, a stacked prism and a cup are rebuilt with a tolerance for each loop (`refineLoops`). The
+  refusal lists every failing pair of loops (`tessellation.LoopLimits`), and only
+  those loops become finer. A circle round another circle takes at once the
+  tolerance the space between them needs (`nestedLimit`); any other loop takes
+  half its own. A loop two pairs name takes the smaller, so the order of the
+  pairs does not matter. No retry reads the mesh or bound of an earlier one.
+- The key of a tolerance is the loop that is chorded ONCE: a profile loop, a
+  stacked prism's column, a cup's ring. A composite sweep's profile loop holds one
+  count for all its spans. Every face at the loop reads that one chording.
+- The others are rebuilt as a whole at half the chord (`refineChord`).
+- When twelve such retries prove nothing, `refineChord` decides.
+
+Loops that touch fail at every chord, and the first refusal is returned. Straight walls carry no sagitta, so a
 clearance refusal between two of them ends the retries at once. Whether two
 chords cross is read from exact orientation signs (`proof.Orient2Sign`), because
 rounded signs are noise on chords along nearly one line. Any other error of a retry is
@@ -765,10 +777,12 @@ the sweep; end caps point with it. A reflected placement reverses every final
 triangle once. Run the signed-volume orientation audit after the directed-edge
 closure audit; every non-void shell must be positive and every void shell
 negative under the evaluator's convention. That audit runs at every
-verification level: it is linear in the facets, it decides the winding rather
-than the embedding, and demoting its exact rational arithmetic to floats would
-install an admission gate on a float comparison, which `CLAUDE.md`'s
-reject-only rule forbids.
+verification level: it is linear in the facets, and it decides the winding rather
+than the embedding. A bare float comparison would be an admission gate, which
+`CLAUDE.md`'s reject-only rule forbids. So the sum is read in floats together with a
+bound on its whole rounding, which decides the sign only where the sum is larger than
+that bound, and the exact sum decides everywhere else (`tessellation.SixfoldVolume`).
+The same reading gives a lower bound on the enclosed volume.
 
 Each payload's tessellator reads the whole mesh's sign. A body whose lumps
 hold two or more closed shells also takes the per-shell reading
@@ -825,6 +839,21 @@ Before cap triangulation, prove:
 - holes are pairwise exterior;
 - every non-adjacent walk pair, within one loop or across loops, clears by more
   than its summed sagitta bounds plus the scale-anchored float floor.
+
+A loop that is one whole circle can clear another loop without the full sagitta
+sum (`tessellation.RequireShapesClear`). Its arcs and chords stay in its disc, so
+any one of these proves the pair apart:
+
+- both are circles, and their centers lie farther apart than the sum of the radii;
+- the other is a circle round this one, and every chord of it on whose inner side
+  this disc's center lies is farther from that center than this radius: the arcs
+  of the outer circle bulge away from the disc;
+- every other chord is farther from the center than this radius plus the sagitta
+  of that chord alone.
+
+Each comparison adds the float floor and, for both loops, the largest store bound
+of their vertices and the section displacement. A pair these do not decide is
+held to the sagitta sum above plus the same three terms. No retry reduces them.
 
 Failure triggers refinement. Exhausted refinement → `ErrUnsupported`.
 
@@ -1937,8 +1966,9 @@ dH/dlambda . (dH/dt x dH/du) = z' * rho(t)^2 * (Eu ^ (C - A))
 ```
 
 with `^` the in-plane scalar cross product. `z` and `rho` are affine along the
-meridian chord, so the `t` direction integrates in closed form over the
-rationals as `abs(z1 - z0) * (rho0^2 + rho0*rho1 + rho1^2)/3`, and the remaining
+meridian chord, so the `t` direction integrates in closed form as
+`abs(z1 - z0) * (rho0^2 + rho0*rho1 + rho1^2)/3`, read in floats that round up at
+every step from the largest `abs(rho)` of each end, and the remaining
 factor depends on `dphi` ALONE. A rotation about the axis is an isometry, so one
 reading of that factor answers for every cell of the mesh and for every angular
 interval of each of them — it is proven ONCE per mesh rather than once per cell,

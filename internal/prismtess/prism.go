@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -30,7 +31,14 @@ import (
 func Build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	wallRole func(loop, seg int) string, chord float64, verifyAll bool,
 	countFloor func(loop, seg int) int, freeformTarget float64) (*topo.Mesh, error) {
-	return build(ctx, b, pp, wallRole, chord, verifyAll, countFloor, freeformTarget, nil, nil)
+	return BuildLimited(ctx, b, pp, wallRole, chord, nil, verifyAll, countFloor, freeformTarget)
+}
+
+// BuildLimited is Build with the loops limits names chorded at a finer tolerance.
+func BuildLimited(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
+	wallRole func(loop, seg int) string, chord float64, limits tessellation.LoopLimits, verifyAll bool,
+	countFloor func(loop, seg int) int, freeformTarget float64) (*topo.Mesh, error) {
+	return build(ctx, b, pp, wallRole, chord, limits, verifyAll, countFloor, freeformTarget, nil, nil)
 }
 
 // BuildRectangleReplay builds a recorded rectangular solid under one replay budget.
@@ -39,11 +47,11 @@ func BuildRectangleReplay(ctx context.Context, b *topo.Body, pp prismrecord.Payl
 	if budget == nil {
 		return nil, fmt.Errorf("%w: bounded prism requires a budget", decaderr.ErrUnsupported)
 	}
-	return build(ctx, b, pp, nil, chord, true, nil, 0, budget, nil)
+	return build(ctx, b, pp, nil, chord, nil, true, nil, 0, budget, nil)
 }
 
 func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
-	wallRole func(loop, seg int) string, chord float64, verifyAll bool,
+	wallRole func(loop, seg int) string, chord float64, limits tessellation.LoopLimits, verifyAll bool,
 	countFloor func(loop, seg int) int, freeformTarget float64, replay *proofbound.ReplayBudget, obs *Observation) (*topo.Mesh, error) {
 	if replay != nil {
 		if err := rectanglePlanReplay(ctx, pp, verifyAll, countFloor, freeformTarget, replay); err != nil {
@@ -144,16 +152,18 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	mesh := new(topo.Mesh)
 	var chorded []tessellation.PrismLoop[*topo.Face]
 	var slivers, sagittas [][]float64
+	var shapes []tessellation.LoopShape
 	var section *keptPrism // what this mesh leaves for the body under another placement
 	reused := false
 	var roleOf map[*topo.Face]string
-	if replay == nil && obs == nil && countFloor == nil && freeformTarget == 0 {
+	// A loop chorded finer than the others is neither kept nor read from a kept section.
+	if replay == nil && obs == nil && countFloor == nil && freeformTarget == 0 && len(limits) == 0 {
 		if k, ok := b.KeptMesh.(*keptPrism); ok && k.fits(pp, chord) {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
 			if chorded, reused = k.chorded(byRole); reused {
-				section, slivers, sagittas = k, k.slivers, k.sagittas
+				section, slivers, sagittas, shapes = k, k.slivers, k.sagittas, slices.Clone(k.shapes)
 			}
 		}
 		if !reused {
@@ -213,7 +223,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 					return faceOfRole(fmt.Sprintf("side(0,%d)", w.Segs[0]))
 				}, replay)
 		} else {
-			cl, err = tessellation.ChordObserved(ctx, loop, budget, pp.Z1-pp.Z0, work, pw, li, func(w survey2d.SideWalk) (*topo.Face, error) {
+			cl, err = tessellation.ChordObserved(ctx, loop, limits.Chord(li, budget), pp.Z1-pp.Z0, work, pw, li, func(w survey2d.SideWalk) (*topo.Face, error) {
 				role := wallRole(li, w.Segs[0])
 				f, err := faceOfRole(role)
 				if roleOf != nil && err == nil {
@@ -229,6 +239,12 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 			obs.finish(ctx, cl)
 		}
 		slivers, sagittas = append(slivers, cl.SliverOf), append(sagittas, cl.SagOf)
+		tol := limits.Chord(li, budget)
+		if countFloor != nil {
+			// The floor may already hold the loop finer than its tolerance.
+			tol = min(tol, cl.MaxSag)
+		}
+		shapes = append(shapes, cl.Shape(li, tol, nil, pp.SectionDelta))
 		chorded = append(chorded, tessellation.PrismLoop[*topo.Face]{Samples: cl.Samples, FaceOf: cl.FaceOf,
 			SagOf: cl.SagOf, BoundOf: cl.BoundOf, MaxSag: cl.MaxSag,
 			WallSlack: cl.WallSlack, CapSlack: cl.CapSlack, SegmentArea: cl.SegmentArea,
@@ -238,7 +254,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		}
 	}
 	if section != nil && !reused {
-		section.slivers, section.sagittas = slivers, sagittas
+		section.slivers, section.sagittas, section.shapes = slivers, sagittas, slices.Clone(shapes)
 	}
 	var topology tessellation.PrismTopology[*topo.Face]
 	if replay != nil {
@@ -326,18 +342,20 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	case section != nil:
 		mesh.Kept, triangulate = section, section.triangulate
 	}
+	for li, idx := range topology.LoopIdx {
+		for _, j := range idx {
+			shapes[li].Slack = math.Max(shapes[li].Slack,
+				proofbound.AbsSumUpper(pp.SectionDelta, vertexStore[2*j], vertexStore[2*j+1]))
+		}
+	}
 
 	// Prove loop clearance before both caps reuse the wall rings' vertices.
 	var capErr error
-	clearance := tessellation.RequireLoopClearance
-	if reused {
-		clearance = func(context.Context, []sectionrecord.Point2, [][]int, []float64) error { return nil } // proven on the same samples
-	}
 	if replay != nil {
 		capErr = rectangleCapsReplay(ctx, &topology, capStart, capEnd, pp.Z0Delta, pp.Z1Delta, replay)
 	} else {
 		capErr = tessellation.PrismCaps(ctx, &topology, sheet, capStart, capEnd,
-			pp.Z0Delta, pp.Z1Delta, clearance, triangulate)
+			pp.Z0Delta, pp.Z1Delta, tessellation.RequireShapesClear(shapes), triangulate)
 	}
 	if capErr != nil {
 		return nil, capErr

@@ -28,6 +28,7 @@ type keptPrism struct {
 	chord             float64
 	loops             []tessellation.PrismLoop[string]
 	slivers, sagittas [][]float64
+	shapes            []tessellation.LoopShape // before the vertices add their own rounding to each Slack
 	caps              [][3]int
 }
 

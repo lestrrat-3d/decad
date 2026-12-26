@@ -2412,13 +2412,27 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   either held facet, by at most both moves along that normal. So the slab about a facet's plane is that wide, and
   not the whole reach (`facetMove`). An exact tool face that crosses a planar face square owes nothing, and the
   planar face owes a strip twice its own bound wide.
+- **Cylinder walls.** A facet whose true piece lies on a cylinder on record has its held points inside that cylinder
+  and its true points on it. The distance from the axis is convex, so a held point moves away from the axis, apart
+  from what its corners lie outside the cylinder and what the facet's normal turns from the direction away from the
+  axis. The slab about such a facet's plane keeps its width on the outer side and is that narrow on the inner side
+  (`closeRegion.cylinderSide`). An exact face that crosses the wall owes a strip one bound wide, not two.
+- **Gaps of a wall.** A point of such a facet that lies a gap `g` inside its cylinder moves at least `g` away from the
+  axis, less what that direction turns on the way. Of its bound `b` only `sqrt(b² - g²)` is left square to that
+  direction. Along a direction at cosine `c` to it the move has at most `b` where `b·c` reaches `g`, and
+  `g·c + sqrt(b² - g²)·sin` otherwise; the least is the same for the opposite direction, negated. The facet is read
+  in eight strips along the axis, each with its smallest gap and its largest cosine (`closeRegion.cutStrips`,
+  `gapStrip.along`). The gap is highest in the middle of a facet, where the facet's bound is the gap itself.
 - **Limit.** The result still does not hold such an opening as a face. Where the
   wider bound stays within the tolerance `Verify` reads the body as `Sound`,
   although a narrow opening within the held bounds may be missing. The body's
   four readings and the areas of its faces cover it.
-- **When.** It runs where the volume route does, on an unshifted pair. An
-  `Intersect` keeps no operand and keeps its mesh's area, with the unclear parts
-  in its bound.
+- **When.** It runs where the volume route does, on an unshifted pair.
+- **Common part.** The boundary of an `Intersect` is `P` plus `Q` and nothing
+  else, and the held result is the held `P` plus the held `Q`. So its true area
+  is the held result's area, within the unclear parts and the error of the faces
+  of `P` and `Q` (`heldmass.CommonArea`). No operand's stated or held area
+  enters.
 - **Publishing.** `heldmass.TighterArea` follows the volume's rule: the new area
   replaces the mesh's only under 63/64 of its bound, and two readings that no
   value satisfies are a refusal. Face areas keep their own bounds.

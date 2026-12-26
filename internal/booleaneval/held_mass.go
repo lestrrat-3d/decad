@@ -33,9 +33,9 @@ func (ev *Evaluation) TightenMass(ctx context.Context, body *topo.Body) error {
 func (ev *Evaluation) DropMass() { ev.mass, ev.area = nil, nil }
 
 // pairArea reads the area of a Cut or a Union from its operands' stated ones
-// (heldmass.BooleanArea). ok is false for an Intersect, which keeps no operand,
-// and where no reading follows. unclear is the area of the close parts
-// (meshbool.CloseArea).
+// (heldmass.BooleanArea), and that of an Intersect from the held result
+// (heldmass.CommonArea). ok is false where no reading follows. unclear is the
+// area of the close parts (meshbool.CloseArea).
 func pairArea(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, ma, mb *topo.Mesh, bmA, bmB *meshbool.BoolMesh,
 	stitched *meshbool.StitchedMesh) (_ measurement.Measurement, unclear float64, ok bool, _ error) {
 	budget := proofbound.NewWorkBudget(ctx)
@@ -51,9 +51,11 @@ func pairArea(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, m
 		return meshbool.CloseArea(ctx, bmA, bmB, boundA, boundB)
 	}
 	round := proofbound.AbsSumUpper(stitched.RoundingAreaBound(), stitched.MoveArea)
-	area, unclear, ok, err := heldmass.BooleanArea(budget, op == meshbool.OpUnion, areaOperand(a, ma, bmA, boxA), areaOperand(b, mb, bmB, boxB),
-		heldmass.Held{Verts: stitched.Verts, Tris: stitched.Tris}, round, near)
-	return area, unclear, ok && op != meshbool.OpIntersect, err
+	held := heldmass.Held{Verts: stitched.Verts, Tris: stitched.Tris}
+	if op == meshbool.OpIntersect {
+		return heldmass.CommonArea(budget, areaOperand(a, ma, bmA, boxA), areaOperand(b, mb, bmB, boxB), held, round, near)
+	}
+	return heldmass.BooleanArea(budget, op == meshbool.OpUnion, areaOperand(a, ma, bmA, boxA), areaOperand(b, mb, bmB, boxB), held, round, near)
 }
 
 // closeParts bounds the area of the facets of bmA and bmB whose side of the other true body the held meshes do not

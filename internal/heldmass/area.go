@@ -51,12 +51,27 @@ type CloseArea func(boundA, boundB []float64) (float64, error)
 // round bounds the area the result's rounding dropped or changed. ok is false
 // when no finite reading follows. unclear is what near found.
 func BooleanArea(budget *proofbound.WorkBudget, union bool, a, b AreaOperand, result Held, round float64, near CloseArea) (_ measurement.Measurement, unclear float64, ok bool, _ error) {
+	return booleanArea(budget, union, false, a, b, result, round, near)
+}
+
+// CommonArea reads the area of the true common part of a and b from the held
+// result alone. Its boundary is P and Q of BooleanArea and nothing else, so the
+// true area is the held one changed by what parts the true P and Q from the
+// held ones. No operand's stated area or held area enters.
+func CommonArea(budget *proofbound.WorkBudget, a, b AreaOperand, result Held, round float64, near CloseArea) (_ measurement.Measurement, unclear float64, ok bool, _ error) {
+	return booleanArea(budget, false, true, a, b, result, round, near)
+}
+
+func booleanArea(budget *proofbound.WorkBudget, union, common bool, a, b AreaOperand, result Held, round float64, near CloseArea) (_ measurement.Measurement, unclear float64, ok bool, _ error) {
 	if err := budget.SpendWork(uint64(len(result.Tris))); err != nil {
 		return measurement.Measurement{}, 0, false, err
 	}
 	total, slop := meshArea(result)
 	value := a.Stated.Value.Base() + total
 	terms := []float64{a.Stated.Bound.Base(), slop, round}
+	if common {
+		value, terms = total, []float64{slop, round}
+	}
 	// A point near reads lies within both facets' bounds of the other operand,
 	// and its own true point within its facet's.
 	reach := proofbound.ProductUpper(2, proofbound.AbsSumUpper(largest(a.Bound), largest(b.Bound)))
@@ -74,7 +89,7 @@ func BooleanArea(budget *proofbound.WorkBudget, union bool, a, b AreaOperand, re
 		bounds[i] = p.bounds
 		swept = proofbound.AbsSumUpper(swept, p.edges)
 		terms = append(terms, p.slack)
-		if i == 0 || union {
+		if !common && (i == 0 || union) {
 			held, heldSlop := meshArea(op.Held)
 			value -= held
 			terms = append(terms, heldSlop)
@@ -90,6 +105,9 @@ func BooleanArea(budget *proofbound.WorkBudget, union bool, a, b AreaOperand, re
 	}
 	// value is four float terms summed; charge that sum at their scale.
 	scale := proofbound.AbsSumUpper(value, proofbound.ProductUpper(4, total), a.Stated.Value.Base())
+	if common {
+		scale = proofbound.AbsSumUpper(value, proofbound.ProductUpper(4, total))
+	}
 	terms = append(terms, unclear, proofbound.ProductUpper(2, swept), proofbound.SumSlop(4, scale))
 	bound := proofbound.AbsSumUpper(terms...)
 	if proofbound.IsNonFinite(value) || proofbound.IsNonFinite(bound) || !(value-bound > 0) {

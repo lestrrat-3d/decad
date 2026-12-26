@@ -1,0 +1,106 @@
+package massdispatch
+
+import (
+	"math"
+
+	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/capblend"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/units"
+)
+
+// facesOf reads a BRep's own faces and its blended rims, each a whole circle (agent-docs/multibody-dynamics-design.md
+// §8.9). A record with any other band, or with faces that Faces does not hold, is not read.
+func facesOf(p breprecord.Payload) (massmoment.FacesRecord, bool) {
+	refuse := massmoment.FacesRecord{}
+	if len(p.Faces) == 0 || len(p.Junctions) != 0 || p.BossShell != nil || p.PocketShell != nil || p.InsetRim || p.BoxBevel != nil {
+		return refuse, false
+	}
+	embeds, err := breprecord.Embeds(p.Faces)
+	if err != nil {
+		return refuse, false
+	}
+	out := massmoment.FacesRecord{Frame: p.Faces[0].Frame, Transform: p.Xform}
+	delta := 0.0
+	for i, f := range p.Faces {
+		delta = math.Max(delta, proofbound.AbsSumUpper(f.Delta, f.Z0Delta, f.Z1Delta))
+		out.Faces = append(out.Faces, massmoment.FaceRecord{Embed: embeds[i], Region: f.Region, Wall: f.Wall,
+			Outward: f.Outward, Z0: f.Z0, Z1: f.Z1, Delta: f.Delta, Z0Delta: f.Z0Delta, Z1Delta: f.Z1Delta})
+	}
+	for _, b := range p.LoopBands {
+		face := p.Faces[b.Face]
+		capLoop := face.Region.Outer
+		if b.Loop > 0 {
+			capLoop = face.Region.Holes[b.Loop-1]
+		}
+		center, side, ok := wholeCircle(b.Orig)
+		capCenter, capRadius, capOK := wholeCircle(capLoop)
+		if !ok || !capOK || capCenter != center || b.Selected != nil || b.Motion.Shift != 0 || b.Motion.Volume != 0 {
+			return refuse, false
+		}
+		sideZ, sideDelta := b.SideLevel(face)
+		out.Rims = append(out.Rims, massmoment.RimRecord{
+			Embed: embeds[b.Face], Center: center, SideRadius: side, CapRadius: capRadius, SideZ: sideZ, CapZ: face.Z0,
+			Round: b.Kind == breprecord.BandFillet,
+			// The body holds the piece where its rim narrows away from the walls it stands on: at the outer rim of a
+			// descending wall and at the foot of a boss, which is a hole of the face around it.
+			Void:  (b.Loop == 0) != (b.Sigma < 0),
+			Delta: proofbound.AbsSumUpper(delta, sideDelta, b.Setback.DcDelta, proofbound.UlpOf(capRadius)),
+		})
+	}
+	return out, true
+}
+
+// blendedPrismOf reads a chamfered prism whose chamfered rims are whole circles.
+func blendedPrismOf(p capblend.Payload) (massmoment.BlendedPrism, bool) {
+	refuse := massmoment.BlendedPrism{}
+	if p.Draft || p.Fillet || p.LoftSource != nil || len(p.DraftKept) != 0 {
+		return refuse, false
+	}
+	out := massmoment.BlendedPrism{Prism: massmoment.PrismRecord{Profile: p.Profile, Frame: p.Frame, Transform: p.Xform,
+		Z0: p.Z0, Z1: p.Z1, Z0Delta: p.Z0Delta, Z1Delta: p.Z1Delta}}
+	for li, loop := range p.Loops() {
+		for _, start := range [2]bool{true, false} {
+			setback, level, levelDelta, into := p.End, p.Z1, p.Z1Delta, -1.0
+			chamfered := p.EndLoops[li]
+			if start {
+				setback, level, levelDelta, into = p.Start, p.Z0, p.Z0Delta, 1.0
+				chamfered = p.StartLoops[li]
+			}
+			if !chamfered {
+				continue
+			}
+			center, side, ok := wholeCircle(loop)
+			if !ok {
+				return refuse, false
+			}
+			capRadius := side - setback.Dc
+			if li > 0 {
+				capRadius = side + setback.Dc
+			}
+			sideZ := level + into*setback.Ds
+			out.Rims = append(out.Rims, massmoment.RimRecord{
+				Embed: massmoment.OwnAxes(), Center: center, SideRadius: side, CapRadius: capRadius, SideZ: sideZ, CapZ: level,
+				Void: li > 0,
+				Delta: proofbound.AbsSumUpper(levelDelta, setback.DcDelta, setback.DsDelta,
+					proofbound.UlpOf(capRadius), proofbound.UlpOf(sideZ)),
+			})
+		}
+	}
+	return out, len(out.Rims) != 0
+}
+
+// wholeCircle reads a loop that one whole circle draws.
+func wholeCircle(loop sectionrecord.LoopRecord) (center sectionrecord.Point2, radius float64, ok bool) {
+	if len(loop.Segments) != 1 {
+		return center, 0, false
+	}
+	circle, ok := loop.Segments[0].(sectionrecord.CircleSeg)
+	if !ok || math.Abs(circle.TEnd-circle.TStart) != 1 {
+		return center, 0, false
+	}
+	radius, err := circle.Radius.In(units.Millimeter)
+	return circle.Center, radius, err == nil && radius > 0
+}

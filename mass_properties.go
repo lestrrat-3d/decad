@@ -72,6 +72,15 @@ func (b *Body) MassProperties(ctx context.Context, density units.Value) (MassPro
 		return MassProperties{}, fmt.Errorf("%w: nil body", ErrDegenerate)
 	}
 	if b.cut != nil && b.cut.exact {
+		if b.builtCut() == nil {
+			// The mesh that answers waits for Verify, so the refusal before it needs no mesh.
+			if err := massmoment.CheckDensity(density); err != nil {
+				return MassProperties{}, err
+			}
+			if err := topo.RequireHeldChecksPassed(ctx, ownNode(b)); err != nil {
+				return MassProperties{}, err
+			}
+		}
 		o, err := b.operandIn(ctx)
 		if err != nil {
 			return MassProperties{}, err

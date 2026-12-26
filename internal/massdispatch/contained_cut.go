@@ -77,7 +77,7 @@ func optionalMomentError(ctx context.Context, err error) (*prooflineage.Containe
 }
 
 func admittedCutPrism(body *topo.Body, target bool) (prismrecord.Payload, bool) {
-	if body == nil || !body.Solid || body.Kind != topo.BodySolid {
+	if body == nil || !body.Solid || body.Kind != topo.BodySolid || !recordGuard.admits(body.Payload) {
 		return prismrecord.Payload{}, false
 	}
 	pp, ok := body.Payload.(prismrecord.Payload)
@@ -114,50 +114,52 @@ func snapshotOf(anchor r3.Vec, moments massmoment.Moments) prooflineage.MomentSn
 	}
 }
 
+// containedCutMassProperties reads a mesh Boolean from its held triangles, or from its operands' retained moments where they
+// bound it more tightly. The kept intervals it returns are stored by its caller, so no failed or canceled call keeps any.
 func containedCutMassProperties(ctx context.Context, mesher verifiedmesh.Mesher, body *topo.Body,
-	payload facetedrecord.Payload, density units.Value) (massmoment.MassReadings, error) {
-	ordinary, err := facetedMassProperties(ctx, mesher, body, payload, density)
+	payload facetedrecord.Payload, density units.Value) (massmoment.MassReadings, *held, error) {
+	ordinary, fresh, err := facetedMassProperties(ctx, mesher, body, payload, density)
 	if err != nil {
-		return massmoment.MassReadings{}, err
+		return massmoment.MassReadings{}, nil, err
 	}
 	if err := ctx.Err(); err != nil {
-		return massmoment.MassReadings{}, err
+		return massmoment.MassReadings{}, nil, err
 	}
 	moments, present, err := sourceMomentSnapshot(ctx, body, payload)
 	if err != nil {
-		return massmoment.MassReadings{}, err
+		return massmoment.MassReadings{}, nil, err
 	}
 	if !present {
 		if err := ctx.Err(); err != nil {
-			return massmoment.MassReadings{}, err
+			return massmoment.MassReadings{}, nil, err
 		}
-		return ordinary, nil
+		return ordinary, fresh, nil
 	}
 	derived, err := publishContainedCutMoments(ctx, moments, density)
 	if err != nil {
 		if ctx.Err() != nil {
-			return massmoment.MassReadings{}, ctx.Err()
+			return massmoment.MassReadings{}, nil, ctx.Err()
 		}
 		if errors.Is(err, decaderr.ErrUnsupported) || errors.Is(err, decaderr.ErrNotFinite) {
-			return ordinary, nil
+			return ordinary, fresh, nil
 		}
-		return massmoment.MassReadings{}, booleanEvidenceError(err)
+		return massmoment.MassReadings{}, nil, booleanEvidenceError(err)
 	}
 	if !massCandidatesOverlap(ordinary, derived) ||
 		!centroidBallsOverlap(ordinary.Center, derived.Center) ||
 		!centroidBallsOverlap(derived.Center, body.Centroid) {
-		return massmoment.MassReadings{}, booleanEvidenceError(errors.New("source and audited mass-property bounds are disjoint"))
+		return massmoment.MassReadings{}, nil, booleanEvidenceError(errors.New("source and audited mass-property bounds are disjoint"))
 	}
 	if sourceMassPropertiesStrictlyBetter(ordinary, derived) {
 		if err := ctx.Err(); err != nil {
-			return massmoment.MassReadings{}, err
+			return massmoment.MassReadings{}, nil, err
 		}
-		return derived, nil
+		return derived, fresh, nil
 	}
 	if err := ctx.Err(); err != nil {
-		return massmoment.MassReadings{}, err
+		return massmoment.MassReadings{}, nil, err
 	}
-	return ordinary, nil
+	return ordinary, fresh, nil
 }
 
 // publishContainedCutMoments publishes retained source V/P/Q for an original

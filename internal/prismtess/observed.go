@@ -105,7 +105,7 @@ func NewObservation(ctx context.Context, p prismrecord.Payload, mirror bool, tol
 // BuildObserved uses the normal native builder. The observer is not a
 // tessellation option and cannot be requested through dispatch.
 func BuildObserved(ctx context.Context, b *topo.Body, p prismrecord.Payload, role func(int, int) string, chord float64, o *Observation) (*topo.Mesh, error) {
-	m, e := build(ctx, b, p, role, chord, true, nil, 0, nil, o)
+	m, e := build(ctx, b, p, role, chord, nil, true, nil, 0, nil, o)
 	if o != nil {
 		o.node = m
 	}

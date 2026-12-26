@@ -1063,7 +1063,7 @@ deltas.
 A solid loft's mesh is the exact restatement of its held triangles
 (`agent-docs/tessellation-design.md` §2's `loftPayload` row), so its mass takes §8.5's path and settles at
 the ladder's first step: `internal/massdispatch/dispatch.go` passes the held triangles to
-`massmoment.HeldMeshMassProperties` (`internal/massmoment/mesh.go`), which integrates them through the
+`massmoment.HeldMeshIntervals` (`internal/massmoment/mesh.go`), which integrates them through the
 `tetraMoments` sums (the `/120` form) and widens by the mesh proof's `volSymDiff` as dynamic-mass §2.2 states. `loftmesh.MassAccumulator` is not
 reused: its Volume and Centroid apply the exact twist corrections of chorded cells, which have no
 second-moment counterpart, while the restated triangles are uncorrected and their four-leg
@@ -1100,6 +1100,17 @@ every body whose density it is given, whichever path reads its mass, and `World.
 `StepTravelUnbounded` while any body of the world carries such a check, before it reads one. A scene verifies its
 bodies first.
 
+**A body keeps its last answer** (`internal/massdispatch/held.go`, `topo.Body.MassReading`). A body that its own
+record answers for keeps the readings and the density they were asked with, in number and unit; the same density
+answers from them. A revolve and a body of whole parts or faces (§8.9, §8.10) also keep their inertia at density one,
+and another density only scales it; other records integrate anew. A body that its mesh answers for, on this path or
+§8.4's, keeps the moment intervals before density is applied. A later call applies its density to them and rounds
+anew, so its bits are those of a first call. It still refuses while a held check is unrun or has failed. The ladder
+keeps the intervals of the step that answered only where every coarser step fails for every density. A failed or
+canceled call keeps nothing, and a placed copy starts with nothing. `Document.Verify` does not replace the audits of
+the first call: on a Boolean's mesh its check covers only the facets that rounding moved, and rests the others on
+sound operand meshes.
+
 ### 8.6 General revolve, full or partial, any admitted section
 
 Analytic, in `internal/massmoment/revolve_properties.go`. `internal/momentregion` at order `freeform.MomentThirdOrder`
@@ -1117,8 +1128,12 @@ area and vertices denote through (`agent-docs/evaluator-design.md` §6), which i
 `massmoment.AffineInertia` takes that map's exact image, not the nearest rigid rotation: the mass is
 `ρ·|det L|·V`, the centroidal second moment `|det L|·L·S·Lᵀ`, and the inertia `ρ·(trace(S′)·1 − S′)` of
 that moment `S′`, so no defect widening enters. Positivity is proved by the leading principal minors of
-the published tensor. The path refuses an inexact axis, a nonzero axis-snap or admitted-band allowance, an
-undenoted sweep end and a section displacement, none of which it charges.
+the published tensor. A section displacement widens every moment (`widenRevolveSection`): the recorded and the denoted
+section differ by an area of at most `revolveaxis.ChargeOf`'s `Band`, all of it within `reach` of the axis anchor along
+both axis coordinates, so a moment of degree `n` changes by at most `Δφ·Band·reach^(n+1)`. An axis snap
+(`revolveaxis.SnapAllow`) adds `Δφ·First·reach^n`, since `First` bounds `∫ρ dA` over what it moves. A
+section that may reach `a` across the axis over an axial extent `h` adds `Δφ·a²·h·reach^n`. The path refuses an inexact axis, an undenoted sweep end and a displaced free-form section, none of
+which it charges.
 
 ### 8.7 Sweep
 
@@ -1144,6 +1159,46 @@ is charged as that region's `sectionDelta`, on the cavity for an inward cup and 
 outward one. The difference reaches world axes as its exact image under 8.1's `M` and positivity is proved
 as in 8.6. A
 cup either prism refuses leaves the cup to 8.5.
+
+### 8.9 A body made of whole prisms and Revolves
+
+Analytic, in `internal/massmoment/composite.go`; `compositeOf` in `internal/massdispatch/composite.go` reads the record. A
+Revolve with a bore is the Revolve less the tool's prism. A prism with turned holes and bosses
+(`agent-docs/coplanar-contact-design.md` §29.6) is the prism plus the bosses' parts less the holes' parts. A turned part with
+straight holes (§29.8 there) is the turned part less its posts. A BRep whose walls all run along one direction, whose flat
+ends share one frame and which has no edge bands (general booleans, `agent-docs/prism-boolean-design.md` Part G) is the
+sum over its ends of the column between a common level and the end, positive for an end that looks along the direction and
+negative for one that looks back. A stacked prism (`agent-docs/prism-boolean-design.md` Part S)
+is one prism per region of each slab, each charged with the stack's section displacement and its own slab's level
+displacements. The records' admissions prove that the parts only touch and
+that the holes lie apart in the solid, so the moments add and subtract. Each part's `V, P, Q` (8.1, 8.2, 8.6) reaches world
+axes about the body's published centre as the exact image of its own frame and placement, and its lifted origin's rounding
+widens them (`massmoment.WidenTranslation`). An interval that is not a single point is first rounded outward to 192
+leading bits, which keeps the sums' fractions short. Positivity is proved as in 8.6. A body with a part that its path refuses is
+left to 8.5.
+
+`recordFields` in `internal/massdispatch/record_fields.go` names every field of the records that 8.6, 8.9 and 8.10 read. A
+record with a field set that is not named there is left to 8.5, so a part added to a record later is never skipped
+silently. Read a new field first, then name it.
+
+### 8.10 A body read over its faces
+
+Analytic, in `internal/massmoment/faces.go`; `facesOf` in `internal/massdispatch/faces.go` reads a BRep that 8.9 does
+not take. `facesMoments` sums the divergence theorem's flux of one field per moment over the closed boundary, in the
+axes the faces share (`brepgeom.Embed`): the volume and first moments of `brepgeom.IntegrateFaces`, `∮(x_k³/3)·n_k` for
+a squared coordinate and `∮(x_a²·x_b/2)·n_a`, `a < b`, for a mixed one. A flat face needs its region's area and first
+moments, and a wall its segment's terms of the boundary forms that 8.1 sums. A wall whose second in-plane axis is `a`
+reads `−½∮u·v² du`, which is `½∮u²·v dv` less a quarter of the change of `u²·v²` between the wall's ends; the ends are
+enclosed (`circularbounds.EndpointInterval`), and a whole circle has no change. The displaced volume is the sum
+`IntegrateFaces` charges, and a moment of degree `n` changes by at most that times `reach^n`. A free-form wall refuses.
+
+A blended rim that is one whole circle is a turned piece (`massmoment.RimRecord`, `internal/massmoment/rim.go`): the
+solid between the disc at the cap level, the disc at the side level and the cone or quarter torus between them,
+integrated as a full turn (8.6) with the setback's, the level's and the radius's rounding as its section displacement.
+The body's own faces and the piece's two discs close the rest of the body, and the piece is added, or taken off where
+the blend widens a void: at a hole's mouth and at a pocket's floor. A chamfered prism (`capblend.Payload`) whose
+chamfered loops are whole circles is the prism with the straight piece between each rim's two levels exchanged for the
+turned one. A band of any other shape, a band with a loop motion, junctions and shell bands are left to 8.5.
 
 A dynamic body whose payload matches no item returns `ErrUnsupported` from `Body.MassProperties`, and
 `NewWorld` rejects it with that error; a Fixed or Kinematic body never needs mass.
@@ -4671,9 +4726,8 @@ moments in the exact axis frame and multiplies them by the sweep's own
 denoted angular factors. It forms `S` from one common `V`, `P`, `Q` enclosure
 and proves the interval tensor positive definite by its leading principal
 minors. It refuses a payload whose readings carry a term it does not charge:
-an axis with a nonzero anchor or direction bound, a nonzero axis-snap or
-admitted-band allowance, a sweep end without a denotation, or a section
-displacement. The local tensor reaches world axes through the exact rational
+an axis with a nonzero anchor or direction bound, a sweep end without a
+denotation, or a displaced free-form section. The local tensor reaches world axes through the exact rational
 product of the placement basis and the local axis, radial, and sweep
 directions, widened by its orthonormality defect as the rotated prism is.
 
