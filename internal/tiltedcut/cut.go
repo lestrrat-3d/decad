@@ -5,7 +5,6 @@ import (
 	"math"
 	"math/big"
 
-	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -55,8 +54,6 @@ func dot(a, b ratVec) *big.Rat {
 	}
 	return out
 }
-
-func rat(v r3.Vec) (ratVec, bool) { return massmoment.ExactVec(v) }
 
 // straight reports a prism whose record is its whole denotation. A held cavity that stands for an inset is not, even at
 // zero SectionDelta.
