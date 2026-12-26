@@ -96,6 +96,9 @@ type Payload struct {
 	// own partial segments: no rebuilt input walk, re-expression or crossing displaced any other recorded point.
 	// TrimEndCharge reads the trim charges only under it. A path replacing Profile or SectionDelta must clear it.
 	SectionCutsOnly bool
+	// Carriers states the error of each meridian segment's line or circle and of each corner (CarrierRecord). Nil on a
+	// displaced meridian means that only SectionDelta is known, and no operation may rewrite it.
+	Carriers *prismrecord.CarrierRecord
 	// RadialProof belongs to this exact profile and resolved axis. A path
 	// replacing either must clear it; placement alone preserves both.
 	RadialProof bool
@@ -131,7 +134,8 @@ type Payload struct {
 // RequireExactSection is the reject-only guard an operation that
 // rewrites the recorded meridian takes — a junction blend, a shell: each
 // offsets or cuts the RECORDED meridian, and a meridian displaced from the one
-// it denotes has no proven rewrite. The field is either zero or it is not, so
+// it denotes has no proven rewrite unless Payload.Carriers states where its
+// error lies, which the caller reads first. The field is either zero or it is not, so
 // the guard needs no tolerance and can only refuse.
 func RequireExactSection(rp Payload, what string) error {
 	if rp.SectionDelta == 0 {

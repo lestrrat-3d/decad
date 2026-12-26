@@ -4161,9 +4161,12 @@ those corners, under the rules of §4.2's union of aligned boxes: the corner lie
 exactly on the cut line, inside the kept piece, and no entity of the scene can
 cut beside it within Sketch's joining distance. Pieces of one line that run
 straight on become one wall with the origins of all of them. Any other result cut through a
-source line or arc carries the cut parameter's displacement through
-`revolvePayload.SectionDelta`, and a blend or shell of it refuses
-(`revolveplan.RequireExactSection`). A kept
+source line or arc also carries the cut parameter's displacement through
+`revolvePayload.SectionDelta`. A blend or shell of a displaced result needs its
+`revolveplan.Payload.Carriers` (Part K §5.2, "Common-axis Boolean"), and refuses
+without one (`revolveplan.RequireExactSection`;
+`apitest/revolve_groove_blend_test.go`,
+`TestRevolveGrooveRoundedCornersTakeBlends`). A kept
 wall retains its source face's origins; a coincident wall retains both source
 faces' origins. Every shared span must lie on exactly the same recorded
 carrier (`prismcells.CoincidentReading.ExactCarriers`). Sketch's identity band
@@ -7204,6 +7207,12 @@ closing path between them (a chord, or the supporting lines' corner, which is
 `O` itself) stays within the larger `δ_cut` of `O` (CR3). The proof applies no
 V1: with no displacement nothing moves, and it rests on `sketch`'s certified cut
 parameters (`TExact`, which `sketchrecord.RecordEdge` requires) and topology.
+
+**Common-axis Boolean.** `revolveplan.ReduceCommonAxis` makes the same record for its result's meridian
+(`exactOperandCarriers`, `revolveplan.Payload.Carriers`) where cut rounding is the meridian's whole error. A line both
+operands share, such as the axis, counts as one exact carrier: the reduction admits a shared line or circle only where
+both operands hold it exactly (`CoincidentReading.ExactCarriers`). `SectionDelta` of the record covers all its entries and
+may exceed the payload's own.
 
 #### 5.3 Extended one-scene `Union`
 

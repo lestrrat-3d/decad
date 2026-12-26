@@ -1485,6 +1485,16 @@ the meridian, and each carries the `side(i,j)` roles of the recorded segments
 it sweeps. §6's role reading picks which plane-local walk takes `d`, and
 `computeChamfer` sets each walk back by its own distance.
 
+**Displaced meridian.** A cut ball or another common-axis Boolean may have
+corners that binary64 cannot hold, so its meridian has a `SectionDelta`. The
+rewrite then needs `Payload.Carriers`, the error of each segment's line or circle
+and of each corner (`agent-docs/prism-boolean-design.md` Part K §5.2), and one
+size for all corners, held exactly in millimetres (`BlendOp.Even`). `blendCarrierSection` rewrites the
+meridian as it rewrites a displaced prism's section (Part K §7), and the result
+carries the rewritten record, its `SectionDelta` and `SectionWhole`. A receiver
+without a valid record, an asymmetric chamfer and a size with a conversion error
+keep the refusal of `revolveplan.RequireExactSection`.
+
 #### 7.2 One quarter-turn angular-cap radial-rim blend
 
 `internal/brepmodify/rim_revolve.go` admits an unplaced solid Revolve of one exact
@@ -2985,7 +2995,37 @@ right-angle or exact-level shell — every enclosure a single point equal to the
 float the build holds — keeps a zero `sectionDelta`, `sectionWhole` false, and
 reads bit for bit as an undisplaced revolve. A shell whose wall carries a
 displacement refuses a second shell and a junction blend, since each rewrites
-the recorded meridian.
+the recorded meridian, and no record states the errors of its offset lines and circles.
+
+A receiver whose meridian is displaced only at its corners, such as a cut ball,
+is admitted (`exactCurveCarriers`): its carrier record must be valid with a zero
+error on every segment. `widenCorners` adds each corner's error to the end
+bounds of the two walks that meet there, and the offset's own enclosures then
+hold from the exact meridian. The kept side of the wall is the receiver's
+recorded outline, so the wall's displacement is the larger of the offset's and
+the receiver's. A walk over several segments with an error between two of them
+is refused, because the exact meridian has a corner inside it.
+
+The audit reads the recorded wall only, so such a wall must also pass
+`wallHolds`: a corner moved along its own line could otherwise bring that line
+onto a third one. With `F` the wall's contact floor and `d` its displacement,
+`4·d` is below `F`, two segments that share no corner are proven more than `F`
+apart after both may have moved by `d` (`prismcells.CertifiedContactLoops`),
+no segment is as short as `F`, and each loop's area keeps its sign over `d`.
+Two walls that share a corner meet nowhere else: a second meeting would lie near
+the far end of one of them, which belongs to a segment that shares no corner
+with the other. A segment that does not end on the axis is proven more than `F`
+away from it by the same reading. An end counts as on the axis only where the
+construction puts it there: at an end of the receiver's own axis walk, or at the
+far end of the axis segment the wall draws from one. A corner of the offset that
+merely lands on the axis does not count, since another thickness within the
+conversion bound may carry it across. The recorded point must also lie exactly on
+the axis line (`exactlyOn`); the snap tolerance admits none. An axis whose own
+line has an error, such as one along no coordinate direction of the sketch, is
+refused, because the error of its direction grows along the axis. A segment with one such end has its other end more than `F`
+away, and an arc's circle must also reach more than `F` over the axis, so that it
+crosses the axis there and stays on its side. A wall that fails keeps the
+refusal of `revolveplan.RequireExactSection`.
 
 A full turn sweeps that same wall region a whole turn, and evaluator §6's shell
 rule splits the result into an outer shell and one void shell. Off the axis the
@@ -2998,7 +3038,7 @@ and the void shell outward. Only S10's section limit bounds the thickness, as
 for a partial turn, since a full turn keeps no angular floor.
 
 Stage 4's revolve gates run in this order: the receiver's section-displacement
-guard (`revolveplan.RequireExactSection`), a holed meridian (SX8), a kept angular
+guard (`exactCurveCarriers`), a holed meridian (SX8), a kept angular
 cap (SX8), more than one on-axis walk (SX8), then a removed side run that is
 not one proper connected run of whole walks or that leaves two kept chains
 (SX8, §9.3.2). `ShellClosed` on a partial turn or on a holed meridian is SX8 before the shell is routed here.

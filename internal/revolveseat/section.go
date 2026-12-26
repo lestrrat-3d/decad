@@ -340,7 +340,7 @@ func (m meridian) standIn(ctx context.Context, rp revolveplan.Payload, z0, z1, r
 		return revolveplan.Payload{}, false, nil
 	}
 	out.Ax, out.RadialProof, out.AxisVec = ax, ax.RadialProof, rp.AxisVec
-	out.SourceSideOrigins, out.SectionCutsOnly = nil, false
+	out.SourceSideOrigins, out.SectionCutsOnly, out.Carriers = nil, false, nil
 	return out, true, nil
 }
 
