@@ -54,6 +54,9 @@ type Payload struct {
 	proven []Cut
 	// host is the solid that has Shaft as one of its walls, and nil where Shaft is the whole shaft.
 	host *host
+	// tube is set where the shaft is a pipe, and inner then holds what proven's cuts take from its hollow.
+	tube  *tube
+	inner []Cut
 }
 
 // RecordsBoolean marks the record, and Bars with it, as the exact result of a
@@ -72,7 +75,12 @@ func Of(target, tool *topo.Body) (Payload, bool) {
 	switch held := target.Payload.(type) {
 	case Payload:
 		p = held.with(next)
+	case Drilled:
+		p = held.with(next)
 	case prismrecord.Payload:
+		if len(held.Profile.Holes) != 0 {
+			return tubeOf(held, originsOf(target), next)
+		}
 		p = Payload{Shaft: held, Origins: originsOf(target)}.with(next)
 	case revolveplan.Payload:
 		return hostOf(target, held, next)
@@ -206,6 +214,9 @@ func (p Payload) cuts() (axes, iv, []Cut, error) {
 	if !ok {
 		return axes{}, iv{}, nil, errMiss
 	}
+	if p.tube != nil {
+		s.hollow = wide(p.tube.radius, 4*s.defect)
+	}
 	distinct := Clear
 	if p.joined {
 		distinct = ClearOutside
@@ -240,7 +251,17 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	if err != nil {
 		return nil, err
 	}
-	body, wall, err := p.rebuild(ctx, env)
+	hollows, err := p.hollows(cuts)
+	if err != nil {
+		return nil, err
+	}
+	var body *topo.Body
+	var wall, hole *topo.Face
+	if p.tube != nil {
+		body, wall, hole, err = p.rebuildTube(ctx, env)
+	} else {
+		body, wall, err = p.rebuild(ctx, env)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -262,73 +283,167 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 		pad := body.Centroid.Bound.Base()
 		moment[k] = centre[k].Add(iv{Lo: -pad, Hi: pad}).Mul(volume)
 	}
+	var holeArea iv
+	var holeSurface surfacegeom.Cylinder
+	if hole != nil {
+		if holeSurface, ok = hole.Surface.(surfacegeom.Cylinder); !ok {
+			return nil, errMiss
+		}
+		holeArea = iv{Lo: intervaljet.Down(hole.Area - hole.AreaBound), Hi: intervaljet.Up(hole.Area + hole.AreaBound)}
+	}
 	for i, cut := range cuts {
+		// cut is a copy: a one-wall bore halves its areas below.
 		tool := p.Tools[i]
-		inside := cut.boreWall()
-		if cut.blind() {
-			gone, _, first := cut.taken(radius)
-			for k := range moment {
-				moment[k] = moment[k].Sub(first[k])
+		if hole == nil {
+			inside := cut.boreWall()
+			if cut.blind() {
+				gone, _, first := cut.taken(radius)
+				for k := range moment {
+					moment[k] = moment[k].Sub(first[k])
+				}
+				volume = volume.Sub(gone)
+			} else {
+				lever, ok := cut.Moment.Div(cut.Volume)
+				if !ok {
+					return nil, errMiss
+				}
+				for k := range moment {
+					moment[k] = moment[k].Sub(cut.Foot[k].Add(lever.Mul(cut.Normal[k])).Mul(cut.Volume))
+				}
+				volume = volume.Sub(cut.Volume)
 			}
-			volume = volume.Sub(gone)
-		} else {
-			lever, ok := cut.Moment.Div(cut.Volume)
-			if !ok {
-				return nil, errMiss
-			}
-			for k := range moment {
-				moment[k] = moment[k].Sub(cut.Foot[k].Add(lever.Mul(cut.Normal[k])).Mul(cut.Volume))
-			}
-			volume = volume.Sub(cut.Volume)
-		}
-		area = area.Sub(cut.shaftWall()).Add(inside)
-		wallArea = wallArea.Sub(cut.shaftWall())
+			area = area.Sub(cut.shaftWall()).Add(inside)
+			wallArea = wallArea.Sub(cut.shaftWall())
 
-		boreArea, boreAreaBound := state(inside)
-		face := topobuild.NewFace(env.Alloc, topo.Face{
-			Area: boreArea, AreaBound: boreAreaBound,
-			Surface: tool.Surface, NormalRecord: tool.Normal,
-			// The material is outside a hole's wall.
-			Reversed: true,
-			Origins:  tool.Origins,
-			Body:     body,
-		})
-		shell.Faces = append(shell.Faces, face)
-		if cut.blind() {
-			floor, err := floorOf(ctx, env, tool, cut, face)
-			if err != nil {
-				return nil, err
+			boreArea, boreAreaBound := state(inside)
+			face := topobuild.NewFace(env.Alloc, topo.Face{
+				Area: boreArea, AreaBound: boreAreaBound,
+				Surface: tool.Surface, NormalRecord: tool.Normal,
+				// The material is outside a hole's wall.
+				Reversed: true,
+				Origins:  tool.Origins,
+				Body:     body,
+			})
+			shell.Faces = append(shell.Faces, face)
+			if cut.blind() {
+				floor, err := floorOf(ctx, env, tool, cut, face)
+				if err != nil {
+					return nil, err
+				}
+				// The body lies on the other side of the floor and of its rim than the tool does.
+				rim := floor.Loops[0].CoEdges[0].Edge
+				rim.Convex = !rim.Convex
+				for _, f := range [2]*topo.Face{face, floor} {
+					use := &f.Loops[0].CoEdges[0]
+					use.Forward = !use.Forward
+				}
+				floor.Reversed = !floor.Reversed
+				area = area.Add(faceArea(floor))
+				shell.Faces = append(shell.Faces, floor)
 			}
-			// The body lies on the other side of the floor and of its rim than the tool does.
-			rim := floor.Loops[0].CoEdges[0].Edge
-			rim.Convex = !rim.Convex
-			for _, f := range [2]*topo.Face{face, floor} {
-				use := &f.Loops[0].CoEdges[0]
-				use.Forward = !use.Forward
+			for m, far := range [2]bool{false, true} {
+				if cut.Stops[m] {
+					continue
+				}
+				// A hole's mouth is concave by the walked boundary, as a hole's rim is.
+				edge, ok := mouthEdge(env.Alloc, shaft, scale, radius, cut, far, false, shaftSurface, tool.Surface, wall, face)
+				if !ok {
+					return nil, errMiss
+				}
+				wall.Loops = append(wall.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{CoEdges: []topo.CoEdge{{Edge: edge, Forward: !far}}}))
+				face.Loops = append(face.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{Outer: far && !cut.blind(), CoEdges: []topo.CoEdge{{Edge: edge, Forward: far}}}))
 			}
-			floor.Reversed = !floor.Reversed
-			area = area.Add(faceArea(floor))
-			shell.Faces = append(shell.Faces, floor)
+			continue
 		}
-		for m, far := range [2]bool{false, true} {
-			if cut.Stops[m] {
-				continue
-			}
-			// A hole's mouth is concave by the walked boundary, as a hole's rim is.
-			edge, ok := mouthEdge(env.Alloc, shaft, scale, radius, cut, far, false, shaftSurface, tool.Surface, wall, face)
+		// What the bore takes from the body: from a pipe, what it takes from the solid shaft less what lies in the hollow.
+		taken, moment1, boreArea := cut.Volume, cut.Moment, cut.BoreArea
+		inner := hollows[i]
+		taken, moment1, boreArea = taken.Sub(inner.Volume), moment1.Sub(inner.Moment), boreArea.Sub(inner.BoreArea)
+		// A bore that ends in the hollow takes one side of that, a half turn about Normal of the other. Along the bore
+		// the two halves no longer cancel: over the bore's cross-section the two roots' squares differ by R² − Ri².
+		sides := []bool{false, true}
+		if cut.Stops[0] || cut.Stops[1] {
+			far := cut.Stops[0]
+			sides = []bool{far}
+			half := intervaljet.Point(0.5)
+			taken, moment1, boreArea = taken.Mul(half), moment1.Mul(half), boreArea.Mul(half)
+			// Each wall of the pipe has one mouth, half of what the whole bore would take from it.
+			cut.ShaftArea, inner.ShaftArea = cut.ShaftArea.Mul(half), inner.ShaftArea.Mul(half)
+			along, ok := radius.Sq().Sub(wide(p.tube.radius, 4*defect).Sq()).Mul(pi).Mul(cut.Radius.Sq()).Mul(half).Div(cut.Sin.Sq())
 			if !ok {
 				return nil, errMiss
 			}
-			wall.Loops = append(wall.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{CoEdges: []topo.CoEdge{{Edge: edge, Forward: !far}}}))
-			face.Loops = append(face.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{Outer: far && !cut.blind(), CoEdges: []topo.CoEdge{{Edge: edge, Forward: far}}}))
+			if !far {
+				along = along.Neg()
+			}
+			for k := range moment {
+				moment[k] = moment[k].Sub(cut.Axis[k].Mul(along))
+			}
+		}
+		lever, ok := moment1.Div(taken)
+		if !ok {
+			return nil, errMiss
+		}
+		for k := range moment {
+			moment[k] = moment[k].Sub(cut.Foot[k].Add(lever.Mul(cut.Normal[k])).Mul(taken))
+		}
+		volume = volume.Sub(taken)
+		area = area.Sub(inner.ShaftArea).Sub(cut.ShaftArea).Add(boreArea)
+		holeArea = holeArea.Sub(inner.ShaftArea)
+		wallArea = wallArea.Sub(cut.ShaftArea)
+
+		newWall := func(area iv) *topo.Face {
+			held, bound := state(area)
+			face := topobuild.NewFace(env.Alloc, topo.Face{
+				Area: held, AreaBound: bound,
+				Surface: tool.Surface, NormalRecord: tool.Normal,
+				// The material is outside a hole's wall.
+				Reversed: true,
+				Origins:  tool.Origins,
+				Body:     body,
+			})
+			shell.Faces = append(shell.Faces, face)
+			return face
+		}
+		add := func(on, face *topo.Face, edge *topo.Edge, forward, outer bool) {
+			on.Loops = append(on.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{CoEdges: []topo.CoEdge{{Edge: edge, Forward: !forward}}}))
+			face.Loops = append(face.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{Outer: outer, CoEdges: []topo.CoEdge{{Edge: edge, Forward: forward}}}))
+		}
+		// A bored pipe's mouths are convex, as the mesh Boolean of the same cut states them.
+		mouth := func(far bool, radius iv, cut Cut, surface surfacegeom.Cylinder, on, face *topo.Face) (*topo.Edge, bool) {
+			return mouthEdge(env.Alloc, shaft, scale, radius, cut, far, true, surface, tool.Surface, on, face)
+		}
+		// The hollow parts the bore's wall in two, which a half turn about Normal maps onto each other.
+		each := boreArea
+		if len(sides) == 2 {
+			each = boreArea.Mul(intervaljet.Point(0.5))
+		}
+		for _, far := range sides {
+			face := newWall(each)
+			outer, ok := mouth(far, radius, cut, shaftSurface, wall, face)
+			if !ok {
+				return nil, errMiss
+			}
+			inner, ok := mouth(far, wide(p.tube.radius, 4*defect), hollows[i], holeSurface, hole, face)
+			if !ok {
+				return nil, errMiss
+			}
+			add(wall, face, outer, far, true)
+			add(hole, face, inner, !far, false)
 		}
 	}
 	if !publish(body, shaft, scale, volume, area, moment) {
 		return nil, errMiss
 	}
 	wall.Area, wall.AreaBound = state(wallArea)
-	p.proven = cuts
+	if hole != nil {
+		hole.Area, hole.AreaBound = state(holeArea)
+	}
+	p.proven, p.inner = cuts, hollows
 	body.Payload = p
+	if p.tube != nil {
+		body.Payload = Drilled{p}
+	}
 	return body, nil
 }
 

@@ -3,7 +3,7 @@
 `Cut(shaft, bore)` builds exact faces and no mesh where the shaft is one extruded circle, or the result of earlier such
 cuts, and the bore is one extruded circle whose wall passes the shaft's wall as two separate closed mouths, or as one
 where the hole is blind: the tool ends inside the shaft. `Intersect` of the shaft with such a blind tool is exact too. Every
-other pair takes the Boolean it always took. The cost of one cut does not depend on a tolerance or on the number of earlier
+other pair takes the Boolean it always took, but for the pipes of §7. The cost of one cut does not depend on a tolerance or on the number of earlier
 bores, except for one clearance proof against each of them.
 
 ## 1. Two shapes
@@ -120,13 +120,27 @@ mesh and every later operation returns it, and the body's held check (`topo.Held
 never reports `Sound`. `Body.MassProperties` is refused before `Verify` without building the second shape. The mesh of a
 later bore rests on the shaft and the tools (`cutShape.parts`), and not on the refused mesh.
 
-## 7. Next class
+## 7. Bores through both walls of a pipe
 
-A bore through one wall of a pipe crosses two coaxial walls and ends in the hollow. A point reflection about Foot maps both
-cylinders and the bore to themselves and swaps the two wall crossings, so one crossing removes half of the outer wall's
-volume less the inner wall's, and the areas halve the same way. Along the bore the removed piece spans the two roots at each
-cross-section point, so its first moment there is `(R² − Ri²)/2` times the bore's cross-section area over `sin a`, a closed
-form. `Measure` takes one radius at a time and serves both walls.
+A pipe is a shaft whose section is one whole circle with one whole circle about the same centre as its hole, and
+`boredshaft.Of` takes it where the bore of §3 also passes inside the hole's radius: `Measure` proves `|e| + r < Ri` for
+the inner radius `Ri`, as it proves `|e| + r < R` for the outer one. A bore that grazes the hollow, misses it or touches
+its wall is outside the class. §3's other conditions are those of the outer radius, so two bores must be clear of each
+other as in a solid shaft, whether or not they meet only in the hollow.
+
+- **Faces.** The pipe's two ends and two walls, and two walls for each bore, one on each side of the hollow. Each wall of a
+  bore has one mouth on the pipe's outer wall and one on its inner wall, and both carry the tool's origins.
+- **Values.** What a bore takes is what `Measure(R)` encloses less what `Measure(Ri)` encloses: the volume, the first moment
+  about Foot and the area of the bore's wall. The outer wall loses `Measure(R)`'s mouths and the inner wall `Measure(Ri)`'s.
+  A half turn about `n` through Foot maps both walls and the bore to themselves and swaps the two walls of the bore, so each
+  has half of their area.
+- **Mesh.** `crossmesh` states one wall only, so `Model` declines and the Boolean builds the second shape (§1).
+
+**One wall.** A tool whose one end lies in the hollow takes one side of the above. `seat.measure` admits it only where the
+whole flat end is proven inside the radius `Ri`, not its centre alone (`stopsInside`): with `E` the end's place along the
+axis from Foot, `(|e| + r)² + (|E·sin a| + r·|cos a|)² < Ri²`. The half turn about `n` halves the volume, the areas and the
+moment along `n`. Along the bore the halves no longer cancel: the first moment there is `±(R² − Ri²)·π·r² / (2·sin² a)`,
+positive for the side the axis leaves by. The bore has one wall and the pipe gains one face.
 
 ## 8. The mesh from the exact faces
 

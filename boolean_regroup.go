@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/pointquery"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/rimsplit"
@@ -695,6 +696,26 @@ func (h historyProducers) SameSetProducer(n *topo.Body) (*topo.Body, bool) {
 		return nil, false
 	}
 	return recordedSource(n, in.Body), true
+}
+
+// PlacementMove reports the source of n when one Transform, mirror or copy produced it. A mirrored join is recorded as a
+// mirror too, and pointquery tells it by its map.
+func (h historyProducers) PlacementMove(n *topo.Body) (pointquery.Move, bool) {
+	h.d.n.LiveMu.RLock()
+	defer h.d.n.LiveMu.RUnlock()
+	op := h.d.producers[bodyHandle(n)]
+	if op == nil || len(op.inputs) == 0 || len(op.outputs) != 1 || op.outputs[0] != bodyHandle(n) {
+		return pointquery.Move{}, false
+	}
+	move := pointquery.Move{Mirrored: op.kind == OperationMirrored || op.kind == OperationMirroredCopy,
+		Copied: op.kind == OperationCopy || op.kind == OperationMirroredCopy}
+	in := op.inputs[0] // the source, before the body that a mirror plane names
+	if !move.Mirrored && !move.Copied && op.kind != OperationTransform || in.Body == nil || in.Role != operationRoleSource ||
+		in.Body.n.Doc != n.Doc {
+		return pointquery.Move{}, false
+	}
+	move.Source = recordedSource(n, in.Body)
+	return move, true
 }
 
 // SplitTarget reports the solid that n is a piece of when one Split produced n

@@ -206,15 +206,16 @@ triangle is degenerate. A mesh with a degenerate triangle keeps the
 index-order scan. Either way the query returns the value, budget steps and
 errors of the index-order scan.
 
-`LocatePoint` queries a prepared mesh (`PreparedMesh`) through a distance
-index instead. The first query that needs a distance checks the mesh once with
+`LocatePoint`, `DistanceToPoint` and `ClosestPoint` query a prepared mesh (`PreparedMesh`), which the mesh keeps, through a
+distance index instead. The first query that needs a distance checks the mesh once with
 the checks above: every vertex finite, every triangle index in range, and
 every triangle's exact normal nonzero. A mesh that passes gets a box tree over
 its triangles. A query searches the tree nearest box first, using the same
 downward-rounded box bound as `MeshDistanceSquared`, and stops at the first
 entry whose bound is at or above the upward-rounded exact minimum. It compares
 exact fractions and normalises only a new minimum to a `big.Rat`. The result is
-the exact minimum `MeshDistanceSquared` returns for that mesh. A mesh that
+the exact minimum `MeshDistanceSquared` returns for that mesh. Of several nearest triangles it names the first in the mesh's
+order, which is `MeshClosest`'s choice. A mesh that
 fails the check keeps `MeshDistanceSquared`, with its value and errors. The
 index query returns the value and errors of `MeshDistanceSquared` but polls the
 context on its own schedule: before the search and every 256 heap pops, not
@@ -224,7 +225,7 @@ which returns what the scan over facets 0 to n-1 returns.
 
 The body's exact record comes first (§7 to §10). A point it proves inside or
 on the boundary has exact distance zero and needs no mesh, unless a check of
-the body has not passed. The mesh is asked for membership only where the record
+the body has not passed. §6.1 measures some bodies off that record for a point outside. The mesh is asked for membership only where the record
 leaves it open. When the point is proven outside, that interval encloses the
 distance to the solid. When §2 proves inside or on the boundary, return exact
 zero. When the occupied-volume proof is missing or membership is undecided, use
@@ -278,11 +279,12 @@ func (f *Face) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (Clo
 ```
 
 Both methods take `DistanceToPoint`'s inputs and return its input and tessellation errors. `Distance` is the
-reading `DistanceToPoint` gives for the same call, and `Point` is the mesh point that attains it.
+reading `DistanceToPoint` gives for the same call, and `Point` is the point that attains it, on the mesh unless §6.1
+answers.
 
 | Decision | Rule |
 |---|---|
-| Q1 | `pointquery.MeshClosest` finds the exact minimum squared distance `D²` over the held triangles, as `MeshDistanceSquared` does, together with the triangle point that attains it. A point whose projection falls inside the triangle takes the foot of the perpendicular. Otherwise it takes the nearest point of the three edges. All of it is exact rational arithmetic. |
+| Q1 | `pointquery.MeshClosest`, or for a body the distance index of §4 with the same result, finds the exact minimum squared distance `D²` over the held triangles, as `MeshDistanceSquared` does, together with the triangle point that attains it. A point whose projection falls inside the triangle takes the foot of the perpendicular. Otherwise it takes the nearest point of the three edges. All of it is exact rational arithmetic. |
 | Q2 | `Point` is that rational point rounded to the nearest floats. `OffSurface` is the verified mesh bound `B` (the face's source bound for a face) plus the distance from the rational point to `Point`, rounded up. |
 | Q3 | `Body.ClosestPoint` returns `p` itself with `OffSurface` zero when `LocatePoint` or §4 proves `p` inside or on the solid. Otherwise it returns the mesh point of Q2, also when membership is undecided. |
 | Q4 | `Point` lies within `OffSurface` of the true boundary, because the mesh departs from it by at most `B`. Its distance from `p` is `sqrt(D²)` and so lies within `OffSurface` of the true distance when `p` is outside. |
@@ -295,6 +297,61 @@ guaranteed. A face's `Point` lies on the face's own patch.
 Verify every exact kind, a pipe and a coil at random points inside and outside against a closed form. Verify a box for
 interior, boundary, face, edge and corner queries against the analytic nearest point. Verify a box cap for a point
 beside it and above it.
+
+### 6.1 Distance off the record
+
+`pointquery.RecordClosest` answers `DistanceToPoint` and `ClosestPoint` without a mesh for a point the record puts
+outside. It takes a prism of §7 or a stack of §9 whose outlines have an arc or a circle, a full Revolve of §10, and a prism
+with turned holes and bosses. The mesh of a prism or a stack with straight walls alone is exact, so its distance is too and
+it stays there while the mesh can answer. A displaced section and any other record have no such reading. Nothing here
+admits a body or a point: §7, §8, §9 and §10 have placed it already.
+
+Every number is an `intervaljet.Interval`, rounded outward, over the enclosures of §7.5.
+
+| Step | Rule |
+|---|---|
+| Line | The foot of the perpendicular where it certainly lies between the ends, an end where it certainly does not. Otherwise the upper value is the nearer end's, and the lower value is the whole line's, which holds the segment. |
+| Arc | The distance to the circle, `abs(size − r)`, where the point on the ray from the centre certainly lies on the arc, and an end where it certainly does not. Otherwise as for a line, with the circle in the line's place. |
+| Circle | As an arc without ends. Within `2^-26·r` of the centre the ray is not known well, and the circle's point along U is taken: every point of it is about as near. |
+| Outline | The least lower value and the least upper value over all pieces. The point is that of the piece with the least upper value, so of two pieces equal within rounding either may be named and the range covers both. |
+| Prism | `sqrt(s + h²)`, `s` the squared distance in the plane, zero over the section, and `h` the height beyond the nearer level. |
+| Revolve | The distance at the meridian point of §10.3 on the section's side of the axis. No other half plane holds a nearer point. The meridian is read in units of the axis direction's length. |
+| Stack | The least over the prisms of its slabs, whose union it is. A slab farther up or down than a prism read before is left out. |
+| Turned bosses | The lesser of the prism's distance and each boss's whole tool's: the body is their union. |
+| Turned holes | They only take material away, so the prism's distance is a lower bound. It is the answer where the prism's nearest point certainly lies clear of every hole's tool, by that tool's own distance. A point in a hole, or over its mouth and nearer to the prism than to a boss, uses the mesh. |
+| Placement | The record's linear map scales a length by a factor within its orthonormality defect of 1 (`massmoment.MapCharge`), so the range is widened by that factor. |
+
+`Point` is the middle of the range the nearest point is mapped into. `OffSurface` is the larger of that range's half
+diagonal and the most that `Point`'s distance from `p` can differ from the least distance, so Q4 holds for it.
+
+Verify against closed forms at random points and at a circle's centre, a revolve's axis beyond a cap, a point beside an
+arc's end, a point equally near to two walls and a point 1e-9 mm off a wall, on bodies as built and as turned. Verify a
+stack between two of its steps, and a plate with turned parts over a boss, between two bosses and beside a hole's rim.
+
+### 6.2 Before Verify
+
+An answer read off a record needs no `Verify`, as `LocatePoint`'s needs none. A point the record puts in or on the solid
+has distance zero, and a point outside is measured by §6.1, also for a prism or a stack with straight walls, unless a
+check of the body has failed. An answer that rests on the mesh keeps the rule that it needs a verified one, and its
+refusal names `Document.Verify`.
+
+A Boolean result without a reading of its own is measured off its recorded operands (§8), and a moved one off the body it
+was moved from, with the place carried forward. An operand's distance counts only where the point it was read to certainly
+lies on the result:
+
+| Result | Point | Answer |
+|---|---|---|
+| Union | outside | The least of the inputs' distances. |
+| Common part | outside | The result lies inside each input, so an input's distance is a lower bound. It is the answer where that input's nearest point certainly lies inside the other. |
+| Cut | outside the target | The target's distance is a lower bound. It is the answer where its nearest point certainly lies outside the tool. |
+| Cut | inside the target and the tool | The result lies outside the tool, so the depth in the tool is a lower bound. It is the answer where the nearest point of the tool's boundary certainly lies inside the target. |
+
+"Certainly" means that the whole ball of the place's spread about the point lies on that side. The depth of a point is
+read for a straight prism alone: the least of the distances to its two caps and to its outline. Every other point, such as
+one whose nearest point is an edge the two inputs share, keeps the mesh route and its refusal.
+
+Verify every row against closed forms, in place and after a turn, and verify that a nearest point on a shared edge is
+refused until `Verify`.
 
 ## 7. Exact prism route
 
@@ -511,8 +568,8 @@ which is that function for a mesh result and the last bullet for an exact one:
   crossed the record holds rounded corners, and its displacement bounds how far
   they lie from the denoted ones, so the set stays the operation itself. §9
   answers first; it declines a displaced record, and the operands then answer.
-  A placement or a modify operation is another producer, so a moved or filleted
-  result is a leaf.
+  A modify operation is another producer, so a filleted result is a leaf. A
+  placement is read through its source (§8.2).
 
 Every other body is a leaf.
 
@@ -523,13 +580,23 @@ stacked prism or a BRep by §9, and a revolve by §10. A leaf those routes do
 not decide, and every other leaf, reads undecided. The route reads no leaf's
 mesh: that would tessellate each retired operand at `VerifyAll`.
 
-The route does not walk `Transform` or `Copy`. A placed mesh result denotes
-its source's set under its own placement record (an exact rotation or the
-float delta, `facetedrecord.PlacedWith`), and §7 takes only a float query
-point, so classifying the inverse-placed point would need a rational query
-route §7 does not have. Such a body, as a query or as an operand, is a leaf
-and reads undecided. A placed prism leaf, such as a rotated `Copy` operand,
-is solved through its own held placement (§7.2).
+A body made by one `Transform`, `Mirror` or `Copy` is read through its source (`internal/pointquery/moved_location.go`).
+The query point is carried back by the exact inverse of the map between the two solids, and the walk goes on at the
+source with that rational point. The map comes from the two records:
+
+- An exact record (a BRep, a stacked prism, a prism or shaft with turned holes, a joined pipe) denotes the image of one
+  local solid under its placement, read as exact rationals. The moved record differs in the placement alone, so the map
+  is the new placement times the inverse of the old one. Both records must be of one type.
+- A mesh result denotes the image under the float delta that its vertices were moved by (`facetedrecord.PlacementDelta`).
+  A copy that denotes an exact rotation is read by that rotation, and one whose rotation is not kept stays open. So does
+  a motion that leaves the held placement as it was although it moved the solid.
+- A body with a `PrivateShift`, or with a warning that moves geometry, stays open.
+- The map of a recorded mirror must reflect. A `MirroredJoin` is recorded as a mirror too, but it is a union that keeps
+  its source's placement, so its map does not reflect and it stays open.
+
+A carried point (`pointquery.queryPoint`) holds an interval for each coordinate and works out its rational coordinates
+only when a rounded sign of §7.5 is not certain. The map is kept with the body's reading. A placed prism leaf, such as a
+rotated `Copy` operand, is solved through its own held placement (§7.2).
 
 ### 8.3 Set algebra
 
@@ -609,8 +676,7 @@ they leave open. A refused mesh therefore refuses only such a point.
 - A 30 × 30 × 4 plate united with a 20 mm wide plate copied with a 45° turn
   about the x axis, a mesh result with no warning, answers inside 0.001 mm
   and 1e-9 mm under the flat top face, on that face, and outside 0.001 mm and
-  1e-9 mm over it. An identity `Copy` of it reads §2 alone, which leaves the
-  face and the 1e-9 mm points undecided. A point on the top face inside the
+  1e-9 mm over it. An identity `Copy` of it gives the same answers. A point on the top face inside the
   turned plate answers inside; one on the turned plate's end face stays
   undecided.
 - A 20 × 20 × 8 plate cut by a radius-2 pin through it answers on the pin's
@@ -628,11 +694,17 @@ they leave open. A refused mesh therefore refuses only such a point.
   arc beyond the box, the pie's answer is undecided and so is the result.
 - The 30 × 30 × 4 plate united with its full-width turned copy shares the
   plates' end faces, takes a gap-shifted retry, and stays undecided on its top
-  face and 0.001 mm under it. A `Transform` of the warning-free crossed plates
+  face and 0.001 mm under it, also after a shift. A `Transform` of the warning-free crossed plates
   stays undecided on the image of the top face and 1e-9 mm under it.
 - A shaft with a cross hole, a shaft with a round branch, two joined bars and
   their common part locate clear points and points 1e-9 mm beside one wall with
   no mesh built. A point on both walls builds it (`bore_locate_test.go`).
+- A box with a cross hole answers 1e-6 mm either side of its walls and of the hole's wall after a copy, a shift, a turn,
+  a mirror, and a second turn. So do the crossed plates after a turn, after an exact copy, and as the target of a later
+  `Cut`.
+- Unit fixtures move a `Cut` far away, by a turn and by a mirror, in every pair, as a mesh, a BRep and a stack, and read
+  1e-9 mm either side of its faces. They leave open a mirrored join, a mirror whose map does not reflect, a gap shift, a
+  private shift, a source of another type, a lost motion, and an exact copy whose rotation is not kept.
 - Unit fixtures check the meet, union and complement tables of §8.3 for
   every answer, each operation over two overlapping cubes, the
   fold over three inputs, a `Cut` over a `Union`, and each stop, which reads
@@ -998,3 +1070,53 @@ wide for an exact point. The branch of the angle runs from −3/8 to 5/8, so a r
 hands, both senses of the axis, from 0.4 to 3.3 turns, in a tilted plane and on a placed copy, 1e-9 of a turn either side of
 both ends, and on the axis. The expected answers come from the screw formula. `turnOf` is compared with
 `proofbound.Atan2Interval` over all directions and beside each table step.
+
+## 13. Blended face edges
+
+A `Fillet` or `Chamfer` along edges of a planar face, whose walls leave the face square to it, takes a wedge from the body or
+fills a concave corner with one. The result denotes the receiver less, or joined with, those wedges
+(`internal/pointquery/blend_location.go`). The receiver is read by its own record, and each wedge by one plane distance.
+
+**The record.** A capblend payload states its prism and its chamfered loops, so it is read as it is. Every other result is a
+BRep, whose blended faces do not name the receiver. The blend keeps the receiver's record and the wedges on it
+(`breprecord.BlendSource`, `PointQueryBlend`), where it did nothing else (`internal/brepmodify/cap_wedge.go`):
+
+- On a prism, every selected edge lies on a cap. The edges may be whole loops or some of a loop's segments.
+- On any other exact record, the selection is complete loops that share no edge.
+- The setbacks are exact, the two of a chamfer are the caller's one distance, and the receiver's record has no section
+  displacement, inset rim or carrier charge.
+
+A rebuild and a placement drop it. A moved result is read through its source (§8.2).
+
+**Admission.** The receiver's record is one this document reads. The face's level is exact, its region reads by §7.3, and
+the blended loop closes at every junction. A part of a loop holds straight edges alone, and just one of the two points
+beside the middle of each lies in the face, which tells the side of the material.
+
+**The wedge.** Let `s` be the setback along the wall, `c` the one along the face, and `t` the height left from the point to
+the end of the band on the wall, from 0 to `s`. Every level curve of the band is an exact offset of the blended edges
+(`agent-docs/modify-design.md` Part L), at the distance
+
+- `a(t) = c·t/s` for a chamfer, and
+- `a(t) = r − √(r² − t²)` for a radius `r = s = c`.
+
+A point is in the wedge when its foot is in the face's region and its distance `d` in the plane from the blended edges is
+less than `a(t)`. It is on the band when `d = a(t)`. `RequireBandReach` and the closure of the built body keep the band clear
+of every other edge of the face. A point in the face's plane, or in a wall under a blended edge, counts as in the wedge
+where the wedge meets it: on the other side of that face the receiver has no material, and where the wedge fills a corner
+it has nothing else. §8.3's algebra then gives the answer.
+
+**Some edges of a loop.** A point is in the wedge when its foot lies between the ends of a blended edge, on the material side,
+nearer than `a(t)`. It is outside when it is farther than `a(t)` from the line of every blended edge. A point beyond the end
+of an edge and near its line goes to §2, because the neighbour's wall shapes the band there.
+
+**Signs.** The rounded test compares `d²` with `a(t)²` in intervals, with §6.1's distances. The exact test needs no root for a
+straight edge: `d < a(t)` is `d² < (c·t/s)²`, or `d < r` with `4·r²·d² < (d² + t²)²`. For a circle or an arc of rational
+radius `R`, `d = |√w − R|`, and each comparison is the sign of `a + b·√w` (§10.3). An arc of any other radius has rounded
+signs only.
+
+**Verification.** Unit fixtures blend a disc, a bored plate, an L, an oblique four-sided face and a face with an arc, by a
+chamfer, a steep chamfer and a round, whole and along one edge, in a turned placement. 3000 points each, most of them
+1e-7 mm off the band, agree with the formula, and so do the exact tests alone. Points on the faces, the wall and the band
+of an unmoved plate answer on the boundary, one with a 3-4-5 round. A filled corner between a plate and a boss answers in,
+on and beyond the fillet. Through the public API, a cylinder with rounded and chamfered rims, a box with one and with two
+rounded edges and a boss with a rounded root answer 1e-6 mm either side of every face, after a turn and after a later `Cut`.

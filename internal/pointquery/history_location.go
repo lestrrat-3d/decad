@@ -13,16 +13,16 @@ import (
 // LocateBoolean classifies the world point p against the set a Boolean
 // result denotes, by its own record where that decides, else by combining its operands' answers through the operation
 // history src records (agent-docs/point-containment-design.md §8). Only a
-// body boolchain.RecordedOperands accepts is combined; an operand is read through
-// LocateRecord or, when it is itself such a result, through its own operands.
+// body boolchain.RecordedOperands accepts is combined, and a moved body is read through the body it was moved from; an
+// operand is read through its own record or, when it is itself such a result, in the same way.
 // Every other operand reads Undecided. decided is false when the combination
 // leaves the point open; the caller then classifies against the verified
 // mesh (§2). p must be finite and n and src must not be nil.
-func LocateBoolean(ctx context.Context, p r3.Vec, n *topo.Body, src boolchain.RecordedSource) (Location, bool, error) {
+func LocateBoolean(ctx context.Context, p r3.Vec, n *topo.Body, src History) (Location, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return Undecided, false, err
 	}
-	w := historyWalk{budget: proofbound.NewWorkBudget(ctx), p: p, src: src}
+	w := historyWalk{budget: proofbound.NewWorkBudget(ctx), p: pointAt(p), src: src}
 	result, err := w.locate(ctx, n)
 	if err != nil {
 		return Undecided, false, err
@@ -33,24 +33,32 @@ func LocateBoolean(ctx context.Context, p r3.Vec, n *topo.Body, src boolchain.Re
 // historyWalk carries one LocateBoolean query through the producer tree.
 type historyWalk struct {
 	budget *proofbound.WorkBudget
-	p      r3.Vec
-	src    boolchain.RecordedSource
+	p      *queryPoint
+	src    History
 }
 
 // locate classifies the walk's point against n: an analytic record through
-// LocateRecord (§7, §9, §10), an expandable Boolean result through its
-// recorded operands, and every other body as Undecided.
+// its own reading (§7, §9, §10), an expandable Boolean result through its
+// recorded operands, a moved body through the body it was moved from with the
+// point carried back (§8.2), and every other body as Undecided.
 func (w historyWalk) locate(ctx context.Context, n *topo.Body) (Location, error) {
 	if err := w.budget.Step(); err != nil {
 		return Undecided, err
 	}
-	result, decided, err := LocateRecord(ctx, w.p, n)
+	kept, err := keptReading(ctx, w.budget, n)
+	if err != nil {
+		return Undecided, err
+	}
+	result, decided, err := kept.locate(w.budget, w.p)
 	if err != nil || decided {
 		return result, err
 	}
 	kind, inputs, ok, err := boolchain.RecordedOperands(w.budget, w.src, n)
-	if err != nil || !ok {
+	if err != nil {
 		return Undecided, err
+	}
+	if !ok {
+		return w.moved(ctx, n, kept)
 	}
 	switch kind {
 	case meshbool.OpUnion:
@@ -64,6 +72,20 @@ func (w historyWalk) locate(ctx context.Context, n *topo.Body) (Location, error)
 		return w.cut(ctx, inputs[0], inputs[1])
 	}
 	return Undecided, nil
+}
+
+// moved reads n through the body it was moved from.
+func (w historyWalk) moved(ctx context.Context, n *topo.Body, kept *keptRecord) (Location, error) {
+	move, ok := w.src.PlacementMove(n)
+	if !ok {
+		return Undecided, nil
+	}
+	motion, err := kept.motionOf(w.budget, n, move)
+	if err != nil || !motion.ok {
+		return Undecided, err
+	}
+	w.p = motion.into.carry(w.p)
+	return w.locate(ctx, move.Source)
 }
 
 // union joins every input's answer, stopping once the point is inside.

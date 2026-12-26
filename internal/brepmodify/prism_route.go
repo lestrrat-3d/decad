@@ -131,7 +131,7 @@ func Receiver(ctx context.Context, env topo.Env, b *topo.Body, req Request) (Rou
 		req.Asym.RecordRoles = sourceRoles
 		// Routes E and L map public reference faces to their record faces.
 		// Route P has no reference-face mapping for this option.
-		body, err := brepLoopRoute(ctx, env, bp, req)
+		body, err := brepLoopRoute(ctx, env, b.Payload, bp, req)
 		if err != nil {
 			return Route{}, err
 		}
@@ -156,7 +156,7 @@ func Receiver(ctx context.Context, env topo.Env, b *topo.Body, req Request) (Rou
 		}
 		return Route{Body: body}, nil
 	default:
-		body, err := brepLoopRoute(ctx, env, bp, req)
+		body, err := brepLoopRoute(ctx, env, b.Payload, bp, req)
 		if err != nil {
 			return Route{}, err
 		}

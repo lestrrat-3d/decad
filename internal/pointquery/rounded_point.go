@@ -6,7 +6,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/r3"
 )
 
 // This file answers the sign tests of the exact routes in floats with a proven error first
@@ -111,14 +110,17 @@ func (q *roundedPoint) radialOf(d disk) int {
 	return q.sign(q.u.Sub(d.center.near.u).Sq().Add(q.v.Sub(d.center.near.v).Sq()).Sub(d.near))
 }
 
-// partMap carries a world point into a record's own coordinates: it solves matrix·x = p − offset. adjugate and det are
-// matrix's, and near* enclose the inverse and the offset.
+// partMap carries a point into a record's own coordinates: it solves matrix·x = p − offset. adjugate and det are
+// matrix's, and near* enclose the matrix, its inverse and the offset. stretch bounds how far matrix's length factor lies
+// from 1 (massmoment.MapCharge).
 type partMap struct {
 	adjugate    [3][3]*big.Rat
 	det         *big.Rat
 	offset      ratVec
+	nearMatrix  [3][3]intervaljet.Interval
 	nearInverse [3][3]intervaljet.Interval
 	nearOffset  [3]intervaljet.Interval
+	stretch     float64
 }
 
 // newPartMap reports false for a singular matrix.
@@ -127,9 +129,11 @@ func newPartMap(matrix [3][3]*big.Rat, offset ratVec) (partMap, bool) {
 	if out.det.Sign() == 0 {
 		return partMap{}, false
 	}
+	out.stretch = proofbound.RatFloatUp(massmoment.OrthonormalityDefect(matrix))
 	for i := range 3 {
 		out.nearOffset[i] = nearRat(offset[i])
 		for j := range 3 {
+			out.nearMatrix[i][j] = nearRat(matrix[i][j])
 			// The cofactor of entry (j, i), its cyclic minor.
 			a, b, c, d := (j+1)%3, (j+2)%3, (i+1)%3, (i+2)%3
 			out.adjugate[i][j] = new(big.Rat).Sub(
@@ -141,8 +145,8 @@ func newPartMap(matrix [3][3]*big.Rat, offset ratVec) (partMap, bool) {
 }
 
 // exact is p in the record's coordinates.
-func (m partMap) exact(p r3.Vec) ratVec {
-	from := subtract(exactVec(p), m.offset)
+func (m *partMap) exact(p *queryPoint) ratVec {
+	from := subtract(p.rat(), m.offset)
 	var out ratVec
 	for i := range out {
 		out[i] = dot(m.adjugate[i], from)
@@ -152,8 +156,8 @@ func (m partMap) exact(p r3.Vec) ratVec {
 }
 
 // rounded encloses exact(p).
-func (m partMap) rounded(p r3.Vec) [3]intervaljet.Interval {
-	from := [3]intervaljet.Interval{intervaljet.Point(p.X), intervaljet.Point(p.Y), intervaljet.Point(p.Z)}
+func (m *partMap) rounded(p *queryPoint) [3]intervaljet.Interval {
+	from := p.near
 	for i := range from {
 		from[i] = from[i].Sub(m.nearOffset[i])
 	}

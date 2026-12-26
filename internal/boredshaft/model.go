@@ -19,6 +19,10 @@ type Model struct {
 
 // Model proves p and reads it in the shaft's coordinates.
 func (p Payload) Model() (Model, error) {
+	// The mesh of a bored pipe is the Boolean's: a model states one wall only.
+	if p.tube != nil {
+		return Model{}, errMiss
+	}
 	frame, radius, cuts, err := p.cuts()
 	if err != nil {
 		return Model{}, err

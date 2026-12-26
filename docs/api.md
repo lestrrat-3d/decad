@@ -266,8 +266,8 @@ and ask again. `BOM`, `JointReport`, `Exploded` and `Views` have that list.
   error.
 - `Body.Tessellate` returns a mesh whose `BoundaryVerified` and `VolumeVerified` are false. STEP and IGES write that
   mesh.
-- `Body.SectionOutline`, `DistanceToPoint` and `ClosestPoint` return `ErrUnsupported`, and `Body.LocatePoint` returns
-  `PointUndecided` for a point that needs the mesh. They need a verified mesh, so call `Verify` first.
+- `Body.SectionOutline` returns `ErrUnsupported`. So do `DistanceToPoint` and `ClosestPoint` for a point that needs the
+  mesh, and `Body.LocatePoint` returns `PointUndecided` for one. They need a verified mesh, so call `Verify` first.
 - `Body.MassProperties` returns `ErrUnsupported` for a body it reads from its mesh, such as a mesh Boolean or a retained
   blend. Call `Verify` first. A prism, sweep, cup or revolve that it integrates from its own record answers without
   `Verify`, as does a plate with exact turned holes or bosses, or a stacked prism. `dynamics.NewWorld` returns `ErrUnsupported` for any body with a `Density` and an unrun check.
@@ -687,15 +687,29 @@ whole arcs, its axis is resolved exactly, and its sweep is `FullRevolution`
 or a whole turn in degrees; points on the axis are included. A partial solid
 `Revolve` whose section keeps clear of the axis, a solid `Sweep` along lines
 and arcs and a `Coil` with one of these sections answer without a mesh for a
-point off their boundary. Such a body
+point off their boundary. A `Fillet` or an equal `Chamfer` along edges of such a body's end faces answers from the
+record too: whole loops, or some straight edges of an extrude's end, except beside the ends of a blended edge whose
+neighbour is not blended. Such a body
 answers `PointOnBoundary` for a point exactly on its boundary and
-`PointInside` or `PointOutside` for a point off it. An extrude whose computed level lacks an exact denotation, a chamfered end,
+`PointInside` or `PointOutside` for a point off it. An extrude whose computed level lacks an exact denotation,
 a pocket crossing a through hole, a revolve stated as a whole turn in radians, every
 other body except the Boolean results described next, and a point on an
 arc's chord or on two loops at once are classified through the verified mesh
 at the given tolerance and can read `PointUndecided` near the boundary.
 Where that mesh is refused, a point that the body's record or its operands decide is still answered, and only a point
 that needs the mesh returns the refusal.
+`Body.DistanceToPoint` and `Body.ClosestPoint` measure a point outside such a full `Revolve`, or such an extrude or stack
+with an arc or circle in a profile, from the record too, and their bounds hold no mesh error. They are of
+rounding size, except very near the center of an arc or a circle, where the nearest piece or point is not known and the
+bound can reach twice the point's distance from that center. So do an extrude with turned
+bosses, and one with turned holes where the nearest point lies beside the holes.
+
+No point query needs `Document.Verify` where the record answers it. A point the record puts in or on the body has
+distance zero, and a point outside one of the bodies above is measured, before `Verify` too. So is a point outside a
+`Union`, `Cut` or `Intersect` of such bodies, also after a move, where the nearest point of one operand certainly lies on
+the result, and a point inside a hole that an extrude cut, where the nearest point of the hole's wall lies in the target.
+Any other point of a body with a check only `Verify` runs returns `ErrUnsupported` with "call Document.Verify first", such
+as one whose nearest point is the edge of a hole.
 The tolerance of `Body.LocatePoint` and `Body.DistanceToPoint` is a tessellation chord, not an accuracy. A body
 that holds a coarser mesh than the tolerance asks for, such as some Boolean results, is read at the mesh it holds: no
 error is returned, and the `Bound` of the distance shows the mesh that answered.
@@ -712,8 +726,8 @@ described above, and an operand that is itself such a result is read the same
 way. A point on the boundary of two operands at once, or where an
 operand has no exact answer, falls back to the verified mesh. A result with
 any operation diagnostic other than `OpDiagChainAllowanceApplied` (a shifted
-retry or an embedding reach, for example), a Boolean that trims a `LoftFromPoint` cone, and a moved or copied
-result always read the verified mesh.
+retry or an embedding reach, for example) and a Boolean that trims a `LoftFromPoint` cone always read the verified mesh. A
+moved, mirrored or copied result answers as its source does at the point carried back.
 
 Surfaces are `decad.Plane`, `decad.Cylinder`, `decad.Cone`, `decad.Sphere`, `decad.Torus`, `decad.Faceted`,
 `decad.NURBSSurface` and others, told apart by `decad.SurfaceKind`. A `decad.Mesh` is an output only. It is never

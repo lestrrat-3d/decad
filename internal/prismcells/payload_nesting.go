@@ -2,7 +2,9 @@ package prismcells
 
 import (
 	"context"
+	"errors"
 
+	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -48,7 +50,11 @@ func ResolveAndBuildCut(ctx context.Context, budget *proofbound.WorkBudget, targ
 	// §4.2's crossing sub-case (ResolveAndBuildCutCrossing): the tool's
 	// boundary genuinely crosses the target's, rather than leaving both
 	// operands' loops untouched.
-	return ResolveAndBuildCutCrossing(ctx, budget, target, tool, reexpress)
+	result, ok, err = ResolveAndBuildCutCrossing(ctx, budget, target, tool, reexpress)
+	if err != nil || ok {
+		return result, ok, err
+	}
+	return widenedCut(budget, target, tool, reexpress)
 }
 
 // resolveAndBuildNestedCut is ResolveAndBuildCut without the crossing sub-case.
@@ -65,6 +71,11 @@ func resolveAndBuildNestedCut(ctx context.Context, budget *proofbound.WorkBudget
 		// A tool that encloses holes of the target takes their place: the cell
 		// outside the tool is the whole result.
 		enclosing, found, err := MatchEnclosingCut(budget, tags, profiles, len(target.Profile.Holes))
+		// Sketch can report a cell of this match invalid where the tool's curve
+		// runs within its tolerance of an enclosed hole. That is a miss here.
+		if errors.Is(err, decaderr.ErrUnsupported) && !IsWorkLimit(err) {
+			err, found = nil, false
+		}
 		if err != nil {
 			return prismrecord.Payload{}, false, err
 		}

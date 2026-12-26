@@ -8,7 +8,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
-	"github.com/lestrrat-3d/r3"
 )
 
 // revolveReading is a full Revolve's recorded
@@ -51,7 +50,7 @@ func readRevolve(budget *proofbound.WorkBudget, rp revolveplan.Payload) (reading
 	}, nil
 }
 
-func (r *revolveReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+func (r *revolveReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Location, bool, error) {
 	if at, decided, certain, err := r.rounded(budget, p); err != nil || certain {
 		return at, decided, err
 	}
@@ -91,7 +90,7 @@ func (r *revolveReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Locati
 }
 
 // rounded is locate in floats. certain is false for a point that needs the exact route, as every point on the axis does.
-func (r *revolveReading) rounded(budget *proofbound.WorkBudget, p r3.Vec) (at Location, decided, certain bool, err error) {
+func (r *revolveReading) rounded(budget *proofbound.WorkBudget, p *queryPoint) (at Location, decided, certain bool, err error) {
 	near := r.into.rounded(p)
 	z, radial := near[0], near[1].Sq().Add(near[2].Sq())
 	root, ok := radial.Sqrt()

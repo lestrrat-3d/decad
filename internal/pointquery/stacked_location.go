@@ -111,7 +111,7 @@ func readStackBrep(budget *proofbound.WorkBudget, bp breprecord.Payload) (readin
 // cutReading is a target less a tool.
 type cutReading struct{ target, tool reading }
 
-func (r *cutReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+func (r *cutReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Location, bool, error) {
 	target, ok, err := r.target.locate(budget, p)
 	if err != nil || !ok {
 		return Undecided, false, err
@@ -181,7 +181,7 @@ func readSlabs(budget *proofbound.WorkBudget, slabs []stackedrecord.Slab, frame 
 }
 
 // locate classifies p against the union of the slabs. Each level and region it reads charges budget one step.
-func (r *slabReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+func (r *slabReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Location, bool, error) {
 	near := r.into.rounded(p)
 	q := &roundedPoint{u: near[0], v: near[1]}
 	at, decided, err := r.classify(budget, func(l level) int { return q.sign(near[2].Sub(l.near)) }, q)

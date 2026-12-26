@@ -50,8 +50,9 @@ func (l PointLocation) String() string {
 // (agent-docs/point-containment-design.md §7), stacked prism, stack BRep or
 // line-only A7 crossing blind Cut (§9), and a full solid Revolve (§10) are
 // classified against their own records in exact arithmetic where their
-// boundaries are exact rational data, and a Boolean result combines its
-// operands' exact answers through the operation history (§8); every other
+// boundaries are exact rational data, and so is one with blended edges of its
+// planar faces (§13). A Boolean result, also a moved one,
+// combines its operands' exact answers through the operation history (§8). Every other
 // body and point reads the verified mesh. tol is the positive tessellation
 // chord tolerance. A body that holds a coarser mesh than tol asks for is read
 // at the mesh it holds. Where a body's mesh is refused, a point that its record
@@ -177,7 +178,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	node := ownNode(b)
 	payload := node.ReadPayload()
 	switch payload.(type) {
-	case prismPayload, stackedPrismPayload, brepPayload, revolvePayload, facetedPayload, revolveinset.Payload,
+	case prismPayload, stackedPrismPayload, brepPayload, capBlendPayload, revolvePayload, facetedPayload, revolveinset.Payload,
 		revolveinset.Bored, pipejoin.Payload, apartrecord.Payload, sweeprecord.Payload, coilshell.Payload, boolchain.BooleanRecord:
 	default:
 		return pointquery.Undecided, false, nil
@@ -196,17 +197,39 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	return pointquery.LocateRecord(ctx, p, node)
 }
 
+// requireVerified refuses a mesh whose boundary is unproven because b has a check only Document.Verify runs.
+func requireVerified(ctx context.Context, b *Body, mesh *Mesh) error {
+	if !mesh.n.BoundaryOK && topo.HeldChecksPending(ctx, ownNode(b)) {
+		return fmt.Errorf(`%w: the body has not been verified; call Document.Verify first`, ErrUnsupported)
+	}
+	return nil
+}
+
 // recordSide is where b's exact record puts p, or Undecided. A distance query needs no mesh for a point the record puts
-// in or on the solid. A body with a check that has not passed gets no answer here, so the query's mesh refuses it.
+// in or on the solid, and no Verify, as LocatePoint needs none. A body with a check that has failed gets no answer here,
+// so the query's mesh refuses it.
 func (b *Body) recordSide(ctx context.Context, p r3.Vec, tol units.Value) pointquery.Location {
 	at, decided, err := locateExact(ctx, b, p, tol)
 	if err != nil || !decided {
 		return pointquery.Undecided
 	}
-	if ok, err := topo.HeldChecksPassed(ctx, ownNode(b)); !ok || err != nil {
+	if _, err := topo.HeldChecksPassed(ctx, ownNode(b)); err != nil {
 		return pointquery.Undecided
 	}
 	return at
+}
+
+// recordClosest answers a distance query for p, which recordSide puts at side, without a mesh. ok is false where the query
+// needs one.
+func (b *Body) recordClosest(ctx context.Context, p r3.Vec, side pointquery.Location) (pointquery.Closest, bool, error) {
+	switch side {
+	case pointquery.Inside, pointquery.OnBoundary:
+		return pointquery.Closest{Point: p, Distance: pointquery.ZeroDistance()}, true, nil
+	case pointquery.Outside:
+		history := historyProducers{documentHandle(b.n.Doc)}
+		return pointquery.RecordClosest(ctx, p, ownNode(b), history, topo.HeldChecksPending(ctx, ownNode(b)))
+	}
+	return pointquery.Closest{}, false, nil
 }
 
 // meshSide is side where that is decided, and otherwise what LocatePoint reads off the mesh. Undecided stands where
@@ -224,12 +247,19 @@ func (b *Body) meshSide(ctx context.Context, p r3.Vec, tol units.Value, side poi
 
 // DistanceToPoint measures the minimum distance in millimetres from p to this
 // solid. An interior or boundary point has distance zero, without a mesh where
-// the body's own record proves it. The result encloses the true distance using
-// a verified mesh boundary; when membership cannot be proved, its lower bound
+// the body's own record proves it. A prism or a stack of prisms with arcs or
+// circles in its outline, a full revolve and a prism with turned parts also
+// measure an outside point off their record where LocatePoint reads that
+// record, and the result's Bound holds no mesh error: it is of rounding size, or
+// covers which piece or point is nearest where that is not known, as very near a
+// circle's center. A point in the mouth of a turned hole is not measured so. No
+// answer off a record needs Verify; a point that needs the mesh of an unverified
+// body is ErrUnsupported (agent-docs/point-containment-design.md §6.2).
+// Any other result encloses the true distance using a verified mesh boundary; when
+// membership cannot be proved, its lower bound
 // is zero. tol is the positive tessellation chord tolerance, not an accuracy: a
 // body that holds a coarser mesh than tol asks for is read at the mesh it
-// holds, and the result's Bound shows it. A body with an unrun check left to
-// [Document.Verify] is ErrUnsupported. Retired bodies remain readable; sheets
+// holds, and the result's Bound shows it. Retired bodies remain readable; sheets
 // return ErrNotSolid.
 func (b *Body) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (Measurement, error) {
 	if ctx == nil || b == nil || b.n.Doc == nil {
@@ -245,14 +275,17 @@ func (b *Body) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (
 		return Measurement{}, ErrNotSolid
 	}
 	side := b.recordSide(ctx, p, tol)
-	if side == pointquery.Inside || side == pointquery.OnBoundary {
-		return pointquery.ZeroDistance(), nil
+	if c, ok, err := b.recordClosest(ctx, p, side); ok || err != nil {
+		return c.Distance, err
 	}
 	mesh, err := heldReaderMesh(ctx, b, tol)
 	if err != nil {
 		return Measurement{}, err
 	}
-	return distanceResult(pointquery.BodyDistanceAt(ctx, p, &mesh.n, b.meshSide(ctx, p, tol, side)))
+	if err := requireVerified(ctx, b, mesh); err != nil {
+		return Measurement{}, err
+	}
+	return distanceResult(pointquery.BodyDistance(ctx, p, &mesh.n, mesh.pointQueryData(), b.meshSide(ctx, p, tol, side)))
 }
 
 // DistanceToPoint measures the minimum distance in millimetres from p to this
@@ -293,13 +326,14 @@ type ClosestPoint struct {
 
 // ClosestPoint finds the point of this solid nearest p (agent-docs/point-containment-design.md).
 // When [Body.LocatePoint] proves p inside or on the solid, p is returned. For
-// any other point it reads the verified mesh boundary DistanceToPoint measures:
-// the nearest mesh point is found in exact rational arithmetic and rounded to
+// any other point it reads what DistanceToPoint measures, the body's record or the verified mesh boundary. On the mesh
+// the nearest point is found in exact rational arithmetic and rounded to
 // floats, and the result states how far that point can lie from the true
 // boundary. tol is the positive tessellation chord tolerance. A body that holds
 // a coarser mesh than tol asks for is read at the mesh it holds, and OffSurface
-// shows it. A body with an unrun check left to [Document.Verify] is
-// ErrUnsupported. Retired bodies remain readable; sheets return ErrNotSolid.
+// shows it. As for DistanceToPoint, only a point that needs the mesh of an
+// unverified body is ErrUnsupported. Retired bodies remain readable; sheets
+// return ErrNotSolid.
 func (b *Body) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (ClosestPoint, error) {
 	if ctx == nil || b == nil || b.n.Doc == nil {
 		return ClosestPoint{}, fmt.Errorf(`%w: closest point requires a body and context`, ErrDegenerate)
@@ -314,14 +348,17 @@ func (b *Body) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (Clo
 		return ClosestPoint{}, ErrNotSolid
 	}
 	side := b.recordSide(ctx, p, tol)
-	if side == pointquery.Inside || side == pointquery.OnBoundary {
-		return ClosestPoint{Point: p, Distance: pointquery.ZeroDistance(), OffSurface: units.Millimeters(0)}, nil
+	if c, ok, err := b.recordClosest(ctx, p, side); ok || err != nil {
+		return closestResult(c, err)
 	}
 	mesh, err := heldReaderMesh(ctx, b, tol)
 	if err != nil {
 		return ClosestPoint{}, err
 	}
-	return closestResult(pointquery.BodyClosestAt(ctx, p, &mesh.n, b.meshSide(ctx, p, tol, side)))
+	if err := requireVerified(ctx, b, mesh); err != nil {
+		return ClosestPoint{}, err
+	}
+	return closestResult(pointquery.BodyClosest(ctx, p, &mesh.n, mesh.pointQueryData(), b.meshSide(ctx, p, tol, side)))
 }
 
 // ClosestPoint finds the point of this face's trimmed patch nearest p. It

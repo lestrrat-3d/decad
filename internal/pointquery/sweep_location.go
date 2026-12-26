@@ -230,7 +230,7 @@ func nearSpan(x proofbound.RatInterval) intervaljet.Interval {
 // locate joins the runs. A run's class counts its sections at a joint as its interior: both neighbours hold the whole
 // section there, their material on opposite sides of it.
 // A point on the rim of a joint stays open: a straight neighbour also reads it on its boundary, and a bend cannot place it.
-func (r *sweepReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+func (r *sweepReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Location, bool, error) {
 	at := Outside
 	near, side := r.section(0, p)
 	first, firstSide := near, side
@@ -264,7 +264,7 @@ func (r *sweepReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location
 }
 
 // section is p in the coordinates of section i, and the exact sign of its height over that section's plane.
-func (r *sweepReading) section(i int, p r3.Vec) ([3]intervaljet.Interval, int) {
+func (r *sweepReading) section(i int, p *queryPoint) ([3]intervaljet.Interval, int) {
 	near := r.sections[i].rounded(p)
 	q := &roundedPoint{}
 	if side := q.sign(near[2]); !q.uncertain {
@@ -274,7 +274,7 @@ func (r *sweepReading) section(i int, p r3.Vec) ([3]intervaljet.Interval, int) {
 }
 
 // run classifies p against run i. near is p at its start section, side and nextSide are p's sides of its two planes.
-func (r *sweepReading) run(budget *proofbound.WorkBudget, i int, p r3.Vec, near [3]intervaljet.Interval, side, nextSide int) (Location, error) {
+func (r *sweepReading) run(budget *proofbound.WorkBudget, i int, p *queryPoint, near [3]intervaljet.Interval, side, nextSide int) (Location, error) {
 	// A point in the plane of an open end is on that end's face, not in the run.
 	open := !r.closed && ((i == 0 && side == 0) || (i+1 == len(r.bends) && nextSide == 0))
 	b := r.bends[i]
@@ -300,7 +300,7 @@ func (r *sweepReading) run(budget *proofbound.WorkBudget, i int, p r3.Vec, near 
 	return b.classify(budget, r.profile, near, open)
 }
 
-func (r *turnReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+func (r *turnReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Location, bool, error) {
 	near := r.section.rounded(p)
 	x, y, q := r.offset(near), near[2], &roundedPoint{}
 	past, before := q.sign(r.from.u.Mul(y).Sub(r.from.v.Mul(x))), q.sign(r.to.v.Mul(x).Sub(r.to.u.Mul(y)))

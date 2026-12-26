@@ -3,9 +3,11 @@ package pointquery
 import (
 	"context"
 	"math/big"
+	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -19,15 +21,15 @@ import (
 )
 
 // reading is a record read once for every later point query. Nothing writes to it after it is made. locate classifies the
-// finite world point p against the solid the record denotes. decided is false for a point it leaves open.
+// world point p against the solid the record denotes. decided is false for a point it leaves open.
 type reading interface {
-	locate(budget *proofbound.WorkBudget, p r3.Vec) (at Location, decided bool, err error)
+	locate(budget *proofbound.WorkBudget, p *queryPoint) (at Location, decided bool, err error)
 }
 
 // unread is the reading of a record no exact route reads.
 type unread struct{}
 
-func (unread) locate(*proofbound.WorkBudget, r3.Vec) (Location, bool, error) {
+func (unread) locate(*proofbound.WorkBudget, *queryPoint) (Location, bool, error) {
 	return Undecided, false, nil
 }
 
@@ -43,21 +45,37 @@ func LocateRecord(ctx context.Context, p r3.Vec, n *topo.Body) (Location, bool, 
 		return Undecided, false, err
 	}
 	budget := proofbound.NewWorkBudget(ctx)
-	kept, ok := n.PointReading.Load().(*reading)
-	if !ok {
-		r, err := readRecord(ctx, budget, n.Payload)
-		if err != nil {
-			return Undecided, false, err
-		}
-		kept = &r
-		if err := ctx.Err(); err != nil { // the budget does not ask at every step
-			return Undecided, false, err
-		}
-		if n.Payload != nil {
-			n.PointReading.Store(kept)
-		}
+	kept, err := keptReading(ctx, budget, n)
+	if err != nil {
+		return Undecided, false, err
 	}
-	return (*kept).locate(budget, p)
+	return kept.locate(budget, pointAt(p))
+}
+
+// keptRecord is what a body keeps for point queries: the reading of its record, and once it was asked for the map to the
+// body it was moved from.
+type keptRecord struct {
+	reading
+	motion atomic.Pointer[keptMotion]
+}
+
+// keptReading is n's reading, made and kept at the first call.
+func keptReading(ctx context.Context, budget *proofbound.WorkBudget, n *topo.Body) (*keptRecord, error) {
+	if kept, ok := n.PointReading.Load().(*keptRecord); ok {
+		return kept, nil
+	}
+	r, err := readRecord(ctx, budget, n.Payload)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil { // the budget does not ask at every step
+		return nil, err
+	}
+	kept := &keptRecord{reading: r}
+	if n.Payload != nil {
+		n.PointReading.Store(kept)
+	}
+	return kept, nil
 }
 
 func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo.Payload) (reading, error) {
@@ -67,7 +85,12 @@ func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo
 	case stackedrecord.Payload:
 		return readStacked(budget, pp)
 	case breprecord.Payload:
+		if pp.PointQueryBlend != nil {
+			return readBlend(ctx, budget, *pp.PointQueryBlend)
+		}
 		return readStackBrep(budget, pp)
+	case capblend.Payload:
+		return readCapBlend(ctx, budget, pp)
 	case revolveplan.Payload:
 		return readRevolve(budget, pp)
 	case revolveinset.Payload:
@@ -100,7 +123,7 @@ func readApart(ctx context.Context, budget *proofbound.WorkBudget, p apartrecord
 }
 
 // locate answers as soon as one solid holds p. A solid that leaves p open leaves it open here unless another holds it.
-func (r apartReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+func (r apartReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Location, bool, error) {
 	open := false
 	for _, part := range r {
 		at, decided, err := part.locate(budget, p)
@@ -154,7 +177,7 @@ func readInset(budget *proofbound.WorkBudget, in revolveinset.Payload) (reading,
 
 // locate meets the base's answer with the complement of each hole's tool, and joins each boss's tool to that. No
 // boss's tool reaches a hole.
-func (r *insetReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+func (r *insetReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Location, bool, error) {
 	at, decided, err := r.base.locate(budget, p)
 	for _, tool := range r.holes {
 		if err != nil || !decided || at == Outside {
@@ -208,7 +231,7 @@ func readBored(budget *proofbound.WorkBudget, in revolveinset.Bored) (reading, e
 }
 
 // locate meets the answers of the Revolve and the plate with the complement of each hole.
-func (r *boredReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+func (r *boredReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Location, bool, error) {
 	at, decided, err := r.tool.locate(budget, p)
 	for i := -1; i < len(r.posts); i++ {
 		if err != nil || !decided || at == Outside {

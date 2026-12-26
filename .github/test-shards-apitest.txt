@@ -441,6 +441,8 @@
 2	0.20	TestPatternUnionFoldsPolygonalPinsIntoAMeshPlate
 2	0.02	TestPatternedCircularGroup
 3	1.10	TestBlindBoreIsExact
+3	1.00	TestBoreThroughBothPipeWallsIsExact
+3	1.00	TestBoreThroughOnePipeWallIsExact
 3	39.00	TestFacetedRetainedBlendSphereCornerSeamClear
 4	14.00	TestFlangedBentPipeIsExact
 4	1.44	TestLoftSectionsWholeCirclesAreTurned
@@ -3390,6 +3392,7 @@
 13	0.50	TestTwoCavitiesStayInOneLump
 13	0.50	TestSeparateLumpsStaySeparate
 13	2.00	TestPointInsideIsItsOwnClosestPoint
+1	0.10	TestPointsWhereTheNearestPieceIsUnclear
 14	0.01	TestArrangeAngleKeepsABodyThatIsAlreadySquare
 14	0.06	TestAsymmetricChamferOnObliquePrismCapEdge
 14	3.20	TestAxialSectionUnionLiftedLobeKeepsCapLevel
@@ -4150,3 +4153,11 @@
 11	0.10	TestChamferEveryEdgeOfBoxNormalsFarAway
 15	2.00	TestTurnedToolIsExact
 15	0.50	TestTurnedToolWithItsOwnPlacementMoves
+13	0.80	TestPointLocationMovedBoolean
+6	0.60	TestPointLocationMovedMeshBoolean
+4	1.50	TestPointLocationBlendedRim
+1	0.50	TestPointLocationFilledRoot
+3	0.20	TestPointDistanceUnverifiedDrill
+13	0.20	TestPointDistanceUnverifiedCrossing
+14	0.10	TestPointDistanceUnverifiedEdge
+5	0.10	TestPointDistanceUnverifiedMouth
