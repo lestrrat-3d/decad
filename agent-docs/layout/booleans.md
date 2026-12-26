@@ -28,6 +28,7 @@ Boolean files and modify operations. The rules for rows live in `agent-docs/layo
 | `stack_brep_scale.go` | Admits solid stacks, and solid BReps with no blend face or band, for certified similarity. See evaluator §8. |
 | `point_cap_extremes.go` | Resolves Split cap faces and selects the ends using facetedrecord's centroid-order proof. See loft-point design. |
 | `internal/lyingpair/` | Answers a Boolean of two parts that lie apart, one in the other, or are the same solid with one part's own record. See prism-boolean Part L. |
+| `internal/apartrecord/` | The record of solids proven apart: a `Union` keeps each one's own record. See prism-boolean Part L §4. |
 | `internal/boolupstream/` | Attributes an analytic Boolean result's faces to the operand face each lies inside, caps by exact plane, others by surface and outline, in `Upstream`. `AttachWhole` names a stack that replaces joins, `AttachKept` an operand kept whole. Hands on blend rounding (evaluator §6). See prism-boolean §11. |
 | `internal/capplane/` | Reads a `CapRecord` plane, a sweep axis and plane identity as exact rationals for Loft cap levels and Boolean attribution. See prism-boolean §11, loft §18. |
 | `union_refined.go` | `Union(...).RefineTo` implementation: builds a straight-bevel sector join of a blank and its teeth once, at the refinement bound, or refuses before building. See body-refine §7.1. |

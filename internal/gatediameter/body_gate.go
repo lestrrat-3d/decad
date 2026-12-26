@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/chainrecord"
@@ -283,6 +284,13 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 		// by the box's own proven Bound so the box's uncertainty can only
 		// tighten the gate, never loosen it (agent-docs/surface-design.md §5.1,
 		// verification §3).
+		box := body.Bounds
+		d := math.Max(box.Max.X-box.Min.X, math.Max(box.Max.Y-box.Min.Y, box.Max.Z-box.Min.Z))
+		d, ok := diameter.LowerForDisplacement(d, box.Bound.Base())
+		return handledGate(d, ok, nil)
+	}
+	if _, ok := body.Payload.(apartrecord.Payload); ok {
+		// The box of several solids is a lower bound for the reason the arm above gives.
 		box := body.Bounds
 		d := math.Max(box.Max.X-box.Min.X, math.Max(box.Max.Y-box.Min.Y, box.Max.Z-box.Min.Z))
 		d, ok := diameter.LowerForDisplacement(d, box.Bound.Base())

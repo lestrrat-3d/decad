@@ -11,6 +11,7 @@ import (
 
 	"github.com/lestrrat-3d/units"
 
+	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/axialsection"
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/booloperand"
@@ -623,6 +624,14 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 			if hooks.Partial != nil {
 				*hooks.Partial = true
 			}
+			return n, nil
+		}
+	}
+	// agent-docs/prism-boolean-design.md Part L: a join of solids that are apart keeps both records.
+	if hooks.Inset && op == meshbool.OpUnion {
+		if n, ok, err := apartrecord.Union(ctx, env, a, b); err != nil {
+			return nil, hooks.AsBooleanError(op, err)
+		} else if ok {
 			return n, nil
 		}
 	}

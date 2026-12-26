@@ -212,11 +212,13 @@ func inheritHeldChecks(ctx context.Context, inputs []OperationInput, produced ..
 					sources = append(sources, in.Body.cut.parts...) // its mesh rests on these, and on no earlier mesh
 					continue
 				}
-				o := in.Body.operand()
+				var o *Body
 				if len(produced) == 1 && produced[0].cut != nil {
-					o = in.Body // an image of the thread's own mesh; its cut inherits when built
+					o = in.Body // an image of its own shape; the produced body's cut inherits when built
 				} else if m := in.Body.builtMesh(); m != nil && len(produced) != 0 && produced[0].fromMeshes {
 					o = m
+				} else {
+					o = in.Body.operand()
 				}
 				sources = append(sources, shapeNode(o))
 			}
