@@ -50,29 +50,31 @@ type movedRecord struct {
 // rigidlyMoved reads payload so. ok is false for a record with no form in its own coordinates and for a map with a larger
 // defect than turns leave. An r3.Transform holds no scale or shear, so a map with a small one is a rounded motion.
 func rigidlyMoved(payload topo.Payload) (movedRecord, bool) {
-	own, m, walls, ok := inOwnAxes(payload)
-	if !ok {
+	return movedIn(payload, false)
+}
+
+// ownBlend reads a cap blend or a BRep with blend bands as rigidlyMoved reads other records. Its band patches take a
+// second build (ownView), so it is read so only where the placed faces leave the answer open.
+func ownBlend(payload topo.Payload) (movedRecord, bool) {
+	switch pl := payload.(type) {
+	case capblend.Payload:
+	case breprecord.Payload:
+		if len(pl.LoopBands) == 0 {
+			return movedRecord{}, false
+		}
+	default:
 		return movedRecord{}, false
 	}
-	// A cap blend's own view takes a second build. A map that only swaps and reverses axes leans no face, so the placed
-	// body is read as it stands.
-	if _, blend := own.(capblend.Payload); blend && swapsAxes(m) {
+	return movedIn(payload, true)
+}
+
+func movedIn(payload topo.Payload, blends bool) (movedRecord, bool) {
+	own, m, walls, ok := inOwnAxes(payload, blends)
+	if !ok {
 		return movedRecord{}, false
 	}
 	charge, err := massmoment.MapChargeOf(m)
 	return movedRecord{own: own, m: m, walls: walls, defect: charge.Stretch}, err == nil && charge.Stretch <= rigidDefect
-}
-
-// swapsAxes reports whether every entry of the orthonormal map m is exactly zero, one or minus one.
-func swapsAxes(m [3][3]*big.Rat) bool {
-	for _, row := range m {
-		for _, x := range row {
-			if x.Sign() != 0 && !(x.IsInt() && x.Num().CmpAbs(big.NewInt(1)) == 0) {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // rigidPull answers the pull question for the body moved rigidly. In the record's own coordinates a direction c frees or
@@ -98,7 +100,7 @@ func rigidPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifi
 		if _, err := budget.StepN(work); err != nil {
 			return undercutOutcome{}, err
 		}
-		out, err := normalRule(ctx, budget, view.body, r.own, c, 0)
+		out, err := normalRule(ctx, budget, view.body, view.own, c, 0)
 		if err != nil {
 			return undercutOutcome{}, err
 		}
@@ -108,7 +110,7 @@ func rigidPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifi
 		if b.Kind != topo.BodySolid {
 			return out, nil
 		}
-		if free, err := provenFree(ctx, budget, view.body, r.own, c, pull); err != nil || free {
+		if free, err := provenFree(ctx, budget, view.body, view.own, c, pull); err != nil || free {
 			return out, err
 		}
 		cleared = true
@@ -123,7 +125,7 @@ func rigidPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifi
 	if _, err := budget.StepN(work); err != nil {
 		return undercutOutcome{}, err
 	}
-	out, err := normalRule(ctx, budget, view.body, r.own, judged, allow)
+	out, err := normalRule(ctx, budget, view.body, view.own, judged, allow)
 	if err != nil {
 		return undercutOutcome{}, err
 	}
@@ -140,20 +142,33 @@ func rigidPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifi
 	return out, nil
 }
 
-// ownBody is the body whose faces the normal rule reads for a record in its own coordinates.
+// ownBody is the body and record the normal rule reads for a record in its own coordinates.
 type ownBody struct {
 	body *topo.Body
+	own  topo.Payload
 	of   map[*topo.Face]*topo.Face // body's faces to those of the judged body; nil where they are the same
 }
 
-// ownView is b for a record that the normal rule reads from the record alone, and for a cap blend, whose band patches it
-// reads from built faces, a throwaway build of the record in its own coordinates.
+// ownView is b for a record that the normal rule reads from the record alone. A cap blend and a BRep with bands have band
+// patches that are read from built faces, so for them it is a throwaway build of the record in its own coordinates.
 func ownView(ctx context.Context, b *topo.Body, own topo.Payload) (ownBody, error) {
-	pl, ok := own.(capblend.Payload)
-	if !ok {
-		return ownBody{body: b}, nil
+	env := topo.Env{Doc: &topo.Document{}, Ref: b.Origin.Producer, Alloc: revolveboretess.ScratchAlloc{}}
+	var built *topo.Body
+	var err error
+	switch pl := own.(type) {
+	case capblend.Payload:
+		built, err = capblend.Build(ctx, env, pl)
+	case breprecord.Payload:
+		if len(pl.LoopBands) == 0 {
+			return ownBody{body: b, own: own}, nil
+		}
+		if built, err = breprecord.Build(ctx, env, pl); err == nil {
+			// The build states the patches of the record it was given.
+			own = built.Payload
+		}
+	default:
+		return ownBody{body: b, own: own}, nil
 	}
-	built, err := capblend.Build(ctx, topo.Env{Doc: &topo.Document{}, Ref: b.Origin.Producer, Alloc: revolveboretess.ScratchAlloc{}}, pl)
 	if err != nil {
 		return ownBody{}, err
 	}
@@ -161,7 +176,7 @@ func ownView(ctx context.Context, b *topo.Body, own topo.Payload) (ownBody, erro
 	for role, f := range topobuild.FacesByRole(built) {
 		of[f] = theirs[role]
 	}
-	return ownBody{body: built, of: of}, nil
+	return ownBody{body: built, own: own, of: of}, nil
 }
 
 // faces names the judged body's faces for those of v.body. ok is false where one has no face of the same role.
@@ -236,7 +251,7 @@ func sameWay(a, b r3.Vec) bool {
 // inOwnAxes is payload stated in its own coordinates, with no placement; the exact map from those to the world, by rows;
 // and the directions of its straight walls and their normals. ok is false for a record whose survey reads the placed
 // body.
-func inOwnAxes(payload topo.Payload) (topo.Payload, [3][3]*big.Rat, []r3.Vec, bool) {
+func inOwnAxes(payload topo.Payload, blends bool) (topo.Payload, [3][3]*big.Rat, []r3.Vec, bool) {
 	flat, err := r3.NewFrame(r3.Vec{}, r3.Vec{X: 1}, r3.Vec{Y: 1})
 	if err != nil {
 		return nil, [3][3]*big.Rat{}, nil, false
@@ -272,12 +287,15 @@ func inOwnAxes(payload topo.Payload) (topo.Payload, [3][3]*big.Rat, []r3.Vec, bo
 		pl.Frame, pl.Xform = flat, r3.Identity()
 		own = pl
 	case capblend.Payload:
+		if !blends {
+			return nil, [3][3]*big.Rat{}, nil, false
+		}
 		frame, loops = pl.Frame, append(loops, pl.Profile.Outer)
 		loops = append(loops, pl.Profile.Holes...)
 		pl.Frame, pl.Xform = flat, r3.Identity()
 		own = pl
 	case breprecord.Payload:
-		if len(pl.LoopBands) != 0 || pl.BossShell != nil || pl.PocketShell != nil {
+		if len(pl.LoopBands) != 0 && !blends || pl.BossShell != nil || pl.PocketShell != nil {
 			return nil, [3][3]*big.Rat{}, nil, false
 		}
 		pl.Xform = r3.Identity()
