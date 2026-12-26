@@ -157,6 +157,23 @@ from the other body's box than the upper end of that gap, the nearest points lie
 and the pair is `boundaryaudit.PairDisjoint` with that interval. Anything else falls to the arm below. The tolerance
 gate's diameter is read from the two bodies themselves, never from `x`.
 
+**The rim of a round opening** (`internal/verifyrun/rim_gap.go`). Where a tool does stand over the nearest points,
+one arrangement still has a closed form: `x` and `y` are axis boxes, one tool `T` was cut from `x`, and `T` is a full,
+unmoved Revolve about a coordinate direction, a ball or a ring torus (its axis across the face), every number exact in
+its record. `y` starts `g > 0` beyond a face of `x` and its footprint lies on that face. `T`'s centre stands `h` beyond
+the face with `-s < h ≤ g` (`s` the ball's or tube's radius, so `T` opens the face), and the opening lies strictly
+inside the face. The opening is the disc of radius `w = √(s² − h²)`, or the ring `M ± w`. Then the gap is
+`√(m² + g²)`, `m` the margin by which `y`'s footprint stays inside the opening: `max(0, w − r_max)` for a ball,
+`max(0, min(r_min − (M − w), (M + w) − r_max))` for a ring, `r_min` and `r_max` the footprint's radial range.
+
+Proof. Take a point of `y` at radius `r` inside the opening, `z ≥ g` above the face, and `a` its radial distance to the
+nearer edge. The nearest material at depth `t` under the face is at radial distance `u(t) − (u(0) − a)` or farther,
+`u(t)` the tool's half section at that depth. The square of the distance, `(radial)² + (z + t)²`, does not fall with
+`t`: its derivative is at least `2(z − h)` for `h ≥ 0` and at least `2z` for `h < 0`. Where the radial term reaches
+zero the depth alone already exceeds `z² + a²`. So no point of `x − T` is nearer than the rim or the point straight
+below, both on the face and both in `x − T`, which gives the upper end. Removing more never brings `x − T` closer, which
+gives the lower end.
+
 **The exact planar arm** (`internal/verifyrun/clearance.go`) answers a pair the analytic
 kernel leaves `boundaryaudit.PairUndecided` when one operand is a payload that kernel has
 no carrier model for and the exact planar relation can read: a

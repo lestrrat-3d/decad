@@ -4188,3 +4188,4 @@
 5	0.1	TestCrossingCutKeepsItsOwnBound
 1	0.6	TestBlendsOnACrossingBooleanResult
 4	0.1	TestCrossingCutNearTangentFillet
+5	0.3	TestVerifyReadsTheGapToTheRimOfARoundOpening
