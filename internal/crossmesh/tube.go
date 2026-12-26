@@ -43,25 +43,36 @@ func (t *tubed) face(verts []r3.Vec, f *topo.Face) int {
 // BuildTube meshes a pipe with bores through its walls (agent-docs/bored-shaft-design.md §8). outer and inner are its two
 // walls, piece and hollow as Mesh.Body reads them, and tol the chord tolerance of the pipe and then that of each bore.
 //
-// Each wall is meshed as a bored shaft's is, with lines of its own, and the hole's facets are then turned round. A bore's
-// wall runs from a mouth on one of them to a mouth on the other.
+// Each wall is meshed as a bored shaft's is, both with lines at the same angles, and the hole's facets are then turned
+// round. A bore's wall runs from a mouth on one of them to a mouth on the other.
+//
+// The mesh's held check runs here, so that a mesh it would refuse later is refused while the Boolean can still take the
+// body.
 func BuildTube(ctx context.Context, outer, inner boredshaft.Model, piece func(*topo.Face) int, hollow float64,
 	tol []float64) (*Mesh, error) {
-	o, err := newBuilder(outer, tol)
+	// The pipe's wall, the larger circle, asks at least as many lines as the hole's.
+	n, sag, err := chords(outer.Radius.Hi, 0.9*tol[0], 8)
 	if err != nil {
 		return nil, err
 	}
-	in, err := newBuilder(inner, tol)
+	m, inSag, err := chords(inner.Radius.Hi, 0.9*tol[0], n)
 	if err != nil {
 		return nil, err
 	}
+	if m != n {
+		return nil, declined("the pipe's two walls take different lines")
+	}
+	o, in := lined(outer, tol, n, sag), lined(inner, tol, n, inSag)
+	o.turnLines(in)
 	in.store, in.wall = o.store, len(o.out.Facets)
 	o.out.Facets = append(o.out.Facets, nil)
 	o.rimCorners()
 	in.rimCorners()
 	o.out.Rims = 2 * (o.n + in.n)
 	o.out.tube = &tubed{piece: piece, hollow: hollow, top: o.n, hole: in.wall}
-	annuli(o, in)
+	if err := annuli(o, in); err != nil {
+		return nil, err
+	}
 
 	budget := proofbound.NewWorkBudget(ctx)
 	for i, c := range outer.Cuts {
@@ -100,29 +111,50 @@ func BuildTube(ctx context.Context, outer, inner boredshaft.Model, piece func(*t
 	if err := in.slivers(budget); err != nil {
 		return nil, err
 	}
-	return o.walls(ctx, budget)
+	mesh, err := o.walls(ctx, budget)
+	if err != nil {
+		return nil, err
+	}
+	if err := mesh.Check(ctx); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, declined("the facets are not proven apart")
+	}
+	mesh.checked = true
+	return mesh, nil
 }
 
-// annuli adds the flat ends, a strip of facets from one rim to the other that takes its next corner from whichever rim
-// has the next one in angle.
-func annuli(o, in *builder) {
-	angle := func(b *builder, j int) float64 { return b.off + float64(j)*b.step }
-	corner := func(b *builder, j, end int) int { return b.on[j%b.n][end] }
-	// first is the hole's line nearest in angle to the pipe's first one.
-	first := int(math.Round((o.off - in.off) / in.step))
-	first = (first%in.n + in.n) % in.n
-	turn := math.Remainder(angle(in, first)-angle(o, 0), 2*math.Pi) - (angle(in, first) - angle(o, 0))
-	for j, k := 0, 0; j < o.n || k < in.n; {
-		// a, b and c run counterclockwise seen from the far end.
-		var a, b, c [2]int // each corner at the near end and at the far one
-		at := func(w *builder, line int) [2]int { return [2]int{corner(w, line, 0), corner(w, line, 1)} }
-		a, c = at(o, j), at(in, first+k)
-		if k == in.n || j < o.n && angle(o, j+1) < angle(in, first+k+1)+turn {
-			b, j = at(o, j+1), j+1
-		} else {
-			b, k = at(in, first+k+1), k+1
+// annuli adds the flat ends, a strip of two facets between each two neighbouring lines.
+//
+// The two rims have their corners at the same angles, so the hole's lies inside the pipe's. Every facet must still turn the
+// way its end does, which fails where the wall is as thin as the corners' move: the mesh is then left to the Boolean.
+func annuli(o, in *builder) error {
+	at := func(w *builder, line int) [2]int { return [2]int{w.on[line%w.n][0], w.on[line%w.n][1]} }
+	for j := range o.n {
+		a, b, c, d := at(o, j), at(o, j+1), at(in, j), at(in, j+1)
+		// a, b and c of each run counterclockwise seen from the far end.
+		for _, f := range [2][3][2]int{{a, b, c}, {b, d, c}} {
+			if !o.turns(f[0], f[1], f[2]) {
+				return declined("the rims of a flat end come too near each other")
+			}
+			o.tri(Start, f[2][0], f[1][0], f[0][0], r3.Vec{}, 0, [3]float64{})
+			o.tri(End, f[0][1], f[1][1], f[2][1], r3.Vec{}, 0, [3]float64{})
 		}
-		o.tri(Start, c[0], b[0], a[0], r3.Vec{}, 0, [3]float64{})
-		o.tri(End, a[1], b[1], c[1], r3.Vec{}, 0, [3]float64{})
 	}
+	return nil
+}
+
+// turns reports whether the facets a, b and c of both flat ends run counterclockwise seen from the far end by more than
+// the corners' move and the rounding can undo.
+func (b *builder) turns(a, c, d [2]int) bool {
+	for end := range 2 {
+		p, u, v := b.at[a[end]], b.at[c[end]], b.at[d[end]]
+		longest := max(u.Sub(p).Len(), v.Sub(u).Len(), p.Sub(v).Len())
+		slack := 2*b.move + 1e-12*p.Len()
+		if !(u.Sub(p).Cross(v.Sub(p)).Z > 4*slack*longest+16*slack*slack) {
+			return false
+		}
+	}
+	return true
 }

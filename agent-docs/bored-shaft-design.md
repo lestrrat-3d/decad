@@ -200,6 +200,21 @@ charges are positive, so any set of facets has at most their sum.
 (`heldmass.Tighter`), with the bound of the integrals of §5. That bound says nothing of the facets. The volume the facets enclose
 differs from it by a chord error, which stays in `VolSymDiff` and in `Mesh.Bound`, and every reader of the mesh takes those.
 
+**Pipes.** `crossmesh.BuildTube` meshes a bored pipe (§7, `boredshaft.Drilled`) as two such walls sharing one list of corners,
+both with the same number of lines at the same angles (the larger circle's count, turned clear of the mouth
+ends of both walls): the pipe's wall, and the hole's wall built facing outward and then turned round. The two have the same
+tolerance. A bore's wall runs from a mouth on one to the mouth on the other, so it has one strip for each wall of the pipe it
+passes, and none for the wall a bore that ends in the hollow stops short of. A flat end is two facets between each two
+neighbouring lines, so the hole's rim lies inside the pipe's. Each facet must still turn the way its end does by more than the
+corners' move. Each of the hole's `K` adds material where the pipe's takes it away, and the sum of their volumes covers both.
+
+The existing gates of the class prove the true bores apart from each other and the ends, not the sampled mouth polygons. So the
+mesh's held check, which compares all of a pipe's facets, the flat ends' included, runs while the mesh is built, and a mesh it
+refuses is left to the Boolean.
+
+A mouth's edge can be acute, and `Verify`'s wall reading casts a ray beside each acute edge
+(`agent-docs/mesh-wall-survey-design.md` W1a), so large facets beside a mouth do not hide it.
+
 ## Bores through a wall of another solid
 
 `Of` also takes a turned solid. `revolveplan.Payload.RoundWalls` lists its round walls, for a full turn about one of the sketch

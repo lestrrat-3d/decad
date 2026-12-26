@@ -34,6 +34,8 @@ type Mesh struct {
 	Facets [][][3]int
 	// Rims is how many of the vertices are on the two rims. They come first, and every other one is on a mouth.
 	Rims int
+	// checked reports that Check has passed while the mesh was built.
+	checked bool
 	// Volume bounds the symmetric difference with the true body, which lies in Cells but for a volume of at most Rest,
 	// and Area what the area of any set of facets misses.
 	Volume, Area, Rest float64
@@ -151,8 +153,14 @@ func (b *builder) ends() (ends []float64, near bool) {
 }
 
 // turnLines sets the shaft's lines. They turn together where a mouth's end would lie on one or close beside one.
-func (b *builder) turnLines() {
-	if ends, near := b.ends(); near {
+// A builder of a second wall with the same lines takes part, and gets the same ones.
+func (b *builder) turnLines(others ...*builder) {
+	ends, near := b.ends()
+	for _, o := range others {
+		more, close := o.ends()
+		ends, near = append(ends, more...), near || close
+	}
+	if near {
 		slices.Sort(ends)
 		widest := 0.0
 		for i, to := range append(ends[1:len(ends):len(ends)], ends[0]+1) {
@@ -162,6 +170,10 @@ func (b *builder) turnLines() {
 		}
 	}
 	b.setLines()
+	for _, o := range others {
+		o.off = b.off
+		o.setLines()
+	}
 }
 
 func (b *builder) setLines() {

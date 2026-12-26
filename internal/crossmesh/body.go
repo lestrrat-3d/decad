@@ -94,11 +94,15 @@ func (m *Mesh) Body(ctx context.Context, env topo.Env, own *topo.Body, single *f
 
 // Check compares every facet with every other. Facets with no corner on a mouth are a plain round prism's, or a turned solid's
 // own, whose mesh has its own check. A strip made anew can have a facet between that solid's corners that its mesh did not have.
+// A bored pipe's facets between two rims' corners can cross, so all of them are compared.
 func (m *Mesh) Check(ctx context.Context) error {
+	if m.checked {
+		return ctx.Err()
+	}
 	h := meshbool.HeldRounding{Verts: slices.Clone(m.Verts), Tris: slices.Concat(m.Facets...), Exact: make([]proof.Xpt, len(m.Verts)),
 		Moved: make([]bool, len(m.Verts)), Movable: make([]bool, len(m.Verts))}
 	for i, v := range m.Verts {
-		h.Exact[i], h.Moved[i] = proof.XptOf(v), i >= m.Rims
+		h.Exact[i], h.Moved[i] = proof.XptOf(v), i >= m.Rims || m.tube != nil
 	}
 	for _, v := range m.remade {
 		h.Moved[v] = true
