@@ -2304,7 +2304,8 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   (`separatedSourcePlanes`). Each held point then moves to its true one inside
   its own half-space, so the two pieces never meet on the way. A foot that stands
   1e-13 mm off a block's face owes nothing for that face.
-- **Flat faces.** A facet whose true piece lies in a plane on record (`truePlane`) moves along that plane only. A
+- **Flat faces.** A facet whose true piece lies in a plane on record (`truePlane`) moves along that plane, apart from
+  the little its corners and its true piece lie off it. A
   held point and its true point differ along the plane's normal by no more than the corners and the true piece lie
   off the plane, and across it by the facet's bound. Two points that meet on the way differ, along the normal of
   either held facet, by at most both moves along that normal. So the slab about a facet's plane is that wide, and

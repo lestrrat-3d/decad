@@ -20,8 +20,8 @@ import (
 // facet counts with more than its own area. It reads no crossing of the held
 // facets, so it holds where they show none.
 //
-// A facet whose true piece lies in a plane on record moves along that plane only
-// (facetMove). Two points that meet on the way differ, along the normal of
+// A facet whose true piece lies in a plane on record moves along that plane, and
+// off it only as far as its corners and its true piece lie off it (facetMove). Two points that meet on the way differ, along the normal of
 // either facet, by no more than both moves along that normal, so the slab about
 // each facet's plane is only that wide. An exact tool face that crosses such a
 // planar face square counts nothing: the planar face still lies in its plane.
