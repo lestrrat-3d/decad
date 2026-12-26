@@ -138,6 +138,19 @@ func (cr CarrierRecord) ExactLoop(l int) bool {
 	return cr.LoopMax(l) == 0
 }
 
+// ExactWalls reports whether every carrier of the section is exact, so that
+// only the junctions between walls moved.
+func (cr CarrierRecord) ExactWalls() bool {
+	for _, loop := range cr.Segment {
+		for _, d := range loop {
+			if d != 0 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // wellFormed reports whether the record's entries match its profile's shape
 // and are finite, non-negative and at most delta.
 func (cr CarrierRecord) wellFormed(delta float64) bool {

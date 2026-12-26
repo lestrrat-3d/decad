@@ -245,6 +245,15 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		}
 	}
 	if err := pp.RequireExactSection("fillets"); err != nil {
+		if route.Prism == nil && !sweepReduction {
+			out, matched, viewErr := exactCarrierViewBlend(ctx, env, hooks, b, edges, nil,
+				func(view *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge, _ map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
+					return retainedblend.Fillet(ctx, env, view, fp, edges, rmm, rDelta)
+				})
+			if matched || viewErr != nil {
+				return Result{Body: out}, viewErr
+			}
+		}
 		return Result{}, err
 	}
 

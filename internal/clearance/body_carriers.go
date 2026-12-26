@@ -21,10 +21,13 @@ type BodyCarriers struct {
 }
 
 // BuildPrismBodyCarriers reads the same live prism record used to build its
-// topology. A displaced section cannot certify an exact carrier model.
-func BuildPrismBodyCarriers(budget *proofbound.WorkBudget, pp prismrecord.Payload) (BodyCarriers, bool, error) {
+// topology. A displaced section has a model only with rec, the body's valid
+// carrier record, where every wall is exact: only the ends of the walls then
+// moved, each along its own carrier, and the model charges SectionDelta. rec
+// is nil for a caller that holds no record.
+func BuildPrismBodyCarriers(budget *proofbound.WorkBudget, pp prismrecord.Payload, rec *prismrecord.CarrierRecord) (BodyCarriers, bool, error) {
 	var no BodyCarriers
-	if pp.SectionDelta != 0 {
+	if pp.SectionDelta != 0 && (rec == nil || rec.SectionDelta != pp.SectionDelta || !rec.ExactWalls()) {
 		return no, false, nil
 	}
 	loops, err := boundarywalk.SurveyLoops(budget, boundarywalk.Profile(pp.Profile))
@@ -39,7 +42,7 @@ func BuildPrismBodyCarriers(budget *proofbound.WorkBudget, pp prismrecord.Payloa
 		return no, false, err
 	}
 	pointTerm := CarrierLiftRound(built.Faces)
-	delta := proofbound.AbsSumUpper(pointTerm, pp.AxialDelta(),
+	delta := proofbound.AbsSumUpper(pointTerm, pp.AxialDelta(), proofbound.ProductUpper(pp.LiftFactor(), pp.SectionDelta),
 		BodyFaceTiltDelta(built.Faces, pp.Frame, pp.Xform))
 	if prismrecord.HasInset(pp) {
 		inset, err := pp.InsetSampleBound(budget)

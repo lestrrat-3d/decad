@@ -4992,7 +4992,7 @@ denoted holes have irrational coordinates, so no float record states them.
 The target's own loops still enter the result verbatim, and the `Cut` lists
 them as loops with exact carriers (prism-boolean §7, "Exact carriers").
 
-A `Chamfer` that the corner rewrite refuses this way runs on the body's
+A `Fillet` or `Chamfer` that the corner rewrite refuses this way runs on the body's
 faceted view (`exactCarrierViewBlend`,
 `internal/brepmodify/exact_carrier_view.go`), by §2.1's three steps with one
 change to step 1. The view keeps a retained tag on each cap and on each side
@@ -5006,7 +5006,9 @@ rewrites only faces with an exact tag, so a selection on a displaced loop is
 not recognized and keeps the `RequireExactSection` refusal. A receiver whose
 carrier record is valid (`agent-docs/prism-boolean-design.md` Part K §3) first tries
 the lateral carrier route (§7 there); when Table CB refuses a `Chamfer`, the
-call falls through to this view exactly as for a receiver with no record. The
+call falls through to this view exactly as for a receiver with no record. A
+`Fillet` that Table CB refuses keeps that refusal; it reaches the view where no
+carrier route matches its selection, such as one straight cap edge. The
 result is a
 `facetedPayload`, as in §2.1. For the 3 mm rounded-triangle plate of
 `apitest/chamfer_pattern_socket_test.go` with three pattern-copied sockets, a

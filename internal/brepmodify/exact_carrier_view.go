@@ -11,7 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
-// exactCarrierViewBlend is a Chamfer of a prism whose section carries a
+// exactCarrierViewBlend is a Fillet or Chamfer of a prism whose section carries a
 // displacement (agent-docs/modify-design.md Part B §2.2). The corner rewrite
 // refuses such a receiver, since it reads the displaced coordinates, so the
 // body is restated as its faceted view like shellViewBlend's: its own

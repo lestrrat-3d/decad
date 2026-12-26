@@ -113,8 +113,16 @@ func buildBodyGeom(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, bool
 	var err error
 	switch pl := b.Payload.(type) {
 	case prismrecord.Payload:
+		var rec *prismrecord.CarrierRecord
+		if pl.SectionDelta != 0 {
+			record, valid, err := prismrecord.CarrierRecordOf(budget, b)
+			if err != nil || !valid {
+				return nil, false, err
+			}
+			rec = &record
+		}
 		var built clearance.BodyCarriers
-		built, ok, err = clearance.BuildPrismBodyCarriers(budget, pl)
+		built, ok, err = clearance.BuildPrismBodyCarriers(budget, pl, rec)
 		if ok && err == nil {
 			g.faces = append(g.faces, built.Faces...)
 			g.delta, g.carrierDelta = built.Delta, built.Delta
