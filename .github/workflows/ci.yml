@@ -243,11 +243,12 @@ jobs:
             | select("\(.repository_id) \(.head_repository_id)" == env.REPOSITORY_ID + " " + env.REPOSITORY_ID) | .id')"
           for run in $runs; do
             state="$(gh api "${api}/actions/runs/${run}" --jq '"\(.event) \(.path) \(.conclusion)"')"
-            jobs="$(gh api "${api}/actions/runs/${run}/jobs?per_page=100" --jq '[.jobs[]
-              | select(.name == "CI gate" or (.name | test("^test \\(ubuntu-latest, -race, [0-9]+\\)$")))]
-              | "\(map(select(.name == "CI gate")) | length) \(length) \(map(select(.conclusion == "success")) | length)"')"
-            echo "tree ${tree}: run ${run} is ${state}; gates, gates and root shards, successful ones: ${jobs}"
-            if [ "$state" = "pull_request .github/workflows/ci.yml success" ] && [ "$jobs" = "1 17 17" ]; then
+            jobs="$(gh api "${api}/actions/runs/${run}/jobs?per_page=100" --jq '
+              (["CI gate", "test (ubuntu-latest, -race, \(range(16)))" | "\(.) success"] | sort) == ([.jobs[]
+              | select(.name == "CI gate" or (.name | test("^test \\(ubuntu-latest, -race, [0-9]+\\)$")))
+              | "\(.name) \(.conclusion)"] | sort)')"
+            echo "tree ${tree}: run ${run} is ${state}; gate and shards 0 to 15 green: ${jobs}"
+            if [ "$state" = "pull_request .github/workflows/ci.yml success" ] && [ "$jobs" = "true" ]; then
               echo "run=${run}" >> "$GITHUB_OUTPUT"
               break
             fi
