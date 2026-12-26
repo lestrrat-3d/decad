@@ -22,12 +22,13 @@ type thinSearch struct {
 	k      *WallKernel
 	budget *proofbound.WorkBudget
 	items  []tripleItem
-	boxes  [][4]float64     // least x and y, greatest x and y
-	spans  ExtremeAggregate // only its lower end is read
-	hi     float64          // no wall wider than this is looked for
-	seen   bool             // hi is a witness
-	cut    bool             // the search stopped early, so the full survey answers
-	open   float64          // least diameter of a disk that Validate could not decide
+	boxes  [][4]float64        // least x and y, greatest x and y
+	ends   map[[2]float64]bool // the ends of straight edges
+	spans  ExtremeAggregate    // only its lower end is read
+	hi     float64             // no wall wider than this is looked for
+	seen   bool                // hi is a witness
+	cut    bool                // the search stopped early, so the full survey answers
+	open   float64             // least diameter of a disk that Validate could not decide
 	fit    fitSearch
 }
 
@@ -53,14 +54,24 @@ func (f *fitSearch) open() bool { return f.Asked && !f.found }
 // not the widest empty one: Inradius may stay zero, and ask is answered instead.
 // fits is SurvStraddle where ask has no proven answer, also where a thinner wall
 // than ask.From made it idle.
+//
+// Where the search brings no answer, RunBudget runs after it on the same budget. A
+// budget with a step limit can therefore run out where RunBudget alone would fit;
+// that is an error, never an answer. Verify's own budget has no limit.
 func (k *WallKernel) Thinnest(budget *proofbound.WorkBudget, ask FitQuestion) (out WallSurveyOut, fits proofbound.SurvAdmission, err error) {
+	// The caps of a partial turn and a single edge have no witness, and squares of
+	// such large coordinates may overflow.
+	if k.HasWedge() || len(k.Elems) < 2 || k.Scale > 1e100 {
+		out, err := k.RunBudget(budget)
+		return out, widest(out, ask), err
+	}
 	crowd, err := k.crowded(budget)
 	if err != nil {
 		return WallSurveyOut{}, proofbound.SurvStraddle, err
 	}
 	k.SubTolFar = k.SubTolFar || crowd
 	inf := math.Inf(1)
-	s := &thinSearch{k: k, budget: budget, spans: MinAggregate(), hi: k.FitMax + k.Tol, open: inf, fit: fitSearch{FitQuestion: ask}}
+	s := &thinSearch{k: k, budget: budget, spans: MinAggregate(), ends: map[[2]float64]bool{}, hi: k.FitMax + k.Tol, open: inf, fit: fitSearch{FitQuestion: ask}}
 	if err := s.run(); err != nil {
 		return WallSurveyOut{}, proofbound.SurvStraddle, err
 	}
@@ -88,15 +99,13 @@ func (s *thinSearch) run() error {
 		if err := WallBudgetStep(s.budget); err != nil {
 			return err
 		}
+		if e.Kind == SurveyLine {
+			s.ends[[2]float64{e.Ax, e.Ay}], s.ends[[2]float64{e.Bx, e.By}] = true, true
+		}
 		if e.Kind == SurveyArc && e.MatInside {
 			if err := s.takeAlone(DiskCand{X: e.Qx, Y: e.Qy, R: e.Rr, RBound: e.RrBound}); err != nil {
 				return err
 			}
-		}
-	}
-	if k.HasWedge() {
-		if err := k.WedgeCands(s.budget, s.takeAlone); err != nil {
-			return err
 		}
 	}
 	eqs, err := k.TripleEquations(s.budget)
@@ -135,7 +144,7 @@ func (s *thinSearch) pairs() error {
 			visitErr = s.take(DiskCand{X: x, Y: y, R: r, RBound: rBound}, i, j)
 		}
 	}
-	n := len(s.k.Elems) + len(s.k.Verts) // the wedge is taken by WedgeCands
+	n := len(s.items)
 	from, to := math.Inf(-1), s.k.Scale/64
 	for from <= s.reach() || s.fit.open() {
 		if to > 4*s.k.Scale {
@@ -307,15 +316,14 @@ func (s *thinSearch) gap(i, j int) float64 {
 	return g
 }
 
-// boxGap is the distance of the items' boxes. The caps of a partial turn are near
-// everything.
+// boxGap is the distance of the items' boxes.
 func (s *thinSearch) boxGap(i, j int) float64 {
 	a, b := s.boxes[i], s.boxes[j]
 	return math.Hypot(max(a[0]-b[2], b[0]-a[2], 0), max(a[1]-b[3], b[1]-a[3], 0))
 }
 
 // itemBoxes is the box of every arc, with the rounding of its computed points,
-// and of every straight item. The wedge has the whole plane.
+// and of every straight item.
 func (k *WallKernel) itemBoxes(n int) [][4]float64 {
 	inf := math.Inf(1)
 	boxes := make([][4]float64, n)

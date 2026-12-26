@@ -118,9 +118,6 @@ func rootAbove(q *big.Rat) float64 {
 // and returns a width that the thinnest wall does not exceed, or +Inf.
 func (s *thinSearch) witness(i, j int, x, y float64) (float64, error) {
 	none := math.Inf(1)
-	if s.k.HasWedge() {
-		return none, nil
-	}
 	e, f := s.items[i], s.items[j]
 	ne := len(s.k.Elems)
 	switch {
@@ -129,12 +126,12 @@ func (s *thinSearch) witness(i, j int, x, y float64) (float64, error) {
 	case e.plain && f.corner && !e.corner:
 		p, a, b := exactPoint(f.a), exactPoint(e.a), exactPoint(e.b)
 		u := foot(p, a, b)
-		if !s.lineEnd(f.a) || !onPiece(u) {
+		if !s.ends[f.a] || !onPiece(u) {
 			return none, nil
 		}
 		return s.chordWitness(p, a.along(b.minus(a), u), -1)
 	case e.corner && f.corner:
-		if !s.lineEnd(e.a) || !s.lineEnd(f.a) {
+		if !s.ends[e.a] || !s.ends[f.a] {
 			return none, nil
 		}
 		return s.chordWitness(exactPoint(e.a), exactPoint(f.a), -1)
@@ -142,16 +139,6 @@ func (s *thinSearch) witness(i, j int, x, y float64) (float64, error) {
 		return s.ringWitness(i, j, x, y)
 	}
 	return none, nil
-}
-
-// lineEnd reports that v is the end of a straight edge, so a point of the boundary.
-func (s *thinSearch) lineEnd(v [2]float64) bool {
-	for _, it := range s.items[:len(s.k.Elems)] {
-		if it.plain && (it.a == v || it.b == v) {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *thinSearch) facingWitness(i, j int) (float64, error) {
@@ -256,11 +243,11 @@ func (s *thinSearch) ringWitness(i, j int, x, y float64) (float64, error) {
 		if err := WallBudgetStep(s.budget); err != nil {
 			return none, err
 		}
-		if l != i && l != j && s.clearance(l, cx, cy) < w/2+off {
+		if l != i && l != j && !(s.clearance(l, cx, cy) >= w/2+off) {
 			return none, nil
 		}
 	}
-	if off >= w/4 {
+	if !(off < w/4) {
 		return none, nil
 	}
 	return s.inMaterial(cx, cy, w)
@@ -295,6 +282,8 @@ func (s *thinSearch) inMaterial(x, y, width float64) (float64, error) {
 // clearance is a proven lower bound of a point's distance from an edge. Its slack
 // is 2^13 units in the last place of the section's size, for a few rounded
 // operations on values no larger than that size, the point's own rounding included.
+// It is not a number where that overflows, so a caller asks whether it is enough and
+// never whether it is too little.
 func (s *thinSearch) clearance(i int, x, y float64) float64 {
 	e, slack := s.k.Elems[i], 0x1p-40*s.k.Scale
 	if e.Kind == SurveyLine {
