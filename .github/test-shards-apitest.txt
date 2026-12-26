@@ -2704,7 +2704,7 @@
 11	0.02	TestStackedBlindCutReusesExactInterface
 11	6.30	TestStackedBrepViewFilletReachesRetainedBlend
 11	0.01	TestStackedUnionFlushCornerBoss
-11	1.30	TestSteppedBoreOffTheExactMapIsNotAnalytic
+11	1.30	TestSteppedBoreOffTheExactMap
 11	0.01	TestStitchConicalRevolveSheetCloses
 11	0.20	TestStitchCurvedWeldedRevolveSiblingsTessellate
 11	0.10	TestStitchLeavesComplementaryArcsFree

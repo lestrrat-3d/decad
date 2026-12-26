@@ -5215,7 +5215,7 @@ and PD7 is a charge:
 
 | PD | Condition (exact comparisons of recorded data unless stated) |
 |---|---|
-| **PD1** | Every selected edge is a lateral edge of the reading. A selection the op's classification refuses, a cap edge or a complete cap loop refuses with this row. (A Shell, an asymmetric chamfer or a record with loop bands never reaches the reading: SB1 alone.) |
+| **PD1** | Every selected edge is a lateral edge of the reading. A selection the op's classification refuses, a cap edge or a complete cap loop refuses with this row; complete planar loops that Part L §5.11 admits are built before this gate. (A Shell, an asymmetric chamfer or a record with loop bands never reaches the reading: SB1 alone.) |
 | **PD2** | Every circular segment of `S` is claimed by a P2(a) wall whose `WallCarrier.Radius > 0`, and every line by a P2(b) planar rectangle, never a P2(c) restated wall; a circular walk covers one segment. |
 | **PD3** | Each such segment's centre equals its carrier's bit for bit, `2δ < R`, and each recorded endpoint `P` satisfies `(R − δ)² ≤ |P − C|² ≤ (R + δ)²` over `big.Rat` (P5 makes the wall's endpoints the same points). A whole circle's radius equals the carrier's bit for bit. |
 | **PD4** | Every corner at which a circular walk meets another walk is selected; the refusal names the corner's section point. |
@@ -5638,8 +5638,10 @@ Displaced reading (§4.4; `apitest/revolve_shaft_class_b_blend_test.go`,
   perimeter; the keyway's two top edges, and all four lateral edges, fillet at
   r = 0.5 to their closed forms; a translated D-flat fillets to the same
   volume.
-- Refusals: one flat edge, and the keyway's floor edges alone (PD4); the
-  `x = 40` cap loop's chamfer (PD1); an asymmetric chamfer and a Shell (SB1);
+- The `x = 40` cap loop's d = 0.5 chamfer (Part L §5.11): within its bound of
+  the closed form.
+- Refusals: one flat edge, and the keyway's floor edges alone (PD4); an
+  asymmetric chamfer and a Shell (SB1);
   `Fillet` r = 10 (S5).
 - A record whose crossings sit 1e-4 off (displacement 2e-4) fillets to the
   real record's volume within both bounds with `SectionDelta` 0, and chamfers
