@@ -71,12 +71,12 @@ func (b *builder) cell(ctx context.Context, j int) error {
 		if err := swapStrip(ctx, points, tris, level, true); err != nil {
 			return err
 		}
-		refusal := b.turned(tris, corners, out, c, s)
+		refusal := b.turned(tris, corners, out)
 		if refusal != nil {
 			if err := swapStrip(ctx, points, plain, level, false); err != nil {
 				return err
 			}
-			if b.turned(plain, corners, out, c, s) != nil {
+			if b.turned(plain, corners, out) != nil {
 				return refusal
 			}
 			tris = plain
@@ -117,8 +117,8 @@ func swapStrip(ctx context.Context, points []triangulation.Point2, tris [][3]int
 }
 
 // turned refuses a strip's triangles where one faces into the wall, or against the bore beside its mouth. corners are the
-// mesh's vertices the triangles' corners stand for, and out, c and s the direction of the strip.
-func (b *builder) turned(tris [][3]int, corners []int, out r3.Vec, c, s float64) error {
+// mesh's vertices the triangles' corners stand for, and out the direction of the strip.
+func (b *builder) turned(tris [][3]int, corners []int, out r3.Vec) error {
 	for _, t := range tris {
 		x, y, z := corners[t[0]], corners[t[1]], corners[t[2]]
 		normal := b.at[y].Sub(b.at[x]).Cross(b.at[z].Sub(b.at[x]))
