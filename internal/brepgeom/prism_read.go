@@ -2,6 +2,7 @@ package brepgeom
 
 import (
 	"context"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/freeform"
@@ -90,6 +91,8 @@ type PrismWallSet struct {
 	Carriers           []CircleCarrier
 	RectPlanar         []bool
 	ZloDelta, ZhiDelta float64
+	// wallFaces and rectFaces are the indices of the faces behind Walls and Rects.
+	wallFaces, rectFaces []int
 }
 
 // SectionClaim names the face that claims one section segment (P5): a P2(a)
@@ -173,6 +176,19 @@ func (w *PrismWallSet) Claims(section momentinput.Profile, work *freeform.Freefo
 	return out, true
 }
 
+// SegmentFaces is the index of the face that claims each section segment, loop by loop, for a set that ClassifyPrismWalls read.
+func (w *PrismWallSet) SegmentFaces(section momentinput.Profile, work *freeform.FreeformWork) ([]int, bool) {
+	claimant, ok := prismWallsClaimants(w.Walls, w.Rects, section, work)
+	if !ok || len(w.wallFaces) != len(w.Walls) || len(w.rectFaces) != len(w.Rects) {
+		return nil, false
+	}
+	faces := append(slices.Clone(w.wallFaces), w.rectFaces...)
+	for i, c := range claimant {
+		claimant[i] = faces[c]
+	}
+	return claimant, true
+}
+
 // ClassifyPrismWalls checks P2 and P5 over every face other than the caps.
 // It reports false for an unrecognized record and returns only context errors.
 func ClassifyPrismWalls(ctx context.Context, faces []PrismRectFace, embeds []Embed,
@@ -186,8 +202,14 @@ func ClassifyPrismWalls(ctx context.Context, faces []PrismRectFace, embeds []Emb
 		if fi == caps.Bottom || fi == caps.Top {
 			continue
 		}
+		rects := len(walls.Rects)
 		if !walls.Add(f, embeds[fi], caps.Embed, axis, caps.Zlo, caps.Zhi, work) {
 			return PrismWallSet{}, false, nil
+		}
+		if len(walls.Rects) > rects {
+			walls.rectFaces = append(walls.rectFaces, fi)
+		} else {
+			walls.wallFaces = append(walls.wallFaces, fi)
 		}
 	}
 	if !walls.ClaimsSection(caps.Section, work) {

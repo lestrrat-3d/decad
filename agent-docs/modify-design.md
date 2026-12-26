@@ -600,7 +600,7 @@ Write `P` for the section. The inward offset (the erosion) `P ⊖ t` is bounded 
 | Feature of `P` | Its offset |
 |---|---|
 | a line segment | the parallel line, `t` into the material |
-| a circular segment, material inside | the concentric circle of radius `R − t` (`R ≤ t` drops the segment: S11a) |
+| a circular segment, material inside | the concentric circle of radius `R − t` (`R ≤ t` drops the segment: S11a, except a round no larger than the wall, below) |
 | a circular segment, material outside — a hole wall, a concave round | the concentric circle of radius `R + t` |
 | a **convex** corner | a miter: the two offset curves meet, and the corner stays sharp |
 | a **reflex** corner | an **arc of radius `t` centered on the corner point** — the nearest boundary feature there is the corner itself, so the erosion's boundary is at distance exactly `t` from it |
@@ -613,6 +613,26 @@ join is the same point either way, `v + s·t·n̂`. Both are exact as shapes.
 The section the build records is their float evaluation at the thickness
 held in millimetres, so a cup carries a proven bound on how far that record
 sits from the offset the caller's thickness denotes (§9).
+
+**A round no larger than the wall leaves a sharp corner.** Let an arc of radius
+`R`, its centre on the side the offset moves to, touch the straight walks before
+and after it at its two ends, and let those turn by less than half a turn. Call
+`S` the section with the round replaced by the corner `v` the two lines meet in.
+For `R ≤ t` the offsets of `P` and `S` are equal. `P ⊖ t` holds the centres of
+the disks of radius `t` inside `P`, so `P ⊆ S` gives `P ⊖ t ⊆ S ⊖ t`. Conversely, let
+a disk of radius `t` inside `S` reach the sliver between the arc and `v`. It
+crosses neither line, so it enters the sliver through the chord between the two
+contact points, in a chord no longer than that one. Its part beyond the chord
+cannot be more than half the disk, since `2t ≥ 2R` is longer than the chord. A
+circle of radius `t ≥ R` over a shorter chord rises less than the arc of radius
+`R` over the whole one, so that part stays inside the arc, and no such disk
+reaches the sliver. `offset2d.DropRounds` leaves the arc out, and the two lines'
+offsets meet in the miter row. Its tests are exact over the record: equal ends,
+both radii square to their lines and equal, and `R²` no larger than the square of
+the least thickness the caller's value denotes. The outward offset of a hole's
+corner is the same statement about the hole. Only a shell's section takes this
+rule (`offset2d.OffsetShellSection`, a side opening's kept chain and a
+through-cut record's section); any other round with `R ≤ t` stays S11a.
 
 **Which row a corner takes is decided on the held unit tangents, with one dead
 zone.** Write `a` for the arriving walk's unit leaving tangent and `b` for the
@@ -5118,6 +5138,15 @@ refuses with the prism path's own S2 (SB3) where the record reads as no
 through-cut record either. When no axis reads as a prism, a Shell takes
 route S, which refuses with SB10 where the record reads as no through-cut
 record.
+
+Before that SB3 refusal stands, an inward Shell of a brep receiver takes the
+first prism reading once more, with its walls (`brepmodify.prismSideRoute`). P5
+gives each face other than the caps exactly one section segment, so a removed
+face names its segment as `side(0,j)` does on a prism body, and the prism's side
+opening (Part O) builds the result with its own gates. A removed wall of a hole
+is SO6. Every reading denotes the same solid, so the inward cavity does not
+depend on the axis taken. A box with one rounded edge, opened through a face
+beside or opposite that edge, is such a call.
 
 `modifyselect.MatchCorner` compares the selected edge's vertex positions with
 `pp.Point(...)` within `1e-6`; the recognised prism lifts through `F` and
@@ -13455,7 +13484,7 @@ Modify §1's test picks every sentinel: a body that does not exist is
 | **SO4** | a cut, a join or a level whose displacement the enclosure cannot bound (`offset2d.ErrUnbounded`) | yes; its readings would carry no bound | `ErrUnsupported` |
 | **SO5** | the engine misses the record (`ErrStackedWallMiss`: two circles, or a line and a circle crossing too near the centre's foot to key, meeting at distinct walked ends or at a point another loop keyed apart (§4.3), a wall plane whose loops are neither all outers nor one outer with holes), an oblique end walk of `R` recorded as several collinear segments (§4.2), a rim cut on a removed arc that no range of the arc's record names — a forward cut whose parameter rounds onto a segment's range end, a backward cut behind an arc whose `End` lies off the circle its `Start` defines (§4.2) — the area identity fails, or the closure count fails | yes; the record cannot be stated | `ErrUnsupported` |
 | **SO6** | a side opening on a holed section; a run that is not one proper connected run of whole walks of the outer loop (a face of a hole loop, a run covering part of a coalesced walk, every side face) | yes | `ErrUnsupported` (reach SX8's text) |
-| **SO7** | a side opening on a brep or stacked receiver through route P | yes; route P maps removed faces to the recognised prism's caps only | brep-modify SB3, unchanged |
+| **SO7** | a side opening on a stacked receiver, or an outward one on a brep receiver, through route P | yes | brep-modify SB3, unchanged |
 
 Gate order, after modify §4's stage 1 and reach SX10:
 
@@ -13784,9 +13813,9 @@ and `.github/test-shards-apitest.txt` carrying every test name (`apitest/ci_shar
 - **Displacement**: charged on both routes: per face on the prism route
   (`brepFace.delta`), and on the revolve route as the wall's whole-section
   `sectionDelta`, published only where nonzero (§8, reach §9.3.1).
-- **Side openings on brep and stacked receivers**: not in this design (SO7).
-  Mapping a brep face to a segment of the recognised prism's section is a
-  change to brep-modify §4.2 and ships, if at all, there.
+- **Side openings on brep receivers**: inward, through route P (brep-modify
+  §4.2). A stacked receiver's roles name no face of its face view, so it keeps
+  SO7.
 - **Arc joins on oblique walks under a kept cap**: decided at one recorded
   point, the foot both segments end at, with its displacement the chain
   reach's (§4.3); no tangency test runs on the oblique line.

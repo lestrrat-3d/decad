@@ -99,6 +99,12 @@ func AuditRewriteBudget(budget *proofbound.WorkBudget, orig, rewritten momentinp
 // corner (CornerTopologyError). Both are ErrUnsupported. tol is the shell
 // tolerance BuildLoop classifies with.
 func OffsetProfile(budget *proofbound.WorkBudget, profile momentinput.Profile, s, t, tol float64) (momentinput.Profile, error) {
+	return offsetLoops(budget, profile, s, t, tol, func(walks []survey2d.SideWalk) []survey2d.SideWalk { return walks })
+}
+
+// offsetLoops offsets each loop of profile after trim has read its walks.
+func offsetLoops(budget *proofbound.WorkBudget, profile momentinput.Profile, s, t, tol float64,
+	trim func([]survey2d.SideWalk) []survey2d.SideWalk) (momentinput.Profile, error) {
 	if err := survey2d.WallBudgetErr(budget); err != nil {
 		return momentinput.Profile{}, err
 	}
@@ -111,7 +117,7 @@ func OffsetProfile(budget *proofbound.WorkBudget, profile momentinput.Profile, s
 		if err := survey2d.WallBudgetStep(budget); err != nil {
 			return momentinput.Profile{}, err
 		}
-		segs, err := BuildLoop(budget, loop.Walks, s, t, tol)
+		segs, err := BuildLoop(budget, trim(loop.Walks), s, t, tol)
 		if err != nil {
 			return momentinput.Profile{}, InLoop(err, i)
 		}
@@ -144,7 +150,8 @@ func AuditOffsetSectionBudget(budget *proofbound.WorkBudget, orig, offset moment
 // the offset the shell DENOTES — P ⊖ t* inward, P ⊕ t* outward — where t* is
 // the caller's thickness in exact millimetres, anywhere within tDelta of the
 // held t (extent.MagnitudeInBounded's conversion bound). tol is the shell
-// tolerance SectionDeltaFromWalks classifies with.
+// tolerance SectionDeltaFromWalks classifies with. A round that OffsetShellSection
+// leaves out is left out here too; OffsetProfile refuses a loop that holds one.
 func OffsetSectionDelta(budget *proofbound.WorkBudget, profile momentinput.Profile, s, t, tDelta, tol float64) (float64, error) {
 	if err := survey2d.WallBudgetErr(budget); err != nil {
 		return 0, err
@@ -159,7 +166,7 @@ func OffsetSectionDelta(budget *proofbound.WorkBudget, profile momentinput.Profi
 	}
 	walks := make([][]survey2d.SideWalk, len(loops))
 	for i, loop := range loops {
-		walks[i] = loop.Walks
+		walks[i] = DropRounds(loop.Walks, s, amount)
 	}
 	return SectionDeltaFromWalks(budget, walks, s, t, amount, tol)
 }
