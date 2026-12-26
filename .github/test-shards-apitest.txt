@@ -1255,7 +1255,7 @@
 5	8.90	TestVerifyLinkagePinnedElbow
 5	0.30	TestVerifyLinkageTiltedPendulum
 5	0.01	TestVerifyMotionProjectionAlongAWall
-5	0.50	TestVerifyProvesAThinFloorUnderADimple
+4	0.50	TestVerifyProvesAThinFloorUnderADimple
 5	0.01	TestVerifyReportForBody
 5	0.40	TestVerifyReportsHeldCrossingOfCoil
 5	0.60	TestVerifyReportsUnionOfTangentCylinder
