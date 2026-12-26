@@ -40,14 +40,18 @@ func cylinderBeside(ctx context.Context, a, b *topo.Body) (*topo.Body, *topo.Bod
 	return a, b, ok
 }
 
-// wholeCircle is the section of an exact straight cylinder.
+// wholeCircle is the section of an exact straight cylinder whose radius is recorded in millimetres.
 func wholeCircle(payload topo.Payload) (sectionrecord.CircleSeg, bool) {
 	pp, ok := payload.(prismrecord.Payload)
 	if !ok || !ExactPrism(pp) || len(pp.Profile.Holes) != 0 || len(pp.Profile.Outer.Segments) != 1 {
 		return sectionrecord.CircleSeg{}, false
 	}
 	circle, ok := pp.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
-	return circle, ok && min(circle.TStart, circle.TEnd) == 0 && max(circle.TStart, circle.TEnd) == 1
+	if !ok {
+		return sectionrecord.CircleSeg{}, false
+	}
+	_, ok = readCarrier(circle) // a positive radius in millimetres and finite numbers
+	return circle, ok
 }
 
 // cylinderUnder is body, a straight cylinder, written as a Revolve under the placement to. The Revolve turns the rectangle

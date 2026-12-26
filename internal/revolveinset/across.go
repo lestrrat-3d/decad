@@ -114,8 +114,8 @@ func acrossSweep(box *topo.Body, turn int) (Payload, bool) {
 	if !ok {
 		return Payload{}, false
 	}
-	out := Payload{Names: make(map[string]Names, len(old.Names))}
-	out.Prism = prismrecord.Payload{Profile: prismplacement.BoxProfile(size), Frame: frame, Xform: pp.Xform, Z0: size.Lo[2], Z1: size.Hi[2]}
+	turned := prismrecord.Payload{Profile: prismplacement.BoxProfile(size), Frame: frame, Xform: pp.Xform, Z0: size.Lo[2], Z1: size.Hi[2]}
+	out := Payload{Prism: turned, Names: make(map[string]Names, len(old.Names))}
 	// BoxProfile walks the low V wall, the high U wall, the high V wall and the low U wall.
 	for role, at := range map[string][2]int{"side(0,0)": {1, 0}, "side(0,1)": {0, 1}, "side(0,2)": {1, 1}, "side(0,3)": {0, 0},
 		caps[0]: {2, 0}, caps[1]: {2, 1}} {
