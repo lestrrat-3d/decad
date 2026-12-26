@@ -66,6 +66,10 @@ func retainedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.B
 	refs map[*topo.Edge]*topo.Face, untag map[int]struct{}, charge map[int]float64,
 	tilt map[int]viewTilt, circles joinedwall.Walls, blend viewBlendFunc,
 ) (*topo.Body, bool, error) {
+	// The faceted view is meshed, so a caller without a mesher has none.
+	if hooks.Mesher == nil {
+		return nil, false, nil
+	}
 	fp, audit, err := booleaneval.View(ctx, b, hooks.Mesher)
 	if err != nil {
 		return nil, true, viewBuildError{err}
