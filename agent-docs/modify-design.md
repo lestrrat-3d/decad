@@ -6121,6 +6121,13 @@ Every stationary point is isolated (a sinusoid has one per quarter), so no
 maximum by the changed corner disk and uses existing boundary vertices as
 lower witnesses. `ThroughAll`/`ToFace` read the same extents.
 
+`Bounds` leaves a band out where `breprecord.bandEndsOnFaces` proves that the
+faces reach as far. Along `F`'s normal or an axis of its plane, a patch's ends
+lie on its two contours, which are edges of `F` and of the walls beside it. The
+rule needs an unplaced body, no sphere, `LF5′`, `LF8` or `LF9′` corner, and
+bands of one face only. The box's bound then holds
+no share of the band.
+
 #### 5.5 LF5′ — near-tangent joins
 
 A sketch solve places tangent points by rounding, so an outline drawn with
