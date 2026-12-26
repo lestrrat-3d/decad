@@ -298,7 +298,9 @@ type CircleSeg struct {
     Center       Point2      // geom.Circle: the center —
     Radius       units.Value // — and the radius
     CCW          bool
-    TStart, TEnd float64 // the full period for a whole edge
+    // The full period for a whole edge. One arc across parameter zero runs past 0 or 1
+    // (agent-docs/prism-boolean-design.md §4.2, "One arc across parameter zero").
+    TStart, TEnd float64
 }
 
 // ArcSeg mirrors geom.Arc: three pinned points, the arc swept counter-clockwise

@@ -32,11 +32,15 @@ func resolveAndBuildHoledCut(ctx context.Context, budget *proofbound.WorkBudget,
 	if err != nil || !ok {
 		return prismrecord.Payload{}, false, ctx.Err()
 	}
-	if err := AuditMergeSection(budget, target, merged); err != nil {
-		return prismrecord.Payload{}, false, ctx.Err()
-	}
 	cr, ok, err := exactLoopsRecord(chains, merged, cutDelta)
 	if err != nil || !ok {
+		return prismrecord.Payload{}, false, ctx.Err()
+	}
+	if cr, err = joinSeams(cr); err != nil {
+		return prismrecord.Payload{}, false, ctx.Err()
+	}
+	merged, cutDelta = cr.Profile, cr.SectionDelta
+	if err := AuditMergeSection(budget, target, merged); err != nil {
 		return prismrecord.Payload{}, false, ctx.Err()
 	}
 	// CR4: a trimmed arc's Lemma H bound is twice its larger junction entry.
@@ -199,4 +203,40 @@ func exactLoopsRecord(chains [][]sketch.BoundaryEdge, merged momentinput.Profile
 		}
 	}
 	return &cr, true, nil
+}
+
+// joinSeams is cr over its profile with each arc that sketch cut at its
+// circle's parameter zero stated as one segment, so the wall it sweeps is one
+// face. The junction there goes with it. Where the joined range rounds, that
+// end moved along its circle, and the junctions at both ends of the arc are
+// charged for it.
+func joinSeams(cr *prismrecord.CarrierRecord) (*prismrecord.CarrierRecord, error) {
+	loops := append([]sectionrecord.LoopRecord{cr.Profile.Outer}, cr.Profile.Holes...)
+	junction := make([][]float64, len(loops))
+	delta := cr.SectionDelta
+	for l, loop := range loops {
+		joined, last, shift := sectionrecord.JoinLoopSeams(loop)
+		junction[l] = make([]float64, len(last))
+		for j, from := range last {
+			junction[l][j] = cr.Junction[l][from]
+		}
+		for j, moved := range shift {
+			if moved == 0 {
+				continue
+			}
+			speed, err := CarrierSpeedUpper(joined.Segments[j])
+			if err != nil {
+				return nil, err
+			}
+			charge := proofbound.ProductUpper(speed, moved)
+			for _, k := range []int{j, (j + len(last) - 1) % len(last)} {
+				junction[l][k] = proofbound.AbsSumUpper(junction[l][k], charge)
+				delta = max(delta, junction[l][k])
+			}
+		}
+		loops[l] = joined
+	}
+	out := prismrecord.ZeroCarrierRecord(momentinput.Profile{Outer: loops[0], Holes: loops[1:]})
+	out.Junction, out.SectionDelta = junction, delta
+	return &out, nil
 }

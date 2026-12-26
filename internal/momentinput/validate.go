@@ -217,8 +217,10 @@ func validateAnalyticMomentSegment(segment CurveSegment, reach *loopReach, work 
 		if !freeform.FiniteMomentValues(segment.Center.U, segment.Center.V, segment.TStart, segment.TEnd) {
 			return nil, segmentEnds{}, fmt.Errorf(`%w: a circle segment field is not finite`, ErrNotFinite)
 		}
-		if err := validateMomentRange(segment.TStart, segment.TEnd); err != nil {
-			return nil, segmentEnds{}, err
+		if !segment.CrossesSeam() {
+			if err := validateMomentRange(segment.TStart, segment.TEnd); err != nil {
+				return nil, segmentEnds{}, err
+			}
 		}
 		if segment.CCW != (segment.TStart < segment.TEnd) {
 			return nil, segmentEnds{}, fmt.Errorf(`%w: a circle segment's CCW flag contradicts its range order`, ErrDegenerate)
