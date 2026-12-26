@@ -18,8 +18,8 @@ const (
 )
 
 // reach encloses the largest value of dir·p over the common part of the two
-// bars. Every face of that part is made of straight lines that end on the two
-// mouths, so the largest value is on a mouth. With x = ±r(1 − t²)/(1 + t²) and
+// bars. Every face of that part is made of straight lines that end on the
+// mouths or on the rim of a flat end inside, so the largest value is on one of them. With x = ±r(1 − t²)/(1 + t²) and
 // y = ±2rt/(1 + t²), t in [0, 1], a mouth's point is
 // Foot + x·n + y·(d × n) + ((±sqrt(R² − (e + x)²) + y·cos a)/sin a)·d.
 func reach(radius iv, cut Cut, dir [3]iv) (iv, bool) {
@@ -48,9 +48,22 @@ func reach(radius iv, cut Cut, dir [3]iv) (iv, bool) {
 		arc       int
 	}
 	best := iv{Lo: math.Inf(-1), Hi: math.Inf(-1)}
+	for m, end := range cut.Ends {
+		if !cut.Stops[m] {
+			continue
+		}
+		spread, ok := kx.Sq().Add(ky.Sq()).Sqrt()
+		if !ok {
+			return iv{}, false
+		}
+		best = foot.Add(end.Mul(ks)).Add(cut.Radius.Mul(spread))
+	}
 	near := boxShare * radius.Hi
 	todo := make([]cell, 0, 32)
 	for arc := range 8 {
+		if cut.Stops[1-arc>>2] {
+			continue // no mouth on that side
+		}
 		todo = append(todo, cell{width: 1, arc: arc})
 	}
 	for read := 0; len(todo) != 0; read++ {

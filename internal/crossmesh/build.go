@@ -17,7 +17,7 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// The faces of a Mesh. Bore i is FirstBore + i.
+// The faces of a Mesh. The wall of bore i is FirstBore + 2·i, and the floor of a blind one comes after it.
 const (
 	Wall = iota
 	Start
@@ -81,7 +81,7 @@ func Build(ctx context.Context, m boredshaft.Model, tol []float64) (*Mesh, error
 	b.rims()
 	budget := proofbound.NewWorkBudget(ctx)
 	for i, c := range m.Cuts {
-		if err := b.bore(budget, FirstBore+i, c, tol[i+1]); err != nil {
+		if err := b.bore(budget, FirstBore+2*i, c, tol[i+1]); err != nil {
 			return nil, err
 		}
 	}
@@ -105,7 +105,7 @@ func lined(m boredshaft.Model, tol []float64, n int, sag float64) *builder {
 	step := 2 * math.Pi / float64(n)
 	b := &builder{Model: m, chord: tol[0], n: n, step: step, q: up(math.Sin(step / 2)), sag: sag, on: make([][]int, n),
 		next: make([]map[int]int, n), near: make([]float64, n), facing: map[int]r3.Vec{}}
-	b.out.Facets = make([][][3]int, FirstBore+len(m.Cuts))
+	b.out.Facets = make([][][3]int, FirstBore+2*len(m.Cuts))
 	return b
 }
 
@@ -230,7 +230,7 @@ func (b *builder) rims() {
 	}
 }
 
-// bore adds the corners of both mouths, the facets of the bore's wall, and the mouths' chords to the cells they cross.
+// bore adds the corners of the mouths, the facets of the bore's wall and floor, and the mouths' chords to the cells they cross.
 func (b *builder) bore(budget *proofbound.WorkBudget, face int, c boredshaft.Cut, tol float64) error {
 	at, err := b.stations(c, tol)
 	if err != nil {
@@ -239,6 +239,11 @@ func (b *builder) bore(budget *proofbound.WorkBudget, face int, c boredshaft.Cut
 	ring, err := b.mouths(c, at)
 	if err != nil {
 		return err
+	}
+	for side := range sides {
+		if stops(c, side) { // the hole goes from its floor to the other mouth
+			return b.piece(budget, c, at, ring, 1-side, c.Ends[1-side], face, face+1)
+		}
 	}
 	u, radius := along(c), c.Radius.Hi
 	upright := r3.NewVec(-mid(c.Cos)*mid(u[0]), -mid(c.Cos)*mid(u[1]), mid(c.Sin))

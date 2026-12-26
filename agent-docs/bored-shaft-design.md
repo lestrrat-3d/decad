@@ -1,8 +1,9 @@
 # Round bores through a round shaft
 
 `Cut(shaft, bore)` builds exact faces and no mesh where the shaft is one extruded circle, or the result of earlier such
-cuts, and the bore is one extruded circle whose wall passes the shaft's wall as two separate closed mouths. Every other
-pair takes the Boolean it always took. The cost of one cut does not depend on a tolerance or on the number of earlier
+cuts, and the bore is one extruded circle whose wall passes the shaft's wall as two separate closed mouths, or as one
+where the hole is blind: the tool ends inside the shaft. `Intersect` of the shaft with such a blind tool is exact too. Every
+other pair takes the Boolean it always took. The cost of one cut does not depend on a tolerance or on the number of earlier
 bores, except for one clearance proof against each of them.
 
 ## 1. Two shapes
@@ -30,7 +31,8 @@ charges a normal read from that cylinder (`topo.NormalRecord`). The bore's wall 
 or axis rounded here stands for it. Each bore also adds two closed edges. An edge is a
 `surfacegeom.CylinderCrossing3{Shaft, Bore, Far}`, shown as the public `decad.CylinderCrossing`; it has one vertex, at the
 point of the mouth farthest along the normal to both axes. Each mouth is a hole loop of the shaft's wall and a loop of the
-bore's wall.
+bore's wall. A blind bore has one mouth and one edge, and one more face: the flat end of the tool inside the shaft,
+reversed, whose rim is the first loop of the bore's wall (`floorOf`).
 
 ## 3. The class
 
@@ -43,11 +45,17 @@ With `a` the angle between the axes, `n` the unit normal to both, `e` the offset
 - `|e| + r < R`, so the mouths are two separate closed curves without a tangency.
 - `sin a ≥ 1/8`.
 - Every removed point has a height within `(r + R·|cos a|)/sin a` of Foot's, and that slab lies strictly between the ends.
-- Both ends of the tool lie farther along its axis from Foot than `(R + r·|cos a|)/sin a`, the reach of any removed point.
+- Each end of the tool lies farther along its axis from Foot than `(R + r·|cos a|)/sin a`, the reach of any removed point, or
+  one end lies inside: nearer than `(sqrt(R² − (|e| + r)²) − r·|cos a|)/sin a`, so that its whole flat end is inside the
+  shaft (`stopsInside`).
 - The new bore is clear of each earlier one (`boredshaft.Clear`). Every point a bore removes lies within `r` of the piece of
-  its axis inside that reach about Foot. Two bores are clear where their height slabs are disjoint, or where interval
+  its axis inside that reach about Foot, cut off at a blind end. Two bores are clear where their height slabs are disjoint,
+  where the flat end of one lies between all that the two remove (`beyondEnd`), or where interval
   bisection over the two axis parameters proves the pieces farther apart than the sum of the radii. The centre line clipped
   to the shaft is not used: it does not cover every removed point.
+
+`boredshaft.place` proves all of the above but the four integrals of §5, which cost far more, so a pair that is refused
+pays for none of them.
 
 No proof starts from a rounded position. Each prism's held centre is charged its own lift bound
 (`prismrecord.Payload.PointBound`), which covers a frame origin and a placement that cancel, and each held map its defect
@@ -84,6 +92,9 @@ Each is one integral over `x` in `[−r, r]`, scaled by `4/sin a`:
 cells is charged `(b − a)·h²/8` times an interval enclosure of the second derivative on each cell (`intervaljet`), so the
 bound is proven, not sampled. Bores are proven apart, so the body's volume is the shaft's less each removed interval, and
 its centroid the quotient of the remaining first moment and volume. The mouth edges state no length.
+
+A blind bore removes half of the through bore's volume and areas, moved by where its floor is (`Cut.taken`, "Crossing
+bars" below), and adds the floor's area `πr²`.
 
 ## 6. Readers
 
