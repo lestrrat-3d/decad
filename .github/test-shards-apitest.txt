@@ -3937,6 +3937,7 @@
 5	0.05	TestJoinedWallKeepsBothNames
 5	1.00	TestScaledStraightRevolveStaysSound
 5	1.50	TestClearanceOfShelledAndStackedBodies
+5	1.00	TestClearanceAtTheEndOfATurnedPart
 7	0.05	TestRevolvesAboutOneLineStayExact
 7	0.05	TestCutByARodOfTheSameRadius
 7	0.50	TestShelledAndStackedBodiesThatMeet

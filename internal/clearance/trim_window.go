@@ -3,6 +3,7 @@ package clearance
 import (
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
@@ -50,6 +51,45 @@ func (w AngWindow) Classify(th, margin float64) int {
 		return -1
 	}
 	return 0
+}
+
+// poleReach is how far pastPoles opens a window beyond a pole, and how near a window's end must be to its pole for that.
+const poleReach = 0.5
+
+// toPoles bounds the angles from the two ends of a sphere's meridian window to the poles on their own sides: the ends of
+// the half turn that holds the window. A side is infinite where that half turn has no points, on the axis's other side.
+func (w AngWindow) toPoles() (lo, hi float64) {
+	half := math.Floor((w.Lo + w.Hi) / 2 / math.Pi)
+	if w.Full || math.Mod(half, 2) != 0 {
+		return math.Inf(1), math.Inf(1)
+	}
+	// A float multiple of half a turn is off by less than 2^-50 for each half turn. None is needed for the pole at zero.
+	to := func(n, off float64) float64 {
+		if n == 0 {
+			return math.Max(0, off)
+		}
+		return proofbound.AbsSumUpper(math.Max(0, off), math.Abs(n)*0x1p-50)
+	}
+	return to(half, w.Lo-half*math.Pi), to(half+1, (half+1)*math.Pi-w.Hi)
+}
+
+// pastPoles widens a sphere's meridian window beyond each of its ends that lies at a pole, for a face that goes all the
+// way round the axis. Such a face has no edge at its pole: every point of the sphere near the pole belongs to it. start and
+// end say which ends of the walk are poles, and rising that the walk starts at Lo. A point's angle lies between the poles,
+// so the added range holds one only between such an end and the pole on its side. The two are apart where the walk's end
+// was snapped onto the axis, and revolveGapMeter.poleStrip charges those points.
+func (w AngWindow) pastPoles(start, end, rising bool) AngWindow {
+	if !rising {
+		start, end = end, start
+	}
+	lo, hi := w.toPoles()
+	if start && lo <= poleReach {
+		w.Lo -= poleReach
+	}
+	if end && hi <= poleReach {
+		w.Hi += poleReach
+	}
+	return w
 }
 
 // LinWindow is a closed interval on a linear coordinate.

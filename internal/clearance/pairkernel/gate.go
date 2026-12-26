@@ -14,6 +14,15 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
+// OfSeveralRecords says whether body's record is made of others: a cup, a stack or a sweep.
+func OfSeveralRecords(body *topo.Body) bool {
+	switch body.Payload.(type) {
+	case cupwall.Payload, stackedrecord.Payload, sweeprecord.Payload:
+		return true
+	}
+	return false
+}
+
 // BodyGateDiameter reads a lower bound on the body's own diameter for
 // Verify's tolerance gate (verification §3). This package owns the faceted
 // record and exact carrier build; internal/gatediameter owns the payload
@@ -32,8 +41,7 @@ func BodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool, erro
 	// The carrier build and the gate readers use this budget only through
 	// Step, StepN and Err (see PairGateDiameter).
 	budget := proofbound.NewWorkBudget(ctx)
-	switch body.Payload.(type) {
-	case cupwall.Payload, stackedrecord.Payload, sweeprecord.Payload:
+	if OfSeveralRecords(body) {
 		// Their size is read from their prisms or runs, whether or not they have carriers.
 		return gatediameter.CarrierOrFallbackGateDiameter(ctx, budget, body, false)
 	}

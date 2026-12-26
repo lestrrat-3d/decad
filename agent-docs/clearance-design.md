@@ -308,6 +308,10 @@ its axis-collapse points are synthesized as vertex-like candidates the same
 way, and the `BB` meridian-domain search includes its domain endpoints, so
 a closest point there is never missed.
 
+A sphere is smooth at its poles. A revolved face that goes all the way round its axis therefore has no edge where its
+meridian ends on the axis, and that end trims nothing: a point at the pole is admitted like any other point of the face
+(`AngWindow.pastPoles`). Under a partial turn the pole is a corner of the face, and the meridian's end stays an edge.
+
 **Admission is exact, and doubt only ever costs figures.** A tier's candidates
 are computed on the unbounded carriers, and each is admitted only when both
 feet lie within their faces' trims. Trim membership on the shipped faces is
@@ -771,6 +775,10 @@ trimmed inner face alone and asks the oracle nothing:
     would leave undecided then goes on to the widening and the nesting cast
     like any other, and can read decided, with the report's rows, status
     and diagnostics following.
+- **The narrower proven range stands.** Where a requested gap of a disjoint pair misses the caller's gate and one body
+  is a cup, a stack or a sweep (`pairkernel.OfSeveralRecords`), `Verify` also reads the pair by the exact planar
+  relation (`agent-docs/interference-design.md` §3.2), which measures the held meshes. Both ranges hold the true gap,
+  and the one with the smaller bound is reported (`verifyrun.narrowerGap`). A gap within the gate is never read twice.
 - **Refinement stops at the caller's own gate.** Subdivision runs until
   `(hi − lo)/2 ≤ rel × max(lo, δ)` — the verification §2/§5 test evaluated
   conservatively from below — because figures past the gate change no
