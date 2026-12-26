@@ -33,8 +33,9 @@ type OutlineCrossing struct {
 
 const (
 	outlineCellBudget = 1 << 18
-	// outlineScaleLimit keeps every square of a coordinate difference finite.
-	outlineScaleLimit = 1e100
+	// Between these scales a square of a coordinate difference stays finite,
+	// and one that vanishes belongs to a length far below the rounding eps.
+	outlineScaleLimit, outlineScaleLeast = 1e100, 1e-100
 )
 
 func outlineDeclined(why string) error {
@@ -52,7 +53,7 @@ func outlineDeclined(why string) error {
 func CrossOutlines(a, b Outline, limit float64) (*OutlineCrossing, error) {
 	scale := max(outlineScale(a), outlineScale(b))
 	if len(a.Points) < 2 || len(b.Points) < 2 || !(a.Bound >= 0) || !(b.Bound >= 0) ||
-		!(scale > 0) || !(scale <= outlineScaleLimit) || !(limit > 0) {
+		!(scale >= outlineScaleLeast) || !(scale <= outlineScaleLimit) || !(limit > 0) {
 		return nil, outlineDeclined("have no finite extent")
 	}
 	// eps covers the rounding of one distance between points of this scale.
@@ -112,7 +113,7 @@ func CrossOutlines(a, b Outline, limit float64) (*OutlineCrossing, error) {
 // hub about the origin nor any of the other outlines.
 func (c OutlineCrossing) Clear(hub float64, others ...Outline) bool {
 	eps := 0x1p-46 * max(math.Abs(c.At[0]), math.Abs(c.At[1]))
-	if !(eps < 0x1p-46*outlineScaleLimit) {
+	if !(eps >= 0x1p-46*outlineScaleLeast) || !(eps < 0x1p-46*outlineScaleLimit) {
 		return false
 	}
 	if !(math.Hypot(c.At[0], c.At[1]) > proofbound.AbsSumUpper(hub, c.Radius, eps)) {
