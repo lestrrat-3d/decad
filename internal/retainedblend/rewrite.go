@@ -607,8 +607,9 @@ type blendTag struct {
 // tagGroup completes g, the group of a blend face, with the tag's surface. The
 // blend is built from planes that may lie off their tags by up to charge
 // (planeCharge), so its own surface may lie that far off the tag too. A plane
-// states that as its AxialDelta. A curved blend surface is not published as a
-// retained tag with a charge: the face stays faceted. With no charge the tag is published exactly as built.
+// states that as its AxialDelta, and a cylinder states a departed tag. Any other
+// curved blend surface is not published as a retained tag with a charge: the face
+// stays faceted. With no charge the tag is published exactly as built.
 func (w *work) tagGroup(g facetedrecord.Group, tag blendTag) facetedrecord.Group {
 	return w.tagGroupCharged(g, tag, w.r.charge)
 }
@@ -623,7 +624,16 @@ func (w *work) tagGroupCharged(g facetedrecord.Group, tag blendTag, charge float
 		g.FilletCarrier = tag.torusCarrier
 		return g
 	}
-	if _, plane := tag.surface.(surfacegeom.Plane); !plane {
+	switch tag.surface.(type) {
+	case surfacegeom.Plane:
+	case surfacegeom.Cylinder:
+		// The true round is this one moved and turned by at most the charge, so the tag states a departure, as
+		// departedTag's does.
+		if term, ok := facetedrecord.HeldNormalTerm(tag.surface, proofbound.ProductUpper(2, charge), 0); ok {
+			g.Surface, g.Retained, g.Reversed, g.NormalBound = tag.surface, true, tag.reversed, term
+		}
+		return g
+	default:
 		return g
 	}
 	g.Surface, g.Retained, g.Reversed = tag.surface, true, tag.reversed

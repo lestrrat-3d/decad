@@ -8295,8 +8295,10 @@ lie on exact surfaces computed from the two retained tags.
 | The slab bound of a retained plane facet | retention §11 | how far a cut point on a held facet sits from the tag plane (§6.3) |
 
 Tags with a stated departure (`NormalBound != 0`, a placed float image) are not
-read: their plane or axis may differ from the true one, so an exact setback
-computed from them has no proof (SR1). A tag moved by an exact translation
+read as they stand: their plane or axis may differ from the true one, so an exact
+setback computed from them has no proof (SR1). A plane or cylinder wall whose
+departure bounds a displacement is read with that displacement charged (§6.1,
+"Moved planes and walls"). A tag moved by an exact translation
 states a zero departure and is read: a `Transform` whose moved origin is the
 exact rational sum, whether it moved the Boolean result or an analytic operand
 before the Boolean (retention §3.5), and the tags of a piece the shifted Boolean retry
@@ -10918,6 +10920,43 @@ that term. A closed chamfer tangent chain charges it too
 (`agent-docs/charged-window-chamfer-design.md` §3). Every other reader refuses a
 charged cylinder with its existing text (`tagIsRecord`), every other open arc
 (R4) included ("an arc on a wall whose tag states a displacement is not built").
+
+**Moved planes and walls.** A move, a mirror or an operand turned before the
+Boolean leaves a retained tag a departure (`TagDeparture`), since the tag is the
+rounded image of the true surface. Where the routes decline the body as it
+stands, and a selected edge or a face at one of its ends has such a `Plane` or
+`Cylinder` tag, `blendMoved` (`internal/retainedblend/moved_tags.go`) restates every such tag of the body as
+a displaced one, runs the routes on that view of the same mesh, and gives the
+kept faces their own statements back.
+
+- *The displacement of a plane.* The true face is planar, so three of its
+  recorded corners fix its plane: the `TruePlane` the face carries, or
+  `FaceTruePlane` of its own corners. With `e_i` the distance of corner `i` from
+  the tag plus its bound, and `h_i` the height of the triangle at that corner,
+  the true plane turns from the tag by at most `t = 2·Σ e_i/h_i`, and near the
+  body it lies within `δ = 2·max e_i + 3t·D` of it, `D` the largest distance of
+  a held vertex from the first corner. The factor 2 covers that the true plane's
+  points stand beside the corners, and holds while `Σ β_i/h_i ≤ 1/2`.
+- *The displacement of a wall.* A placed `Cylinder` tag states at least
+  `HeldNormalTerm(T, 2d) = 4d/R` for a displacement `d` over the whole body
+  (retention §3.4), so `δ = R·TagDeparture/4`.
+- *The charge.* The routes read `δ` as they read any displaced plane or wall. A
+  meeting of planes, a contact line and the ball's axis are each such a meeting
+  or its offset by an exact radius, so each moves by at most the plane's charge;
+  a turned plane stays within `δ` of its tag over the body, which is all the
+  charge uses. Vertex bounds, area slack and volume follow from it.
+- *The result.* Kept faces state their old departure again. A plane built from
+  charged tags may be turned too: it states the turn as `NormalBound` and keeps
+  three of its corners, each with its charge, as its `TruePlane`, so a later
+  blend reads it again.
+
+A turn above `1e-9`, a denoted patch, a stated `ExtentDelta`, and `Sphere`,
+`Cone` and `Torus` tags have no such reading and stay SR1, as do the edges whose
+route charges no wall: a plane–cylinder line, an arc, two parallel cylinders.
+
+A `Cylinder` built from charged planes or walls states the departed tag
+`HeldNormalTerm(T, 2c)`, `c` the route's charge, as a closed rim's cone or torus
+does below.
 
 **Publishing a charged wall.** A blend result keeps every charged `Cylinder`
 tag with its δ (`publishChargedWalls`), so a later `Fillet`, `Chamfer` or

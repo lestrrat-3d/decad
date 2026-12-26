@@ -1286,6 +1286,7 @@
 6	0.01	TestArrangeRefusesBadBodyLists
 6	5.30	TestAxialSectionUnionCounterboreRimChamfers
 6	0.01	TestBetweenPoseAt
+6	1.00	TestBlendAfterRoundingMoveRefuses
 6	1.10	TestBlendRefusalNamesCrossingCylinders
 6	0.01	TestBodyLumpsAndShellsKeepTheirIdentity
 6	0.01	TestBodyPatchFillsARevolvedDiskRim
@@ -2033,6 +2034,7 @@
 9	0.02	TestArcFragmentPrismReadingsAreTight
 9	0.01	TestArrangeTurnsLeavesAFlatBodyAlone
 9	0.40	TestAsymmetricChamferOnBrepLoop
+9	1.00	TestBlendAfterRoundingMoveLaterSteps
 9	0.50	TestBlendTheEndFaceOfADrilledPlate
 9	0.01	TestBlindCutKeepsExistingThroughHole
 9	0.01	TestBodyPatchCapsBothBoundedRimsOnARotatedSketchPlane
@@ -2535,6 +2537,7 @@
 10	3.00	TestMirroredCopyKeepsEveryRecordsReadings
 11	0.02	TestArcFragmentSplitHemispheresAreTight
 11	0.02	TestAsymmetricChamferFeet
+11	3.00	TestBlendAfterTurnedOperand
 11	0.01	TestBlindLevelRangeIntersectExactEnds
 11	0.30	TestBodyDigestStableAfterCaches
 11	0.01	TestBodyPatchCircularPrismNestedFillMeshRefuses
@@ -3021,6 +3024,7 @@
 13	0.01	TestArrangeAngleCoarseStepMissesTheBestAngle
 13	1.50	TestArrangeLayersClearBodiesTheirBoxesFallShortOf
 13	0.01	TestAsymmetricChamferOnBrepRestatedEndFaces
+13	3.00	TestBlendAfterRoundingMove
 13	0.02	TestBlindLevelRangeStackedUnion
 13	0.01	TestBodyPatchCircularPrismSheetTessellates
 13	0.01	TestBooleanCommandsRefuseNilContextBeforeAnyOperand
