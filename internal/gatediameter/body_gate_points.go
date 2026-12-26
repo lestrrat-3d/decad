@@ -21,6 +21,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/slantprism"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/sweepmitre"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -297,7 +298,8 @@ func concaveWall(f breprecord.Face) bool {
 // BodyGatePoints lists non-faceted points the body proves lie on it for the pair
 // diameter. Root handles the faceted vertex table first. Each payload reads
 // the points its own gate diameter arm reads: a loft or mitred
-// sweep body's held vertex table with its published delta, a stitched
+// sweep body's held vertex table with its published delta, a slanted extrude's
+// cap stations with their largest bound, a stitched
 // body's with its corner bound, a
 // coil's held station table with its largest station rounding, an
 // chain Extrude body's vertices and stations, a brep's vertices and face
@@ -322,6 +324,11 @@ func BodyGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *to
 		return diameter.GatePoints{Points: pl.Mesh.Vertices, Allow: pl.Delta}, true, nil
 	case sweepmitre.Payload:
 		return diameter.GatePoints{Points: pl.Verts, Allow: pl.Delta}, true, nil
+	case slantprism.Payload:
+		if points, allow, ok := pl.Witnesses(); ok {
+			return diameter.GatePoints{Points: points, Allow: allow}, true, nil
+		}
+		return vertexGatePoints(budget, body, 0)
 	case coilshell.Payload:
 		// Every held station vertex lies within its own station rounding of
 		// the point X(v, j) it denotes, a point of the coil's true helix edge

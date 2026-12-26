@@ -62,6 +62,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `unstitch.go` | `UnstitchCommand` over `unstitch`, the sheet split; builds through `internal/stitchrecord/`. See surface §6.5. |
 | `extrude.go` | `Extrude`, `ExtrudeCommand` with `Taper` and `SurfaceResult`, linear-extent resolution and the chain ribbon entry point. See evaluator §5 and surface §13.2. |
 | `extrude_tilted_face.go` | `extrudeToTiltedFace`: `Extrude` to a planar face of an exact-vertex faceted solid that is tilted from the sweep, as an extrusion past the face cut by a prism on the face's own outline. See orthogonal Boolean B19. |
+| `extrude_slanted_face.go` | `extrudeToSlantedFace`: `Extrude` to a tilted flat face with an exact record, as an exact body with a slanted cap; reads the stop and builds through `internal/slantstop/` and `internal/slantprism/`. See orthogonal Boolean B22. |
 | `draft.go` | `Draft`, `DraftCommand`, `NeutralPlane`, `Walls` gates, plus the tapered extrude angle and surface-result gates, extent resolution and slab dispatch. See draft §5, §7, §10. |
 | `draft_mesh_prism.go` | `draftMeshPrism`: Draft of every wall of an exact-vertex faceted straight prism, read on the grid and swept with a taper. See orthogonal Boolean B21. |
 | `sheet_metal.go` | `SheetMetal`, `SheetMetalCommand` with `KFactor`, and `SheetMetalReport`: gates, the thickened centreline as a sketch outline, `Extrude`, and the flat pattern. See sheet-metal design. |

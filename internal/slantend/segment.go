@@ -103,78 +103,109 @@ func (c Circular) away(t float64) ([2]proofbound.RatInterval, bool) {
 		proofbound.IntervalSub(v, proofbound.PointInterval(c.V))}, true
 }
 
-// nearHalfTurn is the share of a turn within which a walk counts as neither shorter nor longer than half a turn.
-const nearHalfTurn = 1e-6
+// arcParts is how many parts Greatest reads a walk in, unless it is a whole circle. One part is a quarter of a turn at most.
+const arcParts = 4
 
-// misses reports a proof that the direction (a, b) from the centre leaves c's walk aside.
-func (c Circular) misses(a, b *big.Rat) bool {
-	turn := math.Abs(c.Sweep*(c.T1-c.T0)) / (2 * math.Pi)
-	if !(turn < 1-nearHalfTurn) {
-		return false
-	}
-	// Every recorded arc and circle runs counterclockwise with its parameter.
-	p, ok := c.away(min(c.T0, c.T1))
-	if !ok {
-		return false
-	}
-	q, ok := c.away(max(c.T0, c.T1))
-	if !ok {
-		return false
-	}
-	before := proofbound.IntervalSub(proofbound.IntervalScale(p[0], b), proofbound.IntervalScale(p[1], a)).Hi.Sign() < 0
-	after := proofbound.IntervalSub(proofbound.IntervalScale(q[1], a), proofbound.IntervalScale(q[0], b)).Hi.Sign() < 0
-	if turn < 0.5-nearHalfTurn {
-		return before || after
-	}
-	return before && after
+// whole reports a circle walked all round.
+func (c Circular) whole() bool {
+	circle, ok := c.Seg.(circularbounds.CircleSeg)
+	return ok && circle.TStart != circle.TEnd && math.Abs(c.T1-c.T0) >= 1
 }
 
-// Greatest is an upper bound on the plane's level over segments, without Delta. It is exact over lines. ok is false for a
+// passes reports whether a counterclockwise walk from p to q, vectors from the centre less than half a turn apart, passes
+// the direction (a, b). hit is a proof that it does, miss one that it does not. Neither holds where the direction lies
+// within rounding of p or q.
+func passes(p, q [2]proofbound.RatInterval, a, b *big.Rat) (hit, miss bool) {
+	first := proofbound.IntervalSub(proofbound.IntervalScale(p[0], b), proofbound.IntervalScale(p[1], a))
+	last := proofbound.IntervalSub(proofbound.IntervalScale(q[1], a), proofbound.IntervalScale(q[0], b))
+	return first.Lo.Sign() > 0 && last.Lo.Sign() > 0, first.Hi.Sign() < 0 || last.Hi.Sign() < 0
+}
+
+// Greatest encloses the plane's greatest level over segments, without Delta. It is exact over lines. ok is false for a
 // segment that is no line, arc or circle.
-func (e End) Greatest(segments []sectionrecord.CurveSegment) (*big.Rat, bool) {
-	var out *big.Rat
-	grow := func(x *big.Rat) {
-		if out == nil || x.Cmp(out) > 0 {
-			out = x
+func (e End) Greatest(segments []sectionrecord.CurveSegment) (proofbound.RatInterval, bool) {
+	var out proofbound.RatInterval
+	grow := func(lo, hi *big.Rat) {
+		if lo != nil && (out.Lo == nil || lo.Cmp(out.Lo) > 0) {
+			out.Lo = lo
+		}
+		if out.Hi == nil || hi.Cmp(out.Hi) > 0 {
+			out.Hi = hi
 		}
 	}
 	for _, seg := range segments {
 		if line, ok := seg.(sectionrecord.LineSeg); ok {
 			p, q := LineEnds(line)
 			if p[0] == nil || p[1] == nil || q[0] == nil || q[1] == nil {
-				return nil, false
+				return proofbound.RatInterval{}, false
 			}
-			grow(e.Level(p[0], p[1]))
-			grow(e.Level(q[0], q[1]))
+			for _, at := range [2]Point{p, q} {
+				level := e.Level(at[0], at[1])
+				grow(level, level)
+			}
 			continue
 		}
 		c, ok := CircularOf(seg)
 		if !ok {
-			return nil, false
+			return proofbound.RatInterval{}, false
 		}
-		for _, t := range [2]float64{c.T0, c.T1} {
-			u, v, ok := c.End(t)
-			if !ok {
-				return nil, false
-			}
-			grow(e.LevelInterval(u, v).Hi)
+		// Every recorded arc and circle runs counterclockwise with its parameter.
+		parts, crest := arcParts, c.whole()
+		if crest {
+			parts = 1
 		}
-		if !e.Flat() && !c.misses(e.A, e.B) {
-			rise, ok := proofbound.IntervalSqrt(proofbound.PointInterval(e.SlopeSquared()))
-			if !ok {
-				return nil, false
+		var before [2]proofbound.RatInterval
+		for i := range parts + 1 {
+			t := min(c.T0, c.T1) + math.Abs(c.T1-c.T0)*float64(i)/float64(parts)
+			if i == parts {
+				t = max(c.T0, c.T1)
 			}
-			grow(new(big.Rat).Add(e.Level(c.U, c.V), new(big.Rat).Mul(rise.Hi, c.Radius.Hi)))
+			at, ok := c.away(t)
+			if !ok {
+				return proofbound.RatInterval{}, false
+			}
+			level := e.LevelInterval(proofbound.IntervalAdd(at[0], proofbound.PointInterval(c.U)),
+				proofbound.IntervalAdd(at[1], proofbound.PointInterval(c.V)))
+			grow(level.Lo, level.Hi)
+			if i > 0 && !c.whole() && !e.Flat() {
+				hit, miss := passes(before, at, e.A, e.B)
+				crest = crest || hit
+				if !hit && !miss {
+					// The highest point of the circle lies at a part's end, or beside it.
+					rise, ok := e.crest(c)
+					if !ok {
+						return proofbound.RatInterval{}, false
+					}
+					grow(nil, rise.Hi)
+				}
+			}
+			before = at
+		}
+		if crest && !e.Flat() {
+			rise, ok := e.crest(c)
+			if !ok {
+				return proofbound.RatInterval{}, false
+			}
+			grow(rise.Lo, rise.Hi)
 		}
 	}
-	return out, out != nil
+	return out, out.Hi != nil
+}
+
+// crest encloses the plane's greatest level over c's whole circle.
+func (e End) crest(c Circular) (proofbound.RatInterval, bool) {
+	rise, ok := proofbound.IntervalSqrt(proofbound.PointInterval(e.SlopeSquared()))
+	if !ok {
+		return proofbound.RatInterval{}, false
+	}
+	return proofbound.IntervalAdd(proofbound.PointInterval(e.Level(c.U, c.V)), proofbound.IntervalMul(rise, c.Radius)), true
 }
 
 // Least is Greatest's lower twin.
-func (e End) Least(segments []sectionrecord.CurveSegment) (*big.Rat, bool) {
+func (e End) Least(segments []sectionrecord.CurveSegment) (proofbound.RatInterval, bool) {
 	out, ok := e.Neg().Greatest(segments)
 	if !ok {
-		return nil, false
+		return proofbound.RatInterval{}, false
 	}
-	return out.Neg(out), true
+	return proofbound.IntervalNeg(out), true
 }

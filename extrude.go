@@ -275,6 +275,9 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 	}
 	sweep, err := d.resolveLinearExtent(ctx, e, frame)
 	if err != nil {
+		if tf, ok := e.(ToFace); ok && !surfaceResult && taper.Mag() == 0 && errors.Is(err, ErrUnsupported) {
+			return d.extrudeToSlantedFace(ctx, s, tf, slantedSection{profile: profile, frame: frame, walks: walks, work: work}, err)
+		}
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -442,10 +445,10 @@ func (d *Document) resolveLinearExtent(ctx context.Context, e Extent, frame r3.F
 		}
 		if stop > 0 {
 			return linearSweep{z1: stop, z1Delta: delta, z1Exact: exact, inputs: []producerID{ref}, bodyInputs: []*Body{e.Body},
-				operationInputs: []OperationInput{{Body: e.Body, Role: "stop", Use: InputReferenced}}}, nil
+				operationInputs: []OperationInput{{Body: e.Body, Role: operationRoleStop, Use: InputReferenced}}}, nil
 		}
 		return linearSweep{z0: stop, z0Delta: delta, z0Exact: exact, inputs: []producerID{ref}, bodyInputs: []*Body{e.Body},
-			operationInputs: []OperationInput{{Body: e.Body, Role: "stop", Use: InputReferenced}}}, nil
+			operationInputs: []OperationInput{{Body: e.Body, Role: operationRoleStop, Use: InputReferenced}}}, nil
 	case nil:
 		return linearSweep{}, fmt.Errorf(`%w: a nil extent sweeps nothing`, ErrDegenerate)
 	default:
@@ -502,7 +505,7 @@ func (d *Document) resolveLinearSide(ctx context.Context, s SideExtent, frame r3
 			return linearSide{}, err
 		}
 		return linearSide{z: stop, delta: delta, exact: exact, named: []producerID{ref}, bodyInputs: []*Body{s.Body},
-			operationInputs: []OperationInput{{Body: s.Body, Role: "stop", Use: InputReferenced}}}, nil
+			operationInputs: []OperationInput{{Body: s.Body, Role: operationRoleStop, Use: InputReferenced}}}, nil
 	case nil:
 		return linearSide{}, fmt.Errorf(`%w: a two-sided extent requires both sides`, ErrDegenerate)
 	default:

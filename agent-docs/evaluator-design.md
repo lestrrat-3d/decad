@@ -492,7 +492,8 @@ case explicitly — the feature call resolves which live bodies actually bound
 the stops from live bodies without consuming them. (`ToFaceAngular` is the
 revolve analog, §6.) `extent.ToFaceStop` admits the
 selected face and computes the level; `extent.ToFaceAngularStop` admits an
-angular stop face and computes its angle. A `ToFace` stop face must be an
+angular stop face and computes its angle. `Extrude` to a face tilted from the
+sweep is `agent-docs/orthogonal-design.md` B19 and B22. Any other `ToFace` stop face must be an
 analytic Plane whose held normal is exactly parallel to the sweep normal, by a
 rational cross product of zero and not a tolerance, whose face states no
 normal departure (`NormalBound` 0). A cap carries its producer's
