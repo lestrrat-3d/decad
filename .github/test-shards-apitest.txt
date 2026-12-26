@@ -1559,6 +1559,7 @@
 6	0.01	TestWallSectorTooTightForItsFlats
 6	0.02	TestWeldedBoxCoversABoundedOperand
 6	1.00	TestCutKeepsTheNamesOfBevels
+7	24.50	TestUnionArcToothSectorJoin
 7	18.00	TestFacetedRetainedBlendSphereChainLoop
 6	1.00	TestLyingPairsKeepOnePart
 6	0.50	TestLyingPairsLeaveUnprovenPairs
@@ -2841,7 +2842,6 @@
 14	0.25	TestClosestPointBelowTheHeldMeshBoundReadsTheHeldMesh
 14	1.00	TestBallInsideABoxLeavesACavity
 14	0.50	TestCavityBesideAnOpenHole
-12	24.50	TestUnionArcToothSectorJoin
 12	3.73	TestFlangeBoreAfterADrillKeepsTheHub
 12	1.00	TestPinchedToolIsRefused
 12	1.00	TestSideWallPartsTessellate
