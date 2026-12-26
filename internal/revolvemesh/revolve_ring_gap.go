@@ -48,7 +48,8 @@ func ringTermsOf(v proofbound.IvVec3) [3]ringTerm {
 // left is the size of the gap itself. Every term dropped, every interval's
 // width and every rounding made on the way is added to it.
 func ringGapWithin(axial, radial, rho ringTerm, held, limit float64) bool {
-	product := radial.hi * rho.hi
+	// float64() rounds the product here. Fused into the sum below, it would count productLow a second time.
+	product := float64(radial.hi * rho.hi)
 	productLow := math.FMA(radial.hi, rho.hi, -product)
 	first, firstLow := ringTwoSum(axial.hi, -held)
 	lead, leadLow := ringTwoSum(first, product)
