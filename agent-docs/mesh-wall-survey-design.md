@@ -74,4 +74,33 @@ asks for `VerifyAll` at half the chord a Boolean of the body with itself would u
 full chord that bound hides a wall a mesh Boolean of the same part proves too thin. A body with no such mesh, or one
 whose boundary is unproven, reads `DiagUnsupportedSurveyPayload`.
 
-`Verify` alone builds this mesh, and only when a tool thickness is asked for.
+`Verify` alone builds this mesh, and only when a tool thickness is asked for, or for a pull that §8 cannot show free.
+
+## 8. Faces an exact body blocks itself
+
+The normal rule (`agent-docs/verification-design.md` §6) clears a face looking exactly against the pull. That is right for
+the face the mould parts at, and wrong for one with material behind it, such as the inner wall of a shelled box pulled
+sideways. Where the normal rule finds every face of an exact solid clear, `internal/verifyrun/blocked_pull.go` asks the
+second question.
+
+Call a face looking exactly against the pull a back face. A line along the pull that meets no edge enters material only
+through a back face, because every other face looks along the pull or square to it. So where no two back faces share area
+across the pull, almost every line enters once, its material is one piece, and no area of any face is blocked.
+
+| Decision | Rule |
+|---|---|
+| B1 | At most one back face proves the pull free. The faces counted are those of the built body, chamfer patches included. |
+| B2 | A BRep, a prism and a stack are read through their face view. Two back faces share no area when they lie in one plane, by exact levels with no bound; when their boxes across the pull are apart, each widened by every bound its record carries; or when `prismcells.SectionsApart` finds their regions apart, both recorded in one frame with no displacement. A record with bands or an inset rim trims its faces, so only B1 reads it. |
+| B3 | A stack of one slab, or of two that share one level, is free along its own axis: a line's material is in one slab or in both, which is one piece. A cup is two such slabs. |
+| B4 | A revolved body pulled exactly along its axis is read by B2 on its meridian: two rings share area only where the radii of their segments do. An end cap of a partial turn holds the axis direction and is no back face. |
+| B5 | Every other body is read by the rays of §6 through the mesh of §7. A hit lists the blocked faces and reads `DiagUndercut`, with `undecided` set. Rays that miss prove nothing, so the body reads `DiagUndecidedUndercut`. |
+| B6 | A stack without a face view (a group, or one enclosing a cavity) is read by the rays alone, and reads `DiagUnsupportedSurveyPayload` where they find nothing. |
+
+A pull is never shown free by rays, and a body that B1 to B4 show free builds no mesh.
+
+The normal rule itself reads a pull exactly along a revolved body's axis from the recorded meridian: a wall's component
+along the axis is that of its segment's normal in the sketch plane, decided in exact numbers. A pull exactly along the
+radius at a whole quarter turn from the sweep's start plane is exact too: the sign of a wall's component is that of its
+radial part and of the quarter the sweep covers, and an end cap's is that of its azimuth
+(`revolvesurvey.QuarterSweep`). For any other pull the components are floats, and a wall is clear or opposed only where
+its whole range lies farther from zero than the rounding and the record's own bounds.

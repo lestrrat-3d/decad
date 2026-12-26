@@ -4,12 +4,10 @@ import (
 	"context"
 	"maps"
 
-	"github.com/lestrrat-3d/decad/internal/analyticundercut"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/capblendsurvey"
 	"github.com/lestrrat-3d/decad/internal/cupwall"
-	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
@@ -241,30 +239,9 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 
 	if cfg.Pull != nil {
 		results.UndercutAsked = true
-		out := undercutOutcome{}
-		switch pl := b.Payload.(type) {
-		case prismrecord.Payload:
-			out = undercutFromNodes(analyticundercut.Prism(b, pl, *cfg.Pull))
-		case revolveplan.Payload:
-			out = undercutFromNodes(analyticundercut.Revolve(b, pl, *cfg.Pull))
-		case cupwall.Payload:
-			out = undercutFromNodes(analyticundercut.Cup(b, pl.View(), *cfg.Pull))
-		case capblend.Payload:
-			out = undercutFromNodes(capblendsurvey.CapBlendUndercuts(b, pl, *cfg.Pull))
-		case draftrecord.Payload:
-			out = undercutFromNodes(capblendsurvey.DraftUndercuts(b, pl, *cfg.Pull))
-		case breprecord.Payload:
-			out = brepUndercuts(budget, b, pl, *cfg.Pull)
-		case facetedrecord.Payload:
-			var undercutErr error
-			if pl, _, undercutErr = facetedrecord.Settled(ctx, b); undercutErr == nil {
-				out, undercutErr = facetedUndercuts(budget, b, pl, *cfg.Pull)
-			}
-			if undercutErr != nil {
-				return surveyResults{}, nil, undercutErr
-			}
-		default:
-			out.reason = surveyPayloadStaged
+		out, err := surveyPull(ctx, budget, mesher, b, *cfg.Pull)
+		if err != nil {
+			return surveyResults{}, nil, err
 		}
 		results.Undercut = out
 		undercutDiags := verifypublish.UndercutDiagnostics[*topo.Body, *topo.Face, vocab.JointCell](b, b.Payload,

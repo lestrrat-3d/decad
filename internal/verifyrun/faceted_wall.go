@@ -4,9 +4,7 @@ import (
 	"context"
 	"math"
 
-	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
-	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/meshthick"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -61,19 +59,11 @@ func recordedWall(ctx context.Context, budget *proofbound.WorkBudget, mesher ver
 	if mesher == nil {
 		return unread, nil
 	}
-	share, err := booloperand.ChordShareWithin(budget, b)
+	mesh, diameter, err := surveyMesh(ctx, budget, mesher, b)
 	if err != nil {
 		return wallOutcome{}, err
 	}
-	tol, diameter, ok := meshbool.PairChordFrom(share, share)
-	if !ok {
-		return unread, ctx.Err()
-	}
-	mesh, err := mesher.VerifyAll(ctx, b, tol/2)
-	if err != nil {
-		return unread, ctx.Err()
-	}
-	if !mesh.BoundaryOK || proofbound.IsNonFinite(mesh.Bound) || mesh.Bound < 0 {
+	if mesh == nil {
 		return unread, nil
 	}
 	out, err := rayWall(budget, mesh.Vertices, mesh.Triangles, mesh.Bound, diameter)
