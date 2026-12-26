@@ -1035,7 +1035,7 @@
 5	2.70	TestBossRootFilletRefusesArcEndsOnOneFace
 5	3.60	TestBossRootFilletRefusesHalfCircleArc
 5	0.70	TestBossShapedWithAPilot
-5	0.04	TestBrepChamferAllStraightOuterEdgesAnyPlacement
+13	0.04	TestBrepChamferAllStraightOuterEdgesAnyPlacement
 5	0.10	TestBrepChamferAllStraightOuterEdgesSetbackAdmission
 5	0.50	TestBrepLoopChamferPublicRoundedPlateExports
 5	0.20	TestBrepLoopFilletCornerCutVerifiesSound
@@ -2023,11 +2023,11 @@
 8	0.01	TestWallCubeSound
 8	0.01	TestWebPathOfOneLineIsARib
 8	0.18	TestVerifyThinOverlapUndecided
-12	0.30	TestChamferEveryEdgeOfPocketedBox
-12	0.50	TestChamferEveryEdgeOfPocketedBoxStaysPlaced
-2	0.10	TestChamferBoxEdgesAndRectangularMouth
-5	0.10	TestChamferEveryEdgeOfBoxRefusals
-7	0.05	TestChamferEveryEdgeOfLShapeStaysRefused
+6	0.30	TestChamferEveryEdgeOfPocketedBox
+11	0.50	TestChamferEveryEdgeOfPocketedBoxStaysPlaced
+9	0.10	TestChamferBoxEdgesAndRectangularMouth
+13	0.10	TestChamferEveryEdgeOfBoxRefusals
+6	0.05	TestChamferEveryEdgeOfLShapeStaysRefused
 9	12.50	TestAlignedPadRimOnTrimmedFlange
 9	0.02	TestArcFragmentPrismReadingsAreTight
 9	0.01	TestArrangeTurnsLeavesAFlatBodyAlone
@@ -2038,7 +2038,7 @@
 9	0.01	TestBodyPatchPlanarHoleFillTessellates
 9	0.01	TestBossRefusesAFaceThatIsNeitherPlanarNorCylindrical
 9	0.20	TestBossRibsStandAtTheWallOfARectangularBoss
-9	0.10	TestBrepChamferAllStraightOuterEdgesWall
+11	0.10	TestBrepChamferAllStraightOuterEdgesWall
 9	0.02	TestBrepLoopChamferPublicPlateTopLoop
 9	0.80	TestBrepLoopNetworkTessellate
 9	0.10	TestBrepRouteEFilletEndFacesAgree
