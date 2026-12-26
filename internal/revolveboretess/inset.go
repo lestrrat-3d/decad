@@ -144,7 +144,7 @@ func sew(ctx context.Context, body, base *topo.Body, covers []cover, pm *topo.Me
 	}
 	var closed []*topo.Face
 	for _, tool := range tools {
-		if len(tool.discs[0])+len(tool.discs[1]) == 0 {
+		if len(tool.discs) == 0 {
 			closed = append(closed, topobuild.Faces(tool.body)...)
 			continue
 		}
