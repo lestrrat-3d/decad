@@ -16,6 +16,10 @@ func RequireLoopClearance(ctx context.Context, pts []SectionPoint,
 	if err != nil || !failed {
 		return err
 	}
+	return loopClearanceRefusal(failure)
+}
+
+func loopClearanceRefusal(failure LoopClearanceFailure) *ExpectedError {
 	gate := failure.ChordGate + failure.Floor
 	msg := fmt.Sprintf(
 		`cap boundary loops %d and %d have measured distance %s; distance must exceed the required clearance gate %s`,

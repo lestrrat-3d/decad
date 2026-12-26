@@ -35,6 +35,7 @@ type ChordSamples[F any] struct {
 	SegmentArea    float64
 	Walks          int
 	PerimeterUpper float64
+	Disc           *Disc // nil unless the loop is one whole circle
 }
 
 // SampleLoop emits the starts and interior stations of already coalesced
@@ -186,6 +187,11 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 	if !split {
 		sliverOf = nil
 	}
+	var disc *Disc
+	if len(walks) == 1 && walks[0].Kind == survey2d.WalkCircular && walks[0].Closed {
+		w := walks[0]
+		disc = &Disc{Center: sectionrecord.Point2{U: w.CU, V: w.CV}, Radius: proofbound.AbsSumUpper(w.Radius, w.RadiusBound)}
+	}
 	return ChordSamples[F]{
 		Samples:     samples,
 		SliverOf:    sliverOf,
@@ -197,6 +203,7 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 		CapSlack:    capSlack,
 		SegmentArea: segmentArea,
 		Walks:       len(walks),
+		Disc:        disc,
 	}, nil
 }
 

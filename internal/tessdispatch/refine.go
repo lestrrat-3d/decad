@@ -2,6 +2,7 @@ package tessdispatch
 
 import (
 	"errors"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -33,6 +34,38 @@ func refineChord(chord float64, build func(chord float64) (*topo.Mesh, error)) (
 		return nil, first
 	}
 	return mesh, err
+}
+
+// refineLoops is refineChord for a build that chords each loop at its own
+// tolerance: a retry makes only the loops finer that the refusal names, and the
+// whole mesh when it names none. Each build stands alone, and the refusal lists
+// every failing pair, so the mesh depends on the body and chord only. When these
+// retries prove nothing, refineChord decides.
+func refineLoops(chord float64, build func(chord float64, limits tessellation.LoopLimits) (*topo.Mesh, error)) (*topo.Mesh, error) {
+	limits, at := tessellation.LoopLimits{}, chord
+	finest := math.Ldexp(chord, -maxChordHalvings)
+	mesh, first := build(at, nil)
+	err := first
+	for range maxChordHalvings {
+		if !tooCoarse(err) {
+			return mesh, err
+		}
+		if refusal, _ := errors.AsType[*tessellation.ExpectedError](err); len(refusal.Limits) == 0 {
+			at /= 2
+		} else {
+			for loop, limit := range refusal.Limits {
+				limits[loop] = max(finest, limits.Chord(loop, limit))
+			}
+		}
+		mesh, err = build(at, limits)
+	}
+	if !tooCoarse(err) {
+		return mesh, err
+	}
+	if len(limits) == 0 {
+		return nil, first
+	}
+	return refineChord(chord, func(chord float64) (*topo.Mesh, error) { return build(chord, nil) })
 }
 
 func tooCoarse(err error) bool {

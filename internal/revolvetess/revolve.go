@@ -202,7 +202,7 @@ func tessellateRevolve(ctx context.Context, b *topo.Body, rp revolvePayload,
 			return nil, refine.err
 		}
 		if floor != nil && refine.retry.Loop >= 0 {
-			return nil, fmt.Errorf(`%w: a shared sweep profile needs a higher common meridian count`, decaderr.ErrUnsupported)
+			return nil, sharedCountRefusal(refine, plan.Sagittas)
 		}
 		if angular > 0 && refine.retry.Loop < 0 {
 			return nil, fmt.Errorf(`%w: a shared sweep section needs a higher common angular count`, decaderr.ErrUnsupported)
@@ -212,6 +212,22 @@ func tessellateRevolve(ctx context.Context, b *topo.Body, rp revolvePayload,
 		}
 		plan.keep = false
 	}
+}
+
+// sharedCountRefusal tells the sweep that owns the meridian counts which profile
+// loops to chord finer: those the clearance refusal names, or the one loop the
+// revolve would have refined itself.
+func sharedCountRefusal(refine *revolveRefineError, sagittas [][]float64) error {
+	refusal := tessellation.NewExpectedError(
+		fmt.Errorf(`%w: a shared sweep profile needs a higher common meridian count`, decaderr.ErrUnsupported))
+	if named, ok := errors.AsType[*tessellation.ExpectedError](refine.err); ok {
+		refusal.Limits = named.Limits
+	}
+	if len(refusal.Limits) == 0 {
+		loop := refine.retry.Loop
+		refusal.Limits = tessellation.LoopLimits{loop: slices.Max(sagittas[loop]) / 2}
+	}
+	return refusal
 }
 
 // ResolveRevolve adapts the payload's private axis and profile records to
@@ -337,7 +353,12 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	// chord pair — across loops and WITHIN one loop — clear of the two sagitta
 	// tubes the analytic-to-chord homotopy moves inside.
 	sectionPts, sectionLoops, sectionSag := revolvesampling.SectionPoints(meridianSamples)
-	if err := tessellation.RequireLoopClearance(ctx, sectionPts, sectionLoops, revolveproof.LoopMaxSagitta(sectionSag)); err != nil {
+	loopSag := revolveproof.LoopMaxSagitta(sectionSag)
+	shapes := make([]tessellation.LoopShape, len(loopSag))
+	for li, sag := range loopSag {
+		shapes[li] = tessellation.LoopShape{Loop: li, Tol: sag}
+	}
+	if err := tessellation.RequireShapesClear(shapes)(ctx, sectionPts, sectionLoops, loopSag); err != nil {
 		return nil, revolveSectionRetry(loopMesh, err)
 	}
 	if err := tessellation.RequireWalkClearance(ctx, sectionPts, sectionLoops, sectionSag); err != nil {
