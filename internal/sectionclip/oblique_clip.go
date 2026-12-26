@@ -35,29 +35,45 @@ func SectionRatVector(a, b SectionRatPoint) SectionRatPoint {
 }
 
 // SectionMatchedConvex reports whether the rounded loop has the same vertex
-// count as the exact source polygon and every vertex triple of the source and
-// of the rounded loop, and their mixed term, is strictly counter-clockwise.
+// count as the exact source polygon and every loop on the straight way from the
+// source to the rounded loop, both included, is strictly convex and runs
+// counter-clockwise. It reads each corner once. A loop is such a polygon where it
+// turns left at every corner and its edges go round once. On the way the cross
+// product of the edges at a corner is (1-s)²A + s(1-s)M + s²B, with A and B those
+// of the two loops and M their mixed term, so it stays positive where the three
+// are. No edge then vanishes and no corner turns by a half turn, so the number of
+// rounds stays that of the source.
 func SectionMatchedConvex(source []SectionRatPoint, rounded []planePoint) bool {
-	if len(source) != len(rounded) {
+	n := len(source)
+	if n < 3 || n != len(rounded) {
 		return false
 	}
-	proxy := make([]SectionRatPoint, len(rounded))
+	edges, moved := make([]SectionRatPoint, n), make([]SectionRatPoint, n)
+	proxy := make([]SectionRatPoint, n)
 	for i, point := range rounded {
 		proxy[i] = SectionRatPoint{proofarith.FloatRat(point.U), proofarith.FloatRat(point.V)}
 	}
 	for i := range source {
-		next := (i + 1) % len(source)
-		a0, a1 := SectionRatVector(source[i], source[next]), SectionRatVector(proxy[i], proxy[next])
-		for j := range source {
-			if j == i || j == next {
-				continue
-			}
-			b0, b1 := SectionRatVector(source[i], source[j]), SectionRatVector(proxy[i], proxy[j])
-			mixed := SectionRatAdd(SectionRatCross(a0, b1), SectionRatCross(a1, b0))
-			if SectionRatCross(a0, b0).Sign() <= 0 || SectionRatCross(a1, b1).Sign() <= 0 || mixed.Sign() <= 0 {
-				return false
-			}
+		next := (i + 1) % n
+		edges[i], moved[i] = SectionRatVector(source[i], source[next]), SectionRatVector(proxy[i], proxy[next])
+	}
+	rounds := 0
+	for i, a0 := range edges {
+		next := (i + 1) % n
+		a1, b0, b1 := moved[i], edges[next], moved[next]
+		if SectionRatCross(a0, b0).Sign() <= 0 || SectionRatCross(a1, b1).Sign() <= 0 ||
+			SectionRatAdd(SectionRatCross(a0, b1), SectionRatCross(a1, b0)).Sign() <= 0 {
+			return false
+		}
+		// Each turn is left and below a half turn, so one round passes the direction of +U once.
+		if !sectionPointsUp(a0) && sectionPointsUp(b0) {
+			rounds++
 		}
 	}
-	return true
+	return rounds == 1
+}
+
+// sectionPointsUp reports whether v's angle from +U lies in [0, π).
+func sectionPointsUp(v SectionRatPoint) bool {
+	return v.V.Sign() > 0 || v.V.Sign() == 0 && v.U.Sign() > 0
 }

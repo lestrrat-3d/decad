@@ -370,7 +370,7 @@ Internal packages:
 - `sweeprecord/`: The sweep and chain sweep records
 - `sweepreplay/`: Replay fraction keys
 - `sweeptransport/`: Bounded rotation-minimizing endpoint frames over recorded line
-- `threadpart/`: A prism or a stack of prisms with a directly built thread on one of its circular walls
+- `threadpart/`: A directly built thread on a circular wall of a prism or a stack of prisms
 - `threadplan/`: Thread groove polygons
 - `tiltedcut/`: Volume
 

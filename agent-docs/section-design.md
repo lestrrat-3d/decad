@@ -888,7 +888,10 @@ parameter. Solve for each intersection's rational coordinates in the requested
 the three to six vertices by exact plane-local orientation. Require a positive,
 strictly convex polygon. Round each coordinate to a finite `float64`
 representative, then prove that the linearly matched source and rounded vertex
-rings stay strictly convex through the entire straight interpolation. This
+rings stay strictly convex through the entire straight interpolation. One look
+at each corner proves it (`SectionMatchedConvex`): the source ring, the rounded
+ring and their mixed term turn left at every corner, so every ring between them
+does, and the source's edges go round once in all, which no such step changes. This
 proves that the rounded loop has the source loop's region and edge pairing.
 If the convexity proof, positive-area check, or Sketch reconstruction fails,
 return `ErrUnsupported`.
