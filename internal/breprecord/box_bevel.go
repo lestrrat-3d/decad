@@ -18,9 +18,11 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
+	"github.com/lestrrat-3d/r3"
 )
 
 // BoxBevel is the simultaneous chamfer of all twelve outer edges of a box
@@ -365,24 +367,25 @@ func boxBevelEdges(alloc topo.Alloc, bp Payload, btopo *Topology, placeVertex fu
 // reads their exact terms in the body's sums.
 func attachBoxBevel(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref provenance.Producer, bp Payload, open openSet) ([]*topo.Face, bandMass, error) {
 	mass := zeroBandMass()
-	view := bp.RefView()
+	walls, err := bp.bevelWalls()
+	if err != nil {
+		return nil, bandMass{}, err
+	}
 	var faces []*topo.Face
-	for _, patch := range bp.BoxBevel.Patches() {
+	for i, patch := range bp.BoxBevel.Patches() {
 		if err := ctx.Err(); err != nil {
 			return nil, bandMass{}, err
 		}
 		p := patch.Points
 		loop := topobuild.NewLoop(alloc, topo.Loop{Outer: true})
-		for i, from := range p {
-			be, ok := open.bevel[brepgeom.LineKey(from, p[(i+1)%len(p)])]
+		for k, from := range p {
+			be, ok := open.bevel[brepgeom.LineKey(from, p[(k+1)%len(p)])]
 			if !ok {
 				return nil, bandMass{}, fmt.Errorf(`%w: bevel %s has no edge along one of its sides`, decaderr.ErrUnsupported, patch.Role)
 			}
 			loop.CoEdges = append(loop.CoEdges, topo.CoEdge{Edge: be.edge, Forward: be.from == from})
 		}
-		// Corner 2 is square, between the bevel's length and its width.
-		plane, err := capblend.PlaneFromThree(view.Point(p[2][0], p[2][1], p[2][2]),
-			view.Point(p[3][0], p[3][1], p[3][2]), view.Point(p[0][0], p[0][1], p[0][2]))
+		plane, record, err := walls[i].tag()
 		if err != nil {
 			return nil, bandMass{}, err
 		}
@@ -391,8 +394,9 @@ func attachBoxBevel(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref 
 			return nil, bandMass{}, err
 		}
 		area, areaBound := heldOf(areaIv)
-		face := topobuild.NewFace(alloc, topo.Face{Area: area, AreaBound: areaBound, Surface: plane, Reversed: bp.Xform.IsReflection(),
+		face := topobuild.NewFace(alloc, topo.Face{Area: area, AreaBound: areaBound, Surface: plane, NormalRecord: record,
 			Origins: []provenance.Ref{{Producer: ref, Role: patch.Role}}, Body: body, Loops: []*topo.Loop{loop}})
+		walls[i].view.StateWallPlane(face, []sectionrecord.CurveSegment{walls[i].line}, []int{0})
 		for _, ce := range loop.CoEdges {
 			ce.Edge.Faces = append(ce.Edge.Faces, face)
 		}
@@ -401,6 +405,54 @@ func attachBoxBevel(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref 
 			moments: [3]proofbound.RatInterval{proofbound.PointInterval(moments[0]), proofbound.PointInterval(moments[1]), proofbound.PointInterval(moments[2])}})
 	}
 	return faces, mass, nil
+}
+
+// bevelWall is a bevel as a wall swept along its own axis: its line, with the material on the left, in the frame of the
+// box face across that axis.
+type bevelWall struct {
+	view prismrecord.Payload
+	line sectionrecord.LineSeg
+}
+
+// bevelWalls lists the bevels as walls, in the order of Patches.
+func (bp Payload) bevelWalls() ([]bevelWall, error) {
+	embeds, err := Embeds(bp.Faces)
+	if err != nil {
+		return nil, err
+	}
+	var out []bevelWall
+	for _, patch := range bp.BoxBevel.Patches() {
+		fi := bp.BoxBevel.Faces[patch.Axis][1]
+		var outward [3]float64
+		for i, side := range patch.Side {
+			outward[(patch.Axis+1+i)%3] = float64(2*side - 1)
+		}
+		// Corners 0 and 2 are the two ends of the bevel's width at one end of its length.
+		n, a, b := embeds[fi].Local(outward), embeds[fi].Local(patch.Points[0]), embeds[fi].Local(patch.Points[2])
+		if (b[0]-a[0])*-n[1]+(b[1]-a[1])*n[0] < 0 {
+			a, b = b, a
+		}
+		out = append(out, bevelWall{
+			view: prismrecord.Payload{Frame: bp.Faces[fi].Frame, Xform: bp.Xform, Z0: a[2]},
+			line: sectionrecord.LineSeg{Start: sectionrecord.Point2{U: a[0], V: a[1]}, End: sectionrecord.Point2{U: b[0], V: b[1]}, TEnd: 1},
+		})
+	}
+	return out, nil
+}
+
+// tag is the wall's plane facing out, with the record that bounds its normal. Its directions come from the recorded line
+// and the sweep: placed corners are rounded, and far from the origin they name another direction.
+func (w bevelWall) tag() (surfacegeom.Plane, *topo.NormalRef, error) {
+	du, dv := w.line.End.U-w.line.Start.U, w.line.End.V-w.line.Start.V
+	if w.view.Reflected() {
+		du, dv = -du, -dv
+	}
+	frame, err := r3.NewFrame(w.view.Point(w.line.Start.U, w.line.Start.V, w.view.Z0), w.view.Dir(du, dv, 0), w.view.Dir(0, 0, 1))
+	if err != nil {
+		return surfacegeom.Plane{}, nil, fmt.Errorf(`%w: a bevel has no plane: %s`, decaderr.ErrDegenerate, err)
+	}
+	plane := surfacegeom.Plane{Frame: frame}
+	return plane, topo.RefNormalRecord(w.view.NewWallLift().Record(plane, []sectionrecord.CurveSegment{w.line}, []int{0}, nil)), nil
 }
 
 // tips is a prism whose eight corners are the points where three bevels meet,
@@ -428,26 +480,18 @@ type BevelPull struct {
 	Face brepgeom.PullFace
 }
 
-// BevelPulls states each bevel as a wall swept along its own axis, in the
-// frame of the box face across that axis, for a survey of outward normals.
+// BevelPulls states each bevel as a wall swept along its own axis, for a survey of outward normals.
 func (bp Payload) BevelPulls() ([]BevelPull, error) {
 	if bp.BoxBevel == nil {
 		return nil, nil
 	}
-	embeds, err := Embeds(bp.Faces)
+	walls, err := bp.bevelWalls()
 	if err != nil {
 		return nil, err
 	}
-	var out []BevelPull
-	for _, patch := range bp.BoxBevel.Patches() {
-		fi := bp.BoxBevel.Faces[patch.Axis][1]
-		var outward [3]float64
-		for i, side := range patch.Side {
-			outward[(patch.Axis+1+i)%3] = float64(2*side - 1)
-		}
-		n := embeds[fi].Local(outward)
-		out = append(out, BevelPull{Role: patch.Role, Face: brepgeom.PullFace{Frame: bp.Faces[fi].Frame, Transform: bp.Xform,
-			Wall: sectionrecord.LineSeg{End: sectionrecord.Point2{U: -n[1], V: n[0]}, TEnd: 1}}})
+	out := make([]BevelPull, len(walls))
+	for i, patch := range bp.BoxBevel.Patches() {
+		out[i] = BevelPull{Role: patch.Role, Face: brepgeom.PullFace{Frame: walls[i].view.Frame, Transform: bp.Xform, Wall: walls[i].line}}
 	}
 	return out, nil
 }
