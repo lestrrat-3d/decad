@@ -1001,6 +1001,7 @@
 4	0.50	TestVerifyLinkageLoopSliderCrank
 4	2.50	TestVerifyMotionBetweenClearPath
 4	0.01	TestVerifyMotionPoseDeviationIsCharged
+4	1.00	TestVerifyOptionsKeepExactReadings
 4	0.01	TestVerifyReadsTheCoplanarPairAsInterferingWithAGapTolerance
 4	0.10	TestVerifySkippedPairReportsNothingForThePair
 4	0.01	TestVerifySoundPlate
@@ -1254,6 +1255,7 @@
 5	8.90	TestVerifyLinkagePinnedElbow
 5	0.30	TestVerifyLinkageTiltedPendulum
 5	0.01	TestVerifyMotionProjectionAlongAWall
+5	0.50	TestVerifyProvesAThinFloorUnderADimple
 5	0.01	TestVerifyReportForBody
 5	0.40	TestVerifyReportsHeldCrossingOfCoil
 5	0.60	TestVerifyReportsUnionOfTangentCylinder

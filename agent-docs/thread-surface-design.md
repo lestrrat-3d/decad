@@ -39,7 +39,7 @@ needs it builds it, and it is published once, when it is complete.
 |---|---|
 | Measurements, topology, `Section`, `Tessellate`, `SourceFaces` and every export | The new mesh |
 | Point, outline, mass and pair queries | The new mesh. They read the cut only where a verification has built it and its checks have passed. They never build it. |
-| `Document.Verify` | The new mesh. A thread that leaves something undecided is read as cut, for that call (§7). |
+| `Document.Verify` | The new mesh. What it leaves undecided is read from the cut, for that call (§7). |
 | `VerifyMotion`, `VerifyLinkage`, `VerifyJointBox` | The cut. They also run the new mesh's checks, which later queries read. |
 | `Digest`, `PairDigest` | Both |
 | `Transform`, `Mirrored`, `Copy`, `MirroredCopy`, `ScaledAt` | Both. The result holds the new mesh's image at once, and the cut's image when an operation first reads it. |
@@ -513,17 +513,33 @@ across a wall's edge. The derivation includes them, so they stay.
 
 ## 7. Verify
 
-`Verify` changes nothing. For a body that keeps a second shape it may answer from that shape for the call, and it lists
-the body in the report.
+`Verify` changes nothing. For a body that keeps a second shape it answers from the body's own shape, and from the cut only
+what the own shape leaves open. Both shapes prove facts of the same true body, so their answers may stand beside each other.
 
-1. The first pass reads every body's own surface.
-2. A thread is read as cut in the next pass if one of its results, or a pair it belongs to, is undecided, or if an
-   undercut face is reported on it. A proven violation or interference does not count as undecided.
-3. This repeats until no new thread qualifies. Each pass moves at least one thread, so it ends.
+| Open on the own shape | Read from the cut |
+|---|---|
+| Validity, area, volume, centroid or box | The whole row of the body |
+| A pair with another body | That pair's answer |
+| Wall, pull or concave radius | That survey's result |
 
-At the end every undecided result about a thread was read on its cut, so no verdict is worse than the cut's.
+1. The first run reads every body's own shape. A proven violation or interference is no open question. Undercut faces listed
+   on the own shape are asked again.
+2. A further run reads the open pairs with the cuts of their bodies. It also reads, for the first time, the pairs of a body
+   whose validity only its cut can prove. This repeats while a pair opens on the own shape of one more body with a cut, so it
+   ends. A pair that is decided is never read again. A cut that is not proven valid takes part in no pair.
+3. Each cut whose row or surveys are asked is then verified alone, and only for what is open.
+4. A pair or a survey takes the cut's answer only where the cut decides it, or where a pair gains a row that it did not have.
+   So an option never widens a reading that is proven without it. A listed undercut face stays unless the cut proves which
+   faces are undercut. Where the cut proves an undercut but its faces do not match the body's, the finding names no face.
 
-**The one shortcut.** An area miss does not start another pass where the cut is proven to miss as well. The cut passes
+The report marks what is of a cut: `AsCut` on a row for its validity and core readings, `AsCut` on each survey's result, and
+`ACut` and `BCut` on the operands of a pair's interference, clearance or diagnostic. `Rechecked` lists each body with an
+answer from its cut.
+
+A thread's cut is not asked for the concave radius, because a thread's flanks square to no axis and a faceted body with such
+faces has no such survey (`agent-docs/orthogonal-design.md`, Wall survey §4). An image of a thread keeps that mark.
+
+**The one shortcut.** An area miss does not ask the cut where the cut is proven to miss as well. The cut passes
 only if its area bound `x` is at most `rel` times its own area, which is at most `a + e + x`, with `a` and `e` the new
 mesh's area and bound. So passing needs `x <= rel(a + e)/(1 - rel)`. The floor under `x` is the coil's own area
 allowance plus, for each facet with a side on the root's edge or the crest, a bound times that side. The bound is the

@@ -730,10 +730,19 @@ report has an undecided-clearance diagnostic and no clearance row.
 A `decad.Diagnostic` states each reason a report is not sound, with its `decad.DiagnosticCode`.
 
 A threaded body can keep two shapes: its own surface, which its queries and exports use, and the thread as cut, which
-later operations read. Where its own surface leaves a question open, `Verify` reads the thread as cut and lists the body
-in `Report.Rechecked`. `Report.ReadAsCut` tells whether the report's readings of a body are of the cut, and
-`BodyReport.AsCut` marks such a row. Each `decad.Recheck` holds the row of the body's own surface, the reasons for the
-second reading, and the cut as a body for reading and exporting only.
+later operations read. A plate with a ball, cone or torus cut out of a flat face, and some other joined parts, keep two
+shapes too. Where the body's own shape leaves a question open, `Verify` answers that question from the cut and lists the
+body in `Report.Rechecked`. Every other reading stays that of the own shape, so an option never makes a proven area or
+volume less exact.
+
+| Field | What it says is read from the cut |
+|---|---|
+| `BodyReport.AsCut`, `Report.ReadAsCut` | The body's validity, area, volume, centroid and box |
+| `AsCut` of `WallResult`, `UndercutResult` and `ConcaveRadiusResult` | That check's result |
+| `ACut` and `BCut` of `Interference`, `Clearance` and `DiagnosticPair` | The answer of that pair, for body A or B |
+
+Each `decad.Recheck` holds the row of the body's own shape, the reasons for the second reading, and the cut as a body for
+reading and exporting only.
 
 `decad.Thread` makes such a body of a plain extruded rod or plate, for whole and stopped threads without a lead-in.
 `decad.Hole` makes one where it taps a through or blind hole without a head, or a through hole with a counterbore, in a
