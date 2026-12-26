@@ -4227,6 +4227,14 @@ the names of both parts.
 The result's loop is stated between exact points (`ExactLineLoop`), so it carries no displacement and joins again: a ball
 on the other end of the bar is exact too.
 
+**An axis in pieces.** A joined body keeps its axis as the pieces its operands drew, and the axis line of a ball that
+lies over a joint between two of them has no single partner, so the pair misses. After that miss alone,
+`revolveplan.ReduceCommonAxis` tries once more with `joinAxisPieces`. It states two pieces as one line where one ends in the
+exact point the next starts in, both run in one direction, and exact rationals put all three points on the recorded axis. A
+line within the frame's `SnapTol` of the axis is not on it here. The join reads each segment once, on the budget of the first
+try. A piece of the axis sweeps no face, so no name is lost. The first try keeps the pieces: the numbers in a result's face
+names count them.
+
 The Revolve walk resolver joins consecutive straight walks on the snapped
 axis when their held ends meet and both travel in the same direction. The
 merged walk covers the same axis interval and sweeps no face. The result
