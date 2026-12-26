@@ -4223,11 +4223,13 @@ into a window whose ends meet no partner's fragment ends (radii one ulp apart)
 leaves the scene unresolved (A3): nothing states which wall stands for it, or on
 which side of that wall the operand lies. Such a pair misses for all three
 operations, whichever operand holds which arc, and continues to the mesh path,
-which refuses a ball and a dome of radius 10 in all seven tested rows
-(`apitest/revolve_boolean_shared_arc_test.go`,
-`TestCommonAxisRevolveSharedArcSpanUlpRadii`). The rule gives up right answers
-here: without it three of the seven rows build a body whose volume bound holds
-the true volume. Two meridians whose facing walls
+which builds a body that Verify leaves undecided
+(`TestSharedArcUlpRadiiMissEveryExactRoute` for the miss, with a ball and a dome
+of radius 10 for each operation, order and larger body;
+`apitest/revolve_boolean_shared_arc_test.go`,
+`TestCommonAxisRevolveSharedArcSpanUlpRadii` for the mesh path, one pair per
+operation). The rule gives up right answers here: without it some of these pairs
+build a body whose volume bound holds the true volume. Two meridians whose facing walls
 lie less than Sketch's identity band apart miss the same way.
 
 An arc cut parameter is certified by Sketch (`TExact`) and its rounding is charged
