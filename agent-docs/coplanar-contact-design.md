@@ -1700,6 +1700,21 @@ the record for a bent bar.
   terms are exact. The centre is the axis in the prism's own section coordinates, a fraction that need not be a float
   (`revolvebore.SpanOf`).
 
+**A cap at a rounded height** (`sectioned.capCharge`). A cap's level along the tool's axis is an exact fraction, but the
+part's record needs a float. A tool drawn at height 0.1 meets the top of a plate 20 thick at 19.9, which is no float. The part
+is then cut at the nearest float, and every condition above is proven there. The tool itself is exact, so only the ends on
+that cap lie beside their true places. No corner of the whole meridian, no circle's highest or lowest point and no circle's
+parameter start may lie from the rounded level to the true one, both included. Each segment then crosses all of these levels
+or none of them, and segments of one loop meet at corners alone. So the cuts at both levels take the same segments in the same
+order, and each opening stays a disc or a ring. Along its segment an end moves by at most `h·(1 + s)`, where `h` is the
+distance of the two levels and `s` the segment's steepest slope `|dr/dz|` between them. A line has one slope. A circle of radius `R` has at
+most `d/√(R² − d²)`, with `d` the larger distance of the two levels from its centre. The part's record takes the largest such move, added to its
+cut rounding, as its `SectionDelta` and sets `SectionWhole`: each segment pairs with the true one of its kind, and no end or
+centre lies farther from the true one. The part's measurements, its rim's radius and place, and the opened cap's area, which the part's
+own disc gives, all take that bound. `reach` reads the tool over both levels, so the circle `band` holds the true part too. A
+tool that ends at the rounded level is refused, because the true cap may lie on either side of its end. `Section` (§29.5) and
+§29.8 refuse a rounded level, since their results have no place for the charge.
+
 **Admission of a boss** (`Inset.AddBoss`). The same reading serves the tool's part outside the slab, which `Section` gives as
 the Revolve less the prism. `P ∪ T = P ∪ (T − slab)`, because the first condition above holds the rest of the tool inside
 the prism. The part opens one cap, and every other point lies strictly beyond that cap. The circle that counts for a boss is
@@ -1915,6 +1930,9 @@ the attribution of the result's faces, and it is not kept.
 | `TestMovedRoundToolIsExact` | a ball and a cone cut from and joined to a box, a half ball, a torus and a stepped part, each moved by a step of whole millimetres or mirrored | the faces, the volume and its bound of the same part drawn in place, points in and out, a mesh and `Verify` Sound |
 | `TestMovedToolMakesASecondHole` | two moved cones cut one after the other from one plate | two cone faces and the volume within a bound under 1e-6 mm³ |
 | `TestRoundToolAtAnOddPlaceIsExact` | a cone cut from and a ball joined to a plate at 25, 25.1 and 33.3, drawn there and drawn at the origin and moved, a countersunk `Hole` there, and a plate moved by 0.1 | the faces, the volume within a bound under 1e-6 mm³ and `Verify` Sound |
-| `TestSpanOfReadsTheAxisInFractions` | plates about an axis at (16, 16): at 4, at 0.1, with their normal against the axis, and at height 0.1 | the axis in the section as an exact fraction and the caps as floats, or a refusal where a cap has no float |
+| `TestSpanOfReadsTheAxisInFractions` | plates about an axis at (16, 16): at 4, at 0.1, with their normal against the axis, and at height 0.1 | the axis in the section and the caps as exact fractions, and `Rounded` where a cap has no float |
+| `TestRoundToolAtAnOddHeightIsExact` | a cone and a stepped tool cut from a plate and a cone joined to it, their planes at the heights 0.1, −0.3 and 1/3 | the faces, the volume within a bound under 1e-6 mm³, a mesh, `Verify` Sound, and the same after a second hole |
+| `TestTurnedHoleRimHoldsARoundedCap` | a cone that widens by 100 mm per millimetre, drawn at 0.1 and cut by the plate's top | the rim's corner lies within its bound of the true radius, taken in fractions |
+| `TestTurnedHoleRefusesAnEndAtARoundedCap` | a tool drawn at 0.1 that ends at the float beside the plate's top | no turned hole |
 | `TestRestatedKeepsTheSweep` | a plane under steps, mirrors, a shared rounded turn, an inexact step and a relative map that stretches the normal | the exact lift of the plane, or a refusal |
 | `TestBallMeetsPlateHoleAtItsRim` | a hole that touches the rims of the flat ends from inside, and one that crosses them | not the record: a refusal or a mesh whose stated bound holds the true volume |

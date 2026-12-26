@@ -76,15 +76,21 @@ func MapAxial(ctx context.Context, rp revolveplan.Payload, low, high float64, to
 type AxialSpan struct {
 	// Centre is where the axis meets the prism's section plane, exactly, in the section's own coordinates.
 	Centre [2]*big.Rat
-	// Z0 and Z1 are the prism's caps as exact axis coordinates, Z0 the lower one. Reversed says that the prism's normal runs
-	// against the axis, so that its start cap lies at Z1.
-	Z0, Z1   float64
-	Reversed bool
+	// Z0 and Z1 are the floats nearest the axis coordinates of the prism's caps, Z0 the lower one, and Low and High are those
+	// coordinates themselves. Reversed says that the prism's normal runs against the axis, so that its start cap lies at Z1.
+	Z0, Z1    float64
+	Low, High *big.Rat
+	Reversed  bool
+}
+
+// Rounded says that a cap's axis coordinate is no float.
+func (s AxialSpan) Rounded() bool {
+	return proofarith.RationalFloatError(s.Low, s.Z0) != 0 || proofarith.RationalFloatError(s.High, s.Z1) != 0
 }
 
 // SpanOf reads the prism tool, whose normal must run along the Revolve's axis or against it, as MapAxial maps it. The
-// section stays where it is, so a corner whose distance from the axis is no float is no miss. ok is false when a cap's axis
-// coordinate rounds, when the section's axes are not the axial frame's up to order and sign, or when a check of MapAxial fails.
+// section stays where it is, so a corner whose distance from the axis is no float is no miss, and neither is a cap whose axis
+// coordinate rounds: the caller asks AxialSpan.Rounded. ok is false when the section's axes are not the axial frame's up to order and sign, or when a check of MapAxial fails.
 func SpanOf(rp revolveplan.Payload, low, high float64, tool prismrecord.Payload) (AxialSpan, bool) {
 	target, ok := axialFrame(rp, low, high)
 	if !ok {
@@ -95,23 +101,26 @@ func SpanOf(rp revolveplan.Payload, low, high float64, tool prismrecord.Payload)
 		return AxialSpan{}, false
 	}
 	// The axis point at coordinate s lies at At[2] + s in the prism's levels, or at At[2] - s where the two directions oppose.
-	level := func(z float64) (float64, bool) {
+	level := func(z float64) *big.Rat {
 		s := proofarith.FloatRat(z)
 		if s == nil {
-			return 0, false
+			return nil
 		}
 		if s.Sub(s, m.At[2]); m.Flip {
 			s.Neg(s)
 		}
-		held, _ := s.Float64()
-		return held, proofarith.RationalFloatError(s, held) == 0
+		return s
 	}
-	z0, ok0 := level(tool.Z0)
-	z1, ok1 := level(tool.Z1)
+	out := AxialSpan{Centre: [2]*big.Rat{m.At[0], m.At[1]}, Low: level(tool.Z0), High: level(tool.Z1), Reversed: m.Flip}
 	if m.Flip {
-		z0, z1 = z1, z0
+		out.Low, out.High = out.High, out.Low
 	}
-	return AxialSpan{Centre: [2]*big.Rat{m.At[0], m.At[1]}, Z0: z0, Z1: z1, Reversed: m.Flip}, ok0 && ok1 && z0 < z1
+	if out.Low == nil || out.High == nil {
+		return AxialSpan{}, false
+	}
+	out.Z0, _ = out.Low.Float64()
+	out.Z1, _ = out.High.Float64()
+	return out, out.Z0 < out.Z1 && proofarith.FloatRat(out.Z0) != nil && proofarith.FloatRat(out.Z1) != nil
 }
 
 // axialFrame is a prism from low to high in the exact frame whose origin is the Revolve's axis point and whose normal is

@@ -61,7 +61,7 @@ func CommonBored(ctx context.Context, a, b *topo.Body) (Bored, bool, error) {
 		}
 		return nil
 	})
-	if err != nil || !ok || empty || len(got.part.Profile.Holes) != 0 {
+	if err != nil || !ok || empty || got.rounded() || len(got.part.Profile.Holes) != 0 {
 		return Bored{}, false, err
 	}
 	ends, inner, ok := got.ends()

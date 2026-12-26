@@ -30,6 +30,9 @@ import (
 // revolveplan.PrepareCommonAxis's; a miss leaves the pair to another route.
 func Section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (revolveplan.Payload, bool, bool, error) {
 	cut, ok, empty, err := section(ctx, op, a, b, 0, nil)
+	if cut.rounded() {
+		return revolveplan.Payload{}, false, false, err
+	}
 	return cut.part, ok, empty, err
 }
 
@@ -45,6 +48,10 @@ type sectioned struct {
 	band   *big.Rat
 	inside bool
 }
+
+// rounded says that part is cut at floats beside the prism's caps, whose axis coordinates are none. Only a caller that
+// charges capCharge may take such a part.
+func (s sectioned) rounded() bool { return s.span.Low != nil && s.span.Rounded() }
 
 // section is Section, with the Revolve's circle restated by quarterTurned, and with the names of the prism's faces from
 // origins, or from the prism's body where that is nil.
@@ -62,10 +69,12 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, qu
 		return sectioned{}, false, false, nil
 	}
 	m, span, ok := axialSpan(rp, pp)
-	if !ok {
+	if !ok || span.Rounded() {
 		// A ball is the same solid about any line through its centre, so it is read about the prism's normal.
-		if rp, ok = ballAlong(rp, pp.Frame.N(), pp.Frame.U()); ok {
-			m, span, ok = axialSpan(rp, pp)
+		if ball, isBall := ballAlong(rp, pp.Frame.N(), pp.Frame.U()); isBall {
+			if bm, bs, read := axialSpan(ball, pp); read && (!ok || !bs.Rounded()) {
+				rp, m, span, ok = ball, bm, bs, true
+			}
 		}
 	}
 	if !ok {
@@ -76,7 +85,9 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, qu
 	if !ok {
 		return sectioned{}, false, false, nil
 	}
-	band, side, ok := m.reach(ratOf(span.Z0), ratOf(span.Z1))
+	low, _ := order(ratOf(span.Z0), span.Low)
+	_, high := order(ratOf(span.Z1), span.High)
+	band, side, ok := m.reach(low, high)
 	if !ok {
 		return sectioned{}, false, false, nil
 	}

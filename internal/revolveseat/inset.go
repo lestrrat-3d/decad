@@ -2,12 +2,14 @@ package revolveseat
 
 import (
 	"context"
+	"math"
 	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -134,11 +136,71 @@ func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.
 	if v.whole, _, ok = got.chart.reach(nil, nil); !ok {
 		return Part{}, false, nil
 	}
+	if got.rounded() {
+		move, ok := got.capCharge()
+		if !ok {
+			return Part{}, false, nil
+		}
+		v.Turned.SectionDelta = proofbound.AbsSumUpper(v.Turned.SectionDelta, move)
+		v.Turned.SectionWhole, v.Turned.SectionCutsOnly = true, false
+	}
 	if got.span.Reversed {
 		v.Discs[0], v.Discs[1] = v.Discs[1], v.Discs[0]
 	}
 	return v, true, nil
 }
+
+// capCharge bounds how far an end of the part at a rounded cap lies from the same end at the true cap
+// (agent-docs/coplanar-contact-design.md §29.6). The whole tool is exact and only the caps' levels round, so nothing else
+// of the part moves. ok is false unless the meridian has no corner and no turning point from the rounded level to the true
+// one. Each of its segments then crosses all those levels or none, so both cuts have the same segments in the same order,
+// and an end runs along its segment by at most the levels' distance times one plus the segment's steepest slope there.
+func (s sectioned) capCharge() (float64, bool) {
+	most, one := new(big.Rat), big.NewRat(1, 1)
+	for _, level := range [2][2]*big.Rat{{ratOf(s.span.Z0), s.span.Low}, {ratOf(s.span.Z1), s.span.High}} {
+		low, high := order(level[0], level[1])
+		move := new(big.Rat).Sub(high, low)
+		if move.Sign() == 0 {
+			continue
+		}
+		for _, seg := range s.chart.segs {
+			if !seg.whole || !seg.line && !seg.arc || holdsLevel(low, high, seg.start.z) || holdsLevel(low, high, seg.end.z) {
+				return 0, false
+			}
+			slope := new(big.Rat)
+			if seg.line {
+				if (seg.start.z.Cmp(low) < 0) == (seg.end.z.Cmp(low) < 0) {
+					continue
+				}
+				slope.Quo(new(big.Rat).Sub(seg.end.r, seg.start.r), new(big.Rat).Sub(seg.end.z, seg.start.z))
+			} else {
+				near, far := new(big.Rat).Sub(low, seg.cz), new(big.Rat).Sub(high, seg.cz)
+				if near.Abs(near).Cmp(far.Abs(far)) > 0 {
+					near, far = far, near
+				}
+				if !holdsLevel(low, high, seg.cz) && near.Mul(near, near).Cmp(seg.rMax2) > 0 {
+					continue
+				}
+				half2 := new(big.Rat).Sub(seg.rMin2, new(big.Rat).Mul(far, far))
+				if half2.Sign() <= 0 {
+					return 0, false
+				}
+				half := ratOf(math.Nextafter(math.Sqrt(proofbound.RatFloatDown(half2)), 0))
+				if half == nil || half.Sign() <= 0 {
+					return 0, false
+				}
+				slope.Quo(far, half)
+			}
+			if at := slope.Mul(move, slope.Add(one, slope.Abs(slope))); at.Cmp(most) > 0 {
+				most = at
+			}
+		}
+	}
+	return proofbound.RatFloatUp(most), true
+}
+
+// holdsLevel reports low <= z <= high.
+func holdsLevel(low, high, z *big.Rat) bool { return z.Cmp(low) >= 0 && z.Cmp(high) <= 0 }
 
 // clearQuarter returns how many quarters of a circle after its parameter start lie clear of rp's loop, for a loop with
 // two arcs of one circle that meet at that start. It is zero for any other loop, and where no quarter is clear.
