@@ -11,6 +11,7 @@ import (
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/slantend"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -132,7 +133,7 @@ func CrossingPlane(target, tool *topo.Body) (Plane, bool) {
 	for i, seg := range segments {
 		line, _ := seg.(sectionrecord.LineSeg)
 		next, _ := segments[(i+1)%len(segments)].(sectionrecord.LineSeg)
-		p, q := lineEnds(line)
+		p, q := slantend.LineEnds(line)
 		if p[0] == nil || p[1] == nil || q[0] == nil || q[1] == nil {
 			return Plane{}, false
 		}
@@ -319,7 +320,7 @@ func Read(ctx context.Context, target *topo.Body, p Plane, outside bool) (Readin
 	}
 	c0.Add(c0, new(big.Rat).Mul(c[2], base))
 	fall := new(big.Rat).Abs(c[2])
-	h := Height{A: new(big.Rat).Quo(c[0], fall), B: new(big.Rat).Quo(c[1], fall), C: new(big.Rat).Quo(c0, fall)}
+	h := slantend.End{A: new(big.Rat).Quo(c[0], fall), B: new(big.Rat).Quo(c[1], fall), C: new(big.Rat).Quo(c0, fall)}
 	piece, ok, err := Measure(ctx, pp.Profile, h, new(big.Rat).Sub(z1, z0))
 	if err != nil || !ok {
 		return Reading{}, false, err
