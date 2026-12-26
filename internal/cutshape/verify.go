@@ -263,15 +263,16 @@ func (r *reading) readPairs(ctx context.Context, own []*row, open map[*topo.Body
 			return nil
 		}
 		var err error
-		if back, err = r.readAgain(ctx, open, todo, slices.Sorted(maps.Keys(some))); err != nil {
+		if back, err = r.readAgain(ctx, open, todo, slices.Sorted(maps.Keys(some)), valid); err != nil {
 			return err
 		}
 	}
 }
 
 // readAgain runs the pairs of todo, whose bodies are at the places some, and records the answers. A body whose cut is not
-// proven valid goes back to its own shape for the pairs, and its place is returned. Its earlier answers stay.
-func (r *reading) readAgain(ctx context.Context, open map[*topo.Body]*questions, todo map[pairKey]bool, some []int) ([]int, error) {
+// proven valid goes back to its own shape where valid says that this one is, and its place is returned. Its earlier answers stay.
+func (r *reading) readAgain(ctx context.Context, open map[*topo.Body]*questions, todo map[pairKey]bool, some []int,
+	valid func(int) bool) ([]int, error) {
 	run := r.cfg
 	run.Wall, run.Pull, run.ConcaveRadius, run.SkippedPairs = nil, nil, false, nil
 	nodes := make([]*topo.Body, len(some))
@@ -325,7 +326,7 @@ func (r *reading) readAgain(ctx context.Context, open map[*topo.Body]*questions,
 	}
 	var back []int
 	for _, i := range some {
-		if n := r.live[i]; r.nodes[i] != n && !proven[i] && len(open[n].core) == 0 {
+		if n := r.live[i]; r.nodes[i] != n && !proven[i] && valid(i) {
 			r.nodes[i], r.refused[i] = n, true
 			back = append(back, i)
 		}
@@ -340,9 +341,11 @@ func (r *reading) readRows(ctx context.Context, found *verifyrun.Report, open ma
 		if q == nil || r.refused[i] && len(q.core) > 0 {
 			continue
 		}
+		own := found.Bodies[i]
+		valid := own.Validity.Outcome == report.ValidityValid
 		run := r.cfg
 		run.SkippedPairs, run.Clearances = nil, false
-		if len(q.core) == 0 {
+		if valid { // its surveys have answered, or are among the questions
 			if len(q.wall) == 0 {
 				run.Wall = nil
 			}
@@ -350,9 +353,9 @@ func (r *reading) readRows(ctx context.Context, found *verifyrun.Report, open ma
 				run.Pull = nil
 			}
 			run.ConcaveRadius = len(q.radius) > 0 && !r.Slanted(n)
-			if run.Wall == nil && run.Pull == nil && !run.ConcaveRadius {
-				continue
-			}
+		}
+		if len(q.core) == 0 && run.Wall == nil && run.Pull == nil && !run.ConcaveRadius {
+			continue
 		}
 		cut, err := r.Cut(ctx, n)
 		if err != nil {
@@ -366,15 +369,22 @@ func (r *reading) readRows(ctx context.Context, found *verifyrun.Report, open ma
 			return err
 		}
 		c := second.Bodies[0]
+		if valid && c.Validity.Outcome != report.ValidityValid {
+			continue // it answers nothing that the own shape does not
+		}
 		named := nameFaces(c, n)
 		if len(q.core) == 0 {
 			took := false
-			if found.Bodies[i], took = merge(found.Request, found.Bodies[i], c, q, named); took {
+			if found.Bodies[i], took = merge(found.Request, own, own, c, q, named); took {
 				r.usedCut[i] = true
 			}
 			continue
 		}
 		c.Body, c.AsCut, r.usedCut[i] = n, true, true
+		if valid {
+			found.Bodies[i], _ = merge(found.Request, c, own, c, q, named)
+			continue
+		}
 		c.Wall.Request, c.Undercut.Request = found.Request.Wall, found.Request.Undercut
 		c.Wall.AsCut, c.Undercut.AsCut, c.ConcaveRadius.AsCut = run.Wall != nil, run.Pull != nil, run.ConcaveRadius
 		found.Bodies[i] = c
@@ -421,10 +431,11 @@ func nameFaces(r *row, own *topo.Body) bool {
 	return true
 }
 
-// merge is own with each survey that q leaves open answered by cut, where cut decides it. It reports whether any was.
-// named says that the faces cut lists are own's.
-func merge(req report.VerifyRequest, own, cut *row, q *questions, named bool) (*row, bool) {
-	r := *own
+// merge is core, which is own or cut, with own's surveys. A survey that q leaves open is cut's where cut decides it, and
+// merge reports whether any is. named says that the faces cut lists are own's.
+func merge(req report.VerifyRequest, core, own, cut *row, q *questions, named bool) (*row, bool) {
+	r := *core
+	r.Wall, r.Undercut, r.ConcaveRadius = own.Wall, own.Undercut, own.ConcaveRadius
 	took := false
 	if len(q.wall) > 0 && decided(cut.Wall.Assessment) && (!decided(own.Wall.Assessment) || len(cut.Wall.Diagnostics) == 0) {
 		r.Wall, took = cut.Wall, true
@@ -440,18 +451,18 @@ func merge(req report.VerifyRequest, own, cut *row, q *questions, named bool) (*
 		r.ConcaveRadius, took = cut.ConcaveRadius, true
 		r.ConcaveRadius.AsCut = true
 	}
-	if !took {
+	if !took && core == own {
 		return own, false
 	}
-	core := slices.DeleteFunc(slices.Clone(own.Diagnostics), func(d diagnostic) bool { return d.Survey != report.SurveyNone })
-	r.Diagnostics = slices.Concat(core, r.Wall.Diagnostics, r.Undercut.Diagnostics, r.ConcaveRadius.Diagnostics)
+	kept := slices.DeleteFunc(slices.Clone(core.Diagnostics), func(d diagnostic) bool { return d.Survey != report.SurveyNone })
+	r.Diagnostics = slices.Concat(kept, r.Wall.Diagnostics, r.Undercut.Diagnostics, r.ConcaveRadius.Diagnostics)
 	r.Status = report.Sound
 	for _, d := range r.Diagnostics {
 		if d.Status == report.Violating || r.Status == report.Sound {
 			r.Status = d.Status
 		}
 	}
-	return &r, true
+	return &r, took
 }
 
 func decided(a report.Assessment) bool {
