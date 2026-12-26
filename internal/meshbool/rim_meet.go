@@ -1168,11 +1168,12 @@ func (c *sharedCurve) least(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) i
 		}
 	}
 	foot, _, tube, ok := slabLine([3]slab{s[0], s[1], s[0]})
-	off := proofbound.AbsSumUpper(foot.Len(), tube) * (1 + cornerSlack)
-	if !ok || !(off < b.radius) {
+	// As a share of the radius no square overflows.
+	off := proofbound.DivUpper(proofbound.AbsSumUpper(foot.Len()*(1+cornerSlack), tube), b.radius)
+	if !ok || !(off < 1) {
 		return 0
 	}
-	reach := math.Sqrt((b.radius-off)*(b.radius+off)) * (1 - 0x1p-20)
+	reach := b.radius * math.Sqrt((1-off)*(1+off)) * (1 - 0x1p-20)
 	return max(int(min(math.Ceil(reach/(c.pinned*(1+0x1p-20))), 1<<30))-1, 0)
 }
 
