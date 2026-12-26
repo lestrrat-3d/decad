@@ -65,27 +65,70 @@ func (b *builder) cell(ctx context.Context, j int) error {
 		if err != nil {
 			return err
 		}
-		// Of two diagonals the one that crosses less of the strip lies nearer the wall. A later Boolean that cuts a facet
-		// beside a long one tilts its parts, and refuses its operand where they tilt too far from the wall.
-		if err := triangulation.SwapEdgesWhere(ctx, points, tris, func(from, to, c, d triangulation.Point2) bool {
-			return math.Abs(c.U-d.U) < math.Abs(from.U-to.U)-4*bend*mid(b.Radius)*b.q
-		}); err != nil {
+		// The triangulation that keeps no three corners at one place is taken where its facets pass, and else the other.
+		level := 4 * bend * mid(b.Radius) * b.q
+		plain := slices.Clone(tris)
+		if err := swapStrip(ctx, points, tris, level, true); err != nil {
 			return err
+		}
+		refusal := b.turned(tris, corners, out, c, s)
+		if refusal != nil {
+			if err := swapStrip(ctx, points, plain, level, false); err != nil {
+				return err
+			}
+			if b.turned(plain, corners, out, c, s) != nil {
+				return refusal
+			}
+			tris = plain
 		}
 		for _, t := range tris {
 			x, y, z := corners[t[0]], corners[t[1]], corners[t[2]]
-			normal := b.at[y].Sub(b.at[x]).Cross(b.at[z].Sub(b.at[x]))
-			if !(normal.Dot(out) > 0) {
-				return declined("a facet of the wall comes out turned over")
-			}
 			var at [3]float64
 			for i, v := range [3]int{x, y, z} {
 				at[i] = (b.at[v].Y*c - b.at[v].X*s) / (mid(b.Radius) * b.q)
-				if way, ok := b.facing[v]; ok && !(normal.Dot(way) > 0) {
-					return declined("a facet beside a mouth faces against the bore")
-				}
 			}
 			b.tri(b.wall, x, y, z, out, b.q, at)
+		}
+	}
+	return nil
+}
+
+// swapStrip swaps the diagonals of a strip's triangles. Of two diagonals the one that crosses less of the strip lies nearer
+// the wall: a later Boolean that cuts a facet beside a long one tilts its parts, and refuses its operand where they tilt
+// too far from the wall. level is the width two diagonals may differ by and count the same.
+//
+// With unflat, three corners within level of one place across the strip, such as the ends of three mouths one above the
+// next, are taken for no facet. A swap then goes first by how many such facets it leaves, which it must lower, and by the
+// widths only where neither side of the swap has one, so no two diagonals are each preferred to the other.
+func swapStrip(ctx context.Context, points []triangulation.Point2, tris [][3]int, level float64, unflat bool) error {
+	flat := func(x, y, z triangulation.Point2) int {
+		if unflat && max(x.U, y.U, z.U)-min(x.U, y.U, z.U) <= level {
+			return 1
+		}
+		return 0
+	}
+	return triangulation.SwapEdgesWhere(ctx, points, tris, func(from, to, c, d triangulation.Point2) bool {
+		before, after := flat(from, to, c)+flat(from, to, d), flat(c, d, from)+flat(c, d, to)
+		if after < before {
+			return true
+		}
+		return before == 0 && after == 0 && math.Abs(c.U-d.U) < math.Abs(from.U-to.U)-level
+	})
+}
+
+// turned refuses a strip's triangles where one faces into the wall, or against the bore beside its mouth. corners are the
+// mesh's vertices the triangles' corners stand for, and out, c and s the direction of the strip.
+func (b *builder) turned(tris [][3]int, corners []int, out r3.Vec, c, s float64) error {
+	for _, t := range tris {
+		x, y, z := corners[t[0]], corners[t[1]], corners[t[2]]
+		normal := b.at[y].Sub(b.at[x]).Cross(b.at[z].Sub(b.at[x]))
+		if !(normal.Dot(out) > 0) {
+			return declined("a facet of the wall comes out turned over")
+		}
+		for _, v := range [3]int{x, y, z} {
+			if way, ok := b.facing[v]; ok && !(normal.Dot(way) > 0) {
+				return declined("a facet beside a mouth faces against the bore")
+			}
 		}
 	}
 	return nil
