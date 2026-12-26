@@ -286,7 +286,7 @@ func levels(m meridian, low, high *big.Rat, reversed bool, z0 *big.Rat) [2]*big.
 	return [2]*big.Rat{new(big.Rat).Add(z0, new(big.Rat).Sub(from, low)), new(big.Rat).Add(z0, new(big.Rat).Sub(to, low))}
 }
 
-// widened is the interval in grown by by at both ends.
+// widened is the interval in, grown at both ends by the amount by.
 func widened(in [2]*big.Rat, by *big.Rat) [2]*big.Rat {
 	return [2]*big.Rat{new(big.Rat).Sub(in[0], by), new(big.Rat).Add(in[1], by)}
 }
