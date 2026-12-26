@@ -53,6 +53,18 @@ type SectorJoinInput struct {
 	// Anchor, when set, makes the Revolve's own seam, the angle zero, a station
 	// of the ring. Seam must then lie in (-2π, 0].
 	Anchor *SectorSeamAnchor
+	// Own, when set, holds each sector's own cap in place of Original, Edges
+	// and RootContactIndex. A group of crossing sectors has one, with the
+	// rounding of its members' placements inside the group.
+	Own []SectorOwnCap
+}
+
+// SectorOwnCap is the cap one sector of a SectorJoinInput brings.
+type SectorOwnCap struct {
+	Nodes            []pointcone.SectorNode
+	Edges            []pointcone.SectorEdge
+	RootContactIndex int
+	Round            float64
 }
 
 // PrepareSectorJoinPlans selects one angular ring for all authenticated
@@ -67,8 +79,13 @@ func PrepareSectorJoinPlans(input SectorJoinInput) ([]SectorJoinPlan, []float64,
 	for i := range plans {
 		plan := &plans[i]
 		plan.Motion, plan.Charge = input.Motions[i], input.Charges[i]
-		plan.Nodes = append([]pointcone.SectorNode(nil), input.Original...)
-		for j, node := range input.Original {
+		own := SectorOwnCap{Nodes: input.Original, Edges: input.Edges, RootContactIndex: input.RootContactIndex}
+		if input.Own != nil {
+			own = input.Own[i]
+		}
+		plan.PlacedRound = own.Round
+		plan.Nodes = append([]pointcone.SectorNode(nil), own.Nodes...)
+		for j, node := range own.Nodes {
 			point := input.Motions[i].Apply(node.P)
 			if !proofbound.FiniteVec(point) {
 				return nil, nil, fmt.Errorf("%w: placed cap has a non-finite station", decaderr.ErrUnsupported)
@@ -84,14 +101,14 @@ func PrepareSectorJoinPlans(input SectorJoinInput) ([]SectorJoinPlan, []float64,
 				}
 				plan.Nodes[j].Angle = angle
 			}
-			if i != 0 {
+			if input.Motions[i] != r3.Identity() {
 				maxAbs := max(math.Abs(node.P.X), math.Abs(node.P.Y), math.Abs(node.P.Z))
-				plan.PlacedRound = max(plan.PlacedRound, proofbound.AbsSumUpper(
+				plan.PlacedRound = max(plan.PlacedRound, proofbound.AbsSumUpper(own.Round,
 					proofbound.RigidRoundAllow(maxAbs, 0),
 					proofbound.ProductUpper(input.Drifts[i], proofbound.Radius3D(maxAbs))))
 			}
 		}
-		a, b := plan.Nodes[0].Angle, plan.Nodes[input.RootContactIndex].Angle
+		a, b := plan.Nodes[0].Angle, plan.Nodes[own.RootContactIndex].Angle
 		if a == b || math.Abs(a-b) >= math.Pi {
 			return nil, nil, fmt.Errorf("%w: placed root contacts cross the angular seam", decaderr.ErrUnsupported)
 		}
@@ -101,7 +118,7 @@ func PrepareSectorJoinPlans(input SectorJoinInput) ([]SectorJoinPlan, []float64,
 		}
 		plan.CrossingBound = proofbound.AbsSumUpper(
 			massmoment.PlacedBound(input.SourceCrossingBound, input.Charges[i]), plan.PlacedRound)
-		if !pointcone.SectorRootEdgeOrdered(plan.Nodes, input.Edges, plan.Sector) {
+		if !pointcone.SectorRootEdgeOrdered(plan.Nodes, own.Edges, plan.Sector) {
 			return nil, nil, fmt.Errorf("%w: placed root stations lose angular order", decaderr.ErrUnsupported)
 		}
 	}
@@ -204,6 +221,9 @@ type SectorJoinBoundInput struct {
 	SectionSag, ConeGap, ToolGap, FarRound, Lip            float64
 	UpperBound, LowerBound, UpperLip, LowerLip             float64
 	CapArea, CapFactor                                     float64
+	// Splice is how far the true boundary may leave the held one where two
+	// sectors of a group cross.
+	Splice float64
 	// Ceiling is the largest boundary bound the join may publish, in mm. It
 	// sets how much cap bound the cap refinement leaves to the other terms.
 	Ceiling float64
@@ -242,6 +262,7 @@ func AccumulateSectorJoinBounds(state *SectorJoinBounds, plan SectorJoinPlan,
 		massmoment.PlacedBound(input.BaseMeshBound, plan.Charge),
 		plan.CrossingBound, plan.PlacedRound), lip)
 	capTerm := proofbound.ProductUpper(max(upperBound, lowerBound), stretch)
+	baseTerm = proofbound.AbsSumUpper(baseTerm, proofbound.ProductUpper(input.Splice, lip))
 	otherBound := proofbound.AbsSumUpper(plan.Snap, plan.NodeRound,
 		farTerm, baseTerm, input.ConeGap, toolGap)
 	remaining := input.Ceiling - sectionSag - otherBound
@@ -264,7 +285,7 @@ func AccumulateSectorJoinBounds(state *SectorJoinBounds, plan SectorJoinPlan,
 			proofbound.ProductUpper(upperLip, upperLip),
 			proofbound.ProductUpper(lowerLip, lowerLip)),
 			proofbound.AbsSumUpper(capArea, input.BaseAreaSlack)))
-	if i != 0 {
+	if plan.Motion != r3.Identity() {
 		volumePart = proofbound.ProductUpper(
 			proofbound.AbsSumUpper(1, plan.Charge.Volume), volumePart)
 		areaPart = proofbound.ProductUpper(stretch, areaPart)

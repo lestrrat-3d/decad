@@ -480,6 +480,17 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		}
 	}
 	settleInPlaneRims(rims, ends, cp.pairBounds)
+	if op == OpUnion && ma.RimLimit > 0 && !realGraze && len(cp.owned) == 0 {
+		// A point touch no segment ends at may still turn out to be a contact, and that refusal starts a move
+		// (agent-docs/gap-tolerance-design.md §5.2). Settling the corners only adds to rims.
+		open := slices.ContainsFunc(pointTouches, func(p proof.Xpt) bool {
+			_, ok := rims[keyOf(p)]
+			return !ok
+		})
+		if err := RefuseRimPastPair(maxRim, ma.RimLimit); err != nil && !open {
+			return pairCutsResult{}, ExpectedBoolean(BooleanExpectedUnsupported, err)
+		}
+	}
 	unproven, err := settleRimCorners(ctx, ma, mb, segments, cp.bounds, op, func(key string, rim float64) error {
 		if prev, ok := rims[key]; ok && rim > prev {
 			ma.Corners.before(key, prev)

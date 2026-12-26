@@ -79,6 +79,9 @@ type BoolMesh struct {
 	PlanarChords [][][2]r3.Vec
 	PlanarReach  []float64
 	PlanarFull   []float64
+	// RimLimit, when set on the first operand of a Union, is the rim bound the caller refuses the result at
+	// (RefuseRimPastPair). The pair pass then refuses as soon as that is certain.
+	RimLimit float64
 	// FaceSurface, when set, is a source face's surface bound: every true
 	// point of that face lies within it of the face's held facets, and every
 	// held point within it of the true face. Refine records it

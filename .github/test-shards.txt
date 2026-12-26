@@ -70,7 +70,7 @@
 1	0.01	TestUnchangedFacetedCopyAfterRotation
 1	1.20	TestUnionSharedCapTrimmedRevolveOnPlate
 1	0.01	TestVerifyLeavesCountersUnchanged
-1	20.30	TestUnionChargedRootRefusalFallsBack
+1	29.40	TestUnionChargedRootRefusalFallsBack
 2	0.01	TestArrangeSuccessRecordsOneTransformEntryPerBody
 2	0.01	TestCICPUClassShard10
 2	8.80	TestCertifySectorAboutPermutedAxisMatchesX
@@ -589,6 +589,7 @@
 13	45.00	TestCounterboredHoleThreadIsBuiltDirectly
 13	3.00	TestCounterboreNearTheGrooveIsCut
 13	1.00	TestBooleanReadsNearPatchesOnly
+13	2.60	TestUnionChargedRootJoinsCloserThanMesh
 14	0.40	TestCLAUDEMDLayoutStaysCompact
 14	3.70	TestCertifyFacetedCopiesPassesExactMaps
 14	48.20	TestChamferConcaveArcEndHoldsItsBound
@@ -708,3 +709,9 @@
 9	0.30	TestTiltedCutDeclinesBeforeMeshing
 9	0.30	TestTiltedCutHoldsItsAreaError
 11	0.50	TestCountersinkChainCopiesItsHoles
+11	19.10	TestUnionCrossingLugs
+11	24.40	TestUnionCrossingLugsRows
+11	10.30	TestCrossingLugsLaterOperations
+11	4.60	TestUnionCrossingLugsDeclined
+11	8.90	TestCrossingLugsClosedRingDeclined
+11	5.50	TestCrossingLugsGroovedHub

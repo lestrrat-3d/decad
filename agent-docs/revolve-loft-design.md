@@ -260,13 +260,14 @@ root ring. A larger axial defect or a tilted axis refuses this route. About a
 general axis, `massmoment.AxisRotation` admits the copy and charges its drift
 (`agent-docs/revolve-axis-design.md` §4.5, §5.5).
 
-For repeated sectors, the complete trimmed source solids must be separate by
-one certified projection for every pair. The builder first checks expanded
+Repeated sectors whose complete trimmed source solids are separate by one
+certified projection for every pair each get their own cap. Other sets go
+through "Crossing sectors" below. The builder first checks expanded
 world-coordinate ranges. When those ranges overlap, it chooses a YZ direction
 from the held box centers and projects every held source vertex with exact
 rational arithmetic. Each projection range expands by the source spatial
 bound and authenticated placement charge. A direction whose enlarged ranges
-overlap refuses the pair; choosing the direction alone proves nothing.
+overlap leaves the pair unproved; choosing the direction alone proves nothing.
 A seam is selected from the
 unused angular complement. Each pair of root intervals must remain separate
 after source mesh, crossing, and placement bounds are converted to an angular
@@ -275,6 +276,62 @@ those pairwise margins; it is not a separate Sketch side certificate. All
 admitted sectors use one ring mesh.
 Serial and variadic `Union` use the same constructor; serial joins retain the
 original Revolve, source certificate, placed sources, and dynamic ring IDs.
+
+The volume bound compares the true solid B ∪ T with the held one P ∪ L. B is the
+Revolve, T the sectors cut by the root cone, P the polygonal hub and L the held
+sectors. The mesh is the boundary of P and L with their shared root faces cancelled:
+both use the ring's vertices there, and a root face between two stations is plane.
+
+- At one axial position, span i of the meridian bounds a disk Dᵢ of B and an
+  inscribed polygon Pᵢ of P. A point is in B when it lies in an odd number of the
+  disks, and in P when it lies in an odd number of the polygons. So B and P agree
+  outside the wedges Dᵢ \ Pᵢ. P can leave B: a groove's inner chords add material.
+- Let K be the uncut sectors and K' the held ones, so T = K \ D and L = K' \ Pᵣ,
+  where D and Pᵣ are the disk and the polygon of the root span. Outside the wedges D
+  and Pᵣ agree, so T and L differ there only where K and K' differ outside D. The
+  source meshes' volume bounds and the cap errors hold that part.
+- About +X the wedges of one span hold at most the sum of r²t³/12 over the angle
+  steps t, run along the axis, with r² averaged along the frustum. The bound adds all
+  spans, so it holds every wedge, those at the roots included.
+- About a general axis no certified scale carries that volume to the denoted map, so
+  the ring's chord error is swept over the full area.
+- Vertex rounding, the crossing nodes and the gap between the tool's cone and the
+  root cone are swept over the full area.
+
+The area bound is the sum of the full upper areas.
+
+#### Crossing sectors
+
+Every member is a loft from the same point over an outline in the same plane, cut
+by the same cones. The union of two members is therefore that loft over the union
+of their outlines. `sectorGroups` (`internal/revolveshell/sector_group.go`) uses this
+only when the source plane's two directions are exactly square to the axis.
+
+`facetproof.CrossOutlines` compares each pair of held outlines outside the hub. Each
+outline carries an ordered bound: a continuous map takes the held path onto the true
+one from end to end and moves no point by more than the bound.
+
+- No held point of one within both bounds of the other: the true outlines are
+  separate, and both sectors stay alone.
+- One held crossing: all held points within both bounds of the other outline lie
+  within R of it. Each true crossing then lies in the disk of radius R plus both
+  bounds. The rim parts that the four outline ends can touch must be disjoint and
+  alternate between the outlines. Each true outline then joins its two parts inside
+  the disk, so the outlines change sides there, once or several times.
+- Anything else is declined: a touch at a station, a second crossing, points that
+  stay close further than 0.1 mm from the crossing, or a disk that meets the hub or
+  a third sector. A closed ring of crossing sectors is declined as well.
+
+A run of crossing sectors is built as one sector. Its cap boundary follows each
+outline up to the crossing and then the next one, in the first member's frame. Each
+member keeps its own wall faces; the run has one upper and one lower cone face.
+The boundary bound adds twice the disk's radius times the cone maps' stretch. The
+volume bound adds the disk's radius times the two crossing chords times the
+outline's largest distance from the origin.
+
+A set that is not separate as whole solids gets a finer ring and one cap
+subdivision less, so its volume bound stays near 0.1 % of the volume and the contact
+audit stays within its work limit.
 
 Each construction must pass connected orientation, a boundary bound within the join's ceiling (0.1 mm unless
 `Refine` set a smaller one, `agent-docs/body-refine-design.md` §4), finite area and occupied

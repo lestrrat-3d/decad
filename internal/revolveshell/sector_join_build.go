@@ -2,7 +2,6 @@ package revolveshell
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -177,6 +176,13 @@ func buildSectorsJoinRefined(ctx context.Context, env topo.Env,
 	if len(sources) >= 4 {
 		rounds -= 2
 	}
+	if !RevolveSectorSourcesSeparate(sources, cert.Section.Axis) {
+		// The mesh Boolean also joins such sets, with a volume bound near the
+		// lugs' own. A finer ring keeps the hub's share of it as small, and
+		// coarser caps leave Verify's contact audit room for the ring.
+		sag = 0.0025
+		rounds = min(rounds, sectorCapRounds-1)
+	}
 	attempt := -1
 	for {
 		attempt++
@@ -276,49 +282,49 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	cert *facetedrecord.RevolveLoftSectorCertificate, sources []facetedrecord.Payload,
 	sagAllowance, capLimit float64, capRounds int, ceiling float64) (*topo.Body, *facetedrecord.RevolvedSectionRing, error) {
 	section, record, base := cert.Section, cert.Trim, cert.Base
+	groups, err := sectorGroups(cert, sources)
+	if err != nil {
+		return nil, nil, err
+	}
 	var anchor *SectorSeamAnchor
 	if cert.Boundary.ChargedSide {
-		var err error
-		if anchor, err = sectorSeamAnchor(section.AngleBasis(), cert.Sector, sources); err != nil {
+		if anchor, err = sectorSeamAnchor(section.AngleBasis(), groups); err != nil {
 			return nil, nil, err
 		}
 	}
-	regularSource, sourceSector, err := revolveSectionAngles(section, cert.Sector, sagAllowance, anchor.source())
+	regularSource, _, err := revolveSectionAngles(section, cert.Sector, sagAllowance, nil)
 	if err != nil {
 		return nil, nil, err
-	}
-	path := make([]pointcone.SectorNode, len(cert.Loop))
-	for i, node := range cert.Loop {
-		path[i] = pointcone.SectorNode{P: node.Point, GroupToNext: node.GroupToNext,
-			Crossing: node.Crossing, RootBoundary: node.RootBoundary, Angle: node.Angle}
 	}
 	maxCells := sectorJoinMaxAuditTriangles / (2 * len(sources))
-	original, caps, edges, farRound, err := sectorCap(ctx, cert, path, regularSource, sourceSector,
-		capLimit, capRounds, capRounds, maxCells)
-	for splits := capRounds + 1; errors.Is(err, errSectorRootStations) && splits <= capRounds+4; splits++ {
-		original, caps, edges, farRound, err = sectorCap(ctx, cert, path, regularSource, sourceSector,
-			capLimit, capRounds, splits, maxCells)
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	motions := make([]r3.Transform, len(sources))
-	charges := make([]massmoment.MapCharge, len(sources))
-	drifts := make([]float64, len(sources))
-	motions[0] = r3.Identity()
-	if sources[0].PointCone != record || sources[0].Xform != r3.Identity() {
-		return nil, nil, fmt.Errorf("%w: first sector lost its source", decaderr.ErrUnsupported)
-	}
-	for i := 1; i < len(sources); i++ {
-		placed := sources[i]
-		if placed.RevolveLoftSector == nil || placed.RevolveLoftSector.Source != record ||
-			placed.Xform != placed.RevolveLoftSector.Motion {
-			return nil, nil, fmt.Errorf("%w: placed sector lost its source", decaderr.ErrUnsupported)
+	motions := make([]r3.Transform, len(groups))
+	charges := make([]massmoment.MapCharge, len(groups))
+	drifts, sourceMeshBounds := make([]float64, len(groups)), make([]float64, len(groups))
+	shapes, own := make([]*sectorShape, len(groups)), make([]SectorOwnCap, len(groups))
+	var common *sectorShape // the cap of every sector that crosses none
+	for i := range groups {
+		g := &groups[i]
+		alone := len(g.Members) == 1
+		if shapes[i] = common; !alone || common == nil {
+			// A seam under a lone sector puts its station on their common cap.
+			var seam *float64
+			if anchor != nil && anchor.Sector >= 0 &&
+				(anchor.Sector == i || alone && len(groups[anchor.Sector].Members) == 1) {
+				seam = &anchor.Angle
+			}
+			shapes[i], err = newSectorShape(ctx, cert, g, sagAllowance, seam, capLimit, capRounds, maxCells)
+			if err != nil {
+				return nil, nil, err
+			}
 		}
-		motions[i] = placed.RevolveLoftSector.Motion
-		charges[i], drifts[i], err = massmoment.AxisPlacementCharge(motions[i], section.Axis)
-		if err != nil {
-			return nil, nil, err
+		if alone {
+			common = shapes[i]
+		}
+		motions[i], charges[i], drifts[i] = g.Motion, g.Charge, g.Drift
+		own[i] = SectorOwnCap{Nodes: shapes[i].nodes, Edges: shapes[i].edges,
+			RootContactIndex: len(g.Path) - 1, Round: g.Round}
+		for _, member := range g.Members {
+			sourceMeshBounds[i] = max(sourceMeshBounds[i], sources[member].MeshBound)
 		}
 	}
 	seam, err := RevolveSectorSeam(section.AngleBasis(), cert.Loop, motions)
@@ -328,12 +334,8 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	for anchor != nil && seam > 0 {
 		seam -= 2 * math.Pi
 	}
-	sourceMeshBounds := make([]float64, len(sources))
-	for i := range sources {
-		sourceMeshBounds[i] = sources[i].MeshBound
-	}
 	planInput := SectorJoinInput{
-		Original: original, RootContactIndex: len(path) - 1, Edges: edges,
+		Own:     own,
 		Motions: motions, Charges: charges, Drifts: drifts, SourceCrossingBound: cert.CrossingBound,
 		SourceMeshBounds: sourceMeshBounds,
 		Seam:             seam, MinRadius: min(section.RootStart.V, section.RootEnd.V),
@@ -353,32 +355,16 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		sectors[i] = plans[i].Sector
 	}
 	mesh := &facetedrecord.JoinedMesh{}
-	ring, sectionSag, err := buildRevolvedSectionRing(mesh, section, angles, sectors, sagAllowance,
+	ring, ringCharge, err := buildRevolvedSectionRing(mesh, section, angles, sectors, sagAllowance,
 		cert.Boundary.ChargedSide)
 	if err != nil {
 		return nil, nil, err
 	}
+	sectionSag := ringCharge.sag
 	toolGap, ok := RevolveSectionToolGap(section, record)
 	if !ok {
 		return nil, nil, fmt.Errorf("%w: cone tools do not meet the recorded meridian", decaderr.ErrUnsupported)
 	}
-	far := make([]r3.Vec, len(original))
-	for i, node := range original {
-		far[i] = node.P
-	}
-	capGeom := pointcone.CapGeometry(far, caps, record.Upper.Axis)
-	upperBound, upperLip, err := pointcone.CapBound(capGeom, record.Upper.BoundConstants())
-	if err != nil {
-		return nil, nil, err
-	}
-	lowerBound, lowerLip, err := pointcone.CapBound(capGeom, record.Lower.BoundConstants())
-	if err != nil {
-		return nil, nil, err
-	}
-	lip := proofbound.AbsSumUpper(1, upperLip, lowerLip)
-	capArea := pointcone.CapArea(far, caps)
-	capFactor := max(1, proofbound.ProductUpper(upperLip, upperLip),
-		proofbound.ProductUpper(lowerLip, lowerLip))
 	baseArea, err := proofbound.PerturbedAreaUpperContext(ctx, base.Verts,
 		base.Tris, base.MeshBound)
 	if err != nil {
@@ -388,26 +374,38 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		BaseMeshBound: base.MeshBound, BaseVolSymDiff: base.VolSymDiff,
 		BaseAreaSlack: base.AreaSlack, BaseArea: baseArea,
 		SectionSag: sectionSag, ConeGap: section.ConeGap, ToolGap: toolGap,
-		FarRound: farRound, Lip: lip, UpperBound: upperBound, LowerBound: lowerBound,
-		UpperLip: upperLip, LowerLip: lowerLip, CapArea: capArea, CapFactor: capFactor, Ceiling: ceiling,
+		Ceiling: ceiling,
 	}
 	bounds := NewSectorJoinBounds()
-	var samples SectorSamples
+	samples := make(map[*sectorShape]*SectorSamples, 1)
+	capBound, capTriangleLimit := 0.0, uint64(0)
 	for i := range plans {
 		plan := &plans[i]
-		var placedGroups []facetedrecord.Group
-		if i != 0 {
-			placedGroups = sources[i].Groups
+		group, shape := &groups[i], shapes[i]
+		if samples[shape] == nil {
+			samples[shape] = &SectorSamples{}
+		}
+		placed := make([][]facetedrecord.Group, len(group.Members))
+		for k, member := range group.Members {
+			if member != 0 {
+				placed[k] = sources[member].Groups
+			}
 		}
 		baseGroup := len(mesh.Groups)
-		plan.CapGroups = [2]int{baseGroup + len(record.Base.Groups) - 1,
-			baseGroup + len(record.Base.Groups)}
+		cone := baseGroup + len(placed)*(len(record.Base.Groups)-1)
+		plan.CapGroups = [2]int{cone, cone + 1}
 		plan.NodeRound, plan.Snap, err = BuildRevolveSectorMesh(mesh, ring, section,
-			plan.Nodes, original, caps, edges, plan.RootNode, record, plan.Motion, placedGroups, &samples)
+			plan.Nodes, shape.nodes, shape.caps, shape.edges, plan.RootNode, record, plan.Motion, placed, samples[shape])
 		if err != nil {
 			return nil, nil, err
 		}
-		if err := AccumulateSectorJoinBounds(&bounds, *plan, boundInput, i); err != nil {
+		capBound = max(capBound, shape.upperBound, shape.lowerBound)
+		capTriangleLimit += uint64(len(group.Members)) * uint64(2*len(shape.caps)+2*len(shape.edges))
+		input, err := group.boundInput(ctx, boundInput, shape, sources)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := AccumulateSectorJoinBounds(&bounds, *plan, input, i); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -417,7 +415,7 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	bound := proofbound.AbsSumUpper(sectionSag, bounds.LocalBound)
 	if proofbound.IsNonFinite(bound) || bound > ceiling {
 		if bounds.CapRefinePossible && bounds.RefineCapLimit > 0 &&
-			bounds.RefineCapLimit < capLimit && max(upperBound, lowerBound) > bounds.RefineCapLimit {
+			bounds.RefineCapLimit < capLimit && capBound > bounds.RefineCapLimit {
 			return nil, nil, &sectorCapRefineError{limit: bounds.RefineCapLimit}
 		}
 		return nil, nil, fmt.Errorf("%w: joined sectors cannot meet the %g mm boundary proof (reached %g mm)",
@@ -428,7 +426,6 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	}
 	count := len(mesh.Tris)
 	ringLimit := uint64(2) * uint64(len(section.Spans)-1) * uint64(len(angles))
-	capTriangleLimit := uint64(len(sources)) * uint64(2*len(caps)+2*len(edges))
 	maxTriangles, sumOK := proofbound.WallCheckedAdd(ringLimit, capTriangleLimit)
 	if !sumOK || count == 0 || uint64(count) > maxTriangles || maxTriangles > sectorJoinMaxAuditTriangles {
 		return nil, nil, sectorAuditLimitError{cause: fmt.Errorf(
@@ -440,8 +437,14 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	if err != nil {
 		return nil, nil, err
 	}
-	volumeGap := proofbound.AbsSumUpper(bounds.SourceVolume,
-		proofbound.SweptVolumeAllow(roundEnvelope, area))
+	// The mesh is the boundary of the polygonal hub and of the held sectors with
+	// the root faces they share cancelled. Hub and polygons differ only in the
+	// wedges between each span's circles and chords, whose sum the ring charges.
+	// Outside the wedges both solids cut the sectors at the same root, so what
+	// is left is the sectors' own errors. Rounding moves the assembled facets.
+	// agent-docs/revolve-loft-design.md, "Sector construction", has the proof.
+	volumeGap := proofbound.AbsSumUpper(bounds.SourceVolume, ringCharge.volume,
+		proofbound.SweptVolumeAllow(proofbound.AbsSumUpper(ringCharge.round, bounds.LocalRound), area))
 	blankArea := cert.Blank.Area
 	areaSlack := proofbound.AbsSumUpper(areaForArea,
 		blankArea.Value.Base(), blankArea.Bound.Base(), bounds.SourceArea)
@@ -477,8 +480,11 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		return nil, nil, err
 	}
 	gain := joinedVolume.Value.Base() - blankVolume.Value.Base() - blankVolume.Bound.Base()
-	if gain <= joinedVolume.Bound.Base() {
-		return nil, nil, &sectorVolumeRefineError{gain: gain, bound: joinedVolume.Bound.Base()}
+	// The whole sag swept over the area, not the smaller stated bound, asks for
+	// a finer ring, so a small gain keeps a mesh close to it.
+	coarse := proofbound.AbsSumUpper(bounds.SourceVolume, proofbound.SweptVolumeAllow(roundEnvelope, area))
+	if coarse = max(coarse, joinedVolume.Bound.Base()); gain <= coarse {
+		return nil, nil, &sectorVolumeRefineError{gain: gain, bound: coarse}
 	}
 	return body, &ring, nil
 }
