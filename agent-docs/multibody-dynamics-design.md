@@ -1177,6 +1177,10 @@ widens them (`massmoment.WidenTranslation`). An interval that is not a single po
 leading bits, which keeps the sums' fractions short. Positivity is proved as in 8.6. A body with a part that its path refuses is
 left to 8.5.
 
+`recordFields` in `internal/massdispatch/record_fields.go` names every field of the records that 8.6, 8.9 and 8.10 read. A
+record with a field set that is not named there is left to 8.5, so a part added to a record later is never skipped
+silently. Read a new field first, then name it.
+
 ### 8.10 A body read over its faces
 
 Analytic, in `internal/massmoment/faces.go`; `facesOf` in `internal/massdispatch/faces.go` reads a BRep that 8.9 does

@@ -88,6 +88,10 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 		return massmoment.SourceCylinder(ctx, cylinder.Axis, cylinder.Box.Lo, cylinder.Box.Hi,
 			b.Centroid, density)
 	}
+	// A record with a part that this package does not know goes to the mesh, which reads the whole solid.
+	if !recordGuard.admits(b.Payload) {
+		return massmoment.MassReadings{}, errMeshReads
+	}
 	if revolve, ok := b.Payload.(revolveplan.Payload); ok {
 		return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
 			return massmoment.RevolveUnitInertia(ctx, revolve.MassRecord())
