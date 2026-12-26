@@ -38,6 +38,8 @@ func (m *Mesh) Body(ctx context.Context, env topo.Env, own *topo.Body, single *f
 				return nil, declined("the body has other faces than its mesh")
 			}
 			face = m.order[i]
+		} else if m.tube != nil {
+			face = m.tube.face(m.Verts, f)
 		} else if m.pipe != nil {
 			face = m.pipe.face(f, faces[:i])
 		} else if m.bars {

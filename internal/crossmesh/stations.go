@@ -71,21 +71,22 @@ func (b *builder) crossings(m mouth) ([]station, error) {
 	return out, nil
 }
 
-// stations are the places around bore c's two mouths, paired by index. A pair stands for one line of the bore's wall. Its
+// stations are the places around a bore's two rails, paired by index. A pair stands for one line of the bore's wall. Its
 // two places are the same, but where a shaft line crosses each mouth at almost the same t the pair has both.
-func (b *builder) stations(c boredshaft.Cut, chord float64) ([][2]station, error) {
+func (b *builder) stations(ends rails, chord float64) ([][2]station, error) {
+	c := ends[0].cut
 	n, sag, err := chords(c.Radius.Hi, chord, 16)
 	if err != nil {
 		return nil, err
 	}
 	// A facet beside a mouth lies within the root of the squares of its wall's sagitta and the chord's distance from the
 	// mouth. A later Boolean that meets it asks for no more than its own tolerance, which that sum keeps to where it can.
-	whole, sag := max(chord, b.chord), max(sag, b.sag)
+	whole, sag := max(chord, ends[0].b.chord, ends[1].b.chord), max(sag, ends[0].b.sag, ends[1].b.sag)
 	within := max(math.Sqrt(max(0, whole*whole-sag*sag)), whole/4)
 	step := 2 * math.Pi / float64(n)
 	var lines [2][]station
-	for side, s := range sides {
-		if lines[side], err = b.crossings(mouth{c, s}); err != nil {
+	for i, r := range ends {
+		if lines[i], err = r.b.crossings(r.mouth()); err != nil {
 			return nil, err
 		}
 	}
@@ -127,7 +128,7 @@ func (b *builder) stations(c boredshaft.Cut, chord float64) ([][2]station, error
 				run = append(run, [2]station{s, s})
 			}
 			run = append(run, to)
-			if fine, err := b.fine(c, run, within); err != nil {
+			if fine, err := fine(ends, run, within); err != nil {
 				return nil, err
 			} else if fine {
 				out = append(out, run[1:]...)
@@ -145,10 +146,10 @@ func (b *builder) stations(c boredshaft.Cut, chord float64) ([][2]station, error
 }
 
 // fine reports whether each chord of run lies within tol of the mouths.
-func (b *builder) fine(c boredshaft.Cut, run [][2]station, tol float64) (bool, error) {
+func fine(ends rails, run [][2]station, tol float64) (bool, error) {
 	for k := range len(run) - 1 {
-		for side, s := range sides {
-			if e, ok := b.departure(mouth{c, s}, run[k][side], run[k+1][side]); !ok {
+		for i, r := range ends {
+			if e, ok := r.b.departure(r.mouth(), run[k][i], run[k+1][i]); !ok {
 				return false, declined("a mouth has no bound")
 			} else if e > tol {
 				return false, nil

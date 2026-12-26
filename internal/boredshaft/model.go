@@ -23,6 +23,11 @@ func (p Payload) Model() (Model, error) {
 	if p.tube != nil {
 		return Model{}, errMiss
 	}
+	return p.model()
+}
+
+// model is Model of the outer wall, which of a pipe states the bores as they cross that wall.
+func (p Payload) model() (Model, error) {
 	frame, radius, cuts, err := p.cuts()
 	if err != nil {
 		return Model{}, err
