@@ -3,6 +3,7 @@ package retainedblend
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -36,11 +37,11 @@ func (h *heldRoute) step(ctx context.Context, cur, next *topo.Body, err error) (
 	if !okOld || !ok || !(fp.VolSymDiff >= old.VolSymDiff) || proofbound.IsNonFinite(fp.VolSymDiff) {
 		return nil, fmt.Errorf("%w: a blend lost its payload or its volume bound", decaderr.ErrBooleanFailed)
 	}
-	box, err := changedBox(proofbound.NewWorkBudget(ctx), old, fp)
+	boxes, err := changedBoxes(proofbound.NewWorkBudget(ctx), old, fp)
 	if err != nil {
 		return nil, err
 	}
-	h.boxes = append(h.boxes, box)
+	h.boxes = append(h.boxes, boxes...)
 	fp.Located = old.LocatedVolume().Moved(fp.Verts, fp.Tris, fp.VolSymDiff, proofbound.UpRound(fp.VolSymDiff-old.VolSymDiff))
 	next.Payload = fp
 	return next, nil
@@ -94,26 +95,26 @@ func (h *heldRoute) only(ctx context.Context, out *topo.Body, err error) (*topo.
 	return h.finish(ctx, out)
 }
 
-// changedBox is a box holding the region a rewrite of old into next changed, held
+// changedBoxes are boxes that together hold the region a rewrite of old into next changed, held
 // and true. The held surfaces that bound the region are the blend's own facets
 // and the pieces of the old facets it replaced, whose corners are vertices only
 // one of the two meshes has or vertices of the blend's facets; the true ones lie
 // within the meshes' bounds of those. The groups a rewrite adds follow the old
 // ones. Each vertex and facet read charges budget one step.
-func changedBox(budget *proofbound.WorkBudget, old, next facetedrecord.Payload) (topo.Box, error) {
+func changedBoxes(budget *proofbound.WorkBudget, old, next facetedrecord.Payload) ([]topo.Box, error) {
 	const oldOnly = 1
 	const kept = 2
 	at := make(map[r3.Vec]uint8, len(old.Verts))
 	for _, v := range old.Verts {
 		if err := budget.Step(); err != nil {
-			return topo.Box{}, err
+			return nil, err
 		}
 		at[v] = oldOnly
 	}
 	var region []r3.Vec
 	for _, v := range next.Verts {
 		if err := budget.Step(); err != nil {
-			return topo.Box{}, err
+			return nil, err
 		}
 		if _, ok := at[v]; ok {
 			at[v] = kept
@@ -123,7 +124,7 @@ func changedBox(budget *proofbound.WorkBudget, old, next facetedrecord.Payload) 
 	}
 	for _, v := range old.Verts {
 		if err := budget.Step(); err != nil {
-			return topo.Box{}, err
+			return nil, err
 		}
 		if at[v] == oldOnly {
 			region = append(region, v)
@@ -131,17 +132,82 @@ func changedBox(budget *proofbound.WorkBudget, old, next facetedrecord.Payload) 
 	}
 	for t, tri := range next.Tris {
 		if err := budget.Step(); err != nil {
-			return topo.Box{}, err
+			return nil, err
 		}
 		if next.Src[t] >= len(old.Groups) {
 			region = append(region, next.Verts[tri[0]], next.Verts[tri[1]], next.Verts[tri[2]])
 		}
 	}
 	if len(region) == 0 {
-		return topo.Box{}, fmt.Errorf("%w: the blend changed no vertex", decaderr.ErrUnsupported)
+		return nil, fmt.Errorf("%w: the blend changed no vertex", decaderr.ErrUnsupported)
 	}
 	if err := budget.SpendWork(uint64(len(region))); err != nil {
-		return topo.Box{}, err
+		return nil, err
 	}
-	return topo.BoxOf(region...).Grown(proofbound.AbsSumUpper(old.MeshBound, next.MeshBound)), nil
+	return coverHull(region, proofbound.AbsSumUpper(old.MeshBound, next.MeshBound)), nil
+}
+
+// coverHull covers the convex hull of points, moved out by by, with their box. Where the points run slantwise to the axes, as
+// a blend's strip on a turned body does, it takes a row of boxes instead, if they hold at most half of that box: each is the
+// box of one slice of a box laid along the run.
+func coverHull(points []r3.Vec, by float64) []topo.Box {
+	const maxSlices = 64
+	whole := topo.BoxOf(points...).Grown(by)
+	far := points[0]
+	for _, p := range points {
+		if p.Sub(points[0]).Len() > far.Sub(points[0]).Len() {
+			far = p
+		}
+	}
+	along := far.Sub(points[0])
+	side := r3.NewVec(1, 0, 0)
+	if x, y, z := math.Abs(along.X), math.Abs(along.Y), math.Abs(along.Z); y <= x && y <= z {
+		side = r3.NewVec(0, 1, 0)
+	} else if z <= x {
+		side = r3.NewVec(0, 0, 1)
+	}
+	frame, err := r3.NewFrame(points[0], along, side)
+	if err != nil {
+		return []topo.Box{whole}
+	}
+	local := topo.BoxOf(r3.Vec{})
+	size := 0.0
+	for _, p := range points {
+		q := frame.ToLocal(p)
+		local = local.With(topo.Box{Lo: q, Hi: q})
+		size = max(size, math.Abs(p.X)+math.Abs(p.Y)+math.Abs(p.Z))
+	}
+	run := local.Hi.Sub(local.Lo)
+	count := math.Ceil(run.X / max(run.Y, run.Z))
+	if !(count >= 2) {
+		return []topo.Box{whole}
+	}
+	count = min(count, maxSlices)
+	// The two turns between the frames round by far less than this share of the coordinates.
+	by = proofbound.AbsSumUpper(by, 0x1p-40*size)
+	boxes := make([]topo.Box, 0, int(count))
+	held := 0.0
+	for k := range int(count) {
+		at := func(k int) float64 { return local.Lo.X + run.X*float64(k)/count }
+		corners := make([]r3.Vec, 0, 8)
+		for _, x := range [...]float64{at(k), at(k + 1)} {
+			for _, y := range [...]float64{local.Lo.Y, local.Hi.Y} {
+				for _, z := range [...]float64{local.Lo.Z, local.Hi.Z} {
+					corners = append(corners, frame.ToWorld(r3.NewVec(x, y, z)))
+				}
+			}
+		}
+		box := topo.BoxOf(corners...).Grown(by)
+		held += boxVolume(box)
+		boxes = append(boxes, box)
+	}
+	if !(held <= boxVolume(whole)/2) {
+		return []topo.Box{whole}
+	}
+	return boxes
+}
+
+func boxVolume(b topo.Box) float64 {
+	d := b.Hi.Sub(b.Lo)
+	return d.X * d.Y * d.Z
 }

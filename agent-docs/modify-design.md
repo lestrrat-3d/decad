@@ -11770,7 +11770,8 @@ from the source's own: the source's volume plus what the held volume changed by.
   `VolSymDiff`, and the source's volume error inside the boxes of all `K`
   (tessellation §2.1). A source that states no cells charges its whole error.
 - **Box.** The box of `K` holds every vertex only one of the two meshes has and
-  every vertex of the blend's own facets, grown by both mesh bounds.
+  every vertex of the blend's own facets, grown by both mesh bounds. A `K` that runs slantwise to the
+  axes, as the strip of a turned body does, is covered by a row of short boxes along its run instead (`coverHull`).
 - **Plane faces.** A re-triangulated plane face moves its slab error outside `K`.
   No cell ever holds slab error; it is in `Rest`, which every reading counts.
 - **Once per call.** Several blends of one call are read together at the end, so
