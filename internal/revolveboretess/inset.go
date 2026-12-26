@@ -91,7 +91,7 @@ func attach(h revolveinset.Hole, mesh *topo.Mesh) attached {
 // flat face, which lie in the caps of the prism record.
 //
 // body has base's faces in place, with an opened cover's successor in the cover's, then what the rings leave inside, and
-// each part's faces after them without its discs.
+// each part's faces after them without its discs. The parts without a disc come last, since each is a shell of its own.
 func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base *topo.Body, cover [2]*topo.Face, pm *topo.Mesh,
 	tools []attached, proofs bool) (*topo.Mesh, error) {
 	parts := make([]movedPart, 1, len(tools)+1)
@@ -113,7 +113,12 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base 
 			}
 		}
 	}
+	var closed []*topo.Face
 	for _, tool := range tools {
+		if len(tool.discs[0])+len(tool.discs[1]) == 0 {
+			closed = append(closed, topobuild.Faces(tool.body)...)
+			continue
+		}
 		for c, discs := range tool.discs {
 			for _, disc := range discs {
 				drop[disc], drop[cover[c]] = true, true
@@ -121,6 +126,7 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base 
 		}
 		of = append(of, slices.DeleteFunc(topobuild.Faces(tool.body), func(f *topo.Face) bool { return drop[f] })...)
 	}
+	of = append(of, closed...)
 	if len(of) != len(faces) {
 		return nil, fmt.Errorf("%w: the faces of a sewn body do not match its parts", decaderr.ErrUnsupported)
 	}
@@ -238,6 +244,12 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base 
 	open := 0
 	if !drop[cover[0]] {
 		open = 1
+	}
+	if !drop[cover[open]] {
+		var ok bool
+		if _, axis[open], ok = capProjectionBound(record, level[open], nil); !ok {
+			return nil, fmt.Errorf("%w: a cap projection is not bounded", decaderr.ErrUnsupported)
+		}
 	}
 	caps := flatCaps{plane: newCapPlane(sweepNormal(record), axis[open]), faces: []*topo.Face{image[cover[0]], image[cover[1]]}}
 	return finish(ctx, mesh, parts, caps, proofs)
