@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
+	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -117,7 +118,7 @@ type Route struct {
 // Chamfer of lateral edges whose reading passes Table PD's record gates, or
 // SB1.
 func Receiver(ctx context.Context, env topo.Env, b *topo.Body, req Request) (Route, error) {
-	bp, sourceRoles, ok, err := brepModifyRecord(ctx, b.Payload, req.Op)
+	bp, sourceRoles, ok, err := brepModifyRecord(ctx, receiverPayload(b.Payload, req), req.Op)
 	if err != nil || !ok {
 		return Route{}, err
 	}
@@ -174,6 +175,18 @@ func shellThroughCut(ctx context.Context, env topo.Env, b *topo.Body, bp breprec
 		}
 	}
 	return throughshell.ShellCut(ctx, env, b, bp, req.ShellCall, refusal)
+}
+
+// receiverPayload is payload, or the stack of a one-cap shell for a Fillet or a symmetric Chamfer (brep-modify RB7). The
+// shell charges its offset walls alone, and the stack takes that displacement for its whole section. An asymmetric Chamfer
+// finds its reference face by the stack's roles, which name other faces on a shell.
+func receiverPayload(payload topo.Payload, req Request) topo.Payload {
+	cup, ok := payload.(cupwall.Payload)
+	if !ok || req.Shell || req.Asym != nil {
+		return payload
+	}
+	cup.Stack.SectionDelta = max(cup.Stack.SectionDelta, cup.OffsetDelta)
+	return cup.Stack
 }
 
 // brepModifyRecord is brep-modify §2's dispatch table: a breprecord.Payload is
