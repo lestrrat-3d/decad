@@ -142,7 +142,7 @@ func thickenCompositeSweep(ctx context.Context, env topo.Env, sp sweeprecord.Pay
 		return nil, err
 	}
 	return sweeprecord.BuildComposite(ctx, env, annulus, plane, frame, sp.Path,
-		freeform.NewFreeformWork(), false)
+		freeform.NewFreeformWork(), false, nil)
 }
 
 func thickenPatch(ctx context.Context, env topo.Env, pp patchchain.Payload, side Side, tmm, tDelta float64) (*topo.Body, error) {
@@ -298,5 +298,5 @@ func thickenCompositeChainSweep(ctx context.Context, env topo.Env, sp sweeprecor
 		}
 	}
 	return sweeprecord.BuildComposite(ctx, env, section, plane,
-		frame, sp.Path, work, false)
+		frame, sp.Path, work, false, nil)
 }
