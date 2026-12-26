@@ -289,16 +289,15 @@ func buildWithPlanar(
 		}
 	}
 	if len(boundaryEdges) == 0 {
-		// A closed one-face patch, such as a whole sphere, has no B-rep
-		// edges or loops. Check closure and edge connectivity before naming
-		// that topology; disconnected shells must not collapse to one face.
+		// A closed patch, such as a whole sphere, has no B-rep edges or
+		// loops. Check closure and edge connectivity before naming that
+		// topology; disconnected shells must not collapse to one face.
 		if len(tris) == 0 || len(facetFace) != len(tris) || halfOwner.distinct != 3*len(tris) {
 			return fmt.Errorf(`%w: a faceted body carries no face boundaries`, decaderr.ErrBooleanFailed)
 		}
 		face := facetFace[0]
 		var seenFixed []bool
 		var queue []int
-		seenCount := 1
 		if budget.Replay {
 			if err := budget.ReserveBytesMul(uint64(len(tris)), uint64(unsafe.Sizeof(false))); err != nil {
 				return err
@@ -314,29 +313,42 @@ func buildWithPlanar(
 		// Every facet the walk visits is a halfedge owner, so it is below len(tris).
 		seenFixed = make([]bool, len(tris))
 		seenFixed[0] = true
-		for len(queue) > 0 {
-			if err := budget.Step(); err != nil {
-				return err
-			}
-			i := queue[len(queue)-1]
-			queue = queue[:len(queue)-1]
-			if facetFace[i] != face {
-				return fmt.Errorf("%w: a faceted body carries no face boundaries", decaderr.ErrBooleanFailed)
-			}
-			for k := range 3 {
-				twin := halfOwner.twin[3*i+k]
-				if twin < 0 || facetFace[twin] != face {
+		var faces map[int][]*Loop
+		if !budget.Replay {
+			faces = map[int][]*Loop{face: nil}
+		}
+		for seed := range tris {
+			if seed > 0 {
+				if seenFixed[seed] {
+					continue
+				}
+				// Another shell is a closed patch too, a face of its own. A replay holds one.
+				face = facetFace[seed]
+				if _, taken := faces[face]; taken || budget.Replay {
 					return fmt.Errorf("%w: a faceted body carries no face boundaries", decaderr.ErrBooleanFailed)
 				}
-				if !seenFixed[twin] {
-					seenFixed[twin] = true
-					seenCount++
-					queue = append(queue, twin)
+				faces[face], seenFixed[seed], queue = nil, true, append(queue, seed)
+			}
+			for len(queue) > 0 {
+				if err := budget.Step(); err != nil {
+					return err
+				}
+				i := queue[len(queue)-1]
+				queue = queue[:len(queue)-1]
+				if facetFace[i] != face {
+					return fmt.Errorf("%w: a faceted body carries no face boundaries", decaderr.ErrBooleanFailed)
+				}
+				for k := range 3 {
+					twin := halfOwner.twin[3*i+k]
+					if twin < 0 || facetFace[twin] != face {
+						return fmt.Errorf("%w: a faceted body carries no face boundaries", decaderr.ErrBooleanFailed)
+					}
+					if !seenFixed[twin] {
+						seenFixed[twin] = true
+						queue = append(queue, twin)
+					}
 				}
 			}
-		}
-		if seenCount != len(tris) {
-			return fmt.Errorf("%w: a faceted body carries no face boundaries", decaderr.ErrBooleanFailed)
 		}
 		if budget.Replay {
 			if err := budget.ReserveBytesMul(uint64(len(tris)), uint64(unsafe.Sizeof([]*Loop{}))); err != nil {
@@ -344,7 +356,7 @@ func buildWithPlanar(
 			}
 			result.ReplayFaceLoops = make([][]*Loop, len(tris))
 		} else {
-			result.FaceLoops = map[int][]*Loop{face: nil}
+			result.FaceLoops = faces
 		}
 		return nil
 	}
@@ -1059,6 +1071,11 @@ func buildWithPlanar(
 			return err
 		}
 		if len(loopsOf(f)) == 0 {
+			if !isPlanar(f) {
+				// Each of the patch's edges lies between two of its own facets: a whole ball or
+				// another closed surface, which bounds a piece of the solid with no edge.
+				continue
+			}
 			return fmt.Errorf(`%w: a faceted face has no boundary loop`, decaderr.ErrBooleanFailed)
 		}
 		li := -1

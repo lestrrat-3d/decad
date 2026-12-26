@@ -4073,6 +4073,7 @@
 4	2.00	TestRevolveWholeCircleOnTheAxis
 14	0.43	TestCountersunkFlangeIsExact
 0	2.22	TestCountersinkNearTheHubGoesToTheMesh
+5	0.40	TestUnionKeepsAWholeBall
 7	0.10	TestShellOpensAnObliqueSide
 15	2.00	TestTurnedToolIsExact
 15	0.50	TestTurnedToolWithItsOwnPlacementMoves
