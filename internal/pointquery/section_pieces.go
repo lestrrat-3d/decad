@@ -71,13 +71,13 @@ func (p outlinePiece) ends() []nearPoint {
 // box encloses the piece, an arc by its whole circle.
 func (p outlinePiece) box() (u, v intervaljet.Interval) {
 	if p.line {
-		return hull(p.a.near.u, p.b.near.u), hull(p.a.near.v, p.b.near.v)
+		return between(p.a.near.u, p.b.near.u), between(p.a.near.v, p.b.near.v)
 	}
 	r := intervaljet.Interval{Lo: -p.radius.Hi, Hi: p.radius.Hi}
 	return p.arc.center.near.u.Add(r), p.arc.center.near.v.Add(r)
 }
 
-func hull(a, b intervaljet.Interval) intervaljet.Interval {
+func between(a, b intervaljet.Interval) intervaljet.Interval {
 	return intervaljet.Interval{Lo: min(a.Lo, b.Lo), Hi: max(a.Hi, b.Hi)}
 }
 
