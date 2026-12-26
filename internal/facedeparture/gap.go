@@ -88,7 +88,10 @@ func statedGap(e *topo.Edge) (float64, bool) {
 	return gap, e.CurveBounded || line && !e.LengthUnbounded
 }
 
-// TagGapOf bounds, in millimetres, how far the true patch of f, a curved face, lies from its tag, over the patch. It asks in this order:
+// TagGapOf bounds, in millimetres, how far the true patch of f, a curved face, lies from its tag, over the patch. A face
+// that a mesh Boolean kept lies on its operand face's surface, the record's where it carries one, and its normal bounds
+// speak of the held triangles past TagDeparture (agent-docs/faceted-source-retention-design.md §2, §3.3), so none of them
+// is a departure here. It asks in this order:
 //   - f's revolve record, exactly equal to the tag or compared with it (recordGapOf);
 //   - the boundary, for a cylinder or cone bounded all round: every generator of the true patch ends on it twice, so it
 //     leaves the tag by at most twice what its ends do, the second time for the sag between their azimuths;
@@ -98,7 +101,14 @@ func statedGap(e *topo.Edge) (float64, bool) {
 // ok is false where none of them applies.
 func TagGapOf(f *topo.Face) (float64, bool) {
 	turned := f.NormalBound != 0 || f.HeldNormalBound != 0
-	shift := proofbound.AbsSumUpper(f.AxialDelta, f.ExtentDelta)
+	carried, ok := carriedGap(f)
+	if !ok {
+		return 0, false
+	}
+	shift := proofbound.AbsSumUpper(f.AxialDelta, f.ExtentDelta, carried)
+	if f.RetainedTag {
+		turned = f.Denoted == nil && f.TagDeparture != 0
+	}
 	if f.Denoted != nil && !turned {
 		if TagIsRecord(f) {
 			return shift, true
@@ -111,7 +121,7 @@ func TagGapOf(f *topo.Face) (float64, bool) {
 	if ok && proven && boundedAllRound(f) {
 		return proofbound.ProductUpper(2, boundary), true
 	}
-	if turned || shift != 0 || f.Denoted != nil {
+	if turned || f.Denoted != nil || shift != 0 && !f.RetainedTag {
 		return 0, false
 	}
 	m, ok := meridianOf(f.Surface)
@@ -133,7 +143,29 @@ func TagGapOf(f *topo.Face) (float64, bool) {
 			}
 		}
 	}
-	return proofbound.AbsSumUpper(worst, worst, 0x1p-50*(m.origin.Len()+m.reach)), true
+	return proofbound.AbsSumUpper(worst, worst, shift, 0x1p-50*(m.origin.Len()+m.reach)), true
+}
+
+// carriedGap bounds how far the surface that a mesh Boolean states for f's true patch beside its tag lies from the tag:
+// a fillet's carrier, or a cylinder of another radius on the same axis. ok is false for a statement it cannot compare.
+func carriedGap(f *topo.Face) (float64, bool) {
+	gap := 0.0
+	if c := f.FilletCarrier; c != nil {
+		if c.Surface != f.Surface || !(c.Distance >= 0) {
+			return 0, false
+		}
+		gap = c.Distance
+	}
+	if c, stated := f.TrueCylinder().Of(f.Surface); stated {
+		tag := f.TrueCylinder().Tag
+		held, okHeld := millimetres(tag.Radius)
+		radius, okRadius := millimetres(c.Radius)
+		if !okHeld || !okRadius || c.Origin != tag.Origin || c.Axis != tag.Axis {
+			return 0, false
+		}
+		gap = proofbound.AbsSumUpper(gap, math.Nextafter(math.Abs(held-radius), math.Inf(1)))
+	}
+	return gap, true
 }
 
 // boundedAllRound reports whether f is a cylinder or cone patch whose generators all end on its boundary, which one lone

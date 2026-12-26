@@ -73,6 +73,9 @@ representation through the same rigid placement as a solid part.
     A cylinder or cone bounded all round, whose edges all state a bound, lies within twice its boundary's departure,
     because every generator ends on the boundary twice. A face that states nothing has only the rounding of its placement,
     which twice its worst vertex bound and one more rounding cover. Any other face proves nothing.
+  - A face that a mesh Boolean kept (`RetainedTag`) has its true patch on the operand face's surface, or on the surface its
+    record states. Its normal bounds describe the held triangles, so only `TagDeparture`, on a face without a record, counts
+    as a departure of the tag. A fillet's carrier and a stated true cylinder of another radius add their distance.
   - With `G` the record's placed basis and `e` the sum of the magnitudes of `GᵀG − I`, an orthonormal frame lies within `e`
     of `G`. The record's bound adds the gap between the tag's centre or line and the recorded axis point, the
     differences of the radii, `e` times the farthest distance from the record's origin, and the chord between the two
