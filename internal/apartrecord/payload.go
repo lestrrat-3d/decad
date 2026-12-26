@@ -36,17 +36,27 @@ type Part struct {
 	Record topo.Payload
 	// Names are the names of the faces that the result's come from, in the order the build of Record lists its own.
 	Names []revolveinset.Names
-	// Ref is the operation that made the solid, whose roles its builders look up.
-	Ref provenance.Producer
+	// Ref is the operation that made the solid, whose roles its builders look up. Solid tells the solids that one operation
+	// changed from each other in the roles a caller sees, and is zero for the first.
+	Ref   provenance.Producer
+	Solid int
 	// Box holds the solid that Record denotes.
 	Box measurement.Box
+}
+
+// shown is ref with p's number, where ref is a plain role of the operation that made p.
+func (p Part) shown(ref provenance.Ref) provenance.Ref {
+	if p.Solid != 0 && ref.Producer == p.Ref {
+		ref.Role = fmt.Sprintf("solid(%d).%s", p.Solid, ref.Role)
+	}
+	return ref
 }
 
 // Payload is the record of solids that are apart. Base and BaseGap are what the Union proved, and Xform moves them all:
 // a move builds from them, so the rounding of one move never adds to that of another.
 type Payload struct {
 	Base []Part
-	// BaseGap is a proven distance between any two of Base.
+	// BaseGap is a proven distance between any two of Base, and infinite where there is only one.
 	BaseGap float64
 	Xform   r3.Transform
 	// Gap is a proven distance between any two parts under Xform, and now are those parts.
@@ -145,7 +155,7 @@ func distance(a, b measurement.Box) float64 {
 // movedGap is a proven distance between any two of p.Base under p.Xform. Every part moves by that one map, which scales a
 // distance by at least one less its stretch. Each part's own placement then rounds, which moves it by at most rounding.
 func (p Payload) movedGap() (float64, error) {
-	if p.Xform == r3.Identity() {
+	if p.Xform == r3.Identity() || len(p.Base) == 1 { // one solid has no other to meet
 		return p.BaseGap, nil
 	}
 	linear, err := massmoment.PlacementRotation(p.Xform)
@@ -182,8 +192,9 @@ func rounding(part Part, motion r3.Transform) float64 {
 		proofbound.ProductUpper(proofbound.ProductUpper(3, local), proofbound.RigidRoundAllow(input, 0)))
 }
 
-// Bodies builds each part under p's placement as a body of its own, with its faces' names.
-func (p Payload) Bodies(ctx context.Context, env topo.Env) ([]*topo.Body, error) {
+// Bodies builds each part under p's placement as a body of its own, with its faces' names. Those are the
+// ones its builders know, or where shown is set the ones a caller sees.
+func (p Payload) Bodies(ctx context.Context, env topo.Env, shown bool) ([]*topo.Body, error) {
 	out := make([]*topo.Body, len(p.Base))
 	for i, part := range p.Base {
 		at := part.Record.Transform()
@@ -204,6 +215,11 @@ func (p Payload) Bodies(ctx context.Context, env topo.Env) ([]*topo.Body, error)
 		}
 		for j, face := range faces {
 			face.Origins, face.Upstream = slices.Clone(part.Names[j].Origins), slices.Clone(part.Names[j].Upstream)
+			for k, ref := range face.Origins {
+				if shown {
+					face.Origins[k] = part.shown(ref)
+				}
+			}
 		}
 		out[i] = body
 	}
@@ -219,7 +235,7 @@ func build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	if !(p.Gap > 0) {
 		return nil, fmt.Errorf("%w: the parts of this body are not proven apart under this placement", decaderr.ErrUnsupported)
 	}
-	parts, err := p.Bodies(ctx, env)
+	parts, err := p.Bodies(ctx, env, true)
 	if err != nil {
 		return nil, err
 	}

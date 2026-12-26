@@ -732,3 +732,5 @@
 13	0.60	TestVerifyRefusesACavityMarkedAsMaterial
 3	0.60	TestApartSolidsSecondShape
 3	1.00	TestApartSolidsFarMove
+3	0.80	TestApartSolidsCutWithOverlappingBoxes
+3	0.20	TestApartSolidsCutTwice

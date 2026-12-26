@@ -9356,9 +9356,18 @@ LocatePoint, Verify, mass and placement read the record. Every other operation r
 **Its mesh** is the meshes of the solids side by side. The chord is at most a quarter of `Gap`, and `Gap` must exceed the two
 largest mesh bounds together, so two solids' meshes cannot meet and no check between them runs.
 
+**Cut and Intersect** run on one solid at a time (`apartrecord.Each`), since that is the operation on the whole. A solid whose box
+is disjoint from the tool's stays as it is, or drops out of an `Intersect`. Every other one takes the exact routes and §1. A solid
+is gone only where one of these proves its result empty. A result that is no solid
+of the kinds above, a result with nothing left, a solid that meets several solids of the tool and an `Intersect` of two such
+records take the ordinary shape. Between a changed solid and any other, `Gap` is the distance of the new boxes; where that is not above zero, as after a turn that
+makes the boxes overlap, the ordinary shape answers.
+Faces that one operation made on its second and later solids carry the solid's number in their role.
+
 ### §5 Tests
 
-- `apitest.TestUnionKeepsApartSolids`: readings, a turn, and a third solid after a `Union` of a box and a ball.
+- `apitest.TestUnionKeepsApartSolids`: readings, a turn, a third solid and a `Cut` after a `Union` of a box and a ball.
+- `apitest.TestApartSolidsCutAndCommon`: `Cut` and `Intersect` against the same operation on each solid alone.
 - `decad.TestApartSolidsSecondShape`: which operations read the ordinary shape, and that they hand on its refusal.
 - `decad.TestApartSolidsFarMove`: a move whose rounding uses up the distance.
 - `apitest.TestLyingPairsKeepOnePart`: each answer of §2 against the operand's own readings and roles, also after a placement.

@@ -16,7 +16,7 @@ import (
 // apartMesh puts the meshes of the solids of p side by side. Each lies within its bound of its own solid, so two of them
 // cannot meet where the solids are further apart than both bounds together. The chord is lowered to keep them so.
 func apartMesh(ctx context.Context, b *topo.Body, p apartrecord.Payload, chord float64, verify Verify, opts Options) (*topo.Mesh, error) {
-	parts, err := p.Bodies(ctx, topo.Env{Doc: &topo.Document{}, Alloc: revolveboretess.ScratchAlloc{}})
+	parts, err := p.Bodies(ctx, topo.Env{Doc: &topo.Document{}, Alloc: revolveboretess.ScratchAlloc{}}, false)
 	if err != nil {
 		return nil, err
 	}
