@@ -78,3 +78,29 @@ func CellHeightOffsetUpper(vLo, vHi, wLo, wHi r3.Vec) (float64, bool) {
 	den.Mul(den, proofarith.XdotNum(n, n))
 	return RatSqrtUp(new(big.Rat).SetFrac(num, den)), true
 }
+
+// CellOffsetUpper bounds how far one cell's held triangle pair strays from
+// the bilinear patch over its four held corners: the smaller of the twist
+// bound |T|/4 and, when the cell projects onto the plane of three corners as
+// a strictly convex quadrilateral, the fourth corner's height over that plane
+// (CellHeightOffsetUpper; agent-docs/modify-design.md Part L §7.1). A flat
+// cell with parallel edges of unequal length has height zero and |T|/4 a
+// quarter of their difference.
+// Both bound the same distance, so their minimum does. A cell whose |T|/4 is
+// at most floor, the patch's running maximum, cannot raise that maximum, and
+// skips the exact height reading. A cell whose height bound is proven at most
+// floor in floats (proof.CellHeightAtMost) cannot raise it either: it answers
+// floor and skips both exact readings.
+func CellOffsetUpper(floor float64, vLo, vHi, wLo, wHi r3.Vec) float64 {
+	if proofarith.CellHeightAtMost(floor, vLo, vHi, wHi, wLo) {
+		return floor
+	}
+	twist := CellTwistOffsetUpper(vLo, vHi, wLo, wHi)
+	if !(twist > floor) {
+		return twist
+	}
+	if height, ok := CellHeightOffsetUpper(vLo, vHi, wLo, wHi); ok {
+		return math.Min(twist, height)
+	}
+	return twist
+}

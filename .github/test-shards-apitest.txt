@@ -3235,6 +3235,7 @@
 13	0.01	TestSweepStraightTessellatesAsItsPrism
 13	3.80	TestSweepTwistRoundedLargeProfileKeepsCoarseCertifiedBuild
 13	0.01	TestTaperLSection
+13	0.40	TestTessellateCapBlendHoleMouthStatesItsChord
 13	0.10	TestTessellateChordingBoundNeverExceedsTolerance
 13	0.30	TestTessellateFacetedToleranceBoundary
 13	0.01	TestTessellateNonConvexOutline

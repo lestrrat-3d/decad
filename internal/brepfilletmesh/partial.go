@@ -126,14 +126,14 @@ func (fr *Rings) EmitPartialWithLevel(in Input, partial *partialband.PartialBand
 // cellCharge is the charge of the cell whose ring-k corners are mesh vertices a, b and whose ring-k+1 corners
 // are A, B (agent-docs/modify-design.md Part L §7.1 "Cell charge"). A cell with a == b (the LF6 apex) or
 // A == B (LF9's pole) is the single triangle the emit keeps, which is its own bilinear patch, and charges 0.
-// Any other cell charges cellOffsetUpper(floor, ...) over the held vertices. The test is vertex-index
+// Any other cell charges proofbound.CellOffsetUpper(floor, ...) over the held vertices. The test is vertex-index
 // equality, the same test the emit's triangle closure uses to drop a degenerate triangle. It never compares
 // positions.
 func cellCharge(floor float64, vertices []r3.Vec, a, b, A, B int) float64 {
 	if a == b || A == B {
 		return 0
 	}
-	return cellOffsetUpper(floor, vertices[a], vertices[b], vertices[A], vertices[B])
+	return proofbound.CellOffsetUpper(floor, vertices[a], vertices[b], vertices[A], vertices[B])
 }
 
 // PartialMotion propagates side, cap and interpolation displacement to selected rings.
