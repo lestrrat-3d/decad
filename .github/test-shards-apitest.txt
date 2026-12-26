@@ -4074,3 +4074,4 @@
 15	0.80	TestHolesInACircleAreExact
 15	0.50	TestTurnedToolWithItsOwnPlacementMoves
 8	1.00	TestPinchedToolIsRefused
+8	1.00	TestFlangeBoreAfterADrillKeepsTheHub
