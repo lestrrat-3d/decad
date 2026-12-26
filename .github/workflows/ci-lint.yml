@@ -1,0 +1,63 @@
+name: CI lint (throwaway)
+
+# Lives only on ci-lint/ branches. hq/.tmp/ci-check/ci-lint.sh copies the lint job of ci.yml below.
+on:
+  push:
+    branches: ['ci-lint/**']
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out private tests
+        uses: ./.github/actions/private-tests
+        with:
+          app-id: ${{ vars.DECAD_TEST_APP_ID }}
+          private-key: ${{ secrets.DECAD_TEST_APP_PRIVATE_KEY }}
+
+      - name: Install Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Check layout lookup index
+        run: go -C _lookup run . -check
+
+      # The linted packages change in nearly every pull request, so this key
+      # covers go.mod and go.sum alone, and the snapshot is reused for the
+      # standard library and the dependencies.
+      - name: Restore Go build cache
+        uses: ./.github/actions/go-build-cache-restore
+        with:
+          name: lint
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        timeout-minutes: 12
+        with:
+          version: v2.15.0
+          args: --timeout=10m
+
+      - name: Run go vet
+        run: go vet ./...
+
+      # Fails when a nested module's go.mod or go.sum differs from what
+      # scripts/tidy-dependent-go-modules.sh would write. It never modifies
+      # the checkout.
+      - name: Check nested Go modules are in sync
+        run: scripts/tidy-dependent-go-modules.sh --check
+
+      - name: Save Go build cache
+        uses: ./.github/actions/go-build-cache-save
+
+  # apitest holds the root package's tests that use only the exported API. Its
+  # test binary compiles against the root package alone, so go builds it beside
+  # the root test binary instead of after it.
