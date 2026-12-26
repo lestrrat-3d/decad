@@ -4052,10 +4052,12 @@
 5	1.00	TestScaledStraightRevolveStaysSound
 5	1.50	TestClearanceOfShelledAndStackedBodies
 5	1.00	TestClearanceAtTheEndOfATurnedPart
+5	0.50	TestClosedSplineOutlinesExtrudeAndSweep
 7	0.05	TestRevolvesAboutOneLineStayExact
 7	0.05	TestCutByARodOfTheSameRadius
 7	0.50	TestShelledAndStackedBodiesThatMeet
 7	0.70	TestPipesThatMeet
+7	0.10	TestTwoCurvatureChangesInOneSpanBuild
 12	0.05	TestReversedArcKeepsItsName
 12	0.50	TestVerifyAgainReadsTheSame
 2	0.30	TestCommonAxisRevolveMirroredArcs
