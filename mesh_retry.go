@@ -155,7 +155,7 @@ func askMitre(ctx context.Context, b *Body, result *topo.Body) error {
 	if result == nil || len(b.notches()) == 0 || onMeshes(ctx) || !topo.MayAskMeshRecipe(ctx) {
 		return nil
 	}
-	record, ok := result.Payload.(breprecord.Payload)
+	record, ok := result.ReadPayload().(breprecord.Payload)
 	if !ok {
 		return nil
 	}
