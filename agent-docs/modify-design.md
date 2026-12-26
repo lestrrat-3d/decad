@@ -170,7 +170,7 @@ a retired body is S17, by core §6's retire rule.
 | R | Receiver payload | `Fillet` / `Chamfer` | `Shell` |
 |---|---|---|---|
 | **R1** | `prismPayload` — an extrude, a filleted body, a chamfered body, a tube (B2/B3), or any of these after `Transform` | **builds** for lateral edges here; reach RX1 adds complete cap loops; route E or the bounded cutter adds one straight cap edge for either blend; route V adds mixed complete-loop fillets (Part V) | **builds** for cap removal here, the B4 multi-lump result through reach BX8; reach RX1 adds side/no-opening cases |
-| **R2** | `cupPayload` — a one-cap shell (B5/B6), recorded as a two-slab `stackedPrismPayload` (reach §9.1) | S3 | S3 |
+| **R2** | `cupPayload` — a one-cap shell (B5/B6), recorded as a two-slab `stackedPrismPayload` (reach §9.1) | Part B RB7; an asymmetric chamfer is S3 | S3 |
 | **R3** | `revolvePayload` | reach RX2 for swept meridian junctions and one bounded quarter-turn radial cap rim for either fillet or chamfer; otherwise S3/SX5 | reach RX2; otherwise S2/SX8 |
 | **R4** | `facetedPayload` — a boolean output | reach RX6, otherwise SX9 | One authenticated nested rectangular-boss Union top cap builds a bounded cup (Part S); otherwise reach SX9. |
 | **R5** | `capBlendPayload` | reach SX10 | reach SX10 |
@@ -4793,7 +4793,8 @@ receiver payload           → record handed to the brep route
 prismPayload               → prism path, or route E face view for one straight cap edge
 brepPayload                → itself
 stackedPrismPayload        → breprecord.OfStacked(sp); its refusal is SB2
-cupPayload, revolve, loft… → unchanged (S3, RX2, …)
+cupPayload                 → its stack (RB7); an asymmetric Chamfer and Shell are S3
+revolve, loft…             → unchanged (RX2, S3, …)
 facetedPayload             → SX9, unchanged
 ```
 
@@ -5009,6 +5010,7 @@ charged holed union.
 | **RB4** | `facetedPayload` | reach SX9 (permanent) | reach SX9 |
 | **RB5** | `brepPayload` carrying a boss or pocket shell band | the faceted view's retained edge blend (§2.1), else SB11 | SB11; a closed shell is modify-general SG2 |
 | **RB6** | `prismPayload` with a section displacement | With a valid `CarrierRecord` of the receiver body (`prismrecord.CarrierRecordOf`) and a lateral selection (carrier-record-design §7): the carrier route; a Table CB refusal is `Fillet`'s `ErrUnsupported`, and `Chamfer` falls through. Complete cap loops then take Part L §5.11; a `Chamfer` it refuses falls through. Otherwise `Chamfer`: the faceted view's retained edge blend over loops with exact carriers (§2.2; a loop is exact when `ExactCarriers` lists it or the body's own record holds every entry of it at zero), else `RequireExactSection`'s refusal; `Fillet`: that refusal. A `Chamfer` that selects every edge of complete cap loops, each exact in that record, builds a `capblend.DisplacedPayload` (carrier-record-design §8.1); every refusal of that route but cancellation falls through to the rows above | that refusal |
+| **RB7** | `cupPayload` — a one-cap shell | as RB2 over the cup's stack, whose section displacement is the cup's `OffsetDelta`, so a charged cup is RB3. The result is the record route E, L or V builds and keeps no wall certificate. An asymmetric chamfer is S3: the stack's roles do not name the cup's faces | S3 |
 
 RB1's zero-displacement rule is prism-boolean §13's displaced-receiver rule,
 the one `prismrecord.Payload.RequireExactSection` enforces for a prism: a rewrite of a record that

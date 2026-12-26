@@ -2769,6 +2769,9 @@
 11	0.10	TestVoidRevolveModifyOps
 11	0.01	TestWallHeightCarriesAxialDelta
 11	0.01	TestWallThinPlateViolating
+5	1.50	TestBlendCupEdges
+1	0.20	TestBlendedCupTakesMoreSteps
+5	0.10	TestBlendCupRefusals
 4	0.10	TestPointOnAWallIsItsOwnClosestPoint
 14	0.25	TestClosestPointBelowTheHeldMeshBoundReadsTheHeldMesh
 12	0.01	TestArcSegExactQuarterDisk
