@@ -180,7 +180,7 @@ func (tc Cut) ErodeSection(budget *proofbound.WorkBudget, rm Removal, call Shell
 	if maxT := h - call.Tolerance*math.Max(1, h); rm.KeptCaps() > 0 && call.HeldThickness >= maxT {
 		return Section{}, fmt.Errorf(`%w: the shell thickness %s meets or exceeds the accepted maximum %s (the sweep height %s less the evaluator's rounding tolerance); use a thickness strictly below the accepted maximum`, decaderr.ErrDegenerate, call.Thickness, units.Millimeters(max(maxT, 0)), units.Millimeters(h))
 	}
-	eroded, err := offset2d.OffsetProfile(budget, section, 1, call.HeldThickness, call.Tolerance)
+	eroded, err := offset2d.OffsetShellSection(budget, section, 1, call.HeldThickness, call.ThicknessDelta, call.Tolerance)
 	if err != nil {
 		return Section{}, err
 	}

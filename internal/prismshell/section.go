@@ -126,6 +126,11 @@ func SideOpeningRegions(budget *proofbound.WorkBudget, in SideOpeningInput,
 	first, last := chain[0], chain[len(chain)-1]
 	start := offset2d.OpenEnd{Removed: rLast}
 	end := offset2d.OpenEnd{Removed: rFirst}
+	amount, err := offset2d.OffsetAmount(s, tmm, tDelta)
+	if err != nil {
+		return Section{}, err
+	}
+	chain = offset2d.DropChainRounds(chain, s, amount)
 	off, err := offset2d.OffsetOpenChain(budget, chain, offset2d.Curve{}, start, end, s, tmm, tol)
 	if err != nil {
 		return Section{}, offset2d.InLoop(err, 0)

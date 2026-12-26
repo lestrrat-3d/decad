@@ -942,6 +942,7 @@
 4	0.01	TestShellCupHoledMinRadius
 4	0.10	TestShellCupHoledTessellateOutward
 4	0.01	TestShellCupWallContextCancellationDuringFollowUpLeavesDocumentUnchanged
+4	1.00	TestShellRoundInWallKeepsRefusal
 4	0.01	TestShellSideOpeningObliqueRefusals
 4	0.20	TestShellStackedWrongCapRefuses
 4	9.40	TestSolidFromMeshLargeRefinedBlock
@@ -1457,6 +1458,7 @@
 6	0.10	TestShellCupDownstream
 6	0.01	TestShellCupHoledRimLoopOrder
 6	0.01	TestShellCupWallQualifyingPinch
+6	2.00	TestShellOneRoundedEdge
 6	0.05	TestShellSideOpeningUChannel
 6	0.10	TestShellStackedBossOpenAtBottomOffCentre
 6	0.60	TestSideNotchCutTangentFork
@@ -3204,6 +3206,7 @@
 13	0.01	TestShellCupSeparatesComputedOpenAndExactFloorBounds
 13	0.03	TestShellOutwardSmallThicknessArcRadiiRoundApart
 13	0.20	TestShellRefusals
+13	2.00	TestShellRoundInWall
 13	0.10	TestShellStackedBossConcaveRadius
 13	0.30	TestShellStackedBossKeepsThicknessAtRoot
 13	0.01	TestSolidBodiesReportSolidKindAndNoFreeBoundary
@@ -3441,6 +3444,7 @@
 14	0.01	TestShellContextCancellationDuringOffsetLeavesReceiverLive
 14	0.01	TestShellCupTessellateBox
 14	0.10	TestShellCupWallOutwardCavityQualifyingPinch
+14	1.00	TestShellOneRoundedEdgeLater
 14	3.20	TestShellPocketThenFilletOuterVerticals
 14	0.02	TestShellRoundStackedBossClearance
 14	0.70	TestShellTubeInwardBox
