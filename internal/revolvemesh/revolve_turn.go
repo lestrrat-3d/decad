@@ -24,7 +24,8 @@ const (
 // TurnApart reports whether the mesh of a full turn has no two facets that meet outside the corners they share,
 // whichever way every vertex moves by up to delta, the bound on the stored vertices. False proves nothing.
 //
-// samples are the closed section loops, turned in nPhi equal steps of exactly one turn. within is a lower bound on the
+// samples are the closed section loops, turned in nPhi equal steps of exactly one turn. A loop may have one edge on the
+// axis, which sweeps nothing: its section is the open line between that edge's two poles. within is a lower bound on the
 // distance between two section edges of one loop that share no corner, across one between two loops. The frame and the
 // placement must be orthonormal within 1e-9.
 //
@@ -39,7 +40,7 @@ func TurnApart(samples [][]RevMeridian, nPhi int, within, across, delta float64)
 	gap, reach, height := 0.0, 0.0, math.Inf(1)
 	for _, loop := range samples {
 		n := len(loop)
-		length, sharpest := 0.0, 1.0
+		length, sharpest, open := 0.0, 1.0, false
 		last := &loop[n-1]
 		inU, inV := loop[0].Z-last.Z, loop[0].Rho-last.Rho
 		in := math.Hypot(inU, inV)
@@ -48,12 +49,21 @@ func TurnApart(samples [][]RevMeridian, nPhi int, within, across, delta float64)
 			gap = max(gap, proofbound.IntervalFloatError(s.ZIv, s.Z), proofbound.IntervalFloatError(s.RhoIv, s.Rho))
 			outU, outV := next.Z-s.Z, next.Rho-s.Rho
 			out := math.Hypot(outU, outV)
+			if s.OnAxis && next.OnAxis {
+				open, inU, inV, in = true, outU, outV, out
+				continue
+			}
 			// Half the distance between the unit directions from this corner to its two neighbours is the sine of
 			// half the angle between the edges.
-			sharpest = min(sharpest, math.Hypot(outU/out+inU/in, outV/out+inV/in)/2-turnUnitSlack)
+			if !s.OnAxis {
+				sharpest = min(sharpest, math.Hypot(outU/out+inU/in, outV/out+inV/in)/2-turnUnitSlack)
+			}
 			// A facet has a ring chord as base, no side longer than the edge and the longer chord together, and at
-			// least half the area of the shorter chord times the cell's height.
+			// least half the area of the shorter chord times the cell's height. A cell at a pole has one chord.
 			low, high := 2*sin*min(s.Rho, next.Rho), 2*sin*max(s.Rho, next.Rho)
+			if s.OnAxis || next.OnAxis {
+				low = high
+			}
 			height = min(height, low*cos*out/(out+high))
 			length += out
 			inU, inV, in = outU, outV, out
@@ -63,7 +73,11 @@ func TurnApart(samples [][]RevMeridian, nPhi int, within, across, delta float64)
 		}
 		reach = max(reach, 1/sharpest)
 		if n > 3 {
-			reach = max(reach, length/(2*within))
+			// The path between two such edges takes the shorter way round a closed section.
+			if !open {
+				length /= 2
+			}
+			reach = max(reach, length/within)
 		}
 	}
 	reach = reach/cos + (1+1/cos)*math.Pi/(2*cos*cos)
@@ -72,7 +86,7 @@ func TurnApart(samples [][]RevMeridian, nPhi int, within, across, delta float64)
 }
 
 // TurnEligible reports whether TurnApart can apply to the section: at least three steps, and closed loops of at least
-// three samples, all clear of the axis and of ordinary size. It reads each sample once, so a caller can ask before it
+// three samples, all of ordinary size, each clear of the axis but for at most one edge that lies on it. It reads each sample once, so a caller can ask before it
 // measures the gaps.
 func TurnEligible(samples [][]RevMeridian, nPhi int) bool {
 	if nPhi < 3 || nPhi > turnStepsMax || len(samples) == 0 {
@@ -82,12 +96,22 @@ func TurnEligible(samples [][]RevMeridian, nPhi int) bool {
 		if len(loop) < 3 {
 			return false
 		}
+		poles, axisEdges := 0, 0
 		for k := range loop {
 			s, next := &loop[k], &loop[(k+1)%len(loop)]
-			if s.OnAxis || !turnSized(s.Rho) || !(math.Abs(s.Z) < turnSizeMax) ||
+			if s.OnAxis {
+				poles++
+				if next.OnAxis {
+					axisEdges++
+				}
+			}
+			if s.OnAxis != (s.Rho == 0) || !s.OnAxis && !turnSized(s.Rho) || !(math.Abs(s.Z) < turnSizeMax) ||
 				!turnSized(math.Hypot(next.Z-s.Z, next.Rho-s.Rho)) {
 				return false
 			}
+		}
+		if poles != 2*axisEdges || axisEdges > 1 {
+			return false
 		}
 	}
 	return true

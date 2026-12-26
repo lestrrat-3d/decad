@@ -611,10 +611,12 @@ exceeding it refuses before the next scan or predicate. The exact audit uses
 the same predicates and required-contact rules as before. Overflow or a finer
 request than any cap admits → `ErrUnsupported`.
 
-A full turn whose section stays clear of the axis skips the pair search when the section alone proves the facets apart
-(`revolvemesh.TurnApart`). Two points of the exact mesh at distance `d` are joined by a path on it: along the section
-at one angle, then around one ring. The path is at most `reach * d` long. `reach` follows from the section's sharpest
-corner, its length over twice the least gap between edges that share no corner, and the number of angular steps. The
+A full turn whose section is clear of the axis, or meets it in one edge, skips the pair search when the section alone
+proves the facets apart (`revolvemesh.TurnApart`). Two points of the exact mesh at distance `d` are joined by a path on it: along the section
+at one angle, then around the smaller of the two rings. The path is at most `reach * d` long. `reach` follows from the
+section's sharpest corner, its length over twice the least gap between edges that share no corner, and the number of
+angular steps. An edge on the axis sweeps nothing, so that section is an open line from pole to pole, whose whole length
+counts in place of half. The bound on the ring holds at any radius, down to zero at a pole. The
 displacement of the vertices is linear on each facet and changes by at most three times its largest value over the
 least facet height per unit length. While that rate times `reach` is below one, two points of the mesh never meet, at
 any admitted displacement, neighbouring facets included. Two loops need a gap above twice the displacement. The
