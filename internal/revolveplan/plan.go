@@ -58,7 +58,7 @@ func (loops walkView) Walks(i int) []survey2d.SideWalk { return loops[i].Walks }
 // error before choosing a meridian or angular chord count.
 func Resolve(ctx context.Context, input ResolveInput) (*Resolution, error) {
 	lift := input.Lift
-	ideal, ok := revolvemesh.IdealBasis(lift.Frame, lift.AU, lift.AV, lift.DU, lift.DV)
+	ideal, ok := lift.IdealBasis()
 	if !ok {
 		return nil, fmt.Errorf(`%w: this revolve's axis basis holds a coordinate that cannot be enclosed, so the mesh can state no construction bound`, decaderr.ErrUnsupported)
 	}

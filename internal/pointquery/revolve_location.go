@@ -217,7 +217,7 @@ func readMeridian(budget *proofbound.WorkBudget, rp revolveplan.Payload, axis re
 // revolveMap solves the record's denoted map G(z, x, y) = T + B·(A3 +
 // W·z + E0·x + E1·y) for (z, x, y) (§10.2): A3 = O + U·a_u + V·a_v,
 // W = U·d_u + V·d_v, E0 = V·d_u − U·d_v and E1 = W × E0 over the frame's
-// held origin and axes, and B and T the placement's held basis and
+// true origin (OriginRest included) and held axes, and B and T the placement's held basis and
 // translation, every leaf read exactly. It reports false for a non-finite
 // leaf or a singular map.
 func revolveMap(rp revolveplan.Payload, axis revolveAxis) (partMap, bool) {
@@ -226,8 +226,8 @@ func revolveMap(rp revolveplan.Payload, axis revolveAxis) (partMap, bool) {
 		return partMap{}, false
 	}
 	o, u, v := exactVec(rp.Frame.Origin()), exactVec(rp.Frame.U()), exactVec(rp.Frame.V())
-	translation := exactVec(rp.Xform.Translation())
-	if !finiteRatVec(o) || !finiteRatVec(u) || !finiteRatVec(v) || !finiteRatVec(translation) {
+	translation, rest := exactVec(rp.Xform.Translation()), exactVec(rp.OriginRest)
+	if !finiteRatVec(rest) || !finiteRatVec(o) || !finiteRatVec(u) || !finiteRatVec(v) || !finiteRatVec(translation) {
 		return partMap{}, false
 	}
 	combine := func(su, sv *big.Rat) ratVec {
@@ -240,6 +240,7 @@ func revolveMap(rp revolveplan.Payload, axis revolveAxis) (partMap, bool) {
 	a3 := combine(axis.a.u, axis.a.v)
 	for i := range 3 {
 		a3[i].Add(a3[i], o[i])
+		a3[i].Add(a3[i], rest[i])
 	}
 	w := combine(axis.d.u, axis.d.v)
 	e0 := combine(new(big.Rat).Neg(axis.d.v), axis.d.u)

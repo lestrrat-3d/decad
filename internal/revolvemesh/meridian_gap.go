@@ -73,7 +73,11 @@ func (l RevolveLift) MeridianGap(ab AxisBound, xform r3.Transform, held HeldMeri
 		}
 		iv[i] = enc
 	}
-	o, fu, fv, ex, ey, ez, tr := iv[0], iv[1], iv[2], iv[3], iv[4], iv[5], iv[6]
+	fu, fv, ex, ey, ez, tr := iv[1], iv[2], iv[3], iv[4], iv[5], iv[6]
+	o, ok := l.originInterval()
+	if !ok {
+		return math.Inf(1)
+	}
 	hAxis, hR0, hR1 := iv[7], iv[8], iv[9]
 	widen := func(x, w float64) (proofbound.RatInterval, bool) {
 		r, b := proofarith.FloatRat(x), proofarith.FloatRat(math.Abs(w))

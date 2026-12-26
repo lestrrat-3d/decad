@@ -84,7 +84,7 @@ func (s *scan) next() bool {
 // exact; a record outside these conditions is a silent miss.
 func readRevolveMeridian(w *scan, rp revolvePayload) (revolveMeridian, bool) {
 	ax := rp.Ax
-	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 ||
+	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.OriginRest != (r3.Vec{}) ||
 		!box.CardinalBasis(rp.Frame.U(), rp.Frame.V(), rp.Frame.N()) ||
 		!box.SignedAxisTransform(rp.Xform) || !proofbound.FiniteVec(rp.Frame.Origin()) ||
 		ax.AUBound != 0 || ax.AVBound != 0 || ax.DUBound != 0 || ax.DVBound != 0 ||

@@ -9,7 +9,6 @@ import (
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveangle"
-	"github.com/lestrrat-3d/r3"
 )
 
 // AngularSequence encloses the sine and cosine stored at every angular sample.
@@ -121,15 +120,16 @@ func intervalMidFloat(iv proofbound.RatInterval, half *big.Rat) float64 {
 
 // IdealBasis is agent-docs/tessellation-design.md §8's axis basis as the EXACT
 // expression the payload's own floats denote, rather than the float64 triple
-// the build stores for it: a3 = O + aU·U + aV·V, w = dU·U + dV·V,
+// the build stores for it: a3 = O + aU·U + aV·V with O the true origin, w = dU·U + dV·V,
 // e0 = −dV·U + dU·V and e1 = w × e0. The gap between this and the stored basis
 // is one of the terms deltaC measures.
-func IdealBasis(frame r3.Frame, aUHeld, aVHeld, dUHeld, dVHeld float64) (RevolveBasis3Iv, bool) {
-	origin, ok0 := proofbound.IvVec3Of(frame.Origin())
+func (l RevolveLift) IdealBasis() (RevolveBasis3Iv, bool) {
+	frame := l.Frame
+	origin, ok0 := l.originInterval()
 	fu, ok1 := proofbound.IvVec3Of(frame.U())
 	fv, ok2 := proofbound.IvVec3Of(frame.V())
-	aU, aV := proofarith.FloatRat(aUHeld), proofarith.FloatRat(aVHeld)
-	dU, dV := proofarith.FloatRat(dUHeld), proofarith.FloatRat(dVHeld)
+	aU, aV := proofarith.FloatRat(l.AU), proofarith.FloatRat(l.AV)
+	dU, dV := proofarith.FloatRat(l.DU), proofarith.FloatRat(l.DV)
 	if !ok0 || !ok1 || !ok2 || aU == nil || aV == nil || dU == nil || dV == nil {
 		return RevolveBasis3Iv{}, false
 	}

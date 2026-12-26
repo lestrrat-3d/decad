@@ -158,6 +158,7 @@ func buildBlendedMeridian(ctx context.Context, env topo.Env, sel string, matched
 	out := revolveplan.Payload{
 		Profile:     profile,
 		Frame:       rp.Frame,
+		OriginRest:  rp.OriginRest,
 		Ax:          ax,
 		Phi0:        rp.Phi0,
 		Phi1:        rp.Phi1,

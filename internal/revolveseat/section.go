@@ -30,7 +30,7 @@ import (
 // revolveplan.PrepareCommonAxis's; a miss leaves the pair to another route.
 func Section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (revolveplan.Payload, bool, bool, error) {
 	cut, ok, empty, err := section(ctx, op, a, b, 0, nil)
-	if cut.rounded() {
+	if cut.inPartOnly() {
 		return revolveplan.Payload{}, false, false, err
 	}
 	return cut.part, ok, empty, err
@@ -52,6 +52,10 @@ type sectioned struct {
 // rounded says that part is cut at floats beside the prism's caps, whose axis coordinates are none. Only a caller that
 // charges capCharge may take such a part.
 func (s sectioned) rounded() bool { return s.span.Low != nil && s.span.Rounded() }
+
+// inPartOnly says that part may only become a turned part of a prism, whose readers take a rounded cap and a plane origin
+// held as two floats. A result that is a Revolve of its own has neither.
+func (s sectioned) inPartOnly() bool { return s.rounded() || s.turned.OriginRest != (r3.Vec{}) }
 
 // section is Section, with the Revolve's circle restated by quarterTurned, and with the names of the prism's faces from
 // origins, or from the prism's body where that is nil.
@@ -219,10 +223,10 @@ func ballAlong(rp revolveplan.Payload, along, across r3.Vec) (revolveplan.Payloa
 	v := proofarith.DvAdd(proofarith.DvScale(al, dv), proofarith.DvScale(ac, du))
 	old := rp.Frame
 	cu, cv := proofarith.MustDyOf(centre.U), proofarith.MustDyOf(centre.V)
-	at := proofarith.DvAdd(proofarith.DyVec(old.Origin()),
+	at := proofarith.DvAdd(proofarith.DvAdd(proofarith.DyVec(old.Origin()), proofarith.DyVec(rp.OriginRest)),
 		proofarith.DvAdd(proofarith.DvScale(proofarith.DyVec(old.U()), cu), proofarith.DvScale(proofarith.DyVec(old.V()), cv)))
 	origin := proofarith.DvSub(at, proofarith.DvAdd(proofarith.DvScale(u, cu), proofarith.DvScale(v, cv)))
-	o, okO := exactVec(origin)
+	o, rest, okO := twoFloats(origin)
 	uf, okU := exactVec(u)
 	vf, okV := exactVec(v)
 	if !okO || !okU || !okV || !proofarith.DvDot(al, ac).IsZero() ||
@@ -234,8 +238,24 @@ func ballAlong(rp revolveplan.Payload, along, across r3.Vec) (revolveplan.Payloa
 		return revolveplan.Payload{}, false
 	}
 	out := rp
+	out.OriginRest = rest
 	out.Frame, out.AxisVec = frame, r3.Vec{}
 	return out, true
+}
+
+// twoFloats returns v as its nearest floats and the floats they leave. ok is false where two floats do not hold a
+// coordinate.
+func twoFloats(v proofarith.DyV3) (near, rest r3.Vec, ok bool) {
+	var held [3]float64
+	for i := range held {
+		held[i], _ = v[i].Float64()
+		if math.IsInf(held[i], 0) {
+			return r3.Vec{}, r3.Vec{}, false
+		}
+	}
+	near = r3.NewVec(held[0], held[1], held[2])
+	rest, ok = exactVec(proofarith.DvSub(v, proofarith.DyVec(near)))
+	return near, rest, ok
 }
 
 // exactVec is v as floats, and whether they are v exactly.

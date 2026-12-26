@@ -166,7 +166,7 @@ func tessellateTrimmedChains(ctx context.Context, body *topo.Body, chain revolve
 		return bad()
 	}
 	sweep := proofbound.RatFloatUp(span.Hi)
-	ideal, ok := revolvemesh.IdealBasis(lift.Frame, lift.AU, lift.AV, lift.DU, lift.DV)
+	ideal, ok := lift.IdealBasis()
 	if !ok {
 		return bad()
 	}
