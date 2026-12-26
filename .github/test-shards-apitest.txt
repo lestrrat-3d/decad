@@ -3954,7 +3954,6 @@
 5	1.00	TestScaledStraightRevolveStaysSound
 5	1.50	TestClearanceOfShelledAndStackedBodies
 5	1.00	TestClearanceAtTheEndOfATurnedPart
-5	1.00	TestSweepPathWithRoundedPoints
 7	0.05	TestRevolvesAboutOneLineStayExact
 7	0.05	TestCutByARodOfTheSameRadius
 7	0.50	TestShelledAndStackedBodiesThatMeet
@@ -3993,7 +3992,9 @@
 4	2.00	TestHolesInTurnedShaftOutsideTheClass
 4	0.50	TestSweepAnyAngleVerticesHoldTheGivenMotion
 4	1.00	TestSweepBendsByAnyAngle
+4	1.00	TestSweepPathWithRoundedPoints
 4	0.10	TestSweepRoundedPathChargesItsGaps
+4	0.30	TestSweepRoundedPathCrossings
 4	0.50	TestSweepRoundedPathDrawnOffTheOrigin
 3	13.00	TestAreaWhereWallsLieOnOneAnother
 14	6.00	TestAreaOfADiscLessARodOnItsWall
