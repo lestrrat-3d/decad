@@ -344,6 +344,28 @@ jobs:
       - name: Run support package race tests
         run: go test -race -count=1 -v -timeout 10m ./decadtest/ ./export/ ./internal/decaderr/ ./parts/
 
+      # The race shards run fewer cases of these tests (raceDetector in the
+      # private tests). This runs every case of them once without -race, and
+      # fails when a name no longer runs.
+      - name: Run the full case sets without -race
+        shell: bash
+        run: |
+          set -euo pipefail
+          tests=(
+            TestCounterboredHoleThreadIsBuiltDirectly
+            TestBlindHoleThreadIsBuiltDirectly
+            TestUnionCrossingLugs
+            TestUnionCrossingLugsRows
+            TestChamferKeyholeRimRun
+            TestCutChargedJoinKeepsBoreRims
+            TestLoopChamferBesideTallerPart
+          )
+          log="${RUNNER_TEMP}/full-cases.log"
+          go test -count=1 -v -timeout 10m -run "^($(IFS='|'; echo "${tests[*]}"))\$" . ./apitest/ | tee "$log"
+          for name in "${tests[@]}"; do
+            grep -q "^--- PASS: ${name} " "$log" || { echo "::error::${name} did not run"; exit 1; }
+          done
+
       - name: Save Go build cache
         uses: ./.github/actions/go-build-cache-save
 
