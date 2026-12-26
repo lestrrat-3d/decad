@@ -403,6 +403,7 @@
 2	0.20	TestPatternUnionFoldsPolygonalPinsIntoAMeshPlate
 2	0.02	TestPatternedCircularGroup
 3	39.00	TestFacetedRetainedBlendSphereCornerSeamClear
+4	0.50	TestCopyAndMovedExtrudeNames
 3	22.40	TestPatternedPairwiseRingOverlap
 2	0.01	TestPlacementCommandsRunOnceAndConsume
 2	0.01	TestPlanarUnionAreaBoundIsTiny
@@ -1638,6 +1639,7 @@
 7	0.01	TestMeshSurfaceDegenerateTriangle
 7	0.01	TestMirrorJoinOneWallMakesATee
 7	0.01	TestModifyCommandsRunOnceAndConsume
+7	0.60	TestMovedResultKeepsItsNames
 7	0.01	TestNonFiniteFreeformRangeIsNotFinite
 7	0.01	TestOffsetPrismNarrowNeckAdmitted
 7	0.01	TestOrthogonalUndercutSurveyProvesAPullFree

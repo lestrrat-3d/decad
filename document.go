@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/exactrotation"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/massdispatch"
@@ -751,6 +752,11 @@ func (d *Document) requireMemberIn(ctx context.Context, b *Body) error {
 // cut is charged that rounding over the crossing angle
 // (agent-docs/prism-boolean-design.md §3.4), while motions composing back to the
 // partner's own placement leave the re-expression the identity.
+//
+// Where a face of body inherited a name from an operand of a Boolean, each face of
+// the new body also answers to the names of body's own face, so a selection by
+// CapEnd(body) finds the moved face. The caps and walls of a moved [Extrude]
+// result answer to the new body's names alone.
 func Transform(body *Body, t r3.Transform) *TransformCommand {
 	c := &TransformCommand{body: body, t: t}
 	if body == nil {
@@ -818,6 +824,9 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 		}
 		if source, ok := ownNode(shape).ReadPayload().(facetedPayload); ok && source.CopyLineage != nil {
 			facetedrecord.BindCopyLineage(ownNode(placed), source.CopyLineage.Source, composed, false, nil)
+		}
+		if kind == OperationTransform && boolupstream.Named(ownNode(shape)) {
+			boolupstream.AttachMoved(ownNode(placed), ownNode(shape))
 		}
 		return placed, nil
 	})
