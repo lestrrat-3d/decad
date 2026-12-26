@@ -42,7 +42,7 @@ var recordFields = map[reflect.Type]string{
 		"Patches BandDelta Draft insetBlend Fillet DraftKept LoftSource Upstream",
 	reflect.TypeFor[capblend.Setback](): "Dc DcDelta Ds DsDelta",
 	reflect.TypeFor[prismrecord.Payload](): "Profile Frame Z0 Z1 Z0Delta Z1Delta Z0Denoted Z1Denoted Xform BlendSegs BlendKind SectionDelta " +
-		"ExactCarriers Carriers Rounded Walks SurfaceResult Upstream tube tubeOwner InsetBlend",
+		"ExactCarriers Carriers BlendCarriers Rounded Walks SurfaceResult Upstream tube tubeOwner InsetBlend",
 	reflect.TypeFor[revolveplan.Payload](): "Profile Frame OriginRest Ax Phi0 Phi1 Full Den Xform SurfaceResult SectionDelta SectionWhole " +
 		"SectionCutsOnly Carriers RadialProof AxisVec BlendSegs BlendKind SourceSideOrigins " +
 		"DraftCircleCaps DraftCircleShellRoles " +

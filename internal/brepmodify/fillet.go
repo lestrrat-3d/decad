@@ -225,6 +225,10 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 	// §5); any other displaced receiver keeps the refusal.
 	if (pp.SectionDelta != 0 || prismrecord.HasInset(pp) && rDelta == 0) && route.Prism == nil && !sweepReduction {
 		cr, valid, err := prismrecord.BlendCarrierRecordOf(proofbound.NewWorkBudget(ctx), b)
+		pp := pp
+		if view, only := prismrecord.BlendView(b); only {
+			pp = view
+		}
 		if err != nil {
 			return Result{}, err
 		}

@@ -109,6 +109,10 @@ type Payload struct {
 	// the denoted section's carriers and junctions sit from the recorded ones.
 	// Read it through CarrierRecord, which answers false for a stale record.
 	Carriers *CarrierRecord
+	// BlendCarriers is a carrier record only Fillet and Chamfer read, through
+	// BlendView. Its SectionDelta is at least the payload's, so no other reading
+	// of the body moves with it.
+	BlendCarriers *CarrierRecord
 	// Rounded is the float rounding corner blends left in the section (rounding.go). SectionDelta does not hold it.
 	Rounded       *Rounding
 	Walks         *momentinput.ProfileWalks

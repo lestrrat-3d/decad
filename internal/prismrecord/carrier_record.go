@@ -234,6 +234,33 @@ func BuildWithRecord(ctx context.Context, env topo.Env, pp Payload, rec CarrierR
 	return body, nil
 }
 
+// AttachBlendRecord binds a freshly made BlendCarriers record to the body built
+// from its payload, as BuildWithRecord binds Carriers. A record already bound to
+// another body was passed through and is left off.
+func AttachBlendRecord(body *topo.Body, rec *CarrierRecord) {
+	built, ok := body.Payload.(Payload)
+	if !ok || rec == nil || !rec.Minted() {
+		return
+	}
+	bound := rec.Clone()
+	bound.owner = body
+	built.BlendCarriers = &bound
+	body.Payload = built
+}
+
+// BlendView is body's payload as Fillet and Chamfer read it: where the body
+// holds only a BlendCarriers record, that record is its carrier record and the
+// section displacement is the record's. Any other payload answers itself.
+func BlendView(body *topo.Body) (Payload, bool) {
+	pp, ok := body.Payload.(Payload)
+	if !ok || pp.Carriers != nil || pp.BlendCarriers == nil || pp.BlendCarriers.owner != body || pp.tube != nil {
+		return pp, false
+	}
+	pp.Carriers, pp.BlendCarriers = pp.BlendCarriers, nil
+	pp.SectionDelta = pp.Carriers.SectionDelta
+	return pp, true
+}
+
 // OwnedPayload is body's payload with a record it does not own removed: a
 // record bound to another body (a payload copied between bodies) claims
 // nothing. Every reader of a record starts from it or CarrierRecordOf.
@@ -264,6 +291,9 @@ func CarrierRecordOf(budget *proofbound.WorkBudget, body *topo.Body) (CarrierRec
 // Other receivers keep their ordinary carrier admission.
 func BlendCarrierRecordOf(budget *proofbound.WorkBudget, body *topo.Body) (CarrierRecord, bool, error) {
 	pp, ok := body.Payload.(Payload)
+	if view, only := BlendView(body); only {
+		return view.CarrierRecord(budget)
+	}
 	if !ok || pp.tube == nil {
 		return CarrierRecordOf(budget, body)
 	}

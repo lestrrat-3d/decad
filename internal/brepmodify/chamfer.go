@@ -264,6 +264,10 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	// denotes (§8.1). The record is read once for both routes.
 	if (pp.SectionDelta != 0 || prismrecord.HasInset(pp) && dDelta == 0 && asym == nil) && route.Prism == nil && !sweepStraight {
 		cr, valid, err := prismrecord.BlendCarrierRecordOf(proofbound.NewWorkBudget(ctx), b)
+		pp := pp
+		if view, only := prismrecord.BlendView(b); only {
+			pp = view
+		}
 		// An asymmetric chamfer read no record before the cap-loop route, so
 		// only a cancellation ends it; any other error falls through to the
 		// route it took then (§8.1).

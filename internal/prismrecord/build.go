@@ -392,7 +392,7 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 	}
 	// A record never survives a Build: only BuildWithRecord binds one to the
 	// body it mints (agent-docs/prism-boolean-design.md Part K §3.4).
-	pp.Carriers = nil
+	pp.Carriers, pp.BlendCarriers = nil, nil
 	pp.tubeOwner = nil
 	if pp.tube != nil {
 		pp.tubeOwner = body
