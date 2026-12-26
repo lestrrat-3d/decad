@@ -25,14 +25,21 @@ import (
 // authenticated loop areas; internal/capband owns their flux composition.
 func ReadBandMass(ctx context.Context, li int, loop sectionrecord.LoopRecord, cbp Payload,
 	geom []capband.Patch, capZ, matSign, delta float64, closure capband.Closure) (capband.BandMassInput, error) {
-	return readBandMassWithSideArea(ctx, li, loop, cbp, geom, capZ, matSign, delta, closure, nil)
+	return readBandMassKnowing(ctx, li, loop, cbp, geom, capZ, matSign, delta, closure, nil, nil)
 }
 
-// readBandMassWithSideArea reuses the area already computed with a loop's slab
-// moments. Other callers pass nil and read the area from the loop as before.
-func readBandMassWithSideArea(ctx context.Context, li int, loop sectionrecord.LoopRecord, cbp Payload,
+// ReadDraftBandMass is ReadBandMass for a draft's band, whose build already
+// holds the loop's far contour.
+func ReadDraftBandMass(ctx context.Context, li int, loop, far sectionrecord.LoopRecord, cbp Payload,
+	geom []capband.Patch, capZ, matSign, delta float64, closure capband.Closure) (capband.BandMassInput, error) {
+	return readBandMassKnowing(ctx, li, loop, cbp, geom, capZ, matSign, delta, closure, nil, &far)
+}
+
+// readBandMassKnowing reuses the area already computed with a loop's slab
+// moments and the cap contour already built. A nil one is worked out here.
+func readBandMassKnowing(ctx context.Context, li int, loop sectionrecord.LoopRecord, cbp Payload,
 	geom []capband.Patch, capZ, matSign, delta float64, closure capband.Closure,
-	knownSideArea *proofbound.BoundedScalar) (capband.BandMassInput, error) {
+	knownSideArea *proofbound.BoundedScalar, knownContour *sectionrecord.LoopRecord) (capband.BandMassInput, error) {
 	setback := cbp.SetbackAt(matSign)
 	capZB := cbp.CapBandLevel(capZ, matSign)
 	sideZB := proofbound.BoundedAdd(capZB,
@@ -57,9 +64,14 @@ func readBandMassWithSideArea(ctx context.Context, li int, loop sectionrecord.Lo
 			return capband.BandMassInput{}, err
 		}
 	}
-	capBoundary, err := cbp.ContourOf(ctx, li, loop, setback.Dc)
-	if err != nil {
-		return capband.BandMassInput{}, err
+	var capBoundary sectionrecord.LoopRecord
+	if knownContour != nil {
+		capBoundary = *knownContour
+	} else {
+		capBoundary, err = cbp.ContourOf(ctx, li, loop, setback.Dc)
+		if err != nil {
+			return capband.BandMassInput{}, err
+		}
 	}
 	capArea, err := momentinput.LoopEnclosedArea(ctx, capBoundary)
 	if err != nil {
@@ -92,24 +104,36 @@ func readBandMassWithSideArea(ctx context.Context, li int, loop sectionrecord.Lo
 // extentBoundedAlong keeps the two apart per candidate, so a contour that loses
 // the extremization contributes nothing here.
 func Bounds(ctx context.Context, cbp Payload, work *freeform.FreeformWork) (measurement.Box, error) {
-	return bounds(ctx, cbp, work, nil, nil)
+	return bounds(ctx, cbp, work, nil, nil, nil)
+}
+
+// DraftBounds is Bounds for a draft's band view, over what its build already
+// holds: the far contour of every loop in Loops' order and the displacement
+// BuildBand proved for each band. Both are what Bounds works out for itself.
+func DraftBounds(ctx context.Context, cbp Payload, work *freeform.FreeformWork,
+	far []sectionrecord.LoopRecord, builtDeltas map[BandKey]float64) (measurement.Box, error) {
+	return bounds(ctx, cbp, work, nil, far, builtDeltas)
 }
 
 // bounds is Bounds with a displaced payload's per-loop displacement (nil for a
-// plain payload). builtDeltas holds the contour proofs from the current build.
-func bounds(ctx context.Context, cbp Payload, work *freeform.FreeformWork,
-	loopDelta []float64, builtDeltas map[BandKey]float64) (measurement.Box, error) {
+// plain payload). contours (nil, or one per loop) and builtDeltas hold the cap
+// contours and the contour proofs from the current build.
+func bounds(ctx context.Context, cbp Payload, work *freeform.FreeformWork, loopDelta []float64,
+	contours []sectionrecord.LoopRecord, builtDeltas map[BandKey]float64) (measurement.Box, error) {
 	axes := []r3.Vec{r3.NewVec(1, 0, 0), r3.NewVec(0, 1, 0), r3.NewVec(0, 0, 1)}
-	deltas := make([]float64, len(cbp.Loops()))
-	deltaReady := make([]bool, len(deltas))
-	if builtDeltas != nil && !cbp.Fillet && !cbp.Draft {
-		for li := range deltas {
-			// LoopSetback reads the start cap when present. At a positive
-			// setback, both readers use the same walks, joins and proof.
-			key := BandKey{Loop: li, Start: cbp.StartLoops[li]}
-			if delta, ok := builtDeltas[key]; ok && cbp.LoopSetback(li).Dc > 0 {
-				deltas[li], deltaReady[li] = delta, true
-			}
+	built := make([]builtContour, len(cbp.Loops()))
+	for li := range built {
+		if contours != nil {
+			built[li].contour = contours[li]
+		}
+		// LoopSetback reads the start cap when present. At a positive setback,
+		// and at either sign of a draft's, both readers use the same walks,
+		// joins and proof.
+		if cbp.Fillet || !cbp.Draft && !(cbp.LoopSetback(li).Dc > 0) {
+			continue
+		}
+		if delta, ok := builtDeltas[BandKey{Loop: li, Start: cbp.StartLoops[li]}]; ok {
+			built[li].delta, built[li].deltaReady = delta, true
 		}
 	}
 	var minC, maxC [3]float64
@@ -118,7 +142,7 @@ func bounds(ctx context.Context, cbp Payload, work *freeform.FreeformWork,
 		if err := ctx.Err(); err != nil {
 			return measurement.Box{}, err
 		}
-		lo, hi, axisBound, err := cbp.extentBoundedAlong(ctx, axis, work, deltas, deltaReady, loopDelta)
+		lo, hi, axisBound, err := cbp.extentBoundedAlong(ctx, axis, work, built, loopDelta)
 		if err != nil {
 			return measurement.Box{}, err
 		}

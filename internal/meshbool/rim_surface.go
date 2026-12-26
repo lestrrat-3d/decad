@@ -329,21 +329,27 @@ func (m *cornerMesh) endsAt(f, g hollowFace, at r3.Vec, reach float64, facets []
 
 // holds reports that p is proven to lie in m, or outside it when without is set.
 func (m *cornerMesh) holds(p r3.Vec, without bool) bool {
+	inside, known := m.contains(p)
+	return known && inside != without
+}
+
+// contains reports whether p is proven to lie in m, or, where inside is not set, outside it.
+func (m *cornerMesh) contains(p r3.Vec) (inside, known bool) {
 	m.spend(rimCornerWork)
 	if !m.metered && !m.bm.Parity.allIndexed() {
 		// Without an index the test reads every facet. A pass that can be replayed keeps its one charge.
 		m.spend(len(m.bm.Tris))
 	}
 	if m.err != nil {
-		return false
+		return false, false
 	}
 	inside, on, err := MeshParityAllContext(m.ctx, proof.XptOf(p), m.bm.Parity)
 	if err != nil {
 		// A point no ray can place proves nothing. Only the caller's own stop is an error.
 		m.err = m.ctx.Err()
-		return false
+		return false, false
 	}
-	return !on && inside != without
+	return inside, !on
 }
 
 // clipToCube returns the corners of the part of t with no coordinate past half, or none.

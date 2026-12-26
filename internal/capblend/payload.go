@@ -357,7 +357,15 @@ func (cbp Payload) ExtentAlong(g r3.Vec) (float64, float64, float64, error) {
 // placement can leave every coefficient exactly right and still round when the
 // terms are added.
 func (cbp Payload) ExtentBoundedAlong(ctx context.Context, g r3.Vec, work *freeform.FreeformWork) (float64, float64, float64, error) {
-	return cbp.extentBoundedAlong(ctx, g, work, nil, nil, nil)
+	return cbp.extentBoundedAlong(ctx, g, work, nil, nil)
+}
+
+// builtContour is one loop's cap contour and the proven displacement of it. A
+// contour without segments, or a displacement not marked ready, is not known yet.
+type builtContour struct {
+	contour    sectionrecord.LoopRecord
+	delta      float64
+	deltaReady bool
 }
 
 // extentBoundedAlong is ExtentBoundedAlong over an optional per-loop
@@ -366,8 +374,10 @@ func (cbp Payload) ExtentBoundedAlong(ctx context.Context, g r3.Vec, work *freef
 // plane allowance of both its level candidates, and the coordinate envelope the
 // placement coefficients read widens by the largest entry. Contour candidates
 // belong to selected loops, whose entry is zero, and take nothing.
+// built, when present, holds one entry per loop: the contours and displacements
+// already known, which a loop that has none adds for the next direction.
 func (cbp Payload) extentBoundedAlong(ctx context.Context, g r3.Vec, work *freeform.FreeformWork,
-	deltas []float64, deltaReady []bool, loopDelta []float64) (float64, float64, float64, error) {
+	built []builtContour, loopDelta []float64) (float64, float64, float64, error) {
 	pl := cbp.PrismLike(0, 0)
 	base := cbp.Xform.Apply(cbp.Frame.Origin()).Dot(g)
 	gu := pl.Dir(1, 0, 0).Dot(g)
@@ -441,35 +451,33 @@ func (cbp Payload) extentBoundedAlong(ctx context.Context, g r3.Vec, work *freef
 		// The cap contour is the band's cap-level directrix and the chamfered
 		// cap face's own boundary — the same offset loop the build emits, and
 		// the same displacement the band's own vertices and edges carry.
-		contour, err := cbp.ContourOf(ctx, li, loop, cbp.LoopOffset(li))
-		if err != nil {
-			return 0, 0, 0, err
+		var known builtContour
+		if built != nil {
+			known = built[li]
 		}
-		setback := cbp.LoopSetback(li)
-		var delta float64
-		if deltas != nil && deltaReady[li] {
-			if err := ctx.Err(); err != nil {
+		if len(known.contour.Segments) == 0 {
+			if known.contour, err = cbp.ContourOf(ctx, li, loop, cbp.LoopOffset(li)); err != nil {
 				return 0, 0, 0, err
 			}
-			delta = deltas[li]
-		} else {
-			delta, err = cbp.LoopContourDelta(ctx, li, loop, setback.Dc, setback.DcDelta)
-			if err != nil {
+		}
+		if !known.deltaReady {
+			setback := cbp.LoopSetback(li)
+			if known.delta, err = cbp.LoopContourDelta(ctx, li, loop, setback.Dc, setback.DcDelta); err != nil {
 				return 0, 0, 0, err
 			}
-			if deltas != nil {
-				deltas[li] = delta
-				deltaReady[li] = true
-			}
+			known.deltaReady = true
 		}
-		cl, ch, contourPlaneAllow, err := prismextent.ProfileBoundaryExtremes(ctx, momentinput.Profile{Outer: contour}, gu, gv, work, nil)
+		if built != nil {
+			built[li] = known
+		}
+		cl, ch, contourPlaneAllow, err := prismextent.ProfileBoundaryExtremes(ctx, momentinput.Profile{Outer: known.contour}, gu, gv, work, nil)
 		if err != nil {
 			return 0, 0, 0, err
 		}
 		// The contour sits at its cap level, so its in-plane displacement and
 		// that level's inherited axial displacement compose independently. The
 		// scan's own candidate displacement is a third in-plane term.
-		contourAllow := proofbound.AbsSumUpper(proofbound.ProductUpper(inPlane, delta), contourPlaneAllow)
+		contourAllow := proofbound.AbsSumUpper(proofbound.ProductUpper(inPlane, known.delta), contourPlaneAllow)
 		if onStart {
 			take(cl, ch, cbp.Z0, proofbound.AbsSumUpper(contourAllow, proofbound.ProductUpper(axial, cbp.Z0Delta)))
 		}

@@ -252,10 +252,9 @@ func (c *cellReader) ask(side int, cell polytope) cellState {
 			continue
 		}
 		without := m.op == OpUnion || m.op == OpCut && side == 1
-		if m.holds(at, without) {
+		if inside, known := m.contains(at); known && inside != without {
 			return cellIn
-		}
-		if m.holds(at, !without) {
+		} else if known {
 			return cellOut
 		}
 	}

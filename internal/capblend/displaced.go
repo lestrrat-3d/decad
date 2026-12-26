@@ -113,7 +113,7 @@ func (dp DisplacedPayload) ExtentAlong(r3.Vec) (float64, float64, float64, error
 // charged its LoopDelta, and the placement's coordinate envelope widened by the
 // largest one (§8.6).
 func (dp DisplacedPayload) ExtentBoundedAlong(ctx context.Context, g r3.Vec, work *freeform.FreeformWork) (float64, float64, float64, error) {
-	return dp.Base.extentBoundedAlong(ctx, g, work, nil, nil, dp.LoopDelta)
+	return dp.Base.extentBoundedAlong(ctx, g, work, nil, dp.LoopDelta)
 }
 
 // disabledTransferKey is the context key under which a test names the transfer

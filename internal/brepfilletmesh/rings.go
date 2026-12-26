@@ -17,7 +17,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
-	"github.com/lestrrat-3d/r3"
 )
 
 // Rings holds one fillet band's interior rings and their proof terms.
@@ -79,7 +78,7 @@ func loopLayout(lm *capblend.LoopMesh) ([]int, []tessellation.FilletCell, int, e
 // count, raised until every cell's |T|/4 twist bound
 // (proofbound.CellTwistOffsetUpper) alone fits the other half of chord, up to
 // tessellation.MaxFilletRings. Emit charges each cell the smaller of that
-// bound and its height bound (cellOffsetUpper).
+// bound and its height bound (proofbound.CellOffsetUpper).
 //
 // Ring k's plan point at cap sample c is side + D·g(φ_k), with D the cap
 // sample's offset from its matched side sample, g(φ) = 1 − cos φ (cos φ on a
@@ -299,30 +298,6 @@ func (fr *Rings) Emit(in Input, mesh *topo.Mesh,
 		}
 	}
 	return nil
-}
-
-// cellOffsetUpper bounds how far one cell's held triangle pair strays from
-// the bilinear patch over its four held corners: the smaller of the twist
-// bound |T|/4 and, when the cell projects onto the plane of three corners as
-// a strictly convex quadrilateral, the fourth corner's height over that plane
-// (proofbound.CellHeightOffsetUpper; agent-docs/modify-design.md Part L §7.1).
-// Both bound the same distance, so their minimum does. A cell whose |T|/4 is
-// at most floor, the patch's running maximum, cannot raise that maximum, and
-// skips the exact height reading. A cell whose height bound is proven at most
-// floor in floats (proof.CellHeightAtMost) cannot raise it either: it answers
-// floor and skips both exact readings.
-func cellOffsetUpper(floor float64, vLo, vHi, wLo, wHi r3.Vec) float64 {
-	if proofarith.CellHeightAtMost(floor, vLo, vHi, wHi, wLo) {
-		return floor
-	}
-	twist := proofbound.CellTwistOffsetUpper(vLo, vHi, wLo, wHi)
-	if !(twist > floor) {
-		return twist
-	}
-	if height, ok := proofbound.CellHeightOffsetUpper(vLo, vHi, wLo, wHi); ok {
-		return math.Min(twist, height)
-	}
-	return twist
 }
 
 // FinishPatch records one patch's face displacement and area slack.

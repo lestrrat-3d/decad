@@ -500,8 +500,10 @@ which is that function for a mesh result and the last bullet for an exact one:
   accepted geometry, so the result is not the operation over its inputs,
   however small the move.
 - An exact result is a `breprecord.Payload`, a `stackedrecord.Payload`, a
-  `revolveinset.Payload` or a `pipejoin.Payload`
-  (`agent-docs/coplanar-contact-design.md` §29.6, §29.7) with no
+  `revolveinset.Payload`, a `pipejoin.Payload`
+  (`agent-docs/coplanar-contact-design.md` §29.6, §29.7) or a record of round
+  bars that cross (`boolchain.BooleanRecord`, `agent-docs/bored-shaft-design.md`)
+  with no
   warning that moves geometry, no `PrivateShift`, and a producer with two
   inputs for a `Cut` or at least two for a `Union` or an `Intersect`. The exact
   routes build the regularized operation over those inputs. Where a wall is
@@ -597,7 +599,9 @@ once, so the walk is a tree over the document's finite history. The route
 polls the context through a `proofbound.WorkBudget` once per body visited.
 An inside, outside or on-boundary answer at the root is returned; undecided
 hands the point to §2, whose decided answers agree with §8's because both
-are about the same set.
+are about the same set. A body of exact crossing cylinders holds no mesh, so
+`LocatePoint` asks its operands first and builds the mesh only for a point that
+they leave open. A refused mesh therefore refuses only such a point.
 
 ### 8.5 Verification
 
@@ -625,6 +629,9 @@ are about the same set.
   plates' end faces, takes a gap-shifted retry, and stays undecided on its top
   face and 0.001 mm under it. A `Transform` of the warning-free crossed plates
   stays undecided on the image of the top face and 1e-9 mm under it.
+- A shaft with a cross hole, a shaft with a round branch, two joined bars and
+  their common part locate clear points and points 1e-9 mm beside one wall with
+  no mesh built. A point on both walls builds it (`bore_locate_test.go`).
 - Unit fixtures check the meet, union and complement tables of §8.3 for
   every answer, each operation over two overlapping cubes, the
   fold over three inputs, a `Cut` over a `Union`, and each stop, which reads

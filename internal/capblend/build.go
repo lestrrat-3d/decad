@@ -200,8 +200,8 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 				rimBands = append(rimBands, rb)
 			}
 			bandDeltas[key] = band.Delta
-			mass, err := readBandMassWithSideArea(ctx, li, loop, cbp, band.Geom, z, direction,
-				band.Delta, band.Closure, &loopArea)
+			mass, err := readBandMassKnowing(ctx, li, loop, cbp, band.Geom, z, direction,
+				band.Delta, band.Closure, &loopArea, nil)
 			if err != nil {
 				return BandResult{}, err
 			}
@@ -364,7 +364,7 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 	// volume (agent-docs/modify-design.md Part R §8.4), lifted to world through the
 	// SAME frame/placement lift a prism centroid uses, backed by the
 	// geometry safety-net ceiling every analytic centroid falls back to.
-	bounds, err := bounds(ctx, cbp, work, loopDelta, bandDeltas)
+	bounds, err := bounds(ctx, cbp, work, loopDelta, nil, bandDeltas)
 	if err != nil {
 		return nil, err
 	}

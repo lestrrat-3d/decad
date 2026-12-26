@@ -8,9 +8,9 @@ import (
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/measurement"
-	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/units"
@@ -32,6 +32,7 @@ import (
 // two cap faces' areas. bands are capblend.BuildBand's results in loop order.
 func measureBody(ctx context.Context, body *topo.Body, dp Payload, cbp capblend.Payload, bands []capblend.BandResult, nearCap, farCap *topo.Face, work *freeform.FreeformWork) error {
 	_, _, farZ, matSign := dp.Levels()
+	farLoops := append([]sectionrecord.LoopRecord{dp.Far.Outer}, dp.Far.Holes...)
 	var nearArea, farArea, patchArea, volume proofbound.BoundedScalar
 	var mu, mv, mz proofbound.BoundedScalar
 	for li, loop := range cbp.Loops() {
@@ -47,7 +48,7 @@ func measureBody(ctx context.Context, body *topo.Body, dp Payload, cbp capblend.
 		}
 		band := bands[li]
 
-		mass, err := capblend.ReadBandMass(ctx, li, loop, cbp, band.Geom, farZ, matSign, band.Delta, band.Closure)
+		mass, err := capblend.ReadDraftBandMass(ctx, li, loop, farLoops[li], cbp, band.Geom, farZ, matSign, band.Delta, band.Closure)
 		if err != nil {
 			return err
 		}
@@ -71,19 +72,8 @@ func measureBody(ctx context.Context, body *topo.Body, dp Payload, cbp capblend.
 			patchArea = proofbound.BoundedAdd(patchArea, proofbound.MeasuredScalar(pa, pb))
 		}
 
-		near, err := momentinput.LoopEnclosedArea(ctx, loop)
-		if err != nil {
-			return err
-		}
-		nearArea = proofbound.BoundedAdd(nearArea, signed(near))
-		boundary, err := cbp.ContourOf(ctx, li, loop, dp.D)
-		if err != nil {
-			return err
-		}
-		far, err := momentinput.LoopEnclosedArea(ctx, boundary)
-		if err != nil {
-			return err
-		}
+		nearArea = proofbound.BoundedAdd(nearArea, signed(mass.SideArea))
+		far := mass.CapArea
 		// The far disk is measured on the BUILT far section, which sits within
 		// the band's contour displacement of the section the taper denotes:
 		// that displacement moves the disk's area by at most the tube and
@@ -108,7 +98,7 @@ func measureBody(ctx context.Context, body *topo.Body, dp Payload, cbp capblend.
 		Bound:     units.SquareMillimeters(total.Bound),
 	}
 
-	bounds, err := capblend.Bounds(ctx, cbp, work)
+	bounds, err := capblend.DraftBounds(ctx, cbp, work, farLoops, dp.BandDelta)
 	if err != nil {
 		return err
 	}

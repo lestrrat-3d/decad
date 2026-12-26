@@ -226,7 +226,7 @@ configuration option.
 | `decad.Report` | struct | Request, body reports, interferences, clearances, diagnostics, skipped pairs and status. | `Document.Verify` |
 | `decad.VerifyRequest` | struct | The effective settings of one verification call. | `Report.Request` |
 | `decad.BodyReport` | struct | One body's status, validity, topology counts and survey results. | `Report.ForBody` |
-| `decad.Recheck` | struct | One threaded body the report read as cut: the cut, the row of the body's own surface, and the reasons. | `Report.Rechecked` |
+| `decad.Recheck` | struct | One body with two shapes for which the report read an answer from the cut: the cut, the row of the body's own shape, and the reasons. | `Report.Rechecked` |
 | `decad.Status` | enum | `decad.Sound`, `decad.Suspect`, `decad.Violating`, `decad.Interfering`, `decad.Unsound` or `decad.Unverified`. | `Report.Status` |
 | `decad.Diagnostic` | struct | A structured reason for a verdict. | `Report.Diagnostics` |
 | `decad.DiagnosticCode` | enum | A diagnostic's stable reason code. | `Diagnostic.Code` |
@@ -459,7 +459,9 @@ an exact `Union`, `Cut` or `Intersect` result also lists the roles of the operan
 `decad.CapEnd(boss)` on the top of a boss joined to a plate. A flat face that several operands' faces merged into, such
 as the floor of two flush boxes, lists the roles of each one that provably shares area with it. A face of a faceted (mesh) result lists the roles of the operand face
 it was cut from; where two operands' faces are adjacent and exactly coplanar, the one merged face lists the roles of
-both. Selectors such as `decad.FaceCreatedBy` match on any of these roles.
+both. Moving such a result with `Transform` keeps these roles and adds the ones the body had itself, so
+`decad.CapEnd(u)` still finds the top of `u` after a move. `Copy` keeps only the inherited roles of an exact result.
+Selectors such as `decad.FaceCreatedBy` match on any of these roles.
 
 ## Surfaces and curves
 

@@ -403,6 +403,7 @@
 2	0.20	TestPatternUnionFoldsPolygonalPinsIntoAMeshPlate
 2	0.02	TestPatternedCircularGroup
 3	39.00	TestFacetedRetainedBlendSphereCornerSeamClear
+4	0.50	TestCopyAndMovedExtrudeNames
 3	22.40	TestPatternedPairwiseRingOverlap
 2	0.01	TestPlacementCommandsRunOnceAndConsume
 2	0.01	TestPlanarUnionAreaBoundIsTiny
@@ -1006,6 +1007,7 @@
 4	0.50	TestVerifyLinkageLoopSliderCrank
 4	2.50	TestVerifyMotionBetweenClearPath
 4	0.01	TestVerifyMotionPoseDeviationIsCharged
+4	1.00	TestVerifyOptionsKeepExactReadings
 4	0.01	TestVerifyReadsTheCoplanarPairAsInterferingWithAGapTolerance
 4	0.10	TestVerifySkippedPairReportsNothingForThePair
 4	0.01	TestVerifySoundPlate
@@ -1262,6 +1264,7 @@
 5	8.90	TestVerifyLinkagePinnedElbow
 5	0.30	TestVerifyLinkageTiltedPendulum
 5	0.01	TestVerifyMotionProjectionAlongAWall
+4	0.50	TestVerifyProvesAThinFloorUnderADimple
 5	0.01	TestVerifyReportForBody
 5	0.40	TestVerifyReportsHeldCrossingOfCoil
 5	0.60	TestVerifyReportsUnionOfTangentCylinder
@@ -1524,7 +1527,6 @@
 6	0.01	TestWallSectorTooTightForItsFlats
 6	0.02	TestWeldedBoxCoversABoundedOperand
 6	1.00	TestCutKeepsTheNamesOfBevels
-7	21.00	TestHoleThreadInAThinRodIsTheBooleansRefusal
 7	18.00	TestFacetedRetainedBlendSphereChainLoop
 6	1.00	TestLyingPairsKeepOnePart
 6	0.50	TestLyingPairsLeaveUnprovenPairs
@@ -1636,6 +1638,7 @@
 7	0.01	TestMeshSurfaceDegenerateTriangle
 7	0.01	TestMirrorJoinOneWallMakesATee
 7	0.01	TestModifyCommandsRunOnceAndConsume
+7	0.60	TestMovedResultKeepsItsNames
 7	0.01	TestNonFiniteFreeformRangeIsNotFinite
 7	0.01	TestOffsetPrismNarrowNeckAdmitted
 7	0.01	TestOrthogonalUndercutSurveyProvesAPullFree
@@ -2544,6 +2547,7 @@
 10	0.10	TestWallSolidBallReadsDiameter
 10	0.01	TestWallWedgePrismNoWall
 10	3.00	TestMirroredCopyKeepsEveryRecordsReadings
+11	21.00	TestHoleThreadInAThinRodIsTheBooleansRefusal
 11	6.40	TestEmptyIntersectIsProven
 11	6.00	TestEmptyCutIsProven
 11	0.02	TestArcFragmentSplitHemispheresAreTight
@@ -3233,6 +3237,7 @@
 13	0.01	TestSweepStraightTessellatesAsItsPrism
 13	3.80	TestSweepTwistRoundedLargeProfileKeepsCoarseCertifiedBuild
 13	0.01	TestTaperLSection
+1	0.40	TestTessellateCapBlendHoleMouthStatesItsChord
 13	0.10	TestTessellateChordingBoundNeverExceedsTolerance
 13	0.30	TestTessellateFacetedToleranceBoundary
 13	0.01	TestTessellateNonConvexOutline
