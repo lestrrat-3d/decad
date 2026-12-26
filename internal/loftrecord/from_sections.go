@@ -94,7 +94,7 @@ func fromProfiles(ctx context.Context, env topo.Env, s0 *sketch.Sketch, p0 *sket
 	if turn && !cfg.SurfaceResult && len(cfg.Splits[0]) == 0 && len(cfg.Splits[1]) == 0 &&
 		!slices.ContainsFunc(cfg.Alignment, func(k int) bool { return k != 0 }) && len(cfg.Alignment) <= 1 {
 		body, ok, err := turnedCircles(ctx, env, []momentinput.Profile{profile0, profile1},
-			[]sectionrecord.PlaneRecord{plane0, plane1}, frame0)
+			[]sectionrecord.PlaneRecord{plane0, plane1}, frame0, "side(0,0,0)")
 		if ok || err != nil {
 			return body, err
 		}

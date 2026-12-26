@@ -140,6 +140,7 @@
 1	3.00	TestLoftNearlyCoaxialCirclesStaysRuled
 1	0.01	TestLoftPlacedReflectionHerringbone
 1	0.01	TestLoftSectionsIndependentRectanglesVerifyVolumeAndBoundary
+1	1.00	TestLoftSectionsWholeCirclesRefuse
 1	0.01	TestLoftTessellatePinnedLineSegLoftIsExact
 1	0.03	TestMalformedNURBSRefusesBeforeScanningControls
 1	0.01	TestMassPropertiesRevolveRefusals
@@ -894,6 +895,7 @@
 4	0.01	TestLoftPlacedS12TinyBodyFarTranslation
 4	0.10	TestLoftSectionsCircularFitRefusesDifferentRecordDirections
 4	0.01	TestLoftSectionsManyRectanglesRefuseUnprovedInputs
+4	3.00	TestLoftSectionsWholeCirclesAreTurned
 4	0.01	TestLoftVerifySound
 4	19.70	TestLoopChamferNarrowFeatures
 4	1.00	TestLugOnAHalfTurnKeepsItsWall

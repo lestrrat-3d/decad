@@ -147,42 +147,108 @@ func coaxialCircles(profiles []momentinput.Profile, planes []sectionrecord.Plane
 	return origin, radii, levels, true
 }
 
-// turnedCircles builds the loft of two whole coaxial circles as the full turn
-// of its half section (agent-docs/loft-design.md §21). ok is false
-// for any other pair, and where the turned body does not build or states no
-// finite volume, so the caller's own route answers those.
-func turnedCircles(ctx context.Context, env topo.Env, profiles []momentinput.Profile, planes []sectionrecord.PlaneRecord,
-	frame r3.Frame) (*topo.Body, bool, error) {
-	origin, radii, levels, ok := coaxialCircles(profiles, planes, frame)
-	if !ok || len(radii) != 2 || levels[1] == 0 {
+// TurnedSections builds the smooth loft through three whole coaxial circles as
+// the full turn of its half section (agent-docs/loft-sections-design.md §15).
+// ok is false for any other sections, and where the half section is not exact.
+func TurnedSections(ctx context.Context, env topo.Env, profiles []momentinput.Profile, planes []sectionrecord.PlaneRecord) (
+	*topo.Body, bool, error) {
+	if len(profiles) != 3 || len(planes) != 3 {
 		return nil, false, nil
 	}
-	axis, height := frame.N(), levels[1]
-	if height < 0 {
-		axis, height = axis.Scale(-1), -height
+	frame, err := r3.NewFrame(planes[0].Origin, planes[0].U, planes[0].V)
+	if err != nil {
+		return nil, false, nil //nolint:nilerr // the caller's own route refuses the plane
 	}
+	return turnedCircles(ctx, env, profiles, planes, frame, "side(0,0)")
+}
+
+// wallThrough is the outer side of the half section through circles of these
+// radii at these levels, which rise from zero. Two circles, and three on one
+// line, take that line. Any other three at equal steps take the one parabola in
+// height through them, whose middle control value must be held exactly and not
+// be negative. It then stays off the axis, because both ends are positive.
+func wallThrough(radii, levels []float64) (sectionrecord.CurveSegment, bool) {
+	last := len(radii) - 1
+	from, to := sectionrecord.Point2{U: radii[0]}, sectionrecord.Point2{U: radii[last], V: levels[last]}
+	line := sectionrecord.LineSeg{Start: from, End: to, TEnd: 1}
+	if last == 1 {
+		return line, true
+	}
+	r0, r1, r2 := proof.FloatRat(radii[0]), proof.FloatRat(radii[1]), proof.FloatRat(radii[2])
+	h1, h2 := proof.FloatRat(levels[1]), proof.FloatRat(levels[2])
+	if last != 2 || r0 == nil || r1 == nil || r2 == nil || h1 == nil || h2 == nil {
+		return nil, false
+	}
+	rise, run := new(big.Rat).Sub(r1, r0), new(big.Rat).Sub(r2, r0)
+	if rise.Mul(rise, h2).Cmp(run.Mul(run, h1)) == 0 {
+		return line, true
+	}
+	if new(big.Rat).Add(h1, h1).Cmp(h2) != 0 {
+		return nil, false
+	}
+	half := new(big.Rat).Add(r0, r2)
+	half.Mul(half, big.NewRat(1, 2))
+	middle, held := new(big.Rat).Sub(new(big.Rat).Add(r1, r1), half).Float64()
+	if !held || middle < 0 {
+		return nil, false
+	}
+	return sectionrecord.NURBSSeg{
+		Degree: 2, Control: []sectionrecord.Point2{from, {U: middle, V: levels[1]}, to},
+		Knots: []float64{0, 0, 0, 1, 1, 1}, Weights: []float64{1, 1, 1}, TEnd: 1,
+	}, true
+}
+
+// turnedCircles builds the loft of whole coaxial circles as the full turn
+// of its half section (agent-docs/loft-design.md §21), its wall named by side.
+// ok is false for any other sections, and where the turned body does
+// not build or states no finite volume, so the caller's own route answers those.
+func turnedCircles(ctx context.Context, env topo.Env, profiles []momentinput.Profile, planes []sectionrecord.PlaneRecord,
+	frame r3.Frame, side string) (*topo.Body, bool, error) {
+	origin, radii, levels, ok := coaxialCircles(profiles, planes, frame)
+	if !ok || len(radii) < 2 {
+		return nil, false, nil
+	}
+	axis := frame.N()
+	if levels[1] < 0 {
+		axis = axis.Scale(-1)
+		for i := range levels {
+			levels[i] = -levels[i]
+		}
+		levels[0] = 0
+	}
+	for i := range levels[1:] {
+		if levels[i] >= levels[i+1] {
+			return nil, false, nil
+		}
+	}
+	wall, ok := wallThrough(radii, levels)
+	if !ok {
+		return nil, false, nil
+	}
+	top := len(radii) - 1
 	half, err := r3.NewFrame(origin, frame.U(), axis)
 	if err != nil {
 		return nil, false, nil //nolint:nilerr // the caller's own route answers
 	}
-	corners := []sectionrecord.Point2{{}, {U: radii[0]}, {U: radii[1], V: height}, {V: height}}
-	segments := make([]sectionrecord.CurveSegment, len(corners))
-	for i := range corners {
-		segments[i] = sectionrecord.LineSeg{Start: corners[i], End: corners[(i+1)%len(corners)], TEnd: 1}
-	}
-	profile := momentinput.Profile{Outer: sectionrecord.LoopRecord{Segments: segments}}
+	low, high := sectionrecord.Point2{}, sectionrecord.Point2{V: levels[top]}
+	profile := momentinput.Profile{Outer: sectionrecord.LoopRecord{Segments: []sectionrecord.CurveSegment{
+		sectionrecord.LineSeg{Start: low, End: sectionrecord.Point2{U: radii[0]}, TEnd: 1},
+		wall,
+		sectionrecord.LineSeg{Start: sectionrecord.Point2{U: radii[top], V: levels[top]}, End: high, TEnd: 1},
+		sectionrecord.LineSeg{Start: high, End: low, TEnd: 1},
+	}}}
 	work := freeform.NewFreeformWork()
 	// The axis runs against the frame's second direction, which puts the
 	// region on the side ResolveAxisSide keeps without turning the axis.
-	ax, side, err := revolveplan.ResolveAxisSide(ctx, profile, revolveaxis.Line2{DV: -1}, work)
-	if err != nil || side < 0 {
+	ax, keep, err := revolveplan.ResolveAxisSide(ctx, profile, revolveaxis.Line2{DV: -1}, work)
+	if err != nil || keep < 0 {
 		return nil, false, ctx.Err()
 	}
 	name := func(role string) []provenance.Ref { return []provenance.Ref{{Producer: env.Ref, Role: role}} }
 	body, err := revolveplan.Build(ctx, env, revolveplan.Payload{
 		Profile: profile, Frame: half, Ax: ax, Phi1: 2 * math.Pi, Full: true,
 		Den: revolveangle.FullTurn(), Xform: r3.Identity(), RadialProof: ax.RadialProof,
-		SourceSideOrigins: [][][]provenance.Ref{{name(provenance.RoleCapStart), name("side(0,0,0)"), name(provenance.RoleCapEnd)}},
+		SourceSideOrigins: [][][]provenance.Ref{{name(provenance.RoleCapStart), name(side), name(provenance.RoleCapEnd)}},
 	}, work)
 	if err != nil || body == nil || proofbound.IsNonFinite(body.Volume.Value.Base()) || proofbound.IsNonFinite(body.Volume.Bound.Base()) {
 		return nil, false, ctx.Err()

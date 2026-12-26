@@ -1132,3 +1132,28 @@ line owns its real `side(firstFit,k)` role, where `firstFit` and `k` identify
 its first fitted section and recorded edge. The target faces publish their exact
 vertical plane; its world X coordinate must be exactly representable as a
 float64. No source-circle edge is invented.
+
+## 15. Three whole circles on one axis
+
+Three sections that are each one whole circle on a common axis build as the
+full turn of one half section (`loftrecord.TurnedSections`). The conditions on
+the records are those of `agent-docs/loft-design.md` §21, read for all three:
+the same `U` and `V`, the same walk, centres at exactly held heights along the
+plane normal, and exactly orthonormal axes, which only planes along the world
+axes have. The levels must rise or fall in order.
+
+- Three radii on one line in height give that line at any heights: a cone, or a
+  cylinder where they are equal.
+- Any other three need equal steps, `2 h_1 = h_2` exactly. The radius is then
+  §2's quadratic through the three radii, with the middle Bernstein value
+  `B = 2 r_1 - (r_0 + r_2)/2`. The wall's half section is the quadratic spline
+  with the control radii `r_0, B, r_2` at the heights `0, h_1, h_2`, which has
+  no error. `B` must be held exactly in a float and must not be negative.
+
+The middle circle leaves no edge, since the wall is one smooth surface through
+it. Two cones with a crease there are two `Loft` calls and a `Union`. The wall
+has the role `side(0,0)`, and the caps have `capStart` and `capEnd`.
+
+Three such circles outside these conditions go on to the other routes, which
+refuse them. A `B` that needs rounding would need a charge on a spline wall
+that the turned body does not have.

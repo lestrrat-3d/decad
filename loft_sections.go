@@ -9,6 +9,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -46,7 +47,9 @@ type CircularLoftCorrespondence struct {
 
 // LoftSections builds one solid through three or more Sketch profiles.
 // The three-section quadratic route admits positive homothetic whole-line loops
-// star-shaped about their common origin. A varying four-arc circular section
+// star-shaped about their common origin. Three whole circles on one axis build
+// as one turned body, whose radius is the parabola in height through the three.
+// A varying four-arc circular section
 // can build as a ruled cone; exactly matching curved records build as a
 // straight prism. Two varying fitted flanks with unchanged circular arcs
 // use the source interpolants' quadratic height wall. Four rounded rectangles
@@ -290,8 +293,18 @@ func (d *Document) buildThreeSections(ctx context.Context, sections []LoftSectio
 		}
 		records[i], planes[i] = profile, plane
 	}
+	node, ok, err := loftrecord.TurnedSections(ctx, envOf(documentNode(d), d.producerAt(ctx)), records[:], planes[:])
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		turned := bodyHandle(node)
+		if err := d.commitOperationIn(ctx, nil, OperationLoftSections, nil, turned); err != nil {
+			return nil, err
+		}
+		return turned, nil
+	}
 	var built smoothloft.Build
-	var err error
 	if smoothloft.HasCurvedSection(records[0]) {
 		built, err = smoothloft.BuildThreeCircles(ctx, records, planes)
 		if errors.Is(err, ErrUnsupported) {
