@@ -160,6 +160,8 @@ source's. The figures follow from it:
   every vertex by `shift` can sweep.
 - The first mesh proves the area and the separation of its facets at a displacement
   with room for a move of 1024 mm, and at its own displacement where that is refused.
+  Where the work ceiling refuses at room, the walk that counts the pairs also counts them at
+  the mesh's own displacement, and a mesh refused at both is not counted again.
   The moved mesh reads those answers while `shift` and its own displacement fit in the
   room. Otherwise its own vertices are checked.
 

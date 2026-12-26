@@ -71,15 +71,21 @@ func checkFacets(ctx context.Context, p *revolvePlan, verts []r3.Vec, tris [][3]
 	// stays here, because that refusal is what chords an operand coarser.
 	verts, tris = slices.Clone(verts), slices.Clone(tris)
 	pairs := p.work.pairs
+	bothRefused := false
 	prepare := func() (revolvemesh.RevolveFacetAudit, error) {
 		facets, err := revolvemesh.PrepareRevolveFacetAudit(proofbound.NewWorkBudget(ctx), verts, tris, delta)
 		if err == nil {
-			err = pairs.Check(ctx, facets)
+			if delta > coord {
+				bothRefused, err = pairs.CheckRoom(ctx, facets, coord)
+			} else {
+				err = pairs.Check(ctx, facets)
+			}
 		}
 		return facets, err
 	}
 	facets, err := prepare()
-	if err != nil && delta > coord && ctx.Err() == nil {
+	// Where the work ceiling refuses at room and, by the same count, at coord, coord is not asked again.
+	if err != nil && delta > coord && !bothRefused && ctx.Err() == nil {
 		delta, pairs = coord, p.work.pairs
 		facets, err = prepare()
 	}
