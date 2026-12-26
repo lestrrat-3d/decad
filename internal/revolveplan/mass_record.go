@@ -13,6 +13,7 @@ func (rp Payload) MassRecord() massmoment.RevolveRecord {
 		AUBound: rp.Ax.AUBound, AVBound: rp.Ax.AVBound,
 		DUBound: rp.Ax.DUBound, DVBound: rp.Ax.DVBound,
 		SectionDelta: rp.SectionDelta, RadialAdmitAllow: rp.Ax.RadialAdmitAllow,
-		Snap: rp.Ax.Snap, SnapTol: rp.Ax.SnapTol,
+		AxialExtentUpper: rp.Ax.AxialExtentUpper,
+		Snap:             rp.Ax.Snap, SnapTol: rp.Ax.SnapTol,
 	}
 }

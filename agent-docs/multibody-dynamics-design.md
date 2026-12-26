@@ -1129,8 +1129,8 @@ that moment `S′`, so no defect widening enters. Positivity is proved by the le
 the published tensor. A section displacement widens every moment (`widenRevolveSection`): the recorded and the denoted
 section differ by an area of at most `revolveaxis.ChargeOf`'s `Band`, all of it within `reach` of the axis anchor along
 both axis coordinates, so a moment of degree `n` changes by at most `Δφ·Band·reach^(n+1)`. An axis snap
-(`revolveaxis.SnapAllow`) adds `Δφ·First·reach^n`, since `First` bounds `∫ρ dA` over what it moves. The path refuses an
-inexact axis, a nonzero admitted-band allowance, an undenoted sweep end and a displaced free-form section, none of
+(`revolveaxis.SnapAllow`) adds `Δφ·First·reach^n`, since `First` bounds `∫ρ dA` over what it moves. A
+section that may reach `a` across the axis over an axial extent `h` adds `Δφ·a²·h·reach^n`. The path refuses an inexact axis, an undenoted sweep end and a displaced free-form section, none of
 which it charges.
 
 ### 8.7 Sweep
@@ -4700,9 +4700,8 @@ moments in the exact axis frame and multiplies them by the sweep's own
 denoted angular factors. It forms `S` from one common `V`, `P`, `Q` enclosure
 and proves the interval tensor positive definite by its leading principal
 minors. It refuses a payload whose readings carry a term it does not charge:
-an axis with a nonzero anchor or direction bound, a nonzero
-admitted-band allowance, a sweep end without a denotation, or a section
-displacement. The local tensor reaches world axes through the exact rational
+an axis with a nonzero anchor or direction bound, a sweep end without a
+denotation, or a displaced free-form section. The local tensor reaches world axes through the exact rational
 product of the placement basis and the local axis, radial, and sweep
 directions, widened by its orthonormality defect as the rotated prism is.
 
