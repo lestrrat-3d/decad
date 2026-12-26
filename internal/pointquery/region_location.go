@@ -27,7 +27,12 @@ const (
 	regionBoundary
 )
 
-type planePoint struct{ u, v *big.Rat }
+// planePoint is an exact point of the plane. near is set on the points of a kept
+// reading (roundedPoint).
+type planePoint struct {
+	u, v *big.Rat
+	near *nearPoint
+}
 
 func planePointOf(p freeform.RatPoint) planePoint { return planePoint{u: p.U, v: p.V} }
 
@@ -48,8 +53,9 @@ func (p planePoint) dot(q planePoint) *big.Rat {
 }
 
 // regionQuery is a query point the region tests read only through exact
-// signs: a rational planePoint, or a surdPoint whose coordinates carry one
-// square root (agent-docs/point-containment-design.md §10.3).
+// signs: a rational planePoint, a surdPoint whose coordinates carry one
+// square root (agent-docs/point-containment-design.md §10.3), or a roundedPoint,
+// whose signs count only while it is certain (§7.5).
 type regionQuery interface {
 	// sideOf is the sign of (b − a) × (q − a): positive with q left of the
 	// directed line a → b, zero on it.
@@ -57,21 +63,21 @@ type regionQuery interface {
 	// spanOf is the sign of (q − a)·(q − b): not positive exactly when q,
 	// known to lie on the line through a and b, lies on the closed segment.
 	spanOf(a, b planePoint) int
-	// heightOf is the sign of q.v − v.
-	heightOf(v *big.Rat) int
-	// radialOf is the sign of |q − c|² − r2.
-	radialOf(c planePoint, r2 *big.Rat) int
+	// heightOf is the sign of q.v − a.v.
+	heightOf(a planePoint) int
+	// radialOf is the sign of q's squared distance from d's center less d's squared radius.
+	radialOf(d disk) int
 }
 
 func (p planePoint) sideOf(a, b planePoint) int { return side(a, b, p) }
 
 func (p planePoint) spanOf(a, b planePoint) int { return p.sub(a).dot(p.sub(b)).Sign() }
 
-func (p planePoint) heightOf(v *big.Rat) int { return p.v.Cmp(v) }
+func (p planePoint) heightOf(a planePoint) int { return p.v.Cmp(a.v) }
 
-func (p planePoint) radialOf(c planePoint, r2 *big.Rat) int {
-	offset := p.sub(c)
-	return offset.dot(offset).Cmp(r2)
+func (p planePoint) radialOf(d disk) int {
+	offset := p.sub(d.center)
+	return offset.dot(offset).Cmp(d.radiusSquared)
 }
 
 // side is the exact cross product (b − a) × (q − a): positive with q left of
@@ -81,9 +87,10 @@ func side(a, b, q planePoint) int {
 	return new(big.Rat).Sub(new(big.Rat).Mul(d.u, e.v), new(big.Rat).Mul(e.u, d.v)).Sign()
 }
 
-// onSegment reports whether q lies on the closed segment a → b.
+// onSegment reports whether q lies on the closed segment a → b. The span comes
+// first: a rounded point beyond the ends needs no certain side.
 func onSegment(a, b planePoint, q regionQuery) bool {
-	return q.sideOf(a, b) == 0 && q.spanOf(a, b) <= 0
+	return q.spanOf(a, b) <= 0 && q.sideOf(a, b) == 0
 }
 
 // ringEdge is one straight edge of a loop's ring. chord marks the chord that
@@ -98,9 +105,9 @@ type ringEdge struct {
 // natural ends. sign is +1 when the loop walks it from start to end and −1
 // when it walks it back.
 type ringArc struct {
-	center, start, end planePoint
-	radiusSquared      *big.Rat
-	sign               int
+	disk
+	start, end planePoint
+	sign       int
 }
 
 // profileRing is a recorded profile read into exact rings: the outer loop's
@@ -147,19 +154,28 @@ func (pr profileRing) closed(budget *proofbound.WorkBudget) (bool, error) {
 	return true, nil
 }
 
-// locateInProfile classifies q against the region the outer loop bounds less
+// regionReading is one recorded profile, read or found unreadable.
+type regionReading struct {
+	rings profileRing
+	ok    bool
+}
+
+func readRegion(budget *proofbound.WorkBudget, profile momentinput.Profile) (regionReading, error) {
+	rings, ok, err := readProfile(budget, profile)
+	return regionReading{rings: rings, ok: ok}, err
+}
+
+func (r regionReading) locate(budget *proofbound.WorkBudget, q regionQuery) (regionClass, error) {
+	if !r.ok {
+		return regionUndecided, nil
+	}
+	return r.rings.locate(budget, q)
+}
+
+// locate classifies q against the region the outer loop bounds less
 // every hole's. A point inside two holes, inside a hole but not the outer
 // loop, or on more than one loop is undecided: a sketch-arranged record has
 // none of these, and the route does not decide what such a record denotes.
-func locateInProfile(budget *proofbound.WorkBudget, profile momentinput.Profile, q regionQuery) (regionClass, error) {
-	rings, ok, err := readProfile(budget, profile)
-	if err != nil || !ok {
-		return regionUndecided, err
-	}
-	return rings.locate(budget, q)
-}
-
-// locate is locateInProfile over rings already read.
 func (pr profileRing) locate(budget *proofbound.WorkBudget, q regionQuery) (regionClass, error) {
 	outer, err := pr.outer.locate(budget, q)
 	if err != nil || outer == regionUndecided {
@@ -203,10 +219,11 @@ func (pr profileRing) locate(budget *proofbound.WorkBudget, q regionQuery) (regi
 
 // loopRing is one recorded loop read exactly: a single whole circle, or a
 // ring of straight edges in walk order with the whole exact-radius arcs whose
-// chords stand in it. closed reports that every junction closes at two equal
+// chords stand in it. A circle without a radius is one the route leaves
+// undecided. closed reports that every junction closes at two equal
 // ends, so the ring's vertices are the record's own segment ends.
 type loopRing struct {
-	circle *sectionrecord.CircleSeg
+	circle *disk
 	edges  []ringEdge
 	arcs   []ringArc
 	closed bool
@@ -234,7 +251,7 @@ func readRing(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord) (loo
 		if !ok {
 			return loopRing{}, false, nil
 		}
-		return loopRing{circle: &circle, closed: true}, true, nil
+		return loopRing{circle: circleDisk(circle), closed: true}, true, nil
 	}
 	starts := make([]planePoint, len(segments))
 	ends := make([]planePoint, len(segments))
@@ -251,7 +268,7 @@ func readRing(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord) (loo
 			if start == nil || end == nil {
 				return loopRing{}, false, nil
 			}
-			starts[i], ends[i] = planePointOf(*start), planePointOf(*end)
+			starts[i], ends[i] = planePointOf(*start).kept(), planePointOf(*end).kept()
 		case sectionrecord.ArcSeg:
 			arc, ok := exactArc(s)
 			if !ok {
@@ -281,7 +298,7 @@ func readRing(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord) (loo
 		p := freeform.RatPoint{U: ends[i].u, V: ends[i].v}
 		next := freeform.RatPoint{U: starts[j].u, V: starts[j].v}
 		if corner, ok := momentinput.JunctionCorner(segments[i], segments[j], &p, &next); ok {
-			c := planePointOf(corner)
+			c := planePointOf(corner).kept()
 			ring.edges = append(ring.edges, ringEdge{from: ends[i], to: c}, ringEdge{from: c, to: starts[j]})
 			continue
 		}
@@ -296,7 +313,7 @@ func readRing(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord) (loo
 // is the loop's winding number.
 func (r loopRing) locate(budget *proofbound.WorkBudget, q regionQuery) (regionClass, error) {
 	if r.circle != nil {
-		return locateInCircle(*r.circle, q), nil
+		return r.circle.locate(q), nil
 	}
 	for _, arc := range r.arcs {
 		if err := budget.Step(); err != nil {
@@ -354,13 +371,13 @@ func normalizedSegment(segment sectionrecord.CurveSegment) (sectionrecord.CurveS
 // horizontal with the point on its left, −1 for a downward crossing with the
 // point on its right.
 func crossingOf(edge ringEdge, q regionQuery) int {
-	if q.heightOf(edge.from.v) >= 0 {
-		if q.heightOf(edge.to.v) < 0 && q.sideOf(edge.from, edge.to) > 0 {
+	if q.heightOf(edge.from) >= 0 {
+		if q.heightOf(edge.to) < 0 && q.sideOf(edge.from, edge.to) > 0 {
 			return 1
 		}
 		return 0
 	}
-	if q.heightOf(edge.to.v) >= 0 && q.sideOf(edge.from, edge.to) < 0 {
+	if q.heightOf(edge.to) >= 0 && q.sideOf(edge.from, edge.to) < 0 {
 		return -1
 	}
 	return 0
@@ -372,19 +389,26 @@ func isWholeRange(t0, t1 float64) bool {
 	return (t0 == 0 && t1 == 1) || (t0 == 1 && t1 == 0)
 }
 
-// locateInCircle classifies q against a whole circle's closed disk. Its
+// circleDisk reads a whole circle's closed disk. Its
 // radius must be recorded in millimetres and positive; a cut circle's ends
-// carry trigonometry, so a fragment is undecided.
-func locateInCircle(circle sectionrecord.CircleSeg, q regionQuery) regionClass {
-	if !isWholeRange(circle.TStart, circle.TEnd) || circle.Radius.Unit() != units.Millimeter {
-		return regionUndecided
-	}
+// carry trigonometry, so a fragment has no radius here.
+func circleDisk(circle sectionrecord.CircleSeg) *disk {
 	center, ok := recordPoint(circle.Center)
 	radius := proof.FloatRat(circle.Radius.Mag())
-	if !ok || radius == nil || radius.Sign() <= 0 {
+	if !isWholeRange(circle.TStart, circle.TEnd) || circle.Radius.Unit() != units.Millimeter ||
+		!ok || radius == nil || radius.Sign() <= 0 {
+		return &disk{center: center}
+	}
+	d := newDisk(center, new(big.Rat).Mul(radius, radius))
+	return &d
+}
+
+// locate classifies q against the closed disk.
+func (d disk) locate(q regionQuery) regionClass {
+	if d.radiusSquared == nil {
 		return regionUndecided
 	}
-	switch q.radialOf(center, new(big.Rat).Mul(radius, radius)) {
+	switch q.radialOf(d) {
 	case -1:
 		return regionInside
 	case 0:
@@ -417,7 +441,7 @@ func exactArc(arc sectionrecord.ArcSeg) (ringArc, bool) {
 	if arc.TStart > arc.TEnd {
 		sign = -1
 	}
-	return ringArc{center: center, start: start, end: end, radiusSquared: radiusSquared, sign: sign}, true
+	return ringArc{disk: newDisk(center, radiusSquared), start: start.kept(), end: end.kept(), sign: sign}, true
 }
 
 // holds classifies q against the arc's closed circular segment, the disk
@@ -426,7 +450,10 @@ func exactArc(arc sectionrecord.ArcSeg) (ringArc, bool) {
 // and outside otherwise, including a point on the chord's open interior,
 // which the caller tests separately.
 func (a ringArc) holds(q regionQuery) regionClass {
-	radial := q.radialOf(a.center, a.radiusSquared)
+	radial := q.radialOf(a.disk)
+	if radial > 0 {
+		return regionOutside
+	}
 	chord := q.sideOf(a.start, a.end)
 	switch {
 	case radial == 0 && chord <= 0:

@@ -1,7 +1,6 @@
 package pointquery
 
 import (
-	"context"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/massmoment"
@@ -13,29 +12,48 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// LocateRevolve classifies the world point p against the solid a full
-// Revolve's record denotes, in exact rational arithmetic over its recorded
-// meridian, resolved axis, frame and placement
-// (agent-docs/point-containment-design.md §10). decided is false for a
-// record the route does not read exactly or a point it leaves open. p must
-// be finite.
-func LocateRevolve(ctx context.Context, p r3.Vec, rp revolveplan.Payload) (Location, bool, error) {
-	if err := ctx.Err(); err != nil {
-		return Undecided, false, err
-	}
+// revolveReading is a full Revolve's recorded
+// meridian, resolved axis, frame and placement read exactly
+// (agent-docs/point-containment-design.md §10).
+type revolveReading struct {
+	axis  revolveAxis
+	rings profileRing
+	into  partMap
+	// anchor, along and across enclose A, d/|d|² and e/|d|², e = (−d_v, d_u).
+	anchor, along, across nearPoint
+}
+
+// readRevolve reads rp, or returns unread for a
+// record the route does not read exactly.
+func readRevolve(budget *proofbound.WorkBudget, rp revolveplan.Payload) (reading, error) {
 	axis, ok := exactRevolveAxis(rp)
 	if !ok {
-		return Undecided, false, nil
+		return unread{}, nil
 	}
-	budget := proofbound.NewWorkBudget(ctx)
 	rings, ok, err := readMeridian(budget, rp, axis)
-	if err != nil || !ok {
-		return Undecided, false, err
+	if err != nil {
+		return nil, err
 	}
-	solved, ok := revolveLocal(p, rp, axis)
 	if !ok {
-		return Undecided, false, nil
+		return unread{}, nil
 	}
+	into, ok := revolveMap(rp, axis)
+	if !ok {
+		return unread{}, nil
+	}
+	du, dv := nearRat(new(big.Rat).Quo(axis.d.u, axis.d2)), nearRat(new(big.Rat).Quo(axis.d.v, axis.d2))
+	return &revolveReading{
+		axis: axis, rings: rings, into: into,
+		anchor: nearPoint{u: nearRat(axis.a.u), v: nearRat(axis.a.v)},
+		along:  nearPoint{u: du, v: dv}, across: nearPoint{u: dv.Neg(), v: du},
+	}, nil
+}
+
+func (r *revolveReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+	if at, decided, certain, err := r.rounded(budget, p); err != nil || certain {
+		return at, decided, err
+	}
+	solved, axis := r.into.exact(p), r.axis
 	z, x, y := solved[0], solved[1], solved[2]
 	radial := new(big.Rat).Add(new(big.Rat).Mul(x, x), new(big.Rat).Mul(y, y))
 	// The axis point at axial coordinate z, and the plane offset of unit
@@ -46,13 +64,13 @@ func LocateRevolve(ctx context.Context, p r3.Vec, rp revolveplan.Payload) (Locat
 		v: new(big.Rat).Add(axis.a.v, new(big.Rat).Mul(scale, axis.d.v)),
 	}
 	if radial.Sign() == 0 {
-		class, err := rings.locate(budget, base)
+		class, err := r.rings.locate(budget, base)
 		if err != nil {
 			return Undecided, false, err
 		}
 		result := regionLocation(class)
 		if result == OnBoundary {
-			only, err := axisPiecesOnly(budget, rings, base, axis)
+			only, err := axisPiecesOnly(budget, r.rings, base, axis)
 			if err != nil {
 				return Undecided, false, err
 			}
@@ -67,11 +85,31 @@ func LocateRevolve(ctx context.Context, p r3.Vec, rp revolveplan.Payload) (Locat
 		v0: base.v, v1: new(big.Rat).Quo(axis.d.u, axis.d2),
 		r: radial,
 	}
-	near, err := rings.locate(budget, plus)
+	return r.classify(budget, plus, plus.mirrored())
+}
+
+// rounded is locate in floats. certain is false for a point that needs the exact route, as every point on the axis does.
+func (r *revolveReading) rounded(budget *proofbound.WorkBudget, p r3.Vec) (at Location, decided, certain bool, err error) {
+	near := r.into.rounded(p)
+	z, radial := near[0], near[1].Sq().Add(near[2].Sq())
+	root, ok := radial.Sqrt()
+	if !ok || !(radial.Lo > 0) {
+		return Undecided, false, false, nil
+	}
+	u, v := r.anchor.u.Add(z.Mul(r.along.u)), r.anchor.v.Add(z.Mul(r.along.v))
+	du, dv := root.Mul(r.across.u), root.Mul(r.across.v)
+	plus, minus := &roundedPoint{u: u.Add(du), v: v.Add(dv)}, &roundedPoint{u: u.Sub(du), v: v.Sub(dv)}
+	at, decided, err = r.classify(budget, plus, minus)
+	return at, decided, !plus.uncertain && !minus.uncertain, err
+}
+
+// classify joins the answers at the two meridian points of a point off the axis.
+func (r *revolveReading) classify(budget *proofbound.WorkBudget, plus, minus regionQuery) (Location, bool, error) {
+	near, err := r.rings.locate(budget, plus)
 	if err != nil {
 		return Undecided, false, err
 	}
-	far, err := rings.locate(budget, plus.mirrored())
+	far, err := r.rings.locate(budget, minus)
 	if err != nil {
 		return Undecided, false, err
 	}
@@ -108,7 +146,7 @@ func exactRevolveAxis(rp revolveplan.Payload) (revolveAxis, bool) {
 	if au == nil || av == nil || du == nil || dv == nil || snap == nil || snap.Sign() < 0 {
 		return revolveAxis{}, false
 	}
-	// A zero direction makes W zero, so revolveLocal's map is singular and
+	// A zero direction makes W zero, so revolveMap's map is singular and
 	// no quotient by d2 is reached.
 	d := planePoint{u: du, v: dv}
 	return revolveAxis{a: planePoint{u: au, v: av}, d: d, d2: d.dot(d), snap: snap}, true
@@ -146,11 +184,10 @@ func readMeridian(budget *proofbound.WorkBudget, rp revolveplan.Payload, axis re
 		}
 		var points []planePoint
 		if ring.circle != nil {
-			center, ok := recordPoint(ring.circle.Center)
-			if !ok {
+			if ring.circle.radiusSquared == nil {
 				return profileRing{}, false, nil
 			}
-			points = append(points, center)
+			points = append(points, ring.circle.center)
 		}
 		for _, edge := range ring.edges {
 			if err := budget.Step(); err != nil {
@@ -177,21 +214,21 @@ func readMeridian(budget *proofbound.WorkBudget, rp revolveplan.Payload, axis re
 	return rings, true, nil
 }
 
-// revolveLocal solves the record's denoted map G(z, x, y) = T + B·(A3 +
+// revolveMap solves the record's denoted map G(z, x, y) = T + B·(A3 +
 // W·z + E0·x + E1·y) for (z, x, y) (§10.2): A3 = O + U·a_u + V·a_v,
 // W = U·d_u + V·d_v, E0 = V·d_u − U·d_v and E1 = W × E0 over the frame's
 // held origin and axes, and B and T the placement's held basis and
 // translation, every leaf read exactly. It reports false for a non-finite
 // leaf or a singular map.
-func revolveLocal(p r3.Vec, rp revolveplan.Payload, axis revolveAxis) (ratVec, bool) {
+func revolveMap(rp revolveplan.Payload, axis revolveAxis) (partMap, bool) {
 	b, err := massmoment.PlacementRotation(rp.Xform)
 	if err != nil {
-		return ratVec{}, false
+		return partMap{}, false
 	}
 	o, u, v := exactVec(rp.Frame.Origin()), exactVec(rp.Frame.U()), exactVec(rp.Frame.V())
-	translation, point := exactVec(rp.Xform.Translation()), exactVec(p)
-	if !finiteRatVec(o) || !finiteRatVec(u) || !finiteRatVec(v) || !finiteRatVec(translation) || !finiteRatVec(point) {
-		return ratVec{}, false
+	translation := exactVec(rp.Xform.Translation())
+	if !finiteRatVec(o) || !finiteRatVec(u) || !finiteRatVec(v) || !finiteRatVec(translation) {
+		return partMap{}, false
 	}
 	combine := func(su, sv *big.Rat) ratVec {
 		var out ratVec
@@ -228,11 +265,10 @@ func revolveLocal(p r3.Vec, rp revolveplan.Payload, axis revolveAxis) (ratVec, b
 		}
 	}
 	anchor := place(a3)
-	var rhs ratVec
 	for i := range 3 {
-		rhs[i] = new(big.Rat).Sub(point[i], new(big.Rat).Add(translation[i], anchor[i]))
+		anchor[i].Add(anchor[i], translation[i])
 	}
-	return cramerSolve(m, rhs)
+	return newPartMap(m, anchor)
 }
 
 // axisPiecesOnly reports whether every boundary piece of the meridian
@@ -244,7 +280,7 @@ func axisPiecesOnly(budget *proofbound.WorkBudget, rings profileRing, q planePoi
 		if err := budget.Step(); err != nil {
 			return false, err
 		}
-		if ring.circle != nil && locateInCircle(*ring.circle, q) == regionBoundary {
+		if ring.circle != nil && ring.circle.locate(q) == regionBoundary {
 			return false, nil
 		}
 		for _, arc := range ring.arcs {
