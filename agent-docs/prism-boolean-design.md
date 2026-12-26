@@ -2791,8 +2791,7 @@ material, given the sections it lies in (`expression.go`).
   that touch at a point miss. An edge with four faces fails the record's own
   count (§4.2).
 - **Cavities.** `breprecord.HasCavity` finds a shell whose lowest horizontal
-  face looks up. The BRep build gives every shell its own lump, so a closed
-  cavity misses.
+  face looks up, and a union with a closed cavity misses.
 - **Displaced sections.** A stacked record bounds its centroid by the body's
   size once a section is displaced. `Many` states such a union, and such a
   prism group, as a BRep. So is the one displaced section of a `Cut` or an
@@ -4363,8 +4362,20 @@ union, a class-B cut, a route-E rewrite, a shell side opening. A vertex where
 natural line ends and an arc's `t = 0` Start meet at one recorded coordinate
 stays `Exact`.
 
-`Lumps` and `Shells` are derived from face adjacency (`topobuild.SheetLumps`). A closed
-rectangular-boss shell uses its proven cavity clearance to group the source
+`Lumps` and `Shells` are derived from face adjacency (`Payload.solidLumps`): each
+connected set of faces is the outer shell of a lump, unless it encloses a cavity.
+
+**Cavities.** A body of more than one shell reads each shell's own volume sum
+(`brepgeom.ShellSense`), with §4.3's enclosures and displacement charges. A shell
+whose sum is proven negative has its material outside, so it is a void shell. The
+faces are the whole boundary of a bounded solid, so it lies in one of the lumps.
+A lump whose box, with both boxes' bounds, does not reach round the shell's box
+is not that lump. The shell belongs to the one lump left. Where more than one is
+left, or none, the build answers `ErrCavityOwner` and a class-B Boolean takes the
+mesh path. A shell whose sign is not proven stays an outer shell, and the winding
+check of `Verify` reads it.
+
+A closed rectangular-boss shell uses its proven cavity clearance to group the source
 outer faces as one shell and the disconnected cavity faces as one void shell
 (modify-general §3.1a). Roles are fresh under the boolean's producer identity:
 `face(k)` for planar faces, `wall(k)` for swept, both indexed by the result

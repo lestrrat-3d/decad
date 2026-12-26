@@ -31,7 +31,7 @@ import (
 // measureBody adapts the body's face records to brepgeom.IntegrateFaces
 // and publishes its readings, topology bounds and final validation.
 func measureBody(ctx context.Context, bp Payload, btopo *Topology, body *topo.Body, bands bandMass) error {
-	restored, err := bp.FilletRestored(btopo)
+	read, err := bp.faceMeasures(ctx, btopo)
 	if err != nil {
 		return err
 	}
@@ -42,27 +42,7 @@ func measureBody(ctx context.Context, bp Payload, btopo *Topology, body *topo.Bo
 		}
 		bands.add(net)
 	}
-	readings, err := brepgeom.IntegrateFaces(ctx, len(bp.Faces), func(fi int) (brepgeom.FaceMeasure, error) {
-		f, rf := bp.Faces[fi], restored[fi]
-		record := brepgeom.FaceMeasure{
-			Embed: btopo.Embeds[fi], Planar: f.Planar(), Outward: f.Outward,
-			Z0: f.Z0, Z1: f.Z1, RestoredZ0: rf.Z0, RestoredZ1: rf.Z1,
-			Z0Delta: f.Z0Delta, Z1Delta: f.Z1Delta, Delta: f.Delta,
-		}
-		if !record.Planar {
-			record.Wall, record.Walk = f.Wall, btopo.Walls[fi]
-			return record, nil
-		}
-		region, err := btopo.Region(ctx, bp, fi)
-		if err != nil {
-			return brepgeom.FaceMeasure{}, err
-		}
-		record.Region, record.RestoredRegion = region, region
-		if rf.Region != f.Region {
-			record.RestoredRegion, err = brepgeom.RestoredRegion(ctx, rf.Region, rf.Delta)
-		}
-		return record, err
-	}, brepgeom.FaceMass{Vol3: bands.vol3, Moments: bands.moments, Area: bands.area},
+	readings, err := brepgeom.IntegrateFaces(ctx, len(bp.Faces), read, brepgeom.FaceMass{Vol3: bands.vol3, Moments: bands.moments, Area: bands.area},
 		btopo.CoordUpper, bp.SectionDelta(), bp.AxialDelta())
 	if err != nil {
 		return err
@@ -83,6 +63,35 @@ func measureBody(ctx context.Context, bp Payload, btopo *Topology, body *topo.Bo
 	}
 	body.Bounds = box
 	return topobuild.ValidateAnalyticMeasurements(body)
+}
+
+// faceMeasures reads one face of the record at a time as brepgeom sums it.
+func (bp Payload) faceMeasures(ctx context.Context, btopo *Topology) (func(fi int) (brepgeom.FaceMeasure, error), error) {
+	restored, err := bp.FilletRestored(btopo)
+	if err != nil {
+		return nil, err
+	}
+	return func(fi int) (brepgeom.FaceMeasure, error) {
+		f, rf := bp.Faces[fi], restored[fi]
+		record := brepgeom.FaceMeasure{
+			Embed: btopo.Embeds[fi], Planar: f.Planar(), Outward: f.Outward,
+			Z0: f.Z0, Z1: f.Z1, RestoredZ0: rf.Z0, RestoredZ1: rf.Z1,
+			Z0Delta: f.Z0Delta, Z1Delta: f.Z1Delta, Delta: f.Delta,
+		}
+		if !record.Planar {
+			record.Wall, record.Walk = f.Wall, btopo.Walls[fi]
+			return record, nil
+		}
+		region, err := btopo.Region(ctx, bp, fi)
+		if err != nil {
+			return brepgeom.FaceMeasure{}, err
+		}
+		record.Region, record.RestoredRegion = region, region
+		if rf.Region != f.Region {
+			record.RestoredRegion, err = brepgeom.RestoredRegion(ctx, rf.Region, rf.Delta)
+		}
+		return record, err
+	}, nil
 }
 
 // Bounds is the union of every face's own box (§4.3): each face's

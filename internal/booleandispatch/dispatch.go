@@ -367,7 +367,7 @@ func insideRoundWalls(ctx context.Context, op meshbool.OperationKind, env topo.E
 }
 
 // classBRoute builds classB's record. A record that does not build is a miss when the mesh path took its pair before
-// class B did (classbgeom.OfPayloadsOrMesh).
+// class B did (classbgeom.OfPayloadsOrMesh), and when the build cannot place its cavity in a lump.
 func classBRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b topo.Payload,
 	hooks Hooks) (*topo.Body, bool, error) {
 	payload, orMesh, ok, err := classB(ctx, op, a, b, hooks)
@@ -384,7 +384,7 @@ func classBRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env, a
 		return nil, false, nil
 	}
 	body, err := prismboolean.AnalyticBody(ctx, env, payload)
-	if orMesh && errors.Is(err, decaderr.ErrUnsupported) {
+	if orMesh && errors.Is(err, decaderr.ErrUnsupported) || errors.Is(err, breprecord.ErrCavityOwner) {
 		return nil, false, nil
 	}
 	if err == nil && hooks.Partial != nil && (orMesh || hasBands(payload)) {

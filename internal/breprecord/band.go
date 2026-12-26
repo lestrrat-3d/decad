@@ -868,6 +868,9 @@ type bandsBuilt struct {
 	// geom is each band's patch roles beside their geometry, in band order.
 	geom [][]capblend.Patch
 	mass bandMass
+	// strips is each band's own volume sum, in band order. It is zero for a fillet band, whose shell is read from the sharp
+	// faces the band was cut from (FilletRestored): a fillet does not turn a shell inside out.
+	strips []proofbound.RatInterval
 }
 
 // attachLoopBands attaches every band of the record to the body
@@ -914,6 +917,7 @@ func attachLoopBands(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref
 			out.patches = append(out.patches, patches...)
 			out.geom = append(out.geom, nil)
 			out.mass.add(mass)
+			out.strips = append(out.strips, zeroBandMass().vol3)
 			continue
 		}
 		if b.Selected != nil {
@@ -924,6 +928,7 @@ func attachLoopBands(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref
 			out.patches = append(out.patches, patches...)
 			out.geom = append(out.geom, nil)
 			out.mass.add(mass)
+			out.strips = append(out.strips, mass.vol3)
 			continue
 		}
 		cbp := b.view(f, bp.Xform)
@@ -951,6 +956,7 @@ func attachLoopBands(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref
 			return bandsBuilt{}, err
 		}
 		out.mass.add(mass)
+		out.strips = append(out.strips, mass.vol3)
 	}
 	return out, nil
 }

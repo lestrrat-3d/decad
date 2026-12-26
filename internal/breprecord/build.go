@@ -200,7 +200,10 @@ func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 			return nil, err
 		}
 	} else {
-		body.Lumps = topobuild.SheetLumps(alloc, allFaces)
+		body.Lumps, err = bp.solidLumps(ctx, alloc, btopo, allFaces, bands.strips)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if bp.BossShell != nil {
 		err = measureBossShell(ctx, bp, body)
