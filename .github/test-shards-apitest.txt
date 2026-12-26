@@ -967,6 +967,7 @@
 4	0.14	TestSmoothChainPull
 4	9.40	TestSolidFromMeshLargeRefinedBlock
 4	0.01	TestSolidFromMeshReadsAnImportedBlockAsASolid
+4	1.40	TestStackBrepScaledAtFarFromTheOrigin
 4	0.04	TestStackedUnionBracketChamfers
 4	0.10	TestStackedUnionUnequalBlocksRootFillet
 4	0.01	TestStitchAnnularSolidMatchesTheRevolveEngine

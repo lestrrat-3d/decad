@@ -2627,8 +2627,12 @@ in `topo.Body.UnionSources`), and a later Boolean arranges those.
   operand remembers its sources and all of them are undisplaced prisms without
   holes, on one plane and one placement. Every other set waits for
   `RebuildWide`, the last exact route: the routes between them keep a stack or
-  the exact direction of a wall, which a rebuild from held corners rounds. A
-  `Cut` that A9 builds keeps A9's record. Both build all prisms with
+  the exact direction of a wall, which a rebuild from held corners rounds.
+- **Pair with A9.** A `Cut` that both `RebuildWide` and A9 build takes A9's
+  record, and takes it before the mesh runs, tangent or not. The mesh stays
+  beside it as beside any other wide result. A `Cut` that `RebuildWide` misses
+  keeps A9's own order: early for a `TangentNotch`, else after a mesh refusal.
+- **Cost.** Both build all prisms with
   `stackedunion.Many`, under the same caps, so a pair costs what the whole set
   costs in one `Union`. A set of straight-walled prisms is left to the pair's
   own routes: the box grid route needs a faceted operand, and it joins boxes
