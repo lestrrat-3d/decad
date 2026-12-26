@@ -261,7 +261,7 @@
 5	0.01	TestFaceDepartureReader
 5	0.01	TestLoftCertifiedRewriteWorkLimitKeepsDefault
 5	3.10	TestLoftCylinderBoreCentroidDiameter
-5	0.01	TestLoftCylinderCommonPlacementRejectsOrdinaryQuarterTurn
+5	2.00	TestLoftCylinderCommonPlacementTakesQuarterTurns
 5	4.40	TestLoftMirrorCylinderPlaceTeethCancelled
 5	0.10	TestLoftVolumeComposeBudgetAndCancellation
 5	0.80	TestLoftVolumeComposeRealDisplacedNonjunction
