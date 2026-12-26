@@ -317,8 +317,8 @@
 2	14.00	TestLoftCapChamferRoundedTwistedGear
 2	0.05	TestMassPropertiesBallOnEitherAxis
 2	1.50	TestMassPropertiesConcurrentCallsAgree
-2	10.70	TestMassPropertiesKeepTheirAnswer
-2	1.70	TestMassPropertiesKeptAnswerStaysWithItsBody
+2	4.60	TestMassPropertiesKeepTheirAnswer
+2	0.60	TestMassPropertiesKeptAnswerStaysWithItsBody
 2	1.50	TestMassPropertiesOfTurnedPartsAreExact
 2	0.60	TestMassPropertiesWaitForVerifyEachTime
 2	0.50	TestTessellateCloseHolesStayCoarse
