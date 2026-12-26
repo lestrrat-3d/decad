@@ -31,5 +31,5 @@ func Bored(ctx context.Context, body *topo.Body, p revolveinset.Bored, chord flo
 		}
 		tools[i] = attach(h, pm)
 	}
-	return sew(ctx, body, p.Plate, turned, ends, base, tools, proofs)
+	return sew(ctx, body, turned, capCovers(p.Plate, ends), base, tools, proofs)
 }

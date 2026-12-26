@@ -91,7 +91,7 @@ func (p Bored) Parts(ctx context.Context, env topo.Env) (*topo.Body, [2]*topo.Fa
 		}
 		roles := topobuild.FacesByRole(holes[i].Body)
 		for c, role := range caps {
-			if holes[i].Discs[c] = roles[role]; roles[role] == nil || len(roles[role].Loops) != 1 {
+			if holes[i].Discs[c], holes[i].At[c] = roles[role], c; roles[role] == nil || len(roles[role].Loops) != 1 {
 				return nil, ends, nil, fmt.Errorf("%w: a straight hole opens each end once", decaderr.ErrUnsupported)
 			}
 		}
@@ -123,8 +123,8 @@ func BuildBored(ctx context.Context, env topo.Env, p Bored) (*topo.Body, error) 
 	for _, face := range topobuild.Faces(body) {
 		face.Origins = slices.DeleteFunc(slices.Clone(face.Origins), own)
 	}
-	covers := ends
-	sewn, err := openCaps(env, body, &covers, holes)
+	covers := slices.Clone(ends[:])
+	sewn, err := openCaps(env, body, covers, holes)
 	if err != nil {
 		return nil, err
 	}

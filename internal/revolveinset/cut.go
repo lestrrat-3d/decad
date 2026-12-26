@@ -20,9 +20,9 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
-// Cut removes tool from target, a straight prism or a prism with turned holes. The tool is a full Revolve along the sweep,
-// which becomes one more hole, or, where target has holes already, a straight prism that cuts the section. ok is false
-// where the result is not proven to be such a record; another route must then answer.
+// Cut removes tool from target, a straight prism or a prism with turned parts. The tool is a full Revolve along the sweep
+// or square to a flat side wall, which becomes one more hole, or, where target has turned parts already, a straight prism
+// that cuts the section. ok is false where the result is not proven to be such a record; another route must then answer.
 func Cut(ctx context.Context, env topo.Env, target, tool *topo.Body) (*topo.Body, bool, error) {
 	p, ok := recordOf(target)
 	if !ok {
@@ -41,8 +41,8 @@ func Cut(ctx context.Context, env topo.Env, target, tool *topo.Body) (*topo.Body
 	return p.built(ctx, env, ok, err)
 }
 
-// Union joins a and b, of which one is a target of Cut and the other a full Revolve along its sweep, which stands out of
-// one of its caps. The answers are Cut's.
+// Union joins a and b, of which one is a target of Cut and the other a full Revolve along its sweep or square to a flat
+// side wall, which stands out of one cap or of that wall. The answers are Cut's.
 func Union(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
 	for _, pair := range [2][2]*topo.Body{{a, b}, {b, a}} {
 		p, ok := recordOf(pair[0])
@@ -110,7 +110,7 @@ func (p Payload) cutStraight(ctx context.Context, tool *topo.Body, k prismrecord
 	if err != nil || !ok {
 		return Payload{}, false, err
 	}
-	in, ok := p.On(next)
+	in, ok := p.On(next, loop)
 	if !ok {
 		return Payload{}, false, nil
 	}

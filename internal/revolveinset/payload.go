@@ -1,4 +1,4 @@
-// Package revolveinset builds a straight prism with turned holes and bosses along its sweep
+// Package revolveinset builds a straight prism with turned holes and bosses along its sweep or square to a flat side wall
 // (agent-docs/coplanar-contact-design.md §29.6).
 package revolveinset
 
@@ -56,17 +56,47 @@ func (p Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform
 	for _, parts := range [][]revolveseat.Part{p.Voids, p.Bosses} {
 		for i := range parts {
 			parts[i].Turned.Xform, parts[i].Tool.Xform = composed, composed
+			if parts[i].Host != nil {
+				host := *parts[i].Host
+				host.Xform = composed
+				parts[i].Host = &host
+			}
 		}
 	}
 	return Build(ctx, env, p)
 }
 
-// Hole is one hole's own body with the discs it shares with the caps of the body it is taken from. Joined says that it is
-// a boss, added to that body.
+// Hole is one hole's own body with the discs it shares with flat faces of the body it is taken from. Discs[c] lies in the
+// face at At[c] of a list that the caller keeps, whose first two are that body's caps. Joined says that it is a boss, added to
+// that body.
 type Hole struct {
 	Body   *topo.Body
 	Discs  [2]*topo.Face
+	At     [2]int
 	Joined bool
+}
+
+// disc returns h's disc in the face at c, or nil.
+func (h Hole) disc(c int) *topo.Face {
+	for i, at := range h.At {
+		if at == c && h.Discs[i] != nil {
+			return h.Discs[i]
+		}
+	}
+	return nil
+}
+
+// Opened are the roles of the prism's faces that Hole.At counts: the caps and then each side wall that a part opens.
+func (p Payload) Opened() []string {
+	out := caps[:]
+	for _, v := range p.Parts() {
+		for c, seg := range v.Discs {
+			if role := v.Opens(c); seg >= 0 && !slices.Contains(out, role) {
+				out = append(slices.Clip(out), role)
+			}
+		}
+	}
+	return out
 }
 
 // Bodies returns the prism and the body of each of p.Parts, which other bodies share: a caller only reads the parts.
@@ -78,7 +108,7 @@ func (p Payload) Bodies(ctx context.Context, env topo.Env) (*topo.Body, []Hole, 
 	if len(prism.Lumps) != 1 || len(prism.Lumps[0].Shells) != 1 {
 		return nil, nil, fmt.Errorf("%w: a prism with turned holes needs one shell", decaderr.ErrUnsupported)
 	}
-	parts := p.Parts()
+	parts, opened := p.Parts(), p.Opened()
 	holes := make([]Hole, len(parts))
 	for i, v := range parts {
 		made, at := p.made[0], i
@@ -99,7 +129,7 @@ func (p Payload) Bodies(ctx context.Context, env topo.Env) (*topo.Body, []Hole, 
 			if disc == nil || len(disc.Loops) != 1 && len(disc.Loops) != 2 {
 				return nil, nil, fmt.Errorf("%w: a turned part opens a cap in one disc or one ring", decaderr.ErrUnsupported)
 			}
-			holes[i].Discs[c] = disc
+			holes[i].Discs[c], holes[i].At[c] = disc, slices.Index(opened, v.Opens(c))
 		}
 	}
 	return prism, holes, nil
@@ -126,8 +156,11 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 		names := p.Names[role]
 		face.Origins, face.Upstream = slices.Clone(names.Origins), slices.Clone(names.Upstream)
 	}
-	covers := [2]*topo.Face{faces[caps[0]], faces[caps[1]]}
-	sewn, err := openCaps(env, body, &covers, holes)
+	var covers []*topo.Face
+	for _, role := range p.Opened() {
+		covers = append(covers, faces[role])
+	}
+	sewn, err := openCaps(env, body, covers, holes)
 	if err != nil {
 		return nil, err
 	}
@@ -142,19 +175,19 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 // replaced, in body and in covers, by a new one with the discs' rims as holes. A hole may open the face in a ring instead of
 // a disc. What the ring leaves inside is one more face, which openCaps adds to the body with the names of the opened one.
 // It returns the edges of the rims.
-func openCaps(env topo.Env, body *topo.Body, covers *[2]*topo.Face, holes []Hole) (map[*topo.Edge]struct{}, error) {
+func openCaps(env topo.Env, body *topo.Body, covers []*topo.Face, holes []Hole) (map[*topo.Edge]struct{}, error) {
 	sewn := make(map[*topo.Edge]struct{})
 	shell := body.Lumps[0].Shells[0]
 	for c, old := range covers {
 		if old == nil {
 			return nil, fmt.Errorf("%w: a body with holes has no such cap", decaderr.ErrUnsupported)
 		}
-		if !slices.ContainsFunc(holes, func(h Hole) bool { return h.Discs[c] != nil }) {
+		if !slices.ContainsFunc(holes, func(h Hole) bool { return h.disc(c) != nil }) {
 			continue
 		}
 		var discs [2][]*topo.Face // of holes and of bosses, whose walls stay as they are
 		for _, h := range holes {
-			disc := h.Discs[c]
+			disc := h.disc(c)
 			if disc == nil {
 				continue
 			}
@@ -182,7 +215,7 @@ func openCaps(env topo.Env, body *topo.Body, covers *[2]*topo.Face, holes []Hole
 		}
 		cover.Origins, cover.Upstream = slices.Clone(old.Origins), slices.Clone(old.Upstream)
 		for _, h := range holes {
-			if disc := h.Discs[c]; disc != nil && len(disc.Loops) == 2 {
+			if disc := h.disc(c); disc != nil && len(disc.Loops) == 2 {
 				inner, err := island(env.Alloc, body, cover, disc, !h.Joined)
 				if err != nil {
 					return nil, err

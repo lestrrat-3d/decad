@@ -45,7 +45,17 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 		}
 		tools[i] = attach(h, tm)
 	}
-	return sew(ctx, body, p.Prism, prism, prismCaps(prism), pm, tools, proofs)
+	covers, roles := capCovers(p.Prism, prismCaps(prism)), topobuild.FacesByRole(prism)
+	for at, role := range p.Opened()[len(covers):] {
+		for i, h := range holes {
+			if c := slices.Index(h.At[:], at+len(prismCaps(prism))); c >= 0 && h.Discs[c] != nil {
+				host := turned[i].By(p.Prism)
+				covers = append(covers, cover{face: roles[role], record: host, level: [2]float64{host.Z0, host.Z1}[c]})
+				break
+			}
+		}
+	}
+	return sew(ctx, body, prism, covers, pm, tools, proofs)
 }
 
 // prismCaps are a prism's low and high cap.
@@ -54,45 +64,58 @@ func prismCaps(prism *topo.Body) [2]*topo.Face {
 	return [2]*topo.Face{roles[provenance.RoleCapStart], roles[provenance.RoleCapEnd]}
 }
 
+// cover is a flat face of a base that parts may open. It lies in the cap of record at level.
+type cover struct {
+	face   *topo.Face
+	record prismrecord.Payload
+	level  float64
+}
+
+// capCovers are the two flat faces of a base that lie in record's caps.
+func capCovers(record prismrecord.Payload, faces [2]*topo.Face) []cover {
+	return []cover{{face: faces[0], record: record, level: record.Z0}, {face: faces[1], record: record, level: record.Z1}}
+}
+
 // Join meshes a prism with a joined pipe (agent-docs/coplanar-contact-design.md §29.7) from the meshes of its two parts,
 // which are p.Parts, as Inset does for holes. The pipe's mesh is not turned over.
 func Join(ctx context.Context, body *topo.Body, p pipejoin.Payload, prism, pipe *topo.Body, discs [2]*topo.Face,
 	prismMesh, pipeMesh *topo.Mesh) (*topo.Mesh, error) {
-	tool := attached{body: pipe, mesh: pipeMesh}
+	tool := attached{body: pipe, mesh: pipeMesh, discs: make(map[int][]*topo.Face)}
 	for end, c := range p.Feet {
 		if c >= 0 {
 			tool.discs[c] = append(tool.discs[c], discs[end])
 		}
 	}
-	return sew(ctx, body, p.Prism, prism, prismCaps(prism), prismMesh, []attached{tool}, true)
+	return sew(ctx, body, prism, capCovers(p.Prism, prismCaps(prism)), prismMesh, []attached{tool}, true)
 }
 
-// attached is a part that shares discs with the low and high flat face of the body it is sewn to.
+// attached is a part that shares discs with the covers of the body it is sewn to.
 type attached struct {
-	body  *topo.Body
-	mesh  *topo.Mesh
-	discs [2][]*topo.Face
+	body *topo.Body
+	mesh *topo.Mesh
+	// discs are the discs in each cover, by its place among the covers.
+	discs map[int][]*topo.Face
 	// turned says that the part is taken out of the body, so that its triangles face the other way.
 	turned bool
 }
 
 // attach is a hole or a boss beside its mesh.
 func attach(h revolveinset.Hole, mesh *topo.Mesh) attached {
-	tool := attached{body: h.Body, mesh: mesh, turned: !h.Joined}
+	tool := attached{body: h.Body, mesh: mesh, discs: make(map[int][]*topo.Face), turned: !h.Joined}
 	for c, disc := range h.Discs {
 		if disc != nil {
-			tool.discs[c] = []*topo.Face{disc}
+			tool.discs[h.At[c]] = []*topo.Face{disc}
 		}
 	}
 	return tool
 }
 
-// sew puts the meshes of base and its attached parts together without their shared discs. cover are base's low and high
-// flat face, which lie in the caps of the prism record.
+// sew puts the meshes of base and its attached parts together without their shared discs. The first two covers are base's low
+// and high flat face, and the others are more flat faces of base that parts open.
 //
 // body has base's faces in place, with an opened cover's successor in the cover's, then what the rings leave inside, and
 // each part's faces after them without its discs.
-func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base *topo.Body, cover [2]*topo.Face, pm *topo.Mesh,
+func sew(ctx context.Context, body, base *topo.Body, covers []cover, pm *topo.Mesh,
 	tools []attached, proofs bool) (*topo.Mesh, error) {
 	parts := make([]movedPart, 1, len(tools)+1)
 	parts[0].mesh = pm
@@ -103,7 +126,7 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base 
 	faces, of := topobuild.Faces(body), topobuild.Faces(base)
 	// What a ring leaves inside is a face of its own, and those come first, by cap and by part.
 	islands := make(map[*topo.Face]*topo.Face)
-	for c := range cover {
+	for c := range covers {
 		for _, tool := range tools {
 			for _, disc := range tool.discs[c] {
 				if len(disc.Loops) == 2 && len(of) < len(faces) {
@@ -116,7 +139,7 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base 
 	for _, tool := range tools {
 		for c, discs := range tool.discs {
 			for _, disc := range discs {
-				drop[disc], drop[cover[c]] = true, true
+				drop[disc], drop[covers[c].face] = true, true
 			}
 		}
 		of = append(of, slices.DeleteFunc(topobuild.Faces(tool.body), func(f *topo.Face) bool { return drop[f] })...)
@@ -129,20 +152,25 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base 
 		image[face] = faces[i]
 	}
 
-	// moved records how far the cap corners of a part lie from the plane they are projected onto.
-	var axis [2]int
-	level := [2]float64{record.Z0, record.Z1}
+	// moved records how far the corners of a part on a cover lie from the plane they are projected onto. A corner of base may lie
+	// on one cap and on several side walls, so the moves of base's side walls add up. The faces of one part of another kind are
+	// parallel.
+	axis := make([]int, len(covers))
 	moved := func(part *movedPart, c int, face *topo.Face) error {
-		move, along, ok := capProjectionBound(record, level[c], capPoints(part.mesh, face))
+		move, along, ok := capProjectionBound(covers[c].record, covers[c].level, capPoints(part.mesh, face))
 		if !ok || part.mesh != pm && along != axis[c] {
 			return fmt.Errorf("%w: a cap projection is not bounded", decaderr.ErrUnsupported)
 		}
-		axis[c], part.move = along, math.Max(part.move, move)
+		if axis[c] = along; part.mesh == pm && c > 1 {
+			part.move = proofbound.AbsSumUpper(part.move, move)
+		} else {
+			part.move = math.Max(part.move, move)
+		}
 		return nil
 	}
-	for c, face := range cover {
-		if drop[face] {
-			if err := moved(&parts[0], c, face); err != nil {
+	for c, cover := range covers {
+		if drop[cover.face] {
+			if err := moved(&parts[0], c, cover.face); err != nil {
 				return nil, err
 			}
 		}
@@ -151,8 +179,8 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base 
 	for i := range parts {
 		part := &parts[i]
 		if i > 0 {
-			for c, discs := range tools[i-1].discs {
-				for _, disc := range discs {
+			for c := range covers {
+				for _, disc := range tools[i-1].discs[c] {
 					if err := moved(part, c, disc); err != nil {
 						return nil, err
 					}
@@ -182,7 +210,8 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base 
 		}
 		part.end = len(mesh.Triangles)
 	}
-	for c, face := range cover {
+	for c, cover := range covers {
+		face := cover.face
 		if !drop[face] {
 			continue
 		}
@@ -236,10 +265,12 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base 
 	}
 	// A cover no part opens is base's own, and it is flat too.
 	open := 0
-	if !drop[cover[0]] {
+	if !drop[covers[0].face] {
 		open = 1
 	}
-	caps := flatCaps{plane: newCapPlane(sweepNormal(record), axis[open]), faces: []*topo.Face{image[cover[0]], image[cover[1]]}}
+	// The two caps share one direction, so one plane proves them as a whole. The facets of an opened side wall stay in the check
+	// of single pairs.
+	caps := flatCaps{plane: newCapPlane(sweepNormal(covers[0].record), axis[open]), faces: []*topo.Face{image[covers[0].face], image[covers[1].face]}}
 	return finish(ctx, mesh, parts, caps, proofs)
 }
 
