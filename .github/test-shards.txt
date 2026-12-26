@@ -764,3 +764,5 @@
 0	1.00	TestRoundedRimBoundCoversItsShift
 3	0.50	TestChamferPartialRunFinerRetry
 3	0.10	TestHeldNotchesKeepsEachOnce
+3	1.00	TestMovedBoreTakesNoBooleanMeshAhead
+3	1.00	TestMovedBoreProvesAPlacementThatStays

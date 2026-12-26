@@ -42,6 +42,7 @@ func directBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, 
 	out.cut = &cutShape{values: ctx, exact: true, parts: parts,
 		build: func(ctx context.Context) (*Body, error) {
 			if mesh, err := exactMesh(ctx, d, out, a, b, ref); err == nil || ctx.Err() != nil {
+				out.cut.direct.Store(err == nil)
 				return mesh, err
 			}
 			a, b := a, b

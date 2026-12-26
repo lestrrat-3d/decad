@@ -2,9 +2,11 @@ package boredshaft
 
 import (
 	"context"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
@@ -82,6 +84,45 @@ func (m *mover) share(rec topo.Payload) bool {
 	return true
 }
 
+// ExactImage reports that motion carries the solid rec denotes onto the solid its moved record denotes, exactly: the one
+// placement the moved operands take is the shaft's followed by motion with no rounding.
+func ExactImage(rec topo.Payload, motion r3.Transform) bool {
+	m := mover{motion: motion}
+	if !m.share(rec) {
+		return false
+	}
+	step, from, to := motion.Basis(), m.from.Basis(), m.to.Basis()
+	columns := [...]struct{ from, to r3.Vec }{
+		{from.EX, to.EX}, {from.EY, to.EY}, {from.EZ, to.EZ}, {m.from.Translation(), m.to.Translation()},
+	}
+	for i, c := range columns {
+		for k, held := range [3]float64{c.to.X, c.to.Y, c.to.Z} {
+			sum := new(big.Rat)
+			for j, axis := range [3]r3.Vec{step.EX, step.EY, step.EZ} {
+				a := proof.FloatRat([3]float64{axis.X, axis.Y, axis.Z}[k])
+				x := proof.FloatRat([3]float64{c.from.X, c.from.Y, c.from.Z}[j])
+				if a == nil || x == nil {
+					return false
+				}
+				sum.Add(sum, new(big.Rat).Mul(a, x))
+			}
+			// The last column is the translation, which the motion's own translation follows.
+			if i == 3 {
+				shift := motion.Translation()
+				t := proof.FloatRat([3]float64{shift.X, shift.Y, shift.Z}[k])
+				if t == nil {
+					return false
+				}
+				sum.Add(sum, t)
+			}
+			if want := proof.FloatRat(held); want == nil || sum.Cmp(want) != 0 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // pipe moves a pipe. Its bores end on the flat ends of its bars; one shared placement carries both, so the openings
 // stay the proven ones.
 func (m mover) pipe(p Pipe) (Pipe, bool) {
@@ -119,7 +160,8 @@ func (m mover) payload(p Payload) (Payload, bool) {
 	if p.host != nil {
 		return Payload{}, false // the mesh of such a bore reads the turned solid where it was built
 	}
-	p.proven, p.inner = nil, nil
+	// p.proven and p.inner stay: they enclose what each bore takes in the shaft's own coordinates, and the moved
+	// record denotes the image of that same local solid.
 	var ok bool
 	if p.Shaft, ok = m.prism(p.Shaft); !ok {
 		return Payload{}, false

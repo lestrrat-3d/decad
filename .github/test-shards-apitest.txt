@@ -4208,3 +4208,6 @@
 4	0.3	TestUnionOfAPostInAShell
 4	0.2	TestShellPostUnionTakesLaterSteps
 4	0.2	TestShellPostUnionKeepsMeshPath
+3	1.00	TestMovedBoreTakesOverItsSourcesWork
+3	1.00	TestMovedBoreDropsNoShiftItsPlacementRounds
+3	1.00	TestMovedBoreShiftsATurnedMeshAnew

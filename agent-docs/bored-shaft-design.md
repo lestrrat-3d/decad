@@ -334,16 +334,21 @@ takes one shared placement: the shaft's, followed by the motion, composed once. 
 placement is first restated under the shaft's (`revolveseat.PrismUnder`), and the body stays on the mesh where that takes
 a rounding. The moved record therefore denotes exactly the image of its local solid: no operand is rounded against
 another, the mouth curves and the cap trims move with the body, and point queries carry a point back through the two
-placements (`pointquery.readMotion`). The body is built from the moved record as a fresh cut is. A record under no motion,
-as a plain copy's, keeps its measured cuts, so no integral is run again.
+placements (`pointquery.readMotion`). The body is built from the moved record as a fresh cut is, but every record keeps its
+measured cuts: they are stated in the shaft's own coordinates, so no integral is run again.
 
 A moved record denotes its solid under the held placement, with whatever rounding the composition committed
 (`agent-docs/interference-design.md` §3.2, `agent-docs/point-containment-design.md` §8.2), so chains of moves stay exact.
 The readings take the charge of a placed prism for a map that is not an exact isometry
 (`agent-docs/evaluator-design.md` §5.1), the widest of the record's prisms'.
 
-The image's second shape is the mesh of the moved faces (§8). Where `internal/crossmesh` declines, and under no motion,
-it is the placement of the source's second shape, so a later operation on a plain copy reads what it reads of the source.
+The image's second shape is the placement of the source's second shape where the source holds the mesh of its faces (§8),
+or an image of one, the shaft's placement followed by the motion composes with no rounding (`boredshaft.ExactImage`), and
+the placed mesh's own placement delta is the motion itself. A mesh turned before takes a later move as what is left after
+undoing its own placement, which rounds.
+The placed mesh is then that of the moved record. Otherwise it is the mesh of the moved faces. A composition that rounds
+can drop a shift that the mesh would keep, and a mesh the Boolean built may sit apart from the faces, so neither is carried
+ahead of that. Where `internal/crossmesh` declines, and under no motion, the second shape is the placement of the source's.
 
 The image is made the other way, from the source's second shape, where the motion is a reflection, where a moved record is
 not proven to stay in the class, and where a turned solid with a bore (below) is moved: `crossmesh.BuildTurned` reads that

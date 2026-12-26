@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
@@ -35,9 +36,21 @@ func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
 	out.n.UnionSources = ownNode(b).UnionSources
 	out.cut = &cutShape{values: ctx, exact: true, parts: b.cut.parts,
 		build: func(ctx context.Context) (*Body, error) {
-			// A plain copy takes the source's own second shape, so later operations read what they read of the source.
-			if motion != r3.Identity() {
+			// A motion of a source that holds the mesh of its faces takes the image of that mesh, charged the move alone, where
+			// the image is that of the moved record exactly. A plain copy takes the source's own second shape below, so later
+			// operations read what they read of the source.
+			still := motion == r3.Identity()
+			if o := b.builtCut(); o != nil && !still && b.cut.direct.Load() &&
+				boredshaft.ExactImage(ownNode(b).ReadPayload(), motion) && movesMeshBy(o, motion) {
+				placed, err := placedShape(topo.WithProducer(ctx, ref), o, place)
+				if err == nil || ctx.Err() != nil {
+					out.cut.direct.Store(err == nil && b.cut.direct.Load())
+					return placed, err
+				}
+			}
+			if !still {
 				if mesh, err := exactMesh(ctx, d, out, nil, nil, ref); err == nil || ctx.Err() != nil {
+					out.cut.direct.Store(err == nil)
 					return mesh, err
 				}
 			}
@@ -46,10 +59,8 @@ func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
 			if err != nil {
 				return nil, err
 			}
-			placed, err := place(ctx, o)
-			if err == nil {
-				topo.InheritHeldChecks(ctx, ownNode(placed), []*topo.Body{ownNode(o)})
-			}
+			placed, err := placedShape(ctx, o, place)
+			out.cut.direct.Store(err == nil && still && b.cut.direct.Load() && movesMeshBy(o, motion))
 			return placed, err
 		},
 		ready: func() (*Body, error) { return out.operandIn(context.WithoutCancel(ctx)) },
@@ -63,4 +74,29 @@ func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
 		b.keepMeshImage(ctx, out, ref, place)
 	}
 	return out, true, nil
+}
+
+// movesMeshBy reports that placing the mesh o under its own placement followed by motion moves its corners by motion
+// itself. A mesh that has been turned before takes the move as what is left of that placement after undoing its own,
+// which rounds.
+func movesMeshBy(o *Body, motion r3.Transform) bool {
+	held, ok := ownNode(o).ReadPayload().(facetedPayload)
+	if !ok {
+		return false
+	}
+	composed, err := held.Xform.Then(motion)
+	if err != nil {
+		return false
+	}
+	delta, err := facetedrecord.PlacementDelta(held.Xform, composed)
+	return err == nil && delta == motion
+}
+
+// placedShape is place applied to o, a second shape, with o's checks.
+func placedShape(ctx context.Context, o *Body, place func(context.Context, *Body) (*Body, error)) (*Body, error) {
+	placed, err := place(ctx, o)
+	if err == nil {
+		topo.InheritHeldChecks(ctx, ownNode(placed), []*topo.Body{ownNode(o)})
+	}
+	return placed, err
 }
