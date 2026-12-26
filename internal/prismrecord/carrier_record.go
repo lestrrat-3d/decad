@@ -248,21 +248,21 @@ func AttachBlendRecord(body *topo.Body, rec *CarrierRecord) {
 	body.Payload = built
 }
 
-// heldRecords answers the two records of pp that the body they are bound to
-// still holds. A record that was passed through to another payload is left out.
-func (pp Payload) heldRecords() (carriers, blend *CarrierRecord) {
-	holder := func(rec *CarrierRecord) (Payload, bool) {
-		if rec == nil || rec.owner == nil {
-			return Payload{}, false
-		}
-		held, ok := rec.owner.Payload.(Payload)
-		return held, ok
+// recordsOf answers the records of pp that are bound to body and that body's
+// payload still holds.
+func (pp Payload) recordsOf(body *topo.Body) (carriers, blend *CarrierRecord) {
+	if body == nil {
+		return nil, nil
 	}
-	if held, ok := holder(pp.Carriers); ok && held.Carriers == pp.Carriers {
-		carriers = pp.Carriers
+	held, ok := body.Payload.(Payload)
+	if !ok {
+		return nil, nil
 	}
-	if held, ok := holder(pp.BlendCarriers); ok && held.BlendCarriers == pp.BlendCarriers {
-		blend = pp.BlendCarriers
+	if rec := pp.Carriers; rec != nil && rec.owner == body && held.Carriers == rec {
+		carriers = rec
+	}
+	if rec := pp.BlendCarriers; rec != nil && rec.owner == body && held.BlendCarriers == rec {
+		blend = rec
 	}
 	return carriers, blend
 }
