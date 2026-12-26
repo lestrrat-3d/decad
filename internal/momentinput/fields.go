@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/momentregion"
 	"github.com/lestrrat-3d/decad/internal/splinebezier"
 )
 
@@ -14,6 +15,8 @@ type FieldPreflight struct {
 	Plans       map[[2]int]Plan
 	Work        *freeform.FreeformWork
 	Arrangement uint64
+	// Circles keeps circular additions between integrations, nil to keep none.
+	Circles *momentregion.CircleReads
 	// ends holds each segment's denoted walk ends, per loop in record order,
 	// for the junction charge integration levies (chargeLoopJunctions).
 	ends [][]segmentEnds

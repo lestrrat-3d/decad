@@ -25,6 +25,8 @@ type State struct {
 	ExactDead  *bool
 	Third      *[4]proofbound.RatInterval
 	ThirdDead  *bool
+	// Circles keeps the circular additions, nil to keep none.
+	Circles *CircleReads
 }
 
 // RequirePositiveArea rejects a region with no proven positive net area.

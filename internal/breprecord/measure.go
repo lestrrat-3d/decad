@@ -87,7 +87,7 @@ func (bp Payload) faceMeasures(ctx context.Context, btopo *Topology) (func(fi in
 		}
 		record.Region, record.RestoredRegion = region, region
 		if rf.Region != f.Region {
-			record.RestoredRegion, err = brepgeom.RestoredRegion(ctx, rf.Region, rf.Delta)
+			record.RestoredRegion, err = brepgeom.RestoredRegion(ctx, rf.Region, rf.Delta, bp.Walks.Of, bp.Walks.circles())
 		}
 		return record, err
 	}, nil

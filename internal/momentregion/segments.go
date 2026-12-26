@@ -115,7 +115,7 @@ func (s State) AddCircular(
 	muuProof, muvProof, mvvProof proofbound.RatInterval,
 	haveSecondMomentProof bool,
 	order freeform.MomentIntegralOrder,
-) {
+) circularbounds.FloatMomentValues {
 	// Keep the area expression here so the independent section audit and this
 	// integrator produce the same float bits on every supported platform.
 	sin0, cos0 := math.Sincos(th0)
@@ -127,7 +127,14 @@ func (s State) AddCircular(
 		areaProof, haveAreaProof, muProof, mvProof, haveMomentProof,
 		muuProof, muvProof, mvvProof, haveSecondMomentProof, order,
 	)
-	*s.CoordUpper = math.Max(*s.CoordUpper, math.Min(held.CoordUpper, envelope))
+	held.CoordUpper = math.Min(held.CoordUpper, envelope)
+	s.addHeld(held, order)
+	return held
+}
+
+// addHeld adds one circular segment's values and bounds to the sums.
+func (s State) addHeld(held circularbounds.FloatMomentValues, order freeform.MomentIntegralOrder) {
+	*s.CoordUpper = math.Max(*s.CoordUpper, held.CoordUpper)
 	// Circular integrals have no exact rational because they contain π and trig terms.
 	s.DropExact()
 	for i, field := range s.Fields {
