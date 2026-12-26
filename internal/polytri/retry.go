@@ -160,7 +160,7 @@ func clipExact(points []Point, joined []int, m *meter) ([][3]int, error) {
 	return tris, nil
 }
 
-// exactBlocker returns the first position from from up to end whose point lies in
+// exactBlocker returns the first position at or after from and before end whose point lies in
 // the closed counter-clockwise triangle at i and is not one of its corners, or -1.
 func (r *earRing) exactBlocker(i, from, end int) int {
 	prev, next := r.around(i)
