@@ -64,7 +64,7 @@ func selectBlendEdges(sel EdgeSelector, b *Body, recipe bool) ([]*Edge, error) {
 		return found, nil //nolint:nilerr // a selection the record cannot resolve names no edge the mesh could leave out
 	}
 	mates := cutshape.NewEdgeMates(ownNode(own), ownNode(shape))
-	if !mates.Allow(edgeNodes(seen), edgeNodes(found)) || !mates.Covers(edgeNodes(seen), edgeNodes(found)) {
+	if !mates.Covers(edgeNodes(seen), edgeNodes(found)) {
 		return nil, fmt.Errorf(`%w: this operation reads the body as a mesh, and a selected edge has no counterpart there`, ErrUnsupported)
 	}
 	return found, nil
