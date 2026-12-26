@@ -1034,7 +1034,19 @@ neighbours hold the whole section, and their material lies on opposite sides of 
   on the open end of a straight run;
 - the rim of a joint, the end of a bend and every other point go to §2.
 
-### 11.4 Verification
+### 11.4 A path built beside the given one
+
+A sweep along rounded numbers (`agent-docs/sweep-design.md` §3.6), such as a line and a bend of 37°, records the
+distance `D` within which each piece of the stated body differs from the built one: a point farther than `D` outside a
+built piece is outside the stated piece, and a point farther than `D` inside one is inside it.
+`pointquery.readRoundedSweep` reads each built piece in its own held frame: a line as its section and its length, a bend
+as §11.2's turn. The pieces share no exact section, so the joints of §11.3 are not used. The point's coordinates in a
+piece's frame are widened by `2·D` each. The point is inside where that box lies inside one piece, outside where it lies
+outside all of them, and goes to §2 otherwise, so no point is on the boundary. This route also reads a single rounded
+line or bend. The path's `Off.Distance` is that of the unplaced record; the point is carried back through the placement
+before it is widened.
+
+### 11.5 Verification
 
 - A bored pipe of three lines and two bends answers in its bore, its wall and outside, 1e-9 mm either side of each wall, in
   every run, exactly at each joint and 1e-15 and 1e-9 of a run beside it, and on a copy turned about a skew axis. Points

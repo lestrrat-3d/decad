@@ -3,6 +3,7 @@ package pointquery
 import (
 	"context"
 	"errors"
+	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/compositesweep"
@@ -45,6 +46,9 @@ func readSweep(ctx context.Context, budget *proofbound.WorkBudget, sp sweeprecor
 	runs, ok := sp.Runs()
 	if !ok || sp.Path == nil || sp.Path.HasHelix() {
 		return unread{}, nil
+	}
+	if sp.Off.Distance != 0 {
+		return readRoundedSweep(budget, sp, runs)
 	}
 	if len(sp.Spans) == 0 {
 		switch {
@@ -95,6 +99,125 @@ func readSweep(ctx context.Context, budget *proofbound.WorkBudget, sp sweeprecor
 		}
 	}
 	return out, nil
+}
+
+// roundedReading is a sweep built beside the body its path states: every piece of that body differs from the built one
+// only within off of the built piece's surface (agent-docs/point-containment-design.md §11.4).
+type roundedReading struct {
+	pieces []roundedPiece
+	off    float64
+}
+
+// roundedPiece is one built run, a line of the given length along its frame's normal or a turn.
+type roundedPiece struct {
+	section partMap
+	profile profileRing
+	length  float64 // of a line
+	turn    *turnReading
+}
+
+// readRoundedSweep reads a path built beside the given one, piece by piece. The pieces share no exact section.
+func readRoundedSweep(budget *proofbound.WorkBudget, sp sweeprecord.Payload, runs []sweeprecord.SpanPayload) (reading, error) {
+	if !(sp.Off.Distance > 0) || math.IsInf(sp.Off.Distance, 0) || sp.ClosedComposite {
+		return unread{}, nil
+	}
+	out := &roundedReading{off: sp.Off.Distance, pieces: make([]roundedPiece, len(runs))}
+	for i, run := range runs {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		piece := &out.pieces[i]
+		if run.Arc {
+			read, err := readTurn(budget, run.Revolve)
+			turn, ok := read.(*turnReading)
+			if err != nil || !ok {
+				return leave(err)
+			}
+			piece.turn, piece.section, piece.profile = turn, turn.section, turn.profile
+			continue
+		}
+		pp := run.Prism
+		if run.Axial || pp.SectionDelta != 0 || pp.Z0 != 0 || pp.Z0Delta != 0 || pp.Z1Delta != sp.Spans[i].Prism.Z1Delta {
+			return unread{}, nil
+		}
+		section, ok := prismMap(pp.Frame, pp.Xform)
+		if !ok {
+			return unread{}, nil
+		}
+		rings, ok, err := readClosedRings(budget, pp.Profile)
+		if err != nil || !ok {
+			return leave(err)
+		}
+		piece.section, piece.profile, piece.length = section, rings, pp.Z1
+	}
+	return out, nil
+}
+
+// locate decides a point farther than off from every built surface: inside one piece, or outside all of them. The cube of
+// half-width 2·off about the point's coordinates holds that ball and the rounding of the held frame's own lengths.
+func (r *roundedReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Location, bool, error) {
+	at := Outside
+	wide := intervaljet.Interval{Lo: -2 * r.off, Hi: 2 * r.off}
+	for i := range r.pieces {
+		if err := budget.Step(); err != nil {
+			return Undecided, false, err
+		}
+		piece := &r.pieces[i]
+		near := piece.section.rounded(p)
+		for k := range near {
+			near[k] = near[k].Add(wide)
+		}
+		class, err := piece.classify(budget, near)
+		if err != nil {
+			return Undecided, false, err
+		}
+		switch class {
+		case Inside:
+			return Inside, true, nil
+		case Outside:
+		default:
+			at = Undecided
+		}
+	}
+	return at, at != Undecided, nil
+}
+
+// classify is Inside or Outside where the whole box near lies on that side of the piece, else Undecided.
+func (piece *roundedPiece) classify(budget *proofbound.WorkBudget, near [3]intervaljet.Interval) (Location, error) {
+	signs := &roundedPoint{} // a sign that is not certain reads zero
+	certain := false         // near lies strictly between the piece's ends
+	var q *roundedPoint
+	if b := piece.turn; b == nil {
+		low, high := signs.sign(near[2]), signs.sign(near[2].Sub(intervaljet.Point(piece.length)))
+		if near[2].Hi < 0 || near[2].Lo > piece.length {
+			return Outside, nil
+		}
+		certain = low > 0 && high < 0
+		q = &roundedPoint{u: near[0], v: near[1]}
+	} else {
+		x, y := b.offset(near), near[2]
+		past := b.from.u.Mul(y).Sub(b.from.v.Mul(x))
+		before := b.to.v.Mul(x).Sub(b.to.u.Mul(y))
+		if !b.within(!(past.Hi < 0), !(before.Hi < 0)) {
+			return Outside, nil
+		}
+		certain = b.within(signs.sign(past) > 0, signs.sign(before) > 0)
+		var ok bool
+		if q, ok = b.unturned(near); !ok {
+			return Undecided, nil
+		}
+	}
+	class, err := piece.profile.locateRounded(budget, q)
+	if err != nil || q.uncertain {
+		return Undecided, err
+	}
+	switch at := regionLocation(class); {
+	case at == Outside:
+		return Outside, nil
+	case at == Inside && certain:
+		return Inside, nil
+	}
+	return Undecided, nil
 }
 
 // leave is the result of a reading that stops: nothing after an error, else one the mesh answers for.
