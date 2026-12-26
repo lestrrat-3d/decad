@@ -43,8 +43,6 @@
 0	12.80	TestThreadEndCornersLieOnTheHelix
 0	56.40	TestThreadsMeshFinely
 1	69.60	TestFacetedRetainedBlendSphereCornerKMemberRadiusPointThree
-1	0.30	TestTessellateThinCup
-1	1.00	TestTessellateThinRingFeatures
 1	10.50	TestTurnedToolsThroughEveryBoxFace
 1	0.90	TestAPIReferenceNamesExist
 1	0.44	TestLoftNearlyCoaxialCirclesStaysRuled
@@ -323,6 +321,10 @@
 2	1.70	TestMassPropertiesKeptAnswerStaysWithItsBody
 2	1.50	TestMassPropertiesOfTurnedPartsAreExact
 2	0.60	TestMassPropertiesWaitForVerifyEachTime
+2	0.50	TestTessellateCloseHolesStayCoarse
+2	0.20	TestTessellateThinBentPipe
+2	0.30	TestTessellateThinCup
+2	0.50	TestTessellateThinRingFeatures
 2	10.10	TestVerifyLinkageReadingFloor
 2	8.00	TestSweepManyBendTubeTessellates
 2	1.15	TestClosedSplineTurnsToARing
@@ -639,7 +641,6 @@
 3	0.30	TestExtrudeVertexReachesDenotedCutEnds
 3	0.10	TestFacetedEdgeLengthNeverClaimsExact
 3	0.02	TestFacetedPrismUnionChamferOfEdgeBesideFarLugBuilds
-4	0.50	TestTessellateCloseHolesStayCoarse
 4	0.44	TestUnionBossesInTurnOnHoledPlate
 4	0.31	TestLoftCoaxialCirclesIsTurned
 4	0.15	TestSweepRoundedPathDrawnOffTheOrigin
@@ -1094,7 +1095,6 @@
 4	0.10	TestFlushRecessUnionStatesATightBox
 4	1.00	TestPartTurnWithAHoleIsExact
 4	1.00	TestTurnOffTheQuartersKeepsItsMesh
-5	0.60	TestTessellateThinBentPipe
 5	31.00	TestVerifyJointBoxThreeJointFlatMinimum
 5	30.00	TestSweepAxialCutMissesTakeTheMeshPath
 5	23.00	TestCutTwistedSweepCrossesTubeWall
