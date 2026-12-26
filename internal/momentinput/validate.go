@@ -439,19 +439,19 @@ func validateMomentRange(start, end float64) error {
 // when the radius is a thousand times smaller. An arc beside the origin states
 // small numbers only, but a rewrite computes it from the walls beside it: where
 // its own numbers leave the radii apart, the scale is the largest its loop
-// states, a circular wall's radius included. An end on the centre has no angle
-// to read, so that wider scale never admits it. The check is reject-only: a
+// states, a circular wall's radius included. One end on the centre has no angle
+// to read, so no scale admits it. The check is reject-only: a
 // larger difference disproves the record as an arc (ErrDegenerate); a smaller
 // one proves nothing and is CHARGED by every circular bracket through
 // arcEndRadialRatio (internal/circularbounds/curve_intervals.go), never trusted.
 func arcPinnedRadiiJoin(seg ArcSeg, reach *loopReach, startRadius, endRadius float64) bool {
+	if (startRadius == 0) != (endRadius == 0) {
+		return false
+	}
 	scale := max(math.Abs(startRadius), math.Abs(endRadius))
 	growSegment(seg, func(p Point2) { scale = max(scale, math.Abs(p.U), math.Abs(p.V)) })
 	if radiiJoinAt(scale, startRadius, endRadius) {
 		return true
-	}
-	if startRadius == 0 || endRadius == 0 {
-		return false
 	}
 	return radiiJoinAt(max(scale, reach.largest()), startRadius, endRadius)
 }
