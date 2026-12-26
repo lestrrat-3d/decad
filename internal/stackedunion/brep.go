@@ -289,7 +289,9 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 	// No walk moved a circle (above), so a wall lies on the circle its operand
 	// recorded, unless the operand was displaced itself or circles merged.
 	exactCircles := !displaced && b.aliasCharge == 0 && b.st.va.exactCircles() && b.st.vb.exactCircles()
-	out, err := breprecord.StackedRecord(ctx, b.st.budget, b.geom, faceLevels, b.st.va.Proxy.Frame, b.st.va.Proxy.Xform, faceDelta, exactCircles)
+	// ExactCircles of a displaced stack speaks for its circles alone, so a line needs both operands undisplaced.
+	exactLines := !displaced && b.aliasCharge == 0 && b.st.va.Proxy.SectionDelta == 0 && b.st.vb.Proxy.SectionDelta == 0
+	out, err := breprecord.StackedRecord(ctx, b.st.budget, b.geom, faceLevels, b.st.va.Proxy.Frame, b.st.va.Proxy.Xform, faceDelta, exactCircles, exactLines)
 	if err != nil {
 		return brepPayload{}, err
 	}

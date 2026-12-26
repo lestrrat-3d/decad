@@ -331,8 +331,10 @@ func joinStacked(sp stackedrecord.Payload, lines wallLines) (stackedrecord.Paylo
 // (simplicity, orientation and nesting; general-boolean §5), roles are
 // assigned, and the record must close by counting (§4.2). geom has read
 // every slab loop and horizontal face and recorded its junctions. A topology
-// the engine does not cover is brepgeom.ErrStackedWallMiss.
-func StackedRecord(ctx context.Context, budget *proofbound.WorkBudget, geom *stackedbrep.Engine, levels []stackedbrep.Level, ref r3.Frame, xform r3.Transform, delta float64, exactCircles bool) (Payload, error) {
+// the engine does not cover is brepgeom.ErrStackedWallMiss. exactCircles and
+// exactLines say that every wall on a circle, or on a slanted line, stands on
+// the one an operand recorded, so that delta moves the wall's ends alone.
+func StackedRecord(ctx context.Context, budget *proofbound.WorkBudget, geom *stackedbrep.Engine, levels []stackedbrep.Level, ref r3.Frame, xform r3.Transform, delta float64, exactCircles, exactLines bool) (Payload, error) {
 	faces, err := geom.AssembleFaces(levels, ref, delta)
 	if err != nil {
 		return Payload{}, err
@@ -350,6 +352,10 @@ func StackedRecord(ctx context.Context, budget *proofbound.WorkBudget, geom *sta
 			Side0: f.Side0, Side1: f.Side1, Delta: f.Delta,
 			Rim0Cuts: f.Rim0Cuts, Rim1Cuts: f.Rim1Cuts,
 		})
+		if exactLines && f.Line != nil && f.Delta != 0 {
+			face := &out.Faces[len(out.Faces)-1]
+			face.WallLine, face.CarrierKnown = f.Line, true
+		}
 		if exactCircles {
 			face := &out.Faces[len(out.Faces)-1]
 			face.WallCarrier = f.Carrier
@@ -388,7 +394,7 @@ func SideOpening(ctx context.Context, budget *proofbound.WorkBudget, pp prismrec
 	})
 	var bp Payload
 	if err == nil {
-		bp, err = StackedRecord(ctx, budget, geom, levels, pp.Frame, pp.Xform, delta, false)
+		bp, err = StackedRecord(ctx, budget, geom, levels, pp.Frame, pp.Xform, delta, false, false)
 	}
 	if errors.Is(err, brepgeom.ErrStackedWallMiss) {
 		return Payload{}, fmt.Errorf(`%w: the stacked record build does not state this side opening's faces (shell-opening SO5)`, decaderr.ErrUnsupported)
