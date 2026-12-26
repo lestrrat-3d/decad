@@ -3856,6 +3856,7 @@
 15	2.00	TestSurfaceSplitPiecesTakeHolesAndPockets
 15	4.04	TestBodyDigestRepeatsForAShiftedUnion
 12	91.59	TestCircularUnionLaterCutKeepsATightBox
+12	2.50	TestPinThroughBallCutFlatOnBothSides
 0	7.54	TestAnEdgeWithoutAReadingStatesABoundBelowThePair
 15	0.43	TestUnionManyBossesOnAPlate
 15	0.44	TestUnionFewBossesKeepsThePairs
