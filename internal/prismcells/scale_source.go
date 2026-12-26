@@ -3,7 +3,7 @@ package prismcells
 import "github.com/lestrrat-3d/decad/internal/momentinput"
 
 // ScaleSourceProfile reports whether every segment is a line, an arc or a circle, and whether one is curved. trimmed
-// admits a trimmed segment: the caller's section displacement bounds its cut ends. Without that, only complete edges pass.
+// admits a trimmed segment, such as the rest of a circle a chord cuts: the caller's section displacement bounds its cut ends. Without that, only complete edges pass.
 func ScaleSourceProfile(profile momentinput.Profile, trimmed bool) (curved, eligible bool) {
 	loops := append([]LoopRecord{profile.Outer}, profile.Holes...)
 	for _, loop := range loops {
@@ -16,7 +16,7 @@ func ScaleSourceProfile(profile momentinput.Profile, trimmed bool) (curved, elig
 			case LineSeg:
 				start, end = s.TStart, s.TEnd
 			case CircleSeg:
-				if len(loop.Segments) != 1 {
+				if len(loop.Segments) != 1 && !trimmed {
 					return false, false
 				}
 				start, end, curved = s.TStart, s.TEnd, true
