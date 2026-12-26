@@ -97,7 +97,8 @@ func (bp Payload) faceMeasures(ctx context.Context, btopo *Topology) (func(fi in
 // prism view read along the three world axes, composed with the largest
 // section and level displacement as prismrecord.Bounds composes a prism's. A
 // fillet band's patches bulge past their directrices along an oblique axis,
-// so each adds its own extents (filletBandExtent).
+// so each adds its own extents (filletBandExtent) unless bandEndsOnFaces proves
+// that the faces reach as far.
 func Bounds(ctx context.Context, bp Payload) (measurement.Box, error) {
 	minC, maxC, bound, err := brepgeom.Bounds(ctx, len(bp.Faces)+len(bp.LoopBands), bp.extentReader(),
 		bp.SectionDelta(), bp.AxialDelta())
@@ -129,6 +130,12 @@ func (bp Payload) extentReader() brepgeom.ExtentReader {
 			held, walks = item, nil
 			if item < len(bp.Faces) {
 				walks = analyticWalks(ctx, bp.Faces[item].View(bp.Xform).Profile, bp.Walks)
+			}
+		}
+		if item >= len(bp.Faces) {
+			onFaces, err := bp.bandEndsOnFaces(ctx, bp.LoopBands[item-len(bp.Faces)], axis, work)
+			if err != nil || onFaces {
+				return 0, 0, 0, false, err
 			}
 		}
 		return bp.extentWith(ctx, item, axis, work, walks)
