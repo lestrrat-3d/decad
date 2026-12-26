@@ -523,6 +523,15 @@ that is not finite, or a point without its enclosure, gives no certain sign.
 A reading stopped at any step it is charged for is not kept, and eight
 goroutines share one body's reading.
 
+### 7.6 A slanted end
+
+A `slantPrismPayload` (`agent-docs/orthogonal-design.md` B22) states a prism's section and frame, the sketch plane as
+one cap, and the other cap as the plane `z = a·u + b·v + c` with `a` and `b` exact and `c` within `delta`. The point's
+exact plane coordinates give its side of the sketch plane and its height over the slanted plane. A height over `delta` or
+under `−delta` is a side; one between them leaves open a point that the sketch plane and the section do not put outside.
+A record without displacement has `delta = 0`, and a point exactly on the slanted cap is on the boundary. The section is
+read as §7.3 reads a prism's.
+
 ## 8. Boolean results through history
 
 `pointquery.LocateBoolean` classifies a point against a Boolean result

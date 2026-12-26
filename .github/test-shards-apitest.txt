@@ -4162,3 +4162,4 @@
 14	0.10	TestPointDistanceUnverifiedEdge
 5	0.10	TestPointDistanceUnverifiedMouth
 4	0.50	TestVerifyReadsTheGapOfACutBodyFromItsFaces
+3	0.30	TestPointLocationSlantedEnd
