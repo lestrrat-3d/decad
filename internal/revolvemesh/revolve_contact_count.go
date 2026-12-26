@@ -2,6 +2,7 @@ package revolvemesh
 
 import (
 	"cmp"
+	"errors"
 	"math"
 	"math/bits"
 	"slices"
@@ -150,7 +151,7 @@ func (t revolveBoxTree) count(budget *revolveCandidateBudget, boxes [][2]r3.Vec,
 		return 0, nil
 	}
 	c := revolveBoxCounter{tree: t, boxes: boxes, gap: gap, budget: budget}
-	c.group(0, 0)
+	c.group(0, 0, false)
 	c.flush()
 	return c.pairs, c.err
 }
@@ -175,11 +176,52 @@ type revolveBoxCounter struct {
 	saved  uint64
 	spare  uint64
 	done   bool
+	// low is the walk at a narrower margin that a counting walk makes on the way, nil where none is asked for.
+	low *lowCount
+}
+
+// lowCount tallies, during a counting walk, the work the same walk does at a margin no wider. The boxes are the same at
+// both margins, so what the walk's gap separates the narrower one separates too: the narrower walk opens no node and
+// finds no pair that the walk does not.
+type lowCount struct {
+	gap       revolveBoxGap
+	fixed     uint64 // the narrower count's work that no box test changes
+	visits    uint64 // the narrower walk's visits so far
+	pairs     uint64 // and its pairs, which a count charges only where they fit after the whole walk
+	remaining uint64 // the work its walk may still do under the ceiling
+	// over is set when the walk's own budget refuses. The walk then goes on at the narrower margin alone, uncharged,
+	// until it ends or visits passes remaining.
+	over bool
+}
+
+// refuses reports whether the narrower count passes the ceiling, once the walk has ended.
+func (l *lowCount) refuses() bool {
+	return l.visits > l.remaining || l.pairs > l.remaining-l.visits
+}
+
+// charged is the work a refused narrower count has charged: its visits, or all the work left where they do not fit.
+func (l *lowCount) charged() uint64 {
+	return l.fixed + min(l.visits, l.remaining)
+}
+
+func (c *revolveBoxCounter) lowCharge(n int) {
+	c.low.visits += uint64(n)
+	if c.low.over && c.low.visits > c.low.remaining {
+		c.done = true
+	}
 }
 
 func (c *revolveBoxCounter) flush() {
-	if c.err == nil {
+	switch {
+	case c.err != nil:
+	case c.low != nil && c.low.over:
+		c.err = c.budget.parent.Err()
+	default:
 		c.err = c.budget.stepN(c.visits)
+		if c.low != nil && errors.Is(c.err, proofbound.ErrWallWorkBudget) {
+			c.err, c.low.over, c.gap, c.leaves = nil, true, c.low.gap, nil
+			c.done = c.low.visits > c.low.remaining
+		}
 	}
 	c.visits = 0
 }
@@ -210,15 +252,20 @@ func (c *revolveBoxCounter) test() bool {
 	return c.err == nil
 }
 
-// group walks node ni with every box of node qi.
-func (c *revolveBoxCounter) group(qi, ni int) {
-	if c.err != nil || c.done || !c.test() {
+// group walks node ni with every box of node qi. low is set while the narrower walk of c.low is still with it.
+func (c *revolveBoxCounter) group(qi, ni int, low bool) {
+	if c.err != nil || c.done || c.low != nil && c.low.over && !low || !c.test() {
 		return
 	}
 	q, n := &c.tree.nodes[qi], &c.tree.nodes[ni]
 	size := q.end - q.start
+	apart := c.gap.separates(q.box[0], q.box[1], &n.box)
+	if low && (apart || c.low.gap.separates(q.box[0], q.box[1], &n.box)) {
+		c.lowCharge(size)
+		low = false
+	}
 	switch {
-	case c.gap.separates(q.box[0], q.box[1], &n.box):
+	case apart:
 		c.charge(size)
 	case q.left < 0 && c.bounding:
 		before := c.charged
@@ -231,7 +278,11 @@ func (c *revolveBoxCounter) group(qi, ni int) {
 			members[k] = c.boxes[id]
 		}
 		before := c.charged + c.pairs
-		c.leaf(q.box, ids, members[:size], 1<<size-1, ni)
+		lowActive := uint(0)
+		if low {
+			lowActive = 1<<size - 1
+		}
+		c.leaf(q.box, ids, members[:size], 1<<size-1, lowActive, ni)
 		if c.leaves != nil {
 			c.saved += uint64(c.leaves[c.next]) - (c.charged + c.pairs - before)
 			c.next++
@@ -239,24 +290,33 @@ func (c *revolveBoxCounter) group(qi, ni int) {
 		}
 	case boxHolds(&n.box, q.box) && n.left >= 0:
 		c.charge(size)
-		c.group(qi, n.left)
-		c.group(qi, n.right)
+		if low {
+			c.lowCharge(size)
+		}
+		c.group(qi, n.left, low)
+		c.group(qi, n.right, low)
 	default:
-		c.group(q.left, ni)
-		c.group(q.right, ni)
+		c.group(q.left, ni, low)
+		c.group(q.right, ni, low)
 	}
 }
 
 // leaf walks node ni with the boxes of one leaf that active names. box holds
-// them all.
-func (c *revolveBoxCounter) leaf(box [2]r3.Vec, ids []int32, members [][2]r3.Vec, active uint, ni int) {
-	if c.err != nil {
+// them all. lowActive names those of active that the narrower walk of c.low still has.
+func (c *revolveBoxCounter) leaf(box [2]r3.Vec, ids []int32, members [][2]r3.Vec, active, lowActive uint, ni int) {
+	if c.err != nil || c.low != nil && c.low.over && (c.done || lowActive == 0) {
 		return
 	}
 	n := &c.tree.nodes[ni]
 	c.charge(bits.OnesCount(active))
+	if lowActive != 0 {
+		c.lowCharge(bits.OnesCount(lowActive))
+	}
 	if c.gap.separates(box[0], box[1], &n.box) {
 		return
+	}
+	if lowActive != 0 && c.low.gap.separates(box[0], box[1], &n.box) {
+		lowActive = 0
 	}
 	other := n.box
 	if !boxHolds(&other, box) {
@@ -265,23 +325,35 @@ func (c *revolveBoxCounter) leaf(box [2]r3.Vec, ids []int32, members [][2]r3.Vec
 				active &^= 1 << k
 			}
 		}
+		lowActive &= active
+		for k := range members {
+			if lowActive&(1<<k) != 0 && c.low.gap.separates(members[k][0], members[k][1], &other) {
+				lowActive &^= 1 << k
+			}
+		}
 		if active == 0 {
 			return
 		}
 	}
 	if n.left >= 0 {
 		left, right := n.left, n.right
-		c.leaf(box, ids, members, active, left)
-		c.leaf(box, ids, members, active, right)
+		c.leaf(box, ids, members, active, lowActive, left)
+		c.leaf(box, ids, members, active, lowActive, right)
 		return
 	}
 	found := c.tree.order[n.start:n.end]
 	c.charge(bits.OnesCount(active) * len(found))
+	if lowActive != 0 {
+		c.lowCharge(bits.OnesCount(lowActive) * len(found))
+	}
 	for _, j := range found {
 		b := c.boxes[j]
 		for k, i := range ids {
 			if active&(1<<k) != 0 && j > i && !c.gap.separates(members[k][0], members[k][1], &b) {
 				c.pairs++
+				if lowActive&(1<<k) != 0 && !c.low.gap.separates(members[k][0], members[k][1], &b) {
+					c.low.pairs++
+				}
 			}
 		}
 	}

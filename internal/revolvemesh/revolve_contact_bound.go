@@ -34,26 +34,41 @@ const maxPairBoundWalk = maxPairBoundWork / 4
 // Check charges the work an audit of a would do, and returns CheckWork's
 // refusal when the call's work passes the ceiling.
 func (w *PairWork) Check(ctx context.Context, a RevolveFacetAudit) error {
+	_, err := w.check(ctx, a, -1)
+	return err
+}
+
+// CheckRoom is Check of a, whose displacement is a room wider than the mesh's own displacement coord. Where it
+// refuses, bothRefused reports that Check of the same mesh at coord, from the work w held before this call, refuses with
+// the same error: the walk that counts a's work counts that one too. w then holds the counted work that Check at coord
+// would leave, so a later mesh of the call is judged as after it. spent stays that of a's own bound, which changes how
+// a later mesh is counted and not whether it is admitted. False says nothing about coord.
+func (w *PairWork) CheckRoom(ctx context.Context, a RevolveFacetAudit, coord float64) (bothRefused bool, err error) {
+	return w.check(ctx, a, proofbound.ProductUpper(2, coord))
+}
+
+// check is Check. narrow is CheckRoom's margin at coord, or negative where there is none to read.
+func (w *PairWork) check(ctx context.Context, a RevolveFacetAudit, narrow float64) (bool, error) {
 	const ceiling = proofbound.MaxFacetPairTestsPerCall
 	margin := proofbound.ProductUpper(2, a.delta)
 	if w.exact > ceiling || !(margin >= 0) || proofbound.IsNonFinite(margin) {
 		_, err := a.CheckWork(ctx, w.exact)
-		return err
+		return false, err
 	}
 	budget := &revolveCandidateBudget{parent: proofbound.NewWorkBudget(ctx), remaining: maxPairBoundWork - w.spent}
 	s, bounded, err := newPairSearch(budget, a, margin)
 	w.spent += budget.used
 	if err != nil {
-		return err
+		return false, err
 	}
 	if bounded && w.putOff(a, s.bound) {
-		return nil
+		return false, nil
 	}
 	for _, p := range w.pending {
 		work, err := p.CheckWork(ctx, w.exact)
 		w.exact += work
 		if err != nil {
-			return err
+			return false, err
 		}
 	}
 	w.bound, w.pending = w.exact, nil
@@ -61,18 +76,53 @@ func (w *PairWork) Check(ctx context.Context, a RevolveFacetAudit) error {
 		work, err := a.CheckWork(ctx, w.exact)
 		w.exact += work
 		w.bound = w.exact
-		return err
+		return false, err
 	}
 	if w.putOff(a, s.bound) {
-		return nil
+		return false, nil
 	}
-	work, counted, err := s.count(ctx, ceiling-w.exact)
+	var low *lowCount // nil where the narrower count is not read on the way
+	found, ok, err := s.lowCount(ctx, a, narrow, ceiling-w.exact)
+	if err != nil {
+		return false, err
+	}
+	if ok {
+		low = &found
+	}
+	work, counted, err := s.count(ctx, ceiling-w.exact, low)
 	if err == nil && !counted && w.putOff(a, work) {
-		return nil
+		return false, nil
+	}
+	bothRefused := err != nil && ctx.Err() == nil && low != nil && low.over && low.refuses()
+	if bothRefused {
+		work = low.charged()
 	}
 	w.exact += work
 	w.bound = w.exact
-	return err
+	return bothRefused, err
+}
+
+// lowCount sets up the narrower walk that count makes on the way at margin narrow, under the same remaining work. It
+// returns false where there is no such margin, or where the count at it would not walk the same tree.
+func (s *pairSearch) lowCount(ctx context.Context, a RevolveFacetAudit, narrow float64, remaining uint64) (lowCount, bool, error) {
+	// A work budget that ctx carries pays for the setup below and for each count, so it keeps the two counts apart.
+	if proofbound.CarriedWork(ctx) != nil || s.sweep || !(narrow >= 0 && narrow <= s.gap.margin) {
+		return lowCount{}, false, nil
+	}
+	budget := revolveCandidateBudget{parent: proofbound.NewWorkBudget(ctx), remaining: remaining}
+	sweep, err := preferContactSweep(&budget, a.boxes, narrow)
+	if errors.Is(err, proofbound.ErrWallWorkBudget) {
+		return lowCount{}, false, nil
+	}
+	if err != nil || sweep {
+		return lowCount{}, false, err
+	}
+	// The count at narrow differs in the work of choosing its search. The rest of the fixed work reads no margin.
+	fixed := s.fixed - s.chose + budget.used
+	if fixed > remaining {
+		return lowCount{}, false, nil
+	}
+	return lowCount{gap: newRevolveBoxGap(narrow), fixed: fixed, remaining: remaining - fixed}, true, nil
 }
 
 // putOff leaves a uncounted when bound, which its work cannot pass, fits what
@@ -99,6 +149,7 @@ type pairSearch struct {
 	visits uint64
 	tree   revolveBoxTree
 	leaves []uint32
+	chose  uint64 // the part of fixed that chose between the sweep and the tree
 }
 
 // newPairSearch sets the search up and bounds its work. A sweep's visit finds
@@ -117,9 +168,11 @@ func newPairSearch(budget *revolveCandidateBudget, a RevolveFacetAudit, margin f
 func (s *pairSearch) prepare(budget *revolveCandidateBudget, a RevolveFacetAudit, margin float64) error {
 	*s = pairSearch{boxes: a.boxes, gap: newRevolveBoxGap(margin)}
 	var err error
+	before := budget.used
 	if s.sweep, err = preferContactSweep(budget, a.boxes, margin); err != nil {
 		return err
 	}
+	s.chose = budget.used - before
 	if s.sweep {
 		s.order, s.ends, s.visits, err = planSweepVisits(budget, a.boxes, s.gap)
 	} else {
@@ -157,7 +210,7 @@ func (s *pairSearch) boundTree(budget *revolveCandidateBudget) error {
 	}
 	walk := revolveCandidateBudget{parent: budget.parent, remaining: min(budget.remaining, maxPairBoundWalk)}
 	c := revolveBoxCounter{tree: s.tree, boxes: s.boxes, gap: s.gap, budget: &walk, bounding: true}
-	c.group(0, 0)
+	c.group(0, 0, false)
 	c.flush()
 	budget.remaining -= walk.used
 	budget.used += walk.used
@@ -167,9 +220,10 @@ func (s *pairSearch) boundTree(budget *revolveCandidateBudget) error {
 }
 
 // count returns the work CheckWork counts, and its refusal when that passes
-// remaining. Once the work left cannot pass it, count stops and returns false
+// remaining. Where low is not nil, a tree's walk also tallies the work at low's
+// narrower margin, and low.over reports that both pass remaining. Once the work left cannot pass it, count stops and returns false
 // with an upper bound that fits. The bound must not fit remaining.
-func (s *pairSearch) count(ctx context.Context, remaining uint64) (uint64, bool, error) {
+func (s *pairSearch) count(ctx context.Context, remaining uint64, low *lowCount) (uint64, bool, error) {
 	budget := revolveCandidateBudget{parent: proofbound.NewWorkBudget(ctx), remaining: remaining}
 	spare := s.bound - remaining
 	var pairs uint64
@@ -180,10 +234,15 @@ func (s *pairSearch) count(ctx context.Context, remaining uint64) (uint64, bool,
 	case s.sweep:
 		pairs, counted, err = countPlannedSweep(&budget, s.boxes, s.gap, s.order, s.ends, s.visits, spare)
 	default:
-		c := revolveBoxCounter{tree: s.tree, boxes: s.boxes, gap: s.gap, budget: &budget, leaves: s.leaves, spare: spare}
-		c.group(0, 0)
+		c := revolveBoxCounter{tree: s.tree, boxes: s.boxes, gap: s.gap, budget: &budget, leaves: s.leaves, spare: spare, low: low}
+		c.group(0, 0, low != nil)
 		c.flush()
 		pairs, counted, err = c.pairs, !c.done, c.err
+		if low != nil && err == nil && (low.over || counted && pairs > budget.remaining) {
+			// The walk's work passes remaining, whether its visits or its pairs do.
+			low.over, counted = true, true
+			err = proofbound.ErrWallWorkBudget
+		}
 	}
 	if errors.Is(err, proofbound.ErrWallWorkBudget) {
 		return budget.used, true, revolveFacetPairWorkLimit()
