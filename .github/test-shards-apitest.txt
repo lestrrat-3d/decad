@@ -61,6 +61,7 @@
 1	0.01	TestCapHelpers
 1	1.50	TestCarrierRecordWheelUnionFilletAndBore
 1	0.01	TestChamferAngleBevelsTheRimsOfARod
+1	0.10	TestChamferEveryEdgeOfBoxRefusals
 1	0.01	TestChamferLineArcCorner
 1	1.70	TestCircularLoftEmergingFlat
 1	0.01	TestCircularLoftEmergingFlatRefusesOffTangent
@@ -780,6 +781,7 @@
 4	0.01	TestBossOnACylinderRefusals
 4	2.50	TestBossPilotWithACountersink
 4	0.02	TestBrepChamferAllStraightOuterEdges
+4	0.04	TestBrepChamferAllStraightOuterEdgesAnyPlacement
 4	0.20	TestBrepLoopNetworkBoxTwoFaces
 4	0.10	TestBrepPartialArcChainLug
 4	0.05	TestBrepPartialChamferWallSurvey
@@ -796,6 +798,7 @@
 4	0.01	TestChainGateDiameterCurvedExtrudeVerify
 4	0.01	TestChamferAngleOnAHexagonEdge
 4	0.10	TestChamferClearOfHoleBuilds
+4	0.10	TestChamferEveryEdgeOfBoxNormalsFarAway
 4	0.20	TestChamferOfAPocketsFloorEdgesFillsTheirWedges
 4	0.02	TestChamferOfEdgesMeetingAtAReflexCornerRefusesALugInTheirBand
 4	8.00	TestChamferPlateAfterPatternSocketCut
@@ -1035,7 +1038,6 @@
 5	2.70	TestBossRootFilletRefusesArcEndsOnOneFace
 5	3.60	TestBossRootFilletRefusesHalfCircleArc
 5	0.70	TestBossShapedWithAPilot
-13	0.04	TestBrepChamferAllStraightOuterEdgesAnyPlacement
 5	0.10	TestBrepChamferAllStraightOuterEdgesSetbackAdmission
 5	0.50	TestBrepLoopChamferPublicRoundedPlateExports
 5	0.20	TestBrepLoopFilletCornerCutVerifiesSound
@@ -1274,6 +1276,7 @@
 5	0.10	TestBlendsNameOnlyTheRestOfAFace
 5	3.50	TestTurnedPartsBesideOneAnother
 5	6.00	TestBlendOfARimAsSeen
+5	0.10	TestBrepChamferAllStraightOuterEdgesWall
 6	0.10	FuzzReadSTEP
 6	0.01	TestAnalyticChordsAreCharged
 6	0.01	TestArrangeRefusesBadBodyLists
@@ -1299,6 +1302,7 @@
 6	0.10	TestCapBlendUndercutStillDecidedOnOrdinaryBand
 6	0.01	TestChainGateDiameterLoftHasToleranceReference
 6	0.01	TestChamferAngleRefusals
+6	0.10	TestChamferBoxEdgesAndRectangularMouth
 6	0.01	TestChamferOfEdgesSharingCornersRefusesWhatItWouldOvercut
 6	0.60	TestChamferOfEveryEdgeOfABoxLeavesTheCornersAsCutByThreePlanes
 6	4.60	TestChamferTangentChainAcrossPlanesBars
@@ -2024,10 +2028,6 @@
 8	0.01	TestWebPathOfOneLineIsARib
 8	0.18	TestVerifyThinOverlapUndecided
 6	0.30	TestChamferEveryEdgeOfPocketedBox
-11	0.10	TestChamferEveryEdgeOfBoxNormalsFarAway
-11	0.50	TestChamferEveryEdgeOfPocketedBoxStaysPlaced
-9	0.10	TestChamferBoxEdgesAndRectangularMouth
-13	0.10	TestChamferEveryEdgeOfBoxRefusals
 6	0.05	TestChamferEveryEdgeOfLShapeStaysRefused
 9	12.50	TestAlignedPadRimOnTrimmedFlange
 9	0.02	TestArcFragmentPrismReadingsAreTight
@@ -2039,7 +2039,6 @@
 9	0.01	TestBodyPatchPlanarHoleFillTessellates
 9	0.01	TestBossRefusesAFaceThatIsNeitherPlanarNorCylindrical
 9	0.20	TestBossRibsStandAtTheWallOfARectangularBoss
-11	0.10	TestBrepChamferAllStraightOuterEdgesWall
 9	0.02	TestBrepLoopChamferPublicPlateTopLoop
 9	0.80	TestBrepLoopNetworkTessellate
 9	0.10	TestBrepRouteEFilletEndFacesAgree
@@ -3283,6 +3282,7 @@
 14	0.01	TestCapBlendWholeCircleInheritsComputedCapLevelBound
 14	0.02	TestChamferAllEdgesOfCrossDrilledBarKeepsItsBore
 14	0.01	TestChamferContextCancellationDuringPreprocessingLeavesReceiverLive
+14	0.50	TestChamferEveryEdgeOfPocketedBoxStaysPlaced
 14	63.70	TestChamferFreeformBothRimsHoldTheOneRimBound
 14	6.10	TestChamferTangentChainAcrossPlanesSlot
 14	14.00	TestChamferWindowLoopsRefusals
