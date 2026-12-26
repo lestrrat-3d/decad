@@ -804,10 +804,13 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 		return fmt.Errorf("%w: a face has a zero normal", ErrMalformed)
 	}
 	vAxis := normal.Cross(u)
+	// The face is projected from a point of its own, so the rounding of the areas follows its size, not its place.
+	origin := outerRing[0]
 	project := func(ring []r3.Vec, wantCounterClockwise bool) []polytri.Point {
 		out := make([]polytri.Point, len(ring))
 		for i, p := range ring {
-			out[i] = polytri.Point{p.Dot(u), p.Dot(vAxis)}
+			d := p.Sub(origin)
+			out[i] = polytri.Point{d.Dot(u), d.Dot(vAxis)}
 		}
 		area := 0.0
 		for i := range out {

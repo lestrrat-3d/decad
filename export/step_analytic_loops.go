@@ -20,11 +20,11 @@ func planeHolesRunRight(body *decad.Body) bool {
 		if !ok || len(loops) < 2 {
 			continue
 		}
-		areas, clear := make([]float64, len(loops)), make([]bool, len(loops))
+		areas, readable := make([]float64, len(loops)), make([]bool, len(loops))
 		outer := 0
 		for i, loop := range loops {
 			area, margin, ok := loopSignedArea(loop, plane.Frame)
-			areas[i], clear[i] = area, ok && math.Abs(area) > margin
+			areas[i], readable[i] = area, ok && math.Abs(area) > margin
 			if math.Abs(area) > math.Abs(areas[outer]) {
 				outer = i
 			}
@@ -33,7 +33,7 @@ func planeHolesRunRight(body *decad.Body) bool {
 			outer = marked
 		}
 		for i := range loops {
-			if i != outer && !(clear[i] && clear[outer] && areas[i]*areas[outer] < 0) {
+			if i != outer && !(readable[i] && readable[outer] && areas[i]*areas[outer] < 0) {
 				return false
 			}
 		}

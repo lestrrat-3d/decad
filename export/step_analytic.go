@@ -639,9 +639,10 @@ func arcSweep(edge *decad.Edge, arc decad.Arc3) (float64, bool) {
 // read, to orient the loop's STEP placement; the area of a face that closes
 // a region is never near zero.
 func loopAreaAbout(loop *decad.Loop, u, v, n r3.Vec) (float64, bool) {
-	area := 0.0
+	// Coordinates are taken from the first vertex, so the rounding follows the loop's size, not its place.
+	area, first := 0.0, loop.CoEdges()[0].Start().Position().Value
 	for _, ce := range loop.CoEdges() {
-		a, b := ce.Start().Position().Value, ce.End().Position().Value
+		a, b := ce.Start().Position().Value.Sub(first), ce.End().Position().Value.Sub(first)
 		area += (a.Dot(u)*b.Dot(v) - b.Dot(u)*a.Dot(v)) / 2
 		arc, ok := ce.Edge().Curve().(decad.Arc3)
 		if !ok {

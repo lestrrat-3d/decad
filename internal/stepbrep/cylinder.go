@@ -156,37 +156,81 @@ func (r *reader) onStatedCone(surface stepread.Entity, f frame, points []r3.Vec)
 	return nil
 }
 
-// planeAngleUnit is the size in radians of the file's plane angle unit: its first conversion-based DEGREE, else its SI
-// RADIAN. A file that states neither, or another conversion, wraps decaderr.ErrUnsupported.
+// planeAngleUnit is the size in radians of the plane angle unit that the file's representation contexts assign. Every
+// unit a GLOBAL_UNIT_ASSIGNED_CONTEXT lists with a PLANE_ANGLE_UNIT part must be the plain SI radian, or a degree whose
+// factor is π/180 of it, and they must all be the same size. Anything else, or none, wraps decaderr.ErrUnsupported.
 func planeAngleUnit(m *stepread.Model) (float64, error) {
-	radian := false
+	size := 0.0
 	for _, id := range sortedIDs(m) {
-		e := m.Entities[id]
-		if !slices.ContainsFunc(e.Parts, func(p stepread.Part) bool { return p.Name == "PLANE_ANGLE_UNIT" }) {
-			continue
-		}
-		for _, p := range e.Parts {
-			if len(p.Params) == 0 {
+		for _, unit := range contextUnits(m.Entities[id]) {
+			e := m.Entities[unit]
+			if !slices.ContainsFunc(e.Parts, func(p stepread.Part) bool { return p.Name == "PLANE_ANGLE_UNIT" }) {
 				continue
 			}
-			switch p.Name {
-			case "CONVERSION_BASED_UNIT":
-				if name, ok := p.Params[0].(stepread.String); ok && strings.EqualFold(string(name), "DEGREE") {
-					return math.Pi / 180, nil
-				}
-				return 0, fmt.Errorf("%w: unknown plane angle unit", decaderr.ErrUnsupported)
-			case "SI_UNIT":
-				if len(p.Params) >= 2 {
-					name, ok := p.Params[1].(stepread.Enum)
-					radian = radian || ok && name == "RADIAN"
-				}
+			found, ok := angleSize(m, e)
+			if !ok || size != 0 && found != size {
+				return 0, fmt.Errorf("%w: unit #%d is not the one plane angle unit, a radian or a degree", decaderr.ErrUnsupported, unit)
+			}
+			size = found
+		}
+	}
+	if size == 0 {
+		return 0, fmt.Errorf("%w: no representation context assigns a plane angle unit", decaderr.ErrUnsupported)
+	}
+	return size, nil
+}
+
+// angleSize is the size in radians of the plane angle unit e: 1 for the plain SI radian, π/180 for a DEGREE that states
+// that factor of it.
+func angleSize(m *stepread.Model, e stepread.Entity) (float64, bool) {
+	if isRadian(e) {
+		return 1, true
+	}
+	for _, p := range e.Parts {
+		if p.Name != "CONVERSION_BASED_UNIT" || len(p.Params) < 2 {
+			continue
+		}
+		name, okName := p.Params[0].(stepread.String)
+		ref, okRef := p.Params[1].(stepread.Ref)
+		if !okName || !okRef || !strings.EqualFold(string(name), "DEGREE") {
+			return 0, false
+		}
+		params := m.Entities[int(ref)].Params
+		for _, part := range m.Entities[int(ref)].Parts {
+			if part.Name == "MEASURE_WITH_UNIT" {
+				params = part.Params
+			}
+		}
+		if len(params) < 2 {
+			return 0, false
+		}
+		measure, okMeasure := params[0].(stepread.Typed)
+		base, okBase := params[1].(stepread.Ref)
+		if !okMeasure || !okBase || len(measure.Values) != 1 || !isRadian(m.Entities[int(base)]) {
+			return 0, false
+		}
+		factor, ok := measure.Values[0].(stepread.Number)
+		return math.Pi / 180, ok && math.Abs(float64(factor)-math.Pi/180) <= 1e-9
+	}
+	return 0, false
+}
+
+// isRadian reports whether e is the SI radian with no prefix.
+func isRadian(e stepread.Entity) bool {
+	radian := false
+	for _, p := range e.Parts {
+		switch p.Name {
+		case "CONVERSION_BASED_UNIT":
+			return false
+		case "SI_UNIT":
+			if len(p.Params) >= 2 {
+				_, unprefixed := p.Params[0].(stepread.Null)
+				name, ok := p.Params[1].(stepread.Enum)
+				radian = unprefixed && ok && name == "RADIAN"
 			}
 		}
 	}
-	if !radian {
-		return 0, fmt.Errorf("%w: the file states no plane angle unit", decaderr.ErrUnsupported)
-	}
-	return 1, nil
+	return radian
 }
 
 // tipFan cuts a cone wall whose ring touches the axis at ring[tip] alone into
