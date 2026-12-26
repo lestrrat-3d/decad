@@ -8519,7 +8519,8 @@ states a displacement. Which face is `A` follows from the axis. A near miss refu
 Let `u` be the distance of a row from the axis, measured into `A`, and `u₀` the edge's own. The row at `u` ends at
 `y(u) = √(R² − u²)` from the axis along the edge. Its line meets `G` twice; the end takes the meeting whose `n·d̂` has
 the sign it has at the corner `V`, never the nearer one. With `m` the smallest `|n·d̂|` over `u₀ … u₀ + r`, less `G`'s
-normal bound, `m < minSine` refuses.
+normal bound, `m < minSine` refuses. `u` is read from points at the size of the coordinates, so `m` is taken at the
+farthest `u` its rounding allows, before the root.
 
 *Rows.* The end curve is `γ = q + s·d̂` with `|q'| = |q''| = r`. `n·γ' = 0` gives `|s'| ≤ r/m`, and the distance from
 the axis has a second derivative of norm `1/R`, so `|s''| ≤ (r + r²(1 + 1/m)²/R)/m`. A chord over `Δφ` lies within
