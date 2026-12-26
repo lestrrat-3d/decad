@@ -3,6 +3,7 @@ package boredshaft
 import (
 	"context"
 	"fmt"
+	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -188,6 +189,16 @@ func (c Cut) moments(R iv) (solidMoments, bool) {
 			second[i][j] = second[j][i]
 		}
 	}
+	// The removed points are those of the bore's true faces, which lie within shell of the ones stated above: an elliptic
+	// section or a tilted floor shifts a signed moment that the widened readings cancel.
+	shell, far := c.shell(R)
+	volume = give(volume, shell)
+	first[0], first[1], first[2] = give(first[0], shell*far), give(first[1], shell*far), give(first[2], shell*far)
+	for i := range second {
+		for j := range second[i] {
+			second[i][j] = give(second[i][j], shell*far*far)
+		}
+	}
 	// In the shaft's coordinates, about Foot and then about the origin.
 	m := intervaljet.Cross3V(c.Axis, c.Normal)
 	basis := [3][3]iv{c.Normal, m, c.Axis} // basis[a] is the direction of the bore's coordinate a
@@ -213,4 +224,22 @@ func (c Cut) moments(R iv) (solidMoments, bool) {
 		}
 	}
 	return out, true
+}
+
+// shell bounds the volume between the bore c states and the one its tool denotes, and far the distance from the origin of
+// every point of either. The widths of c's readings and of R bound how far a face can lie from where c states it, and both
+// removed sets are convex and inside a cylinder of the bore's radius and of length 2(R + r)/Sin.
+func (c Cut) shell(R iv) (volume, far float64) {
+	width := func(x iv) float64 { return intervaljet.Up(x.Hi - x.Lo) }
+	radius := intervaljet.Up(c.Radius.Hi + width(c.Radius))
+	length := intervaljet.Up(intervaljet.Up(2*intervaljet.Up(R.Hi+radius)) / c.Sin.Lo)
+	move := width(R) + width(c.Radius) + width(c.Offset) + width(c.Ends[0]) + width(c.Ends[1])
+	far = intervaljet.Up(length + radius)
+	for i := range c.Foot {
+		move += width(c.Foot[i]) + width(c.Normal[i])*radius + width(c.Axis[i])*length
+		far = intervaljet.Up(far + max(-c.Foot[i].Lo, c.Foot[i].Hi))
+	}
+	move = intervaljet.Up(move * (1 + 0x1p-40))
+	area := intervaljet.Up(2 * math.Pi * radius * (length + radius) * (1 + 0x1p-40))
+	return intervaljet.Up(2 * area * move), far
 }
