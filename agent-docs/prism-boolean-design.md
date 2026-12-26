@@ -3567,7 +3567,8 @@ bit as signed axes of X's reference frame (its first face's), and every
 segment of both over its natural range, walked either way. Y's record is
 moved into `g`, Y's axes at the reference origin, by the exact rational dot
 of the origin difference with each axis. The pair is admitted only when
-every moved coordinate and level is a float, so a datum plane and its
+every moved coordinate and level is a float (the last pass also takes a level
+that rounds, "Tool inside a round wall"), so a datum plane and its
 `CreateOffsetPlane` at a float distance meet it and a shift that would round
 misses. B3 binds a prism or stacked X; a brep X has no single sweep and takes
 Y along any reference axis, so a cross-drilled bar takes a hole down its own
@@ -3642,8 +3643,9 @@ through or crossing reach:
 - The tool's tube meets one or two target faces' boxes (the through reach's
   box test, unwidened), and each face lies across the tool's sweep.
 - Each face sits at a marked cap's level, compared as recorded floats, two
-  faces at the two distinct caps, and each face's level displacement and its
-  cap's are both zero, so the face and the cap denote one plane. A marked cap
+  faces at the two distinct caps, and the face and the cap denote one plane:
+  either both levels are undisplaced, or both state the exact level they denote
+  (`prismplacement.SameDenotedLevel`) and state the same one. A marked cap
   whose plane holds only faces apart from the tube is not the contact; when a
   face meets the tool at no marked cap (a face crossing the tube strictly
   inside its interval), or two faces sit at one cap's level, the pair misses.
@@ -3676,8 +3678,8 @@ match, so a section touching the face's boundary misses. Each hole's rim is
 the wall's rim at the shared level, one circle bounding one swept wall, so
 §4.2's refusal of a rim shared by two cylinder pieces does not arise. A
 tool one ulp off the face, a cap level that rounds onto the face's
-float (an inch length converted to 10 mm), and a face whose level carries a
-displacement keep the mesh path. A pin bridging the gap and running on into
+float (an inch length converted to 10 mm), and a face whose displaced level states
+no exact one keep the mesh path. A pin bridging the gap and running on into
 the far wall, by any length down to one ulp, meets that wall strictly inside
 its interval, so the flush reach misses it and the sweep walk below builds
 it; one stopping one ulp short of the far wall meets the near face alone and
@@ -3860,6 +3862,15 @@ takes keeps its record, its face order and its roles.
   circles, a section inside both or outside both is clear of it. So a hole
   through a boss with a rounded foot is clear of the foot. Any other band keeps
   the box test.
+- **Depths that round.** A pocket 3.3 mm deep, drawn on the top of a 20 mm
+  plate, ends at a level no float holds. The blind cut holds its floor at the
+  nearest float and records the exact level beside it, and
+  `breprecord.Face.Denoted` carries that level into the face record. In this
+  pass `classbgeom.ShiftedTool` holds a tool level whose shift rounds by the same
+  rule. A boss drawn at the same depth then holds the floor's float and states
+  its exact level, so the flush reach takes it. A tool whose level states no
+  exact one misses, and so does one that ends at another level under the same
+  float.
 - **Stepped stacks.** This pass also reads a stacked prism whose outer loop
   changes from slab to slab, with one region in each slab: a plate with a boss.
   Its face view is the one of a stack with one outer loop, a wall per loop

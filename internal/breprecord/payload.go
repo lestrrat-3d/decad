@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/filletband"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/prismshell"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -72,11 +73,16 @@ type Face struct {
 	Wall             sectionrecord.CurveSegment
 	Z0, Z1           float64
 	Z0Delta, Z1Delta float64
-	Side0, Side1     []brepgeom.Split
-	Delta            float64
-	Role             string
-	Blend            string
-	WallCarrier      brepgeom.CircleCarrier
+	// Denoted is the exact level a planar face at a displaced Z0 denotes, where
+	// the source record states it (agent-docs/prism-boolean-design.md Part G §3
+	// "Flush cap contact"). It answers only for the Z0 and Z0Delta it was
+	// recorded with, so a copy that moves the level loses it. A swept face has none.
+	Denoted      prismplacement.LevelDenotation
+	Side0, Side1 []brepgeom.Split
+	Delta        float64
+	Role         string
+	Blend        string
+	WallCarrier  brepgeom.CircleCarrier
 	// WallLine is the recorded line a straight Wall restates through moved ends
 	// (JoinProfile, a route E trim), walked the way Wall is. The wall's
 	// direction is read from it. nil for a wall that is its own record.

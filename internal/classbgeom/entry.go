@@ -330,7 +330,7 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	for i, f := range x.Faces {
 		cp.faces[i] = FaceRecord{
 			Region: f.Region, Wall: f.Wall, Z0: f.Z0, Z1: f.Z1,
-			Z0Delta: f.Z0Delta, Z1Delta: f.Z1Delta, Outward: f.Outward,
+			Z0Delta: f.Z0Delta, Z1Delta: f.Z1Delta, Denoted: f.Denoted, Outward: f.Outward,
 			Axis: embeds[i].Axis, Sign: embeds[i].Sign, Brep: isBrep,
 		}
 	}
@@ -377,14 +377,15 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	if len(y.Profile.Holes) != 0 {
 		return Pair{}, false, nil
 	}
-	shifted, ok := ShiftedTool(ref, y, g)
+	shifted, ok := ShiftedTool(ref, y, g, lift.byCircle)
 	if !ok {
 		return Pair{}, false, nil
 	}
 	cp.y = shifted
 	cp.tool = ToolRecord{
 		Profile: shifted.Profile, Z0: shifted.Z0, Z1: shifted.Z1,
-		Z0Delta: shifted.Z0Delta, Z1Delta: shifted.Z1Delta, Axis: cp.axis, Sign: cp.sign,
+		Z0Delta: shifted.Z0Delta, Z1Delta: shifted.Z1Delta,
+		Z0Denoted: shifted.Z0Denoted, Z1Denoted: shifted.Z1Denoted, Axis: cp.axis, Sign: cp.sign,
 		ByCircle: lift.byCircle,
 	}
 	// B6: every line runs along a reference axis. Under B4 that is parallel

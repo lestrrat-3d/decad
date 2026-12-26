@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 )
@@ -16,6 +17,7 @@ type FaceRecord struct {
 	Wall             sectionrecord.CurveSegment
 	Z0, Z1           float64
 	Z0Delta, Z1Delta float64
+	Denoted          prismplacement.LevelDenotation // breprecord.Face.Denoted
 	Outward          bool
 	Axis             [3]int
 	Sign             [3]float64
@@ -32,8 +34,11 @@ type ToolRecord struct {
 	Profile          momentinput.Profile
 	Z0, Z1           float64
 	Z0Delta, Z1Delta float64
-	Axis             [3]int
-	Sign             [3]float64
+	// Z0Denoted and Z1Denoted are the exact levels of displaced ends, where the
+	// prism states them.
+	Z0Denoted, Z1Denoted prismplacement.LevelDenotation
+	Axis                 [3]int
+	Sign                 [3]float64
 	// ByCircle reads a round wall or a round loop along the sweep by its circle
 	// (clearOf), so a tool inside the wall of a round boss does not meet it.
 	ByCircle bool

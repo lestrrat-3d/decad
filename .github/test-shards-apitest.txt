@@ -1004,6 +1004,7 @@
 4	0.01	TestThickenStagedFamiliesRefuse
 4	0.01	TestThroughStopDenotedLevelThroughHole
 4	0.10	TestThroughStopDenotedLevelUnionKeepsDenotation
+4	1.00	TestToolOnASlantedBody
 4	0.01	TestTrimSeesAnAxialRaiseBelowTheOriginSpacing
 4	0.01	TestUnionBoxBottomKeepsTheBoxCapRole
 4	1.50	TestUnionHoledSharedSpanBoss
@@ -1270,7 +1271,6 @@
 5	0.01	TestThickenPatchSides
 5	0.01	TestThickenStraightSweepSheetBuildsReplayableSolid
 5	0.01	TestTiltedPrismPublishesBoundedVolume
-5	1.00	TestToolOnASlantedBody
 5	0.01	TestUndercutArcWindowFollowsTheRecord
 5	0.01	TestUnionCommandCopiesItsBodies
 5	0.10	TestUnionHoledSharedSpanSharpSector

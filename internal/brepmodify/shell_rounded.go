@@ -172,6 +172,7 @@ func sharpFloorPrism(ctx context.Context, bp breprecord.Payload) (prismrecord.Pa
 		low, high = top, floor
 	}
 	pp.Z0, pp.Z0Delta, pp.Z1, pp.Z1Delta = low.Z0, low.Z0Delta, high.Z0, high.Z0Delta
+	pp.Z0Denoted, pp.Z1Denoted = low.Denoted, high.Denoted
 
 	// A refusal on the way back means bp is no such prism.
 	view, err := breprecord.OfPrism(pp)

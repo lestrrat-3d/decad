@@ -4,6 +4,7 @@ import (
 	"context"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 )
@@ -67,6 +68,9 @@ func tubeSlabs(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen f
 			return nil, false, nil
 		}
 		slab.Face = fi
+		if f.Region != nil {
+			slab.Denoted = restatedLevel(f.Z0, f.Z0Delta, f.Denoted, f.Sign[2], slab.Level)
+		}
 		slabs = append(slabs, slab)
 	}
 	if len(slabs) == 0 || (limit > 0 && len(slabs) > limit) {
@@ -92,8 +96,9 @@ const (
 // in the plane of a tool cap (agent-docs/prism-boolean-design.md Part G §3 "Flush
 // cap contact"). flush names the tool caps CoplanarFaces found in a target
 // plane. The tube meets one or two faces, and each must sit at a distinct
-// marked cap's level, compared as recorded floats, with the face's and that
-// cap's level displacements zero, so the face and the cap denote one plane.
+// marked cap's level, compared as recorded floats. Both levels are undisplaced, or
+// both state the exact level they denote and state the same one, so the face and
+// the cap denote one plane.
 // The tube meets no other face's box, so the open tube holds no target
 // boundary and the tool lies wholly on one side of the target: outside when
 // a face's outward normal points from its cap into the tool, inside
@@ -104,9 +109,12 @@ func FlushReach(ctx context.Context, faces []FaceRecord, tool ToolRecord, flush 
 	if err != nil || !ok {
 		return nil, 0, false, err
 	}
-	ends := [2]struct{ at, other, delta float64 }{
-		{tool.Z0, tool.Z1, tool.Z0Delta},
-		{tool.Z1, tool.Z0, tool.Z1Delta},
+	ends := [2]struct {
+		at, other, delta float64
+		denoted          prismplacement.LevelDenotation
+	}{
+		{tool.Z0, tool.Z1, tool.Z0Delta, tool.Z0Denoted},
+		{tool.Z1, tool.Z0, tool.Z1Delta, tool.Z1Denoted},
 	}
 	var side FlushSide
 	var met [2]bool
@@ -118,8 +126,14 @@ func FlushReach(ctx context.Context, faces []FaceRecord, tool ToolRecord, flush 
 				break
 			}
 		}
-		if k < 0 || s.LevelDelta != 0 || ends[k].delta != 0 {
+		if k < 0 {
 			return nil, 0, false, nil
+		}
+		if s.LevelDelta != 0 || ends[k].delta != 0 {
+			own := restatedLevel(ends[k].at, ends[k].delta, ends[k].denoted, tool.Sign[2], s.Level)
+			if !prismplacement.SameDenotedLevel(s.Level, s.LevelDelta, s.Denoted, s.Level, ends[k].delta, own) {
+				return nil, 0, false, nil
+			}
 		}
 		met[k] = true
 		level := tool.Sign[2]*ends[k].at + 0
@@ -145,6 +159,9 @@ type Slab struct {
 	Face              int
 	Level, LevelDelta float64
 	Outward           int
+	// Denoted is the exact level a displaced planar face denotes, on the axis
+	// Level is stated on.
+	Denoted prismplacement.LevelDenotation
 }
 
 // AcrossFace carries the recorded fields needed to classify one face across

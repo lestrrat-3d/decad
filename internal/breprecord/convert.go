@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/prismshell"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -69,9 +70,9 @@ func OfPrismWithRoles(pp prismrecord.Payload) (Payload, []string, error) {
 	region := pp.Profile
 	bp.Faces = append(bp.Faces,
 		Face{Frame: pp.Frame, Region: &region, Z0: pp.Z0, Z1: pp.Z0,
-			Z0Delta: pp.Z0Delta, Z1Delta: pp.Z0Delta, Delta: pp.SectionDelta},
+			Z0Delta: pp.Z0Delta, Z1Delta: pp.Z0Delta, Denoted: pp.Z0Denoted, Delta: pp.SectionDelta},
 		Face{Frame: pp.Frame, Region: &region, Outward: true, Z0: pp.Z1, Z1: pp.Z1,
-			Z0Delta: pp.Z1Delta, Z1Delta: pp.Z1Delta, Delta: pp.SectionDelta},
+			Z0Delta: pp.Z1Delta, Z1Delta: pp.Z1Delta, Denoted: pp.Z1Denoted, Delta: pp.SectionDelta},
 	)
 	sourceRoles = append(sourceRoles, provenance.RoleCapStart, provenance.RoleCapEnd)
 	bp.AssignRoles()
@@ -148,25 +149,25 @@ func stackedFaces(sp stackedrecord.Payload) (Payload, []string, error) {
 				col.Start, col.Region, col.LoopIndex, segment))
 		}
 	}
-	addPlanar := func(region momentinput.Profile, z, zDelta float64, outward bool, sourceRole string) {
+	addPlanar := func(region momentinput.Profile, z, zDelta float64, denoted prismplacement.LevelDenotation, outward bool, sourceRole string) {
 		bp.Faces = append(bp.Faces, Face{Frame: sp.Frame, Region: &region, Outward: outward,
-			Z0: z, Z1: z, Z0Delta: zDelta, Z1Delta: zDelta, Delta: sp.SectionDelta})
+			Z0: z, Z1: z, Z0Delta: zDelta, Z1Delta: zDelta, Denoted: denoted, Delta: sp.SectionDelta})
 		sourceRoles = append(sourceRoles, sourceRole)
 	}
 	first, last := sp.Slabs[0], sp.Slabs[len(sp.Slabs)-1]
 	for _, region := range first.Regions {
-		addPlanar(region, first.Z0, first.Z0Delta, false, provenance.RoleCapStart)
+		addPlanar(region, first.Z0, first.Z0Delta, first.Z0Denoted, false, provenance.RoleCapStart)
 	}
 	for _, region := range last.Regions {
-		addPlanar(region, last.Z1, last.Z1Delta, true, provenance.RoleCapEnd)
+		addPlanar(region, last.Z1, last.Z1Delta, last.Z1Denoted, true, provenance.RoleCapEnd)
 	}
 	for k, boundary := range sp.Interfaces {
-		z, zDelta := sp.Slabs[k].Z1, sp.Slabs[k].Z1Delta
+		z, zDelta, denoted := sp.Slabs[k].Z1, sp.Slabs[k].Z1Delta, sp.Slabs[k].Z1Denoted
 		for e, region := range boundary.LowerExposed {
-			addPlanar(region, z, zDelta, true, fmt.Sprintf("floor(%d,%d)", k, e))
+			addPlanar(region, z, zDelta, denoted, true, fmt.Sprintf("floor(%d,%d)", k, e))
 		}
 		for e, region := range boundary.UpperExposed {
-			addPlanar(region, z, zDelta, false, fmt.Sprintf("ceiling(%d,%d)", k, e))
+			addPlanar(region, z, zDelta, denoted, false, fmt.Sprintf("ceiling(%d,%d)", k, e))
 		}
 	}
 	bp.AssignRoles()
