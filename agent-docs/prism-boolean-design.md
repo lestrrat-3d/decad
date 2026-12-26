@@ -3753,6 +3753,9 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   one not picked. A record made by a step can name its faces after that step while
   its mesh does not, so there no face has a mate. With neither answer the result is
   `ErrUnsupported`.
+  A blend in the body's own record (`blendTurned`) reads the seen shape itself. It
+  resolves with `selectSeenEdges` and `selectSeenFaces`, which leave the other shape
+  unbuilt.
   The recipe of a blend on the mesh of its operand takes only what the selector
   finds on that mesh: where it finds nothing the recipe is refused, and later
   operations read the record, whose faces keep more names.

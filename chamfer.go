@@ -8,7 +8,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/brepmodify"
 	"github.com/lestrrat-3d/decad/internal/extent"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
-	"github.com/lestrrat-3d/decad/internal/topo"
 
 	"github.com/lestrrat-3d/units"
 )
@@ -298,18 +297,22 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 	case q == nil:
 		return nil, errNilSelector
 	}
+	shape := func(ctx context.Context, b *Body, on blendPick, recipe bool) (blended, error) {
+		return chamferShape(ctx, doc, b, sel, on, dmm, dDelta, o, recipe)
+	}
+	if out, err := blendTurned(ctx, OperationChamfer, b, q, o.asym, shape); out != nil || err != nil {
+		return out, err
+	}
 	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
-	return commitBlend(ctx, OperationChamfer, b, func(ctx context.Context, b *Body, recipe bool) (blended, error) {
-		return chamferShape(ctx, doc, b, sel, q, dmm, dDelta, o, recipe)
-	})
+	return commitBlend(ctx, OperationChamfer, b, blendPick{edges: q}, shape)
 }
 
-// chamferShape bevels the edges of the shape b that q selects. Only the wedge route commits its result, and it is left out
+// chamferShape bevels the edges of the shape b that on selects. Only the wedge route commits its result, and it is left out
 // for a recipe, which commits nothing.
-func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector, q *EdgeQuery, dmm, dDelta float64, o chamferSettings, recipe bool) (blended, error) {
-	edges, err := selectBlendEdges(q, b, recipe)
+func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector, on blendPick, dmm, dDelta float64, o chamferSettings, recipe bool) (blended, error) {
+	edges, err := selectBlendEdges(on.edges, b, recipe)
 	if err != nil {
 		return blended{}, err
 	}
@@ -356,10 +359,13 @@ func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector,
 	// Reach stage 3 (§6, SX3): the asymmetric reference resolves against the
 	// receiver, after expansion, to one adjacent face per chamfered edge.
 	var asym *brepmodify.Asymmetric
-	var refs map[*topo.Edge]*topo.Face
+	refs := on.refs
 	if o.asym != nil {
-		if refs, err = resolveAsymmetricReference(b, o.asym, edges, recipe); err != nil {
-			return blended{}, err
+		if refs == nil {
+			faces := func(sel FaceSelector) ([]*Face, error) { return selectBlendFaces(sel, b, recipe) }
+			if refs, err = resolveAsymmetricReference(faces, o.asym, edges); err != nil {
+				return blended{}, err
+			}
 		}
 		asym = &brepmodify.Asymmetric{Body: bodyNode(b), Refs: refs, D: dmm, Other: o.asym.OtherMM,
 			DDelta: dDelta, OtherDelta: o.asym.OtherDelta}
