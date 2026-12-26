@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lestrrat-3d/decad/internal/ctxpoll"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/polytri"
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -744,7 +745,7 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 	}
 	var outerRing []r3.Vec
 	var holeRings [][]r3.Vec
-	for i, bv := range bounds {
+	for _, bv := range bounds {
 		ring, outer, err := r.ring(bv)
 		if err != nil {
 			return err
@@ -752,7 +753,7 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 		if len(ring) < 3 {
 			return fmt.Errorf("%w: a bound of face #%d has %d vertices", ErrMalformed, f.ID, len(ring))
 		}
-		if outer || (i == 0 && outerRing == nil && !hasOuter(r, bounds)) {
+		if outer {
 			if outerRing != nil {
 				return fmt.Errorf("%w: face #%d has two outer bounds", ErrMalformed, f.ID)
 			}
@@ -762,7 +763,19 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 		}
 	}
 	if outerRing == nil {
-		return fmt.Errorf("%w: face #%d has no outer bound", ErrMalformed, f.ID)
+		// No bound is marked, so the outline is the one that encloses the others, which has the largest area (I3).
+		i := 0
+		if len(holeRings) > 1 {
+			var err error
+			if i, err = r.largestRing(ctx, holeRings, normal); err != nil {
+				return err
+			}
+			if i < 0 {
+				return fmt.Errorf("%w: face #%d: %s: no boundary encloses the others", ErrMalformed, f.ID, polytri.ErrDegenerate)
+			}
+		}
+		outerRing = holeRings[i]
+		holeRings = slices.Delete(holeRings, i, i+1)
 	}
 	if len(outerRing) == 3 && len(holeRings) == 0 {
 		// The ring already gives the triangle. Projection and an absolute-coordinate
@@ -846,14 +859,43 @@ func (r *reader) addPlanarTriangle(p, q, s r3.Vec, flipped bool) error {
 	return nil
 }
 
-// hasOuter reports whether some bound of the face is a FACE_OUTER_BOUND.
-func hasOuter(r *reader, bounds stepread.List) bool {
-	for _, bv := range bounds {
-		if ref, ok := bv.(stepread.Ref); ok && r.m.Entities[int(ref)].Name == faceOuterBound {
-			return true
+// rankPollStride is how many ring points largestRing reads between two looks at its context.
+const rankPollStride = 1 << 12
+
+// largestRing is the index of the ring whose area across normal is larger than every other's. Each area is summed once
+// and exactly, so the order of the rings decides nothing. It is -1 where two share the largest area, and where a point
+// is not finite. The only error is the context's.
+func (r *reader) largestRing(ctx context.Context, rings [][]r3.Vec, normal r3.Vec) (int, error) {
+	across := proof.DyVec(normal)
+	poll := ctxpoll.New(ctx, rankPollStride)
+	at, tied := -1, false
+	var largest *big.Rat
+	for i, ring := range rings {
+		if err := poll.Add(len(ring)); err != nil {
+			return -1, err
+		}
+		if !proofbound.AllFinite(ring) {
+			return -1, nil
+		}
+		r.sense.Reset()
+		origin := proof.DyVec(ring[0])
+		for j := 1; j+1 < len(ring); j++ {
+			r.sense.AddDot(proof.DvCross(proof.DvSub(proof.DyVec(ring[j]), origin),
+				proof.DvSub(proof.DyVec(ring[j+1]), origin)), across)
+		}
+		area := r.sense.Rat()
+		area.Abs(area) // twice the ring's area
+		switch {
+		case at < 0 || area.Cmp(largest) > 0:
+			at, largest, tied = i, area, false
+		case area.Cmp(largest) == 0:
+			tied = true
 		}
 	}
-	return false
+	if tied {
+		return -1, nil
+	}
+	return at, nil
 }
 
 func perpendicular(n r3.Vec) (r3.Vec, bool) {

@@ -12,28 +12,16 @@ import (
 // planeArea encloses a planar face's area in square file units (D3): a_L = n̂·V_L per loop with n̂ the unit PLANE
 // axis and V_L = ½ Σ w(e) over its oriented edges, and A = |a_outer| − Σ |a_hole|.
 func (g *measureGeometry) planeArea(f stepread.Entity, class FaceClass) (proofbound.RatInterval, error) {
-	surface, err := g.c.r.entity(f.Params[2], "surface")
-	if err != nil {
-		return proofbound.RatInterval{}, err
-	}
-	if len(surface.Params) < 2 {
-		return proofbound.RatInterval{}, fmt.Errorf("%w: #%d has no placement", ErrMalformed, surface.ID)
-	}
-	axis, err := g.c.exactPlacementAxis(surface.Params[1])
-	if err != nil {
-		return proofbound.RatInterval{}, err
-	}
-	normal, err := unitAxis(axis)
+	normal, err := g.planeNormal(f)
 	if err != nil {
 		return proofbound.RatInterval{}, err
 	}
 	area := proofbound.PointInterval(new(big.Rat))
 	for _, loop := range class.Loops {
-		vector, err := g.loopVectorArea(loop)
+		a, err := g.loopArea(normal, loop)
 		if err != nil {
 			return proofbound.RatInterval{}, err
 		}
-		a := intervalAbs(proofbound.IvVec3Dot(normal, vector))
 		if loop.Outer {
 			area = proofbound.IntervalAdd(area, a)
 		} else {
@@ -47,6 +35,31 @@ func (g *measureGeometry) planeArea(f stepread.Entity, class FaceClass) (proofbo
 		return proofbound.RatInterval{}, fmt.Errorf("%w: the area of face #%d is not resolved from zero", decaderr.ErrUnsupported, f.ID)
 	}
 	return area, nil
+}
+
+// planeNormal encloses the unit axis of the PLANE that the face f lies on.
+func (g *measureGeometry) planeNormal(f stepread.Entity) (proofbound.IvVec3, error) {
+	surface, err := g.c.r.entity(f.Params[2], "surface")
+	if err != nil {
+		return proofbound.IvVec3{}, err
+	}
+	if len(surface.Params) < 2 {
+		return proofbound.IvVec3{}, fmt.Errorf("%w: #%d has no placement", ErrMalformed, surface.ID)
+	}
+	axis, err := g.c.exactPlacementAxis(surface.Params[1])
+	if err != nil {
+		return proofbound.IvVec3{}, err
+	}
+	return unitAxis(axis)
+}
+
+// loopArea encloses |a_L| = |n̂·V_L|, the area one loop of a plane face encloses, in square file units (D3).
+func (g *measureGeometry) loopArea(normal proofbound.IvVec3, loop Loop) (proofbound.RatInterval, error) {
+	vector, err := g.loopVectorArea(loop)
+	if err != nil {
+		return proofbound.RatInterval{}, err
+	}
+	return intervalAbs(proofbound.IvVec3Dot(normal, vector)), nil
 }
 
 // loopVectorArea encloses V_L = ½ Σ w(e): w(line p→q) = p×q and w(arc p→q) = p×c(p) + o×(e − c(p)) + r²Δâ + e×q,
