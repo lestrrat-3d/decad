@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -22,7 +23,18 @@ import (
 // prismScaleSource turns an authenticated line/circular prism into the
 // certified faceted source consumed by ScaleMesh. The prism tessellator gives
 // its shared-edge topology, source-face map and occupied-volume proof.
+//
+// A prism with a section displacement and a valid carrier record takes
+// roundScaleSource, as a displaced BRep does: its mesh charges the displacement.
 func prismScaleSource(ctx context.Context, b *Body, prism prismPayload, factor float64) (facetedPayload, error) {
+	if prism.SectionDelta != 0 && !prism.SurfaceResult && prism.Z0Delta == 0 && prism.Z1Delta == 0 && prism.Xform.IsValid() {
+		budget := proofbound.NewWorkBudget(ctx)
+		if _, recorded, err := prismrecord.CarrierRecordOf(budget, bodyNode(b)); err != nil {
+			return facetedPayload{}, err
+		} else if recorded {
+			return roundScaleSource(ctx, b, budget)
+		}
+	}
 	curved, eligible := prismcells.ScaleSourceProfile(prism.Profile)
 	if prism.SurfaceResult || prism.SectionDelta != 0 || prism.Z0Delta != 0 || prism.Z1Delta != 0 ||
 		!prism.Xform.IsValid() || !eligible {

@@ -646,6 +646,23 @@ missing from the first cell. The first cell is the whole result, recorded throug
 cut, with the same charges and no cut charge. The enclosed holes' walls are gone, and the tool's wall takes their
 place. A tool that touches a hole it encloses is a miss (below).
 
+**`Cut` whose tool crosses a hole of the target.** A through tool that crosses a hole, or the outline of a target
+with holes, leaves cells no whole-loop match takes. `prismcells.resolveAndBuildHoledCut`
+(`internal/prismcells/holed_cut.go`) arranges the tool with every loop of the target that `NearCutTarget` leaves in the
+scene, reads each cell against the whole target and against the tool (`ClassifyRegions`), and merges the target's cells
+outside the tool into closed loops. It admits:
+
+- undisplaced operands, a section map that is the identity or proven exact at every mapped point, no walk charge and
+  no shared wall;
+- a result of one region. Every merged loop keeps the material on its left, so its outer loop is the one with a
+  positive area. `LoopAreaEnclosure` proves the sign of each; two outer loops are two lumps and miss;
+- loops that keep apart: none shares an entity or a point with another. The points are those of sketch's own queries
+  (`RegionContact`), as for a tangent contact below, and §6's audit then proves the nesting.
+
+The result carries §7's cut charge and a carrier record (Part K §5.2), so later lateral blends read it. A hole set
+aside before the arrangement comes back whole, with zero entries in that record. Everything else is a miss, never a
+refusal, and takes the mesh path.
+
 **A tangent contact is not clean nesting.** Sketch's arrangement neither cuts
 nor flags a clean tangency: a tool circle or arc touching a target wall at one
 interior point leaves both loops whole, so the match above succeeds. The cut
@@ -770,7 +787,7 @@ regardless of who authored the input curves it was cut from.
 | `Cut` whose tool ends inside the target and whose boundary crosses the target's (a side notch) | mesh path; where the tool is tangent to the outline at a recorded vertex or the mesh path refuses, general-boolean §3 A9's BRep |
 | `Cut` whose tool lies strictly inside both target ends (an enclosed void) | G5, mesh path; a void shell is not a stage this design admits |
 | Interface-aligned blind `Cut` whose displaced tool end or interface has no recorded denoted level, whose denoted levels differ, touching opposed holes, or section displacement | Equal denoted levels with monotone holes and proved separate opposed holes build, and overlapping opposed holes of axis-aligned lines, circles and arcs at an undisplaced level build general-boolean §3 A8's BRep; these cases take the mesh path (stacked §2.1, §7 stage 3) |
-| `Cut` whose tool crosses an existing hole's boundary instead of enclosing it whole | no whole-loop match; a blind tool takes general-boolean §3 A7 (one hole), else the mesh path, and A9 where the mesh path refuses |
+| `Cut` whose tool crosses an existing hole's boundary instead of enclosing it whole | a through tool builds as §4.2 "`Cut` whose tool crosses a hole of the target" states; a blind tool takes general-boolean §3 A7 (one hole), else the mesh path, and A9 where the mesh path refuses |
 | Two carriers closer than `sketch`'s vertex-merge distance (`1e-7` of the scene's larger extent) but not one carrier at round-off, so a merged cell reports `Valid == false`: two boxes with a gap, overlap or side step of 1e-9 mm | unresolved, next route, ending at the mesh path. `sketch`'s invalid cell proves nothing about the operands, and the mesh path reads the held facets with exact predicates, so it neither closes the gap nor widens the bound to cover it (`prismcells.mergeSurvivors`). A scene that only matches whole loops keeps RB1 |
 | `Intersect` with disjoint intervals | G5, mesh path (result is empty; unchanged `BooleanEmpty`) |
 | `Union` with a holed operand | G6, mesh path; unequal intervals build exactly where a prism's holes stay clear of a hole-free partner (Part G §3 "Holes that stay clear"), or as an A1 brep with a hole sharing a span with the other outline (general-boolean §3 "A1 as a brep", holed operands) |
@@ -779,7 +796,7 @@ regardless of who authored the input curves it was cut from.
 | `Intersect` with a holed operand outside §3.1's one-hole clean-nesting arm | G6, mesh path; the result may require several regions or a split boundary |
 | A shared span `prismcells.CoincidentEdges` cannot attribute to one partner, or a cell walking a circular run past another cell's vertex | unresolved, mesh path (Part G §3 A3) |
 | A displaced pair whose shared span lies inside or outside the result | mesh path: the true walls can part, and no recorded edge bounds the sliver (Part G §3 A3) |
-| A holed `Cut` target whose tool does not clear it via clean nesting (the crossing classifier is scoped to hole-free operands on both sides, §4.2) | mesh path, except general-boolean §3 A7's blind Cut across one through hole, and A9's where the mesh path refuses; the clean-nesting path above still covers a holed target whose tool does not touch it |
+| A holed `Cut` target whose tool does not clear it via clean nesting and that §4.2's holed crossing does not admit (a displaced operand, a trimmed circular carrier such as an earlier crossing left, a shared wall, loops that touch, two lumps) | mesh path, except general-boolean §3 A7's blind Cut across one through hole, and A9's where the mesh path refuses; the clean-nesting path above still covers a holed target whose tool does not touch it |
 | A `Cut` tool whose circle or arc touches a target wall at one point without crossing it (a round pocket tangent to a hole or to the outer wall) | mesh path through §4.2's tangent-contact query: a blind pocket builds a faceted result; a tool through the whole target takes the mesh path too, where the shifted retry opens both caps and moves it off the wall, and which refuses it with `BooleanUnsupportedContact` when the gap tolerance is too small |
 | A `Cut`/`Intersect` selection covering two or more disjoint regions (a multi-region coplanar overlap) | no BODY is built: a `ProfileRecord` carries one outer loop, so resolution fails to close one (§4.2) and the pair takes the mesh path, waiting on a multi-lump prism payload that is not currently planned. `Verify`'s interference reading answers such a pair anyway, without a body, through §4.5's overlap-area reading |
 | A disjoint-footprint `Union` (two separate lumps) | resolution fails to close one loop (§4.2); Part G §3 A5 builds a prism group when the loops are proven disjoint. `Verify` answers the pair through its disjoint/overlap partition (`agent-docs/verification-design.md` §1) rather than through §4.5 |
@@ -7325,6 +7342,11 @@ parameters (`TExact`, which `sketchrecord.RecordEdge` requires) and topology.
 operands share, such as the axis, counts as one exact carrier: the reduction admits a shared line or circle only where
 both operands hold it exactly (`CoincidentReading.ExactCarriers`). `SectionDelta` of the record covers all its entries and
 may exceed the payload's own.
+
+A `Cut` across a hole of the target (prism-boolean §4.2) sets the same record over every loop of its result
+(`prismcells.exactLoopsRecord`), by the same proof: both operands are undisplaced, the tool's mapped carriers are
+exact, and the merged loops are cycles of the same arrangement. A hole left out of that arrangement is the target's
+own loop, so its entries are zero.
 
 #### 5.3 Extended one-scene `Union`
 

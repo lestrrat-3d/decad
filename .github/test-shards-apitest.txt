@@ -883,6 +883,7 @@
 4	0.30	TestCopyPreservesFacetedProvenance
 4	2.30	TestCrossCylinderBoreMouthChamferRefusesUnprovedCases
 4	0.04	TestCrossingBlindPocketOnThroughHole
+4	2.0	TestCutAcrossHoles
 4	0.01	TestCutSpanDisplacedLevelSurfaceTrim
 4	0.01	TestDisjointCutRetainsTargetPrismRecordNormalBound
 4	0.01	TestDraftMassProperties

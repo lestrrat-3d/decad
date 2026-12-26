@@ -1189,8 +1189,10 @@ only whole `LineSeg`, `CircleSeg`, and `ArcSeg` records and whose section and
 sweep levels carry zero displacement. A `CircleSeg` fills its loop alone.
 Rigid placement of such a prism is admitted. The source prism's
 `Tessellate(VerifyAll)` result must report both boundary and occupied-volume
-proofs. A sheet, other curve kind, trimmed segment, displaced section or level,
-and an incomplete source proof return `ErrUnsupported`.
+proofs. A prism with a displaced section and a valid carrier record is admitted too, trimmed segments included. It
+is held as a displaced BRep is (`roundScaleSource`), whose mesh charges the displacement. A sheet, other curve kind,
+any other trimmed segment or displaced section, a displaced level, and an incomplete source proof return
+`ErrUnsupported`.
 
 An all-line source uses a 0.1 mm tessellation chord. A source with a circle or
 arc uses `nextafter(0.001/max(1, factor), 0)` mm. Where the source mesh refuses

@@ -33,11 +33,9 @@ import (
 // names a returned edge under only one of them): a cell reachable only
 // through such a carrier is unresolved here and falls back to the mesh path,
 // silently, exactly like any other cell this propagation cannot reach. It is
-// also scoped to hole-free operands on both sides — G6 already requires this
-// for Intersect, and for Cut it additionally requires the TARGET hole-free
-// even though G6 alone would allow a holed target through the clean-nesting
-// path; a holed target reaching this classifier instead falls back to the
-// mesh path, unchanged from before this increment.
+// also scoped to hole-free operands on both sides. G6 requires this for
+// Intersect. A Cut whose TARGET has holes reads its cells in holed_cut.go
+// instead, per loop of the target.
 //
 // Once classified, membership selects a per-op cell subset — Cut keeps "A
 // and not B", Intersect keeps "A and B" — and Merge
@@ -151,10 +149,7 @@ func AuditMergeSection(budget *proofbound.WorkBudget, pa prismrecord.Payload, me
 // refusal past §3.4's point of no return.
 func ResolveAndBuildCutCrossing(ctx context.Context, budget *proofbound.WorkBudget, target, tool prismrecord.Payload, reexpress *Reexpression) (prismrecord.Payload, bool, error) {
 	if len(target.Profile.Holes) != 0 || len(tool.Profile.Holes) != 0 {
-		// This classifier is scoped to hole-free operands (this file's own
-		// header); a holed target/tool falls back to the mesh path exactly
-		// as it did before this increment.
-		return prismrecord.Payload{}, false, nil
+		return resolveAndBuildHoledCut(ctx, budget, target, tool, reexpress)
 	}
 
 	merged, sceneDelta, cutDelta, resolved, err := ResolveCrossing(ctx, budget, target.Profile, tool.Profile,
