@@ -2621,11 +2621,12 @@ in `topo.Body.UnionSources`), and a later Boolean arranges those.
   operand remembers its sources and all of them are undisplaced prisms without
   holes, on one plane and one placement. Every other set waits for
   `RebuildWide`, the last exact route: the routes between them keep a stack or
-  the exact direction of a wall, which a rebuild from held corners rounds. Both
-  build the union of all prisms with `stackedunion.Many`, under the same caps, so a pair costs what the
-  whole set costs in one `Union`. A set of straight-walled prisms is left to
-  the pair's own routes: the box grid route needs a faceted operand, and it
-  joins boxes exactly round an enclosed void, where a rebuilt stack misses.
+  the exact direction of a wall, which a rebuild from held corners rounds. A
+  `Cut` that A9 builds keeps A9's record. Both build all prisms with
+  `stackedunion.Many`, under the same caps, so a pair costs what the whole set
+  costs in one `Union`. A set of straight-walled prisms is left to the pair's
+  own routes: the box grid route needs a faceted operand, and it joins boxes
+  exactly round an enclosed void, where a rebuilt stack misses.
 - **Many.** `unionmany.Routes` builds a set with a joined operand once by the
   same build, before the pair chain. The chain's own intermediate results
   remember nothing.
