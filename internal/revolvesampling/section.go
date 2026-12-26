@@ -28,11 +28,13 @@ func MeridianMin(w survey2d.SegmentWalk) int {
 
 // RequireAxisIncidence checks the recorded junctions before sampling. At each
 // axis point, a manifold pole has exactly one off-axis walk end and one
-// on-axis line end from the same loop. Two junctions at one axis point,
-// or two walks of the same kind meeting there, refuse the profile.
+// on-axis line end from the same loop. Where corners is true, the sweep is a
+// solid's partial turn, and the outer loop may also have two off-axis walk ends
+// there. Two junctions at one axis point, or any other pair of walks meeting
+// there, refuse the profile.
 // Interior chord stations cannot add incidence because ArcStation refuses
 // a station on or across the axis.
-func RequireAxisIncidence(resolved []revolveaxis.ResolvedWalks, junctions [][]revolvemesh.RevMeridian) error {
+func RequireAxisIncidence(resolved []revolveaxis.ResolvedWalks, junctions [][]revolvemesh.RevMeridian, corners bool) error {
 	seen := map[float64]struct{}{}
 	for li, js := range junctions {
 		n := len(js)
@@ -44,10 +46,10 @@ func RequireAxisIncidence(resolved []revolveaxis.ResolvedWalks, junctions [][]re
 				return fmt.Errorf(`%w: two recorded boundary junctions meet the revolve axis at the same point, so the swept solid pinches there`, decaderr.ErrDegenerate)
 			}
 			seen[s.Z] = struct{}{}
-			incoming := resolved[li].Kinds[(k+n-1)%n]
-			outgoing := resolved[li].Kinds[k]
-			if (incoming == revolveaxis.WallAxis) == (outgoing == revolveaxis.WallAxis) {
-				return fmt.Errorf(`%w: the recorded boundary meets the revolve axis at a junction with %s, which sweeps no manifold pole`, decaderr.ErrDegenerate, axisIncidenceReason(incoming == revolveaxis.WallAxis))
+			incoming := resolved[li].Kinds[(k+n-1)%n] == revolveaxis.WallAxis
+			outgoing := resolved[li].Kinds[k] == revolveaxis.WallAxis
+			if incoming == outgoing && (incoming || li != 0 || !corners) {
+				return fmt.Errorf(`%w: the recorded boundary meets the revolve axis at a junction with %s, which sweeps no manifold pole`, decaderr.ErrDegenerate, axisIncidenceReason(incoming))
 			}
 		}
 	}

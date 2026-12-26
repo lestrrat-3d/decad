@@ -127,6 +127,9 @@ func (ax Frame) snapDiscarded(w survey2d.SegmentWalk) float64 {
 	return discarded
 }
 
+// ErrClosedContact is AuditAxisContact's refusal of a whole circle that touches the axis.
+var ErrClosedContact = fmt.Errorf(`%w: a closed curve touching the revolve axis sweeps a self-touching solid`, decaderr.ErrDegenerate)
+
 // AuditAxisContact makes ONE pass over the profile's recorded walks for two
 // jobs that both need every walk re-expressed in axis coordinates.
 //
@@ -171,7 +174,7 @@ func AuditAxisContact(
 			}
 			lo, hi := math.Min(w.Th0, w.Th1), math.Max(w.Th0, w.Th1)
 			if w.Closed {
-				return SnapAllow{}, fmt.Errorf(`%w: a closed curve touching the revolve axis sweeps a self-touching solid`, decaderr.ErrDegenerate)
+				return SnapAllow{}, ErrClosedContact
 			}
 			// The minimum-ρ angle is −π/2 modulo a full turn.
 			for th := -math.Pi/2 + 2*math.Pi*math.Floor((lo+math.Pi/2)/(2*math.Pi)); th <= hi+angEps; th += 2 * math.Pi {

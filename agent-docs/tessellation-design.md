@@ -1109,7 +1109,9 @@ predicate or exhausted refinement/work budget → `ErrUnsupported`.
 Also run evaluator §6's exact axis-incidence audit on the recorded walks before
 sampling. At each exact on-axis loop point, collect every incident walk end
 across all loops. A manifold pole has exactly one off-axis walk end and one
-on-axis `LineSeg` end from the same loop. A second off-axis sector, repeated
+on-axis `LineSeg` end from the same loop. The outer loop of a solid's partial
+turn may instead have two off-axis walk ends there (evaluator §6): both walls
+and both caps use the point's one vertex. Any other second off-axis sector, repeated
 loop incidence, isolated endpoint tangency, or missing on-axis continuation is
 `ErrDegenerate`. In particular, splitting a circle tangent to the axis into two
 arcs does not turn its shared tangent endpoint into an admissible pole.
@@ -1689,8 +1691,8 @@ edge must reuse the same vertex indices, not merely equal coordinates.
 - Cover poles/apexes at each end and both ends; assert one interned vertex,
   fan triangles only, no degenerate quad, and one connected link cycle. Encode a
   disk tangent to the axis as two semicircular `ArcSeg` walks sharing the
-  tangent endpoint; `Revolve` MUST reject the two-sector horn as
-  `ErrDegenerate` before tessellation.
+  tangent endpoint; over a full turn `Revolve` MUST reject the two-sector horn
+  as `ErrDegenerate` before tessellation.
 - Cover a partial on-axis line; assert both caps share one axis edge.
 - Verify every wall/cap/rim triangle maps to the expected live source face,
   including a coalesced face with several origins.

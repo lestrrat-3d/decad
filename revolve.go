@@ -288,7 +288,7 @@ func revolveProfileBuild(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	if err != nil {
 		return nil, err
 	}
-	ax, side, err := revolveplan.ResolveAxisSide(ctx, profile, line, work)
+	profile, ax, side, err := revolveplan.ResolveDrawnProfile(ctx, profile, line, work)
 	if err != nil {
 		return nil, err
 	}
@@ -312,7 +312,7 @@ func revolveProfileBuild(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	}
 
 	ref := d.producerID(ctx)
-	body, err := bodyResult(revolveplan.BuildKept(ctx, envOf(documentNode(d), ref), revolvePayload{
+	rp := revolvePayload{
 		Profile:       profile,
 		Frame:         frame,
 		Ax:            ax,
@@ -324,7 +324,11 @@ func revolveProfileBuild(ctx context.Context, d *Document, s *sketch.Sketch, p *
 		SurfaceResult: surfaceResult,
 		RadialProof:   ax.RadialProof,
 		AxisVec:       axisVec,
-	}, walks, work))
+	}
+	if err := rp.RefusePinch(ctx); err != nil {
+		return nil, err
+	}
+	body, err := bodyResult(revolveplan.BuildKept(ctx, envOf(documentNode(d), ref), rp, walks, work))
 	if err != nil {
 		return nil, err
 	}
