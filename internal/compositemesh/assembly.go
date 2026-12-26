@@ -117,12 +117,30 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 	// A vertex only a dropped internal cap uses (an axial span's disc pole,
 	// agent-docs/sweep-design.md §19.4) never enters the mesh.
 	used := make([]bool, len(piece.Vertices))
+	// faces holds the composite face of each face of the piece, nil for a dropped cap.
+	faces := map[*topo.Face]*topo.Face{}
 	for t, triangle := range piece.Triangles {
-		role, err := SpanFaceRole(piece.Source[t], i, span.ReverseArcCaps)
-		if err != nil {
-			return err
+		source := piece.Source[t]
+		face, seen := faces[source]
+		if !seen {
+			role, err := SpanFaceRole(source, i, span.ReverseArcCaps)
+			if err != nil {
+				return err
+			}
+			if !a.dropsCap(role, i) {
+				var ok bool
+				if face, ok = a.byRole[role]; !ok {
+					return fmt.Errorf(`%w: the composite sweep carries no face for role %q`, decaderr.ErrDegenerate, role)
+				}
+				bound, ok := piece.FaceBound[source]
+				if !ok {
+					return fmt.Errorf(`%w: sweep path span %d has no source bound for role %q`, decaderr.ErrUnsupported, i, role)
+				}
+				topobuild.SetFaceBound(a.mesh, face, proofbound.AbsSumUpper(bound, maxMove))
+			}
+			faces[source] = face
 		}
-		if a.dropsCap(role, i) {
+		if face == nil {
 			continue
 		}
 		for _, v := range triangle {
@@ -143,16 +161,9 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 		if err := a.budget.Step(); err != nil {
 			return err
 		}
-		role, err := SpanFaceRole(piece.Source[t], i, span.ReverseArcCaps)
-		if err != nil {
-			return err
-		}
-		if a.dropsCap(role, i) {
+		face := faces[piece.Source[t]]
+		if face == nil {
 			continue
-		}
-		face, ok := a.byRole[role]
-		if !ok {
-			return fmt.Errorf(`%w: the composite sweep carries no face for role %q`, decaderr.ErrDegenerate, role)
 		}
 		topobuild.AddTriangle(a.mesh, [3]int{local[triangle[0]], local[triangle[1]], local[triangle[2]]}, face)
 		if len(a.mesh.Triangles) > MaxFacets {
@@ -160,11 +171,6 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 				"mesh_facets", uint64(len(a.mesh.Triangles)), MaxFacets)
 		}
 		a.triangleSpan = append(a.triangleSpan, i)
-		bound, ok := piece.FaceBound[piece.Source[t]]
-		if !ok {
-			return fmt.Errorf(`%w: sweep path span %d has no source bound for role %q`, decaderr.ErrUnsupported, i, role)
-		}
-		topobuild.SetFaceBound(a.mesh, face, proofbound.AbsSumUpper(bound, maxMove))
 	}
 	if a.verifyAll {
 		if !piece.SymDiffOK {
