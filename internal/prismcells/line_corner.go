@@ -180,12 +180,27 @@ func cutAtCorner(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, p
 		return false, nil
 	}
 	reachUp := proofbound.RatFloatUp(reach)
+	var arcs []cornerArc
 	for ent := range tags {
-		if !clearOfCorner(ent, p, corner, reach, reachUp) {
+		if clearOfCorner(ent, p, corner, reach, reachUp) {
+			continue
+		}
+		arc, isArc := ent.(*sketch.Arc)
+		if !isArc {
 			return false, nil
 		}
+		at, near, ok := arcAtCorner(arc, p, corner, reach)
+		if !ok {
+			return false, nil
+		}
+		if near {
+			arcs = append(arcs, at)
+		}
 	}
-	return true, nil
+	if len(arcs) == 0 {
+		return true, nil
+	}
+	return arcsMeetAtCorner(budget, tags, arcs, p, corner, reach, reachUp)
 }
 
 // weldReach is a distance no smaller than the one between a recorded corner and

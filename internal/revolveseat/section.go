@@ -29,7 +29,15 @@ import (
 // stand-in hold the same part of the Revolve, and neither holds anything of it outside the levels. The answers are
 // revolveplan.PrepareCommonAxis's; a miss leaves the pair to another route.
 func Section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (revolveplan.Payload, bool, bool, error) {
-	cut, ok, empty, err := section(ctx, op, a, b, 0, nil)
+	return SectionNamed(ctx, op, a, b, nil)
+}
+
+// SectionNamed is Section for a prism whose faces take their names from origins, by role. nil reads the prism's body.
+func SectionNamed(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, origins func(role string) []provenance.Ref) (revolveplan.Payload, bool, bool, error) {
+	cut, ok, empty, err := section(ctx, op, a, b, 0, origins, nil)
+	if cut.inPartOnly() {
+		return revolveplan.Payload{}, false, false, err
+	}
 	return cut.part, ok, empty, err
 }
 
@@ -46,9 +54,17 @@ type sectioned struct {
 	inside bool
 }
 
+// rounded says that part is cut at floats beside the prism's caps, whose axis coordinates are none. Only a caller that
+// charges capCharge may take such a part.
+func (s sectioned) rounded() bool { return s.span.Low != nil && s.span.Rounded() }
+
+// inPartOnly says that part may only become a turned part of a prism, whose readers take a rounded cap and a plane origin
+// held as two floats. A result that is a Revolve of its own has neither.
+func (s sectioned) inPartOnly() bool { return s.rounded() || s.turned.OriginRest != (r3.Vec{}) }
+
 // section is Section, with the Revolve's circle restated by quarterTurned, and with the names of the prism's faces from
-// origins, or from the prism's body where that is nil.
-func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, quarters int, origins func(role string) []provenance.Ref) (sectioned, bool, bool, error) {
+// origins, or from the prism's body where that is nil. l is the room that the Revolve needs.
+func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, quarters int, origins func(role string) []provenance.Ref, l *lean) (sectioned, bool, bool, error) {
 	host, prism, hostFirst := a, b, true
 	rp, pp, ok := operandsHoled(host, prism, true)
 	if !ok {
@@ -62,10 +78,12 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, qu
 		return sectioned{}, false, false, nil
 	}
 	m, span, ok := axialSpan(rp, pp)
-	if !ok {
+	if l == nil && (!ok || span.Rounded()) {
 		// A ball is the same solid about any line through its centre, so it is read about the prism's normal.
-		if rp, ok = ballAlong(rp, pp.Frame.N(), pp.Frame.U()); ok {
-			m, span, ok = axialSpan(rp, pp)
+		if ball, isBall := ballAlong(rp, pp.Frame.N(), pp.Frame.U()); isBall {
+			if bm, bs, read := axialSpan(ball, pp); read && (!ok || !bs.Rounded()) {
+				rp, m, span, ok = ball, bm, bs, true
+			}
 		}
 	}
 	if !ok {
@@ -76,10 +94,13 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, qu
 	if !ok {
 		return sectioned{}, false, false, nil
 	}
-	band, side, ok := m.reach(ratOf(span.Z0), ratOf(span.Z1))
+	low, _ := order(ratOf(span.Z0), span.Low)
+	_, high := order(ratOf(span.Z1), span.High)
+	band, side, ok := m.reach(new(big.Rat).Sub(low, l.room()), new(big.Rat).Add(high, l.room()))
 	if !ok {
 		return sectioned{}, false, false, nil
 	}
+	band = new(big.Rat).Add(band, l.room())
 	// A circle about the axis is the stand-in's own outer wall, in any operation.
 	circle, isCircle := pp.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
 	isCircle = isCircle && len(walls) == 1 && walls[0].circle && walls[0].c.norm2().Sign() == 0
@@ -186,6 +207,19 @@ func ballCentre(rp revolveplan.Payload, m meridian) (sectionrecord.Point2, bool)
 	return *centre, true
 }
 
+// planeAlong returns the plane axes that send rp's axis along the unit vector along, and the direction that its meridian leaves
+// the axis in along across, a unit vector square to it. ok is false where they are no floats or the two are not exactly so.
+func planeAlong(rp revolveplan.Payload, along, across r3.Vec) (u, v r3.Vec, ok bool) {
+	// The old plane's axes are u and v, and its axis runs along du·u + dv·v.
+	du, dv := proofarith.MustDyOf(rp.Ax.DU), proofarith.MustDyOf(rp.Ax.DV)
+	al, ac := proofarith.DyVec(along), proofarith.DyVec(across)
+	one := proofarith.MustDyOf(1)
+	u, okU := exactVec(proofarith.DvSub(proofarith.DvScale(al, du), proofarith.DvScale(ac, dv)))
+	v, okV := exactVec(proofarith.DvAdd(proofarith.DvScale(al, dv), proofarith.DvScale(ac, du)))
+	return u, v, okU && okV && proofarith.DvDot(al, ac).IsZero() && proofarith.DyCmp(proofarith.DvDot(al, al), one) == 0 &&
+		proofarith.DyCmp(proofarith.DvDot(ac, ac), one) == 0
+}
+
 // ballAlong restates a ball about the line through its centre along the unit vector along, with across, a unit vector
 // square to it, as the direction the meridian leaves the axis in. rp must be the Revolve of a half disc about its own
 // diameter: one whole arc whose centre and both ends lie on the axis, the ends equally far from the centre, closed along
@@ -200,22 +234,17 @@ func ballAlong(rp revolveplan.Payload, along, across r3.Vec) (revolveplan.Payloa
 	if !ok {
 		return revolveplan.Payload{}, false
 	}
-	// The old plane's axes are u and v, and its axis runs along du·u + dv·v. The new ones send that to along and the
-	// direction across the axis to across.
-	du, dv := proofarith.MustDyOf(rp.Ax.DU), proofarith.MustDyOf(rp.Ax.DV)
-	al, ac := proofarith.DyVec(along), proofarith.DyVec(across)
-	u := proofarith.DvSub(proofarith.DvScale(al, du), proofarith.DvScale(ac, dv))
-	v := proofarith.DvAdd(proofarith.DvScale(al, dv), proofarith.DvScale(ac, du))
-	old := rp.Frame
+	uf, vf, ok := planeAlong(rp, along, across)
+	if !ok {
+		return revolveplan.Payload{}, false
+	}
+	u, v, old := proofarith.DyVec(uf), proofarith.DyVec(vf), rp.Frame
 	cu, cv := proofarith.MustDyOf(centre.U), proofarith.MustDyOf(centre.V)
-	at := proofarith.DvAdd(proofarith.DyVec(old.Origin()),
+	at := proofarith.DvAdd(proofarith.DvAdd(proofarith.DyVec(old.Origin()), proofarith.DyVec(rp.OriginRest)),
 		proofarith.DvAdd(proofarith.DvScale(proofarith.DyVec(old.U()), cu), proofarith.DvScale(proofarith.DyVec(old.V()), cv)))
 	origin := proofarith.DvSub(at, proofarith.DvAdd(proofarith.DvScale(u, cu), proofarith.DvScale(v, cv)))
-	o, okO := exactVec(origin)
-	uf, okU := exactVec(u)
-	vf, okV := exactVec(v)
-	if !okO || !okU || !okV || !proofarith.DvDot(al, ac).IsZero() ||
-		proofarith.DyCmp(proofarith.DvDot(al, al), proofarith.MustDyOf(1)) != 0 || proofarith.DyCmp(proofarith.DvDot(ac, ac), proofarith.MustDyOf(1)) != 0 {
+	o, rest, okO := twoFloats(origin)
+	if !okO {
 		return revolveplan.Payload{}, false
 	}
 	frame, err := r3.NewFrame(o, uf, vf)
@@ -223,8 +252,24 @@ func ballAlong(rp revolveplan.Payload, along, across r3.Vec) (revolveplan.Payloa
 		return revolveplan.Payload{}, false
 	}
 	out := rp
+	out.OriginRest = rest
 	out.Frame, out.AxisVec = frame, r3.Vec{}
 	return out, true
+}
+
+// twoFloats returns v as its nearest floats and the floats they leave. ok is false where two floats do not hold a
+// coordinate.
+func twoFloats(v proofarith.DyV3) (near, rest r3.Vec, ok bool) {
+	var held [3]float64
+	for i := range held {
+		held[i], _ = v[i].Float64()
+		if math.IsInf(held[i], 0) {
+			return r3.Vec{}, r3.Vec{}, false
+		}
+	}
+	near = r3.NewVec(held[0], held[1], held[2])
+	rest, ok = exactVec(proofarith.DvSub(v, proofarith.DyVec(near)))
+	return near, rest, ok
 }
 
 // exactVec is v as floats, and whether they are v exactly.

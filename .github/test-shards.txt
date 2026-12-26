@@ -280,6 +280,7 @@
 5	0.01	TestUnionFoldJournalSeesPendingRestore
 5	12.40	TestUnionOfCommonStockIntersects
 5	0.60	TestUnionTouchingTwoSweptWalls
+6	55.00	TestIdentityArithmeticAllowList
 6	0.01	TestAxialLoftPrismUnionRectangularTab
 6	0.01	TestCICPUClassShard5
 6	0.02	TestCircleSourceCandidateNearChord
@@ -288,7 +289,6 @@
 6	0.30	TestExactCopyMomentHistoryAndRetiredSource
 6	0.01	TestFaceTagDepartsOnRevolveRecords
 6	0.10	TestFacetedAreaBoundsCoverSliverFacet
-6	55.00	TestIdentityArithmeticAllowList
 6	0.02	TestLoftChamferMarksWallsAndBands
 6	0.20	TestLoftCircleSourceCapsRealDiscRefusesWithoutBoundaryProof
 6	1.40	TestLoftCylinderCommonPlacementBoreEligibilityPrecedesRebuild
@@ -743,3 +743,7 @@
 10	0.18	TestLocatePointNeedsTheRecordedPath
 13	2.18	TestLocatePointInCoil
 5	2.93	TestCountersunkFlangeKeepsTheBooleanUnbuilt
+5	0.05	TestMovedHoleHoldsItsTrueAxis
+5	0.05	TestTurnedHoleRimHoldsARoundedCap
+5	0.10	TestTurnedHoleRefusesAnEndAtARoundedCap
+0	1.00	TestRoundedRimBoundCoversItsShift

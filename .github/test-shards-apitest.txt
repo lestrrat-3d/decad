@@ -37,6 +37,7 @@
 0	2.60	TestTappedMouthCornersLieWithinTheirBounds
 0	12.80	TestThreadEndCornersLieOnTheHelix
 0	56.40	TestThreadsMeshFinely
+1	10.50	TestTurnedToolsThroughEveryBoxFace
 1	0.90	TestAPIReferenceNamesExist
 1	0.01	TestArrangeAngleRefusals
 1	0.01	TestAsymmetricChamferOnStackedEdge
@@ -538,6 +539,7 @@
 2	0.01	TestZeroAndNilBodyOperandsAreRejected
 2	0.40	TestBooleanAreaFromTheOperands
 2	4.00	TestTurnedPartsOnAFlatFaceAreExact
+3	15.80	TestRoundEndOffByOneBit
 3	14.00	TestSweepMitredClusteredBranchUnionChain
 3	0.01	TestArrangeLayersRefusals
 3	0.01	TestAsymmetricChamferReferenceRefused
@@ -1053,6 +1055,7 @@
 5	30.00	TestSweepAxialCutMissesTakeTheMeshPath
 5	23.00	TestCutTwistedSweepCrossesTubeWall
 5	19.00	TestHoleThreadOutOfABore
+5	4.31	TestMovedCylinderIsExact
 5	0.01	FuzzFillet
 5	0.01	TestArrangeRefusals
 5	0.01	TestAsymmetricChamferRevolveJunction
@@ -1202,6 +1205,10 @@
 5	0.01	TestRevolveVertexBoundCoversTiltedAxis
 5	0.03	TestRibDraftOfAWebAndLastWins
 5	0.10	TestRibDraftThinsTheRibAsItRises
+4	0.50	TestRoundEndOfABar
+4	0.60	TestRoundEndSharedWithABall
+4	0.20	TestRoundEndedDrill
+1	0.30	TestHolesOnOneAxis
 5	0.01	TestScaleBodyMeshStretchesARodIntoAnEllipticalOne
 5	0.01	TestSectionBlindPocketFeedsExtrude
 5	0.01	TestSectionCardinalRectanglePlacementAndAxisSense
@@ -1552,6 +1559,7 @@
 6	0.01	TestWallSectorTooTightForItsFlats
 6	0.02	TestWeldedBoxCoversABoundedOperand
 6	1.00	TestCutKeepsTheNamesOfBevels
+7	24.50	TestUnionArcToothSectorJoin
 7	18.00	TestFacetedRetainedBlendSphereChainLoop
 6	1.00	TestLyingPairsKeepOnePart
 6	0.50	TestLyingPairsLeaveUnprovenPairs
@@ -1707,6 +1715,7 @@
 7	0.01	TestRevolveTessellateTangentDiskIsRefusedBeforeTessellation
 7	0.02	TestRevolveWallNormalCoversConeAngle
 7	0.01	TestRibOverrunBuriesTheEnds
+7	0.40	TestRoundBothEndsOfABar
 7	1.60	TestRunStepsDeterministic
 7	0.20	TestSTEPWritesCornerPatches
 7	0.01	TestScaleMeshAboutAnAnchorKeepsTheAnchorFixed
@@ -1771,7 +1780,6 @@
 7	3.40	TestTwistedSweepRoundedShellVerifyAll
 7	0.01	TestUndercutExactlyPerpendicularWallIsNotOpposed
 7	0.10	TestUnionApartOrNestedStaysAnalytic
-7	24.50	TestUnionArcToothSectorJoin
 1	31.70	TestUnionBevelTipTouchingHeelConeNeedsMatchingFaces
 7	0.01	TestUnionCrossingApexEdgeBuilds
 7	0.02	TestUnionManyRefusalKeepsEveryOperandLive
@@ -2014,6 +2022,7 @@
 8	0.01	TestSweepChainRibbonReadsValid
 8	0.90	TestSweepClosedRacetrackBuildsVerifiedTubeAndReplaysPlacement
 8	0.02	TestSweepCompositeArcLineArcMeasurementsReplay
+4	0.30	TestMovedDrillMakesHoles
 8	0.20	TestSweepCompositePlacedMesh
 8	0.10	TestSweepCompositeStraightCircularHoleMesh
 8	0.60	TestSweepHelixFiniteLegSeparation
@@ -2833,6 +2842,9 @@
 14	0.25	TestClosestPointBelowTheHeldMeshBoundReadsTheHeldMesh
 14	1.00	TestBallInsideABoxLeavesACavity
 14	0.50	TestCavityBesideAnOpenHole
+12	3.73	TestFlangeBoreAfterADrillKeepsTheHub
+12	1.00	TestPinchedToolIsRefused
+12	1.00	TestSideWallPartsTessellate
 12	0.01	TestArcSegExactQuarterDisk
 12	0.03	TestAsymmetricChamferOnBrepLoopSideOverrun
 12	0.40	TestAxialSectionUnionPlateAndTongue
@@ -3313,6 +3325,8 @@
 4	2.00	TestMovedRoundToolIsExact
 5	0.10	TestMovedToolMakesASecondHole
 4	0.50	TestRoundToolAtAnOddPlaceIsExact
+4	0.50	TestRoundToolAtAnOddHeightIsExact
+4	0.50	TestRoundToolMovedByAnOddStepIsExact
 13	0.50	TestTwoCavitiesStayInOneLump
 13	0.50	TestSeparateLumpsStaySeparate
 13	2.00	TestPointInsideIsItsOwnClosestPoint
@@ -3555,6 +3569,9 @@
 14	0.02	TestMassPropertiesCoverTheStoredTurn
 14	0.01	TestMassPropertiesOfABarelyTurnedBall
 15	9.00	TestCommonAxisRevolveUnionOverlappingCylinders
+15	4.85	TestToolsThatMeetMoreThanOneWall
+15	4.20	TestHolesInACircleAreExact
+15	0.70	TestTurnedToolsThroughSeveralWalls
 15	0.02	TestArrangeAngleLaysADiagonalBarSquareToTheBed
 15	0.10	TestAsymmetricChamferOnBrepStraightEdge
 15	0.01	TestAsymmetricChamferOnPrismCapEdge
@@ -4057,3 +4074,6 @@
 14	0.43	TestCountersunkFlangeIsExact
 0	2.22	TestCountersinkNearTheHubGoesToTheMesh
 7	0.10	TestShellOpensAnObliqueSide
+15	2.00	TestTurnedToolIsExact
+15	0.50	TestTurnedToolWithItsOwnPlacementMoves
+14	7.00	TestTurnedToolWithAnUnreadOutline

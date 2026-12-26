@@ -48,6 +48,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
+	"github.com/lestrrat-3d/r3"
 )
 
 // Hooks are the root-owned parts of the dispatch.
@@ -84,6 +85,14 @@ type Hooks struct {
 	Partial, FinerMesh *bool
 }
 
+type meshOnlyKey struct{}
+
+// WithMeshOnly returns a context under which Analytic takes no exact route, so Body hands the pair to the mesh path. It
+// is for tests that need a mesh result from operands an exact route would take; production code never sets it.
+func WithMeshOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, meshOnlyKey{}, struct{}{})
+}
+
 // Analytic runs every route Body tries before the mesh pipeline, in Body's order.
 // ok=false with a nil error is a miss. A non-nil error is the route's refusal, already
 // mapped through hooks.AsBooleanError where Body maps it. It writes nothing to the
@@ -92,6 +101,9 @@ type Hooks struct {
 // (agent-docs/prism-boolean-design.md §11).
 func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
+	if _, mesh := ctx.Value(meshOnlyKey{}).(struct{}); mesh {
+		return nil, false, nil
+	}
 	body, ok, err := analyticRoutes(ctx, op, env, a, b, hooks)
 	if err == nil && !ok && hooks.Inset && op == meshbool.OpUnion {
 		body, ok, err = revolveinset.Union(ctx, env, a, b) // agent-docs/coplanar-contact-design.md §29.6
@@ -166,27 +178,55 @@ func movedRevolveRoutes(ctx context.Context, op meshbool.OperationKind, env topo
 	if !hooks.Inset || hooks.Ordinary || needsInsetMesh(a, b) {
 		return nil, a, b, nil
 	}
-	ra, rb, ok := revolveseat.OnePlacement(a, b)
-	if !ok {
-		return nil, a, b, nil
+	ra, rb, ok := revolveseat.OnePlacement(ctx, a, b)
+	var body *topo.Body
+	var err error
+	// A plane origin held as two floats belongs in a prism's turned parts alone, and so does a placement of its own.
+	inPart := !ok || besideFloats(ra) || besideFloats(rb) || ra.Payload.Transform() != rb.Payload.Transform()
+	if ok = false; !inPart {
+		body, ok, err = commonAxisRevolve(ctx, op, env, ra, rb, hooks)
 	}
-	body, ok, err := commonAxisRevolve(ctx, op, env, ra, rb, hooks)
 	switch {
 	case err == nil && ok:
 		if hooks.Partial != nil {
 			*hooks.Partial, *hooks.FinerMesh = true, true
 		}
 	case err == nil && op == meshbool.OpIntersect:
-		body, ok, err = revolveinset.Common(ctx, env, ra, rb)
+		if !inPart {
+			body, ok, err = revolveinset.Common(ctx, env, ra, rb)
+		}
 	case err == nil && op == meshbool.OpCut:
 		body, ok, err = revolveinset.Cut(ctx, env, ra, rb)
 	case err == nil && op == meshbool.OpUnion:
 		body, ok, err = revolveinset.Union(ctx, env, ra, rb)
 	}
-	if err != nil || !ok {
+	if err == nil && !ok {
+		return throughSide(ctx, op, env, ra, rb, hooks)
+	}
+	if err != nil {
 		return nil, a, b, ctx.Err()
 	}
 	return body, ra, rb, nil
+}
+
+// throughSide is the last of movedRevolveRoutes: a box and a Revolve through one of its side walls
+// (agent-docs/coplanar-contact-design.md §29.6). Any refusal is a miss, which leaves the pair to the mesh path. A result
+// that is a Revolve sets hooks.Partial, as in movedRevolveRoutes.
+func throughSide(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, *topo.Body, *topo.Body, error) {
+	body, ok, err := revolveinset.Across(ctx, op, env, a, b)
+	if err != nil || !ok {
+		return nil, a, b, ctx.Err()
+	}
+	if _, turned := body.Payload.(revolveplan.Payload); turned && hooks.Partial != nil {
+		*hooks.Partial, *hooks.FinerMesh = true, true
+	}
+	return body, a, b, nil
+}
+
+// besideFloats says that body is a Revolve whose plane origin takes two floats per coordinate.
+func besideFloats(body *topo.Body) bool {
+	rp, ok := body.Payload.(revolveplan.Payload)
+	return ok && rp.OriginRest != (r3.Vec{})
 }
 
 // prismReading is sweep's node with pp as its record: what the attribution of a result's faces reads. It has no handle,

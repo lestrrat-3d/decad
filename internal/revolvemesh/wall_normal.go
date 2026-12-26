@@ -138,7 +138,11 @@ func (l RevolveLift) wallAxis(ab AxisBound, xform r3.Transform) (surfacenormal.R
 		}
 		iv[i] = enc
 	}
-	o, fu, fv := iv[0], iv[1], iv[2]
+	fu, fv := iv[1], iv[2]
+	o, ok := l.originInterval()
+	if !ok {
+		return surfacenormal.Revolved{}, wallAxisLeaves{}, false
+	}
 	var leaves [4]proofbound.RatInterval
 	for i, pair := range [...][2]float64{{l.AU, ab.AU}, {l.AV, ab.AV}, {l.DU, ab.DU}, {l.DV, ab.DV}} {
 		enc, ok := widenLeaf(pair[0], pair[1])

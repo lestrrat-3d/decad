@@ -157,11 +157,11 @@ func exactRadius(rim, axisAt float64) (float64, bool) {
 // prism view: along reads a meridian point's coordinate along the axis, across
 // its coordinate across it, and axisAt is the axis line's across coordinate.
 // onV is an axis along the plane's V. The conditions are a full turn of a
-// solid (not a sheet) with no section displacement and no blend roles, and an
+// solid (not a sheet) with no section displacement, no OriginRest and no blend roles, and an
 // axis along one of the plane's own axes, with every axis bound, the radial
 // admission allowance and every snap allowance zero.
 func (rp Payload) axisReading() (along, across func(sectionrecord.Point2) float64, axisAt float64, onV, ok bool) {
-	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole ||
+	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole || rp.OriginRest != (r3.Vec{}) ||
 		len(rp.BlendSegs) != 0 || rp.DraftCircleCaps || rp.DraftCircleShellRoles {
 		return nil, nil, 0, false, false
 	}

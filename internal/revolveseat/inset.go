@@ -2,12 +2,14 @@ package revolveseat
 
 import (
 	"context"
+	"math"
 	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -16,9 +18,9 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// Inset is a straight prism less turned holes and with turned bosses, all along its sweep
+// Inset is a straight prism less turned holes and with turned bosses, each through its caps or through its side walls
 // (agent-docs/coplanar-contact-design.md §29.6). Where Host is set the body is that turned body instead, with the same
-// parts in it, and Prism is the ring of it that OnRing found around them.
+// parts in it, through its caps alone, and Prism is the ring of it that OnRing found around them.
 type Inset struct {
 	Prism  prismrecord.Payload
 	Host   *Host
@@ -37,17 +39,43 @@ type Part struct {
 	Turned revolveplan.Payload
 	// Tool is the whole tool, which holds the same points of the prism as Turned. Its meridian has no cut ends, so an exact
 	// reading can take it where it cannot take Turned.
-	Tool   revolveplan.Payload
-	Discs  [2]int
+	Tool  revolveplan.Payload
+	Discs [2]int
+	// Host is the box inside the prism that the part is proven in, whose sweep runs along the part's axis, and Covers are the
+	// roles of the prism's faces that Discs open. For a part through the prism's caps Host is nil and stands for the prism.
+	Host   *prismrecord.Payload
+	Covers [2]string
+	foot   footprint
 	centre point
 	reach  *big.Rat
 	whole  *big.Rat
+	// Leans says that the axis is the prism's to rounding only, as after a turn of 30 degrees. Turned and Tool then have a
+	// placement of their own, and the charge of Turned's cut ends holds at every angle about the axis, not the same at each.
+	Leans bool
+	// box holds the whole tool, by the axes of the prism's frame.
+	box [3][2]*big.Rat
 }
 
-// AddVoid returns in less the full Revolve tool along the prism's sweep. origins names the prism's faces by role. ok is
+// Opens returns the role of the prism's face that the disc in Discs[c] opens.
+func (v Part) Opens(c int) string {
+	if v.Host != nil {
+		return v.Covers[c]
+	}
+	return [2]string{provenance.RoleCapStart, provenance.RoleCapEnd}[c]
+}
+
+// By returns the prism whose cap lies on the face that Opens names.
+func (v Part) By(prism prismrecord.Payload) prismrecord.Payload {
+	if v.Host != nil {
+		return *v.Host
+	}
+	return prism
+}
+
+// AddVoid returns in less the full Revolve tool, whose axis is square to the faces it goes through. origins names the prism's faces by role. ok is
 // false when a condition fails or is not decided.
 func (in Inset) AddVoid(ctx context.Context, tool *topo.Body, origins func(role string) []provenance.Ref) (Inset, bool, error) {
-	v, ok, err := in.part(ctx, meshbool.OpIntersect, tool, origins)
+	v, ok, err := in.anyPart(ctx, meshbool.OpIntersect, tool, origins)
 	if err != nil || !ok || !apart(v, in.Voids, v.reach, false) || !apart(v, in.Bosses, v.whole, true) ||
 		in.Host != nil && !holds(in.Prism.Profile, v.centre, v.whole) { // beyond the caps too, the host is near
 		return Inset{}, false, err
@@ -56,22 +84,56 @@ func (in Inset) AddVoid(ctx context.Context, tool *topo.Body, origins func(role 
 	return in, true, nil
 }
 
-// AddBoss returns in joined with the full Revolve tool along the prism's sweep, which stands out of one cap. The rest of
-// the tool lies in the prism, so the join takes its part beyond the cap alone. The answers are AddVoid's.
+// AddBoss returns in joined with the full Revolve tool, which stands out of one flat face. The rest of
+// the tool lies in the prism, so the join takes its part beyond that face alone. The answers are AddVoid's.
 func (in Inset) AddBoss(ctx context.Context, tool *topo.Body, origins func(role string) []provenance.Ref) (Inset, bool, error) {
-	v, ok, err := in.part(ctx, meshbool.OpCut, tool, origins)
+	v, ok, err := in.anyPart(ctx, meshbool.OpCut, tool, origins)
 	if err != nil || !ok || !apart(v, in.Voids, v.whole, false) || !apart(v, in.Bosses, v.whole, true) ||
-		!holds(in.Prism.Profile, v.centre, v.whole) {
+		v.Host == nil && !holds(in.Prism.Profile, v.centre, v.whole) {
 		return Inset{}, false, err
 	}
 	in.Bosses = append(slices.Clip(in.Bosses), v)
 	return in, true, nil
 }
 
-// apart proves the circle of radius r about v's axis clear of the circle of every other part, which is that of its whole
-// tool where whole says so.
+// anyPart is capOrSide for a tool under any placement, or leaningPart where that is a miss. A tool that the prism's placement
+// holds exactly, but which is written under another one, is a miss: OnePlacement writes it so.
+func (in Inset) anyPart(ctx context.Context, op meshbool.OperationKind, tool *topo.Body, origins func(role string) []provenance.Ref) (Part, bool, error) {
+	rp, ok := tool.Payload.(revolveplan.Payload)
+	if !ok {
+		return Part{}, false, nil
+	}
+	if rp.Xform != in.Prism.Xform {
+		if _, exact := rp.Under(in.Prism.Xform); exact {
+			return Part{}, false, nil
+		}
+	} else if v, ok, err := in.capOrSide(ctx, op, tool, origins, nil); err != nil || ok {
+		return v, ok, err
+	}
+	return in.leaningPart(ctx, op, tool, rp, origins)
+}
+
+// capOrSide is part, or sidePart where tool does not go through the prism's caps.
+func (in Inset) capOrSide(ctx context.Context, op meshbool.OperationKind, tool *topo.Body, origins func(role string) []provenance.Ref,
+	l *lean) (Part, bool, error) {
+	v, ok, err := in.part(ctx, op, tool, origins, l)
+	if err != nil || ok {
+		return v, ok, err
+	}
+	return in.sidePart(ctx, op, tool, origins, l)
+}
+
+// apart proves v clear of every other part. Two parts are clear where the boxes of their whole tools are. Two parts along one
+// direction are clear too where the circle of radius r about v's axis is clear of that of the other part, which is that of its
+// whole tool where whole says so.
 func apart(v Part, others []Part, r *big.Rat, whole bool) bool {
 	for _, w := range others {
+		if slices.ContainsFunc([]int{0, 1, 2}, func(k int) bool { return v.box[k][1].Cmp(w.box[k][0]) < 0 || w.box[k][1].Cmp(v.box[k][0]) < 0 }) {
+			continue
+		}
+		if v.foot.turn != w.foot.turn {
+			return false
+		}
 		both := w.reach
 		if whole {
 			both = w.whole
@@ -84,13 +146,16 @@ func apart(v Part, others []Part, r *big.Rat, whole bool) bool {
 	return true
 }
 
-// part reads the part of tool in the prism, for an Intersect, or outside it, for a Cut.
-func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.Body, origins func(role string) []provenance.Ref) (Part, bool, error) {
+// part reads the part of tool in the prism, for an Intersect, or outside it, for a Cut. Where l is not nil, tool is near's
+// Revolve, and the part is that of the tool it stands for.
+func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.Body, origins func(role string) []provenance.Ref,
+	l *lean) (Part, bool, error) {
 	prism := &topo.Body{Kind: topo.BodySolid, Solid: true, Payload: in.Prism}
-	got, ok, empty, err := section(ctx, op, tool, prism, 0, origins)
-	if quarters := clearQuarter(got.part); err == nil && ok && quarters != 0 {
+	got, ok, empty, err := section(ctx, op, tool, prism, 0, origins, l)
+	quarters := clearQuarter(got.part)
+	if err == nil && ok && quarters != 0 {
 		// The circle's parameter starts within the part, which would leave two walls there.
-		got, ok, empty, err = section(ctx, op, tool, prism, quarters, origins)
+		got, ok, empty, err = section(ctx, op, tool, prism, quarters, origins, l)
 	}
 	if err != nil || !ok || empty || !got.inside || len(got.part.Profile.Holes) != 0 {
 		return Part{}, false, err
@@ -115,7 +180,11 @@ func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.
 			return Part{}, false, nil
 		}
 	}
-	v := Part{Turned: got.part, Tool: got.turned, centre: got.centre, reach: got.band}
+	whole, ok, err := named(tool, got.turned)
+	if err != nil || !ok {
+		return Part{}, false, err
+	}
+	v := Part{Turned: got.part, Tool: whole, centre: got.centre, reach: got.band}
 	low, high := ratOf(got.span.Z0), ratOf(got.span.Z1)
 	if op == meshbool.OpIntersect {
 		if enclosed(segs, low, high) {
@@ -134,11 +203,95 @@ func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.
 	if v.whole, _, ok = got.chart.reach(nil, nil); !ok {
 		return Part{}, false, nil
 	}
+	v.whole = new(big.Rat).Add(v.whole, l.room())
+	for k, at := range []*big.Rat{v.centre.u, v.centre.v} {
+		v.box[k] = [2]*big.Rat{new(big.Rat).Sub(at, v.whole), new(big.Rat).Add(at, v.whole)}
+	}
+	v.box[2] = widened(levels(got.chart, got.span.Low, got.span.High, got.span.Reversed, ratOf(in.Prism.Z0)), l.room())
+	if got.rounded() || l != nil {
+		move, ok := got.capCharge(l)
+		if !ok || l != nil && !l.keep(&v, tool, quarters, segs, move) {
+			return Part{}, false, nil
+		}
+		v.Turned.SectionDelta = proofbound.AbsSumUpper(v.Turned.SectionDelta, move)
+		v.Turned.SectionWhole, v.Turned.SectionCutsOnly = true, false
+	}
 	if got.span.Reversed {
 		v.Discs[0], v.Discs[1] = v.Discs[1], v.Discs[0]
 	}
 	return v, true, nil
 }
+
+// capCharge bounds how far an end of the part at a rounded cap lies from the same end at the true cap
+// (agent-docs/coplanar-contact-design.md §29.6). The whole tool is exact and only the caps' levels round, so nothing else
+// of the part moves. ok is false unless the meridian has no corner and no turning point from the rounded level to the true
+// one. Each of its segments then crosses all those levels or none, so both cuts have the same segments in the same order,
+// and an end runs along its segment by at most the levels' distance times one plus the segment's steepest slope there.
+//
+// With l, a cap leans in the tool's coordinates: at each angle about the axis its level is another one, within l.e of the true
+// one. So the levels reach l.e further, and an end moves by at most that more. The lean itself is at most l.d, and with
+// l.d·(1 + slope) < 1/2 the cap still crosses each segment once. Three times the move then also holds the rim's length
+// and the area within it.
+func (s sectioned) capCharge(l *lean) (float64, bool) {
+	most, one := new(big.Rat), big.NewRat(1, 1)
+	var last *big.Rat
+	for _, level := range [2][2]*big.Rat{{ratOf(s.span.Z0), s.span.Low}, {ratOf(s.span.Z1), s.span.High}} {
+		low, high := order(level[0], level[1])
+		move := new(big.Rat).Sub(high, low)
+		move.Add(move, l.room())
+		if move.Sign() == 0 {
+			continue
+		}
+		low, high = new(big.Rat).Sub(low, l.room()), new(big.Rat).Add(high, l.room())
+		if l != nil && last != nil && low.Cmp(last) <= 0 {
+			return 0, false
+		}
+		last = high
+		for _, seg := range s.chart.segs {
+			if !seg.whole || !seg.line && !seg.arc || holdsLevel(low, high, seg.start.z) || holdsLevel(low, high, seg.end.z) {
+				return 0, false
+			}
+			slope := new(big.Rat)
+			if seg.line {
+				if (seg.start.z.Cmp(low) < 0) == (seg.end.z.Cmp(low) < 0) {
+					continue
+				}
+				slope.Quo(new(big.Rat).Sub(seg.end.r, seg.start.r), new(big.Rat).Sub(seg.end.z, seg.start.z))
+			} else {
+				near, far := new(big.Rat).Sub(low, seg.cz), new(big.Rat).Sub(high, seg.cz)
+				if near.Abs(near).Cmp(far.Abs(far)) > 0 {
+					near, far = far, near
+				}
+				if !holdsLevel(low, high, seg.cz) && near.Mul(near, near).Cmp(seg.rMax2) > 0 {
+					continue
+				}
+				half2 := new(big.Rat).Sub(seg.rMin2, new(big.Rat).Mul(far, far))
+				if half2.Sign() <= 0 {
+					return 0, false
+				}
+				half := ratOf(math.Nextafter(math.Sqrt(proofbound.RatFloatDown(half2)), 0))
+				if half == nil || half.Sign() <= 0 {
+					return 0, false
+				}
+				slope.Quo(far, half)
+			}
+			slope.Add(one, slope.Abs(slope))
+			if l != nil && new(big.Rat).Mul(l.d, slope).Cmp(big.NewRat(1, 2)) >= 0 {
+				return 0, false
+			}
+			if at := slope.Mul(move, slope); at.Cmp(most) > 0 {
+				most = at
+			}
+		}
+	}
+	if l != nil {
+		most.Mul(most, big.NewRat(3, 1))
+	}
+	return proofbound.RatFloatUp(most), true
+}
+
+// holdsLevel reports low <= z <= high.
+func holdsLevel(low, high, z *big.Rat) bool { return z.Cmp(low) >= 0 && z.Cmp(high) <= 0 }
 
 // clearQuarter returns how many quarters of a circle after its parameter start lie clear of rp's loop, for a loop with
 // two arcs of one circle that meet at that start. It is zero for any other loop, and where no quarter is clear.
@@ -193,25 +346,54 @@ func quarterTurned(rp revolveplan.Payload, quarters int) (revolveplan.Payload, b
 	return rp, true
 }
 
-// On returns in with prism in place of its own, for a prism of the same frame, placement and levels. Each part must
-// again lie strictly inside the section, a boss with its whole tool, so that no straight cut to this section meets it.
-func (in Inset) On(prism prismrecord.Payload) (Inset, bool) {
+// On returns in with prism in place of its own, which is its own prism less a straight tool whose outline is cutter. Both have
+// the same frame, placement and levels. Each part through the caps must again lie strictly inside the section, a boss with its
+// whole tool, so that no straight cut to this section meets it. Each part in a side wall is proven again on the new section,
+// and a side boss, which stands outside of it, must be clear of the cutter.
+func (in Inset) On(prism prismrecord.Payload, cutter sectionrecord.LoopRecord) (Inset, bool) {
 	was := in.Prism
 	if in.Host != nil || prism.Frame != was.Frame || prism.Xform != was.Xform || prism.Z0 != was.Z0 || prism.Z1 != was.Z1 || !ExactPrism(prism) {
 		return Inset{}, false
 	}
-	for _, v := range in.Voids {
-		if !holds(prism.Profile, v.centre, v.reach) {
-			return Inset{}, false
-		}
-	}
-	for _, v := range in.Bosses {
-		if !holds(prism.Profile, v.centre, v.whole) {
-			return Inset{}, false
+	in.Voids, in.Bosses = slices.Clone(in.Voids), slices.Clone(in.Bosses)
+	for p, parts := range [][]Part{in.Voids, in.Bosses} {
+		for i, v := range parts {
+			reach := v.reach
+			if p == 1 {
+				reach = v.whole
+			}
+			if v.Host == nil {
+				if !holds(prism.Profile, v.centre, reach) {
+					return Inset{}, false
+				}
+				continue
+			}
+			covers, ok := v.foot.covers(prism.Profile)
+			if !ok || p == 1 && !v.clearOf(cutter) {
+				return Inset{}, false
+			}
+			parts[i].Covers = covers
 		}
 	}
 	in.Prism = prism
 	return in, true
+}
+
+// clearOf proves that no straight tool with the outline cutter meets v's whole tool.
+func (v Part) clearOf(cutter sectionrecord.LoopRecord) bool {
+	var low, high point
+	for i, seg := range cutter.Segments {
+		k, ok := readCarrier(seg)
+		if !ok {
+			return false
+		}
+		from, to := k.box()
+		if i > 0 {
+			from, to = corner(low, from, -1), corner(high, to, 1)
+		}
+		low, high = from, to
+	}
+	return len(cutter.Segments) != 0 && (high.u.Cmp(v.box[0][0]) < 0 || low.u.Cmp(v.box[0][1]) > 0 || high.v.Cmp(v.box[1][0]) < 0 || low.v.Cmp(v.box[1][1]) > 0)
 }
 
 // HoldsDisc proves the closed disc of circle strictly inside profile and clear of its holes. Both are in one plane frame.

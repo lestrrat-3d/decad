@@ -23,7 +23,7 @@ import (
 // the routes a tool drawn in that frame takes. A result with a displaced section
 // misses, as does every refusal: the mesh path builds those pairs.
 func OwnPlaneCut(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
-	tool, ok, err := ownPlaneTool(ctx, a, b)
+	tool, ok, err := ownPlaneTool(ctx, a, b, true)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -40,7 +40,7 @@ func OwnPlaneCut(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, er
 // runs the Union routes a prism drawn in that frame takes. A result with a displaced
 // section misses, as does every refusal: the mesh path builds those pairs.
 func OwnPlaneUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
-	tool, ok, err := ownPlaneTool(ctx, a, b)
+	tool, ok, err := ownPlaneTool(ctx, a, b, false)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -53,25 +53,30 @@ func OwnPlaneUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, 
 
 // ownPlaneTool states b in a's frame. It misses unless b is an undisplaced,
 // hole-free prism of whole analytic segments whose every center, corner and level
-// has an exact image there, and unless the routes before it could not read b.
-func ownPlaneTool(ctx context.Context, a, b topo.Payload) (prismrecord.Payload, bool, error) {
+// has an exact image there, and unless the routes before it could not read b. The two may be placed differently, as a tool
+// moved by Transform is. cut says that b is taken out of a, and a tool that reaches past both ends of a then needs no exact
+// image of its own levels.
+func ownPlaneTool(ctx context.Context, a, b topo.Payload, cut bool) (prismrecord.Payload, bool, error) {
 	tool, ok := b.(prismrecord.Payload)
 	if !ok || tool.SurfaceResult || prismrecord.HasInset(tool) || tool.SectionDelta != 0 ||
 		len(tool.Profile.Holes) != 0 {
 		return prismrecord.Payload{}, false, nil
 	}
 	var frame r3.Frame
+	var low, high float64 // a's ends
 	switch target := a.(type) {
 	case prismrecord.Payload:
 		if target.SectionDelta != 0 {
 			return prismrecord.Payload{}, false, nil
 		}
-		frame = target.Frame
+		frame, cut = target.Frame, cut && plainLevel(target.Z0, target.Z0Delta, target.Z0Denoted) &&
+			plainLevel(target.Z1, target.Z1Delta, target.Z1Denoted)
+		low, high = target.Z0, target.Z1
 	case stackedrecord.Payload:
 		if target.SectionDelta != 0 {
 			return prismrecord.Payload{}, false, nil
 		}
-		frame = target.Frame
+		frame, cut = target.Frame, false
 	default:
 		return prismrecord.Payload{}, false, nil
 	}
@@ -87,22 +92,26 @@ func ownPlaneTool(ctx context.Context, a, b topo.Payload) (prismrecord.Payload, 
 			return prismrecord.Payload{}, false, nil
 		}
 	}
-	if a.Transform() != tool.Xform || prismplacement.SharedAxisOf(
-		prismplacement.Operand{Frame: frame, Xform: tool.Xform}, tool.PlacementOperand()).OK {
+	into := prismplacement.Operand{Frame: frame, Xform: a.Transform()}
+	if prismplacement.SharedAxisOf(into, tool.PlacementOperand()).OK {
 		// The routes before this one read a tool that shares the target's axes.
 		return prismrecord.Payload{}, false, nil
 	}
-	change, stated := frameInto(frame, tool.Frame, tool.Xform)
+	change, stated := placedInto(into, tool.PlacementOperand())
 	if !stated {
 		return prismrecord.Payload{}, false, nil
 	}
-	slab, stated, err := change.slab(budget, stackedrecord.Slab{Regions: []momentinput.Profile{tool.Profile},
+	own := stackedrecord.Slab{Regions: []momentinput.Profile{tool.Profile},
 		Z0: tool.Z0, Z1: tool.Z1, Z0Delta: tool.Z0Delta, Z1Delta: tool.Z1Delta,
-		Z0Denoted: tool.Z0Denoted, Z1Denoted: tool.Z1Denoted})
+		Z0Denoted: tool.Z0Denoted, Z1Denoted: tool.Z1Denoted}
+	slab, stated, err := change.slab(budget, own)
+	if err == nil && !stated && cut {
+		slab, stated, err = change.through(budget, own, low, high)
+	}
 	if err != nil || !stated {
 		return prismrecord.Payload{}, false, err
 	}
-	return prismrecord.Payload{Frame: frame, Xform: tool.Xform, Profile: slab.Regions[0],
+	return prismrecord.Payload{Frame: frame, Xform: into.Xform, Profile: slab.Regions[0],
 		Z0: slab.Z0, Z1: slab.Z1, Z0Delta: slab.Z0Delta, Z1Delta: slab.Z1Delta,
 		Z0Denoted: slab.Z0Denoted, Z1Denoted: slab.Z1Denoted}, true, nil
 }

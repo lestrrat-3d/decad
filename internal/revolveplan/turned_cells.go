@@ -44,7 +44,7 @@ type TurnedCell struct {
 // sector of it between the two end planes.
 func (rp Payload) TurnedCells(budget *proofbound.WorkBudget, ref r3.Frame, limit int) ([]TurnedCell, bool, error) {
 	from, quarters, whole := rp.quarterSweep()
-	if !rp.Full && !whole || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole ||
+	if !rp.Full && !whole || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole || rp.OriginRest != (r3.Vec{}) ||
 		len(rp.BlendSegs) != 0 || rp.DraftCircleCaps || rp.DraftCircleShellRoles || len(rp.Profile.Holes) != 0 {
 		return nil, false, nil
 	}

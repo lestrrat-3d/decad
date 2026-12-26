@@ -21,9 +21,42 @@ type RevolveBasis struct {
 // RevolveLift is the record a revolve's sweep basis is built from: the sketch
 // plane's frame and the resolved axis in that plane, its plane-local anchor
 // (AU, AV) and direction (DU, DV).
+//
+// The plane's true origin is Frame.Origin() + Rest, exactly. Rest is zero where the origin is a float. The float readers
+// Basis and Point leave it out, and every reading that bounds them against the record takes it in.
 type RevolveLift struct {
 	Frame          r3.Frame
+	Rest           r3.Vec
 	AU, AV, DU, DV float64
+}
+
+// exactOrigin is the plane's true origin.
+func (l RevolveLift) exactOrigin() proofarith.DyV3 {
+	return proofarith.DvAdd(proofarith.DyVec(l.Frame.Origin()), proofarith.DyVec(l.Rest))
+}
+
+// originInterval is exactOrigin as an interval vector. ok is false for a value that is not finite.
+func (l RevolveLift) originInterval() (proofbound.IvVec3, bool) {
+	o, okO := proofbound.IvVec3Of(l.Frame.Origin())
+	if l.Rest == (r3.Vec{}) {
+		return o, okO
+	}
+	rest, okR := proofbound.IvVec3Of(l.Rest)
+	if !okO || !okR {
+		return proofbound.IvVec3{}, false
+	}
+	return proofbound.IvVec3Add(o, rest), true
+}
+
+// ExactAnchor is the axis's true anchor before the placement: the plane's true origin plus U·AU + V·AV.
+func (l RevolveLift) ExactAnchor() (proofarith.DyV3, bool) {
+	for _, v := range []r3.Vec{l.Frame.Origin(), l.Frame.U(), l.Frame.V(), l.Rest, {X: l.AU, Y: l.AV}} {
+		if !proofbound.FiniteVec(v) {
+			return proofarith.DyV3{}, false
+		}
+	}
+	return proofarith.DvAdd(l.exactOrigin(), proofarith.DvAdd(proofarith.DvScale(proofarith.DyVec(l.Frame.U()), proofarith.MustDyOf(l.AU)),
+		proofarith.DvScale(proofarith.DyVec(l.Frame.V()), proofarith.MustDyOf(l.AV)))), true
 }
 
 // Basis builds the unplaced float basis: A3 = Frame.ToWorldUV(AU, AV),
@@ -64,7 +97,7 @@ func (l RevolveLift) ExactPointRound(xform r3.Transform, z, rho, cos, sin float6
 	basis := xform.Basis()
 	tr := xform.Translation()
 	origin, fu, fv := l.Frame.Origin(), l.Frame.U(), l.Frame.V()
-	for _, w := range [...]r3.Vec{origin, fu, fv, basis.EX, basis.EY, basis.EZ, tr} {
+	for _, w := range [...]r3.Vec{origin, l.Rest, fu, fv, basis.EX, basis.EY, basis.EZ, tr} {
 		if !proofbound.FiniteVec(w) {
 			return math.Inf(1)
 		}
@@ -75,7 +108,7 @@ func (l RevolveLift) ExactPointRound(xform r3.Transform, z, rho, cos, sin float6
 		}
 	}
 	dy := proofarith.MustDyOf
-	o, du, dv := proofarith.DyVec(origin), proofarith.DyVec(fu), proofarith.DyVec(fv)
+	o, du, dv := l.exactOrigin(), proofarith.DyVec(fu), proofarith.DyVec(fv)
 	aU, aV, dU, dV := dy(l.AU), dy(l.AV), dy(l.DU), dy(l.DV)
 	var a3, w, e0 proofarith.DyV3
 	for i := range 3 {
@@ -106,7 +139,7 @@ func (l RevolveLift) ExactPointRound(xform r3.Transform, z, rho, cos, sin float6
 func (l RevolveLift) BasisRound(b RevolveBasis) [4]float64 {
 	origin, fu, fv := l.Frame.Origin(), l.Frame.U(), l.Frame.V()
 	inf := [4]float64{math.Inf(1), math.Inf(1), math.Inf(1), math.Inf(1)}
-	for _, w := range [...]r3.Vec{origin, fu, fv, b.A3, b.W, b.E0, b.E1} {
+	for _, w := range [...]r3.Vec{origin, l.Rest, fu, fv, b.A3, b.W, b.E0, b.E1} {
 		if !proofbound.FiniteVec(w) {
 			return inf
 		}
@@ -117,7 +150,7 @@ func (l RevolveLift) BasisRound(b RevolveBasis) [4]float64 {
 		}
 	}
 	dy := proofarith.MustDyOf
-	o, du, dv := proofarith.DyVec(origin), proofarith.DyVec(fu), proofarith.DyVec(fv)
+	o, du, dv := l.exactOrigin(), proofarith.DyVec(fu), proofarith.DyVec(fv)
 	aU, aV, dU, dV := dy(l.AU), dy(l.AV), dy(l.DU), dy(l.DV)
 	var a3, w, e0 proofarith.DyV3
 	for i := range 3 {
@@ -214,7 +247,11 @@ func (l RevolveLift) SweptPoints(ab AxisBound, xform r3.Transform) (SweptPoints,
 		}
 		axis[i] = enc
 	}
-	o, fu, fv := iv[0], iv[1], iv[2]
+	o, ok := l.originInterval()
+	if !ok {
+		return SweptPoints{}, false
+	}
+	fu, fv := iv[1], iv[2]
 	s := SweptPoints{aU: axis[0], aV: axis[1], dU: axis[2], dV: axis[3], ex: iv[3], ey: iv[4], ez: iv[5], tr: iv[6]}
 	s.unplaced = basis == r3.Identity().Basis() && xform.Translation() == r3.Vec{}
 	s.anchor = proofbound.IvVec3Add(o, proofbound.IvVec3Add(proofbound.IvVec3Mul(fu, s.aU), proofbound.IvVec3Mul(fv, s.aV)))
@@ -360,7 +397,11 @@ func (l RevolveLift) placedLeaves(ab AxisBound, xform r3.Transform) (placedLeave
 		}
 		leaves[i] = enc
 	}
-	return placedLeaves{o: iv[0], fu: iv[1], fv: iv[2], ex: iv[3], ey: iv[4], ez: iv[5], tr: iv[6],
+	o, ok := l.originInterval()
+	if !ok {
+		return placedLeaves{}, false
+	}
+	return placedLeaves{o: o, fu: iv[1], fv: iv[2], ex: iv[3], ey: iv[4], ez: iv[5], tr: iv[6],
 		aU: leaves[0], aV: leaves[1], dU: leaves[2], dV: leaves[3]}, true
 }
 

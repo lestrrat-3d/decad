@@ -61,8 +61,13 @@ import (
 // it false. internal/sweeprecord/composite.go also builds a
 // Payload literal and leaves this field at its zero value.
 type Payload struct {
-	Profile       momentinput.Profile
-	Frame         r3.Frame
+	Profile momentinput.Profile
+	Frame   r3.Frame
+	// OriginRest is what Frame's origin leaves out of the true one, before Xform: the plane's origin is Frame.Origin() +
+	// OriginRest, exactly (agent-docs/coplanar-contact-design.md §29.9). It is zero in every record but the turned parts of a
+	// prism (revolveseat.Part), where a move of the tool can put its plane beside every float. A reader takes both numbers or
+	// refuses the record.
+	OriginRest    r3.Vec
 	Ax            revolveaxis.Frame
 	Phi0, Phi1    float64
 	Full          bool
@@ -187,7 +192,7 @@ func (rp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 // Lift is the record rp's sweep basis is built from: the plane frame and the
 // resolved axis in it.
 func (rp Payload) Lift() revolvemesh.RevolveLift {
-	return revolvemesh.RevolveLift{Frame: rp.Frame, AU: rp.Ax.AU, AV: rp.Ax.AV, DU: rp.Ax.DU, DV: rp.Ax.DV}
+	return revolvemesh.RevolveLift{Frame: rp.Frame, Rest: rp.OriginRest, AU: rp.Ax.AU, AV: rp.Ax.AV, DU: rp.Ax.DU, DV: rp.Ax.DV}
 }
 
 // Basis derives the sweep basis from the plane frame and the axis frame.

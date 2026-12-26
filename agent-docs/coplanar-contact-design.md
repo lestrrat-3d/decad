@@ -1671,8 +1671,9 @@ not turned, and stay there.
 ### 29.6 A prism with turned holes and bosses
 
 A countersunk hole in a plate is a turned solid taken out of a straight prism. `revolveinset.Payload` records such a body
-exactly: the prism's own record, a list of turned holes, each opening one cap, both or none, and a list of turned bosses, each
-standing out of one cap (`revolveseat.Part`). `Cut`, `Hole`, `CutExtrude`, `CutRevolve` and `Union` build it. §29.7 has
+exactly: the prism's own record, a list of turned holes, each opening one flat face, two opposite ones or none, and a list of
+turned bosses, each standing out of one (`revolveseat.Part`). The faces are the prism's caps, or flat side walls ("Parts in a
+side wall" below). `Cut`, `Hole`, `CutExtrude`, `CutRevolve` and `Union` build it. §29.7 has
 the record for a bent bar.
 
 **Admission of a hole** (`Inset.AddVoid`). The tool is a full Revolve along the prism's sweep, under §29.1's exactness.
@@ -1700,6 +1701,39 @@ the record for a bent bar.
   terms are exact. The centre is the axis in the prism's own section coordinates, a fraction that need not be a float
   (`revolvebore.SpanOf`).
 
+**A cap at a rounded height** (`sectioned.capCharge`). A cap's level along the tool's axis is an exact fraction, but the
+part's record needs a float. A tool drawn at height 0.1 meets the top of a plate 20 thick at 19.9, which is no float. The part
+is then cut at the nearest float, and every condition above is proven there. The tool itself is exact, so only the ends on
+that cap lie beside their true places. No corner of the whole meridian, no circle's highest or lowest point and no circle's
+parameter start may lie from the rounded level to the true one, both included. Each segment then crosses all of these levels
+or none of them, and segments of one loop meet at corners alone. So the cuts at both levels take the same segments in the same
+order, and each opening stays a disc or a ring. Along its segment an end moves by at most `h·(1 + s)`, where `h` is the
+distance of the two levels and `s` the segment's steepest slope `|dr/dz|` between them. A line has one slope. A circle of radius `R` has at
+most `d/√(R² − d²)`, with `d` the larger distance of the two levels from its centre. The part's record takes the largest such move, added to its
+cut rounding, as its `SectionDelta` and sets `SectionWhole`: each segment pairs with the true one of its kind, and no end or
+centre lies farther from the true one. The part's measurements, its rim's radius and place, and the opened cap's area, which the part's
+own disc gives, all take that bound. `reach` reads the tool over both levels, so the circle `band` holds the true part too. A
+tool that ends at the rounded level is refused, because the true cap may lie on either side of its end. `Section` (§29.5) and
+§29.8 refuse a rounded level, since their results have no place for the charge.
+
+**A second tool on a hole's axis** (`Inset.JoinVoid`). A tool that `AddVoid` refuses may touch a hole whose axis is exactly its own: a
+ball under a drilled hole, a wider mouth. `P − V − T = P − (V ∪ T)`, so the hole's whole tool and the new one are joined by the
+exact routes for two Revolves (`revolveplan.PrepareCommonAxis`, `TurnedPair`, `BallPair`). The joined tool goes through `AddVoid`
+against the prism and all other parts, and its hole takes the old one's place. `Part.Tool` holds the names of the tool's
+faces by segment for this. Two tools that do not touch have no joined record, and the pair is a miss.
+
+A straight round hole of the prism's section takes such a tool too (`Inset.JoinHole`): a drilled hole that gets a wider mouth. The
+hole leaves the section and becomes the full Revolve of a rectangle about the tool's axis, which ends beyond both caps. Its wall
+keeps both lists of the hole's names, and the section's later holes move up by one place.
+
+**A straight round tool beside a turned part.** Where `cutStraight` refuses a straight cylinder, because it ends in the prism or
+meets a turned part, `revolveseat.TurnedCylinder` writes it as the full Revolve of a rectangle, with its faces' names. That tool
+then takes the routes above. `TurnedPair` and `BallPair` read the plane's whole origin (§29.9), both floats of each coordinate, so
+two axes that differ in the second float alone are two lines.
+
+A joined tool whose outline is cut where the two tools cross, such as a ball wider than the drill, is refused by `Section`, which
+reads whole segments only.
+
 **Admission of a boss** (`Inset.AddBoss`). The same reading serves the tool's part outside the slab, which `Section` gives as
 the Revolve less the prism. `P ∪ T = P ∪ (T − slab)`, because the first condition above holds the rest of the tool inside
 the prism. The part opens one cap, and every other point lies strictly beyond that cap. The circle that counts for a boss is
@@ -1717,7 +1751,7 @@ coordinates together and a step per hole would add that sum to each of them agai
 outline of its section and no hole reaches that. With a boss that diameter is a lower bound.
 
 **A turned host** (`revolveseat.OnRing`, `Inset.Host`). The body may be a full Revolve instead of a prism, such as a flange
-with a hub. Its parts then stand on its flat ring faces, about axes parallel to its own.
+with a hub. Its parts then stand on its flat ring faces, about axes parallel to its own; it takes none in a side wall.
 
 - The host is a full Revolve under §29.1's exactness, whose meridian has whole lines and arcs only. An arc counts by its
   whole circle. Its basis is exact, and its three directions are exactly of unit length and square to one another. The
@@ -1736,9 +1770,67 @@ prism's place, and the host's diameter. A flat face with a hub above it can stil
 below asks for one side of the cap per facet and not for all facets together. A facet that passes the cap's height, as
 those of a bore through the hub do, leaves the cap in the check of single pairs. A straight cut after a turned hole takes the ordinary Boolean.
 
+**Parts in a side wall** (`Inset.hosts`, `Inset.sidePart`). A tool square to a flat side wall of the prism `P` is read in a
+box `K` of its own, the part's `Host`. `K` is an exact prism whose sweep is the tool's axis, so every admission above runs on `K`
+unchanged. It is enough to prove that `K` lies in `P` and holds all that the tool `T` and `P` share: then `P ∩ T = K ∩ T`,
+`P − T = P − (K ∩ T)`, `T − P = T − K`, and `P ∪ T = P ∪ (T − K)`.
+
+- The axis must run along the section's `U` or `V`, by the exact reading of §29.1. `K` has `P`'s origin and `P`'s axes in
+  another order, and `Payload.ExactBoxInFrame` proves that its six planes are written there without rounding.
+- Its two ends along the axis are levels of straight walls of `P` that the axis crosses square, inside the tool's extent. With
+  one such wall the other end lies past the tool, on either side of the wall. With two, both ends are walls. More are refused.
+- Across the axis `K` is as wide as the tool between the two ends (`meridian.reach`), and a share of `2^-30` wider. Along the
+  sweep it lies strictly between `P`'s caps.
+- `footprint.covers` proves the rest in the section, in exact numbers. No segment of the outline or of a hole touches the
+  closed rectangle of `K`, except the one straight wall at each open end, which runs past the rectangle on both sides. One disc inside
+  the rectangle lies in the section, so all of `K` lies in `P`. Beyond each open end the rectangle of the whole tool, as wide
+  as the tool is anywhere, touches no segment either. It lies outside `P` next to that wall, so `P` has no point there. An arc
+  counts by the box round it and a slanted line by the side its rectangle's corners lie on, so a near miss can be refused.
+- The part's discs then lie in those walls. `Covers` names them, and the walls' names go to the flat ends of an Intersect or of
+  a Cut of the prism from the Revolve (`Across`), which give a Revolve of their own.
+- A straight wall that is recorded in two pieces is one face with two names. A second part in another piece of it is refused
+  (`Payload.Bodies`), since a face is opened once, for all parts that name it.
+
+Two parts are apart where the boxes of their whole tools are apart along one of the frame's axes. Two parts along the same
+axis are apart too where their circles are, as above. The prism's farthest points stay on it, because `K` holds no corner.
+
+**A tool that leans** (`Inset.leaningPart`). A turn of 30 degrees, or a whole number of quarter turns about a slanted axis,
+has a sine and a cosine that no float holds. The tool's axis is then the prism's to rounding only, and its map stretches by
+about `1e-16`. No exact Revolve in the prism's axes is that tool. Its part is proven on the nearest one that is, with room for
+the distance between the two (`Inset.near`).
+
+- `L` is the exact map from the tool's axis coordinates (`W`, `E0`, `E1` under its placement) into the prism's, in fractions.
+  The near Revolve `T'` has the same meridian and turns about the prism's axis `n` nearest to `L`'s `W`. With `G = LᵀL`, `L`
+  lies within `|G − I|` of a turn, so `d = 2|G − I| + |W − n|` bounds how far `L` lies from a turn about `n`. `d` above
+  `1e-12` is a miss.
+- `T'` turns about the point of floats nearest to the tool's own anchor. `R` is the farthest that the meridian reaches from the
+  anchor, over the whole tool. Then `e = d·R + |anchor − anchor'|` bounds the distance of every point of the tool from its
+  image in `T'`. A full turn of `T'` maps to itself, so the angle about the axis does not matter.
+- `part` and `sidePart` read `T'` with the room `e`. `reach`, `whole`, the box and the radius of the part grow by `e`, over an
+  axial span that is longer by `e` at both ends. No corner, turning point or parameter start of the meridian lies within `e` of
+  a cap's level, and the bands of the two caps do not meet. So a tool that only touches a face within `e` is a miss, and the
+  mesh path decides.
+- The part keeps the tool's own plane and placement (`Turned`, `Tool`, `Leans`). The solid is the true one, and only its cut
+  ends are charged. Seen from the tool, a cap's level is another one at each angle, within `e`. An end moves by at most
+  `h·(1 + s)`, with `h` and `s` read over the band that is wider by `e`. With `d·(1 + s) < 1/2` each cap crosses the segment
+  once at every angle. The charge is three times that move, which also holds the length of a rim that is no true circle and
+  the area inside it. Each opening must be wider than twice the charge.
+- A full turn puts a part's centroid on its axis. A cap that leans moves it sideways by at most `2π·M/V`, where `M` is the
+  section's charge for the second radial moment and `V` the least volume in the tool's coordinates. `Payload.Bodies` adds this to
+  the centroid's bound (`sideways`). The body's inertia comes from its mesh.
+- A ball is tried about each axis of its own plane. A ring is also tried with its circle's parameter start moved by a quarter,
+  because that start can lie on the cap.
+- Where the tool's plane can be written exactly under the prism's placement (`revolveplan.Payload.Under`), its rounded axes are
+  floats there, and the part has the prism's placement. A move then changes one placement for both, and `L` with all that
+  is proven from it stays as it is. A part that keeps a placement of its own would move by a product that rounds.
+  `Payload.Placed` refuses such a move, and the body keeps its second shape alone.
+
+A ball turned about a slanted axis by another angle has no axis near the prism's and stays on the mesh path.
+
 **A later straight cut** (`Payload.cutStraight`). `(P − T) − K = (P − K) − T`, so the exact section cut of §3 of
 `agent-docs/prism-boolean-design.md` answers for the prism alone. Its result must keep the prism's frame, placement and
-levels, and hold each hole's and boss's circle strictly inside again, so no straight tool passes through a boss. It must also leave every loop of both sections whole: a face
+levels, and hold each hole's and boss's circle strictly inside again, so no straight tool passes through a boss. For a part in a
+side wall `footprint.covers` runs again on the new section, and a side boss's whole tool must clear the straight tool's box. It must also leave every loop of both sections whole: a face
 takes its names from the wall whose segment it is.
 
 **A later fillet or chamfer** (`blendTurned`, `Payload.Blended`). Upright edges of the prism are blended on the prism alone,
@@ -1765,7 +1857,9 @@ for one cut twice, because the record itself is no operand class there. The ordi
 discs, each boss's mesh without its disc, and each opened cap triangulated again between the outline, the straight holes and
 the discs' rims. A ring's inner rim bounds a sheet of its own. A rim's corners
 are the hole mesh's own. The loops of a cap must clear one another by the bounds of their meshes, and the finished mesh
-passes the full contact audit.
+passes the full contact audit. An opened side wall is triangulated in the same way. Its facets stay in the check of single
+pairs, and since a corner of the prism may lie on a cap and on opened walls, the moves of its projections onto them add up.
+
 **Caps proved whole** (`revolveboretess.capClear`). The contact audit of a bored or inset mesh first tries to prove each
 cap as one piece. A proved cap's facets leave the check of single pairs, and the other pairs stay in it. The proof holds
 for every place of the corners within the mesh's displacement `δ`, as the pair check does. It reads heights over a plane
@@ -1863,13 +1957,38 @@ already is a record of §29.6. No condition of a route changes.
 
 Only the Revolve's plane is restated (`prismplacement.Restated`). The meridian, the axis and the turn keep their plane
 coordinates, so no point of the meridian is computed. The new plane is solved in exact fractions against the other
-placement. Its origin and its two axes must be floats, which `r3.NewFrame` must keep. A swept point also uses the direction
+placement. Its two axes must be floats, which `r3.NewFrame` must keep. Its origin is held as two floats per coordinate:
+`Payload.Frame` holds the nearest one and `Payload.OriginRest` what it leaves. The plane's true origin is their exact sum. A swept point also uses the direction
 square to the plane, `U × V`. Both placements are orthonormal to rounding only, so equal meridians do not prove equal
 sweeps. The lifted exact product must therefore equal the old one up to sign. The sign does not matter, because a full
 turn takes in the same points either way round. So a mirrored Revolve is taken too.
 
-A step whose numbers are no floats in the other placement, such as 0.1 mm, is refused here, and so is a turn whose sine and
-cosine are rounded, 90 degrees included. The mesh path takes such a pair.
+So a tool drawn at 25 and moved by 0.1 or 1/3 is taken, although the sum is no float. An origin that two floats do not hold
+is refused, and so is a turn whose sine and cosine are rounded. Such a pair still has §29.6's "A tool that leans", and the mesh
+path otherwise. A
+prism's record has one float per coordinate, so a prism whose new origin needs two is refused too.
+
+**A moved cylinder** (`cylinderBeside`). A cylinder drawn at 25 and moved by 0.1 is an extruded circle whose centre is no
+float, so no prism in the plate's coordinates holds it. Where neither operand is a Revolve and every exact route has missed,
+a straight cylinder is written as the full Revolve of a rectangle: its two levels along the sweep, its radius along the
+section's `U`. The plane starts at the circle's centre, whose exact place is held as two floats per coordinate, and
+`Restated` then takes it to the other placement. The exact product of the sweep direction and `U` must be the section's `V` up
+to sign, so the turn runs through the same circle. The node has no faces. `SourceSideOrigins` names the cylinder's wall and
+caps by segment, and the result's faces carry these names. A centre that floats hold is left to the prism routes and to the
+mesh. A cylinder that `Restated` cannot take keeps its own placement and goes to "A tool that leans". The same reading serves a circle drawn beside the origin of its sketch plane, where nothing was moved.
+
+`OriginRest` is zero in every record but `revolveseat.Part`'s `Turned` and `Tool`. Its readers follow one rule: a reader
+takes both numbers or refuses the record.
+
+| Reader | What it does with `OriginRest` |
+|---|---|
+| `RevolveLift.Basis` and `Point` | keep the floats that the frame alone gives |
+| `RevolveLift`'s exact readings, `IdealBasis`, `MeridianGap` and the wall normals | take the true origin, so the bounds of corners, rims, normals, the mesh and `Bounds` cover it |
+| `revolvemass.Centroid` | adds it to the exact rounding of the anchor and to the size of the origin |
+| `revolvebore.SpanOf` | solves the axis's place in the section from the true anchor; the directions stay exact |
+| `pointquery`'s reading of a Revolve | takes the exact sum |
+| `ballAlong` | carries it to the ball's new plane |
+| `Section` (§29.5), §29.8, common-axis Booleans, `MapAxial`, `SameSet`, `CylinderSteps`, `TurnedCells`, the closed ring and the section clip | refuse it, or compare it |
 
 The restated operand is a node with the Revolve's own faces and names and no document handle. It serves these routes and
 the attribution of the result's faces, and it is not kept.
@@ -1892,9 +2011,14 @@ the attribution of the result's faces, and it is not kept.
 | `TestBallOnRoundedPlaneKeepsItsRoute` | a unit ball revolved in a plane along (1, 1, 0), whose stored axis is unit to rounding only, less a bar along X through its centre | the ball is not restated: the volume bound stays above 1e-6 mm³ and holds the true volume |
 | `TestBallWithConeFromItsCentreIsExact` | a ball revolved about Z and a cone along X whose point is the ball's centre; Intersect in both orders and the ball less the cone | the spherical sector `2π/3·R³·(1 − cos 45°)`, or the ball less it, within a bound under 1e-6 mm³, and `Verify` Sound |
 | `TestPlateWithHolesSectionOfBallIsExact` | the same plate with four through holes clear of the ball, and with one of them under it | with the holes clear, one of them square, two faces, the cap's volume within a bound under 1e-6 mm³ and `Verify` Sound; with a hole under the ball, a volume below the cap's by more than 20 mm³; with a square hole around the ball's part in the plate, an error and no body |
+| `TestTurnedToolIsExact` | balls, rings, cones and rods turned by 11 to 200 degrees about their own axis or from one face of a box to another, cut or joined | faces, volume, area and centroid of the same body from a tool that never turned, each bound under 1e-9; two points located, a watertight mesh at 0.1 mm, `Verify` Sound |
+| `TestHolesInACircleAreExact` | six cones on a circle, each turned 60 degrees further, and the plate at 40 random places | the volume within a bound under 1e-9 mm³, and under 1e-7 mm³ after each move, with 12 faces |
+| `TestTurnedToolWithItsOwnPlacementMoves` | a plate and a cone that came to one slanted place by two ways, and one more move | the exact record first, and the right volume within its bound after the move |
+| `TestLeaningPartHoldsItsTrueCut` | a cone that leans by 2e-13 in a plate | the true cut at 32 angles, in fractions, lies within the charge of the record's cut end |
 | `TestCountersunkPlateIsExact` | a plate with eight countersunk and four plain holes, made with `Hole` on the face facing up, and with its plane drawn upside down | one flat face up, a cone and a cylinder for each countersink, the volume within a bound under 1e-6 mm³, the centroid's bound under 1e-10 mm, a mesh at 0.1 mm and `Verify` Sound without building the second shape |
 | `TestConeThroughPlateIsExact` | one cone through both faces of a plate | seven faces, the volume within a bound under 1e-6 mm³, a section between the faces, a mesh at 0.1 mm and `Verify` Sound |
 | `TestBentPipeOnPlateIsExact` | a handle above and below a plate, a handle on a plate with 49 holes, a bar with one free end | the closed volume and area within bounds under 1e-6, the face count, `Verify` Sound, and a fillet afterwards |
+| `TestTurnedToolsThroughEveryBoxFace` | a box drawn upright and lying down; a ball, a half ball, a cone, a cylinder, a stepped tool and a ring through each of its six faces, cut and joined | the faces by kind, the closed volume within a bound under 1e-6 mm³, each box face under its own name in its own plane with the area the tool leaves, and `Verify` Sound |
 | `TestJoinedPipeKeepsTheBooleanUnbuilt` | `Verify` and a turn of a plate with a handle | the ordinary Boolean stays unbuilt, and has the same faces when built |
 | `TestJoinedPipeRecordNeedsCleanFeet` | a tube, and bars through the plate, sunk in, over its edge and on a hole | no record, and the ordinary Boolean's volume within its bound |
 | `TestTurnedHolesKeepTheBooleanUnbuilt` | queries, `Verify` and a further hole on a countersunk plate | the ordinary Boolean stays unbuilt until an operation needs it |
@@ -1915,6 +2039,12 @@ the attribution of the result's faces, and it is not kept.
 | `TestMovedRoundToolIsExact` | a ball and a cone cut from and joined to a box, a half ball, a torus and a stepped part, each moved by a step of whole millimetres or mirrored | the faces, the volume and its bound of the same part drawn in place, points in and out, a mesh and `Verify` Sound |
 | `TestMovedToolMakesASecondHole` | two moved cones cut one after the other from one plate | two cone faces and the volume within a bound under 1e-6 mm³ |
 | `TestRoundToolAtAnOddPlaceIsExact` | a cone cut from and a ball joined to a plate at 25, 25.1 and 33.3, drawn there and drawn at the origin and moved, a countersunk `Hole` there, and a plate moved by 0.1 | the faces, the volume within a bound under 1e-6 mm³ and `Verify` Sound |
-| `TestSpanOfReadsTheAxisInFractions` | plates about an axis at (16, 16): at 4, at 0.1, with their normal against the axis, and at height 0.1 | the axis in the section as an exact fraction and the caps as floats, or a refusal where a cap has no float |
-| `TestRestatedKeepsTheSweep` | a plane under steps, mirrors, a shared rounded turn, an inexact step and a relative map that stretches the normal | the exact lift of the plane, or a refusal |
+| `TestSpanOfReadsTheAxisInFractions` | plates about an axis at (16, 16): at 4, at 0.1, with their normal against the axis, and at height 0.1 | the axis in the section and the caps as exact fractions, and `Rounded` where a cap has no float |
+| `TestRoundToolAtAnOddHeightIsExact` | a cone and a stepped tool cut from a plate and a cone joined to it, their planes at the heights 0.1, −0.3 and 1/3 | the faces, the volume within a bound under 1e-6 mm³, a mesh, `Verify` Sound, and the same after a second hole |
+| `TestRoundToolMovedByAnOddStepIsExact` | a cone and a ball drawn at 25 and moved by 0.1 and 1/3, aside and in height, cut from a plate, and the ball joined to it | the faces, the volume within a bound under 1e-6 mm³, a located point, a mesh and `Verify` Sound |
+| `TestMovedCylinderIsExact` | a cylinder moved by 0.1 or 1/3, or drawn 0.1 beside its plane's origin: a hole, a pocket and a boss, then a second hole and a chamfer | the faces, the tool's names on the wall, the floor and the top, the volume within a bound under 1e-6 mm³, a located point, a mesh and `Verify` Sound |
+| `TestMovedHoleHoldsItsTrueAxis` | a stepped tool drawn at (25, 25) and moved by 0.1 and 1/3, and the drilled plate moved on by 1024 | each corner lies within its own bound of the true place, taken in fractions |
+| `TestTurnedHoleRimHoldsARoundedCap` | a cone that widens by 100 mm per millimetre, drawn at 0.1 and cut by the plate's top | the rim's corner lies within its bound of the true radius, taken in fractions |
+| `TestTurnedHoleRefusesAnEndAtARoundedCap` | a tool drawn at 0.1 that ends at the float beside the plate's top | no turned hole |
+| `TestRestatedKeepsTheSweep` | a plane under steps, mirrors, a shared rounded turn, steps that round and a relative map that stretches the normal | the exact lift of the plane, or a refusal |
 | `TestBallMeetsPlateHoleAtItsRim` | a hole that touches the rims of the flat ends from inside, and one that crosses them | not the record: a refusal or a mesh whose stated bound holds the true volume |

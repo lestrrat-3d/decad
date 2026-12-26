@@ -15,6 +15,7 @@ import (
 type CentroidInput struct {
 	Basis                         revolvemesh.RevolveBasis
 	Frame                         r3.Frame
+	OriginRest                    r3.Vec // revolveplan.Payload.OriginRest
 	Placement                     r3.Transform
 	Axis                          revolveaxis.Frame
 	Full                          bool
@@ -58,7 +59,7 @@ func Centroid(in CentroidInput) (r3.Vec, float64) {
 		lift.scaleUpper = proofbound.AbsSumUpper(radialScale.Value, radialScale.Bound)
 	}
 	// An absent charge must fold nothing: AbsSumUpper up-rounds even a zero.
-	if axisLift := lift.charge(in.Frame, in.Axis, b); axisLift > 0 {
+	if axisLift := lift.charge(in.Frame, in.OriginRest, in.Axis, b); axisLift > 0 {
 		centroidBound = proofbound.AbsSumUpper(centroidBound, axisLift)
 	}
 	centroidBound = proofbound.AbsSumUpper(
@@ -79,6 +80,9 @@ func Centroid(in CentroidInput) (r3.Vec, float64) {
 func centroidGeometryBound(in CentroidInput, held r3.Vec) float64 {
 	coordUpper := revolveaxis.SectionCoordUpper(in.CoordUpper, in.SectionDelta)
 	originUpper := centroidVecL1(in.Frame.Origin())
+	if in.OriginRest != (r3.Vec{}) {
+		originUpper = proofbound.AbsSumUpper(originUpper, centroidVecL1(in.OriginRest))
+	}
 	profileUpper := proofbound.AbsSumUpper(
 		originUpper,
 		proofbound.ProductUpper(centroidVecL1(in.Frame.U()), coordUpper),
@@ -110,7 +114,7 @@ type centroidLift struct {
 //
 // The anchor A3 is the frame lift O + U·aU + V·aV, whose products and sums
 // round at the frame origin's and the anchor's magnitudes rather than at
-// A3's: a far sketch plane whose anchor lifts back near the world origin
+// A3's, and leaves OriginRest out: a far sketch plane whose anchor lifts back near the world origin
 // rounds at ulp(10⁶) while A3 itself is small. Its exact rounding is
 // RevolveLift.ExactPointRound's, read at z = ρ = 0 under the identity.
 //
@@ -125,8 +129,8 @@ type centroidLift struct {
 // centroid by its own factor's magnitude. Every term is zero for a frame
 // whose anchor lifts exactly and an axis whose anchor and direction have
 // no bound.
-func (l centroidLift) charge(frame r3.Frame, ax revolveaxis.Frame, b revolvemesh.RevolveBasis) float64 {
-	lift := revolvemesh.RevolveLift{Frame: frame, AU: ax.AU, AV: ax.AV, DU: ax.DU, DV: ax.DV}
+func (l centroidLift) charge(frame r3.Frame, rest r3.Vec, ax revolveaxis.Frame, b revolvemesh.RevolveBasis) float64 {
+	lift := revolvemesh.RevolveLift{Frame: frame, Rest: rest, AU: ax.AU, AV: ax.AV, DU: ax.DU, DV: ax.DV}
 	a3Round := lift.ExactPointRound(r3.Identity(), 0, 0, 1, 0, b.A3)
 	lu, lv := centroidVecL1(frame.U()), centroidVecL1(frame.V())
 	anchor := proofbound.AbsSumUpper(proofbound.ProductUpper(lu, ax.AUBound), proofbound.ProductUpper(lv, ax.AVBound))

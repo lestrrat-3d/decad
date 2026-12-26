@@ -25,6 +25,11 @@ type AxisMap struct {
 // ComposeExact, the third axis is the held value of Frame.N(), and equal
 // placements are removed first.
 func AxisMapOf(a, b Operand) (m AxisMap, ok bool) {
+	return AxisMapAt(a, b, proofarith.DyVec(b.Frame.Origin()))
+}
+
+// AxisMapAt is AxisMapOf with origin, before B's placement, in place of the origin that B's frame holds.
+func AxisMapAt(a, b Operand, origin proofarith.DyV3) (m AxisMap, ok bool) {
 	if a.Xform == b.Xform {
 		a.Xform, b.Xform = r3.Identity(), r3.Identity()
 	}
@@ -64,7 +69,7 @@ func AxisMapOf(a, b Operand) (m AxisMap, ok bool) {
 	}
 	m.Flip = n.Z < 0
 	m.At[0], m.At[1], m.At[2] = solveAxes(a, proofarith.DvSub(
-		proofarith.DvTransform(b.Xform, proofarith.DyVec(b.Frame.Origin())),
+		proofarith.DvTransform(b.Xform, origin),
 		proofarith.DvTransform(a.Xform, proofarith.DyVec(a.Frame.Origin()))))
 	return m, true
 }

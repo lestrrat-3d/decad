@@ -239,6 +239,11 @@ of Part G §3 "Sources on different planes", so every center, corner and level m
 be a float exactly there. The through and blind routes then read it as a tool drawn
 in that frame. Each segment is one budget step.
 
+The two bodies may be placed differently, as a drill that `Transform` puts at each of its holes: `prismplacement.AxisMapOf`
+solves the tool's placed frame against the target's placed one, and the result has the target's placement. In a `Cut` of
+a prism, a tool that reaches past both of its caps needs no exact image of its own levels, because the cut reads nothing of them.
+`frameChange.through` gives such a tool whole numbers past the caps instead.
+
 - **Order.** It runs last, so a pair another route admits keeps that route's result.
 - **Result.** It must carry no section displacement. A tool that crosses or touches a
   wall charges the section and misses, and `Fillet` and `Chamfer` keep the mesh
@@ -582,15 +587,15 @@ identity or proven to put every mapped point at its exact position
 (`NewChargedReexpression`). Pieces of one line that run straight on are joined
 first. Each junction left must be one of:
 
-- two whole ends at one recorded corner;
-- a cut end and a whole end, where the whole end's recorded corner lies exactly on
+- two whole ends at one recorded corner, of which either may be an arc's own end;
+- a cut end and a whole end of two lines, where the whole end's recorded corner lies exactly on
   the cut line (rational membership);
 - two cut ends of two lines, at a crossing Sketch certifies as above.
 
 At each recorded corner `cutAtCorner` (Part G §3 A3) must also hold: no other cut
 lies near enough for Sketch to have joined it with that corner. Traversal order
 and closure are checked as above. On success the loop is whole lines between those
-points, with no cut, gap or re-expression charge. Any failure retains the original
+points and whole arcs, with no cut, gap or re-expression charge. Any failure retains the original
 fragments and every charge, as where two slanted walls cross at a point no binary64
 pair holds. The equal-interval group `Union` (Part G §3 A5) and the line class of
 the one-scene `Union` (§4.6) apply the same rule to all of their loops or to none,
@@ -1920,7 +1925,7 @@ areas, residuals), never merely "it ran" — CLAUDE.md's own rule.
   volume bound contains the exact rational volume `area · (fl(0.3))`. The
   fixture is shown to fail with the charge deleted.
 - The chain-depth refusal's wording: two tools transformed 16 mm down and
-  0.125 mm sideways (the exact axis arms exclude the sideways offset)
+  0.125 mm sideways, cut on the mesh path (`booleandispatch.WithMeshOnly`),
   leave rims coarser than the next pair's chord tolerance. A third tool clear
   of them cuts; a pin placed on the second hole's rim is refused with a plain
   `ErrUnsupported` that is not a `BooleanError`, names the `target`, quotes the
@@ -2646,9 +2651,11 @@ moving anything.
   sweeps parallel. The offset need not be a float.
 - **Records.** Every center, line end, arc end and level must have an image that
   is a float exactly. A level that carries a displacement, or denotes another
-  value than its float, moves to no other height. Planes that face opposite ways
-  turn a walk around, so the image of a loop lists its segments from last to first
-  and swaps the ends of each. An arc still runs counter-clockwise then.
+  value than its float, moves to no other height. A map that mirrors the plane
+  (the determinant of its in-plane part is −1) turns a walk around, so the image
+  of a loop lists its segments from last to first and swaps the ends of each. An
+  arc still runs counter-clockwise then. Whether the sweeps run opposite ways is
+  a separate matter: two placements that mirror differently give either alone.
 - **Kept edges.** `keptCorners` maps an operand's round-edge ends the same way.
 - **Reading.** The stored tree is not restated. `SourcePrisms.list` maps each
   prism from its own frame as the build reads it.
@@ -2976,8 +2983,12 @@ and every entity of the scene must be farther from it than 1e-6 of the scene's
 largest coordinate, or be a straight line through it whose own ends are the
 corner or that far from it (`cutAtCorner`). A circle or an arc must leave another
 thousandth of its radius on both sides, because `sketch` can cut two curves at
-their chords. One near the corner, or a free-form entity anywhere, leaves the
-window without a partner. Only a span proven this way is
+their chords. An arc may also end exactly at the corner (`arcsMeetAtCorner`), with
+its other end that far away, where it meets every line through the corner and
+every other arc that ends there at the corner only. So a line is exactly tangent
+to it or leans over 1/50 from the tangent, more than the first chord does, and
+another arc has the same centre or leans as far. Any other arc or circle near the
+corner, or a free-form entity anywhere, leaves the window without a partner. Only a span proven this way is
 read at its corners when a caller asks for an exact carrier. The second lookup
 spends its own steps, one per entity and one more per entity at each corner it
 reads; a window the first lookup settles spends none of them. Two coaxial
@@ -4156,7 +4167,7 @@ circle segments (a sphere is a half-disk of one arc and the axis line), no
 meridian holes, no section displacement, a matching full-turn angle record,
 and one resulting closed loop. Every input segment must have a distinct scene
 entity so its source-face role is unambiguous. The existing prism-cell work
-cap and cancellation apply. A result loop of lines only, whose every cut end
+cap and cancellation apply. A result loop of lines and whole arcs, whose every cut end
 is a Sketch-certified line crossing at an exact binary64 point, is restated
 as whole lines between those points (`prismcells.MergeWithChainExactLineCuts`,
 the exact line-crossing restatement of §3 "A1 as a brep") and carries no section
@@ -4211,6 +4222,25 @@ These are exact comparisons, so an axis one bit off misses. The map then keeps e
 radius, and the second meridian is restated in the first plane, walked backwards. A
 point whose mirrored coordinates round, or a trimmed arc, misses. The restated
 meridian then takes the same path as a pair with equal placements.
+
+**A corner tangent to an arc.** A ball on the end of a bar of its own radius puts the bar's corner inside the ball's arc,
+with the wall tangent to the arc there. Sketch marks every cell beside such a corner invalid, but not beside a point
+where two arcs end. `revolveplan.cutAtTangentCorners` therefore cuts a whole arc of one meridian in two at the end of a
+whole line of the other before the scene is built, where in exact rationals that end is as far from the arc's centre as
+both ends of the arc, lies strictly inside its sweep, and has the line square to the radius. Both parts keep the arc's
+circle, so nothing rounds. A pair without such a corner builds the same scene as before. Each part answers for the segment it
+was cut from, and where the result keeps two parts of one arc in a row, `joinCutArcs` joins them back into one face with
+the names of both parts.
+The result's loop is stated between exact points (`ExactLineLoop`), so it carries no displacement and joins again: a ball
+on the other end of the bar is exact too.
+
+**An axis in pieces.** A joined body keeps its axis as the pieces its operands drew, and the axis line of a ball that
+lies over a joint between two of them has no single partner, so the pair misses. After that miss alone,
+`revolveplan.ReduceCommonAxis` tries once more with `joinAxisPieces`. It states two pieces as one line where one ends in the
+exact point the next starts in, both run in one direction, and exact rationals put all three points on the recorded axis. A
+line within the frame's `SnapTol` of the axis is not on it here. The join reads each segment once, on the budget of the first
+try. A piece of the axis sweeps no face, so no name is lost. The first try keeps the pieces: the numbers in a result's face
+names count them.
 
 The Revolve walk resolver joins consecutive straight walks on the snapped
 axis when their held ends meet and both travel in the same direction. The
@@ -4683,7 +4713,9 @@ whole-loop match that needs it refuses as RB1.
 - **Re-sweep a box as a prism along the tool's axis** so a cross hole becomes
   a clean-nesting cut. It works once and fails to compose: the result is a
   prism along y whose next cut along z finds no prism at all, and the face
-  roles change under the caller.
+  roles change under the caller. A box with turned holes is no such prism:
+  its record names its own faces and keeps the ordinary Boolean beside it
+  (`agent-docs/coplanar-contact-design.md` §29.6 "A box read across its sweep").
 - **Loosen B3/B4 to a tolerance.** A near-perpendicular pair's traces are
   then rounded lines, and a cut on a rounded line amplifies by `1/sin θ` with
   no charge; Class B has no such charge (A6's charge covers only the prism

@@ -40,9 +40,42 @@ func PrepareCommonAxis(ctx context.Context, op meshbool.OperationKind,
 }
 
 // ReduceCommonAxis is PrepareCommonAxis over two records. source names the faces a segment of either record comes
-// from, and reports false to leave the pair to another route.
+// from, and reports false to leave the pair to another route. A pair whose coincident edges have no single partner is tried
+// once more with the pieces of each record's axis joined, since one axis line of an operand can lie on two of the other.
+// The first try keeps the pieces, because the numbers in the names of the result's faces count them.
 func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Payload,
 	source func(prismcells.Origin) ([]provenance.Ref, bool, error)) (Payload, bool, bool, error) {
+	budget := proofbound.NewWorkBudget(ctx)
+	unpaired := false
+	result, ok, empty, err := reduceCommonAxis(ctx, budget, op, ra, rb, source, &unpaired)
+	if err != nil || ok || !unpaired {
+		return result, ok, empty, err
+	}
+	wholeA, ownerA, joinedA, err := joinAxisPieces(budget, ra)
+	if err != nil {
+		return Payload{}, false, false, err
+	}
+	wholeB, ownerB, joinedB, err := joinAxisPieces(budget, rb)
+	if err != nil || !joinedA && !joinedB {
+		return Payload{}, false, false, err
+	}
+	return reduceCommonAxis(ctx, budget, op, wholeA, wholeB, func(origin prismcells.Origin) ([]provenance.Ref, bool, error) {
+		owner := ownerA
+		if origin.IsB {
+			owner = ownerB
+		}
+		if origin.Hole != -1 || origin.Segment < 0 || origin.Segment >= len(owner) {
+			return nil, false, nil
+		}
+		origin.Segment = owner[origin.Segment]
+		return source(origin)
+	}, new(bool))
+}
+
+// reduceCommonAxis is one try of ReduceCommonAxis. It sets unpaired where it misses because the coincident edges of the
+// two meridians do not pair.
+func reduceCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op meshbool.OperationKind, ra, rb Payload,
+	source func(prismcells.Origin) ([]provenance.Ref, bool, error), unpaired *bool) (Payload, bool, bool, error) {
 	mirrored := !CommonAxisPair(ra, rb)
 	var mirror r3.Transform
 	if mirrored {
@@ -52,7 +85,6 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 		}
 		mirror = m
 	}
-	budget := proofbound.NewWorkBudget(ctx)
 	for _, p := range []momentinput.Profile{ra.Profile, rb.Profile} {
 		if len(p.Holes) != 0 || len(p.Outer.Segments) == 0 {
 			return Payload{}, false, false, nil
@@ -82,6 +114,14 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 		}
 		meridianB = restated
 	}
+	meridianA, ownerA, err := cutAtTangentCorners(budget, ra.Profile, meridianB)
+	if err != nil {
+		return Payload{}, false, false, err
+	}
+	meridianB, ownerB, err := cutAtTangentCorners(budget, meridianB, ra.Profile)
+	if err != nil {
+		return Payload{}, false, false, err
+	}
 	// Both meridians are stated in a's plane here, so the map between them is the identity.
 	reexpress, err := prismcells.NewReexpression(ra.Meridian().PlacementOperand(), ra.Meridian().PlacementOperand())
 	if err != nil {
@@ -90,7 +130,7 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 	if !reexpress.Identity {
 		return Payload{}, false, false, nil
 	}
-	s, tags, sceneDelta, err := prismcells.BuildScene(budget, ra.Profile, meridianB, reexpress)
+	s, tags, sceneDelta, err := prismcells.BuildScene(budget, meridianA, meridianB, reexpress)
 	if prismcells.IsWorkLimit(err) {
 		return Payload{}, false, false, nil
 	}
@@ -99,7 +139,7 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 	}
 	// Provenance by segment index requires a distinct scene entity for each
 	// source segment. The scene may deduplicate segments within an operand.
-	if !prismcells.TaggedSegments(tags, len(ra.Profile.Outer.Segments), len(rb.Profile.Outer.Segments)) {
+	if !prismcells.TaggedSegments(tags, len(ownerA), len(ownerB)) {
 		return Payload{}, false, false, nil
 	}
 	profiles, err := prismcells.CellProfiles(ctx, budget, s)
@@ -110,6 +150,7 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 		return Payload{}, false, false, nil
 	}
 	coincident, ok, err := prismcells.CoincidentEdges(budget, tags, profiles)
+	*unpaired = err == nil && !ok
 	if err != nil || !ok {
 		return Payload{}, false, false, err
 	}
@@ -159,23 +200,35 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 	if err := prismcells.AuditMergeSection(budget, ra.Meridian(), profile); err != nil {
 		return Payload{}, false, false, err
 	}
-	if mirrored {
-		// The restated walk runs backwards; the source faces keep b's own order.
-		for entity, origin := range tags {
-			if origin.IsB {
-				origin.Segment = len(rb.Profile.Outer.Segments) - 1 - origin.Segment
-				tags[entity] = origin
-			}
+	for entity, origin := range tags {
+		if !origin.IsB {
+			origin.Segment = ownerA[origin.Segment]
+		} else if origin.Segment = ownerB[origin.Segment]; mirrored {
+			// The restated walk runs backwards; the source faces keep b's own order.
+			origin.Segment = len(rb.Profile.Outer.Segments) - 1 - origin.Segment
 		}
+		tags[entity] = origin
 	}
 	sources, ok, err := revolveBooleanSources(ctx, source, tags, coincident, chain)
 	if err != nil || !ok {
 		return Payload{}, false, false, err
 	}
+	from := make([]prismcells.Origin, len(chain))
+	for i, edge := range chain {
+		from[i] = tags[edge.Entity]
+	}
 	if pieces != nil {
 		if sources, err = joinSources(budget, sources, pieces); err != nil {
 			return Payload{}, false, false, err
 		}
+		joined := make([]prismcells.Origin, len(pieces))
+		for i, piece := range pieces {
+			joined[i] = from[piece[0]]
+		}
+		from = joined
+	}
+	if profile.Outer, sources, err = joinCutArcs(budget, profile.Outer, sources, from); err != nil {
+		return Payload{}, false, false, err
 	}
 	line := revolveaxis.Line2{
 		AU: ra.Ax.AU, AV: ra.Ax.AV, AUBound: ra.Ax.AUBound, AVBound: ra.Ax.AVBound,
@@ -224,16 +277,27 @@ func joinSources(budget *proofbound.WorkBudget, sources [][]provenance.Ref, piec
 			out[i] = sources[edges[0]]
 			continue
 		}
-		seen := map[provenance.Ref]bool{}
-		for _, k := range edges {
-			for _, ref := range sources[k] {
-				if err := budget.Step(); err != nil {
-					return nil, err
-				}
-				if !seen[ref] {
-					seen[ref] = true
-					out[i] = append(out[i], ref)
-				}
+		refs, err := unionSources(budget, sources, edges...)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = refs
+	}
+	return out, nil
+}
+
+// unionSources lists every name of the given edges once, in the order they come.
+func unionSources(budget *proofbound.WorkBudget, sources [][]provenance.Ref, edges ...int) ([]provenance.Ref, error) {
+	var out []provenance.Ref
+	seen := map[provenance.Ref]bool{}
+	for _, k := range edges {
+		for _, ref := range sources[k] {
+			if err := budget.Step(); err != nil {
+				return nil, err
+			}
+			if !seen[ref] {
+				seen[ref] = true
+				out = append(out, ref)
 			}
 		}
 	}
@@ -272,7 +336,7 @@ func revolveBooleanSources(ctx context.Context, source func(prismcells.Origin) (
 }
 
 // SourceFace names the faces of body, built from source, that the segment origin names comes from: none for a segment on
-// the axis.
+// the axis. A body without faces is a reading of one that is no Revolve, and its record holds the names.
 func SourceFace(body *topo.Body, source Payload, origin prismcells.Origin) ([]provenance.Ref, bool, error) {
 	if origin.Region != 0 || origin.Hole != -1 {
 		return nil, false, nil
@@ -287,6 +351,12 @@ func SourceFace(body *topo.Body, source Payload, origin prismcells.Origin) ([]pr
 	}
 	if source.Ax.IsAxis(source.Ax.Walk(walk)) {
 		return nil, true, nil
+	}
+	if len(body.Lumps) == 0 {
+		if len(source.SourceSideOrigins) != 1 || origin.Segment >= len(source.SourceSideOrigins[0]) {
+			return nil, false, nil
+		}
+		return slices.Clone(source.SourceSideOrigins[0][origin.Segment]), true, nil
 	}
 	ref := provenance.Ref{Producer: body.Origin.Producer, Role: fmt.Sprintf("side(%d,%d)", 0, origin.Segment)}
 	for _, face := range topobuild.Faces(body) {

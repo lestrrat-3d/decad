@@ -325,7 +325,7 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 		return nil, err
 	}
 	centroidValue, centroidBound := revolvemass.Centroid(revolvemass.CentroidInput{
-		Basis: b, Frame: rp.Frame, Placement: rp.Xform, Axis: rp.Ax,
+		Basis: b, Frame: rp.Frame, OriginRest: rp.OriginRest, Placement: rp.Xform, Axis: rp.Ax,
 		Full: rp.Full, Phi0: rp.Phi0, Phi1: rp.Phi1, DenPhi0: rp.Den.Phi0, DenPhi1: rp.Den.Phi1,
 		Q: q, MZR: mzr, MRR: mrr, Sweep: sweep,
 		CoordUpper: coordUpper, SectionDelta: rp.SectionDelta,

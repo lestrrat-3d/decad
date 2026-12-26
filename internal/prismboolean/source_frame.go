@@ -1,6 +1,7 @@
 package prismboolean
 
 import (
+	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/momentinput"
@@ -29,12 +30,16 @@ type frameChange struct {
 // frameInto is the change from frame from to frame ref, both under xform.
 // ok is false where the frames are not parallel or turned by another angle.
 func frameInto(ref, from r3.Frame, xform r3.Transform) (frameChange, bool) {
-	if ref == from {
+	return placedInto(prismplacement.Operand{Frame: ref, Xform: xform}, prismplacement.Operand{Frame: from, Xform: xform})
+}
+
+// placedInto is frameInto for two frames that need not be placed alike: the change from the placed frame from to the
+// placed frame into.
+func placedInto(into, from prismplacement.Operand) (frameChange, bool) {
+	if into == from {
 		return frameChange{same: true}, true
 	}
-	into, out := prismplacement.Operand{Frame: ref}, prismplacement.Operand{Frame: from}
-	into.Xform, out.Xform = xform, xform
-	m, ok := prismplacement.AxisMapOf(into, out)
+	m, ok := prismplacement.AxisMapOf(into, from)
 	return frameChange{AxisMap: m}, ok
 }
 
@@ -61,8 +66,14 @@ func (c frameChange) point(p momentinput.Point2) (momentinput.Point2, bool) {
 	return momentinput.Point2{U: u, V: v}, okU && okV
 }
 
-// loop is the image of a loop of whole lines, circles and arcs. Planes that
-// face opposite ways turn a loop's walk around, so there the image lists the
+// mirrors reports whether the map turns a loop's walk around within the plane: the determinant of its in-plane part is
+// -1. That is not what Flip says, for two placements that mirror differently give either one without the other.
+func (c frameChange) mirrors() bool {
+	return c.U.X*c.V.Y-c.V.X*c.U.Y < 0
+}
+
+// loop is the image of a loop of whole lines, circles and arcs. A map that
+// mirrors the plane turns a loop's walk around, so there the image lists the
 // segments from last to first and swaps the ends of each. An arc still runs
 // counter-clockwise from its start to its end then, and a circle's record does
 // not see the change. An arc whose ends are not exactly as far from its centre
@@ -73,12 +84,13 @@ func (c frameChange) loop(budget *proofbound.WorkBudget, in momentinput.LoopReco
 		return in, true, nil
 	}
 	out := momentinput.LoopRecord{Segments: make([]momentinput.CurveSegment, len(in.Segments))}
+	mirrored := c.mirrors()
 	for i, segment := range in.Segments {
 		if err := budget.Step(); err != nil {
 			return out, false, err
 		}
 		at := i
-		if c.Flip {
+		if mirrored {
 			at = len(in.Segments) - 1 - i
 		}
 		var a, b, m bool
@@ -89,7 +101,7 @@ func (c frameChange) loop(budget *proofbound.WorkBudget, in momentinput.LoopReco
 		case momentinput.LineSeg:
 			s.Start, a = c.point(s.Start)
 			s.End, b = c.point(s.End)
-			if c.Flip {
+			if mirrored {
 				s.Start, s.End = s.End, s.Start
 			}
 			m, out.Segments[at] = true, s
@@ -97,7 +109,7 @@ func (c frameChange) loop(budget *proofbound.WorkBudget, in momentinput.LoopReco
 			s.Start, a = c.point(s.Start)
 			s.End, b = c.point(s.End)
 			s.Center, m = c.point(s.Center)
-			if c.Flip {
+			if mirrored {
 				// An arc's radius is its start's distance from the centre, so the
 				// swap keeps the circle only where the end stands as far.
 				if !sameRadius(s.Center, s.Start, s.End) {
@@ -161,6 +173,29 @@ func (c frameChange) slab(budget *proofbound.WorkBudget, in stackedrecord.Slab) 
 	in.Z0, okLow = exactFloatSum(c.At[2], low)
 	in.Z1, okHigh = exactFloatSum(c.At[2], high)
 	return in, okLow && okHigh, nil
+}
+
+// through is slab for a tool that a cut takes out of a target between the levels low and high, where the tool reaches past
+// both of them. The cut reads nothing of the tool's own levels then, so they need no exact image: the slab takes whole
+// numbers past the target's levels instead.
+func (c frameChange) through(budget *proofbound.WorkBudget, in stackedrecord.Slab, low, high float64) (stackedrecord.Slab, bool, error) {
+	if c.same || !plainLevel(in.Z0, in.Z0Delta, in.Z0Denoted) || !plainLevel(in.Z1, in.Z1Delta, in.Z1Denoted) {
+		return in, false, nil
+	}
+	from, to := in.Z0, in.Z1
+	if c.Flip {
+		from, to = -to, -from
+	}
+	bottom, top, z0, z1 := proof.FloatRat(from), proof.FloatRat(to), proof.FloatRat(low), proof.FloatRat(high)
+	if bottom == nil || top == nil || z0 == nil || z1 == nil ||
+		bottom.Add(bottom, c.At[2]).Cmp(z0) >= 0 || top.Add(top, c.At[2]).Cmp(z1) <= 0 {
+		return in, false, nil
+	}
+	loop, ok, err := c.loop(budget, in.Regions[0].Outer)
+	if err != nil || !ok {
+		return in, false, err
+	}
+	return stackedrecord.Slab{Regions: []momentinput.Profile{{Outer: loop}}, Z0: math.Floor(low) - 1, Z1: math.Ceil(high) + 1}, true, nil
 }
 
 // frameChanges holds the change into frame ref from every frame met so far.
