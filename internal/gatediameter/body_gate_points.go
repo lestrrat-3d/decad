@@ -78,7 +78,7 @@ func revolveGatePoints(budget *proofbound.WorkBudget, rp revolveplan.Payload) (d
 		Phi0: rp.Phi0, Phi1: rp.Phi1, Den0: rp.Den.Phi0, Den1: rp.Den.Phi1,
 		Loops: append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...),
 		Lift:  rp.Lift(), AxisBound: rp.AxisBound(), Axis: rp.Ax,
-		Transform: rp.Xform, SectionDelta: rp.SectionDelta,
+		Transform: rp.Xform, SectionDelta: rp.SectionDelta, Work: rp.WorkCounter(),
 	})
 }
 

@@ -214,8 +214,8 @@ func WorkLimit(profile momentinput.Profile) uint64 {
 	return freeform.TurnWorkLimit(sectionrecord.SplinePieces(append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...)...))
 }
 
-// workCounter is a fresh counter under rp's own ceiling.
-func (rp Payload) workCounter() *freeform.FreeformWork {
+// WorkCounter is a fresh counter under rp's own ceiling.
+func (rp Payload) WorkCounter() *freeform.FreeformWork {
 	work := freeform.NewFreeformWork()
 	work.RaiseLimit(WorkLimit(rp.Profile))
 	return work
@@ -224,7 +224,7 @@ func (rp Payload) workCounter() *freeform.FreeformWork {
 // Placed re-evaluates the same record under the composed motion.
 func (rp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	rp.Xform = composed
-	return Build(ctx, env, rp, rp.workCounter())
+	return Build(ctx, env, rp, rp.WorkCounter())
 }
 
 // Lift is the record rp's sweep basis is built from: the plane frame and the
