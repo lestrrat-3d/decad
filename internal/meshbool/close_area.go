@@ -28,6 +28,11 @@ import (
 // each facet's plane is only that wide. An exact tool face that crosses such a
 // planar face square counts nothing: the planar face still lies in its plane.
 //
+// A facet whose true piece lies on a cylinder on record moves outward from its
+// own plane by its bound at most, and inward only a little (cylinderSide): its
+// held points lie inside the cylinder and its true points on it. The slab about
+// such a facet's plane is that much narrower on the inner side.
+//
 // A pair that separatedSourcePlanes proves apart counts nothing. The held and
 // the true piece of each facet then lie in one open half-space, the other
 // facet's in the opposite one, so no line between a facet's own held and true
@@ -99,6 +104,7 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 		}
 		regionA := newCloseRegion(ta)
 		regionA.move = newFacetMove(bmA, i, bound)
+		regionA.cylinderSide(bmA, i)
 		closeA := 0.0
 		for n, j := range near {
 			if n%4096 == 4095 {
@@ -123,6 +129,11 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 				region.move = newFacetMove(bmB, j, boundB[j])
 				if shift > 0 && region.move.flat {
 					region.move.off = proofbound.AbsSumUpper(region.move.off, shift)
+				}
+				if shift == 0 {
+					// cylinderSide reads where the facet's true piece lies from the
+					// cylinder on record; that reading has no proof for a shifted facet.
+					region.cylinderSide(bmB, j)
 				}
 				regions[j] = &region
 			}
@@ -344,7 +355,7 @@ func (r *sheetReader) edgeParts(f int, t *[3]r3.Vec, reach float64) float64 {
 	if _, flat := r.sheet(f); !flat {
 		for k := range of {
 			edge := newCloseRegion([3]r3.Vec{of[k], of[(k+1)%3], of[(k+1)%3]})
-			total = proofbound.AbsSumUpper(total, edge.partArea(t, reach, reach))
+			total = proofbound.AbsSumUpper(total, edge.partArea(t, reach, [2]float64{reach, reach}))
 		}
 		return total
 	}
@@ -359,7 +370,7 @@ func (r *sheetReader) edgeParts(f int, t *[3]r3.Vec, reach float64) float64 {
 			continue
 		}
 		edge := newCloseRegion([3]r3.Vec{of[k], of[(k+1)%3], of[(k+1)%3]})
-		total = proofbound.AbsSumUpper(total, edge.partArea(t, reach, reach))
+		total = proofbound.AbsSumUpper(total, edge.partArea(t, reach, [2]float64{reach, reach}))
 	}
 	return total
 }
@@ -444,7 +455,10 @@ type closeRegion struct {
 	// no slab.
 	move   facetMove
 	normal r3.Vec
-	origin r3.Vec
+	// inner bounds the move of the region's facet against side·normal, where
+	// side is 1 or -1 (cylinderSide). side is 0 where no such bound is known.
+	inner, side float64
+	origin      r3.Vec
 	// planes[k] holds a point p where planes[k].n·(p-origin) is at most
 	// planes[k].d plus the reach. No plane has a zero normal.
 	planes [6]struct {
@@ -529,15 +543,79 @@ func (c *closeRegion) boxNeedle(add func(r3.Vec, float64)) {
 	c.size, c.sine = long.Len(), 1
 }
 
-// across is the half-width of the slab about the region's plane that holds every
-// point of the other facet, which moves as other does, that can meet a point of
-// the region's facet on the way: at most reach, and at most what both moves have
-// along the slab's normal.
-func (c *closeRegion) across(other *facetMove, reach float64) float64 {
+// across is the slab about the region's plane that holds every point of the
+// other facet, which moves as other does, that can meet a point of the region's
+// facet on the way. It reaches across[0] along the slab's normal and across[1]
+// against it: at most reach, and at most what both moves have that way.
+func (c *closeRegion) across(other *facetMove, reach float64) [2]float64 {
 	if c.normal == (r3.Vec{}) {
-		return reach
+		return [2]float64{reach, reach}
 	}
-	return min(reach, proofbound.AbsSumUpper(c.move.along(c.normal), other.along(c.normal)))
+	theirs := other.along(c.normal)
+	wide := min(reach, proofbound.AbsSumUpper(c.move.along(c.normal), theirs))
+	out := [2]float64{wide, wide}
+	if c.side != 0 {
+		// Two points that meet differ against side·normal by the region's own
+		// move that way plus the other's.
+		k := 0
+		if c.side > 0 {
+			k = 1
+		}
+		out[k] = min(wide, proofbound.AbsSumUpper(c.inner, theirs))
+	}
+	return out
+}
+
+// cylinderSide sets inner and side for a facet f of bm whose true piece lies on a
+// cylinder on record, with every corner on one side of the axis.
+//
+// Let rho be the distance from the axis, which is convex, and x = q + v the true
+// point of a held point q, so that rho(x) is at least R - Delta. With r the unit
+// vector away from the axis at x, rho(q) >= rho(x) - r·v. q is a mean of the
+// corners, so rho(q) is at most the largest rho of a corner, and
+// r·v >= R - Delta - rho(q) >= -(Delta + max rho - R).
+// Take d = side·normal, the facet's normal away from the axis, and r(q) the unit
+// vector away from the axis at q. d·P(q), with P the part of q across the axis,
+// is linear in q, so it is at least its least value m over the corners, and
+// d·r(q) >= m / max rho = c. Then |d - r(q)| <= sqrt(2(1 - c)), and r turns by
+// at most 2|v|/(R - Delta) from q to x. So
+// d·v >= r·v - |d - r||v| >= -(Delta + max rho - R) - bound·(sqrt(2(1-c)) + 2·bound/(R-Delta)).
+// The 2⁻⁴⁰ of the lengths read cover the rounding.
+func (c *closeRegion) cylinderSide(bm *BoolMesh, f int) {
+	cyl := bm.surfaceOf(f).Cylinder
+	if cyl == nil || c.normal == (r3.Vec{}) {
+		return
+	}
+	axis, ok := cyl.Axis.Normalize()
+	room := cyl.Radius - cyl.Delta
+	if !ok || !(room > 0) || !(cyl.Delta >= 0) {
+		return
+	}
+	bound := c.move.bound
+	least, most, far, size := math.Inf(1), math.Inf(-1), 0.0, cyl.Radius
+	for _, p := range c.tri {
+		w := p.Sub(cyl.Origin)
+		across := w.Sub(axis.Scale(w.Dot(axis)))
+		at := c.normal.Dot(across)
+		least, most, far = min(least, at), max(most, at), max(far, across.Len())
+		size = max(size, w.Len())
+	}
+	pad := size * 0x1p-40
+	side := 1.0
+	if most < 0 {
+		side, least = -1, -most
+	}
+	least -= pad
+	far += pad
+	if !(least > 0) {
+		return
+	}
+	turn := math.Sqrt(2*max(0, 1-least/far)) + 2*bound/room + 0x1p-40
+	inner := proofbound.AbsSumUpper(max(0, cyl.Delta+far-cyl.Radius), proofbound.ProductUpper(bound, turn), pad)
+	if proofbound.IsNonFinite(inner) {
+		return
+	}
+	c.inner, c.side = inner, side
 }
 
 // place is t from the region's origin, and what widens a reach for the rounding
@@ -572,8 +650,9 @@ func (c *closeRegion) misses(t *[3]r3.Vec, reach float64) bool {
 }
 
 // partArea bounds the area of the part of t within reach of the region's
-// triangle and within across of its plane.
-func (c *closeRegion) partArea(t *[3]r3.Vec, reach, across float64) float64 {
+// triangle and no farther from its plane than across[0] along the region's
+// normal and across[1] against it.
+func (c *closeRegion) partArea(t *[3]r3.Vec, reach float64, across [2]float64) float64 {
 	d, size, pad, ok := c.place(t, reach)
 	if !ok {
 		return polygonAreaUpper(t[:])
@@ -584,7 +663,7 @@ func (c *closeRegion) partArea(t *[3]r3.Vec, reach, across float64) float64 {
 	for k, h := range c.planes[:c.count] {
 		wide := proofbound.AbsSumUpper(reach, pad)
 		if k < 2 && c.normal != (r3.Vec{}) {
-			wide = proofbound.AbsSumUpper(across, pad)
+			wide = proofbound.AbsSumUpper(across[k], pad)
 		}
 		next := clipWithin(spare, part, h.n, h.d+wide)
 		part, spare = next, part[:0]

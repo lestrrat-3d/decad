@@ -2374,6 +2374,11 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   either held facet, by at most both moves along that normal. So the slab about a facet's plane is that wide, and
   not the whole reach (`facetMove`). An exact tool face that crosses a planar face square owes nothing, and the
   planar face owes a strip twice its own bound wide.
+- **Cylinder walls.** A facet whose true piece lies on a cylinder on record has its held points inside that cylinder
+  and its true points on it. The distance from the axis is convex, so a held point moves away from the axis, apart
+  from what its corners lie outside the cylinder and what the facet's normal turns from the direction away from the
+  axis. The slab about such a facet's plane keeps its width on the outer side and is that narrow on the inner side
+  (`closeRegion.cylinderSide`). An exact face that crosses the wall owes a strip one bound wide, not two.
 - **Limit.** The result still does not hold such an opening as a face. Where the
   wider bound stays within the tolerance `Verify` reads the body as `Sound`,
   although a narrow opening within the held bounds may be missing. The body's
