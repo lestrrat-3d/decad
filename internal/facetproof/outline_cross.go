@@ -11,10 +11,10 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// Outline is a held open polyline in one plane about the origin. Every point
-// of the true outline lies within Bound of the polyline, and every point of
-// the polyline within Bound of the true outline. Both have the same ends up to
-// Bound. All outlines compared run the same way round.
+// Outline is a held open polyline in one plane about the origin. Bound is an
+// ordered one: a continuous map takes the polyline onto the true outline from
+// end to end and moves no point by more than Bound. Two-way distance alone
+// does not give that. All outlines compared run the same way round.
 type Outline struct {
 	Points [][2]float64
 	Bound  float64
@@ -31,7 +31,11 @@ type OutlineCrossing struct {
 	Radius        float64
 }
 
-const outlineCellBudget = 1 << 18
+const (
+	outlineCellBudget = 1 << 18
+	// outlineScaleLimit keeps every square of a coordinate difference finite.
+	outlineScaleLimit = 1e100
+)
 
 func outlineDeclined(why string) error {
 	return fmt.Errorf("%w: sector outlines %s", decaderr.ErrUnsupported, why)
@@ -48,7 +52,7 @@ func outlineDeclined(why string) error {
 func CrossOutlines(a, b Outline, limit float64) (*OutlineCrossing, error) {
 	scale := max(outlineScale(a), outlineScale(b))
 	if len(a.Points) < 2 || len(b.Points) < 2 || !(a.Bound >= 0) || !(b.Bound >= 0) ||
-		!(scale > 0) || proofbound.IsNonFinite(scale) || !(limit > 0) {
+		!(scale > 0) || !(scale <= outlineScaleLimit) || !(limit > 0) {
 		return nil, outlineDeclined("have no finite extent")
 	}
 	// eps covers the rounding of one distance between points of this scale.
@@ -108,11 +112,18 @@ func CrossOutlines(a, b Outline, limit float64) (*OutlineCrossing, error) {
 // hub about the origin nor any of the other outlines.
 func (c OutlineCrossing) Clear(hub float64, others ...Outline) bool {
 	eps := 0x1p-46 * max(math.Abs(c.At[0]), math.Abs(c.At[1]))
+	if !(eps < 0x1p-46*outlineScaleLimit) {
+		return false
+	}
 	if !(math.Hypot(c.At[0], c.At[1]) > proofbound.AbsSumUpper(hub, c.Radius, eps)) {
 		return false
 	}
 	for _, o := range others {
-		room := proofbound.AbsSumUpper(c.Radius, o.Bound, eps, 0x1p-46*outlineScale(o))
+		scale := outlineScale(o)
+		if !(scale <= outlineScaleLimit) {
+			return false
+		}
+		room := proofbound.AbsSumUpper(c.Radius, o.Bound, eps, 0x1p-46*scale)
 		for i := range len(o.Points) - 1 {
 			if !(pointSegment(c.At, o.Points[i], o.Points[i+1]) > room) {
 				return false
@@ -125,7 +136,8 @@ func (c OutlineCrossing) Clear(hub float64, others ...Outline) bool {
 // SquarePlane reports whether both plane directions are exactly square to
 // axis. Turns about axis then keep the plane.
 func SquarePlane(u, v, axis r3.Vec) bool {
-	if !proofbound.FiniteVec(u) || !proofbound.FiniteVec(v) || !proofbound.FiniteVec(axis) || u.Cross(v) == (r3.Vec{}) {
+	if !proofbound.FiniteVec(u) || !proofbound.FiniteVec(v) || !proofbound.FiniteVec(axis) ||
+		axis == (r3.Vec{}) || u.Cross(v) == (r3.Vec{}) {
 		return false
 	}
 	for _, w := range []r3.Vec{u, v} {
@@ -177,6 +189,12 @@ func heldOutlineCrossing(a, b Outline) (*OutlineCrossing, error) {
 // crossing, the part of the disk's rim its error tube can touch. It reports
 // whether these four parts are there, disjoint, and alternate between the
 // outlines. The ends of both outlines must lie outside the disk.
+//
+// The ordered map of Outline then makes each true outline cross the disk. It
+// starts outside, is inside where the map takes At, and ends outside. Its last
+// rim point before At lies in the port before, and its first rim point after
+// At in the port after, so the piece between them joins the two ports inside
+// the disk. Two such pieces with alternating ends cross.
 func (w *outlineCells) portsAlternate(a, b Outline, c OutlineCrossing, radius, eps float64) (bool, error) {
 	type port struct {
 		mid, half float64
