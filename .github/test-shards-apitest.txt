@@ -32,9 +32,7 @@
 0	180.00	TestCommonAxisRevolveSharedArcSpanUlpRadii
 0	34.00	TestProvePairSeparatedWaitsForTheSectorJoinAudit
 0	33.00	TestCountersunkPlateIsExact
-0	30.00	TestHoleThreadRefusals
 0	30.00	TestBossRootFilletSpokedHub
-0	16.00	TestLoftMirrorJoinCapChamferKeepsTheBore
 0	13.00	TestFacetedUndercutSurveyChargesTheBoundAcrossTheRay
 0	2.60	TestTappedMouthCornersLieWithinTheirBounds
 0	12.80	TestThreadEndCornersLieOnTheHelix
@@ -2285,6 +2283,7 @@
 9	2.00	TestCutPlateByTiltedPlane
 9	0.30	TestSectionClearanceRefusesPointsWithNoPlaceInThePlane
 9	1.00	TestSplitPlateByTiltedPlane
+10	26.00	TestHoleThreadRefusals
 10	13.00	TestRetainedEdgeCurveSphereSphereBodies
 10	10.00	TestBossRootTangentRefusesKinkedJoint
 10	0.04	TestArcFragmentRevolveReadingsAreTight
@@ -2901,6 +2900,7 @@
 12	0.01	TestPatternCopiesLinearInches
 12	0.10	TestPatternUnionFoldRefusalLeavesEveryBodyLive
 12	25.60	TestPatternedLobesAboutATiltedAxisAreRefused
+13	18.00	TestLoftMirrorJoinCapChamferKeepsTheBore
 13	13.20	TestPatternedLobesJoinADisc
 12	0.30	TestPlacedAxisPrismBooleans
 12	0.01	TestPlacementCommandsCopyTheirArguments
