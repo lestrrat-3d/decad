@@ -105,13 +105,13 @@ func ResolveAndBuildUnion(ctx context.Context, budget *proofbound.WorkBudget, pa
 
 // recordOperands gives result, the merged section of pa and pb with the edges chain, its carrier record where one can be
 // proved: from exact operands on one frame (agent-docs/prism-boolean-design.md Part K §5.2), or from operands with a record
-// of their own or a moved second one (§5.2a). exact tells that it is the first kind.
+// of their own, trimmed lines or a moved second one (§5.2a). exact tells that it is the first kind.
 func recordOperands(ctx context.Context, result *prismrecord.Payload, chain []sketch.BoundaryEdge,
 	pa, pb prismrecord.Payload, reexpress *Reexpression, sceneDelta SceneDelta) (exact bool, err error) {
-	if result.SectionDelta == 0 || sceneDelta.A != 0 || sceneDelta.B != 0 || sceneDelta.HasSharedSpans() {
+	if result.SectionDelta == 0 || sceneDelta.HasSharedSpans() {
 		return false, nil
 	}
-	exact = pa.SectionDelta == 0 && pb.SectionDelta == 0 && reexpress.Identity
+	exact = pa.SectionDelta == 0 && pb.SectionDelta == 0 && reexpress.Identity && sceneDelta.A == 0 && sceneDelta.B == 0
 	var cr *prismrecord.CarrierRecord
 	var ok bool
 	if exact {
@@ -146,7 +146,15 @@ func pairRecord(ctx context.Context, chain []sketch.BoundaryEdge, merged momenti
 	if err != nil || !okB {
 		return nil, false, ctx.Err()
 	}
-	if b, okB = reexpress.SceneRecord(b); !okB {
+	if a, okA = walkedRecord(a); !okA {
+		return nil, false, nil
+	}
+	if reexpress.Identity {
+		b, okB = walkedRecord(b)
+	} else {
+		b, okB = reexpress.SceneRecord(b)
+	}
+	if !okB {
 		return nil, false, nil
 	}
 	cr, ok, err := OperandsRecord(budget, sceneDelta.origins, sceneDelta.cells, chain, merged, a, b)

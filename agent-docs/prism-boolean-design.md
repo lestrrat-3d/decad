@@ -7436,8 +7436,11 @@ the record's displacement as its own. `Build` clears the field, and it is bound 
 #### 5.2a Pair with a displaced or a moved operand
 
 Where §5.2 does not apply, the pair route still sets a record (`prismcells.OperandsRecord`) for two hole-free operands
-that each have a record (§3.4) and are read whole, with both walk charges zero and no span withdrawn. The second
-operand can be re-expressed, but not reflected.
+that each have a record (§3.4), with no span withdrawn. The second operand can be re-expressed, but not reflected.
+
+**A trimmed line** of an operand on the scene's own frame enters the scene as the whole line between its walked ends
+(`prismcells.walkedRecord`). Its entry and its junctions are §5.4's for a narrowed target segment. A moved operand must be
+read whole, and a trimmed circular segment has no record.
 
 **The moved operand's record** (`Reexpression.SceneRecord`) is stated for its section as the scene holds it. With `d` the
 map's charge (`Reexpression.Delta`, zero where every mapped point is proven its exact place), each entry grows by:

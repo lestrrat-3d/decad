@@ -3,6 +3,7 @@ package prismcells
 import (
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -182,6 +183,51 @@ func OperandsRecord(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 	}
 	record.SectionDelta = math.Max(record.Max(), hMax)
 	return &record, true, nil
+}
+
+// walkedRecord restates cr, the record of a section, for that section as the scene holds it on its own frame: a trimmed line
+// becomes the whole line between its two walked ends. ok=false means no such bound: a trimmed circular segment.
+func walkedRecord(cr prismrecord.CarrierRecord) (prismrecord.CarrierRecord, bool) {
+	loops := append([]sectionrecord.LoopRecord{cr.Profile.Outer}, cr.Profile.Holes...)
+	walked := make([]sectionrecord.LoopRecord, len(loops))
+	trimmed := false
+	for l, loop := range loops {
+		walked[l].Segments = append([]sectionrecord.CurveSegment(nil), loop.Segments...)
+		for j, segment := range loop.Segments {
+			narrowed, line := narrowedLine(segment)
+			if !narrowed {
+				continue
+			}
+			w, err := boundarywalk.WalkOf(segment, nil)
+			if !line || err != nil {
+				return prismrecord.CarrierRecord{}, false
+			}
+			trimmed = true
+			walked[l].Segments[j] = sectionrecord.LineSeg{Start: sectionrecord.Point2{U: w.StartU, V: w.StartV},
+				End: sectionrecord.Point2{U: w.EndU, V: w.EndV}, TEnd: 1}
+		}
+	}
+	if !trimmed {
+		return cr, true
+	}
+	out := prismrecord.ZeroCarrierRecord(momentinput.Profile{Outer: walked[0], Holes: walked[1:]})
+	for l, loop := range loops {
+		for j := range loop.Segments {
+			at, k := Origin{Hole: l - 1, Segment: j}, (j+1)%len(loop.Segments)
+			entry, ok := segmentEntry(cr, loop, at)
+			if !ok {
+				return prismrecord.CarrierRecord{}, false
+			}
+			out.Segment[l][j] = entry
+			if len(loop.Segments) == 1 {
+				continue // a whole circle states no junction
+			}
+			if out.Junction[l][j], ok = cutJunction(cr, loop, walked[l], j, k, at, Origin{Hole: l - 1, Segment: k}, l); !ok {
+				return prismrecord.CarrierRecord{}, false
+			}
+		}
+	}
+	return out, true
 }
 
 // SceneRecord restates cr, the record of a section, for that section as the
