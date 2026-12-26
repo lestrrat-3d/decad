@@ -41,7 +41,7 @@ func sourceLevel(proofs bool) revolvetess.Level {
 func BuildSources(ctx context.Context, body *topo.Body, payload revolvebore.Payload, chord float64, proofs bool) (Sources, error) {
 	var result Sources
 	c := payload.Candidate
-	env := topo.Env{Doc: &topo.Document{}, Ref: body.Origin.Producer, Alloc: scratchAlloc{}}
+	env := topo.Env{Doc: &topo.Document{}, Ref: body.Origin.Producer, Alloc: ScratchAlloc{}}
 	host, err := revolveplan.Build(ctx, env, c.Revolve, freeform.NewFreeformWork())
 	if err != nil {
 		return result, err
@@ -109,13 +109,13 @@ func capPoints(mesh *topo.Mesh, face *topo.Face) []r3.Vec {
 	return points
 }
 
-// scratchAlloc allocates temporary source nodes that never reach a public handle.
-type scratchAlloc struct{}
+// ScratchAlloc allocates temporary source nodes that never reach a public handle.
+type ScratchAlloc struct{}
 
-func (scratchAlloc) NewBody() *topo.Body           { return &topo.Body{} }
-func (scratchAlloc) NewLump() *topo.Lump           { return &topo.Lump{} }
-func (scratchAlloc) NewFaceShell() *topo.FaceShell { return &topo.FaceShell{} }
-func (scratchAlloc) NewFace() *topo.Face           { return &topo.Face{} }
-func (scratchAlloc) NewLoop() *topo.Loop           { return &topo.Loop{} }
-func (scratchAlloc) NewEdge() *topo.Edge           { return &topo.Edge{} }
-func (scratchAlloc) NewVertex() *topo.Vertex       { return &topo.Vertex{} }
+func (ScratchAlloc) NewBody() *topo.Body           { return &topo.Body{} }
+func (ScratchAlloc) NewLump() *topo.Lump           { return &topo.Lump{} }
+func (ScratchAlloc) NewFaceShell() *topo.FaceShell { return &topo.FaceShell{} }
+func (ScratchAlloc) NewFace() *topo.Face           { return &topo.Face{} }
+func (ScratchAlloc) NewLoop() *topo.Loop           { return &topo.Loop{} }
+func (ScratchAlloc) NewEdge() *topo.Edge           { return &topo.Edge{} }
+func (ScratchAlloc) NewVertex() *topo.Vertex       { return &topo.Vertex{} }

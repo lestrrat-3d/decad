@@ -1752,6 +1752,7 @@
 7	0.03	TestSTEPRunsNoCheckOfAMeshBoolean
 8	0.01	TestArcEdgeAxisFollowsWalkSense
 8	0.01	TestArrangeTurnsBodiesToFitTheBed
+8	1.00	TestBentPipeOnPlateIsExact
 8	6.50	TestBlendChainEndsOnRamp
 8	0.01	TestBlindCutFromBottomFace
 8	0.01	TestBodyPatchCapsBothBoundedRimsOfASymmetricSurfaceExtrudedWall

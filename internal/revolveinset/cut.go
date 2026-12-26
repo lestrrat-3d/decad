@@ -86,7 +86,7 @@ func (p Payload) cutStraight(ctx context.Context, tool *topo.Body, k prismrecord
 		return Payload{}, false, nil
 	}
 	names, ok := p.renamed(next, loop, tool, !relative.Identity && relative.Map.Basis().EZ.Z < 0)
-	return Payload{Inset: in, Names: names}, ok, nil
+	return Payload{Inset: in, Names: names, built: p.built}, ok, nil
 }
 
 // renamed names the faces of next, the prism less a straight tool whose outer loop in the prism's frame is loop. backwards

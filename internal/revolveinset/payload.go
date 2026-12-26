@@ -11,7 +11,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
-	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
@@ -27,6 +26,9 @@ import (
 type Payload struct {
 	revolveseat.Inset
 	Names map[string]Names
+	// built holds the bodies of the first Voids as an earlier Build made them, for a later Build to copy. Nothing writes to
+	// them again.
+	built []*topo.Body
 }
 
 // Names are one face's provenance.
@@ -45,7 +47,7 @@ func (p Payload) Transform() r3.Transform { return p.Prism.Xform }
 // Placed rebuilds the body under a rigid placement. The admission's facts are about the parts beside each other in
 // their common coordinates, which the placement carries over unchanged.
 func (p Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
-	p.Prism.Xform, p.Voids = composed, slices.Clone(p.Voids)
+	p.Prism.Xform, p.Voids, p.built = composed, slices.Clone(p.Voids), nil
 	for i := range p.Voids {
 		p.Voids[i].Turned.Xform, p.Voids[i].Tool.Xform = composed, composed
 	}
@@ -58,7 +60,7 @@ type Hole struct {
 	Discs [2]*topo.Face
 }
 
-// Parts builds the prism and each hole's body under one producer.
+// Parts returns the prism and each hole's body, which other bodies share: a caller only reads the holes.
 func (p Payload) Parts(ctx context.Context, env topo.Env) (*topo.Body, []Hole, error) {
 	prism, err := prismrecord.Build(ctx, env, p.Prism, freeform.NewFreeformWork())
 	if err != nil {
@@ -69,7 +71,9 @@ func (p Payload) Parts(ctx context.Context, env topo.Env) (*topo.Body, []Hole, e
 	}
 	holes := make([]Hole, len(p.Voids))
 	for i, v := range p.Voids {
-		if holes[i].Body, err = revolveplan.Build(ctx, env, v.Turned, freeform.NewFreeformWork()); err != nil {
+		if i < len(p.built) {
+			holes[i].Body = p.built[i]
+		} else if holes[i].Body, err = revolveplan.Build(ctx, env, v.Turned, freeform.NewFreeformWork()); err != nil {
 			return nil, nil, err
 		}
 		faces := topobuild.FacesByRole(holes[i].Body)
@@ -94,6 +98,11 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	if err != nil {
 		return nil, err
 	}
+	p.built = make([]*topo.Body, len(holes))
+	for i, h := range holes {
+		p.built[i] = h.Body
+		holes[i] = h.copied(env.Alloc)
+	}
 	faces, sewn := topobuild.FacesByRole(body), make(map[*topo.Edge]struct{})
 	shell := body.Lumps[0].Shells[0]
 	for c, role := range caps {
@@ -104,35 +113,18 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 		if !slices.ContainsFunc(holes, func(h Hole) bool { return h.Discs[c] != nil }) {
 			continue
 		}
-		// The cap is a new face, so it carries no token of an untouched prism face.
-		cover := topobuild.NewFace(env.Alloc, topo.Face{AxialDelta: old.AxialDelta, HasAxialDelta: old.HasAxialDelta,
-			NormalBound: old.NormalBound, Surface: old.Surface, CapRecord: old.CapRecord, Body: body, Loops: slices.Clone(old.Loops)})
-		take := func(loop *topo.Loop, from *topo.Face) {
-			for _, use := range loop.CoEdges {
-				for i, f := range use.Edge.Faces {
-					if f == from {
-						use.Edge.Faces[i] = cover
-					}
-				}
-			}
-		}
-		for _, loop := range old.Loops {
-			take(loop, old)
-		}
-		area := proofbound.MeasuredScalar(old.Area, old.AreaBound)
+		var discs []*topo.Face
 		for _, h := range holes {
 			disc := h.Discs[c]
 			if disc == nil {
 				continue
 			}
-			area = proofbound.BoundedSub(area, proofbound.MeasuredScalar(disc.Area, disc.AreaBound))
-			take(disc.Loops[0], disc)
-			cover.Loops = append(cover.Loops, topobuild.NewLoop(env.Alloc, topo.Loop{CoEdges: topobuild.LoftLoopCoedges(disc.Loops[0].CoEdges, true)}))
+			discs = append(discs, disc)
 			for _, use := range disc.Loops[0].CoEdges {
 				sewn[use.Edge] = struct{}{} // convex in the hole's body, and convex between the cap and the wall
 			}
 		}
-		cover.Area, cover.AreaBound = area.Value, area.Bound
+		cover := topobuild.OpenFace(env.Alloc, body, old, discs, true)
 		shell.Faces[slices.Index(shell.Faces, old)] = cover
 		faces[role] = cover
 	}
@@ -154,7 +146,8 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 			stitchrecord.ReverseFaceOrientation(face)
 			face.Body = body
 			// The faces carry the operands' names alone, as a faceted Boolean's do, so either shape of the result has the same.
-			face.Origins = slices.DeleteFunc(slices.Clone(face.Origins), func(r provenance.Ref) bool { return r.Producer == env.Ref })
+			face.Origins = slices.DeleteFunc(slices.Clone(face.Origins),
+				func(r provenance.Ref) bool { return r.Producer == h.Body.Origin.Producer })
 			shell.Faces = append(shell.Faces, face)
 		}
 	}

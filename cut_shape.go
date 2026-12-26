@@ -8,7 +8,6 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/threadpart"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/verifyrun"
@@ -255,7 +254,7 @@ func (b *Body) ownImage(ctx context.Context, d *Document, area, far float64, pla
 	}
 	p := ownNode(out).ReadPayload()
 	fp, ok := p.(facetedPayload)
-	if _, exact := p.(revolveinset.Payload); !ok && !exact {
+	if !ok && !out.turnedHoles() && !out.joinedPipe() {
 		return nil, ctx.Err()
 	} else if fp.MeshBound > 0 {
 		if _, err := tessellateContext(ctx, out, units.Millimeters(fp.MeshBound), VerifyNone); err != nil {

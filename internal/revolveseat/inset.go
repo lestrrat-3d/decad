@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/units"
 )
 
 // Inset is a straight prism less turned holes along its sweep (agent-docs/coplanar-contact-design.md §29.6).
@@ -82,6 +83,13 @@ func (in Inset) On(prism prismrecord.Payload) (Inset, bool) {
 		}
 	}
 	return Inset{Prism: prism, Voids: in.Voids}, true
+}
+
+// HoldsDisc proves the closed disc of circle strictly inside profile and clear of its holes. Both are in one plane frame.
+func HoldsDisc(profile momentinput.Profile, circle sectionrecord.CircleSeg) bool {
+	centre, reach := pointOf(circle.Center), ratOf(circle.Radius.Mag())
+	return circle.Radius.Unit() == units.Millimeter && centre.ok() && reach != nil && reach.Sign() > 0 &&
+		holds(profile, centre, reach)
 }
 
 // holds proves the closed disc of radius reach about centre strictly inside profile and clear of its holes.

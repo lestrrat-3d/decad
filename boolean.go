@@ -22,6 +22,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
+	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -656,7 +657,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 		return nil, ctxErr
 	}
 	keep := func(result *Body) {
-		if result.turnedHoles() {
+		if result.turnedHoles() || result.joinedPipe() {
 			result.keepBoolean(ctx, op, a, b, ref, cfg)
 		} else if !cfg.ordinary && (partial || a.spare != nil || b.spare != nil) {
 			result.keepMesh(ctx, op, a, b, ref, cfg)
@@ -696,6 +697,13 @@ func (b *Body) turnedHoles() bool {
 	return ok
 }
 
+// joinedPipe reports that b's own shape is the record of a prism with a joined pipe (agent-docs/coplanar-contact-design.md
+// §29.7).
+func (b *Body) joinedPipe() bool {
+	_, ok := ownNode(b).ReadPayload().(pipejoin.Payload)
+	return ok
+}
+
 // cutTurned cuts tool from target in the record that target's own shape is. It returns no body where target is no such
 // record or the result is none, and the caller then reads the ordinary shapes. It must run before readOperands builds
 // target's. It is in root to read the private cut of both.
@@ -726,7 +734,7 @@ func (b *Body) keepBoolean(ctx context.Context, op meshbool.OperationKind, x, y 
 			// A build under private identities takes no such record.
 			ctx = topo.WithTransientIDs(topo.WithProducer(ctx, ref), x.n.Doc)
 			out, err := booleanBodyWith(ctx, op, x, y, ref, cfg)
-			if err == nil {
+			if err == nil && op == meshbool.OpCut {
 				err = containedCutQuantities(ctx, out, x, y)
 			}
 			return out, err

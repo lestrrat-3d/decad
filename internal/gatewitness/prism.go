@@ -3,8 +3,11 @@
 package gatewitness
 
 import (
+	"math"
+
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/cupwall"
+	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
@@ -118,6 +121,17 @@ func Prisms(payload topo.Payload) ([]prismrecord.Payload, float64, bool) {
 			runs[i].SectionDelta = 0
 		}
 		return runs, proofbound.AbsSumUpper(pl.SectionDelta, pl.AxialDelta()), true
+	}
+	if pl, ok := payload.(pipejoin.Payload); ok {
+		// The prism and the pipe's straight runs are parts of the body (agent-docs/coplanar-contact-design.md §29.7).
+		witnesses, displacement := []prismrecord.Payload{pl.Prism}, pl.Prism.AxialDelta()
+		for _, span := range pl.Pipe.Spans {
+			if !span.Arc && !span.Axial {
+				witnesses = append(witnesses, span.Prism)
+				displacement = math.Max(displacement, span.Prism.AxialDelta())
+			}
+		}
+		return witnesses, displacement, true
 	}
 	witness, displacement, ok := Prism(payload)
 	if !ok {

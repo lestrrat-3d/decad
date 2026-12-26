@@ -38,16 +38,25 @@ func ApplyMeasurements(body, tool *topo.Body, mer Meridian) error {
 // body already has the result's faces. It takes all parts in one step: a centroid states one bound for its three
 // coordinates together, so each further step would read that sum back for every one of them.
 func Subtract(body *topo.Body, parts ...*topo.Body) error {
+	return combine(body, proofbound.BoundedSub, parts)
+}
+
+// Add is Subtract for parts that lie outside body and join it.
+func Add(body *topo.Body, parts ...*topo.Body) error {
+	return combine(body, proofbound.BoundedAdd, parts)
+}
+
+func combine(body *topo.Body, op func(a, b proofbound.BoundedScalar) proofbound.BoundedScalar, parts []*topo.Body) error {
 	area := proofbound.BoundedScalar{}
 	for _, face := range topobuild.Faces(body) {
 		area = proofbound.BoundedAdd(area, proofbound.MeasuredScalar(face.Area, face.AreaBound))
 	}
 	volume, moment := moments(body)
 	for _, part := range parts {
-		less, turn := moments(part)
-		volume = proofbound.BoundedSub(volume, less)
+		other, turn := moments(part)
+		volume = op(volume, other)
 		for i := range moment {
-			moment[i] = proofbound.BoundedSub(moment[i], turn[i])
+			moment[i] = op(moment[i], turn[i])
 		}
 	}
 	if proofbound.AdmitAbove(volume, 0) != proofbound.SurvAdmit {

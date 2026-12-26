@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/pointquery"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
@@ -154,7 +155,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	node := ownNode(b)
 	payload := node.ReadPayload()
 	switch payload.(type) {
-	case prismPayload, stackedPrismPayload, brepPayload, revolvePayload, facetedPayload, revolveinset.Payload:
+	case prismPayload, stackedPrismPayload, brepPayload, revolvePayload, facetedPayload, revolveinset.Payload, pipejoin.Payload:
 	default:
 		return pointquery.Undecided, false, nil
 	}
@@ -166,7 +167,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 		return pointquery.Undecided, false, fmt.Errorf(`%w: a zero chord tolerance admits no chord`, ErrDegenerate)
 	}
 	switch payload.(type) {
-	case facetedPayload, brepPayload, stackedPrismPayload:
+	case facetedPayload, brepPayload, stackedPrismPayload, pipejoin.Payload:
 		return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 	}
 	return pointquery.LocateRecord(ctx, p, payload)

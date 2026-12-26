@@ -1659,7 +1659,7 @@ not turned, and stay there.
 
 A countersunk hole in a plate is a turned solid taken out of a straight prism. `revolveinset.Payload` records such a body
 exactly: the prism's own record and a list of turned holes (`revolveseat.Void`), each opening one cap or both. `Cut`,
-`Hole`, `CutExtrude` and `CutRevolve` build it. A join of a turned part has no such record.
+`Hole`, `CutExtrude` and `CutRevolve` build it. A join of a turned part has no such record. §29.7 has one for a bent bar.
 
 **Admission of a hole** (`Inset.AddVoid`). The tool is a full Revolve along the prism's sweep, under §29.1's exactness.
 
@@ -1687,7 +1687,8 @@ takes its names from the wall whose segment it is.
 
 **Two shapes.** The body keeps the ordinary Boolean result as its second shape (`agent-docs/thread-surface-design.md` §2),
 built when an operation first reads it. `Cut`, `Hole` and the profile cuts first try the record itself (`cutTurned`), so a
-row of holes never builds that shape. Every other operation reads it and does what it does without the record. A build under
+row of holes never builds that shape. The record keeps the body of each hole, which the next cut copies, so a cut builds its
+own hole alone. A placement builds them all anew. Every other operation reads it and does what it does without the record. A build under
 private identities takes no record.
 
 **Section.** `Body.Section` answers from the operation's two operands, as for a mesh Boolean result
@@ -1726,7 +1727,36 @@ The facets must turn one way, every corner must lie on a rim, and exactly one ri
 Where one of these is not shown, the cap stays in the pair check, which alone refuses a mesh.
 `VerifyNone` skips that audit and keeps the check of the facets' areas.
 
-### 29.7 Tests
+### 29.7 A prism with a joined bent bar
+
+`pipejoin.Payload` records a straight prism and a composite sweep of one full circle whose ends, one or both, stand on the
+prism's caps. It holds both parts' own records. `Union` builds it in either operand order, and both parts must have the
+same placement.
+
+**Admission** (`pipejoin.Join`).
+
+- A foot is the first or last run of the path. The exact relative map (`prismplacement.ComposeExact`) restates its circle
+  and levels in the prism's frame. Its free end must lie at a cap's level, with the run on the side away from the prism,
+  and its disc must lie strictly inside the section and clear of its holes (`revolveseat.HoldsDisc`). The run is square on
+  the cap, so it meets the prism in that disc alone.
+- Every other run is strictly apart from the prism along one of the prism's three axes, both extents taken with their bounds.
+- Two feet on one cap have disjoint discs.
+
+The bar's own build proves its runs clear of each other. The two parts therefore share the feet's discs and nothing else.
+Volume and first moments add up. The area is that of the faces left when each disc is taken out of both the cap and the bar.
+The prism and the bar's straight runs are parts of the body, so their stations bound its diameter from below.
+
+A tube, a foot on a side wall, a stacked plate, or a foot that sinks in, hangs over an edge or covers part of a hole has no
+such record and takes the route it took before.
+
+**Later operations.** The body keeps the ordinary Boolean result as its second shape, as in §29.6, and every later operation
+reads that one. `LocatePoint` reads the two operands through `boolchain.RecordedOperands`, and the mesh where they leave the
+point open. `Body.Section` refuses the body, as it refuses the ordinary result.
+
+**Mesh** (`revolveboretess.Join`). The two parts' meshes are sewn as in §29.6, with the bar's triangles left as they are.
+A cap the bar stands on is never proved whole, since the bar rises above it. Its facets stay in the check of single pairs.
+
+### 29.8 Tests
 
 | Test | Fixture | Asserts |
 |---|---|---|
@@ -1746,6 +1776,9 @@ Where one of these is not shown, the cap stays in the pair check, which alone re
 | `TestPlateWithHolesSectionOfBallIsExact` | the same plate with four through holes clear of the ball, and with one of them under it | with the holes clear, one of them square, two faces, the cap's volume within a bound under 1e-6 mm³ and `Verify` Sound; with a hole under the ball, a volume below the cap's by more than 20 mm³; with a square hole around the ball's part in the plate, an error and no body |
 | `TestCountersunkPlateIsExact` | a plate with eight countersunk and four plain holes, made with `Hole` on the face facing up, and with its plane drawn upside down | one flat face up, a cone and a cylinder for each countersink, the volume within a bound under 1e-6 mm³, the centroid's bound under 1e-10 mm, a mesh at 0.1 mm and `Verify` Sound without building the second shape |
 | `TestConeThroughPlateIsExact` | one cone through both faces of a plate | seven faces, the volume within a bound under 1e-6 mm³, a section between the faces, a mesh at 0.1 mm and `Verify` Sound |
+| `TestBentPipeOnPlateIsExact` | a handle above and below a plate, a handle on a plate with 49 holes, a bar with one free end | the closed volume and area within bounds under 1e-6, the face count, `Verify` Sound, and a fillet afterwards |
+| `TestJoinedPipeKeepsTheBooleanUnbuilt` | `Verify` and a turn of a plate with a handle | the ordinary Boolean stays unbuilt, and has the same faces when built |
+| `TestJoinedPipeRecordNeedsCleanFeet` | a tube, and bars through the plate, sunk in, over its edge and on a hole | no record, and the ordinary Boolean's volume within its bound |
 | `TestTurnedHolesKeepTheBooleanUnbuilt` | queries, `Verify` and a further hole on a countersunk plate | the ordinary Boolean stays unbuilt until an operation needs it |
 | `TestHoldsReadsADiscAwayFromTheOrigin` | discs inside a section, over its edge and over one of its holes | only the disc strictly inside is held |
 | `TestTurnedHolesRefuseContact` | two countersinks whose circles touch or overlap, one that touches the plate's edge, one over a straight hole | the ordinary Boolean's body, its volume within its bound |
