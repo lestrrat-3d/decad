@@ -1068,7 +1068,9 @@ instead the straight line between the piece's two end radii. With chord vector
 - `∫ r ds` is the mean end radius times the length, which lies in
   `[|D|, L_hi]`, within `e·L_hi + |r(1) − r(0)|·d/4`.
 
-The chain is cut into about 64 pieces. The splits run in float64 with one
+The chain is cut into about 64 pieces. Where the enclosure is still wider than
+`2^-11` of its value, as over a closed outline, the pieces become four times as
+many, and once more if needed. The splits run in float64 with one
 error bound per piece that covers every rounding above it. The result is
 intersected with the product over the whole walk, and it has its own work
 counter: where that counter or float64 cannot hold it, the product stands. It

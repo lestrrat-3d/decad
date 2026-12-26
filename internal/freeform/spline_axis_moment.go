@@ -6,11 +6,15 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
-// axisMomentCells is about how many cells AxisMomentBracket reads over a whole
-// chain, and axisMomentMinDepth the fewest halvings it gives one span.
+// axisMomentCells is about how many cells AxisMomentBracket first reads over a
+// whole chain, and axisMomentMinDepth the fewest halvings it gives one span.
+// Where the enclosure is wider than axisMomentWidth of its value, it reads the
+// chain again in cells of a quarter the size, at most axisMomentFiner times.
 const (
 	axisMomentCells    = 64
 	axisMomentMinDepth = 2
+	axisMomentWidth    = 0x1p-11
+	axisMomentFiner    = 2
 )
 
 // axisCell is one Bézier piece: its control points, their distance from the
@@ -25,12 +29,30 @@ type axisCell struct {
 // returns that distance at a plane-local point with its proven bound, and
 // slope bounds its change for a unit step in both coordinates; the distance is
 // affine in the point, and the chain lies on its non-negative side. It reports
-// false where work cannot cover the cells or float64 holds no enclosure.
+// false where work cannot cover the first cells or float64 holds no enclosure.
 func AxisMomentBracket(spans []BezierSpan, rho func(u, v float64) (float64, float64), slope float64, work *FreeformWork) (float64, float64, bool) {
 	depth := axisMomentMinDepth
 	for depth < 30 && len(spans)<<depth < axisMomentCells {
 		depth++
 	}
+	lo, hi, ok := axisMomentAt(depth, spans, rho, slope, work)
+	for range axisMomentFiner {
+		if !ok || hi-lo <= axisMomentWidth*hi {
+			break
+		}
+		depth += 2
+		finerLo, finerHi, held := axisMomentAt(depth, spans, rho, slope, work)
+		if !held {
+			break
+		}
+		// Both enclose the integral, and so does what they share.
+		lo, hi = math.Max(lo, finerLo), math.Min(hi, finerHi)
+	}
+	return lo, hi, ok
+}
+
+// axisMomentAt is AxisMomentBracket over 2^depth cells of each span.
+func axisMomentAt(depth int, spans []BezierSpan, rho func(u, v float64) (float64, float64), slope float64, work *FreeformWork) (float64, float64, bool) {
 	var frames [][2]axisCell
 	lo, hi := 0.0, 0.0
 	for _, span := range spans {
