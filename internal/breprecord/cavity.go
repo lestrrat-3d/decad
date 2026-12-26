@@ -7,8 +7,7 @@ import (
 )
 
 // HasCavity reports whether a stacked record's faces hold a shell that bounds a
-// closed cavity. Build gives every connected set of faces a lump of its own, so
-// the caller must not build such a record. ref is the frame of the stack's
+// closed cavity, before Build groups the faces into shells. ref is the frame of the stack's
 // horizontal faces, whose walls all rise along its normal: the lowest
 // horizontal face of a shell looks down where material lies above it, and up
 // where the shell is a cavity's.
