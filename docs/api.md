@@ -266,8 +266,8 @@ and ask again. `BOM`, `JointReport`, `Exploded` and `Views` have that list.
   error.
 - `Body.Tessellate` returns a mesh whose `BoundaryVerified` and `VolumeVerified` are false. STEP and IGES write that
   mesh.
-- `Body.SectionOutline`, `DistanceToPoint` and `ClosestPoint` return `ErrUnsupported`, and `Body.LocatePoint` returns
-  `PointUndecided` for a point that needs the mesh. They need a verified mesh, so call `Verify` first.
+- `Body.SectionOutline` returns `ErrUnsupported`. So do `DistanceToPoint` and `ClosestPoint` for a point that needs the
+  mesh, and `Body.LocatePoint` returns `PointUndecided` for one. They need a verified mesh, so call `Verify` first.
 - `Body.MassProperties` returns `ErrUnsupported` for a body it reads from its mesh, such as a mesh Boolean or a retained
   blend. Call `Verify` first. A prism, sweep, cup or revolve that it integrates from its own record answers without
   `Verify`, as does a plate with exact turned holes or bosses, or a stacked prism. `dynamics.NewWorld` returns `ErrUnsupported` for any body with a `Density` and an unrun check.
@@ -699,8 +699,17 @@ at the given tolerance and can read `PointUndecided` near the boundary.
 Where that mesh is refused, a point that the body's record or its operands decide is still answered, and only a point
 that needs the mesh returns the refusal.
 `Body.DistanceToPoint` and `Body.ClosestPoint` measure a point outside such a full `Revolve`, or such an extrude or stack
-with an arc or circle in a profile, from the record too, and their bounds hold rounding alone. So do an extrude with turned
+with an arc or circle in a profile, from the record too, and their bounds hold no mesh error. They are of
+rounding size, except very near the center of an arc or a circle, where the nearest piece or point is not known and the
+bound can reach twice the point's distance from that center. So do an extrude with turned
 bosses, and one with turned holes where the nearest point lies beside the holes.
+
+No point query needs `Document.Verify` where the record answers it. A point the record puts in or on the body has
+distance zero, and a point outside one of the bodies above is measured, before `Verify` too. So is a point outside a
+`Union`, `Cut` or `Intersect` of such bodies, also after a move, where the nearest point of one operand certainly lies on
+the result, and a point inside a hole that an extrude cut, where the nearest point of the hole's wall lies in the target.
+Any other point of a body with a check only `Verify` runs returns `ErrUnsupported` with "call Document.Verify first", such
+as one whose nearest point is the edge of a hole.
 The tolerance of `Body.LocatePoint` and `Body.DistanceToPoint` is a tessellation chord, not an accuracy. A body
 that holds a coarser mesh than the tolerance asks for, such as some Boolean results, is read at the mesh it holds: no
 error is returned, and the `Bound` of the distance shows the mesh that answered.

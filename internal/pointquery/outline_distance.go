@@ -18,7 +18,7 @@ import (
 // nearestReading is a reading that also measures. nearest answers for a point p outside its solid.
 type nearestReading interface {
 	reading
-	nearest(budget *proofbound.WorkBudget, p r3.Vec) (nearestPlace, bool, error)
+	nearest(budget *proofbound.WorkBudget, p *queryPoint) (nearestPlace, bool, error)
 }
 
 // nearestPlace encloses the least distance from a point to a solid. A point of the solid within spread of at has a
@@ -44,19 +44,26 @@ func (n nearestPlace) or(other nearestPlace) nearestPlace {
 	return n
 }
 
-// RecordClosest reads the nearest point of the solid n's own record denotes to p, which LocateRecord puts outside. ok is
-// false for a record this route does not measure.
-func RecordClosest(ctx context.Context, p r3.Vec, n *topo.Body) (Closest, bool, error) {
+// RecordClosest reads the nearest point of the solid n denotes to p, which LocatePoint's exact route puts outside: off n's
+// own record, else off the operands src records for it (§6.2). Straight walls are left to the mesh, which is exact there,
+// unless unverified says the mesh cannot answer yet. ok is false for a point this route does not measure.
+func RecordClosest(ctx context.Context, p r3.Vec, n *topo.Body, src History, unverified bool) (Closest, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	kept, err := keptReading(ctx, budget, n)
 	if err != nil {
 		return Closest{}, false, err
 	}
-	r, ok := kept.reading.(nearestReading)
-	if !ok || straightWalls(r) {
-		return Closest{}, false, nil
+	var place nearestPlace
+	var ok bool
+	if r, own := kept.reading.(nearestReading); own {
+		if straightWalls(r) && !unverified {
+			return Closest{}, false, nil
+		}
+		place, ok, err = r.nearest(budget, pointAt(p))
+	} else {
+		w := historyWalk{budget: budget, p: pointAt(p), src: src}
+		place, ok, err = w.nearest(ctx, n)
 	}
-	place, ok, err := r.nearest(budget, p)
 	if err != nil || !ok {
 		return Closest{}, false, err
 	}
@@ -102,7 +109,7 @@ func (m *partMap) place(least intervaljet.Interval, foot [3]intervaljet.Interval
 	return nearestPlace{least: least, at: r3.Vec{X: at[0], Y: at[1], Z: at[2]}, spread: spread.Hi}, ok
 }
 
-func (r *prismReading) nearest(budget *proofbound.WorkBudget, p r3.Vec) (nearestPlace, bool, error) {
+func (r *prismReading) nearest(budget *proofbound.WorkBudget, p *queryPoint) (nearestPlace, bool, error) {
 	square, foot, ok, err := r.profile.nearest(budget, p, &r.into, r.z0, r.z1)
 	if err != nil || !ok {
 		return nearestPlace{}, false, err
@@ -117,8 +124,8 @@ func (r *prismReading) nearest(budget *proofbound.WorkBudget, p r3.Vec) (nearest
 
 // nearest takes the nearest of the slabs' prisms, whose union the stack is. A slab that lies farther up or down than a
 // prism read before is not read.
-func (r *slabReading) nearest(budget *proofbound.WorkBudget, p r3.Vec) (nearestPlace, bool, error) {
-	z := r.into.rounded(pointAt(p))[2]
+func (r *slabReading) nearest(budget *proofbound.WorkBudget, p *queryPoint) (nearestPlace, bool, error) {
+	z := r.into.rounded(p)[2]
 	best := intervaljet.Interval{Lo: math.Inf(1), Hi: math.Inf(1)}
 	var foot [3]intervaljet.Interval
 	for i, regions := range r.regions {
@@ -149,7 +156,7 @@ func (r *slabReading) nearest(budget *proofbound.WorkBudget, p r3.Vec) (nearestP
 
 // nearest takes the nearest of the base and the bosses. The holes only take material away, so the base's distance stands
 // where its nearest point certainly lies clear of every hole. A point in a hole's mouth has no answer here.
-func (r *insetReading) nearest(budget *proofbound.WorkBudget, p r3.Vec) (nearestPlace, bool, error) {
+func (r *insetReading) nearest(budget *proofbound.WorkBudget, p *queryPoint) (nearestPlace, bool, error) {
 	out := noPlace()
 	for _, tool := range r.bosses {
 		place, ok, err := nearestOutside(budget, tool, p)
@@ -166,7 +173,7 @@ func (r *insetReading) nearest(budget *proofbound.WorkBudget, p r3.Vec) (nearest
 		return out, true, nil
 	}
 	for _, tool := range r.holes {
-		hole, ok, err := nearestOutside(budget, tool, base.at)
+		hole, ok, err := nearestOutside(budget, tool, pointAt(base.at))
 		if err != nil || !ok || !(hole.least.Lo > base.spread) {
 			return nearestPlace{}, false, err
 		}
@@ -175,12 +182,12 @@ func (r *insetReading) nearest(budget *proofbound.WorkBudget, p r3.Vec) (nearest
 }
 
 // nearestOutside is r's nearest place for a point that r puts outside. ok is false for any other point.
-func nearestOutside(budget *proofbound.WorkBudget, r reading, p r3.Vec) (nearestPlace, bool, error) {
+func nearestOutside(budget *proofbound.WorkBudget, r reading, p *queryPoint) (nearestPlace, bool, error) {
 	n, ok := r.(nearestReading)
 	if !ok {
 		return nearestPlace{}, false, nil
 	}
-	if at, decided, err := n.locate(budget, pointAt(p)); err != nil || !decided || at != Outside {
+	if at, decided, err := n.locate(budget, p); err != nil || !decided || at != Outside {
 		return nearestPlace{}, false, err
 	}
 	return n.nearest(budget, p)
@@ -195,17 +202,17 @@ func heightBeyond(z intervaljet.Interval, z0, z1 level) intervaljet.Interval {
 // nearest encloses the squared distance from p to the prism over the region between two levels, in into's coordinates, and
 // a point of the prism about that near. It joins the distance in the plane, zero over the region, with the height beyond
 // the nearer level.
-func (r regionReading) nearest(budget *proofbound.WorkBudget, p r3.Vec, into *partMap, z0, z1 level) (square intervaljet.Interval, foot [3]intervaljet.Interval, ok bool, err error) {
+func (r regionReading) nearest(budget *proofbound.WorkBudget, p *queryPoint, into *partMap, z0, z1 level) (square intervaljet.Interval, foot [3]intervaljet.Interval, ok bool, err error) {
 	if !r.ok {
 		return square, foot, false, nil
 	}
-	foot = into.rounded(pointAt(p))
+	foot = into.rounded(p)
 	z := foot[2]
 	foot[2] = intervaljet.Interval{Lo: min(max(z.Lo, z0.near.Lo), z1.near.Lo), Hi: min(max(z.Hi, z0.near.Hi), z1.near.Hi)}
 	q := &roundedPoint{u: foot[0], v: foot[1]}
 	class, err := r.locate(budget, q)
 	if err == nil && q.uncertain {
-		local := into.exact(pointAt(p))
+		local := into.exact(p)
 		class, err = r.locate(budget, planePoint{u: local[0], v: local[1]})
 	}
 	if err != nil || class == regionUndecided {
@@ -224,8 +231,8 @@ func (r regionReading) nearest(budget *proofbound.WorkBudget, p r3.Vec, into *pa
 
 // nearest measures in the half plane from the axis through p. The section lies on that side of the axis (readMeridian), so
 // no other half plane holds a nearer point.
-func (r *revolveReading) nearest(budget *proofbound.WorkBudget, p r3.Vec) (nearestPlace, bool, error) {
-	near := r.into.rounded(pointAt(p))
+func (r *revolveReading) nearest(budget *proofbound.WorkBudget, p *queryPoint) (nearestPlace, bool, error) {
+	near := r.into.rounded(p)
 	root, ok := near[1].Sq().Add(near[2].Sq()).Sqrt()
 	length, okLength := nearRat(r.axis.d2).Sqrt()
 	if !ok || !okLength {

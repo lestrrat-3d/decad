@@ -4155,3 +4155,7 @@
 6	0.60	TestPointLocationMovedMeshBoolean
 4	1.50	TestPointLocationBlendedRim
 1	0.50	TestPointLocationFilledRoot
+3	0.20	TestPointDistanceUnverifiedDrill
+13	0.20	TestPointDistanceUnverifiedCrossing
+14	0.10	TestPointDistanceUnverifiedEdge
+5	0.10	TestPointDistanceUnverifiedMouth

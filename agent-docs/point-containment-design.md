@@ -303,8 +303,8 @@ beside it and above it.
 `pointquery.RecordClosest` answers `DistanceToPoint` and `ClosestPoint` without a mesh for a point the record puts
 outside. It takes a prism of §7 or a stack of §9 whose outlines have an arc or a circle, a full Revolve of §10, and a prism
 with turned holes and bosses. The mesh of a prism or a stack with straight walls alone is exact, so its distance is too and
-it stays there. A displaced section and any other record have no such reading and use the mesh. Nothing here admits a body
-or a point: §7, §9 and §10 have placed it already.
+it stays there while the mesh can answer. A displaced section and any other record have no such reading. Nothing here
+admits a body or a point: §7, §8, §9 and §10 have placed it already.
 
 Every number is an `intervaljet.Interval`, rounded outward, over the enclosures of §7.5.
 
@@ -327,6 +327,31 @@ diagonal and the most that `Point`'s distance from `p` can differ from the least
 Verify against closed forms at random points and at a circle's centre, a revolve's axis beyond a cap, a point beside an
 arc's end, a point equally near to two walls and a point 1e-9 mm off a wall, on bodies as built and as turned. Verify a
 stack between two of its steps, and a plate with turned parts over a boss, between two bosses and beside a hole's rim.
+
+### 6.2 Before Verify
+
+An answer read off a record needs no `Verify`, as `LocatePoint`'s needs none. A point the record puts in or on the solid
+has distance zero, and a point outside is measured by §6.1, also for a prism or a stack with straight walls, unless a
+check of the body has failed. An answer that rests on the mesh keeps the rule that it needs a verified one, and its
+refusal names `Document.Verify`.
+
+A Boolean result without a reading of its own is measured off its recorded operands (§8), and a moved one off the body it
+was moved from, with the place carried forward. An operand's distance counts only where the point it was read to certainly
+lies on the result:
+
+| Result | Point | Answer |
+|---|---|---|
+| Union | outside | The least of the inputs' distances. |
+| Common part | outside | The result lies inside each input, so an input's distance is a lower bound. It is the answer where that input's nearest point certainly lies inside the other. |
+| Cut | outside the target | The target's distance is a lower bound. It is the answer where its nearest point certainly lies outside the tool. |
+| Cut | inside the target and the tool | The result lies outside the tool, so the depth in the tool is a lower bound. It is the answer where the nearest point of the tool's boundary certainly lies inside the target. |
+
+"Certainly" means that the whole ball of the place's spread about the point lies on that side. The depth of a point is
+read for a straight prism alone: the least of the distances to its two caps and to its outline. Every other point, such as
+one whose nearest point is an edge the two inputs share, keeps the mesh route and its refusal.
+
+Verify every row against closed forms, in place and after a turn, and verify that a nearest point on a shared edge is
+refused until `Verify`.
 
 ## 7. Exact prism route
 
