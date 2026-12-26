@@ -251,12 +251,24 @@ func (k *Kernel) circlePlaneFE(f *clearance.CFace, e *clearance.CEdge, sink *cle
 func (k *Kernel) feOffsetEmit(sink *clearance.CellSink, f *clearance.CFace, pe, spineFoot r3.Vec, dLo, dHi float64, exact bool, eAdmit int) {
 	sep := pe.Sub(spineFoot)
 	d := sep.Len()
+	margin := k.tol + (dHi - dLo)
 	if d <= k.tol {
+		// The edge meets the spine, so no direction places the feet. On a
+		// cylinder they all share the spine foot's axial station, and outside
+		// the face's window, or off the edge, there are none. Elsewhere each
+		// lies at least the radius less dHi from the edge point.
+		if eAdmit == -1 || (f.Kind == clearance.CkCylinder &&
+			f.ZWin.Classify(spineFoot.Sub(f.Anchor).Dot(f.Axis), margin) == -1) {
+			return
+		}
+		if lo := freeform.DownRound(f.Radius - dHi); lo > k.tol {
+			sink.LoOnly(lo)
+			return
+		}
 		sink.Unsure = true
 		return
 	}
 	dir := sep.Scale(1 / d)
-	margin := k.tol + (dHi - dLo)
 	for _, sf := range []float64{1, -1} {
 		pf := spineFoot.Add(dir.Scale(sf * f.Radius))
 		raw := clearance.Dist{Lo: dLo, Hi: dHi}.Sub(sf * f.Radius)

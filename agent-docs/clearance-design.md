@@ -460,6 +460,12 @@ only in trim):
 | `Circle3` × `Cone` | BB, 1-variable |
 | a vertex × any surface or curve | CF |
 
+An edge or a vertex that touches the spine of a cylinder, sphere or torus has no
+direction that places its feet. On a cylinder every foot shares the spine
+foot's axial station, so a station outside the face's window leaves none.
+Elsewhere each foot is at least the radius less the spine distance away, and
+the cell reports that lower bound alone.
+
 For two complete circle edges with axes exactly along world Z, centers that
 differ along only world X or Y, and a projected center distance strictly greater
 than the sum of their radii, the two facing radial points attain the edge-pair
