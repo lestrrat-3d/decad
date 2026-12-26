@@ -987,10 +987,14 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 	for i, l := range places {
 		ends[i] = pair[l.side].creaseEnds(l, p.at)
 	}
+	reaches := make([]float64, len(places))
+	for i, l := range places {
+		reaches[i] = l.reach()
+	}
 	var queue meetBalls
 	push := func(place int, center r3.Vec, radius float64) {
 		far := proofbound.AbsSumUpper(center.Len()*(1+cornerSlack), radius)
-		ball := meetBall{place: place, center: center, radius: radius, far: min(far, places[place].reach())}
+		ball := meetBall{place: place, center: center, radius: radius, far: min(far, reaches[place])}
 		ball.size = size(ball)
 		queue.push(ball)
 	}
@@ -1014,7 +1018,9 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 		missed := false
 		for k, surface := range surfaces[top.place] {
 			s[k] = surface(top.center, top.radius)
-			missed = missed || math.Abs(s[k].height) > proofbound.AbsSumUpper(s[k].half, top.radius)*(1+cornerSlack)
+			if missed = math.Abs(s[k].height) > proofbound.AbsSumUpper(s[k].half, top.radius)*(1+cornerSlack); missed {
+				break
+			}
 		}
 		if missed || pastEnd(ends[top.place], s, top) {
 			continue
