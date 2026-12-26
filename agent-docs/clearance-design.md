@@ -137,8 +137,7 @@ a requested `WithClearances` gap remains `Suspect`, since no analytic adapter
 reads that term.
 Payload verification §3/§7 owns the cup/faceted
 adapters and their tests; §13/§14.1 own the loft staging and tests.
-The cup adapter has not landed (`pairkernel` builds no model for it; payload
-verification §13 lists its stage). The faceted adapter is not a carrier model
+The faceted adapter is not a carrier model
 in this kernel at all: a faceted Boolean result, and a mitred sweep and a coil with it,
 is partitioned by the exact planar arm of `agent-docs/interference-design.md`
 §3.2 (`internal/verifyrun/clearance.go`), which runs after this kernel leaves such a
@@ -225,6 +224,15 @@ and, for a revolve, the carriers' axis gap into that per-body displacement.
 completes (§5). A placed or
 certificate-welded stitched solid therefore reads a real, bounded `Clearance`
 row instead of leaving the pair undecided.
+
+**A stacked prism's model (`addStacked`, `internal/clearance/pairkernel/geom.go`) is its record read face by face**: one
+carrier for each side wall of each wall column, for each cap and for each exposed part of an interface. A cup is such a
+record and takes the same model, and so does a stack that encloses a cavity, whose walls face the cavity. The faces come
+from `breprecord.OfBuiltStacked`, and the displacement is the BRep arm's: lift rounding, level displacement and tilt. A
+prism group, a displaced section and a loop that the face view restates have no model. A cup's `OffsetDelta` bounds how
+far each recorded point lies from the true boundary, and says nothing about how far each true point lies from the record,
+so a cup with one has no model either. The tolerance gate reads the size of these bodies from their prisms, with or
+without a model.
 
 **A sheet-against-solid pair (`pairkernel.SheetSolid`) reuses this
 carrier model and §3's candidate enumeration unchanged, over the sheet's own
@@ -928,9 +936,7 @@ reads `Suspect`, never an error, never a silent pass:
 | 5 | the pin-in-bore band readings of `agent-docs/clearance-band-design.md` §4: the circle pair band, the crossing annulus and the rim height band | that document's §5 and §6 |
 | 6 (planned) | the flat-feature readings of `agent-docs/clearance-band-design.md` §5 | that document's §6 less the near-parallel plane faces |
 
-The cup adapter lands in payload verification §13. Until its stage lands, an
-invoked pair containing a cup remains `Suspect`; the analytic kernel does not
-tessellate a cup. A faceted Boolean result, a mitred sweep and a coil reach no
+A faceted Boolean result, a mitred sweep and a coil reach no
 carrier model here either: `agent-docs/interference-design.md` §3.2's exact planar
 arm partitions such a pair after this kernel leaves it undecided, carrying the
 held displacement into the published interval rather than discarding it. A
@@ -944,11 +950,11 @@ Modify reach DX6 specifies boundary readers for `capBlendPayload` and
 only exposed analytic faces and omits cancelled slab interfaces. Any new face
 cell this kernel cannot certify follows §7's existing undecided result.
 
-Neither reader exists. The cap-loop chamfer's DX6 cell is staged: this
-kernel builds no boundary model for a `capBlendPayload`, so boxes may still
+The `stackedPrismPayload` reader is §2's stacked model. The cap-loop
+chamfer's DX6 cell is staged: this kernel builds no boundary model for a `capBlendPayload`, so boxes may still
 prove a pair disjoint on their own, and every other requested pair involving one
 returns `Suspect` until trimmed patch faces have a certified kernel reader.
-The cup payload is staged the same way, for the same reason: admitting a trimmed patch face without a proof of its
+Admitting a trimmed patch face without a proof of its
 trim would yield a false disjointness certificate, which is worse than an
 undecided pair — `Verify` would report a clearance the geometry does not have.
 

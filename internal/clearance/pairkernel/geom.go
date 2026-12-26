@@ -5,10 +5,12 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/clearance"
+	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveclearance"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchbounds"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchtess"
@@ -125,6 +127,15 @@ func newBodyGeomBudget(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, 
 			g.faces = append(g.faces, built.Faces...)
 			g.delta, g.carrierDelta = built.Delta, built.Delta
 		}
+	case cupwall.Payload:
+		// A cavity or outer region with a proven displacement stays without a model: that bound says how far the record
+		// lies from the true boundary, not how far each true point lies from the record.
+		if pl.OffsetDelta != 0 {
+			return nil, false, nil
+		}
+		ok, err = g.addStacked(budget, pl.Stack)
+	case stackedrecord.Payload:
+		ok, err = g.addStacked(budget, pl)
 	case stitchrecord.Payload:
 		// Refuse outright unless the recorded triangle set exists (an
 		// all-planar body, open or closed — internal/stitchtess/stitch.go's own gate).
@@ -160,6 +171,22 @@ func newBodyGeomBudget(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, 
 		return nil, false, err
 	}
 	return g, true, nil
+}
+
+// addStacked adds the carriers of a stacked record's faces, those of an enclosed cavity included. A record that its face
+// view restates or that carries a section displacement has no model (clearance.BuildBrepBodyCarriers).
+func (g *bodyGeom) addStacked(budget *proofbound.WorkBudget, sp stackedrecord.Payload) (bool, error) {
+	view, err := breprecord.OfBuiltStacked(sp)
+	if err != nil {
+		return false, nil //nolint:nilerr // a stack without a face view has no model
+	}
+	built, ok, err := clearance.BuildBrepBodyCarriers(budget, view)
+	if err != nil || !ok {
+		return false, err
+	}
+	g.faces = append(g.faces, built.Faces...)
+	g.delta, g.carrierDelta = built.Delta, built.Delta
+	return true, nil
 }
 
 // addTopology reads exact edges and vertices and picks one witness per shell

@@ -25,7 +25,7 @@ case into nil, an empty list, or `Sound`.
 |---|---|---|---|---|---|
 | `prismPayload` | exact construction proof | analytic kernel | exact 2D reduction | exact normal range | exact curvature |
 | `revolvePayload` | exact construction proof | analytic kernel | exact meridian reduction | exact normal range | exact curvature |
-| `cupPayload` | exact construction proof | exact analytic adapter (§3), not implemented: a pair holding a cup stays `Suspect` | exact shell theorem (§4) | existing exact cup walk | existing exact cup walk |
+| `cupPayload` | exact construction proof | exact analytic adapter (§3); a cup whose offset section carries a displacement stays `Suspect` | exact shell theorem (§4) | existing exact cup walk | existing exact cup walk |
 | `loftPayload` | exact construction audit | bounds-disjoint shortcut over each body's own `Bounds` and the bound it carries; `WithClearances` stays `Suspect` until an analytic adapter lands; mesh path staged | `Unavailable` | `Unavailable` | `Unavailable` |
 | `sweepPayload` | exact construction audit | bounds-disjoint shortcut; all other pair and requested-clearance proofs are staged | `Unavailable` | `Unavailable` | `Unavailable` |
 | `helicalsweep.Payload` | [Helical path](sweep-design.md#18-helical-path) separation proof and held-shell audit | bounds-disjoint shortcut. Mesh interference stays `Suspect` when the pair chord is finer than the held mesh bound. | `Unavailable` | `Unavailable` | `Unavailable` |
@@ -40,7 +40,8 @@ case into nil, an empty list, or `Sound`.
 - Implemented: the cup wall theorem (§4, `cupwall.Evaluate` in `internal/cupwall/wall.go`); the cup undercut and
   radius readings; the exact planar arm for faceted and mitred-sweep clearance (§7); the faceted held-mesh
   validity audit (`verifyrun.BodyValidityEvidence`); the faceted wall and undercut readings by ray sampling.
-- Design only: the cup pair adapter (§3; `internal/clearance/pairkernel` has no cup carrier), the faceted
+- Implemented: the cup pair adapter (§3) for a cup without a section displacement.
+- Design only: the faceted
   `boundaryCert` and its per-facet certificates (§5), the feature-scale validity verdict (§6.2 to §6.4),
   certified normal and radius patches (§8, §9) and the medial wall survey (§10). The faceted payload carries one
   length, `facetedrecord.Payload.MeshBound`, plus `VertexBound` per vertex, instead of `boundaryCert`.
@@ -159,8 +160,9 @@ same payload bound per face, edge, candidate, or refinement level.
 
 ## 3. Cup boundary adapter
 
-Design only. No builder below exists: `internal/clearance/pairkernel/geom.go` has prism and revolve carriers and
-no cup carrier, so a pair holding a cup stays `Suspect` (`agent-docs/clearance-design.md`).
+`internal/clearance/pairkernel/geom.go` serves a cup and any other stacked prism through one builder, `addStacked`
+(`agent-docs/clearance-design.md` §2). A cup whose offset region carries a displacement (`OffsetDelta` above zero) has no
+model and stays `Suspect`.
 
 ### 3.1 Record
 
@@ -188,7 +190,8 @@ consumer that uses it MUST recheck the stored regions and axial planes.
 
 ### 3.2 `bodyGeom`
 
-Add `bodyGeom.addCupFaces(cp)` by refactoring prism helpers. Build exactly:
+The cup's stacked record gives its faces (`breprecord.OfBuiltStacked`), and `clearance.BuildBrepBodyCarriers` makes the
+carriers. They are exactly:
 
 | Cup boundary | Carrier/trim | Orientation |
 |---|---|---|
@@ -220,7 +223,7 @@ Cup/cup, cup/prism, and cup/revolve pairs run normal analytic enumeration.
 - Positive boundary lower bound + nesting excluded → proven disjoint.
 - Certified analytic contact → `Clearance{Gap: Exact 0}` when requested.
 - Nesting/crossing → hand pair to interference path (§11).
-- Unresolved analytic cell → `Suspect`; NEVER fall back to cup tessellation.
+- Unresolved analytic cell → the same later steps as for a prism.
 
 ## 4. Cup wall theorem
 
@@ -769,7 +772,7 @@ Rows naming `addCupFaces`, `addFacetedFaces`, `boundaryCert`, `sourceBound`, `ve
 
 ## 13. Stages
 
-Each row leaves every later question staged as `Suspect`. Implemented rows: cup wall, faceted clearance and
+Each row leaves every later question staged as `Suspect`. Implemented rows: cup boundary, cup wall, faceted clearance and
 loft verification. The other rows are design only (§1, Implementation status).
 
 | Stage | Lands |

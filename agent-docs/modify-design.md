@@ -995,7 +995,7 @@ payload class.
 | **D3** | `radiussurvey.Prism` | the payload only | works unchanged: a fillet of a **concave** edge is a concave arc of the section, and its radius is read; a fillet of a convex edge adds a convex cylinder, which is not a concave feature and rightly does not appear | works unchanged: the cavity loop's walls are read like any hole wall | a cup reading lands with the payload: the same walk over the outer and the cavity section. The sharp concave edge where the wall meets the floor carries no radius — the survey reads faces' principal radii, and a spec about the *edges* is one no option states (verification §2) |
 | **D4** | `Tessellate` → `STL` / `OBJ` | the payload **and the roles** — `agent-docs/tessellation-design.md` owns the chording, source-face map, and proof bounds | works by tessellation design §§3–5: blend cylinders are ordinary circular section walks | works by the same prism path | works by tessellation design §6: every outer/cavity loop is shared by its walls, floors, and rim band |
 | **D5** | Body-relative stops (`ToFace` / `ToFaceAngular`; `ThroughAll` / `ThroughAllSide`) | two stop kinds read differently: `ToFace` / `ToFaceAngular` read **topology + a selector + a surface** — a live stop body, its face resolved by the selector, and that face's plane; `ThroughAll` / `ThroughAllSide` read **the payload's directional extent** (`ExtentAlong`) | works unchanged | works unchanged | `ToFace` reads the cup's faces like any body's; `ThroughAll` reads its outer prism's extent — the cup's own `ExtentAlong` — the cavity being interior |
-| **D6** | Clearance (`agent-docs/clearance-design.md`) | **the payload and the topology** — it builds its boundary model by switching on the payload **kind** (`prismPayload` / `revolvePayload`), then reads the exact edges, vertices and shells and each body's payload extent | a first-class operand — a `prismPayload`, which its switch builds | a first-class operand — a tube is a `prismPayload` too | payload verification §3 adapts the exact outer/cavity skins, three axial planes, rim bands, topology witnesses, and outer extent to the analytic kernel; staged as `Suspect` when the kernel is needed until the cup-boundary stage lands, while a box-disjoint pair with no gap request remains proven |
+| **D6** | Clearance (`agent-docs/clearance-design.md`) | **the payload and the topology** — it builds its boundary model by switching on the payload **kind** (`prismPayload` / `revolvePayload`), then reads the exact edges, vertices and shells and each body's payload extent | a first-class operand — a `prismPayload`, which its switch builds | a first-class operand — a tube is a `prismPayload` too | payload verification §3 adapts the exact outer/cavity skins, three axial planes, rim bands, topology witnesses, and outer extent to the analytic kernel; a cup with a displaced offset section has no model |
 | **D7** | The mesh boolean (evaluator §9) | the tessellation | takes these bodies as it takes any other | as any other | as any other, once D4 covers it |
 | **D8** | `Verify` — the structural audit and the tolerance gate | the topology and the measurements | valid by construction (§5); numerical bounds pass only at a sufficient tolerance (§10) | the same | D1's exact wall answer is available; mass bounds still pass only at a sufficient tolerance; a pair that requires D6 remains `Suspect` |
 
@@ -1025,10 +1025,9 @@ The base operations build in three steps inside evaluator increment 5. Anything 
 Part R §14 owns the reach order; RX/SX/BX/DX own every build and refusal beyond these steps, including
 the both-caps shell of a holed section (S12, built by BX8).
 
-D1's cup-wall theorem is implemented. D6 remains staged in the implementation;
-payload verification §13 names its approved cup-boundary stage. Until that stage
-lands, an invoked cup clearance pair reads `Suspect`; a box-disjoint cup pair
-with no clearance asked is still proven `Sound` by the box test.
+D1's cup-wall theorem and D6's boundary model are implemented. A cup whose
+offset section carries a displacement has no model, so its clearance pair reads
+`Suspect`.
 
 The walk-sense rules of §6 — a circular wall's face orientation and the
 walked-boundary `Edge.IsConvex` — belong to the prism build, which reads them on

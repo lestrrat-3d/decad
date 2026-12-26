@@ -3,10 +3,12 @@ package pairkernel
 import (
 	"context"
 
+	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/diameter"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/gatediameter"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/tolerance"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -29,6 +31,11 @@ func BodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool, erro
 	// The carrier build and the gate readers use this budget only through
 	// Step, StepN and Err (see PairGateDiameter).
 	budget := proofbound.NewWorkBudget(ctx)
+	switch body.Payload.(type) {
+	case cupwall.Payload, stackedrecord.Payload:
+		// Their size is read from their prisms, whether or not they have carriers.
+		return gatediameter.CarrierOrFallbackGateDiameter(ctx, budget, body, false)
+	}
 	_, carrierOK, err := newBodyGeomBudget(budget, body)
 	if err != nil {
 		return 0, false, err
