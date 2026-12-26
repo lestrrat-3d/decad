@@ -152,7 +152,7 @@ func sectorPairSeparateAbout(a, b SectorSource, aLo, aHi, bLo, bHi r3.Vec, axis 
 // each side by norm·bound rounded up, where norm ≥ |n|.
 func sectorProjectionAlong(verts []r3.Vec, bound float64, n [3]*big.Rat, norm float64) (*big.Rat, *big.Rat, bool) {
 	var lo, hi *big.Rat
-	for _, vertex := range verts {
+	for _, vertex := range projectionEnds(verts, n) {
 		value := ratDot(n, [3]*big.Rat{ratF(vertex.X), ratF(vertex.Y), ratF(vertex.Z)})
 		if lo == nil || value.Cmp(lo) < 0 {
 			lo = value
@@ -166,6 +166,39 @@ func sectorProjectionAlong(verts []r3.Vec, bound float64, n [3]*big.Rat, norm fl
 		return nil, nil, false
 	}
 	return ratSub(lo, ratF(charge)), ratAdd(hi, ratF(charge)), true
+}
+
+// projectionEnds returns the vertices whose product with n may be the least or the largest. It reads each product in floats
+// with a bound on its error, so only the few vertices left need the exact product, and the exact range stays the same.
+func projectionEnds(verts []r3.Vec, n [3]*big.Rat) []r3.Vec {
+	var w [3]float64
+	for i, x := range n {
+		w[i], _ = x.Float64()
+		if a := math.Abs(w[i]); !(a < 0x1p500) || x.Sign() != 0 && !(a > 0x1p-500) {
+			return verts
+		}
+	}
+	// The rounding of n, of the three products and of their sum is below 5 units of 0x1p-53 of the products' sizes together,
+	// and the last term covers products too small for that.
+	read := func(v r3.Vec) (at, by float64) {
+		x, y, z := w[0]*v.X, w[1]*v.Y, w[2]*v.Z
+		return x + y + z, 0x1p-49*(math.Abs(x)+math.Abs(y)+math.Abs(z)) + 0x1p-1000
+	}
+	least, most := math.Inf(1), math.Inf(-1)
+	for _, v := range verts {
+		at, by := read(v)
+		if proofbound.IsNonFinite(at) || proofbound.IsNonFinite(by) {
+			return verts
+		}
+		least, most = min(least, at+by), max(most, at-by)
+	}
+	var ends []r3.Vec
+	for _, v := range verts {
+		if at, by := read(v); at-by <= least || at+by >= most {
+			ends = append(ends, v)
+		}
+	}
+	return ends
 }
 
 // The difference between the held box centers chooses a test direction; it
@@ -262,7 +295,7 @@ func sectorProjectionFloat(verts []r3.Vec, ny, nz, norm, bound float64) (float64
 func sectorProjection(verts []r3.Vec, bound float64,
 	ny, nz *big.Rat, norm float64) (*big.Rat, *big.Rat, bool) {
 	var lo, hi *big.Rat
-	for _, vertex := range verts {
+	for _, vertex := range projectionEnds(verts, [3]*big.Rat{new(big.Rat), ny, nz}) {
 		value := ratAdd(ratMul(ny, ratF(vertex.Y)), ratMul(nz, ratF(vertex.Z)))
 		if lo == nil || value.Cmp(lo) < 0 {
 			lo = value
