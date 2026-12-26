@@ -22,6 +22,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
@@ -46,6 +47,9 @@ func surveyPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 			return undercutOutcome{}, err
 		}
 		return facetedUndercuts(budget, b, pl, pull)
+	}
+	if _, ok := b.Payload.(revolveinset.Payload); ok {
+		return blockedByRays(ctx, budget, mesher, b, pull, 0, undercutOutcome{reason: surveyPayloadStaged})
 	}
 	if turned, ok := rigidlyMoved(b.Payload); ok {
 		return rigidPull(ctx, budget, mesher, b, turned, pull)
@@ -403,7 +407,7 @@ func apartAcross(ctx context.Context, budget *proofbound.WorkBudget, a, b backFa
 // publish (agent-docs/tessellation-reach-design.md §7.4).
 func pairedMesh(payload topo.Payload) bool {
 	switch pl := payload.(type) {
-	case prismrecord.Payload, stackedrecord.Payload, cupwall.Payload, revolveplan.Payload:
+	case prismrecord.Payload, stackedrecord.Payload, cupwall.Payload, revolveplan.Payload, revolveinset.Payload:
 		return true
 	case breprecord.Payload:
 		return len(pl.LoopBands) == 0 && !pl.InsetRim
