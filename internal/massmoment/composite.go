@@ -10,8 +10,8 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// Composite is a solid stated by whole records: the parts of Prisms and Revolves together, which do not overlap, less
-// those of PrismHoles and RevolveHoles, which do not overlap either and lie wholly in the former.
+// Composite states a solid by whole records: any integral over the solid is the sum over Prisms and Revolves less the sum
+// over PrismHoles and RevolveHoles.
 type Composite struct {
 	Prisms, PrismHoles     []PrismRecord
 	Revolves, RevolveHoles []RevolveRecord

@@ -2,7 +2,6 @@ package revolveplan
 
 import (
 	"github.com/lestrrat-3d/decad/internal/massmoment"
-	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 )
 
 // MassRecord presents the revolve record to the mass integrator.
@@ -14,6 +13,6 @@ func (rp Payload) MassRecord() massmoment.RevolveRecord {
 		AUBound: rp.Ax.AUBound, AVBound: rp.Ax.AVBound,
 		DUBound: rp.Ax.DUBound, DVBound: rp.Ax.DVBound,
 		SectionDelta: rp.SectionDelta, RadialAdmitAllow: rp.Ax.RadialAdmitAllow,
-		AxisSnap: rp.Ax.Snap != (revolveaxis.SnapAllow{}),
+		Snap: rp.Ax.Snap, SnapTol: rp.Ax.SnapTol,
 	}
 }

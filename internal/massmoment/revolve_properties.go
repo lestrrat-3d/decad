@@ -29,12 +29,15 @@ type RevolveRecord struct {
 	AU, AV, DU, DV                     float64
 	AUBound, AVBound, DUBound, DVBound float64
 	SectionDelta, RadialAdmitAllow     float64
-	AxisSnap                           bool
+	// Snap is what the recorded section may differ from the one whose ends within SnapTol of the axis stand on it.
+	Snap    revolveaxis.SnapAllow
+	SnapTol float64
 }
 
 // RevolveProfileMoments integrates the section and angular factors about the
-// exact axis anchor. A section displacement widens every moment. A displaced
-// axis, axis snap, or unstated sweep denotation is refused before integration.
+// exact axis anchor. A section displacement and an axis snap widen every
+// moment. A displaced axis or unstated sweep denotation is refused before
+// integration.
 func RevolveProfileMoments(ctx context.Context, p RevolveRecord) (Moments, error) {
 	if !NonNegativeFinite(p.SectionDelta) {
 		return Moments{}, fmt.Errorf("%w: revolve section displacement has no finite bound", decaderr.ErrUnsupported)
@@ -42,8 +45,11 @@ func RevolveProfileMoments(ctx context.Context, p RevolveRecord) (Moments, error
 	if p.AUBound != 0 || p.AVBound != 0 || p.DUBound != 0 || p.DVBound != 0 {
 		return Moments{}, fmt.Errorf("%w: revolve axis is not exact", decaderr.ErrUnsupported)
 	}
-	if p.RadialAdmitAllow != 0 || p.AxisSnap {
-		return Moments{}, fmt.Errorf("%w: revolve axis snap is not charged by the mass path", decaderr.ErrUnsupported)
+	if p.RadialAdmitAllow != 0 {
+		return Moments{}, fmt.Errorf("%w: revolve section across the axis is not charged by the mass path", decaderr.ErrUnsupported)
+	}
+	if !NonNegativeFinite(p.Snap.First) || !NonNegativeFinite(p.SnapTol) {
+		return Moments{}, fmt.Errorf("%w: revolve axis snap has no finite charge", decaderr.ErrUnsupported)
 	}
 	if !p.Den.Phi0.Valid() || !p.Den.Phi1.Valid() {
 		return Moments{}, fmt.Errorf("%w: revolve sweep has no exact denotation", decaderr.ErrUnsupported)
@@ -63,20 +69,30 @@ func RevolveProfileMoments(ctx context.Context, p RevolveRecord) (Moments, error
 		return Moments{}, err
 	}
 	moments, err := RevolveMoments(plane, p.AU, p.AV, p.DU, p.DV, angular)
-	if err != nil || p.SectionDelta == 0 {
+	if err != nil || p.SectionDelta == 0 && p.Snap == (revolveaxis.SnapAllow{}) {
 		return moments, err
 	}
 	return widenRevolveSection(moments, p, angular.Width)
 }
 
-// widenRevolveSection charges what the section's displacement can move. The recorded and the denoted section differ by an
-// area of at most the charge's Band, and every point of either has both plane coordinates within Envelope of the axis
-// anchor's. So its distance along the axis and its radius are at most reach, and a moment of degree n over the sweep
-// changes by at most width·Band·reach^(n+1): each volume element carries one radius.
+// widenRevolveSection charges what the section's displacement and the axis snap can move. The recorded and the denoted
+// section differ by an area of at most the charge's Band, and every point of either has both plane coordinates within
+// Envelope of the axis anchor's. So its distance along the axis and its radius are at most reach, and a moment of degree n
+// over the sweep changes by at most width·Band·reach^(n+1): each volume element carries one radius. The snap's region has
+// ∫ρ dA of at most Snap.First and lies within SnapTol of the recorded walks, so it adds width·Snap.First·reach^n.
 func widenRevolveSection(m Moments, p RevolveRecord, width proofbound.RatInterval) (Moments, error) {
-	charge, err := revolveaxis.ChargeOf(p.Profile, revolveaxis.Frame{AU: p.AU, AV: p.AV}, p.SectionDelta, freeform.NewFreeformWork())
+	axis, work := revolveaxis.Frame{AU: p.AU, AV: p.AV}, freeform.NewFreeformWork()
+	charge, err := revolveaxis.ChargeOf(p.Profile, axis, p.SectionDelta, work)
 	if err != nil {
 		return Moments{}, err
+	}
+	if p.Snap != (revolveaxis.SnapAllow{}) {
+		coordUpper, err := momentinput.CoordinateUpper(p.Profile, work, nil)
+		if err != nil {
+			return Moments{}, err
+		}
+		charge.Envelope = max(charge.Envelope,
+			axis.RadialUpper(revolveaxis.SectionCoordUpper(coordUpper, proofbound.AbsSumUpper(p.SectionDelta, p.SnapTol))))
 	}
 	if !NonNegativeFinite(charge.Band) || !NonNegativeFinite(charge.Envelope) {
 		return Moments{}, fmt.Errorf("%w: revolve section displacement has no finite charge", decaderr.ErrUnsupported)
@@ -85,8 +101,9 @@ func widenRevolveSection(m Moments, p RevolveRecord, width proofbound.RatInterva
 	tilt := new(big.Rat).Add(proofbound.IntervalAbsUpper(proofbound.PointInterval(proofarith.FloatRat(p.DU))),
 		proofbound.IntervalAbsUpper(proofbound.PointInterval(proofarith.FloatRat(p.DV))))
 	reach := tilt.Mul(tilt, proofarith.FloatRat(charge.Envelope))
-	e := new(big.Rat).Mul(proofbound.IntervalAbsUpper(width), proofarith.FloatRat(charge.Band))
-	e.Mul(e, reach)
+	e := new(big.Rat).Mul(proofarith.FloatRat(charge.Band), reach)
+	e.Add(e, proofarith.FloatRat(p.Snap.First))
+	e.Mul(e, proofbound.IntervalAbsUpper(width))
 	first := new(big.Rat).Mul(e, reach)
 	second := new(big.Rat).Mul(first, reach)
 	m.Volume = proofbound.IntervalWiden(m.Volume, e)

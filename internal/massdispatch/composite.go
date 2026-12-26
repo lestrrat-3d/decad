@@ -1,12 +1,17 @@
 package massdispatch
 
 import (
+	"math"
+	"slices"
+
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/r3"
 )
 
 // compositeOf reads a record that is made of whole prisms and Revolves (agent-docs/multibody-dynamics-design.md §8.9). Each
@@ -35,8 +40,63 @@ func compositeOf(payload topo.Payload) (massmoment.Composite, bool) {
 					Z0: slab.Z0, Z1: slab.Z1, SectionDelta: p.SectionDelta, Z0Delta: slab.Z0Delta, Z1Delta: slab.Z1Delta})
 			}
 		}
+	case breprecord.Payload:
+		return columnsOf(p)
 	default:
 		return c, false
+	}
+	return c, true
+}
+
+// columnsOf reads a BRep whose walls all run along one direction. Over such a solid the integral of any function is the sum
+// over its flat ends of the columns between a common level and each end, positive where the end looks along the direction
+// and negative where it looks back (agent-docs/multibody-dynamics-design.md §8.9). A record with bands or shells, whose
+// faces are not all in Faces, and one whose ends do not share one frame are not read.
+func columnsOf(p breprecord.Payload) (massmoment.Composite, bool) {
+	var c massmoment.Composite
+	if len(p.LoopBands) != 0 || len(p.Junctions) != 0 || p.BossShell != nil || p.PocketShell != nil || p.InsetRim {
+		return c, false
+	}
+	first := slices.IndexFunc(p.Faces, func(f breprecord.Face) bool { return f.Planar() && f.Sweep == (r3.Vec{}) })
+	if first < 0 {
+		return c, false
+	}
+	frame := p.Faces[first].Frame
+	along := func(v r3.Vec) bool { return v == frame.N() || v == frame.N().Scale(-1) }
+	base := p.Faces[first].Z0
+	for _, f := range p.Faces {
+		switch {
+		case !f.Planar():
+			if !along(f.Frame.N()) {
+				return c, false
+			}
+		case f.Sweep != (r3.Vec{}):
+			if !along(f.Sweep) {
+				return c, false
+			}
+		case f.Frame != frame:
+			return c, false
+		default:
+			base = min(base, f.Z0)
+		}
+	}
+	// An end on the common level has no column. It is left out only where it stands there exactly.
+	if slices.ContainsFunc(p.Faces, func(f breprecord.Face) bool {
+		return f.Planar() && f.Sweep == (r3.Vec{}) && f.Z0 == base && f.Z0Delta != 0
+	}) {
+		base = math.Floor(base) - 1
+	}
+	for _, f := range p.Faces {
+		if !f.Planar() || f.Sweep != (r3.Vec{}) || f.Z0 == base {
+			continue
+		}
+		column := massmoment.PrismRecord{Profile: *f.Region, Frame: frame, Transform: p.Xform,
+			Z0: base, Z1: f.Z0, SectionDelta: f.Delta, Z1Delta: f.Z0Delta}
+		if f.Outward {
+			c.Prisms = append(c.Prisms, column)
+		} else {
+			c.PrismHoles = append(c.PrismHoles, column)
+		}
 	}
 	return c, true
 }

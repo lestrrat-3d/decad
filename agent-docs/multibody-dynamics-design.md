@@ -1128,8 +1128,9 @@ area and vertices denote through (`agent-docs/evaluator-design.md` §6), which i
 that moment `S′`, so no defect widening enters. Positivity is proved by the leading principal minors of
 the published tensor. A section displacement widens every moment (`widenRevolveSection`): the recorded and the denoted
 section differ by an area of at most `revolveaxis.ChargeOf`'s `Band`, all of it within `reach` of the axis anchor along
-both axis coordinates, so a moment of degree `n` changes by at most `Δφ·Band·reach^(n+1)`. The path refuses an inexact
-axis, a nonzero axis-snap or admitted-band allowance, an undenoted sweep end and a displaced free-form section, none of
+both axis coordinates, so a moment of degree `n` changes by at most `Δφ·Band·reach^(n+1)`. An axis snap
+(`revolveaxis.SnapAllow`) adds `Δφ·First·reach^n`, since `First` bounds `∫ρ dA` over what it moves. The path refuses an
+inexact axis, a nonzero admitted-band allowance, an undenoted sweep end and a displaced free-form section, none of
 which it charges.
 
 ### 8.7 Sweep
@@ -1162,7 +1163,10 @@ cup either prism refuses leaves the cup to 8.5.
 Analytic, in `internal/massmoment/composite.go`; `compositeOf` in `internal/massdispatch/composite.go` reads the record. A
 Revolve with a bore is the Revolve less the tool's prism. A prism with turned holes and bosses
 (`agent-docs/coplanar-contact-design.md` §29.6) is the prism plus the bosses' parts less the holes' parts. A turned part with
-straight holes (§29.8 there) is the turned part less its posts. A stacked prism (`agent-docs/prism-boolean-design.md` Part S)
+straight holes (§29.8 there) is the turned part less its posts. A BRep whose walls all run along one direction, whose flat
+ends share one frame and which has no edge bands (general booleans, `agent-docs/prism-boolean-design.md` Part G) is the
+sum over its ends of the column between a common level and the end, positive for an end that looks along the direction and
+negative for one that looks back. A stacked prism (`agent-docs/prism-boolean-design.md` Part S)
 is one prism per region of each slab, each charged with the stack's section displacement and its own slab's level
 displacements. The records' admissions prove that the parts only touch and
 that the holes lie apart in the solid, so the moments add and subtract. Each part's `V, P, Q` (8.1, 8.2, 8.6) reaches world
@@ -4696,7 +4700,7 @@ moments in the exact axis frame and multiplies them by the sweep's own
 denoted angular factors. It forms `S` from one common `V`, `P`, `Q` enclosure
 and proves the interval tensor positive definite by its leading principal
 minors. It refuses a payload whose readings carry a term it does not charge:
-an axis with a nonzero anchor or direction bound, a nonzero axis-snap or
+an axis with a nonzero anchor or direction bound, a nonzero
 admitted-band allowance, a sweep end without a denotation, or a section
 displacement. The local tensor reaches world axes through the exact rational
 product of the placement basis and the local axis, radial, and sweep
