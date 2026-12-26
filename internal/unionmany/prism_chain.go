@@ -87,7 +87,8 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 	var warnings opdiagnostic.UnionSummaries
 	// A join of a holed result reads the prisms it was built from, which the
 	// pairs here do not keep. They are carried aside and lent to the pair that
-	// misses without them.
+	// misses without them. Only a pair's result is ever lent to: an operand is
+	// the caller's published body and is never written.
 	holed := slices.ContainsFunc(operands, holedPrism)
 	var sources any
 	for i, operand := range operands[1:] {
@@ -103,11 +104,16 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 			}
 			if exactPair(node, ok, err) {
 				if holed {
-					result.UnionSources = sources
-					err = prismboolean.RememberSources(ctx, meshbool.OpUnion, node, []*topo.Body{result, operand})
-					result.UnionSources = nil
-					if err != nil {
-						return nil, 0, true, err
+					// sources is set only once result is a pair's own result,
+					// so no operand is written. Without it, Analytic already
+					// gave node the sources of this pair.
+					if sources != nil {
+						result.UnionSources = sources
+						err = prismboolean.RememberSources(ctx, meshbool.OpUnion, node, []*topo.Body{result, operand})
+						result.UnionSources = nil
+						if err != nil {
+							return nil, 0, true, err
+						}
 					}
 					sources = node.UnionSources
 				}
