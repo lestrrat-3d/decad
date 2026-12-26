@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/extent"
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
 	"github.com/lestrrat-3d/decad/internal/thickenbuild"
@@ -202,6 +203,7 @@ func offsetSolid(ctx context.Context, d *Document, b *Body, side OffsetSide, dmm
 		}
 		return nil, fmt.Errorf("%w: the offset solid is not one the evaluator can prove: %s", ErrUnsupported, err)
 	}
+	facetedrecord.CarryGridBoolean(bodyNode(result), payload)
 	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}

@@ -686,7 +686,9 @@ because each needs the one before it to have passed.**
   checked arithmetic.
   Require at most **1,048,576 visits**. After that count, an exact contained
   disk may prove the requested thickness fits without finding the full
-  inradius. Otherwise, stream every emitted disk directly into validation,
+  inradius (`survey2d.RectangleCircleWitness` for a rectangle with round holes,
+  `survey2d.RectilinearWitness` for a section of at most 256 sides, each along
+  one of its two axes). Otherwise, stream every emitted disk directly into validation,
   and charge generation plus every whole-boundary validation visit to one
   shared **1,048,576-visit budget**. Count overflow, a preflight count above
   the limit, or runtime exhaustion is S18 (`ErrUnsupported`). Outward shelling

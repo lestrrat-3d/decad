@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/lestrrat-3d/decad/internal/booleandispatch"
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
@@ -62,6 +63,7 @@ func orthogonalSourceBody(ctx context.Context, d *Document, ref producerID,
 	if err != nil {
 		return nil, false
 	}
+	facetedrecord.MarkGridBoolean(bodyNode(body))
 	if source.ReachUsed {
 		summary := meshbool.EmbeddingReach{DisplacementBound: source.Bound, AllowedReach: gaptol.Reach(ctx)}
 		body.n.OperationWarnings = summary.Diagnostics()
@@ -85,6 +87,7 @@ func orthogonalBooleanAt(ctx context.Context, d *Document, op meshbool.Operation
 	if err != nil {
 		return nil, false
 	}
+	facetedrecord.MarkGridBoolean(bodyNode(body))
 	return body, true
 }
 
@@ -147,5 +150,6 @@ func orthogonalUnionMany(ctx context.Context, d *Document, ref producerID, opera
 	if err != nil {
 		return nil, false
 	}
+	facetedrecord.MarkGridBoolean(bodyNode(body))
 	return body, true
 }
