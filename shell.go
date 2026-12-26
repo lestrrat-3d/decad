@@ -218,6 +218,8 @@ func (c *ShellCommand) FaceThickness(normal r3.Vec, t units.Value) *ShellCommand
 // Do hollows the body and retires it, or returns the error of the first gate
 // that refuses, leaving the body live. A nil ctx is ErrDegenerate, and a
 // second call returns ErrConsumed.
+//
+//go:noinline
 func (c *ShellCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationShell, c.run)
 }
@@ -286,6 +288,8 @@ func (c *ShellClosedCommand) FaceThickness(normal r3.Vec, t units.Value) *ShellC
 // Do hollows the body and retires it, or returns the error of the first gate
 // that refuses, leaving the body live. A nil ctx is ErrDegenerate, and a
 // second call returns ErrConsumed. Its errors carry [OperationShell].
+//
+//go:noinline
 func (c *ShellClosedCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationShell, c.run)
 }

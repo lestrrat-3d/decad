@@ -141,6 +141,8 @@ func (c *PathPatternCommand) FollowAbout(pivot r3.Vec) *PathPatternCommand {
 // Do places the copies, or returns the error of the first gate that refuses
 // with the document unchanged. A nil ctx is ErrDegenerate, and a second call
 // returns ErrConsumed.
+//
+//go:noinline
 func (c *PathPatternCommand) Do(ctx context.Context) ([]*Body, error) {
 	return runCommand(ctx, &c.state, OperationCopy, c.run)
 }

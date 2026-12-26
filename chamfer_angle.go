@@ -58,6 +58,8 @@ type ChamferAngleCommand struct {
 // Do bevels the edges and retires the body, or returns the error of the first
 // gate that refuses, leaving the body live. A nil ctx is ErrDegenerate, and a
 // second call returns ErrConsumed. Its errors carry [OperationChamfer].
+//
+//go:noinline
 func (c *ChamferAngleCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationChamfer, c.run)
 }

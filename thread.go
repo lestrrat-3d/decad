@@ -160,6 +160,8 @@ func (c *ThreadCommand) LeadInAngle(distance, angle units.Value) *ThreadCommand 
 // Do cuts the thread and retires the body, or returns the error of the first gate
 // that refuses, leaving the body live and the document unchanged. A nil ctx is
 // ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *ThreadCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationThread, c.run)
 }

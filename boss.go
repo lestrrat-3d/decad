@@ -207,6 +207,8 @@ func (c *BossCommand) Tilt(angle, direction units.Value) *BossCommand {
 // Do raises the boss and retires the body, or returns the error of the first
 // gate that refuses, leaving the body live and the document unchanged. A nil ctx
 // is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *BossCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationBoss, c.run)
 }
@@ -264,6 +266,8 @@ func (c *BossShapedCommand) Ribs(ribs BossRibs) *BossShapedCommand {
 // Do raises the boss and retires the body, or returns the error of the first
 // gate that refuses, leaving the body live and the document unchanged. A nil ctx
 // is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *BossShapedCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationBoss, c.run)
 }

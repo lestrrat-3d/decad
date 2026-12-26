@@ -105,6 +105,8 @@ type LoftFacesCommand struct {
 // Do builds the loft, registers the new body and returns it, or returns the
 // error of the first gate that refuses, leaving the document unchanged. A nil
 // ctx is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *LoftFacesCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationLoftFaces, c.run)
 }

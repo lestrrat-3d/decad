@@ -64,6 +64,8 @@ type UnstitchCommand struct {
 
 // Do splits the body and retires it, or returns the error of the first gate that refuses. A second call returns
 // [ErrConsumed].
+//
+//go:noinline
 func (c *UnstitchCommand) Do(ctx context.Context) ([]*Body, error) {
 	return runCommand(ctx, &c.state, OperationUnstitch, c.run)
 }

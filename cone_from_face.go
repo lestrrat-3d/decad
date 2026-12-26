@@ -69,6 +69,8 @@ type ConeFromFaceCommand struct {
 // Do builds the cone and leaves the body live, or returns the error of the
 // first gate that refuses. A nil ctx is ErrDegenerate, and a second call
 // returns ErrConsumed.
+//
+//go:noinline
 func (c *ConeFromFaceCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationConeFromFace, c.run)
 }

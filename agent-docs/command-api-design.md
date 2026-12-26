@@ -93,6 +93,11 @@ command's unexported implementation owns steps 4–6.
 
 - **`Do` consumes the command on every outcome.** Success, refusal, a recorded fault, a nil `ctx` and
   cancellation all consume it. A retry builds a new command.
+- **Every `Do` carries `//go:noinline`.** A caller may take `Do` as a method value, `op := decad.Cut(a, b).Do`, and
+  keep the command on its stack. When the compiler inlines `Do` into the wrapper of that method value, it puts the
+  closure `c.run` on the heap with the command's stack address in it, and the program dies or reads freed memory once
+  the stack moves (seen from Go 1.22 to 1.27.5). `TestEveryCommandKeepsDoOutOfLine` checks each `Do`, and
+  `TestCommandsRunAsMethodValues` runs each one with a moved stack (`apitest/command_method_value_test.go`).
 - **Cancellation passes through unwrapped.** `Do` returns `ctx.Err()` itself, so `err == context.Canceled`
   holds (`apitest/context_test.go`). `operationError` already passes `context.Canceled` and
   `context.DeadlineExceeded` through untagged.
@@ -261,6 +266,7 @@ entries that the restore later withdraws, and the next call reuses their produce
 - **`Do` is a thin wrapper over an unexported implementation with the same inputs.**
 
   ```go
+  //go:noinline
   func (c *CutCommand) Do(ctx context.Context) (*Body, error) {
   	return runCommand(ctx, &c.state, OperationCut, c.run)
   }

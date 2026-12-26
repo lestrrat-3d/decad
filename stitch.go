@@ -70,6 +70,8 @@ type StitchCommand struct {
 
 // Do welds the operands and retires them, or returns the error of the first gate that refuses. A second call
 // returns [ErrConsumed].
+//
+//go:noinline
 func (c *StitchCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationStitch, c.run)
 }

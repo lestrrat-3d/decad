@@ -65,6 +65,8 @@ type SolidFromMeshCommand struct {
 
 // Do converts the mesh and registers the solid, or returns the error of the first gate that refuses. A second
 // call returns [ErrConsumed].
+//
+//go:noinline
 func (c *SolidFromMeshCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationSolidFromMesh, c.run)
 }

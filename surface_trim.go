@@ -50,6 +50,8 @@ type ExtendCommand struct {
 
 // Do lengthens the sheet and retires both operands, or returns the error of the first gate that refuses. A second
 // call returns [ErrConsumed].
+//
+//go:noinline
 func (c *ExtendCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationExtend, c.run)
 }
@@ -150,6 +152,8 @@ type TrimCommand struct {
 
 // Do trims the sheet and retires both operands, or returns the error of the first gate that refuses. A second call
 // returns [ErrConsumed].
+//
+//go:noinline
 func (c *TrimCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationTrim, c.run)
 }
@@ -233,6 +237,8 @@ type SplitCommand struct {
 
 // Do splits the target and retires both operands, or returns the error of the first gate that refuses. A second
 // call returns [ErrConsumed].
+//
+//go:noinline
 func (c *SplitCommand) Do(ctx context.Context) ([]*Body, error) {
 	return runCommand(ctx, &c.state, OperationSplit, c.run)
 }

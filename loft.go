@@ -152,6 +152,8 @@ func (c *LoftCommand) SurfaceResult() *LoftCommand { c.surface.set(); return c }
 // Do builds the loft, registers the new body and returns it, or returns the
 // error of the first gate that refuses, leaving the document unchanged. A nil
 // ctx is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *LoftCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationLoft, c.run)
 }
@@ -261,6 +263,8 @@ type LoftChainCommand struct {
 // Do builds the ribbon, registers the new body and returns it, or returns the
 // error of the first gate that refuses, leaving the document unchanged. A nil
 // ctx is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *LoftChainCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationLoftChain, c.run)
 }

@@ -112,6 +112,8 @@ func (c *EmbossCommand) Draft(angle units.Value) *EmbossCommand {
 // Do raises or engraves the relief and retires the body, or returns the error
 // of the first gate that refuses, leaving the body live and the document
 // unchanged. A nil ctx is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *EmbossCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationEmboss, c.run)
 }

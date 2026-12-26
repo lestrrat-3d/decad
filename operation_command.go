@@ -24,6 +24,10 @@ var errNilBody = fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate
 // operationError for the OperationKind and OperationError, and names a
 // recorded subject in OperationSubject. The consumed flag and the recorded
 // fault live in internal/opcommand.
+//
+// Each Do that calls it carries go:noinline: inlined into the wrapper of a
+// method value, Do would leave the command's stack address in a heap object
+// (agent-docs/command-api-design.md §3).
 func runCommand[T any](ctx context.Context, s *opcommand.State, kind OperationKind,
 	run func(context.Context) (T, error)) (T, error) {
 	var zero T

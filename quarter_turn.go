@@ -39,6 +39,8 @@ type QuarterTurnCommand struct {
 
 // Do turns the body and retires it, or returns the error of the first gate that refuses. A nil ctx is
 // ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *QuarterTurnCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationQuarterTurn, c.run)
 }

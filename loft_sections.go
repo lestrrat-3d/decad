@@ -131,6 +131,8 @@ func circularMaps(correspondence CircularLoftCorrespondence) ([][]*big.Rat, erro
 // Do builds the loft, registers the new body and returns it, or returns the
 // error of the first gate that refuses, leaving the document unchanged. A nil
 // ctx is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *LoftSectionsCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationLoftSections, c.run)
 }

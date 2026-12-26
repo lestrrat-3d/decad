@@ -95,6 +95,8 @@ type sheetMetalResult struct {
 
 // Do builds the strip, or returns the error of the first gate that refuses, with the document
 // unchanged. A nil ctx is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *SheetMetalCommand) Do(ctx context.Context) (*Body, SheetMetalReport, error) {
 	out, err := runCommand(ctx, &c.state, OperationSheetMetal, c.run)
 	return out.body, out.report, err

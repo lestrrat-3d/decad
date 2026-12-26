@@ -61,6 +61,8 @@ func (c *CutExtrudeCommand) Taper(a units.Value) *CutExtrudeCommand {
 // Do cuts the target and retires it, or returns the error of the first gate
 // that refuses, leaving the target live and the document unchanged. A nil ctx
 // is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *CutExtrudeCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationCutExtrude, c.run)
 }
@@ -103,6 +105,8 @@ type CutRevolveCommand struct {
 // Do cuts the target and retires it, or returns the error of the first gate
 // that refuses, leaving the target live and the document unchanged. A nil ctx
 // is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *CutRevolveCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationCutRevolve, c.run)
 }

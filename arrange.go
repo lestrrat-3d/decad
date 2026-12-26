@@ -88,6 +88,8 @@ func (c *ArrangeCommand) Turns() *ArrangeCommand {
 // Do arranges the bodies, or returns the error of the first gate that refuses
 // with the document unchanged. A nil ctx is ErrDegenerate, and a second call
 // returns ErrConsumed.
+//
+//go:noinline
 func (c *ArrangeCommand) Do(ctx context.Context) ([]*Body, error) {
 	return runCommand(ctx, &c.state, OperationTransform, c.run)
 }
