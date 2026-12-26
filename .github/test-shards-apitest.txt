@@ -4214,3 +4214,4 @@
 3	1.00	TestMovedBoreShiftsATurnedMeshAnew
 4	0.3	TestFilletOfASlottedShaftEndLoopBounds
 4	1.0	TestShellOfASideNotchedBlock
+3	1.00	TestSectionPairGap

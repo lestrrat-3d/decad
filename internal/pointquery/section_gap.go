@@ -13,7 +13,7 @@ import (
 )
 
 // This file reads the gap between two prisms on one direction off their records, outline against outline, without a mesh
-// (agent-docs/interference-design.md §3.2, "Two sections in one plane").
+// (agent-docs/interference-design.md §3.6).
 
 // maxOutlinePairs caps the pairs of pieces one reading compares.
 const maxOutlinePairs = 4096
