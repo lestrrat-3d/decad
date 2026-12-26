@@ -33,6 +33,10 @@ import (
 // held points lie inside the cylinder and its true points on it. The slab about
 // such a facet's plane is that much narrower on the inner side.
 //
+// A point of such a facet that lies a gap inside the cylinder moves at least
+// that gap away from the axis, so it has less than its bound left to move
+// sideways (gapStrip). The facet is read in strips, each with its smallest gap.
+//
 // A pair that separatedSourcePlanes proves apart counts nothing. The held and
 // the true piece of each facet then lie in one open half-space, the other
 // facet's in the opposite one, so no line between a facet's own held and true
@@ -105,6 +109,7 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 		regionA := newCloseRegion(ta)
 		regionA.move = newFacetMove(bmA, i, bound)
 		regionA.cylinderSide(bmA, i)
+		regionA.cutStrips(bmA, i)
 		closeA := 0.0
 		for n, j := range near {
 			if n%4096 == 4095 {
@@ -131,20 +136,21 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 					region.move.off = proofbound.AbsSumUpper(region.move.off, shift)
 				}
 				if shift == 0 {
-					// cylinderSide reads where the facet's true piece lies from the
-					// cylinder on record; that reading has no proof for a shifted facet.
+					// cylinderSide and cutStrips read where the facet's true piece lies
+					// from the cylinder on record; that has no proof for a shifted facet.
 					region.cylinderSide(bmB, j)
+					region.cutStrips(bmB, j)
 				}
 				regions[j] = &region
 			}
 			regionB := regions[j]
 			// Either facet outside the other's region proves the two farther
 			// apart than reach, so neither has a close part.
-			if regionB.misses(&ta, reach) || regionA.misses(&regionB.tri, reach) {
+			if regionB.misses(ta[:], reach) || regionA.misses(regionB.tri[:], reach) {
 				continue
 			}
-			partA := regionB.partArea(&ta, reach, regionB.across(&regionA.move, reach))
-			partB := regionA.partArea(&regionB.tri, reach, regionA.across(&regionB.move, reach))
+			partA := regionB.partOf(&regionA, reach)
+			partB := regionA.partOf(regionB, reach)
 			if partA == 0 && partB == 0 {
 				continue
 			}
@@ -355,7 +361,7 @@ func (r *sheetReader) edgeParts(f int, t *[3]r3.Vec, reach float64) float64 {
 	if _, flat := r.sheet(f); !flat {
 		for k := range of {
 			edge := newCloseRegion([3]r3.Vec{of[k], of[(k+1)%3], of[(k+1)%3]})
-			total = proofbound.AbsSumUpper(total, edge.partArea(t, reach, [2]float64{reach, reach}))
+			total = proofbound.AbsSumUpper(total, edge.partArea(t[:], nil, reach, [2]float64{reach, reach}))
 		}
 		return total
 	}
@@ -370,7 +376,7 @@ func (r *sheetReader) edgeParts(f int, t *[3]r3.Vec, reach float64) float64 {
 			continue
 		}
 		edge := newCloseRegion([3]r3.Vec{of[k], of[(k+1)%3], of[(k+1)%3]})
-		total = proofbound.AbsSumUpper(total, edge.partArea(t, reach, [2]float64{reach, reach}))
+		total = proofbound.AbsSumUpper(total, edge.partArea(t[:], nil, reach, [2]float64{reach, reach}))
 	}
 	return total
 }
@@ -458,7 +464,11 @@ type closeRegion struct {
 	// inner bounds the move of the region's facet against side·normal, where
 	// side is 1 or -1 (cylinderSide). side is 0 where no such bound is known.
 	inner, side float64
-	origin      r3.Vec
+	// strips cut the region's facet where it lies on a cylinder on record
+	// (cutStrips). count of them is strip.
+	strips [8]gapStrip
+	strip  int
+	origin r3.Vec
 	// planes[k] holds a point p where planes[k].n·(p-origin) is at most
 	// planes[k].d plus the reach. No plane has a zero normal.
 	planes [6]struct {
@@ -543,27 +553,175 @@ func (c *closeRegion) boxNeedle(add func(r3.Vec, float64)) {
 	c.size, c.sine = long.Len(), 1
 }
 
-// across is the slab about the region's plane that holds every point of the
-// other facet, which moves as other does, that can meet a point of the region's
-// facet on the way. It reaches across[0] along the slab's normal and across[1]
-// against it: at most reach, and at most what both moves have that way.
-func (c *closeRegion) across(other *facetMove, reach float64) [2]float64 {
+// slab is the slab about the region's plane that holds every point of another
+// facet that can meet a point of the region's facet on the way, where the other
+// facet's move has between lo and hi along the slab's normal. It reaches slab[0]
+// along the normal and slab[1] against it, at most reach.
+//
+// Two points p and q that meet differ by a part of v - u, with u the move of p
+// and v that of q. Along the normal that is at most v's most less u's least,
+// and against it u's most less v's least. Neither side is below zero.
+func (c *closeRegion) slab(lo, hi, reach float64) [2]float64 {
 	if c.normal == (r3.Vec{}) {
 		return [2]float64{reach, reach}
 	}
-	theirs := other.along(c.normal)
-	wide := min(reach, proofbound.AbsSumUpper(c.move.along(c.normal), theirs))
-	out := [2]float64{wide, wide}
-	if c.side != 0 {
-		// Two points that meet differ against side·normal by the region's own
-		// move that way plus the other's.
-		k := 0
-		if c.side > 0 {
-			k = 1
-		}
-		out[k] = min(wide, proofbound.AbsSumUpper(c.inner, theirs))
+	most := c.move.along(c.normal)
+	least := most
+	switch {
+	case c.side > 0:
+		least = min(least, c.inner)
+	case c.side < 0:
+		most = min(most, c.inner)
 	}
-	return out
+	return [2]float64{min(reach, sumUpper(most, -lo)), min(reach, sumUpper(least, hi))}
+}
+
+// sumUpper bounds a + b from above, and by zero from below, for a at least zero.
+func sumUpper(a, b float64) float64 {
+	if b >= 0 {
+		return proofbound.AbsSumUpper(a, b)
+	}
+	return max(0, (a+b)+(a-b)*0x1p-50)
+}
+
+// partOf bounds the area of the part of other's facet that can meet a point of
+// the region's facet on the way: each strip of other with its own move, or the
+// whole facet with its bound to either side.
+func (c *closeRegion) partOf(other *closeRegion, reach float64) float64 {
+	if c.normal == (r3.Vec{}) {
+		return c.partArea(other.tri[:], nil, reach, [2]float64{reach, reach})
+	}
+	whole := other.move.along(c.normal)
+	if other.strip == 0 {
+		return c.partArea(other.tri[:], nil, reach, c.slab(-whole, whole, reach))
+	}
+	total := 0.0
+	for k := range other.strips[:other.strip] {
+		s := &other.strips[k]
+		lo, hi := s.along(other.move.bound, c.normal)
+		total = proofbound.AbsSumUpper(total, c.partArea(s.poly[:s.n], &other.origin, reach, c.slab(max(lo, -whole), min(hi, whole), reach)))
+	}
+	return total
+}
+
+// gapStrip is a part of a facet whose true piece lies on a cylinder on record.
+// poly holds its corners from the origin of the facet's region, so a facet far
+// from the world's origin is cut at its own scale.
+// away is the unit vector away from the axis at one of its points, and the
+// same vector at any other point differs from it by at most turn. gap is a
+// lower bound, with its sign, of how far the move of any point of the strip
+// goes along the vector away from the axis at that point.
+type gapStrip struct {
+	poly      [5]r3.Vec
+	n         int
+	away      r3.Vec
+	gap, turn float64
+}
+
+// along bounds the part along the unit vector d of the move u of a point of the
+// strip, |u| <= bound. Write a for u's part away from the axis, at least gap,
+// and c for the cosine of d with that direction. The most u has along d is
+// bound where bound*c reaches gap, and gap*c + sqrt(bound² - gap²)*sin
+// otherwise: there a stays at gap. That value does not fall as c grows, so the
+// largest c of the strip gives it. The least is the same for -d, negated.
+func (s *gapStrip) along(bound float64, d r3.Vec) (lo, hi float64) {
+	c := s.away.Dot(d)
+	most := func(c float64) float64 {
+		c = min(1, c+s.turn+0x1p-40)
+		// Past this the free maximum, at a = bound*c, is allowed.
+		if !(bound*c < s.gap*(1-0x1p-40)-bound*0x1p-40) {
+			return bound
+		}
+		sine := math.Sqrt(max(0, 1-c*c)) + 0x1p-40
+		return min(bound, proofbound.AbsSumUpper(s.gap*c+math.Sqrt(max(0, bound*bound-s.gap*s.gap))*sine, bound*0x1p-40))
+	}
+	return -most(-c), most(c)
+}
+
+// cutStrips cuts the region's facet f of bm into strips along the axis of the
+// cylinder on record its true piece lies on, and bounds each strip's gap.
+//
+// Let rho be the distance from the axis and x = p + u the true point of a point
+// p, so rho(x) >= R - Delta. rho is convex with a unit gradient r(x), so
+// r(x)·u >= R - Delta - rho(p). r at p differs from r(x) by at most
+// 2|u|/(R - Delta), so u has at least R - Delta - rho(p) - 2·bound²/(R - Delta)
+// away from the axis at p. rho is convex, so over a strip it is at most its
+// largest value at a corner. The 2⁻⁴⁰ of the lengths read cover the rounding.
+// Where a bound does not follow the region keeps no strips.
+func (c *closeRegion) cutStrips(bm *BoolMesh, f int) {
+	cyl := bm.surfaceOf(f).Cylinder
+	bound := c.move.bound
+	if cyl == nil || c.normal == (r3.Vec{}) || !(bound > 0) {
+		return
+	}
+	axis, ok := cyl.Axis.Normalize()
+	room := cyl.Radius - cyl.Delta
+	if !ok || !(room > 0) || !(cyl.Delta >= 0) {
+		return
+	}
+	width, ok := c.normal.Cross(axis).Normalize()
+	if !ok {
+		return
+	}
+	// Every reading below runs from the region's origin, a corner of the facet.
+	base := c.origin.Sub(cyl.Origin)
+	across := func(p r3.Vec) r3.Vec {
+		w := base.Add(p)
+		return w.Sub(axis.Scale(w.Dot(axis)))
+	}
+	var local [3]r3.Vec
+	lo, hi, size, wide := math.Inf(1), math.Inf(-1), cyl.Radius, 0.0
+	for k, p := range c.tri {
+		local[k] = p.Sub(c.origin)
+		at := width.Dot(local[k])
+		lo, hi = min(lo, at), max(hi, at)
+		size = max(size, p.Sub(cyl.Origin).Len())
+		wide = max(wide, local[k].Len())
+	}
+	// Each strip is cut this much wider than its share, more than any clip
+	// rounds, so the strips together hold the whole facet.
+	over := wide * 0x1p-40
+	pad := size * 0x1p-40
+	if !(hi-lo > pad) {
+		return
+	}
+	var a, b [5]r3.Vec
+	for k := range len(c.strips) {
+		from, to := lo+(hi-lo)*float64(k)/float64(len(c.strips)), lo+(hi-lo)*float64(k+1)/float64(len(c.strips))
+		if k == len(c.strips)-1 {
+			to = math.Inf(1)
+		}
+		part := clipWithin(a[:0], local[:], width, to+over)
+		if k > 0 {
+			part = clipWithin(b[:0], part, width.Scale(-1), over-from)
+		}
+		if len(part) < 3 {
+			continue
+		}
+		s := &c.strips[c.strip]
+		s.n = copy(s.poly[:], part)
+		var mid r3.Vec
+		far, span := 0.0, 0.0
+		for i, p := range part {
+			mid = mid.Add(across(p).Scale(1 / float64(len(part))))
+			far = max(far, across(p).Len())
+			for _, q := range part[:i] {
+				span = max(span, across(p).Sub(across(q)).Len())
+			}
+		}
+		near := mid.Len() - span - pad
+		if s.away, ok = mid.Normalize(); !ok || !(near > 0) {
+			c.strip = 0
+			return
+		}
+		s.turn = (span + pad) / near
+		s.gap = max(-bound, min(bound, room-far-pad-proofbound.ProductUpper(2*bound, bound/room)))
+		if proofbound.IsNonFinite(s.turn) || proofbound.IsNonFinite(s.gap) {
+			c.strip = 0
+			return
+		}
+		c.strip++
+	}
 }
 
 // cylinderSide sets inner and side for a facet f of bm whose true piece lies on a
@@ -620,9 +778,23 @@ func (c *closeRegion) cylinderSide(bm *BoolMesh, f int) {
 
 // place is t from the region's origin, and what widens a reach for the rounding
 // of every reading of it. ok is false when the region cannot read t.
-func (c *closeRegion) place(t *[3]r3.Vec, reach float64) (d [3]r3.Vec, size, pad float64, ok bool) {
-	if c.count == 0 {
+func (c *closeRegion) place(t []r3.Vec, base *r3.Vec, reach float64) (d [5]r3.Vec, size, pad float64, ok bool) {
+	if c.count == 0 || len(t) > len(d) {
 		return d, 0, 0, false
+	}
+	if base != nil {
+		// t is read from base. The difference of the two origins rounds at its
+		// own scale and its sum with a corner at the scale of the two that go
+		// in, which may cancel, so size counts the difference and the corner.
+		shift := base.Sub(c.origin)
+		far := math.Abs(shift.X) + math.Abs(shift.Y) + math.Abs(shift.Z)
+		for k, p := range t {
+			d[k] = shift.Add(p)
+			size = max(size, far+math.Abs(p.X)+math.Abs(p.Y)+math.Abs(p.Z))
+		}
+		size += c.size
+		pad = size * 0x1p-40 / c.sine
+		return d, size, pad, !proofbound.IsNonFinite(proofbound.AbsSumUpper(reach, pad))
 	}
 	for k, p := range t {
 		d[k] = p.Sub(c.origin)
@@ -635,31 +807,36 @@ func (c *closeRegion) place(t *[3]r3.Vec, reach float64) (d [3]r3.Vec, size, pad
 
 // misses reports whether t lies wholly outside the region widened by reach. It
 // is then farther than reach from the region's triangle.
-func (c *closeRegion) misses(t *[3]r3.Vec, reach float64) bool {
-	d, _, pad, ok := c.place(t, reach)
+func (c *closeRegion) misses(t []r3.Vec, reach float64) bool {
+	d, _, pad, ok := c.place(t, nil, reach)
 	if !ok {
 		return false
 	}
 	for _, h := range c.planes[:c.count] {
 		limit := h.d + proofbound.AbsSumUpper(reach, pad)
-		if h.n.Dot(d[0]) > limit && h.n.Dot(d[1]) > limit && h.n.Dot(d[2]) > limit {
+		out := true
+		for k := range t {
+			out = out && h.n.Dot(d[k]) > limit
+		}
+		if out {
 			return true
 		}
 	}
 	return false
 }
 
-// partArea bounds the area of the part of t within reach of the region's
+// partArea bounds the area of the part of the convex polygon t, read from base
+// where base is set, within reach of the region's
 // triangle and no farther from its plane than across[0] along the region's
 // normal and across[1] against it.
-func (c *closeRegion) partArea(t *[3]r3.Vec, reach float64, across [2]float64) float64 {
-	d, size, pad, ok := c.place(t, reach)
+func (c *closeRegion) partArea(t []r3.Vec, base *r3.Vec, reach float64, across [2]float64) float64 {
+	d, size, pad, ok := c.place(t, base, reach)
 	if !ok {
-		return polygonAreaUpper(t[:])
+		return polygonAreaUpper(t)
 	}
 	// Each clip of a convex polygon adds at most one corner.
-	var a, b [3 + len(c.planes)]r3.Vec
-	part, spare := append(a[:0], d[:]...), b[:0]
+	var a, b [5 + len(c.planes)]r3.Vec
+	part, spare := append(a[:0], d[:len(t)]...), b[:0]
 	for k, h := range c.planes[:c.count] {
 		wide := proofbound.AbsSumUpper(reach, pad)
 		if k < 2 && c.normal != (r3.Vec{}) {
