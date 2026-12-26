@@ -1520,6 +1520,7 @@
 6	1.00	TestCutKeepsTheNamesOfBevels
 6	1.00	TestLyingPairsKeepOnePart
 6	0.50	TestLyingPairsLeaveUnprovenPairs
+6	0.50	TestTouchingPairsAreApart
 4	0.30	TestKeptBoxJoinedThenShelled
 7	0.01	TestArcAroundInputAndOwnership
 7	0.01	TestArrangeStacksWhatTheBedCannotHoldInLayers

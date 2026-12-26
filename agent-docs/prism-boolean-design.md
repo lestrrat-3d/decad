@@ -9299,11 +9299,12 @@ after every exact route has missed and before it meshes a part, so no other exac
 
 Both operands are solids with a record and no unproven corner. The route declines a pair under `MatchingFaces`, a pair with an
 inset rim, and the build of a result's ordinary shape. The *gap reach* is how far the document may move a vertex to close a gap
-(`agent-docs/gap-tolerance-design.md`). A pair no further apart than that keeps the mesh path.
+(`agent-docs/gap-tolerance-design.md`). Only a `Union` may close a gap, so only there does a pair no further apart than that keep the mesh path.
 
 | Answer | Proof |
 |---|---|
-| Apart | On one axis the gap between the two stated boxes is more than both bounds and the gap reach together, with every rounding against the claim (`measurement.BoxesApart`). Each surface patch must have a bound (`topo.Body.ProvenBounds`). |
+| Apart, for a `Cut` or an `Intersect` | The two stated boxes, each widened by its bound, share no inside (`measurement.BoxesDisjoint`). Solids that touch pass too. Each surface patch must have a bound (`topo.Body.ProvenBounds`). |
+| Apart, for a `Union` | On one axis the gap between those boxes is more than both bounds and the gap reach together, with every rounding against the claim (`measurement.BoxesApart`). |
 | Contained | `pairkernel.Pair` gives a containment certificate whose `BoundaryGapLower` is more than the gap reach. |
 | Same solid | Two straight prisms or two full Revolves with the same frame, placement, levels or axis, and curve records, in which no displacement stands between the record and what it denotes (`revolveseat.SamePrism`, `SameRevolve`). Equal floats beside a displacement prove nothing. |
 
@@ -9340,5 +9341,6 @@ the mesh path.
 ### §4 Tests
 
 - `apitest.TestLyingPairsKeepOnePart`: each answer of §2 against the operand's own readings and roles, also after a placement.
-- `apitest.TestLyingPairsLeaveUnprovenPairs`: a touching pair, a tool that sticks out, and two equal discs a step apart.
+- `apitest.TestTouchingPairsAreApart`: a ball over a box at gaps of 0, 1e-6 and 0.005 mm.
+- `apitest.TestLyingPairsLeaveUnprovenPairs`: a tool that sticks out, and two equal discs a step apart.
 - `revolveseat.TestSamePrismNeedsExactRecords`: equal records with a displacement are not one solid.
