@@ -11981,8 +11981,8 @@ The refusal texts are these.
 - **SD23**: "this evaluator drafts a straight prism only (an extrude, its filleted or chamfered result, a tube, or
   any of these placed) (draft SD23)".
 - **Text O**: "Offset requires a sheet body" (`offset.go`).
-- **Text J**: "Union of three or more bodies needs a certified prism, axial or copied-tooth set; join them two at
-  a time" (`internal/unionmany/routes.go`).
+- **Text J**: "Union of three or more bodies needs a certified prism, axial or copied-tooth set"
+  (`internal/unionmany/routes.go`), followed by the body and the refusal the fold stopped at (`withFoldStep`).
 
 The asymmetric chain rows differ in the reference. `Faces(Facing(+z)).Or(Facing(-z))` holds both base planes, the
 top and the bottom face. Reach SX3 admits it, because each expanded edge borders exactly one of the two. The four

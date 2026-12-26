@@ -205,6 +205,8 @@ func union(ctx context.Context, bodies []*Body) (*Body, error) {
 		} else if errors.Is(ferr, context.Canceled) || errors.Is(ferr, context.DeadlineExceeded) ||
 			errors.Is(ferr, ErrStepScope) || errors.Is(ferr, ErrStepIdentities) {
 			return nil, ferr
+		} else {
+			err = withFoldStep(err, ferr)
 		}
 	}
 	return body, err

@@ -104,7 +104,7 @@ func routes(ctx context.Context, env topo.Env, ref provenance.Producer,
 	}
 	if !matched && err == nil {
 		err = fmt.Errorf("%w: Union of three or more bodies needs a certified prism, "+
-			"axial or copied-tooth set; join them two at a time", decaderr.ErrUnsupported)
+			"axial or copied-tooth set", decaderr.ErrUnsupported)
 	}
 	if err != nil {
 		if sectionErr != nil {

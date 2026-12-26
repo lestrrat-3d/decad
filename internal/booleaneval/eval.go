@@ -182,7 +182,7 @@ func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if !contactRetry(ctx, err) {
 		return ev, err
 	}
-	opened, oerr := evaluateMoved(context.WithValue(ctx, gateRunKey{}, false), op, a, b, meshes, chordScale, capFace, coneFace)
+	opened, oerr := evaluateMoved(withMoveSearch(ctx), op, a, b, meshes, chordScale, capFace, coneFace)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return Evaluation{}, ctxErr
 	}
@@ -1052,6 +1052,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		bmA.SourceBound, bmB.SourceBound = pieceBounds(ma), pieceBounds(mbDecide)
 	}
 	var proximityErr error
+	var unmovable *moveSearch
 	if !separated && !leaveGates {
 		if replay != nil {
 			proximityErr = meshbool.RefuseUndecidableProximityReplay(ctx, ma, mbDecide, bmA, bmB, memo, capFace, coneFace, replay)
@@ -1078,6 +1079,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 				// The growth search reads only whether a step still meets something (growShifted).
 				gate = meshbool.WithFirstContactOnly(ctx)
 			}
+			if !hasShifts && fixed == nil && coneMove == nil && searchesMove(ctx, op, a, b, meshes) {
+				unmovable = newMoveSearch(op, gaptol.Reach(ctx), boolshift.PiecesOf(mbDecide))
+				gate = meshbool.WithContactStop(ctx, unmovable.add)
+			}
 			proximityErr = meshbool.RefuseProximityWithFaceEvidence(gate, ma, mbDecide, bmA, bmB, memo,
 				capFace, coneFace, planeBudget, faceEvidence)
 		}
@@ -1086,12 +1091,17 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if !separated && op == meshbool.OpUnion && replay == nil && fixed == nil && !hasShifts &&
 		capFace == nil && coneFace == nil &&
 		(proximityErr == nil || errors.As(proximityErr, &contact)) {
-		near := memo.HasHeldContact()
+		// A gate that stopped early may have left the held contact unread, or a chain-depth refusal.
+		near := unmovable != nil && unmovable.stopped || memo.HasHeldContact()
 		if leaveGates {
 			near, err = meshbool.FacetBoxesMeet(ctx, bmA, bmB)
 		}
 		if err == nil && near {
 			separated, err = separatedPrismWallContact(ctx, a, b, bmA, bmB, sidesA, sidesB)
+		}
+		if unmovable.rescans(separated, err) {
+			return evaluate(withoutMoveSearch(ctx), op, a, b, meshes, chordScale, capFace, coneFace, twins, shifts, ordered,
+				replay, fixed, targetAllowance)
 		}
 		if err != nil {
 			return Evaluation{}, err
@@ -1183,6 +1193,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		// Only an occupancy record reads the memo after this pass (composeOccupancy).
 		memo.Closed = bmA.Bulge == nil
+		if op == meshbool.OpUnion {
+			bmA.RimLimit = dPair
+		}
 		kept, stats, err = meshbool.MeshBooleanStats(ctx, op, bmA, bmB, memo)
 		maxRim, surface = stats.MaxRim, stats.Surface
 		coplanarKeys = stats.Coplanar

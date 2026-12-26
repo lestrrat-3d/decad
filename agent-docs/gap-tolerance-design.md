@@ -166,6 +166,13 @@ An operation that cannot construct a result this way (a rim whose bound passes t
 not close, a contact no shift opens) evaluates the pair once more with the gates on (`booleaneval.contactRetry`). The
 proximity contacts then say where to move the second operand. Two flats that differ only by the rounding of a rotation
 meet at an angle no rim bound survives, and only the gate names that contact. An operation that builds never runs it.
+The gate of the second evaluation ends as soon as the contacts of the unmoved pair leave no move
+(`booleaneval.moveSearch`): a piece of the second operand has a contact whose Slack passes the reach, or two Decisive
+contacts whose normals lie too far apart for one direction to open both by `shiftSignMargin` and past their Slack within
+the reach. Further contacts cannot bring a direction back. The gate reads every face pair where a chain-depth refusal
+would start a trial of its own (`booleaneval.coarseTrial`), and so do the pair readings of `Verify`.
+A Union is refused for its rim bound by the pair pass itself, before the corners of the rim are bounded
+(`meshbool.BoolMesh.RimLimit`), unless a contact it holds could still refuse the pair and start a move.
 When the second evaluation refuses too, the operation returns its first refusal. An operand that cannot be meshed at the
 pair's chord is refused before any contact is read, so that refusal is returned without a second evaluation.
 All attempts of one evaluation share the exact lift of the two operand meshes read last (`booleaneval.preparedMesh`).

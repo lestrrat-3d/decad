@@ -166,16 +166,41 @@ func unionFoldAtomic(ctx context.Context, bodies []*Body) (*Body, error) {
 	return result, nil
 }
 
+// foldStepError is the refusal of one step of foldPairs. body is the number,
+// from 1, of the body the step could not join.
+type foldStepError struct {
+	body int
+	err  error
+}
+
+func (e *foldStepError) Error() string { return e.err.Error() }
+
+func (e *foldStepError) Unwrap() error { return e.err }
+
+// withFoldStep adds the step a refused fold stopped at to err, the refusal of the set as a whole. The result has err's
+// kind.
+func withFoldStep(err, fold error) error {
+	step, ok := errors.AsType[*foldStepError](fold)
+	if !ok {
+		return err
+	}
+	cause := step.err.Error()
+	if _, after, found := strings.Cut(cause, strings.TrimPrefix(ErrUnsupported.Error(), "decad: ")+": "); found {
+		cause = after
+	}
+	return fmt.Errorf("%w, and joining the bodies one after another was refused at body %d: %s", err, step.body, cause)
+}
+
 // foldPairs joins bodies two at a time, the first with the second, that result
 // with the third, and so on, each step a [Union] of two bodies with that Union's
 // routes and refusals. On a refusal it returns the body the chain had reached,
 // beside the error.
 func foldPairs(ctx context.Context, bodies []*Body) (*Body, error) {
 	acc := bodies[0]
-	for _, next := range bodies[1:] {
+	for i, next := range bodies[1:] {
 		joined, err := performBoolean(ctx, meshbool.OpUnion, acc, next, booleanConfig{})
 		if err != nil {
-			return acc, operationError(OperationUnion, err)
+			return acc, &foldStepError{body: i + 2, err: operationError(OperationUnion, err)}
 		}
 		acc = joined
 	}

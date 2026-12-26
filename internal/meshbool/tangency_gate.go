@@ -113,6 +113,16 @@ func WithFirstContactOnly(ctx context.Context) context.Context {
 	return context.WithValue(ctx, firstContactOnlyKey{}, true)
 }
 
+type contactStopKey struct{}
+
+// WithContactStop returns a context whose proximity gate asks stop about the contacts of each face pair it refuses, and
+// ends with the contacts met so far once stop returns true. A face pair the gate then leaves unread could still have
+// failed the chain-depth gate, so the caller has to treat both refusals alike. A gate that carries evidence of its own
+// reads every pair.
+func WithContactStop(ctx context.Context, stop func([]TouchContact) bool) context.Context {
+	return context.WithValue(ctx, contactStopKey{}, stop)
+}
+
 // neverCoarse reports whether no set of m's facets can fail the chain-depth
 // gate (RefuseCoarseHeldContact): contactSlab is never above Slab.
 func (m *BoolMesh) neverCoarse() bool {
@@ -154,6 +164,10 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 	noLookup := skipEmptyMemo && memo.untouched()
 	firstOnly := ctx.Value(firstContactOnlyKey{}) != nil && capFace == nil && planeBudget == nil && evidence == nil &&
 		bmA.neverCoarse() && bmB.neverCoarse()
+	var stop func([]TouchContact) bool
+	if capFace == nil && planeBudget == nil && evidence == nil {
+		stop, _ = ctx.Value(contactStopKey{}).(func([]TouchContact) bool)
+	}
 	// One counter spans the grouping and the pair scan it feeds: the grouping
 	// walks every facet and every new source face's edges, which is work the
 	// §7.2 interval covers just as the pair scan is.
@@ -326,7 +340,7 @@ func refuseProximity(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *BoolMesh,
 		}
 		contactsOut := nearContactNormalsFromContacts(bmA, contacts, tightSlack, !flat, firstFacet(gb.facets), across)
 		refusal.Contacts = append(refusal.Contacts, contactsOut...)
-		if gaptol.Reach(ctx) <= 0 || firstOnly {
+		if gaptol.Reach(ctx) <= 0 || firstOnly || stop != nil && stop(contactsOut) {
 			return refusal
 		}
 		// A caller that may move the second operand moves each connected piece

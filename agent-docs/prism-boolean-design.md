@@ -8999,7 +8999,8 @@ run by `unionFoldAtomic`.
 
 ### 2. Not covered
 
-- A chain whose step refuses on its own geometry: the fold returns the many-body refusal. A step that the local
+- A chain whose step refuses on its own geometry: the fold returns the many-body refusal, which names the body
+  the step could not join and the step's own cause (`withFoldStep`). A step that the local
   chain-depth gate refuses first takes Part R's rim-split rebuild, as any two-body `Union` does, and the fold
   returns the many-body refusal only when that rebuild declines too.
 
