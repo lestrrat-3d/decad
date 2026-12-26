@@ -518,7 +518,8 @@ what the own shape leaves open. Both shapes prove facts of the same true body, s
 
 | Open on the own shape | Read from the cut |
 |---|---|
-| Validity, area, volume, centroid or box | The whole row of the body |
+| Validity | The whole row of the body |
+| Area, volume, centroid or box | All of these and the validity, where the cut is proven valid |
 | A pair with another body | That pair's answer |
 | Wall, pull or concave radius | That survey's result |
 
@@ -527,7 +528,7 @@ what the own shape leaves open. Both shapes prove facts of the same true body, s
 2. A further run reads the open pairs with the cuts of their bodies. It also reads, for the first time, the pairs of a body
    whose validity only its cut can prove. This repeats while a pair opens on the own shape of one more body with a cut, so it
    ends. A pair that is decided is never read again. A cut that is not proven valid takes part in no pair:
-   its body goes back to its own shape, and its open pairs with the cuts of others are read once more.
+   its body goes back to its own shape if that one is proven valid, and its open pairs with the cuts of others are read once more.
 3. Each cut whose row or surveys are asked is then verified alone, and only for what is open.
 4. A pair or a survey takes the cut's answer only where the cut decides it, or where a pair gains a row that it did not have.
    So an option never widens a reading that is proven without it. A cut's undercut answer is not taken where it does not
