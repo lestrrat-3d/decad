@@ -9,25 +9,23 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// planeHolesRunRight is false when a plane face of body has a hole that runs the same way round as its outer loop, with
-// the direction Circle3.Axis, Arc3.Axis and each coedge's orientation give. The writer turns a whole face's loops to run
-// counter-clockwise about its outward normal and takes its holes and its neighbours' walks from that, so such a body is
-// written as facets. The check only rejects. A loop with any other curve is left to the writer's own checks.
-func planeHolesRunRight(body *decad.Body) (bool, error) {
+// planeHolesRunRight is true when every plane face of body has each hole proven to run the other way round from its outer
+// loop, with the direction Circle3.Axis, Arc3.Axis and each coedge's orientation give. The writer turns a whole face's
+// loops to run counter-clockwise about its outward normal and takes its holes and its neighbours' walks from them. A
+// loop's direction is read where its area is clear of zero by more than its rounding. The check only rejects.
+func planeHolesRunRight(body *decad.Body) bool {
 	for _, face := range body.Faces() {
 		loops := face.Loops()
-		if _, plane := face.Surface().(decad.Plane); !plane || len(loops) < 2 {
+		plane, ok := face.Surface().(decad.Plane)
+		if !ok || len(loops) < 2 {
 			continue
 		}
-		areas := make([]float64, len(loops))
+		areas, clear := make([]float64, len(loops)), make([]bool, len(loops))
 		outer := 0
 		for i, loop := range loops {
-			normal, err := face.NormalAt(loop.CoEdges()[0].Start().Position().Value)
-			if err != nil {
-				return false, err
-			}
-			areas[i] = loopArea(loop, normal.Value)
-			if math.Abs(areas[i]) > math.Abs(areas[outer]) {
+			area, margin, ok := loopSignedArea(loop, plane.Frame)
+			areas[i], clear[i] = area, ok && math.Abs(area) > margin
+			if math.Abs(area) > math.Abs(areas[outer]) {
 				outer = i
 			}
 		}
@@ -35,64 +33,60 @@ func planeHolesRunRight(body *decad.Body) (bool, error) {
 			outer = marked
 		}
 		for i := range loops {
-			if i != outer && areas[i]*areas[outer] > 0 {
-				return false, nil
+			if i != outer && !(clear[i] && clear[outer] && areas[i]*areas[outer] < 0) {
+				return false
 			}
 		}
 	}
-	return true, nil
+	return true
 }
 
-// loopArea is the area loop's walk encloses about normal, positive when it runs counter-clockwise: the disc's for one
-// whole circle, else that of the polygon through its vertices and the middle of each arc. It is zero, which decides
-// nothing, for a loop with a curve other than a line, an arc or a whole circle.
-func loopArea(loop *decad.Loop, normal r3.Vec) float64 {
+// loopSignedArea is the area loop encloses about frame's normal, positive when it runs counter-clockwise, and a margin
+// above its rounding: the disc's for one whole circle, else the shoelace sum over its chords plus, for each arc, the
+// circular segment between its chord and itself, ½r²(φ − sin φ), signed by the way the coedge walks it. ok is false for
+// a loop with any other curve.
+func loopSignedArea(loop *decad.Loop, frame r3.Frame) (area, margin float64, ok bool) {
+	u, v, n := frame.U(), frame.V(), frame.N()
 	coedges := loop.CoEdges()
+	counter := func(ce decad.CoEdge, axis r3.Vec) float64 {
+		if ce.IsForward() == (axis.Dot(n) > 0) {
+			return 1
+		}
+		return -1
+	}
 	if circle, whole := coedges[0].Edge().Curve().(decad.Circle3); whole && len(coedges) == 1 {
 		radius, err := circle.Radius.In(units.Millimeter)
-		if err != nil {
-			return 0
+		if err != nil || !(radius > 0) {
+			return 0, 0, false
 		}
-		turn := circle.Axis.Dot(normal)
-		if !coedges[0].IsForward() {
-			turn = -turn
-		}
-		return math.Copysign(math.Pi*radius*radius, turn)
+		return math.Copysign(math.Pi*radius*radius, counter(coedges[0], circle.Axis)), 0, true
 	}
-	var points []r3.Vec
+	// Coordinates are taken from the first vertex, so the rounding follows the loop's size, not its place.
+	first := coedges[0].Start().Position().Value
+	terms, lengths := 0.0, 0.0
 	for _, ce := range coedges {
-		points = append(points, ce.Start().Position().Value)
+		a, b := ce.Start().Position().Value.Sub(first), ce.End().Position().Value.Sub(first)
+		x, y := a.Dot(u)*b.Dot(v)/2, b.Dot(u)*a.Dot(v)/2
+		area += x - y
+		terms += math.Abs(x) + math.Abs(y)
+		lengths += a.Len() + b.Len()
 		switch curve := ce.Edge().Curve().(type) {
 		case decad.Line3:
 		case decad.Arc3:
-			middle, ok := arcMiddle(ce.Edge(), curve)
+			sweep, ok := arcSweep(ce.Edge(), curve)
 			if !ok {
-				return 0
+				return 0, 0, false
 			}
-			points = append(points, middle)
+			r, err := curve.Radius.In(units.Millimeter)
+			if err != nil {
+				return 0, 0, false
+			}
+			segment := r * r * (sweep - math.Sin(sweep)) / 2
+			area += counter(ce, curve.Axis) * segment
+			terms += segment
 		default:
-			return 0
+			return 0, 0, false
 		}
 	}
-	var twice r3.Vec
-	for i := 1; i+1 < len(points); i++ {
-		twice = twice.Add(points[i].Sub(points[0]).Cross(points[i+1].Sub(points[0])))
-	}
-	return twice.Dot(normal) / 2
-}
-
-// arcMiddle is the point halfway along edge's arc, which runs counter-clockwise about the arc's Axis from the edge's
-// start to its end.
-func arcMiddle(edge *decad.Edge, arc decad.Arc3) (r3.Vec, bool) {
-	from := edge.Start().Position().Value
-	a, b := from.Sub(arc.Center), edge.End().Position().Value.Sub(arc.Center)
-	sweep := math.Atan2(arc.Axis.Dot(a.Cross(b)), a.Dot(b))
-	if sweep <= 0 {
-		sweep += 2 * math.Pi
-	}
-	turn, err := r3.RotationAround(arc.Center, arc.Axis, units.Radians(sweep/2))
-	if err != nil {
-		return r3.Vec{}, false
-	}
-	return turn.Apply(from), true
+	return area, 1e-9*terms + 0x1p-50*first.Len()*lengths, true
 }

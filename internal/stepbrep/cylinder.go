@@ -3,7 +3,9 @@ package stepbrep
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/stepread"
@@ -62,6 +64,9 @@ func (r *reader) cylinderFace(f, surface stepread.Entity, flipped bool) error {
 		outward = -1
 	}
 	if tip >= 0 {
+		if err := r.onStatedCone(surface, frame, rings[0]); err != nil {
+			return fmt.Errorf("%w: face #%d: %w", decaderr.ErrUnsupported, f.ID, err)
+		}
 		triangles, err := tipFan(frame, rings[0], tip)
 		if err != nil {
 			return fmt.Errorf("%w: face #%d: %s", decaderr.ErrUnsupported, f.ID, err)
@@ -119,6 +124,69 @@ func (r *reader) addWall(frame frame, triangles [][3]r3.Vec, outward float64, fl
 		r.tris = append(r.tris, [3]int{a, b, c})
 	}
 	return nil
+}
+
+// onStatedCone refuses points that do not lie on the CONICAL_SURFACE surface states about f: its radius at the
+// placement's origin and its semi-angle. A cone wall that ends in its tip is read from its points alone, so a file
+// whose surface differs would be read as another solid. A straight edge of such a wall joins the tip to a point of the
+// rim, so it is a generator where both ends lie on the cone.
+func (r *reader) onStatedCone(surface stepread.Entity, f frame, points []r3.Vec) error {
+	if len(surface.Params) < 4 {
+		return fmt.Errorf("#%d states no semi-angle", surface.ID)
+	}
+	radius, okRadius := surface.Params[2].(stepread.Number)
+	angle, okAngle := surface.Params[3].(stepread.Number)
+	unit, err := planeAngleUnit(r.m)
+	if err != nil {
+		return err
+	}
+	half := float64(angle) * unit
+	if !okRadius || !okAngle || !(half > 0 && half < math.Pi/2) {
+		return fmt.Errorf("#%d states no cone", surface.ID)
+	}
+	slope, lean := math.Tan(half), math.Cos(half)
+	for _, p := range points {
+		d := p.Sub(f.o)
+		h := d.Dot(f.z)
+		off := (d.Sub(f.z.Scale(h)).Len() - float64(radius)*r.scale - h*slope) * lean
+		if !(math.Abs(off) <= 1e-6+1e-9*(f.o.Len()+d.Len())) {
+			return fmt.Errorf("a boundary point lies %g mm off #%d", off, surface.ID)
+		}
+	}
+	return nil
+}
+
+// planeAngleUnit is the size in radians of the file's plane angle unit: its first conversion-based DEGREE, else its SI
+// RADIAN. A file that states neither, or another conversion, wraps decaderr.ErrUnsupported.
+func planeAngleUnit(m *stepread.Model) (float64, error) {
+	radian := false
+	for _, id := range sortedIDs(m) {
+		e := m.Entities[id]
+		if !slices.ContainsFunc(e.Parts, func(p stepread.Part) bool { return p.Name == "PLANE_ANGLE_UNIT" }) {
+			continue
+		}
+		for _, p := range e.Parts {
+			if len(p.Params) == 0 {
+				continue
+			}
+			switch p.Name {
+			case "CONVERSION_BASED_UNIT":
+				if name, ok := p.Params[0].(stepread.String); ok && strings.EqualFold(string(name), "DEGREE") {
+					return math.Pi / 180, nil
+				}
+				return 0, fmt.Errorf("%w: unknown plane angle unit", decaderr.ErrUnsupported)
+			case "SI_UNIT":
+				if len(p.Params) >= 2 {
+					name, ok := p.Params[1].(stepread.Enum)
+					radian = radian || ok && name == "RADIAN"
+				}
+			}
+		}
+	}
+	if !radian {
+		return 0, fmt.Errorf("%w: the file states no plane angle unit", decaderr.ErrUnsupported)
+	}
+	return 1, nil
 }
 
 // tipFan cuts a cone wall whose ring touches the axis at ring[tip] alone into

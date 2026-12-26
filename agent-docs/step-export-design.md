@@ -67,9 +67,10 @@ representation through the same rigid placement as a solid part.
     caps hold a chord allowance, and a `Cut` whose cavity touches the outer shell, whose vertices state 3.5e-6 mm.
   - By proof: every face is proven to keep within the stated uncertainty (`admitStatedSTEP`), with cavities and several
     lumps allowed. This way only adds bodies to the first.
-  - Neither way takes a plane face with a hole stated to run the way round its outer loop does
-    (`planeHolesRunRight`): the writer turns a whole face's loops together and takes its neighbours' walks from them, so
-    the file would name the wrong side of a curved neighbour. The check only rejects.
+  - The way by proof takes a plane face with holes only where each hole is shown to run the other way round from the
+    outer loop (`planeHolesRunRight`): the writer turns a whole face's loops together and takes its neighbours' walks
+    from them, so a hole stated the outer loop's way would name the wrong side of a curved neighbour. A loop's direction
+    is read from its whole area, each arc's circular segment included. The check only rejects.
 - **Stated uncertainty.** An exact face is true in the file when its proven departure is at most the uncertainty the file
   states. `statedUncertainty` (`export/step.go`) is 1e-7 mm. It is written as an `UNCERTAINTY_MEASURE_WITH_UNIT` in the file's
   length unit, through the `GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT` of the context the exact parts share. It is a claim, so
@@ -77,6 +78,8 @@ representation through the same rigid placement as a solid part.
   - `facedeparture.GapOf(face, written)` bounds that departure for the surface the file states. It adds how far the true
     patch lies from its tag, how far the worst edge's held curve and vertices lie off the written surface together with
     the bounds the edge and its vertices state, how far a cone written from one of its rims is shifted, and a chorded face's allowance.
+    An edge whose builder states no bound for its curve gives no proof: a held curve that lies on the written surface
+    says nothing about the true edge. Only a straight edge of stated length needs no bound.
     A printed number adds nothing: the shortest decimal text the writer prints gives the float back bit for bit.
   - A planar patch lies in the hull of its boundary, so its boundary, its `AxialDelta` and its `ExtentDelta` cover it.
   - `facedeparture.TagGapOf` bounds a curved patch against its tag. A revolve record equal to the tag

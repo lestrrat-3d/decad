@@ -20,11 +20,6 @@ import (
 // solid of one shell. The second is by proof: every face is proven to keep within statedUncertainty of what the file
 // states for it (admitStatedSTEP). Only a body that allKeepStated lets the file state that uncertainty.
 func admitAnalyticSTEP(ctx context.Context, body *decad.Body) (map[*decad.Face]cylinderWallOrientation, bool, error) {
-	// Neither way in takes a body with a hole that runs the way its outer loop does.
-	right, err := planeHolesRunRight(body)
-	if err != nil || !right {
-		return nil, false, err
-	}
 	shells := body.Shells()
 	if (body.Kind() == decad.BodySheet || len(shells) == 1 && !shells[0].IsVoid()) && tagsUndeparted(body) {
 		cylinders, ok, err := admitAnalyticFaces(ctx, body)
@@ -41,6 +36,10 @@ func admitAnalyticSTEP(ctx context.Context, body *decad.Body) (map[*decad.Face]c
 				return cylinders, true, nil
 			}
 		}
+	}
+	// The way by proof takes no body with a hole that runs the way its outer loop does.
+	if !planeHolesRunRight(body) {
+		return nil, false, nil
 	}
 	return admitStatedSTEP(ctx, body)
 }

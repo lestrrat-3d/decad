@@ -31,8 +31,9 @@ func GapOf(f *topo.Face, written surfacegeom.Surface) (float64, bool) {
 	if f.DenotationMayDiffer && f.ChordAllow == 0 || f.ChordAllow < 0 {
 		return 0, false
 	}
-	boundary, _, ok := boundaryGap(f, written)
-	if !ok {
+	boundary, proven, ok := boundaryGap(f, written)
+	// An edge whose builder states no bound for its curve has no proof here.
+	if !ok || !proven {
 		return 0, false
 	}
 	bulge := float64(f.ChordAllow)
@@ -54,7 +55,7 @@ func GapOf(f *topo.Face, written surfacegeom.Surface) (float64, bool) {
 }
 
 // boundaryGap bounds how far the true edges and vertices of f lie off s. proven is false where an edge's builder states no
-// bound for its curve: then the two written faces that meet in the edge, which the held curve lies on, fix it.
+// bound for its curve.
 func boundaryGap(f *topo.Face, s surfacegeom.Surface) (gap float64, proven, ok bool) {
 	proven = true
 	for _, loop := range f.Loops {
