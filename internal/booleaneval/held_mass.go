@@ -56,6 +56,24 @@ func pairArea(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, m
 	return area, unclear, ok && op != meshbool.OpIntersect, err
 }
 
+// closeParts bounds the area of the facets of bmA and bmB whose side of the other true body the held meshes do not
+// show (meshbool.CloseArea), for a second mesh that was shifted by at most move and so gets no area reading. Every
+// facet counts with its own bound, and one of bmB with move more, by which its mesh lies off its operand.
+func closeParts(ctx context.Context, bmA, bmB *meshbool.BoolMesh, by meshbool.Shifted) (float64, error) {
+	move := by.Shift
+	if err := proofbound.NewWorkBudget(ctx).SpendWork(uint64(len(bmB.FacetBound))); err != nil {
+		return 0, err
+	}
+	boundB := bmB.FacetBound
+	if move > 0 {
+		boundB = make([]float64, len(bmB.FacetBound))
+		for i, b := range bmB.FacetBound {
+			boundB[i] = proofbound.AbsSumUpper(b, move)
+		}
+	}
+	return meshbool.CloseAreaShifted(ctx, bmA, bmB, bmA.FacetBound, boundB, by)
+}
+
 // areaOperand is body's prepared mesh bm for heldmass.BooleanArea. box holds the
 // true body.
 func areaOperand(body *topo.Body, m *topo.Mesh, bm *meshbool.BoolMesh, box topo.Box) heldmass.AreaOperand {

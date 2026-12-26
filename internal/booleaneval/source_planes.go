@@ -57,6 +57,27 @@ func sourcePlanes(owner *topo.Body, m *topo.Mesh, walls map[*topo.Face]struct{})
 	}
 }
 
+// sheets names, for a facet of owner's mesh m on a flat face that states a
+// departure along its normal and none of its normal or its extent, the plane of
+// the face's tag and the face: the true piece lies in a plane parallel to that
+// one, the same for every facet of the face (topo.Face.AxialDelta). walls are
+// owner's displaced walls, which state no such plane.
+func sheets(owner *topo.Body, m *topo.Mesh, walls map[*topo.Face]struct{}) func(facet int) (meshbool.SourcePlane, *topo.Face, bool) {
+	return func(facet int) (meshbool.SourcePlane, *topo.Face, bool) {
+		if facet >= len(m.Source) || m.Source[facet] == nil {
+			return meshbool.SourcePlane{}, nil, false
+		}
+		f := m.Source[facet]
+		tag, flat := f.Surface.(surfacegeom.Plane)
+		if _, displaced := walls[f]; !flat || displaced || f.InsetPlane || f.TruePlane.Unproven() || chordedLoftWall(owner, f) || f.DenotationMayDiffer ||
+			f.ExtentDelta != 0 || f.NormalBound != 0 || !(f.AxialDelta > 0) {
+			return meshbool.SourcePlane{}, nil, false
+		}
+		plane, ok := meshbool.SourcePlaneOfFrame(tag.Frame, f.AxialDelta)
+		return plane, f, ok
+	}
+}
+
 // planarFaceTruth is the statement of the one true plane of f, or nil when
 // nothing proves one.
 func planarFaceTruth(owner *topo.Body, f *topo.Face) *topo.TruePlane {

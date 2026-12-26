@@ -76,16 +76,23 @@ func (bm *BoolMesh) wholeBound(i int) float64 {
 //
 // The planes of both sides are tried as T.
 func separatedSourcePlanes(budget *proofbound.WorkBudget, ma *BoolMesh, fis []int, mb *BoolMesh, fjs []int) (bool, error) {
-	apart, err := separatedByPlane(budget, ma, fis, mb, fjs)
+	return separatedSourcePlanesBy(budget, ma, fis, mb, fjs, 0)
+}
+
+// separatedSourcePlanesBy is separatedSourcePlanes for true points that may lie
+// extra farther off than the planes on record say, in any direction and on
+// either side together. The gap it asks for is wider by extra.
+func separatedSourcePlanesBy(budget *proofbound.WorkBudget, ma *BoolMesh, fis []int, mb *BoolMesh, fjs []int, extra float64) (bool, error) {
+	apart, err := separatedByPlane(budget, ma, fis, mb, fjs, extra)
 	if err != nil || apart {
 		return apart, err
 	}
-	return separatedByPlane(budget, mb, fjs, ma, fis)
+	return separatedByPlane(budget, mb, fjs, ma, fis, extra)
 }
 
-// separatedByPlane is separatedSourcePlanes with the plane of the first facet
+// separatedByPlane is separatedSourcePlanesBy with the plane of the first facet
 // of fjs as T.
-func separatedByPlane(budget *proofbound.WorkBudget, ma *BoolMesh, fis []int, mb *BoolMesh, fjs []int) (bool, error) {
+func separatedByPlane(budget *proofbound.WorkBudget, ma *BoolMesh, fis []int, mb *BoolMesh, fjs []int, extra float64) (bool, error) {
 	if len(fis) == 0 || len(fjs) == 0 {
 		return false, nil
 	}
@@ -111,6 +118,9 @@ func separatedByPlane(budget *proofbound.WorkBudget, ma *BoolMesh, fis []int, mb
 		}
 		off, ok := ma.offPlane(i, target)
 		need := proofbound.AbsSumUpper(reach, off)
+		if extra > 0 {
+			need = proofbound.AbsSumUpper(need, extra)
+		}
 		if !ok || proofbound.IsNonFinite(need) {
 			return false, nil
 		}

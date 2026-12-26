@@ -4,7 +4,9 @@ import (
 	"context"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -31,6 +33,38 @@ import (
 // facet's in the opposite one, so no line between a facet's own held and true
 // points leaves its half-space and the two never meet.
 func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64) (float64, error) {
+	return CloseAreaShifted(ctx, bmA, bmB, boundA, boundB, Shifted{})
+}
+
+// Shifted says how the second mesh of CloseAreaShifted lies off its operand: by
+// at most Shift, for the operation Op. MovedPlanes says that the planes its
+// SourcePlaneOf names are the exact images of the operand's planes under a move
+// that keeps every normal (boolshift.MovedPlanes); without it no pair is read
+// as two parallel sheets.
+//
+// Unmoved names the operand's own plane for a facet, before the move. With it a
+// pair of sheets of which Op keeps both or none is read too, where the planes
+// show that the move did not change which (staysOnItsSide).
+type Shifted struct {
+	Shift       float64
+	Op          OperationKind
+	MovedPlanes bool
+	Unmoved     func(facet int) (SourcePlane, bool)
+}
+
+// CloseAreaShifted is CloseArea for a second mesh that lies off its operand by
+// at most shift in any direction, with the true body of bmB being that operand.
+// boundB holds the shift already. The planes on record for bmB are the shifted
+// ones, so a planar facet of bmB moves off its plane by shift more, and a pair
+// counts as apart only when its planes prove a gap wider by shift.
+//
+// Two flat facets in parallel planes may pass through one another on the way.
+// Where by.Op keeps one of the two sheets on either side of that meeting
+// (keepsOneSheet), the kept area does not change with it, so such a pair counts
+// only the parts within reach of an edge of the other facet (edgeParts), where
+// a sheet may end.
+func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64, by Shifted) (float64, error) {
+	shift := by.Shift
 	index, err := bmB.pairCover(ctx)
 	if err != nil {
 		return 0, err
@@ -40,6 +74,7 @@ func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64
 		widest = max(widest, b)
 	}
 	scan := newFacetCoverScan(index)
+	sheetsA, sheetsB := newSheetReader(bmA, false), newSheetReader(bmB, true)
 	regions := make([]*closeRegion, len(bmB.Tris))
 	closeB := make([]float64, len(bmB.Tris))
 	total := 0.0
@@ -75,12 +110,20 @@ func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64
 				continue
 			}
 			reach := proofbound.AbsSumUpper(bound, boundB[j])
+			if reach == 0 && bmA.exact(i) && bmB.exact(j) {
+				// Each facet is its own true piece (BoolMesh.Exact), so neither
+				// moves and no point of one meets the other on its way.
+				continue
+			}
 			if !BoxesWithin(bmA.Boxes[i], bmB.Boxes[j], reach*(1+0x1p-20)) {
 				continue
 			}
 			if regions[j] == nil {
 				region := newCloseRegion(TriCorners(bmB, j))
 				region.move = newFacetMove(bmB, j, boundB[j])
+				if shift > 0 && region.move.flat {
+					region.move.off = proofbound.AbsSumUpper(region.move.off, shift)
+				}
 				regions[j] = &region
 			}
 			regionB := regions[j]
@@ -94,7 +137,16 @@ func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64
 			if partA == 0 && partB == 0 {
 				continue
 			}
-			apart, err := separatedSourcePlanes(budget, bmA, []int{i}, bmB, []int{j})
+			if shift > 0 && by.MovedPlanes {
+				if tilt, one := keepsOneSheet(sheetsA, i, sheetsB, j, by); one {
+					partA = min(partA, proofbound.AbsSumUpper(sheetsB.edgeParts(j, &ta, reach), proofbound.ProductUpper(tilt, partA)))
+					partB = min(partB, proofbound.AbsSumUpper(sheetsA.edgeParts(i, &regionB.tri, reach), proofbound.ProductUpper(tilt, partB)))
+					if partA == 0 && partB == 0 {
+						continue
+					}
+				}
+			}
+			apart, err := separatedSourcePlanesBy(budget, bmA, []int{i}, bmB, []int{j}, shift)
 			if err != nil {
 				return 0, err
 			}
@@ -112,6 +164,230 @@ func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64
 		}
 	}
 	return total, nil
+}
+
+// keepsOneSheet reports whether facet i of ma and facet j of mb, the shifted
+// mesh, are flat sheets (flatSheet) whose kept area a meeting of the two does
+// not change by more than the factor tilt, the sine of the angle between their
+// planes. tilt is zero for parallel planes and at most sheetTilt.
+//
+// Take the outward normal of facet i as up. With both facets facing up, the one
+// in front is outside the other body and the one behind inside it: a union keeps
+// the front one and a common part the back one. With facet j facing down, either
+// both are outside the other body or both inside; a cut keeps facet i in the
+// first case and facet j in the second. Those kinds keep exactly one sheet over
+// each point of the ground both cover, whichever is in front there, and the two
+// kept parts meet along the line where the planes cross, with no wall between.
+// One sheet over a piece of ground has the area of the other times the cosine
+// of the angle or its inverse, which differs from 1 by less than the sine for
+// the angles sheetTilt admits.
+//
+// The other kinds keep both sheets on one side and none on the other
+// (keepsBoth), so they count in full unless the planes are parallel and
+// staysOnItsSide shows that the move changed nothing.
+func keepsOneSheet(ma *sheetReader, i int, mb *sheetReader, j int, by Shifted) (tilt float64, ok bool) {
+	a, ok := ma.sheet(i)
+	if !ok {
+		return 0, false
+	}
+	b, ok := mb.sheet(j)
+	if !ok {
+		return 0, false
+	}
+	way := facing(a.plane.n, b.plane.n)
+	if way == 0 {
+		if tilt = a.plane.sine(b.plane); !(tilt <= sheetTilt) {
+			return 0, false
+		}
+		way = proof.DyCmp(proof.DvDot(a.plane.n, b.plane.n), proof.DyZero())
+		return tilt, way == 1 && by.Op != OpCut || way == -1 && by.Op == OpCut
+	}
+	if way == 1 && by.Op != OpCut || way == -1 && by.Op == OpCut {
+		return 0, true
+	}
+	return 0, a.exact && b.exact && staysOnItsSide(ma.bm, i, a.plane.n, mb.bm, j, way, by)
+}
+
+// sheetTilt is the largest sine of the angle between two sheets that
+// keepsOneSheet reads as one. Below it 1/cos - 1 is less than the sine.
+const sheetTilt = 0x1p-20
+
+// keepsBoth reports whether op keeps both of two parallel sheets, and not
+// neither, when facet j's sheet lies on side above facet i's, counted along the
+// outward normal of facet i: 1 above, -1 below. way is their facing.
+//
+// A cut of two sheets that face one way leaves a skin between them when the
+// tool's sheet lies below, inside the body. A union of two that face opposite
+// ways keeps both while a gap parts them, above. A common part of two such
+// keeps both where the bodies overlap, below.
+func keepsBoth(op OperationKind, way, side int) bool {
+	switch {
+	case op == OpCut && way == 1, op == OpIntersect && way == -1:
+		return side < 0
+	case op == OpUnion && way == -1:
+		return side > 0
+	}
+	return false
+}
+
+// staysOnItsSide reports whether the held sheet of facet j and the sheet of its
+// operand before the move give the same count of kept sheets against facet i,
+// with none between: both lie strictly on one side of facet i's plane, or the
+// operand's sheet lies exactly in that plane and the held one on the side that
+// keeps neither. Two sheets in one plane bound nothing between them, so the
+// result has neither there, as on that side. On the straight way between the two
+// places the sheet does not pass facet i's plane before its end.
+func staysOnItsSide(ma *BoolMesh, i int, na proof.DyV3, mb *BoolMesh, j, way int, by Shifted) bool {
+	if by.Unmoved == nil {
+		return false
+	}
+	own, ok := by.Unmoved(j)
+	if !ok || own.delta != 0 || facing(na, own.plane.n) == 0 {
+		return false
+	}
+	at := proof.DyVec(TriCorners(ma, i)[0])
+	held := proof.DvDot(na, proof.DvSub(proof.DyVec(TriCorners(mb, j)[0]), at)).Sign()
+	true0 := proof.DvDot(na, proof.DvSub(own.plane.o, at)).Sign()
+	if held == 0 {
+		return false
+	}
+	return true0 == held || true0 == 0 && !keepsBoth(by.Op, way, held)
+}
+
+// sheet is the plane of a flat sheet: the true piece of its facet lies in
+// plane, or in a plane parallel to it when face is set. exact says that the
+// true piece lies in plane itself and so do the facet's held corners.
+type sheet struct {
+	plane slabPlane
+	face  *topo.Face
+	exact bool
+}
+
+// flatSheet names the plane the true piece of facet f lies in: the plane
+// truePlane names with no distance, or a plane parallel to the one SheetOf
+// names. For a moved mesh the first must be the one SourcePlaneOf names, the
+// exact image of the operand's plane, and not a plane read from held corners.
+func (bm *BoolMesh) flatSheet(f int, moved bool) (sheet, bool) {
+	plane, named := slabPlane{}, false
+	if moved {
+		if bm.SourcePlaneOf != nil {
+			if source, ok := bm.SourcePlaneOf(f); ok && source.delta == 0 {
+				plane, named = source.plane, true
+			}
+		}
+	} else if at, delta, ok := bm.truePlane(f); ok && delta == 0 {
+		plane, named = at, true
+	}
+	if !named {
+		if bm.SheetOf == nil {
+			return sheet{}, false
+		}
+		source, face, ok := bm.SheetOf(f)
+		return sheet{plane: source.plane, face: face}, ok && face != nil
+	}
+	out := sheet{plane: plane, exact: true}
+	for _, v := range TriCorners(bm, f) {
+		out.exact = out.exact && plane.along(v).IsZero()
+	}
+	return out, true
+}
+
+// facing is 1 when the exact normals a and b are parallel and point one way, -1
+// when they are parallel and point opposite ways, and 0 otherwise.
+func facing(a, b proof.DyV3) int {
+	for _, c := range proof.DvCross(a, b) {
+		if !c.IsZero() {
+			return 0
+		}
+	}
+	return proof.DyCmp(proof.DvDot(a, b), proof.DyZero())
+}
+
+// sheetReader reads the sheets of one mesh for a CloseAreaShifted call, each facet's once, and for each of its edges
+// once whether the sheet ends there. It holds nothing until the first facet is read, so a call that charges no pair
+// of sheets pays nothing for it.
+type sheetReader struct {
+	bm    *BoolMesh
+	moved bool
+	at    []sheet
+	// read is 1 for a facet that is no sheet and 2 for one that is; ends is 1 for an edge where the sheet goes on and
+	// 2 for one where it ends. Zero is not read yet.
+	read []uint8
+	ends [][3]uint8
+}
+
+func newSheetReader(bm *BoolMesh, moved bool) *sheetReader {
+	return &sheetReader{bm: bm, moved: moved}
+}
+
+// sheet is flatSheet of facet f.
+func (r *sheetReader) sheet(f int) (sheet, bool) {
+	if r.read == nil {
+		n := len(r.bm.Tris)
+		r.at, r.read, r.ends = make([]sheet, n), make([]uint8, n), make([][3]uint8, n)
+	}
+	if r.read[f] == 0 {
+		r.read[f] = 1
+		if at, ok := r.bm.flatSheet(f, r.moved); ok {
+			r.at[f], r.read[f] = at, 2
+		}
+	}
+	return r.at[f], r.read[f] == 2
+}
+
+// edgeParts bounds the area of the part of t within reach of an edge of facet f
+// where its flat sheet ends. The sheet goes on across an edge whose other
+// facet is a flat sheet in the same plane that faces the same way.
+func (r *sheetReader) edgeParts(f int, t *[3]r3.Vec, reach float64) float64 {
+	of := TriCorners(r.bm, f)
+	total := 0.0
+	if _, flat := r.sheet(f); !flat {
+		for k := range of {
+			edge := newCloseRegion([3]r3.Vec{of[k], of[(k+1)%3], of[(k+1)%3]})
+			total = proofbound.AbsSumUpper(total, edge.partArea(t, reach, reach))
+		}
+		return total
+	}
+	for k := range of {
+		if r.ends[f][k] == 0 {
+			r.ends[f][k] = 2
+			if own, flat := r.sheet(f); flat && r.sheetGoesOn(f, k, own) {
+				r.ends[f][k] = 1
+			}
+		}
+		if r.ends[f][k] == 1 {
+			continue
+		}
+		edge := newCloseRegion([3]r3.Vec{of[k], of[(k+1)%3], of[(k+1)%3]})
+		total = proofbound.AbsSumUpper(total, edge.partArea(t, reach, reach))
+	}
+	return total
+}
+
+// sheetGoesOn reports whether the facet across edge k of facet f, whose sheet
+// is own, is a flat sheet in the same plane that faces the same way: a facet of
+// the same face, or one whose named plane is own's.
+func (r *sheetReader) sheetGoesOn(f, k int, own sheet) bool {
+	if r.bm.Owner == nil {
+		return false
+	}
+	g, ok := r.bm.TwinFacet(f, k)
+	if !ok {
+		return false
+	}
+	other, ok := r.sheet(g)
+	if !ok || facing(own.plane.n, other.plane.n) != 1 {
+		return false
+	}
+	if own.face != nil || other.face != nil {
+		return own.face == other.face
+	}
+	return proof.DvDot(own.plane.n, proof.DvSub(other.plane.o, own.plane.o)).IsZero()
+}
+
+// exact reports whether facet f is its own true piece (Exact).
+func (m *BoolMesh) exact(f int) bool {
+	return f < len(m.Exact) && m.Exact[f]
 }
 
 // facetMove bounds how far a point of a facet moves on its way to its true

@@ -425,7 +425,25 @@ func shiftOperandMeshCore(ctx context.Context, m *topo.Mesh, pc Pieces, shifts m
 	next.VertexBound = beta
 	next.FaceBound = faceBound
 	next.ReplayFaceBounds = fixedBound
-	next.AreaSlack = proofbound.AbsSumUpper(m.AreaSlack, areaRound)
+	// A growth by the factor k scales every area by (1+k)². The moved mesh also stands for the operand before the
+	// move, so each grown piece owes that change on its whole held area, and on the slack the true area may add.
+	grown, widest := 0.0, 0.0
+	for f, t := range m.Triangles {
+		if f%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, nil, 0, err
+			}
+		}
+		k, ok := getScale(pc.ofFacet[f])
+		if !ok || k == 0 {
+			continue
+		}
+		change := proofbound.ProductUpper(math.Abs(k), proofbound.AbsSumUpper(2, math.Abs(k)))
+		area := proofbound.PerturbedTriangleAreaUpper(m.Vertices[t[0]], m.Vertices[t[1]], m.Vertices[t[2]], 0)
+		grown = proofbound.AbsSumUpper(grown, proofbound.ProductUpper(change, area))
+		widest = max(widest, change)
+	}
+	next.AreaSlack = proofbound.AbsSumUpper(m.AreaSlack, areaRound, grown, proofbound.ProductUpper(widest, m.AreaSlack))
 	next.VolSymDiff = proofbound.AbsSumUpper(m.VolSymDiff, volume)
 	if proofbound.IsNonFinite(next.AreaSlack) || proofbound.IsNonFinite(next.VolSymDiff) {
 		return nil, nil, 0, ErrShiftDeclined
