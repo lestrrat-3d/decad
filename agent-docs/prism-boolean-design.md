@@ -262,6 +262,15 @@ and every refusal of those routes or of the build (`prismcells.TrialDeclined`)
 keep the mesh path; a cancellation and any other error are returned. `Intersect`
 does not restate.
 
+**A moved tool cut from a cylinder.** In a `Cut` of a prism of one whole circle, a tool placed otherwise than it,
+that shares its axes or that the arms above miss, is stated in the target's frame and placement by the same map
+(`prismboolean.PlacedTool`, dispatch's `placedToolRoutes`), and the pair runs the co-directional, record and class B
+routes of one placement again. So a socket or a drill that `Transform` moves down a cylinder is read as one drawn there.
+Another target and a `Union` keep the mesh path, which the later modify steps of
+its result may need. The step is the last one before the mesh path,
+after the exact routes of `Analytic` and `BodyScaled`; it keeps that path for every miss and refusal, and sets Partial as
+`insideRoundWalls` does.
+
 An arc drawn on a plane that faces the other way has no image where its two ends
 are not exactly as far from its centre: the image swaps the ends, and an arc's
 radius is its start's distance from the centre, so the swap would state another
