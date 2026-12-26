@@ -50,8 +50,7 @@ func CellSlack(frame revolvemesh.CellFrame, lo, hi revolvemesh.RevMeridian, coor
 		}
 	}
 
-	dz, drho := hi.Z-lo.Z, hi.Rho-lo.Rho
-	meridian := revolvemesh.RevIvNorm(revolvemesh.RevIv{Lo: dz, Hi: dz}, revolvemesh.RevIv{Lo: drho, Hi: drho})
+	meridian := revolvemesh.RevIvNorm(revolvemesh.RevIvDiff(hi.Z, lo.Z), revolvemesh.RevIvDiff(hi.Rho, lo.Rho))
 	if !meridian.Finite() {
 		return 0, errRevolveCellSlack
 	}
