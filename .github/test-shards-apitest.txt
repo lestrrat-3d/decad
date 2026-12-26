@@ -619,7 +619,6 @@
 4	22.00	TestRetainedArcDiskUnion
 4	20.00	TestChargedChainChamferMixed
 5	52.00	TestBlendOfARimAsSeen
-5	1.00	TestSweepPathWithRoundedPoints
 5	38.00	TestUnionArcToothSectorJoinRefusals
 7	51.20	TestFacetedRetainedBlendSharedEndPlanes
 3	68.70	TestFacetedRetainedBlendSphereGalleryCornerBuild
@@ -1001,7 +1000,9 @@
 4	0.01	TestSweepPairRefusesSeparatedOffOriginRotatingSphere
 4	0.10	TestSweepPairRotatingPoseSegmentBracketsAxisFaceImpact
 4	0.03	TestSweepPairSupportSetArrivalEndsTrack
+4	1.00	TestSweepPathWithRoundedPoints
 4	0.10	TestSweepRoundedPathChargesItsGaps
+4	0.30	TestSweepRoundedPathCrossings
 4	0.50	TestSweepRoundedPathDrawnOffTheOrigin
 4	0.01	TestSweptBoxStrictlyDisjoint
 4	0.01	TestTaperTwoSidedToFaces

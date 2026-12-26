@@ -20,6 +20,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
@@ -288,6 +289,14 @@ func chordAllow(budget *proofbound.WorkBudget, b *topo.Body) (float64, bool, err
 	return widest, unproven, nil
 }
 
+// heldApart reports a body whose faces may lie off the true ones by more than rounding a placement explains: one with an
+// inset cavity, or a sweep along a path that is tangent only to rounding (sweeprecord.OffPath). A crossing of its held
+// faces proves no overlap, so the pair is left to the mesh reading, which charges the distance.
+func heldApart(b *topo.Body) bool {
+	sp, ok := b.Payload.(sweeprecord.Payload)
+	return prismrecord.HasInset(b.Payload) || ok && sp.Off != (sweeprecord.OffPath{})
+}
+
 // newPairKernel builds one pair's working state over two carrier models. Its
 // scale is the largest coordinate magnitude of either body's bounds, at least
 // 1, and the tolerance and slack are 1e-9 of it.
@@ -386,8 +395,8 @@ func Pair(ctx context.Context, a, b *topo.Body, nestingExcluded bool, cache *Cac
 	}
 	if sink.Overlap {
 		// The length of a crossing gives no lower bound on how far
-		// a parallel inset wall can move before losing that crossing.
-		if prismrecord.HasInset(a.Payload) || prismrecord.HasInset(b.Payload) {
+		// a parallel inset wall or a run of a rounded path can move before losing that crossing.
+		if heldApart(a) || heldApart(b) {
 			return Result{Verdict: boundaryaudit.PairUndecided, Diam: diam}, nil
 		}
 		return Result{Verdict: boundaryaudit.PairOverlapping, Diam: diam}, nil
@@ -664,7 +673,7 @@ func SheetSolid(ctx context.Context, sheet, solid *topo.Body, boxDisjoint bool, 
 	}
 	if sink.Overlap {
 		// Held faces that cross prove nothing about the true faces they chord.
-		if chord != 0 || prismrecord.HasInset(solid.Payload) || prismrecord.HasInset(sheet.Payload) {
+		if chord != 0 || heldApart(solid) || heldApart(sheet) {
 			return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
 		}
 		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidCrossing, Diam: diam}, nil
