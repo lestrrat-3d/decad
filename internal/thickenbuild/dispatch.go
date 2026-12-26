@@ -51,6 +51,9 @@ func Thicken(ctx context.Context, env topo.Env, b *topo.Body, side Side, tmm, tD
 // solid; the finishing step restores the path's wall and cap roles. A
 // hole-free multi-span sheet instead re-sweeps one generated annulus.
 func thickenSweep(ctx context.Context, env topo.Env, sp sweeprecord.Payload, side Side, tmm, tDelta float64) (*topo.Body, error) {
+	if sp.Off != (sweeprecord.OffPath{}) {
+		return nil, fmt.Errorf(`%w: Thicken has no bound for a sweep whose path is rounded`, decaderr.ErrUnsupported)
+	}
 	if sp.SurfaceResult && len(sp.Spans) != 0 {
 		return thickenCompositeSweep(ctx, env, sp, side, tmm, tDelta)
 	}

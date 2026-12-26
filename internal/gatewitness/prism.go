@@ -87,7 +87,7 @@ func Prism(payload topo.Payload) (prismrecord.Payload, float64, bool) {
 		return witness, displacement, true
 	case sweeprecord.Payload:
 		witness := pl.Prism
-		displacement := proofbound.AbsSumUpper(witness.SectionDelta, witness.AxialDelta())
+		displacement := proofbound.AbsSumUpper(witness.SectionDelta, witness.AxialDelta(), pl.PlacedOff().Distance)
 		witness.SectionDelta = 0
 		return witness, displacement, true
 	case revolveinset.Payload:

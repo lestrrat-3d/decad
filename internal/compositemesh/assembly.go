@@ -40,6 +40,8 @@ type Assembly struct {
 	coordinateBound float64
 	xform           r3.Transform // the placement of every span
 	keep            *keeper
+	// JointGap is how far the pieces of a rounded path may lie apart at a joint, beyond their own bounds.
+	JointGap float64
 }
 
 // NewAssembly prepares the existing station table after the root mesh and
@@ -122,7 +124,7 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 				}
 				move := proofarith.DySqrtUp(delta2)
 				if proofbound.IsNonFinite(move) ||
-					move > proofbound.AbsSumUpper(a.joinBound[boundary.section][station], vertexBounds[boundary.index]) {
+					move > proofbound.AbsSumUpper(a.joinBound[boundary.section][station], vertexBounds[boundary.index], a.JointGap) {
 					return fmt.Errorf(`%w: adjacent sweep spans disagree on profile station %d at section %d`,
 						decaderr.ErrUnsupported, station, boundary.section)
 				}

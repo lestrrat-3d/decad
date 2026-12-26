@@ -75,6 +75,7 @@ func replayWork(
 		return nil, err
 	}
 	parts := make([]compositesweep.SpanPart, len(payload.Spans))
+	slack := payload.PlacedOff().Distance
 	for i := range payload.Spans {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -89,6 +90,14 @@ func replayWork(
 			return nil, fmt.Errorf(`sweep path span %d: %w`, i, err)
 		}
 		parts[i].Axial = span.Axial
+		if slack > 0 { // the separation audit must keep runs apart on the caller's path too
+			parts[i].Slack = slack
+			if i == 0 {
+				payload.Off.Joints = 0
+			} else {
+				payload.Off.Joints = proofbound.AbsSumUpper(payload.Off.Joints, 2*parts[i].StartCap.Area, 2*parts[i].StartCap.AreaBound)
+			}
+		}
 	}
 	var body *topo.Body
 	var err error
@@ -243,6 +252,12 @@ func ArcSpan(
 	if err != nil {
 		return SpanPayload{}, err
 	}
+	return arcSpanAbout(ctx, profile, frame, geometry, work)
+}
+
+// arcSpanAbout is the span of a resolved arc.
+func arcSpanAbout(ctx context.Context, profile momentinput.Profile, frame r3.Frame, geometry sweeparc.Geometry,
+	work *freeform.FreeformWork) (SpanPayload, error) {
 	ax, side, err := revolveplan.ResolveAxisSide(ctx, profile, geometry.Line, work)
 	if err != nil {
 		return SpanPayload{}, err

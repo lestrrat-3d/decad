@@ -261,18 +261,15 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return hp.Tessellate(ctx, chord, verify > None)
 	}
 	if sp, ok := b.Payload.(sweeprecord.Payload); ok {
-		// One-span sweeps reuse the prism or revolve mesh of their exact
-		// analytic reduction. A sheet carries no occupied-volume proof.
-		if len(sp.Spans) != 0 {
-			return compositeSweepMesh(ctx, b, sp, chord, verify, opts.Alloc, false)
+		off := sp.PlacedOff()
+		mesh, err := sweepMesh(ctx, b, sp, off.Chord(chord), verify, opts)
+		if err == nil {
+			err = off.ChargeMesh(mesh, proofbound.AbsSumUpper(b.Area.Value.Base(), b.Area.Bound.Base()))
 		}
-		if sp.Arc {
-			return revolvetess.TessellateRevolveWithRoles(
-				ctx, b, sp.Revolve, chord, revolvetess.Level(verify), revolvetess.ArcRole(sp.ReverseArcCaps))
+		if err != nil {
+			return nil, err
 		}
-		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
-			return prismMesh(ctx, b, sp.Prism, sweepWallRole, chord, verify, nil, 0)
-		})
+		return mesh, nil
 	}
 	pp, ok := b.Payload.(prismrecord.Payload)
 	if !ok {
@@ -390,6 +387,22 @@ func joinedPipeMesh(ctx context.Context, b *topo.Body, p pipejoin.Payload, chord
 	return revolveboretess.Join(ctx, b, p, prism, pipe, discs, meshes[0], meshes[1])
 }
 
+// sweepMesh meshes the body that a sweep's record builds, before the charge of a rounded path.
+func sweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payload, chord float64, verify Verify, opts Options) (*topo.Mesh, error) {
+	// One-span sweeps reuse the prism or revolve mesh of their exact
+	// analytic reduction. A sheet carries no occupied-volume proof.
+	if len(sp.Spans) != 0 {
+		return compositeSweepMesh(ctx, b, sp, chord, verify, opts.Alloc, false)
+	}
+	if sp.Arc {
+		return revolvetess.TessellateRevolveWithRoles(
+			ctx, b, sp.Revolve, chord, revolvetess.Level(verify), revolvetess.ArcRole(sp.ReverseArcCaps))
+	}
+	return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+		return prismMesh(ctx, b, sp.Prism, sweepWallRole, chord, verify, nil, 0)
+	})
+}
+
 // compositeSweepMesh assembles one indexed profile grid across the
 // reduced spans. The station adapter admits recorded lines and circular walks
 // and fitted splines whose span meshes expose the same profile parameter at
@@ -423,6 +436,7 @@ func compositeSweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payloa
 	assembly := compositemesh.NewAssembly(mesh, byRole, len(sp.Spans), profileSamples,
 		sp.ClosedComposite, sp.SurfaceResult, sp.Prism.Xform, freeformTarget, budget,
 		revolvetess.ResolveRevolveWithLimit, verify >= Boundary, verify >= All)
+	assembly.JointGap = 2 * sp.PlacedOff().Distance
 	for i := range sp.Spans {
 		if err := ctx.Err(); err != nil {
 			return nil, err

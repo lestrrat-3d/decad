@@ -270,6 +270,11 @@ func patternSegments(path *Path) ([]pathsample.Segment, error) {
 	if path.n.HasHelix() {
 		return nil, fmt.Errorf("%w: PathPattern does not sample helical paths", ErrUnsupported)
 	}
+	for _, record := range path.n.Records {
+		if record.Arc != nil && record.Arc.Rounded {
+			return nil, fmt.Errorf(`%w: PathPattern needs an arc with exactly equal radii square to its axis`, ErrDegenerate)
+		}
+	}
 	segments := path.Segments()
 	samples := make([]pathsample.Segment, len(segments))
 	for i, seg := range segments {

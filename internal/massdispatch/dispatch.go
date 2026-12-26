@@ -72,7 +72,7 @@ func Properties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, d
 	if faceted, ok := b.Payload.(facetedrecord.Payload); ok {
 		return containedCutMassProperties(ctx, mesher, b, faceted, density)
 	}
-	if sweep, ok := b.Payload.(sweeprecord.Payload); ok {
+	if sweep, ok := b.Payload.(sweeprecord.Payload); ok && sweep.Off == (sweeprecord.OffPath{}) {
 		result, err := massmoment.SweepProperties(ctx, sweep.MassRecord(), b.Centroid, density)
 		return analyticOrMeshMassProperties(ctx, mesher, b, density, result, err)
 	}

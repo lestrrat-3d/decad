@@ -3,11 +3,13 @@ package compositesweep
 import (
 	"context"
 	"fmt"
+	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveangle"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -60,10 +62,11 @@ func auditBodiesWithClosure(ctx context.Context, spans []SpanPart, closed bool) 
 			StartPlanar:      startPlanar,
 			EndPlanar:        endPlanar,
 			EndpointSupports: span.Axial || endpointSupports(span.Body),
-			CoplanarSections: bodyHalfTurn(span.Body),
+			CoplanarSections: bodyHalfTurn(span.Body) || span.Slack > 0 && nearHalfTurn(span.Body),
 			Sections:         bodySections{body: span.Body},
+			Slack:            span.Slack,
 			Box: AuditBox{
-				Min: bounds.Min, Max: bounds.Max, Bound: bounds.Bound.Base(),
+				Min: bounds.Min, Max: bounds.Max, Bound: proofbound.AbsSumUpper(bounds.Bound.Base(), span.Slack),
 			},
 			Extent: bodyExtent{body: span.Body},
 		}
@@ -106,8 +109,17 @@ func endpointSupports(body *topo.Body) bool {
 		if payload.Full {
 			return false
 		}
-		width, ok := exactTurnWidth(payload)
-		return ok && width.Sign() > 0 && width.Cmp(big.NewRat(1, 2)) <= 0
+		if width, ok := exactTurnWidth(payload); ok {
+			return width.Sign() > 0 && width.Cmp(big.NewRat(1, 2)) <= 0
+		}
+		from, okFrom := payload.Den.Phi0.Enclosure()
+		to, okTo := payload.Den.Phi1.Enclosure()
+		if !okFrom || !okTo {
+			return false
+		}
+		width := proofbound.IntervalSub(to, from)
+		half := new(big.Rat).Mul(big.NewRat(1, 2), width.Hi)
+		return width.Lo.Sign() > 0 && half.Cmp(proofbound.HalfPiInterval().Lo) <= 0
 	default:
 		return false
 	}
@@ -118,6 +130,13 @@ func endpointSupports(body *topo.Body) bool {
 func bodyHalfTurn(body *topo.Body) bool {
 	payload, ok := body.Payload.(revolveplan.Payload)
 	return ok && RevolveHalfTurn(payload)
+}
+
+// nearHalfTurn reports whether a displaced span turns so nearly by half that its far section may reach the plane it
+// shares with a neighbour. The span's rounding is far below this width.
+func nearHalfTurn(body *topo.Body) bool {
+	payload, ok := body.Payload.(revolveplan.Payload)
+	return ok && !payload.Full && math.Abs(payload.Phi1-payload.Phi0-math.Pi) <= math.Ldexp(1, -16)
 }
 
 // RevolveHalfTurn reports whether a partial revolve denotes exactly half a

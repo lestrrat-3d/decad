@@ -69,7 +69,7 @@ func Join(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool,
 	}
 	prism, plate := a.Payload.(prismrecord.Payload)
 	pipe, bent := b.Payload.(sweeprecord.Payload)
-	if !plate || !bent || !a.Solid || !b.Solid || !revolveseat.ExactPrism(prism) || prism.Xform != pipe.Transform() {
+	if !plate || !bent || pipe.Off != (sweeprecord.OffPath{}) || !a.Solid || !b.Solid || !revolveseat.ExactPrism(prism) || prism.Xform != pipe.Transform() {
 		return nil, false, nil
 	}
 	p := Payload{Prism: prism, Pipe: pipe}

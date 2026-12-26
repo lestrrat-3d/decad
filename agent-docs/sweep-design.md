@@ -178,8 +178,9 @@ binary64.
 
 `ArcAround` records an explicit center, oriented axis and endpoint. Its exact
 carrier uses the dyadic inputs directly. Its positive turn is below one full
-revolution; reversing the axis selects the other directed arc. Exact radius
-and perpendicularity checks reject incompatible inputs without adjustment.
+revolution; reversing the axis selects the other directed arc. Radii that
+differ, or lean from the axis's normal plane, by more than §3.6's rounding
+allowance are rejected.
 Sweep applies the same tangent, span, transport and contact gates to either arc.
 
 A second `Twist` call replaces the first. Its angle is a signed displacement,
@@ -201,10 +202,10 @@ geometry. Section 18 extends P4–P7 to derived endpoints and tangent rays.
 | **P1** | `NewPath` requires a finite start and at least one owned, non-nil concrete segment. It copies the segment values before validation. |
 | **P2** | `LineTo` denotes the exact closed line segment from the current point to `End`. Equal endpoints are degenerate. |
 | **P3** | `ArcThrough` denotes the oriented circle arc from the current point through `Through` to `End`. The points fix the carrier, sense, and minor/major choice. Repeated or collinear points are degenerate. |
-| **P3a** | `ArcAround` denotes the positive rotation about `Axis` from the current point to `End` around `Center`, strictly less than a full turn. Exact endpoint radii must be equal and nonzero, and perpendicular to the nonzero axis. Equal endpoints are degenerate. |
+| **P3a** | `ArcAround` denotes the positive rotation about `Axis` from the current point to `End` around `Center`, strictly less than a full turn. Exact endpoint radii must be nonzero, equal, and perpendicular to the nonzero axis, or miss that by no more than §3.6's rounding allowance. Equal endpoints are degenerate. |
 | **P4** | A segment's end is the next segment's start by construction. Section 18 records a derived endpoint where the carrier defines it. No proximity weld, endpoint search, or snapping runs. |
-| **P5** | An internal join is admitted by Sweep only when the two one-sided tangent rays are exactly codirectional in the structural path geometry. An ordinary position-continuous corner remains a valid `Path`, but Sweep stages it at S6. |
-| **P6** | For a line and arc sweep, the initial path point lies exactly in the recorded profile plane and the first tangent is exactly codirectional with the plane's positive normal. Section 18 owns helical profile attachment. |
+| **P5** | An internal join is admitted by Sweep only when the two one-sided tangent rays are exactly codirectional in the structural path geometry, or §3.6 admits the path. An ordinary position-continuous corner remains a valid `Path`, but Sweep stages it at S6. |
+| **P6** | For a line and arc sweep, the initial path point lies exactly in the recorded profile plane and the first tangent is exactly codirectional with the plane's positive normal, or §3.6 admits the path. Section 18 owns helical profile attachment. |
 | **P7** | Lines translate the profile frame and arcs rotate it about their axes. Composition is rotation-minimizing transport. Section 18 uses section symmetry for centered circular profiles. |
 | **P8** | Zero twist adds no motion. Nonzero twist composes a rotation about the transported tangent by `total * length(prefix) / length(path)`. It never changes the path or section scale. |
 | **P9** | A path ending at its start is closed. Sweep admits §§3.3–3.4 when exact path geometry proves the transported end frame equals the start frame. Every other closed path is staged, even when its internal joins are tangent. No distributed correction is inferred. |
@@ -223,7 +224,7 @@ segment's derived geometry over exact dyadic or rational arithmetic:
 - a derived float coordinate carries the outward-rounded gap from the exact
   value it denotes;
 - a join tangent is compared by exact signs and products, never by an angular
-  tolerance.
+  tolerance; §3.6 admits a path that misses only by rounding.
 
 `Path.Start()` and `Path.End()` expose recorded input coordinates for line
 and arc paths. The helical path contract in §18 also permits derived
@@ -336,6 +337,104 @@ eight-span rounded rectangle, a loop with consecutive collinear lines, and a
 racetrack all take the same construction. Paths with non-cardinal arc turns,
 arcs about different axes, spatial loops or uncertain frame closure remain
 staged at S7.
+
+### 3.6 Paths whose numbers are rounded
+
+A caller's points are floats, so a bend's end seldom lies exactly on its circle and tangents seldom align exactly. A bend
+of 45 degrees has no exact float section frame at all. `Sweep` first builds the path by the exact rules above. When that
+refuses an open path with a closed profile, zero twist, no scale and no mitred join, `sweeprecord.BuildRounded` tries it.
+
+**The denoted body** moves the drawn section by the given motions in order: a line shifts by its end less its start; an arc
+turns about its given centre `c'` and unit axis `a'` by the angle `h'` between its given radii. `sweeptransport` carries
+these section frames as proven intervals beside held frames `F_i`. Two denoted pieces share one exact section at a joint.
+
+**The built body** has every piece in its own held frame `F_i`. A line runs along the frame's normal for the given line's
+length. An arc has the given centre and axis projected into the section plane, `c` and `a`, and the given angle; an angle
+within rounding of one, two or three quarter turns becomes that exact angle `h`.
+
+**The distance** D is the largest over the pieces, not a sum, since the frames hold every earlier motion. A piece has the
+frame's own distance over the section's reach `r`, plus:
+
+```text
+line: |(end - start) - L N_i|
+arc:  min(2, h') |c' - c| + (r + |c - O_i|) |h' a' - h a| + (the given end's distance from where the given turn ends)
+```
+
+This holds at every point of the piece, since `|exp(p) - exp(q)| <= |p - q|`, and it includes the tilt of an axis.
+
+**Refusal.** Two tests decide, and neither changes D or a charge. The first asks whether rounding explains a piece. Its line
+or arc term above has two sources: the given numbers miss the exact rules, and the built frame and axis are rounded. The
+original refusal stands unless every piece's term is at most `n 2^-48 M + H`, with `n` the piece count, `M` the largest
+coordinate taken up to a power of two, and `H` an allowance for the second source:
+
+```text
+line: L (e_N + | |N|^2 - 1 |)
+arc:  2 (e_O + e_c) + (r + |c - O_i|) (9 e + 24 q)
+```
+
+`e_O` and `e_N` bound the frame origin and normal, `e` the sum over the three directions, `e_c` the rounding of the projected
+centre. `q` is the directions' distance from unit length and square plus the rounding of the projected axis. To first order,
+an arc with its centre and axis in the exact section plane has these parts, per unit of `r + |c - O_i|`:
+
+- The projected centre is off by `e + q`, and the term takes it at most twice: `2 e + 2 q`.
+- The projected unit axis is off by `e + 2 q`, times the turn below `2 pi`: at most `6.3 e + 12.6 q`.
+- The term carries `8 q` for the rounded directions themselves.
+
+They sum to `8.3 e + 22.6 q`. This count explains the size of `H` and proves no bound. `H` only decides which paths are taken:
+the limit applies to the term measured on the built piece, and says nothing about the size of the given numbers' own miss.
+A real kink of 1e-9 rad stays far above it.
+
+The second test asks whether the topology holds under the shift. It takes the whole D: at most `2^-20 m`, with `m` the least
+length, edge, or gap between a section and its bend axis. The separation proof below needs nothing else of D.
+
+**The charge** (`sweeprecord.OffPath`):
+
+| Reading | Added bound |
+|---|---|
+| Volume | `4 D` times the surface area with both caps of every piece |
+| Centroid | the body's extent times that volume, over the least volume |
+| Box, vertices | D |
+| Area, edge lengths | `64 D / m` of the value |
+| Face normals | `64 D / m` |
+| Mesh | D per vertex, the volume and area terms on `VolSymDiff` and `AreaSlack` |
+
+The volume is the sum of the pieces' volumes. Each closed piece differs from its denoted piece only within D of its own
+surface: a point farther outside is not covered, and one farther inside is, because the straight-line move from one map to
+the other never carries the boundary over it. Inner caps are no surface of the denoted body, so the area counts the walls
+and the two outer caps, each against its denoted partner. The built rims at a joint may be up to 2 D apart. A mesh takes
+the first piece's rim and charges the move of the second to its area and volume.
+
+**Separation of neighbours.** The two given pieces share one exact section, and its plane separates them. For a section
+point with offset `v` from the given centre, unit axis `a` and plane normal `N`, a turn by `t` has the exact height
+
+```text
+A sin t + B (1 - cos t) = 2 sin(t/2) (A cos(t/2) + B sin(t/2)),   A = N.(a x v),   B = N.(a (a.v) - v)
+```
+
+The projected axis has `B = 0` and `A` the signed in-plane distance, at least the gap `g`. `k` bounds the change of both
+towards the given axis: twice the sum of the centre's shift, the axis' lean and the frame's turn (its normal's too) times
+the farthest offset, and the frame origin's distance. The build needs `k <= 2^-20 g` and no offset above `2^12 g`, with `g` the least and `k` the largest over the
+bends, and D at most `2^-20 g`. The given angle is within `2^-20` of the built one. Backwards from the end section the same
+holds.
+
+- A bend built with at most `pi - 2^-16` has `cos(t/2) > 2^-18`, so `A cos(t/2)` beats `k` and every height is positive.
+- A bend nearer to half a turn passes the plane only with its last part, by at most `2 k + D`, below `2^-18 g`. That part
+  is across the bend's axis from the shared section, by at least about `g`. A line beside it keeps to the section's side.
+  Another bend gets as low as `2^-18 g` only for `t < 2^-17`, where a point has moved by at most `2^-5 g`. Past a quarter
+  turn it is higher, unless it is itself near half a turn, and such a pair is refused.
+
+The endpoint certificate reads the angle's upper end. The built pieces may disprove support only beyond their slack.
+Other pairs need boxes apart by the slack, or a gap along the start normal of a piece between them that whole-piece
+extents prove.
+
+**Normals.** A wall's normal is square to the section's outline and to the way it moves. The outline's direction turns by at
+most `2 pi D / m`, the way by `D / m`, the section's own normal by `4 pi D / m`, and a point read on a curved wall may be the
+partner of one D away, over a radius of at least `m / 2 pi`. The sum stays below `64 D / m`. A fitted spline has no such
+radius, so the route refuses it. No face states an exact plane, cap level or axial bound.
+
+The record keeps D from before its placement. A placement or copy multiplies it by the placement's largest stretch
+(`Payload.PlacedOff`) and charges the body again. Mass properties take the verified mesh. The exact pipe union, the axial cut,
+`Thicken` and `PathPattern` refuse such a record or path.
 
 ## 4. 3D sketches
 

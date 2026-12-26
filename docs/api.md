@@ -214,8 +214,10 @@ a sheet. The `decad.Section` type constraint covers both.
 A revolve or coil axis is a `decad.SketchLine`, a `decad.ConstructionAxis` or a `decad.EdgeAxis`.
 Build a sweep path with `decad.NewPath` and `decad.LineTo`, `decad.ArcThrough`, `decad.ArcAround`,
 or `decad.Helix` segments.
-`ArcAround` takes a center, an oriented axis, and an endpoint. The start and end must have exactly equal nonzero
+`ArcAround` takes a center, an oriented axis, and an endpoint. The start and end must have equal nonzero
 distances from the center and lie perpendicular to the axis. The positive turn about the axis is less than one full turn.
+The points may carry the rounding of decimal coordinates or of a turned plane. `Sweep` then builds the tangent path they
+stand for and adds the difference to the bounds of every reading.
 
 `Helix` takes `AxisPoint` and the oriented `Axis`, a positive length as `Pitch`, and positive dimensionless `Turns`.
 The path's preceding point fixes the helix radius and starting angle. Set `LeftHand` to reverse winding while
