@@ -247,9 +247,9 @@ func (m meridian) reach(rp revolveplan.Payload, z0, z1 *big.Rat) (*big.Rat, int,
 		}
 	}
 	for i, s := range m.segs {
-		lo, hi := order(s.start.z, s.end.z)
 		switch {
 		case s.line:
+			lo, hi := order(s.start.z, s.end.z) // a segment of another kind may have no ends read
 			if new(big.Rat).Add(hi, m.charge).Cmp(z0) < 0 || new(big.Rat).Sub(lo, m.charge).Cmp(z1) > 0 {
 				continue
 			}
