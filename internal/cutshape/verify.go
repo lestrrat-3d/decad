@@ -254,7 +254,7 @@ func (r *reading) readPairs(ctx context.Context, own []*row, open map[*topo.Body
 				if i == j || r.skipped[k] || !valid(j) && r.nodes[j] == r.live[j] {
 					continue
 				}
-				if p := r.pairs[k]; p != nil && p.open || !r.seen[k] && !(valid(i) && valid(j)) {
+				if p := r.pairs[k]; p != nil && p.open || !r.seen[k] && (!valid(i) || !valid(j)) {
 					todo[k], some[i], some[j] = true, true, true
 				}
 			}
