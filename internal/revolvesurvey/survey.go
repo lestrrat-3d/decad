@@ -184,7 +184,7 @@ func WallReading(
 	if err != nil {
 		return survey2d.WallReading{}, err
 	}
-	out, err := k.RunBudget(budget)
+	out, _, err := k.Thinnest(budget, survey2d.FitQuestion{})
 	if err != nil {
 		return survey2d.WallReading{}, err
 	}
