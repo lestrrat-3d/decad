@@ -109,6 +109,21 @@ func (ex ExactRevolve) OnAxis(p r3.Vec) bool {
 	return c[0].Sign() == 0 && c[1].Sign() == 0 && c[2].Sign() == 0
 }
 
+// FloatAxisPoint is the axis point at z where its coordinates are floats exactly.
+func (ex ExactRevolve) FloatAxisPoint(z *big.Rat) (r3.Vec, bool) {
+	q := ex.axisPoint(z)
+	x, okX := q[0].Float64()
+	y, okY := q[1].Float64()
+	w, okZ := q[2].Float64()
+	return r3.NewVec(x, y, w), okX && okY && okZ
+}
+
+// SameAxis reports whether a is exactly W, not its negation.
+func (ex ExactRevolve) SameAxis(a r3.Vec) bool {
+	q, ok := RatVecOf(a)
+	return ok && ratVecEqual(q, ex.W)
+}
+
 // AlongAxis reports whether a is exactly W or its negation.
 func (ex ExactRevolve) AlongAxis(a r3.Vec) bool {
 	q, ok := RatVecOf(a)

@@ -110,7 +110,8 @@ representation through the same rigid placement as a solid part.
   shares with a face already decided runs opposite to that face's use, and the decided set grows until
   no patch is left. A patch that no decided face reaches, or whose shared edges ask for both walks,
   sends the body to the faceted writer.
-  A cone with one circle loop, which reaches its apex without a vertex there, takes the faceted writer.
+  A turned cone wall of one circle that ends in its tip (`facedeparture.WrittenCone`) gets a vertex at the tip and one
+  seam from the circle's start to it, used once each way.
   A complete sphere or regular ring from an authenticated full Revolve with identity or pure translation
   placement writes analytically when the translated carrier matches the tag exactly and the synthetic point
   and outward normal checks pass. The placement must be finite and valid with an exactly identity basis. A sphere uses a north-pole vertex loop.
@@ -176,12 +177,20 @@ representation through the same rigid placement as a solid part.
   revolve face's record, which a mesh Boolean's retained face keeps) that its tag does not equal
   exactly. A `Plane`, `Cylinder` or `Torus` tag equals its record when `stitchflux.TagIsDenoted` says
   so, by exact rational equality on the record's own points; a `Sphere` tag also needs its radius to
-  equal the recorded radius, which `TagIsDenoted` does not read. A `Cone` tag never does:
-  `TagIsDenoted` checks that the meridian lines meet at one apex and that the axis is the record's, but
-  not the tag's own apex or half-angle, and the revolve builds both from a float apex and an `atan2`
-  half-angle. `TagIsDenoted` refuses every cap record, so both caps of a partial revolution depart,
-  the start cap even where it is placed exactly; the body's output is the same either way, since its
-  end cap's angular displacement already refuses it. The check only refuses: such a face is not proven
+  equal the recorded radius, which `TagIsDenoted` does not read. A partial
+  revolution's cap equals its record when `stitchflux.CapIsDenoted` finds it on the plane through the recorded axis along
+  the recorded cap direction, which a cap at a whole number of quarter turns can be: the revolve places those with the
+  exact sine and cosine (`revolveangle.Angle.HeldSinCos`).
+  A `Cone` tag never equals its record: its apex is a float and its half-angle an `atan2`, and no float angle has a
+  recorded slope. A full turned cone wall is written from its record instead (`facedeparture.WrittenConeOf`): placed at
+  the centre of one recorded rim with that rim's radius, both exact, with the recorded axis and the held half-angle. The
+  recorded and the written wall then start on one circle and are compared end to end. With `r0` the radius there, `h`
+  the exact height of the other end and `T` the tangent of the held half-angle, points of equal height lie at most
+  `|r0 + h·T − r1|` apart, `r1` being the recorded radius at the other end, and a pointed wall's tip also moves by
+  `|h + r0/T|` along the axis. Both must keep within 1e-11 mm (`coneDepartureMax`) at the worse end of `T`'s enclosure,
+  the written radius must stay positive through a frustum, and the rims' start vertices and the tip must be exact; else
+  the body is written faceted. The bound holds for the file read as binary64 numbers, which the writer's shortest
+  decimal text gives back bit for bit. The check only refuses: such a face is not proven
   to lie on its tag, so a file stating that surface would claim more than the body proves. `export`
   reads the face through `internal/facedeparture`, which the root package installs
   (`reader_install.go`), since a public `Face` exposes none of these fields.

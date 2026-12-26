@@ -42,10 +42,11 @@ func admitAnalyticSTEP(ctx context.Context, body *decad.Body) (map[*decad.Face]c
 // surface tag (a nonzero NormalBound or HeldNormalBound, read through
 // facedeparture). It only refuses: the analytic arm writes each tag's float
 // image as the face's surface, and a face that states a departure is not
-// proven to lie on that surface.
+// proven to lie on that surface. A turned cone wall is written from its record
+// instead (facedeparture.WrittenCone), so its tag's departure does not count.
 func tagsUndeparted(body *decad.Body) bool {
 	for _, face := range body.Faces() {
-		if facedeparture.Stated(face) {
+		if _, cone := facedeparture.StatedCone(face); !cone && facedeparture.Stated(face) {
 			return false
 		}
 	}
@@ -102,7 +103,7 @@ func admitAnalyticFaces(ctx context.Context, body *decad.Body) (map[*decad.Face]
 				return nil, false, nil
 			}
 		case decad.Cone:
-			if !supportsAnalyticCone(loops, surface) {
+			if !supportsAnalyticCone(face, surface) {
 				return nil, false, nil
 			}
 		case decad.Sphere:

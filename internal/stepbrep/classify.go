@@ -29,6 +29,7 @@ const (
 	ShapeTorusPatch                   // a torus patch of two parallel runs and two meridians
 	ShapeTorusHorn                    // a horn torus patch closing at its apex
 	ShapeTorusBend                    // a pipe bend between two whole tube circles
+	ShapeConeFan                      // a cone wall that ends in its tip: one bound of an arc and two lines
 )
 
 // LoopKind is the loop entity a bound names.
@@ -65,7 +66,8 @@ type FaceClass struct {
 	// Loops are the face's bounds in list order. A planar face's outer bound is its FACE_OUTER_BOUND, else the one
 	// proven to have the largest area (I3).
 	Loops []Loop
-	// Arcs are a ladder's two CIRCLE edges in walk order.
+	// Arcs are a ladder's two CIRCLE edges in walk order. A fan's CIRCLE edge is the first, and the second is the
+	// line walked next, which ends at the tip.
 	Arcs [2]OrientedEdge
 	// CapCircle is a cap's CIRCLE entity and CapSign is +1 when the cap's axis â is that circle's axis and −1 when it
 	// is the reverse: the cap lies round â, on the left of the walk seen from outside.
@@ -332,7 +334,7 @@ func (c *classifier) largestLoop(ctx context.Context, t Topology, f stepread.Ent
 	return at, nil
 }
 
-// wall classifies a cylinder or cone face as a band or a ladder.
+// wall classifies a cylinder or cone face as a band, a ladder or a fan.
 func (c *classifier) wall(f, surface stepread.Entity, class FaceClass, walked [][]classifyEdge) (FaceClass, error) {
 	if len(surface.Params) < 3 {
 		return FaceClass{}, fmt.Errorf("%w: #%d is not a %s", ErrMalformed, surface.ID, surface.Name)
@@ -364,6 +366,9 @@ func (c *classifier) wall(f, surface stepread.Entity, class FaceClass, walked []
 		class.Shape = ShapeBand
 		return class, nil
 	case 1:
+		if fan, ok, err := c.fan(surface, class, walked[0]); err != nil || ok {
+			return fan, err
+		}
 		var arcs []classifyEdge
 		for _, e := range walked[0] {
 			if e.walked.circle != nil {
@@ -390,6 +395,33 @@ func (c *classifier) wall(f, surface stepread.Entity, class FaceClass, walked []
 		return class, nil
 	}
 	return refuse()
+}
+
+// fan classifies a cone face whose one bound is an arc and two lines that meet on the axis, as tipFan reads it. ok is
+// false where the bound is not that.
+func (c *classifier) fan(surface stepread.Entity, class FaceClass, edges []classifyEdge) (FaceClass, bool, error) {
+	if class.Kind != SurfaceCone || len(edges) != 3 {
+		return FaceClass{}, false, nil
+	}
+	at := slices.IndexFunc(edges, func(e classifyEdge) bool { return e.walked.circle != nil })
+	if at < 0 {
+		return FaceClass{}, false, nil
+	}
+	to, from := edges[(at+1)%3], edges[(at+2)%3]
+	if to.walked.circle != nil || from.walked.circle != nil {
+		return FaceClass{}, false, nil
+	}
+	f, err := c.r.placement(surface.Params[1])
+	if err != nil {
+		return FaceClass{}, false, err
+	}
+	d := to.walked.points[1].Sub(f.o)
+	if to.walked.points[1] != from.walked.points[0] || d.Sub(f.z.Scale(d.Dot(f.z))).Len() >= 1e-9 {
+		return FaceClass{}, false, nil
+	}
+	class.Shape = ShapeConeFan
+	class.Arcs = [2]OrientedEdge{edges[at].OrientedEdge, to.OrientedEdge}
+	return class, true, nil
 }
 
 // sphere classifies a sphere face as whole, a great-circle patch or a cap.

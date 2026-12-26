@@ -91,7 +91,8 @@ func TagDeparts(f *topo.Face) bool {
 // which TagIsDenoted does not read. A Cone tag is never admitted:
 // TagIsDenoted checks only that the meridian lines meet at one apex and that
 // the axis is the record's, never the tag's own apex or half-angle, and the
-// revolve builds both from a float apex and an atan2 half-angle.
+// revolve builds both from a float apex and an atan2 half-angle. WrittenConeOf
+// states such a wall another way.
 func tagIsDenoted(f *topo.Face) bool {
 	tagged := stitchflux.TaggedFace{Denoted: f.Denoted, Surface: f.Surface}
 	for _, loop := range f.Loops {

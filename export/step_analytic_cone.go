@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad"
+	"github.com/lestrrat-3d/decad/internal/facedeparture"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/step"
 	"github.com/lestrrat-3d/step/ap214"
@@ -12,10 +13,17 @@ import (
 )
 
 // supportsAnalyticCone reports whether a cone face is a full wall
-// (supportsAnalyticConeWall) or a patch (supportsAnalyticConePatch). A cone
-// of one circle loop, which reaches its apex without a vertex there, is
-// written faceted.
-func supportsAnalyticCone(loops []*decad.Loop, cone decad.Cone) bool {
+// (supportsAnalyticConeWall), a pointed wall of one circle whose record states
+// its tip (facedeparture.WrittenCone) or a patch (supportsAnalyticConePatch).
+func supportsAnalyticCone(face *decad.Face, cone decad.Cone) bool {
+	loops := face.Loops()
+	written, ok := facedeparture.StatedCone(face)
+	if ok {
+		cone = written.Cone
+	}
+	if ok && written.Pointed {
+		return supportsAnalyticCircleLoop(loops[0])
+	}
 	if len(loops) == 1 {
 		return supportsAnalyticConePatch(loops[0], cone)
 	}
@@ -127,9 +135,17 @@ func (b *analyticSTEPBuilder) addConePatchFace(ctx context.Context, face *decad.
 
 // addConeFace writes a cone patch (addConePatchFace), or a full conical wall as
 // a CONICAL_SURFACE bounded by its two circles and a seam along the generator
-// between their start vertices, the way addCylinderFace writes a cylinder.
+// between their start vertices, the way addCylinderFace writes a cylinder. A
+// turned wall is placed on its own recorded rim (facedeparture.WrittenCone).
 func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face, cone decad.Cone) (step.Reference, error) {
 	loops := face.Loops()
+	written, ok := facedeparture.StatedCone(face)
+	if ok {
+		cone = written.Cone
+	}
+	if ok && written.Pointed {
+		return b.addPointedConeFace(ctx, face, written)
+	}
 	if len(loops) == 1 {
 		return b.addConePatchFace(ctx, face, cone)
 	}
@@ -179,4 +195,50 @@ func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face,
 	edgeLoop := b.Add(ap214.EdgeLoop("", oriented...))
 	bound := b.Add(ap214.FaceOuterBound("", edgeLoop, true))
 	return b.Add(ap214.AdvancedFace("", surface, sameSense, bound)), nil
+}
+
+// addPointedConeFace writes a wall of one circle that ends in its tip: a vertex
+// at the tip and a seam along the generator from the circle's start to it, used
+// once each way. The circle is walked as patchWalks decided.
+func (b *analyticSTEPBuilder) addPointedConeFace(ctx context.Context, face *decad.Face, written facedeparture.WrittenCone) (step.Reference, error) {
+	reverse, ok := b.walks[face]
+	if !ok {
+		return 0, fmt.Errorf("%w: a pointed cone has no decided walk", decad.ErrUnsupported)
+	}
+	rim := face.Loops()[0].CoEdges()[0]
+	start := rim.Start().Position().Value
+	reference, ok := radialAbout(written.Cone.Origin, written.Cone.Axis, start)
+	if !ok {
+		return 0, fmt.Errorf("%w: cone has no radial reference", decad.ErrDegenerate)
+	}
+	direction, ok := written.Tip.Sub(start).Normalize()
+	if !ok {
+		return 0, fmt.Errorf("%w: cone seam has no direction", decad.ErrDegenerate)
+	}
+	surface, err := b.conicalSurface(written.Cone, reference)
+	if err != nil {
+		return 0, err
+	}
+	normal, err := face.NormalAt(start)
+	if err != nil {
+		return 0, err
+	}
+	edge, err := b.addEdge(rim.Edge())
+	if err != nil {
+		return 0, err
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	seamStart := b.addVertex(rim.Start())
+	tip := b.Add(ap214.VertexPoint("", b.addPoint(written.Tip)))
+	line := b.Add(ap214.Line("", b.points[rim.Start()], b.Add(ap214.Vector("", b.addDirection(direction), 1))))
+	seam := b.Add(ap214.EdgeCurve("", seamStart, tip, line, true))
+	loop := b.Add(ap214.EdgeLoop("",
+		b.Add(ap214.OrientedEdge("", edge, rim.IsForward() != reverse)),
+		b.Add(ap214.OrientedEdge("", seam, true)),
+		b.Add(ap214.OrientedEdge("", seam, false)),
+	))
+	bound := b.Add(ap214.FaceOuterBound("", loop, true))
+	return b.Add(ap214.AdvancedFace("", surface, normal.Value.Dot(reference) > 0, bound)), nil
 }

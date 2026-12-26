@@ -17,8 +17,9 @@ import (
 // of arcs at two heights and lines along the axis is a ladder of triangles
 // between its two arcs, a cylinder wall of level arcs and lines at more heights is
 // cut ear by ear (stepped), and a wall that goes all the way round, with a circular
-// loop at each end and no seam, is a strip between the two rings. Any other wall
-// is refused.
+// loop at each end and no seam, is a strip between the two rings. A cone wall of one
+// bound that touches the axis once, at its tip, is a fan (tipFan). Any other wall is
+// refused.
 func (r *reader) cylinderFace(f, surface stepread.Entity, flipped bool) error {
 	if len(surface.Params) < 3 {
 		return fmt.Errorf("%w: #%d is not a %s", ErrMalformed, surface.ID, surface.Name)
@@ -37,6 +38,7 @@ func (r *reader) cylinderFace(f, surface stepread.Entity, flipped bool) error {
 		return fmt.Errorf("%w: face #%d has no bound", ErrMalformed, f.ID)
 	}
 	var rings [][]r3.Vec
+	tip := -1
 	for _, bv := range bounds {
 		ring, _, err := r.ring(bv)
 		if err != nil {
@@ -45,9 +47,12 @@ func (r *reader) cylinderFace(f, surface stepread.Entity, flipped bool) error {
 		if len(ring) < 3 {
 			return fmt.Errorf("%w: a bound of face #%d has %d points", ErrMalformed, f.ID, len(ring))
 		}
-		for _, p := range ring {
+		for i, p := range ring {
 			if d := p.Sub(frame.o); d.Sub(frame.z.Scale(d.Dot(frame.z))).Len() < 1e-9 {
-				return fmt.Errorf("%w: face #%d reaches the axis, at a cone's apex, which is not read", decaderr.ErrUnsupported, f.ID)
+				if surface.Name != "CONICAL_SURFACE" || len(bounds) != 1 || tip >= 0 {
+					return fmt.Errorf("%w: face #%d reaches the axis other than once, at the tip of a cone with one bound", decaderr.ErrUnsupported, f.ID)
+				}
+				tip = i
 			}
 		}
 		rings = append(rings, ring)
@@ -55,6 +60,13 @@ func (r *reader) cylinderFace(f, surface stepread.Entity, flipped bool) error {
 	outward := 1.0
 	if sense, _ := f.Params[3].(stepread.Enum); sense == "F" {
 		outward = -1
+	}
+	if tip >= 0 {
+		triangles, err := tipFan(frame, rings[0], tip)
+		if err != nil {
+			return fmt.Errorf("%w: face #%d: %s", decaderr.ErrUnsupported, f.ID, err)
+		}
+		return r.addWall(frame, triangles, outward, flipped)
 	}
 	// The unwrapped angle of each ring's points, and how many turns the ring makes.
 	angles := make([][]float64, len(rings))
@@ -81,6 +93,12 @@ func (r *reader) cylinderFace(f, surface stepread.Entity, flipped bool) error {
 			return fmt.Errorf("%w: face #%d: %s", decaderr.ErrUnsupported, f.ID, err)
 		}
 	}
+	return r.addWall(frame, triangles, outward, flipped)
+}
+
+// addWall adds the triangles of a wall about f's axis, each turned to face along the
+// radius, or against it where outward is -1.
+func (r *reader) addWall(frame frame, triangles [][3]r3.Vec, outward float64, flipped bool) error {
 	for _, t := range triangles {
 		if len(r.tris) >= r.limit {
 			return fmt.Errorf("%w: more than %d triangles", ErrTooLarge, r.limit)
@@ -101,6 +119,39 @@ func (r *reader) cylinderFace(f, surface stepread.Entity, flipped bool) error {
 		r.tris = append(r.tris, [3]int{a, b, c})
 	}
 	return nil
+}
+
+// tipFan cuts a cone wall whose ring touches the axis at ring[tip] alone into
+// triangles from that tip to neighbouring points of the one arc the rest of the ring
+// is: a whole circle with a seam to the tip walked both ways, or an arc between two
+// lines through it. The arc's points must lie at one height and run one way round, at
+// most once.
+func tipFan(f frame, ring []r3.Vec, tip int) ([][3]r3.Vec, error) {
+	arc := append(append([]r3.Vec(nil), ring[tip+1:]...), ring[:tip]...)
+	height := func(p r3.Vec) float64 { return p.Sub(f.o).Dot(f.z) }
+	rise := math.Abs(height(arc[0]) - height(ring[tip]))
+	if !(rise > 1e-9) {
+		return nil, fmt.Errorf("the cone has no height")
+	}
+	eps := 1e-7 * math.Max(1, rise)
+	out := make([][3]r3.Vec, 0, len(arc)-1)
+	swept, last := 0.0, f.angle(arc[0])
+	for i := 1; i < len(arc); i++ {
+		if math.Abs(height(arc[i])-height(arc[0])) > eps {
+			return nil, fmt.Errorf("the cone's wall is not bounded by one arc and lines through its tip")
+		}
+		angle := f.angle(arc[i])
+		step := math.Mod(angle-last+3*math.Pi, 2*math.Pi) - math.Pi
+		if step == 0 || step*swept < 0 {
+			return nil, fmt.Errorf("the cone's arc does not run one way round")
+		}
+		swept, last = swept+step, angle
+		out = append(out, [3]r3.Vec{arc[i-1], arc[i], ring[tip]})
+	}
+	if math.Abs(swept) > 2*math.Pi+1e-6 {
+		return nil, fmt.Errorf("the cone's arc goes round more than once")
+	}
+	return out, nil
 }
 
 func turns(windings []int) int {

@@ -24,6 +24,13 @@ func init() {
 		}
 		return facedeparture.TagDeparts(&f.n)
 	}
+	facedeparture.ConeReader = func(face any) (facedeparture.WrittenCone, bool) {
+		f, ok := face.(*Face)
+		if !ok || f == nil {
+			return facedeparture.WrittenCone{}, false
+		}
+		return facedeparture.WrittenConeOf(&f.n)
+	}
 }
 
 // init installs the reader parts' joint inference calls to read a charged
