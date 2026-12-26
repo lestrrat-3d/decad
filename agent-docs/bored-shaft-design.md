@@ -92,6 +92,7 @@ its centroid the quotient of the remaining first moment and volume. The mouth ed
 | Volume, Area, Centroid, Faces, Edges, selectors | own |
 | A later bore in the class | own, plus one tool |
 | `Body.Section` | the two operands, through the operation history (`agent-docs/section-design.md`); refused where an operand is itself a Boolean result |
+| `LocatePoint` | the operands, through the operation history (`agent-docs/point-containment-design.md` §8); second where they leave the point open |
 | Tessellate and every reader of a mesh | second, with facets named by the own faces where the two shapes' faces match |
 | Verify | second, or the own one with the refusal as its held check where the second was refused |
 | Any other operation | second, as for every body with two shapes |

@@ -688,6 +688,8 @@ a pocket crossing a through hole, a partial or radian-stated revolve, every
 other body except the Boolean results described next, and a point on an
 arc's chord or on two loops at once are classified through the verified mesh
 at the given tolerance and can read `PointUndecided` near the boundary.
+Where that mesh is refused, a point that the body's record or its operands decide is still answered, and only a point
+that needs the mesh returns the refusal.
 The tolerance of `Body.LocatePoint` and `Body.DistanceToPoint` is a tessellation chord, not an accuracy. A body
 that holds a coarser mesh than the tolerance asks for, such as some Boolean results, is read at the mesh it holds: no
 error is returned, and the `Bound` of the distance shows the mesh that answered.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/pointquery"
@@ -50,13 +51,19 @@ func (l PointLocation) String() string {
 // operands' exact answers through the operation history (§8); every other
 // body and point reads the verified mesh. tol is the positive tessellation
 // chord tolerance. A body that holds a coarser mesh than tol asks for is read
-// at the mesh it holds.
+// at the mesh it holds. Where a body's mesh is refused, a point that its record
+// or its operands decide is still answered, and only a point that needs the
+// mesh, such as one on the walls of two operands, returns that refusal.
 // An approximate boundary can leave points near it undecided; a finer
 // tolerance may decide them. A point that needs the mesh is PointUndecided
 // while a check left to [Document.Verify] is unrun on b. Retired bodies remain
 // readable. A sheet or unsound solid is ErrNotSolid.
 func (b *Body) LocatePoint(ctx context.Context, p r3.Vec, tol units.Value) (PointLocation, error) {
 	if ctx != nil && b != nil && b.cut != nil && b.cut.exact {
+		// The operands answer a clear point. Only a point that they leave open is worth the mesh of these exact faces.
+		if at, decided, err := b.recordedPoint(ctx, p, tol); err != nil || decided {
+			return at, err
+		}
 		o, err := b.operandIn(ctx)
 		if err != nil {
 			return PointUndecided, err
@@ -75,28 +82,33 @@ func (b *Body) LocatePoint(ctx context.Context, p r3.Vec, tol units.Value) (Poin
 	return at, err
 }
 
-func (b *Body) locatePoint(ctx context.Context, p r3.Vec, tol units.Value) (PointLocation, error) {
+// recordedPoint applies LocatePoint's gates and answers where no mesh is needed.
+func (b *Body) recordedPoint(ctx context.Context, p r3.Vec, tol units.Value) (at PointLocation, decided bool, err error) {
 	if ctx == nil || b == nil || b.n.Doc == nil {
-		return PointUndecided, fmt.Errorf(`%w: point location requires a body and context`, ErrDegenerate)
+		return PointUndecided, false, fmt.Errorf(`%w: point location requires a body and context`, ErrDegenerate)
 	}
 	if err := ctx.Err(); err != nil {
-		return PointUndecided, err
+		return PointUndecided, false, err
 	}
 	if !proofbound.FiniteVec(p) {
-		return PointUndecided, fmt.Errorf(`%w: the query point must be finite`, ErrNotFinite)
+		return PointUndecided, false, fmt.Errorf(`%w: the query point must be finite`, ErrNotFinite)
 	}
 	if !b.n.Solid || b.n.Kind != topo.BodySolid {
-		return PointUndecided, ErrNotSolid
+		return PointUndecided, false, ErrNotSolid
 	}
 	result, decided, err := locateExact(ctx, b, p, tol)
 	if err != nil {
-		return PointUndecided, err
+		return PointUndecided, false, err
 	}
 	if !b.n.Solid || b.n.Kind != topo.BodySolid {
-		return PointUndecided, ErrNotSolid
+		return PointUndecided, false, ErrNotSolid
 	}
-	if decided {
-		return PointLocation(result), nil
+	return PointLocation(result), decided, nil
+}
+
+func (b *Body) locatePoint(ctx context.Context, p r3.Vec, tol units.Value) (PointLocation, error) {
+	if at, decided, err := b.recordedPoint(ctx, p, tol); err != nil || decided {
+		return at, err
 	}
 	mesh, err := heldReaderMesh(ctx, b, tol)
 	if err != nil {
@@ -109,7 +121,7 @@ func (b *Body) locatePoint(ctx context.Context, p r3.Vec, tol units.Value) (Poin
 	if err != nil {
 		return PointUndecided, err
 	}
-	result, err = pointquery.LocatePreparedByPath(ctx, p, mesh.pointQueryData(), surface, mesh.n.VolSymDiff, placedAxes(ownNode(b)))
+	result, err := pointquery.LocatePreparedByPath(ctx, p, mesh.pointQueryData(), surface, mesh.n.VolSymDiff, placedAxes(ownNode(b)))
 	return PointLocation(result), err
 }
 
@@ -163,7 +175,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	payload := node.ReadPayload()
 	switch payload.(type) {
 	case prismPayload, stackedPrismPayload, brepPayload, revolvePayload, facetedPayload, revolveinset.Payload,
-		revolveinset.Bored, pipejoin.Payload:
+		revolveinset.Bored, pipejoin.Payload, boolchain.BooleanRecord:
 	default:
 		return pointquery.Undecided, false, nil
 	}
@@ -175,7 +187,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 		return pointquery.Undecided, false, fmt.Errorf(`%w: a zero chord tolerance admits no chord`, ErrDegenerate)
 	}
 	switch payload.(type) {
-	case facetedPayload, brepPayload, stackedPrismPayload, pipejoin.Payload:
+	case facetedPayload, brepPayload, stackedPrismPayload, pipejoin.Payload, boolchain.BooleanRecord:
 		return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 	}
 	return pointquery.LocateRecord(ctx, p, node)
