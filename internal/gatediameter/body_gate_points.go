@@ -277,11 +277,12 @@ func brepGatePoints(budget *proofbound.WorkBudget, body *topo.Body, bp breprecor
 		return diameter.GatePoints{}, false, err
 	}
 	work := freeform.NewFreeformWork()
+	var kept diameter.StationMemo // a round boss's wall and its top have one outline
 	for _, f := range bp.Faces {
 		if body.Kind == topo.BodySolid && concaveWall(f) {
 			continue
 		}
-		stations, stationAllow, read, err := diameter.PrismStationWitnesses(budget, f.View(bp.Xform), work)
+		stations, stationAllow, read, err := diameter.PrismStationWitnessesMemo(budget, f.View(bp.Xform), work, &kept)
 		if err != nil {
 			return diameter.GatePoints{}, false, err
 		}
