@@ -11,7 +11,8 @@ import (
 //
 // Let T be the thinnest wall. hi is the width of the narrowest witness, so T <= hi.
 // The disk that has T is critical, and the pieces it touches make it, as a pair or
-// as three, any two of them at most T apart. So the search always tries it, and the
+// as three. So the search always tries it, the pairs by their distance and the threes
+// by the place of their centre (cellSearch), and the
 // least lower end of the disks it admits is at most T. The reading runs from there
 // to hi. Where there is no witness that near, the full survey answers.
 //
@@ -28,6 +29,7 @@ type thinSearch struct {
 	hi     float64             // no wall wider than this is looked for
 	seen   bool                // hi is a witness
 	cut    bool                // the search stopped early, so the full survey answers
+	nearby map[[2]int]int      // the edge nearest to the middle of a square, see crossed
 	open   float64             // least diameter of a disk that Validate could not decide
 	fit    fitSearch
 }
@@ -71,7 +73,7 @@ func (k *WallKernel) Thinnest(budget *proofbound.WorkBudget, ask FitQuestion) (o
 	}
 	k.SubTolFar = k.SubTolFar || crowd
 	inf := math.Inf(1)
-	s := &thinSearch{k: k, budget: budget, spans: MinAggregate(), ends: map[[2]float64]bool{}, hi: k.FitMax + k.Tol, open: inf, fit: fitSearch{FitQuestion: ask}}
+	s := &thinSearch{k: k, budget: budget, spans: MinAggregate(), ends: map[[2]float64]bool{}, nearby: map[[2]int]int{}, hi: k.FitMax + k.Tol, open: inf, fit: fitSearch{FitQuestion: ask}}
 	if err := s.run(); err != nil {
 		return WallSurveyOut{}, proofbound.SurvStraddle, err
 	}
@@ -120,14 +122,7 @@ func (s *thinSearch) run() error {
 	if s.cut = s.lost() || math.IsInf(s.hi, 1); s.cut {
 		return nil
 	}
-	if err := s.nearTriples(eqs); err != nil {
-		return err
-	}
-	if s.lost() || !s.fit.open() || s.fit.From > s.hi {
-		return nil
-	}
-	s.fit.all = true
-	return s.allTriples(eqs) // any three items may make a disk that wide
+	return s.triples(eqs)
 }
 
 // reach is how far apart two items of a disk still wanted can lie.
@@ -188,64 +183,6 @@ func (s *thinSearch) pairCands(i, j int, add func(x, y, r, rBound float64)) {
 	}
 }
 
-// nearTriples takes the disks of three items that lie within reach of each other.
-func (s *thinSearch) nearTriples(eqs []CircEq) error {
-	near := make([]int, 0, len(eqs))
-	for i := range eqs {
-		near = near[:0]
-		for j := i + 1; j < len(eqs); j++ {
-			if err := WallBudgetStep(s.budget); err != nil {
-				return err
-			}
-			if s.within(i, j) {
-				near = append(near, j)
-			}
-		}
-		for a, j := range near {
-			for _, l := range near[a+1:] {
-				if err := WallBudgetStep(s.budget); err != nil {
-					return err
-				}
-				if !s.within(j, l) {
-					continue
-				}
-				if err := s.triple(eqs, i, j, l); err != nil || s.lost() {
-					return err
-				}
-			}
-		}
-	}
-	return nil
-}
-
-// allTriples takes the disks of any three items until one answers the question.
-func (s *thinSearch) allTriples(eqs []CircEq) error {
-	for i := range eqs {
-		for j := i + 1; j < len(eqs); j++ {
-			for l := j + 1; l < len(eqs); l++ {
-				if err := WallBudgetStep(s.budget); err != nil {
-					return err
-				}
-				if err := s.triple(eqs, i, j, l); err != nil || !s.fit.open() {
-					return err
-				}
-			}
-		}
-	}
-	return nil
-}
-
-func (s *thinSearch) triple(eqs []CircEq, i, j, l int) error {
-	var err error
-	SolveTriple([3]CircEq{eqs[i], eqs[j], eqs[l]}, s.k.Scale, func(x, y, r, rBound float64) {
-		if err != nil || r <= 4*s.k.Tol && s.k.noTriple([3]tripleItem{s.items[i], s.items[j], s.items[l]}, r, rBound) {
-			return
-		}
-		err = s.takeAlone(DiskCand{X: x, Y: y, R: r, RBound: rBound})
-	})
-	return err
-}
-
 // lost reports, once the pairs are done, that an admitted disk has no witness near
 // it. No later disk brings one, so the full survey has to answer.
 func (s *thinSearch) lost() bool { return !s.spans.Empty() && !s.close() }
@@ -265,6 +202,9 @@ func (s *thinSearch) take(c DiskCand, i, j int) error {
 	}
 	if !thin && asked == proofbound.SurvReject {
 		return nil
+	}
+	if crossed, err := s.crossed(c); err != nil || crossed {
+		return err
 	}
 	spanning, empty, ok, err := s.k.Validate(c, s.budget)
 	if err != nil {
@@ -299,11 +239,6 @@ func (s *thinSearch) take(c DiskCand, i, j int) error {
 		s.hi, s.seen = width, true
 	}
 	return err
-}
-
-// within reports that two items are not proven farther apart than reach.
-func (s *thinSearch) within(i, j int) bool {
-	return s.boxGap(i, j) <= s.reach() && s.gap(i, j) <= s.reach()
 }
 
 // gap is a lower bound of the distance between two items, up to its rounding. It
@@ -356,4 +291,41 @@ func (k *WallKernel) itemBoxes(n int) [][4]float64 {
 		boxes[len(k.Elems)+i] = around(0, v)
 	}
 	return boxes
+}
+
+// crossed reports that the edge nearest to the disk's place cuts into the disk, as
+// Validate would find. It spares most disks the look at every edge. The place is a
+// square of a fixed grid, whose nearest edge is looked up once.
+func (s *thinSearch) crossed(c DiskCand) (bool, error) {
+	k := s.k
+	size := k.Scale / 32
+	if c.R <= 4*k.Tol || !(math.Abs(c.X) <= 2*k.Scale && math.Abs(c.Y) <= 2*k.Scale) {
+		return false, nil // Validate has its own rules there
+	}
+	at := [2]int{int(math.Floor(c.X / size)), int(math.Floor(c.Y / size))}
+	near, ok := s.nearby[at]
+	if !ok {
+		x, y, best := (float64(at[0])+0.5)*size, (float64(at[1])+0.5)*size, math.Inf(1)
+		for i := range k.Elems {
+			if err := WallBudgetStep(s.budget); err != nil {
+				return false, err
+			}
+			if d := s.distance(i, x, y); d < best {
+				near, best = i, d
+			}
+		}
+		s.nearby[at] = near
+	}
+	d := proofbound.ExactScalar(s.distance(near, c.X, c.Y))
+	return proofbound.AdmitBelow(proofbound.BoundedSub(d, k.ClearRadius(c)), 0) == proofbound.SurvAdmit, nil
+}
+
+// distance is how far the point lies from the item.
+func (s *thinSearch) distance(i int, x, y float64) float64 {
+	if ne := len(s.k.Elems); i >= ne {
+		v := s.k.Verts[i-ne]
+		return math.Hypot(x-v[0], y-v[1])
+	}
+	d, _, _ := s.k.Elems[i].Nearest(x, y, 0)
+	return d
 }
