@@ -192,6 +192,16 @@ type chamferLoop struct {
 	// relief is the radius of the disc about a concave run end's corner that the partial route's end clip also takes
 	// from the cutter (endClipMesh), zero for none.
 	relief float64
+	// sagitta is the partial route's cutter chord sagitta on a finer retry (cutRunsFinerOnce), 0 for partialSagitta.
+	sagitta float64
+}
+
+// chordSagitta is how far a chord of the partial route's cutter arcs may lie inside its circle, in millimetres.
+func (l *chamferLoop) chordSagitta() float64 {
+	if l.sagitta > 0 {
+		return l.sagitta
+	}
+	return partialSagitta
 }
 
 // loopReading tells readChamferLoop which edges of a loop a cutter serves, for a loop of which only some are chamfered.
