@@ -80,7 +80,8 @@ type Evaluation struct {
 	// mass reads the volume and centroid from the operands' own readings, or is
 	// nil. TightenMass runs it, so an evaluation that builds no body does not.
 	mass func(context.Context) (*heldmass.Reading, error)
-	// area is a closed-form reading of the surface area, or nil. TightenMass uses it too.
+	// area is a reading of the surface area from a closed form or from the operands' stated areas, or nil.
+	// TightenMass uses it too.
 	area *measurement.Measurement
 	// OperandAGroups is the number of leading Payload.Groups that came from the first operand's faces; the
 	// groups after them came from the second operand's.
@@ -1432,7 +1433,20 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		return Evaluation{}, err
 	}
 	defer payload.Settled.Release()
-	ev := Evaluation{Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
+	var area *measurement.Measurement
+	if located && !hasShifts && len(bmA.Tris) == len(ma.Triangles) && len(bmB.Tris) == len(mb.Triangles) {
+		read, unclear, ok, err := pairArea(ctx, op, a, b, ma, mb, bmA, bmB, stitched)
+		if err != nil {
+			return Evaluation{}, err
+		}
+		if ok {
+			area = &read
+		}
+		// The mesh's own bound moves the edges it holds. The true bodies can meet where it holds none, but only in
+		// the close parts. Copies and later Booleans read the record, not the body's stated area.
+		payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)
+	}
+	ev := Evaluation{area: area, Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
 	if located {
 		held := heldmass.Held{Verts: payload.Verts, Tris: payload.Tris, Same: payload.Settled.SameOf(ma.Vertices, ma.Triangles)}
 		moved := payload.MeshBound

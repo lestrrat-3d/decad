@@ -50,6 +50,10 @@ type StitchedMesh struct {
 	// the held mesh no longer carries. The reported surface area is short by
 	// exactly this much, so the area bound must cover it.
 	DropArea float64
+	// MoveArea bounds how far the rounding changed the areas of the facets it
+	// did not drop, taken before any split. The vertex bounds cover it for a
+	// reader of those; a reader of the held area alone charges it.
+	MoveArea float64
 	// SplitArea and SplitVolume bound the change in surface area and in occupied
 	// volume that splitting nearly flat facets made after the rounding
 	// (splitCollapsed). Round and PreArea do not cover them.
@@ -601,6 +605,19 @@ func roundStitchedAtFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Ve
 		}
 	}
 	out.DropArea = proofbound.PerturbedAreaUpper(out.Verts, droppedTris, out.Round)
+	if worst.apart {
+		for ti, tri := range tris {
+			if ti%256 == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+			}
+			if w := welded[ti]; !dropped[ti] && (gaps[tri[0]].apart || gaps[tri[1]].apart || gaps[tri[2]].apart) {
+				out.MoveArea = proofbound.AbsSumUpper(out.MoveArea,
+					proofbound.PerturbedTriangleAreaAllow(out.Verts[w[0]], out.Verts[w[1]], out.Verts[w[2]], out.Round))
+			}
+		}
+	}
 	out.dropped = DroppedFacets{Tris: droppedTris, splits: split}
 
 	// Every exact vertex kept its index and every triangle survived in order.

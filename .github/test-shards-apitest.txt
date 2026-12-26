@@ -521,6 +521,7 @@
 2	0.01	TestVertexPlacedCapBlendBoundEnclosesDisplacement
 2	0.01	TestWallPlacedBodyReadsThePart
 2	0.01	TestZeroAndNilBodyOperandsAreRejected
+2	0.40	TestBooleanAreaFromTheOperands
 3	0.01	TestArrangeLayersRefusals
 3	0.01	TestAsymmetricChamferReferenceRefused
 3	0.20	TestBlindBoreThenCircularThroughHoles
@@ -1260,6 +1261,7 @@
 5	0.10	TestWallAnnularPrism
 5	0.01	TestWallReflexSweep
 5	0.01	TestWholeCircleCylinderHasTwoLoops
+5	0.40	TestBooleanAreaCoversAHiddenOpening
 6	0.10	FuzzReadSTEP
 6	0.01	TestAnalyticChordsAreCharged
 6	0.01	TestArrangeRefusesBadBodyLists

@@ -1,7 +1,8 @@
 // Package heldmass reads the volume and centroid of a Boolean, a placement or a
 // uniform scale from the readings its source bodies already state, where that is
 // tighter than reading the result's own held mesh
-// (agent-docs/evaluator-design.md §9 "Mass from the operands").
+// (agent-docs/evaluator-design.md §9 "Mass from the operands"), and the area of
+// a Cut or a Union the same way ("Area from the operands").
 package heldmass
 
 import (
