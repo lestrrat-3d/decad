@@ -2309,7 +2309,10 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   then does not change at the meeting, and the pair counts only the parts within
   the reach of an edge where the other facet's flat sheet ends (`edgeParts`).
   The other three kinds keep both sheets or none, depending on the side, so
-  they count in full. The rule reads the facing from the exact normals, and
+  they count in full, unless the operand's own plane shows that the move
+  changed nothing (`staysOnItsSide`): the sheet lay strictly on the same side
+  before the move, or exactly in the other sheet's plane and the held one lies
+  on the side that keeps neither. The rule reads the facing from the exact normals, and
   applies only where the second mesh names the exact images of its operand's
   planes (`boolshift.MovedPlanes`), since those keep every normal.
 - **Error of a face.** What remains is the difference between the true and the

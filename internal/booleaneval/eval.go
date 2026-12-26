@@ -1042,10 +1042,12 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	// planesMoved says that bmB names the exact images of b's planes under this attempt's move alone.
 	planesMoved := false
+	var planesUnmoved func(facet int) (meshbool.SourcePlane, bool)
 	if (ordered == nil || moves != nil) && !(earlier.Distance > 0) && !retainedPlaneSlabDisabled(ctx) {
 		bmA.SourcePlaneOf = sourcePlanes(a, ma, walls[0])
 		bmB.SourcePlaneOf = sourcePlanes(b, unmoved, walls[1])
 		if hasShifts {
+			planesUnmoved = bmB.SourcePlaneOf
 			bmB.SourcePlaneOf = boolshift.MovedPlanes(unmoved, piecesB, moves, bmB.SourcePlaneOf)
 			planesMoved = true
 			if bmB.DecidedBound, err = topobuild.VertexBounds(mbDecide); err != nil {
@@ -1465,7 +1467,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		// The result holds the Boolean with the shifted second mesh. Where two walls lie on one another the shift
 		// leaves it strips that the Boolean of the operands themselves lacks, or takes some away. No reading is
 		// made here, so the close parts are charged alone, each facet of the second mesh with the shift added.
-		unclear, err := closeParts(ctx, bmA, bmB, meshbool.Shifted{Shift: surfaceMove, Op: op, MovedPlanes: planesMoved})
+		unclear, err := closeParts(ctx, bmA, bmB, meshbool.Shifted{Shift: surfaceMove, Op: op, MovedPlanes: planesMoved, Unmoved: planesUnmoved})
 		if err != nil {
 			return Evaluation{}, err
 		}

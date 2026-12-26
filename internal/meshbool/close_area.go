@@ -40,10 +40,15 @@ func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64
 // SourcePlaneOf names are the exact images of the operand's planes under a move
 // that keeps every normal (boolshift.MovedPlanes); without it no pair is read
 // as two parallel sheets.
+//
+// Unmoved names the operand's own plane for a facet, before the move. With it a
+// pair of sheets of which Op keeps both or none is read too, where the planes
+// show that the move did not change which (staysOnItsSide).
 type Shifted struct {
 	Shift       float64
 	Op          OperationKind
 	MovedPlanes bool
+	Unmoved     func(facet int) (SourcePlane, bool)
 }
 
 // CloseAreaShifted is CloseArea for a second mesh that lies off its operand by
@@ -130,7 +135,7 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 			if partA == 0 && partB == 0 {
 				continue
 			}
-			if shift > 0 && by.MovedPlanes && keepsOneSheet(bmA, i, bmB, j, by.Op) {
+			if shift > 0 && by.MovedPlanes && keepsOneSheet(bmA, i, bmB, j, by) {
 				partA = min(partA, edgeParts(bmB, j, true, &ta, reach))
 				partB = min(partB, edgeParts(bmA, i, false, &regionB.tri, reach))
 				if partA == 0 && partB == 0 {
@@ -158,17 +163,21 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 }
 
 // keepsOneSheet reports whether facet i of ma and facet j of mb, the shifted
-// mesh, are flat sheets (flatSheet) in parallel planes of which op keeps exactly
-// one where both lie over one another, whichever of the two is in front. The
-// facing is read from the exact normals of the two facets.
+// mesh, are flat sheets (flatSheet) in parallel planes whose kept area a meeting
+// of the two does not change. The facing is read from the exact normals of the
+// two facets.
 //
 // Take the outward normal of facet i as up. With both facets facing up, the one
 // in front is outside the other body and the one behind inside it: a union keeps
 // the front one and a common part the back one. With facet j facing down, either
 // both are outside the other body or both inside; a cut keeps facet i in the
-// first case and facet j in the second, and a union or a common part keeps both
-// or none. A cut of two facets that face one way keeps both or none as well.
-func keepsOneSheet(ma *BoolMesh, i int, mb *BoolMesh, j int, op OperationKind) bool {
+// first case and facet j in the second. Those kinds keep exactly one sheet
+// whichever is in front.
+//
+// The other kinds keep both sheets on one side and none on the other
+// (keepsBoth), so they count in full unless staysOnItsSide shows that the move
+// changed nothing.
+func keepsOneSheet(ma *BoolMesh, i int, mb *BoolMesh, j int, by Shifted) bool {
 	na, ok := ma.flatSheet(i, false)
 	if !ok {
 		return false
@@ -177,13 +186,56 @@ func keepsOneSheet(ma *BoolMesh, i int, mb *BoolMesh, j int, op OperationKind) b
 	if !ok {
 		return false
 	}
-	switch facing(na, nb) {
-	case 1:
-		return op == OpUnion || op == OpIntersect
-	case -1:
-		return op == OpCut
+	way := facing(na, nb)
+	switch {
+	case way == 0:
+		return false
+	case way == 1 && by.Op != OpCut, way == -1 && by.Op == OpCut:
+		return true
+	}
+	return staysOnItsSide(ma, i, na, mb, j, way, by)
+}
+
+// keepsBoth reports whether op keeps both of two parallel sheets, and not
+// neither, when facet j's sheet lies on side above facet i's, counted along the
+// outward normal of facet i: 1 above, -1 below. way is their facing.
+//
+// A cut of two sheets that face one way leaves a skin between them when the
+// tool's sheet lies below, inside the body. A union of two that face opposite
+// ways keeps both while a gap parts them, above. A common part of two such
+// keeps both where the bodies overlap, below.
+func keepsBoth(op OperationKind, way, side int) bool {
+	switch {
+	case op == OpCut && way == 1, op == OpIntersect && way == -1:
+		return side < 0
+	case op == OpUnion && way == -1:
+		return side > 0
 	}
 	return false
+}
+
+// staysOnItsSide reports whether the held sheet of facet j and the sheet of its
+// operand before the move give the same count of kept sheets against facet i,
+// with none between: both lie strictly on one side of facet i's plane, or the
+// operand's sheet lies exactly in that plane and the held one on the side that
+// keeps neither. Two sheets in one plane bound nothing between them, so the
+// result has neither there, as on that side. On the straight way between the two
+// places the sheet does not pass facet i's plane before its end.
+func staysOnItsSide(ma *BoolMesh, i int, na proof.DyV3, mb *BoolMesh, j, way int, by Shifted) bool {
+	if by.Unmoved == nil {
+		return false
+	}
+	own, ok := by.Unmoved(j)
+	if !ok || own.delta != 0 || facing(na, own.plane.n) == 0 {
+		return false
+	}
+	at := proof.DyVec(TriCorners(ma, i)[0])
+	held := proof.DvDot(na, proof.DvSub(proof.DyVec(TriCorners(mb, j)[0]), at)).Sign()
+	true0 := proof.DvDot(na, proof.DvSub(own.plane.o, at)).Sign()
+	if held == 0 {
+		return false
+	}
+	return true0 == held || true0 == 0 && !keepsBoth(by.Op, way, held)
 }
 
 // flatSheet reports whether facet f and its true piece each lie in one plane
