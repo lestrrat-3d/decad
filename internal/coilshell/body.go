@@ -89,7 +89,15 @@ func buildBody(ctx context.Context, env topo.Env, cp Payload, loops coil.Profile
 
 	cp.Verts, cp.VertexBound, cp.Tris, cp.Delta, cp.MaxRound = sh.Verts, sh.VertexBound, sh.Tris, sh.Delta, sh.MaxRound
 	verts, tris, stations := cp.Verts, cp.Tris, cp.StationsPerTurn
-	cp.Held = topo.NewHeldCheck(func(ctx context.Context) error { return checkHeld(ctx, verts, tris, stations) })
+	rings, repeats := sh.pattern(rec)
+	cp.Held = topo.NewHeldCheck(func(ctx context.Context) error {
+		if repeats {
+			if proven, err := rings.proves(ctx, verts, tris); proven || err != nil {
+				return err
+			}
+		}
+		return checkHeld(ctx, verts, tris, stations)
+	})
 	cp.Walls = wallLines(rec.Profile)
 	body.Payload = cp
 	return body, nil

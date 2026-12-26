@@ -578,7 +578,7 @@ func (rec Record) departures(dt *big.Rat) ([]float64, error) {
 
 // checkHeld is Table CS row CS9: the crossing audit of the held shell. CP5
 // already proved the true solid simple, so a held crossing is a station
-// artefact, never a defect of the solid.
+// artefact, never a defect of the solid. It reads every facet, for a shell that ringPattern does not prove.
 func checkHeld(ctx context.Context, verts []r3.Vec, tris [][3]int, stationsPerTurn int64) error {
 	audit := loftmesh.LoftCrossingAudit
 	if len(tris) > loftmesh.MaxLoftAuditTriangles {
