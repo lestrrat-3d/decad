@@ -598,6 +598,10 @@
 3	0.30	TestExtrudeVertexReachesDenotedCutEnds
 3	0.10	TestFacetedEdgeLengthNeverClaimsExact
 3	0.02	TestFacetedPrismUnionChamferOfEdgeBesideFarLugBuilds
+4	0.1	TestArcBesideOriginStaysRefused
+4	2	TestFilletBesideOrigin
+4	0.5	TestFilletBesideOriginLater
+4	0.3	TestFilletBesideOriginRoundWall
 4	22.00	TestRetainedArcDiskUnion
 4	20.00	TestChargedChainChamferMixed
 5	52.00	TestBlendOfARimAsSeen
