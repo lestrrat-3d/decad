@@ -248,9 +248,10 @@ them: the crease has places like any other, and *Reach* bounds the corner by tho
 end of its crease on the true end face is dropped (`pastEnd`).
 Each place is searched once by itself (`placeSearch`). `placeTally` reads the answer for several places from those searches
 where it is sure to be the one of a search over all of them, and `pinnedParts` searches them together otherwise. Where the
-wall lies on the surface of one of the crease's own faces, the pieces share a stretch of a curve, and `sharedCurve` reads
-from the first few balls the least number of steps the search needs. More than its limit means no single points. A metered
-pass always searches, so its charge does not depend on what was read before.
+three pieces share a stretch of a straight line, `sharedLine` reads from the first ball the least number of steps the search
+needs. More than its limit means no single points. The searches it saves run after all where a later place would extend how
+far the corner is read, for the place they would have ended at sets that. A metered pass always searches, so its charge does
+not depend on what was read before.
 
 **Resting creases.** Where the true crease lies on the other operand's surface from end to end, every point of it is a
 point the corner can be, so the corner needs no single place (`restsOn`). The crease is the circle in which an exact plane
