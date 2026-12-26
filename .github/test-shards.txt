@@ -29,8 +29,8 @@
 #   shard 14:  191.02s over 45 tests
 #   shard 15:   65.45s over 56 tests
 #
-0	43.79	TestApartSolidsFarMove
 0	34.00	TestUnionChargedRootDeclinesSeamAtLugEnd
+0	33.08	TestApartSolidsFarMove
 0	3.40	TestDirectWorkIsCounted
 0	13.50	TestTappingAPartWhoseCutIsRefused
 0	7.00	TestTappingAPlacedPlateMeshesNothingFirst
@@ -38,8 +38,9 @@
 0	0.02	TestVerifyOverlappingPairsRace
 0	23.10	TestCutChargedJoinKeepsBoreRims
 0	4.50	TestUnionRoundedRootLugsSerial
+1	2.20	TestThreadImagesKeepBothShapes
+1	0.10	TestBoredPipeRecordNeedsOnePath
 1	0.01	Example_quickstart
-1	1.00	TestBoredPipeRecordNeedsOnePath
 1	0.01	TestCICPUClassShard1
 1	0.40	TestCachedRefinedTwistMeshKeepsItsChecks
 1	2.50	TestChamferCapLoopSubset
@@ -48,7 +49,6 @@
 1	0.05	TestConeFromFaceRefuses
 1	0.40	TestCounterboreShellMeshVolumeProof
 1	0.01	TestDyadicDirectedRoundingMatchesTheRationalOnes
-1	1.00	TestFlangedPipeKeepsTheBooleanUnbuilt
 1	0.20	TestFlushContactKeepsApart
 1	2.30	TestInsetTopFilletControls
 1	0.01	TestIntersectionVolumeOrthogonalRouteCommitsNothing
@@ -76,7 +76,7 @@
 1	29.40	TestUnionChargedRootRefusalFallsBack
 2	76.00	TestThroughHoleThreadOutsideTheClass
 2	66.00	TestThroughHoleThreadIsBuiltDirectly
-2	53.60	TestApartSolidsSecondShape
+2	24.99	TestApartSolidsSecondShape
 2	17.00	TestThroughHoleThreadIsReadByLaterOperations
 2	1.00	TestSharedArcUlpRadiiMissEveryExactRoute
 2	0.01	TestArrangeSuccessRecordsOneTransformEntryPerBody
@@ -111,7 +111,7 @@
 2	4.70	TestShellClosedReadsTheWallASeatPassed
 2	0.60	TestStitchMirroredCurvedCapWeldsToItsWall
 2	0.01	TestStitchPlacedTubeMirrored
-4	59.87	TestApartSolidsCutWithOverlappingBoxes
+4	45.18	TestApartSolidsCutWithOverlappingBoxes
 4	35.00	TestCutChargedJoinFallsBack
 10	28.00	TestDirectWorkCountsTheCap
 13	30.00	TestFirstReadStatesOneBound
@@ -123,6 +123,7 @@
 2	0.50	TestUnionRetainedSideEdgeContactRefused
 2	0.02	TestVerifyConcurrentWithVerify
 2	1.20	TestVerifyOpenRootFilletFlushContact
+3	58.72	TestFurtherThreadsAreBuiltDirectly
 3	12.00	TestBodyGeometryBoundary
 3	0.03	TestAxialLoftPrismUnionIndependentUnequalTabs
 3	0.01	TestCICPUClassShard2
@@ -137,7 +138,6 @@
 3	10.80	TestFacetedSourcePatchSlabControl
 3	0.30	TestFlushContactClipBounds
 3	6.70	TestFreeformCutSecondPose
-3	70.46	TestFurtherThreadsAreBuiltDirectly
 3	0.11	TestHistoryFollowsTheShape
 3	16.94	TestHoleAxisIsFoundInTurnedThinPlates
 3	0.06	TestImagesKeepBothShapes
@@ -179,6 +179,7 @@
 3	0.03	TestVerifyLeavesWhatTheCutCannotHelp
 3	0.06	TestVerifyMotionReadsTheCut
 3	0.21	TestVerifyReadsTheCut
+4	22.66	TestEditsUseTheSurfaceBound
 4	1.00	TestArrangeCanceledMidwayLeavesTheDocumentUnchanged
 4	0.01	TestCICPUClassShard3
 4	12.60	TestCertifySectorAboutTiltedAxis
@@ -218,14 +219,14 @@
 4	12.00	TestUnionFlushCapTangentBossRefused
 4	0.03	TestUnionSharedCapBossOnPlate
 4	52.60	TestVerifyBuildsEachModelOnce
-14	26.53	TestMovedRevolveLaterStepsAgree
+14	32.27	TestFlangedPipeKeepsTheBooleanUnbuilt
+14	24.51	TestMovedRevolveLaterStepsAgree
 14	9.40	TestUnionRoundedRootLugsJoinInOneStep
 4	1.02	TestBrepScaleLeavesTheCrossingAuditToVerify
 4	0.01	TestBooleanHistoryInputsChargesBeforeItReads
 4	0.01	TestScaleSourceGroupsChargesEachRead
 4	1.66	TestLocatedErrorHoldsEverySliver
 4	0.40	TestReadersUseTheSurfaceBound
-4	1.50	TestEditsUseTheSurfaceBound
 4	0.05	TestSettledNearReadsAllAtASharpEdge
 4	0.10	TestCopiesKeepApartByTheSurfaceBound
 4	0.10	TestFineMeshStatesTheSurfaceBound
@@ -250,6 +251,7 @@
 4	0.10	TestContactStatesALoosePatch
 4	0.10	TestALoosePatchElsewhereLeavesALaterCutAlone
 4	0.30	TestEarlierReadingsLeaveACutAndAnEditAlone
+5	0.49	TestLoftCylinderCommonPlacementTakesQuarterTurns
 5	0.10	TestAxialLoftPrismUnionManyIndependentTabs
 5	18.80	TestBlindGroupFaceLedger
 5	0.60	TestBooleanDispatchAnalyticPrefix
@@ -263,7 +265,6 @@
 5	0.01	TestFaceDepartureReader
 5	0.01	TestLoftCertifiedRewriteWorkLimitKeepsDefault
 5	3.10	TestLoftCylinderBoreCentroidDiameter
-5	2.00	TestLoftCylinderCommonPlacementTakesQuarterTurns
 5	4.40	TestLoftMirrorCylinderPlaceTeethCancelled
 5	0.10	TestLoftVolumeComposeBudgetAndCancellation
 5	0.80	TestLoftVolumeComposeRealDisplacedNonjunction
@@ -326,6 +327,7 @@
 6	3.20	TestUnionSharedCapPartialOverlap
 6	0.50	TestUnionUncertainSweptWallContactRefused
 6	50.00	TestBlindHoleThreadIsBuiltDirectly
+7	1.77	TestArcFilletKeepsTheMeshAreaBound
 7	0.01	TestCICPUClassShard6
 7	1.00	TestCIWorkflowRaceShardsCoverEveryPackage
 3	12.40	TestChamferCapLoopSubsetEnds
@@ -398,7 +400,6 @@
 8	0.04	TestSourceGridUnionKeepsFinalChainProducer
 8	0.02	TestSweepPairFacetedFloorRefusesUnprovedPath
 8	2.70	TestThreadCutIsTheBooleans
-8	2.20	TestThreadImagesKeepBothShapes
 8	4.00	TestThreadIsCutOutsideTheClass
 8	1.90	TestThreadIsReadFromManyGoroutines
 8	0.90	TestThreadRoomIsSafe
@@ -759,4 +760,3 @@
 5	0.05	TestTurnedHoleRimHoldsARoundedCap
 5	0.10	TestTurnedHoleRefusesAnEndAtARoundedCap
 0	1.00	TestRoundedRimBoundCoversItsShift
-6	1.00	TestArcFilletKeepsTheMeshAreaBound
