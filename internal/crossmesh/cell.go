@@ -67,8 +67,16 @@ func (b *builder) cell(ctx context.Context, j int) error {
 		}
 		// Of two diagonals the one that crosses less of the strip lies nearer the wall. A later Boolean that cuts a facet
 		// beside a long one tilts its parts, and refuses its operand where they tilt too far from the wall.
+		//
+		// Three corners at one place across the strip, such as the ends of three mouths one above the next, are no facet:
+		// their long edge gives way, and no edge that would make such a facet is taken.
+		level := 4 * bend * mid(b.Radius) * b.q
+		flat := func(x, y, z triangulation.Point2) bool { return max(x.U, y.U, z.U)-min(x.U, y.U, z.U) <= level }
 		if err := triangulation.SwapEdgesWhere(ctx, points, tris, func(from, to, c, d triangulation.Point2) bool {
-			return math.Abs(c.U-d.U) < math.Abs(from.U-to.U)-4*bend*mid(b.Radius)*b.q
+			if flat(from, to, c) {
+				return (c.V-from.V)*(c.V-to.V) < 0
+			}
+			return !flat(from, to, d) && !flat(c, d, from) && !flat(c, d, to) && math.Abs(c.U-d.U) < math.Abs(from.U-to.U)-level
 		}); err != nil {
 			return err
 		}
