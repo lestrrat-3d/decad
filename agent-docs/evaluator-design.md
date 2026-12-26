@@ -574,7 +574,9 @@ terms, and the level and section displacements carried through L. L and its char
 axes and the placement alone, so `breprecord.Build` reads them once per distinct frame
 (`prismrecord.FrameLifts`); two frames share a reading only where every float of their axes has the same
 bits. `MassProperties` reads the exact image
-under the same map (`agent-docs/multibody-dynamics-design.md` §8.1). The centroid takes no charge: an
+under the same map (`agent-docs/multibody-dynamics-design.md` §8.1). A ball's closed formula
+(`massmoment.SourceSphere`) knows no map, so it takes the charge of its placement's basis: its mass by
+||det B| − 1|, its inertia by that and by e. The centroid takes no charge: an
 affine map carries a body's centroid to its image's centroid. The box takes
 none either: each reading is the extreme of the linear functional g·L over
 the plane-coordinate body, which is exact for any linear map, and the

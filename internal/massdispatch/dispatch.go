@@ -42,7 +42,11 @@ func Properties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, d
 		if err := ctx.Err(); err != nil {
 			return massmoment.MassReadings{}, err
 		}
-		return massmoment.SourceSphere(ctx, sphere.Radius, b.Centroid, density)
+		charge, err := placementCharge(b.Payload.Transform())
+		if err != nil {
+			return massmoment.MassReadings{}, err
+		}
+		return massmoment.SourceSphere(ctx, sphere.Radius, b.Centroid, density, charge)
 	}
 	if cylinder, ok := contactround.RevolvedCylinderAtPose(b, r3.Identity()); ok {
 		if err := ctx.Err(); err != nil {
@@ -101,6 +105,18 @@ func Properties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, d
 	// not change its centroidal inertia, and a signed-permutation basis only
 	// reorders its three dimensions. Work in exact dyadics until division by 12.
 	return massmoment.CardinalBoxProperties(ctx, pp.MassRecord(), b.Centroid, density)
+}
+
+// placementCharge is what a placement owes for its departure from an exact rotation. The identity owes nothing.
+func placementCharge(placement r3.Transform) (massmoment.MapCharge, error) {
+	if placement.Basis() == r3.Identity().Basis() {
+		return massmoment.MapCharge{}, nil
+	}
+	linear, err := massmoment.PlacementRotation(placement)
+	if err != nil {
+		return massmoment.MapCharge{}, err
+	}
+	return massmoment.MapChargeOf(linear)
 }
 
 // analyticOrMeshMassProperties keeps an analytic arm's result unless that arm
