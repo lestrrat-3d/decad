@@ -1193,7 +1193,15 @@ takes the same transfer after its own `Tessellate(VerifyAll)` proves boundary
 and occupied volume. That tessellation's facet-pair contact audit supplies the
 embedding evidence for the held mesh. The source mesh's occupied-volume bound
 already covers the partial sweep, and the image multiplies it by the factor
-cubed. Its initial chord is `nextafter(0.05/max(1, factor), 0)` mm. The mesh
+cubed. A meridian of straight lines tries `nextafter(0.001/max(1, factor), 0)` mm
+first, so the area bound of its image stays within `Verify`'s default tolerance
+at ordinary sizes. It does so only where the rounding of the moved coordinates,
+`2⁻⁵¹` of their size, is at most `2⁻¹⁰` of the scaled chord: past that the
+rounding could fold facets the coarser mesh keeps apart. If the source mesh or
+the image refuses the finer chord, `ScaledAt` takes the one every other meridian
+takes, `nextafter(0.05/max(1, factor), 0)` mm. `Verify` runs the crossing check
+of either image. A meridian with an arc takes that chord alone: the fine one asks
+for far more facets there and still leaves the area bound beyond that tolerance. The mesh
 keeps each source face's origin roles. Planar faces keep scaled plane tags;
 curved faces publish `Faceted`, including a sphere's one face with no edge or
 loop. The faceted topology builder admits that zero-boundary case only for a

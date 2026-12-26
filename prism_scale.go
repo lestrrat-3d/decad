@@ -7,9 +7,12 @@ import (
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -60,6 +63,53 @@ func revolveScaleSource(ctx context.Context, b *Body, source revolvePayload, fac
 	// The source's VerifyAll tessellation already ran the facet-pair contact
 	// audit on the held mesh, so no second audit is added here.
 	return certifiedScaleSource(ctx, b, chord)
+}
+
+// fineRevolveImage is the image of a solid Revolve whose meridian has straight
+// lines alone, from a mesh at the fine chord a curved prism takes first. The
+// area bound follows the chord, and at the one revolveScaleSource takes it is
+// beyond Verify's default tolerance at ordinary sizes. An error means only that
+// the finer mesh does not serve, and the caller then takes the coarse one. A
+// meridian with an arc is refused here: its wall is curved both ways, so the
+// fine chord asks for far more facets and still leaves the area bound beyond
+// that tolerance.
+//
+// far is the size of the coordinates the map works on. Their rounding can fold
+// small facets that a coarse mesh keeps apart, which Verify alone would find
+// (agent-docs/command-api-design.md §3.1). So the finer mesh serves only where
+// that rounding is under a thousandth of its scaled chord.
+func fineRevolveImage(ctx context.Context, b *Body, source revolvePayload, factor, far float64,
+	image func(context.Context, facetedPayload) (*Body, error)) (*Body, error) {
+	chord := math.Nextafter(0.001/math.Max(1, factor), 0)
+	if source.SurfaceResult || !source.Xform.IsValid() || source.SectionDelta != 0 || chord <= 0 || !straightMeridian(source.Profile) {
+		return nil, fmt.Errorf("%w: the finer chord takes an exact solid Revolve of straight lines", ErrUnsupported)
+	}
+	if !(far*0x1p-51 <= factor*chord*0x1p-10) {
+		return nil, fmt.Errorf("%w: the anchor is too far away for the finer chord", ErrUnsupported)
+	}
+	ctx, keep := topo.WithTrialChecks(ctx)
+	fp, err := certifiedScaleSource(ctx, b, chord)
+	if err != nil {
+		return nil, err
+	}
+	scaled, err := image(ctx, fp)
+	if err != nil {
+		return nil, err
+	}
+	keep()
+	return scaled, nil
+}
+
+// straightMeridian reports whether every meridian segment is a line, whole or trimmed.
+func straightMeridian(profile momentinput.Profile) bool {
+	for _, loop := range append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...) {
+		for _, segment := range loop.Segments {
+			if _, line := segment.(sectionrecord.LineSeg); !line {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // auditHeldScaleContact checks every held facet pair of a scale source for
