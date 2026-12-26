@@ -470,7 +470,7 @@
 2	0.01	TestSolidFromMeshFilletsAnEdge
 2	4.30	TestStackedOpposedArcLoops
 2	0.10	TestStackedOpposedInterfacePockets
-2	0.01	TestStackedUnionBlocksApartTakeMeshPath
+2	0.01	TestStackedUnionBlocksApartKeepTheirRecords
 2	1.50	TestStackedUnionCrossingBossStanding
 2	0.30	TestStackedUnionSeparateBossesFillet
 2	0.01	TestStemOutsideTorusArcsMatchesSingleSweepOracle
