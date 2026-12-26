@@ -1685,6 +1685,9 @@ the record for a bent bar.
   radius. The meridian then keeps to the axis in one run, which ends at an opening. A ring runs between two positive radii,
   proven unequal, as a torus cut by the cap's plane does. The meridian then stays off the axis and opens no second cap,
   because a plate with a ring through both caps falls apart.
+- Where the tool's flat end lies in a cap and a hole of the plate is already there, the cut leaves two pieces on that
+  line, the tool's own outside the hole and the cap's inside it. `joinFlats` writes them as one segment, from the two
+  recorded outer points, so the opening is one.
 - A torus's circle whose parameter starts within the part would leave two walls there. Its record is then restated on plane
   axes turned by whole quarter turns (`quarterTurned`), which moves that start out of the part. The turn only swaps numbers
   and changes signs, so it is exact. Where no quarter point is clear of the part, both walls stay.
