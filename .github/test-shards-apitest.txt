@@ -4161,3 +4161,4 @@
 13	0.20	TestPointDistanceUnverifiedCrossing
 14	0.10	TestPointDistanceUnverifiedEdge
 5	0.10	TestPointDistanceUnverifiedMouth
+4	0.50	TestVerifyReadsTheGapOfACutBodyFromItsFaces

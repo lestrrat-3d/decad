@@ -194,6 +194,15 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 			return verifyPairOutcome{}, err
 		}
 	}
+	if res.Verdict == boundaryaudit.PairUndecided && cfg.Clearances {
+		found, ok, err := cutPairGap(ctx, history, a, b, geomCache)
+		if err != nil {
+			return verifyPairOutcome{}, err
+		}
+		if ok {
+			res = found
+		}
+	}
 	if res.Verdict == boundaryaudit.PairUndecided {
 		// The exact planar relation (internal/verifyrun/clearance.go) answers what the
 		// analytic kernel left open — a pair an operand has no carrier model

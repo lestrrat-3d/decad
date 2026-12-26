@@ -150,6 +150,13 @@ Boundary distance alone MUST NOT turn nesting into disjointness. A nesting cast
 must preserve three outcomes — outside, inside, undecided — instead of returning
 one `bool` that merges inside with failed classification.
 
+**The gap of a cut body** (`internal/verifyrun/cut_gap.go`). A `revolveinset.Payload` has no carrier model. Where
+history states it as `x − y` and clearances are asked, the pair is read with `x` in its place, down the chain of such
+Cuts. `x − y` lies in `x`, so the lower end of `x`'s gap holds. Where the box of every removed tool is proven farther
+from the other body's box than the upper end of that gap, the nearest points lie in no tool, so the upper end holds too
+and the pair is `boundaryaudit.PairDisjoint` with that interval. Anything else falls to the arm below. The tolerance
+gate's diameter is read from the two bodies themselves, never from `x`.
+
 **The exact planar arm** (`internal/verifyrun/clearance.go`) answers a pair the analytic
 kernel leaves `boundaryaudit.PairUndecided` when one operand is a payload that kernel has
 no carrier model for and the exact planar relation can read: a
