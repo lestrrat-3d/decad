@@ -210,6 +210,7 @@
 1	0.01	TestShellCupTessellateOutwardBox
 1	0.10	TestShellGivesEachDirectionItsOwnThickness
 1	4.30	TestShellOffsetRectangularBoss
+1	2.00	TestShellOneRoundedEdge
 1	1.00	TestShellOneRoundedEdgeLater
 1	0.87	TestShellRoundBossesFromBelow
 1	0.09	TestShellRoundBossesRefused
@@ -1207,7 +1208,6 @@
 5	0.01	TestShellCupWallContextCancellationDuringOffset
 5	0.10	TestShellInwardSectionWorkBudget
 5	0.20	TestShellNoOpenings
-5	2.00	TestShellOneRoundedEdge
 5	0.01	TestShellSideOpeningRefusals
 5	0.01	TestSolidFromMeshRefusals
 5	0.02	TestStackedUnionBracketShell
