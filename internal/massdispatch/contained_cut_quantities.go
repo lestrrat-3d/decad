@@ -5,6 +5,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/clearance/pairkernel"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/prooflineage"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/units"
@@ -27,6 +28,9 @@ func (e *ContainedCutEvidenceError) Unwrap() error { return e.cause }
 func CaptureContainedCutQuantities(ctx context.Context, result, target, tool *topo.Body) error {
 	if _, ok := result.Payload.(facetedrecord.Payload); !ok {
 		return nil
+	}
+	if len(tool.SurfaceChecks()) == 0 && len(target.SurfaceChecks()) == 0 && measurement.ReachesPast(tool.Bounds, target.Bounds) {
+		return ctx.Err() // no containment, which the proof below would only find out from every face
 	}
 	proof, err := pairkernel.Pair(ctx, target, tool, false, nil)
 	if err != nil {
