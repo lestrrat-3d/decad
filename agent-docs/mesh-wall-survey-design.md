@@ -134,7 +134,8 @@ matrix.
 
 A cap blend has a form in its own coordinates: its walls and caps are read from the record and its band patches from a
 throwaway build of the record there, whose faces are named back on the body by role. A turn of the pull under C7 applies to
-the patch ranges as to the walls, and a face with no matching role withdraws the survey.
+the patch ranges as to the walls, and a face with no matching role withdraws the survey. A cap blend
+under a map that only swaps and reverses axes leans no face and is read as placed, without that build.
 
 A record whose survey reads the placed faces (a draft, a BRep with bands or a shelled boss or pocket) has no
 form in its own coordinates. Both its verdicts, and those of a map beyond C9, are about the stored image and the given

@@ -54,8 +54,25 @@ func rigidlyMoved(payload topo.Payload) (movedRecord, bool) {
 	if !ok {
 		return movedRecord{}, false
 	}
+	// A cap blend's own view takes a second build. A map that only swaps and reverses axes leans no face, so the placed
+	// body is read as it stands.
+	if _, blend := own.(capblend.Payload); blend && swapsAxes(m) {
+		return movedRecord{}, false
+	}
 	charge, err := massmoment.MapChargeOf(m)
 	return movedRecord{own: own, m: m, walls: walls, defect: charge.Stretch}, err == nil && charge.Stretch <= rigidDefect
+}
+
+// swapsAxes reports whether every entry of the orthonormal map m is exactly zero, one or minus one.
+func swapsAxes(m [3][3]*big.Rat) bool {
+	for _, row := range m {
+		for _, x := range row {
+			if x.Sign() != 0 && !(x.IsInt() && x.Num().CmpAbs(big.NewInt(1)) == 0) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // rigidPull answers the pull question for the body moved rigidly. In the record's own coordinates a direction c frees or
