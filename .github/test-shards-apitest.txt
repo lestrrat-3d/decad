@@ -3993,3 +3993,10 @@
 4	2.00	TestHolesInTurnedShaftOutsideTheClass
 3	13.00	TestAreaWhereWallsLieOnOneAnother
 14	6.00	TestAreaOfADiscLessARodOnItsWall
+1	0.60	TestRefineOfExactBars
+7	1.50	TestStepsAfterExactBars
+7	0.70	TestBoxOnExactPipe
+14	0.60	TestHoleInTurnedShaftIsExact
+4	0.80	TestTwoHolesInOneStep
+4	0.40	TestHolesInTurnedShaftOutsideTheClass
+1	0.50	TestUnionMovedBossOnJoinedPlateIsExact

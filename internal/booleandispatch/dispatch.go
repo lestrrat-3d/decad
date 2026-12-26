@@ -88,6 +88,7 @@ type Hooks struct {
 // (agent-docs/prism-boolean-design.md §11).
 func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
+	left, right := a, b
 	body, ok, err := analyticRoutes(ctx, op, env, a, b, hooks)
 	if err == nil && !ok && hooks.Inset && op == meshbool.OpUnion {
 		body, ok, err = revolveinset.Union(ctx, env, a, b) // agent-docs/coplanar-contact-design.md §29.6
@@ -98,6 +99,10 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		}
 		ok = err == nil && body != nil
 	}
+	if err == nil && !ok {
+		a, b = left, right
+		body, ok, err = rebuildWide(ctx, op, env, a, b, hooks)
+	}
 	if err != nil || !ok || body == nil {
 		return body, ok, err
 	}
@@ -106,6 +111,24 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	}
 	if err := prismboolean.RememberSources(ctx, op, body, []*topo.Body{a, b}); err != nil {
 		return nil, false, err
+	}
+	return body, true, nil
+}
+
+// rebuildWide builds a joined body again from the prisms it came from where they stand on different planes, have holes or
+// are displaced (agent-docs/prism-boolean-design.md Part G §3 "A1 from remembered sources"). It is the last exact route, so
+// every pair another one takes keeps its result. The mesh that Ordinary gives stays beside the record for the operations
+// that refuse it, so a result sets Partial.
+func rebuildWide(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || needsInsetMesh(a, b) {
+		return nil, false, nil
+	}
+	body, ok, err := prismboolean.RebuildWide(ctx, op, env, a, b)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	if hooks.Partial != nil {
+		*hooks.Partial = true
 	}
 	return body, true, nil
 }
@@ -366,22 +389,9 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	}
 	// agent-docs/prism-boolean-design.md Part G §3 "A1 from remembered sources":
 	// a joined body whose own section no route above takes is built again from
-	// the prisms it came from. The mesh the ordinary pair gives stays beside the
-	// record for the operations that refuse it.
-	if !hooks.Ordinary {
-		body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b)
-		if err != nil {
-			return nil, false, err
-		}
-		if ok {
-			if hooks.Partial != nil {
-				*hooks.Partial = true
-			}
-			return body, true, nil
-		}
-	}
-	if op != meshbool.OpCut && op != meshbool.OpUnion {
-		return nil, false, nil
+	// the prisms it came from.
+	if body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b); ok || err != nil || op != meshbool.OpCut && op != meshbool.OpUnion {
+		return body, ok, err
 	}
 	if body, ok, err := ownPlaneRoute(ctx, op, env, a.Payload, b.Payload); ok || err != nil {
 		return body, ok, err
