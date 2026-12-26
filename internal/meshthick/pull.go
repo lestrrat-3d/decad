@@ -23,6 +23,14 @@ import (
 // bound twice, so a hit is not the mesh's own approximation of the triangle's
 // neighbours.
 func Undercuts(budget *proofbound.WorkBudget, t *Tree, pull r3.Vec, clearance float64) ([]int, error) {
+	return UndercutsOfMoved(budget, t, pull, clearance, 0)
+}
+
+// UndercutsOfMoved is Undercuts for a body whose points may each lie up to shift from those of the mesh. A blocking
+// triangle then counts only where the ray both leaves its own triangle and meets the blocking one so far inside their
+// edges that no such shift, and no rounding of the ray, takes it past one. The ray from a triangle's centre often meets
+// the edge two triangles of a flat face share, so three more points are tried.
+func UndercutsOfMoved(budget *proofbound.WorkBudget, t *Tree, pull r3.Vec, clearance, shift float64) ([]int, error) {
 	if t.Empty() {
 		return nil, nil
 	}
@@ -44,14 +52,50 @@ func Undercuts(budget *proofbound.WorkBudget, t *Tree, pull r3.Vec, clearance fl
 		if along < 0 {
 			dir = pull.Scale(-1)
 		}
-		origin := a.Add(b).Add(c).Scale(1.0 / 3)
-		_, _, hit, err := t.nearestHit(budget, origin, dir, i, clearance, math.Inf(1), Entering)
-		if err != nil {
-			return nil, err
-		}
-		if hit {
-			blocked = append(blocked, i)
+		centre := a.Add(b).Add(c).Scale(1.0 / 3)
+		origins := [4]r3.Vec{centre, a.Add(centre).Scale(0.5), b.Add(centre).Scale(0.5), c.Add(centre).Scale(0.5)}
+		for k, origin := range origins {
+			if k > 0 && shift == 0 {
+				break
+			}
+			dist, by, hit, err := t.nearestHit(budget, origin, dir, i, clearance, math.Inf(1), Entering)
+			if err != nil {
+				return nil, err
+			}
+			if hit && (shift == 0 || t.wellInside(origin, dir, i, by, dist, clearance, shift)) {
+				blocked = append(blocked, i)
+				break
+			}
 		}
 	}
 	return blocked, nil
+}
+
+// wellInside reports whether the ray still leaves triangle from and meets triangle i, beyond clearance, when the corners
+// of both each move by up to shift.
+func (t *Tree) wellInside(origin, dir r3.Vec, from, i int, dist, clearance, shift float64) bool {
+	left, okFrom := t.roomAt(origin, dir, from, shift)
+	met, okMet := t.roomAt(origin.Add(dir.Scale(dist)), dir, i, shift)
+	return okFrom && okMet && dist-left-met > clearance
+}
+
+// roomAt reports whether a line along dir that passes at, a rounded point of triangle i's plane, meets triangle i farther
+// inside its edges than reach, which it returns. In the triangle's plane, and along the line, a shift of the corners moves
+// the meeting point by at most the shift over the cosine between line and normal, and the rounding of at, some units in
+// the last place of the coordinates, does the same. reach is four times both, which covers the turn of the plane and
+// the rounding of this reading too.
+func (t *Tree) roomAt(at, dir r3.Vec, i int, shift float64) (reach float64, ok bool) {
+	n, far := t.normals[i], 0.0
+	for _, p := range [4]r3.Vec{at, t.verts[t.tris[i][0]], t.verts[t.tris[i][1]], t.verts[t.tris[i][2]]} {
+		far = max(far, math.Abs(p.X), math.Abs(p.Y), math.Abs(p.Z))
+	}
+	reach = 4 * (shift + 0x1p-49*far) / math.Abs(n.Dot(dir))
+	for k := range 3 {
+		a, b := t.verts[t.tris[i][k]], t.verts[t.tris[i][(k+1)%3]]
+		edge := b.Sub(a)
+		if !(n.Dot(edge.Cross(at.Sub(a))) > reach*edge.Len()) {
+			return reach, false
+		}
+	}
+	return reach, true
 }

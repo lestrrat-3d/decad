@@ -102,6 +102,18 @@ func WithDraftAllowance(a units.Value) WallToken {
 // wall's positive side in place of a solid's outward normal
 // (agent-docs/surface-design.md §2.3, §9.1); every other sheet family reads
 // CoverageUnavailable.
+//
+// A body moved by Transform is read as moved rigidly, by the rotation its
+// stored matrix rounds, and v as every direction its numbers can state: each
+// may be off by 2^-51 of v's length, the rounding of an angle within one turn,
+// and by the matrix's own rounding. An exact body proven free along an axis of
+// its sketch plane, or along or square to one of its straight walls, is free
+// where that direction is one of them. A slope below about 4.4e-16 therefore
+// counts as straight. An undercut is stated against the given numbers alone,
+// and does not claim that every other direction v can state is blocked too. A
+// body with a cap blend, a draft or a banded or shelled face keeps the exact
+// image of its stored matrix, and v its given numbers
+// (agent-docs/mesh-wall-survey-design.md §9).
 func WithPullDirection(v r3.Vec) Token {
 	return verifyOption{option.New(identPullDirection{}, v)}
 }

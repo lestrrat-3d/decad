@@ -140,7 +140,7 @@ func WallNormalDecision(w SideWalk, m PlacedFrameMap, pull r3.Vec) (PullVerdict,
 		}
 		t2 := proofbound.IntervalAdd(proofbound.IntervalSquare(tu), proofbound.IntervalSquare(tv))
 		num := proofbound.IntervalSub(proofbound.IntervalScale(tv, du), proofbound.IntervalScale(tu, dv))
-		return DecideIntervalComponent(num, t2, pull2), true
+		return m.firmly(DecideIntervalComponent(num, t2, pull2), num.Hi, num.Lo, t2, pull2), true
 	case WalkCircular:
 		sigma := big.NewRat(1, 1)
 		if w.Th1 < w.Th0 {
@@ -159,7 +159,8 @@ func WallNormalDecision(w SideWalk, m PlacedFrameMap, pull r3.Vec) (PullVerdict,
 		if !ok {
 			return PullUndecided, false
 		}
-		return DecideCircularComponent(minLo, minHi, maxLo, maxHi, pull2), true
+		one := proofbound.PointInterval(big.NewRat(1, 1))
+		return m.firmly(DecideCircularComponent(minLo, minHi, maxLo, maxHi, pull2), minHi, maxLo, one, pull2), true
 	default:
 		return PullUndecided, false
 	}
@@ -215,6 +216,28 @@ func DecideIntervalComponent(num, scale2 proofbound.RatInterval, pull2 *big.Rat)
 	return PullUndecided
 }
 
+// firmly keeps an opposed verdict only where a turn of the pull by up to m.Allow, an angle whose sine it bounds, cannot
+// undo it. low bounds from above the least component of the face, and high from below the greatest, each times
+// sqrt(scale2 * pull2). A component c stays below zero and off -1 under the turn where -c and sqrt(1-c²) both exceed
+// Allow.
+func (m PlacedFrameMap) firmly(verdict PullVerdict, low, high *big.Rat, scale2 proofbound.RatInterval, pull2 *big.Rat) PullVerdict {
+	if verdict != PullOpposes || m.Allow == 0 {
+		return verdict
+	}
+	allow2, ok := proofbound.RatOf(m.Allow)
+	if !ok {
+		return PullUndecided
+	}
+	allow2.Mul(allow2, allow2)
+	least := new(big.Rat).Mul(new(big.Rat).Mul(scale2.Hi, pull2), allow2)
+	most := new(big.Rat).Mul(new(big.Rat).Mul(scale2.Lo, pull2), allow2.Sub(big.NewRat(1, 1), allow2))
+	if low.Sign() >= 0 || new(big.Rat).Mul(low, low).Cmp(least) <= 0 ||
+		high.Sign() < 0 && new(big.Rat).Mul(high, high).Cmp(most) >= 0 {
+		return PullUndecided
+	}
+	return verdict
+}
+
 // CapNormalDecision answers §6's rule for a planar face whose outward normal
 // is an exact `sign` multiple of the placed frame's own n direction (sign is
 // always ±1: a prism's two caps, or a cup's kept cap/pocket floor/rims under
@@ -232,7 +255,7 @@ func CapNormalDecision(m PlacedFrameMap, pull r3.Vec, sign float64) (PullVerdict
 	pull2 := proofbound.IvVec3NormSq(pv).Lo
 	scale2 := proofbound.IvVec3NormSq(m.Dn).Lo
 	num := new(big.Rat).Mul(rSign, proofbound.IvVec3Dot(m.Dn, pv).Lo)
-	return DecideRationalComponent(num, scale2, pull2), true
+	return m.firmly(DecideRationalComponent(num, scale2, pull2), num, num, proofbound.PointInterval(scale2), pull2), true
 }
 
 // circularWindow encloses a circular walk's denoted window counterclockwise,

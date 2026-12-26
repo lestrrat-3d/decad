@@ -3929,9 +3929,12 @@
 4	0.30	TestDistanceToPointBelowTheHeldMeshBoundStatesThatBound
 4	0.30	TestPointQueriesKeepTheirAnswerWhereTheHeldMeshIsFineEnough
 4	2.00	TestPullBlockedByTheBody
+4	0.10	TestPullOffTheAxisBySomeDigits
+4	3.00	TestPullAfterQuarterTurns
 15	0.60	TestUnionTurnedBossesOnADisc
 15	0.16	TestUnionTurnedBossesOnAPlate
 1	0.40	TestUnionTurnedBossesOnArcs
+1	2.00	TestPullOnATurnedBody
 15	0.37	TestUnionTurnedBossesKeepInnerNames
 9	0.30	TestTiltedCutRefines
 9	0.30	TestTiltedCutKeepsErrorsInPlace

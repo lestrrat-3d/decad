@@ -41,7 +41,7 @@ func listVerdict(faces *[]*topo.Face, undecided *bool, f *topo.Face, verdict sur
 	return true
 }
 
-// Prism surveys a prism's faces against the pull, through the exact
+// Prism surveys a prism's faces against the pull, which may turn by up to allow (survey2d.PlacedFrameMap.Allow), through the exact
 // three-valued survey2d reader shared with Cup and capblendsurvey's
 // receiver-wall loop: planar sides and caps carry one
 // normal each, cylindrical sides sweep their walk's exact angular range. A
@@ -60,7 +60,7 @@ func listVerdict(faces *[]*topo.Face, undecided *bool, f *topo.Face, verdict sur
 // orientation the solid would have had: the identical outward normal, from
 // the identical code. The survey therefore quantifies over exactly the
 // sheet's own published faces, which are its walls.
-func Prism(b *topo.Body, pp prismrecord.Payload, pull r3.Vec) verifypublish.UndercutSurvey[*topo.Face] {
+func Prism(b *topo.Body, pp prismrecord.Payload, pull r3.Vec, allow float64) verifypublish.UndercutSurvey[*topo.Face] {
 	if _, ok := pull.Normalize(); !ok {
 		return outcome{}
 	}
@@ -68,6 +68,7 @@ func Prism(b *topo.Body, pp prismrecord.Payload, pull r3.Vec) verifypublish.Unde
 	if !okM {
 		return outcome{}
 	}
+	m.Allow = allow
 	roles := topobuild.FacesByRole(b)
 	loops, err := boundarywalk.SurveyLoops(nil, boundarywalk.Profile(pp.Profile))
 	if err != nil {
@@ -112,8 +113,9 @@ func Prism(b *topo.Body, pp prismrecord.Payload, pull r3.Vec) verifypublish.Unde
 // Revolve surveys a revolved body's faces against the pull: each
 // wall's normal is n_ρ·radial(φ) + n_z·ŵ over the meridian range its walk
 // sweeps and the azimuth range of the sweep. A pull exactly along the axis is
-// decided from the recorded meridian, in exact numbers (alongAxis).
-func Revolve(b *topo.Body, rp revolveplan.Payload, pull r3.Vec) verifypublish.UndercutSurvey[*topo.Face] {
+// decided from the recorded meridian, in exact numbers (alongAxis). The pull may
+// turn by up to turn, as Prism's by allow.
+func Revolve(b *topo.Body, rp revolveplan.Payload, pull r3.Vec, turn float64) verifypublish.UndercutSurvey[*topo.Face] {
 	if rp.SectionDelta != 0 {
 		// The survey reads the recorded meridian's own tangents as exact, and a
 		// displaced meridian's tangents only sit within its displacement of the
@@ -136,12 +138,12 @@ func Revolve(b *topo.Body, rp revolveplan.Payload, pull r3.Vec) verifypublish.Un
 		return outcome{}
 	}
 	if AlongAxis(rp, pull) {
-		return alongAxis(rp, loops, roles, pull)
+		return alongAxis(rp, loops, roles, pull, turn)
 	}
 	if sweep, ok := quarterSweep(rp, pull); ok {
-		return acrossAxis(rp, loops, roles, sweep)
+		return acrossAxis(rp, loops, roles, sweep, turn)
 	}
-	allow := proofbound.AbsSumUpper(rp.Ax.DUBound, rp.Ax.DVBound)
+	allow := proofbound.AbsSumUpper(rp.Ax.DUBound, rp.Ax.DVBound, turn)
 	if !rp.Full {
 		allow = proofbound.AbsSumUpper(allow, rp.AngularDelta())
 	}
@@ -231,7 +233,7 @@ func quarterSweep(rp revolveplan.Payload, pull r3.Vec) (revolvesurvey.QuarterSwe
 
 // acrossAxis decides each face for such a pull: a wall by whether its segments look away from the axis or toward it, read
 // in exact numbers in the sketch plane, and an end cap by its azimuth.
-func acrossAxis(rp revolveplan.Payload, loops [][]survey2d.SideWalk, roles map[string]*topo.Face, sweep revolvesurvey.QuarterSweep) outcome {
+func acrossAxis(rp revolveplan.Payload, loops [][]survey2d.SideWalk, roles map[string]*topo.Face, sweep revolvesurvey.QuarterSweep, turn float64) outcome {
 	flat, err := r3.NewFrame(r3.Vec{}, r3.Vec{X: 1}, r3.Vec{Y: 1})
 	if err != nil {
 		return outcome{}
@@ -240,6 +242,9 @@ func acrossAxis(rp revolveplan.Payload, loops [][]survey2d.SideWalk, roles map[s
 	if !ok {
 		return outcome{}
 	}
+	// An end that is no whole quarter turn lies more than 1e-9 of one from it, so the sweep takes a radial component to at
+	// least that part of itself.
+	m.Allow = math.Min(turn*0x1p30, 0.5)
 	outward := r3.Vec{X: -rp.Ax.DV, Y: rp.Ax.DU}
 	// against reports whether plane's normal has a component against dir somewhere.
 	against := func(plane survey2d.SegmentWalk, dir r3.Vec) (survey2d.PullVerdict, bool) {
@@ -263,11 +268,12 @@ func acrossAxis(rp revolveplan.Payload, loops [][]survey2d.SideWalk, roles map[s
 
 // alongAxis decides each wall from its meridian segments: about the axis the component of a wall's normal along the axis
 // does not change, so it is that of the segment's own normal in the sketch plane. The end caps are square to the pull.
-func alongAxis(rp revolveplan.Payload, loops [][]survey2d.SideWalk, roles map[string]*topo.Face, pull r3.Vec) outcome {
+func alongAxis(rp revolveplan.Payload, loops [][]survey2d.SideWalk, roles map[string]*topo.Face, pull r3.Vec, turn float64) outcome {
 	m, ok := survey2d.NewPlacedFrameMap(rp.Frame, rp.Xform)
 	if !ok {
 		return outcome{}
 	}
+	m.Allow = turn
 	square := [2]survey2d.PullVerdict{survey2d.PullClear, survey2d.PullClear}
 	return meridianWalls(rp, loops, roles, square, func(plane survey2d.SegmentWalk) (survey2d.PullVerdict, bool) {
 		return survey2d.WallNormalDecision(survey2d.SideWalk{SegmentWalk: plane, Segs: []int{0}}, m, pull)
@@ -345,7 +351,7 @@ func cupWalksBudget(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord
 // being a pocket, the pocket floor (shellCap) and the rims face the open end
 // and the kept cap (capStart) faces away from it, so their outward normals
 // are ±N by which side of the outer floor the open end lies on.
-func Cup(b *topo.Body, cp cupwall.View, pull r3.Vec) verifypublish.UndercutSurvey[*topo.Face] {
+func Cup(b *topo.Body, cp cupwall.View, pull r3.Vec, allow float64) verifypublish.UndercutSurvey[*topo.Face] {
 	if _, ok := pull.Normalize(); !ok {
 		return outcome{}
 	}
@@ -354,6 +360,7 @@ func Cup(b *topo.Body, cp cupwall.View, pull r3.Vec) verifypublish.UndercutSurve
 	if !okM {
 		return outcome{}
 	}
+	m.Allow = allow
 	roles := topobuild.FacesByRole(b)
 
 	faces := []*topo.Face{}
