@@ -10034,8 +10034,9 @@ cosine's sign, so its least and greatest values over the box are two corners, ea
 exact corner, rounded outward. An end station's lower end is the closed form over the inner station range. A cell the
 closed form cannot read (a unit vector, the angle with `sin α` reaching zero, or the sign of `P·N3` undecided) reads row by
 row as the area enclosure `areaOn` does. decad-test requires, on the sphere-chain fixtures, every closed-form cell
-inside `areaOn`'s enclosure at both ends (`spherepipe.ObserveArcAreas`); at `arcSplitU = 2` a coarse sphere-wall
-station cell fails it.
+inside `areaOn`'s enclosure at both ends (`spherepipe.ObserveArcAreas`); on a corner that cycling the axes maps to
+itself, it reads the members of one of the three equal parts. At `arcSplitU = 2` a coarse sphere-wall station cell
+fails it.
 
 **Sphere-wall members.** `spherepipe` also builds a ring member whose wall is a sphere `K` (centre `C2`, radius `R2`,
 material inside), the shape of a corner sphere's cap. The ball touches the base and `K` from outside, so its centre
