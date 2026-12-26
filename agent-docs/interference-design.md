@@ -706,13 +706,16 @@ proves a row.
 without a mesh. It runs on a pair the kernel leaves undecided, and on an overlap the kernel proves without a
 containment certificate.
 
-- Where the parts fill a common cell, the pair overlaps. The volume is π times the exact sum of
-  `(r1² − r0²)·(z1 − z0)` over the common cells, and its bound covers the π interval and the rounding.
+- Where the parts fill a common cell, the pair overlaps. The volume is π·|det M| times the exact sum of
+  `(r1² − r0²)·(z1 − z0)` over the common cells, where M is the held matrix of the shared placement, and its bound
+  covers the π interval and the rounding.
 - Where they fill no common cell and no two rectangles meet, the pair is disjoint. Both solids turn about one line, so
   the distance between them is the distance between their outlines: the least over rectangle pairs of the distance in
-  the (radius, z) half plane, enclosed by directed square roots. It reads at most 4096 rectangle pairs.
+  the (radius, z) half plane. M stretches a length by a factor whose square lies within the entrywise sum of
+  `MᵀM − I` of one, and the gap is enclosed by that and directed square roots. It reads at most 4096 rectangle pairs.
 - Where the closures meet and no cell is common, the reading answers nothing and the pair keeps the verdict it had. So
-  does a pair the readers refuse, and one whose two lines differ in any bit.
+  does a pair the readers refuse, one whose two lines or placements differ in any bit, and one whose reading misses the
+  requested tolerance.
 
 ## 4. Full-containment certificate
 

@@ -5,9 +5,11 @@ import (
 	"math"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/r3"
 )
 
 // maxRectPairs caps the rectangle pairs one gap reading compares.
@@ -23,8 +25,10 @@ type Reading struct {
 
 // Between reads two round parts about one line (agent-docs/prism-boolean-design.md Part M) by their outlines. It
 // answers false where either is no such part, where they stand on different lines, and where they touch: the closures
-// meet and the interiors do not. Both solids turn about one line, so their distance is that of the outlines, and their
-// common volume is that of the common cells turned.
+// meet and the interiors do not. Both solids turn about one line, so in the records' coordinates their distance is that
+// of the outlines, and their common volume is that of the common cells turned. The shared placement carries both to the
+// world: it scales a volume by the determinant of its held matrix, and a length by a factor whose square lies within
+// that matrix's distance from a rotation.
 func Between(ctx context.Context, a, b *topo.Body) (Reading, bool, error) {
 	x, ok := read(a)
 	if !ok {
@@ -32,6 +36,22 @@ func Between(ctx context.Context, a, b *topo.Body) (Reading, bool, error) {
 	}
 	y, ok := read(b)
 	if !ok || x.axis != y.axis {
+		return Reading{}, false, ctx.Err()
+	}
+	basis := x.axis.xform.Basis()
+	var m [3][3]*big.Rat
+	for j, column := range []r3.Vec{basis.EX, basis.EY, basis.EZ} {
+		for i, c := range []float64{column.X, column.Y, column.Z} {
+			if m[i][j] = proof.FloatRat(c); m[i][j] == nil {
+				return Reading{}, false, ctx.Err()
+			}
+		}
+	}
+	det := massmoment.Determinant(m)
+	det.Abs(det)
+	stretch := massmoment.OrthonormalityDefect(m)
+	one := big.NewRat(1, 1)
+	if det.Sign() == 0 || stretch.Cmp(one) >= 0 {
 		return Reading{}, false, ctx.Err()
 	}
 	budget := proofbound.NewWorkBudget(ctx)
@@ -60,6 +80,7 @@ func Between(ctx context.Context, a, b *topo.Body) (Reading, bool, error) {
 		}
 	}
 	if common.Sign() > 0 {
+		common.Mul(common, det)
 		// v is the float nearest the volume's lower end, and the bound is its exact distance to the farther end.
 		lo := new(big.Rat).Mul(common, proofbound.PiLower)
 		v, _ := lo.Float64()
@@ -91,11 +112,8 @@ func Between(ctx context.Context, a, b *topo.Body) (Reading, bool, error) {
 	if least == nil || least.Sign() == 0 {
 		return Reading{}, false, ctx.Err()
 	}
-	lo := proofbound.RatSqrtDown(least)
-	hi := lo
-	for proof.FloatRat(hi).Cmp(new(big.Rat).Quo(least, proof.FloatRat(hi))) < 0 {
-		hi = math.Nextafter(hi, math.Inf(1))
-	}
+	lo := proofbound.RatSqrtDown(new(big.Rat).Mul(least, new(big.Rat).Sub(one, stretch)))
+	hi := proofbound.RatSqrtUp(new(big.Rat).Mul(least, new(big.Rat).Add(one, stretch)))
 	return Reading{Lo: lo, Hi: hi}, lo > 0 && !math.IsInf(hi, 0), ctx.Err()
 }
 
