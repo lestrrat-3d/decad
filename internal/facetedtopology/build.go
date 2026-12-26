@@ -329,6 +329,9 @@ func buildWithPlanar(
 				}
 				faces[face], seenFixed[seed], queue = nil, true, append(queue, seed)
 			}
+			if isPlanar(face) { // no plane carries a closed patch
+				return fmt.Errorf("%w: a faceted body carries no face boundaries", decaderr.ErrBooleanFailed)
+			}
 			for len(queue) > 0 {
 				if err := budget.Step(); err != nil {
 					return err
