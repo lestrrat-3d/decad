@@ -9301,7 +9301,8 @@ after every exact route has missed and before it meshes a part, so no other exac
 
 Both operands are solids with a record and no unproven corner. The route declines a pair under `MatchingFaces`, a pair with an
 inset rim, and the build of a result's ordinary shape. The *gap reach* is how far the document may move a vertex to close a gap
-(`agent-docs/gap-tolerance-design.md`). Only a `Union` may close a gap, so only there does a pair no further apart than that keep the mesh path.
+(`agent-docs/gap-tolerance-design.md`). Only a `Union` closes the gap between two parts, so only there does a pair no further apart than that keep the mesh path. A `Cut` or an
+`Intersect` that takes the mesh path can still move an operand in its retry.
 
 | Answer | Proof |
 |---|---|
