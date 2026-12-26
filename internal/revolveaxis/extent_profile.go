@@ -78,3 +78,14 @@ func ResolveAnalyticExtentProfile(
 	}
 	return &ExtentProfile{Walks: walks, CoordUpper: coordUpper}, nil
 }
+
+// readExtentProfile is ResolveAnalyticExtentProfile of the profile walks resolved.
+func readExtentProfile(walks *momentinput.ProfileWalks) *ExtentProfile {
+	coordUpper := 0.0
+	for _, loop := range append([][]survey2d.SegmentWalk{walks.Outer}, walks.Holes...) {
+		for _, walk := range loop {
+			coordUpper = math.Max(coordUpper, momentinput.WalkCoordinateUpper(walk))
+		}
+	}
+	return &ExtentProfile{Walks: walks, CoordUpper: coordUpper}
+}

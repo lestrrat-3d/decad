@@ -116,6 +116,15 @@ func (pw *ProfileWalks) Reusable(profile Profile) bool {
 	return pw != nil && pw.Metered && pw.Matches(profile)
 }
 
+// Uncharged returns pw where reading it stands in for resolving profile at no charge: it was resolved from exactly this
+// record and resolving charged nothing, which only lines, arcs and circles do. It returns nil otherwise.
+func (pw *ProfileWalks) Uncharged(profile Profile) *ProfileWalks {
+	if pw == nil || pw.Spent != 0 || pw.ReconstructionSpent != 0 || pw.ReadCharges != nil || !pw.Reusable(profile) {
+		return nil
+	}
+	return pw
+}
+
 // Charge replays onto work the exact free-form and reconstruction work this
 // resolution's own walkOf calls charged when they ran, so a re-evaluation that
 // reads the walks back is bound by the record's ceilings exactly as the work

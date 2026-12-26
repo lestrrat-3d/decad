@@ -48,7 +48,8 @@ func Build(ctx context.Context, env topo.Env, rp Payload, work *freeform.Freefor
 }
 
 // BuildKept is Build for a caller that already integrated rp's profile to freeform.MomentSecondOrder: it reads that
-// integration from walks, and integrates again when walks is nil or belongs to another record.
+// integration from walks, and integrates again when walks is nil or belongs to another record. Where walks is rp's own
+// uncharged resolution (momentinput.ProfileWalks.Uncharged), the walls and the bounds read it too.
 func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput.ProfileWalks,
 	work *freeform.FreeformWork) (*topo.Body, error) {
 	if err := ctx.Err(); err != nil {
@@ -70,6 +71,8 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 	// of the four is exactly zero for a profile whose on-axis endpoints already
 	// sit on the axis.
 	ig.AreaBound = proofbound.AbsSumUpper(ig.AreaBound, rp.Ax.Snap.Area)
+	read := walks.Uncharged(rp.Profile)
+	rp.reads = &revolvemesh.Reads{}
 	sweep := rp.Sweep()
 	dphi := sweep.Value
 	if dphi <= 0 {
@@ -193,7 +196,7 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		parts, err := buildRevolveLoop(ctx, env.Alloc, body, ref, rp, b, li, loop, work, frame)
+		parts, err := buildRevolveLoop(ctx, env.Alloc, body, ref, rp, b, li, loop, loopWalks(read, li), work, frame)
 		if err != nil {
 			return nil, err
 		}
@@ -320,7 +323,7 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 		Bound:     units.SquareMillimeters(area.Bound),
 	}
 
-	coordUpper, err := momentinput.CoordinateEnvelope(rp.Profile, work, nil)
+	coordUpper, err := momentinput.CoordinateEnvelope(rp.Profile, work, read)
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +340,7 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 		Bound:     units.Millimeters(centroidBound),
 	}
 
-	bounds, err := Bounds(ctx, rp, work)
+	bounds, err := boundsReading(ctx, rp, read, work)
 	if err != nil {
 		return nil, err
 	}
@@ -348,6 +351,7 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 	if err := topobuild.ValidateAnalyticMeasurements(body); err != nil {
 		return nil, err
 	}
+	rp.reads = nil
 	body.Payload = rp
 	return body, nil
 }
@@ -397,9 +401,10 @@ type revJunction struct {
 // buildRevolveLoop builds one loop's side faces with shared vertices and
 // edges, returning the faces, the two caps' coedges in walk order, and the
 // loop's side area.
-func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref provenance.Producer, rp Payload, b revolvemesh.RevolveBasis, li int, loop sectionrecord.LoopRecord, work *freeform.FreeformWork, frame massmoment.MapCharge) (revLoopParts, error) {
+func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref provenance.Producer, rp Payload, b revolvemesh.RevolveBasis, li int, loop sectionrecord.LoopRecord,
+	read []survey2d.SegmentWalk, work *freeform.FreeformWork, frame massmoment.MapCharge) (revLoopParts, error) {
 	resolved, err := revolveaxis.ResolveLoopWithFreeform(ctx, loop, work, "the revolve wall build",
-		rp.ChargedWalk, rp.Ax.SnapTol, rp.Ax.FreeformLower)
+		rp.ChargedWalk, rp.Ax.SnapTol, rp.Ax.FreeformLower, read)
 	if err != nil {
 		return revLoopParts{}, err
 	}
