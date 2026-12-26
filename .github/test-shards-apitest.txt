@@ -1001,6 +1001,7 @@
 4	0.01	TestSweepPairRefusesSeparatedOffOriginRotatingSphere
 4	0.10	TestSweepPairRotatingPoseSegmentBracketsAxisFaceImpact
 4	0.03	TestSweepPairSupportSetArrivalEndsTrack
+4	0.10	TestSweepRoundedPathChargesItsGaps
 4	0.50	TestSweepRoundedPathDrawnOffTheOrigin
 4	0.01	TestSweptBoxStrictlyDisjoint
 4	0.01	TestTaperTwoSidedToFaces

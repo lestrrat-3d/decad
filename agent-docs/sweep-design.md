@@ -393,7 +393,7 @@ length, edge, or gap between a section and its bend axis. The separation proof b
 |---|---|
 | Volume | `4 D` times the surface area with both caps of every piece |
 | Centroid | the body's extent times that volume, over the least volume |
-| Box, vertices | D |
+| Box, vertices, gap to another body | D |
 | Area, edge lengths | `64 D / m` of the value |
 | Face normals | `64 D / m` |
 | Mesh | D per vertex, the volume and area terms on `VolSymDiff` and `AreaSlack` |
