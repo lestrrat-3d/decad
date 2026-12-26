@@ -9,6 +9,7 @@ import (
 	pairbox "github.com/lestrrat-3d/decad/internal/pair/box"
 	"github.com/lestrrat-3d/r3"
 
+	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/contactround"
@@ -105,6 +106,11 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 			return massmoment.CompositeUnitInertia(ctx, parts, b.Centroid.Value)
 		})
 	}
+	if shaft, ok := boredOf(b.Payload); ok {
+		return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
+			return shaft.UnitInertia(ctx, b.Centroid.Value)
+		})
+	}
 	if faces, ok := b.Payload.(breprecord.Payload); ok {
 		if record, ok := facesOf(faces); ok {
 			return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
@@ -130,6 +136,39 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 		return orMeshReads(massmoment.CupProperties(ctx, outer, cavity, b.Centroid, density))
 	}
 	return massmoment.MassReadings{}, errMeshReads
+}
+
+// BoredProperties is Properties read from b's exact faces, where b is a shaft or a pipe with round bores whose record
+// states the whole solid. It builds no mesh, and ok is false for every other body.
+func BoredProperties(ctx context.Context, b *topo.Body, density units.Value) (result massmoment.MassReadings, ok bool, err error) {
+	if _, ok := boredOf(b.ReadPayload()); !ok || !recordGuard.admits(b.ReadPayload()) {
+		return massmoment.MassReadings{}, false, nil
+	}
+	if err := massmoment.CheckDensity(density); err != nil {
+		return massmoment.MassReadings{}, true, err
+	}
+	if readings, ok := heldReadings(b, density); ok {
+		return readings, true, nil
+	}
+	result, err = recordProperties(ctx, b, density)
+	if errors.Is(err, errMeshReads) {
+		return massmoment.MassReadings{}, false, ctx.Err()
+	}
+	if err == nil {
+		holdReadings(b, density, result)
+	}
+	return result, true, err
+}
+
+// boredOf is the record of a shaft or a pipe with round bores.
+func boredOf(payload any) (boredshaft.Payload, bool) {
+	switch p := payload.(type) {
+	case boredshaft.Payload:
+		return p, true
+	case boredshaft.Drilled:
+		return p.Payload, true
+	}
+	return boredshaft.Payload{}, false
 }
 
 // prismProperties integrates a straight prism.
