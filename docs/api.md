@@ -696,8 +696,9 @@ arc's chord or on two loops at once are classified through the verified mesh
 at the given tolerance and can read `PointUndecided` near the boundary.
 Where that mesh is refused, a point that the body's record or its operands decide is still answered, and only a point
 that needs the mesh returns the refusal.
-`Body.DistanceToPoint` and `Body.ClosestPoint` measure a point outside such a full `Revolve`, or such an extrude with an
-arc or circle in its profile, from the record too, and their bounds hold rounding alone.
+`Body.DistanceToPoint` and `Body.ClosestPoint` measure a point outside such a full `Revolve`, or such an extrude or stack
+with an arc or circle in a profile, from the record too, and their bounds hold rounding alone. So do an extrude with turned
+bosses, and one with turned holes where the nearest point lies beside the holes.
 The tolerance of `Body.LocatePoint` and `Body.DistanceToPoint` is a tessellation chord, not an accuracy. A body
 that holds a coarser mesh than the tolerance asks for, such as some Boolean results, is read at the mesh it holds: no
 error is returned, and the `Bound` of the distance shows the mesh that answered.

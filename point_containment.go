@@ -236,9 +236,11 @@ func (b *Body) meshSide(ctx context.Context, p r3.Vec, tol units.Value, side poi
 
 // DistanceToPoint measures the minimum distance in millimetres from p to this
 // solid. An interior or boundary point has distance zero, without a mesh where
-// the body's own record proves it. A prism with arcs or circles in its outline
-// and a full revolve also measure an outside point off their record where
-// LocatePoint reads that record, and the result's Bound is rounding alone.
+// the body's own record proves it. A prism or a stack of prisms with arcs or
+// circles in its outline, a full revolve and a prism with turned parts also
+// measure an outside point off their record where LocatePoint reads that
+// record, and the result's Bound is rounding alone. A point in the mouth of a
+// turned hole is not measured so.
 // Any other result encloses the true distance using a verified mesh boundary; when
 // membership cannot be proved, its lower bound
 // is zero. tol is the positive tessellation chord tolerance, not an accuracy: a

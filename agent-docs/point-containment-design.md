@@ -301,9 +301,10 @@ beside it and above it.
 ### 6.1 Distance off the record
 
 `pointquery.RecordClosest` answers `DistanceToPoint` and `ClosestPoint` without a mesh for a point the record puts
-outside. It takes a prism of §7 whose outline has an arc or a circle, and a full Revolve of §10. The mesh of a prism with
-straight walls alone is exact, so its distance is too and it stays there. A stack, a displaced section and any other
-record have no such reading and use the mesh. Nothing here admits a body or a point: §7 and §10 have placed it already.
+outside. It takes a prism of §7 or a stack of §9 whose outlines have an arc or a circle, a full Revolve of §10, and a prism
+with turned holes and bosses. The mesh of a prism or a stack with straight walls alone is exact, so its distance is too and
+it stays there. A displaced section and any other record have no such reading and use the mesh. Nothing here admits a body
+or a point: §7, §9 and §10 have placed it already.
 
 Every number is an `intervaljet.Interval`, rounded outward, over the enclosures of §7.5.
 
@@ -315,13 +316,17 @@ Every number is an `intervaljet.Interval`, rounded outward, over the enclosures 
 | Outline | The least lower value and the least upper value over all pieces. The point is that of the piece with the least upper value, so of two pieces equal within rounding either may be named and the range covers both. |
 | Prism | `sqrt(s + h²)`, `s` the squared distance in the plane, zero over the section, and `h` the height beyond the nearer level. |
 | Revolve | The lesser of the distances at the two meridian points of §10.3. No other half plane holds a nearer point. The meridian is read in units of the axis direction's length. |
+| Stack | The least over the prisms of its slabs, whose union it is. A slab farther up or down than a prism read before is left out. |
+| Turned bosses | The lesser of the prism's distance and each boss's whole tool's: the body is their union. |
+| Turned holes | They only take material away, so the prism's distance is a lower bound. It is the answer where the prism's nearest point certainly lies clear of every hole's tool, by that tool's own distance. A point in a hole, or over its mouth and nearer to the prism than to a boss, uses the mesh. |
 | Placement | The record's linear map scales a length by a factor within its orthonormality defect of 1 (`massmoment.MapCharge`), so the range is widened by that factor. |
 
 `Point` is the middle of the range the nearest point is mapped into. `OffSurface` is the larger of that range's half
 diagonal and the most that `Point`'s distance from `p` can differ from the least distance, so Q4 holds for it.
 
 Verify against closed forms at random points and at a circle's centre, a revolve's axis beyond a cap, a point beside an
-arc's end, a point equally near to two walls and a point 1e-9 mm off a wall, on bodies as built and as turned.
+arc's end, a point equally near to two walls and a point 1e-9 mm off a wall, on bodies as built and as turned. Verify a
+stack between two of its steps, and a plate with turned parts over a boss, between two bosses and beside a hole's rim.
 
 ## 7. Exact prism route
 
