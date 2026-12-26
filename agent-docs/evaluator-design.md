@@ -1147,10 +1147,12 @@ DOWNSTREAM of it. So a reflected copy still runs every correction it always ran;
 the arc-length bracketing and completed plane-local moment integration are reused.
 
 `ProfileWalks` also owns the successful integration at its recorded moment order
-and a deep copy of the source record as that result's identity key. Every read
-runs the original field validation and charges before checking the key. A matching
+and a deep copy of the source record as that result's identity key. A matching
 record and order return owned copies of all rational fields; a changed record,
-different order, or absent result integrates normally. Publishing a result creates
+different order, or absent result integrates normally. A read of a record whose
+walks charged work runs the original field validation and charges first. A record
+of lines, arcs and circles charges nothing and passed that validation when it was
+integrated, so its read runs no second one. Publishing a result creates
 a new snapshot; existing walk caches are never mutated. This preserves concurrent
 placement reads, work-limit failures and their metadata, and source-array edits
 cannot silently change the cached result's key.
@@ -1159,6 +1161,8 @@ Extrude and Revolve integrate a line, circle and arc record once. The recorded-a
 (`momentinput.Profile.FalsifyRecordedAreaKeeping`) integrates to the order the build reads and hands the result over
 in a `ProfileWalks`. It refuses what the area check alone refuses: a higher moment that overflows is not its concern.
 A free-form record keeps two integrations, because each one's work charge counts against the ceiling.
+A path Sweep with a straight span (`sweepbuild.Profile`) integrates to first order in the same check and hands every
+straight span that result, so a run of spans integrates one outline once.
 
 A tessellation reads the same published set. `tessellateContext`'s prism arm
 chords the very loops the build resolved, so it replays the recorded charge onto

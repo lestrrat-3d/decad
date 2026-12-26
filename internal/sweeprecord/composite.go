@@ -118,6 +118,9 @@ func replayWork(
 	return body, nil
 }
 
+// BuildComposite builds the sweep of profile along the spans of path. walks, which may be nil, is what the recorded-area
+// check kept of profile to freeform.MomentFirstOrder (momentinput.Profile.FalsifyRecordedAreaKeeping): every straight
+// span reads it instead of integrating the same outline again.
 func BuildComposite(
 	ctx context.Context,
 	env topo.Env,
@@ -127,8 +130,9 @@ func BuildComposite(
 	path *sweepinput.Path,
 	work *freeform.FreeformWork,
 	surfaceResult bool,
+	walks *momentinput.ProfileWalks,
 ) (*topo.Body, error) {
-	return buildCompositeWithClosure(ctx, env, profile, plane, frame, path, work, surfaceResult, false)
+	return buildCompositeWithClosure(ctx, env, profile, plane, frame, path, work, surfaceResult, false, walks)
 }
 
 func buildCompositeWithClosure(
@@ -140,6 +144,7 @@ func buildCompositeWithClosure(
 	path *sweepinput.Path,
 	work *freeform.FreeformWork,
 	surfaceResult, closedComposite bool,
+	walks *momentinput.ProfileWalks,
 ) (*topo.Body, error) {
 	if err := compositesweep.Preflight(profile, len(path.Records)); err != nil {
 		return nil, err
@@ -185,6 +190,7 @@ func buildCompositeWithClosure(
 		var err error
 		if record.Arc == nil {
 			payload.Spans[i], err = LineSpan(profile, current, record)
+			payload.Spans[i].Prism.Walks = walks
 		} else {
 			spanPlane := sectionrecord.PlaneRecord{Origin: current.Origin(), U: current.U(), V: current.V()}
 			payload.Spans[i], err = ArcSpan(ctx, profile, spanPlane, current, record, work)
@@ -355,12 +361,13 @@ func (span *SpanPayload) Build(
 	return body, nil
 }
 
+// BuildClosedCyclic builds the sweep of a closed run of lines and quarter turns. walks is as BuildComposite takes it.
 func BuildClosedCyclic(ctx context.Context, env topo.Env,
 	profile momentinput.Profile, plane sectionrecord.PlaneRecord, frame r3.Frame, path *sweepinput.Path,
-	work *freeform.FreeformWork,
+	work *freeform.FreeformWork, walks *momentinput.ProfileWalks,
 ) (*topo.Body, error) {
 	if err := sweepinput.ClosedCardinalLoop(path.Records); err != nil {
 		return nil, err
 	}
-	return buildCompositeWithClosure(ctx, env, profile, plane, frame, path, work, false, true)
+	return buildCompositeWithClosure(ctx, env, profile, plane, frame, path, work, false, true, walks)
 }

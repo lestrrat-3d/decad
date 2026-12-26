@@ -27,24 +27,32 @@ func (pw *ProfileWalks) WithIntegrals(ig Integrals, order freeform.MomentIntegra
 }
 
 // EvaluatorIntegralsUncheckedContext reads a bit-identical record's integration
-// after the original field validation and work charges. A nil pw keeps none, so
-// the profile is integrated. The cache owns a
-// separate record snapshot so aliased source edits cannot change its key.
-// Returned rationals are owned. See agent-docs/evaluator-design.md §8.
+// where pw keeps one to the same order, and integrates the profile otherwise.
+// Where resolving the record's walks charged nothing, which only a record of
+// lines, arcs and circles does, a kept integration is read at once: its record
+// passed the field validation when it was integrated, and validating it again
+// charges nothing. Otherwise the original field validation and work charges
+// come first. A nil pw keeps none. The cache owns a separate record snapshot so
+// aliased source edits cannot change its key. Returned rationals are owned. See
+// agent-docs/evaluator-design.md §8.
 func (pw *ProfileWalks) EvaluatorIntegralsUncheckedContext(ctx context.Context, profile Profile,
 	order freeform.MomentIntegralOrder, work *freeform.FreeformWork) (Integrals, error) {
-	pre, err := ValidateFieldsWithPoll(ctx.Err, profile, work)
-	if err != nil {
-		return Integrals{}, err
-	}
-	if pw.Reusable(profile) && pw.integrals != nil && pw.integralOrder == order &&
-		sectionrecord.IdenticalRecord(pw.integralProfile, profile) {
-		if err := ctx.Err(); err != nil {
+	kept := pw != nil && pw.integrals != nil && pw.integralOrder == order && pw.Reusable(profile) &&
+		sectionrecord.IdenticalRecord(pw.integralProfile, profile)
+	var pre FieldPreflight
+	if !kept || pw.Spent != 0 || pw.ReconstructionSpent != 0 {
+		var err error
+		if pre, err = ValidateFieldsWithPoll(ctx.Err, profile, work); err != nil {
 			return Integrals{}, err
 		}
-		return cloneProfileIntegrals(*pw.integrals), nil
 	}
-	return integrateMomentRecordUncheckedContext(ctx, pre, order)
+	if !kept {
+		return integrateMomentRecordUncheckedContext(ctx, pre, order)
+	}
+	if err := ctx.Err(); err != nil {
+		return Integrals{}, err
+	}
+	return cloneProfileIntegrals(*pw.integrals), nil
 }
 
 func cloneProfileIntegrals(ig Integrals) Integrals {
