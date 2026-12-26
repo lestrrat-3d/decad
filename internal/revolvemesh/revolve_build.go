@@ -28,6 +28,8 @@ type RevolveLift struct {
 	Frame          r3.Frame
 	Rest           r3.Vec
 	AU, AV, DU, DV float64
+	// Reads, where a build sets it, keeps the enclosures of this lift's placed axis frame.
+	Reads *Reads
 }
 
 // exactOrigin is the plane's true origin.
@@ -229,6 +231,15 @@ type SweptStation struct {
 
 // SweptPoints reads the lift, its axis bound and the placement. It answers false for a non-finite leaf.
 func (l RevolveLift) SweptPoints(ab AxisBound, xform r3.Transform) (SweptPoints, bool) {
+	if l.Reads == nil {
+		return l.computeSweptPoints(ab, xform)
+	}
+	return readOnce(&l.Reads.swept, readKey{lift: l, ab: ab, xform: xform}, func() (SweptPoints, bool) {
+		return l.computeSweptPoints(ab, xform)
+	})
+}
+
+func (l RevolveLift) computeSweptPoints(ab AxisBound, xform r3.Transform) (SweptPoints, bool) {
 	basis := xform.Basis()
 	vecs := [...]r3.Vec{l.Frame.Origin(), l.Frame.U(), l.Frame.V(), basis.EX, basis.EY, basis.EZ, xform.Translation()}
 	var iv [len(vecs)]proofbound.IvVec3
@@ -379,6 +390,15 @@ type placedLeaves struct {
 }
 
 func (l RevolveLift) placedLeaves(ab AxisBound, xform r3.Transform) (placedLeaves, bool) {
+	if l.Reads == nil {
+		return l.computePlacedLeaves(ab, xform)
+	}
+	return readOnce(&l.Reads.leaves, readKey{lift: l, ab: ab, xform: xform}, func() (placedLeaves, bool) {
+		return l.computePlacedLeaves(ab, xform)
+	})
+}
+
+func (l RevolveLift) computePlacedLeaves(ab AxisBound, xform r3.Transform) (placedLeaves, bool) {
 	basis := xform.Basis()
 	vecs := [...]r3.Vec{l.Frame.Origin(), l.Frame.U(), l.Frame.V(), basis.EX, basis.EY, basis.EZ, xform.Translation()}
 	var iv [len(vecs)]proofbound.IvVec3

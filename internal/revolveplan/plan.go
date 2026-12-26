@@ -78,7 +78,7 @@ func Resolve(ctx context.Context, input ResolveInput) (*Resolution, error) {
 			return nil, err
 		}
 		r, err := revolveaxis.ResolveLoopWithFreeform(ctx, loop, work, "revolve tessellation",
-			input.Charge, input.SnapTol, input.FreeformLower)
+			input.Charge, input.SnapTol, input.FreeformLower, nil)
 		if err != nil {
 			return nil, err
 		}

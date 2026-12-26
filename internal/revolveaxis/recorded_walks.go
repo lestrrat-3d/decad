@@ -29,10 +29,18 @@ type WalkCharge func(sectionrecord.CurveSegment, survey2d.SegmentWalk) (survey2d
 
 // AuditProfileAxisContact checks every recorded walk in input order and
 // charges any endpoint snapped onto the revolve axis.
-func AuditProfileAxisContact(ax Frame, profile momentinput.Profile, work *freeform.FreeformWork) (SnapAllow, error) {
+// walks, which may be nil, is profile's own uncharged resolution (momentinput.ProfileWalks.Uncharged).
+func AuditProfileAxisContact(ax Frame, profile momentinput.Profile, work *freeform.FreeformWork,
+	walks *momentinput.ProfileWalks) (SnapAllow, error) {
+	// AuditAxisContact asks for every segment in record order.
+	loop, seg0 := 0, 0
 	loops := append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...)
 	return AuditAxisContact(ax, loops, func(seg sectionrecord.CurveSegment) (survey2d.SegmentWalk, error) {
-		w, err := boundarywalk.WalkOf(seg, work)
+		for seg0 == len(loops[loop].Segments) {
+			loop, seg0 = loop+1, 0
+		}
+		w, err := momentinput.ResolveOrRead(seg, work, walks, loop, seg0)
+		seg0++
 		if err != nil {
 			return survey2d.SegmentWalk{}, err
 		}
@@ -55,19 +63,24 @@ func ResolveLoop(ctx context.Context, loop sectionrecord.LoopRecord, work *freef
 	if len(loop.Segments) == 0 {
 		return ResolvedWalks{}, fmt.Errorf(`%w: a recorded loop holds no segments`, decaderr.ErrDegenerate)
 	}
-	return resolveRecordedWalks(ctx, loop.Segments, false, work, what, charge, snapTol, false)
+	return resolveRecordedWalks(ctx, loop.Segments, false, work, what, charge, snapTol, false, nil)
 }
 
 // ResolveLoopWithFreeform admits a free-form generator only after the caller
 // proves every point of the profile's free-form segments strictly clear of the
-// axis. freeformLower is that clearance (Frame.FreeformLower).
+// axis. freeformLower is that clearance (Frame.FreeformLower). read, which may be nil, holds loop's walks from an
+// uncharged resolution (momentinput.ProfileWalks.Uncharged).
 func ResolveLoopWithFreeform(ctx context.Context, loop sectionrecord.LoopRecord, work *freeform.FreeformWork,
-	what string, charge WalkCharge, snapTol, freeformLower float64,
+	what string, charge WalkCharge, snapTol, freeformLower float64, read []survey2d.SegmentWalk,
 ) (ResolvedWalks, error) {
+	if read != nil && len(read) == len(loop.Segments) && len(read) > 0 {
+		// An uncharged resolution holds no free-form walk.
+		return resolveRecordedWalks(ctx, loop.Segments, false, work, what, charge, snapTol, false, read)
+	}
 	if freeformLower <= 0 {
 		return ResolveLoop(ctx, loop, work, what, charge, snapTol)
 	}
-	return resolveRecordedWalks(ctx, loop.Segments, false, work, what, charge, snapTol, true)
+	return resolveRecordedWalks(ctx, loop.Segments, false, work, what, charge, snapTol, true, nil)
 }
 
 // ResolveChain resolves an open recorded chain without joining its last
@@ -78,20 +91,23 @@ func ResolveChain(ctx context.Context, chain sectionrecord.ChainRecord, work *fr
 	if len(chain.Segments) == 0 {
 		return ResolvedWalks{}, fmt.Errorf(`%w: a recorded chain holds no segments`, decaderr.ErrDegenerate)
 	}
-	return resolveRecordedWalks(ctx, chain.Segments, true, work, what, charge, snapTol, false)
+	return resolveRecordedWalks(ctx, chain.Segments, true, work, what, charge, snapTol, false, nil)
 }
 
 func resolveRecordedWalks(ctx context.Context, segs []sectionrecord.CurveSegment, open bool,
 	work *freeform.FreeformWork, what string, charge WalkCharge, snapTol float64, freeformClear bool,
-) (ResolvedWalks, error) {
+	read []survey2d.SegmentWalk) (ResolvedWalks, error) {
 	raw := make([]survey2d.SideWalk, len(segs))
 	plane := make([]survey2d.SegmentWalk, len(segs))
 	for i, seg := range segs {
 		if err := ctx.Err(); err != nil {
 			return ResolvedWalks{}, err
 		}
-		w, err := boundarywalk.WalkOf(seg, work)
-		if err != nil {
+		var w survey2d.SegmentWalk
+		var err error
+		if read != nil {
+			w = read[i]
+		} else if w, err = boundarywalk.WalkOf(seg, work); err != nil {
 			return ResolvedWalks{}, err
 		}
 		if w.Kind == survey2d.WalkFreeform && !freeformClear {
