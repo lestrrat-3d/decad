@@ -107,30 +107,34 @@ func (m *meter) grant() (int, error) {
 // error say the ring was not cut: no ear, the limit, or a dropped last
 // triangle that overcovers refuses. The only error is m.poll's.
 func clipExact(points []Point, joined []int, m *meter) ([][3]int, error) {
-	ring := append([]int(nil), joined...)
+	ring := newEarRing(points, joined, func(o, a, b Point) float64 { return float64(turn(o, a, b)) })
 	var tris [][3]int
-	for len(ring) > 3 {
+	for len(ring.corners) > 3 {
 		found := false
-		for i := range ring {
-			prev, cur, next := ring[(i+len(ring)-1)%len(ring)], ring[i], ring[(i+1)%len(ring)]
-			a, b, c := points[prev], points[cur], points[next]
+		for i := range ring.corners {
 			n, err := m.grant()
 			if n == 0 {
 				return nil, err
 			}
 			m.used++
-			if turn(a, b, c) <= 0 {
+			if ring.corners[i].turn <= 0 {
 				continue
 			}
+			known := ring.knownBlocker(i)
 			blocked := false
-			for at := 0; at < len(ring) && !blocked; {
+			for at := 0; at < len(ring.corners) && !blocked; {
 				n, err := m.grant()
 				if n == 0 {
 					return nil, err
 				}
-				end := min(at+n, len(ring))
-				if k := blocker(points, ring[at:end], [3]int{prev, cur, next}); k >= 0 {
-					blocked, end = true, at+k+1
+				end := min(at+n, len(ring.corners))
+				if known < 0 {
+					if k := ring.exactBlocker(i, at, end); k >= 0 {
+						known = ring.block(i, k)
+					}
+				}
+				if known >= 0 && known < end {
+					blocked, end = true, known+1
 				}
 				m.used += uint64(end - at)
 				at = end
@@ -138,8 +142,7 @@ func clipExact(points []Point, joined []int, m *meter) ([][3]int, error) {
 			if blocked {
 				continue
 			}
-			tris = append(tris, [3]int{prev, cur, next})
-			ring = append(ring[:i], ring[i+1:]...)
+			tris = append(tris, ring.cut(i))
 			found = true
 			break
 		}
@@ -147,7 +150,7 @@ func clipExact(points []Point, joined []int, m *meter) ([][3]int, error) {
 			return nil, nil
 		}
 	}
-	last := [3]int{ring[0], ring[1], ring[2]}
+	last := [3]int{ring.corners[0].index, ring.corners[1].index, ring.corners[2].index}
 	if turn(points[last[0]], points[last[1]], points[last[2]]) > 0 {
 		return append(tris, last), nil
 	}
@@ -157,18 +160,21 @@ func clipExact(points []Point, joined []int, m *meter) ([][3]int, error) {
 	return tris, nil
 }
 
-// blocker returns the first place of places whose point blocks the
-// counter-clockwise ear, one in the closed triangle that is not a corner, or -1.
-func blocker(points []Point, places []int, ear [3]int) int {
-	a, b, c := points[ear[0]], points[ear[1]], points[ear[2]]
+// exactBlocker returns the first position from from up to end whose point lies in
+// the closed counter-clockwise triangle at i and is not one of its corners, or -1.
+func (r *earRing) exactBlocker(i, from, end int) int {
+	prev, next := r.around(i)
+	ia, ib, ic := r.corners[prev].index, r.corners[i].index, r.corners[next].index
+	a, b, c := r.corners[prev].point, r.corners[i].point, r.corners[next].point
 	lo := Point{min(a[0], b[0], c[0]), min(a[1], b[1], c[1])}
 	hi := Point{max(a[0], b[0], c[0]), max(a[1], b[1], c[1])}
-	for k, other := range places {
-		p := points[other]
-		if other == ear[0] || other == ear[1] || other == ear[2] || p == a || p == b || p == c {
+	for k := from; k < end; k++ {
+		other := &r.corners[k]
+		p := other.point
+		if p[0] < lo[0] || p[0] > hi[0] || p[1] < lo[1] || p[1] > hi[1] {
 			continue
 		}
-		if p[0] < lo[0] || p[0] > hi[0] || p[1] < lo[1] || p[1] > hi[1] {
+		if other.index == ia || other.index == ib || other.index == ic || p == a || p == b || p == c {
 			continue
 		}
 		if turn(a, b, p) >= 0 && turn(b, c, p) >= 0 && turn(c, a, p) >= 0 {
