@@ -216,6 +216,11 @@
 1	0.09	TestShellRoundBossesRefused
 1	0.72	TestShellRoundInWall
 1	0.01	TestShellSenseDispatch
+1	0.50	TestSmoothChainExports
+1	0.50	TestSmoothChainInTwoCalls
+1	0.78	TestSmoothChainLaterSteps
+1	0.53	TestSmoothChainRoundsWholeRim
+1	1.00	TestSmoothChainTinyTurn
 1	0.01	TestSolidFromMeshFaceTagsAreExactPlanes
 1	0.30	TestSphereChainOracleRingSector
 1	4.20	TestStackedBrepViewFilletChargedWall
@@ -599,7 +604,7 @@
 3	0.10	TestFacetedEdgeLengthNeverClaimsExact
 3	0.02	TestFacetedPrismUnionChamferOfEdgeBesideFarLugBuilds
 4	0.1	TestArcBesideOriginStaysRefused
-4	2	TestFilletBesideOrigin
+4	0.76	TestFilletBesideOrigin
 4	0.5	TestFilletBesideOriginLater
 4	0.3	TestFilletBesideOriginRoundWall
 4	22.00	TestRetainedArcDiskUnion
@@ -953,6 +958,11 @@
 4	1.00	TestShellRoundInWallKeepsRefusal
 4	0.01	TestShellSideOpeningObliqueRefusals
 4	0.20	TestShellStackedWrongCapRefuses
+4	0.50	TestSmoothChainAreaByHand
+4	1.15	TestSmoothChainBlend
+4	1.00	TestSmoothChainFromEitherEnd
+4	0.11	TestSmoothChainOnMeshPart
+4	0.14	TestSmoothChainPull
 4	9.40	TestSolidFromMeshLargeRefinedBlock
 4	0.01	TestSolidFromMeshReadsAnImportedBlockAsASolid
 4	0.04	TestStackedUnionBracketChamfers
@@ -1292,6 +1302,7 @@
 5	0.14	TestCapNamesOnlyTheFaceItShares
 5	0.10	TestBlendsNameOnlyTheRestOfAFace
 5	3.50	TestTurnedPartsBesideOneAnother
+6	1.00	TestFacetedRetainedBlendLineOnCylinderRefusals
 6	1.00	TestReduceMeshWithinStaysWithinItsStatedDistance
 6	0.10	FuzzReadSTEP
 6	0.01	TestAnalyticChordsAreCharged
@@ -1472,6 +1483,8 @@
 6	0.10	TestShellStackedBossOpenAtBottomOffCentre
 1	0.82	TestShellWallSwallowsRound
 6	0.60	TestSideNotchCutTangentFork
+6	0.28	TestSmoothChainAfterMoves
+6	1.00	TestSmoothChainOverBlindBore
 6	0.01	TestSolidFromMeshTakesPartInBooleans
 6	0.04	TestStackedUnionBrepChainedDenotedLevel
 6	0.20	TestStackedUnionFlangeOnShaft
@@ -2050,12 +2063,13 @@
 8	0.01	TestWebPathOfOneLineIsARib
 8	0.18	TestVerifyThinOverlapUndecided
 9	19.00	TestBallCavityAnswersItsSurveys
+9	1.00	TestFacetedRetainedBlendLineOnCylinder
 9	17.00	TestSweepMitredTreeUnionChain
 9	12.50	TestAlignedPadRimOnTrimmedFlange
 9	0.02	TestArcFragmentPrismReadingsAreTight
 9	0.01	TestArrangeTurnsLeavesAFlatBodyAlone
 9	0.40	TestAsymmetricChamferOnBrepLoop
-9	1.00	TestBlendAfterRoundingMoveLaterSteps
+9	4.06	TestBlendAfterRoundingMoveLaterSteps
 9	0.50	TestBlendTheEndFaceOfADrilledPlate
 9	0.01	TestBlindCutKeepsExistingThroughHole
 9	0.01	TestBodyPatchCapsBothBoundedRimsOnARotatedSketchPlane
@@ -2377,6 +2391,7 @@
 10	0.01	TestFaceLoopsKeepTheirIdentity
 10	0.30	TestFacetedRetainedBlendReflexSide
 11	29.00	TestFacetedRetainedBlendStripClear
+13	1.00	TestFacetedRetainedBlendLineOnCylinderMoved
 13	32.00	TestVerifyLinkageLoopTiltedSlider
 13	30.00	TestLoftMirrorCylinderBoreChamfersExteriorCaps
 13	29.00	TestObliqueWallReaders
@@ -2567,7 +2582,7 @@
 11	6.00	TestEmptyCutIsProven
 11	0.02	TestArcFragmentSplitHemispheresAreTight
 11	0.02	TestAsymmetricChamferFeet
-11	3.00	TestBlendAfterTurnedOperand
+11	21.07	TestBlendAfterTurnedOperand
 11	0.01	TestBlindLevelRangeIntersectExactEnds
 11	0.30	TestBodyDigestStableAfterCaches
 11	0.01	TestBodyPatchCircularPrismNestedFillMeshRefuses
@@ -3065,7 +3080,7 @@
 13	0.01	TestArrangeAngleCoarseStepMissesTheBestAngle
 13	1.50	TestArrangeLayersClearBodiesTheirBoxesFallShortOf
 13	0.01	TestAsymmetricChamferOnBrepRestatedEndFaces
-13	3.00	TestBlendAfterRoundingMove
+13	5.85	TestBlendAfterRoundingMove
 13	0.02	TestBlindLevelRangeStackedUnion
 13	0.01	TestBodyPatchCircularPrismSheetTessellates
 13	0.01	TestBooleanCommandsRefuseNilContextBeforeAnyOperand
