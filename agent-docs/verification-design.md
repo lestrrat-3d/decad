@@ -2057,6 +2057,16 @@ case included: a wall drafted at exactly α spans — within is inclusive,
 above — and an exact evaluator reads its thinnest spanning ball like any
 other wall's.
 
+A ball of a radius up to 4·10⁻⁹ of the section's size cannot be told from
+rounding, so the section survey (`internal/survey2d`) never measures one. It
+answers `ScalarUndecided` where such a wall may exist (`wall_tiny.go`):
+where an edge's end comes within 16·10⁻⁹ of the size of an edge that does not
+end there, where the caps of a partial turn come that close at the section's
+lowest point, and where a computed ball that small lies away from every corner.
+A ball computed from three straight edges or corners counts only if all three
+can touch it: any two of them lie at most its diameter apart, and they are not
+two edges in different directions with their common corner.
+
 A full turn's section is the meridian united with its mirror across the axis.
 An arc whose recorded centre lies exactly on the axis (radial coordinate zero
 with a zero bound) lies on one circle with its mirror, with the material on one

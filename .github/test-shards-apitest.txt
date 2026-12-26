@@ -3955,3 +3955,5 @@
 12	0.50	TestVerifyAgainReadsTheSame
 2	0.30	TestCommonAxisRevolveMirroredArcs
 2	1.50	TestClearanceOfPipes
+4	0.70	TestVerifyDecidesWallsOfManySidedParts
+4	0.50	TestVerifyNeverPassesAHairThinWall

@@ -91,7 +91,7 @@ type WallKernel struct {
 	WedgeSpans bool                     // two wedge-cap contacts count as a spanning pair
 	FitMax     float64                  // spanning disks wider than this cannot lift to 3D
 	Scale, Tol float64
-	SubTolFar  bool         // a sub-tolerance candidate away from every junction was dropped
+	SubTolFar  bool         // a sub-tolerance candidate away from every junction was dropped, or an edge nearly touches another's end
 	Boundary   []SurveyElem // elems + containOnly, built lazily for contains
 }
 
@@ -167,7 +167,7 @@ type WallSurveyOut struct {
 	SpanBound     float64 // that aggregate interval's half-width, also on the DIAMETER
 	Inradius      float64 // the largest empty disk radius found (the 2D inradius)
 	InradiusBound float64 // that aggregate interval's half-width
-	SubTolFar     bool    // an off-junction sub-tolerance candidate was dropped
+	SubTolFar     bool    // a wall too thin to measure may exist
 }
 
 var ErrWallSurveyUndecided = errors.New("wall survey undecided")
@@ -215,7 +215,12 @@ func (k *WallKernel) Run() WallSurveyOut {
 func (k *WallKernel) RunBudget(budget *proofbound.WorkBudget) (WallSurveyOut, error) {
 	out := WallSurveyOut{Ok: true, Span: math.Inf(1)}
 	spans, radii := MinAggregate(), MaxAggregate()
-	err := k.Generate(budget, func(c DiskCand) error {
+	crowd, err := k.crowded(budget)
+	if err != nil {
+		return WallSurveyOut{}, err
+	}
+	k.SubTolFar = k.SubTolFar || crowd
+	err = k.Generate(budget, func(c DiskCand) error {
 		spanning, empty, ok, err := k.Validate(c, budget)
 		if err != nil {
 			return err
@@ -323,7 +328,8 @@ func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, 
 	// The candidate floor: a disk this small is indistinguishable from the
 	// numeric noise of a degenerate solve. Dropping it is safe ONLY where a
 	// junction owns the spot — the junction-pinch rule reports the true
-	// dihedral there exactly. Away from every junction the same tiny disk
+	// dihedral there exactly, and crowded flags any other edge that comes
+	// near. Away from every junction the same tiny disk
 	// can be a REAL near-tangent web (two boundary elements almost touching
 	// mid-span), and treating it as absent would bless a body whose wall is
 	// thinner than the kernel can resolve: that is an undecided survey,
@@ -682,13 +688,22 @@ func (k *WallKernel) Generate(budget *proofbound.WorkBudget, visit func(DiskCand
 	if err != nil {
 		return err
 	}
+	items := k.tripleItems(len(eqs))
+	var trio [3]tripleItem
+	addTriple := func(x, y, r, rBound float64) {
+		if r <= 4*k.Tol && k.noTriple(trio, r, rBound) {
+			return
+		}
+		add(x, y, r, rBound)
+	}
 	for i := range eqs {
 		for j := i + 1; j < len(eqs); j++ {
 			for l := j + 1; l < len(eqs); l++ {
 				if err := WallBudgetStep(budget); err != nil {
 					return err
 				}
-				SolveTriple([3]CircEq{eqs[i], eqs[j], eqs[l]}, k.Scale, add)
+				trio = [3]tripleItem{items[i], items[j], items[l]}
+				SolveTriple([3]CircEq{eqs[i], eqs[j], eqs[l]}, k.Scale, addTriple)
 				if visitErr != nil {
 					return visitErr
 				}
