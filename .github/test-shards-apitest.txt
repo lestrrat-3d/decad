@@ -2019,6 +2019,7 @@
 8	0.01	TestSweepChainRibbonReadsValid
 8	0.90	TestSweepClosedRacetrackBuildsVerifiedTubeAndReplaysPlacement
 8	0.02	TestSweepCompositeArcLineArcMeasurementsReplay
+4	0.30	TestMovedDrillMakesHoles
 8	0.20	TestSweepCompositePlacedMesh
 8	0.10	TestSweepCompositeStraightCircularHoleMesh
 8	0.60	TestSweepHelixFiniteLegSeparation
