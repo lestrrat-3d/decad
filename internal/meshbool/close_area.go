@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
@@ -31,6 +32,33 @@ import (
 // facet's in the opposite one, so no line between a facet's own held and true
 // points leaves its half-space and the two never meet.
 func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64) (float64, error) {
+	return CloseAreaShifted(ctx, bmA, bmB, boundA, boundB, Shifted{})
+}
+
+// Shifted says how the second mesh of CloseAreaShifted lies off its operand: by
+// at most Shift, for the operation Op. MovedPlanes says that the planes its
+// SourcePlaneOf names are the exact images of the operand's planes under a move
+// that keeps every normal (boolshift.MovedPlanes); without it no pair is read
+// as two parallel sheets.
+type Shifted struct {
+	Shift       float64
+	Op          OperationKind
+	MovedPlanes bool
+}
+
+// CloseAreaShifted is CloseArea for a second mesh that lies off its operand by
+// at most shift in any direction, with the true body of bmB being that operand.
+// boundB holds the shift already. The planes on record for bmB are the shifted
+// ones, so a planar facet of bmB moves off its plane by shift more, and a pair
+// counts as apart only when its planes prove a gap wider by shift.
+//
+// Two flat facets in parallel planes may pass through one another on the way.
+// Where by.Op keeps one of the two sheets on either side of that meeting
+// (keepsOneSheet), the kept area does not change with it, so such a pair counts
+// only the parts within reach of an edge of the other facet (edgeParts), where
+// a sheet may end.
+func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64, by Shifted) (float64, error) {
+	shift := by.Shift
 	index, err := bmB.pairCover(ctx)
 	if err != nil {
 		return 0, err
@@ -75,12 +103,20 @@ func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64
 				continue
 			}
 			reach := proofbound.AbsSumUpper(bound, boundB[j])
+			if reach == 0 && bmA.exact(i) && bmB.exact(j) {
+				// Each facet is its own true piece (BoolMesh.Exact), so neither
+				// moves and no point of one meets the other on its way.
+				continue
+			}
 			if !BoxesWithin(bmA.Boxes[i], bmB.Boxes[j], reach*(1+0x1p-20)) {
 				continue
 			}
 			if regions[j] == nil {
 				region := newCloseRegion(TriCorners(bmB, j))
 				region.move = newFacetMove(bmB, j, boundB[j])
+				if shift > 0 && region.move.flat {
+					region.move.off = proofbound.AbsSumUpper(region.move.off, shift)
+				}
 				regions[j] = &region
 			}
 			regionB := regions[j]
@@ -94,7 +130,14 @@ func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64
 			if partA == 0 && partB == 0 {
 				continue
 			}
-			apart, err := separatedSourcePlanes(budget, bmA, []int{i}, bmB, []int{j})
+			if shift > 0 && by.MovedPlanes && keepsOneSheet(bmA, i, bmB, j, by.Op) {
+				partA = min(partA, edgeParts(bmB, j, true, &ta, reach))
+				partB = min(partB, edgeParts(bmA, i, false, &regionB.tri, reach))
+				if partA == 0 && partB == 0 {
+					continue
+				}
+			}
+			apart, err := separatedSourcePlanesBy(budget, bmA, []int{i}, bmB, []int{j}, shift)
 			if err != nil {
 				return 0, err
 			}
@@ -112,6 +155,120 @@ func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64
 		}
 	}
 	return total, nil
+}
+
+// keepsOneSheet reports whether facet i of ma and facet j of mb, the shifted
+// mesh, are flat sheets (flatSheet) in parallel planes of which op keeps exactly
+// one where both lie over one another, whichever of the two is in front. The
+// facing is read from the exact normals of the two facets.
+//
+// Take the outward normal of facet i as up. With both facets facing up, the one
+// in front is outside the other body and the one behind inside it: a union keeps
+// the front one and a common part the back one. With facet j facing down, either
+// both are outside the other body or both inside; a cut keeps facet i in the
+// first case and facet j in the second, and a union or a common part keeps both
+// or none. A cut of two facets that face one way keeps both or none as well.
+func keepsOneSheet(ma *BoolMesh, i int, mb *BoolMesh, j int, op OperationKind) bool {
+	na, ok := ma.flatSheet(i, false)
+	if !ok {
+		return false
+	}
+	nb, ok := mb.flatSheet(j, true)
+	if !ok {
+		return false
+	}
+	switch facing(na, nb) {
+	case 1:
+		return op == OpUnion || op == OpIntersect
+	case -1:
+		return op == OpCut
+	}
+	return false
+}
+
+// flatSheet reports whether facet f and its true piece each lie in one plane
+// with one normal, and returns the facet's exact outward normal. The facet's
+// corners lie exactly on a plane on record whose true piece lies in it (delta
+// 0). For a moved mesh that plane must be the one SourcePlaneOf names, the exact
+// image of the operand's plane: the true piece then lies in a parallel plane,
+// since the move keeps the normal.
+func (bm *BoolMesh) flatSheet(f int, moved bool) (proof.DyV3, bool) {
+	var plane slabPlane
+	if moved {
+		if bm.SourcePlaneOf == nil {
+			return proof.DyV3{}, false
+		}
+		source, ok := bm.SourcePlaneOf(f)
+		if !ok || source.delta != 0 {
+			return proof.DyV3{}, false
+		}
+		plane = source.plane
+	} else {
+		at, delta, ok := bm.truePlane(f)
+		if !ok || delta != 0 {
+			return proof.DyV3{}, false
+		}
+		plane = at
+	}
+	t := TriCorners(bm, f)
+	own, ok := slabPlaneThrough(t[0], t[1], t[2])
+	if !ok {
+		return proof.DyV3{}, false
+	}
+	for _, v := range t {
+		if !plane.along(v).IsZero() {
+			return proof.DyV3{}, false
+		}
+	}
+	return own.n, true
+}
+
+// facing is 1 when the exact normals a and b are parallel and point one way, -1
+// when they are parallel and point opposite ways, and 0 otherwise.
+func facing(a, b proof.DyV3) int {
+	for _, c := range proof.DvCross(a, b) {
+		if !c.IsZero() {
+			return 0
+		}
+	}
+	return proof.DyCmp(proof.DvDot(a, b), proof.DyZero())
+}
+
+// edgeParts bounds the area of the part of t within reach of an edge of facet f
+// of bm where its flat sheet ends. The sheet goes on across an edge whose other
+// facet is a flat sheet in the same plane that faces the same way.
+func edgeParts(bm *BoolMesh, f int, moved bool, t *[3]r3.Vec, reach float64) float64 {
+	of := TriCorners(bm, f)
+	normal, flat := bm.flatSheet(f, moved)
+	total := 0.0
+	for k := range of {
+		if flat && bm.sheetGoesOn(f, k, normal, moved) {
+			continue
+		}
+		edge := newCloseRegion([3]r3.Vec{of[k], of[(k+1)%3], of[(k+1)%3]})
+		total = proofbound.AbsSumUpper(total, edge.partArea(t, reach, reach))
+	}
+	return total
+}
+
+// sheetGoesOn reports whether the facet across edge k of facet f, whose exact
+// normal is normal, is a flat sheet that faces the same way. The two share an
+// edge and have parallel normals, so they lie in one plane.
+func (bm *BoolMesh) sheetGoesOn(f, k int, normal proof.DyV3, moved bool) bool {
+	if bm.Owner == nil {
+		return false
+	}
+	g, ok := bm.TwinFacet(f, k)
+	if !ok {
+		return false
+	}
+	other, ok := bm.flatSheet(g, moved)
+	return ok && facing(normal, other) == 1
+}
+
+// exact reports whether facet f is its own true piece (Exact).
+func (m *BoolMesh) exact(f int) bool {
+	return f < len(m.Exact) && m.Exact[f]
 }
 
 // facetMove bounds how far a point of a facet moves on its way to its true
