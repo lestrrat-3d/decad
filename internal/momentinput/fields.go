@@ -58,6 +58,7 @@ func validateFieldsWithCapture(poll func() error, record Profile, work *freeform
 			)
 		}
 		normalized[loopIndex].Segments = make([]CurveSegment, len(loop.Segments))
+		reach := loopReach{loop: loop}
 		for segmentIndex, segment := range loop.Segments {
 			if poll != nil {
 				if err := poll(); err != nil {
@@ -67,7 +68,7 @@ func validateFieldsWithCapture(poll func() error, record Profile, work *freeform
 			if capture.active() {
 				capture.loopIndex, capture.segmentIndex = loopIndex, segmentIndex
 			}
-			checked, segEnds, plan, err := validateMomentSegment(segment, loop, work, capture)
+			checked, segEnds, plan, err := validateMomentSegment(segment, &reach, work, capture)
 			if err != nil {
 				return FieldPreflight{}, fmt.Errorf(
 					`decad: profile loop %d segment %d is invalid: %w`,

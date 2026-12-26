@@ -52,7 +52,8 @@ func scaleMomentRecordForValidation(record Profile, anchor Point2) (Profile, err
 	}
 	for _, loop := range append([]LoopRecord{record.Outer}, record.Holes...) {
 		for _, segment := range loop.Segments {
-			scale = math.Max(scale, growSegment(segment, grow))
+			radius := growSegment(segment, grow) // grow writes scale, so it is read after the call
+			scale = math.Max(scale, radius)
 		}
 	}
 	if scale == 0 {
@@ -160,7 +161,7 @@ func growAll(points []Point2, grow func(Point2)) {
 // would even run (validateFreeformMomentSegment), so they are read directly
 // from the same conversion the build's own survey2d.WalkKind ==
 // survey2d.WalkFreeform arm reads (extrude.go's prismrecord.BuildLoopSidesAs).
-func validateMomentSegment(segment CurveSegment, loop LoopRecord, work *freeform.FreeformWork, capture *analyticWalkCapture) (CurveSegment, segmentEnds, Plan, error) {
+func validateMomentSegment(segment CurveSegment, reach *loopReach, work *freeform.FreeformWork, capture *analyticWalkCapture) (CurveSegment, segmentEnds, Plan, error) {
 	segment, err := sectionrecord.NormalizeSegment(segment)
 	if err != nil {
 		return nil, segmentEnds{}, Plan{}, err
@@ -185,14 +186,14 @@ func validateMomentSegment(segment CurveSegment, loop LoopRecord, work *freeform
 		}
 		return checked, ends, plan, nil
 	}
-	checked, ends, err := validateAnalyticMomentSegment(segment, loop, work, capture)
+	checked, ends, err := validateAnalyticMomentSegment(segment, reach, work, capture)
 	return checked, ends, Plan{}, err
 }
 
 // validateAnalyticMomentSegment normalizes and checks one line, circle or arc
 // segment — the kinds integrated from their own closed forms, with no
 // conversion and so no charge against the record's work counter.
-func validateAnalyticMomentSegment(segment CurveSegment, loop LoopRecord, work *freeform.FreeformWork, capture *analyticWalkCapture) (CurveSegment, segmentEnds, error) {
+func validateAnalyticMomentSegment(segment CurveSegment, reach *loopReach, work *freeform.FreeformWork, capture *analyticWalkCapture) (CurveSegment, segmentEnds, error) {
 	switch segment := segment.(type) {
 	case LineSeg:
 		if !freeform.FiniteMomentValues(
@@ -245,7 +246,7 @@ func validateAnalyticMomentSegment(segment CurveSegment, loop LoopRecord, work *
 		if !freeform.FiniteMomentValues(startRadius, endRadius) {
 			return nil, segmentEnds{}, fmt.Errorf(`%w: an arc segment's derived radius is not finite`, ErrNotFinite)
 		}
-		if !arcPinnedRadiiJoin(segment, loop, startRadius, endRadius) {
+		if !arcPinnedRadiiJoin(segment, reach, startRadius, endRadius) {
 			return nil, segmentEnds{}, fmt.Errorf(
 				`%w: an arc segment's pinned start and end radii differ (%g and %g)`,
 				ErrDegenerate,
@@ -438,26 +439,49 @@ func validateMomentRange(start, end float64) error {
 // when the radius is a thousand times smaller. An arc beside the origin states
 // small numbers only, but a rewrite computes it from the walls beside it: where
 // its own numbers leave the radii apart, the scale is the largest its loop
-// states, a circular wall's radius included. The check is reject-only: a
+// states, a circular wall's radius included. An end on the centre has no angle
+// to read, so that wider scale never admits it. The check is reject-only: a
 // larger difference disproves the record as an arc (ErrDegenerate); a smaller
 // one proves nothing and is CHARGED by every circular bracket through
 // arcEndRadialRatio (internal/circularbounds/curve_intervals.go), never trusted.
-func arcPinnedRadiiJoin(seg ArcSeg, loop LoopRecord, startRadius, endRadius float64) bool {
+func arcPinnedRadiiJoin(seg ArcSeg, reach *loopReach, startRadius, endRadius float64) bool {
 	scale := max(math.Abs(startRadius), math.Abs(endRadius))
+	growSegment(seg, func(p Point2) { scale = max(scale, math.Abs(p.U), math.Abs(p.V)) })
+	if radiiJoinAt(scale, startRadius, endRadius) {
+		return true
+	}
+	if startRadius == 0 || endRadius == 0 {
+		return false
+	}
+	return radiiJoinAt(max(scale, reach.largest()), startRadius, endRadius)
+}
+
+// radiiJoinAt reports whether two radii differ by at most 1024 ulps of scale.
+func radiiJoinAt(scale, startRadius, endRadius float64) bool {
+	return scale == 0 || math.Abs(startRadius-endRadius) <= 1024*(scale-math.Nextafter(scale, 0))
+}
+
+// loopReach holds the largest magnitude a loop states. It reads the loop once,
+// when the first arc asks, so many small arcs cost one pass between them.
+type loopReach struct {
+	loop  LoopRecord
+	scale float64
+	read  bool
+}
+
+// largest returns the largest finite coordinate or circular radius of the loop.
+func (r *loopReach) largest() float64 {
+	if r.read {
+		return r.scale
+	}
+	r.read = true
 	grow := func(p Point2) {
 		// A coordinate that is not finite is its own segment's refusal.
 		if freeform.FiniteMomentValues(p.U, p.V) {
-			scale = max(scale, math.Abs(p.U), math.Abs(p.V))
+			r.scale = max(r.scale, math.Abs(p.U), math.Abs(p.V))
 		}
 	}
-	joins := func() bool {
-		return scale == 0 || math.Abs(startRadius-endRadius) <= 1024*(scale-math.Nextafter(scale, 0))
-	}
-	growSegment(seg, grow)
-	if joins() {
-		return true
-	}
-	for _, s := range loop.Segments {
+	for _, s := range r.loop.Segments {
 		s, err := sectionrecord.NormalizeSegment(s)
 		if err != nil {
 			continue
@@ -468,7 +492,7 @@ func arcPinnedRadiiJoin(seg ArcSeg, loop LoopRecord, startRadius, endRadius floa
 		}
 		grow(Point2{U: radius})
 	}
-	return joins()
+	return r.scale
 }
 
 // validateWholeCircleRegion keeps exact whole-circle regions independent of
