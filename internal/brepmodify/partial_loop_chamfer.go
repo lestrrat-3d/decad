@@ -97,6 +97,19 @@ func PartialLoopChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *to
 			r.loop.relief = partialCornerRelief
 		}
 	}
+	out, used, err := cutRunsFinerOnce(ctx, env, hooks, body, runs, d)
+	if err != nil {
+		return Result{}, true, err
+	}
+	if isPrism {
+		attachPartialConvexRecord(out, body, edges, d)
+	}
+	return Result{Body: out, Span: used}, true, nil
+}
+
+// buildAndCutRuns builds every run's cutter at the first overshoot it can and cuts them from body.
+func buildAndCutRuns(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, runs []chamferRun,
+	d float64) (*topo.Body, int, error) {
 	var meshes []runMeshes
 	var err error
 	for _, over := range cutterOvershoots {
@@ -106,16 +119,67 @@ func PartialLoopChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *to
 		}
 	}
 	if err != nil {
-		return Result{}, true, err
+		return nil, 0, err
 	}
-	out, used, err := cutRuns(ctx, env, hooks, body, meshes)
+	return cutRuns(ctx, env, hooks, body, meshes)
+}
+
+// cutRunsFinerOnce is buildAndCutRuns with one retry. When a Cut of the first result is bound to be refused because a
+// cutter's facets are coarser than the pair's chord tolerance (finerCutterSagitta), it builds the cutters with finer
+// chords and cuts again. The retry's result replaces the first only when it builds and carries no such refusal, so a
+// selection that cuts today without one is cut as before, and no answer is lost.
+func cutRunsFinerOnce(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, runs []chamferRun,
+	d float64) (*topo.Body, int, error) {
+	trial, keep := topo.WithTrialChecks(ctx)
+	out, used, err := buildAndCutRuns(trial, env, hooks, body, runs, d)
 	if err != nil {
-		return Result{}, true, err
+		keep()
+		return nil, used, err
 	}
-	if isPrism {
-		attachPartialConvexRecord(out, body, edges, d)
+	sagitta, ok := finerCutterSagitta(out, body)
+	if !ok {
+		keep()
+		return out, used, nil
 	}
-	return Result{Body: out, Span: used}, true, nil
+	for _, r := range runs {
+		r.loop.sagitta = sagitta
+	}
+	retry, keepRetry := topo.WithTrialChecks(ctx)
+	finer, finerUsed, err := buildAndCutRuns(retry, env, hooks, body, runs, d)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, used, ctxErr
+	}
+	if err == nil {
+		if _, still := finerCutterSagitta(finer, body); !still {
+			keepRetry()
+			return finer, finerUsed, nil
+		}
+	}
+	keep()
+	return out, used, nil
+}
+
+// minCutterSagittaShare is the finest retry finerCutterSagitta asks for, as a share of partialSagitta. Finer cutters
+// cost facets in proportion to the square root of the share, and layers in proportion to it.
+const minCutterSagittaShare = 1.0 / 8
+
+// finerCutterSagitta reads the chain-depth refusals that out's Cuts recorded against a tool, leaving out the checks
+// body already carried. It returns the chord sagitta that would bring the coarsest such tool to half its gate, and
+// false when there is no such refusal or the sagitta would fall below minCutterSagittaShare.
+func finerCutterSagitta(out, body *topo.Body) (float64, bool) {
+	inherited := body.UnrunChecks()
+	share := 1.0
+	for _, c := range out.UnrunChecks() {
+		var held *meshbool.CoarseHeldContactError
+		if slices.Contains(inherited, c) || !errors.As(c.Refusal(), &held) || held.Operand != 1 {
+			continue
+		}
+		share = min(share, held.Gate/held.Bound/2)
+	}
+	if share == 1 || share < minCutterSagittaShare {
+		return 0, false
+	}
+	return partialSagitta * share, true
 }
 
 // partialSagitta is how far a chord of a partial chamfer's cutter arc may lie inside its circle, in millimetres. It is
@@ -591,8 +655,8 @@ func (r chamferRun) checkExtension(d, reach float64) error {
 
 // arcRunOutCells is how many chords the run-out of an arc run's cutter over the angle alpha takes about a circle of
 // radius up to rmax. The count follows the largest ring, so every ring holds the same number of points.
-func arcRunOutCells(alpha, rmax float64) int {
-	step := 2 * math.Acos(1-partialSagitta/rmax)
+func arcRunOutCells(alpha, rmax, sagitta float64) int {
+	step := 2 * math.Acos(1-sagitta/rmax)
 	return max(1, int(math.Ceil(math.Abs(alpha)/step)))
 }
 
@@ -637,7 +701,7 @@ func (r chamferRun) runOutArcs(ends [2]runEnd, d, over float64) (runOutArcs, err
 			return runOutArcs{}, err
 		}
 		out.alpha[i] = alpha
-		out.cells[i] = arcRunOutCells(alpha, segs[i].r+reach)
+		out.cells[i] = arcRunOutCells(alpha, segs[i].r+reach, r.loop.chordSagitta())
 	}
 	return out, nil
 }
@@ -847,7 +911,7 @@ func (r chamferRun) cutterRings(d, over float64) (cutterRings, error) {
 		s := r.seg(j)
 		cells[j] = 1
 		if s.arc {
-			step := 2 * math.Acos(1-partialSagitta/(s.r+d+over+margin))
+			step := 2 * math.Acos(1-r.loop.chordSagitta()/(s.r+d+over+margin))
 			cells[j] = max(2, int(math.Ceil(s.sweep()/step)))
 			rmin = min(rmin, s.r)
 		}
@@ -913,7 +977,7 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 	layers, heights, rings, curved := cr.layers, cr.heights, cr.rings, cr.curved
 	m := cutterMesh{}
 	if cr.arcs {
-		m.bound = partialSagitta + cr.departure
+		m.bound = r.loop.chordSagitta() + cr.departure
 	}
 	n := len(rings[0])
 	// Two neighbouring straight columns bound a planar cell, which the two end rings hold exactly, as they do in a cutter

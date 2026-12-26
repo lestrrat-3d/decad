@@ -27,6 +27,8 @@ type HeldCheck struct {
 	before atomic.Pointer[[]*HeldCheck]
 	// unproven marks a check of no mesh: the body's bounds assume a proof that nothing gave (NewUnprovenCheck).
 	unproven bool
+	// refusal is set when the builder already holds a refusal that no run of the check can lift (SetRefusal).
+	refusal error
 	// surface marks a check whose answer is also a value (NewSurfaceCheck), patches is that value, set before the answer is
 	// kept, and from lists the checks it stands for.
 	surface bool
@@ -55,6 +57,14 @@ type heldAnswer struct{ err error }
 func NewHeldCheck(run func(context.Context) error) *HeldCheck {
 	return &HeldCheck{run: run, turn: make(chan struct{}, 1)}
 }
+
+// SetRefusal records that c will refuse: its builder found err and no run can lift it. It MUST be called before c is
+// shared. The check still decides what Verify reports.
+func (c *HeldCheck) SetRefusal(err error) { c.refusal = err }
+
+// Refusal is the refusal SetRefusal recorded, or nil. It lets a command that builds its own tools replace them before a
+// result that is bound to be refused leaves it.
+func (c *HeldCheck) Refusal() error { return c.refusal }
 
 // NewMeshCheck returns the check of a mesh that a payload makes on demand beside its exact record. Verification of the
 // body postpones it (PostponeMeshCheck), and a body rebuilt from the record does not inherit it.
