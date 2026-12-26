@@ -132,6 +132,10 @@ matrix.
 | C8 | Where a direction clears the normal rule but is not proven free, the rays of B5 take over. On a body moved by a rounded map the distance from Q's body to the stored image adds to the mesh's bound. |
 | C9 | This holds for a map with e ≤ 2⁻⁴⁴, about a hundred roundings of a turn. `r3.Transform` holds no scale or shear, so such a map is a rounded motion. |
 
-A record whose survey reads the placed faces (a cap blend, a draft, a BRep with bands or a shelled boss or pocket) has no
+A cap blend has a form in its own coordinates: its walls and caps are read from the record and its band patches from a
+throwaway build of the record there, whose faces are named back on the body by role. A turn of the pull under C7 applies to
+the patch ranges as to the walls, and a face with no matching role withdraws the survey.
+
+A record whose survey reads the placed faces (a draft, a BRep with bands or a shelled boss or pocket) has no
 form in its own coordinates. Both its verdicts, and those of a map beyond C9, are about the stored image and the given
 numbers alone, as §8 states them. A faceted body is judged by §6 alone.

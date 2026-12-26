@@ -74,7 +74,7 @@ func brepUndercuts(budget *proofbound.WorkBudget, b *topo.Body, bp breprecord.Pa
 			continue
 		}
 		pl := bp.Faces[band.Face].View(bp.Xform)
-		if !capblendsurvey.PatchUndercuts(nodeRoles, pl, bp.LoopPatches[bi], p, &faces, &undecided) {
+		if !capblendsurvey.PatchUndercuts(nodeRoles, pl, bp.LoopPatches[bi], p, 0, &faces, &undecided) {
 			return undercutOutcome{}
 		}
 	}

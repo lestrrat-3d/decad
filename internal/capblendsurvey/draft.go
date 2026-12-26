@@ -46,7 +46,7 @@ func DraftUndercuts(b *topo.Body, dp draftrecord.Payload, pull r3.Vec) verifypub
 	roles := topobuild.FacesByRole(b)
 	faces := []*topo.Face{}
 	undecided := false
-	if !PatchUndercuts(roles, pl, dp.Patches, p, &faces, &undecided) {
+	if !PatchUndercuts(roles, pl, dp.Patches, p, 0, &faces, &undecided) {
 		return undercutOutcome{}
 	}
 	for _, endCap := range []struct {

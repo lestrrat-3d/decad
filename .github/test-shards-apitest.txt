@@ -2363,6 +2363,7 @@
 13	30.00	TestLoftMirrorCylinderBoreChamfersExteriorCaps
 13	29.00	TestObliqueWallReaders
 13	20.00	TestCoplanarContactRandomBoxPairs
+13	3.00	TestPullOnATurnedCapBlendBarMatchesTheBarNotTurned
 14	73.60	TestFacetedRetainedBlendSphereChainAfterArc
 10	40.90	TestFacetedRetainedBlendSphereCornerBuildRadiusOne
 10	1.40	TestFacetedSourcePlacement

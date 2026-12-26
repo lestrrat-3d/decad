@@ -6,10 +6,12 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveboretess"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
@@ -70,12 +72,16 @@ func rigidPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifi
 	if len(tries) == 0 {
 		return undercutOutcome{}, nil
 	}
+	view, err := ownView(ctx, b, r.own)
+	if err != nil {
+		return undercutOutcome{}, err
+	}
 	cleared := false
 	for _, c := range tries {
 		if _, err := budget.StepN(work); err != nil {
 			return undercutOutcome{}, err
 		}
-		out, err := normalRule(ctx, budget, b, r.own, c, 0)
+		out, err := normalRule(ctx, budget, view.body, r.own, c, 0)
 		if err != nil {
 			return undercutOutcome{}, err
 		}
@@ -85,7 +91,7 @@ func rigidPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifi
 		if b.Kind != topo.BodySolid {
 			return out, nil
 		}
-		if free, err := provenFree(ctx, budget, b, r.own, c, pull); err != nil || free {
+		if free, err := provenFree(ctx, budget, view.body, r.own, c, pull); err != nil || free {
 			return out, err
 		}
 		cleared = true
@@ -100,9 +106,13 @@ func rigidPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifi
 	if _, err := budget.StepN(work); err != nil {
 		return undercutOutcome{}, err
 	}
-	out, err := normalRule(ctx, budget, b, r.own, judged, allow)
+	out, err := normalRule(ctx, budget, view.body, r.own, judged, allow)
 	if err != nil {
 		return undercutOutcome{}, err
+	}
+	var matched bool
+	if out.faces, matched = view.faces(out.faces); !matched {
+		return undercutOutcome{}, nil
 	}
 	if out.clear() {
 		return blockedByRays(ctx, budget, mesher, b, pull, r.defect, undercutOutcome{})
@@ -111,6 +121,46 @@ func rigidPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifi
 		return blockedByRays(ctx, budget, mesher, b, pull, r.defect, out)
 	}
 	return out, nil
+}
+
+// ownBody is the body whose faces the normal rule reads for a record in its own coordinates.
+type ownBody struct {
+	body *topo.Body
+	of   map[*topo.Face]*topo.Face // body's faces to those of the judged body; nil where they are the same
+}
+
+// ownView is b for a record that the normal rule reads from the record alone, and for a cap blend, whose band patches it
+// reads from built faces, a throwaway build of the record in its own coordinates.
+func ownView(ctx context.Context, b *topo.Body, own topo.Payload) (ownBody, error) {
+	pl, ok := own.(capblend.Payload)
+	if !ok {
+		return ownBody{body: b}, nil
+	}
+	built, err := capblend.Build(ctx, topo.Env{Doc: &topo.Document{}, Ref: b.Origin.Producer, Alloc: revolveboretess.ScratchAlloc{}}, pl)
+	if err != nil {
+		return ownBody{}, err
+	}
+	theirs, of := topobuild.FacesByRole(b), map[*topo.Face]*topo.Face{}
+	for role, f := range topobuild.FacesByRole(built) {
+		of[f] = theirs[role]
+	}
+	return ownBody{body: built, of: of}, nil
+}
+
+// faces names the judged body's faces for those of v.body. ok is false where one has no face of the same role.
+func (v ownBody) faces(listed []*topo.Face) ([]*topo.Face, bool) {
+	if v.of == nil || listed == nil {
+		return listed, true
+	}
+	out := make([]*topo.Face, 0, len(listed))
+	for _, f := range listed {
+		g := v.of[f]
+		if g == nil {
+			return nil, false
+		}
+		out = append(out, g)
+	}
+	return out, true
 }
 
 // stated lists directions c in own coordinates whose Q*c the pull states: the axes of the sketch plane and the straight
@@ -202,6 +252,11 @@ func inOwnAxes(payload topo.Payload) (topo.Payload, [3][3]*big.Rat, []r3.Vec, bo
 		frame = pl.Frame
 		loops = append(loops, sectionrecord.LoopRecord{Segments: []sectionrecord.CurveSegment{
 			sectionrecord.LineSeg{End: sectionrecord.Point2{U: pl.Ax.DU, V: pl.Ax.DV}, TEnd: 1}}})
+		pl.Frame, pl.Xform = flat, r3.Identity()
+		own = pl
+	case capblend.Payload:
+		frame, loops = pl.Frame, append(loops, pl.Profile.Outer)
+		loops = append(loops, pl.Profile.Holes...)
 		pl.Frame, pl.Xform = flat, r3.Identity()
 		own = pl
 	case breprecord.Payload:

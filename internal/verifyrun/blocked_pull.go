@@ -88,7 +88,7 @@ func normalRule(ctx context.Context, budget *proofbound.WorkBudget, b *topo.Body
 	case cupwall.Payload:
 		return undercutFromNodes(analyticundercut.Cup(b, pl.View(), pull, allow)), nil
 	case capblend.Payload:
-		return undercutFromNodes(capblendsurvey.CapBlendUndercuts(b, pl, pull)), nil
+		return undercutFromNodes(capblendsurvey.CapBlendUndercuts(b, pl, pull, allow)), nil
 	case draftrecord.Payload:
 		return undercutFromNodes(capblendsurvey.DraftUndercuts(b, pl, pull)), nil
 	case breprecord.Payload, stackedrecord.Payload:
