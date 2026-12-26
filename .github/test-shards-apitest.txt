@@ -2522,7 +2522,7 @@
 10	0.01	TestPrismGroupCutNotchesTheEdge
 10	0.20	TestPrismIntersectDiscAndNestedWasherKeepsAnnularSection
 10	0.10	TestPrismIntersectFullyNestedPairReturnsInnerOperand
-10	0.01	TestPrismUnionCutFragmentOperandRefusesNonClosingMerge
+10	0.01	TestPrismUnionCutFragmentOperandCloses
 10	0.01	TestProfileRecordAreaRejectsUnclosedLoopAtUncutPartialBound
 10	0.01	TestReadIGESCutsAFaceWithTwoHoles
 10	0.01	TestReadSTEPReadsACircularSegmentSheet
