@@ -4073,3 +4073,4 @@
 15	2.00	TestTurnedToolIsExact
 15	0.80	TestHolesInACircleAreExact
 15	0.50	TestTurnedToolWithItsOwnPlacementMoves
+8	1.00	TestPinchedToolIsRefused
