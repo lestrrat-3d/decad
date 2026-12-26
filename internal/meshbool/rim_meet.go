@@ -483,71 +483,96 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 	reads.seen = reads.seen[:0]
 	// asked lists the places whose searches count, each with what its search found, nil where it is put off, and how far the
 	// operands were read when it was asked for. steps adds up the balls that were not pinned, and owed how many more the
-	// searches put off go through at least.
+	// searches put off go through at least. hopeless reports that these are more than pinnedParts takes, which then fails
+	// whatever else is found.
 	type askedPlace struct {
 		n     int
 		found *placeSearch
 		reach [2]float64
 	}
 	var asked []askedPlace
-	steps, owed := 0, 0
-	// search searches place n alone. It takes the largest ball first, so to end with a pinned one it must go through every
-	// larger ball, and a search over several places through those of each.
-	search := func(n int) *placeSearch {
+	steps, owed, hopeless := 0, 0, false
+	// search searches place n alone, after others that went through sum balls that were not pinned, until there are too many.
+	// It takes the largest ball first, so to end with a pinned one it must go through every larger ball, and a search over
+	// several places through those of each.
+	search := func(n, sum int) (found *placeSearch, all int) {
 		if known := reads.searches[n]; known != nil {
-			steps += known.larger
-			return known
+			return known, sum + known.larger
 		}
-		before := steps
+		larger := 0
 		left, taken, done := trueParts(pair, []meetPlace{reads.places[n]}, p, false, nil, func(b meetBall) float64 { return b.radius }, func(top meetBall) bool {
 			if p.pinned(top) {
 				return true
 			}
-			steps++
-			return steps > maxMeetSteps
+			larger++
+			return sum+larger > maxMeetSteps
 		})
-		found := &placeSearch{steps: taken, larger: steps - before, left: len(left), done: done}
-		if !pair[0].metered && steps <= maxMeetSteps {
+		found = &placeSearch{steps: taken, larger: larger, left: len(left), done: done}
+		if !pair[0].metered && sum+larger <= maxMeetSteps {
 			reads.searches[n] = found
 		}
-		return found
+		return found, sum + larger
 	}
-	// tooMany reports that the places asked for so far need more steps than pinnedParts takes, which then fails whatever else
-	// is found. It puts the search of place n off where sharedSteps tells a part of them: the next place may settle it.
+	// tooMany reports that the searches so far went through too many balls. It puts the search of place n off where
+	// sharedSteps tells a part of them: the next place may settle it.
 	tooMany := func(n int) bool {
-		reach := [2]float64{pair[0].reach, pair[1].reach}
-		if reads.searches[n] == nil && !pair[0].metered {
-			if least := sharedSteps(pair, reads.places[n], p, maxMeetSteps-steps-owed); least > 0 {
-				asked, owed = append(asked, askedPlace{n: n, reach: reach}), owed+least
-				return steps+owed > maxMeetSteps
+		a := askedPlace{n: n, reach: [2]float64{pair[0].reach, pair[1].reach}}
+		if !hopeless {
+			least := 0
+			if reads.searches[n] == nil && !pair[0].metered {
+				least = sharedSteps(pair, reads.places[n], p, maxMeetSteps-steps-owed)
+			}
+			if owed += least; least == 0 {
+				var all int
+				a.found, all = search(n, steps+owed)
+				steps = all - owed
+			}
+			if hopeless = steps+owed > maxMeetSteps; hopeless {
+				a.found = nil
 			}
 		}
-		asked = append(asked, askedPlace{n, search(n), reach})
-		return steps+owed > maxMeetSteps
+		asked = append(asked, a)
+		return hopeless && owed == 0
 	}
-	// fail ends the reading without places. How far the operands were read bounds what a corner without places depends on, so
-	// the searches put off must not extend it: it goes back to the first place where the searches so far need too many steps.
-	// Only places asked for before the last change of the reach can matter.
-	fail := func() (placeSet, []meetPlace, placeTally, bool) {
-		last, sum := [2]float64{pair[0].reach, pair[1].reach}, 0
-		for _, a := range asked {
-			if a.reach == last || pair[0].metered {
-				break
+	// stopped reports whether the searches of the places asked for before the reach became next went through too many balls,
+	// none put off. A search ends after maxMeetSteps balls, also one that sharedSteps finds longer, so a hopeless corner is
+	// not always stopped. Where it is, how far the operands were read goes back to the place where that happened: it bounds
+	// what a corner without places depends on.
+	stopped := func(next [2]float64) bool {
+		sum := 0
+		for i := range asked {
+			a := &asked[i]
+			if a.reach == next {
+				return false
 			}
-			if a.found == nil {
-				steps = 0
-				a.found = search(a.n)
+			found := a.found
+			if found == nil {
+				found, sum = search(a.n, sum)
+			} else {
+				sum += found.larger
 			}
-			if sum += a.found.larger; sum > maxMeetSteps {
+			if sum > maxMeetSteps {
 				pair[0].reach, pair[1].reach = a.reach[0], a.reach[1]
-				break
+				return true
 			}
+			a.found = found
+		}
+		return false
+	}
+	// fail ends the reading without places.
+	fail := func() (placeSet, []meetPlace, placeTally, bool) {
+		if !pair[0].metered {
+			stopped([2]float64{pair[0].reach, pair[1].reach})
 		}
 		return placeSet{along: set.along}, nil, alone, false
 	}
 	joined := []meetPlace{{}}
 	for i := 0; i < len(joined); i++ {
 		from := joined[i]
+		if next := [2]float64{max(pair[0].reach, from.radius), max(pair[1].reach, from.radius)}; hopeless &&
+			next != [2]float64{pair[0].reach, pair[1].reach} && stopped(next) {
+			return placeSet{along: set.along}, nil, alone, false
+		}
 		facets, numbers := &reads.facets, &reads.numbers
 		for k, m := range pair {
 			facets[k] = m.nearPlace(facets[k][:0], p.at, from)
@@ -587,12 +612,17 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 			return fail()
 		}
 	}
+	if hopeless {
+		return fail()
+	}
 	for i := range asked {
 		a := &asked[i]
 		if a.found == nil {
-			if a.found = search(a.n); steps > maxMeetSteps {
+			var found *placeSearch
+			if found, steps = search(a.n, steps); steps > maxMeetSteps {
 				return fail()
 			}
+			a.found = found
 		}
 		alone.add(*a.found)
 	}
