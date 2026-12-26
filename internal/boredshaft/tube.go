@@ -122,5 +122,11 @@ func (p Payload) rebuildTube(ctx context.Context, env topo.Env) (body *topo.Body
 	if wall == nil || hole == nil || len(body.Lumps) != 1 || len(body.Lumps[0].Shells) != 1 {
 		return nil, nil, nil, errMiss
 	}
+	// The prism states the hollow's rims concave. The mesh Boolean of the same cut states them convex.
+	for _, loop := range hole.Loops {
+		for _, use := range loop.CoEdges {
+			use.Edge.Convex = true
+		}
+	}
 	return body, wall, hole, nil
 }

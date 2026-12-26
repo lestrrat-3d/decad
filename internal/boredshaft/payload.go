@@ -76,7 +76,7 @@ func Of(target, tool *topo.Body) (Payload, bool) {
 	case Payload:
 		p = held.with(next)
 	case Drilled:
-		p = held.Payload.with(next)
+		p = held.with(next)
 	case prismrecord.Payload:
 		if len(held.Profile.Holes) != 0 {
 			return tubeOf(held, originsOf(target), next)
