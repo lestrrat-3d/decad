@@ -36,7 +36,7 @@ func (r *brepLoopRead) keepWedges(ctx context.Context, from topo.Payload, body *
 	return breprecord.KeepBlendSource(ctx, body, &breprecord.BlendSource{From: from, Wedges: wedges})
 }
 
-// wedge is the band along loop loop of planar face face, at the call's setbacks.
+// wedge is the band along one loop of a planar face, at the call's setbacks.
 func (r *brepLoopRead) wedge(face, loop int, sigma float64) breprecord.CapWedge {
 	f, set := r.state.Payload.Faces[face], r.call.Loop
 	out := breprecord.CapWedge{Frame: f.Frame, Region: *f.Region, Loop: loop, Level: f.Z0, LevelDelta: f.Z0Delta,

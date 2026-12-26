@@ -252,7 +252,7 @@ func (w *wedgeReading) beside(budget *proofbound.WorkBudget, q *roundedPoint, t 
 		}
 		return Undecided, false, nil
 	}
-	clear := true
+	outsideAll := true
 	for i, edge := range w.pieces.edges {
 		if err := budget.Step(); err != nil {
 			return Undecided, false, err
@@ -266,10 +266,10 @@ func (w *wedgeReading) beside(budget *proofbound.WorkBudget, q *roundedPoint, t 
 		case off.Lo > 0 && off.Sq().Hi < bound.Lo && along.Lo > 0 && along.Hi < length.Lo:
 			return Inside, true, nil
 		case !(off.Hi < 0 || off.Sq().Lo > bound.Hi):
-			clear = false
+			outsideAll = false
 		}
 	}
-	return Outside, clear, nil
+	return Outside, outsideAll, nil
 }
 
 // exactBeside is beside for an exact point with a height of t left, from zero to side.
@@ -299,7 +299,7 @@ func (w *wedgeReading) exactBeside(budget *proofbound.WorkBudget, q planePoint, 
 // one of them. known is false beyond the end of a blended edge whose line is near, and where an arc's radius is no
 // rational.
 func (w *wedgeReading) pieceSign(budget *proofbound.WorkBudget, q planePoint, t *big.Rat) (sign int, touches, known bool, err error) {
-	sign, known = 1, true
+	sign = 1 // above every piece; each return states known itself
 	take := func(s int, on bool) { sign, touches = min(sign, s), touches || on }
 	if c := w.pieces.circle; c != nil {
 		s, on, ok := w.arcSign(*c, q, t)
