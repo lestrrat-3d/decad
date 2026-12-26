@@ -1063,7 +1063,7 @@ deltas.
 A solid loft's mesh is the exact restatement of its held triangles
 (`agent-docs/tessellation-design.md` §2's `loftPayload` row), so its mass takes §8.5's path and settles at
 the ladder's first step: `internal/massdispatch/dispatch.go` passes the held triangles to
-`massmoment.HeldMeshMassProperties` (`internal/massmoment/mesh.go`), which integrates them through the
+`massmoment.HeldMeshIntervals` (`internal/massmoment/mesh.go`), which integrates them through the
 `tetraMoments` sums (the `/120` form) and widens by the mesh proof's `volSymDiff` as dynamic-mass §2.2 states. `loftmesh.MassAccumulator` is not
 reused: its Volume and Centroid apply the exact twist corrections of chorded cells, which have no
 second-moment counterpart, while the restated triangles are uncorrected and their four-leg
@@ -1099,6 +1099,15 @@ check themselves, and return the error of one that `Verify` found failing. `dyna
 every body whose density it is given, whichever path reads its mass, and `World.Step` is `Undecided` with
 `StepTravelUnbounded` while any body of the world carries such a check, before it reads one. A scene verifies its
 bodies first.
+
+**A body keeps its last answer** (`internal/massdispatch/held.go`, `topo.Body.MassReading`). A body that its own record
+answers for keeps the readings and the density they were asked with, in number and unit; the same density answers from
+them and another density integrates anew. A body that its mesh answers for, on this path or §8.4's, keeps the moment
+intervals before density is applied. A later call applies its density to them and rounds anew, so its bits are those of a
+first call. It still refuses while a held check is unrun or has failed. The ladder keeps the intervals of the step that
+answered only where every coarser step fails for every density. A failed or canceled call keeps nothing, and a placed
+copy starts with nothing. `Document.Verify` does not replace the audits of the first call: on a Boolean's mesh its check
+covers only the facets that rounding moved, and rests the others on sound operand meshes.
 
 ### 8.6 General revolve, full or partial, any admitted section
 

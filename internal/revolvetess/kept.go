@@ -3,7 +3,6 @@ package revolvetess
 import (
 	"context"
 	"math"
-	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/freeform"

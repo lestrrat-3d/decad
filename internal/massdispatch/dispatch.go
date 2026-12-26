@@ -39,43 +39,59 @@ func Properties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, d
 	if b.Payload == nil {
 		return massmoment.MassReadings{}, fmt.Errorf("%w: body has no evaluator payload", decaderr.ErrUnsupported)
 	}
-	if sphere, ok := contactround.SphereRecord(b); ok {
+	if faceted, ok := b.Payload.(facetedrecord.Payload); ok {
+		return containedCutMassProperties(ctx, mesher, b, faceted, density)
+	}
+	if err := ctx.Err(); err != nil {
+		return massmoment.MassReadings{}, err
+	}
+	if readings, ok := heldReadings(b, density); ok {
+		return readings, nil
+	}
+	result, err := recordProperties(ctx, b, density)
+	if errors.Is(err, errMeshReads) {
 		if err := ctx.Err(); err != nil {
 			return massmoment.MassReadings{}, err
 		}
+		return verifiedMeshMassProperties(ctx, mesher, b, density)
+	}
+	if err != nil {
+		return massmoment.MassReadings{}, err
+	}
+	holdReadings(b, density, result)
+	return result, nil
+}
+
+// errMeshReads says that no exact route answers for a body and its verified mesh has to
+// (agent-docs/multibody-dynamics-design.md §8.5). It never leaves this package.
+var errMeshReads = errors.New("massdispatch: the verified mesh reads this body")
+
+// recordProperties integrates b's own record. It returns errMeshReads where b's record has no exact route, or that route
+// refuses with decaderr.ErrUnsupported and the mesh may still answer.
+func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (massmoment.MassReadings, error) {
+	if radius, ok := contactround.BallRadius(b); ok {
 		charge, err := placementCharge(b.Payload.Transform())
 		if err != nil {
 			return massmoment.MassReadings{}, err
 		}
-		return massmoment.SourceSphere(ctx, sphere.Radius, b.Centroid, density, charge)
+		return massmoment.SourceSphere(ctx, radius, b.Centroid, density, charge)
 	}
 	if cylinder, ok := contactround.RevolvedCylinderAtPose(b, r3.Identity()); ok {
-		if err := ctx.Err(); err != nil {
-			return massmoment.MassReadings{}, err
-		}
 		return massmoment.SourceCylinder(ctx, cylinder.Axis, cylinder.Box.Lo, cylinder.Box.Hi,
 			b.Centroid, density)
 	}
 	if revolve, ok := b.Payload.(revolveplan.Payload); ok {
-		result, err := massmoment.RevolveProperties(ctx, revolve.MassRecord(), b.Centroid, density)
-		if err == nil || !errors.Is(err, decaderr.ErrUnsupported) || ctx.Err() != nil {
-			return result, err
-		}
-		// A term the analytic path does not charge leaves the revolve to its
-		// verified mesh (agent-docs/multibody-dynamics-design.md §8.5).
-		return verifiedMeshMassProperties(ctx, mesher, b, density)
+		return orMeshReads(massmoment.RevolveProperties(ctx, revolve.MassRecord(), b.Centroid, density))
 	}
 	if bore, ok := b.Payload.(revolvebore.Payload); ok {
-		result, err := massmoment.RevolveBoreProperties(ctx, bore.Candidate.Revolve.MassRecord(),
-			bore.Candidate.Tool.MassRecord(), b.Centroid, density)
-		return analyticOrMeshMassProperties(ctx, mesher, b, density, result, err)
-	}
-	if faceted, ok := b.Payload.(facetedrecord.Payload); ok {
-		return containedCutMassProperties(ctx, mesher, b, faceted, density)
+		return orMeshReads(massmoment.RevolveBoreProperties(ctx, bore.Candidate.Revolve.MassRecord(),
+			bore.Candidate.Tool.MassRecord(), b.Centroid, density))
 	}
 	if sweep, ok := b.Payload.(sweeprecord.Payload); ok && sweep.Off == (sweeprecord.OffPath{}) {
-		result, err := massmoment.SweepProperties(ctx, sweep.MassRecord(), b.Centroid, density)
-		return analyticOrMeshMassProperties(ctx, mesher, b, density, result, err)
+		return orMeshReads(massmoment.SweepProperties(ctx, sweep.MassRecord(), b.Centroid, density))
+	}
+	if pipe, ok := b.Payload.(pipejoin.Payload); ok {
+		return orMeshReads(massmoment.SweepProperties(ctx, pipe.MassRecord(), b.Centroid, density))
 	}
 	if pipe, ok := b.Payload.(pipejoin.Payload); ok {
 		result, err := massmoment.SweepProperties(ctx, pipe.MassRecord(), b.Centroid, density)
@@ -83,18 +99,14 @@ func Properties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, d
 	}
 	if cup, ok := b.Payload.(cupwall.Payload); ok {
 		outer, cavity := cup.View().MassRecords()
-		result, err := massmoment.CupProperties(ctx, outer, cavity, b.Centroid, density)
-		return analyticOrMeshMassProperties(ctx, mesher, b, density, result, err)
+		return orMeshReads(massmoment.CupProperties(ctx, outer, cavity, b.Centroid, density))
 	}
 	pp, ok := b.Payload.(prismrecord.Payload)
 	if !ok {
-		return verifiedMeshMassProperties(ctx, mesher, b, density)
+		return massmoment.MassReadings{}, errMeshReads
 	}
 	if pp.SurfaceResult {
 		return massmoment.MassReadings{}, fmt.Errorf("%w: certified volume moments are unavailable for this solid", decaderr.ErrUnsupported)
-	}
-	if err := ctx.Err(); err != nil {
-		return massmoment.MassReadings{}, err
 	}
 	basis := pp.Xform.Basis()
 	if pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 ||
@@ -124,14 +136,12 @@ func placementCharge(placement r3.Transform) (massmoment.MapCharge, error) {
 	return massmoment.MapChargeOf(linear)
 }
 
-// analyticOrMeshMassProperties keeps an analytic arm's result unless that arm
-// refused with decaderr.ErrUnsupported, in which case the body takes its verified mesh
-// (agent-docs/multibody-dynamics-design.md §8.5).
-func analyticOrMeshMassProperties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, density units.Value, result massmoment.MassReadings, err error) (massmoment.MassReadings, error) {
-	if err == nil || !errors.Is(err, decaderr.ErrUnsupported) || ctx.Err() != nil {
-		return result, err
+// orMeshReads keeps an analytic arm's answer unless that arm refused with decaderr.ErrUnsupported.
+func orMeshReads(result massmoment.MassReadings, err error) (massmoment.MassReadings, error) {
+	if errors.Is(err, decaderr.ErrUnsupported) {
+		return result, errMeshReads
 	}
-	return verifiedMeshMassProperties(ctx, mesher, b, density)
+	return result, err
 }
 
 // This file owns the mass properties read off an audited triangle set whose
@@ -179,15 +189,36 @@ func provenMesh(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, t
 // tessellation refusal, a mesh that carries no occupied-volume proof, or a
 // failed embedding audit ends the ladder at once: a finer mesh of the same
 // payload is refused, or carries no proof, the same way.
+//
+// The body keeps the intervals of the step that answered (heldIntervals), and a
+// later call only applies its density to them. They are kept only where every
+// coarser step fails for every density.
 func verifiedMeshMassProperties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, density units.Value) (massmoment.MassReadings, error) {
 	diameter := b.Bounds.Max.Sub(b.Bounds.Min).Len()
 	if proofbound.IsNonFinite(diameter) || diameter <= 0 {
 		return massmoment.MassReadings{}, fmt.Errorf("%w: mesh mass has no finite positive diameter", decaderr.ErrUnsupported)
 	}
+	key := intervalKey{bounds: b.Bounds}
+	if intervals, ok := heldIntervals(b, key); ok {
+		if err := topo.RequireHeldChecksPassed(ctx, b); err != nil {
+			return massmoment.MassReadings{}, err
+		}
+		if result, err := massmoment.PublishMeshIntervals(ctx, intervals, density); !errors.Is(err, errMassIntervalUnproved) {
+			return result, err
+		}
+	}
+	keep := true
 	for k := meshLadderFirst; k <= meshLadderLast; k++ {
-		result, err := meshMassPropertiesAt(ctx, mesher, b, math.Ldexp(diameter, -k), density)
+		intervals, err := meshIntervalsAt(ctx, mesher, b, math.Ldexp(diameter, -k))
 		if err == nil {
-			return result, nil
+			result, unproved := massmoment.PublishMeshIntervals(ctx, intervals, density)
+			if unproved == nil {
+				if keep {
+					holdIntervals(b, key, intervals)
+				}
+				return result, nil
+			}
+			keep, err = false, unproved
 		}
 		if !errors.Is(err, errMassIntervalUnproved) {
 			return massmoment.MassReadings{}, err
@@ -196,35 +227,48 @@ func verifiedMeshMassProperties(ctx context.Context, mesher verifiedmesh.Mesher,
 	return massmoment.MassReadings{}, fmt.Errorf("%w: tolerance ladder exhausted at diameter·2^-%d", errMassIntervalUnproved, meshLadderLast)
 }
 
-// meshMassPropertiesAt is one step of the ladder at chord tolerance tol
+// meshIntervalsAt is one step of the ladder at chord tolerance tol
 // (millimetres). The VerifyAll mesh's closure, orientation and vertex-link
 // audits run again on its triangles here, as does the exact facet-crossing
 // audit unless the tessellation itself ran its payload's facet-contact audit
 // and reported the boundary verified.
-func meshMassPropertiesAt(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, tol float64, density units.Value) (massmoment.MassReadings, error) {
+func meshIntervalsAt(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, tol float64) (massmoment.MeshIntervals, error) {
 	mesh, err := provenMesh(ctx, mesher, b, tol)
 	if err != nil {
-		return massmoment.MassReadings{}, err
+		return massmoment.MeshIntervals{}, err
 	}
 	if !mesh.BoundaryOK || !mesh.SymDiffOK {
-		return massmoment.MassReadings{}, fmt.Errorf("%w: the body's mesh carries no occupied-volume proof", decaderr.ErrUnsupported)
+		return massmoment.MeshIntervals{}, fmt.Errorf("%w: the body's mesh carries no occupied-volume proof", decaderr.ErrUnsupported)
 	}
 	if err := massmoment.AuditMesh(ctx, mesh.Vertices, mesh.Triangles, tessaudit.AuditsFacetContact(b.Payload)); err != nil {
-		return massmoment.MassReadings{}, err
+		return massmoment.MeshIntervals{}, err
 	}
 	anchor := b.Bounds.Min.Add(b.Bounds.Max).Scale(.5)
-	return massmoment.HeldMeshMassProperties(ctx, b.Bounds, anchor, mesh.Vertices, mesh.Triangles, mesh.VolSymDiff, density)
+	return massmoment.HeldMeshIntervals(ctx, meshBounds(b), anchor, mesh.Vertices, mesh.Triangles, mesh.VolSymDiff)
+}
+
+func meshBounds(b *topo.Body) massmoment.MeshBounds {
+	return massmoment.MeshBounds{Min: b.Bounds.Min, Max: b.Bounds.Max, Bound: b.Bounds.Bound}
 }
 
 // facetedMassProperties integrates an audited Boolean mesh and widens its
 // volume moments by the payload's certified occupied-volume difference
 // (mass_properties.go). It reads the payload's own held triangles and
 // certificate, and admits them only when the VerifyAll mesh restating them
-// publishes the same certificate.
+// publishes the same certificate. The body keeps the intervals (heldIntervals),
+// and a later call only applies its density to them.
 func facetedMassProperties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, pp facetedrecord.Payload, density units.Value) (massmoment.MassReadings, error) {
 	if len(pp.Verts) == 0 || len(pp.Tris) == 0 || proofbound.IsNonFinite(pp.MeshBound) || pp.MeshBound < 0 ||
 		proofbound.IsNonFinite(pp.VolSymDiff) || pp.VolSymDiff < 0 {
 		return massmoment.MassReadings{}, fmt.Errorf("%w: faceted mass has no finite occupied-volume certificate", decaderr.ErrUnsupported)
+	}
+	key := intervalKey{bounds: b.Bounds, verts: &pp.Verts[0], tris: &pp.Tris[0],
+		counts: [2]int{len(pp.Verts), len(pp.Tris)}, meshBound: pp.MeshBound, volSymDiff: pp.VolSymDiff}
+	if intervals, ok := heldIntervals(b, key); ok {
+		if err := topo.RequireHeldChecksPassed(ctx, b); err != nil {
+			return massmoment.MassReadings{}, err
+		}
+		return massmoment.PublishMeshIntervals(ctx, intervals, density)
 	}
 	mesh, err := provenMesh(ctx, mesher, b, math.Max(1, pp.MeshBound))
 	if err != nil {
@@ -238,5 +282,10 @@ func facetedMassProperties(ctx context.Context, mesher verifiedmesh.Mesher, b *t
 		return massmoment.MassReadings{}, err
 	}
 	// Anchor at a held corner before summing tetrahedra.
-	return massmoment.HeldMeshMassProperties(ctx, b.Bounds, pp.Verts[0], pp.Verts, pp.Tris, pp.VolSymDiff, density)
+	intervals, err := massmoment.HeldMeshIntervals(ctx, meshBounds(b), pp.Verts[0], pp.Verts, pp.Tris, pp.VolSymDiff)
+	if err != nil {
+		return massmoment.MassReadings{}, err
+	}
+	holdIntervals(b, key, intervals)
+	return massmoment.PublishMeshIntervals(ctx, intervals, density)
 }

@@ -110,19 +110,6 @@ func publishedTensor(reading [6]measurement.Measurement) [3][3]proofbound.RatInt
 	}
 }
 
-// HeldMeshMassProperties integrates an audited outward triangle set and
-// widens its moments by the certified occupied-volume difference.
-func HeldMeshMassProperties(ctx context.Context, bounds measurement.Box, anchor r3.Vec,
-	verts []r3.Vec, tris [][3]int, volSymDiff float64, density units.Value) (MassReadings, error) {
-	intervals, err := HeldMeshIntervals(ctx, MeshBounds{
-		Min: bounds.Min, Max: bounds.Max, Bound: bounds.Bound,
-	}, anchor, verts, tris, volSymDiff)
-	if err != nil {
-		return MassReadings{}, err
-	}
-	return PublishMeshIntervals(ctx, intervals, density)
-}
-
 // PublishMeshIntervals scales density-free mesh moment intervals by density,
 // rounds them to readings and proves the published tensor positive definite
 // (ErrMeshIntervalUnproved otherwise). density has passed CheckDensity.

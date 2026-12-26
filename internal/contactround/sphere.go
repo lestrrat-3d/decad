@@ -59,6 +59,32 @@ func SphereAtPose(b *topo.Body, pose r3.Transform) (SphereProof, bool) {
 // SphereRecord proves the unplaced occupied solid is one complete ball.
 // A rigid placement cannot change its radius or isotropic centroidal inertia.
 func SphereRecord(b *topo.Body) (SphereProof, bool) {
+	rp, arc, ok := turnedHalfDisc(b)
+	if !ok || rp.Ax.DU != 1 || rp.Ax.DV != 0 || arc.Center.V != rp.Ax.AV ||
+		arc.Start.V != arc.Center.V || arc.End.V != arc.Center.V ||
+		arc.Start.U <= arc.Center.U || arc.End.U >= arc.Center.U {
+		return SphereProof{}, false
+	}
+	radius := proofarith.DySubScalar(proofarith.MustDyOf(arc.Start.U), proofarith.MustDyOf(arc.Center.U))
+	if proofarith.DyCmp(radius, proofarith.DySubScalar(proofarith.MustDyOf(arc.Center.U), proofarith.MustDyOf(arc.End.U))) != 0 {
+		return SphereProof{}, false
+	}
+	face, ok := oneSphereFace(b)
+	if !ok {
+		return SphereProof{}, false
+	}
+	local := proofarith.DvAdd(proofarith.DyVec(rp.Frame.Origin()),
+		proofarith.DvAdd(proofarith.DvScale(proofarith.DyVec(rp.Frame.U()), proofarith.MustDyOf(arc.Center.U)),
+			proofarith.DvScale(proofarith.DyVec(rp.Frame.V()), proofarith.MustDyOf(arc.Center.V))))
+	return SphereProof{
+		Center: local,
+		Radius: radius, Face: face,
+	}, true
+}
+
+// turnedHalfDisc reads the arc of b's profile, where b is one exact full turn, on exact axes, of a whole arc closed by a
+// whole line. The caller still has to prove that the arc is a half circle about a point of the axis.
+func turnedHalfDisc(b *topo.Body) (revolveplan.Payload, sectionrecord.ArcSeg, bool) {
 	rp, ok := b.Payload.(revolveplan.Payload)
 	if !ok || !b.Solid || b.Kind != topo.BodySolid || rp.SurfaceResult || !rp.Full ||
 		!rp.Den.OneTurn() ||
@@ -66,10 +92,9 @@ func SphereRecord(b *topo.Body) (SphereProof, bool) {
 		len(rp.Profile.Outer.Segments) != 2 ||
 		!proofbound.FiniteVec(rp.Frame.Origin()) ||
 		!pairbox.CardinalBasis(rp.Frame.U(), rp.Frame.V(), rp.Frame.N()) ||
-		rp.Ax.DU != 1 || rp.Ax.DV != 0 ||
 		rp.Ax.AUBound != 0 || rp.Ax.AVBound != 0 ||
 		rp.Ax.DUBound != 0 || rp.Ax.DVBound != 0 {
-		return SphereProof{}, false
+		return revolveplan.Payload{}, sectionrecord.ArcSeg{}, false
 	}
 	var arc sectionrecord.ArcSeg
 	var line sectionrecord.LineSeg
@@ -81,38 +106,25 @@ func SphereRecord(b *topo.Body) (SphereProof, bool) {
 		case sectionrecord.LineSeg:
 			line, lineSeen = s, true
 		default:
-			return SphereProof{}, false
+			return revolveplan.Payload{}, sectionrecord.ArcSeg{}, false
 		}
 	}
 	sameEnds := line.Start == arc.Start && line.End == arc.End ||
 		line.Start == arc.End && line.End == arc.Start
-	if !arcSeen || !lineSeen || arc.TStart != 0 || arc.TEnd != 1 ||
-		line.TStart != 0 || line.TEnd != 1 || arc.Center.V != rp.Ax.AV ||
-		arc.Start.V != arc.Center.V || arc.End.V != arc.Center.V ||
-		arc.Start.U <= arc.Center.U || arc.End.U >= arc.Center.U ||
-		!sameEnds ||
-		!measurement.FiniteValues(arc.Center.U, arc.Center.V, arc.Start.U, arc.End.U) {
-		return SphereProof{}, false
-	}
-	radius := proofarith.DySubScalar(proofarith.MustDyOf(arc.Start.U), proofarith.MustDyOf(arc.Center.U))
-	if proofarith.DyCmp(radius, proofarith.DySubScalar(proofarith.MustDyOf(arc.Center.U), proofarith.MustDyOf(arc.End.U))) != 0 {
-		return SphereProof{}, false
-	}
+	return rp, arc, arcSeen && lineSeen && sameEnds && arc.TStart == 0 && arc.TEnd == 1 &&
+		line.TStart == 0 && line.TEnd == 1 &&
+		measurement.FiniteValues(arc.Center.U, arc.Center.V, arc.Start.U, arc.Start.V, arc.End.U, arc.End.V)
+}
+
+// oneSphereFace is b's only face, where that is a whole outward sphere.
+func oneSphereFace(b *topo.Body) (*topo.Face, bool) {
 	faces := topobuild.Faces(b)
 	if len(faces) != 1 || faces[0].NormalBound != 0 || faces[0].Reversed ||
 		len(faces[0].Loops) != 0 || len(topobuild.Edges(b)) != 0 {
-		return SphereProof{}, false
+		return nil, false
 	}
-	if _, ok := faces[0].Surface.(surfacegeom.Sphere); !ok {
-		return SphereProof{}, false
-	}
-	local := proofarith.DvAdd(proofarith.DyVec(rp.Frame.Origin()),
-		proofarith.DvAdd(proofarith.DvScale(proofarith.DyVec(rp.Frame.U()), proofarith.MustDyOf(arc.Center.U)),
-			proofarith.DvScale(proofarith.DyVec(rp.Frame.V()), proofarith.MustDyOf(arc.Center.V))))
-	return SphereProof{
-		Center: local,
-		Radius: radius, Face: faces[0],
-	}, true
+	_, ok := faces[0].Surface.(surfacegeom.Sphere)
+	return faces[0], ok
 }
 
 // ClassifySphereBox binds the neutral complete-ball result to the
