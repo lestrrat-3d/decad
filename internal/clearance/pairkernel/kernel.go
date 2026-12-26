@@ -525,16 +525,11 @@ func (k *pairKernel) nestingRelation() (boundaryaudit.PairVerdict, *topo.Body, e
 	budget := proofbound.NewWorkBudget(k.ctx)
 	classify := func(inner, outer *bodyGeom) (membership, error) {
 		var got membership
-		if outer.jointGap > k.tol {
-			// A ray could pass between two runs without coming near a rim.
-			got.unknown = len(inner.shellWit)
-			return got, nil
-		}
 		for _, w := range inner.shellWit {
 			if err := budget.Step(); err != nil {
 				return membership{}, err
 			}
-			inside, ok, err := clearance.PointInBody(k.ctx, outer.faces, w, k.tol)
+			inside, ok, err := clearance.PointInJoinedBody(k.ctx, outer.faces, outer.seams, w, k.tol)
 			if err != nil {
 				return membership{}, err
 			}
@@ -703,7 +698,7 @@ func SheetSolid(ctx context.Context, sheet, solid *topo.Body, boxDisjoint bool, 
 	if len(gs.shellWit) != 1 {
 		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
 	}
-	inside, ok, err := clearance.PointInBody(ctx, gb.faces, gs.shellWit[0], k.tol)
+	inside, ok, err := clearance.PointInJoinedBody(ctx, gb.faces, gb.seams, gs.shellWit[0], k.tol)
 	if err != nil {
 		return boundaryaudit.SheetSolidResult{}, err
 	}

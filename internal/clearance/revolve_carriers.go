@@ -198,7 +198,7 @@ func BuildRevolveCarriers(in RevolveCarrierInput) RevolveCarrierResult {
 			if !w.Closed {
 				f.Merid = NewAngWindow(w.Th0, w.Th1)
 			}
-			f.Box = PadBox(CircleBox(f.Anchor, f.Axis, f.Major), w.Radius)
+			f.Box = TorusBox(f)
 			midTh := (w.Th0 + w.Th1) / 2
 			f.Wit = append(f.Wit, sample(w.CU+w.Radius*math.Cos(midTh), w.CV+w.Radius*math.Sin(midTh), midPhi))
 			out.Faces = append(out.Faces, f)

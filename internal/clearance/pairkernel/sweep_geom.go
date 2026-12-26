@@ -21,12 +21,13 @@ func (g *bodyGeom) addSweep(budget *proofbound.WorkBudget, sp sweeprecord.Payloa
 	if err != nil {
 		return false, err
 	}
+	gap := 0.0
 	inner := make([][2]bool, len(runs))
 	for _, j := range joints {
 		if math.IsInf(j.Gap, 1) {
 			return false, nil
 		}
-		g.jointGap = math.Max(g.jointGap, j.Gap)
+		gap = math.Max(gap, j.Gap)
 		inner[j.Runs[0]][j.Ends[0]] = true
 		inner[j.Runs[1]][j.Ends[1]] = true
 	}
@@ -44,13 +45,19 @@ func (g *bodyGeom) addSweep(budget *proofbound.WorkBudget, sp sweeprecord.Payloa
 		walls := len(faces) - 2
 		g.faces = append(g.faces, faces[:walls]...)
 		for end, disc := range faces[walls:] {
-			if !inner[i][end] {
+			if inner[i][end] {
+				g.seams = append(g.seams, clearance.Seam{Disc: disc})
+			} else {
 				g.faces = append(g.faces, disc)
 			}
 		}
 	}
-	g.delta = proofbound.AbsSumUpper(g.delta, g.jointGap)
+	g.delta = proofbound.AbsSumUpper(g.delta, gap)
 	g.carrierDelta = g.delta
+	// The strip runs between two rims that are each within their run's bound of the true one.
+	for i := range g.seams {
+		g.seams[i].Reach = proofbound.AbsSumUpper(g.delta, g.delta)
+	}
 	return true, nil
 }
 

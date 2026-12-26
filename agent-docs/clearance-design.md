@@ -243,9 +243,11 @@ each run, from the prism or the revolve builder, and the discs of its open ends.
 sweep and are left out. `sweeprecord.Payload.Joints` bounds how far a section point on one run's disc lies from the same
 point on the other's: each run carries the section to its disc by an affine map, so the length of the difference is
 largest at a corner of the section's box. The displacement is the largest of the runs' own plus the largest joint gap,
-because the boundary between two rims lies within the gap of both. The inside test refuses a ray that comes within the
-tolerance of a rim, so it is run only against a sweep whose joint gaps are at most the tolerance. A run that a coaxial
-cut rebuilt, and a run without a model of its own, leave the sweep without one.
+because the boundary between two rims lies within the gap of both. The discs are inside because the build proves that
+the runs share the section and lie on opposite sides of its plane (`agent-docs/sweep-design.md` §7). No face covers the
+strip between two rims, and a ray through it can miss both walls far from the joint. The inside test therefore refuses
+every ray that is not proven clear of the strips (`clearance.Seam`), and answers nothing if no direction is. A run that a
+coaxial cut rebuilt, and a run without a model of its own, leave the sweep without one.
 
 **A sheet-against-solid pair (`pairkernel.SheetSolid`) reuses this
 carrier model and §3's candidate enumeration unchanged, over the sheet's own
@@ -697,12 +699,15 @@ trimmed inner face alone and asks the oracle nothing:
   (above).
 - **A feature box holds its feature exactly as the cells read it.** Every
   face and edge box (`internal/clearance/face_box.go`) is computed over exact
-  rationals from the carrier's own floats and rounded outward. A circle of
+  rationals from the carrier's own floats and rounded outward, but for that
+  narrowed torus. A circle of
   radius `r` about `c` with axis `a` of any length spans
   `r·√((a_j² + a_k²)/|a|²)` along `e_i`, rounded up (`CircleBox`); a cylinder
   or cone face is the hull of its two rims at its own axial window, centred
   at `anchor + a·z/|a|²` (`AxisCircleBox`); a sphere is its centre `± R`; a
-  torus is its spine circle's box grown by the minor radius; and a planar
+  torus is its spine circle's box grown by the minor radius, and a torus
+  swept over part of a turn is narrowed to the box of 33 points on that part,
+  grown by the sagitta between them and by their rounding (`arcBox`); a planar
   face holds every exact corner `o + u·x + v·y` and every arc's image, of
   half-width `Rr·√(u_i² + v_i²)` (`CapBox`). A float reading of those sums
   misses: `1 − a_z²` rounds to zero for an axis tilted less than about `1e-8`

@@ -68,8 +68,8 @@ type bodyGeom struct {
 	// than any carrier does. widenDelta folds it in; the exact certificates of
 	// §6 read carriers alone and keep reading delta and carrierDelta.
 	vertexDelta float64
-	// jointGap bounds the open strip between the rims of two runs of a sweep, which no face covers. It is zero elsewhere.
-	jointGap float64
+	// seams are the open strips between the rims of a sweep's runs, which no face covers.
+	seams []clearance.Seam
 }
 
 // widenDelta is the displacement DeltaWiden charges this body once candidate

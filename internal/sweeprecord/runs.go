@@ -33,7 +33,8 @@ type Joint struct {
 	// Runs holds the indices of the run the path leaves and of the run it enters.
 	Runs [2]int
 	// Ends names the disc of each of the two runs: 0 is the one at Z0 or Phi0, 1 the one at Z1 or Phi1, with
-	// ReverseArcCaps applied. An axial run names its discs by AxialCaps, in path order.
+	// ReverseArcCaps applied. For an axial run 0 is the disc the path enters and 1 the one it leaves: AxialCaps[0] and
+	// AxialCaps[1].
 	Ends [2]int
 	// Gap bounds, in millimetres, how far a point of the section on the one disc lies from the same point on the other. It
 	// is +Inf where no bound is proven, as beside an axial run.
