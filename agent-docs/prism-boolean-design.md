@@ -2291,7 +2291,8 @@ boss wall continues the window wall below the plate's face.
   from every one of the other, an arc read as its whole circle, and their
   outer loops reach a common box (`outlinesClear`): a tube standing on a face,
   its rims inside the face's outline. It too computes in decad to choose the
-  route alone. The scenes decide what is built: the pair drops where one reads
+  route alone, and not at all for operands of more than
+  `gatedArrangementSegments` segments together. The scenes decide what is built: the pair drops where one reads
   a span between the operands.
 - *Cap.* Every scene of a build that passes the pre-filter arranges under
   twice `prismcells.MaxArrangementSegments` (`gatedArrangementSegments`, 8192).

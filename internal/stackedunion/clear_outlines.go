@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 )
 
@@ -21,37 +22,66 @@ type outline struct {
 
 // outlinesClear reports whether every boundary segment of va stays clear of
 // every one of vb in the plane, and their outer loops reach a common box: a tube
-// standing on a face, its rims inside the face's outline. It is the second way
+// standing on a face, its rims inside the face's outline. Operands of more than
+// gatedArrangementSegments segments together are not read, and the error is the
+// context's. It is the second way
 // into a holed union, beside a shared carrier (holedCandidate). Like that one it
 // computes in decad to choose the route alone: the scenes decide what the build
 // states, and prepareHoled drops a pair taken this way where one of them reads a
 // shared span. An arc counts as its whole circle, so a pair it passes is clear.
-func outlinesClear(va, vb Operand) bool {
+func outlinesClear(budget *proofbound.WorkBudget, va, vb Operand) (bool, error) {
 	a, boxA, ok := outlinesOf(va)
 	if !ok {
-		return false
+		return false, nil
 	}
 	b, boxB, ok := outlinesOf(vb)
-	if !ok {
-		return false
+	if !ok || len(a)+len(b) > gatedArrangementSegments {
+		return false, nil
 	}
 	scale := 1.0
 	for axis := range 2 {
 		if !(boxA[0][axis] <= boxB[1][axis] && boxB[0][axis] <= boxA[1][axis]) {
-			return false
+			return false, nil
 		}
 		for _, v := range []float64{boxA[0][axis], boxA[1][axis], boxB[0][axis], boxB[1][axis]} {
 			scale = math.Max(scale, math.Abs(v))
 		}
 	}
+	gap := outlineClearance * scale
 	for _, p := range a {
+		if err := budget.Err(); err != nil {
+			return false, err
+		}
 		for _, q := range b {
-			if !clearOf(p, q, outlineClearance*scale) {
-				return false
+			if boxesApart(p, q, gap) {
+				continue
+			}
+			if !clearOf(p, q, gap) {
+				return false, nil
 			}
 		}
 	}
-	return true
+	return true, nil
+}
+
+// boxesApart reports whether the boxes of p and q stay more than gap apart.
+func boxesApart(p, q outline, gap float64) bool {
+	for axis := range 2 {
+		pLo, pHi := p.span(axis)
+		qLo, qHi := q.span(axis)
+		if pLo > qHi+gap || qLo > pHi+gap {
+			return true
+		}
+	}
+	return false
+}
+
+// span is the interval s covers on axis.
+func (s outline) span(axis int) (float64, float64) {
+	if s.circle {
+		return s.a[axis] - s.r, s.a[axis] + s.r
+	}
+	return math.Min(s.a[axis], s.b[axis]), math.Max(s.a[axis], s.b[axis])
 }
 
 // outlinesOf lists the boundary segments of every region of op and the box they

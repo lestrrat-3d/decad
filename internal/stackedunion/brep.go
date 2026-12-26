@@ -156,8 +156,8 @@ func (st *stackedUnionState) brep(ctx context.Context, levels []stackedrecord.Un
 		scenes: map[string]*ubScene{}, geom: stackedbrep.NewEngine(held)}
 	if st.hasHoledRecord() {
 		if !holedCandidate(st.va, st.vb) {
-			if !outlinesClear(st.va, st.vb) {
-				return nil, false, nil
+			if apart, err := outlinesClear(st.budget, st.va, st.vb); err != nil || !apart {
+				return nil, false, err
 			}
 			b.clear = true
 		}
