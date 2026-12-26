@@ -104,7 +104,7 @@ func vertexGatePoints(budget *proofbound.WorkBudget, body *topo.Body, extraAllow
 // read off the payload's prism view, whose walls are the chains swept over
 // the whole interval, so every station is a point of the sheet; they carry
 // their own gaps plus the section and level displacements. A chain the
-// stations cannot read (a free-form segment) keeps its vertices alone. ok is
+// stations cannot read keeps its vertices alone. ok is
 // false, with no error, when the walk ends or vertices cannot be bounded.
 func chainGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *topo.Body, pp chainrecord.Payload) (diameter.GatePoints, bool, error) {
 	endpointAllow, ok, err := diameter.ChainWalkEndpointAllow(ctx, pp.Chains)

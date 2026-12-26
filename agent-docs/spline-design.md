@@ -1051,10 +1051,28 @@ stopping certificate is again the MEASURED enclosure, never an assumed rate**
 honest, slack, and no reason to stop. A COLLAPSED span (§5.1) contributes
 `[0, 0]` — `L_lo = L_hi = 0`, and its hull is the single walk point whose radius
 the axis gate already proved non-negative, so the clamp needs no exception
-there. Subdivide until the measured product enclosure meets its target, under
-§6.1's iteration cap. Report
+there. Subdivide to a fixed depth, as §6.1 does. Report
 the interval midpoint as the value and its half width as the bound,
 `Approximate` always.
+
+**The shipped bracket is `freeform.AxisMomentBracket`, and it reads each piece
+to second order.** The product above is off by the radius range of a piece times
+its length, which falls only with the first power of the piece size. Take
+instead the straight line between the piece's two end radii. With chord vector
+`D`, control polygon length `L_hi` and degree `n`:
+
+- `e` is the largest distance of a radial control value from that line, and
+  bounds the radius's distance from it;
+- `d` is the largest distance of a control vector `n(P_{j+1} − P_j)` of `P′`
+  from `D`, and bounds how far the speed is from `|D|`;
+- `∫ r ds` is the mean end radius times the length, which lies in
+  `[|D|, L_hi]`, within `e·L_hi + |r(1) − r(0)|·d/4`.
+
+The chain is cut into about 64 pieces. The splits run in float64 with one
+error bound per piece that covers every rounding above it. The result is
+intersected with the product over the whole walk, and it has its own work
+counter: where that counter or float64 cannot hold it, the product stands. It
+applies only where the recorded meridian is the denoted one.
 
 This bracket serves the lateral area alone. A revolve's `Volume` takes Pappus's
 SECOND theorem over the region's area first moment `∫u dA`, which §5 integrates

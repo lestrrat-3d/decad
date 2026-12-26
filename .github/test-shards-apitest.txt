@@ -3157,6 +3157,7 @@
 13	0.01	TestRevolveMinRadiusChargesTheAxisSnap
 13	0.02	TestRevolveReflexSweepBoundsTighten
 13	0.01	TestRevolveSolidCylinderHasNoInnerFace
+13	1.00	TestRevolveSplineWallArea
 13	0.40	TestRevolveTessellateFullCylinder
 13	0.20	TestRevolveThroughBoreKeepsUnionFaceOrigins
 13	0.01	TestRevolveToFaceAngularSides

@@ -559,7 +559,8 @@ a finite chord sum (`internal/facetedtopology/build.go`'s chain walk). For the o
 analytic-walled `prismPayload` with no section displacement, is a payload the
 clearance kernel's exact carrier model covers
 (`newBodyGeomBudget`/`internal/clearance/pairkernel/geom.go`), and reads its diameter from
-stations on its walls. A free-form-walled `prismPayload` has no arm there at
+stations on its walls. A free-form wall gives `diameter.SectionStations` the two ends and the exact parameter middle
+of every converted Bézier span, so a `revolvePayload` with a spline in its meridian forms a reference as well. A free-form-walled `prismPayload` has no arm there at
 all, whatever its axial displacements — a `NURBSSurface` side face is not a
 boundary the clearance kernel's exact carrier model can build a certificate
 over — and reads its diameter through the arm below when that arm can publish
