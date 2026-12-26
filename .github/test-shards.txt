@@ -735,6 +735,7 @@
 3	0.20	TestApartSolidsCutTwice
 3	0.80	TestApartSolidsCutWithOverlappingBoxes
 3	1.00	TestApartSolidsFarMove
+3	0.20	TestApartSolidsMeshAtTheChordAskedFor
 3	0.60	TestApartSolidsSecondShape
 6	2.50	TestTurnedMeshStatesEveryCharge
 13	0.40	TestVerifyLooksAtTheWindingCoarsely
