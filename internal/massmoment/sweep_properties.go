@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -33,6 +34,8 @@ type SweepRecord struct {
 	Revolve RevolveRecord
 	Arc     bool
 	Spans   []SweepSpanRecord
+	// Taken are taken out of Spans. They must lie in their union.
+	Taken []SweepSpanRecord
 }
 
 // SweepProperties integrates the recorded one-span or composite sweep and
@@ -40,7 +43,7 @@ type SweepRecord struct {
 func SweepProperties(ctx context.Context, p SweepRecord, center measurement.VecMeasurement,
 	density units.Value) (MassReadings, error) {
 	if len(p.Spans) != 0 {
-		return compositeSweepProperties(ctx, p.Spans, center, density)
+		return compositeSweepProperties(ctx, p.Spans, p.Taken, center, density)
 	}
 	if p.Arc {
 		return RevolveProperties(ctx, p.Revolve, center, density)
@@ -49,13 +52,14 @@ func SweepProperties(ctx context.Context, p SweepRecord, center measurement.VecM
 }
 
 // compositeSweepProperties sums every span's moments about the first span's
-// local origin, then publishes them through their shared placement.
-func compositeSweepProperties(ctx context.Context, spans []SweepSpanRecord,
+// local origin, less those of taken, then publishes them through their shared
+// placement.
+func compositeSweepProperties(ctx context.Context, spans, taken []SweepSpanRecord,
 	center measurement.VecMeasurement, density units.Value) (MassReadings, error) {
 	placement := spans[0].placement()
 	var total Moments
 	var anchor [3]*big.Rat
-	for i, span := range spans {
+	for i, span := range slices.Concat(spans, taken) {
 		if err := ctx.Err(); err != nil {
 			return MassReadings{}, err
 		}
@@ -78,7 +82,11 @@ func compositeSweepProperties(ctx context.Context, spans []SweepSpanRecord,
 			total = unplaced
 			continue
 		}
-		total = Add(total, unplaced)
+		if i < len(spans) {
+			total = Add(total, unplaced)
+		} else {
+			total = Sub(total, unplaced)
+		}
 	}
 	rotation, err := PlacementRotation(placement)
 	if err != nil {

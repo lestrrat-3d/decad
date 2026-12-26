@@ -13,7 +13,6 @@ import (
 
 	"github.com/lestrrat-3d/r3"
 
-	"github.com/lestrrat-3d/decad/internal/alledgechamfermesh"
 	"github.com/lestrrat-3d/decad/internal/brepbandmesh"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
@@ -39,6 +38,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolvetess"
+	"github.com/lestrrat-3d/decad/internal/slantprism"
+	"github.com/lestrrat-3d/decad/internal/slanttess"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchtess"
@@ -102,15 +103,15 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return apartMesh(ctx, b, p, chord, verify, opts)
 	}
 	if p, ok := b.Payload.(pipejoin.Payload); ok {
-		return joinedPipeMesh(ctx, b, p, chord, opts)
+		// The audit of the whole mesh proves the bore's chords clear of the bar's.
+		return refineChord(p.Chord(chord), func(chord float64) (*topo.Mesh, error) {
+			return joinedPipeMesh(ctx, b, p, chord, opts)
+		})
 	}
 	if p, ok := b.Payload.(revolveinset.Bored); ok {
 		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
 			return revolveboretess.Bored(ctx, b, p, chord, verify >= Boundary)
 		})
-	}
-	if p, ok := b.Payload.(breprecord.AllEdgeChamferPayload); ok {
-		return alledgechamfermesh.Build(ctx, b, p, chord, verify >= Boundary, verify >= All)
 	}
 	if fp, ok := b.Payload.(facetedrecord.Payload); ok {
 		return facetedrecord.Restate(ctx, b, fp, chord)
@@ -261,24 +262,26 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return hp.Tessellate(ctx, chord, verify > None)
 	}
 	if sp, ok := b.Payload.(sweeprecord.Payload); ok {
-		// One-span sweeps reuse the prism or revolve mesh of their exact
-		// analytic reduction. A sheet carries no occupied-volume proof.
-		if len(sp.Spans) != 0 {
-			return compositeSweepMesh(ctx, b, sp, chord, verify, opts.Alloc, false)
+		off := sp.PlacedOff()
+		mesh, err := sweepMesh(ctx, b, sp, off.Chord(chord), verify, opts)
+		if err == nil {
+			err = off.ChargeMesh(mesh, proofbound.AbsSumUpper(b.Area.Value.Base(), b.Area.Bound.Base()))
 		}
-		if sp.Arc {
-			return revolvetess.TessellateRevolveWithRoles(
-				ctx, b, sp.Revolve, chord, revolvetess.Level(verify), revolvetess.ArcRole(sp.ReverseArcCaps))
+		if err != nil {
+			return nil, err
 		}
+		return mesh, nil
+	}
+	if sp, ok := b.Payload.(slantprism.Payload); ok {
 		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
-			return prismMesh(ctx, b, sp.Prism, sweepWallRole, chord, verify, nil, 0)
+			return slanttess.Build(ctx, b, sp, chord, verify >= All)
 		})
 	}
 	pp, ok := b.Payload.(prismrecord.Payload)
 	if !ok {
 		// Chording is per payload kind. Name both the staged kind and the
 		// implemented set so the refusal cannot misstate evaluator reach.
-		return nil, fmt.Errorf(`%w: tessellation does not support payload %s; supported payload classes are prism, patch, stacked prism, brep, chain-fed prism, sweep, mitred sweep, coil, revolve, cup, loft, cap-loop chamfer, draft (tapered extrude), stitch, and faceted`, decaderr.ErrUnsupported, payloadclass.TypeName(b.Payload))
+		return nil, fmt.Errorf(`%w: tessellation does not support payload %s; supported payload classes are prism, prism with a slanted end, patch, stacked prism, brep, chain-fed prism, sweep, mitred sweep, coil, revolve, cup, loft, cap-loop chamfer, draft (tapered extrude), stitch, and faceted`, decaderr.ErrUnsupported, payloadclass.TypeName(b.Payload))
 	}
 	return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
 		return prismMesh(ctx, b, pp, PrismWallRole, chord, verify, nil, 0)
@@ -373,21 +376,37 @@ func displacedCapBlendMesh(ctx context.Context, b *topo.Body, dp capblend.Displa
 	return mesh, nil
 }
 
-// joinedPipeMesh meshes the two parts of a joined pipe and sews them at its feet. It asks each part for every check, whatever
+// joinedPipeMesh meshes the parts of a joined pipe and sews them at its feet. It asks each part for every check, whatever
 // the caller asks for: the volume proof of the whole is made of theirs.
 func joinedPipeMesh(ctx context.Context, b *topo.Body, p pipejoin.Payload, chord float64, opts Options) (*topo.Mesh, error) {
 	env := topo.Env{Doc: &topo.Document{}, Ref: b.Origin.Producer, Alloc: revolveboretess.ScratchAlloc{}}
-	prism, pipe, discs, err := p.Parts(ctx, env)
+	parts, err := p.Parts(ctx, env)
 	if err != nil {
 		return nil, err
 	}
-	var meshes [2]*topo.Mesh
-	for i, part := range []*topo.Body{prism, pipe} {
+	meshes := make([]*topo.Mesh, len(parts.Bodies))
+	for i, part := range parts.Bodies {
 		if meshes[i], err = Body(ctx, part, chord, All, opts); err != nil {
 			return nil, err
 		}
 	}
-	return revolveboretess.Join(ctx, b, p, prism, pipe, discs, meshes[0], meshes[1])
+	return revolveboretess.Join(ctx, b, p, parts, meshes)
+}
+
+// sweepMesh meshes the body that a sweep's record builds, before the charge of a rounded path.
+func sweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payload, chord float64, verify Verify, opts Options) (*topo.Mesh, error) {
+	// One-span sweeps reuse the prism or revolve mesh of their exact
+	// analytic reduction. A sheet carries no occupied-volume proof.
+	if len(sp.Spans) != 0 {
+		return compositeSweepMesh(ctx, b, sp, chord, verify, opts.Alloc, false)
+	}
+	if sp.Arc {
+		return revolvetess.TessellateRevolveWithRoles(
+			ctx, b, sp.Revolve, chord, revolvetess.Level(verify), revolvetess.ArcRole(sp.ReverseArcCaps))
+	}
+	return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+		return prismMesh(ctx, b, sp.Prism, sweepWallRole, chord, verify, nil, 0)
+	})
 }
 
 // compositeSweepMesh assembles one indexed profile grid across the
@@ -423,6 +442,7 @@ func compositeSweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payloa
 	assembly := compositemesh.NewAssembly(mesh, byRole, len(sp.Spans), profileSamples,
 		sp.ClosedComposite, sp.SurfaceResult, sp.Prism.Xform, freeformTarget, budget,
 		revolvetess.ResolveRevolveWithLimit, verify >= Boundary, verify >= All)
+	assembly.JointGap = 2 * sp.PlacedOff().Distance
 	for i := range sp.Spans {
 		if err := ctx.Err(); err != nil {
 			return nil, err

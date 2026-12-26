@@ -36,8 +36,8 @@ func AuditProfileAxisContact(ax Frame, profile momentinput.Profile, work *freefo
 		if err != nil {
 			return survey2d.SegmentWalk{}, err
 		}
-		if w.Kind == survey2d.WalkFreeform && ax.RadialLower <= 0 {
-			return survey2d.SegmentWalk{}, fmt.Errorf(`%w: a free-form revolve generator needs proven clearance from the axis`, decaderr.ErrUnsupported)
+		if w.Kind == survey2d.WalkFreeform && ax.FreeformLower <= 0 {
+			return survey2d.SegmentWalk{}, fmt.Errorf(`%w: a free-form revolve generator needs proven clearance from the axis; a spline that itself reaches or crosses the axis, such as the top of a dome, has no wall here`, decaderr.ErrUnsupported)
 		}
 		return w, nil
 	})
@@ -59,11 +59,12 @@ func ResolveLoop(ctx context.Context, loop sectionrecord.LoopRecord, work *freef
 }
 
 // ResolveLoopWithFreeform admits a free-form generator only after the caller
-// proves every point of the profile strictly clear of the axis.
+// proves every point of the profile's free-form segments strictly clear of the
+// axis. freeformLower is that clearance (Frame.FreeformLower).
 func ResolveLoopWithFreeform(ctx context.Context, loop sectionrecord.LoopRecord, work *freeform.FreeformWork,
-	what string, charge WalkCharge, snapTol, radialLower float64,
+	what string, charge WalkCharge, snapTol, freeformLower float64,
 ) (ResolvedWalks, error) {
-	if radialLower <= 0 {
+	if freeformLower <= 0 {
 		return ResolveLoop(ctx, loop, work, what, charge, snapTol)
 	}
 	return resolveRecordedWalks(ctx, loop.Segments, false, work, what, charge, snapTol, true)

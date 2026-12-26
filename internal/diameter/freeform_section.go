@@ -6,10 +6,8 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/freeform"
-	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
-	"github.com/lestrrat-3d/decad/internal/splinebezier"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/r3"
 )
@@ -74,15 +72,7 @@ func FreeformSection(ctx context.Context, outer sectionrecord.LoopRecord, holes 
 					return 0, false, nil
 				}
 				for _, cp := range [2]freeform.RatPoint{span[0], span[len(span)-1]} {
-					held, ok := splinebezier.Point2Of(cp)
-					if !ok {
-						return 0, false, nil
-					}
-					bound := proofbound.WalkEndBound{
-						U: proofarith.RationalFloatError(cp.U, held.U),
-						V: proofarith.RationalFloatError(cp.V, held.V),
-					}
-					if !addWitness(held.U, held.V, bound) {
+					if s, ok := stationAt(cp); !ok || !addWitness(s.U, s.V, s.Bound) {
 						return 0, false, nil
 					}
 				}

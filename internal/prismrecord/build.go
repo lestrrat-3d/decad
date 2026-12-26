@@ -69,7 +69,7 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 	// ceiling scales with the piece count whoever opened the counter.
 	if work != nil {
 		loops := append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...)
-		work.RaiseLimit(freeform.SpanWorkLimit(sectionrecord.FitSplinePieces(loops...)))
+		work.RaiseLimit(freeform.SpanWorkLimit(sectionrecord.SplinePieces(loops...)))
 	}
 	var ig momentinput.Integrals
 	var captured *momentinput.ProfileWalks
@@ -1010,7 +1010,7 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 				return nil, nil, nil, proofbound.BoundedScalar{}, err
 			}
 		}
-		convex, err := boundarywalk.RimConvexity(ctx, w, holeLoop, work)
+		convex, undecided, err := boundarywalk.RimConvexity(ctx, w, holeLoop, work)
 		if err != nil {
 			return nil, nil, nil, proofbound.BoundedScalar{}, err
 		}
@@ -1025,6 +1025,7 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 		if err != nil {
 			return nil, nil, nil, proofbound.BoundedScalar{}, err
 		}
+		bottomEdge.ConvexityUndecided, topEdge.ConvexityUndecided = undecided, undecided
 		surf = pp.RecordedWallTag(surf, w.SegmentWalk, loop.Segments, w.Segs)
 		// The LEVEL certificate travels uniformly, whatever curve kind this
 		// rim edge carries: every rim edge at one end is stamped by the SAME

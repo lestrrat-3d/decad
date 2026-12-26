@@ -299,7 +299,7 @@ func (r *State) RewritePartialFillet(sel Sel, selected []bool, blends []*breprec
 	if len(band.Terminals) == 0 {
 		return breprecord.Payload{}, r.Refuse("SL1", `the selected partial loop has no terminal arcs`)
 	}
-	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: append(earlier, band), Walks: r.Payload.Walks}
+	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: append(earlier, band), BoxBevel: r.Payload.BoxBevel, Walks: r.Payload.Walks}
 	out.AssignRoles()
 	return out, nil
 }
@@ -542,7 +542,7 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 	if len(band.Terminals) != 2*chains {
 		return breprecord.Payload{}, r.Refuse("SL1", `a partial chamfer has no terminal line at each free end`)
 	}
-	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: append(earlier, band), Walks: r.Payload.Walks}
+	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: append(earlier, band), BoxBevel: r.Payload.BoxBevel, Walks: r.Payload.Walks}
 	out.AssignRoles()
 	return out, nil
 }

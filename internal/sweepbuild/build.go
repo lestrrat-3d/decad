@@ -94,11 +94,38 @@ func Profile(ctx context.Context, env topo.Env, s *sketch.Sketch, p *sketch.Prof
 		}
 		return body, ctx.Err()
 	}
+	body, err := alongPath(ctx, env, profile, plane, frame, path, work, surfaceResult)
+	if err == nil || ctx.Err() != nil || sweepinput.SamePathPoint(path.Start, path.End) {
+		return body, err
+	}
+	// agent-docs/sweep-design.md §3.6: a path that misses the exact rules by the rounding of its numbers is swept with that
+	// distance charged. Any other path keeps the refusal it has, and so does a fitted spline: its
+	// curvature has no known limit, so the turn of its walls' normals has none.
+	if path.HasHelix() || sweepinput.ValidateAnalyticProfile(profile) != nil || sweepinput.HasFitSplineProfile(profile) {
+		return nil, err
+	}
+	rounded, roundedErr := sweeprecord.BuildRounded(ctx, env, profile, frame, path, surfaceResult)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if roundedErr != nil {
+		return nil, err
+	}
+	return rounded, nil
+}
+
+// alongPath builds the zero-twist sweep of a path that meets the exact rules of its plane.
+func alongPath(ctx context.Context, env topo.Env, profile momentinput.Profile, plane sectionrecord.PlaneRecord,
+	frame r3.Frame, path *sweepinput.Path, work *freeform.FreeformWork, surfaceResult bool) (*topo.Body, error) {
 	if err := sweepinput.ValidateSweepPathGeometry(path, plane); err != nil {
 		return nil, err
 	}
-	if err := sweepinput.ValidateAnalyticProfile(profile); err != nil {
-		return nil, err
+	// One line is a prism, and the prism builder has its own answer for every
+	// segment kind (prismrecord.Build). Every other path reads the profile itself.
+	if len(path.Segments) != 1 || path.Segments[0].Arc {
+		if err := sweepinput.ValidateAnalyticProfile(profile); err != nil {
+			return nil, err
+		}
 	}
 
 	if sweepinput.SamePathPoint(path.Start, path.End) {
@@ -106,6 +133,7 @@ func Profile(ctx context.Context, env topo.Env, s *sketch.Sketch, p *sketch.Prof
 			return nil, fmt.Errorf(`%w: a closed sweep surface result is not implemented`, decaderr.ErrUnsupported)
 		}
 		var body *topo.Body
+		var err error
 		if _, circle := sweepinput.ClosedCircle(path.Records); circle {
 			body, err = closedCircle(ctx, env, profile, plane, frame, path, work)
 		} else {
@@ -118,6 +146,7 @@ func Profile(ctx context.Context, env topo.Env, s *sketch.Sketch, p *sketch.Prof
 	}
 
 	var body *topo.Body
+	var err error
 	if len(path.Segments) > 1 {
 		body, err = sweeprecord.BuildComposite(ctx, env, profile, plane, frame, path, work, surfaceResult)
 	} else if segment := path.Segments[0]; !segment.Arc {

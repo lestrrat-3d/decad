@@ -15,7 +15,7 @@ import (
 // length off the side line and whose side level is dsFloat below it. A nonzero
 // contour/level displacement is refused by the caller.
 func ChamferQuadExact(points [4][3]float64, dcFloat, dsFloat float64, e brepgeom.Embed) error {
-	r := chamferRats(points)
+	r := chamferRats(points[:])
 	a, b, c, d := r[0], r[1], r[2], r[3]
 	ab, ac, ad := chamferSub(b, a), chamferSub(c, a), chamferSub(d, a)
 	n := chamferCross(ab, ac)
@@ -64,9 +64,9 @@ func ChamferQuadExact(points [4][3]float64, dcFloat, dsFloat float64, e brepgeom
 	return nil
 }
 
-func chamferRats(points [4][3]float64) [4][3]*big.Rat {
-	var out [4][3]*big.Rat
-	for i := range 4 {
+func chamferRats(points [][3]float64) [][3]*big.Rat {
+	out := make([][3]*big.Rat, len(points))
+	for i := range points {
 		for k := range 3 {
 			out[i][k] = proofarith.FloatRat(points[i][k])
 		}
@@ -98,22 +98,23 @@ func chamferDot(a, b [3]*big.Rat) *big.Rat {
 	return out
 }
 
-// ChamferQuadMass returns one quad's area, three-times-volume
-// flux and first-moment flux in the loop's geometric winding.
-func ChamferQuadMass(points [4][3]float64) (proofbound.RatInterval, *big.Rat, [3]*big.Rat, error) {
+// PolygonMass returns one flat convex polygon's area, three-times-volume flux
+// and first-moment flux in the loop's geometric winding.
+func PolygonMass(points [][3]float64) (proofbound.RatInterval, *big.Rat, [3]*big.Rat, error) {
 	r := chamferRats(points)
 	vol3 := new(big.Rat)
-	var moments [3]*big.Rat
+	var moments, whole [3]*big.Rat
 	for k := range 3 {
-		moments[k] = new(big.Rat)
+		moments[k], whole[k] = new(big.Rat), new(big.Rat)
 	}
-	for _, pair := range [][2]int{{1, 2}, {2, 3}} {
-		a, b, c := r[0], r[pair[0]], r[pair[1]]
+	for i := 1; i+1 < len(r); i++ {
+		a, b, c := r[0], r[i], r[i+1]
 		cross := chamferCross(chamferSub(b, a), chamferSub(c, a))
 		centroid3 := [3]*big.Rat{}
 		for k := range 3 {
 			centroid3[k] = new(big.Rat).Add(a[k], b[k])
 			centroid3[k].Add(centroid3[k], c[k])
+			whole[k].Add(whole[k], cross[k])
 		}
 		vol3.Add(vol3, new(big.Rat).Quo(chamferDot(centroid3, cross), big.NewRat(6, 1)))
 		for k := range 3 {
@@ -125,18 +126,11 @@ func ChamferQuadMass(points [4][3]float64) (proofbound.RatInterval, *big.Rat, [3
 			moments[k].Add(moments[k], new(big.Rat).Quo(new(big.Rat).Mul(cross[k], sum), big.NewRat(24, 1)))
 		}
 	}
-	// The two fan triangles lie in the same plane and share orientation.
-	// Their area vectors are parallel, so the total area is half the sum of
-	// their exact cross-vector lengths. For a trapezoid those vectors are
-	// proportional, and each root is enclosed independently.
-	area := proofbound.PointInterval(new(big.Rat))
-	for _, pair := range [][2]int{{1, 2}, {2, 3}} {
-		cross := chamferCross(chamferSub(r[pair[0]], r[0]), chamferSub(r[pair[1]], r[0]))
-		root, ok := proofbound.SqrtFixed(chamferDot(cross, cross))
-		if !ok {
-			return proofbound.RatInterval{}, nil, [3]*big.Rat{}, fmt.Errorf(`%w: a chamfer patch has no area`, decaderr.ErrUnsupported)
-		}
-		area = proofbound.IntervalAdd(area, proofbound.IntervalScale(root, big.NewRat(1, 2)))
+	// The fan's triangles lie in one plane and turn the same way, so the area
+	// is half the length of the sum of their cross vectors.
+	root, ok := proofbound.SqrtFixed(chamferDot(whole, whole))
+	if !ok {
+		return proofbound.RatInterval{}, nil, [3]*big.Rat{}, fmt.Errorf(`%w: a chamfer patch has no area`, decaderr.ErrUnsupported)
 	}
-	return area, vol3, moments, nil
+	return proofbound.IntervalScale(root, big.NewRat(1, 2)), vol3, moments, nil
 }

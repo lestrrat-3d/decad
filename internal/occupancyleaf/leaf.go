@@ -378,7 +378,7 @@ func coilLeaf(p coilshell.Payload, delta float64) (occupancy.Leaf, bool) {
 // each a straight prism or an arc Revolve reduction, all standing for the one
 // held mesh.
 func sweepRecord(p sweeprecord.Payload, mesh *topo.Mesh) *occupancy.Record {
-	if p.SurfaceResult || p.ClosedCircle || p.ClosedComposite {
+	if p.SurfaceResult || p.ClosedCircle || p.ClosedComposite || p.Off != (sweeprecord.OffPath{}) {
 		return nil
 	}
 	type span struct {

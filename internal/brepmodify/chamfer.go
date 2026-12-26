@@ -109,10 +109,6 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 		},
 		Sel: sel, Edges: edges, Blend: &blend, Asym: asym, CurveName: hooks.CurveName,
 		Loop: &capblend.Setback{Dc: dmm, DcDelta: dDelta, Ds: dmm, DsDelta: dDelta}, LoopKind: breprecord.BandChamfer}
-	// All twelve edges of a box, with or without through bores, take a whole-body chamfer instead of the edge routes.
-	if node, matched, err := breprecord.TryAllEdgeChamfer(ctx, env, b, edges, dmm, dDelta, asym != nil); matched || err != nil {
-		return Result{Body: node}, err
-	}
 	// A stacked shell's rounded cavity has no exact modify route; its faceted
 	// view takes the retained edge blend (brep-modify §2.1).
 	var asymRefs map[*topo.Edge]*topo.Face
@@ -140,6 +136,12 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 				}
 				return retainedblend.Chamfer(ctx, env, view, fp, edges, dmm, dDelta, ref)
 			})
+	}
+	// All twelve outer edges of a box, with or without edges inside it.
+	if body, matched, err := boxBevel(ctx, env, b, loopCall); err != nil && matched {
+		return viewBlendAfter(ctx, viewBlend, err)
+	} else if matched || err != nil {
+		return Result{Body: body}, err
 	}
 	route, err := Receiver(ctx, env, b, loopCall)
 	if err != nil {

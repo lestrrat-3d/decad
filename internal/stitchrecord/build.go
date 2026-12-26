@@ -624,10 +624,11 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			lengthBound = proofbound.AbsSumUpper(lengthBound, plan.Merged[startClass], plan.Merged[endClass])
 		}
 		ne := topobuild.NewEdge(alloc, topo.Edge{
-			Convex:          old.Convex,
-			Length:          old.Length,
-			LengthBound:     lengthBound,
-			LengthUnbounded: old.LengthUnbounded,
+			Convex:             old.Convex,
+			ConvexityUndecided: old.ConvexityUndecided,
+			Length:             old.Length,
+			LengthBound:        lengthBound,
+			LengthUnbounded:    old.LengthUnbounded,
 			// A welded pair's two edges are already proven to denote the same
 			// curve (Table J), so the FIRST one reached here — the only one
 			// that ever builds a new Edge for the group, per buildByGroup

@@ -564,7 +564,8 @@ a finite chord sum (`internal/facetedtopology/build.go`'s chain walk). For the o
 analytic-walled `prismPayload` with no section displacement, is a payload the
 clearance kernel's exact carrier model covers
 (`newBodyGeomBudget`/`internal/clearance/pairkernel/geom.go`), and reads its diameter from
-stations on its walls. A free-form-walled `prismPayload` has no arm there at
+stations on its walls. A free-form wall gives `diameter.SectionStations` the two ends and the exact parameter middle
+of every converted Bézier span, so a `revolvePayload` with a spline in its meridian forms a reference as well. A free-form-walled `prismPayload` has no arm there at
 all, whatever its axial displacements — a `NURBSSurface` side face is not a
 boundary the clearance kernel's exact carrier model can build a certificate
 over — and reads its diameter through the arm below when that arm can publish
@@ -643,15 +644,6 @@ its published bound and the stations on every face's prism view: a swept
 face is its wall over the whole of its two levels, its side splits adding
 vertices and removing nothing, and a planar face's view holds its region at
 its one level. A face whose stations cannot be read adds none.
-
-**An `allEdgeChamferPayload` reads its own vertices.** The box all-edge
-chamfer (`agent-docs/modify-design.md` Part G §4.3b) builds only a record
-whose every polygon corner and bore seam equals its rational expression as a
-`float64`, so each vertex is a point of the body with a zero bound.
-`DirectBodyGateDiameter` reads the greatest distance between two of them,
-rounded toward zero. The body is convex apart from its bores, so that
-distance is its diameter up to the rounding. Its area holds `√2` and so
-carries a bound, and this reference is what the gate judges that bound by.
 
 **The pair's `D` reads both bodies' points together.** `pairkernel.PairGateDiameter`
 (`internal/clearance/pairkernel/gate.go`) joins the point sets each body proves lie on it

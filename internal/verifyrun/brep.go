@@ -77,6 +77,21 @@ func brepUndercuts(budget *proofbound.WorkBudget, b *topo.Body, bp breprecord.Pa
 			return undercutOutcome{}
 		}
 	}
+	bevels, err := bp.BevelPulls()
+	if err != nil {
+		return undercutOutcome{}
+	}
+	for _, bevel := range bevels {
+		face := nodeRoles[bevel.Role]
+		if face == nil {
+			return undercutOutcome{}
+		}
+		bevel.Face.Allow = allow
+		verdict, ok := brepgeom.PullDecision(bevel.Face, pull, work)
+		if !breprecord.ListVerdict(&faces, &undecided, face, verdict, ok) {
+			return undercutOutcome{}
+		}
+	}
 	if undecided && len(faces) == 0 {
 		// Keep an entirely undecided result distinct from a proven all-clear.
 		return undercutOutcome{ok: true, undecided: undecided}

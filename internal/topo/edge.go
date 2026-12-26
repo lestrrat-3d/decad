@@ -16,6 +16,8 @@ type Edge struct {
 	SelectorDirectionProven bool
 	// Convex is the walked-boundary convexity — see IsConvex.
 	Convex bool
+	// ConvexityUndecided marks a free-form rim edge no single curvature sign is proven for; Convex is false there.
+	ConvexityUndecided bool
 	// Length is the held length in millimetres for the analytic curve set.
 	Length float64
 	// LengthBound is the proven error bound on Length: zero only when the

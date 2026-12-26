@@ -65,7 +65,7 @@ func AxialCut(ctx context.Context, env topo.Env, target, tool *topo.Body) (*topo
 
 // axialTarget reads §19.1's target conditions and returns the profile radius.
 func axialTarget(sp Payload) (float64, bool) {
-	if len(sp.Spans) < 2 || sp.SurfaceResult || sp.ClosedComposite || sp.ClosedCircle || sp.Arc ||
+	if len(sp.Spans) < 2 || sp.Off != (OffPath{}) || sp.SurfaceResult || sp.ClosedComposite || sp.ClosedCircle || sp.Arc ||
 		sp.Path == nil || len(sp.Path.Records) != len(sp.Spans) {
 		return 0, false
 	}

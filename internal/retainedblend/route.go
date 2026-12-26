@@ -411,7 +411,7 @@ func blend(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Pay
 				step, err = spec.assign(targets[i].ref, a.planeFace, a.wallFace)
 			}
 			if err == nil {
-				next, err = rewriteArc(ctx, env, curFP, a, step, role, ord, faceIndex)
+				next, err = rewriteArc(ctx, env, curFP, a, step, role, ord, faceIndex, held)
 			}
 		case sphereArcKind:
 			var a sphereArc
@@ -568,9 +568,10 @@ func (w *work) finishedMesh() ([]r3.Vec, []float64, [][3]int, []int) {
 			src = append(src, w.fp.Src[i])
 		}
 	}
-	facets, src = splitSeams(w.verts, w.seam, facets, src)
+	facets, src, w.seamArea = splitSeams(w.verts, w.seam, facets, src)
 	kept := len(facets)
-	out, outSrc := splitSeams(w.verts, w.seam, w.out, w.outSrc)
+	out, outSrc, seamArea := splitSeams(w.verts, w.seam, w.out, w.outSrc)
+	w.seamArea = proofbound.AbsSumUpper(w.seamArea, seamArea)
 	used := append(facets, out...)
 	verts, beta, facets := compact(w.verts, w.beta, used)
 	src = append(src, outSrc...)
@@ -593,10 +594,14 @@ func (w *work) finishedMesh() ([]r3.Vec, []float64, [][3]int, []int) {
 // through the vertices on the edge, in order along it. The vertex lies on the
 // held edge within its bound, so the facet's region and claims do not change;
 // without the split the facet meets the strip across a T-junction. src may be nil.
-func splitSeams(verts []r3.Vec, seam map[[2]int][]int, facets [][3]int, src []int) ([][3]int, []int) {
+//
+// The held vertex is a float near that edge, so the pieces of a facet do not have exactly its area. The last result bounds
+// the sum of these differences.
+func splitSeams(verts []r3.Vec, seam map[[2]int][]int, facets [][3]int, src []int) ([][3]int, []int, float64) {
 	if len(seam) == 0 {
-		return facets, src
+		return facets, src, 0
 	}
+	changed := 0.0
 	var outF [][3]int
 	var outS []int
 	var split func(t [3]int, s int)
@@ -625,12 +630,18 @@ func splitSeams(verts []r3.Vec, seam map[[2]int][]int, facets [][3]int, src []in
 		if src != nil {
 			s = src[i]
 		}
+		from := len(outF)
 		split(t, s)
+		if len(outF)-from > 1 {
+			whole, wholeSlop := heldArea(verts, [][3]int{t})
+			pieces, piecesSlop := heldArea(verts, outF[from:])
+			changed = proofbound.AbsSumUpper(changed, proofbound.UpRound(math.Abs(pieces-whole)), wholeSlop, piecesSlop)
+		}
 	}
 	if src == nil {
 		outS = nil
 	}
-	return outF, outS
+	return outF, outS, changed
 }
 
 // buildCharged builds the rewritten body from next and charges the shortfall
@@ -780,7 +791,7 @@ func (w *work) measureChange(tag blendTag, stripFrom int) (float64, float64) {
 	deltaTrue := tag.trueArea - w.removedTrue
 	// Every term is a float evaluation; charge the areas' own rounding.
 	scale := math.Max(math.Abs(deltaHeld), math.Abs(deltaTrue)) + oldArea + newArea + w.removedTrue
-	areaSlack := proofbound.AbsSumUpper(math.Abs(deltaHeld-deltaTrue), oldSlop, newSlop, 64*0x1p-52*scale)
+	areaSlack := proofbound.AbsSumUpper(math.Abs(deltaHeld-deltaTrue), oldSlop, newSlop, 64*0x1p-52*scale, w.seamArea)
 	// A charged wall moves the exact area change (rimAreaCharge); the charge is
 	// zero on every route whose wall states no displacement.
 	trueArea := tag.trueArea
@@ -897,7 +908,7 @@ func blendChains(ctx context.Context, env topo.Env, b *topo.Body, fp facetedreco
 				return nil, fmt.Errorf("%w: a chain edge's selection ordinal is not found", decaderr.ErrUnsupported)
 			}
 		}
-		next, err := rewriteChain(ctx, env, curFP, cyc, ords, cref, spec, op, faceIndexOf(cur))
+		next, err := rewriteChain(ctx, env, curFP, cyc, ords, cref, spec, op, faceIndexOf(cur), held)
 		next, err = held.step(ctx, cur, next, err)
 		if err != nil {
 			return nil, err

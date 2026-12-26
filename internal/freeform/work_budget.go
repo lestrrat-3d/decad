@@ -29,7 +29,7 @@ import (
 const FreeformWorkLimit uint64 = 1 << 20
 
 // SpanWorkUnits is the free-form work allowance per cubic piece of a record's
-// fit splines, for an operation whose work scales with its piece count. A cubic
+// splines, for an operation whose work scales with its piece count. A cubic
 // piece of a fit-spline tooth section measures about 70000 units across the
 // area falsifier, the prism build and the extent reading, so this allows about
 // 1.9 times that.
@@ -43,11 +43,20 @@ const SpanWorkCeiling uint64 = 1 << 26
 // pieces polynomial pieces raises its counter to before its first charge:
 //
 //	min(SpanWorkCeiling, max(FreeformWorkLimit, SpanWorkUnits·pieces))
-func SpanWorkLimit(pieces uint64) uint64 {
-	if pieces >= SpanWorkCeiling/SpanWorkUnits {
+func SpanWorkLimit(pieces uint64) uint64 { return pieceWorkLimit(pieces, SpanWorkUnits) }
+
+// TurnWorkUnits is SpanWorkUnits for a Revolve, which also scans every piece for the side of the axis it lies on and for
+// the radii of its walls.
+const TurnWorkUnits uint64 = 1 << 19
+
+// TurnWorkLimit is SpanWorkLimit with TurnWorkUnits.
+func TurnWorkLimit(pieces uint64) uint64 { return pieceWorkLimit(pieces, TurnWorkUnits) }
+
+func pieceWorkLimit(pieces, units uint64) uint64 {
+	if pieces >= SpanWorkCeiling/units {
 		return SpanWorkCeiling
 	}
-	return max(FreeformWorkLimit, SpanWorkUnits*pieces)
+	return max(FreeformWorkLimit, units*pieces)
 }
 
 // ReconstructionWorkLimit is the default ceiling on one record's sketch

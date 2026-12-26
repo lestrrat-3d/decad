@@ -69,7 +69,7 @@ func prismCarrierFrame(pp prismrecord.Payload) PrismCarrierFrame {
 // bands and displaced sections before it builds any face carrier.
 func BuildBrepBodyCarriers(budget *proofbound.WorkBudget, bp breprecord.Payload) (BodyCarriers, bool, error) {
 	var no BodyCarriers
-	if bp.SectionDelta() != 0 || len(bp.LoopBands) > 0 || bp.BossShell != nil || bp.PocketShell != nil {
+	if bp.SectionDelta() != 0 || bp.HasPatches() {
 		return no, false, nil
 	}
 	pointTerm, tiltTerm := 0.0, 0.0

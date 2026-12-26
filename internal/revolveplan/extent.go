@@ -34,12 +34,12 @@ import (
 // publishes that bracket's width, and the stop charges it to the level it
 // resolves (agent-docs/evaluator-design.md §5/§6).
 func (rp Payload) ExtentAlong(g r3.Vec) (float64, float64, float64, error) {
-	return rp.ExtentBoundedAlong(context.Background(), g, freeform.NewFreeformWork())
+	return rp.ExtentBoundedAlong(context.Background(), g, rp.WorkCounter())
 }
 
 // ExtentAlongContext is extentAlongWork under a fresh free-form work counter.
 func (rp Payload) ExtentAlongContext(ctx context.Context, g r3.Vec) (float64, float64, error) {
-	return rp.extentAlongWork(ctx, g, freeform.NewFreeformWork())
+	return rp.extentAlongWork(ctx, g, rp.WorkCounter())
 }
 
 // extentAlongWork is ExtentBoundedAlong's refusing wrapper, the same shape

@@ -276,7 +276,7 @@ func nearRim(ctx context.Context, alloc topo.Alloc, pl prismrecord.Payload, li i
 		if singleClosed {
 			end = start
 		}
-		convex, err := boundarywalk.RimConvexity(ctx, w, li != 0, work)
+		convex, undecided, err := boundarywalk.RimConvexity(ctx, w, li != 0, work)
 		if err != nil {
 			return nil, err
 		}
@@ -284,6 +284,7 @@ func nearRim(ctx context.Context, alloc topo.Alloc, pl prismrecord.Payload, li i
 		if err != nil {
 			return nil, err
 		}
+		edge.ConvexityUndecided = undecided
 		co[i] = topo.CoEdge{Edge: edge, Forward: true}
 	}
 	return co, nil

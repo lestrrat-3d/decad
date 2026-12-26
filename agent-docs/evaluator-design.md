@@ -228,8 +228,8 @@ Rules:
   outside its cylinder; a straight wall, having no turn, by the role of its loop
   (outer convex, hole concave). A free-form wall's own curvature can turn sign
   inside one span, so it reads neither test — `agent-docs/spline-design.md` §6.5 owns
-  its proof, its straight-walk case, and its refusal where the curve's own
-  curvature sign is not proven. The on-axis edge shared by both caps of a
+  its proof, its straight-walk case, and the edge that stays undecided where the
+  curve's own curvature sign is not proven. The on-axis edge shared by both caps of a
   partial revolve is convex when the sweep is under π. Consequence, and it is
   the intended one: a hole's rim edges are concave, and so are the rims of a
   concave round on the outer loop.
@@ -495,7 +495,8 @@ case explicitly — the feature call resolves which live bodies actually bound
 the stops from live bodies without consuming them. (`ToFaceAngular` is the
 revolve analog, §6.) `extent.ToFaceStop` admits the
 selected face and computes the level; `extent.ToFaceAngularStop` admits an
-angular stop face and computes its angle. A `ToFace` stop face must be an
+angular stop face and computes its angle. `Extrude` to a face tilted from the
+sweep is `agent-docs/orthogonal-design.md` B19 and B22. Any other `ToFace` stop face must be an
 analytic Plane whose held normal is exactly parallel to the sweep normal, by a
 rational cross product of zero and not a tolerance, whose face states no
 normal departure (`NormalBound` 0). A cap carries its producer's
@@ -1029,8 +1030,7 @@ are aliases of `patchchain.Payload` and `patchchain.BodyPayload`: their `Placed`
 `coilshell.Payload`: its `Placed` runs `coilshell.BuildBody`. `loftPayload` and
 `chainLoftPayload` are aliases of `loftrecord.Payload` and `loftrecord.ChainPayload`:
 their `Placed` runs `loftrecord.Build` and `loftrecord.BuildChain`. `capBlendPayload` is an alias of
-`capblend.Payload`: its `Placed` runs `capblend.Build`. `allEdgeChamferPayload` is an alias of
-`breprecord.AllEdgeChamferPayload`: its `Placed` runs `breprecord.BuildAllEdgeChamfer`. `brepPayload` is an
+`capblend.Payload`: its `Placed` runs `capblend.Build`. `brepPayload` is an
 alias of `breprecord.Payload`: its `Placed` runs `breprecord.Build`. `twistedSweepPayload` and
 `compositeTwistedSweepPayload` are aliases of `twistsweep.Payload` and `twistsweep.CompositePayload`:
 their `Placed` runs `twistsweep.Eval`. `draftPayload` and `twoSidedDraftPayload` are aliases of

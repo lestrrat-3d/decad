@@ -44,6 +44,7 @@ Every error carries `OperationCopy`.
   the sweep is the angle of the end in `[0, 2π)` and a clockwise arc in the world frame is a counter-clockwise one
   about the opposite normal.
 - An `ArcAround` segment samples its explicit center and oriented axis using the path record's held directed angle.
+  Its radii must be exactly equal and square to the axis; a path that is only rounded there is refused.
 - Points are the first at the start and the last at the end exactly. Those between come from arc length and so carry
   float rounding.
 

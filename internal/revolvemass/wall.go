@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/circularbounds"
+	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -14,24 +15,31 @@ import (
 // axis. Pappus's first theorem reads the side face's area from it: a straight
 // walk uses length times mean radius, a circular walk uses its closed-form
 // antiderivative, a free-form walk uses certified length and radial envelopes,
-// and an on-axis walk sweeps nothing.
+// and an on-axis walk sweeps nothing. tight also reads a free-form walk cell by
+// cell (freeformAxisMoment), which the caller may ask for only where the
+// recorded meridian is the denoted one.
 //
 // The straight arm composes the walk's bounded length and radial coordinates.
 // Its magnitude envelope can only shrink the published bound. The circular
 // arm uses the held axis-frame closed form; a rational interval over the
 // recorded segments can shrink its magnitude-envelope bound. An unbracketed
 // segment leaves that envelope as the only proof.
-func WallAxisMoment(w survey2d.SegmentWalk, kind revolveaxis.WallKind, segs []sectionrecord.CurveSegment, ax revolveaxis.Frame) proofbound.BoundedScalar {
+func WallAxisMoment(w survey2d.SegmentWalk, kind revolveaxis.WallKind, segs []sectionrecord.CurveSegment, ax revolveaxis.Frame, tight bool) proofbound.BoundedScalar {
 	if kind == revolveaxis.WallAxis {
 		return proofbound.BoundedScalar{}
 	}
 	if kind == revolveaxis.WallFreeform {
 		lengthLower, _ := proofbound.BoundedEnds(proofbound.MeasuredScalar(w.Length, w.LengthBound))
 		lower := 0.0
-		if lengthLower > 0 && ax.RadialLower > 0 {
-			lower = math.Max(0, math.Nextafter(lengthLower*ax.RadialLower, math.Inf(-1)))
+		if lengthLower > 0 && ax.FreeformLower > 0 {
+			lower = math.Max(0, math.Nextafter(lengthLower*ax.FreeformLower, math.Inf(-1)))
 		}
 		upper := w.AxisMomentUpper
+		if tight {
+			if lo, hi, ok := freeformAxisMoment(w, ax); ok && math.Max(lower, lo) <= math.Min(upper, hi) {
+				lower, upper = math.Max(lower, lo), math.Min(upper, hi)
+			}
+		}
 		value := lower + (upper-lower)/2
 		bound := proofbound.UpRound(math.Max(value-lower, upper-value))
 		return proofbound.MeasuredScalar(value, bound)
@@ -66,12 +74,23 @@ func WallAxisMoment(w survey2d.SegmentWalk, kind revolveaxis.WallKind, segs []se
 // its recorded circular wall. Cut constructions charge their own endpoints.
 func ChargedWallAxisMoment(w survey2d.SegmentWalk, kind revolveaxis.WallKind,
 	segs []sectionrecord.CurveSegment, ax revolveaxis.Frame, whole bool, delta float64) proofbound.BoundedScalar {
-	m := WallAxisMoment(w, kind, segs, ax)
+	m := WallAxisMoment(w, kind, segs, ax, delta == 0)
 	if revolveaxis.SectionWholeCharges(whole, delta).U != 0 && w.IsCircular() && kind != revolveaxis.WallAxis {
 		allow := revolveaxis.WallMomentAllow(true, delta, w.LengthUpper, w.AxisRadiusUpper)
 		m.Bound = proofbound.AbsSumUpper(m.Bound, allow)
 	}
 	return m
+}
+
+// freeformAxisMoment reads the integral of the radius over a free-form walk
+// cell by cell. It spends its own work counter, so it can never refuse a wall
+// the envelopes above bound.
+func freeformAxisMoment(w survey2d.SegmentWalk, ax revolveaxis.Frame) (float64, float64, bool) {
+	slope := proofbound.AbsSumUpper(ax.DU, ax.DUBound, ax.DV, ax.DVBound)
+	return freeform.AxisMomentBracket(w.Spans, func(u, v float64) (float64, float64) {
+		_, rho := ax.ToAxis(u, v)
+		return rho, ax.ToAxisRhoBound(u, v)
+	}, slope, freeform.NewFreeformWork())
 }
 
 // circularAxisMomentTotal sums the bounds over the recorded segments of a

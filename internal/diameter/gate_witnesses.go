@@ -48,6 +48,8 @@ type RevolveWitnessInput struct {
 	Axis         revolveaxis.Frame
 	Transform    r3.Transform
 	SectionDelta float64
+	// Work counts the reading of the meridian, under the body's own ceiling.
+	Work *freeform.FreeformWork
 }
 
 // RevolveWitnesses sweeps each meridian station to the gate angles and
@@ -65,7 +67,7 @@ func RevolveWitnesses(budget *proofbound.WorkBudget, input RevolveWitnessInput) 
 	if !ok {
 		return GatePoints{}, false, nil
 	}
-	stations, ok, err := SectionStations(budget, input.Loops, freeform.NewFreeformWork())
+	stations, ok, err := SectionStations(budget, input.Loops, input.Work)
 	if err != nil || !ok {
 		return GatePoints{}, false, err
 	}

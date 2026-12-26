@@ -249,6 +249,7 @@ func revolveProfileBuild(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	// own preflight continue it, and every walkOf under them spends what is left
 	// (agent-docs/spline-design.md §5.2).
 	work := freeform.NewFreeformWork()
+	work.RaiseLimit(revolveplan.WorkLimit(profile))
 	walks, err := profile.FalsifyRecordedAreaKeeping(ctx, profileArea, freeform.MomentSecondOrder, work)
 	if err != nil {
 		return nil, err
@@ -675,7 +676,7 @@ func axisOperationInputs(axis Axis) []OperationInput {
 func angularExtentOperationInputs(extent AngularExtent) []OperationInput {
 	var inputs []OperationInput
 	add := func(stop ToFaceAngular) {
-		inputs = append(inputs, OperationInput{Body: stop.Body, Role: "stop", Use: InputReferenced})
+		inputs = append(inputs, OperationInput{Body: stop.Body, Role: operationRoleStop, Use: InputReferenced})
 	}
 	switch extent := extent.(type) {
 	case *ToFaceAngular:

@@ -594,9 +594,9 @@ func DisplacedLoopBlend(ctx context.Context, env topo.Env, pp prismrecord.Payloa
 // each beside walls swept off it, whose blend loopmotion.Prove admits
 // (agent-docs/modify-design.md Part L §5.11). A nil body leaves the receiver's own
 // refusal in charge; the only error is the context's. A record that lets one circle
-// stand for several, or one of a shell's rounded cavity, has no such reading.
+// stand for several, or one of a shell's rounded cavity or a bevelled box, has no such reading.
 func displacedLoops(ctx context.Context, env topo.Env, bp breprecord.Payload, call Request) (*topo.Body, error) {
-	if bp.CarrierCharge != 0 || bp.InsetRim || bp.BossShell != nil || bp.PocketShell != nil || len(bp.Junctions) > 0 {
+	if bp.CarrierCharge != 0 || bp.InsetRim || bp.BossShell != nil || bp.PocketShell != nil || bp.BoxBevel != nil || len(bp.Junctions) > 0 {
 		return nil, ctx.Err()
 	}
 	r, err := newBrepLoopRead(ctx, bp, call)

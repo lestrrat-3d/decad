@@ -59,12 +59,12 @@ import (
 // curve — agent-docs/spline-design.md Table F); a Tier B or Tier C free-form
 // segment (a conic, a whole ellipse, or a NURBS curve with unequal weights) is
 // [ErrUnsupported]. A Tier A kind is admitted but not thereby built: each
-// free-form wall edge must also prove ONE curvature sign across every span and
-// joint of its chain (agent-docs/spline-design.md §6.5), and the whole profile's
-// free-form work must fit the fixed budget. A chain whose curvature genuinely
-// changes sign, or whose certificate the fixed subdivision depth does not
-// close, is [ErrUnsupported] (Table R row R19), as is a profile past the
-// budget (row R7). A free-form curve must meet its neighbours at shared
+// free-form wall edge must also be proven free of cusps and of joints that double
+// back (agent-docs/spline-design.md §6.5), and the whole profile's free-form work
+// must fit its budget, which grows with the pieces of its splines up to a fixed
+// end. A chain with a cusp is [ErrUnsupported] (Table R row R19), as is a profile
+// past the budget (row R7). A wall that bends both ways builds, and its rim edges
+// report [Edge.ConvexityUndecided]. A free-form curve must meet its neighbours at shared
 // endpoints unless sketch certifies a fit-spline/circle trim
 // (agent-docs/spline-design.md §2.1). Other crossing fragments are rejected as
 // ErrUnrecordableProfile before this runs. SurfaceResult omits the two
@@ -218,10 +218,10 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 	// (agent-docs/spline-design.md §5.2). A counter per phase would give the same
 	// record a fresh full ceiling in each.
 	work := freeform.NewFreeformWork()
-	// A fit-spline section costs about 70000 units per cubic piece, so the
+	// A spline section costs about 70000 units per cubic piece, so the
 	// ceiling scales with the piece count, as a loft's does with its stations.
 	loops := append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...)
-	work.RaiseLimit(freeform.SpanWorkLimit(sectionrecord.FitSplinePieces(loops...)))
+	work.RaiseLimit(freeform.SpanWorkLimit(sectionrecord.SplinePieces(loops...)))
 	// The profile is a live Sketch region that sketch authenticated, so its
 	// reconstruction may use the larger ceiling an authenticated loft does.
 	work.RaiseReconstructionLimit(freeform.LoftReconstructionWorkLimit)
@@ -275,6 +275,9 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 	}
 	sweep, err := d.resolveLinearExtent(ctx, e, frame)
 	if err != nil {
+		if tf, ok := e.(ToFace); ok && !surfaceResult && taper.Mag() == 0 && errors.Is(err, ErrUnsupported) {
+			return d.extrudeToSlantedFace(ctx, s, tf, slantedSection{profile: profile, frame: frame, walks: walks, work: work}, err)
+		}
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -442,10 +445,10 @@ func (d *Document) resolveLinearExtent(ctx context.Context, e Extent, frame r3.F
 		}
 		if stop > 0 {
 			return linearSweep{z1: stop, z1Delta: delta, z1Exact: exact, inputs: []producerID{ref}, bodyInputs: []*Body{e.Body},
-				operationInputs: []OperationInput{{Body: e.Body, Role: "stop", Use: InputReferenced}}}, nil
+				operationInputs: []OperationInput{{Body: e.Body, Role: operationRoleStop, Use: InputReferenced}}}, nil
 		}
 		return linearSweep{z0: stop, z0Delta: delta, z0Exact: exact, inputs: []producerID{ref}, bodyInputs: []*Body{e.Body},
-			operationInputs: []OperationInput{{Body: e.Body, Role: "stop", Use: InputReferenced}}}, nil
+			operationInputs: []OperationInput{{Body: e.Body, Role: operationRoleStop, Use: InputReferenced}}}, nil
 	case nil:
 		return linearSweep{}, fmt.Errorf(`%w: a nil extent sweeps nothing`, ErrDegenerate)
 	default:
@@ -502,7 +505,7 @@ func (d *Document) resolveLinearSide(ctx context.Context, s SideExtent, frame r3
 			return linearSide{}, err
 		}
 		return linearSide{z: stop, delta: delta, exact: exact, named: []producerID{ref}, bodyInputs: []*Body{s.Body},
-			operationInputs: []OperationInput{{Body: s.Body, Role: "stop", Use: InputReferenced}}}, nil
+			operationInputs: []OperationInput{{Body: s.Body, Role: operationRoleStop, Use: InputReferenced}}}, nil
 	case nil:
 		return linearSide{}, fmt.Errorf(`%w: a two-sided extent requires both sides`, ErrDegenerate)
 	default:

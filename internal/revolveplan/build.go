@@ -399,7 +399,7 @@ type revJunction struct {
 // loop's side area.
 func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref provenance.Producer, rp Payload, b revolvemesh.RevolveBasis, li int, loop sectionrecord.LoopRecord, work *freeform.FreeformWork, frame massmoment.MapCharge) (revLoopParts, error) {
 	resolved, err := revolveaxis.ResolveLoopWithFreeform(ctx, loop, work, "the revolve wall build",
-		rp.ChargedWalk, rp.Ax.SnapTol, rp.Ax.RadialLower)
+		rp.ChargedWalk, rp.Ax.SnapTol, rp.Ax.FreeformLower)
 	if err != nil {
 		return revLoopParts{}, err
 	}
@@ -537,15 +537,16 @@ func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 			// junction vertices above.
 			seam := rp.denotedPoint(walkStart(resolved.Segs[w.Segs[0]], resolved.Plane[w.Segs[0]]))
 			plane := segPlaneWalks(resolved, w.Segs)
-			freeformConvex := false
+			freeformConvex, undecided := false, false
 			if w.Kind == survey2d.WalkFreeform {
-				freeformConvex, err = boundarywalk.RimConvexity(ctx, w, holeLoop, work)
+				freeformConvex, undecided, err = boundarywalk.RimConvexity(ctx, w, holeLoop, work)
 				if err != nil {
 					return revLoopParts{}, err
 				}
 			}
 			cap0[i] = rp.capEdge(alloc, b, w.SegmentWalk, plane, singleClosed, vs0, ve0, seam, rp.end0(), holeLoop, freeformConvex, frame)
 			cap1[i] = rp.capEdge(alloc, b, w.SegmentWalk, plane, singleClosed, vs1, ve1, seam, rp.end1(), holeLoop, freeformConvex, frame)
+			cap0[i].ConvexityUndecided, cap1[i].ConvexityUndecided = undecided, undecided
 		}
 	}
 

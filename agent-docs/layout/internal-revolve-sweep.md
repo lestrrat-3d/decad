@@ -23,11 +23,15 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/revolveangle/` | Exact angle denotations and certified sweep extremes. See evaluator §6 and sweep §3. |
 | `internal/spherelens/` | Closed-form enclosure of the volume two crossing balls share. See sphere-lens-design. |
 | `internal/equalbars/` | The mesh of the union or common part of two crossing round bars of one radius, with its bounds. See equal-bars-design. |
+| `internal/slantend/` | The slanted end of a sweep as one linear level over the section: levels, extremes, edge lengths, wall areas, volume and moments over lines and arcs, and their placed readings. See orthogonal Boolean B22. |
+| `internal/slantprism/` | The record, build and placement of an extrude with a slanted cap. See orthogonal Boolean B22. |
+| `internal/slantstop/` | Reads a flat face as the slanted end of a sweep: its exact plane, its outline, and whether it holds a profile. See orthogonal Boolean B22. |
+| `internal/slanttess/` | The mesh of an extrude with a slanted cap. See orthogonal Boolean B22. |
 | `internal/tiltedcut/` | Volume, area, centroid and mesh of a prism cut by one tilted plane. See prism-boolean Part T. |
-| `internal/sweeparc/` | Exact circle carriers, rational vectors, axis lines, plane gates and angle bounds. See sweep §3. |
+| `internal/sweeparc/` | Exact circle carriers, rational vectors, axis lines, plane gates, angle bounds and the rounding allowance of a stated circle. See sweep §3, §3.6. |
 | `internal/sweepinput/` | Recorded Sweep `Path`, exact path records, tangent gates, path validation, recorded section gates and closed-path class gates. See sweep §3, §5, §15.4. |
 | `internal/sweepmitre/` | The mitred sweep payload and its builder over nodes: profile gates, exact sections, placement, rounding, triangle assembly, Table BM topology and measurements. See sweep §16, evaluator §8. |
-| `internal/sweeprecord/` | The sweep and chain sweep records, their span payloads, builders over nodes (`BuildComposite`, `BuildArc`, `BuildClosedCyclic`), chain reductions, `AxialCut` (sweep §19), and joint gaps (`Payload.Runs`, `Payload.Joints`). Root `sweepPayload` aliases it. See sweep §3, §15, evaluator §8. |
+| `internal/sweeprecord/` | The sweep and chain sweep records, span payloads, node builders, chain reductions, `AxialCut` (sweep §19), joint gaps (`Payload.Joints`), and the charge of a path tangent to rounding (`BuildRounded`, `OffPath`, §3.6). Root `sweepPayload` aliases it. See sweep §3, §15, evaluator §8. |
 | `internal/sweepbuild/` | Dispatches profile-fed and chain-fed Sweep builds over nodes. See sweep design. |
 | `internal/helicalpath/` | Records the exact inputs, bounded stations, and tangent extensions for a helical Sweep path. See sweep §18. |
 | `internal/helicalsweep/` | Builds and certifies the centered round-section Sweep over a helical span and its tangent extensions. See sweep §18. |
@@ -45,8 +49,8 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/revolveplan/` | Revolve and chain records, node builders, mesh walks, pair gates and complete ring proof. Root `revolvePayload` aliases its record. See evaluator §6, §8; general-boolean §3; surface-intersection §2.1; revolve-axis. |
 | `internal/revolvebore/` | Operand gates for an axial prism bore through a Revolve, and the exact map of a coaxial prism into the Revolve's axial frame. |
 | `internal/revolveseat/` | Clips a full Revolve at the cap level of a coaxial prism that contains its part on the prism side, with the exact containment and inside checks, and admits a turned hole into a prism. See coplanar-contact §29. |
-| `internal/revolveboretess/` | Cap rim extraction and exact held-plane checks for Revolve bore meshes, the meshes of a prism or turned body with turned holes and bosses or a joined pipe and of a turned part with straight holes, and the proof that a whole cap is clear. |
-| `internal/pipejoin/` | The record of a straight prism with a bent round bar standing on its caps: its admission and body. See coplanar-contact §29.7. |
+| `internal/revolveboretess/` | Cap rim extraction and exact held-plane checks for Revolve bore meshes, the meshes of a prism or turned body with turned holes and bosses, of a joined pipe and of a turned part with straight holes, and the proof that a whole cap is clear. |
+| `internal/pipejoin/` | The record of a bent round bar and the one or two straight prisms that its ends stand on or in, and of a bore along it: its admission and body. See coplanar-contact §29.7. |
 | `internal/revolveinset/` | The records of a straight prism or a turned body with turned holes, cavities and bosses and of a turned part less straight holes: cuts, joins, body and face names. See coplanar-contact §29.6, §29.8. |
 | `internal/boredshaft/` | A round shaft, or a turned solid, with round bores through one round wall; crossing round bars joined, their common part, and joined bars bored along: the records, the proofs of the class, bounded integrals for volume, areas and centroid, and the exact topology. See bored-shaft design. |
 | `internal/crossmesh/` | The mesh of a bored round shaft straight from its exact faces: also of joined bars, of bored ones and of a bored turned solid; the corners on the mouths, the facets of each wall, the proven bounds and the held check. See bored-shaft §8. |

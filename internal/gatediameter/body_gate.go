@@ -19,9 +19,11 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/slantprism"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/sweepmitre"
+	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/decad/internal/twistsweep"
@@ -187,6 +189,18 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 		d, ok = diameter.LowerForDisplacement(d, payload.Delta)
 		return handledGate(d, ok, nil)
 	}
+	if payload, ok := body.Payload.(slantprism.Payload); ok {
+		points, allow, ok := payload.Witnesses()
+		if !ok {
+			return handledGate(0, false, nil)
+		}
+		d, ok, err := diameter.PointsContext(ctx, points)
+		if err != nil || !ok {
+			return handledGate(d, ok, err)
+		}
+		d, ok = diameter.LowerForDisplacement(d, allow)
+		return handledGate(d, ok, nil)
+	}
 	if payload, ok := body.Payload.(coilshell.Payload); ok {
 		// A coil's held shell is a polyhedron over its vertex table, each
 		// vertex within delta of a true point, so the mitred arm's reading
@@ -266,13 +280,6 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 	if payload, ok := body.Payload.(breprecord.Payload); ok {
 		return handledGate(brepGateDiameter(ctx, body, payload))
 	}
-	if _, ok := body.Payload.(breprecord.AllEdgeChamferPayload); ok {
-		// Every vertex is a corner of the placed record with a zero bound
-		// (breprecord.BuildAllEdgeChamfer builds only what ExactCoordinates
-		// admits), so two of them are two points of the body and their
-		// distance, rounded down, is at or below its diameter.
-		return handledGate(chainVertexGateDiameter(ctx, body, 0))
-	}
 	if _, ok := body.Payload.(patchchain.Payload); ok {
 		// A patch has no exact carrier model of its own (it is a single flat
 		// face, not a prism or a revolve), and no witness set gatewitness.Prism
@@ -342,8 +349,17 @@ func CarrierOrFallbackGateDiameter(ctx context.Context, budget *proofbound.WorkB
 		}
 		return 0, false, nil
 	}
-	if payload, isPrism := body.Payload.(prismrecord.Payload); isPrism {
-		if d, ok, err := diameter.PrismFreeformSection(ctx, payload, payload.AxialDelta); ok || err != nil {
+	payload, isPrism := body.Payload.(prismrecord.Payload)
+	displaced := payload.AxialDelta
+	if sweep, ok := body.Payload.(sweeprecord.Payload); ok && !sweep.Arc && !sweep.ClosedCircle && len(sweep.Spans) == 0 {
+		// A Sweep along one line, solid or surface, is that prism, off by its path's own distance.
+		payload, isPrism, displaced = sweep.Prism, true, sweep.Prism.AxialDelta
+		if off := sweep.PlacedOff().Distance; off != 0 {
+			displaced = func() float64 { return proofbound.AbsSumUpper(sweep.Prism.AxialDelta(), off) }
+		}
+	}
+	if isPrism {
+		if d, ok, err := diameter.PrismFreeformSection(ctx, payload, displaced); ok || err != nil {
 			return d, ok, err
 		}
 	}

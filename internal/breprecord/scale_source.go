@@ -16,7 +16,7 @@ import (
 // A1's recorded stack with line walls alone and no displacement anywhere. Each
 // face, slab, region, segment and side split read charges budget one step.
 func (p Payload) ScaleSource(budget *proofbound.WorkBudget) (straight bool, err error) {
-	if !p.Xform.IsValid() || len(p.Faces) == 0 || len(p.LoopBands) != 0 || p.BossShell != nil || p.PocketShell != nil {
+	if !p.Xform.IsValid() || len(p.Faces) == 0 || p.HasPatches() {
 		return false, fmt.Errorf("%w: scale needs a solid BRep with no loop or shell band", decaderr.ErrUnsupported)
 	}
 	straight = p.Stack != nil && p.Stack.Delta == 0 && len(p.Stack.Slabs) != 0

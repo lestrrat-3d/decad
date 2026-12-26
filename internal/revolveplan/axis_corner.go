@@ -26,7 +26,7 @@ func (rp Payload) PinchedOnAxis(ctx context.Context) (bool, error) {
 			continue
 		}
 		resolved, err := revolveaxis.ResolveLoopWithFreeform(ctx, loop, freeform.NewFreeformWork(), "the axis contact audit",
-			rp.ChargedWalk, rp.Ax.SnapTol, rp.Ax.RadialLower)
+			rp.ChargedWalk, rp.Ax.SnapTol, rp.Ax.FreeformLower)
 		if err != nil {
 			return false, err
 		}

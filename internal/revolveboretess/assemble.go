@@ -62,12 +62,12 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 		return nil, fmt.Errorf("%w: bore source meshes lack strict radial clearance", decaderr.ErrUnsupported)
 	}
 	if src.HostProjection > 0 {
-		if err := auditMesh(ctx, src.Host, proofbound.AbsSumUpper(src.Host.CoordBound, src.HostProjection), proofs, flatCaps{}, nil); err != nil {
+		if err := auditMesh(ctx, src.Host, proofbound.AbsSumUpper(src.Host.CoordBound, src.HostProjection), proofs, nil, nil); err != nil {
 			return nil, err
 		}
 	}
 	if src.ToolProjection > 0 {
-		if err := auditMesh(ctx, src.Tool, proofbound.AbsSumUpper(src.Tool.CoordBound, src.ToolProjection), proofs, flatCaps{}, nil); err != nil {
+		if err := auditMesh(ctx, src.Tool, proofbound.AbsSumUpper(src.Tool.CoordBound, src.ToolProjection), proofs, nil, nil); err != nil {
 			return nil, err
 		}
 	}
@@ -139,7 +139,7 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 			proofbound.AbsSumUpper(src.Host.FaceBound[src.HostCaps[end]], src.HostProjection),
 			proofbound.AbsSumUpper(src.Tool.FaceBound[src.ToolCaps[end]], src.ToolProjection)))
 	}
-	return finish(ctx, mesh, parts, caps, proofs)
+	return finish(ctx, mesh, parts, []flatCaps{caps}, proofs)
 }
 
 // movedPart is a source mesh and how far its cap vertices move onto the shared cap plane. The assembled mesh holds the
@@ -153,9 +153,14 @@ type movedPart struct {
 // shift is how far any vertex of the part lies from its place on the assembled body.
 func (p movedPart) shift() float64 { return proofbound.AbsSumUpper(p.mesh.CoordBound, p.move) }
 
+// off is how far the part's face lies from its place on the assembled body.
+func (p movedPart) off(face *topo.Face) float64 {
+	return proofbound.AbsSumUpper(p.mesh.FaceBound[face], p.move)
+}
+
 // finish checks the assembled mesh as a closed boundary and gives it the bounds of its sources. Without proofs it states
 // no area slack and no volume bound.
-func finish(ctx context.Context, mesh *topo.Mesh, parts []movedPart, caps flatCaps, proofs bool) (*topo.Mesh, error) {
+func finish(ctx context.Context, mesh *topo.Mesh, parts []movedPart, caps []flatCaps, proofs bool) (*topo.Mesh, error) {
 	compactVertices(mesh)
 	if err := tessellation.RequireClosedMesh(mesh.Triangles); err != nil {
 		return nil, err
@@ -209,7 +214,7 @@ func radiusAfterWorldAllowance(radius *big.Rat, stretch float64, allowances ...*
 	return new(big.Rat).Sub(radius, localGap), true
 }
 
-// flatCaps names the planar faces of a mesh that capClear may prove as a whole.
+// flatCaps names the parallel planar faces of a mesh that capClear may prove as a whole.
 type flatCaps struct {
 	plane capPlane
 	faces []*topo.Face
@@ -219,7 +224,7 @@ type flatCaps struct {
 // delta and, with contacts, that the facets meet only where they share corners.
 // A face capClear proves leaves the check of single pairs, and so do the facets unchecked leaves out. A source mesh has
 // no parts; it is closed, so one point that sees all its facets proves it.
-func auditMesh(ctx context.Context, mesh *topo.Mesh, delta float64, contacts bool, caps flatCaps, parts []movedPart) error {
+func auditMesh(ctx context.Context, mesh *topo.Mesh, delta float64, contacts bool, caps []flatCaps, parts []movedPart) error {
 	if err := revolvemesh.CheckRevolveFacetAreas(proofbound.NewWorkBudget(ctx), mesh.Vertices, mesh.Triangles, delta); err != nil || !contacts {
 		return err
 	}
@@ -227,24 +232,16 @@ func auditMesh(ctx context.Context, mesh *topo.Mesh, delta float64, contacts boo
 	held := &topo.Mesh{Vertices: slices.Clone(mesh.Vertices), Triangles: slices.Clone(mesh.Triangles), Source: slices.Clone(mesh.Source)}
 	return tessaudit.Leave(ctx, func(ctx context.Context) error {
 		proved := make(map[*topo.Face]bool)
-		for _, face := range caps.faces {
-			ok, err := capClear(ctx, held, face, caps.plane, delta)
-			if err != nil {
-				return err
-			}
-			proved[face] = ok
-		}
-		facets, err := revolvemesh.PrepareRevolveFacetAudit(proofbound.NewWorkBudget(ctx), held.Vertices, unchecked(held, proved, parts, delta), delta)
-		if err != nil {
-			return err
-		}
-		if len(parts) == 0 {
-			if apart, err := facets.SurroundsPoint(proofbound.NewWorkBudget(ctx)); apart || err != nil {
-				return err
+		for _, flat := range caps {
+			for _, face := range flat.faces {
+				ok, err := capClear(ctx, held, face, flat.plane, delta)
+				if err != nil {
+					return err
+				}
+				proved[face] = ok
 			}
 		}
-		_, err = facets.Audit(proofbound.NewWorkBudget(ctx), 0)
-		return err
+		return auditFacets(ctx, held.Vertices, unchecked(held, proved, parts, delta), delta, len(parts) == 0, 3)
 	})
 }
 

@@ -3,6 +3,7 @@ package compositesweep
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
@@ -44,6 +45,9 @@ type AuditSpan struct {
 	Box              AuditBox
 	Extent           ExtentReader
 	Sections         SectionReader
+	// Slack is how far the built span may lie from the one its record denotes. The denoted spans of a rounded path meet
+	// in one exact section; the built ones may miss it by their slacks.
+	Slack float64
 }
 
 // Audit proves that adjacent spans occupy opposite sides of their shared
@@ -88,7 +92,7 @@ func audit(ctx context.Context, spans []AuditSpan, closed bool) error {
 				err = auditAdjacentPair(ctx, spans, j, i, geometry)
 			} else if j == i+1 {
 				err = auditAdjacentPair(ctx, spans, i, j, geometry)
-			} else if !BoxesStrictlySeparated(spans[i].Box, spans[j].Box) {
+			} else if !BoxesStrictlySeparated(spans[i].Box, spans[j].Box) && !separatedBetween(ctx, spans, i, j, geometry) {
 				err = fmt.Errorf(`%w: sweep spans %d and %d have no strict bounded-box separation`,
 					decaderr.ErrUnsupported, i, j)
 			}
@@ -114,6 +118,9 @@ func auditAdjacentPair(
 	}
 	if !spans[before].CoplanarSections || !spans[after].CoplanarSections {
 		return nil
+	}
+	if spans[before].Slack > 0 || spans[after].Slack > 0 {
+		return fmt.Errorf(`%w: rounded sweep spans %d and %d both turn by about half`, decaderr.ErrUnsupported, before, after)
 	}
 	if spans[before].Sections == nil || spans[after].Sections == nil {
 		return fmt.Errorf(`%w: sweep spans %d and %d have coplanar sections but no section boxes`,
@@ -163,6 +170,15 @@ func auditAdjacentSpans(
 	}
 	beforeLower, beforeUpper := proofbound.BoundedEnds(proofbound.MeasuredScalar(beforeHi, beforeBound))
 	afterLower, afterUpper := proofbound.BoundedEnds(proofbound.MeasuredScalar(afterLo, afterBound))
+	// Between displaced spans the extents prove nothing about the denoted ones, so both need the certificate. It holds at
+	// the exact section the denoted spans share, and the built spans may only disprove it beyond their slack.
+	if slack := proofbound.AbsSumUpper(before.Slack, after.Slack); slack > 0 {
+		if !before.EndpointSupports || !after.EndpointSupports {
+			return fmt.Errorf(`%w: a rounded sweep span is not certified on one side of its shared section`, decaderr.ErrUnsupported)
+		}
+		slack = proofbound.ProductUpper(8, slack)
+		planeLo, planeHi = math.Nextafter(planeLo-slack, math.Inf(-1)), math.Nextafter(planeHi+slack, math.Inf(1))
+	}
 	// An endpoint-support certificate lets the extent falsify support but not
 	// establish it. Rim pairing proves the two caps denote one section.
 	beforeSupported := beforeUpper <= planeLo ||
@@ -177,6 +193,37 @@ func auditAdjacentSpans(
 		)
 	}
 	return nil
+}
+
+// separatedBetween reports whether the start plane of a span after i, up to j, keeps spans i and j apart: along the path
+// there, span i ends before span j starts, by more than both boxes' bounds. It proves a gap that boxes along x, y and z
+// miss.
+func separatedBetween(ctx context.Context, spans []AuditSpan, i, j int, geometry *freeform.FreeformWork) bool {
+	gap := proofbound.ProductUpper(2, proofbound.AbsSumUpper(spans[i].Box.Bound, spans[j].Box.Bound))
+	for k := i + 1; k <= j; k++ {
+		if !spans[k].StartPlanar || spans[i].Extent == nil || spans[j].Extent == nil {
+			continue
+		}
+		// A start cap faces back along the path.
+		direction := spans[k].StartPlane.Frame.N().Scale(-1)
+		if !proofbound.FiniteVec(direction) {
+			continue
+		}
+		_, before, beforeBound, err := spans[i].Extent.AuditExtent(ctx, direction, geometry)
+		if err != nil {
+			continue
+		}
+		after, _, afterBound, err := spans[j].Extent.AuditExtent(ctx, direction, geometry)
+		if err != nil {
+			continue
+		}
+		_, upper := proofbound.BoundedEnds(proofbound.MeasuredScalar(before, beforeBound))
+		lower, _ := proofbound.BoundedEnds(proofbound.MeasuredScalar(after, afterBound))
+		if gap < math.Nextafter(lower-upper, math.Inf(-1)) {
+			return true
+		}
+	}
+	return false
 }
 
 // BoxesStrictlySeparated requires a positive certified gap. Equality is

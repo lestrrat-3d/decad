@@ -474,7 +474,7 @@ func attachPartialChamferBand(ctx context.Context, alloc topo.Alloc, body *topo.
 			{Edge: end, Forward: end.Start == sideE.End}, {Edge: capE, Forward: false},
 			{Edge: start, Forward: start.Start == capE.Start}},
 		})
-		areaIv, volume3, moments, err := partialchamfer.ChamferQuadMass(quads[i].points)
+		areaIv, volume3, moments, err := partialchamfer.PolygonMass(quads[i].points[:])
 		if err != nil {
 			return nil, bandMass{}, err
 		}

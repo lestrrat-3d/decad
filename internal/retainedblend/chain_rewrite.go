@@ -72,7 +72,7 @@ func heldIndex(fp facetedrecord.Payload, v *topo.Vertex) int {
 
 // rewriteChain blends the chain on a copy of the held mesh.
 func rewriteChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, cyc chainCycle, ords []int,
-	refs []refTag, spec blendSpec, op string, faceIndex map[*topo.Face]int) (*topo.Body, error) {
+	refs []refTag, spec blendSpec, op string, faceIndex map[*topo.Face]int, route *heldRoute) (*topo.Body, error) {
 	n := len(cyc.edges)
 	scale := 1.0
 	for _, v := range fp.Verts {
@@ -752,6 +752,7 @@ func rewriteChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, c
 		pa, wa, ba := en.areas(tP, tW, spec)
 		if en.freeStart != nil || en.freeEnd != nil {
 			pa, wa, ba = en.areasFree(tP, tW)
+			route.noArea = true // areasFree and cornerAreaOf do not charge the error of their sums
 		}
 		if open {
 			// A straight end on an oblique G lengthens or shortens each row by its

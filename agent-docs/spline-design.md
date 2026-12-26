@@ -175,7 +175,7 @@ exactly → `ErrUnrecordableProfile`.
 | **R4** | `Fillet` corner with a free-form carrier | `ErrUnsupported` | yes for a curved walk, §4.1 |
 | **R5** | `Chamfer` corner with a free-form carrier | `ErrUnsupported`, except a smooth outer cap loop of fit splines and lines (modify-reach §8.5) | yes for a curved walk, §4.1 |
 | **R6** | *retired at §10 P4b* — a Tier A free-form walk, `FitSplineSeg` among them, now builds | — | retired |
-| **R7** | exact-rational conversion, length bracketing, integration or topology reconstruction exceeds its work budget (2^20 exact-rational units, raised for a loft's station walk to `Spent + 8192 · stationCap(P)`, and for a profile `Extrude` and the tessellation of the prism it builds to `min(2^26, max(2^20, 2^17 · pieces))` where `pieces` counts the cubic pieces of the section's fit splines, the tessellation replaying the build's recorded charge in steps each below the cost ceiling; 2^28 reconstruction units, raised to 2^32 for a profile `Extrude`, whose region sketch authenticated, and for the tessellation replay of a charge the build admitted) | `ErrUnsupported` | no, §5.2, §6.1 |
+| **R7** | exact-rational conversion, length bracketing, integration or topology reconstruction exceeds its work budget (2^20 exact-rational units, raised for a loft's station walk to `Spent + 8192 · stationCap(P)`, and for a profile `Extrude` and the tessellation of the prism it builds to `min(2^26, max(2^20, 2^17 · pieces))` where `pieces` counts the cubic pieces of the section's fit, closed and open splines, the tessellation replaying the build's recorded charge in steps each below the cost ceiling; for a `Revolve`, its placed copies and its mesh to `min(2^26, max(2^20, 2^19 · pieces))` over the same pieces; 2^28 reconstruction units, raised to 2^32 for a profile `Extrude`, whose region sketch authenticated, and for the tessellation replay of a charge the build admitted) | `ErrUnsupported` | no, §5.2, §6.1 |
 | **R8** | chording a free-form walk needs more than the chord cap | `ErrUnsupported` | no, reuses `freeform.ErrTooManyChords` |
 | **R9** | a `Verify` reading's proof does not close — its bracket cannot separate it from its threshold, or a §6.3 certificate fails | not an error — `Suspect` | no, §8 |
 | **R10** | a Tier B or Tier C walk reaches a BUILD before its moments land | `ErrUnsupported` | no, §8 |
@@ -187,7 +187,7 @@ exactly → `ErrUnrecordableProfile`.
 | **R16** | a `FitSplineSeg`'s fit points are finite but the interpolant sketch builds from them — its cumulative chord parameter or a span coefficient — is not | `ErrUnsupported` | no, §5.1.2 — a float64 range limit of sketch's own exported interpolant, not decad's to lift |
 | **R17** | a `FitSplineSeg`'s converted chain does not reach its own record's natural-end fit point — sketch's dedup (`fitChordEps`) collapsed it into its predecessor | `ErrDegenerate` | yes, §5.1.2 |
 | **R18** | a free-form directional-extreme enclosure no float64 interval holds — an end past `MaxFloat64`, or a width past it | `ErrUnsupported` | yes, §6.2 |
-| **R19** | a free-form wall edge whose chain proves no single curvature sign — a span whose speed is not proven nonzero, a span's Bernstein certificate still mixed at the depth cap, two spans or a joint in conflict, or a joint the walk reverses at | `ErrUnsupported` | no, §6.5 |
+| **R19** | a free-form wall edge that is not proven regular — a span whose speed is not proven nonzero, or a joint the walk reverses at | `ErrUnsupported` | no, §6.5 |
 
 R9 is the one row that is not a refusal. An intent the evaluator cannot BUILD is
 `ErrUnsupported` at the call; a `Verify` question it cannot ANSWER is accepted
@@ -1051,10 +1051,30 @@ stopping certificate is again the MEASURED enclosure, never an assumed rate**
 honest, slack, and no reason to stop. A COLLAPSED span (§5.1) contributes
 `[0, 0]` — `L_lo = L_hi = 0`, and its hull is the single walk point whose radius
 the axis gate already proved non-negative, so the clamp needs no exception
-there. Subdivide until the measured product enclosure meets its target, under
-§6.1's iteration cap. Report
+there. Subdivide to a fixed depth, as §6.1 does. Report
 the interval midpoint as the value and its half width as the bound,
 `Approximate` always.
+
+**The shipped bracket is `freeform.AxisMomentBracket`, and it reads each piece
+to second order.** The product above is off by the radius range of a piece times
+its length, which falls only with the first power of the piece size. Take
+instead the straight line between the piece's two end radii. With chord vector
+`D`, control polygon length `L_hi` and degree `n`:
+
+- `e` is the largest distance of a radial control value from that line, and
+  bounds the radius's distance from it;
+- `d` is the largest distance of a control vector `n(P_{j+1} − P_j)` of `P′`
+  from `D`, and bounds how far the speed is from `|D|`;
+- `∫ r ds` is the mean end radius times the length, which lies in
+  `[|D|, L_hi]`, within `e·L_hi + |r(1) − r(0)|·d/4`.
+
+The chain is cut into about 64 pieces. Where the enclosure is still wider than
+`2^-11` of its value, as over a closed outline, the pieces become four times as
+many, and once more if needed. The splits run in float64 with one
+error bound per piece that covers every rounding above it. The result is
+intersected with the product over the whole walk, and it has its own work
+counter: where that counter or float64 cannot hold it, the product stands. It
+applies only where the recorded meridian is the denoted one.
 
 This bracket serves the lateral area alone. A revolve's `Volume` takes Pappus's
 SECOND theorem over the region's area first moment `∫u dA`, which §5 integrates
@@ -1106,6 +1126,12 @@ for its critical values. Bracket EVERY isolated root and both span endpoints
 before reporting a `Box`, a through-all stop or a `ConcaveRadius`: a candidate set
 that misses an interior root understates the reading, which is the direction that
 breaks the proof rather than merely widening it.
+
+An isolating interval can be most of the span, and the hull over it then says
+little. `narrowRoot` shortens it first: a linear derivative gives its root
+exactly, and otherwise floats propose an interval of width `2⁻²⁵` whose root the
+Sturm chain counts. Where the count is not one, the isolating interval stands. An
+interval cut at the span's ends is dropped where the chain counts no root in it.
 
 **The restricted hull's splits run over integers.** `internal/freeform`'s
 `BernsteinSplit` and `BernsteinRestrict` put a row's coefficients over their
@@ -1298,8 +1324,8 @@ proves a wall edge's `convex` bool from the curvature numerator's sign, and a
 sign of the SIGNED curvature exists only where the speed is nonzero, so §6.5
 demands the same `S > 0` this section's floor starts from — as a
 precondition, without the floor's bracketing — and refuses R19 where it is
-unproven. That refusal is a build refusal, since evaluator §3 decides `convex`
-at build and a bool has no `Suspect`. So the cusp net above, and equally an
+unproven. That refusal is a build refusal, since the wall has no side where the
+walk has no direction. So the cusp net above, and equally an
 ordinary spline whose first two control points coincide, reaches a build
 refusal through §6.5. It never reaches one through this section, whose own
 failures still cost `Undercut` and `ConcaveRadius` and nothing else. The
@@ -1344,7 +1370,7 @@ analytic-corner slice's general prism/chamfer audit gate is not implemented yet
 original free-form walks stay unchanged, and each new analytic piece must be
 proven clear of their Bézier control hulls.
 
-### 6.5 A wall edge's convexity — proven from the curvature numerator's Bernstein coefficients, or refused
+### 6.5 A wall edge's convexity — proven from the curvature numerator's Bernstein coefficients, or undecided
 
 Evaluator §3 decides a wall edge's `convex` bool without ever measuring a 3D
 dihedral: a circular wall reads its own turn (counter-clockwise convex,
@@ -1482,7 +1508,9 @@ Now read `K`'s coefficients:
   children's verdicts. The cap is a FIXED depth rather than a measured target,
   and it is `FreeformLengthDepth` (10), the same constant §6.1's own bracket
   subdivides to (`internal/freeform/spline_length.go` owns its value). A child still mixed at
-  that depth refuses: Table R row **R19**, `ErrUnsupported`.
+  that depth has the verdict MIXED. So has a span whose `K` has opposite strict
+  signs at its two ends, which are its first and last coefficients: `K` changes
+  sign between them, and no subdivision is needed.
 
 **The joint a SUBDIVISION creates is known `0`, not folded.** A midpoint de
 Casteljau split leaves the left child's last control edge and the right
@@ -1498,8 +1526,8 @@ the same verdict.
 
 This proves a sign; it never measures one. Nothing here samples `C(t)`, and
 no residual is available to fall back on — a sign is not a quantity to bound
-— so an inconclusive certificate refuses rather than publishing a `convex`
-bool nothing proved, exactly as the core falsify-never-bless rule requires.
+— so an inconclusive certificate leaves the edge UNDECIDED rather than publishing
+a `convex` bool nothing proved, exactly as the core falsify-never-bless rule requires.
 
 **Read `≈` literally: a COMPUTED figure this section quotes without it is
 exact.** Two things round. §5.1 lifts every recorded coordinate into the
@@ -1520,15 +1548,15 @@ positive again at `t = 1`: two curvature sign changes under zero polygon-turn
 sign changes. `record.go` admits that net as a degree-3 `NURBSSeg` at unit
 weights and §5.1 converts it to exactly one span, so a polygon-turn rule would
 publish `convex` for a wall whose curvature changes sign twice. The Bernstein
-certificate above refuses it instead, and subsumes the polygon test wherever
+certificate above reads it MIXED instead, and subsumes the polygon test wherever
 the polygon test would have been right.
 
 **The verdicts fold, and `0` is the identity.** The proof runs PER SPAN, so
 fold a subdivided span's children together, then fold every span of the chain
 together with every JOINT between consecutive spans: `0` folds into anything
 and leaves it unchanged, `+` folds with `+` and `−` with `−`, and `+` meeting
-`−` is a curvature sign change the chain genuinely has — refuse, R19, exactly
-as an undecided child does. Folding the joints in is not optional: a chain of
+`−` is a curvature sign change the chain genuinely has — verdict MIXED, exactly
+as an undecided child. MIXED folds with anything to MIXED. Folding the joints in is not optional: a chain of
 individually convex spans can still turn the other way where two spans meet,
 so a per-span proof alone would publish a bool the chain does not have.
 
@@ -1586,7 +1614,7 @@ meets a DIFFERENT one, which evaluator §3 decides on its own terms, so such a
 run contributes nothing and refuses nothing. On a chain that closes on itself
 the same run pairs around the closing joint instead.
 
-**Three outcomes, and they are exhaustive.**
+**Four outcomes, and they are exhaustive.**
 
 - chain verdict `+` or `−` → the wall edge's `convex` bool is set from that
   sign under the orientation convention below. A STRICT sign is what sets the
@@ -1603,8 +1631,12 @@ the same run pairs around the closing joint instead.
   such span's `K` is identically zero by the degree rule above; one whose joints
   DO turn takes its sign from those joints exactly as any other chain does, and
   is not a straight walk.
-- anything else — a span whose speed the root count does not prove nonzero, a
-  span still mixed at the depth cap, two verdicts in conflict, a reversing
+- chain verdict MIXED → the edge builds with `convex` false and
+  `ConvexityUndecided` true (`Edge.ConvexityUndecided`). `Convex()` and
+  `Concave()` both skip it. No length, moment, wall or mesh reads the sign, so
+  nothing else of the body changes. The bool says "not proven to turn one
+  way"; it does not locate an inflection.
+- a span whose speed the root count does not prove nonzero, or a reversing
   joint → R19, `ErrUnsupported`.
 
 **What the precondition costs, plainly.** A section carrying a cusp does not
@@ -1619,8 +1651,8 @@ entries on every dyadic child, so a fold reading the coefficients alone calls
 it strictly `−` and publishes `convex` for an edge that doubles back on itself
 (`TestInteriorCuspFailsClosedSpanRegularity` and `TestEndpointCuspFailsClosedSpanRegularity` in
 `internal/freeform/spline_convexity_chain_test.go` pin both nets). The refusal is a BUILD
-refusal because evaluator §3 decides `convex` at build and a bool has no
-`Suspect` to fall back on — this is the one place a zero-speed span costs a
+refusal because the walk has no direction at the cusp, so the wall has no side
+there — this is the one place a zero-speed span costs a
 body, and §6.3's own two certificates still cost only their two `Verify`
 readings. Table R marks R19 non-permanent for exactly this kind of case: splitting a wall edge at its cusp
 would give each piece a curvature sign, and nothing here forecloses that.
@@ -1780,7 +1812,7 @@ every walk of the section is itself exactly rational (§3).
 | `ConcaveRadius` | proven interval under §6.3's speed floor, else `Suspect` | §6.2 curvature extremes; a measurement, never a verdict |
 | `Wall` | proven interval, else `Suspect` | §8.1 |
 | `Clearance` rows | `Suspect` until a free-form cell lands | box-disjoint pairs still read `Sound` |
-| `Revolve` | Tier A free-form walks with proven axis clearance | NURBS wall, bounded `Area`, rational `Volume`, and `Tessellate(VerifyAll)` through §6.2.1's stations and tessellation §§8–11 |
+| `Revolve` | Tier A free-form walks that are themselves proven clear of the axis; the region's other segments may reach it | NURBS wall, bounded `Area`, rational `Volume`, and `Tessellate(VerifyAll)` through §6.2.1's stations and tessellation §§8–11. A full turn of one whole closed spline is one face without an edge; `Verify` accepts it on that record alone, and only the wall that `Build` named after that loop (`revolveplan.Payload.TurnedSplines`) |
 | `Fillet`/`Chamfer`/`Shell` | refused per R3–R5, except the §4.1 analytic-corner slice | §4.1, with the free-form audit and its R11 refusal in §6.4 |
 
 **Chording an extruded free-form section uses the existing prism tessellation
@@ -1844,7 +1876,7 @@ evaluator increment number.
 | **P5** | extruded free-form chording with proven sagitta + area slack | `Tessellate`/`STL`/`OBJ`, booleans, interference proof for extruded free-form walls. Wall reading explicitly `Suspect` |
 | **P6** | §6.3's speed floor and origin-exclusion certificates, hodograph normal cones, bracketed curvature extremes | `Undercut` and `ConcaveRadius` each answer where the certificates that reading needs close, and read `Suspect` per §6.3's cost table where they do not |
 | **P7** | certified branch-and-bound inscribed-disk interval | `Wall` answered, with its own convergence evidence |
-| **P8** | free-form surfaces of revolution with a bounded radial first moment | `Revolve` builds for Tier A free-form walks with proven axis clearance; partial caps carry the free-form edge |
+| **P8** | free-form surfaces of revolution with a bounded radial first moment | `Revolve` builds for Tier A free-form walks that are themselves proven clear of the axis; partial caps carry the free-form edge |
 | **P9** | Tier B formulas; Tier C certified quadrature | Tier B/C moment readings answer, and the builds Table C stages on them follow — R10 retires |
 | **P10** | the §4.1 analytic-corner modify slice over §6.4's free-form crossing and contact tests | fillet/chamfer on analytic corners of a mixed section |
 
@@ -1962,19 +1994,19 @@ rules).
   coarseness (§8.1). A test covering only the certificate branch cannot tell the
   straddle rule from a certificate check.
 - Assert §6.5's wall-edge convexity certificate by the bool it publishes and by
-  the refusal it withholds one with, on records `record.go` admits. A chain
+  the undecided state it withholds one with, on records `record.go` admits. A chain
   whose every span closes on one strict sign publishes `convex` from that sign
   under the loop's own walk orientation, and the same section recorded in the
   reverse sense publishes the opposite bool. A chain whose control-polygon
   turns all share one sign while its own curvature does not — the cubic net
-  `(0, 0)`, `(1, 0)`, `(−4, 1)`, `(0.9, 0)` — must refuse R19, so a
+  `(0, 0)`, `(1, 0)`, `(−4, 1)`, `(0.9, 0)` — must read undecided, so a
   certificate reading the polygon's turns fails the test. A collinear net —
   degree 2 on `(0, 0)`, `(1, 0)`, `(2, 0)`, whose `K` is the zero polynomial —
   must take evaluator §3's loop-role rule and publish a bool rather than
   refuse. Two individually one-signed spans meeting at a joint that turns the
-  other way must refuse R19, so a per-span proof that skips the joints fails
-  the test. A test covering only the refusal cannot tell the certificate from
-  a blanket free-form refusal.
+  other way must read undecided, so a per-span proof that skips the joints fails
+  the test. A test covering only undecided edges cannot tell the certificate from
+  one that decides nothing.
 - Assert §6.5's Table K on the shapes §5.1's conversion actually produces, since
   a rule written for the cases its author thought of reads as total until the
   next admitted record arrives. The DEGREE-1 row is the one a coefficient rule

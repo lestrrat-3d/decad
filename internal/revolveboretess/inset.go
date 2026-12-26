@@ -11,7 +11,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/prismtess"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolvetess"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -42,168 +41,134 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 	if err != nil {
 		return nil, err
 	}
-	tools, turned := make([]attached, len(holes)), p.Parts()
+	parts, turned := []sewnPart{{body: base, mesh: pm}}, p.Parts()
 	for i, h := range holes {
 		tm, err := revolvetess.TessellateRevolve(ctx, h.Body, turned[i].Turned, chord, sourceLevel(proofs))
 		if err != nil {
 			return nil, err
 		}
-		tools[i] = attach(h, tm)
+		parts = append(parts, attach(h, tm))
 	}
-	covers, roles := capCovers(p.Prism, p.Caps(base)), topobuild.FacesByRole(base)
-	ends := len(covers)
+	on, roles := hostOf(0, p.Prism, p.Caps(base)), topobuild.FacesByRole(base)
+	ends := len(on.seats)
 	for at, role := range p.Opened()[ends:] {
 		for i, h := range holes {
 			if c := slices.Index(h.At[:], at+ends); c >= 0 && h.Discs[c] != nil {
-				host := turned[i].By(p.Prism)
-				covers = append(covers, cover{face: roles[role], record: host, level: [2]float64{host.Z0, host.Z1}[c]})
+				box := turned[i].By(p.Prism)
+				on.seats = append(on.seats, seat{face: roles[role], record: box, level: [2]float64{box.Z0, box.Z1}[c], wall: true})
 				break
 			}
 		}
 	}
-	return sew(ctx, body, base, covers, pm, tools, proofs)
+	return sew(ctx, body, parts, []host{on}, proofs)
 }
 
-// prismCaps are a prism's low and high cap.
-func prismCaps(prism *topo.Body) [2]*topo.Face {
-	roles := topobuild.FacesByRole(prism)
-	return [2]*topo.Face{roles[provenance.RoleCapStart], roles[provenance.RoleCapEnd]}
+// Join meshes a joined pipe (agent-docs/coplanar-contact-design.md §29.7) from the meshes of its parts, as Inset does for
+// holes. The bore's mesh alone is turned over.
+func Join(ctx context.Context, body *topo.Body, p pipejoin.Payload, of pipejoin.Parts, meshes []*topo.Mesh) (*topo.Mesh, error) {
+	parts, pipe := make([]sewnPart, len(meshes)), len(p.Prisms)
+	for i, mesh := range meshes {
+		parts[i] = sewnPart{body: of.Bodies[i], mesh: mesh, turned: i > pipe}
+	}
+	// The hosts are the prisms and then each end run of the pipe that the bore opens.
+	var hosts []host
+	for i, prism := range p.Prisms {
+		roles := topobuild.FacesByRole(of.Bodies[i])
+		hosts = append(hosts, hostOf(i, prism, [2]*topo.Face{roles[pipejoin.Caps[0]], roles[pipejoin.Caps[1]]}))
+	}
+	ends := topobuild.FacesByRole(of.Bodies[pipe])
+	for end, foot := range p.Feet {
+		if foot.Prism >= 0 {
+			parts[pipe].discs = append(parts[pipe].discs, seatedDisc{of.Discs[end], foot.Prism, foot.Cap})
+		}
+		if p.Bore == nil {
+			continue
+		}
+		at, c := p.Mouth(end)
+		if at == pipe {
+			run := hostOf(pipe, p.Pipe.Spans[end*(len(p.Pipe.Spans)-1)].Prism, [2]*topo.Face{ends[pipejoin.Caps[0]], ends[pipejoin.Caps[1]]})
+			run.seats = run.seats[c : c+1]
+			at, c = len(hosts), 0
+			hosts = append(hosts, run)
+		}
+		parts[pipe+1].discs = append(parts[pipe+1].discs, seatedDisc{of.Mouths[end], at, c})
+	}
+	return sew(ctx, body, parts, hosts, true)
 }
 
-// cover is a flat face of a base that parts may open. It lies in the cap of record at level.
-type cover struct {
+// sewnPart is one part of a sewn mesh. turned says that it is taken out of the others, so that its triangles face the other
+// way. discs are the faces that it shares with seats.
+type sewnPart struct {
+	body   *topo.Body
+	mesh   *topo.Mesh
+	turned bool
+	discs  []seatedDisc
+}
+
+// attach is a hole or a boss beside its mesh, sewn to the seats of the first host. Hole.At numbers them.
+func attach(h revolveinset.Hole, mesh *topo.Mesh) sewnPart {
+	part := sewnPart{body: h.Body, mesh: mesh, turned: !h.Joined}
+	for c, disc := range h.Discs {
+		if disc != nil {
+			part.discs = append(part.discs, seatedDisc{disc, 0, h.At[c]})
+		}
+	}
+	return part
+}
+
+// seatedDisc is a part's face on a host's seat, by the places of both.
+type seatedDisc struct {
+	face       *topo.Face
+	host, seat int
+}
+
+// host is a straight run of a part, with flat faces that other parts can open: its ends first, and then its side walls.
+type host struct {
+	part  int
+	seats []seat
+}
+
+// seat is a flat face of a host. It lies in the cap of record at level: a side wall's record is not the host's. axis is the
+// coordinate axis along which the face's plane is read, once a part opens it.
+type seat struct {
 	face   *topo.Face
 	record prismrecord.Payload
 	level  float64
+	wall   bool
+	axis   int
 }
 
-// capCovers are the two flat faces of a base that lie in record's caps.
-func capCovers(record prismrecord.Payload, faces [2]*topo.Face) []cover {
-	return []cover{{face: faces[0], record: record, level: record.Z0}, {face: faces[1], record: record, level: record.Z1}}
+// hostOf is a host whose two ends lie in record's caps.
+func hostOf(part int, record prismrecord.Payload, ends [2]*topo.Face) host {
+	return host{part: part, seats: []seat{{face: ends[0], record: record, level: record.Z0}, {face: ends[1], record: record, level: record.Z1}}}
 }
 
-// Join meshes a prism with a joined pipe (agent-docs/coplanar-contact-design.md §29.7) from the meshes of its two parts,
-// which are p.Parts, as Inset does for holes. The pipe's mesh is not turned over.
-func Join(ctx context.Context, body *topo.Body, p pipejoin.Payload, prism, pipe *topo.Body, discs [2]*topo.Face,
-	prismMesh, pipeMesh *topo.Mesh) (*topo.Mesh, error) {
-	tool := attached{body: pipe, mesh: pipeMesh, discs: make(map[int][]*topo.Face)}
-	for end, c := range p.Feet {
-		if c >= 0 {
-			tool.discs[c] = append(tool.discs[c], discs[end])
-		}
-	}
-	return sew(ctx, body, prism, capCovers(p.Prism, prismCaps(prism)), prismMesh, []attached{tool}, true)
-}
-
-// attached is a part that shares discs with the covers of the body it is sewn to.
-type attached struct {
-	body *topo.Body
-	mesh *topo.Mesh
-	// discs are the discs in each cover, by its place among the covers.
-	discs map[int][]*topo.Face
-	// turned says that the part is taken out of the body, so that its triangles face the other way.
-	turned bool
-}
-
-// attach is a hole or a boss beside its mesh.
-func attach(h revolveinset.Hole, mesh *topo.Mesh) attached {
-	tool := attached{body: h.Body, mesh: mesh, discs: make(map[int][]*topo.Face), turned: !h.Joined}
-	for c, disc := range h.Discs {
-		if disc != nil {
-			tool.discs[h.At[c]] = []*topo.Face{disc}
-		}
-	}
-	return tool
-}
-
-// sew puts the meshes of base and its attached parts together without their shared discs. The first two covers are base's low
-// and high flat face, and the others are more flat faces of base that parts open.
-//
-// body has base's faces in place, with an opened cover's successor in the cover's, then what the rings leave inside, and
-// each part's faces after them without its discs. The parts without a disc come last, since each is a shell of its own.
-func sew(ctx context.Context, body, base *topo.Body, covers []cover, pm *topo.Mesh,
-	tools []attached, proofs bool) (*topo.Mesh, error) {
-	parts := make([]movedPart, 1, len(tools)+1)
-	parts[0].mesh = pm
-	for _, tool := range tools {
-		parts = append(parts, movedPart{mesh: tool.mesh})
+// sew puts the meshes of the parts together without their shared discs. body has the parts' faces in their order, with an
+// opened seat's successor in the seat's place and without the discs. What the rings leave inside comes after the first part's
+// faces, by seat and by part. The parts that share nothing come last, since each is a shell of its own.
+func sew(ctx context.Context, body *topo.Body, from []sewnPart, hosts []host, proofs bool) (*topo.Mesh, error) {
+	image, islands, err := sewnFaces(body, from, hosts)
+	if err != nil {
+		return nil, err
 	}
 	drop := make(map[*topo.Face]bool)
-	faces, of := topobuild.Faces(body), topobuild.Faces(base)
-	// What a ring leaves inside is a face of its own, and those come first, by cap and by part.
-	islands := make(map[*topo.Face]*topo.Face)
-	for c := range covers {
-		for _, tool := range tools {
-			for _, disc := range tool.discs[c] {
-				if len(disc.Loops) == 2 && len(of) < len(faces) {
-					islands[disc] = faces[len(of)]
-					of = append(of, disc)
-				}
-			}
+	for _, part := range from {
+		for _, disc := range part.discs {
+			drop[disc.face], drop[hosts[disc.host].seats[disc.seat].face] = true, true
 		}
 	}
-	var closed []*topo.Face
-	for _, tool := range tools {
-		if len(tool.discs) == 0 {
-			closed = append(closed, topobuild.Faces(tool.body)...)
-			continue
-		}
-		for c, discs := range tool.discs {
-			for _, disc := range discs {
-				drop[disc], drop[covers[c].face] = true, true
-			}
-		}
-		of = append(of, slices.DeleteFunc(topobuild.Faces(tool.body), func(f *topo.Face) bool { return drop[f] })...)
-	}
-	of = append(of, closed...)
-	if len(of) != len(faces) {
-		return nil, fmt.Errorf("%w: the faces of a sewn body do not match its parts", decaderr.ErrUnsupported)
-	}
-	image := make(map[*topo.Face]*topo.Face, len(of))
-	for i, face := range of {
-		image[face] = faces[i]
-	}
-
-	// moved records how far the corners of a part on a cover lie from the plane they are projected onto. A corner of base may lie
-	// on one cap and on several side walls, so the moves of base's side walls add up. The faces of one part of another kind are
-	// parallel.
-	axis := make([]int, len(covers))
-	moved := func(part *movedPart, c int, face *topo.Face) error {
-		move, along, ok := capProjectionBound(covers[c].record, covers[c].level, capPoints(part.mesh, face))
-		if !ok || part.mesh != pm && along != axis[c] {
-			return fmt.Errorf("%w: a cap projection is not bounded", decaderr.ErrUnsupported)
-		}
-		if axis[c] = along; part.mesh == pm && c > 1 {
-			part.move = proofbound.AbsSumUpper(part.move, move)
-		} else {
-			part.move = math.Max(part.move, move)
-		}
-		return nil
-	}
-	for c, cover := range covers {
-		if drop[cover.face] {
-			if err := moved(&parts[0], c, cover.face); err != nil {
-				return nil, err
-			}
-		}
+	parts, err := seatedMoves(from, hosts, drop)
+	if err != nil {
+		return nil, err
 	}
 	mesh, shift := &topo.Mesh{}, make([]int, len(parts))
 	for i := range parts {
 		part := &parts[i]
-		if i > 0 {
-			for c := range covers {
-				for _, disc := range tools[i-1].discs[c] {
-					if err := moved(part, c, disc); err != nil {
-						return nil, err
-					}
-				}
-			}
-		}
 		if proofs && !part.mesh.SymDiffOK {
 			return nil, fmt.Errorf("%w: a source mesh lacks its volume proof", decaderr.ErrUnsupported)
 		}
 		if part.move > 0 {
-			if err := auditMesh(ctx, part.mesh, part.shift(), proofs, flatCaps{}, nil); err != nil {
+			if err := auditMesh(ctx, part.mesh, part.shift(), proofs, nil, nil); err != nil {
 				return nil, err
 			}
 		}
@@ -214,7 +179,7 @@ func sew(ctx context.Context, body, base *topo.Body, covers []cover, pm *topo.Me
 			if drop[face] {
 				continue
 			}
-			if i > 0 && tools[i-1].turned {
+			if from[i].turned {
 				tri[1], tri[2] = tri[2], tri[1]
 			}
 			topobuild.AddTriangle(mesh, [3]int{tri[0] + shift[i], tri[1] + shift[i], tri[2] + shift[i]}, image[face])
@@ -222,74 +187,223 @@ func sew(ctx context.Context, body, base *topo.Body, covers []cover, pm *topo.Me
 		}
 		part.end = len(mesh.Triangles)
 	}
-	for c, cover := range covers {
-		face := cover.face
-		if !drop[face] {
-			continue
-		}
-		outline, err := capRims(pm, face)
-		if err != nil {
-			return nil, err
-		}
-		sheet := capSheet{axis: axis[c]}
-		for _, at := range outline {
-			sheet.add(mesh, at, 0, proofbound.AbsSumUpper(pm.Bound, parts[0].move))
-		}
-		bound := proofbound.AbsSumUpper(pm.FaceBound[face], parts[0].move)
-		for i, tool := range tools {
-			part := parts[i+1]
-			for _, disc := range tool.discs[c] {
-				rims, err := capRims(part.mesh, disc)
-				if err != nil {
-					return nil, err
-				}
-				if len(rims) != len(disc.Loops) {
-					return nil, fmt.Errorf("%w: an opening's mesh has another number of rims", decaderr.ErrUnsupported)
-				}
-				slack := proofbound.AbsSumUpper(part.mesh.Bound, part.move)
-				off := proofbound.AbsSumUpper(part.mesh.FaceBound[disc], part.move)
-				if island := islands[disc]; island != nil {
-					ring := capSheet{axis: axis[c]}
-					ring.add(mesh, rims[0], shift[i+1], 0)
-					ring.add(mesh, rims[1], shift[i+1], 0)
-					if ring.outer() == 1 {
-						rims[0], rims[1] = rims[1], rims[0]
+	for at, h := range hosts {
+		own := parts[h.part]
+		for c, on := range h.seats {
+			if !drop[on.face] {
+				continue
+			}
+			outline, err := capRims(own.mesh, on.face)
+			if err != nil {
+				return nil, err
+			}
+			sheet := capSheet{axis: on.axis}
+			for _, rim := range outline {
+				sheet.add(mesh, rim, shift[h.part], proofbound.AbsSumUpper(own.mesh.Bound, own.move))
+			}
+			bound := own.off(on.face)
+			for i, part := range parts {
+				for _, disc := range from[i].discs {
+					if disc.host != at || disc.seat != c {
+						continue
 					}
-					// The rim runs round the ring, whose facets a hole turns over. A boss's ring faces against the cap already.
-					if tool.turned {
-						slices.Reverse(rims[1])
-					}
-					inner := capSheet{axis: axis[c]}
-					inner.add(mesh, rims[1], shift[i+1], slack)
-					if err := inner.fill(ctx, mesh, island); err != nil {
+					rim, err := discRim(ctx, mesh, part, shift[i], disc.face, islands[disc.face], from[i].turned, on.axis)
+					if err != nil {
 						return nil, err
 					}
-					topobuild.SetFaceBound(mesh, island, math.Max(off, proofbound.AbsSumUpper(pm.FaceBound[face], parts[0].move)))
+					if island := islands[disc.face]; island != nil {
+						topobuild.SetFaceBound(mesh, island, math.Max(part.off(disc.face), own.off(on.face)))
+					}
+					sheet.add(mesh, rim, shift[i], proofbound.AbsSumUpper(part.mesh.Bound, part.move))
+					bound = math.Max(bound, part.off(disc.face))
 				}
-				sheet.add(mesh, rims[0], shift[i+1], slack)
-				bound = math.Max(bound, off)
+			}
+			if err := sheet.fill(ctx, mesh, image[on.face]); err != nil {
+				return nil, err
+			}
+			topobuild.SetFaceBound(mesh, image[on.face], bound)
+		}
+	}
+	return finish(ctx, mesh, parts, hostCaps(hosts, drop, image), proofs)
+}
+
+// sewnFaces pairs the parts' faces with body's in the order that sew states. islands are the faces that body has inside the
+// rings, by the ring.
+func sewnFaces(body *topo.Body, from []sewnPart, hosts []host) (image, islands map[*topo.Face]*topo.Face, err error) {
+	discs, hosting := make(map[*topo.Face]bool), make([]bool, len(from))
+	for _, h := range hosts {
+		hosting[h.part] = true
+	}
+	var rings []*topo.Face
+	for at, h := range hosts {
+		for c := range h.seats {
+			for _, part := range from {
+				for _, disc := range part.discs {
+					if disc.host == at && disc.seat == c {
+						discs[disc.face] = true
+						if len(disc.face.Loops) == 2 {
+							rings = append(rings, disc.face)
+						}
+					}
+				}
 			}
 		}
-		if err := sheet.fill(ctx, mesh, image[face]); err != nil {
-			return nil, err
+	}
+	faces, of, closed := topobuild.Faces(body), []*topo.Face(nil), []*topo.Face(nil)
+	islands = make(map[*topo.Face]*topo.Face)
+	for i, part := range from {
+		if !hosting[i] && len(part.discs) == 0 {
+			closed = append(closed, topobuild.Faces(part.body)...)
+			continue
 		}
-		topobuild.SetFaceBound(mesh, image[face], bound)
-	}
-	// A cover no part opens is base's own, and it is flat too.
-	open := 0
-	if !drop[covers[0].face] {
-		open = 1
-	}
-	if !drop[covers[open].face] {
-		var ok bool
-		if _, axis[open], ok = capProjectionBound(covers[open].record, covers[open].level, nil); !ok {
-			return nil, fmt.Errorf("%w: a cap projection is not bounded", decaderr.ErrUnsupported)
+		of = append(of, slices.DeleteFunc(topobuild.Faces(part.body), func(f *topo.Face) bool { return discs[f] })...)
+		if i > 0 {
+			continue
+		}
+		for _, ring := range rings {
+			if len(of) < len(faces) {
+				islands[ring] = faces[len(of)]
+				of = append(of, ring)
+			}
 		}
 	}
-	// The two caps share one direction, so one plane proves them as a whole. The facets of an opened side wall stay in the check
-	// of single pairs.
-	caps := flatCaps{plane: newCapPlane(sweepNormal(covers[0].record), axis[open]), faces: []*topo.Face{image[covers[0].face], image[covers[1].face]}}
-	return finish(ctx, mesh, parts, caps, proofs)
+	if of = append(of, closed...); len(of) != len(faces) {
+		return nil, nil, fmt.Errorf("%w: the faces of a sewn body do not match its parts", decaderr.ErrUnsupported)
+	}
+	image = make(map[*topo.Face]*topo.Face, len(of))
+	for i, face := range of {
+		image[face] = faces[i]
+	}
+	return image, islands, nil
+}
+
+// seatedMoves gives each part how far its corners lie from the planes that they are projected onto, and each opened seat its
+// axis. A part's flat ends and its discs share no corner, which is checked here, so the greatest of their moves holds for
+// all of them. A corner on an end may lie on several side walls too, so the moves of the walls opened on a part add up.
+func seatedMoves(from []sewnPart, hosts []host, drop map[*topo.Face]bool) ([]movedPart, error) {
+	parts, ends := make([]movedPart, len(from)), make([]map[int]*topo.Face, len(from))
+	for i, part := range from {
+		parts[i].mesh, ends[i] = part.mesh, make(map[int]*topo.Face)
+	}
+	bounded := func(at int, on seat, face *topo.Face) (float64, int, error) {
+		move, along, ok := capProjectionBound(on.record, on.level, capPoints(parts[at].mesh, face))
+		if !ok || face != on.face && along != on.axis {
+			return 0, 0, fmt.Errorf("%w: a cap projection is not bounded", decaderr.ErrUnsupported)
+		}
+		return move, along, nil
+	}
+	end := func(at int, face *topo.Face, move float64) error {
+		for t, tri := range parts[at].mesh.Triangles {
+			if parts[at].mesh.Source[t] != face {
+				continue
+			}
+			for _, v := range tri {
+				if other := ends[at][v]; other != nil && other != face {
+					return fmt.Errorf("%w: two flat ends of a sewn part share a corner", decaderr.ErrUnsupported)
+				}
+				ends[at][v] = face
+			}
+		}
+		parts[at].move = math.Max(parts[at].move, move)
+		return nil
+	}
+	walls := make([][]float64, len(from))
+	for _, h := range hosts {
+		for c := range h.seats {
+			s := &h.seats[c]
+			if !drop[s.face] {
+				continue
+			}
+			move, along, err := bounded(h.part, *s, s.face)
+			if err != nil {
+				return nil, err
+			}
+			if s.axis = along; s.wall {
+				walls[h.part] = append(walls[h.part], move)
+			} else if err := end(h.part, s.face, move); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for i, part := range from {
+		for _, disc := range part.discs {
+			move, _, err := bounded(i, hosts[disc.host].seats[disc.seat], disc.face)
+			if err != nil {
+				return nil, err
+			}
+			if err := end(i, disc.face, move); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for i, moves := range walls {
+		for _, move := range moves {
+			parts[i].move = proofbound.AbsSumUpper(parts[i].move, move)
+		}
+	}
+	return parts, nil
+}
+
+// hostCaps are the ends of each host, which one plane proves as a whole: a host's two ends share one direction. An end that no
+// part opens is the host's own, and it is flat too. The facets of an opened side wall stay in the check of single pairs, and
+// so do the ends of a host whose direction cannot be read.
+func hostCaps(hosts []host, drop map[*topo.Face]bool, image map[*topo.Face]*topo.Face) []flatCaps {
+	var out []flatCaps
+	for _, h := range hosts {
+		var caps flatCaps
+		var first seat
+		axis, known := 0, false
+		for _, on := range h.seats {
+			if on.wall {
+				continue
+			}
+			if caps.faces = append(caps.faces, image[on.face]); len(caps.faces) == 1 {
+				first = on
+			}
+			if drop[on.face] {
+				axis, known = on.axis, true
+			}
+		}
+		if len(caps.faces) == 0 {
+			continue
+		}
+		if !known {
+			if _, axis, known = capProjectionBound(first.record, first.level, nil); !known {
+				continue
+			}
+		}
+		caps.plane = newCapPlane(sweepNormal(first.record), axis)
+		out = append(out, caps)
+	}
+	return out
+}
+
+// discRim is the rim along which a part's disc opens a cap: the disc's boundary, or the outer one of a ring. It fills the
+// inner one of a ring with island's triangles.
+func discRim(ctx context.Context, mesh *topo.Mesh, part movedPart, shift int, disc, island *topo.Face, turned bool, axis int) ([]int, error) {
+	rims, err := capRims(part.mesh, disc)
+	if err != nil {
+		return nil, err
+	}
+	if len(rims) != len(disc.Loops) {
+		return nil, fmt.Errorf("%w: an opening's mesh has another number of rims", decaderr.ErrUnsupported)
+	}
+	if island == nil {
+		return rims[0], nil
+	}
+	ring := capSheet{axis: axis}
+	ring.add(mesh, rims[0], shift, 0)
+	ring.add(mesh, rims[1], shift, 0)
+	if ring.outer() == 1 {
+		rims[0], rims[1] = rims[1], rims[0]
+	}
+	// The rim runs round the ring, whose facets a hole turns over. A boss's ring faces against the cap already.
+	if turned {
+		slices.Reverse(rims[1])
+	}
+	inner := capSheet{axis: axis}
+	inner.add(mesh, rims[1], shift, proofbound.AbsSumUpper(part.mesh.Bound, part.move))
+	return rims[0], inner.fill(ctx, mesh, island)
 }
 
 // capSheet is a cap to triangulate between loops of a mesh's vertices, read along one coordinate axis.

@@ -13,6 +13,7 @@ import (
 
 const (
 	operationRoleSource  = "source"
+	operationRoleStop    = "stop" // a body whose face ends a sweep
 	operationRoleTarget  = "target"
 	operationRoleTool    = "tool"
 	operationRoleOperand = "operand"

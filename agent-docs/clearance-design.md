@@ -243,7 +243,9 @@ each run, from the prism or the revolve builder, and the discs of its open ends.
 sweep and are left out. `sweeprecord.Payload.Joints` bounds how far a section point on one run's disc lies from the same
 point on the other's: each run carries the section to its disc by an affine map, so the length of the difference is
 largest at a corner of the section's box. The displacement is the largest of the runs' own plus the largest joint gap,
-because the boundary between two rims lies within the gap of both. The discs are inside because the build proves that
+because the boundary between two rims lies within the gap of both. A path that is tangent only to rounding adds its
+distance (`agent-docs/sweep-design.md` §3.6), and a crossing of its faces is no overlap by itself: the pair goes to the
+mesh reading, whose bounds hold that distance. The discs are inside because the build proves that
 the runs share the section and lie on opposite sides of its plane (`agent-docs/sweep-design.md` §7). No face covers the
 strip between two rims, and a ray through it can miss both walls far from the joint. The inside test therefore refuses
 every ray that is not proven clear of the strips (`clearance.Seam`), and answers nothing if no direction is. A run that a

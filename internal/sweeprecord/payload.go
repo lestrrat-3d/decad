@@ -39,6 +39,8 @@ type Payload struct {
 	Spans           []SpanPayload
 	Path            *sweepinput.Path
 	SurfaceResult   bool
+	// Off is how far the swept body may lie from the one the caller's path states (off_path.go).
+	Off OffPath
 }
 
 // StraightPrismReduction returns the exact prism built for one solid,
@@ -46,7 +48,7 @@ type Payload struct {
 // face selection gates before using the reduction.
 func StraightPrismReduction(payload topo.Payload) (prismrecord.Payload, bool) {
 	sp, ok := payload.(Payload)
-	if !ok || sp.SurfaceResult || sp.Arc || sp.ClosedCircle || sp.ClosedComposite ||
+	if !ok || sp.Off != (OffPath{}) || sp.SurfaceResult || sp.Arc || sp.ClosedCircle || sp.ClosedComposite ||
 		len(sp.Spans) != 0 || sp.Path == nil || len(sp.Path.Records) != 1 || len(sp.Path.Segments) != 1 {
 		return prismrecord.Payload{}, false
 	}
@@ -66,7 +68,16 @@ func (sp Payload) Transform() r3.Transform {
 	return sp.Prism.Xform
 }
 
+// Placed re-evaluates the record under the composed motion and charges it again with Off.
 func (sp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
+	body, err := sp.placed(ctx, env, composed)
+	if err != nil || sp.Off.Distance == 0 {
+		return body, err
+	}
+	return chargeOff(body, sp.Off.Relative)
+}
+
+func (sp Payload) placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	if len(sp.Spans) != 0 {
 		sp.Spans = append([]SpanPayload(nil), sp.Spans...)
 		sp.Prism.Xform = composed

@@ -5,17 +5,16 @@ import (
 	"math"
 	"math/big"
 
-	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/slantend"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
-	"github.com/lestrrat-3d/units"
 )
 
 // nearPlane is the least distance, as a share of the pair's size, that keeps a point off a plane.
@@ -55,8 +54,6 @@ func dot(a, b ratVec) *big.Rat {
 	}
 	return out
 }
-
-func rat(v r3.Vec) (ratVec, bool) { return massmoment.ExactVec(v) }
 
 // straight reports a prism whose record is its whole denotation. A held cavity that stands for an inset is not, even at
 // zero SectionDelta.
@@ -104,18 +101,17 @@ func CrossingPlane(target, tool *topo.Body) (Plane, bool) {
 	if !ok {
 		return Plane{}, false
 	}
-	l, err := massmoment.PrismRotation(pp.Frame, pp.Xform)
+	m, err := slantend.MapOf(pp.Frame, pp.Xform)
 	if err != nil {
 		return Plane{}, false
 	}
-	origin, ok := originOf(pp)
 	z0, z1 := proofarith.FloatRat(pp.Z0), proofarith.FloatRat(pp.Z1)
-	if !ok || z0 == nil || z1 == nil {
+	if z0 == nil || z1 == nil {
 		return Plane{}, false
 	}
 	turned := func(v ratVec) (out ratVec) {
 		for i := range out {
-			out[i] = dot(l[i], v)
+			out[i] = dot(m.L[i], v)
 		}
 		return out
 	}
@@ -123,7 +119,7 @@ func CrossingPlane(target, tool *topo.Body) (Plane, bool) {
 	up := turned(ratVec{zero, zero, one})
 	face := func(at, along, across ratVec) Plane {
 		n := cross(along, across)
-		return Plane{Normal: n, Offset: new(big.Rat).Add(dot(n, origin), dot(n, turned(at)))}
+		return Plane{Normal: n, Offset: new(big.Rat).Add(dot(n, m.O), dot(n, turned(at)))}
 	}
 	x, y := turned(ratVec{one, zero, zero}), turned(ratVec{zero, one, zero})
 	planes := []Plane{face(ratVec{zero, zero, z0}, y, x), face(ratVec{zero, zero, z1}, x, y)}
@@ -132,7 +128,7 @@ func CrossingPlane(target, tool *topo.Body) (Plane, bool) {
 	for i, seg := range segments {
 		line, _ := seg.(sectionrecord.LineSeg)
 		next, _ := segments[(i+1)%len(segments)].(sectionrecord.LineSeg)
-		p, q := lineEnds(line)
+		p, q := slantend.LineEnds(line)
 		if p[0] == nil || p[1] == nil || q[0] == nil || q[1] == nil {
 			return Plane{}, false
 		}
@@ -283,24 +279,16 @@ func Read(ctx context.Context, target *topo.Body, p Plane, outside bool) (Readin
 	if !ok {
 		return Reading{}, false, nil
 	}
-	l, err := massmoment.PrismRotation(pp.Frame, pp.Xform)
+	m, err := slantend.MapOf(pp.Frame, pp.Xform)
 	if err != nil {
 		return Reading{}, false, nil //nolint:nilerr // the ordinary route reports it
-	}
-	charge, err := massmoment.MapChargeOf(l)
-	if err != nil {
-		return Reading{}, false, nil //nolint:nilerr // the ordinary route reports it
-	}
-	origin, ok := originOf(pp)
-	if !ok {
-		return Reading{}, false, nil
 	}
 	// The kept points x have side·(Normal·x - Offset) >= 0. Read in the section's coordinates that is linear.
 	var c [3]*big.Rat
 	for k := range c {
-		c[k] = dot(p.Normal, ratVec{l[0][k], l[1][k], l[2][k]})
+		c[k] = dot(p.Normal, ratVec{m.L[0][k], m.L[1][k], m.L[2][k]})
 	}
-	c0 := new(big.Rat).Sub(dot(p.Normal, origin), p.Offset)
+	c0 := new(big.Rat).Sub(dot(p.Normal, m.O), p.Offset)
 	if !outside {
 		c0.Neg(c0)
 		for k := range c {
@@ -319,17 +307,16 @@ func Read(ctx context.Context, target *topo.Body, p Plane, outside bool) (Readin
 	}
 	c0.Add(c0, new(big.Rat).Mul(c[2], base))
 	fall := new(big.Rat).Abs(c[2])
-	h := Height{A: new(big.Rat).Quo(c[0], fall), B: new(big.Rat).Quo(c[1], fall), C: new(big.Rat).Quo(c0, fall)}
+	h := slantend.End{A: new(big.Rat).Quo(c[0], fall), B: new(big.Rat).Quo(c[1], fall), C: new(big.Rat).Quo(c0, fall)}
 	piece, ok, err := Measure(ctx, pp.Profile, h, new(big.Rat).Sub(z1, z0))
 	if err != nil || !ok {
 		return Reading{}, false, err
 	}
-	det := massmoment.Determinant(l)
 	var out Reading
-	if out.Volume, ok = measured(proofbound.IntervalScale(piece.Volume, det.Abs(det)), units.CubicMillimeters); !ok {
+	if out.Volume, ok = m.Volume(piece.Volume); !ok {
 		return Reading{}, false, nil
 	}
-	if out.Area, ok = measured(charge.AreaInterval(piece.Area), units.SquareMillimeters); !ok {
+	if out.Area, ok = m.Area(piece.Area); !ok {
 		return Reading{}, false, nil
 	}
 	var local [3]proofbound.RatInterval
@@ -339,57 +326,6 @@ func Read(ctx context.Context, target *topo.Body, p Plane, outside bool) (Readin
 		}
 	}
 	local[2] = proofbound.IntervalAdd(proofbound.PointInterval(base), proofbound.IntervalScale(local[2], along))
-	var at [3]float64
-	worst := 0.0
-	for i := range at {
-		sum := proofbound.PointInterval(origin[i])
-		for k := range local {
-			sum = proofbound.IntervalAdd(sum, proofbound.IntervalScale(local[k], l[i][k]))
-		}
-		m, ok := measured(sum, units.Millimeters)
-		if !ok {
-			return Reading{}, false, nil
-		}
-		at[i], worst = m.Value.Base(), max(worst, m.Bound.Base())
-	}
-	bound := proofbound.Radius3D(worst)
-	out.Centroid = measurement.VecMeasurement{Value: r3.NewVec(at[0], at[1], at[2]), Exactness: measurement.ExactnessOf(bound),
-		Bound: units.Millimeters(bound)}
-	return out, true, nil
-}
-
-// originOf is the exact world point of pp's section origin.
-func originOf(pp prismrecord.Payload) (ratVec, bool) {
-	basis, err := massmoment.PlacementRotation(pp.Xform)
-	if err != nil {
-		return ratVec{}, false
-	}
-	o, ok := rat(pp.Frame.Origin())
-	if !ok {
-		return ratVec{}, false
-	}
-	shift, ok := rat(pp.Xform.Translation())
-	if !ok {
-		return ratVec{}, false
-	}
-	for i := range shift {
-		shift[i].Add(shift[i], dot(basis[i], o))
-	}
-	return shift, true
-}
-
-// measured is a float in the middle of iv with a bound that covers iv.
-func measured(iv proofbound.RatInterval, unit func(float64) units.Value) (measurement.Measurement, bool) {
-	mid := new(big.Rat).Add(iv.Lo, iv.Hi)
-	v, _ := mid.Mul(mid, big.NewRat(1, 2)).Float64()
-	at := proofarith.FloatRat(v)
-	if at == nil {
-		return measurement.Measurement{}, false
-	}
-	off := new(big.Rat).Sub(iv.Hi, at)
-	if d := new(big.Rat).Sub(at, iv.Lo); d.Cmp(off) > 0 {
-		off = d
-	}
-	bound := proofbound.RatFloatUp(off)
-	return measurement.Measurement{Value: unit(v), Exactness: measurement.ExactnessOf(bound), Bound: unit(bound)}, !proofbound.IsNonFinite(bound)
+	out.Centroid, ok = m.Centroid(local)
+	return out, ok, nil
 }

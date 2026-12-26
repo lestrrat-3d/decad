@@ -19,6 +19,8 @@ import (
 // (agent-docs/sweep-design.md §19), whose end discs support it as a prism's
 // caps do.
 type SpanPart struct {
+	// Slack is how far the built span may lie from the span its record denotes. It is zero for an exact path.
+	Slack    float64
 	Body     *topo.Body
 	StartCap *topo.Face
 	EndCap   *topo.Face
