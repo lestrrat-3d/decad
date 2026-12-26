@@ -305,6 +305,11 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 		// without a section displacement: each point carries its own gap,
 		// sectionDelta included, so the exact model's coverage decides nothing.
 		return handledGate(keptDiameter(budget, body, revolvePoints(budget, payload)))
+	case revolveinset.Payload:
+		if payload.Host != nil {
+			// The holes stay clear of the host's farthest points, and a boss only adds to the body.
+			return handledGate(keptDiameter(budget, body, revolvePoints(budget, payload.Host.Turned)))
+		}
 	case revolveinset.Bored:
 		// The holes stay inside the turned part's wall, so the body has that part's diameter.
 		return handledGate(keptDiameter(budget, body, revolvePoints(budget, payload.Turned)))

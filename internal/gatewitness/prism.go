@@ -93,7 +93,7 @@ func Prism(payload topo.Payload) (prismrecord.Payload, float64, bool) {
 	case revolveinset.Payload:
 		// The holes stay strictly inside the prism's section, so without a boss the body has the prism's diameter. A boss
 		// only adds to the body, so the prism's diameter stays a lower bound (agent-docs/coplanar-contact-design.md §29.6).
-		return pl.Prism, proofbound.AbsSumUpper(pl.Prism.SectionDelta, pl.Prism.AxialDelta()), pl.Prism.SectionDelta == 0
+		return pl.Prism, proofbound.AbsSumUpper(pl.Prism.SectionDelta, pl.Prism.AxialDelta()), pl.Prism.SectionDelta == 0 && pl.Host == nil
 	default:
 		return prismrecord.Payload{}, 0, false
 	}

@@ -742,3 +742,4 @@
 14	2.00	TestLocatePointInPartialRevolve
 6	0.50	TestLocatePointNeedsTheRecordedPath
 13	2.50	TestLocatePointInCoil
+5	0.20	TestCountersunkFlangeKeepsTheBooleanUnbuilt

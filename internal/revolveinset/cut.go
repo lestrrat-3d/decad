@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -20,11 +21,11 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
-// Cut removes tool from target, a straight prism or a prism with turned holes. The tool is a full Revolve along the sweep,
+// Cut removes tool from target, a straight prism, a turned body or one of the two with turned holes. The tool is a full Revolve along the sweep,
 // which becomes one more hole, or, where target has holes already, a straight prism that cuts the section. ok is false
 // where the result is not proven to be such a record; another route must then answer.
 func Cut(ctx context.Context, env topo.Env, target, tool *topo.Body) (*topo.Body, bool, error) {
-	p, ok := recordOf(target)
+	p, ok := recordOf(target, tool)
 	if !ok {
 		return nil, false, nil
 	}
@@ -45,7 +46,7 @@ func Cut(ctx context.Context, env topo.Env, target, tool *topo.Body) (*topo.Body
 // one of its caps. The answers are Cut's.
 func Union(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
 	for _, pair := range [2][2]*topo.Body{{a, b}, {b, a}} {
-		p, ok := recordOf(pair[0])
+		p, ok := recordOf(pair[0], pair[1])
 		if _, turned := pair[1].Payload.(revolveplan.Payload); !ok || !turned {
 			continue
 		}
@@ -56,22 +57,38 @@ func Union(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool
 	return nil, false, nil
 }
 
-// recordOf reads a straight prism, or a prism with turned parts, as the record.
-func recordOf(target *topo.Body) (Payload, bool) {
+// recordOf reads a straight prism, a turned body that tool stands in, or either with turned parts, as the record.
+func recordOf(target, tool *topo.Body) (Payload, bool) {
+	p := Payload{Names: make(map[string]Names)}
 	switch t := target.Payload.(type) {
 	case Payload:
 		return t, true
 	case prismrecord.Payload:
-		p := Payload{Prism: named(t), Names: make(map[string]Names)}
-		for role, face := range topobuild.FacesByRole(target) {
-			p.Names[role] = namesOf(face)
+		p.Prism = named(t)
+	case revolveplan.Payload:
+		k, ok := tool.Payload.(revolveplan.Payload)
+		if !ok || !target.Solid || target.Kind != topo.BodySolid {
+			return Payload{}, false
 		}
-		return p, true
+		if p.Inset, ok = revolveseat.OnRing(t, k); !ok {
+			return Payload{}, false
+		}
+	default:
+		return Payload{}, false
 	}
-	return Payload{}, false
+	for role, face := range topobuild.FacesByRole(target) {
+		p.Names[role] = namesOf(face)
+	}
+	return p, true
 }
 
-func (p Payload) origins(role string) []provenance.Ref { return p.Names[role].Origins }
+// origins names the face that the prism's face of the given role lies in.
+func (p Payload) origins(role string) []provenance.Ref {
+	if c := slices.Index(caps[:], role); c >= 0 {
+		role = p.capRoles()[c]
+	}
+	return p.Names[role].Origins
+}
 
 // built is the body of p where admitted says that p was proven.
 func (p Payload) built(ctx context.Context, env topo.Env, admitted bool, err error) (*topo.Body, bool, error) {
@@ -89,7 +106,7 @@ func (p Payload) built(ctx context.Context, env topo.Env, admitted bool, err err
 // the new section again holds each of them strictly inside. The tool is first restated in the prism's own frame, exactly,
 // because the section cut takes no pair whose normals oppose, such as a plate drawn on its top and a hole from above.
 func (p Payload) cutStraight(ctx context.Context, tool *topo.Body, k prismrecord.Payload) (Payload, bool, error) {
-	if len(k.Profile.Holes) != 0 || !revolveseat.ExactPrism(k) || !classbgeom.NaturalRecord(loopsOf(k.Profile)) {
+	if p.Host != nil || len(k.Profile.Holes) != 0 || !revolveseat.ExactPrism(k) || !classbgeom.NaturalRecord(loopsOf(k.Profile)) {
 		return Payload{}, false, nil
 	}
 	plate, by := p.Prism.PlacementOperand(), k.PlacementOperand()
