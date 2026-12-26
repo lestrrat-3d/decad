@@ -320,12 +320,12 @@ func (s *thinSearch) crossed(c DiskCand) (bool, error) {
 	return proofbound.AdmitBelow(proofbound.BoundedSub(d, k.ClearRadius(c)), 0) == proofbound.SurvAdmit, nil
 }
 
-// distance is how far the point lies from the item.
+// distance is how far the point lies from the item, as Validate reads it.
 func (s *thinSearch) distance(i int, x, y float64) float64 {
 	if ne := len(s.k.Elems); i >= ne {
 		v := s.k.Verts[i-ne]
 		return math.Hypot(x-v[0], y-v[1])
 	}
-	d, _, _ := s.k.Elems[i].Nearest(x, y, 0)
+	d, _, _ := s.k.Elems[i].Nearest(x, y, SurvTiny*s.k.Scale)
 	return d
 }

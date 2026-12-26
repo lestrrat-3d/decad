@@ -40,12 +40,22 @@ func (s *thinSearch) triples(eqs []CircEq) error {
 		b := s.boxes[i]
 		box = [4]float64{min(box[0], b[0]), min(box[1], b[1]), max(box[2], b[2]), max(box[3], b[3])}
 	}
+	// Edges that only bound the material can lie farther out, and disks with them.
+	for _, e := range s.k.ContainOnly {
+		lo, hi := [2]float64{min(e.Ax, e.Bx), min(e.Ay, e.By)}, [2]float64{max(e.Ax, e.Bx), max(e.Ay, e.By)}
+		if e.Kind == SurveyArc {
+			r := e.Rr + e.RrBound
+			lo, hi = [2]float64{e.Qx - r, e.Qy - r}, [2]float64{e.Qx + r, e.Qy + r}
+		}
+		box = [4]float64{min(box[0], lo[0]), min(box[1], lo[1]), max(box[2], hi[0]), max(box[3], hi[1])}
+	}
 	all := make([]int, len(eqs))
 	for i := range all {
 		all[i] = i
 	}
 	// The root is wider than the box and off its middle, so that the middle of a
-	// regular section does not fall on the corner of four cells.
+	// regular section does not fall on the corner of four cells. It still reaches 1 %
+	// of its size past the box on every side.
 	size := max(box[2]-box[0], box[3]-box[1])
 	root := cell{x: (box[0]+box[2])/2 + 0.0371*size, y: (box[1]+box[3])/2 + 0.0229*size, half: 0.55 * size, items: all}
 	if err := c.visit(root); err != nil {
