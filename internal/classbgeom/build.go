@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -69,28 +70,33 @@ func buildClassB(ctx context.Context, op meshbool.OperationKind, cp Pair, reach 
 		return nil, false, fmt.Errorf(`%w: class B builds a tool bridging the gap between two faces by Union alone, not %s`, decaderr.ErrUnsupported, op)
 	}
 	// The interval of [a, b] inside X, each end with its displacement.
-	type end struct{ level, delta float64 }
-	a, b := end{cp.y.Z0, cp.y.Z0Delta}, end{cp.y.Z1, cp.y.Z1Delta}
+	type end struct {
+		level, delta float64
+		denoted      prismplacement.LevelDenotation
+	}
+	a, b := end{cp.y.Z0, cp.y.Z0Delta, cp.y.Z0Denoted}, end{cp.y.Z1, cp.y.Z1Delta, cp.y.Z1Denoted}
+	at := func(s SlabFace) end { return end{s.Level, s.LevelDelta, s.Denoted} }
 	var inside [2]end
 	var outside [][2]end
 	switch {
 	case bridge:
 		// The tool's caps lie in the two faces: the whole tool is outside X.
-		outside = [][2]end{{{slabs[0].Level, slabs[0].LevelDelta}, {slabs[1].Level, slabs[1].LevelDelta}}}
+		outside = [][2]end{{at(slabs[0]), at(slabs[1])}}
 	case len(slabs) == 2:
-		inside = [2]end{{slabs[0].Level, slabs[0].LevelDelta}, {slabs[1].Level, slabs[1].LevelDelta}}
+		inside = [2]end{at(slabs[0]), at(slabs[1])}
 		outside = [][2]end{{a, inside[0]}, {inside[1], b}}
 	case slabs[0].Outward:
 		// Outward +N: the material lies below the face.
-		inside = [2]end{a, {slabs[0].Level, slabs[0].LevelDelta}}
+		inside = [2]end{a, at(slabs[0])}
 		outside = [][2]end{{inside[1], b}}
 	default:
-		inside = [2]end{{slabs[0].Level, slabs[0].LevelDelta}, b}
+		inside = [2]end{at(slabs[0]), b}
 		outside = [][2]end{{a, inside[0]}}
 	}
 	if op == meshbool.OpIntersect {
 		return prismrecord.Payload{Profile: cp.y.Profile, Frame: cp.g, Xform: cp.x.Xform,
-			Z0: inside[0].level, Z1: inside[1].level, Z0Delta: inside[0].delta, Z1Delta: inside[1].delta}, true, nil
+			Z0: inside[0].level, Z1: inside[1].level, Z0Delta: inside[0].delta, Z1Delta: inside[1].delta,
+			Z0Denoted: inside[0].denoted, Z1Denoted: inside[1].denoted}, true, nil
 	}
 	// Point of no return (prism-boolean §3.4).
 	out := breprecord.Payload{Xform: cp.x.Xform, LoopBands: cp.x.LoopBands}
@@ -108,7 +114,7 @@ func buildClassB(ctx context.Context, op meshbool.OperationKind, cp Pair, reach 
 	addCap := func(at end, outward bool) {
 		region := section
 		out.Faces = append(out.Faces, breprecord.Face{Frame: cp.g, Region: &region, Outward: outward,
-			Z0: at.level, Z1: at.level, Z0Delta: at.delta, Z1Delta: at.delta})
+			Z0: at.level, Z1: at.level, Z0Delta: at.delta, Z1Delta: at.delta, Denoted: at.denoted})
 	}
 	switch op {
 	case meshbool.OpCut:

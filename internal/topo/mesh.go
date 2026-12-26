@@ -89,6 +89,9 @@ type Mesh struct {
 	FaceBound map[*Face]float64
 	// ReplayFaceBounds stores bounded private face bounds without a runtime map.
 	ReplayFaceBounds *FaceBoundTable
+	// Kept is what the mesh of the same record under another placement can take from this one, or nil. The mesher that made
+	// it alone reads it. It holds no face and no body.
+	Kept any
 	// Owner is the root Mesh handle that holds this node by value. Root sets
 	// it when the handle is born and maps a node back to its handle through
 	// it; nothing else writes it.

@@ -91,9 +91,12 @@ func (pp Payload) Z1Scalar() proofbound.BoundedScalar {
 
 // Point lifts a plane-local (u, v) at height z into placed world space.
 func (pp Payload) Point(u, v, z float64) r3.Vec {
-	local := pp.Frame.ToWorldUV(u, v)
-	n := pp.Frame.N()
-	return pp.Xform.Apply(local.Add(n.Scale(z)))
+	return pp.Xform.Apply(pp.Unplaced(u, v, z))
+}
+
+// Unplaced is Point before the placement.
+func (pp Payload) Unplaced(u, v, z float64) r3.Vec {
+	return pp.Frame.ToWorldUV(u, v).Add(pp.Frame.N().Scale(z))
 }
 
 // PointBound carries plane-local coordinate error through the

@@ -18,6 +18,25 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
+// SplitFlat returns fp, a scale source held at the mesh of an exact body, with the facets split away that the rounding of
+// that mesh flattened or turned over (meshbool.RebuildRounded). A cap's triangulation may join three corners of one line,
+// and far from the origin their rounding then folds the facet. No corner moves, and each split is charged to the vertex
+// bounds, the area and the volume. A mesh without such a facet comes back as it is.
+func SplitFlat(ctx context.Context, budget *proofbound.WorkBudget, fp Payload) (Payload, error) {
+	m, changed, err := meshbool.RebuildRoundedWithin(ctx, budget, meshbool.RoundedMesh{
+		Verts: fp.Verts, Tris: fp.Tris, Src: fp.Src, VertexBound: fp.VertexBound,
+		Moved: make([]bool, len(fp.Verts)), Drawn: true,
+	})
+	if err != nil || !changed {
+		return fp, err
+	}
+	fp.Verts, fp.Tris, fp.Src, fp.VertexBound = m.Verts, m.Tris, m.Src, m.VertexBound
+	fp.MeshBound = max(fp.MeshBound, slices.Max(m.VertexBound))
+	fp.AreaSlack = proofbound.AbsSumUpper(fp.AreaSlack, m.SplitArea)
+	fp.VolSymDiff = proofbound.AbsSumUpper(fp.VolSymDiff, m.SplitVolume)
+	return fp, nil
+}
+
 // ScaleImage returns the payload of body's positive uniform image about
 // anchor by factor s, from the certified similarity source fp. A source is an
 // authenticated point-loft Split slab, a marked similarity source, a marked

@@ -11,6 +11,7 @@ import (
 
 	"github.com/lestrrat-3d/units"
 
+	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/axialsection"
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/booloperand"
@@ -104,6 +105,7 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	if _, mesh := ctx.Value(meshOnlyKey{}).(struct{}); mesh {
 		return nil, false, nil
 	}
+	left, right := a, b
 	body, ok, err := analyticRoutes(ctx, op, env, a, b, hooks)
 	if err == nil && !ok && hooks.Inset && op == meshbool.OpUnion {
 		body, ok, err = revolveinset.Union(ctx, env, a, b) // agent-docs/coplanar-contact-design.md §29.6
@@ -114,6 +116,10 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		}
 		ok = err == nil && body != nil
 	}
+	if err == nil && !ok {
+		a, b = left, right
+		body, ok, err = rebuildWide(ctx, op, env, a, b, hooks)
+	}
 	if err != nil || !ok || body == nil {
 		return body, ok, err
 	}
@@ -122,6 +128,34 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	}
 	if err := prismboolean.RememberSources(ctx, op, body, []*topo.Body{a, b}); err != nil {
 		return nil, false, err
+	}
+	return body, true, nil
+}
+
+// rebuildWide builds a joined body again from the prisms it came from where they stand on different planes, have holes or
+// are displaced (agent-docs/prism-boolean-design.md Part G §3 "A1 from remembered sources"). It is the last exact route, so
+// every pair another one takes keeps its result. That holds for A9 too, which BodyScaled tries after Analytic: a Cut that
+// A9 builds gets A9's record here. The mesh that Ordinary gives stays beside the record for the operations that refuse it,
+// so a result sets Partial.
+func rebuildWide(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || needsInsetMesh(a, b) {
+		return nil, false, nil
+	}
+	body, ok, err := prismboolean.RebuildWide(ctx, op, env, a, b)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	if op == meshbool.OpCut {
+		notched, ok, err := sideNotchBody(ctx, env, a, b)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, false, ctxErr
+		}
+		if err == nil && ok {
+			body = notched
+		}
+	}
+	if hooks.Partial != nil {
+		*hooks.Partial = true
 	}
 	return body, true, nil
 }
@@ -673,6 +707,14 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 			return n, nil
 		}
 	}
+	// agent-docs/prism-boolean-design.md Part L: a join of solids that are apart keeps both records.
+	if hooks.Inset && op == meshbool.OpUnion {
+		if n, ok, err := apartrecord.Union(ctx, env, a, b); err != nil {
+			return nil, hooks.AsBooleanError(op, err)
+		} else if ok {
+			return n, nil
+		}
+	}
 	// agent-docs/prism-boolean-design.md Part G §3 A9: a notch whose outline is tangent to the target's at a recorded
 	// vertex of both has an exact build, which the mesh path can only chord.
 	if op == meshbool.OpCut && prismboolean.TangentNotch(a.Payload, b.Payload) {
@@ -758,6 +800,18 @@ func needsInsetMesh(a, b *topo.Body) bool {
 // sideNotch builds general-boolean §3 A9's BRep for a Cut, with the planar
 // faces' operand roles Analytic attaches to every analytic hit.
 func sideNotch(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+	body, ok, err := sideNotchBody(ctx, env, a, b)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	if err := boolupstream.Attach(ctx, meshbool.OpCut, body, a, b); err != nil {
+		return nil, false, err
+	}
+	return body, true, nil
+}
+
+// sideNotchBody is sideNotch without the operand roles.
+func sideNotchBody(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
 	if needsInsetMesh(a, b) {
 		return nil, false, ctx.Err()
 	}
@@ -765,14 +819,7 @@ func sideNotch(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, 
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	body, err := prismboolean.AnalyticBody(ctx, env, bp)
-	if err != nil {
-		return nil, false, err
-	}
-	if err := boolupstream.Attach(ctx, meshbool.OpCut, body, a, b); err != nil {
-		return nil, false, err
-	}
-	return body, true, nil
+	return found(prismboolean.AnalyticBody(ctx, env, bp))
 }
 
 // retryTargetChord retries a geometric refusal at the original pair chord.
@@ -952,7 +999,12 @@ func classB(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload, h
 		p, ok, err = classbgeom.CutSteppedView(ctx, steps, b)
 		return p, false, ok, err
 	}
-	return classbgeom.OfPayloadsOrMesh(ctx, op, a, b, a.Transform(), hooks.Ordinary)
+	p, orMesh, ok, err = classbgeom.OfPayloadsOrMesh(ctx, op, a, b, a.Transform(), hooks.Ordinary)
+	if err != nil || !ok || op != meshbool.OpUnion {
+		return p, orMesh, ok, err
+	}
+	p, err = prismboolean.KeepStack(ctx, p, a, b)
+	return p, orMesh, err == nil, err
 }
 
 // commonAxisRevolve keeps the typed error boundary after the recorded meridians

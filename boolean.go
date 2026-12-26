@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
@@ -743,16 +744,51 @@ func (b *Body) joinedPipe() bool {
 
 // sewnRecord reports that b's own shape is one of the records of parts sewn together at their flat faces: a prism or
 // a turned body with turned holes, a prism with a joined pipe, or a turned part with straight holes (agent-docs/coplanar-contact-design.md §29.8). The
-// ordinary Boolean is then its second shape.
+// ordinary Boolean is then its second shape. So it is for the record of solids that are apart.
 func (b *Body) sewnRecord() bool {
 	_, ok := ownNode(b).ReadPayload().(revolveinset.Bored)
-	return ok || b.turnedHoles() || b.joinedPipe()
+	return ok || b.turnedHoles() || b.joinedPipe() || b.apartSolids()
+}
+
+// apartSolids reports that b's own shape is the record of solids that are apart (agent-docs/prism-boolean-design.md Part L).
+func (b *Body) apartSolids() bool {
+	_, ok := ownNode(b).ReadPayload().(apartrecord.Payload)
+	return ok
+}
+
+// booleanApart does op on x and y one solid at a time where one of them is a record of solids that are apart, and keeps the
+// result in such a record. It returns no body where the result is none.
+func booleanApart(ctx context.Context, op meshbool.OperationKind, x, y *Body, ref producerID, cfg booleanConfig) (*Body, error) {
+	d := documentHandle(x.n.Doc)
+	if cfg != (booleanConfig{}) || !x.apartSolids() && !y.apartSolids() || !d.n.DefersBuild(ctx) {
+		return nil, nil //nolint:nilnil // the caller takes the ordinary route
+	}
+	if x.cut != nil && x.cut.exact || y.cut != nil && y.cut.exact { // no reader of a record knows their exact faces
+		return nil, nil //nolint:nilnil // as above
+	}
+	evalCtx, err := d.evalContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	hooks := booleanHooks(cfg)
+	hooks.Inset = true
+	n, ok, err := booleandispatch.Apart(evalCtx, op, envOf(documentNode(d), ref), ownNode(x), ownNode(y), hooks)
+	if err != nil || !ok {
+		return nil, err
+	}
+	out := bodyHandle(n)
+	out.keepBoolean(evalCtx, op, x, y, ref, cfg)
+	return out, nil
 }
 
 // cutTurned cuts tool from target in the record that target's own shape is, or joins the two where either one's own shape
-// is that record. It returns no body where there is no such record or the result is none, and the caller then reads the
-// ordinary shapes. It must run before readOperands builds the record's. It is in root to read the private cut of both.
+// is that record. It hands a record of solids that are apart to booleanApart. It returns no body where there is no such
+// record or the result is none, and the caller then reads the ordinary shapes. It must run before readOperands builds the
+// record's. It is in root to read the private cut of both.
 func cutTurned(ctx context.Context, op meshbool.OperationKind, target, tool *Body, ref producerID, cfg booleanConfig) (*Body, error) {
+	if out, err := booleanApart(ctx, op, target, tool, ref, cfg); out != nil || err != nil {
+		return out, err
+	}
 	d := documentHandle(target.n.Doc)
 	combine, first, second := revolveinset.Cut, target, tool
 	if op == meshbool.OpUnion {
@@ -876,6 +912,15 @@ func (b *Body) keepBoolean(ctx context.Context, op meshbool.OperationKind, x, y 
 			return out, err
 		},
 		floor: func(context.Context) (float64, error) { return 0, nil }}
+	b.strictCut(ctx)
+}
+
+// strictCut makes the second shape of b strict where b is a record of solids that are apart.
+func (b *Body) strictCut(ctx context.Context) {
+	if b.apartSolids() {
+		b.cut.strict = true
+		b.cut.ready = func() (*Body, error) { return b.operandIn(context.WithoutCancel(ctx)) }
+	}
 }
 
 // asBooleanError maps an evaluateBoolean or facetedrecord.BuildWithProof error to the

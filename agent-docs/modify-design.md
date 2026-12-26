@@ -4240,10 +4240,10 @@ identifies and admits no geometry.
 | LB | Condition | Refusal |
 |---|---|---|
 | **LB1** | The selected edges are exactly the segments of one or more whole loops of planar faces: every segment of each touched loop is selected and no selected edge lies outside a touched loop. | SL1 |
-| **LB2** | No two touched loops share an edge, except for a symmetric `Fillet` whose shared edges pass LB7 (Part V §6), and no touched loop lies on a face with `delta ≠ 0`. The brep face view of a displaced prism with a carrier record is held to Part L §5.11 instead (SL7). | SL1 / SB1 |
-| **LB3** | Each segment of a touched loop on face `F` (normal axis `n`) pairs in `brepTopology` with a face that is **(sw)** a swept face along `n` whose rim is the segment, natural range, empty `side0`/`side1`; **(pl)** a planar face across an axis `≠ n` holding the segment as a loop segment whose two neighbours are `LineSeg`s along `n` over their natural range; or **(bt)** for a `Fillet`, the open terminal arc of an earlier partial fillet band (Part V §7, SL6). | SL2 |
+| **LB2** | No two touched loops share an edge, except for a symmetric `Fillet` whose shared edges pass LB7 (Part V §6), and no touched loop lies on a face with `delta ≠ 0`. The brep face view of a displaced prism with a carrier record, and a brep or stacked record, are held to Part L §5.11 instead (SL7). | SL1 / SB1 |
+| **LB3** | Each segment of a touched loop on face `F` (normal axis `n`) pairs in `brepTopology` with a face that is **(sw)** a swept face along `n` whose rim is the segment, natural range, with empty `side0`/`side1` for a partial fillet or chamfer; **(pl)** a planar face across an axis `≠ n` holding the segment as a loop segment whose two neighbours are `LineSeg`s along `n` over their natural range; or **(bt)** for a `Fillet`, the open terminal arc of an earlier partial fillet band (Part V §7, SL6). | SL2 |
 | **LB4** | Every segment of the loop and of the adjacent faces' loops runs over its natural range, and no loop holds two consecutive segments on one carrier (route E's EB5). | SL2 |
-| **LB5** | The side level `L_F ∓ d` lies strictly inside every (sw) face's interval and strictly short of every (pl) neighbour line's far end: the band reaches `d` along the wall and must not reach another vertex (reach SX7's `reach ≥ height`, read per adjacent face). | SX7 |
+| **LB5** | The side level `L_F ∓ d` lies strictly inside every (sw) face's interval, short of its first side line split, and strictly short of every (pl) neighbour line's far end: the band reaches `d` along the wall and must not reach another vertex (reach SX7's `reach ≥ height`, read per adjacent face). The reach is summed upward from the setback's upper bound and takes in the bound of `L_F` and of the far level: a split's `ZDelta`, an end's level bound or a (pl) face's `delta`. | SX7 |
 | **LB6** | The adjacent faces all leave `F` on one side: every (sw) face's interval and every (pl) neighbour line lie on `F`'s inner side (against `F`'s outward normal), or all on its outer side. | SL2 |
 | **LB7** | Touched loops that share edges form a loop network (Part V §6): every network band descends (`σ = −1`); every shared edge is a straight line along one reference axis on two planar touched faces normal to the two other axes, and no face pair shares two edges; every sphere vertex meets exactly three straight record edges along three distinct axes and three planar faces in one convex octant, where the touched loop's corner and both its neighbouring corners are uncharged and the corner is an LF4 miter. | SL5 |
 
@@ -4538,7 +4538,7 @@ tessellates at 0.1 mm with `VerifyAll` and reports Sound under default
 | SL | Call | Exists? | Sentinel |
 |---|---|---|---|
 | **SL1** | a partial loop outside the admissible fillet chains of Part V §2, one per planar loop, §4.3a's one or two inner-root or two outer-edge chamfer or smooth chain along arcs, or §4.3b's box all-edge chamfer; two loops sharing an edge for a `Chamfer`, or mixed with single edges or a partial chain; loops whose walls do not restate (Part V §6); or, for a `Chamfer`, any loops mixed with single edges | yes | `ErrUnsupported` |
-| **SL2** | an adjacent face outside LB3/LB4/LB6: a curved or oblique neighbour, a split side line, a neighbour whose own loop continues past the vertex on a curve, walls on both sides of `F`; a selected circular walk of a partial fillet chain outside LF2, or an earlier band's terminal the end-face rewrite moves (Part V §2) | yes | `ErrUnsupported` |
+| **SL2** | an adjacent face outside LB3/LB4/LB6: a curved or oblique neighbour, a split side line beside a partial selection, a neighbour whose own loop continues past the vertex on a curve, walls on both sides of `F`; a selected circular walk of a partial fillet chain outside LF2, or an earlier band's terminal the end-face rewrite moves (Part V §2) | yes | `ErrUnsupported` |
 | **SL3** | retired: a `Fillet` of complete loops builds through Part L's fillet arm or refuses with that document's Table SF | — | — |
 | **SL4** | an asymmetric route L reference with no unambiguous record-face identity | yes | reach SX16 |
 | **SL5** | a loop network outside LB7: a band that fills, a curved or blended shared edge, two shared edges between one face pair, a sphere vertex of valence other than three, non-orthogonal, non-convex, or with a charged or non-miter corner, a loop that coalesces two recorded walks, or a role assignment that does not close (Part V §6) | yes | `ErrUnsupported` |
@@ -5143,7 +5143,7 @@ charged holed union.
 |---|---|---|---|
 | **RB1** | `brepPayload`, `sectionDelta() == 0` | route P, else route E (Table EB) or route L (modify-general §4); an asymmetric chamfer skips P | route P, else route S (modify-general §3) |
 | **RB2** | `stackedPrismPayload` whose `breprecord.OfStacked` succeeds (one region per slab, not a group) | as RB1 over the face view; asymmetric references use the source-face role at each record index | as RB1 |
-| **RB3** | `brepPayload` or stacked receiver with a section displacement | route P's displaced reading (§4.4) for a lateral Fillet or symmetric Chamfer that passes Table PD; otherwise SB1 | SB1 |
+| **RB3** | `brepPayload` or stacked receiver with a section displacement | route P's displaced reading (§4.4) for a lateral Fillet or symmetric Chamfer that passes Table PD, or route L for complete planar loops (Part L §5.11); otherwise SB1 | SB1 |
 | **RB4** | `facetedPayload` | reach SX9 (permanent) | reach SX9 |
 | **RB5** | `brepPayload` carrying a boss or pocket shell band | the faceted view's retained edge blend (§2.1), else SB11 | SB11; a closed shell is modify-general SG2 |
 | **RB6** | `prismPayload` with a section displacement | With a valid `CarrierRecord` of the receiver body (`prismrecord.CarrierRecordOf`) and a lateral selection (carrier-record-design §7): the carrier route; a Table CB refusal is `Fillet`'s `ErrUnsupported`, and `Chamfer` falls through. Complete cap loops then take Part L §5.11; a `Chamfer` it refuses falls through. Otherwise `Chamfer`: the faceted view's retained edge blend over loops with exact carriers (§2.2; a loop is exact when `ExactCarriers` lists it or the body's own record holds every entry of it at zero), else `RequireExactSection`'s refusal; `Fillet`: that refusal. A `Chamfer` that selects every edge of complete cap loops, each exact in that record, builds a `capblend.DisplacedPayload` (carrier-record-design §8.1); every refusal of that route but cancellation falls through to the rows above | that refusal |
@@ -5323,7 +5323,7 @@ and PD7 is a charge:
 
 | PD | Condition (exact comparisons of recorded data unless stated) |
 |---|---|
-| **PD1** | Every selected edge is a lateral edge of the reading. A selection the op's classification refuses, a cap edge or a complete cap loop refuses with this row. (A Shell, an asymmetric chamfer or a record with loop bands never reaches the reading: SB1 alone.) |
+| **PD1** | Every selected edge is a lateral edge of the reading. A selection the op's classification refuses, a cap edge or a complete cap loop refuses with this row; complete planar loops that Part L §5.11 admits are built before this gate. (A Shell, an asymmetric chamfer or a record with loop bands never reaches the reading: SB1 alone.) |
 | **PD2** | Every circular segment of `S` is claimed by a P2(a) wall whose `WallCarrier.Radius > 0`, and every line by a P2(b) planar rectangle, never a P2(c) restated wall; a circular walk covers one segment. |
 | **PD3** | Each such segment's centre equals its carrier's bit for bit, `2δ < R`, and each recorded endpoint `P` satisfies `(R − δ)² ≤ |P − C|² ≤ (R + δ)²` over `big.Rat` (P5 makes the wall's endpoints the same points). A whole circle's radius equals the carrier's bit for bit. |
 | **PD4** | Every corner at which a circular walk meets another walk is selected; the refusal names the corner's section point. |
@@ -5746,8 +5746,10 @@ Displaced reading (§4.4; `apitest/revolve_shaft_class_b_blend_test.go`,
   perimeter; the keyway's two top edges, and all four lateral edges, fillet at
   r = 0.5 to their closed forms; a translated D-flat fillets to the same
   volume.
-- Refusals: one flat edge, and the keyway's floor edges alone (PD4); the
-  `x = 40` cap loop's chamfer (PD1); an asymmetric chamfer and a Shell (SB1);
+- The `x = 40` cap loop's d = 0.5 chamfer (Part L §5.11): within its bound of
+  the closed form.
+- Refusals: one flat edge, and the keyway's floor edges alone (PD4); an
+  asymmetric chamfer and a Shell (SB1);
   `Fillet` r = 10 (S5).
 - A record whose crossings sit 1e-4 off (displacement 2e-4) fillets to the
   real record's volume within both bounds with `SectionDelta` 0, and chamfers
@@ -7177,7 +7179,26 @@ A `prismPayload` with a section displacement and a valid carrier record
 the selection is complete cap loops of a `Fillet` or a `Chamfer`.
 Every other selection keeps its own route or refusal. `loopmotion.Prove` admits
 the blend, and its `Motion` is charged into every reading. It runs only on such
-a receiver.
+a receiver and on the one below.
+
+**Brep and stacked receivers.** A brep or stacked record whose faces state a
+section displacement takes route L the same way for a symmetric blend of complete
+planar loops (`brepmodify.displacedLoops`). There is no carrier record: `h` is the
+largest `delta` of the touched face and of the walls beside the loop, since a
+face's `delta` bounds how far each point of its loops lies from the one it denotes.
+A junction is tangent in `S*` where both its walls state no displacement and
+`capband.JoinIsG1` holds. Condition 2 reads the loops of the touched face alone, so
+a planar face beside the loop has a test of its own (`breploop.State.stripClear`):
+the strip the band takes off it, a box grown by the margin
+`m = 4·(max delta + max level delta)`, the splits' `ZDelta` among the levels, MUST
+hold none of its other walls. Two recorded points approach each other by less than
+`m` between the recorded faces and the denoted ones, so the strip is clear in both.
+LB5 adds `m` to every reach. A record that merges near-equal circles
+(`CarrierCharge`), or one that keeps a shell's rounded cavity beside its faces
+(`InsetRim`, `BossShell`, `PocketShell`), does not take it. The stack of a one-cap
+shell does: RB7 charges the bound of its offset wall to the whole section. A round
+boss turned about an axis is such a record: its centre is rounded, and the outline
+of the face it stands on is exact. Every refusal here leaves SB1 in charge.
 
 **Outline.** `breprecord.WholeProfile` states the section `S` on whole segments
 with shared corners, `X`, and moves segment ends by at most `allow`. Every entry

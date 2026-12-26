@@ -29,6 +29,7 @@
 #   shard 14:  191.02s over 45 tests
 #   shard 15:   65.45s over 56 tests
 #
+0	43.79	TestApartSolidsFarMove
 0	34.00	TestUnionChargedRootDeclinesSeamAtLugEnd
 0	3.40	TestDirectWorkIsCounted
 0	13.50	TestTappingAPartWhoseCutIsRefused
@@ -73,6 +74,7 @@
 1	29.40	TestUnionChargedRootRefusalFallsBack
 2	76.00	TestThroughHoleThreadOutsideTheClass
 2	66.00	TestThroughHoleThreadIsBuiltDirectly
+2	53.60	TestApartSolidsSecondShape
 2	17.00	TestThroughHoleThreadIsReadByLaterOperations
 2	1.00	TestSharedArcUlpRadiiMissEveryExactRoute
 2	0.01	TestArrangeSuccessRecordsOneTransformEntryPerBody
@@ -107,6 +109,7 @@
 2	4.70	TestShellClosedReadsTheWallASeatPassed
 2	0.60	TestStitchMirroredCurvedCapWeldsToItsWall
 2	0.01	TestStitchPlacedTubeMirrored
+4	59.87	TestApartSolidsCutWithOverlappingBoxes
 4	35.00	TestCutChargedJoinFallsBack
 10	28.00	TestDirectWorkCountsTheCap
 13	30.00	TestFirstReadStatesOneBound
@@ -213,6 +216,7 @@
 4	12.00	TestUnionFlushCapTangentBossRefused
 4	0.03	TestUnionSharedCapBossOnPlate
 4	52.60	TestVerifyBuildsEachModelOnce
+14	26.53	TestMovedRevolveLaterStepsAgree
 14	9.40	TestUnionRoundedRootLugsJoinInOneStep
 4	1.02	TestBrepScaleLeavesTheCrossingAuditToVerify
 4	0.01	TestBooleanHistoryInputsChargesBeforeItReads
@@ -281,6 +285,8 @@
 5	12.40	TestUnionOfCommonStockIntersects
 5	0.60	TestUnionTouchingTwoSweptWalls
 6	55.00	TestIdentityArithmeticAllowList
+6	7.09	TestKeptMeshHoldsNoSource
+6	0.16	TestMovedRevolveMeshesAnew
 6	0.01	TestAxialLoftPrismUnionRectangularTab
 6	0.01	TestCICPUClassShard5
 6	0.02	TestCircleSourceCandidateNearChord
@@ -643,6 +649,7 @@
 14	9.80	TestUnionChargedRootKeepsUntouchedRims
 14	3.20	TestUnionChargedRootKeepsTaperedTip
 14	32.63	TestFirstReadFollowsAPlacement
+15	3.36	TestMovedBodyTakesItsSourcesMesh
 15	0.01	TestCICPUClassShard0
 15	5.50	TestChamferCapRunShallowConcaveEnd
 15	0.30	TestChamferConcaveEndKeepsItsRelief
@@ -717,6 +724,8 @@
 9	0.30	TestTiltedCutDeclinesBeforeMeshing
 9	0.30	TestTiltedCutHoldsItsAreaError
 11	0.50	TestCountersinkChainCopiesItsHoles
+4	0.20	TestMovedRevolveKeepsItsMeshThroughAChain
+14	0.10	TestMovedRevolveMeshesInParallel
 11	19.10	TestUnionCrossingLugs
 11	24.40	TestUnionCrossingLugsRows
 11	10.30	TestCrossingLugsLaterOperations
@@ -732,6 +741,8 @@
 7	0.40	TestUnbuiltCrossingBarsRead
 12	0.20	TestPiecesOfCopiedBarsDiffer
 1	7.30	TestMeshOfHoleInTurnedShaft
+3	0.20	TestApartSolidsCutTwice
+3	0.20	TestApartSolidsMeshAtTheChordAskedFor
 6	2.50	TestTurnedMeshStatesEveryCharge
 13	0.40	TestVerifyLooksAtTheWindingCoarsely
 13	0.60	TestVerifyRefusesACavityMarkedAsMaterial

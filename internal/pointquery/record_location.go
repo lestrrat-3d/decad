@@ -4,6 +4,7 @@ import (
 	"context"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
@@ -77,8 +78,44 @@ func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo
 		return readSweep(ctx, budget, pp)
 	case coilshell.Payload:
 		return readCoil(budget, pp)
+	case apartrecord.Payload:
+		return readApart(ctx, budget, pp)
 	}
 	return unread{}, nil
+}
+
+// apartReading are the solids of a body of several that are apart.
+type apartReading []reading
+
+func readApart(ctx context.Context, budget *proofbound.WorkBudget, p apartrecord.Payload) (reading, error) {
+	var out apartReading
+	for _, part := range p.Parts() {
+		r, err := readRecord(ctx, budget, part.Record)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// locate answers as soon as one solid holds p. A solid that leaves p open leaves it open here unless another holds it.
+func (r apartReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+	open := false
+	for _, part := range r {
+		at, decided, err := part.locate(budget, p)
+		if err != nil {
+			return Undecided, false, err
+		}
+		if decided && at != Outside {
+			return at, true, nil
+		}
+		open = open || !decided
+	}
+	if open {
+		return Undecided, false, nil
+	}
+	return Outside, true, nil
 }
 
 // insetReading is a prism or a turned host, the tools of its turned holes and those of its bosses.

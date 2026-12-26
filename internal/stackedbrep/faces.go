@@ -27,6 +27,9 @@ type FaceRecord struct {
 	// other face, and where a segment's radius is only a rounded reading or
 	// one circle stands for several.
 	Carrier brepgeom.CircleCarrier
+	// Line is the whole line a slanted wall was cut from, as an operand recorded
+	// it, walked the way Wall is. nil on any other face.
+	Line *LineSeg
 	// Rim0Cuts and Rim1Cuts are the vertices inside a circular wall's rims
 	// (Engine.SplitByLevel).
 	Rim0Cuts, Rim1Cuts []Point2
@@ -37,6 +40,7 @@ type pieceKey struct {
 	c        Carrier
 	from, to Point2
 	ccw      bool
+	forward  bool
 	closed   bool
 }
 
@@ -69,8 +73,8 @@ func (b *Engine) markPieceEnds() error {
 						continue
 					}
 					from, to := Point2{U: w.StartU + 0, V: w.StartV + 0}, Point2{U: w.EndU + 0, V: w.EndV + 0}
-					key := pieceKey{c: u.Carrier, from: from, to: to, ccw: u.CCW}
-					slabs[k][key] = piece{key: key, unit: Unit{Carrier: u.Carrier, CCW: u.CCW, From: from, To: to}}
+					key := pieceKey{c: u.Carrier, from: from, to: to, ccw: u.CCW, forward: u.Forward}
+					slabs[k][key] = piece{key: key, unit: Unit{Carrier: u.Carrier, CCW: u.CCW, Forward: u.Forward, From: from, To: to}}
 				}
 			}
 		}
@@ -121,6 +125,7 @@ func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]Face
 		closed   bool
 		carrier  Carrier
 		ccw      bool
+		forward  bool
 		k0, k1   int
 		splits   [2][]brepgeom.Split
 	}
@@ -146,7 +151,7 @@ func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]Face
 						return nil, err
 					}
 					from, to := Point2{U: w.StartU + 0, V: w.StartV + 0}, Point2{U: w.EndU + 0, V: w.EndV + 0}
-					key := pieceKey{c: u.Carrier, from: from, to: to, ccw: u.CCW, closed: w.Closed}
+					key := pieceKey{c: u.Carrier, from: from, to: to, ccw: u.CCW, forward: u.Forward, closed: w.Closed}
 					// A vertex inside the piece at this level is on no rim of a
 					// face that runs through the level, so the piece ends here.
 					inside, err := b.rimCuts(Unit{Carrier: u.Carrier, CCW: u.CCW, From: from, To: to}, w.Closed, k)
@@ -164,7 +169,7 @@ func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]Face
 						r.k1 = k
 						continue
 					}
-					r := &run{seg: seg, from: from, to: to, closed: w.Closed, carrier: u.Carrier, ccw: u.CCW, k0: k, k1: k}
+					r := &run{seg: seg, from: from, to: to, closed: w.Closed, carrier: u.Carrier, ccw: u.CCW, forward: u.Forward, k0: k, k1: k}
 					runs = append(runs, r)
 					byKey[key] = r
 				}
@@ -185,7 +190,7 @@ func (b *Engine) sweptFaces(levels []Level, ref r3.Frame, delta float64) ([]Face
 		}
 		out = append(out, FaceRecord{Frame: ref, Wall: r.seg, Z0: lo.Held, Z1: hi.Held,
 			Z0Delta: lo.Delta, Z1Delta: hi.Delta, Side0: r.splits[0], Side1: r.splits[1], Delta: delta,
-			Carrier: b.recordedCircle(r.carrier), Rim0Cuts: cuts0, Rim1Cuts: cuts1})
+			Carrier: b.recordedCircle(r.carrier), Line: recordedLine(r.carrier, r.forward), Rim0Cuts: cuts0, Rim1Cuts: cuts1})
 	}
 	return out, nil
 }
@@ -197,6 +202,20 @@ func (b *Engine) recordedCircle(c Carrier) brepgeom.CircleCarrier {
 		return brepgeom.CircleCarrier{}
 	}
 	return brepgeom.CircleCarrier{Center: c.A, Radius: c.R}
+}
+
+// recordedLine is the slanted line c names, walked from c.A to c.B where forward
+// says so and back otherwise, or nil for another carrier. Its two ends are an
+// operand's own.
+func recordedLine(c Carrier, forward bool) *LineSeg {
+	if c.Kind != ubLine {
+		return nil
+	}
+	out := LineSeg{Start: c.A, End: c.B, TEnd: 1}
+	if !forward {
+		out.Start, out.End = out.End, out.Start
+	}
+	return &out
 }
 
 // wallFaces joins the surviving rectangle edges on each axis-aligned wall plane.

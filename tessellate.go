@@ -504,6 +504,14 @@ func tessCacheOf(ctx context.Context, b *Body) *atomic.Pointer[topo.TessEntry] {
 	return booloperand.TrialPointer(booloperand.MeshTrialOf(ctx), &b.n.Tess)
 }
 
+// keptMeshOf is what a placement of b can take from b's last mesh, or from the mesh of a body b is a placement of.
+func keptMeshOf(ctx context.Context, b *Body) any {
+	if cached := tessCacheOf(ctx, b).Load(); cached != nil && cached.Mesh.Kept != nil {
+		return cached.Mesh.Kept
+	}
+	return b.n.KeptMesh
+}
+
 func blindCacheOf(ctx context.Context, b *Body) *atomic.Pointer[blindTessBinding] {
 	return booloperand.TrialPointer(booloperand.MeshTrialOf(ctx), &b.blindProof.cache)
 }

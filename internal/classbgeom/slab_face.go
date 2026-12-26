@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/r3"
@@ -28,6 +29,7 @@ type SlabFace struct {
 	Region     momentinput.Profile
 	Level      float64
 	LevelDelta float64
+	Denoted    prismplacement.LevelDenotation // the exact level a displaced Level denotes
 	Delta      float64
 	Outward    bool
 	Sweep      r3.Vec
@@ -50,6 +52,7 @@ func RestateSlabFace(budget *proofbound.WorkBudget, f SlabFaceInput, e brepgeom.
 		Face: s.Face, Level: sign[2]*s.Level + 0, LevelDelta: s.LevelDelta,
 		Outward: float64(s.Outward)*sign[2] > 0, Sweep: f.Sweep,
 	}
+	out.Denoted = restatedLevel(s.Level, s.LevelDelta, s.Denoted, sign[2], out.Level)
 	if f.Region == nil {
 		out.Sweep = f.Normal
 		line, ok := f.Wall.(sectionrecord.LineSeg)

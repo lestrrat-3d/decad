@@ -122,7 +122,12 @@ func circleGroup(operands []*topo.Body) (topo.Payload, bool) {
 
 // setRule says which sets of operands one stacked build takes.
 type setRule struct {
-	joinedOnly bool // only a set with a body that remembers its curved source prisms
+	// joinedOnly takes only a set with a body that remembers its curved source
+	// prisms.
+	joinedOnly bool
+	// wide takes with joinedOnly also what gatherSources' narrow leaves out:
+	// parallel planes, placements, holes and displaced round prisms.
+	wide bool
 	// pastCap takes only a set past one scene's cap at some level, and there
 	// also what StackedUnionPastCap names.
 	pastCap bool
@@ -154,6 +159,18 @@ func RebuildStacked(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		return nil, false, nil
 	}
 	return stackedUnion(ctx, env, []*topo.Body{a, b}, mark, setRule{joinedOnly: true})
+}
+
+// RebuildWide is RebuildStacked for the prisms that it leaves out: on parallel
+// planes, under different placements, with holes, or round and displaced. The
+// caller tries it after every other exact route, whose results state more of
+// what the operands recorded.
+func RebuildWide(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+	mark, ok := exprMark(op)
+	if !ok {
+		return nil, false, nil
+	}
+	return stackedUnion(ctx, env, []*topo.Body{a, b}, mark, setRule{joinedOnly: true, wide: true})
 }
 
 // CutStackedMany removes every tool from target in one stacked build, when
@@ -204,10 +221,13 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	if err := budget.Err(); err != nil {
 		return nil, false, err
 	}
-	from, err := gatherSources(budget, operands, mark, rule.pastCap || rule.displaced, rule.displaced)
+	from, err := gatherSources(budget, operands, mark, rule.pastCap || rule.displaced || rule.wide, rule.displaced || rule.wide, rule.joinedOnly && !rule.wide)
 	sources, xform, remembered := from.all, from.xform, from.remembered
 	if err != nil || sources == nil || sources.count < 3 && !sources.sector || rule.joinedOnly && (!remembered || !sources.curved) {
 		return nil, false, err
+	}
+	if sources.moved && !rule.displaced && !rule.wide {
+		return nil, false, nil // the caller keeps no recipe for the operations that refuse a displaced record
 	}
 	all, ok, err := from.list(budget)
 	if err != nil || !ok {
@@ -289,7 +309,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 			return all.holds(func(prism int) bool { return covers[k][prism] && in(of[prism]) })
 		}
 	}
-	corners, ok, err := keptCorners(budget, operands, sources.frame)
+	corners, ok, err := keptCorners(budget, operands, sources.frame, xform)
 	if err != nil || !ok {
 		return nil, false, err
 	}

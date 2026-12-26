@@ -137,6 +137,8 @@ func splitCollapsed(ctx context.Context, step func() error, m *StitchedMesh, fro
 type roundedFrom struct {
 	exact []proof.Xpt
 	remap []int
+	// drawn is RoundedMesh.Drawn.
+	drawn bool
 }
 
 // moves returns, for each vertex of the facets listed, an upper bound
@@ -180,8 +182,12 @@ func (r roundedFrom) moves(ctx context.Context, step func() error, m *StitchedMe
 // flattenedByRounding returns those of the nearly flat facets that the rounding
 // may have flattened or folded: the middle corner stands no further from the
 // longest edge than that corner and the edge moved between them. A point of the
-// edge moves no further than one of its ends.
+// edge moves no further than one of its ends. In a drawn mesh every nearly flat
+// facet is one.
 func (m *StitchedMesh) flattenedByRounding(ctx context.Context, step func() error, facets []int, from roundedFrom) ([]int, error) {
+	if from.drawn {
+		return facets, nil
+	}
 	if len(facets) == 0 || len(from.exact) == 0 {
 		return nil, nil
 	}
@@ -221,6 +227,9 @@ func squareRat(f float64) *big.Rat {
 // rounding to move it, zero for a vertex that did not move.
 // Exact, when not nil, is the exact point each vertex was rounded from. Without
 // it no facet counts as flattened unless its corners lie on one line.
+// Drawn marks a tessellation of exact faces. It chose its own facets, so one
+// within flatUlps of a line is never geometry the caller asked for, and counts as
+// flattened by the rounding of the corners without any Exact.
 // Dropped holds the facets a rebuild's weld collapsed. RebuildRounded sets it
 // and does not read it.
 type RoundedMesh struct {
@@ -231,6 +240,7 @@ type RoundedMesh struct {
 	Moved       []bool
 	Allow       []float64
 	Exact       []proof.Xpt
+	Drawn       bool
 	// SplitArea and SplitVolume are set on a rebuilt mesh. They bound the change
 	// in surface area and in occupied volume that the splits of nearly flat
 	// facets made, and the caller adds them to its own bounds. A weld needs
@@ -531,7 +541,7 @@ func rebuildWelded(ctx context.Context, step func() error, m RoundedMesh, hosts 
 		return m, false, err
 	}
 	stitched := &StitchedMesh{Verts: out.Verts, Tris: out.Tris, Src: out.Src}
-	splits, err := splitCollapsed(ctx, step, stitched, roundedFrom{exact: m.Exact, remap: remap})
+	splits, err := splitCollapsed(ctx, step, stitched, roundedFrom{exact: m.Exact, remap: remap, drawn: m.Drawn})
 	if err != nil {
 		return m, false, err
 	}

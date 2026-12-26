@@ -176,6 +176,9 @@ func RecordPlanes(loops []sectionrecord.LoopRecord, axis [3]int, sign [3]float64
 			if !ok {
 				continue
 			}
+			if line.Start.U != line.End.U && line.Start.V != line.End.V {
+				continue // a slanted wall lies in no plane across an axis
+			}
 			if line.Start.U == line.End.U {
 				out = append(out, Plane{Axis: axis[0], Level: proofarith.FloatRat(sign[0]*line.Start.U + 0)})
 				continue

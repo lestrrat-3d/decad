@@ -59,6 +59,15 @@ func PrepareRevolveFacetAudit(budget *proofbound.WorkBudget, verts []r3.Vec, tri
 	return RevolveFacetAudit{verts: verts, tris: tris, boxes: boxes, delta: delta}, nil
 }
 
+// FacetBoxes is PrepareRevolveFacetAudit without the proof of the areas, for PairWork.Check of a mesh that has one.
+func FacetBoxes(verts []r3.Vec, tris [][3]int, delta float64) RevolveFacetAudit {
+	boxes := make([][2]r3.Vec, len(tris))
+	for i, tri := range tris {
+		boxes[i] = meshbool.TriBox(verts, tri)
+	}
+	return RevolveFacetAudit{verts: verts, tris: tris, boxes: boxes, delta: delta}
+}
+
 // revolveFacetAreaFloat accepts only when a lower bound on the cross-product
 // norm clears an upper bound on the change in that norm. Unresolved facets
 // still use the dyadic positive-area gate.

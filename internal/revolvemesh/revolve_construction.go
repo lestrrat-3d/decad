@@ -200,6 +200,11 @@ func RevolveBudget(tol, deltaC, deltaR float64) (float64, error) {
 // identity placement, whose products are by one and zero and whose sums commit
 // no rounding at all.
 func ExactRigidPointRound(xform r3.Transform, unplaced, held r3.Vec) float64 {
+	return proofbound.Radius3D(exactRigidGap(xform, unplaced, held))
+}
+
+// exactRigidGap is ExactRigidPointRound's largest gap along one axis.
+func exactRigidGap(xform r3.Transform, unplaced, held r3.Vec) float64 {
 	if !proofbound.FiniteVec(unplaced) || !proofbound.FiniteVec(held) {
 		return math.Inf(1)
 	}
@@ -218,7 +223,7 @@ func ExactRigidPointRound(xform r3.Transform, unplaced, held r3.Vec) float64 {
 		)
 		perCoord = math.Max(perCoord, proofarith.DyadicFloatError(exact, VecComponent(held, i)))
 	}
-	return proofbound.Radius3D(perCoord)
+	return perCoord
 }
 
 func VecComponent(v r3.Vec, i int) float64 {

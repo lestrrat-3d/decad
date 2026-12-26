@@ -766,8 +766,10 @@ A displacement that moves only a wall's ends charges nothing. That holds for a l
 `prismrecord.Payload.ExactCarriers`, and for a BRep face that states how far its carrier is off
 (`breprecord.Face.CarrierKnown`, `CarrierDelta`): zero where its source had no displacement, and the carrier record's
 entry on a prism whose whole rims are blended (`breprecord.Payload.KeepCarriers`). A class-B cut and a stacked build of
-undisplaced operands only cut their round walls short, so those faces state it too (`breprecord.Face.KeepCentre`). A step that moves the walls
-themselves, such as the erosion of a shell's cavity, drops the statement. A mesh Boolean carries the record with the
+undisplaced operands only cut their round walls short, so those faces state it too (`breprecord.Face.KeepCentre`). A
+slanted wall of such a stack states the whole line that its operand recorded (`stackedbrep.FaceRecord.Line`), walked as
+the operand's segment records it. Its direction is read from that line and never from the cut ends. A step that moves
+the walls themselves, such as the erosion of a shell's cavity, drops the statement. A mesh Boolean carries the record with the
 tag it keeps, a similarity scales `d`, and a merged face takes the widest charge of its members.
 The outline a corner blend writes is the section its body denotes, so its section displacement does not hold the blend's
 own float rounding. `Payload.Rounded` (`prismrecord.Rounding`) holds it: per line and per arc centre, how far the exact
@@ -1233,12 +1235,21 @@ takes, `nextafter(0.05/max(1, factor), 0)` mm. `Verify` runs the crossing check
 of either image. A meridian with an arc takes that chord alone: the fine one asks
 for far more facets there and still leaves the area bound beyond that tolerance. The mesh
 keeps each source face's origin roles and its surface, including the one face of
-a whole ball or ring, which has no edge or loop. The faceted topology builder admits that zero-boundary case only for a
-closed, edge-connected, single-face mesh. That face has zero rim perimeter;
+a whole ball or ring, which has no edge or loop. The faceted topology builder admits a face without a loop only where its
+facets are one closed, edge-connected patch that no plane carries. A body may
+hold several, beside faces with edges: a ball joined to a box it does not touch
+stays one face. `Verify` accepts such a face on any faceted record; whether
+faces meet or cross is read by the crossing check. That face has zero rim perimeter;
 the source mesh's proved `areaSlack`, scaled by the factor squared, covers its
 curved area difference without a rim term. A sheet Revolve, and any
 source without complete mesh proofs, refuses
 without retiring the source.
+
+The tessellator of a solid stack or BRep may join three corners of one line in a
+cap, and far from the origin their rounding folds that facet. Such a source with
+a round wall or a displacement splits that facet away before it is scaled
+(`facetedrecord.SplitFlat`), moves no corner and charges the split to the vertex
+bounds, the area and the volume.
 
 The faceted payload marks this source class so a later `Transform`, `Copy` or
 `ScaledAt` can repeat the proof from its held mesh and bounds.

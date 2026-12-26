@@ -133,8 +133,58 @@ holds the mesh's node), and a hit maps that node back to the one `*Mesh` that
 holds it. The cache pointer is mutable implementation state only. It does not
 change the body's logical geometry, topology, measurements, or payload,
 and a cached mesh remains read-only through the public API. `Transform`
-and `Copy` construct new bodies with independent cache state;
-their face pointers differ, so they never inherit the source body's entry.
+and `Copy` construct new bodies with independent cache state. They never inherit
+the source body's entry, because its mesh names the source's faces.
+
+**A moved revolve, sweep or extrude takes the parts of its source's mesh.** The mesher computes each
+vertex unplaced and carries it through the placement last. The first mesh leaves its
+unplaced vertices, its triangles and one role per run of triangles (`Mesh.Kept`,
+`internal/revolvetess/kept.go`, `internal/compositemesh/kept.go`), and a placement passes them on (`Body.KeptMesh`).
+The placement itself builds no mesh. The parts name no body and no face. The mesher
+takes them when the body asks for a mesh and its own plan chose the same level and
+the same counts. The vertices and the triangles are then those of a fresh mesh, bit
+for bit, and a reflection swaps two corners of every triangle as it does there.
+
+The proofs that read placed vertices rest on one length, `shift`: the two rounding
+stages of the placements and the stretch of their linear parts times the size of the
+body (`internal/keptmesh`). Up to a rigid motion each vertex lies within `shift` of the
+source's. The figures follow from it:
+
+- The bounds of a revolve's vertices, faces and volume come from their own formulas (§10, §11)
+  at the new placement. The rounding of that placement is read off the moved vertices, exactly
+  as a fresh mesh reads it (`revolvemesh.PlacedRound`), so the distances are the fresh mesh's.
+  The areas they need are the source's, grown by `shift`.
+- The area slack keeps the source's cell terms, which read no placement: a circular
+  cell is widened by the meridian's own displacement, and the source charged at least that.
+- The mesh encloses a positive volume while the source's volume exceeds what a move of
+  every vertex by `shift` can sweep.
+- The first mesh proves the area and the separation of its facets at a displacement
+  with room for a move of 1024 mm, and at its own displacement where that is refused.
+  The moved mesh reads those answers while `shift` and its own displacement fit in the
+  room. Otherwise its own vertices are checked.
+
+A sweep of several spans keeps the joined mesh. Each span's mesher leaves the unplaced
+vertices and the room of its own facet checks, and the joined mesh adds the room of the
+checks between spans. All of them must hold the move. No figure needs a span's formula:
+the linear map from one placement to the other carries the source's mesh and body along
+together, and each moved vertex lies within `shift` of its image. With `e` the sum of the
+stretch of both placements, the map changes a length by at most `e`, an area by at most
+`2e` and a volume by at most `8e` of itself (`keptmesh.Move`). So each distance and the
+volume between mesh and body take that part of themselves, the area slack takes it of the
+areas of mesh and body, and each takes what a move of every vertex by `shift` adds.
+
+The work ceiling of the contact checks (§5) reads boxes that turn with the body. The kept
+mesh is therefore admitted at its own placement, span by span and between spans
+(`Room.Admits`). Where the ceiling refuses it, the body is meshed anew and the fresh mesh
+decides, so a refusal never depends on whether the source had a mesh.
+
+Where one of these does not hold, the body is meshed anew. A revolve or sweep mesh with
+refined counts or a free-form section leaves no parts.
+
+An extrude keeps the parts that read its section alone: the chorded loops, their proven
+clearance and the triangles of the caps (`internal/prismtess/kept.go`). They serve the
+same section and levels at the same chord. The vertices, the mesh check and every figure
+are computed anew, so they are those of a fresh mesh, and a figure of zero stays zero.
 
 `Verify` also holds a cache of its own for the length of one call. It meshes
 each body once, at one chord, for every pair that reaches the read-only mesh

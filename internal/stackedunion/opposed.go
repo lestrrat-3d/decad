@@ -127,7 +127,7 @@ func OpposedCut(ctx context.Context, budget *proofbound.WorkBudget, oc stackedre
 	// line's walked point with its fixed coordinate exact, charged its walk,
 	// cut and proven crossing distances. The engine's largest vertex allowance
 	// therefore bounds every face, as in A7.
-	return breprecord.StackedRecord(ctx, budget, geom, levels, oc.Frame, oc.Xform, geom.Allow(), false)
+	return breprecord.StackedRecord(ctx, budget, geom, levels, oc.Frame, oc.Xform, geom.Allow(), false, false)
 }
 
 // opposedCell is one recorded interface face: a floor (outward +N) or a

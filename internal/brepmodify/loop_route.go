@@ -589,6 +589,32 @@ func DisplacedLoopBlend(ctx context.Context, env topo.Env, pp prismrecord.Payloa
 	return body, true, err
 }
 
+// displacedLoops is route L for a brep or stacked receiver whose own faces state a
+// section displacement: a symmetric Fillet or Chamfer of complete planar loops,
+// each beside walls swept off it, whose blend loopmotion.Prove admits
+// (agent-docs/modify-design.md Part L §5.11). A nil body leaves the receiver's own
+// refusal in charge; the only error is the context's. A record that lets one circle
+// stand for several, or one of a shell's rounded cavity, has no such reading.
+func displacedLoops(ctx context.Context, env topo.Env, bp breprecord.Payload, call Request) (*topo.Body, error) {
+	if bp.CarrierCharge != 0 || bp.InsetRim || bp.BossShell != nil || bp.PocketShell != nil || len(bp.Junctions) > 0 {
+		return nil, ctx.Err()
+	}
+	r, err := newBrepLoopRead(ctx, bp, call)
+	if err != nil || r.matchEdges() != nil {
+		return nil, ctx.Err()
+	}
+	loops, err := r.fullSelection().admitLoops()
+	if err != nil {
+		return nil, ctx.Err()
+	}
+	r.state.OwnDisplacement = true
+	body, err := r.buildSelectedLoops(ctx, env, loops, false)
+	if err != nil {
+		return nil, ctx.Err()
+	}
+	return body, nil
+}
+
 // matchEdges matches each selected edge to the one record edge whose ends,
 // lifted through the reference frame and placement, lie within 1e-6 of its
 // vertices: a line to a line, an arc to an arc about the same centre, and a

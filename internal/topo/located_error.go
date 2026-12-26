@@ -3,6 +3,7 @@ package topo
 import (
 	"math"
 	"math/big"
+	"sync"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
@@ -62,6 +63,19 @@ type LocatedError struct {
 	tris   *[3]int
 	nv, nt int
 	total  float64
+	// late makes Cells where they are not made yet.
+	late func() []ErrorCell
+	once sync.Once
+}
+
+// NewLateLocatedError is NewLocatedError whose cells are made when Of is first asked for them. cells returns nil where it
+// cannot state them, and Of then gives nil.
+func NewLateLocatedError(verts []r3.Vec, tris [][3]int, total float64, cells func() []ErrorCell, rest float64) *LocatedError {
+	e := NewLocatedError(verts, tris, total, nil, rest)
+	if e != nil {
+		e.late = cells
+	}
+	return e
 }
 
 // NewLocatedError states cells and rest for the held mesh verts and tris whose
@@ -79,6 +93,12 @@ func NewLocatedError(verts []r3.Vec, tris [][3]int, total float64, cells []Error
 func (e *LocatedError) Of(verts []r3.Vec, tris [][3]int, total float64) *LocatedError {
 	if e == nil || len(verts) != e.nv || len(tris) != e.nt || &verts[0] != e.verts || &tris[0] != e.tris || total != e.total {
 		return nil
+	}
+	if e.late != nil {
+		e.once.Do(func() { e.Cells = e.late() })
+		if e.Cells == nil || len(e.Cells) > MaxErrorCells {
+			return nil
+		}
 	}
 	return e
 }

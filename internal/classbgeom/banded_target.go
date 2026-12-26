@@ -66,7 +66,13 @@ func bandsClear(cp Pair) (bool, error) {
 			}
 		}
 		side, sideDelta := b.SideLevel(f)
-		box, err := FaceBox(b.Orig.Segments, min(f.Z0, side), max(f.Z0, side), sideDelta, sideDelta, record.Axis, record.Sign)
+		if b.Loop < 0 || b.Loop >= len(record.loops()) {
+			return false, nil
+		}
+		// Every strip of the band lies between the outline and the contour. At a sharp
+		// corner of a hole between slanted lines the contour reaches further than the setback.
+		outlines := slices.Concat(b.Orig.Segments, record.loops()[b.Loop].Segments)
+		box, err := FaceBox(outlines, min(f.Z0, side), max(f.Z0, side), sideDelta, sideDelta, record.Axis, record.Sign)
 		if err != nil {
 			return false, err
 		}
@@ -85,7 +91,7 @@ func bandsClear(cp Pair) (bool, error) {
 func (cp Pair) holedFaces(ctx context.Context, budget *proofbound.WorkBudget, slabs []SlabFace) ([]breprecord.Face, error) {
 	restated := func(s SlabFace) breprecord.Face {
 		return breprecord.Face{Frame: cp.g, Region: &s.Region, Outward: s.Outward, Sweep: s.Sweep,
-			Z0: s.Level, Z1: s.Level, Z0Delta: s.LevelDelta, Z1Delta: s.LevelDelta, Delta: s.Delta}
+			Z0: s.Level, Z1: s.Level, Z0Delta: s.LevelDelta, Z1Delta: s.LevelDelta, Denoted: s.Denoted, Delta: s.Delta}
 	}
 	if len(cp.x.LoopBands) == 0 {
 		var out []breprecord.Face

@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
@@ -22,8 +23,8 @@ const maxSourcePrisms = 4096
 
 // SourcePrisms are the prisms an analytic Boolean result was built from
 // (agent-docs/prism-boolean-design.md Part G §3 "A1 from remembered sources"):
-// one slab of one undisplaced, hole-free region each, and the
-// Booleans that combine them. A joined body's own section is cut and rounded,
+// one slab of one hole-free region each, displaced only where it is one whole
+// circle, and the Booleans that combine them. A joined body's own section is cut and rounded,
 // so a later Boolean arranges these instead. topo.Body.UnionSources holds it,
 // and it never changes once made. Its placement is the body's.
 //
@@ -36,20 +37,23 @@ type SourcePrisms struct {
 	frame r3.Frame
 	// prism is a leaf's slab, nil for a Boolean of left and right by mark.
 	prism       *stackedrecord.Slab
-	displaced   float64 // a leaf's section displacement, zero in any tree a body remembers
+	displaced   float64 // a leaf's section displacement
 	mark        int
 	left, right *SourcePrisms
 	count       int  // leaves below, itself included
 	curved      bool // a leaf has a circular wall
 	turned      bool // a leaf is a ring or a sector of a turned solid
 	sector      bool // a leaf is a sector, of a solid turned part of the way
+	moved       bool // a leaf is displaced
+	wide        bool // RebuildStacked leaves these to RebuildWide
 }
 
 // combined is the Boolean of two nodes, built in frame.
 func combined(frame r3.Frame, left, right *SourcePrisms, mark int) *SourcePrisms {
 	return &SourcePrisms{frame: frame, mark: mark, left: left, right: right,
 		count: left.count + right.count, curved: left.curved || right.curved,
-		turned: left.turned || right.turned, sector: left.sector || right.sector}
+		turned: left.turned || right.turned, sector: left.sector || right.sector,
+		moved: left.moved || right.moved, wide: left.wide || right.wide}
 }
 
 // sourceList is a SourcePrisms read out for one build.
@@ -67,7 +71,7 @@ type sourceList struct {
 // ref under xform. ok is false where one has no exact image there. The tree is
 // left as it is. Each node charges budget one step.
 func (s *SourcePrisms) list(budget *proofbound.WorkBudget, ref r3.Frame, xform r3.Transform) (out sourceList, ok bool, err error) {
-	changes := frameChanges{ref: ref, xform: xform}
+	changes := frameChanges{ref: ref, xform: xform, own: xform}
 	out = sourceList{prisms: make([]stackedrecord.Slab, 0, s.count), displaced: make([]float64, 0, s.count), expr: make([]int, 0, 2*s.count-1)}
 	var walk func(n *SourcePrisms) (bool, error)
 	walk = func(n *SourcePrisms) (bool, error) {
@@ -99,6 +103,37 @@ func (s *SourcePrisms) list(budget *proofbound.WorkBudget, ref r3.Frame, xform r
 	}
 	ok, err = walk(s)
 	return out, ok, err
+}
+
+// restated is a copy of the tree with every prism stated in frame c.ref under
+// c.xform, nil where one has no exact image there. Each node charges budget one
+// step.
+func (s *SourcePrisms) restated(budget *proofbound.WorkBudget, c *frameChanges) (*SourcePrisms, error) {
+	if err := budget.Step(); err != nil {
+		return nil, err
+	}
+	out := *s
+	out.frame = c.ref
+	if s.prism == nil {
+		var err error
+		if out.left, err = s.left.restated(budget, c); err != nil || out.left == nil {
+			return nil, err
+		}
+		if out.right, err = s.right.restated(budget, c); err != nil || out.right == nil {
+			return nil, err
+		}
+		return &out, nil
+	}
+	change, err := c.from(budget, s.frame)
+	if err != nil || !change.ok {
+		return nil, err
+	}
+	slab, ok, err := change.slab(budget, *s.prism)
+	if err != nil || !ok {
+		return nil, err
+	}
+	out.prism = &slab
+	return &out, nil
 }
 
 const (
@@ -191,7 +226,7 @@ func turnedSources(budget *proofbound.WorkBudget, rp revolveplan.Payload, ref r3
 
 // sourcePrismsOf is the prisms body was built from: those it remembers, the
 // rings of a turned solid read in frame ref, or itself when it is an admitted
-// prism. remembered tells the last apart.
+// prism, less one prism for each of its holes. remembered tells the last apart.
 func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body, ref r3.Frame) (src *SourcePrisms, remembered bool, err error) {
 	if src, ok := body.UnionSources.(*SourcePrisms); ok {
 		return src, true, nil
@@ -201,12 +236,36 @@ func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body, ref r3.Frame
 		return src, src != nil, err
 	}
 	p, ok := body.Payload.(prismrecord.Payload)
-	if !ok || p.SurfaceResult || prismrecord.HasInset(p) || p.SectionDelta != 0 ||
-		len(p.Profile.Holes) != 0 || len(p.Profile.Outer.Segments) == 0 {
+	if !ok || p.SurfaceResult || prismrecord.HasInset(p) || p.SectionDelta != 0 {
+		return nil, false, nil
+	}
+	src, ok, err = prismSource(budget, p, p.Profile.Outer)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	for _, hole := range p.Profile.Holes {
+		loop, err := offset2d.ReverseLoopRecordBudget(budget, hole)
+		if err != nil {
+			return nil, false, budget.Err()
+		}
+		tool, ok, err := prismSource(budget, p, loop)
+		if err != nil || !ok {
+			return nil, false, err
+		}
+		src = combined(p.Frame, src, tool, exprCut)
+		src.wide = true
+	}
+	return src, false, nil
+}
+
+// prismSource is the prism of one outline over p's interval as a leaf. It answers false where
+// the outline holds another segment than whole lines, circles and arcs.
+func prismSource(budget *proofbound.WorkBudget, p prismrecord.Payload, outline momentinput.LoopRecord) (*SourcePrisms, bool, error) {
+	if len(outline.Segments) == 0 {
 		return nil, false, nil
 	}
 	curved := false
-	for _, segment := range p.Profile.Outer.Segments {
+	for _, segment := range outline.Segments {
 		if err := budget.Step(); err != nil {
 			return nil, false, err
 		}
@@ -218,14 +277,13 @@ func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body, ref r3.Frame
 		}
 	}
 	return &SourcePrisms{frame: p.Frame, count: 1, curved: curved, prism: &stackedrecord.Slab{
-		Regions: []momentinput.Profile{{Outer: p.Profile.Outer}},
+		Regions: []momentinput.Profile{{Outer: outline}},
 		Z0:      p.Z0, Z1: p.Z1, Z0Delta: p.Z0Delta, Z1Delta: p.Z1Delta,
 		Z0Denoted: p.Z0Denoted, Z1Denoted: p.Z1Denoted,
-	}}, false, nil
+	}}, true, nil
 }
 
-// displacedRound is an operand that is one displaced round prism, as a leaf only
-// a build of its own set reads. Its carrier record must prove that the section
+// displacedRound is an operand that is one displaced round prism, as a leaf. Its carrier record must prove that the section
 // it denotes is one whole circle too. ok is false for any other operand.
 func displacedRound(budget *proofbound.WorkBudget, body *topo.Body) (src *SourcePrisms, ok bool, err error) {
 	p, ok := prismrecord.OwnedPayload(body).(prismrecord.Payload)
@@ -239,7 +297,7 @@ func displacedRound(budget *proofbound.WorkBudget, body *topo.Body) (src *Source
 	if _, ok, err := p.CarrierRecord(budget); err != nil || !ok {
 		return nil, false, err
 	}
-	return &SourcePrisms{frame: p.Frame, count: 1, curved: true, displaced: p.SectionDelta, prism: &stackedrecord.Slab{
+	return &SourcePrisms{frame: p.Frame, count: 1, curved: true, displaced: p.SectionDelta, moved: true, wide: true, prism: &stackedrecord.Slab{
 		Regions: []momentinput.Profile{{Outer: p.Profile.Outer}},
 		Z0:      p.Z0, Z1: p.Z1, Z0Delta: p.Z0Delta, Z1Delta: p.Z1Delta,
 		Z0Denoted: p.Z0Denoted, Z1Denoted: p.Z1Denoted,
@@ -278,23 +336,25 @@ func (g gathered) list(budget *proofbound.WorkBudget) (sourceList, bool, error) 
 }
 
 // gatherSources combines every operand's source prisms by mark, in operand
-// order, with their one placement, in the first of sourceFrames that states
+// order, under the first one's placement, in the first of sourceFrames that states
 // them all exactly. Without planes or a turned solid among them they must share
-// one frame already. displaced admits displaced round prisms too.
-func gatherSources(budget *proofbound.WorkBudget, operands []*topo.Body, mark int, planes, displaced bool) (gathered, error) {
+// one frame and one placement already. displaced admits displaced round prisms too.
+// narrow admits only the sets RebuildStacked takes: prisms without holes or
+// displacements, on one placement and, without a turned solid, on one plane.
+func gatherSources(budget *proofbound.WorkBudget, operands []*topo.Body, mark int, planes, displaced, narrow bool) (gathered, error) {
 	frames, restate, err := sourceFrames(budget, operands, planes)
 	if err != nil {
 		return gathered{}, err
 	}
 	for _, ref := range frames {
-		if out, err := gatherSourcesIn(budget, operands, mark, ref, restate, displaced); err != nil || out.all != nil {
+		if out, err := gatherSourcesIn(budget, operands, mark, ref, restate, displaced, narrow); err != nil || out.all != nil {
 			return out, err
 		}
 	}
 	return gathered{}, nil
 }
 
-func gatherSourcesIn(budget *proofbound.WorkBudget, operands []*topo.Body, mark int, ref r3.Frame, restate, displaced bool) (gathered, error) {
+func gatherSourcesIn(budget *proofbound.WorkBudget, operands []*topo.Body, mark int, ref r3.Frame, restate, displaced, narrow bool) (gathered, error) {
 	var out gathered
 	elsewhere := false // an operand's prisms are stated in another frame than ref
 	for i, operand := range operands {
@@ -308,13 +368,22 @@ func gatherSourcesIn(budget *proofbound.WorkBudget, operands []*topo.Body, mark 
 				return gathered{}, err
 			}
 		}
-		if err != nil || src == nil {
+		if err != nil || src == nil || narrow && src.wide {
 			return gathered{}, err
 		}
 		out.remembered = out.remembered || joined
 		at := operand.Payload.Transform()
-		if i > 0 && (at != out.xform || out.all.count+src.count > maxSourcePrisms) {
+		if i > 0 && out.all.count+src.count > maxSourcePrisms {
 			return gathered{}, nil
+		}
+		if i > 0 && at != out.xform {
+			if narrow {
+				return gathered{}, nil
+			}
+			changes := frameChanges{ref: ref, xform: out.xform, own: at}
+			if src, err = src.restated(budget, &changes); !restate || err != nil || src == nil {
+				return gathered{}, err
+			}
 		}
 		if src.frame != ref {
 			if !restate {
@@ -338,8 +407,15 @@ func gatherSourcesIn(budget *proofbound.WorkBudget, operands []*topo.Body, mark 
 	return out, nil
 }
 
+// joinedOrTurned reports whether body can stand for more prisms than itself.
+func joinedOrTurned(body *topo.Body) bool {
+	_, turned := body.Payload.(revolveplan.Payload)
+	return turned || body.UnionSources != nil
+}
+
 // RememberSources records on an analytic result of op the prisms it was built
-// from, when every operand has them in one frame and placement. A Cut or an
+// from, when every operand has them, on planes and under placements that one
+// frame can state exactly. A displaced round prism is among them too. A Cut or an
 // Intersect records them when an operand remembers its own, so one of two plain
 // prisms records none. A result that is an admitted prism itself stands for
 // itself and records none either. Any other result is left as it is. Only
@@ -355,14 +431,27 @@ func RememberSources(ctx context.Context, op meshbool.OperationKind, result *top
 		return nil
 	}
 	result.UnionSources = nil
+	if op != meshbool.OpUnion && !slices.ContainsFunc(operands, joinedOrTurned) {
+		return nil // gatherSources would remember none of them
+	}
 	err := func() error {
 		budget := proofbound.NewWorkBudget(ctx)
-		if own, _, err := sourcePrismsOf(budget, result, r3.Frame{}); err != nil || own != nil {
-			return err
+		if p, ok := result.Payload.(prismrecord.Payload); ok && len(p.Profile.Holes) == 0 {
+			if own, _, err := sourcePrismsOf(budget, result, r3.Frame{}); err != nil || own != nil {
+				return err
+			}
 		}
-		from, err := gatherSources(budget, operands, mark, false, false)
+		from, err := gatherSources(budget, operands, mark, false, false, true)
 		if err != nil {
 			return err
+		}
+		if from.all == nil {
+			if from, err = gatherSources(budget, operands, mark, true, true, false); err != nil {
+				return err
+			}
+			if from.all != nil {
+				from.all.wide = true
+			}
 		}
 		if from.all != nil && (from.remembered || op == meshbool.OpUnion) && result.Payload.Transform() == from.xform {
 			result.UnionSources = from.all

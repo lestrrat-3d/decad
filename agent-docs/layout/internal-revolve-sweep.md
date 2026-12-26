@@ -40,6 +40,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/sweeptransport/` | Bounded rotation-minimizing endpoint frames over recorded line and arc spans, and frames along a recorded path. See sweep §3.2. |
 | `internal/revolvemesh/` | Revolve rings, cells, caps, cap frames, construction and area proofs, the section proof that a full turn's facets stay apart, quarter-turn cap-rim blend stations, faceted mesh and bounds, and sector-bore cap fans, station steps and projected patches. |
 | `internal/revolvecontactmemo/` | Exact keys and bounded document-owned certificates for completed Revolve facet-contact audits. See tessellation §9. |
+| `internal/keptmesh/` | What a mesh leaves for its body under another placement: how far the move shifts a vertex, what that adds to areas and volume, and the facet checks proven with room for it. See tessellation §1.1. |
 | `internal/revolvetess/` | Assembles Revolve and chain Sweep angular meshes over topology nodes, including station coordinates, retries, sheet and solid audits, and proof publication. See tessellation §8–§11 and sweep §15.8–§15.9. |
 | `internal/revolveplan/` | Revolve and chain records, node builders, mesh walks, pair gates and complete ring proof. Root `revolvePayload` aliases its record. See evaluator §6, §8; general-boolean §3; surface-intersection §2.1; revolve-axis. |
 | `internal/revolvebore/` | Operand gates for an axial prism bore through a Revolve, and the exact map of a coaxial prism into the Revolve's axial frame. |

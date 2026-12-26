@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/filletband"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/prismshell"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -72,11 +73,16 @@ type Face struct {
 	Wall             sectionrecord.CurveSegment
 	Z0, Z1           float64
 	Z0Delta, Z1Delta float64
-	Side0, Side1     []brepgeom.Split
-	Delta            float64
-	Role             string
-	Blend            string
-	WallCarrier      brepgeom.CircleCarrier
+	// Denoted is the exact level a planar face at a displaced Z0 denotes, where
+	// the source record states it (agent-docs/prism-boolean-design.md Part G §3
+	// "Flush cap contact"). It answers only for the Z0 and Z0Delta it was
+	// recorded with, so a copy that moves the level loses it. A swept face has none.
+	Denoted      prismplacement.LevelDenotation
+	Side0, Side1 []brepgeom.Split
+	Delta        float64
+	Role         string
+	Blend        string
+	WallCarrier  brepgeom.CircleCarrier
 	// WallLine is the recorded line a straight Wall restates through moved ends
 	// (JoinProfile, a route E trim), walked the way Wall is. The wall's
 	// direction is read from it. nil for a wall that is its own record.
@@ -380,6 +386,10 @@ type Stack struct {
 	// ExactCircles reports that every circle and arc of Slabs lies on the
 	// circle of the wall it denotes: Delta displaces their ends alone.
 	ExactCircles bool
+	// Joined marks slabs that a later one-face Union added a region to
+	// (prismboolean.KeepStack). They are no A1 operand: such a body joins the next one
+	// through that route again, or from its remembered sources.
+	Joined bool
 }
 
 // CutOperands are the exact prism records whose regularized Cut an eligible
@@ -393,7 +403,7 @@ type CutOperands struct {
 // Payload is the evaluator's record of an analytically trimmed body. Every
 // face frame is stated in the payload's unplaced coordinates and xform places
 // the whole body, as every payload does. stack is nil for every record but
-// an A1 result's. loopBands holds a route L chamfer's or fillet's bands
+// an A1 result's and a one-face Union's of one. loopBands holds a route L chamfer's or fillet's bands
 // (agent-docs/modify-design.md Part G §4.2 step 5, agent-docs/modify-design.md Part L §4):
 // each band's patches are faces of the body and no face of the record, and
 // the body build attaches them (band.go, fillet.go). It

@@ -384,7 +384,7 @@ func sew(ctx context.Context, alloc topo.Alloc, body *topo.Body, holes []Hole, s
 	for _, h := range holes {
 		if h.Joined {
 			more = append(more, h.Body)
-			body.Bounds = hull(body.Bounds, h.Body.Bounds)
+			body.Bounds = Hull(body.Bounds, h.Body.Bounds)
 		} else {
 			less = append(less, h.Body)
 		}
@@ -392,8 +392,8 @@ func sew(ctx context.Context, alloc topo.Alloc, body *topo.Body, holes []Hole, s
 	return revolvebore.Combine(body, less, more)
 }
 
-// hull is a box that holds both boxes.
-func hull(a, b measurement.Box) measurement.Box {
+// Hull is a box that holds both boxes.
+func Hull(a, b measurement.Box) measurement.Box {
 	bound := math.Max(a.Bound.Base(), b.Bound.Base())
 	return measurement.Box{
 		Min:   r3.NewVec(math.Min(a.Min.X, b.Min.X), math.Min(a.Min.Y, b.Min.Y), math.Min(a.Min.Z, b.Min.Z)),

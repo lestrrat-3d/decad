@@ -7,13 +7,13 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/compositesweep"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/keptmesh"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolvemesh"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
-	"github.com/lestrrat-3d/decad/internal/tessaudit"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -38,12 +38,14 @@ type Assembly struct {
 	verifyBoundary  bool
 	verifyAll       bool
 	coordinateBound float64
+	xform           r3.Transform // the placement of every span
+	keep            *keeper
 }
 
 // NewAssembly prepares the existing station table after the root mesh and
 // operation budget have been created.
 func NewAssembly(mesh *topo.Mesh, byRole map[string]*topo.Face, spanCount, profileSamples int,
-	closed, surface bool, freeformTarget float64, budget *proofbound.WorkBudget,
+	closed, surface bool, xform r3.Transform, freeformTarget float64, budget *proofbound.WorkBudget,
 	resolve ResolveRevolve, verifyBoundary, verifyAll bool) *Assembly {
 	stations := spanCount + 1
 	if closed {
@@ -51,9 +53,12 @@ func NewAssembly(mesh *topo.Mesh, byRole map[string]*topo.Face, spanCount, profi
 	}
 	a := &Assembly{
 		mesh: mesh, byRole: byRole, spanCount: spanCount, profileSamples: profileSamples,
-		closed: closed, surface: surface, freeformTarget: freeformTarget,
+		closed: closed, surface: surface, xform: xform, freeformTarget: freeformTarget,
 		budget: budget, resolve: resolve, verifyBoundary: verifyBoundary, verifyAll: verifyAll,
 		join: make([][]int, stations), joinBound: make([][]float64, stations),
+	}
+	if freeformTarget == 0 {
+		a.keep = &keeper{}
 	}
 	for i := range a.join {
 		a.join[i] = make([]int, profileSamples)
@@ -72,6 +77,18 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 		a.profileSamples, a.freeformTarget, a.resolve)
 	if err != nil {
 		return fmt.Errorf(`sweep path span %d: %w`, i, err)
+	}
+	var unplaced []r3.Vec
+	if a.keep != nil {
+		if unplaced = a.keep.piece(span, piece, a.profileSamples); unplaced == nil {
+			a.keep = nil
+		}
+	}
+	add := func(j int) {
+		a.mesh.Vertices = append(a.mesh.Vertices, piece.Vertices[j])
+		if a.keep != nil {
+			a.keep.unplaced = append(a.keep.unplaced, unplaced[j])
+		}
 	}
 	local := make([]int, len(piece.Vertices))
 	for j := range local {
@@ -93,7 +110,7 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 			shared := a.join[boundary.section][station]
 			if shared < 0 {
 				shared = len(a.mesh.Vertices)
-				a.mesh.Vertices = append(a.mesh.Vertices, piece.Vertices[boundary.index])
+				add(boundary.index)
 				a.join[boundary.section][station] = shared
 				a.joinBound[boundary.section][station] = vertexBounds[boundary.index]
 			} else if a.mesh.Vertices[shared] != piece.Vertices[boundary.index] {
@@ -129,13 +146,13 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 			used[v] = true
 		}
 	}
-	for j, v := range piece.Vertices {
+	for j := range piece.Vertices {
 		if err := a.budget.Step(); err != nil {
 			return err
 		}
 		if local[j] < 0 && used[j] {
 			local[j] = len(a.mesh.Vertices)
-			a.mesh.Vertices = append(a.mesh.Vertices, v)
+			add(j)
 		}
 	}
 	a.coordinateBound = max(a.coordinateBound, proofbound.AbsSumUpper(spanCoordinateBound, maxMove))
@@ -155,6 +172,9 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 			return fmt.Errorf(`%w: the composite sweep carries no face for role %q`, decaderr.ErrDegenerate, role)
 		}
 		topobuild.AddTriangle(a.mesh, [3]int{local[triangle[0]], local[triangle[1]], local[triangle[2]]}, face)
+		if a.keep != nil {
+			a.keep.triangle(role)
+		}
 		if len(a.mesh.Triangles) > MaxFacets {
 			return proofbound.WithWorkLimit(fmt.Errorf(`%w: the composite sweep mesh exceeds the fixed facet ceiling`, decaderr.ErrUnsupported),
 				"mesh_facets", uint64(len(a.mesh.Triangles)), MaxFacets)
@@ -199,33 +219,70 @@ func (a *Assembly) AfterBodyAudit(ctx context.Context) error {
 			return err
 		}
 	}
-	auditBudget := proofbound.NewWorkBudget(ctx)
-	if err := revolvemesh.CheckRevolveFacetAreas(auditBudget,
-		a.mesh.Vertices, a.mesh.Triangles, a.coordinateBound); err != nil {
+	coord, room := a.coordinateBound, &keptmesh.Room{Area: a.coordinateBound}
+	if a.keep != nil {
+		for _, v := range a.keep.unplaced {
+			a.keep.coordMax = max(a.keep.coordMax, proofbound.VecMaxAbs(v))
+		}
+		room.Area = max(coord, keptmesh.RoomFor(coord, a.keep.coordMax, a.xform))
+	}
+	// The pair tests can only refuse the mesh, so a modeling operation
+	// leaves them to Document.Verify (topo.SettleMeshChecks). The work ceiling
+	// stays here, because that refusal is what chords an operand coarser.
+	verts, tris, spanOf := a.mesh.Vertices, a.mesh.Triangles, a.triangleSpan
+	var boxes [][2]r3.Vec
+	if a.verifyBoundary {
+		verts, tris = slices.Clone(verts), slices.Clone(tris)
+		boxes = make([][2]r3.Vec, len(tris))
+		for i, tri := range tris {
+			boxes[i] = meshbool.TriBox(verts, tri)
+		}
+	}
+	// The held check outlives the assembly, so it must not reach a.
+	boundary := a.verifyBoundary
+	prove := func(ctx context.Context, delta float64) (pairs compositesweep.CrossSpanPairs, err error) {
+		budget := proofbound.NewWorkBudget(ctx)
+		if err := revolvemesh.CheckRevolveFacetAreas(budget, verts, tris, delta); err != nil || !boundary {
+			return pairs, err
+		}
+		return compositesweep.ListCrossSpanPairs(budget, boxes, tris, spanOf, delta)
+	}
+	pairs, err := prove(ctx, room.Area)
+	if err != nil && room.Area > coord && ctx.Err() == nil {
+		room.Area = coord
+		pairs, err = prove(ctx, coord)
+	}
+	if err != nil {
 		return err
 	}
 	if a.verifyBoundary {
-		// The pair tests can only refuse the mesh, so a modeling operation
-		// leaves them to Document.Verify (tessaudit.Leave). The work ceiling
-		// stays here, because that refusal is what chords an operand coarser.
-		boxes := make([][2]r3.Vec, len(a.mesh.Triangles))
-		for i, tri := range a.mesh.Triangles {
-			boxes[i] = meshbool.TriBox(a.mesh.Vertices, tri)
+		held := room.Area
+		if a.keep != nil {
+			room.Admits = crossSpansAdmitted(a.keep.unplaced, tris, spanOf)
 		}
-		pairs, err := compositesweep.ListCrossSpanPairs(auditBudget, boxes,
-			a.mesh.Triangles, a.triangleSpan, a.coordinateBound)
-		if err != nil {
-			return err
-		}
-		verts, tris, spanOf := slices.Clone(a.mesh.Vertices), slices.Clone(a.mesh.Triangles), a.triangleSpan
-		if err := tessaudit.Leave(ctx, func(ctx context.Context) error {
+		room.HoldApart(coord, func(ctx context.Context, delta float64) error {
+			pairs := pairs
+			if delta != held {
+				var err error
+				if pairs, err = prove(ctx, delta); err != nil {
+					return err
+				}
+			}
 			return pairs.AuditMesh(proofbound.NewWorkBudget(ctx), verts, tris, spanOf)
-		}); err != nil {
+		})
+		if err := topo.SettleMeshChecks(ctx, []*topo.HeldCheck{room.Check}); err != nil {
 			return err
 		}
 	}
-	if !a.surface && tessellation.OrientationSign(a.mesh.Vertices, a.mesh.Triangles, r3.Vec{}) <= 0 {
-		return fmt.Errorf(`%w: the composite sweep mesh does not enclose a positive volume`, decaderr.ErrUnsupported)
+	volume := 0.0
+	if !a.surface {
+		var ok bool
+		if volume, ok = enclosed(a.mesh.Vertices, a.mesh.Triangles); !ok {
+			return fmt.Errorf(`%w: the composite sweep mesh does not enclose a positive volume`, decaderr.ErrUnsupported)
+		}
+	}
+	if a.keep != nil {
+		a.keep.rooms, a.keep.volume = append(a.keep.rooms, room), volume
 	}
 	a.mesh.SymDiffOK = a.verifyAll && !a.surface
 	return nil
