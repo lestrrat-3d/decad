@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/r3"
 )
@@ -103,6 +104,7 @@ func quarterTurn(ctx context.Context, b *Body, axis, about r3.Vec, turns int) (*
 		}
 		return nil, fmt.Errorf("%w: the turned solid is not one the evaluator can prove: %s", ErrUnsupported, err)
 	}
+	facetedrecord.CarryGridBoolean(bodyNode(turned), payload)
 	return commitModifyResult(ctx, OperationQuarterTurn, b, turned)
 }
 

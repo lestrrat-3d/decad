@@ -55,6 +55,11 @@ type Payload struct {
 	// produced by the generic mesh Boolean after its topology and volume audit.
 	// Rigid placement and positive similarity retain this certificate.
 	BooleanSimilaritySource bool
+	// GridBoolean marks a Boolean result built on the grid of its operands'
+	// coordinates (agent-docs/orthogonal-design.md, the Boolean part). Shell reads
+	// it to tell such a body from a mesh a caller made a solid. Placement,
+	// similarity and the operations that rebuild the grid retain it.
+	GridBoolean bool
 	// ObliqueBoss retains the two authenticated prism sources for one complete
 	// plate-to-cylinder junction. A later Fillet rebuilds from these records.
 	ObliqueBoss      *ObliqueBossRecord

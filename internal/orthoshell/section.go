@@ -17,9 +17,20 @@ import (
 // corner of a loop is a coordinate of the solid. The loops come in the order of their lowest, leftmost corners (by iv, then ia). A layer with no cell, a plane on a grid line or outside the
 // solid, and a cut whose cells meet only at a corner are ErrUnsupported.
 func SectionLoops(verts []r3.Vec, tris [][3]int, axis int, coord float64, ia, iv int) ([][][2]float64, error) {
-	if len(verts) == 0 || len(tris) == 0 || axis < 0 || axis > 2 || ia == iv || ia == axis || iv == axis ||
-		ia < 0 || ia > 2 || iv < 0 || iv > 2 {
-		return nil, fmt.Errorf("%w: a section needs a solid, an axis and the two other axes", ErrUnsupported)
+	sections, err := NewSections(verts, tris)
+	if err != nil {
+		return nil, err
+	}
+	return sections.Loops(axis, coord, ia, iv)
+}
+
+// Sections is an orthogonal polyhedron's occupancy grid, built once for any number of cuts through it.
+type Sections struct{ sg *solidGrid }
+
+// NewSections builds the grid of a solid that SectionLoops admits.
+func NewSections(verts []r3.Vec, tris [][3]int) (*Sections, error) {
+	if len(verts) == 0 || len(tris) == 0 {
+		return nil, fmt.Errorf("%w: a section needs a solid", ErrUnsupported)
 	}
 	axes, signs, err := classify(verts, tris)
 	if err != nil {
@@ -29,6 +40,15 @@ func SectionLoops(verts []r3.Vec, tris [][3]int, axis int, coord float64, ia, iv
 	if err != nil {
 		return nil, err
 	}
+	return &Sections{sg: sg}, nil
+}
+
+// Loops is SectionLoops over the grid s holds.
+func (s *Sections) Loops(axis int, coord float64, ia, iv int) ([][][2]float64, error) {
+	if axis < 0 || axis > 2 || ia == iv || ia == axis || iv == axis || ia < 0 || ia > 2 || iv < 0 || iv > 2 {
+		return nil, fmt.Errorf("%w: a section needs an axis and the two other axes", ErrUnsupported)
+	}
+	sg := s.sg
 	lines := sg.u.c[axis]
 	k := -1
 	for i := range len(lines) - 1 {

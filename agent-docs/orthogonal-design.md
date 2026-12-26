@@ -13,8 +13,12 @@ root hook is `shell_orthogonal.go`, called from `Shell` before the receiver rout
 
 The wall of a shell of thickness `t` is the solid less its cavity. For a polyhedron whose faces all square to an axis the
 cavity is the solid eroded by a cube of side `2t`, which is its inward offset with the offset planes meeting in a sharp corner at
-every edge, the mitered offset a CAD shell makes. The walls are then a union of grid cells, and the result is read back as a mesh
+every edge. The walls are then a union of grid cells, and the result is read back as a mesh
 solid. No Boolean runs.
+
+The sharp corner belongs to a mesh a caller made a solid. A Boolean result with exact vertices is a part whose sections are
+known, so its inward shell follows `agent-docs/modify-design.md` §8: the cavity is every point at least `t` from a kept face, and
+it has a rounded edge along a reflex edge of the solid (O13).
 
 | Decision | Rule |
 |---|---|
@@ -32,19 +36,33 @@ solid. No Boolean runs.
 | O11 | A `Centered` shell puts half the thickness each side of the surface: the cells of the inward walls of thickness `t/2` joined to those of the outward walls of thickness `t/2`, both on the one refined grid the solid, the removed faces and `t/2` fix, so the union is a cell-wise OR (`orthoshell.CenteredWalls`). Over a removed face the wall is open in both halves. The closed form is a dilation less an erosion with an inner void, so it holds two shells. A receiver this route does not take is `ErrUnsupported` under `Centered`, since no other route builds that sense; walls whose inner halves meet are `ErrDegenerate`. |
 | O12 | `FaceThickness(normal, t)` gives the walls whose outward normal is a world axis direction their own thickness, for an `Inward` shell. The cavity is the solid eroded by the box that reaches `t(-a)` toward `-a` and `t(+a)` toward `+a` on each axis `a`, computed on the refined grid whose lines are every coordinate plus and minus each thickness, so each wall is as thick as its direction says and walls of two directions meet in a mitred corner. A removed face's slab is as deep as that axis's two thicknesses together. A direction left unnamed takes Shell's thickness, and a direction named twice takes its last thickness. A normal that is not exactly a world axis direction, a zero thickness, a sense other than `Inward` and a cavity that lies only in the slab over an opening (the walls meet) are `ErrDegenerate`; a body that is not a faceted axis-square solid is `ErrUnsupported`. The tests give a block a 3 mm floor and a 4 mm east wall beside 1 mm walls and read the volumes, bounds and points. A thickness assigned to the opposite direction fails them. |
 
+O13. `Shell` and `ShellClosed`, `Inward`, take a Boolean result by `internal/gridshell/` before the grid walls. The body is a
+Boolean result when its record says so: a mesh Boolean's (`BooleanSimilaritySource`) or a grid Boolean's (`GridBoolean`), which
+`MoveFace`, `Stretch`, `QuarterTurn`, `Offset`, a pattern and a placement keep. The solid is read along each world axis, from
+either end, as its sections between the levels of its faces, at most 32 levels. Layers of one outline with holes that start or end
+at a level are a stacked prism whose interfaces `stackedrecord.Derive` proves. `stackedunion.Many` states any other set as a prism,
+a stacked prism or a BRep. That record is built and takes its own Shell route, an axis along which the solid is one prism first. Each removed face is
+found on it by the centroids of the mesh's triangles. The record may part a flat region into faces differently from the mesh, so
+the removed and kept triangles are counted over each run of faces of one plane that edges join, and a run that holds both
+declines. A shell past a survey's work limit ends the attempts, since the other stacks state the same solid. Where no record or
+no route of it builds the shell, the grid walls O2 to O8 answer as they do for a mesh solid. `Outward`, `Centered` and
+`FaceThickness` build the grid walls for every receiver.
+
 ### 2. Not covered
 
 - A receiver that is not orthogonal, and one with a vertex bound (a Boolean result, whose held vertices carry the evaluator's
   bound).
 - A grid of more than four million cells.
 - Walls whose boundary touches itself along an edge.
-- Rounded inside corners: the offset is mitered, as the planes of a CAD shell are.
+- Rounded inside corners in the grid walls: their offset is mitered.
 
 ### 3. Tests
 
 The internal tests work boxes and an L-shaped prism by hand: the walls' volume is the solid's less the cavity's, with the cavity
 eroded from the floor to the open top, and the L's cavity has its sharp corner and area `5`. The public tests shell a box
-and an L-shaped mesh solid, open and closed, and read points in the wall, the miter and the cavity.
+and an L-shaped mesh solid, open and closed, and read points in the wall, the miter and the cavity. The tests of O13 shell an
+L-shaped union, turned too, and a slotted block, and read the volume with one round of radius `t` along each reflex edge. Its
+internal tests read a block, a step, a through hole and a hidden pocket along each axis.
 
 ## Boolean
 

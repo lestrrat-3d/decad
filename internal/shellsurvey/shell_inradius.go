@@ -76,6 +76,11 @@ func SectionInradius(budget *proofbound.WorkBudget, profile boundarywalk.Profile
 	if err != nil {
 		return 0, false, err
 	}
+	if !enough {
+		if enough, err = survey2d.RectilinearWitness(budget, loops, thickness, thicknessDelta, tol); err != nil {
+			return 0, false, err
+		}
+	}
 	if enough {
 		return 0, true, nil
 	}

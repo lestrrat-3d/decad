@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
@@ -428,5 +429,6 @@ func (rp resolvedPattern) quarterTurnedInstance(ctx context.Context, d *Document
 	if err != nil {
 		return nil, false
 	}
+	facetedrecord.CarryGridBoolean(bodyNode(body), held)
 	return body, true
 }
