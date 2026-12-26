@@ -2379,6 +2379,12 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   from what its corners lie outside the cylinder and what the facet's normal turns from the direction away from the
   axis. The slab about such a facet's plane keeps its width on the outer side and is that narrow on the inner side
   (`closeRegion.cylinderSide`). An exact face that crosses the wall owes a strip one bound wide, not two.
+- **Gaps of a wall.** A point of such a facet that lies a gap `g` inside its cylinder moves at least `g` away from the
+  axis, less what that direction turns on the way. Of its bound `b` only `sqrt(b² - g²)` is left square to that
+  direction. Along a direction at cosine `c` to it the move has at most `b` where `b·c` reaches `g`, and
+  `g·c + sqrt(b² - g²)·sin` otherwise; the least is the same for the opposite direction, negated. The facet is read
+  in eight strips along the axis, each with its smallest gap and its largest cosine (`closeRegion.cutStrips`,
+  `gapStrip.along`). The gap is highest in the middle of a facet, where the facet's bound is the gap itself.
 - **Limit.** The result still does not hold such an opening as a face. Where the
   wider bound stays within the tolerance `Verify` reads the body as `Sound`,
   although a narrow opening within the held bounds may be missing. The body's
