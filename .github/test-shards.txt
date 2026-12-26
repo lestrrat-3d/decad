@@ -593,7 +593,6 @@
 13	3.00	TestCounterboreNearTheGrooveIsCut
 13	1.00	TestBooleanReadsNearPatchesOnly
 13	2.60	TestUnionChargedRootJoinsCloserThanMesh
-5	5.00	TestThreadOnATurnedTube
 14	0.40	TestCLAUDEMDLayoutStaysCompact
 14	3.70	TestCertifyFacetedCopiesPassesExactMaps
 14	48.20	TestChamferConcaveArcEndHoldsItsBound
@@ -717,7 +716,8 @@
 11	24.40	TestUnionCrossingLugsRows
 11	10.30	TestCrossingLugsLaterOperations
 11	4.60	TestUnionCrossingLugsDeclined
-6	4.00	TestThreadBesideAShoulderIsCut
-1	8.00	TestThreadThroughAStack
+6	6.21	TestThreadBesideAShoulderIsCut
+1	11.41	TestThreadThroughAStack
+1	7.28	TestThreadOnATurnedTube
 5	8.90	TestCrossingLugsClosedRingDeclined
 6	5.50	TestCrossingLugsGroovedHub
