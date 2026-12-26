@@ -766,6 +766,7 @@
 3	0.01	TestVertexPlacedPrismBoundEnclosesDisplacement
 3	0.02	TestWallReadingBoundEnclosesCurvedWeb
 3	0.01	TestWithChordToleranceRefusesBadTolerances
+4	3.00	TestMovedBallTakesBlends
 4	0.03	FuzzBoolean
 4	0.01	TestArrangePlacesBodiesInShelves
 4	0.01	TestAsymmetricChamferRepeatable
@@ -3249,6 +3250,9 @@
 13	0.02	TestWallSphericalZoneReadsFlats
 13	0.40	TestWeldedBoxCoversTheDrawnCorners
 13	1.50	TestCutInsideABoxLeavesACavity
+4	2.00	TestMovedRoundToolIsExact
+5	0.10	TestMovedToolMakesASecondHole
+4	0.50	TestRoundToolAtAnOddPlaceIsExact
 13	0.50	TestTwoCavitiesStayInOneLump
 13	0.50	TestSeparateLumpsStaySeparate
 13	2.00	TestPointInsideIsItsOwnClosestPoint
