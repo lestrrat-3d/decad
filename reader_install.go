@@ -18,6 +18,13 @@ import (
 // (agent-docs/step-export-design.md). It lives in the root because it reads
 // the unexported node a Face handle holds.
 func init() {
+	facedeparture.Reader = func(face any) bool {
+		f, ok := face.(*Face)
+		if !ok || f == nil {
+			return true
+		}
+		return facedeparture.TagDeparts(&f.n)
+	}
 	facedeparture.GapReader = func(face any, written surfacegeom.Surface) (float64, bool) {
 		f, ok := face.(*Face)
 		if !ok || f == nil {

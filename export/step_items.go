@@ -85,7 +85,7 @@ func NewSTEPItemsFile(ctx context.Context, items []STEPItem, tol units.Value, he
 			return STEPItemsFile{}, fmt.Errorf("export: STEP item %q: %w", it.Name, err)
 		}
 		plans[k] = plan
-		exact, faceted = exact || plan.analytic, faceted || !plan.analytic
+		exact, faceted = exact || plan.statesUncertainty(), faceted || !plan.statesUncertainty()
 		parts[k] = STEPPart{Name: it.Name, Analytic: plan.analytic, Tolerance: used, HeldFloor: held}
 	}
 	sc := b.addSTEPContext(exact, faceted)

@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/step"
 	"github.com/lestrrat-3d/step/ap214"
+	"github.com/lestrrat-3d/units"
 )
 
 // bendRim is one end of a pipe bend: the tube circle that bounds it, the use
@@ -18,10 +19,11 @@ type bendRim struct {
 	forward bool // whether use runs along its edge
 	circle  decad.Circle3
 	start   r3.Vec
+	bound   float64 // how far start may lie from the vertex it denotes, in millimetres
 }
 
 // pipeBendRims reads a torus face's two loops as the ends of a pipe bend: one
-// full circle each, about an axis across the torus's. The two circles of a
+// full circle each, in a plane that holds the torus axis. The two circles of a
 // whole turn run about the axis instead (supportsAnalyticWholeTorus).
 func pipeBendRims(loops []*decad.Loop, torus decad.Torus) ([2]bendRim, bool) {
 	var rims [2]bendRim
@@ -34,25 +36,42 @@ func pipeBendRims(loops []*decad.Loop, torus decad.Torus) ([2]bendRim, bool) {
 		}
 		use := loop.CoEdges()[0]
 		circle, ok := use.Edge().Curve().(decad.Circle3)
-		if !ok || math.Abs(circle.Axis.Dot(torus.Axis)) > 0.5 {
+		if !ok || circle.Axis.Dot(torus.Axis) != 0 {
 			return rims, false
 		}
-		rims[i] = bendRim{use: use, forward: use.IsForward(), circle: circle, start: use.Start().Position().Value}
+		start := use.Start().Position()
+		bound, err := start.Bound.In(units.Millimeter)
+		if err != nil {
+			return rims, false
+		}
+		rims[i] = bendRim{use: use, forward: use.IsForward(), circle: circle, start: start.Value, bound: bound}
 	}
 	return rims, true
 }
 
-// supportsAnalyticPipeBend admits a pipe bend: two circles round the tube, a tube that clears the axis, and start vertices at one
-// height and one distance from the axis within statedUncertainty, so an arc about the axis joins them as the synthetic seam.
-// How far the circles lie off the torus is keepsStated's to bound.
+// supportsAnalyticPipeBend admits a pipe bend whose two rims are circles of
+// the torus's own tube: the torus's Minor as radius, the centre on the tube's
+// centre circle and the start vertex in the circle's plane. The start vertices
+// lie at one height and one distance from the axis, up to their own stated
+// bounds, so an arc about the axis joins them as the synthetic seam. Every
+// other leg is an exact equality, and every leg only refuses. The tube must
+// clear the axis.
 func supportsAnalyticPipeBend(rims [2]bendRim, torus decad.Torus) bool {
 	major, minor, ok := torusRadii(torus)
 	if !ok || major <= minor {
 		return false
 	}
+	for _, rim := range rims {
+		radius, err := rim.circle.Radius.In(units.Millimeter)
+		centre := rim.circle.Center.Sub(torus.Center)
+		if err != nil || radius != minor || centre.Len() != major || centre.Dot(torus.Axis) != 0 ||
+			centre.Dot(rim.circle.Axis) != 0 || rim.start.Sub(rim.circle.Center).Dot(rim.circle.Axis) != 0 {
+			return false
+		}
+	}
 	a, b := rims[0].start.Sub(torus.Center), rims[1].start.Sub(torus.Center)
-	apart := math.Hypot(a.Dot(torus.Axis)-b.Dot(torus.Axis), a.Cross(torus.Axis).Len()-b.Cross(torus.Axis).Len())
-	return a != b && apart <= statedUncertainty
+	slack := rims[0].bound + rims[1].bound
+	return a != b && math.Abs(a.Dot(torus.Axis)-b.Dot(torus.Axis)) <= slack && math.Abs(a.Len()-b.Len()) <= slack
 }
 
 // bendSeamAxis is the direction about which the seam turns counter-clockwise
@@ -86,7 +105,7 @@ func pipeBendsOriented(body *decad.Body, walks map[*decad.Face]bool) (bool, erro
 		if !ok {
 			continue
 		}
-		rims, ok := pipeBendRims(face.Loops(), torus)
+		rims, ok := statedBendRims(face.Loops(), torus)
 		if !ok {
 			continue
 		}

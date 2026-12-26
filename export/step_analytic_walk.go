@@ -25,7 +25,7 @@ func isWalkedPatch(face *decad.Face) bool {
 	case decad.Cone, decad.Sphere:
 		return len(loops) == 1
 	case decad.Torus:
-		_, bend := pipeBendRims(loops, surface)
+		_, bend := statedBendRims(loops, surface)
 		return bend || len(loops) == 1 && isHornPatch(loops[0])
 	}
 	return false
@@ -232,4 +232,26 @@ func (b *analyticSTEPBuilder) addWalkedLoopFace(
 	}
 	bound := b.Add(ap214.FaceOuterBound("", b.Add(ap214.EdgeLoop("", oriented...)), true))
 	return b.Add(ap214.AdvancedFace("", surface, sameSense, bound)), nil
+}
+
+// loopVerticesExact reports whether every vertex a loop walks is Exact. It
+// only refuses: a patch vertex whose position carries a bound is not proven
+// to lie on the arcs, generators and surface the file states through it, so
+// the body takes the faceted writer.
+func loopVerticesExact(loop *decad.Loop) bool {
+	for _, ce := range loop.CoEdges() {
+		if ce.Start().Position().Exactness != decad.Exact {
+			return false
+		}
+	}
+	return true
+}
+
+// arcInItsPlane reports whether both of an arc edge's vertices lie in the
+// plane through the arc's Center normal to its Axis, by an exactly zero dot
+// product. It only refuses: an arc record whose Axis does not hold its own
+// vertices states a circle the edge does not run on.
+func arcInItsPlane(edge *decad.Edge, arc decad.Arc3) bool {
+	return edge.Start().Position().Value.Sub(arc.Center).Dot(arc.Axis) == 0 &&
+		edge.End().Position().Value.Sub(arc.Center).Dot(arc.Axis) == 0
 }

@@ -12,28 +12,15 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// supportsAnalyticCone reports whether a cone face is a full wall of two circles, a wall of one circle that ends in its tip,
-// or a patch of one loop of at least three edges, arcs and generator lines with both kinds present. A
-// chamfer's corner patch is such a loop: two arcs and two generators at a
-// convex corner, or one arc and two generators meeting at the apex vertex at
-// a reflex one.
-func supportsAnalyticCone(face *decad.Face, cone decad.Cone) bool {
-	loops := face.Loops()
-	for _, loop := range loops {
-		if !supportsAnalyticCircleLoop(loop) {
-			return len(loops) == 1 && supportsAnalyticConePatch(loop)
-		}
-		// The wall must keep clear of its tip, or end in it.
-		radius, ok := loopCircleRadius(loop)
-		if !ok || !(radius > statedUncertainty) {
-			return false
-		}
+// supportsAnalyticCone reports whether a cone face is a full wall
+// (supportsAnalyticConeWall) or a patch (supportsAnalyticConePatch). A cone
+// of one circle loop, which reaches its apex without a vertex there, is
+// written faceted.
+func supportsAnalyticCone(loops []*decad.Loop, cone decad.Cone) bool {
+	if len(loops) == 1 {
+		return supportsAnalyticConePatch(loops[0], cone)
 	}
-	if len(loops) != 2 {
-		return len(loops) == 1
-	}
-	_, agree, err := orientFullWall(face, cone.Origin, cone.Axis)
-	return err == nil && agree
+	return supportsAnalyticConeWall(loops, cone)
 }
 
 // loopCircleRadius is the radius of a one-circle loop's circle, in millimetres.
@@ -46,20 +33,65 @@ func loopCircleRadius(loop *decad.Loop) (float64, bool) {
 	return radius, err == nil
 }
 
-// supportsAnalyticConePatch is supportsAnalyticCone for a patch.
-func supportsAnalyticConePatch(loop *decad.Loop) bool {
+// supportsAnalyticConePatch admits a cone face of one loop of at least three
+// edges on a cone whose Radius is exactly zero, so its Origin is the apex:
+// each edge an Arc3 about the cone's axis (its Axis the cone's or its
+// negation and its Center on the axis, exactly, with both vertices in its
+// plane, arcInItsPlane) or a Line3 along a generator (an exactly zero cross
+// product of its two ends taken from the apex), with both kinds present and
+// every vertex Exact (loopVerticesExact). A
+// chamfer's corner patch is such a loop: two arcs and two generators at a
+// convex corner, or one arc and two generators meeting at the apex vertex at
+// a reflex one.
+func supportsAnalyticConePatch(loop *decad.Loop, cone decad.Cone) bool {
+	coedges := loop.CoEdges()
+	if len(coedges) < 3 || cone.Radius.Mag() != 0 || !loopVerticesExact(loop) {
+		return false
+	}
 	arcs, lines := 0, 0
-	for _, ce := range loop.CoEdges() {
-		switch ce.Edge().Curve().(type) {
+	for _, ce := range coedges {
+		edge := ce.Edge()
+		switch c := edge.Curve().(type) {
 		case decad.Arc3:
+			if !axesAlign(c.Axis, cone.Axis) || c.Center.Sub(cone.Origin).Cross(cone.Axis) != (r3.Vec{}) ||
+				!arcInItsPlane(edge, c) {
+				return false
+			}
 			arcs++
 		case decad.Line3:
+			a := edge.Start().Position().Value.Sub(cone.Origin)
+			b := edge.End().Position().Value.Sub(cone.Origin)
+			if a == b || a.Cross(b) != (r3.Vec{}) {
+				return false
+			}
 			lines++
 		default:
 			return false
 		}
 	}
-	return arcs+lines >= 3 && arcs > 0 && lines > 0
+	return arcs > 0 && lines > 0
+}
+
+// supportsAnalyticConeWall reports whether a cone face is a full wall: two
+// one-circle loops, neither at the apex, whose start vertices lie on one meridian
+// of the cone, so a straight seam between them runs along a generator.
+func supportsAnalyticConeWall(loops []*decad.Loop, cone decad.Cone) bool {
+	if len(loops) != 2 {
+		return false
+	}
+	for _, loop := range loops {
+		if !supportsAnalyticCircleLoop(loop) {
+			return false
+		}
+	}
+	start := loops[0].CoEdges()[0].Start().Position().Value
+	end := loops[1].CoEdges()[0].Start().Position().Value
+	a, okA := radialAbout(cone.Origin, cone.Axis, start)
+	b, okB := radialAbout(cone.Origin, cone.Axis, end)
+	if !okA || !okB {
+		return false
+	}
+	return a.Cross(b) == (r3.Vec{}) && a.Dot(b) > 0
 }
 
 // writtenCone is the cone the file states for a cone face with these loops. One bounded by whole circles is placed on the
@@ -108,7 +140,7 @@ func (b *analyticSTEPBuilder) conicalSurface(cone decad.Cone, reference r3.Vec) 
 	)), nil
 }
 
-// addConePatchFace writes a cone patch (supportsAnalyticConePatch). Its sense
+// addConePatchFace writes a cone patch (supportsStatedConePatch). Its sense
 // is its outward normal against the radial direction at its first vertex off
 // the axis, the apex being the only vertex on it, and its loop is walked as
 // patchWalks decided.

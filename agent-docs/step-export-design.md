@@ -54,11 +54,22 @@ representation through the same rigid placement as a solid part.
     takes the faceted writer. It refuses the chord tolerances `Body.Tessellate` refuses as arguments.
   - Where `Verify` has found a check of the body failing, both writers request `Body.Tessellate` at `VerifyBoundary`
     and return what it returns.
-  - A part with exact faces refers to a representation context that states an uncertainty of 1e-7 mm (Stated
-    uncertainty below). A faceted part refers to one that states none.
+  - A part with exact faces that are all proven refers to a representation context that states an uncertainty of
+    1e-7 mm (Stated uncertainty below). A faceted part refers to one that states none, and so does an exact part that
+    is not proven that near.
 - Admit one valid `BodySolid` of one or more lumps, each with one outer shell
   and any number of void shells (§9). Sheets follow Sheet geometry above. Refuse a mesh whose connected
   facet sets do not match the body's shells one to one.
+- **Two ways to exact faces** (`admitAnalyticSTEP`).
+  - By record: a sheet, or a solid of one shell, whose faces state no departure from their tags (`facedeparture.Stated`)
+    and pass the shape checks of `admitAnalyticFaces`. The file states the uncertainty only where every face is also
+    proven to keep within it. Two such bodies are written exact and not proven: a square loft with a round bore, whose
+    caps hold a chord allowance, and a `Cut` whose cavity touches the outer shell, whose vertices state 3.5e-6 mm.
+  - By proof: every face is proven to keep within the stated uncertainty (`admitStatedSTEP`), with cavities and several
+    lumps allowed. This way only adds bodies to the first.
+  - Neither way takes a plane face with a hole stated to run the way round its outer loop does
+    (`planeHolesRunRight`): the writer turns a whole face's loops together and takes its neighbours' walks from them, so
+    the file would name the wrong side of a curved neighbour. The check only rejects.
 - **Stated uncertainty.** An exact face is true in the file when its proven departure is at most the uncertainty the file
   states. `statedUncertainty` (`export/step.go`) is 1e-7 mm. It is written as an `UNCERTAINTY_MEASURE_WITH_UNIT` in the file's
   length unit, through the `GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT` of the context the exact parts share. It is a claim, so

@@ -15,28 +15,83 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// admitAnalyticSTEP selects the complete face set before writing any faces, by one rule for every face: its true patch, edges
-// and vertices are proven to lie within statedUncertainty of the surface, curves and points the file states for them
-// (keepsStated). Before that a face must have a shape the writer writes, which only its surface kind and the kinds and number of
-// its edges decide:
-//   - a plane, loops that are a single full circle or a chain of lines and arcs;
-//   - a cylinder, two one-circle loops, or one loop of lines closed by arcs or ellipses;
-//   - a cone, two one-circle loops, one that ends in its tip, or a patch of arcs and generators;
-//   - a sphere, one circle, or a patch of arcs of great circles;
-//   - a torus, a whole turn, a pipe bend, a patch of parallels and meridians, or a horn torus's three-edge patch.
-//
-// Every patch's walk must follow from its neighbours' (patchWalks). A face with another shape or no such proof
-// sends the entire body through the faceted writer, so one file never mixes two unrelated boundary constructions.
+// admitAnalyticSTEP selects the complete face set before writing any faces. It has two ways in. The first is by record:
+// no face states a departure from its tag and every face passes the shape checks of admitAnalyticFaces, on a sheet or a
+// solid of one shell. The second is by proof: every face is proven to keep within statedUncertainty of what the file
+// states for it (admitStatedSTEP). Only a body that allKeepStated lets the file state that uncertainty.
 func admitAnalyticSTEP(ctx context.Context, body *decad.Body) (map[*decad.Face]cylinderWallOrientation, bool, error) {
+	// Neither way in takes a body with a hole that runs the way its outer loop does.
+	right, err := planeHolesRunRight(body)
+	if err != nil || !right {
+		return nil, false, err
+	}
+	shells := body.Shells()
+	if (body.Kind() == decad.BodySheet || len(shells) == 1 && !shells[0].IsVoid()) && tagsUndeparted(body) {
+		cylinders, ok, err := admitAnalyticFaces(ctx, body)
+		if err != nil {
+			return nil, false, err
+		}
+		if ok {
+			// A whole torus wall whose two circles run one way round has no walk the writer can state.
+			agree, err := wholeToriAgree(body)
+			if err != nil {
+				return nil, false, err
+			}
+			if agree {
+				return cylinders, true, nil
+			}
+		}
+	}
+	return admitStatedSTEP(ctx, body)
+}
+
+// allKeepStated reports whether every face of body keeps within statedUncertainty.
+func allKeepStated(body *decad.Body) bool {
+	for _, face := range body.Faces() {
+		if !keepsStated(face) {
+			return false
+		}
+	}
+	return true
+}
+
+// wholeToriAgree reports whether each whole torus wall of body has circles the writer can walk.
+func wholeToriAgree(body *decad.Body) (bool, error) {
+	for _, face := range body.Faces() {
+		torus, ok := face.Surface().(decad.Torus)
+		if !ok || !isWholeTorusWall(face) {
+			continue
+		}
+		if _, agree, err := orientWholeTorus(face, torus); err != nil || !agree {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// tagsUndeparted reports whether no face of body states a departure from its
+// surface tag (a nonzero NormalBound or HeldNormalBound, read through
+// facedeparture). It only refuses: the analytic arm writes each tag's float
+// image as the face's surface, and a face that states a departure is not
+// proven to lie on that surface.
+func tagsUndeparted(body *decad.Body) bool {
+	for _, face := range body.Faces() {
+		if facedeparture.Stated(face) {
+			return false
+		}
+	}
+	return true
+}
+
+// admitAnalyticFaces is admitAnalyticSTEP's admission of each face's
+// surface, loops and edges and of the patch walks, without the tag gate.
+func admitAnalyticFaces(ctx context.Context, body *decad.Body) (map[*decad.Face]cylinderWallOrientation, bool, error) {
 	var cylinders map[*decad.Face]cylinderWallOrientation
 	for _, face := range body.Faces() {
 		if err := ctx.Err(); err != nil {
 			return nil, false, err
 		}
 		loops := face.Loops()
-		if !keepsStated(face) {
-			return nil, false, nil
-		}
 		switch surface := face.Surface().(type) {
 		case decad.Plane:
 			if len(loops) == 0 || !loops[0].IsOuter() {
@@ -49,7 +104,7 @@ func admitAnalyticSTEP(ctx context.Context, body *decad.Body) (map[*decad.Face]c
 			}
 		case decad.Cylinder:
 			if len(loops) == 1 {
-				if !supportsAnalyticPartialWall(loops[0]) {
+				if !supportsAnalyticPartialWall(loops[0], surface) {
 					return nil, false, nil
 				}
 				continue
@@ -77,13 +132,8 @@ func admitAnalyticSTEP(ctx context.Context, body *decad.Body) (map[*decad.Face]c
 			if !supportsAnalyticTorus(loops, surface) {
 				return nil, false, nil
 			}
-			if isWholeTorusWall(face) {
-				if _, agree, err := orientWholeTorus(face, surface); err != nil || !agree {
-					return nil, false, err
-				}
-			}
 		case decad.Cone:
-			if !supportsAnalyticCone(face, surface) {
+			if !supportsAnalyticCone(loops, surface) {
 				return nil, false, nil
 			}
 		case decad.Sphere:
@@ -127,6 +177,11 @@ func supportsAnalyticPlanarLoop(loop *decad.Loop) bool {
 	return len(coedges) >= 3 || (len(coedges) == 2 && arcs > 0)
 }
 
+// axesAlign reports whether two unit axes are equal or exact negations.
+func axesAlign(a, b r3.Vec) bool {
+	return a == b || a == b.Scale(-1)
+}
+
 // keepsStated reports whether face is proven to lie within statedUncertainty of what the file states for it, its edges and its
 // vertices included.
 func keepsStated(face *decad.Face) bool {
@@ -166,24 +221,40 @@ func writtenSurface(face *decad.Face) (surfacegeom.Surface, bool) {
 }
 
 // supportsAnalyticPartialWall admits a cylinder face bounded by one loop of
-// at least four edges, lines along its axis and arcs about it or ellipses, both kinds present: the wall a prism sweeps from an arc,
+// at least four edges, each an Arc3 about the cylinder's own axis (its Axis
+// equal to the cylinder's or its negation, exactly), an Ellipse3 or a Line3
+// along the axis (an exactly zero cross product with it), with lines and at
+// least one arc or ellipse present: the wall a prism sweeps from an arc,
 // whose side lines may be split into several edges where neighbouring faces
 // put vertices on them, or a loop fillet's straight-walk patch, whose two
 // ends are the meridian arcs or mitre ellipses it shares with its neighbours.
-func supportsAnalyticPartialWall(loop *decad.Loop) bool {
+func supportsAnalyticPartialWall(loop *decad.Loop, cylinder decad.Cylinder) bool {
 	coedges := loop.CoEdges()
+	if len(coedges) < 4 {
+		return false
+	}
 	curved, lines := 0, 0
 	for _, ce := range coedges {
-		switch ce.Edge().Curve().(type) {
-		case decad.Ellipse3, decad.Arc3:
+		edge := ce.Edge()
+		switch c := edge.Curve().(type) {
+		case decad.Ellipse3:
+			curved++
+		case decad.Arc3:
+			if !axesAlign(c.Axis, cylinder.Axis) {
+				return false
+			}
 			curved++
 		case decad.Line3:
+			run := edge.End().Position().Value.Sub(edge.Start().Position().Value)
+			if run == (r3.Vec{}) || run.Cross(cylinder.Axis) != (r3.Vec{}) {
+				return false
+			}
 			lines++
 		default:
 			return false
 		}
 	}
-	return len(coedges) >= 4 && curved > 0 && lines > 0
+	return curved > 0 && lines > 0
 }
 
 func supportsAnalyticCircleLoop(loop *decad.Loop) bool {
@@ -699,7 +770,7 @@ func partialWallSense(face *decad.Face, cylinder decad.Cylinder, loop *decad.Loo
 }
 
 // addPartialCylinderFace writes a cylinder face bounded by one loop
-// (supportsAnalyticPartialWall). The face sense follows its outward normal
+// (supportsStatedPartialWall). The face sense follows its outward normal
 // against the radial direction, and the loop is walked counter-clockwise
 // about the STEP face normal: reversed when its (θ, z) orientation
 // (partialWallArea) disagrees with that sense.

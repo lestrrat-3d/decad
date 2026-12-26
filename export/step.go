@@ -119,8 +119,10 @@ func newSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header 
 // stepPlan is one admitted body's writer arm and mesh
 // (agent-docs/step-export-design.md).
 type stepPlan struct {
-	sheet         bool
-	analytic      bool
+	sheet    bool
+	analytic bool
+	// stated reports whether the faces are proven to keep within statedUncertainty, which the file then states.
+	stated        bool
 	compactFacets bool
 	closed        *closedstep.Coverage
 	cylinders     map[*decad.Face]cylinderWallOrientation
@@ -171,7 +173,7 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 				return stepPlan{}, err
 			}
 		}
-		return stepPlan{sheet: true, analytic: analytic, cylinders: cylinders, vertices: vertices, triangles: triangles,
+		return stepPlan{sheet: true, analytic: analytic, stated: analytic && allKeepStated(body), cylinders: cylinders, vertices: vertices, triangles: triangles,
 			components: groups, sheetFaces: faceGroups, sheetClosed: closed}, nil
 	}
 	if body.Kind() != decad.BodySolid || !body.IsSolid() {
@@ -182,7 +184,7 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 		return stepPlan{}, err
 	}
 	shells := body.Shells()
-	analytic := false
+	analytic, stated := false, false
 	var closed *closedstep.Coverage
 	if !forceFaceted && lumpsHaveOneOuterShell(body) {
 		if len(body.Faces()) == 1 {
@@ -192,7 +194,7 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 			}
 			if ok {
 				closed = &c
-				analytic = true
+				analytic, stated = true, true
 			}
 		}
 		if closed == nil {
@@ -200,11 +202,12 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 				return stepPlan{}, err
 			}
 			analytic = analytic && edgesPaired(body)
+			stated = analytic && allKeepStated(body)
 		}
 	}
 	if analytic && level == decad.VerifyNone {
 		// The analytic arm writes the body's own faces and edges and needs no mesh.
-		return stepPlan{analytic: true, closed: closed, cylinders: cylinders}, nil
+		return stepPlan{analytic: true, stated: stated, closed: closed, cylinders: cylinders}, nil
 	}
 
 	mesh, err := body.Tessellate(ctx, tol, decad.WithVerification(level))
@@ -233,7 +236,7 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 		}
 	}
 	return stepPlan{
-		analytic: analytic, closed: closed, cylinders: cylinders, vertices: vertices, triangles: triangles,
+		analytic: analytic, stated: stated, closed: closed, cylinders: cylinders, vertices: vertices, triangles: triangles,
 		components: components, solids: solids, faceLabels: labels,
 	}, nil
 }
@@ -310,7 +313,7 @@ func assembleSTEPFile(ctx context.Context, body *decad.Body, header step.Header,
 		}
 	}
 	b := &fileBuilder{Builder: ap214.NewBuilder(header)}
-	sc := b.addSTEPContext(plan.analytic, !plan.analytic)
+	sc := b.addSTEPContext(plan.statesUncertainty(), !plan.statesUncertainty())
 	product := b.Add(ap214.Product("1", header.Name, productDescription, sc.productContext))
 	b.Add(ap214.ProductRelatedProductCategory("part", product))
 	formation := b.Add(ap214.ProductDefinitionFormation("1", "", product))
@@ -404,20 +407,26 @@ func (b *fileBuilder) addCompactSTEPRepresentation(
 // nothing to it.
 const statedUncertainty = 1e-7
 
+// statesUncertainty reports whether the part plan writes refers to the context that states statedUncertainty.
+func (plan stepPlan) statesUncertainty() bool {
+	return plan.analytic && plan.stated
+}
+
 // stepContext holds the shared representation and application contexts the
 // products of a file refer to. exact states statedUncertainty and faceted
-// states none; one a file does not use is zero.
+// states none, for a faceted part and for an exact one whose faces are not proven that near; one a file does not use
+// is zero.
 type stepContext struct{ exact, faceted, productContext, app step.Reference }
 
 // of is the context of a part written by plan.
 func (c stepContext) of(plan stepPlan) step.Reference {
-	if plan.analytic {
+	if plan.statesUncertainty() {
 		return c.exact
 	}
 	return c.faceted
 }
 
-// shared is the context of the file's own records: the one of its faceted parts, if it has any, since those state nothing.
+// shared is the context of the file's own records: the one that states nothing, if a part refers to it.
 func (c stepContext) shared() step.Reference {
 	if c.faceted != 0 {
 		return c.faceted

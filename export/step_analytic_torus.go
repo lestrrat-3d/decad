@@ -59,18 +59,24 @@ func supportsAnalyticTorus(loops []*decad.Loop, torus decad.Torus) bool {
 }
 
 // supportsAnalyticWholeTorus admits two one-circle loops whose start
-// vertices lie on one azimuth about the axis (onOneMeridian), so a synthetic seam, a meridian
-// circle of the tube through both, joins them. That seam changes STEP topology, not the body's geometry.
+// vertices lie on one azimuth about the axis (an exactly zero cross product,
+// the same side), so a synthetic seam, a meridian circle of the tube through
+// both, joins them. That seam changes STEP topology, not the body's geometry.
 func supportsAnalyticWholeTorus(loops []*decad.Loop, torus decad.Torus) bool {
 	for _, loop := range loops {
 		if !supportsAnalyticCircleLoop(loop) {
 			return false
 		}
 	}
-	if !onOneMeridian(torus.Center, torus.Axis, loops[0].CoEdges()[0].Start().Position().Value, loops[1].CoEdges()[0].Start().Position().Value) {
+	a, ok := torusAzimuth(torus, loops[0].CoEdges()[0].Start().Position().Value)
+	if !ok {
 		return false
 	}
-	_, _, ok := torusSeam(torus, loops)
+	b, ok := torusAzimuth(torus, loops[1].CoEdges()[0].Start().Position().Value)
+	if !ok || a.Cross(b) != (r3.Vec{}) || a.Dot(b) <= 0 {
+		return false
+	}
+	_, _, ok = torusSeam(torus, loops)
 	return ok
 }
 
@@ -106,7 +112,7 @@ func isWholeTorusWall(face *decad.Face) bool {
 	if !ok || len(loops) != 2 {
 		return false
 	}
-	_, bend := pipeBendRims(loops, torus)
+	_, bend := statedBendRims(loops, torus)
 	return !bend
 }
 
@@ -154,14 +160,52 @@ func orientWholeTorus(face *decad.Face, torus decad.Torus) (reverse, agree bool,
 	return turned[0], turned[0] == turned[1], nil
 }
 
-// torusArcIsParallel reports whether an arc of a torus runs about the torus's own axis, a parallel, rather than round the
-// tube, a meridian. How far it lies off either is keepsStated's to bound.
+// torusArcIsParallel reports whether an arc runs about the torus's own axis
+// (its Axis the torus's or its negation, exactly): a parallel of the torus.
 func torusArcIsParallel(arc decad.Arc3, torus decad.Torus) bool {
-	return math.Abs(arc.Axis.Dot(torus.Axis)) > 0.5
+	return axesAlign(arc.Axis, torus.Axis)
+}
+
+// torusArcIsMeridian reports whether an arc's plane contains the torus axis
+// (its Axis exactly perpendicular to the torus's): a meridian of the tube.
+func torusArcIsMeridian(arc decad.Arc3, torus decad.Torus) bool {
+	return arc.Axis.Dot(torus.Axis) == 0
+}
+
+// torusPatchArc classifies one arc edge of a torus patch: whether it is a
+// parallel (else a meridian), and whether the patch admits it at all. An arc
+// that is neither, or whose vertices are not both in its own plane
+// (arcInItsPlane), is refused: the file would state a CIRCLE the edge does
+// not run on. A meridian whose Radius is not the torus's Minor, exactly, is
+// refused too: the tag would not hold the tube the meridian runs round, and
+// the file would state a torus through vertices off it.
+func torusPatchArc(edge *decad.Edge, arc decad.Arc3, torus decad.Torus) (bool, bool) {
+	if !arcInItsPlane(edge, arc) {
+		return false, false
+	}
+	switch {
+	case torusArcIsParallel(arc, torus):
+		return true, true
+	case torusArcIsMeridian(arc, torus):
+		return false, meridianRadiusIsMinor(arc, torus)
+	}
+	return false, false
+}
+
+// meridianRadiusIsMinor reports whether a meridian arc's Radius equals the
+// torus's Minor, both in millimetres, exactly. It only refuses.
+func meridianRadiusIsMinor(arc decad.Arc3, torus decad.Torus) bool {
+	r, err := arc.Radius.In(units.Millimeter)
+	if err != nil {
+		return false
+	}
+	minor, err := torus.Minor.In(units.Millimeter)
+	return err == nil && r == minor
 }
 
 // supportsAnalyticTorusPatch admits one loop of at least four Arc3 edges,
-// parallels of the torus and meridians of its tube, with both kinds present: the pipe patch
+// each a parallel of the torus or a meridian of its tube with both vertices
+// in its own plane (torusPatchArc), with both kinds present: the pipe patch
 // of a round corner, bounded by its top and side contours and the two
 // meridians it shares with its neighbours.
 func supportsAnalyticTorusPatch(loop *decad.Loop, torus decad.Torus) bool {
@@ -175,9 +219,13 @@ func supportsAnalyticTorusPatch(loop *decad.Loop, torus decad.Torus) bool {
 		if !ok {
 			return false
 		}
-		if torusArcIsParallel(arc, torus) {
+		parallel, ok := torusPatchArc(ce.Edge(), arc, torus)
+		switch {
+		case !ok:
+			return false
+		case parallel:
 			parallels++
-		} else {
+		default:
 			meridians++
 		}
 	}
@@ -185,7 +233,7 @@ func supportsAnalyticTorusPatch(loop *decad.Loop, torus decad.Torus) bool {
 }
 
 // isHornPatch reports whether a torus face's one loop has three edges, the
-// shape a horn torus's patch takes (supportsAnalyticHornPatch). Such a patch
+// shape a horn torus's patch takes (supportsStatedHornPatch). Such a patch
 // is walked by the edge-use rule (patchWalks), since the azimuth its (θ, φ)
 // area reads has no value at its apex vertex on the axis.
 func isHornPatch(loop *decad.Loop) bool {
@@ -194,19 +242,17 @@ func isHornPatch(loop *decad.Loop) bool {
 
 // supportsAnalyticHornPatch admits a horn torus's patch: a torus whose Minor
 // equals its Major, exactly, so its tube touches its axis at its Center, and
-// one loop of three Arc3 edges, exactly one
-// vertex at the torus's Center within statedUncertainty (the apex), every edge at the apex a meridian
+// one loop of three Arc3 edges, each holding both its vertices in its own
+// plane (torusPatchArc), every vertex Exact (loopVerticesExact), exactly one
+// vertex at the torus's Center (the apex), every edge at the apex a meridian
 // of the tube, and exactly one parallel. A pocket mouth fillet's reflex corner
 // (loop fillet LF6) is such a patch: its connector arc and the two meridians
 // that run down from the arc's ends to the apex. Every leg only refuses.
 func supportsAnalyticHornPatch(loop *decad.Loop, torus decad.Torus) bool {
 	major, minor, ok := torusRadii(torus)
 	coedges := loop.CoEdges()
-	if !ok || major != minor || len(coedges) != 3 {
+	if !ok || major != minor || len(coedges) != 3 || !loopVerticesExact(loop) {
 		return false
-	}
-	atApex := func(v *decad.Vertex) bool {
-		return v.Position().Value.Sub(torus.Center).Len() <= statedUncertainty
 	}
 	apexes, parallels := 0, 0
 	for _, ce := range coedges {
@@ -214,14 +260,18 @@ func supportsAnalyticHornPatch(loop *decad.Loop, torus decad.Torus) bool {
 		if !ok {
 			return false
 		}
-		parallel := torusArcIsParallel(arc, torus)
+		parallel, ok := torusPatchArc(ce.Edge(), arc, torus)
+		if !ok {
+			return false
+		}
 		if parallel {
 			parallels++
 		}
-		if atApex(ce.Start()) {
+		start, end := ce.Start().Position().Value == torus.Center, ce.End().Position().Value == torus.Center
+		if start {
 			apexes++
 		}
-		if parallel && (atApex(ce.Start()) || atApex(ce.End())) {
+		if parallel && (start || end) {
 			return false
 		}
 	}
@@ -288,7 +338,7 @@ func torusPatchArea(loop *decad.Loop, torus decad.Torus, major float64) (float64
 			return 0, false
 		}
 		nextTheta, nextPhi := theta, phi
-		if torusArcIsParallel(arc, torus) {
+		if torusArcRunsAbout(arc, torus) {
 			sweep, ok := arcSweep(ce.Edge(), arc)
 			if !ok {
 				return 0, false
@@ -325,7 +375,7 @@ func torusFaceSense(face *decad.Face, torus decad.Torus, major float64, p r3.Vec
 
 // addTorusFace writes a torus face: a whole turn or a pipe bend with a synthetic seam, a
 // patch walked by its (θ, φ) area, or a horn patch walked as patchWalks
-// decided (supportsAnalyticTorus). The placement's reference and the face
+// decided (supportsStatedTorus). The placement's reference and the face
 // sense are read at the loop's first vertex off the axis
 // (torusOffAxisVertex).
 func (b *analyticSTEPBuilder) addTorusFace(ctx context.Context, face *decad.Face, torus decad.Torus) (step.Reference, error) {
@@ -350,7 +400,7 @@ func (b *analyticSTEPBuilder) addTorusFace(ctx context.Context, face *decad.Face
 	if len(loops) == 1 {
 		return b.addTorusPatchFace(ctx, torus, major, loops[0], surface, sameSense)
 	}
-	if rims, ok := pipeBendRims(loops, torus); ok {
+	if rims, ok := statedBendRims(loops, torus); ok {
 		return b.addPipeBendFace(ctx, face, torus, rims, surface, sameSense)
 	}
 	seamAxis, seamReference, ok := torusSeam(torus, loops)
@@ -407,7 +457,7 @@ func torusPatchReversed(torus decad.Torus, major float64, loop *decad.Loop, same
 }
 
 // addTorusPatchFace writes a torus patch bounded by one loop
-// (supportsAnalyticTorusPatch), walked as torusPatchReversed decides.
+// (supportsStatedTorusPatch), walked as torusPatchReversed decides.
 func (b *analyticSTEPBuilder) addTorusPatchFace(
 	ctx context.Context, torus decad.Torus, major float64, loop *decad.Loop, surface step.Reference, sameSense bool,
 ) (step.Reference, error) {

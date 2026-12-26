@@ -1,6 +1,6 @@
 // Package facedeparture proves how far a face's true patch, edges and vertices lie from the surface the STEP writer
-// (export) states for it (GapOf), and lets other packages read whether a face is chorded or charged. The root package
-// installs the readers when it loads. It adds no public API.
+// (export) states for it (GapOf), and lets other packages read whether a face departs from its tag, is chorded or is
+// charged. The root package installs the readers when it loads. It adds no public API.
 package facedeparture
 
 import (
@@ -8,6 +8,21 @@ import (
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
+
+// Reader reports whether a *decad.Face departs from its tag (TagDeparts on
+// the node it holds). Any other value, which it cannot read, reports true.
+// The root package sets it once at load time.
+var Reader func(face any) bool
+
+// Stated reports whether face departs from its tag. Before the root package
+// has installed Reader it reports true, so a reader that only refuses on it
+// refuses every face rather than admitting one unread.
+func Stated(face any) bool {
+	if Reader == nil {
+		return true
+	}
+	return Reader(face)
+}
 
 // ChordedReader reports whether a *decad.Face chords a curve (a nonzero ChordAllow on the node it holds). Any other
 // value, which it cannot read, reports true. The root package sets it once at load time.
@@ -43,7 +58,7 @@ func Charged(face any) bool {
 // a tag that is not a plane (a retained Cylinder wall whose true surface lies
 // within it), or a nonzero ExtentDelta on a plane (an oblique wall whose true
 // patch lies within it of the tag over the face). NaN is nonzero. A plane's
-// AxialDelta is no charge here.
+// AxialDelta is read by TagDeparts.
 func ChargedTag(f *topo.Face) bool {
 	if _, plane := f.Surface.(surfacegeom.Plane); plane {
 		// An oblique wall's tag lies off its true plane by ExtentDelta over
@@ -52,6 +67,20 @@ func ChargedTag(f *topo.Face) bool {
 		return f.ExtentDelta != 0
 	}
 	return f.HasAxialDelta && f.AxialDelta != 0
+}
+
+// TagDeparts reports whether f's tag is not proven to be the surface f
+// carries: f states a nonzero NormalBound or HeldNormalBound, a nonzero
+// AxialDelta (a planar face displaced along its own normal from the level its
+// tag holds), or f carries a denoted surface (topo.Face.Denoted, a revolve
+// face's record) that its tag is not proven exactly equal to (TagIsRecord).
+// It only refuses: a false answer means no departure is stated and none is
+// left unproven.
+func TagDeparts(f *topo.Face) bool {
+	if f.NormalBound != 0 || f.HeldNormalBound != 0 || f.AxialDelta != 0 {
+		return true
+	}
+	return f.Denoted != nil && !TagIsRecord(f)
 }
 
 // TagIsRecord reports whether a face with a denoted surface has a tag that
