@@ -1182,8 +1182,9 @@
 5	0.01	TestRevolveVertexBoundCoversTiltedAxis
 5	0.03	TestRibDraftOfAWebAndLastWins
 5	0.10	TestRibDraftThinsTheRibAsItRises
-5	0.50	TestRoundEndOfABar
-5	0.30	TestRoundEndSharedWithABall
+4	0.50	TestRoundEndOfABar
+4	0.60	TestRoundEndSharedWithABall
+4	0.20	TestRoundEndedDrill
 5	0.01	TestScaleBodyMeshStretchesARodIntoAnEllipticalOne
 5	0.01	TestSectionBlindPocketFeedsExtrude
 5	0.01	TestSectionCardinalRectanglePlacementAndAxisSense
