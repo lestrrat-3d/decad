@@ -2172,6 +2172,12 @@ zero in the mesh pass (`internal/meshbool/facet_cover.go`).
   candidates and a slack within a quarter of its box's longest side
   (`coverReachMin`, `coverReachPays`). Elsewhere the search costs more than the
   readings it saves, and every candidate is read.
+- **Few facets.** Against few facets the gather reads the other face's boxes in
+  a line, which costs less than the box tree and the index. The scan makes the
+  tree's box test in ascending order, so the candidates and their order are the
+  same. The trees take over once the boxes read in a line reach 128 for each facet
+  of the indexed mesh (`scanPays`). A scan builds the index only when the
+  candidates it left reach a fourth of the mesh's facets (`coverPays`).
 - **Scope.** The unmetered mesh pass and the gate's broad gather search covers.
   The replayed and budgeted passes search bounding boxes, so their charges are
   the ones their budgets were sized for.
