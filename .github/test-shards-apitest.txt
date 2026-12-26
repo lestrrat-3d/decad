@@ -43,6 +43,7 @@
 1	0.01	TestArrangeAngleRefusals
 1	0.01	TestAsymmetricChamferOnStackedEdge
 1	16.80	TestAxialSectionUnionLobesOnADisc
+1	1.20	TestBlendLoopBesideTurnedBosses
 1	0.01	TestBlindPocketPlacedAndVerified
 1	0.20	TestBodyDigestConcurrent
 1	0.02	TestBodyPatchCopyKeepsBandNormalBound
@@ -804,6 +805,7 @@
 4	0.01	TestChainGateDiameterCurvedExtrudeVerify
 4	0.01	TestChamferAngleOnAHexagonEdge
 4	0.10	TestChamferClearOfHoleBuilds
+4	0.40	TestChamferLoopThroughDisplacedCorners
 4	0.20	TestChamferOfAPocketsFloorEdgesFillsTheirWedges
 4	0.02	TestChamferOfEdgesMeetingAtAReflexCornerRefusesALugInTheirBand
 4	8.00	TestChamferPlateAfterPatternSocketCut
@@ -981,6 +983,7 @@
 4	0.01	TestThroughStopDenotedLevelThroughHole
 4	0.10	TestThroughStopDenotedLevelUnionKeepsDenotation
 4	0.01	TestTrimSeesAnAxialRaiseBelowTheOriginSpacing
+4	1.00	TestUnionBossesInTurnOnHoledPlate
 4	0.01	TestUnionBoxBottomKeepsTheBoxCapRole
 4	1.50	TestUnionHoledSharedSpanBoss
 4	0.01	TestUnionManyArrangesThreePrismsOnce
@@ -1204,6 +1207,7 @@
 5	0.20	TestShellNoOpenings
 5	0.01	TestShellSideOpeningRefusals
 5	0.01	TestSolidFromMeshRefusals
+5	1.40	TestStackBrepScaledAtFarFromTheOrigin
 5	0.02	TestStackedUnionBracketShell
 5	0.40	TestStackedUnionPinchRecordCount
 5	1.60	TestStackedUnionTouchingBosses
@@ -2058,7 +2062,6 @@
 9	0.01	TestChamferAllEdgesOfBareBox
 9	0.01	TestChamferArcArcCorner
 9	19.40	TestChamferFreeformRimRefusals
-9	0.40	TestChamferLoopThroughDisplacedCorners
 9	0.01	TestChamferPartOfBareBoxEdgesStaysRefused
 9	6.90	TestChamferTangentChainAcrossPlanesStep
 9	0.10	TestClassBFlushPinUnion
@@ -2250,7 +2253,6 @@
 9	0.01	TestToFaceRefusesFacetedLoftCap
 9	0.01	TestUndercutNearTangentPullDecidedAtRecordedStart
 9	0.01	TestUnionDisjointCubes
-9	0.90	TestUnionFlushArmOnTurnedBosses
 9	0.10	TestUnionOfTiltedPrismsCrossingMidWall
 9	1.80	TestUnionSlopedHubCapAndRadialLug
 9	0.01	TestUnionTranslatedEqualCirclePrisms
@@ -2744,7 +2746,6 @@
 11	0.01	TestToFaceRefusesNanoradianTilt
 11	1.50	TestTwistedSweepRoundedShellUnsupportedCallsAreAtomic
 11	0.01	TestUndercutsPrismClear
-11	1.00	TestUnionBossesInTurnOnHoledPlate
 11	0.01	TestUnionFaceMergeDovetailEnds
 11	0.70	TestUnionFaceMergeThenCut
 11	0.10	TestUnionHoledSharedSpanKidneySlot
@@ -3025,7 +3026,6 @@
 13	0.01	TestArrangeAngleCoarseStepMissesTheBestAngle
 13	1.50	TestArrangeLayersClearBodiesTheirBoxesFallShortOf
 13	0.01	TestAsymmetricChamferOnBrepRestatedEndFaces
-13	1.20	TestBlendLoopBesideTurnedBosses
 13	0.02	TestBlindLevelRangeStackedUnion
 13	0.01	TestBodyPatchCircularPrismSheetTessellates
 13	0.01	TestBooleanCommandsRefuseNilContextBeforeAnyOperand
@@ -3190,7 +3190,6 @@
 13	0.10	TestShellStackedBossConcaveRadius
 13	0.30	TestShellStackedBossKeepsThicknessAtRoot
 13	0.01	TestSolidBodiesReportSolidKindAndNoFreeBoundary
-13	1.40	TestStackBrepScaledAtFarFromTheOrigin
 13	0.03	TestStackedOpposedObliqueLoops
 13	0.01	TestStackedUnionKnifeEdgeNestedWedge
 13	5.70	TestStitchCurvedLoftMovedFullSet
@@ -3476,6 +3475,7 @@
 14	0.01	TestUndercutsVerticalHoleClear
 14	0.10	TestUnionCoplanarCapsBuildAnalyticPrismUnion
 14	0.01	TestUnionFaceMergeKeepsOffsetPlanesApart
+14	0.90	TestUnionFlushArmOnTurnedBosses
 14	0.01	TestUnionProfileRejectsTamperedBoundary
 14	8.90	TestUnionRefinedRefusesABoundTheJoinCannotMeetAndChangesNothing
 14	5.70	TestUnionShoulderedHubAndThreeRadialLugsVariadic

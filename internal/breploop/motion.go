@@ -2,6 +2,7 @@ package breploop
 
 import (
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -176,9 +177,15 @@ func (r *State) faceDisplacement(sel Sel, count int) (*Displaced, bool) {
 
 // displacementMargin is more than any two points of the record move toward each
 // other between the recorded faces and the denoted ones: each moves by at most a
-// face's section displacement and a level's.
+// face's section displacement and a level's, a side line split's among them.
 func (r *State) displacementMargin() float64 {
-	return proofbound.ProductUpper(4, proofbound.AbsSumUpper(r.Payload.SectionDelta(), r.Payload.AxialDelta()))
+	level := r.Payload.AxialDelta()
+	for _, f := range r.Payload.Faces {
+		for _, split := range slices.Concat(f.Side0, f.Side1) {
+			level = max(level, split.ZDelta)
+		}
+	}
+	return proofbound.ProductUpper(4, proofbound.AbsSumUpper(r.Payload.SectionDelta(), level))
 }
 
 // stripClear reports whether the strip that sel's band takes off the planar face
