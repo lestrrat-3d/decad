@@ -90,6 +90,8 @@ commit the result.
 - The `CI gate` job in `ci.yml` is the one required status check on `main`.
   It needs every other job and fails when any failed or was cancelled. A new
   job joins its `needs` list; shard names need no rules change.
+- A push to `main` skips the 16 root shards when a green pull request run tested the same tree. `CI gate` records that
+  tree as the artifact `green-tree-<tree>`. Every other job runs, because only `main` saves the build caches.
 - `ci.yml` runs no Windows or macOS tests. `nightly-platforms.yml` runs the whole suite on both at 18:00 UTC, and by hand
   through `workflow_dispatch`. At 20:00 and 22:00 UTC it tries macOS again if no macOS job of that night got a runner.
 - Measure PR completion from workflow creation through its last required check.
