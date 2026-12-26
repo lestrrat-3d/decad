@@ -40,13 +40,21 @@ func (c *lineCyl) height(u float64) float64 {
 	return math.Sqrt(math.Max(0, (r-math.Abs(u))*(r+math.Abs(u))))
 }
 
+// off bounds the rounding of a distance u from the axis, which is read from points at the size of the coordinates.
+func (c *lineCyl) off() float64 { return 64 * ulp * c.arc.cyl[0].sFar }
+
+// low is a lower bound of height at every distance within off of u.
+func (c *lineCyl) low(u float64) float64 {
+	return c.height(proofbound.AbsSumUpper(u, c.off())) * (1 - 8*ulp)
+}
+
 // sine is the lower bound of |n·d| on G over the rows from u0 to u0 + reach: |u| is largest at an end of them.
 func (c *lineCyl) sine(reach float64) float64 {
-	return min(c.height(c.u0), c.height(c.u0+reach))/c.radius() - c.normal - 64*ulp
+	return min(c.low(c.u0), c.low(c.u0+reach))/c.radius() - c.normal - 64*ulp
 }
 
 // rounding is the bound on the rounding of a row's end on G, whose sine is at least m.
-func (c *lineCyl) rounding(m float64) float64 { return 64 * ulp * c.arc.cyl[0].sFar / m }
+func (c *lineCyl) rounding(m float64) float64 { return c.off() / m * (1 + 4*ulp) }
 
 // row is the point of G on the line through p along the unit direction d. Of the line's two meetings with G it takes
 // the one whose normal has the sign of toward, the sign of n·d at V.
@@ -161,7 +169,8 @@ func (c *lineCyl) cylinderStep(tau, r float64) (float64, error) {
 	if shallow(m) {
 		return 0, fmt.Errorf("%w: the blend meets an end face at a grazing angle", decaderr.ErrUnsupported)
 	}
-	k := r + (r+r*r*(1+1/m)*(1+1/m)/c.radius())/m
+	// The factor covers the rounding of k, whose terms are all positive.
+	k := (r + (r+r*r*(1+1/m)*(1+1/m)/c.radius())/m) * (1 + 16*ulp)
 	return min(rowStep(tau, r, m), math.Sqrt(8*tau/k)) * (1 - 16*ulp), nil
 }
 
@@ -240,7 +249,7 @@ func (c *lineCyl) areas(r float64) (less, more, gain, charge float64) {
 		x := u(a)
 		return r * (y0 - c.u0/y0*(x-c.u0) - c.height(x))
 	}}, 0, math.Pi/2, bracketSteps)
-	k := 1 / min(y0, y1)
+	k := 1 / min(c.low(c.u0), c.low(c.u0+r))
 	turn := math.Abs(1/y1 - 1/y0)
 	if c.u0 < 0 && c.u0+r > 0 {
 		turn = math.Abs(1/y0-1/rG) + math.Abs(1/y1-1/rG)
