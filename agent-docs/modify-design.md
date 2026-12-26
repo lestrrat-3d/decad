@@ -427,7 +427,9 @@ kind:
 Which side the material is on is a **decided** fact of the record — the loop's
 winding and the segment's own sense — never a guess. The center is the
 intersection of the two offset carriers nearest the corner; the tangent points
-are its feet on the two carriers. Line×line, line×circle and circle×circle are
+are its feet on the two carriers. A line carrier is stated through the corner
+itself, so the center and feet of a small fillet round at the size of the corner
+and the radius, however long the wall is. Line×line, line×circle and circle×circle are
 closed form with at most two roots, and the root is chosen by the corner it
 belongs to, not by proximity to a sample. No intersection means no blend of that
 radius exists (S5), and a corner whose two carriers meet **smoothly** or in a

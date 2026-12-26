@@ -67,7 +67,7 @@ func validateFieldsWithCapture(poll func() error, record Profile, work *freeform
 			if capture.active() {
 				capture.loopIndex, capture.segmentIndex = loopIndex, segmentIndex
 			}
-			checked, segEnds, plan, err := validateMomentSegment(segment, work, capture)
+			checked, segEnds, plan, err := validateMomentSegment(segment, loop, work, capture)
 			if err != nil {
 				return FieldPreflight{}, fmt.Errorf(
 					`decad: profile loop %d segment %d is invalid: %w`,
