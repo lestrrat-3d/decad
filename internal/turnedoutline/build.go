@@ -155,9 +155,9 @@ func build(ctx context.Context, op meshbool.OperationKind, env topo.Env, g grid,
 
 func buildPiece(ctx context.Context, env topo.Env, g grid, piece mask, x, y part) (*topo.Body, error) {
 	corners := piece.corners()
-	// A bare prism takes its faces' names from the operands afterwards, which reads no curved wall two of them share.
-	// Such a wall is stated by a turned record.
-	if len(corners) == 4 && x.prism != nil && !sharedWall(g, corners, x, y) {
+	// A bare prism takes its faces' names from the operands afterwards, which drops every name of a curved wall that two
+	// operand walls lie near. Such a wall is stated by a turned record.
+	if len(corners) == 4 && x.prism != nil && !crowdedWall(g, corners, x, y) {
 		lo, hi := corners[0], corners[2]
 		if p, ok := extruded(*x.prism, g.r[lo[0]], g.r[hi[0]], g.z[lo[1]], g.z[hi[1]]); ok {
 			return prismrecord.Build(ctx, env, p, freeform.NewFreeformWork())
@@ -166,12 +166,25 @@ func buildPiece(ctx context.Context, env topo.Env, g grid, piece mask, x, y part
 	return turned(ctx, env, g, corners, x, y)
 }
 
-// sharedWall reports that both parts have a curved face along a wall of the rectangle with these corners.
-func sharedWall(g grid, corners [][2]int, x, y part) bool {
+// wallNear is how far apart, as a part of one plus the radius, two curved walls still read as one to the generic
+// reader of names (boolupstream admits 1e-9 of one plus both radii), with room to spare.
+const wallNear = 1e-6
+
+// crowdedWall reports that two operand walls lie along or near one curved wall of the rectangle with these corners, two
+// of the parts' or two of one part's.
+func crowdedWall(g grid, corners [][2]int, x, y part) bool {
 	z0, z1 := g.z[corners[0][1]], g.z[corners[2][1]]
 	for _, r := range []float64{g.r[corners[0][0]], g.r[corners[2][0]]} {
-		on := func(e edge) bool { return e.wall && e.at == r && r > 0 && e.lo < z1 && z0 < e.hi }
-		if slices.ContainsFunc(x.edges, on) && slices.ContainsFunc(y.edges, on) {
+		if r == 0 {
+			continue // the axis
+		}
+		n := 0
+		for _, e := range slices.Concat(x.edges, y.edges) {
+			if e.wall && math.Abs(e.at-r) <= wallNear*(1+r) && e.lo < z1 && z0 < e.hi {
+				n++
+			}
+		}
+		if n > 1 {
 			return true
 		}
 	}

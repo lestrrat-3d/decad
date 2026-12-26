@@ -9554,7 +9554,7 @@ operation on cells is the result. This route asks no `sketch` scene, for correct
 within its tolerance of each other, and every comparison here is between floats the records hold.
 
 - A result of one piece that is a single rectangle, where the first part is extruded and no curved wall of the
-  rectangle lies on a face of both parts, is a prism in that part's frame.
+  rectangle lies along or near two operand walls, is a prism in that part's frame.
 - Any other piece is a full turn of its outline. Each wall carries the names of every operand face that shares length
   with it.
 - Several pieces are kept as solids that are apart (Part L). Only the build that may keep such a record asks for them.
