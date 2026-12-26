@@ -7,6 +7,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/brepmodify"
 	"github.com/lestrrat-3d/decad/internal/extent"
+	"github.com/lestrrat-3d/decad/internal/gridshell"
 	"github.com/lestrrat-3d/decad/internal/modifyoption"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -15,13 +16,13 @@ import (
 )
 
 // shellOrthogonal shells a faceted solid every one of whose faces squares to a world axis, such as a
-// mesh solid made by SolidFromMesh or a mesh Boolean of axis-aligned boxes
-// (agent-docs/orthogonal-design.md). The cavity is the solid eroded by a cube of side 2t,
+// mesh solid made by SolidFromMesh (agent-docs/orthogonal-design.md). An inward shell of a Boolean
+// result goes to internal/gridshell first, and one it leaves is built as a mesh solid's. The cavity is the solid eroded by a cube of side 2t,
 // computed on a grid of the solid's coordinates and those coordinates ± t, with the slab twice t
 // thick over each removed face joined to the solid first so the cavity opens through it; the
 // result is the body cut by that cavity, made a mesh solid. ok is false when the route does not
 // apply, and the caller takes the receiver's own route: the receiver is not a faceted body, it
-// or holds a vertex with a bound, or a triangle is not square to an axis.
+// holds a vertex with a bound, or a triangle is not square to an axis.
 func shellOrthogonal(ctx context.Context, d *Document, b *Body, call brepmodify.ShellCall) (result *Body, ok bool, err error) {
 	payload, isFaceted := bodyNode(b).ReadPayload().(facetedPayload)
 	if !isFaceted || len(payload.Tris) == 0 {
@@ -35,6 +36,17 @@ func shellOrthogonal(ctx context.Context, d *Document, b *Body, call brepmodify.
 	removed := make([]bool, len(payload.Tris))
 	if !call.NoOpenings {
 		removed = faceTriangles(b, payload, call.Removed)
+	}
+	if call.Inward && gridshell.Applies(payload) {
+		// A Boolean result shells through its exact sections. One they refuse keeps the grid's walls.
+		node, built, err := gridshell.Shell(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), payload, removed, call)
+		if err != nil {
+			return nil, true, err
+		}
+		if built {
+			out, err := commitModifyResult(ctx, OperationShell, b, bodyHandle(node))
+			return out, true, err
+		}
 	}
 	return shellOrthogonalOnce(ctx, d, b, payload, removed, call.Tmm, !call.Inward)
 }

@@ -74,6 +74,8 @@ type Payload struct {
 	Den           revolveangle.Sweep
 	Xform         r3.Transform
 	SurfaceResult bool
+	// reads is set on the copy one build reads from, and is nil on every stored payload.
+	reads *revolvemesh.Reads
 	// SectionDelta is prismrecord.Payload's own §7 term over the MERIDIAN: the proven
 	// upper bound on how far any recorded meridian point sits from the
 	// meridian its construction denotes, and any denoted point from the
@@ -230,7 +232,8 @@ func (rp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 // Lift is the record rp's sweep basis is built from: the plane frame and the
 // resolved axis in it.
 func (rp Payload) Lift() revolvemesh.RevolveLift {
-	return revolvemesh.RevolveLift{Frame: rp.Frame, Rest: rp.OriginRest, AU: rp.Ax.AU, AV: rp.Ax.AV, DU: rp.Ax.DU, DV: rp.Ax.DV}
+	return revolvemesh.RevolveLift{Frame: rp.Frame, Rest: rp.OriginRest, AU: rp.Ax.AU, AV: rp.Ax.AV, DU: rp.Ax.DU, DV: rp.Ax.DV,
+		Reads: rp.reads}
 }
 
 // Basis derives the sweep basis from the plane frame and the axis frame.

@@ -4084,6 +4084,7 @@
 9	1.00	TestTiltedCutMisses
 9	4.32	TestTurnedSolidRingOfSlotsMesh
 10	0.37	TestTurnedCutMeshLevels
+10	5.00	TestCoaxialRoundBooleans
 2	0.50	TestRodsCutAtStatedCorners
 5	0.05	TestJoinedWallKeepsBothNames
 5	1.50	TestClearanceOfShelledAndStackedBodies
@@ -4167,3 +4168,4 @@
 3	0.30	TestPointLocationShelledCup
 11	0.50	TestPointLocationRoundedBend
 7	0.50	TestPointDistanceRoundedLine
+15	0.10	TestOrthogonalBooleanShellOfAManySteppedBody

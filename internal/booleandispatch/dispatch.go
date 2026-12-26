@@ -48,6 +48,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/tiltedcut"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
+	"github.com/lestrrat-3d/decad/internal/turnedoutline"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
 	"github.com/lestrrat-3d/r3"
 )
@@ -119,6 +120,9 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	if err == nil && !ok {
 		a, b = left, right
 		body, ok, err = rebuildWide(ctx, op, env, a, b, hooks)
+	}
+	if err == nil && !ok {
+		body, ok, err = roundOutlines(ctx, op, env, a, b, hooks)
 	}
 	if err != nil || !ok || body == nil {
 		return body, ok, err
@@ -824,6 +828,28 @@ func sideNotchBody(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Bo
 		return nil, false, err
 	}
 	return found(prismboolean.AnalyticBody(ctx, env, bp))
+}
+
+// roundOutlines reads two round parts about one line by their outlines (agent-docs/prism-boolean-design.md Part M). It is
+// after every other exact route, so a pair another one takes keeps its result, and like rebuildWide it sets Partial, so
+// the mesh stays beside the records for the operations that refuse them.
+func roundOutlines(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || needsInsetMesh(a, b) {
+		return nil, false, nil
+	}
+	found, ok, err := turnedoutline.Boolean(ctx, op, env, a, b, hooks.Inset)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	if found.Empty {
+		return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedEmpty,
+			fmt.Errorf("%w: the intersect result is empty", decaderr.ErrBooleanFailed)))
+	}
+	if hooks.Partial != nil {
+		*hooks.Partial = true
+	}
+	return found.Body, true, nil
 }
 
 // retryTargetChord retries a geometric refusal at the original pair chord.

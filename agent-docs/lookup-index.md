@@ -327,6 +327,7 @@ Internal packages:
 - `trimrebuild/`: Splices new faces into a receiver's held mesh
 - `trimshell/`: Shell over a trim graph
 - `trimtest/`: Hand-made retained prisms and a pyramid with exact plane frames
+- `turnedoutline/`: Union
 
 ## agent-docs/layout/internal-revolve-sweep.md
 
@@ -410,6 +411,7 @@ Internal packages:
 - `closedstep/`: Bridges authenticated complete-surface data to the STEP writer.
 - `drawing/`: Feature-edge projection of a mesh with depth-buffer hidden-line runs
 - `facedeparture/`: The hook through which `export`'s STEP writer reads whether a face's tag is not proven to be its surface
+- `gridshell/`: The inward shell of an axis-square Boolean result
 - `heldproof/`: Hooks through which `parts` and `dynamics` ask whether a body's held checks have passed
 - `lattice/`: Gyroid field sampled on a grid and cut by marching tetrahedra into a closed triangle mesh
 - `meshbody/`: Exact edge classification

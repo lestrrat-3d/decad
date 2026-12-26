@@ -30,6 +30,7 @@ func loopClearanceRefusal(failure LoopClearanceFailure) *ExpectedError {
 	}
 	refusal := NewExpectedError(fmt.Errorf(`%w: %s`, decaderr.ErrDegenerate, msg))
 	refusal.AnyChord = failure.ChordGate == 0
+	refusal.Clearance = true
 	return refusal
 }
 
@@ -49,8 +50,10 @@ func RequireWalkClearance(ctx context.Context, pts []SectionPoint,
 	if failure.Distance > failure.Floor && failure.ChordGate > 0 {
 		msg += `; retry with a finer chord tolerance to reduce the gate`
 	}
+	refusal := NewExpectedError(fmt.Errorf(`%w: %s`, decaderr.ErrDegenerate, msg))
+	refusal.Clearance = true
 	return &SectionClearanceError{
-		Err:  NewExpectedError(fmt.Errorf(`%w: %s`, decaderr.ErrDegenerate, msg)),
+		Err:  refusal,
 		Loop: failure.Loop, A: failure.ChordA, B: failure.ChordB,
 	}
 }

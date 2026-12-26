@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -95,5 +96,6 @@ func stretch(ctx context.Context, b *Body, anchor r3.Vec, x, y, z units.Value) (
 		}
 		return nil, fmt.Errorf("%w: the stretched solid is not one the evaluator can prove: %s", ErrUnsupported, err)
 	}
+	facetedrecord.CarryGridBoolean(bodyNode(stretched), payload)
 	return commitModifyResult(ctx, OperationStretch, b, stretched)
 }

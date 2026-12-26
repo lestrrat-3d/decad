@@ -46,7 +46,15 @@ func Profile(ctx context.Context, env topo.Env, s *sketch.Sketch, p *sketch.Prof
 	if len(path.Records) > 1 && !cfg.Mitred && !cfg.Scaled {
 		work = sweeprecord.NewCompositeWork(profile)
 	}
-	recordArea, err := profile.FalsifyRecordedArea(profileArea, work)
+	// A straight span integrates the outline to first order, so where the path holds one the area check integrates that
+	// far and hands the result over. The twisted builder reads the checked area itself.
+	var walks *momentinput.ProfileWalks
+	var recordArea float64
+	if hasLine(path) && !path.HasHelix() && !cfg.Twisted && !cfg.Mitred && !cfg.Scaled {
+		walks, err = profile.FalsifyRecordedAreaKeeping(ctx, profileArea, freeform.MomentFirstOrder, work)
+	} else {
+		recordArea, err = profile.FalsifyRecordedArea(profileArea, work)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +102,7 @@ func Profile(ctx context.Context, env topo.Env, s *sketch.Sketch, p *sketch.Prof
 		}
 		return body, ctx.Err()
 	}
-	body, err := alongPath(ctx, env, profile, plane, frame, path, work, surfaceResult)
+	body, err := alongPath(ctx, env, profile, plane, frame, path, work, surfaceResult, walks)
 	if err == nil || ctx.Err() != nil || sweepinput.SamePathPoint(path.Start, path.End) {
 		return body, err
 	}
@@ -116,7 +124,8 @@ func Profile(ctx context.Context, env topo.Env, s *sketch.Sketch, p *sketch.Prof
 
 // alongPath builds the zero-twist sweep of a path that meets the exact rules of its plane.
 func alongPath(ctx context.Context, env topo.Env, profile momentinput.Profile, plane sectionrecord.PlaneRecord,
-	frame r3.Frame, path *sweepinput.Path, work *freeform.FreeformWork, surfaceResult bool) (*topo.Body, error) {
+	frame r3.Frame, path *sweepinput.Path, work *freeform.FreeformWork, surfaceResult bool,
+	walks *momentinput.ProfileWalks) (*topo.Body, error) {
 	if err := sweepinput.ValidateSweepPathGeometry(path, plane); err != nil {
 		return nil, err
 	}
@@ -137,7 +146,7 @@ func alongPath(ctx context.Context, env topo.Env, profile momentinput.Profile, p
 		if _, circle := sweepinput.ClosedCircle(path.Records); circle {
 			body, err = closedCircle(ctx, env, profile, plane, frame, path, work)
 		} else {
-			body, err = sweeprecord.BuildClosedCyclic(ctx, env, profile, plane, frame, path, work)
+			body, err = sweeprecord.BuildClosedCyclic(ctx, env, profile, plane, frame, path, work, walks)
 		}
 		if err != nil {
 			return nil, err
@@ -148,7 +157,7 @@ func alongPath(ctx context.Context, env topo.Env, profile momentinput.Profile, p
 	var body *topo.Body
 	var err error
 	if len(path.Segments) > 1 {
-		body, err = sweeprecord.BuildComposite(ctx, env, profile, plane, frame, path, work, surfaceResult)
+		body, err = sweeprecord.BuildComposite(ctx, env, profile, plane, frame, path, work, surfaceResult, walks)
 	} else if segment := path.Segments[0]; !segment.Arc {
 		height, heightBound, lineErr := sweepinput.ValidateStraightSweepPath(path, frame)
 		if lineErr != nil {
@@ -166,6 +175,7 @@ func alongPath(ctx context.Context, env topo.Env, profile momentinput.Profile, p
 			Z1Delta:       heightBound,
 			Xform:         r3.Identity(),
 			SurfaceResult: surfaceResult,
+			Walks:         walks,
 		}
 		body, err = prismrecord.Build(ctx, env, prism, work)
 		if err == nil {
@@ -365,4 +375,14 @@ func mitred(ctx context.Context, env topo.Env, profile momentinput.Profile, plan
 		Factors: factors,
 		Xform:   r3.Identity(),
 	})
+}
+
+// hasLine reports whether any span of path is straight.
+func hasLine(path *sweepinput.Path) bool {
+	for _, segment := range path.Segments {
+		if !segment.Arc {
+			return true
+		}
+	}
+	return false
 }

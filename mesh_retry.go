@@ -7,6 +7,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -58,14 +59,19 @@ func withoutMeshRun(ctx context.Context) context.Context {
 }
 
 // runOnShapes calls run under a modeling operation's context, and once more on meshes where the first call is
-// ErrUnsupported and read a body with a recipe. A second refusal gives the first one back, or the answer of a run that may
-// not ask where the first one asked for meshes. An answer of the first call always stands, and such a call allocates nothing for the second one.
+// ErrUnsupported, or meets a section too thin to chord, and read a body with a recipe. A second refusal gives the first
+// one back, or the answer of a run that may not ask where the first one asked for meshes. An answer of the first call
+// always stands, and such a call allocates nothing for the second one.
 func runOnShapes[T any](ctx context.Context, run func(context.Context) (T, error)) (T, error) {
 	first := topo.WithAssumedChecks(ctx)
 	topo.LetAskMeshRecipe(first)
 	out, err := run(first)
+	if err == nil { // ahead of the reads of err, one of which allocates
+		return out, nil
+	}
 	asked := errors.Is(err, errAsksMeshes)
-	if err == nil || !errors.Is(err, ErrUnsupported) || !asked && !topo.ReadMeshRecipe(first) || ctx.Err() != nil {
+	refused := errors.Is(err, ErrUnsupported) || tessellation.IsClearanceRefusal(err)
+	if !refused || !asked && !topo.ReadMeshRecipe(first) || ctx.Err() != nil {
 		return out, err
 	}
 	// The refused run's checks are no part of the second one, which records its own.

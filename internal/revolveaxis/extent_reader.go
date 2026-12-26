@@ -22,6 +22,8 @@ type ExtentInput struct {
 	Transform    r3.Transform
 	Basis        revolvemesh.RevolveBasis
 	Lift         revolvemesh.RevolveLift
+	// Walks is Profile's own uncharged resolution (momentinput.ProfileWalks.Uncharged), or nil.
+	Walks *momentinput.ProfileWalks
 }
 
 // ExtentScan reads the profile boundary's directional extrema and their
@@ -39,7 +41,10 @@ func Bounds(ctx context.Context, in ExtentInput, work *freeform.FreeformWork,
 	if err != nil {
 		return r3.Vec{}, r3.Vec{}, 0, err
 	}
-	if analytic {
+	switch {
+	case analytic && in.Walks != nil:
+		profile = readExtentProfile(in.Walks)
+	case analytic:
 		profile, err = ResolveAnalyticExtentProfile(ctx, in.Profile, work)
 		if err != nil {
 			return r3.Vec{}, r3.Vec{}, 0, err

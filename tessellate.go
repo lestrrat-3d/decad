@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"unsafe"
 
+	"github.com/lestrrat-3d/decad/internal/tessellation"
+
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/pointquery"
@@ -278,6 +280,15 @@ func ownMesh(ctx context.Context, b *Body, tol units.Value, verify Verification)
 	// the proofs withheld.
 	pending := ctx != nil && verify >= VerifyBoundary && b != nil && topo.HeldChecksPending(ctx, ownNode(b))
 	mesh, err := tessellateContext(ctx, b, tol, verify)
+	if tessellation.IsClearanceRefusal(err) {
+		kept, ok, keptErr := b.keptMesh(ctx, tol, verify)
+		if keptErr != nil {
+			return nil, keptErr
+		}
+		if ok {
+			return kept, nil
+		}
+	}
 	if err != nil && b != nil && b.cut != nil && ctx.Err() == nil && verify >= VerifyBoundary {
 		if _, refusal := topo.HeldChecksPassed(ctx, ownNode(b)); refusal != nil {
 			if final := b.finalRefusal(ctx, refusal); final != nil {
@@ -317,6 +328,31 @@ func ownMesh(ctx context.Context, b *Body, tol units.Value, verify Verification)
 	draft.withholdProofs()
 	draft.n.BoundaryOK = false
 	return draft, nil
+}
+
+// keptMesh is the mesh of the ordinary Boolean result kept beside b's record, for a record with a section too thin to
+// chord, with its facets on b's own faces (cutMesh). ok is false where b keeps none, where that result has no mesh at
+// tol either, or where the faces of the two do not match. An error is the context's own.
+func (b *Body) keptMesh(ctx context.Context, tol units.Value, verify Verification) (*Mesh, bool, error) {
+	s := b.spare
+	if s == nil && b.cut != nil && b.cut.strict {
+		s = b.cut
+	}
+	if s == nil {
+		return nil, false, nil
+	}
+	o, err := b.shapeOf(ctx, s)
+	if err != nil {
+		return nil, false, err
+	}
+	if o == b {
+		return nil, false, nil
+	}
+	mesh, err := b.cutMesh(ctx, o, tol, verify)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, false, ctxErr
+	}
+	return mesh, err == nil, nil
 }
 
 // tessellateContext is the read-only evaluator's cancellable tessellation

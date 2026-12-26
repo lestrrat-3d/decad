@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
 	"github.com/lestrrat-3d/units"
@@ -126,5 +127,6 @@ func moveFace(ctx context.Context, b *Body, sel FaceSelector, distance units.Val
 		}
 		return nil, fmt.Errorf("%w: the moved solid is not one the evaluator can prove: %s", ErrUnsupported, err)
 	}
+	facetedrecord.CarryGridBoolean(bodyNode(moved), payload)
 	return commitModifyResult(ctx, OperationMoveFace, b, moved)
 }

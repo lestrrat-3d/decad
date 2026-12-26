@@ -129,6 +129,22 @@ func (ax wallAxisLeaves) reexpress(du, dv proofbound.RatInterval) [2]proofbound.
 // A3 = O + U·aU + V·aV and the basis E0 = −U·dV + V·dU, E1 = W × E0 and
 // W = U·dU + V·dV, each carried through xform exactly.
 func (l RevolveLift) wallAxis(ab AxisBound, xform r3.Transform) (surfacenormal.Revolved, wallAxisLeaves, bool) {
+	if l.Reads == nil {
+		return l.computeWallAxis(ab, xform)
+	}
+	held, ok := readOnce(&l.Reads.wall, readKey{lift: l, ab: ab, xform: xform}, func() (wallRead, bool) {
+		placed, leaves, ok := l.computeWallAxis(ab, xform)
+		return wallRead{placed: placed, leaves: leaves}, ok
+	})
+	return held.placed, held.leaves, ok
+}
+
+type wallRead struct {
+	placed surfacenormal.Revolved
+	leaves wallAxisLeaves
+}
+
+func (l RevolveLift) computeWallAxis(ab AxisBound, xform r3.Transform) (surfacenormal.Revolved, wallAxisLeaves, bool) {
 	vecs := [...]r3.Vec{l.Frame.Origin(), l.Frame.U(), l.Frame.V()}
 	var iv [len(vecs)]proofbound.IvVec3
 	for i, w := range vecs {
