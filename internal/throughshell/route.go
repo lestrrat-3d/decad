@@ -124,7 +124,7 @@ func ShellCut(ctx context.Context, env topo.Env, b *topo.Body, bp breprecord.Pay
 	// the rims carry the largest of them.
 	delta := sec.Delta
 	if len(rm.Walls) == 0 {
-		if delta, err = offset2d.OffsetSectionDelta(budget, tc.Caps.Section, 1, call.Tmm, call.TDelta, call.Tol); err != nil {
+		if delta, err = offset2d.ShellSectionDelta(budget, tc.Caps.Section, 1, call.Tmm, call.TDelta, call.Tol); err != nil {
 			return nil, prismshell.CancelCause(err)
 		}
 	}

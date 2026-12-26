@@ -213,7 +213,7 @@ sentinel follows from it and from nothing else.
 | **S8** | a rewritten loop that has turned **inside out** — its signed area has changed sign | no — the modification consumed the region | `ErrDegenerate` (§5) |
 | **S9** | a rewrite whose loops neither cross nor make boundary contact but whose **nesting the audit cannot decide** (§5) | this evaluator cannot tell | `ErrUnsupported` — it declines rather than guess |
 | **S10** | an **inward** thickness that leaves **no cavity** — at or beyond the section's **inradius**, or, where a cap is **kept** (B5), at or beyond the sweep's **height**, which that cap's floor consumes | no — the cavity is empty; the wall has eaten the part, across the section or along the sweep. The two limits are independent, and an **outward** thickness has neither: a dilation of a non-empty region is never empty, and an outward floor *adds* height below the kept cap instead of eating it. A **both-caps** shell keeps no cap, so it grows no floor and its cavity runs the whole sweep: only the inradius limit can fire on B2/B4 | `ErrDegenerate` (§8) |
-| **S11** | a shell whose **exact offset changes the section's feature set**, `ErrUnsupported` in either of two shapes at two points in the order. **S11a — a feature the offset drops**, caught **as the offset is built**: a **segment** dropped (a circular segment with the material inside it and `R ≤ t` inward: its offset radius `R − t` reaches zero or goes negative, the arc vanishes and its neighbours miter), or a **loop** dropped (a hole narrower than `2t` outward, whose erosion is empty). It is **antecedent to the §5 audit** — a dropped feature leaves no constructed section to audit — so it precedes S8. **S11b — a loop the offset merges or splits**, caught **by the §5 audit's crossing test** (§5 test 3, in S7's slot between S8 and S9): a slot or gap narrower than `2t` inward, whose two offset walls cross — or, at exactly `2t`, touch. A merge is the expected outcome of an offset, so the shell owns that event and S7 never fires on an offset (§8). | yes | `ErrUnsupported` — this evaluator's offset is per-feature and topology-preserving; resolving either needs a trimmed-offset kernel it does not have (§8) |
+| **S11** | a shell whose **exact offset changes the section's feature set**, `ErrUnsupported` in either of two shapes at two points in the order. **S11a — a feature the offset drops**, caught **as the offset is built**: a **segment** dropped (a circular segment with the material inside it and `R ≤ t` inward: its offset radius `R − t` reaches zero or goes negative; a round §7 proves swallowed is left out instead), or a **loop** dropped (a hole narrower than `2t` outward, whose erosion is empty). It is **antecedent to the §5 audit** — a dropped feature leaves no constructed section to audit — so it precedes S8. **S11b — a loop the offset merges or splits**, caught **by the §5 audit's crossing test** (§5 test 3, in S7's slot between S8 and S9): a slot or gap narrower than `2t` inward, whose two offset walls cross — or, at exactly `2t`, touch. A merge is the expected outcome of an offset, so the shell owns that event and S7 never fires on an offset (§8). | yes | `ErrUnsupported` — this evaluator's offset is per-feature and topology-preserving; resolving either needs a trimmed-offset kernel it does not have (§8) |
 | **S12** | a **both-caps** shell of a **holed** section — the wall is one band around the outer loop plus one band lining each hole: `1 + k` lumps (B4). Reach BX8 builds it as a `stackedPrismPayload` prism group, so S12 refuses no call | yes | none: reach BX8 holds the `1 + k` bands (§9, §14) |
 | **S13** | a **zero radius** or a **zero distance** — a body identical to the one the caller already holds | it exists, and it is the receiver: a question with one answer and no content, exactly as `Verify`'s zero tool is (verification §2) | `ErrDegenerate` |
 | **S14** | a **zero thickness** shell | no — a face is removed and the wall is `P \ P`: the empty region, no solid at all | `ErrDegenerate` |
@@ -600,7 +600,7 @@ Write `P` for the section. The inward offset (the erosion) `P ⊖ t` is bounded 
 | Feature of `P` | Its offset |
 |---|---|
 | a line segment | the parallel line, `t` into the material |
-| a circular segment, material inside | the concentric circle of radius `R − t` (`R ≤ t` drops the segment: S11a, except a round no larger than the wall, below) |
+| a circular segment, material inside | the concentric circle of radius `R − t`. At `R ≤ t` the segment is gone: a shell leaves a swallowed round out (below), any other is S11a |
 | a circular segment, material outside — a hole wall, a concave round | the concentric circle of radius `R + t` |
 | a **convex** corner | a miter: the two offset curves meet, and the corner stays sharp |
 | a **reflex** corner | an **arc of radius `t` centered on the corner point** — the nearest boundary feature there is the corner itself, so the erosion's boundary is at distance exactly `t` from it |
@@ -626,13 +626,37 @@ contact points, in a chord no longer than that one. Its part beyond the chord
 cannot be more than half the disk, since `2t ≥ 2R` is longer than the chord. A
 circle of radius `t ≥ R` over a shorter chord rises less than the arc of radius
 `R` over the whole one, so that part stays inside the arc, and no such disk
-reaches the sliver. `offset2d.DropRounds` leaves the arc out, and the two lines'
-offsets meet in the miter row. Its tests are exact over the record: equal ends,
-both radii square to their lines and equal, and `R²` no larger than the square of
-the least thickness the caller's value denotes. The outward offset of a hole's
-corner is the same statement about the hole. Only a shell's section takes this
-rule (`offset2d.OffsetShellSection`, a side opening's kept chain and a
-through-cut record's section); any other round with `R ≤ t` stays S11a.
+reaches the sliver. `offset2d.SwallowRounds` leaves such a **swallowed round**
+out, and the two lines' offsets meet in the miter row, so §9's displacement
+encloses the corner through the same carriers. The cavity has no face for the
+round; the outer round keeps its own. The outward offset of a hole's corner is
+the same statement about the hole. Only a shell's section takes this rule
+(`offset2d.OffsetShellSection`, a side opening's kept chain and a through-cut
+record's section); any other round with `R ≤ t` stays S11a.
+
+Two tests admit a round. The first (`roundUsedUp`) is exact over the record:
+equal ends, both radii square to their lines and equal, and `R²` no larger than
+the square of the least thickness the caller's value denotes. The second
+(`roundSwallowed`) is for an inward offset where the record's own rounding
+fails the first, as at a slanted corner. It admits a round only where rational
+intervals prove, at every thickness the caller's value denotes, that leaving it
+out keeps the section. With `c` the arc's centre, `a` any point of the arc, `q`
+the point where the two offset lines meet and `W` the wedge they bound:
+
+- both neighbours are kept straight walls, and each joins the arc in a G1 join;
+- the arc turns left through less than a half turn;
+- `(a − q)·d ≤ 0` along each side `d` of `W`, so `q` is the point of `W`
+  nearest to `a`;
+- `|a − q| ≥ t`, read as `|q − c|² + R² − 2R·max((q − c)·û) ≥ t²` over the unit
+  directions `û` from `c` to the arc's two ends;
+- each wall is at least `2t` long, so a disc of radius `t` that reaches the arc
+  does not reach past a wall's far end.
+
+A round that passes neither test is S11a. So is one that meets a condition of
+the second by less than the rounding of its walks, as a round of nearly the
+wall's thickness at a slanted corner can. So is a round beside a removed wall,
+and a round of a revolve's meridian, where the distance to a wall is not a
+distance in the plane.
 
 **Which row a corner takes is decided on the held unit tangents, with one dead
 zone.** Write `a` for the arriving walk's unit leaving tangent and `b` for the
@@ -1221,7 +1245,7 @@ more specific SX row replaces that base refusal.
 | **SX5** | selected revolve edge is neither a swept meridian junction nor §7.2's single quarter-turn rectangular cap rim | body exists; other cap-edge/general rolling blends are not built | `ErrUnsupported` |
 | **SX6** | cap-loop offset loses a carrier, reaches an empty circular offset, or has no regular radius-`r` envelope; LF9's exact-radius inward arc with straight G1 neighbours is the fillet exception (Part V) | no regular requested blend | `ErrDegenerate` |
 | **SX7** | cap-loop center paths cross/touch non-adjacent paths, a patch self-intersects, two cap bands meet, or trims need merging; §8.3.3's bands reaching the sweep height or bevels consuming a section edge | body exists under trimming/merge kernel | `ErrUnsupported` |
-| **SX8** | a side opening on a holed prism section; a non-empty side selection is not one proper outer-loop run; offset changes topology; partial revolve keeps either angular cap; revolve meridian is holed or meets the axis along more than one walk; a revolve wall's offset reaches the axis | body exists outside extension | `ErrUnsupported` |
+| **SX8** | a side opening on a holed prism section; a non-empty side selection is not one proper outer-loop run; offset changes topology; partial revolve keeps either angular cap; a revolve side run that leaves two kept chains; revolve meridian is holed or meets the axis along more than one walk; a revolve wall's offset reaches the axis | body exists outside extension | `ErrUnsupported` |
 | **SX9** | any modify op on `facetedPayload` outside RX6's certified classes and the closed inward `Shell` of a convex planar mesh Boolean result (`agent-docs/trim-graph-design.md`) | body exists; no admitted source and topology certificate for the selected modification | `ErrUnsupported` |
 | **SX10** | another modify op on `capBlendPayload` or `capblend.DisplacedPayload`, or on a `stackedPrismPayload` whose face view refuses (Part B SB2) | body exists; compound feature composition not built | `ErrUnsupported` |
 | **SX11** | inward closed/side-opening prism shell leaves axial cavity height `h - k*t <= 0`, where `k` is kept cap count; or section cavity is empty | no cavity | `ErrDegenerate` |
@@ -3059,8 +3083,8 @@ for a partial turn, since a full turn keeps no angular floor.
 
 Stage 4's revolve gates run in this order: the receiver's section-displacement
 guard (`exactCurveCarriers`), a holed meridian (SX8), a kept angular
-cap (SX8), more than one on-axis walk (SX8), then a removed side run that is
-not one proper connected run of whole walks or that leaves two kept chains
+cap (SX8), more than one on-axis walk (SX8), then removed side faces that
+do not cover whole walks or that leave no kept chain or two
 (SX8, §9.3.2). `ShellClosed` on a partial turn or on a holed meridian is SX8 before the shell is routed here.
 
 ##### 9.3.2 Side opening
@@ -3072,7 +3096,9 @@ and they must cover whole plane-local walks. The removed walks form one
 proper connected run. On a meridian with an on-axis walk the run must touch
 the axis walk at one end of the chain the axis walk leaves: a run between two
 kept walks would leave two wall regions, which one revolve record does not
-hold.
+hold. Two runs that each touch the axis walk, one at each end, are admitted
+too: a cylinder or a cone open at both its ends. One kept chain lies between
+them, with an opening end at each side.
 
 The kept chain `K` runs from the walk after the run to the walk before it,
 skipping the axis walk. Each end of `K` is an axis end or an opening end. An
@@ -3647,11 +3673,15 @@ reference frame, embeds and `brepTopology` are brep-modify §4.1's.
 | TC | Condition |
 |---|---|
 | TC1 | Route P's P1, P3 and P4 along `k`: exactly two planar faces across `k`, bottom facing `−k` and top `+k`, `zlo < zhi`, both regions one section `S` in the prism frame `F`. |
-| TC2 | Every other face is one of: **(a)** a wall of `A`: route P's P2(a); **(b)** a pierced wall of `A`: a planar face with `Axis[2] = j ≠ k` whose outer loop is P2(b)'s rectangle and which holds zero or more hole loops; **(c)** a tool wall: a swept face with `Axis[2] = j ≠ k`, natural range, empty `side0`/`side1`, whose two levels are the levels of two (b) faces across `j`. |
+| TC2 | Every other face is one of: **(a)** a wall of `A`: route P's P2(a); **(b)** a pierced wall of `A`: a planar face with `Axis[2] = j ≠ k` whose outer loop is P2(b)'s rectangle and which holds zero or more hole loops, or a straight wall swept across `k` with natural range and empty `side0`/`side1` that spans P2(b)'s rectangle (`brepgeom.SweptPrismRect`), which holds none; **(c)** a tool wall: a swept face with `Axis[2] = j ≠ k`, natural range, empty `side0`/`side1`, whose two levels are the levels of two (b) faces across `j`. |
 | TC3 | Route P's P5 over the (a) walls and the (b) outer rectangles: each claims one segment of `S` with the right outward normal, and every segment of `S` is claimed once. |
 | TC4 | Tools. In `brepTopology`, each (c) face's two rims pair with one hole-loop segment of a (b) face each; call them `W0` (at the lower level `L0`) and `W1` (at `L1`). A tool is one hole loop `H` of some `W0`: every segment of `H` pairs with a (c) face whose other rim pairs with a segment of one hole loop `H'` of one `W1`, and `H'` re-expressed into `W0`'s frame equals `H` as P4 compares loops. The tool is `prismPayload{profile: {Outer: reverse(H)}, frame: brepgeom.AxisFrame(ref, j), z0: L0, z1: L1}`, its section in `F_j`'s coordinates. |
 | TC5 | Every hole loop of every (b) face belongs to exactly one tool, and every (c) face to exactly one tool. |
 | TC6 | Every face has `delta = 0` (SB1) and every (c) face's two levels carry zero displacement; a (b) face whose level carries a displacement reads as no rectangle, as route P's P2(b) reader refuses it. |
+
+Axes 0, 1 and 2 are read in order without TC2(b)'s swept wall, and only where
+none reads are they read again with it. A body cut by a through tool also reads
+along the tool's axis with that wall, as a prism with a hole (SX8).
 
 Table TC ends at TC6. TC7 is the construction check on the strips beyond the pierced walls (§3.3 step 3), not a
 recognition condition.

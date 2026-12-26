@@ -147,7 +147,7 @@ func (in CapShellInput) requireFloorCavity() error {
 // SectionDelta is how far the offset section may sit from the offset the
 // thickness denotes (§9): the offset is a float evaluation of P ⊖ t*.
 func (in CapShellInput) SectionDelta(budget *proofbound.WorkBudget) (float64, error) {
-	delta, err := offset2d.OffsetSectionDelta(budget, in.Prism.Profile, in.Sense, in.HeldThickness, in.ThicknessDelta, offset2d.ShellTol)
+	delta, err := offset2d.ShellSectionDelta(budget, in.Prism.Profile, in.Sense, in.HeldThickness, in.ThicknessDelta, offset2d.ShellTol)
 	if err != nil {
 		return 0, CancelCause(err)
 	}

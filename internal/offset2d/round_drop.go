@@ -3,50 +3,13 @@ package offset2d
 import (
 	"math/big"
 
-	"github.com/lestrrat-3d/decad/internal/momentinput"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
-// DropRounds returns the closed loop walks without the rounds that a shell's offset by amount uses up
-// (agent-docs/modify-design.md §7, "A round no larger than the wall"). s is the offset's sense, +1 into the material. The
-// offset of the shorter loop is the offset of the whole one: its two straight walks meet where the round was.
-func DropRounds(walks []survey2d.SideWalk, s float64, amount proofbound.RatInterval) []survey2d.SideWalk {
-	n := len(walks)
-	return dropRounds(walks, func(i int) bool {
-		return n > 3 && roundUsedUp(walks[(i+n-1)%n], walks[i], walks[(i+1)%n], s, amount)
-	})
-}
-
-// DropChainRounds is DropRounds for an open chain. A round at either end of the chain stays.
-func DropChainRounds(chain []survey2d.SideWalk, s float64, amount proofbound.RatInterval) []survey2d.SideWalk {
-	return dropRounds(chain, func(i int) bool {
-		return i > 0 && i < len(chain)-1 && roundUsedUp(chain[i-1], chain[i], chain[i+1], s, amount)
-	})
-}
-
-func dropRounds(walks []survey2d.SideWalk, used func(int) bool) []survey2d.SideWalk {
-	var kept []survey2d.SideWalk
-	for i, w := range walks {
-		if used(i) {
-			if kept == nil {
-				kept = append(make([]survey2d.SideWalk, 0, len(walks)), walks[:i]...)
-			}
-			continue
-		}
-		if kept != nil {
-			kept = append(kept, w)
-		}
-	}
-	if kept == nil {
-		return walks
-	}
-	return kept
-}
-
 // roundUsedUp reports whether w is an arc between the straight walks prev and next that an offset by amount on its centre's
-// side uses up. Every test is exact over the recorded floats: the arc touches both lines at its ends, both ends lie equally far
+// side uses up (agent-docs/modify-design.md §7, the exact test of a swallowed round). Every test is exact over the recorded floats: the arc touches both lines at its ends, both ends lie equally far
 // from its centre and no farther than the least amount, and the lines turn by less than half a turn.
 func roundUsedUp(prev, w, next survey2d.SideWalk, s float64, amount proofbound.RatInterval) bool {
 	if !w.IsCircular() || w.Closed || (w.Th1 > w.Th0) != (s > 0) {
@@ -103,16 +66,4 @@ func (p ratPair) dot(q ratPair) *big.Rat {
 
 func (p ratPair) cross(q ratPair) *big.Rat {
 	return new(big.Rat).Sub(new(big.Rat).Mul(p.u, q.v), new(big.Rat).Mul(p.v, q.u))
-}
-
-// OffsetShellSection is OffsetProfile for a shell whose thickness lies within tDelta of t: a round that the wall uses up leaves
-// a sharp corner (DropRounds) and is no dropped feature.
-func OffsetShellSection(budget *proofbound.WorkBudget, profile momentinput.Profile, s, t, tDelta, tol float64) (momentinput.Profile, error) {
-	amount, err := OffsetAmount(s, t, tDelta)
-	if err != nil {
-		return momentinput.Profile{}, err
-	}
-	return offsetLoops(budget, profile, s, t, tol, func(walks []survey2d.SideWalk) []survey2d.SideWalk {
-		return DropRounds(walks, s, amount)
-	})
 }

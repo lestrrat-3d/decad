@@ -119,7 +119,7 @@ const shellTol = offset2d.ShellTol
 
 var cupWallOperations = cupwall.Operations{
 	Offset: func(budget *proofbound.WorkBudget, profile momentinput.Profile, s, t float64) (momentinput.Profile, error) {
-		return offset2d.OffsetProfile(budget, profile, s, t, shellTol)
+		return offset2d.OffsetShellSection(budget, profile, s, t, 0, shellTol)
 	},
 	Equal:   momentinput.ExactProfileEqual,
 	Audit:   offset2d.AuditOffsetSectionBudget,

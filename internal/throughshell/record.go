@@ -19,9 +19,10 @@ type FaceRead struct {
 }
 
 // ReadThroughFaces classifies the record's faces along one reference axis.
-// A failed reading returns the first face-specific reason and no error.
+// A failed reading returns the first face-specific reason and no error. swept also
+// takes a straight wall swept across the axis as a wall of the prism.
 func ReadThroughFaces(ctx context.Context, faces []brepgeom.PrismRectFace,
-	embeds []brepgeom.Embed, axis int) (FaceRead, string, error) {
+	embeds []brepgeom.Embed, axis int, swept bool) (FaceRead, string, error) {
 	caps, ok := brepgeom.ReadPrismCaps(faces, embeds, axis)
 	if !ok {
 		return FaceRead{}, capsReason(faces, embeds, axis), nil
@@ -72,6 +73,9 @@ func ReadThroughFaces(ctx context.Context, faces []brepgeom.PrismRectFace,
 			read.Kinds[fi] = brepgeom.ThroughPierced
 			key := level{axis: e.Axis[2], value: e.Sign[2]*f.Z0 + 0}
 			pierced[key] = append(pierced[key], fi)
+		case swept && walls.Add(f, e, caps.Embed, axis, caps.Zlo, caps.Zhi, work):
+			// A straight wall swept across the axis that spans cap to cap.
+			read.Kinds[fi] = brepgeom.ThroughWall
 		default:
 			if f.Split0 || f.Split1 || f.Z0Delta != 0 || f.Z1Delta != 0 ||
 				!classbgeom.NaturalRecord([]sectionrecord.LoopRecord{{Segments: []sectionrecord.CurveSegment{f.Wall}}}) {

@@ -1464,6 +1464,7 @@
 6	0.01	TestShellCupWallQualifyingPinch
 6	0.05	TestShellSideOpeningUChannel
 6	0.10	TestShellStackedBossOpenAtBottomOffCentre
+1	0.60	TestShellWallSwallowsRound
 6	0.60	TestSideNotchCutTangentFork
 6	0.01	TestSolidFromMeshTakesPartInBooleans
 6	0.04	TestStackedUnionBrepChainedDenotedLevel
@@ -2217,6 +2218,7 @@
 9	0.20	TestShellClosedPrism
 9	0.01	TestShellCupInwardBox
 9	0.01	TestShellFaceThicknessRefusals
+4	1.00	TestShellFilletedBox
 9	0.10	TestShellOpensAnLShapedMeshSolid
 9	2.00	TestShellRoundedFloor
 9	0.10	TestShellRoundedFloorRefused
@@ -2723,6 +2725,7 @@
 11	0.10	TestShellGrowsOutwardFromAMeshSolid
 11	0.01	TestShellOfAMeshSolidRefusals
 11	0.01	TestShellTubeKeepsDenotedLevel
+4	0.05	TestShellWallSwallowsRoundRefusals
 11	0.02	TestStackedBlindCutReusesExactInterface
 11	6.30	TestStackedBrepViewFilletReachesRetainedBlend
 11	0.01	TestStackedUnionFlushCornerBoss
@@ -3211,6 +3214,7 @@
 13	0.20	TestShellRefusals
 13	0.10	TestShellStackedBossConcaveRadius
 13	0.30	TestShellStackedBossKeepsThicknessAtRoot
+4	0.40	TestShellTurnedOpenAtBothEnds
 13	0.01	TestSolidBodiesReportSolidKindAndNoFreeBoundary
 13	0.03	TestStackedOpposedObliqueLoops
 13	0.01	TestStackedUnionKnifeEdgeNestedWedge
