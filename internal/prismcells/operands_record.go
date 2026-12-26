@@ -186,7 +186,7 @@ func OperandsRecord(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 }
 
 // walkedRecord restates cr, the record of a section, for that section as the scene holds it on its own frame: a trimmed line
-// becomes the whole line between its two walked ends. ok=false means no such bound: a trimmed circular segment.
+// becomes the whole line between its two ends there (sceneLine). ok=false means no such bound: a trimmed circular segment.
 func walkedRecord(cr prismrecord.CarrierRecord) (prismrecord.CarrierRecord, bool) {
 	loops := append([]sectionrecord.LoopRecord{cr.Profile.Outer}, cr.Profile.Holes...)
 	walked := make([]sectionrecord.LoopRecord, len(loops))
@@ -202,9 +202,12 @@ func walkedRecord(cr prismrecord.CarrierRecord) (prismrecord.CarrierRecord, bool
 			if !line || err != nil {
 				return prismrecord.CarrierRecord{}, false
 			}
+			start, end, _, err := sceneLine(loop, j, w)
+			if err != nil {
+				return prismrecord.CarrierRecord{}, false
+			}
 			trimmed = true
-			walked[l].Segments[j] = sectionrecord.LineSeg{Start: sectionrecord.Point2{U: w.StartU, V: w.StartV},
-				End: sectionrecord.Point2{U: w.EndU, V: w.EndV}, TEnd: 1}
+			walked[l].Segments[j] = sectionrecord.LineSeg{Start: start, End: end, TEnd: 1}
 		}
 	}
 	if !trimmed {

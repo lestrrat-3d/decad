@@ -1239,7 +1239,18 @@ origin on a far-reaching carrier rounds by ulps of the CARRIER while its own
 endpoint magnitude stays tiny. A trimmed `LineSeg` therefore charges the
 envelope of its recorded `Start`/`End` coordinates (`prismcells.WalkChargeOf`'s
 `lineWalkOperandUpper`), folded together with the walked endpoint so the
-envelope stands whatever the recorded parameter is. `prismcells.WalkChargeOf` still
+envelope stands whatever the recorded parameter is.
+
+Two neighbouring lines that a cut trimmed at one corner name it by two
+parameters, and the two walked ends can differ in the last digit. `sketch`'s
+merged loop then does not close exactly, and the pair would miss. So
+`prismcells.sceneLine` gives them one point: a trimmed line starts where the
+line before it ends, and ends where a whole line after it starts. This holds
+only for ends as close as the rounding of the two lines (`trimRounding`: their
+parameters and their walks). Ends farther apart stay two points. The shift is
+added to that line's walk charge and to its entry in the carrier record.
+
+`prismcells.WalkChargeOf` still
 states a circular answer — `segmentWalk.coordUpper`, whose `|cu|+|cv|+r+r` L1
 form already bounds the centre and radius a `cos`/`sin` walk works on — but
 the §4.1 refusal means no boolean reaches that arm; it stands so a charge,
