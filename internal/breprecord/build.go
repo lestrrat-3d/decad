@@ -195,9 +195,9 @@ func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 		bands.patches = append(bands.patches, patches...)
 	}
 	allFaces := append(faces, bands.patches...)
-	if bp.BossShell != nil && bp.BossShell.Closed {
+	if outerFaces, closed := bp.closedCavity(); closed {
 		var lumps []*topo.Lump
-		lumps, err = closedBossShellLumps(alloc, allFaces, bp.BossShell.OuterFaceCount)
+		lumps, err = closedBossShellLumps(alloc, allFaces, outerFaces)
 		body.Lumps = lumps
 		if err != nil {
 			return nil, err

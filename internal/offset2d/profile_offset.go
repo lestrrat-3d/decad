@@ -99,6 +99,16 @@ func AuditRewriteBudget(budget *proofbound.WorkBudget, orig, rewritten momentinp
 // corner (CornerTopologyError). Both are ErrUnsupported. tol is the shell
 // tolerance BuildLoop classifies with.
 func OffsetProfile(budget *proofbound.WorkBudget, profile momentinput.Profile, s, t, tol float64) (momentinput.Profile, error) {
+	return offsetLoops(budget, profile, s, t, tol, wholeLoop)
+}
+
+// loopTrim gives the walks of a loop that its offset reads.
+type loopTrim func([]survey2d.SideWalk) ([]survey2d.SideWalk, error)
+
+func wholeLoop(walks []survey2d.SideWalk) ([]survey2d.SideWalk, error) { return walks, nil }
+
+// offsetLoops offsets each loop of profile after trim has read its walks.
+func offsetLoops(budget *proofbound.WorkBudget, profile momentinput.Profile, s, t, tol float64, trim loopTrim) (momentinput.Profile, error) {
 	if err := survey2d.WallBudgetErr(budget); err != nil {
 		return momentinput.Profile{}, err
 	}
@@ -111,7 +121,11 @@ func OffsetProfile(budget *proofbound.WorkBudget, profile momentinput.Profile, s
 		if err := survey2d.WallBudgetStep(budget); err != nil {
 			return momentinput.Profile{}, err
 		}
-		segs, err := BuildLoop(budget, loop.Walks, s, t, tol)
+		walks, err := trim(loop.Walks)
+		if err != nil {
+			return momentinput.Profile{}, InLoop(err, i)
+		}
+		segs, err := BuildLoop(budget, walks, s, t, tol)
 		if err != nil {
 			return momentinput.Profile{}, InLoop(err, i)
 		}
@@ -146,6 +160,10 @@ func AuditOffsetSectionBudget(budget *proofbound.WorkBudget, orig, offset moment
 // held t (extent.MagnitudeInBounded's conversion bound). tol is the shell
 // tolerance SectionDeltaFromWalks classifies with.
 func OffsetSectionDelta(budget *proofbound.WorkBudget, profile momentinput.Profile, s, t, tDelta, tol float64) (float64, error) {
+	return sectionDelta(budget, profile, s, t, tDelta, tol, wholeLoop)
+}
+
+func sectionDelta(budget *proofbound.WorkBudget, profile momentinput.Profile, s, t, tDelta, tol float64, trim loopTrim) (float64, error) {
 	if err := survey2d.WallBudgetErr(budget); err != nil {
 		return 0, err
 	}
@@ -159,7 +177,9 @@ func OffsetSectionDelta(budget *proofbound.WorkBudget, profile momentinput.Profi
 	}
 	walks := make([][]survey2d.SideWalk, len(loops))
 	for i, loop := range loops {
-		walks[i] = loop.Walks
+		if walks[i], err = trim(loop.Walks); err != nil {
+			return 0, err
+		}
 	}
 	return SectionDeltaFromWalks(budget, walks, s, t, amount, tol)
 }

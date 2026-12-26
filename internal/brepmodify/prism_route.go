@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -144,6 +145,12 @@ func Receiver(ctx context.Context, env topo.Env, b *topo.Body, req Request) (Rou
 	case req.Shell:
 		body, err := shellThroughCut(ctx, env, b, bp, req, refusal)
 		if err != nil {
+			// Only the refusal of a record that route S does not take carries route P's own one.
+			if refusal != nil && errors.Is(err, refusal) {
+				if side, ok, sideErr := prismSideRoute(ctx, b, bp); ok || sideErr != nil {
+					return side, sideErr
+				}
+			}
 			return Route{}, err
 		}
 		return Route{Body: body}, nil
@@ -228,9 +235,13 @@ func brepModifyRecord(ctx context.Context, payload topo.Payload, op string) (bre
 // level. startLoop and endLoop map a cap face's loop index to the section
 // loop it bounds (0 the outer, 1+i hole i); nil reads as the identity. A nil
 // face names no cap, and a selection on it classifies as no cap edge.
+//
+// Sides is set only for a Shell that removes a wall of a brep receiver: the
+// outer-loop segment each wall of the prism claims, or -1 for the wall of a hole.
 type PrismCaps struct {
 	Start, End         *topo.Face
 	StartLoop, EndLoop []int
+	Sides              map[*topo.Face]int
 }
 
 // CapsOf names a prism body's own capStart and capEnd faces.
@@ -303,6 +314,43 @@ func prismRoute(ctx context.Context, b *topo.Body, bp breprecord.Payload, req Re
 		}
 	}
 	return Route{}, refusal, nil
+}
+
+// prismSideRoute is the route of an inward Shell that removes walls of a brep receiver (agent-docs/modify-design.md Part B §4.2):
+// the first prism reading, with the section segment of each wall. Every reading denotes the same solid, and so the same cavity.
+func prismSideRoute(ctx context.Context, b *topo.Body, bp breprecord.Payload) (Route, bool, error) {
+	if _, ok := b.Payload.(breprecord.Payload); !ok {
+		return Route{}, false, nil // a stacked receiver's roles name no face of its view
+	}
+	embeds, err := breprecord.Embeds(bp.Faces)
+	if err != nil {
+		return Route{}, false, nil //nolint:nilerr // no embeds is no prism reading
+	}
+	for k := range 3 {
+		read, ok, err := recognisePrism(ctx, bp, embeds, k)
+		if err != nil {
+			return Route{}, false, err
+		}
+		if !ok {
+			continue
+		}
+		faces, ok := read.walls.SegmentFaces(read.pp.Profile, freeform.NewFreeformWork())
+		if !ok {
+			return Route{}, false, nil
+		}
+		caps := read.caps(b, bp)
+		caps.Sides = make(map[*topo.Face]int, len(faces))
+		roles := topobuild.FacesByRole(b)
+		for i, fi := range faces {
+			if i >= len(read.pp.Profile.Outer.Segments) {
+				i = -1
+			}
+			caps.Sides[roles[bp.Faces[fi].Role]] = i
+		}
+		pp := read.pp
+		return Route{Prism: &pp, Caps: caps}, true, nil
+	}
+	return Route{}, false, nil
 }
 
 // closedShellPrismReading is route P for a closed shell

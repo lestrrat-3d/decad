@@ -6,12 +6,14 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/boolchain"
+	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/pointquery"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -175,7 +177,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	payload := node.ReadPayload()
 	switch payload.(type) {
 	case prismPayload, stackedPrismPayload, brepPayload, revolvePayload, facetedPayload, revolveinset.Payload,
-		revolveinset.Bored, pipejoin.Payload, boolchain.BooleanRecord:
+		revolveinset.Bored, pipejoin.Payload, sweeprecord.Payload, coilshell.Payload, boolchain.BooleanRecord:
 	default:
 		return pointquery.Undecided, false, nil
 	}

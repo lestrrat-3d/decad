@@ -200,7 +200,10 @@
 //	Shell         exact nested rectangular or circular boss
 //	              on a rectangular plate, one cap removed, or
 //	              several round bosses, plate bottom removed  builds
-//	              nested rectangular slabs, no openings,
+//	              rectangular pocket in a rectangular plate,
+//	              plate bottom removed                        builds
+//	              rectangular boss or pocket, or round
+//	              bosses, on a plate, no openings,
 //	              inward; reversed order needs an exact
 //	              frame flip                                    builds
 //	  a brep or stacked result that reads as neither          ErrUnsupported
@@ -251,7 +254,7 @@
 // across proven tangent continuations, Asymmetric gives a Chamfer
 // two setbacks, Sense picks a shell's wall sense, and ShellClosed builds
 // a closed shell (built for a full revolve, a hole-free prism and an
-// inward nested rectangular-slab Union; [ErrUnsupported] elsewhere),
+// inward rectangular plate with a boss or pocket; [ErrUnsupported] elsewhere),
 // and Taper drafts an extrude's walls by a signed angle, a positive one
 // narrowing the body away from the sketch plane (agent-docs/modify-design.md Part D); a
 // taper the support map does not list is [ErrUnsupported], returned before

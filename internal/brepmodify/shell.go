@@ -102,6 +102,15 @@ func buildShell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall)
 				return n, nil
 			}
 		}
+		// The slabs a Union's record keeps: a plate with round bosses.
+		if bp, ok := b.Payload.(breprecord.Payload); ok && call.Inward {
+			if sp, ok := unionStack(bp); ok {
+				n, matched, err := stackedshell.RoundBosses(ctx, env, sp, bp, stackedshell.Call{Inward: true, T: tmm, TDelta: tDelta})
+				if matched || err != nil {
+					return n, err
+				}
+			}
+		}
 		// Trim-graph design Component 6: the closed inward shell of a convex planar mesh Boolean result. A receiver
 		// the route declines keeps the SX9 refusal below.
 		if fp, ok := b.Payload.(facetedrecord.Payload); ok {
@@ -160,7 +169,7 @@ func buildShell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall)
 	// Stage 2 (§4): the receiver's payload class (S3), then the removed faces:
 	// caps by role, and side faces by the receiver's exact prism segment,
 	// which routes the call to the side opening (shell-opening §5). A brep
-	// receiver's route P takes caps only (SB3).
+	// receiver's route P names its walls only where no other route reads it.
 	pp, ok := b.Payload.(prismrecord.Payload)
 	caps := CapsOf(b)
 	var sweepStraight bool
@@ -190,7 +199,7 @@ func buildShell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall)
 	var sides map[int]struct{}
 	switch {
 	case route.Prism != nil:
-		removedStart, removedEnd, err = classifyRemovedCaps(caps, removed)
+		removedStart, removedEnd, sides, err = classifyPrismRouteFaces(caps, removed)
 	case sweepStraight:
 		removedStart, removedEnd, sides, err = classifyRemovedSweepFaces(b, caps, pp, removed)
 	default:
@@ -246,6 +255,25 @@ func classifyRemovedCaps(caps PrismCaps, removed []*topo.Face) (bool, bool, erro
 		}
 	}
 	return start, end, nil
+}
+
+// classifyPrismRouteFaces is classifyRemovedCaps for a route that also names the prism's walls (PrismCaps.Sides).
+func classifyPrismRouteFaces(caps PrismCaps, removed []*topo.Face) (bool, bool, map[int]struct{}, error) {
+	var ends []*topo.Face
+	sides := map[int]struct{}{}
+	for _, f := range removed {
+		j, wall := caps.Sides[f]
+		switch {
+		case !wall:
+			ends = append(ends, f)
+		case j < 0:
+			return false, false, nil, fmt.Errorf(`%w: a side opening removes faces of the section's outer loop only, and this face lines a hole (modify-reach SX8, shell-opening SO6)`, decaderr.ErrUnsupported)
+		default:
+			sides[j] = struct{}{}
+		}
+	}
+	start, end, err := classifyRemovedCaps(caps, ends)
+	return start, end, sides, err
 }
 
 // shellRevolve shells a revolve receiver through the faces in removed (nil for a

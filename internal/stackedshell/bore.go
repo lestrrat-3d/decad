@@ -18,8 +18,11 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
-// blindPocket takes only the exact two-slab rectangular blind Cut whose top
-// cap is removed inward. A different stack retains route S's SG3 refusal.
+// blindPocket takes only the exact two-slab rectangular blind Cut, inward: open
+// at its cap end (the face the pocket opens in), open at its cap start or, with
+// no removed face, closed. A kept cap end puts a ceiling t below it, between
+// the outer cavity walls and the wall around the pocket. A different stack
+// retains route S's SG3 refusal.
 func blindPocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view breprecord.Payload,
 	call Call) (*topo.Body, bool, error) {
 	if !twoSlabs(sp) {
@@ -41,7 +44,8 @@ func blindPocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vi
 		pocket.U1 < outer.U1 && pocket.V1 < outer.V1) {
 		return nil, false, nil
 	}
-	if !call.Inward || !call.CapEnd {
+	closed, bottomOpen := call.Removed == 0, call.CapStart
+	if !call.Inward || !closed && !call.CapEnd && !bottomOpen {
 		return nil, false, nil
 	}
 	refuse := func(why string) (*topo.Body, bool, error) {
@@ -59,6 +63,16 @@ func blindPocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vi
 	}
 	inner := outer.Inset(t)
 	lowerZ := lower.Z1 - t
+	cavityBottomZ, cavityTopZ := lower.Z0+t, upper.Z1
+	if closed || bottomOpen {
+		if upper.Z1-upper.Z0 <= t {
+			return refuse("has a pocket no deeper than the kept top's wall")
+		}
+		cavityTopZ = upper.Z1 - t
+		if proofbound.ExactSumRound(cavityTopZ, upper.Z1, -t) != 0 {
+			return refuse("needs an exactly represented cavity ceiling")
+		}
+	}
 	if proofbound.ExactSumRound(lowerZ, lower.Z1, -t) != 0 ||
 		proofbound.ExactSumRound(lower.Z0+t, lower.Z0, t) != 0 ||
 		proofbound.ExactSumRound(lower.Z1-lower.Z0, lower.Z1, -lower.Z0) != 0 ||
@@ -99,27 +113,49 @@ func blindPocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vi
 			return refuse("has a non-spherical floor corner")
 		}
 	}
-	topCapIdx, why := soleCap(view.Faces, upper.Z1, true, "top cap")
-	if why != "" {
-		return refuse(why)
+	capIdx := -1
+	if !closed {
+		capZ, capName := upper.Z1, "top cap"
+		if bottomOpen {
+			capZ, capName = lower.Z0, "bottom cap"
+		}
+		var why string
+		if capIdx, why = soleCap(view.Faces, capZ, !bottomOpen, capName); why != "" {
+			return refuse(why)
+		}
 	}
-	r := newRecord(sp, view, topCapIdx, 20)
-	r.plane(inner.Profile(), lower.Z0+t, true)
-	r.walls(inner.Profile(), lower.Z0+t, upper.Z1, true)
 	outerRim, err := annulus(ctx, outer.Profile(), inner.Profile())
 	if err != nil {
 		return nil, true, err
 	}
-	r.plane(outerRim, upper.Z1, true)
-	pocketRim, err := annulus(ctx, rounded, pocket.Profile())
-	if err != nil {
-		return nil, true, err
+	r := newRecord(sp, view, capIdx, 20)
+	outerFaceCount := len(r.p.Faces)
+	if bottomOpen {
+		cavityBottomZ = lower.Z0
+		r.plane(outerRim, lower.Z0, false)
+	} else {
+		r.plane(inner.Profile(), cavityBottomZ, true)
 	}
-	r.plane(pocketRim, upper.Z1, true)
-	r.walls(rounded, lower.Z1, upper.Z1, false)
+	r.walls(inner.Profile(), cavityBottomZ, cavityTopZ, true)
+	if closed || bottomOpen {
+		ceiling, err := annulus(ctx, inner.Profile(), rounded)
+		if err != nil {
+			return nil, true, err
+		}
+		r.plane(ceiling, cavityTopZ, false)
+	} else {
+		r.plane(outerRim, upper.Z1, true)
+		pocketRim, err := annulus(ctx, rounded, pocket.Profile())
+		if err != nil {
+			return nil, true, err
+		}
+		r.plane(pocketRim, upper.Z1, true)
+	}
+	r.walls(rounded, lower.Z1, cavityTopZ, false)
 	floorFace := r.plane(pocket.Profile(), lowerZ, false)
 	r.p.PocketShell = &prismshell.PocketShellBand{Outer: outer, Pocket: pocket, Inner: inner, Rounded: rounded,
 		Z0: lower.Z0, FloorZ: lower.Z1, TopZ: upper.Z1, LowerZ: lowerZ, T: t,
+		CavityBottomZ: cavityBottomZ, CavityTopZ: cavityTopZ, OuterFaceCount: outerFaceCount, Closed: closed,
 		FloorFace: floorFace, Frame: sp.Frame}
 	return r.build(ctx, env)
 }

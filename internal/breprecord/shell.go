@@ -26,14 +26,26 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
+// closedCavity reports a boss or pocket shell without an opening, and how many
+// of the record's leading faces lie on its outside.
+func (bp Payload) closedCavity() (int, bool) {
+	switch {
+	case bp.BossShell != nil && bp.BossShell.Closed:
+		return bp.BossShell.OuterFaceCount, true
+	case bp.PocketShell != nil && bp.PocketShell.Closed:
+		return bp.PocketShell.OuterFaceCount, true
+	}
+	return 0, false
+}
+
 // closedBossShellLumps assigns the inner face component to the one void shell.
-// stackedshell's rectangular-boss builder has already proved that the nested cavity stays clear of
+// stackedshell's boss and pocket builders have already proved that the nested cavity stays clear of
 // every exterior wall, the floor and the kept roof. Every source face must
 // therefore lie in the one outer component, and all derived cavity faces in
 // exactly one other closed component.
 func closedBossShellLumps(alloc topo.Alloc, faces []*topo.Face, outerFaceCount int) ([]*topo.Lump, error) {
 	if outerFaceCount <= 0 || outerFaceCount >= len(faces) {
-		return nil, fmt.Errorf("%w: a closed boss shell has no distinct exterior and cavity", decaderr.ErrUnsupported)
+		return nil, fmt.Errorf("%w: a closed stacked shell has no distinct exterior and cavity", decaderr.ErrUnsupported)
 	}
 	outerFaces := make(map[*topo.Face]struct{}, outerFaceCount)
 	for _, face := range faces[:outerFaceCount] {
@@ -41,7 +53,7 @@ func closedBossShellLumps(alloc topo.Alloc, faces []*topo.Face, outerFaceCount i
 	}
 	groups := topobuild.SplitConnectedFaces(faces)
 	if len(groups) != 2 {
-		return nil, fmt.Errorf("%w: a closed boss shell has %d face components, expected an exterior and one cavity",
+		return nil, fmt.Errorf("%w: a closed stacked shell has %d face components, expected an exterior and one cavity",
 			decaderr.ErrUnsupported, len(groups))
 	}
 	var outer, cavity []*topo.Face
@@ -58,13 +70,13 @@ func closedBossShellLumps(alloc topo.Alloc, faces []*topo.Face, outerFaceCount i
 		case anchors == 0:
 			cavity = group
 		default:
-			return nil, fmt.Errorf("%w: a closed boss shell mixes exterior and cavity faces", decaderr.ErrUnsupported)
+			return nil, fmt.Errorf("%w: a closed stacked shell mixes exterior and cavity faces", decaderr.ErrUnsupported)
 		}
 	}
 	if len(outer) != outerFaceCount || len(cavity) != len(faces)-outerFaceCount ||
 		topobuild.ShellIsOpen(outer) || topobuild.ShellIsOpen(cavity) ||
 		!closedBossShellEdgePairs(outer) || !closedBossShellEdgePairs(cavity) {
-		return nil, fmt.Errorf("%w: a closed boss shell needs two closed face components", decaderr.ErrUnsupported)
+		return nil, fmt.Errorf("%w: a closed stacked shell needs two closed face components", decaderr.ErrUnsupported)
 	}
 	outerShell := alloc.NewFaceShell()
 	outerShell.Faces = outer
@@ -128,7 +140,10 @@ func bossShellOpenEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo
 			}
 			u := btopo.Uses[ui]
 			from, to := e.Canon(w.StartU, w.StartV, spec.z), e.Canon(w.EndU, w.EndV, spec.z)
-			start, end := placeVertex(from, 0, 0, 0), placeVertex(to, 0, 0, 0)
+			// The point a boss circle starts at is a rounded sum of its centre and
+			// radius; a rectangle's corners are recorded coordinates.
+			start := placeVertex(from, 0, 0, proofbound.WalkEndBoundAllow(boundarywalk.DenotedStartBound(seg, w)))
+			end := placeVertex(to, 0, 0, proofbound.WalkEndBoundAllow(boundarywalk.DenotedEndBound(seg, w)))
 			edge, err := bandEdge(alloc, view, w, true, start, end) //nolint:contextcheck // The ordinary wall builder has no replay context or budget.
 			if err != nil {
 				return err
@@ -515,7 +530,8 @@ func measurePocketShell(ctx context.Context, bp Payload, body *topo.Body) error 
 	t := point(b.T)
 	outerH := sub(point(b.TopZ), point(b.Z0))
 	pocketH := sub(point(b.TopZ), point(b.FloorZ))
-	innerH := sub(point(b.TopZ), add(point(b.Z0), t))
+	innerH := sub(point(b.CavityTopZ), point(b.CavityBottomZ))
+	obstacleH := sub(point(b.CavityTopZ), point(b.FloorZ))
 	w := sub(point(b.Pocket.U1), point(b.Pocket.U0))
 	d := sub(point(b.Pocket.V1), point(b.Pocket.V0))
 	perimHalf := add(w, d)
@@ -524,7 +540,7 @@ func measurePocketShell(ctx context.Context, bp Payload, body *topo.Body) error 
 	pocketV := mul(area(b.Pocket), pocketH)
 	innerV := mul(area(b.Inner), innerH)
 	roundedArea := add(add(area(b.Pocket), scale(mul(perimHalf, t), 2, 1)), mul(pi, t2))
-	upperV := mul(roundedArea, pocketH)
+	upperV := mul(roundedArea, obstacleH)
 	lowerV := add(add(mul(area(b.Pocket), t), scale(mul(mul(perimHalf, pi), t2), 1, 2)),
 		scale(mul(pi, t3), 2, 3))
 	obstacleV := add(upperV, lowerV)
@@ -536,11 +552,11 @@ func measurePocketShell(ctx context.Context, bp Payload, body *topo.Body) error 
 	body.Volume = measurement.Measurement{Value: units.CubicMillimeters(v), Bound: units.CubicMillimeters(ve), Exactness: measurement.ExactnessOf(ve)}
 	outerCZ := scale(add(point(b.Z0), point(b.TopZ)), 1, 2)
 	pocketCZ := scale(add(point(b.FloorZ), point(b.TopZ)), 1, 2)
-	innerCZ := scale(add(add(point(b.Z0), t), point(b.TopZ)), 1, 2)
+	innerCZ := scale(add(point(b.CavityBottomZ), point(b.CavityTopZ)), 1, 2)
 	lowerFirst := sub(mul(point(b.FloorZ), lowerV),
 		add(add(scale(mul(area(b.Pocket), t2), 1, 2), scale(mul(perimHalf, t3), 2, 3)),
 			scale(mul(pi, t4), 1, 4)))
-	upperFirst := mul(upperV, pocketCZ)
+	upperFirst := mul(upperV, scale(add(point(b.FloorZ), point(b.CavityTopZ)), 1, 2))
 	obstacleZ := add(lowerFirst, upperFirst)
 	mu := add(sub(sub(mul(outerV, centerU(b.Outer)), mul(pocketV, centerU(b.Pocket))),
 		mul(innerV, centerU(b.Inner))), mul(obstacleV, centerU(b.Pocket)))

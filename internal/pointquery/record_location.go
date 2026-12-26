@@ -5,12 +5,14 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
+	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
@@ -31,7 +33,7 @@ func (unread) locate(*proofbound.WorkBudget, r3.Vec) (Location, bool, error) {
 // LocateRecord classifies the world point p against the solid n's own analytic
 // record denotes: a straight prism
 // (agent-docs/point-containment-design.md §7), a stacked prism or a
-// stack BRep (§9), a full solid Revolve (§10) and a prism less turned holes. Every other payload, and
+// stack BRep (§9), a full solid Revolve (§10) and either one with turned holes and bosses. Every other payload, and
 // every record or point those routes leave open, reports decided false; the
 // caller then classifies against the verified mesh (§2). The first call keeps its reading of the
 // record on n (§7.5). p must be finite.
@@ -42,7 +44,7 @@ func LocateRecord(ctx context.Context, p r3.Vec, n *topo.Body) (Location, bool, 
 	budget := proofbound.NewWorkBudget(ctx)
 	kept, ok := n.PointReading.Load().(*reading)
 	if !ok {
-		r, err := readRecord(budget, n.Payload)
+		r, err := readRecord(ctx, budget, n.Payload)
 		if err != nil {
 			return Undecided, false, err
 		}
@@ -57,7 +59,7 @@ func LocateRecord(ctx context.Context, p r3.Vec, n *topo.Body) (Location, bool, 
 	return (*kept).locate(budget, p)
 }
 
-func readRecord(budget *proofbound.WorkBudget, payload topo.Payload) (reading, error) {
+func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo.Payload) (reading, error) {
 	switch pp := payload.(type) {
 	case prismrecord.Payload:
 		return readPrism(budget, pp)
@@ -71,22 +73,31 @@ func readRecord(budget *proofbound.WorkBudget, payload topo.Payload) (reading, e
 		return readInset(budget, pp)
 	case revolveinset.Bored:
 		return readBored(budget, pp)
+	case sweeprecord.Payload:
+		return readSweep(ctx, budget, pp)
+	case coilshell.Payload:
+		return readCoil(budget, pp)
 	}
 	return unread{}, nil
 }
 
-// insetReading is a prism, the tools of its turned holes and those of its bosses.
+// insetReading is a prism or a turned host, the tools of its turned holes and those of its bosses.
 type insetReading struct {
-	prism         reading
+	base          reading
 	holes, bosses []reading
 }
 
 func readInset(budget *proofbound.WorkBudget, in revolveinset.Payload) (reading, error) {
-	prism, err := readPrism(budget, in.Prism)
+	var out insetReading
+	var err error
+	if in.Host != nil {
+		out.base, err = readRevolve(budget, in.Host.Turned)
+	} else {
+		out.base, err = readPrism(budget, in.Prism)
+	}
 	if err != nil {
 		return nil, err
 	}
-	out := insetReading{prism: prism}
 	for _, v := range in.Voids {
 		hole, err := readRevolve(budget, v.Tool)
 		if err != nil {
@@ -104,10 +115,10 @@ func readInset(budget *proofbound.WorkBudget, in revolveinset.Payload) (reading,
 	return &out, nil
 }
 
-// locate meets the prism's answer with the complement of each hole's tool, and joins each boss's tool to that. No
+// locate meets the base's answer with the complement of each hole's tool, and joins each boss's tool to that. No
 // boss's tool reaches a hole.
 func (r *insetReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
-	at, decided, err := r.prism.locate(budget, p)
+	at, decided, err := r.base.locate(budget, p)
 	for _, tool := range r.holes {
 		if err != nil || !decided || at == Outside {
 			break

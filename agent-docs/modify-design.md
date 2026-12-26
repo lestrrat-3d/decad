@@ -213,7 +213,7 @@ sentinel follows from it and from nothing else.
 | **S8** | a rewritten loop that has turned **inside out** — its signed area has changed sign | no — the modification consumed the region | `ErrDegenerate` (§5) |
 | **S9** | a rewrite whose loops neither cross nor make boundary contact but whose **nesting the audit cannot decide** (§5) | this evaluator cannot tell | `ErrUnsupported` — it declines rather than guess |
 | **S10** | an **inward** thickness that leaves **no cavity** — at or beyond the section's **inradius**, or, where a cap is **kept** (B5), at or beyond the sweep's **height**, which that cap's floor consumes | no — the cavity is empty; the wall has eaten the part, across the section or along the sweep. The two limits are independent, and an **outward** thickness has neither: a dilation of a non-empty region is never empty, and an outward floor *adds* height below the kept cap instead of eating it. A **both-caps** shell keeps no cap, so it grows no floor and its cavity runs the whole sweep: only the inradius limit can fire on B2/B4 | `ErrDegenerate` (§8) |
-| **S11** | a shell whose **exact offset changes the section's feature set**, `ErrUnsupported` in either of two shapes at two points in the order. **S11a — a feature the offset drops**, caught **as the offset is built**: a **segment** dropped (a circular segment with the material inside it and `R ≤ t` inward: its offset radius `R − t` reaches zero or goes negative, the arc vanishes and its neighbours miter), or a **loop** dropped (a hole narrower than `2t` outward, whose erosion is empty). It is **antecedent to the §5 audit** — a dropped feature leaves no constructed section to audit — so it precedes S8. **S11b — a loop the offset merges or splits**, caught **by the §5 audit's crossing test** (§5 test 3, in S7's slot between S8 and S9): a slot or gap narrower than `2t` inward, whose two offset walls cross — or, at exactly `2t`, touch. A merge is the expected outcome of an offset, so the shell owns that event and S7 never fires on an offset (§8). | yes | `ErrUnsupported` — this evaluator's offset is per-feature and topology-preserving; resolving either needs a trimmed-offset kernel it does not have (§8) |
+| **S11** | a shell whose **exact offset changes the section's feature set**, `ErrUnsupported` in either of two shapes at two points in the order. **S11a — a feature the offset drops**, caught **as the offset is built**: a **segment** dropped (a circular segment with the material inside it and `R ≤ t` inward: its offset radius `R − t` reaches zero or goes negative; a round §7 proves swallowed is left out instead), or a **loop** dropped (a hole narrower than `2t` outward, whose erosion is empty). It is **antecedent to the §5 audit** — a dropped feature leaves no constructed section to audit — so it precedes S8. **S11b — a loop the offset merges or splits**, caught **by the §5 audit's crossing test** (§5 test 3, in S7's slot between S8 and S9): a slot or gap narrower than `2t` inward, whose two offset walls cross — or, at exactly `2t`, touch. A merge is the expected outcome of an offset, so the shell owns that event and S7 never fires on an offset (§8). | yes | `ErrUnsupported` — this evaluator's offset is per-feature and topology-preserving; resolving either needs a trimmed-offset kernel it does not have (§8) |
 | **S12** | a **both-caps** shell of a **holed** section — the wall is one band around the outer loop plus one band lining each hole: `1 + k` lumps (B4). Reach BX8 builds it as a `stackedPrismPayload` prism group, so S12 refuses no call | yes | none: reach BX8 holds the `1 + k` bands (§9, §14) |
 | **S13** | a **zero radius** or a **zero distance** — a body identical to the one the caller already holds | it exists, and it is the receiver: a question with one answer and no content, exactly as `Verify`'s zero tool is (verification §2) | `ErrDegenerate` |
 | **S14** | a **zero thickness** shell | no — a face is removed and the wall is `P \ P`: the empty region, no solid at all | `ErrDegenerate` |
@@ -600,7 +600,7 @@ Write `P` for the section. The inward offset (the erosion) `P ⊖ t` is bounded 
 | Feature of `P` | Its offset |
 |---|---|
 | a line segment | the parallel line, `t` into the material |
-| a circular segment, material inside | the concentric circle of radius `R − t` (`R ≤ t` drops the segment: S11a) |
+| a circular segment, material inside | the concentric circle of radius `R − t`. At `R ≤ t` the segment is gone: a shell leaves a swallowed round out (below), any other is S11a |
 | a circular segment, material outside — a hole wall, a concave round | the concentric circle of radius `R + t` |
 | a **convex** corner | a miter: the two offset curves meet, and the corner stays sharp |
 | a **reflex** corner | an **arc of radius `t` centered on the corner point** — the nearest boundary feature there is the corner itself, so the erosion's boundary is at distance exactly `t` from it |
@@ -613,6 +613,50 @@ join is the same point either way, `v + s·t·n̂`. Both are exact as shapes.
 The section the build records is their float evaluation at the thickness
 held in millimetres, so a cup carries a proven bound on how far that record
 sits from the offset the caller's thickness denotes (§9).
+
+**A round no larger than the wall leaves a sharp corner.** Let an arc of radius
+`R`, its centre on the side the offset moves to, touch the straight walks before
+and after it at its two ends, and let those turn by less than half a turn. Call
+`S` the section with the round replaced by the corner `v` the two lines meet in.
+For `R ≤ t` the offsets of `P` and `S` are equal. `P ⊖ t` holds the centres of
+the disks of radius `t` inside `P`, so `P ⊆ S` gives `P ⊖ t ⊆ S ⊖ t`. Conversely, let
+a disk of radius `t` inside `S` reach the sliver between the arc and `v`. It
+crosses neither line, so it enters the sliver through the chord between the two
+contact points, in a chord no longer than that one. Its part beyond the chord
+cannot be more than half the disk, since `2t ≥ 2R` is longer than the chord. A
+circle of radius `t ≥ R` over a shorter chord rises less than the arc of radius
+`R` over the whole one, so that part stays inside the arc, and no such disk
+reaches the sliver. `offset2d.SwallowRounds` leaves such a **swallowed round**
+out, and the two lines' offsets meet in the miter row, so §9's displacement
+encloses the corner through the same carriers. The cavity has no face for the
+round; the outer round keeps its own. The outward offset of a hole's corner is
+the same statement about the hole. Only a shell's section takes this rule
+(`offset2d.OffsetShellSection`, a side opening's kept chain and a through-cut
+record's section); any other round with `R ≤ t` stays S11a.
+
+Two tests admit a round. The first (`roundUsedUp`) is exact over the record:
+equal ends, both radii square to their lines and equal, and `R²` no larger than
+the square of the least thickness the caller's value denotes. The second
+(`roundSwallowed`) is for an inward offset where the record's own rounding
+fails the first, as at a slanted corner. It admits a round only where rational
+intervals prove, at every thickness the caller's value denotes, that leaving it
+out keeps the section. With `c` the arc's centre, `a` any point of the arc, `q`
+the point where the two offset lines meet and `W` the wedge they bound:
+
+- both neighbours are kept straight walls, and each joins the arc in a G1 join;
+- the arc turns left through less than a half turn;
+- `(a − q)·d ≤ 0` along each side `d` of `W`, so `q` is the point of `W`
+  nearest to `a`;
+- `|a − q| ≥ t`, read as `|q − c|² + R² − 2R·max((q − c)·û) ≥ t²` over the unit
+  directions `û` from `c` to the arc's two ends;
+- each wall is at least `2t` long, so a disc of radius `t` that reaches the arc
+  does not reach past a wall's far end.
+
+A round that passes neither test is S11a. So is one that meets a condition of
+the second by less than the rounding of its walks, as a round of nearly the
+wall's thickness at a slanted corner can. So is a round beside a removed wall,
+and a round of a revolve's meridian, where the distance to a wall is not a
+distance in the plane.
 
 **Which row a corner takes is decided on the held unit tangents, with one dead
 zone.** Write `a` for the arriving walk's unit leaving tangent and `b` for the
@@ -1201,7 +1245,7 @@ more specific SX row replaces that base refusal.
 | **SX5** | selected revolve edge is neither a swept meridian junction nor §7.2's single quarter-turn rectangular cap rim | body exists; other cap-edge/general rolling blends are not built | `ErrUnsupported` |
 | **SX6** | cap-loop offset loses a carrier, reaches an empty circular offset, or has no regular radius-`r` envelope; LF9's exact-radius inward arc with straight G1 neighbours is the fillet exception (Part V) | no regular requested blend | `ErrDegenerate` |
 | **SX7** | cap-loop center paths cross/touch non-adjacent paths, a patch self-intersects, two cap bands meet, or trims need merging; §8.3.3's bands reaching the sweep height or bevels consuming a section edge | body exists under trimming/merge kernel | `ErrUnsupported` |
-| **SX8** | a side opening on a holed prism section; a non-empty side selection is not one proper outer-loop run; offset changes topology; partial revolve keeps either angular cap; revolve meridian is holed or meets the axis along more than one walk; a revolve wall's offset reaches the axis | body exists outside extension | `ErrUnsupported` |
+| **SX8** | a side opening on a holed prism section; a non-empty side selection is not one proper outer-loop run; offset changes topology; partial revolve keeps either angular cap; a revolve side run that leaves two kept chains; revolve meridian is holed or meets the axis along more than one walk; a revolve wall's offset reaches the axis | body exists outside extension | `ErrUnsupported` |
 | **SX9** | any modify op on `facetedPayload` outside RX6's certified classes and the closed inward `Shell` of a convex planar mesh Boolean result (`agent-docs/trim-graph-design.md`) | body exists; no admitted source and topology certificate for the selected modification | `ErrUnsupported` |
 | **SX10** | another modify op on `capBlendPayload` or `capblend.DisplacedPayload`, or on a `stackedPrismPayload` whose face view refuses (Part B SB2) | body exists; compound feature composition not built | `ErrUnsupported` |
 | **SX11** | inward closed/side-opening prism shell leaves axial cavity height `h - k*t <= 0`, where `k` is kept cap count; or section cavity is empty | no cavity | `ErrDegenerate` |
@@ -3039,8 +3083,8 @@ for a partial turn, since a full turn keeps no angular floor.
 
 Stage 4's revolve gates run in this order: the receiver's section-displacement
 guard (`exactCurveCarriers`), a holed meridian (SX8), a kept angular
-cap (SX8), more than one on-axis walk (SX8), then a removed side run that is
-not one proper connected run of whole walks or that leaves two kept chains
+cap (SX8), more than one on-axis walk (SX8), then removed side faces that
+do not cover whole walks or that leave no kept chain or two
 (SX8, §9.3.2). `ShellClosed` on a partial turn or on a holed meridian is SX8 before the shell is routed here.
 
 ##### 9.3.2 Side opening
@@ -3052,7 +3096,9 @@ and they must cover whole plane-local walks. The removed walks form one
 proper connected run. On a meridian with an on-axis walk the run must touch
 the axis walk at one end of the chain the axis walk leaves: a run between two
 kept walks would leave two wall regions, which one revolve record does not
-hold.
+hold. Two runs that each touch the axis walk, one at each end, are admitted
+too: a cylinder or a cone open at both its ends. One kept chain lies between
+them, with an opening end at each side.
 
 The kept chain `K` runs from the walk after the run to the walk before it,
 skipping the axis walk. Each end of `K` is an axis end or an opening end. An
@@ -3627,11 +3673,18 @@ reference frame, embeds and `brepTopology` are brep-modify §4.1's.
 | TC | Condition |
 |---|---|
 | TC1 | Route P's P1, P3 and P4 along `k`: exactly two planar faces across `k`, bottom facing `−k` and top `+k`, `zlo < zhi`, both regions one section `S` in the prism frame `F`. |
-| TC2 | Every other face is one of: **(a)** a wall of `A`: route P's P2(a); **(b)** a pierced wall of `A`: a planar face with `Axis[2] = j ≠ k` whose outer loop is P2(b)'s rectangle and which holds zero or more hole loops; **(c)** a tool wall: a swept face with `Axis[2] = j ≠ k`, natural range, empty `side0`/`side1`, whose two levels are the levels of two (b) faces across `j`. |
+| TC2 | Every other face is one of: **(a)** a wall of `A`: route P's P2(a); **(b)** a pierced wall of `A`: a planar face with `Axis[2] = j ≠ k` whose outer loop is P2(b)'s rectangle and which holds zero or more hole loops, or a straight wall swept across `k` with natural range and empty `side0`/`side1` that spans P2(b)'s rectangle (`brepgeom.SweptPrismRect`), which holds none; **(c)** a tool wall: a swept face with `Axis[2] = j ≠ k`, natural range, empty `side0`/`side1`, whose two levels are the levels of two (b) faces across `j`. |
 | TC3 | Route P's P5 over the (a) walls and the (b) outer rectangles: each claims one segment of `S` with the right outward normal, and every segment of `S` is claimed once. |
 | TC4 | Tools. In `brepTopology`, each (c) face's two rims pair with one hole-loop segment of a (b) face each; call them `W0` (at the lower level `L0`) and `W1` (at `L1`). A tool is one hole loop `H` of some `W0`: every segment of `H` pairs with a (c) face whose other rim pairs with a segment of one hole loop `H'` of one `W1`, and `H'` re-expressed into `W0`'s frame equals `H` as P4 compares loops. The tool is `prismPayload{profile: {Outer: reverse(H)}, frame: brepgeom.AxisFrame(ref, j), z0: L0, z1: L1}`, its section in `F_j`'s coordinates. |
 | TC5 | Every hole loop of every (b) face belongs to exactly one tool, and every (c) face to exactly one tool. |
 | TC6 | Every face has `delta = 0` (SB1) and every (c) face's two levels carry zero displacement; a (b) face whose level carries a displacement reads as no rectangle, as route P's P2(b) reader refuses it. |
+
+Axes 0, 1 and 2 are read in order without TC2(b)'s swept wall, and only where
+none reads are they read again with it. A body cut by a through tool also reads
+along the tool's axis with that wall, as a prism with a hole (SX8). A brep
+receiver that reads with that wall and without a through tool is a prism, so
+route S leaves it to route P's side opening (brep-modify §4.2), which also opens
+an oblique wall.
 
 Table TC ends at TC6. TC7 is the construction check on the strips beyond the pierced walls (§3.3 step 3), not a
 recognition condition.
@@ -3687,7 +3740,7 @@ cavity's bottom level, `z0 + t` above a kept floor and `z0` here; the measure
 reads the lower cavity over `[CavityBottomZ, z1 − t]`. For the same dimensions
 and thickness, the bottom-open volume is the closed volume less the lower
 inset's area times `t`. The circular boss opens at the plate bottom the same way
-(§3.1c), and the blind pocket keeps SG3 there. The counterbore (§3.1e) opens at `CapStart` when its large bore is at
+(§3.1c), and so does the blind pocket (§3.1b). The counterbore (§3.1e) opens at `CapStart` when its large bore is at
 the bottom.
 
 The top-open result keeps the source's exterior faces except the boss top.
@@ -3746,14 +3799,15 @@ verified tessellation.
 Before route S's through-cut reading, `stackedshell.Build` admits two slabs in
 one frame: a hole-free axis-aligned outer rectangle below an interface, and
 the same outer rectangle with one nested rectangular hole above it. The one
-removed face is the top cap, and the sense is inward. Sections, levels and
+removed face is the top cap or the plate bottom, or no face is removed
+(`stackedshell.Closed`), and the sense is inward. Sections, levels and
 thickness must have zero displacement. The pocket must leave more than `2t`
 below its floor and between its edges and the outer rectangle; both
 rectangles must remain wider than `2t`. Offset coordinates must be exactly
 representable; otherwise the call
 refuses before building a result.
 
-The result keeps the source exterior and pocket faces except the top cap. It
+With the top cap removed, the result keeps the other source exterior and pocket faces. It
 adds the outer cavity's flat floor and four walls, the top outer rim, a pocket
 rim around the rounded expansion, four straight and four cylindrical walls
 along the expanded pocket, and a square underside at `zfloor-t`. The floor
@@ -3762,11 +3816,22 @@ quarter cylinders meet four sphere octants. The expanded pocket's rounded
 rectangle is `offset2d.OffsetProfile(pocket, -1, t)`; its certified displacement must
 be zero, and its fillet contour at `t` must reproduce the source square.
 
+A kept top cap ends the cavity at `z2 − t`, where one planar ring between the
+outer cavity walls and the expanded pocket faces down into it. The pocket must
+be deeper than `t`, and that level must be exactly representable. The two rims
+at `z2` are not built. With the plate bottom removed, the outer cavity walls run
+from `z0` and one annulus at `z0` joins them to the plate outline in place of the
+floor. With no face removed, the cavity faces form one void shell, checked as
+§3.1a's closed result is. `PocketShellBand.CavityBottomZ` and `CavityTopZ` hold
+the two levels, and the measure reads the outer cavity and the expanded pocket
+between them.
+
 For a pocket of width `w`, depth `d`, axial depth `h`, and thickness `t`, the
-expanded pocket's volume within the outer cavity is
+expanded pocket's volume below the top cap is
 `wd(h+t) + 2(w+d)th + πt²h + (w+d)πt²/2 + 2πt³/3`.
 The shell volume is the source volume minus the eroded outer box's volume
-plus that expanded-pocket volume. Rational intervals enclose `π` and all
+plus that expanded-pocket volume, with `h − t` for the expanded pocket's depth and
+`z2 − t` for the eroded box's top where the top cap is kept. Rational intervals enclose `π` and all
 moments; the body's occupied-volume proof uses the rounded vertical walls'
 chord slivers and the fillet band's sphere/cylinder patch bounds. A later
 `Fillet` or `Chamfer` takes §3.1a's faceted view, and a later `Shell` refuses
@@ -3779,18 +3844,21 @@ its verified tessellation.
 Before route S reads a through-cut, `stackedshell.Build` admits two exact slabs in
 one frame: an axis-aligned rectangular plate and one whole-circle
 boss strictly inside it. The only removed face must be the boss top or the plate
-bottom, and the shell must be inward. Both sections, all levels, the circle radius and
+bottom, or no face is removed, and the shell must be inward. A closed shell has the
+floor of the top-open result and the roof of the bottom-open one, and its cavity
+faces form one void shell, checked as §3.1a's closed result is. Both sections, all levels, the circle radius and
 the thickness must have zero displacement. The plate height must exceed
 `2t`, the boss radius must exceed `t`, and the boss circle must lie strictly
-inside the plate's inset rectangle. The offset levels, radius and rectangle
-coordinates must be exactly represented. Other unions continue to SG3.
+inside the plate's inset rectangle, by an exact comparison. The offset levels, radius
+and rectangle coordinates must be exactly represented; the circle's own extents need
+not be, and the point its rings start at carries the rounding of that sum. Other unions continue to SG3.
 
 A Union of a plate with several round bosses is a `breprecord.Payload` that keeps
 its slabs in `Stack`. `stackedshell.RoundBosses` reads those two slabs under the
 same conditions, with one or more whole circles in the upper slab, so every boss has
 the same height. The bosses may differ in radius, and their circles must be apart
-by an exact comparison. With several bosses the only removed face is the plate
-bottom, because each boss has its own top. `BossShellBand.Rounds` lists the
+by an exact comparison. With several bosses the only face that can be removed is the plate
+bottom, because each boss has its own top; a closed shell keeps it too. `BossShellBand.Rounds` lists the
 circles in the order of the ledge's holes. Every boss has its own torus, inner
 wall and roof or rim, and the volume and moments below are summed over the bosses.
 
@@ -3799,7 +3867,7 @@ from a hole's wall exactly when it lies outside the concentric circle of radius
 `r + t`, so each hole leaves a round post over the lower cavity's height: a wall
 of radius `r + t`, a hole in the ledge and in a kept floor, and a planar ring
 between the two circles at an open plate bottom. The post meets the ledge at a sharp
-corner, because the plate's top is flat there. `r + t` and the post's extents must be
+corner, because the plate's top is flat there. `r + t` must be
 exactly represented. The post must lie strictly inside the plate's inset rectangle,
 and apart from every boss circle and every other post by an exact comparison. The
 root band of a boss stays inside its circle, so no post reaches it.
@@ -3965,7 +4033,7 @@ A shell that removes faces (route S) builds `Inward` only. The dilation
 edge of the receiver — a hole mouth's rim into a torus, a box corner into a
 sphere — so an outward one is SG1. A closed shell removes no face and is not
 route S: it runs first, in either sense, through the cases below.
-`ShellClosed` takes §3.1a's closed rectangular-boss case, and a closed
+`ShellClosed` takes the closed boss and pocket cases of §3.1a–§3.1c, and a closed
 shell of a brep record that route P reads as a prism along some reference
 axis (brep-modify §4.1); the shell is the prism's own closed shell (reach
 BX5), a holed section's included. No face is removed, so no cap
@@ -4120,7 +4188,7 @@ Modify §1's test picks every sentinel.
 | SG | Call | Exists? | Sentinel |
 |---|---|---|---|
 | **SG1** | `Sense(Outward)` with removed faces on a brep or stacked receiver (an outward closed shell through §3.2's prism reading builds, and so does an outward shell whose removed faces are the caps of a prism the record reads as: route P runs before route S and checks only which caps are removed) | yes; the dilation rounds the receiver's convex edges into tori and spheres this record does not hold | `ErrUnsupported` |
-| **SG2** | `ShellClosed` on a brep or stacked receiver outside §3.1a's nested rectangular boss and outside a shell of a brep record route P reads as a prism (§3.2); an outward one of a record that reads as a prism along more than one axis | yes; no other brep record carries a certified void shell | `ErrUnsupported` (replaces SX16's text for this call) |
+| **SG2** | `ShellClosed` on a brep or stacked receiver outside §3.1a's nested rectangular boss, §3.1b's blind pocket and §3.1c's circular bosses, and outside a shell of a brep record route P reads as a prism (§3.2); an outward one of a record that reads as a prism along more than one axis | yes; no other brep record carries a certified void shell | `ErrUnsupported` (replaces SX16's text for this call) |
 | **SG3** | the record is no through-cut record (Table TC) and is outside §3.1a–§3.1f: a blind port, a keyway, a crossing boss, a split or oblique wall, a displaced tool level | yes; its erosion may hold surfaces beyond the admitted cases | `ErrUnsupported`, naming the first face Table TC does not take |
 | **SG4** | a removed face that is a tool wall outside §3.1d, a tool floor or a hole wall of `S` | yes | `ErrUnsupported` |
 | **SG5** | a removed face that names no face of the record; a removed wall that is no straight wall along a section axis (a fillet cylinder: its rim is no planar face); a wall run whose end cuts backward along the removed carrier (a reflex corner: the rim lies inside the material). A set of walls that is no proper connected run is shell-opening SO6 | yes | `ErrUnsupported` |
@@ -4134,7 +4202,7 @@ reach SX10:
 |---|---|
 | 2a. record | RB dispatch; SB2; SB1 |
 | 2b. route P | brep-modify §4.2 unchanged: an axis whose prism takes the removed faces as caps builds the prism's own cup or tube |
-| 2c. route S entry | `ShellClosed` first: §3.1a's closed-boss case, a closed shell through route P's prism reading (§3.2), or SG2; then SG1; Table TC (SG3); §3.1d's exact circular-wall case; the remaining removed faces against the record (SG4, SG5's face and straight-wall tests) |
+| 2c. route S entry | `ShellClosed` first: the closed cases of §3.1a–§3.1c, a closed shell through route P's prism reading (§3.2), or SG2; then SG1; Table TC (SG3); §3.1d's exact circular-wall case; the remaining removed faces against the record (SG4, SG5's face and straight-wall tests) |
 | 3. existence | caps alone: S18; S10 (section and height limits); S11a on `S`. A wall run: `prismshell.SideOpeningRegions` in shell-opening §5's stages 2–5 (SO6, SO3's height half, S11a and SO1, SO2, SO4 per end, S8, S11b and S9 on `W` and `C`, the area identity), then SG5's reflex-end test. Then S11a on each tool |
 | 4. offset audit | S8, S11b, S9 on `S ⊖ t` (caps alone) and on each `Tᵢ ⊕ t`; TC7 (SG6) |
 | 5. cavity | the private cuts (SG6) |
@@ -4515,7 +4583,7 @@ Other record-based consumers keep their existing payload gates.
 | chamfers of edges sharing a vertex outside one loop, or fillets whose selected edges share no planar loop after straight-wall restatement | SB5 / SL1 | the mixed chamfer's corner plane has no reference-axis normal; route V and the partial fillet admit the cases in Part V |
 | an edge ending on a blend or a curved face outside P8's exact front top edge (§4.3c) | SB7 | the complete-loop fillet builds P8's top loop (Part L); other partial edges need a source and cutter-contact proof |
 | shell of a blind pocket outside §3.1b, a counterbore outside §3.1e, a blind port, a stacked union outside §3.1a or §3.1c, or a keyway (P2, P3, P6c) | SG3 | the remaining cases need a shape-specific exact transition and occupied-volume proof |
-| an outward shell, or a closed shell outside §3.1a and outside a brep record that reads as a prism (along one axis only, outward) | SG1 / SG2 | §3.2 |
+| an outward shell, or a closed shell outside §3.1a–§3.1c and outside a brep record that reads as a prism (along one axis only, outward) | SG1 / SG2 | §3.2 |
 | shell removing a curved outer wall (a fillet cylinder, P8), or a wall run ending at a reflex corner (P7's `y = 8` wall) | SG5 | the rim at a curved outer wall is a swept face less the cavity's trace, and a reflex end's rim lies inside the material along the removed carrier; the rim assembly states only planar regions on a removed face |
 | the surveyed modify requests on faceted P6b, and on P9 other than the equal-setback chamfer of its hole mouths (retained-edge-blend R7, §4.9) | reach SX9 | these requests have no retained source route; a complete tilted plate-to-cylinder junction has the separate bounded `Fillet` in Part A |
 
@@ -4544,7 +4612,7 @@ Other record-based consumers keep their existing payload gates.
   vertices states it where the trace reaches `R`'s edge, and a private
   `sketch` scene would return the cut vertices as `Partial` fragments decad
   can only reject (shell-opening §4.6).
-- **`Outward` refuses on route S, and `ShellClosed` builds only through a prism reading.** §3.2; an outward route S shell and a closed shell of a record that reads as no prism have no record. An outward closed shell takes the prism reading only when it is the record's one reading.
+- **`Outward` refuses on route S, and `ShellClosed` builds only through a prism reading or §3.1a–§3.1c.** §3.2; an outward route S shell and a closed shell of a record that reads as no prism have no record. An outward closed shell takes the prism reading only when it is the record's one reading.
 - **Asymmetric route L chamfers use the existing two-distance band.** The
   reference face chooses `dc` and `ds` consistently per loop. A stacked
   receiver's face view still lacks the required public face identity (SL4).
@@ -5120,6 +5188,15 @@ refuses with the prism path's own S2 (SB3) where the record reads as no
 through-cut record either. When no axis reads as a prism, a Shell takes
 route S, which refuses with SB10 where the record reads as no through-cut
 record.
+
+Before that SB3 refusal stands, an inward Shell of a brep receiver takes the
+first prism reading once more, with its walls (`brepmodify.prismSideRoute`). P5
+gives each face other than the caps exactly one section segment, so a removed
+face names its segment as `side(0,j)` does on a prism body, and the prism's side
+opening (Part O) builds the result with its own gates. A removed wall of a hole
+is SO6. Every reading denotes the same solid, so the inward cavity does not
+depend on the axis taken. A box with one rounded edge, opened through a face
+beside or opposite that edge, is such a call.
 
 `modifyselect.MatchCorner` compares the selected edge's vertex positions with
 `pp.Point(...)` within `1e-6`; the recognised prism lifts through `F` and
@@ -13458,7 +13535,7 @@ Modify §1's test picks every sentinel: a body that does not exist is
 | **SO4** | a cut, a join or a level whose displacement the enclosure cannot bound (`offset2d.ErrUnbounded`) | yes; its readings would carry no bound | `ErrUnsupported` |
 | **SO5** | the engine misses the record (`ErrStackedWallMiss`: two circles, or a line and a circle crossing too near the centre's foot to key, meeting at distinct walked ends or at a point another loop keyed apart (§4.3), a wall plane whose loops are neither all outers nor one outer with holes), an oblique end walk of `R` recorded as several collinear segments (§4.2), a rim cut on a removed arc that no range of the arc's record names — a forward cut whose parameter rounds onto a segment's range end, a backward cut behind an arc whose `End` lies off the circle its `Start` defines (§4.2) — the area identity fails, or the closure count fails | yes; the record cannot be stated | `ErrUnsupported` |
 | **SO6** | a side opening on a holed section; a run that is not one proper connected run of whole walks of the outer loop (a face of a hole loop, a run covering part of a coalesced walk, every side face) | yes | `ErrUnsupported` (reach SX8's text) |
-| **SO7** | a side opening on a brep or stacked receiver through route P | yes; route P maps removed faces to the recognised prism's caps only | brep-modify SB3, unchanged |
+| **SO7** | a side opening on a stacked receiver, or an outward one on a brep receiver, through route P | yes | brep-modify SB3, unchanged |
 
 Gate order, after modify §4's stage 1 and reach SX10:
 
@@ -13787,9 +13864,9 @@ and `.github/test-shards-apitest.txt` carrying every test name (`apitest/ci_shar
 - **Displacement**: charged on both routes: per face on the prism route
   (`brepFace.delta`), and on the revolve route as the wall's whole-section
   `sectionDelta`, published only where nonzero (§8, reach §9.3.1).
-- **Side openings on brep and stacked receivers**: not in this design (SO7).
-  Mapping a brep face to a segment of the recognised prism's section is a
-  change to brep-modify §4.2 and ships, if at all, there.
+- **Side openings on brep receivers**: inward, through route P (brep-modify
+  §4.2). A stacked receiver's roles name no face of its face view, so it keeps
+  SO7.
 - **Arc joins on oblique walks under a kept cap**: decided at one recorded
   point, the foot both segments end at, with its displacement the chain
   reach's (§4.3); no tangency test runs on the oblique line.

@@ -124,9 +124,10 @@ func rectBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view 
 }
 
 // roundBoss admits whole-circle bosses of one height on a rectangular plate,
-// open at a single boss's cap end or at the cap start (the plate bottom). The
+// open at a single boss's cap end, open at the cap start (the plate bottom) or,
+// with no removed face, closed. The
 // plate may have whole-circle through holes, each of which leaves a post in the
-// cavity. Every offset and level must be exactly represented, and the bosses and
+// cavity. Every offset radius and level must be exactly represented, and the bosses and
 // posts clear of each other.
 func roundBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view breprecord.Payload,
 	call Call) (*topo.Body, bool, error) {
@@ -156,8 +157,8 @@ func roundBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view
 			return nil, false, nil
 		}
 	}
-	bottomOpen := call.CapStart
-	if !call.Inward || !call.CapEnd && !bottomOpen {
+	closed, bottomOpen := call.Removed == 0, call.CapStart
+	if !call.Inward || !closed && !call.CapEnd && !bottomOpen {
 		return nil, false, nil
 	}
 	refuse := func(why string) (*topo.Body, bool, error) {
@@ -174,15 +175,17 @@ func roundBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view
 	lowerZ := a.Z1 - t
 	cavityBottomZ, cavityTopZ := a.Z0+t, b.Z1
 	capZ, capName := b.Z1, "top cap"
-	if bottomOpen {
+	if closed || bottomOpen {
 		if b.Z1-b.Z0 <= t {
 			return refuse("has no cavity below the kept boss roof")
 		}
-		cavityBottomZ, cavityTopZ = a.Z0, b.Z1-t
+		cavityTopZ = b.Z1 - t
 		if proofbound.ExactSumRound(cavityTopZ, b.Z1, -t) != 0 {
 			return refuse("needs an exactly represented cavity ceiling")
 		}
-		capZ, capName = a.Z0, "bottom cap"
+	}
+	if bottomOpen {
+		cavityBottomZ, capZ, capName = a.Z0, a.Z0, "bottom cap"
 	}
 	if proofbound.ExactSumRound(lowerZ, a.Z1, -t) != 0 ||
 		proofbound.ExactSumRound(a.Z0+t, a.Z0, t) != 0 ||
@@ -208,11 +211,15 @@ func roundBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view
 			return refuse(why)
 		}
 	}
-	capIdx, why := soleCap(view.Faces, capZ, !bottomOpen, capName)
-	if why != "" {
-		return refuse(why)
+	capIdx := -1
+	if !closed {
+		var why string
+		if capIdx, why = soleCap(view.Faces, capZ, !bottomOpen, capName); why != "" {
+			return refuse(why)
+		}
 	}
 	r := newRecord(sp, view, capIdx, 8+3*len(circles)+2*len(posts))
+	outerFaceCount := len(r.p.Faces)
 	postHoles := make([]sectionrecord.LoopRecord, len(posts))
 	for i, post := range posts {
 		var err error
@@ -255,7 +262,7 @@ func roundBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view
 	ledgeFace := r.plane(ledge, lowerZ, false)
 	for _, circle := range circles {
 		r.walls(circle.Inner, b.Z0, cavityTopZ, true)
-		if bottomOpen {
+		if closed || bottomOpen {
 			r.plane(circle.Inner, cavityTopZ, false)
 			continue
 		}
@@ -267,25 +274,21 @@ func roundBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view
 	}
 	r.p.BossShell = &prismshell.BossShellBand{Plate: plate, Lower: lower, Rounds: circles, Posts: posts,
 		Z0: a.Z0, InterfaceZ: a.Z1, TopZ: b.Z1, CavityTopZ: cavityTopZ, LowerZ: lowerZ, CavityBottomZ: cavityBottomZ,
-		T: t, LedgeFace: ledgeFace, Frame: sp.Frame}
+		T: t, LedgeFace: ledgeFace, Frame: sp.Frame, OuterFaceCount: outerFaceCount, Closed: closed}
 	return r.build(ctx, env)
 }
 
 // insetRoundBoss sets circles[i].Inner, the circle's inset by t. A non-empty
 // result is the refusal reason: the circle does not lie strictly inside the
-// plate's inset rectangle and clear of every earlier circle, or its inset or its
-// extents are not exactly represented.
+// plate's inset rectangle and clear of every earlier circle, or its inset is not
+// exactly represented.
 func insetRoundBoss(circles []prismshell.RoundBossCircle, i int, plate prismshell.BossRect, t float64) string {
 	rad, c := circles[i].Radius, circles[i].Center
-	if !(rad > t && c.U-rad > plate.U0+t && c.U+rad < plate.U1-t &&
-		c.V-rad > plate.V0+t && c.V+rad < plate.V1-t) {
+	if !(rad > t && insideInset(c, rad, plate, t)) {
 		return "has insufficient floor, wall, or root clearance"
 	}
 	if proofbound.ExactSumRound(rad-t, rad, -t) != 0 {
 		return "needs exactly represented offset coordinates"
-	}
-	if !exactExtents(circles[i]) {
-		return "needs exactly represented circle extents"
 	}
 	for _, o := range circles[:i] {
 		if !circlesApart(o, circles[i]) {
@@ -302,8 +305,8 @@ func insetRoundBoss(circles []prismshell.RoundBossCircle, i int, plate prismshel
 
 // postAround sets posts[i].Wall, the hole's circle grown by t. A non-empty
 // result is the refusal reason: the wall does not lie strictly inside the
-// plate's inset rectangle and clear of every boss and every earlier post, or it
-// or its extents are not exactly represented. A cavity point beside the wall is
+// plate's inset rectangle and clear of every boss and every earlier post, or its
+// radius is not exactly represented. A cavity point beside the wall is
 // then exactly t from the hole, and no boss's root band reaches the wall.
 func postAround(posts []prismshell.RoundPost, i int, bosses []prismshell.RoundBossCircle, plate prismshell.BossRect, t float64) string {
 	hole := posts[i].Hole
@@ -316,10 +319,7 @@ func postAround(posts []prismshell.RoundPost, i int, bosses []prismshell.RoundBo
 		return "has no recorded whole-circle boundary"
 	}
 	wall := prismshell.RoundBossCircle{Outer: outer, Center: c, Radius: rad}
-	if !exactExtents(wall) {
-		return "needs exactly represented circle extents"
-	}
-	if !(c.U-rad > plate.U0+t && c.U+rad < plate.U1-t && c.V-rad > plate.V0+t && c.V+rad < plate.V1-t) {
+	if !insideInset(c, rad, plate, t) {
 		return "needs a wall around each hole clear of the plate's walls"
 	}
 	for _, boss := range bosses {
@@ -336,10 +336,13 @@ func postAround(posts []prismshell.RoundPost, i int, bosses []prismshell.RoundBo
 	return ""
 }
 
-// exactExtents reports whether the four extents of c are exactly represented.
-func exactExtents(c prismshell.RoundBossCircle) bool {
-	for _, x := range []float64{c.Center.U, c.Center.V} {
-		if proofbound.ExactSumRound(x-c.Radius, x, -c.Radius) != 0 || proofbound.ExactSumRound(x+c.Radius, x, c.Radius) != 0 {
+// insideInset reports whether the circle of radius rad about c lies strictly
+// inside the plate's rectangle moved inward by t, exactly.
+func insideInset(c sectionrecord.Point2, rad float64, plate prismshell.BossRect, t float64) bool {
+	room := new(big.Rat).Add(proofarith.FloatRat(rad), proofarith.FloatRat(t))
+	for _, axis := range [][3]float64{{plate.U0, c.U, plate.U1}, {plate.V0, c.V, plate.V1}} {
+		lo, x, hi := proofarith.FloatRat(axis[0]), proofarith.FloatRat(axis[1]), proofarith.FloatRat(axis[2])
+		if lo.Sub(x, lo).Cmp(room) <= 0 || hi.Sub(hi, x).Cmp(room) <= 0 {
 			return false
 		}
 	}
@@ -347,13 +350,8 @@ func exactExtents(c prismshell.RoundBossCircle) bool {
 }
 
 // circlesApart reports whether the centres of a and b lie farther apart than
-// the sum of their radii, exactly. The extents of both must be exact.
+// the sum of their radii, exactly.
 func circlesApart(a, b prismshell.RoundBossCircle) bool {
-	// The extents are exact, so boxes that are apart prove the circles are.
-	if a.Center.U+a.Radius < b.Center.U-b.Radius || b.Center.U+b.Radius < a.Center.U-a.Radius ||
-		a.Center.V+a.Radius < b.Center.V-b.Radius || b.Center.V+b.Radius < a.Center.V-a.Radius {
-		return true
-	}
 	diff := func(x, y float64) *big.Rat { return new(big.Rat).Sub(proofarith.FloatRat(x), proofarith.FloatRat(y)) }
 	du, dv := diff(a.Center.U, b.Center.U), diff(a.Center.V, b.Center.V)
 	reach := new(big.Rat).Add(proofarith.FloatRat(a.Radius), proofarith.FloatRat(b.Radius))

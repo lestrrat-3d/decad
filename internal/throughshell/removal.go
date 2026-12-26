@@ -81,6 +81,12 @@ func claimedSide(f brepgeom.PrismRectFace, e brepgeom.Embed, caps brepgeom.Prism
 			return 0, false
 		}
 		match = rect.Matches
+	} else if e.Axis[2] != axis {
+		rect, ok := brepgeom.SweptPrismRect(f, e, caps.Embed, axis, caps.Zlo, caps.Zhi)
+		if !ok {
+			return 0, false
+		}
+		match = rect.Matches
 	} else {
 		seg, ok := brepgeom.NewPrismMap(e, caps.Embed).Segment(f.Wall)
 		if !ok {

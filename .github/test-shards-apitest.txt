@@ -210,8 +210,11 @@
 1	0.01	TestShellCupTessellateOutwardBox
 1	0.10	TestShellGivesEachDirectionItsOwnThickness
 1	4.30	TestShellOffsetRectangularBoss
+1	0.89	TestShellOneRoundedEdge
+1	0.75	TestShellOneRoundedEdgeLater
 1	0.87	TestShellRoundBossesFromBelow
 1	0.09	TestShellRoundBossesRefused
+1	0.72	TestShellRoundInWall
 1	0.01	TestShellSenseDispatch
 1	0.01	TestSolidFromMeshFaceTagsAreExactPlanes
 1	0.30	TestSphereChainOracleRingSector
@@ -404,6 +407,7 @@
 2	0.02	TestPatternedCircularGroup
 3	39.00	TestFacetedRetainedBlendSphereCornerSeamClear
 4	0.50	TestCopyAndMovedExtrudeNames
+3	38.00	TestCutChainedWindowOnBoreRims
 3	22.40	TestPatternedPairwiseRingOverlap
 2	0.01	TestPlacementCommandsRunOnceAndConsume
 2	0.01	TestPlanarUnionAreaBoundIsTiny
@@ -825,7 +829,6 @@
 4	0.30	TestCopyPreservesFacetedProvenance
 4	2.30	TestCrossCylinderBoreMouthChamferRefusesUnprovedCases
 4	0.04	TestCrossingBlindPocketOnThroughHole
-4	38.46	TestCutChainedWindowOnBoreRims
 4	0.01	TestCutSpanDisplacedLevelSurfaceTrim
 4	0.01	TestDisjointCutRetainsTargetPrismRecordNormalBound
 4	0.01	TestDraftMassProperties
@@ -942,6 +945,8 @@
 4	0.01	TestShellCupHoledMinRadius
 4	0.10	TestShellCupHoledTessellateOutward
 4	0.01	TestShellCupWallContextCancellationDuringFollowUpLeavesDocumentUnchanged
+4	0.21	TestShellRoundInWallAlongX
+4	1.00	TestShellRoundInWallKeepsRefusal
 4	0.01	TestShellSideOpeningObliqueRefusals
 4	0.20	TestShellStackedWrongCapRefuses
 4	9.40	TestSolidFromMeshLargeRefinedBlock
@@ -999,7 +1004,6 @@
 4	0.01	TestVerifyDiagnosticsWallTooThin
 4	3.10	TestVerifyEndCapSeparator
 4	0.40	TestVerifyJointBoxLoopTurnBack
-10	30.70	TestVerifyJointBoxThreeJointFlatMinimum
 4	4.50	TestVerifyJointBoxTwoArms
 4	0.70	TestVerifyLinkageLayerExclusion
 4	17.40	TestVerifyLinkageLoopFold
@@ -1031,6 +1035,7 @@
 4	0.10	TestFlushRecessUnionStatesATightBox
 4	1.00	TestPartTurnWithAHoleIsExact
 4	1.00	TestTurnOffTheQuartersKeepsItsMesh
+5	31.00	TestVerifyJointBoxThreeJointFlatMinimum
 5	30.00	TestSweepAxialCutMissesTakeTheMeshPath
 5	23.00	TestCutTwistedSweepCrossesTubeWall
 5	19.00	TestHoleThreadOutOfABore
@@ -1457,8 +1462,10 @@
 6	0.10	TestShellCupDownstream
 6	0.01	TestShellCupHoledRimLoopOrder
 6	0.01	TestShellCupWallQualifyingPinch
+4	0.05	TestShellPocketKeepsItsTopRefusals
 6	0.05	TestShellSideOpeningUChannel
 6	0.10	TestShellStackedBossOpenAtBottomOffCentre
+1	0.82	TestShellWallSwallowsRound
 6	0.60	TestSideNotchCutTangentFork
 6	0.01	TestSolidFromMeshTakesPartInBooleans
 6	0.04	TestStackedUnionBrepChainedDenotedLevel
@@ -2212,6 +2219,8 @@
 9	0.20	TestShellClosedPrism
 9	0.01	TestShellCupInwardBox
 9	0.01	TestShellFaceThicknessRefusals
+4	1.00	TestShellFilletedBox
+8	23.04	TestShellKeepingTopThenBlend
 9	0.10	TestShellOpensAnLShapedMeshSolid
 9	2.00	TestShellRoundedFloor
 9	0.10	TestShellRoundedFloorRefused
@@ -2717,7 +2726,9 @@
 11	0.01	TestShellCupOutwardBox
 11	0.10	TestShellGrowsOutwardFromAMeshSolid
 11	0.01	TestShellOfAMeshSolidRefusals
+4	0.47	TestShellRoundBossesClosed
 11	0.01	TestShellTubeKeepsDenotedLevel
+4	0.05	TestShellWallSwallowsRoundRefusals
 11	0.02	TestStackedBlindCutReusesExactInterface
 11	6.30	TestStackedBrepViewFilletReachesRetainedBlend
 11	0.01	TestStackedUnionFlushCornerBoss
@@ -3203,9 +3214,11 @@
 13	0.10	TestShellCounterboreRefusesInsufficientShoulder
 13	0.01	TestShellCupSeparatesComputedOpenAndExactFloorBounds
 13	0.03	TestShellOutwardSmallThicknessArcRadiiRoundApart
+1	0.25	TestShellPocketKeepsItsTop
 13	0.20	TestShellRefusals
 13	0.10	TestShellStackedBossConcaveRadius
 13	0.30	TestShellStackedBossKeepsThicknessAtRoot
+4	0.72	TestShellTurnedOpenAtBothEnds
 13	0.01	TestSolidBodiesReportSolidKindAndNoFreeBoundary
 13	0.03	TestStackedOpposedObliqueLoops
 13	0.01	TestStackedUnionKnifeEdgeNestedWedge
@@ -4017,3 +4030,6 @@
 4	4.00	TestRevolveCornerOnTheAxisBelowAFullTurn
 1	1.00	TestCutPinchedOnTheAxis
 4	2.00	TestRevolveWholeCircleOnTheAxis
+14	0.43	TestCountersunkFlangeIsExact
+0	2.22	TestCountersinkNearTheHubGoesToTheMesh
+7	0.10	TestShellOpensAnObliqueSide

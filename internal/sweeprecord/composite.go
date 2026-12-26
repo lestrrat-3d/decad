@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/revolveangle"
+	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeparc"
@@ -267,6 +268,27 @@ func ArcSpan(
 		Arc:            true,
 		ReverseArcCaps: reverseCaps,
 	}, nil
+}
+
+// Follows reports that a straight or bent run holds what LineSpan or ArcSpan makes of record from the run's own frame: the
+// levels of a line, and the axis and both angles of an arc whose turn runs along the path.
+func (span SpanPayload) Follows(record sweepinput.PathRecord) bool {
+	if record.Arc == nil {
+		pp := span.Prism
+		want, err := LineSpan(pp.Profile, pp.Frame, record)
+		return err == nil && !span.Arc && !span.Axial && pp.SectionDelta == 0 && pp.Z0 == 0 && pp.Z0Delta == 0 &&
+			pp.Z1 == want.Prism.Z1 && pp.Z1Delta == want.Prism.Z1Delta &&
+			pp.Z0Denoted == want.Prism.Z0Denoted && pp.Z1Denoted == want.Prism.Z1Denoted // it states neither
+	}
+	rp := span.Revolve
+	plane := sectionrecord.PlaneRecord{Origin: rp.Frame.Origin(), U: rp.Frame.U(), V: rp.Frame.V()}
+	want, err := sweeparc.Derive(record.Start, record.Arc, record.ArcPhi, record.ArcAngle, plane)
+	return err == nil && span.Arc && !span.Axial && !span.ReverseArcCaps && !rp.Full &&
+		want.Line == revolveaxis.Line2{
+			AU: rp.Ax.AU, AV: rp.Ax.AV, AUBound: rp.Ax.AUBound, AVBound: rp.Ax.AVBound,
+			DU: rp.Ax.DU, DV: rp.Ax.DV, DUBound: rp.Ax.DUBound, DVBound: rp.Ax.DVBound,
+		} &&
+		rp.Phi0 == 0 && rp.Phi1 == want.Phi && rp.Den.Phi0.Same(revolveangle.Zero()) && rp.Den.Phi1.Same(want.Angle)
 }
 
 func (span SpanPayload) transform() r3.Transform {

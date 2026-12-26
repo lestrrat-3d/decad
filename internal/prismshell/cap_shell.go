@@ -101,7 +101,7 @@ func (in CapShellInput) OffsetSection(budget *proofbound.WorkBudget) (momentinpu
 	// A dropped feature or a miter that does not close is caught here —
 	// antecedent to the audit (S11a / S11) — before there is any constructed
 	// section to audit.
-	offset, err := offset2d.OffsetProfile(budget, pp.Profile, in.Sense, in.HeldThickness, offset2d.ShellTol)
+	offset, err := offset2d.OffsetShellSection(budget, pp.Profile, in.Sense, in.HeldThickness, in.ThicknessDelta, offset2d.ShellTol)
 	if err != nil {
 		return momentinput.Profile{}, err
 	}
@@ -147,7 +147,7 @@ func (in CapShellInput) requireFloorCavity() error {
 // SectionDelta is how far the offset section may sit from the offset the
 // thickness denotes (§9): the offset is a float evaluation of P ⊖ t*.
 func (in CapShellInput) SectionDelta(budget *proofbound.WorkBudget) (float64, error) {
-	delta, err := offset2d.OffsetSectionDelta(budget, in.Prism.Profile, in.Sense, in.HeldThickness, in.ThicknessDelta, offset2d.ShellTol)
+	delta, err := offset2d.ShellSectionDelta(budget, in.Prism.Profile, in.Sense, in.HeldThickness, in.ThicknessDelta, offset2d.ShellTol)
 	if err != nil {
 		return 0, CancelCause(err)
 	}

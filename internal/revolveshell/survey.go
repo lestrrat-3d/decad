@@ -68,12 +68,12 @@ func Inradius(budget *proofbound.WorkBudget, profile momentinput.Profile, ax rev
 }
 
 // RemovedWalks maps the removed side faces' segments onto the
-// meridian's coalesced walks and checks reach §9.2's run rule: the removed
-// walks are one proper connected run, and what remains is one kept chain. On
-// a meridian with an on-axis walk the kept chain runs from one axis end, so
-// the run must touch the axis walk at one end of the chain: a run between two
-// kept pieces would leave two wall regions, which one revolve record does not
-// hold. A walk the faces cover only in part is a coalescing this evaluator
+// meridian's coalesced walks and checks reach §9.2's run rule: what remains
+// is one kept chain. The removed walks are one proper connected run, or, on a
+// meridian with an on-axis walk, two runs that each touch the axis walk. A
+// single run there must touch the axis walk at one end of the chain: a run
+// between two kept pieces would leave two wall regions, which one revolve
+// record does not hold. A walk the faces cover only in part is a coalescing this evaluator
 // does not match. Each refusal is SX8, decaderr.ErrUnsupported.
 func RemovedWalks(walks []survey2d.SideWalk, axisAt int, segs map[int]struct{}) (map[int]struct{}, error) {
 	n := len(walks)
@@ -116,7 +116,9 @@ func RemovedWalks(walks []survey2d.SideWalk, axisAt int, segs map[int]struct{}) 
 			runs++
 		}
 	}
-	if runs != 1 {
+	// Two runs that hold both ends next to the axis leave one kept chain.
+	bothEnds := axisAt >= 0 && runs == 2 && in(0) && in(len(order)-1)
+	if runs != 1 && !bothEnds {
 		return nil, fmt.Errorf(`%w: a side opening's removed faces must be one connected run (modify-reach SX8)`, decaderr.ErrUnsupported)
 	}
 	if axisAt >= 0 && !in(0) && !in(len(order)-1) {
