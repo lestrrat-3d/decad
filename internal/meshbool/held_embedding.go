@@ -216,9 +216,15 @@ func repairHeldEmbeddingShared(ctx context.Context, h HeldRounding, memo bool, s
 	// The tree reads fixed facet boxes. Only a failed first scan needs the
 	// padded grid that keeps covering facets while repair moves vertices.
 	parallelFirst := memo && budget.ReserveFn == nil && len(query) >= 4096 && runtime.GOMAXPROCS(0) > 1
-	if parallelFirst {
-		e.collect = true
-		clean, err := e.parallelClean(ctx, query)
+	// World boxes of a turned mesh's long thin facets are wide. The tree along its own axes meets far fewer pairs, also on
+	// one goroutine. A mesh of two leaves at most gains nothing.
+	turnedFirst := !parallelFirst && memo && e.useTree && len(h.Tris) > 2*heldBoxLeafSize && orientedScanAxes(h.ScanAxes)
+	if parallelFirst || turnedFirst {
+		workers := 1
+		if parallelFirst {
+			e.collect, workers = true, heldScanWorkers()
+		}
+		clean, err := e.treeClean(ctx, query, workers)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -265,7 +271,7 @@ func repairHeldEmbeddingShared(ctx context.Context, h HeldRounding, memo bool, s
 			}
 		}
 		for sweep := range heldEmbeddingSweeps {
-			if stage == 0 && sweep == 0 && memo && !parallelFirst {
+			if stage == 0 && sweep == 0 && memo && !parallelFirst && !turnedFirst {
 				if err := budget.Reserve(uint64(len(e.h.Tris))); err != nil {
 					return 0, nil, err
 				}
@@ -522,10 +528,17 @@ const (
 // Each worker polls after at most 256/workers operations, so their combined
 // unchecked work stays below one polling interval.
 func (e *heldEmbedding) parallelClean(ctx context.Context, query []int) (bool, error) {
+	return e.treeClean(ctx, query, heldScanWorkers())
+}
+
+// heldScanWorkers is how many goroutines parallelClean scans on.
+func heldScanWorkers() int { return min(runtime.GOMAXPROCS(0), 4) }
+
+// treeClean is parallelClean on the given number of goroutines.
+func (e *heldEmbedding) treeClean(ctx context.Context, query []int, workers int) (bool, error) {
 	wantCollect := e.collect
 	e.collect = false
 	e.seed = nil
-	workers := min(runtime.GOMAXPROCS(0), 4)
 	if err := e.budget.Err(); err != nil {
 		return false, err
 	}

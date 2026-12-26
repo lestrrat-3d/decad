@@ -2033,8 +2033,10 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
     moved vertex can meet anything differently from the exact mesh. Each such
     facet is checked against every held facet whose box overlaps it. For at
     least 4096 query facets, the read-only first scan uses a tree of unchanged
-    facet boxes. Smaller checks scan a uniform grid once on the calling
-    goroutine.
+    facet boxes. Smaller checks scan once on the calling goroutine: a mesh of
+    more than 32 facets that a placement turned uses the same tree along its own
+    axes, where the boxes of long thin facets are narrow, and any other mesh uses
+    a tree of world boxes.
     The first scan fills each facet's projections, box and openness, and for
     a scan of every facet its corner cones, on several goroutines before its
     workers share them read-only, while a tree on alternate axes builds
