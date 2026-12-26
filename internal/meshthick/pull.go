@@ -31,6 +31,18 @@ func Undercuts(budget *proofbound.WorkBudget, t *Tree, pull r3.Vec, clearance fl
 // edges that no such shift, and no rounding of the ray, takes it past one. The ray from a triangle's centre often meets
 // the edge two triangles of a flat face share, so three more points are tried.
 func UndercutsOfMoved(budget *proofbound.WorkBudget, t *Tree, pull r3.Vec, clearance, shift float64) ([]int, error) {
+	return t.undercuts(budget, pull, clearance, shift, true)
+}
+
+// UndercutsInside is UndercutsOfMoved for a mesh that stands for the body to within shift, asking less along the ray.
+// The held distance has to reach clearance, which alone does not keep the two crossings in order on slanted faces. A
+// surface within shift of a triangle whose normal makes cosine c with the ray crosses the ray within shift/c of the
+// triangle's plane, so the distance must also exceed that for both triangles. Twice the sum is asked, for rounding.
+func UndercutsInside(budget *proofbound.WorkBudget, t *Tree, pull r3.Vec, clearance, shift float64) ([]int, error) {
+	return t.undercuts(budget, pull, clearance, shift, false)
+}
+
+func (t *Tree) undercuts(budget *proofbound.WorkBudget, pull r3.Vec, clearance, shift float64, along bool) ([]int, error) {
 	if t.Empty() {
 		return nil, nil
 	}
@@ -44,12 +56,12 @@ func UndercutsOfMoved(budget *proofbound.WorkBudget, t *Tree, pull r3.Vec, clear
 		if !ok {
 			continue
 		}
-		along := normal.Dot(pull)
-		if along < edgeOn && along > -edgeOn {
+		lean := normal.Dot(pull)
+		if lean < edgeOn && lean > -edgeOn {
 			continue
 		}
 		dir := pull
-		if along < 0 {
+		if lean < 0 {
 			dir = pull.Scale(-1)
 		}
 		centre := a.Add(b).Add(c).Scale(1.0 / 3)
@@ -62,7 +74,7 @@ func UndercutsOfMoved(budget *proofbound.WorkBudget, t *Tree, pull r3.Vec, clear
 			if err != nil {
 				return nil, err
 			}
-			if hit && (shift == 0 || t.wellInside(origin, dir, i, by, dist, clearance, shift)) {
+			if hit && (shift == 0 || t.wellInside(origin, dir, i, by, dist, clearance, shift, along)) {
 				blocked = append(blocked, i)
 				break
 			}
@@ -71,11 +83,16 @@ func UndercutsOfMoved(budget *proofbound.WorkBudget, t *Tree, pull r3.Vec, clear
 	return blocked, nil
 }
 
-// wellInside reports whether the ray still leaves triangle from and meets triangle i, beyond clearance, when the corners
-// of both each move by up to shift.
-func (t *Tree) wellInside(origin, dir r3.Vec, from, i int, dist, clearance, shift float64) bool {
+// wellInside reports whether the ray still leaves triangle from and meets triangle i when the corners of both each move
+// by up to shift, and, where along is set, whether it still meets it beyond clearance.
+func (t *Tree) wellInside(origin, dir r3.Vec, from, i int, dist, clearance, shift float64, along bool) bool {
 	left, okFrom := t.roomAt(origin, dir, from, shift)
 	met, okMet := t.roomAt(origin.Add(dir.Scale(dist)), dir, i, shift)
+	if !along {
+		// A reach is four times shift and rounding over the cosine; half of it is twice the travel along the ray.
+		// nearestHit has already held dist to clearance.
+		return okFrom && okMet && dist > (left+met)/2
+	}
 	return okFrom && okMet && dist-left-met > clearance
 }
 

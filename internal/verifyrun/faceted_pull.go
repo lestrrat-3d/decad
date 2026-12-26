@@ -14,10 +14,11 @@ import (
 
 // facetedUndercuts reads the undercuts of a faceted body against a pull from
 // rays through its held mesh (agent-docs/mesh-wall-survey-design.md §6). A face
-// holding a triangle whose release ray is blocked by the body is a proven
-// undercut. The rays sample one point per triangle, so they cannot show a face
-// free: a body with a blocked face lists those faces and stays undecided, and a
-// body with none is undecided with nothing listed.
+// holding a triangle whose release ray is blocked by the body, farther inside
+// both triangles than the mesh bound can move them, is a proven undercut. The
+// rays sample a few points per triangle, so they cannot show a face free: a
+// body with a blocked face lists those faces and stays undecided, and a body
+// with none is undecided with nothing listed.
 func facetedUndercuts(budget *proofbound.WorkBudget, b *topo.Body, pl facetedrecord.Payload, pull r3.Vec) (undercutOutcome, error) {
 	dir, ok := pull.Normalize()
 	if !ok || len(pl.FaceOf) != len(pl.Tris) {
@@ -31,7 +32,7 @@ func facetedUndercuts(budget *proofbound.WorkBudget, b *topo.Body, pl facetedrec
 		return undercutOutcome{reason: surveyFacetedUnsupported}, err
 	}
 	clearance := 2*pl.MeshBound + facetedWallSlack*math.Max(pl.Diameter, tree.Diameter())
-	blocked, err := meshthick.Undercuts(budget, tree, dir, clearance)
+	blocked, err := meshthick.UndercutsInside(budget, tree, dir, clearance, pl.MeshBound)
 	if err != nil {
 		return undercutOutcome{}, err
 	}
