@@ -225,7 +225,7 @@ which returns what the scan over facets 0 to n-1 returns.
 
 The body's exact record comes first (§7 to §10). A point it proves inside or
 on the boundary has exact distance zero and needs no mesh, unless a check of
-the body has not passed. The mesh is asked for membership only where the record
+the body has not passed. §6.1 measures some bodies off that record for a point outside. The mesh is asked for membership only where the record
 leaves it open. When the point is proven outside, that interval encloses the
 distance to the solid. When §2 proves inside or on the boundary, return exact
 zero. When the occupied-volume proof is missing or membership is undecided, use
@@ -279,7 +279,8 @@ func (f *Face) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (Clo
 ```
 
 Both methods take `DistanceToPoint`'s inputs and return its input and tessellation errors. `Distance` is the
-reading `DistanceToPoint` gives for the same call, and `Point` is the mesh point that attains it.
+reading `DistanceToPoint` gives for the same call, and `Point` is the point that attains it, on the mesh unless §6.1
+answers.
 
 | Decision | Rule |
 |---|---|
@@ -296,6 +297,31 @@ guaranteed. A face's `Point` lies on the face's own patch.
 Verify every exact kind, a pipe and a coil at random points inside and outside against a closed form. Verify a box for
 interior, boundary, face, edge and corner queries against the analytic nearest point. Verify a box cap for a point
 beside it and above it.
+
+### 6.1 Distance off the record
+
+`pointquery.RecordClosest` answers `DistanceToPoint` and `ClosestPoint` without a mesh for a point the record puts
+outside. It takes a prism of §7 whose outline has an arc or a circle, and a full Revolve of §10. The mesh of a prism with
+straight walls alone is exact, so its distance is too and it stays there. A stack, a displaced section and any other
+record have no such reading and use the mesh. Nothing here admits a body or a point: §7 and §10 have placed it already.
+
+Every number is an `intervaljet.Interval`, rounded outward, over the enclosures of §7.5.
+
+| Step | Rule |
+|---|---|
+| Line | The foot of the perpendicular where it certainly lies between the ends, an end where it certainly does not. Otherwise the upper value is the nearer end's, and the lower value is the whole line's, which holds the segment. |
+| Arc | The distance to the circle, `abs(size − r)`, where the point on the ray from the centre certainly lies on the arc, and an end where it certainly does not. Otherwise as for a line, with the circle in the line's place. |
+| Circle | As an arc without ends. Within `2^-26·r` of the centre the ray is not known well, and the circle's point along U is taken: every point of it is about as near. |
+| Outline | The least lower value and the least upper value over all pieces. The point is that of the piece with the least upper value, so of two pieces equal within rounding either may be named and the range covers both. |
+| Prism | `sqrt(s + h²)`, `s` the squared distance in the plane, zero over the section, and `h` the height beyond the nearer level. |
+| Revolve | The lesser of the distances at the two meridian points of §10.3. No other half plane holds a nearer point. The meridian is read in units of the axis direction's length. |
+| Placement | The record's linear map scales a length by a factor within its orthonormality defect of 1 (`massmoment.MapCharge`), so the range is widened by that factor. |
+
+`Point` is the middle of the range the nearest point is mapped into. `OffSurface` is the larger of that range's half
+diagonal and the most that `Point`'s distance from `p` can differ from the least distance, so Q4 holds for it.
+
+Verify against closed forms at random points and at a circle's centre, a revolve's axis beyond a cap, a point beside an
+arc's end, a point equally near to two walls and a point 1e-9 mm off a wall, on bodies as built and as turned.
 
 ## 7. Exact prism route
 

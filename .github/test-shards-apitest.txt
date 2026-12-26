@@ -3390,6 +3390,7 @@
 13	0.50	TestTwoCavitiesStayInOneLump
 13	0.50	TestSeparateLumpsStaySeparate
 13	2.00	TestPointInsideIsItsOwnClosestPoint
+13	0.10	TestPointsWhereTheNearestPieceIsUnclear
 14	0.01	TestArrangeAngleKeepsABodyThatIsAlreadySquare
 14	0.06	TestAsymmetricChamferOnObliquePrismCapEdge
 14	3.20	TestAxialSectionUnionLiftedLobeKeepsCapLevel

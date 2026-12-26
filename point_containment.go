@@ -209,6 +209,18 @@ func (b *Body) recordSide(ctx context.Context, p r3.Vec, tol units.Value) pointq
 	return at
 }
 
+// recordClosest answers a distance query for p, which recordSide puts at side, without a mesh. ok is false where the query
+// needs one.
+func (b *Body) recordClosest(ctx context.Context, p r3.Vec, side pointquery.Location) (pointquery.Closest, bool, error) {
+	switch side {
+	case pointquery.Inside, pointquery.OnBoundary:
+		return pointquery.Closest{Point: p, Distance: pointquery.ZeroDistance()}, true, nil
+	case pointquery.Outside:
+		return pointquery.RecordClosest(ctx, p, ownNode(b))
+	}
+	return pointquery.Closest{}, false, nil
+}
+
 // meshSide is side where that is decided, and otherwise what LocatePoint reads off the mesh. Undecided stands where
 // LocatePoint refuses.
 func (b *Body) meshSide(ctx context.Context, p r3.Vec, tol units.Value, side pointquery.Location) pointquery.Location {
@@ -224,8 +236,11 @@ func (b *Body) meshSide(ctx context.Context, p r3.Vec, tol units.Value, side poi
 
 // DistanceToPoint measures the minimum distance in millimetres from p to this
 // solid. An interior or boundary point has distance zero, without a mesh where
-// the body's own record proves it. The result encloses the true distance using
-// a verified mesh boundary; when membership cannot be proved, its lower bound
+// the body's own record proves it. A prism with arcs or circles in its outline
+// and a full revolve also measure an outside point off their record where
+// LocatePoint reads that record, and the result's Bound is rounding alone.
+// Any other result encloses the true distance using a verified mesh boundary; when
+// membership cannot be proved, its lower bound
 // is zero. tol is the positive tessellation chord tolerance, not an accuracy: a
 // body that holds a coarser mesh than tol asks for is read at the mesh it
 // holds, and the result's Bound shows it. A body with an unrun check left to
@@ -245,8 +260,8 @@ func (b *Body) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (
 		return Measurement{}, ErrNotSolid
 	}
 	side := b.recordSide(ctx, p, tol)
-	if side == pointquery.Inside || side == pointquery.OnBoundary {
-		return pointquery.ZeroDistance(), nil
+	if c, ok, err := b.recordClosest(ctx, p, side); ok || err != nil {
+		return c.Distance, err
 	}
 	mesh, err := heldReaderMesh(ctx, b, tol)
 	if err != nil {
@@ -293,8 +308,8 @@ type ClosestPoint struct {
 
 // ClosestPoint finds the point of this solid nearest p (agent-docs/point-containment-design.md).
 // When [Body.LocatePoint] proves p inside or on the solid, p is returned. For
-// any other point it reads the verified mesh boundary DistanceToPoint measures:
-// the nearest mesh point is found in exact rational arithmetic and rounded to
+// any other point it reads what DistanceToPoint measures, the body's record or the verified mesh boundary. On the mesh
+// the nearest point is found in exact rational arithmetic and rounded to
 // floats, and the result states how far that point can lie from the true
 // boundary. tol is the positive tessellation chord tolerance. A body that holds
 // a coarser mesh than tol asks for is read at the mesh it holds, and OffSurface
@@ -314,8 +329,8 @@ func (b *Body) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (Clo
 		return ClosestPoint{}, ErrNotSolid
 	}
 	side := b.recordSide(ctx, p, tol)
-	if side == pointquery.Inside || side == pointquery.OnBoundary {
-		return ClosestPoint{Point: p, Distance: pointquery.ZeroDistance(), OffSurface: units.Millimeters(0)}, nil
+	if c, ok, err := b.recordClosest(ctx, p, side); ok || err != nil {
+		return closestResult(c, err)
 	}
 	mesh, err := heldReaderMesh(ctx, b, tol)
 	if err != nil {

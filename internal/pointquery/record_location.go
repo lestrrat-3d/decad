@@ -43,21 +43,29 @@ func LocateRecord(ctx context.Context, p r3.Vec, n *topo.Body) (Location, bool, 
 		return Undecided, false, err
 	}
 	budget := proofbound.NewWorkBudget(ctx)
-	kept, ok := n.PointReading.Load().(*reading)
-	if !ok {
-		r, err := readRecord(ctx, budget, n.Payload)
-		if err != nil {
-			return Undecided, false, err
-		}
-		kept = &r
-		if err := ctx.Err(); err != nil { // the budget does not ask at every step
-			return Undecided, false, err
-		}
-		if n.Payload != nil {
-			n.PointReading.Store(kept)
-		}
+	kept, err := keptReading(ctx, budget, n)
+	if err != nil {
+		return Undecided, false, err
 	}
 	return (*kept).locate(budget, p)
+}
+
+// keptReading is n's reading, made and kept at the first call.
+func keptReading(ctx context.Context, budget *proofbound.WorkBudget, n *topo.Body) (*reading, error) {
+	if kept, ok := n.PointReading.Load().(*reading); ok {
+		return kept, nil
+	}
+	r, err := readRecord(ctx, budget, n.Payload)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil { // the budget does not ask at every step
+		return nil, err
+	}
+	if n.Payload != nil {
+		n.PointReading.Store(&r)
+	}
+	return &r, nil
 }
 
 func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo.Payload) (reading, error) {

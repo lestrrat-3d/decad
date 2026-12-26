@@ -17,7 +17,7 @@ import (
 // Closest is the nearest point of a held mesh to a query point, with the
 // distance reading that goes with it.
 type Closest struct {
-	// Point is the nearest mesh point, rounded to the nearest floats, or the
+	// Point is the nearest mesh point, rounded to the nearest floats, a point about the record's nearest one, or the
 	// query point itself when it lies in or on the solid.
 	Point r3.Vec
 	// Distance bounds the true distance from the query point to the body or
