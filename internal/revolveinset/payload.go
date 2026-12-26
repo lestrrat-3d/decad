@@ -175,11 +175,12 @@ func (p Payload) Bodies(ctx context.Context, env topo.Env) (*topo.Body, []Hole, 
 	}
 	parts, opened := p.Parts(), p.Opened()
 	// A straight wall that is recorded in two pieces is one face with two roles, and it can be opened once only.
-	walls, seen := topobuild.FacesByRole(prism), make(map[*topo.Face]struct{}, len(opened))
+	// A turned host opens its own two ring faces alone, which have other roles.
+	walls, seen := topobuild.FacesByRole(base), make(map[*topo.Face]struct{}, len(opened))
 	for _, role := range opened {
 		seen[walls[role]] = struct{}{}
 	}
-	if len(seen) != len(opened) {
+	if p.Host == nil && len(seen) != len(opened) {
 		return nil, nil, fmt.Errorf("%w: two openings lie in two pieces of one wall", decaderr.ErrUnsupported)
 	}
 	holes := make([]Hole, len(parts))
