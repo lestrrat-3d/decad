@@ -27,7 +27,11 @@ func supportsAnalyticCone(face *decad.Face, cone decad.Cone) bool {
 	if len(loops) == 1 {
 		return supportsAnalyticConePatch(loops[0], cone)
 	}
-	return supportsAnalyticConeWall(loops, cone)
+	if !supportsAnalyticConeWall(loops, cone) {
+		return false
+	}
+	_, agree, err := orientFullWall(face, cone.Origin, cone.Axis)
+	return err == nil && agree
 }
 
 // supportsAnalyticConePatch admits a cone face of one loop of at least three
@@ -153,19 +157,14 @@ func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face,
 	second := loops[1].CoEdges()[0]
 	start := first.Start().Position().Value
 	end := second.Start().Position().Value
-	reference, ok := radialAbout(cone.Origin, cone.Axis, start)
-	if !ok {
-		return 0, fmt.Errorf("%w: cone has no radial reference", decad.ErrDegenerate)
-	}
-	surface, err := b.conicalSurface(cone, reference)
+	wall, _, err := orientFullWall(face, cone.Origin, cone.Axis)
 	if err != nil {
 		return 0, err
 	}
-	normal, err := face.NormalAt(start)
+	surface, err := b.conicalSurface(cone, wall.reference)
 	if err != nil {
 		return 0, err
 	}
-	sameSense := normal.Value.Dot(reference) > 0
 	firstEdge, err := b.addEdge(first.Edge())
 	if err != nil {
 		return 0, err
@@ -187,14 +186,14 @@ func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face,
 	seamLine := b.Add(ap214.Line("", b.points[first.Start()], seamVector))
 	seam := b.Add(ap214.EdgeCurve("", seamStart, seamEnd, seamLine, true))
 	oriented := []step.Reference{
-		b.Add(ap214.OrientedEdge("", firstEdge, first.IsForward())),
+		b.Add(ap214.OrientedEdge("", firstEdge, first.IsForward() != wall.reverse)),
 		b.Add(ap214.OrientedEdge("", seam, true)),
-		b.Add(ap214.OrientedEdge("", secondEdge, second.IsForward())),
+		b.Add(ap214.OrientedEdge("", secondEdge, second.IsForward() != wall.reverse)),
 		b.Add(ap214.OrientedEdge("", seam, false)),
 	}
 	edgeLoop := b.Add(ap214.EdgeLoop("", oriented...))
 	bound := b.Add(ap214.FaceOuterBound("", edgeLoop, true))
-	return b.Add(ap214.AdvancedFace("", surface, sameSense, bound)), nil
+	return b.Add(ap214.AdvancedFace("", surface, wall.sameSense, bound)), nil
 }
 
 // addPointedConeFace writes a wall of one circle that ends in its tip: a vertex

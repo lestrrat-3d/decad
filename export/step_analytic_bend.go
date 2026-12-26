@@ -22,8 +22,12 @@ type bendRim struct {
 	bound   float64 // how far start may lie from the vertex it denotes, in millimetres
 }
 
+// moveGapMax is the most, in millimetres, by which an edge may lie off the
+// written surface, its vertices' own bounds included, where a move rounded them (agent-docs/step-export-design.md "Geometry contract").
+const moveGapMax = 1e-11
+
 // pipeBendRims reads a torus face's two loops as the ends of a pipe bend: one
-// full circle each, in a plane that holds the torus axis. The two circles of a
+// full circle each, about an axis across the torus's. The two circles of a
 // whole turn run about the axis instead (supportsAnalyticWholeTorus).
 func pipeBendRims(loops []*decad.Loop, torus decad.Torus) ([2]bendRim, bool) {
 	var rims [2]bendRim
@@ -36,7 +40,7 @@ func pipeBendRims(loops []*decad.Loop, torus decad.Torus) ([2]bendRim, bool) {
 		}
 		use := loop.CoEdges()[0]
 		circle, ok := use.Edge().Curve().(decad.Circle3)
-		if !ok || circle.Axis.Dot(torus.Axis) != 0 {
+		if !ok || math.Abs(circle.Axis.Dot(torus.Axis)) > 0.5 {
 			return rims, false
 		}
 		start := use.Start().Position()
@@ -50,12 +54,13 @@ func pipeBendRims(loops []*decad.Loop, torus decad.Torus) ([2]bendRim, bool) {
 }
 
 // supportsAnalyticPipeBend admits a pipe bend whose two rims are circles of
-// the torus's own tube: the torus's Minor as radius, the centre on the tube's
-// centre circle and the start vertex in the circle's plane. The start vertices
-// lie at one height and one distance from the axis, up to their own stated
-// bounds, so an arc about the axis joins them as the synthetic seam. Every
-// other leg is an exact equality, and every leg only refuses. The tube must
-// clear the axis.
+// the torus's own tube: the torus's Minor as radius, exactly, the centre on the
+// tube's centre circle and the start vertex in the circle's plane. The start
+// vertices lie at one height and one distance from the axis, up to their own
+// stated bounds, so an arc about the axis joins them as the synthetic seam.
+// The rims are compared with the torus as the file states both (bendRimGap):
+// exactly, or within moveGapMax where the start vertices are placed that well
+// too. Every leg only refuses. The tube must clear the axis.
 func supportsAnalyticPipeBend(rims [2]bendRim, torus decad.Torus) bool {
 	major, minor, ok := torusRadii(torus)
 	if !ok || major <= minor {
@@ -64,14 +69,30 @@ func supportsAnalyticPipeBend(rims [2]bendRim, torus decad.Torus) bool {
 	for _, rim := range rims {
 		radius, err := rim.circle.Radius.In(units.Millimeter)
 		centre := rim.circle.Center.Sub(torus.Center)
-		if err != nil || radius != minor || centre.Len() != major || centre.Dot(torus.Axis) != 0 ||
-			centre.Dot(rim.circle.Axis) != 0 || rim.start.Sub(rim.circle.Center).Dot(rim.circle.Axis) != 0 {
+		if err != nil || radius != minor {
+			return false
+		}
+		if gap := bendRimGap(rim, torus, centre, major, minor); gap != 0 && !(gap+rim.bound <= moveGapMax) {
 			return false
 		}
 	}
 	a, b := rims[0].start.Sub(torus.Center), rims[1].start.Sub(torus.Center)
 	slack := rims[0].bound + rims[1].bound
+	if slack <= moveGapMax {
+		// Rounded starts of a moved bend: the seam's arc leaves the torus by no more than they do.
+		slack = max(slack, moveGapMax)
+	}
 	return a != b && math.Abs(a.Dot(torus.Axis)-b.Dot(torus.Axis)) <= slack && math.Abs(a.Len()-b.Len()) <= slack
+}
+
+// bendRimGap adds up how far a rim lies off the torus: its centre off the
+// centre circle, along the torus axis and across it, its plane's turn from one
+// that holds the axis, and its start vertex off its plane. It is zero for a rim
+// that lies on the torus by exact float comparison.
+func bendRimGap(rim bendRim, torus decad.Torus, centre r3.Vec, major, minor float64) float64 {
+	turn := math.Abs(rim.circle.Axis.Dot(torus.Axis)) + math.Abs(centre.Dot(rim.circle.Axis))/major
+	return math.Abs(centre.Len()-major) + math.Abs(centre.Dot(torus.Axis)) + turn*minor +
+		math.Abs(rim.start.Sub(rim.circle.Center).Dot(rim.circle.Axis))
 }
 
 // bendSeamAxis is the direction about which the seam turns counter-clockwise

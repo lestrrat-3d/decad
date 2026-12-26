@@ -67,7 +67,8 @@ representation through the same rigid placement as a solid part.
   uniform reversal (below), else the body takes the faceted writer — or partial: one loop of at least four edges,
   each an `Arc3` about
   the cylinder's axis (its `Axis` that axis or its negation, exactly) or an `Ellipse3`, or a `Line3`
-  along it (an exactly zero cross product), with lines and arcs or ellipses
+  along it (an exactly zero cross product). A move rounds both, so either comparison also holds within 1e-11 mm
+  over the edge, its vertices' own bounds included (`moveGapMax`), with lines and arcs or ellipses
   both present, since a side line split by a neighbouring face's vertex is
   several `Line3`s. A loop fillet's straight-walk patch is such a wall, closed
   by quarter-meridian arcs or by mitre ellipses.
@@ -132,7 +133,7 @@ representation through the same rigid placement as a solid part.
   states. A torus is a `TOROIDAL_SURFACE` at its `Center` about its `Axis`
   with its major and minor radii (a minor above the major, a spindle torus,
   is written as is). A whole-turn torus has exactly two one-circle loops whose
-  start vertices lie on one azimuth (an exactly zero cross product); it
+  start vertices lie on one azimuth (an exactly zero cross product, or one a move rounded, below); it
   receives one synthetic seam, the tube circle through both start vertices,
   used twice in opposite directions. A pipe bend
   (`export/step_analytic_bend.go`) has two one-circle loops too, but each
@@ -140,7 +141,8 @@ representation through the same rigid placement as a solid part.
   its `Radius` is the torus's `Minor`, its `Center` lies on the tube's centre
   circle, and its start vertex lies in its plane; the tube clears the axis, and
   both start vertices lie at one height and one distance from the `Center`,
-  all exactly. Its synthetic seam is the arc about the torus axis through both
+  all exactly, or where a move rounded them within 1e-11 mm (`moveGapMax`), the start vertices' own bounds
+  included, of the torus as the file states it. Its synthetic seam is the arc about the torus axis through both
   start vertices, used twice in opposite directions. Two tube circles bound two
   bends that together make the whole torus. The edge-use rule fixes how the
   face walks the circles, the walk has the face on its left, and the seam runs
@@ -181,6 +183,17 @@ representation through the same rigid placement as a solid part.
   revolution's cap equals its record when `stitchflux.CapIsDenoted` finds it on the plane through the recorded axis along
   the recorded cap direction, which a cap at a whole number of quarter turns can be: the revolve places those with the
   exact sine and cosine (`revolveangle.Angle.HeldSinCos`).
+  A move rounds a tag and leaves the record exact, so the `Torus`, `Sphere`, `Cylinder` or flat `Plane` tag of a full
+  revolution that does not equal its record is also written where `facedeparture.tagNearRecord` bounds its distance from
+  the record by 1e-11 mm (`recordGapMax`). With `G` the record's placed basis and `e` the sum of the magnitudes of
+  `GᵀG − I`, an orthonormal frame lies within `e` of `G`, so the bound adds: the gap between the tag's centre (or line, or
+  plane) and the recorded axis point, the differences of the radii, `e` times the farthest distance from the record's
+  origin, and the chord between the two axes, plus `e` and the tag axis's own departure from unit length, times the
+  surface's reach. The full circles that bound a cylinder or a flat end keep within the same bound of a recorded end. A
+  complete ring or ball placed by such a move keeps the complete-surface arm (`closedstep.Coverage.Placed`): the record
+  before the placement proves it complete, the placed tag is what the file states,
+  and the vertex and curves the writer adds are rounded by less than that bound. A partial sweep's cap and a moved
+  cone have no such bound and stay faceted.
   A `Cone` tag never equals its record: its apex is a float and its half-angle an `atan2`, and no float angle has a
   recorded slope. A full turned cone wall is written from its record instead (`facedeparture.WrittenConeOf`): placed at
   the centre of one recorded rim with that rim's radius, both exact, with the recorded axis and the held half-angle. The

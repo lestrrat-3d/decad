@@ -102,6 +102,11 @@ func admitAnalyticFaces(ctx context.Context, body *decad.Body) (map[*decad.Face]
 			if !supportsAnalyticTorus(loops, surface) {
 				return nil, false, nil
 			}
+			if isWholeTorusWall(face) {
+				if _, agree, err := orientWholeTorus(face, surface); err != nil || !agree {
+					return nil, false, err
+				}
+			}
 		case decad.Cone:
 			if !supportsAnalyticCone(face, surface) {
 				return nil, false, nil
@@ -154,15 +159,20 @@ func axesAlign(a, b r3.Vec) bool {
 
 // supportsAnalyticPartialWall admits a cylinder face bounded by one loop of
 // at least four edges, each an Arc3 about the cylinder's own axis (its Axis
-// equal to the cylinder's or its negation, exactly), an Ellipse3 or a Line3
-// along the axis (an exactly zero cross product with it), with lines and at
-// least one arc or ellipse present: the wall a prism sweeps from an arc,
+// equal to the cylinder's or its negation), an Ellipse3 or a Line3
+// along the axis, with lines and at least one arc or ellipse present. Both
+// comparisons are exact, or hold within moveGapMax over the edge where a move
+// rounded the axis and the edge's vertices are placed that well too: the wall a prism sweeps from an arc,
 // whose side lines may be split into several edges where neighbouring faces
 // put vertices on them, or a loop fillet's straight-walk patch, whose two
 // ends are the meridian arcs or mitre ellipses it shares with its neighbours.
 func supportsAnalyticPartialWall(loop *decad.Loop, cylinder decad.Cylinder) bool {
 	coedges := loop.CoEdges()
 	if len(coedges) < 4 {
+		return false
+	}
+	radius, err := cylinder.Radius.In(units.Millimeter)
+	if err != nil {
 		return false
 	}
 	curved, lines := 0, 0
@@ -172,13 +182,15 @@ func supportsAnalyticPartialWall(loop *decad.Loop, cylinder decad.Cylinder) bool
 		case decad.Ellipse3:
 			curved++
 		case decad.Arc3:
-			if !axesAlign(c.Axis, cylinder.Axis) {
+			apart := min(c.Axis.Sub(cylinder.Axis).Len(), c.Axis.Add(cylinder.Axis).Len())
+			if apart != 0 && !roundedEdge(edge, apart*radius) {
 				return false
 			}
 			curved++
 		case decad.Line3:
 			run := edge.End().Position().Value.Sub(edge.Start().Position().Value)
-			if run == (r3.Vec{}) || run.Cross(cylinder.Axis) != (r3.Vec{}) {
+			across := run.Cross(cylinder.Axis).Len()
+			if run == (r3.Vec{}) || across != 0 && !(across < run.Len()/2 && roundedEdge(edge, across)) {
 				return false
 			}
 			lines++
@@ -187,6 +199,19 @@ func supportsAnalyticPartialWall(loop *decad.Loop, cylinder decad.Cylinder) bool
 		}
 	}
 	return curved > 0 && lines > 0
+}
+
+// roundedEdge reports whether an edge that lies gap off the surface it bounds does so by rounding alone: gap and the
+// bounds of its two vertices together keep within moveGapMax.
+func roundedEdge(edge *decad.Edge, gap float64) bool {
+	for _, v := range []*decad.Vertex{edge.Start(), edge.End()} {
+		bound, err := v.Position().Bound.In(units.Millimeter)
+		if err != nil {
+			return false
+		}
+		gap += bound
+	}
+	return gap <= moveGapMax
 }
 
 func supportsAnalyticCircleLoop(loop *decad.Loop) bool {
@@ -496,14 +521,19 @@ type cylinderWallOrientation struct {
 // do not both agree or both disagree with that walk; only refusing, the body
 // then takes the faceted writer.
 func orientFullCylinderWall(face *decad.Face, cylinder decad.Cylinder) (cylinderWallOrientation, bool, error) {
+	return orientFullWall(face, cylinder.Origin, cylinder.Axis)
+}
+
+// orientFullWall is orientFullCylinderWall for any wall of two circles about the axis through origin.
+func orientFullWall(face *decad.Face, origin, axis r3.Vec) (cylinderWallOrientation, bool, error) {
 	loops := face.Loops()
 	coedges := [2]decad.CoEdge{loops[0].CoEdges()[0], loops[1].CoEdges()[0]}
 	start := coedges[0].Start().Position().Value
-	radial := start.Sub(cylinder.Origin)
-	radial = radial.Sub(cylinder.Axis.Scale(radial.Dot(cylinder.Axis)))
+	radial := start.Sub(origin)
+	radial = radial.Sub(axis.Scale(radial.Dot(axis)))
 	reference, found := radial.Normalize()
 	if !found {
-		return cylinderWallOrientation{}, false, fmt.Errorf("%w: cylinder has no radial reference", decad.ErrDegenerate)
+		return cylinderWallOrientation{}, false, fmt.Errorf("%w: a round wall has no radial reference", decad.ErrDegenerate)
 	}
 	normal, err := face.NormalAt(start)
 	if err != nil {
@@ -511,7 +541,7 @@ func orientFullCylinderWall(face *decad.Face, cylinder decad.Cylinder) (cylinder
 	}
 	sameSense := normal.Value.Dot(reference) > 0
 	height := func(ce decad.CoEdge) float64 {
-		return ce.Start().Position().Value.Sub(cylinder.Origin).Dot(cylinder.Axis)
+		return ce.Start().Position().Value.Sub(origin).Dot(axis)
 	}
 	var mismatch [2]bool
 	for i, ce := range coedges {
@@ -521,7 +551,7 @@ func orientFullCylinderWall(face *decad.Face, cylinder decad.Cylinder) (cylinder
 		}
 		lower := height(ce) < height(coedges[1-i])
 		wantCounterClockwise := lower == sameSense
-		forward := wantCounterClockwise == (circle.Axis.Dot(cylinder.Axis) > 0)
+		forward := wantCounterClockwise == (circle.Axis.Dot(axis) > 0)
 		mismatch[i] = forward != ce.IsForward()
 	}
 	orientation := cylinderWallOrientation{reference: reference, sameSense: sameSense, reverse: mismatch[0]}

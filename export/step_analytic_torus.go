@@ -60,8 +60,9 @@ func supportsAnalyticTorus(loops []*decad.Loop, torus decad.Torus) bool {
 
 // supportsAnalyticWholeTorus admits two one-circle loops whose start
 // vertices lie on one azimuth about the axis (an exactly zero cross product,
-// the same side), so a synthetic seam, a meridian circle of the tube through
-// both, joins them. That seam changes STEP topology, not the body's geometry.
+// or one a move left within moveGapMax at the tube's outside, where the starts
+// are placed that well too; the same side), so a synthetic seam, a meridian
+// circle of the tube through both, joins them. That seam changes STEP topology, not the body's geometry.
 func supportsAnalyticWholeTorus(loops []*decad.Loop, torus decad.Torus) bool {
 	for _, loop := range loops {
 		if !supportsAnalyticCircleLoop(loop) {
@@ -73,14 +74,28 @@ func supportsAnalyticWholeTorus(loops []*decad.Loop, torus decad.Torus) bool {
 		return false
 	}
 	b, ok := torusAzimuth(torus, loops[1].CoEdges()[0].Start().Position().Value)
-	if !ok || a.Cross(b) != (r3.Vec{}) || a.Dot(b) <= 0 {
+	if !ok || a.Dot(b) <= 0 {
 		return false
+	}
+	if apart := a.Cross(b); apart != (r3.Vec{}) {
+		major, minor, ok := torusRadii(torus)
+		gap := apart.Len() * (major + minor)
+		for _, loop := range loops {
+			bound, err := loop.CoEdges()[0].Start().Position().Bound.In(units.Millimeter)
+			if err != nil {
+				return false
+			}
+			gap += bound
+		}
+		if !ok || !(gap <= moveGapMax) {
+			return false
+		}
 	}
 	_, _, ok = torusSeam(torus, loops)
 	return ok
 }
 
-// torusSeam is a whole-turn torus's seam: the tube circle through both loops'
+// torusSeam is a whole-turn torus's seam on the short way round the tube: the tube circle through both loops'
 // start vertices, as its placement axis and unit reference direction. The
 // reference points from the tube's centre to the first loop's start, and the
 // axis turns it counter-clockwise onto the second's, the short way round.
@@ -103,6 +118,61 @@ func torusSeam(torus decad.Torus, loops []*decad.Loop) (axis, reference r3.Vec, 
 	}
 	reference, ok = u.Normalize()
 	return axis, reference, ok
+}
+
+// isWholeTorusWall reports whether face is a torus wall that goes all the way round the axis between two circles.
+func isWholeTorusWall(face *decad.Face) bool {
+	torus, ok := face.Surface().(decad.Torus)
+	loops := face.Loops()
+	if !ok || len(loops) != 2 {
+		return false
+	}
+	_, bend := pipeBendRims(loops, torus)
+	return !bend
+}
+
+// orientWholeTorus decides whether a whole-turn wall's two circles are written against their source walk, for a wall that
+// lies on the short way round the tube between them. Each circle is walked with the wall on its left, seen from outside:
+// along d × n, for the outward normal n and the direction d from the circle into the wall. agree is false when only one of the
+// two circles needs turning over, which no walk of the wall does. On the long way round both answers turn over.
+func orientWholeTorus(face *decad.Face, torus decad.Torus) (reverse, agree bool, err error) {
+	loops := face.Loops()
+	seamAxis, _, ok := torusSeam(torus, loops)
+	if !ok {
+		return false, false, fmt.Errorf("%w: torus has no seam", decad.ErrDegenerate)
+	}
+	major, _, ok := torusRadii(torus)
+	if !ok {
+		return false, false, fmt.Errorf("%w: torus has no positive radii", decad.ErrDegenerate)
+	}
+	var turned [2]bool
+	for i, loop := range loops {
+		ce := loop.CoEdges()[0]
+		circle, isCircle := ce.Edge().Curve().(decad.Circle3)
+		p := ce.Start().Position().Value
+		own, ok := torusNormalAt(torus, major, p)
+		if !isCircle || !ok {
+			return false, false, nil
+		}
+		sameSense, err := torusFaceSense(face, torus, major, p)
+		if err != nil {
+			return false, false, err
+		}
+		inward, outward := seamAxis.Cross(own), own
+		if i == 1 {
+			inward = inward.Scale(-1)
+		}
+		if !sameSense {
+			outward = own.Scale(-1)
+		}
+		azimuth, ok := torusAzimuth(torus, p)
+		if !ok {
+			return false, false, nil
+		}
+		counterClockwise := inward.Cross(outward).Dot(torus.Axis.Cross(azimuth)) > 0
+		turned[i] = (counterClockwise == (circle.Axis.Dot(torus.Axis) > 0)) != ce.IsForward()
+	}
+	return turned[0], turned[0] == turned[1], nil
 }
 
 // torusArcIsParallel reports whether an arc runs about the torus's own axis
@@ -352,6 +422,17 @@ func (b *analyticSTEPBuilder) addTorusFace(ctx context.Context, face *decad.Face
 	if !ok {
 		return 0, fmt.Errorf("%w: torus has no seam", decad.ErrDegenerate)
 	}
+	reverse, ok, err := orientWholeTorus(face, torus)
+	if err != nil {
+		return 0, err
+	}
+	if !ok {
+		return 0, fmt.Errorf("%w: a torus wall's circles run one way round", decad.ErrUnsupported)
+	}
+	if walk, decided := b.walks[face]; decided && walk != reverse {
+		// The neighbours put the wall on the tube's other side, the long way round.
+		reverse, seamAxis = walk, seamAxis.Scale(-1)
+	}
 	first, second := loops[0].CoEdges()[0], loops[1].CoEdges()[0]
 	firstEdge, err := b.addEdge(first.Edge())
 	if err != nil {
@@ -370,9 +451,9 @@ func (b *analyticSTEPBuilder) addTorusFace(ctx context.Context, face *decad.Face
 	seamCircle := b.Add(ap214.Circle("", b.addPlacement(tube, seamAxis, seamReference), step.Real(minor)))
 	seam := b.Add(ap214.EdgeCurve("", seamStart, seamEnd, seamCircle, true))
 	oriented := []step.Reference{
-		b.Add(ap214.OrientedEdge("", firstEdge, first.IsForward())),
+		b.Add(ap214.OrientedEdge("", firstEdge, first.IsForward() != reverse)),
 		b.Add(ap214.OrientedEdge("", seam, true)),
-		b.Add(ap214.OrientedEdge("", secondEdge, second.IsForward())),
+		b.Add(ap214.OrientedEdge("", secondEdge, second.IsForward() != reverse)),
 		b.Add(ap214.OrientedEdge("", seam, false)),
 	}
 	bound := b.Add(ap214.FaceOuterBound("", b.Add(ap214.EdgeLoop("", oriented...)), true))
