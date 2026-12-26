@@ -9,6 +9,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/revolveseat"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
@@ -22,7 +24,8 @@ func (p Payload) Base(ctx context.Context, env topo.Env) (*topo.Body, error) {
 // same. ok is false where the result is not proven to be such a record, as where the blend reaches a hole or a boss.
 func (p Payload) Blended(ctx context.Context, env topo.Env, base *topo.Body, edges []*topo.Edge, next *topo.Body) (*topo.Body, bool, error) {
 	to, ok := next.Payload.(prismrecord.Payload)
-	if !ok {
+	// A blend is no straight tool, so Inset.On has nothing to prove a part in a side wall clear of.
+	if !ok || slices.ContainsFunc(p.Parts(), func(v revolveseat.Part) bool { return v.Host != nil }) {
 		return nil, false, nil
 	}
 	names, ok := p.blendNames(env.Ref, base, edges, to)
@@ -31,7 +34,7 @@ func (p Payload) Blended(ctx context.Context, env topo.Env, base *topo.Body, edg
 	}
 	// to.Rounded needs no allowance here: the recorded outline is the section to denotes, and that table widens normals alone
 	// (prismrecord.Rounding).
-	in, ok := p.On(named(to))
+	in, ok := p.On(named(to), sectionrecord.LoopRecord{}) // read for a side boss alone
 	return Payload{Inset: in, Names: names, made: p.made}.built(ctx, env, ok, nil)
 }
 

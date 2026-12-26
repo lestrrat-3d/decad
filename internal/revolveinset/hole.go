@@ -55,7 +55,7 @@ func (h Hole) copied(alloc topo.Alloc) Hole {
 		}
 		body.Lumps = append(body.Lumps, lump)
 	}
-	out := Hole{Body: body, Joined: h.Joined}
+	out := Hole{Body: body, At: h.At, Joined: h.Joined}
 	for c, disc := range h.Discs {
 		out.Discs[c] = faces[disc]
 	}

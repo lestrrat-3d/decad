@@ -1671,8 +1671,9 @@ not turned, and stay there.
 ### 29.6 A prism with turned holes and bosses
 
 A countersunk hole in a plate is a turned solid taken out of a straight prism. `revolveinset.Payload` records such a body
-exactly: the prism's own record, a list of turned holes, each opening one cap, both or none, and a list of turned bosses, each
-standing out of one cap (`revolveseat.Part`). `Cut`, `Hole`, `CutExtrude`, `CutRevolve` and `Union` build it. §29.7 has
+exactly: the prism's own record, a list of turned holes, each opening one flat face, two opposite ones or none, and a list of
+turned bosses, each standing out of one (`revolveseat.Part`). The faces are the prism's caps, or flat side walls ("Parts in a
+side wall" below). `Cut`, `Hole`, `CutExtrude`, `CutRevolve` and `Union` build it. §29.7 has
 the record for a bent bar.
 
 **Admission of a hole** (`Inset.AddVoid`). The tool is a full Revolve along the prism's sweep, under §29.1's exactness.
@@ -1750,7 +1751,7 @@ coordinates together and a step per hole would add that sum to each of them agai
 outline of its section and no hole reaches that. With a boss that diameter is a lower bound.
 
 **A turned host** (`revolveseat.OnRing`, `Inset.Host`). The body may be a full Revolve instead of a prism, such as a flange
-with a hub. Its parts then stand on its flat ring faces, about axes parallel to its own.
+with a hub. Its parts then stand on its flat ring faces, about axes parallel to its own; it takes none in a side wall.
 
 - The host is a full Revolve under §29.1's exactness, whose meridian has whole lines and arcs only. An arc counts by its
   whole circle. Its basis is exact, and its three directions are exactly of unit length and square to one another. The
@@ -1769,28 +1770,32 @@ prism's place, and the host's diameter. A flat face with a hub above it can stil
 below asks for one side of the cap per facet and not for all facets together. A facet that passes the cap's height, as
 those of a bore through the hub do, leaves the cap in the check of single pairs. A straight cut after a turned hole takes the ordinary Boolean.
 
-**A box read across its sweep** (`Across`). The record takes a tool only along the prism's own sweep. A box is a prism
-along each of its three axes. Where every other exact route has missed a Boolean of a box and a full Revolve,
-`acrossSweep` therefore reads the box as the prism along its section's `U` and then along its `V`, and runs the admissions
-above unchanged. So a ball gives the same body through a side wall as through the top.
+**Parts in a side wall** (`Inset.hosts`, `Inset.sidePart`). A tool square to a flat side wall of the prism `P` is read in a
+box `K` of its own, the part's `Host`. `K` is an exact prism whose sweep is the tool's axis, so every admission above runs on `K`
+unchanged. It is enough to prove that `K` lies in `P` and holds all that the tool `T` and `P` share: then `P ∩ T = K ∩ T`,
+`P − T = P − (K ∩ T)`, `T − P = T − K`, and `P ∪ T = P ∪ (T − K)`.
 
-- The new frame has the old one's origin, and its axes are the old `V, N` (or `N, U`), with the third equal to `U` (or
-  `V`). `Payload.ExactBoxInFrame` proves in dyadic numbers that the three are orthonormal, that each is an old axis bit for
-  bit, and that each new coordinate is a float. The new section and levels are therefore the same six planes: the two
-  records name one set of points. A box in a frame that is orthonormal to rounding only is left to the mesh path.
-- Only an exact prism whose section is a whole rectangle along `U` and `V` is read so.
-- Each new wall and cap is one of the six old faces, found by its axis and its end, and takes that face's names.
+- The axis must run along the section's `U` or `V`, by the exact reading of §29.1. `K` has `P`'s origin and `P`'s axes in
+  another order, and `Payload.ExactBoxInFrame` proves that its six planes are written there without rounding.
+- Its two ends along the axis are levels of straight walls of `P` that the axis crosses square, inside the tool's extent. With
+  one such wall the other end lies past the tool, on either side of the wall. With two, both ends are walls. More are refused.
+- Across the axis `K` is as wide as the tool between the two ends (`meridian.reach`), and a share of `2^-30` wider. Along the
+  sweep it lies strictly between `P`'s caps.
+- `footprint.covers` proves the rest in the section, in exact numbers. No segment of the outline or of a hole touches the
+  closed rectangle of `K`, except the one straight wall at each open end, which runs past the rectangle on both sides. One disc inside
+  the rectangle lies in the section, so all of `K` lies in `P`. Beyond each open end the rectangle of the whole tool, as wide
+  as the tool is anywhere, touches no segment either. It lies outside `P` next to that wall, so `P` has no point there. An arc
+  counts by the box round it and a slanted line by the side its rectangle's corners lie on, so a near miss can be refused.
+- The part's discs then lie in those walls. `Covers` names them, and the walls' names go to the flat ends of an Intersect or of
+  a Cut of the prism from the Revolve (`Across`), which give a Revolve of their own.
 
-Two reasons speak against such a reading for a plain prism (`agent-docs/prism-boolean-design.md` Part G §8): the next cut
-finds no prism, and the face roles change. Neither holds here. A later operation that the record does not take reads the
-ordinary Boolean beside it, and the record names its faces itself.
-
-An Intersect of the pair, and a Cut of the box from the Revolve, take the same reading into the common-axis reduction of
-§29.5, with the flat ends named after the box's faces. The result is a Revolve of its own.
+Two parts are apart where the boxes of their whole tools are apart along one of the frame's axes. Two parts along the same
+axis are apart too where their circles are, as above. The prism's farthest points stay on it, because `K` holds no corner.
 
 **A later straight cut** (`Payload.cutStraight`). `(P − T) − K = (P − K) − T`, so the exact section cut of §3 of
 `agent-docs/prism-boolean-design.md` answers for the prism alone. Its result must keep the prism's frame, placement and
-levels, and hold each hole's and boss's circle strictly inside again, so no straight tool passes through a boss. It must also leave every loop of both sections whole: a face
+levels, and hold each hole's and boss's circle strictly inside again, so no straight tool passes through a boss. For a part in a
+side wall `footprint.covers` runs again on the new section, and a side boss's whole tool must clear the straight tool's box. It must also leave every loop of both sections whole: a face
 takes its names from the wall whose segment it is.
 
 **A later fillet or chamfer** (`blendTurned`, `Payload.Blended`). Upright edges of the prism are blended on the prism alone,
@@ -1817,7 +1822,9 @@ for one cut twice, because the record itself is no operand class there. The ordi
 discs, each boss's mesh without its disc, and each opened cap triangulated again between the outline, the straight holes and
 the discs' rims. A ring's inner rim bounds a sheet of its own. A rim's corners
 are the hole mesh's own. The loops of a cap must clear one another by the bounds of their meshes, and the finished mesh
-passes the full contact audit.
+passes the full contact audit. An opened side wall is triangulated in the same way. Its facets stay in the check of single
+pairs, and since a corner of the prism may lie on a cap and on opened walls, the moves of its projections onto them add up.
+
 **Caps proved whole** (`revolveboretess.capClear`). The contact audit of a bored or inset mesh first tries to prove each
 cap as one piece. A proved cap's facets leave the check of single pairs, and the other pairs stay in it. The proof holds
 for every place of the corners within the mesh's displacement `δ`, as the pair check does. It reads heights over a plane
