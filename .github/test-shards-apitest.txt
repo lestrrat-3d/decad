@@ -4182,3 +4182,4 @@
 8	1.00	TestMovedBoreNearTheSide
 8	1.00	TestMovesThatRoundAwayKeepTheAnswers
 8	1.00	TestMovedBoreKeepsItsContact
+15	0.50	TestBoredPipeWallBesideWideBores

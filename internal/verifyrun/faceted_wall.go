@@ -25,21 +25,36 @@ const facetedWallSlack = 1e-9
 // mesh's displacement bound and the rounding allowance. An interval that ends
 // below the tool proves a wall too thin; one that reaches the tool leaves the
 // question undecided, as the survey never proves a wall thick enough.
-func facetedWall(budget *proofbound.WorkBudget, pl facetedrecord.Payload) (wallOutcome, error) {
+func facetedWall(budget *proofbound.WorkBudget, b *topo.Body, pl facetedrecord.Payload, allow float64) (wallOutcome, error) {
 	if out, ok := orthogonalWall(budget, pl); ok {
 		return out, nil
 	}
-	return rayWall(budget, pl.Verts, pl.Tris, pl.MeshBound, pl.Diameter)
+	faces := bodyFaces(b)
+	face := func(i int) *topo.Face {
+		if f := pl.FaceOf[i]; f >= 0 && f < len(faces) {
+			return faces[f]
+		}
+		return nil
+	}
+	return rayWall(budget, pl.Verts, pl.Tris, pl.MeshBound, pl.Diameter,
+		meshthick.Pairs{
+			Normal:    facetNormals(pl.Verts, pl.Tris, face, pl.MeshBound, facetedWallSlack*pl.Diameter),
+			Allowance: allow,
+		})
 }
 
 // rayWall is facetedWall's ray reading over one closed mesh, whose facets lie
 // within bound of the true boundary.
-func rayWall(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, bound, diameter float64) (wallOutcome, error) {
-	found, err := meshthick.Min(budget, verts, tris)
+func rayWall(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, bound, diameter float64,
+	pairs meshthick.Pairs) (wallOutcome, error) {
+	found, err := meshthick.Min(budget, verts, tris, pairs)
 	if err != nil {
 		return wallOutcome{}, err
 	}
 	if !found.Found {
+		if found.Refused {
+			return wallOutcome{reason: surveyUndecided}, nil // no ray's surfaces are proven a wall's two sides
+		}
 		return wallOutcome{reason: surveyFacetedUnsupported}, nil
 	}
 	upper := found.Thickness + 2*bound + facetedWallSlack*math.Max(diameter, found.Thickness)
@@ -54,7 +69,8 @@ func rayWall(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, bound
 // through a mesh built for the question, at half the tolerance a Boolean would mesh
 // the body at (agent-docs/mesh-wall-survey-design.md §7). A body with no such mesh keeps
 // the unsupported reading; only cancellation returns an error.
-func recordedWall(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body) (wallOutcome, error) {
+func recordedWall(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
+	allow float64) (wallOutcome, error) {
 	unread := wallOutcome{reason: surveyPayloadStaged}
 	if mesher == nil {
 		return unread, nil
@@ -63,11 +79,16 @@ func recordedWall(ctx context.Context, budget *proofbound.WorkBudget, mesher ver
 	if err != nil {
 		return wallOutcome{}, err
 	}
-	if mesh == nil {
+	if mesh == nil || len(mesh.Source) != len(mesh.Triangles) {
 		return unread, nil
 	}
-	out, err := rayWall(budget, mesh.Vertices, mesh.Triangles, mesh.Bound, diameter)
-	if err != nil || out.ok {
+	face := func(i int) *topo.Face { return mesh.Source[i] }
+	out, err := rayWall(budget, mesh.Vertices, mesh.Triangles, mesh.Bound, diameter,
+		meshthick.Pairs{
+			Normal:    facetNormals(mesh.Vertices, mesh.Triangles, face, mesh.Bound, facetedWallSlack*diameter),
+			Allowance: allow,
+		})
+	if err != nil || out.ok || out.reason == surveyUndecided {
 		return out, err
 	}
 	return unread, nil

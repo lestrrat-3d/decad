@@ -20,6 +20,8 @@ type Result struct {
 	// Found reports that at least one ray left the material through another
 	// triangle.
 	Found bool
+	// Refused reports that a ray left the material through a triangle that was not counted.
+	Refused bool
 }
 
 // leafSize is the most triangles a bounding-volume leaf holds.
@@ -108,8 +110,8 @@ func (t *Tree) Hit(budget *proofbound.WorkBudget, origin, dir r3.Vec, skip int, 
 // from outside, so each triangle's inward normal points into material; a mesh
 // that is not leaves the result without meaning. A triangle of zero area casts
 // no ray. Found is false when no ray hit anything. An empty mesh is Found
-// false.
-func Min(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int) (Result, error) {
+// false. Only rays between surfaces that face each other within p.Allowance count.
+func Min(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, p Pairs) (Result, error) {
 	t, err := NewTree(budget, verts, tris)
 	if err != nil || t.Empty() {
 		return Result{}, err
@@ -131,16 +133,20 @@ func Min(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int) (Result, 
 			continue
 		}
 		origin := a.Add(b).Add(c).Scale(1.0 / 3)
-		d, _, hit, err := t.nearestHit(budget, origin, normal.Scale(-1), i, nearest, best.Thickness, Exiting)
+		d, j, hit, err := t.nearestHit(budget, origin, normal.Scale(-1), i, nearest, best.Thickness, Exiting)
 		if err != nil {
 			return Result{}, err
 		}
-		if hit {
-			best = Result{Thickness: d, Found: true}
+		switch {
+		case !hit:
+		case p.facing(i, origin, j, origin.Sub(normal.Scale(d))):
+			best.Thickness, best.Found = d, true
+		default:
+			best.Refused = true
 		}
 	}
 	if !best.Found {
-		return Result{}, nil
+		return Result{Refused: best.Refused}, nil
 	}
 	return best, nil
 }
