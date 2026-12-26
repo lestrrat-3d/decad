@@ -222,8 +222,7 @@ type SectorJoinBoundInput struct {
 	UpperBound, LowerBound, UpperLip, LowerLip             float64
 	CapArea, CapFactor                                     float64
 	// Splice is how far the true boundary may leave the held one where two
-	// sectors of a group cross. It moves no volume: the union of the true
-	// solids differs from that of the held ones only where a member does.
+	// sectors of a group cross.
 	Splice float64
 	// Ceiling is the largest boundary bound the join may publish, in mm. It
 	// sets how much cap bound the cap refinement leaves to the other terms.

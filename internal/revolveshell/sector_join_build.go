@@ -176,6 +176,13 @@ func buildSectorsJoinRefined(ctx context.Context, env topo.Env,
 	if len(sources) >= 4 {
 		rounds -= 2
 	}
+	if !RevolveSectorSourcesSeparate(sources, cert.Section.Axis) {
+		// The mesh Boolean also joins such sets, with a volume bound near the
+		// lugs' own. A finer ring keeps the hub's share of it as small, and
+		// coarser caps leave Verify's contact audit room for the ring.
+		sag = 0.0025
+		rounds = min(rounds, sectorCapRounds-1)
+	}
 	attempt := -1
 	for {
 		attempt++
@@ -348,11 +355,12 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		sectors[i] = plans[i].Sector
 	}
 	mesh := &facetedrecord.JoinedMesh{}
-	ring, sectionSag, err := buildRevolvedSectionRing(mesh, section, angles, sectors, sagAllowance,
+	ring, ringCharge, err := buildRevolvedSectionRing(mesh, section, angles, sectors, sagAllowance,
 		cert.Boundary.ChargedSide)
 	if err != nil {
 		return nil, nil, err
 	}
+	sectionSag := ringCharge.sag
 	toolGap, ok := RevolveSectionToolGap(section, record)
 	if !ok {
 		return nil, nil, fmt.Errorf("%w: cone tools do not meet the recorded meridian", decaderr.ErrUnsupported)
@@ -393,7 +401,11 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		}
 		capBound = max(capBound, shape.upperBound, shape.lowerBound)
 		capTriangleLimit += uint64(len(group.Members)) * uint64(2*len(shape.caps)+2*len(shape.edges))
-		if err := AccumulateSectorJoinBounds(&bounds, *plan, group.boundInput(boundInput, shape), i); err != nil {
+		input, err := group.boundInput(ctx, boundInput, shape, sources)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := AccumulateSectorJoinBounds(&bounds, *plan, input, i); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -425,8 +437,11 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	if err != nil {
 		return nil, nil, err
 	}
-	volumeGap := proofbound.AbsSumUpper(bounds.SourceVolume,
-		proofbound.SweptVolumeAllow(roundEnvelope, area))
+	// The solids are unions, so their difference is at most the sum of the
+	// members' own: the ring's against the Revolve and each sector's. Rounding
+	// moves the assembled facets.
+	volumeGap := proofbound.AbsSumUpper(bounds.SourceVolume, ringCharge.volume,
+		proofbound.SweptVolumeAllow(proofbound.AbsSumUpper(ringCharge.round, bounds.LocalRound), area))
 	blankArea := cert.Blank.Area
 	areaSlack := proofbound.AbsSumUpper(areaForArea,
 		blankArea.Value.Base(), blankArea.Bound.Base(), bounds.SourceArea)

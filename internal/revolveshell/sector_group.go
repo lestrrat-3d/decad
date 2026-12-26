@@ -37,9 +37,10 @@ type sectorGroup struct {
 	Drift  float64
 	// Copies holds each member's charge relative to the first one. Round
 	// bounds what those placements move a station by, and Splice how far the
-	// true outline may leave the held one where two members cross.
-	Copies        []massmoment.MapCharge
-	Round, Splice float64
+	// true outline may leave the held one where two members cross. SpliceVolume
+	// bounds the volume between the held path and the held outlines' union.
+	Copies                      []massmoment.MapCharge
+	Round, Splice, SpliceVolume float64
 }
 
 // sectorGroups checks every source's placement and joins the sectors whose
@@ -200,6 +201,14 @@ func crossingGroups(cert *facetedrecord.RevolveLoftSectorCertificate, single []s
 			from = cross.Second + 1
 			g.Members, g.Copies = append(g.Members, member.Members...), append(g.Copies, charge)
 			g.Round = max(g.Round, proofbound.AbsSumUpper(placedRound(member.Drift), placedRound(g.Drift), placedRound(drift)))
+			// The held outlines cross within Radius of At, so the path leaves
+			// their union by triangles on the two crossing chords. The loft from
+			// the origin over them is no deeper than radius, and the cones cut it
+			// between the origin and the plane, where it is no wider.
+			chords := proofbound.AbsSumUpper(proofbound.DvLenUpper(proofbound.HeldDelta(p, q)), proofbound.DvLenUpper(
+				proofbound.HeldDelta(loop[cross.Second].Point, loop[cross.Second+1].Point)))
+			g.SpliceVolume = proofbound.AbsSumUpper(g.SpliceVolume,
+				proofbound.ProductUpper(proofbound.ProductUpper(cross.Radius, chords), radius))
 			g.Splice = max(g.Splice, proofbound.ProductUpper(2, cross.Radius))
 		}
 		if len(g.Members) > 1 {
@@ -256,20 +265,30 @@ func newSectorShape(ctx context.Context, cert *facetedrecord.RevolveLoftSectorCe
 }
 
 // boundInput completes in for a plan of group built on shape: the sums run over
-// the group's members, each charged for its placement inside the group.
-func (g *sectorGroup) boundInput(in SectorJoinBoundInput, shape *sectorShape) SectorJoinBoundInput {
+// the group's members, each charged for its placement inside the group. The
+// union's boundary lies in the members' boundaries, so its area is at most the
+// sum of theirs.
+func (g *sectorGroup) boundInput(ctx context.Context, in SectorJoinBoundInput, shape *sectorShape,
+	sources []facetedrecord.Payload) (SectorJoinBoundInput, error) {
 	in.FarRound, in.CapArea, in.Splice = shape.farRound, shape.area, g.Splice
 	in.UpperBound, in.UpperLip, in.LowerBound, in.LowerLip = shape.upperBound, shape.upperLip, shape.lowerBound, shape.lowerLip
 	in.Lip = proofbound.AbsSumUpper(1, in.UpperLip, in.LowerLip)
 	in.CapFactor = max(1, proofbound.ProductUpper(in.UpperLip, in.UpperLip), proofbound.ProductUpper(in.LowerLip, in.LowerLip))
+	if len(g.Members) == 1 {
+		return in, nil
+	}
 	one := in
-	for _, copied := range g.Copies[1:] {
-		stretch := proofbound.AbsSumUpper(1, copied.Stretch)
+	in.BaseArea, in.BaseVolSymDiff = 0, g.SpliceVolume
+	for k, copied := range g.Copies {
+		source := sources[g.Members[k]]
+		held, err := proofbound.PerturbedAreaUpperContext(ctx, source.Verts, source.Tris, 0)
+		if err != nil {
+			return in, err
+		}
+		in.BaseArea = proofbound.AbsSumUpper(in.BaseArea, held, source.AreaSlack)
 		in.BaseMeshBound = max(in.BaseMeshBound, massmoment.PlacedBound(one.BaseMeshBound, copied))
 		in.BaseVolSymDiff = proofbound.AbsSumUpper(in.BaseVolSymDiff,
 			proofbound.ProductUpper(proofbound.AbsSumUpper(1, copied.Volume), one.BaseVolSymDiff))
-		in.BaseArea = proofbound.AbsSumUpper(in.BaseArea, proofbound.ProductUpper(stretch, one.BaseArea))
-		in.BaseAreaSlack = proofbound.AbsSumUpper(in.BaseAreaSlack, proofbound.ProductUpper(stretch, one.BaseAreaSlack))
 	}
-	return in
+	return in, nil
 }
