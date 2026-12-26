@@ -15,7 +15,8 @@ import (
 // two heights and lines between them. Its boundary has been cut into chords
 // already (edgeSamples). A wall with one bound
 // of arcs at two heights and lines along the axis is a ladder of triangles
-// between its two arcs, and a wall that goes all the way round, with a circular
+// between its two arcs, a cylinder wall of level arcs and lines at more heights is
+// cut ear by ear (stepped), and a wall that goes all the way round, with a circular
 // loop at each end and no seam, is a strip between the two rings. Any other wall
 // is refused.
 func (r *reader) cylinderFace(f, surface stepread.Entity, flipped bool) error {
@@ -72,7 +73,11 @@ func (r *reader) cylinderFace(f, surface stepread.Entity, flipped bool) error {
 			return fmt.Errorf("%w: face #%d is a cylinder wall with %d bounds, and only a wall with one bound or two circular rings is read",
 				decaderr.ErrUnsupported, f.ID, len(rings))
 		}
-		if triangles, err = band(frame, rings[0], angles[0]); err != nil {
+		triangles, err = band(frame, rings[0], angles[0])
+		if err != nil && surface.Name == "CYLINDRICAL_SURFACE" {
+			triangles, err = stepped(frame, rings[0], angles[0])
+		}
+		if err != nil {
 			return fmt.Errorf("%w: face #%d: %s", decaderr.ErrUnsupported, f.ID, err)
 		}
 	}

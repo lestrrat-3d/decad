@@ -205,6 +205,7 @@
 1	12.10	TestRevolvedShaftClassBCut
 1	65.60	TestRunStepsFeaturesMatchSerial
 1	0.01	TestSTEPRefusesAnOffsetToFaceCap
+3	1.00	TestSTEPReadsASteppedCylinderWall
 1	0.01	TestSecondGenerationPlanarRimsAnswer
 1	0.01	TestSectionCardinalCylinderRefusesUnprovedPlanes
 1	0.01	TestSectionClearanceOfOverlappingSquaresOverlaps
