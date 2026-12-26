@@ -237,7 +237,12 @@ func (c Cut) shell(R iv) (volume, far float64) {
 	outer := up(c.Radius.Hi + d)
 	// The bore's length inside the shaft, and past it by what the floor or an end can move.
 	length := up(up(up(2*up(R.Hi+outer))/c.Sin.Lo) + up(2*d))
-	volume = up(math.Pi * up(up(4*c.Radius.Hi)*d) * length) // π((r+d)² − (r−d)²)·L
+	// The section of the shell is π((r+d)² − (r−d)²) = 4πrd, and the whole disc where d reaches the radius.
+	section := up(up(4*c.Radius.Hi) * d)
+	if d > c.Radius.Lo {
+		section = up(outer * outer)
+	}
+	volume = up(math.Pi * section * length)
 	if c.blind() {
 		volume = up(volume + up(math.Pi*up(outer*outer)*up(2*d)))
 	}
