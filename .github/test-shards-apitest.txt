@@ -1280,6 +1280,7 @@
 5	0.14	TestCapNamesOnlyTheFaceItShares
 5	0.10	TestBlendsNameOnlyTheRestOfAFace
 5	3.50	TestTurnedPartsBesideOneAnother
+6	1.00	TestFacetedRetainedBlendLineOnCylinderRefusals
 6	1.00	TestReduceMeshWithinStaysWithinItsStatedDistance
 6	0.10	FuzzReadSTEP
 6	0.01	TestAnalyticChordsAreCharged
@@ -2092,6 +2093,7 @@
 9	0.01	TestExtrudeToFullRevolveAxialFace
 9	0.01	TestFaceDistanceFromSheet
 9	4.60	TestFacetedRetainedBlendArc
+9	1.00	TestFacetedRetainedBlendLineOnCylinder
 9	11.90	TestFacetedRetainedBlendNotchedRoundRefusals
 9	18.10	TestFacetedRetainedBlendSharedEndPlanesRefusals
 9	72.00	TestFacetedRetainedBlendSphereArcAreaInsideRowAreaKMember
@@ -2895,6 +2897,7 @@
 12	0.01	TestPatternCopiesLinearInches
 12	0.10	TestPatternUnionFoldRefusalLeavesEveryBodyLive
 12	25.60	TestPatternedLobesAboutATiltedAxisAreRefused
+13	1.00	TestFacetedRetainedBlendLineOnCylinderMoved
 13	13.20	TestPatternedLobesJoinADisc
 12	0.30	TestPlacedAxisPrismBooleans
 12	0.01	TestPlacementCommandsCopyTheirArguments
