@@ -1098,7 +1098,7 @@ canonical axis to a call in them, as `revolve_sector_placement_test.go` passes
 `coneaxis.X()` to `RevolveSectorSourcesSeparate`:
 
 - the `VerifyAll` and relation tests above;
-- their refusal texts ("complete sector sources are not separate",
+- their refusal texts ("sector outlines cross more than once",
   "far source plane");
 - the `pointcone` and `facetedrecord` differential `Float64bits` tests (fast
   path against the Rat form, parallel against serial);
