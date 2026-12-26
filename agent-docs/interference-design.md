@@ -157,14 +157,15 @@ from the other body's box than the upper end of that gap, the nearest points lie
 and the pair is `boundaryaudit.PairDisjoint` with that interval. Anything else falls to the arm below. The tolerance
 gate's diameter is read from the two bodies themselves, never from `x`.
 
-**The rim of a round opening** (`internal/verifyrun/rim_gap.go`). Where a tool does stand over the nearest points,
-one arrangement still has a closed form: `x` and `y` are axis boxes, one tool `T` was cut from `x`, and `T` is a full,
+**The rim of a round opening** (`internal/verifyrun/rim_gap.go`). Where a tool does stand over the nearest points, one
+arrangement still has a closed form: `x` and `y` are axis boxes, one tool `T` was cut from `x`, and `T` is a full,
 unmoved Revolve about a coordinate direction, a ball or a ring torus (its axis across the face), every number exact in
-its record. `y` starts `g > 0` beyond a face of `x` and its footprint lies on that face. `T`'s centre stands `h` beyond
-the face with `-s < h ≤ g` (`s` the ball's or tube's radius, so `T` opens the face), and the opening lies strictly
-inside the face. The opening is the disc of radius `w = √(s² − h²)`, or the ring `M ± w`. Then the gap is
-`√(m² + g²)`, `m` the margin by which `y`'s footprint stays inside the opening: `max(0, w − r_max)` for a ball,
-`max(0, min(r_min − (M − w), (M + w) − r_max))` for a ring, `r_min` and `r_max` the footprint's radial range.
+its record. Its meridian frame is made of exact coordinate directions: a radial direction of unit length only to
+rounding scales the recorded radius. `y` starts `g > 0` beyond a face of `x` and its footprint lies on that face. `T`'s
+centre stands `h` beyond the face with `-s < h ≤ g` (`s` the ball's or tube's radius, so `T` opens the face), and the
+opening lies strictly inside the face. The opening is the disc of radius `w = √(s² − h²)`, or the ring `M ± w`. Then
+the gap is `√(m² + g²)`, `m` the margin by which `y`'s footprint stays inside the opening: `max(0, w − r_max)` for a
+ball, `max(0, min(r_min − (M − w), (M + w) − r_max))` for a ring, `r_min` and `r_max` the footprint's radial range.
 
 Proof. Take a point of `y` at radius `r` inside the opening, `z ≥ g` above the face, and `a` its radial distance to the
 nearer edge. The nearest material at depth `t` under the face is at radial distance `u(t) − (u(0) − a)` or farther,

@@ -4189,3 +4189,4 @@
 1	0.6	TestBlendsOnACrossingBooleanResult
 4	0.1	TestCrossingCutNearTangentFillet
 5	0.3	TestVerifyReadsTheGapToTheRimOfARoundOpening
+5	0.1	TestVerifyDoesNotReadTheRimOfAScaledMeridian

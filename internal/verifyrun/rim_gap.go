@@ -6,11 +6,13 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/boundaryaudit"
 	"github.com/lestrrat-3d/decad/internal/clearance/pairkernel"
+	"github.com/lestrrat-3d/decad/internal/extent"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/units"
 )
 
 // roundTool is a ball, or a ring torus, in exact world coordinates: its centre, its tube radius (the ball's radius), its
@@ -127,8 +129,9 @@ func rimGapAt(t roundTool, k int, g, h *big.Rat, ulo, uhi, blo, bhi [3]*big.Rat)
 	return pairkernel.Result{Verdict: boundaryaudit.PairDisjoint, Lo: down, Hi: up, Exact: down == up}, true
 }
 
-// roundToolOf reads a full, unmoved Revolve about a coordinate direction whose meridian is a half disk on the axis (a
-// ball) or a whole circle clear of it (a ring torus), every number taken exactly from its record.
+// roundToolOf reads a full, unmoved Revolve about a coordinate direction, drawn on a frame of exact coordinate
+// directions, whose meridian is a half disk on the axis (a ball) or a whole circle clear of it (a ring torus), every
+// number taken exactly from its record.
 func roundToolOf(tool *topo.Body) (roundTool, bool) {
 	rp, ok := tool.Payload.(revolveplan.Payload)
 	if !ok || !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.OriginRest != (r3.Vec{}) ||
@@ -141,6 +144,10 @@ func roundToolOf(tool *topo.Body) (roundTool, bool) {
 		return roundTool{}, false
 	}
 	origin, u, v := ratVec(rp.Frame.Origin()), ratVec(rp.Frame.U()), ratVec(rp.Frame.V())
+	// A meridian basis that is unit only to rounding scales every radius the record holds.
+	if !unitAxis(u) || !unitAxis(v) {
+		return roundTool{}, false
+	}
 	du, dv := ratOf(ax.DU), ratOf(ax.DV)
 	// across is how far a meridian point stands from the axis, signed.
 	across := func(p sectionrecord.Point2) *big.Rat {
@@ -152,10 +159,13 @@ func roundToolOf(tool *topo.Body) (roundTool, bool) {
 	switch segs := rp.Profile.Outer.Segments; len(segs) {
 	case 1:
 		c, ok := segs[0].(sectionrecord.CircleSeg)
-		if !ok || math.Abs(c.TEnd-c.TStart) != 1 {
+		if !ok || !wholeRange(c.TStart, c.TEnd) {
 			return roundTool{}, false
 		}
-		center, out.tube = c.Center, ratOf(c.Radius.Base())
+		center, out.tube = c.Center, extent.ExactConversion(c.Radius, units.Millimeter)
+		if out.tube == nil {
+			return roundTool{}, false
+		}
 		out.major = new(big.Rat).Abs(across(center))
 		if out.major.Cmp(out.tube) <= 0 {
 			return roundTool{}, false
@@ -211,8 +221,26 @@ func halfDisk(segs []sectionrecord.CurveSegment) (sectionrecord.ArcSeg, sectionr
 			line, lines = s, lines+1
 		}
 	}
-	whole := math.Abs(arc.TEnd-arc.TStart) == 1 && math.Abs(line.TEnd-line.TStart) == 1
+	whole := wholeRange(arc.TStart, arc.TEnd) && wholeRange(line.TStart, line.TEnd)
 	return arc, line, arcs == 1 && lines == 1 && whole
+}
+
+// wholeRange reports that a segment runs over its whole carrier, in either direction.
+func wholeRange(start, end float64) bool { return start == 0 && end == 1 || start == 1 && end == 0 }
+
+// unitAxis reports that v is exactly a coordinate direction or its opposite.
+func unitAxis(v [3]*big.Rat) bool {
+	set := 0
+	for _, c := range v {
+		if c.Sign() == 0 {
+			continue
+		}
+		if new(big.Rat).Abs(c).Cmp(big.NewRat(1, 1)) != 0 {
+			return false
+		}
+		set++
+	}
+	return set == 1
 }
 
 func square(x *big.Rat) *big.Rat { return new(big.Rat).Mul(x, x) }
