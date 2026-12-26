@@ -151,7 +151,7 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base 
 			return nil, fmt.Errorf("%w: a source mesh lacks its volume proof", decaderr.ErrUnsupported)
 		}
 		if part.move > 0 {
-			if err := auditMesh(ctx, part.mesh, proofbound.AbsSumUpper(part.mesh.CoordBound, part.move), proofs, flatCaps{}); err != nil {
+			if err := auditMesh(ctx, part.mesh, part.shift(), proofs, flatCaps{}, nil); err != nil {
 				return nil, err
 			}
 		}
@@ -168,6 +168,7 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base 
 			topobuild.AddTriangle(mesh, [3]int{tri[0] + shift[i], tri[1] + shift[i], tri[2] + shift[i]}, image[face])
 			topobuild.SetFaceBound(mesh, image[face], part.mesh.FaceBound[face])
 		}
+		part.end = len(mesh.Triangles)
 	}
 	for c, face := range cover {
 		if !drop[face] {

@@ -1725,6 +1725,13 @@ The facets must turn one way, every corner must lie on a rim, and exactly one ri
   meets the cap only in the shared corner or chord.
 
 Where one of these is not shown, the cap stays in the pair check, which alone refuses a mesh.
+
+**Parts checked once** (`revolveboretess.unchecked`). Where a part's cap corners move onto the shared plane, the part's own
+closed mesh is checked for its displacement and that move together, first by one point that sees every facet from inside
+(`revolvemesh.RevolveFacetAudit.SurroundsPoint`) and else in pairs. The check of the finished mesh then leaves out a facet
+of that part if the sum is at least the finished mesh's `δ` and the facet's box is more than `2δ` away from the box of
+every other part and of the caps' unproved facets. Such a facet meets no other part, and its own part has been checked.
+
 `VerifyNone` skips that audit and keeps the check of the facets' areas.
 
 ### 29.7 A prism with a joined bent bar
