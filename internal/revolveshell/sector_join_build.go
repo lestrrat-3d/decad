@@ -437,8 +437,12 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	if err != nil {
 		return nil, nil, err
 	}
-	// The solids are unions, so their difference is at most the sum of the
-	// members' own: the ring's against the Revolve and each sector's. Rounding
+	// The mesh is the boundary of the polygonal hub P and of the held sectors L
+	// with the root faces they share cancelled: both use the ring's vertices
+	// there, and a root face between two stations is plane. So it holds P and L
+	// side by side. The true solid is P, the Revolve outside P, and the sectors
+	// T outside P. The first difference is the ring's volume. L and T outside P
+	// have the same root faces and differ by the sectors' own errors. Rounding
 	// moves the assembled facets.
 	volumeGap := proofbound.AbsSumUpper(bounds.SourceVolume, ringCharge.volume,
 		proofbound.SweptVolumeAllow(proofbound.AbsSumUpper(ringCharge.round, bounds.LocalRound), area))
@@ -477,8 +481,11 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 		return nil, nil, err
 	}
 	gain := joinedVolume.Value.Base() - blankVolume.Value.Base() - blankVolume.Bound.Base()
-	if gain <= joinedVolume.Bound.Base() {
-		return nil, nil, &sectorVolumeRefineError{gain: gain, bound: joinedVolume.Bound.Base()}
+	// The whole sag swept over the area, not the smaller stated bound, asks for
+	// a finer ring, so a small gain keeps a mesh close to it.
+	coarse := proofbound.AbsSumUpper(bounds.SourceVolume, proofbound.SweptVolumeAllow(roundEnvelope, area))
+	if coarse = max(coarse, joinedVolume.Bound.Base()); gain <= coarse {
+		return nil, nil, &sectorVolumeRefineError{gain: gain, bound: coarse}
 	}
 	return body, &ring, nil
 }

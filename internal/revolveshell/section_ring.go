@@ -31,9 +31,10 @@ func BuildRevolvedSectionRing(mesh *facetedrecord.JoinedMesh, section facetedrec
 }
 
 // ringCharge bounds how far a ring's facets lie from the Revolve. sag holds for
-// every point and includes round, the largest rounding of a vertex. volume is
-// what the solid with exact stations on the same angles lacks: its sections
-// across the axis are polygons in circles.
+// every point. volume is what the solid with exact stations on the same angles
+// lacks, whose sections across the axis are polygons in circles, and round is
+// the largest rounding of a vertex. A general ring has no certified scale for
+// that volume, so its volume is zero and its round is the whole sag.
 type ringCharge struct{ sag, round, volume float64 }
 
 // buildRevolvedSectionRing is BuildRevolvedSectionRing, except that with seamed
@@ -211,22 +212,29 @@ func buildRevolvedSectionRing(mesh *facetedrecord.JoinedMesh, section facetedrec
 	if proofbound.IsNonFinite(sag) || sag > maxSag {
 		return empty, none, fmt.Errorf("%w: revolved ring exceeds its chord allowance", decaderr.ErrUnsupported)
 	}
-	charge := ringCharge{sag: sag, round: maxRound}
-	for i, span := range spans {
-		// The circle of radius r exceeds the chords by r²(t - sin t)/2 <= r²t³/12
-		// for each step t, and r² has the mean (a²+ab+b²)/3 along a frustum. A
-		// span runs along the axis by at most its length.
-		run := math.Abs(span.End.U - span.Start.U)
-		if section.General != nil {
-			run = math.Hypot(run, span.End.V-span.Start.V)
-		}
-		a, b := stations[i].radius, next(i).radius
-		squares := proofbound.AbsSumUpper(proofbound.ProductUpper(a, a), proofbound.ProductUpper(a, b), proofbound.ProductUpper(b, b))
-		charge.volume = proofbound.AbsSumUpper(charge.volume, proofbound.DivUpper(proofbound.ProductUpper(
-			proofbound.ProductUpper(squares, cubes), proofbound.UpRound(proofbound.UpRound(run))), 36))
+	charge := ringCharge{sag: sag, round: sag}
+	if section.General == nil {
+		charge.round = maxRound
+		charge.volume = ringDeficit(spans, cubes)
 	}
 	complete = true
 	return ring, charge, nil
+}
+
+// ringDeficit bounds the volume between a Revolve about +X and its polygonal
+// solid. cubes is the sum of the cubed angle steps.
+func ringDeficit(spans []facetedrecord.RevolveSectionSpan, cubes float64) float64 {
+	volume := 0.0
+	for _, span := range spans {
+		// The circle of radius r exceeds the chords by r²(t - sin t)/2 <= r²t³/12
+		// for each step t, and r² has the mean (a²+ab+b²)/3 along a frustum.
+		run := math.Abs(span.End.U - span.Start.U)
+		a, b := span.Start.V, span.End.V
+		squares := proofbound.AbsSumUpper(proofbound.ProductUpper(a, a), proofbound.ProductUpper(a, b), proofbound.ProductUpper(b, b))
+		volume = proofbound.AbsSumUpper(volume, proofbound.DivUpper(proofbound.ProductUpper(
+			proofbound.ProductUpper(squares, cubes), proofbound.UpRound(run)), 36))
+	}
+	return volume
 }
 
 // generalRingVertices appends span i's ring vertices for a general

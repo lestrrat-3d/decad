@@ -277,11 +277,20 @@ admitted sectors use one ring mesh.
 Serial and variadic `Union` use the same constructor; serial joins retain the
 original Revolve, source certificate, placed sources, and dynamic ring IDs.
 
-The ring's sections across the axis are polygons in circles, so the solid with
-exact stations lacks at most the sum of r²t³/12 over the angle steps t, run along
-the axis, with r² averaged along each frustum. The volume bound takes that sum and
-adds each sector's own error, because the joined solid is a union. Vertex rounding
-is swept over the full area. The area bound is the sum of the full upper areas.
+The held mesh is the boundary of the polygonal hub P and of the held sectors L with
+their shared root faces cancelled: both use the ring's vertices there, and a root
+face between two stations is plane. The mesh therefore holds P and L side by side.
+The true solid is P, the part of the Revolve outside P, and the sectors outside P.
+
+- About +X, the Revolve's sections are circles and P's are polygons in them. The part
+  outside P is at most the sum of r²t³/12 over the angle steps t, run along the axis,
+  with r² averaged along each frustum.
+- About a general axis no certified scale carries that volume to the denoted map, so
+  the ring's chord error is swept over the full area.
+- L and the sectors outside P share their root faces and differ by the sectors' own
+  errors, which add up. Vertex rounding is swept over the full area.
+
+The area bound is the sum of the full upper areas.
 
 #### Crossing sectors
 
