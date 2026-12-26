@@ -210,8 +210,10 @@
 1	0.01	TestShellCupTessellateOutwardBox
 1	0.10	TestShellGivesEachDirectionItsOwnThickness
 1	4.30	TestShellOffsetRectangularBoss
+1	1.00	TestShellOneRoundedEdgeLater
 1	0.87	TestShellRoundBossesFromBelow
 1	0.09	TestShellRoundBossesRefused
+1	2.00	TestShellRoundInWall
 1	0.01	TestShellSenseDispatch
 1	0.01	TestSolidFromMeshFaceTagsAreExactPlanes
 1	0.30	TestSphereChainOracleRingSector
@@ -1205,6 +1207,7 @@
 5	0.01	TestShellCupWallContextCancellationDuringOffset
 5	0.10	TestShellInwardSectionWorkBudget
 5	0.20	TestShellNoOpenings
+5	2.00	TestShellOneRoundedEdge
 5	0.01	TestShellSideOpeningRefusals
 5	0.01	TestSolidFromMeshRefusals
 5	0.02	TestStackedUnionBracketShell
@@ -1458,7 +1461,6 @@
 6	0.10	TestShellCupDownstream
 6	0.01	TestShellCupHoledRimLoopOrder
 6	0.01	TestShellCupWallQualifyingPinch
-6	2.00	TestShellOneRoundedEdge
 6	0.05	TestShellSideOpeningUChannel
 6	0.10	TestShellStackedBossOpenAtBottomOffCentre
 6	0.60	TestSideNotchCutTangentFork
@@ -3206,7 +3208,6 @@
 13	0.01	TestShellCupSeparatesComputedOpenAndExactFloorBounds
 13	0.03	TestShellOutwardSmallThicknessArcRadiiRoundApart
 13	0.20	TestShellRefusals
-13	2.00	TestShellRoundInWall
 13	0.10	TestShellStackedBossConcaveRadius
 13	0.30	TestShellStackedBossKeepsThicknessAtRoot
 13	0.01	TestSolidBodiesReportSolidKindAndNoFreeBoundary
@@ -3444,7 +3445,6 @@
 14	0.01	TestShellContextCancellationDuringOffsetLeavesReceiverLive
 14	0.01	TestShellCupTessellateBox
 14	0.10	TestShellCupWallOutwardCavityQualifyingPinch
-14	1.00	TestShellOneRoundedEdgeLater
 14	3.20	TestShellPocketThenFilletOuterVerticals
 14	0.02	TestShellRoundStackedBossClearance
 14	0.70	TestShellTubeInwardBox
