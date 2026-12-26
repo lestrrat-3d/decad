@@ -744,7 +744,6 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 	}
 	var outerRing []r3.Vec
 	var holeRings [][]r3.Vec
-	marked := hasOuter(r, bounds)
 	for _, bv := range bounds {
 		ring, outer, err := r.ring(bv)
 		if err != nil {
@@ -762,15 +761,16 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 			holeRings = append(holeRings, ring)
 		}
 	}
-	if !marked {
-		// No bound is marked, so the outline is the one that encloses the others, which has the largest area
-		// (I3). Where no bound encloses the others, the triangulation below refuses the face.
-		i := largestRing(holeRings)
+	if outerRing == nil {
+		// No bound is marked, so the outline is the one that encloses the others, which has the largest area (I3).
+		i := 0
+		if len(holeRings) > 1 {
+			if i = r.largestRing(holeRings, normal); i < 0 {
+				return fmt.Errorf("%w: face #%d: %s: no boundary encloses the others", ErrMalformed, f.ID, polytri.ErrDegenerate)
+			}
+		}
 		outerRing = holeRings[i]
 		holeRings = slices.Delete(holeRings, i, i+1)
-	}
-	if outerRing == nil {
-		return fmt.Errorf("%w: face #%d has no outer bound", ErrMalformed, f.ID)
 	}
 	if len(outerRing) == 3 && len(holeRings) == 0 {
 		// The ring already gives the triangle. Projection and an absolute-coordinate
@@ -854,30 +854,47 @@ func (r *reader) addPlanarTriangle(p, q, s r3.Vec, flipped bool) error {
 	return nil
 }
 
-// largestRing is the index of the ring of rings with the largest area, the first of equals. rings is not empty. The
-// area is taken about the first point of the first ring, so that a face far from the origin keeps its digits.
-func largestRing(rings [][]r3.Vec) int {
-	at, largest, about := 0, -1.0, rings[0][0]
-	for i, ring := range rings {
-		var sum r3.Vec
-		for j, p := range ring {
-			sum = sum.Add(p.Sub(about).Cross(ring[(j+1)%len(ring)].Sub(about)))
+// largestRing is the index of the ring whose area across normal is larger than every other's, compared with exact
+// signs, so the order of the rings decides nothing. It is -1 where two share the largest area, and where a point is
+// not finite.
+func (r *reader) largestRing(rings [][]r3.Vec, normal r3.Vec) int {
+	signs := make([]int, len(rings))
+	// add adds twice the area of ring i, times s, to r.sense.
+	add := func(i, s int) {
+		across := proof.DyVec(normal.Scale(float64(s)))
+		origin := proof.DyVec(rings[i][0])
+		for j := 1; j+1 < len(rings[i]); j++ {
+			r.sense.AddDot(proof.DvCross(proof.DvSub(proof.DyVec(rings[i][j]), origin),
+				proof.DvSub(proof.DyVec(rings[i][j+1]), origin)), across)
 		}
-		if area := sum.Len(); area > largest {
-			at, largest = i, area
+	}
+	for i, ring := range rings {
+		if !proofbound.AllFinite(ring) {
+			return -1
+		}
+		r.sense.Reset()
+		add(i, 1)
+		signs[i] = r.sense.Sign()
+	}
+	// larger is the sign of |area i| - |area j|.
+	larger := func(i, j int) int {
+		r.sense.Reset()
+		add(i, signs[i])
+		add(j, -signs[j])
+		return r.sense.Sign()
+	}
+	at := 0
+	for i := 1; i < len(rings); i++ {
+		if larger(i, at) > 0 {
+			at = i
+		}
+	}
+	for i := range rings {
+		if i != at && larger(at, i) <= 0 {
+			return -1
 		}
 	}
 	return at
-}
-
-// hasOuter reports whether some bound of the face is a FACE_OUTER_BOUND.
-func hasOuter(r *reader, bounds stepread.List) bool {
-	for _, bv := range bounds {
-		if ref, ok := bv.(stepread.Ref); ok && r.m.Entities[int(ref)].Name == faceOuterBound {
-			return true
-		}
-	}
-	return false
 }
 
 func perpendicular(n r3.Vec) (r3.Vec, bool) {
