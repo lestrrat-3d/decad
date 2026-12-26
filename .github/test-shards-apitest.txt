@@ -296,7 +296,7 @@
 1	0.01	TestWallPartialRevolve
 1	0.01	TestZeroPathHasNoSegments
 2	77.00	TestBossesKeepThePlateCapName
-2	0.10	TestChamferBoxEdgesAndRectangularMouth
+9	0.10	TestChamferBoxEdgesAndRectangularMouth
 2	28.00	TestCoilTrimmedSteepWedgeJoinsRing
 2	24.00	TestBrepRoundedEdgeFilletHalfRadius
 2	24.00	TestFacetedRetainedBlendSphereSkewBuild
@@ -620,9 +620,9 @@
 4	22.00	TestRetainedArcDiskUnion
 4	20.00	TestChargedChainChamferMixed
 5	52.00	TestBlendOfARimAsSeen
-5	0.10	TestChamferEveryEdgeOfBoxRefusals
+13	0.10	TestChamferEveryEdgeOfBoxRefusals
 5	38.00	TestUnionArcToothSectorJoinRefusals
-7	0.05	TestChamferEveryEdgeOfLShapeStaysRefused
+6	0.05	TestChamferEveryEdgeOfLShapeStaysRefused
 7	51.20	TestFacetedRetainedBlendSharedEndPlanes
 3	68.70	TestFacetedRetainedBlendSphereGalleryCornerBuild
 3	21.90	TestFacetedRetainedBlendStripInterior
@@ -1083,7 +1083,7 @@
 5	2.70	TestBossRootFilletRefusesArcEndsOnOneFace
 5	3.60	TestBossRootFilletRefusesHalfCircleArc
 5	0.70	TestBossShapedWithAPilot
-5	0.04	TestBrepChamferAllStraightOuterEdgesAnyPlacement
+13	0.04	TestBrepChamferAllStraightOuterEdgesAnyPlacement
 5	0.10	TestBrepChamferAllStraightOuterEdgesSetbackAdmission
 5	0.50	TestBrepLoopChamferPublicRoundedPlateExports
 5	0.20	TestBrepLoopFilletCornerCutVerifiesSound
@@ -2109,7 +2109,7 @@
 9	0.01	TestBodyPatchPlanarHoleFillTessellates
 9	0.01	TestBossRefusesAFaceThatIsNeitherPlanarNorCylindrical
 9	0.20	TestBossRibsStandAtTheWallOfARectangularBoss
-9	0.10	TestBrepChamferAllStraightOuterEdgesWall
+11	0.10	TestBrepChamferAllStraightOuterEdgesWall
 9	0.02	TestBrepLoopChamferPublicPlateTopLoop
 9	0.80	TestBrepLoopNetworkTessellate
 9	0.10	TestBrepRouteEFilletEndFacesAgree
@@ -2900,8 +2900,8 @@
 12	0.01	TestChamferAllEdgesOfBareBoxRefusals
 12	0.01	TestChamferConcaveEdgeAddsWedge
 12	0.50	TestChamferContextCancellationDuringAuditPreservesError
-12	0.30	TestChamferEveryEdgeOfPocketedBox
-12	0.50	TestChamferEveryEdgeOfPocketedBoxStaysPlaced
+6	0.30	TestChamferEveryEdgeOfPocketedBox
+11	0.50	TestChamferEveryEdgeOfPocketedBoxStaysPlaced
 12	45.90	TestChamferFreeformRimOneCap
 12	0.01	TestChamferSingleStraightCapEdge
 12	0.40	TestChamferTangentLineArcOutline
