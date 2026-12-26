@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/booloperand"
+	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/contactfaceted"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
@@ -780,6 +781,80 @@ func cutTurned(ctx context.Context, op meshbool.OperationKind, target, tool *Bod
 	out := bodyHandle(n)
 	out.keepBoolean(evalCtx, op, target, tool, ref, cfg)
 	return out, nil
+}
+
+// blendTurned blends the edges of b that q selects in the record that b's own shape is, as cutTurned cuts it. They must be
+// upright edges of its prism, away from its turned holes. The result keeps the same blend of b's second shape as its own.
+// It must run before readOperands builds that one, and is in root to read the private cut.
+func blendTurned(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery, asym *asymmetricChamferOpts, blend blendFunc) (*Body, error) {
+	d := documentHandle(b.n.Doc)
+	p, ok := ownNode(b).ReadPayload().(revolveinset.Payload)
+	if !ok || b.cut == nil || !d.n.DefersBuild(ctx) {
+		return nil, nil //nolint:nilnil // the caller takes the ordinary route
+	}
+	evalCtx, err := d.evalContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// What the record cannot do, a refused selection too, is left to the ordinary route, which says why.
+	edges, err := selectSeenEdges(q, b)
+	if err != nil {
+		return nil, ctx.Err()
+	}
+	var refs map[*topo.Edge]*topo.Face
+	if asym != nil {
+		faces := func(sel FaceSelector) ([]*Face, error) { return selectSeenFaces(sel, b) }
+		if refs, err = resolveAsymmetricReference(faces, asym, edges); err != nil {
+			return nil, ctx.Err()
+		}
+	}
+	ref := d.producerAt(ctx)
+	env := envOf(documentNode(d), ref)
+	base, err := p.Base(evalCtx, env)
+	if err != nil {
+		return nil, ctx.Err()
+	}
+	at, ok := pickAt(q, edges, refs, base)
+	if !ok {
+		return nil, ctx.Err()
+	}
+	next, err := blend(evalCtx, bodyHandle(base), at, true)
+	if err != nil || next.Span > 1 {
+		return nil, ctx.Err()
+	}
+	n, ok, err := p.Blended(evalCtx, env, base, edgeNodes(at.edges.(pickedEdges).edges), next.Body)
+	if err != nil || !ok {
+		return nil, err
+	}
+	out := bodyHandle(n)
+	out.cut = &cutShape{values: evalCtx, room: math.Inf(1),
+		build: func(ctx context.Context) (*Body, error) {
+			ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), b.n.Doc)
+			defer release()
+			o, err := b.operandIn(ctx)
+			if err != nil {
+				return nil, err
+			}
+			at, ok := pickAt(q, edges, refs, ownNode(o))
+			if o == b || !ok {
+				return nil, ErrUnsupported
+			}
+			r, err := blend(ctx, o, at, true)
+			if err != nil {
+				return nil, err
+			}
+			// Later operations have the identities after the first by now, and a shift makes another solid.
+			if r.Span > 1 || r.Body.Origin != n.Origin || !boolchain.WarningsMoveNoGeometry(r.Body) {
+				return nil, ErrUnsupported
+			}
+			if err := boolupstream.AttachBlended(ctx, r.Body, ownNode(o)); err != nil {
+				return nil, err
+			}
+			topo.InheritHeldChecks(ctx, r.Body, []*topo.Body{ownNode(o)})
+			return bodyHandle(r.Body), nil
+		},
+		floor: func(context.Context) (float64, error) { return 0, nil }}
+	return commitModifyResult(ctx, kind, b, out)
 }
 
 // keepBoolean gives b, the exact record of op on x and y, the ordinary result as its second shape

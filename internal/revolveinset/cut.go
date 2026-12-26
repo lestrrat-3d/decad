@@ -62,8 +62,7 @@ func recordOf(target *topo.Body) (Payload, bool) {
 	case Payload:
 		return t, true
 	case prismrecord.Payload:
-		t.Carriers = nil // its owner is the target's body
-		p := Payload{Prism: t, Names: make(map[string]Names)}
+		p := Payload{Prism: named(t), Names: make(map[string]Names)}
 		for role, face := range topobuild.FacesByRole(target) {
 			p.Names[role] = namesOf(face)
 		}

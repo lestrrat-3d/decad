@@ -480,6 +480,9 @@
 10	0.10	TestSelectionWithoutAProvenCounterpart
 10	0.20	TestOperationsSelectThroughOneEntry
 11	20.00	TestDigestTypeCoverage
+13	0.30	TestBlendBesideTurnedHolesStaysExact
+6	0.10	TestTurnedHolesInARoundedPlateAreExact
+14	0.30	TestBlendThatReachesATurnedHoleLeavesTheRecord
 11	0.01	TestAxialLoftPrismUnionRefusesVaryingSource
 11	0.12	TestChamferCapRunShallowEnd
 11	0.70	TestChamferConvexCapTwoCalls
