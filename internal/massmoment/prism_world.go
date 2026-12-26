@@ -42,7 +42,7 @@ func PrismWorldMoments(ctx context.Context, record PrismRecord, anchor r3.Vec) (
 	if _, err := MapChargeOf(linear); err != nil {
 		return Moments{}, err
 	}
-	world := Transform(local, linear)
+	world := Transform(roundOut(local), linear)
 
 	frameOrigin := record.Frame.ToWorldUV(0, 0)
 	heldOrigin := record.Transform.Apply(frameOrigin)

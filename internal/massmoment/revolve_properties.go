@@ -38,8 +38,8 @@ type RevolveRecord struct {
 
 // RevolveProfileMoments integrates the section and angular factors about the
 // exact axis anchor. A section displacement, an axis snap and a section that
-// may reach across the axis widen every moment. A displaced axis or unstated sweep denotation is refused before
-// integration.
+// may reach across the axis widen every moment. A displaced axis or unstated
+// sweep denotation is refused before integration.
 func RevolveProfileMoments(ctx context.Context, p RevolveRecord) (Moments, error) {
 	if !NonNegativeFinite(p.SectionDelta) {
 		return Moments{}, fmt.Errorf("%w: revolve section displacement has no finite bound", decaderr.ErrUnsupported)
@@ -75,8 +75,8 @@ func RevolveProfileMoments(ctx context.Context, p RevolveRecord) (Moments, error
 	return widenRevolveSection(moments, p, angular.Width)
 }
 
-// widenRevolveSection charges what the section's displacement and its contact with the axis can move. The recorded and the denoted
-// section differ by an area of at most the charge's Band, and every point of either has both plane coordinates within
+// widenRevolveSection charges what the section's displacement and its contact with the axis can move. The recorded and
+// the denoted section differ by an area of at most the charge's Band, and every point of either has both plane coordinates within
 // Envelope of the axis anchor's. So its distance along the axis and its radius are at most reach, and a moment of degree n
 // over the sweep changes by at most width·Band·reach^(n+1): each volume element carries one radius. The snap's region has
 // ∫ρ dA of at most Snap.First and lies within SnapTol of the recorded walks, so it adds width·Snap.First·reach^n. The part
@@ -127,17 +127,22 @@ func widenRevolveSection(m Moments, p RevolveRecord, width proofbound.RatInterva
 // and placement, then publishes mass and world centroidal inertia.
 func RevolveProperties(ctx context.Context, p RevolveRecord, center measurement.VecMeasurement,
 	density units.Value) (MassReadings, error) {
-	moments, err := RevolveProfileMoments(ctx, p)
+	unit, err := RevolveUnitInertia(ctx, p)
 	if err != nil {
 		return MassReadings{}, err
+	}
+	return unit.Properties(ctx, center, density)
+}
+
+// RevolveUnitInertia is the world centroidal inertia of a revolve at density one.
+func RevolveUnitInertia(ctx context.Context, p RevolveRecord) (UnitInertia, error) {
+	moments, err := RevolveProfileMoments(ctx, p)
+	if err != nil {
+		return UnitInertia{}, err
 	}
 	linear, err := RevolveRotation(p.Frame, p.DU, p.DV, p.Transform)
 	if err != nil {
-		return MassReadings{}, err
+		return UnitInertia{}, err
 	}
-	world, massIv, err := AffineInertia(moments, linear, density)
-	if err != nil {
-		return MassReadings{}, err
-	}
-	return Publish(ctx, center, massIv, world)
+	return UnitInertiaOf(moments, linear)
 }

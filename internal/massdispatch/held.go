@@ -9,11 +9,13 @@ import (
 )
 
 // held is what a body keeps of a mass reading that succeeded (topo.Body.MassReading): the answer of its own record for one
-// density, or the moments of its mesh before any density is applied. It is never written after it is stored. A failed or
+// density, with the inertia at density one where the record's route has it, or the moments of its mesh before any density
+// is applied. It is never written after it is stored. A failed or
 // canceled call keeps nothing, and a placed copy starts with nothing.
 type held struct {
 	density   units.Value
 	readings  *massmoment.MassReadings
+	unit      *massmoment.UnitInertia
 	key       intervalKey
 	intervals *massmoment.MeshIntervals
 }
@@ -38,7 +40,24 @@ func heldReadings(b *topo.Body, density units.Value) (massmoment.MassReadings, b
 }
 
 func holdReadings(b *topo.Body, density units.Value, readings massmoment.MassReadings) {
-	b.MassReading.Store(&held{density: density, readings: &readings})
+	next := &held{density: density, readings: &readings}
+	if kept, ok := b.MassReading.Load().(*held); ok {
+		next.unit = kept.unit
+	}
+	b.MassReading.Store(next)
+}
+
+// heldUnit is the inertia b's own record gave at density one.
+func heldUnit(b *topo.Body) (massmoment.UnitInertia, bool) {
+	kept, ok := b.MassReading.Load().(*held)
+	if !ok || kept.unit == nil {
+		return massmoment.UnitInertia{}, false
+	}
+	return *kept.unit, true
+}
+
+func holdUnit(b *topo.Body, unit massmoment.UnitInertia) {
+	b.MassReading.Store(&held{unit: &unit})
 }
 
 func heldIntervals(b *topo.Body, key intervalKey) (massmoment.MeshIntervals, bool) {

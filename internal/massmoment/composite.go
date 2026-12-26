@@ -4,10 +4,8 @@ import (
 	"context"
 	"math/big"
 
-	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
-	"github.com/lestrrat-3d/units"
 )
 
 // Composite states a solid by whole records: any integral over the solid is the sum over Prisms and Revolves less the sum
@@ -17,9 +15,9 @@ type Composite struct {
 	Revolves, RevolveHoles []RevolveRecord
 }
 
-// CompositeProperties sums the parts' world moments about center, then publishes mass and centroidal inertia. A part that
-// its own integrator refuses refuses the whole.
-func CompositeProperties(ctx context.Context, c Composite, center measurement.VecMeasurement, density units.Value) (MassReadings, error) {
+// CompositeUnitInertia sums the parts' world moments about anchor and returns the centroidal inertia at density one. A part
+// that its own integrator refuses refuses the whole.
+func CompositeUnitInertia(ctx context.Context, c Composite, anchor r3.Vec) (UnitInertia, error) {
 	var total Moments
 	for i := range 3 {
 		total.First[i] = proofbound.PointInterval(new(big.Rat))
@@ -30,18 +28,18 @@ func CompositeProperties(ctx context.Context, c Composite, center measurement.Ve
 	total.Volume = proofbound.PointInterval(new(big.Rat))
 	for i, list := range [2][]PrismRecord{c.Prisms, c.PrismHoles} {
 		for _, p := range list {
-			part, err := PrismWorldMoments(ctx, p, center.Value)
+			part, err := PrismWorldMoments(ctx, p, anchor)
 			if err != nil {
-				return MassReadings{}, err
+				return UnitInertia{}, err
 			}
 			total = [2]func(a, b Moments) Moments{Add, Sub}[i](total, part)
 		}
 	}
 	for i, list := range [2][]RevolveRecord{c.Revolves, c.RevolveHoles} {
 		for _, p := range list {
-			part, err := RevolveWorldMoments(ctx, p, center.Value)
+			part, err := RevolveWorldMoments(ctx, p, anchor)
 			if err != nil {
-				return MassReadings{}, err
+				return UnitInertia{}, err
 			}
 			total = [2]func(a, b Moments) Moments{Add, Sub}[i](total, part)
 		}
@@ -55,11 +53,7 @@ func CompositeProperties(ctx context.Context, c Composite, center measurement.Ve
 			}
 		}
 	}
-	inertia, mass, err := AffineInertia(total, identity, density)
-	if err != nil {
-		return MassReadings{}, err
-	}
-	return Publish(ctx, center, mass, inertia)
+	return UnitInertiaOf(total, identity)
 }
 
 // RevolveWorldMoments integrates a Revolve about anchor in world coordinates.
@@ -73,7 +67,7 @@ func RevolveWorldMoments(ctx context.Context, p RevolveRecord, anchor r3.Vec) (M
 	if err != nil {
 		return Moments{}, err
 	}
-	world := Transform(local, linear)
+	world := Transform(roundOut(local), linear)
 	heldOrigin := p.Transform.Apply(p.Frame.ToWorldUV(p.AU, p.AV))
 	originBound := proofbound.ExactFrameLiftRound(p.Frame, p.Transform, p.AU, p.AV, 0, heldOrigin)
 	delta := proofbound.HeldDelta(heldOrigin, anchor)

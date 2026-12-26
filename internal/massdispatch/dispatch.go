@@ -80,10 +80,14 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 			b.Centroid, density)
 	}
 	if revolve, ok := b.Payload.(revolveplan.Payload); ok {
-		return orMeshReads(massmoment.RevolveProperties(ctx, revolve.MassRecord(), b.Centroid, density))
+		return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
+			return massmoment.RevolveUnitInertia(ctx, revolve.MassRecord())
+		})
 	}
 	if parts, ok := compositeOf(b.Payload); ok {
-		return orMeshReads(massmoment.CompositeProperties(ctx, parts, b.Centroid, density))
+		return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
+			return massmoment.CompositeUnitInertia(ctx, parts, b.Centroid.Value)
+		})
 	}
 	if sweep, ok := b.Payload.(sweeprecord.Payload); ok && sweep.Off == (sweeprecord.OffPath{}) {
 		return orMeshReads(massmoment.SweepProperties(ctx, sweep.MassRecord(), b.Centroid, density))
@@ -120,6 +124,22 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 	// not change its centroidal inertia, and a signed-permutation basis only
 	// reorders its three dimensions. Work in exact dyadics until division by 12.
 	return massmoment.CardinalBoxProperties(ctx, pp.MassRecord(), b.Centroid, density)
+}
+
+// unitReadings weighs the inertia b keeps at density one, or the one integrate returns, which b keeps once it answered.
+func unitReadings(ctx context.Context, b *topo.Body, density units.Value, integrate func() (massmoment.UnitInertia, error)) (massmoment.MassReadings, error) {
+	unit, held := heldUnit(b)
+	if !held {
+		var err error
+		if unit, err = integrate(); err != nil {
+			return orMeshReads(massmoment.MassReadings{}, err)
+		}
+	}
+	result, err := orMeshReads(unit.Properties(ctx, b.Centroid, density))
+	if err == nil && !held {
+		holdUnit(b, unit)
+	}
+	return result, err
 }
 
 // placementCharge is what a placement owes for its departure from an exact rotation. The identity owes nothing.

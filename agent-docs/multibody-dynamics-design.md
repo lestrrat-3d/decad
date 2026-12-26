@@ -1102,7 +1102,8 @@ bodies first.
 
 **A body keeps its last answer** (`internal/massdispatch/held.go`, `topo.Body.MassReading`). A body that its own record
 answers for keeps the readings and the density they were asked with, in number and unit; the same density answers from
-them and another density integrates anew. A body that its mesh answers for, on this path or §8.4's, keeps the moment
+them. A revolve and a body of whole parts (§8.9) also keep their inertia at density one, and another density only scales
+it; other records integrate anew. A body that its mesh answers for, on this path or §8.4's, keeps the moment
 intervals before density is applied. A later call applies its density to them and rounds anew, so its bits are those of a
 first call. It still refuses while a held check is unrun or has failed. The ladder keeps the intervals of the step that
 answered only where every coarser step fails for every density. A failed or canceled call keeps nothing, and a placed
@@ -1171,7 +1172,8 @@ is one prism per region of each slab, each charged with the stack's section disp
 displacements. The records' admissions prove that the parts only touch and
 that the holes lie apart in the solid, so the moments add and subtract. Each part's `V, P, Q` (8.1, 8.2, 8.6) reaches world
 axes about the body's published centre as the exact image of its own frame and placement, and its lifted origin's rounding
-widens them (`massmoment.WidenTranslation`). Positivity is proved as in 8.6. A body with a part that its path refuses is
+widens them (`massmoment.WidenTranslation`). An interval that is not a single point is first rounded outward to 192
+leading bits, which keeps the sums' fractions short. Positivity is proved as in 8.6. A body with a part that its path refuses is
 left to 8.5.
 
 A dynamic body whose payload matches no item returns `ErrUnsupported` from `Body.MassProperties`, and
