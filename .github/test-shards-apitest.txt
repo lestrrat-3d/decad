@@ -208,6 +208,7 @@
 1	0.01	TestSTEPRefusesAnOffsetToFaceCap
 3	1.00	TestSTEPReadsASteppedCylinderWall
 1	0.01	TestSecondGenerationPlanarRimsAnswer
+1	0.50	TestSecondFilletRunsAlongTheTangentChain
 1	0.01	TestSectionCardinalCylinderRefusesUnprovedPlanes
 1	0.01	TestSectionClearanceOfOverlappingSquaresOverlaps
 1	0.60	TestSectionDirectLoftAnnulusFeedsExtrude
@@ -985,7 +986,7 @@
 4	0.01	TestRevolveVertexBoundCoversAxisSnap
 4	0.50	TestRibArcOverrunLengthensEachEndByArcLength
 4	0.02	TestRibDraftNegativeThickensTheRib
-4	0.20	TestSB7TangentJunctionNamesChain
+4	0.20	TestSB7TangentJunctionTakesChain
 4	0.01	TestScaleBodyMeshRefusals
 4	0.01	TestSecondMomentsSemicircleBoundTightens
 4	0.01	TestSectionCardinalRectangleFeedsVerifiedExtrude

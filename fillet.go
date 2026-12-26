@@ -61,6 +61,9 @@ import (
 // cannot decide is ErrUnsupported (SX2), and so is a faceted boolean result
 // (SX9), refused before expansion.
 //
+// Without TangentChain the named edges are rounded alone. Where that is refused and a selected edge ends at a proven
+// tangent junction, the selection grows to the whole chain (Part R §5.1).
+//
 // On a revolve, Fillet rounds swept meridian junctions instead
 // (agent-docs/modify-design.md Part R §7): a latitude Circle3 of a full turn or a
 // junction Arc3 of a partial one, each the sweep of one corner of the
@@ -242,19 +245,32 @@ func filletShape(ctx context.Context, b *Body, sel, q EdgeSelector, rmm, rDelta 
 		}
 	}
 
-	call := brepmodify.FilletCall{
-		Sel: fmt.Sprint(sel), Edges: edgeNodes(edges), R: rmm, RDelta: rDelta, Hooks: modifyHooks(),
-	}
 	env := envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx))
-	res, err := brepmodify.Fillet(ctx, env, bodyNode(b), call)
-	if err != nil {
-		// A rim of a mesh result that a level of its operand split is blended whole (agent-docs/modify-design.md Part B §2.3).
-		if joined, ok := brepmodify.JoinedFacetFillet(ctx, env, bodyNode(b), call); ok {
-			return blended{Result: joined, edges: edges}, nil
+	build := func(edges []*Edge) (blended, error) {
+		call := brepmodify.FilletCall{
+			Sel: fmt.Sprint(sel), Edges: edgeNodes(edges), R: rmm, RDelta: rDelta, Hooks: modifyHooks(),
 		}
-		return blended{}, err
+		res, err := brepmodify.Fillet(ctx, env, bodyNode(b), call)
+		if err != nil {
+			// A rim of a mesh result that a level of its operand split is blended whole (agent-docs/modify-design.md Part B §2.3).
+			if joined, ok := brepmodify.JoinedFacetFillet(ctx, env, bodyNode(b), call); ok {
+				return blended{Result: joined, edges: edges}, nil
+			}
+			return blended{}, err
+		}
+		return blended{Result: res, edges: edges}, nil
 	}
-	return blended{Result: res, edges: edges}, nil
+	out, err := build(edges)
+	// Named edges that cannot be rounded alone take their tangent continuation (agent-docs/modify-design.md Part R §5.1).
+	// Where the whole chain is refused too, the named edges' refusal stands.
+	if err != nil && !o.TangentChain && ctx.Err() == nil {
+		if grown, gerr := expandTangentChain(ctx, b, sel, edges); gerr == nil && len(grown) > len(edges) {
+			if whole, werr := build(grown); werr == nil {
+				return whole, nil
+			}
+		}
+	}
+	return out, err
 }
 
 // cornerLoop is survey2d.CornerLoop: one boundary loop resolved into its
