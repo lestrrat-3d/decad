@@ -227,6 +227,35 @@ func TagIsDenoted(face TaggedFace) bool {
 	}
 }
 
+// CapIsDenoted reports whether a partial sweep's planar cap is tagged with
+// exactly the plane its record denotes: the plane through the recorded axis
+// along the recorded cap direction. It requires point leaves and an exactly
+// orthonormal basis, as TagIsDenoted does, so only a cap at a whole number of
+// quarter turns can pass. The cap's edges are not read.
+func CapIsDenoted(r *surfacenormal.Revolved, tag surfacegeom.Plane) bool {
+	if r == nil || !r.Valid || !r.Cap {
+		return false
+	}
+	ex, ok := ExactRevolveOf(*r)
+	if !ok {
+		return false
+	}
+	a, okA := RatPoint(r.CapDir[0])
+	b, okB := RatPoint(r.CapDir[1])
+	u, okU := RatVecOf(tag.Frame.U())
+	v, okV := RatVecOf(tag.Frame.V())
+	origin, okO := RatVecOf(tag.Frame.Origin())
+	if !okA || !okB || !okU || !okV || !okO || a.Sign() == 0 && b.Sign() == 0 {
+		return false
+	}
+	var normal [3]*big.Rat
+	for k := range normal {
+		normal[k] = new(big.Rat).Add(new(big.Rat).Mul(a, ex.e0[k]), new(big.Rat).Mul(b, ex.e1[k]))
+	}
+	return ratDot(u, normal).Sign() == 0 && ratDot(v, normal).Sign() == 0 &&
+		ratDot(ratSub(origin, ex.O), normal).Sign() == 0
+}
+
 func rimsAtEnds(ex ExactRevolve, curves []surfacegeom.Curve) bool {
 	for _, curve := range curves {
 		circle, ok := curve.(surfacegeom.Circle3)

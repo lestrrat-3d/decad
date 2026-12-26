@@ -2,19 +2,17 @@ package revolvemesh
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/r3"
 )
 
-// CapFrame is the plane frame of a cap at sweep angle φ, under the
-// placement. The start cap's outward (material-leaving) normal points
+// CapFrame is the plane frame of a cap at the sweep angle of the given sine and
+// cosine, under the placement. The start cap's outward (material-leaving) normal points
 // against the sweep, the end cap's along it; the axes are ordered so the
 // frame's normal IS the outward normal, and a reflected placement swaps them
 // once more (a reflection flips the cross product's handedness).
-func CapFrame(b RevolveBasis, xform r3.Transform, phi float64, start bool) (r3.Frame, error) {
-	sin, cos := math.Sincos(phi)
+func CapFrame(b RevolveBasis, xform r3.Transform, sin, cos float64, start bool) (r3.Frame, error) {
 	radial := b.E0.Scale(cos).Add(b.E1.Scale(sin))
 	// (w, radial) has w × radial = the rotated plane normal — the sweep
 	// velocity direction, the END cap's outward normal.

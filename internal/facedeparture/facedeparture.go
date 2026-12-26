@@ -85,7 +85,8 @@ func TagDeparts(f *topo.Face) bool {
 
 // tagIsDenoted reports whether a face with a denoted surface has a tag that
 // is exactly that surface, by exact rational equality on the recorded data
-// (stitchflux.TagIsDenoted). A Plane, Cylinder or Torus tag is decided there.
+// (stitchflux.TagIsDenoted). A Plane, Cylinder or Torus tag is decided there,
+// and a partial sweep's cap by stitchflux.CapIsDenoted.
 // A Sphere tag also needs its radius to equal the record's (sphereRadiusIsRecord),
 // which TagIsDenoted does not read. A Cone tag is never admitted:
 // TagIsDenoted checks only that the meridian lines meet at one apex and that
@@ -99,7 +100,9 @@ func tagIsDenoted(f *topo.Face) bool {
 		}
 	}
 	switch s := f.Surface.(type) {
-	case surfacegeom.Plane, surfacegeom.Cylinder, surfacegeom.Torus:
+	case surfacegeom.Plane:
+		return stitchflux.TagIsDenoted(tagged) || stitchflux.CapIsDenoted(f.Denoted, s)
+	case surfacegeom.Cylinder, surfacegeom.Torus:
 		return stitchflux.TagIsDenoted(tagged)
 	case surfacegeom.Sphere:
 		return stitchflux.TagIsDenoted(tagged) && sphereRadiusIsRecord(f, s)
