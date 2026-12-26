@@ -47,16 +47,16 @@ func (p surdPoint) spanOf(a, b planePoint) int {
 	return surdSign(constant, linear, p.r)
 }
 
-// heightOf is the sign of (v0 − v) + v1·s.
-func (p surdPoint) heightOf(v *big.Rat) int {
-	return surdSign(new(big.Rat).Sub(p.v0, v), p.v1, p.r)
+// heightOf is the sign of (v0 − a.v) + v1·s.
+func (p surdPoint) heightOf(a planePoint) int {
+	return surdSign(new(big.Rat).Sub(p.v0, a.v), p.v1, p.r)
 }
 
-// radialOf is the sign of |p − c|² − r2. Per coordinate,
+// radialOf is the sign of |p − c|² − r² for d's center c and radius r. Per coordinate,
 // (α + k·s)² = α² + k²·r + 2·α·k·s.
-func (p surdPoint) radialOf(c planePoint, r2 *big.Rat) int {
-	ou, ov := p.offset(c)
-	constant := new(big.Rat).Neg(r2)
+func (p surdPoint) radialOf(d disk) int {
+	ou, ov := p.offset(d.center)
+	constant := new(big.Rat).Neg(d.radiusSquared)
 	linear := new(big.Rat)
 	for _, term := range [...][2]*big.Rat{{ou, p.u1}, {ov, p.v1}} {
 		alpha, k := term[0], term[1]

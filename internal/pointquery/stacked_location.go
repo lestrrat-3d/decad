@@ -1,9 +1,6 @@
 package pointquery
 
 import (
-	"context"
-	"math/big"
-
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -13,153 +10,192 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// LocateStacked classifies the world point p against the solid an
-// undisplaced stacked prism record denotes: the union of every slab's
-// regions swept over that slab's interval, carried through the record's
-// frame and placement (agent-docs/point-containment-design.md §9). decided
-// is false for a displaced record or a point the route leaves open. p must
-// be finite.
-func LocateStacked(ctx context.Context, p r3.Vec, sp stackedrecord.Payload) (Location, bool, error) {
-	if err := ctx.Err(); err != nil {
-		return Undecided, false, err
-	}
+// readStacked reads an undisplaced stacked prism record: the union of every
+// slab's regions swept over that slab's interval, carried through the record's
+// frame and placement (agent-docs/point-containment-design.md §9). A displaced
+// record is unread.
+func readStacked(budget *proofbound.WorkBudget, sp stackedrecord.Payload) (reading, error) {
 	if sp.SectionDelta != 0 {
-		return Undecided, false, nil
+		return unread{}, nil
 	}
-	return locateSlabs(proofbound.NewWorkBudget(ctx), p, sp.Slabs, sp.Frame, sp.Xform)
+	return readSlabs(budget, sp.Slabs, sp.Frame, sp.Xform)
 }
 
-// LocateStackBrep classifies the world point p against a BRep that keeps the
+// readStackBrep reads a BRep that keeps the
 // slabs a stacked Union built it from (agent-docs/prism-boolean-design.md Part G
 // §4.1), when its faces are exactly those slabs' loops at their levels: a
 // zero stack and face displacement, no blend face, loop band or shell band,
 // and a first face that is a planar cap in the reference frame the stack is
-// stated in (agent-docs/point-containment-design.md §9.1). Every other BRep,
-// and a point the route leaves open, reports decided false. A line-only A7
+// stated in (agent-docs/point-containment-design.md §9.1). Every other BRep
+// is unread. A line-only A7
 // Cut BRep instead combines its transient exact source prisms through §7.
-// p must be finite.
-func LocateStackBrep(ctx context.Context, p r3.Vec, bp breprecord.Payload) (Location, bool, error) {
-	if err := ctx.Err(); err != nil {
-		return Undecided, false, err
-	}
-	budget := proofbound.NewWorkBudget(ctx)
+func readStackBrep(budget *proofbound.WorkBudget, bp breprecord.Payload) (reading, error) {
 	if cut := bp.PointQueryCut; cut != nil {
 		for _, operand := range [...]prismrecord.Payload{cut.Target, cut.Tool} {
 			if straight, err := operand.Profile.AllLinesWithin(budget); err != nil || !straight {
-				return Undecided, false, err
+				return unread{}, err
 			}
 		}
 		if bp.Stack != nil ||
 			len(cut.Target.Profile.Holes) != 1 || len(cut.Tool.Profile.Holes) != 0 ||
 			cut.Target.SectionDelta != 0 || cut.Tool.SectionDelta != 0 ||
 			len(bp.Faces) == 0 || len(bp.LoopBands) != 0 || bp.BossShell != nil || bp.PocketShell != nil {
-			return Undecided, false, nil
+			return unread{}, nil
 		}
 		for _, face := range bp.Faces {
 			if err := budget.Step(); err != nil {
-				return Undecided, false, err
+				return nil, err
 			}
 			if face.Blend != "" {
-				return Undecided, false, nil
+				return unread{}, nil
 			}
 		}
-		target, targetOK, err := LocatePrism(ctx, p, cut.Target)
-		if err != nil || !targetOK {
-			return Undecided, false, err
+		target, err := readPrism(budget, cut.Target)
+		if err != nil {
+			return nil, err
 		}
-		tool, toolOK, err := LocatePrism(ctx, p, cut.Tool)
-		if err != nil || !toolOK {
-			return Undecided, false, err
+		tool, err := readPrism(budget, cut.Tool)
+		if err != nil {
+			return nil, err
 		}
-		result := meet(target, complement(tool))
-		return result, result != Undecided, nil
+		return &cutReading{target: target, tool: tool}, nil
 	}
 	stack := bp.Stack
 	if stack == nil || stack.Delta != 0 || len(bp.Faces) == 0 ||
 		len(bp.LoopBands) != 0 || bp.BossShell != nil || bp.PocketShell != nil {
-		return Undecided, false, nil
+		return unread{}, nil
 	}
 	for _, face := range bp.Faces {
 		if err := budget.Step(); err != nil {
-			return Undecided, false, err
+			return nil, err
 		}
 		if face.Delta != 0 || face.Z0Delta != 0 || face.Z1Delta != 0 || face.Blend != "" {
-			return Undecided, false, nil
+			return unread{}, nil
 		}
 		for _, splits := range [...][]brepgeom.Split{face.Side0, face.Side1} {
 			for _, split := range splits {
 				if err := budget.Step(); err != nil {
-					return Undecided, false, err
+					return nil, err
 				}
 				if split.ZDelta != 0 {
-					return Undecided, false, nil
+					return unread{}, nil
 				}
 			}
 		}
 	}
 	if first := bp.Faces[0]; !first.Planar() || first.Sweep != (r3.Vec{}) {
-		return Undecided, false, nil
+		return unread{}, nil
+	}
+	read, err := readSlabs(budget, stack.Slabs, bp.Faces[0].Frame, bp.Xform)
+	slabs, ok := read.(*slabReading)
+	if err != nil || !ok {
+		return read, err
 	}
 	// The BRep joins each junction at one canonical vertex
 	// (agent-docs/prism-boolean-design.md Part G §4.1); the route reads only
 	// loops whose junctions close at two equal ends, where that vertex is
 	// the recorded end itself.
-	for _, slab := range stack.Slabs {
-		if err := budget.Step(); err != nil {
-			return Undecided, false, err
-		}
-		for _, region := range slab.Regions {
-			if err := budget.Step(); err != nil {
-				return Undecided, false, err
+	for _, regions := range slabs.regions {
+		for _, region := range regions {
+			if !region.ok {
+				return unread{}, nil
 			}
-			rings, ok, err := readProfile(budget, region)
-			if err != nil || !ok {
-				return Undecided, false, err
-			}
-			if closed, err := rings.closed(budget); err != nil || !closed {
-				return Undecided, false, err
+			if closed, err := region.rings.closed(budget); err != nil || !closed {
+				return unread{}, err
 			}
 		}
 	}
-	return locateSlabs(budget, p, stack.Slabs, bp.Faces[0].Frame, bp.Xform)
+	return slabs, nil
 }
 
-// locateSlabs classifies p against the union of every slab's regions swept
+// cutReading is a target less a tool.
+type cutReading struct{ target, tool reading }
+
+func (r *cutReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+	target, ok, err := r.target.locate(budget, p)
+	if err != nil || !ok {
+		return Undecided, false, err
+	}
+	tool, ok, err := r.tool.locate(budget, p)
+	if err != nil || !ok {
+		return Undecided, false, err
+	}
+	result := meet(target, complement(tool))
+	return result, result != Undecided, nil
+}
+
+// slabReading is a stack of slabs: slab i lies between levels i and i+1.
+type slabReading struct {
+	into    partMap
+	levels  []level
+	regions [][]regionReading
+}
+
+// readSlabs reads every slab's regions swept
 // over its interval in the plane coordinates frame and xform place
 // (§9.2). Every level must carry zero displacement, and the record must pass
 // the reject-only stack checks: a slab, a region per slab, Z0 < Z1, and one
-// held level shared by consecutive slabs. Each slab, level and region it reads
+// held level shared by consecutive slabs. Each slab and region it reads
 // charges budget one step.
-func locateSlabs(budget *proofbound.WorkBudget, p r3.Vec, slabs []stackedrecord.Slab, frame r3.Frame, xform r3.Transform) (Location, bool, error) {
+func readSlabs(budget *proofbound.WorkBudget, slabs []stackedrecord.Slab, frame r3.Frame, xform r3.Transform) (reading, error) {
 	if len(slabs) == 0 {
-		return Undecided, false, nil
+		return unread{}, nil
 	}
-	levels := make([]*big.Rat, 0, len(slabs)+1)
+	out := slabReading{levels: make([]level, 0, len(slabs)+1), regions: make([][]regionReading, len(slabs))}
 	for i, slab := range slabs {
 		if err := budget.Step(); err != nil {
-			return Undecided, false, err
+			return nil, err
 		}
 		if slab.Z0Delta != 0 || slab.Z1Delta != 0 || len(slab.Regions) == 0 {
-			return Undecided, false, nil
+			return unread{}, nil
 		}
 		z0, z1 := proof.FloatRat(slab.Z0), proof.FloatRat(slab.Z1)
 		if z0 == nil || z1 == nil || z0.Cmp(z1) >= 0 {
-			return Undecided, false, nil
+			return unread{}, nil
 		}
 		if i == 0 {
-			levels = append(levels, z0)
-		} else if levels[i].Cmp(z0) != 0 {
-			return Undecided, false, nil
+			out.levels = append(out.levels, newLevel(z0))
+		} else if out.levels[i].z.Cmp(z0) != 0 {
+			return unread{}, nil
 		}
-		levels = append(levels, z1)
+		out.levels = append(out.levels, newLevel(z1))
 	}
-	local, ok := placedLocal(p, frame, xform)
-	if !ok {
-		return Undecided, false, nil
+	var ok bool
+	if out.into, ok = prismMap(frame, xform); !ok {
+		return unread{}, nil
 	}
-	z, q := local[2], planePoint{u: local[0], v: local[1]}
-	n := len(slabs)
-	if z.Cmp(levels[0]) < 0 || z.Cmp(levels[n]) > 0 {
+	for i, slab := range slabs {
+		out.regions[i] = make([]regionReading, len(slab.Regions))
+		for j, profile := range slab.Regions {
+			if err := budget.Step(); err != nil {
+				return nil, err
+			}
+			region, err := readRegion(budget, profile)
+			if err != nil {
+				return nil, err
+			}
+			out.regions[i][j] = region
+		}
+	}
+	return &out, nil
+}
+
+// locate classifies p against the union of the slabs. Each level and region it reads charges budget one step.
+func (r *slabReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+	near := r.into.rounded(p)
+	q := &roundedPoint{u: near[0], v: near[1]}
+	at, decided, err := r.classify(budget, func(l level) int { return q.sign(near[2].Sub(l.near)) }, q)
+	if err != nil || !q.uncertain {
+		return at, decided, err
+	}
+	local := r.into.exact(p)
+	return r.classify(budget, func(l level) int { return local[2].Cmp(l.z) }, planePoint{u: local[0], v: local[1]})
+}
+
+// classify reads a point by its sign against a level, above, and its place q in the plane.
+func (r *slabReading) classify(budget *proofbound.WorkBudget, above func(level) int, q regionQuery) (Location, bool, error) {
+	n := len(r.regions)
+	if above(r.levels[0]) < 0 || above(r.levels[n]) > 0 {
 		return Outside, true, nil
 	}
 	slabClass := func(i int) (Location, error) {
@@ -167,11 +203,11 @@ func locateSlabs(budget *proofbound.WorkBudget, p r3.Vec, slabs []stackedrecord.
 			return Outside, nil
 		}
 		acc := Outside
-		for _, region := range slabs[i].Regions {
+		for _, region := range r.regions[i] {
 			if err := budget.Step(); err != nil {
 				return Undecided, err
 			}
-			class, err := locateInProfile(budget, region, q)
+			class, err := region.locate(budget, q)
 			if err != nil {
 				return Undecided, err
 			}
@@ -180,31 +216,27 @@ func locateSlabs(budget *proofbound.WorkBudget, p r3.Vec, slabs []stackedrecord.
 		return acc, nil
 	}
 	var result Location
-	for k := range levels {
+	for k := range r.levels {
 		if err := budget.Step(); err != nil {
 			return Undecided, false, err
 		}
-		cmp := z.Cmp(levels[k])
+		cmp := above(r.levels[k])
+		if cmp > 0 {
+			continue
+		}
+		below, err := slabClass(k - 1)
+		if err != nil {
+			return Undecided, false, err
+		}
+		result = below
 		if cmp == 0 {
-			below, err := slabClass(k - 1)
+			over, err := slabClass(k)
 			if err != nil {
 				return Undecided, false, err
 			}
-			above, err := slabClass(k)
-			if err != nil {
-				return Undecided, false, err
-			}
-			result = atLevel(below, above)
-			break
+			result = atLevel(below, over)
 		}
-		if cmp < 0 {
-			class, err := slabClass(k - 1)
-			if err != nil {
-				return Undecided, false, err
-			}
-			result = class
-			break
-		}
+		break
 	}
 	return result, result != Undecided, nil
 }

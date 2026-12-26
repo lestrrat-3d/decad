@@ -44,10 +44,17 @@ import (
 // preflight below and every walkOf under it continue that counter rather than
 // open a second ceiling on the same record; a re-evaluation passes a fresh one.
 func Build(ctx context.Context, env topo.Env, rp Payload, work *freeform.FreeformWork) (*topo.Body, error) {
+	return BuildKept(ctx, env, rp, nil, work)
+}
+
+// BuildKept is Build for a caller that already integrated rp's profile to freeform.MomentSecondOrder: it reads that
+// integration from walks, and integrates again when walks is nil or belongs to another record.
+func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput.ProfileWalks,
+	work *freeform.FreeformWork) (*topo.Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	ig, err := rp.Profile.EvaluatorIntegralsUncheckedContext(ctx, freeform.MomentSecondOrder, work)
+	ig, err := walks.EvaluatorIntegralsUncheckedContext(ctx, rp.Profile, freeform.MomentSecondOrder, work)
 	if err != nil {
 		return nil, err
 	}

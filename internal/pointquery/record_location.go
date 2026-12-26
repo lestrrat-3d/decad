@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
@@ -14,40 +15,95 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// LocateRecord classifies the world point p against the solid an analytic
-// payload's own record denotes, in exact rational arithmetic: a straight
-// prism (agent-docs/point-containment-design.md §7), a stacked prism or a
-// stack BRep (§9), a full solid Revolve (§10) and a prism less turned holes. Every other payload, and
-// every record or point those routes leave open, reports decided false; the
-// caller then classifies against the verified mesh (§2). p must be finite.
-func LocateRecord(ctx context.Context, p r3.Vec, payload topo.Payload) (Location, bool, error) {
-	switch pp := payload.(type) {
-	case prismrecord.Payload:
-		return LocatePrism(ctx, p, pp)
-	case stackedrecord.Payload:
-		return LocateStacked(ctx, p, pp)
-	case breprecord.Payload:
-		return LocateStackBrep(ctx, p, pp)
-	case revolveplan.Payload:
-		return LocateRevolve(ctx, p, pp)
-	case revolveinset.Payload:
-		return locateInset(ctx, p, pp)
-	}
-	if err := ctx.Err(); err != nil {
-		return Undecided, false, err
-	}
+// reading is a record read once for every later point query. Nothing writes to it after it is made. locate classifies the
+// finite world point p against the solid the record denotes. decided is false for a point it leaves open.
+type reading interface {
+	locate(budget *proofbound.WorkBudget, p r3.Vec) (at Location, decided bool, err error)
+}
+
+// unread is the reading of a record no exact route reads.
+type unread struct{}
+
+func (unread) locate(*proofbound.WorkBudget, r3.Vec) (Location, bool, error) {
 	return Undecided, false, nil
 }
 
-// locateInset meets the prism's answer with the complement of each hole's tool.
-func locateInset(ctx context.Context, p r3.Vec, in revolveinset.Payload) (Location, bool, error) {
-	at, decided, err := LocatePrism(ctx, p, in.Prism)
+// LocateRecord classifies the world point p against the solid n's own analytic
+// record denotes: a straight prism
+// (agent-docs/point-containment-design.md §7), a stacked prism or a
+// stack BRep (§9), a full solid Revolve (§10) and a prism less turned holes. Every other payload, and
+// every record or point those routes leave open, reports decided false; the
+// caller then classifies against the verified mesh (§2). The first call keeps its reading of the
+// record on n (§7.5). p must be finite.
+func LocateRecord(ctx context.Context, p r3.Vec, n *topo.Body) (Location, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return Undecided, false, err
+	}
+	budget := proofbound.NewWorkBudget(ctx)
+	kept, ok := n.PointReading.Load().(*reading)
+	if !ok {
+		r, err := readRecord(budget, n.Payload)
+		if err != nil {
+			return Undecided, false, err
+		}
+		kept = &r
+		if err := ctx.Err(); err != nil { // the budget does not ask at every step
+			return Undecided, false, err
+		}
+		if n.Payload != nil {
+			n.PointReading.Store(kept)
+		}
+	}
+	return (*kept).locate(budget, p)
+}
+
+func readRecord(budget *proofbound.WorkBudget, payload topo.Payload) (reading, error) {
+	switch pp := payload.(type) {
+	case prismrecord.Payload:
+		return readPrism(budget, pp)
+	case stackedrecord.Payload:
+		return readStacked(budget, pp)
+	case breprecord.Payload:
+		return readStackBrep(budget, pp)
+	case revolveplan.Payload:
+		return readRevolve(budget, pp)
+	case revolveinset.Payload:
+		return readInset(budget, pp)
+	}
+	return unread{}, nil
+}
+
+// insetReading is a prism and the tools of its turned holes.
+type insetReading struct {
+	prism reading
+	holes []reading
+}
+
+func readInset(budget *proofbound.WorkBudget, in revolveinset.Payload) (reading, error) {
+	prism, err := readPrism(budget, in.Prism)
+	if err != nil {
+		return nil, err
+	}
+	out := insetReading{prism: prism}
 	for _, v := range in.Voids {
+		hole, err := readRevolve(budget, v.Tool)
+		if err != nil {
+			return nil, err
+		}
+		out.holes = append(out.holes, hole)
+	}
+	return &out, nil
+}
+
+// locate meets the prism's answer with the complement of each hole's tool.
+func (r *insetReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+	at, decided, err := r.prism.locate(budget, p)
+	for _, tool := range r.holes {
 		if err != nil || !decided || at == Outside {
 			break
 		}
 		var hole Location
-		if hole, decided, err = LocateRevolve(ctx, p, v.Tool); decided && err == nil {
+		if hole, decided, err = tool.locate(budget, p); decided && err == nil {
 			at = meet(at, complement(hole))
 			decided = at != Undecided
 		}
@@ -58,61 +114,36 @@ func locateInset(ctx context.Context, p r3.Vec, in revolveinset.Payload) (Locati
 	return at, true, nil
 }
 
-// placedLocal solves a prism-family record's denoted affine map for the
-// plane coordinates (u, v, z) of the world point p. The map is
+// prismMap reads a prism-family record's denoted affine map for the
+// plane coordinates (u, v, z) of a world point. The map is
 // x ↦ T + B·O + L·x with L = B·[U V N] (massmoment.PrismRotation): the
 // frame's held axes and origin and the placement's held basis B and
 // translation T, read as exact rationals (agent-docs/evaluator-design.md
 // §5.1). The held L is orthonormal only to rounding, so its transpose is not
 // its inverse; Cramer's rule over exact rationals is. It reports false for a
 // non-finite field or a singular L.
-func placedLocal(p r3.Vec, frame r3.Frame, xform r3.Transform) (ratVec, bool) {
+func prismMap(frame r3.Frame, xform r3.Transform) (partMap, bool) {
 	l, err := massmoment.PrismRotation(frame, xform)
 	if err != nil {
-		return ratVec{}, false
+		return partMap{}, false
 	}
 	b, err := massmoment.PlacementRotation(xform)
 	if err != nil {
-		return ratVec{}, false
+		return partMap{}, false
 	}
-	origin, translation, point := exactVec(frame.Origin()), exactVec(xform.Translation()), exactVec(p)
-	if !finiteRatVec(origin) || !finiteRatVec(translation) || !finiteRatVec(point) {
-		return ratVec{}, false
+	origin, translation := exactVec(frame.Origin()), exactVec(xform.Translation())
+	if !finiteRatVec(origin) || !finiteRatVec(translation) {
+		return partMap{}, false
 	}
 	var offset ratVec
 	for i := range 3 {
-		w := new(big.Rat).Set(translation[i])
-		for k := range 3 {
-			w.Add(w, new(big.Rat).Mul(b[i][k], origin[k]))
-		}
-		offset[i] = new(big.Rat).Sub(point[i], w)
+		offset[i] = new(big.Rat).Add(translation[i], dot(b[i], origin))
 	}
-	return cramerSolve(l, offset)
+	return newPartMap(l, offset)
 }
 
 // finiteRatVec reports that every component read as a rational.
 func finiteRatVec(v ratVec) bool { return v[0] != nil && v[1] != nil && v[2] != nil }
-
-// cramerSolve solves m·x = rhs over exact rationals. It reports false for a
-// singular m.
-func cramerSolve(m [3][3]*big.Rat, rhs ratVec) (ratVec, bool) {
-	det := massmoment.Determinant(m)
-	if det.Sign() == 0 {
-		return ratVec{}, false
-	}
-	var out ratVec
-	for k := range 3 {
-		var replaced [3][3]*big.Rat
-		for i := range 3 {
-			for j := range 3 {
-				replaced[i][j] = m[i][j]
-			}
-			replaced[i][k] = rhs[i]
-		}
-		out[k] = new(big.Rat).Quo(massmoment.Determinant(replaced), det)
-	}
-	return out, true
-}
 
 // regionLocation reads a plane class as a point class, for a point strictly
 // between two levels.

@@ -42,6 +42,9 @@ type Body struct {
 	// Tess caches the last tessellation (root Body.Tessellate); like the
 	// planar caches it never changes the body's logical geometry.
 	Tess atomic.Pointer[TessEntry]
+	// PointReading holds pointquery's reading of Payload for point location, made by the first exact query; like the
+	// other caches it never changes the body's logical geometry.
+	PointReading atomic.Value
 	// SweepRadii caches recent rotational sweep radius readings; like the
 	// other caches it never changes the body's logical geometry.
 	SweepRadii radiusmemo.RadiusMemo

@@ -293,8 +293,8 @@ cap for a point beside it and above it.
 
 ## 7. Exact prism route
 
-`pointquery.LocatePrism` classifies a point against a straight prism's own
-record before `LocatePoint` builds a mesh. It returns a decided answer about
+A point is classified against a straight prism's own record
+(`pointquery.readPrism`) before `LocatePoint` builds a mesh. The route returns a decided answer about
 the set the record denotes, the same set §2 proves its answers for, or hands
 the point to §2 unchanged.
 
@@ -324,7 +324,8 @@ determinant hands the point to §2. The solve gives the exact plane
 coordinates `(u, v, z)` of `p`.
 
 `z` is compared to the exact denoted levels, not their rounded held values.
-A point beyond either level is `PointOutside` without reading the profile.
+A point beyond either level is `PointOutside`, also where the profile is not one
+the route reads.
 
 ### 7.3 Plane-local region test
 
@@ -424,6 +425,41 @@ before it.
   circle, an arc whose `Start` equals its `End`, an ellipse, a one-line loop,
   two holes holding one point, a hole outside the outer loop, and a point on
   the outer loop inside a hole. A reversed record answers as its forward twin.
+
+### 7.5 Kept reading and rounded signs
+
+`pointquery.LocateRecord` reads a body's record at its first exact query and
+keeps the reading on the body's node (`topo.Body.PointReading`): the levels,
+the rings, a revolve's axis, and the map of §7.2 as an adjugate and a
+determinant. A payload is written only while its body is built, and a placed
+copy is a new node, so a reading never outlives its record. Only a complete
+reading is kept: a canceled query leaves none. §8 keeps one on each operand it
+reads.
+
+A query first runs in floats (`pointquery.roundedPoint`). Every number of the
+reading carries its enclosure, exact when the number is a float and one step
+wide on either side otherwise. The point goes through the enclosed inverse map
+in `intervaljet.Interval` arithmetic, which rounds outward, so its plane
+coordinates lie in the resulting ranges. §7.3 asks a point only for signs. A
+finite range on one side of zero gives the exact sign. Any other range marks
+the query uncertain, its answer is thrown away, an early one too, and the exact
+query runs. An unmarked query read the exact sign at every test, so it took the
+exact query's branches and gives its answer, undecided included. A sign of zero
+is never certain, so `PointOnBoundary` from a zero sign comes from the exact
+query alone.
+
+§9 reads its levels in the same way. §10 encloses `R` and its root, and a point
+whose `R` is not certainly positive goes to the exact query, so §10.3's axis rule
+is exact.
+
+Verification: unit fixtures place a bored prism, a stack, an arc prism, a
+cylinder and a torus by a turn that is orthonormal only to rounding, and compare
+the answer with the exact query's for points from 5 mm to the last bits from a
+wall. With the exact map taken out, points 1e-9 mm either side of a square's
+wall are still decided, and points on its wall, cap and corner are not. A range
+that is not finite, or a point without its enclosure, gives no certain sign.
+A reading stopped at any step it is charged for is not kept, and eight
+goroutines share one body's reading.
 
 ## 8. Boolean results through history
 
@@ -597,10 +633,10 @@ are about the same set.
 
 ## 9. Stacked prisms and stack BReps
 
-`pointquery.LocateStacked` and `pointquery.LocateStackBrep` classify a point
-against an undisplaced stack of slabs before `LocatePoint` builds a mesh. Like
-§7, they return a decided answer about the set the record denotes or hand the
-point to §2 unchanged.
+A point is classified against an undisplaced stack of slabs
+(`pointquery.readStacked`, `pointquery.readStackBrep`) before `LocatePoint`
+builds a mesh. Like §7, the route returns a decided answer about the set the
+record denotes or hands the point to §2 unchanged.
 
 ### 9.1 Admission
 
@@ -719,9 +755,8 @@ and once per slab region.
 
 ## 10. Full solid Revolve
 
-`pointquery.LocateRevolve` classifies a point against a full solid
-`Revolve` from its recorded meridian before `LocatePoint` builds a mesh. It
-returns a decided answer about the set the record denotes or hands the point
+A point is classified against a full solid `Revolve` from its recorded meridian
+(`pointquery.readRevolve`) before `LocatePoint` builds a mesh. The route returns a decided answer about the set the record denotes or hands the point
 to §2 unchanged.
 
 ### 10.1 Admission

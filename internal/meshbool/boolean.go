@@ -276,6 +276,35 @@ type contactGatherScratch struct {
 	boxes heldBoxTree
 	// normals holds the normals of the second mesh's facets read so far.
 	normals []coverNormal
+	// scanned counts the boxes read in a line instead of through boxes, and
+	// near the candidates those scans left to facets a search of the covers
+	// could help. They decide when the trees pay (scanPays, coverPays).
+	scanned, near int
+}
+
+// gatherScanBoxes is how many box tests cost less than building the box tree
+// and the cover index does for one facet of the indexed mesh.
+const gatherScanBoxes = 128
+
+// scanPays reports whether a gather over nfis × nfjs facets of bm tests every
+// box in a line, and counts them. Without bm's trees it does so until the boxes
+// read that way have cost as much as the trees would. The trees and the line
+// give the same candidates in the same order.
+func (s *contactGatherScratch) scanPays(bm *BoolMesh, nfis, nfjs int) bool {
+	if s.coverOf == bm && s.position != nil || s.scanned+nfis*nfjs > gatherScanBoxes*len(bm.Tris) {
+		return false
+	}
+	s.scanned += nfis * nfjs
+	return true
+}
+
+// coverPays reports whether to search bm's covers for a facet that a scan left
+// kept candidates: always when bm has its cover index, else once the candidates
+// so far are a fourth of bm's facets. For each facet the index costs about as much
+// as reading two candidates, and a search of the covers cannot drop every one.
+func (s *contactGatherScratch) coverPays(bm *BoolMesh, kept int) bool {
+	s.near += kept
+	return s.coverOf == bm || bm.boxTree != nil && bm.boxTree.cover.Load() != nil || s.near*4 >= len(bm.Tris)
 }
 
 // coverReachMin is the fewest box-near candidates of a facet for which the
@@ -291,15 +320,27 @@ func coverReachPays(box [2]r3.Vec, slack float64) bool {
 	return slack*4 <= max(box[1].X-box[0].X, box[1].Y-box[0].Y, box[1].Z-box[0].Z)
 }
 
-// coverFor returns a search of bm's facet covers and marks the facets fjs with
-// their places in the gathered list. The caller clears the marks with
-// clearPositions. It polls ctx as it goes.
-func (s *contactGatherScratch) coverFor(ctx context.Context, bm *BoolMesh, fjs []int) (*facetCoverScan, error) {
+// coverSearch returns a search of bm's facet covers. It polls ctx as it goes.
+func (s *contactGatherScratch) coverSearch(ctx context.Context, bm *BoolMesh) (*facetCoverScan, error) {
 	if s.cover == nil || s.coverOf != bm {
+		s.dropCover()
 		index, err := bm.pairCover(ctx)
 		if err != nil {
 			return nil, err
 		}
+		s.cover, s.coverOf, s.normals = newFacetCoverScan(index), bm, make([]coverNormal, len(bm.Tris))
+	}
+	return s.cover, nil
+}
+
+// coverFor returns a search of bm's facet covers and marks the facets fjs with
+// their places in the gathered list. The caller clears the marks with
+// clearPositions. It polls ctx as it goes.
+func (s *contactGatherScratch) coverFor(ctx context.Context, bm *BoolMesh, fjs []int) (*facetCoverScan, error) {
+	if _, err := s.coverSearch(ctx, bm); err != nil {
+		return nil, err
+	}
+	if s.position == nil {
 		position := make([]int32, len(bm.Tris))
 		for j := range position {
 			if j%4096 == 0 {
@@ -313,8 +354,7 @@ func (s *contactGatherScratch) coverFor(ctx context.Context, bm *BoolMesh, fjs [
 		if err != nil {
 			return nil, err
 		}
-		s.cover, s.coverOf, s.position, s.boxes = newFacetCoverScan(index), bm, position, boxes
-		s.normals = make([]coverNormal, len(bm.Tris))
+		s.position, s.boxes = position, boxes
 	}
 	for k, j := range fjs {
 		if k%256 == 0 {
@@ -571,7 +611,11 @@ func gatherNearContactsLogScratch(ctx context.Context, bmA *BoolMesh, fis []int,
 	// the order the boxes give.
 	var cover *facetCoverScan
 	coverMagnitude := 0.0
-	if useTree && scratch != nil {
+	scan := useTree && scratch != nil && scratch.scanPays(bmB, len(fis), len(fjs))
+	if scan {
+		candidateIDs = scratch.boxScrap[:0]
+		defer func() { scratch.boxScrap = candidateIDs[:0] }()
+	} else if useTree && scratch != nil {
 		var err error
 		if cover, err = scratch.coverFor(ctx, bmB, fjs); err != nil {
 			return NearContacts{}, false, err
@@ -581,7 +625,7 @@ func gatherNearContactsLogScratch(ctx context.Context, bmA *BoolMesh, fis []int,
 		candidateIDs = scratch.boxScrap[:0]
 		defer func() { scratch.boxScrap = candidateIDs[:0] }()
 	}
-	if useTree && cover == nil {
+	if useTree && !scan && cover == nil {
 		boxes := make([][2]r3.Vec, len(fjs))
 		for position, j := range fjs {
 			boxes[position] = bmB.Boxes[j]
@@ -595,7 +639,18 @@ func gatherNearContactsLogScratch(ctx context.Context, bmA *BoolMesh, fis []int,
 			box := expandBoxForSlack(bmA.Boxes[i], slack)
 			covered, wide := false, 0.0
 			var normalA coverNormal
-			if cover != nil {
+			if scan {
+				for position, j := range fjs {
+					if position%4096 == 4095 {
+						if err := ctx.Err(); err != nil {
+							return NearContacts{}, false, err
+						}
+					}
+					if BoxesOverlap(box, bmB.Boxes[j]) {
+						candidateIDs = append(candidateIDs, position)
+					}
+				}
+			} else if cover != nil {
 				if err := scratch.boxes.visitOverlaps(box, ctx.Err, func(j int) error {
 					if position := scratch.position[j]; position >= 0 {
 						candidateIDs = append(candidateIDs, int(position))
@@ -604,20 +659,32 @@ func gatherNearContactsLogScratch(ctx context.Context, bmA *BoolMesh, fis []int,
 				}); err != nil {
 					return NearContacts{}, false, err
 				}
-				kept := len(candidateIDs)
-				if w, ok := coverGatherSlack(slack, max(coverMagnitude, boxMagnitude(bmA.Boxes[i]))); ok && kept >= coverReachMin && coverReachPays(bmA.Boxes[i], slack) {
-					if err := cover.reach(TriCorners(bmA, i), bmA.Boxes[i], w, ctx.Err, nil); err != nil {
-						return NearContacts{}, false, err
-					}
-					covered, wide, normalA = true, w, coverNormalOf(TriCorners(bmA, i))
-				}
 			} else if err := tree.visitOverlaps(box, nil, func(position int) error {
 				candidateIDs = append(candidateIDs, position)
 				return nil
 			}); err != nil {
 				return NearContacts{}, false, err
 			}
-			if cover != nil {
+			if kept := len(candidateIDs); scratch != nil && kept >= coverReachMin && coverReachPays(bmA.Boxes[i], slack) {
+				if cover == nil && scratch.coverPays(bmB, kept) {
+					var err error
+					if cover, err = scratch.coverSearch(ctx, bmB); err != nil {
+						return NearContacts{}, false, err
+					}
+					coverMagnitude = boxMagnitude(cover.index.root)
+				}
+				if cover != nil {
+					if w, ok := coverGatherSlack(slack, max(coverMagnitude, boxMagnitude(bmA.Boxes[i]))); ok {
+						if err := cover.reach(TriCorners(bmA, i), bmA.Boxes[i], w, ctx.Err, nil); err != nil {
+							return NearContacts{}, false, err
+						}
+						covered, wide, normalA = true, w, coverNormalOf(TriCorners(bmA, i))
+					}
+				}
+			}
+			if scan {
+				// The line gives the candidates in order.
+			} else if cover != nil {
 				var err error
 				if scratch.sortScrap, err = sortPolled(candidateIDs, scratch.sortScrap, ctx.Err); err != nil {
 					return NearContacts{}, false, err
@@ -692,7 +759,8 @@ func gatherNearContactsLogScratch(ctx context.Context, bmA *BoolMesh, fis []int,
 }
 
 // gatherUsesTree reports whether a gather over nfis × nfjs facets at slack
-// queries a box tree for its candidates instead of testing every pair.
+// takes its candidates from the boxes widened by slack, as a box tree gives
+// them, instead of testing every pair.
 func gatherUsesTree(nfis, nfjs int, slack float64) bool {
 	return nfis > 0 && nfjs > 0 && nfis*nfjs > 16384 && slack >= 0 && !math.IsNaN(slack)
 }

@@ -170,7 +170,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	case facetedPayload, brepPayload, stackedPrismPayload, pipejoin.Payload:
 		return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 	}
-	return pointquery.LocateRecord(ctx, p, payload)
+	return pointquery.LocateRecord(ctx, p, node)
 }
 
 // DistanceToPoint measures the minimum distance in millimetres from p to this

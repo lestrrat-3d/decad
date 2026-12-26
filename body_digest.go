@@ -195,7 +195,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[facetedPayload]():       {"HeldChecks", "Wide", "WideMesh", "Settled"},
 	reflect.TypeFor[helicalsweep.Payload](): {"held"}, // made from the other fields
 	reflect.TypeFor[sweepmitre.Payload]():   {"Held"},
-	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "SweepRadii", "GeometryPending", "HeldChecks",
+	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "PointReading", "SweepRadii", "GeometryPending", "HeldChecks",
 		// UnionSources only lets a later Boolean build from exact sections. It says nothing about this body.
 		"UnionSources"},
 	// Surface is the HeldChecks of the body the mesh is held by. Refused reads the kept answer of a check whose inputs

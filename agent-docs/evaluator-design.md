@@ -1125,6 +1125,11 @@ a new snapshot; existing walk caches are never mutated. This preserves concurren
 placement reads, work-limit failures and their metadata, and source-array edits
 cannot silently change the cached result's key.
 
+Extrude and Revolve integrate a line, circle and arc record once. The recorded-area check
+(`momentinput.Profile.FalsifyRecordedAreaKeeping`) integrates to the order the build reads and hands the result over
+in a `ProfileWalks`. It refuses what the area check alone refuses: a higher moment that overflows is not its concern.
+A free-form record keeps two integrations, because each one's work charge counts against the ceiling.
+
 A tessellation reads the same published set. `tessellateContext`'s prism arm
 chords the very loops the build resolved, so it replays the recorded charge onto
 its own counter and hands the walks to `tessellation.ChordLoop`, which reads them exactly as
@@ -2167,6 +2172,12 @@ zero in the mesh pass (`internal/meshbool/facet_cover.go`).
   candidates and a slack within a quarter of its box's longest side
   (`coverReachMin`, `coverReachPays`). Elsewhere the search costs more than the
   readings it saves, and every candidate is read.
+- **Few facets.** Against few facets the gather reads the other face's boxes in
+  a line, which costs less than the box tree and the index. The scan makes the
+  tree's box test in ascending order, so the candidates and their order are the
+  same. The trees take over once the boxes read in a line reach 128 for each facet
+  of the indexed mesh (`scanPays`). A scan builds the index only when the
+  candidates it left reach a fourth of the mesh's facets (`coverPays`).
 - **Scope.** The unmetered mesh pass and the gate's broad gather search covers.
   The replayed and budgeted passes search bounding boxes, so their charges are
   the ones their budgets were sized for.

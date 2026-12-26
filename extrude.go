@@ -223,7 +223,8 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 	// The profile is a live Sketch region that sketch authenticated, so its
 	// reconstruction may use the larger ceiling an authenticated loft does.
 	work.RaiseReconstructionLimit(freeform.LoftReconstructionWorkLimit)
-	if _, err := profile.FalsifyRecordedAreaContext(ctx, profileArea, work); err != nil {
+	walks, err := profile.FalsifyRecordedAreaKeeping(ctx, profileArea, freeform.MomentFirstOrder, work)
+	if err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -295,8 +296,10 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 		Z1Denoted:     prismplacement.DenoteLevel(sweep.z1Exact, sweep.z1, sweep.z1Delta),
 		Xform:         r3.Identity(),
 		SurfaceResult: surfaceResult,
+		Walks:         walks,
 	}
 	if certificate != nil && certificate.Inset != nil {
+		payload.Walks = nil // Bind gives the payload another section
 		ok, err := certificate.Inset.Bind(&payload, work)
 		if err != nil {
 			return nil, err

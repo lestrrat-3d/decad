@@ -44,7 +44,7 @@ func (w historyWalk) locate(ctx context.Context, n *topo.Body) (Location, error)
 	if err := w.budget.Step(); err != nil {
 		return Undecided, err
 	}
-	result, decided, err := LocateRecord(ctx, w.p, n.Payload)
+	result, decided, err := LocateRecord(ctx, w.p, n)
 	if err != nil || decided {
 		return result, err
 	}
