@@ -131,11 +131,15 @@ func signed(x *big.Rat, sign float64) *big.Rat {
 // clearOf reports whether face f, which runs along or lies across the tool's
 // sweep, is at a positive distance from the tool's tube by a circle of its own: a
 // round wall with the section inside or outside its circle, a planar face with
-// the section inside a round hole of it, or outside a round outline. False
+// the section inside a round hole of it, or outside a round outline. A face marked
+// Open is clear too: its plane holds the section inside a hole. False
 // proves nothing. It is always false without ByCircle.
 func (t ToolRecord) clearOf(f FaceRecord) (bool, error) {
 	if !t.ByCircle || f.Axis[2] != t.Axis[2] {
 		return false, nil
+	}
+	if f.Open {
+		return true, nil
 	}
 	if f.Region == nil {
 		if _, line := f.Wall.(sectionrecord.LineSeg); line {

@@ -320,7 +320,7 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	case breprecord.Payload, capblend.Payload:
 		isBrep = true
 	case stackedrecord.Payload:
-		isBrep = len(p.OuterRuns()) != 1
+		isBrep = lift.byCircle || len(p.OuterRuns()) != 1
 	}
 	cp := Pair{x: x, embeds: embeds, ref: ref}
 	cp.faces = make([]FaceRecord, len(x.Faces))
@@ -352,9 +352,8 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	}
 	// B3 for a prism or a stacked X: the sweeps are perpendicular. A
 	// co-directional pair is class A's. A brep body, a prism read as one for its
-	// chamfered cap loops, and a stepped stack (classBFaceView admits one only
-	// with lift.byCircle) have no single sweep and take Y along any reference
-	// axis.
+	// chamfered cap loops, and a stack read with lift.byCircle (a stepped one is
+	// admitted only so) take Y along any reference axis: a boss on a pocket's floor.
 	if !isBrep && cp.axis[2] == 2 {
 		return Pair{}, false, nil
 	}
@@ -389,6 +388,11 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	// or perpendicular to the other operand's normal.
 	if !AxisAlignedPair(cp.faces, cp.tool.Profile) {
 		return Pair{}, false, nil
+	}
+	if lift.byCircle {
+		if err := cp.markOpenings(ctx); err != nil {
+			return Pair{}, false, err
+		}
 	}
 	cp.quarter, ok, err = CurvedApart(ctx, cp.faces, cp.tool, delta)
 	if err != nil || !ok {

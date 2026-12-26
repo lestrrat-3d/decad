@@ -22,6 +22,9 @@ type FaceRecord struct {
 	// Brep says the face is one of a brep record, whose rounded corners near
 	// reads by their own quarter.
 	Brep bool
+	// Open says that the tool's section is proven strictly inside one hole of this
+	// planar face (Pair.markOpenings).
+	Open bool
 }
 
 // ToolRecord is the admitted prism's section and sweep in reference axes.
