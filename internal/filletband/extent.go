@@ -16,7 +16,8 @@ import (
 // onto that frame; their placement error is charged by the caller. rho is
 // the loop's local reach per corner (Loop.LocalReach), nil when it has none.
 func ExtentsOf(pieces []Piece, walks []survey2d.SideWalk, corners []Corner, rho []float64,
-	materialSign, heldRadius float64, radius, side Interval, coeff [3]float64) (Interval, Interval, error) {
+	materialSign, heldRadius float64, radius, side Interval, coeff [3]float64,
+	contour [2]*big.Rat) (Interval, Interval, error) {
 	var positive, negative [3]*big.Rat
 	for i, c := range coeff {
 		q := proofarith.FloatRat(c)
@@ -29,7 +30,7 @@ func ExtentsOf(pieces []Piece, walks []survey2d.SideWalk, corners []Corner, rho 
 	if err != nil {
 		return Interval{}, Interval{}, err
 	}
-	hi, err = WidenCurvedMiterExtent(walks, corners, heldRadius, radius, side, materialSign, positive, hi)
+	hi, err = WidenCurvedMiterExtent(walks, corners, heldRadius, radius, side, materialSign, positive, hi, contour[0])
 	if err != nil {
 		return Interval{}, Interval{}, err
 	}
@@ -41,7 +42,7 @@ func ExtentsOf(pieces []Piece, walks []survey2d.SideWalk, corners []Corner, rho 
 	if err != nil {
 		return Interval{}, Interval{}, err
 	}
-	lo, err = WidenCurvedMiterExtent(walks, corners, heldRadius, radius, side, materialSign, negative, lo)
+	lo, err = WidenCurvedMiterExtent(walks, corners, heldRadius, radius, side, materialSign, negative, lo, contour[1])
 	if err != nil {
 		return Interval{}, Interval{}, err
 	}
@@ -301,9 +302,12 @@ func windowMax(p Piece, g [3]*big.Rat) (Interval, error) {
 
 // WidenCurvedMiterExtent includes corner portions that the straight-rate
 // patch extrema omit. Their positions remain in proven corner disks, while
-// their heights stay between the side and cap levels.
+// their heights stay between the side and cap levels. The walks at the side
+// level are on the body whole, so contour, where it is not nil, is a proven
+// lower bound of the in-plane part of g's largest value over them: it reaches
+// an arc's own far side, which no walk end does.
 func WidenCurvedMiterExtent(walks []survey2d.SideWalk, corners []Corner, radius float64,
-	r, side Interval, m float64, g [3]*big.Rat, old Interval) (Interval, error) {
+	r, side Interval, m float64, g [3]*big.Rat, old Interval, contour *big.Rat) (Interval, error) {
 	hasCurved := false
 	for _, class := range corners {
 		hasCurved = hasCurved || class == CurvedMiter
@@ -312,10 +316,12 @@ func WidenCurvedMiterExtent(walks []survey2d.SideWalk, corners []Corner, radius 
 		return old, nil
 	}
 	capLevel := proofbound.IntervalAdd(side, proofbound.IntervalScale(r, big.NewRat(int64(-m), 1)))
-	zAbs := new(big.Rat)
+	// The corner portions stand between the side and cap levels, so the most
+	// the axial part of g adds is at one of them.
+	var axial *big.Rat
 	for _, v := range []*big.Rat{side.Lo, side.Hi, capLevel.Lo, capLevel.Hi} {
-		if a := new(big.Rat).Abs(v); a.Cmp(zAbs) > 0 {
-			zAbs = a
+		if a := new(big.Rat).Mul(g[2], v); axial == nil || a.Cmp(axial) > 0 {
+			axial = a
 		}
 	}
 	planarNorm, ok := proofbound.SqrtInterval(proofbound.PointInterval(new(big.Rat).Add(
@@ -340,6 +346,13 @@ func WidenCurvedMiterExtent(walks []survey2d.SideWalk, corners []Corner, radius 
 		v := proofbound.IntervalWiden(proofbound.PointInterval(proofarith.FloatRat(w.StartV)), endError)
 		consider(u, v, side)
 	}
+	if contour != nil {
+		at := proofbound.IntervalAdd(proofbound.PointInterval(contour),
+			proofbound.IntervalMul(proofbound.PointInterval(g[2]), side))
+		if lower == nil || at.Lo.Cmp(lower) > 0 {
+			lower = at.Lo
+		}
+	}
 	for k, class := range corners {
 		if class != CurvedMiter {
 			continue
@@ -354,7 +367,7 @@ func WidenCurvedMiterExtent(walks []survey2d.SideWalk, corners []Corner, radius 
 		corner := new(big.Rat).Add(new(big.Rat).Mul(g[0], proofarith.FloatRat(cur.StartU)),
 			new(big.Rat).Mul(g[1], proofarith.FloatRat(cur.StartV)))
 		candidate := new(big.Rat).Add(corner, new(big.Rat).Mul(planarNorm.Hi, reachRat))
-		candidate.Add(candidate, new(big.Rat).Mul(new(big.Rat).Abs(g[2]), zAbs))
+		candidate.Add(candidate, axial)
 		if candidate.Cmp(upper) > 0 {
 			upper = candidate
 		}

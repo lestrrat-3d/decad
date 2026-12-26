@@ -6123,7 +6123,9 @@ The true strip differs only near the shared corner. A proven disk contains
 that difference at every offset: the miter foot's speed bounds its travel,
 and a circular connector either stays on a certified short arc or uses its
 entire offset circle as a fallback. `CurvedMiterMassAllowance` widens the
-strip's volume and moments by that disk's integrals.
+strip's volume and moments by that disk's integrals: its radius grows with
+the offset, `(speed+1)·t` plus the recorded end's error, and the fallback
+circle's disk is taken whole at every height.
 
 Derivations. CF1: `M = ∫₀^t [P·Λ(w) + τ·((ℓᵢ − κ₁w)² − κ₀²w²)/2 + ν·w·Λ(w)] dw`
 with `Λ(w) = ℓᵢ − (κ₀+κ₁)w`; the kite two walls overlap in at an LF4 corner
@@ -6221,8 +6223,10 @@ outward normal:
 
 Every stationary point is isolated (a sinusoid has one per quarter), so no
 `ErrUnsupported` arises for the baseline patches here. LF8 widens the
-maximum by the changed corner disk and uses existing boundary vertices as
-lower witnesses. `ThroughAll`/`ToFace` read the same extents.
+maximum by the changed corner disk, taking its height between the side and cap
+levels, and uses as lower witnesses the walls at the side level, which the body
+holds whole (their own extremes, an arc's far side included), and the miter
+feet. `ThroughAll`/`ToFace` read the same extents.
 
 `Bounds` leaves a band out where `breprecord.bandEndsOnFaces` proves that the
 faces reach as far. Along `F`'s normal or an axis of its plane, a patch's ends

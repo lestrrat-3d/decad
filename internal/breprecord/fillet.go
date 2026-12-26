@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/prismextent"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -682,8 +683,12 @@ func filletBandExtent(ctx context.Context, reads *LoopReads, b LoopBand, f Face,
 	if err != nil {
 		return 0, 0, 0, err
 	}
+	contour, err := miterContour(ctx, b, fr.Loop.Corners, coeff, work)
+	if err != nil {
+		return 0, 0, 0, err
+	}
 	loIv, hiIv, err := filletband.ExtentsOf(pieces, fr.Walks, fr.Loop.Corners, fr.Loop.LocalReach(rIv),
-		m, b.Setback.Dc, rIv, sideIv, coeff)
+		m, b.Setback.Dc, rIv, sideIv, coeff, contour)
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -696,6 +701,29 @@ func filletBandExtent(ctx context.Context, reads *LoopReads, b LoopBand, f Face,
 	bound := proofbound.AbsSumUpper(math.Max(loErr, hiErr), placeAllow, sideDelta,
 		math.Max(proofbound.ExactSumRound(loEnd, base, lo), proofbound.ExactSumRound(hiEnd, base, hi)))
 	return loEnd, hiEnd, bound, nil
+}
+
+// miterContour is filletband.WidenCurvedMiterExtent's contour, for coeff's
+// planar part and for its negation: the band's loop read as a section's
+// boundary is, less the reading's own bound. It is nil for a band with no
+// curved miter.
+func miterContour(ctx context.Context, b LoopBand, corners []filletband.Corner, coeff [3]float64,
+	work *freeform.FreeformWork) ([2]*big.Rat, error) {
+	var out [2]*big.Rat
+	if !slices.Contains(corners, filletband.CurvedMiter) {
+		return out, nil
+	}
+	reach, err := prismextent.ProfileBoundaryReach(ctx, momentinput.Profile{Outer: b.Orig}, coeff[0], coeff[1], work, nil)
+	if err != nil {
+		return out, err
+	}
+	for i, end := range [2][2]float64{{reach.Hi, reach.HiBound}, {-reach.Lo, reach.LoBound}} {
+		held, bound := proofarith.FloatRat(end[0]), proofarith.FloatRat(end[1])
+		if held != nil && bound != nil {
+			out[i] = new(big.Rat).Sub(held, bound)
+		}
+	}
+	return out, nil
 }
 
 // hasFilletBand reports whether the record carries a fillet band.

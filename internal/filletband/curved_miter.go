@@ -13,30 +13,47 @@ import (
 // CurvedMiterMassAllowance bounds the difference between the strip assembled
 // from the two untrimmed wall pieces and the strip whose carriers meet at the
 // curved miter. Every changed boundary segment has endpoints at an offset
-// normal foot or the miter foot. The latter travels at most speed*r from the
-// recorded corner; straight connectors stay in that disk. A circular
-// connector stays there too when the speed bound rules out a half-turn.
-// Otherwise its entire offset circle is at most 2R+r from the corner,
-// plus the recorded endpoint's stated error. Thus the
-// section difference is contained in the disk of radius reach at every
-// height. Its volume has absolute value at most pi*reach²*r, and each
-// in-plane first moment at most that volume times |corner coordinate|+reach.
-// The bound allows either sign, so the caller widens its polynomial strip
-// readings rather than assuming overlap or gap.
+// normal foot or the miter foot. At offset t the latter is at most speed*t
+// from the recorded corner, plus the recorded endpoint's stated error e, and
+// the former t plus that error; straight connectors stay in that disk. A
+// circular connector stays there too when the speed bound rules out a
+// half-turn. So the section difference at offset t lies in the disk of radius
+// a*t+e about the corner, a = speed+1. The strip's height z runs from 0 to r
+// with t = r-sqrt(r²-z²), and over it the integral of t² is r³(5/3-π/2), of t
+// is r²(1-π/4). Where some connector can pass a half-turn, its entire offset
+// circle is at most 2R+r from the corner, plus that error, and the disk of
+// that radius at every height bounds the difference. Each in-plane first
+// moment is at most the volume times |corner coordinate|+reach. The bound
+// allows either sign, so the caller widens its polynomial strip readings
+// rather than assuming overlap or gap.
 func CurvedMiterMassAllowance(prev, cur survey2d.SideWalk, radius proofbound.RatInterval) (
 	volume, momentU, momentV *big.Rat, ok bool,
 ) {
-	reach, ok := CurvedMiterReachUpper(prev, cur, radius)
+	corner, ok := readCurvedMiterReach(prev, cur, radius)
 	if !ok {
 		return nil, nil, nil, false
 	}
-	d := proofarith.FloatRat(reach)
+	d := proofarith.FloatRat(corner.reach)
 	cu, cv := proofarith.FloatRat(cur.StartU), proofarith.FloatRat(cur.StartV)
-	if d == nil || cu == nil || cv == nil {
+	a, e := proofarith.FloatRat(corner.slope), proofarith.FloatRat(corner.err)
+	if d == nil || cu == nil || cv == nil || a == nil || e == nil {
 		return nil, nil, nil, false
 	}
-	volume = new(big.Rat).Mul(proofbound.PiUpper, new(big.Rat).Mul(d, d))
-	volume.Mul(volume, radius.Hi)
+	r := radius.Hi
+	// squares is the integral of the disk's squared radius over the height.
+	squares := new(big.Rat).Mul(d, new(big.Rat).Mul(d, r))
+	if corner.scaled {
+		r2 := new(big.Rat).Mul(r, r)
+		t2 := new(big.Rat).Sub(big.NewRat(5, 3), new(big.Rat).Mul(proofbound.PiLower, big.NewRat(1, 2)))
+		t2.Mul(t2, new(big.Rat).Mul(r2, r))
+		t1 := new(big.Rat).Sub(big.NewRat(1, 1), new(big.Rat).Mul(proofbound.PiLower, big.NewRat(1, 4)))
+		t1.Mul(t1, r2)
+		squares.Mul(t2, new(big.Rat).Mul(a, a))
+		cross := new(big.Rat).Mul(t1, new(big.Rat).Mul(a, e))
+		squares.Add(squares, cross.Mul(cross, big.NewRat(2, 1)))
+		squares.Add(squares, new(big.Rat).Mul(r, new(big.Rat).Mul(e, e)))
+	}
+	volume = new(big.Rat).Mul(proofbound.PiUpper, squares)
 	u := new(big.Rat).Add(new(big.Rat).Abs(cu), d)
 	v := new(big.Rat).Add(new(big.Rat).Abs(cv), d)
 	return volume, new(big.Rat).Mul(volume, u), new(big.Rat).Mul(volume, v), true
@@ -47,22 +64,35 @@ func CurvedMiterMassAllowance(prev, cur survey2d.SideWalk, radius proofbound.Rat
 // miter foot's travel and any circular connector between that foot and the
 // original normal foot.
 func CurvedMiterReachUpper(prev, cur survey2d.SideWalk, radius proofbound.RatInterval) (float64, bool) {
+	corner, ok := readCurvedMiterReach(prev, cur, radius)
+	return corner.reach, ok
+}
+
+// curvedMiterReach is what bounds the changed region at a curved miter: reach
+// at every offset up to the radius and, where scaled, slope*t+err at offset t.
+type curvedMiterReach struct {
+	reach, slope, err float64
+	scaled            bool
+}
+
+func readCurvedMiterReach(prev, cur survey2d.SideWalk, radius proofbound.RatInterval) (curvedMiterReach, bool) {
+	var none curvedMiterReach
 	if radius.Lo.Sign() <= 0 {
-		return 0, false
+		return none, false
 	}
 	r := proofbound.RatFloatUp(radius.Hi)
 	if proofbound.IsNonFinite(r) {
-		return 0, false
+		return none, false
 	}
 	speed, ok := capcontour.MiterLocusSpeedUpper(prev, cur, 0, r, cur.StartU, cur.StartV)
 	if !ok {
-		return 0, false
+		return none, false
 	}
-	cornerError := math.Max(proofbound.WalkEndBoundAllow(prev.EndBound),
-		proofbound.WalkEndBoundAllow(cur.StartBound))
-	reach := proofbound.AbsSumUpper(proofbound.ProductUpper(r, proofbound.AbsSumUpper(speed, 1)), cornerError)
-	if proofbound.IsNonFinite(reach) {
-		return 0, false
+	out := curvedMiterReach{slope: proofbound.AbsSumUpper(speed, 1), scaled: true,
+		err: math.Max(proofbound.WalkEndBoundAllow(prev.EndBound), proofbound.WalkEndBoundAllow(cur.StartBound))}
+	out.reach = proofbound.AbsSumUpper(proofbound.ProductUpper(r, out.slope), out.err)
+	if proofbound.IsNonFinite(out.reach) {
+		return none, false
 	}
 	for i, wall := range []survey2d.SideWalk{prev, cur} {
 		if !wall.IsCircular() {
@@ -79,14 +109,15 @@ func CurvedMiterReachUpper(prev, cur survey2d.SideWalk, radius proofbound.RatInt
 		// travel, every point of that trim stays no farther from the corner
 		// than its two endpoints. Otherwise the entire offset circle is the
 		// conservative enclosure.
-		if !curvedMiterShortArc(wall, radius, reach, end) {
-			reach = math.Max(reach, proofbound.AbsSumUpper(proofbound.ProductUpper(2, rad), r, end))
+		if !curvedMiterShortArc(wall, radius, out.reach, end) {
+			out.reach = math.Max(out.reach, proofbound.AbsSumUpper(proofbound.ProductUpper(2, rad), r, end))
+			out.scaled = false
 		}
 	}
-	if proofbound.IsNonFinite(reach) {
-		return 0, false
+	if proofbound.IsNonFinite(out.reach) {
+		return none, false
 	}
-	return reach, true
+	return out, true
 }
 
 // curvedMiterShortArc certifies that the continuously trimmed offset circle
