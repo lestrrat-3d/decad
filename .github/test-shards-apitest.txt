@@ -441,6 +441,8 @@
 2	0.20	TestPatternUnionFoldsPolygonalPinsIntoAMeshPlate
 2	0.02	TestPatternedCircularGroup
 3	1.10	TestBlindBoreIsExact
+3	1.00	TestBoreThroughBothPipeWallsIsExact
+3	1.00	TestBoreThroughOnePipeWallIsExact
 3	39.00	TestFacetedRetainedBlendSphereCornerSeamClear
 4	14.00	TestFlangedBentPipeIsExact
 4	1.44	TestLoftSectionsWholeCirclesAreTurned
