@@ -4,6 +4,7 @@ package gatewitness
 
 import (
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/cupwall"
@@ -123,13 +124,16 @@ func Prisms(payload topo.Payload) ([]prismrecord.Payload, float64, bool) {
 		return runs, proofbound.AbsSumUpper(pl.SectionDelta, pl.AxialDelta()), true
 	}
 	if pl, ok := payload.(pipejoin.Payload); ok {
-		// The prism and the pipe's straight runs are parts of the body (agent-docs/coplanar-contact-design.md §29.7).
-		witnesses, displacement := []prismrecord.Payload{pl.Prism}, pl.Prism.AxialDelta()
+		// The prisms and the pipe's straight runs are parts of the body (agent-docs/coplanar-contact-design.md §29.7).
+		// A bore lies strictly inside the pipe, so it leaves their convex hull, and with it the diameter, as it was.
+		witnesses, displacement := slices.Clone(pl.Prisms), 0.0
 		for _, span := range pl.Pipe.Spans {
 			if !span.Arc && !span.Axial {
 				witnesses = append(witnesses, span.Prism)
-				displacement = math.Max(displacement, span.Prism.AxialDelta())
 			}
+		}
+		for _, run := range witnesses {
+			displacement = math.Max(displacement, run.AxialDelta())
 		}
 		return witnesses, displacement, true
 	}

@@ -39,6 +39,7 @@
 0	23.10	TestCutChargedJoinKeepsBoreRims
 0	4.50	TestUnionRoundedRootLugsSerial
 1	0.01	Example_quickstart
+1	1.00	TestBoredPipeRecordNeedsOnePath
 1	0.01	TestCICPUClassShard1
 1	0.40	TestCachedRefinedTwistMeshKeepsItsChecks
 1	2.50	TestChamferCapLoopSubset
@@ -47,6 +48,7 @@
 1	0.05	TestConeFromFaceRefuses
 1	0.40	TestCounterboreShellMeshVolumeProof
 1	0.01	TestDyadicDirectedRoundingMatchesTheRationalOnes
+1	1.00	TestFlangedPipeKeepsTheBooleanUnbuilt
 1	0.20	TestFlushContactKeepsApart
 1	2.30	TestInsetTopFilletControls
 1	0.01	TestIntersectionVolumeOrthogonalRouteCommitsNothing

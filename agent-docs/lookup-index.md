@@ -345,7 +345,7 @@ Internal packages:
 - `helicalsweep/`: Builds and certifies the centered round-section Sweep over a helical span
 - `keptmesh/`: What a mesh leaves for its body under another placement
 - `loftfacestrim/`: Certifies the one-use LoftFaces toe Cut to heel Intersect cone continuation
-- `pipejoin/`: The record of a straight prism with a bent round bar standing on its caps
+- `pipejoin/`: The record of a bent round bar and the one or two straight prisms that its ends stand on or in
 - `planarsweep/`: Prepared sweep body paths
 - `revolveangle/`: Exact angle denotations and certified sweep extremes
 - `revolveaxis/`: Axis frames

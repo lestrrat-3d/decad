@@ -119,6 +119,7 @@
 1	0.01	TestFilletContextCancellationAtCommitLeavesReceiverLive
 1	2.00	TestFilletKeepsTheSourceAreaBound
 1	0.01	TestFilletTooLargeRadius
+1	1.00	TestFlangedBentPipeIsExact
 1	26.20	TestFlushRimSlotCut
 1	0.02	TestFreeformPrismChordsBothWalkDirectionsIdentically
 1	0.01	TestHoleDraftRefusals
@@ -990,6 +991,7 @@
 4	0.01	TestStitchFlatSourcesStayExact
 4	0.01	TestStitchRefusesIdenticalBoundedRimsWithNoSharedDenotation
 4	0.01	TestStitchTorusSolidMatchesTheRevolveEngine
+4	0.10	TestStraightPipeWithBossIsExact
 4	0.01	TestStraightSweepChamferRefusesOtherEdges
 4	1.30	TestStretchAgreesWithTheStretchedCubes
 4	0.01	TestSubDMeshRefinesToTheLimitFromInside

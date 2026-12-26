@@ -1842,7 +1842,7 @@ edge, a blend that reaches a hole and one that the prism refuses take the ordina
 
 **Two shapes.** The body keeps the ordinary Boolean result as its second shape (`agent-docs/thread-surface-design.md` §2),
 built when an operation first reads it. `Cut`, `Union`, `Hole` and the profile cuts first try the record itself
-(`cutTurned`), so a row of holes never builds that shape. The record keeps the body of each hole and boss, which the next
+(`extendRecord`), so a row of holes never builds that shape. The record keeps the body of each hole and boss, which the next
 operation copies, so it builds its own part alone. A placement builds them all anew. `Fillet` and `Chamfer` try the record
 too (`blendTurned`). Every other operation reads the second shape and does what it does without the record. A build under
 private identities takes no record.
@@ -1892,35 +1892,68 @@ closed mesh is checked for its displacement and that move together, first by one
 of that part if the sum is at least the finished mesh's `δ` and the facet's box is more than `2δ` away from the box of
 every other part and of the caps' unproved facets. Such a facet meets no other part, and its own part has been checked.
 
+**Work** (`revolveboretess.auditFacets`). Where the pairs ask for more work than one check may do, the facets are cut into two
+halves across their longest axis, each checked by itself, three times at most. The halves overlap by more than `2δ`, so every
+pair that could meet is in one of them (`halves`).
+
 `VerifyNone` skips that audit and keeps the check of the facets' areas.
 
-### 29.7 A prism with a joined bent bar
+### 29.7 Prisms with a joined bent bar
 
-`pipejoin.Payload` records a straight prism and a composite sweep of one full circle whose ends, one or both, stand on the
-prism's caps. It holds both parts' own records. `Union` builds it in either operand order, and both parts must have the
-same placement.
+`pipejoin.Payload` records a composite sweep of one full circle and one or two straight prisms. Each end of the sweep, or one
+of them, stands on a cap of a prism or in the prism. The record holds all parts' own records, and all have the same
+placement. `Union` builds it from a bar and a prism in either operand order, and adds the second prism to it (`extendRecord`).
 
 **Admission** (`pipejoin.Join`).
 
 - A foot is the first or last run of the path. The exact relative map (`prismplacement.ComposeExact`) restates its circle
-  and levels in the prism's frame. Its free end must lie at a cap's level, with the run on the side away from the prism,
-  and its disc must lie strictly inside the section and clear of its holes (`revolveseat.HoldsDisc`). The run is square on
-  the cap, so it meets the prism in that disc alone.
-- Every other run is strictly apart from the prism along one of the prism's three axes, both extents taken with their bounds.
+  and levels in the prism's frame. Its disc must lie strictly inside the section and clear of its holes
+  (`revolveseat.HoldsDisc`). The run leaves the prism through one cap, and its free end lies on that cap, inside the prism
+  or on the other cap.
+- The record holds the run from the cap on. What it drops lies in the prism, since the disc lies in the section and the
+  levels between the two caps. The held run is square on the cap, so it meets the prism in that disc alone. The cap's level
+  in the run's own frame must be a float. Where it needs rounding there is no record.
+- Every other run, and the other prism, is strictly apart from the prism along one of the prism's three axes, both extents
+  taken with their bounds.
 - Two feet on one cap have disjoint discs.
+
+**Names.** A bar that ends on the prism's other cap has its end disc in that cap. The cap then has the names of both faces.
+The ordinary Boolean drops the bar's name there where rounding leaves the bar's end just inside the cap. Its cap still goes
+with this one: `cutshape.Pair` matches the faces left over by a name that they share, one for one.
+
+**A bore along the bar** (`pipejoin.Bore`). `Cut` of a second such sweep from the bar, with or without prisms, is one more part
+of the record.
+
+- The runs between the two end runs hold the same frame, axis, angles and levels in both sweeps. The end runs lie on one
+  line by the exact relative map, and the bore's circle lies strictly inside the bar's. The bore then lies strictly inside
+  the bar, and in a prism inside the disc that the bar covers.
+- Each end of the bore lies on or beyond the outermost face there: the prism's other cap, or the bar's own end. The record
+  holds the bore up to that face, which it opens in one disc.
+- What sticks out of that face is strictly apart from every other run and prism, along one of its own three axes.
+
+The bore's walls have the bore's names and the opened faces keep theirs. Volume and first moments are those of the joined
+parts less the held bore's. A bore along another path, one that is not round, one that ends inside, a second one and a prism
+joined after it take the ordinary route. A record for a prism that joins after the bore is a possible later step.
 
 The bar's own build proves its runs clear of each other. The two parts therefore share the feet's discs and nothing else.
 Volume and first moments add up. The area is that of the faces left when each disc is taken out of both the cap and the bar.
-The prism and the bar's straight runs are parts of the body, so their stations bound its diameter from below.
+The prisms and the bar's straight runs are parts of the body, so their stations bound its diameter from below.
 
-A tube, a foot on a side wall, a stacked plate, or a foot that sinks in, hangs over an edge or covers part of a hole has no
-such record and takes the route it took before.
+A tube, a foot on a side wall, a stacked plate, a third prism, or a foot that hangs over an edge or covers part of a hole has
+no such record and takes the route it took before.
 
 **Later operations.** The body keeps the ordinary Boolean result as its second shape, as in §29.6, and every later operation
 reads that one. `LocatePoint` reads the two operands through `boolchain.RecordedOperands`, and the mesh where they leave the
 point open. `Body.Section` refuses the body, as it refuses the ordinary result.
 
-**Mesh** (`revolveboretess.Join`). The two parts' meshes are sewn as in §29.6, with the bar's triangles left as they are.
+**Mesh** (`revolveboretess.Join`). The parts' meshes are sewn as in §29.6, with the bar's triangles left as they are
+and the bore's turned over. A chord that is long beside the wall would run the bore's facets into the bar's, so the mesh takes
+at most half the wall (`Payload.Chord`), and shorter chords while two loops of a cap are not proven apart (`refineChord`). Both
+meet the tolerance asked for. No reader falls back on the ordinary Boolean, whose checks `Verify` does not run.
+
+**Mass** (`Payload.MassRecord`). The moments of the bar's runs and the prisms add up and those of the held bore's runs are
+taken off, as volume and first moments are. The mass needs no mesh, so it does not wait for `Verify`.
+
 A cap the bar stands on is never proved whole, since the bar rises above it. Its facets stay in the check of single pairs.
 
 ### 29.8 A turned part with straight holes
@@ -1952,7 +1985,7 @@ of the record take the ordinary Boolean.
 The routes of §29.5, §29.6 and §29.8 read both operands in one placement. Where a Revolve and the other operand, which is
 no Revolve, have different placements and every exact route has missed, `movedRevolveRoutes` writes the Revolve under the
 other's placement (`revolveseat.OnePlacement`) and runs these routes again. Where that is not exact and the other operand is
-an exact prism, the prism is written under the Revolve's placement instead. Its held normal must then stay in place too. `cutTurned` does the same for an operand that
+an exact prism, the prism is written under the Revolve's placement instead. Its held normal must then stay in place too. `extendRecord` does the same for an operand that
 already is a record of §29.6. No condition of a route changes.
 
 Only the Revolve's plane is restated (`prismplacement.Restated`). The meridian, the axis and the turn keep their plane
@@ -2020,7 +2053,10 @@ the attribution of the result's faces, and it is not kept.
 | `TestBentPipeOnPlateIsExact` | a handle above and below a plate, a handle on a plate with 49 holes, a bar with one free end | the closed volume and area within bounds under 1e-6, the face count, `Verify` Sound, and a fillet afterwards |
 | `TestTurnedToolsThroughEveryBoxFace` | a box drawn upright and lying down; a ball, a half ball, a cone, a cylinder, a stepped tool and a ring through each of its six faces, cut and joined | the faces by kind, the closed volume within a bound under 1e-6 mm³, each box face under its own name in its own plane with the area the tool leaves, and `Verify` Sound |
 | `TestJoinedPipeKeepsTheBooleanUnbuilt` | `Verify` and a turn of a plate with a handle | the ordinary Boolean stays unbuilt, and has the same faces when built |
-| `TestJoinedPipeRecordNeedsCleanFeet` | a tube, and bars through the plate, sunk in, over its edge and on a hole | no record, and the ordinary Boolean's volume within its bound |
+| `TestJoinedPipeRecordNeedsCleanFeet` | a bar sunk into the plate, also to a level that rounds, a tube, and bars through the plate, over its edge and on a hole | a record for the first alone, and the volume within its bound for all |
+| `TestFlangedBentPipeIsExact` | a flange at each end of a bar with one and with nine bends, flush with it or around an end inside, then a bore along the bar, also without flanges and with walls of 0.5 and 0.1 mm | the closed volume and area within bounds under 1e-6 before and after the bore, the names of the outer caps, the mass, its centre and the inertia of a tube with two rings before `Verify`, a mesh at 0.5 mm, and `Verify` Sound |
+| `TestBoredPipeRecordNeedsOnePath` | bores along another bend, as wide as the bar, ending inside, and with a loose end that runs into the bar | a record for the bore along the bar alone |
+| `TestFlangedPipeKeepsTheBooleanUnbuilt` | two flanges joined in both operand orders, and a bore through all | no step builds an earlier one's Boolean, and the faces of both shapes pair |
 | `TestTurnedHolesKeepTheBooleanUnbuilt` | queries, `Verify` and a further hole on a countersunk plate | the ordinary Boolean stays unbuilt until an operation needs it |
 | `TestBlendBesideTurnedHolesStaysExact` | a fillet, a chamfer, a chamfer of two distances and a further hole on a countersunk plate, beside the ordinary shapes | the closed volume within a bound under 1e-6 mm³ after each step, the same faces and names, `Verify` Sound with the second shape unbuilt |
 | `TestBlendBesideABallOrGrooveStaysExact` | a rounded upright edge of a cube with a ball, a half ball or a ring on its top, cut and joined | the closed volume within a bound under 1e-6 mm³, `Verify` Sound and the ordinary Boolean of both steps unbuilt |

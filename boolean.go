@@ -373,7 +373,7 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 			return out, err
 		}
 	}
-	if body, err := cutTurned(ctx, op, a, b, d.producerAt(ctx), cfg); err != nil {
+	if body, err := extendRecord(ctx, op, a, b, d.producerAt(ctx), cfg); err != nil {
 		return nil, err
 	} else if body != nil {
 		return commitBoolean(d, op, a, b, booleanBuild{ctx: ctx, route: routeSpan, body: body, span: 1})
@@ -663,7 +663,7 @@ func booleanHooks(cfg booleanConfig) booleandispatch.Hooks {
 
 func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body, ref producerID,
 	cfg booleanConfig) (*Body, error) {
-	if body, err := cutTurned(ctx, op, a, b, ref, cfg); body != nil || err != nil {
+	if body, err := extendRecord(ctx, op, a, b, ref, cfg); body != nil || err != nil {
 		return body, err
 	}
 	if err := askMeshes(ctx, a, b); err != nil {
@@ -735,8 +735,8 @@ func (b *Body) turnedHoles() bool {
 	return ok
 }
 
-// joinedPipe reports that b's own shape is the record of a prism with a joined pipe (agent-docs/coplanar-contact-design.md
-// §29.7).
+// joinedPipe reports that b's own shape is the record of a pipe joined to prisms, bored or both
+// (agent-docs/coplanar-contact-design.md §29.7).
 func (b *Body) joinedPipe() bool {
 	_, ok := ownNode(b).ReadPayload().(pipejoin.Payload)
 	return ok
@@ -781,34 +781,40 @@ func booleanApart(ctx context.Context, op meshbool.OperationKind, x, y *Body, re
 	return out, nil
 }
 
-// cutTurned cuts tool from target in the record that target's own shape is, or joins the two where either one's own shape
-// is that record. It hands a record of solids that are apart to booleanApart. It returns no body where there is no such
-// record or the result is none, and the caller then reads the ordinary shapes. It must run before readOperands builds the
-// record's. It is in root to read the private cut of both.
-func cutTurned(ctx context.Context, op meshbool.OperationKind, target, tool *Body, ref producerID, cfg booleanConfig) (*Body, error) {
+// extendRecord runs op on the record that an operand's own shape is: a further cut in a prism or a turned body with turned
+// holes or a boss on it, or a further prism at a joined pipe or a bore along it. It hands a record of solids that are apart to
+// booleanApart. It returns no body where no operand is such a record or the result is none, and the caller then reads the
+// ordinary shapes. It must run before readOperands builds an operand's. It is in root to read the private cut of both.
+func extendRecord(ctx context.Context, op meshbool.OperationKind, target, tool *Body, ref producerID, cfg booleanConfig) (*Body, error) {
 	if out, err := booleanApart(ctx, op, target, tool, ref, cfg); out != nil || err != nil {
 		return out, err
 	}
 	d := documentHandle(target.n.Doc)
-	combine, first, second := revolveinset.Cut, target, tool
-	if op == meshbool.OpUnion {
-		if combine = revolveinset.Union; !first.turnedHoles() {
-			first, second = second, first
-		}
-	} else if op != meshbool.OpCut {
-		return nil, nil //nolint:nilnil // the caller takes the ordinary route
+	extend, first, second := revolveinset.Cut, target, tool
+	if op == meshbool.OpUnion && (tool.turnedHoles() || tool.joinedPipe()) {
+		first, second = second, first
 	}
-	if cfg.matchingFaces || second.cut != nil || !first.turnedHoles() || !d.n.DefersBuild(ctx) {
+	switch {
+	case cfg.matchingFaces || second.cut != nil || !d.n.DefersBuild(ctx):
 		return nil, nil //nolint:nilnil // the caller takes the ordinary route
+	case op == meshbool.OpCut && first.turnedHoles():
+	case op == meshbool.OpCut && first.joinedPipe():
+		extend = pipejoin.Bore
+	case op == meshbool.OpUnion && first.turnedHoles():
+		extend = revolveinset.Union
+	case op == meshbool.OpUnion && first.joinedPipe():
+		extend = pipejoin.Join
+	default:
+		return nil, nil //nolint:nilnil // as above
 	}
 	evalCtx, err := d.evalContext(ctx)
 	if err != nil {
 		return nil, err
 	}
-	n, ok, err := combine(evalCtx, envOf(documentNode(d), ref), ownNode(first), ownNode(second))
+	n, ok, err := extend(evalCtx, envOf(documentNode(d), ref), ownNode(first), ownNode(second))
 	if err == nil && !ok { // a part placed otherwise than the record
 		if x, y, moved := revolveseat.OnePlacement(evalCtx, ownNode(first), ownNode(second)); moved {
-			n, ok, err = combine(evalCtx, envOf(documentNode(d), ref), x, y)
+			n, ok, err = extend(evalCtx, envOf(documentNode(d), ref), x, y)
 		}
 	}
 	if err != nil || !ok {
@@ -819,7 +825,7 @@ func cutTurned(ctx context.Context, op meshbool.OperationKind, target, tool *Bod
 	return out, nil
 }
 
-// blendTurned blends the edges of b that q selects in the record that b's own shape is, as cutTurned cuts it. They must be
+// blendTurned blends the edges of b that q selects in the record that b's own shape is, as extendRecord cuts it. They must be
 // upright edges of its prism, away from its turned holes. The result keeps the same blend of b's second shape as its own.
 // It must run before readOperands builds that one, and is in root to read the private cut.
 func blendTurned(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery, asym *asymmetricChamferOpts, blend blendFunc) (*Body, error) {

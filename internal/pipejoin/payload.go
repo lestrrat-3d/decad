@@ -1,4 +1,5 @@
-// Package pipejoin builds a straight prism joined to a bent round bar that stands on its caps
+// Package pipejoin builds one or two straight prisms joined to a bent round bar whose ends stand on or in them,
+// and a bore along that bar
 // (agent-docs/coplanar-contact-design.md §29.7).
 package pipejoin
 
@@ -6,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/big"
 	"slices"
@@ -14,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/compositesweep"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -23,6 +26,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -30,15 +34,22 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// Payload is the record of a prism and a bent bar that share one or two discs. Both parts have one placement.
+// Payload is the record of a bent bar and the one or two prisms that its ends stand on. Each end run is held from the cap that
+// it leaves, so the parts share discs alone. All parts have one placement.
 type Payload struct {
-	Prism prismrecord.Payload
-	Pipe  sweeprecord.Payload
-	// Feet names the prism's cap (Caps) that the pipe's start and end stand on, or is -1 for a free end.
-	Feet [2]int
+	Prisms []prismrecord.Payload
+	Pipe   sweeprecord.Payload
+	// Feet are where the pipe's start and end stand.
+	Feet [2]Foot
 	// PrismNames and PipeNames are the names of the faces that the result's come from, by their role in each part.
-	PrismNames, PipeNames map[string]Names
+	PrismNames []map[string]Names
+	PipeNames  map[string]Names
+	// Bore is a bore along the whole pipe, or nil.
+	Bore *Drill
 }
+
+// Foot names a prism and one of its caps (Caps). Prism is -1 for a free end.
+type Foot struct{ Prism, Cap int }
 
 // Names are one face's provenance.
 type Names struct{ Origins, Upstream []provenance.Ref }
@@ -47,41 +58,76 @@ type Names struct{ Origins, Upstream []provenance.Ref }
 var Caps = [2]string{provenance.RoleCapStart, provenance.RoleCapEnd}
 
 // Transform returns the placement both parts share.
-func (p Payload) Transform() r3.Transform { return p.Prism.Xform }
+func (p Payload) Transform() r3.Transform { return p.Pipe.Transform() }
+
+// MassRecord presents the parts to the mass integrator. They share the feet's discs alone and the held bore lies in them.
+func (p Payload) MassRecord() massmoment.SweepRecord {
+	record := p.Pipe.MassRecord()
+	for _, prism := range p.Prisms {
+		record.Spans = append(record.Spans, massmoment.SweepSpanRecord{Prism: prism.MassRecord()})
+	}
+	if p.Bore != nil {
+		record.Taken = p.Bore.Pipe.MassRecord().Spans
+	}
+	return record
+}
 
 // Placed rebuilds the body under a rigid placement. Join's facts are about the parts beside each other in their common
 // coordinates, which the placement carries over unchanged.
 func (p Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
-	p.Prism.Xform = composed
-	p.Pipe.Prism.Xform, p.Pipe.Spans = composed, slices.Clone(p.Pipe.Spans)
-	for i := range p.Pipe.Spans {
-		p.Pipe.Spans[i].Prism.Xform, p.Pipe.Spans[i].Revolve.Xform = composed, composed
+	p.Prisms, p.Pipe = slices.Clone(p.Prisms), placed(p.Pipe, composed)
+	for i := range p.Prisms {
+		p.Prisms[i].Xform = composed
+	}
+	if p.Bore != nil {
+		p.Bore = &Drill{Pipe: placed(p.Bore.Pipe, composed), Names: p.Bore.Names}
 	}
 	return Build(ctx, env, p)
 }
 
-// Join unites a and b where one is a straight prism and the other a composite sweep of a full circle that stands on the
-// prism's caps with an end or both. ok is false where the result is not proven to be such a record; another route must
-// then answer.
+func placed(pipe sweeprecord.Payload, composed r3.Transform) sweeprecord.Payload {
+	pipe.Prism.Xform, pipe.Spans = composed, slices.Clone(pipe.Spans)
+	for i := range pipe.Spans {
+		pipe.Spans[i].Prism.Xform, pipe.Spans[i].Revolve.Xform = composed, composed
+	}
+	return pipe
+}
+
+// recordOf is the record of a body that is one, or of a bent bar with two free ends. Its slices are the caller's own.
+func recordOf(body *topo.Body) (Payload, bool) {
+	switch p := body.Payload.(type) {
+	case Payload:
+		p.Prisms, p.PrismNames, p.Pipe.Spans = slices.Clone(p.Prisms), slices.Clone(p.PrismNames), slices.Clone(p.Pipe.Spans)
+		return p, true
+	case sweeprecord.Payload:
+		names, ok := namesOf(body)
+		p.Spans = slices.Clone(p.Spans)
+		return Payload{Pipe: p, Feet: [2]Foot{{Prism: -1}, {Prism: -1}}, PipeNames: names}, ok && roundBar(p)
+	}
+	return Payload{}, false
+}
+
+// Join unites a and b where one is a straight prism and the other a composite sweep of a full circle, or such a sweep joined
+// to a prism before, and an end of the sweep or both stand on the prism's caps or in it. ok is false where the result is not
+// proven to be such a record; another route must then answer.
 func Join(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
-	if _, sweep := a.Payload.(sweeprecord.Payload); sweep {
+	if _, plate := b.Payload.(prismrecord.Payload); !plate {
 		a, b = b, a
 	}
-	prism, plate := a.Payload.(prismrecord.Payload)
-	pipe, bent := b.Payload.(sweeprecord.Payload)
-	if !plate || !bent || pipe.Off != (sweeprecord.OffPath{}) || !a.Solid || !b.Solid || !revolveseat.ExactPrism(prism) || prism.Xform != pipe.Transform() {
+	prism, plate := b.Payload.(prismrecord.Payload)
+	if !plate || !a.Solid || !b.Solid {
 		return nil, false, nil
 	}
-	p := Payload{Prism: prism, Pipe: pipe}
-	p.Prism.Carriers = nil // its owner is the operand's body
-	var ok bool
-	if p.PrismNames, ok = namesOf(a); !ok {
+	p, ok := recordOf(a)
+	if !ok || p.Bore != nil {
 		return nil, false, nil
 	}
-	if p.PipeNames, ok = namesOf(b); !ok {
+	names, ok := namesOf(b)
+	if !ok || !revolveseat.ExactPrism(prism) || prism.Xform != p.Transform() {
 		return nil, false, nil
 	}
-	if p.Feet, ok = feet(ctx, prism, pipe); !ok {
+	prism.Carriers = nil // its owner is the operand's body
+	if !p.stand(ctx, prism, names) {
 		return nil, false, ctx.Err()
 	}
 	body, err := Build(ctx, env, p)
@@ -101,70 +147,148 @@ func namesOf(body *topo.Body) (map[string]Names, bool) {
 	return names, len(named) == len(topobuild.Faces(body))
 }
 
-// feet proves that pipe meets prism in one or two discs of its ends alone, each strictly inside a cap. An end run that
-// stands square on a cap lies beyond that cap's plane, where the prism has no point. Every other run must be strictly
-// apart from the prism along one of the prism's axes.
-func feet(ctx context.Context, prism prismrecord.Payload, pipe sweeprecord.Payload) ([2]int, bool) {
-	none := [2]int{-1, -1}
+// roundBar reports that pipe is an open bent bar of one full circle, built on exactly the path it states.
+func roundBar(pipe sweeprecord.Payload) bool {
 	outer := pipe.Prism.Profile.Outer.Segments
-	if pipe.SurfaceResult || pipe.ClosedComposite || len(pipe.Spans) < 2 || len(outer) != 1 || len(pipe.Prism.Profile.Holes) != 0 {
-		return none, false
+	if pipe.SurfaceResult || pipe.ClosedComposite || pipe.Off != (sweeprecord.OffPath{}) ||
+		len(pipe.Spans) < 2 || len(outer) != 1 || len(pipe.Prism.Profile.Holes) != 0 {
+		return false
 	}
-	if _, circle := outer[0].(sectionrecord.CircleSeg); !circle {
-		return none, false
-	}
-	found, last := none, len(pipe.Spans)-1
-	var at [2]sectionrecord.CircleSeg
-	for end, i := range [2]int{0, last} {
-		found[end], at[end] = foot(ctx, prism, pipe.Spans[i], end)
-	}
-	if found == none || found[0] == found[1] && !discsApart(at[0], at[1]) {
-		return none, false
-	}
-	for i, span := range pipe.Spans {
-		if i == 0 && found[0] >= 0 || i == last && found[1] >= 0 {
-			continue
-		}
-		if span.Axial || !apart(ctx, prism, span) {
-			return none, false
-		}
-	}
-	return found, true
+	_, circle := outer[0].(sectionrecord.CircleSeg)
+	return circle
 }
 
-// foot returns the prism's cap that span, the pipe's first (end 0) or last (end 1) run, stands on from outside with its
-// free end, and the disc it covers there in the prism's plane. It returns -1 where that is not proven.
-func foot(ctx context.Context, prism prismrecord.Payload, span sweeprecord.SpanPayload, end int) (int, sectionrecord.CircleSeg) {
-	none := sectionrecord.CircleSeg{}
+// stand adds prism, whose faces have names, to the record with the pipe's free ends that stand on it. It proves that what
+// the record then holds of the pipe meets prism in one or two discs alone, each strictly inside a cap, and that the rest of
+// the pipe lies in prism. A held end run lies beyond its cap's plane, where the prism has no point. Every other run, and
+// every other prism, must be strictly apart from prism along one of prism's axes. p's slices must be its own.
+func (p *Payload) stand(ctx context.Context, prism prismrecord.Payload, names map[string]Names) bool {
+	at, last := len(p.Prisms), len(p.Pipe.Spans)-1
+	var discs []sectionrecord.CircleSeg
+	var caps []int
+	for end, i := range [2]int{0, last} {
+		if p.Feet[end].Prism >= 0 {
+			continue
+		}
+		f, ok := foot(ctx, prism, p.Pipe.Spans[i], end)
+		if !ok {
+			continue
+		}
+		p.Feet[end], p.Pipe.Spans[i] = Foot{Prism: at, Cap: f.cap}, f.held
+		discs, caps = append(discs, f.disc), append(caps, f.cap)
+		if f.flush {
+			// The bar's end is a part of the prism's other cap, which answers to its names too.
+			role, end := Caps[1-f.cap], p.PipeNames[Caps[end]]
+			names = maps.Clone(names)
+			names[role] = Names{Origins: merged(names[role].Origins, end.Origins), Upstream: merged(names[role].Upstream, end.Upstream)}
+		}
+	}
+	if len(discs) == 0 || len(discs) == 2 && caps[0] == caps[1] && !discsApart(discs[0], discs[1]) {
+		return false
+	}
+	for i, span := range p.Pipe.Spans {
+		if i == 0 && p.Feet[0].Prism == at || i == last && p.Feet[1].Prism == at {
+			continue
+		}
+		if span.Axial || !apart(ctx, prism, extentOf(ctx, span)) {
+			return false
+		}
+	}
+	for _, other := range p.Prisms {
+		if !apart(ctx, prism, func(along r3.Vec) (float64, float64, float64, error) {
+			return other.ExtentBoundedAlong(ctx, along, freeform.NewFreeformWork(), nil)
+		}) {
+			return false
+		}
+	}
+	p.Prisms, p.PrismNames = append(p.Prisms, prism), append(p.PrismNames, names)
+	return true
+}
+
+// extentOf reads a run's extent along a direction, and the bound on both its ends.
+func extentOf(ctx context.Context, span sweeprecord.SpanPayload) func(r3.Vec) (float64, float64, float64, error) {
+	return func(along r3.Vec) (float64, float64, float64, error) {
+		if span.Arc {
+			return span.Revolve.ExtentBoundedAlong(ctx, along, freeform.NewFreeformWork())
+		}
+		return span.Prism.ExtentBoundedAlong(ctx, along, freeform.NewFreeformWork(), nil)
+	}
+}
+
+// shifted is level plus by. ok is false where that is no float.
+func shifted(level float64, by *big.Rat) (float64, bool) {
+	return new(big.Rat).Add(by, proofarith.FloatRat(level)).Float64()
+}
+
+func merged(a, b []provenance.Ref) []provenance.Ref {
+	out := slices.Clone(a)
+	for _, ref := range b {
+		if !slices.Contains(out, ref) {
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
+// standing is an end run of the pipe at a prism's cap.
+type standing struct {
+	held  sweeprecord.SpanPayload // the run from the cap on
+	disc  sectionrecord.CircleSeg // what it covers of the cap, in the prism's plane
+	cap   int
+	flush bool // the run went through the prism up to its other cap
+}
+
+// foot reads how span, the pipe's first (end 0) or last (end 1) run, leaves prism through a cap. Its free end lies on that
+// cap, inside the prism or on its other cap. ok is false where that is not proven, or where the cap's level in the run's own
+// frame is no float.
+func foot(ctx context.Context, prism prismrecord.Payload, span sweeprecord.SpanPayload, end int) (out standing, ok bool) {
 	run := span.Prism
 	if span.Arc || span.Axial || !revolveseat.ExactPrism(run) {
-		return -1, none
+		return out, false
 	}
 	plate, by := prism.PlacementOperand(), run.PlacementOperand()
 	relative, stated, err := prismplacement.ComposeExact(plate, by)
 	if err != nil || !stated {
-		return -1, none
+		return out, false
 	}
 	loop, low, high, exact, err := classbgeom.ReexpressAxialBoreTool(ctx, run.Profile.Outer, relative, plate, by)
 	if err != nil || !exact || len(loop.Segments) != 1 {
-		return -1, none
+		return out, false
 	}
 	disc, circle := loop.Segments[0].(sectionrecord.CircleSeg)
 	if !circle || !revolveseat.HoldsDisc(prism.Profile, disc) {
-		return -1, none
+		return out, false
 	}
-	// The free end is the run's start for the first run and its end for the last one. It must be the one at the cap.
-	free := low
-	if (end == 0) != (relative.Identity || relative.Map.Basis().EZ.Z > 0) {
-		free = high
+	// The free end is the run's start for the first run and its end for the last one. It must be the one at the prism.
+	along := relative.Identity || relative.Map.Basis().EZ.Z > 0
+	free, level := low, prism.Z1
+	out = standing{held: span, disc: disc, cap: 1, flush: low == prism.Z0}
+	if (end == 0) != along {
+		free, level = high, prism.Z0
+		out.cap, out.flush = 0, high == prism.Z1
 	}
-	switch {
-	case free == low && low == prism.Z1:
-		return 1, disc
-	case free == high && high == prism.Z0:
-		return 0, disc
+	if free < prism.Z0 || free > prism.Z1 || !(low < prism.Z0 || high > prism.Z1) {
+		return out, false
 	}
-	return -1, none
+	// The cap lies as far from the run's free end in the run's own frame as in the prism's.
+	in := new(big.Rat).Sub(proofarith.FloatRat(level), proofarith.FloatRat(free))
+	if !along {
+		in.Neg(in)
+	}
+	own, held := run.Z0, &out.held.Prism
+	if end == 1 {
+		own = run.Z1
+	}
+	cut, exact := shifted(own, in)
+	if !exact {
+		return out, false
+	}
+	if end == 0 {
+		held.Z0, held.Z0Denoted = cut, prismplacement.LevelDenotation{}
+	} else {
+		held.Z1, held.Z1Denoted = cut, prismplacement.LevelDenotation{}
+	}
+	return out, held.Z0 < held.Z1
 }
 
 // discsApart reports exactly that two discs have no common point.
@@ -178,19 +302,15 @@ func discsApart(a, b sectionrecord.CircleSeg) bool {
 	return squared.Rat().Cmp(reach.Mul(reach, reach)) > 0
 }
 
-// apart proves a run strictly apart from the prism along one of the prism's axes, bounds included.
-func apart(ctx context.Context, prism prismrecord.Payload, span sweeprecord.SpanPayload) bool {
+// apart proves a part strictly apart from the prism along one of the prism's axes, bounds included. other is the part's extent
+// along a direction and the bound on both its ends.
+func apart(ctx context.Context, prism prismrecord.Payload, other func(r3.Vec) (float64, float64, float64, error)) bool {
 	for _, along := range []r3.Vec{prism.Dir(0, 0, 1), prism.Dir(1, 0, 0), prism.Dir(0, 1, 0)} {
 		a0, a1, aBound, err := prism.ExtentBoundedAlong(ctx, along, freeform.NewFreeformWork(), nil)
 		if err != nil {
 			continue
 		}
-		var b0, b1, bBound float64
-		if span.Arc {
-			b0, b1, bBound, err = span.Revolve.ExtentBoundedAlong(ctx, along, freeform.NewFreeformWork())
-		} else {
-			b0, b1, bBound, err = span.Prism.ExtentBoundedAlong(ctx, along, freeform.NewFreeformWork(), nil)
-		}
+		b0, b1, bBound, err := other(along)
 		if err != nil {
 			continue
 		}
@@ -208,75 +328,153 @@ func apart(ctx context.Context, prism prismrecord.Payload, span sweeprecord.Span
 	return false
 }
 
-// Parts builds the prism and the pipe under one producer. discs are the pipe's ends that stand on a cap, and nil for a
-// free end.
-func (p Payload) Parts(ctx context.Context, env topo.Env) (prism, pipe *topo.Body, discs [2]*topo.Face, err error) {
-	if prism, err = prismrecord.Build(ctx, env, p.Prism, freeform.NewFreeformWork()); err != nil {
-		return nil, nil, discs, err
-	}
-	if pipe, err = p.Pipe.Placed(ctx, env, p.Prism.Xform); err != nil {
-		return nil, nil, discs, err
-	}
-	if len(prism.Lumps) != 1 || len(prism.Lumps[0].Shells) != 1 || len(pipe.Lumps) != 1 || len(pipe.Lumps[0].Shells) != 1 {
-		return nil, nil, discs, fmt.Errorf("%w: a joined pipe needs parts of one shell", decaderr.ErrUnsupported)
-	}
-	ends := topobuild.FacesByRole(pipe)
-	for end, c := range p.Feet {
-		if c < 0 {
-			continue
-		}
-		if discs[end] = ends[Caps[end]]; discs[end] == nil || len(discs[end].Loops) != 1 {
-			return nil, nil, discs, fmt.Errorf("%w: a joined pipe stands on one disc", decaderr.ErrUnsupported)
-		}
-	}
-	return prism, pipe, discs, nil
+// Parts are the bodies of a record's parts and the faces that they share.
+type Parts struct {
+	// Bodies are the prisms, then the pipe, and then the bore where there is one.
+	Bodies []*topo.Body
+	// Discs are the pipe's ends that stand on a cap, and nil for a free end.
+	Discs [2]*topo.Face
+	// Mouths are the bore's ends.
+	Mouths [2]*topo.Face
 }
 
-// Build makes the prism's body with the pipe's faces in place of its feet's discs. A disc's rim becomes a hole of the cap,
-// shared with the wall that stands on it.
+// pipeAt is the pipe's place in Parts.Bodies.
+func (p Payload) pipeAt() int { return len(p.Prisms) }
+
+// Mouth is the part, by its place in Bodies, and the cap (Caps) that the bore opens at an end of the pipe.
+func (p Payload) Mouth(end int) (part, c int) {
+	if foot := p.Feet[end]; foot.Prism >= 0 {
+		return foot.Prism, 1 - foot.Cap
+	}
+	return p.pipeAt(), end
+}
+
+// Parts builds the parts under one producer.
+func (p Payload) Parts(ctx context.Context, env topo.Env) (Parts, error) {
+	var out Parts
+	for _, prism := range p.Prisms {
+		body, err := prismrecord.Build(ctx, env, prism, freeform.NewFreeformWork())
+		if err != nil {
+			return Parts{}, err
+		}
+		out.Bodies = append(out.Bodies, body)
+	}
+	pipes := []sweeprecord.Payload{p.Pipe}
+	if p.Bore != nil {
+		pipes = append(pipes, p.Bore.Pipe)
+	}
+	for _, pipe := range pipes {
+		body, err := pipe.Placed(ctx, env, p.Transform())
+		if err != nil {
+			return Parts{}, err
+		}
+		out.Bodies = append(out.Bodies, body)
+	}
+	for _, part := range out.Bodies {
+		if len(part.Lumps) != 1 || len(part.Lumps[0].Shells) != 1 {
+			return Parts{}, fmt.Errorf("%w: a joined pipe needs parts of one shell", decaderr.ErrUnsupported)
+		}
+	}
+	for i := range pipes {
+		ends := topobuild.FacesByRole(out.Bodies[p.pipeAt()+i])
+		for end, foot := range p.Feet {
+			if i == 0 && foot.Prism < 0 {
+				continue
+			}
+			disc := ends[Caps[end]]
+			if disc == nil || len(disc.Loops) != 1 {
+				return Parts{}, fmt.Errorf("%w: a joined pipe ends in one disc", decaderr.ErrUnsupported)
+			}
+			if i == 0 {
+				out.Discs[end] = disc
+			} else {
+				out.Mouths[end] = disc
+			}
+		}
+	}
+	return out, nil
+}
+
+// Build makes one body of the parts. A disc that the pipe stands on leaves both its faces, and its rim becomes a hole of the
+// cap, shared with the wall that stands on it. An end of the bore opens its cap the same way, and the bore's faces turn over.
 func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
-	body, pipe, discs, err := p.Parts(ctx, env)
+	parts, err := p.Parts(ctx, env)
 	if err != nil {
 		return nil, err
 	}
-	shell, sewn := body.Lumps[0].Shells[0], make(map[*topo.Edge]struct{})
-	faces, walls := topobuild.FacesByRole(body), topobuild.FacesByRole(pipe)
-	for c, role := range Caps {
-		var open []*topo.Face
-		for end, disc := range discs {
-			if disc != nil && p.Feet[end] == c {
-				open = append(open, disc)
-			}
+	body, sewn := parts.Bodies[0], make(map[*topo.Edge]struct{})
+	roles := make([]map[string]*topo.Face, len(parts.Bodies))
+	for i, part := range parts.Bodies {
+		roles[i] = topobuild.FacesByRole(part)
+	}
+	open := func(part, c int, discs []*topo.Face, turned bool) error {
+		if len(discs) == 0 {
+			return nil
 		}
-		if len(open) == 0 {
-			continue
-		}
-		old := faces[role]
+		old, own := roles[part][Caps[c]], parts.Bodies[part].Lumps[0].Shells[0].Faces
 		if old == nil {
-			return nil, fmt.Errorf("%w: a prism with a joined pipe has no such cap", decaderr.ErrUnsupported)
+			return fmt.Errorf("%w: a part of a joined pipe has no such cap", decaderr.ErrUnsupported)
 		}
-		faces[role] = topobuild.OpenFace(env.Alloc, body, old, open, false)
-		shell.Faces[slices.Index(shell.Faces, old)] = faces[role]
-		for _, disc := range open {
+		cover := topobuild.OpenFace(env.Alloc, body, old, discs, turned)
+		roles[part][Caps[c]], own[slices.Index(own, old)] = cover, cover
+		for _, disc := range discs {
 			for _, use := range disc.Loops[0].CoEdges {
-				use.Edge.Convex = false // the wall rises out of the cap
+				use.Edge.Convex = turned // a wall that stands on the cap rises out of it
 				sewn[use.Edge] = struct{}{}
 			}
 		}
+		return nil
 	}
-	for _, part := range []struct {
-		faces map[string]*topo.Face
-		names map[string]Names
-	}{{faces, p.PrismNames}, {walls, p.PipeNames}} {
-		for role, face := range part.faces {
-			names := part.names[role]
-			face.Origins, face.Upstream = slices.Clone(names.Origins), slices.Clone(names.Upstream)
+	for at := range parts.Bodies {
+		for c := range Caps {
+			var feet, mouths []*topo.Face
+			for end, foot := range p.Feet {
+				if foot == (Foot{Prism: at, Cap: c}) {
+					feet = append(feet, parts.Discs[end])
+				}
+				if part, in := p.Mouth(end); p.Bore != nil && part == at && in == c {
+					mouths = append(mouths, parts.Mouths[end])
+				}
+			}
+			if err := open(at, c, feet, false); err != nil {
+				return nil, err
+			}
+			if err := open(at, c, mouths, true); err != nil {
+				return nil, err
+			}
 		}
 	}
-	for _, face := range topobuild.Faces(pipe) {
-		if face != discs[0] && face != discs[1] {
-			face.Body = body
-			shell.Faces = append(shell.Faces, face)
+	names := append(slices.Clone(p.PrismNames), p.PipeNames)
+	if p.Bore != nil {
+		names = append(names, p.Bore.Names)
+		bore := parts.Bodies[len(parts.Bodies)-1]
+		for _, edge := range topobuild.Edges(bore) {
+			if _, mouth := sewn[edge]; !mouth {
+				edge.Convex = !edge.Convex
+			}
+		}
+		for _, face := range topobuild.Faces(bore) {
+			stitchrecord.ReverseFaceOrientation(face)
+		}
+	}
+	shell := body.Lumps[0].Shells[0]
+	for i, part := range parts.Bodies {
+		for role, face := range roles[i] {
+			from := names[i][role]
+			face.Origins, face.Upstream = slices.Clone(from.Origins), slices.Clone(from.Upstream)
+		}
+		if i == 0 {
+			shell.Faces = slices.DeleteFunc(shell.Faces, parts.shared)
+			continue
+		}
+		for _, face := range topobuild.Faces(part) {
+			if !parts.shared(face) {
+				face.Body = body
+				shell.Faces = append(shell.Faces, face)
+			}
+		}
+		if i <= p.pipeAt() {
+			body.Bounds = around(body.Bounds, part.Bounds)
 		}
 	}
 	if err := compositesweep.AuditBoundary(ctx, body, sewn); err != nil {
@@ -287,12 +485,23 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 			return nil, fmt.Errorf("%w: the boundary of a prism with a joined pipe is not closed", decaderr.ErrUnsupported)
 		}
 	}
-	body.Bounds = around(body.Bounds, pipe.Bounds)
-	if err := revolvebore.Add(body, pipe); err != nil {
-		return nil, err
+	if joined := parts.Bodies[1 : p.pipeAt()+1]; len(joined) != 0 {
+		if err := revolvebore.Add(body, joined...); err != nil {
+			return nil, err
+		}
+	}
+	if p.Bore != nil {
+		if err := revolvebore.Subtract(body, parts.Bodies[p.pipeAt()+1]); err != nil {
+			return nil, err
+		}
 	}
 	body.Payload = p
 	return body, nil
+}
+
+// shared reports whether face lies between two parts or closes the bore, so that the body does not have it.
+func (p Parts) shared(face *topo.Face) bool {
+	return face == p.Discs[0] || face == p.Discs[1] || face == p.Mouths[0] || face == p.Mouths[1]
 }
 
 // around is the box of two boxes. The least and greatest of two readings are off by no more than the worse of them.

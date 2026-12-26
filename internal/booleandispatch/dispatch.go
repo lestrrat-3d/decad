@@ -425,9 +425,13 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 			return body, ok, err
 		}
 	}
-	// agent-docs/coplanar-contact-design.md §29.6: a prism or a turned body less a turned part along its axis.
+	// agent-docs/coplanar-contact-design.md §29.6, §29.7: a prism or a turned body less a turned part along its axis, and a
+	// bent bar less a bore along it.
 	if hooks.Inset && op == meshbool.OpCut {
 		if body, ok, err := revolveinset.Cut(ctx, env, a, b); err != nil || ok {
+			return body, ok, err
+		}
+		if body, ok, err := pipejoin.Bore(ctx, env, a, b); err != nil || ok {
 			return body, ok, err
 		}
 	}

@@ -22,14 +22,14 @@ func Bored(ctx context.Context, body *topo.Body, p revolveinset.Bored, chord flo
 	if err != nil {
 		return nil, err
 	}
-	tools := make([]attached, len(holes))
+	parts := []sewnPart{{body: turned, mesh: base}}
 	for i, h := range holes {
 		pm, err := prismtess.Build(ctx, h.Body, p.Posts[i], func(loop, seg int) string { return fmt.Sprintf("side(%d,%d)", loop, seg) },
 			chord, proofs, nil, 0)
 		if err != nil {
 			return nil, err
 		}
-		tools[i] = attach(h, pm)
+		parts = append(parts, attach(h, pm))
 	}
-	return sew(ctx, body, turned, capCovers(p.Plate, ends), base, tools, proofs)
+	return sew(ctx, body, parts, []host{hostOf(0, p.Plate, ends)}, proofs)
 }

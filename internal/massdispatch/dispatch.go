@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
@@ -74,6 +75,10 @@ func Properties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, d
 	}
 	if sweep, ok := b.Payload.(sweeprecord.Payload); ok && sweep.Off == (sweeprecord.OffPath{}) {
 		result, err := massmoment.SweepProperties(ctx, sweep.MassRecord(), b.Centroid, density)
+		return analyticOrMeshMassProperties(ctx, mesher, b, density, result, err)
+	}
+	if pipe, ok := b.Payload.(pipejoin.Payload); ok {
+		result, err := massmoment.SweepProperties(ctx, pipe.MassRecord(), b.Centroid, density)
 		return analyticOrMeshMassProperties(ctx, mesher, b, density, result, err)
 	}
 	if cup, ok := b.Payload.(cupwall.Payload); ok {

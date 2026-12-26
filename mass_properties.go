@@ -50,7 +50,8 @@ func massPropertiesFromReadings(readings massmoment.MassReadings, err error) (Ma
 // by revolving an axis-incident rectangle, full and partial revolves of any
 // integrated section about an exact in-plane axis under any frame and rigid
 // placement, admitted full-length axial prism cuts of a linear Revolve,
-// sweeps whose spans those prism and revolve paths admit, cups
+// sweeps whose spans those prism and revolve paths admit, a bent round bar with
+// the flanges joined to its ends and a bore along it, cups
 // whose outer and cavity prisms they admit, and faceted Boolean solids with a
 // certified occupied-volume bound. Every other solid, and a sweep or cup the
 // analytic arms refuse, is integrated over its VerifyAll mesh when that mesh

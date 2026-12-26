@@ -103,7 +103,10 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return apartMesh(ctx, b, p, chord, verify, opts)
 	}
 	if p, ok := b.Payload.(pipejoin.Payload); ok {
-		return joinedPipeMesh(ctx, b, p, chord, opts)
+		// The audit of the whole mesh proves the bore's chords clear of the bar's.
+		return refineChord(p.Chord(chord), func(chord float64) (*topo.Mesh, error) {
+			return joinedPipeMesh(ctx, b, p, chord, opts)
+		})
 	}
 	if p, ok := b.Payload.(revolveinset.Bored); ok {
 		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
@@ -373,21 +376,21 @@ func displacedCapBlendMesh(ctx context.Context, b *topo.Body, dp capblend.Displa
 	return mesh, nil
 }
 
-// joinedPipeMesh meshes the two parts of a joined pipe and sews them at its feet. It asks each part for every check, whatever
+// joinedPipeMesh meshes the parts of a joined pipe and sews them at its feet. It asks each part for every check, whatever
 // the caller asks for: the volume proof of the whole is made of theirs.
 func joinedPipeMesh(ctx context.Context, b *topo.Body, p pipejoin.Payload, chord float64, opts Options) (*topo.Mesh, error) {
 	env := topo.Env{Doc: &topo.Document{}, Ref: b.Origin.Producer, Alloc: revolveboretess.ScratchAlloc{}}
-	prism, pipe, discs, err := p.Parts(ctx, env)
+	parts, err := p.Parts(ctx, env)
 	if err != nil {
 		return nil, err
 	}
-	var meshes [2]*topo.Mesh
-	for i, part := range []*topo.Body{prism, pipe} {
+	meshes := make([]*topo.Mesh, len(parts.Bodies))
+	for i, part := range parts.Bodies {
 		if meshes[i], err = Body(ctx, part, chord, All, opts); err != nil {
 			return nil, err
 		}
 	}
-	return revolveboretess.Join(ctx, b, p, prism, pipe, discs, meshes[0], meshes[1])
+	return revolveboretess.Join(ctx, b, p, parts, meshes)
 }
 
 // sweepMesh meshes the body that a sweep's record builds, before the charge of a rounded path.
