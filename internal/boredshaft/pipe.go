@@ -347,13 +347,24 @@ func (s seat) hold(tool prismrecord.Payload) (b Bore, length iv, ok bool) {
 	own := axesOf(tool, tu, tv)
 	radius := radiusOf(s.prism)
 	defect := 4 * (s.defect + toolDefect)
-	reach := radius + (s.prism.Z1 - s.prism.Z0) + s.frame.Origin.Len() + own.Origin.Len() + (tool.Z1 - tool.Z0)
+	offset := own.Origin.Sub(s.frame.Origin)
+	lengths := radius + (s.prism.Z1 - s.prism.Z0) + (tool.Z1 - tool.Z0)
 	// Both held centres are off the ones their records denote.
-	pad := intervaljet.Up((s.origin+toolOrigin)*(1+defect) + (frameSlack+defect)*reach)
-	if !(s.origin+pad <= level*radius) {
-		return Bore{}, iv{}, false
+	padOver := func(reach float64) float64 {
+		return intervaljet.Up((s.origin+toolOrigin)*(1+defect) + (frameSlack+defect)*reach)
 	}
-	return Bore{Point: s.frame.local(own.Origin.Sub(s.frame.Origin), pad), Dir: s.frame.local(own.Z, intervaljet.Up(frameSlack+defect)),
+	// reach bounds how far a removed point lies from the bore's held Point, in either reading of it.
+	reach := lengths + s.frame.Origin.Len() + own.Origin.Len()
+	pad := padOver(reach)
+	if !(s.origin+pad <= level*radius) {
+		// Far from the world's origin that allowance is too wide. The frame's rounding and the map's stretch act on
+		// the offset between the two centres only; s.origin and toolOrigin carry what the centres themselves are off by.
+		reach = lengths + 2*offset.Len()
+		if pad = padOver(reach); !(s.origin+pad <= level*radius) {
+			return Bore{}, iv{}, false
+		}
+	}
+	return Bore{Point: s.frame.local(offset, pad), Dir: s.frame.local(own.Z, intervaljet.Up(frameSlack+defect)),
 		Radius: wide(r, defect),
 		// Twice the pad, for the point, and twice again what the direction and the radius can add across the reach.
 		Slip: intervaljet.Up(2 * (pad + (frameSlack+defect)*(reach+r)))}, wide(tool.Z1-tool.Z0, defect), true
