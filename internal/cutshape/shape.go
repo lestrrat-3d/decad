@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
+	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
@@ -15,8 +16,10 @@ type Pieces interface {
 	Piece(f *topo.Face) int
 }
 
-// Pair maps the faces of one shape of a body to those of the other. Both shapes have one face for each list of origins,
-// or several that the record of one shape tells apart (Pieces). Where they do not, ok is false.
+// Pair maps the faces of one shape of a body to those of the other. A face goes with the one of the same origins, or, among
+// several that the record of one shape tells apart (Pieces), with the one of the same number. In a body without such a
+// record, one shape can name a source face that the other found covered, or list its names in another order. A face left over
+// there goes with the one face left over that shares an origin with it. Where a face of either shape stays alone, ok is false.
 func Pair(from, to *topo.Body) (faces map[*topo.Face]*topo.Face, ok bool) {
 	fs, ts := topobuild.Faces(from), topobuild.Faces(to)
 	left := topobuild.NewFacesByOrigins(ts)
@@ -25,15 +28,24 @@ func Pair(from, to *topo.Body) (faces map[*topo.Face]*topo.Face, ok bool) {
 		pieces, _ = to.Payload.(Pieces)
 	}
 	faces = make(map[*topo.Face]*topo.Face, len(fs))
-	var like []*topo.Face
+	if len(fs) != len(ts) {
+		return faces, false
+	}
+	var over []*topo.Face
 	for _, f := range fs {
 		if t := left.Take(f.Origins); t != nil {
 			faces[f] = t
-		} else if like = append(like, f); pieces == nil {
-			return faces, false
+		} else {
+			over = append(over, f)
 		}
 	}
-	for _, f := range like {
+	switch {
+	case len(over) == 0:
+		return faces, true
+	case pieces == nil:
+		return faces, pairByOneName(faces, over, ts)
+	}
+	for _, f := range over {
 		piece := pieces.Piece(f)
 		t := left.TakeWhere(f.Origins, func(t *topo.Face) bool { return pieces.Piece(t) == piece })
 		if t == nil {
@@ -41,7 +53,41 @@ func Pair(from, to *topo.Body) (faces map[*topo.Face]*topo.Face, ok bool) {
 		}
 		faces[f] = t
 	}
-	return faces, len(fs) == len(ts)
+	return faces, true
+}
+
+// pairByOneName adds to faces each face of over with the one face of ts that is not taken yet and shares an origin with it.
+// It reports false where there is none, or more than one.
+func pairByOneName(faces map[*topo.Face]*topo.Face, over, ts []*topo.Face) bool {
+	taken := make(map[*topo.Face]struct{}, len(ts))
+	for _, t := range faces {
+		taken[t] = struct{}{}
+	}
+	named := make(map[provenance.Ref][]*topo.Face, len(over))
+	for _, t := range ts {
+		if _, ok := taken[t]; ok {
+			continue
+		}
+		for _, origin := range t.Origins {
+			named[origin] = append(named[origin], t)
+		}
+	}
+	for _, f := range over {
+		var one *topo.Face
+		for _, origin := range f.Origins {
+			for _, t := range named[origin] {
+				if one != nil && one != t {
+					return false
+				}
+				one = t
+			}
+		}
+		if _, twice := taken[one]; one == nil || twice {
+			return false
+		}
+		faces[f], taken[one] = one, struct{}{}
+	}
+	return true
 }
 
 // FaceMates maps each face of one shape of a body to the one face of the other with its origins. A face has no entry where
