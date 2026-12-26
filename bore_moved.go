@@ -60,7 +60,7 @@ func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
 				return nil, err
 			}
 			placed, err := placedShape(ctx, o, place)
-			out.cut.direct.Store(err == nil && still && b.cut.direct.Load())
+			out.cut.direct.Store(err == nil && still && b.cut.direct.Load() && movesMeshBy(o, motion))
 			return placed, err
 		},
 		ready: func() (*Body, error) { return out.operandIn(context.WithoutCancel(ctx)) },
