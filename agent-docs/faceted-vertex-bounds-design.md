@@ -498,6 +498,10 @@ and what a move into both shows, are the same.
 6. `E` is the longest of the shortest moves over the pairs left, plus rounding.
 7. Any plane serves a face, because `over` and `under` are measured from the plane taken. The closer reading below takes one
    square to the mean normal of the face's facets, which makes both small on a curved face.
+8. The reading ends before any point is tested where two faces, one of each set, look so squarely at each other that no move
+   leads out of both (`opposed`). Every choice of moves asks for `n·x ≥ δ₁` and `m·x ≥ δ₂` along a normal of each face, so
+   `|x|·|n+m| ≥ δ₁+δ₂`, and there is no bound where that needs more than the window's room. Two faces of one exact plane
+   are left to step 5.
 
 **Second reading** (`cellBound`). It answers for mixed regions, equal cones and slivers, where the first gives no bound.
 
