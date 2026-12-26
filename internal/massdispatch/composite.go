@@ -23,7 +23,11 @@ func compositeOf(payload topo.Payload) (massmoment.Composite, bool) {
 		c.Revolves = []massmoment.RevolveRecord{p.Candidate.Revolve.MassRecord()}
 		c.PrismHoles = []massmoment.PrismRecord{p.Candidate.Tool.MassRecord()}
 	case revolveinset.Payload:
-		c.Prisms = []massmoment.PrismRecord{p.Prism.MassRecord()}
+		if p.Host == nil {
+			c.Prisms = []massmoment.PrismRecord{p.Prism.MassRecord()}
+		} else { // Prism is the host's ring the parts were proven in; the body is the turned host itself
+			c.Revolves = []massmoment.RevolveRecord{p.Host.Turned.MassRecord()}
+		}
 		for _, v := range p.Voids {
 			c.RevolveHoles = append(c.RevolveHoles, v.Turned.MassRecord())
 		}
@@ -54,7 +58,7 @@ func compositeOf(payload topo.Payload) (massmoment.Composite, bool) {
 // faces are not all in Faces, and one whose ends do not share one frame are not read.
 func columnsOf(p breprecord.Payload) (massmoment.Composite, bool) {
 	var c massmoment.Composite
-	if len(p.LoopBands) != 0 || len(p.Junctions) != 0 || p.BossShell != nil || p.PocketShell != nil || p.InsetRim {
+	if len(p.LoopBands) != 0 || len(p.Junctions) != 0 || p.BossShell != nil || p.PocketShell != nil || p.InsetRim || p.BoxBevel != nil {
 		return c, false
 	}
 	first := slices.IndexFunc(p.Faces, func(f breprecord.Face) bool { return f.Planar() && f.Sweep == (r3.Vec{}) })

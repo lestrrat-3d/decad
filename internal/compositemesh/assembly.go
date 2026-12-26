@@ -138,6 +138,7 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 	used := make([]bool, len(piece.Vertices))
 	// faces holds the composite face of each face of the piece, nil for a dropped cap.
 	faces := map[*topo.Face]*topo.Face{}
+	roles := map[*topo.Face]string{} // the composite role of each face of the piece
 	for t, triangle := range piece.Triangles {
 		source := piece.Source[t]
 		face, seen := faces[source]
@@ -157,7 +158,7 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 				}
 				topobuild.SetFaceBound(a.mesh, face, proofbound.AbsSumUpper(bound, maxMove))
 			}
-			faces[source] = face
+			faces[source], roles[source] = face, role
 		}
 		if face == nil {
 			continue
@@ -186,7 +187,7 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 		}
 		topobuild.AddTriangle(a.mesh, [3]int{local[triangle[0]], local[triangle[1]], local[triangle[2]]}, face)
 		if a.keep != nil {
-			a.keep.triangle(role)
+			a.keep.triangle(roles[piece.Source[t]])
 		}
 		if len(a.mesh.Triangles) > MaxFacets {
 			return proofbound.WithWorkLimit(fmt.Errorf(`%w: the composite sweep mesh exceeds the fixed facet ceiling`, decaderr.ErrUnsupported),

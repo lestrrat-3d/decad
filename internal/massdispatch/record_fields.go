@@ -25,15 +25,16 @@ var recordFields = map[reflect.Type]string{
 	reflect.TypeFor[revolvebore.Payload]():   "Candidate placement",
 	reflect.TypeFor[revolvebore.Candidate](): "Revolve Tool OriginalTool ToolReversed Meridian Caps TargetOrigins ToolOrigins",
 	reflect.TypeFor[revolveinset.Payload]():  "Inset Names made",
-	reflect.TypeFor[revolveseat.Inset]():     "Prism Voids Bosses",
-	reflect.TypeFor[revolveseat.Part]():      "Turned Tool Discs centre reach whole",
+	reflect.TypeFor[revolveseat.Inset]():     "Prism Host Voids Bosses",
+	reflect.TypeFor[revolveseat.Host]():      "Turned Faces",
+	reflect.TypeFor[revolveseat.Part]():      "Turned Tool Discs Host Covers foot centre reach whole Leans box",
 	reflect.TypeFor[revolveinset.Bored]():    "Bored Walls",
 	reflect.TypeFor[revolveseat.Bored]():     "Turned Tool Plate Posts Loops Ends",
 	reflect.TypeFor[stackedrecord.Payload](): "Slabs Interfaces Frame Xform SectionDelta Rounded RepeatInsetLocal ClosedShell Upstream",
 	reflect.TypeFor[stackedrecord.Slab]():    "Regions Z0 Z1 Z0Delta Z1Delta Z0Denoted Z1Denoted",
 	reflect.TypeFor[breprecord.Payload](): "InsetRim Faces Xform Stack PointQueryCut SlabCut CarrierCharge LoopBands Junctions BossShell " +
-		"PocketShell LoopPatches Upstream Reads",
-	reflect.TypeFor[breprecord.Face](): "InsetWall Frame Region Outward Sweep Wall Z0 Z1 Z0Delta Z1Delta Side0 Side1 Delta Role Blend " +
+		"PocketShell LoopPatches BoxBevel Upstream Reads",
+	reflect.TypeFor[breprecord.Face](): "InsetWall Frame Region Outward Sweep Wall Z0 Z1 Z0Delta Z1Delta Denoted Side0 Side1 Delta Role Blend " +
 		"WallCarrier WallLine CarrierKnown CarrierDelta Rounded Rim0Cuts Rim1Cuts",
 	reflect.TypeFor[breprecord.LoopBand](): "Face Loop Orig Setback Sigma Kind Selected CapWalk CapArc Terminals Restore Walks Corners " +
 		"SphereFaces Motion",
@@ -42,11 +43,11 @@ var recordFields = map[reflect.Type]string{
 	reflect.TypeFor[capblend.Setback](): "Dc DcDelta Ds DsDelta",
 	reflect.TypeFor[prismrecord.Payload](): "Profile Frame Z0 Z1 Z0Delta Z1Delta Z0Denoted Z1Denoted Xform BlendSegs BlendKind SectionDelta " +
 		"ExactCarriers Carriers Rounded Walks SurfaceResult Upstream tube tubeOwner InsetBlend",
-	reflect.TypeFor[revolveplan.Payload](): "Profile Frame Ax Phi0 Phi1 Full Den Xform SurfaceResult SectionDelta SectionWhole " +
+	reflect.TypeFor[revolveplan.Payload](): "Profile Frame OriginRest Ax Phi0 Phi1 Full Den Xform SurfaceResult SectionDelta SectionWhole " +
 		"SectionCutsOnly Carriers RadialProof AxisVec BlendSegs BlendKind SourceSideOrigins " +
 		"DraftCircleCaps DraftCircleShellRoles",
 	reflect.TypeFor[revolveangle.Sweep](): "Phi0 Phi1",
-	reflect.TypeFor[revolveaxis.Frame](): "AU AV AUBound AVBound DU DV DUBound DVBound SnapTol RadialAdmitAllow RadialProof RadialLower " +
+	reflect.TypeFor[revolveaxis.Frame](): "AU AV AUBound AVBound DU DV DUBound DVBound SnapTol RadialAdmitAllow RadialProof RadialLower FreeformLower " +
 		"AxialExtentUpper Snap",
 	reflect.TypeFor[revolveaxis.SnapAllow](): "Area First Mixed Second",
 }

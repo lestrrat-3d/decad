@@ -21,8 +21,10 @@ import (
 // define a revolve's mass moments. Bounds and allowances state whether the
 // analytic path can charge every term.
 type RevolveRecord struct {
-	Profile                            momentinput.Profile
-	Frame                              r3.Frame
+	Profile momentinput.Profile
+	Frame   r3.Frame
+	// OriginRest is what Frame's origin leaves out of the true one, before Transform.
+	OriginRest                         r3.Vec
 	Transform                          r3.Transform
 	Den                                revolveangle.Sweep
 	Phi0, Phi1                         float64

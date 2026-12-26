@@ -15,7 +15,7 @@ import (
 // §8.9). A record with any other band, or with faces that Faces does not hold, is not read.
 func facesOf(p breprecord.Payload) (massmoment.FacesRecord, bool) {
 	refuse := massmoment.FacesRecord{}
-	if len(p.Faces) == 0 || len(p.Junctions) != 0 || p.BossShell != nil || p.PocketShell != nil || p.InsetRim {
+	if len(p.Faces) == 0 || len(p.Junctions) != 0 || p.BossShell != nil || p.PocketShell != nil || p.InsetRim || p.BoxBevel != nil {
 		return refuse, false
 	}
 	embeds, err := breprecord.Embeds(p.Faces)

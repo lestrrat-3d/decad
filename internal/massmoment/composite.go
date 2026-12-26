@@ -2,8 +2,10 @@ package massmoment
 
 import (
 	"context"
+	"fmt"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
@@ -76,6 +78,22 @@ func RevolveWorldMoments(ctx context.Context, p RevolveRecord, anchor r3.Vec) (M
 	heldOrigin := p.Transform.Apply(p.Frame.ToWorldUV(p.AU, p.AV))
 	originBound := proofbound.ExactFrameLiftRound(p.Frame, p.Transform, p.AU, p.AV, 0, heldOrigin)
 	delta := proofbound.HeldDelta(heldOrigin, anchor)
-	world = Shift(world, [3]*big.Rat{delta[0].Rat(), delta[1].Rat(), delta[2].Rat()})
+	shift := [3]*big.Rat{delta[0].Rat(), delta[1].Rat(), delta[2].Rat()}
+	if p.OriginRest != (r3.Vec{}) {
+		placement, err := PlacementRotation(p.Transform)
+		if err != nil {
+			return Moments{}, err
+		}
+		rest, ok := ExactVec(p.OriginRest)
+		if !ok {
+			return Moments{}, fmt.Errorf("%w: revolve frame origin is not finite", decaderr.ErrNotFinite)
+		}
+		for i := range shift {
+			for k := range rest {
+				shift[i].Add(shift[i], new(big.Rat).Mul(placement[i][k], rest[k]))
+			}
+		}
+	}
+	world = Shift(world, shift)
 	return WidenTranslation(world, originBound)
 }
