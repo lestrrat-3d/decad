@@ -57,7 +57,11 @@ func (c attemptContext) Value(key any) any {
 
 func (g gateAttempt) heldCheck() *topo.HeldCheck {
 	g.shifts = maps.Clone(g.shifts)
-	return topo.NewHeldCheck(g.run)
+	check := topo.NewHeldCheck(g.run)
+	if g.chain != nil && coarseTrial(g.values, g.op, g.a, g.b) == nil {
+		check.SetRefusal(g.chain)
+	}
+	return check
 }
 
 // run answers as the attempt would have, had it run both gates itself.

@@ -95,6 +95,7 @@ func (b *Body) ProvenBounds(ctx context.Context) (measurement.Box, bool) {
 func NewUnprovenCheck(err error) *HeldCheck {
 	c := NewHeldCheck(func(context.Context) error { return err })
 	c.unproven = true
+	c.SetRefusal(err)
 	return c
 }
 

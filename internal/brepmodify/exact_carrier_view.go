@@ -36,7 +36,10 @@ func exactCarrierViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *to
 	if !ok || pp.SectionDelta == 0 || pp.SurfaceResult || len(edges) == 0 {
 		return nil, false, nil
 	}
-	record, hasRecord, err := prismrecord.CarrierRecordOf(proofbound.NewWorkBudget(ctx), b)
+	if view, only := prismrecord.BlendView(b); only {
+		pp = view
+	}
+	record, hasRecord, err := prismrecord.BlendCarrierRecordOf(proofbound.NewWorkBudget(ctx), b)
 	if err != nil {
 		return nil, false, err
 	}

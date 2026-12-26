@@ -4183,3 +4183,7 @@
 8	1.00	TestMovesThatRoundAwayKeepTheAnswers
 8	1.00	TestMovedBoreKeepsItsContact
 15	0.50	TestBoredPipeWallBesideWideBores
+4	0.1	TestFilletAFlatCutIntoAShaft
+5	0.1	TestCrossingCutKeepsItsOwnBound
+1	0.6	TestBlendsOnACrossingBooleanResult
+4	0.1	TestCrossingCutNearTangentFillet
