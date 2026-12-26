@@ -82,6 +82,9 @@ func (s brepLoopSelection) edges() []*topo.Edge {
 // complete loops of a symmetric Fillet that cannot be partitioned, the loop
 // network pre-pass runs first (networkPrePass).
 func brepLoopRoute(ctx context.Context, env topo.Env, bp breprecord.Payload, call Request) (*topo.Body, error) {
+	if bp.Walks == nil {
+		bp.Walks = &breprecord.WalkReads{}
+	}
 	r, err := newBrepLoopRead(ctx, bp, call)
 	if err != nil {
 		return nil, err

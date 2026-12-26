@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -129,7 +128,7 @@ func (bp Payload) extentReader() brepgeom.ExtentReader {
 		if item != held {
 			held, walks = item, nil
 			if item < len(bp.Faces) {
-				walks = analyticWalks(ctx, bp.Faces[item].View(bp.Xform).Profile)
+				walks = analyticWalks(ctx, bp.Faces[item].View(bp.Xform).Profile, bp.Walks)
 			}
 		}
 		return bp.extentWith(ctx, item, axis, work, walks)
@@ -141,7 +140,7 @@ func (bp Payload) extentReader() brepgeom.ExtentReader {
 // answers nil where the reading must resolve the profile itself: for any other
 // profile, for one whose walks do not resolve or whose record cannot be
 // compared with itself, and once ctx is cancelled, which the reading reports.
-func analyticWalks(ctx context.Context, profile momentinput.Profile) *momentinput.ProfileWalks {
+func analyticWalks(ctx context.Context, profile momentinput.Profile, reads *WalkReads) *momentinput.ProfileWalks {
 	loops := append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...)
 	resolved := make([][]survey2d.SegmentWalk, len(loops))
 	for li, loop := range loops {
@@ -155,7 +154,7 @@ func analyticWalks(ctx context.Context, profile momentinput.Profile) *momentinpu
 			if ctx.Err() != nil {
 				return nil
 			}
-			w, err := boundarywalk.WalkOf(seg, nil)
+			w, err := reads.Of(seg, nil)
 			if err != nil {
 				return nil
 			}

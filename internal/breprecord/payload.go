@@ -441,6 +441,8 @@ type Payload struct {
 	// Reads is the loop reads a rewrite hands to the build that follows it.
 	// Build drops it, so no body's payload carries one.
 	Reads *LoopReads
+	// Walks is the segment walks shared the same way, and dropped the same way.
+	Walks *WalkReads
 }
 
 // SurveyClass names the payload class a staged survey diagnostic reports
