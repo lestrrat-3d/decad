@@ -46,11 +46,11 @@ func CompositeUnitInertia(ctx context.Context, c Composite, anchor r3.Vec) (Unit
 			total = [2]func(a, b Moments) Moments{Add, Sub}[i](total, part)
 		}
 	}
-	return worldUnitInertia(total)
+	return WorldUnitInertia(total)
 }
 
-// worldUnitInertia is the centroidal inertia at density one of moments already stated in world coordinates.
-func worldUnitInertia(world Moments) (UnitInertia, error) {
+// WorldUnitInertia is the centroidal inertia at density one of moments already stated in world coordinates.
+func WorldUnitInertia(world Moments) (UnitInertia, error) {
 	identity := [3][3]*big.Rat{}
 	for i := range 3 {
 		for j := range 3 {

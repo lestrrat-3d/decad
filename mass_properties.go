@@ -61,6 +61,7 @@ func massPropertiesFromReadings(readings massmoment.MassReadings, err error) (Ma
 // A faceted result of a strictly contained Cut may use immutable source V/P/Q
 // moments when they agree with the audited mesh readings and improve the full
 // mass-property tuple. Otherwise the verified-mesh reading is returned.
+// A round shaft or pipe with round bores cut through or into it is integrated from its exact faces, without Verify.
 // It returns ErrUnsupported for other solids rather than estimating their inertia.
 // It runs no check left to [Document.Verify]. An answer integrated over the
 // body's mesh needs those checks passed, so it is ErrUnsupported until Verify
@@ -72,6 +73,13 @@ func (b *Body) MassProperties(ctx context.Context, density units.Value) (MassPro
 		return MassProperties{}, fmt.Errorf("%w: nil body", ErrDegenerate)
 	}
 	if b.cut != nil && b.cut.exact {
+		// A shaft or a pipe with round bores answers from its own faces, which wait for no check.
+		if err := topo.SettleHeldChecks(ctx, ownNode(b)); err != nil {
+			return MassProperties{}, err
+		}
+		if readings, ok, err := massdispatch.BoredProperties(ctx, ownNode(b), density); ok || err != nil {
+			return massPropertiesFromReadings(readings, err)
+		}
 		if b.builtCut() == nil {
 			// The mesh that answers waits for Verify, so the refusal before it needs no mesh.
 			if err := massmoment.CheckDensity(density); err != nil {

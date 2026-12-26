@@ -136,7 +136,7 @@ func (p BlendedPrism) UnitInertia(ctx context.Context, anchor r3.Vec) (UnitInert
 	if err != nil {
 		return UnitInertia{}, err
 	}
-	return worldUnitInertia(world)
+	return WorldUnitInertia(world)
 }
 
 // WorldMoments integrates the body about anchor: the sharp prism, less the straight piece between each rim's two levels
@@ -161,5 +161,5 @@ func (p BlendedPrism) WorldMoments(ctx context.Context, anchor r3.Vec) (Moments,
 			return Moments{}, err
 		}
 	}
-	return worldMoments(local, p.Prism.Frame, p.Prism.Transform, anchor)
+	return WorldMoments(local, p.Prism.Frame, p.Prism.Transform, anchor)
 }

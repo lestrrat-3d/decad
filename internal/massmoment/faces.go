@@ -46,7 +46,7 @@ func (p FacesRecord) UnitInertia(ctx context.Context, anchor r3.Vec) (UnitInerti
 	if err != nil {
 		return UnitInertia{}, err
 	}
-	return worldUnitInertia(world)
+	return WorldUnitInertia(world)
 }
 
 // FacesWorldMoments integrates the solid about anchor in world coordinates.
@@ -65,7 +65,7 @@ func FacesWorldMoments(ctx context.Context, p FacesRecord, anchor r3.Vec) (Momen
 			return Moments{}, err
 		}
 	}
-	return worldMoments(local, p.Frame, p.Transform, anchor)
+	return WorldMoments(local, p.Frame, p.Transform, anchor)
 }
 
 // facesMoments sums the divergence theorem's flux over the faces, about the frames' shared origin:

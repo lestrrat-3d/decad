@@ -270,7 +270,8 @@ and ask again. `BOM`, `JointReport`, `Exploded` and `Views` have that list.
   mesh, and `Body.LocatePoint` returns `PointUndecided` for one. They need a verified mesh, so call `Verify` first.
 - `Body.MassProperties` returns `ErrUnsupported` for a body it reads from its mesh, such as a mesh Boolean or a retained
   blend. Call `Verify` first. A prism, sweep, cup or revolve that it integrates from its own record answers without
-  `Verify`, as does a plate with exact turned holes or bosses, or a stacked prism. `dynamics.NewWorld` returns `ErrUnsupported` for any body with a `Density` and an unrun check.
+  `Verify`, as does a plate with exact turned holes or bosses, a stacked prism, or a round shaft or pipe with round
+  bores cut through or into it (not crossing round bars). `dynamics.NewWorld` returns `ErrUnsupported` for any body with a `Density` and an unrun check.
 
 After a failed check, `Body.Tessellate` at `VerifyBoundary` or above, the section and point queries that read the
 mesh, STEP, IGES, `MassProperties` and the contact queries forward the error that the check returned.

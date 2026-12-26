@@ -28,7 +28,7 @@ func PrismWorldMoments(ctx context.Context, record PrismRecord, anchor r3.Vec) (
 	if err != nil {
 		return Moments{}, err
 	}
-	world, err := worldMoments(local, record.Frame, record.Transform, anchor)
+	world, err := WorldMoments(local, record.Frame, record.Transform, anchor)
 	if err != nil {
 		return Moments{}, err
 	}
@@ -52,8 +52,8 @@ func prismFrameMoments(ctx context.Context, record PrismRecord) (Moments, error)
 	return Shift(local, [3]*big.Rat{new(big.Rat), new(big.Rat), midpoint}), nil
 }
 
-// worldMoments carries moments about frame's origin, along its axes, to world coordinates about anchor.
-func worldMoments(local Moments, frame r3.Frame, transform r3.Transform, anchor r3.Vec) (Moments, error) {
+// WorldMoments carries moments about frame's origin, along its axes, to world coordinates about anchor.
+func WorldMoments(local Moments, frame r3.Frame, transform r3.Transform, anchor r3.Vec) (Moments, error) {
 	linear, err := PrismRotation(frame, transform)
 	if err != nil {
 		return Moments{}, err
