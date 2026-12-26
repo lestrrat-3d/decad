@@ -204,20 +204,32 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		if err != nil {
 			return verifyPairOutcome{}, err
 		}
+		// A reading whose bound misses the tolerance replaces nothing that the caller asked for: the later routes still
+		// get their chance at it.
 		if ok && read.Overlap {
-			return out, out.appendOverlap(ctx, a, b, vocab.Measurement{
+			volume := vocab.Measurement{
 				Value:     units.CubicMillimeters(read.Volume),
 				Exactness: measurement.ExactnessOf(read.Bound),
 				Bound:     units.CubicMillimeters(read.Bound),
-			}, cfg.Rel)
+			}
+			pairD, err := pairkernel.PairGateDiameter(ctx, a, b, nil)
+			if err != nil {
+				return verifyPairOutcome{}, err
+			}
+			if pass, _, _ := InterferenceToleranceRef(volume, a, b, pairD, cfg.Rel); pass {
+				return out, out.appendOverlap(ctx, a, b, volume, cfg.Rel)
+			}
 		}
-		if ok && !overlapping {
+		if ok && !read.Overlap && !overlapping {
 			diam, err := pairkernel.PairGateDiameter(ctx, a, b, nil)
 			if err != nil {
 				return verifyPairOutcome{}, err
 			}
-			res = pairkernel.Result{
+			found := pairkernel.Result{
 				Verdict: boundaryaudit.PairDisjoint, Lo: read.Lo, Hi: read.Hi, Exact: read.Lo == read.Hi, Diam: diam,
+			}
+			if pass, _, _ := gapTolerance(pairkernel.GapMeasurement(found), diam, cfg.Rel); pass || !cfg.Clearances {
+				res = found
 			}
 		}
 	}
