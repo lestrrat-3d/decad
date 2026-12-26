@@ -3201,6 +3201,7 @@
 13	0.01	TestContactPairSourceSpherePair
 13	0.01	TestContainerVerifyContainers
 13	0.01	TestCopyRotationOptionErrors
+13	0.05	TestCutCornerShellsAsDrawnInOne
 13	0.05	TestCutCornersTakeBlends
 13	13.80	TestCutOfHoledDiscLeavesNoFold
 13	0.01	TestCutRemovingEverythingIsEmpty
