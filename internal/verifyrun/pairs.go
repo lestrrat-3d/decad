@@ -23,7 +23,9 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/tolerance"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/turnedoutline"
 	"github.com/lestrrat-3d/decad/internal/verifyoption"
+	"github.com/lestrrat-3d/units"
 )
 
 // This file is Verify's pair partition (agent-docs/interference-design.md §2):
@@ -194,6 +196,31 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 			return verifyPairOutcome{}, err
 		}
 	}
+	// Two round parts about one line are read by their outlines, without a mesh: what the kernel leaves open, and the
+	// volume of an overlap it proves without containment.
+	overlapping := res.Verdict == boundaryaudit.PairOverlapping && res.Containment == nil
+	if overlapping || res.Verdict == boundaryaudit.PairUndecided {
+		read, ok, err := turnedoutline.Between(ctx, a, b)
+		if err != nil {
+			return verifyPairOutcome{}, err
+		}
+		if ok && read.Overlap {
+			return out, out.appendOverlap(ctx, a, b, vocab.Measurement{
+				Value:     units.CubicMillimeters(read.Volume),
+				Exactness: measurement.ExactnessOf(read.Bound),
+				Bound:     units.CubicMillimeters(read.Bound),
+			}, cfg.Rel)
+		}
+		if ok && !overlapping {
+			diam, err := pairkernel.PairGateDiameter(ctx, a, b, nil)
+			if err != nil {
+				return verifyPairOutcome{}, err
+			}
+			res = pairkernel.Result{
+				Verdict: boundaryaudit.PairDisjoint, Lo: read.Lo, Hi: read.Hi, Exact: read.Lo == read.Hi, Diam: diam,
+			}
+		}
+	}
 	if res.Verdict == boundaryaudit.PairUndecided && cfg.Clearances {
 		found, ok, err := cutPairGap(ctx, history, a, b, geomCache)
 		if err != nil {
@@ -322,10 +349,17 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		out.undecided = true
 		return out, nil
 	}
+	return out, out.appendOverlap(ctx, a, b, volume, cfg.Rel)
+}
+
+// appendOverlap records a proven overlap of a and b with its volume, and the diagnostic of a volume whose bound is
+// beyond the relative tolerance rel.
+func (out *verifyPairOutcome) appendOverlap(ctx context.Context, a, b *topo.Body, volume vocab.Measurement,
+	rel float64) error {
 	out.interferences = append(out.interferences, Interference{A: a, B: b, Volume: volume})
 	pairD, err := pairkernel.PairGateDiameter(ctx, a, b, nil)
 	if err != nil {
-		return verifyPairOutcome{}, err
+		return err
 	}
 	obs := volume
 	out.diagnostics = append(out.diagnostics, Diagnostic{
@@ -336,7 +370,7 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		Observed: &obs,
 		Message:  "the pair is proven to overlap",
 	})
-	pass, ref, haveRef := InterferenceToleranceRef(volume, a, b, pairD, cfg.Rel)
+	pass, ref, haveRef := InterferenceToleranceRef(volume, a, b, pairD, rel)
 	if !pass {
 		beyond := Diagnostic{
 			Code:     vocab.DiagMeasurementBeyondTolerance,
@@ -347,12 +381,12 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 			Message:  fmt.Sprintf("the overlap-volume reading's bound %s is beyond the relative tolerance", volume.Bound),
 		}
 		if haveRef {
-			beyond.Required = tolerance.RequiredThreshold(cfg.Rel*ref, volume.Value)
+			beyond.Required = tolerance.RequiredThreshold(rel*ref, volume.Value)
 		}
 		out.diagnostics = append(out.diagnostics, beyond)
 		out.undecided = true
 	}
-	return out, nil
+	return nil
 }
 
 // thinWallOverlap reports whether two prisms of one direction share levels and have sections that only the exact numbers
