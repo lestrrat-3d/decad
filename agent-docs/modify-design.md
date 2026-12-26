@@ -2256,9 +2256,9 @@ A Cut of a clipped cutter can record that `Verify` will refuse it: the cutter's 
 pair (the chain-depth gate, `faceted-vertex-bounds-design.md` §5), and no source record can lift it. The chamfer then
 builds every cutter once more, with the chord sagitta scaled so the coarsest refused cutter lands at half its gate, and
 cuts again (`cutFinerOnce`). The second result replaces the first only when it builds and records no chain-depth
-refusal of either operand. A share below 1/8 of 0.0002 mm is not tried. Nor is a retry whose result, scaled from the
-first by the cutters' facets, would pass `maxRetryFacets`, since the first result stays alive beside it. A chamfer with
-no such refusal is cut once, as above.
+refusal of either operand. A share below 1/8 of 0.0002 mm is not tried. Nor is a retry made when the first pass's cutter
+and result facets, grown by the square root of the sagitta ratio, pass `maxRetryFacets`, since the first result stays
+alive beside it; the finer cutters are then not built. A chamfer with no such refusal is cut once, as above.
 On a straight prism whose section is one strictly convex loop of lines its result carries §8.3.3's record, so a later
 `Chamfer` of the remaining cap edges rebuilds both sets of bevels.
 
