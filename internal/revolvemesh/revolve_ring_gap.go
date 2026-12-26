@@ -5,6 +5,7 @@ import (
 
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/r3"
 )
 
 // ringGapMinSamples is the meridian sample count from which EmitRings reads its
@@ -62,6 +63,44 @@ func ringGapWithin(axial, radial, rho ringTerm, held, limit float64) bool {
 		(math.Abs(radial.hi)+math.Abs(radial.lo))*rho.err +
 		(math.Abs(rho.hi)+math.Abs(rho.lo))*radial.err
 	return (gap+small*0x1p-49+width)*ringGapSlack+ringGapFloor <= limit
+}
+
+// PlacedRound is the largest ExactRigidPointRound over the vertices held that xform carried unplaced to. A coordinate proven
+// within the largest gap read so far takes no exact reading, so the answer is the same.
+func PlacedRound(xform r3.Transform, unplaced, held []r3.Vec) float64 {
+	basis, translation, largest := xform.Basis(), xform.Translation(), 0.0
+	for j, p := range unplaced {
+		within := true
+		for i := range 3 {
+			within = within && placedGapWithin(
+				[3]float64{VecComponent(basis.EX, i), VecComponent(basis.EY, i), VecComponent(basis.EZ, i)},
+				p, VecComponent(translation, i), VecComponent(held[j], i), largest)
+		}
+		if !within {
+			largest = max(largest, exactRigidGap(xform, p, held[j]))
+		}
+	}
+	return proofbound.Radius3D(largest)
+}
+
+// placedGapWithin reports whether |row·p + t − held| is proven to be at most limit, by ringGapWithin's reasoning. False proves
+// nothing.
+func placedGapWithin(row [3]float64, p r3.Vec, t, held, limit float64) bool {
+	lead, leadLow := ringTwoSum(t, -held)
+	low, small, exact := leadLow, math.Abs(leadLow), true
+	for i, r := range row {
+		x := VecComponent(p, i)
+		exact = exact && (r == 0 || math.Abs(r) == 1)
+		product := r * x
+		productLow := math.FMA(r, x, -product)
+		lead, leadLow = ringTwoSum(lead, product)
+		low += leadLow + productLow
+		small += math.Abs(leadLow) + math.Abs(productLow)
+	}
+	if exact && lead == 0 && small == 0 {
+		return true // no step rounded, as under a mirror through the origin
+	}
+	return (math.Abs(lead+low)+small*0x1p-49)*ringGapSlack+ringGapFloor <= limit
 }
 
 // ringTwoSum returns the rounded sum of a and b and, when it is finite, the

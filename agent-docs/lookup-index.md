@@ -342,6 +342,7 @@ Internal packages:
 - `equalbars/`: The mesh of the union or common part of two crossing round bars of one radius
 - `helicalpath/`: Records the exact inputs
 - `helicalsweep/`: Builds and certifies the centered round-section Sweep over a helical span
+- `keptmesh/`: What a mesh leaves for its body under another placement
 - `loftfacestrim/`: Certifies the one-use LoftFaces toe Cut to heel Intersect cone continuation
 - `pipejoin/`: The record of a straight prism with a bent round bar standing on its caps
 - `planarsweep/`: Prepared sweep body paths

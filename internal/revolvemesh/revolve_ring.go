@@ -15,7 +15,21 @@ import (
 func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis,
 	idealBasis RevolveBasis3Iv, xform r3.Transform, full bool,
 	budget *proofbound.WorkBudget) ([]r3.Vec, float64, float64, error) {
-	var vertices []r3.Vec
+	vertices, _, deltaC, deltaR, err := emitRings(loops, angular, basis, idealBasis, xform, full, false, budget)
+	return vertices, deltaC, deltaR, err
+}
+
+// EmitPlacedRings is EmitRings with the unplaced vertices as its second result.
+func EmitPlacedRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis,
+	idealBasis RevolveBasis3Iv, xform r3.Transform, full bool,
+	budget *proofbound.WorkBudget) (placed, unplaced []r3.Vec, deltaC, deltaR float64, err error) {
+	return emitRings(loops, angular, basis, idealBasis, xform, full, true, budget)
+}
+
+func emitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis,
+	idealBasis RevolveBasis3Iv, xform r3.Transform, full, keep bool,
+	budget *proofbound.WorkBudget) ([]r3.Vec, []r3.Vec, float64, float64, error) {
+	var vertices, unplaced []r3.Vec
 	deltaC, deltaR := 0.0, 0.0
 	identityPlacement := xform == r3.Identity()
 	var fixed [3]bool
@@ -43,13 +57,15 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 		}
 	}
 	largest := 0.0
+	size := ringVertices(loops, angular.Samples)
+	vertices = make([]r3.Vec, 0, size)
+	if keep {
+		unplaced = make([]r3.Vec, 0, size)
+	}
 	for li := range loops {
 		for si := range loops[li] {
 			s := &loops[li][si]
-			count := angular.Samples
-			if s.OnAxis {
-				count = 1
-			}
+			count := ringSize(s, angular.Samples)
 			s.Ring = make([]int, count)
 			axial := proofbound.IvVec3Add(idealBasis.A3, proofbound.IvVec3Mul(idealBasis.W, s.ZIv))
 			localAxial := basis.A3.Add(basis.W.Scale(s.Z))
@@ -77,13 +93,13 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 			var firstLocal, firstPlaced r3.Vec
 			for l := range count {
 				if err := budget.Step(); err != nil {
-					return nil, 0, 0, err
+					return nil, nil, 0, 0, err
 				}
 				cos, sin := angular.Cos[l], angular.Sin[l]
 				local := localAxial.Add(basis.E0.Scale(cos).Add(basis.E1.Scale(sin)).Scale(s.Rho))
 				placed := xform.Apply(local)
 				if !proofbound.FiniteVec(local) || !proofbound.FiniteVec(placed) {
-					return nil, 0, 0, fmt.Errorf(`%w: a revolve mesh vertex is not finite`, decaderr.ErrUnsupported)
+					return nil, nil, 0, 0, fmt.Errorf(`%w: a revolve mesh vertex is not finite`, decaderr.ErrUnsupported)
 				}
 				radial := radials[l]
 				if s.OnAxis {
@@ -111,27 +127,49 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 					gapR = ExactRigidPointRound(xform, local, placed)
 				}
 				if proofbound.IsNonFinite(gapC) || proofbound.IsNonFinite(gapR) {
-					return nil, 0, 0, fmt.Errorf(`%w: a revolve mesh vertex states no bound on the rounding its own construction committed`, decaderr.ErrUnsupported)
+					return nil, nil, 0, 0, fmt.Errorf(`%w: a revolve mesh vertex states no bound on the rounding its own construction committed`, decaderr.ErrUnsupported)
 				}
 				deltaC = math.Max(deltaC, gapC)
 				deltaR = math.Max(deltaR, gapR)
 				if l == 0 {
 					firstLocal, firstPlaced = local, placed
 				} else if !s.OnAxis && (local == prevLocal || placed == prevPlaced) {
-					return nil, 0, 0, errRevolveRingCollapse
+					return nil, nil, 0, 0, errRevolveRingCollapse
 				}
 				prevLocal, prevPlaced = local, placed
 				s.Ring[l] = len(vertices)
 				vertices = append(vertices, placed)
+				if keep {
+					unplaced = append(unplaced, local)
+				}
 			}
 			// A full turn closes onto its own first vertex, so the wrap is the
 			// one adjacent pair the walk above never compared.
 			if full && !s.OnAxis && count > 1 && (prevLocal == firstLocal || prevPlaced == firstPlaced) {
-				return nil, 0, 0, errRevolveRingCollapse
+				return nil, nil, 0, 0, errRevolveRingCollapse
 			}
 		}
 	}
-	return vertices, deltaC, deltaR, nil
+	return vertices, unplaced, deltaC, deltaR, nil
+}
+
+// ringSize is the number of vertices of s's ring: one on the axis.
+func ringSize(s *RevMeridian, samples int) int {
+	if s.OnAxis {
+		return 1
+	}
+	return samples
+}
+
+// ringVertices is the number of vertices of all rings.
+func ringVertices(loops [][]RevMeridian, samples int) int {
+	count := 0
+	for _, loop := range loops {
+		for i := range loop {
+			count += ringSize(&loop[i], samples)
+		}
+	}
+	return count
 }
 
 func meridianSamples(loops [][]RevMeridian) int {

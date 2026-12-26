@@ -6,6 +6,7 @@ package tessellation
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/orderedwork"
@@ -404,8 +405,20 @@ func requireCycleOrPathLink(center int, link map[int][]int) error {
 // agent-docs/tessellation-design.md §4's signed-volume audit runs on it too, for
 // every payload class that assembles its own triangle set.
 func OrientationSign(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec) int {
-	return orientationSum(vertices, triangles, anchor,
-		orderedwork.EachWorkers(len(triangles), orientationParallelMin)).Sign()
+	sign, _ := SixfoldVolume(vertices, triangles, anchor)
+	return sign
+}
+
+// SixfoldVolume is the sign of the sum OrientationSign reads, six times the signed
+// volume a closed mesh encloses, and a lower bound on the size of that sum.
+func SixfoldVolume(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec) (sign int, size float64) {
+	exact := orientationSum(vertices, triangles, anchor, orderedwork.EachWorkers(len(triangles), orientationParallelMin))
+	if f, ok := exact.Float64(); ok {
+		size = math.Abs(f)
+	} else {
+		size = math.Nextafter(math.Abs(f), 0)
+	}
+	return exact.Sign(), size
 }
 
 const (

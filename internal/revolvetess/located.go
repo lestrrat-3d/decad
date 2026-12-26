@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveproof"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/r3"
 )
 
 // errorSlices is the number of cells locate makes along one straight wall
@@ -34,15 +35,22 @@ type errorCell struct {
 // stages, and freeform is the free-form meridian's term of the volume error.
 // Each chord charges budget one step.
 func locate(budget *proofbound.WorkBudget, m *topo.Mesh, p *revolvePlan, chords []errorCell, area, freeform, deltaC, deltaR float64) error {
-	coord := proofbound.AbsSumUpper(deltaC, deltaR)
-	rest := proofbound.AbsSumUpper(freeform,
-		proofbound.SweptVolumeAllow(deltaC, area), proofbound.SweptVolumeAllow(deltaR, area),
-		revolveaxis.SectionVolumeAllow(p.rp.SectionDelta, p.Sweep, p.rp.Sweep().Bound, p.section))
+	coord, rest := proofbound.AbsSumUpper(deltaC, deltaR), unlocated(p, area, freeform, deltaC, deltaR)
+	cells, err := errorCells(budget, m.Vertices, p, chords, coord)
+	if err != nil {
+		return err
+	}
+	m.Located = topo.NewLocatedError(m.Vertices, m.Triangles, m.VolSymDiff, cells, rest)
+	return nil
+}
+
+// errorCells are locate's cells for the mesh vertices verts.
+func errorCells(budget *proofbound.WorkBudget, verts []r3.Vec, p *revolvePlan, chords []errorCell, coord float64) ([]topo.ErrorCell, error) {
 	sweep := revolveproof.SweepUpper(p.Sweep, p.rp.Full)
 	var cells []topo.ErrorCell
 	for _, c := range chords {
 		if err := budget.Step(); err != nil {
-			return err
+			return nil, err
 		}
 		w := p.resolved[c.loop].Walks[c.lo.Walk]
 		count := p.Meridian[c.loop][c.lo.Walk]
@@ -62,17 +70,19 @@ func locate(budget *proofbound.WorkBudget, m *topo.Mesh, p *revolvePlan, chords 
 		by := proofbound.AbsSumUpper(c.lo.Sag, tessellation.ChordSagitta(rho, p.Sweep, p.Angular), coord)
 		for l := range p.Angular {
 			var err error
-			cells, err = topo.AppendSliver(budget, cells, m.Vertices[c.lo.At(l)], m.Vertices[c.lo.At(l+1)],
-				m.Vertices[c.hi.At(l)], m.Vertices[c.hi.At(l+1)], by, volume, slices)
+			cells, err = topo.AppendSliver(budget, cells, verts[c.lo.At(l)], verts[c.lo.At(l+1)],
+				verts[c.hi.At(l)], verts[c.hi.At(l+1)], by, volume, slices)
 			if err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
-	cells, err := topo.MergeCells(budget, cells)
-	if err != nil {
-		return err
-	}
-	m.Located = topo.NewLocatedError(m.Vertices, m.Triangles, m.VolSymDiff, cells, rest)
-	return nil
+	return topo.MergeCells(budget, cells)
+}
+
+// unlocated is the volume error that may lie anywhere.
+func unlocated(p *revolvePlan, area, freeform, deltaC, deltaR float64) float64 {
+	return proofbound.AbsSumUpper(freeform,
+		proofbound.SweptVolumeAllow(deltaC, area), proofbound.SweptVolumeAllow(deltaR, area),
+		revolveaxis.SectionVolumeAllow(p.rp.SectionDelta, p.Sweep, p.rp.Sweep().Bound, p.section))
 }
