@@ -947,6 +947,7 @@
 4	0.20	TestShellStackedWrongCapRefuses
 4	9.40	TestSolidFromMeshLargeRefinedBlock
 4	0.01	TestSolidFromMeshReadsAnImportedBlockAsASolid
+4	1.40	TestStackBrepScaledAtFarFromTheOrigin
 4	0.04	TestStackedUnionBracketChamfers
 4	0.10	TestStackedUnionUnequalBlocksRootFillet
 4	0.01	TestStitchAnnularSolidMatchesTheRevolveEngine
@@ -1207,7 +1208,6 @@
 5	0.20	TestShellNoOpenings
 5	0.01	TestShellSideOpeningRefusals
 5	0.01	TestSolidFromMeshRefusals
-5	1.40	TestStackBrepScaledAtFarFromTheOrigin
 5	0.02	TestStackedUnionBracketShell
 5	0.40	TestStackedUnionPinchRecordCount
 5	1.60	TestStackedUnionTouchingBosses
