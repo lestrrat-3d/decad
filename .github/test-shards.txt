@@ -732,6 +732,8 @@
 7	0.40	TestUnbuiltCrossingBarsRead
 12	0.20	TestPiecesOfCopiedBarsDiffer
 1	7.30	TestMeshOfHoleInTurnedShaft
+3	0.20	TestApartSolidsCutTwice
+3	0.80	TestApartSolidsCutWithOverlappingBoxes
 3	1.00	TestApartSolidsFarMove
 3	0.60	TestApartSolidsSecondShape
 6	2.50	TestTurnedMeshStatesEveryCharge

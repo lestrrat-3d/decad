@@ -34,6 +34,7 @@ QuarterTurn, Refine, RefineTo, RefinedSurfaceBounds, ScaledAt, Sense, Shell, She
 ShellCommand, ShellSense, SplitCommand, TangentChain, TrimCommand, Union, Upstream
 
 Internal packages:
+- `apartrecord/`: The record of solids proven apart
 - `boolupstream/`: Attributes an analytic Boolean result's faces to the operand face each lies inside
 - `capplane/`: Reads a `CapRecord` plane
 - `facemerge/`: Relabels a mesh Boolean result's source groups so adjacent exactly coplanar same-facing faces of the two operands become one face

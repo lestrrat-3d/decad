@@ -756,10 +756,11 @@ func (b *Body) apartSolids() bool {
 	return ok
 }
 
-// booleanApart joins x and y in the record of solids that are apart where one of them is such a record already. It returns no body where the result is none.
+// booleanApart does op on x and y one solid at a time where one of them is a record of solids that are apart, and keeps the
+// result in such a record. It returns no body where the result is none.
 func booleanApart(ctx context.Context, op meshbool.OperationKind, x, y *Body, ref producerID, cfg booleanConfig) (*Body, error) {
 	d := documentHandle(x.n.Doc)
-	if op != meshbool.OpUnion || cfg != (booleanConfig{}) || !x.apartSolids() && !y.apartSolids() || !d.n.DefersBuild(ctx) {
+	if cfg != (booleanConfig{}) || !x.apartSolids() && !y.apartSolids() || !d.n.DefersBuild(ctx) {
 		return nil, nil //nolint:nilnil // the caller takes the ordinary route
 	}
 	if x.cut != nil && x.cut.exact || y.cut != nil && y.cut.exact { // no reader of a record knows their exact faces
@@ -769,7 +770,9 @@ func booleanApart(ctx context.Context, op meshbool.OperationKind, x, y *Body, re
 	if err != nil {
 		return nil, err
 	}
-	n, ok, err := apartrecord.Union(evalCtx, envOf(documentNode(d), ref), ownNode(x), ownNode(y))
+	hooks := booleanHooks(cfg)
+	hooks.Inset = true
+	n, ok, err := booleandispatch.Apart(evalCtx, op, envOf(documentNode(d), ref), ownNode(x), ownNode(y), hooks)
 	if err != nil || !ok {
 		return nil, err
 	}
