@@ -70,10 +70,17 @@ func pdRefusal(sb1 error, row, reason string) error {
 // displacement (brep-modify §4.4, gate stages 2a and 2b): a Shell, an
 // asymmetric chamfer, an op with no corner construction, or a record carrying
 // route L bands is SB1's text alone, with no PD row; otherwise the displaced
-// reading, which is SB1 with PD1's or PD2's reason where no axis admits.
-func displacedReceiver(ctx context.Context, b *topo.Body, bp breprecord.Payload, req Request) (Route, error) {
+// reading, which is SB1 with PD1's or PD2's reason where no axis admits. Before
+// any of these refusals, complete planar loops take displacedLoops.
+func displacedReceiver(ctx context.Context, env topo.Env, b *topo.Body, bp breprecord.Payload, req Request) (Route, error) {
 	sb1 := breprecord.RequireExactSection(bp, req.Op)
-	if req.Shell || req.Asym != nil || req.Blend == nil || len(bp.LoopBands) > 0 {
+	if req.Shell || req.Asym != nil || req.Blend == nil {
+		return Route{}, sb1
+	}
+	if body, err := displacedLoops(ctx, env, bp, req); body != nil || err != nil {
+		return Route{Body: body}, err
+	}
+	if len(bp.LoopBands) > 0 {
 		return Route{}, sb1
 	}
 	route, reason, err := displacedPrismRoute(ctx, b, bp, req, sb1)

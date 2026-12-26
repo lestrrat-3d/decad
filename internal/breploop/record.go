@@ -46,6 +46,9 @@ type State struct {
 	// distance of the one it denotes; every touched loop then passes
 	// loopmotion.Prove (agent-docs/modify-design.md Part L §5.11).
 	Displaced *Displaced
+	// OwnDisplacement reads that distance from the record's own faces instead, for
+	// a brep whose touched faces state one (faceDisplacement).
+	OwnDisplacement bool
 	// SplitArcs admits consecutive arcs on one circle: the state only reads the
 	// selection, and the blend reads the outline with those arcs joined
 	// (DisplacedOf).
@@ -271,12 +274,19 @@ func (r *State) classifyLoop(sel *Sel, selected []bool) error {
 		b := Beside{Use: r.partner(r.LoopUse[[3]int{sel.Face, sel.Loop, s}])}
 		switch {
 		case !a.Planar() && eA.Axis[2] == n && brepgeom.IsRim(pu.Part):
-			if len(a.Side0) > 0 || len(a.Side1) > 0 {
+			if selected != nil && len(a.Side0)+len(a.Side1) > 0 {
 				return refuse(fmt.Sprintf(`brep face %s beside the loop has a split side line`, a.Role))
 			}
+			// The band moves the rim, so it ends before the first split.
 			far := a.Z1
+			for _, split := range slices.Concat(a.Side0, a.Side1) {
+				far = min(far, split.Z)
+			}
 			if pu.Part == brepgeom.Rim1 {
 				far = a.Z0
+				for _, split := range slices.Concat(a.Side0, a.Side1) {
+					far = max(far, split.Z)
+				}
 			}
 			b.Far = []float64{eA.Sign[2]*far + 0}
 		case a.Planar() && eA.Axis[2] != n && pu.Part == brepgeom.LoopSeg:
@@ -354,6 +364,10 @@ func (r *State) RefuseAsymmetricLoop(row, reason string) error {
 func (r *State) RequireBandReach(sels []Sel) error {
 	type piece struct{ face, use int }
 	reach := map[piece]float64{}
+	slack := 0.0
+	if r.OwnDisplacement {
+		slack = r.displacementMargin()
+	}
 	for _, sel := range sels {
 		f := r.Payload.Faces[sel.Face]
 		eF := r.Topology.Embeds[sel.Face]
@@ -380,7 +394,7 @@ func (r *State) RequireBandReach(sels []Sel) error {
 				case b.Planar:
 					key.use = b.Nb[k]
 				}
-				reach[key] += sel.Setback.Ds
+				reach[key] += sel.Setback.Ds + slack
 				if reach[key] >= height {
 					return fmt.Errorf(`%w: the %s band on brep face %s's loop reaches or passes the far end of brep face %s beside it (%g mm of %g mm); a merging kernel is not available (modify-reach SX7); selector %s matched [%s]`,
 						decaderr.ErrUnsupported, r.Kind, f.Role, a.Role, reach[key], height, r.Selector, r.SelectedText)
@@ -532,7 +546,7 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) 
 		if err != nil {
 			return breprecord.Payload{}, r.WrapFace(sel.Face, err)
 		}
-		if r.Displaced != nil {
+		if r.Displaced != nil || r.OwnDisplacement {
 			if band.Motion, err = r.proveMotion(sel); err != nil {
 				return breprecord.Payload{}, err
 			}
@@ -575,7 +589,11 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) 
 			if err := r.TrimPlanar(trims, pu, n, sideRef, setback.Ds, sphere); err != nil {
 				return breprecord.Payload{}, err
 			}
-			a.Delta = math.Max(a.Delta, sideDelta)
+			if r.OwnDisplacement {
+				a.Delta = proofbound.AbsSumUpper(a.Delta, sideDelta)
+			} else {
+				a.Delta = math.Max(a.Delta, sideDelta)
+			}
 		}
 		bands = append(bands, band)
 	}
