@@ -363,7 +363,27 @@ operation's exact result, and only that set enters the walk:
 - two such prisms, read through the same exact offset, miss each other when
   their levels share no interior or Sketch proves their sections share none (`prismcells.SectionsApart`), so a
   block glued flat on a rail is decided; a leaf against a Boolean result is
-  read through the result's history;
+  read through the result's history. Sketch takes two boundaries that pass each
+  other by less than its tolerance (1e-9 of the drawing for a circle, 1e-7 for a
+  corner) for touching, and no cell then shows the overlap, so its answer alone
+  proves nothing at that scale. `onlyTouching` (`internal/prismcells/touch.go`)
+  withdraws it, for `SectionsApart`, `SectionWithin` and `SectionWithinUnion`,
+  where a corner, or the point of a circular edge furthest past the other
+  boundary, lies strictly on the wrong side within 1e-6 of the drawing, or an
+  edge leaves a corner that lies on the other boundary to that side. An edge of
+  an outer region counts only where no other outer region goes on past it
+  (`markSeams`). Where the borders of two outer regions cross in the inner section
+  and no third one clearly covers the crossing, a gap can be too thin to see, and
+  the answer is withdrawn (`openCrossing`). A crossing is left out only where
+  that is proven: past an edge's end by more than the 1e-6, on a border two
+  regions share and clear of its ends, or at a corner that lies exactly on both
+  edges and is itself read (`crossesNear`). A region with free-form edges proves
+  no crossing covered. The check reads
+  lines, circles and arcs in exact numbers, so an exact touch keeps its answer. A
+  touch written in decimals can overlap by one rounding step as stored, and such
+  a pair stays undecided; its diagnostic says so and names a distance that parts
+  the bodies (`prismcells.ThinOverlap`). A
+  free-form edge is not read;
 - two leaves the prism rule leaves open miss each other through the meridian
   separator or the end-cap separator below.
 

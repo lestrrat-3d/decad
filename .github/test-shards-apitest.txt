@@ -3970,6 +3970,8 @@
 9	11.70	TestPipesAreExact
 9	54.70	TestPipesAgainstTheMesh
 4	31.80	TestBoresThatLeaveThePipe
+7	0.60	TestThinOverlapIsNeverSound
+7	0.10	TestTouchStaysSoundWhenMoved
 12	0.10	TestBoreFarFromItsOwnFrame
 12	6.60	TestBoreOutsideTheClassKeepsItsRoute
 4	3.00	TestBoreThroughShaftIsExact
