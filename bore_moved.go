@@ -35,16 +35,21 @@ func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
 	out.n.UnionSources = ownNode(b).UnionSources
 	out.cut = &cutShape{values: ctx, exact: true, parts: b.cut.parts,
 		build: func(ctx context.Context) (*Body, error) {
-			// A plain copy takes the source's own second shape, so later operations read what they read of the source.
-			// So does a motion of a source that has built that shape already: its image is charged the move alone.
-			if o := b.builtCut(); o != nil && motion != r3.Identity() {
+			// A motion of a source that holds the mesh of its faces takes the image of that mesh, charged the move alone, where
+			// the image is that of the moved record exactly. A plain copy takes the source's own second shape below, so later
+			// operations read what they read of the source.
+			still := motion == r3.Identity()
+			if o := b.builtCut(); o != nil && !still && b.cut.direct.Load() &&
+				boredshaft.ExactImage(ownNode(b).ReadPayload(), motion) {
 				placed, err := placedShape(topo.WithProducer(ctx, ref), o, place)
 				if err == nil || ctx.Err() != nil {
+					out.cut.direct.Store(err == nil && b.cut.direct.Load())
 					return placed, err
 				}
 			}
-			if motion != r3.Identity() {
+			if !still {
 				if mesh, err := exactMesh(ctx, d, out, nil, nil, ref); err == nil || ctx.Err() != nil {
+					out.cut.direct.Store(err == nil)
 					return mesh, err
 				}
 			}
@@ -53,7 +58,9 @@ func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
 			if err != nil {
 				return nil, err
 			}
-			return placedShape(ctx, o, place)
+			placed, err := placedShape(ctx, o, place)
+			out.cut.direct.Store(err == nil && still && b.cut.direct.Load())
+			return placed, err
 		},
 		ready: func() (*Body, error) { return out.operandIn(context.WithoutCancel(ctx)) },
 		floor: func(context.Context) (float64, error) { return 0, nil }}

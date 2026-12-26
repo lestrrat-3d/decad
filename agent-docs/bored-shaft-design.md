@@ -342,9 +342,11 @@ A moved record denotes its solid under the held placement, with whatever roundin
 The readings take the charge of a placed prism for a map that is not an exact isometry
 (`agent-docs/evaluator-design.md` §5.1), the widest of the record's prisms'.
 
-The image's second shape is the placement of the source's second shape where the source has built it, under no motion, and
-where `internal/crossmesh` declines, so a later operation on a plain copy reads what it reads of the source. Otherwise, or
-where that placement is refused, it is the mesh of the moved faces (§8).
+The image's second shape is the placement of the source's second shape where the source holds the mesh of its faces (§8),
+or an image of one, and the shaft's placement followed by the motion composes with no rounding (`boredshaft.ExactImage`).
+The placed mesh is then that of the moved record. Otherwise it is the mesh of the moved faces. A composition that rounds
+can drop a shift that the mesh would keep, and a mesh the Boolean built may sit apart from the faces, so neither is carried
+ahead of that. Where `internal/crossmesh` declines, and under no motion, the second shape is the placement of the source's.
 
 The image is made the other way, from the source's second shape, where the motion is a reflection, where a moved record is
 not proven to stay in the class, and where a turned solid with a bore (below) is moved: `crossmesh.BuildTurned` reads that

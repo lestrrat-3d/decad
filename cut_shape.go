@@ -53,6 +53,9 @@ type cutShape struct {
 	// parts are the round prisms such a body was made from: its shaft or thickest bar first, and
 	// then each bore's tool or further bar in the order they came.
 	parts []*topo.Body
+	// direct reports that the built cut of such a body is the mesh of its exact faces, or the image of one under exactly
+	// the placement the body's record holds.
+	direct atomic.Bool
 	// refused is the Boolean's own refusal of the cut of such a body, nil until a reader has met it. check answers it
 	// among the body's held checks, so that no reader and no verification takes the body for a checked one.
 	refused atomic.Pointer[error]
