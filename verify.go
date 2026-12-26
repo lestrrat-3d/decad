@@ -151,6 +151,15 @@ func (d *Document) resolveVerifyOptions(ctx context.Context, opts []VerifyOption
 // pairwise partition — proven overlap, proven disjointness, or Suspect
 // (verification §1/§6). It mirrors sketch.Verify (core §10).
 //
+// A body can keep two shapes: its own, which its queries and exports read, and
+// the body as cut, which later operations read. Verify answers each question
+// from the body's own shape, and from the cut only where the own shape leaves
+// that question open and the cut decides it. An open validity, area, volume,
+// centroid or box takes all of these from the cut. The report marks every
+// answer of a cut: BodyReport.AsCut for those readings, AsCut on each survey's
+// result, and ACut and BCut on the operands of a pair. Report.Rechecked lists
+// the bodies with such an answer.
+//
 // Verify checks interference even when no options are passed. For each pair of
 // proven-valid bodies that cheaper proofs do not settle, its mesh fallback
 // checks every pair of operand facet boxes before pruning exact predicates. A
