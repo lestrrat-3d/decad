@@ -112,8 +112,9 @@ func FaceMates(from, to *topo.Body) map[*topo.Face]*topo.Face {
 }
 
 // pairByLineage adds to faces each face of fs that has no mate, has names besides its own, and shares one of them with
-// just one face of ts that is not taken, which no other such face of fs shares a name with. An exact record names each
-// face itself and keeps the source face's name beside that, and the mesh of the same body has the source name alone.
+// just one face of ts that is not taken, which no other face of fs without a mate shares a name with. An exact record
+// names each face itself and keeps the source face's name beside that, and the mesh of the same body has the source name
+// alone.
 func pairByLineage(faces map[*topo.Face]*topo.Face, fs, ts []*topo.Face) {
 	taken := make(map[*topo.Face]struct{}, len(faces))
 	for _, t := range faces {
@@ -131,10 +132,10 @@ func pairByLineage(faces map[*topo.Face]*topo.Face, fs, ts []*topo.Face) {
 	one := make(map[*topo.Face]*topo.Face)
 	claims := make(map[*topo.Face]int)
 	for _, f := range fs {
-		all := f.AllOrigins()
-		if faces[f] != nil || len(all) == len(f.Origins) {
+		if faces[f] != nil {
 			continue
 		}
+		all := f.AllOrigins()
 		var found []*topo.Face
 		for _, origin := range all {
 			for _, t := range named[origin] {
@@ -146,7 +147,7 @@ func pairByLineage(faces map[*topo.Face]*topo.Face, fs, ts []*topo.Face) {
 		for _, t := range found {
 			claims[t]++
 		}
-		if len(found) == 1 {
+		if len(all) > len(f.Origins) && len(found) == 1 {
 			one[f] = found[0]
 		}
 	}
