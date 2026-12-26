@@ -39,6 +39,7 @@
 0	56.40	TestThreadsMeshFinely
 1	10.50	TestTurnedToolsThroughEveryBoxFace
 1	0.90	TestAPIReferenceNamesExist
+1	0.38	TestBlendLoopBesideTurnedBosses
 1	0.01	TestArrangeAngleRefusals
 1	0.01	TestAsymmetricChamferOnStackedEdge
 1	16.80	TestAxialSectionUnionLobesOnADisc
@@ -413,6 +414,7 @@
 2	0.20	TestPatternUnionFoldsPolygonalPinsIntoAMeshPlate
 2	0.02	TestPatternedCircularGroup
 3	39.00	TestFacetedRetainedBlendSphereCornerSeamClear
+4	1.11	TestCutWidensHoles
 4	0.50	TestCopyAndMovedExtrudeNames
 3	38.00	TestCutChainedWindowOnBoreRims
 3	22.40	TestPatternedPairwiseRingOverlap
@@ -540,8 +542,10 @@
 2	0.01	TestZeroAndNilBodyOperandsAreRejected
 2	0.40	TestBooleanAreaFromTheOperands
 2	4.00	TestTurnedPartsOnAFlatFaceAreExact
+3	17.40	TestVerifyLinkageLoopFold
 3	15.80	TestRoundEndOffByOneBit
 3	14.00	TestSweepMitredClusteredBranchUnionChain
+3	6.08	TestStackBrepScaledAtFarFromTheOrigin
 3	0.01	TestArrangeLayersRefusals
 3	0.01	TestAsymmetricChamferReferenceRefused
 3	0.20	TestBlindBoreThenCircularThroughHoles
@@ -606,6 +610,7 @@
 3	0.30	TestExtrudeVertexReachesDenotedCutEnds
 3	0.10	TestFacetedEdgeLengthNeverClaimsExact
 3	0.02	TestFacetedPrismUnionChamferOfEdgeBesideFarLugBuilds
+4	0.44	TestUnionBossesInTurnOnHoledPlate
 4	0.1	TestArcBesideOriginStaysRefused
 4	0.76	TestFilletBesideOrigin
 4	0.5	TestFilletBesideOriginLater
@@ -919,7 +924,6 @@
 4	0.10	TestRecordProfileCertifiedFragments
 4	0.01	TestRecordProfileGates
 4	0.01	TestReduceMeshRefusals
-4	16.40	TestRefineLeaderLiftsTheTessellateRefusal
 4	0.01	TestRegionMomentsAcceptThinAnnulus
 4	0.01	TestRepairMeshRefusals
 4	5.70	TestRetainedSaddleFilletRefusals
@@ -936,7 +940,6 @@
 4	0.01	TestRevolveVertexBoundCoversAxisSnap
 4	0.50	TestRibArcOverrunLengthensEachEndByArcLength
 4	0.02	TestRibDraftNegativeThickensTheRib
-4	13.40	TestRunStepsFeaturesRefusePreRunBody
 4	0.20	TestSB7TangentJunctionNamesChain
 4	0.01	TestScaleBodyMeshRefusals
 4	0.01	TestSecondMomentsSemicircleBoundTightens
@@ -968,7 +971,6 @@
 4	0.14	TestSmoothChainPull
 4	9.40	TestSolidFromMeshLargeRefinedBlock
 4	0.01	TestSolidFromMeshReadsAnImportedBlockAsASolid
-4	1.40	TestStackBrepScaledAtFarFromTheOrigin
 4	0.04	TestStackedUnionBracketChamfers
 4	0.10	TestStackedUnionUnequalBlocksRootFillet
 4	0.01	TestStitchAnnularSolidMatchesTheRevolveEngine
@@ -1025,7 +1027,6 @@
 4	0.40	TestVerifyJointBoxLoopTurnBack
 4	4.50	TestVerifyJointBoxTwoArms
 4	0.70	TestVerifyLinkageLayerExclusion
-4	17.40	TestVerifyLinkageLoopFold
 4	2.80	TestVerifyLinkageLoopPinBetweenSamples
 4	0.50	TestVerifyLinkageLoopSliderCrank
 4	2.50	TestVerifyMotionBetweenClearPath
@@ -1057,6 +1058,7 @@
 5	31.00	TestVerifyJointBoxThreeJointFlatMinimum
 5	30.00	TestSweepAxialCutMissesTakeTheMeshPath
 5	23.00	TestCutTwistedSweepCrossesTubeWall
+5	20.77	TestApartSolidsCutAndCommon
 5	19.00	TestHoleThreadOutOfABore
 5	4.31	TestMovedCylinderIsExact
 5	0.01	FuzzFillet
@@ -1312,6 +1314,7 @@
 5	0.14	TestCapNamesOnlyTheFaceItShares
 5	0.10	TestBlendsNameOnlyTheRestOfAFace
 5	3.50	TestTurnedPartsBesideOneAnother
+6	2.63	TestUnionFlushArmOnTurnedBosses
 6	1.00	TestFacetedRetainedBlendLineOnCylinderRefusals
 6	1.00	TestReduceMeshWithinStaysWithinItsStatedDistance
 6	0.10	FuzzReadSTEP
@@ -1816,6 +1819,7 @@
 7	0.01	TestWebPathRefusals
 7	0.06	TestSTEPWritesAnAnalyticSolidWithoutAMesh
 7	0.03	TestSTEPRunsNoCheckOfAMeshBoolean
+8	0.60	TestBlendCupWithRoundedWall
 8	0.01	TestArcEdgeAxisFollowsWalkSense
 8	0.01	TestArrangeTurnsBodiesToFitTheBed
 8	1.00	TestBentPipeOnPlateIsExact
@@ -2075,6 +2079,7 @@
 8	0.01	TestWebPathOfOneLineIsARib
 8	0.18	TestVerifyThinOverlapUndecided
 9	19.00	TestBallCavityAnswersItsSurveys
+9	13.40	TestRunStepsFeaturesRefusePreRunBody
 9	1.00	TestFacetedRetainedBlendLineOnCylinder
 9	17.00	TestSweepMitredTreeUnionChain
 9	12.50	TestAlignedPadRimOnTrimmedFlange
@@ -2592,6 +2597,7 @@
 11	21.00	TestHoleThreadInAThinRodIsTheBooleansRefusal
 11	6.40	TestEmptyIntersectIsProven
 11	6.00	TestEmptyCutIsProven
+11	0.38	TestSteppedBoreOffTheExactMap
 11	0.02	TestArcFragmentSplitHemispheresAreTight
 11	0.02	TestAsymmetricChamferFeet
 11	21.07	TestBlendAfterTurnedOperand
@@ -2608,6 +2614,7 @@
 11	0.01	TestBrepLoopFilletPublicRevolveCapRefuses
 11	13.00	TestBrepPartialFilletFootIntersectBound
 11	0.10	TestBrepPartialRootFilletFlushCorner
+15	16.40	TestRefineLeaderLiftsTheTessellateRefusal
 15	9.00	TestBrepRoundedEdgeFilletPublicP8
 11	0.02	TestBrepSingleBossRootFilletAddsMaterial
 11	1.00	TestCapBlendAsymmetricMiteredConeAreaEncloses
@@ -2766,7 +2773,6 @@
 11	0.02	TestStackedBlindCutReusesExactInterface
 11	6.30	TestStackedBrepViewFilletReachesRetainedBlend
 11	0.01	TestStackedUnionFlushCornerBoss
-11	1.30	TestSteppedBoreOffTheExactMap
 11	0.01	TestStitchConicalRevolveSheetCloses
 11	0.20	TestStitchCurvedWeldedRevolveSiblingsTessellate
 11	0.10	TestStitchLeavesComplementaryArcsFree
@@ -2839,10 +2845,10 @@
 8	1.70	TestBlendCupEdges
 8	0.10	TestBlendedCupTakesMoreSteps
 8	0.10	TestBlendCupRefusals
-8	0.20	TestBlendCupWithRoundedWall
 8	0.15	TestCopyInPlaceOverlapsItsSource
 4	0.10	TestPointOnAWallIsItsOwnClosestPoint
 14	12.00	TestPatternUnionFlanksCrossTheBaseThenFilletBoreChamfer
+14	1.93	TestStackBrepScaledAtKeepsCylinders
 14	0.25	TestClosestPointBelowTheHeldMeshBoundReadsTheHeldMesh
 14	1.00	TestBallInsideABoxLeavesACavity
 14	0.50	TestCavityBesideAnOpenHole
@@ -4075,20 +4081,13 @@
 4	4.00	TestRevolveCornerOnTheAxisBelowAFullTurn
 1	1.00	TestCutPinchedOnTheAxis
 1	0.50	TestUnionMovedBossOnJoinedPlateIsExact
-2	0.40	TestApartSolidsCutAndCommon
 2	0.20	TestUnionKeepsApartSolids
-4	0.60	TestCutWidensHoles
 4	2.00	TestRevolveWholeCircleOnTheAxis
 14	0.43	TestCountersunkFlangeIsExact
 0	2.22	TestCountersinkNearTheHubGoesToTheMesh
 5	0.40	TestUnionKeepsAWholeBall
-6	0.90	TestStackBrepScaledAtKeepsCylinders
 7	0.10	TestShellOpensAnObliqueSide
 4	0.40	TestChamferLoopThroughDisplacedCorners
-14	0.90	TestUnionFlushArmOnTurnedBosses
-4	1.00	TestUnionBossesInTurnOnHoledPlate
-1	1.20	TestBlendLoopBesideTurnedBosses
-5	1.40	TestStackBrepScaledAtFarFromTheOrigin
 15	2.00	TestTurnedToolIsExact
 15	0.50	TestTurnedToolWithItsOwnPlacementMoves
 14	7.00	TestTurnedToolWithAnUnreadOutline
