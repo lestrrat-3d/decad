@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"math/big"
 	"slices"
 	"strings"
 
@@ -374,13 +373,13 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	// VerifyAll skips both for the same reason: it publishes neither the area
 	// slack nor the occupied-volume bound, so nothing reads either term.
 	proofs := p.verify >= VerifyAll
-	var angularHomotopy *big.Rat
+	var angularHomotopy float64
 	if proofs && !sheet {
-		var err error
-		angularHomotopy, err = revolvemesh.RevolveAngularHomotopyFactor(angular.Step)
+		factor, err := revolvemesh.RevolveAngularHomotopyFactor(angular.Step)
 		if err != nil {
 			return nil, err
 		}
+		angularHomotopy = proofbound.RatFloatUp(factor)
 	}
 	var frame revolvemesh.CellFrame
 	if proofs {
@@ -388,7 +387,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	}
 	faceCells := map[*topo.Face]revFaceExtent{}
 	cellSlack := 0.0
-	cellVolume := new(big.Rat)
+	cellVolume := 0.0
 	var chords []errorCell
 	for li := range loopMesh {
 		lm := loopMesh[li]
@@ -426,7 +425,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 			cellSlack = proofbound.AbsSumUpper(cellSlack, proofbound.ProductUpper(float64(p.Angular), slack))
 			if !sheet {
 				swept := revolvemesh.RevolveCellSweptVolume(lo, hi, angularHomotopy)
-				cellVolume.Add(cellVolume, swept)
+				cellVolume = proofbound.AbsSumUpper(cellVolume, swept)
 				chords = append(chords, errorCell{loop: li, lo: lo, hi: hi, swept: swept})
 			}
 		}
@@ -434,7 +433,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	// Σ_cells Icell: one meridian cell's reading answers for each of the nPhi
 	// angular intervals it spans.
 	if proofs && !sheet {
-		cellVolume.Mul(cellVolume, new(big.Rat).SetInt64(int64(p.Angular)))
+		cellVolume = proofbound.ProductUpper(cellVolume, float64(p.Angular))
 	}
 
 	// Partial caps: one shared triangulation of the meridian region in the
@@ -667,12 +666,11 @@ func (loops revolveFacetLoops) AxisWalk(i, walk int) bool {
 // above, unchanged, and then returns before touching volSymDiff or
 // symDiffOK at all, leaving both their permanent zero/false values — the
 // same permanent absence the prism sheet path documents (tessellate.go).
-// cellVolume stays whatever buildRevolveMesh left it at, the zero *big.Rat
-// it never added a term to, and is never read. It returns its bound on the
+// cellVolume stays at the zero buildRevolveMesh started it from and is never read. It returns its bound on the
 // mesh's area with every vertex moved by deltaC + deltaR and the free-form
 // meridian's term of the volume error, both 0 for a sheet. Each facet and each
 // free-form cell those read charges budget.
-func publishRevolveProof(budget *proofbound.WorkBudget, m *topo.Mesh, faceCells map[*topo.Face]revFaceExtent, p *revolvePlan, deltaC, deltaR, cellSlack float64, cellVolume *big.Rat) (area, freeform float64, err error) {
+func publishRevolveProof(budget *proofbound.WorkBudget, m *topo.Mesh, faceCells map[*topo.Face]revFaceExtent, p *revolvePlan, deltaC, deltaR, cellSlack, cellVolume float64) (area, freeform float64, err error) {
 	coord := proofbound.AbsSumUpper(deltaC, deltaR)
 	// moved is the section displacement every face reads beside its chording
 	// and coordinate stages (revolvePlan.section); zero folds nothing.

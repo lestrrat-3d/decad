@@ -110,13 +110,13 @@ func SweepUpper(sweep float64, full bool) float64 {
 // another, which is why they compose through proofbound.AbsSumUpper rather than a signed
 // sum.
 func SymDiff(area float64, walks WalkLoops, counts [][]int,
-	sweep float64, full bool, freeformMeridian float64, angular *big.Rat, deltaC, deltaR float64) (float64, error) {
-	if angular == nil || angular.Sign() < 0 {
+	sweep float64, full bool, freeformMeridian, angular, deltaC, deltaR float64) (float64, error) {
+	if !(angular >= 0) { // a NaN too
 		return 0, revolvemesh.ErrRevolveAngularHomotopy
 	}
 	sym := proofbound.AbsSumUpper(
 		MeridianMoment(walks, counts, sweep, full), freeformMeridian,
-		proofbound.RatFloatUp(angular),
+		angular,
 		proofbound.SweptVolumeAllow(deltaC, area),
 		proofbound.SweptVolumeAllow(deltaR, area),
 	)

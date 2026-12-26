@@ -261,13 +261,12 @@ var ErrRevolveAngularHomotopy = fmt.Errorf(`%w: a revolve cell's angular homotop
 //
 // The enclosures are read rather than the stored floats because §11's homotopy
 // runs between IDEAL-coordinate surfaces; what the stored floats cost is
-// Mconstruct's and Mround's business, one stage later.
-func RevolveCellSweptVolume(lo, hi RevMeridian, angular *big.Rat) *big.Rat {
-	third := big.NewRat(1, 3)
-	quad := proofbound.IntervalScale(proofbound.IntervalAdd(
-		proofbound.IntervalAdd(proofbound.IntervalSquare(lo.RhoIv), proofbound.IntervalSquare(hi.RhoIv)),
-		proofbound.IntervalMul(lo.RhoIv, hi.RhoIv),
-	), third)
-	axial := proofbound.IntervalAbsUpper(proofbound.IntervalSub(hi.ZIv, lo.ZIv))
-	return proofarith.MulRat(new(big.Rat), proofarith.MulRat(new(big.Rat), axial, proofbound.IntervalAbsUpper(quad)), angular)
+// Mconstruct's and Mround's business, one stage later. Each enters as the float
+// interval around it, angular is an upper bound on the angular factor, and every
+// step rounds up, so the result is an upper bound.
+func RevolveCellSweptVolume(lo, hi RevMeridian, angular float64) float64 {
+	r0, r1 := RevIvAbs(RevIvOf(lo.RhoIv)).Hi, RevIvAbs(RevIvOf(hi.RhoIv)).Hi
+	axial := RevIvAbs(RevIvSub(RevIvOf(hi.ZIv), RevIvOf(lo.ZIv))).Hi
+	return proofbound.ProductUpper(proofbound.ProductUpper(axial, angular), proofbound.DivUpper(
+		proofbound.AbsSumUpper(proofbound.ProductUpper(r0, r0), proofbound.ProductUpper(r0, r1), proofbound.ProductUpper(r1, r1)), 3))
 }
