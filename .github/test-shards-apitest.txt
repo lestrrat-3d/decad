@@ -4032,3 +4032,4 @@
 4	2.00	TestRevolveWholeCircleOnTheAxis
 14	17.50	TestCountersunkFlangeIsExact
 0	5.00	TestCountersinkNearTheHubGoesToTheMesh
+7	0.10	TestShellOpensAnObliqueSide

@@ -63,7 +63,9 @@ func ShellCut(ctx context.Context, env topo.Env, b *topo.Body, bp breprecord.Pay
 	if !call.Inward {
 		return nil, fmt.Errorf(`%w: this evaluator shells a brep or stacked receiver inward only; an outward wall rounds the receiver's convex edges into tori and spheres, which its record does not hold (modify-general SG1)`, decaderr.ErrUnsupported)
 	}
-	tc, err := ReadAnyAxis(ctx, bp, refusal)
+	// Route P names the walls of a brep receiver that it reads as a prism.
+	_, sides := b.Payload.(breprecord.Payload)
+	tc, err := ReadAnyAxis(ctx, bp, sides && refusal != nil, refusal)
 	if err != nil {
 		return nil, err
 	}

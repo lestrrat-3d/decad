@@ -145,7 +145,7 @@ func Receiver(ctx context.Context, env topo.Env, b *topo.Body, req Request) (Rou
 	case req.Shell:
 		body, err := shellThroughCut(ctx, env, b, bp, req, refusal)
 		if err != nil {
-			// Only the refusal of a record that no other route reads carries route P's own one.
+			// Only the refusal of a record that route S does not take carries route P's own one.
 			if refusal != nil && errors.Is(err, refusal) {
 				if side, ok, sideErr := prismSideRoute(ctx, b, bp); ok || sideErr != nil {
 					return side, sideErr

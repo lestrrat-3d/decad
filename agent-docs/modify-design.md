@@ -3681,7 +3681,10 @@ reference frame, embeds and `brepTopology` are brep-modify §4.1's.
 
 Axes 0, 1 and 2 are read in order without TC2(b)'s swept wall, and only where
 none reads are they read again with it. A body cut by a through tool also reads
-along the tool's axis with that wall, as a prism with a hole (SX8).
+along the tool's axis with that wall, as a prism with a hole (SX8). A brep
+receiver that reads with that wall and without a through tool is a prism, so
+route S leaves it to route P's side opening (brep-modify §4.2), which also opens
+an oblique wall.
 
 Table TC ends at TC6. TC7 is the construction check on the strips beyond the pierced walls (§3.3 step 3), not a
 recognition condition.

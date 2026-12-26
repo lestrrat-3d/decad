@@ -124,12 +124,14 @@ func ReadCut(ctx context.Context, bp breprecord.Payload, embeds []brepgeom.Embed
 // ReadAnyAxis reads Table TC along reference axes 0, 1, 2 in order
 // and returns the first reading. Only where none reads does it take straight
 // walls swept across the axis: a body cut by a through tool also reads that way
-// along the tool's axis, as a prism with a hole. Where that reads none either,
+// along the tool's axis, as a prism with a hole. With sides, such a reading without
+// a through tool counts as none: it is a prism, and route P opens its walls, the
+// oblique ones too. Where that reads none either,
 // the refusal is SG3, led by route P's refusal (brep-modify SB3) where some axis
 // read as a prism and by SB10 where none did. It names the first face Table TC does not take along
 // the first axis whose caps TC1 reads, else along the first axis holding more
 // than two planar faces across it, else along axis 0.
-func ReadAnyAxis(ctx context.Context, bp breprecord.Payload, refusal error) (Cut, error) {
+func ReadAnyAxis(ctx context.Context, bp breprecord.Payload, sides bool, refusal error) (Cut, error) {
 	reason := "its face frames have no exact map onto one reference frame"
 	if embeds, err := breprecord.Embeds(bp.Faces); err == nil {
 		reasons := make([]string, 3)
@@ -154,7 +156,7 @@ func ReadAnyAxis(ctx context.Context, bp breprecord.Payload, refusal error) (Cut
 			if err != nil {
 				return Cut{}, err
 			}
-			if ok {
+			if ok && (!sides || len(tc.Tools) > 0) {
 				return tc, nil
 			}
 		}
