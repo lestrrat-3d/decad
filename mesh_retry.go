@@ -187,9 +187,13 @@ func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Bo
 			}
 			shapes[i] = o
 		}
-		out, err := booleanBodyWith(ctx, op, shapes[0], shapes[1], ref, cfg)
-		if err != nil {
-			return nil, err
+		// A step on public bodies tries the grid of two boxy solids first (buildBoolean), and so does its replay.
+		out, ok := orthogonalBooleanAt(ctx, documentHandle(x.n.Doc), op, shapes[0], shapes[1], ref)
+		if !ok {
+			var err error
+			if out, err = booleanBodyWith(ctx, op, shapes[0], shapes[1], ref, cfg); err != nil {
+				return nil, err
+			}
 		}
 		if !boolchain.WarningsMoveNoGeometry(ownNode(out)) {
 			return nil, ErrUnsupported // a shift makes it another solid than the record, and no result would say so

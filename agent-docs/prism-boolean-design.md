@@ -3701,7 +3701,8 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
 - **Recipe.** The result keeps the recipe of the mesh path's body: the
   operation, its operands and its producer (`Body.spare`). An operand with a
   recipe is read as its own mesh, so the chain is the one the mesh path gives
-  for every step. A later Boolean, move or copy of such a body keeps a recipe
+  for every step. Each step tries the grid route of boxy solids first
+  (agent-docs/orthogonal-design.md), as a Boolean of public bodies does. A later Boolean, move or copy of such a body keeps a recipe
   too, and so does a `Union` of displaced round prisms built at once, whose
   recipe is the joins in turn. No mesh is built then. The operation history
   cannot serve as the recipe,
