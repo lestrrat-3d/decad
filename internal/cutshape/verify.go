@@ -219,11 +219,16 @@ func (r *reading) keep(found *verifyrun.Report, todo map[pairKey]bool) {
 }
 
 // readPairs reads the open pairs again with the cuts of their bodies, and for the first time each pair of a body whose
-// validity only its cut can prove. Each round moves at least one more body to its cut.
+// validity only its cut can prove. Each round moves at least one
+// more body to its cut or gives one its own shape back for good. The pairs that such a body has with a cut are read too.
 func (r *reading) readPairs(ctx context.Context, own []*row, open map[*topo.Body]*questions) error {
 	valid := func(i int) bool { return own[i].Validity.Outcome == report.ValidityValid }
+	var back []int // the bodies that the last round gave their own shape back
 	for {
-		fresh := map[int]bool{}
+		fresh := map[int]bool{} // the bodies that changed their shape, true for one that went to its cut
+		for _, i := range back {
+			fresh[i] = false
+		}
 		for i, n := range r.live {
 			q := open[n]
 			if q == nil || r.nodes[i] != n || r.refused[i] || len(q.core) == 0 && len(q.pair) == 0 {
@@ -240,8 +245,11 @@ func (r *reading) readPairs(ctx context.Context, own []*row, open map[*topo.Body
 			r.nodes[i], fresh[i] = cut, true
 		}
 		todo, some := map[pairKey]bool{}, map[int]bool{}
-		for i := range fresh {
+		for i, cut := range fresh {
 			for j := range r.live {
+				if !cut && r.nodes[j] == r.live[j] {
+					continue // the pair was read on both own shapes
+				}
 				k := pairKey{min(i, j), max(i, j)}
 				if i == j || r.skipped[k] || !valid(j) && r.nodes[j] == r.live[j] {
 					continue
@@ -254,15 +262,16 @@ func (r *reading) readPairs(ctx context.Context, own []*row, open map[*topo.Body
 		if len(todo) == 0 {
 			return nil
 		}
-		if err := r.readAgain(ctx, open, todo, slices.Sorted(maps.Keys(some))); err != nil {
+		var err error
+		if back, err = r.readAgain(ctx, open, todo, slices.Sorted(maps.Keys(some))); err != nil {
 			return err
 		}
 	}
 }
 
 // readAgain runs the pairs of todo, whose bodies are at the places some, and records the answers. A body whose cut is not
-// proven valid goes back to its own shape for the pairs. Its earlier answers stay.
-func (r *reading) readAgain(ctx context.Context, open map[*topo.Body]*questions, todo map[pairKey]bool, some []int) error {
+// proven valid goes back to its own shape for the pairs, and its place is returned. Its earlier answers stay.
+func (r *reading) readAgain(ctx context.Context, open map[*topo.Body]*questions, todo map[pairKey]bool, some []int) ([]int, error) {
 	run := r.cfg
 	run.Wall, run.Pull, run.ConcaveRadius, run.SkippedPairs = nil, nil, false, nil
 	nodes := make([]*topo.Body, len(some))
@@ -276,7 +285,7 @@ func (r *reading) readAgain(ctx context.Context, open map[*topo.Body]*questions,
 	}
 	found, err := r.Run(ctx, nodes, run)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	proven := make(map[int]bool, len(some))
 	for x, i := range some {
@@ -314,12 +323,14 @@ func (r *reading) readAgain(ctx context.Context, open map[*topo.Body]*questions,
 			}
 		}
 	}
+	var back []int
 	for _, i := range some {
 		if n := r.live[i]; r.nodes[i] != n && !proven[i] && len(open[n].core) == 0 {
 			r.nodes[i], r.refused[i] = n, true
+			back = append(back, i)
 		}
 	}
-	return nil
+	return back, nil
 }
 
 // readRows answers what the rows of found leave open. A run on one cut alone reads no pair.
@@ -419,8 +430,9 @@ func merge(req report.VerifyRequest, own, cut *row, q *questions, named bool) (*
 		r.Wall, took = cut.Wall, true
 		r.Wall.Request, r.Wall.AsCut = req.Wall, true
 	}
-	// Faces proven on the own shape stay unless the cut also proves which faces they are.
-	if len(q.pull) > 0 && decided(cut.Undercut.Assessment) && (named || len(own.Undercut.Faces) == 0) {
+	// A face proven on the own shape stays proven, so an answer that does not name it is not taken.
+	lost := slices.ContainsFunc(own.Undercut.Faces, func(f *topo.Face) bool { return !named || !slices.Contains(cut.Undercut.Faces, f) })
+	if len(q.pull) > 0 && decided(cut.Undercut.Assessment) && !lost {
 		r.Undercut, took = cut.Undercut, true
 		r.Undercut.Request, r.Undercut.AsCut = req.Undercut, true
 	}

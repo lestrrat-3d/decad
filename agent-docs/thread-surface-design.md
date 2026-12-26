@@ -526,11 +526,12 @@ what the own shape leaves open. Both shapes prove facts of the same true body, s
    on the own shape are asked again.
 2. A further run reads the open pairs with the cuts of their bodies. It also reads, for the first time, the pairs of a body
    whose validity only its cut can prove. This repeats while a pair opens on the own shape of one more body with a cut, so it
-   ends. A pair that is decided is never read again. A cut that is not proven valid takes part in no pair.
+   ends. A pair that is decided is never read again. A cut that is not proven valid takes part in no pair:
+   its body goes back to its own shape, and its open pairs with the cuts of others are read once more.
 3. Each cut whose row or surveys are asked is then verified alone, and only for what is open.
 4. A pair or a survey takes the cut's answer only where the cut decides it, or where a pair gains a row that it did not have.
-   So an option never widens a reading that is proven without it. A listed undercut face stays unless the cut proves which
-   faces are undercut. Where the cut proves an undercut but its faces do not match the body's, the finding names no face.
+   So an option never widens a reading that is proven without it. A cut's undercut answer is not taken where it does not
+   name every face that the own shape lists. Where the cut proves an undercut but its faces do not match the body's, the finding names no face.
 
 The report marks what is of a cut: `AsCut` on a row for its validity and core readings, `AsCut` on each survey's result, and
 `ACut` and `BCut` on the operands of a pair's interference, clearance or diagnostic. `Rechecked` lists each body with an
