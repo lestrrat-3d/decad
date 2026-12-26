@@ -394,7 +394,7 @@
 2	12.60	TestPatternUnionFlanksCrossTheBaseThenFilletBoreChamfer
 2	0.20	TestPatternUnionFoldsPolygonalPinsIntoAMeshPlate
 2	0.02	TestPatternedCircularGroup
-2	22.40	TestPatternedPairwiseRingOverlap
+5	22.40	TestPatternedPairwiseRingOverlap
 2	0.01	TestPlacementCommandsRunOnceAndConsume
 2	0.01	TestPlanarUnionAreaBoundIsTiny
 2	4.70	TestPointConeTrimConeNormalAndCopyPlacement
@@ -587,7 +587,7 @@
 3	0.30	TestExtrudeVertexReachesDenotedCutEnds
 3	0.10	TestFacetedEdgeLengthNeverClaimsExact
 3	0.02	TestFacetedPrismUnionChamferOfEdgeBesideFarLugBuilds
-3	51.20	TestFacetedRetainedBlendSharedEndPlanes
+7	51.20	TestFacetedRetainedBlendSharedEndPlanes
 3	115.20	TestFacetedRetainedBlendSphereCornerSeamClear
 3	68.70	TestFacetedRetainedBlendSphereGalleryCornerBuild
 3	21.90	TestFacetedRetainedBlendStripInterior
@@ -2331,7 +2331,7 @@
 10	0.01	TestExtrudeToNearlyPlanarRevolveFaceRefuses
 10	0.01	TestFaceLoopsKeepTheirIdentity
 10	0.30	TestFacetedRetainedBlendReflexSide
-10	73.60	TestFacetedRetainedBlendSphereChainAfterArc
+14	73.60	TestFacetedRetainedBlendSphereChainAfterArc
 10	40.90	TestFacetedRetainedBlendSphereCornerBuildRadiusOne
 10	1.40	TestFacetedSourcePlacement
 10	0.02	TestFacetedUnionNestedBossShellRefusesPlacedSourceRelation
@@ -3833,7 +3833,7 @@
 15	4.41	TestSharedConeBlock
 15	1.04	TestSharedConeNearlyTheSame
 15	2.95	TestSharedConeCornerOnRim
-4	30.58	TestSharedConeTurnedLugs
+12	30.58	TestSharedConeTurnedLugs
 15	0.01	TestGyroidLatticeBuildsABoxTooLargeForItsTriangles
 15	0.01	TestGyroidLatticeReturnsNoMeshOnceCanceled
 15	1.49	TestTwistCutMeshStatesItsMeasuredGap
@@ -3878,7 +3878,7 @@
 15	0.30	TestCutBossStackOneSidedDrill
 15	0.05	TestCutBossStackThinWallMeshes
 15	0.05	TestTessellateThinWallMeshesFiner
-15	6.00	TestUnplacedCornerKeepsItsReach
+9	6.00	TestUnplacedCornerKeepsItsReach
 15	6.00	TestSharedCylinderCornersRest
 15	6.00	TestMovedRimMeetsTheSurfaceAtPoints
 4	0.30	TestLocatePointBelowTheHeldMeshBoundReadsTheHeldMesh

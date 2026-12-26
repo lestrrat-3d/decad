@@ -199,13 +199,14 @@ func tessellateChainLines(ctx context.Context, body *topo.Body, chain revolvepla
 			}
 		}
 		if verify >= VerifyAll {
+			frame := revolvemesh.NewCellFrame(ideal, angular)
 			for i := range walks {
 				a, z := stations[i], stations[i+1]
 				axis, err := revolveproof.ChainArcAreaDensityAllow(a.trueZ, a.trueR, z.trueZ, z.trueR, meridians[i].Z, meridians[i].Rho, meridians[i+1].Z, meridians[i+1].Rho, span, angular.Step, n)
 				if err != nil {
 					return nil, err
 				}
-				cell, err := revolveproof.CellSlack(ideal, angular, meridians[i], meridians[i+1], coord)
+				cell, err := revolveproof.CellSlack(frame, meridians[i], meridians[i+1], coord)
 				if err != nil {
 					return nil, err
 				}

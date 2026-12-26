@@ -263,7 +263,7 @@ func tessellateChainLinearRevolve(ctx context.Context, b *topo.Body, chain revol
 			if err != nil {
 				return nil, err
 			}
-			cell, err := revolveproof.CellSlack(ideal, angular, samples[0][0], samples[0][1], coord)
+			cell, err := revolveproof.CellSlack(revolvemesh.NewCellFrame(ideal, angular), samples[0][0], samples[0][1], coord)
 			if err != nil {
 				return nil, err
 			}

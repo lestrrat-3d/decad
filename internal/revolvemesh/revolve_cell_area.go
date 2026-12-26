@@ -4,44 +4,91 @@ import (
 	"math"
 	"math/big"
 
-	"github.com/lestrrat-3d/decad/internal/proofbound"
-
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
+// RevIvOf rounds an enclosure's rational ends outward to floats.
+func RevIvOf(a proofbound.RatInterval) RevIv {
+	return RevIv{proofbound.RatFloatDown(a.Lo), proofbound.RatFloatUp(a.Hi)}
+}
+
+func revIvVecOf(v proofbound.IvVec3) RevIvVec {
+	return RevIvVec{RevIvOf(v[0]), RevIvOf(v[1]), RevIvOf(v[2])}
+}
+
+// RevIvAbs encloses |x|.
+func RevIvAbs(x RevIv) RevIv {
+	switch {
+	case x.Lo >= 0:
+		return x
+	case x.Hi <= 0:
+		return RevIv{-x.Hi, -x.Lo}
+	}
+	return RevIv{0, max(-x.Lo, x.Hi)}
+}
+
+// RevIvNorm encloses the length of a vector with the given components.
+func RevIvNorm(components ...RevIv) RevIv {
+	var sum RevIv
+	for _, c := range components {
+		c = RevIvAbs(c)
+		sum = RevIvAdd(sum, RevIvMul(c, c))
+	}
+	return RevIv{max(0, RevDown(math.Sqrt(max(0, sum.Lo)))), RevUp(math.Sqrt(sum.Hi))}
+}
+
+// CellFrame is what every wall cell of one revolve mesh reads of its axis basis and its first angular interval: the axis
+// direction w, the radial direction e(φ0), the chord e(φ1) − e(φ0), and |dφ|.
+type CellFrame struct {
+	axis, radial, chord RevIvVec
+	Step                RevIv
+}
+
+// NewCellFrame encloses the frame from the exact basis. The chord is subtracted over the rationals.
+func NewCellFrame(b RevolveBasis3Iv, angular RevolveAngular) CellFrame {
+	turned := func(cos, sin proofbound.RatInterval) proofbound.IvVec3 {
+		return proofbound.IvVec3Add(proofbound.IvVec3Mul(b.E0, cos), proofbound.IvVec3Mul(b.E1, sin))
+	}
+	return CellFrame{
+		axis:   revIvVecOf(b.W),
+		radial: revIvVecOf(turned(angular.CosIv[0], angular.SinIv[0])),
+		chord: revIvVecOf(turned(
+			proofbound.IntervalSub(angular.CosIv[1], angular.CosIv[0]),
+			proofbound.IntervalSub(angular.SinIv[1], angular.SinIv[0]))),
+		Step: RevIvAbs(RevIvOf(angular.Step)),
+	}
+}
+
+// TwiceAreas encloses twice the areas of a cell's two ideal triangles: (p00, p10, p11), then (p00, p11, p01), whose
+// area is also that of (p00, p10, p01) for a cell that ends on the axis.
+//
+// With A = p10 − p00 = Δz·w + Δρ·e(φ0) and C = e(φ1) − e(φ0), the other edges are p11 − p00 = A + ρ1·C and
+// p01 − p00 = ρ0·C. So the cross products are ρ1·(A × C) and ρ0·(A × C), whatever the basis vectors are, and the axis
+// position does not enter.
+func (f CellFrame) TwiceAreas(lo, hi RevMeridian) [2]RevIv {
+	dz := RevIvOf(proofbound.IntervalSub(hi.ZIv, lo.ZIv))
+	dRho := RevIvOf(proofbound.IntervalSub(hi.RhoIv, lo.RhoIv))
+	var along RevIvVec
+	for k := range along {
+		along[k] = RevIvAdd(RevIvMul(f.axis[k], dz), RevIvMul(f.radial[k], dRho))
+	}
+	n := RevIvCross(along, f.chord)
+	norm := RevIvNorm(n[0], n[1], n[2])
+	return [2]RevIv{RevIvMul(norm, RevIvAbs(RevIvOf(hi.RhoIv))), RevIvMul(norm, RevIvAbs(RevIvOf(lo.RhoIv)))}
+}
+
 // RevolveCellAreaSlack is agent-docs/tessellation-design.md §10.2's Ecell for one
-// wall cell of a LINE generator, in closed form by COMPLETE SIGN
-// DECOMPOSITION — tess §15's first admissible path, chosen here because the
-// decomposition turns out to need no root isolation at all.
+// off-axis wall cell of a STRAIGHT generator, in closed form.
 //
-// The reason is that both densities collapse. Over the common domain
-// (t, u) ∈ [0,1]², with t along the meridian chord and u across one angular
-// interval, the true patch is
-//
-//	Ftrue(t, u) = a3 + z(t)·w + ρ(t)·e(φ0 + u·dφ)
-//
-// with z and ρ AFFINE in t, so ∂Ftrue/∂t × ∂Ftrue/∂u = ρ(t)·dφ·(ρ'·w − z'·e),
-// and w ⊥ e are both unit, giving
-//
-//	Jtrue(t, u) = L·dφ·ρ(t),   L = √(z'² + ρ'²)
-//
-// which does not depend on u at all. The held facet is FLAT, so its own
-// parameterisation is affine and Jheld is the constant 2·area over each half of
-// the domain — the half the fixed diagonal cuts. Their difference is therefore
-// LINEAR in t on each half, its single zero is an exact rational quotient, and
-// each sign-fixed piece integrates in closed form. No polynomial root
-// isolation, no interval subdivision, and internal/polynomial/sturm.go's Sturm engine is
-// not reached: the certified enclosures of cos dφ and sin dφ enter only through
-// the ideal triangle's own area, never inside a root isolation, so the
-// widening tess §9's open question worried about cannot lose a sign here.
-//
-// The two halves carry the weights their domains give them: the diagonal splits
-// the unit square into {0 ≤ u ≤ t ≤ 1}, whose u-measure at t is t, and
-// {0 ≤ t ≤ u ≤ 1}, whose u-measure is 1 − t.
+// Over the common domain (t, u) ∈ [0,1]² the true density is L·dφ·ρ(t), which
+// does not depend on u, and the held density is each triangle's constant twice
+// area. So each difference f(t) is linear in t. The fixed diagonal cuts the
+// domain into {t ≥ u}, whose u-measure is t, and {t ≤ u}, whose u-measure is
+// 1 − t.
 //
 // Every input is an enclosure, and the answer is an upper bound on
-// ∫|Jtrue − Jheld| for EVERY member of it: with f_lo ≤ f ≤ f_hi pointwise,
-// |f| ≤ |f_lo| + (f_hi − f_lo), and both of those integrate exactly.
+// ∫|Jtrue − Jheld| for EVERY member of it.
 //
 // The answer is a BOUND on the local density difference, never an estimate of
 // the two areas' own gap, and §10.2 forbids it from cancelling. A planar
@@ -52,20 +99,15 @@ import (
 // of an error whose whole-cell sum vanishes.
 //
 // rho0/rho1 are the cell's two meridian radii, meridian encloses L, step
-// encloses dφ, and twoArea encloses twice the ideal triangle's area — one entry
-// per half, in the order (diagonal-low half, diagonal-high half).
-func RevolveCellAreaSlack(rho0, rho1 float64, meridian, step proofbound.RatInterval, twoArea [2]proofbound.RatInterval) float64 {
-	r0, r1 := proofarith.FloatRat(rho0), proofarith.FloatRat(rho1)
-	if r0 == nil || r1 == nil {
-		return math.Inf(1)
-	}
-	dRho := new(big.Rat).Sub(r1, r0)
-	scale := proofbound.IntervalMul(meridian, step)
-	total := new(big.Rat)
-	for half, weight := range [2]int{RevolveWeightT, RevolveWeightOneMinusT} {
-		total.Add(total, RevolveHalfCellSlack(r0, dRho, scale, twoArea[half], weight))
-	}
-	return proofbound.RatFloatUp(total)
+// encloses |dφ|, and twoArea encloses twice each ideal triangle's area, in the
+// order (diagonal-low half, diagonal-high half).
+func RevolveCellAreaSlack(rho0, rho1 float64, meridian, step RevIv, twoArea [2]RevIv) float64 {
+	scale := RevIvMul(meridian, step)
+	true0, true1 := RevIvMul(scale, RevIv{rho0, rho0}), RevIvMul(scale, RevIv{rho1, rho1})
+	low := absLinearMoment(RevIvSub(true0, twoArea[0]), RevIvSub(true1, twoArea[0]))
+	// The weight 1 − t is the weight t with the two ends exchanged.
+	high := absLinearMoment(RevIvSub(true1, twoArea[1]), RevIvSub(true0, twoArea[1]))
+	return finiteUpper(RevUp(low + high))
 }
 
 // RevolveTrapezoidAreaSlack is the same cell's Ecell under a second pairing:
@@ -75,130 +117,66 @@ func RevolveCellAreaSlack(rho0, rho1 float64, meridian, step proofbound.RatInter
 // cell's error is at most step³/8 · (ρ0 + ρ1) · L. It shrinks with the step on
 // a slanted cell too, where RevolveCellAreaSlack does not. A wider step answers
 // +Inf. rho0, rho1, meridian and step are enclosures; their upper ends serve.
-func RevolveTrapezoidAreaSlack(rho0, rho1, meridian, step proofbound.RatInterval) float64 {
-	if step.Hi.Cmp(big.NewRat(2, 1)) > 0 {
+func RevolveTrapezoidAreaSlack(rho0, rho1, meridian, step RevIv) float64 {
+	if !(step.Hi <= 2) {
 		return math.Inf(1)
 	}
-	slack := new(big.Rat).Mul(step.Hi, step.Hi)
-	slack.Mul(slack, step.Hi)
-	slack.Mul(slack, new(big.Rat).Add(rho0.Hi, rho1.Hi))
-	slack.Mul(slack, meridian.Hi)
-	return proofbound.RatFloatUp(slack.Mul(slack, big.NewRat(1, 8)))
+	cube := mulUp(mulUp(step.Hi, step.Hi), step.Hi)
+	return finiteUpper(RevUp(mulUp(mulUp(cube, RevUp(rho0.Hi+rho1.Hi)), meridian.Hi) / 8))
 }
 
 // RevolveFanAreaSlack is RevolveCellAreaSlack for a cell with ONE ring on the
 // axis: the held facets are a fan of single triangles rather than quads, and
 // the domain is the whole unit square with the pole edge collapsed.
 //
-// With the pole at t = 0 the held map is P + t·((1−u)·A + u·B), whose Jacobian
-// is exactly t·|A × B|, while Jtrue is L·dφ·ρ1·t — both LINEAR in t through the
-// origin, so the difference is again linear and the same closed form answers.
-// The pole at t = 1 is the mirror image, in 1 − t.
-func RevolveFanAreaSlack(rhoOff float64, poleFirst bool, meridian, step, twoArea proofbound.RatInterval) float64 {
-	r := proofarith.FloatRat(rhoOff)
-	if r == nil {
+// With s the distance from the pole in the meridian parameter, the held map's
+// Jacobian is s·|A × B| and the true one L·dφ·ρ·s, both linear through the
+// pole, so the integral is half the magnitude of their difference at s = 1.
+func RevolveFanAreaSlack(rhoOff float64, meridian, step, twoArea RevIv) float64 {
+	gap := RevIvAbs(RevIvSub(RevIvMul(RevIvMul(meridian, step), RevIv{rhoOff, rhoOff}), twoArea))
+	return finiteUpper(RevUp(gap.Hi / 2))
+}
+
+// absLinearMoment bounds ∫₀¹ |f(t)|·t dt upward for every linear f with f(0) in f0 and f(1) in f1. With g linear
+// through a value inside each end and e linear through the ends' radii, |f| ≤ |g| + e. A g of one sign integrates in one
+// piece, and a g that changes sign at s, with r = 1 − s, in two:
+//
+//	∫₀ˢ |g|·t dt = |a|·s²/6,   ∫ₛ¹ |g|·t dt = |b|·r·(s/2 + r/3)
+//
+// Every term is non-negative and grows with a, b, s and r, so rounding each up bounds the sum.
+func absLinearMoment(f0, f1 RevIv) float64 {
+	a, ea := revIvCenter(f0)
+	b, eb := revIvCenter(f1)
+	spread := linearMoment(ea, eb)
+	size0, size1 := math.Abs(a), math.Abs(b)
+	if a*b >= 0 {
+		return RevUp(linearMoment(size0, size1) + spread)
+	}
+	whole := RevDown(size0 + size1)
+	s, r := RevUp(size0/whole), RevUp(size1/whole)
+	first := RevUp(mulUp(size0, mulUp(s, s)) / 6)
+	second := mulUp(mulUp(size1, r), RevUp(RevUp(s/2)+RevUp(r/3)))
+	return RevUp(RevUp(first+second) + spread)
+}
+
+// mulUp is a·b rounded up. The conversion keeps the compiler from fusing the product into the step up.
+func mulUp(a, b float64) float64 { return RevUp(float64(a * b)) }
+
+// linearMoment rounds ∫₀¹ (a + (b − a)·t)·t dt = (a + 2b)/6 upward for non-negative ends.
+func linearMoment(a, b float64) float64 { return RevUp(RevUp(a+2*b) / 6) }
+
+// revIvCenter returns a value inside x and an upper bound on its distance from both ends.
+func revIvCenter(x RevIv) (float64, float64) {
+	mid := min(max(x.Lo+(x.Hi-x.Lo)/2, x.Lo), x.Hi)
+	return mid, max(RevUp(x.Hi-mid), RevUp(mid-x.Lo))
+}
+
+// finiteUpper turns an upper bound that lost its value on the way into +Inf, which every reader refuses.
+func finiteUpper(x float64) float64 {
+	if proofbound.IsNonFinite(x) {
 		return math.Inf(1)
 	}
-	// f(t) = (L·dφ·ρ_off − 2A)·t for a pole at t = 0, and the same constant
-	// times (1 − t) for a pole at t = 1.
-	c := proofbound.IntervalSub(proofbound.IntervalScale(proofbound.IntervalMul(meridian, step), r), twoArea)
-	lo, hi := c.Lo, c.Hi
-	alpha, beta := lo, new(big.Rat)
-	if !poleFirst {
-		alpha, beta = new(big.Rat).Neg(lo), new(big.Rat).Set(lo)
-	}
-	width := new(big.Rat).Sub(hi, lo)
-	widthAlpha, widthBeta := width, new(big.Rat)
-	if !poleFirst {
-		widthAlpha, widthBeta = new(big.Rat).Neg(width), new(big.Rat).Set(width)
-	}
-	total := new(big.Rat).Add(
-		AbsLinearIntegral(alpha, beta, RevolveWeightOne),
-		AbsLinearIntegral(widthAlpha, widthBeta, RevolveWeightOne),
-	)
-	return proofbound.RatFloatUp(total)
-}
-
-// RevolveHalfCellSlack is one half-domain's contribution to Ecell: the exact
-// ∫|f_lo|·w plus the exact ∫(f_hi − f_lo)·w, with
-// f(t) = L·dφ·(ρ0 + t·Δρ) − 2A.
-func RevolveHalfCellSlack(rho0, dRho *big.Rat, scale, twoArea proofbound.RatInterval, weight int) *big.Rat {
-	alphaLo := new(big.Rat).Mul(scale.Lo, dRho)
-	betaLo := new(big.Rat).Sub(new(big.Rat).Mul(scale.Lo, rho0), twoArea.Hi)
-	spread := new(big.Rat).Sub(scale.Hi, scale.Lo)
-	alphaGap := new(big.Rat).Mul(spread, dRho)
-	betaGap := new(big.Rat).Add(
-		new(big.Rat).Mul(spread, rho0),
-		new(big.Rat).Sub(twoArea.Hi, twoArea.Lo),
-	)
-	return new(big.Rat).Add(
-		AbsLinearIntegral(alphaLo, betaLo, weight),
-		AbsLinearIntegral(alphaGap, betaGap, weight),
-	)
-}
-
-// The three weights AbsLinearIntegral integrates against: the whole unit
-// interval, and the two halves the fixed cell diagonal cuts the unit square
-// into.
-const (
-	RevolveWeightOne = iota
-	RevolveWeightT
-	RevolveWeightOneMinusT
-)
-
-// AbsLinearIntegral is the exact ∫₀¹ |α·t + β|·w(t) dt over the rationals. The
-// integrand's single zero −β/α is isolated exactly, the unit interval is split
-// there when the zero falls strictly inside it, and each sign-fixed piece is
-// integrated through its own polynomial primitive. This is the whole of
-// agent-docs/tessellation-design.md §10.2's "isolate every zero ... then integrate
-// each sign-fixed region in closed form" for a straight generator.
-func AbsLinearIntegral(alpha, beta *big.Rat, weight int) *big.Rat {
-	one := big.NewRat(1, 1)
-	bounds := []*big.Rat{new(big.Rat), one}
-	if alpha.Sign() != 0 {
-		root := new(big.Rat).Quo(new(big.Rat).Neg(beta), alpha)
-		if root.Sign() > 0 && root.Cmp(one) < 0 {
-			bounds = []*big.Rat{new(big.Rat), root, one}
-		}
-	}
-	total := new(big.Rat)
-	for i := 0; i+1 < len(bounds); i++ {
-		piece := new(big.Rat).Sub(
-			LinearWeightPrimitive(alpha, beta, bounds[i+1], weight),
-			LinearWeightPrimitive(alpha, beta, bounds[i], weight),
-		)
-		total.Add(total, piece.Abs(piece))
-	}
-	return total
-}
-
-// LinearWeightPrimitive evaluates the antiderivative of (α·t + β)·w(t) at t.
-func LinearWeightPrimitive(alpha, beta, t *big.Rat, weight int) *big.Rat {
-	t2 := new(big.Rat).Mul(t, t)
-	t3 := new(big.Rat).Mul(t2, t)
-	switch weight {
-	case RevolveWeightT:
-		// (αt + β)·t = αt² + βt.
-		return new(big.Rat).Add(
-			new(big.Rat).Mul(alpha, new(big.Rat).Mul(t3, big.NewRat(1, 3))),
-			new(big.Rat).Mul(beta, new(big.Rat).Mul(t2, big.NewRat(1, 2))),
-		)
-	case RevolveWeightOneMinusT:
-		// (αt + β)(1 − t) = −αt² + (α − β)t + β.
-		return new(big.Rat).Add(
-			new(big.Rat).Add(
-				new(big.Rat).Mul(new(big.Rat).Neg(alpha), new(big.Rat).Mul(t3, big.NewRat(1, 3))),
-				new(big.Rat).Mul(new(big.Rat).Sub(alpha, beta), new(big.Rat).Mul(t2, big.NewRat(1, 2))),
-			),
-			new(big.Rat).Mul(beta, t),
-		)
-	default:
-		// (αt + β)·1.
-		return new(big.Rat).Add(
-			new(big.Rat).Mul(alpha, new(big.Rat).Mul(t2, big.NewRat(1, 2))),
-			new(big.Rat).Mul(beta, t),
-		)
-	}
+	return x
 }
 
 // IvTwoTriangleArea encloses twice the area of a triangle whose corners are

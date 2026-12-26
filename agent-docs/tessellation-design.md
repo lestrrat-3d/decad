@@ -611,10 +611,12 @@ exceeding it refuses before the next scan or predicate. The exact audit uses
 the same predicates and required-contact rules as before. Overflow or a finer
 request than any cap admits → `ErrUnsupported`.
 
-A full turn whose section stays clear of the axis skips the pair search when the section alone proves the facets apart
-(`revolvemesh.TurnApart`). Two points of the exact mesh at distance `d` are joined by a path on it: along the section
-at one angle, then around one ring. The path is at most `reach * d` long. `reach` follows from the section's sharpest
-corner, its length over twice the least gap between edges that share no corner, and the number of angular steps. The
+A full turn whose section is clear of the axis, or meets it in one edge, skips the pair search when the section alone
+proves the facets apart (`revolvemesh.TurnApart`). Two points of the exact mesh at distance `d` are joined by a path on it: along the section
+at one angle, then around the smaller of the two rings. The path is at most `reach * d` long. `reach` follows from the
+section's sharpest corner, its length over twice the least gap between edges that share no corner, and the number of
+angular steps. An edge on the axis sweeps nothing, so that section is an open line from pole to pole, whose whole length
+counts in place of half. The bound on the ring holds at any radius, down to zero at a pole. The
 displacement of the vertices is linear on each facet and changes by at most three times its largest value over the
 least facet height per unit length. While that rate times `reach` is below one, two points of the mesh never meet, at
 any admitted displacement, neighbouring facets included. Two loops need a gap above twice the displacement. The
@@ -1776,14 +1778,28 @@ Jtrue(t, u) = L * dphi * rho(t),   L = sqrt(z'^2 + rho'^2)
 which does not depend on `u`. The held facet is flat, so its own
 parameterization is affine and `Jheld` is the constant twice-area on each half
 of the domain the fixed diagonal cuts. Their difference is therefore LINEAR in
-`t` on each half, its single zero is an exact rational quotient, and each
-sign-fixed piece integrates through its own polynomial primitive. A pole fan is
+`t` on each half. With `a` and `b` its values at the two ends, and `s = abs(a)/(abs(a)+abs(b))` where they
+differ in sign, each sign-fixed piece integrates in closed form (`absLinearMoment`):
+
+```text
+integral abs(f)*t = (abs(a) + 2*abs(b))/6                              (one sign)
+integral abs(f)*t = abs(a)*s^2/6 + abs(b)*(1-s)*(s/2 + (1-s)/3)        (sign change at s)
+```
+
+Every term is non-negative and grows with each factor, so rounding each float step up bounds the sum. The width of an
+enclosed end is charged as a second line of radii. A pole fan is
 the same statement with the domain's pole edge collapsed: `Jtrue` and `Jheld`
 are both linear in `t` through the origin there. `cos dphi` and `sin dphi` enter
 only through the ideal triangle's own enclosed area, never inside a root
 isolation, so no widening can lose a sign on a thin cell. One evaluation answers for every angular
 interval of a cell, because interval `l`'s ideal samples are the exact rotation
 of interval 0's about the axis and a rotation is an isometry.
+
+The two ideal triangles need one cross product (`CellFrame.TwiceAreas`). With `A = dz*w + drho*e(phi0)` and
+`C = e(phi1) - e(phi0)`, the triangle edges are `A`, `A + rho1*C` and `rho0*C`, so twice their areas are
+`rho1*length(A x C)` and `rho0*length(A x C)`. This holds for any basis vectors, and the axis position does not enter.
+`w`, `e(phi0)` and `C` are enclosed once for a mesh. `Ecell` is computed from there in float intervals rounded outward at
+every step (`RevIv`), for straight and circular generators alike.
 
 A cell clear of the axis takes the smaller of that integral and a second bound
 (`revolvemesh.RevolveTrapezoidAreaSlack`). The integral pairs points by `(t, u)`,
@@ -1832,7 +1848,8 @@ twice-differentiable integrand departs from the chord through its own
 endpoints, times the exact integral of its half's weight over the piece.
 Because the absolute value is taken inside each piece, nothing cancels between
 pieces and the sum is an upper bound at any depth: depth buys tightness, never
-soundness, which is what makes a fixed budget admissible here. An inner-torus cell whose Jacobian
+soundness, which is what makes a fixed budget admissible here. The sine is enclosed at the start angle and for one step;
+the addition identities carry it from node to node in outward-rounded float intervals. An inner-torus cell whose Jacobian
 error changes sign is charged the sum of both lobes rather than their
 difference, so a later boolean retaining one lobe is still bounded.
 

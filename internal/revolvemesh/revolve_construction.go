@@ -133,13 +133,6 @@ func AxisCoordInterval(axU, axV, dirU, dirV float64, u, v proofbound.RatInterval
 	return z, rho, true
 }
 
-// RevolveIdealPoint encloses X(z, ρ, φ) exactly: the ideal unplaced sample
-// agent-docs/tessellation-design.md §8 measures every stored vertex against.
-func RevolveIdealPoint(b RevolveBasis3Iv, z, rho, cos, sin proofbound.RatInterval) proofbound.IvVec3 {
-	radial := proofbound.IvVec3Add(proofbound.IvVec3Mul(b.E0, cos), proofbound.IvVec3Mul(b.E1, sin))
-	return proofbound.IvVec3Add(b.A3, proofbound.IvVec3Add(proofbound.IvVec3Mul(b.W, z), proofbound.IvVec3Mul(radial, rho)))
-}
-
 // RevolveCoordMax is §8's upward-rounded envelope of every ideal unplaced
 // analytic-boundary coordinate. It is the magnitude the construction rounds AT,
 // which is what both a-priori allowances below are stated against.

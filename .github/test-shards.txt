@@ -354,7 +354,7 @@
 8	55.30	TestBodyGeometryBoundary
 8	0.01	TestCICPUClassShard7
 8	3.00	TestChamferCapRunsWithSharedCornerAndShallowEnds
-8	96.00	TestChamferKeyholeRimRun
+5	96.00	TestChamferKeyholeRimRun
 8	0.10	TestChamferKeyholeRimRunRefusesNarrowSlot
 8	0.01	TestClosedSphereCoverage
 8	0.90	TestCommandConstructorsAreInUnusedResultFuncs
@@ -468,7 +468,7 @@
 10	0.01	TestUnionFoldJournalPrivateLiveOrder
 10	14.70	TestUnionSharedCapObliqueLoftAndCone
 10	14.10	TestUnionChargedRootKeepsRimStarts
-10	7.40	TestUnionChargedRootNeedsRealClearance
+0	7.40	TestUnionChargedRootNeedsRealClearance
 10	15.55	TestAlignedPadCoverReadsTheSurfaceBound
 10	0.10	TestTurnedHolesKeepTheBooleanUnbuilt
 11	0.01	TestAxialLoftPrismUnionRefusesVaryingSource
