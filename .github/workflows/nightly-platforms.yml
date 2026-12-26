@@ -6,6 +6,8 @@ on:
   schedule:
     # 18:00 UTC is 03:00 in Japan.
     - cron: '0 18 * * *'
+    # GitHub gives up a macOS job that no runner takes, so these starts try it again.
+    - cron: '0 20,22 * * *'
   workflow_dispatch:
 
 permissions:
@@ -16,13 +18,46 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Chooses the systems to test. A second or third start of a night tests macOS only, and nothing once a macOS job has
+  # run its tests that night, whatever the result.
+  systems:
+    name: choose systems
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      os: ${{ steps.choose.outputs.os }}
+    steps:
+      - name: Choose systems
+        id: choose
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGAIN: ${{ github.event.schedule == '0 20,22 * * *' }}
+        run: |
+          os='["windows-latest","macos-15"]'
+          if [ "$AGAIN" = true ]; then
+            os='["macos-15"]'
+            since="$(date -u -d '8 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+            runs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/nightly-platforms.yml/runs?branch=main&created=%3E%3D$since" --jq '.workflow_runs[].id')"
+            for run in $runs; do
+              # A job that no runner took has no runner_id. filter=all lists the jobs of earlier attempts too.
+              ended="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=all&per_page=100" --jq '[.jobs[] | select((.name | contains("macos")) and .runner_id > 0 and (.conclusion == "success" or .conclusion == "failure"))] | length')"
+              if [ "$ended" -gt 0 ]; then os='[]'; fi
+            done
+          fi
+          echo "systems: $os"
+          echo "os=$os" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: systems
+    if: needs.systems.outputs.os != '[]'
     name: nightly test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        # macos-15 runs on ARM, as macos-latest does, and gets a runner sooner.
-        os: [windows-latest, macos-15]
+        # macos-15 runs on ARM, which fuses a multiply and an add into one step and so rounds differently.
+        os: ${{ fromJSON(needs.systems.outputs.os) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
