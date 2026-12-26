@@ -3892,7 +3892,9 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   The recipe of a blend on the mesh of its operand takes only what the selector
   finds on that mesh: where it finds nothing the recipe is refused, and later
   operations read the record, whose faces keep more names.
-  Faces pair by their origins, and a mate borders the same faces. The other shape
+  Faces pair by their origins, and a mate borders the same faces. A face of an exact record that names itself and keeps
+  its source face's name beside that, with no mate by its own name, takes the one face of the mesh left with that source
+  name, where no other such face shares it. The other shape
   can cut one curve in pieces, so its edges between two faces are joined into runs.
   An edge has the one run with its ends whose pieces cover its line or circle in
   order, where that run follows no other edge (`cutshape.EdgeMates`). Centre,
