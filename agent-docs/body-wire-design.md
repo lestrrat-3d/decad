@@ -96,6 +96,9 @@ reader handles the STEP geometry in `agent-docs/format-io-design.md` STEP import
 cylinders, cones, sphere caps, whole spheres and star-shaped sphere patches, and torus rings,
 bands, patches, horn patches and pipe bends. Curved walls, sphere and torus grids and circular edges are
 sampled only at tessellation time, so a `DCS1` body refines at every receiver tolerance.
+A cone face's area is read from its circles and tip, which the sender writes exactly, never from the
+stated half-angle, so the written cone's departure (`agent-docs/step-export-design.md`) does not reach it. A
+receiver that does not read a cone's tip refuses such a `DCS1` body with `ErrUnsupported`.
 Unsupported STEP entities return `ErrUnsupported`.
 
 ## Receiver surface coverage
