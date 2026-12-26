@@ -766,3 +766,4 @@
 3	0.10	TestHeldNotchesKeepsEachOnce
 3	1.00	TestMovedBoreTakesNoBooleanMeshAhead
 3	1.00	TestMovedBoreProvesAPlacementThatStays
+15	1.0	TestUnionManyHoledLeavesOperandSources
