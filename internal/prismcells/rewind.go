@@ -3,9 +3,11 @@ package prismcells
 import (
 	"fmt"
 	"math"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 )
@@ -80,4 +82,44 @@ func RewindLoop(budget *proofbound.WorkBudget, loop LoopRecord,
 		out[n-1-i] = mapped
 	}
 	return LoopRecord{Segments: out}, charge, nil
+}
+
+// RewindExactLoop is RewindLoop for a caller that carries no charge: the result walks precisely the image of loop. It
+// refuses with ErrUnsupported a trimmed segment, a point mapPoint cannot place exactly, and an arc whose two ends are
+// not exactly equally far from its centre. A record reads an arc's radius from its Start, so an arc walked backwards,
+// which swaps its ends, keeps its radius only where the two distances agree.
+func RewindExactLoop(budget *proofbound.WorkBudget, loop LoopRecord,
+	mapPoint func(sectionrecord.Point2) (sectionrecord.Point2, error)) (LoopRecord, error) {
+	for _, seg := range loop.Segments {
+		if err := budget.Step(); err != nil {
+			return LoopRecord{}, err
+		}
+		if arc, ok := seg.(ArcSeg); ok && !oneRadius(arc) {
+			return LoopRecord{}, fmt.Errorf(`%w: the two ends of a reversed arc are not equally far from its centre`, decaderr.ErrUnsupported)
+		}
+	}
+	out, charge, err := RewindLoop(budget, loop, mapPoint)
+	if err != nil {
+		return LoopRecord{}, err
+	}
+	if charge != 0 {
+		return LoopRecord{}, fmt.Errorf(`%w: a reversed segment is trimmed`, decaderr.ErrUnsupported)
+	}
+	return out, nil
+}
+
+// oneRadius reports that both ends of arc are exactly equally far from its centre.
+func oneRadius(arc ArcSeg) bool {
+	cu, cv := proof.FloatRat(arc.Center.U), proof.FloatRat(arc.Center.V)
+	square := func(p sectionrecord.Point2) *big.Rat {
+		u, v := proof.FloatRat(p.U), proof.FloatRat(p.V)
+		if cu == nil || cv == nil || u == nil || v == nil {
+			return nil
+		}
+		u.Sub(u, cu)
+		v.Sub(v, cv)
+		return u.Add(u.Mul(u, u), v.Mul(v, v))
+	}
+	start, end := square(arc.Start), square(arc.End)
+	return start != nil && end != nil && start.Cmp(end) == 0
 }

@@ -1644,6 +1644,17 @@ body whose radius differs across the axis. The record keeps its meridian and axi
 coordinates and takes a new plane through the centre, whose origin and axes must be exact floats, so each face keeps its
 source.
 
+**Two Revolves about one line.** The common-axis reduction reads both meridians in one plane, about one recorded axis.
+`TurnedPair` brings any other pair there whose two axes are exactly one line of space: sketches whose origins lie apart
+along the axis, two planes through it, an axis with another start or the opposite direction, a part moved into place. It
+restates one meridian in the other's plane and placement, each point keeping its place along the line and its distance
+from it. Axes that point opposite ways give a mirror image in the plane, so that loop is walked backwards to keep its
+winding, and segment `i` stands for the source's segment `n-1-i`. The restated record takes over the other's whole turn.
+Both planes and both placements must have exactly unit, exactly square axes, both axis directions must be exactly unit, and
+every restated point must be exact floats; where one meridian rounds, the other is tried. A record reads an arc's radius
+from its start, so a loop is walked backwards only where both ends of each arc are exactly equally far from its centre.
+A result whose meridian carries a rounding is left to the mesh, because later operations refuse such a record.
+
 **A ball and another Revolve.** A cone, a turned cylinder or any other full Revolve whose axis passes exactly through
 the centre of a ball shares that axis with it. `BallPair` restates the ball's meridian in the other Revolve's plane and
 about its axis, each point keeping its signed distances from the centre along and across the axis, and both records go

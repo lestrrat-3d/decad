@@ -82,7 +82,19 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 		return nil, err
 	}
 	ref := d.producerAt(ctx)
-	scaled, err := b.image(ctx, d, s*s, max(1, s)*(anchor.Len()+b.n.Bounds.Max.Len()+b.n.Bounds.Min.Len()), func(ctx context.Context, shape *Body) (*Body, error) {
+	far := max(1, s) * (anchor.Len() + b.n.Bounds.Max.Len() + b.n.Bounds.Min.Len())
+	scaled, err := b.image(ctx, d, s*s, far, func(ctx context.Context, shape *Body) (*Body, error) {
+		image := func(ctx context.Context, fp facetedPayload) (*Body, error) {
+			next, err := facetedrecord.ScaleImage(ctx, ownNode(shape), fp, anchor, s)
+			if err != nil {
+				return nil, err
+			}
+			scaled, err := bodyResult(facetedrecord.Build(ctx, envOf(documentNode(d), ref), next))
+			if err != nil {
+				return nil, err
+			}
+			return scaled, heldmass.ScaledFrom(ownNode(scaled), ownNode(shape), anchor, s)
+		}
 		fp, ok := ownNode(shape).ReadPayload().(facetedPayload)
 		if !ok {
 			var err error
@@ -90,6 +102,14 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 			case prismPayload:
 				fp, err = prismScaleSource(ctx, shape, source, s)
 			case revolvePayload:
+				// A refusal of the finer mesh leaves the coarse one to try.
+				scaled, fineErr := fineRevolveImage(ctx, shape, source, s, far, image)
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					return nil, ctxErr
+				}
+				if fineErr == nil {
+					return scaled, nil
+				}
 				fp, err = revolveScaleSource(ctx, shape, source, s)
 			case stackedPrismPayload:
 				fp, err = stackedScaleSource(ctx, shape, source)
@@ -102,15 +122,7 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 				return nil, err
 			}
 		}
-		next, err := facetedrecord.ScaleImage(ctx, ownNode(shape), fp, anchor, s)
-		if err != nil {
-			return nil, err
-		}
-		scaled, err := bodyResult(facetedrecord.Build(ctx, envOf(documentNode(d), ref), next))
-		if err != nil {
-			return nil, err
-		}
-		return scaled, heldmass.ScaledFrom(ownNode(scaled), ownNode(shape), anchor, s)
+		return image(ctx, fp)
 	})
 	if err != nil {
 		return nil, err

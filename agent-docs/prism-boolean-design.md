@@ -4119,10 +4119,12 @@ the exact line-crossing restatement of §3 "A1 as a brep") and carries no sectio
 displacement. A groove cut into a turned shaft is such a loop: its walls
 cross the shaft's rim at the groove's own recorded coordinates, although the
 cut parameters along the rim are rounded. A groove drawn flush with the rim
-is not: each wall ends on the rim as a whole edge, so the rim's cut end
-meets a recorded endpoint rather than a second cut, and the loop keeps the
-charge (`apitest/revolve_groove_blend_test.go`,
-`TestRevolveGrooveDisplacedMeridianRefuses`). Any other result cut through a
+ends its walls on the rim as whole edges, so the rim's cut end meets a corner
+the groove's record states. `prismcells.ExactLineLoop` restates such a loop at
+those corners, under the rules of §4.2's union of aligned boxes: the corner lies
+exactly on the cut line, inside the kept piece, and no entity of the scene can
+cut beside it within Sketch's joining distance. Pieces of one line that run
+straight on become one wall with the origins of all of them. Any other result cut through a
 source line or arc carries the cut parameter's displacement through
 `revolvePayload.SectionDelta`, and a blend or shell of it refuses
 (`revolveplan.RequireExactSection`). A kept

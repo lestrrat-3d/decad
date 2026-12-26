@@ -3925,3 +3925,10 @@
 9	1.00	TestTiltedCutMisses
 9	4.32	TestTurnedSolidRingOfSlotsMesh
 10	0.37	TestTurnedCutMeshLevels
+2	0.50	TestRodsCutAtStatedCorners
+5	0.05	TestJoinedWallKeepsBothNames
+5	1.00	TestScaledStraightRevolveStaysSound
+7	0.05	TestRevolvesAboutOneLineStayExact
+7	0.05	TestCutByARodOfTheSameRadius
+12	0.05	TestReversedArcKeepsItsName
+2	0.30	TestCommonAxisRevolveMirroredArcs
