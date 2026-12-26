@@ -17,8 +17,8 @@ type Composite struct {
 	Revolves, RevolveHoles []RevolveRecord
 }
 
-// CompositeUnitInertia sums the parts' world moments about anchor and returns the centroidal inertia at density one. A part
-// that its own integrator refuses refuses the whole.
+// CompositeUnitInertia sums the parts' world moments about anchor and returns the centroidal inertia at density one. Where a
+// part's own integrator refuses it, the whole is refused.
 func CompositeUnitInertia(ctx context.Context, c Composite, anchor r3.Vec) (UnitInertia, error) {
 	var total Moments
 	for i := range 3 {
