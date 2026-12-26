@@ -303,7 +303,9 @@ inputs where the result denotes that operation exactly: a mesh result the
 chain admits (`boolchain.Expandable`), or an analytic result with no operation
 warning and no private shift. An analytic result's record may hold its
 section within a displacement of the set, but the set it denotes is the
-operation's exact result, and only that set enters the walk:
+operation's exact result, and only that set enters the walk. Two bodies whose
+exact records are equal, as a body and its copy in place, overlap, so the walk
+stops without an answer (`analyticBodiesEqual`):
 
 - bodies in two different pieces of one `Split` miss each other
   (`historyWalk.splitApart`): the pieces are different cells of one

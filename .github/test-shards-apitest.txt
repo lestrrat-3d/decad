@@ -2774,9 +2774,10 @@
 11	0.10	TestVoidRevolveModifyOps
 11	0.01	TestWallHeightCarriesAxialDelta
 11	0.01	TestWallThinPlateViolating
-1	1.50	TestBlendCupEdges
-1	0.20	TestBlendedCupTakesMoreSteps
-4	0.10	TestBlendCupRefusals
+8	1.70	TestBlendCupEdges
+8	0.10	TestBlendedCupTakesMoreSteps
+8	0.10	TestBlendCupRefusals
+8	0.15	TestCopyInPlaceOverlapsItsSource
 4	0.10	TestPointOnAWallIsItsOwnClosestPoint
 14	12.00	TestPatternUnionFlanksCrossTheBaseThenFilletBoreChamfer
 14	0.25	TestClosestPointBelowTheHeldMeshBoundReadsTheHeldMesh
@@ -3990,5 +3991,5 @@
 4	2.00	TestHolesInTurnedShaftOutsideTheClass
 3	13.00	TestAreaWhereWallsLieOnOneAnother
 14	6.00	TestAreaOfADiscLessARodOnItsWall
-4	1.00	TestThinRoundWallsMeshAtACoarseChord
-4	1.00	TestThinRingPatchMeshesAtACoarseChord
+8	0.50	TestThinRoundWallsMeshAtACoarseChord
+8	0.10	TestThinRingPatchMeshesAtACoarseChord

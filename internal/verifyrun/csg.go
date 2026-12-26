@@ -44,6 +44,10 @@ func historySeparated(ctx context.Context, history boolchain.Source, a, b *topo.
 	if apart, err := w.splitApart(wa, wb); err != nil || apart {
 		return apart, err
 	}
+	// Two exact records of one solid in one place overlap, so the walk has nothing to find.
+	if same, err := analyticBodiesEqual(w.budget, a, b); err != nil || same {
+		return false, err
+	}
 	ok, err := w.misses(wa, wb, 0)
 	if err != nil || ok {
 		return ok, err
