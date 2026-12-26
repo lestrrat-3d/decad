@@ -21,7 +21,7 @@ type relation int
 const (
 	// neither says that nothing is proven.
 	neither relation = iota
-	// apart says that the solids are further apart than the document's gap reach.
+	// apart says that the solids share no volume, and for a Union that they are further apart than the document's gap reach.
 	apart
 	// firstInside says that the first solid lies in the second, further from its boundary than the gap reach.
 	firstInside
@@ -38,13 +38,18 @@ func relate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (re
 		return neither, nil
 	}
 	reach := gaptol.Reach(ctx)
-	if measurement.BoxesApart(a.Bounds, b.Bounds, reach) {
+	// Only a Union may close a gap. A Cut and an Intersect of solids that touch have the answer of solids apart.
+	separate := measurement.BoxesDisjoint
+	if op == meshbool.OpUnion {
+		separate = func(a, b measurement.Box) bool { return measurement.BoxesApart(a, b, reach) }
+	}
+	if separate(a.Bounds, b.Bounds) {
 		boxA, okA := a.ProvenBounds(ctx)
 		boxB, okB := b.ProvenBounds(ctx)
 		if err := ctx.Err(); err != nil {
 			return neither, err
 		}
-		if okA && okB && measurement.BoxesApart(boxA, boxB, reach) && !a.AssumesCorner() && !b.AssumesCorner() {
+		if okA && okB && separate(boxA, boxB) && !a.AssumesCorner() && !b.AssumesCorner() {
 			return apart, nil
 		}
 		return neither, nil
