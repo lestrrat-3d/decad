@@ -3,13 +3,25 @@ package pairkernel
 import (
 	"context"
 
+	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/diameter"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/gatediameter"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
+	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/tolerance"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
+
+// OfSeveralRecords says whether body's record is made of others: a cup, a stack or a sweep.
+func OfSeveralRecords(body *topo.Body) bool {
+	switch body.Payload.(type) {
+	case cupwall.Payload, stackedrecord.Payload, sweeprecord.Payload:
+		return true
+	}
+	return false
+}
 
 // BodyGateDiameter reads a lower bound on the body's own diameter for
 // Verify's tolerance gate (verification §3). This package owns the faceted
@@ -29,6 +41,10 @@ func BodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool, erro
 	// The carrier build and the gate readers use this budget only through
 	// Step, StepN and Err (see PairGateDiameter).
 	budget := proofbound.NewWorkBudget(ctx)
+	if OfSeveralRecords(body) {
+		// Their size is read from their prisms or runs, whether or not they have carriers.
+		return gatediameter.CarrierOrFallbackGateDiameter(ctx, budget, body, false)
+	}
 	_, carrierOK, err := newBodyGeomBudget(budget, body)
 	if err != nil {
 		return 0, false, err

@@ -109,6 +109,47 @@ func AxisCircleBox(anchor, axis r3.Vec, z, r float64) [2]r3.Vec {
 	return outwardBox(c, ext)
 }
 
+// arcSteps is how many chords arcBox reads an arc through. Over a quarter turn of radius 10 their sagitta is 0.003.
+const arcSteps = 32
+
+// arcBox is a proven box of the part of f's spine circle that its sweep window holds: the circle of radius f.Major about
+// f.Anchor in the plane of RefU and RefV. Between two neighbouring points the arc lies within the sagitta of their chord,
+// and the chord lies in the box of the points. The pad adds the rounding of the points, of the angles and of axes that are
+// unit and square only to rounding (seamAxes). ok is false for a full turn, for other axes and for non-finite readings.
+func arcBox(f *CFace) ([2]r3.Vec, bool) {
+	unit := seamRound(1)
+	if f.Sweep.Full || !seamAxes(&CFace{N: f.Axis, U: f.RefU, V: f.RefV}, f.Axis, unit) {
+		return [2]r3.Vec{}, false
+	}
+	step := (f.Sweep.Hi - f.Sweep.Lo) / arcSteps
+	var pts [arcSteps + 1]r3.Vec
+	for i := range pts {
+		sin, cos := math.Sincos(f.Sweep.Lo + float64(i)*step)
+		pts[i] = f.Anchor.Add(f.RefU.Scale(f.Major * cos)).Add(f.RefV.Scale(f.Major * sin))
+	}
+	half := math.Sin(step / 4)
+	sagitta := proofbound.ProductUpper(2*math.Abs(f.Major), proofbound.ProductUpper(half, half))
+	turn := proofbound.ProductUpper(math.Abs(f.Major), proofbound.AbsSumUpper(1, f.Sweep.Lo, f.Sweep.Hi))
+	size := proofbound.AbsSumUpper(f.Anchor.X, f.Anchor.Y, f.Anchor.Z, turn)
+	pad := proofbound.AbsSumUpper(sagitta, seamRound(size))
+	if proofbound.IsNonFinite(pad) {
+		return [2]r3.Vec{}, false
+	}
+	return PadBox(BoxOf(pts[:]...), pad), true
+}
+
+// TorusBox is a proven box of a torus face: the box of its spine circle, or of the swept part of it, grown by the minor
+// radius. A meridian window does not narrow it.
+func TorusBox(f *CFace) [2]r3.Vec {
+	box := CircleBox(f.Anchor, f.Axis, f.Major)
+	if arc, ok := arcBox(f); ok {
+		lo, hi := box[0], box[1]
+		box[0] = r3.NewVec(math.Max(lo.X, arc[0].X), math.Max(lo.Y, arc[0].Y), math.Max(lo.Z, arc[0].Z))
+		box[1] = r3.NewVec(math.Min(hi.X, arc[1].X), math.Min(hi.Y, arc[1].Y), math.Min(hi.Z, arc[1].Z))
+	}
+	return PadBox(box, f.Radius)
+}
+
 // BallBox is a proven box of the ball of radius r about c.
 func BallBox(c r3.Vec, r float64) [2]r3.Vec {
 	o, ok := ratVec(c)

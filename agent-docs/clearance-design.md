@@ -24,7 +24,11 @@ The kernel is `internal/clearance/pairkernel/`: `Pair` for a solid pair,
 axis-aligned box prisms, and the carrier `Cache` that one `Verify`,
 `VerifyMotion` or linkage run keeps across its pairs. A `Verify` without
 clearances keeps finished carrier models only (`NewModelCache`): a hit polls
-the context and counts work steps as the model's build did. It reads the
+the context and counts work steps as the model's build did. A model stays with
+its body (`topo.Body.ExactFaces`), and so do the points a prism's or a
+revolve's size is read from (`topo.Body.SizePoints`): the body step, each pair
+and each later call share one build. A kept answer takes the steps of its build
+(`proofbound.KeptRead`), and a refusal is not kept. The kernel reads the
 bodies' topology nodes (`internal/topo`), never the root handles. It sits in
 its own package because the cell packages it drives (`facepair`,
 `curvecells`, `tier`) import `internal/clearance` themselves.
@@ -137,8 +141,7 @@ a requested `WithClearances` gap remains `Suspect`, since no analytic adapter
 reads that term.
 Payload verification §3/§7 owns the cup/faceted
 adapters and their tests; §13/§14.1 own the loft staging and tests.
-The cup adapter has not landed (`pairkernel` builds no model for it; payload
-verification §13 lists its stage). The faceted adapter is not a carrier model
+The faceted adapter is not a carrier model
 in this kernel at all: a faceted Boolean result, and a mitred sweep and a coil with it,
 is partitioned by the exact planar arm of `agent-docs/interference-design.md`
 §3.2 (`internal/verifyrun/clearance.go`), which runs after this kernel leaves such a
@@ -226,6 +229,26 @@ completes (§5). A placed or
 certificate-welded stitched solid therefore reads a real, bounded `Clearance`
 row instead of leaving the pair undecided.
 
+**A stacked prism's model (`addStacked`, `internal/clearance/pairkernel/geom.go`) is its record read face by face**: one
+carrier for each side wall of each wall column, for each cap and for each exposed part of an interface. A cup is such a
+record and takes the same model, and so does a stack that encloses a cavity, whose walls face the cavity. The faces come
+from `breprecord.OfBuiltStacked`, and the displacement is the BRep arm's: lift rounding, level displacement and tilt. A
+prism group, a displaced section and a loop that the face view restates have no model. A cup's `OffsetDelta` bounds how
+far each recorded point lies from the true boundary, and says nothing about how far each true point lies from the record,
+so a cup with one has no model either. The tolerance gate reads the size of these bodies from their prisms, with or
+without a model.
+
+**A solid sweep's model (`addSweep`, `internal/clearance/pairkernel/sweep_geom.go`) joins its runs' models**: the walls of
+each run, from the prism or the revolve builder, and the discs of its open ends. The two discs at a joint lie inside the
+sweep and are left out. `sweeprecord.Payload.Joints` bounds how far a section point on one run's disc lies from the same
+point on the other's: each run carries the section to its disc by an affine map, so the length of the difference is
+largest at a corner of the section's box. The displacement is the largest of the runs' own plus the largest joint gap,
+because the boundary between two rims lies within the gap of both. The discs are inside because the build proves that
+the runs share the section and lie on opposite sides of its plane (`agent-docs/sweep-design.md` §7). No face covers the
+strip between two rims, and a ray through it can miss both walls far from the joint. The inside test therefore refuses
+every ray that is not proven clear of the strips (`clearance.Seam`), and answers nothing if no direction is. A run that a
+coaxial cut rebuilt, and a run without a model of its own, leave the sweep without one.
+
 **A sheet-against-solid pair (`pairkernel.SheetSolid`) reuses this
 carrier model and §3's candidate enumeration unchanged, over the sheet's own
 walls-alone or refused-outright model above.** One check does NOT apply: the
@@ -284,6 +307,10 @@ cone apex — the surface is singular with no normal and no latitude edge:
 its axis-collapse points are synthesized as vertex-like candidates the same
 way, and the `BB` meridian-domain search includes its domain endpoints, so
 a closest point there is never missed.
+
+A sphere is smooth at its poles. A revolved face that goes all the way round its axis therefore has no edge where its
+meridian ends on the axis, and that end trims nothing: a point at the pole is admitted like any other point of the face
+(`AngWindow.pastPoles`). Under a partial turn the pole is a corner of the face, and the meridian's end stays an edge.
 
 **Admission is exact, and doubt only ever costs figures.** A tier's candidates
 are computed on the unbounded carriers, and each is admitted only when both
@@ -676,12 +703,15 @@ trimmed inner face alone and asks the oracle nothing:
   (above).
 - **A feature box holds its feature exactly as the cells read it.** Every
   face and edge box (`internal/clearance/face_box.go`) is computed over exact
-  rationals from the carrier's own floats and rounded outward. A circle of
+  rationals from the carrier's own floats and rounded outward, but for that
+  narrowed torus. A circle of
   radius `r` about `c` with axis `a` of any length spans
   `r·√((a_j² + a_k²)/|a|²)` along `e_i`, rounded up (`CircleBox`); a cylinder
   or cone face is the hull of its two rims at its own axial window, centred
   at `anchor + a·z/|a|²` (`AxisCircleBox`); a sphere is its centre `± R`; a
-  torus is its spine circle's box grown by the minor radius; and a planar
+  torus is its spine circle's box grown by the minor radius, and a torus
+  swept over part of a turn is narrowed to the box of 33 points on that part,
+  grown by the sagitta between them and by their rounding (`arcBox`); a planar
   face holds every exact corner `o + u·x + v·y` and every arc's image, of
   half-width `Rr·√(u_i² + v_i²)` (`CapBox`). A float reading of those sums
   misses: `1 − a_z²` rounds to zero for an axis tilted less than about `1e-8`
@@ -745,6 +775,10 @@ trimmed inner face alone and asks the oracle nothing:
     would leave undecided then goes on to the widening and the nesting cast
     like any other, and can read decided, with the report's rows, status
     and diagnostics following.
+- **The narrower proven range stands.** Where a requested gap of a disjoint pair misses the caller's gate and one body
+  is a cup, a stack or a sweep (`pairkernel.OfSeveralRecords`), `Verify` also reads the pair by the exact planar
+  relation (`agent-docs/interference-design.md` §3.2), which measures the held meshes. Both ranges hold the true gap,
+  and the one with the smaller bound is reported (`verifyrun.narrowerGap`). A gap within the gate is never read twice.
 - **Refinement stops at the caller's own gate.** Subdivision runs until
   `(hi − lo)/2 ≤ rel × max(lo, δ)` — the verification §2/§5 test evaluated
   conservatively from below — because figures past the gate change no
@@ -928,9 +962,7 @@ reads `Suspect`, never an error, never a silent pass:
 | 5 | the pin-in-bore band readings of `agent-docs/clearance-band-design.md` §4: the circle pair band, the crossing annulus and the rim height band | that document's §5 and §6 |
 | 6 (planned) | the flat-feature readings of `agent-docs/clearance-band-design.md` §5 | that document's §6 less the near-parallel plane faces |
 
-The cup adapter lands in payload verification §13. Until its stage lands, an
-invoked pair containing a cup remains `Suspect`; the analytic kernel does not
-tessellate a cup. A faceted Boolean result, a mitred sweep and a coil reach no
+A faceted Boolean result, a mitred sweep and a coil reach no
 carrier model here either: `agent-docs/interference-design.md` §3.2's exact planar
 arm partitions such a pair after this kernel leaves it undecided, carrying the
 held displacement into the published interval rather than discarding it. A
@@ -944,11 +976,11 @@ Modify reach DX6 specifies boundary readers for `capBlendPayload` and
 only exposed analytic faces and omits cancelled slab interfaces. Any new face
 cell this kernel cannot certify follows §7's existing undecided result.
 
-Neither reader exists. The cap-loop chamfer's DX6 cell is staged: this
-kernel builds no boundary model for a `capBlendPayload`, so boxes may still
+The `stackedPrismPayload` reader is §2's stacked model. The cap-loop
+chamfer's DX6 cell is staged: this kernel builds no boundary model for a `capBlendPayload`, so boxes may still
 prove a pair disjoint on their own, and every other requested pair involving one
 returns `Suspect` until trimmed patch faces have a certified kernel reader.
-The cup payload is staged the same way, for the same reason: admitting a trimmed patch face without a proof of its
+Admitting a trimmed patch face without a proof of its
 trim would yield a false disjointness certificate, which is worse than an
 undecided pair — `Verify` would report a clearance the geometry does not have.
 

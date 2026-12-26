@@ -109,8 +109,24 @@ func OfStackedWithRoles(ctx context.Context, sp stackedrecord.Payload) (Payload,
 		// faces would read as a second solid.
 		return Payload{}, nil, fmt.Errorf(`%w: a stacked prism enclosing a cavity has no face view`, decaderr.ErrUnsupported)
 	}
+	return stackedFaces(sp)
+}
+
+// OfBuiltStacked lists the faces of a stack that a body's build has audited, so it audits nothing. It lists the faces of
+// an enclosed cavity too, which face the cavity. Its record then has two connected face sets for one body, so read it
+// face by face and build no body from it. A prism group is ErrUnsupported.
+func OfBuiltStacked(sp stackedrecord.Payload) (Payload, error) {
+	if sp.IsGroup() {
+		return Payload{}, fmt.Errorf(`%w: a prism group of %d disjoint regions has no face view`, decaderr.ErrUnsupported, len(sp.Slabs[0].Regions))
+	}
+	bp, _, err := stackedFaces(sp)
+	return bp, err
+}
+
+// stackedFaces lists the faces of sp and the role of each on the stacked body.
+func stackedFaces(sp stackedrecord.Payload) (Payload, []string, error) {
 	lines, exact := wallLines{}, sp.SectionDelta == 0
-	sp, err = joinStacked(sp, lines)
+	sp, err := joinStacked(sp, lines)
 	if err != nil {
 		return Payload{}, nil, err
 	}

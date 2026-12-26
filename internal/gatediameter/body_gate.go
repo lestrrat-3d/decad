@@ -304,10 +304,10 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 		// Every revolve reads its meridian stations, solid or sheet, with or
 		// without a section displacement: each point carries its own gap,
 		// sectionDelta included, so the exact model's coverage decides nothing.
-		return handledGate(revolveGateDiameter(budget, payload))
+		return handledGate(keptDiameter(budget, body, revolvePoints(budget, payload)))
 	case revolveinset.Bored:
 		// The holes stay inside the turned part's wall, so the body has that part's diameter.
-		return handledGate(revolveGateDiameter(budget, payload.Turned))
+		return handledGate(keptDiameter(budget, body, revolvePoints(budget, payload.Turned)))
 	case capblend.Payload:
 		return handledGate(capBlendGateDiameter(ctx, budget, body, payload))
 	}
@@ -325,7 +325,7 @@ func CarrierOrFallbackGateDiameter(ctx context.Context, budget *proofbound.WorkB
 	body *topo.Body, carrierOK bool) (float64, bool, error) {
 	if carrierOK {
 		if payload, isPrism := body.Payload.(prismrecord.Payload); isPrism {
-			return diameter.PrismGateDiameter(budget, []prismrecord.Payload{payload}, payload.AxialDelta())
+			return keptDiameter(budget, body, prismPoints(budget, payload, nil))
 		}
 		return 0, false, nil
 	}

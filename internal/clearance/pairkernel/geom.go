@@ -5,13 +5,16 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/clearance"
+	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveclearance"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchbounds"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchtess"
+	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
@@ -65,6 +68,8 @@ type bodyGeom struct {
 	// than any carrier does. widenDelta folds it in; the exact certificates of
 	// §6 read carriers alone and keep reading delta and carrierDelta.
 	vertexDelta float64
+	// seams are the open strips between the rims of a sweep's runs, which no face covers.
+	seams []clearance.Seam
 }
 
 // widenDelta is the displacement DeltaWiden charges this body once candidate
@@ -75,15 +80,31 @@ type bodyGeom struct {
 // uncovered vertex exactly as it was.
 func (g *bodyGeom) widenDelta() float64 { return math.Max(g.delta, g.vertexDelta) }
 
-// newBodyGeomBudget is the cancellable form. Building a body's carrier faces,
-// edges and vertices is linear in the body but is not free, and
-// §7.2 carries the context through the entire read-only path — so the whole
-// build steps the caller's budget rather than making cancellation wait for both
-// operands to finish.
+// newBodyGeomBudget is the body's boundary model, built once for a body that has one and kept with it. A kept model polls
+// and takes the steps of its build. An inset prism charges work beside its steps, so each caller builds its model.
 func newBodyGeomBudget(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, bool, error) {
 	if err := budget.Err(); err != nil {
 		return nil, false, err
 	}
+	if prismrecord.HasInset(b.Payload) {
+		return buildBodyGeom(budget, b)
+	}
+	kept, ok, err := b.ExactFaces.Of(budget, func() (any, bool, error) {
+		return buildBodyGeom(budget, b)
+	})
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	geom, ok := kept.(*bodyGeom)
+	return geom, ok, nil
+}
+
+// buildBodyGeom is the cancellable form. Building a body's carrier faces,
+// edges and vertices is linear in the body but is not free, and
+// §7.2 carries the context through the entire read-only path — so the whole
+// build steps the caller's budget rather than making cancellation wait for both
+// operands to finish.
+func buildBodyGeom(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, bool, error) {
 	if len(b.Lumps) != 1 {
 		return nil, false, nil
 	}
@@ -125,6 +146,17 @@ func newBodyGeomBudget(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, 
 			g.faces = append(g.faces, built.Faces...)
 			g.delta, g.carrierDelta = built.Delta, built.Delta
 		}
+	case cupwall.Payload:
+		// A cavity or outer region with a proven displacement stays without a model: that bound says how far the record
+		// lies from the true boundary, not how far each true point lies from the record.
+		if pl.OffsetDelta != 0 {
+			return nil, false, nil
+		}
+		ok, err = g.addStacked(budget, pl.Stack)
+	case stackedrecord.Payload:
+		ok, err = g.addStacked(budget, pl)
+	case sweeprecord.Payload:
+		ok, err = g.addSweep(budget, pl)
 	case stitchrecord.Payload:
 		// Refuse outright unless the recorded triangle set exists (an
 		// all-planar body, open or closed — internal/stitchtess/stitch.go's own gate).
@@ -160,6 +192,22 @@ func newBodyGeomBudget(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, 
 		return nil, false, err
 	}
 	return g, true, nil
+}
+
+// addStacked adds the carriers of a stacked record's faces, those of an enclosed cavity included. A record that its face
+// view restates or that carries a section displacement has no model (clearance.BuildBrepBodyCarriers).
+func (g *bodyGeom) addStacked(budget *proofbound.WorkBudget, sp stackedrecord.Payload) (bool, error) {
+	view, err := breprecord.OfBuiltStacked(sp)
+	if err != nil {
+		return false, nil //nolint:nilerr // a stack without a face view has no model
+	}
+	built, ok, err := clearance.BuildBrepBodyCarriers(budget, view)
+	if err != nil || !ok {
+		return false, err
+	}
+	g.faces = append(g.faces, built.Faces...)
+	g.delta, g.carrierDelta = built.Delta, built.Delta
+	return true, nil
 }
 
 // addTopology reads exact edges and vertices and picks one witness per shell

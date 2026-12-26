@@ -17,6 +17,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/verifypublish"
 
 	"github.com/lestrrat-3d/decad/internal/clearance/pairkernel"
+	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/orderedwork"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -269,14 +270,19 @@ func effectiveVerifyRequest(cfg verifyConfig) vocab.VerifyRequest {
 	return req
 }
 
+// gapTolerance tests a pair's gap against the pair-relative tolerance rel, with diam the pair's diameter.
+func gapTolerance(gap measurement.Measurement, diam, rel float64) (pass bool, ref float64, haveRef bool) {
+	pairGate := PairToleranceInputs{Diameter: diam}
+	return tolerance.Scalar(gap.Value, gap.Bound, rel, pairGate.LengthReference)
+}
+
 // appendClearance records the proven-disjoint pair's Clearance row and returns
 // a DiagMeasurementBeyondTolerance (Reading ReadingGap) when the gap's Bound
 // exceeds the pair-relative tolerance, else nil (verification §1.1/§6).
 func appendClearance(report *Report, a, b *topo.Body, res pairkernel.Result, rel float64) *Diagnostic {
 	gap := pairkernel.GapMeasurement(res)
 	report.Clearances = append(report.Clearances, Clearance{A: a, B: b, Gap: gap})
-	pairGate := PairToleranceInputs{Diameter: res.Diam}
-	pass, ref, haveRef := tolerance.Scalar(gap.Value, gap.Bound, rel, pairGate.LengthReference)
+	pass, ref, haveRef := gapTolerance(gap, res.Diam, rel)
 	if pass {
 		return nil
 	}

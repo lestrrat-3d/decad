@@ -203,6 +203,15 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		if ok {
 			res = planar
 		}
+	} else if cfg.Clearances && !fast && (pairkernel.OfSeveralRecords(a) || pairkernel.OfSeveralRecords(b)) {
+		// The kernel's range is wide where it cannot place a point on a face. A pair of plain prisms and Revolves keeps
+		// that range, which costs no mesh.
+		var err error
+		if res, err = narrowerGap(ctx, res, cfg.Rel, func() (pairkernel.Result, bool, error) {
+			return PlanarPairVerdict(ctx, mesher, a, b, true)
+		}); err != nil {
+			return verifyPairOutcome{}, err
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return verifyPairOutcome{}, err

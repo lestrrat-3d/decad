@@ -5,9 +5,8 @@ import (
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/polynomial"
-
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -28,12 +27,104 @@ func ClrLadder() []r3.Vec {
 // carrier face. An ambiguous cast retries the next deterministic direction.
 // ok is false when every direction remains ambiguous.
 func PointInBody(ctx context.Context, faces []*CFace, p r3.Vec, tol float64) (bool, bool, error) {
+	return PointInJoinedBody(ctx, faces, nil, p, tol)
+}
+
+// Seam is an open strip between the rims of two walls that meet at a joint. It lies within Reach of the rim of Disc, a
+// plane face that is no face of the body.
+type Seam struct {
+	Disc  *CFace
+	Reach float64
+}
+
+// clearOf reports that the ray from p along the unit vector dir is proven to stay clear of the strip by more than tol. A
+// point where the ray meets the strip lies within Reach of the disc's plane, so the ray meets that plane within
+// Reach/|N·dir| of the point, and within that much plus Reach of the rim.
+//
+// round bounds the error of each reading below, whose terms are all at most size: the rounding of its steps, and what
+// axes that are only nearly unit and square (seamAxes) change in a projection or a length. slip bounds the error of the
+// way along the ray to the plane. A ray nearly parallel to the plane, and one with a reading that is not finite, are not
+// proven clear.
+func (s Seam) clearOf(p, dir r3.Vec, tol float64) bool {
+	off, unit := s.Disc.PlaneOffset()-s.Disc.N.Dot(p), seamRound(1)
+	slope := math.Abs(s.Disc.N.Dot(dir)) - unit
+	if !(slope >= 1e-7) || !seamAxes(s.Disc, dir, unit) {
+		return false
+	}
+	t := off / s.Disc.N.Dot(dir)
+	reach := proofbound.AbsSumUpper(s.Reach, tol)
+	slide := proofbound.UpRound(reach / slope)
+	size := proofbound.AbsSumUpper(p.X, p.Y, p.Z, s.Disc.O.X, s.Disc.O.Y, s.Disc.O.Z, t, reach, slide, s.Disc.Region.Scale)
+	round := seamRound(size)
+	slip := proofbound.UpRound(proofbound.AbsSumUpper(round, round) / slope)
+	if proofbound.IsNonFinite(slip) {
+		return false
+	}
+	if t < -proofbound.AbsSumUpper(slide, slip, round) {
+		return true
+	}
+	x, y := s.Disc.PlaneCoords(p.Add(dir.Scale(t)))
+	need := proofbound.AbsSumUpper(reach, slide, slip, round)
+	for _, e := range s.Disc.Region.Elems {
+		gap := carrierGap(e, x, y)
+		if proofbound.IsNonFinite(gap) || gap <= need {
+			return false
+		}
+	}
+	return len(s.Disc.Region.Elems) > 0
+}
+
+// seamRound is the error clearOf grants to a reading whose terms are at most size.
+func seamRound(size float64) float64 {
+	return proofbound.ProductUpper(8, proofbound.AnalyticRoundBound(size))
+}
+
+// seamAxes reports that the ray's direction and the disc's three axes are unit vectors, and the axes square to each other,
+// within an eighth of slack.
+func seamAxes(disc *CFace, dir r3.Vec, slack float64) bool {
+	for _, r := range [...]float64{
+		dir.Dot(dir) - 1, disc.N.Dot(disc.N) - 1, disc.U.Dot(disc.U) - 1, disc.V.Dot(disc.V) - 1,
+		disc.N.Dot(disc.U), disc.N.Dot(disc.V), disc.U.Dot(disc.V),
+	} {
+		if !(math.Abs(r) <= slack/8) {
+			return false
+		}
+	}
+	return true
+}
+
+// carrierGap is the distance from (x, y) to the whole circle or line that carries e, which is never more than the distance
+// to e itself. It is NaN for a line whose length is not a finite normal number.
+func carrierGap(e survey2d.SurveyElem, x, y float64) float64 {
+	if e.Kind == survey2d.SurveyLine {
+		dx, dy := e.Bx-e.Ax, e.By-e.Ay
+		length := math.Hypot(dx, dy)
+		if !(length >= 0x1p-1022) || math.IsInf(length, 1) {
+			return math.NaN()
+		}
+		return math.Abs((x-e.Ax)*(dy/length) - (y-e.Ay)*(dx/length))
+	}
+	return math.Abs(math.Hypot(x-e.Qx, y-e.Qy)-e.Rr) - e.RrBound
+}
+
+// PointInJoinedBody is PointInBody for faces that leave the strips of seams open. A ray through a strip crosses the
+// boundary where no face counts it, so a ray that is not clear of every seam gives no answer.
+func PointInJoinedBody(ctx context.Context, faces []*CFace, seams []Seam, p r3.Vec, tol float64) (bool, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	for _, dir := range ClrLadder() {
 		if err := ctx.Err(); err != nil {
 			return false, false, err
 		}
 		total, ok := 0, true
+		for _, s := range seams {
+			if err := budget.Step(); err != nil {
+				return false, false, err
+			}
+			ok = ok && s.clearOf(p, dir, tol)
+		}
+		if !ok {
+			continue
+		}
 		for _, f := range faces {
 			if err := budget.Step(); err != nil {
 				return false, false, err

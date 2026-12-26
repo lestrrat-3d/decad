@@ -141,7 +141,7 @@ func (r *State) ClassifyNetwork(sels []Sel) (*Network, error) {
 	reads := make([]breprecord.FilletLoopRead, len(sels))
 	for si, sel := range sels {
 		f := r.Payload.Faces[sel.Face]
-		fr, err := breprecord.FilletLoopOf(r.Budget, f.RegionLoop(sel.Loop), r.Setback.Dc, r.Setback.DcDelta, f.Role, work)
+		fr, err := r.reads.Of(r.Budget, f.RegionLoop(sel.Loop), r.Setback.Dc, r.Setback.DcDelta, f.Role, work)
 		if err != nil {
 			return nil, r.WrapFace(sel.Face, err)
 		}

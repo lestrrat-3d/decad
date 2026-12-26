@@ -134,6 +134,9 @@ func (m *revolveGapMeter) circle(origin proofbound.IvVec3, ok bool, radial [2]r3
 		if window := m.windowCharge(w, plane); window > 0 {
 			gap = proofbound.AbsSumUpper(gap, window)
 		}
+		if strip := m.poleStrip(centreRho, w); strip > 0 {
+			gap = proofbound.AbsSumUpper(gap, strip)
+		}
 	}
 	m.charge(gap)
 }
@@ -174,6 +177,26 @@ func (m *revolveGapMeter) windowCharge(w, plane survey2d.SegmentWalk) float64 {
 	}
 	delta := proofbound.IntervalFloatError(proofbound.PointInterval(worst), 0)
 	return proofbound.ProductUpper(proofbound.AbsSumUpper(plane.Radius, plane.RadiusBound), delta)
+}
+
+// poleStrip bounds how far a sphere's points that AngWindow.pastPoles adds between an end of the walk and its pole lie from
+// that end: the carrier's radius times the angle between the two. It is zero for an end whose record lies on the axis
+// exactly, where the recorded arc itself reaches the pole, and for a partial turn, whose window is not opened.
+func (m *revolveGapMeter) poleStrip(centreRho float64, w survey2d.SegmentWalk) float64 {
+	if !m.in.Full || centreRho != 0 {
+		return 0
+	}
+	lo, hi := NewAngWindow(w.Th0, w.Th1).toPoles()
+	if w.Th0 > w.Th1 {
+		lo, hi = hi, lo
+	}
+	worst := 0.0
+	for _, end := range [...]struct{ rho, bound, off float64 }{{w.StartV, w.StartVBound, lo}, {w.EndV, w.EndVBound, hi}} {
+		if end.rho == 0 && end.bound != 0 && end.off <= poleReach {
+			worst = math.Max(worst, end.off)
+		}
+	}
+	return proofbound.ProductUpper(w.Radius, worst)
 }
 
 // recordedEnds are the recorded points a straight walk's two ends denote.

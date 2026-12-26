@@ -177,6 +177,9 @@ func BuildRevolveCarriers(in RevolveCarrierInput) RevolveCarrierResult {
 			f.Anchor = onAxis(f, w.CU)
 			if !w.Closed {
 				f.Merid = NewAngWindow(w.Th0, w.Th1)
+				if sweep.Full {
+					f.Merid = f.Merid.pastPoles(w.StartV == 0, w.EndV == 0, w.Th0 < w.Th1)
+				}
 			}
 			f.Box = BallBox(f.Anchor, w.Radius)
 			midTh := (w.Th0 + w.Th1) / 2
@@ -198,7 +201,7 @@ func BuildRevolveCarriers(in RevolveCarrierInput) RevolveCarrierResult {
 			if !w.Closed {
 				f.Merid = NewAngWindow(w.Th0, w.Th1)
 			}
-			f.Box = PadBox(CircleBox(f.Anchor, f.Axis, f.Major), w.Radius)
+			f.Box = TorusBox(f)
 			midTh := (w.Th0 + w.Th1) / 2
 			f.Wit = append(f.Wit, sample(w.CU+w.Radius*math.Cos(midTh), w.CV+w.Radius*math.Sin(midTh), midPhi))
 			out.Faces = append(out.Faces, f)

@@ -22,7 +22,8 @@ const stationMemoEntries = 64
 // use, and it keeps at most stationMemoEntries entries. The budget's context
 // is checked before a hit is returned and, after the lock is taken, before a
 // reading is stored or a concurrent winner returned, so a cancelled call
-// neither stores nor returns a reading.
+// neither stores nor returns a reading. A hit takes the steps of the reading, so
+// a caller's count of steps does not depend on what was read before.
 //
 // A memo belongs to one top-level call (the call's pairkernel.Cache owns it) and
 // is dropped with it. The returned stations are shared between hits, so a
@@ -36,6 +37,7 @@ type stationMemoEntry struct {
 	loops    []sectionrecord.LoopRecord
 	stations []Station
 	ok       bool
+	steps    uint64
 }
 
 // SectionStations is the package-level SectionStations with its answer kept
@@ -52,14 +54,19 @@ func (m *StationMemo) SectionStations(budget *proofbound.WorkBudget, loops []sec
 			if err := budget.Err(); err != nil {
 				return nil, false, err
 			}
+			if _, err := budget.StepN(e.steps); err != nil {
+				return nil, false, err
+			}
 			return e.stations, e.ok, nil
 		}
 	}
 	m.mu.Unlock()
+	before, _ := budget.CountedSteps()
 	stations, ok, err := SectionStations(budget, loops, work)
 	if err != nil {
 		return nil, false, err
 	}
+	after, _ := budget.CountedSteps()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	// A reading is stored and returned only while the budget is live: a
@@ -79,7 +86,7 @@ func (m *StationMemo) SectionStations(budget *proofbound.WorkBudget, loops []sec
 		for i, l := range loops {
 			key[i].Segments = append([]sectionrecord.CurveSegment(nil), l.Segments...)
 		}
-		m.entries = append(m.entries, stationMemoEntry{loops: key, stations: stations, ok: ok})
+		m.entries = append(m.entries, stationMemoEntry{loops: key, stations: stations, ok: ok, steps: after - before})
 	}
 	return stations, ok, nil
 }

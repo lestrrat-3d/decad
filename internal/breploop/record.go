@@ -55,6 +55,9 @@ type State struct {
 	// natural holds the budget steps naturalFaceLoops counted on each planar
 	// face it passed, under the SplitArcs it read.
 	natural map[naturalFace]uint64
+	// reads keeps the fillet loops this state has read, for its own later
+	// readers and for the build of the record it rewrites.
+	reads breprecord.LoopReads
 }
 
 // naturalFace names one passed naturalFaceLoops reading.
@@ -479,7 +482,7 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) 
 		// Table LF.
 		if r.Kind == breprecord.BandFillet {
 			f := r.Payload.Faces[sel.Face]
-			if _, err := breprecord.FilletLoopOf(r.Budget, f.RegionLoop(sel.Loop), setback.Dc, setback.DcDelta, f.Role, work); err != nil {
+			if _, err := r.reads.Of(r.Budget, f.RegionLoop(sel.Loop), setback.Dc, setback.DcDelta, f.Role, work); err != nil {
 				return breprecord.Payload{}, r.WrapFace(sel.Face, err)
 			}
 		}
@@ -524,6 +527,7 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) 
 		n := eF.Axis[2]
 		band := breprecord.LoopBand{Face: sel.Face, Loop: sel.Loop, Orig: sectionrecord.CloneLoopRecord(f.RegionLoop(sel.Loop)), Setback: setback, Sigma: sel.Sigma, Kind: r.Kind,
 			Walks: slices.Clone(sel.Walks), Corners: slices.Clone(sel.Corners), SphereFaces: slices.Clone(sel.SphereFaces)}
+		r.reads.Carry(f.RegionLoop(sel.Loop), band.Orig, setback.Dc, setback.DcDelta)
 		delta, err := views[sel.Face].LoopContourDelta(ctx, sel.Loop, band.Orig, setback.Dc, setback.DcDelta)
 		if err != nil {
 			return breprecord.Payload{}, r.WrapFace(sel.Face, err)
@@ -597,7 +601,7 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) 
 		}
 		faces[fi].Region = &profile
 	}
-	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: bands, Junctions: junctions}
+	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: bands, Junctions: junctions, Reads: &r.reads}
 	out.AssignRoles()
 	return out, nil
 }
@@ -755,7 +759,7 @@ func (r *State) terminalBeside(sel *Sel, s, lu, n int, level float64) (Beside, e
 	}
 	terminalThere := !bt.Selected[neighbour]
 	if !terminalThere {
-		fr, err := breprecord.FilletLoopOf(r.Budget, bt.Orig, dc, bt.Setback.DcDelta, bf.Role, freeform.NewFreeformWork())
+		fr, err := r.reads.Of(r.Budget, bt.Orig, dc, bt.Setback.DcDelta, bf.Role, freeform.NewFreeformWork())
 		if err != nil {
 			return Beside{}, r.WrapFace(bt.Face, err)
 		}

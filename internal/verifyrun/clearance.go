@@ -83,6 +83,31 @@ func PlanarPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *to
 	return res, ok, err
 }
 
+// narrowerGap is the analytic kernel's answer res for a requested gap, or that of again, a second proven reading of the
+// pair, where res misses the relative tolerance rel and again holds the gap in a narrower range. res's verdict stands
+// either way, and a gap within the tolerance is not read again. Any refusal of again but a cancelled call leaves res.
+func narrowerGap(ctx context.Context, res pairkernel.Result, rel float64, again func() (pairkernel.Result, bool, error)) (pairkernel.Result, error) {
+	if res.Verdict != boundaryaudit.PairDisjoint {
+		return res, nil
+	}
+	gap := pairkernel.GapMeasurement(res)
+	if pass, _, _ := gapTolerance(gap, res.Diam, rel); pass {
+		return res, nil
+	}
+	other, ok, err := again()
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return pairkernel.Result{}, ctxErr
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return pairkernel.Result{}, err
+	}
+	if err == nil && ok && other.Verdict == boundaryaudit.PairDisjoint &&
+		pairkernel.GapMeasurement(other).Bound.Base() < gap.Bound.Base() {
+		res.Lo, res.Hi, res.Exact = other.Lo, other.Hi, other.Exact
+	}
+	return res, nil
+}
+
 // HeldChordFactor sets the chord the held arm reads a curved body at from
 // that body's own box diagonal (HeldChord).
 const HeldChordFactor = 1e-3

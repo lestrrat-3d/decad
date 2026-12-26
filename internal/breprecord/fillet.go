@@ -161,7 +161,7 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 		return nil, bandMass{}, err
 	}
 	budget := proofbound.NewWorkBudget(ctx)
-	fr, err := FilletLoopOf(budget, b.Orig, r, b.Setback.DcDelta, f.Role, work)
+	fr, err := bp.Reads.Of(budget, b.Orig, r, b.Setback.DcDelta, f.Role, work)
 	if err != nil {
 		return nil, bandMass{}, err
 	}
@@ -659,13 +659,13 @@ func (bp Payload) FilletRestored(btopo *Topology) ([]Face, error) {
 // extent is (prismextent.ExtentAlong's composition): the enclosure's own
 // rounding, the frame-and-placement coefficients' allowance, and each
 // endpoint sum's rounding.
-func filletBandExtent(ctx context.Context, b LoopBand, f Face, xform r3.Transform, g r3.Vec, work *freeform.FreeformWork) (float64, float64, float64, error) {
+func filletBandExtent(ctx context.Context, reads *LoopReads, b LoopBand, f Face, xform r3.Transform, g r3.Vec, work *freeform.FreeformWork) (float64, float64, float64, error) {
 	pl := f.View(xform)
 	rIv, err := filletband.RadiusInterval(b.Setback.Dc, b.RadiusDelta())
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	fr, err := FilletLoopOf(proofbound.NewWorkBudget(ctx), b.Orig, b.Setback.Dc, b.Setback.DcDelta, f.Role, work)
+	fr, err := reads.Of(proofbound.NewWorkBudget(ctx), b.Orig, b.Setback.Dc, b.Setback.DcDelta, f.Role, work)
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -803,7 +803,7 @@ func networkCaps(ctx context.Context, alloc topo.Alloc, bp Payload, embeds []bre
 			continue
 		}
 		f := bp.Faces[b.Face]
-		fr, err := FilletLoopOf(proofbound.NewWorkBudget(ctx), b.Orig, b.Setback.Dc, b.Setback.DcDelta, f.Role, work)
+		fr, err := bp.Reads.Of(proofbound.NewWorkBudget(ctx), b.Orig, b.Setback.Dc, b.Setback.DcDelta, f.Role, work)
 		if err != nil {
 			return err
 		}

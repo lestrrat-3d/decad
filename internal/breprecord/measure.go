@@ -120,6 +120,9 @@ func Bounds(ctx context.Context, bp Payload) (measurement.Box, error) {
 // so its work charges stay per reading, and so does a face whose walks do not
 // resolve, so the reading itself reports the error.
 func (bp Payload) extentReader() brepgeom.ExtentReader {
+	if bp.Reads == nil {
+		bp.Reads = &LoopReads{}
+	}
 	held := -1
 	var walks *momentinput.ProfileWalks
 	return func(ctx context.Context, item int, axis r3.Vec, work *freeform.FreeformWork) (float64, float64, float64, bool, error) {
@@ -183,7 +186,7 @@ func (bp Payload) extentWith(ctx context.Context, item int, axis r3.Vec,
 	if band.Kind != BandFillet {
 		return 0, 0, 0, false, nil
 	}
-	lo, hi, bound, err := filletBandExtent(ctx, band, bp.Faces[band.Face], bp.Xform, axis, work)
+	lo, hi, bound, err := filletBandExtent(ctx, bp.Reads, band, bp.Faces[band.Face], bp.Xform, axis, work)
 	return lo, hi, bound, true, err
 }
 
