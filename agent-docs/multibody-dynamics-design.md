@@ -1100,15 +1100,16 @@ every body whose density it is given, whichever path reads its mass, and `World.
 `StepTravelUnbounded` while any body of the world carries such a check, before it reads one. A scene verifies its
 bodies first.
 
-**A body keeps its last answer** (`internal/massdispatch/held.go`, `topo.Body.MassReading`). A body that its own record
-answers for keeps the readings and the density they were asked with, in number and unit; the same density answers from
-them. A revolve and a body of whole parts (§8.9) also keep their inertia at density one, and another density only scales
-it; other records integrate anew. A body that its mesh answers for, on this path or §8.4's, keeps the moment
-intervals before density is applied. A later call applies its density to them and rounds anew, so its bits are those of a
-first call. It still refuses while a held check is unrun or has failed. The ladder keeps the intervals of the step that
-answered only where every coarser step fails for every density. A failed or canceled call keeps nothing, and a placed
-copy starts with nothing. `Document.Verify` does not replace the audits of the first call: on a Boolean's mesh its check
-covers only the facets that rounding moved, and rests the others on sound operand meshes.
+**A body keeps its last answer** (`internal/massdispatch/held.go`, `topo.Body.MassReading`). A body that its own
+record answers for keeps the readings and the density they were asked with, in number and unit; the same density
+answers from them. A revolve and a body of whole parts or faces (§8.9, §8.10) also keep their inertia at density one,
+and another density only scales it; other records integrate anew. A body that its mesh answers for, on this path or
+§8.4's, keeps the moment intervals before density is applied. A later call applies its density to them and rounds
+anew, so its bits are those of a first call. It still refuses while a held check is unrun or has failed. The ladder
+keeps the intervals of the step that answered only where every coarser step fails for every density. A failed or
+canceled call keeps nothing, and a placed copy starts with nothing. `Document.Verify` does not replace the audits of
+the first call: on a Boolean's mesh its check covers only the facets that rounding moved, and rests the others on
+sound operand meshes.
 
 ### 8.6 General revolve, full or partial, any admitted section
 
@@ -1175,6 +1176,25 @@ axes about the body's published centre as the exact image of its own frame and p
 widens them (`massmoment.WidenTranslation`). An interval that is not a single point is first rounded outward to 192
 leading bits, which keeps the sums' fractions short. Positivity is proved as in 8.6. A body with a part that its path refuses is
 left to 8.5.
+
+### 8.10 A body read over its faces
+
+Analytic, in `internal/massmoment/faces.go`; `facesOf` in `internal/massdispatch/faces.go` reads a BRep that 8.9 does
+not take. `facesMoments` sums the divergence theorem's flux of one field per moment over the closed boundary, in the
+axes the faces share (`brepgeom.Embed`): the volume and first moments of `brepgeom.IntegrateFaces`, `∮(x_k³/3)·n_k` for
+a squared coordinate and `∮(x_a²·x_b/2)·n_a`, `a < b`, for a mixed one. A flat face needs its region's area and first
+moments, and a wall its segment's terms of the boundary forms that 8.1 sums. A wall whose second in-plane axis is `a`
+reads `−½∮u·v² du`, which is `½∮u²·v dv` less a quarter of the change of `u²·v²` between the wall's ends; the ends are
+enclosed (`circularbounds.EndpointInterval`), and a whole circle has no change. The displaced volume is the sum
+`IntegrateFaces` charges, and a moment of degree `n` changes by at most that times `reach^n`. A free-form wall refuses.
+
+A blended rim that is one whole circle is a turned piece (`massmoment.RimRecord`, `internal/massmoment/rim.go`): the
+solid between the disc at the cap level, the disc at the side level and the cone or quarter torus between them,
+integrated as a full turn (8.6) with the setback's, the level's and the radius's rounding as its section displacement.
+The body's own faces and the piece's two discs close the rest of the body, and the piece is added, or taken off where
+the blend widens a void: at a hole's mouth and at a pocket's floor. A chamfered prism (`capblend.Payload`) whose
+chamfered loops are whole circles is the prism with the straight piece between each rim's two levels exchanged for the
+turned one. A band of any other shape, a band with a loop motion, junctions and shell bands are left to 8.5.
 
 A dynamic body whose payload matches no item returns `ErrUnsupported` from `Body.MassProperties`, and
 `NewWorld` rejects it with that error; a Fixed or Kinematic body never needs mass.
