@@ -1081,14 +1081,27 @@ type pieceSlab struct {
 // goes through more than spare balls that are not pinned. That is so where the wall lies on the same surface as a face of
 // the crease, for the three pieces then share a stretch of a curve, and the search can only divide it.
 //
-// Take a ball and the line its slabs of the crease's two surfaces share, and let T be how far the ball holds a tube of the
-// line's width around it to either side of its middle. In each plane square to the line within T, one surface lies on
+// Take a ball b of radius r and the line its slabs of the crease's two surfaces share, and let T be how far b holds a tube
+// of the line's width around it to either side of its middle. In each plane square to the line within T, one surface lies on
 // opposite sides of the two faces of its own slab, and so does the other, so the two meet there, by the theorem of Poincaré
-// and Miranda. All these points lie on the wall too. No step drops one: it drops, shrinks and divides balls by the slabs of
-// the three surfaces and of the faces that end the crease alone, and the points lie in all of them. So the pinned balls that
-// come of this ball hold them all. Each covers at most twice the pinned radius of the line, so T over that radius is the
-// least number of them, and a ball is divided in two, so one less is the least number of balls that are not pinned. Balls
-// of one depth do not come of one another, and their numbers add up.
+// and Miranda. Keep one such point for each of those planes. least checks that no later step drops a kept point x:
+//
+//   - A later ball b' that holds x has a radius r' ≤ 3r/4, so its center lies within r + r' ≤ 7r/4 of b's. It need not lie
+//     in b.
+//   - The exact slab of a cylinder is at most r/16 thick at b, so ρ − 2r ≥ 8r there, and at b' ρ' − 2r' ≥ ρ − r − 3r' is
+//     more than 6r. So the surface still has a slab, and its part for the bend is less than at b. The parts for rounding
+//     grow with the way to the center alone: a whole exact slab grows less than 4 times, for a plane too. At b it is at most
+//     a quarter of the held slab, so at b' the exact slab is still the thinner one, and the held slab is not read.
+//   - x lies on the crease's two surfaces, so in their exact slabs. The wall is the same cylinder as one of them, or a plane
+//     that lies within cornerSlack times p's largest coordinate of it all over b. x lies as near to the wall then, and the
+//     slab of a plane is at least 4 times that thick, wherever its center is. The two planes need not share a curve.
+//   - The balls that shrinking and dividing give hold all points their ball and the three slabs share, so x.
+//   - All of b lies before the faces that end the crease, x too. Their normals turn by less than 1/3 on the way to b', so
+//     pastEnd reads the same side and keeps b'.
+//
+// So the pinned balls that come of b hold every kept point. Each covers at most twice the pinned radius of the line, so T
+// over that radius is the least number of them, and a ball is divided in two, so one less is the least number of balls that
+// are not pinned. Balls of one depth do not come of one another, and their numbers add up.
 type sharedCurve struct {
 	pinned, slack float64
 	spare         int
@@ -1120,7 +1133,7 @@ func (c *sharedCurve) least(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) i
 	if !(b.radius > c.pinned) || !(c.pinned > 0) {
 		return 0
 	}
-	// The surfaces must stay so flat in b that their own slabs, not the held ones, are read about every smaller ball too.
+	// The surfaces must be so flat about b that their own slabs, not the held ones, are read about every later ball too.
 	flat := b.radius / 16
 	var s [3]slab
 	for k, piece := range pieces {
@@ -1128,7 +1141,7 @@ func (c *sharedCurve) least(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) i
 			return 0
 		}
 		var ok bool
-		if s[k], ok = piece.exact(b.center, b.radius); !ok || s[k].half > min(flat, piece.half/2) {
+		if s[k], ok = piece.exact(b.center, b.radius); !ok || s[k].half > min(flat, piece.half/4) {
 			return 0
 		}
 	}
@@ -1150,7 +1163,7 @@ func (c *sharedCurve) least(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) i
 		// All of b must lie before the end, which must cross the crease steeply enough to do so about every smaller ball.
 		g, ok := e.surface(b.center, b.radius)
 		sin := g.normal.Dot(e.into)
-		if !ok || g.half > flat || math.Abs(sin) < 0.5 || -g.height*math.Copysign(1, sin) < proofbound.AbsSumUpper(g.half, b.radius) {
+		if !ok || !e.simple || g.half > flat || math.Abs(sin) < 0.5 || -g.height*math.Copysign(1, sin) < proofbound.AbsSumUpper(g.half, b.radius) {
 			return 0
 		}
 	}
@@ -1200,6 +1213,8 @@ type creaseEnd struct {
 	// into points from the end along the edge, and surface is the face's slab.
 	into    r3.Vec
 	surface func(r3.Vec, float64) (slab, bool)
+	// simple reports a plane or a cylinder.
+	simple bool
 }
 
 // creaseEnds lists the ends of the crease edge of l that one more face closes. at is the corner.
@@ -1236,8 +1251,9 @@ func (m *cornerMesh) creaseEnds(l meetPlace, at r3.Vec) []creaseEnd {
 		if end < 0 || f != l.facets[0] || len(faces) != 3 {
 			continue
 		}
-		if surface, ok := m.surfaceOf(end).near(at); ok {
-			ends = append(ends, creaseEnd{at: bm.Verts[v].Sub(at), into: into, surface: surface})
+		s := m.surfaceOf(end)
+		if surface, ok := s.near(at); ok {
+			ends = append(ends, creaseEnd{at: bm.Verts[v].Sub(at), into: into, surface: surface, simple: s.Plane != nil || s.Cylinder != nil})
 		}
 	}
 	return ends
