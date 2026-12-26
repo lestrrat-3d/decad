@@ -7,10 +7,18 @@ import (
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/planarsnapshot"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/prooflineage"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/radiusmemo"
+	"github.com/lestrrat-3d/r3"
 )
+
+// SizePoints are points within Allow of points of a body.
+type SizePoints struct {
+	Points []r3.Vec
+	Allow  float64
+}
 
 // Body is the data of the root Body handle, which holds one by
 // value. The handle keeps its contact cache, which names root types.
@@ -48,6 +56,11 @@ type Body struct {
 	// SweepRadii caches recent rotational sweep radius readings; like the
 	// other caches it never changes the body's logical geometry.
 	SweepRadii radiusmemo.RadiusMemo
+	// SizePoints keeps the points Verify reads the body's size from (internal/gatediameter), and ExactFaces the
+	// *bodyGeom of internal/clearance/pairkernel. Both follow from the payload and the topology, which do not change once
+	// the body is built.
+	SizePoints proofbound.KeptRead[SizePoints]
+	ExactFaces proofbound.KeptRead[any]
 
 	// Origin is the producing feature's role. Root Body.Origin converts it to
 	// the public FeatureRef form.

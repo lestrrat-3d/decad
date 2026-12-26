@@ -27,7 +27,7 @@ case into nil, an empty list, or `Sound`.
 | `revolvePayload` | exact construction proof | analytic kernel | exact meridian reduction | exact normal range | exact curvature |
 | `cupPayload` | exact construction proof | exact analytic adapter (§3); a cup whose offset section carries a displacement stays `Suspect` | exact shell theorem (§4) | existing exact cup walk | existing exact cup walk |
 | `loftPayload` | exact construction audit | bounds-disjoint shortcut over each body's own `Bounds` and the bound it carries; `WithClearances` stays `Suspect` until an analytic adapter lands; mesh path staged | `Unavailable` | `Unavailable` | `Unavailable` |
-| `sweepPayload` | exact construction audit | bounds-disjoint shortcut; all other pair and requested-clearance proofs are staged | `Unavailable` | `Unavailable` | `Unavailable` |
+| `sweepPayload` | exact construction audit | exact pair test on the runs' joined faces; the mesh intersection for sheets and coaxial cuts | `Unavailable` | `Unavailable` | `Unavailable` |
 | `helicalsweep.Payload` | [Helical path](sweep-design.md#18-helical-path) separation proof and held-shell audit | bounds-disjoint shortcut. Mesh interference stays `Suspect` when the pair chord is finer than the held mesh bound. | `Unavailable` | `Unavailable` | `Unavailable` |
 | `twistedSweepPayload` | bounded one-cell or stationed construction and held-shell audit (§17 of `agent-docs/sweep-design.md`) | bounds-disjoint shortcut; overlapping pair and requested-clearance proofs are staged | `Unavailable` | `Unavailable` | `Unavailable` |
 | `compositeTwistedSweepPayload` | bounded construction, sewn topology and held-facet contact audit (§17.2 of `agent-docs/sweep-design.md`) | bounds-disjoint shortcut; overlapping pair and requested-clearance proofs are staged | `Unavailable` | `Unavailable` | `Unavailable` |
@@ -74,8 +74,8 @@ Four payload classes require different treatment:
   survey remains `Suspect` until it gains a non-constant-section proof.
 - `sweepPayload` carries the construction and global audit promised by
   `agent-docs/sweep-design.md`. Structural validity and all four body readings are
-  available immediately; its pair adapters and surveys remain staged by that
-  design's Table D.
+  available immediately, and a pair is measured on the runs' joined faces;
+  its surveys remain staged by that design's Table D.
 
 - `twistedSweepPayload` retains the true rotating polygon separately from
   one Loft or §17.3's sewn Loft cells. Its §17 construction proves a non-intersecting solid;

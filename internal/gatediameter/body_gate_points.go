@@ -36,14 +36,39 @@ import (
 // pair diameter. Every point is held within a gap a proof states
 // from a point of the body it belongs to.
 
-// revolveGateDiameter reads a revolveplan.Payload's diameter from the points
-// revolveGatePoints proves lie on the body.
-func revolveGateDiameter(budget *proofbound.WorkBudget, rp revolveplan.Payload) (float64, bool, error) {
-	g, ok, err := revolveGatePoints(budget, rp)
+// keptPoints is read's points, kept with the body. They follow from its record alone, so the body's own size and the size
+// of each pair it is in read them once. No caller may change the points.
+func keptPoints(budget *proofbound.WorkBudget, body *topo.Body,
+	read func() (topo.SizePoints, bool, error)) (diameter.GatePoints, bool, error) {
+	g, ok, err := body.SizePoints.Of(budget, read)
+	return diameter.GatePoints(g), ok, err
+}
+
+// keptDiameter is the diameter of keptPoints.
+func keptDiameter(budget *proofbound.WorkBudget, body *topo.Body,
+	read func() (topo.SizePoints, bool, error)) (float64, bool, error) {
+	g, ok, err := keptPoints(budget, body, read)
 	if err != nil || !ok {
 		return 0, false, err
 	}
 	return g.Diameter(budget)
+}
+
+// revolvePoints reads the points revolveGatePoints proves lie on the body.
+func revolvePoints(budget *proofbound.WorkBudget, rp revolveplan.Payload) func() (topo.SizePoints, bool, error) {
+	return func() (topo.SizePoints, bool, error) {
+		g, ok, err := revolveGatePoints(budget, rp)
+		return topo.SizePoints(g), ok, err
+	}
+}
+
+// prismPoints reads the points of a prism whose section carries no displacement.
+func prismPoints(budget *proofbound.WorkBudget, pp prismrecord.Payload,
+	stations *diameter.StationMemo) func() (topo.SizePoints, bool, error) {
+	return func() (topo.SizePoints, bool, error) {
+		g, ok, err := diameter.PrismGatePointsMemo(budget, []prismrecord.Payload{pp}, pp.AxialDelta(), stations)
+		return topo.SizePoints(g), ok, err
+	}
 }
 
 // revolveGatePoints passes the payload's recorded meridian, axis, and pose
@@ -326,13 +351,13 @@ func BodyGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *to
 		}
 		return vertexGatePoints(budget, body, 0)
 	case revolveplan.Payload:
-		if g, ok, err := revolveGatePoints(budget, pl); err != nil || ok {
+		if g, ok, err := keptPoints(budget, body, revolvePoints(budget, pl)); err != nil || ok {
 			return g, ok, err
 		}
 		return vertexGatePoints(budget, body, 0)
 	case revolveinset.Bored:
 		// No hole reaches the wall of the turned part, where its farthest points lie, so the body has that part's diameter.
-		if g, ok, err := revolveGatePoints(budget, pl.Turned); err != nil || ok {
+		if g, ok, err := keptPoints(budget, body, revolvePoints(budget, pl.Turned)); err != nil || ok {
 			return g, ok, err
 		}
 		return vertexGatePoints(budget, body, 0)
@@ -340,7 +365,7 @@ func BodyGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *to
 		return capBlendGatePoints(ctx, budget, body, pl)
 	case prismrecord.Payload:
 		if pl.SectionDelta == 0 {
-			if g, ok, err := diameter.PrismGatePointsMemo(budget, []prismrecord.Payload{pl}, pl.AxialDelta(), stations); err != nil || ok {
+			if g, ok, err := keptPoints(budget, body, prismPoints(budget, pl, stations)); err != nil || ok {
 				return g, ok, err
 			}
 			return vertexGatePoints(budget, body, 0)

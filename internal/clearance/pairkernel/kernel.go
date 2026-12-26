@@ -525,6 +525,11 @@ func (k *pairKernel) nestingRelation() (boundaryaudit.PairVerdict, *topo.Body, e
 	budget := proofbound.NewWorkBudget(k.ctx)
 	classify := func(inner, outer *bodyGeom) (membership, error) {
 		var got membership
+		if outer.jointGap > k.tol {
+			// A ray could pass between two runs without coming near a rim.
+			got.unknown = len(inner.shellWit)
+			return got, nil
+		}
 		for _, w := range inner.shellWit {
 			if err := budget.Step(); err != nil {
 				return membership{}, err

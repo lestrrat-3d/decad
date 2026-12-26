@@ -24,7 +24,11 @@ The kernel is `internal/clearance/pairkernel/`: `Pair` for a solid pair,
 axis-aligned box prisms, and the carrier `Cache` that one `Verify`,
 `VerifyMotion` or linkage run keeps across its pairs. A `Verify` without
 clearances keeps finished carrier models only (`NewModelCache`): a hit polls
-the context and counts work steps as the model's build did. It reads the
+the context and counts work steps as the model's build did. A model stays with
+its body (`topo.Body.ExactFaces`), and so do the points a prism's or a
+revolve's size is read from (`topo.Body.SizePoints`): the body step, each pair
+and each later call share one build. A kept answer takes the steps of its build
+(`proofbound.KeptRead`), and a refusal is not kept. The kernel reads the
 bodies' topology nodes (`internal/topo`), never the root handles. It sits in
 its own package because the cell packages it drives (`facepair`,
 `curvecells`, `tier`) import `internal/clearance` themselves.
@@ -233,6 +237,15 @@ prism group, a displaced section and a loop that the face view restates have no 
 far each recorded point lies from the true boundary, and says nothing about how far each true point lies from the record,
 so a cup with one has no model either. The tolerance gate reads the size of these bodies from their prisms, with or
 without a model.
+
+**A solid sweep's model (`addSweep`, `internal/clearance/pairkernel/sweep_geom.go`) joins its runs' models**: the walls of
+each run, from the prism or the revolve builder, and the discs of its open ends. The two discs at a joint lie inside the
+sweep and are left out. `sweeprecord.Payload.Joints` bounds how far a section point on one run's disc lies from the same
+point on the other's: each run carries the section to its disc by an affine map, so the length of the difference is
+largest at a corner of the section's box. The displacement is the largest of the runs' own plus the largest joint gap,
+because the boundary between two rims lies within the gap of both. The inside test refuses a ray that comes within the
+tolerance of a rim, so it is run only against a sweep whose joint gaps are at most the tolerance. A run that a coaxial
+cut rebuilt, and a run without a model of its own, leave the sweep without one.
 
 **A sheet-against-solid pair (`pairkernel.SheetSolid`) reuses this
 carrier model and §3's candidate enumeration unchanged, over the sheet's own

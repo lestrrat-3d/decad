@@ -30,7 +30,7 @@ The walk starts at the root `*Body` handle and encodes every value reachable by 
 interface and struct field, exported or not, except:
 
 - the caches decad documents as result-neutral: `topo.Body.PlanarConvexity`, `PlanarSnapshot`, `PlanarHints`,
-  `Tess`, `PointReading` and `SweepRadii`, `Body.pairReports`, the digest's own memo `Body.digest`,
+  `Tess`, `PointReading`, `SweepRadii`, `SizePoints` and `ExactFaces`, `Body.pairReports`, the digest's own memo `Body.digest`,
   `Body.spare` (the recipe of a second mesh of the set the body's own record states), `blindGroupProof.cache`,
   `occupancy.Record.grid` (an index of `Sites`, built from them by every constructor), the `BoxBound` of a `Stitch`,
   `Unstitch` or `PatchEdges` payload (worked out from the payload's other fields by its one builder),
