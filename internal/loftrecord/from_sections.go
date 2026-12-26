@@ -3,12 +3,14 @@ package loftrecord
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/featureoption"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/loftsplit"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectioncert"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -21,13 +23,21 @@ import (
 // decoded options cfg. The result is not yet committed.
 func FromProfiles(ctx context.Context, env topo.Env, s0 *sketch.Sketch, p0 *sketch.Profile,
 	s1 *sketch.Sketch, p1 *sketch.Profile, cfg featureoption.LoftConfig) (*topo.Body, error) {
-	return FromProfilesReusing(ctx, env, s0, p0, s1, p1, cfg, nil)
+	return fromProfiles(ctx, env, s0, p0, s1, p1, cfg, nil, true)
 }
 
 // FromProfilesReusing is FromProfiles that reads and fills reuse
 // (PairingReuse). A nil reuse builds exactly as FromProfiles.
 func FromProfilesReusing(ctx context.Context, env topo.Env, s0 *sketch.Sketch, p0 *sketch.Profile,
 	s1 *sketch.Sketch, p1 *sketch.Profile, cfg featureoption.LoftConfig, reuse *PairingReuse) (*topo.Body, error) {
+	return fromProfiles(ctx, env, s0, p0, s1, p1, cfg, reuse, false)
+}
+
+// fromProfiles builds the loft of two recorded profiles. turn admits the exact
+// turned body of two coaxial circles (turnedCircles); a caller that needs a
+// loft Payload leaves it false.
+func fromProfiles(ctx context.Context, env topo.Env, s0 *sketch.Sketch, p0 *sketch.Profile,
+	s1 *sketch.Sketch, p1 *sketch.Profile, cfg featureoption.LoftConfig, reuse *PairingReuse, turn bool) (*topo.Body, error) {
 	profile0, plane0, area0, err := sectioncert.RecordProfile(s0, p0)
 	if err != nil {
 		return nil, err
@@ -79,6 +89,15 @@ func FromProfilesReusing(ctx context.Context, env topo.Env, s0 *sketch.Sketch, p
 	frame1, err := r3.NewFrame(plane1.Origin, plane1.U, plane1.V)
 	if err != nil {
 		return nil, fmt.Errorf(`%w: the second recorded plane is degenerate: %s`, decaderr.ErrDegenerate, err)
+	}
+
+	if turn && !cfg.SurfaceResult && len(cfg.Splits[0]) == 0 && len(cfg.Splits[1]) == 0 &&
+		!slices.ContainsFunc(cfg.Alignment, func(k int) bool { return k != 0 }) && len(cfg.Alignment) <= 1 {
+		body, ok, err := turnedCircles(ctx, env, []momentinput.Profile{profile0, profile1},
+			[]sectionrecord.PlaneRecord{plane0, plane1}, frame0)
+		if ok || err != nil {
+			return body, err
+		}
 	}
 
 	pl := Payload{

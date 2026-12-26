@@ -3536,3 +3536,33 @@ sector-cap construction. A centered spanning cylinder can `Cut` its completed
 caps or one straight band. The source, construction, and proof contracts live
 in `agent-docs/revolve-loft-design.md`. Full gear models and their acceptance
 tests live in `decad-gallery`.
+
+## 21. Two whole circles on one axis
+
+A `Loft` whose two sections are each one whole circle on a common axis is a
+cone frustum, or a cylinder where the radii agree. The public `Loft` builds it
+as the full turn of its half section (`internal/loftrecord/turned.go`), so its
+measures, mesh, STEP and later operations are those of a `Revolve`.
+
+The ruled solid of §5 and the turned one are the same set of points when both
+circles start at the same angle and run the same way. Every condition is
+decided on the recorded numbers without rounding:
+
+- Each section is one `CircleSeg` over its full period, without holes, and
+  both have the same `CCW`.
+- Both planes record the same `U` and `V`, and these and the held plane normal
+  are exactly orthonormal. In float64 only planes along the world axes are. On
+  a tilted plane a circle reaches along the held `V` and the turn along the
+  held normal times `U`, and these differ in the last digits.
+- The second centre is the first plus an exactly held height times the normal.
+- Both radii are positive and exactly held in millimetres.
+- `Splits` and `SurfaceResult` are unset and `Alignment` is absent or zero.
+
+Any other pair, and one whose turned body does not build or has no finite
+volume, takes §5's route and gets its answer or refusal.
+
+The wall is one face. It has the role `side(0,0,0)` beside its own `side(0,1)`,
+and the caps have `capStart` and `capEnd` beside theirs
+(`revolveplan.Payload.SourceSideOrigins`), so a placement keeps the names. The
+body carries no loft record. `FromProfilesReusing` never takes this route,
+because its caller reads that record.
