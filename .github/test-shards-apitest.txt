@@ -942,6 +942,7 @@
 4	0.20	TestShellStackedWrongCapRefuses
 4	9.40	TestSolidFromMeshLargeRefinedBlock
 4	0.01	TestSolidFromMeshReadsAnImportedBlockAsASolid
+4	6.00	TestSplineWallKnobTakesBoreAndStem
 4	0.04	TestStackedUnionBracketChamfers
 4	0.10	TestStackedUnionUnequalBlocksRootFillet
 4	0.01	TestStitchAnnularSolidMatchesTheRevolveEngine
@@ -1427,6 +1428,7 @@
 6	0.20	TestRevolveQuarterCapRadialRimFilletMeasurements
 6	3.80	TestRevolveSectorRepeatedAnnularCylinderCutVerified
 6	0.02	TestRevolveShellClosedRefusals
+6	3.00	TestRevolveSplineProfileAcrossAxisRefuses
 6	0.01	TestRevolveTessellateRefusals
 6	0.30	TestRevolveUnionWithAPrismMeasuresTheAnalyticVolume
 6	0.01	TestRevolveVertexIntegerStaysExact
@@ -3401,6 +3403,7 @@
 14	0.01	TestRevolveReflexSweepBoundsTightenTiltedAxis
 14	2.40	TestRevolveSectorStraightBandCylinderCutVerified
 14	0.01	TestRevolveSphere
+14	6.00	TestRevolveSplineWallOnSolidCore
 14	0.60	TestRevolveTessellateAnnulusAndProfileHole
 14	0.10	TestRevolveTessellateReflectedPlacementKeepsOutwardWinding
 14	0.01	TestRevolveTorus

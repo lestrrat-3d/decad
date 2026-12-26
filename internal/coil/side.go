@@ -20,7 +20,7 @@ import (
 // profile's own record; neither admits a profile the proof does not cover.
 func ProfileSide(ctx context.Context, profile momentinput.Profile, line revolveaxis.Line2, pitch, turns float64, work *freeform.FreeformWork) (int, error) {
 	nU, nV := -line.DV, line.DU
-	rlo, rhi, rBound, err := prismextent.ProfileBoundaryExtremes(ctx, profile, nU, nV, work, nil)
+	radial, err := prismextent.ProfileBoundaryReach(ctx, profile, nU, nV, work, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -33,7 +33,7 @@ func ProfileSide(ctx context.Context, profile momentinput.Profile, line revolvea
 		return 0, err
 	}
 	resolved, err := revolveaxis.ResolveSide(line, revolveaxis.SideExtremes{
-		RLo: rlo, RHi: rhi, RBound: rBound,
+		RLo: radial.Lo, RHi: radial.Hi, RLoBound: radial.LoBound, RHiBound: radial.HiBound,
 		ZLo: zlo, ZHi: zhi, ZBound: zBound,
 		CoordUpper: coordUpper,
 	})

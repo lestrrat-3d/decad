@@ -153,7 +153,12 @@ func circularExtremeInterval(w survey2d.SegmentWalk, gu, gv float64) (proofbound
 	return proofbound.BoundedSub(centre, amplitude), proofbound.BoundedAdd(centre, amplitude)
 }
 
-// BoundaryExtremesBoundedContext is the one scan, total over survey2d.WalkKind
+// Reach is a boundary's least and greatest value along one direction, each
+// with its own proven bound. A wide bound on one end says nothing about the
+// other.
+type Reach struct{ Lo, Hi, LoBound, HiBound float64 }
+
+// BoundaryReachContext is the one scan, total over survey2d.WalkKind
 // (agent-docs/spline-design.md §6.2): the min and max of g(u, v) = gu·u + gv·v over
 // the recorded region's boundary, AND the proven half-width every CANDIDATE's
 // own position contributes to that interval.
@@ -188,8 +193,8 @@ func circularExtremeInterval(w survey2d.SegmentWalk, gu, gv float64) (proofbound
 // lower and upper ends of every candidate contributing to the region minimum
 // (loLower/loUpper) and to the region maximum (hiLower/hiUpper) separately, so
 // a candidate that loses the extremization contributes nothing to the reported
-// bound, and report the midpoint of each composed interval with the larger of
-// the two half widths, rounded up — the same convention freeform.FreeformArcLength
+// bound, and report the midpoint of each composed interval with its own half
+// width, rounded up — the same convention freeform.FreeformArcLength
 // already uses. The fold is sound because every candidate interval encloses a
 // value the true boundary actually attains: the reported minimum's lower end is
 // the least of the candidates' lower ends and so never exceeds the truth, and
@@ -212,7 +217,7 @@ func circularExtremeInterval(w survey2d.SegmentWalk, gu, gv float64) (proofbound
 // counts gives each recorded loop's segment count. read returns that segment's
 // walk in loop and segment order. The root adapter validates that any supplied
 // pre-resolved walks belong to the same recorded profile before calling here.
-func BoundaryExtremesBoundedContext(ctx context.Context, gu, gv float64, work *freeform.FreeformWork, counts []int, read func(li, si int) (survey2d.SegmentWalk, error)) (float64, float64, float64, error) {
+func BoundaryReachContext(ctx context.Context, gu, gv float64, work *freeform.FreeformWork, counts []int, read func(li, si int) (survey2d.SegmentWalk, error)) (Reach, error) {
 	loLower, loUpper := math.Inf(1), math.Inf(1)
 	hiLower, hiUpper := math.Inf(-1), math.Inf(-1)
 	takeLo := func(l, h float64) {
@@ -265,25 +270,25 @@ func BoundaryExtremesBoundedContext(ctx context.Context, gu, gv float64, work *f
 	for li, count := range counts {
 		for si := range count {
 			if err := ctx.Err(); err != nil {
-				return 0, 0, 0, err
+				return Reach{}, err
 			}
 			w, err := read(li, si)
 			if err != nil {
-				return 0, 0, 0, err
+				return Reach{}, err
 			}
 			if w.Kind == survey2d.WalkFreeform {
 				for _, span := range w.Spans {
 					minIv, maxIv, err := freeform.SpanExtremeEnclosureContext(ctx, span, gu, gv, work)
 					if err != nil {
-						return 0, 0, 0, err
+						return Reach{}, err
 					}
 					minLo, minHi, err := freeform.FreeformExtremeFloats(minIv)
 					if err != nil {
-						return 0, 0, 0, err
+						return Reach{}, err
 					}
 					maxLo, maxHi, err := freeform.FreeformExtremeFloats(maxIv)
 					if err != nil {
-						return 0, 0, 0, err
+						return Reach{}, err
 					}
 					takeLo(minLo, minHi)
 					takeHi(maxLo, maxHi)
@@ -291,7 +296,7 @@ func BoundaryExtremesBoundedContext(ctx context.Context, gu, gv float64, work *f
 				continue
 			}
 			if !w.StartBound.Derivable() || !w.EndBound.Derivable() {
-				return 0, 0, 0, fmt.Errorf(`%w: a boundary segment's walked endpoint states no proven displacement, so this scan cannot bound the region's extremes`, decaderr.ErrUnsupported)
+				return Reach{}, fmt.Errorf(`%w: a boundary segment's walked endpoint states no proven displacement, so this scan cannot bound the region's extremes`, decaderr.ErrUnsupported)
 			}
 			takeVertex(w.StartU, w.StartV, w.StartBound)
 			takeVertex(w.EndU, w.EndV, w.EndBound)
@@ -326,13 +331,22 @@ func BoundaryExtremesBoundedContext(ctx context.Context, gu, gv float64, work *f
 		}
 	}
 	if math.IsInf(loLower, 1) {
-		return 0, 0, 0, fmt.Errorf(`%w: the recorded region has no boundary`, decaderr.ErrDegenerate)
+		return Reach{}, fmt.Errorf(`%w: the recorded region has no boundary`, decaderr.ErrDegenerate)
 	}
 	loMid := loLower + (loUpper-loLower)/2
 	hiMid := hiLower + (hiUpper-hiLower)/2
-	bound := proofbound.UpRound(math.Max(
-		math.Max(loMid-loLower, loUpper-loMid),
-		math.Max(hiMid-hiLower, hiUpper-hiMid),
-	))
-	return loMid, hiMid, bound, nil
+	return Reach{
+		Lo: loMid, LoBound: proofbound.UpRound(math.Max(loMid-loLower, loUpper-loMid)),
+		Hi: hiMid, HiBound: proofbound.UpRound(math.Max(hiMid-hiLower, hiUpper-hiMid)),
+	}, nil
+}
+
+// BoundaryExtremesBoundedContext is BoundaryReachContext with the larger of
+// its two bounds standing for both ends.
+func BoundaryExtremesBoundedContext(ctx context.Context, gu, gv float64, work *freeform.FreeformWork, counts []int, read func(li, si int) (survey2d.SegmentWalk, error)) (float64, float64, float64, error) {
+	reach, err := BoundaryReachContext(ctx, gu, gv, work, counts, read)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	return reach.Lo, reach.Hi, math.Max(reach.LoBound, reach.HiBound), nil
 }

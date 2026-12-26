@@ -15,7 +15,7 @@ func ResolveAxisSide(
 	ctx context.Context, profile momentinput.Profile, line revolveaxis.Line2, work *freeform.FreeformWork,
 ) (revolveaxis.Frame, float64, error) {
 	nU, nV := -line.DV, line.DU
-	rlo, rhi, rBound, err := prismextent.ProfileBoundaryExtremes(ctx, profile, nU, nV, work, nil)
+	radial, err := prismextent.ProfileBoundaryReach(ctx, profile, nU, nV, work, nil)
 	if err != nil {
 		return revolveaxis.Frame{}, 0, err
 	}
@@ -31,7 +31,7 @@ func ResolveAxisSide(
 		return revolveaxis.Frame{}, 0, err
 	}
 	resolved, err := revolveaxis.ResolveSide(line, revolveaxis.SideExtremes{
-		RLo: rlo, RHi: rhi, RBound: rBound,
+		RLo: radial.Lo, RHi: radial.Hi, RLoBound: radial.LoBound, RHiBound: radial.HiBound,
 		ZLo: zlo, ZHi: zhi, ZBound: zBound,
 		CoordUpper: coordUpper,
 	})
@@ -42,6 +42,19 @@ func ResolveAxisSide(
 	ax.RadialAdmitAllow = resolved.RadialAdmitAllow
 	ax.RadialProof = resolved.RadialProof
 	ax.AxialExtentUpper = resolved.AxialExtentUpper
+	ax.FreeformLower = ax.RadialLower
+	if ax.FreeformLower <= 0 {
+		// The region reaches the axis. Its free-form segments may still be
+		// clear of it, which is all their wall needs.
+		reach, found, err := prismextent.FreeformReach(ctx, profile, nU, nV, work)
+		if err != nil {
+			return revolveaxis.Frame{}, 0, err
+		}
+		if found {
+			ax.FreeformLower = revolveaxis.ClearanceBelow(line, resolved.Side,
+				reach.Lo, reach.Hi, reach.LoBound, reach.HiBound, coordUpper)
+		}
+	}
 	snap, err := revolveaxis.AuditProfileAxisContact(ax, profile, work)
 	if err != nil {
 		return revolveaxis.Frame{}, 0, err

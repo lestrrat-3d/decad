@@ -1003,11 +1003,12 @@ are global across outer and hole loops. Non-positive or
 non-finite `rhoMax`, or non-finite `zAbsMax`, is an invariant failure; no
 revolved solid exists entirely on the axis.
 
-A free-form meridian is admitted only when the profile's bounded radial
-minimum is strictly positive. Its exact rational dyadic station chain comes
+A free-form meridian is admitted only when the bounded radial minimum of the
+profile's free-form segments is strictly positive (`revolveaxis.Frame.FreeformLower`);
+the other segments may reach the axis. Its exact rational dyadic station chain comes
 from spline §6.2.1. The same stations define the wall, cap trim, section
 clearance audit and mesh proof. The chain's measured sagitta must stay below
-the proven radial minimum, so its chord tube cannot reach the axis. A
+that proven minimum, so its chord tube cannot reach the axis. A
 free-form section carrying inherited section displacement is refused until
 its displaced wall area has a proof.
 

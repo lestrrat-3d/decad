@@ -9,11 +9,14 @@ import (
 )
 
 // SideExtremes are the bounded radial and axial profile scans before the
-// resolved axis anchor and direction charges are applied.
+// resolved axis anchor and direction charges are applied. The least and the
+// greatest radial reading each keep their own bound: a loose bound on the far
+// side of the region must not blur the side near the axis.
 type SideExtremes struct {
-	RLo, RHi, RBound float64
-	ZLo, ZHi, ZBound float64
-	CoordUpper       float64
+	RLo, RHi           float64
+	RLoBound, RHiBound float64
+	ZLo, ZHi, ZBound   float64
+	CoordUpper         float64
 }
 
 // SideResult holds the oriented frame and the proof charges its side gate earns.
@@ -86,7 +89,7 @@ type SideResult struct {
 //     measurement the snap/unsnap mismatch can touch.
 func ResolveSide(line Line2, readings SideExtremes) (SideResult, error) {
 	nU, nV := -line.DV, line.DU
-	rlo, rhi, rBound := readings.RLo, readings.RHi, readings.RBound
+	rlo, rhi := readings.RLo, readings.RHi
 	zlo, zhi, zBound := readings.ZLo, readings.ZHi, readings.ZBound
 	coordUpper := readings.CoordUpper
 	// prismextent.ProfileBoundaryExtremes's own returned bound charges each
@@ -109,19 +112,18 @@ func ResolveSide(line Line2, readings SideExtremes) (SideResult, error) {
 	// case), so it costs nothing for the tree's axis-aligned fixtures, and it
 	// dominates a tilted axis's few-ulp discrepancy by orders of magnitude,
 	// which turns a coin-flip sign into a proven straddle everywhere.
-	rBound = proofbound.AbsSumUpper(rBound, proofbound.PlaneDotDecompositionRoundAllow(nU, nV, coordUpper))
+	radialRound := proofbound.PlaneDotDecompositionRoundAllow(nU, nV, coordUpper)
+	rloBound := proofbound.AbsSumUpper(readings.RLoBound, radialRound)
+	rhiBound := proofbound.AbsSumUpper(readings.RHiBound, radialRound)
 	zBound = proofbound.AbsSumUpper(zBound, proofbound.PlaneDotDecompositionRoundAllow(line.DU, line.DV, coordUpper))
 
-	roffB := proofbound.BoundedAdd(
-		proofbound.BoundedMul(proofbound.MeasuredScalar(nU, line.DVBound), proofbound.MeasuredScalar(line.AU, line.AUBound)),
-		proofbound.BoundedMul(proofbound.MeasuredScalar(nV, line.DUBound), proofbound.MeasuredScalar(line.AV, line.AVBound)),
-	)
+	roffB := radialOffset(line)
 	zoffB := proofbound.BoundedAdd(
 		proofbound.BoundedMul(proofbound.MeasuredScalar(line.DU, line.DUBound), proofbound.MeasuredScalar(line.AU, line.AUBound)),
 		proofbound.BoundedMul(proofbound.MeasuredScalar(line.DV, line.DVBound), proofbound.MeasuredScalar(line.AV, line.AVBound)),
 	)
-	rloB := proofbound.BoundedSub(proofbound.MeasuredScalar(rlo, rBound), roffB)
-	rhiB := proofbound.BoundedSub(proofbound.MeasuredScalar(rhi, rBound), roffB)
+	rloB := proofbound.BoundedSub(proofbound.MeasuredScalar(rlo, rloBound), roffB)
+	rhiB := proofbound.BoundedSub(proofbound.MeasuredScalar(rhi, rhiBound), roffB)
 	zloB := proofbound.BoundedSub(proofbound.MeasuredScalar(zlo, zBound), zoffB)
 	zhiB := proofbound.BoundedSub(proofbound.MeasuredScalar(zhi, zBound), zoffB)
 
@@ -186,4 +188,33 @@ func ResolveSide(line Line2, readings SideExtremes) (SideResult, error) {
 		Side:             side,
 		Near:             near,
 	}, nil
+}
+
+// radialOffset is the axis anchor's own radial reading about the frame origin.
+func radialOffset(line Line2) proofbound.BoundedScalar {
+	nU, nV := -line.DV, line.DU
+	return proofbound.BoundedAdd(
+		proofbound.BoundedMul(proofbound.MeasuredScalar(nU, line.DVBound), proofbound.MeasuredScalar(line.AU, line.AUBound)),
+		proofbound.BoundedMul(proofbound.MeasuredScalar(nV, line.DUBound), proofbound.MeasuredScalar(line.AV, line.AVBound)),
+	)
+}
+
+// ClearanceBelow returns a proven lower bound of a boundary part's distance
+// from the axis, or zero where none is proven. line is the axis ResolveSide
+// was given, side the side it chose, and lo, hi the part's least and greatest
+// radial scan readings with the scan's own bounds. coordUpper bounds every
+// coordinate of the profile, as in SideExtremes.
+func ClearanceBelow(line Line2, side float64, lo, hi, loBound, hiBound, coordUpper float64) float64 {
+	round := proofbound.PlaneDotDecompositionRoundAllow(-line.DV, line.DU, coordUpper)
+	offset := radialOffset(line)
+	near := proofbound.BoundedSub(proofbound.MeasuredScalar(lo, proofbound.AbsSumUpper(loBound, round)), offset)
+	if side < 0 {
+		near = proofbound.BoundedNeg(proofbound.BoundedSub(
+			proofbound.MeasuredScalar(hi, proofbound.AbsSumUpper(hiBound, round)), offset))
+	}
+	lower, _ := proofbound.BoundedEnds(near)
+	if lower > 0 {
+		return lower
+	}
+	return 0
 }

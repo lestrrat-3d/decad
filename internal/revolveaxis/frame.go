@@ -23,7 +23,11 @@ type Frame struct {
 	RadialProof bool
 	// RadialLower is a proven positive clearance of the entire recorded
 	// boundary from this axis. Zero means no strict clearance was established.
-	RadialLower      float64
+	RadialLower float64
+	// FreeformLower is a proven positive clearance of the profile's free-form
+	// segments alone, for a region whose other segments may reach the axis.
+	// Zero means none was established, or that the profile has none.
+	FreeformLower    float64
 	AxialExtentUpper float64
 	Snap             SnapAllow
 }
