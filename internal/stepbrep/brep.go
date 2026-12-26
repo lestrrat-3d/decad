@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lestrrat-3d/decad/internal/ctxpoll"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/polytri"
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -765,7 +766,11 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 		// No bound is marked, so the outline is the one that encloses the others, which has the largest area (I3).
 		i := 0
 		if len(holeRings) > 1 {
-			if i = r.largestRing(holeRings, normal); i < 0 {
+			var err error
+			if i, err = r.largestRing(ctx, holeRings, normal); err != nil {
+				return err
+			}
+			if i < 0 {
 				return fmt.Errorf("%w: face #%d: %s: no boundary encloses the others", ErrMalformed, f.ID, polytri.ErrDegenerate)
 			}
 		}
@@ -854,47 +859,43 @@ func (r *reader) addPlanarTriangle(p, q, s r3.Vec, flipped bool) error {
 	return nil
 }
 
-// largestRing is the index of the ring whose area across normal is larger than every other's, compared with exact
-// signs, so the order of the rings decides nothing. It is -1 where two share the largest area, and where a point is
-// not finite.
-func (r *reader) largestRing(rings [][]r3.Vec, normal r3.Vec) int {
-	signs := make([]int, len(rings))
-	// add adds twice the area of ring i, times s, to r.sense.
-	add := func(i, s int) {
-		across := proof.DyVec(normal.Scale(float64(s)))
-		origin := proof.DyVec(rings[i][0])
-		for j := 1; j+1 < len(rings[i]); j++ {
-			r.sense.AddDot(proof.DvCross(proof.DvSub(proof.DyVec(rings[i][j]), origin),
-				proof.DvSub(proof.DyVec(rings[i][j+1]), origin)), across)
-		}
-	}
+// rankPollStride is how many ring points largestRing reads between two looks at its context.
+const rankPollStride = 1 << 12
+
+// largestRing is the index of the ring whose area across normal is larger than every other's. Each area is summed once
+// and exactly, so the order of the rings decides nothing. It is -1 where two share the largest area, and where a point
+// is not finite. The only error is the context's.
+func (r *reader) largestRing(ctx context.Context, rings [][]r3.Vec, normal r3.Vec) (int, error) {
+	across := proof.DyVec(normal)
+	poll := ctxpoll.New(ctx, rankPollStride)
+	at, tied := -1, false
+	var largest *big.Rat
 	for i, ring := range rings {
+		if err := poll.Add(len(ring)); err != nil {
+			return -1, err
+		}
 		if !proofbound.AllFinite(ring) {
-			return -1
+			return -1, nil
 		}
 		r.sense.Reset()
-		add(i, 1)
-		signs[i] = r.sense.Sign()
-	}
-	// larger is the sign of |area i| - |area j|.
-	larger := func(i, j int) int {
-		r.sense.Reset()
-		add(i, signs[i])
-		add(j, -signs[j])
-		return r.sense.Sign()
-	}
-	at := 0
-	for i := 1; i < len(rings); i++ {
-		if larger(i, at) > 0 {
-			at = i
+		origin := proof.DyVec(ring[0])
+		for j := 1; j+1 < len(ring); j++ {
+			r.sense.AddDot(proof.DvCross(proof.DvSub(proof.DyVec(ring[j]), origin),
+				proof.DvSub(proof.DyVec(ring[j+1]), origin)), across)
+		}
+		area := r.sense.Rat()
+		area.Abs(area) // twice the ring's area
+		switch {
+		case at < 0 || area.Cmp(largest) > 0:
+			at, largest, tied = i, area, false
+		case area.Cmp(largest) == 0:
+			tied = true
 		}
 	}
-	for i := range rings {
-		if i != at && larger(at, i) <= 0 {
-			return -1
-		}
+	if tied {
+		return -1, nil
 	}
-	return at
+	return at, nil
 }
 
 func perpendicular(n r3.Vec) (r3.Vec, bool) {

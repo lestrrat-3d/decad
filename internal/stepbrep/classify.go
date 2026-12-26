@@ -1,6 +1,7 @@
 package stepbrep
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"math/big"
@@ -88,6 +89,11 @@ type classifyEdge struct {
 // is decaderr.ErrUnsupported, as is an unresolved relative angle. Entities the walk did not check are ErrMalformed
 // when they are not what they claim.
 func Classify(m *stepread.Model, t Topology, face int) (FaceClass, error) {
+	return classify(context.Background(), m, t, face)
+}
+
+// classify is Classify under ctx, which only the ranking of a plane face's unmarked bounds polls.
+func classify(ctx context.Context, m *stepread.Model, t Topology, face int) (FaceClass, error) {
 	if m == nil || face < 0 || face >= len(t.Faces) {
 		return FaceClass{}, fmt.Errorf("%w: no such face", decaderr.ErrDegenerate)
 	}
@@ -116,7 +122,7 @@ func Classify(m *stepread.Model, t Topology, face int) (FaceClass, error) {
 	}
 	switch class.Kind {
 	case SurfacePlane:
-		return c.plane(t, f, class)
+		return c.plane(ctx, t, f, class)
 	case SurfaceCylinder, SurfaceCone:
 		return c.wall(f, surface, class, walked)
 	case SurfaceSphere:
@@ -268,7 +274,7 @@ func fullTurn(c circleGeom, start, end r3.Vec) bool {
 	return end.Sub(start).Len() < 1e-9*math.Max(1, c.radius)
 }
 
-func (c *classifier) plane(t Topology, f stepread.Entity, class FaceClass) (FaceClass, error) {
+func (c *classifier) plane(ctx context.Context, t Topology, f stepread.Entity, class FaceClass) (FaceClass, error) {
 	class.Shape = ShapePlane
 	hasOuter := slices.ContainsFunc(class.Loops, func(l Loop) bool { return l.Outer })
 	outers := 0
@@ -281,7 +287,7 @@ func (c *classifier) plane(t Topology, f stepread.Entity, class FaceClass) (Face
 		}
 	}
 	if !hasOuter && len(class.Loops) > 0 {
-		at, err := c.largestLoop(t, f, class.Loops)
+		at, err := c.largestLoop(ctx, t, f, class.Loops)
 		if err != nil {
 			return FaceClass{}, err
 		}
@@ -296,12 +302,11 @@ func (c *classifier) plane(t Topology, f stepread.Entity, class FaceClass) (Face
 // largestLoop is the index of the plane loop whose area is proven larger than every other's: the outline of a face that
 // marks none. The areas are D3's, as planeArea sums them, exact for straight loops and enclosed for arcs, so the order
 // of the bounds decides nothing. An order that is not proven is decaderr.ErrUnsupported.
-func (c *classifier) largestLoop(t Topology, f stepread.Entity, loops []Loop) (int, error) {
+func (c *classifier) largestLoop(ctx context.Context, t Topology, f stepread.Entity, loops []Loop) (int, error) {
 	if len(loops) == 1 {
 		return 0, nil
 	}
-	// Classify takes no context, so the steps of reading one face's loops are not polled.
-	g := &measureGeometry{t: t, c: c, budget: &proofbound.WorkBudget{StepFn: func() error { return nil }}}
+	g := &measureGeometry{t: t, c: c, budget: proofbound.NewWorkBudget(ctx)}
 	normal, err := g.planeNormal(f)
 	if err != nil {
 		return 0, err
@@ -309,6 +314,9 @@ func (c *classifier) largestLoop(t Topology, f stepread.Entity, loops []Loop) (i
 	areas := make([]proofbound.RatInterval, len(loops))
 	at := 0
 	for i, loop := range loops {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
 		if areas[i], err = g.loopArea(normal, loop); err != nil {
 			return 0, err
 		}

@@ -23,7 +23,7 @@ func FaceArea(ctx context.Context, m *stepread.Model, t Topology, face int) (pro
 	if err := ctx.Err(); err != nil {
 		return proofbound.RatInterval{}, err
 	}
-	class, err := Classify(m, t, face)
+	class, err := classify(ctx, m, t, face)
 	if err != nil {
 		return proofbound.RatInterval{}, err
 	}
