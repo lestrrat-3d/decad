@@ -196,7 +196,7 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 			return verifyPairOutcome{}, err
 		}
 	}
-	// Two round parts about one line are read by their outlines, without a mesh: what the kernel leaves open, and the
+	// Two round parts about one line or parallel ones are read by their outlines, without a mesh: what the kernel leaves open, and the
 	// volume of an overlap it proves without containment.
 	overlapping := res.Verdict == boundaryaudit.PairOverlapping && res.Containment == nil
 	if overlapping || res.Verdict == boundaryaudit.PairUndecided {

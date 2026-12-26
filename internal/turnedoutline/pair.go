@@ -15,7 +15,7 @@ import (
 // maxRectPairs caps the rectangle pairs one gap reading compares.
 const maxRectPairs = 4096
 
-// Reading is what two round parts about one line prove of each other. Where Overlap is set they share volume, within
+// Reading is what two round parts about one line, or two parallel ones, prove of each other. Where Overlap is set they share volume, within
 // Bound of Volume (cubic millimetres). Otherwise they lie apart by a distance from Lo to Hi (millimetres).
 type Reading struct {
 	Overlap       bool
@@ -23,10 +23,11 @@ type Reading struct {
 	Lo, Hi        float64
 }
 
-// Between reads two round parts about one line (agent-docs/prism-boolean-design.md Part M) by their outlines. It
-// answers false where either is no such part, where they stand on different lines, and where they touch: the closures
-// meet and the interiors do not. Both solids turn about one line, so in the records' coordinates their distance is that
-// of the outlines, and their common volume is that of the common cells turned. The shared placement carries both to the
+// Between reads two round parts (agent-docs/prism-boolean-design.md Part M) about one line or two parallel ones. It
+// answers false where either is no such part, where their lines run different ways, and where they touch: the closures
+// meet and the interiors do not. In the records' coordinates each rectangle pair lies the distance of its two annuli
+// across the lines and of its two spans along them; parts on one line share the common cells turned, and parts on two
+// share the lens areas of their annuli over the common heights. The shared placement carries both to the
 // world: it scales a volume by the determinant of its held matrix, and a length by a factor whose square lies within
 // that matrix's distance from a rotation.
 func Between(ctx context.Context, a, b *topo.Body) (Reading, bool, error) {
@@ -35,7 +36,7 @@ func Between(ctx context.Context, a, b *topo.Body) (Reading, bool, error) {
 		return Reading{}, false, ctx.Err()
 	}
 	y, ok := read(b)
-	if !ok || x.axis != y.axis {
+	if !ok || x.axis.k != y.axis.k || x.axis.xform != y.axis.xform {
 		return Reading{}, false, ctx.Err()
 	}
 	basis := x.axis.xform.Basis()
@@ -54,40 +55,37 @@ func Between(ctx context.Context, a, b *topo.Body) (Reading, bool, error) {
 	if det.Sign() == 0 || stretch.Cmp(one) >= 0 {
 		return Reading{}, false, ctx.Err()
 	}
+	d2 := new(big.Rat)
+	for i := range x.axis.at {
+		d2.Add(d2, sq(new(big.Rat).Sub(proof.FloatRat(x.axis.at[i]), proof.FloatRat(y.axis.at[i]))))
+	}
 	budget := proofbound.NewWorkBudget(ctx)
-	g := gridOf(x, y)
-	inX, err := g.fill(budget, x.rects)
-	if err != nil {
-		return Reading{}, false, err
-	}
-	inY, err := g.fill(budget, y.rects)
-	if err != nil {
-		return Reading{}, false, err
-	}
-	// common sums (r1² − r0²)·(z1 − z0) over the cells both fill: the common volume over π.
-	common, term := new(big.Rat), new(big.Rat)
-	for j := range inX.nz {
-		for i := range inX.nr {
-			if !inX.at(i, j) || !inY.at(i, j) {
-				continue
-			}
-			if err := budget.Step(); err != nil {
-				return Reading{}, false, err
-			}
-			r0, r1 := proof.FloatRat(g.r[i]), proof.FloatRat(g.r[i+1])
-			term.Mul(new(big.Rat).Sub(r1, r0), new(big.Rat).Add(r1, r0))
-			common.Add(common, term.Mul(term, new(big.Rat).Sub(proof.FloatRat(g.z[j+1]), proof.FloatRat(g.z[j]))))
+	var common proofbound.RatInterval
+	var err error
+	if d2.Sign() == 0 {
+		common, err = cellVolume(budget, x, y)
+	} else {
+		if len(x.rects)*len(y.rects) > maxLensPairs {
+			common, ok = proofbound.PointInterval(new(big.Rat)), !anyShare(x.rects, y.rects, d2)
+		} else {
+			common, ok, err = lensVolume(budget, x.rects, y.rects, d2)
 		}
-	}
-	if common.Sign() > 0 {
-		common.Mul(common, det)
-		// v is the float nearest the volume's lower end, and the bound is its exact distance to the farther end.
-		lo := new(big.Rat).Mul(common, proofbound.PiLower)
-		v, _ := lo.Float64()
-		if math.IsInf(v, 0) {
+		if !ok {
 			return Reading{}, false, ctx.Err()
 		}
-		far := new(big.Rat).Sub(new(big.Rat).Mul(common, proofbound.PiUpper), proof.FloatRat(v))
+	}
+	if err != nil {
+		return Reading{}, false, err
+	}
+	if anyShare(x.rects, y.rects, d2) {
+		// v is the float nearest the volume's lower end, and the bound is its exact distance to the farther end. A
+		// lower end at or below zero states no overlap.
+		lo := new(big.Rat).Mul(common.Lo, det)
+		v, _ := lo.Float64()
+		if lo.Sign() <= 0 || math.IsInf(v, 0) {
+			return Reading{}, false, ctx.Err()
+		}
+		far := new(big.Rat).Sub(new(big.Rat).Mul(common.Hi, det), proof.FloatRat(v))
 		if near := new(big.Rat).Sub(proof.FloatRat(v), lo); near.Cmp(far) > 0 {
 			far = near
 		}
@@ -96,16 +94,24 @@ func Between(ctx context.Context, a, b *topo.Body) (Reading, bool, error) {
 	if len(x.rects)*len(y.rects) > maxRectPairs {
 		return Reading{}, false, ctx.Err()
 	}
-	var least *big.Rat
+	// least encloses the square of the distance.
+	var least, most *big.Rat
 	for _, p := range x.rects {
 		for _, q := range y.rects {
 			if err := budget.Step(); err != nil {
 				return Reading{}, false, err
 			}
-			dr, dz := between(p.r0, p.r1, q.r0, q.r1), between(p.z0, p.z1, q.z0, q.z1)
-			d := dr.Add(dr.Mul(dr, dr), dz.Mul(dz, dz))
-			if least == nil || d.Cmp(least) < 0 {
-				least = d
+			across, ok := planar(p, q, d2)
+			if !ok {
+				return Reading{}, false, ctx.Err()
+			}
+			dz := sq(between(p.z0, p.z1, q.z0, q.z1))
+			low, high := new(big.Rat).Add(sq(across.Lo), dz), new(big.Rat).Add(sq(across.Hi), dz)
+			if least == nil || low.Cmp(least) < 0 {
+				least = low
+			}
+			if most == nil || high.Cmp(most) < 0 {
+				most = high
 			}
 		}
 	}
@@ -113,8 +119,50 @@ func Between(ctx context.Context, a, b *topo.Body) (Reading, bool, error) {
 		return Reading{}, false, ctx.Err()
 	}
 	lo := proofbound.RatSqrtDown(new(big.Rat).Mul(least, new(big.Rat).Sub(one, stretch)))
-	hi := proofbound.RatSqrtUp(new(big.Rat).Mul(least, new(big.Rat).Add(one, stretch)))
+	hi := proofbound.RatSqrtUp(new(big.Rat).Mul(most, new(big.Rat).Add(one, stretch)))
 	return Reading{Lo: lo, Hi: hi}, lo > 0 && !math.IsInf(hi, 0), ctx.Err()
+}
+
+// anyShare reports that some rectangle pair shares volume.
+func anyShare(x, y []rect, d2 *big.Rat) bool {
+	for _, p := range x {
+		for _, q := range y {
+			if min(p.z1, q.z1) > max(p.z0, q.z0) && shares(p, q, d2) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// cellVolume is the volume two parts on one line share: π times the sum of (r1² − r0²)·(z1 − z0) over the cells both
+// fill.
+func cellVolume(budget *proofbound.WorkBudget, x, y part) (proofbound.RatInterval, error) {
+	none := proofbound.PointInterval(new(big.Rat))
+	g := gridOf(x, y)
+	inX, err := g.fill(budget, x.rects)
+	if err != nil {
+		return none, err
+	}
+	inY, err := g.fill(budget, y.rects)
+	if err != nil {
+		return none, err
+	}
+	sum, term := new(big.Rat), new(big.Rat)
+	for j := range inX.nz {
+		for i := range inX.nr {
+			if !inX.at(i, j) || !inY.at(i, j) {
+				continue
+			}
+			if err := budget.Step(); err != nil {
+				return none, err
+			}
+			r0, r1 := proof.FloatRat(g.r[i]), proof.FloatRat(g.r[i+1])
+			term.Mul(new(big.Rat).Sub(r1, r0), new(big.Rat).Add(r1, r0))
+			sum.Add(sum, term.Mul(term, new(big.Rat).Sub(proof.FloatRat(g.z[j+1]), proof.FloatRat(g.z[j]))))
+		}
+	}
+	return proofbound.IntervalScale(proofbound.Interval(proofbound.PiLower, proofbound.PiUpper), sum), nil
 }
 
 // between is the distance from the span a0..a1 to the span b0..b1, zero where they meet.
