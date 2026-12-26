@@ -35,33 +35,33 @@ func KeepStack(ctx context.Context, joined, a, b topo.Payload) (topo.Payload, er
 		return joined, nil
 	}
 	budget := proofbound.NewWorkBudget(ctx)
-	stack, err := withRegion(budget, *target.Stack, target.Faces[0], tool)
-	if err != nil || stack == nil {
+	stack, ok, err := withRegion(budget, *target.Stack, target.Faces[0], tool)
+	if err != nil || !ok {
 		return joined, ctx.Err()
 	}
-	out.Stack = stack
+	out.Stack = &stack
 	return out, nil
 }
 
 // withRegion is stack with tool's section as one more region of the slab tool
-// spans, nil where KeepStack states none. first is the face whose frame the
+// spans. It answers false where KeepStack states none. first is the face whose frame the
 // slabs are recorded in.
-func withRegion(budget *proofbound.WorkBudget, stack breprecord.Stack, first breprecord.Face, tool prismrecord.Payload) (*breprecord.Stack, error) {
-	src, err := prismSource(budget, tool, tool.Profile.Outer)
-	if err != nil || src == nil {
-		return nil, err
+func withRegion(budget *proofbound.WorkBudget, stack breprecord.Stack, first breprecord.Face, tool prismrecord.Payload) (breprecord.Stack, bool, error) {
+	src, ok, err := prismSource(budget, tool, tool.Profile.Outer)
+	if err != nil || !ok {
+		return stack, false, err
 	}
 	change, ok := frameInto(first.Frame, tool.Frame, tool.Xform)
 	if !ok {
-		return nil, nil
+		return stack, false, nil
 	}
 	own, ok, err := change.slab(budget, *src.prism)
 	if err != nil || !ok || !plainSlab(own) {
-		return nil, err
+		return stack, false, err
 	}
 	box, err := outlineBox(budget, own.Regions[0].Outer)
 	if err != nil {
-		return nil, err
+		return stack, false, err
 	}
 	for k, slab := range stack.Slabs {
 		if slab.Z0 != own.Z0 || slab.Z1 != own.Z1 || !plainSlab(slab) {
@@ -70,16 +70,16 @@ func withRegion(budget *proofbound.WorkBudget, stack breprecord.Stack, first bre
 		for _, region := range slab.Regions {
 			other, err := outlineBox(budget, region.Outer)
 			if err != nil || !boxesApart(box, other) {
-				return nil, err
+				return stack, false, err
 			}
 		}
 		slab.Regions = append(append([]momentinput.Profile(nil), slab.Regions...), own.Regions[0])
 		stack.Slabs = append([]stackedrecord.Slab(nil), stack.Slabs...)
 		stack.Slabs[k] = slab
 		stack.Joined = true
-		return &stack, nil
+		return stack, true, nil
 	}
-	return nil, nil
+	return stack, false, nil
 }
 
 // plainSlab reports whether both levels of a slab denote their held floats.

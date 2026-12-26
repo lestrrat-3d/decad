@@ -239,8 +239,8 @@ func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body, ref r3.Frame
 	if !ok || p.SurfaceResult || prismrecord.HasInset(p) || p.SectionDelta != 0 {
 		return nil, false, nil
 	}
-	src, err = prismSource(budget, p, p.Profile.Outer)
-	if err != nil || src == nil {
+	src, ok, err = prismSource(budget, p, p.Profile.Outer)
+	if err != nil || !ok {
 		return nil, false, err
 	}
 	for _, hole := range p.Profile.Holes {
@@ -248,8 +248,8 @@ func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body, ref r3.Frame
 		if err != nil {
 			return nil, false, budget.Err()
 		}
-		tool, err := prismSource(budget, p, loop)
-		if err != nil || tool == nil {
+		tool, ok, err := prismSource(budget, p, loop)
+		if err != nil || !ok {
 			return nil, false, err
 		}
 		src = combined(p.Frame, src, tool, exprCut)
@@ -258,19 +258,19 @@ func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body, ref r3.Frame
 	return src, false, nil
 }
 
-// prismSource is the prism of one outline over p's interval as a leaf, nil where
+// prismSource is the prism of one outline over p's interval as a leaf. It answers false where
 // the outline holds another segment than whole lines, circles and arcs.
-func prismSource(budget *proofbound.WorkBudget, p prismrecord.Payload, outline momentinput.LoopRecord) (*SourcePrisms, error) {
+func prismSource(budget *proofbound.WorkBudget, p prismrecord.Payload, outline momentinput.LoopRecord) (*SourcePrisms, bool, error) {
 	if len(outline.Segments) == 0 {
-		return nil, nil
+		return nil, false, nil
 	}
 	curved := false
 	for _, segment := range outline.Segments {
 		if err := budget.Step(); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if !wholeAnalytic(segment) {
-			return nil, nil
+			return nil, false, nil
 		}
 		if _, line := segment.(momentinput.LineSeg); !line {
 			curved = true
@@ -280,7 +280,7 @@ func prismSource(budget *proofbound.WorkBudget, p prismrecord.Payload, outline m
 		Regions: []momentinput.Profile{{Outer: outline}},
 		Z0:      p.Z0, Z1: p.Z1, Z0Delta: p.Z0Delta, Z1Delta: p.Z1Delta,
 		Z0Denoted: p.Z0Denoted, Z1Denoted: p.Z1Denoted,
-	}}, nil
+	}}, true, nil
 }
 
 // displacedRound is an operand that is one displaced round prism, as a leaf. Its carrier record must prove that the section

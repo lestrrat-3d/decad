@@ -43,7 +43,6 @@
 1	0.01	TestArrangeAngleRefusals
 1	0.01	TestAsymmetricChamferOnStackedEdge
 1	16.80	TestAxialSectionUnionLobesOnADisc
-1	1.20	TestBlendLoopBesideTurnedBosses
 1	0.01	TestBlindPocketPlacedAndVerified
 1	0.20	TestBodyDigestConcurrent
 1	0.02	TestBodyPatchCopyKeepsBandNormalBound
@@ -805,7 +804,6 @@
 4	0.01	TestChainGateDiameterCurvedExtrudeVerify
 4	0.01	TestChamferAngleOnAHexagonEdge
 4	0.10	TestChamferClearOfHoleBuilds
-4	0.40	TestChamferLoopThroughDisplacedCorners
 4	0.20	TestChamferOfAPocketsFloorEdgesFillsTheirWedges
 4	0.02	TestChamferOfEdgesMeetingAtAReflexCornerRefusesALugInTheirBand
 4	8.00	TestChamferPlateAfterPatternSocketCut
@@ -947,7 +945,6 @@
 4	0.20	TestShellStackedWrongCapRefuses
 4	9.40	TestSolidFromMeshLargeRefinedBlock
 4	0.01	TestSolidFromMeshReadsAnImportedBlockAsASolid
-4	1.40	TestStackBrepScaledAtFarFromTheOrigin
 4	0.04	TestStackedUnionBracketChamfers
 4	0.10	TestStackedUnionUnequalBlocksRootFillet
 4	0.01	TestStitchAnnularSolidMatchesTheRevolveEngine
@@ -984,7 +981,6 @@
 4	0.01	TestThroughStopDenotedLevelThroughHole
 4	0.10	TestThroughStopDenotedLevelUnionKeepsDenotation
 4	0.01	TestTrimSeesAnAxialRaiseBelowTheOriginSpacing
-4	1.00	TestUnionBossesInTurnOnHoledPlate
 4	0.01	TestUnionBoxBottomKeepsTheBoxCapRole
 4	1.50	TestUnionHoledSharedSpanBoss
 4	0.01	TestUnionManyArrangesThreePrismsOnce
@@ -1462,7 +1458,6 @@
 6	0.10	TestShellStackedBossOpenAtBottomOffCentre
 6	0.60	TestSideNotchCutTangentFork
 6	0.01	TestSolidFromMeshTakesPartInBooleans
-6	0.90	TestStackBrepScaledAtKeepsCylinders
 6	0.04	TestStackedUnionBrepChainedDenotedLevel
 6	0.20	TestStackedUnionFlangeOnShaft
 6	2.70	TestStackedUnionSeparateBosses
@@ -3475,7 +3470,6 @@
 14	0.01	TestUndercutsVerticalHoleClear
 14	0.10	TestUnionCoplanarCapsBuildAnalyticPrismUnion
 14	0.01	TestUnionFaceMergeKeepsOffsetPlanesApart
-14	0.90	TestUnionFlushArmOnTurnedBosses
 14	0.01	TestUnionProfileRejectsTamperedBoundary
 14	8.90	TestUnionRefinedRefusesABoundTheJoinCannotMeetAndChangesNothing
 14	5.70	TestUnionShoulderedHubAndThreeRadialLugsVariadic
@@ -3993,10 +3987,10 @@
 4	2.00	TestHolesInTurnedShaftOutsideTheClass
 3	13.00	TestAreaWhereWallsLieOnOneAnother
 14	6.00	TestAreaOfADiscLessARodOnItsWall
-1	0.60	TestRefineOfExactBars
-7	1.50	TestStepsAfterExactBars
-7	0.70	TestBoxOnExactPipe
-14	0.60	TestHoleInTurnedShaftIsExact
-4	0.80	TestTwoHolesInOneStep
-4	0.40	TestHolesInTurnedShaftOutsideTheClass
+1	1.20	TestBlendLoopBesideTurnedBosses
+4	0.40	TestChamferLoopThroughDisplacedCorners
+4	1.40	TestStackBrepScaledAtFarFromTheOrigin
+4	1.00	TestUnionBossesInTurnOnHoledPlate
+6	0.90	TestStackBrepScaledAtKeepsCylinders
+14	0.90	TestUnionFlushArmOnTurnedBosses
 1	0.50	TestUnionMovedBossOnJoinedPlateIsExact
