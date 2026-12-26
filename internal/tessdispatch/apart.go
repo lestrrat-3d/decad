@@ -16,15 +16,27 @@ import (
 
 // apartMesh puts the meshes of the solids of p side by side. They are made at the chord asked for where their held corners
 // prove that no two of them meet. Else the chord is lowered: each mesh lies within its bound of its own solid, so two of
-// them cannot meet where the solids are further apart than both bounds together.
+// them cannot meet where the solids are further apart than both bounds together. It is lowered too where a solid has no
+// mesh at the chord asked for but may have one at a finer chord.
 func apartMesh(ctx context.Context, b *topo.Body, p apartrecord.Payload, chord float64, verify Verify, opts Options) (*topo.Mesh, error) {
 	parts, err := p.Bodies(ctx, topo.Env{Doc: &topo.Document{}, Alloc: revolveboretess.ScratchAlloc{}}, false)
 	if err != nil {
 		return nil, err
 	}
-	out, apart, err := meshesBeside(ctx, b, p, parts, chord, verify, opts)
-	if finer := p.Gap / 4; err == nil && !apart && finer < chord {
-		out, apart, err = meshesBeside(ctx, b, p, parts, finer, verify, opts)
+	return meshApart(chord, p.Gap/4, func(chord float64) (*topo.Mesh, bool, error) {
+		return meshesBeside(ctx, b, p, parts, chord, verify, opts)
+	})
+}
+
+// meshApart builds at chord, and at finer where that proves nothing or is too coarse for a solid.
+func meshApart(chord, finer float64, build func(chord float64) (*topo.Mesh, bool, error)) (*topo.Mesh, error) {
+	out, apart, first := build(chord)
+	err, coarse := first, tooCoarse(first)
+	if finer < chord && (coarse || err == nil && !apart) {
+		out, apart, err = build(finer)
+		if coarse && tooCoarse(err) {
+			err = first // it names the gate at the chord asked for
+		}
 	}
 	if err == nil && !apart {
 		err = fmt.Errorf("%w: the meshes of two solids of this body are not proven apart", decaderr.ErrUnsupported)

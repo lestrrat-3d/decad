@@ -9394,7 +9394,8 @@ LocatePoint, Verify, mass and placement read the record. Every other operation r
 **Its mesh** is the meshes of the solids side by side, at the chord asked for. No two of them may meet, and either of two
 proofs shows it (`tessdispatch.apartMesh`). The held corners of every two lie apart along a world axis or an axis turned with
 the body, and a facet lies between its corners. Or `Gap` exceeds the two largest mesh bounds together. Where neither holds,
-the meshes are made again at a quarter of `Gap`, and refused where that proves nothing either.
+or a solid's chords are too coarse for a mesh of it, the meshes are made again at a quarter of `Gap`. The body is refused where
+that fails too.
 
 **Cut and Intersect** run on one solid at a time (`apartrecord.Each`), since that is the operation on the whole. A solid whose box
 is disjoint from the tool's stays as it is, or drops out of an `Intersect`. Every other one takes the exact routes and §1. A solid
