@@ -224,10 +224,25 @@ func planeAlong(rp revolveplan.Payload, along, across r3.Vec) (u, v r3.Vec, ok b
 // square to it, as the direction the meridian leaves the axis in. rp must be the Revolve of a half disc about its own
 // diameter: one whole arc whose centre and both ends lie on the axis, the ends equally far from the centre, closed along
 // the axis. The record keeps its meridian and its axis in plane coordinates and takes a new plane, so every point of
-// the plane keeps its distance from the centre. It reports false where rp is no such ball or the new plane is not exact.
+// the plane keeps its distance from the centre. The plane is first turned so that the arc starts on its first axis, as
+// seen from the centre: Sketch rounds an arc's end differently on each side, and only there does it keep the corner that
+// the arc shares with the axis. It reports false where rp is no such ball or the new plane is not exact.
 func ballAlong(rp revolveplan.Payload, along, across r3.Vec) (revolveplan.Payload, bool) {
 	m, ok := readMeridian(rp)
 	if !ok {
+		return revolveplan.Payload{}, false
+	}
+	if _, ok = ballCentre(rp, m); !ok {
+		return revolveplan.Payload{}, false
+	}
+	for quarters := range 4 {
+		turned, okTurned := quarterTurned(rp, quarters)
+		if okTurned && startsOnFirstAxis(turned) {
+			rp = turned
+			break
+		}
+	}
+	if m, ok = readMeridian(rp); !ok {
 		return revolveplan.Payload{}, false
 	}
 	centre, ok := ballCentre(rp, m)
@@ -270,6 +285,16 @@ func twoFloats(v proofarith.DyV3) (near, rest r3.Vec, ok bool) {
 	near = r3.NewVec(held[0], held[1], held[2])
 	rest, ok = exactVec(proofarith.DvSub(v, proofarith.DyVec(near)))
 	return near, rest, ok
+}
+
+// startsOnFirstAxis reports whether the arc of a half disc starts from its centre along the plane's first axis.
+func startsOnFirstAxis(rp revolveplan.Payload) bool {
+	for _, seg := range rp.Profile.Outer.Segments {
+		if arc, ok := seg.(sectionrecord.ArcSeg); ok {
+			return arc.Start.V == arc.Center.V && arc.Start.U > arc.Center.U
+		}
+	}
+	return false
 }
 
 // exactVec is v as floats, and whether they are v exactly.
