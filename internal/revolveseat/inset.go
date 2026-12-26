@@ -29,8 +29,8 @@ func (in Inset) Parts() []Part { return append(slices.Clip(in.Voids), in.Bosses.
 
 // Part is one turned part: a hole's tool between the prism's caps, or a boss beyond one of them. It opens each cap whose
 // Discs entry names a segment of its outer loop, first the start cap and then the end cap. An entry of -1 leaves the cap
-// whole. The axis meets the prism's plane at centre. Every point of the tool between the caps is within reach of the
-// axis, and every point of the tool at all within whole.
+// whole, and a hole with two of them is a cavity. The axis meets the prism's plane at centre. Every point of the tool
+// between the caps is within reach of the axis, and every point of the tool at all within whole.
 type Part struct {
 	Turned revolveplan.Payload
 	// Tool is the whole tool, which holds the same points of the prism as Turned. Its meridian has no cut ends, so an exact
@@ -115,7 +115,11 @@ func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.
 	v := Part{Turned: got.part, Tool: got.turned, centre: got.centre, reach: got.band}
 	low, high := ratOf(got.span.Z0), ratOf(got.span.Z1)
 	if op == meshbool.OpIntersect {
-		v.Discs, ok = openings(segs, low, high, e)
+		if enclosed(segs, low, high) {
+			v.Discs, ok = [2]int{-1, -1}, true
+		} else {
+			v.Discs, ok = openings(segs, low, high, e)
+		}
 	} else if v.Discs, ok = openings(segs, high, nil, e); ok { // beyond the higher cap
 		v.Discs = [2]int{-1, v.Discs[0]}
 	} else if v.Discs, ok = openings(segs, nil, low, e); ok { // beyond the lower one
@@ -258,6 +262,38 @@ func carriersAbout(segs []sectionrecord.CurveSegment, centre point) ([]carrier, 
 		out[i] = k
 	}
 	return out, len(out) != 0 && len(out) <= maxSegments
+}
+
+// enclosed proves a turned part strictly between the levels low and high, with one piece of the axis in it. Its loop is a
+// run of lines on the axis and a run of segments off it, which meets the axis at its two ends alone. No end may be a cut
+// one.
+func enclosed(segs []mseg, low, high *big.Rat) bool {
+	n, runs, along := len(segs), 0, 0
+	onAxis := func(s mseg) bool { return s.line && s.start.r.Sign() == 0 && s.end.r.Sign() == 0 }
+	for i, s := range segs {
+		if !s.start.natural || !s.end.natural || gap(s.start.z, low, 1).Sign() <= 0 || gap(s.start.z, high, -1).Sign() <= 0 {
+			return false
+		}
+		next := segs[(i+1)%n]
+		if onAxis(s) {
+			along++
+			if !onAxis(next) {
+				runs++
+			}
+			continue
+		}
+		if !onAxis(next) && s.end.r.Sign() == 0 {
+			return false // the part comes back to the axis in a point
+		}
+		if s.arc {
+			// An arc counts by its carrier circle, which must miss both caps.
+			d, f := gap(s.cz, low, 1), gap(s.cz, high, -1)
+			if d.Sign() <= 0 || f.Sign() <= 0 || new(big.Rat).Mul(d, d).Cmp(s.rMax2) <= 0 || new(big.Rat).Mul(f, f).Cmp(s.rMax2) <= 0 {
+				return false
+			}
+		}
+	}
+	return runs == 1 && along < n
 }
 
 // openings finds the flat segments of a turned part that lie in the caps at low and high, and proves the rest of the part

@@ -69,6 +69,9 @@ type Hole struct {
 	Joined bool
 }
 
+// closed reports a hole that opens no cap: a cavity, whose faces are a shell of their own.
+func (h Hole) closed() bool { return h.Discs[0] == nil && h.Discs[1] == nil }
+
 // Bodies returns the prism and the body of each of p.Parts, which other bodies share: a caller only reads the parts.
 func (p Payload) Bodies(ctx context.Context, env topo.Env) (*topo.Body, []Hole, error) {
 	prism, err := prismrecord.Build(ctx, env, p.Prism, freeform.NewFreeformWork())
@@ -106,7 +109,7 @@ func (p Payload) Bodies(ctx context.Context, env topo.Env) (*topo.Body, []Hole, 
 }
 
 // Build makes the prism's body with the holes' faces in place of their discs. A disc's rim becomes a hole of the cap,
-// shared with the turned face that leaves it.
+// shared with the turned face that leaves it. The faces of a hole without a disc are a void shell.
 func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	body, holes, err := p.Bodies(ctx, env)
 	if err != nil {
@@ -131,7 +134,7 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := sew(ctx, body, holes, sewn); err != nil {
+	if err := sew(ctx, env.Alloc, body, holes, sewn); err != nil {
 		return nil, err
 	}
 	body.Payload = p
@@ -232,10 +235,16 @@ func discArea(loop *topo.Loop) (proofbound.BoundedScalar, error) {
 
 // sew adds the holes' other faces to body, whose caps openCaps has opened, and takes the holes out of its measurements or
 // adds a boss to them.
-func sew(ctx context.Context, body *topo.Body, holes []Hole, sewn map[*topo.Edge]struct{}) error {
+func sew(ctx context.Context, alloc topo.Alloc, body *topo.Body, holes []Hole, sewn map[*topo.Edge]struct{}) error {
 	shell := body.Lumps[0].Shells[0]
 	// Seen from the body, each wall of a hole faces the other way and each edge between two of them bends the other way.
 	for _, h := range holes {
+		into := shell
+		if h.closed() {
+			into = alloc.NewFaceShell()
+			into.Void = true
+			body.Lumps[0].Shells = append(body.Lumps[0].Shells, into)
+		}
 		for _, edge := range topobuild.Edges(h.Body) {
 			if _, seam := sewn[edge]; !seam && !h.Joined {
 				edge.Convex = !edge.Convex
@@ -252,7 +261,7 @@ func sew(ctx context.Context, body *topo.Body, holes []Hole, sewn map[*topo.Edge
 			// The faces carry the operands' names alone, as a faceted Boolean's do, so either shape of the result has the same.
 			face.Origins = slices.DeleteFunc(slices.Clone(face.Origins),
 				func(r provenance.Ref) bool { return r.Producer == h.Body.Origin.Producer })
-			shell.Faces = append(shell.Faces, face)
+			into.Faces = append(into.Faces, face)
 		}
 	}
 	if err := compositesweep.AuditBoundary(ctx, body, sewn); err != nil {

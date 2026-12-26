@@ -131,7 +131,7 @@ func BuildBored(ctx context.Context, env topo.Env, p Bored) (*topo.Body, error) 
 	for c, face := range covers {
 		face.Origins, face.Upstream = ends[c].Origins, ends[c].Upstream
 	}
-	if err := sew(ctx, body, holes, sewn); err != nil {
+	if err := sew(ctx, env.Alloc, body, holes, sewn); err != nil {
 		return nil, err
 	}
 	body.Payload = p

@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/surfacegroup"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -16,6 +17,21 @@ import (
 type CoedgeUse struct {
 	Face    *topo.Face
 	Forward bool
+}
+
+// wholeSphere reports a sphere that is the one face of its shell. It is closed without an edge.
+func wholeSphere(body *topo.Body, face *topo.Face) bool {
+	if _, sphere := face.Surface.(surfacegeom.Sphere); !sphere {
+		return false
+	}
+	for _, lump := range body.Lumps {
+		for _, shell := range lump.Shells {
+			if len(shell.Faces) == 1 && shell.Faces[0] == face {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // AuditBoundary proves the topology facts introduced by sewing. The
@@ -42,6 +58,9 @@ func AuditBoundary(ctx context.Context, body *topo.Body, sewn map[*topo.Edge]str
 			return fmt.Errorf(`%w: a composite sweep face is not proven to have positive area`, decaderr.ErrUnsupported)
 		}
 		if len(face.Loops) == 0 {
+			if wholeSphere(body, face) {
+				continue
+			}
 			return fmt.Errorf(`%w: a composite sweep face has no boundary loop`, decaderr.ErrUnsupported)
 		}
 		for _, loop := range face.Loops {

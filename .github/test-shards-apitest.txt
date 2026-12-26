@@ -1518,6 +1518,8 @@
 6	0.01	TestWallSectorTooTightForItsFlats
 6	0.02	TestWeldedBoxCoversABoundedOperand
 6	1.00	TestCutKeepsTheNamesOfBevels
+6	1.00	TestLyingPairsKeepOnePart
+6	0.50	TestLyingPairsLeaveUnprovenPairs
 7	0.01	TestArcAroundInputAndOwnership
 7	0.01	TestArrangeStacksWhatTheBedCannotHoldInLayers
 7	4.20	TestBallMeetsPlateHoleAtItsRim
@@ -2775,6 +2777,8 @@
 4	0.10	TestPointOnAWallIsItsOwnClosestPoint
 14	12.00	TestPatternUnionFlanksCrossTheBaseThenFilletBoreChamfer
 14	0.25	TestClosestPointBelowTheHeldMeshBoundReadsTheHeldMesh
+14	1.00	TestBallInsideABoxLeavesACavity
+14	0.50	TestCavityBesideAnOpenHole
 12	0.01	TestArcSegExactQuarterDisk
 12	0.03	TestAsymmetricChamferOnBrepLoopSideOverrun
 12	0.40	TestAxialSectionUnionPlateAndTongue

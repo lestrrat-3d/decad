@@ -1671,7 +1671,7 @@ not turned, and stay there.
 ### 29.6 A prism with turned holes and bosses
 
 A countersunk hole in a plate is a turned solid taken out of a straight prism. `revolveinset.Payload` records such a body
-exactly: the prism's own record, a list of turned holes, each opening one cap or both, and a list of turned bosses, each
+exactly: the prism's own record, a list of turned holes, each opening one cap, both or none, and a list of turned bosses, each
 standing out of one cap (`revolveseat.Part`). `Cut`, `Hole`, `CutExtrude`, `CutRevolve` and `Union` build it. §29.7 has
 the record for a bent bar.
 
@@ -1693,6 +1693,9 @@ the record for a bent bar.
   circle that crosses a level lies on both sides of it there. So the arc meets a cap in its ends alone. Only an end shared
   with an opening may be cut. This admits a half ball, or a ball whose centre lies near the cap. A circle that touches a
   cap's level is refused.
+- A part that opens no cap is a cavity (`enclosed`), such as a ball in a plate. Every end of its meridian is a natural one
+  strictly between the caps, each arc's carrier circle misses both caps, and its loop is one run on the axis and one run
+  off it, which meets the axis at its two ends alone.
 - Two holes are apart: the squared distance of their centres is larger than the squared sum of their radii `band`. All
   terms are exact. The centre is the axis in the prism's own section coordinates, a fraction that need not be a float
   (`revolvebore.SpanOf`).
@@ -1707,7 +1710,8 @@ Each hole's part is then disjoint from the others and from the prism's walls. Th
 less its discs, and the holes' other faces seen from outside. It is one shell: a hole meets the outside in its discs, and
 the material around it hangs together, since each axis run is one piece and a ring's groove has the plate below it. A boss
 meets the prism in its disc or ring alone. A ring leaves a disc of the cap inside it, which is a face of its own with the
-cap's names. A boss meets the cap in concave edges. Volume and first moments are the prism's less the
+cap's names. A boss meets the cap in concave edges.
+A cavity's faces are a void shell of their own, after the outer one, so a mesh lists the closed holes last. Volume and first moments are the prism's less the
 holes' and with the bosses', with every bound added. All parts are taken in one step, because a centroid states one bound for its three
 coordinates together and a step per hole would add that sum to each of them again. The body has the prism's diameter, because the farthest points of a prism lie on the
 outline of its section and no hole reaches that. With a boss that diameter is a lower bound.
