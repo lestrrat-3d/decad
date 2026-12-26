@@ -64,6 +64,8 @@ type RefineCommand struct {
 }
 
 // Do runs the refinement once. A second Do returns [ErrConsumed].
+//
+//go:noinline
 func (c *RefineCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationRefine, c.run)
 }

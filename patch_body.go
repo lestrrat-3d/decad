@@ -117,6 +117,8 @@ type PatchEdgesCommand struct {
 
 // Do fills the chains and retires the body, or returns the error of the first gate that refuses. A second call
 // returns [ErrConsumed].
+//
+//go:noinline
 func (c *PatchEdgesCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationPatchEdges, c.run)
 }

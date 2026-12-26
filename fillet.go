@@ -170,6 +170,8 @@ func (c *FilletCommand) TangentChain() *FilletCommand { c.chain.set(); return c 
 // Do rounds the edges and retires the body, or returns the error of the
 // first gate that refuses, leaving the body live. A nil ctx is ErrDegenerate,
 // and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *FilletCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationFillet, c.run)
 }

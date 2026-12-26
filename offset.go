@@ -98,6 +98,8 @@ func (c *OffsetCommand) Side(side OffsetSide) *OffsetCommand {
 // Do builds the offset and leaves the body live, or returns the error of the
 // first gate that refuses. A nil ctx is ErrDegenerate, and a second call
 // returns ErrConsumed.
+//
+//go:noinline
 func (c *OffsetCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationOffset, c.run)
 }

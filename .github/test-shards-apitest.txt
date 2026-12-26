@@ -3931,6 +3931,8 @@
 4	2.00	TestPullBlockedByTheBody
 4	0.10	TestPullOffTheAxisBySomeDigits
 4	3.00	TestPullAfterQuarterTurns
+4	3.60	TestCommandsRunAsMethodValues
+4	0.24	TestEveryCommandKeepsDoOutOfLine
 15	0.60	TestUnionTurnedBossesOnADisc
 15	0.16	TestUnionTurnedBossesOnAPlate
 1	0.40	TestUnionTurnedBossesOnArcs

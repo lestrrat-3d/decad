@@ -178,6 +178,8 @@ func (c *UnionCommand) RefineTo(maxBound units.Value) *UnionCommand {
 
 // Do runs the union once and returns the joined body. A second Do returns
 // [ErrConsumed].
+//
+//go:noinline
 func (c *UnionCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationUnion, c.run)
 }
@@ -243,6 +245,8 @@ func (c *CutCommand) MatchingFaces() *CutCommand {
 
 // Do runs the cut once and returns the result body. A second Do returns
 // [ErrConsumed].
+//
+//go:noinline
 func (c *CutCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationCut, c.run)
 }
@@ -293,6 +297,8 @@ func (c *IntersectCommand) MatchingFaces() *IntersectCommand {
 
 // Do runs the intersection once and returns the result body. A second Do
 // returns [ErrConsumed].
+//
+//go:noinline
 func (c *IntersectCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationIntersect, c.run)
 }

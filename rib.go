@@ -139,6 +139,8 @@ func (c *WebPathCommand) Overrun(overrun units.Value) *WebPathCommand {
 // Do adds the ribs and retires the body, or returns the error of the first
 // gate that refuses, leaving the body live and the document unchanged. A nil
 // ctx is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *WebPathCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationWeb, c.run)
 }

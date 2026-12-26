@@ -128,6 +128,8 @@ type RemoveCommand struct {
 
 // Do removes the body, or returns the error of the first gate that refuses. A nil ctx is ErrDegenerate, and a
 // second call returns ErrConsumed.
+//
+//go:noinline
 func (c *RemoveCommand) Do(ctx context.Context) error {
 	_, err := runCommand(ctx, &c.state, OperationRemove, c.run)
 	return err
@@ -768,6 +770,8 @@ type TransformCommand struct {
 // Do places the body and retires it, or returns the error of the first gate
 // that refuses, leaving the body live. A nil ctx is ErrDegenerate, and a
 // second call returns ErrConsumed.
+//
+//go:noinline
 func (c *TransformCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationTransform, c.run)
 }
@@ -996,6 +1000,8 @@ func (c *CopyCommand) Place(p CopyPlacement) *CopyCommand {
 
 // Do copies the body, or returns the error of the first gate that refuses. A
 // nil ctx is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *CopyCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationCopy, c.run)
 }

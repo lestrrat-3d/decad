@@ -97,6 +97,8 @@ func (c *CoilCommand) LeftHand() *CoilCommand { c.left = true; return c }
 // Do moves the profile, registers the new body and returns it, or returns the
 // error of the first gate that refuses, leaving the document unchanged. A nil
 // ctx is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *CoilCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationCoil, c.run)
 }

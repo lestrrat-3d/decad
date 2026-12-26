@@ -53,6 +53,8 @@ type PatchProfileCommand struct {
 // Do builds the patch, registers the new body and returns it, or returns the
 // error of the first gate that refuses, leaving the document unchanged. A nil
 // ctx is ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *PatchProfileCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationPatchProfile, c.run)
 }

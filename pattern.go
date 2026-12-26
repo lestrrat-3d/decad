@@ -137,6 +137,8 @@ type PatternCopiesCommand struct {
 // Do builds the copies and returns them, or returns the error of the first
 // gate that refuses, with nothing committed. A nil ctx is ErrDegenerate, and a
 // second call returns ErrConsumed.
+//
+//go:noinline
 func (c *PatternCopiesCommand) Do(ctx context.Context) ([]*Body, error) {
 	return runCommand(ctx, &c.state, OperationPatternCopies, c.run)
 }
@@ -315,6 +317,8 @@ type PatternedCommand struct {
 // Do builds the joined body and retires the receiver, or returns the error of
 // the first gate that refuses, with nothing committed. A nil ctx is
 // ErrDegenerate, and a second call returns ErrConsumed.
+//
+//go:noinline
 func (c *PatternedCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommand(ctx, &c.state, OperationPatterned, c.run)
 }
