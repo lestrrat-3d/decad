@@ -4078,11 +4078,11 @@
 5	0.40	TestUnionKeepsAWholeBall
 6	0.90	TestStackBrepScaledAtKeepsCylinders
 7	0.10	TestShellOpensAnObliqueSide
-9	0.40	TestChamferLoopThroughDisplacedCorners
-9	0.90	TestUnionFlushArmOnTurnedBosses
-11	1.00	TestUnionBossesInTurnOnHoledPlate
-13	1.20	TestBlendLoopBesideTurnedBosses
-13	1.40	TestStackBrepScaledAtFarFromTheOrigin
+4	0.40	TestChamferLoopThroughDisplacedCorners
+14	0.90	TestUnionFlushArmOnTurnedBosses
+4	1.00	TestUnionBossesInTurnOnHoledPlate
+1	1.20	TestBlendLoopBesideTurnedBosses
+5	1.40	TestStackBrepScaledAtFarFromTheOrigin
 15	2.00	TestTurnedToolIsExact
 15	0.50	TestTurnedToolWithItsOwnPlacementMoves
 14	7.00	TestTurnedToolWithAnUnreadOutline

@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionaudit"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -84,6 +85,7 @@ type Sel struct {
 }
 
 // Beside is the use and far levels of one face beside a touched loop.
+// FarDelta bounds how far each far level lies from the one it denotes.
 // Touched marks a (pl) face whose loop there is itself a touched loop of the
 // network: the band neither trims nor moves it.
 // Terminal marks a (bt) segment, the terminal arc of an earlier partial
@@ -92,6 +94,7 @@ type Beside struct {
 	Use      int
 	Planar   bool
 	Far      []float64
+	FarDelta []float64
 	Nb       [2]int
 	Touched  bool
 	Terminal *breprecord.TerminalRef
@@ -277,17 +280,22 @@ func (r *State) classifyLoop(sel *Sel, selected []bool) error {
 			if selected != nil && len(a.Side0)+len(a.Side1) > 0 {
 				return refuse(fmt.Sprintf(`brep face %s beside the loop has a split side line`, a.Role))
 			}
-			// The band moves the rim, so it ends before the first split.
-			far := a.Z1
-			for _, split := range slices.Concat(a.Side0, a.Side1) {
-				far = min(far, split.Z)
-			}
+			// The band moves the rim, so it ends before the first split. The
+			// largest bound of the end and the splits holds for whichever of
+			// them the denoted wall reaches first.
+			far, farDelta := a.Z1, a.Z1Delta
 			if pu.Part == brepgeom.Rim1 {
-				far = a.Z0
-				for _, split := range slices.Concat(a.Side0, a.Side1) {
-					far = max(far, split.Z)
-				}
+				far, farDelta = a.Z0, a.Z0Delta
 			}
+			for _, split := range slices.Concat(a.Side0, a.Side1) {
+				if pu.Part == brepgeom.Rim1 {
+					far = max(far, split.Z)
+				} else {
+					far = min(far, split.Z)
+				}
+				farDelta = max(farDelta, split.ZDelta)
+			}
+			b.FarDelta = []float64{farDelta}
 			b.Far = []float64{eA.Sign[2]*far + 0}
 		case a.Planar() && eA.Axis[2] != n && pu.Part == brepgeom.LoopSeg:
 			b.Planar = true
@@ -301,6 +309,7 @@ func (r *State) classifyLoop(sel *Sel, selected []bool) error {
 					return refuse(fmt.Sprintf(`brep face %s beside the loop continues past the loop's vertex on a segment that is not a straight line along the face's normal`, a.Role))
 				}
 				b.Far = append(b.Far, far)
+				b.FarDelta = append(b.FarDelta, a.Delta)
 				b.Nb[k] = ui
 			}
 		default:
@@ -360,7 +369,9 @@ func (r *State) RefuseAsymmetricLoop(row, reason string) error {
 // requireBandReach is LB5 (reach SX7): the band reaches ds along every face
 // beside its loop and must stop short of that face's far end. The reach is
 // summed per face end: a (sw) face trimmed from both ends, or a (pl) face's
-// neighbouring line claimed from both, must keep a part of its own.
+// neighbouring line claimed from both, must keep a part of its own. The sum
+// rounds up and takes in the bounds of both levels, so the denoted band stops
+// short of the denoted end.
 func (r *State) RequireBandReach(sels []Sel) error {
 	type piece struct{ face, use int }
 	reach := map[piece]float64{}
@@ -394,9 +405,9 @@ func (r *State) RequireBandReach(sels []Sel) error {
 				case b.Planar:
 					key.use = b.Nb[k]
 				}
-				reach[key] += sel.Setback.Ds + slack
-				if reach[key] >= height {
-					return fmt.Errorf(`%w: the %s band on brep face %s's loop reaches or passes the far end of brep face %s beside it (%g mm of %g mm); a merging kernel is not available (modify-reach SX7); selector %s matched [%s]`,
+				reach[key] = proofbound.AbsSumUpper(reach[key], sel.Setback.AxialUpper(), slack)
+				if proofbound.AbsSumUpper(reach[key], b.FarDelta[k], f.Z0Delta, proofarith.AddRoundError(far, -level, far-level)) >= height {
+					return fmt.Errorf(`%w: the %s band on brep face %s's loop reaches or passes the far end of brep face %s beside it (%.6g mm of %.6g mm); a merging kernel is not available (modify-reach SX7); selector %s matched [%s]`,
 						decaderr.ErrUnsupported, r.Kind, f.Role, a.Role, reach[key], height, r.Selector, r.SelectedText)
 				}
 			}
@@ -785,7 +796,7 @@ func (r *State) terminalBeside(sel *Sel, s, lu, n int, level float64) (Beside, e
 			return Beside{}, refuse(`an earlier band's terminal walk ends at a corner other than a G1 meridian or another terminal`)
 		}
 	}
-	return Beside{Use: lu, Far: []float64{far}, Terminal: &ref}, nil
+	return Beside{Use: lu, Far: []float64{far}, FarDelta: []float64{bf.Delta}, Terminal: &ref}, nil
 }
 
 // nonZero is 1 for a nonzero x and 0 for zero.
