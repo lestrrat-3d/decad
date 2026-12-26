@@ -19,6 +19,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/pointquery"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/tolerance"
@@ -233,6 +234,22 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 			}
 		}
 	}
+	// Two prisms on one direction are read outline against outline: what is left open, and a gap the kernel holds only
+	// wider than asked.
+	wide := false
+	if cfg.Clearances && res.Verdict == boundaryaudit.PairDisjoint {
+		pass, _, _ := gapTolerance(pairkernel.GapMeasurement(res), res.Diam, cfg.Rel)
+		wide = !pass
+	}
+	if res.Verdict == boundaryaudit.PairUndecided || wide {
+		found, ok, err := sectionPairGap(ctx, a, b)
+		if err != nil {
+			return verifyPairOutcome{}, err
+		}
+		if ok {
+			res = found
+		}
+	}
 	if res.Verdict == boundaryaudit.PairUndecided && cfg.Clearances {
 		found, ok, err := cutPairGap(ctx, history, a, b, geomCache)
 		if err != nil {
@@ -362,6 +379,24 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		return out, nil
 	}
 	return out, out.appendOverlap(ctx, a, b, volume, cfg.Rel)
+}
+
+// sectionPairGap is pointquery.PrismPairGap of two plain prisms, as the kernel states a gap.
+func sectionPairGap(ctx context.Context, a, b *topo.Body) (pairkernel.Result, bool, error) {
+	pa, ok := a.Payload.(prismrecord.Payload)
+	pb, okB := b.Payload.(prismrecord.Payload)
+	if !ok || !okB {
+		return pairkernel.Result{}, false, nil
+	}
+	lo, hi, ok, err := pointquery.PrismPairGap(ctx, pa, pb)
+	if err != nil || !ok {
+		return pairkernel.Result{}, false, err
+	}
+	diam, err := pairkernel.PairGateDiameter(ctx, a, b, nil)
+	if err != nil {
+		return pairkernel.Result{}, false, err
+	}
+	return pairkernel.Result{Verdict: boundaryaudit.PairDisjoint, Lo: lo, Hi: hi, Exact: lo == hi, Diam: diam}, true, nil
 }
 
 // appendOverlap records a proven overlap of a and b with its volume, and the diagnostic of a volume whose bound is
