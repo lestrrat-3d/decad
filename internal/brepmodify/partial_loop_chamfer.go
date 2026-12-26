@@ -133,9 +133,10 @@ func cutRunsFinerOnce(ctx context.Context, env topo.Env, hooks Hooks, body *topo
 
 // cutFinerOnce cuts the cutters that build gives at partialSagitta (a sagitta of 0). When every refusal known of that
 // result is a cutter coarser than its pair's gate (finerCutterSagitta), body carries none of its own, and the retry is
-// not expected to exceed maxRetryFacets, it builds the cutters with finer chords and cuts again. The retry's result
-// replaces the first only when it builds and has no known refusal, so a selection that cuts today without one is cut as
-// before, and no answer is lost.
+// not expected to exceed maxRetryFacets (expectedRetryFacets), it builds the cutters with finer chords and cuts again.
+// The retry's result replaces the first only when it builds and has no known refusal, so a selection that cuts today
+// without one is cut as before, and no answer is lost. A check of the first result that has not run and recorded no
+// refusal may still refuse, and the retry does not look for it.
 func cutFinerOnce(ctx context.Context, body *topo.Body,
 	build func(context.Context, float64) ([]runMeshes, error),
 	cut func(context.Context, []runMeshes) (*topo.Body, int, error)) (*topo.Body, int, error) {
@@ -150,28 +151,26 @@ func cutFinerOnce(ctx context.Context, body *topo.Body,
 		return nil, used, err
 	}
 	sagitta, ok := finerCutterSagitta(recordedRefusals(out, body))
-	if !ok || knownRefusal(body) {
+	// The first result stays alive beside the retry's, so a retry expected to be large is not made.
+	if !ok || knownRefusal(body) || expectedRetryFacets(out, meshes, sagitta) > maxRetryFacets {
 		keep()
 		return out, used, nil
 	}
+	// A retry that cannot be built or cut, or whose result is known to refuse, leaves the first result standing.
 	finerMeshes, err := build(ctx, sagitta)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, used, ctxErr
 	}
-	// The first result stays alive beside the retry's, so a retry expected to be large is not made. The retry's result
-	// grows with its cutters' facets.
-	if err != nil || resultFacets(out)*cutterFacets(finerMeshes) > maxRetryFacets*cutterFacets(meshes) {
-		keep()
-		return out, used, nil
-	}
-	retry, keepRetry := topo.WithTrialChecks(ctx)
-	finer, finerUsed, err := cut(retry, finerMeshes)
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, used, ctxErr
-	}
-	if err == nil && len(recordedRefusals(finer, body)) == 0 {
-		keepRetry()
-		return finer, finerUsed, nil
+	if err == nil {
+		retry, keepRetry := topo.WithTrialChecks(ctx)
+		finer, finerUsed, err := cut(retry, finerMeshes)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, used, ctxErr
+		}
+		if err == nil && len(recordedRefusals(finer, body)) == 0 {
+			keepRetry()
+			return finer, finerUsed, nil
+		}
 	}
 	keep()
 	return out, used, nil
@@ -181,9 +180,9 @@ func cutFinerOnce(ctx context.Context, body *topo.Body,
 // cost facets in proportion to the square root of the share along an arc, and again in their layers.
 const minCutterSagittaShare = 1.0 / 8
 
-// maxRetryFacets is the most facets a retry's result may be expected to hold. The one retry measured so far that
-// reached 100 000 facets took 1.4 GB at its peak, the first result included.
-const maxRetryFacets = 1 << 17
+// maxRetryFacets is the most facets a retry's cutters and result may be expected to hold. The measured case that needs
+// the retry holds 103 000 in its first pass, expects 151 000 at its share, and took 1.4 GB at its peak with both results.
+const maxRetryFacets = 1 << 18
 
 // knownRefusal reports a check of body that is known to refuse, so no cutter can clear a result built from body.
 func knownRefusal(body *topo.Body) bool {
@@ -220,13 +219,14 @@ func finerCutterSagitta(refusals []error) (float64, bool) {
 	return partialSagitta * share, true
 }
 
-// resultFacets is how many facets a Cut's result holds, 0 for a body of no mesh.
-func resultFacets(body *topo.Body) int {
-	fp, ok := body.Payload.(facetedrecord.Payload)
-	if !ok {
-		return 0
+// expectedRetryFacets estimates the facets a retry at sagitta holds in its cutters and result: the first pass's count of
+// each, grown as an arc's chords grow with a finer sagitta, by the square root of partialSagitta over it.
+func expectedRetryFacets(out *topo.Body, meshes []runMeshes, sagitta float64) float64 {
+	n := cutterFacets(meshes)
+	if fp, ok := out.Payload.(facetedrecord.Payload); ok {
+		n += len(fp.Tris)
 	}
-	return len(fp.Tris)
+	return float64(n) * math.Sqrt(partialSagitta/sagitta)
 }
 
 // cutterFacets is how many facets the cutters and end clips of meshes hold.
