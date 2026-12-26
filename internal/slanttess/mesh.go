@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/slantend"
 	"github.com/lestrrat-3d/decad/internal/slantprism"
 	"github.com/lestrrat-3d/decad/internal/stationbound"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
@@ -24,13 +25,19 @@ import (
 // the slanted cap lies over its corner of the flat one, so with a positive height at every corner the walls and the caps
 // close without crossing.
 //
-// The end stretches a length of the section by at most √(1 + slope²). So the section is chorded finer by that factor, and a
-// wall's gap, a cap's trim and a cap's area carry it.
+// The end stretches a length of the section by at most √(1 + slope²), and the placement stretches every length by at most
+// 1 + its defect. So the section is chorded finer by both factors, and a wall's gap and a cap's trim carry them. Areas and
+// volumes are bounded in section coordinates first and then carried through the placement's map.
 func Build(ctx context.Context, b *topo.Body, p slantprism.Payload, chord float64, verifyAll bool) (*topo.Mesh, error) {
 	pp := p.Prism
 	lifter := p.Lifter()
+	placed, err := slantend.MapOf(pp.Frame, pp.Xform)
+	if err != nil {
+		return nil, err
+	}
 	stretch := proofbound.AbsSumUpper(1, lifter.Steep) // above √(1 + slope²)
-	budget := freeform.DownRound(freeform.DownRound(chord / stretch))
+	reach := proofbound.ProductUpper(stretch, proofbound.AbsSumUpper(1, placed.Charge.Stretch))
+	budget := freeform.DownRound(freeform.DownRound(chord / reach))
 	height := p.Height()
 
 	byRole := map[string]*topo.Face{}
@@ -77,7 +84,7 @@ func Build(ctx context.Context, b *topo.Body, p slantprism.Payload, chord float6
 			return nil, err
 		}
 		for j := range cl.SagOf {
-			cl.SagOf[j] = proofbound.ProductUpper(stretch, cl.SagOf[j])
+			cl.SagOf[j] = proofbound.ProductUpper(reach, cl.SagOf[j])
 		}
 		// Over one chord the wall's mean height is that of the arc's middle, which lies within the sagitta of the chord's.
 		slack = proofbound.AbsSumUpper(slack, cl.WallSlack, cl.CapSlack, proofbound.ProductUpper(stretch, cl.CapSlack),
@@ -90,7 +97,7 @@ func Build(ctx context.Context, b *topo.Body, p slantprism.Payload, chord float6
 		return nil, err
 	}
 	for _, f := range []*topo.Face{capStart, capEnd} {
-		t.FaceTrim[f] = proofbound.ProductUpper(stretch, t.CapTrim)
+		t.FaceTrim[f] = proofbound.ProductUpper(reach, t.CapTrim)
 	}
 
 	mesh := &topo.Mesh{Vertices: make([]r3.Vec, 0, 2*len(t.Points)), Triangles: t.Triangles, Source: t.Sources}
@@ -141,15 +148,19 @@ func Build(ctx context.Context, b *topo.Body, p slantprism.Payload, chord float6
 		topobuild.SetFaceBound(mesh, face, bound)
 	}
 	mesh.SetPlanarRecord(tessellation.PlanarFacetRecord(mesh.Vertices, mesh.Triangles, mesh.Source, tessellation.OnPlane, t.FaceTrim, t.FaceAxial, store, 0))
+	// The placement can stretch the mesh and the body differently, so each owes the charge on its own area. The mesh's is at
+	// most the body's and the slack.
+	area := proofbound.AbsSumUpper(b.Area.Value.Base(), b.Area.Bound.Base())
+	slack = proofbound.AbsSumUpper(slack, proofbound.ProductUpper(placed.Charge.Stretch, proofbound.AbsSumUpper(area, area, slack)))
 	mesh.AreaSlack = slack
 	if !verifyAll {
 		return mesh, nil
 	}
 	mesh.AreaSlack = proofbound.AbsSumUpper(slack, tessellation.StoreAreaAllow(mesh.Vertices, mesh.Triangles, store))
 	// Over the chorded section the mesh and the body end on one plane, up to the bounds of the corners. Beside it lie the
-	// segments between chords and arcs, over at most the greatest height.
+	// segments between chords and arcs, over at most the greatest height, which the placement scales by |det L|.
 	mesh.VolSymDiff, err = tessellation.SymDiff([]float64{
-		proofbound.ProductUpper(height, t.SegmentArea),
+		proofbound.ProductUpper(proofbound.AbsSumUpper(1, placed.Charge.Volume), proofbound.ProductUpper(height, t.SegmentArea)),
 		proofbound.SweptVolumeAllow(mesh.CoordBound, proofbound.PerturbedAreaUpper(mesh.Vertices, mesh.Triangles, mesh.CoordBound)),
 	})
 	if err != nil {
