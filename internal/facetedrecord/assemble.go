@@ -472,7 +472,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 					f.NormalBound, f.HeldNormalBound = group.NormalBound, term
 				} else {
 					f.TagDeparture = group.NormalBound
-					f.NormalBound = math.Nextafter(group.NormalBound+term, math.Inf(1))
+					f.NormalBound = min(2, math.Nextafter(group.NormalBound+term, math.Inf(1)))
 					if term == 0 {
 						f.NormalBound = group.NormalBound
 					}
@@ -505,10 +505,11 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 		in.VertexBound, in.AxialSectionJoin, auditedTwins); err != nil {
 		return nil, nil, 0, err
 	}
-	// A retained tag on a face with no loop would read as a closed analytic
-	// surface to the boundary audit (A3).
+	// A face with no loop is a closed surface. It keeps a Sphere or Torus tag
+	// only where it is the whole boundary, which the boundary audit accepts on
+	// the audited mesh (A3).
 	for _, f := range proofFaces {
-		if f.RetainedTag && len(f.Loops) == 0 {
+		if f.RetainedTag && len(f.Loops) == 0 && (len(proofFaces) != 1 || !closedKind(f.Surface)) {
 			delta, _, err := readProof(f)
 			if err != nil {
 				return nil, nil, 0, err
@@ -879,4 +880,9 @@ func VolFloor(vol *big.Rat, sym float64) float64 {
 		return 0
 	}
 	return rem
+}
+
+// closedKind reports whether a whole surface of s's kind bounds a solid.
+func closedKind(s surfacegeom.Surface) bool {
+	return s.Kind() == surfacegeom.KindSphere || s.Kind() == surfacegeom.KindTorus
 }

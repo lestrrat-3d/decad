@@ -43,8 +43,8 @@ func ScaleSourceGroups(budget *proofbound.WorkBudget, body *topo.Body) ([]Group,
 				if err != nil {
 					return nil, nil, err
 				}
-				// The source mesh supplies every curved-face displacement. The
-				// image keeps origins and publishes Faceted without a normal tag.
+				// A curved face has no surface here: its image is Faceted where
+				// the caller states no tag for it.
 				group := Group{Origins: origins, Upstream: upstream}
 				if plane, ok := face.Surface.(surfacegeom.Plane); ok {
 					group.Surface, group.Planar = plane, true

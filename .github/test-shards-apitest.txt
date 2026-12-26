@@ -292,6 +292,9 @@
 2	21.00	TestFacetedRetainedCornerFilletRepeats
 2	14.00	TestLatticeKindsDifferFromTheGyroidAndEachOther
 2	14.00	TestLoftCapChamferRoundedTwistedGear
+2	0.10	TestScaleKeepsRoundPrismWalls
+2	0.10	TestScaleKeepsStraightPrismEdges
+2	3.00	TestScaledAtKeepsEverySurface
 2	10.00	TestShellThenFilletOtherStackedShells
 2	9.00	TestRetentionGoldensArePinned
 2	8.00	TestIntersectionVolumeConcurrent

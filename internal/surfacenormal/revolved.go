@@ -93,6 +93,38 @@ func (r Revolved) Transformed(xform r3.Transform) Revolved {
 	return out
 }
 
+// Scaled is r's exact image under x -> anchor + s*(x - anchor) for a positive
+// s. The basis stays as it is, so an orthonormal one stays orthonormal, and the
+// meridian's lengths take the factor instead.
+func (r Revolved) Scaled(anchor r3.Vec, s float64) Revolved {
+	if !r.Valid {
+		return r
+	}
+	at, ok := proofbound.IvVec3Of(anchor)
+	factor := new(big.Rat).SetFloat64(s)
+	if !ok || factor == nil || factor.Sign() <= 0 {
+		return Revolved{}
+	}
+	by := func(pair [2]proofbound.RatInterval) [2]proofbound.RatInterval {
+		return [2]proofbound.RatInterval{proofbound.IntervalScale(pair[0], factor), proofbound.IntervalScale(pair[1], factor)}
+	}
+	out := r
+	out.Origin = proofbound.IvVec3Add(at, proofbound.IvVec3Mul(proofbound.IvVec3Sub(r.Origin, at), proofbound.PointInterval(factor)))
+	out.Runs = make([][2]proofbound.RatInterval, len(r.Runs))
+	for i, run := range r.Runs {
+		out.Runs[i] = by(run)
+	}
+	out.Ends = make([][2][2]proofbound.RatInterval, len(r.Ends))
+	for i, ends := range r.Ends {
+		out.Ends[i] = [2][2]proofbound.RatInterval{by(ends[0]), by(ends[1])}
+	}
+	if r.Circular {
+		out.Centre = by(r.Centre)
+		out.Radius = proofbound.IntervalScale(r.Radius, factor)
+	}
+	return out
+}
+
 // Allow bounds how far held, the outward direction a wall's NormalAt
 // computed from its tag at p, sits from the outward unit normal of the
 // denoted surface at p. reversed is the face's own outward sign, which a
