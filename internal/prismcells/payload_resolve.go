@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/sketch"
 )
 
 // This file is agent-docs/prism-boolean-design.md §4.2's crossing sub-case for Cut
@@ -152,7 +153,7 @@ func ResolveAndBuildCutCrossing(ctx context.Context, budget *proofbound.WorkBudg
 		return resolveAndBuildHoledCut(ctx, budget, target, tool, reexpress)
 	}
 
-	merged, sceneDelta, cutDelta, resolved, err := ResolveCrossing(ctx, budget, target.Profile, tool.Profile,
+	merged, sceneDelta, cutDelta, chain, resolved, err := ResolveCrossing(ctx, budget, target.Profile, tool.Profile,
 		target.SectionDelta, tool.SectionDelta, reexpress,
 		func(a, b bool) bool { return a && !b })
 	if err != nil {
@@ -187,6 +188,9 @@ func ResolveAndBuildCutCrossing(ctx context.Context, budget *proofbound.WorkBudg
 	if err != nil {
 		return prismrecord.Payload{}, false, err
 	}
+	if err := recordExactOperands(&result, chain, merged, target, tool, reexpress, sceneDelta); err != nil {
+		return prismrecord.Payload{}, false, err
+	}
 	return result, true, nil
 }
 
@@ -199,7 +203,7 @@ func ResolveAndBuildIntersectCrossing(ctx context.Context, budget *proofbound.Wo
 		return prismrecord.Payload{}, false, nil
 	}
 
-	merged, sceneDelta, cutDelta, resolved, err := ResolveCrossing(ctx, budget, pa.Profile, pb.Profile,
+	merged, sceneDelta, cutDelta, chain, resolved, err := ResolveCrossing(ctx, budget, pa.Profile, pb.Profile,
 		pa.SectionDelta, pb.SectionDelta, reexpress,
 		func(a, b bool) bool { return a && b })
 	if err != nil {
@@ -231,5 +235,35 @@ func ResolveAndBuildIntersectCrossing(ctx context.Context, budget *proofbound.Wo
 		Z1Delta:      z1Delta,
 		SectionDelta: sceneDelta.Merged(pa.SectionDelta, pb.SectionDelta, reexpress.Delta, cutDelta),
 	}
+	if err := recordExactOperands(&result, chain, merged, pa, pb, reexpress, sceneDelta); err != nil {
+		return prismrecord.Payload{}, false, err
+	}
 	return result, true, nil
+}
+
+// recordExactOperands gives a crossing Cut or Intersect the carrier record of
+// its operands (agent-docs/prism-boolean-design.md Part K §5.2), under the
+// conditions Union's own record takes: two undisplaced operands on one frame
+// with whole consumed segments and no shared span. The record is for Fillet and
+// Chamfer alone and the result's own SectionDelta stays.
+func recordExactOperands(result *prismrecord.Payload, chain []sketch.BoundaryEdge, merged momentinput.Profile,
+	pa, pb prismrecord.Payload, reexpress *Reexpression, sceneDelta SceneDelta) error {
+	if result.SectionDelta == 0 || result.Carriers != nil || pa.SectionDelta != 0 || pb.SectionDelta != 0 ||
+		!reexpress.Identity || sceneDelta.A != 0 || sceneDelta.B != 0 || sceneDelta.HasSharedSpans() {
+		return nil
+	}
+	cr, ok, err := ExactOperandsRecord(chain, merged, result.SectionDelta)
+	if err != nil || !ok {
+		return err
+	}
+	// The record's figure has to cover how far whole points move, not only the
+	// junctions. A junction stands within δ of the true one; an arc whose end
+	// slides along its circle to it moves points by at most (π/2)·δ along the
+	// circle, which Lemma H rounds up to 2δ. So a cut arc needs twice the
+	// junction figure that SectionDelta holds.
+	if raised := max(result.SectionDelta, cr.HMax()); !proofbound.IsNonFinite(raised) {
+		cr.SectionDelta = raised
+		result.BlendCarriers = cr
+	}
+	return nil
 }

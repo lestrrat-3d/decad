@@ -762,3 +762,4 @@
 5	0.05	TestTurnedHoleRimHoldsARoundedCap
 5	0.10	TestTurnedHoleRefusesAnEndAtARoundedCap
 0	1.00	TestRoundedRimBoundCoversItsShift
+3	0.50	TestChamferPartialRunFinerRetry

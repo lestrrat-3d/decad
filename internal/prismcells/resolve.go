@@ -195,27 +195,28 @@ func resolveUnion(ctx context.Context, budget *proofbound.WorkBudget, pa, pb mom
 
 // ResolveCrossing is the shared resolution shape behind both builders
 // above: ResolveCrossingCells's selection (scene, classification,
-// per-op keep, crossing charge), then Merge's assembly.
+// per-op keep, crossing charge), then Merge's assembly, with the merged loop's
+// arranged edges in record order.
 // resolved=false (err always nil in that case) is silent
 // fallback, which includes a near-tangent crossing A6's charge cannot bound
 // and a merge failure on cuts that carry an amplified displacement.
-func ResolveCrossing(ctx context.Context, budget *proofbound.WorkBudget, pa, pb momentinput.Profile, deltaA, deltaB float64, reexpress *Reexpression, keep func(a, b bool) bool) (momentinput.Profile, SceneDelta, float64, bool, error) {
+func ResolveCrossing(ctx context.Context, budget *proofbound.WorkBudget, pa, pb momentinput.Profile, deltaA, deltaB float64, reexpress *Reexpression, keep func(a, b bool) bool) (momentinput.Profile, SceneDelta, float64, []sketch.BoundaryEdge, bool, error) {
 	selected, sceneDelta, resolved, err := ResolveCrossingCells(ctx, budget, pa, pb, deltaA, deltaB, reexpress, keep)
 	if err != nil {
-		return momentinput.Profile{}, SceneDelta{}, 0, false, err
+		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
 	}
 	if !resolved {
-		return momentinput.Profile{}, SceneDelta{}, 0, false, nil
+		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, nil
 	}
 
-	merged, cutDelta, mergedResolved, err := Merge(budget, selected)
+	merged, cutDelta, chain, mergedResolved, err := MergeWithChain(budget, selected)
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, err); fallBack || err != nil {
-		return momentinput.Profile{}, SceneDelta{}, 0, false, err
+		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
 	}
 	if !mergedResolved {
-		return momentinput.Profile{}, SceneDelta{}, 0, false, nil
+		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, nil
 	}
-	return merged, sceneDelta, cutDelta, true, nil
+	return merged, sceneDelta, cutDelta, chain, true, nil
 }
 
 // ResolveCrossingCells is §4.2's crossing sub-case selection alone, the

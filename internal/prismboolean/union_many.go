@@ -220,7 +220,11 @@ func AnalyticBody(ctx context.Context, env topo.Env, payload topo.Payload) (*top
 		if p.Carriers != nil {
 			return prismrecord.BuildWithRecord(ctx, env, p, *p.Carriers)
 		}
-		return prismrecord.Build(ctx, env, p, freeform.NewFreeformWork())
+		body, err := prismrecord.Build(ctx, env, p, freeform.NewFreeformWork())
+		if err == nil {
+			prismrecord.AttachBlendRecord(body, p.BlendCarriers)
+		}
+		return body, err
 	case stackedrecord.Payload:
 		return stackedrecord.Build(ctx, env, p, stackedrecord.OwnPlan{})
 	case breprecord.Payload:

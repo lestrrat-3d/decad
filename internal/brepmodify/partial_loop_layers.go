@@ -44,7 +44,7 @@ func (r chamferRun) layers(d, top, bottom float64) (int, float64, error) {
 		if err != nil {
 			return 0, 0, err
 		}
-		if dep <= partialSagitta {
+		if dep <= r.loop.chordSagitta() {
 			return layers, dep, nil
 		}
 	}
@@ -85,7 +85,7 @@ func ringNearWall(d, top, bottom float64, layers int) bool {
 // A corner that reaches the arc's foot, where v or y is not positive over the layer, is refused: the bound has no
 // finite value there.
 func (r chamferRun) layerDeparture(d float64, heights []float64) (float64, error) {
-	return r.layerDepartureWith(d, heights, partialSagitta)
+	return r.layerDepartureWith(d, heights, r.loop.chordSagitta())
 }
 
 // layerDepartureWith is layerDeparture for a cutter whose arc chords lie within

@@ -7376,6 +7376,16 @@ operands share, such as the axis, counts as one exact carrier: the reduction adm
 both operands hold it exactly (`CoincidentReading.ExactCarriers`). `SectionDelta` of the record covers all its entries and
 may exceed the payload's own.
 
+**Crossing `Cut` and `Intersect`.** A pair `Cut` whose tool crosses the outline, and a pair `Intersect`
+(`prismcells.ResolveAndBuildCutCrossing`, `ResolveAndBuildIntersectCrossing`), make the same record under the same
+conditions, by the same proof: the merged loop is a chain of the same arrangement. They store it in
+`prismrecord.Payload.BlendCarriers`, not `Carriers`, and leave the result's `SectionDelta` at prism-boolean §7's value,
+so no reading of the body moves. The record's own `SectionDelta` is `max(SectionDelta, max_l h_loop[l])`: a junction
+stands within its `δ` of the true one, and a trimmed arc whose end slides to it moves points by up to twice that
+(Lemma H). Only `Fillet` and `Chamfer` read it, through `prismrecord.BlendView`, which answers the payload with the
+record as its carrier record and the record's displacement as its own. `Build` clears the field, and it is bound to
+one body like `Carriers` (§3.4).
+
 A `Cut` across a hole of the target (prism-boolean §4.2) sets the same record over every loop of its result
 (`prismcells.exactLoopsRecord`), by the same proof: both operands are undisplaced, the tool's mapped carriers are
 exact, and the merged loops are cycles of the same arrangement. A hole left out of that arrangement is the target's
