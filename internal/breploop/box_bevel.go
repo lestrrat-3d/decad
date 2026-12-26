@@ -70,9 +70,9 @@ func (s Selection) BevelBox(ctx context.Context) (breprecord.Payload, []int, boo
 	if err != nil {
 		return none, nil, false, ctx.Err()
 	}
-	bevel, ok, err := bevelOf(out, sides, s.State.Setback.Dc, reference)
-	if err != nil || !ok || !bevel.Fits() {
-		return none, nil, false, err
+	bevel, ok := bevelOf(out, sides, s.State.Setback.Dc, reference)
+	if !ok || !bevel.Fits() {
+		return none, nil, false, nil
 	}
 	if s.State.Setback.DcDelta != 0 {
 		return none, nil, true, fmt.Errorf(`%w: the chamfer of a box's twelve outer edges needs an exact millimetre setback`, decaderr.ErrUnsupported)
@@ -122,22 +122,22 @@ func boxEdges(box [3][2]float64) []brepgeom.EdgeKey {
 // bevelOf reads the box from its six side faces, whose corners it states in
 // the reference frame of bp itself. ok is false where a side's outline is not
 // four lines between the box's own corners.
-func bevelOf(bp breprecord.Payload, sides []int, d float64, reference r3.Frame) (breprecord.BoxBevel, bool, error) {
+func bevelOf(bp breprecord.Payload, sides []int, d float64, reference r3.Frame) (breprecord.BoxBevel, bool) {
 	embeds, err := breprecord.Embeds(bp.Faces)
 	if err != nil {
-		return breprecord.BoxBevel{}, false, nil //nolint:nilerr // a record with no common frame holds no box
+		return breprecord.BoxBevel{}, false // a record with no common frame holds no box
 	}
 	out := breprecord.BoxBevel{Box: emptyBox(), D: d, Named: named(bp, reference)}
 	corners := map[int][][3]float64{}
 	for _, fi := range sides {
 		f := bp.Faces[fi]
 		if len(f.Region.Outer.Segments) != 4 {
-			return out, false, nil
+			return out, false
 		}
 		for _, seg := range f.Region.Outer.Segments {
 			line, ok := seg.(sectionrecord.LineSeg)
 			if !ok {
-				return out, false, nil
+				return out, false
 			}
 			for _, p := range [2]sectionrecord.Point2{line.Start, line.End} {
 				c := embeds[fi].Canon(p.U, p.V, f.Z0)
@@ -151,7 +151,7 @@ func bevelOf(bp breprecord.Payload, sides []int, d float64, reference r3.Frame) 
 		for _, c := range corners[fi] {
 			for k, x := range c {
 				if x != out.Box[k][0] && x != out.Box[k][1] {
-					return out, false, nil
+					return out, false
 				}
 			}
 		}
@@ -163,7 +163,7 @@ func bevelOf(bp breprecord.Payload, sides []int, d float64, reference r3.Frame) 
 		out.Faces[axis][side] = fi
 		found |= 1 << (2*axis + side)
 	}
-	return out, found == 1<<6-1, nil
+	return out, found == 1<<6-1
 }
 
 // named gives each reference axis of bp the axis its bevels are named by: a
