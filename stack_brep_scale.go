@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/booloperand"
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
@@ -58,6 +59,9 @@ func roundScaleSource(ctx context.Context, b *Body, budget *proofbound.WorkBudge
 	}
 	fp, err := certifiedScaleSource(ctx, b, chord)
 	if err != nil {
+		return facetedPayload{}, err
+	}
+	if fp, err = facetedrecord.SplitFlat(ctx, budget, fp); err != nil {
 		return facetedPayload{}, err
 	}
 	fp.SimilaritySource, fp.ContactAudited = false, false

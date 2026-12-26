@@ -1243,6 +1243,12 @@ curved area difference without a rim term. A sheet Revolve, and any
 source without complete mesh proofs, refuses
 without retiring the source.
 
+The tessellator of a solid stack or BRep may join three corners of one line in a
+cap, and far from the origin their rounding folds that facet. Such a source with
+a round wall or a displacement splits that facet away before it is scaled
+(`facetedrecord.SplitFlat`), moves no corner and charges the split to the vertex
+bounds, the area and the volume.
+
 The faceted payload marks this source class so a later `Transform`, `Copy` or
 `ScaledAt` can repeat the proof from its held mesh and bounds.
 Booleans and modify rewrites do not inherit that source marker. A failed
