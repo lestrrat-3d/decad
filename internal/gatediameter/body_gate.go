@@ -337,11 +337,16 @@ func CarrierOrFallbackGateDiameter(ctx context.Context, budget *proofbound.WorkB
 		return 0, false, nil
 	}
 	payload, isPrism := body.Payload.(prismrecord.Payload)
+	displaced := payload.AxialDelta
 	if sweep, ok := body.Payload.(sweeprecord.Payload); ok && !sweep.Arc && !sweep.ClosedCircle && len(sweep.Spans) == 0 {
-		payload, isPrism = sweep.Prism, true // a Sweep along one line, solid or surface, is that prism
+		// A Sweep along one line, solid or surface, is that prism, off by its path's own distance.
+		payload, isPrism, displaced = sweep.Prism, true, sweep.Prism.AxialDelta
+		if off := sweep.PlacedOff().Distance; off != 0 {
+			displaced = func() float64 { return proofbound.AbsSumUpper(sweep.Prism.AxialDelta(), off) }
+		}
 	}
 	if isPrism {
-		if d, ok, err := diameter.PrismFreeformSection(ctx, payload, payload.AxialDelta); ok || err != nil {
+		if d, ok, err := diameter.PrismFreeformSection(ctx, payload, displaced); ok || err != nil {
 			return d, ok, err
 		}
 	}
