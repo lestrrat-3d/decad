@@ -45,11 +45,13 @@ import (
 // exact one, as after joining cylinders, the profiles carry that distance and are
 // bounded. A mesh Union, Cut
 // or Intersect result whose history proves it is exactly the operation over
-// two such prism, slab or full Revolve bodies sections as the planar operation
+// two such prism, slab or full Revolve bodies, or a Sweep of a circle along lines and
+// bends that the plane misses or cuts square, sections as the planar operation
 // of their sections, one profile per region with its holes, when every
 // segment is a whole line, arc or circle, no arc or circle is cut, Sketch
 // proves which operand each cell lies in, and every line junction Sketch
-// certifies exact; a gap-shifted result is refused. A plate with countersunk
+// certifies exact; a gap-shifted result is refused. A plate with a round handle
+// sections this way wherever the plane meets no bend of the handle. A plate with countersunk
 // holes sections the same way, so only after one Cut: Hole records no such two
 // bodies, and a plate with such a hole is no operand of a second Cut here. The
 // bounded result enters only straight solid Extrude with an independent Distance.
@@ -184,7 +186,7 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		}
 		return nil, nil, err
 	}
-	if b.sewnRecord() && !b.joinedPipe() || b.cut != nil && b.cut.exact { // no slab record, so the two operands answer
+	if b.sewnRecord() || b.cut != nil && b.cut.exact { // no slab record, so the two operands answer
 		s, profiles, err := booleanHistorySection(ctx, b, plane)
 		if err == nil || !b.apartSolids() || ctx.Err() != nil {
 			return s, profiles, err
