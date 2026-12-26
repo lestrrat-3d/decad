@@ -67,6 +67,7 @@
 1	0.01	TestCapHelpers
 1	1.50	TestCarrierRecordWheelUnionFilletAndBore
 1	0.01	TestChamferAngleBevelsTheRimsOfARod
+1	0.30	TestChamferEveryEdgeOfBoxPulledAlongADiagonal
 1	0.01	TestChamferLineArcCorner
 1	1.70	TestCircularLoftEmergingFlat
 1	0.01	TestCircularLoftEmergingFlatRefusesOffTangent

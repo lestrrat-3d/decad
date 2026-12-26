@@ -223,6 +223,8 @@ func entersOnce(ctx context.Context, budget *proofbound.WorkBudget, bp breprecor
 		return false, nil
 	}
 	work := freeform.NewFreeformWork()
+	// A bevelled box's bevels are no recorded faces. A pull one of them looks back along is opposed by the two box sides
+	// beside it, so the normal rule has not cleared it.
 	var back []backFace
 	var axes [2]proofbound.IvVec3
 	for _, f := range bp.Faces {
