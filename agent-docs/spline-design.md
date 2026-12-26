@@ -1107,6 +1107,12 @@ before reporting a `Box`, a through-all stop or a `ConcaveRadius`: a candidate s
 that misses an interior root understates the reading, which is the direction that
 breaks the proof rather than merely widening it.
 
+An isolating interval can be most of the span, and the hull over it then says
+little. `narrowRoot` shortens it first: a linear derivative gives its root
+exactly, and otherwise floats propose an interval of width `2⁻²⁵` whose root the
+Sturm chain counts. Where the count is not one, the isolating interval stands. An
+interval cut at the span's ends is dropped where the chain counts no root in it.
+
 **The restricted hull's splits run over integers.** `internal/freeform`'s
 `BernsteinSplit` and `BernsteinRestrict` put a row's coefficients over their
 least common denominator, run each de Casteljau level at `t = p/q` as
