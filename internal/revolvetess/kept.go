@@ -40,7 +40,7 @@ type keptRevolve struct {
 	// encloses, and area its area with every vertex moved by both stages, 0 where the level asked for none.
 	deltaC, deltaR, volume, area float64
 	cellSlack                    float64
-	cellVolume                   *big.Rat // only read, also by several goroutines at once
+	cellVolume                   float64
 	chords                       []errorCell
 }
 

@@ -2,7 +2,6 @@ package revolvetess
 
 import (
 	"math"
-	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
@@ -22,7 +21,7 @@ const errorSlices = 8
 type errorCell struct {
 	loop   int
 	lo, hi revolvemesh.RevMeridian
-	swept  *big.Rat
+	swept  float64
 }
 
 // locate states where the volume error of m lies
@@ -55,7 +54,7 @@ func errorCells(budget *proofbound.WorkBudget, verts []r3.Vec, p *revolvePlan, c
 		w := p.resolved[c.loop].Walks[c.lo.Walk]
 		count := p.Meridian[c.loop][c.lo.Walk]
 		rho := proofbound.AbsSumUpper(math.Max(c.lo.Rho, c.hi.Rho), c.lo.Sag, coord)
-		volume := proofbound.RatFloatUp(c.swept)
+		volume := c.swept
 		if w.IsCircular() {
 			segment := proofbound.DivUpper(tessellation.WalkSegmentArea(w.SegmentWalk, count), float64(count))
 			volume = proofbound.AbsSumUpper(volume, proofbound.ProductUpper(proofbound.ProductUpper(segment, rho), proofbound.DivUpper(sweep, float64(p.Angular))))

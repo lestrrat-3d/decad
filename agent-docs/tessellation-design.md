@@ -777,10 +777,12 @@ the sweep; end caps point with it. A reflected placement reverses every final
 triangle once. Run the signed-volume orientation audit after the directed-edge
 closure audit; every non-void shell must be positive and every void shell
 negative under the evaluator's convention. That audit runs at every
-verification level: it is linear in the facets, it decides the winding rather
-than the embedding, and demoting its exact rational arithmetic to floats would
-install an admission gate on a float comparison, which `CLAUDE.md`'s
-reject-only rule forbids.
+verification level: it is linear in the facets, and it decides the winding rather
+than the embedding. A bare float comparison would be an admission gate, which
+`CLAUDE.md`'s reject-only rule forbids. So the sum is read in floats together with a
+bound on its whole rounding, which decides the sign only where the sum is larger than
+that bound, and the exact sum decides everywhere else (`tessellation.SixfoldVolume`).
+The same reading gives a lower bound on the enclosed volume.
 
 Each payload's tessellator reads the whole mesh's sign. A body whose lumps
 hold two or more closed shells also takes the per-shell reading
@@ -1964,8 +1966,9 @@ dH/dlambda . (dH/dt x dH/du) = z' * rho(t)^2 * (Eu ^ (C - A))
 ```
 
 with `^` the in-plane scalar cross product. `z` and `rho` are affine along the
-meridian chord, so the `t` direction integrates in closed form over the
-rationals as `abs(z1 - z0) * (rho0^2 + rho0*rho1 + rho1^2)/3`, and the remaining
+meridian chord, so the `t` direction integrates in closed form as
+`abs(z1 - z0) * (rho0^2 + rho0*rho1 + rho1^2)/3`, read in floats that round up at
+every step from the largest `abs(rho)` of each end, and the remaining
 factor depends on `dphi` ALONE. A rotation about the axis is an isometry, so one
 reading of that factor answers for every cell of the mesh and for every angular
 interval of each of them — it is proven ONCE per mesh rather than once per cell,

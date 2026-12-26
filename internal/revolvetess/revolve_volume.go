@@ -1,8 +1,6 @@
 package revolvetess
 
 import (
-	"math/big"
-
 	"github.com/lestrrat-3d/decad/internal/revolveproof"
 )
 
@@ -44,7 +42,7 @@ import (
 // revolveSymDiff reads the occupied-volume difference bound. area bounds the
 // mesh's area with every vertex moved by deltaC + deltaR, and freeform is the
 // free-form meridian's term.
-func revolveSymDiff(area, freeform float64, p *revolvePlan, angular *big.Rat, deltaC, deltaR float64) (float64, error) {
+func revolveSymDiff(area, freeform float64, p *revolvePlan, angular, deltaC, deltaR float64) (float64, error) {
 	return revolveproof.SymDiff(area, revolveWalkView(p.resolved),
 		p.Meridian, p.Sweep, p.rp.Full, freeform, angular, deltaC, deltaR)
 }
