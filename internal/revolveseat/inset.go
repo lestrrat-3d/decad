@@ -49,6 +49,9 @@ type Part struct {
 	centre point
 	reach  *big.Rat
 	whole  *big.Rat
+	// Leans says that the axis is the prism's to rounding only, as after a turn of 30 degrees. Turned and Tool then have a
+	// placement of their own, and the charge of Turned's cut ends holds at every angle about the axis, not the same at each.
+	Leans bool
 	// box holds the whole tool, by the axes of the prism's frame.
 	box [3][2]*big.Rat
 }
@@ -93,13 +96,31 @@ func (in Inset) AddBoss(ctx context.Context, tool *topo.Body, origins func(role 
 	return in, true, nil
 }
 
-// anyPart is part, or sidePart where tool does not go through the prism's caps.
+// anyPart is capOrSide for a tool under any placement, or leaningPart where that is a miss. A tool that the prism's placement
+// holds exactly, but which is written under another one, is a miss: OnePlacement writes it so.
 func (in Inset) anyPart(ctx context.Context, op meshbool.OperationKind, tool *topo.Body, origins func(role string) []provenance.Ref) (Part, bool, error) {
-	v, ok, err := in.part(ctx, op, tool, origins)
+	rp, ok := tool.Payload.(revolveplan.Payload)
+	if !ok {
+		return Part{}, false, nil
+	}
+	if rp.Xform != in.Prism.Xform {
+		if _, exact := rp.Under(in.Prism.Xform); exact {
+			return Part{}, false, nil
+		}
+	} else if v, ok, err := in.capOrSide(ctx, op, tool, origins, nil); err != nil || ok {
+		return v, ok, err
+	}
+	return in.leaningPart(ctx, op, tool, rp, origins)
+}
+
+// capOrSide is part, or sidePart where tool does not go through the prism's caps.
+func (in Inset) capOrSide(ctx context.Context, op meshbool.OperationKind, tool *topo.Body, origins func(role string) []provenance.Ref,
+	l *lean) (Part, bool, error) {
+	v, ok, err := in.part(ctx, op, tool, origins, l)
 	if err != nil || ok {
 		return v, ok, err
 	}
-	return in.sidePart(ctx, op, tool, origins)
+	return in.sidePart(ctx, op, tool, origins, l)
 }
 
 // apart proves v clear of every other part. Two parts are clear where the boxes of their whole tools are. Two parts along one
@@ -125,13 +146,16 @@ func apart(v Part, others []Part, r *big.Rat, whole bool) bool {
 	return true
 }
 
-// part reads the part of tool in the prism, for an Intersect, or outside it, for a Cut.
-func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.Body, origins func(role string) []provenance.Ref) (Part, bool, error) {
+// part reads the part of tool in the prism, for an Intersect, or outside it, for a Cut. Where l is not nil, tool is near's
+// Revolve, and the part is that of the tool it stands for.
+func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.Body, origins func(role string) []provenance.Ref,
+	l *lean) (Part, bool, error) {
 	prism := &topo.Body{Kind: topo.BodySolid, Solid: true, Payload: in.Prism}
-	got, ok, empty, err := section(ctx, op, tool, prism, 0, origins)
-	if quarters := clearQuarter(got.part); err == nil && ok && quarters != 0 {
+	got, ok, empty, err := section(ctx, op, tool, prism, 0, origins, l)
+	quarters := clearQuarter(got.part)
+	if err == nil && ok && quarters != 0 {
 		// The circle's parameter starts within the part, which would leave two walls there.
-		got, ok, empty, err = section(ctx, op, tool, prism, quarters, origins)
+		got, ok, empty, err = section(ctx, op, tool, prism, quarters, origins, l)
 	}
 	if err != nil || !ok || empty || !got.inside || len(got.part.Profile.Holes) != 0 {
 		return Part{}, false, err
@@ -179,13 +203,14 @@ func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.
 	if v.whole, _, ok = got.chart.reach(nil, nil); !ok {
 		return Part{}, false, nil
 	}
+	v.whole = new(big.Rat).Add(v.whole, l.room())
 	for k, at := range []*big.Rat{v.centre.u, v.centre.v} {
 		v.box[k] = [2]*big.Rat{new(big.Rat).Sub(at, v.whole), new(big.Rat).Add(at, v.whole)}
 	}
-	v.box[2] = levels(got.chart, got.span.Low, got.span.High, got.span.Reversed, ratOf(in.Prism.Z0))
-	if got.rounded() {
-		move, ok := got.capCharge()
-		if !ok {
+	v.box[2] = widened(levels(got.chart, got.span.Low, got.span.High, got.span.Reversed, ratOf(in.Prism.Z0)), l.room())
+	if got.rounded() || l != nil {
+		move, ok := got.capCharge(l)
+		if !ok || l != nil && !l.keep(&v, tool, quarters, segs, move) {
 			return Part{}, false, nil
 		}
 		v.Turned.SectionDelta = proofbound.AbsSumUpper(v.Turned.SectionDelta, move)
@@ -202,14 +227,26 @@ func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.
 // of the part moves. ok is false unless the meridian has no corner and no turning point from the rounded level to the true
 // one. Each of its segments then crosses all those levels or none, so both cuts have the same segments in the same order,
 // and an end runs along its segment by at most the levels' distance times one plus the segment's steepest slope there.
-func (s sectioned) capCharge() (float64, bool) {
+//
+// With l, a cap leans in the tool's coordinates: at each angle about the axis its level is another one, within l.e of the true
+// one. So the levels reach l.e further, and an end moves by at most that more. The lean itself is at most l.d, and with
+// l.d·(1 + slope) < 1/2 the cap still crosses each segment once. Three times the move then also holds the rim's length
+// and the area within it.
+func (s sectioned) capCharge(l *lean) (float64, bool) {
 	most, one := new(big.Rat), big.NewRat(1, 1)
+	var last *big.Rat
 	for _, level := range [2][2]*big.Rat{{ratOf(s.span.Z0), s.span.Low}, {ratOf(s.span.Z1), s.span.High}} {
 		low, high := order(level[0], level[1])
 		move := new(big.Rat).Sub(high, low)
+		move.Add(move, l.room())
 		if move.Sign() == 0 {
 			continue
 		}
+		low, high = new(big.Rat).Sub(low, l.room()), new(big.Rat).Add(high, l.room())
+		if l != nil && last != nil && low.Cmp(last) <= 0 {
+			return 0, false
+		}
+		last = high
 		for _, seg := range s.chart.segs {
 			if !seg.whole || !seg.line && !seg.arc || holdsLevel(low, high, seg.start.z) || holdsLevel(low, high, seg.end.z) {
 				return 0, false
@@ -238,10 +275,17 @@ func (s sectioned) capCharge() (float64, bool) {
 				}
 				slope.Quo(far, half)
 			}
-			if at := slope.Mul(move, slope.Add(one, slope.Abs(slope))); at.Cmp(most) > 0 {
+			slope.Add(one, slope.Abs(slope))
+			if l != nil && new(big.Rat).Mul(l.d, slope).Cmp(big.NewRat(1, 2)) >= 0 {
+				return 0, false
+			}
+			if at := slope.Mul(move, slope); at.Cmp(most) > 0 {
 				most = at
 			}
 		}
+	}
+	if l != nil {
+		most.Mul(most, big.NewRat(3, 1))
 	}
 	return proofbound.RatFloatUp(most), true
 }

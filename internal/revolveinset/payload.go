@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/compositesweep"
@@ -14,8 +15,10 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
@@ -64,8 +67,10 @@ func (p Payload) Caps(base *topo.Body) [2]*topo.Face {
 func (p Payload) Transform() r3.Transform { return p.Prism.Xform }
 
 // Placed rebuilds the body under a rigid placement. The admission's facts are about the parts beside each other in
-// their common coordinates, which the placement carries over unchanged.
+// their common coordinates, which the placement carries over unchanged. A part with a placement of its own would move by a
+// product that rounds, so only its own place is taken. Another one is refused, and the body then keeps its second shape alone.
 func (p Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
+	was := p.Prism.Xform
 	p.Prism.Xform, p.Voids, p.Bosses = composed, slices.Clone(p.Voids), slices.Clone(p.Bosses)
 	p.made = [2][]*topo.Body{}
 	if p.Host != nil {
@@ -75,6 +80,12 @@ func (p Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform
 	}
 	for _, parts := range [][]revolveseat.Part{p.Voids, p.Bosses} {
 		for i := range parts {
+			if parts[i].Tool.Xform != was {
+				if composed == was {
+					continue
+				}
+				return nil, fmt.Errorf("%w: a turned part with a placement of its own does not move exactly", decaderr.ErrUnsupported)
+			}
 			parts[i].Turned.Xform, parts[i].Tool.Xform = composed, composed
 			if parts[i].Host != nil {
 				host := *parts[i].Host
@@ -84,6 +95,31 @@ func (p Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform
 		}
 	}
 	return Build(ctx, env, p)
+}
+
+// sideways widens the centroid bound of a part that leans. A full turn puts its centroid on the axis, because the part has
+// the same section at every angle. A cap that leans changes the section with the angle by at most the section's charge. In the
+// tool's own coordinates that moves the centroid off the axis by at most 2π times the charge of the second moment over the
+// volume. With f2 the sum of the squares of the lift's entries, no length grows by more than √f2, and no volume by more than
+// (f2/3)^1.5.
+func sideways(body *topo.Body, rp revolveplan.Payload) error {
+	charge, err := revolveaxis.ChargeOf(rp.Profile, rp.Ax, rp.SectionDelta, freeform.NewFreeformWork())
+	if err != nil {
+		return err
+	}
+	f2, basis := 0.0, rp.Basis()
+	for _, v := range []r3.Vec{basis.W, basis.E0, basis.E1} {
+		w := rp.Xform.ApplyDir(v)
+		f2 += w.Dot(w)
+	}
+	least := proofbound.RatFloatDown(new(big.Rat).Sub(proofarith.FloatRat(body.Volume.Value.Base()), proofarith.FloatRat(body.Volume.Bound.Base())))
+	if !(least > 0) {
+		return fmt.Errorf("%w: a turned part has no certain volume", decaderr.ErrUnsupported)
+	}
+	move := 2 * math.Pi * charge.Second() / least * f2 * f2 / (3 * math.Sqrt(3)) * (1 + 0x1p-40)
+	bound := proofbound.AbsSumUpper(body.Centroid.Bound.Base(), move)
+	body.Centroid.Bound, body.Centroid.Exactness = units.Millimeters(bound), measurement.ExactnessOf(bound)
+	return nil
 }
 
 // Hole is one hole's own body with the discs it shares with flat faces of the body it is taken from. Discs[c] lies in the
@@ -138,6 +174,14 @@ func (p Payload) Bodies(ctx context.Context, env topo.Env) (*topo.Body, []Hole, 
 		return nil, nil, fmt.Errorf("%w: a body with turned holes needs one shell", decaderr.ErrUnsupported)
 	}
 	parts, opened := p.Parts(), p.Opened()
+	// A straight wall that is recorded in two pieces is one face with two roles, and it can be opened once only.
+	walls, seen := topobuild.FacesByRole(prism), make(map[*topo.Face]struct{}, len(opened))
+	for _, role := range opened {
+		seen[walls[role]] = struct{}{}
+	}
+	if len(seen) != len(opened) {
+		return nil, nil, fmt.Errorf("%w: two openings lie in two pieces of one wall", decaderr.ErrUnsupported)
+	}
 	holes := make([]Hole, len(parts))
 	for i, v := range parts {
 		made, at := p.made[0], i
@@ -148,6 +192,10 @@ func (p Payload) Bodies(ctx context.Context, env topo.Env) (*topo.Body, []Hole, 
 			holes[i].Body = made[at]
 		} else if holes[i].Body, err = revolveplan.Build(ctx, env, v.Turned, freeform.NewFreeformWork()); err != nil {
 			return nil, nil, err
+		} else if v.Leans {
+			if err := sideways(holes[i].Body, v.Turned); err != nil {
+				return nil, nil, err
+			}
 		}
 		faces := topobuild.FacesByRole(holes[i].Body)
 		for c, seg := range v.Discs {

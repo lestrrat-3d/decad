@@ -196,6 +196,9 @@ func corner(a, b point, sign int) point {
 
 // rootUp and rootDown bound the square root of x >= 0.
 func rootUp(x *big.Rat) *big.Rat {
+	if x.Sign() == 0 {
+		return new(big.Rat)
+	}
 	return ratOf(math.Nextafter(math.Sqrt(proofbound.RatFloatUp(x)), math.Inf(1)))
 }
 
@@ -235,8 +238,8 @@ type sideReading struct {
 	coordinateOf func(axial *big.Rat) *big.Rat // of a point along the axis, in the chart
 }
 
-// readSide reads tool, whose axis must run along the section's U for turn 1, or its V for turn 2.
-func (in Inset) readSide(tool *topo.Body, turn int) (sideReading, bool) {
+// readSide reads tool, whose axis must run along the section's U for turn 1, or its V for turn 2. Its extents hold l's room.
+func (in Inset) readSide(tool *topo.Body, turn int, l *lean) (sideReading, bool) {
 	prism := in.Prism
 	rp, _, ok := operandsHoled(tool, &topo.Body{Kind: topo.BodySolid, Solid: true, Payload: prism}, true)
 	if !ok {
@@ -251,7 +254,7 @@ func (in Inset) readSide(tool *topo.Body, turn int) (sideReading, bool) {
 	m, span, ok := axialSpan(rp, unit)
 	if !ok {
 		ball, isBall := ballAlong(rp, frame.N(), frame.U())
-		if !isBall {
+		if !isBall || l != nil {
 			return sideReading{}, false
 		}
 		if m, span, ok = axialSpan(ball, unit); !ok {
@@ -262,7 +265,8 @@ func (in Inset) readSide(tool *topo.Body, turn int) (sideReading, bool) {
 	if out.whole, _, ok = m.reach(nil, nil); !ok || out.whole.Sign() <= 0 {
 		return sideReading{}, false
 	}
-	out.reach = levels(m, span.Low, span.High, span.Reversed, new(big.Rat))
+	out.whole = new(big.Rat).Add(out.whole, l.room())
+	out.reach = widened(levels(m, span.Low, span.High, span.Reversed, new(big.Rat)), l.room())
 	out.coordinateOf = func(axial *big.Rat) *big.Rat {
 		if span.Reversed {
 			return new(big.Rat).Sub(span.High, axial)
@@ -282,6 +286,11 @@ func levels(m meridian, low, high *big.Rat, reversed bool, z0 *big.Rat) [2]*big.
 	return [2]*big.Rat{new(big.Rat).Add(z0, new(big.Rat).Sub(from, low)), new(big.Rat).Add(z0, new(big.Rat).Sub(to, low))}
 }
 
+// widened is the interval in grown by by at both ends.
+func widened(in [2]*big.Rat, by *big.Rat) [2]*big.Rat {
+	return [2]*big.Rat{new(big.Rat).Sub(in[0], by), new(big.Rat).Add(in[1], by)}
+}
+
 // margin is how far past the tool a host's four sides lie, as a share of the tool's radius.
 const margin = 0x1p-30
 
@@ -297,14 +306,14 @@ type host struct {
 }
 
 // hosts are the boxes proven to hold all that tool and the prism share.
-func (in Inset) hosts(tool *topo.Body) []host {
+func (in Inset) hosts(tool *topo.Body, l *lean) []host {
 	var out []host
 	// A turned host's ring has no walls of its own.
 	if in.Host != nil || !ExactPrism(in.Prism) {
 		return nil
 	}
 	for turn := 1; turn <= 2; turn++ {
-		read, ok := in.readSide(tool, turn)
+		read, ok := in.readSide(tool, turn, l)
 		if !ok {
 			continue
 		}
@@ -328,7 +337,7 @@ func (in Inset) hosts(tool *topo.Body) []host {
 		}
 		for _, try := range tries {
 			f.deep, f.open = try.deep, try.open
-			if h, ok := in.host(read, f); ok {
+			if h, ok := in.host(read, f, l); ok {
 				out = append(out, h)
 			}
 		}
@@ -361,16 +370,16 @@ func (in Inset) wallsAcross(f footprint, beside *big.Rat) []float64 {
 }
 
 // host builds the box of f, as wide as the tool between the box's ends, and proves it.
-func (in Inset) host(read sideReading, f footprint) (host, bool) {
+func (in Inset) host(read sideReading, f footprint, l *lean) (host, bool) {
 	if !(f.deep[0] < f.deep[1]) || proofbound.IsNonFinite(f.deep[0]) || proofbound.IsNonFinite(f.deep[1]) {
 		return host{}, false
 	}
 	low, high := order(read.coordinateOf(ratOf(f.deep[0])), read.coordinateOf(ratOf(f.deep[1])))
-	band, _, ok := read.chart.reach(low, high)
+	band, _, ok := read.chart.reach(new(big.Rat).Sub(low, l.room()), new(big.Rat).Add(high, l.room()))
 	if !ok || band.Sign() <= 0 {
 		return host{}, false
 	}
-	band = new(big.Rat).Mul(band, ratOf(1+margin))
+	band = new(big.Rat).Mul(new(big.Rat).Add(band, l.room()), ratOf(1+margin))
 	around := func(at *big.Rat) [2]float64 {
 		return [2]float64{proofbound.RatFloatDown(new(big.Rat).Sub(at, band)), proofbound.RatFloatUp(new(big.Rat).Add(at, band))}
 	}
@@ -408,9 +417,10 @@ func (h host) named(origins func(role string) []provenance.Ref) func(role string
 }
 
 // sidePart is part for a tool through side walls.
-func (in Inset) sidePart(ctx context.Context, op meshbool.OperationKind, tool *topo.Body, origins func(role string) []provenance.Ref) (Part, bool, error) {
-	for _, h := range in.hosts(tool) {
-		v, ok, err := (Inset{Prism: h.prism}).part(ctx, op, tool, h.named(origins))
+func (in Inset) sidePart(ctx context.Context, op meshbool.OperationKind, tool *topo.Body, origins func(role string) []provenance.Ref,
+	l *lean) (Part, bool, error) {
+	for _, h := range in.hosts(tool, l) {
+		v, ok, err := (Inset{Prism: h.prism}).part(ctx, op, tool, h.named(origins), l)
 		if err != nil {
 			return Part{}, false, err
 		}
@@ -432,7 +442,7 @@ func (in Inset) sidePart(ctx context.Context, op meshbool.OperationKind, tool *t
 // SideSection is SectionNamed for the prism and a Revolve through its side walls.
 func (in Inset) SideSection(ctx context.Context, op meshbool.OperationKind, tool *topo.Body, toolFirst bool,
 	origins func(role string) []provenance.Ref) (part revolveplan.Payload, ok, empty bool, err error) {
-	for _, h := range in.hosts(tool) {
+	for _, h := range in.hosts(tool, nil) {
 		a, b := &topo.Body{Kind: topo.BodySolid, Solid: true, Payload: h.prism}, tool
 		if toolFirst {
 			a, b = b, a

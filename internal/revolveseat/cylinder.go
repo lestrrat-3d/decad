@@ -36,7 +36,7 @@ func cylinderBeside(ctx context.Context, a, b *topo.Body) (*topo.Body, *topo.Bod
 	moved, ok := TurnedCylinder(ctx, *turned, other.Payload.Transform())
 	if ok {
 		rp, _ := moved.Payload.(revolveplan.Payload)
-		ok = rp.OriginRest != (r3.Vec{})
+		ok = rp.Xform != other.Payload.Transform() || rp.OriginRest != (r3.Vec{})
 	}
 	if ok {
 		*turned = moved
@@ -58,7 +58,8 @@ func wholeCircle(payload topo.Payload) (sectionrecord.CircleSeg, bool) {
 	return circle, ok
 }
 
-// TurnedCylinder is body, a straight cylinder, written as a Revolve under the placement to. The Revolve turns the rectangle
+// TurnedCylinder is body, a straight cylinder, written as a Revolve under the placement to, or under its own where a rounded
+// turn keeps it from to. The Revolve turns the rectangle
 // between the cylinder's two levels about the line through its centre, in the plane of the sweep and the section's U. That
 // plane starts at the centre, whose three coordinates are sums that need not be floats: they are held as two floats each,
 // and ok is false where two do not hold one. The turn runs in the plane of U and the exact product of the sweep and U, which
@@ -104,10 +105,11 @@ func TurnedCylinder(ctx context.Context, body *topo.Body, to r3.Transform) (*top
 		}
 		names[i+1] = slices.Clone(face.Origins)
 	}
-	turned, ok := revolveplan.Payload{Profile: meridian, Frame: frame, OriginRest: rest, Ax: ax, Phi1: 2 * math.Pi, Full: true,
-		Den: revolveangle.FullTurn(), Xform: pp.Xform, RadialProof: ax.RadialProof, SourceSideOrigins: [][][]provenance.Ref{names}}.Under(to)
+	own := revolveplan.Payload{Profile: meridian, Frame: frame, OriginRest: rest, Ax: ax, Phi1: 2 * math.Pi, Full: true,
+		Den: revolveangle.FullTurn(), Xform: pp.Xform, RadialProof: ax.RadialProof, SourceSideOrigins: [][][]provenance.Ref{names}}
+	turned, ok := own.Under(to)
 	if !ok {
-		return nil, false
+		turned = own // a rounded turn: only a turned part of a prism (lean) takes it
 	}
 	return &topo.Body{Solid: true, Origin: body.Origin, Kind: body.Kind, Doc: body.Doc, Payload: turned}, true
 }
