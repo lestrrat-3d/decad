@@ -21,6 +21,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/sweepmitre"
+	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/decad/internal/twistsweep"
@@ -329,7 +330,11 @@ func CarrierOrFallbackGateDiameter(ctx context.Context, budget *proofbound.WorkB
 		}
 		return 0, false, nil
 	}
-	if payload, isPrism := body.Payload.(prismrecord.Payload); isPrism {
+	payload, isPrism := body.Payload.(prismrecord.Payload)
+	if sweep, ok := body.Payload.(sweeprecord.Payload); ok && !sweep.Arc && !sweep.ClosedCircle && len(sweep.Spans) == 0 {
+		payload, isPrism = sweep.Prism, true // a Sweep along one line, solid or surface, is that prism
+	}
+	if isPrism {
 		if d, ok, err := diameter.PrismFreeformSection(ctx, payload, payload.AxialDelta); ok || err != nil {
 			return d, ok, err
 		}
