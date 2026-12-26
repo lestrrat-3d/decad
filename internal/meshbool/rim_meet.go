@@ -481,37 +481,46 @@ func (m *cornerMesh) loadSurfaces() {
 func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeReads) (set placeSet, beside []meetPlace, alone placeTally, ok bool) {
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
 	reads.seen = reads.seen[:0]
-	steps := 0
-	// tooMany adds the steps pinnedParts needs for place n to those of the places before, and reports that they are more than
-	// it takes. trueParts takes the largest ball first, so to end with a pinned one it must go through every larger ball of
-	// every place, and a place has the same balls alone. pinnedParts then fails whatever else is found.
-	tooMany := func(n int) bool {
+	// asked lists the places whose searches count, each with what its search found, nil where it is put off. steps adds up the
+	// balls that were not pinned, and owed how many more the searches put off go through at least.
+	type askedPlace struct {
+		n     int
+		found *placeSearch
+	}
+	var asked []askedPlace
+	steps, owed := 0, 0
+	// search searches place n alone. It takes the largest ball first, so to end with a pinned one it must go through every
+	// larger ball, and a search over several places through those of each.
+	search := func(n int) *placeSearch {
 		if known := reads.searches[n]; known != nil {
 			steps += known.larger
-			alone.add(*known)
-			return steps > maxMeetSteps
+			return known
 		}
 		before := steps
-		shared := &sharedCurve{pinned: p.rim * 0x1p-10, spare: maxMeetSteps - before, slack: cornerSlack * largestCoordinate(p.at)}
-		if pair[0].metered {
-			shared = nil // Its charge must stay the same.
-		}
-		left, taken, done := trueParts(pair, []meetPlace{reads.places[n]}, p, false, shared, func(b meetBall) float64 { return b.radius }, func(top meetBall) bool {
+		left, taken, done := trueParts(pair, []meetPlace{reads.places[n]}, p, false, nil, func(b meetBall) float64 { return b.radius }, func(top meetBall) bool {
 			if p.pinned(top) {
 				return true
 			}
 			steps++
 			return steps > maxMeetSteps
 		})
-		if steps > maxMeetSteps || shared != nil && shared.hopeless {
-			return true
+		found := &placeSearch{steps: taken, larger: steps - before, left: len(left), done: done}
+		if !pair[0].metered && steps <= maxMeetSteps {
+			reads.searches[n] = found
 		}
-		found := placeSearch{steps: taken, larger: steps - before, left: len(left), done: done}
-		alone.add(found)
-		if !pair[0].metered {
-			reads.searches[n] = &found
+		return found
+	}
+	// tooMany reports that the places asked for so far need more steps than pinnedParts takes, which then fails whatever else
+	// is found. It puts the search of place n off where sharedSteps tells a part of them: the next place may settle it.
+	tooMany := func(n int) bool {
+		if reads.searches[n] == nil && !pair[0].metered {
+			if least := sharedSteps(pair, reads.places[n], p, maxMeetSteps-steps-owed); least > 0 {
+				asked, owed = append(asked, askedPlace{n: n}), owed+least
+				return steps+owed > maxMeetSteps
+			}
 		}
-		return false
+		asked = append(asked, askedPlace{n, search(n)})
+		return steps+owed > maxMeetSteps
 	}
 	joined := []meetPlace{{}}
 	for i := 0; i < len(joined); i++ {
@@ -554,6 +563,14 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 		if pair[0].err != nil || pair[1].err != nil {
 			return placeSet{along: set.along}, nil, alone, false
 		}
+	}
+	for _, a := range asked {
+		if a.found == nil {
+			if a.found = search(a.n); steps > maxMeetSteps {
+				return set, nil, alone, false
+			}
+		}
+		alone.add(*a.found)
 	}
 	set.places = joined[1:]
 	return set, beside, alone, true
@@ -940,8 +957,8 @@ func trueReach(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 // size is taken first. It is dropped where a slab misses it, shrunk to the box its slabs cut out, or divided along the line
 // two of the slabs share, until enough accepts it or its slabs say no more about it. It is also dropped where it lies past
 // the end of the crease (pastEnd). The balls left hold every point at each step, the first of them the largest by size, and
-// done reports that enough accepted it or that none is left, and steps is how many balls were taken before. It gives up as
-// soon as shared, nil for no such check, tells that the search of one place is hopeless.
+// done reports that enough accepted it or that none is left, and steps is how many balls were taken before. With
+// shared it goes on only until that has its count.
 func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged bool, shared *sharedCurve, size func(meetBall) float64,
 	enough func(top meetBall) bool) (left []meetBall, steps int, done bool) {
 	by := decidedReading
@@ -976,8 +993,9 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 		if charged {
 			move = bm.moveOf(f)
 		}
+		heldAt := func(center r3.Vec) slab { return slab{normal: unit, height: unit.Dot(corner.Sub(center)), half: half} }
 		s := func(center r3.Vec, reach float64) slab {
-			held := slab{normal: unit, height: unit.Dot(corner.Sub(center)), half: half}
+			held := heldAt(center)
 			if !ok {
 				return held
 			}
@@ -987,7 +1005,7 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 			}
 			return held
 		}
-		piece := pieceSlab{at: s, surface: surface, half: half, exact: exact}
+		piece := pieceSlab{at: s, held: heldAt, surface: surface, half: half, exact: exact}
 		known[key] = piece
 		return piece
 	}
@@ -1068,18 +1086,19 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 	return queue, step, done || len(queue) == 0
 }
 
-// pieceSlab gives the slab a facet's true piece lies in near a point: at, the thinner of the held slab, of half width half,
+// pieceSlab gives the slab a facet's true piece lies in near a point: at, the thinner of the slab held, of half width half,
 // and the one of the surface (TrueSurface.near), which exact gives where a surface is known.
 type pieceSlab struct {
 	at      func(center r3.Vec, reach float64) slab
+	held    func(center r3.Vec) slab
 	surface TrueSurface
 	half    float64
 	exact   func(center r3.Vec, reach float64) (slab, bool)
 }
 
-// sharedCurve tells that the search of one place is hopeless, taking the largest ball first until one is pinned: that it
-// goes through more than spare balls that are not pinned. That is so where the wall lies on the same surface as a face of
-// the crease, for the three pieces then share a stretch of a curve, and the search can only divide it.
+// sharedCurve counts how many balls that are not pinned the search of one place goes through at least, taking the largest
+// ball first until one is pinned. It tells where the wall lies on the same surface as a face of the crease, for the three
+// pieces then share a stretch of a curve, and the search can only divide it.
 //
 // Take a ball b of radius r and the line its slabs of the crease's two surfaces share, and let T be how far b holds a tube
 // of the line's width around it to either side of its middle. In each plane square to the line within T, one surface lies on
@@ -1090,8 +1109,10 @@ type pieceSlab struct {
 //     in b.
 //   - The exact slab of a cylinder is at most r/16 thick at b, so ρ − 2r ≥ 8r there, and at b' ρ' − 2r' ≥ ρ − r − 3r' is
 //     more than 6r. So the surface still has a slab, and its part for the bend is less than at b. The parts for rounding
-//     grow with the way to the center alone: a whole exact slab grows less than 4 times, for a plane too. At b it is at most
-//     a quarter of the held slab, so at b' the exact slab is still the thinner one, and the held slab is not read.
+//     grow with the way to the center alone: the whole slab grows less than 4 times. At b it is at most a quarter of the held
+//     slab, so at b' the exact slab is still the thinner one, and the held slab is not read.
+//   - The held slab of a plane may be read, but it is the same about every ball, and the exact plane lies in its middle half
+//     all over b. So x lies in both.
 //   - x lies on the crease's two surfaces, so in their exact slabs. The wall is the same cylinder as one of them, or a plane
 //     that lies within cornerSlack times p's largest coordinate of it all over b. x lies as near to the wall then, and the
 //     slab of a plane is at least 4 times that thick, wherever its center is. The two planes need not share a curve.
@@ -1104,28 +1125,38 @@ type pieceSlab struct {
 // are not pinned. Balls of one depth do not come of one another, and their numbers add up.
 type sharedCurve struct {
 	pinned, slack float64
-	spare         int
 	// taken counts the balls at each depth, and sure adds up the least numbers of those at that depth.
 	taken, sure [maxSharedDepth + 1]int
-	hopeless    bool
+	// steps is the count, and enough the one add stops at.
+	steps, enough int
+}
+
+// sharedSteps is how many balls that are not pinned the search of l alone goes through at least, or 0 where it cannot tell.
+// It stops counting at more than enough.
+func sharedSteps(pair [2]*cornerMesh, l meetPlace, p *rimPoint, enough int) int {
+	c := &sharedCurve{pinned: p.rim * 0x1p-10, slack: cornerSlack * largestCoordinate(p.at), enough: enough}
+	trueParts(pair, []meetPlace{l}, p, false, c, func(b meetBall) float64 { return b.radius }, p.pinned)
+	return c.steps
 }
 
 // maxSharedDepth is how deep sharedCurve reads balls. Past a few divisions the numbers hardly grow.
 const maxSharedDepth = 5
 
-// add takes the ball b, which is not pinned, and reports that the search is hopeless.
+// add takes the ball b, which is not pinned, and reports that the count is done.
 func (c *sharedCurve) add(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) bool {
 	if b.depth > maxSharedDepth {
-		return false
+		return true
 	}
 	c.taken[b.depth]++
-	c.sure[b.depth] += c.least(pieces, ends, b)
-	total := c.sure[b.depth]
-	for _, n := range c.taken[:b.depth] {
-		total += n
+	if least := c.least(pieces, ends, b); least > 0 {
+		c.sure[b.depth] += least
+		total := c.sure[b.depth]
+		for _, n := range c.taken[:b.depth] {
+			total += n
+		}
+		c.steps = max(c.steps, total)
 	}
-	c.hopeless = total > c.spare
-	return c.hopeless
+	return c.steps > c.enough
 }
 
 // least is the least number of balls that are not pinned the search goes through from b on, b among them, or 0.
@@ -1141,7 +1172,14 @@ func (c *sharedCurve) least(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) i
 			return 0
 		}
 		var ok bool
-		if s[k], ok = piece.exact(b.center, b.radius); !ok || s[k].half > min(flat, piece.half/4) {
+		if s[k], ok = piece.exact(b.center, b.radius); !ok || s[k].half > flat {
+			return 0
+		}
+		if piece.surface.Plane != nil {
+			if planeGap(s[k], piece.held(b.center), b.radius) > piece.half/2 {
+				return 0
+			}
+		} else if s[k].half > piece.half/4 {
 			return 0
 		}
 	}
@@ -1153,8 +1191,7 @@ func (c *sharedCurve) least(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) i
 			return false
 		}
 		// Planes that differ by less than the slack of their slabs count as one.
-		side := math.Copysign(1, s[k].normal.Dot(s[2].normal))
-		return math.Abs(s[k].height-side*s[2].height)+s[k].normal.Sub(s[2].normal.Scale(side)).Len()*b.radius <= c.slack
+		return planeGap(s[k], s[2], b.radius) <= c.slack
 	}
 	if !onWall(0) && !onWall(1) {
 		return 0
@@ -1175,6 +1212,12 @@ func (c *sharedCurve) least(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) i
 	}
 	reach := b.radius * math.Sqrt((1-off)*(1+off)) * (1 - 0x1p-20)
 	return max(int(min(math.Ceil(reach/(c.pinned*(1+0x1p-20))), 1<<30))-1, 0)
+}
+
+// planeGap is how far a point of the middle plane of s within reach of the origin can lie from the middle plane of t.
+func planeGap(s, t slab, reach float64) float64 {
+	side := math.Copysign(1, s.normal.Dot(t.normal))
+	return math.Abs(s.height-side*t.height) + s.normal.Sub(t.normal.Scale(side)).Len()*reach
 }
 
 // slabLine returns the line that the two of the slabs that cross best share: its point nearest the origin, its
