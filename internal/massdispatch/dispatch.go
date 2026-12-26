@@ -17,7 +17,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/tessaudit"
@@ -83,9 +82,8 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 	if revolve, ok := b.Payload.(revolveplan.Payload); ok {
 		return orMeshReads(massmoment.RevolveProperties(ctx, revolve.MassRecord(), b.Centroid, density))
 	}
-	if bore, ok := b.Payload.(revolvebore.Payload); ok {
-		return orMeshReads(massmoment.RevolveBoreProperties(ctx, bore.Candidate.Revolve.MassRecord(),
-			bore.Candidate.Tool.MassRecord(), b.Centroid, density))
+	if parts, ok := compositeOf(b.Payload); ok {
+		return orMeshReads(massmoment.CompositeProperties(ctx, parts, b.Centroid, density))
 	}
 	if sweep, ok := b.Payload.(sweeprecord.Payload); ok && sweep.Off == (sweeprecord.OffPath{}) {
 		return orMeshReads(massmoment.SweepProperties(ctx, sweep.MassRecord(), b.Centroid, density))

@@ -1126,8 +1126,11 @@ area and vertices denote through (`agent-docs/evaluator-design.md` §6), which i
 `massmoment.AffineInertia` takes that map's exact image, not the nearest rigid rotation: the mass is
 `ρ·|det L|·V`, the centroidal second moment `|det L|·L·S·Lᵀ`, and the inertia `ρ·(trace(S′)·1 − S′)` of
 that moment `S′`, so no defect widening enters. Positivity is proved by the leading principal minors of
-the published tensor. The path refuses an inexact axis, a nonzero axis-snap or admitted-band allowance, an
-undenoted sweep end and a section displacement, none of which it charges.
+the published tensor. A section displacement widens every moment (`widenRevolveSection`): the recorded and the denoted
+section differ by an area of at most `revolveaxis.ChargeOf`'s `Band`, all of it within `reach` of the axis anchor along
+both axis coordinates, so a moment of degree `n` changes by at most `Δφ·Band·reach^(n+1)`. The path refuses an inexact
+axis, a nonzero axis-snap or admitted-band allowance, an undenoted sweep end and a displaced free-form section, none of
+which it charges.
 
 ### 8.7 Sweep
 
@@ -1153,6 +1156,19 @@ is charged as that region's `sectionDelta`, on the cavity for an inward cup and 
 outward one. The difference reaches world axes as its exact image under 8.1's `M` and positivity is proved
 as in 8.6. A
 cup either prism refuses leaves the cup to 8.5.
+
+### 8.9 A body made of whole prisms and Revolves
+
+Analytic, in `internal/massmoment/composite.go`; `compositeOf` in `internal/massdispatch/composite.go` reads the record. A
+Revolve with a bore is the Revolve less the tool's prism. A prism with turned holes and bosses
+(`agent-docs/coplanar-contact-design.md` §29.6) is the prism plus the bosses' parts less the holes' parts. A turned part with
+straight holes (§29.8 there) is the turned part less its posts. A stacked prism (`agent-docs/prism-boolean-design.md` Part S)
+is one prism per region of each slab, each charged with the stack's section displacement and its own slab's level
+displacements. The records' admissions prove that the parts only touch and
+that the holes lie apart in the solid, so the moments add and subtract. Each part's `V, P, Q` (8.1, 8.2, 8.6) reaches world
+axes about the body's published centre as the exact image of its own frame and placement, and its lifted origin's rounding
+widens them (`massmoment.WidenTranslation`). Positivity is proved as in 8.6. A body with a part that its path refuses is
+left to 8.5.
 
 A dynamic body whose payload matches no item returns `ErrUnsupported` from `Body.MassProperties`, and
 `NewWorld` rejects it with that error; a Fixed or Kinematic body never needs mass.

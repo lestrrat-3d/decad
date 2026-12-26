@@ -2738,6 +2738,7 @@
 11	1.70	TestLoftUnionMatchingExtrusionWithoutShift
 11	0.01	TestLookupThreadRefusals
 11	0.10	TestMassPropertiesConcurrentCallsAgree
+11	0.30	TestMassPropertiesOfTurnedPartsAreExact
 11	0.01	TestMassPropertiesOneSpanSweeps
 11	0.01	TestMassPropertiesTrianglePrism
 11	0.01	TestMeshBodySectionCavity

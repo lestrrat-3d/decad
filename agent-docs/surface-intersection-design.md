@@ -669,8 +669,9 @@ undecided and the tolerance
 gate's revolve arm is withheld; the wall, minimum-radius and undercut surveys
 are undecided, the last because a planar wall recorded off a rounded miter
 tilts by an ulp and would read as opposing the pull; the sheet-validity leg reads no radial proof; equal records certify
-no interference; `Thicken`, a junction blend and a second shell refuse; and the
-general revolve's inertia path refuses, which falls back to the verified mesh.
+no interference; and `Thicken`, a junction blend and a second shell refuse. The
+general revolve's inertia path charges the displacement
+(`agent-docs/multibody-dynamics-design.md` §8.6).
 
 ## 8. Public API
 

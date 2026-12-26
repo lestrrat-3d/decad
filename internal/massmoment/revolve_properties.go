@@ -3,11 +3,16 @@ package massmoment
 import (
 	"context"
 	"fmt"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveangle"
+	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -28,11 +33,11 @@ type RevolveRecord struct {
 }
 
 // RevolveProfileMoments integrates the section and angular factors about the
-// exact axis anchor. A displaced section or axis, axis snap, or unstated sweep
-// denotation is refused before integration.
+// exact axis anchor. A section displacement widens every moment. A displaced
+// axis, axis snap, or unstated sweep denotation is refused before integration.
 func RevolveProfileMoments(ctx context.Context, p RevolveRecord) (Moments, error) {
-	if p.SectionDelta != 0 {
-		return Moments{}, fmt.Errorf("%w: revolve section carries a displacement the mass path does not charge", decaderr.ErrUnsupported)
+	if !NonNegativeFinite(p.SectionDelta) {
+		return Moments{}, fmt.Errorf("%w: revolve section displacement has no finite bound", decaderr.ErrUnsupported)
 	}
 	if p.AUBound != 0 || p.AVBound != 0 || p.DUBound != 0 || p.DVBound != 0 {
 		return Moments{}, fmt.Errorf("%w: revolve axis is not exact", decaderr.ErrUnsupported)
@@ -57,7 +62,44 @@ func RevolveProfileMoments(ctx context.Context, p RevolveRecord) (Moments, error
 	if err := ctx.Err(); err != nil {
 		return Moments{}, err
 	}
-	return RevolveMoments(plane, p.AU, p.AV, p.DU, p.DV, angular)
+	moments, err := RevolveMoments(plane, p.AU, p.AV, p.DU, p.DV, angular)
+	if err != nil || p.SectionDelta == 0 {
+		return moments, err
+	}
+	return widenRevolveSection(moments, p, angular.Width)
+}
+
+// widenRevolveSection charges what the section's displacement can move. The recorded and the denoted section differ by an
+// area of at most the charge's Band, and every point of either has both plane coordinates within Envelope of the axis
+// anchor's. So its distance along the axis and its radius are at most reach, and a moment of degree n over the sweep
+// changes by at most width·Band·reach^(n+1): each volume element carries one radius.
+func widenRevolveSection(m Moments, p RevolveRecord, width proofbound.RatInterval) (Moments, error) {
+	charge, err := revolveaxis.ChargeOf(p.Profile, revolveaxis.Frame{AU: p.AU, AV: p.AV}, p.SectionDelta, freeform.NewFreeformWork())
+	if err != nil {
+		return Moments{}, err
+	}
+	if !NonNegativeFinite(charge.Band) || !NonNegativeFinite(charge.Envelope) {
+		return Moments{}, fmt.Errorf("%w: revolve section displacement has no finite charge", decaderr.ErrUnsupported)
+	}
+	// |z| = |du·DU + dv·DV| and |r| = |dv·DU − du·DV|, with |du| and |dv| at most Envelope.
+	tilt := new(big.Rat).Add(proofbound.IntervalAbsUpper(proofbound.PointInterval(proofarith.FloatRat(p.DU))),
+		proofbound.IntervalAbsUpper(proofbound.PointInterval(proofarith.FloatRat(p.DV))))
+	reach := tilt.Mul(tilt, proofarith.FloatRat(charge.Envelope))
+	e := new(big.Rat).Mul(proofbound.IntervalAbsUpper(width), proofarith.FloatRat(charge.Band))
+	e.Mul(e, reach)
+	first := new(big.Rat).Mul(e, reach)
+	second := new(big.Rat).Mul(first, reach)
+	m.Volume = proofbound.IntervalWiden(m.Volume, e)
+	for i := range m.First {
+		m.First[i] = proofbound.IntervalWiden(m.First[i], first)
+		for j := range m.Second[i] {
+			m.Second[i][j] = proofbound.IntervalWiden(m.Second[i][j], second)
+		}
+	}
+	if m.Volume.Lo.Sign() <= 0 {
+		return Moments{}, fmt.Errorf("%w: volume interval does not prove positive volume", decaderr.ErrUnsupported)
+	}
+	return m, nil
 }
 
 // RevolveProperties maps the local moments through the recorded axis frame
