@@ -441,7 +441,8 @@ const (
     DiagToleranceReferenceUnavailable
     // DiagMotion* and DiagJointBoxBudgetExhausted follow (agent-docs/linkage-check-design.md).
     // DiagUnprovenConnection — a faceted solid meets itself along an edge or at
-    // a point once vertices closer than their position bounds are read as one.
+    // a point once vertices closer than their position bounds are read as one,
+    // or a turned solid meets itself at a point of its axis.
     // Reading ReadingNone. Contributes Suspect.
     DiagUnprovenConnection
 )
@@ -544,6 +545,10 @@ validity is undecided for an unproven corner
 (`agent-docs/faceted-vertex-bounds-design.md` §3.2.1), as such a thin join's
 usually is, gets the same reading. The reading only withholds `Sound`: it
 never proves a body invalid or a join sound, and no operation runs it.
+A turned solid pinched at a point of its axis
+(`revolveplan.Payload.PinchedOnAxis`, `agent-docs/evaluator-design.md` §6), such
+as a round bar less a ball that touches its end face, gets the same diagnostic
+from its record.
 
 Every shipped payload class forms its tolerance reference, so `Suspect` from
 `DiagToleranceReferenceUnavailable` — a reading with no usable reference,

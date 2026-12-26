@@ -21,6 +21,8 @@ so the refusal stays. Adding a case needs that reason.
 
 - Two bodies that touch only along an edge or at a vertex: `Union` would pinch to a non-manifold solid
   (`touchGraze`, `touchPoint` in `internal/meshbool/boolean_mesh.go`).
+- A full-turn `Revolve`, or one that builds a sheet, of a section that touches the axis at a corner: the surface would
+  pinch to a single point there (`revolveplan.Payload.RefusePinch`, `agent-docs/evaluator-design.md` §6).
 - A `Cut` by a round tool tangent to a wall, such as an r = 2 pocket centred 2 mm from a wall: the result would hold a
   wall of zero thickness (`agent-docs/prism-boolean-design.md` §4.2).
 - A `Fillet` or `Chamfer` of zero size, or one that consumes its face (`ErrDegenerate`, SR3 and SR4 in

@@ -629,8 +629,31 @@ nothing. A second off-axis sector at that point, repeated loop incidence,
 isolated endpoint tangency, missing on-axis continuation, interior curve
 tangency, or crossing segment is `ErrDegenerate`, as is a region with interior
 on both sides. Thus a circle kissing the axis remains a rejected self-touching
-horn when it is segmented into arcs whose shared tangent point is a walk
-endpoint; segmentation cannot turn the same geometric incidence into a pole.
+horn over a full turn when it is segmented into arcs whose shared tangent point
+is a walk endpoint; segmentation cannot turn the same geometric incidence into
+a pole.
+**A corner on the axis.** In a solid's partial turn the outer loop may also have
+two off-axis walk ends at an axis point. The region's sector there keeps off the
+axis line, and over less than a turn it sweeps one disc of directions about the
+point, bounded by the two walls and the two caps: an ordinary corner. Over a full
+turn the disc closes to a ring, the caps are gone and the two walls meet in the
+point alone, and in a sheet they do so at any angle. A hole that touches the
+axis touches the outer loop there. Those three pinch. A corner within the axis
+frame's `SnapTol` counts as on the axis, also where it is proven clear, since the
+build and the mesh read it there.
+`Revolve` refuses to build them from a drawn section
+(`revolveplan.Payload.RefusePinch`). A Boolean whose turned result pinches keeps
+the body and its readings, and `Verify` reads it as `Suspect` with
+`DiagUnprovenConnection` (`Payload.PinchedOnAxis`,
+`agent-docs/verification-design.md`).
+`revolvesampling.RequireAxisIncidence` runs the whole audit before a mesh and
+refuses it.
+A whole circle that touches the axis has no recorded corner there, so `Revolve`
+cuts its record at the touching point (`revolveplan.ResolveDrawnProfile`) once the
+axis audit refuses the whole circle. A circle that the audit takes stays whole. Both pieces
+keep the circle's own center and radius, so they denote the drawn circle
+wherever the cut parameter is rounded to: the cut states no geometry, which is
+why decad picks it without a `sketch` scene.
 This audit is what keeps §10's valid-by-construction claim true.
 Faces: a `LineSeg` lying ON the axis emits no face at all — it sweeps a
 zero-area set, and the neighboring segments' faces close the solid there;

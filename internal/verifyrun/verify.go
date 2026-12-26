@@ -8,6 +8,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	vocab "github.com/lestrrat-3d/decad/report"
 
@@ -519,6 +520,20 @@ func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, proven ver
 				Code: vocab.DiagUnprovenConnection, Status: vocab.Suspect, Body: b, Reading: vocab.ReadingNone,
 				Message: "the body meets itself along an edge or at a point within its own vertex bounds: " +
 					"parts of it may only touch there; overlap them by a real depth, or keep them as separate bodies",
+			}}, diagSet.Core...)
+		}
+	}
+	if rp, turned := b.Payload.(revolveplan.Payload); turned && validity.Outcome == vocab.ValidityValid {
+		pinched, err := rp.PinchedOnAxis(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if pinched {
+			suspect = true
+			diagSet.Core = append([]Diagnostic{{
+				Code: vocab.DiagUnprovenConnection, Status: vocab.Suspect, Body: b, Reading: vocab.ReadingNone,
+				Message: "the body meets itself at a single point of its axis of revolution, where its surface is pinched: " +
+					"keep its section off the axis there, or give it a side along the axis",
 			}}, diagSet.Core...)
 		}
 	}

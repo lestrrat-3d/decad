@@ -495,7 +495,8 @@ const (
 	// a point once vertices closer than their own position bounds are read as
 	// one: the held boundary is closed, but parts of the body are not proven
 	// joined over an area, as two bodies touching at an edge or a corner and
-	// joined by the gap tolerance are not. Reading ReadingNone. Contributes
+	// joined by the gap tolerance are not. A turned solid that meets itself at a
+	// single point of its axis reads the same. Reading ReadingNone. Contributes
 	// Suspect.
 	DiagUnprovenConnection
 )

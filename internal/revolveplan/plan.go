@@ -29,6 +29,8 @@ type ResolveInput struct {
 	SnapTol     float64
 	RadialLower float64
 	Transform   r3.Transform
+	// Corners says that the sweep is a solid's partial turn (Payload.AxisCorners).
+	Corners bool
 	// WorkLimit applies only when a composite Sweep replays its certified
 	// fitted-spline profile. Zero preserves Revolve's ordinary limit.
 	WorkLimit uint64
@@ -85,7 +87,7 @@ func Resolve(ctx context.Context, input ResolveInput) (*Resolution, error) {
 		junctionGap = math.Max(junctionGap, gap)
 		resolved[li], junctions[li] = r, js
 	}
-	if err := revolvesampling.RequireAxisIncidence(resolved, junctions); err != nil {
+	if err := revolvesampling.RequireAxisIncidence(resolved, junctions, input.Corners); err != nil {
 		return nil, err
 	}
 	rhoMax, zAbsMax, err := revolveproof.Extents(walkView(resolved))

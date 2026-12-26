@@ -400,6 +400,7 @@
 8	0.40	TestUnionRetainedSideAfterRepeatedSweptWallContact
 8	0.30	TestVerifyPlacedSourcePair
 8	0.02	TestMeasuredInterferenceFlatOperand
+9	16.00	TestCounterboreNearTheGrooveIsCut
 9	0.01	TestAxialLoftPrismUnionRefusesUnequalCapsAndCancellation
 9	0.01	TestCICPUClassShard8
 9	94.70	TestChamferHubPawlRunsCounterClockwise
@@ -591,7 +592,6 @@
 13	2.60	TestUnionOfSectionsPastThePairLimit
 13	12.30	TestUnionSharedCapTangentCapsRefused
 13	45.00	TestCounterboredHoleThreadIsBuiltDirectly
-13	3.00	TestCounterboreNearTheGrooveIsCut
 13	1.00	TestBooleanReadsNearPatchesOnly
 13	2.60	TestUnionChargedRootJoinsCloserThanMesh
 14	0.40	TestCLAUDEMDLayoutStaysCompact

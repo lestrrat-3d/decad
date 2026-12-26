@@ -528,6 +528,8 @@
 2	0.01	TestZeroAndNilBodyOperandsAreRejected
 2	0.40	TestBooleanAreaFromTheOperands
 2	4.00	TestTurnedPartsOnAFlatFaceAreExact
+3	22.00	TestLoftMirrorCylinderBoreChamfersExteriorCaps
+3	19.00	TestSweepTwistStraightStationsNegativeAndLimits
 3	14.00	TestSweepMitredClusteredBranchUnionChain
 3	0.01	TestArrangeLayersRefusals
 3	0.01	TestAsymmetricChamferReferenceRefused
@@ -1525,6 +1527,8 @@
 6	0.01	TestWallSectorTooTightForItsFlats
 6	0.02	TestWeldedBoxCoversABoundedOperand
 6	1.00	TestCutKeepsTheNamesOfBevels
+7	21.00	TestHoleThreadInAThinRodIsTheBooleansRefusal
+7	18.00	TestFacetedRetainedBlendSphereChainLoop
 7	0.01	TestArcAroundInputAndOwnership
 7	0.01	TestArrangeStacksWhatTheBedCannotHoldInLayers
 7	4.20	TestBallMeetsPlateHoleAtItsRim
@@ -2030,6 +2034,7 @@
 8	0.01	TestWallCubeSound
 8	0.01	TestWebPathOfOneLineIsARib
 8	0.18	TestVerifyThinOverlapUndecided
+9	17.00	TestSweepMitredTreeUnionChain
 9	12.50	TestAlignedPadRimOnTrimmedFlange
 9	0.02	TestArcFragmentPrismReadingsAreTight
 9	0.01	TestArrangeTurnsLeavesAFlatBodyAlone
@@ -3087,7 +3092,6 @@
 13	0.01	TestExtrudeThroughAllStacked
 13	0.01	TestExtrudeToPartialRevolveStartCapWithUncertainAxisRefuses
 13	0.05	TestFacetedBooleanScaledAtAfterPlacementAndRepeat
-13	76.10	TestFacetedRetainedBlendSphereChainLoop
 13	49.40	TestFacetedRetainedBlendSphereCornerKMemberPoleReach
 13	33.00	TestFacetedRetainedBlendSphereCornerRefusals
 13	37.20	TestFacetedRetainedBlendSphereCornerUpperLimit
@@ -3101,7 +3105,6 @@
 13	4.30	TestGyroidLatticeConvergesAsTheGridRefines
 13	0.01	TestHeldChordValidation
 13	0.01	TestHoleRectangularTurned
-13	20.10	TestHoleThreadInAThinRodIsTheBooleansRefusal
 13	0.01	TestIntersectDisjointIsEmpty
 13	0.30	TestLinearRevolveDThroughBore
 13	0.20	TestLoftCapAreaOfACircularHoleStaysTight
@@ -3112,7 +3115,6 @@
 13	10.90	TestLoftFilletEveryCornerOfLobesOnADisc
 13	0.40	TestLoftFitSplineWedgeVerifiesSound
 13	0.60	TestLoftHelicalToothClearsDefaultTolerance
-13	20.50	TestLoftMirrorCylinderBoreChamfersExteriorCaps
 13	8.30	TestLoftMirrorCylinderBoreRejectsToolEndingInsideUpperHalf
 13	0.01	TestLoftPlacedContextCancellation
 13	0.01	TestLoftSectionsFourIndependentRectanglesRefuseUnprovedInputs
@@ -3215,14 +3217,12 @@
 13	0.40	TestSweepCompositeMeshBoolean
 13	0.01	TestSweepDisplacedArcThroughRefuses
 13	0.01	TestSweepMitredLPath
-13	17.20	TestSweepMitredTreeUnionChain
 13	0.50	TestSweepMitredZigzagRestatesAndPlaces
 13	0.02	TestSweepPairPlanarAffineWedgeTouchesFloor
 13	0.10	TestSweepPairPlanarBandTrack
 13	0.01	TestSweepPairSourceBoxPersistentSlide
 13	0.01	TestSweepStraightTessellatesAsItsPrism
 13	3.80	TestSweepTwistRoundedLargeProfileKeepsCoarseCertifiedBuild
-13	9.80	TestSweepTwistStraightStationsNegativeAndLimits
 13	0.01	TestTaperLSection
 13	0.10	TestTessellateChordingBoundNeverExceedsTolerance
 13	0.30	TestTessellateFacetedToleranceBoundary
@@ -3996,3 +3996,7 @@
 14	6.00	TestAreaOfADiscLessARodOnItsWall
 8	0.50	TestThinRoundWallsMeshAtACoarseChord
 8	0.10	TestThinRingPatchMeshesAtACoarseChord
+1	1.00	TestRevolveCornerOnTheAxisPinches
+4	4.00	TestRevolveCornerOnTheAxisBelowAFullTurn
+1	1.00	TestCutPinchedOnTheAxis
+4	2.00	TestRevolveWholeCircleOnTheAxis

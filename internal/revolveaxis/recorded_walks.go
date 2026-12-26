@@ -121,6 +121,17 @@ func resolveRecordedWalks(ctx context.Context, segs []sectionrecord.CurveSegment
 		SingleClosed: !open && len(walks) == 1 && walks[0].Closed}, nil
 }
 
+// AxisCorner reports whether a closed loop touches the axis at a corner between two swept walls.
+func (r ResolvedWalks) AxisCorner() bool {
+	for i, w := range r.Walks {
+		before := (i + len(r.Walks) - 1) % len(r.Walks)
+		if !r.SingleClosed && w.StartV == 0 && r.Kinds[i] != WallAxis && r.Kinds[before] != WallAxis {
+			return true
+		}
+	}
+	return false
+}
+
 // RequireChainAxisIncidence checks an open walk without wrapping its last
 // junction onto its first. A free pole has one off-axis incident wall;
 // an interior axis junction needs one swept wall and one axis line.
