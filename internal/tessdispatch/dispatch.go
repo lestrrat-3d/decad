@@ -244,7 +244,7 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		// One-span sweeps reuse the prism or revolve mesh of their exact
 		// analytic reduction. A sheet carries no occupied-volume proof.
 		if len(sp.Spans) != 0 {
-			return compositeSweepMesh(ctx, b, sp, chord, verify, opts.Alloc)
+			return compositeSweepMesh(ctx, b, sp, chord, verify, opts.Alloc, false)
 		}
 		if sp.Arc {
 			return revolvetess.TessellateRevolveWithRoles(
@@ -374,7 +374,8 @@ func joinedPipeMesh(ctx context.Context, b *topo.Body, p pipejoin.Payload, chord
 // reduced spans. The station adapter admits recorded lines and circular walks
 // and fitted splines whose span meshes expose the same profile parameter at
 // each join. It maps those samples by profile index, never spatial proximity.
-func compositeSweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payload, chord float64, verify Verify, alloc topo.Alloc) (*topo.Mesh, error) {
+// anew leaves the kept mesh of a moved body's source unread.
+func compositeSweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payload, chord float64, verify Verify, alloc topo.Alloc, anew bool) (*topo.Mesh, error) {
 	counts, profileSamples, freeformTarget, err := compositemesh.PlanProfileCounts(ctx, sp, chord, revolvetess.ResolveRevolveWithLimit)
 	if err != nil {
 		return nil, err
@@ -385,11 +386,22 @@ func compositeSweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payloa
 			byRole[origin.Role] = face
 		}
 	}
+	if k, ok := b.KeptMesh.(*compositemesh.Kept); ok && freeformTarget == 0 && !anew {
+		mesh, err := k.Place(ctx, compositemesh.Request{Payload: sp, ByRole: byRole, Chord: chord, Counts: counts,
+			Boundary: verify >= Boundary, All: verify >= All, Resolve: revolvetess.ResolveRevolveWithLimit,
+			Anew: func(ctx context.Context) error {
+				_, err := compositeSweepMesh(ctx, b, sp, chord, verify, alloc, true)
+				return err
+			}})
+		if mesh != nil || err != nil {
+			return mesh, err
+		}
+	}
 	mesh := &topo.Mesh{}
 	spanWork := sweeprecord.NewCompositeWork(sp.Prism.Profile)
 	budget := proofbound.NewWorkBudget(ctx)
 	assembly := compositemesh.NewAssembly(mesh, byRole, len(sp.Spans), profileSamples,
-		sp.ClosedComposite, sp.SurfaceResult, freeformTarget, budget,
+		sp.ClosedComposite, sp.SurfaceResult, sp.Prism.Xform, freeformTarget, budget,
 		revolvetess.ResolveRevolveWithLimit, verify >= Boundary, verify >= All)
 	for i := range sp.Spans {
 		if err := ctx.Err(); err != nil {
@@ -445,6 +457,7 @@ func compositeSweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payloa
 	if err := assembly.AfterBodyAudit(ctx); err != nil {
 		return nil, err
 	}
+	mesh.Kept = assembly.Kept(sp, counts)
 	return mesh, nil
 }
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/keptmesh"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -260,13 +261,20 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	if err != nil {
 		return nil, err
 	}
+	var kept unplaced
+	if countFloor != nil && freeformTarget == 0 {
+		kept = make(unplaced, 0, 2*len(pts2))
+	}
 	for j, p := range pts2 {
 		if err := vertexBudget.Step(); err != nil {
 			return nil, err
 		}
-		lo := pp.Point(p.U, p.V, pp.Z0)
-		hi := pp.Point(p.U, p.V, pp.Z1)
+		loLocal, hiLocal := pp.Unplaced(p.U, p.V, pp.Z0), pp.Unplaced(p.U, p.V, pp.Z1)
+		lo, hi := pp.Xform.Apply(loLocal), pp.Xform.Apply(hiLocal)
 		mesh.Vertices = append(mesh.Vertices, lo, hi)
+		if kept != nil {
+			kept = append(kept, loLocal, hiLocal)
+		}
 		plane := proofbound.WalkEndBoundAllow(sampleBound[j])
 		if insetBound > 0 && j >= len(chorded[0].Samples) {
 			plane = proofbound.AbsSumUpper(plane, insetBound)
@@ -282,6 +290,9 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		return nil, err
 	}
 	mesh.CoordBound = storeMax
+	if kept != nil {
+		mesh.Kept = kept
+	}
 
 	// Prove loop clearance before both caps reuse the wall rings' vertices.
 	var capErr error
@@ -462,6 +473,13 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	setPlanarFacetBounds(mesh, faceTrim, faceAxial, vertexStore, pp.SectionDelta, replay != nil)
 	return mesh, nil
 }
+
+// unplaced is the Mesh.Kept of a piece of a composite sweep: its vertices before the placement. Its proofs read the section
+// alone, so it has no facet check.
+type unplaced []r3.Vec
+
+// Parts implements compositemesh.Piece.
+func (u unplaced) Parts() ([]r3.Vec, *keptmesh.Room) { return u, nil }
 
 // setPlanarFacetBounds records the mesh's planar record
 // (tessellation.PlanarFacetRecord): away from every chord of an arc, a cap or
