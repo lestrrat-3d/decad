@@ -4074,6 +4074,7 @@
 1	0.50	TestUnionMovedBossOnJoinedPlateIsExact
 2	0.40	TestApartSolidsCutAndCommon
 2	0.20	TestUnionKeepsApartSolids
+4	0.60	TestCutWidensHoles
 4	2.00	TestRevolveWholeCircleOnTheAxis
 14	0.43	TestCountersunkFlangeIsExact
 0	2.22	TestCountersinkNearTheHubGoesToTheMesh

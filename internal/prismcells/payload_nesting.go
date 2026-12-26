@@ -53,9 +53,25 @@ func ResolveAndBuildCut(ctx context.Context, budget *proofbound.WorkBudget, targ
 
 // resolveAndBuildNestedCut is ResolveAndBuildCut without the crossing sub-case.
 func resolveAndBuildNestedCut(ctx context.Context, budget *proofbound.WorkBudget, target, tool prismrecord.Payload, reexpress *Reexpression) (prismrecord.Payload, bool, error) {
-	s, match, tags, sceneDelta, resolved, err := ResolveCutWithTags(ctx, budget, target.Profile, tool.Profile, reexpress)
-	if err != nil || !resolved {
+	s, profiles, tags, sceneDelta, err := CutCells(ctx, budget, target.Profile, tool.Profile, reexpress)
+	if err != nil {
 		return prismrecord.Payload{}, false, err
+	}
+	match, resolved, err := MatchCut(budget, tags, profiles, len(target.Profile.Holes))
+	if err != nil {
+		return prismrecord.Payload{}, false, err
+	}
+	if !resolved && len(target.Profile.Holes) != 0 {
+		// A tool that encloses holes of the target takes their place: the cell
+		// outside the tool is the whole result.
+		enclosing, found, err := MatchEnclosingCut(budget, tags, profiles, len(target.Profile.Holes))
+		if err != nil {
+			return prismrecord.Payload{}, false, err
+		}
+		match, resolved = enclosing.Outside, found
+	}
+	if !resolved {
+		return prismrecord.Payload{}, false, nil
 	}
 
 	// Point of no return (§3.4): every further problem is a genuine refusal
