@@ -112,6 +112,9 @@ type ubBuild struct {
 	// arrangement cap of its scenes, and aliasCharge the carrier alias's
 	// charge (holed_scenes.go).
 	holedUnion bool
+	// clear marks a holed union admitted for its clear outlines (outlinesClear)
+	// rather than a shared carrier.
+	clear bool
 	// many holds a many-prism union's sections (many.go); nil for two operands.
 	many        *manySections
 	segmentCap  int
@@ -153,7 +156,10 @@ func (st *stackedUnionState) brep(ctx context.Context, levels []stackedrecord.Un
 		scenes: map[string]*ubScene{}, geom: stackedbrep.NewEngine(held)}
 	if st.hasHoledRecord() {
 		if !holedCandidate(st.va, st.vb) {
-			return nil, false, nil
+			if apart, err := outlinesClear(st.budget, st.va, st.vb); err != nil || !apart {
+				return nil, false, err
+			}
+			b.clear = true
 		}
 		b.holedUnion, b.segmentCap = true, gatedArrangementSegments
 		b.geom.SetHoledUnion(func(p brepgeom.Profile) error {

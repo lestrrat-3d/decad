@@ -4197,3 +4197,5 @@
 5	0.1	TestVerifyDoesNotReadTheRimOfAScaledMeridian
 4	0.2	TestFlushCountersinkOverAHole
 5	0.5	TestBlendsOnAMovedBooleanResult
+4	0.3	TestUnionOfAClearTubeOnAFace
+4	0.3	TestUnionHoledClearBossIsExact
