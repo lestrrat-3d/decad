@@ -186,21 +186,21 @@ func scanWithMinimumBound(ctx context.Context, profile momentinput.Profile, gu, 
 // run the other way: against the normal as built and with it once mirrored.
 func (rp Payload) SheetRunsAgainst() bool { return rp.SurfaceResult && !rp.Full && rp.Reflected() }
 
-// TurnedSplines counts the loops of one whole closed spline that a full turn sweeps clear of the axis. The spline closes
-// the face one way and the turn the other, so it has no edge.
-func (rp Payload) TurnedSplines() int {
-	n := 0
+// TurnedSplines names the walls of the loops of one whole closed spline that a full turn sweeps clear of the axis, by the
+// side role Build gives them. The spline closes the face one way and the turn the other, so it has no edge.
+func (rp Payload) TurnedSplines() []string {
+	var roles []string
 	if rp.Full && rp.Ax.FreeformLower > 0 {
-		for _, loop := range append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...) {
+		for li, loop := range append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...) {
 			if len(loop.Segments) != 1 {
 				continue
 			}
 			if s, ok := loop.Segments[0].(sectionrecord.ClosedSplineSeg); ok && prismcells.WholeSegmentRange(s.TStart, s.TEnd) {
-				n++
+				roles = append(roles, fmt.Sprintf("side(%d,0)", li))
 			}
 		}
 	}
-	return n
+	return roles
 }
 
 // WorkLimit is the free-form work ceiling of one operation over the meridian profile. It grows with the pieces of the

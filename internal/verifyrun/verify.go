@@ -584,7 +584,7 @@ func BodyValidityEvidence(ctx context.Context, b *topo.Body) (ValidityEvidence, 
 		evidence.Sheet = boundaryaudit.AuditSheetBoundary(ctx, b)
 	default:
 		fp, faceted := b.Payload.(facetedrecord.Payload)
-		turned := 0
+		var turned []string
 		if rp, ok := b.Payload.(revolveplan.Payload); ok {
 			turned = rp.TurnedSplines()
 		}

@@ -1810,7 +1810,7 @@ every walk of the section is itself exactly rational (§3).
 | `ConcaveRadius` | proven interval under §6.3's speed floor, else `Suspect` | §6.2 curvature extremes; a measurement, never a verdict |
 | `Wall` | proven interval, else `Suspect` | §8.1 |
 | `Clearance` rows | `Suspect` until a free-form cell lands | box-disjoint pairs still read `Sound` |
-| `Revolve` | Tier A free-form walks that are themselves proven clear of the axis; the region's other segments may reach it | NURBS wall, bounded `Area`, rational `Volume`, and `Tessellate(VerifyAll)` through §6.2.1's stations and tessellation §§8–11. A full turn of one whole closed spline is one face without an edge; `Verify` accepts it on that record alone (`revolveplan.Payload.TurnedSplines`) |
+| `Revolve` | Tier A free-form walks that are themselves proven clear of the axis; the region's other segments may reach it | NURBS wall, bounded `Area`, rational `Volume`, and `Tessellate(VerifyAll)` through §6.2.1's stations and tessellation §§8–11. A full turn of one whole closed spline is one face without an edge; `Verify` accepts it on that record alone, and only the wall that `Build` named after that loop (`revolveplan.Payload.TurnedSplines`) |
 | `Fillet`/`Chamfer`/`Shell` | refused per R3–R5, except the §4.1 analytic-corner slice | §4.1, with the free-form audit and its R11 refusal in §6.4 |
 
 **Chording an extruded free-form section uses the existing prism tessellation
