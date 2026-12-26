@@ -2274,7 +2274,8 @@ point of `B` lies over a hole in plan, `B ∩ H = ∅` and `A ∪ B = (F ∪ B) 
 
 **Holed operands.** A union whose operand holds a region with holes builds
 here only where one of those holes shares a span with the other operand's
-outline, as sketch resolves it (A3); every other holed pair takes the mesh
+outline, as sketch resolves it (A3), or where the two operands' outlines
+stand clear of each other (below); every other holed pair takes the mesh
 path silently, whatever the build's refusal. A boss standing on a plate
 across a window whose inner wall lies on the boss circle is the case: the
 boss wall continues the window wall below the plate's face.
@@ -2285,11 +2286,19 @@ boss wall continues the window wall below the plate's face.
   lines: both hole endpoints that close to the outer line). It computes in
   decad for cost alone, sparing the arrangement for pairs that cannot share
   a span, and only rejects.
+- *Clear outlines.* A pair that shares no carrier also passes where every
+  boundary segment of one operand stays more than `1e-6·max(1, |coordinates|)`
+  from every one of the other, an arc read as its whole circle, and their
+  outer loops reach a common box (`outlinesClear`): a tube standing on a face,
+  its rims inside the face's outline. It too computes in decad to choose the
+  route alone. The scenes decide what is built: the pair drops where one reads
+  a span between the operands.
 - *Cap.* Every scene of a build that passes the pre-filter arranges under
   twice `prismcells.MaxArrangementSegments` (`gatedArrangementSegments`, 8192).
 - *Gate.* Every scene the build uses is arranged and charged first. Some
   scene must report a span between a hole entity of one operand and an
-  outer entity of the other. A span between two records of one operand must
+  outer entity of the other, or, for a pair taken for its clear outlines, no
+  scene may report a span between the operands. A span between two records of one operand must
   have zero width, and a line span between the operands too.
 - *Slab merge.* A slab both operands reach where a record has holes keeps
   the cells `ClassifyRegions` puts inside some record. Every other cell

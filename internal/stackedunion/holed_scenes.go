@@ -15,7 +15,7 @@ import (
 // prepareHoled arranges and charges every scene a holed union uses before any
 // loop is written, so the shared spans sketch resolved are known to the whole
 // build. It requires a span between a hole of one operand and an outer of the
-// other (the gate), reads each span's carriers into one canonical carrier per
+// other, or none at all for a pair taken for its clear outlines (the gate), reads each span's carriers into one canonical carrier per
 // class (the alias), records each circular span's ends for the junction rule,
 // and charges the alias. The scene cache makes the later passes reuse these
 // scenes.
@@ -57,7 +57,7 @@ func (b *ubBuild) prepareHoled(ctx context.Context) error {
 			return err
 		}
 	}
-	gated := false
+	gated, shared := false, false
 	var circular []circularSpan
 	for _, sc := range scenes {
 		if err := b.sameOperandSpansExact(sc); err != nil {
@@ -68,13 +68,13 @@ func (b *ubBuild) prepareHoled(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			gated = gated || cs.gates
+			gated, shared = gated || cs.gates, true
 			if cs.circular {
 				circular = append(circular, cs)
 			}
 		}
 	}
-	if !gated {
+	if !gated && (!b.clear || shared) {
 		return errUBMiss
 	}
 	alias, err := b.aliasOf(circular)
