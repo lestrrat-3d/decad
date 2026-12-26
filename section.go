@@ -167,6 +167,21 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		if s, profiles, histErr := booleanHistorySection(ctx, b, plane); histErr == nil || ctx.Err() != nil {
 			return s, profiles, histErr
 		}
+		// Nor does the history of this body, a copy's or a moved one's among them. The mesh kept beside the record may,
+		// and where it does not, its refusal is the one a mesh result gives.
+		if b.spare != nil && b.cut == nil {
+			mesh, meshErr := b.shapeOf(ctx, b.spare)
+			if meshErr != nil {
+				return nil, nil, meshErr
+			}
+			if mesh != b {
+				// Verify of b reads the record, not this mesh, so nothing else runs the mesh's checks.
+				if err := topo.SettleHeldChecks(topo.WithVerifying(ctx), ownNode(mesh)); err != nil {
+					return nil, nil, err
+				}
+				return mesh.Section(ctx, plane)
+			}
+		}
 		return nil, nil, err
 	}
 	if b.sewnRecord() && !b.joinedPipe() || b.cut != nil && b.cut.exact { // no slab record, so the two operands answer

@@ -4199,3 +4199,9 @@
 5	0.5	TestBlendsOnAMovedBooleanResult
 4	0.3	TestUnionOfAClearTubeOnAFace
 4	0.3	TestUnionHoledClearBossIsExact
+4	0.20	TestSideNotchImageSection
+4	0.30	TestSideNotchCapChamferStaysCuttable
+4	0.20	TestSideNotchLeavesOtherExactCutsAlone
+4	0.30	TestSideNotchCapChamferAfterAnotherCut
+4	0.30	TestSideNotchMarkedToolMarksNothing
+4	0.30	TestSideNotchCapChamferAfterMoveAndCut

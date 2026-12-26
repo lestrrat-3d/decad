@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/threadpart"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/verifyrun"
@@ -34,6 +35,9 @@ type cutShape struct {
 	room float64
 	// finer reports that the mesh route of a later Boolean reads this shape, because it is finer than the record's mesh.
 	finer bool
+	// notches names the tool of each side notch the body holds (heldNotches). Where the body holds one, a chamfer whose
+	// exact band no Boolean reads is taken on this shape (askMitre).
+	notches []provenance.Producer
 	// slanted says that the cut is sure to have a facet that squares to no axis, as a thread's flanks have.
 	slanted bool
 	// threads is what the own mesh was built from, or nil for an image. A further thread builds it anew with one more wall.

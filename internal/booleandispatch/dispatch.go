@@ -86,11 +86,15 @@ type Hooks struct {
 	// give another result. FinerMesh, not nil with it, is set too unless the record is a drilled rounded plate: its own mesh
 	// at a later pair's chord is as fine as the one Ordinary gives, and costs less.
 	Partial, FinerMesh *bool
+	// MitreOnMesh is set, unless it is nil, where the result is a plain side notch (sideNotchLast): a cap-loop chamfer of
+	// it that would end in a band no Boolean reads is taken on the mesh.
+	MitreOnMesh *bool
 }
 
 type meshOnlyKey struct{}
 
-// WithMeshOnly returns a context under which Analytic takes no exact route, so Body hands the pair to the mesh path. It
+// WithMeshOnly returns a context under which Analytic and sideNotchLast take no exact route, so Body hands the pair to
+// the mesh path where neither rebuildWide nor roundOutlines reads it. It
 // is for tests that need a mesh result from operands an exact route would take; production code never sets it.
 func WithMeshOnly(ctx context.Context) context.Context {
 	return context.WithValue(ctx, meshOnlyKey{}, struct{}{})
@@ -736,8 +740,14 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		}
 	}
 
-	// Last before the mesh path: a tool that Transform placed, read in a cylinder's numbers.
+	// A tool that Transform placed, read in a cylinder's numbers.
 	if n, ok, err := placedToolRoutes(ctx, op, env, a, b, hooks); err != nil {
+		return nil, err
+	} else if ok {
+		return n, nil
+	}
+
+	if n, ok, err := sideNotchLast(ctx, op, env, a, b, hooks); err != nil {
 		return nil, err
 	} else if ok {
 		return n, nil
@@ -908,6 +918,34 @@ func roundOutlines(ctx context.Context, op meshbool.OperationKind, env topo.Env,
 		*hooks.Partial = true
 	}
 	return found.Body, true, nil
+}
+
+// sideNotchLast gives a Cut that no other exact route takes general-boolean §3 A9's BRep (a blind slot, notch or step
+// open to a side of its target). It is last before the mesh path, so a pair another route takes keeps its result, and
+// like rebuildWide it sets Partial, so the ordinary mesh stays beside the record, built when an operation first reads
+// it. It admits nothing where the caller keeps no mesh (Partial is nil), and a refusal of A9's own leaves the pair to
+// the mesh.
+func sideNotchLast(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, bool, error) {
+	_, meshOnly := ctx.Value(meshOnlyKey{}).(struct{})
+	if meshOnly || op != meshbool.OpCut || hooks.Ordinary || hooks.Partial == nil {
+		return nil, false, nil
+	}
+	notched, ok, err := sideNotch(ctx, env, a, b)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, false, ctxErr
+	}
+	if err != nil || !ok {
+		return nil, false, nil //nolint:nilerr // the mesh path takes the pair, and reports what it refuses
+	}
+	if err := prismboolean.RememberSources(ctx, op, notched, []*topo.Body{a, b}); err != nil {
+		return nil, false, err
+	}
+	*hooks.Partial = true
+	if hooks.MitreOnMesh != nil {
+		*hooks.MitreOnMesh = true
+	}
+	return notched, true, nil
 }
 
 // retryTargetChord retries a geometric refusal at the original pair chord.
