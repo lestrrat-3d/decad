@@ -147,7 +147,7 @@ func patchEdges(ctx context.Context, b *Body, sel EdgeSelector) (*Body, error) {
 	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
-	edges, err := sel.SelectEdges(b.operand())
+	edges, err := selectEdges(sel, b)
 	if err != nil {
 		return nil, err
 	}

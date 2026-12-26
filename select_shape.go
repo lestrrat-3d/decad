@@ -1,0 +1,107 @@
+package decad
+
+import (
+	"fmt"
+
+	"github.com/lestrrat-3d/decad/internal/cutshape"
+	"github.com/lestrrat-3d/decad/internal/topo"
+)
+
+// This file resolves a selector for an operation that reads another shape of the body than the one the caller sees
+// (agent-docs/prism-boolean-design.md Part G §3 "Selectors and the shape an operation reads"). It is in root because a
+// selector reads the public handles.
+
+// selectEdges resolves sel for an operation on b, and returns edges of the shape that the operation reads (operand). The
+// caller names edges of the body as it is seen, whose vertices and wedges the other shape can hold differently. So sel is
+// resolved on both. Where all edges it picks on the seen shape have proven mates, those are the answer, with any edges sel
+// finds beside them between faces that share none on the seen shape. Where some have none, what sel finds on the operand is
+// the answer, unless a proven mate shows that it is another selection. Without either there is no answer.
+func selectEdges(sel EdgeSelector, b *Body) ([]*Edge, error) {
+	own, shape := b.whole(), b.operand()
+	found, err := sel.SelectEdges(shape)
+	if own == shape {
+		return found, err
+	}
+	seen, seenErr := sel.SelectEdges(own)
+	if seenErr != nil {
+		if err == nil {
+			return found, nil
+		}
+		return nil, seenErr
+	}
+	mates := cutshape.NewEdgeMates(ownNode(own), ownNode(shape))
+	taken, proven := mates.Of(edgeNodes(seen))
+	switch {
+	case err == nil && proven && mates.OnlyAdds(edgeNodes(found), taken), err == nil && !proven && mates.Allow(edgeNodes(seen), edgeNodes(found)):
+		return found, nil
+	case !proven:
+		return nil, fmt.Errorf(`%w: this operation reads the body as a mesh, and a selected edge has no proven counterpart there`, ErrUnsupported)
+	}
+	out := make([]*Edge, 0, len(taken))
+	for _, e := range shape.Edges() {
+		if taken[edgeNode(e)] {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// selectBlendEdges is selectEdges for a blend of b. A recipe repeats the blend on a mesh for a later operation, which reads
+// the record where the recipe is refused. The record keeps more names, so a recipe takes only what sel finds on the mesh
+// itself.
+func selectBlendEdges(sel EdgeSelector, b *Body, recipe bool) ([]*Edge, error) {
+	if recipe {
+		return sel.SelectEdges(b.operand())
+	}
+	return selectEdges(sel, b)
+}
+
+// selectBlendFaces is selectBlendEdges for faces.
+func selectBlendFaces(sel FaceSelector, b *Body, recipe bool) ([]*Face, error) {
+	if recipe {
+		return sel.SelectFaces(b.operand())
+	}
+	return selectFaces(sel, b)
+}
+
+// selectFaces is selectEdges for faces.
+func selectFaces(sel FaceSelector, b *Body) ([]*Face, error) {
+	return selectFacesOf(sel, b, b.operand())
+}
+
+// selectFacesOf is selectFaces for an operation that reads shape, a shape of b. The mate of a face has its origins.
+func selectFacesOf(sel FaceSelector, b, shape *Body) ([]*Face, error) {
+	own := b.whole()
+	found, err := sel.SelectFaces(shape)
+	if own == shape {
+		return found, err
+	}
+	seen, seenErr := sel.SelectFaces(own)
+	if seenErr != nil {
+		if err == nil {
+			return found, nil
+		}
+		return nil, seenErr
+	}
+	mates := cutshape.FaceMates(ownNode(own), ownNode(shape))
+	picked := faceNodes(seen)
+	taken := make(map[*topo.Face]bool, len(picked))
+	for _, f := range picked {
+		if mates[f] != nil {
+			taken[mates[f]] = true
+		}
+	}
+	if len(taken) < len(picked) {
+		if err == nil && cutshape.AllowFaces(mates, picked, faceNodes(found)) {
+			return found, nil
+		}
+		return nil, fmt.Errorf(`%w: this operation reads the body as a mesh, and a selected face has no counterpart there`, ErrUnsupported)
+	}
+	out := make([]*Face, 0, len(taken))
+	for _, f := range shape.Faces() {
+		if taken[faceNode(f)] {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}

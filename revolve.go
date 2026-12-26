@@ -368,7 +368,7 @@ func (d *Document) resolveEdgeAxis(ctx context.Context, ea EdgeAxis) (Constructi
 	if err := readOperands(ctx, &body); err != nil {
 		return ConstructionAxis{}, err
 	}
-	edges, err := q.SelectEdges(body.operand())
+	edges, err := selectEdges(q, body)
 	if err != nil {
 		// The selector's own explicit assertion failed: SelectEdges already
 		// returned its SelectionError, and the caller gets it unchanged.

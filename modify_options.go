@@ -56,14 +56,14 @@ func newAsymmetricChamfer(reference FaceSelector, otherDistance units.Value) (as
 // the selector errors the seed query takes. An edge with no adjacent face in
 // the resolved set, or with both, and a resolved face adjacent to no
 // expanded edge, are ErrCardinality.
-func resolveAsymmetricReference(b *Body, a *asymmetricChamferOpts, edges []*Edge) (map[*topo.Edge]*topo.Face, error) {
+func resolveAsymmetricReference(b *Body, a *asymmetricChamferOpts, edges []*Edge, recipe bool) (map[*topo.Edge]*topo.Face, error) {
 	if a.Foreign != "" {
 		return nil, fmt.Errorf(`%w: the asymmetric chamfer's reference is not a decad face query (%s)`, ErrDegenerate, a.Foreign)
 	}
 	if a.Reference == nil {
 		return nil, fmt.Errorf(`%w (the asymmetric chamfer's reference)`, errNilSelector)
 	}
-	faces, err := a.Reference.SelectFaces(b.operand())
+	faces, err := selectBlendFaces(a.Reference, b, recipe)
 	if err != nil {
 		return nil, err
 	}

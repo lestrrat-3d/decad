@@ -213,7 +213,7 @@ func selectAtLeastOneFace(ctx context.Context, body *Body, sel FaceSelector, wha
 	if err := readOperands(ctx, &body); err != nil {
 		return nil, err
 	}
-	faces, err := q.SelectFaces(body.operand())
+	faces, err := selectFaces(q, body)
 	if err != nil {
 		if errors.Is(err, ErrCardinality) {
 			return nil, err

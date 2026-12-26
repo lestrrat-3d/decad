@@ -217,14 +217,14 @@ func fillet(ctx context.Context, b *Body, sel EdgeSelector, r units.Value, o mod
 	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
-	return commitBlend(ctx, OperationFillet, b, func(ctx context.Context, b *Body, _ bool) (blended, error) {
-		return filletShape(ctx, b, sel, q, rmm, rDelta, o)
+	return commitBlend(ctx, OperationFillet, b, func(ctx context.Context, b *Body, recipe bool) (blended, error) {
+		return filletShape(ctx, b, sel, q, rmm, rDelta, o, recipe)
 	})
 }
 
 // filletShape rounds the edges of the shape b that q selects, and commits nothing.
-func filletShape(ctx context.Context, b *Body, sel EdgeSelector, q *EdgeQuery, rmm, rDelta float64, o modifyoption.FilletConfig) (blended, error) {
-	edges, err := q.SelectEdges(b.operand())
+func filletShape(ctx context.Context, b *Body, sel EdgeSelector, q *EdgeQuery, rmm, rDelta float64, o modifyoption.FilletConfig, recipe bool) (blended, error) {
+	edges, err := selectBlendEdges(q, b, recipe)
 	if err != nil {
 		return blended{}, err
 	}

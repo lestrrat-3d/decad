@@ -428,7 +428,7 @@ func threadForm(f ThreadForm) (threadplan.Form, error) {
 // resolveCylindricalFace resolves sel to exactly one face of b and returns it
 // with its cylinder.
 func resolveCylindricalFace(b *Body, sel FaceSelector) (*Face, Cylinder, error) {
-	faces, err := sel.SelectFaces(b)
+	faces, err := selectFacesOf(sel, b, b)
 	if err != nil {
 		return nil, Cylinder{}, err
 	}

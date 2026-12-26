@@ -3738,6 +3738,29 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   face at the edge by its plane or cylinder. A blend whose mesh
   result takes several producer identities is refused as well, because later
   operations have those identities by then.
+- **Selectors and the shape an operation reads.** A caller names edges and faces
+  of the body as it is seen. Another shape of it, the mesh of a second run or the
+  ordinary Boolean kept beside a sewn record, can start the same rim at another
+  point and leave its wedge undecided. So an operation resolves a selector with
+  `selectEdges` or `selectFaces` (`select_shape.go`), never on its own shape, and a
+  test over the package's source fails where one calls a selector itself. The
+  selector runs on both shapes. Where every edge or face it picks on the seen shape
+  has a proven mate, the mates are handed over. Where one has none, the operation
+  takes what the selector finds on its own shape, unless the proven mates show that
+  this is another selection: it lacks the mate of a picked edge, or holds that of
+  one not picked. A record made by a step can name its faces after that step while
+  its mesh does not, so there no face has a mate. With neither answer the result is
+  `ErrUnsupported`.
+  The recipe of a blend on the mesh of its operand takes only what the selector
+  finds on that mesh: where it finds nothing the recipe is refused, and later
+  operations read the record, whose faces keep more names.
+  Faces pair by their origins, and a mate borders the same faces. The other shape
+  can cut one curve in pieces, so its edges between two faces are joined into runs.
+  An edge has the one run with its ends whose pieces cover its line or circle in
+  order, where that run follows no other edge (`cutshape.EdgeMates`). Centre,
+  radius and axis agree to rounding. The corners may differ by what they are known
+  to, and an edge has no mate where that is over 1/16 of its size. Edges of other
+  curves have mates only where all edges between two faces are picked.
 - **Private to the command.** `readOperands` gives the command a private handle
   of the mesh, which the command reads instead of the body. The body itself
   never changes, so a query, `Verify` or another command that runs at the same
