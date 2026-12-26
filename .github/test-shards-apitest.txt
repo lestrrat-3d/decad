@@ -30,6 +30,7 @@
 #   shard 15:  608.98s over 353 tests
 #
 0	618.60	TestCommonAxisRevolveSharedArcSpanUlpRadii
+0	13.00	TestFacetedUndercutSurveyChargesTheBoundAcrossTheRay
 0	2.60	TestTappedMouthCornersLieWithinTheirBounds
 0	12.80	TestThreadEndCornersLieOnTheHelix
 0	56.40	TestThreadsMeshFinely
@@ -322,7 +323,6 @@
 2	0.01	TestContactPairMemoHitKeepsTopologyIdentity
 2	0.01	TestContactPairRepeatReturnsEqualPrivateReport
 2	0.01	TestContactPairSupportSetPastRim
-2	8.40	TestCoplanarContactRandomBoxPairs
 2	0.01	TestCopyLiftTranslationFaceted
 2	0.12	TestCrossingBlindPocketExtensions
 2	0.70	TestCutFlatOnPerpendicularShaft
@@ -589,6 +589,8 @@
 3	0.30	TestExtrudeVertexReachesDenotedCutEnds
 3	0.10	TestFacetedEdgeLengthNeverClaimsExact
 3	0.02	TestFacetedPrismUnionChamferOfEdgeBesideFarLugBuilds
+4	20.00	TestChargedChainChamferMixed
+5	38.00	TestUnionArcToothSectorJoinRefusals
 7	51.20	TestFacetedRetainedBlendSharedEndPlanes
 3	115.20	TestFacetedRetainedBlendSphereCornerSeamClear
 3	68.70	TestFacetedRetainedBlendSphereGalleryCornerBuild
@@ -1093,7 +1095,6 @@
 5	4.10	TestFacetedRetainedBlendRevolvedRim
 5	43.30	TestFacetedRetainedBlendSphereChainOpenEndRun
 5	54.90	TestFacetedRetainedBlendSphereCylEnd
-5	69.20	TestFacetedRetainedBlendStripClear
 5	4.50	TestFacetedShortStepArc
 5	0.10	TestFacetedUnionNestedBossShellVerified
 5	0.01	TestFilletBoxAllConvexEdges
@@ -1234,7 +1235,6 @@
 5	0.01	TestThickenStraightSweepSheetBuildsReplayableSolid
 5	0.01	TestTiltedPrismPublishesBoundedVolume
 5	0.01	TestUndercutArcWindowFollowsTheRecord
-5	11.10	TestUnionArcToothSectorJoinRefusals
 5	0.01	TestUnionCommandCopiesItsBodies
 5	0.10	TestUnionHoledSharedSpanSharpSector
 5	14.10	TestUnionHubAndManyRadialLugs
@@ -2056,7 +2056,6 @@
 9	19.40	TestChamferFreeformRimRefusals
 9	0.01	TestChamferPartOfBareBoxEdgesStaysRefused
 9	6.90	TestChamferTangentChainAcrossPlanesStep
-9	30.60	TestChargedChainChamferMixed
 9	0.10	TestClassBFlushPinUnion
 9	0.04	TestClearanceCellReadingsContainTruth
 9	10.50	TestClearanceOracleCurvedPairs
@@ -2348,6 +2347,8 @@
 10	0.01	TestExtrudeToNearlyPlanarRevolveFaceRefuses
 10	0.01	TestFaceLoopsKeepTheirIdentity
 10	0.30	TestFacetedRetainedBlendReflexSide
+11	29.00	TestFacetedRetainedBlendStripClear
+13	20.00	TestCoplanarContactRandomBoxPairs
 14	73.60	TestFacetedRetainedBlendSphereChainAfterArc
 10	40.90	TestFacetedRetainedBlendSphereCornerBuildRadiusOne
 10	1.40	TestFacetedSourcePlacement
