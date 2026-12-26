@@ -31,7 +31,9 @@ import (
 // fillet band's pipe patches are read by brepFilletUndercuts (Table DF's DF7).
 // The reading is a normal-direction membership, unaffected by a face's
 // displacements, as a prism's is (agent-docs/prism-boolean-design.md §12).
-func brepUndercuts(budget *proofbound.WorkBudget, b *topo.Body, bp breprecord.Payload, pull r3.Vec) undercutOutcome {
+// allow is how far the pull may turn; a record with bands is read only with
+// none.
+func brepUndercuts(budget *proofbound.WorkBudget, b *topo.Body, bp breprecord.Payload, pull r3.Vec, allow float64) undercutOutcome {
 	if bp.BossShell != nil || bp.PocketShell != nil {
 		return undercutOutcome{reason: surveyPayloadStaged}
 	}
@@ -52,7 +54,7 @@ func brepUndercuts(budget *proofbound.WorkBudget, b *topo.Body, bp breprecord.Pa
 		}
 		verdict, ok := brepgeom.PullDecision(brepgeom.PullFace{
 			Frame: f.Frame, Transform: bp.Xform, Wall: f.DirectionWall(),
-			Planar: f.Planar(), Outward: f.Outward,
+			Planar: f.Planar(), Outward: f.Outward, Allow: allow,
 		}, pull, work)
 		if !breprecord.ListVerdict(&faces, &undecided, face, verdict, ok) {
 			return undercutOutcome{}

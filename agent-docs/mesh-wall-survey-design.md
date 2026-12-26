@@ -74,4 +74,63 @@ asks for `VerifyAll` at half the chord a Boolean of the body with itself would u
 full chord that bound hides a wall a mesh Boolean of the same part proves too thin. A body with no such mesh, or one
 whose boundary is unproven, reads `DiagUnsupportedSurveyPayload`.
 
-`Verify` alone builds this mesh, and only when a tool thickness is asked for.
+`Verify` alone builds this mesh, and only when a tool thickness is asked for, or for a pull that §8 cannot show free.
+
+## 8. Faces an exact body blocks itself
+
+The normal rule (`agent-docs/verification-design.md` §6) clears a face looking exactly against the pull. That is right for
+the face the mould parts at, and wrong for one with material behind it, such as the inner wall of a shelled box pulled
+sideways. Where the normal rule finds every face of an exact solid clear, `internal/verifyrun/blocked_pull.go` asks the
+second question.
+
+Call a face looking exactly against the pull a back face. A line along the pull that meets no edge enters material only
+through a back face, because every other face looks along the pull or square to it. So where no two back faces share area
+across the pull, almost every line enters once, its material is one piece, and no area of any face is blocked.
+
+| Decision | Rule |
+|---|---|
+| B1 | At most one back face proves the pull free. The faces counted are those of the built body, chamfer patches included. |
+| B2 | A BRep, a prism and a stack are read through their face view. Two back faces share no area when they lie in one plane, by exact levels with no bound; when their boxes across the pull are apart, each widened by every bound its record carries; or when `prismcells.SectionsApart` finds their regions apart, both recorded in one frame with no displacement. A record with bands or an inset rim trims its faces, so only B1 reads it. |
+| B3 | A stack of one slab, or of two that share one level, is free along its own axis: a line's material is in one slab or in both, which is one piece. A cup is two such slabs. |
+| B4 | A revolved body pulled exactly along its axis is read by B2 on its meridian: two rings share area only where the radii of their segments do. An end cap of a partial turn holds the axis direction and is no back face. Turned by exactly half a turn and pulled along the radius a quarter turn from both ends, its two end caps lie in one plane, and no other cleared face is a back face, so it is free. |
+| B5 | Every other body is read by the rays of §6 through the mesh of §7. Each facet stands for a piece of its own face, joined to its neighbours' pieces as the facets are, within the mesh's bound. So a hit counts only where the ray leaves its own triangle and meets the blocking one farther inside their edges than that bound and the rounding of the ray can move it (`meshthick.UndercutsOfMoved`): the line through the matching point of the true face then still enters material beyond it. The strips of a cap blend, a draft or a banded face pair their points farther apart than the bound they publish (`agent-docs/tessellation-reach-design.md` §7.4), so rays do not read those bodies. A hit lists the blocked faces and reads `DiagUndercut`, with `undecided` set. Rays that miss prove nothing, so the body reads `DiagUndecidedUndercut`. |
+| B6 | A stack without a face view (a group, or one enclosing a cavity) is read by the rays alone, and reads `DiagUnsupportedSurveyPayload` where they find nothing. |
+
+A pull is never shown free by rays, and a body that B1 to B4 show free builds no mesh.
+
+The normal rule itself reads a pull exactly along a revolved body's axis from the recorded meridian: a wall's component
+along the axis is that of its segment's normal in the sketch plane, decided in exact numbers. A pull exactly along the
+radius at a whole quarter turn from the sweep's start plane is exact too: the sign of a wall's component is that of its
+radial part and of the quarter the sweep covers, and an end cap's is that of its azimuth
+(`revolvesurvey.QuarterSweep`). For any other pull the components are floats, and a wall is clear or opposed only where
+its whole range lies farther from zero than the rounding and the record's own bounds.
+
+## 9. What a pull direction states
+
+A part turned by `Transform` holds the rounded matrix of a rotation, and its turned axis is rarely a vector of three
+float64 numbers. Read exactly, the walls of a turned box are not even square to each other, and a wall opposes every pull
+by its last digit. The pull question is asked about a part that was moved rigidly, so
+`internal/verifyrun/pull_cells.go` judges an exact body as one. Every other query keeps the exact image under the stored
+matrix.
+
+| Reading | What it states |
+|---|---|
+| Sound | The body moved rigidly is proven free, for all faces at once, along a direction that the given numbers state. |
+| Violating | A face of that body opposes the given numbers themselves, or the body blocks one along them, and no such free direction was found. It does not state that every direction the numbers can state is blocked. |
+| Suspect | Neither is proven. |
+
+| Decision | Rule |
+|---|---|
+| C1 | Let M be the exact map from the record's sketch coordinates to the world, and e its orthonormality defect (`massmoment.MapCharge.Stretch`), the sum of the entries of \|MᵀM − I\|. Its polar factor Q is a rotation, or a rotation with a mirror, with \|Q − M\| ≤ e: M = QS with S symmetric, so \|Q − M\| = \|S − I\| is the largest \|σ − 1\| over the singular values σ of M, and \|σ − 1\| ≤ \|σ − 1\|(σ + 1) = \|σ² − 1\| ≤ e. |
+| C2 | The body judged is the record turned by Q. A direction c that frees the record in its own coordinates, by §8 and with no placement, frees that body along Qc, because Q keeps every angle. |
+| C3 | The numbers p state a direction where a vector v along it has every coordinate within 2⁻⁵¹\|p\| + e\|v\| of p. 2⁻⁵¹, about 4.4e-16, is half a unit in the last place of an angle between 4 and 2π radians, so it covers the rounding of any turn within one full circle: a turn by 270 degrees holds 1.8e-16 where the true matrix holds zero. A slope below that counts as straight. |
+| C4 | Membership is proven by the held matrix: some λ > 0 has every coordinate of λMc within 2⁻⁵¹\|p\| of p, in exact numbers. Then v = λQc differs from λMc by at most e\|v\|. |
+| C5 | The directions c tried are the axes of the sketch plane, each straight wall's direction and normal, unnormalized, and p taken back by M and rounded. Each must pass C4. Directions that are exactly parallel count once, and at most eight of the record's own are compared, so the number of surveys does not grow with the walls. Each survey charges the work budget. |
+| C6 | A direction that §8 proves free for the record gives Sound. The stored image under M gives no verdict of its own. |
+| C7 | Without one, the record is judged by the given numbers. Where M is exact (e = 0) they are taken exactly, so any slope of a face against them is an undercut. Otherwise the first direction c that passes C4 stands for them. Qc lies within an angle of 2(2⁻⁵¹ + e) of p, so a face counts as opposed only where its component stays below zero and off exactly antiparallel for every turn of that size (`survey2d.PlacedFrameMap.Allow`), in exact numbers for every record but a revolved one pulled aslant, whose floats charge it. A face closer than that is undecided. |
+| C8 | Where a direction clears the normal rule but is not proven free, the rays of B5 take over. On a body moved by a rounded map the distance from Q's body to the stored image adds to the mesh's bound. |
+| C9 | This holds for a map with e ≤ 2⁻⁴⁴, about a hundred roundings of a turn. `r3.Transform` holds no scale or shear, so such a map is a rounded motion. |
+
+A record whose survey reads the placed faces (a cap blend, a draft, a BRep with bands or a shelled boss or pocket) has no
+form in its own coordinates. Both its verdicts, and those of a map beyond C9, are about the stored image and the given
+numbers alone, as §8 states them. A faceted body is judged by §6 alone.
