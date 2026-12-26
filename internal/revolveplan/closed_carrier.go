@@ -71,7 +71,7 @@ func (rp Payload) CompleteRing(ctx context.Context) (CompleteRingRecord, bool, e
 	if proof.DyCmp(rho, minor) <= 0 {
 		return CompleteRingRecord{}, false, nil
 	}
-	resolved, err := revolveaxis.ResolveLoopWithFreeform(ctx, rp.Profile.Outer, freeform.NewFreeformWork(), "closed ring", rp.ChargedWalk, rp.Ax.SnapTol, rp.Ax.RadialLower)
+	resolved, err := revolveaxis.ResolveLoopWithFreeform(ctx, rp.Profile.Outer, freeform.NewFreeformWork(), "closed ring", rp.ChargedWalk, rp.Ax.SnapTol, rp.Ax.FreeformLower)
 	if err != nil {
 		if ctx.Err() != nil {
 			return CompleteRingRecord{}, false, ctx.Err()

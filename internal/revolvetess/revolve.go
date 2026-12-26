@@ -224,7 +224,7 @@ func ResolveRevolve(ctx context.Context, rp revolvePayload) (*revolveplan.Resolu
 func ResolveRevolveWithLimit(ctx context.Context, rp revolvePayload, workLimit uint64) (*revolveplan.Resolution, error) {
 	return revolveplan.Resolve(ctx, revolveplan.ResolveInput{
 		Lift: rp.Lift(), Loops: append([]loopRecord{rp.Profile.Outer}, rp.Profile.Holes...),
-		Charge: rp.ChargedWalk, SnapTol: rp.Ax.SnapTol, RadialLower: rp.Ax.RadialLower,
+		Charge: rp.ChargedWalk, SnapTol: rp.Ax.SnapTol, RadialLower: rp.Ax.RadialLower, FreeformLower: rp.Ax.FreeformLower,
 		Transform: rp.Xform, Corners: rp.AxisCorners(), WorkLimit: workLimit,
 	})
 }

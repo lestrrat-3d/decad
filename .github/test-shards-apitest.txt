@@ -1475,6 +1475,7 @@
 6	0.20	TestRevolveQuarterCapRadialRimFilletMeasurements
 6	3.80	TestRevolveSectorRepeatedAnnularCylinderCutVerified
 6	0.02	TestRevolveShellClosedRefusals
+6	3.00	TestRevolveSplineProfileAcrossAxisRefuses
 6	0.01	TestRevolveTessellateRefusals
 6	0.30	TestRevolveUnionWithAPrismMeasuresTheAnalyticVolume
 6	0.01	TestRevolveVertexIntegerStaysExact
@@ -2276,6 +2277,7 @@
 9	0.70	TestShellSideOpeningArcs
 9	0.40	TestShellSideOpeningCircleJunctions
 9	0.01	TestShellStackedBossOpenAtBottomRefusesCollapsedCavity
+9	6.00	TestSplineWallKnobTakesBoreAndStem
 9	0.03	TestStackBrepScaledAtPlacedAndRepeated
 9	0.02	TestStackedUnionEnclosedVoidTakesMeshPath
 9	0.01	TestStitchClosesABoundedPatchedWallWithChargedVolumeBound
@@ -2752,6 +2754,7 @@
 11	0.01	TestRevolveFullTurnStaysApproximate
 11	0.01	TestRevolveReflectedSphereAndConeNormals
 11	0.05	TestRevolveShellSolidCylinder
+11	6.00	TestRevolveSplineWallOnSolidCore
 11	0.20	TestRevolveTessellateChargesPlacementRoundingSeparately
 11	0.50	TestRevolveTessellateSphericalBand
 11	0.01	TestRevolveToFaceAngularHalfDiskCap

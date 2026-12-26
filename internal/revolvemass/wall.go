@@ -31,8 +31,8 @@ func WallAxisMoment(w survey2d.SegmentWalk, kind revolveaxis.WallKind, segs []se
 	if kind == revolveaxis.WallFreeform {
 		lengthLower, _ := proofbound.BoundedEnds(proofbound.MeasuredScalar(w.Length, w.LengthBound))
 		lower := 0.0
-		if lengthLower > 0 && ax.RadialLower > 0 {
-			lower = math.Max(0, math.Nextafter(lengthLower*ax.RadialLower, math.Inf(-1)))
+		if lengthLower > 0 && ax.FreeformLower > 0 {
+			lower = math.Max(0, math.Nextafter(lengthLower*ax.FreeformLower, math.Inf(-1)))
 		}
 		upper := w.AxisMomentUpper
 		if tight {

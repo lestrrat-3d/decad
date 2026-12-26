@@ -172,7 +172,15 @@ func (rp Payload) Transform() r3.Transform { return rp.Xform }
 // prism's or loft's, not merely a weaker version of it.
 func (rp Payload) ProvesSimple(ctx context.Context) bool {
 	return revolveaxis.ProvesSimple(ctx, rp.Profile, rp.Ax, rp.Full, rp.RadialProof,
-		rp.SectionDelta, prismextent.ProfileBoundaryExtremes)
+		rp.SectionDelta, scanWithMinimumBound)
+}
+
+// scanWithMinimumBound is ProfileBoundaryReach in the injected scan's shape,
+// with the minimum's own bound.
+func scanWithMinimumBound(ctx context.Context, profile momentinput.Profile, gu, gv float64,
+	work *freeform.FreeformWork, walks *momentinput.ProfileWalks) (float64, float64, float64, error) {
+	reach, err := prismextent.ProfileBoundaryReach(ctx, profile, gu, gv, work, walks)
+	return reach.Lo, reach.Hi, reach.LoBound, err
 }
 
 // SheetRunsAgainst implements topo.SheetWalker for a partial turn. Its walls go along

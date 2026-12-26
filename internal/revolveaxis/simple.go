@@ -44,7 +44,7 @@ import (
 //
 // NO FREE-FORM GATE IS ADDED HERE. A revolve build calls
 // revolveplan.ResolveAxisSide, whose AuditProfileAxisContact
-// (recorded_walks.go) refuses a free-form generator when Frame.RadialLower is
+// (recorded_walks.go) refuses a free-form generator when Frame.FreeformLower is
 // not positive. This leg adds no free-form check of its own.
 //
 // A direct Revolve can carry the strict positive-side proof produced by
@@ -86,7 +86,8 @@ import (
 // comparison — never a number the accompanying bound does not cover.
 //
 // scan is the root's profile extreme reader (prismextent.ProfileBoundaryExtremes),
-// injected as ExtentAlong's is.
+// injected as ExtentAlong's is. Only the minimum is read, so the scan may state
+// the minimum's own bound.
 func ProvesSimple(ctx context.Context, profile momentinput.Profile, ax Frame, full, radialProof bool,
 	sectionDelta float64, scan ExtentScan) bool {
 	if !full || sectionDelta != 0 {

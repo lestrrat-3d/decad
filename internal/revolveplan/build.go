@@ -399,7 +399,7 @@ type revJunction struct {
 // loop's side area.
 func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref provenance.Producer, rp Payload, b revolvemesh.RevolveBasis, li int, loop sectionrecord.LoopRecord, work *freeform.FreeformWork, frame massmoment.MapCharge) (revLoopParts, error) {
 	resolved, err := revolveaxis.ResolveLoopWithFreeform(ctx, loop, work, "the revolve wall build",
-		rp.ChargedWalk, rp.Ax.SnapTol, rp.Ax.RadialLower)
+		rp.ChargedWalk, rp.Ax.SnapTol, rp.Ax.FreeformLower)
 	if err != nil {
 		return revLoopParts{}, err
 	}

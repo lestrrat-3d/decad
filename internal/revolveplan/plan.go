@@ -28,7 +28,9 @@ type ResolveInput struct {
 	Charge      revolveaxis.WalkCharge
 	SnapTol     float64
 	RadialLower float64
-	Transform   r3.Transform
+	// FreeformLower is the axis clearance of the profile's free-form segments alone (revolveaxis.Frame).
+	FreeformLower float64
+	Transform     r3.Transform
 	// Corners says that the sweep is a solid's partial turn (Payload.AxisCorners).
 	Corners bool
 	// WorkLimit applies only when a composite Sweep replays its certified
@@ -38,17 +40,17 @@ type ResolveInput struct {
 
 // Resolution holds the recorded walks and count-independent coordinate bounds.
 type Resolution struct {
-	Basis       revolvemesh.RevolveBasis
-	Ideal       revolvemesh.RevolveBasis3Iv
-	Loops       []sectionrecord.LoopRecord
-	Resolved    []revolveaxis.ResolvedWalks
-	Junctions   [][]revolvemesh.RevMeridian
-	RhoMax      float64
-	CoordMax    float64
-	SamplePrior float64
-	DeltaCPrior float64
-	DeltaRPrior float64
-	RadialLower float64
+	Basis         revolvemesh.RevolveBasis
+	Ideal         revolvemesh.RevolveBasis3Iv
+	Loops         []sectionrecord.LoopRecord
+	Resolved      []revolveaxis.ResolvedWalks
+	Junctions     [][]revolvemesh.RevMeridian
+	RhoMax        float64
+	CoordMax      float64
+	SamplePrior   float64
+	DeltaCPrior   float64
+	DeltaRPrior   float64
+	FreeformLower float64
 }
 
 type walkView []revolveaxis.ResolvedWalks
@@ -76,7 +78,7 @@ func Resolve(ctx context.Context, input ResolveInput) (*Resolution, error) {
 			return nil, err
 		}
 		r, err := revolveaxis.ResolveLoopWithFreeform(ctx, loop, work, "revolve tessellation",
-			input.Charge, input.SnapTol, input.RadialLower)
+			input.Charge, input.SnapTol, input.FreeformLower)
 		if err != nil {
 			return nil, err
 		}
@@ -109,7 +111,7 @@ func Resolve(ctx context.Context, input ResolveInput) (*Resolution, error) {
 		Basis: basis, Ideal: ideal, Loops: input.Loops, Resolved: resolved, Junctions: junctions,
 		RhoMax: rhoMax, CoordMax: coordMax, SamplePrior: samplePrior,
 		DeltaCPrior: deltaCPrior, DeltaRPrior: deltaRPrior,
-		RadialLower: input.RadialLower,
+		FreeformLower: input.FreeformLower,
 	}, nil
 }
 
@@ -203,7 +205,7 @@ func PlanCounts(input CountInput) (Counts, error) {
 					len(chain.Stations) != input.MeridianFloor[li][k] {
 					return Counts{}, fmt.Errorf(`%w: shared free-form stations have a different meridian count`, decaderr.ErrUnsupported)
 				}
-				if chain.Sagitta >= res.RadialLower {
+				if chain.Sagitta >= res.FreeformLower {
 					return Counts{}, fmt.Errorf(`%w: a free-form meridian's chord tube reaches the revolve axis`, decaderr.ErrUnsupported)
 				}
 				counts.Freeform[li][k] = &chain
