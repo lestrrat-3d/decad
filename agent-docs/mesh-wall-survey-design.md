@@ -11,6 +11,8 @@ report publishes.
 | Decision | Rule |
 |---|---|
 | W1 | From the centre of each held triangle of nonzero area, a ray runs along the inward normal, the negated normal of a mesh wound counter-clockwise seen from outside. The ray's length to the nearest other triangle, at least `1e-9` of the mesh diameter away, is one thickness sample. The triangle the ray starts on is skipped. |
+| W1a | A ray counts only when the surfaces at its two ends are proven to face each other within the caller's draft allowance α (`agent-docs/verification-design.md` §6): the angle between the first normal and the reverse of the second, plus each normal's doubt, is at most α. |
+| W1b | A normal comes from what is certain of the facet's face. A face with a recorded plane, cylinder, cone, sphere or torus gives that surface's normal (`Face.NormalAt`), with the face's own bound and the turn over `MeshBound`. A flat face with no surface gives the facet's normal, off by at most `asin(2·MeshBound/height)`. A mesh with `MeshBound` 0 is the solid, and its facet normals are exact. Every other contact has none: a displacement bound and the neighbouring facets do not bound a surface's normal. The turn is taken over `MeshBound` plus W3's ray rounding, a facet whose rounded cross product may be over 10⁻⁶ rad off gives no normal, and the angles add rounded up. |
 | W2 | The sampled thickness `s` is the smallest sample. The thinnest wall of the true body is no larger than `s`, because it is the minimum over every surface point and the samples are a subset of them. |
 | W3 | The upper bound is `s + 2·MeshBound + 1e-9·max(diameter, s)`: `s` widened by the held mesh's proven displacement bound at each end of the wall, and by an allowance for the float rounding of the ray casts. |
 | W4 | The reading published as the wall is the interval from zero to that upper bound: value and bound both half of it, `Approximate`. The lower end is zero because the rays prove no wall is thick enough. |
@@ -20,10 +22,11 @@ report publishes.
 ## 2. What it does not claim
 
 The survey never reports a body `Sound` on the wall: a passing wall check needs a lower bound, and rays give only an
-upper one. A thick body reads `Suspect` with an undecided wall, and a thin one reads `Violating`.
+upper one. A thick body reads `Suspect` with an undecided wall, and a thin one reads `Violating`. Where rays hit but none
+counts, the body reads `Suspect` with an undecided wall.
 
-A knife edge counts. A ray from a face near an acute edge, such as the rim where a bore meets a face at a shallow
-angle, leaves the material a short way off, so such an edge reads as a wall as thin as the ray. The wall is thin there.
+An edge wider than α is no wall, however close a ray runs to it. A wedge of an angle within α is one. A wall with no
+certain normal on either side reads `Suspect`.
 
 The mesh must be closed and wound counter-clockwise seen from outside, which a mesh Boolean result is. A mesh that is
 not gives a reading without meaning.
@@ -41,7 +44,8 @@ visits the boxes stays fixed: hits a rounding apart are common on flat walls, an
 
 ## 4. Verification
 
-The sampler tests measure a box, a cube, a cube with a cavity pushed to 1 mm from one face and a wedge. The API tests
+The sampler tests measure a box, a cube, a cube with a cavity pushed to 1 mm from one face, a wedge, and a 45° prism that
+reads its two parallel ends at α = 15°. The API tests
 union two 1 mm plates crossing at 45 degrees and require a proven `DiagWallTooThin` against a 2 mm tool, an undecided
 wall against a 0.5 mm tool, and no thin finding for 8 mm plates against a 2 mm tool. A reading scaled below the upper
 bound turns the second test red, and a survey that casts no rays turns the first red.
