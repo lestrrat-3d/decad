@@ -4060,3 +4060,4 @@
 0	2.22	TestCountersinkNearTheHubGoesToTheMesh
 7	0.10	TestShellOpensAnObliqueSide
 5	2.00	TestMovedCylinderIsExact
+1	2.17	TestTurnedToolsThroughEveryBoxFace

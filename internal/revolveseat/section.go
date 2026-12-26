@@ -29,7 +29,12 @@ import (
 // stand-in hold the same part of the Revolve, and neither holds anything of it outside the levels. The answers are
 // revolveplan.PrepareCommonAxis's; a miss leaves the pair to another route.
 func Section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (revolveplan.Payload, bool, bool, error) {
-	cut, ok, empty, err := section(ctx, op, a, b, 0, nil)
+	return SectionNamed(ctx, op, a, b, nil)
+}
+
+// SectionNamed is Section for a prism whose faces take their names from origins, by role. nil reads the prism's body.
+func SectionNamed(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, origins func(role string) []provenance.Ref) (revolveplan.Payload, bool, bool, error) {
+	cut, ok, empty, err := section(ctx, op, a, b, 0, origins)
 	if cut.inPartOnly() {
 		return revolveplan.Payload{}, false, false, err
 	}
