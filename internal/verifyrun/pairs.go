@@ -18,6 +18,9 @@ import (
 	"github.com/lestrrat-3d/decad/internal/clearance/pairkernel"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/prismcells"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/tolerance"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/verifyoption"
@@ -299,7 +302,14 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		return out, nil
 	}
 	if outcome != boundaryaudit.InterferenceMeasured {
-		out.diagnostics = append(out.diagnostics, UndecidedPairDiag(a, b, a, b, res.Verdict, outcome))
+		d := UndecidedPairDiag(a, b, a, b, res.Verdict, outcome)
+		if reach, thin, err := thinWallOverlap(ctx, a, b); err != nil {
+			return verifyPairOutcome{}, err
+		} else if thin {
+			d.Message = fmt.Sprintf("the walls of the two bodies overlap or touch within rounding as stored: "+
+				"move one body away from the other by more than %.1g mm, or join them", 2*reach)
+		}
+		out.diagnostics = append(out.diagnostics, d)
 		out.undecided = true
 		return out, nil
 	}
@@ -334,6 +344,28 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		out.undecided = true
 	}
 	return out, nil
+}
+
+// thinWallOverlap reports whether two prisms of one direction share levels and have sections that only the exact numbers
+// show to overlap, with the distance that parts them clearly. It words an undecided pair and decides nothing.
+func thinWallOverlap(ctx context.Context, a, b *topo.Body) (float64, bool, error) {
+	pa, okA := a.Payload.(prismrecord.Payload)
+	pb, okB := b.Payload.(prismrecord.Payload)
+	if !okA || !okB {
+		return 0, false, nil
+	}
+	off, ok := liftOffset(pa, pb)
+	if !ok {
+		return 0, false, nil
+	}
+	alo, ahi := levels(pa, nil)
+	blo, bhi := levels(pb, off.dz)
+	moved, ok := off.profile(pb.Profile)
+	if !ok || ahi.Cmp(blo) <= 0 || bhi.Cmp(alo) <= 0 {
+		return 0, false, nil
+	}
+	return prismcells.ThinOverlap(ctx, proofbound.NewWorkBudget(ctx),
+		[]momentinput.Profile{pa.Profile}, []momentinput.Profile{moved})
 }
 
 // cutToolPair proves that a public Cut result cannot overlap its consumed tool.

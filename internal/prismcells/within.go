@@ -27,7 +27,7 @@ func SectionWithin(ctx context.Context, budget *proofbound.WorkBudget, inner, ou
 	if identicalCircles(inner, outer) {
 		return true, ctx.Err()
 	}
-	return sectionCells(ctx, budget, inner, outer, true, func(inA, inB bool) bool { return !inA || inB })
+	return heldCells(ctx, budget, inner, outer, true, true)
 }
 
 // SectionWithinUnion is SectionWithin for outer regions that may overlap one
@@ -42,14 +42,25 @@ func SectionWithinUnion(ctx context.Context, budget *proofbound.WorkBudget, inne
 	if identicalCircles(inner, outer) {
 		return true, ctx.Err()
 	}
-	return sectionCells(ctx, budget, inner, outer, false, func(inA, inB bool) bool { return !inA || inB })
+	return heldCells(ctx, budget, inner, outer, false, true)
 }
 
 // SectionsApart reports whether two exact sections in one plane's
 // coordinates share no interior point: no cell of their arrangement lies in
-// both. It certifies as SectionWithin does.
+// both. It certifies as SectionWithin does. A touch within Sketch's tolerance proves nothing: onlyTouching reads those in
+// exact numbers.
 func SectionsApart(ctx context.Context, budget *proofbound.WorkBudget, a, b []momentinput.Profile) (bool, error) {
-	return sectionCells(ctx, budget, a, b, true, func(inA, inB bool) bool { return !inA || !inB })
+	return heldCells(ctx, budget, a, b, true, false)
+}
+
+// heldCells is sectionCells for a within b, or for a apart from b, where no overlap or gap that Sketch's tolerance hides
+// contradicts its answer (onlyTouching).
+func heldCells(ctx context.Context, budget *proofbound.WorkBudget, a, b []momentinput.Profile, readB, within bool) (bool, error) {
+	ok, err := sectionCells(ctx, budget, a, b, readB, func(inA, inB bool) bool { return !inA || inB == within })
+	if err != nil || !ok {
+		return false, err
+	}
+	return onlyTouching(budget, a, b, within)
 }
 
 // sectionCells arranges a and b in one scene and reports whether every cell's
