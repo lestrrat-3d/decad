@@ -42,19 +42,19 @@ func outlineDeclined(why string) error {
 	return fmt.Errorf("%w: sector outlines %s", decaderr.ErrUnsupported, why)
 }
 
-// CrossOutlines compares two outlines. It returns nil when the true outlines
-// share no point, the crossing when they change sides at one place no wider
-// than limit, and an unsupported error otherwise.
+// CrossOutlines compares two outlines. It returns false when the true outlines
+// share no point, the crossing and true when they change sides at one place no
+// wider than limit, and an unsupported error otherwise.
 //
 // A point the true outlines share has held points of both within their bounds,
 // and those are at most beta = a.Bound + b.Bound apart. So when every held
 // point of a that is within beta of b is at most R from At, each shared point
 // is within R + beta of At.
-func CrossOutlines(a, b Outline, limit float64) (*OutlineCrossing, error) {
+func CrossOutlines(a, b Outline, limit float64) (OutlineCrossing, bool, error) {
 	scale := max(outlineScale(a), outlineScale(b))
 	if len(a.Points) < 2 || len(b.Points) < 2 || !(a.Bound >= 0) || !(b.Bound >= 0) ||
 		!(scale >= outlineScaleLeast) || !(scale <= outlineScaleLimit) || !(limit > 0) {
-		return nil, outlineDeclined("have no finite extent")
+		return OutlineCrossing{}, false, outlineDeclined("have no finite extent")
 	}
 	// eps covers the rounding of one distance between points of this scale.
 	eps := 0x1p-46 * scale
@@ -62,7 +62,7 @@ func CrossOutlines(a, b Outline, limit float64) (*OutlineCrossing, error) {
 	beta := proofbound.AbsSumUpper(a.Bound, b.Bound)
 	cross, err := heldOutlineCrossing(a, b)
 	if err != nil {
-		return nil, err
+		return OutlineCrossing{}, false, err
 	}
 	work := outlineCells{budget: outlineCellBudget, leaf: beta / 8}
 	reach := 0.0
@@ -86,12 +86,12 @@ func CrossOutlines(a, b Outline, limit float64) (*OutlineCrossing, error) {
 				return nil
 			})
 			if err != nil {
-				return nil, err
+				return OutlineCrossing{}, false, err
 			}
 		}
 	}
 	if cross == nil {
-		return nil, nil
+		return OutlineCrossing{}, false, nil
 	}
 	// A larger disk is as good a proof, and its rim keeps two outlines that
 	// meet at a flat angle further apart.
@@ -99,14 +99,14 @@ func CrossOutlines(a, b Outline, limit float64) (*OutlineCrossing, error) {
 	for radius := least; radius <= limit; radius *= 2 {
 		ok, err := work.portsAlternate(a, b, *cross, radius, eps)
 		if err != nil {
-			return nil, err
+			return OutlineCrossing{}, false, err
 		}
 		if ok {
 			cross.Radius = radius
-			return cross, nil
+			return *cross, true, nil
 		}
 	}
-	return nil, outlineDeclined("cross with no certified change of sides")
+	return OutlineCrossing{}, false, outlineDeclined("cross with no certified change of sides")
 }
 
 // Clear reports whether the crossing's disk meets neither the disk of radius

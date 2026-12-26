@@ -136,11 +136,11 @@ func crossingGroups(cert *facetedrecord.RevolveLoftSectorCertificate, single []s
 			} else if n == 2 && math.Abs(middle[a]-middle[b]) > math.Pi {
 				at, a, b = j, b, a
 			}
-			cross, err := facetproof.CrossOutlines(outlines[a], outlines[b], sectorCrossingLimit)
+			cross, crosses, err := facetproof.CrossOutlines(outlines[a], outlines[b], sectorCrossingLimit)
 			if err != nil {
 				return nil, err
 			}
-			if cross == nil {
+			if !crosses {
 				continue
 			}
 			var others []facetproof.Outline
@@ -153,7 +153,7 @@ func crossingGroups(cert *facetedrecord.RevolveLoftSectorCertificate, single []s
 				return nil, fmt.Errorf("%w: a sector crossing is not clear of the hub or of a third sector",
 					decaderr.ErrUnsupported)
 			}
-			next[at] = cross
+			next[at] = &cross
 		}
 	}
 	if len(next) == n {
