@@ -277,18 +277,26 @@ admitted sectors use one ring mesh.
 Serial and variadic `Union` use the same constructor; serial joins retain the
 original Revolve, source certificate, placed sources, and dynamic ring IDs.
 
-The held mesh is the boundary of the polygonal hub P and of the held sectors L with
-their shared root faces cancelled: both use the ring's vertices there, and a root
-face between two stations is plane. The mesh therefore holds P and L side by side.
-The true solid is P, the part of the Revolve outside P, and the sectors outside P.
+The volume bound compares the true solid B ∪ T with the held one P ∪ L. B is the
+Revolve, T the sectors cut by the root cone, P the polygonal hub and L the held
+sectors. The mesh is the boundary of P and L with their shared root faces cancelled:
+both use the ring's vertices there, and a root face between two stations is plane.
 
-- About +X, the Revolve's sections are circles and P's are polygons in them. The part
-  outside P is at most the sum of r²t³/12 over the angle steps t, run along the axis,
-  with r² averaged along each frustum.
+- At one axial position, span i of the meridian bounds a disk Dᵢ of B and an
+  inscribed polygon Pᵢ of P. A point is in B when it lies in an odd number of the
+  disks, and in P when it lies in an odd number of the polygons. So B and P agree
+  outside the wedges Dᵢ \ Pᵢ. P can leave B: a groove's inner chords add material.
+- Let K be the uncut sectors and K' the held ones, so T = K \ D and L = K' \ Pᵣ,
+  where D and Pᵣ are the disk and the polygon of the root span. Outside the wedges D
+  and Pᵣ agree, so T and L differ there only where K and K' differ outside D. The
+  source meshes' volume bounds and the cap errors hold that part.
+- About +X the wedges of one span hold at most the sum of r²t³/12 over the angle
+  steps t, run along the axis, with r² averaged along the frustum. The bound adds all
+  spans, so it holds every wedge, those at the roots included.
 - About a general axis no certified scale carries that volume to the denoted map, so
   the ring's chord error is swept over the full area.
-- L and the sectors outside P share their root faces and differ by the sectors' own
-  errors, which add up. Vertex rounding is swept over the full area.
+- Vertex rounding, the crossing nodes and the gap between the tool's cone and the
+  root cone are swept over the full area.
 
 The area bound is the sum of the full upper areas.
 

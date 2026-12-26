@@ -437,13 +437,12 @@ func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
 	if err != nil {
 		return nil, nil, err
 	}
-	// The mesh is the boundary of the polygonal hub P and of the held sectors L
-	// with the root faces they share cancelled: both use the ring's vertices
-	// there, and a root face between two stations is plane. So it holds P and L
-	// side by side. The true solid is P, the Revolve outside P, and the sectors
-	// T outside P. The first difference is the ring's volume. L and T outside P
-	// have the same root faces and differ by the sectors' own errors. Rounding
-	// moves the assembled facets.
+	// The mesh is the boundary of the polygonal hub and of the held sectors with
+	// the root faces they share cancelled. Hub and polygons differ only in the
+	// wedges between each span's circles and chords, whose sum the ring charges.
+	// Outside the wedges both solids cut the sectors at the same root, so what
+	// is left is the sectors' own errors. Rounding moves the assembled facets.
+	// agent-docs/revolve-loft-design.md, "Sector construction", has the proof.
 	volumeGap := proofbound.AbsSumUpper(bounds.SourceVolume, ringCharge.volume,
 		proofbound.SweptVolumeAllow(proofbound.AbsSumUpper(ringCharge.round, bounds.LocalRound), area))
 	blankArea := cert.Blank.Area

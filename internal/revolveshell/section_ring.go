@@ -31,9 +31,9 @@ func BuildRevolvedSectionRing(mesh *facetedrecord.JoinedMesh, section facetedrec
 }
 
 // ringCharge bounds how far a ring's facets lie from the Revolve. sag holds for
-// every point. volume is what the solid with exact stations on the same angles
-// lacks, whose sections across the axis are polygons in circles, and round is
-// the largest rounding of a vertex. A general ring has no certified scale for
+// every point. volume holds every point where the Revolve and the solid with
+// exact stations on the same angles differ, whose sections across the axis have
+// polygons for circles, and round is the largest rounding of a vertex. A general ring has no certified scale for
 // that volume, so its volume is zero and its round is the whole sag.
 type ringCharge struct{ sag, round, volume float64 }
 
@@ -222,7 +222,8 @@ func buildRevolvedSectionRing(mesh *facetedrecord.JoinedMesh, section facetedrec
 }
 
 // ringDeficit bounds the volume between a Revolve about +X and its polygonal
-// solid. cubes is the sum of the cubed angle steps.
+// solid, over all spans: a groove's polygons leave material the Revolve lacks.
+// cubes is the sum of the cubed angle steps.
 func ringDeficit(spans []facetedrecord.RevolveSectionSpan, cubes float64) float64 {
 	volume := 0.0
 	for _, span := range spans {
