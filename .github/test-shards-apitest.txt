@@ -4115,6 +4115,7 @@
 5	0.40	TestUnionKeepsAWholeBall
 7	0.10	TestShellOpensAnObliqueSide
 4	0.40	TestChamferLoopThroughDisplacedCorners
+11	0.10	TestChamferEveryEdgeOfBoxNormalsFarAway
 15	2.00	TestTurnedToolIsExact
 15	0.50	TestTurnedToolWithItsOwnPlacementMoves
 14	7.00	TestTurnedToolWithAnUnreadOutline
