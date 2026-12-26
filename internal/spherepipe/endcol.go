@@ -649,7 +649,8 @@ func (col *EndColumn) rootAt(e endPlane, t, far float64, near int) (intervaljet.
 // its other end over the whole piece. A root depends only on its row
 // parameter, and doubling p keeps every split point bit for bit (splitPoint
 // scales by powers of two) as neighbouring gaps share their row, so each root
-// is solved once.
+// is solved once. A round ends at the first piece past tau, unless it is the
+// last one: a finer round follows either way.
 func (col *EndColumn) chord(e endPlane, rows []float64, near int, far, tau float64) error {
 	roots := map[float64]intervaljet.Interval{}
 	rootAt := func(t float64) (intervaljet.Interval, bool) {
@@ -670,6 +671,7 @@ func (col *EndColumn) chord(e endPlane, rows []float64, near int, far, tau float
 		}
 		return x.Hi
 	}
+rounds:
 	for p := 4; p <= maxEndPieces; p *= 2 {
 		pieces := make([][]endPiece, len(rows)-1)
 		worst, fars := 0.0, make([]float64, len(rows)-1)
@@ -704,6 +706,9 @@ func (col *EndColumn) chord(e endPlane, rows []float64, near int, far, tau float
 					return refuseGrazing()
 				}
 				worst = max(worst, boxChordDistance(f, col.Points[j], col.Points[j+1]))
+				if worst > tau && 2*p <= maxEndPieces {
+					continue rounds
+				}
 				pieces[j][i] = endPiece{t0: t0, t1: t1, theta: theta, at0: ends[i], at1: ends[i+1]}
 				if col.Before {
 					fars[j] = min(fars[j], b)
