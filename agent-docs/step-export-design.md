@@ -113,10 +113,12 @@ representation through the same rigid placement as a solid part.
   sends the body to the faceted writer.
   A turned cone wall of one circle that ends in its tip (`facedeparture.WrittenCone`) gets a vertex at the tip and one
   seam from the circle's start to it, used once each way.
-  A complete sphere or regular ring from an authenticated full Revolve with identity or pure translation
-  placement writes analytically when the translated carrier matches the tag exactly and the synthetic point
-  and outward normal checks pass. The placement must be finite and valid with an exactly identity basis. A sphere uses a north-pole vertex loop.
-  A ring uses two shared circle edges, each used in opposite directions. Unsupported or inexact cases fall back
+  A complete sphere or regular ring from an authenticated full Revolve writes analytically under any finite, valid
+  placement: a shift, a turn or a mirror. The record proves the complete surface before the placement, and the placed tag
+  lies within 1e-11 mm of the placed record (`facedeparture.TagDeparts`). The one vertex the writer adds is an exact
+  float triple with an exact outward normal, or rounds by less than 1e-11 mm on a face that faces out there
+  (`export/step_analytic_closed.go`). A sphere uses a north-pole vertex loop.
+  A ring uses two shared circle edges, each used in opposite directions. Any other case falls back
   to the faceted writer. `ReadSTEP` and the body wire receiver read this writer's whole spheres, rings,
   whole-turn tori, great-circle caps, star-shaped sphere patches, torus patches whose meridians are single edges and horn
   torus patches (STEP import I15, I17 and I18 in `agent-docs/format-io-design.md`). They refuse other sphere and torus
