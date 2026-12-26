@@ -118,7 +118,6 @@
 1	0.80	TestHoleRadialThroughARod
 1	0.01	TestHoleSlotBlindTurned
 1	5.20	TestHoleThreadBlindDefaultsToTheWholeBore
-1	33.30	TestHoleThreadRefusals
 1	0.10	TestInchPocketLevelsCoincidingAfterRounding
 1	4.80	TestIntersectionVolumeAcrossContainers
 1	0.01	TestIntersectionVolumeGates
@@ -396,6 +395,8 @@
 2	0.01	TestPathPatternSpacingPlacesCopiesAtTheStatedDistance
 2	0.20	TestPatternUnionFoldsPolygonalPinsIntoAMeshPlate
 2	0.02	TestPatternedCircularGroup
+3	39.00	TestFacetedRetainedBlendSphereCornerSeamClear
+3	32.00	TestHoleThreadRefusals
 3	22.40	TestPatternedPairwiseRingOverlap
 2	0.01	TestPlacementCommandsRunOnceAndConsume
 2	0.01	TestPlanarUnionAreaBoundIsTiny
@@ -590,7 +591,6 @@
 4	20.00	TestChargedChainChamferMixed
 5	38.00	TestUnionArcToothSectorJoinRefusals
 7	51.20	TestFacetedRetainedBlendSharedEndPlanes
-3	115.20	TestFacetedRetainedBlendSphereCornerSeamClear
 3	68.70	TestFacetedRetainedBlendSphereGalleryCornerBuild
 3	21.90	TestFacetedRetainedBlendStripInterior
 3	0.20	TestFeatureCommandsReturnCancellationByIdentity
@@ -1273,6 +1273,7 @@
 5	0.10	TestBlendsNameOnlyTheRestOfAFace
 5	3.50	TestTurnedPartsBesideOneAnother
 5	6.00	TestBlendOfARimAsSeen
+6	1.00	TestReduceMeshWithinStaysWithinItsStatedDistance
 6	0.10	FuzzReadSTEP
 6	0.01	TestAnalyticChordsAreCharged
 6	0.01	TestArrangeRefusesBadBodyLists
@@ -1409,7 +1410,6 @@
 6	0.01	TestReadThreeMFFollowsComponents
 6	0.01	TestRecordProfileRecordsReversedUncutPartialBound
 6	0.01	TestReduceMeshTinyCellKeepsTheMesh
-6	24.90	TestReduceMeshWithinStaysWithinItsStatedDistance
 6	0.01	TestRegionMomentsArcPinToleranceFollowsCoordinateScale
 6	0.01	TestRepairMeshSplitFlatTestsForZeroAreaExactly
 6	103.00	TestRetainedSaddleChamfer
