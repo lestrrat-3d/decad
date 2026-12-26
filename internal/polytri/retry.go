@@ -117,7 +117,7 @@ func clipExact(points []Point, joined []int, m *meter) ([][3]int, error) {
 				return nil, err
 			}
 			m.used++
-			if ring.corners[i].turn <= 0 {
+			if ring.turn(i) <= 0 {
 				continue
 			}
 			known := ring.knownBlocker(i)

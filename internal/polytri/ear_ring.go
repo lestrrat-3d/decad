@@ -14,21 +14,19 @@ type earRing struct {
 
 type earCorner struct {
 	point   Point
-	turn    float64 // positive where the ring turns left
-	index   int     // the corner's point
-	place   int     // the corner's position in the joined ring
-	blocked int     // the place that blocks its triangle, -1 where none is known
+	turn    float64 // positive where the ring turns left, once turned is set
+	turned  bool
+	index   int // the corner's point
+	place   int // the corner's position in the joined ring
+	blocked int // the place that blocks its triangle, -1 where none is known
 }
 
-// newEarRing reads the joined ring. cross gives the sign of a turn.
+// newEarRing takes in the joined ring and reads no turn yet. cross gives the sign of a turn.
 func newEarRing(points []Point, joined []int, cross func(o, a, b Point) float64) *earRing {
 	r := &earRing{corners: make([]earCorner, len(joined)), at: make([]int, len(joined)), cross: cross}
 	for i, index := range joined {
 		r.corners[i] = earCorner{point: points[index], index: index, place: i, blocked: -1}
 		r.at[i] = i
-	}
-	for i := range r.corners {
-		r.read(i)
 	}
 	return r
 }
@@ -45,11 +43,19 @@ func (r *earRing) around(i int) (prev, next int) {
 	return prev, next
 }
 
-// read works out the turn at position i anew and forgets what blocked it.
-func (r *earRing) read(i int) {
-	prev, next := r.around(i)
-	r.corners[i].turn = r.cross(r.corners[prev].point, r.corners[i].point, r.corners[next].point)
-	r.corners[i].blocked = -1
+// turn returns the turn at position i, worked out when it is first asked for.
+func (r *earRing) turn(i int) float64 {
+	c := &r.corners[i]
+	if !c.turned {
+		prev, next := r.around(i)
+		c.turn, c.turned = r.cross(r.corners[prev].point, c.point, r.corners[next].point), true
+	}
+	return c.turn
+}
+
+// forget drops what is known of the corner at position i, a neighbour of a cut one.
+func (r *earRing) forget(i int) {
+	r.corners[i].turned, r.corners[i].blocked = false, -1
 }
 
 // knownBlocker returns the position of the corner known to block the triangle at
@@ -85,8 +91,8 @@ func (r *earRing) cut(i int) [3]int {
 	if next > i {
 		next--
 	}
-	r.read(prev)
-	r.read(next)
+	r.forget(prev)
+	r.forget(next)
 	return ear
 }
 
