@@ -175,49 +175,37 @@ func band(f frame, ring []r3.Vec, angles []float64) ([][3]r3.Vec, error) {
 	return ladder(rows(bottom), rows(top)), nil
 }
 
-// strip joins two circular rings around one axis into a band of triangles, each
-// ring's points in the order of their angle, the two lists merged by angle.
+// strip joins two circular rings around one axis into a band of triangles: the
+// ladder between the two rings, each cut open at its first point and closed with
+// that point again a full turn on. b is cut at its point at or just before a's
+// first. The ladder takes every step of each ring once, so the band closes
+// whatever the rounding of the angles.
 func strip(f frame, a, b []r3.Vec) [][3]r3.Vec {
-	type item struct {
-		angle float64
-		p     r3.Vec
-	}
-	order := func(ring []r3.Vec) []item {
-		out := make([]item, len(ring))
+	order := func(ring []r3.Vec) []rowPoint {
+		out := make([]rowPoint, len(ring), len(ring)+1)
 		for i, p := range ring {
-			angle := math.Mod(f.angle(p)+2*math.Pi, 2*math.Pi)
-			out[i] = item{angle, p}
+			out[i] = rowPoint{p: p, u: math.Mod(f.angle(p)+2*math.Pi, 2*math.Pi)}
 		}
-		sort.SliceStable(out, func(x, y int) bool { return out[x].angle < out[y].angle })
+		sort.SliceStable(out, func(x, y int) bool { return out[x].u < out[y].u })
 		return out
 	}
-	A, B := order(a), order(b)
-	// Start at A's first point and the B point at or just before its angle.
-	j := len(B) - 1
-	for k, it := range B {
-		if it.angle <= A[0].angle {
-			j = k
+	turned := func(p rowPoint, by float64) rowPoint {
+		p.u += by
+		return p
+	}
+	lower, upper := order(a), order(b)
+	first := sort.Search(len(upper), func(k int) bool { return upper[k].u > lower[0].u }) - 1
+	open := make([]rowPoint, 0, len(upper)+1)
+	if first < 0 {
+		// Every point of b is ahead of a's first, so the one before it is b's last.
+		first = len(upper) - 1
+		open = append(open, turned(upper[first], -2*math.Pi))
+		open = append(open, upper...)
+	} else {
+		open = append(open, upper[first:]...)
+		for _, p := range upper[:first+1] {
+			open = append(open, turned(p, 2*math.Pi))
 		}
 	}
-	var out [][3]r3.Vec
-	ai := 0
-	// Take one step at a time round the cycle: the next point of A or of B, whichever
-	// has the smaller angle ahead of the current pair.
-	next := func(list []item, k int) item { return list[(k+1)%len(list)] }
-	ahead := func(from, to float64) float64 { return math.Mod(to-from+4*math.Pi, 2*math.Pi) }
-	cur := A[0].angle
-	for range len(A) + len(B) {
-		na, nb := next(A, ai), next(B, j)
-		da, db := ahead(cur, na.angle), ahead(cur, nb.angle)
-		if da <= db {
-			out = append(out, [3]r3.Vec{A[ai].p, na.p, B[j].p})
-			ai = (ai + 1) % len(A)
-			cur = A[ai].angle
-		} else {
-			out = append(out, [3]r3.Vec{A[ai].p, nb.p, B[j].p})
-			j = (j + 1) % len(B)
-			cur = B[j].angle
-		}
-	}
-	return out
+	return ladder(append(lower, turned(lower[0], 2*math.Pi)), open)
 }
