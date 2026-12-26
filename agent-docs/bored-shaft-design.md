@@ -212,8 +212,10 @@ The existing gates of the class prove the true bores apart from each other and t
 mesh's held check, which compares all of a pipe's facets, the flat ends' included, runs while the mesh is built, and a mesh it
 refuses is left to the Boolean.
 
-A mouth's edge can be acute, and `Verify`'s wall reading casts a ray beside each acute edge
-(`agent-docs/mesh-wall-survey-design.md` W1a), so large facets beside a mouth do not hide it.
+**Wall.** `Verify`'s wall reading casts a ray from each facet's centre and states only an upper bound
+(`agent-docs/mesh-wall-survey-design.md`). Near a mouth these facets are larger than a Boolean's, so it states no thinner
+wall beside a mouth's edge. No edge of the pipe's mouths is within the default draft allowance, so such an edge is no wall
+(`agent-docs/verification-design.md` §6).
 
 ## Bores through a wall of another solid
 

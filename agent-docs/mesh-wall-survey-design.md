@@ -11,7 +11,6 @@ report publishes.
 | Decision | Rule |
 |---|---|
 | W1 | From the centre of each held triangle of nonzero area, a ray runs along the inward normal, the negated normal of a mesh wound counter-clockwise seen from outside. The ray's length to the nearest other triangle, at least `1e-9` of the mesh diameter away, is one thickness sample. The triangle the ray starts on is skipped. |
-| W1a | Beside each edge whose two triangles' outward normals have a dot product below `-0.05` (a material angle under about 87°), one more ray runs from each of them, starting a sixty-fourth of the way from the edge's middle to that triangle's centre. The wall runs out to nothing at such an edge, and a centre may lie far from it. |
 | W2 | The sampled thickness `s` is the smallest sample. The thinnest wall of the true body is no larger than `s`, because it is the minimum over every surface point and the samples are a subset of them. |
 | W3 | The upper bound is `s + 2·MeshBound + 1e-9·max(diameter, s)`: `s` widened by the held mesh's proven displacement bound at each end of the wall, and by an allowance for the float rounding of the ray casts. |
 | W4 | The reading published as the wall is the interval from zero to that upper bound: value and bound both half of it, `Approximate`. The lower end is zero because the rays prove no wall is thick enough. |

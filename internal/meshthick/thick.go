@@ -104,7 +104,7 @@ func (t *Tree) Hit(budget *proofbound.WorkBudget, origin, dir r3.Vec, skip int, 
 	return t.nearestHit(budget, origin, dir, skip, minDist, limit, side)
 }
 
-// Min casts the rays, one from each triangle's centre and one beside each acute edge. The mesh must be closed and wound counter-clockwise seen
+// Min casts the rays. The mesh must be closed and wound counter-clockwise seen
 // from outside, so each triangle's inward normal points into material; a mesh
 // that is not leaves the result without meaning. A triangle of zero area casts
 // no ray. Found is false when no ray hit anything. An empty mesh is Found
@@ -139,60 +139,10 @@ func Min(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int) (Result, 
 			best = Result{Thickness: d, Found: true}
 		}
 	}
-	if err := t.nearEdges(budget, nearest, &best); err != nil {
-		return Result{}, err
-	}
 	if !best.Found {
 		return Result{}, nil
 	}
 	return best, nil
-}
-
-// acute is the dot product of two neighbours' outward normals below which the material angle between them is taken for
-// acute: about three degrees short of a right angle, so that a box's edge is not.
-const acute = -0.05
-
-// nearEdges casts rays from close beside every acute edge, where the wall runs out to nothing and a triangle's centre
-// may lie far from it. Each ray starts a sixty-fourth of the way from the edge's middle to the triangle's centre, so it
-// is one more sample of the same surface.
-func (t *Tree) nearEdges(budget *proofbound.WorkBudget, nearest float64, best *Result) error {
-	// side is the triangle that runs an edge from its first corner to its second.
-	side := make(map[[2]int]int, 3*len(t.tris))
-	for i, tri := range t.tris {
-		if err := budget.Step(); err != nil {
-			return err
-		}
-		for k := range 3 {
-			side[[2]int{tri[k], tri[(k+1)%3]}] = i
-		}
-	}
-	zero := r3.Vec{}
-	for i, tri := range t.tris {
-		if err := budget.Step(); err != nil {
-			return err
-		}
-		if t.normals[i] == zero {
-			continue
-		}
-		a, b, c := t.verts[tri[0]], t.verts[tri[1]], t.verts[tri[2]]
-		centre := a.Add(b).Add(c).Scale(1.0 / 3)
-		for k := range 3 {
-			j, ok := side[[2]int{tri[(k+1)%3], tri[k]}]
-			if !ok || !(t.normals[i].Dot(t.normals[j]) < acute) {
-				continue
-			}
-			middle := t.verts[tri[k]].Add(t.verts[tri[(k+1)%3]]).Scale(0.5)
-			origin := middle.Add(centre.Sub(middle).Scale(1.0 / 64))
-			d, _, hit, err := t.nearestHit(budget, origin, t.normals[i].Scale(-1), i, nearest, best.Thickness, Exiting)
-			if err != nil {
-				return err
-			}
-			if hit {
-				*best = Result{Thickness: d, Found: true}
-			}
-		}
-	}
-	return nil
 }
 
 // build makes the node over order[first:end] and returns its index. keys is room for sorting that many triangles.

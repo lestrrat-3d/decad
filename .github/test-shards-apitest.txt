@@ -4171,4 +4171,4 @@
 15	0.10	TestOrthogonalBooleanShellOfAManySteppedBody
 15	0.50	TestBoredPipeMeshComesFromTheExactFaces
 15	0.50	TestBoredPipeMeshKeepsItsWallsApart
-15	0.90	TestBoredPipeWallIsTooThinAtAMouth
+15	0.90	TestBoredPipeHasNoWallUnderOneMillimetre
