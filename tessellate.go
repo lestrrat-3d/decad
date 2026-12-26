@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"unsafe"
 
+	"github.com/lestrrat-3d/decad/internal/tessellation"
+
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/pointquery"
@@ -278,6 +280,11 @@ func ownMesh(ctx context.Context, b *Body, tol units.Value, verify Verification)
 	// the proofs withheld.
 	pending := ctx != nil && verify >= VerifyBoundary && b != nil && topo.HeldChecksPending(ctx, ownNode(b))
 	mesh, err := tessellateContext(ctx, b, tol, verify)
+	if tessellation.IsClearanceRefusal(err) {
+		if kept, ok := b.keptMesh(ctx, tol, verify); ok {
+			return kept, nil
+		}
+	}
 	if err != nil && b != nil && b.cut != nil && ctx.Err() == nil && verify >= VerifyBoundary {
 		if _, refusal := topo.HeldChecksPassed(ctx, ownNode(b)); refusal != nil {
 			if final := b.finalRefusal(ctx, refusal); final != nil {
@@ -317,6 +324,24 @@ func ownMesh(ctx context.Context, b *Body, tol units.Value, verify Verification)
 	draft.withholdProofs()
 	draft.n.BoundaryOK = false
 	return draft, nil
+}
+
+// keptMesh is the mesh of the ordinary Boolean result kept beside b's record, for a record with a section too thin to
+// chord. ok is false where b keeps none, or where that result has no mesh at tol either.
+func (b *Body) keptMesh(ctx context.Context, tol units.Value, verify Verification) (*Mesh, bool) {
+	s := b.spare
+	if s == nil && b.cut != nil && b.cut.strict {
+		s = b.cut
+	}
+	if s == nil {
+		return nil, false
+	}
+	o, err := b.shapeOf(ctx, s)
+	if err != nil || o == b {
+		return nil, false
+	}
+	mesh, err := tessellateContext(ctx, o, tol, verify)
+	return mesh, err == nil
 }
 
 // tessellateContext is the read-only evaluator's cancellable tessellation

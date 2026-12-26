@@ -327,6 +327,7 @@ Internal packages:
 - `trimrebuild/`: Splices new faces into a receiver's held mesh
 - `trimshell/`: Shell over a trim graph
 - `trimtest/`: Hand-made retained prisms and a pyramid with exact plane frames
+- `turnedoutline/`: Union
 
 ## agent-docs/layout/internal-revolve-sweep.md
 

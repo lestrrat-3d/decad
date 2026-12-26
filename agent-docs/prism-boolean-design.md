@@ -9532,3 +9532,36 @@ Faces that one operation made on its second and later solids carry the solid's n
 - `apitest.TestTouchingPairsAreApart`: a ball over a box at gaps of 0, 1e-6 and 0.005 mm.
 - `apitest.TestLyingPairsLeaveUnprovenPairs`: a tool that sticks out, and two equal discs a step apart.
 - `revolveseat.TestSamePrismNeedsExactRecords`: equal records with a displacement are not one solid.
+
+## Part M. Round parts about one line
+
+`internal/turnedoutline` answers `Union`, `Cut` and `Intersect` of two round parts whose outlines in the half plane of
+radius and height hold only lines along and across the axis. `booleandispatch.Analytic` asks it after every other exact
+route, so it changes no result those give, and it sets `Partial`, so the mesh stays beside the record for the
+operations that refuse it.
+
+**Parts it reads.** A part is either an extruded circle with at most one concentric bore, or a full turn of a meridian
+of whole lines, each along or across the axis (at most 128), each ending exactly where the next starts. Both are
+undisplaced, stated on coordinate axes, and every radius and height, an offset plus a level, is a float exactly. The two
+parts share one axis line, the same floats, under one placement. Anything else is a miss.
+
+**The answer.** The radii and heights of both cut the half plane into cells, and each cell is in a part or not. The set
+operation on cells is the result. This route asks no `sketch` scene, for correctness: `sketch` joins lines that lie
+within its tolerance of each other, and every comparison here is between floats the records hold.
+
+- A result of one piece that is a single rectangle, where the first part is extruded, is a prism in that part's frame.
+- Any other piece is a full turn of its outline. Each wall carries the names of every operand face that shares length
+  with it.
+- Several pieces are kept as solids that are apart (Part L). Only the build that may keep such a record asks for them.
+- An `Intersect` with no cell is the empty result only where no rectangle of one part meets one of the other, edges and
+  corners included. Parts that touch miss.
+
+**Misses.** A result misses where two of its cells meet at a corner alone, where it shuts in a void, where a `Cut`
+removes nothing or everything, and where it has a wall or a slot narrower than twice the mesher's floor (1e-9 of the
+section's span and four ulps of its largest coordinate). No mesh of such a record reads it, and the ordinary result's
+own mesh may have moved geometry, so the kept mesh could not stand in.
+
+**Thin steps.** A step between two walls may be narrower than the mesher's floor. The record stays exact and `Verify`
+reads it. Where `Tessellate` or a later operation meets that section's clearance refusal, it reads the kept mesh
+instead.
+
