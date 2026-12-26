@@ -102,7 +102,11 @@ func PrismWallReading(
 		return WallReading{}, err
 	}
 	hBound := heightArmBound(height)
-	out, fits, err := k.Thinnest(budget, FitQuestion{Asked: true, Radius: h/2 - k.Tol, From: math.Nextafter(h-hBound, 0)})
+	least := h
+	if hBound != 0 {
+		least = math.Nextafter(h-hBound, 0)
+	}
+	out, fits, err := k.Thinnest(budget, FitQuestion{Asked: true, Radius: h/2 - k.Tol, From: least})
 	if err != nil {
 		return WallReading{}, err
 	}

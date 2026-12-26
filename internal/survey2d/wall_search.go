@@ -9,14 +9,11 @@ import (
 // thinSearch looks for the thinnest wall alone, among items that lie near each
 // other. Generate tries every three items instead.
 //
-// Let T be the thinnest wall and hi the upper end of the thinnest disk admitted so
-// far. The reading's lower end is never above T. The disk that has T is critical,
-// and the pieces it touches make it, as a pair or as three, any two of them at most
-// T apart. If T <= hi, the search tries them. If T > hi, a disk already admitted
-// reads below T.
-//
-// The disks tried are some of those that Generate tries, admitted by the same
-// Validate. So the reading is never below RunBudget's either.
+// Let T be the thinnest wall. hi is the width of the narrowest witness, so T <= hi.
+// The disk that has T is critical, and the pieces it touches make it, as a pair or
+// as three, any two of them at most T apart. So the search always tries it, and the
+// least lower end of the disks it admits is at most T. The reading runs from there
+// to hi. Where there is no witness that near, the full survey answers.
 //
 // The distances need only their rounding as slack: coordinates are at most Scale,
 // so it is far below one Tol, and an arc's box is widened by its own bounds. The
@@ -25,10 +22,12 @@ type thinSearch struct {
 	k      *WallKernel
 	budget *proofbound.WorkBudget
 	items  []tripleItem
-	boxes  [][4]float64 // least x and y, greatest x and y
-	spans  ExtremeAggregate
-	hi     float64 // no wall wider than this is looked for
-	open   float64 // least diameter of a disk that Validate could not decide
+	boxes  [][4]float64     // least x and y, greatest x and y
+	spans  ExtremeAggregate // only its lower end is read
+	hi     float64          // no wall wider than this is looked for
+	seen   bool             // hi is a witness
+	cut    bool             // the search stopped early, so the full survey answers
+	open   float64          // least diameter of a disk that Validate could not decide
 	fit    fitSearch
 }
 
@@ -51,7 +50,7 @@ type fitSearch struct {
 func (f *fitSearch) open() bool { return f.Asked && !f.found }
 
 // Thinnest is RunBudget for a caller that reads the thinnest spanning disk and
-// not the widest empty one: it leaves Inradius at zero and answers ask instead.
+// not the widest empty one: Inradius may stay zero, and ask is answered instead.
 // fits is SurvStraddle where ask has no proven answer, also where a thinner wall
 // than ask.From made it idle.
 func (k *WallKernel) Thinnest(budget *proofbound.WorkBudget, ask FitQuestion) (out WallSurveyOut, fits proofbound.SurvAdmission, err error) {
@@ -65,15 +64,13 @@ func (k *WallKernel) Thinnest(budget *proofbound.WorkBudget, ask FitQuestion) (o
 	if err := s.run(); err != nil {
 		return WallSurveyOut{}, proofbound.SurvStraddle, err
 	}
-	if s.open <= s.hi && !math.IsInf(s.open, 1) {
-		return WallSurveyOut{}, proofbound.SurvStraddle, nil
+	span, bound, has, known := s.answer()
+	if !known {
+		out, err := k.RunBudget(budget)
+		return out, widest(out, ask), err
 	}
 	out = WallSurveyOut{Ok: true, Span: inf, SubTolFar: k.SubTolFar}
-	if !s.spans.Empty() || s.spans.Unbounded {
-		span, bound, ok := s.spans.Resolve()
-		if !ok {
-			return WallSurveyOut{}, proofbound.SurvStraddle, nil
-		}
+	if has {
 		out.HasSpan, out.Span, out.SpanBound = true, span, bound
 	}
 	switch {
@@ -92,13 +89,13 @@ func (s *thinSearch) run() error {
 			return err
 		}
 		if e.Kind == SurveyArc && e.MatInside {
-			if err := s.take(DiskCand{X: e.Qx, Y: e.Qy, R: e.Rr, RBound: e.RrBound}); err != nil {
+			if err := s.takeAlone(DiskCand{X: e.Qx, Y: e.Qy, R: e.Rr, RBound: e.RrBound}); err != nil {
 				return err
 			}
 		}
 	}
 	if k.HasWedge() {
-		if err := k.WedgeCands(s.budget, s.take); err != nil {
+		if err := k.WedgeCands(s.budget, s.takeAlone); err != nil {
 			return err
 		}
 	}
@@ -111,10 +108,13 @@ func (s *thinSearch) run() error {
 	if err := s.pairs(); err != nil {
 		return err
 	}
+	if s.cut = s.lost() || math.IsInf(s.hi, 1); s.cut {
+		return nil
+	}
 	if err := s.nearTriples(eqs); err != nil {
 		return err
 	}
-	if !s.fit.open() || s.fit.From > s.hi {
+	if s.lost() || !s.fit.open() || s.fit.From > s.hi {
 		return nil
 	}
 	s.fit.all = true
@@ -129,9 +129,10 @@ func (s *thinSearch) reach() float64 { return s.hi + 2*crowdReach*s.k.Tol }
 // of pairs.
 func (s *thinSearch) pairs() error {
 	var visitErr error
+	var i, j int
 	add := func(x, y, r, rBound float64) {
 		if visitErr == nil {
-			visitErr = s.take(DiskCand{X: x, Y: y, R: r, RBound: rBound})
+			visitErr = s.take(DiskCand{X: x, Y: y, R: r, RBound: rBound}, i, j)
 		}
 	}
 	n := len(s.k.Elems) + len(s.k.Verts) // the wedge is taken by WedgeCands
@@ -140,8 +141,8 @@ func (s *thinSearch) pairs() error {
 		if to > 4*s.k.Scale {
 			to = math.Inf(1)
 		}
-		for i := range n {
-			for j := i + 1; j < n; j++ {
+		for i = range n {
+			for j = i + 1; j < n; j++ {
 				if err := WallBudgetStep(s.budget); err != nil {
 					return err
 				}
@@ -199,7 +200,7 @@ func (s *thinSearch) nearTriples(eqs []CircEq) error {
 				if !s.within(j, l) {
 					continue
 				}
-				if err := s.triple(eqs, i, j, l); err != nil {
+				if err := s.triple(eqs, i, j, l); err != nil || s.lost() {
 					return err
 				}
 			}
@@ -231,13 +232,21 @@ func (s *thinSearch) triple(eqs []CircEq, i, j, l int) error {
 		if err != nil || r <= 4*s.k.Tol && s.k.noTriple([3]tripleItem{s.items[i], s.items[j], s.items[l]}, r, rBound) {
 			return
 		}
-		err = s.take(DiskCand{X: x, Y: y, R: r, RBound: rBound})
+		err = s.takeAlone(DiskCand{X: x, Y: y, R: r, RBound: rBound})
 	})
 	return err
 }
 
-// take validates a disk that can be the thinnest wall or answer the question.
-func (s *thinSearch) take(c DiskCand) error {
+// lost reports, once the pairs are done, that an admitted disk has no witness near
+// it. No later disk brings one, so the full survey has to answer.
+func (s *thinSearch) lost() bool { return !s.spans.Empty() && !s.close() }
+
+// takeAlone is take for a disk that no pair of items makes, so without a witness.
+func (s *thinSearch) takeAlone(c DiskCand) error { return s.take(c, -1, -1) }
+
+// take validates a disk that can be the thinnest wall or answer the question. The
+// items i and j, if any, made it.
+func (s *thinSearch) take(c DiskCand, i, j int) error {
 	r := proofbound.MeasuredScalar(c.R, c.RBound)
 	diam := proofbound.BoundedMul(proofbound.ExactScalar(2), r)
 	thin := proofbound.AdmitAbove(diam, s.hi) != proofbound.SurvAdmit
@@ -273,10 +282,14 @@ func (s *thinSearch) take(c DiskCand) error {
 		return nil
 	}
 	s.spans.Take(diam.Value, diam.Bound)
-	if hi := diam.Value + diam.Bound; hi < s.hi {
-		s.hi = math.Nextafter(hi, math.Inf(1))
+	if i < 0 || s.seen && diam.Value >= s.hi {
+		return nil
 	}
-	return nil
+	width, err := s.witness(i, j, c.X, c.Y)
+	if err == nil && width < s.hi {
+		s.hi, s.seen = width, true
+	}
+	return err
 }
 
 // within reports that two items are not proven farther apart than reach.
