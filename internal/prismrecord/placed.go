@@ -44,12 +44,20 @@ func (pp Payload) ProvesSimple(context.Context) bool {
 // back instead of bracketing every free-form arc a second time. That counter is
 // still charged what the resolution cost, so a record near its ceiling refuses
 // here exactly as it did on the way in (agent-docs/spline-design.md §5.2).
+//
+// A carrier record the source body holds is bound to the new body too: it speaks
+// of the section in the plane's own coordinates, which no motion changes.
 func (pp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	pp.Xform = composed
 	up := pp.Upstream
+	carriers, blend := pp.heldRecords()
 	body, err := Build(ctx, env, pp, freeform.NewFreeformWork())
-	if err != nil || len(up) == 0 {
-		return body, err
+	if err != nil {
+		return nil, err
+	}
+	bindRecords(body, carriers, blend)
+	if len(up) == 0 {
+		return body, nil
 	}
 	built, ok := body.Payload.(Payload)
 	if !ok {
