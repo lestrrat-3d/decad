@@ -41,7 +41,14 @@ func Properties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, d
 		return massmoment.MassReadings{}, fmt.Errorf("%w: body has no evaluator payload", decaderr.ErrUnsupported)
 	}
 	if faceted, ok := b.Payload.(facetedrecord.Payload); ok {
-		return containedCutMassProperties(ctx, mesher, b, faceted, density)
+		result, fresh, err := containedCutMassProperties(ctx, mesher, b, faceted, density)
+		if err != nil {
+			return massmoment.MassReadings{}, err
+		}
+		if fresh != nil {
+			b.MassReading.Store(fresh)
+		}
+		return result, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return massmoment.MassReadings{}, err
@@ -285,37 +292,42 @@ func meshBounds(b *topo.Body) massmoment.MeshBounds {
 // volume moments by the payload's certified occupied-volume difference
 // (mass_properties.go). It reads the payload's own held triangles and
 // certificate, and admits them only when the VerifyAll mesh restating them
-// publishes the same certificate. The body keeps the intervals (heldIntervals),
-// and a later call only applies its density to them.
-func facetedMassProperties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, pp facetedrecord.Payload, density units.Value) (massmoment.MassReadings, error) {
+// publishes the same certificate. Where it integrated them, it also returns the
+// intervals for the body to keep once the whole call has succeeded; a later
+// call only applies its density to them (heldIntervals).
+func facetedMassProperties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, pp facetedrecord.Payload, density units.Value) (massmoment.MassReadings, *held, error) {
 	if len(pp.Verts) == 0 || len(pp.Tris) == 0 || proofbound.IsNonFinite(pp.MeshBound) || pp.MeshBound < 0 ||
 		proofbound.IsNonFinite(pp.VolSymDiff) || pp.VolSymDiff < 0 {
-		return massmoment.MassReadings{}, fmt.Errorf("%w: faceted mass has no finite occupied-volume certificate", decaderr.ErrUnsupported)
+		return massmoment.MassReadings{}, nil, fmt.Errorf("%w: faceted mass has no finite occupied-volume certificate", decaderr.ErrUnsupported)
 	}
 	key := intervalKey{bounds: b.Bounds, verts: &pp.Verts[0], tris: &pp.Tris[0],
 		counts: [2]int{len(pp.Verts), len(pp.Tris)}, meshBound: pp.MeshBound, volSymDiff: pp.VolSymDiff}
 	if intervals, ok := heldIntervals(b, key); ok {
 		if err := topo.RequireHeldChecksPassed(ctx, b); err != nil {
-			return massmoment.MassReadings{}, err
+			return massmoment.MassReadings{}, nil, err
 		}
-		return massmoment.PublishMeshIntervals(ctx, intervals, density)
+		result, err := massmoment.PublishMeshIntervals(ctx, intervals, density)
+		return result, nil, err
 	}
 	mesh, err := provenMesh(ctx, mesher, b, math.Max(1, pp.MeshBound))
 	if err != nil {
-		return massmoment.MassReadings{}, err
+		return massmoment.MassReadings{}, nil, err
 	}
 	if !mesh.BoundaryOK || !mesh.SymDiffOK ||
 		mesh.VolSymDiff != pp.VolSymDiff || mesh.Bound != pp.MeshBound {
-		return massmoment.MassReadings{}, fmt.Errorf("%w: faceted mass has no matching verified mesh certificate", decaderr.ErrUnsupported)
+		return massmoment.MassReadings{}, nil, fmt.Errorf("%w: faceted mass has no matching verified mesh certificate", decaderr.ErrUnsupported)
 	}
 	if err := massmoment.AuditMesh(ctx, pp.Verts, pp.Tris, pp.ContactAudited); err != nil {
-		return massmoment.MassReadings{}, err
+		return massmoment.MassReadings{}, nil, err
 	}
 	// Anchor at a held corner before summing tetrahedra.
 	intervals, err := massmoment.HeldMeshIntervals(ctx, meshBounds(b), pp.Verts[0], pp.Verts, pp.Tris, pp.VolSymDiff)
 	if err != nil {
-		return massmoment.MassReadings{}, err
+		return massmoment.MassReadings{}, nil, err
 	}
-	holdIntervals(b, key, intervals)
-	return massmoment.PublishMeshIntervals(ctx, intervals, density)
+	result, err := massmoment.PublishMeshIntervals(ctx, intervals, density)
+	if err != nil {
+		return massmoment.MassReadings{}, nil, err
+	}
+	return result, &held{key: key, intervals: &intervals}, nil
 }
