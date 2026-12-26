@@ -2,9 +2,11 @@ package boundaryaudit
 
 import (
 	"context"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/report"
 
+	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -18,10 +20,15 @@ import (
 // that payload's package imports this one. Whether the faces of such an image meet
 // or cross is no part of this answer: the build's contact audit or the checks the
 // body holds decide it, for a face with edges and for one without. turnedSplines
-// is how many faces the payload sweeps by a full turn of one closed spline: each
-// closes both ways and has no edge.
-func AuditSolidBoundary(b *topo.Body, facetedImage bool, turnedSplines int) bool {
+// names, by the role b's own build gives them, the faces the payload sweeps by a
+// full turn of one whole closed spline: each closes both ways and has no edge. No
+// other free-form face may lack one.
+func AuditSolidBoundary(b *topo.Body, facetedImage bool, turnedSplines []string) bool {
 	faces := topobuild.Faces(b)
+	turned := make(map[provenance.Ref]bool, len(turnedSplines))
+	for _, role := range turnedSplines {
+		turned[provenance.Ref{Producer: b.Origin.Producer, Role: role}] = true
+	}
 	if len(faces) == 0 {
 		return false
 	}
@@ -44,10 +51,12 @@ func AuditSolidBoundary(b *topo.Body, facetedImage bool, turnedSplines int) bool
 					return false
 				}
 			case surfacegeom.KindNURBS:
-				if turnedSplines--; turnedSplines >= 0 {
-					continue
+				i := slices.IndexFunc(f.Origins, func(ref provenance.Ref) bool { return turned[ref] })
+				if i < 0 {
+					return false
 				}
-				return false
+				delete(turned, f.Origins[i])
+				continue
 			default:
 				return false
 			}
