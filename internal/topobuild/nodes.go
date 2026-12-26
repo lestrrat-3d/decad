@@ -205,11 +205,14 @@ func NewFacesByOrigins(faces []*topo.Face) FacesByOrigins {
 
 // Take removes and returns the one face with these origins in this order. It returns nil where there is none, or more
 // than one.
-func (at FacesByOrigins) Take(origins []provenance.Ref) *topo.Face {
+func (at FacesByOrigins) Take(origins []provenance.Ref) *topo.Face { return at.TakeWhere(origins, nil) }
+
+// TakeWhere is Take among the faces keep accepts. A nil keep accepts every face.
+func (at FacesByOrigins) TakeWhere(origins []provenance.Ref, keep func(*topo.Face) bool) *topo.Face {
 	first, found := firstOrigin(origins), -1
 	faces := at[first]
 	for i, f := range faces {
-		if !SameOrigins(f.Origins, origins) {
+		if !SameOrigins(f.Origins, origins) || keep != nil && !keep(f) {
 			continue
 		}
 		if found >= 0 {

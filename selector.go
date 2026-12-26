@@ -146,8 +146,16 @@ func (q *EdgeQuery) SelectEdges(body *Body) ([]*Edge, error) {
 	}
 	edges := body.Edges()
 	matched := make([]*Edge, 0, len(edges))
+	matches := EdgePredicate.matches
+	if own := body.exactEdges(); own != nil {
+		// A caller reads an end from the public body, whose exact edge this one stands for.
+		matches = func(p EdgePredicate, e *Edge) bool {
+			o := own[&e.n]
+			return p.matches(e) || o != nil && p.kind == selectorquery.EndpointAtKind && (o.Start.Position == p.point || o.End.Position == p.point)
+		}
+	}
 	for _, e := range edges {
-		if !selectorquery.MatchAny(e, q.branches, EdgePredicate.matches) {
+		if !selectorquery.MatchAny(e, q.branches, matches) {
 			continue
 		}
 		matched = append(matched, e)

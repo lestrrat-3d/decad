@@ -41,6 +41,14 @@ func (o edgeOwners) record(tris [][3]int, t int) {
 // Boundary edges and vertices never change. The work is at most one pass over
 // the edges per triangle; a triangulation left short of the best is still valid.
 func SwapEdges(ctx context.Context, pts []Point2, tris [][3]int) error {
+	return SwapEdgesWhere(ctx, pts, tris, func(a, b, c, d Point2) bool {
+		return cotangent(c, a, b)+cotangent(d, b, a) < -swapMargin
+	})
+}
+
+// SwapEdgesWhere is SwapEdges with another choice of the edges to replace: better reports that the diagonal from c to d is
+// better than the edge from a to b. It must never call each of two diagonals better than the other.
+func SwapEdgesWhere(ctx context.Context, pts []Point2, tris [][3]int, better func(a, b, c, d Point2) bool) error {
 	owner := newEdgeOwners(tris)
 	budget := proofbound.NewWorkBudget(ctx)
 	for range tris {
@@ -56,7 +64,7 @@ func SwapEdges(ctx context.Context, pts []Point2, tris [][3]int) error {
 					continue
 				}
 				d := tris[other.tri][(other.at+2)%3]
-				if !(cotangent(pts[c], pts[a], pts[b])+cotangent(pts[d], pts[b], pts[a]) < -swapMargin) ||
+				if !better(pts[a], pts[b], pts[c], pts[d]) ||
 					!turnsLeft(pts[a], pts[d], pts[c]) || !turnsLeft(pts[d], pts[b], pts[c]) {
 					continue
 				}

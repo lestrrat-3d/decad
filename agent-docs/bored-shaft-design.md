@@ -1,0 +1,270 @@
+# Round bores through a round shaft
+
+`Cut(shaft, bore)` builds exact faces and no mesh where the shaft is one extruded circle, or the result of earlier such
+cuts, and the bore is one extruded circle whose wall passes the shaft's wall as two separate closed mouths. Every other
+pair takes the Boolean it always took. The cost of one cut does not depend on a tolerance or on the number of earlier
+bores, except for one clearance proof against each of them.
+
+## 1. Two shapes
+
+The body has two shapes, as a directly threaded part has (`agent-docs/thread-surface-design.md` §2, `cut_shape.go`).
+
+- Its own shape is `boredshaft.Payload`: the shaft's prism and one tool prism for each bore. `boredshaft.Build` states it.
+- Its second shape is a mesh, built by the first reader that needs one, under the producer the cut reserved.
+  `internal/crossmesh/` builds it straight from the exact faces of all the bores at once (§8), so a chain of bores is meshed
+  once. Where it declines, the Boolean of the same two operands builds it.
+- `directBore` (`bore_direct.go`) runs in `performBoolean` before the operands are read as cut, and only where
+  `Document.DefersBuild` allows. It reads the target's own node, so a chain of bores builds no mesh.
+- `Body.spare` holds the recipe of the ordinary Boolean mesh as well (`agent-docs/prism-boolean-design.md` Part G §3). A command
+  that refuses the second shape runs once more on that mesh, as `Refine` does, which takes only the history of mesh Booleans.
+  A Boolean that no exact route takes, or a placement, reads the ordinary mesh from the start (`askMeshes`), so the other operand's flat faces
+  stay whole, and reads the second shape only where the ordinary mesh refuses.
+- `cutShape.exact` marks the body. The own shape has no mesh of its own, so `readerMesh` and `Verify` read the second shape
+  at once instead of first trying the own one.
+
+## 2. Faces and edges
+
+The shaft's two ends and its wall come from `prismrecord.Build` and keep the origins the shaft had before its first bore.
+Each bore adds one face, turned inward, with what the tool's wall carried: its origins, its cylinder and the record that
+charges a normal read from that cylinder (`topo.NormalRecord`). The bore's wall is that same denoted cylinder, so no place
+or axis rounded here stands for it. Each bore also adds two closed edges. An edge is a
+`surfacegeom.CylinderCrossing3{Shaft, Bore, Far}`, shown as the public `decad.CylinderCrossing`; it has one vertex, at the
+point of the mouth farthest along the normal to both axes. Each mouth is a hole loop of the shaft's wall and a loop of the
+bore's wall.
+
+## 3. The class
+
+With `a` the angle between the axes, `n` the unit normal to both, `e` the offset of the bore's axis from the shaft's along
+`n`, `R` and `r` the radii, and Foot the bore's axis point nearest the shaft's axis, `boredshaft.Measure` and
+`Payload.cuts` prove with outward-rounded intervals:
+
+- The two held places are off by at most `2⁻³²·R` (`level`), which is rounding. A pair placed less exactly, such as one whose
+  frame origin and placement cancel, takes the Boolean.
+- `|e| + r < R`, so the mouths are two separate closed curves without a tangency.
+- `sin a ≥ 1/8`.
+- Every removed point has a height within `(r + R·|cos a|)/sin a` of Foot's, and that slab lies strictly between the ends.
+- Both ends of the tool lie farther along its axis from Foot than `(R + r·|cos a|)/sin a`, the reach of any removed point.
+- The new bore is clear of each earlier one (`boredshaft.Clear`). Every point a bore removes lies within `r` of the piece of
+  its axis inside that reach about Foot. Two bores are clear where their height slabs are disjoint, or where interval
+  bisection over the two axis parameters proves the pieces farther apart than the sum of the radii. The centre line clipped
+  to the shaft is not used: it does not cover every removed point.
+
+No proof starts from a rounded position. Each prism's held centre is charged its own lift bound
+(`prismrecord.Payload.PointBound`), which covers a frame origin and a placement that cancel, and each held map its defect
+from a rigid one (`LiftFactor`): the bore's position is widened by both centres' bounds, and every radius, length, direction
+and coordinate by four times the defects, which covers the stretch and shear of a section across an axis, plus `frameSlack`
+for the rounding of the reading itself. A pair any proof leaves open is outside the class.
+
+## 4. The mouth
+
+For the bore's cross-section point `x = r·cos t` along `n` and `y = r·sin t` across it, the mouth's point lies
+`(±sqrt(R² − (e + x)²) + y·cos a)/sin a` along the bore from Foot. The sign picks the mouth. The square root's argument is
+positive by the first proof of §3, so an interval evaluation encloses any piece of the curve. `Far` names the mouth
+with the positive root, the one the bore's axis leaves the shaft by. With `m = d × n` across the bore, `t` turns
+counter-clockwise seen from the tip of the bore's axis `d`, and the edge runs that way from its one vertex at `t = 0`. The
+shaft's wall walks the far mouth against the edge and the near one along it, so the wall is on the walk's left seen from
+outside; the bore's wall walks each the other way.
+
+The two named cylinders are held ones, so their crossing is not the true mouth. `Bound` encloses the distance between the two
+curves at the same `t` (`crossingGap`). It is more than the distance between the cylinders: with `g = e + x`, the root
+`w = sqrt(R² − g²)` moves by up to `(|g|·|Δg| + R·|ΔR|)/w`, which grows without limit as a mouth nears the shaft's side. The bound
+takes the least `w` of the mouth and the widths of the enclosures that hold both the true pair and the held one.
+
+## 5. Stated values
+
+Each is one integral over `x` in `[−r, r]`, scaled by `4/sin a`:
+
+- removed volume: `sqrt(R² − (e + x)²) · sqrt(r² − x²)`;
+- shaft wall removed, both mouths: `R · sqrt(r² − x²) / sqrt(R² − (e + x)²)`;
+- bore wall added: `r · sqrt(R² − (e + x)²) / sqrt(r² − x²)`;
+- first moment along `n`: the volume's integrand times `x`. The removed solid is symmetric in the two other directions about
+  Foot, so its centroid is Foot plus that moment over the volume, along `n`.
+
+`x = ±r(1 − t²)/(1 + t²)` maps each half to `t` in `[0, 1]` and removes the end singularity. The midpoint rule over fixed
+cells is charged `(b − a)·h²/8` times an interval enclosure of the second derivative on each cell (`intervaljet`), so the
+bound is proven, not sampled. Bores are proven apart, so the body's volume is the shaft's less each removed interval, and
+its centroid the quotient of the remaining first moment and volume. The mouth edges state no length.
+
+## 6. Readers
+
+| Reader | Shape read |
+|---|---|
+| Volume, Area, Centroid, Faces, Edges, selectors | own |
+| A later bore in the class | own, plus one tool |
+| `Body.Section` | the two operands, through the operation history (`agent-docs/section-design.md`); refused where an operand is itself a Boolean result |
+| Tessellate and every reader of a mesh | second, with facets named by the own faces where the two shapes' faces match |
+| Verify | second, or the own one with the refusal as its held check where the second was refused |
+| Any other operation | second, as for every body with two shapes |
+
+A placement composes its motion with the placement of the shape it is given. The own shape has the shaft's, and the second
+one, a mesh in the world, has none.
+
+An edge query on the second shape also takes `EndpointAt` with an end read from the own shape, since that is the public one.
+`boredshaft.PairEdges` finds the edge it stands for: the one between the same two faces, on the same side of the shaft.
+
+Only running the Boolean proves that it will not refuse, and the cut does not run it. Where §8 declines the mesh and the first
+reader finds that the Boolean refuses too, `cutShape.refused` keeps that refusal, which names the cut. Every reader of a
+mesh and every later operation returns it, and the body's held check (`topo.HeldCheck`) gives it to `Verify`, which then
+never reports `Sound`. The mesh of a later bore rests on the shaft and the tools (`cutShape.parts`), and not on the refused
+mesh.
+
+## 7. Next class
+
+A bore through one wall of a pipe crosses two coaxial walls and ends in the hollow. A point reflection about Foot maps both
+cylinders and the bore to themselves and swaps the two wall crossings, so one crossing removes half of the outer wall's
+volume less the inner wall's, and the areas halve the same way. Along the bore the removed piece spans the two roots at each
+cross-section point, so its first moment there is `(R² − Ri²)/2` times the bore's cross-section area over `sin a`, a closed
+form. `Measure` takes one radius at a time and serves both walls.
+
+## 8. The mesh from the exact faces
+
+`crossmesh.Build` works in the shaft's own coordinates (`boredshaft.Model`), where every corner's true place is an interval on
+both cylinders. The cylinders are chorded at the tolerances the Booleans of the same cuts ask for (`booleaneval.CutChords`):
+every bore at the finest one of all bores, because that rule asks less of a bore turned from the world's axes, and the shaft at
+0.9 of its finest one, because the narrow facets beside a mouth add to the area bound.
+
+**Corners.** The shaft's lines are evenly spaced. They turn together where a mouth's end would lie beside one. A mouth has a
+corner wherever a shaft line crosses it, and between those as many as keep its chords near the curve. The two mouths' corners
+are paired by index, and each pair is one line of the bore's wall. Where lines cross both mouths at almost the same `t`, one pair
+serves both.
+
+**Facets.** The bore's wall is one quad for each two neighbouring lines. The shaft's wall between two of its lines is a cell. Its
+boundary is the two lines, the rims and the mouths' chords, and it is triangulated by the distance along the cell's chord and the
+height. Both cells beside a line read the same list of corners. The points of a line are bent inward by `2⁻²⁰` of the cell for the
+triangulation alone, so that three of them are never one facet.
+
+Of the two diagonals of a pair of triangles the cell keeps the one that crosses less of it (`triangulation.SwapEdgesWhere`),
+because that one lies nearer the wall. A long diagonal can pass close under a later mouth, whose cut then leaves a thin facet that
+tilts away from the wall, and a further Boolean refuses to start from it.
+
+**Mouth chords.** A mouth's chord lies within `sqrt(c² − s²)` of the curve, where `c` is the larger of the two chord tolerances and
+`s` the larger sagitta, so a facet beside it stays within `c` (Distance, below). A later Boolean of the same size asks for that much
+of its operand. The chord is never held to less than a quarter of `c`.
+
+**Flat ends.** Where a bar's axis is one of the world's, the corners of its flat ends are held at the coordinate that the bar's own
+record holds there (`Model.OnEnd`), and the step to it is added to the corner's move. A face of a later operand flush with the end
+then lies in exactly the same plane, as the flush rule asks (`agent-docs/flush-contact-design.md` §4.1).
+
+**Declining.** The build looks only at the sign of each wall facet, and at whether a facet at a mouth faces the way the bore leaves the
+shaft. A wrong sign leaves the mesh to the Boolean. This happens where a mouth comes within a small part of the chord tolerance
+of the shaft's side. The build does not compare facets with each other. That comparison is the mesh's held check, which `Verify` runs.
+
+**Volume error.** For a cell let `K` be the cylinder's circular segment over the cell times the shaft's height, and for a quad the
+bore's segment over the quad's angles times the length between the mouths. Every `K` is convex. The true wall over the patch, the
+patch with its corners at their true places, and the straight moves from its arcs to their chords all lie in `K`. Held patch minus
+true patch minus the moves of its edges is a closed surface in `K`, so it bounds a solid chain there. Each move is used by two
+patches in opposite directions and cancels in the sum. So the two solids differ only inside the union of the `K`, whose volumes
+are added up (`VolSymDiff`) and located in boxes. The boxes and a further charge cover the corners' move to their held places.
+The proof does not need the held facets to be free of crossings.
+
+**Distance.** A facet lies within the sagitta `s` of its wall along the radius. A mouth lies within `e` of its chord, at most
+`dt²/8` times an interval bound of its second derivative. The two are at right angles, so the bound of a facet at a mouth is
+`sqrt(s² + e²)`.
+
+**Area.** A facet and the wall over it are both at least their common projection, so they differ by at most the larger of two
+excesses: the facet's over the projection, and the wall's, which is the projection times the mean stretch of the cylinder over it.
+Each facet is charged that larger one.
+Over a point at the share `x` of the cell's half width the stretch is at most `x²` times the one at a line, and the mean of `x²`
+over a triangle is `(Σx² + (Σx)²)/12`. A quad's strip has every corner's angle from its middle bounded. Where the two mouths' corners
+of a line are not one place in the bore's cross-section, the quads beside it are charged the largest stretch and not the mean, and the line pays the area between the
+places on the wall that it stands for in the two strips. Each mouth chord is charged its length times `e` on both walls. All
+charges are positive, so any set of facets has at most their sum.
+
+**Stated volume.** The mesh stands for the same solid as the exact faces, so its body states their volume and centroid
+(`heldmass.Tighter`), with the bound of the integrals of §5. That bound says nothing of the facets. The volume the facets enclose
+differs from it by a chord error, which stays in `VolSymDiff` and in `Mesh.Bound`, and every reader of the mesh takes those.
+
+## Bores through a wall of another solid
+
+`Of` also takes a turned solid. `revolveplan.Payload.RoundWalls` lists its round walls, for a full turn about one of the sketch
+plane's own axes with a meridian of whole lines, arcs and circles. Each wall is an exact cylinder between its rims, and the
+record's `Shaft` is that cylinder. `boredshaft.host` keeps the solid's own record and what its faces were called.
+
+- **The cut.** With the bore in the class of §3 for that cylinder, its finite tool must also be apart along the axis from every
+  other meridian segment that is not on the axis (`host.clear`). Over the tool's heights the meridian region is then a bounded set
+  with no end but the axis and the wall, so the solid there is the cylinder, with its material inside the wall. What the tool takes
+  from the solid is what it takes from the cylinder, and §5's figures hold.
+- The spans are read from the record and widened by what the held map can stretch and shear them, as the tool's place is (`hold`).
+- **The faces.** `Build` rebuilds the solid from its own record, checks that every face has the surface it had, and gives each its
+  old origins. The mouths, the bore's wall and the figures are then added as for a plain shaft.
+- **The Boolean keeps** a hole along the axis, a step, a groove or a chamfer beside the tool, a part turn, a sheet, a second hole
+  through another step, and joined bars or a pipe with such a shaft.
+- **The mesh.** `crossmesh.BuildTurned` takes the solid's own mesh, at the full check level, and makes anew the strips of the wall
+  that a mouth meets, with §8's cell builder and the same charges. Both strips beside a line that a mouth crosses are new. The
+  other facets stay as they are.
+  - Volume: the difference from the true body lies in the solid mesh's own error, the circular segments over the new strips and the
+    bore's quads, and what the corners sweep. Each segment is charged once.
+  - Area: the solid's own figure is a sum of charges per cell and per triangle, so it holds for the facets that stay. The new facets
+    are charged by §8.
+  - The corners of the wall's rims are measured against the places the record gives their lines, and the largest distance moves
+    every new facet. A wall whose lines are not evenly spaced, or a record with a section displacement, goes to the Boolean.
+  - The lines cannot turn, so the solid is meshed with up to 23 more of them until no mouth ends within 1/16 of a strip of one.
+
+## Crossing bars
+
+`Union` and `Intersect` of two round bars take the exact route where cutting the thinner bar from the thicker one is in the
+class of §3 with one bore. `boredshaft.BarsOf` tries both orders of the operands, and every other pair keeps the Boolean.
+With V, A and M the volume, area and first moment of the bars (1 the thicker), and Vc, As, Ab and Mc the volume, the shaft's
+wall area, the bore's wall area and the first moment that `Measure` encloses:
+
+| Value | Union | Common part |
+|---|---|---|
+| Volume | V1 + V2 - Vc | Vc |
+| Area | A1 + A2 - As - Ab | As + Ab |
+| First moment | M1 + M2 - Mc | Mc = Foot·Vc + n·Moment |
+| Box | the box of both bars' boxes | the extremes of the two mouths |
+
+- A union has seven faces: the thicker bar's ends and its wall with two mouths, and the thinner bar's ends and the two outer
+  pieces of its wall. The common part has three: two patches of the thicker bar's wall, and the thinner bar's wall between them.
+- The mouths lie alike about Foot (a half turn about n swaps them), so each patch has half of As, and each outer piece of the
+  thinner wall is the wall up to Foot less half of Ab.
+- A union keeps the outer side of both walls at a mouth, so its mouths are concave and each loop runs as in a cut shaft. The
+  common part keeps the inner side of both, so its mouths are convex and both loops run the other way.
+- Every face of the common part is made of straight lines that end on the mouths, so its box is the box of the two mouths. Each
+  side is a largest value of a linear function over eight arcs, enclosed by halving cells until both ends of the enclosure are
+  close, or until a fixed number of cells is read. The cells still open then count at their upper ends, which widens the bound.
+- The two pieces of one wall have the same origins. `cutshape.Pair` matches the exact faces to the mesh's faces by origins,
+  and asks the record (`cutshape.Pieces`) which piece each one is where faces share them.
+- `crossmesh.BuildBars` meshes both results from the exact faces with the corners, mouth chords and charges of §8. A union keeps
+  the shaft's wall and rims as they are. Each outer piece of the thinner wall is one quad for each two neighbouring corners of
+  its mouth, out to the corners' own lines at the bar's end. Its volume error is the bar's segment over the quad's angles times the
+  length from the end to the mouth. The common part has the bore's quads turned round, and the thicker wall inside the mouths:
+  every cell's chords run the other way, there are no rims, and the segment counts only over the heights the mouth has in the
+  cell. The wall between the mouths is not part of a union and is charged nothing.
+- A union takes further bars, in either order of the operands, each thinner than the first shaft and in the class of §3 with it.
+  The sums above run over all of them. Two bars may meet inside the shaft, as in a cross fitting, because a bar adds only what it
+  has outside. There they must be apart (`ClearOutside`): with e, r, a as in §3, no point of a bar outside the shaft lies nearer
+  to Foot along its axis than `(sqrt(R² − (|e| + r)²) − r·|cos a|)/sin a`, so the axis pieces from there to the bar's ends must be
+  farther apart than both radii. Two bars closer than that keep the Boolean, though they may still be apart.
+- A joined bar may pass the wall once and end inside, where its whole flat end is proven inside the shaft (`stopsInside`). It keeps
+  one mouth, one wall piece and one end. With E the place of the inner end along the axis from Foot and σ = +1 where the bar
+  leaves by the far mouth or −1 by the near one, `Cut.taken` states what goes: the volume Vc/2 − σE·πr² and the area
+  (As + Ab)/2 − 2πr·σE + πr². The first moment about Foot is Moment/2 along n, σ·cot a·πr⁴/4 along d × n, and
+  `σ/2·((cos² a·πr⁴/4 + (R² − e²)·πr² − πr⁴/4)/sin² a − E²·πr²)` along the bar. The last two do not cancel as they do for a whole
+  common part.
+- Copies of one bar have the same origins on all their wall pieces. The record tells them apart by their cylinders.
+- `Document.IntersectionVolume` builds the same common part as `Intersect` and returns its volume, so the two agree and fall
+  back together.
+
+## Pipes
+
+A union of bars may then be bored: first through the thickest bar, then along each of any others. `boredshaft.Pipe` holds two
+unions of bars, `Outer` and `Inner`, and the body is Outer less Inner. Bores cut in another order, or before the last join, keep
+the Boolean.
+
+- `Bars.trim` ends each bore at the flat ends of the bars it runs along and passes, so Inner lies in Outer. The bore runs along a
+  bar where the two axes are parallel within `level`, and the bore's circle is proven inside the bar's at both flat ends
+  (`along`). It need not share the bar's axis. The place of the end on the bore's own prism is known within a bound, which the
+  prism records as `Z0Delta` and `Z1Delta`. A bore that ends in the very plane of the bar's end needs no bound.
+- Inner is a joined union in the class above, with the thickest bar's bore as its shaft. So each other bore passes the wall of
+  that bore, is apart from the others outside it, and ends at a bar's flat end or in the hollow. An end in a wall is refused, as
+  is one inside a bar.
+- What a bore's tool holds past the end that it opens must miss the other bars (`Pipe.clearOf`). The bore through the thickest
+  bar needs no such check: no bar has a point as near to its axis past its ends, as §3 proves of every joined bar's heights.
+- `BuildPipe` builds both unions and turns Inner inside out. Its walls face the hollow, its edges change between convex and
+  concave, and its loops run the other way. Each flat end of a bore leaves a ring: the bar's end loses the disc and takes its rim
+  as a second loop.
+- The volume and the first moment are Outer's less Inner's. The area is the sum of both, less twice each opened disc.
+- `crossmesh.BuildPipe` meshes both unions with `BuildBars` and turns Inner's facets round. An opened end is the plane polygon
+  between the two rims there. The true solids differ from the two meshes in the cells of either, so their volume and area errors
+  add up. With every corner at its true place a ring is the bar's end less the bore's, so it adds only its corners' move.

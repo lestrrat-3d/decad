@@ -194,6 +194,8 @@ type AssumedChecks struct {
 	outer *AssumedChecks
 	// recipe is set by MarkMeshRecipe.
 	recipe atomic.Bool
+	// mayAsk is set by LetAskMeshRecipe.
+	mayAsk atomic.Bool
 }
 
 func (a *AssumedChecks) add(checks []*HeldCheck) {
@@ -287,6 +289,26 @@ func MarkMeshRecipe(ctx context.Context) {
 func ReadMeshRecipe(ctx context.Context) bool {
 	a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks)
 	return ok && a.recipe.Load()
+}
+
+// LetAskMeshRecipe allows ctx's modeling operation to end itself and ask for a
+// run on meshes. It does nothing under any other context.
+func LetAskMeshRecipe(ctx context.Context) {
+	if a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks); ok {
+		a.mayAsk.Store(true)
+	}
+}
+
+// MayAskMeshRecipe reports whether LetAskMeshRecipe was called for ctx's
+// operation, or for the one that ctx is a trial of.
+func MayAskMeshRecipe(ctx context.Context) bool {
+	a, _ := ctx.Value(assumedChecksKey{}).(*AssumedChecks)
+	for ; a != nil; a = a.outer {
+		if a.mayAsk.Load() {
+			return true
+		}
+	}
+	return false
 }
 
 // WithVerifying returns the context a verification reads under:

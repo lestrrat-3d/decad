@@ -70,6 +70,13 @@ func (b *Body) MassProperties(ctx context.Context, density units.Value) (MassPro
 	if b == nil {
 		return MassProperties{}, fmt.Errorf("%w: nil body", ErrDegenerate)
 	}
+	if b.cut != nil && b.cut.exact {
+		o, err := b.operandIn(ctx)
+		if err != nil {
+			return MassProperties{}, err
+		}
+		return o.massProperties(ctx, density)
+	}
 	m, err := b.massProperties(ctx, density)
 	if err == nil {
 		return m, nil

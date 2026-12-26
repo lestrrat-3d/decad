@@ -202,6 +202,22 @@ func chordDiameter(ctx context.Context, op meshbool.OperationKind, a, b *topo.Bo
 	return dPair
 }
 
+// CutChords are the chord tolerances a Cut of target by tool asks of its two
+// operands.
+func CutChords(ctx context.Context, target, tool *topo.Body) (float64, float64, error) {
+	pair, diameter, err := booloperand.PairChord(ctx, target, tool)
+	if err != nil {
+		return 0, 0, err
+	}
+	diameter = chordDiameter(WithOverlapChord(ctx), meshbool.OpCut, target, tool, diameter)
+	a, err := evaluationOperandChord(ctx, target, pair, diameter, 1, spansTarget(target, tool), nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	b, err := evaluationOperandChord(ctx, tool, pair, diameter, 1, false, nil)
+	return a, b, err
+}
+
 // CutChordChoice selects the diameter for freshly tessellated Cut operands.
 type CutChordChoice int
 

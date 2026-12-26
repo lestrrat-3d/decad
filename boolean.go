@@ -359,10 +359,18 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 	if a == b {
 		return nil, fmt.Errorf(`%w: a boolean needs two distinct bodies`, ErrDegenerate)
 	}
+	if cfg == (booleanConfig{}) {
+		if out, ok, err := directBars(ctx, d, op, a, b); ok || err != nil {
+			return out, err
+		}
+	}
 	if body, err := cutTurned(ctx, op, a, b, d.producerAt(ctx), cfg); err != nil {
 		return nil, err
 	} else if body != nil {
 		return commitBoolean(d, op, a, b, booleanBuild{ctx: ctx, route: routeSpan, body: body, span: 1})
+	}
+	if err := askMeshes(ctx, a, b); err != nil {
+		return nil, err
 	}
 	if err := readOperands(ctx, &a, &b); err != nil {
 		return nil, err
@@ -641,6 +649,9 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	cfg booleanConfig) (*Body, error) {
 	if body, err := cutTurned(ctx, op, a, b, ref, cfg); body != nil || err != nil {
 		return body, err
+	}
+	if err := askMeshes(ctx, a, b); err != nil {
+		return nil, err
 	}
 	if err := readOperands(ctx, &a, &b); err != nil { // an earlier step of the same operation can have kept two shapes
 		return nil, err

@@ -11,6 +11,7 @@ The rules for rows live in `agent-docs/layout.md`.
 |---|---|
 | `agent-docs/thread-design.md` | `Thread`: ISO metric thread cut into a cylindrical face through a coil, and its groove profile. |
 | `agent-docs/thread-surface-design.md` | The threaded surface built directly: its mesh, admission rules, bounds, room argument and the two shapes of a threaded part. |
+| `agent-docs/bored-shaft-design.md` | Round bores through a round shaft, and two crossing round bars joined or intersected, built as exact faces: the class and its proofs, the mouth curve, the stated integrals and which shape each reader takes. |
 | `agent-docs/text-design.md` | `TextProfiles`: lettering from font outlines as sketch profiles, its layout and fill rule. |
 | `agent-docs/subd-design.md` | `SubDMesh`: Catmull-Clark subdivision of a polygon cage into a `MeshBody`. |
 | `agent-docs/sheet-metal-design.md` | `SheetMetal`: a bent strip of legs and circular bends as one solid, and its flat pattern. |

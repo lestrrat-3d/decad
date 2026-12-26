@@ -63,6 +63,9 @@ func prepareUnionMany(ctx context.Context, operands []*Body) (*Document, context
 	if err := ctx.Err(); err != nil {
 		return nil, ctx, nil, err
 	}
+	if err := askMeshes(ctx, operands...); err != nil {
+		return nil, ctx, nil, err
+	}
 	if err := readOperandList(ctx, &operands); err != nil {
 		return nil, ctx, nil, err
 	}

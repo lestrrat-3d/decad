@@ -3,6 +3,7 @@ package decad
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -22,6 +23,32 @@ func onMeshes(ctx context.Context) bool {
 	return on
 }
 
+// errAsksMeshes ends a first run whose Boolean or placement reads the mesh of a body of exact faces with a recipe. The
+// ordinary mesh keeps the flat faces of the other operand, which a Boolean on the mesh of the exact faces can split.
+var errAsksMeshes = fmt.Errorf(`%w: the operation reads the ordinary mesh of a body of exact faces`, ErrUnsupported)
+
+// askMeshes is errAsksMeshes where a Boolean or placement under ctx reads such a body. A body whose own faces are a record that a Boolean
+// can read is not put on its mesh for that.
+func askMeshes(ctx context.Context, bodies ...*Body) error {
+	if onMeshes(ctx) || !topo.MayAskMeshRecipe(ctx) {
+		return nil
+	}
+	asks := false
+	for _, b := range bodies {
+		if b == nil || b.spare == nil {
+			continue
+		}
+		if b.cut == nil {
+			return nil
+		}
+		asks = true
+	}
+	if asks {
+		return errAsksMeshes
+	}
+	return nil
+}
+
 // withoutMeshRun is ctx for a build that a shape put off, which is no part of the command that needs it.
 func withoutMeshRun(ctx context.Context) context.Context {
 	if !onMeshes(ctx) {
@@ -31,12 +58,14 @@ func withoutMeshRun(ctx context.Context) context.Context {
 }
 
 // runOnShapes calls run under a modeling operation's context, and once more on meshes where the first call is
-// ErrUnsupported and read a body with a recipe. A second refusal gives the first one back. An answer of the first call
-// always stands, and such a call allocates nothing for the second one.
+// ErrUnsupported and read a body with a recipe. A second refusal gives the first one back, or the answer of a run that may
+// not ask where the first one asked for meshes. An answer of the first call always stands, and such a call allocates nothing for the second one.
 func runOnShapes[T any](ctx context.Context, run func(context.Context) (T, error)) (T, error) {
 	first := topo.WithAssumedChecks(ctx)
+	topo.LetAskMeshRecipe(first)
 	out, err := run(first)
-	if err == nil || !errors.Is(err, ErrUnsupported) || !topo.ReadMeshRecipe(first) || ctx.Err() != nil {
+	asked := errors.Is(err, errAsksMeshes)
+	if err == nil || !errors.Is(err, ErrUnsupported) || !asked && !topo.ReadMeshRecipe(first) || ctx.Err() != nil {
 		return out, err
 	}
 	// The refused run's checks are no part of the second one, which records its own.
@@ -46,6 +75,9 @@ func runOnShapes[T any](ctx context.Context, run func(context.Context) (T, error
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return again, ctxErr
+	}
+	if asked {
+		return run(topo.WithAssumedChecks(ctx))
 	}
 	return out, err
 }
@@ -86,7 +118,7 @@ func storedMeshes(a, b *Body) func(context.Context, *topo.Body, *topo.Body) (*to
 
 // builtMesh is the mesh of b where an operation has built it and it was not refused, and nil otherwise.
 func (b *Body) builtMesh() *Body {
-	if b == nil || b.cut != nil || b.spare == nil {
+	if b == nil || b.spare == nil {
 		return nil
 	}
 	if o := b.spare.cell.Load(); o != b {
@@ -95,10 +127,16 @@ func (b *Body) builtMesh() *Body {
 	return nil
 }
 
+// isMesh reports whether n is the node of builtMesh.
+func (b *Body) isMesh(n *topo.Body) bool {
+	o := b.builtMesh()
+	return o != nil && shapeNode(o) == n
+}
+
 // public is the body that b, the private handle of its mesh, stands for, and b itself for any other handle. The handle of a
 // thread's cut stays itself, because Verify hands it out (Recheck.Cut) and it is no body of the document.
 func (b *Body) public() *Body {
-	if b != nil && b.cutOf != nil && b.cutOf.spare != nil {
+	if b != nil && b.cutOf != nil && b.cutOf.builtMesh() == b {
 		return b.cutOf
 	}
 	return b
@@ -124,10 +162,11 @@ func publicOperands(ctx context.Context, inputs []OperationInput, consumed []*Bo
 // operandHandle is the handle that holds n for a caller that reads the operands of an operation: the private one where n is
 // the mesh of a body with a recipe, and the public body otherwise.
 func operandHandle(n *topo.Body) *Body {
-	if b := bodyHandle(n); b == nil || b.spare == nil {
-		return b
+	b := bodyHandle(n)
+	if b != nil && b.isMesh(n) {
+		return b.builtMesh()
 	}
-	return shapeHandle(n)
+	return b
 }
 
 // keepMesh gives b, the exact record of op on x and y, the recipe of the result the ordinary Boolean gives for the
@@ -139,7 +178,7 @@ func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Bo
 		defer release()
 		shapes := [2]*Body{x, y}
 		for i, s := range shapes {
-			if s.cut != nil || s.spare == nil {
+			if s.spare == nil {
 				continue
 			}
 			o, err := s.shapeOf(ctx, s.spare)
