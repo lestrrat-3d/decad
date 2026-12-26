@@ -32,7 +32,8 @@ func selectEdges(sel EdgeSelector, b *Body) ([]*Edge, error) {
 	mates := cutshape.NewEdgeMates(ownNode(own), ownNode(shape))
 	taken, proven := mates.Of(edgeNodes(seen))
 	switch {
-	case err == nil && proven && mates.OnlyAdds(edgeNodes(found), taken), err == nil && !proven && mates.Allow(edgeNodes(seen), edgeNodes(found)):
+	case err == nil && proven && mates.OnlyAdds(edgeNodes(found), taken),
+		err == nil && !proven && mates.Allow(edgeNodes(seen), edgeNodes(found)) && mates.Covers(edgeNodes(seen), edgeNodes(found)):
 		return found, nil
 	case !proven:
 		return nil, fmt.Errorf(`%w: this operation reads the body as a mesh, and a selected edge has no proven counterpart there`, ErrUnsupported)
@@ -48,20 +49,44 @@ func selectEdges(sel EdgeSelector, b *Body) ([]*Edge, error) {
 
 // selectBlendEdges is selectEdges for a blend of b. A recipe repeats the blend on a mesh for a later operation, which reads
 // the record where the recipe is refused. The record keeps more names, so a recipe takes only what sel finds on the mesh
-// itself.
+// itself, and is refused where that leaves out an edge sel names on the body as it is seen.
 func selectBlendEdges(sel EdgeSelector, b *Body, recipe bool) ([]*Edge, error) {
-	if recipe {
-		return sel.SelectEdges(b.operand())
+	if !recipe {
+		return selectEdges(sel, b)
 	}
-	return selectEdges(sel, b)
+	own, shape := b.whole(), b.operand()
+	found, err := sel.SelectEdges(shape)
+	if err != nil || own == shape {
+		return found, err
+	}
+	seen, err := sel.SelectEdges(own)
+	if err != nil {
+		return found, nil //nolint:nilerr // a selection the record cannot resolve names no edge the mesh could leave out
+	}
+	if !cutshape.NewEdgeMates(ownNode(own), ownNode(shape)).Covers(edgeNodes(seen), edgeNodes(found)) {
+		return nil, fmt.Errorf(`%w: this operation reads the body as a mesh, and a selected edge has no counterpart there`, ErrUnsupported)
+	}
+	return found, nil
 }
 
 // selectBlendFaces is selectBlendEdges for faces.
 func selectBlendFaces(sel FaceSelector, b *Body, recipe bool) ([]*Face, error) {
-	if recipe {
-		return sel.SelectFaces(b.operand())
+	if !recipe {
+		return selectFaces(sel, b)
 	}
-	return selectFaces(sel, b)
+	own, shape := b.whole(), b.operand()
+	found, err := sel.SelectFaces(shape)
+	if err != nil || own == shape {
+		return found, err
+	}
+	seen, err := sel.SelectFaces(own)
+	if err != nil {
+		return found, nil //nolint:nilerr // a selection the record cannot resolve names no face the mesh could leave out
+	}
+	if !cutshape.CoversFaces(cutshape.FaceMates(ownNode(own), ownNode(shape)), faceNodes(seen), faceNodes(found)) {
+		return nil, fmt.Errorf(`%w: this operation reads the body as a mesh, and a selected face has no counterpart there`, ErrUnsupported)
+	}
+	return found, nil
 }
 
 // selectSeenEdges resolves sel on b as the caller sees it, for an operation on b's own record. It leaves the other shape
@@ -99,7 +124,8 @@ func selectFacesOf(sel FaceSelector, b, shape *Body) ([]*Face, error) {
 		}
 	}
 	if len(taken) < len(picked) {
-		if err == nil && cutshape.AllowFaces(mates, picked, faceNodes(found)) {
+		if err == nil && cutshape.AllowFaces(mates, picked, faceNodes(found)) &&
+			cutshape.CoversFaces(mates, picked, faceNodes(found)) {
 			return found, nil
 		}
 		return nil, fmt.Errorf(`%w: this operation reads the body as a mesh, and a selected face has no counterpart there`, ErrUnsupported)

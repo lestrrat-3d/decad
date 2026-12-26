@@ -190,6 +190,34 @@ func (m EdgeMates) Allow(picked, found []*topo.Edge) bool {
 	return !slices.ContainsFunc(m.sets, func(s edgeSet) bool { return !agree(s.from, s.to) })
 }
 
+// Covers reports whether found, edges of the other shape, leaves no picked edge out as far as their number tells: beyond
+// the mates of picked it holds at least one edge for each picked edge that has none.
+func (m EdgeMates) Covers(picked, found []*topo.Edge) bool {
+	mates, alone := map[*topo.Edge]bool{}, 0
+	for _, e := range picked {
+		if len(m.of[e]) == 0 && !slices.ContainsFunc(m.sets, func(s edgeSet) bool { return slices.Contains(s.from, e) }) {
+			alone++
+		}
+		for _, o := range m.of[e] {
+			mates[o] = true
+		}
+	}
+	for _, s := range m.sets {
+		if slices.ContainsFunc(s.from, func(e *topo.Edge) bool { return slices.Contains(picked, e) }) {
+			for _, o := range s.to {
+				mates[o] = true
+			}
+		}
+	}
+	spare := 0
+	for _, o := range found {
+		if !mates[o] {
+			spare++
+		}
+	}
+	return spare >= alone
+}
+
 // run is a chain of edges joined end to end, in order from start to end. The two are one vertex where it is closed.
 type run struct {
 	edges      []*topo.Edge

@@ -168,6 +168,48 @@ func AllowFaces(mates map[*topo.Face]*topo.Face, picked, found []*topo.Face) boo
 	return true
 }
 
+// CoversFaces reports whether found, faces of the other shape, leaves no picked face out. A picked face with a mate is
+// held by it (AllowFaces). Each picked face without one needs a face of found of its own, apart from those mates. A face
+// that shares an origin with a picked face that has a mate is another piece of that one, and stands only for a face it
+// shares an origin with itself. Any other may stand for any: a shape can name none of the faces of the record.
+func CoversFaces(mates map[*topo.Face]*topo.Face, picked, found []*topo.Face) bool {
+	var spare, alone, held []*topo.Face
+	mated := make(map[*topo.Face]bool, len(picked))
+	for _, f := range picked {
+		if m := mates[f]; m != nil {
+			mated[m] = true
+			held = append(held, f)
+		} else {
+			alone = append(alone, f)
+		}
+	}
+	for _, t := range found {
+		if !mated[t] {
+			spare = append(spare, t)
+		}
+	}
+	shares := func(a, b *topo.Face) bool {
+		theirs := b.AllOrigins()
+		return slices.ContainsFunc(a.AllOrigins(), func(o provenance.Ref) bool { return slices.Contains(theirs, o) })
+	}
+	holds := make(map[*topo.Face]*topo.Face, len(spare))
+	var place func(f *topo.Face, tried map[*topo.Face]bool) bool
+	place = func(f *topo.Face, tried map[*topo.Face]bool) bool {
+		for _, t := range spare {
+			if tried[t] || !shares(f, t) && slices.ContainsFunc(held, func(h *topo.Face) bool { return shares(h, t) }) {
+				continue
+			}
+			tried[t] = true
+			if other := holds[t]; other == nil || place(other, tried) {
+				holds[t] = f
+				return true
+			}
+		}
+		return false
+	}
+	return !slices.ContainsFunc(alone, func(f *topo.Face) bool { return !place(f, map[*topo.Face]bool{}) })
+}
+
 // ImageRoom is how far the corners of a mesh may still move after a placement or a scaling, where they could move by
 // room before it. area is the factor the map multiplies areas by, and far the size of the coordinates it works with. It is
 // zero where the map's rounding leaves nothing.

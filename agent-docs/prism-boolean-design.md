@@ -3883,15 +3883,22 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   has a proven mate, the mates are handed over. Where one has none, the operation
   takes what the selector finds on its own shape, unless the proven mates show that
   this is another selection: it lacks the mate of a picked edge, or holds that of
-  one not picked. A record made by a step can name its faces after that step while
+  one not picked. What the selector finds is taken only where it also leaves no
+  picked face or edge out: each picked face without a mate has a found face of
+  its own, beyond the mates, and a piece of an already mated face does not serve
+  (`cutshape.CoversFaces`), and the found edges beyond the mates are at least as
+  many as the picked edges without one (`EdgeMates.Covers`). So a step never
+  acts on fewer faces than were named. A record made by a step can name its
+  faces after that step while
   its mesh does not, so there no face has a mate. With neither answer the result is
   `ErrUnsupported`.
   A blend in the body's own record (`blendTurned`) reads the seen shape itself. It
   resolves with `selectSeenEdges` and `selectSeenFaces`, which leave the other shape
   unbuilt.
   The recipe of a blend on the mesh of its operand takes only what the selector
-  finds on that mesh: where it finds nothing the recipe is refused, and later
-  operations read the record, whose faces keep more names.
+  finds on that mesh: where it finds nothing, or leaves a named edge or face
+  out, the recipe is refused, and later operations read the record, whose faces
+  keep more names.
   Faces pair by their origins, and a mate borders the same faces. A face of an exact record that names itself and keeps
   its source face's name beside that, with no mate by its own name, takes the one face of the mesh left with that source
   name, where no other face without a mate shares it. The other shape
