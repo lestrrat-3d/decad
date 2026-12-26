@@ -37,6 +37,7 @@
 0	2.60	TestTappedMouthCornersLieWithinTheirBounds
 0	12.80	TestThreadEndCornersLieOnTheHelix
 0	56.40	TestThreadsMeshFinely
+1	10.50	TestTurnedToolsThroughEveryBoxFace
 1	0.90	TestAPIReferenceNamesExist
 1	0.01	TestArrangeAngleRefusals
 1	0.01	TestAsymmetricChamferOnStackedEdge
@@ -445,7 +446,6 @@
 2	0.70	TestRevolveUnionWithAnotherRevolveObeysInclusionExclusion
 2	0.01	TestRevolveVerifySoundReflex
 2	0.01	TestRibAcrossPocket
-2	0.50	TestRoundEndOffByOneBit
 2	2.10	TestSTLAlignedObserverExhaustion
 2	0.01	TestSTLChordTolerance
 2	0.01	TestSecondMomentsOffsetCircle
@@ -539,6 +539,7 @@
 2	0.01	TestZeroAndNilBodyOperandsAreRejected
 2	0.40	TestBooleanAreaFromTheOperands
 2	4.00	TestTurnedPartsOnAFlatFaceAreExact
+3	15.80	TestRoundEndOffByOneBit
 3	14.00	TestSweepMitredClusteredBranchUnionChain
 3	0.01	TestArrangeLayersRefusals
 3	0.01	TestAsymmetricChamferReferenceRefused
@@ -1054,6 +1055,7 @@
 5	30.00	TestSweepAxialCutMissesTakeTheMeshPath
 5	23.00	TestCutTwistedSweepCrossesTubeWall
 5	19.00	TestHoleThreadOutOfABore
+5	4.31	TestMovedCylinderIsExact
 5	0.01	FuzzFillet
 5	0.01	TestArrangeRefusals
 5	0.01	TestAsymmetricChamferRevolveJunction
@@ -1777,7 +1779,6 @@
 7	3.40	TestTwistedSweepRoundedShellVerifyAll
 7	0.01	TestUndercutExactlyPerpendicularWallIsNotOpposed
 7	0.10	TestUnionApartOrNestedStaysAnalytic
-7	24.50	TestUnionArcToothSectorJoin
 1	31.70	TestUnionBevelTipTouchingHeelConeNeedsMatchingFaces
 7	0.01	TestUnionCrossingApexEdgeBuilds
 7	0.02	TestUnionManyRefusalKeepsEveryOperandLive
@@ -2840,6 +2841,10 @@
 14	0.25	TestClosestPointBelowTheHeldMeshBoundReadsTheHeldMesh
 14	1.00	TestBallInsideABoxLeavesACavity
 14	0.50	TestCavityBesideAnOpenHole
+12	24.50	TestUnionArcToothSectorJoin
+12	3.73	TestFlangeBoreAfterADrillKeepsTheHub
+12	1.00	TestPinchedToolIsRefused
+12	1.00	TestSideWallPartsTessellate
 12	0.01	TestArcSegExactQuarterDisk
 12	0.03	TestAsymmetricChamferOnBrepLoopSideOverrun
 12	0.40	TestAxialSectionUnionPlateAndTongue
@@ -3564,6 +3569,9 @@
 14	0.02	TestMassPropertiesCoverTheStoredTurn
 14	0.01	TestMassPropertiesOfABarelyTurnedBall
 15	9.00	TestCommonAxisRevolveUnionOverlappingCylinders
+15	4.85	TestToolsThatMeetMoreThanOneWall
+15	4.20	TestHolesInACircleAreExact
+15	0.70	TestTurnedToolsThroughSeveralWalls
 15	0.02	TestArrangeAngleLaysADiagonalBarSquareToTheBed
 15	0.10	TestAsymmetricChamferOnBrepStraightEdge
 15	0.01	TestAsymmetricChamferOnPrismCapEdge
@@ -4066,13 +4074,5 @@
 14	0.43	TestCountersunkFlangeIsExact
 0	2.22	TestCountersinkNearTheHubGoesToTheMesh
 7	0.10	TestShellOpensAnObliqueSide
-5	2.00	TestMovedCylinderIsExact
-1	2.17	TestTurnedToolsThroughEveryBoxFace
-15	2.00	TestTurnedToolsThroughSeveralWalls
-15	2.00	TestToolsThatMeetMoreThanOneWall
 15	2.00	TestTurnedToolIsExact
-15	0.80	TestHolesInACircleAreExact
 15	0.50	TestTurnedToolWithItsOwnPlacementMoves
-8	1.00	TestPinchedToolIsRefused
-8	1.00	TestFlangeBoreAfterADrillKeepsTheHub
-8	1.00	TestSideWallPartsTessellate
