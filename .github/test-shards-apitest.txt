@@ -3483,6 +3483,8 @@
 14	0.01	TestWallKnifeEdgeExactZero
 14	0.01	TestWallSphereTiltedAxisUndecided
 14	1.50	TestCutUnchargedJoinKeepsBandBoreRimStart
+14	0.02	TestMassPropertiesCoverTheStoredTurn
+14	0.01	TestMassPropertiesOfABarelyTurnedBall
 15	0.02	TestArrangeAngleLaysADiagonalBarSquareToTheBed
 15	0.10	TestAsymmetricChamferOnBrepStraightEdge
 15	0.01	TestAsymmetricChamferOnPrismCapEdge

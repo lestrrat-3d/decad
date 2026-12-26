@@ -13,9 +13,15 @@ import (
 )
 
 // SourceSphere integrates a complete ball already certified by its source
-// semicircle and on-axis diameter.
+// semicircle and on-axis diameter. charge is what the ball's stored placement
+// owes for its departure from an exact rotation (MapCharge,
+// agent-docs/evaluator-design.md §5.1): the readings cover the ball's exact image
+// L under it. The image's inertia is |det L|·m·r²/5·(tr(LLᵀ)·1 − LLᵀ), and LLᵀ − 1
+// has every eigenvalue within Stretch. So a diagonal entry stays within the factor
+// 1 ± Stretch of |det L|·2/5·m·r², and an entry off the diagonal within half of
+// Stretch times that.
 func SourceSphere(ctx context.Context, radiusDy proofarith.Dyadic, center measurement.VecMeasurement,
-	density units.Value) (MassReadings, error) {
+	density units.Value, charge MapCharge) (MassReadings, error) {
 	radius := radiusDy.Rat()
 	if radius.Sign() <= 0 {
 		return MassReadings{}, fmt.Errorf("%w: source sphere has no positive radius", decaderr.ErrUnsupported)
@@ -26,11 +32,12 @@ func SourceSphere(ctx context.Context, radiusDy proofarith.Dyadic, center measur
 	massFactor := new(big.Rat).Mul(rho, radius3)
 	massFactor.Mul(massFactor, big.NewRat(4, 3))
 	massInterval := proofbound.IntervalScale(proofbound.Interval(proofbound.PiLower, proofbound.PiUpper), massFactor)
+	massInterval = charge.VolumeInterval(massInterval)
 	if massInterval.Lo.Sign() <= 0 {
 		return MassReadings{}, fmt.Errorf("%w: source sphere mass interval is not positive", decaderr.ErrUnsupported)
 	}
 	inertiaFactor := new(big.Rat).Mul(radius2, big.NewRat(2, 5))
-	inertiaInterval := proofbound.IntervalScale(massInterval, inertiaFactor)
+	inertiaInterval := charge.AreaInterval(proofbound.IntervalScale(massInterval, inertiaFactor))
 	if inertiaInterval.Lo.Sign() <= 0 {
 		return MassReadings{}, fmt.Errorf("%w: source sphere inertia interval is not positive", decaderr.ErrUnsupported)
 	}
@@ -51,9 +58,14 @@ func SourceSphere(ctx context.Context, radiusDy proofarith.Dyadic, center measur
 		return MassReadings{}, fmt.Errorf("%w: source sphere inertia reading is not positive", decaderr.ErrUnsupported)
 	}
 	result.Tensor[0], result.Tensor[1], result.Tensor[2] = diagonal, diagonal, diagonal
-	zero := measurement.Measurement{Value: units.KilogramSquareMillimeters(0),
-		Bound: units.KilogramSquareMillimeters(0), Exactness: measurement.Exact}
-	result.Tensor[3], result.Tensor[4], result.Tensor[5] = zero, zero, zero
+	// Halved as a rational: half of the smallest float is 0.
+	mixed := new(big.Rat).Mul(inertiaInterval.Hi, proofarith.FloatRat(charge.Stretch))
+	mixed.Mul(mixed, big.NewRat(1, 2))
+	off, err := IntervalReading(proofbound.Interval(new(big.Rat).Neg(mixed), mixed), units.KilogramSquareMillimeter)
+	if err != nil {
+		return MassReadings{}, err
+	}
+	result.Tensor[3], result.Tensor[4], result.Tensor[5] = off, off, off
 	if err := ctx.Err(); err != nil {
 		return MassReadings{}, err
 	}
