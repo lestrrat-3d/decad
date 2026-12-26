@@ -460,7 +460,7 @@ jobs:
             ' "$shards" -)"
             tests="${tests%|}"
             test -n "$tests"
-            (cd "$dir" && "$bin" -test.v -test.timeout "$timeout" -test.run "^(${tests})$")
+            (cd "$dir" && /usr/bin/time -f "peak memory %M KiB" "$bin" -test.v -test.timeout "$timeout" -test.run "^(${tests})$")
           }
           start=$SECONDS
           logdir="$(mktemp -d)"
