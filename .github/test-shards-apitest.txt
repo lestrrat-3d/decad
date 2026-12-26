@@ -945,6 +945,7 @@
 4	0.01	TestShellCupHoledMinRadius
 4	0.10	TestShellCupHoledTessellateOutward
 4	0.01	TestShellCupWallContextCancellationDuringFollowUpLeavesDocumentUnchanged
+4	0.3	TestShellRoundInWallAlongX
 4	1.00	TestShellRoundInWallKeepsRefusal
 4	0.01	TestShellSideOpeningObliqueRefusals
 4	0.20	TestShellStackedWrongCapRefuses
