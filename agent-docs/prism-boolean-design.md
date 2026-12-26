@@ -646,6 +646,16 @@ missing from the first cell. The first cell is the whole result, recorded throug
 cut, with the same charges and no cut charge. The enclosed holes' walls are gone, and the tool's wall takes their
 place. A tool that touches a hole it encloses is a miss (below).
 
+**Widened hole.** `sketch` cannot tell apart two curves that lie within its tolerance of each other, so it matches
+no cell, or reports one invalid, where a round tool is a hair larger than the hole it holds. That is a miss of the match
+above, never a refusal, and `widenedCut` then decides the case itself, after the crossing sub-case misses. It holds one
+exception to asking `sketch`, for correctness: the recorded circles and line ends are floats, and rational arithmetic
+compares them with no tolerance. It admits an undisplaced target and a hole-free tool of one whole circle under the
+identity section map, where the tool's circle strictly holds at least one hole (a whole circle, or whole lines) and the
+disc of radius `r + widenedGap` (2⁻²⁰ mm) is held by or apart from a circular outline and every other circular hole,
+and meets no line of a polygonal one. The result is the target's outline with the holes it holds replaced by the tool's
+circle. Anything else is a miss.
+
 **`Cut` whose tool crosses a hole of the target.** A through tool that crosses a hole, or the outline of a target
 with holes, leaves cells no whole-loop match takes. `prismcells.resolveAndBuildHoledCut`
 (`internal/prismcells/holed_cut.go`) arranges the tool with every loop of the target that `NearCutTarget` leaves in the
