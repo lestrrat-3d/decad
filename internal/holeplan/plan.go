@@ -407,6 +407,9 @@ func (p Plan) withSink(in Input) (Plan, error) {
 			decaderr.ErrDegenerate, h.Diameter, in.Diameter)
 	}
 	slope := math.Tan(h.Angle / 2)
+	if h.Angle == math.Pi/2 {
+		slope = 1 // math.Tan misses it by one ulp on some platforms, and the depth is then not the exact one.
+	}
 	rim := h.Diameter / 2
 	depth := (rim - in.Diameter/2) / slope
 	if !positive(depth) || depth >= p.Bore.Length {
