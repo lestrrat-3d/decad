@@ -699,23 +699,30 @@ rational volume integral and symmetric-difference bound yield a proven
 interval for the true overlap. §5–§6 define when any of the three intervals
 proves a row.
 
-### 3.5 Round parts about one line
+### 3.5 Round parts about one line or parallel lines
 
 `turnedoutline.Between` reads a pair of the round parts of
-[`prism-boolean-design.md`](prism-boolean-design.md) Part M that stand on one line exactly, from the two outlines and
-without a mesh. It runs on a pair the kernel leaves undecided, and on an overlap the kernel proves without a
-containment certificate.
+[`prism-boolean-design.md`](prism-boolean-design.md) Part M that share a placement and run the same way, about one line
+or two parallel ones, from the two outlines and without a mesh. It runs on a pair the kernel leaves undecided, and on
+an overlap the kernel proves without a containment certificate. Each part is a set of rectangles in (radius, height),
+and a rectangle pair is two annuli across the lines and two spans along them. `d²`, the square of the distance between
+the lines, is an exact rational.
 
-- Where the parts fill a common cell, the pair overlaps. The volume is π·|det M| times the exact sum of
-  `(r1² − r0²)·(z1 − z0)` over the common cells, where M is the held matrix of the shared placement, and its bound
-  covers the π interval and the rounding.
-- Where they fill no common cell and no two rectangles meet, the pair is disjoint. Both solids turn about one line, so
-  the distance between them is the distance between their outlines: the least over rectangle pairs of the distance in
-  the (radius, z) half plane. M stretches a length by a factor whose square lies within the entrywise sum of
-  `MᵀM − I` of one, and the gap is enclosed by that and directed square roots. It reads at most 4096 rectangle pairs.
-- Where the closures meet and no cell is common, the reading answers nothing and the pair keeps the verdict it had. So
-  does a pair the readers refuse, one whose two lines or placements differ in any bit, and one whose reading misses the
-  requested tolerance.
+- A rectangle pair shares volume where its spans overlap in more than a point and its annuli share area: `d` is below
+  the sum of the outer radii, and neither outer disc fits in the other annulus's bore.
+- Where one pair shares volume, the pair of bodies overlaps. On one line the volume is π times the exact sum of
+  `(r1² − r0²)·(z1 − z0)` over the common cells of the two grids. On two lines it is the sum over rectangle pairs of
+  the common area of the annuli times the common height. The area is four disc pairs by inclusion and exclusion, and
+  two crossing circles of radii r and s share `r²α + s²β − √K/2`, with `K = ((r+s)² − d²)(d² − (r−s)²)` and α, β the
+  half angles of the common chord. At most 64 rectangle pairs are summed on two lines.
+- Where no pair shares volume and no two meet, the pair is disjoint. The distance is the least over rectangle pairs of
+  the distance across the lines (the amount by which `d` passes the two outer radii, or a bore passes the other outer
+  disc and `d`) and along them. It reads at most 4096 rectangle pairs.
+- The volume carries `|det M|` and the gap the stretch of M, the held matrix of the shared placement: a length
+  stretches by a factor whose square lies within the entrywise sum of `MᵀM − I` of one.
+- Where two closures meet and no pair shares volume, the reading answers nothing and the pair keeps the verdict it had.
+  So does a pair the readers refuse, one whose placements differ in any bit or whose lines run different ways, and one
+  whose reading misses the requested tolerance.
 
 ## 4. Full-containment certificate
 
