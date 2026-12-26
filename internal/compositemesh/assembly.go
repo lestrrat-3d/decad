@@ -238,9 +238,11 @@ func (a *Assembly) AfterBodyAudit(ctx context.Context) error {
 			boxes[i] = meshbool.TriBox(verts, tri)
 		}
 	}
+	// The held check outlives the assembly, so it must not reach a.
+	boundary := a.verifyBoundary
 	prove := func(ctx context.Context, delta float64) (pairs compositesweep.CrossSpanPairs, err error) {
 		budget := proofbound.NewWorkBudget(ctx)
-		if err := revolvemesh.CheckRevolveFacetAreas(budget, verts, tris, delta); err != nil || !a.verifyBoundary {
+		if err := revolvemesh.CheckRevolveFacetAreas(budget, verts, tris, delta); err != nil || !boundary {
 			return pairs, err
 		}
 		return compositesweep.ListCrossSpanPairs(budget, boxes, tris, spanOf, delta)
@@ -255,6 +257,9 @@ func (a *Assembly) AfterBodyAudit(ctx context.Context) error {
 	}
 	if a.verifyBoundary {
 		held := room.Area
+		if a.keep != nil {
+			room.Admits = crossSpansAdmitted(a.keep.unplaced, tris, spanOf)
+		}
 		room.HoldApart(coord, func(ctx context.Context, delta float64) error {
 			pairs := pairs
 			if delta != held {

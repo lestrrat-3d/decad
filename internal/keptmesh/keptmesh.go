@@ -43,10 +43,34 @@ func RoomFor(coord, coordMax float64, xform r3.Transform) float64 {
 type Move struct {
 	// Round bounds the rounding of each vertex under to, 0 for no placement at all.
 	Round float64
-	// Shift bounds the distance of each vertex from the source's, up to a rigid motion.
+	// Shift bounds the distance of each vertex from the source's, up to a rigid motion and also up to L (Stretch).
 	Shift float64
 	// Size bounds how far an unplaced vertex lies from the origin.
 	Size float64
+	// Stretch bounds how far the linear map L from the source's body to the moved one is from a rigid motion: L scales a length
+	// by at most 1 + Stretch and an area by a factor within 2·Stretch of 1.
+	Stretch float64
+}
+
+// Length bounds a length of the source's body after the move.
+func (m Move) Length(l float64) float64 {
+	return proofbound.AbsSumUpper(l, proofbound.ProductUpper(m.Stretch, l))
+}
+
+// SymDiff bounds the volume between the moved mesh and the moved body, where volume bounds it for the source and swept is what
+// the vertices' shift sweeps. L carries the source's mesh and body along together, which scales the volume between them by
+// |det L| ≤ (1 + Stretch)³ ≤ 1 + 8·Stretch.
+func (m Move) SymDiff(volume, swept float64) float64 {
+	return proofbound.AbsSumUpper(volume, proofbound.ProductUpper(8, proofbound.ProductUpper(m.Stretch, volume)), swept)
+}
+
+// AreaSlack bounds the difference between the areas of the moved mesh and the moved body, where slack bounds it for the source
+// and e is of the source's mesh. L changes the mesh's area A and the body's, at most A + slack, by at most 2·Stretch of each. A
+// is at most e·(Size/2 + ShiftMax).
+func (m Move) AreaSlack(slack float64, e Edges) float64 {
+	area := proofbound.ProductUpper(float64(e), proofbound.AbsSumUpper(m.Size, proofbound.ProductUpper(2, ShiftMax)))
+	return proofbound.AbsSumUpper(slack, e.AreaMoved(m.Shift),
+		proofbound.ProductUpper(proofbound.ProductUpper(2, m.Stretch), proofbound.AbsSumUpper(area, slack)))
 }
 
 // MoveOf states the move from one placement to another. fromRound bounds the rounding of each vertex under from. It is false
@@ -58,8 +82,10 @@ func MoveOf(from, to r3.Transform, fromRound, coordMax float64) (Move, bool) {
 	}
 	a, ok0 := stretch(from)
 	b, ok1 := stretch(to)
-	out.Shift = proofbound.AbsSumUpper(fromRound, out.Round, proofbound.ProductUpper(proofbound.AbsSumUpper(a, b), out.Size))
-	return out, ok0 && ok1 && !proofbound.IsNonFinite(out.Shift)
+	// L = to·from⁻¹ has |L|² ≤ (1 + b)/(1 − a) ≤ 1 + 2(a + b), as a ≤ 1/2. The same holds for its inverse.
+	out.Stretch = proofbound.AbsSumUpper(a, b)
+	out.Shift = proofbound.AbsSumUpper(out.Length(fromRound), out.Round, proofbound.ProductUpper(out.Stretch, out.Size))
+	return out, ok0 && ok1 && out.Stretch <= 1 && !proofbound.IsNonFinite(out.Shift)
 }
 
 // stretch bounds how far the linear part of a placement is from a rigid motion.
@@ -95,8 +121,12 @@ func (e Edges) Swept(delta, size float64) float64 {
 // Room is the displacement of the vertices up to which a mesh's facets are proven to keep their area and, once Check has
 // passed, to stay apart.
 type Room struct {
-	Area    float64
-	Check   *topo.HeldCheck // nil where the level asks for none
+	Area  float64
+	Check *topo.HeldCheck // nil where the level asks for none
+	// Admits reports whether the work ceiling of Check's audit admits the mesh under the placement to, whose coordinates are off
+	// by at most coord. The boxes the audit scans turn with the mesh, so each placement answers for itself. False where that is
+	// not shown: a fresh mesh then decides. It is nil where Check is, and reads only data nothing writes later.
+	Admits  func(ctx context.Context, to r3.Transform, coord float64) (bool, error)
 	contact atomic.Uint64
 }
 
