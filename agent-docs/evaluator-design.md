@@ -1217,7 +1217,10 @@ A solid stack or BRep with a round wall or a displacement keeps its curved faces
 too: each face takes the tag and the charges a mesh Boolean copies from it
 (`booleaneval.FaceGroups`), and the scale maps a retained Plane, Cylinder, Sphere
 or Torus tag as it does on a mesh Boolean's result. A face with no such tag
-publishes `Faceted`.
+publishes `Faceted`. The tessellator may join three corners of one line in a cap,
+and far from the origin their rounding folds that facet. The source splits such a
+facet away before it is scaled (`facetedrecord.SplitFlat`), moves no corner and
+charges the split to the vertex bounds, the area and the volume.
 
 The faceted payload marks this source class so a later `Transform`, `Copy` or
 `ScaledAt` can repeat the proof from its held mesh and bounds.

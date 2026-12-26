@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/booloperand"
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/units"
@@ -76,6 +77,9 @@ func roundScaleSource(ctx context.Context, b *Body, budget *proofbound.WorkBudge
 		if group.Surface != nil {
 			fp.Groups[i] = group
 		}
+	}
+	if fp, err = facetedrecord.SplitFlat(ctx, budget, fp); err != nil {
+		return facetedPayload{}, err
 	}
 	fp.SimilaritySource, fp.ContactAudited = false, false
 	fp.FaceOf = fp.Src // certifiedScaleSource makes one group of each face, in face order; neither slice is written
