@@ -61,8 +61,8 @@ import (
 // cannot decide is ErrUnsupported (SX2), and so is a faceted boolean result
 // (SX9), refused before expansion.
 //
-// Without TangentChain the named edges are rounded alone. Where that is refused and a selected edge ends at a proven
-// tangent junction, the selection grows to the whole chain (Part R §5.1).
+// Without TangentChain the named edges are rounded alone. Where the whole call refuses them as ErrUnsupported, Do
+// runs it once more with TangentChain, and keeps that answer where it builds (Part R §5.1).
 //
 // On a revolve, Fillet rounds swept meridian junctions instead
 // (agent-docs/modify-design.md Part R §7): a latitude Circle3 of a full turn or a
@@ -176,11 +176,32 @@ func (c *FilletCommand) TangentChain() *FilletCommand { c.chain.set(); return c 
 //
 //go:noinline
 func (c *FilletCommand) Do(ctx context.Context) (*Body, error) {
-	return runCommand(ctx, &c.state, OperationFillet, c.run)
+	var chain func(context.Context) (*Body, error)
+	if !c.chain.on {
+		chain = c.runChain
+	}
+	return runCommandOr(ctx, &c.state, OperationFillet, c.run, chain)
 }
 
 func (c *FilletCommand) run(ctx context.Context) (*Body, error) {
 	return fillet(ctx, c.b, c.sel, c.r, modifyoption.FilletConfig{TangentChain: c.chain.on})
+}
+
+// runChain is run with the selection grown along its tangent chain. It refuses, and builds nothing, where the chain is
+// undecided or adds no edge to the named ones.
+func (c *FilletCommand) runChain(ctx context.Context) (*Body, error) {
+	edges, err := selectBlendEdges(c.sel, c.b, false)
+	if err != nil {
+		return nil, err
+	}
+	grown, err := expandTangentChain(ctx, c.b, c.sel, edges)
+	if err != nil {
+		return nil, err
+	}
+	if len(grown) <= len(edges) {
+		return nil, fmt.Errorf(`%w: the tangent chain adds no edge to the fillet's selection`, ErrUnsupported)
+	}
+	return fillet(ctx, c.b, c.sel, c.r, modifyoption.FilletConfig{TangentChain: true})
 }
 
 // fillet is Fillet's implementation. ctx is not nil, and the errors it returns
@@ -246,31 +267,18 @@ func filletShape(ctx context.Context, b *Body, sel, q EdgeSelector, rmm, rDelta 
 	}
 
 	env := envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx))
-	build := func(edges []*Edge) (blended, error) {
-		call := brepmodify.FilletCall{
-			Sel: fmt.Sprint(sel), Edges: edgeNodes(edges), R: rmm, RDelta: rDelta, Hooks: modifyHooks(),
-		}
-		res, err := brepmodify.Fillet(ctx, env, bodyNode(b), call)
-		if err != nil {
-			// A rim of a mesh result that a level of its operand split is blended whole (agent-docs/modify-design.md Part B §2.3).
-			if joined, ok := brepmodify.JoinedFacetFillet(ctx, env, bodyNode(b), call); ok {
-				return blended{Result: joined, edges: edges}, nil
-			}
-			return blended{}, err
-		}
-		return blended{Result: res, edges: edges}, nil
+	call := brepmodify.FilletCall{
+		Sel: fmt.Sprint(sel), Edges: edgeNodes(edges), R: rmm, RDelta: rDelta, Hooks: modifyHooks(),
 	}
-	out, err := build(edges)
-	// Named edges that cannot be rounded alone take their tangent continuation (agent-docs/modify-design.md Part R §5.1).
-	// Where the whole chain is refused too, the named edges' refusal stands.
-	if err != nil && !o.TangentChain && ctx.Err() == nil {
-		if grown, gerr := expandTangentChain(ctx, b, sel, edges); gerr == nil && len(grown) > len(edges) {
-			if whole, werr := build(grown); werr == nil {
-				return whole, nil
-			}
+	res, err := brepmodify.Fillet(ctx, env, bodyNode(b), call)
+	if err != nil {
+		// A rim of a mesh result that a level of its operand split is blended whole (agent-docs/modify-design.md Part B §2.3).
+		if joined, ok := brepmodify.JoinedFacetFillet(ctx, env, bodyNode(b), call); ok {
+			return blended{Result: joined, edges: edges}, nil
 		}
+		return blended{}, err
 	}
-	return out, err
+	return blended{Result: res, edges: edges}, nil
 }
 
 // cornerLoop is survey2d.CornerLoop: one boundary loop resolved into its

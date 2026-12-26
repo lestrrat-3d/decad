@@ -1383,8 +1383,10 @@ tags: its junctions are decided by `retainedblend.Tangent` (`retained-modify-rea
 `brep_modify_partial.go` adapts handles, selectors and refusals. `Fillet` and `Chamfer` call it
 right after the seed query resolves. `Chamfer` also calls it without `TangentChain`, as the target CAD's chamfer
 extends its edges along tangent chains: an expansion that grows the selection replaces it, and one that refuses (SX2,
-SX9) leaves the selection as named. `Fillet` calls it without `TangentChain` only after the named edges are refused,
-because some of them round alone, such as one cap edge of a rounded plate; the grown selection replaces the named one
+SX9) leaves the selection as named. `Fillet` without `TangentChain` runs the whole operation on the named edges first,
+on records and on meshes, because some selections build alone, such as one cap edge of a rounded plate. Only where that
+refuses `ErrUnsupported`, and the chain adds an edge to the named ones, does it run again with `TangentChain`
+(`orElse`, `mesh_retry.go`); the second answer is kept
 where it builds, and otherwise the named edges' refusal stands. The oracle is the clearance kernel's
 `Oracle.ParallelExact` (`internal/clearance/oracle.go`): an exact zero cross
 product over the held floats proves "parallel", a cross above `ClrAngTol`
