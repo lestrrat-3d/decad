@@ -34,6 +34,8 @@ type Mesh struct {
 	Facets [][][3]int
 	// Rims is how many of the vertices are on the two rims. They come first, and every other one is on a mouth.
 	Rims int
+	// checked reports that Check has passed while the mesh was built.
+	checked bool
 	// Volume bounds the symmetric difference with the true body, which lies in Cells but for a volume of at most Rest,
 	// and Area what the area of any set of facets misses.
 	Volume, Area, Rest float64
@@ -41,6 +43,7 @@ type Mesh struct {
 	bars, common       bool    // the faces are those of joined bars, or of the common part of two (bars.go)
 	pipe               *pipe   // the parts of a mesh of bored bars (pipe.go)
 	move               float64 // how far a held corner may be from its true place
+	tube               *tubed  // the faces of a bored pipe (tube.go)
 	order              []int   // for a turned solid, the entry in Facets of each face of the body (turned.go)
 	remade             []int   // the turned solid's own corners beside the strips made anew
 }
@@ -50,8 +53,18 @@ func declined(why string) error {
 	return fmt.Errorf(`%w: the bored shaft's mesh is left to the Boolean: %s`, decaderr.ErrUnsupported, why)
 }
 
+// store holds the corners and facets of one mesh. The two cylinders of a pipe share it.
+type store struct {
+	at     []r3.Vec       // the corners in the shaft's coordinates
+	facing map[int]r3.Vec // the bore's direction out of the shaft, for each corner on a mouth
+	move   float64        // how far a held corner may be from its true place
+	out    Mesh
+}
+
 type builder struct {
 	boredshaft.Model
+	*store
+	wall  int     // the face of the shaft's own wall
 	chord float64 // the shaft's tolerance
 	n     int
 	// Two neighbouring lines are step apart, with half sine q, and their chords lie within sag of the wall. The first is at off.
@@ -63,12 +76,8 @@ type builder struct {
 	next []map[int]int
 	near []float64 // what a cell's facets are charged for the mouth chords in it
 
-	at     []r3.Vec       // the corners in the shaft's coordinates
-	facing map[int]r3.Vec // the bore's direction out of the shaft, for each corner on a mouth
-	move   float64        // how far a held corner may be from its true place
-	inside bool           // the wall is kept inside the mouths, and has no rims
-	kept   [][][3]int     // a turned solid's own facets of each strip of the wall
-	out    Mesh
+	inside bool       // the wall is kept inside the mouths, and has no rims
+	kept   [][][3]int // a turned solid's own facets of each strip of the wall
 }
 
 // Build meshes the shaft m. tol is the chord tolerance of the shaft, and then that of each bore. It declines a shaft whose
@@ -104,7 +113,7 @@ func newBuilder(m boredshaft.Model, tol []float64) (*builder, error) {
 func lined(m boredshaft.Model, tol []float64, n int, sag float64) *builder {
 	step := 2 * math.Pi / float64(n)
 	b := &builder{Model: m, chord: tol[0], n: n, step: step, q: up(math.Sin(step / 2)), sag: sag, on: make([][]int, n),
-		next: make([]map[int]int, n), near: make([]float64, n), facing: map[int]r3.Vec{}}
+		next: make([]map[int]int, n), near: make([]float64, n), store: &store{facing: map[int]r3.Vec{}}}
 	b.out.Facets = make([][][3]int, FirstBore+2*len(m.Cuts))
 	return b
 }
@@ -144,8 +153,14 @@ func (b *builder) ends() (ends []float64, near bool) {
 }
 
 // turnLines sets the shaft's lines. They turn together where a mouth's end would lie on one or close beside one.
-func (b *builder) turnLines() {
-	if ends, near := b.ends(); near {
+// A builder of a second wall with the same lines takes part, and gets the same ones.
+func (b *builder) turnLines(others ...*builder) {
+	ends, near := b.ends()
+	for _, o := range others {
+		more, beside := o.ends()
+		ends, near = append(ends, more...), near || beside
+	}
+	if near {
 		slices.Sort(ends)
 		widest := 0.0
 		for i, to := range append(ends[1:len(ends):len(ends)], ends[0]+1) {
@@ -155,6 +170,10 @@ func (b *builder) turnLines() {
 		}
 	}
 	b.setLines()
+	for _, o := range others {
+		o.off = b.off
+		o.setLines()
+	}
 }
 
 func (b *builder) setLines() {
@@ -212,11 +231,22 @@ func (b *builder) quad(face int, v [4]int, side r3.Vec, q float64, at [4]float64
 func (b *builder) rims() {
 	n := b.n
 	b.out.Rims = 2 * n
+	b.rimCorners()
+	b.discs()
+}
+
+// rimCorners adds the corners of the two rims, the bottom one first.
+func (b *builder) rimCorners() {
 	for _, z := range [2]iv{{}, b.Height} {
 		for j, l := range b.lines {
 			b.on[j] = append(b.on[j], b.endVertex([3]iv{b.Radius.Mul(l[0]), b.Radius.Mul(l[1]), z}, b.sag))
 		}
 	}
+}
+
+// discs adds the flat ends of a solid shaft.
+func (b *builder) discs() {
+	n := b.n
 	flat := func(i, j, k int) {
 		b.tri(Start, k, j, i, r3.Vec{}, 0, [3]float64{})
 		b.tri(End, n+i, n+j, n+k, r3.Vec{}, 0, [3]float64{})
@@ -232,11 +262,12 @@ func (b *builder) rims() {
 
 // bore adds the corners of the mouths, the facets of the bore's wall and floor, and the mouths' chords to the cells they cross.
 func (b *builder) bore(budget *proofbound.WorkBudget, face int, c boredshaft.Cut, tol float64) error {
-	at, err := b.stations(c, tol)
+	ends := rails{{b: b, cut: c, side: 0}, {b: b, cut: c, side: 1}}
+	at, err := b.stations(ends, tol)
 	if err != nil {
 		return err
 	}
-	ring, err := b.mouths(c, at)
+	ring, err := mouths(ends, at, [2]bool{stops(c, 0), stops(c, 1)})
 	if err != nil {
 		return err
 	}
@@ -245,18 +276,40 @@ func (b *builder) bore(budget *proofbound.WorkBudget, face int, c boredshaft.Cut
 			return b.piece(budget, c, at, ring, 1-side, c.Ends[1-side], face, face+1)
 		}
 	}
+	return b.ruled(budget, face, ends, at, ring)
+}
+
+// rail is one of the two mouths that a bore's wall runs between: cut's mouth on side of the shaft that b meshes.
+type rail struct {
+	b    *builder
+	cut  boredshaft.Cut
+	side int
+}
+
+func (r rail) mouth() mouth { return mouth{r.cut, sides[r.side]} }
+
+// rails are the two ends of a bore's wall, the one farther along the bore's axis first.
+type rails [2]rail
+
+// ruled adds the facets of the bore's wall between the two rails, and their mouths' chords to the cells they cross.
+func (b *builder) ruled(budget *proofbound.WorkBudget, face int, ends rails, at [][2]station, ring [][2]int) error {
+	c := ends[0].cut
 	u, radius := along(c), c.Radius.Hi
 	upright := r3.NewVec(-mid(c.Cos)*mid(u[0]), -mid(c.Cos)*mid(u[1]), mid(c.Sin))
 	normal := r3.NewVec(mid(c.Normal[0]), mid(c.Normal[1]), 0)
+	var err error
 	for k, from := range at {
 		n := (k + 1) % len(at)
 		to := at[n]
 		q, middle, short := arc(c.Radius, from[0], from[1], to[0], to[1])
 		x, y := span(c.Radius, from[0], from[1], to[0], to[1])
-		w, ok := mouth{c, 1}.w(x, b.Radius)
-		if !short || !ok {
+		// A mouth's place along the bore is (y·Cos + w)/Sin, with w signed by its side.
+		w0, ok0 := ends[0].mouth().w(x, ends[0].b.Radius)
+		w1, ok1 := ends[1].mouth().w(x, ends[1].b.Radius)
+		if !short || !ok0 || !ok1 {
 			return declined("a mouth has no bound")
 		}
+		wide := max(w0.Width(), w1.Width())
 		f0, f1, n0, n1 := ring[k][0], ring[n][0], ring[k][1], ring[n][1]
 		quad := [4]int{f0, f1, n1, n0}
 		share := [4]float64{-1, 1, 1, -1}
@@ -274,18 +327,17 @@ func (b *builder) bore(budget *proofbound.WorkBudget, face int, c boredshaft.Cut
 			b.out.Area += up(b.at[l[1]].Sub(b.at[ring[l[0]][1]]).Len() * radius * (s*s + s*s*s*s) * q)
 		}
 
-		// The sliver between the quad and the bore's wall runs from mouth to mouth. A mouth's place along the bore is
-		// (y·Cos ± w)/Sin.
+		// The sliver between the quad and the bore's wall runs from mouth to mouth.
 		deep := up(radius * (q*q + q*q*q*q) / 2)
 		sway := y.Width() * c.Cos.Abs()
-		volume := up(up((2*w.Hi+sway)/c.Sin.Lo) * radius * radius / 2 * segment(q))
+		volume := up(up((w0.Hi-w1.Lo+sway)/c.Sin.Lo) * radius * radius / 2 * segment(q))
 		b.out.Volume += volume
 		if b.out.Cells, err = topo.AppendSliver(budget, b.out.Cells, b.out.Verts[f0], b.out.Verts[f1], b.out.Verts[n0], b.out.Verts[n1],
-			up(deep+(w.Width()+sway)/c.Sin.Lo+2*b.move), volume, 1); err != nil {
+			up(deep+(wide+sway)/c.Sin.Lo+2*b.move), volume, 1); err != nil {
 			return err
 		}
-		for side := range sides {
-			if err := b.mouthChord(c, side, from[side], to[side], [2]int{ring[k][side], ring[n][side]}, quad, q, deep); err != nil {
+		for i, r := range ends {
+			if err := r.b.mouthChord(r.cut, r.side, from[i], to[i], [2]int{ring[k][i], ring[n][i]}, quad, q, deep); err != nil {
 				return err
 			}
 		}
@@ -293,18 +345,18 @@ func (b *builder) bore(budget *proofbound.WorkBudget, face int, c boredshaft.Cut
 	return nil
 }
 
-// mouths adds the corners of c's mouths, one of the far mouth and one of the near for each station. A side that c stops on has
-// none.
-func (b *builder) mouths(c boredshaft.Cut, at [][2]station) ([][2]int, error) {
-	u, axis := along(c), r3.NewVec(mid(c.Axis[0]), mid(c.Axis[1]), mid(c.Axis[2]))
+// mouths adds the corners of the two rails' mouths, one of each for each station. A rail that skip names has none.
+func mouths(ends rails, at [][2]station, skip [2]bool) ([][2]int, error) {
 	ring := make([][2]int, len(at))
 	for k, pair := range at {
-		for side, s := range sides {
-			if stops(c, side) {
+		for i, r := range ends {
+			if skip[i] {
 				continue
 			}
-			st := pair[side]
-			w, ok := mouth{c, s}.w(st.x, b.Radius)
+			b, c, s := r.b, r.cut, sides[r.side]
+			u, axis := along(c), r3.NewVec(mid(c.Axis[0]), mid(c.Axis[1]), mid(c.Axis[2]))
+			st := pair[i]
+			w, ok := r.mouth().w(st.x, b.Radius)
 			if !ok {
 				return nil, declined("a mouth has no place")
 			}
@@ -316,8 +368,8 @@ func (b *builder) mouths(c boredshaft.Cut, at [][2]station) ([][2]int, error) {
 				p[0], p[1] = b.Radius.Mul(l[0]), b.Radius.Mul(l[1])
 				b.on[st.line] = append(b.on[st.line], len(b.at))
 			}
-			ring[k][side] = b.vertex(p, 0)
-			b.facing[ring[k][side]] = axis.Scale(s)
+			ring[k][i] = b.vertex(p, 0)
+			b.facing[ring[k][i]] = axis.Scale(s)
 		}
 	}
 	return ring, nil

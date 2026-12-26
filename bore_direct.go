@@ -76,6 +76,8 @@ func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 	switch p := ownNode(body).ReadPayload().(type) {
 	case boredshaft.Payload:
 		return boredMesh(ctx, d, body, a, b, ref)
+	case boredshaft.Drilled:
+		mesh, err = tubeMesh(ctx, p, body.cut.parts)
 	case boredshaft.Bars:
 		mesh, err = barsMesh(ctx, p, body.cut.parts)
 	case boredshaft.Pipe:
@@ -92,6 +94,19 @@ func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 	}
 	topo.InheritHeldChecks(ctx, ownNode(out), body.cut.parts)
 	return out, nil
+}
+
+// tubeMesh meshes a bored pipe. parts are the pipe and then the tools of the bores.
+func tubeMesh(ctx context.Context, p boredshaft.Drilled, parts []*topo.Body) (*crossmesh.Mesh, error) {
+	outer, inner, err := p.Models()
+	if err != nil {
+		return nil, err
+	}
+	tol, err := partChords(ctx, parts)
+	if err != nil {
+		return nil, err
+	}
+	return crossmesh.BuildTube(ctx, outer, inner, p.Piece, p.Hollow(), tol)
 }
 
 // barsMesh meshes joined bars, or the common part of two. parts are the bars, the thickest first.

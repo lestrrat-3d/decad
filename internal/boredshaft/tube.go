@@ -130,3 +130,28 @@ func (p Payload) rebuildTube(ctx context.Context, env topo.Env) (body *topo.Body
 	}
 	return body, wall, hole, nil
 }
+
+// Models reads the two walls of a bored pipe: outer is the pipe's own wall with the bores as they cross it, and inner the
+// hollow with the same bores as they cross that. An inner bore stops where its outer one does.
+func (p Drilled) Models() (outer, inner Model, err error) {
+	if outer, err = p.model(); err != nil {
+		return Model{}, Model{}, err
+	}
+	cuts, err := p.hollows(outer.Cuts)
+	if err != nil {
+		return Model{}, Model{}, err
+	}
+	for i := range cuts {
+		cuts[i].Ends, cuts[i].Stops = outer.Cuts[i].Ends, outer.Cuts[i].Stops
+	}
+	s, ok := seatOf(p.Shaft)
+	if !ok {
+		return Model{}, Model{}, errMiss
+	}
+	inner = outer
+	inner.Radius, inner.Cuts = wide(p.tube.radius, 4*s.defect), cuts
+	return outer, inner, nil
+}
+
+// Hollow is the radius of the pipe's hole as its own face states it.
+func (p Drilled) Hollow() float64 { return p.tube.radius }

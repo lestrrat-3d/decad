@@ -123,11 +123,12 @@ func (b *builder) turnChains(budget *proofbound.WorkBudget) error {
 
 // bar adds the wall of c's bar outside the shaft, from its mouths to its ends, and the ends there. Its faces start at first.
 func (b *builder) bar(budget *proofbound.WorkBudget, first int, c boredshaft.Cut, tol float64) error {
-	at, err := b.stations(c, tol)
+	ends := rails{{b: b, cut: c, side: 0}, {b: b, cut: c, side: 1}}
+	at, err := b.stations(ends, tol)
 	if err != nil {
 		return err
 	}
-	ring, err := b.mouths(c, at)
+	ring, err := mouths(ends, at, [2]bool{stops(c, 0), stops(c, 1)})
 	if err != nil {
 		return err
 	}
