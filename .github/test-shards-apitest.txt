@@ -523,6 +523,7 @@
 2	0.01	TestZeroAndNilBodyOperandsAreRejected
 2	0.40	TestBooleanAreaFromTheOperands
 2	6.83	TestBossesKeepThePlateCapName
+2	4.00	TestTurnedPartsOnAFlatFaceAreExact
 3	0.01	TestArrangeLayersRefusals
 3	0.01	TestAsymmetricChamferReferenceRefused
 3	0.20	TestBlindBoreThenCircularThroughHoles
@@ -1025,6 +1026,7 @@
 5	0.01	FuzzFillet
 5	0.01	TestArrangeRefusals
 5	0.01	TestAsymmetricChamferRevolveJunction
+5	1.00	TestBallMeetsHoledPlateExactly
 5	0.01	TestBodyDocumentIsTheDocument
 5	0.01	TestBodyPatchFillsAHoleWithTheSameNormal
 5	0.80	TestBooleanGapToleranceRestingBossJoinsPlate
@@ -1270,6 +1272,7 @@
 5	0.30	TestStraightSweepBooleansAsAnExtrusion
 5	0.14	TestCapNamesOnlyTheFaceItShares
 5	0.10	TestBlendsNameOnlyTheRestOfAFace
+5	3.50	TestTurnedPartsBesideOneAnother
 6	0.10	FuzzReadSTEP
 6	0.01	TestAnalyticChordsAreCharged
 6	0.01	TestArrangeRefusesBadBodyLists
@@ -1514,6 +1517,7 @@
 6	0.02	TestWeldedBoxCoversABoundedOperand
 7	0.01	TestArcAroundInputAndOwnership
 7	0.01	TestArrangeStacksWhatTheBedCannotHoldInLayers
+7	4.20	TestBallMeetsPlateHoleAtItsRim
 7	0.01	TestBlindCutBuildsAnalyticPocket
 7	0.01	TestBodyPatchAdmitsASingleBoundedRimAlongsideAnExactOne
 7	0.10	TestBodyPatchCircularPrismPlacementAndReflection
@@ -3864,6 +3868,7 @@
 15	2.00	TestSurfaceSplitPiecesTakeHolesAndPockets
 15	4.04	TestBodyDigestRepeatsForAShiftedUnion
 12	91.59	TestCircularUnionLaterCutKeepsATightBox
+12	0.10	TestCountersinkLeavesTheHolesBeforeIt
 12	2.50	TestPinThroughBallCutFlatOnBothSides
 12	1.00	TestToolOnARoundedBoss
 12	1.00	TestRoundToolBesideARoundedEdge
@@ -3886,6 +3891,7 @@
 7	0.10	TestFilletOnAWallsOwnCylinderTakesNoName
 7	0.01	TestUnionFlushBoxesShareWallRoles
 7	0.01	TestFlushArmNamesBothBottoms
+7	3.50	TestTurnedPartsInContactGoToTheMesh
 15	3.00	TestFacetedRetainedBlendBlindPocket
 15	6.00	TestCutClosedPipeInHalf
 15	3.00	TestShellBossThenFilletCavityEdges

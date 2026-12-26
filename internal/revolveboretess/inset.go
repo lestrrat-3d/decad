@@ -21,14 +21,14 @@ import (
 	"github.com/lestrrat-3d/decad/internal/triangulation"
 )
 
-// Inset meshes a prism with turned holes (agent-docs/coplanar-contact-design.md §29.6): the prism's mesh without the caps
-// that a hole opens, each hole's mesh turned over and without its discs, and each opened cap triangulated again with the
-// rims of the discs as holes. A rim's corners are the hole mesh's own, so both faces share them. The audit of the whole
+// Inset meshes a prism with turned holes and bosses (agent-docs/coplanar-contact-design.md §29.6): the prism's mesh
+// without the caps that a part opens, each hole's mesh turned over and each boss's as it is, without its discs, and each
+// opened cap triangulated again with the rims of the discs as holes. A rim's corners are the hole mesh's own, so both faces share them. The audit of the whole
 // mesh proves the parts apart everywhere else. Without proofs the audit checks the facets' areas alone, and the mesh
 // states neither its embedding nor its volume proof.
 func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord float64, proofs bool) (*topo.Mesh, error) {
 	env := topo.Env{Doc: &topo.Document{}, Ref: body.Origin.Producer, Alloc: ScratchAlloc{}}
-	prism, holes, err := p.Parts(ctx, env)
+	prism, holes, err := p.Bodies(ctx, env)
 	if err != nil {
 		return nil, err
 	}
@@ -37,20 +37,21 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 	if err != nil {
 		return nil, err
 	}
-	tools := make([]attached, len(holes))
+	tools, turned := make([]attached, len(holes)), p.Parts()
 	for i, h := range holes {
-		tm, err := revolvetess.TessellateRevolve(ctx, h.Body, p.Voids[i].Turned, chord, sourceLevel(proofs))
+		tm, err := revolvetess.TessellateRevolve(ctx, h.Body, turned[i].Turned, chord, sourceLevel(proofs))
 		if err != nil {
 			return nil, err
 		}
-		tools[i] = attached{body: h.Body, mesh: tm}
-		for c, disc := range h.Discs {
-			if disc != nil {
-				tools[i].discs[c] = []*topo.Face{disc}
-			}
-		}
+		tools[i] = attach(h, tm)
 	}
-	return sew(ctx, body, p.Prism, prism, pm, tools, true, proofs)
+	return sew(ctx, body, p.Prism, prism, prismCaps(prism), pm, tools, proofs)
+}
+
+// prismCaps are a prism's low and high cap.
+func prismCaps(prism *topo.Body) [2]*topo.Face {
+	roles := topobuild.FacesByRole(prism)
+	return [2]*topo.Face{roles[provenance.RoleCapStart], roles[provenance.RoleCapEnd]}
 }
 
 // Join meshes a prism with a joined pipe (agent-docs/coplanar-contact-design.md §29.7) from the meshes of its two parts,
@@ -63,32 +64,55 @@ func Join(ctx context.Context, body *topo.Body, p pipejoin.Payload, prism, pipe 
 			tool.discs[c] = append(tool.discs[c], discs[end])
 		}
 	}
-	return sew(ctx, body, p.Prism, prism, prismMesh, []attached{tool}, false, true)
+	return sew(ctx, body, p.Prism, prism, prismCaps(prism), prismMesh, []attached{tool}, true)
 }
 
-// attached is a part that shares discs with the prism's low and high cap.
+// attached is a part that shares discs with the low and high flat face of the body it is sewn to.
 type attached struct {
 	body  *topo.Body
 	mesh  *topo.Mesh
 	discs [2][]*topo.Face
+	// turned says that the part is taken out of the body, so that its triangles face the other way.
+	turned bool
 }
 
-// sew puts the meshes of a prism and its attached parts together without their shared discs. turned says that the parts
-// are taken out of the prism, so that their triangles face the other way.
+// attach is a hole or a boss beside its mesh.
+func attach(h revolveinset.Hole, mesh *topo.Mesh) attached {
+	tool := attached{body: h.Body, mesh: mesh, turned: !h.Joined}
+	for c, disc := range h.Discs {
+		if disc != nil {
+			tool.discs[c] = []*topo.Face{disc}
+		}
+	}
+	return tool
+}
+
+// sew puts the meshes of base and its attached parts together without their shared discs. cover are base's low and high
+// flat face, which lie in the caps of the prism record.
 //
-// body has the prism's faces in place, with an opened cap's successor in the cap's, and each part's faces after them
-// without its discs.
-func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, prism *topo.Body, pm *topo.Mesh,
-	tools []attached, turned, proofs bool) (*topo.Mesh, error) {
+// body has base's faces in place, with an opened cover's successor in the cover's, then what the rings leave inside, and
+// each part's faces after them without its discs.
+func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, base *topo.Body, cover [2]*topo.Face, pm *topo.Mesh,
+	tools []attached, proofs bool) (*topo.Mesh, error) {
 	parts := make([]movedPart, 1, len(tools)+1)
 	parts[0].mesh = pm
 	for _, tool := range tools {
 		parts = append(parts, movedPart{mesh: tool.mesh})
 	}
-	roles := topobuild.FacesByRole(prism)
-	cover := [2]*topo.Face{roles[provenance.RoleCapStart], roles[provenance.RoleCapEnd]}
 	drop := make(map[*topo.Face]bool)
-	faces, of := topobuild.Faces(body), topobuild.Faces(prism)
+	faces, of := topobuild.Faces(body), topobuild.Faces(base)
+	// What a ring leaves inside is a face of its own, and those come first, by cap and by part.
+	islands := make(map[*topo.Face]*topo.Face)
+	for c := range cover {
+		for _, tool := range tools {
+			for _, disc := range tool.discs[c] {
+				if len(disc.Loops) == 2 && len(of) < len(faces) {
+					islands[disc] = faces[len(of)]
+					of = append(of, disc)
+				}
+			}
+		}
+	}
 	for _, tool := range tools {
 		for c, discs := range tool.discs {
 			for _, disc := range discs {
@@ -139,7 +163,7 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, prism
 			return nil, fmt.Errorf("%w: a source mesh lacks its volume proof", decaderr.ErrUnsupported)
 		}
 		if part.move > 0 {
-			if err := auditMesh(ctx, part.mesh, proofbound.AbsSumUpper(part.mesh.CoordBound, part.move), proofs, flatCaps{}); err != nil {
+			if err := auditMesh(ctx, part.mesh, part.shift(), proofs, flatCaps{}, nil); err != nil {
 				return nil, err
 			}
 		}
@@ -150,12 +174,13 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, prism
 			if drop[face] {
 				continue
 			}
-			if i > 0 && turned {
+			if i > 0 && tools[i-1].turned {
 				tri[1], tri[2] = tri[2], tri[1]
 			}
 			topobuild.AddTriangle(mesh, [3]int{tri[0] + shift[i], tri[1] + shift[i], tri[2] + shift[i]}, image[face])
 			topobuild.SetFaceBound(mesh, image[face], part.mesh.FaceBound[face])
 		}
+		part.end = len(mesh.Triangles)
 	}
 	for c, face := range cover {
 		if !drop[face] {
@@ -173,12 +198,35 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, prism
 		for i, tool := range tools {
 			part := parts[i+1]
 			for _, disc := range tool.discs[c] {
-				rim, err := capRim(part.mesh, disc)
+				rims, err := capRims(part.mesh, disc)
 				if err != nil {
 					return nil, err
 				}
-				sheet.add(mesh, rim, shift[i+1], proofbound.AbsSumUpper(part.mesh.Bound, part.move))
-				bound = math.Max(bound, proofbound.AbsSumUpper(part.mesh.FaceBound[disc], part.move))
+				if len(rims) != len(disc.Loops) {
+					return nil, fmt.Errorf("%w: an opening's mesh has another number of rims", decaderr.ErrUnsupported)
+				}
+				slack := proofbound.AbsSumUpper(part.mesh.Bound, part.move)
+				off := proofbound.AbsSumUpper(part.mesh.FaceBound[disc], part.move)
+				if island := islands[disc]; island != nil {
+					ring := capSheet{axis: axis[c]}
+					ring.add(mesh, rims[0], shift[i+1], 0)
+					ring.add(mesh, rims[1], shift[i+1], 0)
+					if ring.outer() == 1 {
+						rims[0], rims[1] = rims[1], rims[0]
+					}
+					// The rim runs round the ring, whose facets a hole turns over. A boss's ring faces against the cap already.
+					if tool.turned {
+						slices.Reverse(rims[1])
+					}
+					inner := capSheet{axis: axis[c]}
+					inner.add(mesh, rims[1], shift[i+1], slack)
+					if err := inner.fill(ctx, mesh, island); err != nil {
+						return nil, err
+					}
+					topobuild.SetFaceBound(mesh, island, math.Max(off, proofbound.AbsSumUpper(pm.FaceBound[face], parts[0].move)))
+				}
+				sheet.add(mesh, rims[0], shift[i+1], slack)
+				bound = math.Max(bound, off)
 			}
 		}
 		if err := sheet.fill(ctx, mesh, image[face]); err != nil {
@@ -186,7 +234,7 @@ func sew(ctx context.Context, body *topo.Body, record prismrecord.Payload, prism
 		}
 		topobuild.SetFaceBound(mesh, image[face], bound)
 	}
-	// A cap no part opens is the prism's own, and it is flat too.
+	// A cover no part opens is base's own, and it is flat too.
 	open := 0
 	if !drop[cover[0]] {
 		open = 1
@@ -213,14 +261,23 @@ func (s *capSheet) add(mesh *topo.Mesh, at []int, shift int, bound float64) {
 	s.loops, s.slack = append(s.loops, loop), append(s.slack, bound)
 }
 
-// fill adds the sheet's triangles to mesh. The sheet's outer loop encloses every other one, so it has the largest area.
-func (s *capSheet) fill(ctx context.Context, mesh *topo.Mesh, face *topo.Face) error {
-	outer := 0
-	for i := range s.loops {
-		if math.Abs(loopArea(s.pts, s.loops[i])) > math.Abs(loopArea(s.pts, s.loops[outer])) {
-			outer = i
+// outer is the loop that encloses every other one. It reaches furthest towards low U, which stored coordinates tell
+// without rounding.
+func (s *capSheet) outer() int {
+	outer, least := 0, math.Inf(1)
+	for i, loop := range s.loops {
+		for _, at := range loop {
+			if u := s.pts[at].U; u < least {
+				outer, least = i, u
+			}
 		}
 	}
+	return outer
+}
+
+// fill adds the sheet's triangles to mesh.
+func (s *capSheet) fill(ctx context.Context, mesh *topo.Mesh, face *topo.Face) error {
+	outer := s.outer()
 	s.loops[0], s.loops[outer], s.slack[0], s.slack[outer] = s.loops[outer], s.loops[0], s.slack[outer], s.slack[0]
 	turn := exactLoopSign(s.pts, s.loops[0])
 	for i, loop := range s.loops {
@@ -246,14 +303,4 @@ func (s *capSheet) fill(ctx context.Context, mesh *topo.Mesh, face *topo.Face) e
 		topobuild.AddTriangle(mesh, [3]int{s.index[tri[0]], s.index[tri[1]], s.index[tri[2]]}, face)
 	}
 	return nil
-}
-
-// loopArea is twice the signed area of a loop in floats; it only ranks loops.
-func loopArea(pts []sectionrecord.Point2, loop []int) float64 {
-	sum := 0.0
-	for i, at := range loop {
-		a, b := pts[at], pts[loop[(i+1)%len(loop)]]
-		sum += a.U*b.V - a.V*b.U
-	}
-	return sum
 }

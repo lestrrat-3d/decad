@@ -98,6 +98,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 	if p, ok := b.Payload.(pipejoin.Payload); ok {
 		return joinedPipeMesh(ctx, b, p, chord, opts)
 	}
+	if p, ok := b.Payload.(revolveinset.Bored); ok {
+		return revolveboretess.Bored(ctx, b, p, chord, verify >= Boundary)
+	}
 	if p, ok := b.Payload.(breprecord.AllEdgeChamferPayload); ok {
 		return alledgechamfermesh.Build(ctx, b, p, chord, verify >= Boundary, verify >= All)
 	}

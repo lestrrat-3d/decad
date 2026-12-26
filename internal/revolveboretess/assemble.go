@@ -9,6 +9,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
@@ -61,12 +62,12 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 		return nil, fmt.Errorf("%w: bore source meshes lack strict radial clearance", decaderr.ErrUnsupported)
 	}
 	if src.HostProjection > 0 {
-		if err := auditMesh(ctx, src.Host, proofbound.AbsSumUpper(src.Host.CoordBound, src.HostProjection), proofs, flatCaps{}); err != nil {
+		if err := auditMesh(ctx, src.Host, proofbound.AbsSumUpper(src.Host.CoordBound, src.HostProjection), proofs, flatCaps{}, nil); err != nil {
 			return nil, err
 		}
 	}
 	if src.ToolProjection > 0 {
-		if err := auditMesh(ctx, src.Tool, proofbound.AbsSumUpper(src.Tool.CoordBound, src.ToolProjection), proofs, flatCaps{}); err != nil {
+		if err := auditMesh(ctx, src.Tool, proofbound.AbsSumUpper(src.Tool.CoordBound, src.ToolProjection), proofs, flatCaps{}, nil); err != nil {
 			return nil, err
 		}
 	}
@@ -100,6 +101,7 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 		topobuild.AddTriangle(mesh, tri, result)
 		topobuild.SetFaceBound(mesh, result, src.Host.FaceBound[face])
 	}
+	hostEnd := len(mesh.Triangles)
 	for i, tri := range src.Tool.Triangles {
 		face := src.Tool.Source[i]
 		if face == src.ToolCaps[0] || face == src.ToolCaps[1] {
@@ -118,6 +120,7 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 		topobuild.AddTriangle(mesh, tri, result)
 		topobuild.SetFaceBound(mesh, result, src.Tool.FaceBound[face])
 	}
+	parts := []movedPart{{src.Host, src.HostProjection, hostEnd}, {src.Tool, src.ToolProjection, len(mesh.Triangles)}}
 	axis := src.ProjectionAxis
 	caps := flatCaps{plane: newCapPlane(sweepNormal(p.Candidate.Tool), axis)}
 	for end := range 2 {
@@ -136,14 +139,19 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 			proofbound.AbsSumUpper(src.Host.FaceBound[src.HostCaps[end]], src.HostProjection),
 			proofbound.AbsSumUpper(src.Tool.FaceBound[src.ToolCaps[end]], src.ToolProjection)))
 	}
-	return finish(ctx, mesh, []movedPart{{src.Host, src.HostProjection}, {src.Tool, src.ToolProjection}}, caps, proofs)
+	return finish(ctx, mesh, parts, caps, proofs)
 }
 
-// movedPart is a source mesh and how far its cap vertices move onto the shared cap plane.
+// movedPart is a source mesh and how far its cap vertices move onto the shared cap plane. The assembled mesh holds the
+// part's kept triangles from the end of the part before it up to its own end, and the caps' triangles after all parts.
 type movedPart struct {
 	mesh *topo.Mesh
 	move float64
+	end  int
 }
+
+// shift is how far any vertex of the part lies from its place on the assembled body.
+func (p movedPart) shift() float64 { return proofbound.AbsSumUpper(p.mesh.CoordBound, p.move) }
 
 // finish checks the assembled mesh as a closed boundary and gives it the bounds of its sources. Without proofs it states
 // no area slack and no volume bound.
@@ -157,10 +165,10 @@ func finish(ctx context.Context, mesh *topo.Mesh, parts []movedPart, caps flatCa
 	}
 	most := 0.0
 	for _, p := range parts {
-		mesh.CoordBound = math.Max(mesh.CoordBound, proofbound.AbsSumUpper(p.mesh.CoordBound, p.move))
+		mesh.CoordBound = math.Max(mesh.CoordBound, p.shift())
 		most = math.Max(most, p.move)
 	}
-	if err := auditMesh(ctx, mesh, mesh.CoordBound, proofs, caps); err != nil {
+	if err := auditMesh(ctx, mesh, mesh.CoordBound, proofs, caps, parts); err != nil {
 		return nil, err
 	}
 	if tessellation.OrientationSign(mesh.Vertices, mesh.Triangles, mesh.Vertices[0]) <= 0 {
@@ -209,8 +217,9 @@ type flatCaps struct {
 
 // auditMesh checks that every facet keeps its area under a displacement by
 // delta and, with contacts, that the facets meet only where they share corners.
-// A face capClear proves leaves the check of single pairs.
-func auditMesh(ctx context.Context, mesh *topo.Mesh, delta float64, contacts bool, caps flatCaps) error {
+// A face capClear proves leaves the check of single pairs, and so do the facets unchecked leaves out. A source mesh has
+// no parts; it is closed, so one point that sees all its facets proves it.
+func auditMesh(ctx context.Context, mesh *topo.Mesh, delta float64, contacts bool, caps flatCaps, parts []movedPart) error {
 	if err := revolvemesh.CheckRevolveFacetAreas(proofbound.NewWorkBudget(ctx), mesh.Vertices, mesh.Triangles, delta); err != nil || !contacts {
 		return err
 	}
@@ -225,19 +234,66 @@ func auditMesh(ctx context.Context, mesh *topo.Mesh, delta float64, contacts boo
 			}
 			proved[face] = ok
 		}
-		var rest [][3]int
-		for i, tri := range held.Triangles {
-			if !proved[held.Source[i]] {
-				rest = append(rest, tri)
-			}
-		}
-		facets, err := revolvemesh.PrepareRevolveFacetAudit(proofbound.NewWorkBudget(ctx), held.Vertices, rest, delta)
+		facets, err := revolvemesh.PrepareRevolveFacetAudit(proofbound.NewWorkBudget(ctx), held.Vertices, unchecked(held, proved, parts, delta), delta)
 		if err != nil {
 			return err
+		}
+		if len(parts) == 0 {
+			if apart, err := facets.SurroundsPoint(proofbound.NewWorkBudget(ctx)); apart || err != nil {
+				return err
+			}
 		}
 		_, err = facets.Audit(proofbound.NewWorkBudget(ctx), 0)
 		return err
 	})
+}
+
+// unchecked lists the facets whose pairs are still open. It leaves out the facets of a proved face. It also leaves out a
+// facet f of a part that has moved, where the part's shift is at least delta and f's box lies more than twice delta from
+// the box of every other part and from the box of the caps' open facets.
+//
+// No pair that could meet is lost. For a facet g beside such an f there are three cases:
+//   - g is on a proved face, and capClear proved that face against every other facet.
+//   - g is of the same part. The part's closed mesh holds both facets with the same corners, and auditMesh has checked it
+//     for the whole shift.
+//   - g is of another part or an open cap, so it lies in the box that f clears. Each corner moves by delta at most, so
+//     more than twice delta on one axis keeps the two apart.
+func unchecked(mesh *topo.Mesh, proved map[*topo.Face]bool, parts []movedPart, delta float64) [][3]int {
+	at := 0
+	facets, group := make([][3]int, 0, len(mesh.Triangles)), make([]int, 0, len(mesh.Triangles))
+	boxes := make([]*[2]r3.Vec, len(parts)+1)
+	for i, tri := range mesh.Triangles {
+		for at < len(parts) && i >= parts[at].end {
+			at++
+		}
+		if proved[mesh.Source[i]] {
+			continue
+		}
+		facets, group = append(facets, tri), append(group, at)
+		box := meshbool.TriBox(mesh.Vertices, tri)
+		if all := boxes[at]; all == nil {
+			boxes[at] = &box
+		} else {
+			all[0] = r3.Vec{X: min(all[0].X, box[0].X), Y: min(all[0].Y, box[0].Y), Z: min(all[0].Z, box[0].Z)}
+			all[1] = r3.Vec{X: max(all[1].X, box[1].X), Y: max(all[1].Y, box[1].Y), Z: max(all[1].Z, box[1].Z)}
+		}
+	}
+	margin := proofbound.ProductUpper(2, delta)
+	open := facets[:0]
+	for i, tri := range facets {
+		own := group[i]
+		near := own == len(parts) || !(parts[own].move > 0 && parts[own].shift() >= delta)
+		if !near {
+			box := meshbool.TriBox(mesh.Vertices, tri)
+			near = slices.ContainsFunc(boxes, func(b *[2]r3.Vec) bool {
+				return b != nil && b != boxes[own] && !revolvemesh.BoxGapExceeds(box, *b, margin)
+			})
+		}
+		if near {
+			open = append(open, tri)
+		}
+	}
+	return open
 }
 
 func projectionVolume(mesh *topo.Mesh, delta float64) float64 {

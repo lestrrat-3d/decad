@@ -117,11 +117,6 @@ func capClear(ctx context.Context, mesh *topo.Mesh, face *topo.Face, plane capPl
 		return false, nil
 	}
 
-	// The outside of the face is where its facets' normals point. Dropping the middle coordinate mirrors the plane.
-	out := turn
-	if plane.axis == 1 {
-		out = -turn
-	}
 	for i, tri := range mesh.Triangles {
 		if mesh.Source[i] == face {
 			continue
@@ -141,12 +136,16 @@ func capClear(ctx context.Context, mesh *topo.Mesh, face *topo.Face, plane capPl
 				return false, nil
 			}
 		}
+		side := 0.0
 		for _, v := range tri {
 			if station[v] != 0 {
 				continue
 			}
 			height, slack := plane.height(mesh.Vertices[v])
-			fall := proofarith.NextDown(proofarith.NextDown(out*(base-height)) - proofbound.AbsSumUpper(slack, wave, sway))
+			if side == 0 {
+				side = math.Copysign(1, base-height) // the facet's other corners must lie on the same side of the cap
+			}
+			fall := proofarith.NextDown(proofarith.NextDown(side*(base-height)) - proofbound.AbsSumUpper(slack, wave, sway))
 			if !(fall > 0) {
 				return false, nil
 			}

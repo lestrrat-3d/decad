@@ -155,7 +155,8 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	node := ownNode(b)
 	payload := node.ReadPayload()
 	switch payload.(type) {
-	case prismPayload, stackedPrismPayload, brepPayload, revolvePayload, facetedPayload, revolveinset.Payload, pipejoin.Payload:
+	case prismPayload, stackedPrismPayload, brepPayload, revolvePayload, facetedPayload, revolveinset.Payload,
+		revolveinset.Bored, pipejoin.Payload:
 	default:
 		return pointquery.Undecided, false, nil
 	}

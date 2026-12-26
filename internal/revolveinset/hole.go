@@ -8,11 +8,11 @@ import (
 )
 
 // copied returns h with nodes of its own for its faces, loops, edges and vertices. The copy stands for the same points, so
-// it keeps every reading and certificate. Its body has the topology, the origin, the volume and the centroid alone.
+// it keeps every reading and certificate. Its body has the topology, the origin, the volume, the centroid and the bounds alone.
 func (h Hole) copied(alloc topo.Alloc) Hole {
 	body := alloc.NewBody()
 	body.Kind, body.Solid, body.Origin, body.Doc = h.Body.Kind, h.Body.Solid, h.Body.Origin, h.Body.Doc
-	body.Volume, body.Centroid = h.Body.Volume, h.Body.Centroid
+	body.Volume, body.Centroid, body.Bounds = h.Body.Volume, h.Body.Centroid, h.Body.Bounds
 	faces := make(map[*topo.Face]*topo.Face)
 	for _, face := range topobuild.Faces(h.Body) {
 		faces[face] = topobuild.NewFace(alloc, *face)
@@ -55,7 +55,7 @@ func (h Hole) copied(alloc topo.Alloc) Hole {
 		}
 		body.Lumps = append(body.Lumps, lump)
 	}
-	out := Hole{Body: body}
+	out := Hole{Body: body, Joined: h.Joined}
 	for c, disc := range h.Discs {
 		out.Discs[c] = faces[disc]
 	}

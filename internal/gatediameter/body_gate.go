@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/patchchain"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -304,6 +305,9 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 		// without a section displacement: each point carries its own gap,
 		// sectionDelta included, so the exact model's coverage decides nothing.
 		return handledGate(revolveGateDiameter(budget, payload))
+	case revolveinset.Bored:
+		// The holes stay inside the turned part's wall, so the body has that part's diameter.
+		return handledGate(revolveGateDiameter(budget, payload.Turned))
 	case capblend.Payload:
 		return handledGate(capBlendGateDiameter(ctx, budget, body, payload))
 	}

@@ -2,10 +2,12 @@ package revolveseat
 
 import (
 	"math/big"
+	"slices"
 
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/units"
 )
 
 // point is an exact plane point.
@@ -48,17 +50,18 @@ type end struct {
 	point   sectionrecord.Point2
 }
 
-// mseg is one meridian segment: a line, or a whole arc read by its centre and larger squared radius.
+// mseg is one meridian segment: a line, or an arc read by its centre, at (cz, cr), and the squared radii of its two
+// recorded ends, between which every point of its carrier circle lies. A circle is an arc whose ends are its seam.
 type mseg struct {
-	line, arc  bool
-	whole      bool
-	start, end end
-	cz, rMax2  *big.Rat
+	line, arc            bool
+	whole                bool
+	start, end           end
+	cz, cr, rMin2, rMax2 *big.Rat
 }
 
 // meridian is a Revolve's outer loop read exactly against its axis, whose direction must be a unit vector so that
 // (z, r) is an isometric chart of the meridian plane. The axis run walks from runStart, at segment axisFirst, to
-// runEnd, at segment axisLast. charge bounds a cut end's axial move (revolveplan.Payload.TrimEndCharge).
+// runEnd, at segment axisLast. A ring's meridian has no such run, and its axisFirst is -1. charge bounds a cut end's axial move (revolveplan.Payload.TrimEndCharge).
 type meridian struct {
 	au, av, du, dv      *big.Rat
 	segs                []mseg
@@ -68,6 +71,12 @@ type meridian struct {
 }
 
 func readMeridian(rp revolveplan.Payload) (meridian, bool) {
+	m, ok := readLoop(rp)
+	return m, ok && m.axisFirst >= 0
+}
+
+// readLoop is readMeridian for a meridian that may stay off the axis.
+func readLoop(rp revolveplan.Payload) (meridian, bool) {
 	m := meridian{au: ratOf(rp.Ax.AU), av: ratOf(rp.Ax.AV), du: ratOf(rp.Ax.DU), dv: ratOf(rp.Ax.DV)}
 	if m.au == nil || m.av == nil || m.du == nil || m.dv == nil ||
 		(point{u: m.du, v: m.dv}).norm2().Cmp(big.NewRat(1, 1)) != 0 {
@@ -103,7 +112,10 @@ func readMeridian(rp revolveplan.Payload) (meridian, bool) {
 			m.axisLast = i
 		}
 	}
-	if m.axisFirst < 0 || m.axisLast < 0 {
+	if m.axisFirst < 0 {
+		return m, !slices.Contains(onAxis, true)
+	}
+	if m.axisLast < 0 {
 		return meridian{}, false
 	}
 	m.runStart, m.runEnd = m.segs[m.axisFirst].start, m.segs[m.axisLast].end
@@ -137,23 +149,57 @@ func (m meridian) readSeg(seg sectionrecord.CurveSegment) (mseg, bool) {
 		}
 		return mseg{line: true, whole: natural(s.TStart, s.TEnd), start: at(s.TStart, ts), end: at(s.TEnd, te)}, true
 	case sectionrecord.ArcSeg:
-		pc, ps, pe := pointOf(s.Center), pointOf(s.Start), pointOf(s.End)
-		if !natural(s.TStart, s.TEnd) || !pc.ok() || !ps.ok() || !pe.ok() {
-			return mseg{}, true
+		if natural(s.TStart, s.TEnd) {
+			return m.readArc(s), true
 		}
-		cz, _ := m.chart(pc)
-		_, rMax2 := order(ps.sub(pc).norm2(), pe.sub(pc).norm2())
-		zs, rs := m.chart(ps)
-		ze, re := m.chart(pe)
-		out := mseg{arc: true, whole: true, cz: cz, rMax2: rMax2,
-			start: end{z: zs, r: rs, natural: true, point: s.Start}, end: end{z: ze, r: re, natural: true, point: s.End}}
-		if s.TStart > s.TEnd {
-			out.start, out.end = out.end, out.start
+	case sectionrecord.CircleSeg:
+		if natural(s.TStart, s.TEnd) {
+			return m.readCircle(s), true
 		}
-		return out, true
 	}
 	// Another kind stays unread; a clip that keeps it whole needs no reading, and any other use refuses it.
 	return mseg{}, true
+}
+
+// readArc reads an arc that may have cut ends. A cut end carries no coordinates: they need not be rational. The answer is
+// an unread segment where a coordinate is not finite.
+func (m meridian) readArc(s sectionrecord.ArcSeg) mseg {
+	pc, ps, pe := pointOf(s.Center), pointOf(s.Start), pointOf(s.End)
+	if !pc.ok() || !ps.ok() || !pe.ok() {
+		return mseg{}
+	}
+	at := func(t float64) end {
+		p, held := ps, s.Start
+		if t == 1 {
+			p, held = pe, s.End
+		} else if t != 0 {
+			return end{}
+		}
+		z, r := m.chart(p)
+		return end{z: z, r: r, natural: true, point: held}
+	}
+	cz, cr := m.chart(pc)
+	rMin2, rMax2 := order(ps.sub(pc).norm2(), pe.sub(pc).norm2())
+	return mseg{arc: true, whole: natural(s.TStart, s.TEnd), cz: cz, cr: cr, rMin2: rMin2, rMax2: rMax2, start: at(s.TStart), end: at(s.TEnd)}
+}
+
+// readCircle is readArc for a circle, whose parameter starts and ends at its point in the direction of u. That point
+// need not be one of floats, so the ends hold its coordinates alone.
+func (m meridian) readCircle(s sectionrecord.CircleSeg) mseg {
+	c, r := pointOf(s.Center), ratOf(s.Radius.Mag())
+	if s.Radius.Unit() != units.Millimeter || !c.ok() || r == nil || r.Sign() <= 0 {
+		return mseg{}
+	}
+	at := func(t float64) end {
+		if t != 0 && t != 1 {
+			return end{}
+		}
+		z, r := m.chart(point{u: new(big.Rat).Add(c.u, r), v: c.v})
+		return end{z: z, r: r, natural: true}
+	}
+	cz, cr := m.chart(c)
+	r2 := new(big.Rat).Mul(r, r)
+	return mseg{arc: true, whole: natural(s.TStart, s.TEnd), cz: cz, cr: cr, rMin2: r2, rMax2: r2, start: at(s.TStart), end: at(s.TEnd)}
 }
 
 // planePoint is the exact plane point on the axis at axis coordinate z.

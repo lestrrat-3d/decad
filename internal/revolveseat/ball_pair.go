@@ -59,8 +59,8 @@ func ballInto(ctx context.Context, ball, other revolveplan.Payload) (revolveplan
 	if !ok {
 		return miss()
 	}
-	_, ballSide, okB := m.reach(ball, m.runStart.z, m.runEnd.z)
-	_, otherSide, okS := o.reach(other, o.runStart.z, o.runEnd.z)
+	_, ballSide, okB := m.reach(m.runStart.z, m.runEnd.z)
+	_, otherSide, okS := o.reach(o.runStart.z, o.runEnd.z)
 	if !okB || !okS || ballSide == 0 || otherSide == 0 {
 		return miss()
 	}

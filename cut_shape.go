@@ -256,7 +256,7 @@ func (b *Body) ownImage(ctx context.Context, d *Document, area, far float64, pla
 	}
 	p := ownNode(out).ReadPayload()
 	fp, ok := p.(facetedPayload)
-	if !ok && !out.turnedHoles() && !out.joinedPipe() {
+	if !ok && !out.sewnRecord() {
 		return nil, ctx.Err()
 	} else if fp.MeshBound > 0 {
 		if _, err := tessellateContext(ctx, out, units.Millimeters(fp.MeshBound), VerifyNone); err != nil {

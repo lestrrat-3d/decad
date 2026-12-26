@@ -1655,49 +1655,71 @@ centre and every restated point must be exact floats.
 A miss leaves the pair to the routes that follow, refusals included. Planes in several directions give a body that is
 not turned, and stay there.
 
-### 29.6 A prism less turned holes
+### 29.6 A prism with turned holes and bosses
 
 A countersunk hole in a plate is a turned solid taken out of a straight prism. `revolveinset.Payload` records such a body
-exactly: the prism's own record and a list of turned holes (`revolveseat.Void`), each opening one cap or both. `Cut`,
-`Hole`, `CutExtrude` and `CutRevolve` build it. A join of a turned part has no such record. §29.7 has one for a bent bar.
+exactly: the prism's own record, a list of turned holes, each opening one cap or both, and a list of turned bosses, each
+standing out of one cap (`revolveseat.Part`). `Cut`, `Hole`, `CutExtrude`, `CutRevolve` and `Union` build it. §29.7 has
+the record for a bent bar.
 
 **Admission of a hole** (`Inset.AddVoid`). The tool is a full Revolve along the prism's sweep, under §29.1's exactness.
 
 - `Section` (§29.5) reads the tool's part between the caps by its second arm, so the circle of radius `band` about the
   axis lies strictly inside the section and clear of its holes. A round prism about the same axis takes §29.5's first
   arm and is a turned body itself.
-- The part's meridian has one flat segment in each cap it opens, from the axis to a positive radius. It keeps to the axis in
-  one run, which ends at an opening. Every other point has a positive radius and lies strictly between the caps, a cut end
-  by more than its charge. The segment that leaves an opening's rim therefore leaves the cap at a proven slope.
+- The part's meridian has one flat segment in each cap it opens (`openings`). A disc runs from the axis to a positive
+  radius. The meridian then keeps to the axis in one run, which ends at an opening. A ring runs between two positive radii,
+  proven unequal, as a torus cut by the cap's plane does. The meridian then stays off the axis and opens no second cap,
+  because a plate with a ring through both caps falls apart.
+- A torus's circle whose parameter starts within the part would leave two walls there. Its record is then restated on plane
+  axes turned by whole quarter turns (`quarterTurned`), which moves that start out of the part. The turn only swaps numbers
+  and changes signs, so it is exact. Where no quarter point is clear of the part, both walls stay.
+- Every other point has a positive radius and lies strictly between the caps, a cut end by more than its charge. The line
+  that leaves an opening's rim therefore leaves the cap at a proven slope.
+- The circle of an arc misses each cap's level, or crosses it, by a proven distance. The part lies between the caps, and a
+  circle that crosses a level lies on both sides of it there. So the arc meets a cap in its ends alone. Only an end shared
+  with an opening may be cut. This admits a half ball, or a ball whose centre lies near the cap. A circle that touches a
+  cap's level is refused.
 - Two holes are apart: the squared distance of their centres is larger than the squared sum of their radii `band`. All
   terms are exact. The centre is the axis in the prism's own section coordinates, read off the exact map of
   `revolvebore.MapAxialSection`.
 
+**Admission of a boss** (`Inset.AddBoss`). The same reading serves the tool's part outside the slab, which `Section` gives as
+the Revolve less the prism. `P ∪ T = P ∪ (T − slab)`, because the first condition above holds the rest of the tool inside
+the prism. The part opens one cap, and every other point lies strictly beyond that cap. The circle that counts for a boss is
+that of its whole tool. It lies strictly inside the section, clear of the section's holes and of every hole's and boss's
+circle. A hole that joins the record later is held clear of the bosses by its own whole tool.
+
 Each hole's part is then disjoint from the others and from the prism's walls. The boundary is the prism's walls, each cap
 less its discs, and the holes' other faces seen from outside. It is one shell: a hole meets the outside in its discs, and
-the material around it hangs together, since each axis run is one piece. Volume and first moments are the prism's less the
-holes', with every bound added. All holes are subtracted in one step, because a centroid states one bound for its three
+the material around it hangs together, since each axis run is one piece and a ring's groove has the plate below it. A boss
+meets the prism in its disc or ring alone. A ring leaves a disc of the cap inside it, which is a face of its own with the
+cap's names. A boss meets the cap in concave edges. Volume and first moments are the prism's less the
+holes' and with the bosses', with every bound added. All parts are taken in one step, because a centroid states one bound for its three
 coordinates together and a step per hole would add that sum to each of them again. The body has the prism's diameter, because the farthest points of a prism lie on the
-outline of its section and no hole reaches that.
+outline of its section and no hole reaches that. With a boss that diameter is a lower bound.
 
 **A later straight cut** (`Payload.cutStraight`). `(P − T) − K = (P − K) − T`, so the exact section cut of §3 of
 `agent-docs/prism-boolean-design.md` answers for the prism alone. Its result must keep the prism's frame, placement and
-levels, and hold each hole's circle strictly inside again. It must also leave every loop of both sections whole: a face
+levels, and hold each hole's and boss's circle strictly inside again, so no straight tool passes through a boss. It must also leave every loop of both sections whole: a face
 takes its names from the wall whose segment it is.
 
 **Two shapes.** The body keeps the ordinary Boolean result as its second shape (`agent-docs/thread-surface-design.md` §2),
-built when an operation first reads it. `Cut`, `Hole` and the profile cuts first try the record itself (`cutTurned`), so a
-row of holes never builds that shape. The record keeps the body of each hole, which the next cut copies, so a cut builds its
-own hole alone. A placement builds them all anew. Every other operation reads it and does what it does without the record. A build under
+built when an operation first reads it. `Cut`, `Union`, `Hole` and the profile cuts first try the record itself
+(`cutTurned`), so a row of holes never builds that shape. The record keeps the body of each hole and boss, which the next
+operation copies, so it builds its own part alone. A placement builds them all anew. Every other operation reads the second
+shape and does what it does without the record. A build under
 private identities takes no record.
 
 **Section.** `Body.Section` answers from the operation's two operands, as for a mesh Boolean result
-(`agent-docs/section-design.md`): `boolchain.RecordedOperands` accepts the record. Only a plate cut once by `Cut` has them.
+(`agent-docs/section-design.md`): `boolchain.RecordedOperands` accepts the record. Only a plate cut once by `Cut` or joined
+once by `Union` has them.
 It returns `ErrUnsupported` for a plate made with `Hole`, `CutExtrude` or `CutRevolve`, which record no such operands, and
 for one cut twice, because the record itself is no operand class there. The ordinary Boolean result refuses both too.
 
 **Mesh** (`revolveboretess.Inset`). The prism's mesh without the opened caps, each hole's mesh turned over and without its
-discs, and each opened cap triangulated again between the outline, the straight holes and the discs' rims. A rim's corners
+discs, each boss's mesh without its disc, and each opened cap triangulated again between the outline, the straight holes and
+the discs' rims. A ring's inner rim bounds a sheet of its own. A rim's corners
 are the hole mesh's own. The loops of a cap must clear one another by the bounds of their meshes, and the finished mesh
 passes the full contact audit.
 **Caps proved whole** (`revolveboretess.capClear`). The contact audit of a bored or inset mesh first tries to prove each
@@ -1720,11 +1742,18 @@ The facets must turn one way, every corner must lie on a rim, and exactly one ri
   edge leaves the corner's facets through an opposite side, or leaves the cap and meets another rim chord. A facet's slope
   is at most `2·wave/width`, and the angle between two sides at a corner has a sine of at least `width/reach`. So the
   heights of two points of the cap differ by at most `rise` times their distance.
-- *Everything else.* Every corner off the cap must lie below it by more than `wave`. A facet that starts on the rim, at a
-  corner or along a chord, must fall by more than `rise` times its run. It is then below the cap wherever both exist, so it
-  meets the cap only in the shared corner or chord.
+- *Everything else.* Each facet off the cap must have its other corners on one side of it, below or above, by more than
+  `wave`. A facet that starts on the rim, at a corner or along a chord, must fall or rise by more than `rise` times its run.
+  It is then on that side of the cap wherever both exist, so it meets the cap only in the shared corner or chord.
 
 Where one of these is not shown, the cap stays in the pair check, which alone refuses a mesh.
+
+**Parts checked once** (`revolveboretess.unchecked`). Where a part's cap corners move onto the shared plane, the part's own
+closed mesh is checked for its displacement and that move together, first by one point that sees every facet from inside
+(`revolvemesh.RevolveFacetAudit.SurroundsPoint`) and else in pairs. The check of the finished mesh then leaves out a facet
+of that part if the sum is at least the finished mesh's `δ` and the facet's box is more than `2δ` away from the box of
+every other part and of the caps' unproved facets. Such a facet meets no other part, and its own part has been checked.
+
 `VerifyNone` skips that audit and keeps the check of the facets' areas.
 
 ### 29.7 A prism with a joined bent bar
@@ -1756,7 +1785,31 @@ point open. `Body.Section` refuses the body, as it refuses the ordinary result.
 **Mesh** (`revolveboretess.Join`). The two parts' meshes are sewn as in §29.6, with the bar's triangles left as they are.
 A cap the bar stands on is never proved whole, since the bar rises above it. Its facets stay in the check of single pairs.
 
-### 29.8 Tests
+### 29.8 A turned part with straight holes
+
+A ball intersected with a plate that has a hole through both flat ends of the result is a turned part less a straight prism.
+`revolveinset.Bored` records it exactly: the turned part, the whole Revolve it was cut from, the plate without its holes and
+one prism (a post) per hole. `Intersect` builds it. With `P₀` the plate without its holes `Hᵢ`, `(P₀ − ∪Hᵢ) ∩ T = (P₀ ∩ T) − ∪Hᵢ`.
+
+**Admission** (`revolveseat.CommonBored`). All comparisons are exact.
+
+- `Section` (§29.5) reads `P₀ ∩ T`. Its meridian keeps to the axis in lines, has one flat segment from the axis in each cap,
+  and lines and arcs elsewhere.
+- `inner` is the least distance from the axis over the ends of the flat segments and of the other lines, less the charge of a
+  cut end. An arc counts by the lines beside it: its ends are equally far from its centre and its circle reaches across the
+  axis, so its distance from the axis is least at an end. The part holds every point nearer than `inner` between the caps.
+- Each hole of the plate is wholly outside the radius `band` of §29.5, and leaves nothing behind, or wholly inside `inner`
+  (`revolvebore.InsideRadius`). At least one is inside. Holes of one section are apart from each other already.
+
+Each post then runs from flat end to flat end and meets no other wall. The body, its measurements, its second shape, its section
+and its mesh follow §29.6 with the turned part in the prism's place and the posts in the turned holes' place
+(`openCaps` and `sew` in `revolveinset`, `sew` in `revolveboretess`). The body has the turned part's diameter, because no hole
+reaches the wall. A point is located by the whole Revolve, the plate without its holes and the complement of each post.
+
+A hole that touches or crosses the wall between the flat ends, a part that ends in a point or a step, and a later straight cut
+of the record take the ordinary Boolean.
+
+### 29.9 Tests
 
 | Test | Fixture | Asserts |
 |---|---|---|
@@ -1786,3 +1839,5 @@ A cap the bar stands on is never proved whole, since the bar rises above it. Its
 | `TestReachCountsALineBetweenTheLevels` | a cone that runs on past a cap | the radius at the cap when both ends are exact, and the far end's with its charge when one is cut |
 | `TestAxialPrismNamesSourceSegments` | a mapped four-sided prism, its normal along the axis and against it, its section turned by quarters | each mapped segment is the image of the source segment it names |
 | `TestSeatClearanceAndWinding` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; which carriers come strictly inside; winding inside and outside; walls facing out or in |
+| `TestBallMeetsHoledPlateExactly` | a ball and a plate with one hole, two holes and one clear of the ball, and ends of two sizes; both orders and a moved result | two flat faces, one sphere and a cylinder per hole inside, the volume within a bound under 1e-6 mm³, points in and on a hole, a mesh and `Verify` Sound |
+| `TestBallMeetsPlateHoleAtItsRim` | a hole that touches the rims of the flat ends from inside, and one that crosses them | not the record: a refusal or a mesh whose stated bound holds the true volume |

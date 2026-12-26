@@ -69,14 +69,16 @@ func readRecord(budget *proofbound.WorkBudget, payload topo.Payload) (reading, e
 		return readRevolve(budget, pp)
 	case revolveinset.Payload:
 		return readInset(budget, pp)
+	case revolveinset.Bored:
+		return readBored(budget, pp)
 	}
 	return unread{}, nil
 }
 
-// insetReading is a prism and the tools of its turned holes.
+// insetReading is a prism, the tools of its turned holes and those of its bosses.
 type insetReading struct {
-	prism reading
-	holes []reading
+	prism         reading
+	holes, bosses []reading
 }
 
 func readInset(budget *proofbound.WorkBudget, in revolveinset.Payload) (reading, error) {
@@ -92,10 +94,18 @@ func readInset(budget *proofbound.WorkBudget, in revolveinset.Payload) (reading,
 		}
 		out.holes = append(out.holes, hole)
 	}
+	for _, v := range in.Bosses {
+		boss, err := readRevolve(budget, v.Tool)
+		if err != nil {
+			return nil, err
+		}
+		out.bosses = append(out.bosses, boss)
+	}
 	return &out, nil
 }
 
-// locate meets the prism's answer with the complement of each hole's tool.
+// locate meets the prism's answer with the complement of each hole's tool, and joins each boss's tool to that. No
+// boss's tool reaches a hole.
 func (r *insetReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
 	at, decided, err := r.prism.locate(budget, p)
 	for _, tool := range r.holes {
@@ -105,6 +115,65 @@ func (r *insetReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location
 		var hole Location
 		if hole, decided, err = tool.locate(budget, p); decided && err == nil {
 			at = meet(at, complement(hole))
+			decided = at != Undecided
+		}
+	}
+	for _, tool := range r.bosses {
+		if err != nil || !decided || at == Inside {
+			break
+		}
+		var boss Location
+		if boss, decided, err = tool.locate(budget, p); decided && err == nil {
+			at = join(at, boss)
+			decided = at != Undecided
+		}
+	}
+	if err != nil || !decided {
+		return Undecided, false, err
+	}
+	return at, true, nil
+}
+
+// boredReading is a whole Revolve, the prism between whose caps it was cut, and the prisms its holes left standing.
+type boredReading struct {
+	tool, plate reading
+	posts       []reading
+}
+
+func readBored(budget *proofbound.WorkBudget, in revolveinset.Bored) (reading, error) {
+	var out boredReading
+	var err error
+	if out.tool, err = readRevolve(budget, in.Tool); err != nil {
+		return nil, err
+	}
+	if out.plate, err = readPrism(budget, in.Plate); err != nil {
+		return nil, err
+	}
+	for _, record := range in.Posts {
+		post, err := readPrism(budget, record)
+		if err != nil {
+			return nil, err
+		}
+		out.posts = append(out.posts, post)
+	}
+	return &out, nil
+}
+
+// locate meets the answers of the Revolve and the plate with the complement of each hole.
+func (r *boredReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
+	at, decided, err := r.tool.locate(budget, p)
+	for i := -1; i < len(r.posts); i++ {
+		if err != nil || !decided || at == Outside {
+			break
+		}
+		var part Location
+		if i < 0 {
+			part, decided, err = r.plate.locate(budget, p)
+		} else if part, decided, err = r.posts[i].locate(budget, p); decided {
+			part = complement(part)
+		}
+		if decided && err == nil {
+			at = meet(at, part)
 			decided = at != Undecided
 		}
 	}
