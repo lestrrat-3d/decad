@@ -66,6 +66,8 @@ type reader struct {
 	faces  int
 	// sense is the face-sense sum, one for every face to reuse its storage.
 	sense proof.DyAcc
+	// angleUnit is planeAngleUnit's size in radians, zero until a cone is read.
+	angleUnit float64
 }
 
 // room is the most points a face can place whose triangles still fit the

@@ -94,8 +94,10 @@ them; it has zero length for consistent data.
   The surface's own radius and semi-angle are not read. A ladder whose second arc's sweep differs from the first's by
   more than 1e-9 rad is `ErrUnsupported`.
   A cone wall of one arc and two lines that meet on the axis ends in its tip, and is the cone itself: its radius and its
-  semi-angle, in the plane angle unit that the file's representation contexts assign (a radian or a degree), are read, and every boundary point must lie on that surface within 1e-6 mm
-  and rounding. A wall that does not, or a file whose contexts assign no such unit or two of them, is `ErrUnsupported`.
+  semi-angle, in the plane angle unit that the file's representation contexts assign (a radian or a degree), are read.
+  Every edge of such a wall must lie on that cone as a whole, the circle all the way round and each line along the cone,
+  and its vertices on the line or circle the edge names, within 1e-6 mm and rounding. A wall that does not, or a file
+  whose contexts assign no such unit or two of them, is `ErrUnsupported`.
 - **D5.** A whole sphere is the sphere of the `SPHERICAL_SURFACE`'s radius R and centre c.
 - **D6.** A sphere cap is the set of sphere points n with `(n − c)·â ≥ (o − c)·â`, o and â from T3's circle.
 - **D7.** A sphere patch is the spherical polygon whose vertices are the directions of its edge vertices from c in

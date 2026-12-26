@@ -366,8 +366,16 @@ func (c *classifier) wall(f, surface stepread.Entity, class FaceClass, walked []
 		class.Shape = ShapeBand
 		return class, nil
 	case 1:
-		if fan, ok, err := c.fan(surface, class, walked[0]); err != nil || ok {
-			return fan, err
+		fan, ok, err := c.fan(surface, class, walked[0])
+		if err != nil {
+			return FaceClass{}, err
+		}
+		if ok {
+			// A cone fan is read from its edges alone, so they must lie on the cone the face states.
+			if err := c.r.boundsOnSurface(f, surface); err != nil {
+				return FaceClass{}, err
+			}
+			return fan, nil
 		}
 		var arcs []classifyEdge
 		for _, e := range walked[0] {
@@ -418,10 +426,6 @@ func (c *classifier) fan(surface stepread.Entity, class FaceClass, edges []class
 	d := to.walked.points[1].Sub(f.o)
 	if to.walked.points[1] != from.walked.points[0] || d.Sub(f.z.Scale(d.Dot(f.z))).Len() >= 1e-9 {
 		return FaceClass{}, false, nil
-	}
-	points := append(append(append([]r3.Vec(nil), edges[at].walked.points...), to.walked.points...), from.walked.points...)
-	if err := c.r.onStatedCone(surface, f, points); err != nil {
-		return FaceClass{}, false, fmt.Errorf("%w: %w", decaderr.ErrUnsupported, err)
 	}
 	class.Shape = ShapeConeFan
 	class.Arcs = [2]OrientedEdge{edges[at].OrientedEdge, to.OrientedEdge}
