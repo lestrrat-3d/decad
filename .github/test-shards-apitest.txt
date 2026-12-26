@@ -1493,6 +1493,7 @@
 6	0.01	TestPointLocationOnAPlate
 6	0.60	TestPointLocationOnFacetedAndPlacedBodies
 6	0.01	TestPrismCutG6HoledToolFallsBackKeepingTheStandingPost
+6	0.5	TestPrismScaledAtCarriesASectionDisplacement
 6	0.01	TestPrismUnionCancellationLeavesDocumentUnchanged
 6	0.01	TestPrismUnionSharedWallMirroredL
 6	0.10	TestPublicBooleansOnMultiRegionPair
@@ -1928,7 +1929,6 @@
 8	0.10	TestCopyRotationFacetedCopyIsFacetedAndRotates
 8	0.20	TestCurvedFilletBandChord
 8	1.00	TestCutBesideARoundedRim
-8	0.05	TestCutCornersTakeBlends
 8	0.30	TestCutDrillsHole
 8	0.01	TestCutEmbeddedToolMakesVoid
 8	0.01	TestDegenerateSplineRecordRefuses
@@ -2008,7 +2008,6 @@
 8	0.01	TestPrismBooleanExactMapChargesNothingFarAway
 8	0.01	TestPrismCutReflectedTargetByArcTool
 8	4.40	TestPrismPatternEmbeddedJoinKeepsAxialRootsAndCapLoops
-8	0.5	TestPrismScaledAtCarriesASectionDisplacement
 8	0.01	TestPrismUnionChainedSecondOperandReexpressionAccumulatesDisplacement
 8	0.01	TestPrismUnionWholeEdgeMergeStaysExact
 8	0.01	TestR3IdentityApplyIsBitIdentical
@@ -3202,6 +3201,7 @@
 13	0.01	TestContactPairSourceSpherePair
 13	0.01	TestContainerVerifyContainers
 13	0.01	TestCopyRotationOptionErrors
+13	0.05	TestCutCornersTakeBlends
 13	13.80	TestCutOfHoledDiscLeavesNoFold
 13	0.01	TestCutRemovingEverythingIsEmpty
 13	2.20	TestCutTangentThroughToolShifts
