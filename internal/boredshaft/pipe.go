@@ -303,6 +303,8 @@ type seat struct {
 	frame          axes
 	radius, height iv
 	defect, origin float64
+	// hollow encloses the radius of a pipe's hole, and is zero for a solid shaft.
+	hollow iv
 }
 
 func seatOf(pp prismrecord.Payload) (seat, bool) {
@@ -373,7 +375,12 @@ func (s seat) place(tool prismrecord.Payload) (Cut, bool) {
 	cut.Ends = [2]iv{give(from.Neg(), tool.Z0Delta), give(length.Sub(from), tool.Z1Delta)}
 	for k, beyond := range [2]bool{cut.Ends[0].Hi < -cut.Reach.Hi, cut.Ends[1].Lo > cut.Reach.Hi} {
 		cut.Stops[k] = !beyond
-		if !beyond && (cut.Stops[1-k] || !stopsInside(s.radius, s.prism.Z0Delta, s.height.Lo, cut, cut.Ends[k])) {
+		// A bore in a pipe may stop only in the hollow, with its whole flat end.
+		room := s.radius
+		if s.hollow.Lo > 0 {
+			room = s.hollow
+		}
+		if !beyond && (cut.Stops[1-k] || !stopsInside(room, s.prism.Z0Delta, s.height.Lo, cut, cut.Ends[k])) {
 			return Cut{}, false
 		}
 	}
