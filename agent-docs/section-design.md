@@ -148,6 +148,13 @@ operation record names, when that record proves the result denotes the
 operation over them exactly. The query reads the retained operands, retired or
 not, and consumes nothing. It replays no feature call.
 
+A BRep that keeps the ordinary mesh beside its record (a result of
+`rebuildWide` or `sideNotchLast`, `agent-docs/prism-boolean-design.md` Part G §3)
+is sectioned through that mesh where both routes refuse. `Body.Section` runs the
+mesh's checks first, because `Verify` of the body reads the record, and the
+caller gets the mesh's answer or refusal. A `Copy` or `Transform` of such a body
+reads the image of the mesh.
+
 ### Admission of the result
 
 The body must be an exact BRep or stacked result, a prism less turned holes

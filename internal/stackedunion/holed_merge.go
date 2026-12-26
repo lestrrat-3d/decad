@@ -71,6 +71,14 @@ func (b *ubBuild) holedSlabRegions(ctx context.Context, sc *ubScene) ([]profileR
 		}
 		return nil, errUBMiss
 	}
+	if b.clear {
+		// Clear outlines cut nothing, so cells that share an entity are one
+		// region and the rest stand apart: a post inside a cavity has its own
+		// outer and its own holes.
+		if groups := cellGroups(selected); len(groups) > 1 {
+			return b.apartRegions(sc, groups)
+		}
+	}
 	loops, cutDelta, resolved, err := prismcells.MergeLoopsExactLineCuts(b.st.budget, sc.sketch, selected)
 	if err != nil {
 		return nil, err
@@ -169,4 +177,82 @@ func (b *ubBuild) holedRegionAudit(region profileRecord) (profileRecord, error) 
 		first = errUBMiss
 	}
 	return profileRecord{}, first
+}
+
+// cellGroups splits cells into the sets joined through a shared entity.
+func cellGroups(cells []*sketch.Profile) [][]*sketch.Profile {
+	group := make([]int, len(cells))
+	for i := range group {
+		group[i] = i
+	}
+	find := func(i int) int {
+		for group[i] != i {
+			i = group[i]
+		}
+		return i
+	}
+	owner := map[sketch.Entity]int{}
+	for i, cell := range cells {
+		for _, loop := range append([][]sketch.BoundaryEdge{cell.Outer}, cell.Holes...) {
+			for _, e := range loop {
+				if j, ok := owner[e.Entity]; ok {
+					group[find(i)] = find(j)
+				} else {
+					owner[e.Entity] = i
+				}
+			}
+		}
+	}
+	at := map[int]int{}
+	var out [][]*sketch.Profile
+	for i, cell := range cells {
+		root := find(i)
+		k, ok := at[root]
+		if !ok {
+			k = len(out)
+			at[root] = k
+			out = append(out, nil)
+		}
+		out[k] = append(out[k], cell)
+	}
+	return out
+}
+
+// apartRegions merges each group of cells of a clear pair into its own region,
+// one outer with the holes its cells leave.
+func (b *ubBuild) apartRegions(sc *ubScene, groups [][]*sketch.Profile) ([]profileRecord, error) {
+	out := make([]profileRecord, len(groups))
+	for i, cells := range groups {
+		loops, cutDelta, resolved, err := prismcells.MergeLoopsExactLineCuts(b.st.budget, sc.sketch, cells)
+		if err != nil {
+			return nil, err
+		}
+		if !resolved {
+			return nil, errUBMiss
+		}
+		b.cutDelta = math.Max(b.cutDelta, cutDelta)
+		var region profileRecord
+		outers := 0
+		for _, loop := range loops {
+			area, err := classbgeom.LoopSignedArea(loop)
+			if err != nil {
+				return nil, err
+			}
+			switch {
+			case area > 0:
+				region.Outer, outers = loop, outers+1
+			case area < 0:
+				region.Holes = append(region.Holes, loop)
+			default:
+				return nil, errUBMiss
+			}
+		}
+		if outers != 1 {
+			return nil, errUBMiss
+		}
+		if out[i], err = b.holedRegionAudit(region); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }

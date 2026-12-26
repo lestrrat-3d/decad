@@ -4,9 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boolchain"
+	"github.com/lestrrat-3d/decad/internal/brepbandmesh"
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -97,6 +102,76 @@ func (b *Body) spareIn(ctx context.Context) (*Body, error) {
 		return b, nil
 	}
 	return b.shapeOf(ctx, b.spare)
+}
+
+// heldNotches names the side notches result holds, by their tools. A Cut takes its target's, a Union or an Intersect
+// those of both, and each only while a face of result still descends from the tool's. admitted adds the notch that this
+// Cut of a by b built.
+func heldNotches(op meshbool.OperationKind, result *topo.Body, a, b *Body, admitted bool) []provenance.Producer {
+	tools := a.notches()
+	if op != meshbool.OpCut {
+		tools = slices.Concat(tools, b.notches())
+	}
+	var held []provenance.Producer
+	for _, tool := range tools {
+		// Both operands of a join can hold one notch, as two copies of a body do: each is kept once.
+		if !slices.Contains(held, tool) && hasFaceOf(result, tool) {
+			held = append(held, tool)
+		}
+	}
+	if admitted && !slices.Contains(held, bodyNode(b).Origin.Producer) {
+		held = append(held, bodyNode(b).Origin.Producer)
+	}
+	return held
+}
+
+// hasFaceOf reports whether a face of body descends from producer's.
+func hasFaceOf(body *topo.Body, producer provenance.Producer) bool {
+	for _, lump := range body.ReadLumps() {
+		for _, shell := range lump.Shells {
+			if slices.ContainsFunc(shell.Faces, func(f *topo.Face) bool {
+				return slices.ContainsFunc(f.AllOrigins(), func(r provenance.Ref) bool { return r.Producer == producer })
+			}) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// notches names the side notches b holds (heldNotches). A cap-loop chamfer of such a body that would end in a band no
+// Boolean reads is taken on its mesh.
+func (b *Body) notches() []provenance.Producer {
+	if b.spare == nil {
+		return nil
+	}
+	return b.spare.notches
+}
+
+// askMitre ends a first chamfer run whose exact result on b, a body that holds a side notch, is a band no Boolean reads: the
+// exact band rounds an inside corner into a cone, and the mesh of b mitres it, which a later Boolean can cut. A run
+// that may not ask keeps the exact result, so a chamfer the mesh refuses still answers.
+func askMitre(ctx context.Context, b *Body, result *topo.Body) error {
+	if result == nil || len(b.notches()) == 0 || onMeshes(ctx) || !topo.MayAskMeshRecipe(ctx) {
+		return nil
+	}
+	record, ok := result.ReadPayload().(breprecord.Payload)
+	if !ok {
+		return nil
+	}
+	refusal, err := brepbandmesh.OccupiedVolumeAdmission(proofbound.NewWorkBudget(ctx), record)
+	if err != nil {
+		return err
+	}
+	if refusal == nil {
+		return nil
+	}
+	// The mesh is built here, on its first read. Where it refuses, shapeOf gives b back and the exact band stands.
+	mesh, err := b.shapeOf(ctx, b.spare)
+	if err != nil || mesh == b {
+		return err
+	}
+	return errAsksMeshes
 }
 
 // finerSpare reports that b has a recipe whose mesh the mesh route of a later Boolean reads ahead of the record.
@@ -228,7 +303,7 @@ func (b *Body) keepChainMesh(ctx context.Context, d *Document, ref producerID, o
 
 // keepMeshImage gives out, the image of b that place built, the recipe of the image of b's mesh.
 func (b *Body) keepMeshImage(ctx context.Context, out *Body, ref producerID, place func(context.Context, *Body) (*Body, error)) {
-	out.spare = &cutShape{values: ctx, finer: b.finerSpare(), build: func(ctx context.Context) (*Body, error) {
+	out.spare = &cutShape{values: ctx, finer: b.finerSpare(), notches: b.notches(), build: func(ctx context.Context) (*Body, error) {
 		ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), b.n.Doc)
 		defer release()
 		o, err := b.shapeOf(ctx, b.spare)

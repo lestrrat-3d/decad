@@ -449,5 +449,8 @@ func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector,
 		}
 		return blended{}, err
 	}
+	if err := askMitre(ctx, b, res.Body); err != nil {
+		return blended{}, err
+	}
 	return blended{Result: res, edges: edges, refs: refs}, nil
 }

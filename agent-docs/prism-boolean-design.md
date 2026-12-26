@@ -816,7 +816,7 @@ regardless of who authored the input curves it was cut from.
 | A parallel-offset pair whose frames' `U`/`V` bits differ or whose transform bases differ | G3, mesh path; the blind-Cut translation arm requires identical frames and bases |
 | A tool plane whose normal is genuinely reversed (a frame built with `V` flipped, so `N` opposes the target's), whichever way the tool is extruded | G3's co-directional requirement, mesh path. Admitting it needs a reflection of B's section (`V` reversed, arcs re-sensed) that §4's selection does not carry. A tool sketched on a same-normal offset plane above the target and extruded `Against` is not this case: `Extrude` keeps the sketch frame and records the negative interval `[−D, 0]`, so the shared-axis arm admits it with the exact shift (G3, G5) |
 | `Union` with unequal z-intervals | overlapping or touching: a `stackedPrismPayload` (Part G §3 A1); disjoint: G5, mesh path |
-| `Cut` whose tool ends inside the target and whose boundary crosses the target's (a side notch) | mesh path; where the tool is tangent to the outline at a recorded vertex or the mesh path refuses, general-boolean §3 A9's BRep |
+| `Cut` whose tool ends inside the target and whose boundary crosses the target's (a side notch) | general-boolean §3 A9's BRep: at once where the tool is tangent to the outline at a recorded vertex, after a mesh refusal, or else after every other exact route, with the mesh kept beside it |
 | `Cut` whose tool lies strictly inside both target ends (an enclosed void) | G5, mesh path; a void shell is not a stage this design admits |
 | Interface-aligned blind `Cut` whose displaced tool end or interface has no recorded denoted level, whose denoted levels differ, touching opposed holes, or section displacement | Equal denoted levels with monotone holes and proved separate opposed holes build, and overlapping opposed holes of axis-aligned lines, circles and arcs at an undisplaced level build general-boolean §3 A8's BRep; these cases take the mesh path (stacked §2.1, §7 stage 3) |
 | `Cut` whose tool crosses an existing hole's boundary instead of enclosing it whole | a through tool builds as §4.2 "`Cut` whose tool crosses a hole of the target" states; a blind tool takes general-boolean §3 A7 (one hole), else the mesh path, and A9 where the mesh path refuses |
@@ -2241,6 +2241,8 @@ stacked prism (one region per slab), or a brep that keeps the slabs it was
 built from (§4.1's `stack`: the A1 build's own result, with one or more
 regions per slab, holed only where the holed-operand gate admitted them, and
 the section displacement they carry). A
+cup whose offset section carries no displacement is read as the stacked
+record it stores (modify-design Part R §9.1), by `Union` alone. A
 class-B brep is not an operand here: it keeps no stack, or one marked `Joined`
 ("Slabs of a one-face Union"). The levels of both
 operands cut the union into slabs, and every slab names the records
@@ -2308,7 +2310,10 @@ boss wall continues the window wall below the plate's face.
   record without one is a new enclosed void and a miss. The kept cells merge
   (`MergeLoopsExactLineCuts`) into one counter-clockwise outer that takes
   every clockwise loop as a hole; several outers with a hole miss, several
-  without one are proven apart as above. Each holed region is audited by
+  without one are proven apart as above. A pair taken for its clear outlines
+  cuts no entity, so its kept cells that share one are one region and the
+  rest stand apart, each merged with its own holes: a post inside a cavity.
+  Each holed region is audited by
   ring rotation: the first rotation of its rings' starting segments, among
   at most eight, that modify §5's audit passes is kept. A rotation changes
   no geometry, only the loop point the nesting test classifies, and that
@@ -2697,7 +2702,7 @@ in `topo.Body.UnionSources`), and a later Boolean arranges those.
 - **Pair with A9.** A `Cut` that both `RebuildWide` and A9 build takes A9's
   record, and takes it before the mesh runs, tangent or not. The mesh stays
   beside it as beside any other wide result. A `Cut` that `RebuildWide` misses
-  keeps A9's own order: early for a `TangentNotch`, else after a mesh refusal.
+  keeps A9's own order: early for a `TangentNotch`, else last before the mesh path, else after a mesh refusal (§3 A9).
 - **Cost.** Both build all prisms with
   `stackedunion.Many`, under the same caps, so a pair costs what the whole set
   costs in one `Union`. A set of straight-walled prisms is left to the pair's
@@ -3524,13 +3529,22 @@ map, and one of A7's two arms read by `stackedrecord.CrossingBlindLevels`.
 `prismboolean.TangentNotch` names that pair from the two outlines alone: they
 meet at a vertex both record and share a tangent there, with an arc on at least
 one side. The mesh path would build the pair from chords and leave its contact
-to `Verify`. For any other pair `booleandispatch.BodyScaled` tries A9 only when
-the mesh path has refused the `Cut` with `ErrUnsupported`. When A9 misses or
-refuses on its own (a cancelled context excepted), the pair keeps the mesh
-path's answer: an ordinary side notch stays a mesh result, whose `Body.Section` from
-history and retained edge blends (a `Chamfer` of its `Reflex` edges) read it,
-where the BRep's consumers do not yet. Its body takes the operand
-roles `boolupstream.Attach` gives every analytic hit.
+to `Verify`. For any other pair `booleandispatch.BodyScaled` tries A9 when the
+mesh path has refused the `Cut` with `ErrUnsupported`, and `booleandispatch`'s
+`sideNotchLast` tries it on a `Cut` no other exact route took, before the mesh
+path, a plain side notch among them. `sideNotchLast` sets `Partial`, so the ordinary
+mesh stays beside the record, built when first read; it admits nothing where the caller keeps no mesh,
+and nothing under `WithMeshOnly`. When A9 misses or refuses on its own (a
+cancelled context excepted), the pair keeps the mesh path's answer. Two readers go back to the kept
+mesh. `Body.Section` reads it where neither the record nor the history answers
+(a copy, a moved or a mirrored body), once the mesh's checks pass. A cap-loop
+`Chamfer` whose exact band no Boolean reads, an inside corner rounded into a cone,
+is taken on the mesh, which mitres it (`Body.askMitre`), so a later `Boolean`
+still reads the result; where the mesh refuses to build, the exact band stands. The body holds the notch, named by its tool, and so do its `Copy` and `Transform`
+images. A later `Cut` keeps its target's notches and a `Union` or `Intersect`
+those of both operands, each only while a face of the result descends from the
+tool's; a marked tool gives a `Cut` nothing. Its body takes the operand roles `boolupstream.Attach`
+gives every analytic hit.
 `TestSideNotchCutTangentFork` pins the tangent route.
 
 A9 lifts A7's scope gates, not its soundness. A7's engine already states a
