@@ -173,7 +173,7 @@ func roundToolOf(tool *topo.Body) (roundTool, bool) {
 	case 2:
 		arc, line, ok := halfDisk(segs)
 		if !ok || across(arc.Center).Sign() != 0 || across(arc.Start).Sign() != 0 || across(arc.End).Sign() != 0 ||
-			!(line.Start == arc.End && line.End == arc.Start || line.Start == arc.Start && line.End == arc.End) {
+			(line.Start != arc.End || line.End != arc.Start) && (line.Start != arc.Start || line.End != arc.End) {
 			return roundTool{}, false
 		}
 		center = arc.Center
