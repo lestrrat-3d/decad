@@ -486,7 +486,9 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 	sideZ, sideDelta := band.SideLevel(f)
 	sideRef := eF.Canon(0, 0, sideZ)[n]
 	if smooth {
-		if err := r.requireStripsClear(sel, selected, blends, cl.Walks, joins, sideRef); err != nil {
+		// sideDelta holds the face's own level displacement too.
+		reach := proofbound.AbsSumUpper(faces[sel.Face].Delta, sideDelta)
+		if err := r.requireStripsClear(sel, selected, blends, cl.Walks, joins, sideRef, reach); err != nil {
 			return breprecord.Payload{}, err
 		}
 	}

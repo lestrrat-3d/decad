@@ -6,6 +6,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
@@ -75,9 +76,10 @@ func (b *refBox) addWalk(canon func(u, v, z float64) [3]float64, w survey2d.Segm
 // requireStripsClear refuses unless every face the chamfer's audits do not read lies outside the box of every strip. A
 // strip stays inside the box of its walk and its two feet, between the face and the side level: the arc on the face is
 // concentric, so it reaches past the feet nowhere the walk does not. The faces the audits read are sel's own, the ones
-// beside the selected walks, and the end faces of the free ends.
+// beside the selected walks, and the end faces of the free ends. reach is the stated distance of the strips' own corners
+// from the true ones: the contour's on the face, the face level's and the side level's.
 func (r *State) requireStripsClear(sel Sel, selected []bool, blends []*breprecord.EdgeBlend, walks []survey2d.SideWalk,
-	joins []offset2d.Join, sideRef float64) error {
+	joins []offset2d.Join, sideRef, reach float64) error {
 	f, eF := r.Payload.Faces[sel.Face], r.Topology.Embeds[sel.Face]
 	n := eF.Axis[2]
 	read := map[int]struct{}{sel.Face: {}}
@@ -108,10 +110,10 @@ func (r *State) requireStripsClear(sel Sel, selected []bool, blends []*breprecor
 			}
 		}
 	}
-	// The boxes' corners carry a few roundings at their own size, and a displaced face its stated distance.
+	// The boxes' corners carry a few roundings at their own size, the strips reach, and a displaced face its stated distance.
 	clear := func(box refBox, moved float64) bool {
 		for _, strip := range strips {
-			if !strip.apart(box, moved+1e-9*(1+scale)) {
+			if !strip.apart(box, proofbound.AbsSumUpper(moved, reach, 1e-9*(1+scale))) {
 				return false
 			}
 		}
@@ -131,19 +133,19 @@ func (r *State) requireStripsClear(sel Sel, selected []bool, blends []*breprecor
 		} else {
 			ok = box.addWalk(canon, r.Topology.Walls[fi], face.Z0, face.Z1)
 		}
-		if !ok || !clear(box, face.Delta+face.Z0Delta+face.Z1Delta) {
+		if !ok || !clear(box, proofbound.AbsSumUpper(face.Delta, face.Z0Delta, face.Z1Delta)) {
 			return r.Refuse("SL1", `another face lies beside or below a strip of the partial chamfer`)
 		}
 	}
 	for _, b := range r.Payload.LoopBands {
 		face := r.Payload.Faces[b.Face]
-		sideZ, _ := b.SideLevel(face)
+		sideZ, sideDelta := b.SideLevel(face)
 		box, ok := emptyRefBox(), true
 		for _, seg := range b.Orig.Segments {
 			w, err := boundarywalk.WalkOf(seg, nil)
 			ok = ok && err == nil && box.addWalk(r.Topology.Embeds[b.Face].Canon, w, face.Z0, sideZ)
 		}
-		if !ok || !clear(box, face.Delta+face.Z0Delta+b.Setback.Dc) {
+		if !ok || !clear(box, proofbound.AbsSumUpper(face.Delta, sideDelta, b.Setback.Dc, b.Setback.DcDelta)) {
 			return r.Refuse("SL1", `an earlier blend lies beside a strip of the partial chamfer`)
 		}
 	}

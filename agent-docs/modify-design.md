@@ -4399,7 +4399,9 @@ moments are a complete loop's sums over the strips it has.
 The section audits do not read a face that meets the strips only in space,
 such as the floor of a blind bore below them.
 `internal/breploop/strip_clear.go` therefore refuses unless the box of every
-such face, and of every earlier blend, lies apart from the box of each strip.
+such face, and of every earlier blend, lies apart from the box of each strip by
+more than the distances both state: a face's displacement, an earlier band's side
+level, and the new strip's contour, face level and side level.
 A selection the exact band refuses goes on to the routes that cut it.
 
 `internal/breploop/partial.go` holds the selection gate, the restatement
