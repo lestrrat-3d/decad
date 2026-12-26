@@ -4223,3 +4223,4 @@
 4	4	TestSTEPRoundPartsKeptAsFacets
 5	3	TestSTEPExactTurnedParts
 10	0.50	TestShellNeverDropsANamedOpening
+10	0.50	TestBlendNeverDropsANamedEdge
