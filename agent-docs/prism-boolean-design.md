@@ -9353,8 +9353,10 @@ move takes the ordinary shape.
 **The ordinary shape.** The body keeps the mesh `Union` as its second shape, built when an operation first reads it. Tessellate,
 LocatePoint, Verify, mass and placement read the record. Every other operation reads the second shape and hands on its refusal.
 
-**Its mesh** is the meshes of the solids side by side. The chord is at most a quarter of `Gap`, and `Gap` must exceed the two
-largest mesh bounds together, so two solids' meshes cannot meet and no check between them runs.
+**Its mesh** is the meshes of the solids side by side, at the chord asked for. No two of them may meet, and either of two
+proofs shows it (`tessdispatch.apartMesh`). The held corners of every two lie apart along a world axis or an axis turned with
+the body, and a facet lies between its corners. Or `Gap` exceeds the two largest mesh bounds together. Where neither holds,
+the meshes are made again at a quarter of `Gap`, and refused where that proves nothing either.
 
 **Cut and Intersect** run on one solid at a time (`apartrecord.Each`), since that is the operation on the whole. A solid whose box
 is disjoint from the tool's stays as it is, or drops out of an `Intersect`. Every other one takes the exact routes and §1. A solid
@@ -9370,6 +9372,7 @@ Faces that one operation made on its second and later solids carry the solid's n
 - `apitest.TestApartSolidsCutAndCommon`: `Cut` and `Intersect` against the same operation on each solid alone.
 - `decad.TestApartSolidsSecondShape`: which operations read the ordinary shape, and that they hand on its refusal.
 - `decad.TestApartSolidsFarMove`: a move whose rounding uses up the distance.
+- `decad.TestApartSolidsMeshAtTheChordAskedFor`: a gap of 1e-6 mm makes the mesh no finer, also after a turn.
 - `apitest.TestLyingPairsKeepOnePart`: each answer of §2 against the operand's own readings and roles, also after a placement.
 - `apitest.TestTouchingPairsAreApart`: a ball over a box at gaps of 0, 1e-6 and 0.005 mm.
 - `apitest.TestLyingPairsLeaveUnprovenPairs`: a tool that sticks out, and two equal discs a step apart.
