@@ -123,7 +123,8 @@ by rounding at a step boundary (STEP import I17).
 | Revolved hemisphere, a capsule end, or other sphere face bounded by one great circle | `DCS1` | Writer great-circle cap; reader I15 |
 | Sphere face bounded by a smaller circle | `DCS2` | Writer refuses: the circle is not proven to lie on the sphere |
 | Any cone today | `DCS2` | Writer refuses: no producer's cone tag is proven, and an apex without a vertex is refused |
-| A face whose tag states a departure, or a body with a cavity or several lumps | `DCS2` | Writer faceted arm (`agent-docs/step-export-design.md`) |
+| A body with a cavity or several lumps | as its faces | One solid per lump, one void shell per cavity on either arm (`agent-docs/step-export-design.md` §9) |
+| A face whose tag states a departure | `DCS2` | Writer faceted arm (`agent-docs/step-export-design.md`) |
 | A held-facet payload (`facetedrecord.Payload`) | `DCS2` | Held facets and their bound |
 
 `internal/stepbrep.ReadAtTolerance` accepts the requested circular chord. Its edge sampler

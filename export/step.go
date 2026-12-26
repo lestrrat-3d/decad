@@ -74,7 +74,7 @@ func WithSTEPOrganization(organization string) STEPOption {
 // Supported plane, cylinder, cone, sphere and torus boundaries retain analytic
 // faces, lines, circles and ellipses. Other boundaries use one planar ADVANCED_FACE per mesh triangle.
 // A solid with cavities writes a BREP_WITH_VOIDS: the outer shell and each void
-// shell as an ORIENTED_CLOSED_SHELL, all as planar faces per mesh triangle
+// shell as an ORIENTED_CLOSED_SHELL
 // (agent-docs/step-export-design.md §9). A body of several lumps writes one
 // solid per lump, all as items of one representation. A supported sheet is an open surface model.
 // ctx and body must not be nil.
@@ -182,18 +182,9 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 		return stepPlan{}, err
 	}
 	shells := body.Shells()
-	voids := 0
-	for _, shell := range shells {
-		if shell.IsVoid() {
-			voids++
-		}
-	}
-
-	// A cavity or a second lump writes through the faceted arm only: the analytic
-	// arm builds the faces of one outer shell.
 	analytic := false
 	var closed *closedstep.Coverage
-	if !forceFaceted && voids == 0 && len(shells) == 1 {
+	if !forceFaceted && lumpsHaveOneOuterShell(body) {
 		if tagsUndeparted(body) && len(body.Faces()) == 1 {
 			c, ok, e := admitClosedSTEP(ctx, body)
 			if e != nil {
@@ -468,12 +459,10 @@ func (b *fileBuilder) addSTEPSolids(ctx context.Context, body *decad.Body, name 
 			faceComponent = append(faceComponent, plan.components[i])
 		}
 	}
-	var items []step.Reference
 	if plan.analytic {
-		shell := b.Add(ap214.ClosedShell("", faces...))
-		items = append(items, b.Add(ap214.ManifoldSolidBrep(name, shell)))
-		return items, nil
+		return b.addAnalyticLumps(body, name, faces), nil
 	}
+	var items []step.Reference
 	count := 0
 	for _, solid := range plan.solids {
 		count += 1 + len(solid.voids)
@@ -483,21 +472,30 @@ func (b *fileBuilder) addSTEPSolids(ctx context.Context, body *decad.Body, name 
 		perComponent[faceComponent[i]] = append(perComponent[faceComponent[i]], face)
 	}
 	for _, solid := range plan.solids {
-		outerShell := b.Add(ap214.ClosedShell("", perComponent[solid.outer]...))
-		if len(solid.voids) == 0 {
-			items = append(items, b.Add(ap214.ManifoldSolidBrep(name, outerShell)))
-			continue
-		}
-		var voids []step.Reference
+		var voids [][]step.Reference
 		for _, c := range solid.voids {
-			// A void's faces already look into the cavity, away from the material, which
-			// is the orientation BREP_WITH_VOIDS asks of its void shells.
-			closed := b.Add(ap214.ClosedShell("", perComponent[c]...))
-			voids = append(voids, b.Add(ap214.OrientedClosedShell("", closed, true)))
+			voids = append(voids, perComponent[c])
 		}
-		items = append(items, b.Add(ap214.BrepWithVoids(name, outerShell, voids...)))
+		items = append(items, b.addSolid(name, perComponent[solid.outer], voids))
 	}
 	return items, nil
+}
+
+// addSolid writes one lump from the faces of its outer shell and of each void shell: a MANIFOLD_SOLID_BREP, or a
+// BREP_WITH_VOIDS where it has a void.
+func (b *fileBuilder) addSolid(name string, outer []step.Reference, voids [][]step.Reference) step.Reference {
+	outerShell := b.Add(ap214.ClosedShell("", outer...))
+	if len(voids) == 0 {
+		return b.Add(ap214.ManifoldSolidBrep(name, outerShell))
+	}
+	refs := make([]step.Reference, 0, len(voids))
+	for _, faces := range voids {
+		// A void's faces already look into the cavity, away from the material, which
+		// is the orientation BREP_WITH_VOIDS asks of its void shells.
+		closed := b.Add(ap214.ClosedShell("", faces...))
+		refs = append(refs, b.Add(ap214.OrientedClosedShell("", closed, true)))
+	}
+	return b.Add(ap214.BrepWithVoids(name, outerShell, refs...))
 }
 
 // STEP writes one AP214 file. Supply the name, author, and organization

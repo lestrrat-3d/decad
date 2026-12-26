@@ -319,7 +319,7 @@ header fields, including a timestamp; AP214's schema replaces Header.Schemas.
 Supported plane, cylinder, cone, sphere and torus boundaries retain analytic
 faces, lines, circles and ellipses. Other boundaries use one planar ADVANCED\_FACE per mesh triangle.
 A solid with cavities writes a BREP\_WITH\_VOIDS: the outer shell and each void
-shell as an ORIENTED\_CLOSED\_SHELL, all as planar faces per mesh triangle
+shell as an ORIENTED\_CLOSED\_SHELL
 (agent-docs/step-export-design.md §9). A body of several lumps writes one
 solid per lump, all as items of one representation. A supported sheet is an open surface model.
 ctx and body must not be nil.

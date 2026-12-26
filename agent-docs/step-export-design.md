@@ -289,17 +289,17 @@ representation through the same rigid placement as a solid part.
 ## 9. A solid with a cavity, and a body of several lumps
 
 Each lump (`Body.Lumps`) is one solid: its outer shell and its void shells. A lump with a cavity writes a
-`BREP_WITH_VOIDS` in place of the `MANIFOLD_SOLID_BREP`. A body with a cavity or with several lumps is the faceted arm's
-alone: the analytic arm builds the faces of one outer shell.
+`BREP_WITH_VOIDS` in place of the `MANIFOLD_SOLID_BREP`. Both writer arms write every lump and every void shell. One face
+the analytic arm does not take sends the whole body to the faceted arm.
 
 | Decision | Rule |
 |---|---|
 | V1 | Every lump has exactly one non-void shell (`FaceShell.IsVoid` is false). Any number of void shells may follow. A lump without one outer shell is `ErrUnsupported`. |
 | V2 | The mesh has one connected facet set for each shell, and `Mesh.SourceFaces` places every facet in one shell of the body. A count that differs, a facet set that spans two shells, or a shell without facets is `ErrUnsupported`. A cavity that touches its outer shell along an edge or at a vertex, as `Cut` returns it, is one shell of the body and one facet set of the mesh, so STEP writes it as that one shell (`TestSTEPWritesACavityThatTouchesTheOuterShell`). |
 | V3 | The body, not the mesh, names the outer shell of a lump. The mesh only locates each shell's facets. |
-| V4 | Each faceted shell is a `CLOSED_SHELL` of its triangles' planar faces. Each void has its own shell, taken as the mesh winds it toward the cavity, inside an `ORIENTED_CLOSED_SHELL` with the orientation `.T.`. |
+| V4 | Each shell is a `CLOSED_SHELL` of its own faces, or of its triangles' planar faces on the faceted arm. Each void has its own shell, whose faces look into the cavity, as the body's faces and the mesh's winding both do, inside an `ORIENTED_CLOSED_SHELL` with the orientation `.T.`. |
 | V5 | `BREP_WITH_VOIDS(name, outer, (voids))` names the product's solid, the name being the header's. Entity IDs follow the same deterministic order as every file. |
-| V6 | A single-lump solid with no cavity is analytic where the faces allow it. The solid item is `MANIFOLD_SOLID_BREP` or, on the compact faceted stream path, `FACETED_BREP`. |
+| V6 | Any solid is analytic where all its faces allow it. V2, V3 and V8 read the mesh, so they bind the faceted arm; the analytic arm groups the body's faces by the body's own lumps and shells (`export/step_solids.go`, `addAnalyticLumps`) and applies V1. The item of a lump without a cavity is `MANIFOLD_SOLID_BREP` or, for one lump on the compact faceted stream path, `FACETED_BREP`. |
 | V7 | For a solid with cavities or several lumps, one `ADVANCED_BREP_SHAPE_REPRESENTATION` holds one item per lump, in `Body.Lumps` order. |
 | V8 | The signed volume of each facet set only refuses: an outer set whose volume is not positive, or a void set whose volume is not negative, is `ErrUnsupported`, so a mesh wound against its shell's kind is never written as an `ORIENTED_CLOSED_SHELL`. |
 
