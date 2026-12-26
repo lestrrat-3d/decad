@@ -1616,6 +1616,7 @@
 7	0.01	TestClearanceAxisAlignedPairOf300IsExact
 7	0.10	TestClearancePrunedRodsContainTruth
 7	0.02	TestClearanceRevolveAxisSnapContainsTruth
+7	0.10	TestClosedSplineHoleTurnsToAHollowRing
 7	9.50	TestCoaxialPocketAfterFacetedCuts
 7	3.90	TestCoilEndNormalsHoldWhereverItLies
 7	0.01	TestCollapseMeshKeepsATetrahedronPart

@@ -195,7 +195,7 @@ func (rp Payload) SheetRunsAgainst() bool { return rp.SurfaceResult && !rp.Full 
 // the face one way and the turn the other, so it has no edge.
 func (rp Payload) TurnedSplines() int {
 	n := 0
-	if rp.Full && rp.Ax.RadialLower > 0 {
+	if rp.Full && rp.Ax.FreeformLower > 0 {
 		for _, loop := range append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...) {
 			if len(loop.Segments) != 1 {
 				continue
