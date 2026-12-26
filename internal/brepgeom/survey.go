@@ -15,6 +15,8 @@ type PullFace struct {
 	Wall      sectionrecord.CurveSegment
 	Planar    bool
 	Outward   bool
+	// Allow is how far the pull may turn (survey2d.PlacedFrameMap.Allow).
+	Allow float64
 }
 
 // PullDecision reads one face's placed outward normal against the original
@@ -25,6 +27,7 @@ func PullDecision(face PullFace, pull r3.Vec, work *freeform.FreeformWork) (surv
 	if !ok {
 		return 0, false
 	}
+	m.Allow = face.Allow
 	if face.Planar {
 		sign := -1.0
 		if face.Outward {

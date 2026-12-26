@@ -68,7 +68,13 @@ func WithDraftAllowance(a units.Value) WallOption {
 	return wallOptionValue{verifyoption.WithDraftAllowance(a)}
 }
 
-// WithPullDirection asks for undercuts against the stated direction.
+// WithPullDirection asks for undercuts against the stated direction. A body
+// moved by Transform is read as moved rigidly, and v as every direction its
+// numbers can state: each may be off by 2^-51 (about 4.4e-16) of v's length,
+// the rounding of an angle within one turn, and by the rounding of the body's
+// own matrix. An exact body that comes free along its own axis or wall
+// direction among them is free. An undercut is stated against the numbers of v
+// alone: it does not claim that every other direction v can state is blocked.
 func WithPullDirection(v r3.Vec) VerifyOption {
 	return verifyOptionValue{verifyoption.WithPullDirection(v)}
 }

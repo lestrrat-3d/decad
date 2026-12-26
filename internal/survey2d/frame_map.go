@@ -14,8 +14,12 @@ import (
 // which is the map the payload DENOTES: a placement re-evaluates the record and
 // stores its own coordinates, so the held numbers ARE what they denote (the same
 // rule internal/proofbound/interval_vector.go states).
+//
+// Allow, where it is set, is how far the pull read against the map may turn: CapNormalDecision and WallNormalDecision
+// then list a face as opposed only where it stays so for every such turn, and leave a closer one undecided.
 type PlacedFrameMap struct {
 	Origin, Du, Dv, Dn proofbound.IvVec3
+	Allow              float64
 }
 
 // NewPlacedFrameMap reads the held plane frame and placement into one exact

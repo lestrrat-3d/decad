@@ -719,7 +719,7 @@ report has an undecided-clearance diagnostic and no clearance row.
 |---|---|
 | `decad.WithTolerance` | Sets the relative tolerance. |
 | `decad.WithMinWallThickness` | Finds walls thinner than a minimum. |
-| `decad.WithPullDirection` | Finds undercuts along a mold pull direction. |
+| `decad.WithPullDirection` | Finds undercuts along a mold pull direction, read to within the rounding of its numbers and of the body's placement. |
 | `decad.WithConcaveRadius` | Reports concave corner radii. |
 | `decad.WithClearances` | Reports the gaps between bodies. |
 | `decad.WithSkippedPair` | Leaves one body pair out of the pair checks; `Report.SkippedPairs` lists it. |

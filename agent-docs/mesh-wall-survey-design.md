@@ -104,3 +104,33 @@ radius at a whole quarter turn from the sweep's start plane is exact too: the si
 radial part and of the quarter the sweep covers, and an end cap's is that of its azimuth
 (`revolvesurvey.QuarterSweep`). For any other pull the components are floats, and a wall is clear or opposed only where
 its whole range lies farther from zero than the rounding and the record's own bounds.
+
+## 9. What a pull direction states
+
+A part turned by `Transform` holds the rounded matrix of a rotation, and its turned axis is rarely a vector of three
+float64 numbers. Read exactly, the walls of a turned box are not even square to each other, and a wall opposes every pull
+by its last digit. The pull question is asked about a part that was moved rigidly, so
+`internal/verifyrun/pull_cells.go` judges an exact body as one. Every other query keeps the exact image under the stored
+matrix.
+
+| Reading | What it states |
+|---|---|
+| Sound | The body moved rigidly is proven free, for all faces at once, along a direction that the given numbers state. |
+| Violating | A face of that body opposes the given numbers themselves, or the body blocks one along them, and no such free direction was found. It does not state that every direction the numbers can state is blocked. |
+| Suspect | Neither is proven. |
+
+| Decision | Rule |
+|---|---|
+| C1 | Let M be the exact map from the record's sketch coordinates to the world, and e its orthonormality defect (`massmoment.MapCharge.Stretch`), the sum of the entries of \|MᵀM − I\|. Its polar factor Q is a rotation, or a rotation with a mirror, with \|Q − M\| ≤ e: M = QS with S symmetric, so \|Q − M\| = \|S − I\| is the largest \|σ − 1\| over the singular values σ of M, and \|σ − 1\| ≤ \|σ − 1\|(σ + 1) = \|σ² − 1\| ≤ e. |
+| C2 | The body judged is the record turned by Q. A direction c that frees the record in its own coordinates, by §8 and with no placement, frees that body along Qc, because Q keeps every angle. |
+| C3 | The numbers p state a direction where a vector v along it has every coordinate within 2⁻⁵¹\|p\| + e\|v\| of p. 2⁻⁵¹, about 4.4e-16, is half a unit in the last place of an angle between 4 and 2π radians, so it covers the rounding of any turn within one full circle: a turn by 270 degrees holds 1.8e-16 where the true matrix holds zero. A slope below that counts as straight. |
+| C4 | Membership is proven by the held matrix: some λ > 0 has every coordinate of λMc within 2⁻⁵¹\|p\| of p, in exact numbers. Then v = λQc differs from λMc by at most e\|v\|. |
+| C5 | The directions c tried are the axes of the sketch plane, each straight wall's direction and normal, unnormalized, and p taken back by M and rounded. Each must pass C4. Directions that are exactly parallel count once, and at most eight of the record's own are compared, so the number of surveys does not grow with the walls. Each survey charges the work budget. |
+| C6 | A direction that §8 proves free for the record gives Sound. The stored image under M gives no verdict of its own. |
+| C7 | Without one, the record is judged by the first direction that passes C4. Qc lies within an angle of 2(2⁻⁵¹ + e) of p, so a face counts as opposed only where its component stays below zero and off exactly antiparallel for every turn of that size (`survey2d.PlacedFrameMap.Allow`), in exact numbers for every record but a revolved one pulled aslant, whose floats charge it. A face closer than that is undecided. |
+| C8 | Where a direction clears the normal rule but is not proven free, the rays of B5 take over. On a body moved by a rounded map they count a hit only where it lies inside the blocking triangle by more than the points of Q's body can lie from the mesh (`meshthick.UndercutsOfMoved`). |
+| C9 | This holds for a map with e ≤ 2⁻⁴⁴, about a hundred roundings of a turn. `r3.Transform` holds no scale or shear, so such a map is a rounded motion. |
+
+A record whose survey reads the placed faces (a cap blend, a draft, a BRep with bands or a shelled boss or pocket) has no
+form in its own coordinates. Both its verdicts, and those of a map beyond C9, are about the stored image and the given
+numbers alone, as §8 states them. A faceted body is judged by §6 alone.

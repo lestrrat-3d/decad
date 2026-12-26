@@ -23,6 +23,12 @@ import (
 // bound twice, so a hit is not the mesh's own approximation of the triangle's
 // neighbours.
 func Undercuts(budget *proofbound.WorkBudget, t *Tree, pull r3.Vec, clearance float64) ([]int, error) {
+	return UndercutsOfMoved(budget, t, pull, clearance, 0)
+}
+
+// UndercutsOfMoved is Undercuts for a body whose points may each lie up to shift from those of the mesh. A blocking
+// triangle then counts only where the ray meets it so far inside its edges that no such shift takes the ray past one.
+func UndercutsOfMoved(budget *proofbound.WorkBudget, t *Tree, pull r3.Vec, clearance, shift float64) ([]int, error) {
 	if t.Empty() {
 		return nil, nil
 	}
@@ -45,13 +51,33 @@ func Undercuts(budget *proofbound.WorkBudget, t *Tree, pull r3.Vec, clearance fl
 			dir = pull.Scale(-1)
 		}
 		origin := a.Add(b).Add(c).Scale(1.0 / 3)
-		_, _, hit, err := t.nearestHit(budget, origin, dir, i, clearance, math.Inf(1), Entering)
+		dist, by, hit, err := t.nearestHit(budget, origin, dir, i, clearance, math.Inf(1), Entering)
 		if err != nil {
 			return nil, err
 		}
-		if hit {
+		if hit && (shift == 0 || t.wellInside(origin, dir, by, dist, clearance, shift)) {
 			blocked = append(blocked, i)
 		}
 	}
 	return blocked, nil
+}
+
+// wellInside reports whether the ray still meets triangle i, beyond clearance, when its origin and the triangle's corners
+// each move by up to shift. In the triangle's plane, and along the ray, that moves the meeting point by at most the two
+// shifts over the cosine between ray and normal. Twice that covers the turn of the plane and the rounding of this reading.
+func (t *Tree) wellInside(origin, dir r3.Vec, i int, dist, clearance, shift float64) bool {
+	n := t.normals[i]
+	at := origin.Add(dir.Scale(dist))
+	reach := 4 * shift / math.Abs(n.Dot(dir))
+	if !(dist-reach > clearance) {
+		return false
+	}
+	for k := range 3 {
+		a, b := t.verts[t.tris[i][k]], t.verts[t.tris[i][(k+1)%3]]
+		edge := b.Sub(a)
+		if !(n.Dot(edge.Cross(at.Sub(a))) > reach*edge.Len()) {
+			return false
+		}
+	}
+	return true
 }

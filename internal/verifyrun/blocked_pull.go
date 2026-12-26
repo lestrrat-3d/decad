@@ -38,6 +38,7 @@ import (
 // right for the face the mould parts at and wrong for one with material behind it.
 
 // surveyPull answers the pull question on one body: the normal rule, then whether the body blocks a face that rule clears.
+// A record with a form in its own coordinates is judged as moved rigidly (rigidPull), and any other on its stored image.
 func surveyPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body, pull r3.Vec) (undercutOutcome, error) {
 	if _, ok := b.Payload.(facetedrecord.Payload); ok {
 		pl, _, err := facetedrecord.Settled(ctx, b)
@@ -46,45 +47,49 @@ func surveyPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 		}
 		return facetedUndercuts(budget, b, pl, pull)
 	}
-	out, err := normalRule(ctx, budget, b, b.Payload, pull)
+	if turned, ok := rigidlyMoved(b.Payload); ok {
+		return rigidPull(ctx, budget, mesher, b, turned, pull)
+	}
+	out, err := normalRule(ctx, budget, b, b.Payload, pull, 0)
 	if err != nil {
 		return undercutOutcome{}, err
 	}
-	cleared := out.ok && !out.undecided && len(out.faces) == 0
-	if cleared {
+	if out.clear() {
 		if b.Kind != topo.BodySolid {
 			return out, nil
 		}
 		if free, err := provenFree(ctx, budget, b, b.Payload, pull, pull); err != nil || free {
 			return out, err
 		}
-	}
-	if cleared {
-		return blockedByRays(ctx, budget, mesher, b, pull, undercutOutcome{})
+		return blockedByRays(ctx, budget, mesher, b, pull, 0, undercutOutcome{})
 	}
 	if _, stacked := b.Payload.(stackedrecord.Payload); stacked && !out.ok {
-		return blockedByRays(ctx, budget, mesher, b, pull, out)
+		return blockedByRays(ctx, budget, mesher, b, pull, 0, out)
 	}
 	return out, nil
 }
 
+// clear reports whether the survey decided every face and listed none.
+func (o undercutOutcome) clear() bool { return o.ok && !o.undecided && len(o.faces) == 0 }
+
 // normalRule reads the faces of b by their normals alone, from payload: b's own, or the same record in its own
-// coordinates. The records whose reading takes the built faces' normals are read only as placed.
-func normalRule(ctx context.Context, budget *proofbound.WorkBudget, b *topo.Body, payload topo.Payload, pull r3.Vec) (undercutOutcome, error) {
+// coordinates. The records whose reading takes the built faces' normals are read only as placed, and with no allow, which is
+// how far the pull may turn (survey2d.PlacedFrameMap.Allow).
+func normalRule(ctx context.Context, budget *proofbound.WorkBudget, b *topo.Body, payload topo.Payload, pull r3.Vec, allow float64) (undercutOutcome, error) {
 	switch pl := payload.(type) {
 	case prismrecord.Payload:
-		return undercutFromNodes(analyticundercut.Prism(b, pl, pull)), nil
+		return undercutFromNodes(analyticundercut.Prism(b, pl, pull, allow)), nil
 	case revolveplan.Payload:
-		return undercutFromNodes(analyticundercut.Revolve(b, pl, pull)), nil
+		return undercutFromNodes(analyticundercut.Revolve(b, pl, pull, allow)), nil
 	case cupwall.Payload:
-		return undercutFromNodes(analyticundercut.Cup(b, pl.View(), pull)), nil
+		return undercutFromNodes(analyticundercut.Cup(b, pl.View(), pull, allow)), nil
 	case capblend.Payload:
 		return undercutFromNodes(capblendsurvey.CapBlendUndercuts(b, pl, pull)), nil
 	case draftrecord.Payload:
 		return undercutFromNodes(capblendsurvey.DraftUndercuts(b, pl, pull)), nil
 	case breprecord.Payload, stackedrecord.Payload:
 		if bp, err := faceView(ctx, pl); err == nil {
-			return brepUndercuts(budget, b, bp, pull), nil
+			return brepUndercuts(budget, b, bp, pull, allow), nil
 		}
 	}
 	return undercutOutcome{reason: surveyPayloadStaged}, ctx.Err()
@@ -394,8 +399,9 @@ func apartAcross(ctx context.Context, budget *proofbound.WorkBudget, a, b backFa
 }
 
 // blockedByRays lists the faces of b that rays through a mesh of it prove blocked, as facetedUndercuts does on a held
-// mesh. A ray that hits nothing proves nothing, so a body with no hit reads as none states.
-func blockedByRays(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body, pull r3.Vec, none undercutOutcome) (undercutOutcome, error) {
+// mesh. A ray that hits nothing proves nothing, so a body with no hit reads as none states. defect is how far the body
+// asked about may be turned from its stored image.
+func blockedByRays(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body, pull r3.Vec, defect float64, none undercutOutcome) (undercutOutcome, error) {
 	dir, ok := pull.Normalize()
 	if !ok || mesher == nil {
 		return none, nil
@@ -408,7 +414,12 @@ func blockedByRays(ctx context.Context, budget *proofbound.WorkBudget, mesher ve
 	if err != nil || tree.Empty() {
 		return none, err
 	}
-	blocked, err := meshthick.Undercuts(budget, tree, dir, 2*mesh.Bound+facetedWallSlack*math.Max(diameter, tree.Diameter()))
+	size, shift := math.Max(diameter, tree.Diameter()), 0.0
+	if defect != 0 {
+		// The body moved rigidly lies within the defect times its size of the stored image, about one point of it.
+		shift = 2*defect*size + 0x1p-46*size
+	}
+	blocked, err := meshthick.UndercutsOfMoved(budget, tree, dir, 2*mesh.Bound+facetedWallSlack*size, shift)
 	if err != nil {
 		return undercutOutcome{}, err
 	}
