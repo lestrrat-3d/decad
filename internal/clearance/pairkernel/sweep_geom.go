@@ -11,7 +11,8 @@ import (
 
 // addSweep adds the walls of every run of a solid sweep and the discs of its open ends. The two discs at a joint are inside
 // the sweep and are left out. delta is the largest run's own bound plus the largest joint gap: between two neighbours'
-// rims the boundary lies within that gap of both rims.
+// rims the boundary lies within that gap of both rims. A path that is tangent only to rounding adds how far each run lies
+// from the one the caller's numbers state (sweeprecord.OffPath).
 func (g *bodyGeom) addSweep(budget *proofbound.WorkBudget, sp sweeprecord.Payload) (bool, error) {
 	runs, ok := sp.Runs()
 	if !ok {
@@ -53,6 +54,9 @@ func (g *bodyGeom) addSweep(budget *proofbound.WorkBudget, sp sweeprecord.Payloa
 		}
 	}
 	g.delta = proofbound.AbsSumUpper(g.delta, gap)
+	if off := sp.PlacedOff().Distance; off != 0 {
+		g.delta = proofbound.AbsSumUpper(g.delta, off)
+	}
 	g.carrierDelta = g.delta
 	// The strip runs between two rims that are each within their run's bound of the true one.
 	for i := range g.seams {

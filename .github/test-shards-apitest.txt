@@ -3993,6 +3993,7 @@
 4	2.00	TestHolesInTurnedShaftOutsideTheClass
 4	0.50	TestSweepAnyAngleVerticesHoldTheGivenMotion
 4	1.00	TestSweepBendsByAnyAngle
+4	0.10	TestSweepRoundedPathChargesItsGaps
 4	0.50	TestSweepRoundedPathDrawnOffTheOrigin
 3	13.00	TestAreaWhereWallsLieOnOneAnother
 14	6.00	TestAreaOfADiscLessARodOnItsWall
