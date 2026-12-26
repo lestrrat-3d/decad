@@ -69,8 +69,8 @@ can only be formed by the half that moves along it, and material above the face 
 
 ## 7. BRep and stacked results
 
-A `breprecord.Payload` or a `stackedrecord.Payload` holds no mesh, so `recordedWall` builds one for the question. It
-asks for `VerifyAll` at half the chord a Boolean of the body with itself would use (`booloperand.ChordShare`,
+A `breprecord.Payload`, a `stackedrecord.Payload` or a prism with turned holes and ball cavities (`revolveinset.Payload`)
+holds no mesh, so `recordedWall` builds one for the question. It asks for `VerifyAll` at half the chord a Boolean of the body with itself would use (`booloperand.ChordShare`,
 `meshbool.PairChordFrom`), and reads W1 to W6 from it with the mesh's own proven bound in place of `MeshBound`. At the
 full chord that bound hides a wall a mesh Boolean of the same part proves too thin. A body with no such mesh, or one
 whose boundary is unproven, reads `DiagUnsupportedSurveyPayload`.
@@ -95,7 +95,7 @@ across the pull, almost every line enters once, its material is one piece, and n
 | B3 | A stack of one slab, or of two that share one level, is free along its own axis: a line's material is in one slab or in both, which is one piece. A cup is two such slabs. |
 | B4 | A revolved body pulled exactly along its axis is read by B2 on its meridian: two rings share area only where the radii of their segments do. An end cap of a partial turn holds the axis direction and is no back face. Turned by exactly half a turn and pulled along the radius a quarter turn from both ends, its two end caps lie in one plane, and no other cleared face is a back face, so it is free. |
 | B5 | Every other body is read by the rays of §6 through the mesh of §7. Each facet stands for a piece of its own face, joined to its neighbours' pieces as the facets are, within the mesh's bound. So a hit counts only where the ray leaves its own triangle and meets the blocking one farther inside their edges than that bound and the rounding of the ray can move it (`meshthick.UndercutsOfMoved`): the line through the matching point of the true face then still enters material beyond it. The strips of a cap blend, a draft or a banded face pair their points farther apart than the bound they publish (`agent-docs/tessellation-reach-design.md` §7.4), so rays do not read those bodies. A hit lists the blocked faces and reads `DiagUndercut`, with `undecided` set. Rays that miss prove nothing, so the body reads `DiagUndecidedUndercut`. |
-| B6 | A stack without a face view (a group, or one enclosing a cavity) is read by the rays alone, and reads `DiagUnsupportedSurveyPayload` where they find nothing. |
+| B6 | A stack without a face view (a group, or one enclosing a cavity), or a prism with turned holes and ball cavities, is read by the rays alone, and reads `DiagUnsupportedSurveyPayload` where they find nothing. |
 
 A pull is never shown free by rays, and a body that B1 to B4 show free builds no mesh.
 

@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/radiussurvey"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -216,7 +217,7 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 			if pl, _, err = facetedrecord.Settled(ctx, b); err == nil {
 				out, err = facetedWall(budget, pl)
 			}
-		case breprecord.Payload, stackedrecord.Payload:
+		case breprecord.Payload, stackedrecord.Payload, revolveinset.Payload:
 			out, err = recordedWall(ctx, budget, mesher, b)
 		default:
 			// Any payload class this switch does not name — a loft or a draft
