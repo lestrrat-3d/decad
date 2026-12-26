@@ -528,9 +528,6 @@
 2	0.01	TestZeroAndNilBodyOperandsAreRejected
 2	0.40	TestBooleanAreaFromTheOperands
 2	4.00	TestTurnedPartsOnAFlatFaceAreExact
-3	22.00	TestLoftMirrorCylinderBoreChamfersExteriorCaps
-3	19.00	TestSweepTwistStraightStationsNegativeAndLimits
-3	19.00	TestBallCavityAnswersItsSurveys
 3	14.00	TestSweepMitredClusteredBranchUnionChain
 3	0.01	TestArrangeLayersRefusals
 3	0.01	TestAsymmetricChamferReferenceRefused
@@ -641,7 +638,6 @@
 3	0.01	TestMinRadiusPlainBlockNil
 3	0.01	TestModifyCommandsCopyTheirSelector
 3	0.01	TestNewMeshBodyKeepsTheMeshItWasGiven
-3	42.10	TestObliqueWallReaders
 3	0.01	TestOffsetPatchNegative
 3	0.01	TestOrthogonalBooleansWithCoplanarFaces
 3	0.01	TestOverClampedNURBSRefusesAsUnsupported
@@ -765,7 +761,6 @@
 3	0.30	TestVerifyLinkageCrane
 3	4.30	TestVerifyLinkageLoopCancellation
 3	15.90	TestVerifyLinkageLoopTilted
-3	34.60	TestVerifyLinkageLoopTiltedSlider
 3	1.20	TestVerifyLinkageSymmetricBody
 3	0.80	TestVerifyMotionCancellation
 3	0.02	TestVerifyMotionErrors
@@ -2039,6 +2034,7 @@
 8	0.01	TestWallCubeSound
 8	0.01	TestWebPathOfOneLineIsARib
 8	0.18	TestVerifyThinOverlapUndecided
+9	19.00	TestBallCavityAnswersItsSurveys
 9	17.00	TestSweepMitredTreeUnionChain
 9	12.50	TestAlignedPadRimOnTrimmedFlange
 9	0.02	TestArcFragmentPrismReadingsAreTight
@@ -2363,6 +2359,9 @@
 10	0.01	TestFaceLoopsKeepTheirIdentity
 10	0.30	TestFacetedRetainedBlendReflexSide
 11	29.00	TestFacetedRetainedBlendStripClear
+13	32.00	TestVerifyLinkageLoopTiltedSlider
+13	30.00	TestLoftMirrorCylinderBoreChamfersExteriorCaps
+13	29.00	TestObliqueWallReaders
 13	20.00	TestCoplanarContactRandomBoxPairs
 14	73.60	TestFacetedRetainedBlendSphereChainAfterArc
 10	40.90	TestFacetedRetainedBlendSphereCornerBuildRadiusOne
@@ -2915,6 +2914,7 @@
 12	0.10	TestPatternUnionFoldRefusalLeavesEveryBodyLive
 12	25.60	TestPatternedLobesAboutATiltedAxisAreRefused
 13	18.00	TestLoftMirrorJoinCapChamferKeepsTheBore
+13	14.00	TestSweepTwistStraightStationsNegativeAndLimits
 13	13.20	TestPatternedLobesJoinADisc
 12	0.30	TestPlacedAxisPrismBooleans
 12	0.01	TestPlacementCommandsCopyTheirArguments
