@@ -4193,3 +4193,4 @@
 5	0.3	TestVerifyReadsTheGapToTheRimOfARoundOpening
 5	0.1	TestVerifyDoesNotReadTheRimOfAScaledMeridian
 4	0.2	TestFlushCountersinkOverAHole
+5	0.5	TestBlendsOnAMovedBooleanResult

@@ -1664,7 +1664,7 @@ face this rule leaves unnamed selects by geometric predicate (`Facing`,
 | Interference (`Verify`) | **Reads the analytic path through two read-only entry points, tried in order.** After its containment and represented-set-equality certificates, `internal/verifyrun/interference.go`'s `MeasuredInterference` calls `booleandispatch.AnalyticIntersect` (`boolean.go`) — a read-only twin of `performBoolean`'s analytic dispatch that runs `prismboolean.Try`/`prismrecord.Build` under a temporary producer identity and never commits, so it consumes neither operand — and publishes the built payload's own volume. A pair that twin does not admit (`ok == false`) next reaches §4.5's overlap-area reading, which measures a selection covering any number of disjoint regions and publishes a volume with no body at all; the two-stage order keeps every pair the twin already answers byte-identical. A pair neither admits falls back unchanged to `evaluateBoolean`'s read-only mesh intersection. Both analytic answers are still subject to §6's positive-volume gate (`agent-docs/interference-design.md` §6). "Admitted" covers `Union`'s select-all path, `Cut`/`Intersect`'s clean-nesting sub-case, the crossing sub-case, and a multi-region coplanar overlap. `agent-docs/interference-design.md` §5.2 records the boundary this closes. |
 | Surveys (wall/undercut/min-radius) | No new code — they dispatch on payload class, and support is immediate where `δ == 0`. The undercut reading is a normal-direction membership and is unaffected at any `δ`. The wall and min-radius readings publish the bound their own arithmetic proves at `δ == 0` — a candidate's own division or square root, never the section displacement — and are staged at `δ > 0`, answering undecided (`Suspect`, never a silent pass): `δ` is not a term either reading may absorb into that bound, because the wall reading is not a quantity a displacement widens by a fixed amount — its allowance-angle contact families (verification §6) can change membership under a boundary perturbation, so a proven displaced reading needs the survey's own theory extended, not a term added to a bound. |
 | `Verify`'s structural/tolerance gates | Structurally unchanged — `prismPayload` is valid by construction as always. The TOLERANCE gate anchors each reading against a reference the body's own geometry supplies, and at `δ > 0` it cannot read that geometry through the clearance kernel's model, which the row above declines to build. It reads station witnesses on the body's OWN recorded section instead (`gatewitness.Prism`), each charged its own lift's gap, and hands them to the same shared reader every arm publishes through: `diameter.PointsWithBudget` states the winning pair's own distance computed over exact rationals and rounded toward zero, never the float scan's norm. The gate then shrinks that station maximum by twice the SUM of `δ`, the axial displacement and the widest station gap, rounding the shrunken value toward zero as well (`diameter.LowerForDisplacement`), which verification design §3 proves a lower bound on the denoted body's own diameter. A displaced body is therefore judged on the same terms as any other: a reading passes when its bound meets the tolerance and reports `Suspect` with a stated `Required` threshold when it does not. |
-| `Fillet` / `Chamfer` | A result with `δ > 0` and no valid carrier record keeps `prismrecord.Payload.RequireExactSection`'s refusal (brep-modify RB6). A result with a valid record (Part K §3; the record is bound to the body that `prismrecord.BuildWithRecord` minted it for, `prismrecord.Build` and `Placed` drop it, and readers use `prismrecord.CarrierRecordOf`) takes the lateral carrier route for lateral edges (§7): a `Fillet` refusal of Table CB is `ErrUnsupported`, and a `Chamfer` refusal falls through to RB6's route. A cap-loop `Chamfer` whose selected loops are all exact in the record builds a `capblend.DisplacedPayload` (Part K §8); any other cap-loop `Chamfer` keeps RB6. |
+| `Fillet` / `Chamfer` | A result with `δ > 0` and no valid carrier record keeps `prismrecord.Payload.RequireExactSection`'s refusal (brep-modify RB6). A result with a valid record (Part K §3; the record is bound to the body that `prismrecord.BuildWithRecord` minted it for, `prismrecord.Build` drops it, `Placed` binds it to the moved body, and readers use `prismrecord.CarrierRecordOf`) takes the lateral carrier route for lateral edges (§7): a `Fillet` refusal of Table CB is `ErrUnsupported`, and a `Chamfer` refusal falls through to RB6's route. A cap-loop `Chamfer` whose selected loops are all exact in the record builds a `capblend.DisplacedPayload` (Part K §8); any other cap-loop `Chamfer` keeps RB6. |
 | Export (STL/OBJ) | Reads `Tessellate`'s output. Its size-derived default tolerance is raised past `δ`, which tessellation reserves from the tolerance before chording, so a default export of an assembled body still writes its mesh rather than refusing. |
 | Immediate calls | Public `Union`/`Cut`/`Intersect` signatures and consuming behavior stay unchanged. Qualified pairs use the analytic path internally; other pairs keep the mesh path. |
 
@@ -7232,9 +7232,12 @@ its result (`prismcells.MatchCutNoOp` returning the target for a tool inside a
 displaced hole, a contained `Union` returning an operand, a scale or mirror, or a
 site that builds `&topo.Body{Payload: p}` directly) produces a body that is not
 the record's owner, so its record claims nothing; no list of such sites needs
-auditing. `Placed` re-evaluates through `prismrecord.Build` and so drops the
-record too: a `Transform` or `Copy` of a recorded body carries none, and a
-later blend of it refuses as today. `ExactCarriers` (prism-boolean §7) is
+auditing. `Placed` re-evaluates through `prismrecord.Build`, which drops the
+record, and then binds a copy to the new body where the body the record is bound to
+still holds it: a `Transform` or `Copy` of a recorded body keeps it. A record
+speaks of the section in the plane's own coordinates, under `SectionDelta`, and no
+placement changes either, so every reader takes the same figures for the moved
+body. `BlendCarriers` (§5.2) is carried the same way. `ExactCarriers` (prism-boolean §7) is
 unchanged, and `Payload.CarrierExact` reads only it; a reader that needs a
 record's exact loop asks `CarrierRecordOf(...).ExactLoop(l)`, which reports a
 loop whose entries are all zero: `S*` then holds that loop of `S` unchanged,
@@ -8415,8 +8418,8 @@ reader of `BandDelta` does (`LoopBandDelta`).
 through `BuildDisplaced` with the same `LoopDelta`. `LoopDelta` bounds a
 plane-local displacement of the record, and the record moves with the body, so
 a placement keeps it, as a prism's placement keeps `SectionDelta`. §3.4's
-carrier record differs: `Placed` drops it because §7 and §8 admit a route on it,
-while every reader of `LoopDelta` only charges it.
+carrier record differs in one way only: §7 and §8 admit a route on it, so `Placed`
+carries it just where the source body still holds it.
 
 **Later modify ops.** `capblend.RequireNotReceiver` (SX10 in `Fillet`, `Chamfer`
 and `Shell`) matches a `DisplacedPayload` as well as a `Payload`, so a later
@@ -8599,8 +8602,7 @@ PR 1, each beside the code it covers:
 - `prismrecord`: `CarrierRecordOf` validity against a changed bit of
   `SectionDelta`, a changed segment, a stale shape, an `h_loop` above
   `SectionDelta`, and a record whose profile shares no slice with the payload;
-  fail-closed ownership: `prismrecord.Build` of a recorded payload, a
-  `&topo.Body{Payload: p}` copy and a `Placed` copy each answer no record;
+  fail-closed ownership: `prismrecord.Build` of a recorded payload, a `&topo.Body{Payload: p}` copy answers no record, and a `Placed` copy answers its source's;
   `ExactLoop`; Lemma H's `h` for a line, a circle, an arc and a narrowed circle, and
   `+∞` past its condition; a zero record of a windowed sketch section whose
   fillet arcs carry a radial residual of a few ulps stays valid (the read end is
@@ -8750,7 +8752,7 @@ PR 2, each beside the code it covers. The twin of a displaced build is the same
   of a recorded receiver builds a `DisplacedPayload`, and so does an asymmetric
   one. Each of these keeps today's answer, compared with the same call with the
   route switched off: a selected loop with a nonzero entry, a partial or mixed
-  selection, a `Placed` copy of the receiver (it carries no record), a T2
+  selection, a T2
   failure, and an SX6 drop (a hole loop whose setback reaches its radius), each
   of the last two falling through to the faceted view. Cancellation is returned.
 - §8.8's readers: `Chamfer`, `Fillet` and `Shell` of the result refuse with
@@ -8832,10 +8834,8 @@ PR 2:
   modify audit's float `segMinDist`; so does the extended `Union`'s contact test
   and §8.2's transfer. Modify §5's own S7 keeps its float test until the
   follow-up `agent-docs/missing-features.md` lists.
-- **A record is bound to its body.** `Placed` drops it, so a `Transform` or
-  `Copy` of a recorded body cannot be blended analytically until the copy is
-  rebuilt by a producer. Keeping it through placement would need `Placed` to see
-  the source body, which `topo.Payload.Placed` does not take.
+- **A record is bound to its body.** `Placed` reads the source body from the record
+  itself and carries it only where that body still holds it (§3.4).
 - **A `Chamfer` CB refusal falls through** to the faceted view; a `Fillet` CB
   refusal is returned.
 - **An arc-bearing instance raises its `SectionDelta`** to its largest entry
