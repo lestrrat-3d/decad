@@ -40,7 +40,7 @@ func ListVerdict(faces *[]*topo.Face, undecided *bool, f *topo.Face, verdict sur
 // filletband.Loop.NormalTurn, and each patch's bracket widens by it
 // (loop-fillet §5.5, §5.7). It reports false, a total refusal, when a patch's face is
 // missing or a range cannot be enclosed.
-func FilletUndercuts(budget *proofbound.WorkBudget, roles map[string]*topo.Face, bp Payload, band LoopBand, pull r3.Vec,
+func FilletUndercuts(budget *proofbound.WorkBudget, roles map[string]*topo.Face, bp Payload, band LoopBand, pull r3.Vec, allow float64,
 	faces *[]*topo.Face, undecided *bool, work *freeform.FreeformWork) bool {
 	f := bp.Faces[band.Face]
 	view := f.View(bp.Xform)
@@ -48,6 +48,7 @@ func FilletUndercuts(budget *proofbound.WorkBudget, roles map[string]*topo.Face,
 	if !ok {
 		return false
 	}
+	m.Allow = allow
 	fr, err := FilletLoopOf(budget, band.Orig, band.Setback.Dc, band.Setback.DcDelta, f.Role, work)
 	if err != nil {
 		return false

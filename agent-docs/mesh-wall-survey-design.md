@@ -132,6 +132,20 @@ matrix.
 | C8 | Where a direction clears the normal rule but is not proven free, the rays of B5 take over. On a body moved by a rounded map the distance from Q's body to the stored image adds to the mesh's bound. |
 | C9 | This holds for a map with e ≤ 2⁻⁴⁴, about a hundred roundings of a turn. `r3.Transform` holds no scale or shear, so such a map is a rounded motion. |
 
-A record whose survey reads the placed faces (a cap blend, a draft, a BRep with bands or a shelled boss or pocket) has no
-form in its own coordinates. Both its verdicts, and those of a map beyond C9, are about the stored image and the given
+A cap blend, a draft and a BRep with bands are judged on their placed faces, under one map M: the record's sketch map
+for a cap blend or a draft, and the placement's linear part for a BRep, whose face frames are record numbers. With
+M = QS as in C1 and n a record face's unit normal, the stored image's normal is normalize(M^-T n) =
+Q normalize(S^-1 n), and sin of its angle to Qn is at most e. So where e > 0 (and e <= 2^-44) the normal rule runs with
+`Allow` = 2(2^-51 + 2e): a wall, cap or band patch is listed only where it stays opposed for every turn of the pull of
+that size, and is then opposed both on the stored image and on Q's body. A face closer than that is undecided. A wall's
+component is read against its recorded length, so near -1 it is also held off by the map's stretch of lengths in the plane. An
+all-clear stands only with a whole-body free proof along p on the stored image, which M^-1 carries to the record, where
+C4 holds exactly. A sheet has no such proof and clears nothing. Where e = 0 nothing changes.
+
+Where that leaves the answer undecided with nothing listed, a cap blend or a BRep with bands is read in its own
+coordinates by C1-C9, whole: walls and caps from the record, band patches from a throwaway build of it there, faces
+named back on the body by role. A role with no match, or an answer left undecided, keeps that of the placed faces.
+
+Every other record whose survey reads the placed faces (a shelled boss or pocket) has no form in its own coordinates.
+Both its verdicts, and those of a map beyond C9, are about the stored image and the given
 numbers alone, as §8 states them. A faceted body is judged by §6 alone.

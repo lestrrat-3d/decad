@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/meshthick"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
@@ -54,12 +55,65 @@ func surveyPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 	if turned, ok := rigidlyMoved(b.Payload); ok {
 		return rigidPull(ctx, budget, mesher, b, turned, pull)
 	}
-	out, err := normalRule(ctx, budget, b, b.Payload, pull, 0)
+	allow := placedAllow(b.Payload)
+	out, err := placedPull(ctx, budget, mesher, b, pull, allow)
+	if err != nil || allow == 0 || len(out.faces) > 0 || out.clear() {
+		return out, err
+	}
+	// The placed faces leave it open: a blended body is read in its own coordinates, where nothing leans.
+	own, ok := ownBlend(b.Payload)
+	if !ok {
+		return out, nil
+	}
+	read, err := rigidPull(ctx, budget, mesher, b, own, pull)
+	if err != nil || read.clear() || len(read.faces) > 0 {
+		return read, err
+	}
+	return out, nil
+}
+
+// placedAllow is how far the pull may turn against the placed faces of a cap blend, a draft or a BRep whose map is a
+// rounded motion: 2(2^-51 + 2e) for the map's orthonormality defect e (agent-docs/mesh-wall-survey-design.md §8). It is
+// zero for a map that only swaps and reverses axes, for one with a larger defect than turns leave, and for every record
+// judged in its own coordinates.
+func placedAllow(payload topo.Payload) float64 {
+	flat, err := r3.NewFrame(r3.Vec{}, r3.Vec{X: 1}, r3.Vec{Y: 1})
+	if err != nil {
+		return 0
+	}
+	frame, xform := flat, payload.Transform()
+	switch pl := payload.(type) {
+	case capblend.Payload:
+		frame = pl.Frame
+	case draftrecord.Payload:
+		frame = pl.Band().PrismLike(0, 0).Frame
+	case breprecord.Payload:
+	default:
+		return 0
+	}
+	m, err := massmoment.PlaneMap(frame, xform)
+	if err != nil {
+		return 0
+	}
+	charge, err := massmoment.MapChargeOf(m)
+	if err != nil || charge.Stretch == 0 || charge.Stretch > rigidDefect {
+		return 0
+	}
+	return 2 * (pullRound + 2*charge.Stretch)
+}
+
+// placedPull judges b on its placed faces, with the pull free to turn by allow.
+func placedPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body, pull r3.Vec, allow float64) (undercutOutcome, error) {
+	out, err := normalRule(ctx, budget, b, b.Payload, pull, allow)
 	if err != nil {
 		return undercutOutcome{}, err
 	}
 	if out.clear() {
 		if b.Kind != topo.BodySolid {
+			// A sheet has no free proof, and normals alone clear nothing for the body meant.
+			if allow != 0 {
+				return undercutOutcome{}, nil
+			}
 			return out, nil
 		}
 		if free, err := provenFree(ctx, budget, b, b.Payload, pull, pull); err != nil || free {
@@ -77,8 +131,7 @@ func surveyPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 func (o undercutOutcome) clear() bool { return o.ok && !o.undecided && len(o.faces) == 0 }
 
 // normalRule reads the faces of b by their normals alone, from payload: b's own, or the same record in its own
-// coordinates. The records whose reading takes the built faces' normals are read only as placed, and with no allow, which is
-// how far the pull may turn (survey2d.PlacedFrameMap.Allow).
+// coordinates. allow is how far the pull may turn (survey2d.PlacedFrameMap.Allow).
 func normalRule(ctx context.Context, budget *proofbound.WorkBudget, b *topo.Body, payload topo.Payload, pull r3.Vec, allow float64) (undercutOutcome, error) {
 	switch pl := payload.(type) {
 	case prismrecord.Payload:
@@ -88,9 +141,9 @@ func normalRule(ctx context.Context, budget *proofbound.WorkBudget, b *topo.Body
 	case cupwall.Payload:
 		return undercutFromNodes(analyticundercut.Cup(b, pl.View(), pull, allow)), nil
 	case capblend.Payload:
-		return undercutFromNodes(capblendsurvey.CapBlendUndercuts(b, pl, pull)), nil
+		return undercutFromNodes(capblendsurvey.CapBlendUndercuts(b, pl, pull, allow)), nil
 	case draftrecord.Payload:
-		return undercutFromNodes(capblendsurvey.DraftUndercuts(b, pl, pull)), nil
+		return undercutFromNodes(capblendsurvey.DraftUndercuts(b, pl, pull, allow)), nil
 	case breprecord.Payload, stackedrecord.Payload:
 		if bp, err := faceView(ctx, pl); err == nil {
 			return brepUndercuts(budget, b, bp, pull, allow), nil

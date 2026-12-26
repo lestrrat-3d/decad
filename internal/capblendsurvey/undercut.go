@@ -85,7 +85,7 @@ type undercutOutcome = verifypublish.UndercutSurvey[*topo.Face]
 // allowance — this survey reads it rather than composing it further. The
 // existential listing and universal all-clear rules then decide it per point:
 // see the loop below.
-func CapBlendUndercuts(b *topo.Body, cbp capblend.Payload, pull r3.Vec) verifypublish.UndercutSurvey[*topo.Face] {
+func CapBlendUndercuts(b *topo.Body, cbp capblend.Payload, pull r3.Vec, turn float64) verifypublish.UndercutSurvey[*topo.Face] {
 	p, ok := pull.Normalize()
 	if !ok {
 		return undercutOutcome{}
@@ -101,6 +101,7 @@ func CapBlendUndercuts(b *topo.Body, cbp capblend.Payload, pull r3.Vec) verifypu
 	if !okM {
 		return undercutOutcome{}
 	}
+	m.Allow = turn
 	loops, err := boundarywalk.SurveyLoops(nil, boundarywalk.Profile(cbp.Profile))
 	if err != nil {
 		return undercutOutcome{}
@@ -137,7 +138,7 @@ func CapBlendUndercuts(b *topo.Body, cbp capblend.Payload, pull r3.Vec) verifypu
 		}
 	}
 
-	if !PatchUndercuts(roles, pl, cbp.Patches, p, &faces, &undecided) {
+	if !PatchUndercuts(roles, pl, cbp.Patches, p, turn, &faces, &undecided) {
 		return undercutOutcome{}
 	}
 	if undecided && len(faces) == 0 {
@@ -153,7 +154,7 @@ func CapBlendUndercuts(b *topo.Body, cbp capblend.Payload, pull r3.Vec) verifypu
 // missing or its normal range cannot be enclosed. CapBlendUndercuts and
 // DraftUndercuts (draft.go) share it, so a draft wall and a chamfer
 // patch are read by one rule.
-func PatchUndercuts(roles map[string]*topo.Face, pl prismPayload, patches []capPatch, p r3.Vec, faces *[]*topo.Face, undecided *bool) bool {
+func PatchUndercuts(roles map[string]*topo.Face, pl prismPayload, patches []capPatch, p r3.Vec, turn float64, faces *[]*topo.Face, undecided *bool) bool {
 	// Read each patch's OWN built Face.NormalAt, walked in the payload's own
 	// deterministic patch order (Table BX row BX3), so the faces this survey
 	// reports — public output through Report.Bodies[i].Undercut.Faces — come
@@ -180,7 +181,11 @@ func PatchUndercuts(roles map[string]*topo.Face, pl prismPayload, patches []capP
 			// every reading it was assembled from is exact, so the range above
 			// is exact and decides the patch outright.
 			if survey2d.OpposesPull(mn, mx) {
-				*faces = append(*faces, f)
+				if firmlyOpposes(mn, mx, turn) {
+					*faces = append(*faces, f)
+				} else {
+					*undecided = true
+				}
 			}
 			continue
 		}
@@ -197,12 +202,22 @@ func PatchUndercuts(roles map[string]*topo.Face, pl prismPayload, patches []capP
 		// patch's own allowance rather than the receiver faces' proven zero.
 		switch survey2d.DecidePull(mn, mx, allow) {
 		case survey2d.PullOpposes:
-			*faces = append(*faces, f)
+			if firmlyOpposes(mn, mx, allow+turn) {
+				*faces = append(*faces, f)
+			} else {
+				*undecided = true
+			}
 		case survey2d.PullUndecided:
 			*undecided = true
 		}
 	}
 	return true
+}
+
+// firmlyOpposes keeps an opposing range only where it still opposes when every component may be off by allow, as a
+// turn of the pull by that much moves them. An allow of zero keeps the verdict already taken.
+func firmlyOpposes(mn, mx, allow float64) bool {
+	return allow == 0 || survey2d.DecidePull(mn, mx, allow) == survey2d.PullOpposes
 }
 
 // PatchNormalRange samples the published face and passes its exact normal

@@ -197,5 +197,21 @@ func PatchPullVerdict(m PlacedFrameMap, pull r3.Vec, sign int64, b PullBracket) 
 	if !o1 || !o2 || !o3 || !o4 {
 		return PullUndecided, false
 	}
-	return DecideCircularComponent(minLo, minHi, maxLo, maxHi, pull2), true
+	verdict := DecideCircularComponent(minLo, minHi, maxLo, maxHi, pull2)
+	if verdict != PullOpposes || m.Allow == 0 {
+		return verdict, true
+	}
+	// A turn of the pull by m.Allow moves the component by at most that times its length: keep the verdict only where
+	// it holds over the range so widened.
+	allow, okA := proofbound.RatOf(m.Allow)
+	length, okL := proofbound.RatOf(proofbound.RatSqrtUp(pull2))
+	if !okA || !okL {
+		return PullUndecided, true
+	}
+	reach := proofbound.RatMul(allow, length)
+	if DecideCircularComponent(new(big.Rat).Sub(minLo, reach), new(big.Rat).Add(minHi, reach),
+		new(big.Rat).Sub(maxLo, reach), new(big.Rat).Add(maxHi, reach), pull2) != PullOpposes {
+		return PullUndecided, true
+	}
+	return verdict, true
 }

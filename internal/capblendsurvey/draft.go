@@ -30,7 +30,7 @@ import (
 // straddling wall sets undecided without discarding a face already proven to
 // oppose, and an entirely undecided survey keeps a nil listing, distinct from
 // the empty proven all-clear (agent-docs/verification-design.md §6).
-func DraftUndercuts(b *topo.Body, dp draftrecord.Payload, pull r3.Vec) verifypublish.UndercutSurvey[*topo.Face] {
+func DraftUndercuts(b *topo.Body, dp draftrecord.Payload, pull r3.Vec, allow float64) verifypublish.UndercutSurvey[*topo.Face] {
 	if dp.HasInset() {
 		return undercutOutcome{}
 	}
@@ -43,10 +43,11 @@ func DraftUndercuts(b *topo.Body, dp draftrecord.Payload, pull r3.Vec) verifypub
 	if !okM {
 		return undercutOutcome{}
 	}
+	m.Allow = allow
 	roles := topobuild.FacesByRole(b)
 	faces := []*topo.Face{}
 	undecided := false
-	if !PatchUndercuts(roles, pl, dp.Patches, p, &faces, &undecided) {
+	if !PatchUndercuts(roles, pl, dp.Patches, p, allow, &faces, &undecided) {
 		return undercutOutcome{}
 	}
 	for _, endCap := range []struct {
