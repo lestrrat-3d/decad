@@ -114,7 +114,9 @@ func sideNear(a, b, q nearPoint) intervaljet.Interval {
 	return b.u.Sub(a.u).Mul(q.v.Sub(a.v)).Sub(b.v.Sub(a.v).Mul(q.u.Sub(a.u)))
 }
 
-func sameSide(a, b intervaljet.Interval) bool { return (a.Lo > 0 && b.Lo > 0) || (a.Hi < 0 && b.Hi < 0) }
+func sameSide(a, b intervaljet.Interval) bool {
+	return (a.Lo > 0 && b.Lo > 0) || (a.Hi < 0 && b.Hi < 0)
+}
 
 // crossing marks two segments that may meet: neither lies wholly to one side of the other's line.
 func (o *outlineDistance) crossing(p, q outlinePiece) {
@@ -207,7 +209,7 @@ func (o *outlineDistance) lineArc(line, arc outlinePiece) {
 func (o *outlineDistance) arcArc(p, q outlinePiece) {
 	c, d := *p.arc.center.near, *q.arc.center.near
 	if p.arc.center.equal(q.arc.center) {
-		difference := p.radius.Sub(q.radius).Abs()
+		difference := magnitude(p.radius.Sub(q.radius))
 		if p.arc.radiusSquared.Cmp(q.arc.radiusSquared) == 0 {
 			difference = intervaljet.Point(0)
 		}
@@ -239,7 +241,7 @@ func (o *outlineDistance) arcArc(p, q outlinePiece) {
 			o.take(between, min(p.onArc(x), q.onArc(y)))
 		}
 	}
-	if gap.Lo > p.radius.Add(q.radius).Hi || gap.Hi < p.radius.Sub(q.radius).Abs().Lo {
+	if gap.Lo > p.radius.Add(q.radius).Hi || gap.Hi < magnitude(p.radius.Sub(q.radius)).Lo {
 		return
 	}
 	along, ok := gap.Sq().Add(p.radius.Sq()).Sub(q.radius.Sq()).Div(gap.Mul(intervaljet.Point(2)))
@@ -282,4 +284,15 @@ func sharedAngle(p, q outlinePiece) reach {
 		}
 	}
 	return best
+}
+
+// magnitude encloses the absolute value of x.
+func magnitude(x intervaljet.Interval) intervaljet.Interval {
+	switch {
+	case x.Lo >= 0:
+		return x
+	case x.Hi <= 0:
+		return x.Neg()
+	}
+	return intervaljet.Interval{Hi: max(-x.Lo, x.Hi)}
 }
