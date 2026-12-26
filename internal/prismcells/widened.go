@@ -3,6 +3,8 @@ package prismcells
 import (
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -37,7 +39,7 @@ func widenedCut(budget *proofbound.WorkBudget, target, tool prismrecord.Payload,
 		if !ok || !out.holds(reach) {
 			return prismrecord.Payload{}, false, nil
 		}
-	} else if clear, err := reach.clearOfLines(budget, target.Profile.Outer); err != nil || !clear {
+	} else if free, err := reach.clearOfLines(budget, target.Profile.Outer); err != nil || !free {
 		return prismrecord.Payload{}, false, err
 	}
 	var kept []LoopRecord
@@ -65,8 +67,8 @@ func widenedCut(budget *proofbound.WorkBudget, target, tool prismrecord.Payload,
 		if inside {
 			continue
 		}
-		clear, err := reach.clearOfLines(budget, loop)
-		if err != nil || !clear {
+		free, err := reach.clearOfLines(budget, loop)
+		if err != nil || !free {
 			return prismrecord.Payload{}, false, err
 		}
 		kept = append(kept, loop)
@@ -78,8 +80,13 @@ func widenedCut(budget *proofbound.WorkBudget, target, tool prismrecord.Payload,
 	if err != nil {
 		return prismrecord.Payload{}, false, err
 	}
-	result := target
-	result.Profile.Holes = append(kept, hole)
+	// Only the geometry: the target's blend markers index its holes in their old order.
+	result := prismrecord.Payload{
+		Profile: momentinput.Profile{Outer: target.Profile.Outer, Holes: append(kept, hole)},
+		Frame:   target.Frame, Xform: target.Xform,
+		Z0: target.Z0, Z1: target.Z1, Z0Delta: target.Z0Delta, Z1Delta: target.Z1Delta,
+		Z0Denoted: target.Z0Denoted, Z1Denoted: target.Z1Denoted,
+	}
 	if result.ExactCarriers, err = prismrecord.ListExactCarriers(budget, result, target); err != nil {
 		return prismrecord.Payload{}, false, err
 	}
@@ -134,9 +141,12 @@ func (d exactDisc) clearOfLines(budget *proofbound.WorkBudget, loop LoopRecord) 
 	})
 }
 
-// everyLine reports whether loop holds whole lines only and ok accepts the ends of each, taken from d's centre.
+// everyLine reports whether loop holds whole lines only, each ending where the next one starts, and ok accepts the ends of
+// each, taken from d's centre. Where two ends differ, the prism denotes the corner their lines cross at, which lies off
+// both recorded ends.
 func (d exactDisc) everyLine(budget *proofbound.WorkBudget, loop LoopRecord, ok func(au, av, bu, bv *big.Rat) bool) (bool, error) {
-	for _, seg := range loop.Segments {
+	ends := make([][2]*freeform.RatPoint, len(loop.Segments))
+	for i, seg := range loop.Segments {
 		if err := budget.Step(); err != nil {
 			return false, err
 		}
@@ -144,13 +154,20 @@ func (d exactDisc) everyLine(budget *proofbound.WorkBudget, loop LoopRecord, ok 
 		if !straight || !WholeSegmentRange(line.TStart, line.TEnd) {
 			return false, nil
 		}
-		au, av := proof.FloatRat(line.Start.U), proof.FloatRat(line.Start.V)
-		bu, bv := proof.FloatRat(line.End.U), proof.FloatRat(line.End.V)
-		if au == nil || av == nil || bu == nil || bv == nil || !ok(au.Sub(au, d.u), av.Sub(av, d.v), bu.Sub(bu, d.u), bv.Sub(bv, d.v)) {
+		from, to := momentinput.ExactLineEnds(line)
+		if from == nil || to == nil {
+			return false, nil
+		}
+		ends[i] = [2]*freeform.RatPoint{from, to}
+	}
+	for i, e := range ends {
+		next := ends[(i+1)%len(ends)][0]
+		if e[1].U.Cmp(next.U) != 0 || e[1].V.Cmp(next.V) != 0 ||
+			!ok(new(big.Rat).Sub(e[0].U, d.u), new(big.Rat).Sub(e[0].V, d.v), new(big.Rat).Sub(e[1].U, d.u), new(big.Rat).Sub(e[1].V, d.v)) {
 			return false, nil
 		}
 	}
-	return len(loop.Segments) > 0, nil
+	return len(ends) > 0, nil
 }
 
 func sqLength(u, v *big.Rat) *big.Rat {
