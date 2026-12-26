@@ -43,8 +43,8 @@ func freeformEndpointBounds(spans []freeform.BezierSpan, reversed bool, start, e
 	return splinebezier.FreeformEndpointBounds(spans, reversed, start, end)
 }
 func isFitSplineSeg(segment CurveSegment) bool { return splinebezier.IsFitSplineSeg(segment) }
-func circularEndpointInterval(segment CurveSegment, t *big.Rat) (proofbound.RatInterval, proofbound.RatInterval, bool) {
-	return circularbounds.EndpointInterval(circularbounds.RecordSegment(segment), t)
+func circularEndpointInterval(segment CurveSegment, t *big.Rat, trig *proofbound.TurnTrigMemo) (proofbound.RatInterval, proofbound.RatInterval, bool) {
+	return circularbounds.OffsetEndpointInterval(circularbounds.RecordSegment(segment), t, new(big.Rat), trig)
 }
 func circularWalkEnclosures(segment CurveSegment) (proofbound.RatInterval, proofbound.RatInterval, bool) {
 	return circularbounds.WalkEnclosures(circularbounds.RecordSegment(segment))

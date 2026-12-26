@@ -39,10 +39,12 @@ type offCurve struct {
 	cx, cy, rr float64
 }
 
-// carrierFrom builds the carrier of a walk at a corner: (tx, ty) is the walk's
-// unit travel tangent there. A non-nil ov replaces the walk's own geometry
+// carrierFrom builds the carrier of a walk at the corner (px, py): (tx, ty) is
+// the walk's unit travel tangent there. A line is stated through the corner, so
+// a blend's centre and feet round at the size of the corner and the blend,
+// never at that of the walk's far end. A non-nil ov replaces the walk's own geometry
 // with the recorded carrier it names.
-func carrierFrom(w survey2d.SideWalk, tx, ty float64, ov *CornerCarrier) carrier {
+func carrierFrom(w survey2d.SideWalk, px, py, tx, ty float64, ov *CornerCarrier) carrier {
 	if ov != nil {
 		if ov.Line {
 			return carrier{isLine: true, px: ov.SU, py: ov.SV, tx: tx, ty: ty}
@@ -54,7 +56,7 @@ func carrierFrom(w survey2d.SideWalk, tx, ty float64, ov *CornerCarrier) carrier
 		return carrier{cx: ov.CU, cy: ov.CV, radius: ov.R, insideSign: inside}
 	}
 	if !w.IsCircular() {
-		return carrier{isLine: true, px: w.StartU, py: w.StartV, tx: tx, ty: ty}
+		return carrier{isLine: true, px: px, py: py, tx: tx, ty: ty}
 	}
 	inside := 1.0
 	if w.Th1 < w.Th0 { // a clockwise walk has its material outside the circle
@@ -148,8 +150,8 @@ func FilletWithCarriers(walks []survey2d.SideWalk, ci int, r, tol float64, ovA, 
 		offsetSign = -1.0 // concave: fill material in
 	}
 
-	carA := carrierFrom(arrive, ax, ay, ovA)
-	carB := carrierFrom(leave, bx, by, ovB)
+	carA := carrierFrom(arrive, arrive.EndU, arrive.EndV, ax, ay, ovA)
+	carB := carrierFrom(leave, px, py, bx, by, ovB)
 	offA, err := offsetOf(carA, offsetSign, r, tol)
 	if err != nil {
 		return nil, FilletDecisions{}, err

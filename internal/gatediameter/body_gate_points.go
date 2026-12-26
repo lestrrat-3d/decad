@@ -160,6 +160,9 @@ func capBlendGateDiameter(ctx context.Context, budget *proofbound.WorkBudget, bo
 //   - the body's vertices with their published bounds, which hold every cap
 //     contour corner.
 //
+// A round hole that lies well inside the outline (capOutline) adds neither its
+// wall nor its mouths, because none of their points ends the greatest distance.
+//
 // A reflex corner's connector arc is read at its ends alone, through the
 // vertices. ok is false, with no error, when the side-level stations or the
 // vertices cannot be read.
@@ -167,7 +170,19 @@ func capBlendGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body
 	if err := ctx.Err(); err != nil {
 		return diameter.GatePoints{}, false, err
 	}
-	g, ok, err := diameter.PrismGatePoints(budget, capblend.WitnessPrisms(cbp), cbp.AxialDelta())
+	var stations diameter.StationMemo
+	outline, err := readOutline(budget, cbp, &stations)
+	if err != nil {
+		return diameter.GatePoints{}, false, err
+	}
+	walls := capblend.WitnessPrisms(cbp)
+	kept := walls[:1]
+	for _, wall := range walls[1:] {
+		if !outline.holdsLoop(wall.Profile.Outer) {
+			kept = append(kept, wall)
+		}
+	}
+	g, ok, err := diameter.PrismGatePointsMemo(budget, kept, cbp.AxialDelta(), &stations)
 	if err != nil || !ok {
 		return diameter.GatePoints{}, false, err
 	}
@@ -177,7 +192,7 @@ func capBlendGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body
 	}
 	var rims []prismrecord.Payload
 	for _, p := range cbp.Patches {
-		if !p.Geom.Circular || !p.Geom.WholeTurn {
+		if !p.Geom.Circular || !p.Geom.WholeTurn || outline.holds(p.Geom.CU, p.Geom.CV, p.Geom.CapRadius) {
 			continue
 		}
 		rim := cbp.PrismLike(p.Geom.CapZ, p.Geom.CapZ)
@@ -262,11 +277,12 @@ func brepGatePoints(budget *proofbound.WorkBudget, body *topo.Body, bp breprecor
 		return diameter.GatePoints{}, false, err
 	}
 	work := freeform.NewFreeformWork()
+	var kept diameter.StationMemo // a round boss's wall and its top have one outline
 	for _, f := range bp.Faces {
 		if body.Kind == topo.BodySolid && concaveWall(f) {
 			continue
 		}
-		stations, stationAllow, read, err := diameter.PrismStationWitnesses(budget, f.View(bp.Xform), work)
+		stations, stationAllow, read, err := diameter.PrismStationWitnessesMemo(budget, f.View(bp.Xform), work, &kept)
 		if err != nil {
 			return diameter.GatePoints{}, false, err
 		}

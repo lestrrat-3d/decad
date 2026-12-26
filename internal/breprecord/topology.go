@@ -63,7 +63,7 @@ func TopologyContext(ctx context.Context, bp Payload) (*Topology, error) {
 	faces := make([]brepgeom.FaceWalks, len(bp.Faces))
 	work := freeform.NewFreeformWork()
 	walk := func(seg sectionrecord.CurveSegment) (survey2d.SegmentWalk, error) {
-		w, err := boundarywalk.WalkOf(seg, work)
+		w, err := bp.Walks.Of(seg, work)
 		if err != nil {
 			return survey2d.SegmentWalk{}, err
 		}
@@ -146,7 +146,7 @@ func (btopo *Topology) Region(ctx context.Context, bp Payload, fi int) (brepgeom
 		return r, nil
 	}
 	f := bp.Faces[fi]
-	r, err := brepgeom.RegionOf(ctx, f.Region, f.Delta, btopo.Planar[fi])
+	r, err := brepgeom.RegionOf(ctx, f.Region, f.Delta, btopo.Planar[fi], bp.Walks.circles())
 	if err != nil {
 		return brepgeom.Region{}, err
 	}

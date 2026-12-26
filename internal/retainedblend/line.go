@@ -85,6 +85,8 @@ type lineEnd struct {
 	// plane: G's true plane may turn from its tag by that much, and lie within
 	// g.delta (its ExtentDelta) of it over G (readEnd).
 	tilt float64
+	// cyl is set where G is a cylinder (line_end_cyl.go): g is then its tangent plane at the corner.
+	cyl *lineCyl
 }
 
 // maxEndTilt is the largest tag departure an oblique end plane may state: below
@@ -237,6 +239,10 @@ func readLine(edge *topo.Edge, fp facetedrecord.Payload, faceIndex map[*topo.Fac
 	if l.d.Dot(l.ends[1].exact.Sub(l.ends[0].exact)) < 0 {
 		l.d = l.d.Scale(-1)
 	}
+	if l.onCylinder() && (l.charge != 0 || l.tilted()) {
+		// The cap and the areas on a cylinder end charge no displaced plane.
+		return line{}, errEndNotRetained()
+	}
 	if l.ends[0].face == l.ends[1].face {
 		return line{}, fmt.Errorf("%w: both ends of the edge meet one face", decaderr.ErrUnsupported)
 	}
@@ -249,6 +255,9 @@ func (l *line) readEnd(vertex *topo.Vertex, fp facetedrecord.Payload, faceIndex 
 	var err error
 	if end.v, end.face, err = cornerOf(vertex, fp, faceIndex, fa, fb); err != nil {
 		return lineEnd{}, err
+	}
+	if _, cyl := end.face.Surface.(surfacegeom.Cylinder); cyl {
+		return l.readCylinder(end, fp)
 	}
 	g, ok := retainedPlane(end.face)
 	if !ok {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/momentregion"
 	"github.com/lestrrat-3d/decad/internal/splinebezier"
 )
 
@@ -14,6 +15,8 @@ type FieldPreflight struct {
 	Plans       map[[2]int]Plan
 	Work        *freeform.FreeformWork
 	Arrangement uint64
+	// Circles keeps circular additions between integrations, nil to keep none.
+	Circles *momentregion.CircleReads
 	// ends holds each segment's denoted walk ends, per loop in record order,
 	// for the junction charge integration levies (chargeLoopJunctions).
 	ends [][]segmentEnds
@@ -58,6 +61,7 @@ func validateFieldsWithCapture(poll func() error, record Profile, work *freeform
 			)
 		}
 		normalized[loopIndex].Segments = make([]CurveSegment, len(loop.Segments))
+		reach := loopReach{loop: loop}
 		for segmentIndex, segment := range loop.Segments {
 			if poll != nil {
 				if err := poll(); err != nil {
@@ -67,7 +71,7 @@ func validateFieldsWithCapture(poll func() error, record Profile, work *freeform
 			if capture.active() {
 				capture.loopIndex, capture.segmentIndex = loopIndex, segmentIndex
 			}
-			checked, segEnds, plan, err := validateMomentSegment(segment, work, capture)
+			checked, segEnds, plan, err := validateMomentSegment(segment, &reach, work, capture)
 			if err != nil {
 				return FieldPreflight{}, fmt.Errorf(
 					`decad: profile loop %d segment %d is invalid: %w`,

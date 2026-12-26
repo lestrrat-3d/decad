@@ -175,7 +175,9 @@ Fillet        complete prism cap loop(s), as a brep       builds
   brep loop selection partial or sharing an edge;
     a face beside the loop curved,
     oblique, split, or on both sides of its face          ErrUnsupported
-  partial cap-loop or mixed cap-loop chamfer               ErrUnsupported
+  chamfer along a smooth part of an outer cap loop with
+    arcs                                                   builds
+  other partial cap-loop or mixed cap-loop chamfer         ErrUnsupported
   cap-loop setback the radius or sweep cannot name        ErrUnsupported
   cap-loop corner whose offset cannot be enclosed         ErrUnsupported
   revolve cap edge or edge on the axis                    ErrUnsupported

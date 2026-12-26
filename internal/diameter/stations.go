@@ -38,6 +38,7 @@ type Station struct {
 func SectionStations(budget *proofbound.WorkBudget, loops []sectionrecord.LoopRecord,
 	work *freeform.FreeformWork) ([]Station, bool, error) {
 	var out []Station
+	trig := proofbound.NewTurnTrigMemo()
 	add := func(u, v float64, bound proofbound.WalkEndBound) bool {
 		if !proofbound.FiniteVec(r3.NewVec(u, v, 0)) || proofbound.IsNonFinite(bound.U) || proofbound.IsNonFinite(bound.V) {
 			return false
@@ -80,7 +81,7 @@ func SectionStations(budget *proofbound.WorkBudget, loops []sectionrecord.LoopRe
 				sin, cos := math.Sincos(w.Th0 + f*(w.Th1-w.Th0))
 				u, v := w.CU+w.Radius*cos, w.CV+w.Radius*sin
 				t := new(big.Rat).Add(start, new(big.Rat).Mul(frac, span))
-				if !add(u, v, boundarywalk.CircularPointBound(seg, t, u, v)) {
+				if !add(u, v, boundarywalk.CircularPointBoundMemo(seg, t, u, v, trig)) {
 					return nil, false, nil
 				}
 			}

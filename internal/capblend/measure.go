@@ -40,6 +40,25 @@ func ReadDraftBandMass(ctx context.Context, li int, loop, far sectionrecord.Loop
 func readBandMassKnowing(ctx context.Context, li int, loop sectionrecord.LoopRecord, cbp Payload,
 	geom []capband.Patch, capZ, matSign, delta float64, closure capband.Closure,
 	knownSideArea *proofbound.BoundedScalar, knownContour *sectionrecord.LoopRecord) (capband.BandMassInput, error) {
+	return readBandMassOver(ctx, loop, func() (sectionrecord.LoopRecord, error) {
+		if knownContour != nil {
+			return *knownContour, nil
+		}
+		return cbp.ContourOf(ctx, li, loop, cbp.SetbackAt(matSign).Dc)
+	}, cbp, geom, capZ, matSign, delta, closure, knownSideArea)
+}
+
+// ReadOpenBandMass is ReadBandMass for a band along part of loop, whose cap contour capBoundary moves only the walks the
+// band takes.
+func ReadOpenBandMass(ctx context.Context, loop, capBoundary sectionrecord.LoopRecord, cbp Payload, band BandResult,
+	capZ, matSign float64) (capband.BandMassInput, error) {
+	return readBandMassOver(ctx, loop, func() (sectionrecord.LoopRecord, error) { return capBoundary, nil },
+		cbp, band.Geom, capZ, matSign, band.Delta, band.Closure, nil)
+}
+
+func readBandMassOver(ctx context.Context, loop sectionrecord.LoopRecord, contour func() (sectionrecord.LoopRecord, error),
+	cbp Payload, geom []capband.Patch, capZ, matSign, delta float64, closure capband.Closure,
+	knownSideArea *proofbound.BoundedScalar) (capband.BandMassInput, error) {
 	setback := cbp.SetbackAt(matSign)
 	capZB := cbp.CapBandLevel(capZ, matSign)
 	sideZB := proofbound.BoundedAdd(capZB,
@@ -64,14 +83,9 @@ func readBandMassKnowing(ctx context.Context, li int, loop sectionrecord.LoopRec
 			return capband.BandMassInput{}, err
 		}
 	}
-	var capBoundary sectionrecord.LoopRecord
-	if knownContour != nil {
-		capBoundary = *knownContour
-	} else {
-		capBoundary, err = cbp.ContourOf(ctx, li, loop, setback.Dc)
-		if err != nil {
-			return capband.BandMassInput{}, err
-		}
+	capBoundary, err := contour()
+	if err != nil {
+		return capband.BandMassInput{}, err
 	}
 	capArea, err := momentinput.LoopEnclosedArea(ctx, capBoundary)
 	if err != nil {

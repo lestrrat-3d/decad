@@ -19,11 +19,13 @@ func PartialFilletContour(budget *proofbound.WorkBudget, walks []survey2d.SideWa
 }
 
 // PartialChamferContour joins adjacent selected carriers at their sharp
-// intersection. This keeps a concave pair of chamfer patches planar.
+// intersection. This keeps a concave pair of chamfer patches planar. Two
+// carriers that are tangent there share one exact foot. tip marks the arcs
+// whose radius is the setback, which end in a point.
 func PartialChamferContour(budget *proofbound.WorkBudget, walks []survey2d.SideWalk,
-	selected []bool, amounts []float64, tol float64,
+	selected, tip []bool, amounts []float64, tol float64,
 ) ([]sectionrecord.CurveSegment, []Join, []int, []int, error) {
-	return partialContour(budget, walks, selected, make([]bool, len(walks)), amounts, tol, true)
+	return partialContour(budget, walks, selected, tip, amounts, tol, true)
 }
 
 func partialContour(budget *proofbound.WorkBudget, walks []survey2d.SideWalk,
@@ -45,6 +47,9 @@ func partialContour(budget *proofbound.WorkBudget, walks []survey2d.SideWalk,
 			join = ExactCornerFeet(walks[prev], walks[k], join, amounts[k])
 		} else {
 			join, err = SharpCornerJoin(walks[prev], walks[k], amounts[prev], amounts[k], tol)
+			if selected[prev] && selected[k] && join.G1 {
+				join = ExactCornerFeet(walks[prev], walks[k], join, amounts[k])
+			}
 		}
 		if err != nil {
 			return nil, nil, nil, nil, err

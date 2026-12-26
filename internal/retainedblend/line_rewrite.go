@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -29,7 +30,7 @@ type edgeRun struct {
 }
 
 // locate finds the straight edge in face f's loops.
-func (w *work) locate(f faceLoops, l line, pl plane) (edgeRun, error) {
+func (w *work) locate(f faceLoops, l line, pl plane, fG [2]faceLoops) (edgeRun, error) {
 	slack := l.slack()
 	var dirs [2]r3.Vec
 	var onChain [2]func(int) bool
@@ -43,9 +44,22 @@ func (w *work) locate(f faceLoops, l line, pl plane) (edgeRun, error) {
 		onChain[i] = func(v int) bool { return distToLine(w.verts[v], end.exact, dir) <= w.beta[v]+slack }
 	}
 	onE := func(v int) bool { return distToLine(w.verts[v], l.ends[0].exact, l.d) <= w.beta[v]+slack }
+	round := func(i int) bool { return l.ends[i].cyl != nil && pl == l.a }
+	for i := range 2 {
+		if round(i) {
+			onChain[i] = l.ends[i].cyl.arc.chainWalker(w, 0, fG[i])
+		}
+	}
 	run, err := w.locateBy(f, l.ends[0].v, l.ends[1].v, onE, onChain)
 	if err != nil {
 		return edgeRun{}, err
+	}
+	for i := range 2 {
+		if round(i) {
+			if run.chain[i], err = l.ends[i].cyl.chainAlong(w, run.chain[i], w.tau+slack); err != nil {
+				return edgeRun{}, err
+			}
+		}
 	}
 	for i := range 2 {
 		last := w.verts[run.chain[i][len(run.chain[i])-1]]
@@ -171,6 +185,9 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 	w := newWork(fp, rim{scale: l.scale, charge: l.charge}, spec)
 	slack := l.slack()
 	margin := w.tau + slack
+	if l.onCylinder() && !spec.fillet {
+		return nil, errEndNotRetained()
+	}
 
 	faces := [4]faceLoops{}
 	for k, f := range []*topo.Face{l.faceA, l.faceB, l.ends[0].face, l.ends[1].face} {
@@ -186,17 +203,24 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 			end = &l.b
 		default:
 			end = &l.ends[k-2].g
+			if l.ends[k-2].cyl != nil {
+				var err error
+				if faces[k], err = w.cylFaceLoops(faceIndex[f]); err != nil {
+					return nil, err
+				}
+				continue
+			}
 		}
 		if faces[k], err = w.faceLoops(faceIndex[f], end); err != nil {
 			return nil, err
 		}
 	}
 	fA, fB, fG := faces[0], faces[1], [2]faceLoops{faces[2], faces[3]}
-	runA, err := w.locate(fA, l, l.a)
+	runA, err := w.locate(fA, l, l.a, fG)
 	if err != nil {
 		return nil, err
 	}
-	runB, err := w.locate(fB, l, l.b)
+	runB, err := w.locate(fB, l, l.b, fG)
 	if err != nil {
 		return nil, err
 	}
@@ -281,6 +305,16 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 		// The rows end on the end planes, where each chord stands for an arc
 		// of the ellipse the cylinder cuts there.
 		step := rowStep(w.tau, spec.r, endSine(1, l.d, l.ends[0].g, l.ends[1].g))
+		for _, end := range l.ends {
+			if end.cyl == nil {
+				continue
+			}
+			s, err := end.cyl.cylinderStep(w.tau, spec.r)
+			if err != nil {
+				return nil, err
+			}
+			step = min(step, s)
+		}
 		m := max(2, int(math.Ceil(l.phi/step)))
 		sin := math.Sin(l.phi)
 		for j := 0; j <= m; j++ {
@@ -313,7 +347,11 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 				rowIdx[i][j] = w.vertex(feet[i][j].p, feet[i][j].bound)
 				continue
 			}
-			rowIdx[i][j] = w.vertex(setbackPoint(p, l.d, end.g), w.tau+slack)
+			bound := w.tau + slack
+			if end.cyl != nil {
+				bound = proofbound.AbsSumUpper(bound, end.cyl.rounding(end.cyl.sine(spec.r)))
+			}
+			rowIdx[i][j] = w.vertex(end.rowsEnd(p, l.d), bound)
 		}
 		for f, side := range []struct {
 			run  edgeRun
@@ -321,6 +359,14 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 			rem  *[2][]int
 		}{{runA, 0, &remA}, {runB, m, &remB}} {
 			p := w.verts[rowIdx[i][side.rows]]
+			if end.cyl != nil && f == 0 {
+				rem, err := end.cyl.arc.cylSetback(w, 0, p, side.run.chain[i], margin)
+				if err != nil {
+					return nil, err
+				}
+				side.rem[i] = rem
+				continue
+			}
 			tp := tau(p, end.exact, side.run.dir[i])
 			chain := side.run.chain[i]
 			if kind[i][f] == extends {
@@ -374,6 +420,10 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 		// other face: G takes it, as it takes a concave edge's fill.
 		t = t || (convex && (kind[i][0] == extends || kind[i][1] == extends))
 		gLoops[i], gains[i] = loops, t
+		if l.ends[i].cyl != nil && (!t || kind[i] != [2]sideKind{trims, trims}) {
+			return nil, fmt.Errorf("%w: an edge end meets a cylinder that does not take the blend's end cap",
+				decaderr.ErrUnsupported)
+		}
 		if t && l.ends[i].tilt != 0 {
 			// A cap an end face takes is new surface beside its held face, where an oblique
 			// plane's extent says nothing of the true plane.
@@ -394,11 +444,17 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 	// On the exact path no bound is written after these facets, so the slab term may read the corners' own
 	// bounds (agent-docs/exact-chamfer-design.md §4.4).
 	w.cornerSlab = exactFeet
-	for _, c := range []struct {
+	for k, c := range []struct {
 		f     faceLoops
 		loops [][]int
 		pl    plane
 	}{{fA, aLoops, l.a}, {fB, bLoops, l.b}, {fG[0], gLoops[0], l.ends[0].g}, {fG[1], gLoops[1], l.ends[1].g}} {
+		if i := k - 2; i >= 0 && l.ends[i].cyl != nil {
+			if err := l.ends[i].cyl.cap(w, fG[i], runA, runB, i, remA[i], remB[i], rowIdx[i]); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if err := w.retriangulate(c.pl.n, c.loops, c.f.group); err != nil {
 			return nil, err
 		}
@@ -422,7 +478,11 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 			w.emit(t, blendGroup)
 		}
 	}
-	w.removedTrue, tag.trueArea = w.lineAreas(l, spec, convex, center, baseA, baseB, rowIdx, gains)
+	if l.onCylinder() {
+		w.removedTrue, tag.trueArea = w.lineAreasCyl(l, spec, convex, center, baseA, baseB, rowIdx, gains)
+	} else {
+		w.removedTrue, tag.trueArea = w.lineAreas(l, spec, convex, center, baseA, baseB, rowIdx, gains)
+	}
 
 	groups := append([]facetedrecord.Group(nil), fp.Groups...)
 	groups = append(groups, w.tagGroup(facetedrecord.Group{

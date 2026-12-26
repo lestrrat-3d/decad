@@ -294,8 +294,9 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 	return bands, imposed, nil
 }
 
-// chordPartialChamfer uses one side/cap column at each end of the two
-// selected straight walks. The recorded patch planes contain every cell.
+// chordPartialChamfer uses one side/cap column at each end of a selected
+// straight walk, and columns at equal angles on an arc's two rims. Every cell
+// is flat: a strip's own plane, or two parallel chords of one cone.
 func chordPartialChamfer(ctx context.Context, b breprecord.LoopBand, f breprecord.Face,
 	cbp capblend.Payload, chord float64) (Band, error) {
 	work := freeform.NewFreeformWork()
@@ -308,11 +309,6 @@ func chordPartialChamfer(ctx context.Context, b breprecord.LoopBand, f breprecor
 		b.Setback.Dc, chord, work)
 	if err != nil {
 		return Band{}, err
-	}
-	for _, walk := range partial.Walks {
-		if walk.Sag != 0 || len(walk.Cols) != 2 {
-			return Band{}, fmt.Errorf(`%w: a selected chamfer walk is not straight`, decaderr.ErrUnsupported)
-		}
 	}
 	sideZ, sideDelta := b.SideLevel(f)
 	return Band{band: b, face: f, cbp: cbp, partial: partial,

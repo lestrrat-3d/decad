@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"math/big"
 
-	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/momentregion"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -24,10 +24,10 @@ type Region struct {
 }
 
 // RegionOf integrates a planar face's region and charges its section
-// displacement against the published area.
+// displacement against the published area. circles may be nil.
 func RegionOf(ctx context.Context, profile *momentinput.Profile, delta float64,
-	walks [][]survey2d.SegmentWalk) (Region, error) {
-	ig, err := profile.EvaluatorIntegralsContext(ctx, freeform.MomentFirstOrder, freeform.NewFreeformWork())
+	walks [][]survey2d.SegmentWalk, circles *momentregion.CircleReads) (Region, error) {
+	ig, err := profile.EvaluatorIntegralsKept(ctx, freeform.MomentFirstOrder, freeform.NewFreeformWork(), circles)
 	if err != nil {
 		return Region{}, err
 	}
@@ -52,14 +52,17 @@ func RegionOf(ctx context.Context, profile *momentinput.Profile, delta float64,
 	}, nil
 }
 
-// RestoredRegion resolves a restored planar contour before integrating it.
-func RestoredRegion(ctx context.Context, profile *momentinput.Profile, delta float64) (Region, error) {
+// RestoredRegion resolves a restored planar contour through walkOf before
+// integrating it. circles may be nil.
+func RestoredRegion(ctx context.Context, profile *momentinput.Profile, delta float64,
+	walkOf func(sectionrecord.CurveSegment, *freeform.FreeformWork) (survey2d.SegmentWalk, error),
+	circles *momentregion.CircleReads) (Region, error) {
 	work := freeform.NewFreeformWork()
 	var walks [][]survey2d.SegmentWalk
 	for _, loop := range append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...) {
 		var ws []survey2d.SegmentWalk
 		for _, seg := range loop.Segments {
-			w, err := boundarywalk.WalkOf(seg, work)
+			w, err := walkOf(seg, work)
 			if err != nil {
 				return Region{}, err
 			}
@@ -67,7 +70,7 @@ func RestoredRegion(ctx context.Context, profile *momentinput.Profile, delta flo
 		}
 		walks = append(walks, ws)
 	}
-	return RegionOf(ctx, profile, delta, walks)
+	return RegionOf(ctx, profile, delta, walks, circles)
 }
 
 // Enclosure reads an exact value or widens a held float by its proven bound.

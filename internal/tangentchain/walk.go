@@ -12,7 +12,7 @@ import (
 type Graph[E comparable, V comparable] interface {
 	Edges() []E
 	Endpoints(E) (V, V)
-	Continue(E, E, V) clearance.DegState
+	Continue(context.Context, E, E, V) clearance.DegState
 	Ambiguous(V, int, int) error
 }
 
@@ -75,7 +75,7 @@ func Expand[E comparable, V comparable](ctx context.Context, graph Graph[E, V], 
 					states[i] = clearance.DegNo
 					continue
 				}
-				states[i] = graph.Continue(edge, candidate, vertex)
+				states[i] = graph.Continue(ctx, edge, candidate, vertex)
 			}
 			next, proven, undecided := Step(states)
 			if proven > 1 || undecided > 0 {

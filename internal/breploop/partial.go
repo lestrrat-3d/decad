@@ -22,7 +22,8 @@ import (
 
 // This file is route L's partial-loop arm: a Fillet of a selected
 // straight-edge chain on one planar loop, and a Chamfer of one or two
-// adjacent straight walks (agent-docs/modify-design.md Part G §4.3a). Route E
+// adjacent straight walks or of a chain that runs smoothly along arcs
+// (agent-docs/modify-design.md Part G §4.3a). Route E
 // prepares the selected edges' end-face corners; these readers move only the
 // selected walls, offset only their walks of the common cap loop, and pin each
 // chain end's terminal to the cap contour's foot.
@@ -298,7 +299,7 @@ func (r *State) RewritePartialFillet(sel Sel, selected []bool, blends []*breprec
 	if len(band.Terminals) == 0 {
 		return breprecord.Payload{}, r.Refuse("SL1", `the selected partial loop has no terminal arcs`)
 	}
-	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: append(earlier, band)}
+	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: append(earlier, band), Walks: r.Payload.Walks}
 	out.AssignRoles()
 	return out, nil
 }
@@ -400,7 +401,13 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 	if r.Setback == nil {
 		return breprecord.Payload{}, r.Refuse("SL1", `the partial chamfer has no setback`)
 	}
-	if err := r.ClassifyLoop(&sel); err != nil {
+	smooth := r.selectsArc(sel, selected)
+	classify := r.ClassifyLoop
+	if smooth {
+		// Only the selected walls move, so only they are read (ClassifyPartialLoop).
+		classify = func(sel *Sel) error { return r.ClassifyPartialLoop(sel, selected) }
+	}
+	if err := classify(&sel); err != nil {
 		return breprecord.Payload{}, err
 	}
 	active := sel
@@ -425,8 +432,17 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 			amounts[i] = r.Setback.Dc
 		}
 	}
+	tip := make([]bool, len(selected))
+	if smooth {
+		if sel.Loop != 0 || sel.Sigma != -1 {
+			return breprecord.Payload{}, r.Refuse("SL1", `a partial chamfer along arcs takes an outer outline whose walls run into the body`)
+		}
+		if tip, err = breprecord.AdmitSmoothChamfer(orig, cl.Walks, selected, *r.Setback); err != nil {
+			return breprecord.Payload{}, r.WrapFace(sel.Face, err)
+		}
+	}
 	segs, joins, capWalk, capArc, err := offset2d.PartialChamferContour(
-		r.Budget, cl.Walks, selected, amounts, offset2d.ShellTol)
+		r.Budget, cl.Walks, selected, tip, amounts, offset2d.ShellTol)
 	if err != nil {
 		return breprecord.Payload{}, r.WrapFace(sel.Face, err)
 	}
@@ -453,7 +469,7 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 			M:  sectionrecord.Point2{U: j.M.U, V: j.M.V},
 			PA: sectionrecord.Point2{U: j.PA.U, V: j.PA.V}, PB: sectionrecord.Point2{U: j.PB.U, V: j.PB.V}}
 	}
-	delta, err := capband.AmountsContourDisplacement(cl.Walks, readings, amounts,
+	delta, err := capband.PartialFilletContourDelta(cl.Walks, readings, amounts, tip,
 		r.Setback.DcDelta, offset2d.ShellTol)
 	if err != nil {
 		return breprecord.Payload{}, r.WrapFace(sel.Face, err)
@@ -469,6 +485,13 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 	n := eF.Axis[2]
 	sideZ, sideDelta := band.SideLevel(f)
 	sideRef := eF.Canon(0, 0, sideZ)[n]
+	if smooth {
+		// sideDelta holds the face's own level displacement too.
+		reach := proofbound.AbsSumUpper(faces[sel.Face].Delta, sideDelta)
+		if err := r.requireStripsClear(sel, selected, blends, cl.Walks, joins, sideRef, reach); err != nil {
+			return breprecord.Payload{}, err
+		}
+	}
 	trims := map[int][]map[int]*offset2d.Blend{}
 	for i, on := range selected {
 		if !on {
@@ -510,10 +533,16 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 	if err != nil {
 		return breprecord.Payload{}, err
 	}
-	if len(band.Terminals) != 2 {
-		return breprecord.Payload{}, r.Refuse("SL1", `a two-edge partial chamfer has no two terminal lines`)
+	chains := 0
+	for i, on := range selected {
+		if on && !selected[(i+len(selected)-1)%len(selected)] {
+			chains++
+		}
 	}
-	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: append(earlier, band)}
+	if len(band.Terminals) != 2*chains {
+		return breprecord.Payload{}, r.Refuse("SL1", `a partial chamfer has no terminal line at each free end`)
+	}
+	out := breprecord.Payload{Faces: faces, Xform: r.Payload.Xform, LoopBands: append(earlier, band), Walks: r.Payload.Walks}
 	out.AssignRoles()
 	return out, nil
 }

@@ -47,7 +47,7 @@ type TangentProof struct {
 // FilletTangent with none.
 func FilletTangent(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge,
 	radius, radiusDelta float64, tangent TangentEnds) (*topo.Body, bool, error) {
-	out, recognized, err := blend(ctx, env, b, fp, edges, blendSpec{fillet: true, r: radius, tangent: tangent},
+	out, recognized, err := blendAny(ctx, env, b, fp, edges, blendSpec{fillet: true, r: radius, tangent: tangent},
 		radiusDelta, "fillet")
 	return publishCharged(ctx, env, out, recognized, err)
 }

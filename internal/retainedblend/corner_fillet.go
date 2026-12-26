@@ -160,6 +160,9 @@ func planCorners(edges []*topo.Edge, fp facetedrecord.Payload, faceIndex map[*to
 		if err != nil {
 			return nil, true, err
 		}
+		if l.onCylinder() {
+			return nil, false, nil
+		}
 		if l.tilted() {
 			// An oblique end plane is read by the single-edge route alone.
 			return nil, true, errEndNotRetained()

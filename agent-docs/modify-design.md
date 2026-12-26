@@ -427,7 +427,9 @@ kind:
 Which side the material is on is a **decided** fact of the record — the loop's
 winding and the segment's own sense — never a guess. The center is the
 intersection of the two offset carriers nearest the corner; the tangent points
-are its feet on the two carriers. Line×line, line×circle and circle×circle are
+are its feet on the two carriers. A line carrier is stated through the corner
+itself, so the center and feet of a small fillet round at the size of the corner
+and the radius, however long the wall is. Line×line, line×circle and circle×circle are
 closed form with at most two roots, and the root is chosen by the corner it
 belongs to, not by proximity to a sample. No intersection means no blend of that
 radius exists (S5), and a corner whose two carriers meet **smoothly** or in a
@@ -1143,7 +1145,7 @@ or to a finite set of named analytic patches:
 
 The extension does **not** add a general B-rep kernel:
 
-- no partial cap-loop `Chamfer` beyond modify-general §4.3a's straight chains;
+- no partial cap-loop `Chamfer` beyond modify-general §4.3a's straight chains and smooth chains along arcs;
 - no mixed lateral-edge + cap-edge blend in one call;
 - no variable-radius fillet;
 - no topology-changing offset;
@@ -1241,7 +1243,7 @@ more specific SX row replaces that base refusal.
 | **SX1** | a `Sense` value that names no wall sense | no single intent | `ErrDegenerate` |
 | **SX2** | tangent continuation is branch-ambiguous or the analytic oracle cannot decide G1 continuity | evaluator cannot know which chain caller named | `ErrUnsupported` |
 | **SX3** | asymmetric reference is nil, invalid, or does not identify exactly one adjacent face per expanded edge | invalid selector / cardinality | existing selector error; otherwise `ErrCardinality` |
-| **SX4** | a partial prism cap-loop `Chamfer` of at least two edges outside §8.3.2's whole runs and §8.3.3's convex sections, a mixed lateral/cap `Chamfer`, a mixed revolve/cap selection, or one prism or brep loop with mixed asymmetric face assignments; route E admits one straight cap edge and route V admits complete cap loops with independent straight edges for `Fillet` | body exists; endpoint/setback transition not built | `ErrUnsupported` |
+| **SX4** | a partial prism cap-loop `Chamfer` of at least two edges outside Part G §4.3a's chains along arcs, §8.3.2's whole runs and §8.3.3's convex sections, a mixed lateral/cap `Chamfer`, a mixed revolve/cap selection, or one prism or brep loop with mixed asymmetric face assignments; route E admits one straight cap edge and route V admits complete cap loops with independent straight edges for `Fillet` | body exists; endpoint/setback transition not built | `ErrUnsupported` |
 | **SX5** | selected revolve edge is neither a swept meridian junction nor §7.2's single quarter-turn rectangular cap rim | body exists; other cap-edge/general rolling blends are not built | `ErrUnsupported` |
 | **SX6** | cap-loop offset loses a carrier, reaches an empty circular offset, or has no regular radius-`r` envelope; LF9's exact-radius inward arc with straight G1 neighbours is the fillet exception (Part V) | no regular requested blend | `ErrDegenerate` |
 | **SX7** | cap-loop center paths cross/touch non-adjacent paths, a patch self-intersects, two cap bands meet, or trims need merging; §8.3.3's bands reaching the sweep height or bevels consuming a section edge | body exists under trimming/merge kernel | `ErrUnsupported` |
@@ -1341,6 +1343,10 @@ tests are proven:
 3. Two faces adjacent to `e` map one-to-one to two faces adjacent to `c`.
 4. Each mapped face pair has the same outward normal at `v`.
 5. Curves and surfaces are analytic variants supported by the oracle.
+6. Where the oracle cannot decide tests 2 to 4 on a prism or brep, the record can: `e` and `c` are neighbours on one
+   outline of a planar face, that outline has at least three walks and an exact tangent join there (`capband.JoinIsG1`),
+   and the face beside each stands square to the outline's face. A placed body and a slanted wall hold rounded normals,
+   and the outline does not (`internal/brepmodify/record_join.go`).
 
 Use unnormalised analytic directions:
 
@@ -1350,7 +1356,7 @@ Use unnormalised analytic directions:
 - cylinder/cone/sphere/torus normal: carrier numerator before normalisation.
 
 Feed collinearity and equality to the exact-float degeneracy oracle. A
-tolerance may prove `no`; it may NEVER prove `yes`. `unknown` is SX2, not a
+tolerance may prove `no`; it may NEVER prove `yes`. An `unknown` that test 6 leaves is SX2, not a
 chain stop, because silently stopping under-fillets the caller's rule.
 
 Continuation outcomes at one endpoint:
@@ -4374,15 +4380,38 @@ The patch normal and those signed integrals follow the planar face's outward
 direction for both the removed wedge and the filled boss root. The integrals
 are read on the unplaced record, so a reflection turns the normal over and
 leaves them as they are. The mesh uses those same four vertices per patch;
-`VerifyAll` checks its closed boundary and occupied volume. Curved, longer and
-disjoint chains continue to SL1.
+`VerifyAll` checks its closed boundary and occupied volume. Straight chains of
+three or more edges and disjoint chains continue to SL1.
+
+**Chains along arcs.** A chain on a descending outer loop may also run along
+arcs, as the outline of a box with rounded upright edges does. The gate is
+`breprecord.AdmitSmoothChamfer`: every inner corner is an exact tangent join
+(`capband.JoinIsG1`), every free end lies on a straight walk, and every arc
+has its material inside and a radius of at least the setback. Each line gives
+a planar strip and each arc a conical one (`capblend.BuildOpenBand`). A cone
+whose arc has exactly the setback as its radius ends in its tip on the face;
+the straight strips on both sides then meet in that one vertex. Two strips
+share one slant edge, whose ends are the one recorded corner and the one
+recorded foot, and each strip's area, normal and flux charge the contour's
+distance from the true offset and the levels' rounding. The band's volume and
+moments are a complete loop's sums over the strips it has.
+
+The section audits do not read a face that meets the strips only in space,
+such as the floor of a blind bore below them.
+`internal/breploop/strip_clear.go` therefore refuses unless the box of every
+such face, and of every earlier blend, lies apart from the box of each strip by
+more than the distances both state: a face's displacement, an earlier band's side
+level, and the new strip's contour, face level and side level.
+A selection the exact band refuses goes on to the routes that cut it.
 
 `internal/breploop/partial.go` holds the selection gate, the restatement
 check, the record rewrite and the end-face terminals for this chamfer and
 for the selected-chain fillet: a terminal line for the chamfer and a
 terminal arc for the fillet. `internal/brepmodify/partial_route.go` passes the
 selected edges to route E's preparation and builds the body.
-`internal/partialchamfer/` checks each patch's exact plane, winding and
+`internal/breprecord/partial_cone.go` holds the arc chain's gate and its
+attachment to the record. `internal/partialchamfer/` checks each straight
+patch's exact plane, winding and
 setback, and supplies its bounded area and exact mass integrals to
 `internal/breprecord/partial.go`.
 
@@ -4508,7 +4537,7 @@ tessellates at 0.1 mm with `VerifyAll` and reports Sound under default
 
 | SL | Call | Exists? | Sentinel |
 |---|---|---|---|
-| **SL1** | a partial loop outside the admissible fillet chains of Part V §2, one per planar loop, §4.3a's one or two inner-root or two outer-edge chamfer, or §4.3b's box all-edge chamfer; two loops sharing an edge for a `Chamfer`, or mixed with single edges or a partial chain; loops whose walls do not restate (Part V §6); or, for a `Chamfer`, any loops mixed with single edges | yes | `ErrUnsupported` |
+| **SL1** | a partial loop outside the admissible fillet chains of Part V §2, one per planar loop, §4.3a's one or two inner-root or two outer-edge chamfer or smooth chain along arcs, or §4.3b's box all-edge chamfer; two loops sharing an edge for a `Chamfer`, or mixed with single edges or a partial chain; loops whose walls do not restate (Part V §6); or, for a `Chamfer`, any loops mixed with single edges | yes | `ErrUnsupported` |
 | **SL2** | an adjacent face outside LB3/LB4/LB6: a curved or oblique neighbour, a split side line, a neighbour whose own loop continues past the vertex on a curve, walls on both sides of `F`; a selected circular walk of a partial fillet chain outside LF2, or an earlier band's terminal the end-face rewrite moves (Part V §2) | yes | `ErrUnsupported` |
 | **SL3** | retired: a `Fillet` of complete loops builds through Part L's fillet arm or refuses with that document's Table SF | — | — |
 | **SL4** | an asymmetric route L reference with no unambiguous record-face identity | yes | reach SX16 |
@@ -6199,6 +6228,13 @@ Every stationary point is isolated (a sinusoid has one per quarter), so no
 `ErrUnsupported` arises for the baseline patches here. LF8 widens the
 maximum by the changed corner disk and uses existing boundary vertices as
 lower witnesses. `ThroughAll`/`ToFace` read the same extents.
+
+`Bounds` leaves a band out where `breprecord.bandEndsOnFaces` proves that the
+faces reach as far. Along `F`'s normal or an axis of its plane, a patch's ends
+lie on its two contours, which are edges of `F` and of the walls beside it. The
+rule needs an unplaced body, no sphere, `LF5′`, `LF8` or `LF9′` corner, and
+bands of one face only. The box's bound then holds
+no share of the band.
 
 #### 5.5 LF5′ — near-tangent joins
 
@@ -8374,8 +8410,10 @@ lie on exact surfaces computed from the two retained tags.
 | The slab bound of a retained plane facet | retention §11 | how far a cut point on a held facet sits from the tag plane (§6.3) |
 
 Tags with a stated departure (`NormalBound != 0`, a placed float image) are not
-read: their plane or axis may differ from the true one, so an exact setback
-computed from them has no proof (SR1). A tag moved by an exact translation
+read as they stand: their plane or axis may differ from the true one, so an exact
+setback computed from them has no proof (SR1). A plane whose departure
+bounds a displacement is read with that displacement charged, for an edge between
+two planes (§6.1, "Moved planes"). A tag moved by an exact translation
 states a zero departure and is read: a `Transform` whose moved origin is the
 exact rational sum, whether it moved the Boolean result or an analytic operand
 before the Boolean (retention §3.5), and the tags of a piece the shifted Boolean retry
@@ -8504,6 +8542,33 @@ each plane at distance `r · tan(φ/2)` from the edge. A 90° box edge has
 The cylinder meets each face tangentially along its setback line, so the
 construction needs the setback lines and nothing else of the cylinder. The
 chamfer plane contains both setback lines, which are parallel.
+
+#### 4.1a R1, an end on a boss's wall
+
+An end of a convex R1 edge may lie on the outside of a retained cylinder `G` of radius `R`, as a plate's edge ends on
+a boss that stands across it (`internal/retainedblend/line_end_cyl.go`). `Fillet` only. The records must hold, decided
+in rationals on the tags: `G`'s axis is normal to `A` and parallel to `B`, `A` is square to `B`, and no tag of the edge
+states a displacement. Which face is `A` follows from the axis. A near miss refuses; no residual admits a position.
+
+Let `u` be the distance of a row from the axis, measured into `A`, and `u₀` the edge's own. The row at `u` ends at
+`y(u) = √(R² − u²)` from the axis along the edge. Its line meets `G` twice; the end takes the meeting whose `n·d̂` has
+the sign it has at the corner `V`, never the nearer one. With `m` the smallest `|n·d̂|` over `u₀ … u₀ + r`, less `G`'s
+normal bound, `m < minSine` refuses. `u` is read from points at the size of the coordinates, so `m` is taken at the
+farthest `u` its rounding allows, before the root.
+
+*Rows.* The end curve is `γ = q + s·d̂` with `|q'| = |q''| = r`. `n·γ' = 0` gives `|s'| ≤ r/m`, and the distance from
+the axis has a second derivative of norm `1/R`, so `|s''| ≤ (r + r²(1 + 1/m)²/R)/m`. A chord over `Δφ` lies within
+`K·Δφ²/8` of `γ`, `K = r + |s''|`. The rows are spaced so that this stays within `τ`; every row end states `τ`, the
+slack and the root's rounding.
+
+*Faces.* `A` and `B` lose their strips and are triangulated again. `G` is reflex at `V` and gains the cap between `γ`
+and the two chains that leave `V`: its circle on `A` and a generator on `B`. Its held facets stay; the ones whose edges
+a setback point or a column of the cap falls on are split, as at an arc end (§4.4).
+
+*Areas.* `A` loses the polygon through `V` less the circle's segment beyond its chord. The cap's area is
+`∫ r(1 − cos α)·R/y(u)·r cos α dα` and the round gains `r·∫ (T(u) − y(u)) dα` over its area at `G`'s tangent plane at
+`V`, `T` that plane's distance, with `u = u₀ + r(1 − sin α)` and `α` from 0 to `π/2`. Both are bracketed sums, and
+their charge goes into the area bound.
 
 #### 4.2 R2, a closed circular rim
 
@@ -10998,6 +11063,47 @@ that term. A closed chamfer tangent chain charges it too
 charged cylinder with its existing text (`tagIsRecord`), every other open arc
 (R4) included ("an arc on a wall whose tag states a displacement is not built").
 
+**Moved planes.** A move, a mirror or an operand turned before the
+Boolean leaves a retained tag a departure (`TagDeparture`), since the tag is the
+rounded image of the true surface. Where the routes decline the body as it
+stands, every selected edge lies between two retained planes, and one of those
+or a face at an end has such a `Plane` tag, `blendMoved` (`internal/retainedblend/moved_tags.go`) restates every such tag of the body as
+a displaced one, runs the routes on that view of the same mesh, and gives the
+kept faces their own statements back.
+
+- *The displacement of a plane.* The true face is planar, so three of its
+  recorded corners fix its plane: the `TruePlane` the face carries, or
+  `FaceTruePlane` of its own corners. With `e_i` the distance of corner `i` from
+  the tag plus its bound, and `h_i` the height of the triangle at that corner,
+  the true plane turns from the tag by at most `t = 2·Σ e_i/h_i`, and near the
+  body it lies within `δ = 2·max e_i + 3t·D` of it, `D` the largest distance of
+  a held vertex from the first corner. The factor 2 covers that the true plane's
+  points stand beside the corners, and holds while `Σ β_i/h_i ≤ 1/2`.
+- *The charge.* The routes read `δ` as they read any displaced plane. A
+  meeting of planes, a contact line and the ball's axis are each such a meeting
+  or its offset by an exact radius, so each moves by at most the plane's charge;
+  a turned plane stays within `δ` of its tag over the body, which is all the
+  charge uses. Vertex bounds, area slack and volume follow from it.
+- *The result.* Kept faces state their old departure again. A plane built from
+  charged tags may be turned too: it states the turn as `NormalBound` and keeps
+  three of its corners, each with its charge, as its `TruePlane`, so a later
+  blend reads it again.
+- *What stays refused.* A round rim, since a turned plane meets a wall in an
+  ellipse. A face whose corners carry bounds too wide to fix its plane, as a
+  slanted cut after the turn leaves them. A face with an inner mesh vertex that
+  a mirror left off its rounded plane, since the rewrite drops only vertices
+  that lie exactly on it.
+
+A turn above `1e-9`, a denoted patch and a stated `ExtentDelta` have no such
+reading and stay SR1. So does every curved face. A moved wall may lean against
+its tag, and the stored map may stretch it, so its section with a plane is no
+circle; a plane that turned meets even an unmoved wall in an ellipse. The charge
+of a closed rim covers only a round wall of another radius or place.
+
+A `Cylinder` built from charged planes states the departed tag
+`HeldNormalTerm(T, 2c)`, `c` the route's charge, as a closed rim's cone or torus
+does below.
+
 **Publishing a charged wall.** A blend result keeps every charged `Cylinder`
 tag with its δ (`publishChargedWalls`), so a later `Fillet`, `Chamfer` or
 Boolean reads the wall as it reads a displaced plane: R2 charges it and every
@@ -11810,7 +11916,8 @@ from the source's own: the source's volume plus what the held volume changed by.
   `VolSymDiff`, and the source's volume error inside the boxes of all `K`
   (tessellation §2.1). A source that states no cells charges its whole error.
 - **Box.** The box of `K` holds every vertex only one of the two meshes has and
-  every vertex of the blend's own facets, grown by both mesh bounds.
+  every vertex of the blend's own facets, grown by both mesh bounds. A `K` that runs slantwise to the
+  axes, as the strip of a turned body does, is covered by a row of short boxes along its run instead (`coverHull`).
 - **Plane faces.** A re-triangulated plane face moves its slab error outside `K`.
   No cell ever holds slab error; it is in `Rest`, which every reading counts.
 - **Once per call.** Several blends of one call are read together at the end, so

@@ -37,7 +37,9 @@ type PartialBandLayout struct {
 	Columns  []PartialBandColumn
 	Cells    []tessellation.FilletCell
 	PatchSag []float64
-	ArcCols  map[int][]int
+	// Side holds the loop's walks at the side level, by walk index.
+	Side    []survey2d.SideWalk
+	ArcCols map[int][]int
 }
 
 // AppendCircularColumns appends count+1 columns for the open circular side
@@ -81,7 +83,7 @@ func PartialFilletLayout(walks []survey2d.SideWalk, orig, contour []sectionrecor
 	if len(walks) != len(selected) {
 		return nil, fmt.Errorf(`%w: a partial fillet band's side walks disagree with its selection`, decaderr.ErrUnsupported)
 	}
-	partial := &PartialBandLayout{ArcCols: map[int][]int{}}
+	partial := &PartialBandLayout{Side: walks, ArcCols: map[int][]int{}}
 	walkCols := make([][2]int, len(selected))
 	for i, on := range selected {
 		if !on {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/brepmodify"
 	"github.com/lestrrat-3d/decad/internal/clearance"
 	"github.com/lestrrat-3d/decad/internal/retainedblend"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -41,7 +42,8 @@ func expandTangentChain(ctx context.Context, b *Body, sel EdgeSelector, seeds []
 		}
 		return nil, fmt.Errorf(`%w: a faceted boolean result carries no analytic carrier to prove a tangent continuation over; this evaluator modifies no faceted body (modify-reach SX9)`, ErrUnsupported)
 	}
-	return tangentchain.Expand(ctx, tangentChainGraph{edges: b.operand().Edges(), selector: sel}, seeds)
+	return tangentchain.Expand(ctx, tangentChainGraph{edges: b.operand().Edges(), selector: sel,
+		joins: brepmodify.NewRecordJoins(bodyNode(b))}, seeds)
 }
 
 type tangentChainGraph struct {
@@ -53,6 +55,8 @@ type tangentChainGraph struct {
 	// reads them from the body's payload because a Boolean's chord-chain edge has no direction of its own.
 	held   tangentchain.HeldMesh
 	faceIx map[*topo.Face]int
+	// joins answers from the record what the oracle cannot decide on a body that is not retained.
+	joins *brepmodify.RecordJoins
 }
 
 func (g tangentChainGraph) Edges() []*Edge { return g.edges }
@@ -61,7 +65,7 @@ func (g tangentChainGraph) Endpoints(e *Edge) (*Vertex, *Vertex) {
 	return vertexHandle(e.n.Start), vertexHandle(e.n.End)
 }
 
-func (g tangentChainGraph) Continue(e, c *Edge, v *Vertex) clearance.DegState {
+func (g tangentChainGraph) Continue(ctx context.Context, e, c *Edge, v *Vertex) clearance.DegState {
 	if g.retained {
 		// A candidate whose faces the tags cannot read, such as an earlier bevel's edge, is no continuation when its
 		// direction at v is proven apart from e's: the oracle's "no" needs no tags.
@@ -83,7 +87,11 @@ func (g tangentChainGraph) Continue(e, c *Edge, v *Vertex) clearance.DegState {
 		}
 		return state
 	}
-	return tangentchain.Continues(edgeNode(e), edgeNode(c), vertexNode(v))
+	state := tangentchain.Continues(edgeNode(e), edgeNode(c), vertexNode(v))
+	if state == clearance.DegUnknown && g.joins.Smooth(ctx, edgeNode(e), edgeNode(c)) {
+		return clearance.DegYes
+	}
+	return state
 }
 
 func (g tangentChainGraph) Ambiguous(v *Vertex, proven, undecided int) error {

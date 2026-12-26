@@ -284,7 +284,10 @@ magnitude, and a solver-placed sketch arc carries the solver's residual, so the
 two pinned radii generally differ by rounding of the *coordinates*, not of the
 radius. The preflight refuses, as malformed input, an End whose radius differs
 from Start's by more than 1024 ulps of the largest magnitude the record states
-(its six coordinates and its two radii). That check is reject-only: passing it
+(its six coordinates and its two radii). A small arc beside the sketch origin
+states small numbers only, while the rewrite that made it read the walls beside
+it. So where its own numbers leave the radii apart, the magnitude is the largest
+its loop states, a circular wall's radius included. That check is reject-only: passing it
 certifies nothing. Every circular bracket encloses the denoted arc — Start's
 radius, End's angle — by reading End's radial ratio `ρ = r / |End − Center|`
 as the `ratSqrtDown`/`ratSqrtUp` bracket of the exact rational

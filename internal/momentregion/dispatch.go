@@ -42,11 +42,16 @@ func (s State) AddSegment(segment sectionrecord.CurveSegment, plan Plan, anchor 
 		// anchor in place, and the third-order sum is kept about the origin.
 		s.AddThird(SegmentThirdMoments(segment, plan))
 	}
+	record := segment
 	switch segment := segment.(type) {
 	case sectionrecord.LineSeg:
 		s.AddLine(segment, anchor, order)
 		return nil
 	case sectionrecord.CircleSeg:
+		if held, ok := s.Circles.find(record, anchor, order); ok {
+			s.addHeld(held, order)
+			return nil
+		}
 		if segment.Radius.Kind() != units.Length {
 			return fmt.Errorf(`%w: a circle segment's radius must be a %s, got %s`, decaderr.ErrUnitKind, units.Length, segment.Radius.Kind())
 		}
@@ -70,7 +75,7 @@ func (s State) AddSegment(segment sectionrecord.CurveSegment, plan Plan, anchor 
 		segment.Center = sectionrecord.Point2{U: segment.Center.U - anchor.U, V: segment.Center.V - anchor.V}
 		// The arrangement's normalized t is the angle 2π·t from +u
 		// (geom.BoundaryEdge); the recorded range order is the walk.
-		s.AddCircular(
+		held := s.AddCircular(
 			segment.Center,
 			radius,
 			2*math.Pi*segment.TStart,
@@ -89,8 +94,13 @@ func (s State) AddSegment(segment sectionrecord.CurveSegment, plan Plan, anchor 
 			haveSecondMomentProof,
 			order,
 		)
+		s.Circles.keep(record, anchor, order, held)
 		return nil
 	case sectionrecord.ArcSeg:
+		if held, ok := s.Circles.find(record, anchor, order); ok {
+			s.addHeld(held, order)
+			return nil
+		}
 		circle := circularbounds.RecordSegment(segment)
 		point := circularbounds.RecordPoint(anchor)
 		areaProof, haveAreaProof := circularbounds.AreaInterval(circle, point)
@@ -112,7 +122,7 @@ func (s State) AddSegment(segment sectionrecord.CurveSegment, plan Plan, anchor 
 			sweep += 2 * math.Pi
 		}
 		// normalized t maps to angle = a0 + t·sweep; the range order is the walk.
-		s.AddCircular(
+		held := s.AddCircular(
 			segment.Center,
 			radius,
 			a0+segment.TStart*sweep,
@@ -131,6 +141,7 @@ func (s State) AddSegment(segment sectionrecord.CurveSegment, plan Plan, anchor 
 			haveSecondMomentProof,
 			order,
 		)
+		s.Circles.keep(record, anchor, order, held)
 		return nil
 	default:
 		if !splinebezier.IsFreeformSegment(segment) || len(plan.Spans) == 0 {

@@ -8,7 +8,6 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
-	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -131,12 +130,8 @@ func publishChargedWalls(ctx context.Context, env topo.Env, body *topo.Body) (*t
 	}) {
 		return body, nil
 	}
-	oldGeom, err := groupGeom(ctx, faceIndexOf(body), fp, true)
-	if err != nil {
-		return nil, err
-	}
-	fp.Groups = slices.Clone(fp.Groups)
-	for i, g := range fp.Groups {
+	groups := slices.Clone(fp.Groups)
+	for i, g := range groups {
 		// The mesh is unchanged, so every group keeps its PlaneRim (agent-docs/faceted-source-retention-design.md
 		// §3.6).
 		g.ViewCharge = false
@@ -150,15 +145,7 @@ func publishChargedWalls(ctx context.Context, env topo.Env, body *topo.Body) (*t
 			g.HasAxialDelta = false
 			g.ExtentDelta = 0
 		}
-		fp.Groups[i] = g
+		groups[i] = g
 	}
-	out, err := buildCharged(ctx, env, fp, oldGeom)
-	if err != nil {
-		return nil, err
-	}
-	// Only tags changed, so out is the same solid and body's readings hold.
-	if err := heldmass.Tighter(out, heldmass.Of(body)); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return restate(ctx, env, body, fp, groups)
 }

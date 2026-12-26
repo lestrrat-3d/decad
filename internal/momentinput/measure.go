@@ -308,6 +308,18 @@ func (r Profile) EvaluatorIntegralsContext(ctx context.Context, order freeform.M
 	return integrateMomentRecordModeContext(ctx, pre, order, true)
 }
 
+// EvaluatorIntegralsKept is EvaluatorIntegralsContext that reads arcs and
+// circles through circles.
+func (r Profile) EvaluatorIntegralsKept(ctx context.Context, order freeform.MomentIntegralOrder, work *freeform.FreeformWork,
+	circles *momentregion.CircleReads) (Integrals, error) {
+	pre, err := ValidateFieldsWithPoll(ctx.Err, r, work)
+	if err != nil {
+		return Integrals{}, err
+	}
+	pre.Circles = circles
+	return integrateMomentRecordModeContext(ctx, pre, order, true)
+}
+
 // EvaluatorIntegralsUncheckedContext skips the finite check for unused higher-order fields.
 func (r Profile) EvaluatorIntegralsUncheckedContext(ctx context.Context, order freeform.MomentIntegralOrder, work *freeform.FreeformWork) (Integrals, error) {
 	pre, err := ValidateFieldsWithPoll(ctx.Err, r, work)
@@ -358,7 +370,9 @@ func integrateMomentRecordWithPoll(poll func() error, pre FieldPreflight, order,
 			if areaOnly {
 				err = ig.state().AddSegmentArea(segment, momentregion.Plan{Spans: plan.Spans, Reversed: plan.Reversed}, pre.Anchor)
 			} else {
-				err = ig.AddFor(segment, plan, pre.Anchor, order)
+				state := ig.state()
+				state.Circles = pre.Circles
+				err = state.AddSegment(segment, momentregion.Plan{Spans: plan.Spans, Reversed: plan.Reversed}, pre.Anchor, order)
 			}
 			if err != nil {
 				return Integrals{}, err

@@ -215,7 +215,7 @@ func (bc *Band) emit(budget *proofbound.WorkBudget, m *topo.Mesh, geom map[strin
 		if bc.band.Kind == breprecord.BandFillet {
 			err = bc.fillet.EmitPartialWithLevel(bc.filletInput(), bc.partial, m, bc.sideDelta, faceOfRole, bump)
 		} else {
-			err = bc.emitPartialChamfer(m, faceOfRole, bump)
+			err = bc.emitPartialChamfer(m, geom, faceOfRole, bump)
 		}
 		if err != nil {
 			return err
@@ -264,7 +264,7 @@ func flipWindings(m *topo.Mesh, first int) {
 	}
 }
 
-func (bc *Band) emitPartialChamfer(m *topo.Mesh, faceOfRole func(string) (*topo.Face, error),
+func (bc *Band) emitPartialChamfer(m *topo.Mesh, geom map[string]capband.Patch, faceOfRole func(string) (*topo.Face, error),
 	bump func(*topo.Face, float64)) error {
 	for p := range bc.partial.PatchSag {
 		face, err := faceOfRole(bc.band.PatchRole(p))
@@ -278,18 +278,32 @@ func (bc *Band) emitPartialChamfer(m *topo.Mesh, faceOfRole func(string) (*topo.
 			}
 			a, b := bc.sideV[cell.C0], bc.sideV[cell.C1]
 			A, B := bc.capV[cell.C0], bc.capV[cell.C1]
+			// At a cone's tip A and B are one vertex and the cell is one triangle.
 			if bc.start {
-				topobuild.AddTriangle(m, [3]int{A, B, b}, face)
+				if A != B {
+					topobuild.AddTriangle(m, [3]int{A, B, b}, face)
+				}
 				topobuild.AddTriangle(m, [3]int{A, b, a}, face)
 			} else {
 				topobuild.AddTriangle(m, [3]int{a, b, B}, face)
-				topobuild.AddTriangle(m, [3]int{a, B, A}, face)
+				if A != B {
+					topobuild.AddTriangle(m, [3]int{a, B, A}, face)
+				}
 			}
 		}
-		// The exact rational coplanarity gate and zero contour/level
-		// displacement make the patch deviation zero. Stored vertices still
-		// contribute to the body's motion and area allowances.
-		bump(face, 0)
+		if g, ok := geom[bc.band.PatchRole(p)]; ok {
+			// A strip of a chain with arcs strays from its face by the larger
+			// rim's sagitta, by its two windows' skew, and by the contour's and
+			// the levels' own distances from the true ones.
+			bump(face, proofbound.AbsSumUpper(bc.partial.PatchSag[p],
+				proofbound.ProductUpper(g.CapRadius, capblend.PatchWindowSkew(g)),
+				g.Held.SideRadius, g.Held.CapRadius, bc.face.Delta, bc.sideDelta, bc.face.Z0Delta))
+		} else {
+			// The exact rational coplanarity gate and zero contour/level
+			// displacement make the patch deviation zero. Stored vertices still
+			// contribute to the body's motion and area allowances.
+			bump(face, 0)
+		}
 		m.AreaSlack = proofbound.AbsSumUpper(m.AreaSlack,
 			tessellation.FilletMeshAreaDeficit(m.Vertices, m.Triangles[first:], face.Area, face.AreaBound))
 	}

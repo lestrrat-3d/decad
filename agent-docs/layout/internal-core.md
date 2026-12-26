@@ -29,7 +29,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/pair/planar/` | Planar solid relations, gaps, patches, support faces, and convexity. |
 | `internal/planarsnapshot/` | Planar contact snapshots, cached records, pose gates and placement. See multibody §9.1–§9.2. |
 | `internal/placedruling/` | Placed cylinder staging, support and relation proofs. See contact-geometry §4.5. |
-| `internal/sectionrecord/` | Curve records and validation. |
+| `internal/sectionrecord/` | Curve records, their bit keys and validation. |
 | `internal/selectorquery/` | Selector matching on node views, query rendering, residual counts, face-role indexes. See API §9. |
 | `internal/modifyselect/` | Modify's selected-edge context and corner match. See modify §6. |
 | `internal/provenance/` | Producer identity, feature-role reference, `RoleBody`/`RoleCapStart`/`RoleCapEnd` names, and the immutable `SourcePatch` a faceted `Group` and its faces carry to trace their operand face or blend. Root `FeatureRef` is the public form. See evaluator §3. |
@@ -59,14 +59,14 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/stitchtess/` | Restates Stitch's held planar triangles and admitted Revolve-backed curved sheets as mesh nodes, and yields a stitched body's vertex bounds. See tessellation §2 and surface §10. |
 | `internal/momentinput/` | Profile records, exact comparison, area falsifiers, rectangle bounds, moments, walk cache and coordinate envelopes. See evaluator §1/§4 and spline §5.2. |
 | `internal/momentline/` | Computes line moments. See evaluator §4. |
-| `internal/momentregion/` | Accumulates record moments. See evaluator §4. |
+| `internal/momentregion/` | Accumulates record moments; `circlereads.go` keeps circular terms within one operation. See evaluator §4. |
 | `internal/tessellation/` | Recorded-loop and band chording, cap-band motion and slab volume, BRep wall strip triangulation, section loop and walk clearance refusals, mesh topology and joined-mesh orientation, chain-sweep proof readings, bounds and audits. See tessellation-design. |
 | `internal/tessaudit/` | Names the payload classes whose tessellation runs a facet-contact audit that a lower verification level may decline. See tessellation-design. |
 | `internal/verifiedmesh/` | Names the one tessellation internal builders borrow from the root: a body's mesh at VerifyAll. See tessellation-design. |
 | `internal/partialband/` | Selected cap-edge fillet band sample layouts and open boundary polylines. See loop-fillet §7.1. |
 | `internal/partialchamfer/` | Exact partial-chamfer quad gates and mass. See modify-general §4.3a. |
 | `internal/stationbound/` | Bounds circular chord stations and offset cap stations against their exact recorded parameters. |
-| `internal/breprecord/` | BRep records, the record of a rim-chamfered prism, route E gates and rewrite, reference-face identity, all-edge chamfer records, their builders, shared loop reads (`loopreads.go`); root payloads alias them. See general-boolean §4, brep-modify §5, modify-general §4, evaluator §8. |
+| `internal/breprecord/` | BRep records, the rim-chamfered prism record, route E gates and rewrite, reference-face identity, all-edge chamfer records, their builders, shared loop and wall reads (`loopreads.go`, `walkreads.go`); root payloads alias them. See general-boolean §4, brep-modify §5, modify-general §4, evaluator §8. |
 | `internal/alledgechamfermesh/` | Builds the all-edge Chamfer mesh and its face, area and occupied-volume bounds. See modify-general §4.3b and tessellation §2. |
 | `internal/breploop/` | Route L/V selected-edge matching, loop decisions, loop networks, asymmetric assignments, record topology, reach, contours and rewrite over one budget, and the partial-loop fillet and chamfer rewrites. Root binds public selectors and face references. See modify-general §4, §4.3a and vertex-blend §6. |
 | `internal/capblend/` | Chamfer payload/build: setbacks, draft bounds, offsets, patches, cap edges, departure/mass bounds, refusal, admission, witness prisms, mesh-loop chording/motion, the shared band emitter and audited mesh assembly. Root `capBlendPayload` alias. See modify-reach §8, tessellation-reach §7. |

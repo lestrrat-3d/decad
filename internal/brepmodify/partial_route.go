@@ -3,11 +3,13 @@ package brepmodify
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/breploop"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/modifyselect"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -36,16 +38,27 @@ func selectedStraightEdgesShareVertex(edges []*topo.Edge) bool {
 // in the root because it subsets the call's public edges for route E.
 func brepFilletPartialLoop(ctx context.Context, env topo.Env, bp breprecord.Payload, call Request,
 	sel breploop.Sel, selected []bool) (*topo.Body, error) {
-	initial, err := newBrepLoopRead(ctx, bp, call)
+	r, blends, err := readPartialChain(ctx, bp, call, sel, selected)
 	if err != nil {
 		return nil, err
 	}
+	return r.buildPartialFillet(ctx, env, sel, selected, blends)
+}
+
+// readPartialChain reads the straight edges of the partial loop sel through
+// route E, and the loop again on the record route E restated.
+func readPartialChain(ctx context.Context, bp breprecord.Payload, call Request,
+	sel breploop.Sel, selected []bool) (*brepLoopRead, []*breprecord.EdgeBlend, error) {
+	initial, err := newBrepLoopRead(ctx, bp, call)
+	if err != nil {
+		return nil, nil, err
+	}
 	if err := initial.matchEdges(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ordinals, terminals, err := initial.state.PartialFilletLines(sel, selected)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	lineCall := call
 	lineCall.Edges = make([]*topo.Edge, len(ordinals))
@@ -54,23 +67,23 @@ func brepFilletPartialLoop(ctx context.Context, env topo.Env, bp breprecord.Payl
 	}
 	er, blends, err := prepareBrepEdgeBlends(ctx, bp, lineCall, true, terminals)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i, eb := range blends {
 		eb.Ordinal = ordinals[i]
 	}
 	r, err := newBrepLoopRead(ctx, er.BP, call)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := r.matchEdges(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := r.state.RequirePartialRestated(sel, selected,
 		`restating the straight walls changed the selected planar loop`); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return r.buildPartialFillet(ctx, env, sel, selected, blends)
+	return r, blends, nil
 }
 
 // brepFilletPartialLoops builds one partial fillet band per group of call's
@@ -164,6 +177,49 @@ func brepChamferPartialLoop(ctx context.Context, env topo.Env, bp breprecord.Pay
 		`restating the straight walls changed the selected partial loop`); err != nil {
 		return nil, err
 	}
+	return r.buildPartialChamfer(ctx, env, sel, selected, blends)
+}
+
+// chamferSmoothChain bevels a chain that runs along at least one arc of one
+// planar loop (agent-docs/modify-design.md Part G §4.3a). matched is false
+// where the selection is no such chain.
+func (r *brepLoopRead) chamferSmoothChain(ctx context.Context, env topo.Env) (*topo.Body, bool, error) {
+	if !slices.ContainsFunc(r.call.Edges, func(e *topo.Edge) bool {
+		_, arc := e.Curve.(surfacegeom.Arc3)
+		return arc
+	}) {
+		return nil, false, nil
+	}
+	sel, selected, ok := r.fullSelection().view.PartialSelectedLoop()
+	if !ok {
+		return nil, false, nil
+	}
+	next, blends, err := readPartialChain(ctx, r.state.Payload, r.call, sel, selected)
+	if err != nil {
+		return nil, true, err
+	}
+	body, err := next.buildPartialChamfer(ctx, env, sel, selected, blends)
+	return body, true, err
+}
+
+// prismSmoothChain is chamferSmoothChain over a prism's brep face view.
+func prismSmoothChain(ctx context.Context, env topo.Env, pp prismrecord.Payload, call Request) (*topo.Body, bool, error) {
+	bp, _, err := breprecord.OfPrismWithRoles(pp)
+	if err != nil {
+		return nil, false, err
+	}
+	r, err := newBrepLoopRead(ctx, bp, call)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := r.matchEdges(); err != nil {
+		return nil, false, err
+	}
+	return r.chamferSmoothChain(ctx, env)
+}
+
+func (r *brepLoopRead) buildPartialChamfer(ctx context.Context, env topo.Env, sel breploop.Sel,
+	selected []bool, blends []*breprecord.EdgeBlend) (*topo.Body, error) {
 	out, err := r.state.RewritePartialChamfer(sel, selected, blends)
 	if err != nil {
 		return nil, err

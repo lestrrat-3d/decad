@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -88,7 +87,7 @@ func (bp Payload) faceMeasures(ctx context.Context, btopo *Topology) (func(fi in
 		}
 		record.Region, record.RestoredRegion = region, region
 		if rf.Region != f.Region {
-			record.RestoredRegion, err = brepgeom.RestoredRegion(ctx, rf.Region, rf.Delta)
+			record.RestoredRegion, err = brepgeom.RestoredRegion(ctx, rf.Region, rf.Delta, bp.Walks.Of, bp.Walks.circles())
 		}
 		return record, err
 	}, nil
@@ -98,7 +97,8 @@ func (bp Payload) faceMeasures(ctx context.Context, btopo *Topology) (func(fi in
 // prism view read along the three world axes, composed with the largest
 // section and level displacement as prismrecord.Bounds composes a prism's. A
 // fillet band's patches bulge past their directrices along an oblique axis,
-// so each adds its own extents (filletBandExtent).
+// so each adds its own extents (filletBandExtent) unless bandEndsOnFaces proves
+// that the faces reach as far.
 func Bounds(ctx context.Context, bp Payload) (measurement.Box, error) {
 	minC, maxC, bound, err := brepgeom.Bounds(ctx, len(bp.Faces)+len(bp.LoopBands), bp.extentReader(),
 		bp.SectionDelta(), bp.AxialDelta())
@@ -129,7 +129,13 @@ func (bp Payload) extentReader() brepgeom.ExtentReader {
 		if item != held {
 			held, walks = item, nil
 			if item < len(bp.Faces) {
-				walks = analyticWalks(ctx, bp.Faces[item].View(bp.Xform).Profile)
+				walks = analyticWalks(ctx, bp.Faces[item].View(bp.Xform).Profile, bp.Walks)
+			}
+		}
+		if item >= len(bp.Faces) {
+			onFaces, err := bp.bandEndsOnFaces(ctx, bp.LoopBands[item-len(bp.Faces)], axis, work)
+			if err != nil || onFaces {
+				return 0, 0, 0, false, err
 			}
 		}
 		return bp.extentWith(ctx, item, axis, work, walks)
@@ -141,7 +147,7 @@ func (bp Payload) extentReader() brepgeom.ExtentReader {
 // answers nil where the reading must resolve the profile itself: for any other
 // profile, for one whose walks do not resolve or whose record cannot be
 // compared with itself, and once ctx is cancelled, which the reading reports.
-func analyticWalks(ctx context.Context, profile momentinput.Profile) *momentinput.ProfileWalks {
+func analyticWalks(ctx context.Context, profile momentinput.Profile, reads *WalkReads) *momentinput.ProfileWalks {
 	loops := append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...)
 	resolved := make([][]survey2d.SegmentWalk, len(loops))
 	for li, loop := range loops {
@@ -155,7 +161,7 @@ func analyticWalks(ctx context.Context, profile momentinput.Profile) *momentinpu
 			if ctx.Err() != nil {
 				return nil
 			}
-			w, err := boundarywalk.WalkOf(seg, nil)
+			w, err := reads.Of(seg, nil)
 			if err != nil {
 				return nil
 			}
