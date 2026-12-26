@@ -114,6 +114,7 @@
 2	0.02	TestVerifyConcurrentWithVerify
 2	1.20	TestVerifyOpenRootFilletFlushContact
 2	31.99	TestFirstReadStatesOneBound
+2	1.20	TestRimBoundsStayPutDownAChain
 3	0.03	TestAxialLoftPrismUnionIndependentUnequalTabs
 3	0.01	TestCICPUClassShard2
 3	0.04	TestCirclePlacementReplaySnapshot
@@ -494,7 +495,6 @@
 11	0.01	TestReadMeshBodyKeepsAClosedReading
 11	0.01	TestRetainedRimRejectsNarrowStockAboveHinge
 11	0.80	TestRevolveBoreBoundaryBothSweepDirections
-9	0.40	TestRimBoundsStayPutDownAChain
 11	0.01	TestRunCommand
 11	0.01	TestRunStepsSnapshotRestoreAfterStepFailsRun
 11	0.10	TestShiftedRetryGroupsKeepSource
