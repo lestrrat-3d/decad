@@ -438,6 +438,9 @@ type Payload struct {
 	// it, so a record derived from this one by copying it carries none; only
 	// the Boolean's own attach and Placed set it on a body.
 	Upstream topo.UpstreamRoles
+	// Reads is the loop reads a rewrite hands to the build that follows it.
+	// Build drops it, so no body's payload carries one.
+	Reads *LoopReads
 }
 
 // SurveyClass names the payload class a staged survey diagnostic reports

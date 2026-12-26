@@ -29,6 +29,9 @@ func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 	// Point-query Cut sources describe only the A7 body first built from them.
 	// Rebuilds must not carry them across edits or placement changes.
 	bp.PointQueryCut = nil
+	if bp.Reads == nil {
+		bp.Reads = &LoopReads{}
+	}
 	ref, alloc := env.Ref, env.Alloc
 	btopo, err := TopologyContext(ctx, bp)
 	if err != nil {
@@ -222,6 +225,7 @@ func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 	}
 	bp.LoopPatches = bands.geom
 	bp.Upstream = nil
+	bp.Reads = nil
 	body.Payload = bp
 	return body, nil
 }
