@@ -43,6 +43,10 @@ func readBlend(ctx context.Context, budget *proofbound.WorkBudget, source brepre
 	if _, none := from.(unread); err != nil || none {
 		return unread{}, err
 	}
+	// The wedges are taken at the recorded edges, and a displaced receiver's bevel or round may lie that far off.
+	if _, displaced := from.(*displacedReading); displaced {
+		return unread{}, nil
+	}
 	out := blendReading{from: from}
 	for _, w := range source.Wedges {
 		if err := budget.Step(); err != nil {

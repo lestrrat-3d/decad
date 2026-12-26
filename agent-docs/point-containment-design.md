@@ -542,6 +542,7 @@ two never passes through a point farther than `SectionDelta` from every line,
 arc, circle and closing path of the recorded loop, so that point has the same
 winding number about both (Corollary W). The route answers for it from the
 recorded outline. A nearer point is undecided.
+A blend over such a receiver is not read: its wedges stand at the recorded edges.
 
 A cut circle is the arc between its two turns. Each end is read at the middle
 of its sine and cosine enclosure, and the two widths times the radius join the
