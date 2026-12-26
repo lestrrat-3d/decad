@@ -1202,7 +1202,9 @@ type segSide struct {
 }
 
 type segPlane struct {
-	normal      r3.Vec
+	normal r3.Vec
+	// first is the normal of the face's first held facet, which normal is too unless a mean was asked for.
+	first       r3.Vec
 	face, facet int
 	facets      []int // the face's held facets near the segment
 	height      float64
@@ -1213,6 +1215,7 @@ type segPlane struct {
 
 func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean bool) float64 {
 	var sides [2]segSide
+	var near [2][]int
 	for k, m := range pair {
 		without := m.op == OpUnion || m.op == OpCut && k == 1
 		facets := m.nearSegment(s, reach)
@@ -1236,7 +1239,14 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 		if own := m.bm.surfaceMost(); own > 0 {
 			side.delta = min(side.delta, own)
 		}
-		if m.segPlanes(side, s, reach, without, facets, mean); m.err != nil {
+		m.segFaces(side, s, facets, mean)
+		near[k] = facets
+	}
+	if opposed(pair, sides, room) {
+		return math.Inf(1)
+	}
+	for k, m := range pair {
+		if m.segPlanes(&sides[k], s, reach, m.op == OpUnion || m.op == OpCut && k == 1, near[k]); m.err != nil {
 			return math.Inf(1)
 		}
 	}
@@ -1371,38 +1381,50 @@ func samePlaneHeld(pair [2]*cornerMesh, x, y segPlane) bool {
 	return true
 }
 
-// segPlanes reads the true faces near the segment, and whether the set is what they hold together or what any of them holds.
-// Any plane serves a face: that of its first facet, or one square to its facets' mean normal.
-func (m *cornerMesh) segPlanes(side *segSide, s [2]r3.Vec, reach float64, without bool, facets []int, mean bool) {
-	mid := s[0].Add(s[1]).Scale(0.5)
-	e, ok := s[1].Sub(s[0]).Normalize()
-	if !ok {
+// opposed proves that segmentWithin finds no bound for the sets a and b, from the normals alone: a face of each set lies in
+// the window, and they face each other so squarely that no move of at most room leads out of both.
+//
+// Every choice of moves asks for one against the plane or the first facet of each of the two faces, n·x ≥ δ and m·x ≥ ε for
+// their normals n and m, with δ and ε no less than the bounds of the two sides. So |x|·|n+m| ≥ (n+m)·x ≥ δ+ε for the move x.
+// Only two faces held on one exact plane may need no move (noFilm).
+func opposed(pair [2]*cornerMesh, sides [2]segSide, room float64) bool {
+	least := (sides[0].delta + sides[1].delta) * (1 - 0x1p-20)
+	apart := func(n, m r3.Vec) bool { return least > room*(n.Add(m).Len()+0x1p-40) }
+	for _, a := range sides[0].planes {
+		for _, b := range sides[1].planes {
+			if !apart(a.normal, b.normal) || !apart(a.first, b.first) || !apart(a.normal, b.first) || !apart(a.first, b.normal) {
+				continue
+			}
+			if s, t := pair[0].surfaceOf(a.facet), pair[1].surfaceOf(b.facet); s.Plane == nil || t.Plane == nil || !s.same(t) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// segFaces lists the true faces near the segment, each with a plane. Any plane serves a face: that of its first facet, or
+// one square to its facets' mean normal. It lists none where they are more than maxHollowFaces.
+func (m *cornerMesh) segFaces(side *segSide, s [2]r3.Vec, facets []int, mean bool) {
+	if _, ok := s[1].Sub(s[0]).Normalize(); !ok {
 		return
 	}
-	half := s[1].Sub(s[0]).Len() / 2
-	size := largestCoordinate(mid) + half + reach
+	mid := s[0].Add(s[1]).Scale(0.5)
 	index := map[int]int{}
-	var parts [][][]r3.Vec
 	for i, f := range facets {
-		tri := TriCorners(m.bm, f)
-		for c := range tri {
-			tri[c] = tri[c].Sub(mid)
-			size = max(size, largestCoordinate(tri[c]))
-		}
-		k, ok := index[m.bm.trueFace(f)]
+		face := m.bm.trueFace(f)
+		k, ok := index[face]
 		if !ok {
 			if len(side.planes) == maxHollowFaces {
 				side.planes = nil
 				return
 			}
 			k = len(side.planes)
-			index[m.bm.trueFace(f)] = k
+			index[face] = k
 			n := side.normals[i]
-			side.planes = append(side.planes, segPlane{normal: n, face: m.bm.trueFace(f), facet: f, height: n.Dot(tri[0])})
-			parts = append(parts, nil)
+			side.planes = append(side.planes, segPlane{normal: n, first: n, face: face, facet: f, height: n.Dot(TriCorners(m.bm, f)[0].Sub(mid))})
 		}
 		side.planes[k].facets = append(side.planes[k].facets, f)
-		parts[k] = append(parts[k], clipAlong(tri, e, half+reach+side.delta, reach+side.delta))
 	}
 	for k := range side.planes {
 		if f := &side.planes[k]; mean && len(f.facets) > 1 {
@@ -1415,6 +1437,32 @@ func (m *cornerMesh) segPlanes(side *segSide, s [2]r3.Vec, reach float64, withou
 			if n, ok := sum.Normalize(); ok {
 				f.normal, f.height = n, n.Dot(TriCorners(m.bm, f.facet)[0].Sub(mid))
 			}
+		}
+	}
+}
+
+// segPlanes reads how the facets lie about the planes segFaces found, and whether the set is what the faces hold together
+// or what any of them holds.
+func (m *cornerMesh) segPlanes(side *segSide, s [2]r3.Vec, reach float64, without bool, facets []int) {
+	if len(side.planes) == 0 {
+		return
+	}
+	mid := s[0].Add(s[1]).Scale(0.5)
+	e, ok := s[1].Sub(s[0]).Normalize()
+	if !ok {
+		return
+	}
+	half := s[1].Sub(s[0]).Len() / 2
+	size := largestCoordinate(mid) + half + reach
+	parts := make([][][]r3.Vec, len(side.planes))
+	for k := range side.planes {
+		for _, f := range side.planes[k].facets {
+			tri := TriCorners(m.bm, f)
+			for c := range tri {
+				tri[c] = tri[c].Sub(mid)
+				size = max(size, largestCoordinate(tri[c]))
+			}
+			parts[k] = append(parts[k], clipAlong(tri, e, half+reach+side.delta, reach+side.delta))
 		}
 	}
 	// Every plane is read against every facet's part.
