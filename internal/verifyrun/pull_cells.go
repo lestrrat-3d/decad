@@ -173,17 +173,26 @@ func ownView(ctx context.Context, b *topo.Body, own topo.Payload) (ownBody, erro
 		// A build that is refused leaves the record unread here; only a cancelled call fails.
 		return ownBody{}, ctx.Err()
 	}
-	theirs, of := topobuild.FacesByRole(b), map[*topo.Face]*topo.Face{}
-	for role, f := range topobuild.FacesByRole(built) {
-		if theirs[role] != nil {
-			of[f] = theirs[role]
-		}
-	}
+	of, ok := matchFaces(topobuild.FacesByRole(built), topobuild.FacesByRole(b))
 	// Every face of one body has its own counterpart in the other, or nothing read on the build speaks for the body.
-	if n := len(topobuild.Faces(built)); len(of) != n || len(topobuild.Faces(b)) != n {
+	if n := len(topobuild.Faces(built)); !ok || len(of) != n || len(topobuild.Faces(b)) != n {
 		return ownBody{}, nil
 	}
 	return ownBody{body: built, own: own, of: of}, nil
+}
+
+// matchFaces pairs the faces of two bodies by role. ok is false where a role of one has no face in the other, where one
+// face's roles name different counterparts, and where two faces name the same one.
+func matchFaces(from, to map[string]*topo.Face) (map[*topo.Face]*topo.Face, bool) {
+	of, back := map[*topo.Face]*topo.Face{}, map[*topo.Face]*topo.Face{}
+	for role, f := range from {
+		g := to[role]
+		if g == nil || of[f] != nil && of[f] != g || back[g] != nil && back[g] != f {
+			return nil, false
+		}
+		of[f], back[g] = g, f
+	}
+	return of, true
 }
 
 // along is the direction the faces of v.body are read against: the pull in the world for the judged body, and c for a
