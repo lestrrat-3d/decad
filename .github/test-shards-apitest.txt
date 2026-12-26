@@ -394,6 +394,7 @@
 2	12.60	TestPatternUnionFlanksCrossTheBaseThenFilletBoreChamfer
 2	0.20	TestPatternUnionFoldsPolygonalPinsIntoAMeshPlate
 2	0.02	TestPatternedCircularGroup
+5	0.60	TestCutWidensHoles
 5	22.40	TestPatternedPairwiseRingOverlap
 2	0.01	TestPlacementCommandsRunOnceAndConsume
 2	0.01	TestPlanarUnionAreaBoundIsTiny

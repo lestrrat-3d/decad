@@ -633,6 +633,13 @@ returns from a clean-nesting cut as `LineSeg{(1,0)→(5,0), t=[0,1]}` — a
 different, computed corner recorded as though it were exact. §7's `δ_walk`
 is what charges that gap into the result's own `sectionDelta`.
 
+**`Cut` whose tool encloses holes of the target.** A through tool that holds some of the target's holes whole
+leaves no cell with every old hole, so the match above misses. `prismcells.MatchEnclosingCut` then asks for two
+cells: the target's `Outer` with the tool and the holes beside it, and the tool's `Outer` with exactly the holes
+missing from the first cell. The first cell is the whole result, recorded through `RecordProfileContext` like a clean
+cut, with the same charges and no cut charge. The enclosed holes' walls are gone, and the tool's wall takes their
+place. A tool that touches a hole it encloses is a miss (below).
+
 **A tangent contact is not clean nesting.** Sketch's arrangement neither cuts
 nor flags a clean tangency: a tool circle or arc touching a target wall at one
 interior point leaves both loops whole, so the match above succeeds. The cut
