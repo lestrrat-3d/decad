@@ -346,7 +346,7 @@ jobs:
 
       # The race shards run fewer cases of these tests (raceDetector in the
       # private tests). This runs every case of them once without -race, and
-      # fails when a name no longer runs.
+      # fails when a name no longer runs or a case is skipped.
       - name: Run the full case sets without -race
         shell: bash
         run: |
@@ -365,6 +365,10 @@ jobs:
           for name in "${tests[@]}"; do
             grep -q "^--- PASS: ${name} " "$log" || { echo "::error::${name} did not run"; exit 1; }
           done
+          if grep -q '^ *--- SKIP' "$log"; then
+            echo "::error::a case was skipped"
+            exit 1
+          fi
 
       - name: Save Go build cache
         uses: ./.github/actions/go-build-cache-save
