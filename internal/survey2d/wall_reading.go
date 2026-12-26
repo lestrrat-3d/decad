@@ -102,7 +102,7 @@ func PrismWallReading(
 		return WallReading{}, err
 	}
 	hBound := heightArmBound(height)
-	out, fits, err := k.Thinnest(budget, FitQuestion{Radius: h/2 - k.Tol, From: math.Nextafter(h-hBound, 0)})
+	out, fits, err := k.Thinnest(budget, FitQuestion{Asked: true, Radius: h/2 - k.Tol, From: math.Nextafter(h-hBound, 0)})
 	if err != nil {
 		return WallReading{}, err
 	}
@@ -137,7 +137,7 @@ func PrismWallReading(
 	// have, or drop one it may have, so the survey is undecided, except where the
 	// section already has a thinner wall than the height can be. A cube's widest
 	// disk has the radius h/2 exactly and clears the gate by the whole of k.tol.
-	thinner := out.HasSpan && proofbound.AdmitAbove(proofbound.MeasuredScalar(h, hBound), out.Span+out.SpanBound) == proofbound.SurvAdmit
+	thinner := out.HasSpan && proofbound.AdmitAbove(proofbound.BoundedSub(proofbound.MeasuredScalar(h, hBound), proofbound.MeasuredScalar(out.Span, out.SpanBound)), 0) == proofbound.SurvAdmit
 	switch {
 	case fits == proofbound.SurvAdmit:
 		agg.Take(h, hBound)

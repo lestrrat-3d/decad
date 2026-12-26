@@ -1,18 +1,26 @@
 package survey2d
 
 import (
-	"cmp"
-	"errors"
 	"math"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
-// thinSearch looks for the thinnest wall alone. Two things that one disk touches
-// are at most its diameter apart, so a pair of items farther apart than a wall
-// already proven bounds no thinner one, and neither does any third item with it.
-// Generate tries every three items instead.
+// thinSearch looks for the thinnest wall alone, among items that lie near each
+// other. Generate tries every three items instead.
+//
+// Let T be the thinnest wall and hi the upper end of a disk already validated.
+// The disk that has T is critical, and the edges and corners that it touches make
+// it: a pair, or three. It touches the finite pieces, so any two of them are at
+// most T apart. If T <= hi, the search therefore tries them, whatever else the
+// lines and circles through far pieces make. If T > hi, the validated disk already
+// reads thinner than the wall, and skipping more cannot raise it.
+//
+// So a skipped disk is either wider than hi or made again by what it touches. The
+// distances need only their rounding as slack: coordinates are at most Scale, so
+// it is far below one Tol, and an arc's box is widened by its own bounds. The
+// slack is 2*crowdReach*Tol, which also covers the 8*Tol by which Validate lets a
+// contact miss the disk, at either end.
 type thinSearch struct {
 	k      *WallKernel
 	budget *proofbound.WorkBudget
@@ -20,13 +28,16 @@ type thinSearch struct {
 	boxes  [][4]float64 // least x and y, greatest x and y
 	spans  ExtremeAggregate
 	hi     float64 // no wall wider than this is looked for
+	open   float64 // least diameter of a disk that Validate could not decide
 	fit    fitSearch
 }
 
 // FitQuestion asks whether some empty disk is wider than Radius. The answer is
 // wanted only while no wall is proven thinner than From. A prism's two caps span a
-// wall only where a disk of half its height fits. The zero value asks nothing.
+// wall only where a disk of half its height fits. Radius may be negative: then any
+// empty disk answers. The zero value asks nothing.
 type FitQuestion struct {
+	Asked        bool
 	Radius, From float64
 }
 
@@ -37,7 +48,7 @@ type fitSearch struct {
 }
 
 // open reports that the question is asked and has no yes yet.
-func (f *fitSearch) open() bool { return f.Radius > 0 && !f.found }
+func (f *fitSearch) open() bool { return f.Asked && !f.found }
 
 // Thinnest is RunBudget for a caller that reads the thinnest spanning disk and
 // not the widest empty one: it leaves Inradius at zero and answers ask instead.
@@ -49,14 +60,15 @@ func (k *WallKernel) Thinnest(budget *proofbound.WorkBudget, ask FitQuestion) (o
 		return WallSurveyOut{}, proofbound.SurvStraddle, err
 	}
 	k.SubTolFar = k.SubTolFar || crowd
-	s := &thinSearch{k: k, budget: budget, spans: MinAggregate(), hi: k.FitMax + k.Tol, fit: fitSearch{FitQuestion: ask}}
-	switch err := s.run(); {
-	case errors.Is(err, ErrWallSurveyUndecided):
-		return WallSurveyOut{}, proofbound.SurvStraddle, nil
-	case err != nil:
+	inf := math.Inf(1)
+	s := &thinSearch{k: k, budget: budget, spans: MinAggregate(), hi: k.FitMax + k.Tol, open: inf, fit: fitSearch{FitQuestion: ask}}
+	if err := s.run(); err != nil {
 		return WallSurveyOut{}, proofbound.SurvStraddle, err
 	}
-	out = WallSurveyOut{Ok: true, Span: math.Inf(1), SubTolFar: k.SubTolFar}
+	if s.open <= s.hi && !math.IsInf(s.open, 1) {
+		return WallSurveyOut{}, proofbound.SurvStraddle, nil
+	}
+	out = WallSurveyOut{Ok: true, Span: inf, SubTolFar: k.SubTolFar}
 	if !s.spans.Empty() || s.spans.Unbounded {
 		span, bound, ok := s.spans.Resolve()
 		if !ok {
@@ -96,111 +108,132 @@ func (s *thinSearch) run() error {
 	}
 	s.items = k.tripleItems(len(eqs))
 	s.boxes = k.itemBoxes(len(eqs))
-	gaps, err := s.pairs()
-	if err != nil {
+	if err := s.pairs(); err != nil {
 		return err
 	}
-	if err := s.triples(eqs, gaps, false); err != nil {
+	if err := s.nearTriples(eqs); err != nil {
 		return err
 	}
 	if !s.fit.open() || s.fit.From > s.hi {
 		return nil
 	}
 	s.fit.all = true
-	return s.triples(eqs, gaps, true) // any three items may make a disk that wide
+	return s.allTriples(eqs) // any three items may make a disk that wide
 }
 
 // reach is how far apart two items of a disk still wanted can lie.
 func (s *thinSearch) reach() float64 { return s.hi + 2*crowdReach*s.k.Tol }
 
-// pairs takes every pair of items from the nearest on and returns their distances.
-func (s *thinSearch) pairs() ([]float64, error) {
-	n := len(s.items)
-	type pair struct {
-		i, j int
-		gap  float64
-	}
-	gaps, all := make([]float64, n*n), make([]pair, 0, n*(n-1)/2)
-	for i := range n {
-		for j := i + 1; j < n; j++ {
-			if err := WallBudgetStep(s.budget); err != nil {
-				return nil, err
-			}
-			g := s.gap(i, j)
-			gaps[i*n+j], gaps[j*n+i] = g, g
-			all = append(all, pair{i, j, g})
-		}
-	}
-	slices.SortStableFunc(all, func(a, b pair) int { return cmp.Compare(a.gap, b.gap) })
+// pairs takes the pairs of items by distance, a band at a time from the nearest
+// on, so that a thin wall is known before the far pairs come up. It keeps no list
+// of pairs.
+func (s *thinSearch) pairs() error {
 	var visitErr error
 	add := func(x, y, r, rBound float64) {
 		if visitErr == nil {
 			visitErr = s.take(DiskCand{X: x, Y: y, R: r, RBound: rBound})
 		}
 	}
-	ne, nv := len(s.k.Elems), len(s.k.Verts)
-	for _, p := range all {
-		if p.gap > s.reach() && !s.fit.open() {
-			break
+	n := len(s.k.Elems) + len(s.k.Verts) // the wedge is taken by WedgeCands
+	from, to := math.Inf(-1), s.k.Scale/64
+	for from <= s.reach() || s.fit.open() {
+		if to > 4*s.k.Scale {
+			to = math.Inf(1)
 		}
-		if err := WallBudgetStep(s.budget); err != nil {
-			return nil, err
-		}
-		switch {
-		case p.j >= ne+nv: // the wedge, taken by WedgeCands
-		case p.j < ne:
-			s.k.PairCands(s.k.Elems[p.i], s.k.Elems[p.j], add)
-		case p.i < ne:
-			s.k.VertexElemCands(s.k.Verts[p.j-ne], s.k.Elems[p.i], add)
-		default:
-			s.k.VertexVertexCands(s.k.Verts[p.i-ne], s.k.Verts[p.j-ne], add)
-		}
-		if visitErr != nil {
-			return nil, visitErr
-		}
-	}
-	return gaps, nil
-}
-
-// triples takes the disks of three items that lie within reach of each other, or
-// with every the disks of any three until one fits.
-func (s *thinSearch) triples(eqs []CircEq, gaps []float64, every bool) error {
-	n := len(eqs)
-	var visitErr error
-	var trio [3]tripleItem
-	add := func(x, y, r, rBound float64) {
-		if visitErr != nil || r <= 4*s.k.Tol && s.k.noTriple(trio, r, rBound) {
-			return
-		}
-		visitErr = s.take(DiskCand{X: x, Y: y, R: r, RBound: rBound})
-	}
-	for i := range n {
-		for j := i + 1; j < n; j++ {
-			if err := WallBudgetStep(s.budget); err != nil {
-				return err
-			}
-			if !every && gaps[i*n+j] > s.reach() {
-				continue
-			}
-			for l := j + 1; l < n; l++ {
-				if !every && max(gaps[i*n+l], gaps[j*n+l]) > s.reach() {
-					continue
-				}
+		for i := range n {
+			for j := i + 1; j < n; j++ {
 				if err := WallBudgetStep(s.budget); err != nil {
 					return err
 				}
-				trio = [3]tripleItem{s.items[i], s.items[j], s.items[l]}
-				SolveTriple([3]CircEq{eqs[i], eqs[j], eqs[l]}, s.k.Scale, add)
+				if s.boxGap(i, j) > to {
+					continue
+				}
+				if g := s.gap(i, j); g <= from || g > to || g > s.reach() && !s.fit.open() {
+					continue
+				}
+				s.pairCands(i, j, add)
 				if visitErr != nil {
 					return visitErr
 				}
-				if every && !s.fit.open() {
-					return nil
+			}
+		}
+		if math.IsInf(to, 1) {
+			return nil
+		}
+		from, to = to, 4*to
+	}
+	return nil
+}
+
+// pairCands makes the disks of the items i < j.
+func (s *thinSearch) pairCands(i, j int, add func(x, y, r, rBound float64)) {
+	ne := len(s.k.Elems)
+	switch {
+	case j < ne:
+		s.k.PairCands(s.k.Elems[i], s.k.Elems[j], add)
+	case i < ne:
+		s.k.VertexElemCands(s.k.Verts[j-ne], s.k.Elems[i], add)
+	default:
+		s.k.VertexVertexCands(s.k.Verts[i-ne], s.k.Verts[j-ne], add)
+	}
+}
+
+// nearTriples takes the disks of three items that lie within reach of each other.
+func (s *thinSearch) nearTriples(eqs []CircEq) error {
+	near := make([]int, 0, len(eqs))
+	for i := range eqs {
+		near = near[:0]
+		for j := i + 1; j < len(eqs); j++ {
+			if err := WallBudgetStep(s.budget); err != nil {
+				return err
+			}
+			if s.within(i, j) {
+				near = append(near, j)
+			}
+		}
+		for a, j := range near {
+			for _, l := range near[a+1:] {
+				if err := WallBudgetStep(s.budget); err != nil {
+					return err
+				}
+				if !s.within(j, l) {
+					continue
+				}
+				if err := s.triple(eqs, i, j, l); err != nil {
+					return err
 				}
 			}
 		}
 	}
 	return nil
+}
+
+// allTriples takes the disks of any three items until one answers the question.
+func (s *thinSearch) allTriples(eqs []CircEq) error {
+	for i := range eqs {
+		for j := i + 1; j < len(eqs); j++ {
+			for l := j + 1; l < len(eqs); l++ {
+				if err := WallBudgetStep(s.budget); err != nil {
+					return err
+				}
+				if err := s.triple(eqs, i, j, l); err != nil || !s.fit.open() {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (s *thinSearch) triple(eqs []CircEq, i, j, l int) error {
+	var err error
+	SolveTriple([3]CircEq{eqs[i], eqs[j], eqs[l]}, s.k.Scale, func(x, y, r, rBound float64) {
+		if err != nil || r <= 4*s.k.Tol && s.k.noTriple([3]tripleItem{s.items[i], s.items[j], s.items[l]}, r, rBound) {
+			return
+		}
+		err = s.take(DiskCand{X: x, Y: y, R: r, RBound: rBound})
+	})
+	return err
 }
 
 // take validates a disk that can be the thinnest wall or answer the question.
@@ -220,10 +253,11 @@ func (s *thinSearch) take(c DiskCand) error {
 		return err
 	}
 	if !ok {
+		// A thinner wall, proven later, still settles the disk that is left open.
 		if thin {
-			return ErrWallSurveyUndecided
+			s.open = min(s.open, math.Nextafter(math.Max(diam.Value-diam.Bound, 0), 0))
 		}
-		s.fit.doubt = true
+		s.fit.doubt = s.fit.doubt || asked != proofbound.SurvReject
 		return nil
 	}
 	if !empty {
@@ -245,12 +279,24 @@ func (s *thinSearch) take(c DiskCand) error {
 	return nil
 }
 
-// gap is a lower bound of the distance between two items. The caps of a partial
-// turn are near everything.
+// within reports that two items are not proven farther apart than reach.
+func (s *thinSearch) within(i, j int) bool {
+	return s.boxGap(i, j) <= s.reach() && s.gap(i, j) <= s.reach()
+}
+
+// gap is a lower bound of the distance between two items, up to its rounding. It
+// is never below boxGap, so that a pair falls into one band.
 func (s *thinSearch) gap(i, j int) float64 {
+	g := s.boxGap(i, j)
 	if s.items[i].plain && s.items[j].plain {
-		return pieceDistance(s.items[i], s.items[j])
+		g = math.Max(g, pieceDistance(s.items[i], s.items[j]))
 	}
+	return g
+}
+
+// boxGap is the distance of the items' boxes. The caps of a partial turn are near
+// everything.
+func (s *thinSearch) boxGap(i, j int) float64 {
 	a, b := s.boxes[i], s.boxes[j]
 	return math.Hypot(max(a[0]-b[2], b[0]-a[2], 0), max(a[1]-b[3], b[1]-a[3], 0))
 }
