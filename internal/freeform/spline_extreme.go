@@ -3,7 +3,9 @@ package freeform
 import (
 	"context"
 	"fmt"
+	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/polynomial"
@@ -340,6 +342,60 @@ func DirectionRats(gu, gv float64) (*big.Rat, *big.Rat, error) {
 	return guR, gvR, nil
 }
 
+// rootGridBits gives the spacing 2^-rootGridBits of the points narrowRoot puts around
+// a root. The value of a polynomial changes with the square of the distance
+// from its turning point, so an extreme read there is good to about 2^-52 of
+// the span's size.
+const rootGridBits = 26
+
+// narrowRoot returns a short interval around the one root that the square-free
+// p has in (a, b], where 0 <= a <= b <= 1. chain is p's Sturm chain. A root of
+// a linear p is exact. Otherwise floats only propose the interval, and the
+// count of the chain proves that the root lies in it; without that proof the
+// answer is a and b.
+func narrowRoot(p polynomial.RatPoly, chain polynomial.SturmChainInt, a, b *big.Rat) (*big.Rat, *big.Rat) {
+	p = polynomial.RpTrim(p)
+	if polynomial.RpDeg(p) == 1 {
+		root := new(big.Rat).Quo(p[0], p[1])
+		root.Neg(root)
+		return root, root
+	}
+	coefficients := make([]float64, len(p))
+	for i, c := range p {
+		coefficients[i], _ = c.Float64()
+	}
+	at := func(t float64) float64 {
+		sum := 0.0
+		for _, c := range slices.Backward(coefficients) {
+			sum = sum*t + c
+		}
+		return sum
+	}
+	lo, _ := a.Float64()
+	hi, _ := b.Float64()
+	rising := at(hi) > 0
+	for range 2 * rootGridBits {
+		mid := lo + (hi-lo)/2
+		if at(mid) > 0 == rising {
+			hi = mid
+		} else {
+			lo = mid
+		}
+	}
+	cell := int64(math.Round(math.Ldexp(lo, rootGridBits)))
+	low, high := big.NewRat(cell-1, 1<<rootGridBits), big.NewRat(cell+1, 1<<rootGridBits)
+	if low.Cmp(a) < 0 {
+		low = a
+	}
+	if high.Cmp(b) > 0 {
+		high = b
+	}
+	if low.Cmp(high) >= 0 || polynomial.SturmCount(chain, low, high) != 1 {
+		return a, b
+	}
+	return low, high
+}
+
 // SpanExtremeEnclosureContext is one span's own reading: a proven enclosure
 // of its minimum value and a proven enclosure of its maximum value, over the
 // linear functional gu·u + gv·v. work is the record's free-form work counter
@@ -404,6 +460,12 @@ func SpanExtremeEnclosureContext(ctx context.Context, span BezierSpan, gu, gv fl
 			// the extended polynomial the recorded span never reaches.
 			continue
 		}
+		if (a == zero || b == one) && polynomial.SturmCount(chain, a, b) == 0 {
+			// The root lies in the part cut off, or at t = 0, whose value is
+			// folded already.
+			continue
+		}
+		a, b = narrowRoot(stationary, chain, a, b)
 		lo, hi := BernsteinHull(BernsteinRestrict(values, a, b))
 		fold(lo, hi)
 	}
