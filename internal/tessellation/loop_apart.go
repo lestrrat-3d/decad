@@ -89,8 +89,7 @@ func nestedLimit(outer, inner LoopShape, floor float64) float64 {
 	if outer.Disc == nil || inner.Disc == nil {
 		return 0
 	}
-	spare := outer.Disc.Radius - proofbound.AbsSumUpper(inner.Disc.Radius, centerDistance(outer, inner),
-		outer.Slack, inner.Slack, floor, floor)
+	spare := outer.Disc.Radius - proofbound.AbsSumUpper(inner.Disc.Radius, centerDistance(outer, inner), floor, floor)
 	// A sixteenth of the spare pays for the rounding of the chords' distances.
 	limit := freeform.DownRound(spare * 15 / 16)
 	if !(limit > 0 && limit < outer.Tol) {
@@ -104,14 +103,14 @@ func centerDistance(a, b LoopShape) float64 {
 }
 
 // shapesApart reports a proof that loops i and j stay apart while every arc
-// moves straight to its chord. False decides nothing.
+// moves straight to its chord. floor holds the slack of both. False decides nothing.
 func shapesApart(ctx context.Context, pts []SectionPoint, a, b []int, sa, sb LoopShape, floor float64) (bool, error) {
 	if sa.Disc != nil && sb.Disc != nil &&
-		centerDistance(sa, sb) > proofbound.AbsSumUpper(sa.Disc.Radius, sb.Disc.Radius, sa.Slack, sb.Slack, floor) {
+		centerDistance(sa, sb) > proofbound.AbsSumUpper(sa.Disc.Radius, sb.Disc.Radius, floor) {
 		return true, nil
 	}
-	if clear, err := discClear(ctx, pts, b, sa, sb, floor); clear || err != nil {
-		return clear, err
+	if apart, err := discClear(ctx, pts, b, sa, sb, floor); apart || err != nil {
+		return apart, err
 	}
 	return discClear(ctx, pts, a, sb, sa, floor)
 }
@@ -127,7 +126,7 @@ func discClear(ctx context.Context, pts []SectionPoint, loop []int, round, other
 	}
 	budget := pairBudget(ctx)
 	c := round.Disc.Center
-	gate := proofbound.AbsSumUpper(round.Disc.Radius, round.Slack, other.Slack, floor)
+	gate := proofbound.AbsSumUpper(round.Disc.Radius, floor)
 	for k, vertex := range loop {
 		if err := budget.Step(); err != nil {
 			return false, err

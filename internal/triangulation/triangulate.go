@@ -419,8 +419,12 @@ func (e earSide) cross(p Point2) float64 {
 // — its two edges are real boundary edges (possibly one from each of two holes
 // sharing a horizontal v-line) — so it is deferred, never collapsed, since
 // merging its edges would drop a boundary edge and crack the shared band. The
-// deferred vertex turns strictly convex once an adjacent corner is clipped, so
-// the pass always makes progress; a pass that clips nothing means the boundary
+// deferred vertex turns strictly convex once an adjacent corner is clipped.
+//
+// Both ends of a bridge stand in the polygon twice, and the reflex copy of an
+// ear's own corner lies on the ear without entering it: the interior angles at the
+// two copies do not overlap. Once a pass clips nothing, the passes after it no
+// longer let such a copy block. A pass that still clips nothing means the boundary
 // self-intersects, which is an error, never a wrong mesh.
 func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 	tris := make([][3]int, 0, len(poly))
@@ -449,6 +453,7 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 		prev, next := poly[(i-1+len(poly))%len(poly)], poly[(i+1)%len(poly)]
 		idx[i] = earVertex{point: p, turn: Cross2(pts[prev], p, pts[next]), index: id}
 	}
+	passCopies := false
 	for len(idx) > 2 {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -475,7 +480,7 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 					continue
 				}
 			} else {
-				blocked, err := earBlocked(ctx, charge, idx, ip, i, in)
+				blocked, err := earBlocked(ctx, charge, idx, ip, i, in, passCopies)
 				if err != nil {
 					return nil, err
 				}
@@ -493,6 +498,10 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 			idx = append(idx[:i], idx[i+1:]...)
 			clipped = true
 			break
+		}
+		if !clipped && !passCopies {
+			passCopies = true
+			continue
 		}
 		if !clipped {
 			// The operand is valid; its CHORDING is too coarse to prove the
@@ -518,7 +527,7 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 // span the boundary edge beside it, and the fan would then miss that edge. A
 // collinear vertex coincident with one of the ear's own corners is a hole
 // bridge's duplicate and blocks nothing.
-func earBlocked(ctx context.Context, charge func(int) error, idx []earVertex, ip, i, in int) (bool, error) {
+func earBlocked(ctx context.Context, charge func(int) error, idx []earVertex, ip, i, in int, passCopies bool) (bool, error) {
 	a, b, c := idx[ip].point, idx[i].point, idx[in].point
 	ab, bc, ca := newEarSide(a, b), newEarSide(b, c), newEarSide(c, a)
 	lowU, highU := min(a.U, b.U, c.U), max(a.U, b.U, c.U)
@@ -537,6 +546,9 @@ func earBlocked(ctx context.Context, charge func(int) error, idx []earVertex, ip
 		}
 		p, turn := vertex.point, vertex.turn
 		if turn > 0 || (turn == 0 && (p == a || p == b || p == c)) {
+			continue
+		}
+		if passCopies && (vertex.index == idx[ip].index || vertex.index == idx[i].index || vertex.index == idx[in].index) {
 			continue
 		}
 		// No corner outside the ear's box lies in the ear. Most corners of a face with many holes end here.
