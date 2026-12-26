@@ -587,12 +587,11 @@ func DirRoundAllow(frame r3.Frame, xform r3.Transform, maxInputAbs float64) floa
 // COLLAPSED holds zero area and the correction is the whole of its bound —
 // which is the point: it is the only term that speaks for it.
 //
-// Every per-facet term is a PROVEN upper bound before it is summed:
-// PerturbedTriangleAreaUpper forms the cross product and both edge vectors in
-// exact dyadic arithmetic and roots them through DySqrtUp, so a thin facet's
-// float cross-product error, which scales with the products rather than the
-// result, never enters. The loft's volume residual depends on it
-// (agent-docs/loft-gear-bounds-design.md §2), so it may not be a float estimate.
+// Every per-facet term is a PROVEN upper bound before it is summed
+// (triangleTerm): rounded floats with their whole rounding charged, and exact
+// dyadic arithmetic for a facet so thin that the charge, which scales with the
+// products rather than the result, would show. The loft's volume residual depends
+// on it (agent-docs/loft-gear-bounds-design.md §2), so it may not be a float estimate.
 // The summation slop of those held terms is SumSlop's. A non-finite vertex
 // answers +Inf: no term can be stated for it.
 func PerturbedAreaUpper(verts []r3.Vec, tris [][3]int, delta float64) float64 {
@@ -669,31 +668,67 @@ func triangleEdgeLengthUpper(a, b r3.Vec) float64 {
 
 // PerturbedTriangleAreaUpper is a PROVEN upper bound on one facet's held area
 // plus PerturbedTriangleAreaAllow's correction, |u' × v'|/2 + delta·(|u'| +
-// |v'|) + 2·delta², with every norm read from exact dyadic coordinates through
-// DySqrtUp and every sum and product rounded outward. A non-finite vertex
-// answers +Inf.
+// |v'|) + 2·delta², with every norm read by triangleTerm and every sum and
+// product rounded outward. A non-finite vertex answers +Inf.
 func PerturbedTriangleAreaUpper(a, b, c r3.Vec, delta float64) float64 {
-	if !FiniteVec(a) || !FiniteVec(b) || !FiniteVec(c) {
+	term := triangleTerm(a, b, c)
+	if !term.ok {
 		return math.Inf(1)
 	}
-	area, lu, lv := perturbedTriangleAreaLifted(a, b, c, proofarith.DyVec(a), proofarith.DyVec(b), proofarith.DyVec(c))
-	return AbsSumUpper(area, perturbedAllow(delta, lu, lv))
+	return AbsSumUpper(term.area, perturbedAllow(delta, term.lu, term.lv))
 }
 
-// perturbedTriangleAreaLifted is PerturbedTriangleAreaUpper's exact part over
-// finite held vertices a, b, c and their dyadic lifts xa, xb, xc: the held
-// area (the root of the exact squared cross product, rounded up) and the
-// proven lengths of both edge vectors u = b-a and v = c-a.
+// triangleTerm is an upper bound on the area of the triangle abc and on the
+// lengths of its edges u = b-a and v = c-a. It is not ok for a non-finite corner.
 //
-// DvSubHeld forms each exact edge vector from the held floats wherever their
-// difference is provably exact, and DvNormUp roots the cross product's square
-// without a big.Int; both return exactly what DvSub and
-// DySqrtUp(DyShift(DvDot(n, n), -2)) return.
-func perturbedTriangleAreaLifted(a, b, c r3.Vec, xa, xb, xc proofarith.DyV3) (area, lu, lv float64) {
+// Where the floats cannot state the area closely, DvSubHeld forms each exact edge
+// vector and DvNormUp roots the exact squared cross product, rounded up.
+func triangleTerm(a, b, c r3.Vec) perturbedTerm {
+	if !FiniteVec(a) || !FiniteVec(b) || !FiniteVec(c) {
+		return perturbedTerm{}
+	}
+	if term, ok := roundedTriangleTerm(a, b, c); ok {
+		return term
+	}
+	xa, xb, xc := proofarith.DyVec(a), proofarith.DyVec(b), proofarith.DyVec(c)
 	u, v := proofarith.DvSubHeld(b, a, xb, xa), proofarith.DvSubHeld(c, a, xc, xa)
-	n := proofarith.DvCross(u, v)
-	area = proofarith.DvNormUp(n, -2)
-	return area, DvLenUpper(u), DvLenUpper(v)
+	return perturbedTerm{area: proofarith.DvNormUp(proofarith.DvCross(u, v), -2), lu: DvLenUpper(u), lv: DvLenUpper(v), ok: true}
+}
+
+// roundedTriangleTerm is triangleTerm in rounded floats. ok is false where the
+// charge for the rounding passes 2^-40 of the area, or a square leaves the range
+// the charge is proven for.
+//
+// Let e = 2^-53, and u, v the exact edges. Each component of the computed edges is
+// within e of the exact one, relatively, so each product of the cross product is
+// within 3.01e of its own, and its component is off by at most
+// 3.01e·(|u_i·v_j| + |u_j·v_i|), plus e times itself for the subtraction. The
+// three sums in brackets have a norm of at most √2·|u|·|v|. So the exact cross
+// product is no longer than (1+e) times the computed one plus 4.3e·|u|·|v|, and
+// half of that is charged as 4e·lu·lv. The 1.8e·lu·lv to spare is at least 2^-1023
+// and covers the products that underflow. A sum of three squares in the range below
+// is at least (1-e)^6 times the exact squared edge, or (1-e)^3 times the computed
+// normal's, as in PerturbedTriangleAreaAllow, and the factors 1+8e and 1+16e cover
+// their roots and every later rounding.
+func roundedTriangleTerm(a, b, c r3.Vec) (perturbedTerm, bool) {
+	const lo, hi = 0x1p-970, 0x1p970
+	u, v := b.Sub(a), c.Sub(a)
+	nx := float64(u.Y*v.Z) - float64(u.Z*v.Y)
+	ny := float64(u.Z*v.X) - float64(u.X*v.Z)
+	nz := float64(u.X*v.Y) - float64(u.Y*v.X)
+	uu := float64(u.X*u.X) + float64(u.Y*u.Y) + float64(u.Z*u.Z)
+	vv := float64(v.X*v.X) + float64(v.Y*v.Y) + float64(v.Z*v.Z)
+	nn := float64(nx*nx) + float64(ny*ny) + float64(nz*nz)
+	// Written so that a NaN is refused too.
+	if !(uu >= lo && uu <= hi && vv >= lo && vv <= hi && nn >= lo && nn <= hi) {
+		return perturbedTerm{}, false
+	}
+	lu, lv := math.Sqrt(uu)*(1+8*UnitRoundoff), math.Sqrt(vv)*(1+8*UnitRoundoff)
+	half, charge := math.Sqrt(nn)/2, 4*UnitRoundoff*lu*lv
+	if charge > half*0x1p-40 {
+		return perturbedTerm{}, false
+	}
+	return perturbedTerm{area: (half + charge) * (1 + 16*UnitRoundoff), lu: lu, lv: lv, ok: true}, true
 }
 
 // perturbedAllow is PerturbedTriangleAreaUpper's correction term,
@@ -703,46 +738,6 @@ func perturbedAllow(delta, lu, lv float64) float64 {
 		ProductUpper(delta, AbsSumUpper(lu, lv)),
 		ProductUpper(2, ProductUpper(delta, delta)),
 	)
-}
-
-// vertexLifter lifts each mesh vertex to dyadics at most once, on first use by
-// a triangle, and remembers a non-finite vertex so that every triangle using
-// it answers +Inf. A vertex no triangle references is never examined.
-type vertexLifter struct {
-	verts  []r3.Vec
-	lifted []proofarith.DyV3
-	state  []uint8 // 0 unseen, 1 finite and lifted, 2 non-finite
-}
-
-func newVertexLifter(verts []r3.Vec) *vertexLifter {
-	return &vertexLifter{
-		verts:  verts,
-		lifted: make([]proofarith.DyV3, len(verts)),
-		state:  make([]uint8, len(verts)),
-	}
-}
-
-// triangle returns the lifted corners of t, or false when a corner is
-// non-finite.
-func (l *vertexLifter) triangle(t [3]int) (xa, xb, xc proofarith.DyV3, ok bool) {
-	ok = true
-	for _, i := range t {
-		if l.state[i] != 0 {
-			ok = ok && l.state[i] == 1
-			continue
-		}
-		if !FiniteVec(l.verts[i]) {
-			l.state[i] = 2
-			ok = false
-			continue
-		}
-		l.lifted[i] = proofarith.DyVec(l.verts[i])
-		l.state[i] = 1
-	}
-	if !ok {
-		return xa, xb, xc, false
-	}
-	return l.lifted[t[0]], l.lifted[t[1]], l.lifted[t[2]], true
 }
 
 func PerturbedAreaUpperContext(
@@ -874,8 +869,6 @@ func perturbedAreaUpperAllows(budget *WorkBudget, verts []r3.Vec, tris [][3]int,
 	return UpRound(total + SumSlop(len(tris), total)), allows, nil
 }
 
-// perturbedTerm is one triangle's perturbedTriangleAreaLifted reading; ok is
-// false when a corner is non-finite.
 // AreaTerm is one facet's proven area and edge lengths as PerturbedAreaUpper
 // sums them. It is a function of the facet's three corners in their order.
 type AreaTerm = perturbedTerm
@@ -886,15 +879,11 @@ type AreaTerm = perturbedTerm
 // same three corners, bit for bit and in the same order.
 func PerturbedAreaUpperCarried(verts []r3.Vec, tris [][3]int, delta float64, carried func(i int) (AreaTerm, bool)) (float64, []AreaTerm) {
 	terms := make([]AreaTerm, len(tris))
-	lifter := newVertexLifter(verts)
 	total := 0.0
 	for i, t := range tris {
 		term, ok := carried(i)
 		if !ok {
-			if xa, xb, xc, finite := lifter.triangle(t); finite {
-				term.area, term.lu, term.lv = perturbedTriangleAreaLifted(verts[t[0]], verts[t[1]], verts[t[2]], xa, xb, xc)
-				term.ok = true
-			}
+			term = triangleTerm(verts[t[0]], verts[t[1]], verts[t[2]])
 		}
 		terms[i] = term
 		if !term.ok {
@@ -906,24 +895,23 @@ func PerturbedAreaUpperCarried(verts []r3.Vec, tris [][3]int, delta float64, car
 	return UpRound(total + SumSlop(len(tris), total)), terms
 }
 
+// perturbedTerm is what triangleTerm reads of one triangle.
 type perturbedTerm struct {
 	area, lu, lv float64
 	ok           bool
 }
 
 // perturbedParallelMin is the triangle count from which the mesh functions
-// lift and measure on several goroutines.
+// measure on several goroutines.
 const perturbedParallelMin = 2048
 
-// perturbedTriangleTerms reads every triangle's exact area and edge lengths,
-// stepping budget once per triangle in triangle order (nil budget: none).
+// perturbedTriangleTerms reads every triangle's area and edge lengths, stepping
+// budget once per triangle in triangle order (nil budget: none).
 //
-// With workers < 2 one vertexLifter serves the triangles in order. Otherwise
-// the vertices a triangle references are marked on the calling goroutine,
-// lifted one per index, and each triangle is measured from the lifted corners
-// on its own index; the calling goroutine then steps budget once per
-// triangle. No worker touches the budget, so the budget fails at the same
-// step as the serial loop and returns the same error.
+// With workers of 2 or more, each triangle is measured on its own index and the
+// calling goroutine then steps budget once per triangle. No worker touches the
+// budget, so the budget fails at the same step as the serial loop and returns the
+// same error.
 func perturbedTriangleTerms(
 	budget *WorkBudget, verts []r3.Vec, tris [][3]int, workers int,
 ) ([]perturbedTerm, error) {
@@ -944,33 +932,9 @@ func perturbedTriangleTerms(
 	if budget != nil {
 		poll = budget.Err
 	}
-	// state: 0 unreferenced, 1 finite and lifted, 2 non-finite.
-	state := make([]uint8, len(verts))
-	for _, t := range tris {
-		state[t[0]], state[t[1]], state[t[2]] = 1, 1, 1
-	}
-	lifted := make([]proofarith.DyV3, len(verts))
-	if _, err := orderedwork.Each(len(verts), workers, 512, poll, func(i int) error {
-		if state[i] == 0 {
-			return nil
-		}
-		if !FiniteVec(verts[i]) {
-			state[i] = 2
-			return nil
-		}
-		lifted[i] = proofarith.DyVec(verts[i])
-		return nil
-	}); err != nil {
-		return nil, err
-	}
 	if _, err := orderedwork.Each(len(tris), workers, 256, poll, func(i int) error {
 		t := tris[i]
-		if state[t[0]] != 1 || state[t[1]] != 1 || state[t[2]] != 1 {
-			return nil
-		}
-		terms[i].area, terms[i].lu, terms[i].lv = perturbedTriangleAreaLifted(
-			verts[t[0]], verts[t[1]], verts[t[2]], lifted[t[0]], lifted[t[1]], lifted[t[2]])
-		terms[i].ok = true
+		terms[i] = triangleTerm(verts[t[0]], verts[t[1]], verts[t[2]])
 		return nil
 	}); err != nil {
 		return nil, err
@@ -989,20 +953,13 @@ func perturbedTriangleTerms(
 func visitPerturbedTriangleTermsSerial(
 	budget *WorkBudget, verts []r3.Vec, tris [][3]int, visit func(int, perturbedTerm),
 ) error {
-	lifter := newVertexLifter(verts)
 	for i, t := range tris {
 		if budget != nil {
 			if err := budget.Step(); err != nil {
 				return err
 			}
 		}
-		xa, xb, xc, ok := lifter.triangle(t)
-		var term perturbedTerm
-		if ok {
-			term.area, term.lu, term.lv = perturbedTriangleAreaLifted(verts[t[0]], verts[t[1]], verts[t[2]], xa, xb, xc)
-			term.ok = true
-		}
-		visit(i, term)
+		visit(i, triangleTerm(verts[t[0]], verts[t[1]], verts[t[2]]))
 	}
 	return nil
 }
