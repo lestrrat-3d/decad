@@ -130,7 +130,7 @@ func (s TrueSurface) near(at r3.Vec) (func(center r3.Vec, reach float64) (slab, 
 	height := -along / n.Len()
 	return func(c r3.Vec, reach float64) (slab, bool) {
 		return slab{normal: unit, height: height - unit.Dot(c),
-			half: proofbound.AbsSumUpper(delta, 4*cornerSlack*(largestCoordinate(at)+math.Abs(height)+c.Len()+reach))}, true
+			half: absSum2(delta, 4*cornerSlack*(largestCoordinate(at)+math.Abs(height)+c.Len()+reach))}, true
 	}, ok
 }
 
@@ -146,7 +146,7 @@ func cylinderTangent(c *SlabCylinder, axis, at r3.Vec, reach float64) (slab, boo
 	}
 	size := largestCoordinate(at) + largestCoordinate(c.Origin) + from.Len() + c.Radius
 	return slab{normal: away.Scale(1 / rho), height: c.Radius - rho,
-		half: proofbound.AbsSumUpper(c.Delta, bend(1/least, reach), 8*cornerSlack*size)}, true
+		half: absSum3(c.Delta, bend(1/least, reach), 8*cornerSlack*size)}, true
 }
 
 // torusTangent is the slab of near for F = d − Minor, with d the distance from the circle. Its second derivative is

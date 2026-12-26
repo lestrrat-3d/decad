@@ -8,6 +8,7 @@ import (
 
 	"github.com/lestrrat-3d/r3"
 
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
@@ -960,38 +961,52 @@ type meetBalls []meetBall
 func (q *meetBalls) push(b meetBall) {
 	h := append(*q, b)
 	*q = h
-	for j := len(h) - 1; j > 0; {
+	j := len(h) - 1
+	for j > 0 {
 		i := (j - 1) / 2
-		if !(h[j].size > h[i].size) {
+		if !(b.size > h[i].size) {
 			break
 		}
-		h[i], h[j] = h[j], h[i]
+		h[j] = h[i]
 		j = i
 	}
+	h[j] = b
 }
 
 // pop removes the first ball.
 func (q *meetBalls) pop() {
 	h := *q
 	n := len(h) - 1
-	h[0] = h[n]
+	b := h[n]
 	h = h[:n]
 	*q = h
-	for i := 0; ; {
-		j := 2*i + 1
-		if j >= n {
-			return
+	if n == 0 {
+		return
+	}
+	i := 0
+	for j := 1; j < n; j = 2*i + 1 {
+		size := h[j].size
+		if j+1 < n {
+			if next := h[j+1].size; next > size {
+				j, size = j+1, next
+			}
 		}
-		if j+1 < n && h[j+1].size > h[j].size {
-			j++
+		if !(size > b.size) {
+			break
 		}
-		if !(h[j].size > h[i].size) {
-			return
-		}
-		h[i], h[j] = h[j], h[i]
+		h[i] = h[j]
 		i = j
 	}
+	h[i] = b
 }
+
+// absSum2 is proofbound.AbsSumUpper of two values, bit for bit, without a slice for them.
+func absSum2(a, b float64) float64 {
+	return proofbound.UpRound(proofbound.UpRound(proof.Abs(a)) + proof.Abs(b))
+}
+
+// absSum3 is proofbound.AbsSumUpper of three values, bit for bit; see absSum2.
+func absSum3(a, b, c float64) float64 { return proofbound.UpRound(absSum2(a, b) + proof.Abs(c)) }
 
 // trueReach is how far from the corner the true pieces of the three facets of a place can meet: how far the farthest part
 // trueParts leaves reaches. charged also allows for the move of an operand the gap tolerance moved.
@@ -1053,8 +1068,8 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 			if !ok {
 				return held
 			}
-			thin, ok := exact(center, proofbound.AbsSumUpper(reach, move))
-			if thin.half = proofbound.AbsSumUpper(thin.half, move); ok && thin.half < held.half {
+			thin, ok := exact(center, absSum2(reach, move))
+			if thin.half = absSum2(thin.half, move); ok && thin.half < held.half {
 				return thin
 			}
 			return held
@@ -1073,7 +1088,7 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 	}
 	var queue meetBalls
 	push := func(place, depth int, center r3.Vec, radius float64) {
-		far := proofbound.AbsSumUpper(center.Len()*(1+cornerSlack), radius)
+		far := absSum2(center.Len()*(1+cornerSlack), radius)
 		ball := meetBall{place: place, center: center, radius: radius, far: min(far, reaches[place]), depth: depth}
 		ball.size = size(ball)
 		queue.push(ball)
@@ -1098,7 +1113,7 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 		missed := false
 		for k, surface := range surfaces[top.place] {
 			s[k] = surface.at(top.center, top.radius)
-			if missed = math.Abs(s[k].height) > proofbound.AbsSumUpper(s[k].half, top.radius)*(1+cornerSlack); missed {
+			if missed = math.Abs(s[k].height) > absSum2(s[k].half, top.radius)*(1+cornerSlack); missed {
 				break
 			}
 		}
@@ -1117,7 +1132,7 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 		}
 		center, radius, ok := planesMeet([3]r3.Vec{s[0].normal, s[1].normal, s[2].normal},
 			[3]float64{s[0].height, s[1].height, s[2].height}, [3]float64{s[0].half, s[1].half, s[2].half})
-		if ok && center.Len() > proofbound.AbsSumUpper(radius, top.radius)*(1+cornerSlack) {
+		if ok && center.Len() > absSum2(radius, top.radius)*(1+cornerSlack) {
 			continue
 		}
 		if ok && radius <= top.radius/2 {
@@ -1127,7 +1142,7 @@ func trueParts(pair [2]*cornerMesh, places []meetPlace, p *rimPoint, charged boo
 		foot, along, tube, ok := slabLine(s)
 		half := top.radius / 2 * (1 + cornerSlack)
 		part := proofbound.UpRound(math.Hypot(half, tube) * (1 + cornerSlack))
-		if !ok || part > 0.75*top.radius || foot.Len() > proofbound.AbsSumUpper(top.radius, tube) {
+		if !ok || part > 0.75*top.radius || foot.Len() > absSum2(top.radius, tube) {
 			// The slabs say no more about this ball.
 			queue.push(top)
 			break
