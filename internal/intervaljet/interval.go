@@ -302,6 +302,37 @@ func (x Jet) Mul(y Jet) Jet {
 	}
 }
 
+// JetTimes is a jet x with every product of Mul(x, k) that does not read k's value, for a scalar jet k whose
+// derivatives stay the same while its value changes.
+type JetTimes struct {
+	x                                     Jet
+	va, vb, aa, vaa, ab, ba, vab, bb, vbb Interval
+}
+
+// Times readies x for Mul by jets with k's derivatives. It does not read k's value.
+func (x Jet) Times(k Jet) JetTimes {
+	return JetTimes{
+		x:  x,
+		va: x.V.Mul(k.A), vb: x.V.Mul(k.B),
+		aa: x.A.Mul(k.A).Mul(Point(2)), vaa: x.V.Mul(k.AA),
+		ab: x.A.Mul(k.B), ba: x.B.Mul(k.A), vab: x.V.Mul(k.AB),
+		bb: x.B.Mul(k.B).Mul(Point(2)), vbb: x.V.Mul(k.BB),
+	}
+}
+
+// Mul is x·k, Jet.Mul bit for bit, for the k of Times with the value v: the same products, added in the same order.
+func (t *JetTimes) Mul(v Interval) Jet {
+	x := &t.x
+	return Jet{
+		V:  x.V.Mul(v),
+		A:  x.A.Mul(v).Add(t.va),
+		B:  x.B.Mul(v).Add(t.vb),
+		AA: x.AA.Mul(v).Add(t.aa).Add(t.vaa),
+		AB: x.AB.Mul(v).Add(t.ab).Add(t.ba).Add(t.vab),
+		BB: x.BB.Mul(v).Add(t.bb).Add(t.vbb),
+	}
+}
+
 // Chain applies a scalar function with value f0 and derivatives f1, f2 at x.
 func (x Jet) Chain(f0, f1, f2 Interval) Jet {
 	return Jet{
