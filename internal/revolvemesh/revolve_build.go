@@ -166,52 +166,114 @@ type AxisBound struct {
 // the worst per-coordinate gap, rounded upward, and +Inf for a non-finite
 // leaf.
 func (l RevolveLift) SweptPointGap(ab AxisBound, xform r3.Transform, u, v float64, uv proofbound.WalkEndBound, sin, cos proofbound.RatInterval, held r3.Vec) float64 {
+	points, ok := l.SweptPoints(ab, xform)
+	if !ok {
+		return math.Inf(1)
+	}
+	at, ok := points.Station(u, v, uv)
+	if !ok {
+		return math.Inf(1)
+	}
+	return SweptGap(points.Place(at, points.Radial(sin, cos)), held)
+}
+
+// SweptPoints encloses the swept points of one lift, axis and placement. It holds what SweptPointGap's enclosure reads of
+// them, so that many points share it. Its steps are exact, so sharing them changes no enclosure.
+type SweptPoints struct {
+	aU, aV, dU, dV proofbound.RatInterval
+	// anchor is the axis anchor lifted through the frame, along is the axis direction, and e0 and e1 are the radial
+	// directions at angle 0 and at a quarter turn.
+	anchor, along, e0, e1 proofbound.IvVec3
+	ex, ey, ez, tr        proofbound.IvVec3
+	unplaced              bool
+}
+
+// SweptStation is one plane point before it turns: its axial point in the frame, and its distance from the axis.
+type SweptStation struct {
+	axial proofbound.IvVec3
+	rho   proofbound.RatInterval
+}
+
+// SweptPoints reads the lift, its axis bound and the placement. It answers false for a non-finite leaf.
+func (l RevolveLift) SweptPoints(ab AxisBound, xform r3.Transform) (SweptPoints, bool) {
 	basis := xform.Basis()
 	vecs := [...]r3.Vec{l.Frame.Origin(), l.Frame.U(), l.Frame.V(), basis.EX, basis.EY, basis.EZ, xform.Translation()}
 	var iv [len(vecs)]proofbound.IvVec3
 	for i, w := range vecs {
 		enc, ok := proofbound.IvVec3Of(w)
 		if !ok {
-			return math.Inf(1)
+			return SweptPoints{}, false
 		}
 		iv[i] = enc
 	}
-	o, fu, fv, ex, ey, ez, tr := iv[0], iv[1], iv[2], iv[3], iv[4], iv[5], iv[6]
-	widen := func(x, w float64) (proofbound.RatInterval, bool) {
-		r, b := proofarith.FloatRat(x), proofarith.FloatRat(math.Abs(w))
-		if r == nil || b == nil {
-			return proofbound.RatInterval{}, false
-		}
-		return proofbound.IntervalWiden(proofbound.PointInterval(r), b), true
-	}
-	var leaves [6]proofbound.RatInterval
-	for i, pair := range [...][2]float64{{l.AU, ab.AU}, {l.AV, ab.AV}, {l.DU, ab.DU}, {l.DV, ab.DV}, {u, uv.U}, {v, uv.V}} {
-		enc, ok := widen(pair[0], pair[1])
+	var axis [4]proofbound.RatInterval
+	for i, pair := range [...][2]float64{{l.AU, ab.AU}, {l.AV, ab.AV}, {l.DU, ab.DU}, {l.DV, ab.DV}} {
+		enc, ok := widened(pair[0], pair[1])
 		if !ok {
-			return math.Inf(1)
+			return SweptPoints{}, false
 		}
-		leaves[i] = enc
+		axis[i] = enc
 	}
-	aU, aV, dU, dV, pu, pv := leaves[0], leaves[1], leaves[2], leaves[3], leaves[4], leaves[5]
+	o, fu, fv := iv[0], iv[1], iv[2]
+	s := SweptPoints{aU: axis[0], aV: axis[1], dU: axis[2], dV: axis[3], ex: iv[3], ey: iv[4], ez: iv[5], tr: iv[6]}
+	s.unplaced = basis == r3.Identity().Basis() && xform.Translation() == r3.Vec{}
+	s.anchor = proofbound.IvVec3Add(o, proofbound.IvVec3Add(proofbound.IvVec3Mul(fu, s.aU), proofbound.IvVec3Mul(fv, s.aV)))
+	s.along = proofbound.IvVec3Add(proofbound.IvVec3Mul(fu, s.dU), proofbound.IvVec3Mul(fv, s.dV))
+	s.e0 = proofbound.IvVec3Add(proofbound.IvVec3Mul(fu, proofbound.IntervalNeg(s.dV)), proofbound.IvVec3Mul(fv, s.dU))
+	s.e1 = proofbound.IvVec3Cross(s.along, s.e0)
+	return s, true
+}
 
-	du, dv := proofbound.IntervalSub(pu, aU), proofbound.IntervalSub(pv, aV)
-	z := proofbound.IntervalAdd(proofbound.IntervalMul(du, dU), proofbound.IntervalMul(dv, dV))
-	rho := proofbound.IntervalSub(proofbound.IntervalMul(dv, dU), proofbound.IntervalMul(du, dV))
+// widened encloses the values within |w| of x. It answers false for a non-finite one of them.
+func widened(x, w float64) (proofbound.RatInterval, bool) {
+	r, b := proofarith.FloatRat(x), proofarith.FloatRat(math.Abs(w))
+	if r == nil || b == nil {
+		return proofbound.RatInterval{}, false
+	}
+	return proofbound.IntervalWiden(proofbound.PointInterval(r), b), true
+}
 
-	a3 := proofbound.IvVec3Add(o, proofbound.IvVec3Add(proofbound.IvVec3Mul(fu, aU), proofbound.IvVec3Mul(fv, aV)))
-	w := proofbound.IvVec3Add(proofbound.IvVec3Mul(fu, dU), proofbound.IvVec3Mul(fv, dV))
-	e0 := proofbound.IvVec3Add(proofbound.IvVec3Mul(fu, proofbound.IntervalNeg(dV)), proofbound.IvVec3Mul(fv, dU))
-	e1 := proofbound.IvVec3Cross(w, e0)
-	radial := proofbound.IvVec3Add(proofbound.IvVec3Mul(e0, cos), proofbound.IvVec3Mul(e1, sin))
-	local := proofbound.IvVec3Add(a3, proofbound.IvVec3Add(proofbound.IvVec3Mul(w, z), proofbound.IvVec3Mul(radial, rho)))
+// Station reads the plane point (u, v), known to within uv. It answers false for a non-finite leaf.
+func (s *SweptPoints) Station(u, v float64, uv proofbound.WalkEndBound) (SweptStation, bool) {
+	pu, okU := widened(u, uv.U)
+	pv, okV := widened(v, uv.V)
+	if !okU || !okV {
+		return SweptStation{}, false
+	}
+	du, dv := proofbound.IntervalSub(pu, s.aU), proofbound.IntervalSub(pv, s.aV)
+	z := proofbound.IntervalAdd(proofbound.IntervalMul(du, s.dU), proofbound.IntervalMul(dv, s.dV))
+	return SweptStation{
+		axial: proofbound.IvVec3Add(s.anchor, proofbound.IvVec3Mul(s.along, z)),
+		rho:   proofbound.IntervalSub(proofbound.IntervalMul(dv, s.dU), proofbound.IntervalMul(du, s.dV)),
+	}, true
+}
 
-	perCoord := 0.0
-	for i := range 3 {
-		placed := proofbound.IntervalAdd(
-			proofbound.IntervalAdd(proofbound.IntervalMul(ex[i], local[0]), proofbound.IntervalMul(ey[i], local[1])),
-			proofbound.IntervalAdd(proofbound.IntervalMul(ez[i], local[2]), tr[i]),
+// Radial is the radial direction at the angle whose sine and cosine sin and cos enclose.
+func (s *SweptPoints) Radial(sin, cos proofbound.RatInterval) proofbound.IvVec3 {
+	return proofbound.IvVec3Add(proofbound.IvVec3Mul(s.e0, cos), proofbound.IvVec3Mul(s.e1, sin))
+}
+
+// Place encloses the point of at in the radial direction, placed.
+func (s *SweptPoints) Place(at SweptStation, radial proofbound.IvVec3) proofbound.IvVec3 {
+	local := proofbound.IvVec3Add(at.axial, proofbound.IvVec3Mul(radial, at.rho))
+	if s.unplaced {
+		return local
+	}
+	var placed proofbound.IvVec3
+	for i := range placed {
+		placed[i] = proofbound.IntervalAdd(
+			proofbound.IntervalAdd(proofbound.IntervalMul(s.ex[i], local[0]), proofbound.IntervalMul(s.ey[i], local[1])),
+			proofbound.IntervalAdd(proofbound.IntervalMul(s.ez[i], local[2]), s.tr[i]),
 		)
-		perCoord = math.Max(perCoord, proofbound.IntervalFloatError(placed, VecComponent(held, i)))
+	}
+	return placed
+}
+
+// SweptGap bounds how far held sits from every point of placed.
+func SweptGap(placed proofbound.IvVec3, held r3.Vec) float64 {
+	perCoord := 0.0
+	for i := range placed {
+		perCoord = math.Max(perCoord, proofbound.IntervalFloatError(placed[i], VecComponent(held, i)))
 	}
 	return proofbound.Radius3D(perCoord)
 }

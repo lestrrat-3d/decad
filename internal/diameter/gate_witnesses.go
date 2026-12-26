@@ -69,21 +69,38 @@ func RevolveWitnesses(budget *proofbound.WorkBudget, input RevolveWitnessInput) 
 	if err != nil || !ok {
 		return GatePoints{}, false, err
 	}
+	swept, ok := input.Lift.SweptPoints(input.AxisBound, input.Transform)
+	if !ok {
+		return GatePoints{}, false, nil
+	}
+	radials := make([]proofbound.IvVec3, len(angles))
+	for i, a := range angles {
+		radials[i] = swept.Radial(a.Sin, a.Cos)
+	}
+	// Both ends of a full turn denote one angle, so they share their enclosures.
+	closed := len(angles) > 1 && sameInterval(angles[0].Sin, angles[1].Sin) && sameInterval(angles[0].Cos, angles[1].Cos)
 	basis := input.Lift.Basis()
 	points := make([]r3.Vec, 0, len(stations)*len(angles))
 	allow := 0.0
 	for _, s := range stations {
-		uv := proofbound.WalkEndBound{
+		at, ok := swept.Station(s.U, s.V, proofbound.WalkEndBound{
 			U: proofbound.AbsSumUpper(s.Bound.U, input.SectionDelta),
 			V: proofbound.AbsSumUpper(s.Bound.V, input.SectionDelta),
-		}
+		})
 		z, rho := input.Axis.ToAxis(s.U, s.V)
-		for _, a := range angles {
+		var placed proofbound.IvVec3
+		for i, a := range angles {
 			if err := budget.Step(); err != nil {
 				return GatePoints{}, false, err
 			}
+			if !ok {
+				return GatePoints{}, false, nil
+			}
+			if i != 1 || !closed {
+				placed = swept.Place(at, radials[i])
+			}
 			held := input.Lift.Point(basis, input.Transform, z, rho, a.Phi)
-			gap := input.Lift.SweptPointGap(input.AxisBound, input.Transform, s.U, s.V, uv, a.Sin, a.Cos, held)
+			gap := revolvemesh.SweptGap(placed, held)
 			if !proofbound.FiniteVec(held) || !tolerance.UsableMagnitude(gap) {
 				return GatePoints{}, false, nil
 			}
@@ -92,6 +109,11 @@ func RevolveWitnesses(budget *proofbound.WorkBudget, input RevolveWitnessInput) 
 		}
 	}
 	return GatePoints{Points: points, Allow: allow}, true, nil
+}
+
+// sameInterval reports that a and b have the same ends.
+func sameInterval(a, b proofbound.RatInterval) bool {
+	return a.Lo.Cmp(b.Lo) == 0 && a.Hi.Cmp(b.Hi) == 0
 }
 
 // CapArc is one trimmed cap contour arc whose stations may witness a body's
