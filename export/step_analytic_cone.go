@@ -19,7 +19,7 @@ func supportsAnalyticCone(face *decad.Face, cone decad.Cone) bool {
 	loops := face.Loops()
 	written, ok := facedeparture.StatedCone(face)
 	if ok {
-		cone = written.Cone
+		cone = decad.Cone(written.Cone)
 	}
 	if ok && written.Pointed {
 		return supportsAnalyticCircleLoop(loops[0])
@@ -141,7 +141,7 @@ func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face,
 	loops := face.Loops()
 	written, ok := facedeparture.StatedCone(face)
 	if ok {
-		cone = written.Cone
+		cone = decad.Cone(written.Cone)
 	}
 	if ok && written.Pointed {
 		return b.addPointedConeFace(ctx, face, written)
@@ -215,7 +215,7 @@ func (b *analyticSTEPBuilder) addPointedConeFace(ctx context.Context, face *deca
 	if !ok {
 		return 0, fmt.Errorf("%w: cone seam has no direction", decad.ErrDegenerate)
 	}
-	surface, err := b.conicalSurface(written.Cone, reference)
+	surface, err := b.conicalSurface(decad.Cone(written.Cone), reference)
 	if err != nil {
 		return 0, err
 	}
