@@ -382,6 +382,10 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 			return nil, err
 		}
 	}
+	var frame revolvemesh.CellFrame
+	if proofs {
+		frame = revolvemesh.NewCellFrame(p.ideal, angular)
+	}
 	faceCells := map[*topo.Face]revFaceExtent{}
 	cellSlack := 0.0
 	cellVolume := new(big.Rat)
@@ -415,7 +419,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 			if !proofs {
 				continue
 			}
-			slack, err := revolveproof.CellSlack(p.ideal, angular, lo, hi, coord)
+			slack, err := revolveproof.CellSlack(frame, lo, hi, coord)
 			if err != nil {
 				return nil, err
 			}

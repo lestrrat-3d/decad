@@ -24,9 +24,9 @@ func EmitRings(loops [][]RevMeridian, angular RevolveAngular, basis RevolveBasis
 		fixed[i] = a.Lo.Sign() == 0 && a.Hi.Sign() == 0 && b.Lo.Sign() == 0 && b.Hi.Sign() == 0 &&
 			VecComponent(basis.E0, i) == 0 && VecComponent(basis.E1, i) == 0
 	}
-	// radials[l] is the ideal radial direction at angular index l, the term
-	// of RevolveIdealPoint's sum that every ring shares; the pole's covers
-	// every angle at once.
+	// The ideal sample is X(z, ρ, φ) = a3 + z·w + ρ·e(φ). radials[l] is e at
+	// angular index l, which every ring shares; the pole's covers every angle
+	// at once.
 	radials := make([]proofbound.IvVec3, angular.Samples)
 	for l := range angular.Samples {
 		radials[l] = proofbound.IvVec3Add(proofbound.IvVec3Mul(idealBasis.E0, angular.CosIv[l]), proofbound.IvVec3Mul(idealBasis.E1, angular.SinIv[l]))
