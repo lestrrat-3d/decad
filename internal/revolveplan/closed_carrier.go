@@ -88,7 +88,7 @@ func (rp Payload) CompleteRing(ctx context.Context) (CompleteRingRecord, bool, e
 	if !zok || !rok || !mok || proof.DyCmp(z, wz) != 0 || proof.DyCmp(rho, wr) != 0 || proof.DyCmp(minor, wm) != 0 {
 		return CompleteRingRecord{}, false, nil
 	}
-	if !proofbound.FiniteVec(rp.Frame.Origin()) || !proofbound.FiniteVec(rp.Frame.U()) || !proofbound.FiniteVec(rp.Frame.V()) || !closedCardinalBasis(rp.Frame.U(), rp.Frame.V(), rp.Frame.N()) {
+	if rp.OriginRest != (r3.Vec{}) || !proofbound.FiniteVec(rp.Frame.Origin()) || !proofbound.FiniteVec(rp.Frame.U()) || !proofbound.FiniteVec(rp.Frame.V()) || !closedCardinalBasis(rp.Frame.U(), rp.Frame.V(), rp.Frame.N()) {
 		return CompleteRingRecord{}, false, nil
 	}
 	anchor := proof.DvAdd(proof.DyVec(rp.Frame.Origin()), proof.DvAdd(proof.DvScale(proof.DyVec(rp.Frame.U()), d[2]), proof.DvScale(proof.DyVec(rp.Frame.V()), d[3])))

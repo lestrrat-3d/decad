@@ -26,7 +26,7 @@ var errInexactPoint = fmt.Errorf(`%w: a mirrored meridian point is not exact`, d
 // Every relation is compared exactly; anything else reports false.
 func axisMirror(a, b Payload) (r3.Transform, bool) {
 	// A rounded axis states no line the two could be proven to share.
-	if !plainFullTurn(a) || !plainFullTurn(b) || a.Ax.DU != b.Ax.DU || a.Ax.DV != b.Ax.DV ||
+	if !plainFullTurn(a) || !plainFullTurn(b) || a.OriginRest != (r3.Vec{}) || b.OriginRest != (r3.Vec{}) || a.Ax.DU != b.Ax.DU || a.Ax.DV != b.Ax.DV ||
 		max(a.Ax.AUBound, a.Ax.AVBound, a.Ax.DUBound, a.Ax.DVBound,
 			b.Ax.AUBound, b.Ax.AVBound, b.Ax.DUBound, b.Ax.DVBound) != 0 {
 		return r3.Transform{}, false

@@ -1878,13 +1878,28 @@ already is a record of §29.6. No condition of a route changes.
 
 Only the Revolve's plane is restated (`prismplacement.Restated`). The meridian, the axis and the turn keep their plane
 coordinates, so no point of the meridian is computed. The new plane is solved in exact fractions against the other
-placement. Its origin and its two axes must be floats, which `r3.NewFrame` must keep. A swept point also uses the direction
+placement. Its two axes must be floats, which `r3.NewFrame` must keep. Its origin is held as two floats per coordinate:
+`Payload.Frame` holds the nearest one and `Payload.OriginRest` what it leaves. The plane's true origin is their exact sum. A swept point also uses the direction
 square to the plane, `U × V`. Both placements are orthonormal to rounding only, so equal meridians do not prove equal
 sweeps. The lifted exact product must therefore equal the old one up to sign. The sign does not matter, because a full
 turn takes in the same points either way round. So a mirrored Revolve is taken too.
 
-A step whose numbers are no floats in the other placement, such as 0.1 mm, is refused here, and so is a turn whose sine and
-cosine are rounded, 90 degrees included. The mesh path takes such a pair.
+So a tool drawn at 25 and moved by 0.1 or 1/3 is taken, although the sum is no float. An origin that two floats do not hold
+is refused, and so is a turn whose sine and cosine are rounded, 90 degrees included. The mesh path takes such a pair. A
+prism's record has one float per coordinate, so a prism whose new origin needs two is refused too.
+
+`OriginRest` is zero in every record but `revolveseat.Part`'s `Turned` and `Tool`. Its readers follow one rule: a reader
+takes both numbers or refuses the record.
+
+| Reader | What it does with `OriginRest` |
+|---|---|
+| `RevolveLift.Basis` and `Point` | keep the floats that the frame alone gives |
+| `RevolveLift`'s exact readings, `IdealBasis`, `MeridianGap` and the wall normals | take the true origin, so the bounds of corners, rims, normals, the mesh and `Bounds` cover it |
+| `revolvemass.Centroid` | adds it to the exact rounding of the anchor and to the size of the origin |
+| `revolvebore.SpanOf` | solves the axis's place in the section from the true anchor; the directions stay exact |
+| `pointquery`'s reading of a Revolve | takes the exact sum |
+| `ballAlong` | carries it to the ball's new plane |
+| `Section` (§29.5), §29.8, common-axis Booleans, `MapAxial`, `SameSet`, `CylinderSteps`, `TurnedCells`, the closed ring and the section clip | refuse it, or compare it |
 
 The restated operand is a node with the Revolve's own faces and names and no document handle. It serves these routes and
 the attribution of the result's faces, and it is not kept.
@@ -1932,7 +1947,9 @@ the attribution of the result's faces, and it is not kept.
 | `TestRoundToolAtAnOddPlaceIsExact` | a cone cut from and a ball joined to a plate at 25, 25.1 and 33.3, drawn there and drawn at the origin and moved, a countersunk `Hole` there, and a plate moved by 0.1 | the faces, the volume within a bound under 1e-6 mm³ and `Verify` Sound |
 | `TestSpanOfReadsTheAxisInFractions` | plates about an axis at (16, 16): at 4, at 0.1, with their normal against the axis, and at height 0.1 | the axis in the section and the caps as exact fractions, and `Rounded` where a cap has no float |
 | `TestRoundToolAtAnOddHeightIsExact` | a cone and a stepped tool cut from a plate and a cone joined to it, their planes at the heights 0.1, −0.3 and 1/3 | the faces, the volume within a bound under 1e-6 mm³, a mesh, `Verify` Sound, and the same after a second hole |
+| `TestRoundToolMovedByAnOddStepIsExact` | a cone and a ball drawn at 25 and moved by 0.1 and 1/3, aside and in height, cut from a plate, and the ball joined to it | the faces, the volume within a bound under 1e-6 mm³, a located point, a mesh and `Verify` Sound |
+| `TestMovedHoleHoldsItsTrueAxis` | a stepped tool drawn at (25, 25) and moved by 0.1 and 1/3, and the drilled plate moved on by 1024 | each corner lies within its own bound of the true place, taken in fractions |
 | `TestTurnedHoleRimHoldsARoundedCap` | a cone that widens by 100 mm per millimetre, drawn at 0.1 and cut by the plate's top | the rim's corner lies within its bound of the true radius, taken in fractions |
 | `TestTurnedHoleRefusesAnEndAtARoundedCap` | a tool drawn at 0.1 that ends at the float beside the plate's top | no turned hole |
-| `TestRestatedKeepsTheSweep` | a plane under steps, mirrors, a shared rounded turn, an inexact step and a relative map that stretches the normal | the exact lift of the plane, or a refusal |
+| `TestRestatedKeepsTheSweep` | a plane under steps, mirrors, a shared rounded turn, steps that round and a relative map that stretches the normal | the exact lift of the plane, or a refusal |
 | `TestBallMeetsPlateHoleAtItsRim` | a hole that touches the rims of the flat ends from inside, and one that crosses them | not the record: a refusal or a mesh whose stated bound holds the true volume |

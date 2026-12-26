@@ -48,6 +48,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
+	"github.com/lestrrat-3d/r3"
 )
 
 // Hooks are the root-owned parts of the dispatch.
@@ -170,14 +171,22 @@ func movedRevolveRoutes(ctx context.Context, op meshbool.OperationKind, env topo
 	if !ok {
 		return nil, a, b, nil
 	}
-	body, ok, err := commonAxisRevolve(ctx, op, env, ra, rb, hooks)
+	var body *topo.Body
+	var err error
+	// A plane origin held as two floats belongs in a prism's turned parts alone.
+	inPart := besideFloats(ra) || besideFloats(rb)
+	if ok = false; !inPart {
+		body, ok, err = commonAxisRevolve(ctx, op, env, ra, rb, hooks)
+	}
 	switch {
 	case err == nil && ok:
 		if hooks.Partial != nil {
 			*hooks.Partial, *hooks.FinerMesh = true, true
 		}
 	case err == nil && op == meshbool.OpIntersect:
-		body, ok, err = revolveinset.Common(ctx, env, ra, rb)
+		if !inPart {
+			body, ok, err = revolveinset.Common(ctx, env, ra, rb)
+		}
 	case err == nil && op == meshbool.OpCut:
 		body, ok, err = revolveinset.Cut(ctx, env, ra, rb)
 	case err == nil && op == meshbool.OpUnion:
@@ -187,6 +196,12 @@ func movedRevolveRoutes(ctx context.Context, op meshbool.OperationKind, env topo
 		return nil, a, b, ctx.Err()
 	}
 	return body, ra, rb, nil
+}
+
+// besideFloats says that body is a Revolve whose plane origin takes two floats per coordinate.
+func besideFloats(body *topo.Body) bool {
+	rp, ok := body.Payload.(revolveplan.Payload)
+	return ok && rp.OriginRest != (r3.Vec{})
 }
 
 // prismReading is sweep's node with pp as its record: what the attribution of a result's faces reads. It has no handle,

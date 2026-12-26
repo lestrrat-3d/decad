@@ -60,8 +60,8 @@ func prismUnder(pp prismrecord.Payload, to r3.Transform) (prismrecord.Payload, b
 	if !ExactPrism(pp) {
 		return prismrecord.Payload{}, false
 	}
-	frame, ok := prismplacement.Restated(prismplacement.Operand{Frame: pp.Frame, Xform: pp.Xform}, to)
-	if !ok {
+	frame, rest, ok := prismplacement.Restated(prismplacement.Operand{Frame: pp.Frame, Xform: pp.Xform}, r3.Vec{}, to)
+	if !ok || rest != (r3.Vec{}) {
 		return prismrecord.Payload{}, false
 	}
 	normal := func(f r3.Frame, m r3.Transform) proofarith.DyV3 {

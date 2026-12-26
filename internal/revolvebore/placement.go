@@ -43,8 +43,8 @@ func (p AxialPrism) SourceSegment(i int) int {
 // mapped level is an axis coordinate. The frame is proven against the Revolve at the axis coordinates low and high,
 // which must be distinct and exact. ok is false when the prism's normal is not the axis or a mapped value rounds.
 func MapAxial(ctx context.Context, rp revolveplan.Payload, low, high float64, tool prismrecord.Payload) (AxialPrism, bool, error) {
-	target, ok := axialFrame(rp, low, high)
-	if !ok {
+	target, _, ok := axialFrame(rp, low, high)
+	if !ok || rp.Lift().BasisRound(rp.Basis())[0] != 0 {
 		return AxialPrism{}, false, nil
 	}
 	pa, pb := target.PlacementOperand(), tool.PlacementOperand()
@@ -92,11 +92,11 @@ func (s AxialSpan) Rounded() bool {
 // section stays where it is, so a corner whose distance from the axis is no float is no miss, and neither is a cap whose axis
 // coordinate rounds: the caller asks AxialSpan.Rounded. ok is false when the section's axes are not the axial frame's up to order and sign, or when a check of MapAxial fails.
 func SpanOf(rp revolveplan.Payload, low, high float64, tool prismrecord.Payload) (AxialSpan, bool) {
-	target, ok := axialFrame(rp, low, high)
+	target, anchor, ok := axialFrame(rp, low, high)
 	if !ok {
 		return AxialSpan{}, false
 	}
-	m, ok := prismplacement.AxisMapOf(tool.PlacementOperand(), target.PlacementOperand())
+	m, ok := prismplacement.AxisMapAt(tool.PlacementOperand(), target.PlacementOperand(), anchor)
 	if !ok {
 		return AxialSpan{}, false
 	}
@@ -123,22 +123,25 @@ func SpanOf(rp revolveplan.Payload, low, high float64, tool prismrecord.Payload)
 	return out, out.Z0 < out.Z1 && proofarith.FloatRat(out.Z0) != nil && proofarith.FloatRat(out.Z1) != nil
 }
 
-// axialFrame is a prism from low to high in the exact frame whose origin is the Revolve's axis point and whose normal is
-// its axis direction, proven against the Revolve at both levels.
-func axialFrame(rp revolveplan.Payload, low, high float64) (prismrecord.Payload, bool) {
+// axialFrame is a prism from low to high in the frame whose origin is the float nearest the Revolve's axis point and whose
+// normal is its axis direction, exactly. The directions are proven against the Revolve at both levels. The vector returned
+// is the true axis point, before the placement; it is the frame's own origin where BasisRound's first number is zero.
+func axialFrame(rp revolveplan.Payload, low, high float64) (prismrecord.Payload, proofarith.DyV3, bool) {
 	if !(low < high) {
-		return prismrecord.Payload{}, false
+		return prismrecord.Payload{}, proofarith.DyV3{}, false
 	}
 	b := rp.Basis()
-	if rp.Lift().BasisRound(b) != ([4]float64{}) {
-		return prismrecord.Payload{}, false
+	round := rp.Lift().BasisRound(b)
+	anchor, ok := rp.Lift().ExactAnchor()
+	if !ok || [3]float64(round[1:]) != ([3]float64{}) {
+		return prismrecord.Payload{}, proofarith.DyV3{}, false
 	}
 	frame, err := r3.NewFrame(b.A3, b.E0, b.E1)
 	if err != nil || frame.U() != b.E0 || frame.V() != b.E1 || frame.N() != b.W {
-		return prismrecord.Payload{}, false
+		return prismrecord.Payload{}, proofarith.DyV3{}, false
 	}
 	target := prismrecord.Payload{Frame: frame, Xform: rp.Xform, Z0: low, Z1: high}
-	return target, sameAxisLevels(rp, target.PlacementOperand(), low, high)
+	return target, anchor, sameAxisLevels(rp, target.PlacementOperand(), low, high)
 }
 
 // sameRevolveCaps compares both cap axis points and planes denoted by the

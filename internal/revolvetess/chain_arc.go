@@ -182,7 +182,7 @@ func tessellateChainLinearRevolve(ctx context.Context, b *topo.Body, chain revol
 	if proofbound.IsNonFinite(sweep) || proofbound.IsNonFinite(radius) {
 		return refuse("the chain arc Sweep has no finite chord envelope")
 	}
-	ideal, ok := revolvemesh.IdealBasis(lift.Frame, lift.AU, lift.AV, lift.DU, lift.DV)
+	ideal, ok := lift.IdealBasis()
 	if !ok {
 		return refuse("the chain arc Sweep has no enclosed axis basis")
 	}

@@ -24,7 +24,7 @@ func AxisIdentical(a, b revolveaxis.Frame) bool {
 // common-axis Boolean path.
 func CommonAxisPair(a, b Payload) bool {
 	if !plainFullTurn(a) || !plainFullTurn(b) ||
-		a.Frame != b.Frame || a.Xform != b.Xform || a.Phi0 != b.Phi0 || a.Phi1 != b.Phi1 {
+		a.Frame != b.Frame || a.OriginRest != b.OriginRest || a.Xform != b.Xform || a.Phi0 != b.Phi0 || a.Phi1 != b.Phi1 {
 		return false
 	}
 	return a.Ax.AU == b.Ax.AU && a.Ax.AV == b.Ax.AV &&
