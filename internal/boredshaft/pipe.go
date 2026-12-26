@@ -340,7 +340,7 @@ func (s seat) hold(tool prismrecord.Payload) (b Bore, length iv, ok bool) {
 		return Bore{}, iv{}, false
 	}
 	own := axesOf(tool, tu, tv)
-	_, _, radius, _ := circle(s.prism)
+	radius := radiusOf(s.prism)
 	defect := 4 * (s.defect + toolDefect)
 	reach := radius + (s.prism.Z1 - s.prism.Z0) + s.frame.Origin.Len() + own.Origin.Len() + (tool.Z1 - tool.Z0)
 	// Both held centres are off the ones their records denote.
@@ -382,6 +382,5 @@ func (s seat) measure(tool prismrecord.Payload, joined bool) (Cut, bool) {
 
 // plain reports whether pp is a round prism whose ends are where it records them.
 func plain(pp prismrecord.Payload) bool {
-	_, _, _, ok := circle(pp)
-	return ok && math.Abs(pp.Z0Delta)+math.Abs(pp.Z1Delta) == 0
+	return radiusOf(pp) > 0 && math.Abs(pp.Z0Delta)+math.Abs(pp.Z1Delta) == 0
 }
