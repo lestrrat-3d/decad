@@ -2843,6 +2843,7 @@
 12	0.01	TestExtrudeToPartialRevolveStartCapWithUncertainAngleRefuses
 12	0.01	TestFaceSizeIsUnchanged
 12	4.70	TestFacetedRetainedBlendAreaCharge
+12	1.00	TestFacetedRetainedBlendLineOnCylinderNames
 12	17.60	TestFacetedRetainedBlendParallelCylindersConcave
 12	60.10	TestFacetedRetainedBlendSphereRim
 12	0.02	TestFacetedWallSurveyProvesAThinPlateTooThin
