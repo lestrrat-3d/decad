@@ -55,6 +55,11 @@ func (d Angle) Valid() bool {
 	return d.Span != nil || (d.Rad != nil && d.Turn != nil)
 }
 
+// Same reports two angles stated by the same turns and radians. An angle held as a span is the same as none.
+func (d Angle) Same(e Angle) bool {
+	return d.Span == nil && e.Span == nil && d.Valid() && e.Valid() && d.Rad.Cmp(e.Rad) == 0 && d.Turn.Cmp(e.Turn) == 0
+}
+
 // Neg encloses the denoted angle's negation.
 func (d Angle) Neg() Angle {
 	if !d.Valid() {

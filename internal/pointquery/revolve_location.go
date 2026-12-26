@@ -8,7 +8,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
-	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -26,6 +25,9 @@ type revolveReading struct {
 // readRevolve reads rp, or returns unread for a
 // record the route does not read exactly.
 func readRevolve(budget *proofbound.WorkBudget, rp revolveplan.Payload) (reading, error) {
+	if !rp.Full {
+		return readTurn(budget, rp)
+	}
 	axis, ok := exactRevolveAxis(rp)
 	if !ok {
 		return unread{}, nil
@@ -158,24 +160,8 @@ func exactRevolveAxis(rp revolveplan.Payload) (revolveAxis, bool) {
 // or clear of the build's snap band. Any other meridian reports false. Each
 // segment, ring piece and point it reads charges budget one step.
 func readMeridian(budget *proofbound.WorkBudget, rp revolveplan.Payload, axis revolveAxis) (profileRing, bool, error) {
-	for _, loop := range append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...) {
-		if err := budget.Step(); err != nil {
-			return profileRing{}, false, err
-		}
-		for _, segment := range loop.Segments {
-			if err := budget.Step(); err != nil {
-				return profileRing{}, false, err
-			}
-			if line, ok := segment.(sectionrecord.LineSeg); ok && !isWholeRange(line.TStart, line.TEnd) {
-				return profileRing{}, false, nil
-			}
-		}
-	}
-	rings, ok, err := readProfile(budget, rp.Profile)
+	rings, ok, err := readClosedRings(budget, rp.Profile)
 	if err != nil || !ok {
-		return profileRing{}, false, err
-	}
-	if closed, err := rings.closed(budget); err != nil || !closed {
 		return profileRing{}, false, err
 	}
 	for _, ring := range append([]loopRing{rings.outer}, rings.holes...) {
