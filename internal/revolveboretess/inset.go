@@ -21,19 +21,24 @@ import (
 	"github.com/lestrrat-3d/decad/internal/triangulation"
 )
 
-// Inset meshes a prism with turned holes and bosses (agent-docs/coplanar-contact-design.md §29.6): the prism's mesh
+// Inset meshes a prism or a turned host with turned holes and bosses (agent-docs/coplanar-contact-design.md §29.6): its mesh
 // without the caps that a part opens, each hole's mesh turned over and each boss's as it is, without its discs, and each
 // opened cap triangulated again with the rims of the discs as holes. A rim's corners are the hole mesh's own, so both faces share them. The audit of the whole
 // mesh proves the parts apart everywhere else. Without proofs the audit checks the facets' areas alone, and the mesh
 // states neither its embedding nor its volume proof.
 func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord float64, proofs bool) (*topo.Mesh, error) {
 	env := topo.Env{Doc: &topo.Document{}, Ref: body.Origin.Producer, Alloc: ScratchAlloc{}}
-	prism, holes, err := p.Bodies(ctx, env)
+	base, holes, err := p.Bodies(ctx, env)
 	if err != nil {
 		return nil, err
 	}
-	pm, err := prismtess.Build(ctx, prism, p.Prism, func(loop, seg int) string { return fmt.Sprintf("side(%d,%d)", loop, seg) },
-		chord, proofs, nil, 0)
+	var pm *topo.Mesh
+	if p.Host != nil {
+		pm, err = revolvetess.TessellateRevolve(ctx, base, p.Host.Turned, chord, sourceLevel(proofs))
+	} else {
+		pm, err = prismtess.Build(ctx, base, p.Prism, func(loop, seg int) string { return fmt.Sprintf("side(%d,%d)", loop, seg) },
+			chord, proofs, nil, 0)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +50,7 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 		}
 		tools[i] = attach(h, tm)
 	}
-	return sew(ctx, body, p.Prism, prism, prismCaps(prism), pm, tools, proofs)
+	return sew(ctx, body, p.Prism, base, p.Caps(base), pm, tools, proofs)
 }
 
 // prismCaps are a prism's low and high cap.

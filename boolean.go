@@ -717,8 +717,8 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	return nil, first
 }
 
-// turnedHoles reports that b's own shape is the record of a prism with turned holes and bosses (agent-docs/coplanar-contact-design.md
-// §29.6).
+// turnedHoles reports that b's own shape is the record of a prism or a turned body with turned holes and bosses
+// (agent-docs/coplanar-contact-design.md §29.6).
 func (b *Body) turnedHoles() bool {
 	_, ok := ownNode(b).ReadPayload().(revolveinset.Payload)
 	return ok
@@ -731,8 +731,8 @@ func (b *Body) joinedPipe() bool {
 	return ok
 }
 
-// sewnRecord reports that b's own shape is one of the records of parts sewn together at their flat faces: a prism with
-// turned holes or a joined pipe, or a turned part with straight holes (agent-docs/coplanar-contact-design.md §29.8). The
+// sewnRecord reports that b's own shape is one of the records of parts sewn together at their flat faces: a prism or
+// a turned body with turned holes, a prism with a joined pipe, or a turned part with straight holes (agent-docs/coplanar-contact-design.md §29.8). The
 // ordinary Boolean is then its second shape.
 func (b *Body) sewnRecord() bool {
 	_, ok := ownNode(b).ReadPayload().(revolveinset.Bored)

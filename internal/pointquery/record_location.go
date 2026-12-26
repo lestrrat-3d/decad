@@ -31,7 +31,7 @@ func (unread) locate(*proofbound.WorkBudget, r3.Vec) (Location, bool, error) {
 // LocateRecord classifies the world point p against the solid n's own analytic
 // record denotes: a straight prism
 // (agent-docs/point-containment-design.md §7), a stacked prism or a
-// stack BRep (§9), a full solid Revolve (§10) and a prism less turned holes. Every other payload, and
+// stack BRep (§9), a full solid Revolve (§10) and either one with turned holes and bosses. Every other payload, and
 // every record or point those routes leave open, reports decided false; the
 // caller then classifies against the verified mesh (§2). The first call keeps its reading of the
 // record on n (§7.5). p must be finite.
@@ -75,18 +75,23 @@ func readRecord(budget *proofbound.WorkBudget, payload topo.Payload) (reading, e
 	return unread{}, nil
 }
 
-// insetReading is a prism, the tools of its turned holes and those of its bosses.
+// insetReading is a prism or a turned host, the tools of its turned holes and those of its bosses.
 type insetReading struct {
-	prism         reading
+	base          reading
 	holes, bosses []reading
 }
 
 func readInset(budget *proofbound.WorkBudget, in revolveinset.Payload) (reading, error) {
-	prism, err := readPrism(budget, in.Prism)
+	var out insetReading
+	var err error
+	if in.Host != nil {
+		out.base, err = readRevolve(budget, in.Host.Turned)
+	} else {
+		out.base, err = readPrism(budget, in.Prism)
+	}
 	if err != nil {
 		return nil, err
 	}
-	out := insetReading{prism: prism}
 	for _, v := range in.Voids {
 		hole, err := readRevolve(budget, v.Tool)
 		if err != nil {
@@ -104,10 +109,10 @@ func readInset(budget *proofbound.WorkBudget, in revolveinset.Payload) (reading,
 	return &out, nil
 }
 
-// locate meets the prism's answer with the complement of each hole's tool, and joins each boss's tool to that. No
+// locate meets the base's answer with the complement of each hole's tool, and joins each boss's tool to that. No
 // boss's tool reaches a hole.
 func (r *insetReading) locate(budget *proofbound.WorkBudget, p r3.Vec) (Location, bool, error) {
-	at, decided, err := r.prism.locate(budget, p)
+	at, decided, err := r.base.locate(budget, p)
 	for _, tool := range r.holes {
 		if err != nil || !decided || at == Outside {
 			break

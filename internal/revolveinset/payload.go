@@ -1,4 +1,4 @@
-// Package revolveinset builds a straight prism with turned holes and bosses along its sweep
+// Package revolveinset builds a straight prism or a turned body with turned holes and bosses along its axis
 // (agent-docs/coplanar-contact-design.md §29.6).
 package revolveinset
 
@@ -25,8 +25,8 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// Payload is the record of a prism with turned holes and bosses. Names are those of the faces the prism's walls and caps
-// come from, by their role in the prism.
+// Payload is the record of a prism, or of a turned host, with turned holes and bosses. Names are those of the faces the
+// walls and caps of the prism or the host come from, by their role in it.
 type Payload struct {
 	revolveseat.Inset
 	Names map[string]Names
@@ -45,6 +45,20 @@ func namesOf(face *topo.Face) Names {
 // caps are the roles of a prism's caps in the order of revolveseat.Part.Discs.
 var caps = [2]string{provenance.RoleCapStart, provenance.RoleCapEnd}
 
+// capRoles are the roles, in the prism or the host, of the two faces that hold the parts' discs.
+func (p Payload) capRoles() [2]string {
+	if p.Host == nil {
+		return caps
+	}
+	return [2]string{fmt.Sprintf("side(0,%d)", p.Host.Faces[0]), fmt.Sprintf("side(0,%d)", p.Host.Faces[1])}
+}
+
+// Caps are the two faces of base, the prism's or the host's body, that hold the parts' discs.
+func (p Payload) Caps(base *topo.Body) [2]*topo.Face {
+	faces, roles := topobuild.FacesByRole(base), p.capRoles()
+	return [2]*topo.Face{faces[roles[0]], faces[roles[1]]}
+}
+
 // Transform returns the placement all parts share.
 func (p Payload) Transform() r3.Transform { return p.Prism.Xform }
 
@@ -53,6 +67,11 @@ func (p Payload) Transform() r3.Transform { return p.Prism.Xform }
 func (p Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	p.Prism.Xform, p.Voids, p.Bosses = composed, slices.Clone(p.Voids), slices.Clone(p.Bosses)
 	p.made = [2][]*topo.Body{}
+	if p.Host != nil {
+		host := *p.Host
+		host.Turned.Xform = composed
+		p.Host = &host
+	}
 	for _, parts := range [][]revolveseat.Part{p.Voids, p.Bosses} {
 		for i := range parts {
 			parts[i].Turned.Xform, parts[i].Tool.Xform = composed, composed
@@ -69,14 +88,20 @@ type Hole struct {
 	Joined bool
 }
 
-// Bodies returns the prism and the body of each of p.Parts, which other bodies share: a caller only reads the parts.
+// Bodies returns the prism, or the host, and the body of each of p.Parts, which other bodies share: a caller only reads the parts.
 func (p Payload) Bodies(ctx context.Context, env topo.Env) (*topo.Body, []Hole, error) {
-	prism, err := prismrecord.Build(ctx, env, p.Prism, freeform.NewFreeformWork())
+	var base *topo.Body
+	var err error
+	if p.Host != nil {
+		base, err = revolveplan.Build(ctx, env, p.Host.Turned, freeform.NewFreeformWork())
+	} else {
+		base, err = prismrecord.Build(ctx, env, p.Prism, freeform.NewFreeformWork())
+	}
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(prism.Lumps) != 1 || len(prism.Lumps[0].Shells) != 1 {
-		return nil, nil, fmt.Errorf("%w: a prism with turned holes needs one shell", decaderr.ErrUnsupported)
+	if len(base.Lumps) != 1 || len(base.Lumps[0].Shells) != 1 {
+		return nil, nil, fmt.Errorf("%w: a body with turned holes needs one shell", decaderr.ErrUnsupported)
 	}
 	parts := p.Parts()
 	holes := make([]Hole, len(parts))
@@ -102,10 +127,10 @@ func (p Payload) Bodies(ctx context.Context, env topo.Env) (*topo.Body, []Hole, 
 			holes[i].Discs[c] = disc
 		}
 	}
-	return prism, holes, nil
+	return base, holes, nil
 }
 
-// Build makes the prism's body with the holes' faces in place of their discs. A disc's rim becomes a hole of the cap,
+// Build makes the prism's or the host's body with the holes' faces in place of their discs. A disc's rim becomes a hole of the cap,
 // shared with the turned face that leaves it.
 func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	body, holes, err := p.Bodies(ctx, env)
@@ -121,12 +146,11 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 		*list = append(*list, h.Body)
 		holes[i] = h.copied(env.Alloc)
 	}
-	faces := topobuild.FacesByRole(body)
-	for role, face := range faces {
+	covers := p.Caps(body) // by the roles that the names below replace
+	for role, face := range topobuild.FacesByRole(body) {
 		names := p.Names[role]
 		face.Origins, face.Upstream = slices.Clone(names.Origins), slices.Clone(names.Upstream)
 	}
-	covers := [2]*topo.Face{faces[caps[0]], faces[caps[1]]}
 	sewn, err := openCaps(env, body, &covers, holes)
 	if err != nil {
 		return nil, err

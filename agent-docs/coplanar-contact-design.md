@@ -1712,6 +1712,26 @@ holes' and with the bosses', with every bound added. All parts are taken in one 
 coordinates together and a step per hole would add that sum to each of them again. The body has the prism's diameter, because the farthest points of a prism lie on the
 outline of its section and no hole reaches that. With a boss that diameter is a lower bound.
 
+**A turned host** (`revolveseat.OnRing`, `Inset.Host`). The body may be a full Revolve instead of a prism, such as a flange
+with a hub. Its parts then stand on its flat ring faces, about axes parallel to its own.
+
+- The host is a full Revolve under §29.1's exactness, whose meridian has whole lines and arcs only. An arc counts by its
+  whole circle. Its basis is exact, and its three directions are exactly of unit length and square to one another. The
+  ring's caps are then the host's flat faces, and its radii are true distances. A host drawn in a plane turned by an angle
+  whose sine is rounded takes the ordinary Boolean; one moved after it is made does not.
+- The tool's distance from the host's axis picks a ring of the host. Every meridian segment lies nearer to the axis than that
+  distance, lies farther from it, or is flat and passes it. Exactly two pass it. The ring runs from the farthest of the first
+  kind to the nearest of the second, and no farther than the two flat segments do.
+- Between those two circles the meridian consists of the two flat segments. In the whole column over the ring the host is
+  therefore the straight prism between them. That prism is the record's `Prism`, and every test above reads it.
+- The host may have material above or below its flat faces outside the column. So each part's circle is that of its whole
+  tool, for a hole as for a boss, and lies strictly inside the ring.
+
+A later part must fit in the ring of the first one. The body has the host's faces, names, volume, mesh and point location in the
+prism's place, and the host's diameter. A flat face with a hub above it can still be proved whole, because "Everything else"
+below asks for one side of the cap per facet and not for all facets together. A facet that passes the cap's height, as
+those of a bore through the hub do, leaves the cap in the check of single pairs. A straight cut after a turned hole takes the ordinary Boolean.
+
 **A later straight cut** (`Payload.cutStraight`). `(P − T) − K = (P − K) − T`, so the exact section cut of §3 of
 `agent-docs/prism-boolean-design.md` answers for the prism alone. Its result must keep the prism's frame, placement and
 levels, and hold each hole's and boss's circle strictly inside again, so no straight tool passes through a boss. It must also leave every loop of both sections whole: a face
@@ -1867,6 +1887,9 @@ the attribution of the result's faces, and it is not kept.
 | `TestJoinedPipeKeepsTheBooleanUnbuilt` | `Verify` and a turn of a plate with a handle | the ordinary Boolean stays unbuilt, and has the same faces when built |
 | `TestJoinedPipeRecordNeedsCleanFeet` | a tube, and bars through the plate, sunk in, over its edge and on a hole | no record, and the ordinary Boolean's volume within its bound |
 | `TestTurnedHolesKeepTheBooleanUnbuilt` | queries, `Verify` and a further hole on a countersunk plate | the ordinary Boolean stays unbuilt until an operation needs it |
+| `TestCountersunkFlangeIsExact` | a flange with a hub: eight countersunk holes, a blind hole from below and a pin joined on, then turned | the closed volume within a bound under 1e-6 mm³ after each step, the kinds of all faces, ten points and `Verify` Sound |
+| `TestCountersinkNearTheHubGoesToTheMesh` | tools that touch the hub's foot or the rim, and one clear of the hub in the flange that cuts into it above | no exact record, and a stated bound that holds the true volume |
+| `TestCountersunkFlangeKeepsTheBooleanUnbuilt` | two holes in a flange and one from below in its hub, beside documents that allow no record, and tools that cross a wall | the record with the ordinary Boolean's faces and names, which stays unbuilt, or no record |
 | `TestHoldsReadsADiscAwayFromTheOrigin` | discs inside a section, over its edge and over one of its holes | only the disc strictly inside is held |
 | `TestTurnedHolesRefuseContact` | two countersinks whose circles touch or overlap, one that touches the plate's edge, one over a straight hole | the ordinary Boolean's body, its volume within its bound |
 | `TestTurnedHoleOpenings` | meridians with one and two openings, and with a second axis run, an arc over a cap, a ring, a flat step in a cap or a cut end within its charge | the openings found, or none |

@@ -17,9 +17,11 @@ import (
 )
 
 // Inset is a straight prism less turned holes and with turned bosses, all along its sweep
-// (agent-docs/coplanar-contact-design.md §29.6).
+// (agent-docs/coplanar-contact-design.md §29.6). Where Host is set the body is that turned body instead, with the same
+// parts in it, and Prism is the ring of it that OnRing found around them.
 type Inset struct {
 	Prism  prismrecord.Payload
+	Host   *Host
 	Voids  []Part
 	Bosses []Part
 }
@@ -46,7 +48,8 @@ type Part struct {
 // false when a condition fails or is not decided.
 func (in Inset) AddVoid(ctx context.Context, tool *topo.Body, origins func(role string) []provenance.Ref) (Inset, bool, error) {
 	v, ok, err := in.part(ctx, meshbool.OpIntersect, tool, origins)
-	if err != nil || !ok || !apart(v, in.Voids, v.reach, false) || !apart(v, in.Bosses, v.whole, true) {
+	if err != nil || !ok || !apart(v, in.Voids, v.reach, false) || !apart(v, in.Bosses, v.whole, true) ||
+		in.Host != nil && !holds(in.Prism.Profile, v.centre, v.whole) { // beyond the caps too, the host is near
 		return Inset{}, false, err
 	}
 	in.Voids = append(slices.Clip(in.Voids), v)
@@ -190,7 +193,7 @@ func quarterTurned(rp revolveplan.Payload, quarters int) (revolveplan.Payload, b
 // again lie strictly inside the section, a boss with its whole tool, so that no straight cut to this section meets it.
 func (in Inset) On(prism prismrecord.Payload) (Inset, bool) {
 	was := in.Prism
-	if prism.Frame != was.Frame || prism.Xform != was.Xform || prism.Z0 != was.Z0 || prism.Z1 != was.Z1 || !ExactPrism(prism) {
+	if in.Host != nil || prism.Frame != was.Frame || prism.Xform != was.Xform || prism.Z0 != was.Z0 || prism.Z1 != was.Z1 || !ExactPrism(prism) {
 		return Inset{}, false
 	}
 	for _, v := range in.Voids {

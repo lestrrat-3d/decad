@@ -355,6 +355,13 @@ func BodyGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *to
 			return g, ok, err
 		}
 		return vertexGatePoints(budget, body, 0)
+	case revolveinset.Payload:
+		if pl.Host != nil {
+			if g, ok, err := revolveGatePoints(budget, pl.Host.Turned); err != nil || ok {
+				return g, ok, err
+			}
+			return vertexGatePoints(budget, body, 0)
+		}
 	case revolveinset.Bored:
 		// No hole reaches the wall of the turned part, where its farthest points lie, so the body has that part's diameter.
 		if g, ok, err := keptPoints(budget, body, revolvePoints(budget, pl.Turned)); err != nil || ok {

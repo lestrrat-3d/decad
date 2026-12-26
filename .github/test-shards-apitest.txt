@@ -3987,3 +3987,5 @@
 4	2.00	TestHolesInTurnedShaftOutsideTheClass
 3	13.00	TestAreaWhereWallsLieOnOneAnother
 14	6.00	TestAreaOfADiscLessARodOnItsWall
+14	17.50	TestCountersunkFlangeIsExact
+0	5.00	TestCountersinkNearTheHubGoesToTheMesh

@@ -350,7 +350,7 @@ Internal packages:
 - `revolvebore/`: Operand gates for an axial prism bore through a Revolve
 - `revolveboretess/`: Cap rim extraction and exact held-plane checks for Revolve bore meshes
 - `revolvecontactmemo/`: Exact keys and bounded document-owned certificates for completed Revolve facet-contact audits
-- `revolveinset/`: The records of a straight prism with turned holes
+- `revolveinset/`: The records of a straight prism or a turned body with turned holes
 - `revolveloftfaces/`: Builds LoftFaces bodies and authenticates their cap sections
 - `revolvemass/`: Revolve moments and centroid bounds.
 - `revolvemesh/`: Revolve rings

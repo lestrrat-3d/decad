@@ -347,7 +347,7 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 			return body, ok, err
 		}
 	}
-	// agent-docs/coplanar-contact-design.md §29.6: a prism less a turned part along its sweep.
+	// agent-docs/coplanar-contact-design.md §29.6: a prism or a turned body less a turned part along its axis.
 	if hooks.Inset && op == meshbool.OpCut {
 		if body, ok, err := revolveinset.Cut(ctx, env, a, b); err != nil || ok {
 			return body, ok, err
