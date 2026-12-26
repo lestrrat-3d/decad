@@ -4076,3 +4076,4 @@
 7	0.10	TestShellOpensAnObliqueSide
 15	2.00	TestTurnedToolIsExact
 15	0.50	TestTurnedToolWithItsOwnPlacementMoves
+14	7.00	TestTurnedToolWithAnUnreadOutline

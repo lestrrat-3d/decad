@@ -106,7 +106,11 @@ func (in Inset) near(rp revolveplan.Payload) (revolveplan.Payload, *lean, bool) 
 	if err != nil || !ok || frame.Origin() != origin || frame.U() != u || frame.V() != v {
 		return miss()
 	}
-	e := new(big.Rat).Mul(d, m.radius())
+	far, ok := m.radius()
+	if !ok {
+		return miss() // a part of the meridian is not read, so nothing bounds how far the turn takes it
+	}
+	e := new(big.Rat).Mul(d, far)
 	e.Add(e, rootUp(dot3(rest, rest)))
 	if e.Sign() == 0 {
 		return miss() // rp is such a Revolve itself
@@ -144,8 +148,9 @@ func gramGap(l [3][3]*big.Rat) *big.Rat {
 	return out
 }
 
-// radius bounds how far the meridian reaches from the axis's anchor. An arc counts by its whole circle.
-func (m meridian) radius() *big.Rat {
+// radius bounds how far the meridian reaches from the axis's anchor. An arc counts by its whole circle. ok is false
+// where a segment is unread (readSeg): a spline, or an arc or circle that was cut.
+func (m meridian) radius() (*big.Rat, bool) {
 	most := new(big.Rat)
 	take := func(z, r, by *big.Rat) {
 		if far := new(big.Rat).Add(by, rootUp(new(big.Rat).Add(new(big.Rat).Mul(z, z), new(big.Rat).Mul(r, r)))); far.Cmp(most) > 0 {
@@ -157,11 +162,14 @@ func (m meridian) radius() *big.Rat {
 			take(s.cz, s.cr, rootUp(s.rMax2))
 			continue
 		}
+		if !s.line {
+			return nil, false
+		}
 		for _, e := range []end{s.start, s.end} {
 			take(e.z, e.r, new(big.Rat).Mul(m.charge, big.NewRat(2, 1)))
 		}
 	}
-	return most
+	return most, true
 }
 
 // leaningPart is anyPart for a tool whose placement a rounded turn made. A ball is tried about each axis of its own plane.
