@@ -481,11 +481,13 @@ func (m *cornerMesh) loadSurfaces() {
 func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeReads) (set placeSet, beside []meetPlace, alone placeTally, ok bool) {
 	slack := 4 * cornerSlack * largestCoordinate(p.at)
 	reads.seen = reads.seen[:0]
-	// asked lists the places whose searches count, each with what its search found, nil where it is put off. steps adds up the
-	// balls that were not pinned, and owed how many more the searches put off go through at least.
+	// asked lists the places whose searches count, each with what its search found, nil where it is put off, and how far the
+	// operands were read when it was asked for. steps adds up the balls that were not pinned, and owed how many more the
+	// searches put off go through at least.
 	type askedPlace struct {
 		n     int
 		found *placeSearch
+		reach [2]float64
 	}
 	var asked []askedPlace
 	steps, owed := 0, 0
@@ -513,14 +515,35 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 	// tooMany reports that the places asked for so far need more steps than pinnedParts takes, which then fails whatever else
 	// is found. It puts the search of place n off where sharedSteps tells a part of them: the next place may settle it.
 	tooMany := func(n int) bool {
+		reach := [2]float64{pair[0].reach, pair[1].reach}
 		if reads.searches[n] == nil && !pair[0].metered {
 			if least := sharedSteps(pair, reads.places[n], p, maxMeetSteps-steps-owed); least > 0 {
-				asked, owed = append(asked, askedPlace{n: n}), owed+least
+				asked, owed = append(asked, askedPlace{n: n, reach: reach}), owed+least
 				return steps+owed > maxMeetSteps
 			}
 		}
-		asked = append(asked, askedPlace{n, search(n)})
+		asked = append(asked, askedPlace{n, search(n), reach})
 		return steps+owed > maxMeetSteps
+	}
+	// fail ends the reading without places. How far the operands were read bounds what a corner without places depends on, so
+	// the searches put off must not extend it: it goes back to the first place where the searches so far need too many steps.
+	// Only places asked for before the last change of the reach can matter.
+	fail := func() (placeSet, []meetPlace, placeTally, bool) {
+		last, sum := [2]float64{pair[0].reach, pair[1].reach}, 0
+		for _, a := range asked {
+			if a.reach == last || pair[0].metered {
+				break
+			}
+			if a.found == nil {
+				steps = 0
+				a.found = search(a.n)
+			}
+			if sum += a.found.larger; sum > maxMeetSteps {
+				pair[0].reach, pair[1].reach = a.reach[0], a.reach[1]
+				break
+			}
+		}
+		return placeSet{along: set.along}, nil, alone, false
 	}
 	joined := []meetPlace{{}}
 	for i := 0; i < len(joined); i++ {
@@ -529,7 +552,7 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 		for k, m := range pair {
 			facets[k] = m.nearPlace(facets[k][:0], p.at, from)
 			if m.err != nil || m.openNear(facets[k], p.at, from) {
-				return placeSet{along: set.along}, nil, alone, false
+				return fail()
 			}
 		}
 		for k, m := range pair {
@@ -547,27 +570,28 @@ func followPlaces(pair [2]*cornerMesh, p *rimPoint, through bool, reads *placeRe
 					set.along = true
 					beside = append(beside, *l)
 					if tooMany(n) {
-						return set, nil, alone, false
+						return fail()
 					}
 					continue
 				}
 				if len(joined) >= maxMeetPlaces {
-					return placeSet{along: set.along}, nil, alone, false
+					return fail()
 				}
 				if through && tooMany(n) {
-					return set, nil, alone, false
+					return fail()
 				}
 				joined = append(joined, *l)
 			}
 		}
 		if pair[0].err != nil || pair[1].err != nil {
-			return placeSet{along: set.along}, nil, alone, false
+			return fail()
 		}
 	}
-	for _, a := range asked {
+	for i := range asked {
+		a := &asked[i]
 		if a.found == nil {
 			if a.found = search(a.n); steps > maxMeetSteps {
-				return set, nil, alone, false
+				return fail()
 			}
 		}
 		alone.add(*a.found)
@@ -1096,6 +1120,13 @@ type pieceSlab struct {
 	exact   func(center r3.Vec, reach float64) (slab, bool)
 }
 
+// steady reports that the held slab stays the same about every ball that holds a point of b, but for a rounding of its height
+// below an eighth of its half width. The center of such a ball lies within 2 radii of b's, and the slab's half width holds
+// 4·cornerSlack times the way to the facet's corner already.
+func (s *pieceSlab) steady(b meetBall) bool {
+	return 0x1p-48*(b.center.Len()+2*b.radius) <= s.half/8
+}
+
 // sharedCurve counts how many balls that are not pinned the search of one place goes through at least, taking the largest
 // ball first until one is pinned. It tells where the wall lies on the same surface as a face of the crease, for the three
 // pieces then share a stretch of a curve, and the search can only divide it.
@@ -1111,8 +1142,8 @@ type pieceSlab struct {
 //     more than 6r. So the surface still has a slab, and its part for the bend is less than at b. The parts for rounding
 //     grow with the way to the center alone: the whole slab grows less than 4 times. At b it is at most a quarter of the held
 //     slab, so at b' the exact slab is still the thinner one, and the held slab is not read.
-//   - The held slab of a plane may be read, but it is the same about every ball, and the exact plane lies in its middle half
-//     all over b. So x lies in both.
+//   - The held slab of a plane may be read, but it is the same about every ball (steady), and the exact plane lies in its
+//     middle half all over b. So x lies in both.
 //   - x lies on the crease's two surfaces, so in their exact slabs. The wall is the same cylinder as one of them, or a plane
 //     that lies within cornerSlack times p's largest coordinate of it all over b. x lies as near to the wall then, and the
 //     slab of a plane is at least 4 times that thick, wherever its center is. The two planes need not share a curve.
@@ -1125,8 +1156,8 @@ type pieceSlab struct {
 // are not pinned. Balls of one depth do not come of one another, and their numbers add up.
 //
 // A straight line all three pieces share, such as where a round face runs into a flat one along its axis, needs less
-// (onLine). It is one line for every ball: it lies in the held slabs, which do not change, and within cornerSlack times p's
-// largest coordinate of the exact surfaces, whose slabs are all thicker than that. So no step drops a point of it that lies
+// (onLine). It is one line for every ball: it lies in the held slabs, which do not change, and nearer to the exact surfaces
+// than half their slabs' least width at any center. So no step drops a point of it that lies
 // before the faces that end the crease, however round a surface is, and all its points in b before those faces are kept.
 type sharedCurve struct {
 	// at is the corner.
@@ -1151,7 +1182,7 @@ const maxSharedDepth = 5
 
 // add takes the ball b, which is not pinned, and reports that the count is done.
 func (c *sharedCurve) add(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) bool {
-	if b.depth > maxSharedDepth {
+	if b.depth > maxSharedDepth || b.depth == 0 && !mayShare(pieces) {
 		return true
 	}
 	c.taken[b.depth]++
@@ -1164,6 +1195,21 @@ func (c *sharedCurve) add(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) boo
 		c.steps = max(c.steps, total)
 	}
 	return c.steps > c.enough
+}
+
+// mayShare reports whether the three pieces can share a stretch least counts: the wall is one surface with a face of the
+// crease, or two of the three are planes.
+func mayShare(pieces [3]pieceSlab) bool {
+	planes := 0
+	for _, piece := range pieces {
+		switch {
+		case piece.surface.Plane != nil:
+			planes++
+		case piece.surface.Cylinder == nil:
+			return false
+		}
+	}
+	return planes >= 2 || pieces[0].surface.same(pieces[2].surface) || pieces[1].surface.same(pieces[2].surface)
 }
 
 // least is the least number of balls that are not pinned the search goes through from b on, b among them, or 0.
@@ -1186,7 +1232,7 @@ func (c *sharedCurve) least(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) i
 			return 0
 		}
 		if piece.surface.Plane != nil {
-			if planeGap(s[k], piece.held(b.center), b.radius) > piece.half/2 {
+			if planeGap(s[k], piece.held(b.center), b.radius) > piece.half/2 || !piece.steady(b) {
 				return 0
 			}
 		} else if s[k].half > piece.half/4 {
@@ -1286,7 +1332,7 @@ func (c *sharedCurve) onLine(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) 
 		return math.Abs(s.normal.Dot(x)-s.height) <= by && math.Abs(s.normal.Dot(y)-s.height) <= by
 	}
 	for _, piece := range pieces {
-		if !within(piece.held(b.center), piece.half/2) || !piece.surface.holdsLine(c.at.Add(b.center), x, y, c.slack) {
+		if !within(piece.held(b.center), piece.half/2) || !piece.steady(b) || !piece.surface.holdsLine(c.at.Add(b.center), x, y) {
 			return 0
 		}
 	}
@@ -1298,25 +1344,27 @@ func (c *sharedCurve) onLine(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) 
 	return (to - from) / 2
 }
 
-// holdsLine reports whether the stretch from x to y, relative to at, lies within slack of the cylinder s. It holds for any
-// plane, which onLine reads itself, and for no other surface.
-func (s TrueSurface) holdsLine(at, x, y r3.Vec, slack float64) bool {
+// holdsLine reports whether the stretch from x to y, relative to at, lies on the cylinder s, as near as its slab tells at any
+// center. It holds for any plane, which onLine reads itself, and for no other surface.
+func (s TrueSurface) holdsLine(at, x, y r3.Vec) bool {
 	if s.Cylinder == nil {
 		return s.Plane != nil
 	}
 	axis, ok := s.Cylinder.Axis.Normalize()
-	if !ok {
+	// Wherever it is read, the slab is at least 8·cornerSlack·size thick to either side. The rounding here is less than
+	// cornerSlack·size/8 for a stretch that does not lie much farther off than size.
+	size := largestCoordinate(s.Cylinder.Origin) + s.Cylinder.Radius
+	if !ok || !(largestCoordinate(at)+x.Len()+y.Len() <= 4*size) {
 		return false
 	}
 	away := func(v r3.Vec) r3.Vec {
 		from := at.Add(v).Sub(s.Cylinder.Origin)
 		return from.Sub(axis.Scale(from.Dot(axis)))
 	}
-	p, q := away(x), away(y)
+	p, q, slack := away(x), away(y), cornerSlack*size
 	// Between its ends the stretch comes nearer to the axis by at most the square of half its lean over the radius.
-	lean := q.Sub(p).Len()
-	return math.Abs(p.Len()-s.Cylinder.Radius) <= slack/2 && math.Abs(q.Len()-s.Cylinder.Radius) <= slack/2 &&
-		lean*lean <= slack*s.Cylinder.Radius
+	return math.Abs(p.Len()-s.Cylinder.Radius) <= slack && math.Abs(q.Len()-s.Cylinder.Radius) <= slack &&
+		q.Sub(p).Len() <= math.Sqrt(slack)*math.Sqrt(s.Cylinder.Radius)
 }
 
 // planeGap is how far a point of the middle plane of s within reach of the origin can lie from the middle plane of t.
