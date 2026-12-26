@@ -59,12 +59,18 @@ func NewHeldCheck(run func(context.Context) error) *HeldCheck {
 }
 
 // SetRefusal records that c will refuse: its builder found err and no run can lift it. It MUST be called before c is
-// shared. The check still decides what Verify reports.
+// shared. It says that c cannot pass, not that err is what Verify reports, which the check's run still decides.
 func (c *HeldCheck) SetRefusal(err error) { c.refusal = err }
 
-// Refusal is the refusal SetRefusal recorded, or nil. It lets a command that builds its own tools replace them before a
-// result that is bound to be refused leaves it.
-func (c *HeldCheck) Refusal() error { return c.refusal }
+// Refusal is a refusal c is known to give without a run: the one a completed run kept, or else the one SetRefusal
+// recorded. It is nil when none is known. It lets a command that builds its own tools replace them before a result that
+// is bound to be refused leaves it.
+func (c *HeldCheck) Refusal() error {
+	if _, err := c.Answer(); err != nil {
+		return err
+	}
+	return c.refusal
+}
 
 // NewMeshCheck returns the check of a mesh that a payload makes on demand beside its exact record. Verification of the
 // body postpones it (PostponeMeshCheck), and a body rebuilt from the record does not inherit it.
