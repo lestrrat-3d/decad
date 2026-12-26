@@ -4170,6 +4170,7 @@
 7	0.50	TestPointDistanceRoundedLine
 15	0.10	TestOrthogonalBooleanShellOfAManySteppedBody
 15	0.50	TestBoredPipeMeshComesFromTheExactFaces
+15	0.50	TestBoredPipeMeshOfBoresOneAboveTheNext
 15	0.50	TestBoredPipeMeshKeepsItsWallsApart
 15	0.90	TestBoredPipeHasNoWallUnderOneMillimetre
 10	5.00	TestVerifyCoaxialPairs
