@@ -272,7 +272,7 @@ func revolveBooleanSources(ctx context.Context, source func(prismcells.Origin) (
 }
 
 // SourceFace names the faces of body, built from source, that the segment origin names comes from: none for a segment on
-// the axis.
+// the axis. A body without faces is a reading of one that is no Revolve, and its record holds the names.
 func SourceFace(body *topo.Body, source Payload, origin prismcells.Origin) ([]provenance.Ref, bool, error) {
 	if origin.Region != 0 || origin.Hole != -1 {
 		return nil, false, nil
@@ -287,6 +287,12 @@ func SourceFace(body *topo.Body, source Payload, origin prismcells.Origin) ([]pr
 	}
 	if source.Ax.IsAxis(source.Ax.Walk(walk)) {
 		return nil, true, nil
+	}
+	if len(body.Lumps) == 0 {
+		if len(source.SourceSideOrigins) != 1 || origin.Segment >= len(source.SourceSideOrigins[0]) {
+			return nil, false, nil
+		}
+		return slices.Clone(source.SourceSideOrigins[0][origin.Segment]), true, nil
 	}
 	ref := provenance.Ref{Producer: body.Origin.Producer, Role: fmt.Sprintf("side(%d,%d)", 0, origin.Segment)}
 	for _, face := range topobuild.Faces(body) {

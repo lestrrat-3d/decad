@@ -1,6 +1,8 @@
 package revolveseat
 
 import (
+	"context"
+
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -11,15 +13,19 @@ import (
 
 // OnePlacement gives a pair of a Revolve and another operand one placement, where the two are placed differently
 // (agent-docs/coplanar-contact-design.md §29.9). It writes the Revolve under the other's placement (revolveplan.Payload.Under),
-// or else the other one, if it is a prism, under the Revolve's. ok is false where nothing was restated. The restated node
-// holds its operand's own faces and has no handle, so no route that meshes or publishes an operand may take it.
-func OnePlacement(a, b *topo.Body) (*topo.Body, *topo.Body, bool) {
-	if a.Payload == nil || b.Payload == nil || a.Payload.Transform() == b.Payload.Transform() {
+// or else the other one, if it is a prism, under the Revolve's. Where neither is a Revolve, cylinderBeside writes a cylinder
+// as one. ok is false where nothing was restated. The restated node holds its operand's own faces, or none, and has no
+// handle, so no route that meshes or publishes an operand may take it.
+func OnePlacement(ctx context.Context, a, b *topo.Body) (*topo.Body, *topo.Body, bool) {
+	if a.Payload == nil || b.Payload == nil {
 		return a, b, false
 	}
 	_, okA := a.Payload.(revolveplan.Payload)
 	_, okB := b.Payload.(revolveplan.Payload)
-	if okA == okB {
+	if !okA && !okB {
+		return cylinderBeside(ctx, a, b)
+	}
+	if okA == okB || a.Payload.Transform() == b.Payload.Transform() {
 		return a, b, false
 	}
 	turned, other := &a, &b

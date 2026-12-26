@@ -1857,6 +1857,15 @@ So a tool drawn at 25 and moved by 0.1 or 1/3 is taken, although the sum is no f
 is refused, and so is a turn whose sine and cosine are rounded, 90 degrees included. The mesh path takes such a pair. A
 prism's record has one float per coordinate, so a prism whose new origin needs two is refused too.
 
+**A moved cylinder** (`cylinderBeside`). A cylinder drawn at 25 and moved by 0.1 is an extruded circle whose centre is no
+float, so no prism in the plate's coordinates holds it. Where neither operand is a Revolve and every exact route has missed,
+a straight cylinder is written as the full Revolve of a rectangle: its two levels along the sweep, its radius along the
+section's `U`. The plane starts at the circle's centre, whose exact place is held as two floats per coordinate, and
+`Restated` then takes it to the other placement. The exact product of the sweep direction and `U` must be the section's `V` up
+to sign, so the turn runs through the same circle. The node has no faces. `SourceSideOrigins` names the cylinder's wall and
+caps by segment, and the result's faces carry these names. A centre that floats hold is left to the prism routes and to the
+mesh. The same reading serves a circle drawn beside the origin of its sketch plane, where nothing was moved.
+
 `OriginRest` is zero in every record but `revolveseat.Part`'s `Turned` and `Tool`. Its readers follow one rule: a reader
 takes both numbers or refuses the record.
 
@@ -1910,6 +1919,7 @@ the attribution of the result's faces, and it is not kept.
 | `TestSpanOfReadsTheAxisInFractions` | plates about an axis at (16, 16): at 4, at 0.1, with their normal against the axis, and at height 0.1 | the axis in the section and the caps as exact fractions, and `Rounded` where a cap has no float |
 | `TestRoundToolAtAnOddHeightIsExact` | a cone and a stepped tool cut from a plate and a cone joined to it, their planes at the heights 0.1, −0.3 and 1/3 | the faces, the volume within a bound under 1e-6 mm³, a mesh, `Verify` Sound, and the same after a second hole |
 | `TestRoundToolMovedByAnOddStepIsExact` | a cone and a ball drawn at 25 and moved by 0.1 and 1/3, aside and in height, cut from a plate, and the ball joined to it | the faces, the volume within a bound under 1e-6 mm³, a located point, a mesh and `Verify` Sound |
+| `TestMovedCylinderIsExact` | a cylinder moved by 0.1 or 1/3, or drawn 0.1 beside its plane's origin: a hole, a pocket and a boss, then a second hole and a chamfer | the faces, the tool's names on the wall, the floor and the top, the volume within a bound under 1e-6 mm³, a located point, a mesh and `Verify` Sound |
 | `TestMovedHoleHoldsItsTrueAxis` | a stepped tool drawn at (25, 25) and moved by 0.1 and 1/3, and the drilled plate moved on by 1024 | each corner lies within its own bound of the true place, taken in fractions |
 | `TestTurnedHoleRimHoldsARoundedCap` | a cone that widens by 100 mm per millimetre, drawn at 0.1 and cut by the plate's top | the rim's corner lies within its bound of the true radius, taken in fractions |
 | `TestTurnedHoleRefusesAnEndAtARoundedCap` | a tool drawn at 0.1 that ends at the float beside the plate's top | no turned hole |
