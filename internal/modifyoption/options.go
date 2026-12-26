@@ -37,6 +37,8 @@ type FaceThickness struct {
 // FilletConfig is the Fillet setting set.
 type FilletConfig struct {
 	TangentChain bool
+	// LongerChain marks Fillet's own second run with TangentChain, refused where the chain adds no edge.
+	LongerChain bool
 }
 
 // ShellConfig is the Shell setting set.

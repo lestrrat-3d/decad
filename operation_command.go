@@ -30,6 +30,12 @@ var errNilBody = fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate
 // (agent-docs/command-api-design.md §3).
 func runCommand[T any](ctx context.Context, s *opcommand.State, kind OperationKind,
 	run func(context.Context) (T, error)) (T, error) {
+	return runCommandOr(ctx, s, kind, run, nil)
+}
+
+// runCommandOr is runCommand with a second form of the operation, run where every shape refuses run (orElse).
+func runCommandOr[T any](ctx context.Context, s *opcommand.State, kind OperationKind,
+	run, other func(context.Context) (T, error)) (T, error) {
 	var zero T
 	if !s.Consume() {
 		return zero, operationError(kind, fmt.Errorf(`%w: build a new %s command to run it again`, ErrConsumed, kind))
@@ -40,7 +46,7 @@ func runCommand[T any](ctx context.Context, s *opcommand.State, kind OperationKi
 	if subject, err := s.Fault(); err != nil {
 		return zero, subjectError(kind, subject, err)
 	}
-	out, err := runOnShapes(ctx, run)
+	out, err := orElse(ctx, run, other)
 	if err != nil {
 		return out, operationError(kind, err)
 	}

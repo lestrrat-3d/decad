@@ -1383,7 +1383,11 @@ tags: its junctions are decided by `retainedblend.Tangent` (`retained-modify-rea
 `brep_modify_partial.go` adapts handles, selectors and refusals. `Fillet` and `Chamfer` call it
 right after the seed query resolves. `Chamfer` also calls it without `TangentChain`, as the target CAD's chamfer
 extends its edges along tangent chains: an expansion that grows the selection replaces it, and one that refuses (SX2,
-SX9) leaves the selection as named. The oracle is the clearance kernel's
+SX9) leaves the selection as named. `Fillet` without `TangentChain` runs the whole operation on the named edges first,
+on records and on meshes, because some selections build alone, such as one cap edge of a rounded plate. Only where that
+refuses `ErrUnsupported`, and the chain adds an edge to the named ones, does it run again with `TangentChain`
+(`orElse`, `mesh_retry.go`); the second answer is kept
+where it builds, and otherwise the named edges' refusal stands. The oracle is the clearance kernel's
 `Oracle.ParallelExact` (`internal/clearance/oracle.go`): an exact zero cross
 product over the held floats proves "parallel", a cross above `ClrAngTol`
 relative to the two lengths disproves it, and the band between is undecided.
@@ -6123,7 +6127,9 @@ The true strip differs only near the shared corner. A proven disk contains
 that difference at every offset: the miter foot's speed bounds its travel,
 and a circular connector either stays on a certified short arc or uses its
 entire offset circle as a fallback. `CurvedMiterMassAllowance` widens the
-strip's volume and moments by that disk's integrals.
+strip's volume and moments by that disk's integrals: its radius grows with
+the offset, `(speed+1)·t` plus the recorded end's error, and the fallback
+circle's disk is taken whole at every height.
 
 Derivations. CF1: `M = ∫₀^t [P·Λ(w) + τ·((ℓᵢ − κ₁w)² − κ₀²w²)/2 + ν·w·Λ(w)] dw`
 with `Λ(w) = ℓᵢ − (κ₀+κ₁)w`; the kite two walls overlap in at an LF4 corner
@@ -6221,8 +6227,10 @@ outward normal:
 
 Every stationary point is isolated (a sinusoid has one per quarter), so no
 `ErrUnsupported` arises for the baseline patches here. LF8 widens the
-maximum by the changed corner disk and uses existing boundary vertices as
-lower witnesses. `ThroughAll`/`ToFace` read the same extents.
+maximum by the changed corner disk, taking its height between the side and cap
+levels, and uses as lower witnesses the walls at the side level, which the body
+holds whole (their own extremes, an arc's far side included), and the miter
+feet. `ThroughAll`/`ToFace` read the same extents.
 
 `Bounds` leaves a band out where `breprecord.bandEndsOnFaces` proves that the
 faces reach as far. Along `F`'s normal or an axis of its plane, a patch's ends

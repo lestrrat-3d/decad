@@ -93,6 +93,28 @@ func runOnShapes[T any](ctx context.Context, run func(context.Context) (T, error
 	return out, err
 }
 
+// orElse is runOnShapes of run, and of other where that refuses as ErrUnsupported. The whole of run's answer, on records
+// and on meshes, comes first, so other never takes the place of a result run has. Where other fails too, run's refusal
+// stands, and a context that ends meanwhile is returned as its own error. A nil other leaves run alone.
+func orElse[T any](ctx context.Context, run, other func(context.Context) (T, error)) (T, error) {
+	out, err := runOnShapes(ctx, run)
+	if other == nil || err == nil || !errors.Is(err, ErrUnsupported) {
+		return out, err
+	}
+	if ctx.Err() != nil {
+		return out, err
+	}
+	var zero T
+	again, againErr := runOnShapes(ctx, other)
+	if againErr == nil {
+		return again, nil
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return zero, ctxErr
+	}
+	return out, err
+}
+
 // spareIn is the shape an operation under ctx reads of b, a body with a recipe: the private handle of the mesh in a run on
 // meshes, and b itself otherwise or where the recipe is refused. Only the caller gets the mesh, so every other reader of b
 // still sees the record. It returns only a context error.

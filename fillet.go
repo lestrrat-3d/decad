@@ -61,6 +61,9 @@ import (
 // cannot decide is ErrUnsupported (SX2), and so is a faceted boolean result
 // (SX9), refused before expansion.
 //
+// Without TangentChain the named edges are rounded alone. Where the whole call refuses them as ErrUnsupported, Do
+// runs it once more with TangentChain, and keeps that answer where it builds (Part R §5.1).
+//
 // On a revolve, Fillet rounds swept meridian junctions instead
 // (agent-docs/modify-design.md Part R §7): a latitude Circle3 of a full turn or a
 // junction Arc3 of a partial one, each the sweep of one corner of the
@@ -173,11 +176,20 @@ func (c *FilletCommand) TangentChain() *FilletCommand { c.chain.set(); return c 
 //
 //go:noinline
 func (c *FilletCommand) Do(ctx context.Context) (*Body, error) {
-	return runCommand(ctx, &c.state, OperationFillet, c.run)
+	var chain func(context.Context) (*Body, error)
+	if !c.chain.on {
+		chain = c.runChain
+	}
+	return runCommandOr(ctx, &c.state, OperationFillet, c.run, chain)
 }
 
 func (c *FilletCommand) run(ctx context.Context) (*Body, error) {
 	return fillet(ctx, c.b, c.sel, c.r, modifyoption.FilletConfig{TangentChain: c.chain.on})
+}
+
+// runChain is run with the selection grown along its tangent chain, refused where the chain adds no edge.
+func (c *FilletCommand) runChain(ctx context.Context) (*Body, error) {
+	return fillet(ctx, c.b, c.sel, c.r, modifyoption.FilletConfig{TangentChain: true, LongerChain: true})
 }
 
 // fillet is Fillet's implementation. ctx is not nil, and the errors it returns
@@ -237,15 +249,19 @@ func filletShape(ctx context.Context, b *Body, sel, q EdgeSelector, rmm, rDelta 
 	// Reach stage 2 (agent-docs/modify-design.md Part R §4/§5): the seed query's
 	// cardinality has been enforced above; the tangent chain expands it.
 	if o.TangentChain {
+		named := len(edges)
 		if edges, err = expandTangentChain(ctx, b, sel, edges); err != nil {
 			return blended{}, err
 		}
+		if o.LongerChain && len(edges) <= named {
+			return blended{}, fmt.Errorf(`%w: the tangent chain adds no edge to the fillet's selection`, ErrUnsupported)
+		}
 	}
 
+	env := envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx))
 	call := brepmodify.FilletCall{
 		Sel: fmt.Sprint(sel), Edges: edgeNodes(edges), R: rmm, RDelta: rDelta, Hooks: modifyHooks(),
 	}
-	env := envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx))
 	res, err := brepmodify.Fillet(ctx, env, bodyNode(b), call)
 	if err != nil {
 		// A rim of a mesh result that a level of its operand split is blended whole (agent-docs/modify-design.md Part B §2.3).

@@ -867,15 +867,12 @@ func blendTurned(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery,
 	if !ok {
 		return nil, ctx.Err()
 	}
-	picked, ok := at.edges.(pickedEdges)
-	if !ok {
-		return nil, ctx.Err()
-	}
 	next, err := blend(evalCtx, bodyHandle(base), at, true)
 	if err != nil || next.Span > 1 {
 		return nil, ctx.Err()
 	}
-	n, ok, err := p.Blended(evalCtx, env, base, edgeNodes(picked.edges), next.Body)
+	// The blend takes the edges it says it took, which a tangent chain grows past the picked ones.
+	n, ok, err := p.Blended(evalCtx, env, base, edgeNodes(next.edges), next.Body)
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -897,7 +894,9 @@ func blendTurned(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery,
 				return nil, err
 			}
 			// Later operations have the identities after the first by now, and a shift makes another solid.
-			if r.Span > 1 || r.Body.Origin != n.Origin || !boolchain.WarningsMoveNoGeometry(r.Body) {
+			// Neither may other edges, which make another solid than the record.
+			if r.Span > 1 || r.Body.Origin != n.Origin || !boolchain.WarningsMoveNoGeometry(r.Body) ||
+				len(r.edges) != len(next.edges) || !sameSelection(bodyHandle(base), o, next, r) {
 				return nil, ErrUnsupported
 			}
 			if err := boolupstream.AttachBlended(ctx, r.Body, ownNode(o)); err != nil {
