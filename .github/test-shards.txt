@@ -731,3 +731,6 @@
 6	2.50	TestTurnedMeshStatesEveryCharge
 13	0.40	TestVerifyLooksAtTheWindingCoarsely
 13	0.60	TestVerifyRefusesACavityMarkedAsMaterial
+5	0.05	TestMovedHoleHoldsItsTrueAxis
+5	0.05	TestTurnedHoleRimHoldsARoundedCap
+5	0.05	TestTurnedHoleRefusesAnEndAtARoundedCap
