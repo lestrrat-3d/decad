@@ -319,11 +319,25 @@ func (k *WallKernel) RunBudget(budget *proofbound.WorkBudget) (WallSurveyOut, er
 // refuses a candidate whose generator could derive no finite bound, and that
 // is the reading's undecided channel.
 func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, bool, bool, error) {
+	d, err := k.Look(c, budget)
+	return d.Spans, d.Empty, d.Ok, err
+}
+
+// SeenDisk is what Look finds about a candidate disk.
+type SeenDisk struct {
+	Spans, Empty, Ok bool // Ok is false where the survey could not decide
+	// Far is the distance from the disk's centre to the farther of the two contacts
+	// that make it span. It can be some tolerances more than the radius.
+	Far float64
+}
+
+// Look is Validate with the distance of the contacts.
+func (k *WallKernel) Look(c DiskCand, budget *proofbound.WorkBudget) (SeenDisk, error) {
 	if err := WallBudgetStep(budget); err != nil {
-		return false, false, false, err
+		return SeenDisk{}, err
 	}
 	if math.IsNaN(c.X) || math.IsNaN(c.Y) || math.IsNaN(c.R) || math.IsInf(c.R, 0) {
-		return false, false, true, nil
+		return SeenDisk{Ok: true}, nil
 	}
 	// The candidate floor: a disk this small is indistinguishable from the
 	// numeric noise of a degenerate solve. Dropping it is safe ONLY where a
@@ -338,10 +352,10 @@ func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, 
 		reach := c.R + 8*k.Tol
 		for _, v := range k.Verts {
 			if err := WallBudgetStep(budget); err != nil {
-				return false, false, false, err
+				return SeenDisk{}, err
 			}
 			if math.Hypot(c.X-v[0], c.Y-v[1]) <= reach {
-				return false, false, true, nil
+				return SeenDisk{Ok: true}, nil
 			}
 		}
 		// Not junction-owned: remember it. The caller decides — an exact
@@ -349,9 +363,9 @@ func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, 
 		// positive reading or an absence claim would rest on a candidate
 		// the kernel could not resolve, and reads undecided instead.
 		k.SubTolFar = true
-		return false, false, true, nil
+		return SeenDisk{Ok: true}, nil
 	}
-	wedgeActive := false
+	wedgeActive, wedgeFar := false, 0.0
 	if k.HasWedge() {
 		// A fit/contact test against k.tol, not a published reading: the sine's
 		// own bound reaches the answer through the candidate radii the wedge
@@ -364,22 +378,24 @@ func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, 
 		// the straddle is unreachable.
 		room := proofbound.BoundedMul(proofbound.ExactScalar(c.Y), k.WedgeS)
 		if proofbound.AdmitBelow(proofbound.BoundedSub(room, k.ClearRadius(c)), 0) == proofbound.SurvAdmit {
-			return false, false, true, nil
+			return SeenDisk{Ok: true}, nil
 		}
 		// The contact half reads the same two intervals: the wedge counts as a
 		// contact unless the room it leaves is PROVEN past the slack.
+		wedgeFar = room.Value + room.Bound
 		wedgeActive = proofbound.AdmitAbove(proofbound.BoundedSub(room, k.ContactRadius(c)), 0) != proofbound.SurvAdmit
 	}
 	var contacts []DirArc
+	var dists []float64
 	for _, e := range k.Elems {
 		if err := WallBudgetStep(budget); err != nil {
-			return false, false, false, err
+			return SeenDisk{}, err
 		}
 		d, dir, dirOK := e.Nearest(c.X, c.Y, SurvTiny*k.Scale)
 		// Emptiness: drop the candidate only where the element is PROVEN to cut
 		// into the disk.
 		if proofbound.AdmitBelow(proofbound.BoundedSub(proofbound.ExactScalar(d), k.ClearRadius(c)), 0) == proofbound.SurvAdmit {
-			return false, false, true, nil
+			return SeenDisk{Ok: true}, nil
 		}
 		// Contact: count the element unless it is PROVEN clear of the rim.
 		if proofbound.AdmitAbove(proofbound.BoundedSub(proofbound.ExactScalar(d), k.ContactRadius(c)), 0) == proofbound.SurvAdmit {
@@ -388,21 +404,24 @@ func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, 
 		if !dirOK {
 			// A contact whose direction is undefined: the disk is
 			// degenerate against this element; do not decide on it.
-			return false, false, true, nil
+			return SeenDisk{Ok: true}, nil
 		}
-		contacts = append(contacts, dir)
+		contacts, dists = append(contacts, dir), append(dists, d)
 	}
 	inside, ok, err := k.Contains(c.X, c.Y, budget)
 	if err != nil {
-		return false, false, false, err
+		return SeenDisk{}, err
 	}
 	if !ok {
-		return false, false, false, nil
+		return SeenDisk{}, nil
 	}
 	if !inside {
-		return false, false, true, nil
+		return SeenDisk{Ok: true}, nil
 	}
-	spanning := k.WedgeSpans && wedgeActive
+	spanning, far := false, math.Inf(1)
+	if k.WedgeSpans && wedgeActive {
+		spanning, far = true, wedgeFar
+	}
 	// The spanning threshold composes Go's float64 math.Pi, so it is not the
 	// exact π − α − SurvAngTol it denotes and carries PiRoundGuard; the angle
 	// beside it is this kernel's own atan2 composition and carries
@@ -414,10 +433,11 @@ func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, 
 		proofbound.BoundedSub(proofbound.MeasuredScalar(math.Pi, PiRoundGuard), proofbound.ExactScalar(k.Alpha)),
 		proofbound.ExactScalar(SurvAngTol),
 	)
-	for i := 0; i < len(contacts) && !spanning; i++ {
+	tight := c.R + c.RBound + k.ReadSlack()
+	for i := 0; i < len(contacts) && far > tight; i++ {
 		for j := i; j < len(contacts); j++ {
 			if err := WallBudgetStep(budget); err != nil {
-				return false, false, false, err
+				return SeenDisk{}, err
 			}
 			ang := proofbound.MeasuredScalar(MaxAngleBetween(contacts[i], contacts[j]), AngleReadGuard)
 			// A pair spans unless its own interval is PROVEN short of the
@@ -425,12 +445,18 @@ func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, 
 			// take.
 			if proofbound.AdmitBelow(proofbound.BoundedSub(ang, need), 0) != proofbound.SurvAdmit {
 				spanning = true
-				break
+				if far = min(far, max(dists[i], dists[j])); far <= tight {
+					break
+				}
 			}
 		}
 	}
-	return spanning, true, true, nil
+	return SeenDisk{Spans: spanning, Empty: true, Ok: true, Far: far}, nil
 }
+
+// ReadSlack covers the rounding of a measured distance, a few units in the last
+// place of the section's size.
+func (k *WallKernel) ReadSlack() float64 { return 0x1p-48 * k.Scale }
 
 // ClearRadius and WallKernel.ContactRadius are the two bands validate reads an element's
 // distance against, each carrying the candidate's own proven radius bound: an

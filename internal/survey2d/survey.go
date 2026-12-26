@@ -56,9 +56,12 @@ func MaxAggregate() ExtremeAggregate { return ExtremeAggregate{Maximum: true} }
 // it is. A candidate whose value or bound is not finite has no enclosure at
 // all, so it refuses the aggregate rather than dropping silently out of the
 // comparison.
-func (ra *ExtremeAggregate) Take(value, bound float64) {
-	v, b := proofarith.FloatRat(value), proofarith.FloatRat(math.Abs(bound))
-	if v == nil || b == nil {
+func (ra *ExtremeAggregate) Take(value, bound float64) { ra.TakeBetween(value, bound, value) }
+
+// TakeBetween is Take for a candidate whose truth may also lie as high as upTo.
+func (ra *ExtremeAggregate) TakeBetween(value, bound, upTo float64) {
+	v, b, u := proofarith.FloatRat(value), proofarith.FloatRat(math.Abs(bound)), proofarith.FloatRat(upTo)
+	if v == nil || b == nil || u == nil {
 		ra.Unbounded = true
 		return
 	}
@@ -73,7 +76,11 @@ func (ra *ExtremeAggregate) Take(value, bound float64) {
 		return cur
 	}
 	ra.Lo = keep(ra.Lo, new(big.Rat).Sub(v, b))
-	ra.Hi = keep(ra.Hi, new(big.Rat).Add(v, b))
+	hi := new(big.Rat).Add(v, b)
+	if hi.Cmp(u) < 0 {
+		hi = u
+	}
+	ra.Hi = keep(ra.Hi, hi)
 }
 
 // empty reports that no candidate was admitted at all — the proven absence its

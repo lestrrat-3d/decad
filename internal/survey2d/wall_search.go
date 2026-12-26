@@ -9,18 +9,21 @@ import (
 // thinSearch looks for the thinnest wall alone, among items that lie near each
 // other. Generate tries every three items instead.
 //
-// Let T be the thinnest wall and hi the upper end of a disk already validated.
-// The disk that has T is critical, and the edges and corners that it touches make
-// it: a pair, or three. It touches the finite pieces, so any two of them are at
-// most T apart. If T <= hi, the search therefore tries them, whatever else the
-// lines and circles through far pieces make. If T > hi, the validated disk already
-// reads thinner than the wall, and skipping more cannot raise it.
+// Validate admits a disk whose contacts miss it by up to 8*Tol. So a disk that the
+// lines or circles through far pieces make can lie in a passage and be a little
+// narrower than it. wall therefore reads an admitted disk up to the farther of its
+// two contacts. Contacts at that distance, on opposite sides, leave room for a wall
+// no wider than this upper end.
 //
-// So a skipped disk is either wider than hi or made again by what it touches. The
-// distances need only their rounding as slack: coordinates are at most Scale, so
-// it is far below one Tol, and an arc's box is widened by its own bounds. The
-// slack is 2*crowdReach*Tol, which also covers the 8*Tol by which Validate lets a
-// contact miss the disk, at either end.
+// Let T be the thinnest wall and hi the least upper end, so T <= hi. The disk that
+// has T is critical, and the pieces it touches make it, as a pair or as three. Any
+// two of them are at most T apart, so the search tries them, whatever it skips. The
+// reading then holds T: its lower end is at most that of T's own disk, and no upper
+// end lies below T.
+//
+// The distances need only their rounding as slack: coordinates are at most Scale,
+// so it is far below one Tol, and an arc's box is widened by its own bounds. The
+// slack is 2*crowdReach*Tol.
 type thinSearch struct {
 	k      *WallKernel
 	budget *proofbound.WorkBudget
@@ -248,11 +251,11 @@ func (s *thinSearch) take(c DiskCand) error {
 	if !thin && asked == proofbound.SurvReject {
 		return nil
 	}
-	spanning, empty, ok, err := s.k.Validate(c, s.budget)
+	seen, err := s.k.Look(c, s.budget)
 	if err != nil {
 		return err
 	}
-	if !ok {
+	if !seen.Ok {
 		// A thinner wall, proven later, still settles the disk that is left open.
 		if thin {
 			s.open = min(s.open, math.Nextafter(math.Max(diam.Value-diam.Bound, 0), 0))
@@ -260,7 +263,7 @@ func (s *thinSearch) take(c DiskCand) error {
 		s.fit.doubt = s.fit.doubt || asked != proofbound.SurvReject
 		return nil
 	}
-	if !empty {
+	if !seen.Empty {
 		return nil
 	}
 	switch asked {
@@ -269,14 +272,24 @@ func (s *thinSearch) take(c DiskCand) error {
 	case proofbound.SurvStraddle:
 		s.fit.doubt = true
 	}
-	if !spanning || !thin {
-		return nil
-	}
-	s.spans.Take(diam.Value, diam.Bound)
-	if hi := diam.Value + diam.Bound; hi < s.hi {
-		s.hi = math.Nextafter(hi, math.Inf(1))
+	if seen.Spans && thin {
+		s.wall(c, seen)
 	}
 	return nil
+}
+
+// wall takes the wall of an admitted disk. Where both contacts lie on the disk, up
+// to the rounding of a distance, its own bound stands, so an exact wall reads
+// exactly.
+func (s *thinSearch) wall(c DiskCand, seen SeenDisk) {
+	up := c.R + c.RBound
+	if seen.Far <= up+s.k.ReadSlack() {
+		s.spans.Take(2*c.R, 2*c.RBound)
+	} else {
+		up = seen.Far + s.k.ReadSlack()
+		s.spans.TakeBetween(2*c.R, 2*c.RBound, 2*up)
+	}
+	s.hi = min(s.hi, math.Nextafter(2*up, math.Inf(1)))
 }
 
 // within reports that two items are not proven farther apart than reach.
