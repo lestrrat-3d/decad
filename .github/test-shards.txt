@@ -478,6 +478,7 @@
 10	0.20	TestOperationsSelectThroughOneEntry
 11	20.00	TestDigestTypeCoverage
 13	0.30	TestBlendBesideTurnedHolesStaysExact
+4	0.50	TestBlendBesideABallOrGrooveStaysExact
 6	0.10	TestTurnedHolesInARoundedPlateAreExact
 14	0.30	TestBlendThatReachesATurnedHoleLeavesTheRecord
 11	0.01	TestAxialLoftPrismUnionRefusesVaryingSource
