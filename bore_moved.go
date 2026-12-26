@@ -36,6 +36,13 @@ func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
 	out.cut = &cutShape{values: ctx, exact: true, parts: b.cut.parts,
 		build: func(ctx context.Context) (*Body, error) {
 			// A plain copy takes the source's own second shape, so later operations read what they read of the source.
+			// So does a motion of a source that has built that shape already: its image is charged the move alone.
+			if o := b.builtCut(); o != nil && motion != r3.Identity() {
+				placed, err := placedShape(topo.WithProducer(ctx, ref), o, place)
+				if err == nil || ctx.Err() != nil {
+					return placed, err
+				}
+			}
 			if motion != r3.Identity() {
 				if mesh, err := exactMesh(ctx, d, out, nil, nil, ref); err == nil || ctx.Err() != nil {
 					return mesh, err
@@ -46,11 +53,7 @@ func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
 			if err != nil {
 				return nil, err
 			}
-			placed, err := place(ctx, o)
-			if err == nil {
-				topo.InheritHeldChecks(ctx, ownNode(placed), []*topo.Body{ownNode(o)})
-			}
-			return placed, err
+			return placedShape(ctx, o, place)
 		},
 		ready: func() (*Body, error) { return out.operandIn(context.WithoutCancel(ctx)) },
 		floor: func(context.Context) (float64, error) { return 0, nil }}
@@ -63,4 +66,13 @@ func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
 		b.keepMeshImage(ctx, out, ref, place)
 	}
 	return out, true, nil
+}
+
+// placedShape is place applied to o, a second shape, with o's checks.
+func placedShape(ctx context.Context, o *Body, place func(context.Context, *Body) (*Body, error)) (*Body, error) {
+	placed, err := place(ctx, o)
+	if err == nil {
+		topo.InheritHeldChecks(ctx, ownNode(placed), []*topo.Body{ownNode(o)})
+	}
+	return placed, err
 }

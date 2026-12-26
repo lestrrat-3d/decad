@@ -119,7 +119,8 @@ func (m mover) payload(p Payload) (Payload, bool) {
 	if p.host != nil {
 		return Payload{}, false // the mesh of such a bore reads the turned solid where it was built
 	}
-	p.proven, p.inner = nil, nil
+	// p.proven and p.inner stay: they enclose what each bore takes in the shaft's own coordinates, and the moved
+	// record denotes the image of that same local solid.
 	var ok bool
 	if p.Shaft, ok = m.prism(p.Shaft); !ok {
 		return Payload{}, false
