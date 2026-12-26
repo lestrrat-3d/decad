@@ -4166,3 +4166,4 @@
 7	0.30	TestPointDistanceShelledCup
 3	0.30	TestPointLocationShelledCup
 11	0.50	TestPointLocationRoundedBend
+7	0.50	TestPointDistanceRoundedLine

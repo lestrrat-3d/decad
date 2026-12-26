@@ -689,8 +689,9 @@ or a whole turn in degrees; points on the axis are included. A partial solid
 `Revolve` whose section keeps clear of the axis, a solid `Sweep` along lines
 and arcs and a `Coil` with one of these sections answer without a mesh for a
 point off their boundary. A sweep along rounded numbers,
-such as a line and a bend of 37 degrees, answers so for a point farther from its walls and ends than the distance by
-which the built body may differ from the path's own. A `Fillet` or an equal `Chamfer` along edges of such a body's end faces answers from the
+such as a line and a bend of 37 degrees, answers so for a point with enough clearance from its walls, ends and joints,
+where the clearance needed is a few times the distance by which the built body may differ from the path's own.
+A `Fillet` or an equal `Chamfer` along edges of such a body's end faces answers from the
 record too: whole loops, or some straight edges of an extrude's end, except beside the ends of a blended edge whose
 neighbour is not blended. Such a body
 answers `PointOnBoundary` for a point exactly on its boundary and

@@ -137,7 +137,7 @@ func readRoundedSweep(budget *proofbound.WorkBudget, sp sweeprecord.Payload, run
 			continue
 		}
 		pp := run.Prism
-		if run.Axial || pp.SectionDelta != 0 || pp.Z0 != 0 || pp.Z0Delta != 0 || pp.Z1Delta != sp.Spans[i].Prism.Z1Delta {
+		if run.Axial || pp.SectionDelta != 0 || pp.Z0 != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 {
 			return unread{}, nil
 		}
 		section, ok := prismMap(pp.Frame, pp.Xform)
@@ -150,7 +150,52 @@ func readRoundedSweep(budget *proofbound.WorkBudget, sp sweeprecord.Payload, run
 		}
 		piece.section, piece.profile, piece.length = section, rings, pp.Z1
 	}
+	if len(sp.Spans) == 0 && !sp.Arc {
+		return measuredLine(budget, sp, out)
+	}
 	return out, nil
+}
+
+// roundedLineReading is the one-line path built beside the given one. It decides a point as a roundedReading does, and
+// measures off the built prism with the body's own distance from the stated one added to each side.
+type roundedLineReading struct {
+	*roundedReading
+	line *prismReading
+	off  float64 // after the placement
+}
+
+func measuredLine(budget *proofbound.WorkBudget, sp sweeprecord.Payload, out *roundedReading) (reading, error) {
+	built, err := readPrism(budget, sp.Prism)
+	if err != nil {
+		return nil, err
+	}
+	line, ok := built.(*prismReading)
+	if !ok {
+		return out, nil
+	}
+	return &roundedLineReading{roundedReading: out, line: line, off: sp.PlacedOff().Distance}, nil
+}
+
+func (r *roundedLineReading) nearest(budget *proofbound.WorkBudget, p *queryPoint) (nearestPlace, bool, error) {
+	place, ok, err := r.line.nearest(budget, p)
+	return r.widen(place), ok, err
+}
+
+// depth is the built prism's, for a point the stated solid certainly holds.
+func (r *roundedLineReading) depth(budget *proofbound.WorkBudget, p *queryPoint) (nearestPlace, bool, error) {
+	if at, decided, err := r.locate(budget, p); err != nil || !decided || at != Inside {
+		return nearestPlace{}, false, err
+	}
+	place, ok, err := r.line.depth(budget, p)
+	return r.widen(place), ok, err
+}
+
+// widen carries a distance off the built solid to the stated one, whose boundary lies within off of the built one.
+func (r *roundedLineReading) widen(place nearestPlace) nearestPlace {
+	place.least = place.least.Add(intervaljet.Interval{Lo: -r.off, Hi: r.off})
+	place.least.Lo = max(0, place.least.Lo)
+	place.spread = proofbound.AbsSumUpper(place.spread, r.off)
+	return place
 }
 
 // locate decides a point farther than off from every built surface: inside one piece, or outside all of them. The cube of

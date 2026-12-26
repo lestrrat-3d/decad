@@ -1041,9 +1041,11 @@ distance `D` within which each piece of the stated body differs from the built o
 built piece is outside the stated piece, and a point farther than `D` inside one is inside it.
 `pointquery.readRoundedSweep` reads each built piece in its own held frame: a line as its section and its length, a bend
 as §11.2's turn. The pieces share no exact section, so the joints of §11.3 are not used. The point's coordinates in a
-piece's frame are widened by `2·D` each. The point is inside where that box lies inside one piece, outside where it lies
+piece's frame are widened by `2·D` each, so a point with enough clearance is decided; the undecided band is no sharp
+distance, as a corner of that box lies `2·√3·D` from the point, plus rounding. The point is inside where that box lies inside one piece, outside where it lies
 outside all of them, and goes to §2 otherwise, so no point is on the boundary. This route also reads a single rounded
-line or bend. The path's `Off.Distance` is that of the unplaced record; the point is carried back through the placement
+line or bend. A single rounded line also measures: §6.1's distance off the built prism, with the placed `D` added to each
+side of the interval and to the distance by which the nearest point may miss. The path's `Off.Distance` is that of the unplaced record; the point is carried back through the placement
 before it is widened.
 
 ### 11.5 Verification
