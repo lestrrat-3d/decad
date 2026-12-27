@@ -4272,3 +4272,4 @@
 3	0.20	TestContactPairTouchAxisOverhang
 3	0.20	TestContactPairTouchAxisRingRoundShaft
 3	0.20	TestContactPairTouchAxisTiltedFace
+3	2.00	TestSecondStepOnTrimmedShaft
