@@ -24,6 +24,7 @@ import (
 // measurements compose from. It is what Transform re-evaluates under a composed
 // motion (agent-docs/evaluator-design.md §8).
 type Payload struct {
+	SectionWalls *SectionWalls
 	// Settled is what the stitch that built Verts and Tris proved of them, or
 	// nil. Its reader checks that it names the slices at hand.
 	Settled *topo.Settled

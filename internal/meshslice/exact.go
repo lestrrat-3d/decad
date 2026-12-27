@@ -315,3 +315,19 @@ func areaEnclosure(low, high proofarith.Dyadic, normal proofarith.DyV3) ([2]*big
 	}
 	return [2]*big.Rat{a, c}, nil
 }
+
+// HorizontalChord rounds each endpoint of one exact +Z triangle cut once.
+func HorizontalChord(tri [3]r3.Vec, z float64) (out [2]r3.Vec, ok bool) {
+	s := exactSlicer{verts: tri[:], origin: proofarith.DyVec(r3.Vec{Z: z}),
+		normal: proofarith.DyVec(r3.Vec{Z: 1}), cuts: make(map[edgeKey]exactCut)}
+	n := 0
+	for i, a := range tri {
+		j := (i + 1) % 3
+		if (a.Z >= z) != (tri[j].Z >= z) {
+			p := s.cut(keyOf(i, j))
+			out[n] = r3.Vec{X: proofarith.DyQuoFloat64(p.q[0], p.w), Y: proofarith.DyQuoFloat64(p.q[1], p.w), Z: z}
+			n++
+		}
+	}
+	return out, n == 2
+}

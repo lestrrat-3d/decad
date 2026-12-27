@@ -10,6 +10,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/meshslice"
 	"github.com/lestrrat-3d/decad/internal/outlineclear"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -176,7 +177,11 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	o := plane.Origin()
 	scale = max(scale, o.X, o.Y, o.Z, -o.X, -o.Y, -o.Z)
 	bound := surface
-	if local, ok := sectionLocalBound(ctx, b, mesh, surface, dist, scale); ok {
+	local, ok := sectionLocalBound(ctx, b, mesh, surface, dist, scale, plane)
+	if err := ctx.Err(); err != nil {
+		return SectionOutline{}, err
+	}
+	if ok {
 		bound = min(bound, local)
 	} else if floorErr != nil {
 		return SectionOutline{}, floorErr
@@ -199,7 +204,7 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 // wherever it lies. A held mesh restated under Refine's surface bounds, one whose patches are not all listed, and one
 // with a patch that has no bound have no local reading (agent-docs/section-outline-design.md §6).
 func sectionLocalBound(ctx context.Context, b *Body, mesh *Mesh, surface float64, dist []float64,
-	scale float64) (float64, bool) {
+	scale float64, plane r3.Frame) (float64, bool) {
 	fp, ok := ownNode(b).ReadPayload().(facetedrecord.Payload)
 	if !ok || surface != mesh.n.Bound || topo.PartialSurface(mesh.n.Surface) || fp.SurfaceBounds() != nil ||
 		!slices.Equal(mesh.n.Triangles, fp.Tris) || !slices.Equal(mesh.n.Vertices, fp.Verts) {
@@ -209,8 +214,12 @@ func sectionLocalBound(ctx context.Context, b *Body, mesh *Mesh, surface float64
 	if !ok {
 		return 0, false
 	}
-	local, ok := facetedrecord.SlabFacetBound(dist, fp.Tris, fp.VertexBound,
-		func(delta float64) float64 { return sectionRoundingUp(delta, scale) })
+	round := func(delta float64) float64 { return sectionRoundingUp(delta, scale) }
+	var witness func(int, float64, float64) float64
+	if w := fp.SectionWallRecord(); w != nil && len(w.Edits) == 4 && plane.N() == (r3.Vec{Z: 1}) {
+		witness = wallSectionWitness(ctx, fp, w, plane.Origin().Z)
+	}
+	local, ok := facetedrecord.SlabFacetBound(dist, fp.Tris, fp.VertexBound, round, witness)
 	for _, p := range patches {
 		local = max(local, p.Bound)
 	}
@@ -342,4 +351,67 @@ func clearanceBound(offA, offB, scale float64) float64 {
 	sum.Add(sum, proofarith.FloatRat(32*eps*scale))
 	sum.Add(sum, proofarith.FloatRat(sectionPlaneTolerance*(4*scale+1)))
 	return proofbound.RatFloatUp(sum)
+}
+
+func wallSectionWitness(ctx context.Context, fp facetedrecord.Payload, w *facetedrecord.SectionWalls, z float64) func(int, float64, float64) float64 {
+	cache := make(map[int][][2]r3.Vec)
+	return func(i int, delta, reach float64) float64 {
+		t, g := fp.Tris[i], fp.Src[i]
+		if len(w.Faces[g]) == 0 || w.Reach >= delta || ctx.Err() != nil {
+			return delta
+		}
+		line, ok := meshslice.HorizontalChord([3]r3.Vec{fp.Verts[t[0]], fp.Verts[t[1]], fp.Verts[t[2]]}, z)
+		if !ok || !wallSectionClear(ctx, w, line, reach) {
+			return delta
+		}
+		if _, seen := cache[g]; !seen {
+			cache[g] = nil
+			for _, f := range w.Faces[g] {
+				if ctx.Err() != nil {
+					return delta
+				}
+				if chord, crosses := meshslice.HorizontalChord(f, z); crosses {
+					cache[g] = append(cache[g], chord)
+				}
+			}
+		}
+		for _, old := range cache[g] {
+			if ctx.Err() != nil {
+				break
+			}
+			if !meshbool.BoxesOverlap(facetedrecord.SectionWallBox(line, delta), facetedrecord.SectionWallBox(old, 0)) {
+				continue
+			}
+			d := max(wallChordWitness(line[0], old), wallChordWitness(line[1], old))
+			scale := max(meshslice.VertexMaxAbs(line[:]), meshslice.VertexMaxAbs(old[:]))
+			delta = min(delta, proofbound.AbsSumUpper(w.Reach, d, sectionRoundingUp(0, scale)))
+		}
+		return delta
+	}
+}
+
+func wallSectionClear(ctx context.Context, w *facetedrecord.SectionWalls, line [2]r3.Vec, reach float64) bool {
+	box := facetedrecord.SectionWallBox(line, reach)
+	if box[0].Z <= w.Above {
+		return false
+	}
+	for _, tree := range w.Edits {
+		if hit, err := tree.OverlapsContext(ctx, box); hit || err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// The float projection only picks a parameter in the closed chord.
+func wallChordWitness(p r3.Vec, line [2]r3.Vec) float64 {
+	v := line[1].Sub(line[0])
+	t := 0.0
+	if n := v.Dot(v); n > 0 {
+		t = min(1, max(0, v.Dot(p.Sub(line[0]))/n))
+	}
+	u, _ := proofarith.DyOf(t) // A nonfinite projection lifts to zero, the first endpoint.
+	a, b := proofarith.DyVec(line[0]), proofarith.DyVec(line[1])
+	q := proofarith.DvAdd(a, proofarith.DvScale(proofarith.DvSub(b, a), u))
+	return proofbound.DvLenUpper(proofarith.DvSub(proofarith.DyVec(p), q))
 }
