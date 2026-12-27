@@ -47,11 +47,11 @@ func conformOnceBudget(ctx context.Context, budget *proofbound.WorkBudget, verts
 // conformSplitPass is one conforming pass over tris with scan, reading and filling
 // memo (see conformEdgeMemo).
 func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *ConformScan, memo *conformEdgeMemo,
-	verts []proof.Xpt, tris *[][3]int, src *[]int, bounds *[]float64, xbeta []float64,
+	verts []proof.Xpt, tris *[][3]int, src *[]int, bounds *[]float64, xbeta []float64, low *lowerClaims,
 	settled func(ti, a, b int, tau2 float64) bool) (bool, error) {
 	var outTris [][3]int
 	var outSrc []int
-	var outBounds []float64
+	var outBounds, outLow []float64
 	splitAny := false
 	for ti, tri := range *tris {
 		if err := budget.Step(); err != nil {
@@ -79,6 +79,9 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 				outTris = append(outTris, tri)
 				outSrc = append(outSrc, (*src)[ti])
 				outBounds = append(outBounds, (*bounds)[ti])
+				if low != nil {
+					outLow = append(outLow, low.facet[ti])
+				}
 			}
 			continue
 		}
@@ -86,11 +89,17 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 			outTris = append(outTris, (*tris)[:ti]...)
 			outSrc = append(outSrc, (*src)[:ti]...)
 			outBounds = append(outBounds, (*bounds)[:ti]...)
+			if low != nil {
+				outLow = append(outLow, low.facet[:ti]...)
+			}
 		}
 		splitAny = true
 		for _, hits := range inserted {
 			for _, h := range hits {
 				xbeta[h] = max(xbeta[h], (*bounds)[ti])
+				if low != nil {
+					low.x[h] = max(low.x[h], low.facet[ti])
+				}
 			}
 		}
 		poly := []int{tri[0]}
@@ -107,9 +116,15 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 			outTris = append(outTris, nt)
 			outSrc = append(outSrc, (*src)[ti])
 			outBounds = append(outBounds, (*bounds)[ti])
+			if low != nil {
+				outLow = append(outLow, low.facet[ti])
+			}
 		}
 	}
 	if splitAny {
+		if low != nil {
+			low.facet = outLow
+		}
 		*tris = outTris
 		*src = outSrc
 		*bounds = outBounds

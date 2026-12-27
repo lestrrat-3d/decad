@@ -16,6 +16,9 @@ type keepOptions struct {
 	// Coplanar maps each facet of m to the facets of the other operand that
 	// form an admitted coplanar pair with it.
 	Coplanar map[int][]int
+	// Lower asks for each kept corner's lower figure, read from NearRims (near_bound.go).
+	Lower    bool
+	NearRims map[string]float64
 	// Op is the boolean operation, and Second says m is its second operand.
 	Op     OperationKind
 	Second bool

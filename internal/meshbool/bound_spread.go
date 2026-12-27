@@ -163,6 +163,13 @@ func SplitSpread(ctx context.Context, kept []KeptFacet, a, b *BoolMesh, floor fl
 			}
 			var far [3]bool
 			pieces, far = splitPieces(f, hi, lo, pts)
+			// The pieces' lower figures split as their bounds do.
+			low := *f
+			low.Beta, low.Delta = f.Near, f.NearDelta
+			lower, _ := splitPieces(&low, hi, lo, pts)
+			for n := range pieces {
+				pieces[n].Near, pieces[n].NearDelta = lower[n].Beta, f.NearDelta
+			}
 			split, err = farPiecesClear(ctx, pieces, far, other, clearance, charge)
 			if err != nil {
 				return nil, err

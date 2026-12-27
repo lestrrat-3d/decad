@@ -3,6 +3,7 @@ package meshbool
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 
@@ -16,7 +17,9 @@ type pairCutsResult struct {
 	CutsA, CutsB       map[int][]Xseg
 	BlockedA, BlockedB map[[2]int]struct{}
 	Rims               map[string]float64
-	MaxRim             float64
+	// NearRims, set when the first operand records lower figures, is Rims with the lower figure of each point.
+	NearRims map[string]float64
+	MaxRim   float64
 	// MinSin is the smallest proven crossing sine over the pair's contact
 	// segments, +Inf when none crosses (Stats.MinSin).
 	MinSin float64
@@ -216,7 +219,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		}
 		segment := rimSegment{p: [2]proof.Xpt{c.P0, c.P1}, key: [2]string{keyOf(c.P0), keyOf(c.P1)}, facet: [2]int{i, j},
 			rim: rim, near: rim, fixed: native, inside: insideFacets(c)}
-		if !native && !separated {
+		if ma.Lower && !native && !separated {
 			segment.near = clearRim(ma, mb, i, j, c, rim)
 		}
 		raiseRim(rims, segment.key[0], rim)
@@ -495,7 +498,9 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 			return pairCutsResult{}, ExpectedBoolean(BooleanExpectedUnsupported, err)
 		}
 	}
-	ma.Corners.near = map[string]float64{}
+	if ma.Lower {
+		ma.Corners.near = map[string]float64{}
+	}
 	unproven, err := settleRimCorners(ctx, ma, mb, segments, cp.bounds, op, func(key string, rim float64) error {
 		if prev, ok := rims[key]; ok && rim > prev {
 			ma.Corners.before(key, prev)
@@ -572,10 +577,13 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		cp.legacyPoints = every
 	}
 
-	lowerClearRims(rims, ma.Corners.near, ends, cp.bounds)
-	ma.Corners.near = nil
 	res := pairCutsResult{CutsA: cutsA, CutsB: cutsB, BlockedA: blockedA, BlockedB: blockedB, Rims: rims,
 		MaxRim: maxRim, MinSin: minSin, DeepTerm: deepTerm, Contacts: contactSites}
+	if ma.Lower {
+		res.NearRims = maps.Clone(rims)
+		lowerClearRims(res.NearRims, ma.Corners.near, ends, cp.bounds)
+		ma.Corners.near = nil
+	}
 	if len(cp.coplanarA) > 0 {
 		res.CoplanarA, res.CoplanarB = cp.coplanarA, cp.coplanarB
 		res.CoplanarBounds = cp.bounds

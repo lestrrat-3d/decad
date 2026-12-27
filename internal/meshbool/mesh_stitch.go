@@ -64,6 +64,11 @@ type StitchedMesh struct {
 	// held float, rounded up. An exact vertex held at its own float adds
 	// nothing, so an operand vertex keeps its operand β to the bit.
 	VertexBound []float64
+	// LowerBound, set when StitchOptions.Lower asks and some vertex has a lower figure, is VertexBound over the
+	// kept corners' lower figures (near_bound.go). gaps and splits are what it reads of the rounding.
+	LowerBound []float64
+	gaps       []heldGap
+	splits     []facetSplit
 	// split lists the middle corners splitCollapsed used. The facets around one
 	// are no exact facets even where none of their corners moved.
 	split []int
@@ -133,6 +138,8 @@ type StitchOptions struct {
 	// inject, set only by tests, replaces the result of the rest of the stitch
 	// on a simplified mesh, to exercise the fallback.
 	inject error
+	// Lower asks for StitchedMesh.LowerBound.
+	Lower bool
 }
 
 // StitchFacetsWith is StitchFacetsContext with the stages opts selects.
@@ -224,7 +231,11 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 		approx[i] = p.Vec()
 	}
 	newBudget := func() *proofbound.WorkBudget { return proofbound.NewWorkBudget(ctx) }
-	if err := conformRoundsSettled(ctx, newBudget, xverts, approx, &tris, &src, &facetBound, xbeta, whole.settledEdges(approx, len(tris))); err != nil {
+	var low *lowerClaims
+	if opts.Lower {
+		low = lowerClaimsOf(kept, tris, len(xverts))
+	}
+	if err := conformRoundsLow(ctx, newBudget, xverts, approx, &tris, &src, &facetBound, xbeta, low, whole.settledEdges(approx, len(tris))); err != nil {
 		return nil, err
 	}
 	if opts.Coplanar != nil {
@@ -233,8 +244,11 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 		}
 	}
 	if opts.SimplifyPlanar {
-		simplified, changed, err := SimplifyPlanarFaces(ctx, PlanarMesh{Xverts: xverts, Approx: approx, Xbeta: xbeta,
-			Tris: tris, Src: src, FacetBound: facetBound})
+		in := PlanarMesh{Xverts: xverts, Approx: approx, Xbeta: xbeta, Tris: tris, Src: src, FacetBound: facetBound}
+		if low != nil {
+			in.XLow = low.x
+		}
+		simplified, changed, err := SimplifyPlanarFaces(ctx, in)
 		if err != nil {
 			return nil, err
 		}
@@ -245,7 +259,11 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 				out, err = nil, opts.inject
 			}
 			if err == nil {
-				return out, nil
+				if low != nil {
+					out.LowerBound, err = out.lowerBounds(ctx, simplified.XLow)
+				}
+				out.gaps, out.splits = nil, nil
+				return out, err
 			}
 			// A closure refusal on the simplified mesh runs
 			// the rest of the stitch on the unsimplified one. The context and
@@ -259,6 +277,13 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 	if err != nil {
 		return nil, err
 	}
+	// Before settle, which releases the map from the exact vertices.
+	if low != nil {
+		if out.LowerBound, err = out.lowerBounds(ctx, low.x); err != nil {
+			return nil, err
+		}
+	}
+	out.gaps, out.splits = nil, nil
 	out.settle(len(xverts), tris, xkeys)
 	return out, nil
 }
@@ -592,7 +617,7 @@ func roundStitchedAtFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Ve
 	for _, s := range split {
 		out.Move = proofbound.AbsSumUpper(out.Move, s.lift)
 	}
-	out.VertexBound = vertexBound
+	out.VertexBound, out.gaps, out.splits = vertexBound, gaps, split
 	// The pre-round surface: every facet the exact stitch produced, dropped
 	// ones included, measured on the held vertices and inflated by the
 	// rounding they may each have travelled (internal/proofbound/bounds.go, proofbound.PerturbedAreaUpper).
