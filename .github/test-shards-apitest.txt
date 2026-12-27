@@ -4292,3 +4292,4 @@
 10	0.10	TestLoftSquareToHexagon
 10	0.10	TestLoftUnequalCountsNamesSplits
 10	0.10	TestLoftChainLineAgainstArcStaysRefused
+9	4.50	TestMovedToolAtOldHole

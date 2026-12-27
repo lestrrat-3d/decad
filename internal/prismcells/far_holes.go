@@ -5,7 +5,6 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
-	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
@@ -183,7 +182,7 @@ func targetBox(local planeBox, target, tool prismrecord.Payload, reexpress *Reex
 		{U: local.u0, V: local.v0}, {U: local.u1, V: local.v0},
 		{U: local.u1, V: local.v1}, {U: local.u0, V: local.v1},
 	} {
-		p := prismplacement.Point(reexpress.relative, &rounding, corner)
+		p := reexpress.place(&rounding, corner)
 		box.add(p.U, p.V, 0)
 	}
 	return box, proofbound.AbsSumUpper(target.SectionDelta, tool.SectionDelta, rounding)
