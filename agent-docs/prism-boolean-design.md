@@ -3547,7 +3547,11 @@ cell, which classification cannot reach.
 with any number of holes and a hole-free prism tool whose loops hold lines,
 circles and arcs (`momentinput.LineArcLoops`), and runs A7's admission and
 build otherwise unchanged: zero section displacement, the identity relative
-map, and one of A7's two arms read by `stackedrecord.CrossingBlindLevels`.
+map, and A7's levels read by `stackedrecord.CrossingBlindLevels`. Besides A7's
+two arms, A9 takes a tool that starts and ends strictly inside the target,
+which leaves three slabs: the target, the cut slab, the target again. A tool
+buried clear of every side would leave a void there, and the build misses on it
+(`breprecord.HasCavity`).
 
 **A9 runs before the mesh path for a tangent notch.**
 `prismboolean.TangentNotch` names that pair from the two outlines alone: they

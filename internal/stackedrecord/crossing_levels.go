@@ -63,9 +63,10 @@ func shiftedDenoted(level, shift *big.Rat) *big.Rat {
 // interval. Every comparison goes through crossingOrder, so a level
 // displacement never admits an order it does not prove, and a tool end meets
 // a target cap when both levels are undisplaced and equal or both record one
-// denoted rational. It returns the three result levels (target start,
-// interior level, target end) and, per result slab, the target slab and the
-// tool slab reaching it (-1 for none).
+// denoted rational. A tool may also start and end strictly inside the target.
+// It returns the result levels (target start, each interior level, target end)
+// and, per result slab, the target slab and the tool slab reaching it (-1 for
+// none).
 func CrossingBlindLevels(target, tool []Slab, shift *big.Rat) ([]UnionLevel, [][2]int, bool) {
 	if len(target) != 1 || len(tool) != 1 {
 		return nil, nil, false
@@ -118,6 +119,9 @@ func CrossingBlindLevels(target, tool []Slab, shift *big.Rat) ([]UnionLevel, [][
 	case p0 <= -1 && p1 == 0:
 		levels = []UnionLevel{a[0], t[1], a[1]}
 		reach = [][2]int{{0, 0}, {0, -1}}
+	case p0 == 0 && p1 == 0:
+		levels = []UnionLevel{a[0], t[0], t[1], a[1]}
+		reach = [][2]int{{0, -1}, {0, 0}, {0, -1}}
 	default:
 		return nil, nil, false
 	}

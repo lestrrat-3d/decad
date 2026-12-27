@@ -393,7 +393,10 @@ func blindBrepCut(ctx context.Context, a, b topo.Payload, loops func(momentinput
 	// target at the other end: the cut slab is the one the tool reaches.
 	topArm := reach[0] == [2]int{0, -1} && reach[1] == [2]int{0, 0}
 	bottomArm := reach[0] == [2]int{0, 0} && reach[1] == [2]int{0, -1}
-	if !topArm && !bottomArm {
+	// A9 alone also takes a tool that starts and ends inside the target, which
+	// leaves the target whole above and below it.
+	interior := sideNotch && len(reach) == 3
+	if !topArm && !bottomArm && !interior {
 		return breprecord.Payload{}, false, nil
 	}
 	result, err := stackedunion.Cut(ctx, budget, va, vb, reexpress, levels, reach, sideNotch)
