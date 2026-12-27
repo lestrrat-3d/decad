@@ -480,7 +480,9 @@ func (b *Engine) AddFaceRegion(outer Loop, holes []Loop, level int, outward bool
 }
 
 // RecordJunctions reads every slab loop's junctions, then marks the levels
-// where a junction starts, ends or changes carriers as vertex events.
+// where a junction starts, ends or changes as vertex events. The same two
+// carriers walked another way are another junction: a groove's wall and the wall
+// of a key above it lie on one plane, on two sides of the round wall they meet.
 func (b *Engine) RecordJunctions(n int) {
 	for k, loops := range b.SlabLoops {
 		for _, loop := range loops {
@@ -489,16 +491,16 @@ func (b *Engine) RecordJunctions(n int) {
 			}
 			for i, u := range loop.Units {
 				if b.junctions[u.From] == nil {
-					b.junctions[u.From] = map[int][2]Carrier{}
+					b.junctions[u.From] = map[int][2]turn{}
 				}
 				prev := loop.Units[(i+len(loop.Units)-1)%len(loop.Units)]
 				if _, taken := b.junctions[u.From][k]; taken {
 					// Two loops of one slab meeting at a point share no
 					// vertical edge this build can state.
-					b.junctions[u.From][k] = [2]Carrier{}
+					b.junctions[u.From][k] = [2]turn{}
 					continue
 				}
-				b.junctions[u.From][k] = ubPair(prev.Carrier, u.Carrier)
+				b.junctions[u.From][k] = [2]turn{turnOf(prev), turnOf(u)}
 			}
 		}
 	}
@@ -511,6 +513,20 @@ func (b *Engine) RecordJunctions(n int) {
 			}
 		}
 	}
+}
+
+// turn is one side of a junction: the carrier, and the way a loop walks it.
+type turn struct {
+	carrier      Carrier
+	ccw, forward bool
+}
+
+func turnOf(u Unit) turn {
+	t := turn{carrier: u.Carrier, ccw: u.CCW, forward: u.Forward}
+	if u.Carrier.Kind == ubPlane { // whose unit states its way by its ends alone
+		t.forward = u.From.U < u.To.U || u.From.V < u.To.V
+	}
+	return t
 }
 
 // CutsOnLine lists the vertices at level lying strictly inside a plane
