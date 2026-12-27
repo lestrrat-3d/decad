@@ -4254,3 +4254,4 @@
 6	0.50	TestBlendCountersunkTopInOneCall
 8	0.50	TestBlendCountersinkRimTooLarge
 10	0.50	TestChamferSideAndLoopEdgesInOneCall
+2	0.20	TestBlendRimPastTheWallByARounding

@@ -229,7 +229,7 @@ func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecor
 	if !before {
 		onFlat, onWall, cut = b.FB, b.FA, b.CutbackA
 	}
-	if !(cut < length) {
+	if !(cut+charge < length) {
 		return nil, 0, 0, false, nil
 	}
 	joint := b.Connector

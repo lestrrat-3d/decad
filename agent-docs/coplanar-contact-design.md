@@ -1850,7 +1850,8 @@ loop gains a chord or an arc and the hole takes more. Both walls must be whole l
 hole's wall. `Inset.AddVoid` then admits the new tool, so a blend that reaches the face's outline, another hole or a
 corner blend is no record. A blend's feet and connector are floats, so the rewrite proves how far they lie from the
 exact blend with the prism blend's own rounding proof (`brepmodify.LineCornerCharge`), and the part keeps that as its
-meridian's section displacement, as a rounded cap's part does (`Inset.AddChargedVoid`). No bound is no record. A rounded
+meridian's section displacement, as a rounded cap's part does (`Inset.AddChargedVoid`), which clears the outline again
+by the charged reach. No bound is no record. A rounded
 rim's arc is tangent to the flat face: it ends exactly over its centre, at the distance of the radius its start denotes
 (`mseg.touchesAtEnd`). The blend's face is `fillet(i)` or
 `chamfer(i)`, and it takes an equal setback or radius whose conversion to millimetres is exact. Upright edges of the
