@@ -448,9 +448,10 @@ func BuildHole(ctx context.Context, env topo.Env, p Holes) (*topo.Body, error) {
 	return body, topobuild.ValidateAnalyticMeasurements(body)
 }
 
-// Same reports whether p and q record one solid.
+// Same reports whether p and q record one solid. The records hold an error beside their data, which vet's deepequalerrors
+// check refuses; comparing it by value can only make two equal records read as different, and they then take the mesh test.
 func (p Holes) Same(q Holes) bool {
-	return reflect.DeepEqual(p.Target, q.Target) && reflect.DeepEqual(p.Crossings, q.Crossings)
+	return reflect.DeepEqual(p.Target, q.Target) && reflect.DeepEqual(p.Crossings, q.Crossings) //nolint:govet // see above
 }
 
 // Piece tells the two pieces of the crossed hole's wall apart (cutshape.Pieces), by the side of the bore's axis each lies
