@@ -168,7 +168,7 @@ func readOperandList(ctx context.Context, bodies *[]*Body) error {
 }
 
 // inRunOnMeshes reports that o, the shape an operation reads of b, is the mesh of a body with a recipe.
-func (b *Body) inRunOnMeshes(o *Body) bool { return o != b && o == b.builtMesh() }
+func (b *Body) inRunOnMeshes(o *Body) bool { return o != b && b.isBuiltMesh(o) }
 
 // readLiveOperand is readOperands for an operation that has not asked yet whether b is live. A body with one shape gets no
 // new gate here, so the operation refuses it in its own order.
@@ -384,7 +384,10 @@ func (b *Body) whole() *Body {
 func shapeHandle(n *topo.Body) *Body {
 	b := bodyHandle(n)
 	if b != nil && n != bodyIdentityNode(b) {
-		if b.cut != nil && !b.isMesh(n) {
+		if m := b.meshOf(n); m != nil {
+			return m
+		}
+		if b.cut != nil {
 			return b.cut.cell.Load()
 		}
 		if b.spare != nil {
