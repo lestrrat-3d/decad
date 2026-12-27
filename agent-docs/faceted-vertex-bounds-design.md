@@ -303,16 +303,18 @@ rim runs on across it as it does inside any curved face. Trimming, moving and sc
 keeps it when all its members share it. No geometric test declares a split face: a nearly flat edge between two faces of
 their own is a crease.
 
-A moved corner may pass rim vertices near it. Let `R` be the corner's bound, `k` such a vertex and `e` the direction from
-the corner to `k`. Either the true corner lies as far along `e` as `k`, and is then within `R` of `k`, or the true rim
-runs from the corner past `k` and crosses the plane through `k` across `e`, on a face pair of one of the segments between.
-That crossing is within `(o + r)/c` of `k`, for `o` the distance from `k` to the segment's line, `r` its `RimBound` and
-`c` the cosine between the line and `e`. `k` takes the largest of these (`alongRim`). Where the rim cannot be followed past
-`k`, or `k` is itself a corner, `k` takes its distance to the corner plus `R`. Where the exact surfaces place the true
-corner in a small ball (`trueCorner`), `k` takes its distance to that ball instead when it is less. `R` is the corner's own
-movement here, not the larger bound of its segments (`rimPoint.moved`). Two corners whose decided bounds keep them
-apart do not widen each other. The scan reads the vertices in each corner's window along X, and a replay's work
-budget is charged for each one read.
+A moved corner may pass rim vertices near it. Let `R` be the corner's bound, `k` such a vertex and `e` the direction
+from the corner to `k`. Either the true corner lies as far along `e` as `k`, and is then within `R` of `k`, or the true
+rim runs from the corner past `k` and crosses the plane through `k` across `e`, on a face pair of one of the segments
+between. That crossing is within `(o + r)/c` of `k`, for `o` the distance from `k` to the segment's line, `r` its
+`RimBound` and `c` the cosine between the line and `e`. `k` takes the largest of these (`alongRim`). The walk goes to at
+least 64 segments and then until it has walked twice the sum of the distance from the corner to `k`, `k`'s bound and
+`R`, so a finely divided rim is followed as far as a coarse one. Where the rim cannot be followed past `k`, or `k` is
+itself a corner, `k` takes its distance to the corner plus `R`. Where the exact surfaces place the true corner in a
+small ball (`trueCorner`), `k` takes its distance to that ball instead when it is less. `R` is the corner's own movement
+here, not the larger bound of its segments (`rimPoint.moved`). Two corners whose decided bounds keep them apart do not
+widen each other. The scan reads the vertices in each corner's window along X, and a replay's work budget is charged for
+each one read.
 
 **An unproven corner.** A corner the rules above leave without a usable bound is unproven, except on a crease that runs
 along a facet (*Unplaced corners*). The operation neither refuses nor searches for a proof. It keeps the segments'
