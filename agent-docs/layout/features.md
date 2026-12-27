@@ -38,6 +38,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `thread_direct.go` | Hands a `Thread` request, or a tapped through, blind or counterbored `Hole`, to `internal/threadpart/` and publishes its body with the postponed cut as its second shape. See thread-surface §2, §4. |
 | `bore_moved.go` | `Copy` and `Transform` of a body `bore_direct.go` built: the exact faces in their new place. See bored-shaft "Copies and placements". |
 | `bore_direct.go` | Round bores through a round shaft or along joined bars in `Cut`, and crossing round bars in `Union` and `Intersect`: the exact body from `internal/boredshaft/`, and its mesh from `internal/crossmesh/` or the Boolean. See bored-shaft §1, §8, "Crossing bars", "Pipes". |
+| `turned_rim.go` | Countersink rim blends. §29.6. |
 | `path_pattern.go` | The `PathPattern` command, its `PathCount` and `PathSpacing` stations and `Follow` and `FollowAbout`: gates, path sampling through `internal/pathsample/`, then one `Copy` per instance. See path-pattern design. |
 | `prism_placement.go` | Shared source records and deferred world geometry for exact prism copies. See mirror-pattern §4.6. |
 | `pattern.go` | The `PatternCopies` and `Patterned` commands, pattern specs, admission, Copy/Union fallback and publication; `internal/patternassembly/` plans frame-keeping instances and disjoint groups. See mirror-pattern §4.3, §6. |

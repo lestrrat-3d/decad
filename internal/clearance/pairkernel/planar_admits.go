@@ -1,6 +1,7 @@
 package pairkernel
 
 import (
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -14,8 +15,10 @@ import (
 // for — a mitred sweep (agent-docs/sweep-design.md Table DM row DM5), a faceted
 // Boolean result (agent-docs/payload-verification-design.md §7) and a coil
 // (agent-docs/helix-design.md Table CD row CD5) — each read off its own held
-// triangle set with that set's displacement, and it admits a prism or a
-// stitched solid only as their partner, read exactly off its own record
+// triangle set with that set's displacement. It serves a BRep too: the kernel
+// leaves a pair with one open where the two touch, and an all-flat BRep's mesh
+// holds its faces whole (a curved one is read by the held arm instead). It
+// admits a prism or a stitched solid only as their partner, read exactly off its own record
 // (internal/planarpose/pose.go's planarPrismSolid and planarpose.stitchSolid). A coil
 // is served only against a prism or a stitched solid: a coil against a
 // mitred sweep, a faceted result or another coil stays undecided. A pair of
@@ -27,7 +30,7 @@ func PlanarPairAdmits(a, b *topo.Body) bool {
 	served, coils := false, 0
 	for _, body := range []*topo.Body{a, b} {
 		switch body.Payload.(type) {
-		case sweepmitre.Payload, facetedrecord.Payload:
+		case sweepmitre.Payload, facetedrecord.Payload, breprecord.Payload:
 			served = true
 		case coilshell.Payload:
 			served = true

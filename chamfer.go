@@ -7,7 +7,12 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/brepmodify"
 	"github.com/lestrrat-3d/decad/internal/extent"
+	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
+	"github.com/lestrrat-3d/decad/internal/sectionaudit"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 
 	"github.com/lestrrat-3d/units"
 )
@@ -303,7 +308,20 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 	shape := func(ctx context.Context, b *Body, on blendPick, recipe bool) (blended, error) {
 		return chamferShape(ctx, doc, b, sel, on, dmm, dDelta, o, recipe)
 	}
-	if out, err := blendTurned(ctx, OperationChamfer, b, q, o.asym, shape); out != nil || err != nil {
+	// A rim takes an equal setback whose conversion to millimetres is exact.
+	var corner revolveinset.CornerBlend
+	if o.asym == nil && dDelta == 0 && !o.tangentChain {
+		corner = func(loop sectionrecord.LoopRecord, walks []survey2d.SideWalk, ci int) (*offset2d.Blend, float64, bool) {
+			// A corner that takes no blend of this size is an admission miss; the ordinary route says why.
+			blend, err := offset2d.Chamfer(walks, ci, dmm, dmm, sectionaudit.Tolerance)
+			if err != nil {
+				return nil, 0, false
+			}
+			charge, ok := brepmodify.LineCornerCharge(loop, walks, ci, blend, dmm)
+			return blend, charge, ok
+		}
+	}
+	if out, err := blendTurned(ctx, OperationChamfer, b, q, o.asym, shape, "chamfer", corner); out != nil || err != nil {
 		return out, err
 	}
 	if err := readOperands(ctx, &b); err != nil {

@@ -4250,3 +4250,9 @@
 1	0.40	TestBlendBottomOfADrilledShelledBox
 2	0.40	TestHoleTouchingACupWallStaysAMesh
 3	1.00	TestBlendOfAnEdgeEndingOnARoundMeshes
+4	0.50	TestBlendCountersinkRim
+6	0.50	TestBlendCountersunkTopInOneCall
+8	0.50	TestBlendCountersinkRimTooLarge
+10	0.50	TestChamferSideAndLoopEdgesInOneCall
+2	0.20	TestBlendRimPastTheWallByARounding
+3	0.20	TestSteppedBoxClearanceWhereABoxTouches

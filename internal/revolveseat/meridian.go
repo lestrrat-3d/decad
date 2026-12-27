@@ -51,12 +51,14 @@ type end struct {
 }
 
 // mseg is one meridian segment: a line, or an arc read by its centre, at (cz, cr), and the squared radii of its two
-// recorded ends, between which every point of its carrier circle lies. A circle is an arc whose ends are its seam.
+// recorded ends, between which every point of its carrier circle lies. r2 is the squared radius the record denotes, that of
+// the arc's Start. A circle is an arc whose ends are its seam.
 type mseg struct {
 	line, arc            bool
 	whole                bool
 	start, end           end
 	cz, cr, rMin2, rMax2 *big.Rat
+	r2                   *big.Rat
 }
 
 // meridian is a Revolve's outer loop read exactly against its axis, whose direction must be a unit vector so that
@@ -180,7 +182,7 @@ func (m meridian) readArc(s sectionrecord.ArcSeg) mseg {
 	}
 	cz, cr := m.chart(pc)
 	rMin2, rMax2 := order(ps.sub(pc).norm2(), pe.sub(pc).norm2())
-	return mseg{arc: true, whole: natural(s.TStart, s.TEnd), cz: cz, cr: cr, rMin2: rMin2, rMax2: rMax2, start: at(s.TStart), end: at(s.TEnd)}
+	return mseg{arc: true, whole: natural(s.TStart, s.TEnd), cz: cz, cr: cr, rMin2: rMin2, rMax2: rMax2, r2: ps.sub(pc).norm2(), start: at(s.TStart), end: at(s.TEnd)}
 }
 
 // readCircle is readArc for a circle, whose parameter starts and ends at its point in the direction of u. That point
@@ -199,7 +201,7 @@ func (m meridian) readCircle(s sectionrecord.CircleSeg) mseg {
 	}
 	cz, cr := m.chart(c)
 	r2 := new(big.Rat).Mul(r, r)
-	return mseg{arc: true, whole: natural(s.TStart, s.TEnd), cz: cz, cr: cr, rMin2: r2, rMax2: r2, start: at(s.TStart), end: at(s.TEnd)}
+	return mseg{arc: true, whole: natural(s.TStart, s.TEnd), cz: cz, cr: cr, rMin2: r2, rMax2: r2, r2: r2, start: at(s.TStart), end: at(s.TEnd)}
 }
 
 // planePoint is the exact plane point on the axis at axis coordinate z.

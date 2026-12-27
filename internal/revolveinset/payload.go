@@ -368,7 +368,7 @@ func sew(ctx context.Context, alloc topo.Alloc, body *topo.Body, holes []Hole, s
 			face.Body = body
 			// The faces carry the operands' names alone, as a faceted Boolean's do, so either shape of the result has the same.
 			face.Origins = slices.DeleteFunc(slices.Clone(face.Origins),
-				func(r provenance.Ref) bool { return r.Producer == h.Body.Origin.Producer })
+				func(r provenance.Ref) bool { return r.Producer == h.Body.Origin.Producer && !blendRole(r.Role) })
 			into.Faces = append(into.Faces, face)
 		}
 	}

@@ -353,6 +353,21 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	// Side edges become corners in the 2D outline. A complete ring of cap edges
 	// instead needs a bevel band around the end face; mixed selections cannot
 	// use either construction.
+	// Side edges named with whole cap loops of a plain prism are two chamfers in one call, side edges first, as the
+	// mixed Fillet orders them.
+	if asym == nil && route.Prism == nil && !sweepStraight {
+		mixed, ok, err := splitMixedCapSelection(ctx, pp, caps, edges)
+		if err != nil {
+			return Result{}, err
+		}
+		if ok {
+			out, err := chamferSidesThenCaps(ctx, env, b, call, mixed)
+			// Where one of the two chamfers is refused the selection keeps the answer it has without them.
+			if err == nil || !errors.Is(err, decaderr.ErrUnsupported) && !errors.Is(err, decaderr.ErrDegenerate) {
+				return out, err
+			}
+		}
+	}
 	startLoops, endLoops, lateral, err := ClassifyChamferSelection(ctx, pp, caps, sel, edges)
 	if err != nil {
 		// Part of a cap's outline that runs along an arc is a chain of the exact face view (Part G §4.3a).
