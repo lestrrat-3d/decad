@@ -775,3 +775,4 @@
 8	0.10	TestBlendedRimKeepsItsRoundingCharge
 8	0.10	TestSecondShapeKeepsTheSourceChecks
 10	0.30	TestEveryInputRolePassesItsHeldChecks
+10	0.30	TestSecondShapeKeepsTheSharpWallMark
