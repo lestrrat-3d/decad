@@ -249,8 +249,10 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 			hint.allow = proofbound.AbsSumUpper(hint.allow, math.Abs(diff))
 		}
 	}
+	charge, exact := hint.allow, false
 	if cut && side != 0 {
-		if q, exact := b.exactCrossing(ei, sj, p, p != walked); exact {
+		var q Point2
+		if q, exact = b.exactCrossing(ei, sj, p, p != walked); exact {
 			p, hint.allow = q, 0
 		}
 	}
@@ -261,7 +263,16 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 		if b.oppositeAt(key, p) {
 			return Point2{}, 0, brepgeom.ErrStackedWallMiss
 		}
-		entry = ubEntry{p: p, delta: hint.allow}
+		entry = ubEntry{p: p, delta: hint.allow, exact: exact}
+		b.table[key] = entry
+	}
+	if entry.exact && (!exact || p != entry.p) {
+		// The key's point was stated exactly, and this loop does not prove it again: its walks are charged.
+		charge = max(charge, crossingOffset(ei, sj, entry.p))
+		if proofbound.IsNonFinite(charge) {
+			return Point2{}, 0, brepgeom.ErrStackedWallMiss
+		}
+		entry.delta = max(entry.delta, charge)
 		b.table[key] = entry
 	}
 	if ok && b.holedUnion {
@@ -362,9 +373,10 @@ func (b *Engine) circleCrossing(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Poi
 	}
 	key := ubKey{c1: pair[0], c2: pair[1], side: side}
 	entry, ok := b.table[key]
+	q, exact := b.crossings.At(ei.seg, sj.seg, ei.p, sj.p)
 	if !ok {
 		entry = ubEntry{p: b.keptCrossing(ei.p, ci, cj)}
-		if q, exact := b.exactCrossing(ei, sj, entry.p, entry.p != ei.p); exact {
+		if exact && entry.p == ei.p { // an operand's own corner stays, because a selector names it
 			entry.p = q
 		}
 		if b.oppositeAt(key, entry.p) {
@@ -375,8 +387,9 @@ func (b *Engine) circleCrossing(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Poi
 	if proofbound.IsNonFinite(off) {
 		return Point2{}, 0, false
 	}
-	if off != 0 || b.crossings == nil {
-		// A held point that is the crossing itself owes nothing for the walks that led to it.
+	if exact && entry.p == q {
+		off = 0 // the held point is the crossing itself, and owes nothing for the walks that led to it
+	} else {
 		off = max(off, ei.allow, sj.allow)
 	}
 	entry.delta = max(entry.delta, off)

@@ -245,6 +245,15 @@ func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body, ref r3.Frame
 		return nil, false, err
 	}
 	for _, hole := range p.Profile.Holes {
+		// The reversed loop states every line by its walked ends as a whole one, so a trimmed segment must be seen here.
+		for _, segment := range hole.Segments {
+			if err := budget.Step(); err != nil {
+				return nil, false, err
+			}
+			if !wholeAnalytic(segment) {
+				return nil, false, nil
+			}
+		}
 		loop, err := offset2d.ReverseLoopRecordBudget(budget, hole)
 		if err != nil {
 			return nil, false, budget.Err()
