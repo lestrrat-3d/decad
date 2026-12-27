@@ -2,10 +2,12 @@ package boredshaft
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -71,6 +73,35 @@ func tubeOf(held prismrecord.Payload, origins map[string][]provenance.Ref, next 
 		return Payload{}, false
 	}
 	return Payload{Shaft: shaft, Origins: origins, tube: &tube{record: held, radius: radius}}.with(next), true
+}
+
+// turnedTubeOf restates a plain revolved tube with its original face names for tubeOf.
+func turnedTubeOf(target *topo.Body, turned revolveplan.Payload, next Tool) (Payload, bool) {
+	if len(turned.Profile.Outer.Segments) != 4 {
+		return Payload{}, false
+	}
+	steps, segments, ok := turned.TubeSteps()
+	if !ok || len(steps) != 1 {
+		return Payload{}, false
+	}
+	faces := topobuild.FacesByRole(target)
+	origins := map[string][]provenance.Ref{}
+	for _, face := range []struct {
+		role    string
+		segment int
+	}{
+		{"side(0,0)", segments.Outer[0]},
+		{"side(1,0)", segments.Bore},
+		{provenance.RoleCapStart, segments.Flat[0]},
+		{provenance.RoleCapEnd, segments.Flat[1]},
+	} {
+		source := faces[fmt.Sprintf("side(0,%d)", face.segment)]
+		if source == nil || len(source.Origins) == 0 {
+			return Payload{}, false
+		}
+		origins[face.role] = source.AllOrigins()
+	}
+	return tubeOf(steps[0], origins, next)
 }
 
 // hollows measures what each of cuts takes from the hole's cylinder, which the shaft's own measure counts and the pipe does

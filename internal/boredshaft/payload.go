@@ -83,7 +83,10 @@ func Of(target, tool *topo.Body) (Payload, bool) {
 		}
 		p = Payload{Shaft: held, Origins: originsOf(target)}.with(next)
 	case revolveplan.Payload:
-		return hostOf(target, held, next)
+		if result, ok := hostOf(target, held, next); ok {
+			return result, true
+		}
+		return turnedTubeOf(target, held, next)
 	default:
 		return Payload{}, false
 	}

@@ -4380,7 +4380,8 @@ the axis is a float exactly and above the axis classification tolerance. The pla
 product of its held axes, compared as exact numbers: the revolve reads its map through that product
 (`massmoment.RevolveRotation`) and the prism through the held normal (`massmoment.PrismRotation`).
 
-`Thread` reads a turned tube this way (`agent-docs/thread-surface-design.md` §4, rule 1). A `Cut` does not.
+`Thread` reads a turned tube this way (`agent-docs/thread-surface-design.md` §4, rule 1). A cross bore reads
+a one-step tube this way too (`agent-docs/bored-shaft-design.md` §7).
 
 #### Common-axis full revolutions
 
