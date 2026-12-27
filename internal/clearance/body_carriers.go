@@ -20,6 +20,8 @@ type BodyCarriers struct {
 	Delta float64
 	// Moved says that a wall itself may lie off the denoted one.
 	Moved bool
+	// Seams are the openings of the model that a ray cast must stay clear of.
+	Seams []Seam
 }
 
 // roundedWallDelta is the largest section displacement, in millimetres, of a
@@ -137,10 +139,20 @@ func BuildBrepBodyCarriers(budget *proofbound.WorkBudget, bp breprecord.Payload)
 		faces = append(faces, face)
 		pointTerm = math.Max(pointTerm, face.LiftRound)
 		tiltTerm = math.Max(tiltTerm, BodyFaceTiltDelta([]*CFace{face}, f.Frame, bp.Xform))
-		sectionTerm = math.Max(sectionTerm, proofbound.ProductUpper(pp.LiftFactor(), paired))
+		if paired != 0 {
+			sectionTerm = math.Max(sectionTerm, proofbound.ProductUpper(pp.LiftFactor(), paired))
+		}
 	}
-	delta := proofbound.AbsSumUpper(pointTerm, bp.AxialDelta(), tiltTerm, sectionTerm)
-	return BodyCarriers{Faces: faces, Delta: delta, Moved: paired != 0}, true, nil
+	delta := proofbound.AbsSumUpper(pointTerm, bp.AxialDelta(), tiltTerm)
+	if paired == 0 {
+		return BodyCarriers{Faces: faces, Delta: delta}, true, nil
+	}
+	seams, ok := pairedSeams(bp, faces, sectionTerm)
+	if !ok {
+		return no, false, nil
+	}
+	delta = proofbound.AbsSumUpper(pointTerm, bp.AxialDelta(), tiltTerm, sectionTerm)
+	return BodyCarriers{Faces: faces, Delta: delta, Moved: true, Seams: seams}, true, nil
 }
 
 func brepCarrierWalk(seg sectionrecord.CurveSegment) (survey2d.SegmentWalk, bool) {

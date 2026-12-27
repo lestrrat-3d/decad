@@ -4296,3 +4296,4 @@
 1	1.00	TestGapBesideRoundedSideNotch
 1	1.00	TestRoundedSideNotchTouchStaysOpen
 1	1.00	TestGapBesidePlacedRoundedNotch
+1	1.00	TestGapBesideUnevenRoundedNotch

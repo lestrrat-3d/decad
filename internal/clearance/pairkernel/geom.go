@@ -72,7 +72,8 @@ type bodyGeom struct {
 	// of such carriers proves no overlap: a near-tangent one can be shallower than the displacement however far it lies
 	// from every trim.
 	movedWalls bool
-	// seams are the open strips between the rims of a sweep's runs, which no face covers.
+	// seams are the openings no face covers: between the rims of a sweep's runs, and at the uneven arc ends of a
+	// paired BRep.
 	seams []clearance.Seam
 }
 
@@ -158,7 +159,7 @@ func buildBodyGeom(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, bool
 		if ok && err == nil {
 			g.faces = append(g.faces, built.Faces...)
 			g.delta, g.carrierDelta = built.Delta, built.Delta
-			g.movedWalls = built.Moved
+			g.movedWalls, g.seams = built.Moved, built.Seams
 		}
 	case cupwall.Payload:
 		// A cavity or outer region with a proven displacement stays without a model: that bound says how far the record

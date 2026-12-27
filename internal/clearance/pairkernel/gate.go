@@ -3,6 +3,8 @@ package pairkernel
 import (
 	"context"
 
+	"github.com/lestrrat-3d/decad/internal/breprecord"
+
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/diameter"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -21,6 +23,16 @@ func OfSeveralRecords(body *topo.Body) bool {
 		return true
 	}
 	return false
+}
+
+// HasPairedSection says whether body is a BRep modelled through its record's SectionPair.
+func HasPairedSection(body *topo.Body) bool {
+	record, ok := body.Payload.(breprecord.Payload)
+	if !ok {
+		return false
+	}
+	_, ok = record.PairedCharge()
+	return ok
 }
 
 // BodyGateDiameter reads a lower bound on the body's own diameter for
