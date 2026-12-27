@@ -21,6 +21,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/crossbore"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/facemerge"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/freeform"
@@ -368,6 +369,26 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	// Keep the sheet refusals above and use the bounded mesh for solid pairs.
 	if needsInsetMesh(a, b) {
 		return nil, false, ctx.Err()
+	}
+	// A tapered body cut through along its sweep stays a draft, with the new
+	// hole's walls kept vertical (agent-docs/modify-design.md Part D §10.3).
+	if op == meshbool.OpCut && !hooks.Ordinary {
+		dp, ok, err := prismboolean.TryDraftThroughCut(ctx, a.Payload, b.Payload)
+		if err != nil {
+			return nil, false, err
+		}
+		if ok {
+			node, err := draftrecord.Build(ctx, env, dp)
+			if err == nil {
+				if hooks.Partial != nil {
+					*hooks.Partial = true
+				}
+				return node, true, ctx.Err()
+			}
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, false, ctxErr
+			}
+		}
 	}
 	// agent-docs/prism-boolean-design.md Part A: a Union of axial extrusions
 	// between the same two planes is the extrusion of the 2D union of their

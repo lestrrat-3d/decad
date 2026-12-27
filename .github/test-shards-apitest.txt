@@ -4323,3 +4323,4 @@
 14	0.30	TestDrillInsideRaisedThroughPocketKeepsChamferedVolume
 3	0.20	TestSectionOutlineRefinesARaisedBlindPocket
 3	0.30	TestClearanceInsideMovedSquareThroughHole
+10	0.20	TestThroughHoleInATaperedPlate

@@ -206,7 +206,8 @@ func (d *Document) Verify(ctx context.Context, opts ...VerifyOption) (*Report, e
 	}
 	rep := report.LiftVerifyReport(&verifyLift, found)
 	for i := range rep.Rechecked {
-		rep.Rechecked[i].Cut = rep.Rechecked[i].Body.builtCut()
+		b := rep.Rechecked[i].Body
+		rep.Rechecked[i].Cut = b.built(b.verifyCut())
 	}
 	return rep, nil
 }

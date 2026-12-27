@@ -8,6 +8,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
+	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -514,6 +515,18 @@ func sameSolids(read map[*topo.Body]*topo.Body) map[[2]*topo.Body]measurement.Me
 	return same
 }
 
+// verifyCut is the second shape Verify may read. A drilled draft keeps an
+// ordinary Boolean recipe because the draft cannot always decide clearance.
+func (b *Body) verifyCut() *cutShape {
+	if b.cut != nil || b.spare == nil {
+		return b.cut
+	}
+	if _, draft := ownNode(b).ReadPayload().(draftrecord.Payload); draft {
+		return b.spare
+	}
+	return nil
+}
+
 // verifyLive verifies the live bodies, and reads a body as cut where its own shape leaves a question open.
 func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
 	// A body whose own shape is exact faces without a mesh is checked as cut from the start.
@@ -554,12 +567,20 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 		},
 		Kept: func(n *topo.Body) bool {
 			b := bodyHandle(n)
-			return b.cut != nil && !b.cut.exact && n == bodyIdentityNode(b)
+			cut := b.verifyCut()
+			return cut != nil && !cut.exact && n == bodyIdentityNode(b)
 		},
 		Cut: func(ctx context.Context, n *topo.Body) (*topo.Body, error) {
 			b := bodyHandle(n)
-			o, err := b.operandIn(ctx)
-			if b.cut.strict && err != nil && ctx.Err() == nil {
+			cut := b.verifyCut()
+			var o *Body
+			var err error
+			if b.cut == nil {
+				o, err = b.shapeOf(ctx, cut)
+			} else {
+				o, err = b.operandIn(ctx)
+			}
+			if cut.strict && err != nil && ctx.Err() == nil {
 				return nil, nil // there is no second shape to read
 			}
 			if err != nil || o == b {
@@ -568,10 +589,14 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			return ownNode(o), nil
 		},
 		MissesArea: func(ctx context.Context, n *topo.Body, cfg verifyConfig) (bool, error) {
-			floor, err := bodyHandle(n).cut.areaFloor(ctx)
+			cut := bodyHandle(n).verifyCut()
+			if cut.floor == nil {
+				return false, nil
+			}
+			floor, err := cut.areaFloor(ctx)
 			return err == nil && cutshape.MissesArea(floor, cfg.Rel, n), err
 		},
-		Slanted: func(n *topo.Body) bool { return bodyHandle(n).cut.slanted },
+		Slanted: func(n *topo.Body) bool { return bodyHandle(n).verifyCut().slanted },
 	}.Verify(ctx, live, cfg)
 }
 

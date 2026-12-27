@@ -14678,7 +14678,7 @@ nothing else.
 | DD | Consumer | What it does with a draft body |
 |---|---|---|
 | **DD1** | `Body.Tessellate` | chords both records once with the shared curve samples (tessellation §3), rules each wall between its two rims with the cap-band strip emitter (`capblend.EmitBand` in `internal/capblend/mesh_band.go`, over `internal/tessellation`'s rings), triangulates both caps; manifold by construction; the volume proof is the band admission of `agent-docs/tessellation-reach-design.md` §7 with no slab (§9.1). A band the admission refuses meshes for export with no volume proof |
-| **DD2** | `Union`/`Cut`/`Intersect` | the mesh path (evaluator §9) over DD1's mesh, admitted by `booloperand.RequireVolumeProof` through the same band admission; the analytic prism reduction's entry gate (`internal/prismboolean`) does not admit the class and takes the mesh path |
+| **DD2** | `Union`/`Cut`/`Intersect` | A straight tool that adds one hole through both caps keeps the draft (§10.3). Other pairs use the mesh path (evaluator §9), admitted by `booloperand.RequireVolumeProof` through the same band admission as DD1. |
 | **DD3** | STL / OBJ / 3MF | the mesh of DD1 |
 | **DD4** | STEP | the faceted writer. A drafted polygon's tilted planes with `Line3` loops and a drafted circle's full conical wall pass the analytic face admission, but each drafted wall's tag is a rounding of the tilted surface and states a nonzero `NormalBound`, and a face that states a departure sends the whole body to the faceted writer (`agent-docs/step-export-design.md`) |
 | **DD5** | `Verify` validity | built by construction after the §5 audit, as a prism is; `Built` and `Solid` read true |
@@ -15146,6 +15146,25 @@ details, each the reading the rule above implies:
   sweep, so its normal component along a pull along `±e` is zero within its
   bound and the survey leaves it undecided; a moved wall reads as in a full
   draft.
+
+#### 10.3 A straight hole through a draft (DD2)
+
+A straight prism tool may cut a new hole along the sweep through both caps of
+a draft whose existing band passes the occupied-volume admission in §9.1.
+Apply the exact prism cut to the near and far sections separately.
+Each cut must keep every old loop in its recorded order and append one hole.
+The tool must carry through the full sweep, and the cut must prove the new
+wall without a section displacement that the draft could not record.
+
+Keep the near section's new loop and mark all its walls vertical as in §10.2.
+The original walls have their original positions at every amount. The new
+wall is fixed. The section audit treats that wall as one more hole at the far
+amount and at the far end of its enclosure (SD10). The same monotone crossing
+proof covers the smaller amounts and keeps the whole wall clear. The rebuilt
+draft uses the existing band and measurement proofs, with the new hole in
+both caps and its straight walls between them. A miss leaves the Boolean to
+the ordinary routes. The result keeps their recipe so Verify can read the
+ordinary shape only for an open question such as a clearance (DD9).
 
 #### 10.4 One circular far-rim fillet (DD14)
 
