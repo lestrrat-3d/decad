@@ -264,7 +264,9 @@ record's `Shaft` is that cylinder. `boredshaft.host` keeps the solid's own recor
 
 `Cut` takes the exact route where a round tool enters one straight side of a prism with round holes, square to that side, lies in
 the section's plane, crosses one of the holes and stops inside (`boredshaft.HoleOf`). Only that one pair of bores may meet;
-`Holes.Crossings` is a list so that the record can hold more.
+`Holes.Crossings` is a list so that the record can hold more. "Square" and "in the plane" are exact: the rim in the side is
+published as a circle, so the dot products of the recorded frames are zero in exact arithmetic, read before the placement,
+which the part and the tool share. A tool tipped by any amount, or placed apart from the part, takes the Boolean.
 
 - **The class.** The bore from the side it enters to its floor is the shaft of §3 and the crossed hole is its bore, so `|e| + r < R`
   with R the new bore's radius, and both mouths lie between the side and the floor. A crossed hole as wide as the bore or wider
@@ -276,6 +278,9 @@ the section's plane, crosses one of the holes and stops inside (`boredshaft.Hole
 - **The faces** are the target's, with the crossed hole's wall parted in two, the bore's wall with three loops and the floor.
 - **The mesh.** `crossmesh.BuildHole` takes the target's own mesh, meshes the bore and the two pieces of the hole's wall as
   joined bars turned inside out, and triangulates again the side the bore enters by and the two faces the hole ends in.
+
+Two live bodies with equal records are one solid. `Verify` reports their overlap as that solid's volume and runs no mesh
+test on the pair.
 
 ## Crossing bars
 

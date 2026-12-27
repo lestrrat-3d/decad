@@ -3,6 +3,8 @@ package boredshaft
 import (
 	"context"
 	"math"
+	"math/big"
+	"reflect"
 
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -157,37 +159,48 @@ func (p Holes) drilling() (drilling, error) {
 	}
 	// The one side that the bore's axis passes through, square to it.
 	n := len(pp.Profile.Outer.Segments)
-	enter, at := -1, 0.0
+	enter, reach := -1, 0.0
 	for i := range n {
-		line := pp.Profile.Outer.Segments[i].(sectionrecord.LineSeg)
+		line, ok := pp.Profile.Outer.Segments[i].(sectionrecord.LineSeg)
+		if !ok {
+			return d, errMiss
+		}
 		su, sv := line.End.U-line.Start.U, line.End.V-line.Start.V
 		long := math.Hypot(su, sv)
 		if !(long > 0) || !(math.Abs(du*su+dv*sv) <= level*long) {
 			continue
 		}
-		s := (line.Start.U-au)*du + (line.Start.V-av)*dv
+		// Where the axis meets the side's line.
+		s := ((line.Start.U-au)*sv - (line.Start.V-av)*su) / (du*sv - dv*su)
 		across := ((au+s*du-line.Start.U)*su + (av+s*dv-line.Start.V)*sv) / long
-		if !(s > tool.Z0+pad && s < tool.Z1-pad && across > radius+pad && across < long-radius-pad) {
+		if !(s > pad && s < length-pad && across > radius+pad && across < long-radius-pad) {
 			continue
 		}
 		if enter >= 0 {
 			return d, errMiss
 		}
-		enter, at = i, s
+		enter, reach = i, s
 	}
-	if enter < 0 {
+	// The bore's rim in the face is published as a circle and its wall meets the hole's as two cylinders at right angles,
+	// which holds only where the bore is exactly square to the side and exactly in the section's plane.
+	if enter < 0 || !square(pp, tool, pp.Profile.Outer.Segments[enter]) {
 		return d, errMiss
 	}
 	// The end past the side is outside the target, and the other one is the floor.
-	line := pp.Profile.Outer.Segments[enter].(sectionrecord.LineSeg)
+	line, ok := pp.Profile.Outer.Segments[enter].(sectionrecord.LineSeg)
+	if !ok {
+		return d, errMiss
+	}
 	outward := du*(line.End.V-line.Start.V) - dv*(line.End.U-line.Start.U)
 	if !(signedArea(pp.Profile.Outer) > 0) {
 		outward = -outward
 	}
-	from, to := at, tool.Z1
+	// from and to are the ends of the bore as distances along the tool's axis from its Z0 end, where bar starts. Every
+	// length here is such a distance; only the shaft below takes levels of the tool's sketch.
+	from, to := reach, length
 	d.floor = 1
 	if outward > 0 { // the axis leaves by this side, so it enters from the floor
-		from, to, d.floor = tool.Z0, at, 0
+		from, to, d.floor = 0, reach, 0
 	}
 	// The other sides and holes stay clear of the rectangle that the bore covers, from the face to the floor.
 	local := func(u, v float64) (along, off float64) {
@@ -199,7 +212,10 @@ func (p Holes) drilling() (drilling, error) {
 		if i == enter {
 			continue
 		}
-		side := pp.Profile.Outer.Segments[i].(sectionrecord.LineSeg)
+		side, ok := pp.Profile.Outer.Segments[i].(sectionrecord.LineSeg)
+		if !ok {
+			return d, errMiss
+		}
 		sa, so := local(side.Start.U, side.Start.V)
 		ta, to2 := local(side.End.U, side.End.V)
 		// A side that only meets the entry side at a corner stays outside the rectangle, past the face.
@@ -209,7 +225,10 @@ func (p Holes) drilling() (drilling, error) {
 		return d, errMiss
 	}
 	for i, loop := range pp.Profile.Holes {
-		circle := loop.Segments[0].(sectionrecord.CircleSeg)
+		circle, ok := loop.Segments[0].(sectionrecord.CircleSeg)
+		if !ok {
+			return d, errMiss
+		}
 		ha, ho := local(circle.Center.U, circle.Center.V)
 		r := circle.Radius.Base() + pad
 		if i == x.Hole {
@@ -226,7 +245,7 @@ func (p Holes) drilling() (drilling, error) {
 	}
 	// The bore from the face to the floor is the shaft of §3, and the hole its bore.
 	shaft := tool
-	shaft.Z0, shaft.Z1 = from, to
+	shaft.Z0, shaft.Z1 = tool.Z0+from, tool.Z0+to
 	if d.floor == 1 {
 		shaft.Z0Delta = pad
 	} else {
@@ -243,10 +262,14 @@ func (p Holes) drilling() (drilling, error) {
 		return d, errMiss
 	}
 	d.bore, d.cut, d.radius = s, cut, s.radius
-	d.mouth = bar.Origin.Add(bar.Z.Scale(at))
+	d.mouth = bar.Origin.Add(bar.Z.Scale(reach))
 	// The faces the cut touches.
 	d.entry, d.wall = -1, -1
-	center := pp.Profile.Holes[x.Hole].Segments[0].(sectionrecord.CircleSeg).Center
+	crossed, ok := pp.Profile.Holes[x.Hole].Segments[0].(sectionrecord.CircleSeg)
+	if !ok {
+		return d, errMiss
+	}
+	center := crossed.Center
 	axis := pp.Point(center.U, center.V, pp.Z0)
 	hr := radiusOf(d.hole)
 	for i, f := range p.faces {
@@ -375,7 +398,11 @@ func BuildHole(ctx context.Context, env topo.Env, p Holes) (*topo.Body, error) {
 		pieces[m] = face(around.Mul(long).Sub(cut.BoreArea.Mul(half)), topo.Face{Surface: hole.Surface,
 			NormalRecord: hole.NormalRecord, Origins: hole.Origins, Upstream: hole.Upstream, Reversed: true})
 	}
-	center := p.Target.Profile.Holes[p.Crossings[0].Hole].Segments[0].(sectionrecord.CircleSeg).Center
+	crossed, ok := p.Target.Profile.Holes[p.Crossings[0].Hole].Segments[0].(sectionrecord.CircleSeg)
+	if !ok {
+		return nil, errMiss
+	}
+	center := crossed.Center
 	base, holeAxis := d.hole.Point(center.U, center.V, d.hole.Z0), d.hole.Dir(0, 0, 1)
 	for _, loop := range hole.Loops {
 		edge := loop.CoEdges[0].Edge
@@ -421,6 +448,11 @@ func BuildHole(ctx context.Context, env topo.Env, p Holes) (*topo.Body, error) {
 	return body, topobuild.ValidateAnalyticMeasurements(body)
 }
 
+// Same reports whether p and q record one solid.
+func (p Holes) Same(q Holes) bool {
+	return reflect.DeepEqual(p.Target, q.Target) && reflect.DeepEqual(p.Crossings, q.Crossings)
+}
+
 // Piece tells the two pieces of the crossed hole's wall apart (cutshape.Pieces), by the side of the bore's axis each lies
 // on along the hole. No point of a piece is on the other side, so the mean of its edges' ends is not either.
 func (p Holes) Piece(f *topo.Face) int {
@@ -444,6 +476,36 @@ func (p Holes) Piece(f *topo.Face) int {
 		return 0
 	}
 	return -1
+}
+
+// square reports whether the tool's axis is exactly in target's section plane and exactly square to side. Both are read
+// from the recorded frames before their placement, which has to be the same for the two, so a part and its tool turned
+// together stay square.
+func square(target, tool prismrecord.Payload, side sectionrecord.CurveSegment) bool {
+	line, ok := side.(sectionrecord.LineSeg)
+	if !ok || !reflect.DeepEqual(target.Xform, tool.Xform) {
+		return false
+	}
+	axis := tool.Frame.N()
+	dot := func(a, b r3.Vec) *big.Rat {
+		sum := new(big.Rat)
+		for _, pair := range [3][2]float64{{a.X, b.X}, {a.Y, b.Y}, {a.Z, b.Z}} {
+			x, y := new(big.Rat).SetFloat64(pair[0]), new(big.Rat).SetFloat64(pair[1])
+			if x == nil || y == nil {
+				return big.NewRat(1, 1) // not a number, so not zero
+			}
+			sum.Add(sum, x.Mul(x, y))
+		}
+		return sum
+	}
+	run := func(from, to float64) *big.Rat {
+		return new(big.Rat).Sub(new(big.Rat).SetFloat64(to), new(big.Rat).SetFloat64(from))
+	}
+	along := dot(axis, target.Frame.U())
+	along.Mul(along, run(line.Start.U, line.End.U))
+	across := dot(axis, target.Frame.V())
+	across.Mul(across, run(line.Start.V, line.End.V))
+	return dot(axis, target.Frame.N()).Sign() == 0 && along.Add(along, across).Sign() == 0
 }
 
 // signedArea is twice the area within a loop of whole lines, positive where it runs counter-clockwise.

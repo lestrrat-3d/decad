@@ -81,7 +81,7 @@ func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 	case boredshaft.Drilled:
 		mesh, err = tubeMesh(ctx, p, body.cut.parts)
 	case boredshaft.Holes:
-		mesh, err = holeMesh(ctx, p, body.cut.parts)
+		mesh, err = holeMesh(ctx, envOf(documentNode(d), ref), p, body.cut.parts)
 	case boredshaft.Bars:
 		mesh, err = barsMesh(ctx, p, body.cut.parts)
 	case boredshaft.Pipe:
@@ -100,8 +100,9 @@ func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 	return out, nil
 }
 
-// holeMesh meshes a prism with a bore across one of its holes. parts are the prism and the bore's tool.
-func holeMesh(ctx context.Context, p boredshaft.Holes, parts []*topo.Body) (*crossmesh.Mesh, error) {
+// holeMesh meshes a prism with a bore across one of its holes. parts are the prism and the bore's tool as they were cut,
+// which give the chords. The host is read from the record, which holds where the body stands now.
+func holeMesh(ctx context.Context, env topo.Env, p boredshaft.Holes, parts []*topo.Body) (*crossmesh.Mesh, error) {
 	d, err := p.Drilling()
 	if err != nil {
 		return nil, err
@@ -110,7 +111,12 @@ func holeMesh(ctx context.Context, p boredshaft.Holes, parts []*topo.Body) (*cro
 	if err != nil {
 		return nil, err
 	}
-	return crossmesh.BuildHole(ctx, d, parts[0], tessdispatch.PrismWallRole, []float64{tool, host})
+	stock, err := p.Target.Placed(ctx, env, p.Target.Xform)
+	if err != nil {
+		return nil, err
+	}
+	stock.Payload = p.Target
+	return crossmesh.BuildHole(ctx, d, stock, tessdispatch.PrismWallRole, []float64{tool, host})
 }
 
 // tubeMesh meshes a bored pipe. parts are the pipe and then the tools of the bores.
