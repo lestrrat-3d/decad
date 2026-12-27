@@ -253,6 +253,10 @@ func TriBox(verts []r3.Vec, tri [3]int) [2]r3.Vec {
 }
 
 func BoxesOverlap(a, b [2]r3.Vec) bool {
+	return boxesOverlapByRef(&a, &b)
+}
+
+func boxesOverlapByRef(a, b *[2]r3.Vec) bool {
 	return a[0].X <= b[1].X && b[0].X <= a[1].X &&
 		a[0].Y <= b[1].Y && b[0].Y <= a[1].Y &&
 		a[0].Z <= b[1].Z && b[0].Z <= a[1].Z
