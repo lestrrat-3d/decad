@@ -15,6 +15,15 @@ import (
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
+// BlendClearanceError carries the exact rewrite's refusal when an unaudited
+// face might enter its sweep. Cutter routes may still build the actual result.
+type BlendClearanceError struct {
+	Err error
+}
+
+func (e *BlendClearanceError) Error() string { return e.Err.Error() }
+func (e *BlendClearanceError) Unwrap() error { return e.Err }
+
 // This file is the one clearance check every exact BRep blend passes (agent-docs/modify-design.md Part G §4.3a). Each
 // rewrite audits the blended face, the walls it trims and its end faces in their planes. A face anywhere else, such as
 // the floor of a blind pocket below the blend, is only met in space, and requireBlendClear reads it there.
@@ -267,7 +276,7 @@ func (r *State) requireBlendClear(strips []blendStrip, read map[int]struct{}, re
 	if fi, ok := firstMet(r.Payload, r.Topology, read, func(_ int, box refBox, moved float64, radial radialBounds, circle *sweptCircle) bool {
 		return standsClear(box, moved, false, radial, circle)
 	}); ok {
-		return r.Refuse("SL1", fmt.Sprintf(`the face %s lies beside or below the blend`, r.Payload.Faces[fi].Role))
+		return &BlendClearanceError{Err: r.Refuse("SL1", fmt.Sprintf(`the face %s lies beside or below the blend`, r.Payload.Faces[fi].Role))}
 	}
 	if !earlier {
 		return nil
