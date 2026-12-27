@@ -175,18 +175,8 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	o := plane.Origin()
 	scale = max(scale, o.X, o.Y, o.Z, -o.X, -o.Y, -o.Z)
 	bound := surface
-	if _, faceted := ownNode(b).ReadPayload().(facetedrecord.Payload); faceted && surface == mesh.n.Bound {
-		// The cut's points lie on facets that meet the plane, and a reading
-		// of the true section's nearness to the loops can reach facets within
-		// the global bound of it, so the slab of that half-width about the
-		// plane holds every facet the bound must cover. Its largest facet
-		// bound replaces the whole mesh's.
-		halfWidth := sectionRoundingUp(mesh.n.Bound, scale)
-		if local, ok := facetedrecord.SlabFacetBound(dist, mesh.n.Triangles, mesh.n.VertexBound, halfWidth); ok {
-			bound = min(bound, local)
-		} else if floorErr != nil {
-			return SectionOutline{}, floorErr
-		}
+	if local, ok := sectionLocalBound(b, mesh, surface, dist, scale); ok {
+		bound = min(bound, local)
 	} else if floorErr != nil {
 		return SectionOutline{}, floorErr
 	}
@@ -199,6 +189,22 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 		out.Loops = append(out.Loops, outline.Points)
 	}
 	return out, nil
+}
+
+// sectionLocalBound is the bound a faceted body's cut states from the facets the plane can reach, and whether the
+// body's payload states one for the mesh that was cut. It reads the payload's record, so a mesh restated at the floor,
+// which carries none of its own, gets the same reading. The caller keeps the smaller of this and the mesh's own
+// bound, which is no more than the payload's boundary bound on a mesh restated at it. A held mesh restated under Refine's surface bounds, or one
+// with patches a surface check states, has no local reading: nothing here says which facets a patch covers
+// (agent-docs/section-outline-design.md §6).
+func sectionLocalBound(b *Body, mesh *Mesh, surface float64, dist []float64, scale float64) (float64, bool) {
+	fp, ok := ownNode(b).ReadPayload().(facetedrecord.Payload)
+	if !ok || surface != mesh.n.Bound || len(mesh.n.Surface) != 0 || fp.SurfaceBounds() != nil ||
+		!slices.Equal(mesh.n.Triangles, fp.Tris) || !slices.Equal(mesh.n.Vertices, fp.Verts) {
+		return 0, false
+	}
+	return facetedrecord.SlabFacetBound(dist, fp.Tris, fp.VertexBound,
+		func(delta float64) float64 { return sectionRoundingUp(delta, scale) })
 }
 
 // vertexScale is the largest absolute coordinate of the mesh's vertices. A mesh
