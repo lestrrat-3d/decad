@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-		"github.com/lestrrat-3d/decad/internal/decaderr"
-	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
@@ -86,8 +86,14 @@ func statedTool(ctx context.Context, a, b topo.Payload, cut, shared bool) (prism
 		if !shared || len(target.Faces) == 0 || target.SectionDelta() != 0 {
 			return prismrecord.Payload{}, false, nil
 		}
-		// A BRep states no single pair of ends, so the tool keeps its own levels.
-		frame, cut = target.Faces[0].Frame, false
+		// A BRep has no sweep of its own, so the frame takes the tool's, and no pair of ends, so the tool keeps its
+		// own levels.
+		var turned bool
+		into := prismplacement.Operand{Frame: target.Faces[0].Frame, Xform: a.Transform()}
+		if frame, turned = sweepFrame(into, tool.PlacementOperand()); !turned {
+			return prismrecord.Payload{}, false, nil
+		}
+		cut = false
 	case prismrecord.Payload:
 		if target.SectionDelta != 0 {
 			return prismrecord.Payload{}, false, nil
@@ -116,16 +122,6 @@ func statedTool(ctx context.Context, a, b topo.Payload, cut, shared bool) (prism
 		}
 	}
 	into := prismplacement.Operand{Frame: frame, Xform: a.Transform()}
-	if shared {
-		turned, ok := sweepFrame(into, tool.PlacementOperand())
-		if !ok {
-			return prismrecord.Payload{}, false, nil
-		}
-		if turned != frame {
-			// The tool's sweep crosses the target's, which has no ends along it.
-			frame, into.Frame, cut = turned, turned, false
-		}
-	}
 	if !shared && prismplacement.SharedAxisOf(into, tool.PlacementOperand()).OK {
 		// The routes before this one read a tool that shares the target's axes.
 		return prismrecord.Payload{}, false, nil

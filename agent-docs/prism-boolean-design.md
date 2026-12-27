@@ -244,11 +244,11 @@ solves the tool's placed frame against the target's placed one, and the result h
 a prism, a tool that reaches past both of its caps needs no exact image of its own levels, because the cut reads nothing of them.
 `frameChange.through` gives such a tool whole numbers past the caps instead.
 
-A moved tool's sweep may also cross the target's, as a tool turned a quarter about the target's upright axis does. The
-late route (`prismboolean.PlacedTool`) then states the tool in the target's frame with its axes taken in turn, at the
-target's origin, so that the third axis is the tool's sweep (`sweepFrame`). The target may be a BRep, such as an already
-cut body, and reads class B. The tool keeps its own levels there, so each must have an exact image. A sweep turned by
-any other angle misses.
+The target of the late route (`prismboolean.PlacedTool`) may also be a BRep, such as an already cut body, which has no
+sweep of its own. The tool is then stated in the frame of the target's first face with its axes taken in turn, at that
+frame's origin, so that the third axis is the tool's sweep (`sweepFrame`), and reads class B. It keeps its own levels
+there, so each must have an exact image. A sweep turned by any other angle misses. A prism target other than a plain
+cylinder keeps the mesh path: its exact result would refuse a `Fillet` or a `Refine` that the mesh answers.
 
 - **Order.** It runs last, so a pair another route admits keeps that route's result.
 - **Result.** It must carry no section displacement. A tool that crosses or touches a
@@ -3720,6 +3720,13 @@ times the stored axes must therefore give the origin difference exactly
 (`statesOffset`), and a pair where they do not misses. B3 binds a prism or stacked X; a brep X has no single sweep and takes
 Y along any reference axis, so a cross-drilled bar takes a hole down its own
 caps.
+
+In the pass that reads round walls by their circle ("Tool inside a round wall"),
+B6 does not bind Y: its walls may slant, as a V, a diamond or a dovetail does.
+The through and walk reaches copy Y's section onto each face it pierces, so no
+point is computed. A slanted wall of X is admitted only where its box is strictly
+apart from Y's tube, and it passes into the result as it is. Such a pair takes no
+crossing reach.
 
 Within that, the built reach is the through-nesting one, decided by exact
 comparisons of recorded coordinates. Let d be the reference axis Y sweeps
