@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -56,8 +57,9 @@ func Union(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool
 	if !ok {
 		return nil, false, nil
 	}
+	revolve, _ := b.Payload.(revolveplan.Payload)
 	ball, ok := contactround.SphereAtPose(b, r3.Identity())
-	if !ok {
+	if !ok || revolve.OriginRest != (r3.Vec{}) {
 		return nil, false, nil
 	}
 	p := Payload{faces: box.Faces, sphere: ball.Face}
