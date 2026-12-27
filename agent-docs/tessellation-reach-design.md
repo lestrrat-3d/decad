@@ -614,15 +614,17 @@ holds; its shell offset meets a convex sliver at the same corner and closes a re
 and §9.1.1's "On a cap-loop chamfer band" shows the same charge covers both (`capblend.Payload.cornerClass`).
 Neither a fillet band's view (`capblend.Payload.Fillet`) nor a loft-source band charges it here, and a loop
 chamfered on both caps with two different setbacks takes the exact class. A route L chamfer band of a brep
-body (`brepbandmesh`) composes its own terms without the corner or restatement charge, so its admission
-(`capblend.ExactOccupiedVolumeAdmission`) keeps the exact class. A route L fillet band takes no admission
+body (`brepbandmesh`) composes its own terms without the near-tangent or restatement charge, so its admission
+(`capblend.ConeOccupiedVolumeAdmission`) keeps the exact class and adds the reflex corner below. A route L fillet band takes no admission
 here: `brepfilletmesh` meshes it and charges its own near-tangent joins (`agent-docs/modify-design.md` Part L
 §5.5).
 
-A reflex corner (`cornerJoin.arc`) is admitted for a prism cap-loop chamfer band only (`capband.OccupiedVolumeAdmission`'s
+A reflex corner (`cornerJoin.arc`) is admitted for a prism cap-loop chamfer band (`capband.OccupiedVolumeAdmission`'s
 `reflex` parameter, which `capblend` passes as `restate`, so it is true exactly when `Payload.cornerClass` returns the
-chamfer class). A draft, fillet or loft-source band, a loop chamfered on both caps with two setbacks, and a route L
-brep band (`ExactOccupiedVolumeAdmission`) keep the refusal. Every test is exact rational arithmetic over the record's
+chamfer class) and for a route L chamfer band of a brep body, whose volume terms add the connector term below per band
+(`capblend.ConnectorVolume`, `brepbandmesh.VolumeTerms`). A draft, fillet or loft-source band, and a loop chamfered on
+both caps with two setbacks, keep the refusal. So does `ExactOccupiedVolumeAdmission`, which asks for no mesh: it names the
+chamfers `breprecord.OfCapBlend` restates, and those a body with a side notch keeps exact. Every test is exact rational arithmetic over the record's
 own floats; none is a tolerance, so the predicate classifies the denoted geometry and never admits on a
 residual. A band it does not prove is export-only, and a boolean over it is the staging `ErrUnsupported`
 routed through `meshbool.BooleanExpectedVolumeProof`, naming the loop and the corner.

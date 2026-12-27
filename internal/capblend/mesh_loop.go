@@ -157,17 +157,21 @@ func ChordVolume(cbp Payload, lms []LoopMesh) float64 {
 	if !connectorsAdmitted(cbp) {
 		return total
 	}
-	// The apex fan of every reflex connector: its chord term is part of
-	// Mchord (agent-docs/tessellation-reach-design.md §7, "Reflex connector").
 	for i := range lms {
-		lm := &lms[i]
-		in := tessellation.CapBlendMotionInput{
-			CapBlendLoopProof: lm.Proof(), CapWallStart: lm.CapWallStart, CapArcStart: lm.CapArcStart,
-		}
-		total = proofbound.AbsSumUpper(total, tessellation.CapBlendConnectorVolume(
-			height, in, lm.CapPts, lm.CapMotion, cbp.LoopOffset(lm.LoopIndex), cbp.LoopSetback(lm.LoopIndex).DcDelta))
+		total = proofbound.AbsSumUpper(total, ConnectorVolume(cbp, &lms[i], height))
 	}
 	return total
+}
+
+// ConnectorVolume is the chord term of the apex fans of one loop's reflex connectors, a part of Mchord
+// (agent-docs/tessellation-reach-design.md §7, "Reflex connector"). height is each cap's band height, and
+// lm.CapMotion must be filled first (CapMotion).
+func ConnectorVolume(cbp Payload, lm *LoopMesh, height [2]float64) float64 {
+	in := tessellation.CapBlendMotionInput{
+		CapBlendLoopProof: lm.Proof(), CapWallStart: lm.CapWallStart, CapArcStart: lm.CapArcStart,
+	}
+	return tessellation.CapBlendConnectorVolume(
+		height, in, lm.CapPts, lm.CapMotion, cbp.LoopOffset(lm.LoopIndex), cbp.LoopSetback(lm.LoopIndex).DcDelta)
 }
 
 // NearTangentVolume is agent-docs/modify-design.md Part D §9.1.1's corner charge for a
