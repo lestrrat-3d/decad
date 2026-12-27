@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
+	"github.com/lestrrat-3d/r3"
 )
 
 // BodyCarriers contains the analytic faces and their displacement charges.
@@ -20,7 +21,7 @@ type BodyCarriers struct {
 	// Vertices are points of the boundary that no edge carries, such as a cone's apex, which the faces leave to the
 	// vertex readings. Only a builder that says so fills it.
 	Vertices []r3.Vec
-	Delta float64
+	Delta    float64
 }
 
 // roundedWallDelta is the largest section displacement, in millimetres, of a
