@@ -480,6 +480,15 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 			},
 		})
 	}
+	if err != nil && ctx.Err() == nil && b.cut != nil && b.boxBall() {
+		ordinary, readErr := b.operandIn(ctx)
+		if readErr != nil {
+			return nil, readErr
+		}
+		if ordinary != b {
+			return tessellateContextWithBudget(ctx, ordinary, tol, verify, blindBudget)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/lestrrat-3d/r3"
 
+	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/brepbandmesh"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
@@ -93,6 +94,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 			return nil, err
 		}
 		return revolveboretess.Assemble(ctx, b, p, sources, verify >= Boundary)
+	}
+	if p, ok := b.Payload.(boxball.Payload); ok {
+		return boxball.Tessellate(ctx, b, p, chord)
 	}
 	if p, ok := b.Payload.(revolveinset.Payload); ok {
 		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
