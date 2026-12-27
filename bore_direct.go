@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/crossbore"
@@ -264,7 +265,7 @@ func exactBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b
 			out, err = boredshaft.BuildPipe(ectx, env, p)
 		} else if p, ok := boredshaft.HoleOf(ownNode(a), ownNode(b)); ok {
 			out, err = boredshaft.BuildHole(ectx, env, p)
-		} else if p, ok := boredshaft.SlantOf(ownNode(a), ownNode(b)); ok {
+		} else if p, ok := boredshaft.SlantOf(ownNode(a), ownNode(b)); ok && !booleandispatch.MeshOnly(ctx) {
 			out, err = boredshaft.BuildSlant(ectx, env, p)
 		} else {
 			return nil, false, nil
