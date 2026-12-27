@@ -696,6 +696,8 @@ projection reads), and `PA`, `PB` carry `band.delta` beside it, because they sta
 can only refuse: a held loop is admitted only with margin, never on a residual, so a degenerate window (a cusp,
 a station crossing a neighbour) refuses and never composes. The held sample angles run monotonically by
 construction (`circleStation`), so the check fails in practice only for a hand-built or degenerate record.
+A brep body's mesh whose fan fails it stays, export-only, as with any band the admission refuses
+(`capblend.ConnectorsProven`).
 
 `volume(M △ B1)` is vertex motion: `M` and `B1` share a triangle index set and differ vertex by vertex, so
 `proofbound.SweptVolumeAllow(motionMax, proofbound.PerturbedAreaUpper(M, motionMax))` (internal/proofbound/bounds.go) bounds it, with `motionMax`
