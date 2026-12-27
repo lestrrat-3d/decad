@@ -250,6 +250,7 @@ configuration option.
 | `decad.Assessment` | enum | A verdict against a stated survey requirement. | Survey results |
 | `decad.ScalarOutcome` | enum | A whole-body scalar survey's result. | Survey results |
 | `decad.Interference` | struct | A proven overlap between two bodies, with its volume. | `Report.Interferences` |
+| `decad.Touch` | struct | A pair of bodies that touch within a stated `Width`. | `Report.Touches` |
 | `decad.Clearance` | struct | A measured gap between two bodies. | `Report.Clearances` |
 | `decad.BooleanError` | struct | The typed failure of a boolean. | `decad.Union`, `decad.Cut`, `decad.Intersect` |
 | `decad.BooleanErrorCode` | enum | The fine reason a boolean failed. | `BooleanError.Code` |
