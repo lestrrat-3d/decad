@@ -267,6 +267,19 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 			res = found
 		}
 	}
+	if cfg.Clearances && (res.Verdict == boundaryaudit.PairUndecided || wide && res.Verdict == boundaryaudit.PairDisjoint) {
+		found, ok, err := joinedBallPairGap(ctx, history, a, b)
+		if err != nil {
+			return verifyPairOutcome{}, err
+		}
+		if ok {
+			if res.Verdict == boundaryaudit.PairUndecided {
+				res = found
+			} else if found.Verdict == boundaryaudit.PairDisjoint {
+				res = bothGaps(res, found)
+			}
+		}
+	}
 	if res.Verdict == boundaryaudit.PairUndecided {
 		// The exact planar relation (internal/verifyrun/clearance.go) answers what the
 		// analytic kernel left open — a pair an operand has no carrier model

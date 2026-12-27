@@ -48,7 +48,7 @@ func rimGap(u, tool, b *topo.Body) (pairkernel.Result, bool) {
 			}
 			// The tool must open the face, and its centre must not stand beyond b's near side: there the nearest
 			// material to a point of b need not be on the face.
-			if g.Sign() <= 0 || h.Cmp(g) > 0 || new(big.Rat).Abs(h).Cmp(t.tube) >= 0 {
+			if g.Sign() < 0 || g.Sign() == 0 && t.major != nil || h.Cmp(g) > 0 || new(big.Rat).Abs(h).Cmp(t.tube) >= 0 {
 				continue
 			}
 			if found, ok := rimGapAt(t, k, g, h, ulo, uhi, blo, bhi); ok {
@@ -64,7 +64,8 @@ func rimGap(u, tool, b *topo.Body) (pairkernel.Result, bool) {
 // nearest material to it is on the face's rim or straight below it, so the gap is the hypotenuse of g and the margin by
 // which b's footprint stays inside the opening.
 func rimGapAt(t roundTool, k int, g, h *big.Rat, ulo, uhi, blo, bhi [3]*big.Rat) (pairkernel.Result, bool) {
-	w, ok := proofbound.IntervalSqrt(pointInterval(new(big.Rat).Sub(square(t.tube), square(h))))
+	width2 := new(big.Rat).Sub(square(t.tube), square(h))
+	w, ok := proofbound.IntervalSqrt(pointInterval(width2))
 	if !ok {
 		return pairkernel.Result{}, false
 	}
@@ -94,6 +95,13 @@ func rimGapAt(t roundTool, k int, g, h *big.Rat, ulo, uhi, blo, bhi [3]*big.Rat)
 			reach = other
 		}
 		far.Add(far, square(reach))
+	}
+	if g.Sign() == 0 {
+		// A farthest footprint corner on or outside the opening is a common point.
+		if far.Cmp(width2) >= 0 {
+			return pairkernel.Result{Verdict: boundaryaudit.PairTouching, Exact: true}, true
+		}
+		return pairkernel.Result{}, false
 	}
 	rmin, okMin := proofbound.IntervalSqrt(pointInterval(near))
 	rmax, okMax := proofbound.IntervalSqrt(pointInterval(far))
