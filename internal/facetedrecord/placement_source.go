@@ -1,6 +1,8 @@
 package facetedrecord
 
 import (
+	"slices"
+
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
@@ -37,4 +39,34 @@ func placementSource(fp Payload, source *topo.Body, delta r3.Transform) *Placeme
 		return nil
 	}
 	return &PlacementSource{Body: source, Delta: delta}
+}
+
+// Unmoved is the mesh a moved record was placed from, with every vertex exact, and the moves since: each
+// entry of Motions is the whole placement the body held after one of them. An operation that reads only exact
+// vertices reads Source and places its result by the same moves. Triangle i of Source is triangle i of the record.
+type Unmoved struct {
+	Source  *Payload
+	Motions []r3.Transform
+	// Mesh binds the record to the moved mesh that holds it.
+	Mesh occupancy.Binding
+}
+
+// UnmovedRecord is fp's unmoved record while its mesh binding still matches Verts and Tris, or nil.
+func (fp Payload) UnmovedRecord() *Unmoved {
+	if fp.Unmoved == nil || !fp.Unmoved.Mesh.Matches(fp.Verts, fp.Tris) {
+		return nil
+	}
+	return fp.Unmoved
+}
+
+// unmovedAfter is the record a float placement of fp to composed leaves on its result, without its binding:
+// nil unless fp holds such a record or is itself an unplaced mesh whose vertices have no bound.
+func unmovedAfter(fp Payload, composed r3.Transform) *Unmoved {
+	if held := fp.UnmovedRecord(); held != nil {
+		return &Unmoved{Source: held.Source, Motions: append(slices.Clone(held.Motions), composed)}
+	}
+	if fp.Xform != r3.Identity() || slices.ContainsFunc(fp.VertexBound, func(beta float64) bool { return beta != 0 }) {
+		return nil
+	}
+	return &Unmoved{Source: &fp, Motions: []r3.Transform{composed}}
 }
