@@ -8,6 +8,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/extent"
 	"github.com/lestrrat-3d/decad/internal/modifyoption"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
+	"github.com/lestrrat-3d/decad/internal/sectionaudit"
 
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 
@@ -231,7 +233,14 @@ func fillet(ctx context.Context, b *Body, sel EdgeSelector, r units.Value, o mod
 	shape := func(ctx context.Context, b *Body, on blendPick, recipe bool) (blended, error) {
 		return filletShape(ctx, b, sel, on.edges, rmm, rDelta, o, recipe)
 	}
-	if out, err := blendTurned(ctx, OperationFillet, b, q, nil, shape); out != nil || err != nil {
+	// A rim takes a radius whose conversion to millimetres is exact.
+	var corner revolveinset.CornerBlend
+	if rDelta == 0 && !o.TangentChain {
+		corner = func(walks []survey2d.SideWalk, ci int) (*offset2d.Blend, error) {
+			return offset2d.Fillet(walks, ci, rmm, sectionaudit.Tolerance)
+		}
+	}
+	if out, err := blendTurned(ctx, OperationFillet, b, q, nil, shape, "fillet", corner); out != nil || err != nil {
 		return out, err
 	}
 	if err := readOperands(ctx, &b); err != nil {

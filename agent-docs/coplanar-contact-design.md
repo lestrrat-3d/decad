@@ -1844,8 +1844,20 @@ inside. The edges are matched between the two bodies by their place. A wall that
 named by the place of its edge in the selection, `fillet(i)` or `chamfer(i)`, as on a mesh. A selection with any other
 edge, a blend that reaches a hole and one that the prism refuses take the ordinary route.
 
-**Two shapes.** The body keeps the ordinary Boolean result as its second shape (`agent-docs/thread-surface-design.md` §2),
-built when an operation first reads it. `Cut`, `Union`, `Hole` and the profile cuts first try the record itself
+**A countersink's rim** (`blendTurnedRim`, `Payload.RimBlended`). The circle in which a turned hole opens a flat face is
+blended in the hole's meridian: the corner where the disc meets the wall is rewritten on the material's side, so the
+loop gains a chord or an arc and the hole takes more. Both walls must be whole lines and the blend must end inside the
+hole's wall. `Inset.AddVoid` then admits the new tool, so a blend that reaches the face's outline, another hole or a
+corner blend is no record. A rounded rim's arc is tangent to the flat face: its circle meets the face's level at that
+end alone, where the centre lies exactly under the end (`mseg.touchesAtEnd`). The blend's face is `fillet(i)` or
+`chamfer(i)`, and it takes an equal setback or radius whose conversion to millimetres is exact. Upright edges of the
+same selection are blended first, as two calls do. Other straight edges of the same selection are blended after the
+rims, on the mesh of that record (`blendRimThenMesh`).
+
+**Two shapes.** A record in a prism whose meridians are straight lines alone, as a countersink's and a counterbore's
+are, and a record with a blended rim take their own mesh, face for face, as their second shape (`keepOwnMesh`). Every
+other record keeps the ordinary Boolean result, which a blend on a ball's or a torus's mesh reads. The second shape (`agent-docs/thread-surface-design.md`
+§2) is built when an operation first reads it. `Cut`, `Union`, `Hole` and the profile cuts first try the record itself
 (`extendRecord`), so a row of holes never builds that shape. The record keeps the body of each hole and boss, which the next
 operation copies, so it builds its own part alone. A placement builds them all anew. `Fillet` and `Chamfer` try the record
 too (`blendTurned`). Every other operation reads the second shape and does what it does without the record. A build under
@@ -2065,6 +2077,10 @@ the attribution of the result's faces, and it is not kept.
 | `TestBlendBesideTurnedHolesStaysExact` | a fillet, a chamfer, a chamfer of two distances and a further hole on a countersunk plate, beside the ordinary shapes | the closed volume within a bound under 1e-6 mm³ after each step, the same faces and names, `Verify` Sound with the second shape unbuilt |
 | `TestBlendBesideABallOrGrooveStaysExact` | a rounded upright edge of a cube with a ball, a half ball or a ring on its top, cut and joined | the closed volume within a bound under 1e-6 mm³, `Verify` Sound and the ordinary Boolean of both steps unbuilt |
 | `TestTurnedHolesInARoundedPlateAreExact` | a plate with four rounded corners, countersunk afterwards | the closed volume within a bound under 1e-6 mm³, and the same faces as the ordinary shape |
+| `TestBlendCountersinkRim` | the rim of a countersunk hole, alone, with the upright edges and after or before them, at two sizes | the closed volume within a bound under 1e-6 mm³, one more face and `Verify` Sound |
+| `TestBlendCountersunkTopInOneCall` | the rim and the whole top outline in one call | the volume and faces of the two calls |
+| `TestBlendCountersinkRimTooLarge` | a setback past the plate's edge or the wall's end | `ErrUnsupported` |
+| `TestCountersunkPlateSecondShapeIsItsOwnMesh` | the countersunk plate | the second shape has the record's faces and volume |
 | `TestBlendThatReachesATurnedHoleLeavesTheRecord` | a bevel that meets a countersink's circle | no record |
 | `TestCountersunkFlangeIsExact` | a flange with a hub: eight countersunk holes, a blind hole from below and a pin joined on, then turned | the closed volume within a bound under 1e-6 mm³ after each step, the kinds of all faces, ten points and `Verify` Sound |
 | `TestCountersinkNearTheHubGoesToTheMesh` | tools that touch the hub's foot or the rim, and one clear of the hub in the flange that cuts into it above | no exact record, and a stated bound that holds the true volume |

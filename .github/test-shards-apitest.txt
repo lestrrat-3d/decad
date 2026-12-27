@@ -4244,3 +4244,7 @@
 11	1.0	TestHoleCrossLeavesATiltedBoreOnTheMesh
 11	1.0	TestHoleCrossReadsEveryWayOfDrawingTheTool
 11	1.0	TestHoleCrossMeshesWhereItWasMoved
+4	0.50	TestBlendCountersinkRim
+6	0.50	TestBlendCountersunkTopInOneCall
+8	0.50	TestBlendCountersinkRimTooLarge
+10	0.50	TestChamferSideAndLoopEdgesInOneCall
