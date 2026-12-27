@@ -70,6 +70,8 @@ it; the true wall is a round of radius `t` there. An `Inward`, `Centered` or `Fa
 (`orthoshell.SharpCorner`) marks its body (`topo.Body.SharpWall`). Every body built from it keeps the mark, and `Verify`
 reads it `Suspect` with `DiagSharpInnerCorner`. No reader refuses over the mark. The volume and area bounds do not cover
 the rounding. The walls `internal/gridshell/` builds (O13) are rounded and carry no mark.
+`SharpCorner` reads the solid's edges, not the walls built. A shell whose other walls cover the whole round, as a thin
+wing no thicker than `2t` does, is marked although its cavity is exact.
 
 ## Boolean
 
