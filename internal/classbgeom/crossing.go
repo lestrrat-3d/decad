@@ -69,6 +69,24 @@ func CrossingOffsetUpper(seg sectionrecord.CurveSegment, free, centerFree, along
 	return up
 }
 
+// exactCrossingAt is the free coordinate of the crossing CrossingOffsetUpper measures against, on side (±1) of the centre,
+// where it is a float exactly.
+func exactCrossingAt(seg sectionrecord.CurveSegment, side int, centerFree, along, centerAlong float64) (float64, bool) {
+	r2, ok := radiusSquared(seg)
+	h, c := exactDelta(along, centerAlong), proofarith.FloatRat(centerFree)
+	if !ok || h == nil || c == nil {
+		return 0, false
+	}
+	root, ok := proofarith.RatSqrtExact(r2.Sub(r2, h.Mul(h, h)))
+	if !ok || root.Sign() == 0 {
+		return 0, false
+	}
+	if side < 0 {
+		root.Neg(root)
+	}
+	return c.Add(c, root).Float64()
+}
+
 // radiusSquared is the exact squared radius a circular section segment
 // denotes.
 func radiusSquared(seg sectionrecord.CurveSegment) (*big.Rat, bool) {
