@@ -63,13 +63,9 @@ type heldBoxTree struct {
 	// facet count if it contains any non-query facet. Only cleanPairs uses it.
 	queryCeiling []int
 	oriented     bool
-	// halt, where set, is asked at every node of more than heldBoxHaltSize facets while the tree is built. Once it
-	// reports true the build stops, and the tree must not be used.
-	halt   func() bool
-	halted bool
 }
 
-// heldBoxHaltSize is the least node at which a build asks heldBoxTree.halt.
+// A build polls for cancellation on entry and at nodes larger than heldBoxHaltSize.
 const heldBoxHaltSize = 4096
 
 type heldBoxNode struct {
@@ -248,7 +244,7 @@ func buildBoxTreeHalting(boxes [][2]r3.Vec, keepSlotBoxes, byArea bool, halt fun
 		facets = append(facets, i)
 	}
 	tree := heldBoxTree{nodes: make([]heldBoxNode, 0, heldBoxNodeCount(len(facets))), boxes: boxes,
-		facets: make([]int, 0, len(facets)), halt: halt}
+		facets: make([]int, 0, len(facets))}
 	if halt != nil && halt() {
 		return heldBoxTree{}, false
 	}
@@ -257,12 +253,10 @@ func buildBoxTreeHalting(boxes [][2]r3.Vec, keepSlotBoxes, byArea bool, halt fun
 		if byArea {
 			keys = newHeldBoxKeys(boxes, facets)
 		}
-		tree.build(boxes, facets, keys)
+		if tree.buildIn(boxes, facets, keys, heldBoxUnion(boxes, facets), halt) < 0 {
+			return heldBoxTree{}, false
+		}
 	}
-	if tree.halted {
-		return heldBoxTree{}, false
-	}
-	tree.halt = nil
 	if keepSlotBoxes {
 		tree.slotBoxes = make([][2]r3.Vec, len(tree.facets))
 		for s, facet := range tree.facets {
@@ -394,21 +388,13 @@ func newHeldBoxKeys(boxes [][2]r3.Vec, facets []int) *heldBoxKeys {
 	return &keys
 }
 
-// build adds the node for facets and everything below it. keys is nil for a longest-axis, lower-corner split;
-// otherwise each node splits on the axis bestAreaSplitAxis picks, ordered by keys.
-func (tree *heldBoxTree) build(boxes [][2]r3.Vec, facets []int, keys *heldBoxKeys) int {
-	return tree.buildIn(boxes, facets, keys, heldBoxUnion(boxes, facets))
-}
-
-// buildIn is build for facets whose union box is box.
-func (tree *heldBoxTree) buildIn(boxes [][2]r3.Vec, facets []int, keys *heldBoxKeys, box [2]r3.Vec) int {
+// buildIn adds the node for facets and its descendants. keys is nil for a longest-axis, lower-corner split.
+// A canceled build returns -1. The callback stays on the build stack so the completed tree holds only index data.
+func (tree *heldBoxTree) buildIn(boxes [][2]r3.Vec, facets []int, keys *heldBoxKeys, box [2]r3.Vec, halt func() bool) int {
+	if halt != nil && len(facets) > heldBoxHaltSize && halt() {
+		return -1
+	}
 	index := len(tree.nodes)
-	if tree.halt != nil && len(facets) > heldBoxHaltSize && !tree.halted {
-		tree.halted = tree.halt()
-	}
-	if tree.halted {
-		return index
-	}
 	tree.nodes = append(tree.nodes, heldBoxNode{box: box, leafStart: -1})
 	if len(facets) <= heldBoxLeafSize {
 		tree.nodes[index].leafStart = len(tree.facets)
@@ -435,10 +421,13 @@ func (tree *heldBoxTree) buildIn(boxes [][2]r3.Vec, facets []int, keys *heldBoxK
 		// The order is total, so this gives each half the facets that its box was read from.
 		selectHeldBoxKeyMedian(facets, keys[axis], middle)
 	}
-	left := tree.buildIn(boxes, facets[:middle], keys, halves[0])
-	right := tree.buildIn(boxes, facets[middle:], keys, halves[1])
-	if tree.halted {
-		return index
+	left := tree.buildIn(boxes, facets[:middle], keys, halves[0], halt)
+	if left < 0 {
+		return -1
+	}
+	right := tree.buildIn(boxes, facets[middle:], keys, halves[1], halt)
+	if right < 0 {
+		return -1
 	}
 	tree.nodes[index].left, tree.nodes[index].right = left, right
 	return index

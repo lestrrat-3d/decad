@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/units"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/featureoption"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -136,7 +137,11 @@ func cutRims(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, pp
 		}
 	}
 	checks.carry(tool)
-	out, err := hooks.Boolean(ctx, meshbool.OpCut, next(), body, tool)
+	cutCtx := ctx
+	if len(rims) == 1 && rims[0].start && pp.Frame.N() == (r3.Vec{Z: 1}) {
+		cutCtx = facetedrecord.WithSectionWallCut(ctx, body, tool)
+	}
+	out, err := hooks.Boolean(cutCtx, meshbool.OpCut, next(), body, tool)
 	if err != nil {
 		return nil, used, err
 	}

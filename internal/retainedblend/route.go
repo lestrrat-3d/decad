@@ -549,6 +549,7 @@ func (w *work) build(ctx context.Context, env topo.Env, groups []facetedrecord.G
 		Xform:       fp.Xform,
 		ExactPlaced: fp.ExactPlaced,
 	}
+	w.carrySectionWalls(&next)
 	return buildCharged(ctx, env, next, oldGeom)
 }
 
