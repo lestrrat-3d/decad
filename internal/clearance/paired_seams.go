@@ -15,7 +15,7 @@ import (
 // opening lies within that difference and the pair charge of the rim of a planar face, so a ray cast refuses to pass
 // there. It is false where two arcs meet at such an end with no planar wall, which no rim covers.
 func pairedSeams(bp breprecord.Payload, faces []*CFace, charge float64) ([]Seam, bool) {
-	open, lineEnds := 0.0, map[sectionrecord.Point2]bool{}
+	open, wallArcs := 0.0, map[sectionrecord.ArcSeg]bool{}
 	var unevenEnds []sectionrecord.Point2
 	read := func(segment sectionrecord.CurveSegment) {
 		arc, ok := segment.(sectionrecord.ArcSeg)
@@ -40,15 +40,21 @@ func pairedSeams(bp breprecord.Payload, faces []*CFace, charge float64) ([]Seam,
 			continue
 		}
 		read(f.Wall)
-		if line, ok := f.Wall.(sectionrecord.LineSeg); ok {
-			lineEnds[line.Start], lineEnds[line.End] = true, true
+		if arc, ok := f.Wall.(sectionrecord.ArcSeg); ok {
+			wallArcs[arc] = true
 		}
 	}
 	if open == 0 {
 		return nil, true
 	}
 	for _, end := range unevenEnds {
-		if !lineEnds[end] {
+		meeting := 0
+		for arc := range wallArcs {
+			if arc.Start == end || arc.End == end {
+				meeting++
+			}
+		}
+		if meeting > 1 {
 			return nil, false
 		}
 	}
