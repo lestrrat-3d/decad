@@ -134,13 +134,13 @@ func junctionInsideCaps(rp revolveplan.Payload, discs [2]int, patch [3]sectionre
 		u, v := new(big.Rat).Sub(rat(p.U), axisU), new(big.Rat).Sub(rat(p.V), axisV)
 		return new(big.Rat).Sub(new(big.Rat).Mul(u, dV), new(big.Rat).Mul(v, dU))
 	}
-	clear := func(a, b *big.Rat, side int) bool {
+	clearsLevel := func(a, b *big.Rat, side int) bool {
 		gap := new(big.Rat).Sub(a, b)
 		return gap.Sign() == side && gap.Abs(gap).Cmp(distance) > 0
 	}
 	zero, side := new(big.Rat), radial(patch[0]).Sign()
 	for _, point := range patch {
-		if !clear(radial(point), zero, side) {
+		if !clearsLevel(radial(point), zero, side) {
 			return false
 		}
 	}
@@ -155,7 +155,7 @@ func junctionInsideCaps(rp revolveplan.Payload, discs [2]int, patch [3]sectionre
 		level := axial(line.Start)
 		side := axial(patch[0]).Cmp(level)
 		for _, point := range patch {
-			if !clear(axial(point), level, side) {
+			if !clearsLevel(axial(point), level, side) {
 				return false
 			}
 		}
