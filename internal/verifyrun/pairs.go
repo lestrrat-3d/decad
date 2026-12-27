@@ -375,7 +375,7 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		return out, nil
 	}
 	if outcome != boundaryaudit.InterferenceMeasured {
-		if touched, err := out.appendTouch(ctx, geomCache, a, b, cfg.Clearances); err != nil || touched {
+		if touched, err := out.appendTouch(ctx, history, geomCache, a, b, cfg.Clearances); err != nil || touched {
 			return out, err
 		}
 		d := UndecidedPairDiag(a, b, a, b, res.Verdict, outcome)
@@ -417,9 +417,9 @@ func boundsPad(a, b measurement.Box) float64 {
 // appendTouch lists a pair that is left open as touching within a width, where the width is proven and is no more
 // than a rounding error of the pair's size. The pair stays undecided. With clearances it also gets its gap, which lies
 // within that width of zero.
-func (o *verifyPairOutcome) appendTouch(ctx context.Context, cache *pairkernel.Cache, a, b *topo.Body,
-	clearances bool) (bool, error) {
-	width, ok, err := turnedtouch.Width(ctx, a, b, touchShare*boxDiagonal(a.Bounds, b.Bounds))
+func (o *verifyPairOutcome) appendTouch(ctx context.Context, history boolchain.Source, cache *pairkernel.Cache,
+	a, b *topo.Body, clearances bool) (bool, error) {
+	width, ok, err := turnedtouch.Width(ctx, history, a, b, touchShare*boxDiagonal(a.Bounds, b.Bounds))
 	if err != nil || !ok {
 		return false, err
 	}

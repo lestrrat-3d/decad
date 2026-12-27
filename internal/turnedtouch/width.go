@@ -8,7 +8,10 @@ import (
 	"math"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/boolchain"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
@@ -16,6 +19,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -29,14 +33,21 @@ type point [2]*big.Rat
 // Width returns w such that every point inside both bodies is within w of each body's boundary, and the two boundaries
 // come within w of each other. It answers for one full solid of revolution with straight meridian edges, which may have
 // been cut by a tool near its axis, and one round wire revolved about the same line through any angle, both placed by
-// one motion. ok is false for every other pair, and where the meridians alone put the width above limit, which is
-// decided before the carriers are built.
-func Width(ctx context.Context, a, b *topo.Body, limit float64) (float64, bool, error) {
+// one motion. The solid may also be such a Revolve after Cuts by straight-edged prisms, which history records. ok is
+// false for every other pair, and where the meridians alone put the width above limit, which is decided before the
+// carriers are built.
+func Width(ctx context.Context, history boolchain.Source, a, b *topo.Body, limit float64) (float64, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	for _, pair := range [][2]*topo.Body{{a, b}, {b, a}} {
-		solid, okSolid := solidOf(pair[0])
 		wire, okWire := wireOf(pair[1])
-		if !okSolid || !okWire {
+		if !okWire {
+			continue
+		}
+		solid, okSolid, err := solidOf(budget, history, pair[0])
+		if err != nil {
+			return 0, false, err
+		}
+		if !okSolid {
 			continue
 		}
 		return width(budget, solid, wire, limit)
@@ -49,6 +60,8 @@ type solid struct {
 	rp revolveplan.Payload
 	// kept is the largest distance from the axis that the tool reaches. The body is the revolve beyond it.
 	kept *big.Rat // squared
+	// tools are the bodies that Cuts took from the Revolve after it was built. The body is the Revolve beyond them.
+	tools []*topo.Body
 }
 
 type wire struct {
@@ -56,19 +69,81 @@ type wire struct {
 	circle sectionrecord.CircleSeg
 }
 
-func solidOf(b *topo.Body) (solid, bool) {
+// maxCuts bounds the chain of Cuts read back to its Revolve.
+const maxCuts = 64
+
+func solidOf(budget *proofbound.WorkBudget, history boolchain.Source, b *topo.Body) (solid, bool, error) {
+	var tools []*topo.Body
+	// Each Cut leaves a subset of its target, so the Revolve at the end of the chain holds the body. Any other step,
+	// such as a move, has no producer here and ends the walk on a record that is not read.
+	for history != nil && len(tools) < maxCuts {
+		op, inputs, ok := boolchain.Expandable(history, b)
+		if !ok || op != meshbool.OpCut || len(inputs) != 2 || b.PrivateShift != nil {
+			break
+		}
+		if err := budget.Step(); err != nil {
+			return solid{}, false, err
+		}
+		b, tools = inputs[0], append(tools, inputs[1])
+	}
 	if b.Kind != topo.BodySolid || !b.Solid {
-		return solid{}, false
+		return solid{}, false, nil
 	}
 	switch p := b.Payload.(type) {
 	case revolveplan.Payload:
-		return solid{rp: p, kept: new(big.Rat)}, p.Full
+		return solid{rp: p, kept: new(big.Rat), tools: tools}, p.Full, nil
 	case revolvebore.Payload:
 		rp := p.Candidate.Revolve
 		kept, ok := reach(p.Candidate.Tool.Profile.Outer)
-		return solid{rp: rp, kept: kept}, ok && rp.Full
+		return solid{rp: rp, kept: kept, tools: tools}, ok && rp.Full, nil
 	}
-	return solid{}, false
+	return solid{}, false, nil
+}
+
+// farthest is a bound on how far from the Revolve's placed axis the tools reach. It takes tools that are prisms with
+// straight edges, which lie within the hull of their corners, and reads each corner with its own stated bound.
+func farthest(budget *proofbound.WorkBudget, rp revolveplan.Payload, tools []*topo.Body) (float64, bool, error) {
+	u, v := rp.Frame.U(), rp.Frame.V()
+	at := rp.Xform.Apply(rp.Frame.Origin().Add(u.Scale(rp.Ax.AU)).Add(v.Scale(rp.Ax.AV)))
+	along := rp.Xform.ApplyDir(u.Scale(rp.Ax.DU).Add(v.Scale(rp.Ax.DV)))
+	length := along.Dot(along)
+	out := 0.0
+	for _, tool := range tools {
+		p, ok := tool.Payload.(prismrecord.Payload)
+		if !ok || p.SectionDelta != 0 || !straight(p.Profile) || length == 0 {
+			return 0, false, nil
+		}
+		corners := topobuild.Vertices(tool)
+		if len(corners) == 0 {
+			return 0, false, nil
+		}
+		for _, corner := range corners {
+			if err := budget.Step(); err != nil {
+				return 0, false, err
+			}
+			bound, err := corner.Bound.In(units.Millimeter)
+			if err != nil || corner.WideBound() != nil {
+				return 0, false, err
+			}
+			to := corner.Position.Sub(at)
+			off := to.Sub(along.Scale(to.Dot(along) / length))
+			// The last term covers the rounding of this reading itself.
+			rounding := 1e-12 * (1 + math.Sqrt(at.Dot(at)) + math.Sqrt(corner.Position.Dot(corner.Position)))
+			out = math.Max(out, proofbound.AbsSumUpper(math.Sqrt(off.Dot(off)), bound, rounding))
+		}
+	}
+	return out, !proofbound.IsNonFinite(out), nil
+}
+
+func straight(profile momentinput.Profile) bool {
+	for _, loop := range append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...) {
+		for _, seg := range loop.Segments {
+			if _, ok := seg.(sectionrecord.LineSeg); !ok {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func wireOf(b *topo.Body) (wire, bool) {
@@ -416,6 +491,17 @@ func width(budget *proofbound.WorkBudget, s solid, w wire, limit float64) (float
 	}
 	da, db := ca.Delta, cb.Delta
 	out := math.Max(math.Max(2*da, 2*db), proofbound.AbsSumUpper(held, da, db))
+	if len(s.tools) > 0 {
+		far, ok, err := farthest(budget, s.rp, s.tools)
+		if err != nil || !ok {
+			return 0, false, err
+		}
+		// The point where the boundaries meet must stay beyond every tool.
+		beyond, _ := clear.Float64()
+		if !(beyond > proofbound.AbsSumUpper(far, da, db, 1e-9*(1+far))) {
+			return 0, false, nil
+		}
+	}
 	if proofbound.IsNonFinite(out) {
 		return 0, false, nil
 	}
