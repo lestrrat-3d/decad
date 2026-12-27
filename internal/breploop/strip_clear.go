@@ -3,11 +3,13 @@ package breploop
 import (
 	"fmt"
 	"math"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
@@ -249,21 +251,21 @@ func (r *State) requireBlendClear(strips []blendStrip, read map[int]struct{}, re
 		}
 	}
 	// The boxes' corners carry a few roundings at their own size, the strips reach, and a displaced face its stated distance.
-	standsClear := func(box refBox, moved float64, boxesOnly bool, radial func(int, [3]float64) (float64, float64, bool)) bool {
+	standsClear := func(box refBox, moved float64, boxesOnly bool, radial radialBounds, circle *sweptCircle) bool {
 		margin := proofbound.AbsSumUpper(moved, reach, 1e-9*(1+scale))
 		for _, strip := range strips {
 			var own func([3]float64) (float64, float64, bool)
 			if radial != nil {
 				own = func(c [3]float64) (float64, float64, bool) { return radial(strip.n, c) }
 			}
-			if boxesOnly && !strip.box.apart(box, margin) || !boxesOnly && !strip.clears(box, margin, own) {
+			if boxesOnly && !strip.box.apart(box, margin) || !boxesOnly && !strip.clears(box, margin, own) && !circle.clears(strip, margin) {
 				return false
 			}
 		}
 		return true
 	}
-	if fi, ok := firstMet(r.Payload, r.Topology, read, func(_ int, box refBox, moved float64, radial radialBounds) bool {
-		return standsClear(box, moved, false, radial)
+	if fi, ok := firstMet(r.Payload, r.Topology, read, func(_ int, box refBox, moved float64, radial radialBounds, circle *sweptCircle) bool {
+		return standsClear(box, moved, false, radial, circle)
 	}); ok {
 		return r.Refuse("SL1", fmt.Sprintf(`the face %s lies beside or below the blend`, r.Payload.Faces[fi].Role))
 	}
@@ -278,7 +280,7 @@ func (r *State) requireBlendClear(strips []blendStrip, read map[int]struct{}, re
 			w, err := boundarywalk.WalkOf(seg, nil)
 			ok = ok && err == nil && box.addWalk(r.Topology.Embeds[b.Face].Canon, w, face.Z0, sideZ)
 		}
-		if !ok || !standsClear(box, proofbound.AbsSumUpper(face.Delta, sideDelta, b.Setback.Dc, b.Setback.DcDelta), true, nil) {
+		if !ok || !standsClear(box, proofbound.AbsSumUpper(face.Delta, sideDelta, b.Setback.Dc, b.Setback.DcDelta), true, nil, nil) {
 			return r.Refuse("SL1", `an earlier blend lies beside a strip of the partial chamfer`)
 		}
 	}
@@ -306,10 +308,45 @@ func walkDistances(w survey2d.SegmentWalk, u, v float64) (float64, float64, bool
 // radialBounds bounds how far a face lies from the point c across axis n.
 type radialBounds func(n int, c [3]float64) (float64, float64, bool)
 
+// sweptCircle encloses the transverse curve of a cylindrical wall, including a partial one.
+type sweptCircle struct {
+	axis          int
+	center        [3]float64
+	radius, reach float64
+}
+
+// clears proves separation from the strip's whole transverse rectangle. A
+// round plate's wall box can cover the rectangle of a pocket-mouth bevel even
+// when every point of the rectangle lies strictly inside the outer circle.
+func (w *sweptCircle) clears(s blendStrip, margin float64) bool {
+	if w == nil || w.axis != s.n {
+		return false
+	}
+	r := proofarith.FloatRat(w.radius)
+	reach := proofarith.FloatRat(proofbound.AbsSumUpper(w.reach, margin))
+	if r == nil || reach == nil {
+		return false
+	}
+	distance2 := proofbound.PointInterval(new(big.Rat))
+	for _, axis := range [2]int{(s.n + 1) % 3, (s.n + 2) % 3} {
+		center := proofarith.FloatRat(w.center[axis])
+		lo, hi := proofarith.FloatRat(s.box.lo[axis]), proofarith.FloatRat(s.box.hi[axis])
+		if center == nil || lo == nil || hi == nil {
+			return false
+		}
+		offset := proofbound.Interval(lo.Sub(lo, center), hi.Sub(hi, center))
+		distance2 = proofbound.IntervalAdd(distance2, proofbound.IntervalSquare(offset))
+	}
+	outside := proofbound.RatAdd(r, reach)
+	inside := new(big.Rat).Sub(r, reach)
+	return distance2.Lo.Cmp(proofbound.RatMul(outside, outside)) > 0 ||
+		inside.Sign() > 0 && distance2.Hi.Cmp(proofbound.RatMul(inside, inside)) < 0
+}
+
 // firstMet walks every face outside read and returns the first one clears does not accept. clears takes the face's box,
 // the distance it states between its record and the true face, and for a wall its radial bounds.
 func firstMet(bp breprecord.Payload, topology *breprecord.Topology, read map[int]struct{},
-	clears func(int, refBox, float64, radialBounds) bool) (int, bool) {
+	clears func(int, refBox, float64, radialBounds, *sweptCircle) bool) (int, bool) {
 	for fi, face := range bp.Faces {
 		if _, ok := read[fi]; ok {
 			continue
@@ -317,13 +354,18 @@ func firstMet(bp breprecord.Payload, topology *breprecord.Topology, read map[int
 		box, ok := emptyRefBox(), true
 		e := topology.Embeds[fi]
 		var radial radialBounds
+		var circle *sweptCircle
 		if face.Planar() {
 			for _, seg := range face.RegionLoop(0).Segments {
 				w, err := boundarywalk.WalkOf(seg, nil)
 				ok = ok && err == nil && box.addWalk(e.Canon, w, face.Z0)
 			}
 		} else {
-			ok = box.addWalk(e.Canon, topology.Walls[fi], face.Z0, face.Z1)
+			w := topology.Walls[fi]
+			ok = box.addWalk(e.Canon, w, face.Z0, face.Z1)
+			if w.IsCircular() {
+				circle = &sweptCircle{axis: e.Axis[2], center: e.Canon(w.CU, w.CV, 0), radius: w.Radius, reach: w.RadiusBound}
+			}
 			radial = func(n int, c [3]float64) (float64, float64, bool) {
 				if e.Axis[2] != n {
 					return 0, 0, false
@@ -332,7 +374,7 @@ func firstMet(bp breprecord.Payload, topology *breprecord.Topology, read map[int
 				return walkDistances(topology.Walls[fi], at[0], at[1])
 			}
 		}
-		if !ok || !clears(fi, box, proofbound.AbsSumUpper(face.Delta, face.Z0Delta, face.Z1Delta), radial) {
+		if !ok || !clears(fi, box, proofbound.AbsSumUpper(face.Delta, face.Z0Delta, face.Z1Delta), radial, circle) {
 			return fi, true
 		}
 	}

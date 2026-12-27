@@ -45,7 +45,7 @@ func EdgeBlendsMeet(bp breprecord.Payload, topology *breprecord.Topology, blends
 		}
 		wedges = append(wedges, w)
 	}
-	return firstMet(bp, topology, read, func(fi int, box refBox, moved float64, _ radialBounds) bool {
+	return firstMet(bp, topology, read, func(fi int, box refBox, moved float64, _ radialBounds, _ *sweptCircle) bool {
 		face, embed := bp.Faces[fi], topology.Embeds[fi]
 		for _, w := range wedges {
 			// Section displacement is transverse to the sweep. Only exact levels
