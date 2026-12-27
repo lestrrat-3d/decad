@@ -662,7 +662,7 @@
 13	3.41	TestSweepBendsByAnyAngle
 13	0.10	TestChamferEveryEdgeOfBoxRefusals
 6	9.93	TestFilletKeepsTheSourceAreaBound
-6	0.05	TestChamferEveryEdgeOfLShape
+6	0.05	TestChamferEveryEdgeOfLShapeStaysRefused
 7	51.20	TestFacetedRetainedBlendSharedEndPlanes
 3	68.70	TestFacetedRetainedBlendSphereGalleryCornerBuild
 3	21.90	TestFacetedRetainedBlendStripInterior

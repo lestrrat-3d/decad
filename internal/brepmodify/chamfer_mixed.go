@@ -2,8 +2,10 @@ package brepmodify
 
 import (
 	"context"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/modifyselect"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -41,6 +43,10 @@ func splitMixedCapSelection(ctx context.Context, pp prismrecord.Payload, caps Pr
 	}
 	if len(out.lateral) == 0 || len(rest) == 0 {
 		return out, false, nil
+	}
+	// At an inward turn a cap rim takes a cone, which the two calls here would build as a sharp mitre instead.
+	if inward, err := turnsInward(ctx, pp.Profile); err != nil || inward {
+		return out, false, err
 	}
 	for _, c := range []struct {
 		face  *topo.Face
@@ -94,4 +100,24 @@ func chamferSidesThenCaps(ctx context.Context, env topo.Env, b *topo.Body, call 
 		}
 	}
 	return Chamfer(ctx, env, mid.Body, second)
+}
+
+// turnsInward reports a corner of profile at which the material turns away from itself: a walk that turns right, since
+// the material lies on the left of every loop's walk.
+func turnsInward(ctx context.Context, profile momentinput.Profile) (bool, error) {
+	loops, err := offset2d.ProfileCornerLoopsBudget(proofbound.NewWorkBudget(ctx), profile)
+	if err != nil {
+		return false, err
+	}
+	for _, loop := range loops {
+		n := len(loop.Walks)
+		for i, b := range loop.Walks {
+			a := loop.Walks[(i+n-1)%n]
+			cross := a.TanOutU*b.TanInV - a.TanOutV*b.TanInU
+			if cross < -1e-9*math.Hypot(a.TanOutU, a.TanOutV)*math.Hypot(b.TanInU, b.TanInV) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
