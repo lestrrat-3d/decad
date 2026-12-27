@@ -16,7 +16,7 @@ import (
 // of both sweeps is then within 5a.
 const pairSpread = 5
 
-// pairedSection is the SectionPair of a Cut of two plain operands of
+// pairedSection is the SectionPair of a Cut or Union of two plain operands of
 // axis-aligned lines and whole circles whose result is displaced by cut
 // endpoints alone, and nil for every other build. Every wall of such a result
 // lies on a recorded axis line or circle, its loops close on shared canonical
@@ -26,7 +26,7 @@ const pairSpread = 5
 // interiors too.
 func (b *ubBuild) pairedSection(out breprecord.Payload) *breprecord.SectionPair {
 	delta := out.SectionDelta()
-	if !(delta > 0) || !b.cut || b.holedUnion || b.many != nil || b.aliasCharge != 0 || !b.st.reexpress.Identity ||
+	if !(delta > 0) || b.holedUnion || b.many != nil || b.aliasCharge != 0 || !b.st.reexpress.Identity ||
 		!pairableOperand(b.st.va) || !pairableOperand(b.st.vb) {
 		return nil
 	}
