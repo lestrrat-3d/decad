@@ -23,11 +23,25 @@ type RevolveClearanceCarriers struct {
 // tilt and distance from the recorded meridian swept about the recorded axis.
 // budget must be non-nil.
 func BuildRevolveClearanceCarriers(budget *proofbound.WorkBudget, rp revolveplan.Payload) (RevolveClearanceCarriers, bool, error) {
-	var no RevolveClearanceCarriers
 	if rp.SectionDelta != 0 {
 		// The carriers would state exact facts about a section the payload
 		// holds only within a displacement (surface-intersection §7.2).
-		return no, false, nil
+		return RevolveClearanceCarriers{}, false, nil
+	}
+	return buildCarriers(budget, rp)
+}
+
+// buildCarriers is BuildRevolveClearanceCarriers that also takes a displaced section whose carrier record says that each
+// wall lies on its true carrier and only the ends moved along it.
+func buildCarriers(budget *proofbound.WorkBudget, rp revolveplan.Payload) (RevolveClearanceCarriers, bool, error) {
+	var no RevolveClearanceCarriers
+	section := 0.0
+	if rp.SectionDelta != 0 {
+		rec, ok, err := rp.CarrierRecord(budget)
+		if err != nil || !ok || !rec.ExactWalls() {
+			return no, false, err
+		}
+		section = rec.SectionDelta
 	}
 	in, ok, err := RevolveCarrierInput(budget, rp.Profile, rp.Ax, rp.Lift(), rp.AxisBound(),
 		rp.Xform, rp.Full, rp.Phi0, rp.Phi1)
@@ -54,6 +68,10 @@ func BuildRevolveClearanceCarriers(budget *proofbound.WorkBudget, rp revolveplan
 	if built.AxisGap > 0 {
 		delta = proofbound.AbsSumUpper(delta, built.AxisGap)
 		carrierDelta = proofbound.AbsSumUpper(carrierDelta, built.AxisGap)
+	}
+	if section > 0 {
+		delta = proofbound.AbsSumUpper(delta, section)
+		carrierDelta = proofbound.AbsSumUpper(carrierDelta, section)
 	}
 	return RevolveClearanceCarriers{
 		Faces: built.Faces, Vertices: built.Vertices,

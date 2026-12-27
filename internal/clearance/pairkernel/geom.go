@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveclearance"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchbounds"
@@ -152,6 +153,14 @@ func buildBodyGeom(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, bool
 			g.faces = append(g.faces, built.Faces...)
 			g.verts = append(g.verts, built.Vertices...)
 			g.delta, g.carrierDelta = built.Delta, built.CarrierDelta
+		}
+	case revolveinset.Payload:
+		var built clearance.BodyCarriers
+		built, ok, err = revolveclearance.BuildInsetClearanceCarriers(budget, pl)
+		if ok && err == nil {
+			g.faces = append(g.faces, built.Faces...)
+			g.verts = append(g.verts, built.Vertices...)
+			g.delta, g.carrierDelta = built.Delta, built.Delta
 		}
 	case breprecord.Payload:
 		var built clearance.BodyCarriers
