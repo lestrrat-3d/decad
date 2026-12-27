@@ -60,20 +60,23 @@ func cutPairGap(ctx context.Context, history boolchain.Source, a, b *topo.Body, 
 		}
 	}
 	if res.Verdict != boundaryaudit.PairDisjoint || !clearOf(ctx, fromA, y, res.Hi) || !clearOf(ctx, fromB, x, res.Hi) {
-		// A tool stands over the nearest points. One ball or torus that opens the face toward the other box still leaves
-		// a closed form, over its rim.
+		// A tool over the nearest points can still give a closed-form gap at its rim or in its spherical seat.
 		var rim bool
 		switch {
 		case len(fromA) == 1 && len(fromB) == 0:
-			res, rim = rimGap(x, fromA[0], y)
+			res, rim = roundCutGap(x, fromA[0], y)
 		case len(fromB) == 1 && len(fromA) == 0:
-			res, rim = rimGap(y, fromB[0], x)
+			res, rim = roundCutGap(y, fromB[0], x)
 		}
 		if !rim {
 			return pairkernel.Result{}, false, nil
 		}
 	}
 	// The uncut bodies may be larger than the members, and the gate reads a lower bound on the pair's diameter.
+	return withProvenanceGapDiameter(ctx, res, a, b)
+}
+
+func withProvenanceGapDiameter(ctx context.Context, res pairkernel.Result, a, b *topo.Body) (pairkernel.Result, bool, error) {
 	res.Diam = 0
 	for _, n := range [2]*topo.Body{a, b} {
 		d, ok, err := pairkernel.BodyGateDiameter(ctx, n)
