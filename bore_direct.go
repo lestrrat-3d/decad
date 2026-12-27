@@ -127,11 +127,10 @@ func slantMesh(ctx context.Context, env topo.Env, p boredshaft.Slant, parts []*t
 	if err != nil {
 		return nil, err
 	}
-	stock, err := p.Target.Placed(ctx, env, p.Target.Xform)
+	stock, err := crossmesh.SlantHost(ctx, env, p)
 	if err != nil {
 		return nil, err
 	}
-	stock.Payload = p.Target
 	return crossmesh.BuildSlant(ctx, p, stock, tessdispatch.PrismWallRole, []float64{host, tool})
 }
 

@@ -17,6 +17,16 @@ import (
 // slantStations is the most corners a slanted hole's rim takes.
 const slantStations = 4096
 
+// SlantHost builds the prism p cuts through, for BuildSlant to mesh.
+func SlantHost(ctx context.Context, env topo.Env, p boredshaft.Slant) (*topo.Body, error) {
+	host, err := p.Target.Placed(ctx, env, p.Target.Xform)
+	if err != nil {
+		return nil, err
+	}
+	host.Payload = p.Target
+	return host, nil
+}
+
 // BuildSlant meshes the prism host with p's slanted hole through it. It keeps host's own mesh but for the two caps, and
 // joins the two elliptic rims along the hole's own straight lines, so each strip of the wall is a flat parallelogram and
 // what the mesh misses of the hole is the slice between the ellipse and its inscribed polygon, the same at every height.
