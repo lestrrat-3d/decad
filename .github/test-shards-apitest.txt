@@ -4228,3 +4228,5 @@
 10	0.50	TestBlendNeverDropsANamedEdge
 4	1.5	TestUnionOfAPlateAndRingBossesInOneCall
 3	1.00	TestSectionPairGap
+11	1.0	TestHoleCrossReadsTheExactSolid
+11	1.0	TestHoleCrossLeavesOtherCutsOnTheMesh

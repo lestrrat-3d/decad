@@ -260,6 +260,23 @@ record's `Shaft` is that cylinder. `boredshaft.host` keeps the solid's own recor
     every new facet. A wall whose lines are not evenly spaced, or a record with a section displacement, goes to the Boolean.
   - The lines cannot turn, so the solid is meshed with up to 23 more of them until no mouth ends within 1/16 of a strip of one.
 
+## A bore across another bore
+
+`Cut` takes the exact route where a round tool enters one straight side of a prism with round holes, square to that side, lies in
+the section's plane, crosses one of the holes and stops inside (`boredshaft.HoleOf`). Only that one pair of bores may meet;
+`Holes.Crossings` is a list so that the record can hold more.
+
+- **The class.** The bore from the side it enters to its floor is the shaft of §3 and the crossed hole is its bore, so `|e| + r < R`
+  with R the new bore's radius, and both mouths lie between the side and the floor. A crossed hole as wide as the bore or wider
+  stays with the Boolean, as do equal radii. The bore clears the two caps, every other side and every other hole.
+- **What the cut removes** is the bore as the target without the hole would lose it, less the two cylinders' common part. With
+  V, A and M the target's volume, area and first moment, h the bore's depth, and Vc, As, Ab and Mc as for crossing bars, the
+  result has volume `V − πR²h + Vc`, area `A + 2πRh − As − Ab` (the floor makes up the mouth in the side) and first moment
+  `M − πR²h·(its middle) + Mc`.
+- **The faces** are the target's, with the crossed hole's wall parted in two, the bore's wall with three loops and the floor.
+- **The mesh.** `crossmesh.BuildHole` takes the target's own mesh, meshes the bore and the two pieces of the hole's wall as
+  joined bars turned inside out, and triangulates again the side the bore enters by and the two faces the hole ends in.
+
 ## Crossing bars
 
 `Union` and `Intersect` of two round bars take the exact route where cutting the thinner bar from the thicker one is in the

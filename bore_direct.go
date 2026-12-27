@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/crossmesh"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/tessdispatch"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -79,6 +80,8 @@ func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 		return boredMesh(ctx, d, body, a, b, ref)
 	case boredshaft.Drilled:
 		mesh, err = tubeMesh(ctx, p, body.cut.parts)
+	case boredshaft.Holes:
+		mesh, err = holeMesh(ctx, p, body.cut.parts)
 	case boredshaft.Bars:
 		mesh, err = barsMesh(ctx, p, body.cut.parts)
 	case boredshaft.Pipe:
@@ -95,6 +98,19 @@ func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 	}
 	topo.InheritHeldChecks(ctx, ownNode(out), body.cut.parts)
 	return out, nil
+}
+
+// holeMesh meshes a prism with a bore across one of its holes. parts are the prism and the bore's tool.
+func holeMesh(ctx context.Context, p boredshaft.Holes, parts []*topo.Body) (*crossmesh.Mesh, error) {
+	d, err := p.Drilling()
+	if err != nil {
+		return nil, err
+	}
+	host, tool, err := booleaneval.CutChords(ctx, parts[0], parts[1])
+	if err != nil {
+		return nil, err
+	}
+	return crossmesh.BuildHole(ctx, d, parts[0], tessdispatch.PrismWallRole, []float64{tool, host})
 }
 
 // tubeMesh meshes a bored pipe. parts are the pipe and then the tools of the bores.
@@ -225,6 +241,8 @@ func exactBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b
 			out, err = boredshaft.Build(ectx, env, p)
 		} else if p, ok := boredshaft.PipeOf(ownNode(a), ownNode(b)); ok {
 			out, err = boredshaft.BuildPipe(ectx, env, p)
+		} else if p, ok := boredshaft.HoleOf(ownNode(a), ownNode(b)); ok {
+			out, err = boredshaft.BuildHole(ectx, env, p)
 		} else {
 			return nil, false, nil
 		}
