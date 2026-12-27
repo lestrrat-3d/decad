@@ -604,6 +604,7 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 		w   window
 	}
 	var open []openWindow
+	var failed error // cornersProven's, which ends the reading
 	// read adds ent's spans, and reports whether the rest of ent can still be
 	// accounted for by settle.
 	read := func(ent sketch.Entity, origin Origin) bool {
@@ -644,6 +645,16 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 				open = append(open, openWindow{ent: ent, w: w})
 				continue
 			}
+			// Sketch may have found the partner at a cut it computed beside a line's own corner, where linesHold fails.
+			if named, line := span.Named.(*sketch.Line); line {
+				if losing, line := span.Losing.(*sketch.Line); line && !linesHold(named, losing, span.A, span.B) &&
+					recordedLineSpan(named, losing, span) {
+					span.atCorners, failed = cornersProven(budget, tags, span)
+					if failed != nil {
+						return false
+					}
+				}
+			}
 			if !add(match, span) {
 				return false
 			}
@@ -676,6 +687,9 @@ func coincidentEdges(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origi
 			return CoincidentReading{}, false, err
 		}
 		resolved = resolved && read(ent, origin)
+		if failed != nil {
+			return CoincidentReading{}, false, failed
+		}
 	}
 	if !resolved {
 		return CoincidentReading{}, false, nil

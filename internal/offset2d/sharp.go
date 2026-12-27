@@ -72,7 +72,7 @@ func SharpCornerJoin(prev, cur survey2d.SideWalk, tPrev, tCur, tol float64) (Joi
 		}
 		return sharpMiter(prev, cur, tPrev, tCur, tol)
 	}
-	cross := aox*biy - aoy*bix
+	cross := float64(aox*biy) - float64(aoy*bix)
 	if math.Abs(cross) <= tol && aox*bix+aoy*biy > 0 {
 		return Join{G1: true, VertU: vU, VertV: vV, M: Point{U: vU + tCur*(-biy), V: vV + tCur*bix}}, nil
 	}

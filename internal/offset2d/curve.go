@@ -64,12 +64,15 @@ func nearestRoot(cands [][2]float64, px, py float64) (float64, float64, bool) {
 
 // lineLine intersects two lines (point + unit direction).
 func lineLine(a, b Curve) [][2]float64 {
-	den := a.DX*b.DY - a.DY*b.DX
+	// float64() rounds each product: fused, a determinant keeps one product's rounding error, and two machines
+	// disagree on a pair of lines at the parallel gate.
+	den := float64(a.DX*b.DY) - float64(a.DY*b.DX)
 	if math.Abs(den) <= sectionaudit.Tolerance {
 		return nil
 	}
-	s := ((b.PX-a.PX)*b.DY - (b.PY-a.PY)*b.DX) / den
-	return [][2]float64{{a.PX + s*a.DX, a.PY + s*a.DY}}
+	s := (float64((b.PX-a.PX)*b.DY) - float64((b.PY-a.PY)*b.DX)) / den
+	// float64() rounds each product, so a corner lands on the same floats on every machine.
+	return [][2]float64{{a.PX + float64(s*a.DX), a.PY + float64(s*a.DY)}}
 }
 
 // lineCircle intersects a line (point + unit direction) with a circle.

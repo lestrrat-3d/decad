@@ -3097,7 +3097,9 @@ another arc has the same centre or leans as far. Any other arc or circle near th
 corner, or a free-form entity anywhere, leaves the window without a partner. Only a span proven this way is
 read at its corners when a caller asks for an exact carrier. The second lookup
 spends its own steps, one per entity and one more per entity at each corner it
-reads; a window the first lookup settles spends none of them. Two coaxial
+reads; a window the first lookup settles spends none of them. The first lookup can also find a partner at
+vertices that are not on both records, where the published cut is a last digit past the shorter line's own end. That
+window takes the same proof, and is read at its recorded corners where it holds. Two coaxial
 meridians on one axis need this where the crossing with the second one's wall
 rounds. Arcs and circles have no second lookup. Two candidates make the scene
 unresolved, and so does none. An operand's boundary is closed loops, every

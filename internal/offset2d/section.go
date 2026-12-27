@@ -77,7 +77,7 @@ func CornerJoin(prev, cur survey2d.SideWalk, s, t, tol float64) (Join, error) {
 	if la == 0 || lb == 0 {
 		return Join{}, ErrNoDirection
 	}
-	cross := aox*biy - aoy*bix
+	cross := float64(aox*biy) - float64(aoy*bix)
 	pA := Point{U: vU + s*t*(-aoy), V: vV + s*t*aox}
 	pB := Point{U: vU + s*t*(-biy), V: vV + s*t*bix}
 	if math.Abs(cross) > tol && (cross > 0) == (s < 0) {
@@ -178,7 +178,7 @@ func MirrorCornerJoin(w survey2d.SideWalk, atEnd bool, axis Curve, s, t, tol flo
 		sign = -1.0
 	}
 	on := Point{U: vU + s*t*sign*dx, V: vV + s*t*sign*dy}
-	cross := ax*by - ay*bx
+	cross := float64(ax*by) - float64(ay*bx)
 	if math.Abs(cross) > tol && (cross > 0) == (s < 0) {
 		// The two feet are mirror images, so the arc between them crosses the
 		// line on the bisector of the two normals, which is the line itself.
