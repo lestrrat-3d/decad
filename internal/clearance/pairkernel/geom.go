@@ -158,6 +158,7 @@ func buildBodyGeom(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, bool
 		built, ok, err = revolveclearance.BuildInsetClearanceCarriers(budget, pl)
 		if ok && err == nil {
 			g.faces = append(g.faces, built.Faces...)
+			g.verts = append(g.verts, built.Vertices...)
 			g.delta, g.carrierDelta = built.Delta, built.Delta
 		}
 	case breprecord.Payload:

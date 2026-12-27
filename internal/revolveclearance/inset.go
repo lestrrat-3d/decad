@@ -30,6 +30,7 @@ func BuildInsetClearanceCarriers(budget *proofbound.WorkBudget, p revolveinset.P
 			return no, false, err
 		}
 		faces, discs := turned.Faces[:0:0], 0
+		var disc *clearance.CFace
 		for _, face := range turned.Faces {
 			capFace := capUnder(built.Faces, face, turned.Delta+built.Delta)
 			if capFace == nil {
@@ -41,10 +42,18 @@ func BuildInsetClearanceCarriers(budget *proofbound.WorkBudget, p revolveinset.P
 				return no, false, nil
 			}
 			capFace.Region.Elems = append(capFace.Region.Elems, hole)
+			disc = face
 			discs++
 		}
 		if discs != 1 {
 			return no, false, nil
+		}
+		// A point of the disc the boss stands on is inside the body.
+		within := turned.Delta + built.Delta + clearance.EnvelopeCharge(nil, disc.Region.Scale)
+		for _, v := range turned.Vertices {
+			if math.Abs(v.Sub(disc.O).Dot(disc.N)) > within {
+				built.Vertices = append(built.Vertices, v)
+			}
 		}
 		built.Faces = append(built.Faces, faces...)
 		built.Delta = math.Max(built.Delta, turned.Delta)

@@ -4285,3 +4285,4 @@
 15	0.50	TestUnionBesideCutFarFromRoundHoleSections
 10	2.00	TestVerifyGapBesideAJoinedBall
 15	2.00	TestVerifyGapBesideAJoinedBall
+15	2.00	TestVerifyGapOverAJoinedConeApex
