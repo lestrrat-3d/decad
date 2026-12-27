@@ -3949,6 +3949,10 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   face at the edge by its plane or cylinder. A blend whose mesh
   result takes several producer identities is refused as well, because later
   operations have those identities by then.
+- **Cylinder subdivisions in a cut.** When a blend query is replayed on a slab cut's mesh, an axial edge
+  between two pieces of the same recorded cylinder is a subdivision. The two faces must carry the same
+  original circle, face frame and arc direction. Use this rule only when the query also picks a material
+  edge. Explicit picks, queries with cardinality, and selectors for other operations keep their declared edges.
 - **Selectors and the shape an operation reads.** A caller names edges and faces
   of the body as it is seen. Another shape of it, the mesh of a second run or the
   ordinary Boolean kept beside a sewn record, can start the same rim at another

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/cutshape"
+	"github.com/lestrrat-3d/decad/internal/selectorquery"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -17,6 +18,11 @@ import (
 // finds beside them between faces that share none on the seen shape. Where some have none, what sel finds on the operand is
 // the answer, unless a proven mate shows that it is another selection. Without either there is no answer.
 func selectEdges(sel EdgeSelector, b *Body) ([]*Edge, error) {
+	return selectEdgesOnShape(sel, b, false)
+}
+
+// selectEdgesOnShape resolves public handles before proving the selected edges on the operand.
+func selectEdgesOnShape(sel EdgeSelector, b *Body, blend bool) ([]*Edge, error) {
 	own, shape := b.whole(), b.operand()
 	found, err := sel.SelectEdges(shape)
 	if own == shape {
@@ -29,11 +35,15 @@ func selectEdges(sel EdgeSelector, b *Body) ([]*Edge, error) {
 		}
 		return nil, seenErr
 	}
+	picked := edgeNodes(seen)
+	if query, ok := sel.(*EdgeQuery); blend && ok && query.card.Kind == selectorquery.CardNone {
+		picked = cutshape.BlendEdges(ownNode(own), picked)
+	}
 	mates := cutshape.NewEdgeMates(ownNode(own), ownNode(shape))
-	taken, proven := mates.Of(edgeNodes(seen))
+	taken, proven := mates.Of(picked)
 	switch {
 	case err == nil && proven && mates.OnlyAdds(edgeNodes(found), taken),
-		err == nil && !proven && mates.Allow(edgeNodes(seen), edgeNodes(found)) && mates.Covers(edgeNodes(seen), edgeNodes(found)):
+		err == nil && !proven && mates.Allow(picked, edgeNodes(found)) && mates.Covers(picked, edgeNodes(found)):
 		return found, nil
 	case !proven:
 		return nil, fmt.Errorf(`%w: this operation reads the body as a mesh, and a selected edge has no proven counterpart there`, ErrUnsupported)
@@ -52,7 +62,7 @@ func selectEdges(sel EdgeSelector, b *Body) ([]*Edge, error) {
 // itself, and is refused where that leaves out an edge sel names on the body as it is seen.
 func selectBlendEdges(sel EdgeSelector, b *Body, recipe bool) ([]*Edge, error) {
 	if !recipe {
-		return selectEdges(sel, b)
+		return selectEdgesOnShape(sel, b, true)
 	}
 	own, shape := b.whole(), b.operand()
 	found, err := sel.SelectEdges(shape)
