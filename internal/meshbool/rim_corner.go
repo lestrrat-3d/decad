@@ -336,8 +336,12 @@ func leftFarOff(balls []meetBall, off r3.Vec, near float64) bool {
 	return slices.ContainsFunc(balls, func(b meetBall) bool { return (off.Sub(b.center).Len()+b.radius)*(1-cornerSlack) >= near })
 }
 
-// maxRimWalk is how many segments alongRim follows from a corner before it gives up.
-const maxRimWalk = 64
+// alongRim follows at least minRimWalk segments from a corner before it gives up, and goes on until it has walked
+// rimWalkReach times the distance that decides the bound.
+const (
+	minRimWalk   = 64
+	rimWalkReach = 2
+)
 
 // alongRim bounds how far the true rim passes from point k, which the corner c may have passed, or returns +Inf. Let e
 // point from c to k. The true corner lies within c's bound R of c. Where it lies as far along e as k does, it is at most
@@ -353,14 +357,18 @@ func alongRim(points []rimPoint, index map[string]int, segs []rimSegment, c, k i
 		return none, nil
 	}
 	slack := cornerSlack * largestCoordinate(corner.at)
+	// The walk ends once it passes k, which takes about k's distance from the corner, k's bound and the corner's. The
+	// limit is a length, so it does not depend on how finely the rim is divided.
+	reach := rimWalkReach * proofbound.AbsSumUpper(at.Sub(corner.at).Len(), points[k].rim, corner.moved, slack)
 	for _, s := range corner.segs {
 		node, passed, worst := c, false, proofbound.AbsSumUpper(corner.moved, slack)
-		for range maxRimWalk {
+		for steps, walked := 0, 0.0; steps < minRimWalk || walked <= reach; steps++ {
 			if err := charge(1); err != nil {
 				return none, err
 			}
 			seg := segs[s]
 			start, finish := seg.p[0].Vec(), seg.p[1].Vec()
+			walked += finish.Sub(start).Len()
 			line, ok := finish.Sub(start).Normalize()
 			// Rounding the ends moves the line by slack there, and turns it by that over its length.
 			slack := max(slack, cornerSlack*max(largestCoordinate(start), largestCoordinate(finish), largestCoordinate(at)))
