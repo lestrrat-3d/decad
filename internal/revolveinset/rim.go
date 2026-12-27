@@ -25,15 +25,15 @@ import (
 // connector lie from the exact blend. ok is false where the corner takes no such blend or no bound is proven.
 type CornerBlend func(loop sectionrecord.LoopRecord, walks []survey2d.SideWalk, ci int) (*offset2d.Blend, float64, bool)
 
-// rimCorner is one corner of a turned hole's meridian: where the disc that opens a flat face ends on the hole's wall.
+// rimCorner is a corner at an opening disc or the start of an interior wall.
 type rimCorner struct {
-	part, disc, ordinal int
+	part, segment, ordinal int
+	junction               bool
 }
 
-// RimBlended is the body of p after a fillet or chamfer of edges, each the circle in which a turned hole of p opens a
-// flat face. Each blend rewrites that corner of the hole's meridian, and the hole is admitted again, so a blend that
-// reaches the face's outline, another hole or the bottom of its own wall is no such record. The blend of edges[i] is
-// named kind(first+i). ok is false where the result is not proven to be a record.
+// RimBlended returns p after blending the selected full circles of its turned holes. Each blend rewrites a meridian
+// corner, then admits the hole again. The blend of edges[i] is named kind(first+i). ok is false where the result is
+// not proven to be a record.
 func (p Payload) RimBlended(ctx context.Context, env topo.Env, edges []*topo.Edge, kind string, first int, corner CornerBlend) (*topo.Body, bool, error) {
 	if p.Host != nil || len(edges) == 0 {
 		return nil, false, nil
@@ -51,12 +51,12 @@ func (p Payload) RimBlended(ctx context.Context, env topo.Env, edges []*topo.Edg
 		at.ordinal = first + i
 		corners = append(corners, at)
 	}
-	// Later discs first, so that the wall a rewrite adds moves no disc still to be read.
+	// Read later segments first so an insertion does not move a corner still to be read.
 	slices.SortFunc(corners, func(a, b rimCorner) int {
 		if a.part != b.part {
 			return a.part - b.part
 		}
-		return b.disc - a.disc
+		return b.segment - a.segment
 	})
 	next := p
 	next.Voids, next.made = slices.Clone(p.Voids), [2][]*topo.Body{}
@@ -86,7 +86,7 @@ func (p Payload) RimBlended(ctx context.Context, env topo.Env, edges []*topo.Edg
 	return next.built(ctx, env, true, nil)
 }
 
-// rimOf is the turned hole and the disc whose rim e is.
+// rimOf finds the meridian corner that gives e its full circle.
 func (p Payload) rimOf(holes []Hole, e *topo.Edge) (rimCorner, bool) {
 	circle, ok := e.Curve.(surfacegeom.Circle3)
 	if !ok {
@@ -101,8 +101,11 @@ func (p Payload) rimOf(holes []Hole, e *topo.Edge) (rimCorner, bool) {
 				continue
 			}
 			if rim, ok := disc.Loops[0].CoEdges[0].Edge.Curve.(surfacegeom.Circle3); ok && rim == circle {
-				return rimCorner{part: part, disc: v.Discs[c]}, true
+				return rimCorner{part: part, segment: v.Discs[c]}, true
 			}
+		}
+		if index, ok := junctionOf(v.Turned, holes[part].Body, v.Discs, circle); ok {
+			return rimCorner{part: part, segment: index, junction: true}, true
 		}
 	}
 	return rimCorner{}, false
@@ -124,7 +127,16 @@ func (p Payload) rimTool(ctx context.Context, env topo.Env, rp revolveplan.Paylo
 	}
 	move := 0.0
 	for _, at := range corners {
-		rewritten, wall, charge, ok, err := rimRewrite(ctx, rp, segs, at.disc, corner)
+		var rewritten []sectionrecord.CurveSegment
+		var wall int
+		var charge float64
+		var ok bool
+		var err error
+		if at.junction {
+			rewritten, wall, charge, ok, err = rewriteJunction(ctx, rp, segs, at.segment, p.Voids[at.part].Discs, move, corner)
+		} else {
+			rewritten, wall, charge, ok, err = rimRewrite(ctx, rp, segs, at.segment, corner)
+		}
 		if err != nil || !ok {
 			return nil, 0, false, err
 		}
@@ -159,11 +171,7 @@ func blendRole(role string) bool {
 func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecord.CurveSegment, disc int,
 	corner CornerBlend) ([]sectionrecord.CurveSegment, int, float64, bool, error) {
 	n := len(segs)
-	line := func(i int) (sectionrecord.LineSeg, bool) {
-		s, ok := segs[i].(sectionrecord.LineSeg)
-		return s, ok && s.TStart == 0 && s.TEnd == 1
-	}
-	flat, ok := line(disc)
+	flat, ok := wholeRimLine(segs[disc])
 	if !ok {
 		return nil, 0, 0, false, nil
 	}
@@ -177,7 +185,7 @@ func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecor
 	if before {
 		rim, axis, at = flat.Start, flat.End, (disc+n-1)%n
 	}
-	wall, ok := line(at)
+	wall, ok := wholeRimLine(segs[at])
 	if !ok || off(axis) != 0 {
 		return nil, 0, 0, false, nil
 	}

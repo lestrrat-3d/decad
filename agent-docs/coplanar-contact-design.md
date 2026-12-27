@@ -1865,6 +1865,14 @@ rim's arc is tangent to the flat face: it ends exactly over its centre, at the d
 same selection are blended first, as two calls do. Other straight edges of the same selection are blended after the
 rims, on the mesh of that record (`blendRimThenMesh`).
 
+**Interior rim.** The same operation may blend the full circle shared by two adjacent whole straight walls
+of a turned void. The corner is proven from both wall roles and the shared edge in the meridian's own body.
+Reverse the two walls to read the convex material corner. The blend is inside the triangle between the
+corner and the two feet, and both feet must stop strictly inside their walls by the rounding charge.
+The triangle widened by that charge must clear the axis, the opening levels and the other meridian segments.
+`LineCornerCharge` and `AddChargedVoid` then cover the rounded connector and its swept reach exactly as for
+a blend at the opening. The two walls keep their origins, and the connector becomes the new blend face.
+
 **Two shapes.** The body keeps the ordinary Boolean result as its second shape (`agent-docs/thread-surface-design.md` §2),
 built when an operation first reads it. A record with a blended rim takes its own mesh, face for face, as that shape
 (`keepOwnMesh`), since no Boolean states the blend. `Cut`, `Union`, `Hole` and the profile cuts first try the record itself
