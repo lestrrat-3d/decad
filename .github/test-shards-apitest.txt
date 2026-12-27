@@ -767,6 +767,11 @@
 3	0.10	TestShellCupHoledTessellate
 3	0.01	TestShellCupUndercutsBox
 3	0.06	TestShellSideOpeningOblique
+3	0.15	TestShellSidePocketBottomOpen
+3	0.15	TestShellSidePocketClosed
+3	0.50	TestShellSidePocketEverySide
+3	0.15	TestShellSidePocketKeptSharp
+3	0.25	TestShellSidePocketMoved
 3	0.01	TestSolidFromMeshIgnoresUnusedVertex
 3	0.01	TestSolidFromMeshReadsATetrahedron
 3	7.60	TestSphereChainOracleCapArea
