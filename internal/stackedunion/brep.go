@@ -579,7 +579,7 @@ func (b *ubBuild) slabRegions(ctx context.Context, k int) ([]profileRecord, erro
 		return b.holedSlabRegions(ctx, sc)
 	}
 	if b.cut {
-		return b.cutSlabRegion(sc)
+		return b.cutSlabRegion(ctx, sc)
 	}
 	if b.many != nil {
 		return b.manySlabRegions(sc)
@@ -647,9 +647,10 @@ func (b *ubBuild) proveApart(ctx context.Context, out []profileRecord) error {
 }
 
 // cutSlabRegion keeps the cells inside the target and outside the tool.
-// The selected boundary must close into one outer ring and one inner ring;
-// the exact scene owns every crossing and shared span in those rings.
-func (b *ubBuild) cutSlabRegion(sc *ubScene) ([]profileRecord, error) {
+// A7's selected boundary must close into one outer ring and one inner ring;
+// the exact scene owns every crossing and shared span in those rings. A9
+// states each selected cell as a region of its own (cutCellRegions).
+func (b *ubBuild) cutSlabRegion(ctx context.Context, sc *ubScene) ([]profileRecord, error) {
 	if ok, err := sc.delta.SharedSpansBounded(b.st.budget, sc.profiles); err != nil || !ok {
 		if err != nil {
 			return nil, err
@@ -680,56 +681,87 @@ func (b *ubBuild) cutSlabRegion(sc *ubScene) ([]profileRecord, error) {
 		}
 	}
 	if b.sideNotch {
-		// Two cells inside the target and outside the tool share no edge: a
-		// target edge has target material on one side only, and a tool edge
-		// has the tool on one side. Several such cells are separate lumps, or
-		// touch at a point, which no single region states. The one cell's
-		// rings must not touch each other at a point the arrangement leaves
-		// uncut (a round pocket tangent to a hole); a ring touching itself
-		// there is the section audit's below.
-		if len(selected) != 1 {
-			return nil, errUBMiss
-		}
-		touch, err := prismcells.RingContact(b.st.budget, selected[0])
+		return b.cutCellRegions(ctx, selected)
+	}
+	region, err := b.cutRegion(selected)
+	if err != nil {
+		return nil, err
+	}
+	if len(region.Holes) != 1 {
+		return nil, errUBMiss
+	}
+	return []profileRecord{region}, nil
+}
+
+// cutCellRegions states each selected cell of A9's cut slab as one region. Two
+// cells inside the target and outside the tool share no edge: a target edge has
+// target material on one side only, and a tool edge has the tool on one side.
+// Several cells, as a slot across a tube's end leaves, stay one body through the
+// uncut slab, and must be proven apart, since two that touch at a point would
+// pinch the body there (boxesProveApart, else proveApart). A cell's rings must not touch each other at
+// a point the arrangement leaves uncut (a round pocket tangent to a hole); a
+// ring touching itself there is the section audit's.
+func (b *ubBuild) cutCellRegions(ctx context.Context, selected []*sketch.Profile) ([]profileRecord, error) {
+	if len(selected) == 0 {
+		return nil, errUBMiss
+	}
+	out := make([]profileRecord, len(selected))
+	for i, cell := range selected {
+		touch, err := prismcells.RingContact(b.st.budget, cell)
 		if err != nil {
 			return nil, err
 		}
 		if touch {
 			return nil, errUBMiss
 		}
+		if out[i], err = b.cutRegion([]*sketch.Profile{cell}); err != nil {
+			return nil, err
+		}
 	}
-	loops, cutDelta, resolved, err := prismcells.MergeLoops(b.st.budget, selected)
+	apart, err := boxesProveApart(b.st.budget, out)
 	if err != nil {
 		return nil, err
 	}
-	if !resolved || len(loops) == 0 || !b.sideNotch && len(loops) != 2 {
-		return nil, errUBMiss
+	if !apart {
+		if err := b.proveApart(ctx, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// cutRegion merges cells into the one region their boundary closes into: one
+// outer ring and any number of holes.
+func (b *ubBuild) cutRegion(cells []*sketch.Profile) (profileRecord, error) {
+	var region profileRecord
+	loops, cutDelta, resolved, err := prismcells.MergeLoops(b.st.budget, cells)
+	if err != nil {
+		return region, err
+	}
+	if !resolved || len(loops) == 0 {
+		return region, errUBMiss
 	}
 	b.cutDelta = math.Max(b.cutDelta, cutDelta)
-	var region profileRecord
 	for _, loop := range loops {
 		area, err := classbgeom.LoopSignedArea(loop)
 		if err != nil {
-			return nil, err
+			return region, err
 		}
 		if area > 0 {
 			if len(region.Outer.Segments) != 0 {
-				return nil, errUBMiss
+				return region, errUBMiss
 			}
 			region.Outer = loop
 		} else if area < 0 {
 			region.Holes = append(region.Holes, loop)
 		} else {
-			return nil, errUBMiss
+			return region, errUBMiss
 		}
 	}
-	if len(region.Outer.Segments) == 0 || !b.sideNotch && len(region.Holes) != 1 {
-		return nil, errUBMiss
+	if len(region.Outer.Segments) == 0 {
+		return region, errUBMiss
 	}
-	if err := prismcells.AuditMergeSection(b.st.budget, prismrecord.Payload{Profile: region}, region); err != nil {
-		return nil, err
-	}
-	return []profileRecord{region}, nil
+	return region, prismcells.AuditMergeSection(b.st.budget, prismrecord.Payload{Profile: region}, region)
 }
 
 // sameRegion reports whether two records of one operand are one region: the
@@ -889,9 +921,10 @@ func (b *ubBuild) sceneFaces(ctx context.Context, k int, sides [2][]ifaceSide, r
 			}
 			return errUBMiss
 		}
-		if len(region.Holes) != 0 && !b.cut {
-			// A union floor round separate bosses: each boss footprint is a
-			// hole of the floor cell. Rings that touch would pinch the face.
+		if len(region.Holes) != 0 && (!b.cut || b.sideNotch) {
+			// A union floor round separate bosses, or an A9 floor round a
+			// bore: each footprint is a hole of the floor cell. Rings that
+			// touch would pinch the face.
 			touch, err := prismcells.RingContact(b.st.budget, p)
 			if err != nil {
 				return err

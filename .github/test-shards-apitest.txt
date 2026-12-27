@@ -4260,3 +4260,4 @@
 1	0.30	TestClearanceBesideRoundedEdge
 3	1.00	TestTurnedBoreFilletsAfterItsSourceIsMeshed
 3	1.00	TestTurnedBoreSecondCutKeepsItsMesh
+3	0.40	TestSlotAcrossBoredTubeEnd

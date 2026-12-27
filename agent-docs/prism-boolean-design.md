@@ -3583,16 +3583,20 @@ A7's guarantees where its gates no longer stand:
   (`ubBuild.scene`). An oblique record reaches the result only whole, at its
   recorded vertices: the lever's slot and frame lines, and a tool wall lying
   in the void.
-- **One cell.** The reached slab's region is the cells inside the target and
-  outside the tool. Two such cells share no edge, since a target edge has
-  target material on one side only and a tool edge has the tool on one side;
-  several of them are separate lumps or touch at a point, and miss
-  (`ubBuild.cutSlabRegion`).
-- **No pinch.** `prismcells.RingContact` over that one cell refuses two rings
+- **One region per cell.** The reached slab's regions are the cells inside the
+  target and outside the tool. Two such cells share no edge, since a target
+  edge has target material on one side only and a tool edge has the tool on one
+  side. Several of them, as a slot across a tube's end leaves, stay one body
+  through the uncut slab, and must be proven apart, since two touching at a
+  point would pinch the body there: by the exact boxes of their outer loops, an
+  arc and a trimmed circle boxed over their own range (`boxesProveApart`), and
+  else by `ubBuild.proveApart` (`ubBuild.cutCellRegions`).
+- **No pinch.** `prismcells.RingContact` over each cell refuses two rings
   touching at a point the arrangement leaves uncut (a round pocket tangent to
   a hole). A ring touching itself there (a round notch tangent inside the outer
   wall) is refused by the section audit (`AuditMergeSection`), which every cut
-  slab region runs. The cell may then carry any number of holes.
+  slab region runs. A cell may then carry any number of holes, and an exposed
+  floor with a hole records its rings as the union build does.
 
 The last two rules are reject-only defenses that no current A9 fixture
 reaches: the shapes they name (a notch across the whole width, a round pocket
