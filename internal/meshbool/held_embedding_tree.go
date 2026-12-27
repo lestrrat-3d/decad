@@ -274,8 +274,8 @@ func (tree *heldBoxTree) visitOverlaps(box [2]r3.Vec, poll func() error,
 		last := len(stack) - 1
 		nodeIndex := stack[last]
 		stack = stack[:last]
-		node := tree.nodes[nodeIndex]
-		if !BoxesOverlap(box, node.box) {
+		node := &tree.nodes[nodeIndex]
+		if !boxesOverlapByRef(&box, &node.box) {
 			continue
 		}
 		if node.leafStart >= 0 {
@@ -286,7 +286,7 @@ func (tree *heldBoxTree) visitOverlaps(box [2]r3.Vec, poll func() error,
 						return err
 					}
 				}
-				if !BoxesOverlap(box, tree.boxes[facet]) {
+				if !boxesOverlapByRef(&box, &tree.boxes[facet]) {
 					continue
 				}
 				if err := visit(facet); err != nil {
