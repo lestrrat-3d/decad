@@ -10,6 +10,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/contactpair"
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/planarband"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -120,7 +121,11 @@ type (
 // charged: an all-planar body is read at a chord that chords nothing, and a
 // body with a curved face at the request's HeldChord, which must be positive.
 // A held touch, or a held gap or depth within the summed δ, is ContactBand
-// with Gap [−2δ, 2δ]. Under a positive
+// with Gap [−2δ, 2δ]. A held touch is narrower when one body stands clear of
+// the other along a coordinate axis near the touch: with s < δ the other's
+// rise past that body's lowest point, the width is the smaller of δ + s and
+// twice the larger body's own displacement. [Document.SweepPair] keeps 2δ.
+// Under a positive
 // SupportBand an exact planar touch or shallow face overlap also publishes the
 // support set: every vertex of the resting body within the band above a face
 // plane of the other, its foot strictly inside that face, at its exact
@@ -144,7 +149,7 @@ func (d *Document) ContactPair(ctx context.Context, a, b *Body, poseA, poseB r3.
 	if release != nil {
 		defer release()
 	}
-	found, err := d.contactNodes(ctx, a, b, poseA, poseB, req)
+	found, err := d.contactNodes(ctx, a, b, poseA, poseB, req, true)
 	if err != nil {
 		return nil, err
 	}
@@ -212,9 +217,11 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 
 // contactNodes is ContactPair's answer in node form: the sweeps read it
 // directly, and ContactPair lifts it to the public handles. It keeps the
-// recent reports a is the first operand of, and returns a copy of each.
+// recent reports a is the first operand of, and returns a copy of each. static
+// marks ContactPair's own query, whose held touch may publish a narrower band
+// (planarband.WithStaticTouch); a sweep passes false.
 func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3.Transform,
-	req ContactRequest) (*nodeContactReport, error) {
+	req ContactRequest, static bool) (*nodeContactReport, error) {
 	if a == b && a != nil {
 		return nil, fmt.Errorf("%w: contact requires distinct bodies", ErrDegenerate)
 	}
@@ -254,6 +261,10 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 		return nil, err
 	}
 	key := newPairReportKey(b, poseA, poseB, req)
+	key.static = static
+	if static {
+		ctx = planarband.WithStaticTouch(ctx)
+	}
 	if report, ok := a.pairReports.Load(key); ok {
 		return cloneNodeContactReport(report), nil
 	}
@@ -283,9 +294,10 @@ const pairReportMemoCap = 1024
 
 // pairReportKey preserves pose bits, including the sign of zero.
 type pairReportKey struct {
-	b     *Body
-	poses [24]uint64
-	req   ContactRequest
+	b      *Body
+	poses  [24]uint64
+	req    ContactRequest
+	static bool
 }
 
 func newPairReportKey(b *Body, poseA, poseB r3.Transform, req ContactRequest) pairReportKey {
