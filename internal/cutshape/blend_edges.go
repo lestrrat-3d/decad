@@ -10,11 +10,11 @@ import (
 )
 
 // BlendEdges removes straight subdivisions of the same cylinder from a blend
-// query on a rounded slab cut. When the query picks only subdivisions, keep
+// query on a rounded tube slot. When the query picks only subdivisions, keep
 // the original edges so replay cannot choose a material edge by itself.
 func BlendEdges(body *topo.Body, picked []*topo.Edge) []*topo.Edge {
 	rec, ok := body.ReadPayload().(breprecord.Payload)
-	if !ok || !rec.SlabCut || rec.SectionDelta() == 0 {
+	if !ok || !rec.RoundedTubeSlot {
 		return picked
 	}
 	walls := make(map[string]breprecord.Face)

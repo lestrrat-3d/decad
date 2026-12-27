@@ -36,7 +36,9 @@ func selectEdgesOnShape(sel EdgeSelector, b *Body, blend bool) ([]*Edge, error) 
 		return nil, seenErr
 	}
 	picked := edgeNodes(seen)
-	if query, ok := sel.(*EdgeQuery); blend && ok && query.card.Kind == selectorquery.CardNone {
+	// Only a lone direction predicate can omit slot subdivisions. Other queries may name a seam.
+	if query, ok := sel.(*EdgeQuery); blend && ok && query.card.Kind == selectorquery.CardNone &&
+		len(query.branches) == 1 && len(query.branches[0]) == 1 && query.branches[0][0].kind == selectorquery.ParallelToKind {
 		picked = cutshape.BlendEdges(ownNode(own), picked)
 	}
 	mates := cutshape.NewEdgeMates(ownNode(own), ownNode(shape))

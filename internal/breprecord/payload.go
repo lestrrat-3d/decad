@@ -425,7 +425,8 @@ type Payload struct {
 	// faceted-view fillet that runs after the receiver routes refuse
 	// (agent-docs/modify-design.md Part T T3).
 	SlabCut bool
-	// RoundedTubeSlot keeps the ordinary Cut for pair verification when its carriers leave the pair open.
+	// RoundedTubeSlot admits the ordinary Cut for open pair verification and
+	// broad axial blend selection. The body digest includes this read flag.
 	RoundedTubeSlot bool
 	// CarrierCharge is the carrier alias charge a holed A1 union records
 	// (general-boolean §3 "A1 as a brep", width band): the shared span width
