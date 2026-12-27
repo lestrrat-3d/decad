@@ -149,6 +149,18 @@ func readSide(budget *proofbound.WorkBudget, pp prismrecord.Payload) (sectionSid
 		}
 		out.pieces = append(out.pieces, pieces...)
 	}
+	inset, err := pp.InsetSection(budget)
+	if err != nil {
+		return out, false, err
+	}
+	if inset != nil {
+		// A shelled tube holds its cavity apart from the section displacement.
+		cavity := proof.FloatRat(inset.LocalBound())
+		if cavity == nil {
+			return out, false, nil
+		}
+		delta.Add(delta, cavity)
+	}
 	margin := nearRat(new(big.Rat).Add(delta, ends.off))
 	out.margin = margin.Hi
 	return out, true, nil
