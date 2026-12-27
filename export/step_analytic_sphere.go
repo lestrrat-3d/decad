@@ -3,6 +3,7 @@ package export
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/r3"
@@ -85,45 +86,61 @@ func (b *analyticSTEPBuilder) addSphereFace(ctx context.Context, face *decad.Fac
 	if err != nil {
 		return 0, err
 	}
-	axis, across := sphereAxis(face, p.Sub(sphere.Center))
+	axis, across := sphereAxis(face)
 	placement := b.addPlacement(sphere.Center, axis, across)
 	surface := b.Add(ap214.SphericalSurface("", placement, step.Real(radius)))
 	return b.addWalkedLoopFace(ctx, face, surface, normal.Value.Dot(own) > 0)
 }
 
 // sphereAxis is the placement's axis and reference direction for the sphere
-// face whose first vertex is out from the centre: the normal of the face's
-// largest circular edge, the first of equals, and a direction in that circle's
-// plane. A face with no circular edge takes the world's z and x.
-func sphereAxis(face *decad.Face, out r3.Vec) (r3.Vec, r3.Vec) {
-	var axis r3.Vec
+// face: the normal of the face's largest circular edge, the first of equals,
+// and the direction from that circle's centre to the edge's start, taken across
+// the axis (acrossAxis). The axis is the circle's own, as the file writes it.
+// A face with no circular edge takes the world's z and x.
+func sphereAxis(face *decad.Face) (r3.Vec, r3.Vec) {
+	var axis, radial r3.Vec
 	largest := 0.0
 	for _, loop := range face.Loops() {
 		for _, ce := range loop.CoEdges() {
-			var normal r3.Vec
+			var normal, centre r3.Vec
 			var radius units.Value
 			switch curve := ce.Edge().Curve().(type) {
 			case decad.Circle3:
-				normal, radius = curve.Axis, curve.Radius
+				normal, centre, radius = curve.Axis, curve.Center, curve.Radius
 			case decad.Arc3:
-				normal, radius = curve.Axis, curve.Radius
+				normal, centre, radius = curve.Axis, curve.Center, curve.Radius
 			default:
 				continue
 			}
 			if r, err := radius.In(units.Millimeter); err == nil && r > largest {
 				axis, largest = normal, r
+				radial = ce.Edge().Start().Position().Value.Sub(centre)
 			}
 		}
 	}
-	// The vertex may lie off the chosen circle, so its direction is taken across the axis.
-	if across, ok := out.Sub(axis.Scale(out.Dot(axis))).Normalize(); largest > 0 && ok {
-		return axis, across
-	}
-	if across, ok := axis.Cross(r3.NewVec(1, 0, 0)).Normalize(); largest > 0 && ok {
-		return axis, across
-	}
-	if across, ok := axis.Cross(r3.NewVec(0, 1, 0)).Normalize(); largest > 0 && ok {
+	if across, ok := acrossAxis(axis, radial); largest > 0 && ok {
 		return axis, across
 	}
 	return r3.NewVec(0, 0, 1), r3.NewVec(1, 0, 0)
+}
+
+// acrossAxis is a unit vector at right angles to axis, towards radial where
+// radial is clearly not along axis. Otherwise it is taken from the world axis
+// axis leans least towards, which is never along it. ok is false for no axis.
+func acrossAxis(axis, radial r3.Vec) (r3.Vec, bool) {
+	// Rounding alone can leave a tiny nonzero cross product of parallel vectors.
+	const parallel = 1e-6
+	side := axis.Cross(radial)
+	if side.Len() <= parallel*axis.Len()*radial.Len() {
+		x, y, z := math.Abs(axis.X), math.Abs(axis.Y), math.Abs(axis.Z)
+		least := r3.NewVec(0, 0, 1)
+		switch {
+		case x <= y && x <= z:
+			least = r3.NewVec(1, 0, 0)
+		case y <= z:
+			least = r3.NewVec(0, 1, 0)
+		}
+		return axis.Cross(least).Normalize()
+	}
+	return side.Cross(axis).Normalize()
 }
