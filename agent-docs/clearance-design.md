@@ -671,7 +671,9 @@ oracle can tell from parallel, and no row above answers them. `pairkernel.PairBe
 in exact numbers on the held features that they lie beside each other (`internal/clearance/plane_side.go`):
 
 - two plane faces or a plane face and a straight edge: where one lies strictly on one side of the other's plane, farther
-  than the tolerance, the two do not meet and their minimum is on a boundary, which lower tiers hold;
+  than the tolerance, the two do not meet and their minimum is on a boundary, which lower tiers hold. A plane trim
+  uses its containing square's outward-rounded scale and exact affine support against the other plane. A segment
+  reads both endpoint heights;
 - two straight edges: where their common perpendicular falls off a segment the end tiers hold the minimum, and where it
   falls on both the lines' exact distance is the pair's interval.
 

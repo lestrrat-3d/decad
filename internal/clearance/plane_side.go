@@ -1,6 +1,8 @@
 package clearance
 
 import (
+	"math"
+
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/r3"
 )
@@ -16,16 +18,37 @@ func SegmentBesidePlane(f *CFace, a, b r3.Vec, tol float64) bool {
 	return oneSide(tol, Height(a, f.O, f.N), Height(b, f.O, f.N))
 }
 
-// FaceBesidePlane reports that the whole trim of the plane face g lies strictly on one side of the plane of f, farther
-// from it than tol. It reads the four corners of the square of g's plane coordinates that holds the trim; the height is
-// affine there, so its ends lie at those corners.
+// FaceBesidePlane reports that the whole trim of the plane face g lies strictly
+// on one side of the plane of f, farther from it than tol. The affine support of
+// the trim's containing square is computed before rounding any world point.
 func FaceBesidePlane(f, g *CFace, tol float64) bool {
-	s := g.Region.Scale
-	var heights []Dist
-	for _, c := range [4][2]float64{{-s, -s}, {s, -s}, {-s, s}, {s, s}} {
-		heights = append(heights, Height(g.O.Add(g.U.Scale(c[0])).Add(g.V.Scale(c[1])), f.O, f.N))
+	// Region2's circular extrema each use one rounded center ± radius.
+	s, okScale := proofarith.DyOf(math.Nextafter(g.Region.Scale, math.Inf(1)))
+	margin, okMargin := proofarith.DyOf(tol)
+	if !(g.Region.Scale > 0 && tol >= 0 && okScale && okMargin) {
+		return false
 	}
-	return oneSide(tol, heights...)
+	fo, okFO := DyVecOf(f.O)
+	n, okN := DyVecOf(f.N)
+	origin, okOrigin := DyVecOf(g.O)
+	u, okU := DyVecOf(g.U)
+	v, okV := DyVecOf(g.V)
+	if !okFO || !okN || !okOrigin || !okU || !okV {
+		return false
+	}
+	norm2 := proofarith.DvDot(n, n)
+	if norm2.Sign() <= 0 {
+		return false
+	}
+	center := proofarith.DyAbs(proofarith.DvDot(proofarith.DvSub(origin, fo), n))
+	width := proofarith.DyAdd(proofarith.DyAbs(proofarith.DvDot(u, n)), proofarith.DyAbs(proofarith.DvDot(v, n)))
+	extent := proofarith.DyMul(s, width)
+	minimum := proofarith.DySubScalar(center, extent)
+	if minimum.Sign() <= 0 {
+		return false
+	}
+	threshold := proofarith.DyMul(proofarith.DyMul(margin, margin), norm2)
+	return proofarith.DyCmp(proofarith.DyMul(minimum, minimum), threshold) > 0
 }
 
 func oneSide(tol float64, heights ...Dist) bool {
