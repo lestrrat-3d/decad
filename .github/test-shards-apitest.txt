@@ -4309,3 +4309,10 @@
 3	0.05	TestIntersectPlateWithTangentHoleStaysMesh
 3	1.82	TestIntersectPlateBeyondHoledArrangementCap
 3	1.61	TestBlendCircularRimsOfHoledIntersect
+14	0.01	TestVerifyReadsConcentricBallSeatGap
+14	0.01	TestVerifyReadsTouchBesideBallOpening
+14	0.66	TestVerifyReadsBoxAndJoinedBallGap
+3	0.05	TestGapBesideATurnedPartIsSound
+3	0.02	TestTurnedTouchStatesNoGap
+11	0.30	TestSlantedHoleThroughPlateIsExact
+11	0.30	TestSlantedHoleOutsideTheClassIsTheBoolean
