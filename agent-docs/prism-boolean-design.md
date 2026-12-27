@@ -244,6 +244,12 @@ solves the tool's placed frame against the target's placed one, and the result h
 a prism, a tool that reaches past both of its caps needs no exact image of its own levels, because the cut reads nothing of them.
 `frameChange.through` gives such a tool whole numbers past the caps instead.
 
+A moved tool's sweep may also cross the target's, as a tool turned a quarter about the target's upright axis does. The
+late route (`prismboolean.PlacedTool`) then states the tool in the target's frame with its axes taken in turn, at the
+target's origin, so that the third axis is the tool's sweep (`sweepFrame`). The target may be a BRep, such as an already
+cut body, and reads class B. The tool keeps its own levels there, so each must have an exact image. A sweep turned by
+any other angle misses.
+
 - **Order.** It runs last, so a pair another route admits keeps that route's result.
 - **Result.** It must carry no section displacement. A tool that crosses or touches a
   wall charges the section and misses, and `Fillet` and `Chamfer` keep the mesh

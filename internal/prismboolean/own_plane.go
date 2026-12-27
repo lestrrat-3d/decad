@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/lestrrat-3d/decad/internal/breprecord"
-	"github.com/lestrrat-3d/decad/internal/decaderr"
+		"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
@@ -82,6 +82,12 @@ func statedTool(ctx context.Context, a, b topo.Payload, cut, shared bool) (prism
 	var frame r3.Frame
 	var low, high float64 // a's ends
 	switch target := a.(type) {
+	case breprecord.Payload:
+		if !shared || len(target.Faces) == 0 || target.SectionDelta() != 0 {
+			return prismrecord.Payload{}, false, nil
+		}
+		// A BRep states no single pair of ends, so the tool keeps its own levels.
+		frame, cut = target.Faces[0].Frame, false
 	case prismrecord.Payload:
 		if target.SectionDelta != 0 {
 			return prismrecord.Payload{}, false, nil
@@ -110,6 +116,16 @@ func statedTool(ctx context.Context, a, b topo.Payload, cut, shared bool) (prism
 		}
 	}
 	into := prismplacement.Operand{Frame: frame, Xform: a.Transform()}
+	if shared {
+		turned, ok := sweepFrame(into, tool.PlacementOperand())
+		if !ok {
+			return prismrecord.Payload{}, false, nil
+		}
+		if turned != frame {
+			// The tool's sweep crosses the target's, which has no ends along it.
+			frame, into.Frame, cut = turned, turned, false
+		}
+	}
 	if !shared && prismplacement.SharedAxisOf(into, tool.PlacementOperand()).OK {
 		// The routes before this one read a tool that shares the target's axes.
 		return prismrecord.Payload{}, false, nil
@@ -131,6 +147,27 @@ func statedTool(ctx context.Context, a, b topo.Payload, cut, shared bool) (prism
 	return prismrecord.Payload{Frame: frame, Xform: into.Xform, Profile: slab.Regions[0],
 		Z0: slab.Z0, Z1: slab.Z1, Z0Delta: slab.Z0Delta, Z1Delta: slab.Z1Delta,
 		Z0Denoted: slab.Z0Denoted, Z1Denoted: slab.Z1Denoted}, true, nil
+}
+
+// sweepFrame is into's frame, or the frame at its origin with its axes taken in turn, whose sweep is the one of tool.
+// The tool's axes are a signed permutation of that frame's exactly, so its record can be stated there. ok is false for a
+// tool turned by any other angle.
+func sweepFrame(into, tool prismplacement.Operand) (r3.Frame, bool) {
+	u, v, n := into.Frame.U(), into.Frame.V(), into.Frame.N()
+	for i, axes := range [3][2]r3.Vec{{u, v}, {v, n}, {n, u}} {
+		frame := into.Frame
+		if i > 0 {
+			var err error
+			frame, err = r3.NewFrame(into.Frame.Origin(), axes[0], axes[1])
+			if err != nil || frame.U() != axes[0] || frame.V() != axes[1] {
+				continue
+			}
+		}
+		if _, ok := placedInto(prismplacement.Operand{Frame: frame, Xform: into.Xform}, tool); ok {
+			return frame, true
+		}
+	}
+	return r3.Frame{}, false
 }
 
 // unionInFrame runs the equal-interval route and the stacked route of a's record.

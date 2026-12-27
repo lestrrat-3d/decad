@@ -811,15 +811,15 @@ func plainCylinder(p topo.Payload) bool {
 	return ok
 }
 
-// placedToolRoutes runs the prism routes of a Cut again for a tool that Transform placed otherwise than a plain cylinder target,
-// stated in the target's frame and placement (agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane"). It runs after every
+// placedToolRoutes runs the prism routes of a Cut again for a tool that Transform placed otherwise than the target,
+// stated in the target's frame, or in that frame with its axes taken in turn, and in its placement (agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane"). It runs after every
 // other exact route, so every pair one of them takes keeps its result. Its pair took the mesh path before, so whatever it
 // does not build still does, and only cancellation is an error. Every record it builds has another result with Ordinary,
 // so it sets Partial.
 func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
 	_, meshOnly := ctx.Value(meshOnlyKey{}).(struct{})
-	if meshOnly || hooks.Ordinary || op != meshbool.OpCut || needsInsetMesh(a, b) || !plainCylinder(a.Payload) {
+	if meshOnly || hooks.Ordinary || op != meshbool.OpCut || needsInsetMesh(a, b) {
 		return nil, false, nil
 	}
 	tool, ok, err := prismboolean.PlacedTool(ctx, a.Payload, b.Payload, true)
