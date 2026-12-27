@@ -368,6 +368,9 @@ func (k *Kernel) planePlane(f, g *clearance.CFace, sink *clearance.CellSink) {
 	if clearance.ClrBoxDist(f.Box, g.Box) > k.tol {
 		return
 	}
+	if clearance.FaceBesidePlane(f, g, k.tol) || clearance.FaceBesidePlane(g, f, k.tol) {
+		return // one trim lies wholly on one side of the other's plane (plane_side.go)
+	}
 	// The intersection line, clipped by both trims on a shared parameter.
 	dir, ok := f.N.Cross(g.N).Normalize()
 	if !ok {

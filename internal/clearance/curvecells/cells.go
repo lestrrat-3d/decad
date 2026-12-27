@@ -123,7 +123,7 @@ func (k *Kernel) linePlaneFE(f *clearance.CFace, e *clearance.CEdge, sink *clear
 		sink.CandidateDist(k.tol, hit, d, pa, pa.Add(f.N.Scale(h)))
 		return
 	case clearance.DegUnknown:
-		if clearance.ClrBoxDist(f.Box, e.Box) > k.tol {
+		if clearance.ClrBoxDist(f.Box, e.Box) > k.tol || clearance.SegmentBesidePlane(f, e.A, e.B, k.tol) {
 			return
 		}
 		sink.Unsure = true
