@@ -725,14 +725,23 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 	if err != nil {
 		return err
 	}
-	if surface.Name == "CYLINDRICAL_SURFACE" || surface.Name == "CONICAL_SURFACE" {
-		return r.cylinderFace(f, surface, flipped)
+	var read func(f, surface stepread.Entity, flipped bool) error
+	switch surface.Name {
+	case "CYLINDRICAL_SURFACE", "CONICAL_SURFACE":
+		read = r.cylinderFace
+	case "SPHERICAL_SURFACE":
+		read = r.sphereFace
+	case "TOROIDAL_SURFACE":
+		read = r.torusFace
 	}
-	if surface.Name == "SPHERICAL_SURFACE" {
-		return r.sphereFace(f, surface, flipped)
-	}
-	if surface.Name == "TOROIDAL_SURFACE" {
-		return r.torusFace(f, surface, flipped)
+	if read != nil {
+		if err := read(f, surface, flipped); err != nil {
+			return err
+		}
+		if err := r.boundsOnSurface(f, surface, false); err != nil {
+			return fmt.Errorf("face #%d: %w", f.ID, err)
+		}
+		return nil
 	}
 	normal, err := r.planeNormal(f.Params[2])
 	if err != nil {

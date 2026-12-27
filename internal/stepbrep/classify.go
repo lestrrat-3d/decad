@@ -122,16 +122,24 @@ func classify(ctx context.Context, m *stepread.Model, t Topology, face int) (Fac
 		class.Loops = append(class.Loops, loop)
 		walked[i] = edges
 	}
+	var out FaceClass
 	switch class.Kind {
 	case SurfacePlane:
 		return c.plane(ctx, t, f, class)
 	case SurfaceCylinder, SurfaceCone:
-		return c.wall(f, surface, class, walked)
+		out, err = c.wall(f, surface, class, walked)
 	case SurfaceSphere:
-		return c.sphere(f, surface, class, walked)
+		out, err = c.sphere(f, surface, class, walked)
 	default:
-		return c.torus(f, surface, class, walked)
+		out, err = c.torus(f, surface, class, walked)
 	}
+	if err != nil {
+		return FaceClass{}, err
+	}
+	if err := r.boundsOnSurface(f, surface, false); err != nil {
+		return FaceClass{}, err
+	}
+	return out, nil
 }
 
 type classifier struct {
@@ -372,7 +380,7 @@ func (c *classifier) wall(f, surface stepread.Entity, class FaceClass, walked []
 		}
 		if ok {
 			// A cone fan is read from its edges alone, so they must lie on the cone the face states.
-			if err := c.r.boundsOnSurface(f, surface); err != nil {
+			if err := c.r.boundsOnSurface(f, surface, true); err != nil {
 				return FaceClass{}, err
 			}
 			return fan, nil

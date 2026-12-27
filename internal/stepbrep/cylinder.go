@@ -64,7 +64,7 @@ func (r *reader) cylinderFace(f, surface stepread.Entity, flipped bool) error {
 		outward = -1
 	}
 	if tip >= 0 {
-		if err := r.boundsOnSurface(f, surface); err != nil {
+		if err := r.boundsOnSurface(f, surface, true); err != nil {
 			return fmt.Errorf("face #%d: %w", f.ID, err)
 		}
 		triangles, err := tipFan(frame, rings[0], tip)
