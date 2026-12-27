@@ -4300,3 +4300,5 @@
 1	1.00	TestGapBesideUnevenRoundedNotch
 15	2.00	TestVerifyGapBesideAJoinedBall
 15	2.00	TestVerifyGapOverAJoinedConeApex
+11	0.30	TestSlantedHoleThroughPlateIsExact
+11	0.30	TestSlantedHoleOutsideTheClassIsTheBoolean
