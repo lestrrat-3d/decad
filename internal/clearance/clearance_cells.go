@@ -248,7 +248,7 @@ func TrimmedCircleCrossingRelation(f, g *CFace, center r3.Vec, rad, tol float64)
 		}
 	}
 	pieces := TrimPieces
-	if g.Kind == CkCylinder && TrimReadable([]r3.Vec{center, f.Anchor, g.Anchor}, tol, rad, f.Radius, g.Radius) &&
+	if g.Kind == CkCylinder && TrimReadable(tol, []r3.Vec{center}, rad, f, g) &&
 		circleMissesTrims(f, g, center, rad, tol, 0, 2*math.Pi, &pieces) {
 		return -1
 	}
@@ -260,12 +260,22 @@ func TrimmedCircleCrossingRelation(f, g *CFace, center r3.Vec, rad, tol float64)
 // stays unmade. A curve that only crosses edges needs far fewer.
 const TrimPieces = 512
 
-// TrimReadable reports whether the float readings of a trim-miss proof over
-// these points and lengths round by at most a quarter of tol, so that a point
-// read as outside a trim by tol or more is outside it. A small arc of a very
-// large carrier is not readable: its radius and anchor set the rounding, and
-// the body's size sets tol.
-func TrimReadable(pts []r3.Vec, tol float64, lens ...float64) bool {
+// TrimReadable reports whether the float readings of a trim-miss proof round by
+// at most a quarter of tol, so that a point read as outside a trim by tol or
+// more is outside it. The readings take the curve's points pts and its radius
+// rad and, from each face, the origin and size of its plane trim or the anchor,
+// radius and axial range of its cylinder. A small piece of a very large carrier
+// is not readable: those set the rounding, and the body's size sets tol.
+func TrimReadable(tol float64, pts []r3.Vec, rad float64, faces ...*CFace) bool {
+	lens := []float64{rad}
+	for _, f := range faces {
+		if f.Kind == CkPlane {
+			pts, lens = append(pts, f.O), append(lens, f.Region.Scale)
+			continue
+		}
+		pts = append(pts, f.Anchor)
+		lens = append(lens, f.Radius, math.Abs(f.ZWin.Lo), math.Abs(f.ZWin.Hi))
+	}
 	return EnvelopeCharge(pts, lens...) <= tol/4
 }
 

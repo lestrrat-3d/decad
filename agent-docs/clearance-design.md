@@ -241,8 +241,8 @@ crossing can be shallower than the displacement. Every other displaced section l
 circle where a plane crosses a cylinder, prove no contact when every piece either passes the carrier by or lies outside a
 trim by twice its half length (`curvecells.lineMissesTrim`, `clearance.circleMissesTrims`). A curve that runs along a
 trim's edge would halve without end, so one proof reads at most `clearance.TrimPieces` pieces and then stays unmade. The
-readings are floats, so neither proof starts unless their rounding over the carriers' radii and anchors is at most a
-quarter of the tolerance (`clearance.TrimReadable`).
+readings are floats, so neither proof starts unless their rounding over the carriers' origins, anchors, radii and
+trim sizes is at most a quarter of the tolerance (`clearance.TrimReadable`).
 
 **A stacked prism's model (`addStacked`, `internal/clearance/pairkernel/geom.go`) is its record read face by face**: one
 carrier for each side wall of each wall column, for each cap and for each exposed part of an interface. A cup is such a
