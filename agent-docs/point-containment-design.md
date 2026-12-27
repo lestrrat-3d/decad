@@ -303,8 +303,9 @@ beside it and above it.
 `pointquery.RecordClosest` answers `DistanceToPoint` and `ClosestPoint` without a mesh for a point the record puts
 outside. It takes a prism of §7 or a stack of §9 whose outlines have an arc or a circle, a full Revolve of §10, and a prism
 with turned holes and bosses. The mesh of a prism or a stack with straight walls alone is exact, so its distance is too and
-it stays there while the mesh can answer. A displaced section and any other record have no such reading. Nothing here
-admits a body or a point: §7, §8, §9 and §10 have placed it already.
+it stays there while the mesh can answer. For a displaced prism, where the operands leave the distance open, a cap can
+answer if §7.7 puts the projection strictly inside the denoted section. The axial level then gives the distance in
+prism coordinates. The placement rule below supplies the world bound. §7, §8, §9 and §10 first place the point.
 
 Every number is an `intervaljet.Interval`, rounded outward, over the enclosures of §7.5.
 

@@ -63,6 +63,9 @@ func RecordClosest(ctx context.Context, p r3.Vec, n *topo.Body, src History, unv
 	} else {
 		w := historyWalk{budget: budget, p: pointAt(p), src: src}
 		place, ok, err = w.nearest(ctx, n)
+		if r, displaced := kept.reading.(*displacedReading); displaced && err == nil && !ok {
+			place, ok, err = r.nearestCap(budget, w.p)
+		}
 	}
 	if err != nil || !ok {
 		return Closest{}, false, err
@@ -193,6 +196,32 @@ func nearestOutside(budget *proofbound.WorkBudget, r reading, p *queryPoint) (ne
 		return nearestPlace{}, false, err
 	}
 	return n.nearest(budget, p)
+}
+
+// nearestCap measures a displaced prism from its exact level where the axial
+// projection lies inside the denoted section. The section's margin certifies
+// membership; only the axial distance enters the measurement.
+func (r *displacedReading) nearestCap(budget *proofbound.WorkBudget, p *queryPoint) (nearestPlace, bool, error) {
+	local := r.into.exact(p)
+	capLevel := r.z0
+	if local[2].Cmp(r.z1.z) > 0 {
+		capLevel = r.z1
+	} else if local[2].Cmp(r.z0.z) >= 0 {
+		return nearestPlace{}, false, nil
+	}
+	q := planePoint{u: local[0], v: local[1]}
+	far, err := r.farFrom(budget, q)
+	if err != nil || !far {
+		return nearestPlace{}, false, err
+	}
+	class, err := r.rings.locate(budget, q)
+	if err != nil || class != regionInside {
+		return nearestPlace{}, false, err
+	}
+	z := nearRat(local[2])
+	place, ok := r.into.place(heightBeyond(z, r.z0, r.z1),
+		[3]intervaljet.Interval{nearRat(local[0]), nearRat(local[1]), capLevel.near})
+	return place, ok, nil
 }
 
 // heightBeyond is how far z lies below z0 or above z1, zero between the two.
