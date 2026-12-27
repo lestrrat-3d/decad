@@ -160,6 +160,17 @@ func (bm *BoolMesh) planeSlab(i int, frame r3.Frame) (float64, bool) {
 // One failure drops both slabs, because the wider rim reaches farther than the
 // other facet was cleared for.
 func trimClearRim(ma, mb *BoolMesh, i, j int, c TriContact, rim float64) float64 {
+	// A facet of a flat face that reaches a curved trim reads the face's whole bound, however far from the trim this
+	// contact lies. Where the contact is clear of both faces' chords, each facet gives its own bound.
+	if a, b := ma.ownSlab(i), mb.ownSlab(j); a < ma.contactSlab(i) || b < mb.contactSlab(j) {
+		near := RimBound(a, b, c.Sin2)
+		if near < rim {
+			site := segmentSite(c.P0, c.P1)
+			if ma.clearAt(i, site, near) && mb.clearAt(j, site, near) {
+				return near
+			}
+		}
+	}
 	if !ma.trimmed(i) && !mb.trimmed(j) {
 		return rim
 	}
@@ -178,6 +189,21 @@ func (bm *BoolMesh) trimmed(i int) bool {
 
 func (bm *BoolMesh) trimClear(i int, site [2]r3.Vec, rim float64) bool {
 	return !bm.trimmed(i) || ChordClear(site[0], site[1], bm.PlanarChords[i], proofbound.AbsSumUpper(bm.PlanarReach[i], rim))
+}
+
+// ownSlab is the slab of facet i away from its face's chords: its planar record's own bound where that is less.
+func (bm *BoolMesh) ownSlab(i int) float64 {
+	slab := bm.contactSlab(i)
+	if bm.PlanarOwn != nil {
+		slab = min(slab, bm.PlanarOwn[i])
+	}
+	return slab
+}
+
+// clearAt reports whether every point within rim of site is clear of the chords of facet i's face.
+func (bm *BoolMesh) clearAt(i int, site [2]r3.Vec, rim float64) bool {
+	return bm.PlanarChords == nil || len(bm.PlanarChords[i]) == 0 ||
+		ChordClear(site[0], site[1], bm.PlanarChords[i], proofbound.AbsSumUpper(bm.PlanarReach[i], rim))
 }
 
 // wholeSlab is the slab of facet i that holds beside a curved trim too.
