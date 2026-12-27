@@ -3553,6 +3553,13 @@ which leaves three slabs: the target, the cut slab, the target again. A tool
 buried clear of every side would leave a void there, and the build misses on it
 (`breprecord.HasCavity`).
 
+A tool inside both caps, and a cut slab of several cells (below), are taken only
+where the result carries no section displacement, which holds where every cut
+end is an exact float. With an end that is not, such as a slot wall crossing a
+circle at an irrational point, the pair keeps the mesh: a displaced record
+refuses `Fillet` and `Chamfer` (brep-modify SB1) and its gaps are read more
+loosely than the mesh's.
+
 **A9 runs before the mesh path for a tangent notch.**
 `prismboolean.TangentNotch` names that pair from the two outlines alone: they
 meet at a vertex both record and share a tangent there, with an arc on at least

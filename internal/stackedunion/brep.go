@@ -104,6 +104,8 @@ type ubBuild struct {
 	slabs    [][]profileRecord
 	geom     *stackedbrep.Engine
 	cutDelta float64
+	// severalCells marks an A9 cut slab of more than one region.
+	severalCells bool
 	walk     float64
 	crossing float64
 
@@ -351,6 +353,13 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 		if cavity {
 			return brepPayload{}, errUBMiss
 		}
+	}
+	// A slab of several cells, and a tool inside both caps, are taken only
+	// where the record denotes its faces with no section displacement: a
+	// displaced record refuses the blends and states wider gaps than the mesh
+	// these pairs otherwise get.
+	if b.cut && (b.severalCells || len(b.reach) == 3) && out.SectionDelta() != 0 {
+		return brepPayload{}, errUBMiss
 	}
 	out.SlabCut = b.cut
 	out.CarrierCharge = b.aliasCharge
@@ -744,6 +753,7 @@ func (b *ubBuild) cutCellRegions(ctx context.Context, selected []*sketch.Profile
 	if len(selected) == 0 {
 		return nil, errUBMiss
 	}
+	b.severalCells = b.severalCells || len(selected) > 1
 	out := make([]profileRecord, len(selected))
 	for i, cell := range selected {
 		touch, err := prismcells.RingContact(b.st.budget, cell)
