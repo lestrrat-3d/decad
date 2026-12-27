@@ -65,8 +65,10 @@ func isGreatCircleCap(edge *decad.Edge, sphere decad.Sphere, radius float64) boo
 }
 
 // addSphereFace writes a sphere patch (supportsStatedSpherePatch) as a
-// SPHERICAL_SURFACE at its Center with its Radius, placed about the world's
-// z axis. The STEP surface's normal points away from the centre, so the
+// SPHERICAL_SURFACE at its Center with its Radius, placed about the normal of
+// its largest bounding circle (sphereAxis). A sphere is the same about every
+// axis, and a reader places a circle of latitude on it exactly where it would
+// have to approximate a tilted one. The STEP surface's normal points away from the centre, so the
 // face sense is the face's outward normal at its first vertex against that
 // direction, and its loop is walked as patchWalks decided.
 func (b *analyticSTEPBuilder) addSphereFace(ctx context.Context, face *decad.Face, sphere decad.Sphere) (step.Reference, error) {
@@ -83,7 +85,45 @@ func (b *analyticSTEPBuilder) addSphereFace(ctx context.Context, face *decad.Fac
 	if err != nil {
 		return 0, err
 	}
-	placement := b.addPlacement(sphere.Center, r3.NewVec(0, 0, 1), r3.NewVec(1, 0, 0))
+	axis, across := sphereAxis(face, p.Sub(sphere.Center))
+	placement := b.addPlacement(sphere.Center, axis, across)
 	surface := b.Add(ap214.SphericalSurface("", placement, step.Real(radius)))
 	return b.addWalkedLoopFace(ctx, face, surface, normal.Value.Dot(own) > 0)
+}
+
+// sphereAxis is the placement's axis and reference direction for the sphere
+// face whose first vertex is out from the centre: the normal of the face's
+// largest circular edge, the first of equals, and a direction in that circle's
+// plane. A face with no circular edge takes the world's z and x.
+func sphereAxis(face *decad.Face, out r3.Vec) (r3.Vec, r3.Vec) {
+	var axis r3.Vec
+	largest := 0.0
+	for _, loop := range face.Loops() {
+		for _, ce := range loop.CoEdges() {
+			var normal r3.Vec
+			var radius units.Value
+			switch curve := ce.Edge().Curve().(type) {
+			case decad.Circle3:
+				normal, radius = curve.Axis, curve.Radius
+			case decad.Arc3:
+				normal, radius = curve.Axis, curve.Radius
+			default:
+				continue
+			}
+			if r, err := radius.In(units.Millimeter); err == nil && r > largest {
+				axis, largest = normal, r
+			}
+		}
+	}
+	// The vertex may lie off the chosen circle, so its direction is taken across the axis.
+	if across, ok := out.Sub(axis.Scale(out.Dot(axis))).Normalize(); largest > 0 && ok {
+		return axis, across
+	}
+	if across, ok := axis.Cross(r3.NewVec(1, 0, 0)).Normalize(); largest > 0 && ok {
+		return axis, across
+	}
+	if across, ok := axis.Cross(r3.NewVec(0, 1, 0)).Normalize(); largest > 0 && ok {
+		return axis, across
+	}
+	return r3.NewVec(0, 0, 1), r3.NewVec(1, 0, 0)
 }
