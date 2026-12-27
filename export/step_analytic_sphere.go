@@ -125,8 +125,9 @@ func sphereAxis(face *decad.Face) (r3.Vec, r3.Vec) {
 }
 
 // acrossAxis is a unit vector at right angles to axis, towards radial where
-// radial is clearly not along axis. Otherwise it is taken from the world axis
-// axis leans least towards, which is never along it. ok is false for no axis.
+// radial is clearly not along axis. Otherwise it is taken from the world
+// direction that axis leans least towards, which is never along it. ok is false
+// for a zero axis.
 func acrossAxis(axis, radial r3.Vec) (r3.Vec, bool) {
 	// Rounding alone can leave a tiny nonzero cross product of parallel vectors.
 	const parallel = 1e-6
