@@ -176,12 +176,11 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	scale = max(scale, o.X, o.Y, o.Z, -o.X, -o.Y, -o.Z)
 	bound := surface
 	if local, ok := sectionLocalBound(b, mesh, surface, dist, scale); ok {
-		bound = local
+		bound = min(bound, local)
 	} else if floorErr != nil {
 		return SectionOutline{}, floorErr
 	}
-	// A mesh restated under the payload's boundary bound states no more than it, and the local reading may exceed it.
-	if bound > tol.Base() && (floorErr != nil || bound > surface) {
+	if floorErr != nil && bound > tol.Base() {
 		return SectionOutline{}, decaderr.NewMeshBoundError(tol.Base(), bound)
 	}
 	out := SectionOutline{Plane: plane, OffSurface: units.Millimeters(sectionRoundingUp(bound, scale))}
@@ -194,8 +193,8 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 
 // sectionLocalBound is the bound a faceted body's cut states from the facets the plane can reach, and whether the
 // body's payload states one for the mesh that was cut. It reads the payload's record, so a mesh restated at the floor,
-// which carries none of its own, gets the same reading. The payload's boundary bound does not enter: it does not show
-// that each point of a held loop has a true point within it. A held mesh restated under Refine's surface bounds, or one
+// which carries none of its own, gets the same reading. The caller keeps the smaller of this and the mesh's own
+// bound, which is no more than the payload's boundary bound on a mesh restated at it. A held mesh restated under Refine's surface bounds, or one
 // with patches a surface check states, has no local reading: nothing here says which facets a patch covers
 // (agent-docs/section-outline-design.md §6).
 func sectionLocalBound(b *Body, mesh *Mesh, surface float64, dist []float64, scale float64) (float64, bool) {
