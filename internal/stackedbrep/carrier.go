@@ -122,7 +122,7 @@ type Engine struct {
 	allow     float64
 	table     map[ubKey]ubEntry
 	verts     map[Point2]*ubVertex
-	junctions map[Point2]map[int][2]Carrier
+	junctions map[Point2]map[int][2]turn
 
 	alias      map[Carrier]Carrier
 	spanEnds   map[Carrier]map[Point2]struct{}
@@ -142,7 +142,7 @@ func NewEngine(levels []float64) *Engine {
 		Events:    map[Point2]map[int]struct{}{},
 		table:     map[ubKey]ubEntry{},
 		verts:     map[Point2]*ubVertex{},
-		junctions: map[Point2]map[int][2]Carrier{},
+		junctions: map[Point2]map[int][2]turn{},
 		alias:     map[Carrier]Carrier{},
 		spanEnds:  map[Carrier]map[Point2]struct{}{},
 		displaced: map[Carrier]struct{}{},
