@@ -4256,6 +4256,7 @@
 6	0.50	TestBlendCountersunkTopInOneCall
 8	0.50	TestBlendCountersinkRimTooLarge
 10	0.50	TestChamferSideAndLoopEdgesInOneCall
+10	0.50	TestBrepChamferConeCornerCut
 2	0.20	TestBlendRimPastTheWallByARounding
 3	0.20	TestSteppedBoxClearanceWhereABoxTouches
 1	0.30	TestClearanceBesideRoundedEdge

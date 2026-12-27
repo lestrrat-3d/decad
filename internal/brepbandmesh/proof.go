@@ -91,8 +91,8 @@ func (bc *Band) partialMotion(motion, store, round []float64) {
 // VolumeTerms is the bands' share of the occupied-volume sum. Its first term
 // is the circular-segment volume between the chamfer bands the record denotes
 // and the ideal chord polyhedron: capblend's ChordVolume over each full
-// chamfer band's loop, with the trimmed wall left to the wall terms of the
-// brep tessellator. A fillet strip lies within its patch's stated distance of
+// chamfer band's loop, its reflex corners' apex fans included, with the trimmed wall left to the wall terms of the
+// brep tessellator. Motion must have run: the fans' term reads each loop's CapMotion. A fillet strip lies within its patch's stated distance of
 // the pipe it chords, so each fillet patch then adds its area (areaUpper)
 // times that distance (loop-fillet §7.1).
 func VolumeTerms(bands []Band, areaUpper map[*topo.Face]float64) []float64 {
@@ -123,7 +123,8 @@ func VolumeTerms(bands []Band, areaUpper map[*topo.Face]float64) []float64 {
 		} else {
 			height[1] = bc.band.Setback.AxialUpper()
 		}
-		chordVolume = proofbound.AbsSumUpper(chordVolume, tessellation.CapBlendChordVolume(height, []tessellation.CapBlendLoopProof{loop}))
+		chordVolume = proofbound.AbsSumUpper(chordVolume, tessellation.CapBlendChordVolume(height, []tessellation.CapBlendLoopProof{loop}),
+			capblend.ConnectorVolume(bc.cbp, &bc.lm, height))
 	}
 	terms := []float64{chordVolume}
 	for bi := range bands {
@@ -148,10 +149,22 @@ func VolumeTerms(bands []Band, areaUpper map[*topo.Face]float64) []float64 {
 // OccupiedVolumeAdmission is capblend.OccupiedVolumeAdmission's question for
 // every band of a route L body (modify-general Table DG's DG3 and DG4): each
 // band is admitted as the cap-loop chamfer admits its own loop, as a whole
-// turn, or a loop whose every corner is a line-line miter or an exactly
-// tangent join. refusal is the first band's reason, nil when every band is
-// admitted; err is a budget or context error.
+// turn, or a loop whose every corner is a line-line miter, an exactly
+// tangent join, or a chamfer's reflex corner. refusal is the first band's
+// reason, nil when every band is admitted; err is a budget or context error.
 func OccupiedVolumeAdmission(budget *proofbound.WorkBudget, bp breprecord.Payload) (error, error) {
+	return admission(budget, bp, capblend.ConeOccupiedVolumeAdmission)
+}
+
+// ExactOccupiedVolumeAdmission is OccupiedVolumeAdmission without the reflex
+// corner. A chamfer of a body with a side notch that it refuses is taken on
+// the body's mesh, which mitres the corner (decad's askMitre).
+func ExactOccupiedVolumeAdmission(budget *proofbound.WorkBudget, bp breprecord.Payload) (error, error) {
+	return admission(budget, bp, capblend.ExactOccupiedVolumeAdmission)
+}
+
+func admission(budget *proofbound.WorkBudget, bp breprecord.Payload,
+	admit func(*proofbound.WorkBudget, capblend.Payload) (error, error)) (error, error) {
 	for bi, b := range bp.LoopBands {
 		if err := b.Validate(bp, bi); err != nil {
 			return nil, err
@@ -170,7 +183,7 @@ func OccupiedVolumeAdmission(budget *proofbound.WorkBudget, bp breprecord.Payloa
 			// tangent (breprecord.AdmitSmoothChamfer).
 			continue
 		}
-		refusal, err := capblend.ExactOccupiedVolumeAdmission(budget, b.TessView(bp.Faces[b.Face], bp.Xform))
+		refusal, err := admit(budget, b.TessView(bp.Faces[b.Face], bp.Xform))
 		if err != nil || refusal != nil {
 			return refusal, err
 		}

@@ -199,8 +199,8 @@ func hasFaceOf(body *topo.Body, producer provenance.Producer) bool {
 	return false
 }
 
-// notches names the side notches b holds (heldNotches). A cap-loop chamfer of such a body that would end in a band no
-// Boolean reads is taken on its mesh.
+// notches names the side notches b holds (heldNotches). A cap-loop chamfer of such a body that would round an
+// inside corner into a cone is taken on its mesh (askMitre).
 func (b *Body) notches() []provenance.Producer {
 	if b.spare == nil {
 		return nil
@@ -208,8 +208,8 @@ func (b *Body) notches() []provenance.Producer {
 	return b.spare.notches
 }
 
-// askMitre ends a first chamfer run whose exact result on b, a body that holds a side notch, is a band no Boolean reads: the
-// exact band rounds an inside corner into a cone, and the mesh of b mitres it, which a later Boolean can cut. A run
+// askMitre ends a first chamfer run whose exact result on b, a body that holds a side notch, is a band outside
+// brepbandmesh.ExactOccupiedVolumeAdmission: the exact band rounds an inside corner into a cone, and the mesh of b mitres it. A run
 // that may not ask keeps the exact result, so a chamfer the mesh refuses still answers.
 func askMitre(ctx context.Context, b *Body, result *topo.Body) error {
 	if result == nil || len(b.notches()) == 0 || onMeshes(ctx) || !topo.MayAskMeshRecipe(ctx) {
@@ -219,7 +219,7 @@ func askMitre(ctx context.Context, b *Body, result *topo.Body) error {
 	if !ok {
 		return nil
 	}
-	refusal, err := brepbandmesh.OccupiedVolumeAdmission(proofbound.NewWorkBudget(ctx), record)
+	refusal, err := brepbandmesh.ExactOccupiedVolumeAdmission(proofbound.NewWorkBudget(ctx), record)
 	if err != nil {
 		return err
 	}

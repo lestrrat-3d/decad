@@ -3599,9 +3599,9 @@ and nothing under `WithMeshOnly`. When A9 misses or refuses on its own (a
 cancelled context excepted), the pair keeps the mesh path's answer. Two readers go back to the kept
 mesh. `Body.Section` reads it where neither the record nor the history answers
 (a copy, a moved or a mirrored body), once the mesh's checks pass. A cap-loop
-`Chamfer` whose exact band no Boolean reads, an inside corner rounded into a cone,
-is taken on the mesh, which mitres it (`Body.askMitre`), so a later `Boolean`
-still reads the result; where the mesh refuses to build, the exact band stands. The body holds the notch, named by its tool, and so do its `Copy` and `Transform`
+`Chamfer` whose exact band rounds an inside corner into a cone
+(`brepbandmesh.ExactOccupiedVolumeAdmission` refuses it) is taken on the mesh,
+which mitres it (`Body.askMitre`); where the mesh refuses to build, the exact band stands. The body holds the notch, named by its tool, and so do its `Copy` and `Transform`
 images. A later `Cut` keeps its target's notches and a `Union` or `Intersect`
 those of both operands, each only while a face of the result descends from the
 tool's; a marked tool gives a `Cut` nothing. Its body takes the operand roles `boolupstream.Attach`
