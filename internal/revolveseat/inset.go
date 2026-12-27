@@ -83,7 +83,8 @@ func (in Inset) AddVoid(ctx context.Context, tool *topo.Body, origins func(role 
 func (in Inset) AddChargedVoid(ctx context.Context, tool *topo.Body, origins func(role string) []provenance.Ref, move float64) (Inset, bool, error) {
 	v, ok, err := in.anyPart(ctx, meshbool.OpIntersect, tool, origins)
 	if err == nil && ok && move != 0 {
-		ok = v.charge(move)
+		// The outline was cleared by the recorded reach, so it is cleared again by the charged one.
+		ok = v.charge(move) && holds(v.By(in.Prism).Profile, v.centre, v.reach)
 	}
 	if err != nil || !ok || !apart(v, in.Voids, v.reach, false) || !apart(v, in.Bosses, v.whole, true) ||
 		in.Host != nil && !holds(in.Prism.Profile, v.centre, v.whole) { // beyond the caps too, the host is near
