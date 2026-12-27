@@ -4277,3 +4277,5 @@
 10	0.20	TestChamferAtTheClosedEndOfASlot
 10	0.20	TestPartialChamferOverAPocketFromBelow
 11	0.20	TestQuarterTurnOfAShellWithRoundedWalls
+11	0.20	TestQuarterTurnKeepsUpstreamCapRoles
+11	0.20	TestQuarterTurnOfASharpShellStaysSuspect
