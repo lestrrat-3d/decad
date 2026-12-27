@@ -4993,8 +4993,10 @@ brep route, on the body's faceted view (`shellViewBlend`,
    `Faceted` otherwise. The view's vertex bounds, volume allowance and area
    slack are the tessellation's own; nothing is cut, welded or moved.
 2. Each selected edge maps to the one view edge between the images of its two
-   faces whose two ends equal its own ends exactly. An edge with no such view
-   edge, or with several, leaves the selection unmapped.
+   faces whose two ends equal its own ends exactly. Two full-circle edges
+   between those faces can also match by their exact center, radius, and plane
+   normal up to sign. Their seam vertices may occupy different points on the
+   circle. An edge with no match, or with several, leaves the selection unmapped.
 3. `retainedblend.Fillet` or `retainedblend.Chamfer`
    (Part E) builds the result from the view.
    Its strip check (SR7) reads every other facet of the view, the cavity

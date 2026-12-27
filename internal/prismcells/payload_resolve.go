@@ -247,7 +247,7 @@ func ResolveAndBuildCutCrossing(ctx context.Context, budget *proofbound.WorkBudg
 // (payload_nesting.go) unchanged.
 func ResolveAndBuildIntersectCrossing(ctx context.Context, budget *proofbound.WorkBudget, pa, pb prismrecord.Payload, reexpress *Reexpression) (prismrecord.Payload, bool, error) {
 	if len(pa.Profile.Holes) != 0 || len(pb.Profile.Holes) != 0 {
-		return prismrecord.Payload{}, false, nil
+		return resolveAndBuildHoledIntersect(ctx, budget, pa, pb, reexpress)
 	}
 
 	merged, sceneDelta, cutDelta, chain, resolved, err := ResolveCrossing(ctx, budget, pa.Profile, pb.Profile,

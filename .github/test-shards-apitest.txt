@@ -463,7 +463,6 @@
 2	0.01	TestPointLocationExactStackedRoundPocket
 2	0.50	TestPointLoftParallelSheetReversedLineKeepsOutwardCapNormals
 2	0.01	TestPrismCutCrossingBoxesResolvesAnalytically
-2	0.01	TestPrismIntersectHoledCrossingFallsBack
 2	0.02	TestPrismUnionReExpressionDisplacementBoundEnclosesTheError
 2	0.01	TestQuarterTurnExchangesCoordinatesExactly
 2	0.10	TestReadSTEPAssemblyPlacesTheBox
@@ -3872,7 +3871,6 @@
 15	1.40	TestVerifyAxialSectionTurnedMate
 15	2.60	TestVerifyBoxAlgebraRotatedRail
 15	0.02	TestVerifyClearanceCancellationInsideVertexTier
-15	0.10	TestVerifyCoarseBooleanTessellationStaysSuspect
 15	14.10	TestVerifyCoaxialRevolveReach
 15	9.60	TestVerifyCoaxialSeparator
 15	0.01	TestVerifyDiagnosticsInterference
@@ -4302,3 +4300,12 @@
 15	2.00	TestVerifyGapOverAJoinedConeApex
 10	0.20	TestBlendOverAPocketFromBelow
 10	0.20	TestBlendPocketAtSweepLimits
+3	0.09	TestHoleCrossRefinesBelowHeldMesh
+15	0.03	TestGapAboveARodWithARoundCut
+15	0.14	TestGapAboveTheLowEndOfJoinedRods
+2	0.01	TestPrismIntersectHoledCrossingIsExact
+15	0.10	TestVerifyHoledOverlapAtAThinWallIsMeasured
+3	0.34	TestIntersectPlateWithHolesByCrossingBox
+3	0.05	TestIntersectPlateWithTangentHoleStaysMesh
+3	1.82	TestIntersectPlateBeyondHoledArrangementCap
+3	1.61	TestBlendCircularRimsOfHoledIntersect

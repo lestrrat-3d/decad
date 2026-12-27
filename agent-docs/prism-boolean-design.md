@@ -291,13 +291,20 @@ keep an operand's own endpoint. `Intersect` rounds a selected shifted B
 endpoint once and charges `rationalFloatError` beside the displacement §7
 selects. No rounded float sum admits a short tool.
 
-`Intersect` has one additional G6 arm: exactly one operand may have exactly
-one hole when the other is hole-free. Reorder this symmetric operation so the
-hole-free operand is A, then require the clean-nesting proof in §4.2 to show
-that A contains B's whole outer loop. The result must be one `sketch` profile
-whose outer and hole reproduce B's loops whole. Any other holed intersection
-falls back to the mesh path. This arm leaves the shared overlap-area reading
-of §4.5 on its existing admission gate.
+`Intersect` has one additional G6 arm: exactly one operand may have holes when
+the other is hole-free. Reorder this symmetric operation so the hole-free
+operand is A. With one hole, the clean-nesting proof in §4.2 may show that A
+contains B's whole outer loop; the result is then one `sketch` profile whose
+outer and hole reproduce B's loops whole. Otherwise the crossing arm of §4.2
+("Cut whose tool crosses a hole of the target") reads the cells inside both
+operands, under that arm's gates: undisplaced operands, exact mapped
+coordinates, no shared wall, one region with a proven outer loop and no two
+loops touching. A hole tangent to the other operand's boundary therefore takes
+the mesh path. An intersected section made entirely of lines needs no cut
+displacement when Sketch certifies the exact junctions of every loop under
+an identity re-expression. A pair with multiple holes takes the mesh path
+when it exceeds the arrangement segment cap. The shared overlap-area reading of §4.5
+keeps its existing admission gate.
 
 ### 3.2 Per-operation shape
 
@@ -4788,11 +4795,17 @@ ordinary mesh-path operand and export input.
 | `Verify` tolerance gate | `brepGateDiameter` reads every body vertex and each face's stations (a swept face's wall at both levels, a planar face's region boundary), shrunk by the largest `delta` plus axial term plus the widest vertex bound or station gap (verification §3) |
 | `Verify` wall survey | staged `Suspect` (`DiagUnsupportedSurveyPayload`): the 2D spanning-disk reduction has no single section to read |
 | `Verify` undercut, minimum radius | per face over its own placed frame: a planar face's one outward normal and a swept face's wall-walk normal range, decided exactly as a prism's cap and side are (DX7's reading); the tightest radius over the swept faces whose wall is a circle or arc walked clockwise with the material on its left, each under its own proven radius bound (DX8's), undecided when any face carries a section displacement |
-| Clearance kernel | `clearance.BuildBrepBodyCarriers` (`internal/clearance/body_carriers.go`, the brep arm of `pairkernel`'s carrier model) adds each face's plane or wall carrier with its trims through the prism builders `clearance.PrismPlaneCarrier` and `clearance.PrismWallCarrier`, each face over its own frame; no model when the record holds loop bands or a boss or pocket shell band, or when a face carries a section displacement and the record has no `SectionPair`; the model's displacement is the largest per-face frame and placement rounding and tilt plus the record's largest level displacement, and for a paired record its pair charge; undecidable cells stay `Suspect`. A `SectionPair` bounds both directions between the recorded boundary and the denoted one. Only a `Cut` of two undisplaced operands of axis-aligned lines and whole circles with exact levels states one (`ubBuild.pairedSection`): every wall of its result lies on a recorded axis line or circle and every vertex within the face's `δ`, so the loops pair segment by segment within `5δ`, and filling both loops pairs the faces' interiors. It stands for the faces it was stated for alone, and a crossing of a paired model's walls proves no overlap |
+| Clearance kernel | `clearance.BuildBrepBodyCarriers` (`internal/clearance/body_carriers.go`, the brep arm of `pairkernel`'s carrier model) adds each face's plane or wall carrier with its trims through the prism builders `clearance.PrismPlaneCarrier` and `clearance.PrismWallCarrier`, each face over its own frame; no model when the record holds loop bands or a boss or pocket shell band, or when a face carries a section displacement and the record has no `SectionPair`; the model's displacement is the largest per-face frame and placement rounding and tilt plus the record's largest level displacement, and for a paired record its pair charge; undecidable cells stay `Suspect`. A `SectionPair` bounds both directions between the recorded boundary and the denoted one. Only a binary `Cut` or stacked `Union` of undisplaced plain prisms of axis-aligned lines and whole circles with exact levels states one (`ubBuild.pairedSection`): every wall of its result lies on a recorded axis line or circle and every vertex within the face's `δ`, so the loops pair segment by segment within `5δ`, and filling both loops pairs the faces' interiors. It stands for the faces it was stated for alone, and a crossing of a paired model's walls proves no overlap |
 | Interference | `analyticBodiesEqual` undecided; the read-only mesh intersection over §4.4 |
 | Tessellate, STL/OBJ/3MF | §4.4 |
 | STEP | the analytic writer where every edge is a `Line3`, an `Arc3` or a full `Circle3`, and every cylindrical wall is full (two one-circle loops) or partial (one loop of at least four edges, each an arc about its axis or a line along it, with both kinds present) (`agent-docs/step-export-design.md`): a cross-drilled box, a keyway (arc rims) and a wall with a split side line all meet it |
 | Prism-boolean's class | a brep operand misses G1 and never enters class A; class B's face view covers the co-directional pair of planar faces (§5.2) |
+
+Where two circular walls share a section endpoint, one arc can end off its own carrier circle. The missing
+join lies within the radial difference and the pair charge of the swept pin. The placed pin sweeps a straight
+segment, so the larger endpoint lift error bounds the rounding along the entire segment. The reader widens that
+segment's box by the charge and uses outward ray intervals to reject any ray that may meet it. The planar rim
+guard covers the openings beside planar faces. An undecided cast leaves the pair to the fallback.
 
 ### 5. The 2D answers, and the 3D computations
 

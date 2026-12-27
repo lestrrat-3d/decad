@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/polynomial"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
@@ -30,11 +31,12 @@ func PointInBody(ctx context.Context, faces []*CFace, p r3.Vec, tol float64) (bo
 	return PointInJoinedBody(ctx, faces, nil, p, tol)
 }
 
-// Seam is an open strip between the rims of two walls that meet at a joint. It lies within Reach of the rim of Disc, a
-// plane face that is no face of the body.
+// Seam bounds an opening of a carrier model within Reach of a planar rim or
+// a swept endpoint's segment.
 type Seam struct {
-	Disc  *CFace
-	Reach float64
+	Disc    *CFace
+	Reach   float64
+	pinSpan *[2]r3.Vec
 }
 
 // clearOf reports that the ray from p along the unit vector dir is proven to stay clear of the strip by more than tol. A
@@ -46,6 +48,9 @@ type Seam struct {
 // way along the ray to the plane. A ray nearly parallel to the plane, and one with a reading that is not finite, are not
 // proven clear.
 func (s Seam) clearOf(p, dir r3.Vec, tol float64) bool {
+	if s.pinSpan != nil {
+		return rayMissesPinSpan(p, dir, *s.pinSpan, proofbound.AbsSumUpper(s.Reach, tol))
+	}
 	off, unit := s.Disc.PlaneOffset()-s.Disc.N.Dot(p), seamRound(1)
 	slope := math.Abs(s.Disc.N.Dot(dir)) - unit
 	if !(slope >= 1e-7) || !seamAxes(s.Disc, dir, unit) {
@@ -72,6 +77,36 @@ func (s Seam) clearOf(p, dir r3.Vec, tol float64) bool {
 		}
 	}
 	return len(s.Disc.Region.Elems) > 0
+}
+
+// rayMissesPinSpan excludes every point in the closed, widened segment box.
+func rayMissesPinSpan(p, dir r3.Vec, span [2]r3.Vec, reach float64) bool {
+	start, direction := [3]float64{p.X, p.Y, p.Z}, [3]float64{dir.X, dir.Y, dir.Z}
+	a, b := span[0], span[1]
+	lo, hi := [3]float64{min(a.X, b.X), min(a.Y, b.Y), min(a.Z, b.Z)},
+		[3]float64{max(a.X, b.X), max(a.Y, b.Y), max(a.Z, b.Z)}
+	enter, leave := 0.0, math.Inf(1)
+	for i := range start {
+		slab := (intervaljet.Interval{Lo: lo[i], Hi: hi[i]}).Add(intervaljet.Interval{Lo: -reach, Hi: reach})
+		if !slab.FiniteOrdered() {
+			return false
+		}
+		if direction[i] == 0 {
+			if start[i] < slab.Lo || start[i] > slab.Hi {
+				return true
+			}
+			continue
+		}
+		t, ok := slab.Sub(intervaljet.Point(start[i])).Div(intervaljet.Point(direction[i]))
+		if !ok || !t.FiniteOrdered() {
+			return false
+		}
+		enter, leave = max(enter, t.Lo), min(leave, t.Hi)
+		if enter > leave {
+			return true
+		}
+	}
+	return false
 }
 
 // seamRound is the error clearOf grants to a reading whose terms are at most size.

@@ -89,24 +89,33 @@ func (o *outlineDistance) pieces(p, q outlinePiece) {
 	if math.Hypot(du, dv)*(1-0x1p-40) > o.hi {
 		return
 	}
+	pair := outlineDistance{lo: math.Inf(1), hi: o.hi}
 	for _, end := range p.ends() {
-		o.takeEnd(end, q)
+		pair.takeEnd(end, q)
 	}
 	for _, end := range q.ends() {
-		o.takeEnd(end, p)
+		pair.takeEnd(end, p)
 	}
 	switch {
 	case p.line && q.line:
 		if du == 0 && dv == 0 {
-			o.crossing(p, q)
+			pair.crossing(p, q)
 		}
 	case p.line:
-		o.lineArc(p, q)
+		pair.lineArc(p, q)
 	case q.line:
-		o.lineArc(q, p)
+		pair.lineArc(q, p)
 	default:
-		o.arcArc(p, q)
+		pair.arcArc(p, q)
 	}
+	// The interval boxes contain the whole pieces. Even when an endpoint
+	// projection is inconclusive, their separation still bounds this pair.
+	boxLower := max(0, intervaljet.Down(du), intervaljet.Down(dv))
+	if boxLower > pair.lo {
+		pair.lo = boxLower
+	}
+	o.lo = min(o.lo, pair.lo)
+	o.hi = pair.hi
 }
 
 // sideNear encloses (b − a) × (q − a).
