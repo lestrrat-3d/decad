@@ -247,21 +247,25 @@ func TrimmedCircleCrossingRelation(f, g *CFace, center r3.Vec, rad, tol float64)
 			return 1
 		}
 	}
-	if g.Kind == CkCylinder && circleMissesTrims(f, g, center, rad, tol, 0, 2*math.Pi, circleTrimDepth) {
+	pieces := TrimPieces
+	if g.Kind == CkCylinder && circleMissesTrims(f, g, center, rad, tol, 0, 2*math.Pi, &pieces) {
 		return -1
 	}
 	return 0
 }
 
-// circleTrimDepth bounds the halvings of circleMissesTrims.
-const circleTrimDepth = 40
+// TrimPieces bounds the pieces one trim-miss proof reads. A curve that runs
+// along a trim's edge would otherwise be halved without end; the proof then
+// stays unmade. A curve that only crosses edges needs far fewer.
+const TrimPieces = 512
 
 // circleMissesTrims proves that no point of the circle's arc over lo..hi lies
 // in both trims. A piece is done when its middle lies outside one trim by
 // twice the piece's half length, which holds every point of the piece outside
 // it too. The piece is at most an eighth of the radius long there, which keeps
 // its angle about the cylinder's axis within that margin.
-func circleMissesTrims(f, g *CFace, center r3.Vec, rad, tol, lo, hi float64, depth int) bool {
+func circleMissesTrims(f, g *CFace, center r3.Vec, rad, tol, lo, hi float64, pieces *int) bool {
+	*pieces--
 	th := (lo + hi) / 2
 	half := rad * (hi - lo) / 2
 	q := center.Add(f.U.Scale(rad * math.Cos(th))).Add(f.V.Scale(rad * math.Sin(th)))
@@ -271,8 +275,8 @@ func circleMissesTrims(f, g *CFace, center r3.Vec, rad, tol, lo, hi float64, dep
 			return true
 		}
 	}
-	if depth == 0 || half <= tol {
+	if *pieces <= 0 || half <= tol {
 		return false
 	}
-	return circleMissesTrims(f, g, center, rad, tol, lo, th, depth-1) && circleMissesTrims(f, g, center, rad, tol, th, hi, depth-1)
+	return circleMissesTrims(f, g, center, rad, tol, lo, th, pieces) && circleMissesTrims(f, g, center, rad, tol, th, hi, pieces)
 }

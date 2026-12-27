@@ -305,12 +305,9 @@ func (k *Kernel) feCrossingExcluded(f *clearance.CFace, e *clearance.CEdge, minL
 	if clearance.ClrBoxDist(f.Box, e.Box) > k.tol {
 		return true
 	}
-	return e.Line && f.Kind == clearance.CkCylinder && k.lineMissesTrim(f, e.A, e.B, lineTrimDepth)
+	pieces := clearance.TrimPieces
+	return e.Line && f.Kind == clearance.CkCylinder && k.lineMissesTrim(f, e.A, e.B, &pieces)
 }
-
-// lineTrimDepth bounds the halvings of lineMissesTrim: enough to come within
-// the kernel's tolerance of a segment's end at any scale it reads.
-const lineTrimDepth = 40
 
 // lineMissesTrim proves that the segment meets the cylinder's carrier only
 // outside the face's trim. A piece is done when its distances to the axis,
@@ -319,7 +316,8 @@ const lineTrimDepth = 40
 // the carrier is then within that length of the middle, and so outside too.
 // The piece is at most a quarter of the radius long there, which keeps its
 // angle about the axis within that margin.
-func (k *Kernel) lineMissesTrim(f *clearance.CFace, a, b r3.Vec, depth int) bool {
+func (k *Kernel) lineMissesTrim(f *clearance.CFace, a, b r3.Vec, pieces *int) bool {
+	*pieces--
 	mid := a.Add(b).Scale(0.5)
 	half := b.Sub(a).Len() / 2
 	da, _ := clearance.SpineDistOf(f, a)
@@ -331,10 +329,10 @@ func (k *Kernel) lineMissesTrim(f *clearance.CFace, a, b r3.Vec, depth int) bool
 	if half <= f.Radius/8 && f.AdmitPoint(mid, k.tol+2*half) == -1 {
 		return true
 	}
-	if depth == 0 || half <= k.tol {
+	if *pieces <= 0 || half <= k.tol {
 		return false
 	}
-	return k.lineMissesTrim(f, a, mid, depth-1) && k.lineMissesTrim(f, mid, b, depth-1)
+	return k.lineMissesTrim(f, a, mid, pieces) && k.lineMissesTrim(f, mid, b, pieces)
 }
 
 // lineOffsetFE: a segment against a cylinder, sphere or torus face — the
