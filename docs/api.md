@@ -755,6 +755,12 @@ report has an undecided-clearance diagnostic and no clearance row.
 | `decad.WithClearances` | Reports the gaps between bodies. |
 | `decad.WithSkippedPair` | Leaves one body pair out of the pair checks; `Report.SkippedPairs` lists it. |
 
+Two bodies designed to touch can differ from a touch by the rounding of their numbers. Where `Verify` can bound such
+a pair, `Report.Touches` lists it with a `Width`: every point inside both bodies is within that width of each
+body's boundary. The pair has `decad.DiagTouchWithinWidth` and the report stays `decad.Suspect`.
+`Report.OnlyTouches` is true when no pair overlaps and every finding about a pair is such a touch.
+Today this covers a round wire revolved in the groove of a solid of revolution on the same axis.
+
 `decad.Status` is the verdict, from best to worst: `decad.Sound`, `decad.Suspect`, `decad.Violating`,
 `decad.Interfering`, `decad.Unsound`. `decad.Unverified` means nothing was decided.
 `Report.Passed` is true only for `decad.Sound`. `Report.ForBody` returns one body's `*decad.BodyReport`.
