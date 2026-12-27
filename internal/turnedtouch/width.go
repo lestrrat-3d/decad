@@ -29,8 +29,9 @@ type point [2]*big.Rat
 // Width returns w such that every point inside both bodies is within w of each body's boundary, and the two boundaries
 // come within w of each other. It answers for one full solid of revolution with straight meridian edges, which may have
 // been cut by a tool near its axis, and one round wire revolved about the same line through any angle, both placed by
-// one motion. ok is false for every other pair.
-func Width(ctx context.Context, a, b *topo.Body) (float64, bool, error) {
+// one motion. ok is false for every other pair, and where the meridians alone put the width above limit, which is
+// decided before the carriers are built.
+func Width(ctx context.Context, a, b *topo.Body, limit float64) (float64, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	for _, pair := range [][2]*topo.Body{{a, b}, {b, a}} {
 		solid, okSolid := solidOf(pair[0])
@@ -38,7 +39,7 @@ func Width(ctx context.Context, a, b *topo.Body) (float64, bool, error) {
 		if !okSolid || !okWire {
 			continue
 		}
-		return width(budget, solid, wire)
+		return width(budget, solid, wire, limit)
 	}
 	return 0, false, ctx.Err()
 }
@@ -319,7 +320,7 @@ func inside(edges []edge, c point) bool {
 // it is within r-a-s of D's boundary. Both are at most r-a <= (r^2-a^2)/r. The same edge meets the circle, or passes it
 // by a-r where a > r, so the two boundaries come that close. Filling the solid's cut back and revolving the wire fully
 // only adds points, so the bound holds for the two bodies.
-func width(budget *proofbound.WorkBudget, s solid, w wire) (float64, bool, error) {
+func width(budget *proofbound.WorkBudget, s solid, w wire, limit float64) (float64, bool, error) {
 	ms, okS := meridianOf(s.rp)
 	mw, okW := meridianOf(w.rp)
 	if !okS || !okW || s.rp.Xform != w.rp.Xform || !sameLine(ms.line, mw.line) {
@@ -397,6 +398,14 @@ func width(budget *proofbound.WorkBudget, s solid, w wire) (float64, bool, error
 	if clear.Sign() <= 0 || new(big.Rat).Mul(clear, clear).Cmp(s.kept) <= 0 {
 		return 0, false, nil
 	}
+	held, _ := k.Float64()
+	if k.Sign() > 0 {
+		held = math.Nextafter(held, math.Inf(1)) * placementStretch
+	}
+	// The width is at least this, whatever the carriers add.
+	if held > limit {
+		return 0, false, nil
+	}
 	ca, okA, err := revolveclearance.BuildRevolveClearanceCarriers(budget, s.rp)
 	if err != nil || !okA {
 		return 0, false, err
@@ -404,10 +413,6 @@ func width(budget *proofbound.WorkBudget, s solid, w wire) (float64, bool, error
 	cb, okB, err := revolveclearance.BuildRevolveClearanceCarriers(budget, w.rp)
 	if err != nil || !okB {
 		return 0, false, err
-	}
-	held, _ := k.Float64()
-	if held > 0 || k.Sign() > 0 {
-		held = math.Nextafter(held, math.Inf(1)) * placementStretch
 	}
 	da, db := ca.Delta, cb.Delta
 	out := math.Max(math.Max(2*da, 2*db), proofbound.AbsSumUpper(held, da, db))
