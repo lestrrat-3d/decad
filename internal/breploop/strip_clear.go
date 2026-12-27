@@ -134,7 +134,7 @@ func (s blendStrip) clears(box refBox, margin float64, radial func([3]float64) (
 	// Wholly beyond the walk's wall or on the far side of the face, or running out there from a touch; or wholly past
 	// the strip's width or depth, touching at most its outer line.
 	if aMax < -margin || bMax < -margin || aMax <= margin && aMin < -margin || bMax <= margin && bMin < -margin ||
-		aMin >= s.da-margin || bMin >= s.db-margin {
+		aMin >= s.da+margin || bMin >= s.db+margin {
 		return true
 	}
 	a, b := math.Max(aMin-margin, 0), math.Max(bMin-margin, 0)
