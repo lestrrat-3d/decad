@@ -291,13 +291,20 @@ keep an operand's own endpoint. `Intersect` rounds a selected shifted B
 endpoint once and charges `rationalFloatError` beside the displacement §7
 selects. No rounded float sum admits a short tool.
 
-`Intersect` has one additional G6 arm: exactly one operand may have exactly
-one hole when the other is hole-free. Reorder this symmetric operation so the
-hole-free operand is A, then require the clean-nesting proof in §4.2 to show
-that A contains B's whole outer loop. The result must be one `sketch` profile
-whose outer and hole reproduce B's loops whole. Any other holed intersection
-falls back to the mesh path. This arm leaves the shared overlap-area reading
-of §4.5 on its existing admission gate.
+`Intersect` has one additional G6 arm: exactly one operand may have holes when
+the other is hole-free. Reorder this symmetric operation so the hole-free
+operand is A. With one hole, the clean-nesting proof in §4.2 may show that A
+contains B's whole outer loop; the result is then one `sketch` profile whose
+outer and hole reproduce B's loops whole. Otherwise the crossing arm of §4.2
+("Cut whose tool crosses a hole of the target") reads the cells inside both
+operands, under that arm's gates: undisplaced operands, exact mapped
+coordinates, no shared wall, one region with a proven outer loop and no two
+loops touching. A hole tangent to the other operand's boundary therefore takes
+the mesh path. An intersected section made entirely of lines needs no cut
+displacement when Sketch certifies the exact junctions of every loop under
+an identity re-expression. A pair with multiple holes takes the mesh path
+when it exceeds the arrangement segment cap. The shared overlap-area reading of §4.5
+keeps its existing admission gate.
 
 ### 3.2 Per-operation shape
 
