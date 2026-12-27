@@ -105,7 +105,7 @@ func buildShell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall)
 		// The slabs a Union's record keeps: a plate with round bosses.
 		if bp, ok := b.Payload.(breprecord.Payload); ok && call.Inward {
 			if sp, ok := unionStack(bp); ok {
-				n, matched, err := stackedshell.RoundBosses(ctx, env, sp, bp, stackedshell.Call{Inward: true, T: tmm, TDelta: tDelta})
+				n, matched, err := stackedshell.Bosses(ctx, env, sp, bp, stackedshell.Call{Inward: true, T: tmm, TDelta: tDelta})
 				if matched || err != nil {
 					return n, err
 				}

@@ -4279,3 +4279,5 @@
 11	0.20	TestQuarterTurnOfAShellWithRoundedWalls
 11	0.20	TestQuarterTurnKeepsUpstreamCapRoles
 11	0.20	TestQuarterTurnOfASharpShellStaysSuspect
+1	0.50	TestShellOneOfTwoBossTopsRefused
+1	2.00	TestShellTwoRectangularFeatures

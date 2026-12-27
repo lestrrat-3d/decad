@@ -3,6 +3,7 @@ package stackedshell
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -29,20 +30,34 @@ func blindPocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vi
 		return nil, false, nil
 	}
 	lower, upper := sp.Slabs[0], sp.Slabs[1]
-	if len(lower.Regions[0].Holes) != 0 || len(upper.Regions[0].Holes) != 1 ||
-		len(sp.Interfaces[0].LowerExposed) != 1 || len(sp.Interfaces[0].UpperExposed) != 0 ||
+	n := len(upper.Regions[0].Holes)
+	if len(lower.Regions[0].Holes) != 0 || n == 0 ||
+		len(sp.Interfaces[0].LowerExposed) != n || len(sp.Interfaces[0].UpperExposed) != 0 ||
 		!brepgeom.LoopsEqual(lower.Regions[0].Outer, upper.Regions[0].Outer) {
 		return nil, false, nil
 	}
 	outer, oOK := prismshell.RecordedBossRect(lower.Regions[0])
-	pocketLoop, err := offset2d.ReverseLoopRecordContext(ctx, upper.Regions[0].Holes[0])
-	if err != nil {
-		return nil, true, err
-	}
-	pocket, pOK := prismshell.RecordedBossRect(momentinput.Profile{Outer: pocketLoop})
-	if !oOK || !pOK || !(pocket.U0 > outer.U0 && pocket.V0 > outer.V0 &&
-		pocket.U1 < outer.U1 && pocket.V1 < outer.V1) {
+	if !oOK {
 		return nil, false, nil
+	}
+	pockets := make([]prismshell.BossRect, n)
+	for i, hole := range upper.Regions[0].Holes {
+		loop, err := offset2d.ReverseLoopRecordContext(ctx, hole)
+		if err != nil {
+			return nil, true, err
+		}
+		pocket, ok := prismshell.RecordedBossRect(momentinput.Profile{Outer: loop})
+		if !ok || !(pocket.U0 > outer.U0 && pocket.V0 > outer.V0 && pocket.U1 < outer.U1 && pocket.V1 < outer.V1) {
+			return nil, false, nil
+		}
+		// The walls grown round two pockets meet where the pockets are no more than 2t apart.
+		for _, o := range pockets[:i] {
+			if gap := 2 * call.T; !(pocket.U0 > o.U1+gap || o.U0 > pocket.U1+gap ||
+				pocket.V0 > o.V1+gap || o.V0 > pocket.V1+gap) {
+				return nil, false, nil
+			}
+		}
+		pockets[i] = pocket
 	}
 	closed, bottomOpen := call.Removed == 0, call.CapStart
 	if !call.Inward || !closed && !call.CapEnd && !bottomOpen {
@@ -56,9 +71,10 @@ func blindPocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vi
 	}
 	t := call.T
 	if !(lower.Z1-lower.Z0 > 2*t && outer.Width() > 2*t && outer.Height() > 2*t &&
-		pocket.Width() > 2*t && pocket.Height() > 2*t &&
-		pocket.U0 > outer.U0+2*t && pocket.V0 > outer.V0+2*t &&
-		pocket.U1 < outer.U1-2*t && pocket.V1 < outer.V1-2*t) {
+		!slices.ContainsFunc(pockets, func(p prismshell.BossRect) bool {
+			return !(p.Width() > 2*t && p.Height() > 2*t &&
+				p.U0 > outer.U0+2*t && p.V0 > outer.V0+2*t && p.U1 < outer.U1-2*t && p.V1 < outer.V1-2*t)
+		})) {
 		return refuse("has insufficient floor, outer-wall, pocket, or cavity clearance")
 	}
 	inner := outer.Inset(t)
@@ -77,41 +93,21 @@ func blindPocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vi
 		proofbound.ExactSumRound(lower.Z0+t, lower.Z0, t) != 0 ||
 		proofbound.ExactSumRound(lower.Z1-lower.Z0, lower.Z1, -lower.Z0) != 0 ||
 		proofbound.ExactSumRound(upper.Z1-upper.Z0, upper.Z1, -upper.Z0) != 0 ||
-		!prismshell.BossRectArithmeticExact(outer, t) || !prismshell.BossRectArithmeticExact(pocket, t) {
+		!prismshell.BossRectArithmeticExact(outer, t) ||
+		slices.ContainsFunc(pockets, func(p prismshell.BossRect) bool { return !prismshell.BossRectArithmeticExact(p, t) }) {
 		return refuse("needs exactly represented offset coordinates")
 	}
 	budget := proofbound.NewWorkBudget(ctx)
-	rounded, err := offset2d.OffsetProfile(budget, pocket.Profile(), -1, t, offset2d.ShellTol)
-	if err != nil {
-		return nil, true, err
-	}
-	delta, err := offset2d.OffsetSectionDelta(budget, pocket.Profile(), -1, t, 0, offset2d.ShellTol)
-	if err != nil {
-		return nil, true, err
-	}
-	if delta != 0 {
-		return refuse("needs an exact rounded-pocket offset")
-	}
-	read, err := breprecord.FilletLoopOf(budget, rounded.Outer, t, 0, "pocket floor", freeform.NewFreeformWork())
-	if err != nil {
-		return nil, true, err
-	}
-	joins, err := filletband.OffsetJoins(budget, read.Walks, t, 0, offset2d.ShellTol)
-	if err != nil {
-		return nil, true, err
-	}
-	collapsed, err := filletband.OffsetLoop(budget, read.Walks, joins, t, offset2d.ShellTol)
-	if err != nil {
-		return nil, true, err
-	}
-	if len(read.Walks) != 8 ||
-		!brepgeom.LoopsEqual(sectionrecord.LoopRecord{Segments: collapsed}, pocket.Profile().Outer) {
-		return refuse("does not collapse to the source pocket floor")
-	}
-	for _, walk := range read.Walks {
-		if walk.IsCircular() && !filletband.SphereWalk(walk, t) {
-			return refuse("has a non-spherical floor corner")
+	sites := make([]prismshell.PocketShellSite, n)
+	for i, pocket := range pockets {
+		rounded, why, err := pocketWall(budget, pocket, t)
+		if err != nil {
+			return nil, true, err
 		}
+		if why != "" {
+			return refuse(why)
+		}
+		sites[i] = prismshell.PocketShellSite{Pocket: pocket, Rounded: rounded}
 	}
 	capIdx := -1
 	if !closed {
@@ -128,7 +124,7 @@ func blindPocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vi
 	if err != nil {
 		return nil, true, err
 	}
-	r := newRecord(sp, view, capIdx, 20)
+	r := newRecord(sp, view, capIdx, 6+14*n)
 	outerFaceCount := len(r.p.Faces)
 	if bottomOpen {
 		cavityBottomZ = lower.Z0
@@ -138,26 +134,73 @@ func blindPocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vi
 	}
 	r.walls(inner.Profile(), cavityBottomZ, cavityTopZ, true)
 	if closed || bottomOpen {
-		ceiling, err := annulus(ctx, inner.Profile(), rounded)
-		if err != nil {
-			return nil, true, err
+		ceiling := inner.Profile()
+		for _, site := range sites {
+			hole, err := offset2d.ReverseLoopRecordContext(ctx, site.Rounded.Outer)
+			if err != nil {
+				return nil, true, err
+			}
+			ceiling.Holes = append(ceiling.Holes, hole)
 		}
 		r.plane(ceiling, cavityTopZ, false)
 	} else {
 		r.plane(outerRim, upper.Z1, true)
-		pocketRim, err := annulus(ctx, rounded, pocket.Profile())
-		if err != nil {
-			return nil, true, err
+		for _, site := range sites {
+			pocketRim, err := annulus(ctx, site.Rounded, site.Pocket.Profile())
+			if err != nil {
+				return nil, true, err
+			}
+			r.plane(pocketRim, upper.Z1, true)
 		}
-		r.plane(pocketRim, upper.Z1, true)
 	}
-	r.walls(rounded, lower.Z1, cavityTopZ, false)
-	floorFace := r.plane(pocket.Profile(), lowerZ, false)
-	r.p.PocketShell = &prismshell.PocketShellBand{Outer: outer, Pocket: pocket, Inner: inner, Rounded: rounded,
+	for i, site := range sites {
+		r.walls(site.Rounded, lower.Z1, cavityTopZ, false)
+		sites[i].FloorFace = r.plane(site.Pocket.Profile(), lowerZ, false)
+	}
+	r.p.PocketShell = &prismshell.PocketShellBand{Outer: outer, Pocket: sites[0].Pocket, Inner: inner,
+		Rounded: sites[0].Rounded, FloorFace: sites[0].FloorFace, More: sites[1:],
 		Z0: lower.Z0, FloorZ: lower.Z1, TopZ: upper.Z1, LowerZ: lowerZ, T: t,
 		CavityBottomZ: cavityBottomZ, CavityTopZ: cavityTopZ, OuterFaceCount: outerFaceCount, Closed: closed,
-		FloorFace: floorFace, Frame: sp.Frame}
+		Frame: sp.Frame}
 	return r.build(ctx, env)
+}
+
+// pocketWall is pocket's outline moved outward by t, the side of the wall kept round it. A non-empty second result
+// is the refusal reason: the offset is inexact, or its floor rounding would not end on the pocket's own outline.
+func pocketWall(budget *proofbound.WorkBudget, pocket prismshell.BossRect, t float64) (momentinput.Profile, string, error) {
+	rounded, err := offset2d.OffsetProfile(budget, pocket.Profile(), -1, t, offset2d.ShellTol)
+	if err != nil {
+		return momentinput.Profile{}, "", err
+	}
+	delta, err := offset2d.OffsetSectionDelta(budget, pocket.Profile(), -1, t, 0, offset2d.ShellTol)
+	if err != nil {
+		return momentinput.Profile{}, "", err
+	}
+	if delta != 0 {
+		return momentinput.Profile{}, "needs an exact rounded-pocket offset", nil
+	}
+	read, err := breprecord.FilletLoopOf(budget, rounded.Outer, t, 0, "pocket floor", freeform.NewFreeformWork())
+	if err != nil {
+		return momentinput.Profile{}, "", err
+	}
+	joins, err := filletband.OffsetJoins(budget, read.Walks, t, 0, offset2d.ShellTol)
+	if err != nil {
+		return momentinput.Profile{}, "", err
+	}
+	collapsed, err := filletband.OffsetLoop(budget, read.Walks, joins, t, offset2d.ShellTol)
+	if err != nil {
+		return momentinput.Profile{}, "", err
+	}
+	if len(read.Walks) != 8 ||
+		!brepgeom.LoopsEqual(sectionrecord.LoopRecord{Segments: collapsed}, pocket.Profile().Outer) {
+		return momentinput.Profile{}, "does not collapse to the source pocket floor", nil
+	}
+	for _, walk := range read.Walks {
+		if walk.IsCircular() && !filletband.SphereWalk(walk, t) {
+			return momentinput.Profile{}, "has a non-spherical floor corner", nil
+		}
+	}
+	return rounded, "", nil
 }
 
 // counterbore accepts exactly two coaxial whole-circle holes in one

@@ -38,8 +38,10 @@ type PocketShellBand struct {
 	Outer, Pocket, Inner BossRect
 	Round                *CounterboreShellRound
 	Rounded              profileRecord
-	Z0, FloorZ, TopZ     float64
-	LowerZ, T            float64
+	// More holds the further blind pockets of the same depth, beside the one Pocket, Rounded and FloorFace state.
+	More             []PocketShellSite
+	Z0, FloorZ, TopZ float64
+	LowerZ, T        float64
 	// CavityBottomZ and CavityTopZ are the levels of the cavity round a blind
 	// pocket: Z0+T above a kept bottom and TopZ-T below a kept top, Z0 and TopZ
 	// where the cavity is open there. A counterbore states neither.
@@ -52,12 +54,25 @@ type PocketShellBand struct {
 	Frame          r3.Frame
 }
 
-// CapProfile returns the profile of the band's cap ring.
-func (b *PocketShellBand) CapProfile() profileRecord {
+// PocketShellSite is one pocket of a PocketShellBand: its outline, the outline moved outward by the wall, and the
+// record face of its floor.
+type PocketShellSite struct {
+	Pocket    BossRect
+	Rounded   profileRecord
+	FloorFace int
+}
+
+// Sites returns every pocket of the band, the one in Pocket first. A counterbore has one.
+func (b *PocketShellBand) Sites() []PocketShellSite {
+	return append([]PocketShellSite{{Pocket: b.Pocket, Rounded: b.Rounded, FloorFace: b.FloorFace}}, b.More...)
+}
+
+// CapProfile returns the profile of the cap ring round site.
+func (b *PocketShellBand) CapProfile(site PocketShellSite) profileRecord {
 	if b.Round != nil {
 		return b.Round.Large.Outer
 	}
-	return b.Pocket.Profile()
+	return site.Pocket.Profile()
 }
 
 // CapOutward reports whether the cap ring rounds outward.
@@ -167,16 +182,21 @@ func RecordedBossCircle(p profileRecord) (RoundBossCircle, bool) {
 	return RoundBossCircle{Outer: p, Center: c.Center, Radius: r}, true
 }
 
+// BossShellRect is one rectangular boss: its outline and the outline of the
+// cavity above the plate top inside it.
+type BossShellRect struct{ Boss, Upper BossRect }
+
 // BossShellBand records the rounded cavity transition of an inward shell on a
-// rectangular plate with one rectangular boss, or with the round bosses of
-// Rounds, which all have the same height. Each boss has two open rings: a hole
+// rectangular plate with the rectangular bosses of Rects, or with the round
+// bosses of Rounds, which in either case all have the same height. Each boss has two open rings: a hole
 // of the inner ledge at LowerZ and its upper cavity walls at InterfaceZ. The
 // ledge's hole k is Rounds[k]'s, and the holes after those are the Posts',
 // which have no ring. CavityBottomZ is
 // the level of the lower cavity's bottom: Z0+T above a kept floor, Z0 where
 // the cavity is open through the plate bottom.
 type BossShellBand struct {
-	Plate, Boss, Lower, Upper                BossRect
+	Plate, Lower                             BossRect
+	Rects                                    []BossShellRect
 	Rounds                                   []RoundBossCircle
 	Posts                                    []RoundPost
 	Z0, InterfaceZ, TopZ, CavityTopZ, LowerZ float64
@@ -188,11 +208,12 @@ type BossShellBand struct {
 	Frame                                    r3.Frame
 }
 
-// Rings returns the segments of the band's side rings and of its cap rings: the
-// four sides of a rectangular boss, or one whole circle for each round boss.
+// Rings returns the segments of the band's side rings and of its cap rings, boss by
+// boss: the four sides of each rectangular boss, or one whole circle for each round boss.
 func (b *BossShellBand) Rings() (side, caps []sectionrecord.CurveSegment) {
-	if len(b.Rounds) == 0 {
-		return b.Boss.Profile().Outer.Segments, b.Upper.Profile().Outer.Segments
+	for _, r := range b.Rects {
+		side = append(side, r.Boss.Profile().Outer.Segments...)
+		caps = append(caps, r.Upper.Profile().Outer.Segments...)
 	}
 	for _, c := range b.Rounds {
 		side = append(side, c.Outer.Outer.Segments...)
@@ -204,8 +225,8 @@ func (b *BossShellBand) Rings() (side, caps []sectionrecord.CurveSegment) {
 // Bosses returns the outline of every boss and the outline of the cavity above
 // the plate top inside it.
 func (b *BossShellBand) Bosses() (outer, inner []profileRecord) {
-	if len(b.Rounds) == 0 {
-		return []profileRecord{b.Boss.Profile()}, []profileRecord{b.Upper.Profile()}
+	for _, r := range b.Rects {
+		outer, inner = append(outer, r.Boss.Profile()), append(inner, r.Upper.Profile())
 	}
 	for _, c := range b.Rounds {
 		outer, inner = append(outer, c.Outer), append(inner, c.Inner)
