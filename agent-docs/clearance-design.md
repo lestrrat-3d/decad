@@ -229,11 +229,18 @@ completes (§5). A placed or
 certificate-welded stitched solid therefore reads a real, bounded `Clearance`
 row instead of leaving the pair undecided.
 
-**A prism with a section displacement has a model only where its walls are exact** (`BuildPrismBodyCarriers`,
-`internal/clearance/body_carriers.go`): its body holds a valid carrier record (prism-boolean Part K §3) with every
-segment entry zero, as the cut across a hole records. Each wall then lies on its true carrier and only its ends moved
-along it, so the model charges the section displacement, times the lift's stretch, as one more term of the per-body
-displacement. Every other displaced section leaves the pair undecided.
+**A prism with a section displacement has a model only from its carrier record** (`BuildPrismBodyCarriers`,
+`internal/clearance/body_carriers.go`): its body holds a valid record (prism-boolean Part K §3), whose Lemma H bounds how
+far every point of the denoted section lies from the recorded one. The model charges the section displacement, times the
+lift's stretch, as one more term of the per-body displacement. Where every segment entry is zero, as after a cut across a
+hole, any section displacement qualifies. Where a wall itself moved, as after a fillet, the displacement must be at most
+1e-9 mm: the kernel claims a crossing only beyond its tolerance, which is at least that. Every other displaced section
+leaves the pair undecided.
+
+**An exclusion that reads a trim halves the curve, not only its box.** A line edge that meets a cylinder's carrier, and a
+circle where a plane crosses a cylinder, prove no contact when every piece either passes the carrier by or lies outside a
+trim by twice its half length (`curvecells.lineMissesTrim`, `clearance.circleMissesTrims`). A curve that runs along a
+trim's edge would halve without end, so one proof reads at most `clearance.TrimPieces` pieces and then stays unmade.
 
 **A stacked prism's model (`addStacked`, `internal/clearance/pairkernel/geom.go`) is its record read face by face**: one
 carrier for each side wall of each wall column, for each cap and for each exposed part of an interface. A cup is such a
