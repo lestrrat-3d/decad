@@ -193,7 +193,9 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 			p.V = line.Level
 		}
 	}
-	if curve.Kind == ubCircle && (ei.cut || sj.cut) {
+	cut := curve.Kind == ubCircle && (ei.cut || sj.cut)
+	walked := p
+	if cut {
 		p = b.keptCrossing(p, line, curve)
 	}
 	// The point's own proven distance from the crossing joins its allowance
@@ -247,6 +249,11 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 			hint.allow = proofbound.AbsSumUpper(hint.allow, math.Abs(diff))
 		}
 	}
+	if cut && side != 0 {
+		if q, exact := b.exactCrossing(ei, sj, p, p != walked); exact {
+			p, hint.allow = q, 0
+		}
+	}
 	pair := ubPair(ci, cj)
 	key := ubKey{c1: pair[0], c2: pair[1], side: side}
 	entry, ok := b.table[key]
@@ -263,6 +270,20 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 	}
 	b.allow = math.Max(b.allow, entry.delta)
 	return entry.p, entry.delta, nil
+}
+
+// StateCrossings lets the engine hold a crossing that is a pair of floats at those floats, without a displacement.
+// segments are every segment the build arranges, in the coordinates of the loops. A build that never calls it charges
+// every crossing by its walked ends.
+func (b *Engine) StateCrossings(segments []CurveSegment) {
+	b.crossings = brepgeom.NewCrossings(segments)
+}
+
+// exactCrossing is brepgeom.Crossings.At for the crossing of ei's and sj's segments. An operand's own corner that is
+// another point (p, where kept) stays, because a selector names it.
+func (b *Engine) exactCrossing(ei, sj ubEnd, p Point2, kept bool) (Point2, bool) {
+	q, ok := b.crossings.At(ei.seg, sj.seg, ei.p, sj.p)
+	return q, ok && (!kept || q == p)
 }
 
 // tangentFoot is the one point where an axis-aligned line touches a circle:
@@ -340,6 +361,9 @@ func (b *Engine) circleCrossing(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Poi
 	entry, ok := b.table[key]
 	if !ok {
 		entry = ubEntry{p: b.keptCrossing(ei.p, ci, cj)}
+		if q, exact := b.exactCrossing(ei, sj, entry.p, entry.p != ei.p); exact {
+			entry.p = q
+		}
 		if b.oppositeAt(key, entry.p) {
 			return Point2{}, 0, false
 		}
@@ -348,7 +372,11 @@ func (b *Engine) circleCrossing(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Poi
 	if proofbound.IsNonFinite(off) {
 		return Point2{}, 0, false
 	}
-	entry.delta = max(entry.delta, ei.allow, sj.allow, off)
+	if off != 0 || b.crossings == nil {
+		// A held point that is the crossing itself owes nothing for the walks that led to it.
+		off = max(off, ei.allow, sj.allow)
+	}
+	entry.delta = max(entry.delta, off)
 	b.table[key] = entry
 	b.allow = math.Max(b.allow, entry.delta)
 	return entry.p, entry.delta, true

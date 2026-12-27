@@ -125,20 +125,82 @@ func CrossingOffsetUpper(a, b sectionrecord.CurveSegment, p sectionrecord.Point2
 	case cb.line:
 		return lineCircleOffset(cb, ca, pu, pv)
 	}
-	// The radical line of two circles: n = 2(C₂ − C₁),
-	// c = R₁² − R₂² + |C₂|² − |C₁|².
-	nu := new(big.Rat).Sub(cb.cu, ca.cu)
-	nv := new(big.Rat).Sub(cb.cv, ca.cv)
-	if nu.Sign() == 0 && nv.Sign() == 0 {
+	radical, ok := radicalLine(ca, cb)
+	if !ok {
 		return math.Inf(1)
+	}
+	return lineCircleOffset(radical, ca, pu, pv)
+}
+
+// ExactCrossing is the crossing of a's and b's carriers on the side p names, where one of them is a circle and that
+// crossing is a pair of floats exactly (agent-docs/prism-boolean-design.md Part G §5 "Exact crossings"). The two crossings
+// lie at ±√b from the foot of the circle's centre on the line, or on the radical line of two circles, so they are
+// rational only where √b over the line's length is. ok is false for every other crossing, for a tangency, and for a p
+// level with the foot. It decides nothing about p: the caller has proven which side the crossing p stands for is on.
+func ExactCrossing(a, b sectionrecord.CurveSegment, p sectionrecord.Point2) (at sectionrecord.Point2, apart float64, ok bool) {
+	l, okA := carrierOf(a)
+	k, okB := carrierOf(b)
+	pu, pv := rat(p.U), rat(p.V)
+	if !okA || !okB || pu == nil || pv == nil || l.line && k.line {
+		return sectionrecord.Point2{}, 0, false
+	}
+	switch {
+	case k.line:
+		l, k = k, l
+	case !l.line:
+		radical, ok := radicalLine(l, k)
+		if !ok {
+			return sectionrecord.Point2{}, 0, false
+		}
+		l, k = radical, l
+	}
+	n2 := new(big.Rat).Add(new(big.Rat).Mul(l.nu, l.nu), new(big.Rat).Mul(l.nv, l.nv))
+	if n2.Sign() == 0 {
+		return sectionrecord.Point2{}, 0, false
+	}
+	// h = (n·C − c)/|n|², so the foot is C − h·n and the crossings are the foot ± w·(−n_v, n_u) with w² = R²/|n|² − h².
+	h := new(big.Rat).Add(new(big.Rat).Mul(l.nu, k.cu), new(big.Rat).Mul(l.nv, k.cv))
+	h.Quo(h.Sub(h, l.c), n2)
+	w2 := new(big.Rat).Quo(k.r2, n2)
+	w, ok := proofarith.RatSqrtExact(w2.Sub(w2, new(big.Rat).Mul(h, h)))
+	if !ok || w.Sign() == 0 {
+		return sectionrecord.Point2{}, 0, false
+	}
+	// The chord between the two crossings is 2w·|n|.
+	apart = 2 * proofbound.RatSqrtDown(new(big.Rat).Mul(n2, new(big.Rat).Mul(w, w)))
+	side := new(big.Rat).Sub(
+		new(big.Rat).Mul(l.nu, new(big.Rat).Sub(pv, k.cv)),
+		new(big.Rat).Mul(l.nv, new(big.Rat).Sub(pu, k.cu)),
+	)
+	switch side.Sign() {
+	case 0:
+		return sectionrecord.Point2{}, 0, false
+	case -1:
+		w.Neg(w)
+	}
+	u := new(big.Rat).Sub(k.cu, new(big.Rat).Mul(h, l.nu))
+	v := new(big.Rat).Sub(k.cv, new(big.Rat).Mul(h, l.nv))
+	u.Sub(u, new(big.Rat).Mul(w, l.nv))
+	v.Add(v, new(big.Rat).Mul(w, l.nu))
+	fu, exactU := u.Float64()
+	fv, exactV := v.Float64()
+	return sectionrecord.Point2{U: fu, V: fv}, apart, exactU && exactV
+}
+
+// radicalLine is the line through the crossings of two circles: n = 2(C₂ − C₁), c = R₁² − R₂² + |C₂|² − |C₁|². It is
+// false for one centre.
+func radicalLine(a, b exactCarrier) (exactCarrier, bool) {
+	nu, nv := new(big.Rat).Sub(b.cu, a.cu), new(big.Rat).Sub(b.cv, a.cv)
+	if nu.Sign() == 0 && nv.Sign() == 0 {
+		return exactCarrier{}, false
 	}
 	two := big.NewRat(2, 1)
 	nu.Mul(nu, two)
 	nv.Mul(nv, two)
-	c := new(big.Rat).Sub(ca.r2, cb.r2)
-	c.Add(c, new(big.Rat).Add(new(big.Rat).Mul(cb.cu, cb.cu), new(big.Rat).Mul(cb.cv, cb.cv)))
-	c.Sub(c, new(big.Rat).Add(new(big.Rat).Mul(ca.cu, ca.cu), new(big.Rat).Mul(ca.cv, ca.cv)))
-	return lineCircleOffset(exactCarrier{line: true, nu: nu, nv: nv, c: c}, ca, pu, pv)
+	c := new(big.Rat).Sub(a.r2, b.r2)
+	c.Add(c, new(big.Rat).Add(new(big.Rat).Mul(b.cu, b.cu), new(big.Rat).Mul(b.cv, b.cv)))
+	c.Sub(c, new(big.Rat).Add(new(big.Rat).Mul(a.cu, a.cu), new(big.Rat).Mul(a.cv, a.cv)))
+	return exactCarrier{line: true, nu: nu, nv: nv, c: c}, true
 }
 
 // lineLineOffset is p's distance from the crossing of two lines, rounded up.
