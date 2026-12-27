@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
+	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/chainrecord"
@@ -315,6 +316,8 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	switch payload := body.Payload.(type) {
+	case boxball.Payload:
+		return handledGate(cornerGateDiameter(ctx, body))
 	case revolveplan.Payload:
 		// Every revolve reads its meridian stations, solid or sheet, with or
 		// without a section displacement: each point carries its own gap,

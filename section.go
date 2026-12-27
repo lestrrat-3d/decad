@@ -188,22 +188,17 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 	}
 	if b.sewnRecord() || b.cut != nil && b.cut.exact { // no slab record, so the two operands answer
 		s, profiles, err := booleanHistorySection(ctx, b, plane)
-		if err != nil && ctx.Err() == nil && b.boxBall() {
-			ordinary, readErr := b.operandIn(ctx)
-			if readErr != nil {
-				return nil, nil, readErr
-			}
-			if ordinary != b {
-				return ordinary.Section(ctx, plane)
-			}
-		}
-		if err == nil || !b.apartSolids() || ctx.Err() != nil {
+		if err == nil || ctx.Err() != nil || !b.apartSolids() && !b.boxBall() {
 			return s, profiles, err
 		}
-		if err := readOperands(ctx, &b); err != nil {
-			return nil, nil, err
+		ordinary, readErr := b.operandIn(ctx)
+		if readErr != nil {
+			return nil, nil, readErr
 		}
-		return b.operand().Section(ctx, plane)
+		if ordinary == b {
+			return s, profiles, err
+		}
+		return ordinary.Section(ctx, plane)
 	}
 	if fp, ok := payload.(facetedPayload); ok {
 		profile, admitted := sectionclip.SmoothRectangularSectionRecord(fp, plane)
