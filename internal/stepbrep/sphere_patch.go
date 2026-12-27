@@ -152,7 +152,7 @@ func (r *reader) spherePatch(ctx context.Context, f stepread.Entity, centre r3.V
 			}
 		}
 	}
-	return r.addSpherePatch(centre, triangles, ring, outward, flipped)
+	return r.addSphereTriangles(centre, triangles, outward, flipped)
 }
 
 // denseSpherePatch adds rays on interior rings, keeping every original rim
@@ -214,7 +214,7 @@ func (r *reader) denseSpherePatch(ctx context.Context, pole, centre r3.Vec, radi
 			if err := r.charge((int(levels) - 1) * len(rays)); err != nil {
 				return err
 			}
-			return r.addSpherePatch(centre, triangles, ring, outward, flipped)
+			return r.addSphereTriangles(centre, triangles, outward, flipped)
 		}
 	}
 }
@@ -262,21 +262,76 @@ func spherePatchChordsFit(ctx context.Context, tris [][3]r3.Vec, centre r3.Vec, 
 	return true, nil
 }
 
-func (r *reader) addSpherePatch(centre r3.Vec, triangles [][3]r3.Vec, ring []r3.Vec, outward float64, flipped bool) error {
-	if err := r.addSphereTriangles(centre, triangles, outward, flipped); err != nil {
-		return err
+// readsAsCap reports whether err is the refusal of a loop that is not a patch.
+func readsAsCap(err error) bool { return errors.Is(err, errNotPatch) }
+
+// checkSphereRimWalks checks the STEP edge uses before either reader publishes
+// a closed spherical patch. ORIENTED_EDGE and FACE_BOUND compose by reversal.
+// Reversing the entire shell flips both uses, so the counts do not change.
+func (r *reader) checkSphereRimWalks(ctx context.Context, faces stepread.List) error {
+	c := classifier{r: r}
+	rims := make(map[stepread.Ref][2]int)
+	entity := func(v stepread.Value) stepread.Entity {
+		id, _ := v.(stepread.Ref)
+		return r.m.Entities[int(id)]
 	}
-	if r.checkSphereRims {
-		if r.sphereRims == nil {
-			r.sphereRims = make(map[[2]int][2]int)
+	for _, fv := range faces {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		for i, p := range ring {
-			a, b := r.weld(p), r.weld(ring[(i+1)%len(ring)])
-			r.sphereRims[[2]int{min(a, b), max(a, b)}] = [2]int{}
+		f := entity(fv)
+		surface := entity(f.Params[2])
+		bounds, _ := f.Params[1].(stepread.List)
+		if surface.Name != "SPHERICAL_SURFACE" || len(bounds) != 1 {
+			continue
+		}
+		loop, edges, err := c.loop(bounds[0])
+		if err != nil || len(edges) < 2 {
+			continue
+		}
+		sense, _ := f.Params[3].(stepread.Enum)
+		class, err := c.sphere(f, surface, FaceClass{Sense: sense != "F", Loops: []Loop{loop}}, [][]classifyEdge{edges})
+		if err == nil && class.Shape == ShapeSpherePatch {
+			for _, e := range edges {
+				rims[stepread.Ref(e.entity)] = [2]int{}
+			}
+		}
+	}
+	if len(rims) == 0 {
+		return nil
+	}
+	for _, fv := range faces {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		bounds, _ := entity(fv).Params[1].(stepread.List)
+		for _, bv := range bounds {
+			bound := entity(bv)
+			loop := entity(bound.Params[1])
+			if loop.Name != entityEdgeLoop {
+				continue
+			}
+			boundSense, _ := bound.Params[2].(stepread.Enum)
+			uses, _ := loop.Params[1].(stepread.List)
+			for _, use := range uses {
+				oe := entity(use)
+				id, _ := oe.Params[3].(stepread.Ref)
+				if n, ok := rims[id]; ok {
+					sense, _ := oe.Params[4].(stepread.Enum)
+					if (sense == "F") == (boundSense == "F") {
+						n[0]++
+					} else {
+						n[1]++
+					}
+					rims[id] = n
+				}
+			}
+		}
+	}
+	for _, n := range rims {
+		if n != [2]int{1, 1} {
+			return fmt.Errorf("%w: a spherical rim does not meet an opposing edge walk", ErrMalformed)
 		}
 	}
 	return nil
 }
-
-// readsAsCap reports whether err is the refusal of a loop that is not a patch.
-func readsAsCap(err error) bool { return errors.Is(err, errNotPatch) }

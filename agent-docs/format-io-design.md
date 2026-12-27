@@ -45,7 +45,8 @@ vertex-sum pole. The exact determinant of the pole and both endpoint directions 
 their positive span. Count crossings of a fixed meridian to prove one turn. The edge walk and surface sense choose
 the pole or its antipode. A complementary patch or one whose original pole does not see all its vertices in its
 open hemisphere requires exactly matching circle centres and radii and exact endpoint incidence on the circle planes.
-A closed shell requires both directions of every spherical rim edge once.
+In a closed shell, the topology and mesh readers require one use in each direction of every spherical rim
+`EDGE_CURVE`, after the `ORIENTED_EDGE` and `FACE_BOUND` flags are combined.
 
 Keep the shared rim samples. When the patch reaches behind its pole, subdivide interior angular and radial
 intervals and ladder the original rim to the first ring. Reject any triangulation with the wrong winding or
