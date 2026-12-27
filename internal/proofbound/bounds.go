@@ -1531,8 +1531,8 @@ func cellAreaCoefficient(d proofarith.Dyadic) (float64, bool) {
 // where m = |n| + s|a| + r|b|; e = 8u*m also covers the rounding of m. |c| - e
 // and |c| + e are stepped outward. A norm of the three carries at most 4u of
 // relative error, which 8u covers with its own rounding. A sum of k
-// non-negative terms carries at most (k-1)u, and 40u and 160u cover the 16 and
-// 64 term sums.
+// non-negative terms carries at most gamma(k-1) = (k-1)u/(1-(k-1)u), and 40u
+// and 160u cover the 16 and 64 term sums.
 func cellAreaFloat(n0, a, b proofarith.DyV3) (float64, float64, bool) {
 	var n, p, q [3]float64
 	for k := range n {
