@@ -16,6 +16,16 @@ import (
 	"github.com/lestrrat-3d/decad/internal/triangulation"
 )
 
+// HoleHost builds the target of p from its record where the body stands now, for BuildHole.
+func HoleHost(ctx context.Context, env topo.Env, p boredshaft.Holes) (*topo.Body, error) {
+	host, err := p.Target.Placed(ctx, env, p.Target.Xform)
+	if err != nil {
+		return nil, err
+	}
+	host.Payload = p.Target
+	return host, nil
+}
+
 // BuildHole meshes the prism host with d's bore crossing one of its round holes. It takes host's own mesh, keeps every face
 // but the crossed hole's wall, the face the bore enters by and the two faces the hole ends in, and meshes the bore and the
 // two pieces of the hole's wall as BuildBars meshes joined bars, turned inside out. tol is the chord tolerance of the bore
