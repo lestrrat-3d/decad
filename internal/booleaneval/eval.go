@@ -94,6 +94,8 @@ type Evaluation struct {
 	SimilarityScale  float64
 	ShiftMove        r3.Vec
 	HasSimilarity    bool
+	// shrunkBare says the result holds a facet of a face whose tag a grown or shrunk piece dropped.
+	shrunkBare bool
 }
 
 // ChainAllowanceSummary records a local gate that the configured allowance
@@ -551,6 +553,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// shifted retry, a fixed shifted tool, a bounded replay, or a mesher that stands a moved copy in for an operand.
 	carryRim := replay == nil && fixed == nil && !hasShifts && !movesOperand(meshes)
 	groups := make([]facetedrecord.Group, 0, totalFaces)
+	var dropped []int // groups whose tag a grown or shrunk piece dropped
 	var sourceID map[*topo.Face]int
 	var fixedSourceID *topo.FaceBoundTable
 	if replay != nil {
@@ -730,7 +733,11 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 					group = boolshift.MovedGroupWithShift(group, piece, ok, sh, moved, mb.Vertices, reachB)
 				}
 			} else {
+				tagged := group.Surface != nil
 				group = boolshift.MovedGroup(group, piece, ok, shifts, mb.Vertices, reachB)
+				if tagged && group.Surface == nil && shifts[piece].Grow != 0 {
+					dropped = append(dropped, len(groups))
+				}
 			}
 		}
 		groups = append(groups, group)
@@ -1501,6 +1508,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)
 	}
 	ev := Evaluation{area: area, Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
+	ev.shrunkBare = len(dropped) > 0 && slices.ContainsFunc(payload.Src, func(g int) bool {
+		_, found := slices.BinarySearch(dropped, g)
+		return found
+	})
 	if located {
 		held := heldmass.Held{Verts: payload.Verts, Tris: payload.Tris, Same: payload.Settled.SameOf(ma.Vertices, ma.Triangles)}
 		moved := payload.MeshBound

@@ -264,9 +264,39 @@ func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind,
 		// strictly inside the first: the union is then the first operand's own faces with no sliver where a translation
 		// would leave a protruding rim for the next Boolean to meet (agent-docs/gap-tolerance-design.md §5.2 item 6).
 		if joined, serr := growShifted(ctx, refusal, op, initial, attempt, true, 0); serr != refusal {
-			return joined, serr
+			if serr != nil || !joined.shrunkBare {
+				return joined, serr
+			}
+			// The shrink left faces of a shrunk curved piece in the result without their tags. A translation keeps
+			// them, so it answers instead when it loses no tag and adds no face (item 6).
+			moved, merr := translateShifted(ctx, refusal, op, pc, initial, attempt)
+			if e := ctx.Err(); e != nil {
+				return Evaluation{}, e
+			}
+			if merr == nil && !moved.shrunkBare && faceCount(moved) <= faceCount(joined) {
+				return moved, nil
+			}
+			return joined, nil
 		}
 	}
+	return translateShifted(ctx, refusal, op, pc, initial, attempt)
+}
+
+// faceCount is the number of source groups ev's facets come from.
+func faceCount(ev Evaluation) int {
+	seen := map[int]struct{}{}
+	for _, g := range ev.Payload.Src {
+		seen[g] = struct{}{}
+	}
+	return len(seen)
+}
+
+// translateShifted is the translations of retryShifted, from the contacts initial that refused the Boolean, and
+// its last growth (growShifted).
+func translateShifted(ctx context.Context, refusal error, op meshbool.OperationKind, pc pieces,
+	initial map[int][]meshbool.TouchContact, attempt func(map[int]pieceShift) (Evaluation, error)) (Evaluation, error) {
+	reach := gaptol.Reach(ctx)
+	byPiece := initial
 	for range shiftRounds {
 		dirs := make(map[int][]r3.Vec, len(byPiece))
 		order := make([]int, 0, len(byPiece))

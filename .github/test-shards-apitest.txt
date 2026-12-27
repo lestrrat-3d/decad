@@ -3126,6 +3126,7 @@
 12	0.01	TestUnionFaceMergeFlushBoxes
 12	3.00	TestUnionOfRoundedWallsKeepsExactFacesExact
 12	0.01	TestUnionOverlappingCubes
+12	0.10	TestUnionOverATurnedSideNotchStaysExact
 12	10.00	TestUnionShoulderedHubAndTwoRadialLugs
 12	0.10	TestUnionSweepDisplacementChangesEnclosedSolid
 12	0.01	TestUnstitchBoxFacesReportOwnTightBounds
