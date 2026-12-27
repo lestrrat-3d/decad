@@ -212,24 +212,26 @@ func cornerSum(a, b, c proof.DyV3) proof.DyV3 {
 }
 
 // centroid is the area centroid num/den, den positive, the exact rational rounded to the nearest float per
-// coordinate, with the largest rounding error as its bound, rounded upward. The vertices are held exactly, so
-// that rounding is the whole error. DyQuoFloat64 and DyQuoFloatError answer RatFloat64 and RationalFloatError
+// coordinate, with the length of the three rounding errors as its bound, rounded upward. The vertices are held
+// exactly, so that rounding is the whole error. DyQuoFloat64 and DyQuoFloatError answer RatFloat64 and RationalFloatError
 // of the quotient's value bit for bit, so no rational is formed.
 func centroid(num proof.DyV3, den proof.Dyadic) (measurement.VecMeasurement, bool) {
 	if den.Sign() <= 0 {
 		return measurement.VecMeasurement{}, false
 	}
 	var coords [3]float64
-	var bound float64
+	var errs [3]float64
 	n0, n1, n2 := num[0], num[1], num[2]
 	for i, m := range [3]proof.Dyadic{n0, n1, n2} {
 		f := proof.DyQuoFloat64(m, den)
 		coords[i] = f
-		bound = math.Max(bound, proof.DyQuoFloatError(m, den, f))
+		errs[i] = proof.DyQuoFloatError(m, den, f)
+		if math.IsInf(errs[i], 0) || math.IsNaN(errs[i]) {
+			return measurement.VecMeasurement{}, false
+		}
 	}
-	if math.IsInf(bound, 0) || math.IsNaN(bound) {
-		return measurement.VecMeasurement{}, false
-	}
+	held := proof.DyVec(r3.NewVec(errs[0], errs[1], errs[2]))
+	bound := proof.DySqrtUp(proof.DvDot(held, held))
 	return measurement.VecMeasurement{
 		Value:     r3.NewVec(coords[0], coords[1], coords[2]),
 		Exactness: measurement.ExactnessOf(bound),
