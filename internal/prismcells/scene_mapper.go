@@ -130,10 +130,17 @@ func (re *Reexpression) Reflection() bool { return re.Reflected }
 // and application: roughly 48 ulps of input and 40 of translation remain below
 // its allowances of roughly 110 and 55 ulps, respectively.
 func (re *Reexpression) MapPoint(p sectionrecord.Point2) sectionrecord.Point2 {
+	return re.place(&re.Delta, p)
+}
+
+// place is MapPoint with the rounding charged to delta, which keeps its running
+// maximum. An identity keeps p, and may hold no relative map: a caller that
+// proved it needs none (movedHoleCut).
+func (re *Reexpression) place(delta *float64, p sectionrecord.Point2) sectionrecord.Point2 {
 	if re.Identity {
 		return p
 	}
-	return prismplacement.Point(re.relative, &re.Delta, p)
+	return prismplacement.Point(re.relative, delta, p)
 }
 
 // Rewind maps a reflected region and reverses each loop's walk order.
