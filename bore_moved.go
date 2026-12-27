@@ -36,16 +36,22 @@ func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
 	out.n.UnionSources = ownNode(b).UnionSources
 	out.cut = &cutShape{values: ctx, exact: true, parts: b.cut.parts,
 		build: func(ctx context.Context) (*Body, error) {
-			// A motion of a source that holds the mesh of its faces takes the image of that mesh, charged the move alone, where
-			// the image is that of the moved record exactly. A plain copy takes the source's own second shape below, so later
-			// operations read what they read of the source.
+			// A motion takes the image of the mesh of the source's faces, charged the move alone, where that image is
+			// that of the moved record exactly. A source that holds no mesh yet builds its own here: meshing the moved
+			// faces proves a tilted mesh, which costs more than meshing the source and moving it. A plain copy takes the
+			// source's own second shape below, so later operations read what they read of the source.
 			still := motion == r3.Identity()
-			if o := b.builtCut(); o != nil && !still && b.cut.direct.Load() &&
-				boredshaft.ExactImage(ownNode(b).ReadPayload(), motion) && movesMeshBy(o, motion) {
-				placed, err := placedShape(topo.WithProducer(ctx, ref), o, place)
-				if err == nil || ctx.Err() != nil {
-					out.cut.direct.Store(err == nil && b.cut.direct.Load())
-					return placed, err
+			if !still && boredshaft.ExactImage(ownNode(b).ReadPayload(), motion) {
+				o, err := b.shapeOf(ctx, b.cut)
+				if err != nil {
+					return nil, err
+				}
+				if o != b && b.cut.direct.Load() && movesMeshBy(o, motion) {
+					placed, err := placedShape(topo.WithProducer(ctx, ref), o, place)
+					if err == nil || ctx.Err() != nil {
+						out.cut.direct.Store(err == nil)
+						return placed, err
+					}
 				}
 			}
 			if !still {
