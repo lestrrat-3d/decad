@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/meshbody"
 	"github.com/lestrrat-3d/decad/internal/meshplane"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -42,6 +43,9 @@ const solidFromMeshTriangles = 500_000
 // is open, non-manifold or wound inward is ErrNotSolid, and so is one with no
 // positive volume. A nil context given to Do, a nil document or a nil mesh is
 // ErrDegenerate. A failure leaves d unchanged.
+//
+// A vertex of m that no triangle uses is no part of the solid: the body's box, readings and tessellation leave it
+// out, so the vertex numbers of the body's mesh then differ from m's.
 //
 // Do does not prove the mesh free of self-crossing. Verify runs the exact
 // contact audit of the lofted bodies and reports the body's validity undecided
@@ -144,7 +148,7 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 	case report.Inverted:
 		return nil, fmt.Errorf(`%w: the mesh is wound inward`, ErrNotSolid)
 	}
-	verts, tris := m.Vertices(), m.Triangles()
+	verts, tris := meshbody.UsedVertices(m.Vertices(), m.Triangles())
 	var checks []*topo.HeldCheck
 	if auditContacts {
 		checks = append(checks, topo.NewHeldCheck(func(ctx context.Context) error {

@@ -39,9 +39,9 @@ func (k *planarKernel) seedCap() {
 // seedSide offers the guessed vertex-facet candidates of verts against tris:
 // the vertices of verts nearest to the vertex of tris that the nearest-vertex
 // walk (nearVertices) settles on, each against the facets nearest to it. It
-// offers the nearest of those facets' corners as well, from a vertex on verts'
-// boundary: a listed vertex no facet uses is no point of the solid, and its
-// distance could cap below the minimum.
+// offers the nearest of those facets' corners as well. A listed vertex no facet
+// uses is no point of the solid and is not guessed from: its distance could cap
+// below the minimum.
 func (k *planarKernel) seedSide(verts, tris *planarPrep) {
 	if len(verts.s.Verts) == 0 || len(tris.s.Tris) == 0 || len(tris.s.Verts) == 0 {
 		return
@@ -59,6 +59,9 @@ func (k *planarKernel) seedSide(verts, tris *planarPrep) {
 		}
 	}
 	for _, vertex := range near {
+		if !used[vertex.index] {
+			continue
+		}
 		facets = facets[:0]
 		at := verts.vertBox[vertex.index].lo
 		for t := range tris.triBox {
@@ -74,9 +77,6 @@ func (k *planarKernel) seedSide(verts, tris *planarPrep) {
 		}
 		for _, facet := range facets {
 			k.vertexFacet(verts, vertex.index, tris, facet.index)
-			if !used[vertex.index] {
-				continue
-			}
 			for _, w := range tris.s.Tris[facet.index] {
 				if d := seedGapSquared(verts.vertBox[vertex.index], tris.vertBox[w]); d < cornerGap {
 					cornerAt, cornerOf, cornerGap = vertex.index, w, d

@@ -876,7 +876,7 @@ as it found it.
 ## Import
 
 `decad.ReadSTL`, `decad.ReadOBJ`, `decad.ReadThreeMF`, `decad.ReadSTEP` and `decad.ReadIGES` read a triangle mesh file, a STEP solid or a planar-faced IGES solid B-rep into a `decad.MeshBody`. A `decad.MeshBody` is not a
-`decad.Body`: no feature or Boolean takes it. `decad.SolidFromMesh(d, m)` builds a command whose `Do` turns a closed one into a solid body that does take part. `Verify` proves that mesh does not cross itself and leaves the body's validity undecided where it does. A `decad.MeshBody` reports whether its triangles close into a surface, and its bounds,
+`decad.Body`: no feature or Boolean takes it. `decad.SolidFromMesh(d, m)` builds a command whose `Do` turns a closed one into a solid body that does take part. `Verify` proves that mesh does not cross itself and leaves the body's validity undecided where it does. A vertex that no triangle uses is left out of the solid. A `decad.MeshBody` reports whether its triangles close into a surface, and its bounds,
 area and enclosed volume.
 
 `decad.ReadSTEP`, `decad.ReadSTEPAssembly` and `decad.ReadIGES` cut each planar face on their own. A face with a
