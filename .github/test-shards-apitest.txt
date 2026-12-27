@@ -4276,3 +4276,4 @@
 10	17.00	TestVerifyTouchWithinWidth
 10	0.20	TestChamferAtTheClosedEndOfASlot
 10	0.20	TestPartialChamferOverAPocketFromBelow
+11	0.20	TestQuarterTurnOfAShellWithRoundedWalls
