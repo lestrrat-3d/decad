@@ -173,10 +173,17 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 			}
 			level := sectionclip.LevelSection{Regions: regions, Delta: delta}
 			whole, err := level.Whole(ctx)
-			if err != nil {
+			if err == nil {
+				var s *sketch.Sketch
+				var profiles []*sketch.Profile
+				s, profiles, err = sectioncert.ReconstructBoundedRegions(ctx, whole.Regions, plane, whole.Delta)
+				if err == nil {
+					return s, profiles, nil
+				}
+			}
+			if !errors.Is(err, ErrUnsupported) {
 				return nil, nil, err
 			}
-			return sectioncert.ReconstructBoundedRegions(ctx, whole.Regions, plane, whole.Delta)
 		}
 	}
 	switch payload.(type) {

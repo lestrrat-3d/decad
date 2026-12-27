@@ -89,6 +89,14 @@ func verticalBossSection(b *prismshell.BossShellBand, stock, cavity momentinput.
 			}
 			holes = nil
 		}
+		if b.CavityTopZ == b.TopZ {
+			opened, ok := bossSectionOpenTop(out, holes, b.TopZ)
+			if !ok {
+				return nil, 0, false
+			}
+			regions = append(regions, opened...)
+			continue
+		}
 		for i := range holes {
 			holes[i] = reverseSectionLoop(holes[i])
 		}
