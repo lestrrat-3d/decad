@@ -14,58 +14,83 @@ import (
 // of a planar face that reads the arc from its other end, and across the edge its wall shares with the next one. Each
 // opening lies within that difference and the pair charge of the rim of a planar face, so a ray cast refuses to pass
 // there. It is false where two arcs meet at such an end with no planar wall, which no rim covers.
-func pairedSeams(bp breprecord.Payload, faces []*CFace, charge float64) ([]Seam, bool) {
-	open, wallArcs := 0.0, map[sectionrecord.ArcSeg]bool{}
+func pairedSeams(budget *proofbound.WorkBudget, bp breprecord.Payload, faces []*CFace, charge float64) ([]Seam, bool, error) {
+	open := 0.0
+	wallArcs := map[sectionrecord.ArcSeg]bool{}
+	incident := map[sectionrecord.Point2]int{}
 	var unevenEnds []sectionrecord.Point2
-	read := func(segment sectionrecord.CurveSegment) {
+	read := func(segment sectionrecord.CurveSegment) error {
+		if err := budget.Step(); err != nil {
+			return err
+		}
 		arc, ok := segment.(sectionrecord.ArcSeg)
 		if !ok {
-			return
+			return nil
 		}
 		if gap := arcRadiusGap(arc); gap > 0 {
 			open = math.Max(open, gap)
 			unevenEnds = append(unevenEnds, arc.Start, arc.End)
 		}
+		return nil
 	}
 	for _, f := range bp.Faces {
+		if err := budget.Step(); err != nil {
+			return nil, false, err
+		}
 		if f.Planar() {
 			for _, segment := range f.Region.Outer.Segments {
-				read(segment)
+				if err := read(segment); err != nil {
+					return nil, false, err
+				}
 			}
 			for _, hole := range f.Region.Holes {
+				if err := budget.Step(); err != nil {
+					return nil, false, err
+				}
 				for _, segment := range hole.Segments {
-					read(segment)
+					if err := read(segment); err != nil {
+						return nil, false, err
+					}
 				}
 			}
 			continue
 		}
-		read(f.Wall)
-		if arc, ok := f.Wall.(sectionrecord.ArcSeg); ok {
+		if err := read(f.Wall); err != nil {
+			return nil, false, err
+		}
+		if arc, ok := f.Wall.(sectionrecord.ArcSeg); ok && !wallArcs[arc] {
 			wallArcs[arc] = true
+			incident[arc.Start]++
+			if arc.End != arc.Start {
+				incident[arc.End]++
+			}
 		}
 	}
 	if open == 0 {
-		return nil, true
+		return nil, true, nil
 	}
 	for _, end := range unevenEnds {
-		meeting := 0
-		for arc := range wallArcs {
-			if arc.Start == end || arc.End == end {
-				meeting++
-			}
+		if err := budget.Step(); err != nil {
+			return nil, false, err
 		}
-		if meeting > 1 {
-			return nil, false
+		if incident[end] > 1 {
+			return nil, false, nil
 		}
 	}
 	reach := proofbound.AbsSumUpper(open, charge)
+	if proofbound.IsNonFinite(reach) {
+		return nil, false, nil
+	}
 	var seams []Seam
 	for _, f := range faces {
+		if err := budget.Step(); err != nil {
+			return nil, false, err
+		}
 		if f.Kind == CkPlane {
 			seams = append(seams, Seam{Disc: f, Reach: reach})
 		}
 	}
-	return seams, true
+	return seams, true, nil
 }
 
 // arcRadiusGap bounds how far arc's recorded end lies from the circle through its start, zero where it lies on it.
@@ -75,13 +100,14 @@ func arcRadiusGap(arc sectionrecord.ArcSeg) float64 {
 		v := new(big.Rat).Sub(new(big.Rat).SetFloat64(p.V), new(big.Rat).SetFloat64(arc.Center.V))
 		return u.Add(u.Mul(u, u), v.Mul(v, v))
 	}
-	diff := squared(arc.End)
-	diff.Sub(diff, squared(arc.Start))
-	if diff.Sign() == 0 {
+	a, b := squared(arc.Start), squared(arc.End)
+	switch a.Cmp(b) {
+	case 0:
 		return 0
+	case -1:
+		a, b = b, a
 	}
-	// |√a − √b| ≤ |a − b| / √b.
-	value, _ := diff.Abs(diff).Float64()
-	radius := math.Hypot(arc.Start.U-arc.Center.U, arc.Start.V-arc.Center.V)
-	return proofbound.UpRound(proofbound.UpRound(value) / math.Nextafter(radius, 0))
+	// √a − √b = (a − b)/(√a + √b) ≤ (a − b)/√a.
+	diff := new(big.Rat).Sub(a, b)
+	return proofbound.DivUpper(proofbound.RatFloatUp(diff), proofbound.RatSqrtDown(a))
 }
