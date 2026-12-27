@@ -279,7 +279,8 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		if ok {
 			res = planar
 		}
-	} else if cfg.Clearances && !fast && (pairkernel.OfSeveralRecords(a) || pairkernel.OfSeveralRecords(b)) {
+	} else if cfg.Clearances && !fast && (pairkernel.OfSeveralRecords(a) || pairkernel.OfSeveralRecords(b) ||
+		pairkernel.HasPairedSection(a) || pairkernel.HasPairedSection(b)) {
 		// The kernel's range is wide where it cannot place a point on a face. A pair of plain prisms and Revolves keeps
 		// that range, which costs no mesh.
 		var err error

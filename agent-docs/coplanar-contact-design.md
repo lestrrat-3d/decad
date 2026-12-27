@@ -1677,6 +1677,11 @@ turned bosses, each standing out of one (`revolveseat.Part`). The faces are the 
 side wall" below). `Cut`, `Hole`, `CutExtrude`, `CutRevolve` and `Union` build it. §29.7 has
 the record for a bent bar.
 
+A spherical part with zero section displacement and a single equatorial opening in a prism's end cap or side wall
+reverses its copied boundary walks before sewing. The prism walks those faces with material on the left, while the
+turned part walks with material on the right. After sewing, the planar hole runs against the outer loop and its
+shared edge runs in opposite directions on the plane and sphere. The start cap already uses the turned part's convention.
+
 **Admission of a hole** (`Inset.AddVoid`). The tool is a full Revolve along the prism's sweep, under §29.1's exactness.
 
 - `Section` (§29.5) reads the tool's part between the caps by its second arm, so the circle of radius `band` about the

@@ -4233,6 +4233,7 @@
 1	4	TestSTEPExactBlendedParts
 1	0.01	TestSTEPWritesAnOffsetToFaceCap
 4	2	TestSTEPExactCavities
+3	0.20	TestSTEPFlushHemisphere
 4	4	TestSTEPRoundPartsKeptAsFacets
 5	3	TestSTEPExactTurnedParts
 10	0.50	TestShellNeverDropsANamedOpening
@@ -4292,3 +4293,8 @@
 10	0.10	TestLoftSquareToHexagon
 10	0.10	TestLoftUnequalCountsNamesSplits
 10	0.10	TestLoftChainLineAgainstArcStaysRefused
+9	4.50	TestMovedToolAtOldHole
+1	1.00	TestGapBesideRoundedSideNotch
+1	1.00	TestRoundedSideNotchTouchStaysOpen
+1	1.00	TestGapBesidePlacedRoundedNotch
+1	1.00	TestGapBesideUnevenRoundedNotch
