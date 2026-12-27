@@ -746,6 +746,8 @@ type Body struct {
 	faces *cutShape
 	// fromMeshes notes that the run which made the body read the meshes of the bodies with a recipe.
 	fromMeshes bool
+	// fromFaces notes that the run read the faces mesh of each operand that has one.
+	fromFaces bool
 	// blindProof binds the private blind Cut to its source history and ledger.
 	blindProof    *blindGroupProof
 	upperRimProof *upperRimProof

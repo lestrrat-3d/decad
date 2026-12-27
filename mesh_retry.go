@@ -96,17 +96,18 @@ func runOnShapes[T any](ctx context.Context, run func(context.Context) (T, error
 	if againErr == nil {
 		return again, nil
 	}
-	if image.met.Load() && ctx.Err() == nil &&
-		(errors.Is(againErr, ErrUnsupported) || tessellation.IsClearanceRefusal(againErr)) {
-		if third, thirdErr := run(meshRun(ctx, &facesRun{read: true})); thirdErr == nil {
-			return third, nil
-		}
-	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return again, ctxErr
 	}
-	if asked {
-		return run(topo.WithAssumedChecks(ctx))
+	if asked { // the run that may not ask comes ahead of the moved faces: it answered before there was such a mesh
+		if out, err = run(topo.WithAssumedChecks(ctx)); err == nil || ctx.Err() != nil {
+			return out, err
+		}
+	}
+	if image.met.Load() && (errors.Is(againErr, ErrUnsupported) || tessellation.IsClearanceRefusal(againErr)) {
+		if third, thirdErr := run(meshRun(ctx, &facesRun{read: true})); thirdErr == nil {
+			return third, nil
+		}
 	}
 	return out, err
 }
@@ -267,6 +268,16 @@ func (b *Body) built(s *cutShape) *Body {
 	return nil
 }
 
+// meshFor is the built mesh of b that the run which made out read, and nil where none is built.
+func (b *Body) meshFor(out *Body) *Body {
+	if b != nil && out.fromFaces {
+		if o := b.built(b.faces); o != nil {
+			return o
+		}
+	}
+	return b.builtMesh()
+}
+
 // isBuiltMesh reports that o is a built mesh of b, from either recipe.
 func (b *Body) isBuiltMesh(o *Body) bool {
 	return o != nil && b != nil && (o == b.built(b.spare) || o == b.built(b.faces))
@@ -308,8 +319,10 @@ func publicOperands(ctx context.Context, inputs []OperationInput, consumed []*Bo
 	for i, b := range consumed {
 		consumed[i] = b.public()
 	}
+	r, _ := ctx.Value(facesRunKey{}).(*facesRun)
 	for _, b := range produced {
 		b.fromMeshes = true
+		b.fromFaces = r != nil && r.read
 	}
 }
 

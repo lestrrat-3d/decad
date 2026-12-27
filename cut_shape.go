@@ -234,7 +234,7 @@ func (b *Body) proven(ctx context.Context) *Body {
 func recordedSource(n *topo.Body, source *Body) *topo.Body {
 	b := bodyHandle(n)
 	if b.fromMeshes || b.isMesh(n) {
-		if o := source.builtMesh(); o != nil {
+		if o := source.meshFor(b); o != nil {
 			return ownNode(o)
 		}
 	}

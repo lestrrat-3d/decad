@@ -216,8 +216,8 @@ func inheritHeldChecks(ctx context.Context, inputs []OperationInput, produced ..
 				var o *Body
 				if len(produced) == 1 && produced[0].cut != nil {
 					o = in.Body // an image of its own shape; the produced body's cut inherits when built
-				} else if m := in.Body.builtMesh(); m != nil && len(produced) != 0 && produced[0].fromMeshes {
-					o = m
+				} else if len(produced) != 0 && produced[0].fromMeshes && in.Body.meshFor(produced[0]) != nil {
+					o = in.Body.meshFor(produced[0])
 				} else {
 					o = in.Body.operand()
 				}
