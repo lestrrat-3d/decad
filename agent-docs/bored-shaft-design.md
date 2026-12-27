@@ -384,3 +384,34 @@ The image is made the other way, from the source's second shape, where the motio
 not proven to stay in the class, and where a turned solid with a bore (below) is moved: `crossmesh.BuildTurned` reads that
 solid's mesh where it was built. A mirrored prism would state other circles than its source, so no exact map would carry
 a point of one to the other.
+
+## A slanted hole through a plate
+
+A `Cut` of a convex prism of straight sides by a leaning round prism that passes right through both caps keeps exact
+faces (`internal/boredshaft/slant.go`, record `Slant`).
+
+The class, proven from the recorded numbers with the frames' rounding charged:
+
+- the target is a whole straight prism with one convex outline of at most 64 whole lines, no hole, no taper, no
+  displacement, no surface result and no reflected placement;
+- the tool is a whole round prism whose axis is neither parallel to the sweep nor within `2^-20` of square to it in
+  `tan²`, and whose lean is below `100`;
+- both end disks of the tool lie wholly outside the caps, one below the start and one above the end;
+- both ellipses lie strictly inside every side. The section's centre moves in a straight line with height, so this
+  holds at every height between.
+
+Any other pair takes the Boolean as before.
+
+With `t` the centre's movement in the section per millimetre of height, `S = sqrt(1 + |t|²)` and `h` the height, each
+cap loses the ellipse area `πR²S`, the body loses the volume `πR²Sh`, the centroid of that volume is the axis point
+at half height, and the wall's area is `2πRhS`. The result's faces are the prism's, each cap with one more loop of one
+`Ellipse3` edge (semi-axes `RS` along `t` and `R` across it), and one cylinder wall between the two. Only the rim's
+length needs a series (`internal/slantend`). The box is the prism's own.
+
+The mesh (`internal/crossmesh/slant.go`) takes the prism's own mesh and retriangulates both caps around polygons
+inscribed in the ellipses, with the same angles on both. Each strip of the wall is then a flat parallelogram, but for
+the rounding of its corners. What the mesh misses of the hole is the slice between the ellipse and the polygon, the
+same at every height; its volume, the area difference and the corners' rounding are charged.
+
+Every reader that does not know the record reads the mesh body, as for the other exact bored bodies. `Copy` and
+`Transform` read it too.
