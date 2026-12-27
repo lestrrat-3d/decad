@@ -24,6 +24,9 @@ type PlacedMesh struct {
 	MeshBound   float64
 	VolSymDiff  float64
 	AreaSlack   float64
+	// Grown is the most the placement raised one vertex's bound, measured before a
+	// Rebuild renumbers the vertices, plus the lift of the Rebuild's splits.
+	Grown float64
 	// Held checks that the rounding folded no facet through another, and that a
 	// Rebuild dropped none that the kept ones leave uncovered. It is nil when
 	// every vertex is its exact image. The placement leaves it unrun.
@@ -80,6 +83,7 @@ func (p *PlacedMesh) rebuild(src []int, round func(meshbool.RoundedMesh) (meshbo
 	p.Verts, p.Tris, p.VertexBound, p.moved, p.allow = m.Verts, m.Tris, m.VertexBound, m.Moved, m.Allow
 	p.exact = nil
 	p.MeshBound = meshBound
+	p.Grown = proofbound.AbsSumUpper(p.Grown, m.SplitLift)
 	if m.SplitArea > 0 {
 		p.AreaSlack = proofbound.AbsSumUpper(p.AreaSlack, m.SplitArea)
 	}
@@ -308,6 +312,7 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 		}
 		allow = math.Max(allow, a)
 		next.VertexBound[i] = proofbound.AbsSumUpper(proofbound.ProductUpper(lengthStretch, beta), a)
+		next.Grown = max(next.Grown, next.VertexBound[i]-beta)
 	}
 	next.MeshBound = FacetBoundMax(next.Tris, next.VertexBound)
 	var areaUpper float64
