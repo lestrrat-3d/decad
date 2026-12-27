@@ -2933,7 +2933,10 @@ material, given the sections it lies in (`expression.go`).
 - **Slabs.** Empty slabs below and above the solid are dropped. An empty slab
   between two others, or no material at all, misses.
 - **Interfaces.** A cell exposes a face where `Solid` differs between the slab
-  below and the slab above.
+  below and the slab above. A point is a vertex at a level where its junction
+  changes, and walking a carrier the other way changes it: the wall of a groove
+  and the wall of a key above it lie on one plane, on two sides of the round wall
+  (`stackedbrep.Engine.RecordJunctions`).
 - **Vertices.** `solidManifold` reads each scene, for the slab itself and for
   each interface. Every contact between two sections must be a vertex
   (`RegionContactsCut`), and shared walls must agree exactly. Round each vertex
