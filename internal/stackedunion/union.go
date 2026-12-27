@@ -33,6 +33,8 @@ type Operand struct {
 	// Brep marks an A1 result read through its stack: its slabs may hold
 	// several regions, and only the brep build arranges them.
 	Brep bool
+	// plainPrism says Proxy is the operand itself and describes its full section.
+	plainPrism bool
 	// recorded marks a Brep operand whose stack states ExactCircles.
 	recorded bool
 }
@@ -50,7 +52,7 @@ type Operand struct {
 func OperandFromPayload(payload topo.Payload) (Operand, bool) {
 	switch p := payload.(type) {
 	case prismPayload:
-		return Operand{Proxy: p, Slabs: []stackedrecord.Slab{{
+		return Operand{Proxy: p, plainPrism: true, Slabs: []stackedrecord.Slab{{
 			Regions: []profileRecord{p.Profile},
 			Z0:      p.Z0, Z1: p.Z1, Z0Delta: p.Z0Delta, Z1Delta: p.Z1Delta,
 			Z0Denoted: p.Z0Denoted, Z1Denoted: p.Z1Denoted,
