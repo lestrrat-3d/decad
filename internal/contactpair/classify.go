@@ -169,7 +169,8 @@ func classifyPlanarFallback(ctx context.Context, mesher verifiedmesh.Mesher, rep
 var classifyHeldPair = planarpose.ClassifyHeldPair
 
 // classifyHeldFallback retries an undecided report through held meshes
-// (planarpose.ClassifyHeldPair), which also admit a curved prism, and keeps
+// (planarpose.ClassifyHeldPair), which also admit a curved prism and a source
+// ball, and keeps
 // the trial only when it decides the pair.
 func classifyHeldFallback(ctx context.Context, mesher verifiedmesh.Mesher, report *contactReport) error {
 	if report.Relation != vocab.ContactUndecided {

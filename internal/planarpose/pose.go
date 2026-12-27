@@ -49,16 +49,16 @@ func ClassifyExactPair(ctx context.Context, mesher verifiedmesh.Mesher, report *
 
 // ClassifyHeldPair is ClassifyExactPair over HeldSolidAtPose, for a pair
 // every exact path left undecided. It reports false when neither body needs
-// the held prism admission, since ClassifyExactPair then already gave this
+// HeldSolidAtPose's added admissions, since ClassifyExactPair then already gave this
 // pair's answer.
 func ClassifyHeldPair(ctx context.Context, mesher verifiedmesh.Mesher, report *contactReport) (bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	chord := report.Request.HeldChord.Base()
-	needA, err := needsHeldPrism(ctx, budget, mesher, report.A, chord)
+	needA, err := needsHeld(ctx, budget, mesher, report.A, chord)
 	if err != nil {
 		return false, err
 	}
-	needB, err := needsHeldPrism(ctx, budget, mesher, report.B, chord)
+	needB, err := needsHeld(ctx, budget, mesher, report.B, chord)
 	if err != nil || (!needA && !needB) {
 		return false, err
 	}
@@ -184,12 +184,12 @@ func SolidAtPose(ctx context.Context, budget *proofbound.WorkBudget, mesher veri
 	return placeSnapshot(budget, snapshot, pose)
 }
 
-// HeldSolidAtPose is SolidAtPose with one more admission, for a pair every
+// HeldSolidAtPose is SolidAtPose with two more admissions, for a pair every
 // exact path left undecided: a solid prism SolidAtPose refuses (a section with
 // an arc or a spline edge, a source cylinder included, or a displaced
-// section) is read off its VerifyAll tessellation at chord, with that mesh's
-// Bound as δ, as heldMeshSolid reads every payload without an exact family.
-// That snapshot is cached apart (topo.Body.HeldSnapshot), so SolidAtPose and
+// section) and a source ball are read off their VerifyAll tessellation at
+// chord, with that mesh's Bound as δ, as heldMeshSolid reads every payload
+// without an exact family. That snapshot is cached apart (topo.Body.HeldSnapshot), so SolidAtPose and
 // the exact paths that run first keep their admission and their Exact rows.
 func HeldSolidAtPose(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
 	pose r3.Transform, chord float64) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
@@ -197,7 +197,7 @@ func HeldSolidAtPose(ctx context.Context, budget *proofbound.WorkBudget, mesher 
 	if err != nil || ok {
 		return solid, delta, ok, err
 	}
-	need, err := needsHeldPrism(ctx, budget, mesher, b, chord)
+	need, err := needsHeld(ctx, budget, mesher, b, chord)
 	if err != nil || !need || !planarsnapshot.PositiveAffine(pose) {
 		return planar.PlanarSolid{}, proofarith.DyZero(), false, err
 	}
@@ -212,11 +212,28 @@ func HeldSolidAtPose(ctx context.Context, budget *proofbound.WorkBudget, mesher 
 	return placeSnapshot(budget, snapshot, pose)
 }
 
-// needsHeldPrism reports whether b is a solid prism SolidAtPose refuses at
-// chord, the one body class HeldSolidAtPose adds.
-func needsHeldPrism(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
+// BallSolidAtPose is SolidAtPose that also reads a source ball off its mesh,
+// for a caller with no exact path for a ball left to try: the exact sphere arms
+// of contact and sweep have answered or not applied before it runs.
+func BallSolidAtPose(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
+	pose r3.Transform, chord float64) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
+	if _, ball := contactround.SphereRecord(b); ball {
+		return HeldSolidAtPose(ctx, budget, mesher, b, pose, chord)
+	}
+	return SolidAtPose(ctx, budget, mesher, b, pose, chord)
+}
+
+// needsHeld reports whether b is a body HeldSolidAtPose adds: a source ball, or
+// a solid prism SolidAtPose refuses at chord.
+func needsHeld(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
 	chord float64) (bool, error) {
-	if _, prism := b.Payload.(prismrecord.Payload); !prism || !b.Solid || b.Kind != topo.BodySolid {
+	if !b.Solid || b.Kind != topo.BodySolid {
+		return false, nil
+	}
+	if _, ball := contactround.SphereRecord(b); ball {
+		return true, nil
+	}
+	if _, prism := b.Payload.(prismrecord.Payload); !prism {
 		return false, nil
 	}
 	snapshot, err := snapshotOf(ctx, budget, mesher, b, chord)
@@ -436,7 +453,7 @@ func coilSolid(ctx context.Context, budget *proofbound.WorkBudget, b *topo.Body,
 // planar is read at heldMeshChord, which chords nothing, and its snapshot
 // serves every chord (chordFree); a body with a curved face is read at chord,
 // and a zero chord admits none. A source sphere or cylinder keeps its exact
-// path and is not admitted here, nor is a body the tessellator refuses or
+// path and is not admitted here (HeldSolidAtPose reads one after those paths), nor is a body the tessellator refuses or
 // whose mesh names a face the body does not carry.
 func heldMeshSolid(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
 	chord float64) (planar.PlanarSolid, proofarith.Dyadic, bool, bool, error) {
