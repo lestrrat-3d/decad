@@ -129,7 +129,7 @@ func groupDirectPrismSource(ctx context.Context, body *Body,
 		switch op.kind {
 		case OperationExtrude:
 			return len(op.inputs) == 0, nil
-		case OperationTransform:
+		case OperationTransform, OperationQuarterTurn:
 			if len(op.inputs) != 1 || op.inputs[0].Role != operationRoleSource ||
 				op.inputs[0].Use != InputConsumed || op.inputs[0].Body == current {
 				return false, nil
@@ -255,7 +255,7 @@ func captureBlindGroupProof(ctx context.Context, output, target, group *Body, le
 					return nil, false, nil
 				}
 				finished = true
-			case OperationTransform:
+			case OperationTransform, OperationQuarterTurn:
 				if len(op.inputs) != 1 || op.inputs[0].Role != operationRoleSource || op.inputs[0].Use != InputConsumed || op.inputs[0].Body == current {
 					return nil, false, nil
 				}
@@ -315,7 +315,7 @@ func (p *blindGroupProof) recheckHistory(ctx context.Context, output, target, gr
 			if len(entry.operation.inputs) != 0 {
 				return false, nil
 			}
-		} else if entry.kind != OperationTransform || len(entry.operation.inputs) != 1 ||
+		} else if !movesRigidly(entry.kind) || len(entry.operation.inputs) != 1 ||
 			entry.operation.inputs[0].Body != entry.source || entry.operation.inputs[0].Role != operationRoleSource ||
 			entry.operation.inputs[0].Use != InputConsumed {
 			return false, nil

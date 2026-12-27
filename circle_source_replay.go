@@ -114,7 +114,7 @@ func captureCircleSource(ctx context.Context, d *Document, root *Body, budget *p
 			s.base, s.baseOperation, s.baseFaces = current, op, faces
 			break
 		}
-		if kind != OperationTransform || len(s.steps) >= circlePlacementChainLimit {
+		if !movesRigidly(kind) || len(s.steps) >= circlePlacementChainLimit {
 			return nil, errCirclePlacementReplay
 		}
 		step, err := captureCirclePlacement(ctx, d, current, budget)

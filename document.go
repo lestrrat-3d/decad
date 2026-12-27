@@ -306,7 +306,7 @@ func (d *Document) commitOperationSpanPrefixTransformIn(ctx context.Context, c *
 	d.placeLocked(bodyIdentityNode(produced), dest)
 	stampOperationWarningKind(produced, kind)
 	d.appendOperationLocked(operation)
-	if kind == OperationExtrude || kind == OperationTransform {
+	if kind == OperationExtrude || movesRigidly(kind) {
 		if witness := prismrecord.SealCircleBuildWitness(ownNode(produced)); witness != nil {
 			if d.circleBuilds == nil {
 				d.circleBuilds = make(map[*Body]*prismrecord.CircleBuildWitness)
@@ -831,7 +831,7 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 		if err != nil {
 			return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
 		}
-		placed, err := placeBodyPayload(ctx, shape, d, ref, composed, kind == OperationTransform)
+		placed, err := placeBodyPayload(ctx, shape, d, ref, composed, movesRigidly(kind))
 		if err != nil {
 			return nil, err
 		}
@@ -839,7 +839,7 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 			facetedrecord.BindCopyLineage(ownNode(placed), source.CopyLineage.Source, composed, false, nil)
 		}
 		carryCorners(placed, shape, t)
-		if kind == OperationTransform && boolupstream.Named(ownNode(shape)) {
+		if movesRigidly(kind) && boolupstream.Named(ownNode(shape)) {
 			boolupstream.AttachMoved(ownNode(placed), ownNode(shape))
 		}
 		return placed, nil
@@ -856,13 +856,19 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 	}
 	inputs := append([]OperationInput{{Body: body, Role: operationRoleSource, Use: InputConsumed}}, additionalInputs...)
 	var publication *transformPublication
-	if kind == OperationTransform {
+	if movesRigidly(kind) {
 		publication = &transformPublication{source: body, motion: t, composed: composed}
 	}
 	if err := d.commitOperationSpanPrefixTransformIn(ctx, nil, kind, inputs, placed, 0, 1, publication, body); err != nil {
 		return nil, err
 	}
 	return placed, nil
+}
+
+// movesRigidly reports whether an operation of this kind places its one source under a rigid motion, so that
+// whatever follows a move follows it: a [QuarterTurn] is a [Transform] by an exact matrix.
+func movesRigidly(kind OperationKind) bool {
+	return kind == OperationTransform || kind == OperationQuarterTurn
 }
 
 // exactIdentity reports whether t is exactly the identity motion: unit axes
