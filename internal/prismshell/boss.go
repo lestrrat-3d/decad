@@ -186,9 +186,13 @@ func RecordedBossCircle(p profileRecord) (RoundBossCircle, bool) {
 // cavity above the plate top inside it.
 type BossShellRect struct{ Boss, Upper BossRect }
 
-// BossShellBand records the rounded cavity transition of an inward shell on a
-// rectangular plate with the rectangular bosses of Rects, or with the round
-// bosses of Rounds, which in either case all have the same height. Each boss has two open rings: a hole
+// BossPlateSections holds the plate and lower cavity profiles of an
+// orthogonal boss shell whose plate is not a hole-free rectangle.
+type BossPlateSections struct{ Outer, Inner profileRecord }
+
+// BossShellBand records the rounded cavity transition of an inward shell on an
+// orthogonal plate with rectangular bosses or a rectangular plate with round
+// bosses. The bosses all have the same height. Each boss has two open rings: a hole
 // of the inner ledge at LowerZ and its upper cavity walls at InterfaceZ. The
 // ledge's hole k is Rounds[k]'s, and the holes after those are the Posts',
 // which have no ring. CavityBottomZ is
@@ -196,6 +200,7 @@ type BossShellRect struct{ Boss, Upper BossRect }
 // the cavity is open through the plate bottom.
 type BossShellBand struct {
 	Plate, Lower                             BossRect
+	PlateSections                            *BossPlateSections
 	Rects                                    []BossShellRect
 	Rounds                                   []RoundBossCircle
 	Posts                                    []RoundPost

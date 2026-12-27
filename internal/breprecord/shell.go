@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/filletband"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/prismshell"
@@ -393,11 +394,26 @@ func measureBossShell(ctx context.Context, bp Payload, body *topo.Body) error {
 	bossCZ := scale(add(point(b.InterfaceZ), point(b.TopZ)), 1, 2)
 	upperCZ := scale(add(point(b.InterfaceZ), point(b.CavityTopZ)), 1, 2)
 	lowerCZ := scale(add(point(b.CavityBottomZ), point(b.LowerZ)), 1, 2)
-	plateV := mul(area(b.Plate), h)
-	lowerV := mul(area(b.Lower), sub(point(b.LowerZ), point(b.CavityBottomZ)))
+	lowerHeight := sub(point(b.LowerZ), point(b.CavityBottomZ))
+	var plateV, lowerV, mu, mv proofbound.RatInterval
+	if b.PlateSections == nil {
+		plateV, lowerV = mul(area(b.Plate), h), mul(area(b.Lower), lowerHeight)
+		mu = sub(mul(plateV, centerU(b.Plate)), mul(lowerV, centerU(b.Lower)))
+		mv = sub(mul(plateV, centerV(b.Plate)), mul(lowerV, centerV(b.Lower)))
+	} else {
+		outer, err := massmoment.PrismSectionMoments(ctx, b.PlateSections.Outer)
+		if err != nil {
+			return err
+		}
+		inner, err := massmoment.PrismSectionMoments(ctx, b.PlateSections.Inner)
+		if err != nil {
+			return err
+		}
+		plateV, lowerV = mul(outer[0], h), mul(inner[0], lowerHeight)
+		mu = sub(mul(outer[1], h), mul(inner[1], lowerHeight))
+		mv = sub(mul(outer[2], h), mul(inner[2], lowerHeight))
+	}
 	volume := sub(plateV, lowerV)
-	mu := sub(mul(plateV, centerU(b.Plate)), mul(lowerV, centerU(b.Lower)))
-	mv := sub(mul(plateV, centerV(b.Plate)), mul(lowerV, centerV(b.Lower)))
 	mz := sub(mul(plateV, plateCZ), mul(lowerV, lowerCZ))
 	for _, r := range b.Rects {
 		bw, bh := point(r.Boss.Width()), point(r.Boss.Height())
