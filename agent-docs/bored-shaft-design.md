@@ -369,8 +369,9 @@ The readings take the charge of a placed prism for a map that is not an exact is
 
 The image's second shape is the placement of the source's second shape where that is the mesh of its faces (§8), or an
 image of one, the shaft's placement followed by the motion composes with no rounding (`boredshaft.ExactImage`), and the
-placed mesh's own placement delta is the motion itself. A source that holds no mesh yet builds its own for this: meshing
-the moved faces proves a tilted mesh, which costs more than meshing the source and moving it. A mesh turned before takes
+placed mesh's own placement delta is the motion itself. A bored pipe that holds no mesh yet builds its own
+for this: meshing its moved faces proves a tilted mesh, which costs more than meshing the pipe and moving it. The other
+bored bodies mesh their moved faces faster than that, so their source builds none. A mesh turned before takes
 a later move as what is left after undoing its own placement, which rounds.
 The placed mesh is then that of the moved record. Otherwise it is the mesh of the moved faces. A
 turned image states the turn's rounding on its faces, and no blend reads such a face, so a turned body also keeps the
