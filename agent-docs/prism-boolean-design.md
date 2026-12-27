@@ -4898,7 +4898,7 @@ for the held point, and the vertex owes the largest:
   measure against misses, also where both walks end at one point (`recordedJunction`).
 
 A stacked build charges every face with its largest vertex. Class B gives each face the final charge of its own vertices once
-all faces are pinned (`VertexTable.Charge`).
+all faces are pinned (`VertexTable.Charge`), and the charge of every vertex of another level that splits one of its edges.
 
 They read every segment of the build, lines included. A build that does not state them all keeps every charge: aliased
 carriers, displaced circles, a re-expressed operand, a stepped class B solid, `OpposedCut` and shell stacks. Only the

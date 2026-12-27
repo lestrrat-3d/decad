@@ -281,7 +281,8 @@ func (b *cbBuild) run(ctx context.Context) (breprecord.Payload, error) {
 		}
 		f.region, f.carriers, f.delta = region, carriers, delta
 	}
-	// A later face can charge a vertex more than an earlier one did. Every face carries the final charge.
+	// A later face can charge a vertex more than an earlier one did, so every face takes the final charges here: of its own
+	// junctions, and of the vertices its edges are cut at below.
 	for i := range b.faces {
 		for _, point := range points[i] {
 			b.faces[i].delta = max(b.faces[i].delta, b.vertices.Charge(point))
@@ -295,7 +296,7 @@ func (b *cbBuild) run(ctx context.Context) (breprecord.Payload, error) {
 			func(c cbCarrier) (bool, int) {
 				g := b.geom(c)
 				return g.cyl, g.axis
-			}, errCBMiss)
+			}, func(vertex [3]float64) { f.delta = max(f.delta, b.vertices.Charge(vertex)) }, errCBMiss)
 		if err != nil {
 			return breprecord.Payload{}, err
 		}
