@@ -141,7 +141,7 @@ func ReadItemTopologyScaled(m *stepread.Model, scale ModelScale, items []int, ma
 	if scale.exact == nil {
 		return Topology{}, fmt.Errorf("%w: no model scale was read", decaderr.ErrDegenerate)
 	}
-	w := &topologyWalk{m: m, maxFaces: maxFaces, facetWork: maxFaces, edges: map[int]int{}}
+	w := &topologyWalk{m: m, maxFaces: maxFaces, facetWork: maxFaces, edges: map[int]int{}, scale: scale.mm}
 	for _, id := range items {
 		if !isItem(m.Entities[id].Name) {
 			return Topology{}, fmt.Errorf("%w: #%d is not a solid or surface model", ErrMalformed, id)
@@ -170,6 +170,7 @@ type topologyWalk struct {
 	items     int
 	t         Topology
 	edges     map[int]int
+	scale     float64
 }
 
 func (w *topologyWalk) entity(v stepread.Value, name string) (stepread.Entity, error) {
@@ -252,6 +253,10 @@ func (w *topologyWalk) shell(v stepread.Value, flipped bool) error {
 			if err := w.face(f, flipped); err != nil {
 				return err
 			}
+		}
+		if e.Name == "CLOSED_SHELL" {
+			r := &reader{m: w.m, scale: w.scale}
+			return r.checkSphereRimWalks(context.Background(), faces)
 		}
 		return nil
 	default:

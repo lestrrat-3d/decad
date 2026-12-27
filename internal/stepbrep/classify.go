@@ -184,7 +184,7 @@ func (c *classifier) loop(boundValue stepread.Value) (Loop, []classifyEdge, erro
 			return Loop{}, nil, err
 		}
 		position, ok := c.positions[edge.ID]
-		if !ok {
+		if !ok && c.positions != nil {
 			return Loop{}, nil, fmt.Errorf("%w: edge #%d is not in the topology", ErrMalformed, edge.ID)
 		}
 		w, err := c.r.edgeEnds(edge)
