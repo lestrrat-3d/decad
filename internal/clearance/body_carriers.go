@@ -147,9 +147,9 @@ func BuildBrepBodyCarriers(budget *proofbound.WorkBudget, bp breprecord.Payload)
 	if paired == 0 {
 		return BodyCarriers{Faces: faces, Delta: delta}, true, nil
 	}
-	seams, ok := pairedSeams(bp, faces, sectionTerm)
-	if !ok {
-		return no, false, nil
+	seams, ok, err := pairedSeams(budget, bp, faces, sectionTerm)
+	if err != nil || !ok {
+		return no, false, err
 	}
 	delta = proofbound.AbsSumUpper(pointTerm, bp.AxialDelta(), tiltTerm, sectionTerm)
 	return BodyCarriers{Faces: faces, Delta: delta, Moved: true, Seams: seams}, true, nil
