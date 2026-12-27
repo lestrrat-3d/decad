@@ -176,8 +176,8 @@ func trimClearRim(ma, mb *BoolMesh, i, j int, c TriContact, rim float64) float64
 // figure from an earlier Boolean (VertexNear) gives that one. Every decision still reads rim.
 func clearRim(ma, mb *BoolMesh, i, j int, c TriContact, rim float64) float64 {
 	flat := ma.flat(i) && mb.flat(j)
-	a, ownA := ma.lowerSlab(i, flat)
-	b, ownB := mb.lowerSlab(j, flat)
+	a := ma.lowerSlab(i, flat)
+	b := mb.lowerSlab(j, flat)
 	if a >= ma.contactSlab(i) && b >= mb.contactSlab(j) {
 		return rim
 	}
@@ -186,20 +186,22 @@ func clearRim(ma, mb *BoolMesh, i, j int, c TriContact, rim float64) float64 {
 		return rim
 	}
 	site := segmentSite(c.P0, c.P1)
-	if ownA && !ma.clearAt(i, site, near) || ownB && !mb.clearAt(j, site, near) {
+	// A facet's slab may already hold only clear of the chords, where trimClearRim dropped it: each facet that reads less
+	// than its whole bound is checked at the smaller rim.
+	if a < ma.wholeSlab(i) && !ma.clearAt(i, site, near) || b < mb.wholeSlab(j) && !mb.clearAt(j, site, near) {
 		return rim
 	}
 	return near
 }
 
 // lowerSlab is the lower slab of facet i: the one a lower figure carried to it gives, and, when flat allows it, its
-// face's own bound where that is less still. own reports the second, which holds only clear of the face's chords.
-func (bm *BoolMesh) lowerSlab(i int, flat bool) (float64, bool) {
+// face's own bound where that is less still.
+func (bm *BoolMesh) lowerSlab(i int, flat bool) float64 {
 	slab := min(bm.contactSlab(i), bm.nearFacet(i))
-	if flat && bm.PlanarOwn[i] < slab {
-		return bm.PlanarOwn[i], true
+	if flat {
+		slab = min(slab, bm.PlanarOwn[i])
 	}
-	return slab, false
+	return slab
 }
 
 // lowerClearRims states each rim point's smaller bound (clearRim) in near, a copy of rims, once every decision is
