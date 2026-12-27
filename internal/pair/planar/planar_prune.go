@@ -48,8 +48,9 @@ import (
 //   - The scan's own guess at the nearest pair (seedCap, planar_seed.go). Before
 //     the scan, a walk over float vertex distances finds a nearby vertex pair,
 //     and the vertices of each solid nearest to the other's are read against the
-//     facets nearest to them; the least exact distance found lowers the cap, as
-//     a hint's does, whether or not the caller named one.
+//     facets nearest to them, and the nearest of those facets' corners; the
+//     least exact distance found lowers the cap, as a hint's does, whether or
+//     not the caller named one.
 //     The cap is a candidate's exact distance, so every argument above holds
 //     for it and the answers are the same with or without the guess.
 //   - Box trees. The crossing, distance and deep-vertex scans ask a tree over
