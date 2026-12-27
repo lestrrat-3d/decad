@@ -779,7 +779,8 @@ func (k *Kernel) lineCircleEE(el, ec *clearance.CEdge, sink *clearance.CellSink)
 // inside the circle is at least the radius less its farther end's distance from
 // the axis, and one outside is at least its own distance from the axis less the
 // radius. The two are square to each other. Each reading gives up the rounding
-// of the coordinates and of the circle's float axis.
+// of the coordinates and of the circle's float axis. Where a product overflows
+// the bound is zero.
 func segmentCircleLower(a, b r3.Vec, e *clearance.CEdge) float64 {
 	charge := clearance.EnvelopeCharge([]r3.Vec{e.Center, a, b}, e.Radius)
 	ra, rb := a.Sub(e.Center), b.Sub(e.Center)
@@ -792,8 +793,13 @@ func segmentCircleLower(a, b r3.Vec, e *clearance.CEdge) float64 {
 	radial := e.Radius - math.Max(qa.Len(), qb.Len())
 	if radial <= 0 {
 		near := qa
-		if d := qb.Sub(qa); d.Dot(d) > 0 {
-			near = qa.Add(d.Scale(math.Max(0, math.Min(1, -qa.Dot(d)/d.Dot(d)))))
+		d := qb.Sub(qa)
+		square, along := d.Dot(d), -qa.Dot(d)
+		if proofbound.IsNonFinite(square) || proofbound.IsNonFinite(along) {
+			return 0 // the nearest point is not readable
+		}
+		if square > 0 {
+			near = qa.Add(d.Scale(math.Max(0, math.Min(1, along/square))))
 		}
 		radial = near.Len() - e.Radius
 	}
