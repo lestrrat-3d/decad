@@ -93,8 +93,9 @@ func BlendEdges(ctx context.Context, env topo.Env, bp breprecord.Payload, call R
 	}
 	// A face the rewrite's audits do not read can still cross a blend in space.
 	if fi, met := breploop.EdgeBlendsMeet(r.BP, r.Topo, blends); met {
-		return nil, fmt.Errorf(`%w: the face %s lies beside or below the %s (modify-design §4.3a); selector %s matched [%s]`,
-			decaderr.ErrUnsupported, r.BP.Faces[fi].Role, call.Blend.Kind, call.Sel, modifyselect.EdgesContext(call.Edges))
+		return nil, &breploop.BlendClearanceError{Err: fmt.Errorf(
+			`%w: the face %s lies beside or below the %s (modify-design §4.3a); selector %s matched [%s]`,
+			decaderr.ErrUnsupported, r.BP.Faces[fi].Role, call.Blend.Kind, call.Sel, modifyselect.EdgesContext(call.Edges))}
 	}
 	for i, blend := range blends {
 		// Rewrite appends one swept face per blend.
