@@ -445,6 +445,10 @@ const (
     // or a turned solid meets itself at a point of its axis.
     // Reading ReadingNone. Contributes Suspect.
     DiagUnprovenConnection
+    // DiagSharpInnerCorner — the body is a shell with a sharp inner corner where
+    // the true wall is rounded, or was built from one
+    // (agent-docs/orthogonal-design.md O14). Reading ReadingNone. Contributes Suspect.
+    DiagSharpInnerCorner
 )
 ```
 

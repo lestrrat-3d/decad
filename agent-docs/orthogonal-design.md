@@ -65,6 +65,12 @@ and an L-shaped mesh solid, open and closed, and read points in the wall, the mi
 L-shaped union, turned too, and a slotted block, and read the volume with one round of radius `t` along each reflex edge. Its
 internal tests read a block, a step, a through hole and a hidden pocket along each axis.
 
+O14. The grid walls of O1-O12 leave an inner corner sharp where the solid's edge turns inward with a face that stays beside
+it; the true wall is a round of radius `t` there. An `Inward`, `Centered` or `FaceThickness` shell with such an edge
+(`orthoshell.SharpCorner`) marks its body (`topo.Body.SharpWall`). Every body built from it keeps the mark, and `Verify`
+reads it `Suspect` with `DiagSharpInnerCorner`. No reader refuses over the mark. The volume and area bounds do not cover
+the rounding. The walls `internal/gridshell/` builds (O13) are rounded and carry no mark.
+
 ## Boolean
 
 `Union`, `Cut` and `Intersect` of two faceted solids every face of which squares to a world axis are computed on a

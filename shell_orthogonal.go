@@ -68,18 +68,21 @@ func shellOrthogonalCentered(ctx context.Context, d *Document, b *Body, call bre
 		removed = faceTriangles(b, payload, call.Removed)
 	}
 	wallVerts, wallTris, err := orthoshell.CenteredWalls(payload.Verts, payload.Tris, removed, call.Tmm)
-	return commitShellWalls(ctx, d, b, nil, wallVerts, wallTris, err)
+	sharp := orthoshell.SharpCorner(payload.Verts, payload.Tris, removed)
+	return commitShellWalls(ctx, d, b, nil, wallVerts, wallTris, sharp, err)
 }
 
 // shellOrthogonalOnce builds the walls of thickness t as a mesh and makes them the body that replaces b.
 func shellOrthogonalOnce(ctx context.Context, d *Document, b *Body, payload facetedPayload, removed []bool, t float64, outward bool) (*Body, bool, error) {
 	wallVerts, wallTris, err := orthoshell.Walls(payload.Verts, payload.Tris, removed, t, outward)
-	return commitShellWalls(ctx, d, b, nil, wallVerts, wallTris, err)
+	sharp := !outward && orthoshell.SharpCorner(payload.Verts, payload.Tris, removed)
+	return commitShellWalls(ctx, d, b, nil, wallVerts, wallTris, sharp, err)
 }
 
 // commitShellWalls makes the walls the orthoshell built, placed by moves, the body that replaces b, or maps its
-// refusal.
-func commitShellWalls(ctx context.Context, d *Document, b *Body, moves []r3.Transform, wallVerts []r3.Vec, wallTris [][3]int, err error) (*Body, bool, error) {
+// refusal. sharp marks a body whose inner corners are sharp where the true wall is rounded.
+func commitShellWalls(ctx context.Context, d *Document, b *Body, moves []r3.Transform, wallVerts []r3.Vec,
+	wallTris [][3]int, sharp bool, err error) (*Body, bool, error) {
 	switch {
 	case errors.Is(err, orthoshell.ErrNotOrthogonal):
 		return nil, false, nil
@@ -101,12 +104,14 @@ func commitShellWalls(ctx context.Context, d *Document, b *Body, moves []r3.Tran
 		}
 		return nil, true, fmt.Errorf("%w: the shell's walls are not a solid the evaluator can prove: %s", ErrUnsupported, err)
 	}
-	out, err := commitShellMoved(ctx, d, b, walls, moves)
+	out, err := commitShellMoved(ctx, d, b, walls, moves, sharp)
 	return out, true, err
 }
 
-// commitShellMoved places result by each of moves in turn and makes it the body that replaces b.
-func commitShellMoved(ctx context.Context, d *Document, b, result *Body, moves []r3.Transform) (*Body, error) {
+// commitShellMoved places result by each of moves in turn and makes it the body that replaces b. sharp is
+// commitShellWalls'; a placement does not keep the mark, so it is set on the placed body.
+func commitShellMoved(ctx context.Context, d *Document, b, result *Body, moves []r3.Transform,
+	sharp bool) (*Body, error) {
 	for _, m := range moves {
 		placed, err := placeBodyPayload(ctx, result, d, d.producerID(ctx), m, false)
 		if err != nil {
@@ -114,6 +119,7 @@ func commitShellMoved(ctx context.Context, d *Document, b, result *Body, moves [
 		}
 		result = placed
 	}
+	bodyNode(result).SharpWall = sharp
 	return commitModifyResult(ctx, OperationShell, b, result)
 }
 
@@ -136,7 +142,8 @@ func shellUnmoved(ctx context.Context, d *Document, b *Body, call brepmodify.She
 	}
 	if centered {
 		wallVerts, wallTris, err := orthoshell.CenteredWalls(source.Verts, source.Tris, removed, call.Tmm)
-		return commitShellWalls(ctx, d, b, held.Motions, wallVerts, wallTris, err)
+		sharp := orthoshell.SharpCorner(source.Verts, source.Tris, removed)
+		return commitShellWalls(ctx, d, b, held.Motions, wallVerts, wallTris, sharp, err)
 	}
 	if call.Inward && gridshell.Applies(source) {
 		node, built, err := gridshell.Shell(ctx, envOf(b.n.Doc, d.producerID(ctx)), source, removed, call)
@@ -144,12 +151,13 @@ func shellUnmoved(ctx context.Context, d *Document, b *Body, call brepmodify.She
 			return nil, true, err
 		}
 		if built {
-			out, err := commitShellMoved(ctx, d, b, bodyHandle(node), held.Motions)
+			out, err := commitShellMoved(ctx, d, b, bodyHandle(node), held.Motions, false)
 			return out, true, err
 		}
 	}
 	wallVerts, wallTris, err := orthoshell.Walls(source.Verts, source.Tris, removed, call.Tmm, !call.Inward)
-	return commitShellWalls(ctx, d, b, held.Motions, wallVerts, wallTris, err)
+	sharp := call.Inward && orthoshell.SharpCorner(source.Verts, source.Tris, removed)
+	return commitShellWalls(ctx, d, b, held.Motions, wallVerts, wallTris, sharp, err)
 }
 
 // shellOrthogonalPerDirection is shellOrthogonal for walls whose thickness depends on the direction they face
@@ -192,7 +200,8 @@ func shellOrthogonalPerDirection(ctx context.Context, d *Document, b *Body, call
 		removed = faceTriangles(b, payload, call.Removed)
 	}
 	wallVerts, wallTris, err := orthoshell.WallsPerDirection(payload.Verts, payload.Tris, removed, tNeg, tPos)
-	return commitShellWalls(ctx, d, b, nil, wallVerts, wallTris, err)
+	sharp := orthoshell.SharpCorner(payload.Verts, payload.Tris, removed)
+	return commitShellWalls(ctx, d, b, nil, wallVerts, wallTris, sharp, err)
 }
 
 // faceTriangles marks the facets of payload that belong to the given faces of b.

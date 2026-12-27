@@ -785,6 +785,10 @@ gap tolerance. `Verify` reads such a body as `decad.Suspect` with `decad.DiagUnp
 touch there. Overlap them by a real depth, or keep them as separate bodies. A turned body that a Boolean leaves
 pinched at a point of its axis, such as a round bar less a ball that touches its end face, reads the same.
 
+An inward `decad.Shell` of a mesh solid, or of a Boolean result it cannot shell exactly, can leave an inner corner sharp
+where the true wall is rounded with the thickness as radius. `Verify` reads that body, and every body built from it, as
+`decad.Suspect` with `decad.DiagSharpInnerCorner`. Its volume and area bounds do not cover the rounding.
+
 ## Motion, linkages and contact
 
 - `Document.VerifyMotion` sweeps moving bodies along a `decad.Motion` and reports collisions. Tune it with
