@@ -17,9 +17,11 @@ import (
 // their rounded floats, their pre-weld bounds, and per facet the corners, the
 // source face and the facet bound.
 type PlanarMesh struct {
-	Xverts     []proof.Xpt
-	Approx     []r3.Vec
-	Xbeta      []float64
+	Xverts []proof.Xpt
+	Approx []r3.Vec
+	Xbeta  []float64
+	// XLow, when set, is each vertex's lower claim, carried with it.
+	XLow       []float64
 	Tris       [][3]int
 	Src        []int
 	FacetBound []float64
@@ -208,6 +210,9 @@ func simplifyPlanarFaces(ctx context.Context, budget *proofbound.WorkBudget, in 
 		out.Xverts = append(out.Xverts, in.Xverts[v])
 		out.Approx = append(out.Approx, in.Approx[v])
 		out.Xbeta = append(out.Xbeta, in.Xbeta[v])
+		if in.XLow != nil {
+			out.XLow = append(out.XLow, in.XLow[v])
+		}
 	}
 	for i, t := range out.Tris {
 		out.Tris[i] = [3]int{remap[t[0]], remap[t[1]], remap[t[2]]}

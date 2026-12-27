@@ -684,7 +684,7 @@ func (h historyProducers) SameSetProducer(n *topo.Body) (*topo.Body, bool) {
 	}
 	switch op.kind {
 	case OperationRefine:
-	case OperationTransform:
+	case OperationTransform, OperationQuarterTurn:
 		if _, ok := h.d.identityPlacements[bodyHandle(n)]; !ok {
 			return nil, false
 		}
@@ -698,7 +698,7 @@ func (h historyProducers) SameSetProducer(n *topo.Body) (*topo.Body, bool) {
 	return recordedSource(n, in.Body), true
 }
 
-// PlacementMove reports the source of n when one Transform, mirror or copy produced it. A mirrored join is recorded as a
+// PlacementMove reports the source of n when one Transform, quarter turn, mirror or copy produced it. A mirrored join is recorded as a
 // mirror too, and pointquery tells it by its map.
 func (h historyProducers) PlacementMove(n *topo.Body) (pointquery.Move, bool) {
 	h.d.n.LiveMu.RLock()
@@ -710,7 +710,7 @@ func (h historyProducers) PlacementMove(n *topo.Body) (pointquery.Move, bool) {
 	move := pointquery.Move{Mirrored: op.kind == OperationMirrored || op.kind == OperationMirroredCopy,
 		Copied: op.kind == OperationCopy || op.kind == OperationMirroredCopy}
 	in := op.inputs[0] // the source, before the body that a mirror plane names
-	if !move.Mirrored && !move.Copied && op.kind != OperationTransform || in.Body == nil || in.Role != operationRoleSource ||
+	if !move.Mirrored && !move.Copied && !movesRigidly(op.kind) || in.Body == nil || in.Role != operationRoleSource ||
 		in.Body.n.Doc != n.Doc {
 		return pointquery.Move{}, false
 	}

@@ -5,24 +5,23 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/units"
 )
 
-// QuarterTurn returns the command that turns a faceted solid by a whole number of quarter turns about an axis
-// through about, a world axis with the right-hand sense. Do returns the result as a new solid, retiring b
-// (agent-docs/orthogonal-design.md B9). A quarter turn only exchanges and negates coordinates, so the
-// turned solid is exact where [Transform] by a 90 degree [r3.Rotation] is not: its vertices stay unbounded and it
-// stays on the exact routes of an axis-square solid.
+// QuarterTurn returns the command that turns a solid by a whole number of quarter turns about an axis through about,
+// a world axis with the right-hand sense. Do returns the turned body, retiring b (agent-docs/orthogonal-design.md B10).
+// It is [Transform] by that rotation, stated so that nothing rounds: the matrix holds only 0, 1 and -1, so the turned
+// solid keeps its faces, names and bounds, and a solid with unbounded vertices stays one.
 //
-// b MUST be a live faceted solid whose held vertices carry no bound, such as a mesh solid, or a straight-sided
-// extrusion or Boolean result whose corners are exact floats, otherwise
-// ErrUnsupported. axis MUST be exactly a world axis, +X, +Y, +Z or its negative, otherwise ErrUnsupported; turns
-// turn counter-clockwise looking down the axis toward its origin when positive and the other way when
-// negative, and a multiple of four turns changes nothing, which is ErrDegenerate. A turn whose coordinates
-// cannot be held exactly (about a point the sums round on) is ErrUnsupported and changes nothing. A nil
-// context or body is ErrDegenerate.
+// b MUST be a live solid whose held vertices carry no bound, such as a mesh solid, a straight-sided extrusion or
+// Boolean result whose corners are exact floats, or a shell of one with rounded inner walls, otherwise ErrUnsupported.
+// axis MUST be exactly a world axis, +X, +Y, +Z or its negative, otherwise ErrUnsupported; turns turn
+// counter-clockwise looking down the axis toward its origin when positive and the other way when negative, and a
+// multiple of four turns changes nothing, which is ErrDegenerate. A turn whose coordinates across the axis cannot be
+// held exactly (about a point the sums round on) is ErrUnsupported and changes nothing. A nil context or body is
+// ErrDegenerate.
 func QuarterTurn(b *Body, axis, about r3.Vec, turns int) *QuarterTurnCommand {
 	c := &QuarterTurnCommand{b: b, axis: axis, about: about, turns: turns}
 	if b == nil {
@@ -31,7 +30,7 @@ func QuarterTurn(b *Body, axis, about r3.Vec, turns int) *QuarterTurnCommand {
 	return c
 }
 
-// QuarterTurnCommand turns a faceted solid by whole quarter turns. Build it with [QuarterTurn].
+// QuarterTurnCommand turns a solid by whole quarter turns. Build it with [QuarterTurn].
 type QuarterTurnCommand struct {
 	state       opcommand.State // consumed flag and first recorded fault
 	b           *Body           // stored as given
@@ -77,39 +76,48 @@ func quarterTurn(ctx context.Context, b *Body, axis, about r3.Vec, turns int) (*
 	if quarters == 0 {
 		return nil, fmt.Errorf(`%w: a whole number of turns changes nothing`, ErrDegenerate)
 	}
-	if err := readOperands(ctx, &b); err != nil {
-		return nil, err
+	payload := ownNode(b).ReadPayload()
+	if payload == nil {
+		return nil, fmt.Errorf(`%w: this evaluator cannot place a body it did not build`, ErrUnsupported)
 	}
-	payload, ok := squareSidedMesh(ctx, b)
-	if !ok {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		return nil, fmt.Errorf(`%w: QuarterTurn takes a faceted solid, such as a mesh solid`, ErrUnsupported)
-	}
-	for _, beta := range payload.VertexBound {
-		if beta != 0 {
-			return nil, fmt.Errorf(`%w: QuarterTurn takes a faceted solid whose held vertices carry no bound`, ErrUnsupported)
-		}
-	}
-	verts, err := quarterTurnVerts(payload.Verts, index, quarters, about)
+	t, err := exactQuarterTurn(b, payload.Transform().Translation(), index, quarters, about)
 	if err != nil {
 		return nil, err
 	}
-	mesh, err := NewMeshBody(ctx, verts, payload.Tris)
-	if err != nil {
-		return nil, err
-	}
-	turned, err := solidFromMeshBody(ctx, d, mesh)
-	if err != nil {
-		// A cancel inside the conversion is the caller's, not an unsupported solid.
-		if cerr := ctx.Err(); cerr != nil {
-			return nil, cerr
+	// Everything from here is Transform's: the turn is only another way to state its exact motion.
+	return transform(ctx, b, t, OperationQuarterTurn)
+}
+
+// exactQuarterTurn is the motion of quarters quarter turns about the world axis index through about, as r3 states it:
+// entries of 0, 1 and -1 and a translation held exactly. It refuses where a held vertex of b carries a bound, or where
+// a vertex or placed, the translation of b's placement, does not turn exactly.
+func exactQuarterTurn(b *Body, placed r3.Vec, index, quarters int, about r3.Vec) (r3.Transform, error) {
+	vertices := b.Vertices()
+	held := make([]r3.Vec, 0, len(vertices)+2)
+	for i, v := range vertices {
+		p := v.Position()
+		if p.Bound.Mag() != 0 {
+			return r3.Transform{}, fmt.Errorf(`%w: QuarterTurn takes a solid whose held vertices carry no bound, vertex %d does`,
+				ErrUnsupported, i)
 		}
-		return nil, fmt.Errorf("%w: the turned solid is not one the evaluator can prove: %s", ErrUnsupported, err)
+		held = append(held, p.Value)
 	}
-	facetedrecord.CarryGridBoolean(bodyNode(turned), payload)
-	return commitModifyResult(ctx, OperationQuarterTurn, b, turned)
+	// The turned origin is the translation of the turn, and the turned translation that of the composed placement.
+	held = append(held, r3.Vec{}, placed)
+	turned, err := quarterTurnVerts(held, index, quarters, about)
+	if err != nil {
+		return r3.Transform{}, err
+	}
+	axes := [3]r3.Vec{{X: 1}, {Y: 1}, {Z: 1}}
+	turn, err := r3.Rotation(axes[index], units.Degrees(float64(90*quarters)))
+	if err != nil {
+		return r3.Transform{}, err
+	}
+	shift, err := r3.Translation(turned[len(vertices)])
+	if err != nil {
+		return r3.Transform{}, err
+	}
+	return turn.Then(shift)
 }
 
 // quarterTurnVerts turns the held vertices by quarters (1 to 3) quarter turns about the world axis index through about,
@@ -123,7 +131,7 @@ func quarterTurnVerts(held []r3.Vec, index, quarters int, about r3.Vec) ([]r3.Ve
 	for i, p := range held {
 		pc := [3]float64{p.X, p.Y, p.Z}
 		var c [3]float64
-		for k := range 3 {
+		for _, k := range []int{u, v} { // the turn leaves the coordinate along the axis as it is
 			// The coordinate relative to the centre must be held exactly: the sum has no rounding error.
 			sum, exact := exactSum(pc[k], -o[k])
 			if !exact {
@@ -134,8 +142,8 @@ func quarterTurnVerts(held []r3.Vec, index, quarters int, about r3.Vec) ([]r3.Ve
 		for range quarters {
 			c[u], c[v] = -c[v], c[u]
 		}
-		var q [3]float64
-		for k := range 3 {
+		q := pc
+		for _, k := range []int{u, v} {
 			sum, exact := exactSum(o[k], c[k])
 			if !exact {
 				return nil, fmt.Errorf(`%w: vertex %d does not turn exactly about the centre`, ErrUnsupported, i)

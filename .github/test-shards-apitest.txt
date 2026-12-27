@@ -4276,3 +4276,10 @@
 10	17.00	TestVerifyTouchWithinWidth
 10	0.20	TestChamferAtTheClosedEndOfASlot
 10	0.20	TestPartialChamferOverAPocketFromBelow
+11	0.20	TestQuarterTurnOfAShellWithRoundedWalls
+11	0.20	TestQuarterTurnKeepsUpstreamCapRoles
+11	0.20	TestQuarterTurnOfASharpShellStaysSuspect
+1	0.50	TestShellOneOfTwoBossTopsRefused
+1	2.00	TestShellTwoRectangularFeatures
+1	0.50	TestShellTwoBossesOfTwoHeightsRefused
+15	0.50	TestUnionBesideCutFarFromRoundHoleSections

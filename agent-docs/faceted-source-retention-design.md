@@ -826,6 +826,24 @@ the planar record (tessellation §2) covers:
   of the held segment, so the box around the segment must stay farther from every chord than the chording's reach plus
   that rim bound. A contact that fails this for either facet reads both faces' whole bounds, because the wider
   rim reaches farther than the other facet was cleared for.
+- A facet that is not clear as a whole can still carry a clear contact: a fan from a hole vertex keeps the trim's
+  bound over its whole length, however far from the hole a cut crosses it. Where both facets lie on flat faces and the
+  whole segment, widened by each face's reach and by the rim bound of the two own bounds, is clear of both faces'
+  chords, the rim point has that rim bound of the two own bounds as a **lower figure**.
+
+**Lower figures.** A lower figure is a second bound per vertex, never larger than the stated one. Only the put-off
+contact check of `Verify` (and of the reads that run it) reads it, as that operand's bound. Every stated bound, facet
+bound, slab and decision of every operation is what it is without lower figures, so none rises.
+
+- An operation that puts its contact check off records them. A rim point takes the figure above, or the larger of its
+  corner figure and its segments' figures; a kept vertex takes the operand's; a split point takes the operand facet's.
+- They pass the weld by stitching the kept facets a second time with the lower figures in place of the bounds. The
+  result states them only where that stitch gives the same vertices, triangles and sources bit for bit. Where it does
+  not, and beside a crossing of circle intervals, the result states none and the check reads the stated bounds.
+- A facet with a lower figure carried from an earlier Boolean gives it to the next rim directly: it is a true bound for
+  that facet, so the rim bound of two such figures holds.
+- The payload holds them with a digest of the vertices and stated bounds they were recorded for, so a placement, a
+  charge or any other change of the mesh drops them.
 
 **Displaced plane.** A retained `Plane` that states `AxialDelta` δ (a source
 whose level does not convert exactly) may lie δ off its tag along the normal.

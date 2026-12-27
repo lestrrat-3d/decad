@@ -26,6 +26,8 @@ type CornerSurface struct {
 	// Slid holds the held places of the corners, as true, and of the points a corner may have passed (FacetSlabs).
 	Slid    map[r3.Vec]bool
 	reaches []CornerReach // of the corners read (Clear)
+	// near, when set, collects each rim point's figure with its segments' near bounds, for lowerClearRims.
+	near map[string]float64
 }
 
 // slide records that the bound of the rim point at the position at covers a slide along the rim, and whether the point is a corner.

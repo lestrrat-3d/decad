@@ -170,6 +170,61 @@ func trimClearRim(ma, mb *BoolMesh, i, j int, c TriContact, rim float64) float64
 	return max(rim, RimBound(ma.wholeSlab(i), mb.wholeSlab(j), c.Sin2))
 }
 
+// clearRim returns the smaller of rim and the bound the facets' lower figures give. A facet of a flat face that
+// reaches a curved trim reads the face's whole bound, however far from the trim this contact lies; between two flat
+// faces, where the contact is clear of both faces' chords, each facet gives its own bound. A facet that carries a lower
+// figure from an earlier Boolean (VertexNear) gives that one. Every decision still reads rim.
+func clearRim(ma, mb *BoolMesh, i, j int, c TriContact, rim float64) float64 {
+	flat := ma.flat(i) && mb.flat(j)
+	a := ma.lowerSlab(i, flat)
+	b := mb.lowerSlab(j, flat)
+	if a >= ma.contactSlab(i) && b >= mb.contactSlab(j) {
+		return rim
+	}
+	near := RimBound(a, b, c.Sin2)
+	if near >= rim {
+		return rim
+	}
+	site := segmentSite(c.P0, c.P1)
+	// A facet's slab may already hold only clear of the chords, where trimClearRim dropped it: each facet that reads less
+	// than its whole bound is checked at the smaller rim.
+	if a < ma.wholeSlab(i) && !ma.clearAt(i, site, near) || b < mb.wholeSlab(j) && !mb.clearAt(j, site, near) {
+		return rim
+	}
+	return near
+}
+
+// lowerSlab is the lower slab of facet i: the one a lower figure carried to it gives, and, when flat allows it, its
+// face's own bound where that is less still.
+func (bm *BoolMesh) lowerSlab(i int, flat bool) float64 {
+	slab := min(bm.contactSlab(i), bm.nearFacet(i))
+	if flat {
+		slab = min(slab, bm.PlanarOwn[i])
+	}
+	return slab
+}
+
+// lowerClearRims states each rim point's smaller bound (clearRim) in near, a copy of rims, once every decision is
+// made. stated holds each point's figure with its segments' near bounds, as the corner rule read it; ends are the
+// in-plane contacts', and bounds the points a coplanar pair bounds, which keep theirs.
+func lowerClearRims(near, stated map[string]float64, ends []inPlaneEnd, bounds map[string]float64) {
+	for _, e := range ends {
+		if low, ok := stated[e.key]; ok && e.rim > low {
+			stated[e.key] = e.rim
+		}
+	}
+	for k, low := range stated {
+		if _, settled := bounds[k]; !settled && low < near[k] {
+			near[k] = low
+		}
+	}
+}
+
+// flat reports whether facet i lies on a planar face whose record states its own bound.
+func (bm *BoolMesh) flat(i int) bool {
+	return bm.PlanarOwn != nil && !math.IsInf(bm.PlanarOwn[i], 1)
+}
+
 // trimmed reports whether facet i lies on a planar face with a curved trim and
 // reads less than that face's whole bound.
 func (bm *BoolMesh) trimmed(i int) bool {
@@ -178,6 +233,12 @@ func (bm *BoolMesh) trimmed(i int) bool {
 
 func (bm *BoolMesh) trimClear(i int, site [2]r3.Vec, rim float64) bool {
 	return !bm.trimmed(i) || ChordClear(site[0], site[1], bm.PlanarChords[i], proofbound.AbsSumUpper(bm.PlanarReach[i], rim))
+}
+
+// clearAt reports whether every point within rim of site is clear of the chords of facet i's face.
+func (bm *BoolMesh) clearAt(i int, site [2]r3.Vec, rim float64) bool {
+	return bm.PlanarChords == nil || len(bm.PlanarChords[i]) == 0 ||
+		ChordClear(site[0], site[1], bm.PlanarChords[i], proofbound.AbsSumUpper(bm.PlanarReach[i], rim))
 }
 
 // wholeSlab is the slab of facet i that holds beside a curved trim too.

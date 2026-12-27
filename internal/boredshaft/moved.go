@@ -91,6 +91,17 @@ func (m *mover) share(rec topo.Payload) bool {
 	return true
 }
 
+// Piped reports that rec is the record of a pipe with bores through its wall, one wall or both.
+func Piped(rec topo.Payload) bool {
+	switch p := rec.(type) {
+	case Payload:
+		return p.tube != nil
+	case Drilled:
+		return true
+	}
+	return false
+}
+
 // ExactImage reports that motion carries the solid rec denotes onto the solid its moved record denotes, exactly: the one
 // placement the moved operands take is the shaft's followed by motion with no rounding.
 func ExactImage(rec topo.Payload, motion r3.Transform) bool {

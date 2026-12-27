@@ -29,7 +29,7 @@ func RefuseClosed(payload topo.Payload) error {
 	case facetedrecord.Payload:
 		return fmt.Errorf(`%w: this evaluator modifies no faceted boolean result (modify-reach SX9)`, decaderr.ErrUnsupported)
 	case breprecord.Payload, stackedrecord.Payload:
-		return fmt.Errorf(`%w: this evaluator does not build a closed shell of this brep or stacked receiver; it builds one of a brep record that reads as a prism along a reference axis, or inward of a rectangular plate with one rectangular boss or pocket or with round bosses (modify-general SG2)`, decaderr.ErrUnsupported)
+		return fmt.Errorf(`%w: this evaluator does not build a closed shell of this brep or stacked receiver; it builds one of a brep record that reads as a prism along a reference axis, or inward of a rectangular plate with rectangular or round bosses or rectangular pockets (modify-general SG2)`, decaderr.ErrUnsupported)
 	case revolveplan.Payload:
 		if len(p.Profile.Holes) > 0 {
 			return fmt.Errorf(`%w: a closed shell of a revolve whose meridian holds a hole is outside the shell extension (modify-reach SX8)`, decaderr.ErrUnsupported)

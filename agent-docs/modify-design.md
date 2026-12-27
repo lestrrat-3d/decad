@@ -3726,9 +3726,15 @@ shells in this order: the rectangular boss (this section), the circular boss
 stacked record, its face view and `stackedshell.Call`, in which root states
 the sense, the thickness and whether the one removed face is the receiver's
 cap-end or cap-start face. The rectangular-boss builder admits one nested,
-hole-free pair of axis-aligned rectangular slabs in the same frame. Both
+pair of slabs in the same frame: one hole-free axis-aligned rectangle below,
+and one or more such rectangles strictly inside it above, apart from each
+other. Both
 sections and all levels must have zero displacement. The lower slab is the
-plate, the upper slab is the boss for the top-open and bottom-open calls.
+plate, and the upper slab is the bosses for the top-open and bottom-open calls.
+Each boss has its own lower inset, ledge hole and four root patches, and every
+gate below holds for each. A top opening removes the top of every boss; a
+selection of some of them is refused. Bosses of two heights are more than two
+slabs, which this route does not read.
 `ShellClosed` (`stackedshell.Closed`) accepts that order and the reverse
 order, where the lower slab is narrower.
 The reverse order negates both slab intervals and each section's V coordinate,
@@ -3818,8 +3824,10 @@ verified tessellation.
 
 Before route S's through-cut reading, `stackedshell.Build` admits two slabs in
 one frame: a hole-free axis-aligned outer rectangle below an interface, and
-the same outer rectangle with one nested rectangular hole above it. The one
-removed face is the top cap or the plate bottom, or no face is removed
+the same outer rectangle with one or more nested rectangular holes above it.
+The pockets share one floor level and stand more than `2t` apart, so the walls
+round two pockets do not meet; each has its own wall, floor underside and patches.
+The removed faces are the top cap or the plate bottom, or no face is removed
 (`stackedshell.Closed`), and the sense is inward. Sections, levels and
 thickness must have zero displacement. The pocket must leave more than `2t`
 below its floor and between its edges and the outer rectangle; both

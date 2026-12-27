@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -17,18 +18,34 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
-// rectBoss handles only the exact two-slab, nested rectangular case, open at
-// its cap end, open at its cap start (the plate bottom) or, with no removed
-// face, closed. An unrelated stack falls through to the ordinary Shell route.
+// rectBoss handles only the exact two-slab case of rectangular bosses of one height strictly inside a rectangular
+// plate, open at a single boss's cap end, open at its cap start (the plate bottom) or, with no removed
+// face, closed. The slab's regions are apart, so no two bosses' cavity walls meet. An unrelated stack falls through to
+// the ordinary Shell route.
 func rectBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view breprecord.Payload,
 	call Call) (*topo.Body, bool, error) {
-	if !twoSlabs(sp) {
+	if len(sp.Slabs) != 2 || len(sp.Slabs[0].Regions) != 1 || len(sp.Slabs[1].Regions) == 0 {
 		return nil, false, nil
 	}
-	plate, pOK := prismshell.RecordedBossRect(sp.Slabs[0].Regions[0])
-	boss, bOK := prismshell.RecordedBossRect(sp.Slabs[1].Regions[0])
-	if !pOK || !bOK || !(boss.U0 > plate.U0 && boss.V0 > plate.V0 && boss.U1 < plate.U1 && boss.V1 < plate.V1) {
+	plate, ok := prismshell.RecordedBossRect(sp.Slabs[0].Regions[0])
+	if !ok {
 		return nil, false, nil
+	}
+	bosses := make([]prismshell.BossRect, len(sp.Slabs[1].Regions))
+	for i, region := range sp.Slabs[1].Regions {
+		if bosses[i], ok = prismshell.RecordedBossRect(region); !ok {
+			return nil, false, nil
+		}
+		if b := bosses[i]; !(b.U0 > plate.U0 && b.V0 > plate.V0 && b.U1 < plate.U1 && b.V1 < plate.V1) {
+			return nil, false, nil
+		}
+		// Bosses that touch share a point of the ledge, which no face loop here records.
+		for _, o := range bosses[:i] {
+			b := bosses[i]
+			if b.U0 <= o.U1 && o.U0 <= b.U1 && b.V0 <= o.V1 && o.V0 <= b.V1 {
+				return nil, false, nil
+			}
+		}
 	}
 	closed := call.Removed == 0
 	bottomOpen := call.CapStart
@@ -43,16 +60,18 @@ func rectBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view 
 	}
 	a, b := sp.Slabs[0], sp.Slabs[1]
 	t := call.T
-	if !(a.Z1-a.Z0 > 2*t && boss.Width() > 2*t && boss.Height() > 2*t &&
-		boss.U0 > plate.U0+t && boss.V0 > plate.V0+t && boss.U1 < plate.U1-t && boss.V1 < plate.V1-t) {
-		// a.Z1-a.Z0 > 2t is stricter than the bottom-open geometry needs; it
-		// is kept so every arm shares one exactness gate.
+	// a.Z1-a.Z0 > 2t is stricter than the bottom-open geometry needs; it
+	// is kept so every arm shares one exactness gate.
+	if !(a.Z1-a.Z0 > 2*t) || slices.ContainsFunc(bosses, func(b prismshell.BossRect) bool {
+		return !(b.Width() > 2*t && b.Height() > 2*t &&
+			b.U0 > plate.U0+t && b.V0 > plate.V0+t && b.U1 < plate.U1-t && b.V1 < plate.V1-t)
+	}) {
 		return refuse("has insufficient plate thickness, wall, or root clearance")
 	}
 	if (closed || bottomOpen) && b.Z1-b.Z0 <= t {
 		return refuse("has no cavity below the kept boss roof")
 	}
-	lower, upper := plate.Inset(t), boss.Inset(t)
+	lower := plate.Inset(t)
 	lowerZ := a.Z1 - t
 	cavityTopZ, cavityBottomZ := b.Z1, a.Z0+t
 	if bottomOpen {
@@ -69,10 +88,11 @@ func rectBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view 
 		proofbound.ExactSumRound(a.Z1-a.Z0, a.Z1, -a.Z0) != 0 ||
 		proofbound.ExactSumRound(b.Z1-b.Z0, b.Z1, -b.Z0) != 0 ||
 		proofbound.ExactSumRound(a.Z1-a.Z0-2*t, a.Z1, -a.Z0, -t, -t) != 0 ||
-		!prismshell.BossRectArithmeticExact(plate, t) || !prismshell.BossRectArithmeticExact(boss, t) {
+		!prismshell.BossRectArithmeticExact(plate, t) ||
+		slices.ContainsFunc(bosses, func(b prismshell.BossRect) bool { return !prismshell.BossRectArithmeticExact(b, t) }) {
 		return refuse("needs exactly represented offset coordinates")
 	}
-	// The source view has one top cap and one bottom cap. All faces but the
+	// The source view has one top cap for each boss and one bottom cap. All faces but the
 	// removed cap keep their recorded geometry; the result gets new
 	// face(k)/wall(k) roles on rebuild. The removed cap is the top cap, the bottom cap when bottomOpen, and
 	// none when closed.
@@ -80,14 +100,25 @@ func rectBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view 
 	if bottomOpen {
 		capZ, capOutward, capName = a.Z0, false, "bottom cap"
 	}
-	capIdx, why := soleCap(view.Faces, capZ, capOutward, capName)
-	if why != "" {
-		return refuse(why)
+	// A top opening removes every boss top, a bottom one the one bottom cap.
+	caps := 1
+	if !bottomOpen {
+		caps = len(bosses)
 	}
-	if closed {
-		capIdx = -1
+	removed := func(f breprecord.Face) bool {
+		return !closed && f.Planar() && f.Outward == capOutward && f.Z0 == capZ
 	}
-	r := newRecord(sp, view, capIdx, 16)
+	found := 0
+	for _, f := range view.Faces {
+		if removed(f) {
+			found++
+		}
+	}
+	if !closed && found != caps {
+		return refuse(fmt.Sprintf("has %d faces at its %s, expected %d", found, capName, caps))
+	}
+	r := newRecord(sp, view, -1, 6+10*len(bosses))
+	r.p.Faces = slices.DeleteFunc(r.p.Faces, removed)
 	outerFaceCount := len(r.p.Faces)
 	if bottomOpen {
 		// The cavity runs through the plate bottom: one annulus rim between
@@ -101,22 +132,31 @@ func rectBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view 
 		r.plane(lower.Profile(), cavityBottomZ, true)
 	}
 	r.walls(lower.Profile(), cavityBottomZ, lowerZ, true)
-	ledge, err := annulus(ctx, lower.Profile(), boss.Profile())
-	if err != nil {
-		return nil, true, err
+	ledge := lower.Profile()
+	for _, boss := range bosses {
+		hole, err := offset2d.ReverseLoopRecordContext(ctx, boss.Profile().Outer)
+		if err != nil {
+			return nil, true, err
+		}
+		ledge.Holes = append(ledge.Holes, hole)
 	}
 	ledgeFace := r.plane(ledge, lowerZ, false)
-	r.walls(upper.Profile(), b.Z0, cavityTopZ, true)
-	if closed || bottomOpen {
-		r.plane(upper.Profile(), cavityTopZ, false)
-	} else {
+	rects := make([]prismshell.BossShellRect, len(bosses))
+	for i, boss := range bosses {
+		upper := boss.Inset(t)
+		rects[i] = prismshell.BossShellRect{Boss: boss, Upper: upper}
+		r.walls(upper.Profile(), b.Z0, cavityTopZ, true)
+		if closed || bottomOpen {
+			r.plane(upper.Profile(), cavityTopZ, false)
+			continue
+		}
 		rim, err := annulus(ctx, boss.Profile(), upper.Profile())
 		if err != nil {
 			return nil, true, err
 		}
 		r.plane(rim, b.Z1, true)
 	}
-	r.p.BossShell = &prismshell.BossShellBand{Plate: plate, Boss: boss, Lower: lower, Upper: upper,
+	r.p.BossShell = &prismshell.BossShellBand{Plate: plate, Lower: lower, Rects: rects,
 		Z0: a.Z0, InterfaceZ: a.Z1, TopZ: b.Z1, CavityTopZ: cavityTopZ,
 		CavityBottomZ: cavityBottomZ, LowerZ: lowerZ, T: t, LedgeFace: ledgeFace, Frame: sp.Frame,
 		OuterFaceCount: outerFaceCount, Closed: closed}
@@ -158,7 +198,8 @@ func roundBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view
 		}
 	}
 	closed, bottomOpen := call.Removed == 0, call.CapStart
-	if !call.Inward || !closed && !call.CapEnd && !bottomOpen {
+	// Only one round boss's top opens here; several together are another route's.
+	if !call.Inward || !closed && (!call.CapEnd || call.Removed != 1) && !bottomOpen {
 		return nil, false, nil
 	}
 	refuse := func(why string) (*topo.Body, bool, error) {

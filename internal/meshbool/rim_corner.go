@@ -20,6 +20,8 @@ type rimSegment struct {
 	key   [2]string
 	facet [2]int
 	rim   float64
+	// near is the smaller bound lowerClearRims states for the ends, rim where there is none.
+	near  float64
 	fixed bool
 	// inside[k][e] marks end e as strictly inside facet[k], on none of its edges.
 	inside [2][2]bool
@@ -32,6 +34,8 @@ func insideFacets(c TriContact) [2][2]bool {
 
 // rimPoint is a point where rim segments end, with the bound it takes.
 type rimPoint struct {
+	// near is rim with the segments' near bounds in place of their own.
+	near   float64
 	key    string
 	at     r3.Vec
 	segs   []int
@@ -186,6 +190,7 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 			return false, err
 		}
 		if !ok || bound.rim > vague {
+			p.near = p.rim
 			// No place is stated for a corner on a crease that runs along a facet, unless the crease rests on the other's
 			// surface: the corner then keeps its segments' bound. Ma.Along bounds how far apart the surfaces lie there
 			// when that is first read (AlongRead).
@@ -196,6 +201,7 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 			}
 			continue
 		}
+		p.near = max(p.near, bound.rim)
 		p.rim, p.moved, p.decided, p.corner, corners = max(p.rim, bound.rim), bound.rim, bound.decided, true, true
 		p.runs = runs
 	}
@@ -212,6 +218,11 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 		}
 	}
 	if !corners {
+		if ma.Corners.near != nil {
+			for _, p := range points {
+				ma.Corners.near[p.key] = p.near
+			}
+		}
 		return unproven, nil
 	}
 	raised := 0.0
@@ -261,6 +272,7 @@ func rimPoints(segs []rimSegment, settled map[string]float64) []rimPoint {
 			}
 			points[k].segs = append(points[k].segs, s)
 			points[k].rim = max(points[k].rim, seg.rim)
+			points[k].near = max(points[k].near, seg.near)
 		}
 	}
 	slices.SortFunc(points, func(a, b rimPoint) int { return cmp.Compare(a.key, b.key) })
@@ -318,7 +330,9 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 						return err
 					}
 					near := min(along, proofbound.AbsSumUpper(away, c.moved))
-					if near > points[k].rim {
+					// Passes past a point's near bound count toward the figure lowerClearRims states; those within its
+					// bound change nothing else.
+					if near > points[k].rim || pair[0].bm.Corners.near != nil && near > points[k].near {
 						passed[k] = append(passed[k], pass{i, near})
 					}
 				}
@@ -360,6 +374,9 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 		}
 	}
 	for i, p := range points {
+		if stated := pair[0].bm.Corners.near; stated != nil {
+			stated[p.key] = max(p.near, raised[i])
+		}
 		if p.corner || raised[i] > p.rim {
 			pair[0].bm.Corners.slide(p.at, p.corner)
 		}
