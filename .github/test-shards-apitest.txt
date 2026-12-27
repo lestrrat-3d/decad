@@ -4259,3 +4259,4 @@
 3	0.20	TestSteppedBoxClearanceWhereABoxTouches
 1	0.30	TestClearanceBesideRoundedEdge
 10	0.20	TestChamferAtTheClosedEndOfASlot
+10	0.20	TestPartialChamferOverAPocketFromBelow

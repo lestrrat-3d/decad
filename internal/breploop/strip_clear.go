@@ -11,8 +11,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
-// This file keeps a chamfer along a smooth chain (agent-docs/modify-design.md Part G §4.3a) away from the faces its own
-// audits do not read. The chain's face, the walls it trims and its end faces are audited in their planes. A face
+// This file keeps a partial chamfer (agent-docs/modify-design.md Part G §4.3a) away from the faces its own audits do
+// not read. The chain's face, the walls it trims and its end faces are audited in their planes. A face
 // anywhere else, such as the bottom of a blind bore below the strip, is only met in space.
 
 // selectsArc reports whether selected takes a circular segment of sel's loop.

@@ -4381,6 +4381,9 @@ band's side level; the planar face keeps the contour with only the selected
 walks offset. A material-wedge mismatch bars route E before the single-edge
 band is tried.
 
+A face the audits do not read, such as the floor of a blind pocket under the
+strip, must stand clear of the box of every strip.
+
 The one or two band patches are planar quadrilaterals between the side and
 cap walks. Two selected walks meet at the exact intersection of their shifted
 line carriers; the reflex connector arc used by a fillet is not part of a
