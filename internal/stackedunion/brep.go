@@ -206,7 +206,8 @@ func Cut(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
 
 // stateCrossings hands the record builder every segment this build arranges, so it can hold a crossing that is a pair of
 // floats without a displacement. A build whose walls stand for others (aliases, displaced circles, a re-expressed
-// operand) keeps every crossing's charge.
+// operand) keeps every crossing's charge. A build of lines alone has no such crossing to hold: two lines meet at their own
+// recorded ends or at a charged point.
 func (b *ubBuild) stateCrossings() error {
 	if b.holedUnion || !b.st.reexpress.Identity || b.many != nil && b.many.displaced > 0 {
 		return nil
@@ -221,6 +222,9 @@ func (b *ubBuild) stateCrossings() error {
 			}
 		}
 	}
+	if !slices.ContainsFunc(regions, hasRoundSegment) {
+		return nil
+	}
 	var out []sectionrecord.CurveSegment
 	for _, region := range regions {
 		for _, loop := range append([]loopRecord{region.Outer}, region.Holes...) {
@@ -234,6 +238,16 @@ func (b *ubBuild) stateCrossings() error {
 	}
 	b.geom.StateCrossings(out)
 	return nil
+}
+
+func hasRoundSegment(region profileRecord) bool {
+	round := func(seg sectionrecord.CurveSegment) bool {
+		_, line := seg.(sectionrecord.LineSeg)
+		return !line
+	}
+	return slices.ContainsFunc(region.Outer.Segments, round) || slices.ContainsFunc(region.Holes, func(hole loopRecord) bool {
+		return slices.ContainsFunc(hole.Segments, round)
+	})
 }
 
 func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
