@@ -3,6 +3,7 @@ package facetedrecord
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"math/big"
 	"slices"
@@ -116,8 +117,9 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	if err != nil {
 		return Payload{}, err
 	}
-	next.HeldChecks = withHeldCheck(topo.MovedSurfaces(fp.HeldChecks, func(p r3.Vec) r3.Vec { return anchor.Add(p.Sub(anchor).Scale(s)) },
-		s, 2*mesh.Round), mesh.Held)
+	scaled := func(p r3.Vec) r3.Vec { return anchor.Add(p.Sub(anchor).Scale(s)) }
+	next.HeldChecks = withHeldCheck(topo.MovedSurfaces(fp.HeldChecks, scaled,
+		func(p r3.Vec) float64 { return scaleRound(anchor, p, scaled(p), s) }, s, 2*mesh.Round), mesh.Held)
 	// Scaling the old diameter does not include the held vertices' new
 	// rounding, and the held box says nothing about true boundary the mesh
 	// misses. The centroid's yardstick must cover both the true body and this
@@ -306,4 +308,21 @@ func faceCount(budget *proofbound.WorkBudget, body *topo.Body) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// scaleRound bounds how far image lies from the exact image of p under the scale by s about anchor.
+func scaleRound(anchor, p, image r3.Vec, s float64) float64 {
+	if !proofbound.AllFinite([]r3.Vec{anchor, p, image}) {
+		return math.Inf(1)
+	}
+	factor := new(big.Rat).SetFloat64(s)
+	worst := 0.0
+	for _, c := range [3][3]float64{{anchor.X, p.X, image.X}, {anchor.Y, p.Y, image.Y}, {anchor.Z, p.Z, image.Z}} {
+		from := new(big.Rat).SetFloat64(c[0])
+		exact := new(big.Rat).Sub(new(big.Rat).SetFloat64(c[1]), from)
+		exact.Mul(exact, factor).Add(exact, from)
+		exact.Sub(exact, new(big.Rat).SetFloat64(c[2]))
+		worst = max(worst, proofbound.RatFloatUp(exact.Abs(exact)))
+	}
+	return proofbound.Radius3D(worst)
 }

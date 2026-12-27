@@ -232,8 +232,10 @@ func (b *Body) SurfaceArea(ctx context.Context) float64 {
 }
 
 // MovedSurfaces returns checks with each one that states patches replaced by one that states them under place, which may
-// stretch a length by stretch and round a point by round.
-func MovedSurfaces(checks []*HeldCheck, place func(r3.Vec) r3.Vec, stretch, round float64) []*HeldCheck {
+// stretch a length by stretch and round a point by round. pointRound bounds how far place's image of a point lies from
+// its exact image; a moved patch's Radius takes the larger of its two ends' figures, because an end may be no vertex.
+func MovedSurfaces(checks []*HeldCheck, place func(r3.Vec) r3.Vec, pointRound func(r3.Vec) float64,
+	stretch, round float64) []*HeldCheck {
 	out := slices.Clone(checks)
 	for i, c := range out {
 		if !c.surface {
@@ -244,7 +246,11 @@ func MovedSurfaces(checks []*HeldCheck, place func(r3.Vec) r3.Vec, stretch, roun
 			moved := make([]SurfacePatch, len(patches))
 			for k, p := range patches {
 				grow := func(x float64) float64 { return proofbound.AbsSumUpper(proofbound.ProductUpper(x, stretch), 2*round) }
-				moved[k] = SurfacePatch{A: place(p.A), B: place(p.B), Radius: grow(p.Radius), Bound: grow(p.Bound),
+				radius := grow(p.Radius)
+				if off := max(pointRound(p.A), pointRound(p.B)); off > 0 {
+					radius = proofbound.AbsSumUpper(radius, off)
+				}
+				moved[k] = SurfacePatch{A: place(p.A), B: place(p.B), Radius: radius, Bound: grow(p.Bound),
 					Area: proofbound.ProductUpper(proofbound.ProductUpper(p.Area, stretch), stretch), Loose: p.Loose}
 			}
 			return moved
