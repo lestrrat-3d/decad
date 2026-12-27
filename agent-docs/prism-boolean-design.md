@@ -2891,7 +2891,9 @@ later result too, where the other body leaves the edge alone.
   vertex cannot leave its plane, so the build holds that crossing on the flat and
   drops the kept point (`Engine.passKept`). `keepsRoundEdges` then records on the
   result that the vertex holds the operand's corner (`topo.Body.HeldCorners`), and
-  `EndpointAt` with the operand's position finds the edge there. A later Boolean
+  `EndpointAt` with the operand's position finds the edge there.
+  The same list holds the start of an operand's whole circle where the result's
+  circle starts at another float of that point. A later Boolean
   hands the list on, and a placed copy finds nothing by it once it has moved.
 - **Splits.** The BRep build cuts a circle's wall at every vertex on the circle,
   at every height. A low notch, or a low body joined to a tall one, would so split

@@ -147,14 +147,18 @@ func roundEdge(e *topo.Edge) (center, axis r3.Vec, ok bool) {
 //     untouched top rim; or
 //   - an edge of result runs over an end of such an edge.
 //
-// Where a vertex of result holds such an end at another float, it records that on
-// result (topo.Body.HeldCorners). Two vertices near one end keep nothing.
+// Where a vertex of result holds an end of any operand's round edge at another
+// float, it records that on result (topo.Body.HeldCorners), and so it does where a
+// whole circle starts at another point than the operand's. Two vertices near one
+// end of a joined operand's edge keep nothing.
 func keepsRoundEdges(budget *proofbound.WorkBudget, operands []*topo.Body, result *topo.Body) (bool, error) {
-	kept := map[r3.Vec][]*topo.Edge{} // by centre
-	was := map[r3.Vec][]r3.Vec{}      // the points an operand's own operands held its corner at
+	kept := map[r3.Vec][]*topo.Edge{}  // by centre
+	plain := map[r3.Vec][]*topo.Edge{} // those of the operands that remember no sources
+	was := map[r3.Vec][]r3.Vec{}       // the points an operand's own operands held its corner at
 	for _, operand := range operands {
+		into := kept
 		if _, joined := operand.UnionSources.(*SourcePrisms); !joined {
-			continue
+			into = plain
 		}
 		for _, c := range operand.HeldCorners {
 			was[c.Now] = append(was[c.Now], c.Was)
@@ -164,11 +168,11 @@ func keepsRoundEdges(budget *proofbound.WorkBudget, operands []*topo.Body, resul
 				return false, err
 			}
 			if center, _, ok := roundEdge(e); ok {
-				kept[center] = append(kept[center], e)
+				into[center] = append(into[center], e)
 			}
 		}
 	}
-	if len(kept) == 0 {
+	if len(kept) == 0 && len(plain) == 0 {
 		return true, nil
 	}
 	at := map[*topo.Vertex][]*topo.Edge{}
@@ -185,22 +189,26 @@ func keepsRoundEdges(budget *proofbound.WorkBudget, operands []*topo.Body, resul
 		if !ok {
 			continue
 		}
-		for _, old := range kept[center] {
+		for n, old := range slices.Concat(kept[center], plain[center]) {
+			joined := n < len(kept[center])
 			if err := budget.Step(); err != nil {
 				return false, err
 			}
 			if old.Start == old.End {
+				if e.Start == e.End && e.Start.Position != old.Start.Position && asFarOut(center, e.Start, old.Start) {
+					now[old.Start.Position] = e.Start.Position
+				}
 				continue
 			}
 			for _, end := range []*topo.Vertex{old.Start, old.End} {
-				if insideRoundEdge(e, end) {
+				if joined && insideRoundEdge(e, end) {
 					return false, nil
 				}
 				for _, v := range []*topo.Vertex{e.Start, e.End} {
 					if !movedOnto(v, end) {
 						continue
 					}
-					if have, ok := now[end.Position]; ok && have != v.Position {
+					if have, ok := now[end.Position]; ok && have != v.Position && joined {
 						return false, nil
 					}
 					now[end.Position] = v.Position
@@ -303,16 +311,22 @@ func seamEnd(edges []*topo.Edge) (r3.Vec, bool) {
 	return center, between.Cross(a.Axis).Len() <= 1e-9*(between.Len()+a.Radius.Base())
 }
 
+// asFarOut reports whether two vertices lie as far from center, as far as their
+// bounds tell. Concentric circles share a centre: a radius apart is another edge.
+func asFarOut(center r3.Vec, a, b *topo.Vertex) bool {
+	from, to := a.Position.Sub(center).Len(), b.Position.Sub(center).Len()
+	return math.Abs(to-from) <= proofbound.AbsSumUpper(b.Bound.Base(), a.Bound.Base(), 1e-9*from)
+}
+
 // insideRoundEdge reports whether v, a vertex on a circle of e's centre, splits
 // e: it lies on e's circle and sweep, and is not one of e's ends as far as the
 // vertices' own bounds tell.
 func insideRoundEdge(e *topo.Edge, v *topo.Vertex) bool {
 	center, axis, _ := roundEdge(e)
-	from, p := e.Start.Position.Sub(center), v.Position.Sub(center)
-	// Concentric circles share a centre: a radius apart is another edge.
-	if math.Abs(p.Len()-from.Len()) > proofbound.AbsSumUpper(v.Bound.Base(), e.Start.Bound.Base(), 1e-9*from.Len()) {
+	if !asFarOut(center, e.Start, v) {
 		return false
 	}
+	from, p := e.Start.Position.Sub(center), v.Position.Sub(center)
 	if e.Start == e.End {
 		return true
 	}
