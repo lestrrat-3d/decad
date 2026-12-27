@@ -539,7 +539,7 @@ func openings(segs []mseg, low, high *big.Rat, charge *big.Rat) ([2]int, bool) {
 			}
 			d := gap(s.cz, level, 1-2*c)
 			d2 := new(big.Rat).Mul(d, d)
-			if misses := d2.Cmp(s.rMax2) > 0; misses && d.Sign() < 0 || !misses && d2.Cmp(s.rMin2) >= 0 {
+			if misses := d2.Cmp(s.rMax2) > 0; (misses && d.Sign() < 0 || !misses && d2.Cmp(s.rMin2) >= 0) && !s.touchesAtEnd(level, d) {
 				return false
 			}
 		}
@@ -607,4 +607,16 @@ func openings(segs []mseg, low, high *big.Rat, charge *big.Rat) ([2]int, bool) {
 		}
 	}
 	return none, false
+}
+
+// touchesAtEnd reports an arc that ends at level exactly over its centre, which lies d > 0 inside that level: it leaves
+// the flat face tangentially, as a rounded rim does, and every other point of its circle is strictly inside. The circle's
+// radius at that end is d itself. The radius at the other end may differ from it by the rounding of that end.
+func (s mseg) touchesAtEnd(level, d *big.Rat) bool {
+	if d.Sign() <= 0 || new(big.Rat).Sub(s.rMax2, s.rMin2).Cmp(new(big.Rat).Mul(s.rMin2, big.NewRat(1, 1<<40))) > 0 {
+		return false
+	}
+	return slices.ContainsFunc([]end{s.start, s.end}, func(e end) bool {
+		return e.natural && e.z.Cmp(level) == 0 && e.r.Cmp(s.cr) == 0
+	})
 }

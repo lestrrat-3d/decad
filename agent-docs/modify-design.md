@@ -1148,7 +1148,8 @@ or to a finite set of named analytic patches:
 The extension does **not** add a general B-rep kernel:
 
 - no partial cap-loop `Chamfer` beyond modify-general §4.3a's straight chains and smooth chains along arcs;
-- no mixed lateral-edge + cap-edge blend in one call;
+- no mixed lateral-edge + cap-edge blend in one call beyond Part V's `Fillet` and a plain prism's `Chamfer` of side edges
+  with whole cap loops (SX4);
 - no variable-radius fillet;
 - no topology-changing offset;
 - no general faceted receiver (the isolated rectangular-prism Union edge blends
@@ -1245,7 +1246,7 @@ more specific SX row replaces that base refusal.
 | **SX1** | a `Sense` value that names no wall sense | no single intent | `ErrDegenerate` |
 | **SX2** | tangent continuation is branch-ambiguous or the analytic oracle cannot decide G1 continuity | evaluator cannot know which chain caller named | `ErrUnsupported` |
 | **SX3** | asymmetric reference is nil, invalid, or does not identify exactly one adjacent face per expanded edge | invalid selector / cardinality | existing selector error; otherwise `ErrCardinality` |
-| **SX4** | a partial prism cap-loop `Chamfer` of at least two edges outside Part G §4.3a's chains along arcs, §8.3.2's whole runs and §8.3.3's convex sections, a mixed lateral/cap `Chamfer`, a mixed revolve/cap selection, or one prism or brep loop with mixed asymmetric face assignments; route E admits one straight cap edge and route V admits complete cap loops with independent straight edges for `Fillet` | body exists; endpoint/setback transition not built | `ErrUnsupported` |
+| **SX4** | a partial prism cap-loop `Chamfer` of at least two edges outside Part G §4.3a's chains along arcs, §8.3.2's whole runs and §8.3.3's convex sections, a mixed lateral/cap `Chamfer` other than a plain prism's side edges with whole cap loops and an equal setback (those are built as the side edges, then the loops with the edges the first chamfer added), a mixed revolve/cap selection, or one prism or brep loop with mixed asymmetric face assignments; route E admits one straight cap edge and route V admits complete cap loops with independent straight edges for `Fillet` | body exists; endpoint/setback transition not built | `ErrUnsupported` |
 | **SX5** | selected revolve edge is neither a swept meridian junction nor §7.2's single quarter-turn rectangular cap rim | body exists; other cap-edge/general rolling blends are not built | `ErrUnsupported` |
 | **SX6** | cap-loop offset loses a carrier, reaches an empty circular offset, or has no regular radius-`r` envelope; LF9's exact-radius inward arc with straight G1 neighbours is the fillet exception (Part V) | no regular requested blend | `ErrDegenerate` |
 | **SX7** | cap-loop center paths cross/touch non-adjacent paths, a patch self-intersects, two cap bands meet, or trims need merging; §8.3.3's bands reaching the sweep height or bevels consuming a section edge | body exists under trimming/merge kernel | `ErrUnsupported` |

@@ -28,6 +28,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/verifyrun"
 	"github.com/lestrrat-3d/units"
@@ -835,7 +836,8 @@ func extendRecord(ctx context.Context, op meshbool.OperationKind, target, tool *
 // blendTurned blends the edges of b that q selects in the record that b's own shape is, as extendRecord cuts it. They must be
 // upright edges of its prism, away from its turned holes. The result keeps the same blend of b's second shape as its own.
 // It must run before readOperands builds that one, and is in root to read the private cut.
-func blendTurned(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery, asym *asymmetricChamferOpts, blend blendFunc) (*Body, error) {
+func blendTurned(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery, asym *asymmetricChamferOpts, blend blendFunc,
+	name string, corner revolveinset.CornerBlend) (*Body, error) {
 	d := documentHandle(b.n.Doc)
 	p, ok := ownNode(b).ReadPayload().(revolveinset.Payload)
 	if !ok || b.cut == nil || !d.n.DefersBuild(ctx) {
@@ -856,6 +858,9 @@ func blendTurned(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery,
 		if refs, err = resolveAsymmetricReference(faces, asym, edges); err != nil {
 			return nil, ctx.Err()
 		}
+	}
+	if rim, ok := rimEdges(edges); ok && corner != nil {
+		return blendTurnedRim(ctx, kind, b, q, p, edges, rim, blend, name, corner)
 	}
 	ref := d.producerAt(ctx)
 	env := envOf(documentNode(d), ref)
@@ -913,6 +918,12 @@ func blendTurned(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery,
 // (agent-docs/coplanar-contact-design.md §29.6). Every other operation reads that one, so it does all it did without the
 // record.
 func (b *Body) keepBoolean(ctx context.Context, op meshbool.OperationKind, x, y *Body, ref producerID, cfg booleanConfig) {
+	// A countersink's or a counterbore's record stands in for the Boolean with its own mesh. A blend on the mesh of a
+	// round tool reads the Boolean's mesh, so those keep the Boolean.
+	if p, ok := ownNode(b).ReadPayload().(revolveinset.Payload); ok && p.StraightSided() {
+		b.keepOwnMesh(ctx, ref)
+		return
+	}
 	b.cut = &cutShape{values: ctx, room: math.Inf(1),
 		build: func(ctx context.Context) (*Body, error) {
 			// A build under private identities takes no such record.
@@ -1063,4 +1074,15 @@ func evaluateBooleanMeshes(ctx context.Context, op meshbool.OperationKind, a, b 
 	}
 	return booleanEvaluation{payload: ev.Payload, volume: measurement.CubicMillimeters(ev.Volume, ev.VolumeBound),
 		volumeRat: ev.VolumeRat, audit: ev.Audit}, nil
+}
+
+// rimEdges is the closed circles among edges.
+func rimEdges(edges []*Edge) ([]*topo.Edge, bool) {
+	var rim []*topo.Edge
+	for _, e := range edgeNodes(edges) {
+		if _, circle := e.Curve.(surfacegeom.Circle3); circle && e.Start == e.End {
+			rim = append(rim, e)
+		}
+	}
+	return rim, len(rim) != 0
 }
