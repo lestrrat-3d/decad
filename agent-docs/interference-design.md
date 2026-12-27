@@ -150,9 +150,9 @@ Boundary distance alone MUST NOT turn nesting into disjointness. A nesting cast
 must preserve three outcomes — outside, inside, undecided — instead of returning
 one `bool` that merges inside with failed classification.
 
-**The gap of a cut body** (`internal/verifyrun/cut_gap.go`). A `revolveinset.Payload` has no carrier model. Where
-history states it as `x − y` and clearances are asked, the pair is read with `x` in its place, down the chain of such
-Cuts. `x − y` lies in `x`, so the lower end of `x`'s gap holds. Where the box of every removed tool is proven farther
+**The gap of a cut body** (`internal/verifyrun/cut_gap.go`). Where the carrier kernel leaves a `revolveinset.Payload`
+undecided and history states it as `x − y`, a requested clearance reads the pair with `x` in its place, down the
+chain of such Cuts. `x − y` lies in `x`, so the lower end of `x`'s gap holds. Where the box of every removed tool is proven farther
 from the other body's box than the upper end of that gap, the nearest points lie in no tool, so the upper end holds too
 and the pair is `boundaryaudit.PairDisjoint` with that interval. Anything else falls to the arm below. The tolerance
 gate's diameter is read from the two bodies themselves, never from `x`.
@@ -174,6 +174,23 @@ nearer edge. The nearest material at depth `t` under the face is at radial dista
 zero the depth alone already exceeds `z² + a²`. So no point of `x − T` is nearer than the rim or the point straight
 below, both on the face and both in `x − T`, which gives the upper end. Removing more never brings `x − T` closer, which
 gives the lower end.
+
+For a ball opening and `g = 0`, when a corner of the other box's footprint reaches the opening's radius
+or farther, that corner lies in both closed solids. Their interiors are on opposite sides of the cap plane,
+so this case reports exact touch.
+
+**A ball in a spherical seat or joined to a box** (`internal/verifyrun/ball_gap.go`). For a recorded cut of an
+axis box by a whole ball, a concentric ball of radius `r ≤ R` is separated from every point of the cut box by at
+least `R − r`, where `R` is the tool's radius. A cardinal point on the tool sphere strictly inside the uncut box
+proves equality: it lies on the tool boundary retained by the cut, and the concentric ball has a point exactly
+`R − r` away on that radius. Report exact touch for zero, and round a positive difference outward.
+
+After the carrier kernel, a recorded union of an axis box and a whole ball against another axis box can also
+read its gap from the occupied sets of its operands. The union's distance is the minimum of their distances.
+Reuse the admitted box and ball classifiers. Both constituents must prove separation or touch, so neither has
+interior overlap with the other body. One touching constituent then proves touch for the union. Publish the
+minimum of the lower ends and the minimum of the upper ends of two separated readings. Where the carrier
+kernel has a wide positive gap too, intersect the ranges.
 
 **The exact planar arm** (`internal/verifyrun/clearance.go`) answers a pair the analytic
 kernel leaves `boundaryaudit.PairUndecided` when one operand is a payload that kernel has

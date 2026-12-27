@@ -93,6 +93,12 @@ type Hooks struct {
 
 type meshOnlyKey struct{}
 
+// MeshOnly reports whether ctx is under WithMeshOnly.
+func MeshOnly(ctx context.Context) bool {
+	_, mesh := ctx.Value(meshOnlyKey{}).(struct{})
+	return mesh
+}
+
 // WithMeshOnly returns a context under which Analytic and sideNotchLast take no exact route, so Body hands the pair to
 // the mesh path where neither rebuildWide nor roundOutlines reads it. It
 // is for tests that need a mesh result from operands an exact route would take; production code never sets it.
@@ -108,7 +114,7 @@ func WithMeshOnly(ctx context.Context) context.Context {
 // (agent-docs/prism-boolean-design.md §11).
 func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
-	if _, mesh := ctx.Value(meshOnlyKey{}).(struct{}); mesh {
+	if MeshOnly(ctx) {
 		return nil, false, nil
 	}
 	left, right := a, b

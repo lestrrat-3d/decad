@@ -336,7 +336,7 @@ Internal packages for Revolve, Sweep, and coil geometry and records, and for pai
 
 
 Internal packages:
-- `boredshaft/`: A round shaft
+- `boredshaft/`: Round bores through a shaft
 - `coil/`: Coil magnitude
 - `coilshell/`: The coil payload and its builder
 - `coneaxis/`: Exact axis vector of a Revolve about a coordinate-plane line

@@ -25,6 +25,7 @@ import (
 var recordFields = map[reflect.Type]string{
 	reflect.TypeFor[boredshaft.Payload]():    "Shaft Tools Origins joined proven host tube inner",
 	reflect.TypeFor[boredshaft.Holes]():      "Target Crossings faces",
+	reflect.TypeFor[boredshaft.Slant]():      "Target Tool faces",
 	reflect.TypeFor[boredshaft.Drilled]():    "Payload",
 	reflect.TypeFor[revolvebore.Payload]():   "Candidate placement",
 	reflect.TypeFor[revolvebore.Candidate](): "Revolve Tool OriginalTool ToolReversed Meridian Caps TargetOrigins ToolOrigins",

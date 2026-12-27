@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/crossbore"
@@ -82,6 +83,8 @@ func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 		mesh, err = tubeMesh(ctx, p, body.cut.parts)
 	case boredshaft.Holes:
 		mesh, err = holeMesh(ctx, envOf(documentNode(d), ref), p, body.cut.parts)
+	case boredshaft.Slant:
+		mesh, err = slantMesh(ctx, envOf(documentNode(d), ref), p, body.cut.parts)
 	case boredshaft.Bars:
 		mesh, err = barsMesh(ctx, p, body.cut.parts)
 	case boredshaft.Pipe:
@@ -126,6 +129,20 @@ func holeMeshAt(ctx context.Context, env topo.Env, p boredshaft.Holes, tool, hos
 		return nil, err
 	}
 	return crossmesh.BuildHole(ctx, drilling, stock, tessdispatch.PrismWallRole, []float64{tool, host})
+}
+
+// slantMesh meshes a prism with a slanted hole through it. parts are the prism and the hole's tool as they were cut,
+// which give the chords.
+func slantMesh(ctx context.Context, env topo.Env, p boredshaft.Slant, parts []*topo.Body) (*crossmesh.Mesh, error) {
+	host, tool, err := booleaneval.CutChords(ctx, parts[0], parts[1])
+	if err != nil {
+		return nil, err
+	}
+	stock, err := crossmesh.SlantHost(ctx, env, p)
+	if err != nil {
+		return nil, err
+	}
+	return crossmesh.BuildSlant(ctx, p, stock, tessdispatch.PrismWallRole, []float64{host, tool})
 }
 
 // tubeMesh meshes a bored pipe. parts are the pipe and then the tools of the bores.
@@ -258,6 +275,8 @@ func exactBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b
 			out, err = boredshaft.BuildPipe(ectx, env, p)
 		} else if p, ok := boredshaft.HoleOf(ownNode(a), ownNode(b)); ok {
 			out, err = boredshaft.BuildHole(ectx, env, p)
+		} else if p, ok := boredshaft.SlantOf(ownNode(a), ownNode(b)); ok && !booleandispatch.MeshOnly(ctx) {
+			out, err = boredshaft.BuildSlant(ectx, env, p)
 		} else {
 			return nil, false, nil
 		}

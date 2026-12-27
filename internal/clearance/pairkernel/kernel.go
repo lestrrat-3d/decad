@@ -78,6 +78,8 @@ type pairKernel struct {
 	// cache is the call's Cache, which pairDiameter reads each body's gate
 	// points through. It is nil when the pair has no call.
 	cache *Cache
+	// beside is PairBeside's reading.
+	beside bool
 }
 
 // Cache reuses completed carrier models within one Verify call. A failed or
@@ -335,6 +337,17 @@ func newPairKernel(ctx context.Context, ga, gb *bodyGeom) *pairKernel {
 // widening first, so the §2 nesting cast never runs on a lo the widening
 // would have brought back down to the floor.
 func Pair(ctx context.Context, a, b *topo.Body, nestingExcluded bool, cache *Cache) (Result, error) {
+	return readPair(ctx, a, b, nestingExcluded, cache, false)
+}
+
+// PairBeside is Pair with the cells also proving that features whose tilt is only rounding lie beside each other. A
+// caller reads it where every other route left a gap open or too wide: its bound is widened by both bodies' deltas, so
+// an exact route states a narrower one.
+func PairBeside(ctx context.Context, a, b *topo.Body, nestingExcluded bool, cache *Cache) (Result, error) {
+	return readPair(ctx, a, b, nestingExcluded, cache, true)
+}
+
+func readPair(ctx context.Context, a, b *topo.Body, nestingExcluded bool, cache *Cache, beside bool) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
@@ -352,6 +365,7 @@ func Pair(ctx context.Context, a, b *topo.Body, nestingExcluded bool, cache *Cac
 	}
 	k := newPairKernel(ctx, ga, gb)
 	k.cache = cache
+	k.beside = beside
 	diam, err := k.pairDiameter()
 	if err != nil {
 		return Result{}, err
