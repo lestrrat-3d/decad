@@ -208,7 +208,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	// the digest holds, and no payload keeps a mesh that has it set.
 	reflect.TypeFor[topo.Mesh]():         {"Surface", "Refused", "Kept"},
 	reflect.TypeFor[topo.LocatedError](): {"late", "once"}, // makes Cells
-	reflect.TypeFor[Body]():              {"pairReports", "digest", "placement", "cut", "cutOf", "spare", "faces", "fromFaces"},
+	reflect.TypeFor[Body]():              {"pairReports", "digest", "placement", "cut", "cutOf", "spare", "faces", "facesRun"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},
 	// memo is the distance that the slab's other fields give.

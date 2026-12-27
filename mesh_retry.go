@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/boolchain"
@@ -32,6 +33,9 @@ type facesRunKey struct{}
 type facesRun struct {
 	read bool
 	met  atomic.Bool
+	// picked holds, per operand with a faces mesh, the shape the run read for it: that mesh, or the body itself
+	// where its build was refused. spareIn alone writes it.
+	picked sync.Map
 }
 
 func onMeshes(ctx context.Context) bool {
@@ -149,7 +153,11 @@ func (b *Body) spareIn(ctx context.Context) (*Body, error) {
 	}
 	if r, ok := ctx.Value(facesRunKey{}).(*facesRun); ok && b.faces != nil {
 		if r.read {
-			return b.shapeOf(ctx, b.faces)
+			o, err := b.shapeOf(ctx, b.faces)
+			if err == nil {
+				r.picked.Store(b, o)
+			}
+			return o, err
 		}
 		r.met.Store(true)
 	}
@@ -268,11 +276,14 @@ func (b *Body) built(s *cutShape) *Body {
 	return nil
 }
 
-// meshFor is the built mesh of b that the run which made out read, and nil where none is built.
+// meshFor is the built mesh of b that the run which made out read, and nil where it read none.
 func (b *Body) meshFor(out *Body) *Body {
-	if b != nil && out.fromFaces {
-		if o := b.built(b.faces); o != nil {
-			return o
+	if b != nil && out.facesRun != nil {
+		if o, ok := out.facesRun.picked.Load(b); ok {
+			if mesh, _ := o.(*Body); mesh != b {
+				return mesh
+			}
+			return nil
 		}
 	}
 	return b.builtMesh()
@@ -322,7 +333,9 @@ func publicOperands(ctx context.Context, inputs []OperationInput, consumed []*Bo
 	r, _ := ctx.Value(facesRunKey{}).(*facesRun)
 	for _, b := range produced {
 		b.fromMeshes = true
-		b.fromFaces = r != nil && r.read
+		if r != nil && r.read {
+			b.facesRun = r
+		}
 	}
 }
 
