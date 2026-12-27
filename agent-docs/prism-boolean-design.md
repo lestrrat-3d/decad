@@ -2700,7 +2700,8 @@ in `topo.Body.UnionSources`), and a later Boolean arranges those.
   prisms" admits it as a prism.
 - **Holes.** A prism with holes stands for the prism of its outline less one
   prism for each hole, over the same interval. Each hole's outline is walked the
-  other way round.
+  other way round. That states the walked ends as whole lines, so a hole with a
+  trimmed segment is seen before it, and such a prism stands for none.
 - **Displaced prisms.** A displaced round prism ("Displaced round prisms") is
   remembered with its displacement. Every rebuild checks again that its circle is
   clear of every other section. Only `RebuildWide` takes such a set, since the
@@ -4879,6 +4880,10 @@ the crossing of the named pair only where the scene cannot have merged it with a
 - a walked end lies outside twice the scene's merge distance (`brepgeom.MergeReach`, from the box of all segments);
 - the pair's other crossing lies within reach, as for `x = 1 + y/2³⁰` and the unit circle at `(1, 0)`;
 - any other arranged carrier, cap or segment end lies within reach without being the crossing's own wall or point;
+- a segment of the build is trimmed: its end is a rounded point of the walk, not one its record states, so the build
+  states no crossing exactly (`brepgeom.WholeSegment`);
+- a later loop reaches the crossing's key and does not prove it again: its walks are charged to the vertex, whatever the
+  first loop owed;
 - an operand's kept corner holds the crossing at another float ("Kept edges"); a corner off the flat holds none.
 
 They read every segment of the build, lines included. A build that does not state them all keeps every charge: aliased

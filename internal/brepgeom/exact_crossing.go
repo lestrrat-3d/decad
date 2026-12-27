@@ -19,7 +19,34 @@ type Crossings struct {
 // MergeReach is twice the arrangement's merge distance in a scene of the given larger side.
 func MergeReach(extent float64) float64 { return 2e-7 * extent }
 
-// NewCrossings returns the reader for the build that arranges segments, or nil where one is no line, circle or arc.
+// WholeSegment reports whether seg is a line, circle or arc over its whole range, so its ends are the ones it states.
+func WholeSegment(seg sectionrecord.CurveSegment) bool {
+	whole := func(start, end float64) bool { return start == 0 && end == 1 || start == 1 && end == 0 }
+	switch s := seg.(type) {
+	case sectionrecord.LineSeg:
+		return whole(s.TStart, s.TEnd)
+	case sectionrecord.CircleSeg:
+		return whole(s.TStart, s.TEnd)
+	case sectionrecord.ArcSeg:
+		return whole(s.TStart, s.TEnd)
+	}
+	return false
+}
+
+// SegmentEnds are the ends of a whole segment, and for a circle its seam, to a few roundings.
+func SegmentEnds(seg sectionrecord.CurveSegment) []sectionrecord.Point2 {
+	switch s := seg.(type) {
+	case sectionrecord.LineSeg:
+		return []sectionrecord.Point2{s.Start, s.End}
+	case sectionrecord.ArcSeg:
+		return []sectionrecord.Point2{s.Start, s.End}
+	}
+	center, r, _ := circleOf(seg)
+	return []sectionrecord.Point2{{U: center.U + r, V: center.V}}
+}
+
+// NewCrossings returns the reader for the build that arranges segments, or nil where one is no whole line, circle or arc:
+// the end of a trimmed one is not a point it states, so near could not see it.
 func NewCrossings(segments []sectionrecord.CurveSegment) *Crossings {
 	lo, hi := [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(-1), math.Inf(-1)}
 	grow := func(p sectionrecord.Point2, r float64) {
@@ -27,6 +54,9 @@ func NewCrossings(segments []sectionrecord.CurveSegment) *Crossings {
 		hi[0], hi[1] = max(hi[0], p.U+r), max(hi[1], p.V+r)
 	}
 	for _, seg := range segments {
+		if !WholeSegment(seg) {
+			return nil
+		}
 		if s, ok := seg.(sectionrecord.LineSeg); ok {
 			grow(s.Start, 0)
 			grow(s.End, 0)
@@ -67,16 +97,15 @@ func (c *Crossings) At(a, b sectionrecord.CurveSegment, p, q sectionrecord.Point
 
 // near reports whether seg comes within reach of at, and whether one of its ends does without being at.
 func (c *Crossings) near(seg sectionrecord.CurveSegment, at sectionrecord.Point2) (near, end bool) {
-	misses := func(p sectionrecord.Point2) bool { return p != at && planeDistance(p, at) <= c.reach }
-	switch s := seg.(type) {
-	case sectionrecord.LineSeg:
+	for _, p := range SegmentEnds(seg) {
+		end = end || p != at && !(planeDistance(p, at) > c.reach)
+	}
+	if s, ok := seg.(sectionrecord.LineSeg); ok {
 		du, dv := s.End.U-s.Start.U, s.End.V-s.Start.V
 		t := ((at.U-s.Start.U)*du + (at.V-s.Start.V)*dv) / (du*du + dv*dv)
 		t = min(1, max(0, t)) // a NaN stays one, and the test below then calls the segment near
 		foot := sectionrecord.Point2{U: s.Start.U + t*du, V: s.Start.V + t*dv}
-		return !(planeDistance(foot, at) > c.reach), misses(s.Start) || misses(s.End)
-	case sectionrecord.ArcSeg:
-		end = misses(s.Start) || misses(s.End)
+		return !(planeDistance(foot, at) > c.reach), end
 	}
 	center, r, _ := circleOf(seg)
 	return !(math.Abs(planeDistance(center, at)-r) > c.reach), end

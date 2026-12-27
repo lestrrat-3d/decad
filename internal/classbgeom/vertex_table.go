@@ -48,7 +48,14 @@ type VertexTable[C comparable] struct {
 	Vertices map[[3]float64]*CrossingVertex[C]
 	// carriers are the walls and caps of both prisms, and reach their scenes' brepgeom.MergeReach. It is 0 until they are known.
 	carriers []CarrierGeometry
+	ends     []wallEnd
 	reach    float64
+}
+
+// wallEnd is an end of a section's segment in the reference axes, on an edge that runs along axis.
+type wallEnd struct {
+	axis int
+	at   [3]float64
 }
 
 // NewVertexTable allocates the table for one crossing-reach attempt.
@@ -64,7 +71,7 @@ func NewVertexTable[C comparable](geometry func(C) CarrierGeometry, miss error) 
 // displacement before any scene computes a new crossing of those carriers.
 func (t *VertexTable[C]) SeedRecordedCorners(prisms [2]CrossingPrism,
 	frames [2]CrossingFrame, carrier func(int, int) C) error {
-	t.noteCarriers(prisms, carrier)
+	t.noteCarriers(prisms, frames, carrier)
 	for op, prism := range prisms {
 		segs := prism.Segments
 		for i := range segs {
@@ -94,14 +101,19 @@ func (t *VertexTable[C]) SeedRecordedCorners(prisms [2]CrossingPrism,
 	return nil
 }
 
-// noteCarriers keeps the walls and caps standsApart reads. A prism that seeds no corners states no walls here either, so its table
-// keeps every crossing's charge.
-func (t *VertexTable[C]) noteCarriers(prisms [2]CrossingPrism, carrier func(int, int) C) {
+// noteCarriers keeps the walls, their ends and the caps standsApart reads. A prism that seeds no corners states no walls here
+// either, and a trimmed segment does not state its end, so such a table keeps every crossing's charge.
+func (t *VertexTable[C]) noteCarriers(prisms [2]CrossingPrism, frames [2]CrossingFrame, carrier func(int, int) C) {
 	lo, hi := math.Inf(1), math.Inf(-1)
 	for op, prism := range prisms {
-		if len(prism.Segments) == 0 {
-			t.carriers = nil
+		if len(prism.Segments) == 0 || !allWhole(prism.Segments) {
+			t.carriers, t.ends = nil, nil
 			return
+		}
+		for _, seg := range prism.Segments {
+			for _, p := range brepgeom.SegmentEnds(seg) {
+				t.ends = append(t.ends, wallEnd{axis: frames[op].Axis[2], at: ToX([3]float64{p.U, p.V, 0}, frames[op].Axis, frames[op].Sign)})
+			}
 		}
 		for i := -2; i < len(prism.Segments); i++ { // -1 and -2 are the caps
 			g := t.geometry(carrier(op, i))
@@ -121,6 +133,15 @@ func (t *VertexTable[C]) noteCarriers(prisms [2]CrossingPrism, carrier func(int,
 	t.reach = brepgeom.MergeReach(hi - lo)
 }
 
+func allWhole(segments []sectionrecord.CurveSegment) bool {
+	for _, seg := range segments {
+		if !brepgeom.WholeSegment(seg) {
+			return false
+		}
+	}
+	return true
+}
+
 // radiusOf is a cylinder's radius to a few roundings, NaN where its segment states none.
 func radiusOf(g CarrierGeometry) float64 {
 	r2, ok := radiusSquared(g.Segment)
@@ -133,13 +154,25 @@ func radiusOf(g CarrierGeometry) float64 {
 
 // standsApart reports whether the crossing of cylinder g with the plane along, at in the coordinate free, stands apart from
 // everything a scene can have merged with it: the walked point x is within reach, and g's other crossing and every
-// other wall are not. A wall across g's axis counts wherever it reaches that line, since a crossing serves every height.
+// other wall and every end of one are not. A wall across g's axis counts wherever it reaches that line, since a crossing
+// serves every height, and so does an edge across it. An edge exactly at the crossing is no other point.
 func (t *VertexTable[C]) standsApart(cylinder C, g, along CarrierGeometry, free int, x, at float64) bool {
 	if len(t.carriers) == 0 || !(math.Abs(x-at) <= t.reach) || !(math.Abs(at-g.Center[free]) > t.reach) {
 		return false
 	}
 	point := [3]float64{}
 	point[free], point[along.Axis] = at, along.Level
+	for _, end := range t.ends {
+		away := 0.0
+		for axis := range point {
+			if axis != g.Axis && axis != end.axis {
+				away = math.Hypot(away, end.at[axis]-point[axis])
+			}
+		}
+		if away != 0 && !(away > t.reach) {
+			return false
+		}
+	}
 	own := t.geometry(cylinder)
 	for _, c := range t.carriers {
 		switch {
