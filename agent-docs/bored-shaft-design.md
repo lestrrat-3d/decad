@@ -91,9 +91,12 @@ Each is one integral over `x` in `[−r, r]`, scaled by `4/sin a`:
 - first moment along `n`: the volume's integrand times `x`. The removed solid is symmetric in the two other directions about
   Foot, so its centroid is Foot plus that moment over the volume, along `n`.
 
-`x = ±r(1 − t²)/(1 + t²)` maps each half to `t` in `[0, 1]` and removes the end singularity. The midpoint rule over fixed
-cells is charged `(b − a)·h²/8` times an interval enclosure of the second derivative on each cell (`intervaljet`), so the
-bound is proven, not sampled. Bores are proven apart, so the body's volume is the shaft's less each removed interval, and
+`x = ±r(1 − t²)/(1 + t²)` maps each half to `t` in `[0, 1]` and removes the end singularity. Each cell of `t` is
+integrated from its Taylor expansion about the middle, with coefficients enclosed up to order 8 (`series.go`). The terms
+below an even degree are read at the middle and the coefficient of that degree over the whole cell, which encloses the
+integral at every even degree, so the narrowest is taken and the bound is proven, not sampled. A cell is halved, down to
+1/512, while that narrowest remainder is wider than `2⁻³⁰` times the cell's width and the integrand's size on the four
+first cells. Bores are proven apart, so the body's volume is the shaft's less each removed interval, and
 its centroid the quotient of the remaining first moment and volume. The mouth edges state no length.
 
 A blind bore removes half of the through bore's volume and areas, moved by where its floor is (`Cut.taken`, "Crossing

@@ -264,9 +264,48 @@ func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind,
 		// strictly inside the first: the union is then the first operand's own faces with no sliver where a translation
 		// would leave a protruding rim for the next Boolean to meet (agent-docs/gap-tolerance-design.md §5.2 item 6).
 		if joined, serr := growShifted(ctx, refusal, op, initial, attempt, true, 0); serr != refusal {
-			return joined, serr
+			if serr != nil || len(joined.bare) == 0 {
+				return joined, serr
+			}
+			// The shrink left faces of the shrunk operand in the result without their surfaces. A translation can keep
+			// them (item 6).
+			moved, merr := translateShifted(ctx, refusal, op, pc, initial, attempt)
+			if e := ctx.Err(); e != nil {
+				return Evaluation{}, e
+			}
+			if merr == nil && keepsSurfaces(moved, joined) {
+				return moved, nil
+			}
+			return joined, nil
 		}
 	}
+	return translateShifted(ctx, refusal, op, pc, initial, attempt)
+}
+
+// keepsSurfaces reports whether moved, a translated result, may stand for joined, the shrunk one: it publishes the
+// surface of every face of a moved operand it holds, and it holds no facet of a source face that joined does not.
+func keepsSurfaces(moved, joined Evaluation) bool {
+	if len(moved.bare) > 0 {
+		return false
+	}
+	from := make(map[int]struct{}, len(joined.Payload.Groups))
+	for _, g := range joined.Payload.Src {
+		from[g] = struct{}{}
+	}
+	for _, g := range moved.Payload.Src {
+		if _, ok := from[g]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// translateShifted is the translations of retryShifted, from the contacts initial that refused the Boolean, and
+// its last growth (growShifted).
+func translateShifted(ctx context.Context, refusal error, op meshbool.OperationKind, pc pieces,
+	initial map[int][]meshbool.TouchContact, attempt func(map[int]pieceShift) (Evaluation, error)) (Evaluation, error) {
+	reach := gaptol.Reach(ctx)
+	byPiece := initial
 	for range shiftRounds {
 		dirs := make(map[int][]r3.Vec, len(byPiece))
 		order := make([]int, 0, len(byPiece))

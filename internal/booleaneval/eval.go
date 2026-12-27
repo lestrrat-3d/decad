@@ -94,6 +94,9 @@ type Evaluation struct {
 	SimilarityScale  float64
 	ShiftMove        r3.Vec
 	HasSimilarity    bool
+	// bare lists the source groups of a moved operand that the result holds a facet of and that had a surface which
+	// the result does not publish. It is sorted.
+	bare []int
 }
 
 // ChainAllowanceSummary records a local gate that the configured allowance
@@ -551,6 +554,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// shifted retry, a fixed shifted tool, a bounded replay, or a mesher that stands a moved copy in for an operand.
 	carryRim := replay == nil && fixed == nil && !hasShifts && !movesOperand(meshes)
 	groups := make([]facetedrecord.Group, 0, totalFaces)
+	var tagged []int // groups of a moved operand that had a surface before the move
 	var sourceID map[*topo.Face]int
 	var fixedSourceID *topo.FaceBoundTable
 	if replay != nil {
@@ -730,6 +734,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 					group = boolshift.MovedGroupWithShift(group, piece, ok, sh, moved, mb.Vertices, reachB)
 				}
 			} else {
+				// Only a Union's retry reads bare.
+				if op == meshbool.OpUnion && group.Surface != nil {
+					tagged = append(tagged, len(groups))
+				}
 				group = boolshift.MovedGroup(group, piece, ok, shifts, mb.Vertices, reachB)
 			}
 		}
@@ -1501,6 +1509,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)
 	}
 	ev := Evaluation{area: area, Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
+	ev.bare = bareGroups(payload, tagged)
 	if located {
 		held := heldmass.Held{Verts: payload.Verts, Tris: payload.Tris, Same: payload.Settled.SameOf(ma.Vertices, ma.Triangles)}
 		moved := payload.MeshBound
@@ -1791,4 +1800,23 @@ func insetRimSeparated(a, b *topo.Body, ma, mb *topo.Mesh) bool {
 	}
 	x.Bound, y.Bound = units.Millimeters(dx), units.Millimeters(dy)
 	return measurement.BoxesDisjoint(x, y)
+}
+
+// bareGroups lists the groups of tagged that payload holds a facet of and publishes no surface for, in the order of
+// tagged.
+func bareGroups(payload facetedrecord.Payload, tagged []int) []int {
+	if len(tagged) == 0 {
+		return nil
+	}
+	held := make([]bool, len(payload.Groups))
+	for _, g := range payload.Src {
+		held[g] = true
+	}
+	var bare []int
+	for _, g := range tagged {
+		if held[g] && !facetedrecord.Publishes(payload.Groups[g], payload.MeshBound) {
+			bare = append(bare, g)
+		}
+	}
+	return bare
 }
