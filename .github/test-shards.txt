@@ -774,3 +774,4 @@
 15	0.50	TestSharedConeFoldedMoveDeclinesInTheOperation
 4	0.50	TestCountersunkPlateSecondShapeIsItsOwnMesh
 8	0.10	TestBlendedRimKeepsItsRoundingCharge
+8	0.10	TestSecondShapeKeepsTheSourceChecks

@@ -926,6 +926,10 @@ func (b *Body) keepBoolean(ctx context.Context, op meshbool.OperationKind, x, y 
 			if err == nil && op == meshbool.OpCut {
 				err = containedCutQuantities(ctx, out, x, y)
 			}
+			if err == nil {
+				// The result stands in for the record, so it rests on every check the record rests on.
+				topo.InheritHeldChecks(ctx, ownNode(out), []*topo.Body{ownNode(b)})
+			}
 			return out, err
 		},
 		floor: func(context.Context) (float64, error) { return 0, nil }}
