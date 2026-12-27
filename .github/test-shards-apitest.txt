@@ -4250,3 +4250,4 @@
 1	0.40	TestBlendBottomOfADrilledShelledBox
 2	0.40	TestHoleTouchingACupWallStaysAMesh
 3	1.00	TestBlendOfAnEdgeEndingOnARoundMeshes
+3	0.20	TestSteppedBoxClearanceWhereABoxTouches
