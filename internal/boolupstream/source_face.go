@@ -64,7 +64,8 @@ func readOutline(f *topo.Face) outline {
 // another surface, bounds the other side, or holds no area of f, f lies inside
 // that one and inherits its names. Where several are left, as for a face that both
 // operands' faces merged into, f inherits the names of each that is proven to share
-// area with it (mergedOrigins). ok is false where none is.
+// area with it (mergedOrigins), or else the names that all of them carry
+// (sharedOrigins). ok is false where there is no such name.
 //
 // blended reports that f may be a new face, which lies in no operand face. Then
 // an operand face that is not ruled out holds f only if both surfaces are read and,
@@ -106,8 +107,26 @@ func sourceFace(ctx context.Context, f *topo.Face, operands []operand, blended b
 		names, ok := originsOf(found[0])
 		return names, ok, nil
 	default:
-		return mergedOrigins(ctx, f, found)
+		names, ok, err := mergedOrigins(ctx, f, found)
+		if ok || err != nil {
+			return names, ok, err
+		}
+		names = sharedOrigins(found)
+		return names, len(names) > 0, nil
 	}
+}
+
+// sharedOrigins lists the names that every face of on carries. A face that lies
+// inside them together has each of those names, whichever of them it is in: the
+// two walls of a shaft whose circle is held as two arcs are both the shaft's.
+func sharedOrigins(on []*topo.Face) []provenance.Ref {
+	names, _ := originsOf(on[0])
+	out := slices.Clone(names)
+	for _, g := range on[1:] {
+		other, _ := originsOf(g)
+		out = slices.DeleteFunc(out, func(ref provenance.Ref) bool { return !slices.Contains(other, ref) })
+	}
+	return out
 }
 
 // blendFace reports that f carries the role of a fillet's or a chamfer's face, as
