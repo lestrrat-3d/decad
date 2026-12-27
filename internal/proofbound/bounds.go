@@ -1216,13 +1216,9 @@ func CellTwistVolume(vLo, vHi, wLo, wHi r3.Vec) *big.Rat {
 }
 
 // RatV3 is a triple of exact RATIONALS, for the one family of readings in this
-// package whose arithmetic genuinely leaves the dyadic set: the moment
-// integrals below divide by (i+1)(j+1) and by factorial denominators, and
-// neither is a power of two, so their results are fractions no binary exponent
-// can state (dyadic.go's own doc comment owns that boundary). Every OTHER exact
-// vector here is a dyV3 — the cross products, dots and determinants these
-// integrals are built FROM included, which is why the integrals take dyV3 and
-// return big.Rat.
+// package whose arithmetic leaves the dyadic set: a cell's twist volume and
+// moment divide by 12, and no binary exponent states a third (dyadic.go's own
+// doc comment owns that boundary).
 type RatV3 [3]*big.Rat
 
 // CellTwistMoment returns the exact correction to loftMassAccumulator's
@@ -1231,145 +1227,33 @@ type RatV3 [3]*big.Rat
 // scaling: each is 24 times the corresponding first moment about anchor.
 //
 // For q=X-anchor, the divergence theorem gives the i-th first moment as
-// 1/2 integral(q_i^2 n_i). The bilinear patch has
-// q=q0+s*a+r*b+s*r*T and n=(a+r*T)x(b+s*T), so the integrand is a polynomial
-// integrated exactly over the unit square. The two held triangles use the
-// same identity over their parameter simplices. Their difference, multiplied
-// by 12, is therefore the exact correction in loftMassAccumulator's units.
+// 1/2 integral(q_i^2 n_i). Integrating that over the patch and over the two
+// held triangles, and subtracting, leaves a product: the signed volume between
+// them (CellTwistVolume) times a fixed weighting of the corners, with the two
+// corners on the triangles' shared diagonal counted twice. The correction is
+// 4 V (2(vLo+wHi) + vHi + wLo - 6 anchor).
 func CellTwistMoment(vLo, vHi, wLo, wHi, anchor r3.Vec) RatV3 {
-	qLo := HeldDelta(vLo, anchor)
-	qHi := HeldDelta(vHi, anchor)
-	qWLo := HeldDelta(wLo, anchor)
-	qWHi := HeldDelta(wHi, anchor)
-	a := proofarith.DvSub(qHi, qLo)
-	b := proofarith.DvSub(qWLo, qLo)
-	twist := proofarith.DvSub(proofarith.DvSub(qLo, qHi), proofarith.DvSub(qWLo, qWHi))
-
-	var out RatV3
-	for axis := range out {
-		patch := bilinearPatchMomentIntegral(qLo, a, b, twist, axis)
-		held0 := triangleMomentIntegral(qLo, qHi, qWHi, axis)
-		held1 := triangleMomentIntegral(qLo, qWHi, qWLo, axis)
-		out[axis] = proofarith.SubRat(new(big.Rat), patch, held0)
-		proofarith.SubRat(out[axis], out[axis], held1)
-		proofarith.MulRat(out[axis], out[axis], big.NewRat(12, 1))
-	}
-	return out
+	return CellTwistMomentFromVolume(vLo, vHi, wLo, wHi, anchor, CellTwistVolume(vLo, vHi, wLo, wHi))
 }
 
-// CellTwistMomentFromVolume reuses the exact signed correction as a planarity
-// certificate. Its determinant is zero exactly when the four corners are
-// coplanar. In one plane, the bilinear patch and the two held triangles have
-// the same oriented boundary, so their signed first-moment fluxes agree even
-// for a tapered or self-crossing quadrilateral and any anchor. A nonzero
-// determinant keeps the full integration path.
+// CellTwistMomentFromVolume is CellTwistMoment given signed, the cell's
+// CellTwistVolume. A zero volume means the four corners are coplanar, where
+// the patch and the two triangles have the same moment.
 func CellTwistMomentFromVolume(vLo, vHi, wLo, wHi, anchor r3.Vec, signed *big.Rat) RatV3 {
-	if signed.Sign() != 0 {
-		return CellTwistMoment(vLo, vHi, wLo, wHi, anchor)
-	}
 	var out RatV3
+	if signed.Sign() == 0 {
+		for axis := range out {
+			out[axis] = new(big.Rat)
+		}
+		return out
+	}
+	diagonal := proofarith.DvAdd(HeldDelta(vLo, anchor), HeldDelta(wHi, anchor))
+	others := proofarith.DvAdd(HeldDelta(vHi, anchor), HeldDelta(wLo, anchor))
+	weighted := proofarith.DvAdd(proofarith.DvScale(diagonal, proofarith.DyInt(2)), others)
 	for axis := range out {
-		out[axis] = new(big.Rat)
+		out[axis] = proofarith.MulRat(new(big.Rat), signed, proofarith.DyMul(weighted[axis], proofarith.DyInt(4)).Rat())
 	}
 	return out
-}
-
-// momentPoly holds a bivariate polynomial in s and r: p[i][j] is the
-// coefficient of s^i*r^j. The largest product built here is the bilinear
-// patch's q*q*n, whose degree is at most (3,2) or (2,3), so four slots per
-// axis always suffice. The zero value of proofarith.Dyadic is zero.
-type momentPoly [4][4]proofarith.Dyadic
-
-// momentPolyMul returns the exact product a*b. It skips zero coefficients, so
-// only pairs of nonzero terms index out; every caller multiplies operands whose
-// nonzero degrees sum to at most 3 on each axis, which keeps that index inside
-// the array. Dyadic addition is exact, so the fixed summation order gives the
-// same value as any other order.
-func momentPolyMul(a, b *momentPoly) momentPoly {
-	var out momentPoly
-	for i := range a {
-		for j := range a[i] {
-			ca := a[i][j]
-			if ca.Sign() == 0 {
-				continue
-			}
-			for k := range b {
-				for l := range b[k] {
-					cb := b[k][l]
-					if cb.Sign() == 0 {
-						continue
-					}
-					out[i+k][j+l] = proofarith.DyAdd(out[i+k][j+l], proofarith.DyMul(ca, cb))
-				}
-			}
-		}
-	}
-	return out
-}
-
-func bilinearPatchMomentIntegral(q0, a, b, twist proofarith.DyV3, axis int) *big.Rat {
-	var q momentPoly
-	q[0][0] = q0[axis]
-	q[1][0] = a[axis]
-	q[0][1] = b[axis]
-	q[1][1] = twist[axis]
-	n0 := proofarith.DvCross(a, b)
-	ns := proofarith.DvCross(a, twist)
-	nr := proofarith.DvCross(twist, b)
-	var n momentPoly
-	n[0][0] = n0[axis]
-	n[1][0] = ns[axis]
-	n[0][1] = nr[axis]
-	q2 := momentPolyMul(&q, &q)
-	integrand := momentPolyMul(&q2, &n)
-	// Every (i+1)(j+1) here divides 144. Accumulate dyadic numerators over
-	// that common denominator, then normalize the rational only once.
-	total := proofarith.DyZero()
-	for i := range integrand {
-		for j, coefficient := range integrand[i] {
-			if coefficient.Sign() == 0 {
-				continue
-			}
-			den := int64((i + 1) * (j + 1))
-			total = proofarith.DyAdd(total, proofarith.DyMul(coefficient, proofarith.DyInt(144/den)))
-		}
-	}
-	return proofarith.QuoRat(new(big.Rat), total.Rat(), big.NewRat(144, 1))
-}
-
-func triangleMomentIntegral(q0, q1, q2 proofarith.DyV3, axis int) *big.Rat {
-	e1 := proofarith.DvSub(q1, q0)
-	e2 := proofarith.DvSub(q2, q0)
-	var q momentPoly
-	q[0][0] = q0[axis]
-	q[1][0] = e1[axis]
-	q[0][1] = e2[axis]
-	q2Poly := momentPolyMul(&q, &q)
-	n := proofarith.DvCross(e1, e2)[axis]
-	// Degree is at most two, so every simplex weight divides 1/24.
-	total := proofarith.DyZero()
-	for i := range q2Poly {
-		for j, coefficient := range q2Poly[i] {
-			if coefficient.Sign() == 0 {
-				continue
-			}
-			// Integral over s>=0, r>=0, s+r<=1 of s^i*r^j is
-			// i!*j!/(i+j+2)!; the polynomial degree here is at most two.
-			num := int64(1)
-			for f := 2; f <= i; f++ {
-				num *= int64(f)
-			}
-			for f := 2; f <= j; f++ {
-				num *= int64(f)
-			}
-			den := int64(1)
-			for f := 2; f <= i+j+2; f++ {
-				den *= int64(f)
-			}
-			total = proofarith.DyAdd(total, proofarith.DyMul(coefficient, proofarith.DyInt(24*num/den)))
-		}
-	}
-	return proofarith.QuoRat(new(big.Rat), proofarith.DyMul(total, n).Rat(), big.NewRat(24, 1))
 }
 
 // CellTwistQuarterUpper is the CERTIFIED upper endpoint of |T|/4 for a wall
@@ -1605,12 +1489,10 @@ func cellTwistAreaFromSpans(spans CellSpans, twistUpper float64, vLo, vHi, wLo, 
 // interpolation of their norms, whose average is the four corner norms'
 // average. Summing those local brackets encloses the bilinear patch's area.
 //
-// The midpoint of the final rational interval is rounded once as the value;
-// the bound is the farther exact endpoint distance from that float. All vector
-// arithmetic and summation are exact over big.Rat. RatSqrtDown/RatSqrtUp
-// bracket only the irrational norms.
+// The coefficients N0, A and B are exact. cellAreaFloat reads the bracket in
+// float64, each step widened by its rounding. Where a coefficient is outside
+// its range, cellAreaExact reads it exactly.
 func CellBilinearArea(vLo, vHi, wLo, wHi r3.Vec) (float64, float64) {
-	const divisions = 4
 	if !FiniteVec(vLo) || !FiniteVec(vHi) || !FiniteVec(wLo) || !FiniteVec(wHi) {
 		return 0, math.Inf(1)
 	}
@@ -1620,6 +1502,103 @@ func CellBilinearArea(vLo, vHi, wLo, wHi r3.Vec) (float64, float64) {
 	n0 := proofarith.DvCross(da, g)
 	a := proofarith.DvCross(da, twist)
 	b := proofarith.DvCross(twist, g)
+	if value, bound, ok := cellAreaFloat(n0, a, b); ok {
+		return value, bound
+	}
+	return cellAreaExact(n0, a, b)
+}
+
+// unitRoundoff is half the spacing of the floats just above 1.
+const unitRoundoff = 0x1p-53
+
+// cellAreaCoefficient converts an exact component to the nearest float. ok is
+// false unless it is exactly zero or its float lies in [2^-400, 2^400], where no
+// square below underflows or overflows.
+func cellAreaCoefficient(d proofarith.Dyadic) (float64, bool) {
+	if d.Sign() == 0 {
+		return 0, true
+	}
+	f, _ := d.Float64()
+	m := math.Abs(f)
+	return f, m >= 0x1p-400 && m <= 0x1p400
+}
+
+// cellAreaFloat is CellBilinearArea's bracket in float64. The explicit
+// conversions keep a platform from fusing a product into a sum.
+//
+// At a node each component c = n + s*a + r*b has s and r exact multiples of
+// 1/8. Its conversions, products and sums put c within 6u*m of the exact value,
+// where m = |n| + s|a| + r|b|; e = 8u*m also covers the rounding of m. |c| - e
+// and |c| + e are stepped outward. A norm of the three carries at most 4u of
+// relative error, which 8u covers with its own rounding. A sum of k
+// non-negative terms carries at most gamma(k-1) = (k-1)u/(1-(k-1)u), and 40u
+// and 160u cover the 16 and 64 term sums.
+func cellAreaFloat(n0, a, b proofarith.DyV3) (float64, float64, bool) {
+	var n, p, q [3]float64
+	for k := range n {
+		var okN, okP, okQ bool
+		n[k], okN = cellAreaCoefficient(n0[k])
+		p[k], okP = cellAreaCoefficient(a[k])
+		q[k], okQ = cellAreaCoefficient(b[k])
+		if !okN || !okP || !okQ {
+			return 0, 0, false
+		}
+	}
+	norm := func(s, r float64, up bool) float64 {
+		var sum float64
+		for k := range n {
+			sa, rb := float64(s*p[k]), float64(r*q[k])
+			c := math.Abs(float64(float64(n[k]+sa) + rb))
+			m := float64(float64(math.Abs(n[k])+math.Abs(sa)) + math.Abs(rb))
+			e := float64(8 * unitRoundoff * m)
+			var d float64
+			switch {
+			case m == 0:
+			case up:
+				d = math.Nextafter(float64(c+e), math.Inf(1))
+			default:
+				d = math.Max(0, math.Nextafter(float64(c-e), 0))
+			}
+			sum = float64(sum + float64(d*d))
+		}
+		if up {
+			return float64(math.Sqrt(sum) * (1 + 8*unitRoundoff))
+		}
+		return float64(math.Sqrt(sum) * (1 - 8*unitRoundoff))
+	}
+	var lo, hi float64
+	for i := range 4 {
+		for j := range 4 {
+			lo = float64(lo + norm(float64(2*i+1)/8, float64(2*j+1)/8, false))
+		}
+	}
+	// A corner inside the grid serves up to four squares.
+	var corner [5][5]float64
+	for i := range corner {
+		for j := range corner[i] {
+			corner[i][j] = norm(float64(i)/4, float64(j)/4, true)
+		}
+	}
+	for i := range 4 {
+		for j := range 4 {
+			for _, v := range [4]float64{corner[i][j], corner[i+1][j], corner[i][j+1], corner[i+1][j+1]} {
+				hi = float64(hi + v)
+			}
+		}
+	}
+	lo = float64(lo / 16 * (1 - 40*unitRoundoff))
+	hi = float64(hi / 64 * (1 + 160*unitRoundoff))
+	value := float64((lo + hi) / 2)
+	bound := math.Max(float64(value-lo), float64(hi-value))
+	if bound > 0 {
+		bound = math.Nextafter(bound, math.Inf(1))
+	}
+	return value, bound, true
+}
+
+// cellAreaExact reads the bracket with exact sums and norms rounded outward.
+func cellAreaExact(n0, a, b proofarith.DyV3) (float64, float64) {
+	const divisions = 4
 	aZero, bZero := proofarith.DvIsZero(a), proofarith.DvIsZero(b)
 
 	at := func(s, r proofarith.Dyadic) proofarith.DyV3 {

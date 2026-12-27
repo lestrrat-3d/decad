@@ -767,10 +767,15 @@ the lines, is an exact rational.
 
 ### 3.6 Two sections in one plane
 
-`pointquery.PrismPairGap` reads the gap of two plain prisms that share a placement and a sketch plane's directions,
-their origins apart along the normal alone, from the two records and without a mesh. Sections are of lines, arcs and
-circles, holes allowed. It runs on a pair left undecided, and on a gap the kernel holds only wider than asked. A D
-shaft or a keyed shaft in its bore is the case it serves.
+`pointquery.PrismPairGap` reads the gap between plain prisms with equal sketch axes and placement bases. The origin
+offset may follow the common normal or enter through different placement translations. It reads sections of lines,
+arcs and circles, including holes, on an undecided pair or a gap wider than requested. It serves a D shaft in its bore
+and a round gauge moved into a square opening.
+
+- For different translations, solve the exact difference of the placed origins in the common axes. Add the axial
+  component to the second prism's levels and the in-plane components to every point of its outline. Translation
+  preserves circle radii and the existing section and end-point bounds. The shifted rational points enter the
+  distance and winding calculations through outward-rounded intervals.
 
 - The least distance of the two outlines is bracketed over pairs of pieces: each end of one against the other piece,
   the line between the two that is square to both, and the difference of the radii for two arcs about one center over
@@ -780,8 +785,8 @@ shaft or a keyed shaft in its bore is the case it serves.
   other section, then says whether the sections share area.
 - Heights that lie apart give `sqrt(rise² + flat²)`, with `flat` zero where the sections share area. Heights that
   overlap give `flat` where the sections share none. The gap carries the stretch of the shared placement as §3.5 does.
-- Outlines that may meet, sections and heights that both share length, and records that differ in placement or plane
-  directions keep the verdict they had.
+- Outlines that may meet, sections and heights that both share length, and records with different linear maps
+  or singular axes keep the verdict they had.
 
 ## 4. Full-containment certificate
 

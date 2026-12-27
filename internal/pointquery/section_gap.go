@@ -6,6 +6,7 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -37,20 +38,23 @@ type sectionSide struct {
 	z1Off  float64
 }
 
-// PrismPairGap encloses the least distance between the solids of two prisms that share a placement and a sketch plane's
-// directions, their origins apart along the normal alone. ok is false where either record is not of that kind, where
-// the distance is not proven positive, and where the two touch or share volume.
+// PrismPairGap encloses the least distance between two prisms with equal placement bases and sketch axes.
+// It answers when the outlines and levels prove a positive gap.
 func PrismPairGap(ctx context.Context, a, b prismrecord.Payload) (lo, hi float64, ok bool, err error) {
 	shift, ok := sharedPlane(a, b)
+	var across *prismplacement.InPlaneShift
+	if !ok && a.Xform != b.Xform {
+		across, shift, ok = prismplacement.SharedTranslation(a.PlacementOperand(), b.PlacementOperand())
+	}
 	if !ok {
 		return 0, 0, false, ctx.Err()
 	}
 	budget := proofbound.NewWorkBudget(ctx)
-	x, ok, err := readSide(budget, a)
+	x, ok, err := readSide(budget, a, nil)
 	if err != nil || !ok {
 		return 0, 0, false, err
 	}
-	y, ok, err := readSide(budget, b)
+	y, ok, err := readSide(budget, b, across)
 	if err != nil || !ok {
 		return 0, 0, false, err
 	}
@@ -119,7 +123,7 @@ func sharedPlane(a, b prismrecord.Payload) (*big.Rat, bool) {
 	return along, true
 }
 
-func readSide(budget *proofbound.WorkBudget, pp prismrecord.Payload) (sectionSide, bool, error) {
+func readSide(budget *proofbound.WorkBudget, pp prismrecord.Payload, shift *prismplacement.InPlaneShift) (sectionSide, bool, error) {
 	var out sectionSide
 	delta := proof.FloatRat(pp.SectionDelta)
 	if delta == nil || delta.Sign() < 0 || pp.SurfaceResult || pp.Rounded != nil ||
@@ -137,6 +141,12 @@ func readSide(budget *proofbound.WorkBudget, pp prismrecord.Payload) (sectionSid
 		ring, ok, err := readRingWith(budget, loop, ends)
 		if err != nil || !ok || (ring.circle != nil && ring.circle.radiusSquared == nil) {
 			return out, false, err
+		}
+		if shift != nil && (shift.U.Sign() != 0 || shift.V.Sign() != 0) {
+			if _, err := budget.StepN(1 + uint64(len(ring.edges)) + uint64(len(ring.arcs))); err != nil {
+				return out, false, err
+			}
+			shiftGapRing(&ring, shift)
 		}
 		if i == 0 {
 			out.rings.outer = ring
@@ -164,6 +174,25 @@ func readSide(budget *proofbound.WorkBudget, pp prismrecord.Payload) (sectionSid
 	margin := nearRat(new(big.Rat).Add(delta, ends.off))
 	out.margin = margin.Hi
 	return out, true, nil
+}
+
+// shiftGapRing translates a freshly read ring. Each shifted rational point is
+// enclosed outward when kept, and the translation preserves the circle radii.
+func shiftGapRing(ring *loopRing, by *prismplacement.InPlaneShift) {
+	shift := func(p planePoint) planePoint {
+		return (planePoint{u: new(big.Rat).Add(p.u, by.U), v: new(big.Rat).Add(p.v, by.V)}).kept()
+	}
+	if ring.circle != nil {
+		ring.circle.center = shift(ring.circle.center)
+	}
+	for i := range ring.edges {
+		edge := &ring.edges[i]
+		edge.from, edge.to = shift(edge.from), shift(edge.to)
+	}
+	for i := range ring.arcs {
+		arc := &ring.arcs[i]
+		arc.center, arc.start, arc.end = shift(arc.center), shift(arc.start), shift(arc.end)
+	}
 }
 
 // ringPieces lists the pieces of a ring's outline, the chords that stand in for its arcs left out.

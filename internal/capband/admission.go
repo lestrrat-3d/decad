@@ -50,7 +50,12 @@ import (
 // otherwise; every wall with such a join at an end must then pass
 // NearTangentWallRefusal.
 //
-// restate admits a whole arc whose recorded end is off the circle its start
+// restate marks a plain body's cap-loop chamfer. It admits a loop no band
+// touches whatever ranges its segments run over, as long as every arc's End
+// lies on the circle its Start states: the wall is the receiver's own, whose
+// junction samples reach the points both neighbours denote.
+//
+// restate also admits a whole arc whose recorded end is off the circle its start
 // states, read about its restatedCentre (agent-docs/tessellation-reach-design.md
 // §7.1), when that arc is its walk's only recorded segment (every arc is
 // today: only exactly collinear lines coalesce) and OffRadiusShift bounds it;
@@ -92,6 +97,18 @@ func OccupiedVolumeAdmission(
 			// directrices sweep the same exact window.
 			continue
 		}
+		banded := startLoops[li] || endLoops[li]
+		if restate && !banded {
+			// The wall of a loop no band touches is the plain prism's own, so its
+			// trimmed junctions are charged as that prism's mesh charges them.
+			plain, err := arcsHoldTheirEnds(budget, loop)
+			if err != nil {
+				return nil, err
+			}
+			if plain {
+				continue
+			}
+		}
 		for _, w := range walks {
 			for _, si := range w.Segs {
 				if err := budget.Step(); err != nil {
@@ -114,7 +131,7 @@ func OccupiedVolumeAdmission(
 				return admissionRefusal(noun, li, fmt.Sprintf(`recorded segment %d`, si), why), nil
 			}
 		}
-		if !startLoops[li] && !endLoops[li] {
+		if !banded {
 			continue
 		}
 		arcs, err := joinArcs()
@@ -262,6 +279,30 @@ func SegmentRefusal(seg sectionrecord.CurveSegment) string {
 	default:
 		return `a trimmed or circular-segment junction that has no recorded coordinate the proof can pair`
 	}
+}
+
+// arcsHoldTheirEnds reports whether every ArcSeg of loop, trimmed or whole,
+// has its recorded End exactly on the circle its Start states. The charge for
+// an arc that does not (OffRadiusLoop) reads loops of whole arcs and lines only.
+func arcsHoldTheirEnds(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord) (bool, error) {
+	for _, raw := range loop.Segments {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
+		seg, err := sectionrecord.NormalizeSegment(raw)
+		if err != nil {
+			return false, err
+		}
+		arc, ok := seg.(sectionrecord.ArcSeg)
+		if !ok {
+			continue
+		}
+		start, end := squaredRadius(arc.Start, arc.Center), squaredRadius(arc.End, arc.Center)
+		if start == nil || end == nil || start.Cmp(end) != 0 {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // naturalRange reports whether a segment runs over its whole natural

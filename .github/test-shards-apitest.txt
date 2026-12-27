@@ -4317,3 +4317,9 @@
 11	0.30	TestSlantedHoleThroughPlateIsExact
 11	0.30	TestSlantedHoleOutsideTheClassIsTheBoolean
 3	5.51	TestParallelPlacedPrismCapsTouchWithinWidth
+10	0.50	TestChamferBesideOverlappingBoresCut
+10	0.30	TestRaisedToolsCutAsDrawnInPlace
+3	0.50	TestRaisedCrossingPocketKeepsUprightBlends
+14	0.30	TestDrillInsideRaisedThroughPocketKeepsChamferedVolume
+3	0.20	TestSectionOutlineRefinesARaisedBlindPocket
+3	0.30	TestClearanceInsideMovedSquareThroughHole
