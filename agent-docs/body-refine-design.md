@@ -214,8 +214,8 @@ inherits its checks.
 
 **A join whose operand carries patches.** A Boolean's record also reads an operand's facets
 (`occupancyleaf.BodyDeltas` answers none for a body with surface patches). A facet its record's leaves leave unbounded
-takes its bound from the patches the join's mesh step already read, and only where no unread patch reaches it
-(`settleBulges`). A patch that was refused or loose leaves every such facet unbounded, and the result keeps no record.
+takes the bound the mesh step's rule gives it from all of the operand's patches, unread ones read first
+(`settleBulges`). A patch without a bound leaves every such facet unbounded, and the result keeps no record.
 
 **Search.** For each certified facet, candidate translations are tried in a fixed order: the facet normal; the
 three faces of every near piece that the facet's centroid is least deep behind; then the normalized sums of those.
