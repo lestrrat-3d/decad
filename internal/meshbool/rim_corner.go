@@ -201,6 +201,10 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 			}
 			continue
 		}
+		if !metered && len(runs) == 1 && bound.rim > 0 {
+			bound.rim = pierceSurfaceBound(pair, p.at, bound.rim)
+			bound.decided = min(bound.decided, bound.rim)
+		}
 		p.near = max(p.near, bound.rim)
 		p.rim, p.moved, p.decided, p.corner, corners = max(p.rim, bound.rim), bound.rim, bound.decided, true, true
 		p.runs = runs
@@ -589,6 +593,9 @@ type cornerMesh struct {
 	// size is the operand's diagonal and coarsest its largest facet bound, once measured is set (measure).
 	size, coarsest float64
 	measured       bool
+	// whole holds the whole-face bounds for nearWhole, and wholeExtra the largest excess over the facet bounds.
+	whole      []float64
+	wholeExtra float64
 	// beside is what nearSegment last found.
 	beside segFacets
 }
@@ -689,6 +696,39 @@ func (m *cornerMesh) near(at r3.Vec, reach float64) []int {
 	return slices.DeleteFunc(m.boxesNear(at, reach), func(t int) bool { return !m.comesNear(t, at, reach) })
 }
 
+// nearWhole includes a planar face's trim even when it can reach beyond the facet bound.
+func (m *cornerMesh) nearWhole(at r3.Vec, reach float64) ([]int, bool) {
+	if m.bm.PlanarFull == nil && m.bm.SourceBound == nil {
+		return m.near(at, reach), true
+	}
+	if m.whole == nil {
+		m.whole = make([]float64, len(m.bm.Tris))
+		for t, facet := range m.bm.FacetBound {
+			whole := max(facet, m.bm.wholeBound(t))
+			if m.bm.PlanarFull != nil {
+				whole = max(whole, m.bm.PlanarFull[t])
+			}
+			if proofbound.IsNonFinite(whole) {
+				m.wholeExtra = math.Inf(1)
+				break
+			}
+			m.whole[t] = whole
+			if whole > facet {
+				m.wholeExtra = max(m.wholeExtra, proofbound.UpRound(whole-facet))
+			}
+		}
+	}
+	if proofbound.IsNonFinite(m.wholeExtra) {
+		return nil, false
+	}
+	// The tree's boxes are grown by the facet bounds. A query grown by the largest missing reach finds every
+	// additional candidate, and the per-facet whole bound excludes it only at the exact distance test.
+	found := m.overlaps(nil, growBox([2]r3.Vec{at, at}, proofbound.AbsSumUpper(reach, m.wholeExtra)))
+	return slices.DeleteFunc(found, func(t int) bool {
+		return !m.comesNearBy(t, at, reach, m.whole[t])
+	}), true
+}
+
 // boxesNear lists, among others, every facet near lists.
 func (m *cornerMesh) boxesNear(at r3.Vec, reach float64) []int {
 	m.reach = max(m.reach, reach)
@@ -697,8 +737,12 @@ func (m *cornerMesh) boxesNear(at r3.Vec, reach float64) []int {
 
 // comesNear reports whether near lists facet t, one that boxesNear lists.
 func (m *cornerMesh) comesNear(t int, at r3.Vec, reach float64) bool {
+	return m.comesNearBy(t, at, reach, m.bm.FacetBound[t])
+}
+
+func (m *cornerMesh) comesNearBy(t int, at r3.Vec, reach, bound float64) bool {
 	tri := TriCorners(m.bm, t)
-	by := proofbound.AbsSumUpper(reach, m.bm.FacetBound[t], cornerSlack*largestCoordinate(at))
+	by := proofbound.AbsSumUpper(reach, bound, cornerSlack*largestCoordinate(at))
 	return cornerWithin(at, tri, by) || !pointTriDistanceExceeds(at, tri, by)
 }
 

@@ -220,6 +220,16 @@ value.
 "Near" is every facet within its own `δ` plus `(w + d)/s + w + d` of `p`; the rule reads facets and crease again until
 that reach stops growing. The rule holds whichever source face of the other operand the true crease crosses.
 
+**Three source faces.** For a live single pierced crease without a moved operand, `pierceSurfaceBound` reads all facets
+whose whole bounds let their true pieces reach the ball from the pierce rule. The search grows the facet-box query
+by the largest difference between a whole bound and a facet bound. Its exact distance test uses the whole bound,
+including the reach of a planar trim beside a chord. Where a trim can reach the ball, keep the pierce bound. When
+the facets name three source faces in total and one surface
+carrier per face, the corner lies on all three carriers inside the ball. Each carrier lies within its
+outward-rounded tangent slab there. `planesMeet` encloses the intersection of the slabs in another ball. Repeat up to
+three times while the radius at least halves. Each ball encloses the same corner, so the smallest distance bound from
+the held corner serves. An absent or ambiguous carrier leaves the pierce bound in force.
+
 **Places.** `meetBound` reads where the creases near `p` can meet the other operand at all. It takes any number of faces
 and creases. A *place* belongs to one held edge of a crease and one facet of the other operand: it is the stretch of the
 edge, with the bound of its ends around it, that comes near enough to the facet, to the facet's plane, and to the point

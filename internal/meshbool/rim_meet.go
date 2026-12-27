@@ -915,6 +915,73 @@ func (m *cornerMesh) unitNormal(f int) r3.Vec {
 	return n
 }
 
+// pierceSurfaceBound tightens the ball of a single pierced crease when exactly three source faces can reach it.
+// Each true piece in the ball lies in its carrier's tangent slab, so the intersection of the slabs holds the corner.
+func pierceSurfaceBound(pair [2]*cornerMesh, at r3.Vec, reach float64) float64 {
+	if pair[0].bm.DecidedBound != nil || pair[1].bm.DecidedBound != nil {
+		return reach
+	}
+	var read [3]func(r3.Vec, float64) (slab, bool)
+	count := 0
+	for _, m := range pair {
+		facets, ok := m.nearWhole(at, reach)
+		if !ok {
+			return reach
+		}
+		byFace := map[int]TrueSurface{}
+		for _, f := range facets {
+			if !m.bm.clearAt(f, [2]r3.Vec{at, at}, reach) {
+				return reach
+			}
+			id, surface := m.bm.trueFace(f), m.surfaceOf(f)
+			if known, seen := byFace[id]; seen {
+				if known != surface && !known.same(surface) {
+					return reach
+				}
+				continue
+			}
+			fn, ok := surface.near(at)
+			if !ok || count == len(read) {
+				return reach
+			}
+			byFace[id] = surface
+			read[count] = fn
+			count++
+		}
+		if len(byFace) == 0 {
+			return reach
+		}
+	}
+	if count != len(read) {
+		return reach
+	}
+	center := r3.Vec{}
+	radius, best := reach, reach
+	for range 3 {
+		var normals [3]r3.Vec
+		var heights, halves [3]float64
+		for k, fn := range read {
+			s, ok := fn(center, radius)
+			if !ok {
+				return best
+			}
+			normals[k], heights[k], halves[k] = s.normal, s.height, s.half
+		}
+		move, next, ok := planesMeet(normals, heights, halves)
+		if !ok {
+			break
+		}
+		size := proofbound.AbsSumUpper(largestCoordinate(at), center.Len(), move.Len())
+		next = proofbound.AbsSumUpper(next, proofbound.ProductUpper(cornerSlack, size))
+		if !(next < radius/2) {
+			break
+		}
+		center, radius = center.Add(move), next
+		best = min(best, proofbound.AbsSumUpper(center.Len()*(1+cornerSlack), radius))
+	}
+	return best
+}
+
 // planesMeet returns a ball that holds every point within d of three planes, each with unit normal n at height h.
 func planesMeet(n [3]r3.Vec, h, d [3]float64) (center r3.Vec, radius float64, ok bool) {
 	cross := [3]r3.Vec{n[1].Cross(n[2]), n[2].Cross(n[0]), n[0].Cross(n[1])}
