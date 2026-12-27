@@ -257,10 +257,16 @@ a prism, a tool that reaches past both of its caps needs no exact image of its o
 **Second operand of a Union on its own plane.** A `Union` restates its second operand
 the same way (`prismboolean.OwnPlaneUnion`), under the same conditions on both
 operands, and then takes the equal-interval route of §3.2 and Part G §3's A1. It
-runs last too, and its result must carry no section displacement. Every miss
-and every refusal of those routes or of the build (`prismcells.TrialDeclined`)
-keep the mesh path; a cancellation and any other error are returned. `Intersect`
-does not restate.
+runs last too. An equal-interval result carries no section displacement. An A1 stacked
+prism or BRep may carry one, as it does for two prisms drawn in one frame: a crossing of
+two round outlines rounds where they meet. `Fillet`, `Chamfer` and `Shell` refuse such
+a record, so the pair keeps its mesh beside it, and a caller that keeps no mesh takes
+the mesh path. Every miss and every refusal of those routes or of the build
+(`prismcells.TrialDeclined`) keep the mesh path; a cancellation and any other error are
+returned. `Intersect` does not restate.
+
+A9 (Part G §3) restates its tool the same way, so a blind tool that crosses a wall
+builds from a plane of its own too.
 
 **A moved tool cut from a cylinder.** In a `Cut` of a prism of one whole circle, a tool placed otherwise than it,
 that shares its axes or that the arms above miss, is stated in the target's frame and placement by the same map
