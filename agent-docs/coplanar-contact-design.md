@@ -271,10 +271,15 @@ spur splits the region on its side. Anchors are unchanged: the rim edges stay `V
 plane anchors a region.
 
 A planar wall's outer rim can turn at the endpoint of an internal triangulation edge. The live and bounded cutters
-also join two exact coplanar clips from the same opposing source face there. The ordered partner triangles must share
-an oppositely traversed edge at the junction and have the same oriented plane. Both spans must come from exact
-patch-boundary clipping. The cutter processes one receiving facet against one opposing operand and uses the
-source-face ID preserved by the clip pass.
+also join two certified coplanar clips from the same opposing source face there. The ordered partner triangles must
+share an oppositely traversed edge at the junction and have the same oriented plane. Clips carry that source-face ID
+only when the operands are exact or the ordinary flush proof certifies their carrier planes and stable outline
+arrangement. The flush clip's existing endpoint charges still apply. The cutter processes one receiving facet
+against one opposing operand.
+
+A spur along an opposing mesh edge may classify by parity. It can join two certified rim spans of one partner
+triangle or of two triangles with the shared-edge proof when `EdgeSide` certified the spur as a crossing.
+That certification only selects the chain order. The spur still has no plane anchor.
 
 The join refuses, as an unclassifiable contact, a loop through a junction, a chain with both ends at junctions, and a
 junction with other than three chain ends or without a spur. Unrelated partner triangles and two crossing edges keep

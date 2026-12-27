@@ -42,8 +42,10 @@ type Xseg struct {
 	// reading). Such a region falls back to exact parity, which is global and
 	// cannot be fooled by a local plane.
 	ViaParity bool
-	// ExactClipFace is the opposing source-face ID plus one for an exact
-	// coplanar patch-boundary clip. A cutter only receives cuts from one opposing mesh.
+	// EdgeCrossing records a parity span certified by the exact EdgeSide predicate.
+	EdgeCrossing bool
+	// ExactClipFace is the opposing source-face ID plus one for a clip from an
+	// exact coplanar or certified stable outline. A cutter sees one opposing mesh.
 	ExactClipFace int
 }
 
@@ -126,6 +128,7 @@ type CutEdge struct {
 	Partner [3]r3.Vec
 	// viaParity carries Xseg.viaParity: this chain edge anchors no region.
 	ViaParity     bool
+	EdgeCrossing  bool
 	ExactClipFace int
 }
 
@@ -373,7 +376,7 @@ func (tc *TriCutter) internFacet(xtri [3]proof.Xpt, segs []Xseg) ([3]int, error)
 			continue
 		}
 		seen[k] = struct{}{}
-		tc.Edges = append(tc.Edges, CutEdge{A: ia, B: ib, Partner: s.Partner, ViaParity: s.ViaParity, ExactClipFace: s.ExactClipFace})
+		tc.Edges = append(tc.Edges, CutEdge{A: ia, B: ib, Partner: s.Partner, ViaParity: s.ViaParity, ExactClipFace: s.ExactClipFace, EdgeCrossing: s.EdgeCrossing})
 	}
 	return cornerIdx, nil
 }
@@ -556,7 +559,9 @@ func (tc *TriCutter) rimJunctions() (map[int]int, error) {
 func rimSpur(edges []CutEdge, list [3]int) (CutEdge, CutEdge, int) {
 	for i, j := range list {
 		a, b := edges[list[(i+1)%3]], edges[list[(i+2)%3]]
-		if !edges[j].ViaParity && a.ViaParity && b.ViaParity {
+		e := edges[j]
+		if a.ViaParity && b.ViaParity &&
+			(!e.ViaParity || e.EdgeCrossing && a.ExactClipFace != 0 && a.ExactClipFace == b.ExactClipFace) {
 			return a, b, j
 		}
 	}
@@ -842,8 +847,8 @@ func (tc *TriCutter) SplitEdgesAtU(c *big.Rat) error {
 		p3 := proof.Xlerp(tc.Verts[e.A].P3, tc.Verts[e.B].P3, new(big.Int).Set(t.Num()), new(big.Int).Set(t.Denom()))
 		mid := tc.AddVert(p2, p3, true)
 		out = append(out,
-			CutEdge{A: e.A, B: mid, Partner: e.Partner, ViaParity: e.ViaParity, ExactClipFace: e.ExactClipFace},
-			CutEdge{A: mid, B: e.B, Partner: e.Partner, ViaParity: e.ViaParity, ExactClipFace: e.ExactClipFace})
+			CutEdge{A: e.A, B: mid, Partner: e.Partner, ViaParity: e.ViaParity, ExactClipFace: e.ExactClipFace, EdgeCrossing: e.EdgeCrossing},
+			CutEdge{A: mid, B: e.B, Partner: e.Partner, ViaParity: e.ViaParity, ExactClipFace: e.ExactClipFace, EdgeCrossing: e.EdgeCrossing})
 	}
 	tc.Edges = out
 	return nil

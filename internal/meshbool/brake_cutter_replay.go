@@ -503,7 +503,7 @@ func (tc *brakeTriCutter) internFacet(xtri [3]proof.Xpt, segs []Xseg) ([3]int, e
 		} else {
 			seen[k] = struct{}{}
 		}
-		tc.Edges, err = appendReplay(tc.replayCtx, tc.Edges, CutEdge{A: ia, B: ib, Partner: s.Partner, ViaParity: s.ViaParity, ExactClipFace: s.ExactClipFace}, tc.replayBudget)
+		tc.Edges, err = appendReplay(tc.replayCtx, tc.Edges, CutEdge{A: ia, B: ib, Partner: s.Partner, ViaParity: s.ViaParity, ExactClipFace: s.ExactClipFace, EdgeCrossing: s.EdgeCrossing}, tc.replayBudget)
 		if err != nil {
 			return cornerIdx, err
 		}
@@ -687,7 +687,7 @@ func (tc *brakeTriCutter) BuildChains() ([]ChainPath, []ChainPath, error) {
 			if _, err := tc.Work.StepN(coplanarClipWork + 256*words); err != nil {
 				return err
 			}
-			if adjacentClipPartners(a, b, at) {
+			if adjacentClipPartners(a, b, at) || tc.Edges[spur].EdgeCrossing && a.Partner == b.Partner {
 				if junctions == nil {
 					if err := tc.reserveProduct(len(tc.Edges), 16, 0); err != nil {
 						return err
@@ -941,11 +941,11 @@ func (tc *brakeTriCutter) SplitEdgesAtU(c *big.Rat) error {
 		if err != nil {
 			return err
 		}
-		out, err = appendReplay(tc.replayCtx, out, CutEdge{A: e.A, B: mid, Partner: e.Partner, ViaParity: e.ViaParity, ExactClipFace: e.ExactClipFace}, tc.replayBudget)
+		out, err = appendReplay(tc.replayCtx, out, CutEdge{A: e.A, B: mid, Partner: e.Partner, ViaParity: e.ViaParity, ExactClipFace: e.ExactClipFace, EdgeCrossing: e.EdgeCrossing}, tc.replayBudget)
 		if err != nil {
 			return err
 		}
-		out, err = appendReplay(tc.replayCtx, out, CutEdge{A: mid, B: e.B, Partner: e.Partner, ViaParity: e.ViaParity, ExactClipFace: e.ExactClipFace}, tc.replayBudget)
+		out, err = appendReplay(tc.replayCtx, out, CutEdge{A: mid, B: e.B, Partner: e.Partner, ViaParity: e.ViaParity, ExactClipFace: e.ExactClipFace, EdgeCrossing: e.EdgeCrossing}, tc.replayBudget)
 		if err != nil {
 			return err
 		}
