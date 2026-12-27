@@ -56,7 +56,9 @@ func selectBlendEdges(sel EdgeSelector, b *Body, recipe bool) ([]*Edge, error) {
 	}
 	own, shape := b.whole(), b.operand()
 	found, err := sel.SelectEdges(shape)
-	if err != nil || own == shape {
+	// pickAt makes a pickedEdges edge for edge on the shape the recipe reads, so it leaves none out and names no edge of
+	// the record.
+	if _, made := sel.(pickedEdges); err != nil || own == shape || made {
 		return found, err
 	}
 	seen, err := sel.SelectEdges(own)

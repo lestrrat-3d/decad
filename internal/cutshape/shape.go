@@ -169,7 +169,8 @@ func AllowFaces(mates map[*topo.Face]*topo.Face, picked, found []*topo.Face) boo
 }
 
 // CoversFaces reports whether found, faces of the other shape, leaves no picked face out. It holds the mate of each
-// picked face that has one. Each picked face without one needs a face of found of its own, apart from those mates. A face
+// picked face that has one. Each picked face without one needs a face of found of its own, apart from those mates and
+// from the mate of a face that was not picked. A face
 // that shares an origin with a picked face that has a mate is another piece of that one, and stands only for a face it
 // shares an origin with itself. Any other may stand for any: a shape can name none of the faces of the record.
 func CoversFaces(mates map[*topo.Face]*topo.Face, picked, found []*topo.Face) bool {
@@ -183,12 +184,20 @@ func CoversFaces(mates map[*topo.Face]*topo.Face, picked, found []*topo.Face) bo
 			alone = append(alone, f)
 		}
 	}
+	others := make(map[*topo.Face]bool, len(mates))
+	for _, m := range mates {
+		others[m] = true
+	}
+	got := 0
 	for _, t := range found {
-		if !mated[t] {
+		switch {
+		case mated[t]:
+			got++
+		case !others[t]:
 			spare = append(spare, t)
 		}
 	}
-	if len(found)-len(spare) != len(mated) {
+	if got != len(mated) {
 		return false
 	}
 	shares := func(a, b *topo.Face) bool {

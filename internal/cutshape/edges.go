@@ -191,8 +191,9 @@ func (m EdgeMates) Allow(picked, found []*topo.Edge) bool {
 }
 
 // Covers reports whether found, edges of the other shape, leaves no picked edge out. It holds every mate of a picked
-// edge, and beyond those at least one edge for each picked edge that has none. The edges of a set have mates only where
-// the whole set is picked, so each picked edge of a partly picked set is one that has none.
+// edge, and beyond those at least one edge for each picked edge that has none; the mate of an edge that was not picked
+// is not one of them. The edges of a set have mates only where the whole set is picked, so each picked edge of a partly
+// picked set is one that has none.
 func (m EdgeMates) Covers(picked, found []*topo.Edge) bool {
 	mates, unmated := map[*topo.Edge]bool{}, map[*topo.Edge]bool{}
 	for _, e := range picked {
@@ -203,7 +204,20 @@ func (m EdgeMates) Covers(picked, found []*topo.Edge) bool {
 			mates[o] = true
 		}
 	}
+	others := map[*topo.Edge]bool{}
+	for e, to := range m.of {
+		if !slices.Contains(picked, e) {
+			for _, o := range to {
+				others[o] = true
+			}
+		}
+	}
 	for _, s := range m.sets {
+		if !slices.ContainsFunc(s.from, func(e *topo.Edge) bool { return slices.Contains(picked, e) }) {
+			for _, o := range s.to {
+				others[o] = true
+			}
+		}
 		if slices.ContainsFunc(s.from, func(e *topo.Edge) bool { return !slices.Contains(picked, e) }) {
 			continue
 		}
@@ -216,9 +230,10 @@ func (m EdgeMates) Covers(picked, found []*topo.Edge) bool {
 	}
 	held, spare := 0, 0
 	for _, o := range found {
-		if mates[o] {
+		switch {
+		case mates[o]:
 			held++
-		} else {
+		case !others[o]:
 			spare++
 		}
 	}
