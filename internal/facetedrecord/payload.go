@@ -129,6 +129,9 @@ type Payload struct {
 	RevolveLoftJoin *RevolveLoftJoinRecord
 	// RevolveLoftSector identifies one rigid copy of a trimmed point loft.
 	RevolveLoftSector *RevolveLoftSectorPlacement
+	// OpenTrims lists, in order of their pairs, the pairs of source groups whose common edges are not proven whole, and
+	// what their published bounds add. Every payload built from this one with the same group numbers keeps it.
+	OpenTrims []OpenTrim
 	// HeldChecks are the unrun checks of Verts and Tris (topo.HeldCheck). Every
 	// body built from this payload takes them, a placed one included.
 	HeldChecks []*topo.HeldCheck
@@ -444,8 +447,10 @@ func (fp Payload) CapSideRecords() []CapSideRecord {
 	return fp.CapSides
 }
 
-// RemapCapSideGroups follows retained local sides through planar face merges.
+// RemapCapSideGroups follows retained local sides and OpenTrims through planar face merges. It reads fp.Src and the
+// groups src names, so it runs before the caller replaces them.
 func (fp *Payload) RemapCapSideGroups(src []int) {
+	fp.remapOpenTrims(src)
 	if len(fp.CapSideLocals) == 0 {
 		return
 	}

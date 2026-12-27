@@ -75,6 +75,9 @@ func View(ctx context.Context, a *topo.Body, meshes OperandMesher) (facetedrecor
 		DPair:       dPair,
 		Xform:       r3.Identity(),
 	}
+	carried := map[[2]int]facetedrecord.OpenTrim{}
+	facetedrecord.CarriedTrims(carried, topobuild.Faces(a), 0)
+	payload.OpenTrims = facetedrecord.SortedTrims(carried)
 	payload.BindWide(a.Wide)
 	payload.Located = m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff).Moved(payload.Verts, payload.Tris, sym, 0)
 	payload.BindLateWide(a.LateWide)

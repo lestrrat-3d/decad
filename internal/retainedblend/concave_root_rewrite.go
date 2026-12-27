@@ -264,6 +264,7 @@ func (q *rootRewrite) publishRoot(ctx context.Context, env topo.Env, groups []fa
 	return buildCharged(ctx, env, facetedrecord.Payload{
 		Verts: verts, VertexBound: beta, Tris: facets, Src: src, Groups: groups,
 		HeldChecks:  q.heldChecks(),
+		OpenTrims:   q.fp.OpenTrims,
 		MeshBound:   bound,
 		VolSymDiff:  proofbound.AbsSumUpper(q.fp.VolSymDiff, vol),
 		AreaSlack:   proofbound.AbsSumUpper(q.fp.AreaSlack, area),

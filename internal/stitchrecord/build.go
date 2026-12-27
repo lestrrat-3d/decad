@@ -629,6 +629,8 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 			Length:             old.Length,
 			LengthBound:        lengthBound,
 			LengthUnbounded:    old.LengthUnbounded,
+			OpenLength:         old.OpenLength,
+			OpenCurve:          old.OpenCurve,
 			// A welded pair's two edges are already proven to denote the same
 			// curve (Table J), so the FIRST one reached here — the only one
 			// that ever builds a new Edge for the group, per buildByGroup

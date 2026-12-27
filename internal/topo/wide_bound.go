@@ -237,16 +237,25 @@ func boxDiameter(lo, hi r3.Vec) float64 {
 // of a line lies on one line, so neither length passes Reach. An arc's neither
 // passes its circle. Any other curve has none.
 func (e *Edge) WideLengthBound(w *WideBound) (float64, bool) {
+	proven := e.PublishedLengthBound()
 	round := func(radius float64) (float64, bool) {
-		return max(e.LengthBound, w.Reach, proofbound.ProductUpper(2*math.Pi*(1+0x1p-50), radius)), true
+		return max(proven, w.Reach, proofbound.ProductUpper(2*math.Pi*(1+0x1p-50), radius)), true
 	}
 	switch c := e.Curve.(type) {
 	case surfacegeom.Line3, surfacegeom.FacetedCurve:
-		return max(e.LengthBound, w.Reach), true
+		return max(proven, w.Reach), true
 	case surfacegeom.Circle3:
 		return round(c.Radius.Base())
 	case surfacegeom.Arc3:
 		return round(c.Radius.Base())
 	}
 	return 0, false
+}
+
+// PublishedLengthBound is the bound a reading of the edge's length states on a proven body.
+func (e *Edge) PublishedLengthBound() float64 {
+	if e.OpenLength > 0 {
+		return proofbound.AbsSumUpper(e.LengthBound, e.OpenLength)
+	}
+	return e.LengthBound
 }

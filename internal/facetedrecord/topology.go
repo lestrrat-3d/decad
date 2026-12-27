@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 
@@ -33,9 +34,10 @@ func buildTopologyWithBudget(
 	vertexBound []float64,
 	axialSectionJoin bool,
 	auditedTwins [][]int,
+	trims openFaces,
 ) error {
 	if budget != nil && budget.Replay {
-		return buildTopologyReplay(ctx, budget, alloc, verts, tris, facetFace, vertexBound, axialSectionJoin)
+		return buildTopologyReplay(ctx, budget, alloc, verts, tris, facetFace, vertexBound, axialSectionJoin, trims)
 	}
 	faceID := make(map[*topo.Face]int, len(facePlanar))
 	faces := make([]*topo.Face, 0, len(facePlanar))
@@ -90,7 +92,7 @@ func buildTopologyWithBudget(
 				curve, retained = analytic, true
 			}
 		}
-		e := topobuild.NewEdge(alloc, topo.Edge{
+		node := topo.Edge{
 			Convex:          chain.Convex,
 			Length:          chain.Length,
 			LengthBound:     chain.LengthBound,
@@ -101,7 +103,11 @@ func buildTopologyWithBudget(
 			Start:           vertexOf(chain.Vertices[0]),
 			End:             vertexOf(chain.Vertices[len(chain.Vertices)-1]),
 			Faces:           []*topo.Face{faces[chain.Faces[0]], faces[chain.Faces[1]]},
-		})
+		}
+		if err := trims.apply(&node); err != nil {
+			return err
+		}
+		e := topobuild.NewEdge(alloc, node)
 		if axialSectionJoin {
 			e.SelectorDirection, e.SelectorDirectionProven =
 				facetedtopology.AxialChainDirection(verts, chain.Vertices)
@@ -159,4 +165,34 @@ func retainedRimCurve(chain *facetedtopology.Edge, faces []*topo.Face, verts []r
 	}
 	closed := chain.Vertices[0] == chain.Vertices[len(chain.Vertices)-1]
 	return RetainedEdgeCurve(a, b, held, bounds, closed)
+}
+
+// openFaces reads Payload.OpenTrims for the topology builders.
+type openFaces struct {
+	records []OpenTrim
+	// group is a face's source group, set where records has any.
+	group func(*topo.Face) (int, error)
+}
+
+// apply gives an edge of an open pair what its published bounds add. The edge keeps its length, its curve and the
+// bounds its chain proves, which the rest of the kernel reads.
+func (o openFaces) apply(e *topo.Edge) error {
+	if len(o.records) == 0 {
+		return nil
+	}
+	a, err := o.group(e.Faces[0])
+	if err != nil {
+		return err
+	}
+	b, err := o.group(e.Faces[1])
+	if err != nil {
+		return err
+	}
+	want := OpenTrim{Faces: [2]int{min(a, b), max(a, b)}}
+	i, ok := slices.BinarySearchFunc(o.records, want, compareOpenTrims)
+	if !ok || e.LengthUnbounded {
+		return nil
+	}
+	e.OpenLength, e.OpenCurve = o.records[i].Length, o.records[i].Curve
+	return nil
 }

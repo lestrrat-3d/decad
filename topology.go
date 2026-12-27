@@ -351,6 +351,10 @@ type Edge struct {
 func (e *Edge) Curve() Curve {
 	c := publicCurve(e.n.Curve)
 	if f, ok := c.(FacetedCurve); ok {
+		if e.n.OpenCurve > 0 {
+			f.Bound = units.Millimeters(proofbound.AbsSumUpper(f.Bound.Base(), e.n.OpenCurve))
+			c = f
+		}
 		w := e.wide()
 		if w == nil {
 			// Its true points lie within its own bound of the chain, or within the corner's reach of the corner.
@@ -537,10 +541,11 @@ func (e *Edge) Length() (Measurement, error) {
 		}
 		return Measurement{Value: units.Millimeters(e.n.Length), Exactness: Approximate, Bound: units.Millimeters(bound)}, nil
 	}
+	bound := e.n.PublishedLengthBound()
 	return Measurement{
 		Value:     units.Millimeters(e.n.Length),
-		Exactness: measurement.ExactnessOf(e.n.LengthBound),
-		Bound:     units.Millimeters(e.n.LengthBound),
+		Exactness: measurement.ExactnessOf(bound),
+		Bound:     units.Millimeters(bound),
 	}, nil
 }
 

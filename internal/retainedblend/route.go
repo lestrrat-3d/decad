@@ -542,6 +542,7 @@ func (w *work) build(ctx context.Context, env topo.Env, groups []facetedrecord.G
 	next := facetedrecord.Payload{
 		Verts: verts, VertexBound: beta, Tris: facets, Src: src, Groups: groups,
 		HeldChecks:  w.heldChecks(),
+		OpenTrims:   fp.OpenTrims,
 		MeshBound:   meshBound,
 		VolSymDiff:  proofbound.AbsSumUpper(fp.VolSymDiff, vol),
 		AreaSlack:   proofbound.AbsSumUpper(fp.AreaSlack, area),

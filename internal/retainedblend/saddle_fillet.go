@@ -1210,6 +1210,7 @@ func (f *saddleFillet) buildSaddle(ctx context.Context, env topo.Env, groups []f
 	next := facetedrecord.Payload{
 		Verts: verts, VertexBound: beta, Tris: facets, Src: src, Groups: groups,
 		HeldChecks:  f.heldChecks(),
+		OpenTrims:   fp.OpenTrims,
 		MeshBound:   meshBound,
 		VolSymDiff:  proofbound.AbsSumUpper(fp.VolSymDiff, volume),
 		AreaSlack:   proofbound.AbsSumUpper(fp.AreaSlack, areaSlack),

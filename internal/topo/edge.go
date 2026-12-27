@@ -31,6 +31,10 @@ type Edge struct {
 	// adjacent to a circular wall whose corner-foot locus this evaluator
 	// cannot enclose (agent-docs/modify-design.md Part R §8.3).
 	LengthUnbounded bool
+	// OpenLength and OpenCurve are what an edge of a Boolean result that is not proven whole adds to the bounds it
+	// publishes (facetedrecord.OpenTrim): to LengthBound, and to a FacetedCurve's Bound. LengthBound and Curve stay
+	// the figures the held chain proves, which the kernel's own readings take. A later Boolean reads both.
+	OpenLength, OpenCurve float64
 	// CurveBound, valid only where CurveBounded is set, bounds how far the
 	// curve a Circle3 or Arc3 edge denotes lies from its held circle — the
 	// circle of the held Radius about the held Center, normal to the held

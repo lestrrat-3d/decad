@@ -100,7 +100,7 @@ func directUpperRimAt(ctx context.Context, env topo.Env, b *topo.Body, capFace, 
 	if capIndex < 0 || wallIndex < 0 {
 		return none, false, nil
 	}
-	p := facetedrecord.Payload{Verts: slices.Clone(old.Verts), VertexBound: slices.Clone(old.VertexBound), Groups: slices.Clone(old.Groups), Xform: r3.Identity(), DPair: old.DPair}
+	p := facetedrecord.Payload{Verts: slices.Clone(old.Verts), VertexBound: slices.Clone(old.VertexBound), Groups: slices.Clone(old.Groups), Xform: r3.Identity(), DPair: old.DPair, OpenTrims: old.OpenTrims}
 	// The rim chamfer rewrites the mesh around the rim: no group keeps its PlaneRim (agent-docs/
 	// faceted-source-retention-design.md §3.6).
 	facetedrecord.DropPlaneRims(p.Groups)

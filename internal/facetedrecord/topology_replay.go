@@ -13,7 +13,7 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-func buildTopologyReplay(ctx context.Context, b *proofbound.WorkBudget, alloc topo.Alloc, verts []r3.Vec, tris [][3]int, facetFace []*topo.Face, vertexBound []float64, axial bool) error {
+func buildTopologyReplay(ctx context.Context, b *proofbound.WorkBudget, alloc topo.Alloc, verts []r3.Vec, tris [][3]int, facetFace []*topo.Face, vertexBound []float64, axial bool, trims openFaces) error {
 	if b.ReplayID == nil {
 		return errBrakeReplayMissingReplayTopologyMeter
 	}
@@ -119,7 +119,11 @@ func buildTopologyReplay(ctx context.Context, b *proofbound.WorkBudget, alloc to
 		if err := reserveReplayNode(b, alloc, "edge"); err != nil {
 			return err
 		}
-		edge := topobuild.NewEdge(alloc, topo.Edge{Convex: chain.Convex, Length: chain.Length, LengthBound: chain.LengthBound, LengthUnbounded: chain.LengthUnbounded, Curve: curve, RetainedCurve: retained, ChainBound: chain.Bound, Start: start, End: end, Faces: []*topo.Face{faces[chain.Faces[0]], faces[chain.Faces[1]]}})
+		node := topo.Edge{Convex: chain.Convex, Length: chain.Length, LengthBound: chain.LengthBound, LengthUnbounded: chain.LengthUnbounded, Curve: curve, RetainedCurve: retained, ChainBound: chain.Bound, Start: start, End: end, Faces: []*topo.Face{faces[chain.Faces[0]], faces[chain.Faces[1]]}}
+		if err := trims.apply(&node); err != nil {
+			return err
+		}
+		edge := topobuild.NewEdge(alloc, node)
 		if axial {
 			if _, err := b.StepN(uint64(len(chain.Vertices))); err != nil {
 				return err

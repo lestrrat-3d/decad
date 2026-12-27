@@ -1016,3 +1016,51 @@ refusal whose worst facet lies on one stays.
 | `Line3`/`Circle3` on edges | increment 3, after 1 and 2 | never; keeps `FacetedCurve` everywhere |
 | Fillet and chamfer of an edge between two retained planes | out of scope here; needs its own route in `agent-docs/modify-design.md` Part R (SX9) | include as increment 7 |
 | Oblique `Plane`/`Cylinder` edges as `Ellipse3` | increment 6, with the whole-turn convention for a closed rim (§10.5) | keep `FacetedCurve`, or add a separate whole-ellipse curve type |
+
+## 14. Edges a Boolean may have trimmed
+
+A Boolean works on held facets. A face away from an edge's ends can remove part of the true edge while the held edge
+survives whole: the other body's chords miss what its true surface reaches. Such an edge keeps its length and its curve
+and states a wider bound.
+
+**Accepted input.** Edges between two flat faces of a mesh Boolean's result, inherited or new. These are the edges that
+publish a length. The boundary that may trim an inherited edge is every face of the other operand; a new edge between a
+face of each operand is trimmed by any other face of either.
+
+**The test.** Let `l` be the held length. `own` is how far the true edge may lie off the held segment: each face's true
+piece is within `ε` of it (the distance to the face's plane and the plane's uncertainty, else the face's bound), and two
+planes meeting at the acute angle `θ` put their line within `ε / sin(θ/2)`. Let `σ = own + δ(face)`, where `δ` is the
+face's facet-to-patch bound. A segment farther than `σ` from every trimming facet, except within an end's vertex bound,
+is whole and publishes what it did. Only the distance from the facets proves a piece: a piece off the true surface but
+between it and the facets is on the other side of the true surface from its held side.
+
+**The wider bound.** For the other edges no end has an allowance.
+
+- `N` is the length of the parts of the held edge within `σ` of a trimming facet.
+- `X` is how far the held line stays within `σ` of a trimming facet past each end of the chain, at most the pair's
+  diameter.
+- `c` is what the operand's edge already added.
+
+The length bound is today's `LengthBound` plus `c + max(N, X) + 2 own + rounding`. A point farther than `σ` from all
+trimming facets is on the same side of the held and the true boundary, so the true length is at least `l − N` and at most
+`l + X`, up to the slope of the true line (`2 own`).
+
+A `FacetedCurve` adds `c + max(own, X, N) + own + rounding` to its bound, where the chain has a proven kept point. With
+none the true edge may not exist, and no finite curve bound is provable: the edge adds the pair's diameter, which holds
+where the true edge exists.
+
+**Line3 is the carrier line.** A `Line3` edge keeps that curve. It names the line the edge lies on; a missing part shows
+only in the length.
+
+**Representation.** `Payload.OpenTrims` holds one record per pair of source groups, and every edge of the pair publishes
+it: one sum per pair is wider than one per edge and still true. `topo.Edge.OpenLength` and `OpenCurve` carry it, and only
+`Edge.Length` and `Edge.Curve` read them. `LengthBound`, `Curve` and every reading the kernel takes from them are what the
+held chain proves, so a marked edge never makes a later operation refuse. A later Boolean reads the records off the
+operand's edges; placement, scaling, face merges, sheet copies and faceted rewrites carry them.
+
+**Stated gaps.**
+
+- `Arc3` and `Circle3` edges have no bound field, and edges beside a curved face publish no length: neither is widened.
+- New round rims (a `FacetedCurve` beside a curved face) are not read.
+- A true edge with no held edge along it is not listed.
+- A kernel reading that uses a marked edge's length (a perimeter in an area bound) takes the held chain's figure.

@@ -45,6 +45,7 @@ type Mesh struct {
 	AreaSlack        float64
 	DPair            float64
 	Enclosure        *Enclosure // Payload.Enclosure
+	OpenTrims        []OpenTrim // Payload.OpenTrims
 }
 
 // LeaveCheck records run on body as a check of the held mesh it was built from
@@ -501,8 +502,21 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 	if localAudit {
 		auditedTwins = audit.Adj
 	}
+	trims := openFaces{records: in.OpenTrims}
+	if len(in.OpenTrims) > 0 {
+		trims.group = func(f *topo.Face) (int, error) {
+			if !budget.Replay {
+				return faceGroup[f], nil
+			}
+			pi, err := getPatch(f)
+			if err != nil {
+				return 0, err
+			}
+			return groupByPatch[pi], nil
+		}
+	}
 	if err := buildTopologyWithBudget(ctx, shared, env.Alloc, verts, tris, facetFace, facePlanar,
-		in.VertexBound, in.AxialSectionJoin, auditedTwins); err != nil {
+		in.VertexBound, in.AxialSectionJoin, auditedTwins, trims); err != nil {
 		return nil, nil, 0, err
 	}
 	// A face with no loop is a closed surface. It keeps a Sphere or Torus tag

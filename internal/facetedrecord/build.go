@@ -164,7 +164,7 @@ func ChargeAreaSlack(body *topo.Body, extra float64) error {
 }
 
 func meshOfPayload(pp Payload) Mesh {
-	in := Mesh{Verts: pp.Verts, VertexBound: pp.VertexBound, Tris: pp.Tris, Src: pp.Src,
+	in := Mesh{OpenTrims: pp.OpenTrims, Verts: pp.Verts, VertexBound: pp.VertexBound, Tris: pp.Tris, Src: pp.Src,
 		Groups: pp.Groups, AxialSectionJoin: pp.AxialSectionJoin, BordersInSlack: pp.BordersInSlack,
 		VolSymDiff: pp.VolSymDiff, AreaSlack: pp.AreaSlack, DPair: pp.DPair, Enclosure: pp.Enclosure}
 	return in

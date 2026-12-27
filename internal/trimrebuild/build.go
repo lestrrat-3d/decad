@@ -92,6 +92,7 @@ func Build(ctx context.Context, env topo.Env, fp facetedrecord.Payload, s Splice
 	next := facetedrecord.Payload{
 		Verts: verts, VertexBound: beta, Tris: tris, Src: src, Groups: groups,
 		MeshBound:   meshBound,
+		OpenTrims:   fp.OpenTrims,
 		VolSymDiff:  proofbound.AbsSumUpper(fp.VolSymDiff, proofbound.SweptVolumeAllow(betaNew, perturbed)),
 		AreaSlack:   proofbound.AbsSumUpper(fp.AreaSlack, proofbound.UpRound(extra), slop),
 		DPair:       facetedrecord.SourceDiameterUpper(verts, meshBound),

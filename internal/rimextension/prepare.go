@@ -124,6 +124,7 @@ func prepareOutput(ctx context.Context, env topo.Env, a Admission, old facetedre
 	}
 	p := facetedrecord.Payload{
 		Verts: out.Vertices, Tris: out.Triangles, Src: out.Sources, Groups: slices.Clone(old.Groups),
+		OpenTrims:   old.OpenTrims,
 		VertexBound: slices.Clone(old.VertexBound), MeshBound: old.MeshBound, Xform: r3.Identity(),
 	}
 	// WindowSourcesCovered excluded every other complete true source

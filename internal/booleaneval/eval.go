@@ -1481,6 +1481,32 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if err != nil {
 		return Evaluation{}, err
 	}
+	operandB := trimOperand{mesh: unmoved, source: srcB, faces: facesB, groups: groups[targetFaces:], move: shiftDisplacement}
+	if !moved {
+		operandB.prepared = bmB
+	}
+	if fixed != nil || hasShifts {
+		if replay != nil {
+			operandB.source, err = replaySourceIDs(ctx, replay, unmoved.Source, fixedSourceID)
+		} else {
+			operandB.source, err = meshbool.SourceIDs(ctx, unmoved.Source, sourceID)
+		}
+		if err != nil {
+			return Evaluation{}, err
+		}
+		own := make([]facetedrecord.Group, len(facesB))
+		for i, f := range facesB {
+			own[i] = sourceGroup(b, 1, i, f, op == meshbool.OpCut, placed[1], walls[1], false)
+		}
+		operandB.groups = own
+	}
+	payload.OpenTrims, err = openTrims(ctx, [2]trimOperand{
+		{mesh: ma, source: srcA, faces: facesA, groups: groups[:targetFaces], prepared: bmA}, operandB,
+	}, groups, meshbool.ThreadWallsOf(ctx), meshbool.SplitSurfacesOf(ctx), dPair,
+		payload.Verts, payload.Tris, payload.Src, payload.VertexBound, audit.Adj)
+	if err != nil {
+		return Evaluation{}, err
+	}
 	// The mesh audit and occupied-volume reading certify this Boolean result
 	// as a source for a later positive similarity. No unbuilt result is marked.
 	payload.BooleanSimilaritySource = true

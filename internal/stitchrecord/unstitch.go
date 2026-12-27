@@ -233,6 +233,8 @@ func copyFaceUnder(ctx context.Context, alloc topo.Alloc, srcFace *topo.Face, xf
 			Length:             old.Length,
 			LengthBound:        lengthBound,
 			LengthUnbounded:    old.LengthUnbounded,
+			OpenLength:         old.OpenLength,
+			OpenCurve:          old.OpenCurve,
 			Denot:              old.CurveToken().Compose(xform).Ref(),
 			Curve:              curve,
 			Start:              start,
