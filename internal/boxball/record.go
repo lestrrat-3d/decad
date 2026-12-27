@@ -241,11 +241,10 @@ func (p Payload) build(ctx context.Context, env topo.Env) (*topo.Body, error) {
 		Origins: slices.Clone(p.sphere.Origins), Upstream: slices.Clone(p.sphere.Upstream)})
 	area := p.sphereArea()
 	sphere.Area, sphere.AreaBound = area.Value, area.Bound
-	for i := range rim {
-		rim[i].Edge.Faces = append(rim[i].Edge.Faces, sphere)
-		if i == len(rim)-1 {
-			break
-		}
+	for _, use := range rim {
+		use.Edge.Faces = append(use.Edge.Faces, sphere)
+	}
+	for i := range len(rim) - 1 {
 		j := slices.IndexFunc(rim[i+1:], func(use topo.CoEdge) bool { return use.Edge.End == rim[i].Edge.Start })
 		if j < 0 {
 			return nil, fmt.Errorf("%w: the sphere rim does not sew", decaderr.ErrUnsupported)
