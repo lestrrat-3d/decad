@@ -24,6 +24,13 @@ func EdgeBlendsMeet(bp breprecord.Payload, topology *breprecord.Topology, blends
 		w := edgeWedge{axis: eb.Axis, lo: math.Min(eb.V[0][eb.Axis], eb.V[1][eb.Axis]),
 			hi: math.Max(eb.V[0][eb.Axis], eb.V[1][eb.Axis]), reach: proofbound.AbsSumUpper(face.Delta, face.Z0Delta, face.Z1Delta)}
 		cross := func(p [3]float64) [2]float64 { return [2]float64{p[(eb.Axis+1)%3], p[(eb.Axis+2)%3]} }
+		for i, end := range eb.End {
+			f, e := bp.Faces[end.Face], topology.Embeds[end.Face]
+			w.exactEnd[i] = e.Axis[2] == eb.Axis && f.Z0Delta == 0 && e.Canon(0, 0, f.Z0)[eb.Axis] == eb.V[i][eb.Axis]
+		}
+		if eb.V[0][eb.Axis] > eb.V[1][eb.Axis] {
+			w.exactEnd[0], w.exactEnd[1] = w.exactEnd[1], w.exactEnd[0]
+		}
 		w.corner = cross(eb.V[0])
 		for j := range 2 {
 			foot, _ := breprecord.FootOf(end, blend, j)
@@ -38,8 +45,15 @@ func EdgeBlendsMeet(bp breprecord.Payload, topology *breprecord.Topology, blends
 		}
 		wedges = append(wedges, w)
 	}
-	return firstMet(bp, topology, read, func(box refBox, moved float64, _ radialBounds) bool {
+	return firstMet(bp, topology, read, func(fi int, box refBox, moved float64, _ radialBounds) bool {
+		face, embed := bp.Faces[fi], topology.Embeds[fi]
 		for _, w := range wedges {
+			// Section displacement is transverse to the sweep. Only exact levels
+			// on the same axis can prove that a face merely touches a swept end.
+			exactLevels := embed.Axis[2] == w.axis && face.Z0Delta == 0 && face.Z1Delta == 0
+			if exactLevels && (w.exactEnd[0] && box.hi[w.axis] <= w.lo || w.exactEnd[1] && box.lo[w.axis] >= w.hi) {
+				continue
+			}
 			if !w.clears(box, proofbound.AbsSumUpper(moved, w.reach, 1e-9*(1+scale))) {
 				return false
 			}
@@ -50,14 +64,15 @@ func EdgeBlendsMeet(bp breprecord.Payload, topology *breprecord.Topology, blends
 
 // edgeWedge is the corner one straight edge blend changes, in the plane across the edge.
 type edgeWedge struct {
-	axis   int
-	lo, hi float64
-	corner [2]float64
-	feet   [2][2]float64
-	round  bool
-	center [2]float64
-	radius float64
-	reach  float64
+	axis     int
+	lo, hi   float64
+	corner   [2]float64
+	feet     [2][2]float64
+	round    bool
+	center   [2]float64
+	radius   float64
+	reach    float64
+	exactEnd [2]bool
 }
 
 // clears reports that nothing in box meets what the blend changes, by more than margin.

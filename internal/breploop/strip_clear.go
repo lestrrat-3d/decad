@@ -262,7 +262,7 @@ func (r *State) requireBlendClear(strips []blendStrip, read map[int]struct{}, re
 		}
 		return true
 	}
-	if fi, ok := firstMet(r.Payload, r.Topology, read, func(box refBox, moved float64, radial radialBounds) bool {
+	if fi, ok := firstMet(r.Payload, r.Topology, read, func(_ int, box refBox, moved float64, radial radialBounds) bool {
 		return standsClear(box, moved, false, radial)
 	}); ok {
 		return r.Refuse("SL1", fmt.Sprintf(`the face %s lies beside or below the blend`, r.Payload.Faces[fi].Role))
@@ -309,7 +309,7 @@ type radialBounds func(n int, c [3]float64) (float64, float64, bool)
 // firstMet walks every face outside read and returns the first one clears does not accept. clears takes the face's box,
 // the distance it states between its record and the true face, and for a wall its radial bounds.
 func firstMet(bp breprecord.Payload, topology *breprecord.Topology, read map[int]struct{},
-	clears func(refBox, float64, radialBounds) bool) (int, bool) {
+	clears func(int, refBox, float64, radialBounds) bool) (int, bool) {
 	for fi, face := range bp.Faces {
 		if _, ok := read[fi]; ok {
 			continue
@@ -332,7 +332,7 @@ func firstMet(bp breprecord.Payload, topology *breprecord.Topology, read map[int
 				return walkDistances(topology.Walls[fi], at[0], at[1])
 			}
 		}
-		if !ok || !clears(box, proofbound.AbsSumUpper(face.Delta, face.Z0Delta, face.Z1Delta), radial) {
+		if !ok || !clears(fi, box, proofbound.AbsSumUpper(face.Delta, face.Z0Delta, face.Z1Delta), radial) {
 			return fi, true
 		}
 	}

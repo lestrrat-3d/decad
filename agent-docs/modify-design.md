@@ -4435,6 +4435,9 @@ record and refuse when one is not proven clear of what the blend changes.
   distance into the face (radial beside an arc) and `b` the depth below it.
 - A face outside the rewrite's audits must be separated from the strip or
   swept triangle by more than the stated displacement.
+  At a straight edge's end, an exact common-axis level proves that a face
+  can touch the end without entering the sweep. Section displacement is
+  transverse to that axis.
 - For a clockwise arc, the box includes the outward offset arc's extrema. The
   original arc and the two join feet alone can miss part of the sweep.
 - For a circular strip beside a curved wall, a radial check can use the wall's
@@ -4442,6 +4445,10 @@ record and refuse when one is not proven clear of what the blend changes.
 - At a loop network's vertex, and beside an earlier blend, a corner can take a
   sphere, so a fillet's circle is not read there.
 - A partial chamfer also holds every earlier blend's box apart from its strips.
+
+A composed rewrite may use its own proof of how the components fit. The
+rounded-floor shell in §3.1f builds both floor bands under its erosion proof,
+so the component rewrites share that proof for the intermediate faces.
 
 A selection the exact band refuses goes on to the routes that cut it.
 

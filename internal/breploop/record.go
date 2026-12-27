@@ -464,6 +464,17 @@ func (r *State) loopFaceView(fi int, sels []Sel) capblend.Payload {
 // (modify-general §7). The result keeps the receiver's bands and records one
 // more per touched loop.
 func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) (breprecord.Payload, error) {
+	return r.rewriteLoopFaces(ctx, sels, net, true)
+}
+
+// RewriteAuditedLoopFaces builds a component of a composed rewrite. The caller
+// must already prove that the component's sweep and all other faces form the
+// denoted result together. The component still runs its section and wall audits.
+func (r *State) RewriteAuditedLoopFaces(ctx context.Context, sels []Sel, net *Network) (breprecord.Payload, error) {
+	return r.rewriteLoopFaces(ctx, sels, net, false)
+}
+
+func (r *State) rewriteLoopFaces(ctx context.Context, sels []Sel, net *Network, checkClearance bool) (breprecord.Payload, error) {
 	var faceOrder []int
 	for _, sel := range sels {
 		if !slices.Contains(faceOrder, sel.Face) {
@@ -571,24 +582,26 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) 
 		faces[sel.Face].Delta = math.Max(faces[sel.Face].Delta, delta)
 		sideZ, sideDelta := band.SideLevel(f)
 		sideRef := eF.Canon(0, 0, sideZ)[n]
-		cl, err := capblend.OneLoopCornerLoop(r.Budget, f.RegionLoop(sel.Loop), work)
-		if err != nil {
-			return breprecord.Payload{}, err
-		}
-		var joins []offset2d.Join
-		if len(cl.Walks) != 1 || !cl.Walks[0].Closed {
-			if joins, err = views[sel.Face].OffsetJoins(r.Budget, sel.Loop, cl, setback.Dc); err != nil {
-				return breprecord.Payload{}, r.WrapFace(sel.Face, err)
+		if checkClearance {
+			cl, err := capblend.OneLoopCornerLoop(r.Budget, f.RegionLoop(sel.Loop), work)
+			if err != nil {
+				return breprecord.Payload{}, err
 			}
+			var joins []offset2d.Join
+			if len(cl.Walks) != 1 || !cl.Walks[0].Closed {
+				if joins, err = views[sel.Face].OffsetJoins(r.Budget, sel.Loop, cl, setback.Dc); err != nil {
+					return breprecord.Payload{}, r.WrapFace(sel.Face, err)
+				}
+			}
+			own, ok := r.stripsOf(sel, nil, cl.Walks, joins, setback, sideRef, round)
+			if !ok {
+				return breprecord.Payload{}, r.Refuse("SL1", `a blended loop takes a free-form walk`)
+			}
+			strips, reach = append(strips, own...), max(reach, proofbound.AbsSumUpper(faces[sel.Face].Delta, sideDelta))
+			read[sel.Face] = struct{}{}
 		}
-		own, ok := r.stripsOf(sel, nil, cl.Walks, joins, setback, sideRef, round)
-		if !ok {
-			return breprecord.Payload{}, r.Refuse("SL1", `a blended loop takes a free-form walk`)
-		}
-		strips, reach = append(strips, own...), max(reach, proofbound.AbsSumUpper(faces[sel.Face].Delta, sideDelta))
-		read[sel.Face] = struct{}{}
 		for s, b := range sel.Beside {
-			if b.Terminal == nil {
+			if checkClearance && b.Terminal == nil {
 				read[r.Topology.Uses[b.Use].Face] = struct{}{}
 			}
 			if b.Terminal != nil {
@@ -634,8 +647,10 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) 
 	}
 
 	// A face no audit here reads can still cross a blend in space.
-	if err := r.requireBlendClear(strips, read, reach, false); err != nil {
-		return breprecord.Payload{}, err
+	if checkClearance {
+		if err := r.requireBlendClear(strips, read, reach, false); err != nil {
+			return breprecord.Payload{}, err
+		}
 	}
 
 	// The (pl) faces' audit, after every face F's.
