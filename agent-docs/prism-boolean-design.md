@@ -3955,6 +3955,8 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   finds on that mesh: where it finds nothing, or leaves a named edge or face
   out, the recipe is refused, and later operations read the record, whose faces
   keep more names.
+  Where the faces do not all pair, several arcs in a row of one shape can run along one arc of the other, as where a
+  record keeps an operand's seam on a rim. They have it as a mate only when all of them are picked (`EdgeMates.joinArcs`).
   Faces pair by their origins, and a mate borders the same faces. A face of an exact record that names itself and keeps
   its source face's name beside that, with no mate by its own name, takes the one face of the mesh left with that source
   name, where no other face without a mate shares it. The other shape
