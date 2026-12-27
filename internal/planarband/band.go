@@ -35,7 +35,8 @@ type bandPair struct {
 // than δ that clears the held overlap (shallowTranslation); a held vertex
 // deeper than δ inside the other held body is a true overlap
 // (planar.PlanarDeepVertex) carrying the held penetration patch charged with δ
-// (overlapManifold). Anything between is undecided.
+// (overlapManifold). Anything between is undecided. A held touch of a static
+// query may take a band narrower than 2δ (touchWidth).
 func (p *bandPair) classify(ctx context.Context, budget *proofbound.WorkBudget, report *contactReport,
 	result planar.PlanarResult) error {
 	delta := proofarith.DyAdd(p.deltaA, p.deltaB).Rat()
@@ -59,12 +60,16 @@ func (p *bandPair) classify(ctx context.Context, budget *proofbound.WorkBudget, 
 		}
 		report.Reason = vocab.ContactNoGapProof
 	case pair.Touching:
+		width, err := p.touchWidth(ctx, budget)
+		if err != nil {
+			return err
+		}
 		convexA, convexB, err := convexities(ctx, budget, report, p.certificates)
 		if err != nil {
 			return err
 		}
 		if !convexA && !convexB {
-			if err := p.publishBand(ctx, budget, report, nil); err != nil {
+			if err := p.publishWidth(ctx, budget, report, nil, width); err != nil {
 				return err
 			}
 			report.Reason = vocab.ContactNonConvex
@@ -74,7 +79,7 @@ func (p *bandPair) classify(ctx context.Context, budget *proofbound.WorkBudget, 
 		if err != nil {
 			return err
 		}
-		if err := p.publishBand(ctx, budget, report, manifold.Points); err != nil {
+		if err := p.publishWidth(ctx, budget, report, manifold.Points, width); err != nil {
 			return err
 		}
 		if manifold.Points == nil {
@@ -242,12 +247,19 @@ func (p *bandPair) overlapManifold(ctx context.Context, budget *proofbound.WorkB
 	return nil
 }
 
-// publishBand publishes ContactBand with Gap [−2δ, 2δ] and, when points is
-// not nil, the held manifold charged with the band, every Separation the
-// band itself (chargedManifold).
+// publishBand publishes ContactBand with Gap [−2δ, 2δ] (publishWidth).
 func (p *bandPair) publishBand(ctx context.Context, budget *proofbound.WorkBudget, report *contactReport,
 	points []planar.PatchPoint) error {
-	band := proofbound.RatFloatUp(new(big.Rat).Mul(big.NewRat(2, 1), proofarith.DyAdd(p.deltaA, p.deltaB).Rat()))
+	delta := proofarith.DyAdd(p.deltaA, p.deltaB)
+	return p.publishWidth(ctx, budget, report, points, proofarith.DyAdd(delta, delta))
+}
+
+// publishWidth publishes ContactBand with Gap [−w, w], w the width rounded up,
+// and, when points is not nil, the held manifold charged with the band, every
+// Separation the band itself (chargedManifold).
+func (p *bandPair) publishWidth(ctx context.Context, budget *proofbound.WorkBudget, report *contactReport,
+	points []planar.PatchPoint, width proofarith.Dyadic) error {
+	band := proofbound.RatFloatUp(width.Rat())
 	if !measurement.FiniteValues(band) {
 		report.Reason = vocab.ContactNoGapProof
 		return nil

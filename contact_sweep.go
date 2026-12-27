@@ -204,7 +204,7 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 	}
 	hooks := sweeprun.Hooks{
 		Contact: func(ctx context.Context, poseA, poseB r3.Transform, request ContactRequest) (*nodeContactReport, error) {
-			return d.contactNodes(ctx, a, b, poseA, poseB, request)
+			return d.contactNodes(ctx, a, b, poseA, poseB, request, false)
 		},
 		Mesher: verifyAllMesher{},
 	}

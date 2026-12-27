@@ -104,8 +104,10 @@ type ubBuild struct {
 	slabs    [][]profileRecord
 	geom     *stackedbrep.Engine
 	cutDelta float64
-	walk     float64
-	crossing float64
+	// severalCells marks an A9 cut slab of more than one region.
+	severalCells bool
+	walk         float64
+	crossing     float64
 
 	// holedUnion marks a union with a holed record that passed the
 	// pre-filter (holed_gate.go); Cut never sets it. segmentCap is the
@@ -193,11 +195,45 @@ func (st *stackedUnionState) brep(ctx context.Context, levels []stackedrecord.Un
 func Cut(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
 	reexpress *prismReexpression, levels []stackedrecord.UnionLevel, reach [][2]int, sideNotch bool) (breprecord.Payload, error) {
 	state := &stackedUnionState{budget: budget, va: va, vb: vb, reexpress: reexpress}
+	held := make([]float64, len(levels))
+	for i, level := range levels {
+		held[i] = level.Held
+	}
 	build := &ubBuild{st: state, cut: true, sideNotch: sideNotch, levels: levels, reach: reach,
-		scenes: map[string]*ubScene{}, geom: stackedbrep.NewEngine([]float64{
-			levels[0].Held, levels[1].Held, levels[2].Held,
-		})}
+		scenes: map[string]*ubScene{}, geom: stackedbrep.NewEngine(held)}
 	return build.run(ctx)
+}
+
+// stateCrossings hands the record builder every segment this build arranges, so it can hold a crossing that is a pair of
+// floats without a displacement. A build whose walls stand for others (aliases, displaced circles, a re-expressed
+// operand) keeps every crossing's charge.
+func (b *ubBuild) stateCrossings() error {
+	if b.holedUnion || !b.st.reexpress.Identity || b.many != nil && b.many.displaced > 0 {
+		return nil
+	}
+	var regions []profileRecord
+	if b.many != nil {
+		regions = b.many.sections
+	} else {
+		for _, op := range []Operand{b.st.va, b.st.vb} {
+			for _, slab := range op.Slabs {
+				regions = append(regions, slab.Regions...)
+			}
+		}
+	}
+	var out []sectionrecord.CurveSegment
+	for _, region := range regions {
+		for _, loop := range append([]loopRecord{region.Outer}, region.Holes...) {
+			for _, seg := range loop.Segments {
+				if err := b.st.budget.Step(); err != nil {
+					return err
+				}
+				out = append(out, seg)
+			}
+		}
+	}
+	b.geom.StateCrossings(out)
+	return nil
 }
 
 func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
@@ -205,6 +241,9 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 		if err := b.prepareHoled(ctx); err != nil {
 			return brepPayload{}, err
 		}
+	}
+	if err := b.stateCrossings(); err != nil {
+		return brepPayload{}, err
 	}
 	// Slab loops first: their recorded corners seed the table, so a scene's
 	// computed crossing at a recorded corner takes the record's own point.
@@ -304,7 +343,9 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 	if displaced {
 		chargeOwnWalls(out.Faces, b.many.displacedCentres, wallDelta)
 	}
-	if b.many != nil && b.many.solid != nil {
+	// A9's tool may start and end inside the target. One buried clear of every
+	// side would leave a void, which this build leaves to the later routes.
+	if b.many != nil && b.many.solid != nil || b.cut && len(b.reach) == 3 {
 		cavity, err := breprecord.HasCavity(ctx, out, b.st.va.Proxy.Frame)
 		if err != nil {
 			return brepPayload{}, err
@@ -312,6 +353,13 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 		if cavity {
 			return brepPayload{}, errUBMiss
 		}
+	}
+	// A slab of several cells, and a tool inside both caps, are taken only
+	// where the record denotes its faces with no section displacement: a
+	// displaced record refuses the blends and states wider gaps than the mesh
+	// these pairs otherwise get.
+	if b.cut && (b.severalCells || len(b.reach) == 3) && out.SectionDelta() != 0 {
+		return brepPayload{}, errUBMiss
 	}
 	out.SlabCut = b.cut
 	out.CarrierCharge = b.aliasCharge
@@ -579,7 +627,7 @@ func (b *ubBuild) slabRegions(ctx context.Context, k int) ([]profileRecord, erro
 		return b.holedSlabRegions(ctx, sc)
 	}
 	if b.cut {
-		return b.cutSlabRegion(sc)
+		return b.cutSlabRegion(ctx, sc)
 	}
 	if b.many != nil {
 		return b.manySlabRegions(sc)
@@ -647,9 +695,10 @@ func (b *ubBuild) proveApart(ctx context.Context, out []profileRecord) error {
 }
 
 // cutSlabRegion keeps the cells inside the target and outside the tool.
-// The selected boundary must close into one outer ring and one inner ring;
-// the exact scene owns every crossing and shared span in those rings.
-func (b *ubBuild) cutSlabRegion(sc *ubScene) ([]profileRecord, error) {
+// A7's selected boundary must close into one outer ring and one inner ring;
+// the exact scene owns every crossing and shared span in those rings. A9
+// states each selected cell as a region of its own (cutCellRegions).
+func (b *ubBuild) cutSlabRegion(ctx context.Context, sc *ubScene) ([]profileRecord, error) {
 	if ok, err := sc.delta.SharedSpansBounded(b.st.budget, sc.profiles); err != nil || !ok {
 		if err != nil {
 			return nil, err
@@ -680,56 +729,88 @@ func (b *ubBuild) cutSlabRegion(sc *ubScene) ([]profileRecord, error) {
 		}
 	}
 	if b.sideNotch {
-		// Two cells inside the target and outside the tool share no edge: a
-		// target edge has target material on one side only, and a tool edge
-		// has the tool on one side. Several such cells are separate lumps, or
-		// touch at a point, which no single region states. The one cell's
-		// rings must not touch each other at a point the arrangement leaves
-		// uncut (a round pocket tangent to a hole); a ring touching itself
-		// there is the section audit's below.
-		if len(selected) != 1 {
-			return nil, errUBMiss
-		}
-		touch, err := prismcells.RingContact(b.st.budget, selected[0])
+		return b.cutCellRegions(ctx, selected)
+	}
+	region, err := b.cutRegion(selected)
+	if err != nil {
+		return nil, err
+	}
+	if len(region.Holes) != 1 {
+		return nil, errUBMiss
+	}
+	return []profileRecord{region}, nil
+}
+
+// cutCellRegions states each selected cell of A9's cut slab as one region. Two
+// cells inside the target and outside the tool share no edge: a target edge has
+// target material on one side only, and a tool edge has the tool on one side.
+// Several cells, as a slot across a tube's end leaves, stay one body through the
+// uncut slab, and must be proven apart, since two that touch at a point would
+// pinch the body there (boxesProveApart, else proveApart). A cell's rings must not touch each other at
+// a point the arrangement leaves uncut (a round pocket tangent to a hole); a
+// ring touching itself there is the section audit's.
+func (b *ubBuild) cutCellRegions(ctx context.Context, selected []*sketch.Profile) ([]profileRecord, error) {
+	if len(selected) == 0 {
+		return nil, errUBMiss
+	}
+	b.severalCells = b.severalCells || len(selected) > 1
+	out := make([]profileRecord, len(selected))
+	for i, cell := range selected {
+		touch, err := prismcells.RingContact(b.st.budget, cell)
 		if err != nil {
 			return nil, err
 		}
 		if touch {
 			return nil, errUBMiss
 		}
+		if out[i], err = b.cutRegion([]*sketch.Profile{cell}); err != nil {
+			return nil, err
+		}
 	}
-	loops, cutDelta, resolved, err := prismcells.MergeLoops(b.st.budget, selected)
+	apart, err := boxesProveApart(b.st.budget, out)
 	if err != nil {
 		return nil, err
 	}
-	if !resolved || len(loops) == 0 || !b.sideNotch && len(loops) != 2 {
-		return nil, errUBMiss
+	if !apart {
+		if err := b.proveApart(ctx, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// cutRegion merges cells into the one region their boundary closes into: one
+// outer ring and any number of holes.
+func (b *ubBuild) cutRegion(cells []*sketch.Profile) (profileRecord, error) {
+	var region profileRecord
+	loops, cutDelta, resolved, err := prismcells.MergeLoops(b.st.budget, cells)
+	if err != nil {
+		return region, err
+	}
+	if !resolved || len(loops) == 0 {
+		return region, errUBMiss
 	}
 	b.cutDelta = math.Max(b.cutDelta, cutDelta)
-	var region profileRecord
 	for _, loop := range loops {
 		area, err := classbgeom.LoopSignedArea(loop)
 		if err != nil {
-			return nil, err
+			return region, err
 		}
 		if area > 0 {
 			if len(region.Outer.Segments) != 0 {
-				return nil, errUBMiss
+				return region, errUBMiss
 			}
 			region.Outer = loop
 		} else if area < 0 {
 			region.Holes = append(region.Holes, loop)
 		} else {
-			return nil, errUBMiss
+			return region, errUBMiss
 		}
 	}
-	if len(region.Outer.Segments) == 0 || !b.sideNotch && len(region.Holes) != 1 {
-		return nil, errUBMiss
+	if len(region.Outer.Segments) == 0 {
+		return region, errUBMiss
 	}
-	if err := prismcells.AuditMergeSection(b.st.budget, prismrecord.Payload{Profile: region}, region); err != nil {
-		return nil, err
-	}
-	return []profileRecord{region}, nil
+	return region, prismcells.AuditMergeSection(b.st.budget, prismrecord.Payload{Profile: region}, region)
 }
 
 // sameRegion reports whether two records of one operand are one region: the
@@ -889,9 +970,10 @@ func (b *ubBuild) sceneFaces(ctx context.Context, k int, sides [2][]ifaceSide, r
 			}
 			return errUBMiss
 		}
-		if len(region.Holes) != 0 && !b.cut {
-			// A union floor round separate bosses: each boss footprint is a
-			// hole of the floor cell. Rings that touch would pinch the face.
+		if len(region.Holes) != 0 && (!b.cut || b.sideNotch) {
+			// A union floor round separate bosses, or an A9 floor round a
+			// bore: each footprint is a hole of the floor cell. Rings that
+			// touch would pinch the face.
 			touch, err := prismcells.RingContact(b.st.budget, p)
 			if err != nil {
 				return err

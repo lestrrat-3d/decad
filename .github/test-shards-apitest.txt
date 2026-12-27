@@ -4258,3 +4258,17 @@
 2	0.20	TestBlendRimPastTheWallByARounding
 3	0.20	TestSteppedBoxClearanceWhereABoxTouches
 1	0.30	TestClearanceBesideRoundedEdge
+3	1.00	TestTurnedBoreFilletsAfterItsSourceIsMeshed
+3	1.00	TestTurnedBoreSecondCutKeepsItsMesh
+3	0.40	TestSlotAcrossBoredTubeEnd
+3	0.40	TestPocketInASideBetweenBothCaps
+11	0.20	TestShellOfATurnedNotchedBlock
+11	0.20	TestShellWithASharpInnerCornerIsSuspect
+11	0.20	TestShellOfAConvexMeshSolidIsSound
+11	0.20	TestShellOfATurnedNotchedPlateKeepsTheMark
+11	0.20	TestShellWithACoveredRoundIsStillMarked
+11	0.30	TestBooleanKeepsTheOperandsOpenChecks
+3	0.50	TestContactPairTouchAxisCollarOnEar
+3	0.20	TestContactPairTouchAxisOverhang
+3	0.20	TestContactPairTouchAxisRingRoundShaft
+3	0.20	TestContactPairTouchAxisTiltedFace

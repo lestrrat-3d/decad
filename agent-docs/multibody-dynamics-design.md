@@ -1705,11 +1705,40 @@ point lies within `δ` of the held pair's. `ContactPair` reads §9.1's exact hel
 |---|---|
 | `Separated`, gap lower end above `δ`, and no support plane with a lifted set | `Separated`, the held gap with `δ` added to its bound |
 | `Separated`, gap upper end at most `b = max(SupportBand, δ)`, and some support plane of the zero-`δ` body has a nonempty lifted set within `b` | `ContactBand`, `Gap = [0 ± (g + δ)]`, `g` the held gap's upper float, with the lifted sets as the manifold (§10.5) |
-| `Touching`, or `Separated` with gap upper end at most `δ` and no lifted set | `ContactBand`, `Gap = [−2δ, 2δ]` |
+| `Touching` | `ContactBand`, `Gap = [−w, w]`, `w` the touch width below, `2δ` at most |
+| `Separated` with gap upper end at most `δ` and no lifted set | `ContactBand`, `Gap = [−2δ, 2δ]` |
 | `Overlapping` with a vertex deeper than `δ` inside the other body (`pair.PlanarDeepVertex`) | `Overlapping`, with the held penetration manifold charged, when one publishes |
 | `Overlapping` of two convex bodies whose §9.3 shallow patch has depth at most `δ` | `ContactBand`, `Gap = [−2δ, 2δ]` |
 | `Overlapping` that a translation of the first body no longer than `δ` leaves touching or separated (`planar.PlanarShallowOverlap`) | `ContactBand`, `Gap = [−2δ, 2δ]`, no manifold |
 | anything else | `Undecided` |
+
+**Touch width.** A held touch of a static `ContactPair` query may publish less than `2δ`. It reads only
+the two whole-body displacements at the query poses, `δA` and `δB`, `δ = δA + δB`, and two premises per
+body `M` with true body `M*`: a point in exactly one of `M` and `M*` lies within `δM` of `M`'s held
+boundary (P1), and each held boundary point has a true boundary point within `δM` (P2). For a signed
+coordinate axis `n`, with `m` and `M` the least and greatest `n·p` over held `B`, let `H` be the greatest
+`n·p` over every corner of every held `A` triangle whose closed box meets `B`'s box grown by `3δ`, and
+`s = max(0, H − m)`. The axis passes when `s < δ` and `M > m + s`. Then
+
+    w = min(δ + s, max(2δA, 2δB)),
+
+`s` the least over the six axes and over both assignments of the two bodies to `A` and `B`. No passing
+axis leaves `w = 2δ`. All comparisons are exact; `w` rounds up.
+
+*Proof.* Let `C` be the grown box and `R` its part with `n·p > m + s`. `R` is convex, the triangle scan
+leaves no held boundary of `A` in it, and it holds interior points of `B`, since `M > m + s`. Those lie
+outside `A` at a held touch, so all of `R` is outside `A`, whatever cavities `A` has. Take `x` inside both
+true bodies. By P1 it lies in `B`'s box grown by `δB`, and `n·x ≤ m + s + δA`: otherwise the closed
+`δA`-ball about `x` lies in `R`, outside `A`. For `0 < ε < δ − s` let `L = δ + s + ε`. Then `x − L·n` lies
+below `m − δB`, so outside `B*` by P1. The closed `δA`-ball about `x + L·n` lies in `C`, since
+`δB + L + δA < 3δ`, and its least height is at least `m − δB + L − δA = m + s + ε`, so it lies in `R` and
+`x + L·n` is outside `A*`. Both true boundaries are therefore within `δ + s` of `x`. P2 gives true
+boundary points within `δ` of each other at a held touch, so the width covers a positive gap too. The
+second term of `w` is the §10.4 bound at a touch: a point inside both true bodies and outside `A` is
+within `2δA` of `A`'s true boundary, and within `2δB` or `δ` of `B`'s, and the other cases are alike. ∎
+
+A sweep keeps `2δ`: its pair reports are read, and memoized, apart from `ContactPair`'s. The overlap,
+shallow-translation and held-gap rows keep `2δ` as well.
 
 The clearing translation `v` bounds a held overlap's depth for any pair, convex or not: a point `x` inside
 both held interiors has `x + v` outside the second body's interior, since the moved first body shares no
@@ -1773,7 +1802,8 @@ replay keeps reading the held depth against the held vertices.
 beyond the residual are `StepPairUndecided`, a completed contact-set pair is `StepTrackUnproved`, a
 corrected island pair must touch or lie in an admitted band, and a non-excluded Fixed/Fixed pair in a
 band beyond the residual is `StepFixedPairRelation` (§3.1), each with `PenetrationResidual` as its
-`Limit`. A positive-`δ` body therefore needs a `PenetrationResidual` above `2δ`, and one that rests on a
+`Limit`. A positive-`δ` body therefore needs a `PenetrationResidual` above `2δ` (its band tracks and sweep
+samples keep `2δ` even where `ContactPair` publishes a narrower touch), and one that rests on a
 lifted set (§10.5) above `max(SupportBand, δ) + 2δ`, since the band track that carries its rest holds each
 lifted height, at most that band, widened by `2δ`; the caller sets it, and a tighter residual leaves the
 pair `Undecided` at the first band track after its landing, never silently touching. The landing solve
@@ -5052,7 +5082,8 @@ lies within the mesh's two-sided displacement δ of it. The held relation
 becomes the published one by Part N §10.4: a
 held gap past the summed δ is a gap with δ charged, a held vertex deeper
 than δ proves overlap, and a held touch, gap or shallow depth within δ is
-`ContactBand` with `Gap` [−2δ, 2δ]. A band's manifold is the held one with
+`ContactBand` with `Gap` [−2δ, 2δ], a held touch narrower under §10.4's touch
+width. A band's manifold is the held one with
 each witness ball widened by its body's δ, published only where an exact
 face of a body with no displacement supplies the normal.
 

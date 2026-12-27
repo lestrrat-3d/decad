@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
+	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/brepbandmesh"
@@ -23,6 +25,18 @@ import (
 
 // meshRunKey marks a context of the second run of a command, which reads the bodies as their meshes.
 type meshRunKey struct{}
+
+// facesRunKey carries the facesRun of a run on meshes.
+type facesRunKey struct{}
+
+// facesRun says which of its two meshes a run on meshes reads of a turned bore, and notes that it read such a body.
+type facesRun struct {
+	read bool
+	met  atomic.Bool
+	// picked holds, per operand with a faces mesh, the shape the run read for it: that mesh, or the body itself
+	// where its build was refused. spareIn alone writes it.
+	picked sync.Map
+}
 
 func onMeshes(ctx context.Context) bool {
 	on, _ := ctx.Value(meshRunKey{}).(bool)
@@ -64,7 +78,8 @@ func withoutMeshRun(ctx context.Context) context.Context {
 }
 
 // runOnShapes calls run under a modeling operation's context, and once more on meshes where the first call is
-// ErrUnsupported, or meets a section too thin to chord, and read a body with a recipe. A second refusal gives the first
+// ErrUnsupported, or meets a section too thin to chord, and read a body with a recipe. A second run that refuses a
+// turned bore's mesh is followed by one that reads the mesh of its moved faces. A second refusal gives the first
 // one back, or the answer of a run that may not ask where the first one asked for meshes. An answer of the first call
 // always stands, and such a call allocates nothing for the second one.
 func runOnShapes[T any](ctx context.Context, run func(context.Context) (T, error)) (T, error) {
@@ -80,17 +95,30 @@ func runOnShapes[T any](ctx context.Context, run func(context.Context) (T, error
 		return out, err
 	}
 	// The refused run's checks are no part of the second one, which records its own.
-	again, againErr := run(context.WithValue(topo.WithAssumedChecks(ctx), meshRunKey{}, true))
+	image := &facesRun{}
+	again, againErr := run(meshRun(ctx, image))
 	if againErr == nil {
 		return again, nil
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return again, ctxErr
 	}
-	if asked {
-		return run(topo.WithAssumedChecks(ctx))
+	if asked { // the run that may not ask comes ahead of the moved faces: it answered before there was such a mesh
+		if out, err = run(topo.WithAssumedChecks(ctx)); err == nil || ctx.Err() != nil {
+			return out, err
+		}
+	}
+	if image.met.Load() && (errors.Is(againErr, ErrUnsupported) || tessellation.IsClearanceRefusal(againErr)) {
+		if third, thirdErr := run(meshRun(ctx, &facesRun{read: true})); thirdErr == nil {
+			return third, nil
+		}
 	}
 	return out, err
+}
+
+// meshRun is ctx for a run on meshes that reads the meshes r names.
+func meshRun(ctx context.Context, r *facesRun) context.Context {
+	return context.WithValue(context.WithValue(topo.WithAssumedChecks(ctx), meshRunKey{}, true), facesRunKey{}, r)
 }
 
 // orElse is runOnShapes of run, and of other where that refuses as ErrUnsupported. The whole of run's answer, on records
@@ -122,6 +150,16 @@ func (b *Body) spareIn(ctx context.Context) (*Body, error) {
 	if !onMeshes(ctx) {
 		topo.MarkMeshRecipe(ctx)
 		return b, nil
+	}
+	if r, ok := ctx.Value(facesRunKey{}).(*facesRun); ok && b.faces != nil {
+		if r.read {
+			o, err := b.shapeOf(ctx, b.faces)
+			if err == nil {
+				r.picked.Store(b, o)
+			}
+			return o, err
+		}
+		r.met.Store(true)
 	}
 	return b.shapeOf(ctx, b.spare)
 }
@@ -221,25 +259,60 @@ func storedMeshes(a, b *Body) func(context.Context, *topo.Body, *topo.Body) (*to
 
 // builtMesh is the mesh of b where an operation has built it and it was not refused, and nil otherwise.
 func (b *Body) builtMesh() *Body {
-	if b == nil || b.spare == nil {
+	if b == nil {
 		return nil
 	}
-	if o := b.spare.cell.Load(); o != b {
+	return b.built(b.spare)
+}
+
+// built is the shape s of b where an operation has built it and it was not refused, and nil otherwise.
+func (b *Body) built(s *cutShape) *Body {
+	if s == nil {
+		return nil
+	}
+	if o := s.cell.Load(); o != b {
 		return o
 	}
 	return nil
 }
 
-// isMesh reports whether n is the node of builtMesh.
-func (b *Body) isMesh(n *topo.Body) bool {
-	o := b.builtMesh()
-	return o != nil && shapeNode(o) == n
+// meshFor is the built mesh of b that the run which made out read, and nil where it read none.
+func (b *Body) meshFor(out *Body) *Body {
+	if b != nil && out.facesRun != nil {
+		if o, ok := out.facesRun.picked.Load(b); ok {
+			if mesh, _ := o.(*Body); mesh != b {
+				return mesh
+			}
+			return nil
+		}
+	}
+	return b.builtMesh()
 }
+
+// isBuiltMesh reports that o is a built mesh of b, from either recipe.
+func (b *Body) isBuiltMesh(o *Body) bool {
+	return o != nil && b != nil && (o == b.built(b.spare) || o == b.built(b.faces))
+}
+
+// meshOf is the built mesh of b that holds n, and nil where none does.
+func (b *Body) meshOf(n *topo.Body) *Body {
+	if b == nil {
+		return nil
+	}
+	for _, o := range [2]*Body{b.built(b.spare), b.built(b.faces)} {
+		if o != nil && shapeNode(o) == n {
+			return o
+		}
+	}
+	return nil
+}
+
+func (b *Body) isMesh(n *topo.Body) bool { return b.meshOf(n) != nil }
 
 // public is the body that b, the private handle of its mesh, stands for, and b itself for any other handle. The handle of a
 // thread's cut stays itself, because Verify hands it out (Recheck.Cut) and it is no body of the document.
 func (b *Body) public() *Body {
-	if b != nil && b.cutOf != nil && b.cutOf.builtMesh() == b {
+	if b != nil && b.cutOf != nil && b.cutOf.isBuiltMesh(b) {
 		return b.cutOf
 	}
 	return b
@@ -257,8 +330,12 @@ func publicOperands(ctx context.Context, inputs []OperationInput, consumed []*Bo
 	for i, b := range consumed {
 		consumed[i] = b.public()
 	}
+	r, _ := ctx.Value(facesRunKey{}).(*facesRun)
 	for _, b := range produced {
 		b.fromMeshes = true
+		if r != nil && r.read {
+			b.facesRun = r
+		}
 	}
 }
 
@@ -266,8 +343,8 @@ func publicOperands(ctx context.Context, inputs []OperationInput, consumed []*Bo
 // the mesh of a body with a recipe, and the public body otherwise.
 func operandHandle(n *topo.Body) *Body {
 	b := bodyHandle(n)
-	if b != nil && b.isMesh(n) {
-		return b.builtMesh()
+	if o := b.meshOf(n); o != nil {
+		return o
 	}
 	return b
 }

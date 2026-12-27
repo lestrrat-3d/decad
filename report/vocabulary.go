@@ -499,6 +499,12 @@ const (
 	// single point of its axis reads the same. Reading ReadingNone. Contributes
 	// Suspect.
 	DiagUnprovenConnection
+	// DiagSharpInnerCorner — a shell left a corner of its inner wall sharp where
+	// the true wall is rounded with the thickness as radius, or the body was
+	// built from such a shell. The volume, area and mesh read are of the sharp
+	// corner, and no stated bound covers the difference. Reading ReadingNone.
+	// Contributes Suspect.
+	DiagSharpInnerCorner
 )
 
 // String renders the pinned lower-snake token — the identity a caller branches
@@ -558,6 +564,8 @@ func (c DiagnosticCode) String() string {
 		return "joint_box_budget_exhausted"
 	case DiagUnprovenConnection:
 		return "unproven_connection"
+	case DiagSharpInnerCorner:
+		return "sharp_inner_corner"
 	default:
 		return fmt.Sprintf("diagnostic(%d)", int(c))
 	}

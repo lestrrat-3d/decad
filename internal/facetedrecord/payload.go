@@ -235,6 +235,9 @@ type Payload struct {
 	// PlacedSourceMesh matches Verts and Tris (PlacementSourceRecord).
 	PlacedSource     *PlacementSource
 	PlacedSourceMesh occupancy.Binding
+	// Unmoved names the exact mesh this record was moved from, while its binding matches Verts and Tris
+	// (UnmovedRecord). Float placement writes it; an exact rotation and a bounded replay do not.
+	Unmoved *Unmoved
 }
 
 // BindWide states w for the payload's own held mesh.

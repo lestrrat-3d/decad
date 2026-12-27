@@ -445,6 +445,10 @@ const (
     // or a turned solid meets itself at a point of its axis.
     // Reading ReadingNone. Contributes Suspect.
     DiagUnprovenConnection
+    // DiagSharpInnerCorner — the body is a shell with a sharp inner corner where
+    // the true wall is rounded, or was built from one
+    // (agent-docs/orthogonal-design.md O14). Reading ReadingNone. Contributes Suspect.
+    DiagSharpInnerCorner
 )
 ```
 
@@ -1837,7 +1841,8 @@ verification results.
   inherited. `runCommand` builds under `topo.WithAssumedChecks`, so meshing a
   body there records its checks instead of running them
   (`topo.SettleHeldChecks`). Each commit then gives the result those checks and
-  the ones its source, target, tool and operand bodies carry. A payload rebuilt
+  the ones every consumed input carries, whatever its role, and every input
+  it reads geometry from. A guide such as a mirror plane passes nothing on. A payload rebuilt
   from its record keeps its source's checks beside its own, because its own
   check reads other triangles.
   `verifyrun.BodyValidityEvidence` runs them. A refusal leaves validity

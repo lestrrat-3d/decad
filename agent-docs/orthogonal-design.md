@@ -35,6 +35,7 @@ it has a rounded edge along a reflex edge of the solid (O13).
 | O10 | An `Outward` shell grows the walls off the solid, which becomes the cavity. The walls are the cells within a cube of half-side `t` of the solid, less the solid: the solid dilated by a cube, its planes offset and met in a sharp corner at every convex edge. At a removed face the wall ends flush with that face's plane: over the footprint grown by `t` nothing stands beyond the plane except within `t` of the part of a kept face that stands beyond it too, such as a face beside a notch whose floor is removed. `ShellClosed` gives the closed wrap. |
 | O11 | A `Centered` shell puts half the thickness each side of the surface: the cells of the inward walls of thickness `t/2` joined to those of the outward walls of thickness `t/2`, both on the one refined grid the solid, the removed faces and `t/2` fix, so the union is a cell-wise OR (`orthoshell.CenteredWalls`). Over a removed face the wall is open in both halves. The closed form is a dilation less an erosion with an inner void, so it holds two shells. A receiver this route does not take is `ErrUnsupported` under `Centered`, since no other route builds that sense; walls whose inner halves meet are `ErrDegenerate`. |
 | O12 | `FaceThickness(normal, t)` gives the walls whose outward normal is a world axis direction their own thickness, for an `Inward` shell. The cavity is the solid eroded by the box that reaches `t(-a)` toward `-a` and `t(+a)` toward `+a` on each axis `a`, computed on the refined grid whose lines are every coordinate plus and minus each thickness, so each wall is as thick as its direction says and walls of two directions meet in a mitred corner. The box of O4 reaches each direction's own thickness. A direction left unnamed takes Shell's thickness, and a direction named twice takes its last thickness. A normal that is not exactly a world axis direction, a zero thickness, a sense other than `Inward` and a solid no cell of which is in the cavity (the walls meet) are `ErrDegenerate`; a body that is not a faceted axis-square solid is `ErrUnsupported`. The tests give a block a 3 mm floor and a 4 mm east wall beside 1 mm walls and read the volumes, bounds and points. A thickness assigned to the opposite direction fails them. |
+| O13 | A faceted solid that float placements moved from a mesh with no vertex bound (`Transform`, at any angle) keeps that mesh and the moves (`facetedrecord.Payload.Unmoved`; triangle i is the same triangle). Where the body's own route refuses with `ErrUnsupported`, and for `Centered` where it does not apply, `Shell` builds the walls on that mesh by the routes above, opens the triangles of the selected faces, and places the result by the same moves. An exact rotation, a bounded replay, a placement that rebuilds the mesh and any operation that changes the mesh drop the record; `FaceThickness`, whose directions are world directions, does not read it. |
 
 O13. `Shell` and `ShellClosed`, `Inward`, take a Boolean result by `internal/gridshell/` before the grid walls. The body is a
 Boolean result when its record says so: a mesh Boolean's (`BooleanSimilaritySource`) or a grid Boolean's (`GridBoolean`), which
@@ -63,6 +64,14 @@ eroded from the floor to the open top, and the L's cavity has its sharp corner a
 and an L-shaped mesh solid, open and closed, and read points in the wall, the miter and the cavity. The tests of O13 shell an
 L-shaped union, turned too, and a slotted block, and read the volume with one round of radius `t` along each reflex edge. Its
 internal tests read a block, a step, a through hole and a hidden pocket along each axis.
+
+O14. The grid walls of O1-O12 leave an inner corner sharp where the solid's edge turns inward with a face that stays beside
+it; the true wall is a round of radius `t` there. An `Inward`, `Centered` or `FaceThickness` shell with such an edge
+(`orthoshell.SharpCorner`) marks its body (`topo.Body.SharpWall`). Every body built from it keeps the mark, and `Verify`
+reads it `Suspect` with `DiagSharpInnerCorner`. No reader refuses over the mark. The volume and area bounds do not cover
+the rounding. The walls `internal/gridshell/` builds (O13) are rounded and carry no mark.
+`SharpCorner` reads the solid's edges, not the walls built. A shell whose other walls cover the whole round, as a thin
+wing no thicker than `2t` does, is marked although its cavity is exact.
 
 ## Boolean
 

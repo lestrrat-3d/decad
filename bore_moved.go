@@ -72,8 +72,21 @@ func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
 	out.n.HeldChecks = append(out.n.HeldChecks, out.cut.check)
 	if b.spare != nil {
 		b.keepMeshImage(ctx, out, ref, place)
+		// A turned mesh states the turn's rounding on its faces, and no blend reads such a face.
+		if motion.Basis() != r3.Identity().Basis() || b.faces != nil {
+			keepFacesMesh(ctx, d, out, ref)
+		}
 	}
 	return out, true, nil
+}
+
+// keepFacesMesh gives out, a turned image, the recipe of the mesh of its own faces.
+func keepFacesMesh(ctx context.Context, d *Document, out *Body, ref producerID) {
+	out.faces = &cutShape{values: ctx, build: func(ctx context.Context) (*Body, error) {
+		ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), out.n.Doc)
+		defer release()
+		return exactMesh(ctx, d, out, nil, nil, ref)
+	}}
 }
 
 // movesMeshBy reports that placing the mesh o under its own placement followed by motion moves its corners by motion

@@ -85,6 +85,10 @@ type Body struct {
 	// from. The operation that built it assumed they pass; Verify runs them
 	// (HeldCheck). The body's own payload may add one: read UnrunChecks.
 	HeldChecks []*HeldCheck
+	// SharpWall marks a body whose surface keeps a sharp corner where a shell's true wall is rounded. Every body
+	// built from it keeps the mark (InheritHeldChecks), and Verify reports it. No reader refuses over it, and no
+	// stated bound covers the rounding.
+	SharpWall bool
 	// LateWide is the WideBound b takes when a check that states patches (NewSurfaceCheck) refuses.
 	LateWide *WideBound
 	// Wide is set on a body whose bounds rest on a proof that nothing gave

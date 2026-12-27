@@ -3547,7 +3547,18 @@ cell, which classification cannot reach.
 with any number of holes and a hole-free prism tool whose loops hold lines,
 circles and arcs (`momentinput.LineArcLoops`), and runs A7's admission and
 build otherwise unchanged: zero section displacement, the identity relative
-map, and one of A7's two arms read by `stackedrecord.CrossingBlindLevels`.
+map, and A7's levels read by `stackedrecord.CrossingBlindLevels`. Besides A7's
+two arms, A9 takes a tool that starts and ends strictly inside the target,
+which leaves three slabs: the target, the cut slab, the target again. A tool
+buried clear of every side would leave a void there, and the build misses on it
+(`breprecord.HasCavity`).
+
+A tool inside both caps, and a cut slab of several cells (below), are taken only
+where the result carries no section displacement, which holds where every cut
+end is an exact float. With an end that is not, such as a slot wall crossing a
+circle at an irrational point, the pair keeps the mesh: a displaced record
+refuses `Fillet` and `Chamfer` (brep-modify SB1) and its gaps are read more
+loosely than the mesh's.
 
 **A9 runs before the mesh path for a tangent notch.**
 `prismboolean.TangentNotch` names that pair from the two outlines alone: they
@@ -3583,16 +3594,20 @@ A7's guarantees where its gates no longer stand:
   (`ubBuild.scene`). An oblique record reaches the result only whole, at its
   recorded vertices: the lever's slot and frame lines, and a tool wall lying
   in the void.
-- **One cell.** The reached slab's region is the cells inside the target and
-  outside the tool. Two such cells share no edge, since a target edge has
-  target material on one side only and a tool edge has the tool on one side;
-  several of them are separate lumps or touch at a point, and miss
-  (`ubBuild.cutSlabRegion`).
-- **No pinch.** `prismcells.RingContact` over that one cell refuses two rings
+- **One region per cell.** The reached slab's regions are the cells inside the
+  target and outside the tool. Two such cells share no edge, since a target
+  edge has target material on one side only and a tool edge has the tool on one
+  side. Several of them, as a slot across a tube's end leaves, stay one body
+  through the uncut slab, and must be proven apart, since two touching at a
+  point would pinch the body there: by the exact boxes of their outer loops, an
+  arc and a trimmed circle boxed over their own range (`boxesProveApart`), and
+  else by `ubBuild.proveApart` (`ubBuild.cutCellRegions`).
+- **No pinch.** `prismcells.RingContact` over each cell refuses two rings
   touching at a point the arrangement leaves uncut (a round pocket tangent to
   a hole). A ring touching itself there (a round notch tangent inside the outer
   wall) is refused by the section audit (`AuditMergeSection`), which every cut
-  slab region runs. The cell may then carry any number of holes.
+  slab region runs. A cell may then carry any number of holes, and an exposed
+  floor with a hole records its rings as the union build does.
 
 The last two rules are reject-only defenses that no current A9 fixture
 reaches: the shapes they name (a notch across the whole width, a round pocket

@@ -774,3 +774,7 @@
 15	0.50	TestSharedConeFoldedMoveDeclinesInTheOperation
 8	0.10	TestBlendedRimKeepsItsRoundingCharge
 8	0.10	TestSecondShapeKeepsTheSourceChecks
+3	1.00	TestTurnedBoreFilletRecordsTheMeshItRead
+3	1.00	TestMovedFacesRunRecordsTheShapeEachOperandWasReadAs
+10	0.30	TestEveryInputRolePassesItsHeldChecks
+10	0.30	TestSecondShapeKeepsTheSharpWallMark
