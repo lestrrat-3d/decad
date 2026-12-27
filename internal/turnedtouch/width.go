@@ -469,8 +469,8 @@ func width(budget *proofbound.WorkBudget, s solid, w wire, limit float64) (float
 	}
 	// The boundaries come together at a point no nearer the axis than c's distance less r and k, which the solid's cut
 	// must not reach.
-	clear := new(big.Rat).Sub(new(big.Rat).Sub(centre[0], r), k)
-	if clear.Sign() <= 0 || new(big.Rat).Mul(clear, clear).Cmp(s.kept) <= 0 {
+	nearest := new(big.Rat).Sub(new(big.Rat).Sub(centre[0], r), k)
+	if nearest.Sign() <= 0 || new(big.Rat).Mul(nearest, nearest).Cmp(s.kept) <= 0 {
 		return 0, false, nil
 	}
 	held, _ := k.Float64()
@@ -497,7 +497,7 @@ func width(budget *proofbound.WorkBudget, s solid, w wire, limit float64) (float
 			return 0, false, err
 		}
 		// The point where the boundaries meet must stay beyond every tool.
-		beyond, _ := clear.Float64()
+		beyond, _ := nearest.Float64()
 		if !(beyond > proofbound.AbsSumUpper(far, da, db, 1e-9*(1+far))) {
 			return 0, false, nil
 		}
