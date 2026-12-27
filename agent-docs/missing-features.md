@@ -77,7 +77,7 @@ Ranked by how many ordinary machined or printed parts each gap stops end to end.
 | Point-section loft of a holed profile | `LoftFromPoint` refuses holes because the common apex would have a non-manifold vertex link | `agent-docs/loft-design.md` §20.1 |
 | Detached profile validation past 11585 reconstruction chords; authenticated Loft still stops above its 46340-chord cap | `ErrUnsupported`: R7 sketch reconstruction work budget | `agent-docs/loft-gear-bounds-design.md` §7, `agent-docs/spline-design.md` R7 |
 | Loft with differing loop or segment counts | `ErrUnsupported` (S1/S2) | `agent-docs/loft-design.md` Table S |
-| Loft of mixed-kind or reversed pairs | Refused permanently | `agent-docs/loft-design.md` §1 "Permanently out of scope" |
+| Loft of a mixed-kind pair outside lines, arcs, circle pieces and a line against a free-form segment, or of reversed pairs | Refused permanently | `agent-docs/loft-design.md` §1 "Permanently out of scope" |
 | `LoftChain` with curved segments or non-parallel planes | `ErrUnsupported` (R36, R35) | `agent-docs/surface-design.md` §1.2 |
 | Box, mesh, distance and body files of a sheet of pieces of a cap `Chamfer` of a curved `Loft` | `ErrUnsupported`: no allowance is proven for the offset of the held polygon; `Verify` leaves its pairs undecided | `agent-docs/surface-design.md` §6.2 |
 | Box, mesh and distance of a sheet holding a curved `Loft`'s cap after a second `Stitch` or `decad.PatchEdges` of the sheet | `ErrUnsupported`: no allowance is proven for the new triangles | `agent-docs/surface-design.md` §6.2 |

@@ -168,10 +168,15 @@ func PairCounts(loops0 []sectionrecord.LoopRecord, offsets []int, walks0, walks1
 // IsChordedPair reports whether a paired segment chords (agent-docs/loft-design.md
 // §5.1): both sides circular, or both free-form.
 func IsChordedPair(w0, w1 survey2d.SegmentWalk) bool {
-	if lineAgainstFreeformWalk(w0, w1) {
+	if lineAgainstFreeformWalk(w0, w1) || lineAgainstCircular(w0, w1) {
 		return true
 	}
 	return w0.Kind == w1.Kind && (w0.Kind == survey2d.WalkCircular || w0.Kind == survey2d.WalkFreeform)
+}
+
+// lineAgainstCircular reports a line walk paired with a circular one.
+func lineAgainstCircular(w0, w1 survey2d.SegmentWalk) bool {
+	return w0.IsLine() && w1.Kind == survey2d.WalkCircular || w1.IsLine() && w0.Kind == survey2d.WalkCircular
 }
 
 // lineAgainstFreeformWalk reports a line walk paired with a free-form walk, which
@@ -258,6 +263,8 @@ func RecordCellStations(w0, w1 survey2d.SegmentWalk, seg0, seg1 sectionrecord.Cu
 		return LineCellPoints(w0, w1)
 	case w0.Kind == survey2d.WalkCircular && w1.Kind == survey2d.WalkCircular:
 		return CircularCellPoints(w0, w1, seg0, seg1, target)
+	case lineAgainstCircular(w0, w1):
+		return lineCircularCellPoints(w0, w1, seg0, seg1, target)
 	default:
 		// Unreached from any real build: ValidateLoftRecords' own S3 gate
 		// refuses every mixed-kind pair before PairRecords ever calls this
@@ -278,8 +285,14 @@ func LineCellPoints(w0, w1 survey2d.SegmentWalk) ([]sectionrecord.Point2, []sect
 	return stationPoints(a), stationPoints(b), sagitta, matched, round, nil
 }
 
-// SettleRecordStationCount delegates the station proof to internal/tessellation.
+// SettleRecordStationCount delegates the station proof to internal/tessellation. A line paired with a circular segment
+// takes the count the circular side needs alone.
 func SettleRecordStationCount(w0, w1 survey2d.SegmentWalk, seg0, seg1 sectionrecord.CurveSegment, target float64) (int, float64, float64, error) {
+	if w0.IsLine() {
+		w0, seg0 = w1, seg1
+	} else if w1.IsLine() {
+		w1, seg1 = w0, seg0
+	}
 	return LoftSettleStationCount(RecordCircularSide(w0, seg0), RecordCircularSide(w1, seg1), target)
 }
 

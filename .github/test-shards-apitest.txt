@@ -1716,7 +1716,7 @@
 7	0.02	TestLoftChamferCoversARoundedHeight
 7	0.70	TestLoftEmbeddedFitFlanksKeepOriginalCurve
 7	21.40	TestLoftFilletTwistedGearRoots
-7	0.01	TestLoftLineAgainstArcStaysRefused
+7	0.20	TestLoftLineAgainstArc
 7	0.50	TestLoftPieceHoleDistanceReachesTheCircle
 7	1.40	TestLoftPieceStitchedPiecesStayUndecided
 7	0.01	TestLoftPlacedVerifySound
@@ -4285,3 +4285,9 @@
 15	0.50	TestUnionBesideCutFarFromRoundHoleSections
 3	2.00	TestSecondStepOnTrimmedShaft
 3	0.50	TestHoleDrawnPastItsCorners
+10	0.50	TestLoftSquareToCircle
+10	0.50	TestLoftSquareToCircleWallStaysInTheMeshBound
+10	0.60	TestLoftRoundedSquareToCircle
+10	0.10	TestLoftSquareToHexagon
+10	0.10	TestLoftUnequalCountsNamesSplits
+10	0.10	TestLoftChainLineAgainstArcStaysRefused
