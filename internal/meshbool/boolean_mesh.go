@@ -52,7 +52,11 @@ type BoolMesh struct {
 	// cutter and the stitch compose every result vertex's own bound from them
 	// (§3).
 	VertexBound []float64
-	FacetBound  []float64
+	// VertexNear and FacetNear are the lower figures an earlier Boolean recorded for this operand (SetVertexNear),
+	// and Lower, set on the first operand, asks this Boolean to record its own (near_bound.go).
+	VertexNear, FacetNear []float64
+	Lower                 bool
+	FacetBound            []float64
 	// SlabBound is how far facet t's true piece lies from the facet's own
 	// plane, the half-width RimBound and the held-mesh gate read. It equals
 	// FacetBound except for a facet of a retained plane, whose true piece lies
@@ -264,6 +268,9 @@ type KeptFacet struct {
 	// RimBound, or, for a point the cutter placed on the operand facet, that
 	// facet's δ. Each is a two-sided claim the corner carries into the stitch.
 	Beta [3]float64
+	// Near is each corner's lower figure and NearDelta the facet's, set when the Boolean records them.
+	Near      [3]float64
+	NearDelta float64
 	// Keys is each corner's canonical identity, V[k].Key(), when the producer
 	// has already read it; the stitch welds by it and reads Key itself for an
 	// empty entry. A producer that fills an entry must fill exactly
@@ -357,6 +364,8 @@ func MeshBoolean(ctx context.Context, op OperationKind, ma, mb *BoolMesh, memo *
 // reads it (agent-docs/body-refine-design.md §5).
 type Stats struct {
 	MaxRim float64
+	// Lower says the kept facets carry lower figures (near_bound.go).
+	Lower bool
 	// Surface is BoolMesh.surfaceBound.
 	Surface float64
 	MinSin  float64
@@ -490,12 +499,12 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 	// crossing is simple, so the list seldom grows.
 	kept := make([]KeptFacet, 0, len(ma.Tris)+len(mb.Tris)+2*len(cuts.Rims))
 	kept, err = keepSideWith(ctx, kept, ma, mb, cuts.CutsA, cuts.BlockedA, cuts.Rims, wantA, false, keyOf,
-		keepOptions{Coplanar: cuts.CoplanarA, Op: op, Bounds: cuts.CoplanarBounds, Band: cuts.BandA})
+		keepOptions{Lower: ma.Lower, NearRims: cuts.NearRims, Coplanar: cuts.CoplanarA, Op: op, Bounds: cuts.CoplanarBounds, Band: cuts.BandA})
 	if err != nil {
 		return nil, Stats{}, coplanarRefusal(cuts, err)
 	}
 	kept, err = keepSideWith(ctx, kept, mb, ma, cuts.CutsB, cuts.BlockedB, cuts.Rims, wantB, flipB, keyOf,
-		keepOptions{Coplanar: cuts.CoplanarB, Op: op, Second: true, Bounds: cuts.CoplanarBounds, Band: cuts.BandB})
+		keepOptions{Lower: ma.Lower, NearRims: cuts.NearRims, Coplanar: cuts.CoplanarB, Op: op, Second: true, Bounds: cuts.CoplanarBounds, Band: cuts.BandB})
 	if err != nil {
 		return nil, Stats{}, coplanarRefusal(cuts, err)
 	}
@@ -503,7 +512,8 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 	if err := chargeZones(cuts.Zones, kept); err != nil {
 		return nil, Stats{}, coplanarRefusal(cuts, err)
 	}
-	stats := Stats{MaxRim: cuts.MaxRim, MinSin: cuts.MinSin, DeepTerm: cuts.DeepTerm, Contacts: cuts.Contacts}
+	// A zone's charge raises bounds after the pieces are kept, so no lower figure is stated beside one.
+	stats := Stats{Lower: ma.Lower && len(cuts.Zones) == 0, MaxRim: cuts.MaxRim, MinSin: cuts.MinSin, DeepTerm: cuts.DeepTerm, Contacts: cuts.Contacts}
 	if len(cuts.Zones) == 0 {
 		// A zone's charge is not told apart from the bounds surfaceBound replaces.
 		stats.Surface = ma.surfaceBound(mb, kept, cuts.Rims)
@@ -703,15 +713,16 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 	if kept == nil {
 		kept = make([]KeptFacet, 0, len(m.Tris))
 	}
-	emit := func(tri [3]proof.Xpt, beta [3]float64, keys [3]string, src int, facet int, whole bool) {
+	emit := func(tri [3]proof.Xpt, beta, near [3]float64, keys [3]string, src int, facet int, whole bool) {
 		if flip {
 			tri[1], tri[2] = tri[2], tri[1]
 			beta[1], beta[2] = beta[2], beta[1]
+			near[1], near[2] = near[2], near[1]
 			keys[1], keys[2] = keys[2], keys[1]
 		}
 		kept = append(kept, KeptFacet{
 			V: tri, Src: src, Beta: beta, Keys: keys, Delta: m.FacetBound[facet], Facet: facet, Second: opts.Second,
-			Whole: whole, Flipped: whole && flip,
+			Whole: whole, Flipped: whole && flip, Near: near, NearDelta: m.nearFacet(facet),
 		})
 	}
 
@@ -729,10 +740,22 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 			}
 			// A piece of a separated cap pair near the pair's outlines takes the pair's reach at its corners near
 			// them, or at every corner when none is (agent-docs/coplanar-contact-design.md §19.5).
+			var near [3]float64
+			if opts.Lower {
+				for k := range tri {
+					near[k] = nearCornerBound(m, i, cornerKeys, keys[k], opts.NearRims)
+					if b, ok := opts.Bounds[keys[k]]; ok && !slices.Contains(cornerKeys[:], keys[k]) {
+						near[k] = max(near[k], b)
+					}
+				}
+			}
 			for _, band := range opts.Band[i] {
 				band.raise(tri, &beta)
+				if opts.Lower {
+					band.raise(tri, &near)
+				}
 			}
-			emit(tri, beta, keys, m.Src[i], i, false)
+			emit(tri, beta, near, keys, m.Src[i], i, false)
 		}
 	}
 
@@ -887,7 +910,11 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 				}
 				keys[k] = vertexKeys[v]
 			}
-			emit(x, [3]float64{m.VertexBound[t[0]], m.VertexBound[t[1]], m.VertexBound[t[2]]}, keys, m.Src[f], f, true)
+			var near [3]float64
+			if opts.Lower {
+				near = [3]float64{m.nearVertex(t[0]), m.nearVertex(t[1]), m.nearVertex(t[2])}
+			}
+			emit(x, [3]float64{m.VertexBound[t[0]], m.VertexBound[t[1]], m.VertexBound[t[2]]}, near, keys, m.Src[f], f, true)
 		}
 	}
 	return kept, nil

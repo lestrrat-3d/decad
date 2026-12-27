@@ -170,15 +170,14 @@ func trimClearRim(ma, mb *BoolMesh, i, j int, c TriContact, rim float64) float64
 	return max(rim, RimBound(ma.wholeSlab(i), mb.wholeSlab(j), c.Sin2))
 }
 
-// clearRim returns the smaller of rim and the bound the two flat faces' own slabs give. A facet of a flat face that
-// reaches a curved trim reads the face's whole bound, however far from the trim this contact lies; where the contact is
-// clear of both faces' chords, each facet gives its own bound. Every decision still reads rim: a corner rule that
-// compares with its segments' bound states more when that bound falls. lowerClearRims states the smaller figure.
+// clearRim returns the smaller of rim and the bound the facets' lower figures give. A facet of a flat face that
+// reaches a curved trim reads the face's whole bound, however far from the trim this contact lies; between two flat
+// faces, where the contact is clear of both faces' chords, each facet gives its own bound. A facet that carries a lower
+// figure from an earlier Boolean (VertexNear) gives that one. Every decision still reads rim.
 func clearRim(ma, mb *BoolMesh, i, j int, c TriContact, rim float64) float64 {
-	if !ma.flat(i) || !mb.flat(j) {
-		return rim
-	}
-	a, b := ma.ownSlab(i), mb.ownSlab(j)
+	flat := ma.flat(i) && mb.flat(j)
+	a, ownA := ma.lowerSlab(i, flat)
+	b, ownB := mb.lowerSlab(j, flat)
 	if a >= ma.contactSlab(i) && b >= mb.contactSlab(j) {
 		return rim
 	}
@@ -187,24 +186,34 @@ func clearRim(ma, mb *BoolMesh, i, j int, c TriContact, rim float64) float64 {
 		return rim
 	}
 	site := segmentSite(c.P0, c.P1)
-	if ma.clearAt(i, site, near) && mb.clearAt(j, site, near) {
-		return near
+	if ownA && !ma.clearAt(i, site, near) || ownB && !mb.clearAt(j, site, near) {
+		return rim
 	}
-	return rim
+	return near
 }
 
-// lowerClearRims states each rim point's smaller bound (clearRim) once every decision is made. stated holds each
-// point's figure with its segments' near bounds, as the corner rule read it; ends are the in-plane contacts', and bounds
-// the points a coplanar pair bounds, which keep theirs.
-func lowerClearRims(rims, stated map[string]float64, ends []inPlaneEnd, bounds map[string]float64) {
+// lowerSlab is the lower slab of facet i: the one a lower figure carried to it gives, and, when flat allows it, its
+// face's own bound where that is less still. own reports the second, which holds only clear of the face's chords.
+func (bm *BoolMesh) lowerSlab(i int, flat bool) (float64, bool) {
+	slab := min(bm.contactSlab(i), bm.nearFacet(i))
+	if flat && bm.PlanarOwn[i] < slab {
+		return bm.PlanarOwn[i], true
+	}
+	return slab, false
+}
+
+// lowerClearRims states each rim point's smaller bound (clearRim) in near, a copy of rims, once every decision is
+// made. stated holds each point's figure with its segments' near bounds, as the corner rule read it; ends are the
+// in-plane contacts', and bounds the points a coplanar pair bounds, which keep theirs.
+func lowerClearRims(near, stated map[string]float64, ends []inPlaneEnd, bounds map[string]float64) {
 	for _, e := range ends {
-		if near, ok := stated[e.key]; ok && e.rim > near {
+		if low, ok := stated[e.key]; ok && e.rim > low {
 			stated[e.key] = e.rim
 		}
 	}
-	for k, near := range stated {
-		if _, settled := bounds[k]; !settled && near < rims[k] {
-			rims[k] = near
+	for k, low := range stated {
+		if _, settled := bounds[k]; !settled && low < near[k] {
+			near[k] = low
 		}
 	}
 }
@@ -222,15 +231,6 @@ func (bm *BoolMesh) trimmed(i int) bool {
 
 func (bm *BoolMesh) trimClear(i int, site [2]r3.Vec, rim float64) bool {
 	return !bm.trimmed(i) || ChordClear(site[0], site[1], bm.PlanarChords[i], proofbound.AbsSumUpper(bm.PlanarReach[i], rim))
-}
-
-// ownSlab is the slab of facet i away from its face's chords: its planar record's own bound where that is less.
-func (bm *BoolMesh) ownSlab(i int) float64 {
-	slab := bm.contactSlab(i)
-	if bm.PlanarOwn != nil {
-		slab = min(slab, bm.PlanarOwn[i])
-	}
-	return slab
 }
 
 // clearAt reports whether every point within rim of site is clear of the chords of facet i's face.

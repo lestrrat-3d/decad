@@ -138,9 +138,12 @@ type Payload struct {
 	// carried through every placement. The boolean always writes it; a nil
 	// record is an invariant failure, never a fallback.
 	VertexBound []float64
-	Tris        [][3]int
-	Src         []int // per-facet source-group id
-	Groups      []Group
+	// Lower is the second, lower figure per vertex that only the put-off contact check of Verify reads, with the
+	// mesh it was stated for (LowerBound, SetLowerBound).
+	Lower  LowerFigures
+	Tris   [][3]int
+	Src    []int // per-facet source-group id
+	Groups []Group
 
 	// FaceOf maps each facet to its face's index in the built body's
 	// Faces() order; BuildWithProof sets it, Tessellate reads it.

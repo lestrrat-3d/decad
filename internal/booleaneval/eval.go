@@ -847,6 +847,15 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if coneMove != nil {
 		surfaceMove = max(surfaceMove, coneMove.distance)
 	}
+	switch {
+	case gateOnly(ctx):
+		readLower(a, bmA)
+		readLower(b, bmB)
+	case leavesGates(ctx, replay, fixed):
+		bmA.Lower = true
+		carryLower(a, bmA)
+		carryLower(b, bmB)
+	}
 	surfaces, err := readNearSurfaces(ctx, a, b, bmA, bmB, surfaceMove)
 	if err != nil {
 		return Evaluation{}, err
@@ -1213,6 +1222,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 	}
 	var replayKeys *meshbool.ReplayKeys
+	recordLower := false
 	if replay != nil {
 		replayKeys, err = meshbool.NewReplayKeysBounded(ctx, replay)
 		if err != nil {
@@ -1238,6 +1248,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			bmA.RimLimit = dPair
 		}
 		kept, stats, err = meshbool.MeshBooleanStats(ctx, op, bmA, bmB, memo)
+		recordLower = stats.Lower
 		maxRim, surface = stats.MaxRim, stats.Surface
 		coplanarKeys = stats.Coplanar
 		if trackOccupancy && bmA.Bulge != nil {
@@ -1293,6 +1304,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		return Evaluation{}, err
 	}
 	var stitched *meshbool.StitchedMesh
+	var lowerFigures []float64
 	if replay != nil {
 		stitched, err = meshbool.StitchFacetsReplayContact(ctx, kept, replay, replayKeys, coplanarKeys)
 	} else {
@@ -1303,7 +1315,11 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 				{Verts: bmB.Verts, Tris: bmB.Tris, Settled: mb.Settled},
 			}
 		}
+		opts.Lower = recordLower
 		stitched, err = meshbool.StitchFacetsWith(ctx, kept, opts)
+		if err == nil {
+			lowerFigures = stitched.LowerBound
+		}
 	}
 	if err != nil {
 		if errors.Is(err, decaderr.ErrUnsupported) {
@@ -1555,6 +1571,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 				ev.ShiftCertificate.targetChord = max(chordA, floor)
 			}
 		}
+	}
+	if lowerFigures != nil && slices.Equal(ev.Payload.Verts, stitched.Verts) &&
+		slices.Equal(ev.Payload.VertexBound, stitched.VertexBound) {
+		ev.Payload.SetLowerBound(lowerFigures)
 	}
 	ev.Chain = summarizeChainAllowance(bmA, 0, bmB, 1)
 	if replay != nil {
