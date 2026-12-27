@@ -673,13 +673,18 @@ func (k *Kernel) lineLineEE(ea, eb *clearance.CEdge, sink *clearance.CellSink) {
 	case clearance.DegUnknown:
 		// A tilt too small to prove or disprove: the constant family is not
 		// certifiable and the common perpendicular is not resolvable.
-		if clearance.ClrBoxDist(ea.Box, eb.Box) > k.tol || k.Beside && clearance.SegmentsMeetAtEnds(ea.A, ea.B, eb.A, eb.B) {
+		if clearance.ClrBoxDist(ea.Box, eb.Box) > k.tol {
 			return
 		}
-		// Both segments hold the feet of the common perpendicular, so the lines' exact distance is taken.
-		if d := clearance.LineLineDist(ea.A, segA, eb.A, segB); k.Beside && d.Lo > k.tol {
-			sink.Contribs = append(sink.Contribs, clearance.GapContrib{Lo: d.Lo, Hi: d.Hi})
-			return
+		if k.Beside {
+			if clearance.SegmentsMeetAtEnds(ea.A, ea.B, eb.A, eb.B) {
+				return
+			}
+			// Both segments hold the feet of the common perpendicular, so the lines' exact distance is taken.
+			if d := clearance.LineLineDist(ea.A, segA, eb.A, segB); d.Lo > k.tol {
+				sink.Contribs = append(sink.Contribs, clearance.GapContrib{Lo: d.Lo, Hi: d.Hi})
+				return
+			}
 		}
 		sink.Unsure = true
 		return
