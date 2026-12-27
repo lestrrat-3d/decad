@@ -223,11 +223,16 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	p.made = [2][]*topo.Body{}
 	for i, h := range holes {
 		list := &p.made[0]
+		parts, at := p.Voids, i
 		if h.Joined {
 			list = &p.made[1]
+			parts, at = p.Bosses, i-len(p.Voids)
 		}
 		*list = append(*list, h.Body)
-		holes[i] = h.copied(env.Alloc)
+		// End caps and side walls of prisms walk with material on the left. Align the copied disc
+		// and its spherical wall before OpenFace takes the disc's rim and sew flips the pocket wall.
+		reverseWalk := p.Host == nil && parts[at].Turned.SectionDelta == 0 && h.equatorialOpening()
+		holes[i] = h.copied(env.Alloc, reverseWalk)
 	}
 	ends := p.Caps(body) // by the roles that the names below replace
 	covers, faces := ends[:], topobuild.FacesByRole(body)
