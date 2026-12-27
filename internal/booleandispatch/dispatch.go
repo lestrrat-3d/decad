@@ -163,7 +163,7 @@ func rebuildWide(ctx context.Context, op meshbool.OperationKind, env topo.Env, a
 		return nil, false, err
 	}
 	if op == meshbool.OpCut {
-		notched, ok, err := sideNotchBody(ctx, env, a, b)
+		notched, ok, err := sideNotchBody(ctx, env, a, b, false)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, false, ctxErr
 		}
@@ -789,7 +789,7 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 	// agent-docs/prism-boolean-design.md Part G §3 A9: a notch whose outline is tangent to the target's at a recorded
 	// vertex of both has an exact build, which the mesh path can only chord.
 	if op == meshbool.OpCut && prismboolean.TangentNotch(a.Payload, b.Payload) {
-		notched, ok, err := sideNotch(ctx, env, a, b)
+		notched, ok, err := sideNotch(ctx, env, a, b, false)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
 		}
@@ -944,7 +944,7 @@ func meshPair(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	// result and the readings that depend on it (Section from history, the
 	// retained edge blend). A miss, or any refusal of its own, returns the mesh
 	// path's refusal, so the caller's error is the one it got before A9.
-	notched, ok, notchErr := sideNotch(ctx, env, a, b)
+	notched, ok, notchErr := sideNotch(ctx, env, a, b, false)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
@@ -963,8 +963,8 @@ func needsInsetMesh(a, b *topo.Body) bool {
 
 // sideNotch builds general-boolean §3 A9's BRep for a Cut, with the planar
 // faces' operand roles Analytic attaches to every analytic hit.
-func sideNotch(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
-	body, ok, err := sideNotchBody(ctx, env, a, b)
+func sideNotch(ctx context.Context, env topo.Env, a, b *topo.Body, keepMesh bool) (*topo.Body, bool, error) {
+	body, ok, err := sideNotchBody(ctx, env, a, b, keepMesh)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -975,11 +975,15 @@ func sideNotch(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, 
 }
 
 // sideNotchBody is sideNotch without the operand roles.
-func sideNotchBody(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+func sideNotchBody(ctx context.Context, env topo.Env, a, b *topo.Body, keepMesh bool) (*topo.Body, bool, error) {
 	if needsInsetMesh(a, b) {
 		return nil, false, ctx.Err()
 	}
-	bp, ok, err := prismboolean.TrySideNotchCut(ctx, a.Payload, b.Payload)
+	cut := prismboolean.TrySideNotchCut
+	if keepMesh {
+		cut = prismboolean.TrySideNotchWithMesh
+	}
+	bp, ok, err := cut(ctx, a.Payload, b.Payload)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -1019,7 +1023,7 @@ func sideNotchLast(ctx context.Context, op meshbool.OperationKind, env topo.Env,
 	if meshOnly || op != meshbool.OpCut || hooks.Ordinary || hooks.Partial == nil {
 		return nil, false, nil
 	}
-	notched, ok, err := sideNotch(ctx, env, a, b)
+	notched, ok, err := sideNotch(ctx, env, a, b, true)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, false, ctxErr
 	}

@@ -290,7 +290,7 @@ func TryCrossingBlindCut(ctx context.Context, a, b topo.Payload) (breprecord.Pay
 	if !targetOK || !toolOK || len(target.Profile.Holes) != 1 || len(tool.Profile.Holes) != 0 {
 		return breprecord.Payload{}, false, nil
 	}
-	return blindBrepCut(ctx, a, b, momentinput.CrossingBlindLoops, false)
+	return blindBrepCut(ctx, a, b, momentinput.CrossingBlindLoops, false, false)
 }
 
 // TrySideNotchCut builds a blind tool that crosses or touches the target's
@@ -302,6 +302,16 @@ func TryCrossingBlindCut(ctx context.Context, a, b topo.Payload) (breprecord.Pay
 // after the mesh path has refused the pair, so an ordinary notch keeps its mesh
 // result.
 func TrySideNotchCut(ctx context.Context, a, b topo.Payload) (breprecord.Payload, bool, error) {
+	return sideNotchCut(ctx, a, b, false)
+}
+
+// TrySideNotchWithMesh allows a rounded cut across a tube's end where the
+// caller retains the ordinary cut for operations the record cannot answer.
+func TrySideNotchWithMesh(ctx context.Context, a, b topo.Payload) (breprecord.Payload, bool, error) {
+	return sideNotchCut(ctx, a, b, true)
+}
+
+func sideNotchCut(ctx context.Context, a, b topo.Payload, keepMesh bool) (breprecord.Payload, bool, error) {
 	_, targetOK := a.(prismrecord.Payload)
 	tool, toolOK := b.(prismrecord.Payload)
 	if !targetOK || !toolOK || len(tool.Profile.Holes) != 0 {
@@ -315,7 +325,7 @@ func TrySideNotchCut(ctx context.Context, a, b topo.Payload) (breprecord.Payload
 	} else if ok {
 		b = stated
 	}
-	return blindBrepCut(ctx, a, b, momentinput.LineArcLoops, true)
+	return blindBrepCut(ctx, a, b, momentinput.LineArcLoops, true, keepMesh)
 }
 
 // TangentNotch reports whether a prism target and a prism tool have outlines
@@ -379,7 +389,7 @@ func segmentEnds(loop sectionrecord.LoopRecord) []segmentEnd {
 // blindBrepCut runs A7's admission and BRep build for a target and a hole-free
 // tool whose profiles both pass loops; sideNotch selects A9's cut slab rules.
 // Every miss is silent.
-func blindBrepCut(ctx context.Context, a, b topo.Payload, loops func(momentinput.Profile) bool, sideNotch bool) (breprecord.Payload, bool, error) {
+func blindBrepCut(ctx context.Context, a, b topo.Payload, loops func(momentinput.Profile) bool, sideNotch, keepMesh bool) (breprecord.Payload, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	pa, pb, admitted, err := prismcells.AdmitPairBudget(budget, meshbool.OpCut, a, b)
 	if err != nil || !admitted {
@@ -409,7 +419,7 @@ func blindBrepCut(ctx context.Context, a, b topo.Payload, loops func(momentinput
 	if !topArm && !bottomArm && !interior {
 		return breprecord.Payload{}, false, nil
 	}
-	result, err := stackedunion.Cut(ctx, budget, va, vb, reexpress, levels, reach, sideNotch)
+	result, err := stackedunion.Cut(ctx, budget, va, vb, reexpress, levels, reach, sideNotch, keepMesh)
 	// A merged loop whose recorded junctions do not meet (a pocket drawn with
 	// lines overshooting its corners) is a scene this build cannot record. The
 	// pair keeps its later routes, ending at the mesh path, as it does for

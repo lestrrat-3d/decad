@@ -106,6 +106,7 @@ type ubBuild struct {
 	cutDelta float64
 	// severalCells marks an A9 cut slab of more than one region.
 	severalCells bool
+	keepMesh     bool
 	walk         float64
 	crossing     float64
 
@@ -193,13 +194,13 @@ func (st *stackedUnionState) brep(ctx context.Context, levels []stackedrecord.Un
 // crossing blind cut, or with sideNotch A9's side notch (general-boolean §3). It
 // returns the builder's original miss or refusal for prismboolean to map.
 func Cut(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
-	reexpress *prismReexpression, levels []stackedrecord.UnionLevel, reach [][2]int, sideNotch bool) (breprecord.Payload, error) {
+	reexpress *prismReexpression, levels []stackedrecord.UnionLevel, reach [][2]int, sideNotch, keepMesh bool) (breprecord.Payload, error) {
 	state := &stackedUnionState{budget: budget, va: va, vb: vb, reexpress: reexpress}
 	held := make([]float64, len(levels))
 	for i, level := range levels {
 		held[i] = level.Held
 	}
-	build := &ubBuild{st: state, cut: true, sideNotch: sideNotch, levels: levels, reach: reach,
+	build := &ubBuild{st: state, cut: true, sideNotch: sideNotch, keepMesh: keepMesh, levels: levels, reach: reach,
 		scenes: map[string]*ubScene{}, geom: stackedbrep.NewEngine(held)}
 	return build.run(ctx)
 }
@@ -368,12 +369,13 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 			return brepPayload{}, errUBMiss
 		}
 	}
-	// A slab of several cells, and a tool inside both caps, are taken only
-	// where the record denotes its faces with no section displacement: a
-	// displaced record refuses the blends and states wider gaps than the mesh
-	// these pairs otherwise get.
-	if false && b.severalCells && out.SectionDelta() != 0 { // trial
-		return brepPayload{}, errUBMiss
+	// Keep the ordinary result for a displaced multi-cell cut unless
+	// this build can keep it beside the record for later operations.
+	if b.cut && (b.severalCells || len(b.reach) == 3) && out.SectionDelta() != 0 {
+		if !b.roundedTubeSlot() {
+			return brepPayload{}, errUBMiss
+		}
+		out.RoundedTubeSlot = true
 	}
 	out.SlabCut = b.cut
 	out.CarrierCharge = b.aliasCharge
@@ -754,6 +756,23 @@ func (b *ubBuild) cutSlabRegion(ctx context.Context, sc *ubScene) ([]profileReco
 		return nil, errUBMiss
 	}
 	return []profileRecord{region}, nil
+}
+
+// roundedTubeSlot admits a rectangular blind cut across a circular tube's
+// end. Only the caller that keeps the ordinary cut can use its rounded record.
+func (b *ubBuild) roundedTubeSlot() bool {
+	if !b.keepMesh || !b.severalCells || len(b.reach) != 2 {
+		return false
+	}
+	a := b.st.va.Proxy.Profile
+	if len(a.Outer.Segments) != 1 || len(a.Holes) != 1 || len(a.Holes[0].Segments) != 1 {
+		return false
+	}
+	outer, aok := a.Outer.Segments[0].(sectionrecord.CircleSeg)
+	inner, bok := a.Holes[0].Segments[0].(sectionrecord.CircleSeg)
+	_, rect := momentinput.AxisRectangle(b.st.vb.Proxy.Profile)
+	return aok && bok && rect && outer.Center == inner.Center &&
+		math.Abs(outer.TEnd-outer.TStart) == 1 && math.Abs(inner.TEnd-inner.TStart) == 1
 }
 
 // cutCellRegions states each selected cell of A9's cut slab as one region. Two

@@ -215,11 +215,31 @@ func (d *Document) Verify(ctx context.Context, opts ...VerifyOption) (*Report, e
 // verifyHooks are the services Verify takes from the document: the verified
 // mesher, the public Booleans' operand mesher, operation history and handle allocator.
 func verifyHooks(ctx context.Context, d *Document) verifyrun.Hooks {
-	hooks := verifyrun.Hooks{Mesher: verifyAllMesher{}, Draft: verifyAllMesher{}, Operand: pairMeshes{}, Alloc: handleAlloc{}, History: historyProducers{d}}
+	hooks := verifyrun.Hooks{Mesher: verifyPairMesher{}, Draft: verifyAllMesher{}, Operand: pairMeshes{}, Alloc: handleAlloc{}, History: historyProducers{d}}
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
 		hooks.History = foldHistoryProducers{journal}
 	}
 	return hooks
+}
+
+// verifyPairMesher can also borrow a rounded slot's ordinary Cut. It needs
+// the root handle because the lazy recipe is owned by Body.
+type verifyPairMesher struct{ verifyAllMesher }
+
+func (verifyPairMesher) SameSetPairBody(ctx context.Context, node *topo.Body) (*topo.Body, error) {
+	record, ok := node.ReadPayload().(brepPayload)
+	if !ok || !record.RoundedTubeSlot {
+		return node, nil
+	}
+	body := shapeHandle(node)
+	if body == nil || body.spare == nil {
+		return node, nil
+	}
+	other, err := body.shapeOf(ctx, body.spare)
+	if err != nil {
+		return nil, err
+	}
+	return ownNode(other), nil
 }
 
 // verifyLift maps the node form of a verification report to the root handles.

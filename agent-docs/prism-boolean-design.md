@@ -3646,11 +3646,10 @@ A7's guarantees where its gates no longer stand:
   slab region runs. A cell may then carry any number of holes, and an exposed
   floor with a hole records its rings as the union build does.
 
-The last two rules are reject-only defenses that no current A9 fixture
-reaches: the shapes they name (a notch across the whole width, a round pocket
-tangent to a hole or to the wall from inside) build on the mesh path before A9
-runs, and in direct probes of the build the slab merge and the section audit
-decline them first.
+A rectangular blind tool crossing a circular tube's end may leave a displaced section in several cells. A9 takes
+that case only on the route that keeps the ordinary cut, with one uncut slab and two concentric whole circles
+in the target. The ordinary cut still reads the legacy routes.
+Verify reads that cut in its planar or mesh pair fallback when the carrier pair leaves the reading open.
 
 **Tangent contact at recorded vertices.** A tool whose boundary meets the
 target's only at recorded vertices of both, tangentially, builds: the
