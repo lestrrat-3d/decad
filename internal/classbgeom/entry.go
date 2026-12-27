@@ -396,7 +396,7 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	// the tool may slant, and one of the target where no wall of the tool reaches it
 	// (slantedApart).
 	if !AxisAlignedPair(cp.faces, cp.tool.Profile) {
-		if cp.slanted, err = slantedApart(cp.faces, cp.tool, lift.slantedTool); err != nil || !cp.slanted {
+		if cp.slanted, err = slantedApart(ctx, cp.faces, cp.tool, lift.slantedTool); err != nil || !cp.slanted {
 			return Pair{}, false, err
 		}
 	}
