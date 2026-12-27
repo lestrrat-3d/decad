@@ -264,16 +264,16 @@ func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind,
 		// strictly inside the first: the union is then the first operand's own faces with no sliver where a translation
 		// would leave a protruding rim for the next Boolean to meet (agent-docs/gap-tolerance-design.md §5.2 item 6).
 		if joined, serr := growShifted(ctx, refusal, op, initial, attempt, true, 0); serr != refusal {
-			if serr != nil || !joined.shrunkBare {
+			if serr != nil || len(joined.bare) == 0 {
 				return joined, serr
 			}
-			// The shrink left faces of a shrunk curved piece in the result without their tags. A translation keeps
-			// them, so it answers instead when it loses no tag and adds no face (item 6).
+			// The shrink left faces of the shrunk operand in the result without their surfaces. A translation can keep
+			// them (item 6).
 			moved, merr := translateShifted(ctx, refusal, op, pc, initial, attempt)
 			if e := ctx.Err(); e != nil {
 				return Evaluation{}, e
 			}
-			if merr == nil && !moved.shrunkBare && faceCount(moved) <= faceCount(joined) {
+			if merr == nil && keepsSurfaces(moved, joined) {
 				return moved, nil
 			}
 			return joined, nil
@@ -282,13 +282,22 @@ func retryShifted(ctx context.Context, refusal error, op meshbool.OperationKind,
 	return translateShifted(ctx, refusal, op, pc, initial, attempt)
 }
 
-// faceCount is the number of source groups ev's facets come from.
-func faceCount(ev Evaluation) int {
-	seen := map[int]struct{}{}
-	for _, g := range ev.Payload.Src {
-		seen[g] = struct{}{}
+// keepsSurfaces reports whether moved, a translated result, may stand for joined, the shrunk one: it publishes the
+// surface of every face of a moved operand it holds, and it holds no facet of a source face that joined does not.
+func keepsSurfaces(moved, joined Evaluation) bool {
+	if len(moved.bare) > 0 {
+		return false
 	}
-	return len(seen)
+	from := make(map[int]struct{}, len(joined.Payload.Groups))
+	for _, g := range joined.Payload.Src {
+		from[g] = struct{}{}
+	}
+	for _, g := range moved.Payload.Src {
+		if _, ok := from[g]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // translateShifted is the translations of retryShifted, from the contacts initial that refused the Boolean, and
