@@ -792,6 +792,13 @@ payloads, which have no vertex record), an exact rational clearance check of eve
 against the ball, and a redefined meaning of the bound with every consumer updated. Until then the rule above
 stays as §3.2 states it.
 
+**Known gap: a cut that only grazes a curved face can leave a rim figure too small.** Two cases are known:
+
+- `FacetedCurve.Bound`: the plane `y = 1 − z/1000` cutting a 16-gon unit cylinder states `0.197 mm`, while the
+  true rim point `(0, 1, 0)` lies `4.815 mm` from the chain.
+- `Edge.Length` and its bound: a kept straight edge does not cover a part removed between a round cutter's flat
+  facets and its true surface. In one such cut the edge reads `6 mm` while `5.87357 mm` of it survives.
+
 ### 3.7 Keeping a rim's bound beside the rim
 
 A kept piece of an operand facet has a rim corner `u` whose bound is far above the facet's own `δ(t)` and, as its
