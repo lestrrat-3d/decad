@@ -1,6 +1,7 @@
 package stepbrep
 
 import (
+	"context"
 	"fmt"
 	"math"
 
@@ -18,7 +19,7 @@ import (
 // the boundary's points are the outermost ring's and the cap meets its neighbours
 // along the same chords. A sphere face with any other bound, such as a zone between
 // two circles, is refused.
-func (r *reader) sphereFace(f, surface stepread.Entity, flipped bool) error {
+func (r *reader) sphereFace(ctx context.Context, f, surface stepread.Entity, flipped bool) error {
 	if len(surface.Params) < 3 {
 		return fmt.Errorf("%w: #%d is not a %s", ErrMalformed, surface.ID, surface.Name)
 	}
@@ -64,9 +65,8 @@ func (r *reader) sphereFace(f, surface stepread.Entity, flipped bool) error {
 			return err
 		}
 	}
-	edgeCount := len(edges)
 	if len(ring) < 3 {
-		if edgeCount >= 2 {
+		if len(edges) >= 2 {
 			return fmt.Errorf("%w: the loop of face #%d retraces its own edges, and only a cap is read", decaderr.ErrUnsupported, f.ID)
 		}
 		return fmt.Errorf("%w: a bound of face #%d has %d points", ErrMalformed, f.ID, len(ring))
@@ -77,10 +77,11 @@ func (r *reader) sphereFace(f, surface stepread.Entity, flipped bool) error {
 			return fmt.Errorf("%w: a boundary point of face #%d lies off its sphere", ErrMalformed, f.ID)
 		}
 	}
+	var patchErr error
 	if greatCircleLoop(edges, frame.o, radius) {
-		err := r.spherePatch(f, frame.o, radius, edges, ring, outward, flipped)
-		if !readsAsCap(err) {
-			return err
+		patchErr = r.spherePatch(ctx, f, frame.o, radius, edges, ring, outward, flipped)
+		if !readsAsCap(patchErr) {
+			return patchErr
 		}
 	}
 	// The ring's own centre and the normal of its plane, by Newell's method, which is
@@ -102,7 +103,7 @@ func (r *reader) sphereFace(f, surface stepread.Entity, flipped bool) error {
 	// A loop that walks an edge and walks it back sums to rounding noise, whose
 	// direction means nothing.
 	if !ok || sum.Len() <= 1e-9*scale {
-		if edgeCount >= 2 {
+		if len(edges) >= 2 {
 			return fmt.Errorf("%w: the loop of face #%d retraces its own edges, and only a cap is read", decaderr.ErrUnsupported, f.ID)
 		}
 		return fmt.Errorf("%w: the boundary of face #%d encloses no area", ErrMalformed, f.ID)
@@ -119,6 +120,9 @@ func (r *reader) sphereFace(f, surface stepread.Entity, flipped bool) error {
 	height /= float64(len(ring))
 	for _, p := range ring {
 		if math.Abs(p.Sub(frame.o).Dot(axis)-height) > eps {
+			if patchErr != nil {
+				return patchErr
+			}
 			return fmt.Errorf("%w: the boundary of face #%d is not a circle of latitude of its sphere, and only a cap is read",
 				decaderr.ErrUnsupported, f.ID)
 		}
