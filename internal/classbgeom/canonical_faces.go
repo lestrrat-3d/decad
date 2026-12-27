@@ -126,10 +126,11 @@ func mergeCrossingSeams[C comparable](segs []sectionrecord.CurveSegment, carrier
 	return outS, outC
 }
 
-// SplitCrossingFace cuts each face edge at every canonical vertex on it.
+// SplitCrossingFace cuts each face edge at every canonical vertex on it. used
+// receives each of those vertices (SplitSegment): the face owes their charges.
 func SplitCrossingFace[C comparable, V interface{ Carriers() []C }](region momentinput.Profile,
 	carriers [][]C, face C, frame CrossingFrame, level float64, verts map[[3]float64]V,
-	geometry func(C) (cylinder bool, axis int), miss error) (momentinput.Profile, [][]C, error) {
+	geometry func(C) (cylinder bool, axis int), used func(vertex [3]float64), miss error) (momentinput.Profile, [][]C, error) {
 	loops := append([]sectionrecord.LoopRecord{region.Outer}, region.Holes...)
 	for li, loop := range loops {
 		var segs []sectionrecord.CurveSegment
@@ -142,7 +143,7 @@ func SplitCrossingFace[C comparable, V interface{ Carriers() []C }](region momen
 			}
 			cylinder, axis := geometry(c)
 			pieces, err := SplitSegment(w, seg, frame.Axis, frame.Sign, level,
-				face, c, cylinder, axis, verts, miss)
+				face, c, cylinder, axis, verts, used, miss)
 			if err != nil {
 				return momentinput.Profile{}, nil, err
 			}
