@@ -8,17 +8,18 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/units"
 )
 
-// QuarterTurn returns the command that turns a faceted solid by a whole number of quarter turns about an axis
+// QuarterTurn returns the command that turns a solid by a whole number of quarter turns about an axis
 // through about, a world axis with the right-hand sense. Do returns the result as a new solid, retiring b
 // (agent-docs/orthogonal-design.md B9). A quarter turn only exchanges and negates coordinates, so the
 // turned solid is exact where [Transform] by a 90 degree [r3.Rotation] is not: its vertices stay unbounded and it
 // stays on the exact routes of an axis-square solid.
 //
-// b MUST be a live faceted solid whose held vertices carry no bound, such as a mesh solid, or a straight-sided
-// extrusion or Boolean result whose corners are exact floats, otherwise
-// ErrUnsupported. axis MUST be exactly a world axis, +X, +Y, +Z or its negative, otherwise ErrUnsupported; turns
+// b MUST be a live solid whose held vertices carry no bound, such as a mesh solid, a straight-sided extrusion or
+// Boolean result whose corners are exact floats, or a shell of one with rounded inner walls, otherwise
+// ErrUnsupported. A solid that is not faceted keeps its faces: the turn moves its record. axis MUST be exactly a world axis, +X, +Y, +Z or its negative, otherwise ErrUnsupported; turns
 // turn counter-clockwise looking down the axis toward its origin when positive and the other way when
 // negative, and a multiple of four turns changes nothing, which is ErrDegenerate. A turn whose coordinates
 // cannot be held exactly (about a point the sums round on) is ErrUnsupported and changes nothing. A nil
@@ -31,7 +32,7 @@ func QuarterTurn(b *Body, axis, about r3.Vec, turns int) *QuarterTurnCommand {
 	return c
 }
 
-// QuarterTurnCommand turns a faceted solid by whole quarter turns. Build it with [QuarterTurn].
+// QuarterTurnCommand turns a solid by whole quarter turns. Build it with [QuarterTurn].
 type QuarterTurnCommand struct {
 	state       opcommand.State // consumed flag and first recorded fault
 	b           *Body           // stored as given
@@ -85,7 +86,7 @@ func quarterTurn(ctx context.Context, b *Body, axis, about r3.Vec, turns int) (*
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		return nil, fmt.Errorf(`%w: QuarterTurn takes a faceted solid, such as a mesh solid`, ErrUnsupported)
+		return quarterTurnRecord(ctx, b, index, quarters, about)
 	}
 	for _, beta := range payload.VertexBound {
 		if beta != 0 {
@@ -110,6 +111,46 @@ func quarterTurn(ctx context.Context, b *Body, axis, about r3.Vec, turns int) (*
 	}
 	facetedrecord.CarryGridBoolean(bodyNode(turned), payload)
 	return commitModifyResult(ctx, OperationQuarterTurn, b, turned)
+}
+
+// quarterTurnRecord turns a solid that is not read as a mesh, such as a shell with rounded inner walls, through the
+// exact rotation of r3, which moves its record. It refuses where a held vertex carries a bound, or where a vertex or
+// the translation of the composed placement does not turn exactly.
+func quarterTurnRecord(ctx context.Context, b *Body, index, quarters int, about r3.Vec) (*Body, error) {
+	payload := ownNode(b).ReadPayload()
+	if payload == nil {
+		return nil, fmt.Errorf(`%w: this evaluator cannot place a body it did not build`, ErrUnsupported)
+	}
+	vertices := b.Vertices()
+	held := make([]r3.Vec, 0, len(vertices)+2)
+	for i, v := range vertices {
+		p := v.Position()
+		if p.Bound.Mag() != 0 {
+			return nil, fmt.Errorf(`%w: QuarterTurn takes a solid whose held vertices carry no bound, vertex %d does`,
+				ErrUnsupported, i)
+		}
+		held = append(held, p.Value)
+	}
+	// The turned origin is the translation of the turn, and the turned translation that of the composed placement.
+	held = append(held, r3.Vec{}, payload.Transform().Translation())
+	turned, err := quarterTurnVerts(held, index, quarters, about)
+	if err != nil {
+		return nil, err
+	}
+	axes := [3]r3.Vec{{X: 1}, {Y: 1}, {Z: 1}}
+	turn, err := r3.Rotation(axes[index], units.Degrees(float64(90*quarters)))
+	if err != nil {
+		return nil, err
+	}
+	shift, err := r3.Translation(turned[len(vertices)])
+	if err != nil {
+		return nil, err
+	}
+	t, err := turn.Then(shift)
+	if err != nil {
+		return nil, err
+	}
+	return transform(ctx, b, t, OperationQuarterTurn)
 }
 
 // quarterTurnVerts turns the held vertices by quarters (1 to 3) quarter turns about the world axis index through about,

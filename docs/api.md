@@ -352,7 +352,7 @@ Each of these returns a new body and retires its input.
 | `decad.TextProfiles` | Draws lines of text from a TrueType font (Go Regular by default) as closed sketch profiles for `decad.Emboss`. |
 | `decad.Emboss(b, s, profiles, face, mode, height)` | Raises or engraves closed profiles on a planar face (a planar face of a mesh solid tilted from every axis too), or on a cylindrical face from a sketch plane tangent to it. `decad.EmbossRaised` or `decad.EmbossEngraved` picks the mode, `EmbossCommand.Draft` leans the walls and `EmbossCommand.RimFillet` rounds the rim. |
 | `decad.Thicken(b, thickness)` | Turns a sheet into a solid. `ThickenCommand.Side` picks the side. |
-| `decad.QuarterTurn` | Returns a command that turns a mesh solid, or a straight-sided extrusion square to the world axes, by whole quarter turns about a world axis, exchanging coordinates so the result stays exact. |
+| `decad.QuarterTurn` | Returns a command that turns a solid whose vertices carry no bound by whole quarter turns about a world axis, so the result stays exact: a mesh solid or a straight-sided extrusion square to the world axes exchanges coordinates, and any other such solid, such as a shell with rounded inner walls, keeps its faces and turns its record. |
 | `decad.Offset(b, distance)` | Builds a second sheet at a normal distance and leaves the source live; for a mesh solid or an extrusion whose faces all square to an axis it moves every face and builds a second solid. |
 
 `Fillet` can round the complete concave seam where a capsule prism joins
