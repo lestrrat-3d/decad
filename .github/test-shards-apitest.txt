@@ -4246,3 +4246,5 @@
 11	1.0	TestHoleCrossMeshesWhereItWasMoved
 1	1.00	TestExactUnionIsReadAsFinelyAsItsMesh
 3	0.40	TestHoleInACupIsExact
+1	0.40	TestBlendBottomOfADrilledShelledBox
+2	0.40	TestHoleTouchingACupWallStaysAMesh

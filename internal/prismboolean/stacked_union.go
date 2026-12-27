@@ -7,8 +7,10 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedunion"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -123,4 +125,44 @@ func CupStack(payload topo.Payload) topo.Payload {
 		return cup.Stack
 	}
 	return payload
+}
+
+// CupCutTarget is the stacked record a Cut reads a cup as (CupStack), where the
+// tool's one loop is proven clear of every loop of that record; otherwise it is
+// the payload itself. A tool that touches the cup's outline in plan would leave
+// a face whose loops touch, which no mesh of the record can state, so such a
+// pair stays on the routes it had.
+func CupCutTarget(ctx context.Context, a, b topo.Payload) (topo.Payload, error) {
+	stack, ok := CupStack(a).(stackedrecord.Payload)
+	tool, isPrism := b.(prismrecord.Payload)
+	if _, isCup := a.(cupwall.Payload); !isCup || !ok || !isPrism || len(tool.Profile.Holes) != 0 {
+		return a, nil
+	}
+	budget := proofbound.NewWorkBudget(ctx)
+	reexpress, err := prismcells.NewReexpression(stack.OuterPrism().PlacementOperand(), tool.PlacementOperand())
+	if err != nil {
+		return nil, err
+	}
+	section, displaced, ok, err := prismcells.RestatedOuter(ctx, budget, tool.Profile.Outer, reexpress)
+	if prismcells.TrialDeclined(err) {
+		return a, budget.Err()
+	}
+	if err != nil || !ok {
+		return a, err
+	}
+	displaced = proofbound.AbsSumUpper(displaced, tool.SectionDelta, stack.SectionDelta)
+	var loops []sectionrecord.LoopRecord
+	for _, slab := range stack.Slabs {
+		for _, region := range slab.Regions {
+			loops = append(append(loops, region.Outer), region.Holes...)
+		}
+	}
+	clears, err := prismcells.LoopClear(budget, section, loops, displaced)
+	if prismcells.TrialDeclined(err) {
+		return a, budget.Err()
+	}
+	if err != nil || !clears {
+		return a, err
+	}
+	return stack, nil
 }
