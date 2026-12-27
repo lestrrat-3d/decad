@@ -497,12 +497,12 @@ func (b *Body) cutMesh(ctx context.Context, o *Body, tol units.Value, verify Ver
 func sameSolids(read map[*topo.Body]*topo.Body) map[[2]*topo.Body]measurement.Measurement {
 	same := map[[2]*topo.Body]measurement.Measurement{}
 	for a, readA := range read {
-		p, ok := a.Payload.(boredshaft.Holes)
+		p, ok := a.ReadPayload().(boredshaft.Holes)
 		if !ok {
 			continue
 		}
 		for b, readB := range read {
-			if q, ok := b.Payload.(boredshaft.Holes); ok && a != b && p.Same(q) {
+			if q, ok := b.ReadPayload().(boredshaft.Holes); ok && a != b && p.Same(q) {
 				same[[2]*topo.Body{readA, readB}] = a.Volume
 			}
 		}

@@ -111,11 +111,10 @@ func holeMesh(ctx context.Context, env topo.Env, p boredshaft.Holes, parts []*to
 	if err != nil {
 		return nil, err
 	}
-	stock, err := p.Target.Placed(ctx, env, p.Target.Xform)
+	stock, err := crossmesh.HoleHost(ctx, env, p)
 	if err != nil {
 		return nil, err
 	}
-	stock.Payload = p.Target
 	return crossmesh.BuildHole(ctx, d, stock, tessdispatch.PrismWallRole, []float64{tool, host})
 }
 
