@@ -248,7 +248,8 @@ func TrimmedCircleCrossingRelation(f, g *CFace, center r3.Vec, rad, tol float64)
 		}
 	}
 	pieces := TrimPieces
-	if g.Kind == CkCylinder && circleMissesTrims(f, g, center, rad, tol, 0, 2*math.Pi, &pieces) {
+	if g.Kind == CkCylinder && TrimReadable([]r3.Vec{center, f.Anchor, g.Anchor}, tol, rad, f.Radius, g.Radius) &&
+		circleMissesTrims(f, g, center, rad, tol, 0, 2*math.Pi, &pieces) {
 		return -1
 	}
 	return 0
@@ -258,6 +259,15 @@ func TrimmedCircleCrossingRelation(f, g *CFace, center r3.Vec, rad, tol float64)
 // along a trim's edge would otherwise be halved without end; the proof then
 // stays unmade. A curve that only crosses edges needs far fewer.
 const TrimPieces = 512
+
+// TrimReadable reports whether the float readings of a trim-miss proof over
+// these points and lengths round by at most a quarter of tol, so that a point
+// read as outside a trim by tol or more is outside it. A small arc of a very
+// large carrier is not readable: its radius and anchor set the rounding, and
+// the body's size sets tol.
+func TrimReadable(pts []r3.Vec, tol float64, lens ...float64) bool {
+	return EnvelopeCharge(pts, lens...) <= tol/4
+}
 
 // circleMissesTrims proves that no point of the circle's arc over lo..hi lies
 // in both trims. A piece is done when its middle lies outside one trim by

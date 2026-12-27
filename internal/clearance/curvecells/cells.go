@@ -306,7 +306,8 @@ func (k *Kernel) feCrossingExcluded(f *clearance.CFace, e *clearance.CEdge, minL
 		return true
 	}
 	pieces := clearance.TrimPieces
-	return e.Line && f.Kind == clearance.CkCylinder && k.lineMissesTrim(f, e.A, e.B, &pieces)
+	return e.Line && f.Kind == clearance.CkCylinder &&
+		clearance.TrimReadable([]r3.Vec{f.Anchor, e.A, e.B}, k.tol, f.Radius) && k.lineMissesTrim(f, e.A, e.B, &pieces)
 }
 
 // lineMissesTrim proves that the segment meets the cylinder's carrier only
