@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
+	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 )
@@ -45,6 +46,9 @@ type VertexTable[C comparable] struct {
 	miss     error
 	table    map[crossingKey[C]]crossingEntry
 	Vertices map[[3]float64]*CrossingVertex[C]
+	// carriers are the walls and caps of both prisms, and reach their scenes' brepgeom.MergeReach. It is 0 until they are known.
+	carriers []CarrierGeometry
+	reach    float64
 }
 
 // NewVertexTable allocates the table for one crossing-reach attempt.
@@ -60,6 +64,7 @@ func NewVertexTable[C comparable](geometry func(C) CarrierGeometry, miss error) 
 // displacement before any scene computes a new crossing of those carriers.
 func (t *VertexTable[C]) SeedRecordedCorners(prisms [2]CrossingPrism,
 	frames [2]CrossingFrame, carrier func(int, int) C) error {
+	t.noteCarriers(prisms, carrier)
 	for op, prism := range prisms {
 		segs := prism.Segments
 		for i := range segs {
@@ -87,6 +92,75 @@ func (t *VertexTable[C]) SeedRecordedCorners(prisms [2]CrossingPrism,
 		}
 	}
 	return nil
+}
+
+// noteCarriers keeps the walls and caps standsApart reads. A prism that seeds no corners states no walls here either, so its table
+// keeps every crossing's charge.
+func (t *VertexTable[C]) noteCarriers(prisms [2]CrossingPrism, carrier func(int, int) C) {
+	lo, hi := math.Inf(1), math.Inf(-1)
+	for op, prism := range prisms {
+		if len(prism.Segments) == 0 {
+			t.carriers = nil
+			return
+		}
+		for i := -2; i < len(prism.Segments); i++ { // -1 and -2 are the caps
+			g := t.geometry(carrier(op, i))
+			t.carriers = append(t.carriers, g)
+			if !g.Cylinder {
+				lo, hi = min(lo, g.Level), max(hi, g.Level)
+				continue
+			}
+			r := radiusOf(g)
+			for axis, c := range g.Center {
+				if axis != g.Axis {
+					lo, hi = min(lo, c-r), max(hi, c+r)
+				}
+			}
+		}
+	}
+	t.reach = brepgeom.MergeReach(hi - lo)
+}
+
+// radiusOf is a cylinder's radius to a few roundings, NaN where its segment states none.
+func radiusOf(g CarrierGeometry) float64 {
+	r2, ok := radiusSquared(g.Segment)
+	if !ok {
+		return math.NaN()
+	}
+	f, _ := r2.Float64()
+	return math.Sqrt(f)
+}
+
+// standsApart reports whether the crossing of cylinder g with the plane along, at in the coordinate free, stands apart from
+// everything a scene can have merged with it: the walked point x is within reach, and g's other crossing and every
+// other wall are not. A wall across g's axis counts wherever it reaches that line, since a crossing serves every height.
+func (t *VertexTable[C]) standsApart(cylinder C, g, along CarrierGeometry, free int, x, at float64) bool {
+	if len(t.carriers) == 0 || !(math.Abs(x-at) <= t.reach) || !(math.Abs(at-g.Center[free]) > t.reach) {
+		return false
+	}
+	point := [3]float64{}
+	point[free], point[along.Axis] = at, along.Level
+	own := t.geometry(cylinder)
+	for _, c := range t.carriers {
+		switch {
+		case !c.Cylinder:
+			if c.Axis != g.Axis && (c.Axis != along.Axis || c.Level != along.Level) && !(math.Abs(c.Level-point[c.Axis]) > t.reach) {
+				return false
+			}
+		case c.Segment == own.Segment && c.Axis == own.Axis:
+		case c.Axis == g.Axis:
+			away := math.Hypot(point[free]-c.Center[free], point[along.Axis]-c.Center[along.Axis])
+			if !(math.Abs(away-radiusOf(c)) > t.reach) {
+				return false
+			}
+		default:
+			across := 3 - g.Axis - c.Axis
+			if !(math.Abs(point[across]-c.Center[across]) > radiusOf(c)+t.reach) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (t *VertexTable[C]) key2(cylinder C, plane CarrierGeometry, x [3]float64) (crossingKey[C], bool) {
@@ -161,6 +235,11 @@ func (t *VertexTable[C]) CanonicalPoint(f, c1, c2 C, x [3]float64, delta float64
 		if !ok {
 			entry = crossingEntry{value: x, delta: delta}
 			entry.value[along.Axis] = along.Level
+			// The test above proves the side, so a float that is the crossing there states it without displacement.
+			at, exact := exactCrossingAt(g.Segment, key.side, g.Center[free], along.Level, g.Center[along.Axis])
+			if exact && t.standsApart(*cylinder, g, along, free, x[free], at) {
+				entry.value[free], entry.delta = at, 0
+			}
 			t.table[key] = entry
 		}
 		out = entry.value
