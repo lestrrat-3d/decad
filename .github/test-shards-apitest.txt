@@ -4282,3 +4282,4 @@
 1	0.50	TestShellOneOfTwoBossTopsRefused
 1	2.00	TestShellTwoRectangularFeatures
 1	0.50	TestShellTwoBossesOfTwoHeightsRefused
+15	0.50	TestUnionBesideCutFarFromRoundHoleSections
