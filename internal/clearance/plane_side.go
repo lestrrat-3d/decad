@@ -1,6 +1,7 @@
 package clearance
 
 import (
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -34,4 +35,27 @@ func oneSide(tol float64, heights ...Dist) bool {
 		below = below && h.Hi < -tol
 	}
 	return above || below
+}
+
+// SegmentsMeetAtEnds reports that the lines of two segments that are not parallel have their common perpendicular off
+// one of the segments, so no two interior points are stationary and the end tiers hold the minimum distance. The line
+// parameters are compared exactly, as numerators over the positive denominator.
+func SegmentsMeetAtEnds(a0, a1, b0, b1 r3.Vec) bool {
+	pa0, okA0 := DyVecOf(a0)
+	pa1, okA1 := DyVecOf(a1)
+	pb0, okB0 := DyVecOf(b0)
+	pb1, okB1 := DyVecOf(b1)
+	if !okA0 || !okA1 || !okB0 || !okB1 {
+		return false
+	}
+	da, db, w := proofarith.DvSub(pa1, pa0), proofarith.DvSub(pb1, pb0), proofarith.DvSub(pb0, pa0)
+	aa, ab, bb := proofarith.DvDot(da, da), proofarith.DvDot(da, db), proofarith.DvDot(db, db)
+	aw, bw := proofarith.DvDot(da, w), proofarith.DvDot(db, w)
+	den := proofarith.DySubScalar(proofarith.DyMul(aa, bb), proofarith.DyMul(ab, ab))
+	if den.Sign() <= 0 {
+		return false
+	}
+	outside := func(num proofarith.Dyadic) bool { return num.Sign() < 0 || proofarith.DyCmp(num, den) > 0 }
+	return outside(proofarith.DySubScalar(proofarith.DyMul(aw, bb), proofarith.DyMul(bw, ab))) ||
+		outside(proofarith.DySubScalar(proofarith.DyMul(aw, ab), proofarith.DyMul(bw, aa)))
 }

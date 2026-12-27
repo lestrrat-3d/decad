@@ -18,6 +18,9 @@ type Kernel struct {
 	tol, slack float64
 	err        error
 	refused    bool
+	// Beside proves that nearly parallel features do not meet (clearance/plane_side.go). Only a second reading of a
+	// gap sets it: a first answer keeps the bounds of the routes that follow.
+	Beside bool
 }
 
 func New(ctx context.Context, tol, slack float64) *Kernel {
@@ -368,7 +371,7 @@ func (k *Kernel) planePlane(f, g *clearance.CFace, sink *clearance.CellSink) {
 	if clearance.ClrBoxDist(f.Box, g.Box) > k.tol {
 		return
 	}
-	if clearance.FaceBesidePlane(f, g, k.tol) || clearance.FaceBesidePlane(g, f, k.tol) {
+	if k.Beside && (clearance.FaceBesidePlane(f, g, k.tol) || clearance.FaceBesidePlane(g, f, k.tol)) {
 		return // one trim lies wholly on one side of the other's plane (plane_side.go)
 	}
 	// The intersection line, clipped by both trims on a shared parameter.

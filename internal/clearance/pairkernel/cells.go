@@ -70,6 +70,7 @@ func (k *pairKernel) enumerate() (*clearance.CellSink, error) {
 // ffCell dispatches one face pair through the §4 table.
 func (k *pairKernel) ffCell(f, g *clearance.CFace, sink *clearance.CellSink) {
 	cells := facepair.New(k.ctx, k.tol, k.slack)
+	cells.Beside = k.beside
 	cells.FaceCell(f, g, sink)
 	k.captureFaceCells(cells)
 }
@@ -84,6 +85,7 @@ func (k *pairKernel) captureFaceCells(cells *facepair.Kernel) {
 // feCell dispatches one face × edge pair through §4's curve-tier table.
 func (k *pairKernel) feCell(f *clearance.CFace, e *clearance.CEdge, sink *clearance.CellSink) {
 	cells := curvecells.New(k.ctx, k.tol, k.slack)
+	cells.Beside = k.beside
 	cells.FaceEdge(f, e, sink)
 	k.captureCurveCells(cells)
 }
@@ -91,6 +93,7 @@ func (k *pairKernel) feCell(f *clearance.CFace, e *clearance.CEdge, sink *cleara
 // eeCell dispatches one edge pair through §4's curve tiers.
 func (k *pairKernel) eeCell(ea, eb *clearance.CEdge, sink *clearance.CellSink) {
 	cells := curvecells.New(k.ctx, k.tol, k.slack)
+	cells.Beside = k.beside
 	cells.EdgeEdge(ea, eb, sink)
 	k.captureCurveCells(cells)
 }

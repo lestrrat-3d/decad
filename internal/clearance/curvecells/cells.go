@@ -25,6 +25,9 @@ type Kernel struct {
 	tol, slack float64
 	err        error
 	refused    bool
+	// Beside proves that nearly parallel features do not meet (clearance/plane_side.go). Only a second reading of a
+	// gap sets it: a first answer keeps the bounds of the routes that follow.
+	Beside bool
 }
 
 func New(ctx context.Context, tol, slack float64) *Kernel {
@@ -123,7 +126,7 @@ func (k *Kernel) linePlaneFE(f *clearance.CFace, e *clearance.CEdge, sink *clear
 		sink.CandidateDist(k.tol, hit, d, pa, pa.Add(f.N.Scale(h)))
 		return
 	case clearance.DegUnknown:
-		if clearance.ClrBoxDist(f.Box, e.Box) > k.tol || clearance.SegmentBesidePlane(f, e.A, e.B, k.tol) {
+		if clearance.ClrBoxDist(f.Box, e.Box) > k.tol || k.Beside && clearance.SegmentBesidePlane(f, e.A, e.B, k.tol) {
 			return
 		}
 		sink.Unsure = true
@@ -670,7 +673,12 @@ func (k *Kernel) lineLineEE(ea, eb *clearance.CEdge, sink *clearance.CellSink) {
 	case clearance.DegUnknown:
 		// A tilt too small to prove or disprove: the constant family is not
 		// certifiable and the common perpendicular is not resolvable.
-		if clearance.ClrBoxDist(ea.Box, eb.Box) > k.tol {
+		if clearance.ClrBoxDist(ea.Box, eb.Box) > k.tol || k.Beside && clearance.SegmentsMeetAtEnds(ea.A, ea.B, eb.A, eb.B) {
+			return
+		}
+		// Both segments hold the feet of the common perpendicular, so the lines' exact distance is taken.
+		if d := clearance.LineLineDist(ea.A, segA, eb.A, segB); k.Beside && d.Lo > k.tol {
+			sink.Contribs = append(sink.Contribs, clearance.GapContrib{Lo: d.Lo, Hi: d.Hi})
 			return
 		}
 		sink.Unsure = true
