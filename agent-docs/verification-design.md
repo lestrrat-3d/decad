@@ -1837,7 +1837,7 @@ verification results.
   inherited. `runCommand` builds under `topo.WithAssumedChecks`, so meshing a
   body there records its checks instead of running them
   (`topo.SettleHeldChecks`). Each commit then gives the result those checks and
-  the ones its source, target, tool and operand bodies carry. A payload rebuilt
+  the ones every input body carries, whatever role the operation names it. A payload rebuilt
   from its record keeps its source's checks beside its own, because its own
   check reads other triangles.
   `verifyrun.BodyValidityEvidence` runs them. A refusal leaves validity

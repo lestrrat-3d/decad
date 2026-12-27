@@ -201,29 +201,28 @@ func (d *Document) commitOperationSpanPrefixIn(ctx context.Context, c *Container
 
 // inheritHeldChecks gives each produced body the unrun held checks its
 // geometry rests on: the ones this operation assumed while it built, and those
-// of the bodies it was built from. An input that only placed or guided the
-// result passes nothing on.
+// of every input body, whatever its role. A role is not filtered, because a new
+// one that the filter does not list would drop its body's checks, and Verify
+// would read the result as proven.
 func inheritHeldChecks(ctx context.Context, inputs []OperationInput, produced ...*Body) {
 	var sources []*topo.Body
 	for _, in := range inputs {
-		switch in.Role {
-		case operationRoleSource, operationRoleTarget, operationRoleTool, operationRoleOperand, operationRoleSection:
-			if in.Body != nil {
-				if len(produced) == 1 && produced[0].cut != nil && produced[0].cut.exact && in.Body.cut != nil {
-					sources = append(sources, in.Body.cut.parts...) // its mesh rests on these, and on no earlier mesh
-					continue
-				}
-				var o *Body
-				if len(produced) == 1 && produced[0].cut != nil {
-					o = in.Body // an image of its own shape; the produced body's cut inherits when built
-				} else if len(produced) != 0 && produced[0].fromMeshes && in.Body.meshFor(produced[0]) != nil {
-					o = in.Body.meshFor(produced[0])
-				} else {
-					o = in.Body.operand()
-				}
-				sources = append(sources, shapeNode(o))
-			}
+		if in.Body == nil {
+			continue
 		}
+		if len(produced) == 1 && produced[0].cut != nil && produced[0].cut.exact && in.Body.cut != nil {
+			sources = append(sources, in.Body.cut.parts...) // its mesh rests on these, and on no earlier mesh
+			continue
+		}
+		var o *Body
+		if len(produced) == 1 && produced[0].cut != nil {
+			o = in.Body // an image of its own shape; the produced body's cut inherits when built
+		} else if len(produced) != 0 && produced[0].fromMeshes && in.Body.meshFor(produced[0]) != nil {
+			o = in.Body.meshFor(produced[0])
+		} else {
+			o = in.Body.operand()
+		}
+		sources = append(sources, shapeNode(o))
 	}
 	for _, body := range produced {
 		topo.InheritHeldChecks(ctx, bodyIdentityNode(body), sources)
