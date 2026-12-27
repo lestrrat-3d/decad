@@ -43,6 +43,8 @@ type rimPoint struct {
 	corner bool
 	// moved is how far a corner lies at most from the true one: rim without the bound of its segments' lines.
 	moved float64
+	// pierced is the optional tighter distance to the true corner. Only an admitted raise may use it.
+	pierced float64
 	// decided is how far a corner lies at most from the one of the solid the result states: rim without the move the gap
 	// tolerance gave an operand.
 	decided float64
@@ -202,8 +204,9 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 			continue
 		}
 		if !metered && len(runs) == 1 && bound.rim > 0 {
-			bound.rim = pierceSurfaceBound(pair, p.at, bound.rim)
-			bound.decided = min(bound.decided, bound.rim)
+			if tight := pierceSurfaceBound(pair, p.at, bound.rim); tight < bound.rim {
+				p.pierced = tight
+			}
 		}
 		p.near = max(p.near, bound.rim)
 		p.rim, p.moved, p.decided, p.corner, corners = max(p.rim, bound.rim), bound.rim, bound.decided, true, true
@@ -229,14 +232,11 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 		}
 		return unproven, nil
 	}
-	raised := 0.0
-	if err := raisePassed(pair, points, segs, func(key string, rim float64) error {
-		raised = max(raised, rim)
-		return raise(key, rim)
-	}, charge); err != nil {
+	coarse, err := raisePassed(pair, points, segs, raise, charge)
+	if err != nil {
 		return false, err
 	}
-	ma.Corners.Bound = surfaceNear(pair, points, worst, raised)
+	ma.Corners.Bound = surfaceNear(pair, points, worst, coarse)
 	return unproven, cmp.Or(pair[0].err, pair[1].err)
 }
 
@@ -287,8 +287,9 @@ func rimPoints(segs []rimSegment, settled map[string]float64) []rimPoint {
 // the points near it, and the rim or corner they stood for is then the moved
 // corner. Such a point takes its distance to the corner plus the corner's bound,
 // or less where alongRim can follow the rim past it or trueCorner places the corner.
+// It returns the largest bound before the optional pierce tightening for the surface proof's fallback.
 // charge meters each point a corner's window reads, since the windows can overlap.
-func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, raise func(key string, rim float64) error, charge func(n int) error) error {
+func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, raise func(key string, rim float64) error, charge func(n int) error) (float64, error) {
 	slices.SortFunc(points, func(a, b rimPoint) int { return cmp.Or(cmp.Compare(a.at.X, b.at.X), cmp.Compare(a.key, b.key)) })
 	largest := 0.0
 	for _, p := range points {
@@ -298,9 +299,9 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 	type pass struct {
 		corner int
 		near   float64
+		apart  bool
 	}
 	passed := make([][]pass, len(points))
-	raised := make([]float64, len(points))
 	index := make(map[string]int, len(points))
 	for i, p := range points {
 		index[p.key] = i
@@ -314,14 +315,14 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 		for _, step := range [2]int{-1, 1} {
 			for k := i + step; k >= 0 && k < len(points) && math.Abs(points[k].at.X-c.at.X) <= window; k += step {
 				if err := charge(1); err != nil {
-					return err
+					return 0, err
 				}
 				slack := max(slack, cornerSlack*largestCoordinate(points[k].at))
 				away := points[k].at.Sub(c.at).Len() + slack
 				if points[k].corner {
 					apart, err := cornersApart(&points[i], &points[k], away, slack, charge)
 					if err != nil {
-						return err
+						return 0, err
 					}
 					if apart {
 						// Each corner of the stated solid keeps to its own side of the gap, so neither passed the other.
@@ -331,13 +332,13 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 				if away <= proofbound.AbsSumUpper(c.moved, points[k].rim, 2*slack) {
 					along, err := alongRim(points, index, segs, i, k, charge)
 					if err != nil {
-						return err
+						return 0, err
 					}
 					near := min(along, proofbound.AbsSumUpper(away, c.moved))
 					// Passes past a point's near bound count toward the figure lowerClearRims states; those within its
 					// bound change nothing else.
 					if near > points[k].rim || pair[0].bm.Corners.near != nil && near > points[k].near {
-						passed[k] = append(passed[k], pass{i, near})
+						passed[k] = append(passed[k], pass{corner: i, near: near})
 					}
 				}
 			}
@@ -349,48 +350,83 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 		found  bool
 	}
 	corners := map[int]ball{}
+	raises := make([]struct {
+		before, after float64
+		maySlide      bool
+	}, len(points))
 	for k, passes := range passed {
+		p := &points[k]
+		for i := range passes {
+			ps := &passes[i]
+			ps.apart = piercedPassApart(&points[ps.corner], p)
+			raises[k].maySlide = raises[k].maySlide || !ps.apart && ps.near > p.rim
+		}
+		raised, before := 0.0, 0.0
 		// A corner is placed only while what it can raise the point to is more than the others did.
 		slices.SortStableFunc(passes, func(a, b pass) int { return cmp.Compare(b.near, a.near) })
 		for _, ps := range passes {
-			if ps.near <= raised[k] {
+			if ps.near <= raised {
 				break
 			}
-			c := points[ps.corner]
+			c := &points[ps.corner]
+			off := p.at.Sub(c.at)
+			slack := cornerSlack * max(largestCoordinate(c.at), largestCoordinate(p.at))
+			near := ps.near
 			placed, read := corners[ps.corner]
-			if !read && leftFarOff(ownParts(pair, segs, &points[ps.corner]), points[k].at.Sub(c.at), ps.near) {
-				raised[k] = max(raised[k], ps.near)
-				break
-			}
-			if !read {
-				placed.at, placed.within, placed.found = trueCorner(pair, &points[ps.corner])
+			// A pass beneath the old maximum can still contribute after tightening. It needs no new place read.
+			if near > before && !read && !leftFarOff(ownParts(pair, segs, c), off, near) {
+				placed.at, placed.within, placed.found = trueCorner(pair, c)
 				if err := cmp.Or(pair[0].err, pair[1].err); err != nil {
-					return err
+					return 0, err
 				}
 				corners[ps.corner] = placed
 			}
-			near := ps.near
 			if placed.found {
-				slack := cornerSlack * max(largestCoordinate(c.at), largestCoordinate(points[k].at))
-				near = min(near, proofbound.AbsSumUpper(points[k].at.Sub(c.at).Sub(placed.at).Len()+slack, placed.within))
+				near = min(near, proofbound.AbsSumUpper(off.Sub(placed.at).Len()+slack, placed.within))
 			}
-			raised[k] = max(raised[k], near)
+			before = max(before, near)
+			if ps.apart {
+				continue
+			}
+			if c.pierced > 0 {
+				// This pass already uses the true corner as a witness. Its distance from this point is at most
+				// the distance to the held corner plus the tighter enclosure's radius about that corner.
+				near = min(near, proofbound.AbsSumUpper(off.Len(), slack, c.pierced))
+			}
+			raised = max(raised, near)
 		}
+		raises[k].before, raises[k].after = before, raised
 	}
-	for i, p := range points {
+	coarse := 0.0
+	for k, p := range points {
+		r := raises[k]
 		if stated := pair[0].bm.Corners.near; stated != nil {
-			stated[p.key] = max(p.near, raised[i])
+			stated[p.key] = max(p.near, r.after)
 		}
-		if p.corner || raised[i] > p.rim {
+		// A possible pass still enters the slab read even where its tighter raise reaches only the point's floor.
+		if p.corner || r.maySlide && r.before > p.rim {
 			pair[0].bm.Corners.slide(p.at, p.corner)
 		}
-		if rim := max(p.rim, raised[i]); rim > 0 {
+		if rim := max(p.rim, r.after); rim > 0 {
 			if err := raise(p.key, rim); err != nil {
-				return err
+				return 0, err
 			}
 		}
+		coarse = max(coarse, p.rim, r.before)
 	}
-	return nil
+	return coarse, nil
+}
+
+// piercedPassApart keeps the true corner outside the neighboring point's original ball.
+func piercedPassApart(c, p *rimPoint) bool {
+	if c.pierced <= 0 || proofbound.IsNonFinite(c.pierced) {
+		return false
+	}
+	distance := p.at.Sub(c.at).Len()
+	slack := cornerSlack * max(largestCoordinate(c.at), largestCoordinate(p.at))
+	lower := math.Nextafter(distance-slack, math.Inf(-1))
+	upper := proofbound.AbsSumUpper(c.pierced, p.rim)
+	return !proofbound.IsNonFinite(lower) && !proofbound.IsNonFinite(upper) && lower > upper
 }
 
 // cornersApart reports that a plane across the way from corner c to corner k keeps their true places apart: away, the

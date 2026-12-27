@@ -227,8 +227,15 @@ including the reach of a planar trim beside a chord. Where a trim can reach the 
 the facets name three source faces in total and one surface
 carrier per face, the corner lies on all three carriers inside the ball. Each carrier lies within its
 outward-rounded tangent slab there. `planesMeet` encloses the intersection of the slabs in another ball. Repeat up to
-three times while the radius at least halves. Each ball encloses the same corner, so the smallest distance bound from
-the held corner serves. An absent or ambiguous carrier leaves the pierce bound in force.
+three times while the radius at least halves. Each ball encloses the same corner. An absent or ambiguous carrier leaves
+the pierce bound in force. The original corner bounds still decide which corners can pass a rim point and which
+neighbourhoods need a surface graph. Once a pass is admitted, the true corner is one witness for the passed point.
+Its distance is at most the distance between the two held points plus the tighter bound around the held corner.
+Only that pass takes the smaller bound. A pass drops out when the lower distance between the held points strictly
+exceeds the sum of the tighter corner bound and the neighbor's own floor. The two balls then lie on opposite sides
+of a separating plane. The point keeps its own floor and the bounds of its other passes. A possible pass above the
+floor still enters the facet slab read when tightening reaches the floor. The surface graph fallback keeps the
+largest rim point bound before this tightening.
 
 **Places.** `meetBound` reads where the creases near `p` can meet the other operand at all. It takes any number of faces
 and creases. A *place* belongs to one held edge of a crease and one facet of the other operand: it is the stretch of the
