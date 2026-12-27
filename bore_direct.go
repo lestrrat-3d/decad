@@ -132,7 +132,7 @@ func slantMesh(ctx context.Context, env topo.Env, p boredshaft.Slant, parts []*t
 		return nil, err
 	}
 	stock.Payload = p.Target
-	return crossmesh.BuildSlant(ctx, p, stock, tessdispatch.PrismWallRole, []float64{tool, host})
+	return crossmesh.BuildSlant(ctx, p, stock, tessdispatch.PrismWallRole, []float64{host, tool})
 }
 
 // tubeMesh meshes a bored pipe. parts are the pipe and then the tools of the bores.
