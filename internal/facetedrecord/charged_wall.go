@@ -62,3 +62,17 @@ func scaleDisplacement(g *Group, s float64) {
 	}
 	g.CapRecord, g.AxialDelta, g.HasAxialDelta, g.ViewCharge = nil, 0, false, false
 }
+
+// Publishes reports whether AssembleBody gives a face of g the surface g holds, where the face's facets lie within
+// delta of it. A Cone is read with no radius to spare, so it may report false for one AssembleBody does publish.
+func Publishes(g Group, delta float64) bool {
+	if g.Surface == nil {
+		return false
+	}
+	if g.Retained {
+		if _, ok := heldGroupTerm(g, delta, 0); ok {
+			return true
+		}
+	}
+	return g.Structural
+}

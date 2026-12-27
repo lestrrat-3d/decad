@@ -320,9 +320,10 @@ of them carries a curved cut (§6).
    one end. A held curved operand needs the shrink to pass its own chord bound, so the steps climb to it. When no
    shrink stands, the translations of items 1 to 4 run as before. The first step of a chain (`Union` of a mesh
    plate, a round pin and its `PatternCopies`) then keeps the plate's six faces and volume.
-   A shrunk face keeps no tag (below). When the shrunk result holds a facet of such a face, the translations run
-   too, and their result answers instead when it drops no tag and comes from no more source faces; otherwise the
-   shrunk result stands.
+   A shrunk face keeps no tag (below). When the shrunk result holds a facet of a face whose surface it does not
+   publish, the translations run too. Their result answers instead only when it publishes the surface of every moved
+   face it holds and holds no facet of a source face the shrunk result does not; otherwise the shrunk result
+   stands.
 7. A mesh Boolean whose own stitched result rounds into a fold is not retried. `Verify` reports the fold
    (evaluator-design §9).
 8. In an Intersect, a contact the proximity gate refuses between a curved face of the first operand and a flat face of
