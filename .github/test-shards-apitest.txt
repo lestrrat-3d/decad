@@ -4287,6 +4287,7 @@
 15	0.50	TestUnionBesideCutFarFromRoundHoleSections
 3	2.00	TestSecondStepOnTrimmedShaft
 3	0.50	TestHoleDrawnPastItsCorners
+3	0.09	TestHoleCrossRefinesBelowHeldMesh
 10	0.50	TestLoftSquareToCircle
 10	0.50	TestLoftSquareToCircleWallStaysInTheMeshBound
 10	0.60	TestLoftRoundedSquareToCircle

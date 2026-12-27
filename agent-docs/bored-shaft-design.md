@@ -279,6 +279,10 @@ which the part and the tool share. A tool tipped by any amount, or placed apart 
 - **The mesh.** `crossmesh.BuildHole` takes the target's own mesh, meshes the bore and the two pieces of the hole's wall as
   joined bars turned inside out, and triangulates again the side the bore enters by and the two faces the hole ends in.
 
+- **Refine.** A copy of the exact record keeps its original mesh if it meets the requested bound. If the mesh's
+  tolerance floor is higher, the copy builds a mesh from the same faces and is published only after that mesh
+  passes the requested bound and verification.
+
 Two live bodies with equal records are one solid. `Verify` reports their overlap as that solid's volume and runs no mesh
 test on the pair.
 

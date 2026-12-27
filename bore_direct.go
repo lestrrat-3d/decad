@@ -92,7 +92,12 @@ func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 	if err != nil {
 		return nil, err
 	}
-	out, err := bodyResult(mesh.Body(ctx, envOf(documentNode(d), ref), ownNode(body), nil))
+	return crossMeshBody(ctx, envOf(documentNode(d), ref), body, mesh)
+}
+
+// crossMeshBody publishes the mesh with the record's face origins and operand checks.
+func crossMeshBody(ctx context.Context, env topo.Env, body *Body, mesh *crossmesh.Mesh) (*Body, error) {
+	out, err := bodyResult(mesh.Body(ctx, env, ownNode(body), nil))
 	if err != nil {
 		return nil, err
 	}
@@ -103,11 +108,16 @@ func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 // holeMesh meshes a prism with a bore across one of its holes. parts are the prism and the bore's tool as they were cut,
 // which give the chords. The host is read from the record, which holds where the body stands now.
 func holeMesh(ctx context.Context, env topo.Env, p boredshaft.Holes, parts []*topo.Body) (*crossmesh.Mesh, error) {
-	d, err := p.Drilling()
+	host, tool, err := booleaneval.CutChords(ctx, parts[0], parts[1])
 	if err != nil {
 		return nil, err
 	}
-	host, tool, err := booleaneval.CutChords(ctx, parts[0], parts[1])
+	return holeMeshAt(ctx, env, p, tool, host)
+}
+
+// holeMeshAt uses the same face mesher with explicitly chosen tool and host chords.
+func holeMeshAt(ctx context.Context, env topo.Env, p boredshaft.Holes, tool, host float64) (*crossmesh.Mesh, error) {
+	drilling, err := p.Drilling()
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +125,7 @@ func holeMesh(ctx context.Context, env topo.Env, p boredshaft.Holes, parts []*to
 	if err != nil {
 		return nil, err
 	}
-	return crossmesh.BuildHole(ctx, d, stock, tessdispatch.PrismWallRole, []float64{tool, host})
+	return crossmesh.BuildHole(ctx, drilling, stock, tessdispatch.PrismWallRole, []float64{tool, host})
 }
 
 // tubeMesh meshes a bored pipe. parts are the pipe and then the tools of the bores.
