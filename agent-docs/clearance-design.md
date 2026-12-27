@@ -237,6 +237,13 @@ hole, any section displacement qualifies. Where a wall itself moved, as after a 
 1e-9 mm, and a crossing of such a model claims no overlap: the pair is left to the mesh reading, because a near-tangent
 crossing can be shallower than the displacement. Every other displaced section leaves the pair undecided.
 
+**A prism with turned bosses has a model** (`BuildInsetClearanceCarriers`, `internal/revolveclearance/inset.go`): the
+prism's faces, each boss's faces without the disc it stands on, and that disc as a hole of the cap under it. It takes a
+body with no hole and no turned host, whose bosses are full turns about an axis along the sweep, placed as the prism is.
+A boss cut off by the cap is a displaced section, which has a model where its carrier record says that each wall lies on
+its true carrier; the model charges the section displacement. Every other such body keeps the mesh reading. Its
+diameter for a tolerance reference is read as for a body with no model (verification §3).
+
 **An exclusion that reads a trim halves the curve, not only its box.** A line edge that meets a cylinder's carrier, and a
 circle where a plane crosses a cylinder, prove no contact when every piece either passes the carrier by or lies outside a
 trim by twice its half length (`curvecells.lineMissesTrim`, `clearance.circleMissesTrims`). A curve that runs along a
