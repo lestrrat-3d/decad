@@ -41,7 +41,8 @@ func misses(ctx context.Context, part extent, plane r3.Frame) bool {
 func pathSection(ctx context.Context, budget *proofbound.WorkBudget, p sweeprecord.Payload, plane r3.Frame) (
 	[]momentinput.Profile, bool, error,
 ) {
-	if len(p.Spans) == 0 || p.SurfaceResult {
+	// A sweep built beside its stated path (BuildRounded's Off) states no exact section.
+	if len(p.Spans) == 0 || p.SurfaceResult || p.Off != (sweeprecord.OffPath{}) {
 		return nil, false, nil
 	}
 	var records []momentinput.Profile
