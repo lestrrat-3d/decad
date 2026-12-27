@@ -4061,7 +4061,8 @@ partial loop fillet.
 
 **Gates.** The slabs, their levels and `t` are exact, and every offset coordinate is exact. The floor is thicker than
 `2t`, the cut is deeper than `t`, each cut side inside the block is more than `2t` from the block's side, and where the
-opposite side is open the cut reaches past the inner wall there. A stack that fails a gate, and a call that removes any
+opposite side is open the cut reaches past the inner wall there. Each open wall's frame is an exact permutation of the
+stack's axes. A stack that fails a gate, and a call that removes any
 face but the block's bottom, is left to the route that follows, so it keeps the answer it has: a wall with a sharp inner
 corner that `Verify` marks (orthogonal design O14). Opening both faces that look up stays on that route, since the
 removed floor of the cut would leave no wall below it to round.
