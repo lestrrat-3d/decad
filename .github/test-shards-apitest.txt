@@ -4298,3 +4298,5 @@
 1	1.00	TestRoundedSideNotchTouchStaysOpen
 1	1.00	TestGapBesidePlacedRoundedNotch
 1	1.00	TestGapBesideUnevenRoundedNotch
+15	2.00	TestVerifyGapBesideAJoinedBall
+15	2.00	TestVerifyGapOverAJoinedConeApex

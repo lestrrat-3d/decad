@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/gatediameter"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/tolerance"
@@ -53,7 +54,7 @@ func BodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool, erro
 	// The carrier build and the gate readers use this budget only through
 	// Step, StepN and Err (see PairGateDiameter).
 	budget := proofbound.NewWorkBudget(ctx)
-	if OfSeveralRecords(body) {
+	if _, inset := body.Payload.(revolveinset.Payload); inset || OfSeveralRecords(body) {
 		// Their size is read from their prisms or runs, whether or not they have carriers.
 		return gatediameter.CarrierOrFallbackGateDiameter(ctx, budget, body, false)
 	}

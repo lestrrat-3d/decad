@@ -28,6 +28,10 @@ func OrientSignExpansion(a, b, c, d r3.Vec) (int, bool) {
 		!exactDifference(d.Z, a.Z, da.Z) {
 		return 0, false
 	}
+	// A repeated point gives a zero or repeated determinant column.
+	if d == a || d == b || d == c {
+		return 0, true
+	}
 	if s, ok := orientSignSum2(ba, ca, da); ok {
 		return s, true
 	}
