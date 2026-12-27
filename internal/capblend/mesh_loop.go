@@ -157,17 +157,32 @@ func ChordVolume(cbp Payload, lms []LoopMesh) float64 {
 	if !connectorsAdmitted(cbp) {
 		return total
 	}
-	// The apex fan of every reflex connector: its chord term is part of
-	// Mchord (agent-docs/tessellation-reach-design.md §7, "Reflex connector").
 	for i := range lms {
-		lm := &lms[i]
-		in := tessellation.CapBlendMotionInput{
-			CapBlendLoopProof: lm.Proof(), CapWallStart: lm.CapWallStart, CapArcStart: lm.CapArcStart,
-		}
-		total = proofbound.AbsSumUpper(total, tessellation.CapBlendConnectorVolume(
-			height, in, lm.CapPts, lm.CapMotion, cbp.LoopOffset(lm.LoopIndex), cbp.LoopSetback(lm.LoopIndex).DcDelta))
+		total = proofbound.AbsSumUpper(total, ConnectorVolume(cbp, &lms[i], height))
 	}
 	return total
+}
+
+// ConnectorsProven reports whether lm, if it has a reflex connector, states a finite motion for every cap station: the
+// connectors' own, and those of the walls beside them, where each fan ends. The stations of a connector whose order the
+// proof cannot decide have none (tessellation.CapBlendCapMotion), and such a mesh proves no occupied volume.
+// lm.CapMotion must be filled first (CapMotion).
+func ConnectorsProven(lm *LoopMesh) bool {
+	if !slices.ContainsFunc(lm.CapArcStart, func(start int) bool { return start >= 0 }) {
+		return true
+	}
+	return !slices.ContainsFunc(lm.CapMotion, proofbound.IsNonFinite)
+}
+
+// ConnectorVolume is the chord term of the apex fans of one loop's reflex connectors, a part of Mchord
+// (agent-docs/tessellation-reach-design.md §7, "Reflex connector"). height is each cap's band height, and
+// lm.CapMotion must be filled first (CapMotion).
+func ConnectorVolume(cbp Payload, lm *LoopMesh, height [2]float64) float64 {
+	in := tessellation.CapBlendMotionInput{
+		CapBlendLoopProof: lm.Proof(), CapWallStart: lm.CapWallStart, CapArcStart: lm.CapArcStart,
+	}
+	return tessellation.CapBlendConnectorVolume(
+		height, in, lm.CapPts, lm.CapMotion, cbp.LoopOffset(lm.LoopIndex), cbp.LoopSetback(lm.LoopIndex).DcDelta)
 }
 
 // NearTangentVolume is agent-docs/modify-design.md Part D §9.1.1's corner charge for a

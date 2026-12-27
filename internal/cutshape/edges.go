@@ -14,18 +14,25 @@ import (
 // EdgeMates pairs the edges of one shape of a body with those of the other. Where Pair maps the faces, only edges between
 // the same two faces can be mates. The other shape can cut one curve in several pieces, so its edges between two faces are
 // joined end to end into runs, and an edge has the one run that follows its curve (follows). Where Pair maps no faces, an
-// edge has the one edge at its place, if that borders the same faces as far as their origins tell. Both ways a mate is the
+// edge has the one edge at its place, if that borders the same faces as far as their origins tell, and several arcs that
+// run along one arc of the other shape are a set (joinArcs). Both ways a mate is the
 // only candidate in both directions: no other edge follows its curve, and it follows no other one.
 type EdgeMates struct {
 	of map[*topo.Edge][]*topo.Edge
-	// sets hold the edges between two faces whose curves give no proof one by one. The edges of one set and its runs are as
-	// many of each kind, open and closed, and both make up the whole border between the same two faces.
+	// sets hold the edges that have mates only together. Between two paired faces they are those whose curves give no proof
+	// one by one: the edges of one set and its runs are as many of each kind, open and closed, and both make up the whole
+	// border between the same two faces. The others are the arcs of joinArcs.
 	sets []edgeSet
 	// foreign holds the edges of the other shape between two faces whose mates have no edge between them.
 	foreign map[*topo.Edge]bool
 }
 
-type edgeSet struct{ from, to []*topo.Edge }
+type edgeSet struct {
+	from, to []*topo.Edge
+	// joined marks the arcs of joinArcs. Each is proven to be a part of the one edge of to, so that edge stands for no
+	// selection of only some of them.
+	joined bool
+}
 
 // NewEdgeMates pairs the edges of from with those of to.
 func NewEdgeMates(from, to *topo.Body) EdgeMates {
@@ -39,6 +46,7 @@ func NewEdgeMates(from, to *topo.Body) EdgeMates {
 				m.of[e] = []*topo.Edge{o}
 			}
 		}
+		m.joinArcs(near, far, topobuild.Faces(from), topobuild.Faces(to))
 		return m
 	}
 	type border [2]*topo.Face
@@ -79,6 +87,39 @@ func NewEdgeMates(from, to *topo.Body) EdgeMates {
 		}
 	}
 	return m
+}
+
+// joinArcs adds, for each arc of far that is still alone, the set of the several arcs of near that run along it end to
+// end. One shape can keep a vertex on a circle, such as an operand's own seam, where the other has none.
+func (m *EdgeMates) joinArcs(near, far []*topo.Edge, nearFaces, farFaces []*topo.Face) {
+	mated := map[*topo.Edge]bool{}
+	for _, to := range m.of {
+		mated[to[0]] = true
+	}
+	for _, o := range far {
+		c, round := o.Curve.(surfacegeom.Arc3)
+		if !round || mated[o] {
+			continue
+		}
+		var pieces []*topo.Edge
+		for _, e := range near {
+			_, round := e.Curve.(surfacegeom.Arc3)
+			if round && len(m.of[e]) == 0 && onCircle(e, c.Center, c.Axis, c.Radius.Base(), 0) &&
+				facesAgree(e, o, farFaces) && facesAgree(o, e, nearFaces) {
+				pieces = append(pieces, e)
+			}
+		}
+		var along []run
+		for _, r := range runs([]*topo.Edge{o}, pieces) {
+			if len(r.edges) > 1 && r.follows(o) {
+				along = append(along, r)
+			}
+		}
+		if len(along) != 1 || slices.ContainsFunc(far, func(other *topo.Edge) bool { return other != o && along[0].follows(other) }) {
+			continue
+		}
+		m.sets = append(m.sets, edgeSet{from: along[0].edges, to: []*topo.Edge{o}, joined: true})
+	}
 }
 
 // pair matches the edges between two faces with the runs of the other shape between their mates.
@@ -168,32 +209,34 @@ func (m EdgeMates) OnlyAdds(found []*topo.Edge, taken map[*topo.Edge]bool) bool 
 
 // Allow reports whether found, edges of the other shape, can be the counterparts of picked as far as the proven mates tell:
 // it holds the mates of every picked edge, and of no other one. The edges of a set tell only where all or none of them are
-// picked.
+// picked, and joined arcs always: found cannot hold the whole arc where only some of them are picked.
 func (m EdgeMates) Allow(picked, found []*topo.Edge) bool {
-	agree := func(from, to []*topo.Edge) bool {
+	agree := func(from, to []*topo.Edge, joined bool) bool {
 		n := 0
 		for _, e := range from {
 			if slices.Contains(picked, e) {
 				n++
 			}
 		}
-		if n > 0 && n < len(from) {
+		some := n > 0 && n < len(from)
+		if some && !joined {
 			return true
 		}
-		return !slices.ContainsFunc(to, func(o *topo.Edge) bool { return slices.Contains(found, o) != (n > 0) })
+		return !slices.ContainsFunc(to, func(o *topo.Edge) bool { return slices.Contains(found, o) != (n > 0 && !some) })
 	}
 	for e, to := range m.of {
-		if !agree([]*topo.Edge{e}, to) {
+		if !agree([]*topo.Edge{e}, to, false) {
 			return false
 		}
 	}
-	return !slices.ContainsFunc(m.sets, func(s edgeSet) bool { return !agree(s.from, s.to) })
+	return !slices.ContainsFunc(m.sets, func(s edgeSet) bool { return !agree(s.from, s.to, s.joined) })
 }
 
 // Covers reports whether found, edges of the other shape, leaves no picked edge out. It holds every mate of a picked
 // edge, and beyond those at least one edge for each picked edge that has none; the mate of an edge that was not picked
 // is not one of them. The edges of a set have mates only where the whole set is picked, so each picked edge of a partly
-// picked set is one that has none.
+// picked set is one that has none. found covers nothing where it holds the whole arc of joined arcs and only some of them
+// are picked: a caller acts on all of found.
 func (m EdgeMates) Covers(picked, found []*topo.Edge) bool {
 	mates, unmated := map[*topo.Edge]bool{}, map[*topo.Edge]bool{}
 	for _, e := range picked {
@@ -213,12 +256,17 @@ func (m EdgeMates) Covers(picked, found []*topo.Edge) bool {
 		}
 	}
 	for _, s := range m.sets {
-		if !slices.ContainsFunc(s.from, func(e *topo.Edge) bool { return slices.Contains(picked, e) }) {
+		left := slices.ContainsFunc(s.from, func(e *topo.Edge) bool { return !slices.Contains(picked, e) })
+		some := slices.ContainsFunc(s.from, func(e *topo.Edge) bool { return slices.Contains(picked, e) })
+		if some && left && s.joined && slices.Contains(found, s.to[0]) {
+			return false
+		}
+		if !some {
 			for _, o := range s.to {
 				others[o] = true
 			}
 		}
-		if slices.ContainsFunc(s.from, func(e *topo.Edge) bool { return !slices.Contains(picked, e) }) {
+		if left {
 			continue
 		}
 		for _, e := range s.from {

@@ -10,11 +10,13 @@ import (
 
 // SplitSegment cuts a face edge at every canonical vertex on its carrier.
 // A line uses a vertex on both the face and edge carriers. A circular edge
-// uses vertices on its cylinder at the face's level.
+// uses vertices on its cylinder at the face's level. used receives every
+// vertex the edge passes through, as verts holds it: also one of another level
+// whose place on this face is a cut already, or an end of the edge.
 func SplitSegment[C comparable, V interface{ Carriers() []C }](w survey2d.SegmentWalk,
 	seg sectionrecord.CurveSegment, frameAxis [3]int, frameSign [3]float64, level float64,
 	faceCarrier, carrier C, cylinder bool, carrierAxis int, verts map[[3]float64]V,
-	miss error) ([]sectionrecord.CurveSegment, error) {
+	used func(vertex [3]float64), miss error) ([]sectionrecord.CurveSegment, error) {
 	type cut struct {
 		at  [3]float64
 		key float64
@@ -38,6 +40,7 @@ func SplitSegment[C comparable, V interface{ Carriers() []C }](w survey2d.Segmen
 				continue
 			}
 			if p[free] > lo && p[free] < hi {
+				used(p)
 				cuts = append(cuts, cut{at: p, key: math.Abs(p[free] - start[free])})
 			}
 		}
@@ -100,6 +103,7 @@ func SplitSegment[C comparable, V interface{ Carriers() []C }](w survey2d.Segmen
 		q := p
 		q[carrierAxis] = ToX([3]float64{0, 0, level}, frameAxis, frameSign)[carrierAxis]
 		if q == startPt || q == endPt {
+			used(p)
 			continue
 		}
 		s := sweep(a0, angle(q))
@@ -111,6 +115,7 @@ func SplitSegment[C comparable, V interface{ Carriers() []C }](w survey2d.Segmen
 				return nil, miss // too close to an end to order
 			}
 		}
+		used(p)
 		cuts = append(cuts, cut{at: q, key: s})
 	}
 	slices.SortFunc(cuts, func(a, b cut) int { return cmpFloat(a.key, b.key) })

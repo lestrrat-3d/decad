@@ -406,6 +406,13 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		if err != nil {
 			return nil, err
 		}
+		if !connectorsProven(bands) {
+			// A reflex corner whose fan's stations are not proven to run in
+			// order is not admitted either (tessellation-reach-design.md §7,
+			// "Reflex connector"), so this mesh is export-only as well.
+			mesh.SymDiffOK = false
+			return mesh, nil
+		}
 		if bp.InsetRim {
 			// Both planar caps have exact levels. All nonzero terms so
 			// far are section slivers times a local swept height.

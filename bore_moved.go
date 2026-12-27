@@ -34,6 +34,7 @@ func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
 		return nil, false, err
 	}
 	out.n.UnionSources = ownNode(b).UnionSources
+	carryCorners(out, b, motion)
 	out.cut = &cutShape{values: ctx, exact: true, parts: b.cut.parts,
 		build: func(ctx context.Context) (*Body, error) {
 			// A motion takes the image of the mesh of the source's faces, charged the move alone, where that image is

@@ -3,6 +3,7 @@ package prismboolean
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -10,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
@@ -244,7 +246,11 @@ func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body, ref r3.Frame
 		return nil, false, err
 	}
 	for _, hole := range p.Profile.Holes {
-		loop, err := offset2d.ReverseLoopRecordBudget(budget, hole)
+		whole, ok, err := wholeLoop(budget, hole)
+		if err != nil || !ok {
+			return nil, false, err
+		}
+		loop, err := offset2d.ReverseLoopRecordBudget(budget, whole)
 		if err != nil {
 			return nil, false, budget.Err()
 		}
@@ -256,6 +262,47 @@ func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body, ref r3.Frame
 		src.wide = true
 	}
 	return src, false, nil
+}
+
+// wholeLoop is loop with every trimmed line whose two ends are pairs of floats restated between them, as where a hole's
+// sides are drawn past its corners. Any other trimmed segment answers false: the reversal states every line by its walked
+// ends, and those ends are rounded.
+func wholeLoop(budget *proofbound.WorkBudget, loop momentinput.LoopRecord) (momentinput.LoopRecord, bool, error) {
+	out := momentinput.LoopRecord{Segments: slices.Clone(loop.Segments)}
+	for i, segment := range out.Segments {
+		if err := budget.Step(); err != nil {
+			return momentinput.LoopRecord{}, false, err
+		}
+		if wholeAnalytic(segment) {
+			continue
+		}
+		line, ok := segment.(momentinput.LineSeg)
+		if !ok {
+			return momentinput.LoopRecord{}, false, nil
+		}
+		start, exact := pointOnLine(line, line.TStart)
+		end, exactEnd := pointOnLine(line, line.TEnd)
+		if !exact || !exactEnd {
+			return momentinput.LoopRecord{}, false, nil
+		}
+		out.Segments[i] = momentinput.LineSeg{Start: start, End: end, TStart: 0, TEnd: 1}
+	}
+	return out, true, nil
+}
+
+// pointOnLine is line's point at parameter t. ok is false where that is no pair of floats.
+func pointOnLine(line momentinput.LineSeg, t float64) (momentinput.Point2, bool) {
+	at := func(a, b float64) (float64, bool) {
+		ra, rb, rt := proof.FloatRat(a), proof.FloatRat(b), proof.FloatRat(t)
+		if ra == nil || rb == nil || rt == nil {
+			return 0, false
+		}
+		rb.Sub(rb, ra)
+		return rb.Add(ra, rb.Mul(rb, rt)).Float64()
+	}
+	u, okU := at(line.Start.U, line.End.U)
+	v, okV := at(line.Start.V, line.End.V)
+	return momentinput.Point2{U: u, V: v}, okU && okV
 }
 
 // prismSource is the prism of one outline over p's interval as a leaf. It answers false where
@@ -413,11 +460,68 @@ func joinedOrTurned(body *topo.Body) bool {
 	return turned || body.UnionSources != nil
 }
 
+// roundedSection reports whether a Boolean's record rounds the section it denotes: a line met a circle at a point that
+// is no float. The operands it came from can still be exact.
+func roundedSection(p topo.Payload) bool {
+	switch p := p.(type) {
+	case prismrecord.Payload:
+		return p.SectionDelta != 0
+	case stackedrecord.Payload:
+		return p.SectionDelta != 0
+	case breprecord.Payload:
+		return p.SectionDelta() != 0
+	}
+	return false
+}
+
+// trimsCircle reports whether an operand's whole circle is an open arc of the result p. No pair route reads such an arc,
+// even where both its ends are exact.
+func trimsCircle(p topo.Payload, operands []*topo.Body) bool {
+	for _, operand := range operands {
+		if _, ok := operand.Payload.(prismrecord.Payload); !ok {
+			return false
+		}
+	}
+	// whole reports whether an operand has a whole circle about center.
+	whole := func(center momentinput.Point2) bool {
+		is := func(loop momentinput.LoopRecord) bool {
+			c, ok := loop.Segments[0].(momentinput.CircleSeg)
+			return ok && len(loop.Segments) == 1 && c.Center == center
+		}
+		return slices.ContainsFunc(operands, func(operand *topo.Body) bool {
+			prism, _ := operand.Payload.(prismrecord.Payload)
+			return is(prism.Profile.Outer) || slices.ContainsFunc(prism.Profile.Holes, is)
+		})
+	}
+	trimmed := func(seg momentinput.CurveSegment) bool {
+		switch s := seg.(type) {
+		case momentinput.ArcSeg:
+			return whole(s.Center)
+		case momentinput.CircleSeg:
+			return math.Abs(s.TEnd-s.TStart) != 1 && whole(s.Center)
+		}
+		return false
+	}
+	inLoop := func(loop momentinput.LoopRecord) bool { return slices.ContainsFunc(loop.Segments, trimmed) }
+	inRegion := func(region momentinput.Profile) bool {
+		return inLoop(region.Outer) || slices.ContainsFunc(region.Holes, inLoop)
+	}
+	switch p := p.(type) {
+	case prismrecord.Payload:
+		return inRegion(p.Profile)
+	case stackedrecord.Payload:
+		return slices.ContainsFunc(p.Slabs, func(slab stackedrecord.Slab) bool { return slices.ContainsFunc(slab.Regions, inRegion) })
+	case breprecord.Payload:
+		return slices.ContainsFunc(p.Faces, func(f breprecord.Face) bool { return !f.Planar() && trimmed(f.Wall) })
+	}
+	return false
+}
+
 // RememberSources records on an analytic result of op the prisms it was built
 // from, when every operand has them, on planes and under placements that one
 // frame can state exactly. A displaced round prism is among them too. A Cut or an
-// Intersect records them when an operand remembers its own, so one of two plain
-// prisms records none. A result that is an admitted prism itself stands for
+// Intersect records them when an operand remembers its own, or when its result has
+// a rounded section or trims a circle (roundedSection, trimsCircle); two plain prisms then count only when neither is displaced. A result that is an admitted prism itself stands for
 // itself and records none either. Any other result is left as it is. Only
 // cancellation returns an error.
 func RememberSources(ctx context.Context, op meshbool.OperationKind, result *topo.Body, operands []*topo.Body) error {
@@ -431,8 +535,9 @@ func RememberSources(ctx context.Context, op meshbool.OperationKind, result *top
 		return nil
 	}
 	result.UnionSources = nil
-	if op != meshbool.OpUnion && !slices.ContainsFunc(operands, joinedOrTurned) {
-		return nil // gatherSources would remember none of them
+	plain := op != meshbool.OpUnion && !slices.ContainsFunc(operands, joinedOrTurned)
+	if plain && !roundedSection(result.Payload) && !trimsCircle(result.Payload, operands) {
+		return nil
 	}
 	err := func() error {
 		budget := proofbound.NewWorkBudget(ctx)
@@ -445,15 +550,18 @@ func RememberSources(ctx context.Context, op meshbool.OperationKind, result *top
 		if err != nil {
 			return err
 		}
+		if from.all != nil && plain {
+			from.all.wide = true // the mesh recipe of RebuildWide stays beside a result that rounds its section
+		}
 		if from.all == nil {
-			if from, err = gatherSources(budget, operands, mark, true, true, false); err != nil {
+			if from, err = gatherSources(budget, operands, mark, true, !plain, false); err != nil {
 				return err
 			}
 			if from.all != nil {
 				from.all.wide = true
 			}
 		}
-		if from.all != nil && (from.remembered || op == meshbool.OpUnion) && result.Payload.Transform() == from.xform {
+		if from.all != nil && (from.remembered || op == meshbool.OpUnion || plain) && result.Payload.Transform() == from.xform {
 			result.UnionSources = from.all
 		}
 		return nil

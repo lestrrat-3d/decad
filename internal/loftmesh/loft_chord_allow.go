@@ -288,17 +288,26 @@ func (c *chordedCell) read(p *LoopPair, j int, corners [4]r3.Vec, anchor r3.Vec,
 	// (that term takes the same sum at the MAX cell), so it is
 	// the tighter of the two readings of the same row.
 	c.matched = ChordCellDeltaUpper(p.MatchedDelta[j], delta)
+	// A claim bounds its side's true length and is never under the held chord. A line side's true length is that of
+	// its own cell, so its claim takes the held chord too.
+	arcV, arcW := p.ArcUpperV[j], p.ArcUpperW[j]
+	if j < len(p.LineV) && p.LineV[j] {
+		arcV = math.Max(arcV, proofbound.CellSpanUpper(vLo, vHi))
+	}
+	if j < len(p.LineW) && p.LineW[j] {
+		arcW = math.Max(arcW, proofbound.CellSpanUpper(wLo, wHi))
+	}
 	if proofbound.FiniteVec(vLo) && proofbound.FiniteVec(vHi) &&
 		proofbound.FiniteVec(wLo) && proofbound.FiniteVec(wHi) {
 		// The cell bounds have already certified these exact side spans.
 		c.allows, c.sideA, c.sideB = proofbound.CellAllowsWithSideSpansOf(
-			vLo, vHi, wLo, wHi, p.ArcUpperV[j], p.ArcUpperW[j], c.matched,
+			vLo, vHi, wLo, wHi, arcV, arcW, c.matched,
 		)
 	} else {
 		// Non-finite cells keep the original seam reading.
 		c.sideA = proofbound.CellSpanUpper(vLo, vHi)
 		c.sideB = proofbound.CellSpanUpper(wLo, wHi)
-		c.allows = proofbound.CellAllowsOf(vLo, vHi, wLo, wHi, p.ArcUpperV[j], p.ArcUpperW[j], c.matched)
+		c.allows = proofbound.CellAllowsOf(vLo, vHi, wLo, wHi, arcV, arcW, c.matched)
 	}
 	c.twist = proofbound.CellTwistVolume(vLo, vHi, wLo, wHi)
 	if c.twist.Sign() != 0 {
@@ -312,7 +321,7 @@ func (c *chordedCell) read(p *LoopPair, j int, corners [4]r3.Vec, anchor r3.Vec,
 	}
 	c.ruledLeg = proofbound.CellChordCurveAreaAllow(
 		vLo, vHi, wLo, wHi,
-		p.ArcUpperV[j], p.ArcUpperW[j], c.matched,
+		arcV, arcW, c.matched,
 		p.TangentEnergyV[j], p.TangentEnergyW[j],
 	)
 	c.bilinear, c.bilinearBound = proofbound.CellBilinearArea(vLo, vHi, wLo, wHi)
@@ -325,6 +334,6 @@ func (c *chordedCell) read(p *LoopPair, j int, corners [4]r3.Vec, anchor r3.Vec,
 	}
 	c.stationLeg = proofbound.CellStationShiftAreaAllow(
 		vLo, vHi, wLo, wHi,
-		p.ArcUpperV[j], p.ArcUpperW[j], c.matched, delta,
+		arcV, arcW, c.matched, delta,
 	)
 }

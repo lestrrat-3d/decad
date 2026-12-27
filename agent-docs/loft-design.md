@@ -44,7 +44,9 @@ corresponding segment pair MUST be same-kind — both `LineSeg`, both `ArcSeg`,
 both `CircleSeg`, or both the SAME Tier A free-form kind
 (`agent-docs/spline-design.md` Table F).** Any other pairing, including a
 mixed-kind pairing or a same-kind pairing this evaluator has no construction
-for, is `ErrUnsupported` at the call — Table S row S3. A `LineSeg` pair walls
+for, is `ErrUnsupported` at the call — Table S row S3. §3.2 admits, past this
+increment, a line against a free-form segment and any two of a line, an arc and
+a piece of a circle. A `LineSeg` pair walls
 with an exact `Plane` (§5); a same-kind circular pair walls with flat
 triangles over a chord chain built between the two recorded curves (§5.1) —
 the held proof body is the resulting triangle mesh, and the
@@ -79,13 +81,8 @@ between two full-circle loops is not reachable by this construction.
   `agent-docs/loft-sections-design.md`; the general case remains deferred here.
 **Permanently out of scope, for reasons stated once:**
 
-- **Mixed-kind correspondence.** Two sides of different recorded kinds have
-  no correspondence this design can READ from the record: any rule pairing
-  one kind's parameterisation to another's is decad choosing a
-  parameterisation `sketch` never stated, which §3 forbids on the same
-  ground it forbids a nearest-point search. A same-kind pair's own
-  correspondence is read from the record; a mixed-kind pair's would have to
-  be invented, which is where the boundary between the two sits.
+- **Other mixed-kind correspondence.** Past §3.2's pairs, two sides of different recorded kinds, such as an arc
+  against a spline or two free-form kinds, have no parameter the record states that joins one to the other.
 - **Reversed correspondence** (pairing segment `j` of one loop against
   segment `n-1-j` of the other). §3's alignment offset is a rotation only.
   Reversal changes which vertices are material-adjacent, which needs its own
@@ -175,7 +172,7 @@ decad reads the two `ProfileRecord`s' own segment order, and nothing else.
 | **P2** | `len(p0.Holes)` MUST equal `len(p1.Holes)`. A mismatch has no positional pairing (Table S, S1) |
 | **P3** | For each paired loop, `len(loop0.Segments)` MUST equal `len(loop1.Segments)` — call it `n`. A mismatch has no one-to-one pairing unless the caller cuts segments to match (§3.1, Table S, S2) |
 | **P4** | Within a paired loop, segment `j` of `loop0` (for `j` in `[0, n)`) pairs with segment `(j + offset) mod n` of `loop1`, where `offset` is that loop's entry in `Alignment`'s `offsets` (default 0) |
-| **P5** | A paired segment's two sides MUST be same-kind: both `LineSeg`, both `ArcSeg`, both `CircleSeg`, both the same Tier A free-form kind, or one `LineSeg` against one open free-form segment (§3.2) (`agent-docs/spline-design.md` Table F). Any other pairing — mixed-kind, or same-kind at a kind this evaluator has no construction for — is `ErrUnsupported` (§1, Table S row S3). A same-kind `CircleSeg` pair MUST also agree in WALK SENSE: the two sides' recorded `CCW` flags MUST be equal, and a pair whose flags disagree is `ErrDegenerate` (Table S row S7's structural arm). A same-kind Tier A free-form pair uses the least common multiple of its two Bézier span counts as its shared station slot count (§5.1). §4's gate-order paragraph owns where each of these gates sits and what its phase can already have read |
+| **P5** | A paired segment's two sides are same-kind, both `LineSeg`, both `ArcSeg`, both `CircleSeg`, both the same Tier A free-form kind, or one of §3.2's pairs of different kinds (`agent-docs/spline-design.md` Table F). Any other pairing — another mixed kind, or same-kind at a kind this evaluator has no construction for — is `ErrUnsupported` (§1, Table S row S3). A same-kind `CircleSeg` pair MUST also agree in WALK SENSE: the two sides' recorded `CCW` flags MUST be equal, and a pair whose flags disagree is `ErrDegenerate` (Table S row S7's structural arm). A same-kind Tier A free-form pair uses the least common multiple of its two Bézier span counts as its shared station slot count (§5.1). §4's gate-order paragraph owns where each of these gates sits and what its phase can already have read |
 | **P6** | Every loop's own walk direction is intrinsic to its own plane (outer CCW, holes CW, seam §2) and is never reinterpreted for the pairing: P4's ordinal rule pairs walk-position `j` to walk-position `j`, in each loop's own sense, regardless of how the two profiles' planes are posed relative to each other |
 
 **A wrong alignment choice is not a silent wrong body.** If the caller's
@@ -220,10 +217,27 @@ gate) and `apitest/loft_splits_test.go`: a square to an octagon, a triangle to a
 section and cuts on the second section, each against the exact prismatoid volume; a half disc whose arc is one arc to a
 half disc whose arc is two, against the frustum volume; fit-spline sections with a verified held mesh; each refusal.
 
-Splits pair different counts of the same kinds. They do not make an arc pair with a line or a spline: that needs a
-common exact form, and none exists over the rationals for an arc.
+Splits pair different counts. Which kinds may then meet is P5's (§3.2); an arc against a spline stays refused.
 
-### 3.2 A line against a free-form segment
+### 3.2 Pairs of different kinds
+
+**A line, an open arc and a piece of a circle pair with one another.** A piece of a circle is a `CircleSeg` recorded
+over less than a full turn, as `Splits` cuts one; a whole circle pairs with a whole circle alone. The two sides are
+joined at equal shares of their parameters, which on a line and on an arc is the share of the length, so both
+parameters come from the record. An arc against a piece of a circle runs the circular arm (§5.1); the two walk the
+same way or the pair is S7. A line against either takes the curved side's station count `m` and is divided into `m`
+equal parts. Station `k` of the line denotes the line at the exact parameter `TStart + (k/m)(TEnd − TStart)`, holds the
+floats nearest it and charges their distance to `stationRound`. The line's sagitta and tangent energy are zero, and its
+arc-length claim is the larger of the cell's length and the held chord's (`LoopPair.LineV`, `LineW`). Every such cell
+is chorded: at equal parameters a point of the ruled surface `(1−r)·L(s) + r·C(s)` lies within the station
+displacement plus the curved side's sagitta of the bilinear patch, which lies within `|T|/4` of the two triangles, so
+§5.2's terms apply unchanged. A square lofts to a circle with one side of the square cut at its middle and the circle
+at 1/8, 3/8, 5/8 and 7/8.
+
+Tests: `apitest.TestLoftSquareToCircle`, `TestLoftSquareToCircleWallStaysInTheMeshBound`,
+`TestLoftRoundedSquareToCircle` and `TestLoftLineAgainstArc`.
+
+**A line against a free-form segment.**
 
 A `LineSeg` pairs with one open free-form segment (`SplineSeg`, `NURBSSeg` with equal weights, or `FitSplineSeg`) in either
 order. The line is lifted, for the pairing only, to the cubic Bézier span whose four control points are the exact rational
@@ -235,13 +249,12 @@ correspondence is by span index and parameter within a span, as for any free-for
 segments, the segment walks and every other reading (junctions, areas, roles) keep the `LineSeg`; only the station
 generator reads the lifted walk (`boundarywalk.LiftedLineWalk`).
 
-A line against an arc, a circle or a closed spline stays P5's refusal: an arc has no exact common form with a line over
-the rationals, because its weights are not rational in general. The pair still spends the shared station cap (S15), so
+A line against a whole circle or a closed spline stays P5's refusal. The pair still spends the shared station cap (S15), so
 two strongly curved pairs in one small loop can exhaust it; a line side adds no chord cells of its own, since it follows
 the curved side's cells.
 
 Tests: `apitest.TestLoftLineAgainstFitSpline` (a fit-spline arch against a straight chord, in both orders, with a verified
-mesh) and `apitest.TestLoftLineAgainstArcStaysRefused`.
+mesh).
 
 ## 4. Table S — refusals
 
@@ -253,7 +266,7 @@ that exists and this evaluator cannot build → `ErrUnsupported`.**
 |---|---|---|---|---|
 | **S1** | a hole-loop count mismatch (P2) | this evaluator has no positional pairing for it, though a smarter kernel could still loft a differing hole count by point-degenerate construction | `ErrUnsupported` | no — reach no increment in §12 claims |
 | **S2** | a paired loop's segment-count mismatch (P3) | same — a smarter kernel could subdivide to match; this evaluator's ordinal correspondence cannot, and cuts only the caller names (§3.1) | `ErrUnsupported` | no — reach no increment in §12 claims |
-| **S3** | a paired segment whose two sides are not same-kind (§1, P5), or a same-kind pair whose kind this evaluator has no construction for — after this document, a free-form kind that does not reduce to Tier A (`agent-docs/spline-design.md` Table F). A same-kind `CircleSeg` pair whose two recorded `CCW` flags disagree (P5) is NOT this row's refusal: it is S7's `ErrDegenerate` under that row's STRUCTURAL arm, never its audit arm. §4's gate-order paragraph owns where both sit | yes for a mixed-kind pairing — the ruled surface exists; this evaluator has no exact construction for it. A same-kind non-Tier-A free-form pairing never independently reaches this test: every build reads its section's moments (`agent-docs/spline-design.md` Table C), so a Tier B or Tier C section refuses at spline design's own R10 and an `EllipticalArcSeg` section refuses at R2 before this gate has anything of its own left to decide | `ErrUnsupported`, this document's own sentinel for a mixed-kind pairing; `agent-docs/spline-design.md`'s own R10 or R2 sentinel for a same-kind non-Tier-A pairing, never a fresh sentinel of this document's own | yes for mixed-kind, §1 — the correspondence's own two kinds forbid it structurally. For a same-kind non-Tier-A pairing this document makes no permanence claim of its own, since the refusal is `agent-docs/spline-design.md`'s: permanent for an `EllipticalArcSeg` pairing (R2, §2.2), not permanent for a Tier B or Tier C pairing (R10, §8 — no longer standing once §10 P9 supplies that tier's moments) |
+| **S3** | a paired segment whose two sides P5 does not admit, or a same-kind pair whose kind this evaluator has no construction for — after this document, a free-form kind that does not reduce to Tier A (`agent-docs/spline-design.md` Table F). A same-kind `CircleSeg` pair whose two recorded `CCW` flags disagree (P5) is NOT this row's refusal: it is S7's `ErrDegenerate` under that row's STRUCTURAL arm, never its audit arm. §4's gate-order paragraph owns where both sit | yes for a mixed-kind pairing — the ruled surface exists; this evaluator has no exact construction for it. A same-kind non-Tier-A free-form pairing never independently reaches this test: every build reads its section's moments (`agent-docs/spline-design.md` Table C), so a Tier B or Tier C section refuses at spline design's own R10 and an `EllipticalArcSeg` section refuses at R2 before this gate has anything of its own left to decide | `ErrUnsupported`, this document's own sentinel for a mixed-kind pairing; `agent-docs/spline-design.md`'s own R10 or R2 sentinel for a same-kind non-Tier-A pairing, never a fresh sentinel of this document's own | yes for mixed-kind, §1 — the correspondence's own two kinds forbid it structurally. For a same-kind non-Tier-A pairing this document makes no permanence claim of its own, since the refusal is `agent-docs/spline-design.md`'s: permanent for an `EllipticalArcSeg` pairing (R2, §2.2), not permanent for a Tier B or Tier C pairing (R10, §8 — no longer standing once §10 P9 supplies that tier's moments) |
 | **S4** | a `Alignment` payload of the wrong length, an offset outside `[0, n)` for its loop | no single intent | `ErrDegenerate` | yes, §2 |
 | **S5** | `p0` and `p1` represent the same geometric plane, regardless of which in-plane origin or right-handed `U`/`V` basis each `PlaneRecord` uses | no — every wall vertex then lies in one plane, so the solid is provably flat: the tetrahedron-sum volume (§8) is a structural zero, not a computed one | `ErrDegenerate` | yes, §4 |
 | **S6** | a wall or cap triangle that collapses (coincident vertices, zero area) — every collapse S16's one-sided chord cell does not already claim, in either of two arms: the RECORDED arm, where EVERY vertex the collapse consumes is a station §5.2 PINS (an untrimmed `LineSeg` pair's own endpoints; the two pinned ends of an `ArcSeg` pair recorded at ZERO RADIUS on BOTH sides), or the COMPUTED arm, which takes every other collapse — one over GENERATED station vertices alone (§5.1's Table C) rounding to the same float64, one whose two stations DIFFER in provenance, and a cap triangle collapsing over either | the RECORDED arm: no — the modification consumed the region, the same existence answer modify §5 test 1 gives an inside-out loop. The COMPUTED arm: this evaluator cannot tell, and the row therefore never claims non-existence, since the record states no coordinate for a COMPUTED vertex to be decided from | `ErrDegenerate` (RECORDED arm) / `ErrUnsupported` (COMPUTED arm) | yes, §4, for the RECORDED arm; no for the COMPUTED arm — a precision ceiling on this evaluator's float64 vertex table, the same reading S13 gives |

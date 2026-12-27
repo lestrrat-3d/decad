@@ -1,6 +1,7 @@
 package stackedbrep
 
 import (
+	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -45,12 +46,15 @@ type Carrier struct {
 // it denotes: the walk's own rounding, plus the cut displacement when the
 // parameter there is one the arrangement computed. seg is the segment it
 // ends, whose carrier a junction's crossing offset reads (crossingOffset),
-// and cut marks a parameter the arrangement computed.
+// and cut marks a parameter the arrangement computed. radial is how much farther
+// the denoted point can lie at an arc's natural End, which can miss the circle of
+// its Start (boundarywalk.DenotedEndBound).
 type ubEnd struct {
-	p     Point2
-	allow float64
-	seg   CurveSegment
-	cut   bool
+	p      Point2
+	allow  float64
+	radial float64
+	seg    CurveSegment
+	cut    bool
 }
 
 // crossingOffset is the proven distance from a junction's canonical point p
@@ -122,7 +126,7 @@ type Engine struct {
 	allow     float64
 	table     map[ubKey]ubEntry
 	verts     map[Point2]*ubVertex
-	junctions map[Point2]map[int][2]Carrier
+	junctions map[Point2]map[int][2]turn
 
 	alias      map[Carrier]Carrier
 	spanEnds   map[Carrier]map[Point2]struct{}
@@ -142,7 +146,7 @@ func NewEngine(levels []float64) *Engine {
 		Events:    map[Point2]map[int]struct{}{},
 		table:     map[ubKey]ubEntry{},
 		verts:     map[Point2]*ubVertex{},
-		junctions: map[Point2]map[int][2]Carrier{},
+		junctions: map[Point2]map[int][2]turn{},
 		alias:     map[Carrier]Carrier{},
 		spanEnds:  map[Carrier]map[Point2]struct{}{},
 		displaced: map[Carrier]struct{}{},
@@ -204,8 +208,15 @@ func ubEnds(seg CurveSegment, w survey2d.SegmentWalk) (ubEnd, ubEnd, error) {
 		}
 		cut = proofbound.CutDisplacementAllow(speed)
 	}
-	start := ubEnd{p: Point2{U: w.StartU + 0, V: w.StartV + 0}, allow: proofbound.WalkEndBoundAllow(w.StartBound), seg: seg}
-	end := ubEnd{p: Point2{U: w.EndU + 0, V: w.EndV + 0}, allow: proofbound.WalkEndBoundAllow(w.EndBound), seg: seg}
+	read := func(u, v float64, walked, denoted proofbound.WalkEndBound) ubEnd {
+		e := ubEnd{p: Point2{U: u + 0, V: v + 0}, allow: proofbound.WalkEndBoundAllow(walked), seg: seg}
+		if walked != denoted {
+			e.radial = proofbound.WalkEndBoundAllow(denoted)
+		}
+		return e
+	}
+	start := read(w.StartU, w.StartV, w.StartBound, boundarywalk.DenotedStartBound(seg, w))
+	end := read(w.EndU, w.EndV, w.EndBound, boundarywalk.DenotedEndBound(seg, w))
 	if t0 != 0 && t0 != 1 {
 		start.allow = proofbound.AbsSumUpper(start.allow, cut)
 		start.cut = true

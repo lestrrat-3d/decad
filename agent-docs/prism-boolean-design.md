@@ -2348,8 +2348,9 @@ boss wall continues the window wall below the plate's face.
 - *Span-end junction.* Where sketch puts a span's end at the named arc's
   own bound (its parameter exactly 0 or 1, on a whole reported edge), the
   arc's recorded endpoint is a span end of its class. A circle-circle
-  junction whose two walked ends differ, one a natural end at such a corner
-  and the other a cut on a carrier of the same class, stands at that corner.
+  junction of a natural end at such a corner and a cut on a carrier of the
+  same class stands at that corner, whether the two walked ends differ or
+  not. The two circles need not cross: a slot's end arc only touches its side.
   Its allowance is the larger walk allowance plus the outward L1 distance
   between the two walked ends: the cut end walks within its allowance of the
   point its circle denotes at sketch's certified cut. The published vertex
@@ -2477,7 +2478,8 @@ a line crossing a circle takes the keyed table's one float for the crossing
 point's cut and walk allowance and, at a cut, its proven distance from the
 exact crossing, §5), keyed by the two carriers and the side of the circle's
 centre the crossing lies on, the first loop to reach the key recording it,
-operand records before cells so a recorded corner wins; a crossing within
+operand records before cells so a recorded corner wins, and the vertex carrying
+the largest charge of every loop that reaches it (§5 "Exact crossings"); a crossing within
 twice its allowance of the centre's coordinate cannot name its side and
 misses. Two circles crossing where the arrangement cut both take one float of
 the same table (`circleCrossing`), keyed by the two circles and the side of
@@ -2700,13 +2702,21 @@ in `topo.Body.UnionSources`), and a later Boolean arranges those.
   prisms" admits it as a prism.
 - **Holes.** A prism with holes stands for the prism of its outline less one
   prism for each hole, over the same interval. Each hole's outline is walked the
-  other way round.
+  other way round. That states the walked ends as whole lines, so a trimmed line
+  is first restated between its two ends where both are pairs of floats, as where
+  a hole's sides are drawn past its corners. With any other trimmed segment the
+  prism stands for none.
 - **Displaced prisms.** A displaced round prism ("Displaced round prisms") is
   remembered with its displacement. Every rebuild checks again that its circle is
   clear of every other section. Only `RebuildWide` takes such a set, since the
   pair dispatch keeps the recipe the refused operations need.
-- **Cuts and intersections.** A `Cut` or an `Intersect` records them only when an operand remembers its own,
-  so one of two plain prisms records none. At most 4,096 prisms are kept. A mesh result has none, and neither does the
+- **Cuts and intersections.** A `Cut` or an `Intersect` records them when an operand remembers its own. One of two
+  plain prisms records them only when its result trims a circle: the record rounds its section (`SectionDelta` is not
+  zero), or an operand's whole circle is an arc of the result. The held record then has a corner or an arc no pair
+  route reads, while both prisms are still exact. A displaced operand records none here. Only `RebuildWide` takes these
+  sources, so every route that reads the held record goes first and the mesh recipe stays beside the result. The size of
+  `SectionDelta` proves nothing about the sources: they stand for the body because both prisms are exact and the result
+  is the Boolean's own analytic answer. At most 4,096 prisms are kept. A mesh result has none, and neither does the
   result of any operation that is not a Boolean. A result that is an admitted
   prism itself, such as the union of nested cylinders, stands for itself.
 - **Memory.** Sources form a tree. A result holds one node for its Boolean and
@@ -2881,6 +2891,19 @@ later result too, where the other body leaves the edge alone.
   that point, charged its proven distance from the crossing, and makes any other,
   such as a drawn circle's seam, a vertex of the circle
   (`stackedbrep.Engine.Keep`).
+- **Ends off a flat.** A prism holds a trimmed circle's corner at the arc's own
+  float, which can lie a rounding step off the flat beside it. A flat wall's
+  vertex cannot leave its plane, so the build holds that crossing on the flat and
+  drops the kept point (`Engine.passKept`). `keepsRoundEdges` then records on the
+  result that the vertex holds the operand's corner (`topo.Body.HeldCorners`), and
+  `EndpointAt` with the operand's position finds the edge there.
+  The same list holds the start of an operand's whole circle where the result's
+  circle starts at another float of that point. A later Boolean
+  hands the list on. A copy, a move, a mirror image and a pattern instance hold it
+  under their motion (`carryCorners`): the operand's old position names nothing on
+  them, and the moved one names the edge. Each entry is matched to the one vertex of
+  the new body within the placement's rounding (`topo.SettleCorners`) and dropped
+  where there is none or more than one.
 - **Splits.** The BRep build cuts a circle's wall at every vertex on the circle,
   at every height. A low notch, or a low body joined to a tall one, would so split
   the untouched rim above it. `keepsRoundEdges` finds a rim vertex where only such
@@ -2919,7 +2942,10 @@ material, given the sections it lies in (`expression.go`).
 - **Slabs.** Empty slabs below and above the solid are dropped. An empty slab
   between two others, or no material at all, misses.
 - **Interfaces.** A cell exposes a face where `Solid` differs between the slab
-  below and the slab above.
+  below and the slab above. A point is a vertex at a level where its junction
+  changes, and walking a carrier the other way changes it: the wall of a groove
+  and the wall of a key above it lie on one plane, on two sides of the round wall
+  (`stackedbrep.Engine.RecordJunctions`).
 - **Vertices.** `solidManifold` reads each scene, for the slab itself and for
   each interface. Every contact between two sections must be a vertex
   (`RegionContactsCut`), and shared walls must agree exactly. Round each vertex
@@ -3573,9 +3599,9 @@ and nothing under `WithMeshOnly`. When A9 misses or refuses on its own (a
 cancelled context excepted), the pair keeps the mesh path's answer. Two readers go back to the kept
 mesh. `Body.Section` reads it where neither the record nor the history answers
 (a copy, a moved or a mirrored body), once the mesh's checks pass. A cap-loop
-`Chamfer` whose exact band no Boolean reads, an inside corner rounded into a cone,
-is taken on the mesh, which mitres it (`Body.askMitre`), so a later `Boolean`
-still reads the result; where the mesh refuses to build, the exact band stands. The body holds the notch, named by its tool, and so do its `Copy` and `Transform`
+`Chamfer` whose exact band rounds an inside corner into a cone
+(`brepbandmesh.ExactOccupiedVolumeAdmission` refuses it) is taken on the mesh,
+which mitres it (`Body.askMitre`); where the mesh refuses to build, the exact band stands. The body holds the notch, named by its tool, and so do its `Copy` and `Transform`
 images. A later `Cut` keeps its target's notches and a `Union` or `Intersect`
 those of both operands, each only while a face of the result descends from the
 tool's; a marked tool gives a `Cut` nothing. Its body takes the operand roles `boolupstream.Attach`
@@ -3938,6 +3964,9 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   finds on that mesh: where it finds nothing, or leaves a named edge or face
   out, the recipe is refused, and later operations read the record, whose faces
   keep more names.
+  Where the faces do not all pair, several arcs in a row of one shape can run along one arc of the other, as where a
+  record keeps an operand's seam on a rim. They have it as a mate only when all of them are picked (`EdgeMates.joinArcs`), and a selection that
+  finds that whole arc for a part of them is refused.
   Faces pair by their origins, and a mate borders the same faces. A face of an exact record that names itself and keeps
   its source face's name beside that, with no mate by its own name, takes the one face of the mesh left with that source
   name, where no other face without a mate shares it. The other shape
@@ -4849,6 +4878,41 @@ Without this charge a Ø10 boss crossing a 40 mm plate's wall 1e6 mm from the
 origin reads its A1 brep's area off the exact value by more than its bound
 (`apitest/stacked_union_brep_far_test.go`, `TestStackedUnionCrossingBossFarFromOrigin`).
 
+**Exact crossings.** A crossing with a circle is often a pair of floats: the line `u = 6` meets the radius-10 circle at
+`(6, 8)`. A1's table and class B's table then hold those floats, and the vertex has no displacement, however the walk
+rounded its ends. `brepgeom.ExactCrossing` reads it from the same exact carriers: with the foot of the centre on the line
+(or on the radical line) `C − h·n`, the crossings are `C − h·n ± w·(−n_v, n_u)`, `w² = R²/|n|² − h²`, and they are
+rational only when `w²` is the square of a rational. Equality decides, never a distance to a tolerance. The vertex is
+the crossing of the named pair only where the scene cannot have merged it with another point, so
+`brepgeom.Crossings.At` and class B's `standsApart` keep the charge in each of these cases:
+
+- a walked end lies outside twice the scene's merge distance (`brepgeom.MergeReach`, from the box of all segments);
+- the pair's other crossing lies within reach, as for `x = 1 + y/2³⁰` and the unit circle at `(1, 0)`;
+- any other arranged carrier, cap or segment end lies within reach without being the crossing's own wall or point;
+- a segment of the build is trimmed: its end is a rounded point of the walk, not one its record states, so the build
+  states no crossing exactly (`brepgeom.WholeSegment`);
+- an operand's kept corner holds the crossing at another float ("Kept edges"); a corner off the flat holds none.
+
+One rule charges a vertex, in one place of each table (`hold`). Every loop or face that reaches a key states its own charge
+for the held point, and the vertex owes the largest:
+
+- nothing, where that use proves the crossing and the held point is it;
+- where a use's two segments both end naturally, the distance from the held point to the points that both denote. An arc's
+  `End` denotes the point at its `Start`'s radius (`boundarywalk.DenotedEndBound`), and a corner of a drawn or filleted
+  outline can lie 1e-16 mm off it. A stacked build writes the arc again from the same `Start` to the same `End`, so the
+  readers of the record charge that distance at the one vertex, and the build charges it only where it holds another point
+  (`endCharge`). Class B can restate an arc in a mirrored frame, which swaps the two, so there the corner owes the distance.
+  Class B also checks that the use is by the recorded cylinder and flat;
+- where a use is a cut, that distance and the held point's proven distance from the crossing. A cut without a crossing to
+  measure against misses, also where both walks end at one point (`recordedJunction`).
+
+A stacked build charges every face with its largest vertex. Class B gives each face the final charge of its own vertices once
+all faces are pinned (`VertexTable.Charge`), and the charge of every vertex of another level that splits one of its edges.
+
+They read every segment of the build, lines included. A build that does not state them all keeps every charge: aliased
+carriers, displaced circles, a re-expressed operand, a stepped class B solid, `OpposedCut` and shell stacks. Only the
+crossing's own charge goes. Level, alias and walk charges of other points stay.
+
 A circular wall's pieces are read off the planar faces across its axis: X's
 caps and Y's walls along e for a cylinder of X, Y's caps and X's walls across
 d for a cylinder of Y. Each arc those faces carry on the cylinder is a
@@ -5258,9 +5322,9 @@ are relations, never literals.
   scenes cut nothing. Decision: the keyed table. A crossing of a cylinder
   with a plane along its axis is keyed by the cylinder, the plane, and the
   side of the cylinder's centre it lies on along the remaining axis; the
-  first scene to reach a key records its float and displacement, every later
-  one takes them, and every face that uses the key carries that
-  displacement. The displacement covers the float's own proven distance from
+  first scene to reach a key records its float, every later one takes it and
+  states its own displacement of it, and the key keeps the largest
+  ("Exact crossings"). The displacement covers the float's own proven distance from
   the exact crossing (§5), not only the cut parameter's allowance. A recorded
   corner where a section's arc meets its line is the key's float with
   displacement zero. A crossing too close to tangency to decide its side

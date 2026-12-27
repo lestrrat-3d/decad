@@ -65,6 +65,9 @@ type LoopPair struct {
 	// its chord departs from its curve (agent-docs/loft-design.md §5.2's
 	// maxTwistOffsetUpper row).
 	Faceted []bool
+	// LineV and LineW mark a cell whose side is a straight line paired with a curved one. Its arc-length claim is the
+	// line's own length, which the held chord between two rounded stations can pass by that rounding.
+	LineV, LineW []bool
 }
 
 // HasUnfacetedCell reports whether any paired cell stands for a ruled patch
@@ -172,6 +175,7 @@ func PairRecords(p0, p1 momentinput.Profile, offsets []int, walks0, walks1 [][]s
 				pair.appendFreeform(cell)
 				for range cell.MatchedDelta {
 					pair.Faceted = append(pair.Faceted, false)
+					pair.LineV, pair.LineW = append(pair.LineV, false), append(pair.LineW, false)
 					pair.Segment = append(pair.Segment, j)
 				}
 				sectionDelta = math.Max(sectionDelta, cell.Sagitta)
@@ -195,8 +199,10 @@ func PairRecords(p0, p1 momentinput.Profile, offsets []int, walks0, walks1 [][]s
 			cellEnergyV := PerCellTangentEnergy(seg0, w0, m)
 			cellEnergyW := PerCellTangentEnergy(seg1, w1, m)
 			faceted := w0.IsLine() && w1.IsLine()
+			lineV, lineW := w0.IsLine() && !faceted, w1.IsLine() && !faceted
 			for range m {
 				pair.Faceted = append(pair.Faceted, faceted)
+				pair.LineV, pair.LineW = append(pair.LineV, lineV), append(pair.LineW, lineW)
 				pair.Segment = append(pair.Segment, j)
 				pair.ArcUpperV = append(pair.ArcUpperV, cellArcV)
 				pair.ArcUpperW = append(pair.ArcUpperW, cellArcW)

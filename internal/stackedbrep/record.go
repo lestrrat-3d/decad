@@ -140,7 +140,7 @@ func (b *Engine) LoopOf(region brepgeom.Profile, budget *proofbound.WorkBudget) 
 // the two walked ends the loop states there. Two axis-aligned lines meet at
 // their exact levels. A line crossing a circle takes the keyed table's one
 // float for that crossing — the first scene to reach the key records the
-// line's walked point, whose fixed coordinate is exact, with its allowance —
+// line's walked point, whose fixed coordinate is exact, and hold charges it —
 // keyed by the side of the circle's centre the crossing lies on, read along
 // the line. A crossing too close to the centre's foot to decide its side is a
 // tangency when an axis-aligned line lies exactly the radius from the centre
@@ -170,12 +170,11 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 				return p, delta, nil
 			}
 		}
-		if ei.p != sj.p {
-			nat, ok := b.spanEndJunction(ci, ei, cj, sj)
-			if !ok {
-				return Point2{}, 0, brepgeom.ErrStackedWallMiss
-			}
+		if nat, ok := b.spanEndJunction(ci, ei, cj, sj); ok {
 			return b.recordedJunction(ci, cj, nat, nat, circleSide(ci, cj, nat.p))
+		}
+		if ei.p != sj.p {
+			return Point2{}, 0, brepgeom.ErrStackedWallMiss
 		}
 		return b.recordedJunction(ci, cj, ei, sj, circleSide(ci, cj, ei.p))
 	}
@@ -249,27 +248,95 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 			hint.allow = proofbound.AbsSumUpper(hint.allow, math.Abs(diff))
 		}
 	}
+	exact := false
 	if cut && side != 0 {
-		if q, exact := b.exactCrossing(ei, sj, p, p != walked); exact {
-			p, hint.allow = q, 0
+		var q Point2
+		if q, exact = b.exactCrossing(ei, sj, p, p != walked); exact {
+			p = q
 		}
+	}
+	charge := crossingCharge(ei, sj, p, exact)
+	if curve.Kind == ubCircle && side == 0 {
+		charge = tangentCharge(ei, sj)
 	}
 	pair := ubPair(ci, cj)
 	key := ubKey{c1: pair[0], c2: pair[1], side: side}
-	entry, ok := b.table[key]
+	if _, ok := b.table[key]; !ok && b.oppositeAt(key, p) {
+		return Point2{}, 0, brepgeom.ErrStackedWallMiss
+	}
+	held, delta, ok := b.hold(key, p, charge)
 	if !ok {
-		if b.oppositeAt(key, p) {
-			return Point2{}, 0, brepgeom.ErrStackedWallMiss
+		return Point2{}, 0, brepgeom.ErrStackedWallMiss
+	}
+	if cut && side != 0 {
+		b.passKept(held, line, curve)
+	}
+	return held, delta, nil
+}
+
+// hold is the one writer of the table. The first loop to reach key holds it at p. Every loop that reaches it states its own
+// charge for the held point, and the vertex owes the largest. ok is false, and the table is unchanged, where a charge is
+// not finite.
+func (b *Engine) hold(key ubKey, p Point2, charge func(held Point2) float64) (held Point2, delta float64, ok bool) {
+	entry, some := b.table[key]
+	if !some {
+		entry.p = p
+	}
+	own := charge(entry.p)
+	if proofbound.IsNonFinite(own) {
+		return Point2{}, 0, false
+	}
+	entry.delta = max(entry.delta, own)
+	b.table[key] = entry
+	b.allow = max(b.allow, entry.delta)
+	return entry.p, entry.delta, true
+}
+
+// crossingCharge is what a loop charges the held point for a junction whose ends are ei and sj, and whose crossing it reads
+// at p. +Inf declines.
+//   - Nothing, where the loop proves that the crossing is p (brepgeom.Crossings) and p is held.
+//   - Where both ends are natural, the distance from the held point to the points that the two segments denote there
+//     (endCharge).
+//   - Where an end is a cut, that distance and the held point's proven distance from the crossing.
+func crossingCharge(ei, sj ubEnd, p Point2, proven bool) func(Point2) float64 {
+	return func(held Point2) float64 {
+		if proven && held == p {
+			return 0
 		}
-		entry = ubEntry{p: p, delta: hint.allow}
-		b.table[key] = entry
+		return max(endCharge(ei, held), endCharge(sj, held), crossingOffset(ei, sj, held))
 	}
-	if ok && b.holedUnion {
-		entry.delta = max(entry.delta, hint.allow)
-		b.table[key] = entry
+}
+
+// endCharge bounds the distance from held to the point that e's segment denotes at e.
+//
+// Where e ends at held, the distance of an arc's End from its Start's circle is left out. The build writes the arc again
+// between the same two points, Start first (brepgeom.ArcPiece), so every reader of the record charges that distance at this
+// End itself. As a charge of the build it would move every face.
+func endCharge(e ubEnd, held Point2) float64 {
+	if e.p == held {
+		return e.allow
 	}
-	b.allow = math.Max(b.allow, entry.delta)
-	return entry.p, entry.delta, nil
+	return proofbound.AbsSumUpper(e.allow, e.radial, math.Abs(held.U-e.p.U), math.Abs(held.V-e.p.V))
+}
+
+// tangentCharge is crossingCharge where the held point is a line's exact tangent point with the circle of the held radius
+// (tangentFoot). The circle a segment denotes can have another radius by a rounding step. A natural end then charges that
+// step too, and a cut needs a crossing: it has none where the denoted circle passes the line.
+func tangentCharge(ei, sj ubEnd) func(Point2) float64 {
+	return func(held Point2) float64 {
+		own := max(endCharge(ei, held), endCharge(sj, held))
+		if !ei.cut && !sj.cut && ei.p == held && sj.p == held {
+			return own // the recorded corner, whose arc endCharge leaves to the record
+		}
+		off := max(brepgeom.RadialOffsetUpper(ei.seg, held), brepgeom.RadialOffsetUpper(sj.seg, held))
+		switch {
+		case off == 0:
+			return own
+		case ei.cut || sj.cut:
+			return max(own, crossingOffset(ei, sj, held))
+		}
+		return proofbound.AbsSumUpper(own, off)
+	}
 }
 
 // StateCrossings lets the engine hold a crossing that is a pair of floats at those floats, without a displacement.
@@ -315,26 +382,24 @@ func tangentFoot(line, circle Carrier) (Point2, bool) {
 // there (agent-docs/modify-design.md Part O §4.3), or a line and a circle whose
 // crossing the side test cannot place and that are not exactly tangent, such
 // as an offset arc join meeting an oblique offset line at its foot. The point
-// is taken as recorded, with the larger walked allowance, so no float sign
-// decides it. It is keyed by side, and a later loop must reach the key at the
+// is taken as recorded and charged by crossingCharge, so no float sign decides
+// it. Two cuts whose walks end at one point prove no crossing: where their
+// carriers have none, the junction misses. It is keyed by side, and a later loop must reach the key at the
 // same point: a different point under one key misses, so two crossings are
 // never merged into one vertex.
 func (b *Engine) recordedJunction(ci, cj Carrier, ei, sj ubEnd, side int) (Point2, float64, error) {
 	pair := ubPair(ci, cj)
-	key := ubKey{c1: pair[0], c2: pair[1], side: side}
-	delta := math.Max(ei.allow, sj.allow)
-	entry, ok := b.table[key]
-	switch {
-	case !ok:
-		entry = ubEntry{p: ei.p, delta: delta}
-	case entry.p != ei.p:
+	charge := crossingCharge(ei, sj, ei.p, false)
+	held, delta, ok := b.hold(ubKey{c1: pair[0], c2: pair[1], side: side}, ei.p, func(held Point2) float64 {
+		if held != ei.p {
+			return math.Inf(1)
+		}
+		return charge(held)
+	})
+	if !ok {
 		return Point2{}, 0, brepgeom.ErrStackedWallMiss
-	default:
-		entry.delta = math.Max(entry.delta, delta)
 	}
-	b.table[key] = entry
-	b.allow = math.Max(b.allow, entry.delta)
-	return entry.p, entry.delta, nil
+	return held, delta, nil
 }
 
 // circleCrossing is the junction of two circles the arrangement cut at their
@@ -358,28 +423,15 @@ func (b *Engine) circleCrossing(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Poi
 		side = s
 	}
 	key := ubKey{c1: pair[0], c2: pair[1], side: side}
-	entry, ok := b.table[key]
-	if !ok {
-		entry = ubEntry{p: b.keptCrossing(ei.p, ci, cj)}
-		if q, exact := b.exactCrossing(ei, sj, entry.p, entry.p != ei.p); exact {
-			entry.p = q
-		}
-		if b.oppositeAt(key, entry.p) {
-			return Point2{}, 0, false
-		}
+	p := b.keptCrossing(ei.p, ci, cj)
+	q, exact := b.exactCrossing(ei, sj, p, p != ei.p)
+	if exact {
+		p = q
 	}
-	off := crossingOffset(ei, sj, entry.p)
-	if proofbound.IsNonFinite(off) {
+	if _, ok := b.table[key]; !ok && b.oppositeAt(key, p) {
 		return Point2{}, 0, false
 	}
-	if off != 0 || b.crossings == nil {
-		// A held point that is the crossing itself owes nothing for the walks that led to it.
-		off = max(off, ei.allow, sj.allow)
-	}
-	entry.delta = max(entry.delta, off)
-	b.table[key] = entry
-	b.allow = math.Max(b.allow, entry.delta)
-	return entry.p, entry.delta, true
+	return b.hold(key, p, crossingCharge(ei, sj, p, exact))
 }
 
 // certainCircleSide is circleSide(pair, p) where p lies more than twice allow
@@ -477,7 +529,9 @@ func (b *Engine) AddFaceRegion(outer Loop, holes []Loop, level int, outward bool
 }
 
 // RecordJunctions reads every slab loop's junctions, then marks the levels
-// where a junction starts, ends or changes carriers as vertex events.
+// where a junction starts, ends or changes as vertex events. The same two
+// carriers walked another way are another junction: a groove's wall and the wall
+// of a key above it lie on one plane, on two sides of the round wall they meet.
 func (b *Engine) RecordJunctions(n int) {
 	for k, loops := range b.SlabLoops {
 		for _, loop := range loops {
@@ -486,16 +540,16 @@ func (b *Engine) RecordJunctions(n int) {
 			}
 			for i, u := range loop.Units {
 				if b.junctions[u.From] == nil {
-					b.junctions[u.From] = map[int][2]Carrier{}
+					b.junctions[u.From] = map[int][2]turn{}
 				}
 				prev := loop.Units[(i+len(loop.Units)-1)%len(loop.Units)]
 				if _, taken := b.junctions[u.From][k]; taken {
 					// Two loops of one slab meeting at a point share no
 					// vertical edge this build can state.
-					b.junctions[u.From][k] = [2]Carrier{}
+					b.junctions[u.From][k] = [2]turn{}
 					continue
 				}
-				b.junctions[u.From][k] = ubPair(prev.Carrier, u.Carrier)
+				b.junctions[u.From][k] = [2]turn{turnOf(prev), turnOf(u)}
 			}
 		}
 	}
@@ -508,6 +562,20 @@ func (b *Engine) RecordJunctions(n int) {
 			}
 		}
 	}
+}
+
+// turn is one side of a junction: the carrier, and the way a loop walks it.
+type turn struct {
+	carrier      Carrier
+	ccw, forward bool
+}
+
+func turnOf(u Unit) turn {
+	t := turn{carrier: u.Carrier, ccw: u.CCW, forward: u.Forward}
+	if u.Carrier.Kind == ubPlane { // whose unit states its way by its ends alone
+		t.forward = u.From.U < u.To.U || u.From.V < u.To.V
+	}
+	return t
 }
 
 // CutsOnLine lists the vertices at level lying strictly inside a plane

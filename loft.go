@@ -36,12 +36,14 @@ type LoftSplit struct {
 // order (p0 of s0, then p1 of s1): a foreign, stale, invalid, or
 // unrecordable profile is the seam's own sentinel.
 //
-// Every corresponding segment pair must be same-kind, over the recorded
-// segment type: both LineSeg, both ArcSeg, both CircleSeg, or both the same
-// Tier A free-form type (SplineSeg, ClosedSplineSeg, a NURBSSeg with equal
-// weights, or FitSplineSeg). An ArcSeg paired against a CircleSeg, or a
-// SplineSeg against a FitSplineSeg, is a mixed-kind pairing like any other,
-// and a mixed-kind pairing is [ErrUnsupported] (§1, P5, S3). A free-form pair
+// A corresponding segment pair is two segments of one recorded type (LineSeg,
+// ArcSeg, CircleSeg, or one Tier A free-form type: SplineSeg, ClosedSplineSeg,
+// a NURBSSeg with equal weights, or FitSplineSeg), a line against an open
+// free-form segment, or any two of a line, an arc and a piece of a circle, as
+// [LoftCommand.Splits] cuts one. The two are joined at equal shares of their
+// parameters, which on a line or an arc is the share of its length. Any other
+// pair, such as a SplineSeg against a FitSplineSeg or a whole circle against a
+// line, is [ErrUnsupported] (§1, P5, S3). A free-form pair
 // whose two curves convert to different Bézier span counts uses exact common
 // subdivision (§5.1). A circular or free-form pair's walls are chorded
 // (§5.1), which carries three refusals of its own, each [ErrUnsupported]: a
@@ -124,12 +126,14 @@ func (c *LoftCommand) Alignment(offsets ...int) *LoftCommand {
 // TStart + f·(TEnd − TStart) of the segment, which is proportional to length on a
 // line and a parameter of the curve on any other kind. The pieces follow each
 // other in the loop's walk order. [LoftCommand.Alignment] then applies to the
-// split loops, and a wall's source role names the split segment index.
+// split loops, and a wall's source role names the split segment index. A square
+// lofts to a circle once one side of the square is cut at its middle and the
+// circle at its eighths 1, 3, 5 and 7.
 //
 // A second call replaces the first. A split index outside its loop, a fraction
 // outside (0, 1) or not increasing, a segment split twice, and a fraction that
 // rounds onto its neighbour are [ErrDegenerate]. Loops still holding different
-// segment counts, or a pair still of different kinds, after the splits are
+// segment counts, or a pair [Loft] does not admit, after the splits are
 // [ErrUnsupported] as without the method, and the crossing of a correspondence
 // that twists is reported by [Document.Verify].
 func (c *LoftCommand) Splits(first, second []LoftSplit) *LoftCommand {

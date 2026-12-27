@@ -567,6 +567,7 @@
 13	0.01	TestBuildsOrRetiresABodyPredicate
 13	0.03	TestChamferConvexCapPreconditions
 13	8.80	TestChamferKeyholeRimRunRefusesAnotherFaceInReach
+13	0.20	TestChamferKeyholeRimLeavesAPinInTheSlot
 13	0.04	TestConeFromFaceCommand
 13	0.40	TestContainedCutSourceMassProperties
 13	0.10	TestContainedCutUsesCertifiedSourceVolumeAndRecordsHistory

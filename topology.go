@@ -220,6 +220,11 @@ type NURBSCurve struct{}
 
 // FacetedCurve is a polygonal edge. Bound encloses the displacement from its
 // held chord chain to the curve it represents.
+//
+// Known gap: after a cut that only grazes a curved face, part of the true curve
+// can lie farther than Bound from the chain. In one cut of a unit cylinder held as
+// 16 facets, by the plane y = 1 - z/1000, Bound is about 0.197 mm while the true
+// rim point (0, 1, 0) lies more than 4.815 mm from the chain.
 type FacetedCurve struct{ Bound units.Value }
 
 func (Line3) curve()            {}
@@ -526,6 +531,12 @@ func (e *Edge) IsFree() bool { return len(e.n.Faces) == 1 }
 // evaluator cannot build refuses the same way rather than publish an
 // understated Bound. A rim of a Loft that was built from straight chords is
 // that chord, and reads its length.
+//
+// Known gap: a cut that only grazes a curved face can leave a kept straight
+// edge's length too large, because it does not cover a part removed between the
+// round cutter's flat facets and its true surface. In one such cut the true cutter
+// splits the edge into two pieces of about 5.87357 mm in total, while Length reads
+// 6 mm with a bound below 3e-15 mm.
 func (e *Edge) Length() (Measurement, error) {
 	if e.n.LengthUnbounded {
 		return Measurement{}, fmt.Errorf(`%w: this edge's true length has no proven bound this evaluator can publish`, ErrUnsupported)

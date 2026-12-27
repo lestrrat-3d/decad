@@ -70,7 +70,7 @@ func StationCapGate(p0, p1 momentinput.Profile, recordArea [2]float64, offsets [
 		for j := range n {
 			k := (j + off) % n
 			w0, w1 := walks0[i][j], walks1[i][k]
-			if w0.Kind != survey2d.WalkCircular || w1.Kind != survey2d.WalkCircular {
+			if w0.Kind != survey2d.WalkCircular && w1.Kind != survey2d.WalkCircular || !IsChordedPair(w0, w1) {
 				continue
 			}
 			m, _, _, err := SettleRecordStationCount(w0, w1, loops0[i].Segments[j], loops1[i].Segments[k], target)

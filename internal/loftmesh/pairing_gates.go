@@ -2,6 +2,7 @@ package loftmesh
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
@@ -88,7 +89,7 @@ func ValidateRecordWalks(p0, p1 momentinput.Profile, pl0, pl1 sectionrecord.Plan
 
 	for i := range loops0 {
 		if len(loops0[i].Segments) != len(loops1[i].Segments) {
-			return nil, nil, nil, fmt.Errorf(`%w: loop %d has %d segments on the first profile and %d on the second; a loft has no one-to-one pairing for a segment-count mismatch`,
+			return nil, nil, nil, fmt.Errorf(`%w: loop %d has %d segments on the first profile and %d on the second; a loft has no one-to-one pairing for a segment-count mismatch; cut segments of the shorter loop with LoftCommand.Splits`,
 				decaderr.ErrUnsupported, i, len(loops0[i].Segments), len(loops1[i].Segments))
 		}
 	}
@@ -164,20 +165,15 @@ func ProfilePlaneGate(pl0, pl1 sectionrecord.PlaneRecord) error {
 }
 
 // SameKindGate is agent-docs/loft-design.md Table S row S3 and Table P row P5: a
-// pairing is admitted only when the two RECORDED SEGMENT TYPES are the same
-// one of those §1 and P5 enumerate — both LineSeg, both ArcSeg, both
-// CircleSeg, or both the same Tier A free-form type (PairType) — so a
-// mixed-kind pair, a SplineSeg against a FitSplineSeg among them, refuses with
-// ErrUnsupported.
+// pairing is admitted when the two RECORDED SEGMENT TYPES are the same one of
+// those §1 and P5 enumerate — both LineSeg, both ArcSeg, both CircleSeg, or both
+// the same Tier A free-form type (PairType) — or when two of the line, the open
+// arc and the piece of a circle meet (§3.2). Every other pair, a SplineSeg
+// against a FitSplineSeg among them, refuses with ErrUnsupported.
 //
-// The test is on the CONCRETE recorded type, never on the resolved walk's
-// own survey2d.WalkKind. survey2d.WalkCircular is one kind for a circle and an arc alike
-// (extrude.go), so a survey2d.WalkKind test would admit an ArcSeg paired against a
-// CircleSeg — a pairing §1 names mixed-kind and refuses, and one §5.1 has no
-// station correspondence for, since it classifies an ArcSeg side as OPEN
-// with m+1 station points and a full-turn CircleSeg side as CLOSED with m
-// cyclic stations and states no rule for one of each. Admitting by concrete
-// type is what keeps the code inside the contract the document carries.
+// The test is on the CONCRETE recorded type and range, never on the resolved
+// walk's own survey2d.WalkKind: a whole circle has no ends and pairs with a whole
+// circle alone.
 //
 // Beside S3 sits S7's STRUCTURAL arm (agent-docs/loft-design.md Table S row S7,
 // Table P row P5, and §4's gate-order paragraph, which places both arms):
@@ -207,12 +203,10 @@ func SameKindGate(seg0, seg1 sectionrecord.CurveSegment, loop, j, k int) error {
 	if lineAgainstFreeform(t0, t1) {
 		return nil
 	}
-	if t0 == PairUnadmitted || t0 != t1 {
-		return fmt.Errorf(`%w: loop %d segment %d of the first profile and segment %d of the second are not the same admitted segment type; this evaluator pairs two LineSegs, two ArcSegs, two CircleSegs, or two segments of the same Tier A free-form kind only`,
+	mixed := t0 != t1 && openAnalytic(seg0) && openAnalytic(seg1)
+	if !mixed && (t0 == PairUnadmitted || t0 != t1) {
+		return fmt.Errorf(`%w: loop %d segment %d of the first profile and segment %d of the second are not an admitted pair; this evaluator pairs two segments of one admitted type, a line against a Tier A free-form segment, or any two of a line, an arc and a piece of a circle`,
 			decaderr.ErrUnsupported, loop, j, k)
-	}
-	if t0 != PairArc && t0 != PairCircle {
-		return nil
 	}
 	ccw0, ok0 := circularSegmentCCW(seg0)
 	ccw1, ok1 := circularSegmentCCW(seg1)
@@ -321,6 +315,23 @@ func PlanesCoincide(a, b sectionrecord.PlaneRecord) bool {
 	}
 	d := proof.Xsub(proof.XptOf(b.Origin), proof.XptOf(a.Origin))
 	return proof.XdotSign(na, d) == 0
+}
+
+// openAnalytic reports a line, an arc, or a circle recorded over less than a full turn: the segments with two ends that
+// pair with one another whatever their types.
+func openAnalytic(seg sectionrecord.CurveSegment) bool {
+	seg, err := sectionrecord.NormalizeSegment(seg)
+	if err != nil {
+		return false
+	}
+	switch s := seg.(type) {
+	case sectionrecord.LineSeg, sectionrecord.ArcSeg:
+		return true
+	case sectionrecord.CircleSeg:
+		return math.Abs(s.TEnd-s.TStart) < 1
+	default:
+		return false
+	}
 }
 
 // lineAgainstFreeform reports a pair of one LineSeg and one open free-form

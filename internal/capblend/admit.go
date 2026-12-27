@@ -43,16 +43,23 @@ func RequireNotReceiver(payload topo.Payload, op string) error {
 // proof budget charges and the first refusal reported.
 func OccupiedVolumeAdmission(budget *proofbound.WorkBudget, cbp Payload) (error, error) {
 	sharp, restate := cbp.cornerClass()
-	return admission(budget, cbp, sharp, restate)
+	return admission(budget, cbp, sharp, restate, restate)
 }
 
-// ExactOccupiedVolumeAdmission is OccupiedVolumeAdmission for a band whose
+// ConeOccupiedVolumeAdmission is OccupiedVolumeAdmission for a band whose
 // mesh proof charges no near-tangent corner and no restated arc: a route L
 // band of a brep body (brepbandmesh), whose volume terms are its own. It
-// admits only line-line miters, exactly tangent joins and whole turns, and
-// refuses a reflex corner, whose connector term its volume terms do not carry.
+// admits line-line miters, exactly tangent joins, whole turns, and a chamfer's
+// reflex corner, whose apex fan those terms carry (ConnectorVolume).
+func ConeOccupiedVolumeAdmission(budget *proofbound.WorkBudget, cbp Payload) (error, error) {
+	return admission(budget, cbp, nil, false, connectorsAdmitted(cbp))
+}
+
+// ExactOccupiedVolumeAdmission is ConeOccupiedVolumeAdmission without the
+// reflex corner. The chamfers it admits are the ones breprecord.OfCapBlend
+// restates, and the ones a body with a side notch keeps exact.
 func ExactOccupiedVolumeAdmission(budget *proofbound.WorkBudget, cbp Payload) (error, error) {
-	return admission(budget, cbp, nil, false)
+	return admission(budget, cbp, nil, false, false)
 }
 
 // cornerClass is the near-tangent amounts and the restatement a payload's
@@ -80,7 +87,7 @@ func (cbp Payload) cornerClass() (capband.SharpAmounts, bool) {
 	return cbp.sharpAmounts, true
 }
 
-func admission(budget *proofbound.WorkBudget, cbp Payload, sharp capband.SharpAmounts, restate bool) (error, error) {
+func admission(budget *proofbound.WorkBudget, cbp Payload, sharp capband.SharpAmounts, restate, reflex bool) (error, error) {
 	return capband.OccupiedVolumeAdmission(budget, cbp.Noun(), cbp.Loops(), cbp.StartLoops, cbp.EndLoops,
 		func(li int, loop sectionrecord.LoopRecord) ([]survey2d.SideWalk, func() ([]bool, error), error) {
 			cl, err := OneLoopCornerLoop(budget, loop, freeform.NewFreeformWork())
@@ -98,7 +105,7 @@ func admission(budget *proofbound.WorkBudget, cbp Payload, sharp capband.SharpAm
 				}
 				return arcs, nil
 			}, nil
-		}, sharp, restate, restate)
+		}, sharp, restate, reflex)
 }
 
 // sharpAmounts is a draft view's per-walk amounts for loop li and the
