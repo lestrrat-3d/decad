@@ -18,8 +18,8 @@ import (
 // shellOrthogonal shells a faceted solid every one of whose faces squares to a world axis, such as a
 // mesh solid made by SolidFromMesh (agent-docs/orthogonal-design.md). An inward shell of a Boolean
 // result goes to internal/gridshell first, and one it leaves is built as a mesh solid's. The cavity is the solid eroded by a cube of side 2t,
-// computed on a grid of the solid's coordinates and those coordinates ± t, with the slab twice t
-// thick over each removed face joined to the solid first so the cavity opens through it; the
+// computed on a grid of the solid's coordinates and those coordinates ± t, where only the faces that are not
+// removed ask for a wall; the
 // result is the body cut by that cavity, made a mesh solid. ok is false when the route does not
 // apply, and the caller takes the receiver's own route: the receiver is not a faceted body, it
 // holds a vertex with a bound, or a triangle is not square to an axis.
