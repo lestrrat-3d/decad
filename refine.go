@@ -2,6 +2,7 @@ package decad
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
@@ -52,6 +53,9 @@ const refineWorkLimit = 1 << 28
 // rebuilds it with finer caps until its bound is at most maxBound. The result
 // has new vertices and readings and keeps the bound for later Unions and Cuts.
 //
+// An exact bore across a bore keeps its faces and can chord them anew when the
+// original mesh is too coarse for maxBound.
+//
 // maxBound is a length: wrong kind is ErrUnitKind, non-finite ErrNotFinite,
 // negative ErrNegativeMagnitude and zero ErrDegenerate. A nil context or body
 // is ErrDegenerate, returned by Do. A canceled context stops the certificate before the
@@ -96,8 +100,8 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 	if source.Kind() != BodySolid {
 		return nil, fmt.Errorf(`%w: Refine needs a solid body`, ErrNotSolid)
 	}
-	if _, ok := ownNode(source).ReadPayload().(boredshaft.Holes); ok {
-		return refineCrossedHole(ctx, d, source, maxBound)
+	if holes, ok := ownNode(source).ReadPayload().(boredshaft.Holes); ok {
+		return refineCrossedHole(ctx, d, source, holes, maxBound, target)
 	}
 	if err := readOperands(ctx, &source); err != nil {
 		return nil, err
@@ -193,11 +197,14 @@ func refineSectorJoin(ctx context.Context, d *Document, source *Body,
 	return commitModifyResult(ctx, OperationRefine, source, bodyHandle(node))
 }
 
-// refineCrossedHole refines a prism with a bore across one of its holes. Its record states the faces exactly and every
-// mesh is chorded from them, so a mesh at maxBound is the whole proof, and the result is a copy of the record.
-func refineCrossedHole(ctx context.Context, d *Document, source *Body, maxBound units.Value) (*Body, error) {
-	if _, err := source.Tessellate(ctx, maxBound); err != nil {
-		return nil, err
+// refineCrossedHole copies the exact faces and keeps the original mesh when it meets maxBound.
+// A mesh floor above maxBound permits a new chording, checked on the copy before it is committed.
+func refineCrossedHole(ctx context.Context, d *Document, source *Body, holes boredshaft.Holes,
+	maxBound units.Value, target float64) (*Body, error) {
+	_, heldErr := source.Tessellate(ctx, maxBound)
+	_, tooCoarse := errors.AsType[*MeshBoundError](heldErr)
+	if heldErr != nil && !tooCoarse {
+		return nil, heldErr
 	}
 	ref := d.producerAt(ctx)
 	place := func(ctx context.Context, shape *Body) (*Body, error) {
@@ -217,6 +224,25 @@ func refineCrossedHole(ctx context.Context, d *Document, source *Body, maxBound 
 	}
 	if !ok {
 		return nil, fmt.Errorf(`%w: Refine of a bore across a bore needs a document that can put the mesh off`, ErrUnsupported)
+	}
+	if tooCoarse {
+		out.cut.build = func(ctx context.Context) (*Body, error) {
+			env := envOf(documentNode(d), ref)
+			chord := target / 2 // leave room for the charges where two walls meet
+			mesh, err := holeMeshAt(ctx, env, holes, chord, chord)
+			if err != nil {
+				return nil, err
+			}
+			shape, err := crossMeshBody(ctx, env, out, mesh)
+			out.cut.direct.Store(err == nil)
+			return shape, err
+		}
+		if _, err := out.Tessellate(ctx, maxBound); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, ctxErr
+			}
+			return nil, heldErr
+		}
 	}
 	return commitModifyResult(ctx, OperationRefine, source, out)
 }
