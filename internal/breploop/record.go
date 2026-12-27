@@ -545,6 +545,11 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) 
 			junctions = append(junctions, j)
 		}
 	}
+	var strips []blendStrip
+	read, reach := map[int]struct{}{}, 0.0
+	// A loop network's vertex, and a corner beside an earlier blend, can take a sphere, which changes more than the
+	// two strips' circles: only the whole corner square is read there.
+	round := r.Kind == breprecord.BandFillet && net == nil && len(r.Payload.LoopBands) == 0
 	for _, sel := range sels {
 		setback := sel.Setback
 		f := r.Payload.Faces[sel.Face]
@@ -566,7 +571,26 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) 
 		faces[sel.Face].Delta = math.Max(faces[sel.Face].Delta, delta)
 		sideZ, sideDelta := band.SideLevel(f)
 		sideRef := eF.Canon(0, 0, sideZ)[n]
+		cl, err := capblend.OneLoopCornerLoop(r.Budget, f.RegionLoop(sel.Loop), work)
+		if err != nil {
+			return breprecord.Payload{}, err
+		}
+		var joins []offset2d.Join
+		if len(cl.Walks) != 1 || !cl.Walks[0].Closed {
+			if joins, err = views[sel.Face].OffsetJoins(r.Budget, sel.Loop, cl, setback.Dc); err != nil {
+				return breprecord.Payload{}, r.WrapFace(sel.Face, err)
+			}
+		}
+		own, ok := r.stripsOf(sel, nil, cl.Walks, joins, setback, sideRef, round)
+		if !ok {
+			return breprecord.Payload{}, r.Refuse("SL1", `a blended loop takes a free-form walk`)
+		}
+		strips, reach = append(strips, own...), max(reach, proofbound.AbsSumUpper(faces[sel.Face].Delta, sideDelta))
+		read[sel.Face] = struct{}{}
 		for s, b := range sel.Beside {
+			if b.Terminal == nil {
+				read[r.Topology.Uses[b.Use].Face] = struct{}{}
+			}
 			if b.Terminal != nil {
 				// A (bt) segment changes no record face: the earlier band's
 				// terminal moves the radius into the body and becomes a
@@ -607,6 +631,11 @@ func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) 
 			}
 		}
 		bands = append(bands, band)
+	}
+
+	// A face no audit here reads can still cross a blend in space.
+	if err := r.requireBlendClear(strips, read, reach, false); err != nil {
+		return breprecord.Payload{}, err
 	}
 
 	// The (pl) faces' audit, after every face F's.

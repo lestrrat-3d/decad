@@ -4390,9 +4390,7 @@ walks offset. A material-wedge mismatch bars route E before the single-edge
 band is tried.
 
 A face the audits do not read, such as the floor of a blind pocket under the
-strip, must stand clear of the box of every strip, or, where it meets a
-straight strip's box, lie strictly past that strip's inclined face in exact
-arithmetic.
+strip, must pass the clearance check below.
 
 The one or two band patches are planar quadrilaterals between the side and
 cap walks. Two selected walks meet at the exact intersection of their shifted
@@ -4423,12 +4421,24 @@ recorded foot, and each strip's area, normal and flux charge the contour's
 distance from the true offset and the levels' rounding. The band's volume and
 moments are a complete loop's sums over the strips it has.
 
-The section audits do not read a face that meets the strips only in space,
-such as the floor of a blind bore below them.
-`internal/breploop/strip_clear.go` therefore refuses unless the box of every
-such face, and of every earlier blend, lies apart from the box of each strip by
-more than the distances both state: a face's displacement, an earlier band's side
-level, and the new strip's contour, face level and side level.
+**Clearance, for every exact BRep blend.** A rewrite audits the blended face,
+the walls it trims and its end faces in their planes. A face elsewhere, such as
+the floor of a blind bore below the blend, is only met in space. Route E
+(`EdgeBlendsMeet`), complete loops, partial fillet chains and partial chamfers
+(`internal/breploop/strip_clear.go`) therefore walk every other face of the
+record and refuse when one is not proven clear of what the blend changes.
+
+- Boxes apart by more than the distances both state are clear.
+- Otherwise the blend's own face decides. A straight edge changes the triangle
+  between the edge and its two feet. A loop walk changes `a/dc + b/ds <= 1` for a
+  chamfer and the corner square outside its circle for a fillet, where `a` is the
+  distance into the face (radial beside an arc) and `b` the depth below it.
+- A face that touches only the two sides the blend trims, or only its outer
+  lines, is clear. A face that touches the blend face is not.
+- At a loop network's vertex, and beside an earlier blend, a corner can take a
+  sphere, so a fillet's circle is not read there.
+- A partial chamfer also holds every earlier blend's box apart from its strips.
+
 A selection the exact band refuses goes on to the routes that cut it.
 
 `internal/breploop/partial.go` holds the selection gate, the restatement
