@@ -4382,7 +4382,9 @@ walks offset. A material-wedge mismatch bars route E before the single-edge
 band is tried.
 
 A face the audits do not read, such as the floor of a blind pocket under the
-strip, must stand clear of the box of every strip.
+strip, must stand clear of the box of every strip, or, where it meets a
+straight strip's box, lie strictly past that strip's inclined face in exact
+arithmetic.
 
 The one or two band patches are planar quadrilaterals between the side and
 cap walks. Two selected walks meet at the exact intersection of their shifted
