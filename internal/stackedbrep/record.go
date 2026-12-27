@@ -268,6 +268,9 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 		entry.delta = max(entry.delta, hint.allow)
 		b.table[key] = entry
 	}
+	if cut && side != 0 {
+		b.passKept(entry.p, line, curve)
+	}
 	b.allow = math.Max(b.allow, entry.delta)
 	return entry.p, entry.delta, nil
 }

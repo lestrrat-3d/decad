@@ -1,6 +1,7 @@
 package prismboolean
 
 import (
+	"cmp"
 	"math"
 	"slices"
 
@@ -143,14 +144,20 @@ func roundEdge(e *topo.Edge) (center, axis r3.Vec, ok bool) {
 //   - result has a vertex inside such an edge at which nothing but the wall's own
 //     seam ends (seamEnd): the build cuts a circle's wall at every vertex on the
 //     circle, at every height, so a body that meets the wall low down splits the
-//     untouched top rim;
-//   - an edge of result runs over an end of such an edge; or
-//   - a vertex of result holds such an end at another float.
+//     untouched top rim; or
+//   - an edge of result runs over an end of such an edge.
+//
+// Where a vertex of result holds such an end at another float, it records that on
+// result (topo.Body.HeldCorners). Two vertices near one end keep nothing.
 func keepsRoundEdges(budget *proofbound.WorkBudget, operands []*topo.Body, result *topo.Body) (bool, error) {
 	kept := map[r3.Vec][]*topo.Edge{} // by centre
+	was := map[r3.Vec][]r3.Vec{}      // the points an operand's own operands held its corner at
 	for _, operand := range operands {
 		if _, joined := operand.UnionSources.(*SourcePrisms); !joined {
 			continue
+		}
+		for _, c := range operand.HeldCorners {
+			was[c.Now] = append(was[c.Now], c.Was)
 		}
 		for _, e := range topobuild.Edges(operand) {
 			if err := budget.Step(); err != nil {
@@ -165,6 +172,7 @@ func keepsRoundEdges(budget *proofbound.WorkBudget, operands []*topo.Body, resul
 		return true, nil
 	}
 	at := map[*topo.Vertex][]*topo.Edge{}
+	now := map[r3.Vec]r3.Vec{} // where result holds an end that it moved
 	for _, e := range topobuild.Edges(result) {
 		if err := budget.Step(); err != nil {
 			return false, err
@@ -177,16 +185,25 @@ func keepsRoundEdges(budget *proofbound.WorkBudget, operands []*topo.Body, resul
 		if !ok {
 			continue
 		}
-		for _, was := range kept[center] {
+		for _, old := range kept[center] {
 			if err := budget.Step(); err != nil {
 				return false, err
 			}
-			if was.Start == was.End {
+			if old.Start == old.End {
 				continue
 			}
-			for _, end := range []*topo.Vertex{was.Start, was.End} {
-				if insideRoundEdge(e, end) || movedOnto(e.Start, end) || movedOnto(e.End, end) {
+			for _, end := range []*topo.Vertex{old.Start, old.End} {
+				if insideRoundEdge(e, end) {
 					return false, nil
+				}
+				for _, v := range []*topo.Vertex{e.Start, e.End} {
+					if !movedOnto(v, end) {
+						continue
+					}
+					if have, ok := now[end.Position]; ok && have != v.Position {
+						return false, nil
+					}
+					now[end.Position] = v.Position
 				}
 			}
 		}
@@ -205,7 +222,41 @@ func keepsRoundEdges(budget *proofbound.WorkBudget, operands []*topo.Body, resul
 			}
 		}
 	}
+	result.HeldCorners = heldCorners(at, was, now)
 	return true, nil
+}
+
+// heldCorners lists what a selector needs to find result's corners by the points
+// its operands had them at: the ends that moved (now), and the points the
+// operands' own operands had (was) for every corner that is still there.
+func heldCorners(at map[*topo.Vertex][]*topo.Edge, was map[r3.Vec][]r3.Vec, now map[r3.Vec]r3.Vec) []topo.HeldCorner {
+	var out []topo.HeldCorner
+	for from, to := range now {
+		out = append(out, topo.HeldCorner{Was: from, Now: to})
+	}
+	if len(was) != 0 {
+		there := make(map[r3.Vec]struct{}, len(at))
+		for v := range at {
+			there[v.Position] = struct{}{}
+		}
+		for held, froms := range was {
+			to, moved := now[held]
+			if !moved {
+				to = held
+			}
+			if _, ok := there[to]; !ok {
+				continue
+			}
+			for _, from := range froms {
+				out = append(out, topo.HeldCorner{Was: from, Now: to})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b topo.HeldCorner) int {
+		return cmp.Or(cmp.Compare(a.Was.X, b.Was.X), cmp.Compare(a.Was.Y, b.Was.Y), cmp.Compare(a.Was.Z, b.Was.Z),
+			cmp.Compare(a.Now.X, b.Now.X), cmp.Compare(a.Now.Y, b.Now.Y), cmp.Compare(a.Now.Z, b.Now.Z))
+	})
+	return slices.Compact(out)
 }
 
 // movedOnto reports whether v and end hold one point at two floats, as far as

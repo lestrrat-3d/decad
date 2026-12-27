@@ -18,6 +18,8 @@ type keptPoints struct {
 	spans map[[2]Point2][][2]int
 	// claimed is the crossing each point stands for.
 	claimed map[Point2]ubKey
+	// passed holds the points another float took the place of (passKept).
+	passed map[Point2]struct{}
 }
 
 // Keep makes p, an end of an operand's round edge about center, a vertex of
@@ -95,6 +97,9 @@ func (b *Engine) recordKept(c Carrier) {
 	}
 	b.kept.recorded[c] = struct{}{}
 	for _, p := range b.kept.byCenter[c.A] {
+		if _, passed := b.kept.passed[p]; passed {
+			continue
+		}
 		if off := circleDistanceUpper(c, p); off <= keptReach(c) {
 			b.record(p, off, c)
 			b.allow = math.Max(b.allow, off)
@@ -124,6 +129,28 @@ func (b *Engine) keptCrossing(p Point2, ci, cj Carrier) Point2 {
 		}
 	}
 	return p
+}
+
+// passKept drops the points kept on curve that hold the crossing at p off line's
+// own coordinate, which a flat wall's vertex cannot leave. The body then has one
+// vertex there, at p, and the caller of the build records that it stands for the
+// operand's corner (topo.Body.HeldCorners). Two vertices that close would miss.
+func (b *Engine) passKept(p Point2, line, curve Carrier) {
+	for _, k := range b.kept.byCenter[curve.A] {
+		if k == p || onPlane(line, k) || math.Hypot(k.U-p.U, k.V-p.V) > keptReach(curve) {
+			continue
+		}
+		if _, taken := b.kept.claimed[k]; taken {
+			continue
+		}
+		if b.kept.passed == nil {
+			b.kept.passed = map[Point2]struct{}{}
+		}
+		b.kept.passed[k] = struct{}{}
+		if v, ok := b.verts[k]; ok && !slices.ContainsFunc(v.carriers, func(c Carrier) bool { return c.Kind != ubCircle || c.A != curve.A }) {
+			delete(b.verts, k)
+		}
+	}
 }
 
 // oppositeAt reports whether the pair's other crossing is held at p: one kept

@@ -203,7 +203,9 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[sweepmitre.Payload]():   {"Held"},
 	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "PointReading", "MassReading", "KeptMesh", "SweepRadii", "SizePoints", "ExactFaces", "GeometryPending", "HeldChecks",
 		// UnionSources only lets a later Boolean build from exact sections. It says nothing about this body.
-		"UnionSources"},
+		"UnionSources",
+		// HeldCorners only lets a selector find a corner by the point an operand held it at.
+		"HeldCorners"},
 	// Surface is the HeldChecks of the body the mesh is held by. Refused reads the kept answer of a check whose inputs
 	// the digest holds, and no payload keeps a mesh that has it set.
 	reflect.TypeFor[topo.Mesh]():         {"Surface", "Refused", "Kept"},
