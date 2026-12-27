@@ -4256,3 +4256,6 @@
 10	0.50	TestChamferSideAndLoopEdgesInOneCall
 2	0.20	TestBlendRimPastTheWallByARounding
 3	0.20	TestSteppedBoxClearanceWhereABoxTouches
+10	5.0	TestRefineCoilWithItsTwoLegs
+10	30.0	TestRefineSpringJoinedByPairs
+10	30.0	TestRefineSpringJoinedAtOnce
