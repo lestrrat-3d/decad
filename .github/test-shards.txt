@@ -772,6 +772,5 @@
 15	1.0	TestUnionManyHoledLeavesOperandSources
 4	0.05	TestSectionOutlineOfAMeshRestatedAtTheBoundaryBound
 15	0.50	TestSharedConeFoldedMoveDeclinesInTheOperation
-4	0.50	TestCountersunkPlateSecondShapeIsItsOwnMesh
 8	0.10	TestBlendedRimKeepsItsRoundingCharge
 8	0.10	TestSecondShapeKeepsTheSourceChecks
