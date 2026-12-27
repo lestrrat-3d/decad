@@ -229,12 +229,6 @@ func attachBossShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body,
 	if len(band.Rounds) != 0 {
 		return patches, nil
 	}
-	role := LoopBand{Face: band.LedgeFace, Kind: BandFillet}
-	n := len(sideCo)
-	if n != 4 || len(capCo) != 4 {
-		return nil, fmt.Errorf(`%w: a rectangular boss shell band has %d side and %d cap edges, expected four each`,
-			decaderr.ErrUnsupported, n, len(capCo))
-	}
 	// Every root corner is a right angle, so each seam is the quarter of the
 	// ellipse with semi-axes t·√2 and t (filletband's κ = 1).
 	seamIv, err := filletband.QuarterEllipseLength(rIv, proofbound.PointInterval(big.NewRat(1, 1)))
@@ -243,76 +237,88 @@ func attachBossShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body,
 	}
 	seamLen, seamBound := heldOf(seamIv)
 	walks, insets := band.Rings()
-	if len(walks) != n {
-		return nil, fmt.Errorf(`%w: a rectangular boss shell's root outline does not hold four edges`, decaderr.ErrUnsupported)
+	const n = 4
+	if total := n * len(band.Rects); len(sideCo) != total || len(capCo) != total || len(walks) != total || len(insets) != total {
+		return nil, fmt.Errorf(`%w: a rectangular boss shell band has %d side and %d cap edges, expected four for each of %d bosses`,
+			decaderr.ErrUnsupported, len(sideCo), len(capCo), len(band.Rects))
 	}
-	if len(insets) != n {
-		return nil, fmt.Errorf(`%w: a rectangular boss shell's inset outline does not hold four edges`, decaderr.ErrUnsupported)
+	// attach builds the patches of boss b, whose hole of the ledge is its loop b.
+	attach := func(b int) error {
+		role := LoopBand{Face: band.LedgeFace, Loop: b, Kind: BandFillet}
+		rect := band.Rects[b]
+		sideCo, capCo := sideCo[n*b:n*(b+1)], capCo[n*b:n*(b+1)]
+		walks, insets := walks[n*b:n*(b+1)], insets[n*b:n*(b+1)]
+		roots := make([]sectionrecord.LineSeg, n)
+		seams := make([]*topo.Edge, n)
+		for k := range n {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			root, ok := walks[k].(sectionrecord.LineSeg)
+			inset, insetOK := insets[k].(sectionrecord.LineSeg)
+			if !ok || !insetOK {
+				return fmt.Errorf(`%w: a rectangular boss shell's root outline holds a curved segment`, decaderr.ErrUnsupported)
+			}
+			roots[k] = root
+			capV, sideV := capCo[k].Edge.Start, sideCo[k].Edge.Start
+			// The seam's ellipse is centred on root corner k at the root level.
+			// Its major axis points from the corner toward the inset corner, the
+			// seam's start at the cap ring; its minor axis points down to the
+			// corner at the side ring, a quarter turn on.
+			center := pl.Point(root.Start.U, root.Start.V, band.InterfaceZ)
+			if !bossSeamCornerPaired(root.Start, inset.Start, rect.Boss, band.T) ||
+				bossSeamFalsified(capV.Position, sideV.Position, center, down, band.T) {
+				return fmt.Errorf(`%w: a rectangular boss shell's ring corner %d is not its root corner's inset`, decaderr.ErrUnsupported, k)
+			}
+			major, ok := capV.Position.Sub(center).Normalize()
+			if !ok {
+				return fmt.Errorf(`%w: a rectangular boss shell seam has no major axis`, decaderr.ErrUnsupported)
+			}
+			axis, ok := major.Cross(down).Normalize()
+			if !ok {
+				return fmt.Errorf(`%w: a rectangular boss shell seam has no plane`, decaderr.ErrUnsupported)
+			}
+			seams[k] = topobuild.NewEdge(alloc, topo.Edge{Length: seamLen, LengthBound: seamBound,
+				Curve: surfacegeom.Ellipse3{Center: center, Axis: axis, Major: major,
+					SemiMajor: units.Millimeters(math.Sqrt2 * band.T), SemiMinor: units.Millimeters(band.T)},
+				Start: capV, End: sideV})
+		}
+		for i := range n {
+			next := (i + 1) % n
+			side, wall := sideCo[i].Edge, capCo[i].Edge
+			if wall.Start != seams[i].Start || wall.End != seams[next].Start ||
+				side.Start != seams[i].End || side.End != seams[next].End {
+				return fmt.Errorf(`%w: a rectangular boss shell root patch %d does not close on its ring vertices`, decaderr.ErrUnsupported, i)
+			}
+			side.Convex, wall.Convex = false, false
+			root := roots[i]
+			// stackedshell's gate proved the boss width and height exact, so
+			// each axis-aligned root edge's length is one exact difference.
+			du, dv := root.End.U-root.Start.U, root.End.V-root.Start.V
+			if (du == 0) == (dv == 0) {
+				return fmt.Errorf(`%w: a rectangular boss shell root edge is not axis-aligned`, decaderr.ErrUnsupported)
+			}
+			length := math.Abs(du) + math.Abs(dv)
+			// At angle α from the side ring, the patch's axial length is the root
+			// edge's length L less 2t·sin α, so its area is t·πL/2 − 2t².
+			lIv := proofbound.PointInterval(proofarith.FloatRat(length))
+			areaIv := proofbound.IntervalSub(proofbound.IntervalMul(proofbound.IntervalMul(rIv, lIv), proofbound.HalfPiInterval()),
+				proofbound.IntervalScale(proofbound.IntervalMul(rIv, rIv), big.NewRat(2, 1)))
+			cylinder := surfacegeom.Cylinder{Origin: pl.Point(root.Start.U, root.Start.V, band.InterfaceZ),
+				Axis: pl.Dir(du/length, dv/length, 0), Radius: units.Millimeters(band.T)}
+			if err := newPatch(role.PatchRole(i), cylinder, []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
+				{Edge: side, Forward: true},
+				{Edge: seams[next], Forward: false},
+				{Edge: wall, Forward: false},
+				{Edge: seams[i], Forward: true},
+			}})}, areaIv, side.Start); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
-	roots := make([]sectionrecord.LineSeg, n)
-	seams := make([]*topo.Edge, n)
-	for k := range n {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		root, ok := walks[k].(sectionrecord.LineSeg)
-		inset, insetOK := insets[k].(sectionrecord.LineSeg)
-		if !ok || !insetOK {
-			return nil, fmt.Errorf(`%w: a rectangular boss shell's root outline holds a curved segment`, decaderr.ErrUnsupported)
-		}
-		roots[k] = root
-		capV, sideV := capCo[k].Edge.Start, sideCo[k].Edge.Start
-		// The seam's ellipse is centred on root corner k at the root level.
-		// Its major axis points from the corner toward the inset corner, the
-		// seam's start at the cap ring; its minor axis points down to the
-		// corner at the side ring, a quarter turn on.
-		center := pl.Point(root.Start.U, root.Start.V, band.InterfaceZ)
-		if !bossSeamCornerPaired(root.Start, inset.Start, band.Boss, band.T) ||
-			bossSeamFalsified(capV.Position, sideV.Position, center, down, band.T) {
-			return nil, fmt.Errorf(`%w: a rectangular boss shell's ring corner %d is not its root corner's inset`, decaderr.ErrUnsupported, k)
-		}
-		major, ok := capV.Position.Sub(center).Normalize()
-		if !ok {
-			return nil, fmt.Errorf(`%w: a rectangular boss shell seam has no major axis`, decaderr.ErrUnsupported)
-		}
-		axis, ok := major.Cross(down).Normalize()
-		if !ok {
-			return nil, fmt.Errorf(`%w: a rectangular boss shell seam has no plane`, decaderr.ErrUnsupported)
-		}
-		seams[k] = topobuild.NewEdge(alloc, topo.Edge{Length: seamLen, LengthBound: seamBound,
-			Curve: surfacegeom.Ellipse3{Center: center, Axis: axis, Major: major,
-				SemiMajor: units.Millimeters(math.Sqrt2 * band.T), SemiMinor: units.Millimeters(band.T)},
-			Start: capV, End: sideV})
-	}
-	for i := range n {
-		next := (i + 1) % n
-		side, wall := sideCo[i].Edge, capCo[i].Edge
-		if wall.Start != seams[i].Start || wall.End != seams[next].Start ||
-			side.Start != seams[i].End || side.End != seams[next].End {
-			return nil, fmt.Errorf(`%w: a rectangular boss shell root patch %d does not close on its ring vertices`, decaderr.ErrUnsupported, i)
-		}
-		side.Convex, wall.Convex = false, false
-		root := roots[i]
-		// stackedshell's gate proved the boss width and height exact, so
-		// each axis-aligned root edge's length is one exact difference.
-		du, dv := root.End.U-root.Start.U, root.End.V-root.Start.V
-		if (du == 0) == (dv == 0) {
-			return nil, fmt.Errorf(`%w: a rectangular boss shell root edge is not axis-aligned`, decaderr.ErrUnsupported)
-		}
-		length := math.Abs(du) + math.Abs(dv)
-		// At angle α from the side ring, the patch's axial length is the root
-		// edge's length L less 2t·sin α, so its area is t·πL/2 − 2t².
-		lIv := proofbound.PointInterval(proofarith.FloatRat(length))
-		areaIv := proofbound.IntervalSub(proofbound.IntervalMul(proofbound.IntervalMul(rIv, lIv), proofbound.HalfPiInterval()),
-			proofbound.IntervalScale(proofbound.IntervalMul(rIv, rIv), big.NewRat(2, 1)))
-		cylinder := surfacegeom.Cylinder{Origin: pl.Point(root.Start.U, root.Start.V, band.InterfaceZ),
-			Axis: pl.Dir(du/length, dv/length, 0), Radius: units.Millimeters(band.T)}
-		if err := newPatch(role.PatchRole(i), cylinder, []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
-			{Edge: side, Forward: true},
-			{Edge: seams[next], Forward: false},
-			{Edge: wall, Forward: false},
-			{Edge: seams[i], Forward: true},
-		}})}, areaIv, side.Start); err != nil {
+	for b := range band.Rects {
+		if err := attach(b); err != nil {
 			return nil, err
 		}
 	}
@@ -380,40 +386,44 @@ func measureBossShell(ctx context.Context, bp Payload, body *topo.Body) error {
 	t := point(b.T)
 	h := sub(point(b.InterfaceZ), point(b.Z0))
 	hb := sub(point(b.TopZ), point(b.InterfaceZ))
-	bw, bh := point(b.Boss.Width()), point(b.Boss.Height())
-	plateV, bossV := mul(area(b.Plate), h), mul(area(b.Boss), hb)
-	lowerV := mul(area(b.Lower), sub(point(b.LowerZ), point(b.CavityBottomZ)))
 	upperHeight := sub(point(b.CavityTopZ), point(b.InterfaceZ))
-	upperV := mul(area(b.Upper), upperHeight)
 	t2, t3, t4 := mul(t, t), mul(mul(t, t), t), mul(mul(t, t), mul(t, t))
-	widths := add(bw, bh)
-	// At s = z1 − z in [0, t] the transition void is the boss rectangle
-	// inset by a(s) = sqrt(t² − s²) on every side, with sharp corners: the
-	// points at distance more than t from the root edges. Integrating
-	// (w − 2a)(d − 2a) over s gives wdt − (w+d)πt²/2 + 8t³/3.
-	bandV := add(sub(mul(area(b.Boss), t), scale(mul(widths, mul(pi, t2)), 1, 2)), scale(t3, 8, 3))
-	volume := sub(sub(add(plateV, bossV), add(lowerV, upperV)), bandV)
-	if volume.Lo.Sign() <= 0 {
-		return fmt.Errorf("%w: boss shell has no proven positive volume", decaderr.ErrUnsupported)
-	}
-	v, ve := heldOf(volume)
-	body.Volume = measurement.Measurement{Value: units.CubicMillimeters(v), Bound: units.CubicMillimeters(ve), Exactness: measurement.ExactnessOf(ve)}
 	// z is measured from the recorded frame origin, not from the plate base.
 	plateCZ := scale(add(point(b.Z0), point(b.InterfaceZ)), 1, 2)
 	bossCZ := scale(add(point(b.InterfaceZ), point(b.TopZ)), 1, 2)
 	upperCZ := scale(add(point(b.InterfaceZ), point(b.CavityTopZ)), 1, 2)
 	lowerCZ := scale(add(point(b.CavityBottomZ), point(b.LowerZ)), 1, 2)
-	// The same slices weighted by their height u = t − s above LowerZ:
-	// wdt²/2 + (2/3 − π/2)(w+d)t³ + 5t⁴/3.
-	bandZ := add(mul(point(b.LowerZ), bandV),
-		add(add(scale(mul(area(b.Boss), t2), 1, 2),
-			sub(scale(mul(widths, t3), 2, 3), scale(mul(pi, mul(widths, t3)), 1, 2))), scale(t4, 5, 3)))
-	mu := sub(sub(add(mul(plateV, centerU(b.Plate)), mul(bossV, centerU(b.Boss))),
-		add(mul(lowerV, centerU(b.Lower)), mul(upperV, centerU(b.Upper)))), mul(bandV, centerU(b.Boss)))
-	mv := sub(sub(add(mul(plateV, centerV(b.Plate)), mul(bossV, centerV(b.Boss))),
-		add(mul(lowerV, centerV(b.Lower)), mul(upperV, centerV(b.Upper)))), mul(bandV, centerV(b.Boss)))
-	mz := sub(sub(add(mul(plateV, plateCZ), mul(bossV, bossCZ)),
-		add(mul(lowerV, lowerCZ), mul(upperV, upperCZ))), bandZ)
+	plateV := mul(area(b.Plate), h)
+	lowerV := mul(area(b.Lower), sub(point(b.LowerZ), point(b.CavityBottomZ)))
+	volume := sub(plateV, lowerV)
+	mu := sub(mul(plateV, centerU(b.Plate)), mul(lowerV, centerU(b.Lower)))
+	mv := sub(mul(plateV, centerV(b.Plate)), mul(lowerV, centerV(b.Lower)))
+	mz := sub(mul(plateV, plateCZ), mul(lowerV, lowerCZ))
+	for _, r := range b.Rects {
+		bw, bh := point(r.Boss.Width()), point(r.Boss.Height())
+		bossV := mul(area(r.Boss), hb)
+		upperV := mul(area(r.Upper), upperHeight)
+		widths := add(bw, bh)
+		// At s = z1 − z in [0, t] the transition void is the boss rectangle
+		// inset by a(s) = sqrt(t² − s²) on every side, with sharp corners: the
+		// points at distance more than t from the root edges. Integrating
+		// (w − 2a)(d − 2a) over s gives wdt − (w+d)πt²/2 + 8t³/3.
+		bandV := add(sub(mul(area(r.Boss), t), scale(mul(widths, mul(pi, t2)), 1, 2)), scale(t3, 8, 3))
+		// The same slices weighted by their height u = t − s above LowerZ:
+		// wdt²/2 + (2/3 − π/2)(w+d)t³ + 5t⁴/3.
+		bandZ := add(mul(point(b.LowerZ), bandV),
+			add(add(scale(mul(area(r.Boss), t2), 1, 2),
+				sub(scale(mul(widths, t3), 2, 3), scale(mul(pi, mul(widths, t3)), 1, 2))), scale(t4, 5, 3)))
+		volume = add(volume, sub(sub(bossV, upperV), bandV))
+		mu = add(mu, sub(sub(mul(bossV, centerU(r.Boss)), mul(upperV, centerU(r.Upper))), mul(bandV, centerU(r.Boss))))
+		mv = add(mv, sub(sub(mul(bossV, centerV(r.Boss)), mul(upperV, centerV(r.Upper))), mul(bandV, centerV(r.Boss))))
+		mz = add(mz, sub(sub(mul(bossV, bossCZ), mul(upperV, upperCZ)), bandZ))
+	}
+	if volume.Lo.Sign() <= 0 {
+		return fmt.Errorf("%w: boss shell has no proven positive volume", decaderr.ErrUnsupported)
+	}
+	v, ve := heldOf(volume)
+	body.Volume = measurement.Measurement{Value: units.CubicMillimeters(v), Bound: units.CubicMillimeters(ve), Exactness: measurement.ExactnessOf(ve)}
 	ivs := []proofbound.RatInterval{mu, mv, mz}
 	var c [3]proofbound.BoundedScalar
 	for i, iv := range ivs {
@@ -445,13 +455,13 @@ func measureBossShell(ctx context.Context, bp Payload, body *topo.Body) error {
 func pocketShellOpenEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topology,
 	openAt map[brepgeom.EdgeKey]int,
 	placeVertex func([3]float64, float64, float64, float64) *topo.Vertex,
-	out *openSet, bi int) error {
+	out *openSet, bi int, site prismshell.PocketShellSite) error {
 	band := bp.PocketShell
-	e := btopo.Embeds[band.FloorFace]
+	e := btopo.Embeds[site.FloorFace]
 	for ring, spec := range []struct {
 		loop sectionrecord.LoopRecord
 		z    float64
-	}{{band.Rounded.Outer, band.FloorZ}, {band.CapProfile().Outer, band.LowerZ}} {
+	}{{site.Rounded.Outer, band.FloorZ}, {band.CapProfile(site).Outer, band.LowerZ}} {
 		view := prismrecord.Payload{Frame: band.Frame, Xform: bp.Xform, Z0: spec.z, Z1: spec.z}
 		for _, seg := range spec.loop.Segments {
 			if err := ctx.Err(); err != nil {
@@ -485,28 +495,38 @@ func pocketShellOpenEdges(ctx context.Context, alloc topo.Alloc, bp Payload, bto
 }
 
 // attachPocketShellBand reuses LF9's cylinder and sphere patches with a
-// virtual upward floor cap. The actual floor is downward-facing and supplies
+// virtual upward floor cap for each pocket. The actual floor is downward-facing and supplies
 // the square cap ring; the virtual cap is only the band's frame datum.
 func attachPocketShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref provenance.Producer,
 	bp Payload, open openSet) ([]*topo.Face, error) {
 	band := bp.PocketShell
-	bi := len(bp.LoopBands)
-	b := LoopBand{Face: band.FloorFace, Loop: 0, Orig: band.Rounded.Outer,
-		Setback: capblend.Setback{Dc: band.T, Ds: band.T}, Sigma: 1, Kind: BandFillet}
-	capRegion := band.CapProfile()
-	fake := Face{Frame: band.Frame, Region: &capRegion,
-		Z0: band.LowerZ, Z1: band.LowerZ, Outward: band.CapOutward(), Role: "pocketShellBand"}
-	copyBP := bp
-	copyBP.Faces = append([]Face(nil), bp.Faces...)
-	copyBP.Faces[band.FloorFace] = fake
-	copyBP.LoopBands = append(append([]LoopBand(nil), bp.LoopBands...), b)
 	embeds, err := Embeds(bp.Faces)
 	if err != nil {
 		return nil, err
 	}
-	patches, _, err := attachFilletBand(ctx, alloc, body, ref, copyBP, bi, open,
-		embeds[band.FloorFace], freeform.NewFreeformWork())
-	return patches, err
+	var out []*topo.Face
+	for i, site := range band.Sites() {
+		b := LoopBand{Face: site.FloorFace, Loop: 0, Orig: site.Rounded.Outer,
+			Setback: capblend.Setback{Dc: band.T, Ds: band.T}, Sigma: 1, Kind: BandFillet}
+		capRegion := band.CapProfile(site)
+		fake := Face{Frame: band.Frame, Region: &capRegion,
+			Z0: band.LowerZ, Z1: band.LowerZ, Outward: band.CapOutward(), Role: "pocketShellBand"}
+		copyBP := bp
+		copyBP.Faces = append([]Face(nil), bp.Faces...)
+		copyBP.Faces[site.FloorFace] = fake
+		copyBP.LoopBands = append(append([]LoopBand(nil), bp.LoopBands...), b)
+		// open lists this pocket's rings after the loop bands and the earlier pockets' rings.
+		view := open
+		view.cap = append(append([][]topo.CoEdge(nil), open.cap[:len(bp.LoopBands)]...), open.cap[len(bp.LoopBands)+i])
+		view.side = append(append([][]topo.CoEdge(nil), open.side[:len(bp.LoopBands)]...), open.side[len(bp.LoopBands)+i])
+		patches, _, err := attachFilletBand(ctx, alloc, body, ref, copyBP, len(bp.LoopBands), view,
+			embeds[site.FloorFace], freeform.NewFreeformWork())
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, patches...)
+	}
+	return out, nil
 }
 
 // measurePocketShell subtracts the eroded outer box and adds the exact
@@ -532,38 +552,42 @@ func measurePocketShell(ctx context.Context, bp Payload, body *topo.Body) error 
 	pocketH := sub(point(b.TopZ), point(b.FloorZ))
 	innerH := sub(point(b.CavityTopZ), point(b.CavityBottomZ))
 	obstacleH := sub(point(b.CavityTopZ), point(b.FloorZ))
-	w := sub(point(b.Pocket.U1), point(b.Pocket.U0))
-	d := sub(point(b.Pocket.V1), point(b.Pocket.V0))
-	perimHalf := add(w, d)
 	t2, t3, t4 := mul(t, t), mul(mul(t, t), t), mul(mul(t, t), mul(t, t))
 	outerV := mul(area(b.Outer), outerH)
-	pocketV := mul(area(b.Pocket), pocketH)
 	innerV := mul(area(b.Inner), innerH)
-	roundedArea := add(add(area(b.Pocket), scale(mul(perimHalf, t), 2, 1)), mul(pi, t2))
-	upperV := mul(roundedArea, obstacleH)
-	lowerV := add(add(mul(area(b.Pocket), t), scale(mul(mul(perimHalf, pi), t2), 1, 2)),
-		scale(mul(pi, t3), 2, 3))
-	obstacleV := add(upperV, lowerV)
-	volume := add(sub(sub(outerV, pocketV), innerV), obstacleV)
+	outerCZ := scale(add(point(b.Z0), point(b.TopZ)), 1, 2)
+	pocketCZ := scale(add(point(b.FloorZ), point(b.TopZ)), 1, 2)
+	innerCZ := scale(add(point(b.CavityBottomZ), point(b.CavityTopZ)), 1, 2)
+	volume := sub(outerV, innerV)
+	mu := sub(mul(outerV, centerU(b.Outer)), mul(innerV, centerU(b.Inner)))
+	mv := sub(mul(outerV, centerV(b.Outer)), mul(innerV, centerV(b.Inner)))
+	mz := sub(mul(outerV, outerCZ), mul(innerV, innerCZ))
+	// Each pocket takes its own void out of the box and puts back the wall and void it keeps out of the cavity.
+	for _, site := range b.Sites() {
+		w := sub(point(site.Pocket.U1), point(site.Pocket.U0))
+		d := sub(point(site.Pocket.V1), point(site.Pocket.V0))
+		perimHalf := add(w, d)
+		pocketV := mul(area(site.Pocket), pocketH)
+		roundedArea := add(add(area(site.Pocket), scale(mul(perimHalf, t), 2, 1)), mul(pi, t2))
+		upperV := mul(roundedArea, obstacleH)
+		lowerV := add(add(mul(area(site.Pocket), t), scale(mul(mul(perimHalf, pi), t2), 1, 2)),
+			scale(mul(pi, t3), 2, 3))
+		obstacleV := add(upperV, lowerV)
+		lowerFirst := sub(mul(point(b.FloorZ), lowerV),
+			add(add(scale(mul(area(site.Pocket), t2), 1, 2), scale(mul(perimHalf, t3), 2, 3)),
+				scale(mul(pi, t4), 1, 4)))
+		upperFirst := mul(upperV, scale(add(point(b.FloorZ), point(b.CavityTopZ)), 1, 2))
+		added := sub(obstacleV, pocketV)
+		volume = add(volume, added)
+		mu = add(mu, mul(added, centerU(site.Pocket)))
+		mv = add(mv, mul(added, centerV(site.Pocket)))
+		mz = add(mz, sub(add(lowerFirst, upperFirst), mul(pocketV, pocketCZ)))
+	}
 	if volume.Lo.Sign() <= 0 {
 		return fmt.Errorf("%w: blind-pocket shell has no proven positive volume", decaderr.ErrUnsupported)
 	}
 	v, ve := heldOf(volume)
 	body.Volume = measurement.Measurement{Value: units.CubicMillimeters(v), Bound: units.CubicMillimeters(ve), Exactness: measurement.ExactnessOf(ve)}
-	outerCZ := scale(add(point(b.Z0), point(b.TopZ)), 1, 2)
-	pocketCZ := scale(add(point(b.FloorZ), point(b.TopZ)), 1, 2)
-	innerCZ := scale(add(point(b.CavityBottomZ), point(b.CavityTopZ)), 1, 2)
-	lowerFirst := sub(mul(point(b.FloorZ), lowerV),
-		add(add(scale(mul(area(b.Pocket), t2), 1, 2), scale(mul(perimHalf, t3), 2, 3)),
-			scale(mul(pi, t4), 1, 4)))
-	upperFirst := mul(upperV, scale(add(point(b.FloorZ), point(b.CavityTopZ)), 1, 2))
-	obstacleZ := add(lowerFirst, upperFirst)
-	mu := add(sub(sub(mul(outerV, centerU(b.Outer)), mul(pocketV, centerU(b.Pocket))),
-		mul(innerV, centerU(b.Inner))), mul(obstacleV, centerU(b.Pocket)))
-	mv := add(sub(sub(mul(outerV, centerV(b.Outer)), mul(pocketV, centerV(b.Pocket))),
-		mul(innerV, centerV(b.Inner))), mul(obstacleV, centerV(b.Pocket)))
-	mz := add(sub(sub(mul(outerV, outerCZ), mul(pocketV, pocketCZ)),
-		mul(innerV, innerCZ)), obstacleZ)
 	ivs := []proofbound.RatInterval{mu, mv, mz}
 	var c [3]proofbound.BoundedScalar
 	for i, iv := range ivs {

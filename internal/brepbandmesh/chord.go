@@ -254,46 +254,48 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 			// inside the caller's chord tolerance.
 			bandChord = chord / 4
 		}
-		b := breprecord.LoopBand{Face: shell.FloorFace, Loop: 0, Orig: shell.Rounded.Outer,
-			Setback: capblend.Setback{Dc: shell.T, Ds: shell.T}, Sigma: 1, Kind: breprecord.BandFillet}
-		region := shell.CapProfile()
-		f := breprecord.Face{Frame: shell.Frame, Region: &region, Z0: shell.LowerZ, Z1: shell.LowerZ,
-			Outward: shell.CapOutward(), Role: "pocketShellBand"}
-		cbp := b.TessView(f, bp.Xform)
-		lm, err := capblend.ChordLoop(ctx, budget, cbp, 0, b.Orig, bandChord, work)
-		if err != nil {
-			return nil, nil, err
-		}
-		sideZ, sideDelta := b.SideLevel(f)
-		bc := Band{band: b, face: f, cbp: cbp, lm: lm, start: b.MatSign(f) > 0,
-			sideZ: sideZ, sideDelta: sideDelta, pocketShell: true,
-			fillet: &brepfilletmesh.Rings{Count: tessellation.FilletRingCount(b.Setback.AxialUpper(), bandChord)}}
-		e := btopo.Embeds[b.Face]
-		for i, w := range lm.Walks {
-			key, _ := brepgeom.CurveKey(e, w.SegmentWalk, sideZ)
-			ui, ok := openAt[key]
-			if !ok {
-				return nil, nil, fmt.Errorf(`%w: blind-pocket shell side ring is not a boundary of the record`, decaderr.ErrUnsupported)
-			}
-			bc.sideUse = append(bc.sideUse, ui)
-			u := btopo.Uses[ui]
-			if !brepgeom.IsRim(u.Part) {
-				continue
-			}
-			wallFace := bp.Faces[u.Face]
-			samples, err := tessellation.ImposeBandWall[*topo.Face](tessellation.BandWallInput{
-				FaceEmbed: e, WallEmbed: btopo.Embeds[u.Face],
-				WallSegment: wallFace.Wall, WallWalk: btopo.Walls[u.Face],
-				WalkIndex: i, SideLevel: sideZ, WallHeight: wallFace.Z1 - wallFace.Z0,
-				Counts: lm.Count, SideStarts: lm.SideStart, SidePoints: slices.Clone(lm.SidePts),
-				SideBounds: lm.SideBound, SideSag: lm.SideSag,
-			})
+		for _, site := range shell.Sites() {
+			b := breprecord.LoopBand{Face: site.FloorFace, Loop: 0, Orig: site.Rounded.Outer,
+				Setback: capblend.Setback{Dc: shell.T, Ds: shell.T}, Sigma: 1, Kind: breprecord.BandFillet}
+			region := shell.CapProfile(site)
+			f := breprecord.Face{Frame: shell.Frame, Region: &region, Z0: shell.LowerZ, Z1: shell.LowerZ,
+				Outward: shell.CapOutward(), Role: "pocketShellBand"}
+			cbp := b.TessView(f, bp.Xform)
+			lm, err := capblend.ChordLoop(ctx, budget, cbp, 0, b.Orig, bandChord, work)
 			if err != nil {
-				return nil, nil, fmt.Errorf("blind-pocket shell band: %w", err)
+				return nil, nil, err
 			}
-			imposed[u.Face] = samples
+			sideZ, sideDelta := b.SideLevel(f)
+			bc := Band{band: b, face: f, cbp: cbp, lm: lm, start: b.MatSign(f) > 0,
+				sideZ: sideZ, sideDelta: sideDelta, pocketShell: true,
+				fillet: &brepfilletmesh.Rings{Count: tessellation.FilletRingCount(b.Setback.AxialUpper(), bandChord)}}
+			e := btopo.Embeds[b.Face]
+			for i, w := range lm.Walks {
+				key, _ := brepgeom.CurveKey(e, w.SegmentWalk, sideZ)
+				ui, ok := openAt[key]
+				if !ok {
+					return nil, nil, fmt.Errorf(`%w: blind-pocket shell side ring is not a boundary of the record`, decaderr.ErrUnsupported)
+				}
+				bc.sideUse = append(bc.sideUse, ui)
+				u := btopo.Uses[ui]
+				if !brepgeom.IsRim(u.Part) {
+					continue
+				}
+				wallFace := bp.Faces[u.Face]
+				samples, err := tessellation.ImposeBandWall[*topo.Face](tessellation.BandWallInput{
+					FaceEmbed: e, WallEmbed: btopo.Embeds[u.Face],
+					WallSegment: wallFace.Wall, WallWalk: btopo.Walls[u.Face],
+					WalkIndex: i, SideLevel: sideZ, WallHeight: wallFace.Z1 - wallFace.Z0,
+					Counts: lm.Count, SideStarts: lm.SideStart, SidePoints: slices.Clone(lm.SidePts),
+					SideBounds: lm.SideBound, SideSag: lm.SideSag,
+				})
+				if err != nil {
+					return nil, nil, fmt.Errorf("blind-pocket shell band: %w", err)
+				}
+				imposed[u.Face] = samples
+			}
+			bands = append(bands, bc)
 		}
-		bands = append(bands, bc)
 	}
 	return bands, imposed, nil
 }

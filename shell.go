@@ -243,8 +243,9 @@ func (c *ShellCommand) run(ctx context.Context) (*Body, error) {
 // half-width is at most t fills in, which is ErrUnsupported (S11a). So does a
 // brep result that reads as a prism along some reference axis, such as a
 // drilled bar (modify-general §3.2); outward it must read along one axis
-// only. A rectangular plate with one rectangular boss, a rectangular blind
-// pocket or round bosses of one height builds an inward cavity
+// only. A rectangular plate with rectangular bosses of one height, rectangular
+// blind pockets of one depth more than 2t apart, or round bosses of one height
+// builds an inward cavity
 // (modify-general §3.1a–§3.1c). Other receivers return ErrUnsupported after the
 // stage-1 gates pass — a partial revolve, and brep or stacked results outside
 // those classes (SG2). A convex mesh Boolean result whose faces all keep an

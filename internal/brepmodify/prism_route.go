@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
@@ -177,7 +178,7 @@ func shellThroughCut(ctx context.Context, env topo.Env, b *topo.Body, bp breprec
 			return n, err
 		}
 	} else if sp, ok := unionStack(bp); ok {
-		n, matched, err := stackedshell.RoundBosses(ctx, env, sp, bp, unionShellCall(b, bp, req.ShellCall))
+		n, matched, err := stackedshell.Bosses(ctx, env, sp, bp, unionShellCall(b, bp, req.ShellCall))
 		if matched || err != nil {
 			return n, err
 		}
@@ -485,19 +486,24 @@ func unionStack(bp breprecord.Payload) (stackedrecord.Payload, bool) {
 }
 
 // unionShellCall is stackedShellCall for a Union's record, whose faces have no
-// cap roles. The removed face is a cap where it is the record's planar face at
-// the bottom of its first slab, or at the top of its last.
+// cap roles. The call opens a cap where the removed faces are exactly the record's planar faces at
+// the bottom of its first slab, one face, or at the top of its last, one for each region there.
 func unionShellCall(source *topo.Body, bp breprecord.Payload, call throughshell.Call) stackedshell.Call {
 	sc := stackedshell.Call{Inward: call.Inward, Removed: len(call.Removed), T: call.Tmm, TDelta: call.TDelta}
-	if len(call.Removed) != 1 {
-		return sc
-	}
 	roles, slabs := topobuild.FacesByRole(source), bp.Stack.Slabs
-	for _, f := range bp.Faces {
-		if f.Planar() && roles[f.Role] == call.Removed[0] {
-			sc.CapStart = !f.Outward && f.Z0 == slabs[0].Z0
-			sc.CapEnd = f.Outward && f.Z0 == slabs[len(slabs)-1].Z1
+	opens := func(outward bool, z float64) bool {
+		n := 0
+		for _, f := range bp.Faces {
+			if f.Planar() && f.Outward == outward && f.Z0 == z {
+				if !slices.Contains(call.Removed, roles[f.Role]) {
+					return false
+				}
+				n++
+			}
 		}
+		return n > 0 && n == len(call.Removed)
 	}
+	sc.CapStart = len(call.Removed) == 1 && opens(false, slabs[0].Z0)
+	sc.CapEnd = opens(true, slabs[len(slabs)-1].Z1)
 	return sc
 }

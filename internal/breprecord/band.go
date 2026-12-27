@@ -595,14 +595,16 @@ func (bp Payload) LoopBandKeys(embeds []brepgeom.Embed, walk func(sectionrecord.
 	}
 	if bp.PocketShell != nil {
 		band := bp.PocketShell
-		e := embeds[band.FloorFace]
-		for _, ring := range []struct {
-			loop sectionrecord.LoopRecord
-			z    float64
-		}{{band.Rounded.Outer, band.FloorZ}, {band.CapProfile().Outer, band.LowerZ}} {
-			for _, seg := range ring.loop.Segments {
-				if err := add(e, seg, ring.z); err != nil {
-					return nil, err
+		for _, site := range band.Sites() {
+			e := embeds[site.FloorFace]
+			for _, ring := range []struct {
+				loop sectionrecord.LoopRecord
+				z    float64
+			}{{site.Rounded.Outer, band.FloorZ}, {band.CapProfile(site).Outer, band.LowerZ}} {
+				for _, seg := range ring.loop.Segments {
+					if err := add(e, seg, ring.z); err != nil {
+						return nil, err
+					}
 				}
 			}
 		}
@@ -645,7 +647,7 @@ func openEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 		n++
 	}
 	if bp.PocketShell != nil {
-		n++
+		n += len(bp.PocketShell.Sites())
 	}
 	out := openSet{coedge: map[int]topo.CoEdge{}, cap: make([][]topo.CoEdge, n),
 		side: make([][]topo.CoEdge, n), capBySeg: make([]map[int]*topo.Edge, n),
@@ -825,8 +827,10 @@ func openEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 		}
 	}
 	if bp.PocketShell != nil {
-		if err := pocketShellOpenEdges(ctx, alloc, bp, btopo, openAt, placeVertex, &out, len(bp.LoopBands)); err != nil {
-			return openSet{}, err
+		for i, site := range bp.PocketShell.Sites() {
+			if err := pocketShellOpenEdges(ctx, alloc, bp, btopo, openAt, placeVertex, &out, len(bp.LoopBands)+i, site); err != nil {
+				return openSet{}, err
+			}
 		}
 	}
 	if len(out.coedge) != len(btopo.Open) {
