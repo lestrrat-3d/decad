@@ -42,6 +42,7 @@ type pairAnswer struct {
 	interferences []report.InterferenceOf[*topo.Body]
 	clearances    []report.ClearanceOf[*topo.Body]
 	diagnostics   []diagnostic
+	touches       []report.TouchOf[*topo.Body]
 	open          bool
 }
 
@@ -208,6 +209,11 @@ func (r *reading) keep(found *verifyrun.Report, todo map[pairKey]bool) {
 		p, of := answer(x.A, x.B)
 		x.A, x.B, x.ACut, x.BCut = of.A, of.B, of.ACut, of.BCut
 		p.clearances = append(p.clearances, x)
+	}
+	for _, x := range found.Touches {
+		p, of := answer(x.A, x.B)
+		x.A, x.B = of.A, of.B
+		p.touches = append(p.touches, x)
 	}
 	for _, x := range found.Diagnostics {
 		if x.Pair == nil {
@@ -412,7 +418,7 @@ func keepSharpCorner(r, own *row) {
 
 // publish puts the pairs of found and its findings and status together from the kept answers, in the order Run has.
 func (r *reading) publish(found *verifyrun.Report) {
-	found.Interferences, found.Diagnostics = []report.InterferenceOf[*topo.Body]{}, nil
+	found.Interferences, found.Diagnostics, found.Touches = []report.InterferenceOf[*topo.Body]{}, nil, nil
 	if r.cfg.Clearances {
 		found.Clearances = []report.ClearanceOf[*topo.Body]{}
 	}
@@ -425,6 +431,7 @@ func (r *reading) publish(found *verifyrun.Report) {
 		found.Interferences = append(found.Interferences, p.interferences...)
 		found.Clearances = append(found.Clearances, p.clearances...)
 		found.Diagnostics = append(found.Diagnostics, p.diagnostics...)
+		found.Touches = append(found.Touches, p.touches...)
 		open = open || p.open
 	}
 	found.Status = verifyrun.AggregateStatus(found, open)

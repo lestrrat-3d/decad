@@ -51,6 +51,13 @@ type InterferenceOf[BodyT comparable] struct {
 	ACut, BCut bool
 }
 
+// TouchOf is a pair of solids that touch within Width: every point inside both is within Width of each body's
+// boundary, and the two boundaries come within Width of each other.
+type TouchOf[BodyT comparable] struct {
+	A, B  BodyT
+	Width units.Value
+}
+
 // ClearanceOf is the minimum gap between a pair of proven-disjoint bodies
 // (verification §1). A row exists only for a pair proven disjoint with a
 // measured gap: the clearance kernel (agent-docs/clearance-design.md) proves the

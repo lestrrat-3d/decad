@@ -505,6 +505,11 @@ const (
 	// corner, and no stated bound covers the difference. Reading ReadingNone.
 	// Contributes Suspect.
 	DiagSharpInnerCorner
+	// DiagTouchWithinWidth — the two bodies of the pair touch within the width their [TouchOf] row states: every
+	// point inside both is within it of each body's boundary, and the boundaries come that close. The width is a
+	// rounding error of the pair's own size, but it is not proof that the pair shares no material. A caller who
+	// accepts such touches asks [ReportOf.OnlyTouches]. Reading ReadingNone. Contributes Suspect.
+	DiagTouchWithinWidth
 )
 
 // String renders the pinned lower-snake token — the identity a caller branches
@@ -566,6 +571,8 @@ func (c DiagnosticCode) String() string {
 		return "unproven_connection"
 	case DiagSharpInnerCorner:
 		return "sharp_inner_corner"
+	case DiagTouchWithinWidth:
+		return "touch_within_width"
 	default:
 		return fmt.Sprintf("diagnostic(%d)", int(c))
 	}
