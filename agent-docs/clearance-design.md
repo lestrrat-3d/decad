@@ -238,8 +238,8 @@ hole, any section displacement qualifies. Where a wall itself moved, as after a 
 crossing can be shallower than the displacement. Every other displaced section leaves the pair undecided.
 
 **A prism with turned bosses has a model** (`BuildInsetClearanceCarriers`, `internal/revolveclearance/inset.go`): the
-prism's faces, each boss's faces without the disc it stands on, that disc as a hole of the cap under it, and the points
-of a boss off that disc that no edge carries, such as a cone's apex. It takes a
+prism's faces, each boss's faces without the disc it stands on, that disc as a hole of the cap under it, and each
+boss's points that no edge carries, such as a cone's apex. It takes a
 body with no hole and no turned host, whose bosses are full turns about an axis along the sweep, placed as the prism is.
 A boss cut off by the cap is a displaced section, which has a model where its carrier record says that each wall lies on
 its true carrier; the model charges the section displacement. Every other such body keeps the mesh reading. Its
