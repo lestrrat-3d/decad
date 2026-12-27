@@ -26,6 +26,16 @@ import (
 // the record's faces, bound their other side (band.go). Every node comes from
 // env.Alloc, and the body links env.Doc under producer env.Ref.
 func Build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
+	bp.SidePocket = nil
+	return build(ctx, env, bp)
+}
+
+// BuildSidePocketShell keeps the section recipe of a newly constructed side-pocket shell.
+func BuildSidePocketShell(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
+	return build(ctx, env, bp)
+}
+
+func build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 	// Point-query sources describe only the A7 or blended body first built from them.
 	// Rebuilds must not carry them across edits or placement changes.
 	bp.PointQueryCut, bp.PointQueryBlend = nil, nil

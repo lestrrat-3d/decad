@@ -772,6 +772,7 @@
 3	0.50	TestShellSidePocketEverySide
 3	0.15	TestShellSidePocketKeptSharp
 3	0.25	TestShellSidePocketMoved
+3	0.15	TestShellSidePocketSections
 3	0.01	TestSolidFromMeshIgnoresUnusedVertex
 3	0.01	TestSolidFromMeshReadsATetrahedron
 3	7.60	TestSphereChainOracleCapArea

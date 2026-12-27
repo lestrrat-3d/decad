@@ -102,6 +102,20 @@ recorded segments takes the bounded route below.
 `sectionclip.SectionBrepStackRecord`, which the operation-history section reads,
 admits only zero displacement, exact levels and a single region.
 
+## Cardinal section of a rounded side-pocket shell
+
+A recorded top slot or corner notch shell admits an interior plane with a frame that is an exact signed
+permutation of its placed axes. The section of the grown cut has radius `sqrt(t² − d²)`, with `d` the
+distance from the plane to the original cut interval along the plane normal. At distance exactly `t`,
+the radius is zero and the cut's own cross section trims the cavity. A plane on the cavity floor or
+ceiling includes the planar material there. A vertical cut of a bottom-open shell joins the cavity and
+outer walks along the opening.
+
+The exact squared radius is rational. Its square-root interval encloses the displacement from the radius
+held on the coordinate grid. Moving the radius moves each arc, tangent line and clipped endpoint by at
+most that displacement in the plane. The bounded profile also charges reconstruction. The section recipe
+stays with the shell under rigid placement and is dropped when a later BRep build changes geometry.
+
 ## Displaced outline of a slab stack
 
 Input class: a prism, stacked prism or stack-backed BRep whose recorded section
