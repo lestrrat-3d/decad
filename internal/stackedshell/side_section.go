@@ -19,18 +19,25 @@ import (
 // the grown cut has radius sqrt(t² − d²), where d is the distance from the
 // plane to the cut interval normal to the plane. Delta bounds the radial
 // displacement used to make every arc endpoint exactly representable.
-func SectionAt(bp breprecord.Payload, plane r3.Frame) (profile momentinput.Profile, delta float64, ok bool) {
+func SectionAt(bp breprecord.Payload, plane r3.Frame) (profiles []momentinput.Profile, delta float64, ok bool) {
 	s := bp.SidePocket
-	if s == nil {
-		return profile, 0, false
+	b := bp.BossShell
+	var frame r3.Frame
+	switch {
+	case s != nil:
+		frame = s.Frame
+	case b != nil && len(b.Rects) != 0:
+		frame = b.Frame
+	default:
+		return nil, 0, false
 	}
-	origin := proofarith.DvTransform(bp.Xform, proofarith.DyVec(s.Frame.Origin()))
+	origin := proofarith.DvTransform(bp.Xform, proofarith.DyVec(frame.Origin()))
 	displacement := proofarith.DvSub(proofarith.DyVec(plane.Origin()), origin)
 	var axisOf [3]int
 	var signs [3]float64
 	var offset [3]proofarith.Dyadic
-	for i, a := range [3]r3.Vec{s.Frame.U(), s.Frame.V(), s.Frame.N()} {
-		placed := proofarith.DvSub(proofarith.DvTransform(bp.Xform, proofarith.DvAdd(proofarith.DyVec(s.Frame.Origin()),
+	for i, a := range [3]r3.Vec{frame.U(), frame.V(), frame.N()} {
+		placed := proofarith.DvSub(proofarith.DvTransform(bp.Xform, proofarith.DvAdd(proofarith.DyVec(frame.Origin()),
 			proofarith.DyVec(a))), origin)
 		found := false
 		for j, dir := range [3]r3.Vec{plane.U(), plane.V(), plane.N()} {
@@ -39,14 +46,14 @@ func SectionAt(bp breprecord.Payload, plane r3.Frame) (profile momentinput.Profi
 					axisOf[j], signs[j] = i, sign
 					offset[i] = proofarith.DvDot(displacement, placed)
 					if proofarith.DyCmp(proofarith.DvDot(placed, placed), proofarith.DyOfFinite(1)) != 0 {
-						return profile, 0, false
+						return nil, 0, false
 					}
 					found = true
 				}
 			}
 		}
 		if !found {
-			return profile, 0, false
+			return nil, 0, false
 		}
 	}
 	axis := axisOf[2]
@@ -54,26 +61,38 @@ func SectionAt(bp breprecord.Payload, plane r3.Frame) (profile momentinput.Profi
 	if axis < 2 {
 		base = [3]int{1 - axis, 2, axis}
 	}
-	if axis == 2 {
-		profile, delta, ok = horizontalSideSection(s, offset[axis].Rat())
+	level := offset[axis].Rat()
+	if s == nil {
+		profiles, delta, ok = bossSectionAt(b, axis, level)
 	} else {
-		profile, delta, ok = verticalSideSection(s, axis, offset[axis].Rat())
+		var profile momentinput.Profile
+		if axis == 2 {
+			profile, delta, ok = horizontalSideSection(s, level)
+		} else {
+			profile, delta, ok = verticalSideSection(s, axis, level)
+		}
+		profiles = []momentinput.Profile{profile}
 	}
 	if !ok {
-		return profile, 0, false
-	}
-	// Express the section in the query frame. Only exact shifts are used, so
-	// relative radii and shared endpoints keep the bounds established above.
-	if !shiftSideSection(&profile, offset[base[0]], offset[base[1]]) {
-		return profile, 0, false
+		return nil, 0, false
 	}
 	place := brepgeom.Embed{Sign: signs}
 	for i, a := range axisOf {
 		place.Axis[i] = slices.Index(base[:], a)
 	}
 	identity := brepgeom.Embed{Axis: [3]int{0, 1, 2}, Sign: [3]float64{1, 1, 1}}
-	profile, ok = brepgeom.NewPrismMap(identity, place).Region(profile)
-	return profile, delta, ok
+	mapping := brepgeom.NewPrismMap(identity, place)
+	for i := range profiles {
+		// Exact coordinate shifts and signed axes preserve the slice bound.
+		if !shiftSideSection(&profiles[i], offset[base[0]], offset[base[1]]) {
+			return nil, 0, false
+		}
+		profiles[i], ok = mapping.Region(profiles[i])
+		if !ok {
+			return nil, 0, false
+		}
+	}
+	return profiles, delta, true
 }
 
 func verticalSideSection(s *breprecord.SidePocketSection, axis int, level *big.Rat) (profile momentinput.Profile, delta float64, ok bool) {
@@ -136,12 +155,16 @@ func verticalSideSection(s *breprecord.SidePocketSection, axis int, level *big.R
 }
 
 func sideSectionWithCavity(profile momentinput.Profile, cavity sectionrecord.LoopRecord) momentinput.Profile {
+	profile.Holes = []sectionrecord.LoopRecord{reverseSectionLoop(cavity)}
+	return profile
+}
+
+func reverseSectionLoop(cavity sectionrecord.LoopRecord) sectionrecord.LoopRecord {
 	hole := make([]sectionrecord.CurveSegment, 0, len(cavity.Segments))
 	for _, segment := range slices.Backward(cavity.Segments) {
 		hole = append(hole, brepgeom.ReverseSegment(segment))
 	}
-	profile.Holes = []sectionrecord.LoopRecord{{Segments: hole}}
-	return profile
+	return sectionrecord.LoopRecord{Segments: hole}
 }
 
 // sideSectionOpenBottom connects the cavity and outside walks at their
@@ -178,7 +201,8 @@ func shiftSideSection(profile *momentinput.Profile, u, v proofarith.Dyadic) bool
 		exact = exact && xOK && yOK
 		return sectionrecord.Point2{U: x, V: y}
 	}
-	for _, loop := range append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...) {
+	shiftLoop := func(loop sectionrecord.LoopRecord) sectionrecord.LoopRecord {
+		loop = sectionrecord.CloneLoopRecord(loop)
 		for i, segment := range loop.Segments {
 			switch seg := segment.(type) {
 			case sectionrecord.LineSeg:
@@ -189,6 +213,12 @@ func shiftSideSection(profile *momentinput.Profile, u, v proofarith.Dyadic) bool
 				loop.Segments[i] = seg
 			}
 		}
+		return loop
+	}
+	profile.Outer = shiftLoop(profile.Outer)
+	profile.Holes = slices.Clone(profile.Holes)
+	for i, hole := range profile.Holes {
+		profile.Holes[i] = shiftLoop(hole)
 	}
 	return exact
 }

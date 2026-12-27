@@ -44,6 +44,8 @@ import (
 // slab by a plane preserving their recorded coordinates, one profile per region.
 // A rounded slot or notch shell sections along any of its cardinal axes,
 // with a bounded radius where a plane cuts through the rounded cavity transition.
+// A rectangular-boss shell sections along those axes too. A vertical slice
+// through a boss root carries a bound for the chords of the two root arcs.
 // Where the recorded outline of a prism or slab lies a proven distance from the
 // exact one, as after joining cylinders, the profiles carry that distance and are
 // bounded. A mesh Union, Cut
@@ -161,15 +163,15 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		}
 		return sectionclip.ReconstructExactSection(ctx, profile, plane)
 	}
-	if bp, ok := payload.(brepPayload); ok && bp.SidePocket != nil {
-		if region, delta, matches := stackedshell.SectionAt(bp, plane); matches {
+	if bp, ok := payload.(brepPayload); ok && (bp.SidePocket != nil || bp.BossShell != nil) {
+		if regions, delta, matches := stackedshell.SectionAt(bp, plane); matches {
 			if delta == 0 {
-				s, profiles, err := sectionclip.ReconstructExactSection(ctx, region, plane)
+				s, profiles, err := sectionclip.ReconstructExactSections(ctx, regions, plane)
 				if !errors.Is(err, ErrUnsupported) {
 					return s, profiles, err
 				}
 			}
-			level := sectionclip.LevelSection{Regions: []profileRecord{region}, Delta: delta}
+			level := sectionclip.LevelSection{Regions: regions, Delta: delta}
 			whole, err := level.Whole(ctx)
 			if err != nil {
 				return nil, nil, err
