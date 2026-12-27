@@ -4228,3 +4228,4 @@
 10	0.50	TestBlendNeverDropsANamedEdge
 4	1.5	TestUnionOfAPlateAndRingBossesInOneCall
 3	1.00	TestSectionPairGap
+15	0.50	TestUnionBesideCutFarFromRoundHoleSections
