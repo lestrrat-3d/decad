@@ -431,33 +431,34 @@ func roundedSection(p topo.Payload) bool {
 // trimsCircle reports whether an operand's whole circle is an open arc of the result p. No pair route reads such an arc,
 // even where both its ends are exact.
 func trimsCircle(p topo.Payload, operands []*topo.Body) bool {
-	var centres []momentinput.Point2
 	for _, operand := range operands {
-		prism, ok := operand.Payload.(prismrecord.Payload)
-		if !ok {
+		if _, ok := operand.Payload.(prismrecord.Payload); !ok {
 			return false
 		}
-		for _, loop := range append([]momentinput.LoopRecord{prism.Profile.Outer}, prism.Profile.Holes...) {
-			if c, ok := loop.Segments[0].(momentinput.CircleSeg); ok && len(loop.Segments) == 1 {
-				centres = append(centres, c.Center)
-			}
-		}
 	}
-	if len(centres) == 0 {
-		return false
+	// whole reports whether an operand has a whole circle about center.
+	whole := func(center momentinput.Point2) bool {
+		is := func(loop momentinput.LoopRecord) bool {
+			c, ok := loop.Segments[0].(momentinput.CircleSeg)
+			return ok && len(loop.Segments) == 1 && c.Center == center
+		}
+		return slices.ContainsFunc(operands, func(operand *topo.Body) bool {
+			prism, _ := operand.Payload.(prismrecord.Payload)
+			return is(prism.Profile.Outer) || slices.ContainsFunc(prism.Profile.Holes, is)
+		})
 	}
 	trimmed := func(seg momentinput.CurveSegment) bool {
 		switch s := seg.(type) {
 		case momentinput.ArcSeg:
-			return slices.Contains(centres, s.Center)
+			return whole(s.Center)
 		case momentinput.CircleSeg:
-			return math.Abs(s.TEnd-s.TStart) != 1 && slices.Contains(centres, s.Center)
+			return math.Abs(s.TEnd-s.TStart) != 1 && whole(s.Center)
 		}
 		return false
 	}
+	inLoop := func(loop momentinput.LoopRecord) bool { return slices.ContainsFunc(loop.Segments, trimmed) }
 	inRegion := func(region momentinput.Profile) bool {
-		return slices.ContainsFunc(append([]momentinput.LoopRecord{region.Outer}, region.Holes...),
-			func(loop momentinput.LoopRecord) bool { return slices.ContainsFunc(loop.Segments, trimmed) })
+		return inLoop(region.Outer) || slices.ContainsFunc(region.Holes, inLoop)
 	}
 	switch p := p.(type) {
 	case prismrecord.Payload:
