@@ -32,6 +32,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/lyingpair"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/obliqueboss"
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/prismboolean"
@@ -770,7 +771,7 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		}
 	}
 
-	// A tool that Transform placed, read in a cylinder's numbers.
+	// A tool that Transform placed, read in the receiver's frame.
 	if n, ok, err := placedToolRoutes(ctx, op, env, a, b, hooks); err != nil {
 		return nil, err
 	} else if ok {
@@ -811,32 +812,52 @@ func plainCylinder(p topo.Payload) bool {
 	return ok
 }
 
-// placedToolRoutes runs the prism routes of a Cut again for a tool that Transform placed otherwise than a plain cylinder target,
-// stated in the target's frame and placement (agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane"). It runs after every
-// other exact route, so every pair one of them takes keeps its result. Its pair took the mesh path before, so whatever it
-// does not build still does, and only cancellation is an error. Every record it builds has another result with Ordinary,
-// so it sets Partial.
+// drillOrBox reports whether p is a prism without holes of one whole circle, or of one rectangle along its sketch's axes.
+func drillOrBox(p topo.Payload) bool {
+	pp, ok := p.(prismrecord.Payload)
+	if !ok || len(pp.Profile.Holes) != 0 {
+		return false
+	}
+	_, box := momentinput.AxisRectangle(pp.Profile)
+	return box || plainCylinder(p)
+}
+
+// placedToolRoutes runs the prism routes of a Cut again for a tool that Transform placed otherwise than the target, stated in
+// the target's frame and placement (agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane"). A plain cylinder takes
+// every tool; another prism, and a stack, a drill or a box. It runs after every other exact route, so every pair one of them
+// takes keeps its result. Newly admitted pairs keep the mesh when their displaced section would hide the retained blends.
+// The pair took the mesh path before, so whatever it does not build still does, and only
+// cancellation is an error. Every record it builds has another result with Ordinary, so it sets Partial.
 func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
 	_, meshOnly := ctx.Value(meshOnlyKey{}).(struct{})
-	if meshOnly || hooks.Ordinary || op != meshbool.OpCut || needsInsetMesh(a, b) || !plainCylinder(a.Payload) {
+	if meshOnly || hooks.Ordinary || op != meshbool.OpCut || needsInsetMesh(a, b) {
+		return nil, false, nil
+	}
+	cylinder := plainCylinder(a.Payload)
+	if !cylinder && !drillOrBox(b.Payload) {
 		return nil, false, nil
 	}
 	tool, ok, err := prismboolean.PlacedTool(ctx, a.Payload, b.Payload, true)
 	if err != nil || !ok {
 		return nil, false, ctx.Err()
 	}
-	body, ok, err := prismPair(ctx, op, env, prismrecord.OwnedPayload(a), tool, hooks)
+	trial := hooks
+	trial.Partial, trial.FinerMesh = nil, nil
+	body, ok, err := prismPair(ctx, op, env, prismrecord.OwnedPayload(a), tool, trial)
 	if !ok && err == nil {
-		body, ok, err = recordRoutes(ctx, op, env, a.Payload, tool, hooks)
+		body, ok, err = recordRoutes(ctx, op, env, a.Payload, tool, trial)
 	}
 	if !ok && err == nil {
-		body, ok, err = classBRoute(ctx, op, env, a.Payload, tool, hooks)
+		body, ok, err = classBRoute(ctx, op, env, a.Payload, tool, trial)
 	}
 	if !ok && err == nil {
-		body, ok, err = insideRoundWalls(ctx, op, env, a.Payload, tool, hooks)
+		body, ok, err = insideRoundWalls(ctx, op, env, a.Payload, tool, trial)
 	}
 	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	if !cylinder && !placedToolKeepsBlends(ctx, body) {
 		return nil, false, ctx.Err()
 	}
 	if hooks.Partial != nil {
@@ -849,6 +870,16 @@ func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.E
 		return nil, false, err
 	}
 	return body, true, nil
+}
+
+// placedToolKeepsBlends keeps displaced stacks and BReps on the mesh route.
+// A displaced prism can still serve blends with its exact exterior loop.
+func placedToolKeepsBlends(ctx context.Context, body *topo.Body) bool {
+	if p, ok := body.Payload.(prismrecord.Payload); ok && p.SectionDelta != 0 {
+		record, ok, err := prismrecord.CarrierRecordOf(proofbound.NewWorkBudget(ctx), body)
+		return err == nil && ok && record.ExactLoop(0)
+	}
+	return !displacedSection(body.Payload)
 }
 
 // meshPair is BodyScaled after its exact routes.

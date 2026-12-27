@@ -4259,6 +4259,10 @@
 10	0.50	TestChamferSideAndLoopEdgesInOneCall
 10	0.50	TestBrepChamferConeCornerCut
 10	0.50	TestChamferBesideOverlappingBoresCut
+10	0.30	TestRaisedToolsCutAsDrawnInPlace
+3	0.50	TestRaisedCrossingPocketKeepsUprightBlends
+14	0.30	TestDrillInsideRaisedThroughPocketKeepsChamferedVolume
+3	0.20	TestSectionOutlineRefinesARaisedBlindPocket
 2	0.20	TestBlendRimPastTheWallByARounding
 3	0.20	TestSteppedBoxClearanceWhereABoxTouches
 1	0.30	TestClearanceBesideRoundedEdge
