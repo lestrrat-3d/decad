@@ -4382,3 +4382,4 @@
 15	0.21	TestChamferOfADrilledRodKeepsATightArea
 15	2.00	TestADrillBesideABowedWallKeepsTheLoftsAllowance
 15	0.26	TestADrillThatOnlySeemsToTouchKeepsItsBound
+14	4.40	TestCentredBallUnionKeepsBoxOperations
