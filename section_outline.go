@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/outlineclear"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -175,7 +176,7 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	o := plane.Origin()
 	scale = max(scale, o.X, o.Y, o.Z, -o.X, -o.Y, -o.Z)
 	bound := surface
-	if local, ok := sectionLocalBound(b, mesh, surface, dist, scale); ok {
+	if local, ok := sectionLocalBound(ctx, b, mesh, surface, dist, scale); ok {
 		bound = min(bound, local)
 	} else if floorErr != nil {
 		return SectionOutline{}, floorErr
@@ -191,20 +192,29 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	return out, nil
 }
 
-// sectionLocalBound is the bound a faceted body's cut states from the facets the plane can reach, and whether the
-// body's payload states one for the mesh that was cut. It reads the payload's record, so a mesh restated at the floor,
+// sectionLocalBound is the bound a faceted body's cut states from the facets the plane can reach and from the mesh's
+// surface patches, and whether the body's payload states one for the mesh that was cut. It reads the payload's record, so a mesh restated at the floor,
 // which carries none of its own, gets the same reading. The caller keeps the smaller of this and the mesh's own
-// bound, which is no more than the payload's boundary bound on a mesh restated at it. A held mesh restated under Refine's surface bounds, or one
-// with patches a surface check states, has no local reading: nothing here says which facets a patch covers
-// (agent-docs/section-outline-design.md §6).
-func sectionLocalBound(b *Body, mesh *Mesh, surface float64, dist []float64, scale float64) (float64, bool) {
+// bound, which is no more than the payload's boundary bound on a mesh restated at it. Every patch counts with its own bound,
+// wherever it lies. A held mesh restated under Refine's surface bounds, one whose patches are not all listed, and one
+// with a patch that has no bound have no local reading (agent-docs/section-outline-design.md §6).
+func sectionLocalBound(ctx context.Context, b *Body, mesh *Mesh, surface float64, dist []float64,
+	scale float64) (float64, bool) {
 	fp, ok := ownNode(b).ReadPayload().(facetedrecord.Payload)
-	if !ok || surface != mesh.n.Bound || len(mesh.n.Surface) != 0 || fp.SurfaceBounds() != nil ||
+	if !ok || surface != mesh.n.Bound || topo.PartialSurface(mesh.n.Surface) || fp.SurfaceBounds() != nil ||
 		!slices.Equal(mesh.n.Triangles, fp.Tris) || !slices.Equal(mesh.n.Vertices, fp.Verts) {
 		return 0, false
 	}
-	return facetedrecord.SlabFacetBound(dist, fp.Tris, fp.VertexBound,
+	patches, ok := topo.StatedPatches(ctx, mesh.n.Surface)
+	if !ok {
+		return 0, false
+	}
+	local, ok := facetedrecord.SlabFacetBound(dist, fp.Tris, fp.VertexBound,
 		func(delta float64) float64 { return sectionRoundingUp(delta, scale) })
+	for _, p := range patches {
+		local = max(local, p.Bound)
+	}
+	return local, ok
 }
 
 // vertexScale is the largest absolute coordinate of the mesh's vertices. A mesh
