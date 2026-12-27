@@ -189,6 +189,11 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		return out, nil
 	}
 
+	// Two bodies of one record are one solid, and it overlaps itself by all of its volume.
+	if volume, ok := cfg.Same[[2]*topo.Body{a, b}]; ok {
+		return out, out.appendOverlap(ctx, a, b, volume, cfg.Rel)
+	}
+
 	res, fast := pairkernel.AxisBoxes(a, b)
 	if !fast {
 		var err error

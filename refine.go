@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
@@ -11,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveshell"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -93,6 +95,9 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 	}
 	if source.Kind() != BodySolid {
 		return nil, fmt.Errorf(`%w: Refine needs a solid body`, ErrNotSolid)
+	}
+	if _, ok := ownNode(source).ReadPayload().(boredshaft.Holes); ok {
+		return refineCrossedHole(ctx, d, source, maxBound)
 	}
 	if err := readOperands(ctx, &source); err != nil {
 		return nil, err
@@ -186,4 +191,28 @@ func refineSectorJoin(ctx context.Context, d *Document, source *Body,
 		return nil, err
 	}
 	return commitModifyResult(ctx, OperationRefine, source, bodyHandle(node))
+}
+
+// refineCrossedHole refines a prism with a bore across one of its holes. Its record states the faces exactly and every
+// mesh is chorded from them, so a mesh at maxBound is the whole proof, and the result is a copy of the record.
+func refineCrossedHole(ctx context.Context, d *Document, source *Body, maxBound units.Value) (*Body, error) {
+	if _, err := source.Tessellate(ctx, maxBound); err != nil {
+		return nil, err
+	}
+	ref := d.producerAt(ctx)
+	place := func(ctx context.Context, shape *Body) (*Body, error) {
+		node := ownNode(shape)
+		if faceted, ok := node.ReadPayload().(facetedPayload); ok {
+			return bodyResult(faceted.CopyUnchanged(ctx, envOf(documentNode(d), ref), node))
+		}
+		return placeBodyPayload(ctx, shape, d, ref, node.ReadPayload().Transform(), false)
+	}
+	out, ok, err := movedBores(ctx, d, source, r3.Identity(), place)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf(`%w: Refine of a bore across a bore needs a document that can put the mesh off`, ErrUnsupported)
+	}
+	return commitModifyResult(ctx, OperationRefine, source, out)
 }

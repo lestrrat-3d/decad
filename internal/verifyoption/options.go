@@ -7,6 +7,7 @@ import (
 	vocab "github.com/lestrrat-3d/decad/report"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
@@ -152,6 +153,8 @@ type Config struct {
 	// root Verify gate as distinct live bodies of the verified document.
 	// Their order and orientation carry no meaning.
 	SkippedPairs []SkippedPair
+	// Same maps a pair of bodies with one record, so one solid, to that solid's volume. The verification fills it.
+	Same map[[2]*topo.Body]measurement.Measurement
 }
 
 // SkippedPair is one unordered body pair Verify leaves out of pair work

@@ -4238,3 +4238,9 @@
 3	1.00	TestSectionPairGap
 10	5.00	TestBallBesideAFacetBody
 3	0.50	TestCrossingRodsOnTheirOwnPlanes
+11	1.0	TestHoleCrossReadsTheExactSolid
+11	1.0	TestHoleCrossLeavesOtherCutsOnTheMesh
+11	1.0	TestHoleCrossBesideItsCopyOverlapsByItsWholeVolume
+11	1.0	TestHoleCrossLeavesATiltedBoreOnTheMesh
+11	1.0	TestHoleCrossReadsEveryWayOfDrawingTheTool
+11	1.0	TestHoleCrossMeshesWhereItWasMoved

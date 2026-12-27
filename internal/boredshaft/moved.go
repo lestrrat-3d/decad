@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -48,6 +49,10 @@ func Rebuild(ctx context.Context, env topo.Env, rec topo.Payload, motion r3.Tran
 		if p, ok := m.pipe(p); ok {
 			body, err = BuildPipe(ctx, env, p)
 		}
+	case Holes:
+		if p, ok := m.holes(p); ok {
+			body, err = BuildHole(ctx, env, p)
+		}
 	}
 	return body, err == nil && body != nil
 }
@@ -73,6 +78,8 @@ func (m *mover) share(rec topo.Payload) bool {
 		m.from = p.Shaft.Xform
 	case Pipe:
 		m.from = p.Outer.Shaft.Xform
+	case Holes:
+		m.from = p.Target.Xform
 	default:
 		return false
 	}
@@ -137,6 +144,46 @@ func (m mover) pipe(p Pipe) (Pipe, bool) {
 func (m mover) bars(p Bars) (Bars, bool) {
 	moved, ok := m.payload(p.Payload)
 	return Bars{Payload: moved, Common: p.Common}, ok
+}
+
+// holes moves a prism and the bores across its holes, and reads the moved prism's faces, which are stated in the world.
+func (m mover) holes(p Holes) (Holes, bool) {
+	if m.still {
+		return p, true
+	}
+	var ok bool
+	if p.Target, ok = m.prism(p.Target); !ok {
+		return Holes{}, false
+	}
+	p.Crossings = append([]Crossing(nil), p.Crossings...)
+	for i := range p.Crossings {
+		tool := &p.Crossings[i].Tool
+		if tool.Prism, ok = m.prism(tool.Prism); !ok {
+			return Holes{}, false
+		}
+		built, err := prismrecord.Build(m.ctx, m.env, tool.Prism, freeform.NewFreeformWork())
+		if err != nil {
+			return Holes{}, false
+		}
+		read, ok := toolOf(built)
+		if !ok {
+			return Holes{}, false
+		}
+		tool.Surface, tool.Normal = read.Surface, read.Normal
+	}
+	target, err := p.Target.Placed(m.ctx, m.env, p.Target.Xform)
+	if err != nil {
+		return Holes{}, false
+	}
+	faces := topobuild.Faces(target)
+	if len(faces) != len(p.faces) {
+		return Holes{}, false
+	}
+	p.faces = append([]hostFace(nil), p.faces...)
+	for i, f := range faces {
+		p.faces[i].surface = f.Surface
+	}
+	return p, true
 }
 
 // prism places pp under the shared placement. A prism written under another one is first restated under it, exactly
