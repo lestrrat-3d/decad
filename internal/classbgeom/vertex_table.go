@@ -50,7 +50,7 @@ type VertexTable[C comparable] struct {
 	miss     error
 	table    map[crossingKey[C]]crossingEntry
 	Vertices map[[3]float64]*CrossingVertex[C]
-	keys     map[[3]float64]crossingKey[C] // the key each point was returned for
+	keys     map[[3]float64][]crossingKey[C] // the keys each point was returned for
 	// carriers are the walls and caps of both prisms, and reach their scenes' brepgeom.MergeReach. It is 0 until they are known.
 	carriers []CarrierGeometry
 	ends     []wallEnd
@@ -69,7 +69,7 @@ func NewVertexTable[C comparable](geometry func(C) CarrierGeometry, miss error) 
 		geometry: geometry, miss: miss,
 		table:    map[crossingKey[C]]crossingEntry{},
 		Vertices: map[[3]float64]*CrossingVertex[C]{},
-		keys:     map[[3]float64]crossingKey[C]{},
+		keys:     map[[3]float64][]crossingKey[C]{},
 	}
 }
 
@@ -280,8 +280,7 @@ func (t *VertexTable[C]) CanonicalPoint(f, c1, c2 C, x [3]float64, delta float64
 		if proofbound.IsNonFinite(offset) {
 			return CrossingVertex[C]{}, t.miss
 		}
-		delta = max(delta, offset)
-		if math.Abs(x[free]-g.Center[free]) <= 2*delta {
+		if math.Abs(x[free]-g.Center[free]) <= 2*max(delta, offset) {
 			return CrossingVertex[C]{}, t.miss
 		}
 		key, ok := t.key2(*cylinder, along, x)
@@ -302,14 +301,20 @@ func (t *VertexTable[C]) CanonicalPoint(f, c1, c2 C, x [3]float64, delta float64
 			case natural && held.corner && held.flat == any(flat) && held.value[free] == x[free] && held.value[along.Axis] == x[along.Axis]:
 				return 0 // the recorded corner itself, which lies on both carriers exactly
 			}
-			return max(delta, CrossingOffsetUpper(g.Segment, held.value[free], g.Center[free], along.Level, g.Center[along.Axis]))
+			own := delta
+			if held.value[free] != x[free] || held.value[along.Axis] != x[along.Axis] {
+				own = proofbound.AbsSumUpper(delta, math.Abs(held.value[free]-x[free]), math.Abs(held.value[along.Axis]-x[along.Axis]))
+			}
+			return max(own, CrossingOffsetUpper(g.Segment, held.value[free], g.Center[free], along.Level, g.Center[along.Axis]))
 		})
 		if !ok {
 			return CrossingVertex[C]{}, t.miss
 		}
 		out = entry.value
 		out[g.Axis] = axial.Level
-		t.keys[out] = key
+		if !slices.Contains(t.keys[out], key) {
+			t.keys[out] = append(t.keys[out], key)
+		}
 		return CrossingVertex[C]{Point: out, CarrierList: carriers, Delta: entry.delta}, nil
 	default:
 		return CrossingVertex[C]{}, t.miss
@@ -333,13 +338,14 @@ func (t *VertexTable[C]) hold(key crossingKey[C], p [3]float64, charge func(held
 	return entry, true
 }
 
-// Charge is what the vertex at a point that CanonicalPoint returned owes now, after every use so far.
+// Charge is what the vertex at a point that CanonicalPoint returned owes now, after every use so far: the largest charge of
+// the crossings held there. It is 0 where only planes meet, at their exact levels.
 func (t *VertexTable[C]) Charge(point [3]float64) float64 {
-	key, ok := t.keys[point]
-	if !ok {
-		return 0 // three planes meet there, at their exact levels
+	var charge float64
+	for _, key := range t.keys[point] {
+		charge = max(charge, t.table[key].delta)
 	}
-	return t.table[key].delta
+	return charge
 }
 
 // Record registers a canonical vertex with every carrier it was found on.
