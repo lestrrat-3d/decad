@@ -395,10 +395,13 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	if n, ok, err := prismPair(ctx, op, env, prismrecord.OwnedPayload(a), prismrecord.OwnedPayload(b), hooks); ok || err != nil {
 		return n, ok, err
 	}
-	// A Cut reads a cup as the stacked record it stores, as a Union does.
+	// A Cut reads a cup as the stacked record it stores, as a Union does, where the tool stays clear of its outline.
 	target := a.Payload
 	if op == meshbool.OpCut {
-		target = prismboolean.CupStack(target)
+		var err error
+		if target, err = prismboolean.CupCutTarget(ctx, a.Payload, b.Payload); err != nil {
+			return nil, false, err
+		}
 	}
 	if n, ok, err := recordRoutes(ctx, op, env, target, b.Payload, hooks); ok || err != nil {
 		return n, ok, err
