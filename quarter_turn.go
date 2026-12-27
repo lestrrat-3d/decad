@@ -76,9 +76,6 @@ func quarterTurn(ctx context.Context, b *Body, axis, about r3.Vec, turns int) (*
 	if quarters == 0 {
 		return nil, fmt.Errorf(`%w: a whole number of turns changes nothing`, ErrDegenerate)
 	}
-	if err := readOperands(ctx, &b); err != nil {
-		return nil, err
-	}
 	payload := ownNode(b).ReadPayload()
 	if payload == nil {
 		return nil, fmt.Errorf(`%w: this evaluator cannot place a body it did not build`, ErrUnsupported)
