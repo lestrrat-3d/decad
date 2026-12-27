@@ -63,9 +63,14 @@ func planarPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *to
 	// A zero chord admits no curved body (planarpose.heldMeshSolid): those keep
 	// the analytic kernel's answer, and this arm reads only an all-planar
 	// held boundary, which that chord reads exactly.
-	return planarVerdict(ctx, a, b, clearances, func(budget *proofbound.WorkBudget, body *topo.Body) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
+	res, ok, err := planarVerdict(ctx, a, b, clearances, func(budget *proofbound.WorkBudget, body *topo.Body) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
 		return planarpose.SolidAtPose(ctx, budget, mesher, body, r3.Identity(), 0)
 	})
+	if errors.Is(err, planar.ErrWorkLimit) {
+		// Too fine for the planar kernel: refused here, as heldPairVerdict refuses it.
+		return pairkernel.Result{}, false, nil
+	}
+	return res, ok, err
 }
 
 // planarStep is the poll every planar arm scan charges: the budget's Step,

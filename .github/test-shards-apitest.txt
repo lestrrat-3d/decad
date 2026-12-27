@@ -4255,3 +4255,4 @@
 8	0.50	TestBlendCountersinkRimTooLarge
 10	0.50	TestChamferSideAndLoopEdgesInOneCall
 2	0.20	TestBlendRimPastTheWallByARounding
+3	0.20	TestSteppedBoxClearanceWhereABoxTouches
