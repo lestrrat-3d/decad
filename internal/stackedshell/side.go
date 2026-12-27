@@ -176,7 +176,7 @@ func recordedSideCut(sp stackedrecord.Payload) (sideCut, bool) {
 	if len(want.Segments) != len(verts) {
 		return sideCut{}, false
 	}
-	at := slices.Index(verts, want.Segments[0].(sectionrecord.LineSeg).Start)
+	at := slices.Index(verts, rectCorners(cut)[first])
 	if at < 0 {
 		return sideCut{}, false
 	}
@@ -440,5 +440,12 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 			terminal((c.first+c.n)%4, (c.first+c.n-1)%4, len(chain)-1),
 		},
 	}}
-	return r.build(ctx, env)
+	r.p.SidePocket = &breprecord.SidePocketSection{
+		Frame: sp.Frame,
+		Outer: c.outer, Cut: c.cut, Open: c.open, First: c.first, Sides: c.n,
+		Base: c.z0, Floor: c.floor, Top: c.top, CavityBottom: bottomZ, Thickness: t,
+	}
+	r.p.AssignRoles()
+	body, err := breprecord.BuildSidePocketShell(ctx, env, r.p)
+	return body, true, err
 }
