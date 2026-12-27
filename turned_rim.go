@@ -52,7 +52,7 @@ func blendTurnedRim(ctx context.Context, kind OperationKind, b *Body, q *EdgeQue
 		if !ok { // edges of a flat face, which the record does not blend
 			return blendRimThenMesh(ctx, kind, b, q, p, upright, rim, blend, name, corner)
 		}
-		record, ok = n.Payload.(revolveinset.Payload)
+		record, ok = n.ReadPayload().(revolveinset.Payload)
 		if !ok {
 			return nil, nil //nolint:nilnil // the caller takes the ordinary route
 		}
