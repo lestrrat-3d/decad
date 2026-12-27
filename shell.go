@@ -2,6 +2,7 @@ package decad
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -368,6 +369,9 @@ func shell(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modi
 	if sense == Centered {
 		out, ok, err := shellOrthogonalCentered(ctx, d, b, call)
 		if err == nil && !ok {
+			out, ok, err = shellUnmoved(ctx, d, b, call, true)
+		}
+		if err == nil && !ok {
 			return nil, fmt.Errorf(`%w: a centered shell takes a faceted solid whose faces all square to a world axis`, ErrUnsupported)
 		}
 		return out, err
@@ -376,6 +380,12 @@ func shell(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modi
 		return out, err
 	}
 	node, err := brepmodify.Shell(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), call)
+	if errors.Is(err, ErrUnsupported) {
+		// A moved faceted solid's own route reads it along the world axes; its unmoved mesh still squares to them.
+		if out, ok, uerr := shellUnmoved(ctx, d, b, call, false); ok || uerr != nil {
+			return out, uerr
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -392,6 +392,13 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	// delta it applied (agent-docs/interference-design.md §3.2). An exact
 	// rotation or a bounded replay denotes another map, so it records none.
 	next.PlacedSource, next.PlacedSourceMesh = nil, occupancy.Binding{}
+	next.Unmoved = nil
+	if exact == nil && replay == nil && !rebuilt {
+		if rec := unmovedAfter(fp, composed); rec != nil {
+			rec.Mesh = occupancy.Bind(next.Verts, next.Tris)
+			next.Unmoved = rec
+		}
+	}
 	// A rebuilt mesh no longer pairs facet for facet with the source.
 	if rebuilt {
 		next.ExactSourceVerts, next.ExactSourceTris = nil, nil
