@@ -312,8 +312,13 @@ least 64 segments and then until it has walked twice the sum of the distance fro
 `R`, so a finely divided rim is followed as far as a coarse one. Where the rim cannot be followed past `k`, or `k` is
 itself a corner, `k` takes its distance to the corner plus `R`. Where the exact surfaces place the true corner in a
 small ball (`trueCorner`), `k` takes its distance to that ball instead when it is less. `R` is the corner's own movement
-here, not the larger bound of its segments (`rimPoint.moved`). Two corners whose decided bounds keep them apart do not
-widen each other. The scan reads the vertices in each corner's window along X, and a replay's work budget is charged for
+here, not the larger bound of its segments (`rimPoint.moved`). Two corners whose true places a plane
+across the line between them keeps apart do not widen each other (`cornersApart`). Balls of the decided bounds that are
+apart prove it. So do the reaches of the two corners along the unit way `e` between them, where they add to less than the
+distance: a corner the pierce rule decided lies, on each of its creases, within `w` of a point of the held crease a length
+at most `t = (w + d)/s` from it, so along `e` it lies at most `t·max|e·u| + w` from the held corner, over the directions
+`u` of the edges of that run. The larger figure of two creases counts, and never more than the decided bound. A corner
+that `meetBound` decided, or one with a crease that has no proof, counts its ball. The scan reads the vertices in each corner's window along X, and a replay's work budget is charged for
 each one read.
 
 **An unproven corner.** A corner the rules above leave without a usable bound is unproven, except on a crease that runs

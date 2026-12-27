@@ -42,6 +42,9 @@ type rimPoint struct {
 	// decided is how far a corner lies at most from the one of the solid the result states: rim without the move the gap
 	// tolerance gave an operand.
 	decided float64
+	// runs holds what pierceBound proved on each crease through a corner it decided, and nothing where meetBound decided
+	// it or a crease has no proof.
+	runs []pierceRun
 	// joined remembers what joinedPlaces found, and own what ownParts did.
 	joined *joinedSet
 	own    *ownRead
@@ -52,6 +55,35 @@ func (p *rimPoint) runsAlong() bool { return p.joined != nil && p.joined.set.alo
 
 // cornerBound is a corner's bound, as stated and as decided (rimPoint).
 type cornerBound struct{ rim, decided float64 }
+
+// pierceRun is pierceBound's proof on one crease: the true corner lies within w of a point of the held crease a length at
+// most t from the held one, along edges with the directions dirs. t and w are the decided ones.
+type pierceRun struct {
+	t, w float64
+	dirs []r3.Vec
+}
+
+// reachOf is how far the true corner of p lies at most from the held one along the unit way e, either way. turn is how far
+// e may be off. A crease's run is shorter along e than its length where its edges turn away from e; the larger of the
+// creases' figures counts, and never more than the decided bound, which is the answer where p has no proof.
+func (p *rimPoint) reachOf(e r3.Vec, turn, slack float64, charge func(n int) error) (float64, error) {
+	if len(p.runs) == 0 {
+		return p.decided, nil
+	}
+	reach := 0.0
+	for _, run := range p.runs {
+		if err := charge(len(run.dirs)); err != nil {
+			return 0, err
+		}
+		along := 0.0
+		for _, u := range run.dirs {
+			along = max(along, math.Abs(e.Dot(u)))
+		}
+		along = min(1, proofbound.AbsSumUpper(along, turn, cornerSlack))
+		reach = max(reach, proofbound.AbsSumUpper(proofbound.ProductUpper(run.t, along), run.w, slack))
+	}
+	return min(reach, p.decided), nil
+}
 
 // cornerSlack covers the rounding of the float directions and distances
 // pierceBound reads, relative to 1 and to the largest coordinate.
@@ -115,10 +147,13 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 		pair[0].reach, pair[1].reach = 0, 0
 		// Every crease through the point must pierce the other operand.
 		bound, ok := cornerBound{}, len(faces[0]) <= 2 && len(faces[1]) <= 2
+		var runs []pierceRun
 		for k := range pair {
 			if ok && len(faces[k]) == 2 {
 				var b cornerBound
-				b, ok = pierceBound(pair[k], pair[1-k], segs, p, k)
+				var run pierceRun
+				b, run, ok = pierceBound(pair[k], pair[1-k], segs, p, k)
+				runs = append(runs, run)
 				bound = cornerBound{max(bound.rim, b.rim), max(bound.decided, b.decided)}
 			}
 		}
@@ -133,7 +168,7 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 				misses++
 			}
 			if found && (!ok || met.rim < bound.rim) {
-				bound, ok = met, true
+				bound, ok, runs = met, true, nil
 			}
 			if ok && bound.rim > vague && !p.runsAlong() {
 				misses++
@@ -162,6 +197,7 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 			continue
 		}
 		p.rim, p.moved, p.decided, p.corner, corners = max(p.rim, bound.rim), bound.rim, bound.decided, true, true
+		p.runs = runs
 	}
 	exact := func(bm *BoolMesh) bool {
 		return !slices.ContainsFunc(bm.FacetBound, func(b float64) bool { return b != 0 })
@@ -266,9 +302,15 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 				}
 				slack := max(slack, cornerSlack*largestCoordinate(points[k].at))
 				away := points[k].at.Sub(c.at).Len() + slack
-				if points[k].corner && away > proofbound.AbsSumUpper(c.decided, points[k].decided, 4*slack) {
-					// Each corner of the stated solid keeps to its own side of the gap, so neither passed the other.
-					continue
+				if points[k].corner {
+					apart, err := cornersApart(&points[i], &points[k], away, slack, charge)
+					if err != nil {
+						return err
+					}
+					if apart {
+						// Each corner of the stated solid keeps to its own side of the gap, so neither passed the other.
+						continue
+					}
 				}
 				if away <= proofbound.AbsSumUpper(c.moved, points[k].rim, 2*slack) {
 					along, err := alongRim(points, index, segs, i, k, charge)
@@ -328,6 +370,30 @@ func raisePassed(pair [2]*cornerMesh, points []rimPoint, segs []rimSegment, rais
 		}
 	}
 	return nil
+}
+
+// cornersApart reports that a plane across the way from corner c to corner k keeps their true places apart: away, the
+// distance between the held points rounded up, is more than what the two reach along that way (reachOf). Balls that are
+// apart prove it without reading a crease.
+func cornersApart(c, k *rimPoint, away, slack float64, charge func(n int) error) (bool, error) {
+	if away > proofbound.AbsSumUpper(c.decided, k.decided, 4*slack) {
+		return true, nil
+	}
+	way := k.at.Sub(c.at)
+	e, ok := way.Normalize()
+	if !ok {
+		return false, nil
+	}
+	turn := proofbound.DivUpper(slack, way.Len())
+	from, err := c.reachOf(e, turn, slack, charge)
+	if err != nil {
+		return false, err
+	}
+	to, err := k.reachOf(e, turn, slack, charge)
+	if err != nil {
+		return false, err
+	}
+	return away > proofbound.AbsSumUpper(from, to, 4*slack), nil
 }
 
 // leftFarOff reports that one of balls, about a corner, reaches as far as near from the point at off beside the corner.
@@ -679,10 +745,10 @@ func offCrease(t, w, slack float64, dirs []r3.Vec) float64 {
 //
 // An operand the gap tolerance moved is decided against the moved solid, whose
 // bounds leave out the move, and the bound stated takes the charged w and d.
-func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int) (cornerBound, bool) {
+func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int) (cornerBound, pierceRun, bool) {
 	c, ok := m.creaseAt(segs, p, side)
 	if !ok {
-		return cornerBound{}, false
+		return cornerBound{}, pierceRun{}, false
 	}
 	slack := cornerSlack * largestCoordinate(p.at)
 	facets := make([]int, 0, len(p.segs))
@@ -691,7 +757,7 @@ func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int)
 	}
 	sense, ok := other.senseOf(facets, m.bm.Verts[c.b].Sub(m.bm.Verts[c.a]))
 	if !ok {
-		return cornerBound{}, false
+		return cornerBound{}, pierceRun{}, false
 	}
 	// Each round reads the facets and the length of crease the last one's reach
 	// takes in, until neither grows.
@@ -701,7 +767,7 @@ func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int)
 	for range 6 {
 		run, ok := m.creaseAlong(p.at, c, reach)
 		if !ok {
-			return cornerBound{}, false
+			return cornerBound{}, pierceRun{}, false
 		}
 		dirs := run.dirs
 		if was >= 0 {
@@ -712,7 +778,7 @@ func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int)
 				if other.piercedBy(f, sense, dirs) {
 					ahead = append(ahead, f)
 				} else if other.comesNear(f, p.at, within) {
-					return cornerBound{}, false
+					return cornerBound{}, pierceRun{}, false
 				}
 			}
 			facets = slices.DeleteFunc(ahead, func(f int) bool { return !other.comesNear(f, p.at, within) })
@@ -721,7 +787,7 @@ func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int)
 		for _, f := range facets {
 			n, ok := other.bm.Norms[f].Vec().Normalize()
 			if !ok {
-				return cornerBound{}, false
+				return cornerBound{}, pierceRun{}, false
 			}
 			least := math.Inf(1)
 			for _, e := range dirs {
@@ -729,7 +795,7 @@ func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int)
 			}
 			sin = min(sin, least-cornerSlack)
 			if sin <= 0 {
-				return cornerBound{}, false
+				return cornerBound{}, pierceRun{}, false
 			}
 			// A facet whose plane holds p stays within its slab about that plane.
 			own := other.bm.FacetBound[f]
@@ -751,17 +817,18 @@ func pierceBound(m, other *cornerMesh, segs []rimSegment, p *rimPoint, side int)
 				}
 				return offCrease(proofbound.DivUpper(proofbound.AbsSumUpper(w, d, slack), sin), w, slack, dirs)
 			}
-			return cornerBound{rim: stated(run.w, charged), decided: stated(run.decided, d)}, true
+			proved := pierceRun{t: proofbound.DivUpper(proofbound.AbsSumUpper(run.decided, d, slack), sin), w: run.decided, dirs: dirs}
+			return cornerBound{rim: stated(run.w, charged), decided: stated(run.decided, d)}, proved, true
 		}
 		if proofbound.IsNonFinite(reach) {
-			return cornerBound{}, false
+			return cornerBound{}, pierceRun{}, false
 		}
 		was = reach
 		flat = true
 		within = proofbound.AbsSumUpper(reach, run.decided, d, slack)
 		facets = other.boxesNear(p.at, within)
 	}
-	return cornerBound{}, false
+	return cornerBound{}, pierceRun{}, false
 }
 
 // piercedBy reports that pierceBound does not refuse facet f for its normal: every direction of dirs passes through it in
