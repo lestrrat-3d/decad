@@ -260,7 +260,7 @@ func Read(ctx context.Context, r io.Reader) (*Body, error) {
 	if err != nil {
 		return nil, fmt.Errorf("stepwire: %w: %s", decad.ErrMalformedMesh, err)
 	}
-	topology, err := readTopology(model)
+	topology, err := readTopology(ctx, model)
 	if err != nil {
 		return nil, err
 	}

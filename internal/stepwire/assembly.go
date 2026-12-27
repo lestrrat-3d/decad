@@ -130,7 +130,7 @@ func ReadSTEPAssembly(ctx context.Context, r io.Reader, opts ...decad.MeshImport
 
 func readProduct(ctx context.Context, m *stepread.Model, p stepasm.Product, scale stepbrep.ModelScale) (*Body, error) {
 	faceted := p.Description == "faceted decad solid" || p.Description == "faceted decad sheet"
-	t, err := stepbrep.ReadItemTopologyScaled(m, scale, p.Items, maxTriangles, p.Description == "faceted decad solid")
+	t, err := stepbrep.ReadItemTopologyScaled(ctx, m, scale, p.Items, maxTriangles, p.Description == "faceted decad solid")
 	if err != nil {
 		return nil, wireError(err)
 	}

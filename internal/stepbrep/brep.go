@@ -514,7 +514,7 @@ func (r *reader) shell(ctx context.Context, v stepread.Value, flipped bool) erro
 		}
 		orientation, _ := e.Params[3].(stepread.Enum)
 		return r.shell(ctx, e.Params[2], flipped != (orientation == "F"))
-	case "CLOSED_SHELL", "OPEN_SHELL":
+	case entityClosedShell, "OPEN_SHELL":
 		if len(e.Params) < 2 {
 			return fmt.Errorf("%w: #%d has no faces", ErrMalformed, id)
 		}
@@ -524,7 +524,7 @@ func (r *reader) shell(ctx context.Context, v stepread.Value, flipped bool) erro
 				return err
 			}
 		}
-		if e.Name == "CLOSED_SHELL" {
+		if e.Name == entityClosedShell {
 			return r.checkSphereRimWalks(ctx, faces)
 		}
 		return nil

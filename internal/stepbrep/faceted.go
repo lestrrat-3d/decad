@@ -15,7 +15,7 @@ func walkFacetedShell(m *stepread.Model, solid stepread.Entity, remaining *int, 
 		return fmt.Errorf("%w: FACETED_BREP #%d needs a closed shell", ErrMalformed, solid.ID)
 	}
 	shell := referencedEntity(m, solid.Params[1])
-	if shell.Name != "CLOSED_SHELL" || len(shell.Params) != 2 {
+	if shell.Name != entityClosedShell || len(shell.Params) != 2 {
 		return fmt.Errorf("%w: FACETED_BREP #%d needs a closed shell", ErrMalformed, solid.ID)
 	}
 	faces, _ := shell.Params[1].(stepread.List)
