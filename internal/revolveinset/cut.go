@@ -85,16 +85,26 @@ func (p Payload) cutTurned(ctx context.Context, tool *topo.Body) (Payload, bool,
 	return p, true, nil
 }
 
-// Union joins a and b, of which one is a target of Cut and the other a full Revolve along its sweep or square to a flat
-// side wall, which stands out of one cap or of that wall. The answers are Cut's.
+// Union adds a full Revolve that stands out of a cap or a flat side wall. A prism carrying turned parts also takes a
+// straight round boss, which TurnedCylinder restates with its source face names. The answers are Cut's.
 func Union(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
 	for _, pair := range [2][2]*topo.Body{{a, b}, {b, a}} {
 		p, ok := recordOf(pair[0], pair[1])
-		if _, turned := pair[1].Payload.(revolveplan.Payload); !ok || !turned {
+		if !ok {
 			continue
 		}
+		tool := pair[1]
+		if _, turned := tool.Payload.(revolveplan.Payload); !turned {
+			if _, inset := pair[0].Payload.(Payload); !inset || p.Host != nil {
+				continue
+			}
+			tool, ok = revolveseat.TurnedCylinder(ctx, tool, p.Prism.Xform)
+			if !ok {
+				continue
+			}
+		}
 		var err error
-		p.Inset, ok, err = p.AddBoss(ctx, pair[1], p.origins)
+		p.Inset, ok, err = p.AddBoss(ctx, tool, p.origins)
 		return p.built(ctx, env, ok, err)
 	}
 	return nil, false, nil
