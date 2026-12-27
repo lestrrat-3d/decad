@@ -121,16 +121,27 @@ func (s blendStrip) clears(box refBox, margin float64, radial func([3]float64) (
 			far[k] = math.Max(math.Abs(box.lo[k]-s.center[k]), math.Abs(box.hi[k]-s.center[k]))
 		}
 		lo, hi := math.Hypot(math.Hypot(near[0], near[1]), near[2]), math.Hypot(math.Hypot(far[0], far[1]), far[2])
+		aMin, aMax = s.radialOffsets(lo, hi)
+		if s.clearsOffsets(aMin, aMax, bMin, bMax, margin) {
+			return true
+		}
 		if radial != nil {
 			if l, h, ok := radial(s.center); ok {
-				lo, hi = l, h
+				aMin, aMax = s.radialOffsets(max(lo, l), min(hi, h))
 			}
 		}
-		aMin, aMax = lo-s.radius, hi-s.radius
-		if s.inwardArc {
-			aMin, aMax = s.radius-hi, s.radius-lo
-		}
 	}
+	return s.clearsOffsets(aMin, aMax, bMin, bMax, margin)
+}
+
+func (s blendStrip) radialOffsets(lo, hi float64) (float64, float64) {
+	if s.inwardArc {
+		return s.radius - hi, s.radius - lo
+	}
+	return lo - s.radius, hi - s.radius
+}
+
+func (s blendStrip) clearsOffsets(aMin, aMax, bMin, bMax, margin float64) bool {
 	// Check separation from the strip's walls and outer lines after allowing for the stated displacement.
 	if aMax < -margin || bMax < -margin ||
 		aMin >= s.da+margin || bMin >= s.db+margin {
@@ -274,9 +285,12 @@ func (r *State) requireBlendClear(strips []blendStrip, read map[int]struct{}, re
 	return nil
 }
 
-// walkDistances bounds the distance from (u, v) to the points of w: exact for a line, and the whole circle's for an arc.
+// walkDistances bounds the distance from (u, v) to the points of w.
 func walkDistances(w survey2d.SegmentWalk, u, v float64) (float64, float64, bool) {
 	if w.IsCircular() {
+		if !w.Closed {
+			return survey2d.ArcWalkDistances(w, u, v)
+		}
 		d := math.Hypot(w.CU-u, w.CV-v)
 		return math.Abs(d - w.Radius), d + w.Radius, true
 	}

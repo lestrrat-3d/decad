@@ -4437,6 +4437,8 @@ record and refuse when one is not proven clear of what the blend changes.
   swept triangle by more than the stated displacement.
 - For a clockwise arc, the box includes the outward offset arc's extrema. The
   original arc and the two join feet alone can miss part of the sweep.
+- For a circular strip beside a curved wall, a radial check can use the wall's
+  actual arc window to prove clearance where the wall's box is too wide.
 - At a loop network's vertex, and beside an earlier blend, a corner can take a
   sphere, so a fillet's circle is not read there.
 - A partial chamfer also holds every earlier blend's box apart from its strips.
