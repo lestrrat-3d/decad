@@ -99,8 +99,7 @@ func NearCutTarget(budget *proofbound.WorkBudget, target, tool prismrecord.Paylo
 // one plane, so no two tools touch or overlap and no union has to join them,
 // and at most one tool can reach a loop of target. That tool goes last:
 // cutting it trims the loop it crosses, and no later Cut admits a trimmed
-// circular carrier. A target that already holds one, or a carrier record, has
-// no such order.
+// circular carrier. A target that already holds one has no such order.
 //
 // Two sets keep the united tools, which cut target exactly where a tool alone
 // would not. A tool that reaches a loop of a displaced target needs that target
@@ -109,9 +108,6 @@ func NearCutTarget(budget *proofbound.WorkBudget, target, tool prismrecord.Paylo
 // cut in turn only where the tools together are over the cap.
 func OrderApartTools(budget *proofbound.WorkBudget, target prismrecord.Payload,
 	tools []prismrecord.Payload) (order []int, ok bool, err error) {
-	if target.Carriers != nil {
-		return nil, false, nil
-	}
 	trimmed, err := ProfileHasTrimmedCircularSource(budget, target.Profile.Outer, target.Profile.Holes)
 	if err != nil || trimmed {
 		return nil, false, err
@@ -302,21 +298,18 @@ func boxesApart(a, b planeBox, displaced float64) bool {
 // from the hole-free tool's box. Such a hole cannot meet the tool, so the Cut
 // keeps it whole and its scene need not arrange it
 // (agent-docs/prism-boolean-design.md §10). near is the target without those
-// holes. far is empty when the split is not available: a tool box that cannot
-// be read, or a target with a carrier record, whose entries are indexed by
-// the full list of loops.
+// holes, its carrier record kept for the loops that stay. far is empty when the
+// split is not available: a tool box that cannot be read.
 func splitFarCutHoles(budget *proofbound.WorkBudget, target, tool prismrecord.Payload,
 	reexpress *Reexpression) (near prismrecord.Payload, far []momentinput.LoopRecord, err error) {
-	if target.Carriers != nil {
-		return target, nil, nil
-	}
 	local, ok, err := loopBox(budget, tool.Profile.Outer)
 	if err != nil || !ok {
 		return target, nil, err
 	}
 	box, displaced := targetBox(local, target, tool, reexpress)
 	kept := make([]momentinput.LoopRecord, 0, len(target.Profile.Holes))
-	for _, hole := range target.Profile.Holes {
+	var stay []int
+	for i, hole := range target.Profile.Holes {
 		h, ok, err := loopBox(budget, hole)
 		if err != nil {
 			return target, nil, err
@@ -326,9 +319,19 @@ func splitFarCutHoles(budget *proofbound.WorkBudget, target, tool prismrecord.Pa
 			continue
 		}
 		kept = append(kept, hole)
+		stay = append(stay, i)
 	}
 	near = target
 	near.Profile.Holes = kept
+	if held := target.Carriers; held != nil && len(far) != 0 {
+		cr := prismrecord.ZeroCarrierRecord(near.Profile)
+		cr.SectionDelta = held.SectionDelta
+		cr.Segment[0], cr.Junction[0] = held.Segment[0], held.Junction[0]
+		for k, i := range stay {
+			cr.Segment[1+k], cr.Junction[1+k] = held.Segment[1+i], held.Junction[1+i]
+		}
+		near.Carriers = &cr
+	}
 	return near, far, nil
 }
 
@@ -344,8 +347,9 @@ func WithFarHoles(region momentinput.Profile, far []momentinput.LoopRecord) mome
 // restoreFarHoles puts the holes splitFarCutHoles set aside back into the
 // Cut's result, ahead of the holes its scene arranged. A hole of an undisplaced
 // target denotes itself, so a carrier record of the result takes it with zero
-// entries. A displaced target's far holes have no entries to give, and the
-// record is dropped. Exact carriers are listed again over the whole section.
+// entries. A displaced target's far holes take the entries of its own record;
+// with no record there, or one wider than the result's, the result's is
+// dropped. Exact carriers are listed again over the whole section.
 func restoreFarHoles(budget *proofbound.WorkBudget, result, target prismrecord.Payload,
 	far []momentinput.LoopRecord) (prismrecord.Payload, error) {
 	result.Profile = WithFarHoles(result.Profile, far)
@@ -358,6 +362,22 @@ func restoreFarHoles(budget *proofbound.WorkBudget, result, target prismrecord.P
 			copy(cr.Segment[1+len(far):], arranged.Segment[1:])
 			copy(cr.Junction[1+len(far):], arranged.Junction[1:])
 			result.Carriers = &cr
+		} else if held := target.Carriers; held != nil && held.SectionDelta <= arranged.SectionDelta {
+			cr := prismrecord.ZeroCarrierRecord(result.Profile)
+			cr.SectionDelta = arranged.SectionDelta
+			cr.Segment[0], cr.Junction[0] = arranged.Segment[0], arranged.Junction[0]
+			copy(cr.Segment[1+len(far):], arranged.Segment[1:])
+			copy(cr.Junction[1+len(far):], arranged.Junction[1:])
+			k := 0
+			for i, hole := range target.Profile.Holes {
+				if k < len(far) && &hole.Segments[0] == &far[k].Segments[0] {
+					cr.Segment[1+k], cr.Junction[1+k] = held.Segment[1+i], held.Junction[1+i]
+					k++
+				}
+			}
+			if k == len(far) {
+				result.Carriers = &cr
+			}
 		}
 	}
 	var err error

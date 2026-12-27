@@ -13,7 +13,7 @@ import (
 // denoted section keeps as two walls.
 func (d SceneDelta) HasSharedSpans() bool { return len(d.shared.Spans) > 0 }
 
-// ExactOperandsRecord is the carrier record of a merged one-loop Union of two
+// ExactOperandsRecord is the carrier record of a merged one-loop Union, Cut or Intersect of two
 // undisplaced operands under the identity re-expression with no walk charge
 // and no shared span (agent-docs/prism-boolean-design.md Part K §5.2). Every
 // carrier is an operand's own exact record, so every segment entry is zero.

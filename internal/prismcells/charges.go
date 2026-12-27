@@ -3,7 +3,9 @@ package prismcells
 import (
 	"fmt"
 	"math"
+	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -140,6 +142,90 @@ func WalkChargeOf(seg CurveSegment, w survey2d.SegmentWalk) (float64, error) {
 		return 0, fmt.Errorf(`%w: a %T segment has no walk charge this evaluator states`, decaderr.ErrUnsupported, seg)
 	}
 	return proofbound.WalkEndpointAllow(w.CoordUpper), nil
+}
+
+// sceneLine is line j of loop between the points the scene holds it at: its walked ends, except that a trimmed line meets
+// each neighbouring line in one point. The two parameters a cut wrote at a corner name points that can differ in the last
+// digit, and sketch's loop would not close exactly over such a pair. A trimmed line starts where the line before it ends,
+// and ends where a whole line after it starts. Ends farther apart than the rounding of the two lines (trimRounding) stay
+// two points. moved bounds how far either end sits from its walked place.
+func sceneLine(loop LoopRecord, j int, w survey2d.SegmentWalk) (start, end sectionrecord.Point2, moved float64, err error) {
+	start, end = sectionrecord.Point2{U: w.StartU, V: w.StartV}, sectionrecord.Point2{U: w.EndU, V: w.EndV}
+	n := len(loop.Segments)
+	line, ok := loop.Segments[j].(LineSeg)
+	if !ok || n < 2 || WholeSegmentRange(line.TStart, line.TEnd) {
+		return start, end, 0, nil
+	}
+	own := trimRounding(line, w)
+	s, e := start, end
+	if before, ok := loop.Segments[(j+n-1)%n].(LineSeg); ok {
+		b, err := boundarywalk.WalkOf(before, nil)
+		if err != nil {
+			return start, end, 0, err
+		}
+		at := sectionrecord.Point2{U: b.EndU, V: b.EndV}
+		if apartUpper(start, at) <= proofbound.AbsSumUpper(own, trimRounding(before, b)) {
+			s = at
+		}
+	}
+	if after, ok := loop.Segments[(j+1)%n].(LineSeg); ok && WholeSegmentRange(after.TStart, after.TEnd) {
+		a, err := boundarywalk.WalkOf(after, nil)
+		if err != nil {
+			return start, end, 0, err
+		}
+		if at := (sectionrecord.Point2{U: a.StartU, V: a.StartV}); apartUpper(end, at) <= own {
+			e = at
+		}
+	}
+	if s == e {
+		return start, end, 0, nil // no line is left; the scene holds the walked one
+	}
+	return s, e, math.Max(apartUpper(start, s), apartUpper(end, e)), nil
+}
+
+// trimRounding bounds how far rounding puts a walked end of a trimmed line from the corner the cut made: the rounding of
+// the recorded parameter along the line plus that of walking it. It is zero for a whole line.
+func trimRounding(line LineSeg, w survey2d.SegmentWalk) float64 {
+	if WholeSegmentRange(line.TStart, line.TEnd) {
+		return 0
+	}
+	return proofbound.AbsSumUpper(proofbound.CutDisplacementAllow(apartUpper(line.Start, line.End)),
+		proofbound.WalkEndpointAllow(lineWalkOperandUpper(line, w)))
+}
+
+// sceneLoop is the closed loop with every trimmed line restated as the whole line sceneLine gives it. charge is the largest
+// walk charge of such a line together with its shift, zero where the loop has none.
+func sceneLoop(loop LoopRecord) (joined LoopRecord, charge float64, err error) {
+	joined = LoopRecord{Segments: slices.Clone(loop.Segments)}
+	for j, seg := range loop.Segments {
+		if narrowed, line := narrowedLine(seg); !narrowed || !line {
+			continue
+		}
+		w, err := boundarywalk.WalkOf(seg, nil)
+		if err != nil {
+			return LoopRecord{}, 0, err
+		}
+		walk, err := WalkChargeOf(seg, w)
+		if err != nil {
+			return LoopRecord{}, 0, err
+		}
+		start, end, moved, err := sceneLine(loop, j, w)
+		if err != nil {
+			return LoopRecord{}, 0, err
+		}
+		joined.Segments[j] = LineSeg{Start: start, End: end, TEnd: 1}
+		charge = math.Max(charge, proofbound.AbsSumUpper(walk, moved))
+	}
+	return joined, charge, nil
+}
+
+// apartUpper is an upper bound on the distance of two points, zero where they are equal.
+func apartUpper(p, q sectionrecord.Point2) float64 {
+	if p == q {
+		return 0
+	}
+	du, dv := math.Nextafter(math.Abs(p.U-q.U), math.Inf(1)), math.Nextafter(math.Abs(p.V-q.V), math.Inf(1))
+	return proofbound.AbsSumUpper(du, dv)
 }
 
 // lineWalkOperandUpper is the envelope proofbound.WalkEndpointAllow requires for a

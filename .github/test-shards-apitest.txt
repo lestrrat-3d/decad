@@ -2521,7 +2521,7 @@
 10	0.01	TestPrismGroupCutNotchesTheEdge
 10	0.20	TestPrismIntersectDiscAndNestedWasherKeepsAnnularSection
 10	0.10	TestPrismIntersectFullyNestedPairReturnsInnerOperand
-10	0.01	TestPrismUnionCutFragmentOperandRefusesNonClosingMerge
+10	0.01	TestPrismUnionCutFragmentOperandCloses
 10	0.01	TestProfileRecordAreaRejectsUnclosedLoopAtUncutPartialBound
 10	0.01	TestReadIGESCutsAFaceWithTwoHoles
 10	0.01	TestReadSTEPReadsACircularSegmentSheet
@@ -3275,7 +3275,7 @@
 13	0.01	TestPrismCutBothReflectedSharedAxis
 13	0.30	TestPrismCutIntersectRotatedSectionStillTakesMeshPath
 13	0.01	TestPrismInterferenceBoundReachesFarOperandPosition
-13	0.01	TestPrismUnionDisplacedSectionRefusesTheSectionRewrites
+13	0.01	TestPrismUnionDisplacedSectionTakesAFillet
 13	0.10	TestProfileRecordChargesCutJunction
 13	0.05	TestProfileRecordClosesLongLineTriangleAtCrossings
 13	0.01	TestReadIGESReadsASolidWithAVoid
@@ -4084,6 +4084,12 @@
 15	0.16	TestUnionTurnedBossesOnAPlate
 1	0.40	TestUnionTurnedBossesOnArcs
 1	2.00	TestPullOnATurnedBody
+1	0.10	TestCutDiscAnswersThroughItsOperands
+1	0.5	TestPrismScaledAtCarriesASectionDisplacement
+1	0.05	TestCutCornerShellsAsDrawnInOne
+1	0.05	TestCutCornersTakeBlends
+1	0.10	TestStraightPrismAnswersThroughItsMesh
+1	0.10	TestSideNotchClearanceFromInsideTheNotch
 15	0.37	TestUnionTurnedBossesKeepInnerNames
 9	0.30	TestTiltedCutRefines
 9	0.30	TestTiltedCutKeepsErrorsInPlace

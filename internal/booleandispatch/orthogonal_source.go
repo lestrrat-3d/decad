@@ -84,7 +84,7 @@ func rectangularSourceFaces(body *topo.Body) ([3][2]*topo.Face, bool) {
 // RectangularCut rebuilds a refused Cut from an authenticated Boolean history
 // that reduces to a rectangular stock less rectangular cutters.
 func RectangularCut(target, tool *topo.Body, history boolchain.Source, reach float64) (orthoshell.SourceBoundary, bool) {
-	chain, ok := boolchain.Flatten(meshbool.OpCut, target, tool, history)
+	chain, ok := boolchain.FlattenRecorded(meshbool.OpCut, target, tool, history)
 	if !ok || chain.Disjunction || chain.Literals[len(chain.Literals)-1].Body != tool {
 		return orthoshell.SourceBoundary{}, false
 	}

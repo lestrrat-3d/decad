@@ -574,6 +574,9 @@ close into exactly one simple loop — a disjoint pair of footprints producing
 two separate lumps, which the single-outer-loop `ProfileRecord` cannot
 represent — is not resolved (§4.4).
 
+The two rules below apply to the one loop a pair's `Union`, crossing `Cut` or crossing `Intersect` merges
+(`prismcells.restateExactCuts`).
+
 For a merged loop containing arcs and trimmed lines, preserve exact line junctions
 before a later operation walks the trimmed lines independently. Require a common
 section frame, zero input, walk and crossing displacement, and no shared spans.
@@ -594,7 +597,7 @@ On success, store whole lines between those endpoints and drop only the cut char
 Otherwise retain the original fragments and charge.
 
 **An all-line loop** (two boxes that cross, two flush boxes, a row of them) is
-restated the same way (`prismcells.exactLineLoop`), so a chain of such `Union`s
+restated the same way (`prismcells.exactLineLoop`), so a chain of such operations
 gains no displacement from step to step, and `Shell`, `Draft` and `Split` take the
 result. It requires zero input and walk displacement, and every shared span, if
 there is one, on one exact line (`CoincidentReading.ExactLineCarriers`). Operand B's re-expression is either the
@@ -1242,7 +1245,18 @@ origin on a far-reaching carrier rounds by ulps of the CARRIER while its own
 endpoint magnitude stays tiny. A trimmed `LineSeg` therefore charges the
 envelope of its recorded `Start`/`End` coordinates (`prismcells.WalkChargeOf`'s
 `lineWalkOperandUpper`), folded together with the walked endpoint so the
-envelope stands whatever the recorded parameter is. `prismcells.WalkChargeOf` still
+envelope stands whatever the recorded parameter is.
+
+Two neighbouring lines that a cut trimmed at one corner name it by two
+parameters, and the two walked ends can differ in the last digit. `sketch`'s
+merged loop then does not close exactly, and the pair would miss. So
+`prismcells.sceneLine` gives them one point: a trimmed line starts where the
+line before it ends, and ends where a whole line after it starts. This holds
+only for ends as close as the rounding of the two lines (`trimRounding`: their
+parameters and their walks). Ends farther apart stay two points. The shift is
+added to that line's walk charge and to its entry in the carrier record.
+
+`prismcells.WalkChargeOf` still
 states a circular answer — `segmentWalk.coordUpper`, whose `|cu|+|cv|+r+r` L1
 form already bounds the centre and radius a `cos`/`sin` walk works on — but
 the §4.1 refusal means no boolean reaches that arm; it stands so a charge,
@@ -1510,9 +1524,9 @@ verbatim (`prismcells.NearCutTarget`). This is a 2D answer decad computes
 itself, for performance: such a hole lies inside the target's outer loop,
 meets no other loop of the target, and cannot meet or hold the tool, so the
 arrangement returns it unchanged. It applies to the through `Cut`, to both
-slab cuts and to class B's scene of an opened face. A target with a carrier
-record keeps every hole in its scene, since the record is indexed by the full
-loop list, and a pair within the cap whose tool may reach the outline is
+slab cuts and to class B's scene of an opened face. A target's carrier record
+keeps the entries of the loops in the scene, and each hole put back takes its
+own entries into the result's record. A pair within the cap whose tool may reach the outline is
 arranged whole.
 
 **A wider cap for many circles.** The stacked build of many prisms (Part G §3
@@ -2845,7 +2859,7 @@ A `combineTools` cut that does not merge its tools first tries
 tool leaves is the target of the next, and only the last one is built. So `n`
 holes cost `n` section cuts and one solid, and the solid is the one a chain of
 pair cuts ends with, under the same producer number. The target is a plain solid
-prism, with neither an inset nor a carrier record, or a stack that is neither a
+prism, with no inset, or a stack that is neither a
 closed shell nor a displaced lining. The tools are plain solid prisms, through or
 blind. A step tries the routes of `booleandispatch.Analytic` in their order
 (`cutRecord`): the first blind tool turns a prism into a stack, and the
@@ -7388,9 +7402,10 @@ which gives `δ_End`. With no line–line junction of distinct read ends, every
 junction path of the source and of the instance is a chord or a point, whose
 ends move by at most these amounts, and the path rule (CR3) gives the entry.
 
-#### 5.2 Pair `Union` of two undisplaced operands
+#### 5.2 Pair `Union`, `Cut` or `Intersect` of two undisplaced operands
 
-The pair route's `Union` (`prismcells.ResolveAndBuildUnion`) sets a record when
+The pair route's `Union` (`prismcells.ResolveAndBuildUnion`) and its crossing `Cut` and `Intersect`
+(§4.2's crossing sub-case: `ResolveAndBuildCutCrossing`, `ResolveAndBuildIntersectCrossing`) set a record when
 both operands have `SectionDelta == 0`, the re-expression is the identity
 (prism-boolean §3.4), every consumed segment is whole (both walk charges zero),
 and the arrangement withdraws no span (`SceneDelta.HasSharedSpans` false: two
@@ -7424,18 +7439,44 @@ may exceed the payload's own.
 
 **Crossing `Cut` and `Intersect`.** A pair `Cut` whose tool crosses the outline, and a pair `Intersect`
 (`prismcells.ResolveAndBuildCutCrossing`, `ResolveAndBuildIntersectCrossing`), make the same record under the same
-conditions, by the same proof: the merged loop is a chain of the same arrangement. They store it in
-`prismrecord.Payload.BlendCarriers`, not `Carriers`, and leave the result's `SectionDelta` at prism-boolean §7's value,
-so no reading of the body moves. The record's own `SectionDelta` is `max(SectionDelta, max_l h_loop[l])`: a junction
-stands within its `δ` of the true one, and a trimmed arc whose end slides to it moves points by up to twice that
-(Lemma H). Only `Fillet` and `Chamfer` read it, through `prismrecord.BlendView`, which answers the payload with the
-record as its carrier record and the record's displacement as its own. `Build` clears the field, and it is bound to
-one body like `Carriers` (§3.4).
+conditions, by the same proof: the merged loop is a chain of the same arrangement. It is stored as `Union`'s is, in
+`prismrecord.Payload.Carriers`, and the result's `SectionDelta` is raised to the record's (CR4).
 
-A `Cut` across a hole of the target (prism-boolean §4.2) sets the same record over every loop of its result
+A `Cut` across a hole of the target (prism-boolean §4.2) sets a record over every loop of its result
 (`prismcells.exactLoopsRecord`), by the same proof: both operands are undisplaced, the tool's mapped carriers are
 exact, and the merged loops are cycles of the same arrangement. A hole left out of that arrangement is the target's
-own loop, so its entries are zero.
+own loop, so its entries are zero. That record is stored in `prismrecord.Payload.BlendCarriers`, not `Carriers`, and
+leaves the result's `SectionDelta` at prism-boolean §7's value, so no reading of the body moves. Only `Fillet` and
+`Chamfer` read it, through `prismrecord.BlendView`, which answers the payload with the record as its carrier record and
+the record's displacement as its own. `Build` clears the field, and it is bound to one body like `Carriers` (§3.4).
+
+#### 5.2a Pair with a displaced or a moved operand
+
+Where §5.2 does not apply, the pair route still sets a record (`prismcells.OperandsRecord`) for two hole-free operands
+that each have a record (§3.4), with no span withdrawn. The second operand can be re-expressed, but not reflected.
+
+**A trimmed line** of an operand on the scene's own frame enters the scene as the whole line between its walked ends
+(`prismcells.walkedRecord`). Its entry and its junctions are §5.4's for a narrowed target segment. A moved operand must be
+read whole, and a trimmed circular segment has no record.
+
+**The moved operand's record** (`Reexpression.SceneRecord`) is stated for its section as the scene holds it. With `d` the
+map's charge (`Reexpression.Delta`, zero where every mapped point is proven its exact place), each entry grows by:
+
+| Datum | Growth | Reason |
+|---|---|---|
+| Line, whole circle | `d` | the ends or the centre move by at most `d`; a rigid map keeps the radius |
+| Arc | `3d` | the centre moves by `d`, and the radius `|Start − Center|` changes by at most `2d` |
+| Junction of lines and circles | `d` | both ends are mapped points |
+| Junction with an arc | `8d` | the read end lies at the arc's radius on `End`'s bearing: `d` from the centre, `2d` from the radius, and at most `4d` from the bearing, rounded up |
+
+Two consecutive lines must meet in one recorded point, since a junction over a corner can move further than its ends.
+
+**Checks.** The two sections are read as two regions of §5.3's scene: U5a, V1 with the vertex charge, V2's stability audit and
+V3's order run on them, then CB7's certified contact test on the merged loop. The operation keeps other cells than a Union does,
+but Claim U proves the whole arrangement embedded with every cell's membership, so its proof holds for the cells of a `Cut` or an
+`Intersect` too. The entries are §5.3's result record. The checks have a work budget of their own. A failed check, or
+one that spends that budget, leaves the result as it was, with no record. The result's `SectionDelta` is raised to
+the largest entry and `max_l h_loop[l]` (CR4).
 
 #### 5.3 Extended one-scene `Union`
 

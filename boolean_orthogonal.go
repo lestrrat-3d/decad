@@ -7,8 +7,10 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/meshplane"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -106,8 +108,8 @@ func orthogonalOperand(b *Body) (facetedPayload, bool) {
 
 // orthogonalMeshOf returns the tessellation of a solid that is not itself faceted, such as an extruded
 // rectilinear profile, as an operand when the mesh is the body exactly: it holds no displacement bound, so every
-// vertex lies on the body's boundary, and every triangle is square to an axis. It is asked only beside a faceted
-// operand; two bodies that are not faceted keep their own routes.
+// vertex lies on the body's boundary, and every triangle is square to an axis. A Boolean asks it only beside a
+// faceted operand; two bodies that are not faceted keep their own routes.
 func orthogonalMeshOf(ctx context.Context, b *Body) (facetedPayload, bool) {
 	if bodyNode(b).ReadPayload() == nil || b.Kind() != BodySolid {
 		return facetedPayload{}, false
@@ -117,6 +119,46 @@ func orthogonalMeshOf(ctx context.Context, b *Body) (facetedPayload, bool) {
 		return facetedPayload{}, false
 	}
 	return facetedPayload{Verts: mesh.n.Vertices, Tris: mesh.n.Triangles}, true
+}
+
+// squareSidedMesh returns the mesh a faceted solid holds, or that of a prism orthogonalMeshOf takes. The mesh of a
+// prism is built here, when an operation asks for it.
+func squareSidedMesh(ctx context.Context, b *Body) (facetedPayload, bool) {
+	switch payload := bodyNode(b).ReadPayload().(type) {
+	case facetedPayload:
+		return payload, len(payload.Tris) > 0
+	case prismPayload:
+		return orthogonalMeshOf(ctx, b)
+	}
+	return facetedPayload{}, false
+}
+
+// straightFaceCentroid reads the area centroid of a flat face with straight edges, on a prism that states no displacement
+// and whose corners there are exact floats. A face with a round edge is not read.
+func straightFaceCentroid(f *Face) (VecMeasurement, bool) {
+	if f.n.Body == nil {
+		return VecMeasurement{}, false
+	}
+	prism, ok := f.n.Body.ReadPayload().(prismPayload)
+	if !ok || prism.SectionDelta != 0 || prism.Z0Delta != 0 || prism.Z1Delta != 0 {
+		return VecMeasurement{}, false
+	}
+	if _, ok := f.Surface().(Plane); !ok {
+		return VecMeasurement{}, false
+	}
+	var loops [][]r3.Vec
+	for _, loop := range f.Loops() {
+		var corners []r3.Vec
+		for _, use := range loop.CoEdges() {
+			at := use.Start().Position()
+			if _, ok := use.Edge().Curve().(Line3); !ok || at.Exactness != Exact {
+				return VecMeasurement{}, false
+			}
+			corners = append(corners, at.Value)
+		}
+		loops = append(loops, corners)
+	}
+	return meshplane.PolygonCentroid(loops)
 }
 
 // orthogonalUnionMany is orthogonalBoolean for the union of three or more bodies, under producer identity ref: every

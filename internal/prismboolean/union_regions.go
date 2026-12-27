@@ -175,10 +175,10 @@ func unionRegionsTry(ctx context.Context, env topo.Env, operands []*topo.Body) (
 	for _, v := range vr.Vertices {
 		crossing = math.Max(crossing, v.Delta)
 	}
-	entries := make([]loopEntries, len(loops))
+	entries := make([]prismcells.LoopEntries, len(loops))
 	for i := range loops {
 		var entriesOK bool
-		entries[i], entriesOK = chainEntries(tags, records, vr, chains[i], loops[i])
+		entries[i], entriesOK = prismcells.ChainEntries(tags, records, vr, chains[i], loops[i])
 		if !entriesOK {
 			return nil, false, nil
 		}
@@ -194,7 +194,7 @@ func unionRegionsTry(ctx context.Context, env topo.Env, operands []*topo.Body) (
 	sectionDelta := proofbound.AbsSumUpper(math.Max(incoming, crossing), cutDelta)
 	record := prismrecord.ZeroCarrierRecord(profile)
 	for l, i := range order {
-		record.Segment[l], record.Junction[l] = entries[i].segment, entries[i].junction
+		record.Segment[l], record.Junction[l] = entries[i].Segment, entries[i].Junction
 	}
 	// CR4: the result's displacement is at least every loop's h_loop.
 	hMax := record.HMax()
@@ -288,83 +288,15 @@ func sceneFloor(budget *proofbound.WorkBudget, profiles []momentinput.Profile) (
 	return sectionaudit.ContactFloor(budget, entries)
 }
 
-// loopEntries are one merged loop's carrier-record entries (§5.3, "Result
-// record").
-type loopEntries struct {
-	segment, junction []float64
-}
-
-// chainEntries states each result segment's ε (its source segment's) and
-// each junction's δ: Δ_v at a cut vertex, the operand's own junction entry
-// where both result segments end at their natural bounds.
-func chainEntries(tags map[sketch.Entity]prismcells.Origin, records []prismrecord.CarrierRecord,
-	vr prismcells.VertexReading, chain []sketch.BoundaryEdge, loop sectionrecord.LoopRecord) (loopEntries, bool) {
-	n := len(chain)
-	out := loopEntries{segment: make([]float64, n), junction: make([]float64, n)}
-	if n != len(loop.Segments) || n == 0 {
-		return out, false
-	}
-	for j := range n {
-		o, ok := tags[chain[j].Entity]
-		if !ok {
-			return out, false
-		}
-		src, ok := sourceEntry(records, o)
-		if !ok {
-			return out, false
-		}
-		out.segment[j] = src
-		k := (j + 1) % n
-		endCut, _, err := prismcells.CutEnd(chain[j], loop.Segments[j], false)
-		if err != nil {
-			return out, false
-		}
-		startCut, _, err := prismcells.CutEnd(chain[k], loop.Segments[k], true)
-		if err != nil {
-			return out, false
-		}
-		if endCut || startCut {
-			at, ok := prismcells.ChainEnd(chain[j])
-			if !ok {
-				return out, false
-			}
-			if v, has := vr.Vertices[at]; has {
-				out.junction[j] = v.Delta
-				continue
-			}
-			// two pieces of one circle meet at its seam
-			seam, ok := prismcells.SeamJunction(chain[j], chain[k], tags, records)
-			if !ok {
-				return out, false
-			}
-			out.junction[j] = seam
-			continue
-		}
-		if n == 1 {
-			continue // a whole circle states no junction
-		}
-		next, ok := tags[chain[k].Entity]
-		if !ok || next.Region != o.Region || next.Hole != o.Hole {
-			return out, false
-		}
-		jd, ok := ownJunction(records[o.Region], o, next)
-		if !ok {
-			return out, false
-		}
-		out.junction[j] = jd
-	}
-	return out, true
-}
-
 // chooseOuter reads each merged loop's signed area as an enclosure and
 // returns the loop order, outer first. Exactly one loop's enclosure must be
 // positive; every other loop's must be negative, the hole orientation.
 func chooseOuter(budget *proofbound.WorkBudget, loops []sectionrecord.LoopRecord,
-	entries []loopEntries) ([]int, bool, error) {
+	entries []prismcells.LoopEntries) ([]int, bool, error) {
 	outer := -1
 	for i, loop := range loops {
 		rec := prismrecord.ZeroCarrierRecord(momentinput.Profile{Outer: loop})
-		rec.Segment[0], rec.Junction[0] = entries[i].segment, entries[i].junction
+		rec.Segment[0], rec.Junction[0] = entries[i].Segment, entries[i].Junction
 		hLoop := rec.LoopH(0)
 		area, ok, err := prismcells.LoopAreaEnclosure(budget, loop, hLoop)
 		if err != nil || !ok {
@@ -391,37 +323,4 @@ func chooseOuter(budget *proofbound.WorkBudget, loops []sectionrecord.LoopRecord
 		}
 	}
 	return order, true, nil
-}
-
-// sourceEntry is the ε of the source segment an origin names.
-func sourceEntry(records []prismrecord.CarrierRecord, o prismcells.Origin) (float64, bool) {
-	if o.Region < 0 || o.Region >= len(records) {
-		return 0, false
-	}
-	l := o.Hole + 1
-	r := records[o.Region]
-	if l < 0 || l >= len(r.Segment) || o.Segment < 0 || o.Segment >= len(r.Segment[l]) {
-		return 0, false
-	}
-	return r.Segment[l][o.Segment], true
-}
-
-// ownJunction is the junction δ between two consecutive segments of one
-// operand loop, in either walk direction.
-func ownJunction(r prismrecord.CarrierRecord, a, b prismcells.Origin) (float64, bool) {
-	l := a.Hole + 1
-	if l < 0 || l >= len(r.Junction) {
-		return 0, false
-	}
-	n := len(r.Junction[l])
-	switch {
-	case n == 0:
-		return 0, false
-	case b.Segment == (a.Segment+1)%n:
-		return r.Junction[l][a.Segment], true
-	case a.Segment == (b.Segment+1)%n:
-		return r.Junction[l][b.Segment], true
-	default:
-		return 0, false
-	}
 }
