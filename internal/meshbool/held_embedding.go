@@ -468,14 +468,18 @@ func scanHeldFoldsShared(ctx context.Context, h HeldRounding, firstOnly bool, bu
 	// over that pair's Reserve calls, so a budget with a record limit keeps the
 	// full scan.
 	var done []bool
+	var wide *heldWideFold
 	if firstOnly && !bounded && budget.ReserveFn == nil {
 		done = make([]bool, len(h.Tris))
+		if len(query) >= minWideFoldFacets {
+			wide = e.indexWideFoldFacets()
+		}
 	} else if !bounded {
 		e.pairs = make(map[uint64]uint64, 32*len(query))
 	}
 	var out [][2]int
 	for _, f := range query {
-		bad, collapsed, found, err := e.scanFacetFailures(f, done, nil, firstOnly)
+		bad, collapsed, found, err := e.scanFacetFailures(f, done, nil, firstOnly, wide)
 		if err != nil {
 			return nil, false, err
 		}
@@ -1961,7 +1965,7 @@ func (e *heldEmbedding) facetFailures(i int) ([]int, bool, error) {
 // answer is whether earlier names j: it is the answer the pair memo would
 // replay, read without the memo. done is nil outside such a pass.
 func (e *heldEmbedding) facetFailuresAfter(i int, done []bool, earlier []int) ([]int, bool, error) {
-	bad, collapsed, _, err := e.scanFacetFailures(i, done, earlier, false)
+	bad, collapsed, _, err := e.scanFacetFailures(i, done, earlier, false, nil)
 	return bad, collapsed, err
 }
 
@@ -1970,7 +1974,7 @@ func (e *heldEmbedding) facetFailuresAfter(i int, done []bool, earlier []int) ([
 // those whose box misses i's without a call for each, and charges them together
 // with the next pair it decides. So every pair is decided at the step count the
 // general loop would decide it at.
-func (e *heldEmbedding) firstFoldAmong(i int, cands []int, done []bool) ([]int, bool, bool, error) {
+func (e *heldEmbedding) firstFoldAmong(i int, cands []int, done []bool, wide *heldWideFold) ([]int, bool, bool, error) {
 	budget, own, box, boxOK := e.budget, e.triBox(i), e.box, e.boxOK
 	charged := 0
 	for at, j := range cands {
@@ -1994,14 +1998,35 @@ func (e *heldEmbedding) firstFoldAmong(i int, cands []int, done []bool) ([]int, 
 			return []int{j}, false, true, nil
 		}
 	}
-	if _, err := budget.StepN(uint64(len(cands) - charged)); err != nil {
+	total := len(cands)
+	if wide != nil {
+		wide.hits, wide.stack = wide.tree.appendWithin(wide.hits[:0], wide.stack, own, 0)
+		slices.Sort(wide.hits)
+		for _, at := range wide.hits {
+			j := int(wide.facets[at])
+			if j == i || done[j] {
+				continue
+			}
+			// The full scan appends wide facets after the grid candidates.
+			end := total + at + 1
+			if _, err := budget.StepN(uint64(end - charged)); err != nil {
+				return nil, false, false, err
+			}
+			charged = end
+			if !e.pairOK(i, j, false) {
+				return []int{j}, false, true, nil
+			}
+		}
+		total += len(wide.facets)
+	}
+	if _, err := budget.StepN(uint64(total - charged)); err != nil {
 		return nil, false, false, err
 	}
 	return nil, false, false, nil
 }
 
 func (e *heldEmbedding) scanFacetFailures(i int, done []bool, earlier []int,
-	firstOnly bool) ([]int, bool, bool, error) {
+	firstOnly bool, wide *heldWideFold) ([]int, bool, bool, error) {
 	if zeroXpt(e.normal(i)) {
 		return nil, true, true, nil
 	}
@@ -2010,7 +2035,7 @@ func (e *heldEmbedding) scanFacetFailures(i int, done []bool, earlier []int,
 		return nil, false, false, err
 	}
 	if firstOnly && e.memoOn && done != nil && len(earlier) == 0 && e.budget.ReserveFn == nil {
-		return e.firstFoldAmong(i, cands, done)
+		return e.firstFoldAmong(i, cands, done, wide)
 	}
 	var bad []int
 	for _, j := range cands {
