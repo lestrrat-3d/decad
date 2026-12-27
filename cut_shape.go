@@ -125,6 +125,7 @@ func (b *Body) shapeOf(ctx context.Context, s *cutShape) (*Body, error) {
 			panic("decad: the cut has another identity than its body")
 		}
 		o.n.Owner, o.cutOf = b, b
+		o.n.SharpWall = o.n.SharpWall || b.n.SharpWall
 		return o, nil
 	})
 }

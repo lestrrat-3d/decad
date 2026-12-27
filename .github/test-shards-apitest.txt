@@ -4259,3 +4259,8 @@
 3	0.20	TestSteppedBoxClearanceWhereABoxTouches
 1	0.30	TestClearanceBesideRoundedEdge
 11	0.20	TestShellOfATurnedNotchedBlock
+11	0.20	TestShellWithASharpInnerCornerIsSuspect
+11	0.20	TestShellOfAConvexMeshSolidIsSound
+11	0.20	TestShellOfATurnedNotchedPlateKeepsTheMark
+11	0.20	TestShellWithACoveredRoundIsStillMarked
+11	0.30	TestBooleanKeepsTheOperandsOpenChecks
