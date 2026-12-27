@@ -312,8 +312,13 @@ least 64 segments and then until it has walked twice the sum of the distance fro
 `R`, so a finely divided rim is followed as far as a coarse one. Where the rim cannot be followed past `k`, or `k` is
 itself a corner, `k` takes its distance to the corner plus `R`. Where the exact surfaces place the true corner in a
 small ball (`trueCorner`), `k` takes its distance to that ball instead when it is less. `R` is the corner's own movement
-here, not the larger bound of its segments (`rimPoint.moved`). Two corners whose decided bounds keep them apart do not
-widen each other. The scan reads the vertices in each corner's window along X, and a replay's work budget is charged for
+here, not the larger bound of its segments (`rimPoint.moved`). Two corners whose true places a plane
+across the line between them keeps apart do not widen each other (`cornersApart`). Balls of the decided bounds that are
+apart prove it. So do the reaches of the two corners along the unit way `e` between them, where they add to less than the
+distance: a corner the pierce rule decided lies, on each of its creases, within `w` of a point of the held crease a length
+at most `t = (w + d)/s` from it, so along `e` it lies at most `t·max|e·u| + w` from the held corner, over the directions
+`u` of the edges of that run. The larger figure of two creases counts, and never more than the decided bound. A corner
+that `meetBound` decided, or one with a crease that has no proof, counts its ball. The scan reads the vertices in each corner's window along X, and a replay's work budget is charged for
 each one read.
 
 **An unproven corner.** A corner the rules above leave without a usable bound is unproven, except on a crease that runs
@@ -628,20 +633,22 @@ read fills before its workers start, the scan of wide corner windows against the
 matching of unplaced corners to vertices (`bindUnplaced`). One build step of the parity index and the first split of the box
 tree run to their end once started.
 
-**The first read.** The answer is a held check with a value (`topo.NewSurfaceCheck`). The body keeps the operands' vertices,
-facets, bounds and surface records as the operation met them; the exact data is built again from those, always the same. The
-first reader computes the patches, and others wait for it. A cancelled read is not kept. A result has one check, which
-includes those of its operands, and a placed or scaled body has one that moves its source's (`topo.MovedSurfaces`). Two operands
-whose facet bounds are all zero are the true solids and get no check. Where a patch has no bound the check refuses:
-`Verify` reports the body undecided, and every other reading states the late wide bound (`Body.LateWide`), which is §3.2.2's.
-Where every patch has a bound but one is marked loose, the check refuses too, so `Verify` decides as it does without a
-bound, and the check still gives its patches (`topo.StatedPatches`). The readings of the whole boundary below state the
-patches' bounds all the same (`topo.StatedSurface`, `Body.StatedWide`): they are proven, and far below the late wide bound.
-A reading of one edge or face does not: a patch says how far apart the two whole boundaries lie, not which edge or face a
-point belongs to, so any refusal widens it to the late bound (`Body.SettledWide`). `ContactPair` has no undecided form,
-so it refuses a body with a patch that has no bound, and answers one with loose patches, whose bounds its classifiers take
-in like any other (`topo.RequireHeldChecksStated`). A reader with several checks reads every
-one of them under its context, past one that refuses (`topo.ReadSurface`), so that none is left for a call without one.
+**The first read.** The answer is a held check with a value (`topo.NewSurfaceCheck`). The body keeps the operands'
+vertices, facets, bounds and surface records as the operation met them; the exact data is built again from those, always
+the same. The first reader computes the patches, and others wait for it. A cancelled read is not kept. A result has one
+check, which includes those of its operands, and a placed or scaled body has one that moves its source's
+(`topo.MovedSurfaces`). A placement charges every moved patch twice the most it raised one vertex's bound, measured
+before a rebuild renumbers the vertices, plus the lift of that rebuild's splits. Two operands whose facet bounds are all
+zero are the true solids and get no check. Where a patch has no bound the check refuses: `Verify` reports the body
+undecided, and every other reading states the late wide bound (`Body.LateWide`), which is §3.2.2's. Where every patch
+has a bound but one is marked loose, the check refuses too, so `Verify` decides as it does without a bound, and the
+check still gives its patches (`topo.StatedPatches`). The readings of the whole boundary below state the patches' bounds
+all the same (`topo.StatedSurface`, `Body.StatedWide`): they are proven, and far below the late wide bound. A reading of
+one edge or face does not: a patch says how far apart the two whole boundaries lie, not which edge or face a point
+belongs to, so any refusal widens it to the late bound (`Body.SettledWide`). `ContactPair` has no undecided form, so it
+refuses a body with a patch that has no bound, and answers one with loose patches, whose bounds its classifiers take in
+like any other (`topo.RequireHeldChecksStated`). A reader with several checks reads every one of them under its context,
+past one that refuses (`topo.ReadSurface`), so that none is left for a call without one.
 
 **No order of calls changes an answer.** Only `Verify` runs a surface check as a condition (`topo.SettleHeldChecks`). Any other
 operation uses a patch's value, or the late wide bound where there is none, and never asks whether the check has been read. The

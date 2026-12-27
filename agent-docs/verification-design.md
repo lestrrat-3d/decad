@@ -35,9 +35,11 @@ type Report struct {
     Diagnostics   []Diagnostic   // the flattened, canonical inventory: body diagnostics in body order,
                                  // then pair diagnostics in pair order, each finding once (§1.1, §6)
     SkippedPairs  []DiagnosticPair // WithSkippedPair(): the pairs left out of pair work, in pair order (§1.3)
+    Touches       []Touch        // pairs proven to touch within a width, not to share no material (§1.1)
     Status        Status         // Unverified on a zero value; Verify always returns a decided status
 }
 
+func (r *Report) OnlyTouches() bool                         // every pair finding is a listed touch
 func (r *Report) Passed() bool                              // Sound for the effective request; not survey coverage
 func (r *Report) ForBody(body *Body) (*BodyReport, error)   // exact-identity lookup (§1.1)
 
@@ -449,6 +451,9 @@ const (
     // the true wall is rounded, or was built from one
     // (agent-docs/orthogonal-design.md O14). Reading ReadingNone. Contributes Suspect.
     DiagSharpInnerCorner
+    // DiagTouchWithinWidth — the pair touches within the width of its Touches
+    // row. Reading ReadingNone. Contributes Suspect.
+    DiagTouchWithinWidth
 )
 ```
 
@@ -504,6 +509,7 @@ renders `"reading(<n>)"` with `<n>` the integer, never a panic.
 - `DiagSurveyPrerequisite` → `"survey_prerequisite"`
 - `DiagToleranceReferenceUnavailable` → `"tolerance_reference_unavailable"`
 - `DiagUnprovenConnection` → `"unproven_connection"`
+- `DiagTouchWithinWidth` → `"touch_within_width"`
 
 The zero value is `DiagMeasurementBeyondTolerance`, so it renders
 `"measurement_beyond_tolerance"`; an out-of-range value renders
@@ -981,6 +987,33 @@ analytic equality certificate, the read-only analytic intersection dispatch,
 or the read-only mesh intersection.
 `Verify` NEVER calls the consuming public `Intersect`; report construction does
 not advance provenance, retire an operand, or register a transient body.
+
+**A touch within a width.** A pair that every route leaves open can still be bounded: every point inside both
+bodies is within `w` of each body's boundary, and the two boundaries come within `w` of each other. Where `w` is
+proven and is at most `1e-9` of the pair diameter, `Verify` lists the pair in `Report.Touches` and gives it
+`DiagTouchWithinWidth` in place of its unsupported or undecided diagnostic. The report stays `Suspect`, because
+the pair is not proven to share no material; `Report.OnlyTouches` tells a caller whether such touches are all that
+is open between bodies. With clearances the pair also gets a `Clearances` row of gap 0 with bound `w`. A pair that
+another route decides is untouched.
+
+With `dA` and `dB` the two bodies' whole displacements and `k` a bound on both depths of the held overlap that the
+held boundaries also come within, `w = max(2dA, 2dB, k + dA + dB)`, rounded up. Each body must satisfy, with its own
+`d`: a point in exactly one of the held and the true body is within `d` of the held boundary, and each held boundary
+point has a true boundary point within `d`. Exact shapes under a proven displacement do; a mesh bound does not.
+
+**Turned pairs** (`internal/turnedtouch`). One body is a full solid of revolution with straight meridian edges,
+whose cut by a tool near the axis is filled back; the other is one round wire revolved about the same line through
+any angle. Both have one placement. In the meridian half-plane, let `c` and `r` be the wire's disc and `a` the
+distance from `c` to an edge's line. `c` is outside the solid, and each edge within `r` of `c` holds the foot of `c`
+and keeps both ends at least `r` from it. The part of the disc on `c`'s side of all those lines is convex and meets
+no boundary, so every shared point lies past one of them, within `r - a <= (r^2 - a^2)/r` of both boundaries. The
+largest such figure is `k`. All of it is exact. The point where the boundaries meet must lie farther from the axis
+than the cut tool reaches.
+
+The solid may also be such a Revolve after a chain of Cuts, each the producer that history records for the next body,
+with no warning that moves geometry. The true body is then a subset of the true Revolve, so the depth bound holds for
+it, and no mesh of it is read. Each tool is a prism with straight edges; its corners, with their stated bounds, bound
+how far from the axis it reaches. The meeting point must lie beyond that. Any other step, a move among them, declines.
 
 ### 1.2 Cost and caller deadlines
 

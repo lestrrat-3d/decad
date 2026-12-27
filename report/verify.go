@@ -179,6 +179,9 @@ type ReportOf[BodyT comparable, FaceT any, CellT any] struct {
 	Clearances    []ClearanceOf[BodyT]
 	Diagnostics   []DiagnosticOf[BodyT, CellT]
 	SkippedPairs  []DiagnosticPairOf[BodyT]
+	// Touches lists each pair of solids that Verify could prove to touch within a width, but not to share no
+	// material. Each has one DiagTouchWithinWidth diagnostic.
+	Touches []TouchOf[BodyT]
 	// Rechecked lists, in body order, each body with two shapes for which this call read an answer from the cut, because
 	// the body's own shape left that question open. AsCut marks the rows and the survey results that are of the cut, and
 	// ACut and BCut the pairs. Every other reading is of the shape the body's own queries and
@@ -200,6 +203,14 @@ type RecheckOf[BodyT comparable, FaceT any, CellT any] struct {
 // ReadAsCut reports whether the validity and the core readings of body in r are of the body as cut, not of its own shape.
 func (r *ReportOf[BodyT, FaceT, CellT]) ReadAsCut(body BodyT) bool {
 	return r != nil && slices.ContainsFunc(r.Bodies, func(b *BodyReportOf[BodyT, FaceT, CellT]) bool { return b.Body == body && b.AsCut })
+}
+
+// OnlyTouches reports whether every finding that names a pair of bodies is a touch within a listed width, and no
+// pair overlaps. It reads no finding about a single body. It returns false for a nil report.
+func (r *ReportOf[BodyT, FaceT, CellT]) OnlyTouches() bool {
+	return r != nil && len(r.Interferences) == 0 && !slices.ContainsFunc(r.Diagnostics, func(d DiagnosticOf[BodyT, CellT]) bool {
+		return d.Pair != nil && d.Code != DiagTouchWithinWidth
+	})
 }
 
 // Passed reports whether the whole report is Sound for the effective request,

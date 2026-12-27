@@ -250,6 +250,7 @@ configuration option.
 | `decad.Assessment` | enum | A verdict against a stated survey requirement. | Survey results |
 | `decad.ScalarOutcome` | enum | A whole-body scalar survey's result. | Survey results |
 | `decad.Interference` | struct | A proven overlap between two bodies, with its volume. | `Report.Interferences` |
+| `decad.Touch` | struct | A pair of bodies that touch within a stated `Width`. | `Report.Touches` |
 | `decad.Clearance` | struct | A measured gap between two bodies. | `Report.Clearances` |
 | `decad.BooleanError` | struct | The typed failure of a boolean. | `decad.Union`, `decad.Cut`, `decad.Intersect` |
 | `decad.BooleanErrorCode` | enum | The fine reason a boolean failed. | `BooleanError.Code` |
@@ -523,7 +524,7 @@ first `Verify`, computes that and keeps it. Only `Verify` can be cancelled, so c
 ## Reports
 
 `Document.Verify` returns a `*decad.Report`. The report holds the effective `Request`, one `decad.BodyReport` per body,
-the `Interferences` and `Clearances` between bodies, the `Diagnostics` that explain any verdict, the
+the `Interferences`, `Clearances` and `Touches` between bodies, the `Diagnostics` that explain any verdict, the
 `SkippedPairs` the caller left out with `decad.WithSkippedPair`, and an overall `decad.Status`. A `decad.BodyReport` holds that body's `Status`, `Validity`, `Topology` (lump and void counts), area,
 bounds and the optional wall, undercut and concave-radius results. A `decad.Diagnostic` names a
 `decad.DiagnosticCode`, the body or pair it concerns, the observed and required values, and a message.

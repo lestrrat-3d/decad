@@ -25,7 +25,9 @@ import (
 	"github.com/lestrrat-3d/decad/internal/tolerance"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/turnedoutline"
+	"github.com/lestrrat-3d/decad/internal/turnedtouch"
 	"github.com/lestrrat-3d/decad/internal/verifyoption"
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -48,6 +50,7 @@ type verifyPairOutcome struct {
 	interferences []Interference
 	clearances    []Clearance
 	diagnostics   []Diagnostic
+	touches       []vocab.TouchOf[*topo.Body]
 	undecided     bool
 }
 
@@ -372,6 +375,9 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		return out, nil
 	}
 	if outcome != boundaryaudit.InterferenceMeasured {
+		if touched, err := out.appendTouch(ctx, history, geomCache, a, b, cfg.Clearances); err != nil || touched {
+			return out, err
+		}
 		d := UndecidedPairDiag(a, b, a, b, res.Verdict, outcome)
 		if reach, thin, err := thinWallOverlap(ctx, a, b); err != nil {
 			return verifyPairOutcome{}, err
@@ -384,6 +390,57 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		return out, nil
 	}
 	return out, out.appendOverlap(ctx, a, b, volume, cfg.Rel)
+}
+
+// touchShare is the widest touch that is listed, as a share of the pair's diameter.
+const touchShare = 1e-9
+
+// boxDiagonal is no less than the diameter of any points of the two bodies, short of rounding that the margin covers.
+func boxDiagonal(a, b measurement.Box) float64 {
+	lo := r3.Vec{X: math.Min(a.Min.X, b.Min.X), Y: math.Min(a.Min.Y, b.Min.Y), Z: math.Min(a.Min.Z, b.Min.Z)}
+	hi := r3.Vec{X: math.Max(a.Max.X, b.Max.X), Y: math.Max(a.Max.Y, b.Max.Y), Z: math.Max(a.Max.Z, b.Max.Z)}
+	d := hi.Sub(lo)
+	return (math.Sqrt(d.Dot(d)) + boundsPad(a, b)) * (1 + 1e-6)
+}
+
+// boundsPad is how much the two boxes' errors can move a distance between points of the two bodies.
+func boundsPad(a, b measurement.Box) float64 {
+	pad := 0.0
+	for _, bound := range []units.Value{a.Bound, b.Bound} {
+		if x, err := bound.In(units.Millimeter); err == nil {
+			pad += 2 * math.Sqrt(3) * x
+		}
+	}
+	return pad
+}
+
+// appendTouch lists a pair that is left open as touching within a width, where the width is proven and is no more
+// than a rounding error of the pair's size. The pair stays undecided. With clearances it also gets its gap, which lies
+// within that width of zero.
+func (o *verifyPairOutcome) appendTouch(ctx context.Context, history boolchain.Source, cache *pairkernel.Cache,
+	a, b *topo.Body, clearances bool) (bool, error) {
+	width, ok, err := turnedtouch.Width(ctx, history, a, b, touchShare*boxDiagonal(a.Bounds, b.Bounds))
+	if err != nil || !ok {
+		return false, err
+	}
+	diam, err := pairkernel.PairGateDiameter(ctx, a, b, cache)
+	// A mesh body's points lie within its bounds' error of the body, so the diameter gives that up, and both steps of
+	// the limit round down: no width above the exact share passes.
+	diam -= boundsPad(a.Bounds, b.Bounds)
+	if err != nil || !(width <= math.Nextafter(math.Nextafter(touchShare, 0)*diam, 0)) {
+		return false, err
+	}
+	value := units.Millimeters(width)
+	o.touches = append(o.touches, vocab.TouchOf[*topo.Body]{A: a, B: b, Width: value})
+	o.diagnostics = append(o.diagnostics, PairDiagNone(a, b, vocab.DiagTouchWithinWidth, fmt.Sprintf(
+		"the two bodies touch within %.2g mm: no point inside both is farther than that from either boundary", width)))
+	if clearances {
+		o.clearances = append(o.clearances, Clearance{A: a, B: b, Gap: vocab.Measurement{
+			Value: units.Millimeters(0), Exactness: measurement.ExactnessOf(width), Bound: value,
+		}})
+	}
+	o.undecided = true
+	return true, nil
 }
 
 // sectionPairGap is pointquery.PrismPairGap of two plain prisms, as the kernel states a gap.

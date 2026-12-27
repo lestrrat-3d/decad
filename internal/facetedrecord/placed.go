@@ -350,11 +350,8 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		}
 	}
 	next.Verts, next.Tris = placed.Verts, placed.Tris
-	surfaceRound := 0.0
-	for v, beta := range placed.VertexBound {
-		surfaceRound = max(surfaceRound, beta-fp.VertexBound[v])
-	}
-	next.HeldChecks = withHeldCheck(topo.MovedSurfaces(fp.HeldChecks, delta.Apply, proofbound.AbsSumUpper(1, charge.Stretch), 2*surfaceRound), placed.Held)
+	// A rebuild renumbers the vertices, so placed.Grown is measured before it.
+	next.HeldChecks = withHeldCheck(topo.MovedSurfaces(fp.HeldChecks, delta.Apply, proofbound.AbsSumUpper(1, charge.Stretch), 2*placed.Grown), placed.Held)
 	boundary, carried := placedBoundary(fp, placed)
 	next.VertexBound, next.MeshBound, next.VolSymDiff = placed.VertexBound, placed.MeshBound, placed.VolSymDiff
 	next.Located = nil

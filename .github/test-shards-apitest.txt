@@ -1787,6 +1787,7 @@
 7	0.70	TestSectionObliqueCenterSphereFeedsVerifiedExtrude
 7	0.01	TestSectionObliqueCylinderRefusesTwoCapCrossing
 7	0.30	TestSectionOutlineLocalBoundStillChargesFacetsInTheSlab
+7	0.30	TestSectionOutlineLocalBoundWithSurfacePatches
 7	0.01	TestSectionOutlineMissesAndRefusals
 7	0.01	TestSectionRuledLoftRefusesNonexactCrossing
 7	skip	TestSectorRouteDigestCopiedLugs
@@ -4272,3 +4273,6 @@
 3	0.20	TestContactPairTouchAxisOverhang
 3	0.20	TestContactPairTouchAxisRingRoundShaft
 3	0.20	TestContactPairTouchAxisTiltedFace
+10	17.00	TestVerifyTouchWithinWidth
+10	0.20	TestChamferAtTheClosedEndOfASlot
+10	0.20	TestPartialChamferOverAPocketFromBelow

@@ -272,7 +272,7 @@ Internal packages of Loft, prism and Shell, body placement and the trim graph. T
 Internal packages:
 - `anasurf/`: Exact plane tags with interval offsets
 - `arrangeplan/`: Shelf packing of rectangular footprints onto a bed with a gap
-- `axialsection/`: Reads prisms and matching axial lofts as axial extrusions
+- `axialsection/`: Joins prisms and matching axial lofts
 - `brepmodify/`: Fillet
 - `ctxpoll/`: One look at a context for each stride of work
 - `cupwall/`: The cup record and view with denoted levels
@@ -289,7 +289,7 @@ Internal packages:
 - `jointinfer/`: Matches cylinder and plane face records of two parts into pin-in-bore
 - `loftcontact/`: Varying Loft/prism carrier
 - `loftcylinder/`: Cap and source-circle audits
-- `loftdirect/`: Curved-contact source spans
+- `loftdirect/`: Curved-contact spans
 - `loftfillet/`: Loft fit/circle root-fillet candidate
 - `loftmesh/`: Loft and chain mesh assembly
 - `loftmirror/`: Joins one authenticated axial Loft to its end-cap reflection into one faceted body that records the join
@@ -328,6 +328,7 @@ Internal packages:
 - `trimshell/`: Shell over a trim graph
 - `trimtest/`: Hand-made retained prisms and a pyramid with exact plane frames
 - `turnedoutline/`: Union
+- `turnedtouch/`: Depth bound of a round wire against a coaxial solid
 
 ## agent-docs/layout/internal-revolve-sweep.md
 

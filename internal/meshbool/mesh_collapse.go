@@ -246,7 +246,9 @@ type RoundedMesh struct {
 	// facets made, and the caller adds them to its own bounds. A weld needs
 	// neither, because it stays inside Allow.
 	SplitArea, SplitVolume float64
-	Dropped                DroppedFacets
+	// SplitLift is the farthest one of those splits moved the held surface.
+	SplitLift float64
+	Dropped   DroppedFacets
 }
 
 // RebuildRounded gives every facet of m a plane, as the stitch does for a
@@ -556,6 +558,9 @@ func rebuildWelded(ctx context.Context, step func() error, m RoundedMesh, hosts 
 	}
 	out.SplitArea, out.SplitVolume = splitCharges(splits)
 	chargeSplits(splits, out.VertexBound)
+	for _, s := range splits {
+		out.SplitLift = max(out.SplitLift, s.lift)
+	}
 	out.Dropped = DroppedFacets{Tris: held, Mask: dropped, splits: splits}
 	for _, s := range splits {
 		out.Moved[s.middle] = true

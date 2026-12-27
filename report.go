@@ -75,6 +75,7 @@ const (
 	DiagJointBoxBudgetExhausted       = report.DiagJointBoxBudgetExhausted
 	DiagUnprovenConnection            = report.DiagUnprovenConnection
 	DiagSharpInnerCorner              = report.DiagSharpInnerCorner
+	DiagTouchWithinWidth              = report.DiagTouchWithinWidth
 )
 
 // DiagnosticPair names two bodies in a pair finding.
@@ -85,6 +86,9 @@ type Diagnostic = report.DiagnosticOf[*Body, JointCell]
 
 // Interference is a proven overlap between two bodies.
 type Interference = report.InterferenceOf[*Body]
+
+// Touch is a pair of bodies that touch within a stated width.
+type Touch = report.TouchOf[*Body]
 
 // Clearance is a measured gap between two bodies.
 type Clearance = report.ClearanceOf[*Body]

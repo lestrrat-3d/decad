@@ -2,6 +2,7 @@ package breploop
 
 import (
 	"math"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -11,8 +12,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
-// This file keeps a chamfer along a smooth chain (agent-docs/modify-design.md Part G §4.3a) away from the faces its own
-// audits do not read. The chain's face, the walls it trims and its end faces are audited in their planes. A face
+// This file keeps a partial chamfer (agent-docs/modify-design.md Part G §4.3a) away from the faces its own audits do
+// not read. The chain's face, the walls it trims and its end faces are audited in their planes. A face
 // anywhere else, such as the bottom of a blind bore below the strip, is only met in space.
 
 // selectsArc reports whether selected takes a circular segment of sel's loop.
@@ -73,7 +74,82 @@ func (b *refBox) addWalk(canon func(u, v, z float64) [3]float64, w survey2d.Segm
 	return true
 }
 
-// requireStripsClear refuses unless every face the chamfer's audits do not read lies outside the box of every strip. A
+// stripPlane is the inclined face of a straight strip: what the chamfer changes lies where the distance into the face
+// from the selected edge plus the depth below the face is at most the setback d.
+type stripPlane struct {
+	n, a, b          int        // the face's normal axis and its two in-face axes
+	p                [2]float64 // a point of the selected edge
+	dirA, dirB       float64    // the edge's direction, turned so that into the face is positive across it
+	level, down, dep float64    // the face's level, the sense of depth below it, and d
+}
+
+// beyond reports, in exact arithmetic, that every corner of box, and so everything in it, lies strictly past the
+// inclined face, away from the selected edge, by more than margin along the face and in depth.
+func (s *stripPlane) beyond(box refBox, margin float64) bool {
+	if s == nil {
+		return false
+	}
+	rat := func(x float64) *big.Rat { return new(big.Rat).SetFloat64(x) }
+	sub := func(x, y float64) *big.Rat { return new(big.Rat).Sub(rat(x), rat(y)) }
+	dirA, dirB := sub(s.dirA, 0), sub(s.dirB, 0)
+	length2 := new(big.Rat).Add(new(big.Rat).Mul(dirA, dirA), new(big.Rat).Mul(dirB, dirB))
+	// The least depth over the box, and what the distance into the face has to exceed there.
+	depth := sub(box.lo[s.n], s.level)
+	if s.down < 0 {
+		depth = sub(s.level, box.hi[s.n])
+	}
+	need := new(big.Rat).Add(rat(s.dep), new(big.Rat).Mul(rat(2), rat(margin)))
+	need.Sub(need, depth)
+	for _, qa := range []float64{box.lo[s.a], box.hi[s.a]} {
+		for _, qb := range []float64{box.lo[s.b], box.hi[s.b]} {
+			// cross is the distance into the face times the edge's length.
+			cross := new(big.Rat).Sub(new(big.Rat).Mul(dirA, sub(qb, s.p[1])), new(big.Rat).Mul(dirB, sub(qa, s.p[0])))
+			square := new(big.Rat).Mul(cross, cross)
+			limit := new(big.Rat).Mul(new(big.Rat).Mul(need, need), length2)
+			switch {
+			case need.Sign() >= 0:
+				if cross.Sign() <= 0 || square.Cmp(limit) <= 0 {
+					return false
+				}
+			case cross.Sign() < 0 && square.Cmp(limit) >= 0:
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// newStripPlane reads the inclined face of the strip over the line walk w, whose two offset corners are in; nil when w
+// is no line or the side of the edge the strip lies on does not read.
+func newStripPlane(canon func(u, v, z float64) [3]float64, w survey2d.SegmentWalk, in [2]sectionrecord.Point2,
+	n int, level, sideRef, d float64) *stripPlane {
+	if !w.IsLine() {
+		return nil
+	}
+	s := &stripPlane{n: n, a: (n + 1) % 3, b: (n + 2) % 3, down: 1, dep: d}
+	p0, p1 := canon(w.StartU, w.StartV, level), canon(w.EndU, w.EndV, level)
+	s.p = [2]float64{p0[s.a], p0[s.b]}
+	s.dirA, s.dirB = p1[s.a]-p0[s.a], p1[s.b]-p0[s.b]
+	s.level = p0[n]
+	if sideRef < s.level {
+		s.down = -1
+	}
+	var toward float64
+	for _, m := range in {
+		q := canon(m.U, m.V, level)
+		toward += s.dirA*(q[s.b]-s.p[1]) - s.dirB*(q[s.a]-s.p[0])
+	}
+	switch {
+	case toward < 0:
+		s.dirA, s.dirB = -s.dirA, -s.dirB
+	case !(toward > 0):
+		return nil
+	}
+	return s
+}
+
+// requireStripsClear refuses unless every face the chamfer's audits do not read lies outside the box of every strip, or,
+// where it meets a straight strip's box, past that strip's inclined face. A
 // strip stays inside the box of its walk and its two feet, between the face and the side level: the arc on the face is
 // concentric, so it reaches past the feet nowhere the walk does not. The faces the audits read are sel's own, the ones
 // beside the selected walks, and the end faces of the free ends. reach is the stated distance of the strips' own corners
@@ -84,6 +160,7 @@ func (r *State) requireStripsClear(sel Sel, selected []bool, blends []*breprecor
 	n := eF.Axis[2]
 	read := map[int]struct{}{sel.Face: {}}
 	var strips []refBox
+	var planes []*stripPlane // nil beside a strip along an arc, whose face is a cone
 	scale := math.Abs(sideRef)
 	for i, on := range selected {
 		if !on {
@@ -102,6 +179,11 @@ func (r *State) requireStripsClear(sel Sel, selected []bool, blends []*breprecor
 			scale = max(scale, math.Abs(box.lo[k]), math.Abs(box.hi[k]))
 		}
 		strips = append(strips, box)
+		feet := [2]sectionrecord.Point2{}
+		for k, j := range [2]offset2d.Join{joins[i], joins[(i+1)%len(joins)]} {
+			feet[k] = sectionrecord.Point2{U: j.M.U, V: j.M.V}
+		}
+		planes = append(planes, newStripPlane(eF.Canon, walks[i].SegmentWalk, feet, n, f.Z0, sideRef, r.Setback.Dc))
 	}
 	for _, eb := range blends {
 		for k, terminal := range eb.Terminal {
@@ -112,8 +194,9 @@ func (r *State) requireStripsClear(sel Sel, selected []bool, blends []*breprecor
 	}
 	// The boxes' corners carry a few roundings at their own size, the strips reach, and a displaced face its stated distance.
 	standsClear := func(box refBox, moved float64) bool {
-		for _, strip := range strips {
-			if !strip.apart(box, proofbound.AbsSumUpper(moved, reach, 1e-9*(1+scale))) {
+		margin := proofbound.AbsSumUpper(moved, reach, 1e-9*(1+scale))
+		for i, strip := range strips {
+			if !strip.apart(box, margin) && !planes[i].beyond(box, margin) {
 				return false
 			}
 		}
@@ -137,6 +220,8 @@ func (r *State) requireStripsClear(sel Sel, selected []bool, blends []*breprecor
 			return r.Refuse("SL1", `another face lies beside or below a strip of the partial chamfer`)
 		}
 	}
+	// An earlier blend's box is no face's own, so only the boxes separate it.
+	clear(planes)
 	for _, b := range r.Payload.LoopBands {
 		face := r.Payload.Faces[b.Face]
 		sideZ, sideDelta := b.SideLevel(face)
