@@ -1,27 +1,30 @@
 package facetedrecord
 
-// SlabFacetBound returns the largest facet bound over every facet of the held
-// mesh that meets the slab of half-width halfWidth about a plane, and whether
-// the mesh carries the per-vertex record that states one. A facet's bound is the
-// largest record entry of its three corners
-// (agent-docs/faceted-vertex-bounds-design.md §2). A facet meets the slab when
-// its corners do not all lie beyond the slab on one side, which holds for every
-// facet the plane crosses. A slab that holds no facet gives zero.
+// SlabFacetBound returns the bound a plane's cut of the held mesh states, and whether beta records one entry per
+// vertex. A facet's bound δ(t) is the largest entry of its three corners
+// (agent-docs/faceted-vertex-bounds-design.md §2), and its true piece lies within δ(t) of it. So the plane can reach
+// that piece only if the facet's corners do not all lie farther than halfWidth(δ(t)) to one side. The bound is the
+// largest δ(t) of those facets. A cut that reaches no facet gives zero.
 //
-// dist is each vertex's signed distance from the plane along its unit normal, as
-// meshslice.Slice returns it; tris and beta are the mesh's facets and per-vertex
-// record. A record that does not have one entry per vertex is no record.
-func SlabFacetBound(dist []float64, tris [][3]int, beta []float64, halfWidth float64) (float64, bool) {
+// dist is each vertex's signed distance from the plane along its unit normal, as meshslice.Slice returns it, and
+// halfWidth adds the rounding of that distance to a facet's bound.
+func SlabFacetBound(dist []float64, tris [][3]int, beta []float64,
+	halfWidth func(float64) float64) (float64, bool) {
 	if beta == nil || len(beta) != len(dist) {
 		return 0, false
 	}
 	local := 0.0
 	for _, tri := range tris {
-		d0, d1, d2 := dist[tri[0]], dist[tri[1]], dist[tri[2]]
-		if min(d0, d1, d2) > halfWidth || max(d0, d1, d2) < -halfWidth {
+		delta := max(beta[tri[0]], beta[tri[1]], beta[tri[2]])
+		if delta <= local {
 			continue
 		}
-		local = max(local, beta[tri[0]], beta[tri[1]], beta[tri[2]])
+		reach := halfWidth(delta)
+		d0, d1, d2 := dist[tri[0]], dist[tri[1]], dist[tri[2]]
+		if min(d0, d1, d2) > reach || max(d0, d1, d2) < -reach {
+			continue
+		}
+		local = delta
 	}
 	return local, true
 }

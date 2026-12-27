@@ -274,6 +274,24 @@ func Radius3D(perCoord float64) float64 {
 	return proofarith.Radius3D(perCoord)
 }
 
+// BoxRadius is Radius3D for a corner whose three coordinates have their own error bounds: the length of the three,
+// rounded up, and never more than Radius3D of the largest.
+func BoxRadius(perCoord [3]float64) float64 {
+	worst := Radius3D(max(perCoord[0], perCoord[1], perCoord[2]))
+	sum := new(big.Rat)
+	for _, e := range perCoord {
+		if IsNonFinite(e) {
+			return worst
+		}
+		q := proofarith.FloatRat(e)
+		proofarith.AddRat(sum, sum, proofarith.MulRat(q, q, q))
+	}
+	if sum.Sign() == 0 {
+		return 0
+	}
+	return min(worst, RatSqrtUp(sum))
+}
+
 // HeldDelta is the EXACT difference a − b of two held corners, taken over
 // clearance_degen.go's own rational kernel rather than r3's float64 Sub: a
 // float64 coordinate is an exact rational, so the difference is exact and

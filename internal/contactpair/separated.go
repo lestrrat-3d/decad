@@ -29,11 +29,11 @@ func ProveSeparated(ctx context.Context, mesher verifiedmesh.Mesher, a, b *topo.
 		return false, nil
 	}
 	chord := req.HeldChord.Base()
-	solidA, deltaA, okA, err := planarpose.SolidAtPose(ctx, budget, mesher, a, poseA, chord)
+	solidA, deltaA, okA, err := planarpose.BallSolidAtPose(ctx, budget, mesher, a, poseA, chord)
 	if err != nil || !okA {
 		return false, err
 	}
-	solidB, deltaB, okB, err := planarpose.SolidAtPose(ctx, budget, mesher, b, poseB, chord)
+	solidB, deltaB, okB, err := planarpose.BallSolidAtPose(ctx, budget, mesher, b, poseB, chord)
 	if err != nil || !okB {
 		return false, err
 	}

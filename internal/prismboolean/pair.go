@@ -297,6 +297,14 @@ func TrySideNotchCut(ctx context.Context, a, b topo.Payload) (breprecord.Payload
 	if !targetOK || !toolOK || len(tool.Profile.Holes) != 0 {
 		return breprecord.Payload{}, false, nil
 	}
+	// The build reads both operands in one frame, so a tool drawn on a plane of
+	// its own is stated in the target's, where that is exact
+	// (agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane").
+	if stated, ok, err := ownPlaneTool(ctx, a, b, true); err != nil {
+		return breprecord.Payload{}, false, err
+	} else if ok {
+		b = stated
+	}
 	return blindBrepCut(ctx, a, b, momentinput.LineArcLoops, true)
 }
 
