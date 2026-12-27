@@ -827,9 +827,12 @@ the planar record (tessellation §2) covers:
   that rim bound. A contact that fails this for either facet reads both faces' whole bounds, because the wider
   rim reaches farther than the other facet was cleared for.
 - A facet that is not clear as a whole can still carry a clear contact: a fan from a hole vertex keeps the trim's
-  bound over its whole length, however far from the hole a cut crosses it. Where the whole segment, widened by each
-  face's reach and by the rim bound of the two own bounds, is clear of both faces' chords, the rim reads each facet's
-  own bound. The facet's own bound and slab stay as they were.
+  bound over its whole length, however far from the hole a cut crosses it. Where both facets lie on flat faces and the
+  whole segment, widened by each face's reach and by the rim bound of the two own bounds, is clear of both faces'
+  chords, the rim point states the bound of the two own bounds. It is stated after every decision: the corner rule, the
+  contact refusals and the gates read the segment's figure from the whole bounds, so none of them states more. A point
+  the corner rule, a point contact, an in-plane contact or a coplanar pair bounds keeps that figure. The facet's own
+  bound and slab stay as they were.
 
 **Displaced plane.** A retained `Plane` that states `AxialDelta` δ (a source
 whose level does not convert exactly) may lie δ off its tag along the normal.
