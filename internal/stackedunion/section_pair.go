@@ -16,7 +16,7 @@ import (
 // of both sweeps is then within 5a.
 const pairSpread = 5
 
-// pairedSection is the SectionPair of a Cut or Union of two plain operands of
+// pairedSection is the SectionPair of a Cut or Union of two plain prisms of
 // axis-aligned lines and whole circles whose result is displaced by cut
 // endpoints alone, and nil for every other build. Every wall of such a result
 // lies on a recorded axis line or circle, its loops close on shared canonical
@@ -38,10 +38,10 @@ func (b *ubBuild) pairedSection(out breprecord.Payload) *breprecord.SectionPair 
 	return breprecord.NewSectionPair(out.Faces, proofbound.ProductUpper(pairSpread, delta))
 }
 
-// pairableOperand reports an undisplaced operand whose loops hold only whole
-// axis-aligned lines and whole circles.
+// pairableOperand reports an undisplaced prism whose loops hold only whole
+// axis-aligned lines and whole circles. A stack proxy can omit other regions.
 func pairableOperand(o Operand) bool {
-	if o.Proxy.SectionDelta != 0 {
+	if !o.plainPrism || o.Proxy.SectionDelta != 0 {
 		return false
 	}
 	for _, loop := range append([]sectionrecord.LoopRecord{o.Proxy.Profile.Outer}, o.Proxy.Profile.Holes...) {
