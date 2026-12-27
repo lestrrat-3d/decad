@@ -247,5 +247,32 @@ func TrimmedCircleCrossingRelation(f, g *CFace, center r3.Vec, rad, tol float64)
 			return 1
 		}
 	}
+	if g.Kind == CkCylinder && circleMissesTrims(f, g, center, rad, tol, 0, 2*math.Pi, circleTrimDepth) {
+		return -1
+	}
 	return 0
+}
+
+// circleTrimDepth bounds the halvings of circleMissesTrims.
+const circleTrimDepth = 40
+
+// circleMissesTrims proves that no point of the circle's arc over lo..hi lies
+// in both trims. A piece is done when its middle lies outside one trim by
+// twice the piece's half length, which holds every point of the piece outside
+// it too. The piece is at most an eighth of the radius long there, which keeps
+// its angle about the cylinder's axis within that margin.
+func circleMissesTrims(f, g *CFace, center r3.Vec, rad, tol, lo, hi float64, depth int) bool {
+	th := (lo + hi) / 2
+	half := rad * (hi - lo) / 2
+	q := center.Add(f.U.Scale(rad * math.Cos(th))).Add(f.V.Scale(rad * math.Sin(th)))
+	if half <= rad/8 {
+		margin := tol + 2*half
+		if f.AdmitPoint(q, margin) == -1 || g.AdmitPoint(q, margin) == -1 {
+			return true
+		}
+	}
+	if depth == 0 || half <= tol {
+		return false
+	}
+	return circleMissesTrims(f, g, center, rad, tol, lo, th, depth-1) && circleMissesTrims(f, g, center, rad, tol, th, hi, depth-1)
 }
