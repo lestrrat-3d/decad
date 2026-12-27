@@ -1015,6 +1015,13 @@ with no warning that moves geometry. The true body is then a subset of the true 
 it, and no mesh of it is read. Each tool is a prism with straight edges; its corners, with their stated bounds, bound
 how far from the axis it reaches. The meeting point must lie beyond that. Any other step, a move among them, declines.
 
+**Prism caps** (`internal/pointquery.PrismCapTouchWidth`). Two undisplaced circular-profile prism records with
+parallel cap planes can touch across independent placements. The exact prism maps give the projection intervals
+of both entire solids along the common cap normal. The normal displacement between the facing caps bounds the
+depth of any overlap, since either solid can be left by crossing its facing support plane. The exact inverse maps
+must also place a pair of points separated by that displacement inside both finite cap profiles, outside every
+hole. The same displacement then bounds the gap between the boundaries. The common diameter limit still applies.
+
 ### 1.2 Cost and caller deadlines
 
 `internal/verifyrun.bodyCheckWorkers` selects the bounded body-check pool for
