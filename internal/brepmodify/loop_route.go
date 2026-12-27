@@ -470,11 +470,16 @@ func (r *brepLoopRead) assignSelectedLoops(loops []breploop.Sel) error {
 // buildAssignedLoops rewrites the record's classified loops, each with its
 // setbacks, and builds the body.
 func (r *brepLoopRead) buildAssignedLoops(ctx context.Context, env topo.Env, loops []breploop.Sel, net *breploop.Network) (*topo.Body, error) {
+	return r.buildRewrittenLoops(ctx, env, loops, net, r.state.RewriteLoopFaces)
+}
+
+func (r *brepLoopRead) buildRewrittenLoops(ctx context.Context, env topo.Env, loops []breploop.Sel, net *breploop.Network,
+	rewrite func(context.Context, []breploop.Sel, *breploop.Network) (breprecord.Payload, error)) (*topo.Body, error) {
 	call := r.call
 	if err := r.state.RequireBandReach(loops); err != nil {
 		return nil, err
 	}
-	out, err := r.state.RewriteLoopFaces(ctx, loops, net)
+	out, err := rewrite(ctx, loops, net)
 	if err != nil {
 		return nil, err
 	}

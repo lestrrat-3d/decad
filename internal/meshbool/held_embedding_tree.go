@@ -14,6 +14,38 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
+const minWideFoldFacets = 64
+
+// heldWideFold indexes the unpadded boxes of facets that were too wide for the
+// grid. Tree indices are positions in facets, so sorting hits restores the
+// original wide-list order and lets firstFoldAmong charge each skipped entry.
+type heldWideFold struct {
+	tree        heldBoxTree
+	facets      []int32
+	hits, stack []int
+}
+
+// indexWideFoldFacets is for a read-only first-fold scan with cached boxes.
+// The grid lists no wide facet in a cell, so their original positions after
+// the grid candidates do not depend on which of the wide facets overlap.
+func (e *heldEmbedding) indexWideFoldFacets() *heldWideFold {
+	if !e.memoOn || len(e.wide) < minWideFoldFacets {
+		return nil
+	}
+	// The original disjointness comparisons can keep a NaN box. The
+	// tree cannot reproduce that rule, so keep the original scan.
+	if slices.ContainsFunc(e.box, heldBoxHasNaN) {
+		return nil
+	}
+	boxes := make([][2]r3.Vec, len(e.wide))
+	for at, facet := range e.wide {
+		boxes[at] = e.box[facet]
+	}
+	wide := &heldWideFold{tree: newQueryBoxTree(boxes), facets: e.wide}
+	e.wide = nil
+	return wide
+}
+
 // heldBoxTree indexes the unchanged facet boxes for the first read-only scan.
 // Repair indexes boxes padded by the largest move (heldEmbedding.rtree), or
 // uses the padded grid, because a moved vertex changes its box.
@@ -274,8 +306,8 @@ func (tree *heldBoxTree) visitOverlaps(box [2]r3.Vec, poll func() error,
 		last := len(stack) - 1
 		nodeIndex := stack[last]
 		stack = stack[:last]
-		node := tree.nodes[nodeIndex]
-		if !BoxesOverlap(box, node.box) {
+		node := &tree.nodes[nodeIndex]
+		if !boxesOverlapByRef(&box, &node.box) {
 			continue
 		}
 		if node.leafStart >= 0 {
@@ -286,7 +318,7 @@ func (tree *heldBoxTree) visitOverlaps(box [2]r3.Vec, poll func() error,
 						return err
 					}
 				}
-				if !BoxesOverlap(box, tree.boxes[facet]) {
+				if !boxesOverlapByRef(&box, &tree.boxes[facet]) {
 					continue
 				}
 				if err := visit(facet); err != nil {
