@@ -1518,9 +1518,9 @@ verbatim (`prismcells.NearCutTarget`). This is a 2D answer decad computes
 itself, for performance: such a hole lies inside the target's outer loop,
 meets no other loop of the target, and cannot meet or hold the tool, so the
 arrangement returns it unchanged. It applies to the through `Cut`, to both
-slab cuts and to class B's scene of an opened face. A target with a carrier
-record keeps every hole in its scene, since the record is indexed by the full
-loop list, and a pair within the cap whose tool may reach the outline is
+slab cuts and to class B's scene of an opened face. A target's carrier record
+keeps the entries of the loops in the scene, and each hole put back takes its
+own entries into the result's record. A pair within the cap whose tool may reach the outline is
 arranged whole.
 
 **A wider cap for many circles.** The stacked build of many prisms (Part G §3
@@ -2853,7 +2853,7 @@ A `combineTools` cut that does not merge its tools first tries
 tool leaves is the target of the next, and only the last one is built. So `n`
 holes cost `n` section cuts and one solid, and the solid is the one a chain of
 pair cuts ends with, under the same producer number. The target is a plain solid
-prism, with neither an inset nor a carrier record, or a stack that is neither a
+prism, with no inset, or a stack that is neither a
 closed shell nor a displaced lining. The tools are plain solid prisms, through or
 blind. A step tries the routes of `booleandispatch.Analytic` in their order
 (`cutRecord`): the first blind tool turns a prism into a stack, and the

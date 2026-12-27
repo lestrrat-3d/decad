@@ -4087,6 +4087,7 @@
 1	0.05	TestCutCornerShellsAsDrawnInOne
 1	0.05	TestCutCornersTakeBlends
 1	0.10	TestStraightPrismAnswersThroughItsMesh
+1	0.10	TestSideNotchClearanceFromInsideTheNotch
 15	0.37	TestUnionTurnedBossesKeepInnerNames
 9	0.30	TestTiltedCutRefines
 9	0.30	TestTiltedCutKeepsErrorsInPlace

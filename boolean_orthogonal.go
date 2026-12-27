@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshplane"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -132,29 +133,32 @@ func squareSidedMesh(ctx context.Context, b *Body) (facetedPayload, bool) {
 	return facetedPayload{}, false
 }
 
-// exactMeshCentroid reads the area centroid of a flat face of a prism whose mesh is the prism exactly.
-func exactMeshCentroid(f *Face) (VecMeasurement, bool) {
+// straightFaceCentroid reads the area centroid of a flat face with straight edges, on a prism that states no displacement
+// and whose corners there are exact floats. A face with a round edge is not read.
+func straightFaceCentroid(f *Face) (VecMeasurement, bool) {
 	if f.n.Body == nil {
 		return VecMeasurement{}, false
 	}
-	if _, ok := f.n.Body.ReadPayload().(prismPayload); !ok {
+	prism, ok := f.n.Body.ReadPayload().(prismPayload)
+	if !ok || prism.SectionDelta != 0 || prism.Z0Delta != 0 || prism.Z1Delta != 0 {
 		return VecMeasurement{}, false
 	}
-	mesh, err := tessellateContext(context.Background(), bodyHandle(f.n.Body), units.Millimeters(0.1), VerifyNone)
-	if err != nil || mesh.n.Bound != 0 {
+	if _, ok := f.Surface().(Plane); !ok {
 		return VecMeasurement{}, false
 	}
-	var tris [][3]int
-	for i, source := range mesh.n.Source {
-		if source == &f.n {
-			tris = append(tris, mesh.n.Triangles[i])
+	var loops [][]r3.Vec
+	for _, loop := range f.Loops() {
+		var corners []r3.Vec
+		for _, use := range loop.CoEdges() {
+			at := use.Start().Position()
+			if _, ok := use.Edge().Curve().(Line3); !ok || at.Exactness != Exact {
+				return VecMeasurement{}, false
+			}
+			corners = append(corners, at.Value)
 		}
+		loops = append(loops, corners)
 	}
-	_, groups := meshplane.Groups(mesh.n.Vertices, tris)
-	if len(groups) != 1 || !groups[0].HasCentroid {
-		return VecMeasurement{}, false
-	}
-	return groups[0].Centroid, true
+	return meshplane.PolygonCentroid(loops)
 }
 
 // orthogonalUnionMany is orthogonalBoolean for the union of three or more bodies, under producer identity ref: every
