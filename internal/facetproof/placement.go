@@ -27,6 +27,9 @@ type PlacedMesh struct {
 	// Grown is the most the placement raised one vertex's bound, measured before a
 	// Rebuild renumbers the vertices, plus the lift of the Rebuild's splits.
 	Grown float64
+	// PointRound bounds how far the placement's float image of a point that is no vertex lies from the image the placed
+	// mesh denotes. It is zero where the image is exact.
+	PointRound func(r3.Vec) float64
 	// Held checks that the rounding folded no facet through another, and that a
 	// Rebuild dropped none that the kept ones leave uncovered. It is nil when
 	// every vertex is its exact image. The placement leaves it unrun.
@@ -97,6 +100,28 @@ func (p *PlacedMesh) rebuild(src []int, round func(meshbool.RoundedMesh) (meshbo
 	// Every weld and every split marks the vertex it leaves as moved.
 	p.Held = newHeldScan(p.Verts, p.Tris, p.moved, p.axes, p.VertexBound, m.Dropped)
 	return m.Src, true, nil
+}
+
+// pointRound is PlacedMesh.PointRound for a placement by delta, whose denoted map lies within gap of it where gap is
+// not nil.
+func pointRound(delta r3.Transform, gap *denotingGap) func(r3.Vec) float64 {
+	basis, tr := delta.Basis(), delta.Translation()
+	maxTrans := math.Max(math.Abs(tr.X), math.Max(math.Abs(tr.Y), math.Abs(tr.Z)))
+	return func(v r3.Vec) float64 {
+		image := delta.Apply(v)
+		if !proofbound.AllFinite([]r3.Vec{v, image, basis.EX, basis.EY, basis.EZ, tr}) {
+			return math.Inf(1)
+		}
+		maxAbs := math.Max(math.Abs(v.X), math.Max(math.Abs(v.Y), math.Abs(v.Z)))
+		round := 0.0
+		if !proof.XptDenotes(proof.ExactAffineImage(basis.EX, basis.EY, basis.EZ, tr, v), image) {
+			round = proofbound.RigidRoundAllow(maxAbs, maxTrans)
+		}
+		if gap != nil {
+			round = proofbound.AbsSumUpper(round, proofbound.ProductUpper(gap.linear, maxAbs), gap.translation)
+		}
+		return round
+	}
 }
 
 // placeParallelMin is the vertex count from which PlaceMesh computes its exact
@@ -203,6 +228,7 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 	// recorded check scans the facets around every other vertex.
 	denotes := make([]bool, len(verts))
 	basis := delta.Basis()
+	next.PointRound = pointRound(delta, gap)
 	// An image panics on a non-finite coordinate, so such a placement takes
 	// the vertex-order path.
 	if workers >= 2 && (!proofbound.AllFinite(verts) ||
