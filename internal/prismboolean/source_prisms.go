@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
@@ -245,16 +246,11 @@ func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body, ref r3.Frame
 		return nil, false, err
 	}
 	for _, hole := range p.Profile.Holes {
-		// The reversed loop states every line by its walked ends as a whole one, so a trimmed segment must be seen here.
-		for _, segment := range hole.Segments {
-			if err := budget.Step(); err != nil {
-				return nil, false, err
-			}
-			if !wholeAnalytic(segment) {
-				return nil, false, nil
-			}
+		whole, ok, err := wholeLoop(budget, hole)
+		if err != nil || !ok {
+			return nil, false, err
 		}
-		loop, err := offset2d.ReverseLoopRecordBudget(budget, hole)
+		loop, err := offset2d.ReverseLoopRecordBudget(budget, whole)
 		if err != nil {
 			return nil, false, budget.Err()
 		}
@@ -266,6 +262,47 @@ func sourcePrismsOf(budget *proofbound.WorkBudget, body *topo.Body, ref r3.Frame
 		src.wide = true
 	}
 	return src, false, nil
+}
+
+// wholeLoop is loop with every trimmed line whose two ends are pairs of floats restated between them, as where a hole's
+// sides are drawn past its corners. Any other trimmed segment answers false: the reversal states every line by its walked
+// ends, and those ends are rounded.
+func wholeLoop(budget *proofbound.WorkBudget, loop momentinput.LoopRecord) (momentinput.LoopRecord, bool, error) {
+	out := momentinput.LoopRecord{Segments: slices.Clone(loop.Segments)}
+	for i, segment := range out.Segments {
+		if err := budget.Step(); err != nil {
+			return momentinput.LoopRecord{}, false, err
+		}
+		if wholeAnalytic(segment) {
+			continue
+		}
+		line, ok := segment.(momentinput.LineSeg)
+		if !ok {
+			return momentinput.LoopRecord{}, false, nil
+		}
+		start, exact := pointOnLine(line, line.TStart)
+		end, exactEnd := pointOnLine(line, line.TEnd)
+		if !exact || !exactEnd {
+			return momentinput.LoopRecord{}, false, nil
+		}
+		out.Segments[i] = momentinput.LineSeg{Start: start, End: end, TStart: 0, TEnd: 1}
+	}
+	return out, true, nil
+}
+
+// pointOnLine is line's point at parameter t. ok is false where that is no pair of floats.
+func pointOnLine(line momentinput.LineSeg, t float64) (momentinput.Point2, bool) {
+	at := func(a, b float64) (float64, bool) {
+		ra, rb, rt := proof.FloatRat(a), proof.FloatRat(b), proof.FloatRat(t)
+		if ra == nil || rb == nil || rt == nil {
+			return 0, false
+		}
+		rb.Sub(rb, ra)
+		return rb.Add(ra, rb.Mul(rb, rt)).Float64()
+	}
+	u, okU := at(line.Start.U, line.End.U)
+	v, okV := at(line.Start.V, line.End.V)
+	return momentinput.Point2{U: u, V: v}, okU && okV
 }
 
 // prismSource is the prism of one outline over p's interval as a leaf. It answers false where

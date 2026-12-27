@@ -38,6 +38,8 @@ type crossingKey[C comparable] struct {
 type crossingEntry struct {
 	value [3]float64
 	delta float64
+	// corner marks a corner of an operand's own record (SeedRecordedCorners).
+	corner bool
 }
 
 // VertexTable gives every scene the same float for a cylinder-plane crossing.
@@ -95,7 +97,7 @@ func (t *VertexTable[C]) SeedRecordedCorners(prisms [2]CrossingPrism,
 			if !ok {
 				return t.miss
 			}
-			t.table[key] = crossingEntry{value: x}
+			t.table[key] = crossingEntry{value: x, corner: true}
 		}
 	}
 	return nil
@@ -264,16 +266,24 @@ func (t *VertexTable[C]) CanonicalPoint(f, c1, c2 C, x [3]float64, delta float64
 		if !ok {
 			return CrossingVertex[C]{}, t.miss
 		}
-		entry, ok := t.table[key]
-		if !ok {
-			entry = crossingEntry{value: x, delta: delta}
-			entry.value[along.Axis] = along.Level
-			// The test above proves the side, so a float that is the crossing there states it without displacement.
-			at, exact := exactCrossingAt(g.Segment, key.side, g.Center[free], along.Level, g.Center[along.Axis])
-			if exact && t.standsApart(*cylinder, g, along, free, x[free], at) {
-				entry.value[free], entry.delta = at, 0
+		p := x
+		p[along.Axis] = along.Level
+		// The test above proves the side, so a float that is the crossing there states it without displacement.
+		at, proven := exactCrossingAt(g.Segment, key.side, g.Center[free], along.Level, g.Center[along.Axis])
+		if proven = proven && t.standsApart(*cylinder, g, along, free, x[free], at); proven {
+			p[free] = at
+		}
+		entry, ok := t.hold(key, p, func(held crossingEntry) float64 {
+			switch {
+			case proven && held.value[free] == at:
+				return 0
+			case held.corner && held.value[free] == x[free]:
+				return 0 // the record states both segments' end at this very point
 			}
-			t.table[key] = entry
+			return max(delta, CrossingOffsetUpper(g.Segment, held.value[free], g.Center[free], along.Level, g.Center[along.Axis]))
+		})
+		if !ok {
+			return CrossingVertex[C]{}, t.miss
 		}
 		out = entry.value
 		out[g.Axis] = axial.Level
@@ -281,6 +291,23 @@ func (t *VertexTable[C]) CanonicalPoint(f, c1, c2 C, x [3]float64, delta float64
 	default:
 		return CrossingVertex[C]{}, t.miss
 	}
+}
+
+// hold is the one place that charges an entry. The first face to reach key holds it at p, unless a recorded corner does.
+// Every face that reaches it states its own charge for the held point, and the vertex owes the largest. ok is false, and
+// the table is unchanged, where a charge is not finite.
+func (t *VertexTable[C]) hold(key crossingKey[C], p [3]float64, charge func(held crossingEntry) float64) (crossingEntry, bool) {
+	entry, some := t.table[key]
+	if !some {
+		entry.value = p
+	}
+	own := charge(entry)
+	if proofbound.IsNonFinite(own) {
+		return crossingEntry{}, false
+	}
+	entry.delta = max(entry.delta, own)
+	t.table[key] = entry
+	return entry, true
 }
 
 // Record registers a canonical vertex with every carrier it was found on.

@@ -140,7 +140,7 @@ func (b *Engine) LoopOf(region brepgeom.Profile, budget *proofbound.WorkBudget) 
 // the two walked ends the loop states there. Two axis-aligned lines meet at
 // their exact levels. A line crossing a circle takes the keyed table's one
 // float for that crossing — the first scene to reach the key records the
-// line's walked point, whose fixed coordinate is exact, with its allowance —
+// line's walked point, whose fixed coordinate is exact, and hold charges it —
 // keyed by the side of the circle's centre the crossing lies on, read along
 // the line. A crossing too close to the centre's foot to decide its side is a
 // tangency when an axis-aligned line lies exactly the radius from the centre
@@ -249,41 +249,68 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 			hint.allow = proofbound.AbsSumUpper(hint.allow, math.Abs(diff))
 		}
 	}
-	charge, exact := hint.allow, false
+	own, exact := hint.allow, false
 	if cut && side != 0 {
 		var q Point2
 		if q, exact = b.exactCrossing(ei, sj, p, p != walked); exact {
-			p, hint.allow = q, 0
+			p = q
 		}
+	}
+	charge := crossingCharge(ei, sj, p, own, exact)
+	if curve.Kind == ubCircle && side == 0 {
+		// The tangent point is exact, and its band is in own already.
+		charge = func(Point2) float64 { return max(own, ei.allow, sj.allow) }
 	}
 	pair := ubPair(ci, cj)
 	key := ubKey{c1: pair[0], c2: pair[1], side: side}
-	entry, ok := b.table[key]
+	if _, ok := b.table[key]; !ok && b.oppositeAt(key, p) {
+		return Point2{}, 0, brepgeom.ErrStackedWallMiss
+	}
+	held, delta, ok := b.hold(key, p, charge)
 	if !ok {
-		if b.oppositeAt(key, p) {
-			return Point2{}, 0, brepgeom.ErrStackedWallMiss
-		}
-		entry = ubEntry{p: p, delta: hint.allow, exact: exact}
-		b.table[key] = entry
-	}
-	if entry.exact && (!exact || p != entry.p) {
-		// The key's point was stated exactly, and this loop does not prove it again: its walks are charged.
-		charge = max(charge, crossingOffset(ei, sj, entry.p))
-		if proofbound.IsNonFinite(charge) {
-			return Point2{}, 0, brepgeom.ErrStackedWallMiss
-		}
-		entry.delta = max(entry.delta, charge)
-		b.table[key] = entry
-	}
-	if ok && b.holedUnion {
-		entry.delta = max(entry.delta, hint.allow)
-		b.table[key] = entry
+		return Point2{}, 0, brepgeom.ErrStackedWallMiss
 	}
 	if cut && side != 0 {
-		b.passKept(entry.p, line, curve)
+		b.passKept(held, line, curve)
 	}
-	b.allow = math.Max(b.allow, entry.delta)
-	return entry.p, entry.delta, nil
+	return held, delta, nil
+}
+
+// hold is the one writer of the table. The first loop to reach key holds it at p. Every loop that reaches it states its own
+// charge for the held point, and the vertex owes the largest. ok is false, and the table is unchanged, where a charge is
+// not finite.
+func (b *Engine) hold(key ubKey, p Point2, charge func(held Point2) float64) (held Point2, delta float64, ok bool) {
+	entry, some := b.table[key]
+	if !some {
+		entry.p = p
+	}
+	own := charge(entry.p)
+	if proofbound.IsNonFinite(own) {
+		return Point2{}, 0, false
+	}
+	entry.delta = max(entry.delta, own)
+	b.table[key] = entry
+	b.allow = max(b.allow, entry.delta)
+	return entry.p, entry.delta, true
+}
+
+// crossingCharge is what a loop charges the held point for a crossing it reads at p, own being p's allowance:
+//   - nothing, where the loop proves that the crossing is p (brepgeom.Crossings) and p is held;
+//   - for a cut, both walks' allowances and the held point's proven distance from the crossing;
+//   - for a corner of the record, both ends natural, own alone: the record states the corner at p, so p is the point that
+//     both segments denote. Its distance from another held point is added.
+func crossingCharge(ei, sj ubEnd, p Point2, own float64, proven bool) func(Point2) float64 {
+	return func(held Point2) float64 {
+		switch {
+		case proven && held == p:
+			return 0
+		case ei.cut || sj.cut:
+			return max(own, ei.allow, sj.allow, crossingOffset(ei, sj, held))
+		case held == p:
+			return own
+		}
+		return proofbound.AbsSumUpper(own, math.Abs(held.U-p.U), math.Abs(held.V-p.V))
+	}
 }
 
 // StateCrossings lets the engine hold a crossing that is a pair of floats at those floats, without a displacement.
@@ -335,20 +362,16 @@ func tangentFoot(line, circle Carrier) (Point2, bool) {
 // never merged into one vertex.
 func (b *Engine) recordedJunction(ci, cj Carrier, ei, sj ubEnd, side int) (Point2, float64, error) {
 	pair := ubPair(ci, cj)
-	key := ubKey{c1: pair[0], c2: pair[1], side: side}
-	delta := math.Max(ei.allow, sj.allow)
-	entry, ok := b.table[key]
-	switch {
-	case !ok:
-		entry = ubEntry{p: ei.p, delta: delta}
-	case entry.p != ei.p:
+	held, delta, ok := b.hold(ubKey{c1: pair[0], c2: pair[1], side: side}, ei.p, func(held Point2) float64 {
+		if held != ei.p {
+			return math.Inf(1)
+		}
+		return max(ei.allow, sj.allow)
+	})
+	if !ok {
 		return Point2{}, 0, brepgeom.ErrStackedWallMiss
-	default:
-		entry.delta = math.Max(entry.delta, delta)
 	}
-	b.table[key] = entry
-	b.allow = math.Max(b.allow, entry.delta)
-	return entry.p, entry.delta, nil
+	return held, delta, nil
 }
 
 // circleCrossing is the junction of two circles the arrangement cut at their
@@ -372,30 +395,15 @@ func (b *Engine) circleCrossing(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Poi
 		side = s
 	}
 	key := ubKey{c1: pair[0], c2: pair[1], side: side}
-	entry, ok := b.table[key]
-	q, exact := b.crossings.At(ei.seg, sj.seg, ei.p, sj.p)
-	if !ok {
-		entry = ubEntry{p: b.keptCrossing(ei.p, ci, cj)}
-		if exact && entry.p == ei.p { // an operand's own corner stays, because a selector names it
-			entry.p = q
-		}
-		if b.oppositeAt(key, entry.p) {
-			return Point2{}, 0, false
-		}
+	p := b.keptCrossing(ei.p, ci, cj)
+	q, exact := b.exactCrossing(ei, sj, p, p != ei.p)
+	if exact {
+		p = q
 	}
-	off := crossingOffset(ei, sj, entry.p)
-	if proofbound.IsNonFinite(off) {
+	if _, ok := b.table[key]; !ok && b.oppositeAt(key, p) {
 		return Point2{}, 0, false
 	}
-	if exact && entry.p == q {
-		off = 0 // the held point is the crossing itself, and owes nothing for the walks that led to it
-	} else {
-		off = max(off, ei.allow, sj.allow)
-	}
-	entry.delta = max(entry.delta, off)
-	b.table[key] = entry
-	b.allow = math.Max(b.allow, entry.delta)
-	return entry.p, entry.delta, true
+	return b.hold(key, p, crossingCharge(ei, sj, p, 0, exact))
 }
 
 // certainCircleSide is circleSide(pair, p) where p lies more than twice allow
