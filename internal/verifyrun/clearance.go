@@ -84,8 +84,9 @@ func PlanarPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *to
 }
 
 // narrowerGap is the analytic kernel's answer res for a requested gap, or that of again, a second proven reading of the
-// pair, where res misses the relative tolerance rel and again holds the gap in a narrower range. res's verdict stands
-// either way, and a gap within the tolerance is not read again. Any refusal of again but a cancelled call leaves res.
+// pair, where res misses the relative tolerance rel: two gaps keep the interval they share (bothGaps). res stands where
+// again states no gap, and a gap within the tolerance is not read again. Any refusal of again but a cancelled call
+// leaves res.
 func narrowerGap(ctx context.Context, res pairkernel.Result, rel float64, again func() (pairkernel.Result, bool, error)) (pairkernel.Result, error) {
 	if res.Verdict != boundaryaudit.PairDisjoint {
 		return res, nil
@@ -101,9 +102,8 @@ func narrowerGap(ctx context.Context, res pairkernel.Result, rel float64, again 
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return pairkernel.Result{}, err
 	}
-	if err == nil && ok && other.Verdict == boundaryaudit.PairDisjoint &&
-		pairkernel.GapMeasurement(other).Bound.Base() < gap.Bound.Base() {
-		res.Lo, res.Hi, res.Exact = other.Lo, other.Hi, other.Exact
+	if err == nil && ok && other.Verdict == boundaryaudit.PairDisjoint {
+		return bothGaps(res, other), nil
 	}
 	return res, nil
 }
@@ -133,7 +133,7 @@ func HeldChord(b *topo.Body) float64 {
 //
 // A reading that decides nothing, or states a gap too loosely to use
 // (looseReading), is taken again at heldFinerChord times the chord, which
-// narrows δ. An exact body is then read at least as finely as the mesh a
+// narrows δ, and the two readings are joined (mergeReadings). An exact body is then read at least as finely as the mesh a
 // Boolean of its operands would have held.
 func heldPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *topo.Body, clearances bool) (pairkernel.Result, bool, error) {
 	if !planarpose.HasCurvedFace(a) && !planarpose.HasCurvedFace(b) {
@@ -155,19 +155,18 @@ func heldPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *topo
 		return res, ok, err
 	}
 	finer, finerOK, err := read(heldFinerChord)
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return pairkernel.Result{}, false, ctxErr
-	}
-	// The first reading stands wherever the finer one is refused or says no more.
-	if err != nil || !finerOK || finer.Verdict == boundaryaudit.PairUndecided {
+	if errors.Is(err, planar.ErrWorkLimit) {
+		// The finer mesh is past the planar kernel's limit, and the first
+		// reading stands. A mesh the mesher refuses arrives as finerOK false.
 		return res, true, nil
 	}
-	if res.Verdict == boundaryaudit.PairUndecided ||
-		(finer.Verdict == boundaryaudit.PairDisjoint &&
-			pairkernel.GapMeasurement(finer).Bound.Base() < pairkernel.GapMeasurement(res).Bound.Base()) {
-		return finer, true, nil
+	if err != nil {
+		return pairkernel.Result{}, false, err
 	}
-	return res, true, nil
+	if !finerOK {
+		return res, true, nil
+	}
+	return mergeReadings(res, finer), true, nil
 }
 
 // heldFinerChord scales HeldChord for the second held reading, and
@@ -178,8 +177,36 @@ const (
 	looseGapShare  = 0.125
 )
 
-// looseReading reports a held reading that decided nothing, or a gap whose
-// bound is more than looseGapShare of it.
+// mergeReadings joins two proven readings of one pair. An undecided one adds
+// nothing, two gaps keep what they share, and two verdicts that contradict each
+// other leave the pair undecided.
+func mergeReadings(first, second pairkernel.Result) pairkernel.Result {
+	switch {
+	case second.Verdict == boundaryaudit.PairUndecided:
+		return first
+	case first.Verdict == boundaryaudit.PairUndecided:
+		return second
+	case first.Verdict != second.Verdict:
+		return pairkernel.Result{Diam: first.Diam}
+	case first.Verdict == boundaryaudit.PairDisjoint:
+		return bothGaps(first, second)
+	}
+	return first
+}
+
+// bothGaps states the interval two proven readings of one gap share, so that
+// neither end is weaker than in either reading alone. Readings that share
+// nothing cannot both be proven, and the pair is then undecided.
+func bothGaps(first, second pairkernel.Result) pairkernel.Result {
+	res := first
+	res.Lo, res.Hi = max(first.Lo, second.Lo), min(first.Hi, second.Hi)
+	if res.Lo > res.Hi {
+		return pairkernel.Result{Diam: first.Diam}
+	}
+	res.Exact = res.Lo == res.Hi
+	return res
+}
+
 func looseReading(res pairkernel.Result) bool {
 	switch res.Verdict {
 	case boundaryaudit.PairUndecided:

@@ -209,9 +209,10 @@ band rule above applies unchanged, with each mesh's `Bound` in `δ`, so a held g
 does not clear `δ` stays `boundaryaudit.PairUndecided` and goes on to the read-only
 intersection exactly as before. A reading that decides nothing, or states a gap whose bound
 is more than an eighth of it, is taken once more at an eighth of the chord, about the mesh a
-Boolean of the operands would have held; that reading only narrows: it replaces the first
-where it decides what the first did not or states the gap in a narrower bound, and never
-withdraws a proven overlap. A pair with no curved face is not read. A scan that
+Boolean of the operands would have held; the two readings are then joined: one decides what the
+other did not, two gaps keep the interval they share, so neither end is weaker than in one
+reading alone, and two verdicts that contradict each other leave the pair undecided.
+A pair with no curved face is not read. A scan that
 reaches the planar work limit refuses the pair here, as `ContactPair` refuses it, so
 `Verify` still reports every other pair. `verifyrun.PlanarPairVerdict` runs the exact arm
 and then this one. `VerifyMotion` runs both arms in that order at each pose
