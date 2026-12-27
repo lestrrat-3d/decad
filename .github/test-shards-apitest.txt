@@ -4273,3 +4273,5 @@
 3	0.20	TestContactPairTouchAxisRingRoundShaft
 3	0.20	TestContactPairTouchAxisTiltedFace
 11	0.20	TestQuarterTurnOfAShellWithRoundedWalls
+11	0.20	TestQuarterTurnKeepsUpstreamCapRoles
+11	0.20	TestQuarterTurnOfASharpShellStaysSuspect
