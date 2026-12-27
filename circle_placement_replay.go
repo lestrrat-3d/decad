@@ -81,7 +81,7 @@ func (s *circlePlacementSnapshot) revalidate(ctx context.Context, d *Document, b
 	}
 	d.n.LiveMu.RLock()
 	op := d.producers[s.placed]
-	valid := op != nil && op == s.operation && op.doc == &d.n && op.kind == OperationTransform &&
+	valid := op != nil && op == s.operation && op.doc == &d.n && movesRigidly(op.kind) &&
 		len(op.inputs) == 1 && op.inputs[0].Body == s.source && op.inputs[0].Role == operationRoleSource &&
 		op.inputs[0].Use == InputConsumed && len(op.outputs) == 1 && op.outputs[0] == s.placed
 	d.n.LiveMu.RUnlock()
