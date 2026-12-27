@@ -328,6 +328,7 @@ Internal packages:
 - `trimshell/`: Shell over a trim graph
 - `trimtest/`: Hand-made retained prisms and a pyramid with exact plane frames
 - `turnedoutline/`: Union
+- `turnedtouch/`: The depth bound of a revolved round wire against a solid of revolution on the same axis
 
 ## agent-docs/layout/internal-revolve-sweep.md
 
