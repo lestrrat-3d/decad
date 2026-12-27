@@ -16,7 +16,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
-	"github.com/lestrrat-3d/r3"
 )
 
 // This file shells a rectangular block with one box cut that reaches its top and one side (a top slot) or two
@@ -382,14 +381,14 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 		}
 		uWall := k == sideUHi || k == sideULo
 		w := openWall{s0: inner.U0, s1: inner.U1, n0: grown.U0, n1: grown.U1, low: !c.open[sideULo], high: !c.open[sideUHi]}
-		u, v := sp.Frame.N(), sp.Frame.U()
+		axis := 1
 		if uWall {
 			w = openWall{s0: inner.V0, s1: inner.V1, n0: grown.V0, n1: grown.V1, low: !c.open[sideVLo], high: !c.open[sideVHi]}
-			u, v = sp.Frame.V(), sp.Frame.N()
+			axis = 0
 		}
-		frame, err := r3.NewFrame(sp.Frame.Origin(), u, v)
+		frame, _, err := brepgeom.AxisFrame(sp.Frame, axis)
 		if err != nil {
-			return nil, true, err
+			return nil, false, nil //nolint:nilerr // an inexact frame permutation leaves the stack unmatched
 		}
 		face := func(radius float64) (breprecord.Face, [2]int) {
 			segs, arcs := w.loop(bottomZ, ceilingZ, lowerZ, radius)
