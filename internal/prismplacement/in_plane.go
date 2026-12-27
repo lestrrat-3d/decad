@@ -20,23 +20,33 @@ type InPlaneShift struct{ U, V *big.Rat }
 // bases, every stored float is finite, the map is not singular, and the axial
 // coefficient is exactly zero.
 func ExactInPlane(a, b Operand) (*InPlaneShift, bool) {
+	shift, axial, ok := SharedTranslation(a, b)
+	if !ok || axial.Sign() != 0 {
+		return nil, false
+	}
+	return shift, true
+}
+
+// SharedTranslation solves the exact in-plane and axial offsets of b in a's
+// coordinates when both records share their placement basis and frame axes.
+func SharedTranslation(a, b Operand) (*InPlaneShift, *big.Rat, bool) {
 	basis := a.Xform.Basis()
 	if basis != b.Xform.Basis() || a.Frame.U() != b.Frame.U() || a.Frame.V() != b.Frame.V() {
-		return nil, false
+		return nil, nil, false
 	}
 	for _, v := range []r3.Vec{basis.EX, basis.EY, basis.EZ, a.Frame.U(), a.Frame.V(), a.Frame.N(),
 		a.Frame.Origin(), b.Frame.Origin(), a.Xform.Translation(), b.Xform.Translation()} {
 		if !proofbound.FiniteVec(v) {
-			return nil, false
+			return nil, nil, false
 		}
 	}
 	d := proofarith.DvSub(proofarith.DvTransform(b.Xform, proofarith.DyVec(b.Frame.Origin())),
 		proofarith.DvTransform(a.Xform, proofarith.DyVec(a.Frame.Origin())))
 	u, v, n := solveAxes(a, d)
-	if u == nil || n.Sign() != 0 {
-		return nil, false
+	if u == nil {
+		return nil, nil, false
 	}
-	return &InPlaneShift{U: u, V: v}, true
+	return &InPlaneShift{U: u, V: v}, n, true
 }
 
 // solveAxes returns the exact coefficients of d in a's placed frame axes U, V

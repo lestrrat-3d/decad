@@ -487,6 +487,13 @@ pair, such as a tool cap with a true arc far from the other face's edges). Under
 contact of a curved face, or of a face with a positive bound that is no flush pair, with a `BooleanError` of code
 `BooleanUnsupportedContact`.
 
+A round or rectangular tool drawn on the plate's own plane and raised along its axis by `decad.Transform` cuts as one
+drawn at that height, for every hole of a row of blind holes. For a target other than a plain cylinder, a cut that
+would produce a stack or BRep with a displaced section takes the faceted path so later blends can use its edges.
+A prism with a displaced outer loop takes the faceted path for the same reason. A raised slot or polygon tool
+cuts exactly in a plain round disc and takes the faceted path in another target. A `Union` or an `Intersect` with a
+raised tool can take the faceted path too.
+
 A `Cut` whose round tool touches a wall of the target at one point without crossing it, such as a round pocket
 tangent to a square hole or to the plate's side, takes the faceted path. A blind pocket gives an `Approximate`
 faceted result that meshes. A tool through the whole target takes the faceted path too, which may refuse the

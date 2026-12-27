@@ -602,6 +602,13 @@ built, and `tessellateCapBlend` when it publishes. Every loop of the payload mus
   a zero cross product and a positive dot product, where a line's direction is `end − start` and an arc's is
   its walk sense times `rot90(P − Center)`.
 
+A cap-loop chamfer of a plain body also admits a loop no band touches whose segments run over any part of their
+range (two overlapping bores leave a hole of two trimmed circles), when every `ArcSeg` of it has `End` on its circle.
+That wall is the receiver's own. Its junction samples reach the points both neighbours denote (`sampleStartBound`), its
+chords take the segment area of each walk's own window over the loop's height, and a displaced section takes its tube:
+the terms of §3, which proves the same hole on the body before its chamfer. A trimmed segment on a loop with a band
+stays refused, since the contour's foot must follow a corner that has no recorded coordinate.
+
 A draft band (`capblend.Payload.Draft`) or a cap-loop chamfer band also admits (iii) a near-tangent join: a
 `LineSeg` and an `ArcSeg`, or two
 `ArcSeg`s, with one recorded junction point whose exact tangents run the same way, turn by `sin²θ ≤ 2⁻⁶⁴`, and move
