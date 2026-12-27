@@ -77,6 +77,7 @@ callers normally name them through decad.
 - [type ReportOf](<#ReportOf>)
   - [func LiftVerifyReport](<#LiftVerifyReport>)
   - [func (\*ReportOf\[BodyT, FaceT, CellT\]) ForBody](<#ReportOf.ForBody>)
+  - [func (\*ReportOf\[BodyT, FaceT, CellT\]) OnlyTouches](<#ReportOf.OnlyTouches>)
   - [func (\*ReportOf\[BodyT, FaceT, CellT\]) Passed](<#ReportOf.Passed>)
   - [func (\*ReportOf\[BodyT, FaceT, CellT\]) ReadAsCut](<#ReportOf.ReadAsCut>)
 - [type RigidDriftSegment](<#RigidDriftSegment>)
@@ -124,6 +125,7 @@ callers normally name them through decad.
 - [type ToleranceResult](<#ToleranceResult>)
 - [type ToleranceState](<#ToleranceState>)
   - [func (ToleranceState) String](<#ToleranceState.String>)
+- [type TouchOf](<#TouchOf>)
 - [type UndercutRequest](<#UndercutRequest>)
 - [type UndercutResultOf](<#UndercutResultOf>)
 - [type ValidityOutcome](<#ValidityOutcome>)
@@ -174,7 +176,8 @@ String renders the pinned lower-snake token. An out-of-range value renders
 
 <pre>type BodyReportOf[BodyT <a href="https://pkg.go.dev/builtin#comparable">comparable</a>, FaceT <a href="https://pkg.go.dev/builtin#any">any</a>, CellT <a href="https://pkg.go.dev/builtin#any">any</a>] struct {
     Body BodyT
-    // AsCut is set when this row is of a thread as cut, not of the body&#39;s own surface (ReportOf.Rechecked).
+    // AsCut is set when the validity and the core readings of this row are of the body as cut, not of its own shape
+    // (ReportOf.Rechecked). Each survey result states its own.
     AsCut         <a href="https://pkg.go.dev/builtin#bool">bool</a>
     Status        <a href="#Status">Status</a>
     Validity      <a href="#ValidityResultOf">ValidityResultOf</a>[BodyT, CellT]
@@ -229,6 +232,8 @@ Box is an axis-aligned bound with its own exactness and error bound.
 <pre>type ClearanceOf[BodyT <a href="https://pkg.go.dev/builtin#comparable">comparable</a>] struct {
     A, B BodyT
     Gap  <a href="#Measurement">Measurement</a>
+    // ACut and BCut say that this was read on the cut of A or of B, a body with two shapes (ReportOf.Rechecked).
+    ACut, BCut <a href="https://pkg.go.dev/builtin#bool">bool</a>
 }</pre>
 
 ClearanceOf is the minimum gap between a pair of proven-disjoint bodies
@@ -263,6 +268,8 @@ CollisionOf is a proven overlap at one ideal pose.
 ### type ConcaveRadiusResultOf
 
 <pre>type ConcaveRadiusResultOf[BodyT <a href="https://pkg.go.dev/builtin#comparable">comparable</a>, CellT <a href="https://pkg.go.dev/builtin#any">any</a>] struct {
+    // AsCut is set where the answer is of the body as cut, beside core readings that may be of its own shape.
+    AsCut       <a href="https://pkg.go.dev/builtin#bool">bool</a>
     Outcome     <a href="#ScalarOutcome">ScalarOutcome</a>
     Minimum     *<a href="#ScalarReading">ScalarReading</a>
     Diagnostics []<a href="#DiagnosticOf">DiagnosticOf</a>[BodyT, CellT]
@@ -436,7 +443,7 @@ DiagnosticCode is the stable, branchable reason code (verification §1.1) — a
 named-text enum whose stable String() token, never the iota value, is the
 identity a caller and a log share.
 
-<a name="DiagMeasurementBeyondTolerance"></a><a name="DiagUndecidedValidity"></a><a name="DiagInvalidBody"></a><a name="DiagWallTooThin"></a><a name="DiagUndercut"></a><a name="DiagUndecidedWall"></a><a name="DiagUndecidedUndercut"></a><a name="DiagUndecidedMinRadius"></a><a name="DiagInterference"></a><a name="DiagUndecidedPair"></a><a name="DiagUndecidedClearance"></a><a name="DiagUndecidedInterference"></a><a name="DiagUnsupportedPairPayload"></a><a name="DiagUnsupportedPairContact"></a><a name="DiagUnsupportedPairPipeline"></a><a name="DiagUnsupportedPairSheet"></a><a name="DiagSheetSolidCrossing"></a><a name="DiagUnsupportedSurveyPayload"></a><a name="DiagSurveyPrerequisite"></a><a name="DiagToleranceReferenceUnavailable"></a><a name="DiagMotionCollision"></a><a name="DiagMotionClearanceViolated"></a><a name="DiagMotionUndecidedInterval"></a><a name="DiagMotionUndecidedClearance"></a><a name="DiagJointBoxBudgetExhausted"></a><a name="DiagUnprovenConnection"></a>
+<a name="DiagMeasurementBeyondTolerance"></a><a name="DiagUndecidedValidity"></a><a name="DiagInvalidBody"></a><a name="DiagWallTooThin"></a><a name="DiagUndercut"></a><a name="DiagUndecidedWall"></a><a name="DiagUndecidedUndercut"></a><a name="DiagUndecidedMinRadius"></a><a name="DiagInterference"></a><a name="DiagUndecidedPair"></a><a name="DiagUndecidedClearance"></a><a name="DiagUndecidedInterference"></a><a name="DiagUnsupportedPairPayload"></a><a name="DiagUnsupportedPairContact"></a><a name="DiagUnsupportedPairPipeline"></a><a name="DiagUnsupportedPairSheet"></a><a name="DiagSheetSolidCrossing"></a><a name="DiagUnsupportedSurveyPayload"></a><a name="DiagSurveyPrerequisite"></a><a name="DiagToleranceReferenceUnavailable"></a><a name="DiagMotionCollision"></a><a name="DiagMotionClearanceViolated"></a><a name="DiagMotionUndecidedInterval"></a><a name="DiagMotionUndecidedClearance"></a><a name="DiagJointBoxBudgetExhausted"></a><a name="DiagUnprovenConnection"></a><a name="DiagSharpInnerCorner"></a><a name="DiagTouchWithinWidth"></a>
 
 <pre>const (
     // DiagMeasurementBeyondTolerance — a bounded reading&#39;s Bound exceeds rel*Ref
@@ -573,6 +580,17 @@ identity a caller and a log share.
     // single point of its axis reads the same. Reading ReadingNone. Contributes
     // Suspect.
     DiagUnprovenConnection
+    // DiagSharpInnerCorner — a shell left a corner of its inner wall sharp where
+    // the true wall is rounded with the thickness as radius, or the body was
+    // built from such a shell. The volume, area and mesh read are of the sharp
+    // corner, and no stated bound covers the difference. Reading ReadingNone.
+    // Contributes Suspect.
+    DiagSharpInnerCorner
+    // DiagTouchWithinWidth — the two bodies of the pair touch within the width their [TouchOf] row states: every
+    // point inside both is within it of each body&#39;s boundary, and the boundaries come that close. The width is a
+    // rounding error of the pair&#39;s own size, but it is not proof that the pair shares no material. A caller who
+    // accepts such touches asks [ReportOf.OnlyTouches]. Reading ReadingNone. Contributes Suspect.
+    DiagTouchWithinWidth
 )</pre>
 
 <a name="DiagnosticCode.String"></a>
@@ -620,7 +638,11 @@ it is nil on every diagnostic Verify, VerifyMotion and VerifyLinkage emit.
 <a name="DiagnosticPairOf"></a>
 ### type DiagnosticPairOf
 
-<pre>type DiagnosticPairOf[BodyT <a href="https://pkg.go.dev/builtin#comparable">comparable</a>] struct{ A, B BodyT }</pre>
+<pre>type DiagnosticPairOf[BodyT <a href="https://pkg.go.dev/builtin#comparable">comparable</a>] struct {
+    A, B BodyT
+    // ACut and BCut say that this was read on the cut of A or of B, a body with two shapes (ReportOf.Rechecked).
+    ACut, BCut <a href="https://pkg.go.dev/builtin#bool">bool</a>
+}</pre>
 
 DiagnosticPairOf names the two bodies of a pair diagnostic, in the report's own
 stable pair order (interference design §2).
@@ -666,6 +688,8 @@ failed requirement.
 <pre>type InterferenceOf[BodyT <a href="https://pkg.go.dev/builtin#comparable">comparable</a>] struct {
     A, B   BodyT
     Volume <a href="#Measurement">Measurement</a>
+    // ACut and BCut say that this was read on the cut of A or of B, a body with two shapes (ReportOf.Rechecked).
+    ACut, BCut <a href="https://pkg.go.dev/builtin#bool">bool</a>
 }</pre>
 
 InterferenceOf is a proven pairwise overlap, carrying its bounded overlap
@@ -929,9 +953,9 @@ on and a log prints, never the iota value. An out-of-range value renders
     Reasons []<a href="#DiagnosticOf">DiagnosticOf</a>[BodyT, CellT]
 }</pre>
 
-RecheckOf is one threaded body a report read as cut. Own is the row its own surface earned in the same call, the
-surface its queries and exports use, and Reasons are the findings on that surface that led to the second reading. Cut is
-the thread as cut, the surface the report's other readings of Body are of. It is a body for reading and exporting only.
+RecheckOf is one body with two shapes, such as a threaded one, for which a report read an answer from the cut. Own is
+the row its own shape earned in the same call, the shape its queries and exports use, and Reasons are the findings that
+led to the second reading. Cut is the body as cut. It is a body for reading and exporting only.
 
 <a name="RefLift"></a>
 ### type RefLift
@@ -1008,9 +1032,12 @@ ValidityValid.
     Clearances    []<a href="#ClearanceOf">ClearanceOf</a>[BodyT]
     Diagnostics   []<a href="#DiagnosticOf">DiagnosticOf</a>[BodyT, CellT]
     SkippedPairs  []<a href="#DiagnosticPairOf">DiagnosticPairOf</a>[BodyT]
-    // Rechecked lists, in body order, each threaded body this call read as cut because the body&#39;s own surface left a
-    // question open. Every reading that names a listed body (its row, and its side of each interference, clearance and
-    // pair diagnostic) is of the thread as cut. Every other reading is of the surface the body&#39;s own queries and
+    // Touches lists each pair of solids that Verify could prove to touch within a width, but not to share no
+    // material. Each has one DiagTouchWithinWidth diagnostic.
+    Touches []<a href="#TouchOf">TouchOf</a>[BodyT]
+    // Rechecked lists, in body order, each body with two shapes for which this call read an answer from the cut, because
+    // the body&#39;s own shape left that question open. AsCut marks the rows and the survey results that are of the cut, and
+    // ACut and BCut the pairs. Every other reading is of the shape the body&#39;s own queries and
     // exports use. Rechecked does not affect Status, and it changes no later reading.
     Rechecked []<a href="#RecheckOf">RecheckOf</a>[BodyT, FaceT, CellT]
     Status    <a href="#Status">Status</a>
@@ -1052,6 +1079,14 @@ existing pointer and performs no verification: it consults only this
 [ReportOf](<#ReportOf>)'s recorded bodies, never current document membership or liveness,
 so it still resolves a body later retired from its document.
 
+<a name="ReportOf.OnlyTouches"></a>
+#### func (\*ReportOf\[BodyT, FaceT, CellT\]) OnlyTouches
+
+<pre>func (r *<a href="#ReportOf">ReportOf</a>[BodyT, FaceT, CellT]) OnlyTouches() <a href="https://pkg.go.dev/builtin#bool">bool</a></pre>
+
+OnlyTouches reports whether every finding that names a pair of bodies is a touch within a listed width, and no
+pair overlaps. It reads no finding about a single body. It returns false for a nil report.
+
 <a name="ReportOf.Passed"></a>
 #### func (\*ReportOf\[BodyT, FaceT, CellT\]) Passed
 
@@ -1071,7 +1106,7 @@ never overrides a caller-assigned Sound [Status](<#Status>).
 
 <pre>func (r *<a href="#ReportOf">ReportOf</a>[BodyT, FaceT, CellT]) ReadAsCut(body BodyT) <a href="https://pkg.go.dev/builtin#bool">bool</a></pre>
 
-ReadAsCut reports whether every reading of body in r is of the thread as cut, not of the body's own surface.
+ReadAsCut reports whether the validity and the core readings of body in r are of the body as cut, not of its own shape.
 
 <a name="RigidDriftSegment"></a>
 ### type RigidDriftSegment
@@ -1638,6 +1673,17 @@ tolerance gate (verification §2).
 String renders the pinned lower-snake token. An out-of-range value renders
 "tolerance\_state(\<n\>)", never a panic.
 
+<a name="TouchOf"></a>
+### type TouchOf
+
+<pre>type TouchOf[BodyT <a href="https://pkg.go.dev/builtin#comparable">comparable</a>] struct {
+    A, B  BodyT
+    Width units.Value
+}</pre>
+
+TouchOf is a pair of solids that touch within Width: every point inside both is within Width of each body's
+boundary, and the two boundaries come within Width of each other.
+
 <a name="UndercutRequest"></a>
 ### type UndercutRequest
 
@@ -1652,7 +1698,9 @@ exact accepted pull vector, unnormalized.
 ### type UndercutResultOf
 
 <pre>type UndercutResultOf[BodyT <a href="https://pkg.go.dev/builtin#comparable">comparable</a>, FaceT <a href="https://pkg.go.dev/builtin#any">any</a>, CellT <a href="https://pkg.go.dev/builtin#any">any</a>] struct {
-    Request     *<a href="#UndercutRequest">UndercutRequest</a>
+    Request *<a href="#UndercutRequest">UndercutRequest</a>
+    // AsCut is set where the answer is of the body as cut, beside core readings that may be of its own shape.
+    AsCut       <a href="https://pkg.go.dev/builtin#bool">bool</a>
     Coverage    <a href="#Coverage">Coverage</a>
     Faces       []FaceT
     Assessment  <a href="#Assessment">Assessment</a>
@@ -1763,7 +1811,9 @@ canonicalized to millimetres and radians.
 ### type WallResultOf
 
 <pre>type WallResultOf[BodyT <a href="https://pkg.go.dev/builtin#comparable">comparable</a>, CellT <a href="https://pkg.go.dev/builtin#any">any</a>] struct {
-    Request     *<a href="#WallRequest">WallRequest</a>
+    Request *<a href="#WallRequest">WallRequest</a>
+    // AsCut is set where the answer is of the body as cut, beside core readings that may be of its own shape.
+    AsCut       <a href="https://pkg.go.dev/builtin#bool">bool</a>
     Outcome     <a href="#ScalarOutcome">ScalarOutcome</a>
     Minimum     *<a href="#ScalarReading">ScalarReading</a>
     Assessment  <a href="#Assessment">Assessment</a>

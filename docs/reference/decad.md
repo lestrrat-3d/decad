@@ -97,8 +97,8 @@ and the sentinel a refused combination returns:
 Extrude       line/circle/arc/Tier A free-form segments   builds
   Tier B/C free-form segment (conic, ellipse, unequal-
     weight NURBS)                                         ErrUnsupported
-  Tier A chain proving no single curvature sign across
-    its spans and joints (spline design §6.5, R19)        ErrUnsupported
+  Tier A chain with a cusp or a joint that doubles
+    back (spline design §6.5, R19)                        ErrUnsupported
   free-form work past the fixed budget (R7)               ErrUnsupported
   Taper   line/circle/arc walls, G1 circular joins,
     Distance/ToFace/ThroughAll/Symmetric/TwoSided extent    builds
@@ -213,11 +213,14 @@ Fillet/Chamfer/Shell  brep or stacked boolean result that
 Shell         brep read as a prism cut by through tools,
               inward, caps or one run of straight walls
               along section axes removed                  builds
-Shell         exact nested rectangular or circular boss
-              on a rectangular plate, one cap removed, or
-              several round bosses, plate bottom removed  builds
-              nested rectangular slabs, no openings,
-              inward; reversed order needs an exact
+Shell         one exact rectangular or circular boss on a
+              rectangular plate, one cap removed, or
+              several bosses, plate bottom removed        builds
+              rectangular pockets in a rectangular plate,
+              plate bottom or plate top removed           builds
+              rectangular bosses or pockets, or round
+              bosses, on a plate, no openings,
+              inward; a reversed stack needs an exact
               frame flip                                    builds
   a brep or stacked result that reads as neither          ErrUnsupported
   outward; a curved removed wall, or a wall run ending
@@ -268,7 +271,7 @@ The TangentChain method expands a Fillet's or Chamfer's edges
 across proven tangent continuations, Asymmetric gives a Chamfer
 two setbacks, Sense picks a shell's wall sense, and ShellClosed builds
 a closed shell (built for a full revolve, a hole-free prism and an
-inward nested rectangular-slab Union; [ErrUnsupported](<#ErrUnsupported>) elsewhere),
+inward rectangular plate with bosses or pockets; [ErrUnsupported](<#ErrUnsupported>) elsewhere),
 and Taper drafts an extrude's walls by a signed angle, a positive one
 narrowing the body away from the sketch plane (agent-docs/modify-design.md Part D); a
 taper the support map does not list is [ErrUnsupported](<#ErrUnsupported>), returned before
@@ -533,6 +536,7 @@ package.
   - [func (\*DraftCommand) Do](<#DraftCommand.Do>)
 - [type Drive](<#Drive>)
 - [type Edge](<#Edge>)
+  - [func (\*Edge) ConvexityUndecided](<#Edge.ConvexityUndecided>)
   - [func (\*Edge) Curve](<#Edge.Curve>)
   - [func (\*Edge) End](<#Edge.End>)
   - [func (\*Edge) Faces](<#Edge.Faces>)
@@ -1052,6 +1056,7 @@ package.
 - [type ToleranceState](<#ToleranceState>)
 - [type Torus](<#Torus>)
   - [func (Torus) Kind](<#Torus.Kind>)
+- [type Touch](<#Touch>)
 - [type TransformCommand](<#TransformCommand>)
   - [func Transform](<#Transform>)
   - [func (\*TransformCommand) Do](<#TransformCommand.Do>)
@@ -1218,7 +1223,7 @@ package.
     SurveyConcaveRadius = report.SurveyConcaveRadius
 )</pre>
 
-<a name="DiagMeasurementBeyondTolerance"></a><a name="DiagUndecidedValidity"></a><a name="DiagInvalidBody"></a><a name="DiagWallTooThin"></a><a name="DiagUndercut"></a><a name="DiagUndecidedWall"></a><a name="DiagUndecidedUndercut"></a><a name="DiagUndecidedMinRadius"></a><a name="DiagInterference"></a><a name="DiagUndecidedPair"></a><a name="DiagUndecidedClearance"></a><a name="DiagUndecidedInterference"></a><a name="DiagUnsupportedPairPayload"></a><a name="DiagUnsupportedPairContact"></a><a name="DiagUnsupportedPairPipeline"></a><a name="DiagUnsupportedPairSheet"></a><a name="DiagSheetSolidCrossing"></a><a name="DiagUnsupportedSurveyPayload"></a><a name="DiagSurveyPrerequisite"></a><a name="DiagToleranceReferenceUnavailable"></a><a name="DiagMotionCollision"></a><a name="DiagMotionClearanceViolated"></a><a name="DiagMotionUndecidedInterval"></a><a name="DiagMotionUndecidedClearance"></a><a name="DiagJointBoxBudgetExhausted"></a><a name="DiagUnprovenConnection"></a>
+<a name="DiagMeasurementBeyondTolerance"></a><a name="DiagUndecidedValidity"></a><a name="DiagInvalidBody"></a><a name="DiagWallTooThin"></a><a name="DiagUndercut"></a><a name="DiagUndecidedWall"></a><a name="DiagUndecidedUndercut"></a><a name="DiagUndecidedMinRadius"></a><a name="DiagInterference"></a><a name="DiagUndecidedPair"></a><a name="DiagUndecidedClearance"></a><a name="DiagUndecidedInterference"></a><a name="DiagUnsupportedPairPayload"></a><a name="DiagUnsupportedPairContact"></a><a name="DiagUnsupportedPairPipeline"></a><a name="DiagUnsupportedPairSheet"></a><a name="DiagSheetSolidCrossing"></a><a name="DiagUnsupportedSurveyPayload"></a><a name="DiagSurveyPrerequisite"></a><a name="DiagToleranceReferenceUnavailable"></a><a name="DiagMotionCollision"></a><a name="DiagMotionClearanceViolated"></a><a name="DiagMotionUndecidedInterval"></a><a name="DiagMotionUndecidedClearance"></a><a name="DiagJointBoxBudgetExhausted"></a><a name="DiagUnprovenConnection"></a><a name="DiagSharpInnerCorner"></a><a name="DiagTouchWithinWidth"></a>
 
 <pre>const (
     DiagMeasurementBeyondTolerance    = report.DiagMeasurementBeyondTolerance
@@ -1247,6 +1252,8 @@ package.
     DiagMotionUndecidedClearance      = report.DiagMotionUndecidedClearance
     DiagJointBoxBudgetExhausted       = report.DiagJointBoxBudgetExhausted
     DiagUnprovenConnection            = report.DiagUnprovenConnection
+    DiagSharpInnerCorner              = report.DiagSharpInnerCorner
+    DiagTouchWithinWidth              = report.DiagTouchWithinWidth
 )</pre>
 
 <a name="ScalarNotEvaluated"></a><a name="ScalarNotRequested"></a><a name="ScalarUnavailable"></a><a name="ScalarUndecided"></a><a name="ScalarAbsent"></a><a name="ScalarMeasured"></a>
@@ -1958,13 +1965,14 @@ same condition. A body that is not a solid has none: ErrNotSolid.
 
 [ClosestPoint](<#ClosestPoint>) finds the point of this solid nearest p (agent-docs/point-containment-design.md).
 When [Body.LocatePoint](<#Body.LocatePoint>) proves p inside or on the solid, p is returned. For
-any other point it reads the verified mesh boundary DistanceToPoint measures:
-the nearest mesh point is found in exact rational arithmetic and rounded to
+any other point it reads what DistanceToPoint measures, the body's record or the verified mesh boundary. On the mesh
+the nearest point is found in exact rational arithmetic and rounded to
 floats, and the result states how far that point can lie from the true
 boundary. tol is the positive tessellation chord tolerance. A body that holds
 a coarser mesh than tol asks for is read at the mesh it holds, and OffSurface
-shows it. A body with an unrun check left to [Document.Verify](<#Document.Verify>) is
-ErrUnsupported. Retired bodies remain readable; sheets return ErrNotSolid.
+shows it. As for DistanceToPoint, only a point that needs the mesh of an
+unverified body is ErrUnsupported. Retired bodies remain readable; sheets
+return ErrNotSolid.
 
 <a name="Body.Digest"></a>
 #### func (\*Body) Digest
@@ -1999,12 +2007,19 @@ representations, so it is not a file format.
 
 DistanceToPoint measures the minimum distance in millimetres from p to this
 solid. An interior or boundary point has distance zero, without a mesh where
-the body's own record proves it. The result encloses the true distance using
-a verified mesh boundary; when membership cannot be proved, its lower bound
+the body's own record proves it. A prism or a stack of prisms with arcs or
+circles in its outline, a full revolve and a prism with turned parts also
+measure an outside point off their record where LocatePoint reads that
+record, and the result's Bound holds no mesh error: it is of rounding size, or
+covers which piece or point is nearest where that is not known, as very near a
+circle's center. A point in the mouth of a turned hole is not measured so. No
+answer off a record needs Verify; a point that needs the mesh of an unverified
+body is ErrUnsupported (agent-docs/point-containment-design.md §6.2).
+Any other result encloses the true distance using a verified mesh boundary; when
+membership cannot be proved, its lower bound
 is zero. tol is the positive tessellation chord tolerance, not an accuracy: a
 body that holds a coarser mesh than tol asks for is read at the mesh it
-holds, and the result's Bound shows it. A body with an unrun check left to
-[Document.Verify](<#Document.Verify>) is ErrUnsupported. Retired bodies remain readable; sheets
+holds, and the result's Bound shows it. Retired bodies remain readable; sheets
 return ErrNotSolid.
 
 <a name="Body.Document"></a>
@@ -2028,7 +2043,7 @@ Edges returns the body's edges, deduplicated.
 
 ExtremeFacesByCentroid returns the faces with the least and greatest
 area-centroid projections onto axis. It currently certifies complete
-point-loft Split slabs, including rigidly transformed copies, and a faceted body every face of which has its own
+point-loft Split slabs, including rigidly transformed copies, and any other body every face of which has its own
 Centroid reading, such as a SolidFromMesh body. On a point-loft slab a side face need not have an individual
 Centroid reading: the source cone proves that every side centroid lies strictly between the two returned cap
 centroids. On the other bodies the least face is strictly below every other face's centroid and the greatest
@@ -2071,11 +2086,14 @@ A straight prism with an undisplaced section and exact denoted levels
 (agent-docs/point-containment-design.md §7), stacked prism, stack BRep or
 line-only A7 crossing blind Cut (§9), and a full solid Revolve (§10) are
 classified against their own records in exact arithmetic where their
-boundaries are exact rational data, and a Boolean result combines its
-operands' exact answers through the operation history (§8); every other
+boundaries are exact rational data, and so is one with blended edges of its
+planar faces (§13). A Boolean result, also a moved one,
+combines its operands' exact answers through the operation history (§8). Every other
 body and point reads the verified mesh. tol is the positive tessellation
 chord tolerance. A body that holds a coarser mesh than tol asks for is read
-at the mesh it holds.
+at the mesh it holds. Where a body's mesh is refused, a point that its record
+or its operands decide is still answered, and only a point that needs the
+mesh, such as one on the walls of two operands, returns that refusal.
 An approximate boundary can leave points near it undecided; a finer
 tolerance may decide them. A point that needs the mesh is PointUndecided
 while a check left to [Document.Verify](<#Document.Verify>) is unrun on b. Retired bodies remain
@@ -2102,7 +2120,8 @@ source spheres under rigid placements, cardinal full source cylinders made
 by revolving an axis-incident rectangle, full and partial revolves of any
 integrated section about an exact in-plane axis under any frame and rigid
 placement, admitted full-length axial prism cuts of a linear Revolve,
-sweeps whose spans those prism and revolve paths admit, cups
+sweeps whose spans those prism and revolve paths admit, a bent round bar with
+the flanges joined to its ends and a bore along it, cups
 whose outer and cavity prisms they admit, and faceted Boolean solids with a
 certified occupied-volume bound. Every other solid, and a sweep or cup the
 analytic arms refuse, is integrated over its VerifyAll mesh when that mesh
@@ -2112,6 +2131,7 @@ and curved payloads the analytic arms refuse.
 A faceted result of a strictly contained Cut may use immutable source V/P/Q
 moments when they agree with the audited mesh readings and improve the full
 mass-property tuple. Otherwise the verified-mesh reading is returned.
+A round shaft or pipe with round bores cut through or into it is integrated from its exact faces, without Verify.
 It returns ErrUnsupported for other solids rather than estimating their inertia.
 It runs no check left to [Document.Verify](<#Document.Verify>). An answer integrated over the
 body's mesh needs those checks passed, so it is ErrUnsupported until Verify
@@ -2165,11 +2185,13 @@ Where the recorded outline of a prism or slab lies a proven distance from the
 exact one, as after joining cylinders, the profiles carry that distance and are
 bounded. A mesh Union, Cut
 or Intersect result whose history proves it is exactly the operation over
-two such prism, slab or full Revolve bodies sections as the planar operation
+two such prism, slab or full Revolve bodies, or a Sweep of a circle along lines and
+bends that the plane misses or cuts square, sections as the planar operation
 of their sections, one profile per region with its holes, when every
 segment is a whole line, arc or circle, no arc or circle is cut, Sketch
 proves which operand each cell lies in, and every line junction Sketch
-certifies exact; a gap-shifted result is refused. A plate with countersunk
+certifies exact; a gap-shifted result is refused. A plate with a round handle
+sections this way wherever the plane meets no bend of the handle. A plate with countersunk
 holes sections the same way, so only after one Cut: Hole records no such two
 bodies, and a plate with such a hole is no operand of a second Cut here. The
 bounded result enters only straight solid Extrude with an independent [Distance](<#Distance>).
@@ -2459,7 +2481,10 @@ three moves (agent-docs/api-design.md §8 / H2).
     // BooleanUnsupportedContact is a VALID model whose boolean geometry reaches a
     // limit: a tessellated curved-surface tangency or near-contact, a coplanar
     // face-on-face overlap, a grazing edge, an isolated-point pinch, or an
-    // analytic prism-arrangement refusal wrapping [ErrUnsupported]. The input
+    // analytic prism-arrangement refusal wrapping [ErrUnsupported]. An Intersect
+    // or a Cut whose facets leave nothing is one too, unless the bodies are proven
+    // to leave nothing: they may overlap, or a skin may remain, by less than the
+    // facets show, and the message states the most volume that can be. The input
     // names a real solid and the refusal is the evaluator&#39;s reach, so the
     // [BooleanError] wraps [ErrUnsupported], never [ErrDegenerate]. Choose a
     // construction that does not lean on that limit, or wait for a later evaluator.
@@ -2892,7 +2917,10 @@ expansion the oracle cannot decide leaves the selection as named.
 All twelve straight edges of an exact axis-aligned box take
 agent-docs/modify-design.md Part G §4.3b's simultaneous chamfer, with or
 without circular bores through the box along one of its axes: the three
-bevels at a corner meet in one point, and each bore stays as it was. Other partial cap selections outside §8.3.2 and
+bevels at a corner meet in one point, and each bore stays as it was. A
+selection that holds those twelve edges beside others, such as every edge of
+a box with holes and pockets, takes §4.3d: the box's bevels are the same,
+and the other edges take the bevels they take alone. Other partial cap selections outside §8.3.2 and
 §8.3.3, and mixed cap/lateral selections, are SX4 (ErrUnsupported). A
 setback across the cap that empties the cap contour is SX6 (ErrDegenerate), and bands whose
 setbacks down the side reach the far end of the sweep are SX7
@@ -3960,7 +3988,11 @@ admitted through their held meshes with the mesh's boundary displacement δ
 charged: an all-planar body is read at a chord that chords nothing, and a
 body with a curved face at the request's HeldChord, which must be positive.
 A held touch, or a held gap or depth within the summed δ, is ContactBand
-with Gap \[−2δ, 2δ\]. Under a positive
+with Gap \[−2δ, 2δ\]. A held touch is narrower when one body stands clear of
+the other along a coordinate axis near the touch: with s \< δ the other's
+rise past that body's lowest point, the width is the smaller of δ + s and
+twice the larger body's own displacement. [Document.SweepPair](<#Document.SweepPair>) keeps 2δ.
+Under a positive
 SupportBand an exact planar touch or shallow face overlap also publishes the
 support set: every vertex of the resting body within the band above a face
 plane of the other, its foot strictly inside that face, at its exact
@@ -4022,7 +4054,8 @@ of that pair applies. See agent-docs/sphere-lens-design.md.
 For every other pair the answer is Intersect's, bit for bit: the [Measurement](<#Measurement>) equals the Volume of the body
 Intersect returns for the same operands in the same document state, and every error is the error Intersect
 returns, tagged OperationIntersect with the same diagnostics. An empty intersection is the \*[BooleanError](<#BooleanError>) with Code BooleanEmpty, carrying the gap
-shift Intersect reports, if one applied. The one difference is the container rule: a and b may sit in different
+shift Intersect reports, if one applied. Where Intersect refuses because its facets leave nothing and the bodies are
+not proven to share nothing, the answer is a volume of 0 whose bound is the most they can share. The other difference is the container rule: a and b may sit in different
 containers (agent-docs/container-design.md §3).
 
 A nil ctx, a nil body and a == b are ErrDegenerate; a body of another document is ErrForeignBody; a retired
@@ -4157,6 +4190,15 @@ Verify is one non-mutating call over the live model: solidity and boundary
 validity per body, every quantity judged by the tolerance gate, and the
 pairwise partition — proven overlap, proven disjointness, or Suspect
 (verification §1/§6). It mirrors sketch.Verify (core §10).
+
+A body can keep two shapes: its own, which its queries and exports read, and
+the body as cut, which later operations read. Verify answers each question
+from the body's own shape, and from the cut only where the own shape leaves
+that question open and the cut decides it. An open validity, area, volume,
+centroid or box takes all of these from the cut. The report marks every
+answer of a cut: [BodyReport](<#BodyReport>).AsCut for those readings, AsCut on each survey's
+result, and ACut and BCut on the operands of a pair. [Report](<#Report>).Rechecked lists
+the bodies with such an answer.
 
 Verify checks interference even when no options are passed. For each pair of
 proven-valid bodies that cheaper proofs do not settle, its mesh fallback
@@ -4471,6 +4513,14 @@ Drive is a one-parameter motion of a linkage.
 Edge is a topological edge: a tagged curve between two vertices, with the
 faces adjacent to it.
 
+<a name="Edge.ConvexityUndecided"></a>
+#### func (\*Edge) ConvexityUndecided
+
+<pre>func (e *<a href="#Edge">Edge</a>) ConvexityUndecided() <a href="https://pkg.go.dev/builtin#bool">bool</a></pre>
+
+ConvexityUndecided reports a free-form rim edge that IsConvex decides neither
+way: its wall turns both ways, or is not proven to turn one way throughout.
+
 <a name="Edge.Curve"></a>
 #### func (\*Edge) Curve
 
@@ -4541,6 +4591,10 @@ such a rim is a plain quarter-turn wedge a chamfer could take. Convexity
 here is the walk's answer, not the wedge's: Concave() picks a hole's rim,
 Convex() never does.
 
+A free-form rim edge whose wall is not proven to turn one way throughout,
+as where a spline has an inflection, is neither: IsConvex is false,
+ConvexityUndecided is true, and Convex() and Concave() both skip it.
+
 <a name="Edge.IsFree"></a>
 #### func (\*Edge) IsFree
 
@@ -4570,6 +4624,12 @@ chord understates the curved locus the exact offset family denotes
 evaluator cannot build refuses the same way rather than publish an
 understated Bound. A rim of a Loft that was built from straight chords is
 that chord, and reads its length.
+
+Known gap: a cut that only grazes a curved face can leave a kept straight
+edge's length too large, because it does not cover a part removed between the
+round cutter's flat facets and its true surface. In one such cut the true cutter
+splits the edge into two pieces of about 5.87357 mm in total, while Length reads
+6 mm with a bound below 3e-15 mm.
 
 <a name="Edge.Start"></a>
 #### func (\*Edge) Start
@@ -4644,7 +4704,7 @@ Concave matches edges [Edge](<#Edge>).IsConvex reports concave — the walked-bo
 convention, not the 3D material angle across the edge, but for the edges a
 Stitch read anew. This is the predicate
 that picks a hole's rim edges, and the rim of a concave round bitten out of
-the outer boundary.
+the outer boundary. It skips an edge whose [Edge](<#Edge>).ConvexityUndecided is true.
 
 <a name="Convex"></a>
 #### func Convex
@@ -4654,7 +4714,7 @@ the outer boundary.
 Convex matches edges [Edge](<#Edge>).IsConvex reports convex — the walked-boundary
 convention, not the 3D material angle across the edge, but for the edges a
 Stitch read anew. Read [Edge](<#Edge>).IsConvex before selecting on it: a hole's rim edges are CONCAVE, so this predicate
-never picks them.
+never picks them. It skips an edge whose [Edge](<#Edge>).ConvexityUndecided is true.
 
 <a name="CreatedBy"></a>
 #### func CreatedBy
@@ -5040,12 +5100,12 @@ segments (a spline, a closed spline, a fit spline, or a unit-weight NURBS
 curve — agent-docs/spline-design.md Table F); a Tier B or Tier C free-form
 segment (a conic, a whole ellipse, or a NURBS curve with unequal weights) is
 [ErrUnsupported](<#ErrUnsupported>). A Tier A kind is admitted but not thereby built: each
-free-form wall edge must also prove ONE curvature sign across every span and
-joint of its chain (agent-docs/spline-design.md §6.5), and the whole profile's
-free-form work must fit the fixed budget. A chain whose curvature genuinely
-changes sign, or whose certificate the fixed subdivision depth does not
-close, is [ErrUnsupported](<#ErrUnsupported>) (Table R row R19), as is a profile past the
-budget (row R7). A free-form curve must meet its neighbours at shared
+free-form wall edge must also be proven free of cusps and of joints that double
+back (agent-docs/spline-design.md §6.5), and the whole profile's free-form work
+must fit its budget, which grows with the pieces of its splines up to a fixed
+end. A chain with a cusp is [ErrUnsupported](<#ErrUnsupported>) (Table R row R19), as is a profile
+past the budget (row R7). A wall that bends both ways builds, and its rim edges
+report [Edge.ConvexityUndecided](<#Edge.ConvexityUndecided>). A free-form curve must meet its neighbours at shared
 endpoints unless sketch certifies a fit-spline/circle trim
 (agent-docs/spline-design.md §2.1). Other crossing fragments are rejected as
 ErrUnrecordableProfile before this runs. SurfaceResult omits the two
@@ -5144,8 +5204,9 @@ covers the curve its profile records.
 <pre>func (f *<a href="#Face">Face</a>) Centroid() (<a href="#VecMeasurement">VecMeasurement</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
 Centroid returns the area centroid of a face with a proved certificate.
-Point-loft far caps, their planar Split caps and the planar faces of a
-SolidFromMesh body provide one; other faces currently return ErrUnsupported.
+Point-loft far caps, their planar Split caps, the planar faces of a
+SolidFromMesh body and the flat faces with straight edges of a prism whose
+corners are exact floats provide one; other faces currently return ErrUnsupported.
 
 <a name="Face.ClosestPoint"></a>
 #### func (\*Face) ClosestPoint
@@ -5518,6 +5579,11 @@ Kind reports KindFaceted.
 FacetedCurve is a polygonal edge. Bound encloses the displacement from its
 held chord chain to the curve it represents.
 
+Known gap: after a cut that only grazes a curved face, part of the true curve
+can lie farther than Bound from the chain. In one cut of a unit cylinder held as
+16 facets, by the plane y = 1 - z/1000, Bound is about 0.197 mm while the true
+rim point (0, 1, 0) lies more than 4.815 mm from the chain.
+
 <a name="FeatureRef"></a>
 ### type FeatureRef
 
@@ -5632,6 +5698,9 @@ continues them with proven G1 continuity before any receiver gate runs
 the seeds it names. A continuation that branches or that this evaluator
 cannot decide is ErrUnsupported (SX2), and so is a faceted boolean result
 (SX9), refused before expansion.
+
+Without TangentChain the named edges are rounded alone. Where the whole call refuses them as ErrUnsupported, Do
+runs it once more with TangentChain, and keeps that answer where it builds (Part R §5.1).
 
 On a revolve, Fillet rounds swept meridian junctions instead
 (agent-docs/modify-design.md Part R §7): a latitude [Circle3](<#Circle3>) of a full turn or a
@@ -6477,12 +6546,14 @@ profiles pass the unmodified core §7 seam gates independently, in argument
 order (p0 of s0, then p1 of s1): a foreign, stale, invalid, or
 unrecordable profile is the seam's own sentinel.
 
-Every corresponding segment pair must be same-kind, over the recorded
-segment type: both LineSeg, both ArcSeg, both CircleSeg, or both the same
-Tier A free-form type (SplineSeg, ClosedSplineSeg, a NURBSSeg with equal
-weights, or FitSplineSeg). An ArcSeg paired against a CircleSeg, or a
-SplineSeg against a FitSplineSeg, is a mixed-kind pairing like any other,
-and a mixed-kind pairing is [ErrUnsupported](<#ErrUnsupported>) (§1, P5, S3). A free-form pair
+A corresponding segment pair is two segments of one recorded type (LineSeg,
+ArcSeg, CircleSeg, or one Tier A free-form type: SplineSeg, ClosedSplineSeg,
+a NURBSSeg with equal weights, or FitSplineSeg), a line against an open
+free-form segment, or any two of a line, an arc and a piece of a circle, as
+[LoftCommand.Splits](<#LoftCommand.Splits>) cuts one. The two are joined at equal shares of their
+parameters, which on a line or an arc is the share of its length. Any other
+pair, such as a SplineSeg against a FitSplineSeg or a whole circle against a
+line, is [ErrUnsupported](<#ErrUnsupported>) (§1, P5, S3). A free-form pair
 whose two curves convert to different Bézier span counts uses exact common
 subdivision (§5.1). A circular or free-form pair's walls are chorded
 (§5.1), which carries three refusals of its own, each [ErrUnsupported](<#ErrUnsupported>): a
@@ -6547,12 +6618,14 @@ recorded, so a split changes no curve. A fraction f resolves to the parameter
 TStart + f·(TEnd − TStart) of the segment, which is proportional to length on a
 line and a parameter of the curve on any other kind. The pieces follow each
 other in the loop's walk order. [LoftCommand.Alignment](<#LoftCommand.Alignment>) then applies to the
-split loops, and a wall's source role names the split segment index.
+split loops, and a wall's source role names the split segment index. A square
+lofts to a circle once one side of the square is cut at its middle and the
+circle at its eighths 1, 3, 5 and 7.
 
 A second call replaces the first. A split index outside its loop, a fraction
 outside (0, 1) or not increasing, a segment split twice, and a fraction that
 rounds onto its neighbour are [ErrDegenerate](<#ErrDegenerate>). Loops still holding different
-segment counts, or a pair still of different kinds, after the splits are
+segment counts, or a pair [Loft](<#Loft>) does not admit, after the splits are
 [ErrUnsupported](<#ErrUnsupported>) as without the method, and the crossing of a correspondence
 that twists is reported by [Document.Verify](<#Document.Verify>).
 
@@ -6695,7 +6768,9 @@ with [LoftSections](<#LoftSections>).
 
 LoftSections builds one solid through three or more Sketch profiles.
 The three-section quadratic route admits positive homothetic whole-line loops
-star-shaped about their common origin. A varying four-arc circular section
+star-shaped about their common origin. Three whole circles on one axis build
+as one turned body, whose radius is the parabola in height through the three.
+A varying four-arc circular section
 can build as a ruled cone; exactly matching curved records build as a
 straight prism. Two varying fitted flanks with unchanged circular arcs
 use the source interpolants' quadratic height wall. Four rounded rectangles
@@ -8249,7 +8324,8 @@ recorded planar patch offsets by translation along its own frame normal; a
 profile-fed prism sheet offsets by the certified per-feature section offset
 of agent-docs/modify-design.md §8, growing a radius-distance arc at each convex
 corner and mitering each concave one. Every other sheet family is ErrUnsupported (agent-docs/surface-design.md Table R row R37). A solid
-offsets only when it is a faceted solid whose faces all square to a world axis, such as a mesh solid
+offsets only when its faces all square to a world axis and it is a faceted solid, such as a mesh solid, or an
+extrusion or Boolean result whose corners are exact floats
 (agent-docs/orthogonal-design.md): each face moves along its outward normal, outward for OffsetPositive
 and inward for OffsetNegative, the neighbouring faces extended or trimmed to meet, and the result is a second
 solid; any other solid is ErrUnsupported.
@@ -9137,25 +9213,25 @@ QuantityVec carries three components of one physical kind.
     // contains filtered or unexported fields
 }</pre>
 
-QuarterTurnCommand turns a faceted solid by whole quarter turns. Build it with [QuarterTurn](<#QuarterTurn>).
+QuarterTurnCommand turns a solid by whole quarter turns. Build it with [QuarterTurn](<#QuarterTurn>).
 
 <a name="QuarterTurn"></a>
 #### func QuarterTurn
 
 <pre>func QuarterTurn(b *<a href="#Body">Body</a>, axis, about r3.Vec, turns <a href="https://pkg.go.dev/builtin#int">int</a>) *<a href="#QuarterTurnCommand">QuarterTurnCommand</a></pre>
 
-QuarterTurn returns the command that turns a faceted solid by a whole number of quarter turns about an axis
-through about, a world axis with the right-hand sense. Do returns the result as a new solid, retiring b
-(agent-docs/orthogonal-design.md B9). A quarter turn only exchanges and negates coordinates, so the
-turned solid is exact where [Transform](<#Transform>) by a 90 degree [r3.Rotation](<https://pkg.go.dev/github.com/lestrrat-3d/r3#Rotation>) is not: its vertices stay unbounded and it
-stays on the exact routes of an axis-square solid.
+QuarterTurn returns the command that turns a solid by a whole number of quarter turns about an axis through about,
+a world axis with the right-hand sense. Do returns the turned body, retiring b (agent-docs/orthogonal-design.md B10).
+It is [Transform](<#Transform>) by that rotation, stated so that nothing rounds: the matrix holds only 0, 1 and -1, so the turned
+solid keeps its faces, names and bounds, and a solid with unbounded vertices stays one.
 
-b MUST be a live faceted solid whose held vertices carry no bound, such as a mesh solid, otherwise
-ErrUnsupported. axis MUST be exactly a world axis, +X, +Y, +Z or its negative, otherwise ErrUnsupported; turns
-turn counter-clockwise looking down the axis toward its origin when positive and the other way when
-negative, and a multiple of four turns changes nothing, which is ErrDegenerate. A turn whose coordinates
-cannot be held exactly (about a point the sums round on) is ErrUnsupported and changes nothing. A nil
-context or body is ErrDegenerate.
+b MUST be a live solid whose held vertices carry no bound, such as a mesh solid, a straight-sided extrusion or
+Boolean result whose corners are exact floats, or a shell of one with rounded inner walls, otherwise ErrUnsupported.
+axis MUST be exactly a world axis, +X, +Y, +Z or its negative, otherwise ErrUnsupported; turns turn
+counter-clockwise looking down the axis toward its origin when positive and the other way when negative, and a
+multiple of four turns changes nothing, which is ErrDegenerate. A turn whose coordinates across the axis cannot be
+held exactly (about a point the sums round on) is ErrUnsupported and changes nothing. A nil context or body is
+ErrDegenerate.
 
 <a name="QuarterTurnCommand.Do"></a>
 #### func (\*QuarterTurnCommand) Do
@@ -9177,7 +9253,7 @@ ReadingKind names the bounded quantity carried by a diagnostic.
 
 <pre>type Recheck = report.<a href="report.md#RecheckOf">RecheckOf</a>[*<a href="#Body">Body</a>, *<a href="#Face">Face</a>, <a href="#JointCell">JointCell</a>]</pre>
 
-Recheck is one threaded body that a report read as cut.
+Recheck is one body with two shapes for which a report read an answer from its cut.
 
 <a name="RectangularHole"></a>
 ### type RectangularHole
@@ -9221,8 +9297,9 @@ back to a solid of one whole circle (an extruded cylinder, a Revolve clear of
 its axis, a Sweep along lines and arcs, or a Coil, placed or not), each Union taken
 on its own two operands, optionally followed by Cuts whose tools are
 extruded cylinders. A straight prism with a hole, which is what a Cut that
-drills a prism clean through returns when it needs no mesh, is taken too:
-it holds no mesh, so the result is the same prism, once it tessellates
+drills a prism clean through returns when it needs no mesh, is taken too, as
+is any prism or stacked prism a Union, Cut or Intersect returned: such a body
+holds no mesh, so the result is the same body, once it tessellates
 within maxBound. Any other body, or a mesh
 whose bound cannot be proven within maxBound inside the fixed work ceiling,
 is ErrUnsupported and changes nothing. A Union result that was placed after
@@ -9548,18 +9625,18 @@ ScaledAtCommand scales a body uniformly about a point. Build it with
 
 ScaledAt returns the command that scales b uniformly about anchor. Do
 returns the positive uniform image of an authenticated point-loft
-Split slab, exact line/circular solid prism, solid stack, solid BRep with
+Split slab, line/circular solid prism, solid stack, solid BRep with
 no blend face, solid Revolve (complete or partial), audited faceted Boolean result,
 or other faceted solid about anchor, then retires b. A nil context or a nil b
 is ErrDegenerate. For a faceted result, Verify runs the crossing audit of the
 scaled held mesh.
 Source roles and certified boundary and occupied-volume bounds follow the
-image. A faceted Boolean result keeps the retained [Plane](<#Plane>), [Cylinder](<#Cylinder>), [Sphere](<#Sphere>)
-and [Torus](<#Torus>) surfaces of its faces, scaled with the body; a retained [Cone](<#Cone>) or
-denoted face reads [Faceted](<#Faceted>). Another faceted solid follows the same rule:
-plane faces and retained [Cylinder](<#Cylinder>), [Sphere](<#Sphere>) and [Torus](<#Torus>) faces keep their scaled
-surfaces, and retained [Cone](<#Cone>), denoted and unretained curved faces read
-[Faceted](<#Faceted>). A refused or canceled call leaves the document unchanged.
+image. A prism, a stack, a BRep and a Revolve keep the [Plane](<#Plane>), [Cylinder](<#Cylinder>), [Cone](<#Cone>),
+[Sphere](<#Sphere>) or [Torus](<#Torus>) of each face, scaled with the body. A faceted result keeps its
+plane faces and its retained surfaces of these kinds. Any other curved face,
+and one whose mesh is too coarse to bound a normal, reads [Faceted](<#Faceted>). A cone face
+that reaches its axis keeps its surface; NormalAt states only the bound 2
+where that face has a normal, and refuses its apex. A refused or canceled call leaves the document unchanged.
 
 <a name="ScaledAtCommand.Do"></a>
 #### func (\*ScaledAtCommand) Do
@@ -9906,8 +9983,10 @@ itself and each lining grows into its hole, so a hole whose radius or
 half-width is at most t fills in, which is ErrUnsupported (S11a). So does a
 brep result that reads as a prism along some reference axis, such as a
 drilled bar (modify-general §3.2); outward it must read along one axis
-only. A two-slab rectangular boss Union builds the bounded inward cavity of
-modify-general §3.1a. Other receivers return ErrUnsupported after the
+only. A rectangular plate with rectangular bosses of one height, rectangular
+blind pockets of one depth more than 2t apart, or round bosses of one height
+builds an inward cavity
+(modify-general §3.1a–§3.1c). Other receivers return ErrUnsupported after the
 stage-1 gates pass — a partial revolve, and brep or stacked results outside
 those classes (SG2). A convex mesh Boolean result whose faces all keep an
 exact plane tag and whose edges all meet at valence-3 vertices, such as the
@@ -10175,6 +10254,9 @@ m MUST be closed (every edge in two triangles) and wound outward. A mesh that
 is open, non-manifold or wound inward is ErrNotSolid, and so is one with no
 positive volume. A nil context given to Do, a nil document or a nil mesh is
 ErrDegenerate. A failure leaves d unchanged.
+
+A vertex of m that no triangle uses is no part of the solid: the body's box, readings and tessellation leave it
+out, so the vertex numbers of the body's mesh then differ from m's.
 
 Do does not prove the mesh free of self-crossing. Verify runs the exact
 contact audit of the lofted bodies and reports the body's validity undecided
@@ -11096,6 +11178,13 @@ Minor is the tube radius. A spindle torus may have Major below Minor.
 
 Kind reports KindTorus.
 
+<a name="Touch"></a>
+### type Touch
+
+<pre>type Touch = report.<a href="report.md#TouchOf">TouchOf</a>[*<a href="#Body">Body</a>]</pre>
+
+Touch is a pair of bodies that touch within a stated width.
+
 <a name="TransformCommand"></a>
 ### type TransformCommand
 
@@ -11124,6 +11213,11 @@ differ, the partner's coordinates are re-expressed and every crossing they
 cut is charged that rounding over the crossing angle
 (agent-docs/prism-boolean-design.md §3.4), while motions composing back to the
 partner's own placement leave the re-expression the identity.
+
+Where a face of body inherited a name from an operand of a Boolean, each face of
+the new body also answers to the names of body's own face, so a selection by
+CapEnd(body) finds the moved face. The caps and walls of a moved [Extrude](<#Extrude>)
+result answer to the new body's names alone.
 
 <a name="TransformCommand.Do"></a>
 #### func (\*TransformCommand) Do
