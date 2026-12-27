@@ -315,7 +315,7 @@ Internal packages:
 - `smoothloft/`: Three-section homothety
 - `spherecylcut/`: Certified sphere–cylinder graph cuts
 - `stackedrecord/`: Stacked record and node builder
-- `stackedshell/`: Admits and records the exact stacked shells
+- `stackedshell/`: Exact stacked-shell admission from two-slab records
 - `stackedunion/`: Builds A1 stacked Union slabs
 - `stepasm/`: A STEP file's single-level product structure into names
 - `stepbrep/`: STEP solid and surface-model B-reps into a welded triangle mesh at a caller chord
