@@ -4300,3 +4300,6 @@
 1	1.00	TestGapBesideUnevenRoundedNotch
 15	2.00	TestVerifyGapBesideAJoinedBall
 15	2.00	TestVerifyGapOverAJoinedConeApex
+14	0.01	TestVerifyReadsConcentricBallSeatGap
+14	0.01	TestVerifyReadsTouchBesideBallOpening
+14	0.66	TestVerifyReadsBoxAndJoinedBallGap
