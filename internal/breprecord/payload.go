@@ -441,6 +441,7 @@ type Payload struct {
 	Junctions   []BandJunction
 	BossShell   *prismshell.BossShellBand
 	PocketShell *prismshell.PocketShellBand
+	SidePocket  *SidePocketSection
 	// BoxBevel is the chamfer of a box's twelve outer edges
 	// (agent-docs/modify-design.md Part G §4.3d); nil for every other record.
 	BoxBevel *BoxBevel
@@ -520,7 +521,7 @@ func (bp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 	bp.Xform = composed
 	bp.PointQueryCut, bp.PointQueryBlend = nil, nil
 	up := bp.Upstream
-	body, err := Build(ctx, env, bp)
+	body, err := build(ctx, env, bp)
 	if err != nil || len(up) == 0 {
 		return body, err
 	}

@@ -4045,6 +4045,28 @@ seam that move by at most `2ε`, since corners are tangent or right angles, and 
 volume `2·2ε·H·P` of Part L §5.11. The equal radii `r − t` and `R − t` change
 together, so a corner sphere stays a sphere. Every stated bound is for `t`.
 
+#### 3.1g Exact shell of a block whose box cut reaches its sides
+
+`stackedshell.sidePocket` admits a record that keeps two slabs of one region each: the lower section a rectangle, the
+upper one that rectangle less one box touching one of its sides (a top slot) or two adjacent sides (a corner notch).
+The shell is inward, closed, or open at the block's bottom. The cavity is the inner box less the cut grown by `t`. Each
+edge of the cut inside the block takes a quarter cylinder of radius `t`, and each corner of two inside walls and the
+floor a sphere octant. No surface stands at an open side: a floor cylinder that runs into one ends flat on the inner
+wall there, and that wall and the ceiling take notched outlines holding the quarter arcs.
+
+**Record.** A `breprecord.Payload` with the block's own outer faces, the inner box's faces, the grown cut's walls and
+floor, and one partial fillet `LoopBand` round that floor, whose terminals are the two quarter arcs on the open walls.
+The band's `Restore` map states the sharp cavity, so the measures, the mesh and the exports read it as they read a
+partial loop fillet.
+
+**Gates.** The slabs, their levels and `t` are exact, and every offset coordinate is exact. The floor is thicker than
+`2t`, the cut is deeper than `t`, each cut side inside the block is more than `2t` from the block's side, and where the
+opposite side is open the cut reaches past the inner wall there. Each open wall's frame is an exact permutation of the
+stack's axes. A stack that fails a gate, and a call that removes any
+face but the block's bottom, is left to the route that follows, so it keeps the answer it has: a wall with a sharp inner
+corner that `Verify` marks (orthogonal design O14). Opening both faces that look up stays on that route, since the
+removed floor of the cut would leave no wall below it to round.
+
 #### 3.2 Removed faces and the sense
 
 The removed faces are read against the recognised record:

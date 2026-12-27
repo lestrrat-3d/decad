@@ -228,6 +228,11 @@ func (t BoxTree) anyOverlap(box [2]r3.Vec, stop func() error, hit func(facet int
 	return false, nil
 }
 
+// OverlapsContext reports whether any indexed box overlaps box, stopping on cancellation.
+func (t BoxTree) OverlapsContext(ctx context.Context, box [2]r3.Vec) (bool, error) {
+	return t.anyOverlap(box, ctx.Err, func(int) bool { return true })
+}
+
 // Overlaps reports whether any indexed box overlaps box (BoxesOverlap), and returns stack, which it uses as scratch.
 func (t BoxTree) Overlaps(stack []int, box [2]r3.Vec) (bool, []int) {
 	nodes := t.tree.nodes

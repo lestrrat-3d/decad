@@ -780,3 +780,5 @@
 3	1.00	TestMovedFacesRunRecordsTheShapeEachOperandWasReadAs
 10	0.30	TestEveryInputRolePassesItsHeldChecks
 10	0.30	TestSecondShapeKeepsTheSharpWallMark
+15	0.01	TestSectionWallEntireReachClearsEdits
+15	0.01	TestSectionWallStopsCanceledChordScans

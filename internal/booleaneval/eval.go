@@ -1410,6 +1410,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		payload.BindFacetSlabs(slabs)
 	}
+	if op == meshbool.OpCut && replay == nil && fixed == nil && !moved && !movesOperand(meshes) &&
+		earlier.Distance == 0 && coplanarKeys == nil && !insetRim {
+		payload.CarrySectionWalls(ctx, a, b, ma, mb, bmA, bmB)
+	}
 	if stitched.Held != nil {
 		payload.HeldChecks = []*topo.HeldCheck{stitched.Held}
 	}
