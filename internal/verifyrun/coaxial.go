@@ -389,7 +389,11 @@ func toolHolds(history boolchain.Source, tool, target *topo.Body, c coaxialCylin
 	}
 	pp, prism := tool.Payload.(prismrecord.Payload)
 	if turned, ok := tool.Payload.(revolveplan.Payload); ok {
-		pp, prism = turned.CylinderPrism()
+		// The turn uses the exact cross product for its radial lift. The prism reads the held normal.
+		u, v, n := proof.DyVec(turned.Frame.U()), proof.DyVec(turned.Frame.V()), proof.DyVec(turned.Frame.N())
+		if proof.DvEqual(proof.DvCross(u, v), n) {
+			pp, prism = turned.CylinderPrism()
+		}
 	}
 	if prism {
 		circle, ok := wholeCircle(pp.Profile.Outer)

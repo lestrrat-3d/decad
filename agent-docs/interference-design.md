@@ -278,8 +278,9 @@ non-overlapping. Each side is read from records alone, in exact rationals:
   axis over its sweep, reaches `r` (`internal/verifyrun/coaxial_reach.go`,
   "The Revolve reach" below). A label bonded flush on a yarn pack, placed at
   a rounded angle, is decided this way.
-A full revolved tool that `CylinderPrism` reads as one exact cylinder supplies the same lift and axial levels
-as a circular prism tool. The through-cut check still requires the tool to cover the target's entire axial extent.
+A full revolved tool that `CylinderPrism` reads as one cylinder supplies the same lift and axial levels
+as a circular prism tool when its held frame normal equals the exact cross product of the frame axes.
+The through-cut check still requires the tool to cover the target's entire axial extent.
 
 The coaxial walk reads Boolean results as the history walk does, any number
 of operands included. Two cylinders match only with equal radii and either
