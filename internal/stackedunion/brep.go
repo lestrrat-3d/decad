@@ -202,11 +202,46 @@ func Cut(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
 	return build.run(ctx)
 }
 
+// stateCrossings hands the record builder every segment this build arranges, so it can hold a crossing that is a pair of
+// floats without a displacement. A build whose walls stand for others (aliases, displaced circles, a re-expressed
+// operand) keeps every crossing's charge.
+func (b *ubBuild) stateCrossings() error {
+	if b.holedUnion || !b.st.reexpress.Identity || b.many != nil && b.many.displaced > 0 {
+		return nil
+	}
+	var regions []profileRecord
+	if b.many != nil {
+		regions = b.many.sections
+	} else {
+		for _, op := range []Operand{b.st.va, b.st.vb} {
+			for _, slab := range op.Slabs {
+				regions = append(regions, slab.Regions...)
+			}
+		}
+	}
+	var out []sectionrecord.CurveSegment
+	for _, region := range regions {
+		for _, loop := range append([]loopRecord{region.Outer}, region.Holes...) {
+			for _, seg := range loop.Segments {
+				if err := b.st.budget.Step(); err != nil {
+					return err
+				}
+				out = append(out, seg)
+			}
+		}
+	}
+	b.geom.StateCrossings(out)
+	return nil
+}
+
 func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 	if b.holedUnion {
 		if err := b.prepareHoled(ctx); err != nil {
 			return brepPayload{}, err
 		}
+	}
+	if err := b.stateCrossings(); err != nil {
+		return brepPayload{}, err
 	}
 	// Slab loops first: their recorded corners seed the table, so a scene's
 	// computed crossing at a recorded corner takes the record's own point.

@@ -131,7 +131,8 @@ type Engine struct {
 	displaced map[Carrier]struct{}
 	audit     func(brepgeom.Profile) error
 	kept      keptPoints
-	byLevel   bool // SplitByLevel
+	byLevel   bool                // SplitByLevel
+	crossings *brepgeom.Crossings // StateCrossings
 }
 
 // NewEngine creates one record builder for the supplied levels.
