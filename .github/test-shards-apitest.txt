@@ -4283,6 +4283,5 @@
 1	2.00	TestShellTwoRectangularFeatures
 1	0.50	TestShellTwoBossesOfTwoHeightsRefused
 15	0.50	TestUnionBesideCutFarFromRoundHoleSections
-10	2.00	TestVerifyGapBesideAJoinedBall
 15	2.00	TestVerifyGapBesideAJoinedBall
 15	2.00	TestVerifyGapOverAJoinedConeApex
