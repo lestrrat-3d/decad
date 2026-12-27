@@ -767,6 +767,7 @@
 3	0.10	TestShellCupHoledTessellate
 3	0.01	TestShellCupUndercutsBox
 3	0.06	TestShellSideOpeningOblique
+3	0.01	TestSolidFromMeshIgnoresUnusedVertex
 3	0.01	TestSolidFromMeshReadsATetrahedron
 3	7.60	TestSphereChainOracleCapArea
 3	0.60	TestStackedUnionApartGroupsMustNotTouch
