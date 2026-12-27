@@ -4298,3 +4298,4 @@
 1	1.00	TestRoundedSideNotchTouchStaysOpen
 1	1.00	TestGapBesidePlacedRoundedNotch
 1	1.00	TestGapBesideUnevenRoundedNotch
+15	0.03	TestGapAboveARodWithARoundCut

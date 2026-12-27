@@ -4794,6 +4794,12 @@ ordinary mesh-path operand and export input.
 | STEP | the analytic writer where every edge is a `Line3`, an `Arc3` or a full `Circle3`, and every cylindrical wall is full (two one-circle loops) or partial (one loop of at least four edges, each an arc about its axis or a line along it, with both kinds present) (`agent-docs/step-export-design.md`): a cross-drilled box, a keyway (arc rims) and a wall with a split side line all meet it |
 | Prism-boolean's class | a brep operand misses G1 and never enters class A; class B's face view covers the co-directional pair of planar faces (§5.2) |
 
+Where two circular walls share a section endpoint, one arc can end off its own carrier circle. The missing
+join lies within the radial difference and the pair charge of the swept pin. The placed pin sweeps a straight
+segment, so the larger endpoint lift error bounds the rounding along the entire segment. The reader widens that
+segment's box by the charge and uses outward ray intervals to reject any ray that may meet it. The planar rim
+guard covers the openings beside planar faces. An undecided cast leaves the pair to the fallback.
+
 ### 5. The 2D answers, and the 3D computations
 
 Every face of the result is decided by one of three private `sketch` scenes.
