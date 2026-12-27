@@ -176,6 +176,13 @@ func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 				}
 			}
 		}
+		if brep && byCircle && op == meshbool.OpCut && !flush && !cp.farWall {
+			bp, err := crossBox(ctx, cp)
+			if err == nil {
+				return bp, true, true, nil
+			}
+			return nil, false, false, ctx.Err()
+		}
 		if flush || cp.farWall || cp.slanted {
 			continue // the crossing reach reads every line of the target along an axis
 		}

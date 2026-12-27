@@ -3730,6 +3730,18 @@ apart from Y's tube. For parallel sweeps the exact orientation of both endpoints
 of each tool line against the target wall line rules out a shared slanted plane.
 A shared plane misses even for disjoint walls. Such a pair takes no crossing reach.
 
+**Box crossing a BRep edge.** The late Cut also takes an undisplaced rectangular prism across
+axis-aligned faces of a BRep, with no shared plane. Sketch cuts the rectangle out of each finite
+face region including holes. Only exact line crossings survive. A swept line restates as its
+rectangle. Other walls and their splits pass through unchanged only when their boxes clear the tool.
+The remaining target edges on a box plane trace the new face there. No old edge lies on that
+plane under the shared-plane exclusion. At each crossing along a box edge the target face normal
+names the inside interval. An edge with no crossing has the same membership at both corners.
+This recovers the portions of all twelve edges inside the target without a point query.
+Every tool face must be empty or have one simple loop touching the perimeter. Its outward
+normal points into the tool. The ordinary BRep build sews the identical coordinate triples
+and owns closure, orientation and cavity assignment. Unresolved faces take the mesh path.
+
 Within that, the built reach is the through-nesting one, decided by exact
 comparisons of recorded coordinates. Let d be the reference axis Y sweeps
 along, and T Y's tube: its section's outward box (arcs by their radius
