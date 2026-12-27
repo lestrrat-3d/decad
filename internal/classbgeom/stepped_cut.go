@@ -250,7 +250,7 @@ func (b *cbBuild) steppedSlice(ctx context.Context, f cbCarrier, frame CrossingF
 		traced, err := TraceCrossingChords(ctx, cbX, f, b.steps[k].Profile.Outer.Segments, fX,
 			carrier, geometry,
 			func(f, c1, c2 cbCarrier, at [3]float64, delta float64) ([3]float64, error) {
-				v, err := b.vertices.CanonicalPoint(f, c1, c2, at, delta)
+				v, err := b.vertices.CanonicalPoint(f, c1, c2, at, delta, false)
 				return v.Point, err
 			}, errCBMiss)
 		if err != nil {

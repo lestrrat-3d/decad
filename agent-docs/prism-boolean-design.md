@@ -4888,10 +4888,17 @@ the crossing of the named pair only where the scene cannot have merged it with a
 - an operand's kept corner holds the crossing at another float ("Kept edges"); a corner off the flat holds none.
 
 One rule charges a vertex, in one place of each table (`hold`). Every loop or face that reaches a key states its own charge
-for the held point, and the vertex owes the largest. The charge is zero where that loop proves the crossing and the held
-point is it. It is zero too for an operand's own corner reached as it is recorded: both segments of the record end at that
-point, so it is the point they denote. Any other loop charges its walks and the held point's proven distance from the
-crossing, also where it reaches a corner that an operand records.
+for the held point, and the vertex owes the largest:
+
+- nothing, where that use proves the crossing and the held point is it;
+- where a use's two segments both end naturally, the distance from the held point to the points that both denote. An arc's
+  `End` denotes the point at its `Start`'s radius (`boundarywalk.DenotedEndBound`), so a recorded corner owes nothing only
+  where it lies on that circle in rational arithmetic. Class B also checks that the use is by the recorded cylinder and flat;
+- where a use is a cut, that distance and the held point's proven distance from the crossing. A cut without a crossing to
+  measure against misses, also where both walks end at one point (`recordedJunction`).
+
+A stacked build charges every face with its largest vertex. Class B gives each face the final charge of its own vertices once
+all faces are pinned (`VertexTable.Charge`).
 
 They read every segment of the build, lines included. A build that does not state them all keeps every charge: aliased
 carriers, displaced circles, a re-expressed operand, a stepped class B solid, `OpposedCut` and shell stacks. Only the

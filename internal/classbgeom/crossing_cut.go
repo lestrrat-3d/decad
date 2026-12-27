@@ -234,7 +234,7 @@ func (b *cbBuild) run(ctx context.Context) (breprecord.Payload, error) {
 				CrossingFrame{Frame: frame.frame, Axis: frame.axis, Sign: frame.sign},
 				cbCarrierOf, geometry,
 				func(f, c1, c2 cbCarrier, at [3]float64, delta float64) ([3]float64, error) {
-					v, err := b.vertices.CanonicalPoint(f, c1, c2, at, delta)
+					v, err := b.vertices.CanonicalPoint(f, c1, c2, at, delta, false)
 					return v.Point, err
 				}, errCBMiss)
 		},
@@ -257,10 +257,13 @@ func (b *cbBuild) run(ctx context.Context) (breprecord.Payload, error) {
 	if err := BuildYCrossingFaces(ctx, x, y, b.e(), frames, hooks); err != nil {
 		return breprecord.Payload{}, err
 	}
+	points := make([][][3]float64, len(b.faces))
+	current := 0
 	canonical := CanonicalFaceHooks[cbCarrier]{
 		Cylinder: func(c cbCarrier) bool { return b.geom(c).cyl },
-		Point: func(f, c1, c2 cbCarrier, at [3]float64, delta float64) ([3]float64, float64, error) {
-			v, err := b.vertices.CanonicalPoint(f, c1, c2, at, delta)
+		Point: func(f, c1, c2 cbCarrier, at [3]float64, delta float64, natural bool) ([3]float64, float64, error) {
+			v, err := b.vertices.CanonicalPoint(f, c1, c2, at, delta, natural)
+			points[current] = append(points[current], v.Point)
 			return v.Point, v.Delta, err
 		},
 		Record: func(at [3]float64, carriers []cbCarrier, delta float64) {
@@ -268,6 +271,7 @@ func (b *cbBuild) run(ctx context.Context) (breprecord.Payload, error) {
 		},
 	}
 	for i := range b.faces {
+		current = i
 		f := &b.faces[i]
 		frame := CrossingFrame{Axis: f.frame.axis, Sign: f.frame.sign}
 		region, carriers, delta, err := CanonicalizeFace(
@@ -276,6 +280,12 @@ func (b *cbBuild) run(ctx context.Context) (breprecord.Payload, error) {
 			return breprecord.Payload{}, err
 		}
 		f.region, f.carriers, f.delta = region, carriers, delta
+	}
+	// A later face can charge a vertex more than an earlier one did. Every face carries the final charge.
+	for i := range b.faces {
+		for _, point := range points[i] {
+			b.faces[i].delta = max(b.faces[i].delta, b.vertices.Charge(point))
+		}
 	}
 	for i := range b.faces {
 		f := &b.faces[i]

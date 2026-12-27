@@ -249,17 +249,16 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 			hint.allow = proofbound.AbsSumUpper(hint.allow, math.Abs(diff))
 		}
 	}
-	own, exact := hint.allow, false
+	exact := false
 	if cut && side != 0 {
 		var q Point2
 		if q, exact = b.exactCrossing(ei, sj, p, p != walked); exact {
 			p = q
 		}
 	}
-	charge := crossingCharge(ei, sj, p, own, exact)
+	charge := crossingCharge(ei, sj, p, exact)
 	if curve.Kind == ubCircle && side == 0 {
-		// The tangent point is exact, and its band is in own already.
-		charge = func(Point2) float64 { return max(own, ei.allow, sj.allow) }
+		charge = tangentCharge(ei, sj)
 	}
 	pair := ubPair(ci, cj)
 	key := ubKey{c1: pair[0], c2: pair[1], side: side}
@@ -294,22 +293,43 @@ func (b *Engine) hold(key ubKey, p Point2, charge func(held Point2) float64) (he
 	return entry.p, entry.delta, true
 }
 
-// crossingCharge is what a loop charges the held point for a crossing it reads at p, own being p's allowance:
-//   - nothing, where the loop proves that the crossing is p (brepgeom.Crossings) and p is held;
-//   - for a cut, both walks' allowances and the held point's proven distance from the crossing;
-//   - for a corner of the record, both ends natural, own alone: the record states the corner at p, so p is the point that
-//     both segments denote. Its distance from another held point is added.
-func crossingCharge(ei, sj ubEnd, p Point2, own float64, proven bool) func(Point2) float64 {
+// crossingCharge is what a loop charges the held point for a junction whose ends are ei and sj, and whose crossing it reads
+// at p. +Inf declines.
+//   - Nothing, where the loop proves that the crossing is p (brepgeom.Crossings) and p is held.
+//   - Where both ends are natural, the distance from the held point to the points that the two segments denote there. It is
+//     zero only where both ends are the held point, and an arc's End lies on its Start's circle in exact arithmetic.
+//   - Where an end is a cut, that distance and the held point's proven distance from the crossing.
+func crossingCharge(ei, sj ubEnd, p Point2, proven bool) func(Point2) float64 {
 	return func(held Point2) float64 {
-		switch {
-		case proven && held == p:
+		if proven && held == p {
 			return 0
-		case ei.cut || sj.cut:
-			return max(own, ei.allow, sj.allow, crossingOffset(ei, sj, held))
-		case held == p:
-			return own
 		}
-		return proofbound.AbsSumUpper(own, math.Abs(held.U-p.U), math.Abs(held.V-p.V))
+		return max(endCharge(ei, held), endCharge(sj, held), crossingOffset(ei, sj, held))
+	}
+}
+
+// endCharge bounds the distance from held to the point that e's segment denotes at e.
+func endCharge(e ubEnd, held Point2) float64 {
+	if e.p == held {
+		return e.allow
+	}
+	return proofbound.AbsSumUpper(e.allow, math.Abs(held.U-e.p.U), math.Abs(held.V-e.p.V))
+}
+
+// tangentCharge is crossingCharge where the held point is a line's exact tangent point with the circle of the held radius
+// (tangentFoot). The circle a segment denotes can have another radius by a rounding step. A natural end then charges that
+// step too, and a cut needs a crossing: it has none where the denoted circle passes the line.
+func tangentCharge(ei, sj ubEnd) func(Point2) float64 {
+	return func(held Point2) float64 {
+		own := max(endCharge(ei, held), endCharge(sj, held))
+		off := max(brepgeom.RadialOffsetUpper(ei.seg, held), brepgeom.RadialOffsetUpper(sj.seg, held))
+		switch {
+		case off == 0:
+			return own
+		case ei.cut || sj.cut:
+			return max(own, crossingOffset(ei, sj, held))
+		}
+		return proofbound.AbsSumUpper(own, off)
 	}
 }
 
@@ -356,17 +376,19 @@ func tangentFoot(line, circle Carrier) (Point2, bool) {
 // there (agent-docs/modify-design.md Part O §4.3), or a line and a circle whose
 // crossing the side test cannot place and that are not exactly tangent, such
 // as an offset arc join meeting an oblique offset line at its foot. The point
-// is taken as recorded, with the larger walked allowance, so no float sign
-// decides it. It is keyed by side, and a later loop must reach the key at the
+// is taken as recorded and charged by crossingCharge, so no float sign decides
+// it. Two cuts whose walks end at one point prove no crossing: where their
+// carriers have none, the junction misses. It is keyed by side, and a later loop must reach the key at the
 // same point: a different point under one key misses, so two crossings are
 // never merged into one vertex.
 func (b *Engine) recordedJunction(ci, cj Carrier, ei, sj ubEnd, side int) (Point2, float64, error) {
 	pair := ubPair(ci, cj)
+	charge := crossingCharge(ei, sj, ei.p, false)
 	held, delta, ok := b.hold(ubKey{c1: pair[0], c2: pair[1], side: side}, ei.p, func(held Point2) float64 {
 		if held != ei.p {
 			return math.Inf(1)
 		}
-		return max(ei.allow, sj.allow)
+		return charge(held)
 	})
 	if !ok {
 		return Point2{}, 0, brepgeom.ErrStackedWallMiss
@@ -403,7 +425,7 @@ func (b *Engine) circleCrossing(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Poi
 	if _, ok := b.table[key]; !ok && b.oppositeAt(key, p) {
 		return Point2{}, 0, false
 	}
-	return b.hold(key, p, crossingCharge(ei, sj, p, 0, exact))
+	return b.hold(key, p, crossingCharge(ei, sj, p, exact))
 }
 
 // certainCircleSide is circleSide(pair, p) where p lies more than twice allow
