@@ -2906,6 +2906,7 @@
 14	0.50	TestCavityBesideAnOpenHole
 12	8.60	TestCutTangentPocketTakesMeshPath
 12	0.10	TestShellKeepsTheWallsOfANotchWithItsFloorOpen
+12	0.10	TestShellOutwardKeepsTheWallsOfANotchWithItsFloorOpen
 12	3.73	TestFlangeBoreAfterADrillKeepsTheHub
 12	1.00	TestPinchedToolIsRefused
 12	1.00	TestSideWallPartsTessellate
