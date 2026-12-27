@@ -4298,3 +4298,5 @@
 1	1.00	TestRoundedSideNotchTouchStaysOpen
 1	1.00	TestGapBesidePlacedRoundedNotch
 1	1.00	TestGapBesideUnevenRoundedNotch
+3	0.20	TestIntersectPlateWithHolesByCrossingBox
+3	0.05	TestIntersectPlateWithTangentHoleStaysMesh

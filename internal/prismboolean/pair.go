@@ -44,9 +44,8 @@ func Try(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload) (pri
 	return prismcells.TryAnalytic(ctx, op, a, b)
 }
 
-// tryHoledIntersect admits one cleanly nested, one-hole prism under a
-// hole-free prism. Intersect is symmetric, so put the hole-free operand first.
-// The shared Intersect admission used by the overlap-area reading stays
+// tryHoledIntersect admits a prism with holes and a hole-free prism. Intersect is symmetric, so put the hole-free
+// operand first. The shared Intersect admission used by the overlap-area reading stays
 // hole-free; this body-only arm uses the same gates and work cap explicitly.
 func tryHoledIntersect(ctx context.Context, a, b topo.Payload) (prismrecord.Payload, bool, error) {
 	ah, aok := a.(prismrecord.Payload)
@@ -54,10 +53,13 @@ func tryHoledIntersect(ctx context.Context, a, b topo.Payload) (prismrecord.Payl
 	if !aok || !bok {
 		return prismrecord.Payload{}, false, nil
 	}
-	if len(ah.Profile.Holes) == 1 && len(bh.Profile.Holes) == 0 {
-		a, b = b, a
-	} else if len(ah.Profile.Holes) != 0 || len(bh.Profile.Holes) != 1 {
+	// Exactly one operand has holes. One hole may nest inside the other operand or cross its outline; several holes are
+	// read by the crossing arm alone.
+	switch {
+	case (len(ah.Profile.Holes) != 0) == (len(bh.Profile.Holes) != 0):
 		return prismrecord.Payload{}, false, nil
+	case len(ah.Profile.Holes) != 0:
+		a, b = b, a
 	}
 
 	budget := proofbound.NewWorkBudget(ctx)
@@ -92,6 +94,9 @@ func tryHoledIntersect(ctx context.Context, a, b topo.Payload) (prismrecord.Payl
 	reexpress, err := prismcells.NewChargedReexpression(budget, pa, pb)
 	if err != nil {
 		return prismrecord.Payload{}, false, err
+	}
+	if len(pb.Profile.Holes) > 1 {
+		return prismcells.ResolveAndBuildIntersectCrossing(ctx, budget, pa, pb, reexpress)
 	}
 	return prismcells.ResolveAndBuildIntersect(ctx, budget, pa, pb, reexpress)
 }

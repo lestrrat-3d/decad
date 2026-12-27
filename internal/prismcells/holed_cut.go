@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -28,27 +29,11 @@ func resolveAndBuildHoledCut(ctx context.Context, budget *proofbound.WorkBudget,
 		(!reexpress.Identity && !reexpress.exact) {
 		return prismrecord.Payload{}, false, nil
 	}
-	merged, chains, cutDelta, ok, err := holedCutRegion(ctx, budget, target.Profile, tool.Profile, reexpress)
+	cr, ok, err := holedRecord(ctx, budget, target, tool, reexpress, func(a, b bool) bool { return a && !b })
 	if err != nil || !ok {
 		return prismrecord.Payload{}, false, ctx.Err()
 	}
-	cr, ok, err := exactLoopsRecord(chains, merged, cutDelta)
-	if err != nil || !ok {
-		return prismrecord.Payload{}, false, ctx.Err()
-	}
-	if cr, err = joinSeams(cr); err != nil {
-		return prismrecord.Payload{}, false, ctx.Err()
-	}
-	merged, cutDelta = cr.Profile, cr.SectionDelta
-	if err := AuditMergeSection(budget, target, merged); err != nil {
-		return prismrecord.Payload{}, false, ctx.Err()
-	}
-	// CR4: a trimmed arc's Lemma H bound is twice its larger junction entry.
-	delta := max(cutDelta, cr.HMax())
-	if proofbound.IsNonFinite(delta) {
-		return prismrecord.Payload{}, false, nil
-	}
-	cr.SectionDelta = delta
+	merged, delta := cr.Profile, cr.SectionDelta
 	result := prismrecord.Payload{
 		Profile:      merged,
 		Frame:        target.Frame,
@@ -68,12 +53,72 @@ func resolveAndBuildHoledCut(ctx context.Context, budget *proofbound.WorkBudget,
 	return result, true, nil
 }
 
-// holedCutRegion is the one region the cut leaves, its outer loop first, with
+// resolveAndBuildHoledIntersect is Intersect's crossing sub-case for one operand with holes and one without: the cells
+// inside both are merged into one region with holes. It takes what resolveAndBuildHoledCut takes, and the result is
+// written under pa's placement over the two sweeps' common range.
+func resolveAndBuildHoledIntersect(ctx context.Context, budget *proofbound.WorkBudget, pa, pb prismrecord.Payload,
+	reexpress *Reexpression) (prismrecord.Payload, bool, error) {
+	if (len(pa.Profile.Holes) != 0) == (len(pb.Profile.Holes) != 0) || pa.SectionDelta != 0 || pb.SectionDelta != 0 ||
+		(!reexpress.Identity && !reexpress.exact) {
+		return prismrecord.Payload{}, false, nil
+	}
+	cr, ok, err := holedRecord(ctx, budget, pa, pb, reexpress, func(a, b bool) bool { return a && b })
+	if err != nil || !ok {
+		return prismrecord.Payload{}, false, ctx.Err()
+	}
+	pbZ0, pbZ1 := prismplacement.AdmittedShiftedInterval(pa.PlacementOperand(), pb.PlacementOperand())
+	z0, z0Delta := prismplacement.IntersectLowerEnd(pa.Z0, pa.Z0Delta, pbZ0, pb.Z0Delta)
+	z1, z1Delta := prismplacement.IntersectUpperEnd(pa.Z1, pa.Z1Delta, pbZ1, pb.Z1Delta)
+	result := prismrecord.Payload{
+		Profile:      cr.Profile,
+		Frame:        pa.Frame,
+		Xform:        pa.Xform,
+		Z0:           z0,
+		Z1:           z1,
+		Z0Delta:      z0Delta,
+		Z1Delta:      z1Delta,
+		SectionDelta: cr.SectionDelta,
+		Carriers:     cr,
+	}
+	if result.ExactCarriers, err = prismrecord.ListExactCarriers(budget, result, pa, pb); err != nil {
+		return prismrecord.Payload{}, false, ctx.Err()
+	}
+	return result, true, nil
+}
+
+// holedRecord is holedCutRegion's region as a carrier record over its own profile, its arcs joined at their seams and
+// its section displacement set, audited against target's outer loop.
+func holedRecord(ctx context.Context, budget *proofbound.WorkBudget, target, tool prismrecord.Payload,
+	reexpress *Reexpression, keep func(a, b bool) bool) (*prismrecord.CarrierRecord, bool, error) {
+	merged, chains, cutDelta, ok, err := holedCutRegion(ctx, budget, target.Profile, tool.Profile, reexpress, keep)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	cr, ok, err := exactLoopsRecord(chains, merged, cutDelta)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	if cr, err = joinSeams(cr); err != nil {
+		return nil, false, err
+	}
+	if err := AuditMergeSection(budget, target, cr.Profile); err != nil {
+		return nil, false, err
+	}
+	// CR4: a trimmed arc's Lemma H bound is twice its larger junction entry.
+	delta := max(cr.SectionDelta, cr.HMax())
+	if proofbound.IsNonFinite(delta) {
+		return nil, false, nil
+	}
+	cr.SectionDelta = delta
+	return cr, true, nil
+}
+
+// holedCutRegion is the one region of the cells keep takes, its outer loop first, with
 // each loop's arranged edges in record order and the largest cut charge. It
 // misses where the arrangement cuts nothing, where the result is empty or
 // several lumps, and where two of its loops touch.
 func holedCutRegion(ctx context.Context, budget *proofbound.WorkBudget, target, tool momentinput.Profile,
-	reexpress *Reexpression) (momentinput.Profile, [][]sketch.BoundaryEdge, float64, bool, error) {
+	reexpress *Reexpression, keep func(a, b bool) bool) (momentinput.Profile, [][]sketch.BoundaryEdge, float64, bool, error) {
 	miss := func(err error) (momentinput.Profile, [][]sketch.BoundaryEdge, float64, bool, error) {
 		return momentinput.Profile{}, nil, 0, false, err
 	}
@@ -99,7 +144,7 @@ func holedCutRegion(ctx context.Context, budget *proofbound.WorkBudget, target, 
 	if inTarget == nil || inTool == nil {
 		return miss(nil)
 	}
-	kept, err := Select(budget, cells, inTarget, inTool, func(a, b bool) bool { return a && !b })
+	kept, err := Select(budget, cells, inTarget, inTool, keep)
 	if err != nil || len(kept) == 0 {
 		return miss(err)
 	}
