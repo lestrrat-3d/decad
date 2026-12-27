@@ -57,7 +57,7 @@ func stepLimits(opts []decad.MeshImportOption) (meshparse.Limits, error) {
 
 // stepModelBody builds the body of a parsed file that holds no assembly.
 func stepModelBody(ctx context.Context, model *stepread.Model) (*Body, error) {
-	topology, err := readTopology(model)
+	topology, err := readTopology(ctx, model)
 	if err != nil {
 		return nil, err
 	}

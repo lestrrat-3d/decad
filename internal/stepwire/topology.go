@@ -52,8 +52,8 @@ var surfaceKind = map[stepbrep.SurfaceKind]decad.SurfaceKind{
 // readTopology walks a parsed model's faces and edges, refusing what the reader would refuse at tessellation: an
 // assembly or a surface or curve it does not read is ErrUnsupported, an unresolved reference ErrMalformedMesh and
 // more faces than the triangle ceiling ErrMeshTooLarge.
-func readTopology(model *stepread.Model) (stepbrep.Topology, error) {
-	t, err := stepbrep.ReadTopology(model, maxTriangles)
+func readTopology(ctx context.Context, model *stepread.Model) (stepbrep.Topology, error) {
+	t, err := stepbrep.ReadTopology(ctx, model, maxTriangles)
 	if err != nil {
 		return stepbrep.Topology{}, wireError(err)
 	}
