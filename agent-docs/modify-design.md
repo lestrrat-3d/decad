@@ -4476,6 +4476,14 @@ so the component rewrites share that proof for the intermediate faces.
 
 A selection the exact band refuses goes on to the routes that cut it.
 
+A clearance miss on a simple blind pocket can also take the intact prism's
+blend. The two exact slabs must have the same outer and existing holes,
+with one additional hole in the pocketed slab. Only whole straight lines
+of the intact cap are rematched to the same cap of the prism, by their exact
+endpoints. These edges are convex where the prism's upright walls meet the cap.
+Intersect the pocketed stack with the blended prism to apply the blend
+only where the stack still has material.
+
 `internal/breploop/partial.go` holds the selection gate, the restatement
 check, the record rewrite and the end-face terminals for this chamfer and
 for the selected-chain fillet: a terminal line for the chamfer and a

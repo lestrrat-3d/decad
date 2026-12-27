@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/sectionaudit"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
+	"github.com/lestrrat-3d/decad/internal/topo"
 
 	"github.com/lestrrat-3d/units"
 )
@@ -462,8 +463,20 @@ func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector,
 		}
 		// A rim of a mesh result that a level of its operand split is blended whole, after every route that reads the result as
 		// it stands (agent-docs/modify-design.md Part B §2.3).
+		env := envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx))
 		if joined, ok := brepmodify.JoinedFacetChamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), call); ok {
 			return blended{Result: joined, edges: edges, refs: refs}, nil
+		}
+		if asym == nil {
+			cut, ok, cutErr := brepmodify.PocketBlend(ctx, env, call.Hooks, bodyNode(b), call.Edges, err,
+				func(ctx context.Context, env topo.Env, host *topo.Body, edges []*topo.Edge) (brepmodify.Result, error) {
+					use := call
+					use.Edges = edges
+					return brepmodify.Chamfer(ctx, env, host, use)
+				})
+			if ok || cutErr != nil {
+				return blended{Result: cut, edges: edges}, cutErr
+			}
 		}
 		return blended{}, err
 	}

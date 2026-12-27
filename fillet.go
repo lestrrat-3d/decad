@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 
 	"github.com/lestrrat-3d/decad/internal/survey2d"
+	"github.com/lestrrat-3d/decad/internal/topo"
 
 	"github.com/lestrrat-3d/units"
 )
@@ -283,6 +284,14 @@ func filletShape(ctx context.Context, b *Body, sel, q EdgeSelector, rmm, rDelta 
 		// A rim of a mesh result that a level of its operand split is blended whole (agent-docs/modify-design.md Part B §2.3).
 		if joined, ok := brepmodify.JoinedFacetFillet(ctx, env, bodyNode(b), call); ok {
 			return blended{Result: joined, edges: edges}, nil
+		}
+		if cut, ok, cutErr := brepmodify.PocketBlend(ctx, env, call.Hooks, bodyNode(b), call.Edges, err,
+			func(ctx context.Context, env topo.Env, host *topo.Body, edges []*topo.Edge) (brepmodify.Result, error) {
+				use := call
+				use.Edges = edges
+				return brepmodify.Fillet(ctx, env, host, use)
+			}); ok || cutErr != nil {
+			return blended{Result: cut, edges: edges}, cutErr
 		}
 		return blended{}, err
 	}
