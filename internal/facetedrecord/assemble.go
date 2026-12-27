@@ -716,18 +716,17 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 		hi = r3.Vec{X: math.Max(hi.X, v.X), Y: math.Max(hi.Y, v.Y), Z: math.Max(hi.Z, v.Z)}
 	}
 	// Min and Max are POSITIONS, and Bound is the error bound on them: a 3D
-	// radius, not a per-axis extent (core §5.2). Each of the six extremes is
-	// off by at most facetproof.FacetedExtremeError's per-coordinate figure, which reads
-	// each vertex's own facet bound; the corner can be off on every axis at
-	// once, so the radius is √3 of the largest (internal/proofbound/bounds.go,
-	// proofbound.Radius3D).
+	// radius, not a per-axis extent (core §5.2). facetproof.FacetedExtremeError
+	// gives each axis's error from each vertex's own facet bound; a corner can
+	// be off on every axis at once, so the radius is the length of the three
+	// (proofbound.BoxRadius).
 	if budget.Replay {
 		if err := budget.ReserveBytesMul(uint64(len(verts)), uint64(unsafe.Sizeof(float64(0)))); err != nil {
 			return nil, nil, 0, err
 		}
 	}
 	vertexFacetDelta := facetproof.VertexFacetDeltas(len(verts), tris, facetDelta)
-	var extremeErr float64
+	var extremeErr [3]float64
 	if budget.Replay {
 		extremeErr, err = facetproof.FacetedExtremeErrorReplay(ctx, budget, verts, in.VertexBound, vertexFacetDelta, lo, hi)
 	} else {
@@ -736,7 +735,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	boxBound := proofbound.Radius3D(extremeErr)
+	boxBound := proofbound.BoxRadius(extremeErr)
 	body.Bounds = measurement.Box{
 		Min: lo, Max: hi,
 		Exactness: measurement.ExactnessOf(boxBound),

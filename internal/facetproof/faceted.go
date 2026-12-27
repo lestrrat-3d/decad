@@ -68,7 +68,7 @@ func FacetedAreaGeom(delta, perimeterUpper, facetAllow float64) float64 {
 }
 
 // FacetedExtremeError is agent-docs/faceted-vertex-bounds-design.md §4.2's box
-// reading: the largest per-coordinate error of the six held extremes lo, hi.
+// reading: per axis, the larger error of the two held extremes lo, hi.
 // B is each vertex's largest facet bound δ(t) over the facets touching it and
 // beta its own β. Every true boundary point lies within δ(t) of some held
 // facet, so the true maximum on an axis is at most max_v (v + B(v)); and the
@@ -77,19 +77,20 @@ func FacetedAreaGeom(delta, perimeterUpper, facetAllow float64) float64 {
 // the two gaps, and the minimum is the mirror image. Each gap is formed in
 // exact arithmetic and rounded up; only a vertex whose own bound reaches past
 // the extreme can widen it beyond the extreme vertex's own figure.
-func FacetedExtremeError(budget *proofbound.WorkBudget, verts []r3.Vec, beta, B []float64, lo, hi r3.Vec) (float64, error) {
+func FacetedExtremeError(budget *proofbound.WorkBudget, verts []r3.Vec, beta, B []float64, lo, hi r3.Vec) ([3]float64, error) {
+	var errs [3]float64
 	if budget.Replay {
-		return 0, fmt.Errorf("%w: replay extrema require an explicit context", decaderr.ErrUnsupported)
+		return errs, fmt.Errorf("%w: replay extrema require an explicit context", decaderr.ErrUnsupported)
 	}
 	// Held coordinates and bounds are binary floats. Dyadic keeps their
 	// extrema exact without allocating a rational at every vertex.
-	var worst proof.Dyadic
-	widen := func(gap proof.Dyadic) {
-		if proof.DyCmp(gap, worst) > 0 {
-			worst = gap
-		}
-	}
 	for axis := range 3 {
+		var worst proof.Dyadic
+		widen := func(gap proof.Dyadic) {
+			if proof.DyCmp(gap, worst) > 0 {
+				worst = gap
+			}
+		}
 		m := [2]proof.Dyadic{
 			proof.MustDyOf(meshbool.CoordOf(lo, axis)), proof.MustDyOf(meshbool.CoordOf(hi, axis)),
 		}
@@ -99,7 +100,7 @@ func FacetedExtremeError(budget *proofbound.WorkBudget, verts []r3.Vec, beta, B 
 		seen := false
 		for i, v := range verts {
 			if err := budget.Step(); err != nil {
-				return 0, err
+				return errs, err
 			}
 			c := proof.MustDyOf(meshbool.CoordOf(v, axis))
 			b := proof.MustDyOf(B[i])
@@ -122,12 +123,12 @@ func FacetedExtremeError(budget *proofbound.WorkBudget, verts []r3.Vec, beta, B 
 		widen(proof.DySubScalar(held[0], m[0]))
 		widen(proof.DySubScalar(reach[1], m[1]))
 		widen(proof.DySubScalar(m[1], held[1]))
+		if worst.Sign() != 0 {
+			w, _ := worst.Rat().Float64()
+			errs[axis] = proofbound.ProvenUpRound(w)
+		}
 	}
-	if worst.Sign() == 0 {
-		return 0, nil
-	}
-	w, _ := worst.Rat().Float64()
-	return proofbound.ProvenUpRound(w), nil
+	return errs, nil
 }
 
 // MeshAudit is the shared, geometry-only component and shell proof.
