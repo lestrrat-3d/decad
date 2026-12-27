@@ -169,9 +169,16 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		if s, profiles, histErr := booleanHistorySection(ctx, b, plane); histErr == nil || ctx.Err() != nil {
 			return s, profiles, histErr
 		}
-		// Nor does the history of this body, a copy's or a moved one's among them. The mesh kept beside the record may,
-		// and where it does not, its refusal is the one a mesh result gives.
+		// A moved body may have lost its Boolean history. Try its exact
+		// rectilinear faces before reading the mesh beside the record.
 		if b.spare != nil && b.cut == nil {
+			if bp, ok := payload.(brepPayload); ok {
+				if regions, hit := sectionclip.CardinalBRep(ctx, bp, plane); hit {
+					if s, ps, err := sectionclip.ReconstructExactSections(ctx, regions, plane); err == nil || ctx.Err() != nil {
+						return s, ps, err
+					}
+				}
+			}
 			mesh, meshErr := b.shapeOf(ctx, b.spare)
 			if meshErr != nil {
 				return nil, nil, meshErr

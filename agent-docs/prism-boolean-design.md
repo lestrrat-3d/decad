@@ -3731,7 +3731,8 @@ of each tool line against the target wall line rules out a shared slanted plane.
 A shared plane misses even for disjoint walls. Such a pair takes no crossing reach.
 
 **Box crossing a BRep edge.** The late Cut also takes an undisplaced rectangular prism across
-axis-aligned faces of a BRep, with no shared plane. Sketch cuts the rectangle out of each finite
+axis-aligned faces of a BRep, with no shared plane and at least one tool corner inside.
+Sketch cuts the rectangle out of each finite
 face region including holes. Only exact line crossings survive. A swept line restates as its
 rectangle. Other walls and their splits pass through unchanged only when their boxes clear the tool.
 The remaining target edges on a box plane trace the new face there. No old edge lies on that

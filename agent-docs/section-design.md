@@ -1145,3 +1145,15 @@ charges the inset once and uses its held lift for world-space readings.
   profile consumer as an exact source section. A forged reference-source marker
   has the same refusal, including when a different profile or chain is selected
   in the same Sketch. Ordinary Sketch profiles keep their current results.
+
+## Cardinal slices of exact box cuts
+
+After slab and history reads miss, a BRep with a spare may supply a cardinal section directly.
+Every face must have an undisplaced rectilinear record in a signed world frame. Placement must
+also be a signed permutation plus translation. The plane misses every vertex. Crossing edges
+therefore stand normal to the plane and keep both in-plane coordinates. Exact dyadic placement
+and projection must give representable floats. On each face consecutive pairs of sorted crossings
+bound the material, including where the face has holes. Orient each interval along the plane normal
+cross the outward face normal. Closed loops join by identical endpoints. meshslice.Regions checks
+simplicity and nesting in plane coordinates before Sketch reconstruction. A miss leaves the
+ordinary section available.
