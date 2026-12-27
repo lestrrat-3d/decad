@@ -4302,3 +4302,4 @@
 15	2.00	TestVerifyGapOverAJoinedConeApex
 10	0.20	TestBlendOverAPocketFromBelow
 10	0.20	TestBlendPocketAtSweepLimits
+3	5.51	TestParallelPlacedPrismCapsTouchWithinWidth
