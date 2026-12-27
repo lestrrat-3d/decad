@@ -431,6 +431,7 @@ func wallCellsAniso(verts []r3.Vec, tris [][3]int, removed []bool, tNeg, tPos [3
 		footprint  []float64
 	}
 	var openings []opening
+	footprints := map[slabKey][]float64{} // each opening's footprint by its plane, which the inward walls read cell by cell
 	for key, members := range slabs {
 		a := key.axis
 		v, w := other(a)
@@ -453,6 +454,7 @@ func wallCellsAniso(verts []r3.Vec, tris [][3]int, removed []bool, tNeg, tPos [3
 				}
 			}
 		}
+		footprints[key] = footprint
 		openings = append(openings, opening{axis: a, sign: key.sign, plane: plane, footprint: footprint})
 		for cw := range ud[w] {
 			for cv := range ud[v] {
@@ -466,25 +468,6 @@ func wallCellsAniso(verts []r3.Vec, tris [][3]int, removed []bool, tNeg, tPos [3
 				}
 			}
 		}
-	}
-	// prefix[i][j][k] counts the solid's own cells below (i, j, k), which the outward walls read.
-	pre := make([]int32, (ud[0]+1)*(ud[1]+1)*(ud[2]+1))
-	pat := func(i, j, k int) int { return (k*(ud[1]+1)+j)*(ud[0]+1) + i }
-	for k := range ud[2] {
-		for j := range ud[1] {
-			for i := range ud[0] {
-				n := int32(0)
-				if occS[at(i, j, k)] {
-					n = 1
-				}
-				pre[pat(i+1, j+1, k+1)] = n + pre[pat(i, j+1, k+1)] + pre[pat(i+1, j, k+1)] + pre[pat(i+1, j+1, k)] -
-					pre[pat(i, j, k+1)] - pre[pat(i, j+1, k)] - pre[pat(i+1, j, k)] + pre[pat(i, j, k)]
-			}
-		}
-	}
-	box := func(i0, i1, j0, j1, k0, k1 int) int32 {
-		return pre[pat(i1, j1, k1)] - pre[pat(i0, j1, k1)] - pre[pat(i1, j0, k1)] - pre[pat(i1, j1, k0)] +
-			pre[pat(i0, j0, k1)] + pre[pat(i0, j1, k0)] + pre[pat(i1, j0, k0)] - pre[pat(i0, j0, k0)]
 	}
 	// The refined grid adds every coordinate ± t.
 	var r grid
@@ -500,6 +483,19 @@ func wallCellsAniso(verts []r3.Vec, tris [][3]int, removed []bool, tNeg, tPos [3
 	if rd[0]*rd[1]*rd[2] > MaxCells {
 		return grid{}, [3]int{}, nil, nil, fmt.Errorf("%w: the cavity needs more than %d grid cells", ErrUnsupported, MaxCells)
 	}
+	// uCell is the u-cell holding each refined cell on each axis, or -1 outside the solid's grid.
+	var uCell [3][]int
+	for a := range 3 {
+		uCell[a] = make([]int, rd[a])
+		for i := range rd[a] {
+			c := (r.c[a][i] + r.c[a][i+1]) / 2
+			m := sort.SearchFloat64s(u.c[a], c) - 1
+			if m < 0 || m >= ud[a] {
+				m = -1
+			}
+			uCell[a][i] = m
+		}
+	}
 	// reach returns the range of u-cells whose interior meets the open interval (c - t, c + t) on axis a,
 	// clipped to the grid, for the outward walls, which may reach past it; the range is empty
 	// when nothing is there.
@@ -512,6 +508,25 @@ func wallCellsAniso(verts []r3.Vec, tris [][3]int, removed []bool, tNeg, tPos [3
 	in := make([]bool, rd[0]*rd[1]*rd[2])
 	hasCavity := false
 	if outward {
+		// prefix[i][j][k] counts the solid's own cells below (i, j, k), which the outward walls read.
+		pre := make([]int32, (ud[0]+1)*(ud[1]+1)*(ud[2]+1))
+		pat := func(i, j, k int) int { return (k*(ud[1]+1)+j)*(ud[0]+1) + i }
+		for k := range ud[2] {
+			for j := range ud[1] {
+				for i := range ud[0] {
+					n := int32(0)
+					if occS[at(i, j, k)] {
+						n = 1
+					}
+					pre[pat(i+1, j+1, k+1)] = n + pre[pat(i, j+1, k+1)] + pre[pat(i+1, j, k+1)] + pre[pat(i+1, j+1, k)] -
+						pre[pat(i, j, k+1)] - pre[pat(i, j+1, k)] - pre[pat(i+1, j, k)] + pre[pat(i, j, k)]
+				}
+			}
+		}
+		box := func(i0, i1, j0, j1, k0, k1 int) int32 {
+			return pre[pat(i1, j1, k1)] - pre[pat(i0, j1, k1)] - pre[pat(i1, j0, k1)] - pre[pat(i1, j1, k0)] +
+				pre[pat(i0, j0, k1)] + pre[pat(i0, j1, k0)] + pre[pat(i1, j0, k0)] - pre[pat(i0, j0, k0)]
+		}
 		var spans [3][][2]int
 		var spanOK [3][]bool
 		for a := range 3 {
@@ -545,30 +560,15 @@ func wallCellsAniso(verts []r3.Vec, tris [][3]int, removed []bool, tNeg, tPos [3
 	} else {
 		// The cavity is the solid less everything within the thickness of a face that stays: a removed face takes no
 		// wall of its own, and it takes none from a face beside it either.
-		var removedAt []map[int]bool
-		for _, op := range openings {
-			v, w := other(op.axis)
-			cells := map[int]bool{}
-			for c := range ud[v] * ud[w] {
-				cells[c] = op.footprint[c] > 0.5
-			}
-			removedAt = append(removedAt, cells)
-		}
 		near := keptReach(u, ud, occS, r, rd, tNeg, tPos, eps, func(a, sign, p, cell int) bool {
-			for i, op := range openings {
-				if op.axis == a && op.sign == sign && indexOf(u.c[a], op.plane, eps) == p && removedAt[i][cell] {
-					return true
-				}
-			}
-			return false
+			footprint, ok := footprints[slabKey{a, p, sign}]
+			return ok && footprint[cell] > 0.5
 		})
 		for k := range rd[2] {
 			for j := range rd[1] {
 				for i := range rd[0] {
-					x := sort.SearchFloat64s(u.c[0], (r.c[0][i]+r.c[0][i+1])/2) - 1
-					y := sort.SearchFloat64s(u.c[1], (r.c[1][j]+r.c[1][j+1])/2) - 1
-					z := sort.SearchFloat64s(u.c[2], (r.c[2][k]+r.c[2][k+1])/2) - 1
-					if x >= 0 && x < ud[0] && y >= 0 && y < ud[1] && z >= 0 && z < ud[2] && occS[at(x, y, z)] && !near[rat(i, j, k)] {
+					x, y, z := uCell[0][i], uCell[1][j], uCell[2][k]
+					if x >= 0 && y >= 0 && z >= 0 && occS[at(x, y, z)] && !near[rat(i, j, k)] {
 						in[rat(i, j, k)] = true
 						hasCavity = true
 					}
@@ -583,18 +583,6 @@ func wallCellsAniso(verts []r3.Vec, tris [][3]int, removed []bool, tNeg, tPos [3
 		return grid{}, [3]int{}, nil, nil, fmt.Errorf("%w: the walls meet", ErrDegenerate)
 	}
 	// The walls are the solid's own cells that the cavity does not take.
-	var uCell [3][]int
-	for a := range 3 {
-		uCell[a] = make([]int, rd[a])
-		for i := range rd[a] {
-			c := (r.c[a][i] + r.c[a][i+1]) / 2
-			m := sort.SearchFloat64s(u.c[a], c) - 1
-			if m < 0 || m >= ud[a] {
-				m = -1
-			}
-			uCell[a][i] = m
-		}
-	}
 	walls := make([]bool, len(in))
 	inside := make([]bool, len(in)) // the solid's own cells on the refined grid
 	solid := false
