@@ -1489,12 +1489,10 @@ func cellTwistAreaFromSpans(spans CellSpans, twistUpper float64, vLo, vHi, wLo, 
 // interpolation of their norms, whose average is the four corner norms'
 // average. Summing those local brackets encloses the bilinear patch's area.
 //
-// The midpoint of the final rational interval is rounded once as the value;
-// the bound is the farther exact endpoint distance from that float. All vector
-// arithmetic and summation are exact over big.Rat. RatSqrtDown/RatSqrtUp
-// bracket only the irrational norms.
+// The coefficients N0, A and B are exact. cellAreaFloat reads the bracket in
+// float64, each step widened by its rounding. Where a coefficient is outside
+// its range, cellAreaExact reads it exactly.
 func CellBilinearArea(vLo, vHi, wLo, wHi r3.Vec) (float64, float64) {
-	const divisions = 4
 	if !FiniteVec(vLo) || !FiniteVec(vHi) || !FiniteVec(wLo) || !FiniteVec(wHi) {
 		return 0, math.Inf(1)
 	}
@@ -1504,6 +1502,103 @@ func CellBilinearArea(vLo, vHi, wLo, wHi r3.Vec) (float64, float64) {
 	n0 := proofarith.DvCross(da, g)
 	a := proofarith.DvCross(da, twist)
 	b := proofarith.DvCross(twist, g)
+	if value, bound, ok := cellAreaFloat(n0, a, b); ok {
+		return value, bound
+	}
+	return cellAreaExact(n0, a, b)
+}
+
+// unitRoundoff is half the spacing of the floats just above 1.
+const unitRoundoff = 0x1p-53
+
+// cellAreaCoefficient converts an exact component to the nearest float. ok is
+// false unless it is exactly zero or its float lies in [2^-400, 2^400], where no
+// square below underflows or overflows.
+func cellAreaCoefficient(d proofarith.Dyadic) (float64, bool) {
+	if d.Sign() == 0 {
+		return 0, true
+	}
+	f, _ := d.Float64()
+	m := math.Abs(f)
+	return f, m >= 0x1p-400 && m <= 0x1p400
+}
+
+// cellAreaFloat is CellBilinearArea's bracket in float64. The explicit
+// conversions keep a platform from fusing a product into a sum.
+//
+// At a node each component c = n + s*a + r*b has s and r exact multiples of
+// 1/8. Its conversions, products and sums put c within 6u*m of the exact value,
+// where m = |n| + s|a| + r|b|; e = 8u*m also covers the rounding of m. |c| - e
+// and |c| + e are stepped outward. A norm of the three carries at most 4u of
+// relative error, which 8u covers with its own rounding. A sum of k
+// non-negative terms carries at most gamma(k-1) = (k-1)u/(1-(k-1)u), and 40u
+// and 160u cover the 16 and 64 term sums.
+func cellAreaFloat(n0, a, b proofarith.DyV3) (float64, float64, bool) {
+	var n, p, q [3]float64
+	for k := range n {
+		var okN, okP, okQ bool
+		n[k], okN = cellAreaCoefficient(n0[k])
+		p[k], okP = cellAreaCoefficient(a[k])
+		q[k], okQ = cellAreaCoefficient(b[k])
+		if !okN || !okP || !okQ {
+			return 0, 0, false
+		}
+	}
+	norm := func(s, r float64, up bool) float64 {
+		var sum float64
+		for k := range n {
+			sa, rb := float64(s*p[k]), float64(r*q[k])
+			c := math.Abs(float64(float64(n[k]+sa) + rb))
+			m := float64(float64(math.Abs(n[k])+math.Abs(sa)) + math.Abs(rb))
+			e := float64(8 * unitRoundoff * m)
+			var d float64
+			switch {
+			case m == 0:
+			case up:
+				d = math.Nextafter(float64(c+e), math.Inf(1))
+			default:
+				d = math.Max(0, math.Nextafter(float64(c-e), 0))
+			}
+			sum = float64(sum + float64(d*d))
+		}
+		if up {
+			return float64(math.Sqrt(sum) * (1 + 8*unitRoundoff))
+		}
+		return float64(math.Sqrt(sum) * (1 - 8*unitRoundoff))
+	}
+	var lo, hi float64
+	for i := range 4 {
+		for j := range 4 {
+			lo = float64(lo + norm(float64(2*i+1)/8, float64(2*j+1)/8, false))
+		}
+	}
+	// A corner inside the grid serves up to four squares.
+	var corner [5][5]float64
+	for i := range corner {
+		for j := range corner[i] {
+			corner[i][j] = norm(float64(i)/4, float64(j)/4, true)
+		}
+	}
+	for i := range 4 {
+		for j := range 4 {
+			for _, v := range [4]float64{corner[i][j], corner[i+1][j], corner[i][j+1], corner[i+1][j+1]} {
+				hi = float64(hi + v)
+			}
+		}
+	}
+	lo = float64(lo / 16 * (1 - 40*unitRoundoff))
+	hi = float64(hi / 64 * (1 + 160*unitRoundoff))
+	value := float64((lo + hi) / 2)
+	bound := math.Max(float64(value-lo), float64(hi-value))
+	if bound > 0 {
+		bound = math.Nextafter(bound, math.Inf(1))
+	}
+	return value, bound, true
+}
+
+// cellAreaExact reads the bracket with exact sums and norms rounded outward.
+func cellAreaExact(n0, a, b proofarith.DyV3) (float64, float64) {
+	const divisions = 4
 	aZero, bZero := proofarith.DvIsZero(a), proofarith.DvIsZero(b)
 
 	at := func(s, r proofarith.Dyadic) proofarith.DyV3 {
