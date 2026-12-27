@@ -193,10 +193,12 @@ func (st *stackedUnionState) brep(ctx context.Context, levels []stackedrecord.Un
 func Cut(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
 	reexpress *prismReexpression, levels []stackedrecord.UnionLevel, reach [][2]int, sideNotch bool) (breprecord.Payload, error) {
 	state := &stackedUnionState{budget: budget, va: va, vb: vb, reexpress: reexpress}
+	held := make([]float64, len(levels))
+	for i, level := range levels {
+		held[i] = level.Held
+	}
 	build := &ubBuild{st: state, cut: true, sideNotch: sideNotch, levels: levels, reach: reach,
-		scenes: map[string]*ubScene{}, geom: stackedbrep.NewEngine([]float64{
-			levels[0].Held, levels[1].Held, levels[2].Held,
-		})}
+		scenes: map[string]*ubScene{}, geom: stackedbrep.NewEngine(held)}
 	return build.run(ctx)
 }
 
@@ -304,7 +306,9 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 	if displaced {
 		chargeOwnWalls(out.Faces, b.many.displacedCentres, wallDelta)
 	}
-	if b.many != nil && b.many.solid != nil {
+	// A9's tool may start and end inside the target. One buried clear of every
+	// side would leave a void, which this build leaves to the later routes.
+	if b.many != nil && b.many.solid != nil || b.cut && len(b.reach) == 3 {
 		cavity, err := breprecord.HasCavity(ctx, out, b.st.va.Proxy.Frame)
 		if err != nil {
 			return brepPayload{}, err

@@ -4259,3 +4259,4 @@
 3	0.20	TestSteppedBoxClearanceWhereABoxTouches
 1	0.30	TestClearanceBesideRoundedEdge
 3	0.40	TestSlotAcrossBoredTubeEnd
+3	0.40	TestPocketInASideBetweenBothCaps
