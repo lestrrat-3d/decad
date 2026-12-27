@@ -4274,3 +4274,4 @@
 3	0.20	TestContactPairTouchAxisTiltedFace
 3	2.00	TestSecondStepOnTrimmedShaft
 3	0.50	TestHoleDrawnPastItsCorners
+11	0.20	TestQuarterTurnOfAShellWithRoundedWalls
