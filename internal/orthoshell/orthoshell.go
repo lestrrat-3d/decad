@@ -320,7 +320,8 @@ func newSolidEps(verts []r3.Vec, tris [][3]int, axes, signs []int, extra [3][]fl
 //
 // With outward set the walls grow off the solid instead: they are the cells within a cube of
 // half-side t of the solid, less the solid, and over a removed face the footprint's prism is left
-// open, so the solid is the cavity.
+// open, so the solid is the cavity; a kept face that reaches beyond a removed face's plane keeps its
+// wall there.
 func Walls(verts []r3.Vec, tris [][3]int, removed []bool, t float64, outward bool) ([]r3.Vec, [][3]int, error) {
 	r, rd, walls, _, err := wallCells(verts, tris, removed, t, outward)
 	if err != nil {
@@ -395,21 +396,12 @@ func wallCellsAniso(verts []r3.Vec, tris [][3]int, removed []bool, tNeg, tPos [3
 	if err != nil {
 		return grid{}, [3]int{}, nil, nil, err
 	}
-	var extra [3][]float64
-	for i, tri := range tris {
-		if removed[i] {
-			a := axes[i]
-			extra[a] = append(extra[a], comp(verts[tri[0]], a)+float64(signs[i])*(tNeg[a]+tPos[a]))
-		}
-	}
-	sg, err := newSolid(verts, tris, axes, signs, extra)
+	sg, err := newSolid(verts, tris, axes, signs, [3][]float64{})
 	if err != nil {
 		return grid{}, [3]int{}, nil, nil, err
 	}
-	u, ud, occ, eps, at := sg.u, sg.ud, sg.occ, sg.eps, sg.at
-	occS := append([]bool(nil), occ...)
-	// The footprint of each removed face, and the slab over it: the cells between its plane and twice t out, which an
-	// outward wall leaves out.
+	u, ud, occS, eps, at := sg.u, sg.ud, sg.occ, sg.eps, sg.at
+	// The footprint of each removed face.
 	// A face is several triangles that may each cover only part of a cell, so the footprint is summed
 	// over the triangles of one plane before a cell is taken.
 	type slabKey struct{ axis, p, sign int }
@@ -436,11 +428,6 @@ func wallCellsAniso(verts []r3.Vec, tris [][3]int, removed []bool, tNeg, tPos [3
 		a := key.axis
 		v, w := other(a)
 		plane := u.c[a][key.p]
-		q := indexOf(u.c[a], plane+float64(key.sign)*(tNeg[a]+tPos[a]), eps)
-		if q < 0 {
-			return grid{}, [3]int{}, nil, nil, fmt.Errorf("%w: a removed face's slab is missing from the grid", ErrUnsupported)
-		}
-		lo2, hi2 := min(key.p, q), max(key.p, q)
 		footprint := make([]float64, ud[v]*ud[w])
 		for _, i := range members {
 			tri := tris[i]
@@ -456,18 +443,6 @@ func wallCellsAniso(verts []r3.Vec, tris [][3]int, removed []bool, tNeg, tPos [3
 		}
 		footprints[key] = footprint
 		openings = append(openings, opening{axis: a, sign: key.sign, plane: plane, footprint: footprint})
-		for cw := range ud[w] {
-			for cv := range ud[v] {
-				if footprint[cw*ud[v]+cv] <= 0.5 {
-					continue
-				}
-				for ca := lo2; ca < hi2; ca++ {
-					var idx [3]int
-					idx[a], idx[v], idx[w] = ca, cv, cw
-					occ[at(idx[0], idx[1], idx[2])] = true
-				}
-			}
-		}
 	}
 	// The refined grid adds every coordinate ± t.
 	var r grid
@@ -592,8 +567,8 @@ func wallCellsAniso(verts []r3.Vec, tris [][3]int, removed []bool, tNeg, tPos [3
 				x, y, z := uCell[0][i], uCell[1][j], uCell[2][k]
 				inside[rat(i, j, k)] = x >= 0 && y >= 0 && z >= 0 && occS[at(x, y, z)]
 				if outward {
-					// Within reach of the solid, and neither in it nor in the opening over a removed face.
-					if !in[rat(i, j, k)] || (x >= 0 && y >= 0 && z >= 0 && occ[at(x, y, z)]) {
+					// Within reach of the solid and not in it.
+					if !in[rat(i, j, k)] || inside[rat(i, j, k)] {
 						continue
 					}
 				} else if x < 0 || y < 0 || z < 0 || !occS[at(x, y, z)] || in[rat(i, j, k)] {
@@ -606,7 +581,8 @@ func wallCellsAniso(verts []r3.Vec, tris [][3]int, removed []bool, tNeg, tPos [3
 	}
 	if outward {
 		// An outward wall ends flush with the plane of a removed face: over the footprint grown by t,
-		// nothing of the wall stands beyond that plane.
+		// nothing stands beyond that plane but the walls of kept faces that reach beyond it themselves, such
+		// as the faces beside a notch whose floor is removed.
 		for _, op := range openings {
 			a := op.axis
 			v, w := other(a)
@@ -621,21 +597,54 @@ func wallCellsAniso(verts []r3.Vec, tris [][3]int, removed []bool, tNeg, tPos [3
 					pre[pp(cv+1, cw+1)] = n + pre[pp(cv, cw+1)] + pre[pp(cv+1, cw)] - pre[pp(cv, cw)]
 				}
 			}
-			for k := range rd[2] {
-				for j := range rd[1] {
-					for i := range rd[0] {
-						idx := [3]int{i, j, k}
-						ca := (r.c[a][idx[a]] + r.c[a][idx[a]+1]) / 2
-						if d := float64(op.sign) * (ca - op.plane); !(d > 0 && d < t) {
-							continue
-						}
-						cv0, cv1 := reach(v, (r.c[v][idx[v]]+r.c[v][idx[v]+1])/2)
-						cw0, cw1 := reach(w, (r.c[w][idx[w]]+r.c[w][idx[w]+1])/2)
+			// The strip the cut can reach: within t beyond the plane, and across it the cells whose footprint it meets.
+			var from, to [3]int
+			for x := range 3 {
+				from[x], to[x] = rd[x], 0
+				for i := range rd[x] {
+					c := (r.c[x][i] + r.c[x][i+1]) / 2
+					d := float64(op.sign) * (c - op.plane)
+					lo, hi := reach(x, c)
+					if x == a && d > 0 && d < t || x != a && lo < hi {
+						from[x], to[x] = min(from[x], i), i+1
+					}
+				}
+			}
+			if from[0] >= to[0] || from[1] >= to[1] || from[2] >= to[2] {
+				continue
+			}
+			var strip grid
+			var sd [3]int
+			for x := range 3 {
+				strip.c[x], sd[x] = r.c[x][from[x]:to[x]+1], to[x]-from[x]
+			}
+			// The cells of the strip within reach of a kept face that stands beyond this plane.
+			beyond := keptReach(u, ud, occS, strip, sd, tNeg, tPos, eps, func(b, sign, p, cell int) bool {
+				ci := p // the face's far side along the opening's axis, as a grid line
+				if b != a {
+					first, second := other(b)
+					var idx [3]int
+					idx[first], idx[second] = cell%ud[first], cell/ud[first]
+					ci = idx[a] + max(0, op.sign)
+				}
+				if float64(op.sign)*(u.c[a][ci]-op.plane) <= eps {
+					return true
+				}
+				footprint, ok := footprints[slabKey{b, p, sign}]
+				return ok && footprint[cell] > 0.5
+			})
+			for k := from[2]; k < to[2]; k++ {
+				for j := from[1]; j < to[1]; j++ {
+					for i := from[0]; i < to[0]; i++ {
+						cv, cw := [3]int{i, j, k}[v], [3]int{i, j, k}[w]
+						cv0, cv1 := reach(v, (r.c[v][cv]+r.c[v][cv+1])/2)
+						cw0, cw1 := reach(w, (r.c[w][cw]+r.c[w][cw+1])/2)
 						if cv0 >= cv1 || cw0 >= cw1 {
 							continue
 						}
 						if pre[pp(cv1, cw1)]-pre[pp(cv0, cw1)]-pre[pp(cv1, cw0)]+pre[pp(cv0, cw0)] > 0 {
-							walls[rat(i, j, k)] = false
+							near := beyond[((k-from[2])*sd[1]+j-from[1])*sd[0]+i-from[0]]
+							walls[rat(i, j, k)] = walls[rat(i, j, k)] && near
 						}
 					}
 				}
@@ -785,11 +794,17 @@ func keptReach(u grid, ud [3]int, occ []bool, r grid, rd [3]int, tNeg, tPos [3]f
 		}
 		return occ[(idx[2]*ud[1]+idx[1])*ud[0]+idx[0]]
 	}
+	// r may cover only a part of the solid, so only the faces that can reach it are read.
+	var first, last [3]int
+	for a := range 3 {
+		first[a] = max(0, sort.SearchFloat64s(u.c[a], r.c[a][0]-tNeg[a]-eps)-1)
+		last[a] = min(ud[a], sort.SearchFloat64s(u.c[a], r.c[a][rd[a]]+tPos[a]+eps))
+	}
 	for a := range 3 {
 		v, w := other(a)
-		for p := range ud[a] + 1 {
-			for cw := range ud[w] {
-				for cv := range ud[v] {
+		for p := first[a]; p <= last[a]; p++ {
+			for cw := first[w]; cw < last[w]; cw++ {
+				for cv := first[v]; cv < last[v]; cv++ {
 					var below, above [3]int
 					below[a], below[v], below[w] = p-1, cv, cw
 					above[a], above[v], above[w] = p, cv, cw
