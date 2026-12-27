@@ -37,8 +37,10 @@ func OwnPlaneCut(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, er
 // OwnPlaneUnion joins a hole-free prism of whole lines, arcs or one circle, drawn
 // on a plane of its own, to a prism or a stacked prism (agent-docs/prism-boolean-design.md
 // §3.1 "Tool on its own plane"). It states b in a's frame as OwnPlaneCut does and
-// runs the Union routes a prism drawn in that frame takes. A result with a displaced
-// section misses, as does every refusal: the mesh path builds those pairs.
+// runs the Union routes a prism drawn in that frame takes. A crossing of two round
+// outlines rounds where they meet, so a stacked prism or a BRep may carry a section
+// displacement, as it does for two prisms drawn in one frame. Every refusal misses:
+// the mesh path builds those pairs.
 func OwnPlaneUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
 	tool, ok, err := ownPlaneTool(ctx, a, b, false)
 	if err != nil || !ok {
@@ -142,11 +144,9 @@ func unionInFrame(ctx context.Context, a topo.Payload, tool prismrecord.Payload)
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	switch out := out.(type) {
-	case stackedrecord.Payload:
-		return out, out.SectionDelta == 0, nil
-	case breprecord.Payload:
-		return out, out.SectionDelta() == 0, nil
+	switch out.(type) {
+	case stackedrecord.Payload, breprecord.Payload:
+		return out, true, nil
 	}
 	return nil, false, nil
 }

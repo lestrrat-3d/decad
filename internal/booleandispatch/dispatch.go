@@ -193,7 +193,7 @@ func straightSweepRoutes(ctx context.Context, op meshbool.OperationKind, env top
 		},
 		func() (*topo.Body, bool, error) { return recordRoutes(ctx, op, env, a.Payload, b.Payload, hooks) },
 		func() (*topo.Body, bool, error) { return classBRoute(ctx, op, env, a.Payload, b.Payload, hooks) },
-		func() (*topo.Body, bool, error) { return ownPlaneRoute(ctx, op, env, a.Payload, b.Payload) },
+		func() (*topo.Body, bool, error) { return ownPlaneRoute(ctx, op, env, a.Payload, b.Payload, hooks) },
 		func() (*topo.Body, bool, error) { return insideRoundWalls(ctx, op, env, a.Payload, b.Payload, hooks) },
 	} {
 		body, ok, err := route()
@@ -461,7 +461,7 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	if body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b); ok || err != nil || op != meshbool.OpCut && op != meshbool.OpUnion {
 		return body, ok, err
 	}
-	if body, ok, err := ownPlaneRoute(ctx, op, env, a.Payload, b.Payload); ok || err != nil {
+	if body, ok, err := ownPlaneRoute(ctx, op, env, a.Payload, b.Payload, hooks); ok || err != nil {
 		return body, ok, err
 	}
 	return insideRoundWalls(ctx, op, env, a.Payload, b.Payload, hooks)
@@ -520,7 +520,11 @@ func classBRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env, a
 
 // ownPlaneRoute is a Cut or Union with an operand on its own plane (agent-docs/prism-boolean-design.md §3.1 "Tool on its
 // own plane"). Any other operation is a miss.
-func ownPlaneRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b topo.Payload) (*topo.Body, bool, error) {
+// ownPlaneRoute runs the routes of a tool drawn on a plane of its own. A joined record with a displaced section
+// refuses some operations that the mesh of the pair takes, so it sets Partial and FinerMesh, and a caller that keeps no
+// mesh takes the mesh path instead.
+func ownPlaneRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b topo.Payload,
+	hooks Hooks) (*topo.Body, bool, error) {
 	ownPlane := prismboolean.OwnPlaneCut
 	switch op {
 	case meshbool.OpCut:
@@ -533,12 +537,30 @@ func ownPlaneRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env,
 	if err != nil || !ok {
 		return nil, false, err
 	}
+	displaced := displacedSection(payload)
+	if displaced && (hooks.Ordinary || hooks.Partial == nil) {
+		return nil, false, nil
+	}
 	body, err := prismboolean.AnalyticBody(ctx, env, payload)
 	if op == meshbool.OpUnion && prismcells.TrialDeclined(err) {
 		// A record the build does not take keeps the mesh path, as a miss does.
 		return nil, false, ctx.Err()
 	}
+	if displaced && err == nil {
+		*hooks.Partial, *hooks.FinerMesh = true, true
+	}
 	return found(body, err)
+}
+
+// displacedSection reports whether a stacked prism or a BRep carries a section displacement.
+func displacedSection(payload topo.Payload) bool {
+	switch p := payload.(type) {
+	case stackedrecord.Payload:
+		return p.SectionDelta != 0
+	case breprecord.Payload:
+		return p.SectionDelta() != 0
+	}
+	return false
 }
 
 // prismPair is the co-directional prism pair (agent-docs/prism-boolean-design.md §4).
