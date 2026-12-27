@@ -111,7 +111,6 @@ type ubKey struct {
 type ubEntry struct {
 	p     Point2
 	delta float64
-	exact bool // a line and a circle's crossing that brepgeom.Crossings stated
 }
 
 // Engine restates stacked-union loops and shares canonical vertices across them.

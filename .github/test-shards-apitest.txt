@@ -4284,3 +4284,4 @@
 1	0.50	TestShellTwoBossesOfTwoHeightsRefused
 15	0.50	TestUnionBesideCutFarFromRoundHoleSections
 3	2.00	TestSecondStepOnTrimmedShaft
+3	0.50	TestHoleDrawnPastItsCorners

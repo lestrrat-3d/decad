@@ -2477,7 +2477,8 @@ a line crossing a circle takes the keyed table's one float for the crossing
 point's cut and walk allowance and, at a cut, its proven distance from the
 exact crossing, §5), keyed by the two carriers and the side of the circle's
 centre the crossing lies on, the first loop to reach the key recording it,
-operand records before cells so a recorded corner wins; a crossing within
+operand records before cells so a recorded corner wins, and the vertex carrying
+the largest charge of every loop that reaches it (§5 "Exact crossings"); a crossing within
 twice its allowance of the centre's coordinate cannot name its side and
 misses. Two circles crossing where the arrangement cut both take one float of
 the same table (`circleCrossing`), keyed by the two circles and the side of
@@ -2700,8 +2701,10 @@ in `topo.Body.UnionSources`), and a later Boolean arranges those.
   prisms" admits it as a prism.
 - **Holes.** A prism with holes stands for the prism of its outline less one
   prism for each hole, over the same interval. Each hole's outline is walked the
-  other way round. That states the walked ends as whole lines, so a hole with a
-  trimmed segment is seen before it, and such a prism stands for none.
+  other way round. That states the walked ends as whole lines, so a trimmed line
+  is first restated between its two ends where both are pairs of floats, as where
+  a hole's sides are drawn past its corners. With any other trimmed segment the
+  prism stands for none.
 - **Displaced prisms.** A displaced round prism ("Displaced round prisms") is
   remembered with its displacement. Every rebuild checks again that its circle is
   clear of every other section. Only `RebuildWide` takes such a set, since the
@@ -4882,9 +4885,13 @@ the crossing of the named pair only where the scene cannot have merged it with a
 - any other arranged carrier, cap or segment end lies within reach without being the crossing's own wall or point;
 - a segment of the build is trimmed: its end is a rounded point of the walk, not one its record states, so the build
   states no crossing exactly (`brepgeom.WholeSegment`);
-- a later loop reaches the crossing's key and does not prove it again: its walks are charged to the vertex, whatever the
-  first loop owed;
 - an operand's kept corner holds the crossing at another float ("Kept edges"); a corner off the flat holds none.
+
+One rule charges a vertex, in one place of each table (`hold`). Every loop or face that reaches a key states its own charge
+for the held point, and the vertex owes the largest. The charge is zero where that loop proves the crossing and the held
+point is it. It is zero too for an operand's own corner reached as it is recorded: both segments of the record end at that
+point, so it is the point they denote. Any other loop charges its walks and the held point's proven distance from the
+crossing, also where it reaches a corner that an operand records.
 
 They read every segment of the build, lines included. A build that does not state them all keeps every charge: aliased
 carriers, displaced circles, a re-expressed operand, a stepped class B solid, `OpposedCut` and shell stacks. Only the
@@ -5299,9 +5306,9 @@ are relations, never literals.
   scenes cut nothing. Decision: the keyed table. A crossing of a cylinder
   with a plane along its axis is keyed by the cylinder, the plane, and the
   side of the cylinder's centre it lies on along the remaining axis; the
-  first scene to reach a key records its float and displacement, every later
-  one takes them, and every face that uses the key carries that
-  displacement. The displacement covers the float's own proven distance from
+  first scene to reach a key records its float, every later one takes it and
+  states its own displacement of it, and the key keeps the largest
+  ("Exact crossings"). The displacement covers the float's own proven distance from
   the exact crossing (§5), not only the cut parameter's allowance. A recorded
   corner where a section's arc meets its line is the key's float with
   displacement zero. A crossing too close to tangency to decide its side
