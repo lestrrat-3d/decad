@@ -4275,3 +4275,5 @@
 3	2.00	TestSecondStepOnTrimmedShaft
 3	0.50	TestHoleDrawnPastItsCorners
 11	0.20	TestQuarterTurnOfAShellWithRoundedWalls
+11	0.20	TestQuarterTurnKeepsUpstreamCapRoles
+11	0.20	TestQuarterTurnOfASharpShellStaysSuspect
