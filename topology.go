@@ -694,8 +694,9 @@ func (f *Face) heldArea() Measurement {
 
 // Centroid returns the area centroid of a face with a proved certificate.
 // Point-loft far caps, their planar Split caps, the planar faces of a
-// SolidFromMesh body and the flat faces with straight edges of a prism whose
-// corners are exact floats provide one; other faces currently return ErrUnsupported.
+// SolidFromMesh body and the flat faces with straight edges of a prism or a
+// line-only blind Cut whose corners are exact floats provide one.
+// Other faces currently return ErrUnsupported.
 func (f *Face) Centroid() (VecMeasurement, error) {
 	if !f.n.HasCentroid {
 		if m, ok := straightFaceCentroid(f); ok {

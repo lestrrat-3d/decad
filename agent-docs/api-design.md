@@ -395,11 +395,15 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 func (b *Body) Origin() FeatureRef  // which feature created this body
 ```
 
-`ExtremeFacesByCentroid` currently certifies only complete point-loft planar
-Split slabs, their rigidly transformed copies, and positive uniform `ScaledAt` images.
-It returns `ErrUnsupported` when
-the cap centroid intervals do not strictly separate every side-face centroid.
-See `agent-docs/loft-design.md` §20.2 for the source proof.
+`ExtremeFacesByCentroid` certifies complete point-loft planar Split slabs,
+their rigidly transformed copies, and positive uniform `ScaledAt` images when
+the cap centroid intervals strictly separate every side-face centroid. See
+`agent-docs/loft-design.md` §20.2 for that source proof. Other bodies can rank
+faces when every face has a centroid reading and the least and greatest
+projections are each strictly separated from all others. Flat, straight-sided
+faces of an exact extrusion or line-only blind Cut read their centroid from the
+face loops' exact corner positions. The Cut's source prism records authenticate
+it, and faces or corners carrying a displacement are refused.
 
 `LocatePoint` returns `PointInside`, `PointOutside`, `PointOnBoundary` or
 `PointUndecided`. It classifies an undisplaced straight prism, an undisplaced
