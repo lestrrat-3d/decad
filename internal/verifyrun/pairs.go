@@ -439,7 +439,15 @@ func boundsPad(a, b measurement.Box) float64 {
 // within that width of zero.
 func (o *verifyPairOutcome) appendTouch(ctx context.Context, history boolchain.Source, cache *pairkernel.Cache,
 	a, b *topo.Body, clearances bool) (bool, error) {
-	width, ok, err := turnedtouch.Width(ctx, history, a, b, touchShare*boxDiagonal(a.Bounds, b.Bounds))
+	limit := touchShare * boxDiagonal(a.Bounds, b.Bounds)
+	width, ok, err := turnedtouch.Width(ctx, history, a, b, limit)
+	if err == nil && !ok && a.Solid && b.Solid {
+		pa, aok := a.Payload.(prismrecord.Payload)
+		pb, bok := b.Payload.(prismrecord.Payload)
+		if aok && bok {
+			width, ok, err = pointquery.PrismCapTouchWidth(ctx, pa, pb, limit)
+		}
+	}
 	if err != nil || !ok {
 		return false, err
 	}
