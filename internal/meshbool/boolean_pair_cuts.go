@@ -190,9 +190,10 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		}
 		// A contact in the plane that separates the operands is a touch of the two caps' outlines, not a crossing: its
 		// true point lies within the pair's reach of it in that plane (agent-docs/coplanar-contact-design.md §19.5).
+		separated := false
 		if r0, ok0 := separatedPoint(ma, c.P0); ok0 {
 			if _, ok1 := separatedPoint(ma, c.P1); ok1 {
-				rim = r0
+				rim, separated = r0, true
 			}
 		}
 		maxRim = max(maxRim, rim)
@@ -214,7 +215,10 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 			return nil
 		}
 		segment := rimSegment{p: [2]proof.Xpt{c.P0, c.P1}, key: [2]string{keyOf(c.P0), keyOf(c.P1)}, facet: [2]int{i, j},
-			rim: rim, fixed: native, inside: insideFacets(c)}
+			rim: rim, near: rim, fixed: native, inside: insideFacets(c)}
+		if !native && !separated {
+			segment.near = clearRim(ma, mb, i, j, c, rim)
+		}
 		raiseRim(rims, segment.key[0], rim)
 		raiseRim(rims, segment.key[1], rim)
 		segments = append(segments, segment)
@@ -451,7 +455,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 			continue
 		}
 		segments = append(segments, rimSegment{p: [2]proof.Xpt{p.C.P0, p.C.P1}, key: [2]string{keyOf(p.C.P0), keyOf(p.C.P1)},
-			facet: [2]int{p.I, p.J}, rim: inPlaneRims[i]})
+			facet: [2]int{p.I, p.J}, rim: inPlaneRims[i], near: inPlaneRims[i]})
 		// A crossing segment subdivides whichever facet does NOT already own it
 		// as an edge — a segment lying along a facet's own boundary cuts nothing
 		// off it. Its regions classify by exact parity, never by the partner
@@ -491,6 +495,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 			return pairCutsResult{}, ExpectedBoolean(BooleanExpectedUnsupported, err)
 		}
 	}
+	ma.Corners.near = map[string]float64{}
 	unproven, err := settleRimCorners(ctx, ma, mb, segments, cp.bounds, op, func(key string, rim float64) error {
 		if prev, ok := rims[key]; ok && rim > prev {
 			ma.Corners.before(key, prev)
@@ -567,6 +572,8 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		cp.legacyPoints = every
 	}
 
+	lowerClearRims(rims, ma.Corners.near, ends, cp.bounds)
+	ma.Corners.near = nil
 	res := pairCutsResult{CutsA: cutsA, CutsB: cutsB, BlockedA: blockedA, BlockedB: blockedB, Rims: rims,
 		MaxRim: maxRim, MinSin: minSin, DeepTerm: deepTerm, Contacts: contactSites}
 	if len(cp.coplanarA) > 0 {
