@@ -269,6 +269,37 @@ func EndSinCos(d Angle, held float64) (sin, cos proofbound.BoundedScalar) {
 	return proofbound.MeasuredScalar(sinValue, sinBound), proofbound.MeasuredScalar(cosValue, cosBound)
 }
 
+// HeldSinCos is the float sine and cosine a construction places d with: the
+// exact 0 and ±1 where d is a whole number of quarter turns, which no held
+// float is, and math.Sincos(held) otherwise.
+func (d Angle) HeldSinCos(held float64) (sin, cos float64) {
+	if k, ok := d.quarterTurns(); ok {
+		return [...]float64{0, 1, 0, -1}[k], [...]float64{1, 0, -1, 0}[k]
+	}
+	return math.Sincos(held)
+}
+
+// HeldTilt bounds the angle between d and the direction HeldSinCos places: zero
+// at a whole number of quarter turns, Delta(held) otherwise.
+func (d Angle) HeldTilt(held float64) float64 {
+	if _, ok := d.quarterTurns(); ok {
+		return 0
+	}
+	return d.Delta(held)
+}
+
+// quarterTurns is d's number of quarter turns modulo four, where that is whole.
+func (d Angle) quarterTurns() (int64, bool) {
+	if d.Span != nil || !d.Valid() || d.Rad.Sign() != 0 {
+		return 0, false
+	}
+	quarters := new(big.Rat).Mul(d.Turn, big.NewRat(4, 1))
+	if !quarters.IsInt() {
+		return 0, false
+	}
+	return new(big.Int).Mod(quarters.Num(), big.NewInt(4)).Int64(), true
+}
+
 // FullTurn is the sweep of one whole turn from angle zero.
 func FullTurn() Sweep {
 	return Sweep{Phi0: Zero(), Phi1: Angle{Rad: new(big.Rat), Turn: big.NewRat(1, 1)}}

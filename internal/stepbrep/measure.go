@@ -35,7 +35,7 @@ func FaceArea(ctx context.Context, m *stepread.Model, t Topology, face int) (pro
 	switch class.Shape {
 	case ShapePlane:
 		area, err = g.planeArea(m.Entities[t.Faces[face].Entity], class)
-	case ShapeBand, ShapeLadder:
+	case ShapeBand, ShapeLadder, ShapeConeFan:
 		area, err = g.wallArea(m.Entities[t.Faces[face].Entity], class)
 	case ShapeWholeSphere, ShapeSphereCap, ShapeSpherePatch:
 		area, err = g.sphereArea(m.Entities[t.Faces[face].Entity], class)

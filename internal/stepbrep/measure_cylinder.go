@@ -18,7 +18,7 @@ var ladderSweepSlack = big.NewRat(1, 1_000_000_000)
 // circles, A = |Δ₀|·(r₀ + r₁)/2·√((r₁ − r₀)² + (z₁ − z₀)²), with Δ₀ the first arc's sweep in walk order (2π for a
 // band), the radii from the CIRCLE entities and z the circle centres along the surface axis. The surface's own radius
 // and semi-angle are not read. A ladder whose second arc's sweep lies more than ladderSweepSlack outside the first's,
-// and a band bound whose circles differ, are decaderr.ErrUnsupported.
+// and a band bound whose circles differ, are decaderr.ErrUnsupported. A fan's second circle is its tip, of radius zero.
 func (g *measureGeometry) wallArea(f stepread.Entity, class FaceClass) (proofbound.RatInterval, error) {
 	surface, err := g.c.r.entity(f.Params[2], "surface")
 	if err != nil {
@@ -39,6 +39,16 @@ func (g *measureGeometry) wallArea(f stepread.Entity, class FaceClass) (proofbou
 			return proofbound.RatInterval{}, err
 		}
 		sweep = proofbound.TwoPiInterval()
+	case ShapeConeFan:
+		arc, err := g.arc(g.t.Edges[class.Arcs[0].Edge].Entity)
+		if err != nil {
+			return proofbound.RatInterval{}, err
+		}
+		tip, err := g.c.exactVertex(g.t.Edges[class.Arcs[1].Edge].Entity, !class.Arcs[1].Reversed)
+		if err != nil {
+			return proofbound.RatInterval{}, err
+		}
+		first, second, sweep = arc.circle, circleExact{o: tip, r: new(big.Rat)}, intervalAbs(arc.sweep)
 	default:
 		a0, err := g.arc(g.t.Edges[class.Arcs[0].Edge].Entity)
 		if err != nil {

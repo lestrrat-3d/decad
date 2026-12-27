@@ -49,7 +49,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/outlineclear/` | Least distance between the material regions of two sets of closed plane polylines: bounding-box trees, crossing and containment tests. See section-outline design §5. |
 | `internal/drawing/` | Feature-edge projection of a mesh with depth-buffer hidden-line runs, and the even-odd hatch of a section, for `export.DXF` and `export.DXFSection`; plain millimetre data. See dxf-export design. |
 | `internal/closedstep/` | Bridges authenticated complete-surface data to the STEP writer. |
-| `internal/facedeparture/` | The hook through which `export`'s STEP writer reads whether a face's tag is not proven to be its surface: a stated bound, or a revolve record the tag is not exactly. See step-export design. |
+| `internal/facedeparture/` | The hook through which `export`'s STEP writer reads how far a face, its edges and its vertices are proven to lie from the surface a file states. See step-export design. |
 | `internal/heldproof/` | Hooks through which `parts` and `dynamics` ask whether a body's held checks have passed, and callers with a context read its surface. See verification design. |
 | `internal/raster/` | Orthographic flat-shaded triangle rasterizer, projection and depth buffer, for `export.PNG` and `export.DXF`; plain millimetre data. See png-export design. |
 | `linkage/` | The generic linkage model, its loop and drive solver, and the linkage and joint-box checks over the motion engine. `decad` aliases it. See `agent-docs/linkage-check-design.md`. |

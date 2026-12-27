@@ -70,22 +70,28 @@ func NewSTEPItemsFile(ctx context.Context, items []STEPItem, tol units.Value, he
 	}
 
 	b := &fileBuilder{Builder: ap214.NewBuilder(header)}
-	sc := b.addSTEPContext()
-	definitionContext := b.Add(ap214.ProductDefinitionContext("part definition", sc.app, "design"))
-
 	parts := make([]STEPPart, len(bodies))
 	definitions := make([]step.Reference, len(bodies))
 	absrs := make([]step.Reference, len(bodies))
 	origins := make([]step.Reference, len(bodies))
 	solids := make([][]step.Reference, len(bodies))
 	planContext := stationbound.WithChordTrigMemo(ctx)
+	plans := make([]stepPlan, len(bodies))
+	exact, faceted := false, false
 	for k, first := range bodies {
 		it := items[first]
 		plan, used, held, err := planSTEPItem(planContext, it, tol)
 		if err != nil {
 			return STEPItemsFile{}, fmt.Errorf("export: STEP item %q: %w", it.Name, err)
 		}
+		plans[k] = plan
+		exact, faceted = exact || plan.statesUncertainty(), faceted || !plan.statesUncertainty()
 		parts[k] = STEPPart{Name: it.Name, Analytic: plan.analytic, Tolerance: used, HeldFloor: held}
+	}
+	sc := b.addSTEPContext(exact, faceted)
+	definitionContext := b.Add(ap214.ProductDefinitionContext("part definition", sc.app, "design"))
+	for k, first := range bodies {
+		it, plan := items[first], plans[k]
 		description := "faceted decad solid"
 		if plan.analytic {
 			description = "analytic decad solid"
@@ -114,9 +120,9 @@ func NewSTEPItemsFile(ctx context.Context, items []STEPItem, tol units.Value, he
 		members := append(append([]step.Reference(nil), solids[k]...), origins[k])
 		if plan.sheet {
 			absrs[k] = b.Add(step.NewEntity("MANIFOLD_SURFACE_SHAPE_REPRESENTATION", step.String(it.Name),
-				step.NewList(members...), sc.representation))
+				step.NewList(members...), sc.of(plan)))
 		} else {
-			absrs[k] = b.Add(ap214.AdvancedBrepShapeRepresentation(it.Name, sc.representation, members...))
+			absrs[k] = b.Add(ap214.AdvancedBrepShapeRepresentation(it.Name, sc.of(plan), members...))
 		}
 		b.Add(ap214.ShapeDefinitionRepresentation(pds, absrs[k]))
 	}
@@ -133,7 +139,7 @@ func NewSTEPItemsFile(ctx context.Context, items []STEPItem, tol units.Value, he
 		ref := b.Add(ap214.Direction("", real3(basis.EX)))
 		axes[i] = b.Add(ap214.Axis2Placement3D("", location, axis, ref))
 	}
-	assemblyRep := b.Add(ap214.ShapeRepresentation(header.Name, sc.representation,
+	assemblyRep := b.Add(ap214.ShapeRepresentation(header.Name, sc.shared(),
 		append([]step.Reference{assemblyOrigin}, axes...)...))
 	b.Add(ap214.ShapeDefinitionRepresentation(assemblyShape, assemblyRep))
 
@@ -321,6 +327,6 @@ func (b *fileBuilder) addSTEPColours(sc stepContext, items []STEPItem, bodies []
 		}
 	}
 	if len(styled) > 0 {
-		b.Add(ap214.MechanicalDesignGeometricPresentationRepresentation("", sc.representation, styled...))
+		b.Add(ap214.MechanicalDesignGeometricPresentationRepresentation("", sc.shared(), styled...))
 	}
 }

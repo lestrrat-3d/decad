@@ -85,6 +85,12 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 	exact, meshed := true, false
 	result := operands[0]
 	var warnings opdiagnostic.UnionSummaries
+	// A join of a holed result reads the prisms it was built from, which the
+	// pairs here do not keep. They are carried aside and lent to the pair that
+	// misses without them. Only a pair's result is ever lent to: an operand is
+	// the caller's published body and is never written.
+	holed := slices.ContainsFunc(operands, holedPrism)
+	var sources any
 	for i, operand := range operands[1:] {
 		if err := ctx.Err(); err != nil {
 			return nil, 0, true, err
@@ -96,10 +102,38 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, 0, true, ctxErr
 			}
-			if err == nil && ok && !faceted(node) && len(node.OperationWarnings) == 0 {
+			if exactPair(node, ok, err) {
+				if holed {
+					// sources is set only once result is a pair's own result,
+					// so no operand is written. Without it, Analytic already
+					// gave node the sources of this pair.
+					if sources != nil {
+						result.UnionSources = sources
+						err = prismboolean.RememberSources(ctx, meshbool.OpUnion, node, []*topo.Body{result, operand})
+						result.UnionSources = nil
+						if err != nil {
+							return nil, 0, true, err
+						}
+					}
+					sources = node.UnionSources
+				}
 				node.UnionSources = nil
 				result = node
 				continue
+			}
+			if sources != nil {
+				result.UnionSources = sources
+				node, ok, err = booleandispatch.Analytic(ctx, meshbool.OpUnion, pairEnv, result, operand, hooks)
+				result.UnionSources = nil
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					return nil, 0, true, ctxErr
+				}
+				if exactPair(node, ok, err) {
+					sources = node.UnionSources
+					node.UnionSources = nil
+					result = node
+					continue
+				}
 			}
 			// This pair needs a mesh, warns or refuses. The whole set in one
 			// stack needs none, so it goes first; Body below states this pair's
@@ -172,6 +206,18 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 	}
 	result.OperationWarnings = warnings.Records()
 	return result, span, true, nil
+}
+
+// exactPair reports whether an analytic pair answered without a mesh or a
+// warning.
+func exactPair(node *topo.Body, ok bool, err error) bool {
+	return err == nil && ok && !faceted(node) && len(node.OperationWarnings) == 0
+}
+
+// holedPrism reports whether b is a prism with a hole in its section.
+func holedPrism(b *topo.Body) bool {
+	p, ok := b.Payload.(prismrecord.Payload)
+	return ok && len(p.Profile.Holes) > 0
 }
 
 // unionPastCap joins the whole set as one stack ahead of its pairs where the

@@ -190,6 +190,56 @@ func (m EdgeMates) Allow(picked, found []*topo.Edge) bool {
 	return !slices.ContainsFunc(m.sets, func(s edgeSet) bool { return !agree(s.from, s.to) })
 }
 
+// Covers reports whether found, edges of the other shape, leaves no picked edge out. It holds every mate of a picked
+// edge, and beyond those at least one edge for each picked edge that has none; the mate of an edge that was not picked
+// is not one of them. The edges of a set have mates only where the whole set is picked, so each picked edge of a partly
+// picked set is one that has none.
+func (m EdgeMates) Covers(picked, found []*topo.Edge) bool {
+	mates, unmated := map[*topo.Edge]bool{}, map[*topo.Edge]bool{}
+	for _, e := range picked {
+		if len(m.of[e]) == 0 {
+			unmated[e] = true
+		}
+		for _, o := range m.of[e] {
+			mates[o] = true
+		}
+	}
+	others := map[*topo.Edge]bool{}
+	for e, to := range m.of {
+		if !slices.Contains(picked, e) {
+			for _, o := range to {
+				others[o] = true
+			}
+		}
+	}
+	for _, s := range m.sets {
+		if !slices.ContainsFunc(s.from, func(e *topo.Edge) bool { return slices.Contains(picked, e) }) {
+			for _, o := range s.to {
+				others[o] = true
+			}
+		}
+		if slices.ContainsFunc(s.from, func(e *topo.Edge) bool { return !slices.Contains(picked, e) }) {
+			continue
+		}
+		for _, e := range s.from {
+			delete(unmated, e)
+		}
+		for _, o := range s.to {
+			mates[o] = true
+		}
+	}
+	held, spare := 0, 0
+	for _, o := range found {
+		switch {
+		case mates[o]:
+			held++
+		case !others[o]:
+			spare++
+		}
+	}
+	return held == len(mates) && spare >= len(unmated)
+}
+
 // run is a chain of edges joined end to end, in order from start to end. The two are one vertex where it is closed.
 type run struct {
 	edges      []*topo.Edge

@@ -5,6 +5,7 @@ import (
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/step"
 )
 
 // meshSolid names, by connected facet set, the shells of one lump: the outer
@@ -93,4 +94,50 @@ func meshSolids(
 		}
 	}
 	return solids, nil
+}
+
+// lumpsHaveOneOuterShell reports whether every lump of body has exactly one shell that is not a void, and every shell a
+// face, which the analytic arm needs to group its faces into solids (addAnalyticLumps).
+func lumpsHaveOneOuterShell(body *decad.Body) bool {
+	for _, lump := range body.Lumps() {
+		outer := 0
+		for _, shell := range lump.Shells() {
+			if len(shell.Faces()) == 0 {
+				return false
+			}
+			if !shell.IsVoid() {
+				outer++
+			}
+		}
+		if outer != 1 {
+			return false
+		}
+	}
+	return true
+}
+
+// addAnalyticLumps writes one solid per lump from faces, the written faces of body in body.Faces order.
+func (b *fileBuilder) addAnalyticLumps(body *decad.Body, name string, faces []step.Reference) []step.Reference {
+	written := make(map[*decad.Face]step.Reference, len(faces))
+	for i, face := range body.Faces() {
+		written[face] = faces[i]
+	}
+	var items []step.Reference
+	for _, lump := range body.Lumps() {
+		var outer []step.Reference
+		var voids [][]step.Reference
+		for _, shell := range lump.Shells() {
+			var refs []step.Reference
+			for _, face := range shell.Faces() {
+				refs = append(refs, written[face])
+			}
+			if shell.IsVoid() {
+				voids = append(voids, refs)
+			} else {
+				outer = refs
+			}
+		}
+		items = append(items, b.addSolid(name, outer, voids))
+	}
+	return items
 }

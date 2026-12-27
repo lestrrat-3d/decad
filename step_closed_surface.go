@@ -39,7 +39,6 @@ func readClosedSurface(ctx context.Context, body, face any) (closedstep.Coverage
 	rp, ok := ownNode(b).ReadPayload().(revolveplan.Payload)
 	if !ok || !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole ||
 		!rp.Xform.IsValid() || !proofbound.FiniteVec(rp.Xform.Translation()) ||
-		rp.Xform.Basis() != r3.Identity().Basis() ||
 		rp.Ax.AUBound != 0 || rp.Ax.AVBound != 0 || rp.Ax.DUBound != 0 || rp.Ax.DVBound != 0 ||
 		rp.Ax.RadialAdmitAllow != 0 || rp.Ax.Snap != (revolveaxis.SnapAllow{}) {
 		return closedstep.Coverage{}, false, nil
@@ -51,10 +50,16 @@ func readClosedSurface(ctx context.Context, body, face any) (closedstep.Coverage
 	if lo.Span != nil || hi.Span != nil || lo.Rad == nil || hi.Rad == nil || lo.Turn == nil || hi.Turn == nil || lo.Rad.Cmp(hi.Rad) != 0 || new(big.Rat).Sub(hi.Turn, lo.Turn).Cmp(big.NewRat(1, 1)) != 0 {
 		return closedstep.Coverage{}, false, nil
 	}
+	gap, ok := facedeparture.TagGapOf(&f.n)
+	if !ok {
+		return closedstep.Coverage{}, false, nil
+	}
+	if gap != 0 || rp.Xform.Basis() != r3.Identity().Basis() {
+		c, ok, err := placedClosedSurface(ctx, b, f, rp, gap)
+		c.Gap = gap
+		return c, ok, err
+	}
 	if tag, ok := f.Surface().(Torus); ok {
-		if facedeparture.TagDeparts(&f.n) {
-			return closedstep.Coverage{}, false, nil
-		}
 		rec, ok, err := rp.CompleteRing(ctx)
 		if !ok || err != nil {
 			return closedstep.Coverage{}, false, err
@@ -80,7 +85,7 @@ func readClosedSurface(ctx context.Context, body, face any) (closedstep.Coverage
 		return closedstep.Coverage{Ring: true, Center: center, Axis: rec.Axis, Reference: ref, Major: major, Minor: minor}, true, nil
 	}
 	p, ok := contactround.SphereAtPose(ownNode(b), r3.Identity())
-	if !ok || p.Face != &f.n || facedeparture.TagDeparts(&f.n) {
+	if !ok || p.Face != &f.n {
 		return closedstep.Coverage{}, false, nil
 	}
 	x, xok := p.Center[0].Float64()
@@ -103,4 +108,61 @@ func readClosedSurface(ctx context.Context, body, face any) (closedstep.Coverage
 		return closedstep.Coverage{}, false, ctx.Err()
 	}
 	return closedstep.Coverage{Center: center, Radius: radius}, true, nil
+}
+
+// placedClosedSurface reads a complete ring or ball that a turn, a mirror or a rounded shift placed. The record proves
+// the complete surface before the placement, and the placed tag states it, gap (facedeparture.TagGapOf) away from the
+// placed record.
+func placedClosedSurface(ctx context.Context, b *Body, f *Face, rp revolveplan.Payload, gap float64) (closedstep.Coverage, bool, error) {
+	placement := rp.Xform
+	switch tag := f.Surface().(type) {
+	case Torus:
+		rp.Xform = r3.Identity()
+		rec, ok, err := rp.CompleteRing(ctx)
+		if !ok || err != nil {
+			return closedstep.Coverage{}, false, err
+		}
+		major, okMajor := stitchflux.RatMillimetres(tag.Major)
+		minor, okMinor := stitchflux.RatMillimetres(tag.Minor)
+		across := tag.Axis.Cross(r3.NewVec(1, 0, 0))
+		if math.Abs(tag.Axis.X) > 0.5 {
+			across = tag.Axis.Cross(r3.NewVec(0, 1, 0))
+		}
+		ref, okRef := across.Normalize()
+		if !okMajor || !okMinor || !okRef {
+			return closedstep.Coverage{}, false, nil
+		}
+		ma, _ := major.Float64()
+		mi, _ := minor.Float64()
+		if !tagFollows(placement, rec.Center, rec.Axis, tag.Center, tag.Axis, ma+mi, gap) {
+			return closedstep.Coverage{}, false, nil
+		}
+		return closedstep.Coverage{Ring: true, Placed: true, Center: tag.Center, Axis: tag.Axis, Reference: ref, Major: ma, Minor: mi}, true, nil
+	case Sphere:
+		p, ok := contactround.SphereRecord(ownNode(b))
+		radius, okRadius := stitchflux.RatMillimetres(tag.Radius)
+		if !ok || !okRadius || p.Face != &f.n || !rp.ProvesSimple(ctx) {
+			return closedstep.Coverage{}, false, ctx.Err()
+		}
+		r, _ := radius.Float64()
+		if !tagFollows(placement, p.Center, r3.Vec{}, tag.Center, r3.Vec{}, r, gap) {
+			return closedstep.Coverage{}, false, nil
+		}
+		return closedstep.Coverage{Placed: true, Center: tag.Center, Radius: r}, true, nil
+	}
+	return closedstep.Coverage{}, false, nil
+}
+
+// tagFollows reports false where a tag cannot be the image of the record's surface under the record's placement: its
+// centre and, for a ring, its axis line lie farther off, over the surface's reach, than gap and the rounding of one
+// placement. It only refuses a face of another body; gap is what proves the distance.
+func tagFollows(placement r3.Transform, centre proof.DyV3, axis, tagCentre, tagAxis r3.Vec, reach, gap float64) bool {
+	x, _ := centre[0].Float64()
+	y, _ := centre[1].Float64()
+	z, _ := centre[2].Float64()
+	at := r3.NewVec(x, y, z)
+	placed := placement.ApplyDir(axis)
+	tilt := min(tagAxis.Sub(placed).Len(), tagAxis.Add(placed).Len())
+	off := tagCentre.Sub(placement.Apply(at)).Len() + reach*tilt
+	return off <= gap+0x1p-44*(at.Len()+placement.Translation().Len()+reach)
 }

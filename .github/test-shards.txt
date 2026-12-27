@@ -296,7 +296,7 @@
 6	0.03	TestContactPairPlacedFacetedFloorExactTouch
 6	2.10	TestCutLostPoint
 6	0.30	TestExactCopyMomentHistoryAndRetiredSource
-6	0.01	TestFaceTagDepartsOnRevolveRecords
+6	0.01	TestFaceTagDepartureOnRevolveRecords
 6	0.10	TestFacetedAreaBoundsCoverSliverFacet
 6	0.02	TestLoftChamferMarksWallsAndBands
 6	0.20	TestLoftCircleSourceCapsRealDiscRefusesWithoutBoundaryProof
@@ -768,3 +768,5 @@
 3	1.00	TestMovedBoreProvesAPlacementThatStays
 8	0.50	TestBlendBesideTurnedHolesKeepsItsSecondShape
 8	0.01	TestOrElseKeepsTheFirstFormsAnswer
+8	0.10	TestSelectionOnTheMeshNeverLeavesOutANamedFace
+15	1.0	TestUnionManyHoledLeavesOperandSources

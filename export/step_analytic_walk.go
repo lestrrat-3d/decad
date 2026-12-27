@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/step"
@@ -13,28 +14,6 @@ import (
 // errPatchUnoriented reports a patch face whose STEP walk the shared edges
 // do not decide: no neighbour reaches it, or two neighbours disagree.
 var errPatchUnoriented = errors.New("a patch face's walk is not decided by its neighbours")
-
-// loopVerticesExact reports whether every vertex a loop walks is Exact. It
-// only refuses: a patch vertex whose position carries a bound is not proven
-// to lie on the arcs, generators and surface the file states through it, so
-// the body takes the faceted writer.
-func loopVerticesExact(loop *decad.Loop) bool {
-	for _, ce := range loop.CoEdges() {
-		if ce.Start().Position().Exactness != decad.Exact {
-			return false
-		}
-	}
-	return true
-}
-
-// arcInItsPlane reports whether both of an arc edge's vertices lie in the
-// plane through the arc's Center normal to its Axis, by an exactly zero dot
-// product. It only refuses: an arc record whose Axis does not hold its own
-// vertices states a circle the edge does not run on.
-func arcInItsPlane(edge *decad.Edge, arc decad.Arc3) bool {
-	return edge.Start().Position().Value.Sub(arc.Center).Dot(arc.Axis) == 0 &&
-		edge.End().Position().Value.Sub(arc.Center).Dot(arc.Axis) == 0
-}
 
 // isWalkedPatch reports whether a face is written by the edge-use rule
 // (patchWalks): a cone or sphere face bounded by one loop, a torus face
@@ -46,7 +25,7 @@ func isWalkedPatch(face *decad.Face) bool {
 	case decad.Cone, decad.Sphere:
 		return len(loops) == 1
 	case decad.Torus:
-		_, bend := pipeBendRims(loops, surface)
+		_, bend := statedBendRims(loops, surface)
 		return bend || len(loops) == 1 && isHornPatch(loops[0])
 	}
 	return false
@@ -56,8 +35,9 @@ func isWalkedPatch(face *decad.Face) bool {
 // loops against their source walk, as its own writer decides: a plane when
 // its outward normal opposes its placement axis (addPlanarFace), a partial
 // cylinder wall by its (θ, z) area (partialWallSense), a torus patch by its
-// (θ, φ) area (torusPatchReversed), and a full wall of circles by
-// orientFullCylinderWall during admission.
+// (θ, φ) area (torusPatchReversed), a full cylinder wall by
+// orientFullCylinderWall during admission, a full cone wall by the same rule (orientFullWall), and a full torus wall
+// by orientWholeTorus.
 func ownWalkReversed(face *decad.Face, cylinder cylinderWallOrientation) (bool, error) {
 	loops := face.Loops()
 	switch surface := face.Surface().(type) {
@@ -81,9 +61,16 @@ func ownWalkReversed(face *decad.Face, cylinder cylinderWallOrientation) (bool, 
 		}
 		_, reverse, err := partialWallSense(face, surface, loops[0], reference)
 		return reverse, err
+	case decad.Cone:
+		wall, _, err := orientFullWall(face, surface.Origin, surface.Axis)
+		return wall.reverse, err
 	case decad.Torus:
 		if len(loops) != 1 {
-			return false, nil
+			reverse, agree, err := orientWholeTorus(face, surface)
+			if err == nil && !agree {
+				err = fmt.Errorf("%w: a torus wall's circles run one way round", errPatchUnoriented)
+			}
+			return reverse, err
 		}
 		major, _, ok := torusRadii(surface)
 		if !ok {
@@ -117,11 +104,13 @@ func patchWalks(ctx context.Context, body *decad.Body, cylinders map[*decad.Face
 	}
 	var fixed []walkFace[*decad.Face, *decad.Edge]
 	var pending []walkFace[*decad.Face, *decad.Edge]
+	// Whole torus walls are decided by their neighbours too, unless the body has nothing else.
+	torusOnly := !slices.ContainsFunc(body.Faces(), func(f *decad.Face) bool { return !isWholeTorusWall(f) })
 	for _, face := range body.Faces() {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if isWalkedPatch(face) {
+		if isWalkedPatch(face) || !torusOnly && isWholeTorusWall(face) {
 			pending = append(pending, walkFace[*decad.Face, *decad.Edge]{face: face, steps: steps(face)})
 			continue
 		}
@@ -243,4 +232,26 @@ func (b *analyticSTEPBuilder) addWalkedLoopFace(
 	}
 	bound := b.Add(ap214.FaceOuterBound("", b.Add(ap214.EdgeLoop("", oriented...)), true))
 	return b.Add(ap214.AdvancedFace("", surface, sameSense, bound)), nil
+}
+
+// loopVerticesExact reports whether every vertex a loop walks is Exact. It
+// only refuses: a patch vertex whose position carries a bound is not proven
+// to lie on the arcs, generators and surface the file states through it, so
+// the body takes the faceted writer.
+func loopVerticesExact(loop *decad.Loop) bool {
+	for _, ce := range loop.CoEdges() {
+		if ce.Start().Position().Exactness != decad.Exact {
+			return false
+		}
+	}
+	return true
+}
+
+// arcInItsPlane reports whether both of an arc edge's vertices lie in the
+// plane through the arc's Center normal to its Axis, by an exactly zero dot
+// product. It only refuses: an arc record whose Axis does not hold its own
+// vertices states a circle the edge does not run on.
+func arcInItsPlane(edge *decad.Edge, arc decad.Arc3) bool {
+	return edge.Start().Position().Value.Sub(arc.Center).Dot(arc.Axis) == 0 &&
+		edge.End().Position().Value.Sub(arc.Center).Dot(arc.Axis) == 0
 }

@@ -99,7 +99,7 @@ type chainWall struct {
 
 // readChainTagMode reads a retained plane or cylinder face. It returns false for
 // any other face and for a face with a stated tag departure, a stated AxialDelta (the exact tangency decision reads
-// the tag as the surface, as facedeparture.TagDeparts does: any nonzero delta declines, a unit-conversion sized one
+// the tag as the surface: any nonzero delta declines, a unit-conversion sized one
 // included), or a denoted patch its tag does not equal. With charged set it also
 // admits a cylinder face that states a displacement (wallRecord); a plane with a stated
 // AxialDelta stays unread in both modes. readChargedChainFace, the closed chamfer chain's

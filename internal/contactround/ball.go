@@ -6,8 +6,8 @@ import (
 )
 
 // BallRadius is the radius of b, where b is one complete ball: a full turn of a half disc about its own diameter, which
-// lies along either sketch direction. SphereRecord, which contact and distance read, admits one of these directions and
-// one side of the axis; a ball's mass properties depend on neither.
+// lies along either sketch direction. SphereRecord, which contact and distance read, admits only the side of the axis the
+// revolve resolver puts a section on; a ball's mass properties depend on neither.
 func BallRadius(b *topo.Body) (proofarith.Dyadic, bool) {
 	rp, arc, ok := turnedHalfDisc(b)
 	if !ok {

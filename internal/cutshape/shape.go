@@ -168,6 +168,73 @@ func AllowFaces(mates map[*topo.Face]*topo.Face, picked, found []*topo.Face) boo
 	return true
 }
 
+// CoversFaces reports whether found, faces of the other shape, leaves no picked face out. It holds the mate of each
+// picked face that has one. Each picked face without one needs a face of found of its own, apart from those mates and
+// from the mate of a face that was not picked. A face
+// that shares an origin with a picked face that has a mate is another piece of that one, and stands only for a face it
+// shares an origin with itself. Any other may stand for any: a shape can name none of the faces of the record.
+func CoversFaces(mates map[*topo.Face]*topo.Face, picked, found []*topo.Face) bool {
+	var spare, alone, held []*topo.Face
+	mated := make(map[*topo.Face]bool, len(picked))
+	for _, f := range picked {
+		if m := mates[f]; m != nil {
+			mated[m] = true
+			held = append(held, f)
+		} else {
+			alone = append(alone, f)
+		}
+	}
+	others := make(map[*topo.Face]bool, len(mates))
+	for _, m := range mates {
+		others[m] = true
+	}
+	got := 0
+	for _, t := range found {
+		switch {
+		case mated[t]:
+			got++
+		case !others[t]:
+			spare = append(spare, t)
+		}
+	}
+	if got != len(mated) {
+		return false
+	}
+	shares := func(a, b *topo.Face) bool {
+		theirs := b.AllOrigins()
+		return slices.ContainsFunc(a.AllOrigins(), func(o provenance.Ref) bool { return slices.Contains(theirs, o) })
+	}
+	if len(spare) < len(alone) {
+		return false
+	}
+	// A spare face that is no piece of a mated one may stand for any picked face, so enough of them settle it at once.
+	free := 0
+	for _, t := range spare {
+		if !slices.ContainsFunc(held, func(h *topo.Face) bool { return shares(h, t) }) {
+			free++
+		}
+	}
+	if free >= len(alone) {
+		return true
+	}
+	holds := make(map[*topo.Face]*topo.Face, len(spare))
+	var place func(f *topo.Face, tried map[*topo.Face]bool) bool
+	place = func(f *topo.Face, tried map[*topo.Face]bool) bool {
+		for _, t := range spare {
+			if tried[t] || !shares(f, t) && slices.ContainsFunc(held, func(h *topo.Face) bool { return shares(h, t) }) {
+				continue
+			}
+			tried[t] = true
+			if other := holds[t]; other == nil || place(other, tried) {
+				holds[t] = f
+				return true
+			}
+		}
+		return false
+	}
+	return !slices.ContainsFunc(alone, func(f *topo.Face) bool { return !place(f, map[*topo.Face]bool{}) })
+}
+
 // ImageRoom is how far the corners of a mesh may still move after a placement or a scaling, where they could move by
 // room before it. area is the factor the map multiplies areas by, and far the size of the coordinates it works with. It is
 // zero where the map's rounding leaves nothing.

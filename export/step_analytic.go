@@ -8,34 +8,64 @@ import (
 
 	"github.com/lestrrat-3d/decad"
 	"github.com/lestrrat-3d/decad/internal/facedeparture"
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/step"
 	"github.com/lestrrat-3d/step/ap214"
 	"github.com/lestrrat-3d/units"
 )
 
-// admitAnalyticSTEP selects the complete face set before writing any faces.
-// A plane's loops are a single full circle or a chain of lines and arcs; a
-// cylinder is a full wall (two one-circle loops whose starts align along its
-// axis) or a partial wall (one loop of lines along its axis closed by arcs
-// about it or by ellipses); a cone is a full wall (two one-circle loops whose
-// starts share a meridian) or a patch of arcs about its axis and generator
-// lines (supportsAnalyticConePatch); a sphere is a patch of great-circle arcs
-// or one great Circle3 cap (supportsAnalyticSpherePatch); every vertex of a
-// cone or sphere patch is Exact (loopVerticesExact); a torus is a whole turn
-// (two one-circle loops whose starts share an azimuth), a pipe bend (two tube
-// circles), a patch of parallel and meridian arcs, or a
-// horn torus's three-edge patch closing on its axis at an Exact apex vertex
-// (supportsAnalyticTorus). Every patch's walk must follow from its
-// neighbours' (patchWalks). A face whose tag departs from its surface by a
-// stated bound (tagsUndeparted), or an unsupported edge or wall, sends the
-// entire body through the faceted writer, so one file never mixes two
-// unrelated boundary constructions.
+// admitAnalyticSTEP selects the complete face set before writing any faces. It has two ways in. The first is by record:
+// no face states a departure from its tag and every face passes the shape checks of admitAnalyticFaces, on a sheet or a
+// solid of one shell. The second is by proof: every face is proven to keep within statedUncertainty of what the file
+// states for it (admitStatedSTEP). Only a body that allKeepStated lets the file state that uncertainty.
 func admitAnalyticSTEP(ctx context.Context, body *decad.Body) (map[*decad.Face]cylinderWallOrientation, bool, error) {
-	if !tagsUndeparted(body) {
+	shells := body.Shells()
+	if (body.Kind() == decad.BodySheet || len(shells) == 1 && !shells[0].IsVoid()) && tagsUndeparted(body) {
+		cylinders, ok, err := admitAnalyticFaces(ctx, body)
+		if err != nil {
+			return nil, false, err
+		}
+		if ok {
+			// A whole torus wall whose two circles run one way round has no walk the writer can state.
+			agree, err := wholeToriAgree(body)
+			if err != nil {
+				return nil, false, err
+			}
+			if agree {
+				return cylinders, true, nil
+			}
+		}
+	}
+	// The way by proof takes no body with a hole that runs the way its outer loop does.
+	if !planeHolesRunRight(body) {
 		return nil, false, nil
 	}
-	return admitAnalyticFaces(ctx, body)
+	return admitStatedSTEP(ctx, body)
+}
+
+// allKeepStated reports whether every face of body keeps within statedUncertainty.
+func allKeepStated(body *decad.Body) bool {
+	for _, face := range body.Faces() {
+		if !keepsStated(face) {
+			return false
+		}
+	}
+	return true
+}
+
+// wholeToriAgree reports whether each whole torus wall of body has circles the writer can walk.
+func wholeToriAgree(body *decad.Body) (bool, error) {
+	for _, face := range body.Faces() {
+		torus, ok := face.Surface().(decad.Torus)
+		if !ok || !isWholeTorusWall(face) {
+			continue
+		}
+		if _, agree, err := orientWholeTorus(face, torus); err != nil || !agree {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // tagsUndeparted reports whether no face of body states a departure from its
@@ -149,6 +179,44 @@ func supportsAnalyticPlanarLoop(loop *decad.Loop) bool {
 // axesAlign reports whether two unit axes are equal or exact negations.
 func axesAlign(a, b r3.Vec) bool {
 	return a == b || a == b.Scale(-1)
+}
+
+// keepsStated reports whether face is proven to lie within statedUncertainty of what the file states for it, its edges and its
+// vertices included.
+func keepsStated(face *decad.Face) bool {
+	written, ok := writtenSurface(face)
+	if !ok {
+		return false
+	}
+	gap, ok := facedeparture.Gap(face, written)
+	return ok && gap <= statedUncertainty
+}
+
+// writtenSurface is the surface the file states for face: its tag, except that a plane is placed on its outer loop
+// (planarSTEPPlacement) and a cone bounded by whole circles on the first of them (writtenCone).
+func writtenSurface(face *decad.Face) (surfacegeom.Surface, bool) {
+	loops := face.Loops()
+	switch surface := face.Surface().(type) {
+	case decad.Plane:
+		if len(loops) == 0 {
+			return nil, false
+		}
+		origin, axis, reference, err := planarSTEPPlacement(face, loops[0])
+		if err != nil {
+			return nil, false
+		}
+		frame, err := r3.NewFrame(origin, reference, axis.Cross(reference))
+		return surfacegeom.Plane{Frame: frame}, err == nil
+	case decad.Cylinder:
+		return surfacegeom.Cylinder(surface), true
+	case decad.Cone:
+		return surfacegeom.Cone(writtenCone(loops, surface)), true
+	case decad.Sphere:
+		return surfacegeom.Sphere(surface), true
+	case decad.Torus:
+		return surfacegeom.Torus(surface), true
+	}
+	return nil, false
 }
 
 // supportsAnalyticPartialWall admits a cylinder face bounded by one loop of
@@ -448,16 +516,7 @@ func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.F
 		return 0, fmt.Errorf("%w: cylinder bounds share a seam point", decad.ErrDegenerate)
 	}
 	if seamRun.Cross(cylinder.Axis) != (r3.Vec{}) {
-		bounds := make([]step.Reference, 0, 2)
-		for _, item := range []struct {
-			edge    step.Reference
-			forward bool
-		}{{firstEdge, first.IsForward() != reverse}, {secondEdge, second.IsForward() != reverse}} {
-			oriented := b.Add(ap214.OrientedEdge("", item.edge, item.forward))
-			loop := b.Add(ap214.EdgeLoop("", oriented))
-			bounds = append(bounds, b.Add(ap214.FaceBound("", loop, true)))
-		}
-		return b.Add(ap214.AdvancedFace("", surface, sameSense, bounds...)), nil
+		return b.addTwoCircleWall(surface, orientation, [2]step.Reference{firstEdge, secondEdge}, [2]bool{first.IsForward(), second.IsForward()}), nil
 	}
 	seamStart := b.addVertex(first.Start())
 	seamEnd := b.addVertex(second.Start())
@@ -479,6 +538,30 @@ func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.F
 	return b.Add(ap214.AdvancedFace("", surface, sameSense, bound)), nil
 }
 
+// addTwoCircleWall writes a full round wall with its two circles as separate bounds and no seam. forward is how each circle's
+// source coedge runs along its edge.
+func (b *analyticSTEPBuilder) addTwoCircleWall(surface step.Reference, wall cylinderWallOrientation, edges [2]step.Reference, forward [2]bool) step.Reference {
+	bounds := make([]step.Reference, 0, 2)
+	for i, edge := range edges {
+		oriented := b.Add(ap214.OrientedEdge("", edge, forward[i] != wall.reverse))
+		loop := b.Add(ap214.EdgeLoop("", oriented))
+		bounds = append(bounds, b.Add(ap214.FaceBound("", loop, true)))
+	}
+	return b.Add(ap214.AdvancedFace("", surface, wall.sameSense, bounds...))
+}
+
+// onOneMeridian reports whether p and q lie on one side of the line (origin, axis) and in one plane through it, within
+// statedUncertainty: then a synthetic seam between them keeps to the surface about that line.
+func onOneMeridian(origin, axis, p, q r3.Vec) bool {
+	a, okA := radialAbout(origin, axis, p)
+	b, okB := radialAbout(origin, axis, q)
+	if !okA || !okB || a.Dot(b) <= 0 {
+		return false
+	}
+	reach := max(p.Sub(origin).Cross(axis).Len(), q.Sub(origin).Cross(axis).Len())
+	return a.Cross(b).Len()*reach <= statedUncertainty
+}
+
 type cylinderWallOrientation struct {
 	reference r3.Vec
 	sameSense bool
@@ -495,14 +578,19 @@ type cylinderWallOrientation struct {
 // do not both agree or both disagree with that walk; only refusing, the body
 // then takes the faceted writer.
 func orientFullCylinderWall(face *decad.Face, cylinder decad.Cylinder) (cylinderWallOrientation, bool, error) {
+	return orientFullWall(face, cylinder.Origin, cylinder.Axis)
+}
+
+// orientFullWall is orientFullCylinderWall for any wall of two circles about the axis through origin.
+func orientFullWall(face *decad.Face, origin, axis r3.Vec) (cylinderWallOrientation, bool, error) {
 	loops := face.Loops()
 	coedges := [2]decad.CoEdge{loops[0].CoEdges()[0], loops[1].CoEdges()[0]}
 	start := coedges[0].Start().Position().Value
-	radial := start.Sub(cylinder.Origin)
-	radial = radial.Sub(cylinder.Axis.Scale(radial.Dot(cylinder.Axis)))
+	radial := start.Sub(origin)
+	radial = radial.Sub(axis.Scale(radial.Dot(axis)))
 	reference, found := radial.Normalize()
 	if !found {
-		return cylinderWallOrientation{}, false, fmt.Errorf("%w: cylinder has no radial reference", decad.ErrDegenerate)
+		return cylinderWallOrientation{}, false, fmt.Errorf("%w: a round wall has no radial reference", decad.ErrDegenerate)
 	}
 	normal, err := face.NormalAt(start)
 	if err != nil {
@@ -510,7 +598,7 @@ func orientFullCylinderWall(face *decad.Face, cylinder decad.Cylinder) (cylinder
 	}
 	sameSense := normal.Value.Dot(reference) > 0
 	height := func(ce decad.CoEdge) float64 {
-		return ce.Start().Position().Value.Sub(cylinder.Origin).Dot(cylinder.Axis)
+		return ce.Start().Position().Value.Sub(origin).Dot(axis)
 	}
 	var mismatch [2]bool
 	for i, ce := range coedges {
@@ -520,7 +608,7 @@ func orientFullCylinderWall(face *decad.Face, cylinder decad.Cylinder) (cylinder
 		}
 		lower := height(ce) < height(coedges[1-i])
 		wantCounterClockwise := lower == sameSense
-		forward := wantCounterClockwise == (circle.Axis.Dot(cylinder.Axis) > 0)
+		forward := wantCounterClockwise == (circle.Axis.Dot(axis) > 0)
 		mismatch[i] = forward != ce.IsForward()
 	}
 	orientation := cylinderWallOrientation{reference: reference, sameSense: sameSense, reverse: mismatch[0]}
@@ -551,9 +639,10 @@ func arcSweep(edge *decad.Edge, arc decad.Arc3) (float64, bool) {
 // read, to orient the loop's STEP placement; the area of a face that closes
 // a region is never near zero.
 func loopAreaAbout(loop *decad.Loop, u, v, n r3.Vec) (float64, bool) {
-	area := 0.0
+	// Coordinates are taken from the first vertex, so the rounding follows the loop's size, not its place.
+	area, first := 0.0, loop.CoEdges()[0].Start().Position().Value
 	for _, ce := range loop.CoEdges() {
-		a, b := ce.Start().Position().Value, ce.End().Position().Value
+		a, b := ce.Start().Position().Value.Sub(first), ce.End().Position().Value.Sub(first)
 		area += (a.Dot(u)*b.Dot(v) - b.Dot(u)*a.Dot(v)) / 2
 		arc, ok := ce.Edge().Curve().(decad.Arc3)
 		if !ok {
@@ -652,10 +741,15 @@ func radialAdvance(cylinder decad.Cylinder, a, b r3.Vec) (float64, bool) {
 	return math.Atan2(cylinder.Axis.Dot(ra.Cross(rb)), ra.Dot(rb)), true
 }
 
-// radialAbout is the unit direction from the line (origin, axis) to p.
+// radialAbout is the unit direction from the line (origin, axis) to p. A point within statedUncertainty of the line has none:
+// an apex vertex lies there up to its rounding.
 func radialAbout(origin, axis, p r3.Vec) (r3.Vec, bool) {
 	v := p.Sub(origin)
-	return v.Sub(axis.Scale(v.Dot(axis))).Normalize()
+	across := v.Sub(axis.Scale(v.Dot(axis)))
+	if !(across.Len() > statedUncertainty) {
+		return r3.Vec{}, false
+	}
+	return across.Normalize()
 }
 
 // partialWallSense is a partial cylinder face's STEP face sense (its outward
@@ -676,7 +770,7 @@ func partialWallSense(face *decad.Face, cylinder decad.Cylinder, loop *decad.Loo
 }
 
 // addPartialCylinderFace writes a cylinder face bounded by one loop
-// (supportsAnalyticPartialWall). The face sense follows its outward normal
+// (supportsStatedPartialWall). The face sense follows its outward normal
 // against the radial direction, and the loop is walked counter-clockwise
 // about the STEP face normal: reversed when its (θ, z) orientation
 // (partialWallArea) disagrees with that sense.

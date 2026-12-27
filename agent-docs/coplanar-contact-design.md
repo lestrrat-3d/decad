@@ -1644,7 +1644,8 @@ the axis, the ends equally far from the centre, closed along the axis. The Revol
 square axes and an exactly unit axis direction in them, since a plane that is orthonormal to rounding alone sweeps a
 body whose radius differs across the axis. The record keeps its meridian and axis in plane
 coordinates and takes a new plane through the centre, whose origin and axes must be exact floats, so each face keeps its
-source.
+source. The old plane is first turned by quarter turns until the arc starts from its centre along the first axis, so that
+the side of the axis the half disc was drawn on changes nothing.
 
 **Two Revolves about one line.** The common-axis reduction reads both meridians in one plane, about one recorded axis.
 `TurnedPair` brings any other pair there whose two axes are exactly one line of space: sketches whose origins lie apart

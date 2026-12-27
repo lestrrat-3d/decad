@@ -12,28 +12,51 @@ import (
 	"github.com/lestrrat-3d/step/ap214"
 )
 
+// admitClosedSTEP reads a body of one complete sphere or ring. The points the writer adds to it are exact, or rounded so
+// little that they and the surface keep within statedUncertainty.
 func admitClosedSTEP(ctx context.Context, body *decad.Body) (closedstep.Coverage, bool, error) {
 	c, ok, err := closedstep.Read(ctx, body, body.Faces()[0])
 	if !ok || err != nil {
 		return c, ok, err
 	}
+	reach, out := c.Radius, r3.NewVec(0, 0, 1)
+	exact := exactPole
 	if c.Ring {
-		return admitClosedRing(ctx, body, c)
+		reach, out, exact = c.Major+c.Minor, c.Reference, exactRing
 	}
+	if !c.Placed && exact(body, c) || placedWell(c, reach) && facesOut(body, c.Center.Add(out.Scale(reach)), out) {
+		return c, true, ctx.Err()
+	}
+	return closedstep.Coverage{}, false, ctx.Err()
+}
+
+// exactPole reports whether the sphere's top point is an exact float triple where the face states its exact normal.
+func exactPole(body *decad.Body, c closedstep.Coverage) bool {
 	pole := c.Center.Add(r3.NewVec(0, 0, c.Radius))
 	if math.IsInf(pole.Z, 0) || math.IsNaN(pole.Z) {
-		return closedstep.Coverage{}, false, nil
+		return false
 	}
 	exact := proof.DyAdd(proof.MustDyOf(c.Center.Z), proof.MustDyOf(c.Radius))
 	if proof.DyCmp(exact, proof.MustDyOf(pole.Z)) != 0 {
-		return closedstep.Coverage{}, false, nil
+		return false
 	}
 	normal, err := body.Faces()[0].NormalAt(pole)
-	if err != nil || normal.Bound.Base() != 0 || normal.Value != r3.NewVec(0, 0, 1) {
-		return closedstep.Coverage{}, false, ctx.Err()
-	}
-	return c, true, ctx.Err()
+	return err == nil && normal.Bound.Base() == 0 && normal.Value == r3.NewVec(0, 0, 1)
 }
+
+// placedWell reports whether a placed surface of the given reach, and the vertex and the curves the writer adds to it, keep
+// within statedUncertainty.
+func placedWell(c closedstep.Coverage, reach float64) bool {
+	return c.Gap+0x1p-49*(c.Center.Len()+reach) <= statedUncertainty
+}
+
+// facesOut reports whether the only face of body has its outward normal along out at p. A complete surface written as
+// facing out needs no more than that side of it.
+func facesOut(body *decad.Body, p, out r3.Vec) bool {
+	normal, err := body.Faces()[0].NormalAt(p)
+	return err == nil && normal.Value.Dot(out) > 0.5
+}
+
 func (b *fileBuilder) addClosedSphere(c closedstep.Coverage) []step.Reference {
 	a := &analyticSTEPBuilder{fileBuilder: b}
 	point := a.addPoint(c.Center.Add(r3.NewVec(0, 0, c.Radius)))
@@ -45,32 +68,31 @@ func (b *fileBuilder) addClosedSphere(c closedstep.Coverage) []step.Reference {
 	return []step.Reference{b.Add(ap214.AdvancedFace("", surface, true, bound))}
 }
 
-func admitClosedRing(ctx context.Context, body *decad.Body, c closedstep.Coverage) (closedstep.Coverage, bool, error) {
+// exactRing is exactPole for the ring's outermost point along its reference direction, and its tube's centre there.
+func exactRing(body *decad.Body, c closedstep.Coverage) bool {
 	sum := c.Major + c.Minor
 	if math.IsInf(sum, 0) || proof.DyCmp(proof.DyAdd(proof.MustDyOf(c.Major), proof.MustDyOf(c.Minor)), proof.MustDyOf(sum)) != 0 {
-		return closedstep.Coverage{}, false, nil
+		return false
 	}
 	for _, distance := range []float64{c.Major, sum} {
 		p := c.Center.Add(c.Reference.Scale(distance))
 		for i, v := range []float64{p.X, p.Y, p.Z} {
 			if math.IsInf(v, 0) || math.IsNaN(v) {
-				return closedstep.Coverage{}, false, nil
+				return false
 			}
 			center := []float64{c.Center.X, c.Center.Y, c.Center.Z}[i]
 			ref := []float64{c.Reference.X, c.Reference.Y, c.Reference.Z}[i]
 			expected := proof.DyAdd(proof.MustDyOf(center), proof.DyMul(proof.MustDyOf(ref), proof.MustDyOf(distance)))
 			if proof.DyCmp(expected, proof.MustDyOf(v)) != 0 {
-				return closedstep.Coverage{}, false, nil
+				return false
 			}
 		}
 	}
 	p := c.Center.Add(c.Reference.Scale(sum))
 	n, err := body.Faces()[0].NormalAt(p)
-	if err != nil || n.Bound.Base() != 0 || n.Value != c.Reference {
-		return closedstep.Coverage{}, false, ctx.Err()
-	}
-	return c, true, ctx.Err()
+	return err == nil && n.Bound.Base() == 0 && n.Value == c.Reference
 }
+
 func (b *fileBuilder) addClosedRing(c closedstep.Coverage) []step.Reference {
 	a := &analyticSTEPBuilder{fileBuilder: b}
 	p := c.Center.Add(c.Reference.Scale(c.Major + c.Minor))

@@ -116,18 +116,21 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 	// Partial sweeps get two planar cap faces; a full revolution has none.
 	var capStart, capEnd *topo.Face
 	if !rp.Full {
-		startFrame, err := revolvemesh.CapFrame(b, rp.Xform, rp.Phi0, true)
+		sin0, cos0 := rp.end0().sinCos()
+		startFrame, err := revolvemesh.CapFrame(b, rp.Xform, sin0, cos0, true)
 		if err != nil {
 			return nil, err
 		}
-		endFrame, err := revolvemesh.CapFrame(b, rp.Xform, rp.Phi1, false)
+		sin1, cos1 := rp.end1().sinCos()
+		endFrame, err := revolvemesh.CapFrame(b, rp.Xform, sin1, cos1, false)
 		if err != nil {
 			return nil, err
 		}
 		// normalBound is the cap plane's own dimensionless tilt: the frame's
 		// unit normal rotates about the axis at unit rate in φ, so the angle
 		// this cap's own end denotes charges its plane's normal by exactly
-		// that end's proven displacement. denoted is the plane the record
+		// that end's proven displacement, and by nothing at a whole number of
+		// quarter turns, where the frame is placed exactly. denoted is the plane the record
 		// states, which NormalAt proves the cap's normal against in place of
 		// the tag and normalBound, so the axis direction, the frame lift and
 		// every placement rounding are charged too; normalBound stays the
@@ -145,7 +148,7 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 		capStart = topobuild.NewFace(env.Alloc, topo.Face{
 			Area:        ig.Area,
 			AreaBound:   proofbound.AbsSumUpper(ig.AreaBound, capAdmitAllow),
-			NormalBound: rp.phi0Delta(),
+			NormalBound: rp.Den.Phi0.HeldTilt(rp.Phi0),
 			Denoted:     rp.denotationInput().CapDenotation(rp.Den.Phi0, rp.Phi0, true),
 			Surface:     surfacegeom.Plane{Frame: startFrame},
 			Origins:     []provenance.Ref{{Producer: ref, Role: provenance.RoleCapStart}},
@@ -154,7 +157,7 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 		capEnd = topobuild.NewFace(env.Alloc, topo.Face{
 			Area:        ig.Area,
 			AreaBound:   proofbound.AbsSumUpper(ig.AreaBound, capAdmitAllow),
-			NormalBound: rp.phi1Delta(),
+			NormalBound: rp.Den.Phi1.HeldTilt(rp.Phi1),
 			Denoted:     rp.denotationInput().CapDenotation(rp.Den.Phi1, rp.Phi1, false),
 			Surface:     surfacegeom.Plane{Frame: endFrame},
 			Origins:     []provenance.Ref{{Producer: ref, Role: provenance.RoleCapEnd}},
@@ -778,7 +781,7 @@ func (rp Payload) capEdge(alloc topo.Alloc, b revolvemesh.RevolveBasis, w survey
 	// its normal is the rotated sweep-velocity direction; the walk's own
 	// range order is the arc's CCW sense about it, inverted once by a
 	// reflected placement.
-	sin, cos := math.Sincos(end.phi)
+	sin, cos := end.sinCos()
 	normal := b.E0.Scale(-sin).Add(b.E1.Scale(cos))
 	sign := 1.0
 	if w.Th1 < w.Th0 {
@@ -788,7 +791,7 @@ func (rp Payload) capEdge(alloc topo.Alloc, b revolvemesh.RevolveBasis, w survey
 		sign = -sign
 	}
 	axis := rp.Xform.ApplyDir(normal).Scale(sign)
-	center := rp.point(b, w.CU, w.CV, end.phi)
+	center := rp.Lift().PointAt(b, rp.Xform, w.CU, w.CV, sin, cos)
 	radius := units.Millimeters(w.Radius)
 	e.CurveBound, e.CurveBounded = rp.denotationInput().CapArcCurveBound(plane, end.den, end.phi, center, axis, w.Radius)
 	if closed {

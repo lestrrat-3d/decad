@@ -74,7 +74,7 @@ func WithSTEPOrganization(organization string) STEPOption {
 // Supported plane, cylinder, cone, sphere and torus boundaries retain analytic
 // faces, lines, circles and ellipses. Other boundaries use one planar ADVANCED_FACE per mesh triangle.
 // A solid with cavities writes a BREP_WITH_VOIDS: the outer shell and each void
-// shell as an ORIENTED_CLOSED_SHELL, all as planar faces per mesh triangle
+// shell as an ORIENTED_CLOSED_SHELL
 // (agent-docs/step-export-design.md §9). A body of several lumps writes one
 // solid per lump, all as items of one representation. A supported sheet is an open surface model.
 // ctx and body must not be nil.
@@ -119,8 +119,10 @@ func newSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header 
 // stepPlan is one admitted body's writer arm and mesh
 // (agent-docs/step-export-design.md).
 type stepPlan struct {
-	sheet         bool
-	analytic      bool
+	sheet    bool
+	analytic bool
+	// stated reports whether the faces are proven to keep within statedUncertainty, which the file then states.
+	stated        bool
 	compactFacets bool
 	closed        *closedstep.Coverage
 	cylinders     map[*decad.Face]cylinderWallOrientation
@@ -171,7 +173,7 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 				return stepPlan{}, err
 			}
 		}
-		return stepPlan{sheet: true, analytic: analytic, cylinders: cylinders, vertices: vertices, triangles: triangles,
+		return stepPlan{sheet: true, analytic: analytic, stated: analytic && allKeepStated(body), cylinders: cylinders, vertices: vertices, triangles: triangles,
 			components: groups, sheetFaces: faceGroups, sheetClosed: closed}, nil
 	}
 	if body.Kind() != decad.BodySolid || !body.IsSolid() {
@@ -182,26 +184,17 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 		return stepPlan{}, err
 	}
 	shells := body.Shells()
-	voids := 0
-	for _, shell := range shells {
-		if shell.IsVoid() {
-			voids++
-		}
-	}
-
-	// A cavity or a second lump writes through the faceted arm only: the analytic
-	// arm builds the faces of one outer shell.
-	analytic := false
+	analytic, stated := false, false
 	var closed *closedstep.Coverage
-	if !forceFaceted && voids == 0 && len(shells) == 1 {
-		if tagsUndeparted(body) && len(body.Faces()) == 1 {
+	if !forceFaceted && lumpsHaveOneOuterShell(body) {
+		if len(body.Faces()) == 1 {
 			c, ok, e := admitClosedSTEP(ctx, body)
 			if e != nil {
 				return stepPlan{}, e
 			}
 			if ok {
 				closed = &c
-				analytic = true
+				analytic, stated = true, true
 			}
 		}
 		if closed == nil {
@@ -209,11 +202,12 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 				return stepPlan{}, err
 			}
 			analytic = analytic && edgesPaired(body)
+			stated = analytic && allKeepStated(body)
 		}
 	}
 	if analytic && level == decad.VerifyNone {
 		// The analytic arm writes the body's own faces and edges and needs no mesh.
-		return stepPlan{analytic: true, closed: closed, cylinders: cylinders}, nil
+		return stepPlan{analytic: true, stated: stated, closed: closed, cylinders: cylinders}, nil
 	}
 
 	mesh, err := body.Tessellate(ctx, tol, decad.WithVerification(level))
@@ -242,7 +236,7 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 		}
 	}
 	return stepPlan{
-		analytic: analytic, closed: closed, cylinders: cylinders, vertices: vertices, triangles: triangles,
+		analytic: analytic, stated: stated, closed: closed, cylinders: cylinders, vertices: vertices, triangles: triangles,
 		components: components, solids: solids, faceLabels: labels,
 	}, nil
 }
@@ -319,7 +313,7 @@ func assembleSTEPFile(ctx context.Context, body *decad.Body, header step.Header,
 		}
 	}
 	b := &fileBuilder{Builder: ap214.NewBuilder(header)}
-	sc := b.addSTEPContext()
+	sc := b.addSTEPContext(plan.statesUncertainty(), !plan.statesUncertainty())
 	product := b.Add(ap214.Product("1", header.Name, productDescription, sc.productContext))
 	b.Add(ap214.ProductRelatedProductCategory("part", product))
 	formation := b.Add(ap214.ProductDefinitionFormation("1", "", product))
@@ -332,13 +326,13 @@ func assembleSTEPFile(ctx context.Context, body *decad.Body, header step.Header,
 		if err != nil {
 			return step.Document{}, err
 		}
-		representation := b.Add(step.NewEntity("MANIFOLD_SURFACE_SHAPE_REPRESENTATION", step.String(header.Name), step.NewList(model), sc.representation))
+		representation := b.Add(step.NewEntity("MANIFOLD_SURFACE_SHAPE_REPRESENTATION", step.String(header.Name), step.NewList(model), sc.of(plan)))
 		b.Add(ap214.ShapeDefinitionRepresentation(shape, representation))
 		return b.Build()
 	}
 	var representation step.Reference
 	if plan.compactFacets {
-		compact, err := b.addCompactSTEPRepresentation(ctx, header.Name, plan, sc.representation)
+		compact, err := b.addCompactSTEPRepresentation(ctx, header.Name, plan, sc.of(plan))
 		if err != nil {
 			return step.Document{}, err
 		}
@@ -348,7 +342,7 @@ func assembleSTEPFile(ctx context.Context, body *decad.Body, header step.Header,
 		if err != nil {
 			return step.Document{}, err
 		}
-		representation = b.Add(ap214.AdvancedBrepShapeRepresentation(header.Name, sc.representation, items...))
+		representation = b.Add(ap214.AdvancedBrepShapeRepresentation(header.Name, sc.of(plan), items...))
 	}
 	b.Add(ap214.ShapeDefinitionRepresentation(shape, representation))
 	if err := ctx.Err(); err != nil {
@@ -405,21 +399,67 @@ func (b *fileBuilder) addCompactSTEPRepresentation(
 	)), nil
 }
 
-// stepContext holds the shared unit, representation and application contexts
-// every product of a file refers to.
-type stepContext struct{ representation, productContext, app step.Reference }
+// statedUncertainty is the uncertainty, in the file's millimetres, that the
+// context of every part with exact faces states: the proven departure of each
+// of its faces, edges and vertices from the body is at most this
+// (agent-docs/step-export-design.md "Geometry contract"). The writer prints the
+// shortest decimal text that gives a float back bit for bit, so printing adds
+// nothing to it.
+const statedUncertainty = 1e-7
 
-// addSTEPContext writes the units, the geometric representation context, the
-// application context and protocol, and the product context.
-func (b *fileBuilder) addSTEPContext() stepContext {
+// statesUncertainty reports whether the part plan writes refers to the context that states statedUncertainty.
+func (plan stepPlan) statesUncertainty() bool {
+	return plan.analytic && plan.stated
+}
+
+// stepContext holds the shared representation and application contexts the
+// products of a file refer to. exact states statedUncertainty and faceted
+// states none, for a faceted part and for an exact one whose faces are not proven that near; one a file does not use
+// is zero.
+type stepContext struct{ exact, faceted, productContext, app step.Reference }
+
+// of is the context of a part written by plan.
+func (c stepContext) of(plan stepPlan) step.Reference {
+	if plan.statesUncertainty() {
+		return c.exact
+	}
+	return c.faceted
+}
+
+// shared is the context of the file's own records: the one that states nothing, if a part refers to it.
+func (c stepContext) shared() step.Reference {
+	if c.faceted != 0 {
+		return c.faceted
+	}
+	return c.exact
+}
+
+// addSTEPContext writes the units, a geometric representation context for the
+// exact parts and one for the faceted parts, each only where it is asked for,
+// the application context and protocol, and the product context.
+func (b *fileBuilder) addSTEPContext(exact, faceted bool) stepContext {
 	millimetre := b.Add(ap214.Millimetre())
 	radian := b.Add(ap214.Radian())
 	steradian := b.Add(ap214.Steradian())
-	representationContext := b.Add(ap214.GeometricRepresentationContext("3D", "model", millimetre, radian, steradian))
-	app := b.Add(ap214.ApplicationContext("automotive design"))
-	b.Add(ap214.ApplicationProtocolDefinition("international standard", 2003, app))
-	productContext := b.Add(ap214.ProductContext("mechanical parts", app, "mechanical"))
-	return stepContext{representation: representationContext, productContext: productContext, app: app}
+	var c stepContext
+	if exact {
+		uncertainty := b.Add(step.NewEntity("UNCERTAINTY_MEASURE_WITH_UNIT",
+			step.Typed{Type: "LENGTH_MEASURE", Value: step.Real(statedUncertainty)}, millimetre,
+			step.String("distance_accuracy_value"), step.String("largest departure of a face, edge or vertex")))
+		c.exact = b.Add(step.NewComplexEntity(
+			step.NewRecord("GEOMETRIC_REPRESENTATION_CONTEXT", step.Integer(3)),
+			step.NewRecord("GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT", step.NewList(uncertainty)),
+			step.NewRecord("GLOBAL_UNIT_ASSIGNED_CONTEXT", step.NewList(millimetre, radian, steradian)),
+			step.NewRecord("REPRESENTATION_CONTEXT", step.String("3D"), step.String("model")),
+		))
+	}
+	if faceted {
+		c.faceted = b.Add(ap214.GeometricRepresentationContext("3D", "model", millimetre, radian, steradian))
+	}
+	c.app = b.Add(ap214.ApplicationContext("automotive design"))
+	b.Add(ap214.ApplicationProtocolDefinition("international standard", 2003, c.app))
+	c.productContext = b.Add(ap214.ProductContext("mechanical parts", c.app, "mechanical"))
+	return c
 }
 
 // addSTEPSolids writes the plan's faces and returns one item per lump,
@@ -468,12 +508,10 @@ func (b *fileBuilder) addSTEPSolids(ctx context.Context, body *decad.Body, name 
 			faceComponent = append(faceComponent, plan.components[i])
 		}
 	}
-	var items []step.Reference
 	if plan.analytic {
-		shell := b.Add(ap214.ClosedShell("", faces...))
-		items = append(items, b.Add(ap214.ManifoldSolidBrep(name, shell)))
-		return items, nil
+		return b.addAnalyticLumps(body, name, faces), nil
 	}
+	var items []step.Reference
 	count := 0
 	for _, solid := range plan.solids {
 		count += 1 + len(solid.voids)
@@ -483,21 +521,30 @@ func (b *fileBuilder) addSTEPSolids(ctx context.Context, body *decad.Body, name 
 		perComponent[faceComponent[i]] = append(perComponent[faceComponent[i]], face)
 	}
 	for _, solid := range plan.solids {
-		outerShell := b.Add(ap214.ClosedShell("", perComponent[solid.outer]...))
-		if len(solid.voids) == 0 {
-			items = append(items, b.Add(ap214.ManifoldSolidBrep(name, outerShell)))
-			continue
-		}
-		var voids []step.Reference
+		var voids [][]step.Reference
 		for _, c := range solid.voids {
-			// A void's faces already look into the cavity, away from the material, which
-			// is the orientation BREP_WITH_VOIDS asks of its void shells.
-			closed := b.Add(ap214.ClosedShell("", perComponent[c]...))
-			voids = append(voids, b.Add(ap214.OrientedClosedShell("", closed, true)))
+			voids = append(voids, perComponent[c])
 		}
-		items = append(items, b.Add(ap214.BrepWithVoids(name, outerShell, voids...)))
+		items = append(items, b.addSolid(name, perComponent[solid.outer], voids))
 	}
 	return items, nil
+}
+
+// addSolid writes one lump from the faces of its outer shell and of each void shell: a MANIFOLD_SOLID_BREP, or a
+// BREP_WITH_VOIDS where it has a void.
+func (b *fileBuilder) addSolid(name string, outer []step.Reference, voids [][]step.Reference) step.Reference {
+	outerShell := b.Add(ap214.ClosedShell("", outer...))
+	if len(voids) == 0 {
+		return b.Add(ap214.ManifoldSolidBrep(name, outerShell))
+	}
+	refs := make([]step.Reference, 0, len(voids))
+	for _, faces := range voids {
+		// A void's faces already look into the cavity, away from the material, which
+		// is the orientation BREP_WITH_VOIDS asks of its void shells.
+		closed := b.Add(ap214.ClosedShell("", faces...))
+		refs = append(refs, b.Add(ap214.OrientedClosedShell("", closed, true)))
+	}
+	return b.Add(ap214.BrepWithVoids(name, outerShell, refs...))
 }
 
 // STEP writes one AP214 file. Supply the name, author, and organization

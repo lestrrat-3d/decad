@@ -319,22 +319,34 @@ func clearQuarter(rp revolveplan.Payload) int {
 	return 0
 }
 
-// quarterTurned restates rp, whose meridian is one circle, on its plane's axes turned by quarters quarter turns, so that
-// the circle's parameter starts that far round it. Every number only changes its place or its sign, so the body is the
-// same one. It reports false for another meridian, or where the plane does not hold the turned axes exactly.
+// quarterTurned restates rp, whose meridian is made of circles, arcs and lines, on its plane's axes turned by quarters
+// quarter turns, so that a circle's parameter starts that far round it. Every number only changes its place or its sign,
+// so the body is the same one. It reports false for another meridian, or where the plane does not hold the turned axes
+// exactly.
 func quarterTurned(rp revolveplan.Payload, quarters int) (revolveplan.Payload, bool) {
 	if quarters == 0 {
 		return rp, true
 	}
-	segs := rp.Profile.Outer.Segments
-	c, ok := segs[0].(sectionrecord.CircleSeg)
-	if !ok || len(segs) != 1 {
-		return revolveplan.Payload{}, false
-	}
+	segs := slices.Clone(rp.Profile.Outer.Segments)
 	o, u, v := rp.Frame.Origin(), rp.Frame.U(), rp.Frame.V()
+	turned := func(p sectionrecord.Point2) sectionrecord.Point2 { return sectionrecord.Point2{U: p.V, V: 0 - p.U} }
 	for range quarters {
 		u, v = v, r3.Vec{}.Sub(u)
-		c.Center = sectionrecord.Point2{U: c.Center.V, V: 0 - c.Center.U}
+		for i := range segs {
+			switch s := segs[i].(type) {
+			case sectionrecord.CircleSeg:
+				s.Center = turned(s.Center)
+				segs[i] = s
+			case sectionrecord.ArcSeg:
+				s.Center, s.Start, s.End = turned(s.Center), turned(s.Start), turned(s.End)
+				segs[i] = s
+			case sectionrecord.LineSeg:
+				s.Start, s.End = turned(s.Start), turned(s.End)
+				segs[i] = s
+			default:
+				return revolveplan.Payload{}, false
+			}
+		}
 		rp.Ax.AU, rp.Ax.AV = rp.Ax.AV, 0-rp.Ax.AU
 		rp.Ax.DU, rp.Ax.DV = rp.Ax.DV, 0-rp.Ax.DU
 	}
@@ -343,7 +355,7 @@ func quarterTurned(rp revolveplan.Payload, quarters int) (revolveplan.Payload, b
 		return revolveplan.Payload{}, false
 	}
 	rp.Frame, rp.AxisVec = frame, r3.Vec{}
-	rp.Profile.Outer.Segments = []sectionrecord.CurveSegment{c}
+	rp.Profile.Outer.Segments = segs
 	return rp, true
 }
 

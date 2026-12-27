@@ -54,69 +54,89 @@ representation through the same rigid placement as a solid part.
     takes the faceted writer. It refuses the chord tolerances `Body.Tessellate` refuses as arguments.
   - Where `Verify` has found a check of the body failing, both writers request `Body.Tessellate` at `VerifyBoundary`
     and return what it returns.
-  - The file states no tolerance or uncertainty, so it claims nothing tighter than the body's own bound.
+  - A part with exact faces that are all proven refers to a representation context that states an uncertainty of
+    1e-7 mm (Stated uncertainty below). A faceted part refers to one that states none, and so does an exact part that
+    is not proven that near.
 - Admit one valid `BodySolid` of one or more lumps, each with one outer shell
   and any number of void shells (§9). Sheets follow Sheet geometry above. Refuse a mesh whose connected
   facet sets do not match the body's shells one to one.
+- **Two ways to exact faces** (`admitAnalyticSTEP`).
+  - By record: a sheet, or a solid of one shell, whose faces state no departure from their tags (`facedeparture.Stated`)
+    and pass the shape checks of `admitAnalyticFaces`. The file states the uncertainty only where every face is also
+    proven to keep within it. Two such bodies are written exact and not proven: a square loft with a round bore, whose
+    caps hold a chord allowance, and a `Cut` whose cavity touches the outer shell, whose vertices state 3.5e-6 mm.
+  - By proof: every face is proven to keep within the stated uncertainty (`admitStatedSTEP`), with cavities and several
+    lumps allowed. This way only adds bodies to the first.
+  - The way by proof takes a plane face with holes only where each hole is shown to run the other way round from the
+    outer loop (`planeHolesRunRight`): the writer turns a whole face's loops together and takes its neighbours' walks
+    from them, so a hole stated the outer loop's way would name the wrong side of a curved neighbour. A loop's direction
+    is read from its whole area, each arc's circular segment included. The check only rejects.
+- **Stated uncertainty.** An exact face is true in the file when its proven departure is at most the uncertainty the file
+  states. `statedUncertainty` (`export/step.go`) is 1e-7 mm. It is written as an `UNCERTAINTY_MEASURE_WITH_UNIT` in the file's
+  length unit, through the `GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT` of the context the exact parts share. It is a claim, so
+  the departure of every face, edge and vertex is proven at most that; a body that cannot prove it is written as facets.
+  - `facedeparture.GapOf(face, written)` bounds that departure for the surface the file states. It adds how far the true
+    patch lies from its tag, how far the worst edge's held curve and vertices lie off the written surface together with
+    the bounds the edge and its vertices state, how far a cone written from one of its rims is shifted, and a chorded face's allowance.
+    An edge whose builder states no bound for its curve gives no proof: a held curve that lies on the written surface
+    says nothing about the true edge. Only a straight edge of stated length needs no bound.
+    A printed number adds nothing: the shortest decimal text the writer prints gives the float back bit for bit.
+  - A planar patch lies in the hull of its boundary, so its boundary, its `AxialDelta` and its `ExtentDelta` cover it.
+  - `facedeparture.TagGapOf` bounds a curved patch against its tag. A revolve record equal to the tag
+    (`TagIsRecord`) gives zero, and one that a move or a cone's half-angle rounds gives the bound described next to `G` below.
+    A cylinder or cone bounded all round, whose edges all state a bound, lies within twice its boundary's departure,
+    because every generator ends on the boundary twice. A face that states nothing has only the rounding of its placement,
+    which twice its worst vertex bound and one more rounding cover. Any other face proves nothing.
+  - A face that a mesh Boolean kept (`RetainedTag`) has its true patch on the operand face's surface, or on the surface its
+    record states. Its normal bounds describe the held triangles, so only `TagDeparture`, on a face without a record, counts
+    as a departure of the tag. A fillet's carrier and a stated true cylinder of another radius add their distance.
+  - With `G` the record's placed basis and `e` the sum of the magnitudes of `GᵀG − I`, an orthonormal frame lies within `e`
+    of `G`. The record's bound adds the gap between the tag's centre or line and the recorded axis point, the
+    differences of the radii, `e` times the farthest distance from the record's origin, and the chord between the two
+    axes, plus `e` and the tag axis's own departure from unit length, times the surface's reach. A cone adds the
+    difference between the recorded radius and the tag's at both ends of the run, over the enclosure of the held
+    half-angle's tangent, and for a tip that difference over the slope. The enclosure excludes zero.
+  - The value of a departure differs between architectures. The rule compares it with 1e-7 mm only.
+  - No comparison of the forms below asks for equality of floats. Each one says which entity a face or an edge becomes and
+    ignores differences within the stated uncertainty, which `GapOf` has already proven or refused.
+  - `export` reads a face through `internal/facedeparture`, which the root package installs (`reader_install.go`), since a
+    public `Face` exposes none of these fields.
 - Use analytic AP214 faces when every body face is a `Plane`, a `Cylinder`, a `Cone`, a `Sphere` or a
-  `Torus` whose tag states no departure from the face's surface (below), and every edge is a `Line3`, an
-  `Arc3`, an `Ellipse3` or a full `Circle3`. A plane's loops
-  are one full circle each, or chains of lines and arcs (at least three
-  edges, or two when one is an arc). A cylindrical wall is either full —
-  exactly two one-circle boundary loops with distinct start points whose source coedges agree on one
-  uniform reversal (below), else the body takes the faceted writer — or partial: one loop of at least four edges,
-  each an `Arc3` about
-  the cylinder's axis (its `Axis` that axis or its negation, exactly) or an `Ellipse3`, or a `Line3`
-  along it (an exactly zero cross product), with lines and arcs or ellipses
-  both present, since a side line split by a neighbouring face's vertex is
-  several `Line3`s. A loop fillet's straight-walk patch is such a wall, closed
-  by quarter-meridian arcs or by mitre ellipses.
-  A conical wall is full or a patch. A full wall has exactly two one-circle boundary loops whose
-  start vertices lie on one meridian. It is written as a `CONICAL_SURFACE` placed at the cone's `Origin`,
-  with the cone's `Radius` there and its `HalfAngle`, and a seam along the generator between the starts.
-  A cone patch has one loop of at least three edges on a cone whose `Radius` is exactly zero, so its
-  `Origin` is the apex. Each edge is an `Arc3` about the cone's axis (its `Axis` the cone's or its
-  negation and its `Center` on the axis, exactly) or a `Line3` along a generator (an exactly zero cross
-  product of its two ends taken from the apex), with both kinds present. A loop chamfer's convex corner
-  gives two arcs and two generators; a reflex corner gives one arc and two generators meeting at the apex
-  vertex. Every such corner cone is a cap-blend band patch whose tag states a departure, so a chamfered
-  body takes the faceted writer. Its face sense is its outward
-  normal against the radial direction at its first vertex off the axis, since the `CONICAL_SURFACE`
-  normal leans away from the axis at every point off it.
-  A sphere patch has one loop of at least three `Arc3` edges, each a great circle: its `Center` and
-  `Radius` the sphere's, exactly. A box corner's fillet ball is three quarter arcs. A great-circle cap is a
-  sphere patch whose one loop is one full `Circle3` with the sphere's `Center` and `Radius`, exactly; a
-  revolved hemisphere's equator is one. A sphere face bounded by a smaller circle is not proven to lie on
-  that circle's sphere by these exact comparisons and takes the faceted writer. A sphere patch is written as a
-  `SPHERICAL_SURFACE` at the sphere's `Center`, placed about the world z axis, with the sphere's
-  `Radius`; its sense is its outward normal against the direction from the centre.
-  Every arc of a cone, sphere or torus patch, and a great-circle cap's circle, has both vertices in its own
-  plane (an exactly zero dot product of each with its `Axis` from its `Center`), and every vertex of a cone, sphere or horn torus
-  patch is `Exact`. Both checks only refuse: an arc record whose axis does not hold its vertices, or a vertex
-  whose position carries a bound, is not proven to lie on the curves and surface the file states
-  through it, and the body takes the faceted writer. A loop fillet's meridians pass the plane check
-  where the record denotes their feet exactly: the fillet holds those feet at the exact point
-  (`agent-docs/modify-design.md` Part L §4 step 1), so the rounded plate's top-loop fillet (loop-fillet
-  P8 with its top loop filleted r = 2) holds every vertex `Exact` and writes analytic. The vertex
-  check covers cone, sphere and horn torus patches only. The same reason
-  holds for the other arms, which do not apply it: a plane, cylinder or other torus face writes its held
-  vertex coordinates through its curves and surface whatever bound they carry, so such a file states
-  points the body does not prove lie on them. The bounds those faces carry are rounding. Applying the
-  check to every arm would send each of those bodies to the faceted writer
-  (`agent-docs/missing-features.md`).
+  `Torus` within the stated uncertainty, every edge is a `Line3`, an `Arc3`, an `Ellipse3` or a full `Circle3`, and every
+  face has one of these forms. Any other body takes the faceted writer.
+  - A plane's loops are one full circle each, or chains of lines and arcs (at least three edges, or two when one is an arc).
+  - A cylindrical wall is full, with exactly two one-circle boundary loops whose source coedges agree on one uniform
+    reversal (below), or partial: one loop of at least four edges, lines and arcs or ellipses both present. A side line
+    split by a neighbouring face's vertex is several `Line3`s. A loop fillet's straight-walk patch is such a wall,
+    closed by quarter-meridian arcs or by mitre ellipses.
+  - A conical wall with two one-circle loops is a `CONICAL_SURFACE` placed at the centre of one of its rims with that rim's
+    `Radius`, which is larger than the stated uncertainty, and the cone's `HalfAngle`. Where the two start vertices lie
+    on one meridian it has a seam along the generator between them; otherwise it has two bounds and no seam.
+  - A conical wall of one circle ends in its tip. It gets a vertex at the tip and one seam from the
+    circle's start to it, used once each way.
+  - A cone patch has one loop of at least three arcs and generators, both present. A loop chamfer's convex corner gives two
+    arcs and two generators; a reflex corner gives one arc and two generators meeting at the apex
+    vertex. Its face sense is its outward normal against the radial direction at its first vertex off the axis, since the
+    `CONICAL_SURFACE` normal leans away from the axis at every point off it.
+  - A sphere patch has one loop, of at least three great-circle `Arc3` edges or of one full `Circle3` of any radius up to
+    the sphere's. A box corner's fillet ball is three quarter arcs; a revolved hemisphere's equator and a dome's rim are
+    full circles. It is written as a `SPHERICAL_SURFACE` at the sphere's `Center`, placed about the world z axis, with the sphere's
+    `Radius`; its sense is its outward normal against the direction from the centre. A sphere face with two loops takes the
+    faceted writer, because `ReadSTEP` does not read it.
+
   A cone, sphere or horn torus patch's loop is walked by the edge-use rule, never by a parameter-plane
   area, which a cone's or horn torus's apex vertex leaves undefined. Every other face is walked as its own rule below decides. A
   closed shell uses each edge once in each direction, so each patch is walked so that every edge it
   shares with a face already decided runs opposite to that face's use, and the decided set grows until
   no patch is left. A patch that no decided face reaches, or whose shared edges ask for both walks,
   sends the body to the faceted writer.
-  A cone with one circle loop, which reaches its apex without a vertex there, takes the faceted writer.
-  A complete sphere or regular ring from an authenticated full Revolve with identity or pure translation
-  placement writes analytically when the translated carrier matches the tag exactly and the synthetic point
-  and outward normal checks pass. The placement must be finite and valid with an exactly identity basis. A sphere uses a north-pole vertex loop.
-  A ring uses two shared circle edges, each used in opposite directions. Unsupported or inexact cases fall back
+  A complete sphere or regular ring from an authenticated full Revolve writes analytically under any finite, valid
+  placement: a shift, a turn or a mirror. The record proves the complete surface before the placement
+  (`closedstep.Coverage.Placed`), and `TagGapOf` bounds the placed tag's distance from the placed record. The one vertex the
+  writer adds keeps within the stated uncertainty with that distance (`export/step_analytic_closed.go`). A sphere uses a
+  north-pole vertex loop. A ring uses two shared circle edges, each used in opposite directions. Any other case falls back
   to the faceted writer. `ReadSTEP` and the body wire receiver read this writer's whole spheres, rings,
-  whole-turn tori, great-circle caps, star-shaped sphere patches, torus patches whose meridians are single edges and horn
+  whole-turn tori, sphere caps, star-shaped sphere patches, torus patches whose meridians are single edges and horn
   torus patches (STEP import I15, I17 and I18 in `agent-docs/format-io-design.md`). They refuse other sphere and torus
   loops this writer admits, and the body wire writer then sends the faceted product.
   Emit one `ADVANCED_FACE`
@@ -131,76 +151,45 @@ representation through the same rigid placement as a solid part.
   states. A torus is a `TOROIDAL_SURFACE` at its `Center` about its `Axis`
   with its major and minor radii (a minor above the major, a spindle torus,
   is written as is). A whole-turn torus has exactly two one-circle loops whose
-  start vertices lie on one azimuth (an exactly zero cross product); it
+  start vertices lie on one azimuth; it
   receives one synthetic seam, the tube circle through both start vertices,
   used twice in opposite directions. A pipe bend
   (`export/step_analytic_bend.go`) has two one-circle loops too, but each
-  circle runs round the tube: its `Axis` is perpendicular to the torus axis,
-  its `Radius` is the torus's `Minor`, its `Center` lies on the tube's centre
-  circle, and its start vertex lies in its plane; the tube clears the axis, and
-  both start vertices lie at one height and one distance from the `Center`,
-  all exactly. Its synthetic seam is the arc about the torus axis through both
+  circle runs round the tube: its `Axis` is perpendicular to the torus axis; the tube clears the axis, and
+  both start vertices lie at one height and one distance from the `Center`.
+  Its synthetic seam is the arc about the torus axis through both
   start vertices, used twice in opposite directions. Two tube circles bound two
   bends that together make the whole torus. The edge-use rule fixes how the
   face walks the circles, the walk has the face on its left, and the seam runs
   through that side, so a bend of more than half a turn is written as itself.
   A torus patch has one loop of at least
   four `Arc3` edges, each about the torus axis (a parallel) or in a plane
-  holding it (a meridian), both kinds present, every meridian's `Radius` the
-  torus's `Minor`, exactly, so the tag holds the tube the meridians run round.
+  holding it (a meridian), both kinds present.
   Its sense follows its outward
   normal against the torus's own, which points away from the tube's centre
   circle, and its loop is reversed when its signed area in the (azimuth, tube
   angle) plane disagrees with that sense. A horn torus patch is a torus whose
   `Minor` equals its `Major`, exactly, so its tube touches its axis at its
   `Center`, bounded by one loop of three `Arc3` edges, each a parallel or a
-  meridian holding both its vertices in its own plane: exactly one vertex at
+  meridian: exactly one vertex at
   the `Center` (the apex), every edge at the apex a meridian, and exactly one
   parallel. A pocket mouth fillet's reflex corner (loop-fillet LF6) is one:
   its connector arc and the two meridians that run down to the apex. It is a
   `TOROIDAL_SURFACE` with both radii equal, walked by the edge-use rule, since
   its apex has no azimuth, and its sense is its outward normal against the
   torus's own at its first vertex off the axis, where the surface has a
-  normal. Its meridians' `Radius` is the torus's `Minor`, exactly, as on a
-  four-edge patch. Every leg only refuses; P2's pocket mouth fillet, r = 1.5,
-  writes its four corners so. The horn patch is a plain `TOROIDAL_SURFACE`
+  normal. The horn patch is a plain `TOROIDAL_SURFACE`
   because that entity has no rule comparing its radii, while
   `DEGENERATE_TOROIDAL_SURFACE` requires its major radius below its minor, and
   no outside STEP reader in this repository checks the result.
   The analytic writer copies each face's tag as it is held: the STEP surface
-  is the float image of the `Plane`, `Cylinder`, `Cone`, `Sphere` or `Torus` tag. A face whose tag
-  is not proven to be the surface the face carries sends the whole body to the faceted writer before
-  any face is read. Such a face states a nonzero `topo.Face.NormalBound` or
-  `topo.Face.HeldNormalBound`, states a nonzero `topo.Face.AxialDelta` (a planar face displaced along
-  its own normal from the level its tag holds), or carries a denoted surface (`topo.Face.Denoted`, a
-  revolve face's record, which a mesh Boolean's retained face keeps) that its tag does not equal
-  exactly. A `Plane`, `Cylinder` or `Torus` tag equals its record when `stitchflux.TagIsDenoted` says
-  so, by exact rational equality on the record's own points; a `Sphere` tag also needs its radius to
-  equal the recorded radius, which `TagIsDenoted` does not read. A `Cone` tag never does:
-  `TagIsDenoted` checks that the meridian lines meet at one apex and that the axis is the record's, but
-  not the tag's own apex or half-angle, and the revolve builds both from a float apex and an `atan2`
-  half-angle. `TagIsDenoted` refuses every cap record, so both caps of a partial revolution depart,
-  the start cap even where it is placed exactly; the body's output is the same either way, since its
-  end cap's angular displacement already refuses it. The check only refuses: such a face is not proven
-  to lie on its tag, so a file stating that surface would claim more than the body proves. `export`
-  reads the face through `internal/facedeparture`, which the root package installs
-  (`reader_install.go`), since a public `Face` exposes none of these fields.
-  The bodies the check sends to the faceted writer include every Loft with a cap not proven to lie
-  exactly on its section plane, which states the loft's vertex displacement (`agent-docs/loft-design.md`
-  §18; a cap on a tilted plane whose held points round off it), every join Loft whose admitted caps
-  state a nonzero plane gap (`agent-docs/prism-boolean-design.md` Part P §4), a Loft bore cylinder
-  with a rounded center or an inexact frame map (`agent-docs/loft-design.md` §18), an extrusion up to
-  a face at an offset whose level no float holds (a `ToFace` stop 0.1 mm above a cap at z = 10), every
-  loop chamfer's corner cone, which is a cap-blend band patch (`agent-docs/modify-design.md` Part R
-  §8.3), every drafted wall, plane or cone, whose tag is a rounding of the tilted surface
-  (`agent-docs/modify-design.md` Part D DD4), every partial revolution, and every revolved cone. Their
-  departures are rounding-sized and differ between architectures.
-  A revolved tube's cylinders and annular caps equal their records and keep the analytic writer, and
-  so does a world-frame Loft of a square with a centred circle hole, whose bore and caps are exact. A
-  revolved ball's sphere and a revolved ring's torus may use the complete-surface arm described above. No producer builds a full conical wall or a
-  cone patch that the analytic writer receives; the arm's own tests write a revolved frustum and the
-  loop chamfer corners through the writer directly.
-  A full cylindrical wall whose two circle start points align exactly with
+  is the float image of the `Plane`, `Cylinder`, `Cone`, `Sphere` or `Torus` tag.
+  Faces that state a departure of rounding size write exact: a Loft's caps and bore, an extrusion up to a face at an offset
+  whose level no float holds, a loop chamfer's corner cone, a drafted wall, a partial revolution and a revolved cone. The
+  bodies the rule sends to the faceted writer include one with a sphere or torus band that states a normal bound and has no
+  record, one whose vertices bound a crossing of two curved walls by more than 1e-7 mm, and one moved so far that the
+  floats there are coarser than that.
+  A full cylindrical wall whose two circle start points align with
   its axis receives one synthetic straight seam edge, used twice in opposite
   directions in its STEP loop. When they do not align, write the two original
   circular loops as separate `FACE_BOUND` entities, without a synthetic seam.
@@ -208,8 +197,7 @@ representation through the same rigid placement as a solid part.
   do not move or project a vertex to manufacture alignment. A circular loop on
   a cylinder is not a `FACE_OUTER_BOUND` (ISO 10303-42:2003 §5.4.17).
   This admits the two-loop topology without asserting the rounded seam points
-  are exactly parallel. The tag-departure gate and the existing STEP precision
-  limitations above remain in force. Plane faces use their source outer and
+  are exactly parallel. Plane faces use their source outer and
   inner loops. A face's plane sense follows its outward normal; reverse its
   loop walks when the source walk opposes that normal. A plane whose outer
   loop is a full circle takes the circle's `Axis` as the placement axis, negated when its
@@ -265,17 +253,17 @@ representation through the same rigid placement as a solid part.
 ## 9. A solid with a cavity, and a body of several lumps
 
 Each lump (`Body.Lumps`) is one solid: its outer shell and its void shells. A lump with a cavity writes a
-`BREP_WITH_VOIDS` in place of the `MANIFOLD_SOLID_BREP`. A body with a cavity or with several lumps is the faceted arm's
-alone: the analytic arm builds the faces of one outer shell.
+`BREP_WITH_VOIDS` in place of the `MANIFOLD_SOLID_BREP`. Both writer arms write every lump and every void shell. One face
+the analytic arm does not take sends the whole body to the faceted arm.
 
 | Decision | Rule |
 |---|---|
 | V1 | Every lump has exactly one non-void shell (`FaceShell.IsVoid` is false). Any number of void shells may follow. A lump without one outer shell is `ErrUnsupported`. |
 | V2 | The mesh has one connected facet set for each shell, and `Mesh.SourceFaces` places every facet in one shell of the body. A count that differs, a facet set that spans two shells, or a shell without facets is `ErrUnsupported`. A cavity that touches its outer shell along an edge or at a vertex, as `Cut` returns it, is one shell of the body and one facet set of the mesh, so STEP writes it as that one shell (`TestSTEPWritesACavityThatTouchesTheOuterShell`). |
 | V3 | The body, not the mesh, names the outer shell of a lump. The mesh only locates each shell's facets. |
-| V4 | Each faceted shell is a `CLOSED_SHELL` of its triangles' planar faces. Each void has its own shell, taken as the mesh winds it toward the cavity, inside an `ORIENTED_CLOSED_SHELL` with the orientation `.T.`. |
+| V4 | Each shell is a `CLOSED_SHELL` of its own faces, or of its triangles' planar faces on the faceted arm. Each void has its own shell, whose faces look into the cavity, as the body's faces and the mesh's winding both do, inside an `ORIENTED_CLOSED_SHELL` with the orientation `.T.`. |
 | V5 | `BREP_WITH_VOIDS(name, outer, (voids))` names the product's solid, the name being the header's. Entity IDs follow the same deterministic order as every file. |
-| V6 | A single-lump solid with no cavity is analytic where the faces allow it. The solid item is `MANIFOLD_SOLID_BREP` or, on the compact faceted stream path, `FACETED_BREP`. |
+| V6 | Any solid is analytic where all its faces allow it. V2, V3 and V8 read the mesh, so they bind the faceted arm; the analytic arm groups the body's faces by the body's own lumps and shells (`export/step_solids.go`, `addAnalyticLumps`) and applies V1. The item of a lump without a cavity is `MANIFOLD_SOLID_BREP` or, for one lump on the compact faceted stream path, `FACETED_BREP`. |
 | V7 | For a solid with cavities or several lumps, one `ADVANCED_BREP_SHAPE_REPRESENTATION` holds one item per lump, in `Body.Lumps` order. |
 | V8 | The signed volume of each facet set only refuses: an outer set whose volume is not positive, or a void set whose volume is not negative, is `ErrUnsupported`, so a mesh wound against its shell's kind is never written as an `ORIENTED_CLOSED_SHELL`. |
 
@@ -294,7 +282,7 @@ parts to `STEPItem{Name, Body, Placement, Tolerance, Color}` as it does for `Thr
 | A1 | The file is an AP214 product structure: one `PRODUCT` per distinct body (first item's name is its id and name), each with its own `ADVANCED_BREP_SHAPE_REPRESENTATION` for solids or
 `MANIFOLD_SURFACE_SHAPE_REPRESENTATION` for sheets, and one assembly `PRODUCT` named by `header.Name` with a `SHAPE_REPRESENTATION`. A flat file of named solids is refused: it has no instances, and a reader may drop solid names. |
 | A2 | Each item is one `NEXT_ASSEMBLY_USAGE_OCCURRENCE` named by the item, placed by an `ITEM_DEFINED_TRANSFORMATION` inside the complex `REPRESENTATION_RELATIONSHIP` / `..._WITH_TRANSFORMATION` / `SHAPE_REPRESENTATION_RELATIONSHIP`, attached by a `CONTEXT_DEPENDENT_SHAPE_REPRESENTATION`. `item_1` is the child representation's origin axis, `item_2` the occurrence's axis from `Placement.Basis()` and `Translation()`. The child is `rep_1`, the parent `rep_2`. Placement never moves geometry, so analytic surfaces stay exact. |
-| A3 | One `GEOMETRIC_REPRESENTATION_CONTEXT`, one application context and one `PRODUCT_DEFINITION_CONTEXT` serve every representation. |
+| A3 | The exact parts share one `GEOMETRIC_REPRESENTATION_CONTEXT` that states the uncertainty, the faceted parts one that states none, and the file has only those it uses. The assembly and its colours use the faceted parts' where there is one, since they state no geometry. One application context and one `PRODUCT_DEFINITION_CONTEXT` serve every representation. |
 | A4 | Each body is written by `planSTEPBody` and the corresponding solid or sheet writer, as in `NewSTEPFile`. Items naming one pointer share one product; they must agree on `Tolerance` and `Color`. |
 | A5 | IDs: shared block, then each body in first-item order, then the assembly product, the occurrence axes, the assembly representation, each item's usage records in input order, and last the colour block. No map is iterated for output; equal inputs and header give equal bytes. |
 | A6 | Tolerance: a zero `STEPItem.Tolerance` uses the call's `tol`; when a held faceted body refuses it with a `*decad.MeshBoundError` (`errors.As`), the body is planned once more at `Floor()`. The held facets do not depend on a tolerance at or above the floor, so the file loses no detail. `STEPPart.HeldFloor` reports it. A non-zero `Tolerance` is used as given and its refusal is returned. Error text is never parsed. |

@@ -64,7 +64,7 @@ func isGreatCircleCap(edge *decad.Edge, sphere decad.Sphere, radius float64) boo
 	return edge.Start().Position().Value.Sub(circle.Center).Dot(circle.Axis) == 0
 }
 
-// addSphereFace writes a sphere patch (supportsAnalyticSpherePatch) as a
+// addSphereFace writes a sphere patch (supportsStatedSpherePatch) as a
 // SPHERICAL_SURFACE at its Center with its Radius, placed about the world's
 // z axis. The STEP surface's normal points away from the centre, so the
 // face sense is the face's outward normal at its first vertex against that

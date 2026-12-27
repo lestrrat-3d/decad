@@ -6313,7 +6313,7 @@ lengthens the seam by at most `(π/2)·r_hi·γ²/4`.
 
 **Unchanged readings.** Clearance (DF6) stays `Suspect`. STEP (DF10) writes
 a patch whose `Face.NormalBound` §5.7 sets as faceted, since
-`facedeparture` reads that bound as a tag departure. A partial fillet charges
+`facedeparture` has no proof of its departure. A partial fillet charges
 none of §5.5–§5.7's terms, so a selection that meets a corner with a
 near-tangent reach in either reading, a radial step, or a restated arc on
 either side refuses (`filletband.Loop.Charged`, SL2).
@@ -11171,7 +11171,7 @@ as reading the tag as the wall.
 | `RetainedEdgeCurve` | the published rule above |
 | `retained_loop_chamfer.go`, `partial_loop_chamfer.go`, `trimgraph`, open and fillet tangent chains | refuse a nonzero δ |
 | a closed chamfer tangent chain | charges δ (`agent-docs/charged-window-chamfer-design.md` §3) |
-| `export/step_analytic.go` | `facedeparture.TagDeparts` reads δ as a departure, so the body takes the faceted writer |
+| `export/step_analytic.go` | `facedeparture.GapOf` adds δ to the face's departure, so the body takes the faceted writer where the sum exceeds the file's stated uncertainty |
 | `parts` joint inference (`parts/faces.go` `addCylinder`) | reads a charged wall as an unread face (`facedeparture.Charged`, installed by the root package), so a joint on it is `Undecided` with `CauseUnreadFace`. Its clearance measurement would otherwise take the tag's radius and axis as the true wall's |
 | `Face.Surface()` and the site builders that read it (`Hole`, `Boss`, `Emboss`, `Thread`, `planarDihedral`) | see the tag with no positional bound, as for a displaced plane or a departed tag (api-design §5, "Surface parameters carry no `Exactness`"). `planarDihedral` reads a design angle from it. `Hole`, `Boss`, `Emboss` and `Thread` take the tag's radius and axis as the true wall's, so a feature placed on a charged wall may sit up to its charge off it; `agent-docs/missing-features.md` lists that gap. `NormalAt` carries the charge |
 
@@ -11198,7 +11198,7 @@ cylinder, a rim torus or cone and a corner sphere built from a charged face are
 not published as retained tags, so the face stays faceted; only a wall the view
 charged states a cylinder's `AxialDelta`. With no charge every tag is published as built. A tangent
 chain other than a closed chamfer chain (Part M §5.3) reads its tags as exact, so a
-plane with any nonzero `AxialDelta` is no wall of it, as `facedeparture.TagDeparts` reads it.
+plane with any nonzero `AxialDelta` is no wall of it.
 
 Gate order: base gates of modify §4 stage 1, then SR1, SR2, SR3, SR6, SR5, SR4,
 then the construction, then SR7. R7 runs its own order (§4.9): recognition,

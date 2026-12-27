@@ -1,6 +1,7 @@
 package contactround
 
 import (
+	"math"
 	"math/big"
 
 	vocab "github.com/lestrrat-3d/decad/report"
@@ -60,13 +61,24 @@ func SphereAtPose(b *topo.Body, pose r3.Transform) (SphereProof, bool) {
 // A rigid placement cannot change its radius or isotropic centroidal inertia.
 func SphereRecord(b *topo.Body) (SphereProof, bool) {
 	rp, arc, ok := turnedHalfDisc(b)
-	if !ok || rp.Ax.DU != 1 || rp.Ax.DV != 0 || arc.Center.V != rp.Ax.AV ||
-		arc.Start.V != arc.Center.V || arc.End.V != arc.Center.V ||
-		arc.Start.U <= arc.Center.U || arc.End.U >= arc.Center.U {
+	if !ok {
 		return SphereProof{}, false
 	}
-	radius := proofarith.DySubScalar(proofarith.MustDyOf(arc.Start.U), proofarith.MustDyOf(arc.Center.U))
-	if proofarith.DyCmp(radius, proofarith.DySubScalar(proofarith.MustDyOf(arc.Center.U), proofarith.MustDyOf(arc.End.U))) != 0 {
+	along, across, ok := axisCoordinates(rp.Ax.DU, rp.Ax.DV)
+	if !ok {
+		return SphereProof{}, false
+	}
+	// The section lies left of the axis direction, so its counter-clockwise arc runs from the far end of the diameter to
+	// the near one.
+	start, center, end := along(arc.Start), along(arc.Center), along(arc.End)
+	level := across(arc.Center)
+	if level != across(sectionrecord.Point2{U: rp.Ax.AU, V: rp.Ax.AV}) ||
+		across(arc.Start) != level || across(arc.End) != level ||
+		start <= center || end >= center {
+		return SphereProof{}, false
+	}
+	radius := proofarith.DySubScalar(proofarith.MustDyOf(start), proofarith.MustDyOf(center))
+	if proofarith.DyCmp(radius, proofarith.DySubScalar(proofarith.MustDyOf(center), proofarith.MustDyOf(end))) != 0 {
 		return SphereProof{}, false
 	}
 	face, ok := oneSphereFace(b)
@@ -125,6 +137,21 @@ func oneSphereFace(b *topo.Body) (*topo.Face, bool) {
 	}
 	_, ok := faces[0].Surface.(surfacegeom.Sphere)
 	return faces[0], ok
+}
+
+// axisCoordinates returns a section point's coordinates along and across an axis of direction (du, dv). Along a sketch
+// axis, either way round, both are the point's own coordinates up to sign, so they are exact. ok is false for any other
+// direction.
+func axisCoordinates(du, dv float64) (along, across func(sectionrecord.Point2) float64, ok bool) {
+	u := func(p sectionrecord.Point2) float64 { return p.U }
+	v := func(p sectionrecord.Point2) float64 { return p.V }
+	switch {
+	case math.Abs(du) == 1 && dv == 0:
+		return func(p sectionrecord.Point2) float64 { return du * p.U }, v, true
+	case du == 0 && math.Abs(dv) == 1:
+		return func(p sectionrecord.Point2) float64 { return dv * p.V }, u, true
+	}
+	return nil, nil, false
 }
 
 // ClassifySphereBox binds the neutral complete-ball result to the

@@ -66,6 +66,8 @@ type reader struct {
 	faces  int
 	// sense is the face-sense sum, one for every face to reuse its storage.
 	sense proof.DyAcc
+	// angleUnit is planeAngleUnit's size in radians, zero until a cone is read.
+	angleUnit float64
 }
 
 // room is the most points a face can place whose triangles still fit the
@@ -804,10 +806,12 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 		return fmt.Errorf("%w: a face has a zero normal", ErrMalformed)
 	}
 	vAxis := normal.Cross(u)
+	var origin r3.Vec
 	project := func(ring []r3.Vec, wantCounterClockwise bool) []polytri.Point {
 		out := make([]polytri.Point, len(ring))
 		for i, p := range ring {
-			out[i] = polytri.Point{p.Dot(u), p.Dot(vAxis)}
+			d := p.Sub(origin)
+			out[i] = polytri.Point{d.Dot(u), d.Dot(vAxis)}
 		}
 		area := 0.0
 		for i := range out {
@@ -822,12 +826,22 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 		}
 		return out
 	}
-	outer2 := project(outerRing, true)
-	holes2 := make([][]polytri.Point, len(holeRings))
-	for i := range holeRings {
-		holes2[i] = project(holeRings[i], false)
+	triangulate := func() ([][3]int, error) {
+		outer2 := project(outerRing, true)
+		holes2 := make([][]polytri.Point, len(holeRings))
+		for i := range holeRings {
+			holes2[i] = project(holeRings[i], false)
+		}
+		_, tris, err := polytri.Triangulate(ctx, outer2, holes2)
+		return tris, err
 	}
-	_, tris, err := polytri.Triangulate(ctx, outer2, holes2)
+	tris, err := triangulate()
+	if errors.Is(err, polytri.ErrDegenerate) {
+		// Far from the model's origin the rounding of a small face's areas can hide its direction. The face is asked
+		// once more, projected from a point of its own, so that the rounding follows its size.
+		origin = outerRing[0]
+		tris, err = triangulate()
+	}
 	if err != nil {
 		// Any other error is the caller's context's, and is returned as it is.
 		if !errors.Is(err, polytri.ErrDegenerate) {

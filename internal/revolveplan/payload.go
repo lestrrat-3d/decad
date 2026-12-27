@@ -331,6 +331,9 @@ type sweptEnd struct {
 	den revolveangle.Angle
 }
 
+// sinCos is the sine and cosine the build places e's points and cap with.
+func (e sweptEnd) sinCos() (sin, cos float64) { return e.den.HeldSinCos(e.phi) }
+
 func (rp Payload) end0() sweptEnd { return sweptEnd{phi: rp.Phi0, den: rp.Den.Phi0} }
 func (rp Payload) end1() sweptEnd { return sweptEnd{phi: rp.Phi1, den: rp.Den.Phi1} }
 
@@ -364,7 +367,8 @@ func (rp Payload) sweptGap(held r3.Vec, at sweptPoint, end sweptEnd) float64 {
 // The bound is zero wherever every comparison is exact, which keeps an
 // ordinary revolve's φ = 0 cap and seam vertices Exact.
 func (rp Payload) sweptVertex(alloc topo.Alloc, b revolvemesh.RevolveBasis, z, rho float64, at sweptPoint, denot denotation.CurveToken, ends ...sweptEnd) *topo.Vertex {
-	held := rp.point(b, z, rho, ends[0].phi)
+	sin, cos := ends[0].sinCos()
+	held := rp.Lift().PointAt(b, rp.Xform, z, rho, sin, cos)
 	gap := 0.0
 	for _, end := range ends {
 		gap = math.Max(gap, rp.sweptGap(held, at, end))

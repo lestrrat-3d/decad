@@ -76,6 +76,11 @@ func (l RevolveLift) Basis() RevolveBasis {
 // must be l.Basis().
 func (l RevolveLift) Point(b RevolveBasis, xform r3.Transform, z, rho, phi float64) r3.Vec {
 	sin, cos := math.Sincos(phi)
+	return l.PointAt(b, xform, z, rho, sin, cos)
+}
+
+// PointAt is Point with the angle's sine and cosine as the caller holds them.
+func (l RevolveLift) PointAt(b RevolveBasis, xform r3.Transform, z, rho, sin, cos float64) r3.Vec {
 	radial := b.E0.Scale(cos).Add(b.E1.Scale(sin))
 	return xform.Apply(b.A3.Add(b.W.Scale(z)).Add(radial.Scale(rho)))
 }

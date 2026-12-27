@@ -105,7 +105,7 @@ func pipeBendsOriented(body *decad.Body, walks map[*decad.Face]bool) (bool, erro
 		if !ok {
 			continue
 		}
-		rims, ok := pipeBendRims(face.Loops(), torus)
+		rims, ok := statedBendRims(face.Loops(), torus)
 		if !ok {
 			continue
 		}
