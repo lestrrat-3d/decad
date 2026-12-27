@@ -131,9 +131,8 @@ func (s blendStrip) clears(box refBox, margin float64, radial func([3]float64) (
 			aMin, aMax = s.radius-hi, s.radius-lo
 		}
 	}
-	// Wholly beyond the walk's wall or on the far side of the face, or running out there from a touch; or wholly past
-	// the strip's width or depth, touching at most its outer line.
-	if aMax < -margin || bMax < -margin || aMax <= margin && aMin < -margin || bMax <= margin && bMin < -margin ||
+	// Check separation from the strip's walls and outer lines after allowing for the stated displacement.
+	if aMax < -margin || bMax < -margin ||
 		aMin >= s.da+margin || bMin >= s.db+margin {
 		return true
 	}
@@ -167,6 +166,15 @@ func (r *State) stripsOf(sel Sel, selected []bool, walks []survey2d.SideWalk, jo
 		}
 		if !s.box.addWalk(eF.Canon, w, f.Z0) {
 			return nil, false
+		}
+		if w.IsCircular() && w.Th1 < w.Th0 {
+			// The offset of a clockwise arc can extend past both join feet at an interior cardinal point.
+			offset := w
+			offset.Radius += setback.Dc
+			factor := offset.Radius / w.Radius
+			offset.StartU, offset.StartV = w.CU+(w.StartU-w.CU)*factor, w.CV+(w.StartV-w.CV)*factor
+			offset.EndU, offset.EndV = w.CU+(w.EndU-w.CU)*factor, w.CV+(w.EndV-w.CV)*factor
+			s.box.addWalk(eF.Canon, offset, f.Z0)
 		}
 		if len(joins) == len(walks) {
 			for _, j := range [2]offset2d.Join{joins[i], joins[(i+1)%len(joins)]} {

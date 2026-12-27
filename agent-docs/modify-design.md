@@ -4433,8 +4433,10 @@ record and refuse when one is not proven clear of what the blend changes.
   between the edge and its two feet. A loop walk changes `a/dc + b/ds <= 1` for a
   chamfer and the corner square outside its circle for a fillet, where `a` is the
   distance into the face (radial beside an arc) and `b` the depth below it.
-- A face that touches only the two sides the blend trims, or only its outer
-  lines, is clear. A face that touches the blend face is not.
+- A face outside the rewrite's audits must be separated from the strip or
+  swept triangle by more than the stated displacement.
+- For a clockwise arc, the box includes the outward offset arc's extrema. The
+  original arc and the two join feet alone can miss part of the sweep.
 - At a loop network's vertex, and beside an earlier blend, a corner can take a
   sphere, so a fillet's circle is not read there.
 - A partial chamfer also holds every earlier blend's box apart from its strips.

@@ -60,10 +60,9 @@ type edgeWedge struct {
 	reach  float64
 }
 
-// clears reports that nothing in box meets what the blend changes, by more than margin. A touch on the edge's two sides
-// or ends is clear; a touch on the blend's own face is not.
+// clears reports that nothing in box meets what the blend changes, by more than margin.
 func (w edgeWedge) clears(box refBox, margin float64) bool {
-	if box.hi[w.axis] <= w.lo+margin || box.lo[w.axis] >= w.hi-margin {
+	if box.hi[w.axis] < w.lo-margin || box.lo[w.axis] > w.hi+margin {
 		return true
 	}
 	p, q := (w.axis+1)%3, (w.axis+2)%3
@@ -81,12 +80,7 @@ func (w edgeWedge) clears(box refBox, margin float64) bool {
 		if side < 0 {
 			nu, nv = -nu, -nv
 		}
-		// The chord is the edge opposite the corner: keep what reaches it from the material side.
-		keep := margin
-		if i == 1 {
-			keep = -margin
-		}
-		poly = clipHalfPlane(poly, func(x [2]float64) float64 { return nu*(x[0]-from[0]) + nv*(x[1]-from[1]) - keep })
+		poly = clipHalfPlane(poly, func(x [2]float64) float64 { return nu*(x[0]-from[0]) + nv*(x[1]-from[1]) + margin })
 		if len(poly) == 0 {
 			return true
 		}
