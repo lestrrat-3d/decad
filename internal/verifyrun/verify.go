@@ -137,12 +137,13 @@ func Run(ctx context.Context, h Hooks, bodies []*topo.Body, cfg verifyConfig) (*
 		report.Interferences = append(report.Interferences, o.interferences...)
 		report.Clearances = append(report.Clearances, o.clearances...)
 		report.Diagnostics = append(report.Diagnostics, o.diagnostics...)
+		report.Touches = append(report.Touches, o.touches...)
 		undecided = undecided || o.undecided
 	}
 
 	report.Status = AggregateStatus(report, undecided)
 	return publishReport(req, report.Bodies, report.Interferences, report.Clearances, report.Diagnostics,
-		skip.inOrder(bodies), report.Status), nil
+		skip.inOrder(bodies), report.Status, report.Touches), nil
 }
 
 // answerHeldChecks runs the unrun held checks (topo.HeldCheck) of bodies on a

@@ -112,8 +112,9 @@ func surveyPublication(in surveyResults) verifypublish.SurveyPublication[*topo.B
 // publishReport builds the document report from its already decided rows.
 func publishReport(req vocab.VerifyRequest, bodies []*BodyReport, interferences []Interference,
 	clearances []Clearance, diagnostics []Diagnostic, skipped []vocab.DiagnosticPairOf[*topo.Body],
-	status vocab.Status) *Report {
+	status vocab.Status, touches []vocab.TouchOf[*topo.Body]) *Report {
 	return &Report{
+		Touches: touches,
 		Request: req, Bodies: bodies, Interferences: interferences,
 		Clearances: clearances, Diagnostics: diagnostics, SkippedPairs: skipped, Status: status,
 	}
