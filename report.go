@@ -74,6 +74,7 @@ const (
 	DiagMotionUndecidedClearance      = report.DiagMotionUndecidedClearance
 	DiagJointBoxBudgetExhausted       = report.DiagJointBoxBudgetExhausted
 	DiagUnprovenConnection            = report.DiagUnprovenConnection
+	DiagSharpInnerCorner              = report.DiagSharpInnerCorner
 )
 
 // DiagnosticPair names two bodies in a pair finding.

@@ -493,6 +493,7 @@ func InheritHeldChecks(ctx context.Context, produced *Body, sources []*Body) {
 	// defect a source already holds explains one the operation assumed.
 	var checks []*HeldCheck
 	for _, source := range sources {
+		produced.SharpWall = produced.SharpWall || source.SharpWall
 		if produced.ownMeshCheck() != nil {
 			checks = appendNewChecks(checks, source.BodyChecks()) // rebuilt from the record, not from a mesh
 			continue
