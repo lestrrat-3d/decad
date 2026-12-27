@@ -42,8 +42,8 @@ import (
 // stackedrecord.Payload when brepOnly is false and every interface matches.
 // Direct BRep routing or an interface miss can produce a breprecord.Payload.
 func TryStackedUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
-	va, aok := stackedunion.OperandFromPayload(cupStack(a))
-	vb, bok := stackedunion.OperandFromPayload(cupStack(b))
+	va, aok := stackedunion.OperandFromPayload(CupStack(a))
+	vb, bok := stackedunion.OperandFromPayload(CupStack(b))
 	if !aok || !bok {
 		return nil, false, nil
 	}
@@ -114,11 +114,11 @@ func TryStackedUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool
 	return stackedunion.Join(ctx, budget, va, vb, reexpress, levels, shift, brepOnly)
 }
 
-// cupStack reads a cup as the stacked record it stores: a floor slab under the
+// CupStack reads a cup as the stacked record it stores: a floor slab under the
 // wall bands (modify-design Part R §9.1). A cup whose offset section is
-// displaced stays a cup, which no union reads: the stacked record charges no
-// displacement to one loop alone.
-func cupStack(payload topo.Payload) topo.Payload {
+// displaced stays a cup, which no Union or Cut reads: the stacked record charges
+// no displacement to one loop alone.
+func CupStack(payload topo.Payload) topo.Payload {
 	if cup, ok := payload.(cupwall.Payload); ok && cup.OffsetDelta == 0 {
 		return cup.Stack
 	}
