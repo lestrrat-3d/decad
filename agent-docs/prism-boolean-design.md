@@ -2898,7 +2898,11 @@ later result too, where the other body leaves the edge alone.
   `EndpointAt` with the operand's position finds the edge there.
   The same list holds the start of an operand's whole circle where the result's
   circle starts at another float of that point. A later Boolean
-  hands the list on, and a placed copy finds nothing by it once it has moved.
+  hands the list on. A copy, a move, a mirror image and a pattern instance hold it
+  under their motion (`carryCorners`): the operand's old position names nothing on
+  them, and the moved one names the edge. Each entry is matched to the one vertex of
+  the new body within the placement's rounding (`topo.SettleCorners`) and dropped
+  where there is none or more than one.
 - **Splits.** The BRep build cuts a circle's wall at every vertex on the circle,
   at every height. A low notch, or a low body joined to a tall one, would so split
   the untouched rim above it. `keepsRoundEdges` finds a rim vertex where only such
@@ -3960,7 +3964,8 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   out, the recipe is refused, and later operations read the record, whose faces
   keep more names.
   Where the faces do not all pair, several arcs in a row of one shape can run along one arc of the other, as where a
-  record keeps an operand's seam on a rim. They have it as a mate only when all of them are picked (`EdgeMates.joinArcs`).
+  record keeps an operand's seam on a rim. They have it as a mate only when all of them are picked (`EdgeMates.joinArcs`), and a selection that
+  finds that whole arc for a part of them is refused.
   Faces pair by their origins, and a mate borders the same faces. A face of an exact record that names itself and keeps
   its source face's name beside that, with no mate by its own name, takes the one face of the mesh left with that source
   name, where no other face without a mate shares it. The other shape

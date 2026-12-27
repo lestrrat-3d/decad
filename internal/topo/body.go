@@ -105,8 +105,8 @@ type Body struct {
 	UnionSources any
 	// HeldCorners lists the vertices that hold an operand's corner at another
 	// float than the operand did, so a selector that names the operand's corner
-	// still finds its edges. It does not change what the body is, and a placed
-	// body, whose vertices are elsewhere, finds nothing by it.
+	// still finds its edges. It does not change what the body is. A moved body
+	// holds them for its own vertices (SettleCorners).
 	HeldCorners []HeldCorner
 	// Area is the body's total surface area. Root Body.Area converts it to
 	// the public Measurement form.

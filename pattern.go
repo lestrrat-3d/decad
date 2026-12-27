@@ -166,6 +166,13 @@ func patternCopies(ctx context.Context, b *Body, spec PatternSpec) ([]*Body, err
 			return nil, err
 		}
 	}
+	for i, instance := range out {
+		motion, err := rp.WorldMotion(i + 1)
+		if err != nil {
+			return nil, err
+		}
+		carryCorners(instance, b, motion)
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
