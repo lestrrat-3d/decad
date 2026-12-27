@@ -4258,3 +4258,4 @@
 2	0.20	TestBlendRimPastTheWallByARounding
 3	0.20	TestSteppedBoxClearanceWhereABoxTouches
 1	0.30	TestClearanceBesideRoundedEdge
+3	1.00	TestTurnedBoreFilletsAfterItsSourceIsMeshed

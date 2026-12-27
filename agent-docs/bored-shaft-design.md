@@ -371,7 +371,9 @@ The image's second shape is the placement of the source's second shape where the
 or an image of one, the shaft's placement followed by the motion composes with no rounding (`boredshaft.ExactImage`), and
 the placed mesh's own placement delta is the motion itself. A mesh turned before takes a later move as what is left after
 undoing its own placement, which rounds.
-The placed mesh is then that of the moved record. Otherwise it is the mesh of the moved faces. A composition that rounds
+The placed mesh is then that of the moved record. Otherwise it is the mesh of the moved faces. A
+turned image states the turn's rounding on its faces, and no blend reads such a face, so the recipe of the ordinary
+mesh meshes the moved faces after a turn (`preferMovedFaces`). A composition that rounds
 can drop a shift that the mesh would keep, and a mesh the Boolean built may sit apart from the faces, so neither is carried
 ahead of that. Where `internal/crossmesh` declines, and under no motion, the second shape is the placement of the source's.
 
