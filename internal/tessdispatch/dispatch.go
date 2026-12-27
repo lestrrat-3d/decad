@@ -96,7 +96,7 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return revolveboretess.Assemble(ctx, b, p, sources, verify >= Boundary)
 	}
 	if p, ok := b.Payload.(boxball.Payload); ok {
-		return boxball.Tessellate(ctx, b, p, chord)
+		return boxball.Tessellate(ctx, b, p, chord, verify >= All)
 	}
 	if p, ok := b.Payload.(revolveinset.Payload); ok {
 		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {

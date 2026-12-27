@@ -15,7 +15,7 @@ import (
 )
 
 // Tessellate samples the sphere octants and the planar notches at shared rim points.
-func Tessellate(ctx context.Context, b *topo.Body, p Payload, chord float64) (*topo.Mesh, error) {
+func Tessellate(ctx context.Context, b *topo.Body, p Payload, chord float64, proofs bool) (*topo.Mesh, error) {
 	n := math.Ceil(2 * math.Sqrt(p.radius/chord))
 	if !(n >= 1 && n <= 512) {
 		return nil, fmt.Errorf("%w: the spherical patch needs more than 512 subdivisions", decaderr.ErrUnsupported)
@@ -132,5 +132,25 @@ func Tessellate(ctx context.Context, b *topo.Body, p Payload, chord float64) (*t
 		}
 	}
 	topobuild.SetFaceBound(m, sphere, bound)
-	return m, topobuild.RequireClosedMesh(m)
+	if err := topobuild.RequireClosedMesh(m); err != nil {
+		return nil, err
+	}
+	if proofs {
+		// The sphere facets and the notch polygon enclose the same octants.
+		// The union and its mesh can differ only in the radial shell of width 2·bound.
+		mul := proofbound.BoundedMul
+		r := proofbound.BoundedAdd(exact(p.radius), exact(bound))
+		shell := mul(mul(exact(8*bound), piScalar()), mul(r, r))
+		m.VolSymDiff = proofbound.AbsSumUpper(shell.Value, shell.Bound)
+		m.AreaSlack = proofbound.AbsSumUpper(b.Area.Value.Base(), b.Area.Bound.Base())
+		for _, t := range m.Triangles {
+			a, b, c := m.Vertices[t[0]], m.Vertices[t[1]], m.Vertices[t[2]]
+			m.AreaSlack = proofbound.AbsSumUpper(m.AreaSlack, proofbound.PerturbedTriangleAreaUpper(a, b, c, 0))
+		}
+		if !proofbound.FiniteVec(r3.Vec{X: m.VolSymDiff, Y: m.AreaSlack}) {
+			return nil, fmt.Errorf("%w: the box and ball mesh proofs are not finite", decaderr.ErrUnsupported)
+		}
+		m.SymDiffOK = true
+	}
+	return m, nil
 }

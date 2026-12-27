@@ -125,19 +125,13 @@ func (p Payload) loop(i, side int) (points [][3]float64, directions map[[3]float
 	if side == 0 {
 		u, v = v, u
 	}
-	var box [4][3]float64
-	for j := range box {
-		box[j] = p.lo
-		if side == 1 {
-			box[j][i] = p.hi[i]
-		}
-		if j == 1 || j == 2 {
-			box[j][u] = p.hi[u]
-		}
-		if j >= 2 {
-			box[j][v] = p.hi[v]
-		}
+	start := p.lo
+	if side == 1 {
+		start[i] = p.hi[i]
 	}
+	box := [4][3]float64{start, start, start, start}
+	box[1][u], box[2][u] = p.hi[u], p.hi[u]
+	box[2][v], box[3][v] = p.hi[v], p.hi[v]
 	directions = make(map[[3]float64]r3.Vec)
 	if p.inward[i] != 1-2*side {
 		return box[:], directions
