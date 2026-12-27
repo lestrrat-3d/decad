@@ -4244,3 +4244,4 @@
 11	1.0	TestHoleCrossLeavesATiltedBoreOnTheMesh
 11	1.0	TestHoleCrossReadsEveryWayOfDrawingTheTool
 11	1.0	TestHoleCrossMeshesWhereItWasMoved
+1	1.00	TestExactUnionIsReadAsFinelyAsItsMesh
