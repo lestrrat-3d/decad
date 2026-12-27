@@ -130,20 +130,66 @@ func HeldChord(b *topo.Body) float64 {
 // face (a sweep, a loft, a curved prism) joins with its mesh's Bound in δ,
 // and planarPairVerdict's verdict rules apply unchanged. A pair with no curved
 // face gains nothing here and is not read.
+//
+// A reading that decides nothing, or states a gap too loosely to use
+// (looseReading), is taken again at heldFinerChord times the chord, which
+// narrows δ. An exact body is then read at least as finely as the mesh a
+// Boolean of its operands would have held.
 func heldPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *topo.Body, clearances bool) (pairkernel.Result, bool, error) {
 	if !planarpose.HasCurvedFace(a) && !planarpose.HasCurvedFace(b) {
 		return pairkernel.Result{}, false, nil
 	}
-	res, ok, err := planarVerdict(ctx, a, b, clearances, func(budget *proofbound.WorkBudget, body *topo.Body) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
-		return planarpose.HeldSolidAtPose(ctx, budget, mesher, body, r3.Identity(), HeldChord(body))
-	})
+	read := func(scale float64) (pairkernel.Result, bool, error) {
+		return planarVerdict(ctx, a, b, clearances, func(budget *proofbound.WorkBudget, body *topo.Body) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
+			return planarpose.HeldSolidAtPose(ctx, budget, mesher, body, r3.Identity(), HeldChord(body)*scale)
+		})
+	}
+	res, ok, err := read(1)
 	if errors.Is(err, planar.ErrWorkLimit) {
 		// A pair too fine for the planar kernel is refused here, as
 		// planarpose.ClassifyExactPair refuses it, and goes on to the
 		// remaining pair checks.
 		return pairkernel.Result{}, false, nil
 	}
-	return res, ok, err
+	if err != nil || !ok || !looseReading(res) {
+		return res, ok, err
+	}
+	finer, finerOK, err := read(heldFinerChord)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return pairkernel.Result{}, false, ctxErr
+	}
+	// The first reading stands wherever the finer one is refused or says no more.
+	if err != nil || !finerOK || finer.Verdict == boundaryaudit.PairUndecided {
+		return res, true, nil
+	}
+	if res.Verdict == boundaryaudit.PairUndecided ||
+		(finer.Verdict == boundaryaudit.PairDisjoint &&
+			pairkernel.GapMeasurement(finer).Bound.Base() < pairkernel.GapMeasurement(res).Bound.Base()) {
+		return finer, true, nil
+	}
+	return res, true, nil
+}
+
+// heldFinerChord scales HeldChord for the second held reading, and
+// looseGapShare is the share of a stated gap its bound may take before that
+// reading is made.
+const (
+	heldFinerChord = 0.125
+	looseGapShare  = 0.125
+)
+
+// looseReading reports a held reading that decided nothing, or a gap whose
+// bound is more than looseGapShare of it.
+func looseReading(res pairkernel.Result) bool {
+	switch res.Verdict {
+	case boundaryaudit.PairUndecided:
+		return true
+	case boundaryaudit.PairDisjoint:
+		gap := pairkernel.GapMeasurement(res)
+		return gap.Bound.Base() > looseGapShare*gap.Value.Base()
+	default:
+		return false
+	}
 }
 
 // planarVerdict decides a pair over the snapshots solidAt reads, under the

@@ -207,7 +207,11 @@ snapshot. Verify takes no chord from its caller, so each body is read at its own
 diagonal times `HeldChordFactor` (`1e-3`), one chord per body whatever its partners. The
 band rule above applies unchanged, with each mesh's `Bound` in `δ`, so a held gap that
 does not clear `δ` stays `boundaryaudit.PairUndecided` and goes on to the read-only
-intersection exactly as before. A pair with no curved face is not read. A scan that
+intersection exactly as before. A reading that decides nothing, or states a gap whose bound
+is more than an eighth of it, is taken once more at an eighth of the chord, about the mesh a
+Boolean of the operands would have held; that reading only narrows: it replaces the first
+where it decides what the first did not or states the gap in a narrower bound, and never
+withdraws a proven overlap. A pair with no curved face is not read. A scan that
 reaches the planar work limit refuses the pair here, as `ContactPair` refuses it, so
 `Verify` still reports every other pair. `verifyrun.PlanarPairVerdict` runs the exact arm
 and then this one. `VerifyMotion` runs both arms in that order at each pose
