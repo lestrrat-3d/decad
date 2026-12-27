@@ -15,7 +15,7 @@ import (
 // by every face of the same class-B build.
 type CanonicalFaceHooks[C comparable] struct {
 	Cylinder func(C) bool
-	Point    func(f, c1, c2 C, at [3]float64, delta float64) ([3]float64, float64, error)
+	Point    func(f, c1, c2 C, at [3]float64, delta float64, natural bool) ([3]float64, float64, error)
 	Record   func(at [3]float64, carriers []C, delta float64)
 }
 
@@ -46,19 +46,17 @@ func CanonicalizeFace[C comparable](region momentinput.Profile, carriers [][]C,
 			j := (i + 1) % n
 			// A line keeps its fixed coordinate exact, so its end takes
 			// precedence over the adjacent arc's scene point.
-			pick, wk := segs[i], walks[i]
+			wk := walks[i]
 			u, v := wk.EndU, wk.EndV
-			bound := boundarywalk.DenotedEndBound(segs[i], wk)
 			if _, line := segs[i].(sectionrecord.LineSeg); !line {
 				if _, nextLine := segs[j].(sectionrecord.LineSeg); nextLine {
-					pick, wk = segs[j], walks[j]
-					u, v, bound = wk.StartU, wk.StartV, boundarywalk.DenotedStartBound(segs[j], wk)
+					u, v = walks[j].StartU, walks[j].StartV
 				}
 			}
 			at := ToX([3]float64{u, v, level}, frame.Axis, frame.Sign)
-			charge := proofbound.AbsSumUpper(proofbound.CutDisplacementAllow(CarrierSpeed(pick)),
-				proofbound.WalkEndBoundAllow(bound))
-			point, pointDelta, err := hooks.Point(face, row[i], row[j], at, charge)
+			cut := max(proofbound.CutDisplacementAllow(CarrierSpeed(segs[i])), proofbound.CutDisplacementAllow(CarrierSpeed(segs[j])))
+			charge := proofbound.AbsSumUpper(cut, JunctionCharge(segs[i], walks[i], segs[j], walks[j]))
+			point, pointDelta, err := hooks.Point(face, row[i], row[j], at, charge, SharedNaturalEnd(segs[i], walks[i], segs[j], walks[j]))
 			if err != nil {
 				return momentinput.Profile{}, nil, 0, err
 			}
@@ -75,6 +73,36 @@ func CanonicalizeFace[C comparable](region momentinput.Profile, carriers [][]C,
 		carriers[li] = row
 	}
 	return momentinput.Profile{Outer: loops[0], Holes: loops[1:]}, carriers, delta, nil
+}
+
+// SharedNaturalEnd reports whether prev and next both end naturally, at a recorded end and no cut, at one point.
+func SharedNaturalEnd(prevSeg sectionrecord.CurveSegment, prev survey2d.SegmentWalk, nextSeg sectionrecord.CurveSegment, next survey2d.SegmentWalk) bool {
+	_, end, okPrev := segmentRange(prevSeg)
+	start, _, okNext := segmentRange(nextSeg)
+	return okPrev && okNext && (end == 0 || end == 1) && (start == 0 || start == 1) &&
+		prev.EndU == next.StartU && prev.EndV == next.StartV
+}
+
+func segmentRange(seg sectionrecord.CurveSegment) (float64, float64, bool) {
+	switch s := seg.(type) {
+	case sectionrecord.LineSeg:
+		return s.TStart, s.TEnd, true
+	case sectionrecord.CircleSeg:
+		return s.TStart, s.TEnd, true
+	case sectionrecord.ArcSeg:
+		return s.TStart, s.TEnd, true
+	}
+	return 0, 0, false
+}
+
+// JunctionCharge bounds how far a point held at either walked end lies from the points that prev and next denote there.
+func JunctionCharge(prevSeg sectionrecord.CurveSegment, prev survey2d.SegmentWalk, nextSeg sectionrecord.CurveSegment, next survey2d.SegmentWalk) float64 {
+	own := max(proofbound.WalkEndBoundAllow(boundarywalk.DenotedEndBound(prevSeg, prev)),
+		proofbound.WalkEndBoundAllow(boundarywalk.DenotedStartBound(nextSeg, next)))
+	if prev.EndU == next.StartU && prev.EndV == next.StartV {
+		return own
+	}
+	return proofbound.AbsSumUpper(own, math.Abs(prev.EndU-next.StartU), math.Abs(prev.EndV-next.StartV))
 }
 
 func mergeCrossingSeams[C comparable](segs []sectionrecord.CurveSegment, carriers []C,

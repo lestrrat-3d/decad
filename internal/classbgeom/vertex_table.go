@@ -38,8 +38,10 @@ type crossingKey[C comparable] struct {
 type crossingEntry struct {
 	value [3]float64
 	delta float64
-	// corner marks a corner of an operand's own record (SeedRecordedCorners).
+	// corner marks a corner of an operand's own record (SeedRecordedCorners) that lies on both its segments' carriers exactly,
+	// where both end naturally. flat is the carrier of its line.
 	corner bool
+	flat   any
 }
 
 // VertexTable gives every scene the same float for a cylinder-plane crossing.
@@ -48,6 +50,7 @@ type VertexTable[C comparable] struct {
 	miss     error
 	table    map[crossingKey[C]]crossingEntry
 	Vertices map[[3]float64]*CrossingVertex[C]
+	keys     map[[3]float64]crossingKey[C] // the key each point was returned for
 	// carriers are the walls and caps of both prisms, and reach their scenes' brepgeom.MergeReach. It is 0 until they are known.
 	carriers []CarrierGeometry
 	ends     []wallEnd
@@ -66,11 +69,13 @@ func NewVertexTable[C comparable](geometry func(C) CarrierGeometry, miss error) 
 		geometry: geometry, miss: miss,
 		table:    map[crossingKey[C]]crossingEntry{},
 		Vertices: map[[3]float64]*CrossingVertex[C]{},
+		keys:     map[[3]float64]crossingKey[C]{},
 	}
 }
 
-// SeedRecordedCorners records every existing circle-line corner with zero
-// displacement before any scene computes a new crossing of those carriers.
+// SeedRecordedCorners records every existing circle-line corner before any scene computes a new crossing of those carriers.
+// A corner owes how far the two segments' denoted ends lie from it: nothing where both end naturally at it and it lies on
+// both carriers exactly.
 func (t *VertexTable[C]) SeedRecordedCorners(prisms [2]CrossingPrism,
 	frames [2]CrossingFrame, carrier func(int, int) C) error {
 	t.noteCarriers(prisms, frames, carrier)
@@ -87,9 +92,13 @@ func (t *VertexTable[C]) SeedRecordedCorners(prisms [2]CrossingPrism,
 			if err != nil {
 				return err
 			}
-			cylinder, plane := ci, gj
+			next, err := boundarywalk.WalkOf(segs[j], nil)
+			if err != nil {
+				return err
+			}
+			cylinder, flat, plane := ci, cj, gj
 			if gj.Cylinder {
-				cylinder, plane = cj, gi
+				cylinder, flat, plane = cj, ci, gi
 			}
 			frame := frames[op]
 			x := ToX([3]float64{w.EndU, w.EndV, 0}, frame.Axis, frame.Sign)
@@ -97,7 +106,16 @@ func (t *VertexTable[C]) SeedRecordedCorners(prisms [2]CrossingPrism,
 			if !ok {
 				return t.miss
 			}
-			t.table[key] = crossingEntry{value: x, corner: true}
+			g := t.geometry(cylinder)
+			free := 3 - g.Axis - plane.Axis
+			natural := SharedNaturalEnd(segs[i], w, segs[j], next)
+			x[plane.Axis] = plane.Level
+			delta := JunctionCharge(segs[i], w, segs[j], next)
+			if proofbound.IsNonFinite(delta) {
+				return t.miss
+			}
+			on := CrossingOffsetUpper(g.Segment, x[free], g.Center[free], plane.Level, g.Center[plane.Axis]) == 0
+			t.table[key] = crossingEntry{value: x, delta: delta, corner: natural && on && delta == 0, flat: flat}
 		}
 	}
 	return nil
@@ -217,9 +235,13 @@ func (t *VertexTable[C]) key2(cylinder C, plane CarrierGeometry, x [3]float64) (
 
 // CanonicalPoint pins a scene junction to three exact plane levels or to the
 // first float recorded for its cylinder-plane crossing key.
-func (t *VertexTable[C]) CanonicalPoint(f, c1, c2 C, x [3]float64, delta float64) (CrossingVertex[C], error) {
+//
+// natural says that the two segments that meet at x both end naturally there (SharedNaturalEnd). Only such a use of a
+// recorded corner, by the recorded cylinder and flat, owes nothing without a proof of the crossing.
+func (t *VertexTable[C]) CanonicalPoint(f, c1, c2 C, x [3]float64, delta float64, natural bool) (CrossingVertex[C], error) {
 	carriers := []C{f, c1, c2}
 	var planes []CarrierGeometry
+	var flats []C
 	var cylinder *C
 	for i, c := range carriers {
 		g := t.geometry(c)
@@ -230,7 +252,7 @@ func (t *VertexTable[C]) CanonicalPoint(f, c1, c2 C, x [3]float64, delta float64
 			cylinder = &carriers[i]
 			continue
 		}
-		planes = append(planes, g)
+		planes, flats = append(planes, g), append(flats, c)
 	}
 	var out [3]float64
 	switch {
@@ -246,9 +268,9 @@ func (t *VertexTable[C]) CanonicalPoint(f, c1, c2 C, x [3]float64, delta float64
 		return CrossingVertex[C]{Point: out, CarrierList: carriers}, nil
 	case len(planes) == 2:
 		g := t.geometry(*cylinder)
-		axial, along := planes[0], planes[1]
+		axial, along, flat := planes[0], planes[1], flats[1]
 		if along.Axis == g.Axis {
-			axial, along = along, axial
+			axial, along, flat = along, axial, flats[0]
 		}
 		if axial.Axis != g.Axis || along.Axis == g.Axis {
 			return CrossingVertex[C]{}, t.miss
@@ -277,8 +299,8 @@ func (t *VertexTable[C]) CanonicalPoint(f, c1, c2 C, x [3]float64, delta float64
 			switch {
 			case proven && held.value[free] == at:
 				return 0
-			case held.corner && held.value[free] == x[free]:
-				return 0 // the record states both segments' end at this very point
+			case natural && held.corner && held.flat == any(flat) && held.value[free] == x[free] && held.value[along.Axis] == x[along.Axis]:
+				return 0 // the recorded corner itself, which lies on both carriers exactly
 			}
 			return max(delta, CrossingOffsetUpper(g.Segment, held.value[free], g.Center[free], along.Level, g.Center[along.Axis]))
 		})
@@ -287,6 +309,7 @@ func (t *VertexTable[C]) CanonicalPoint(f, c1, c2 C, x [3]float64, delta float64
 		}
 		out = entry.value
 		out[g.Axis] = axial.Level
+		t.keys[out] = key
 		return CrossingVertex[C]{Point: out, CarrierList: carriers, Delta: entry.delta}, nil
 	default:
 		return CrossingVertex[C]{}, t.miss
@@ -308,6 +331,15 @@ func (t *VertexTable[C]) hold(key crossingKey[C], p [3]float64, charge func(held
 	entry.delta = max(entry.delta, own)
 	t.table[key] = entry
 	return entry, true
+}
+
+// Charge is what the vertex at a point that CanonicalPoint returned owes now, after every use so far.
+func (t *VertexTable[C]) Charge(point [3]float64) float64 {
+	key, ok := t.keys[point]
+	if !ok {
+		return 0 // three planes meet there, at their exact levels
+	}
+	return t.table[key].delta
 }
 
 // Record registers a canonical vertex with every carrier it was found on.

@@ -1,6 +1,7 @@
 package stackedbrep
 
 import (
+	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -190,7 +191,8 @@ func ubCarrierOf(seg CurveSegment, w survey2d.SegmentWalk) (Carrier, error) {
 	return Carrier{}, brepgeom.ErrStackedWallMiss
 }
 
-// ubEnds reads a segment's two walked ends with their allowances.
+// ubEnds reads a segment's two walked ends with their allowances: how far each lies from the point the segment denotes there.
+// An arc's natural End denotes the point at Start's radius (boundarywalk.DenotedEndBound).
 func ubEnds(seg CurveSegment, w survey2d.SegmentWalk) (ubEnd, ubEnd, error) {
 	t0, t1, err := ubRange(seg)
 	if err != nil {
@@ -204,8 +206,8 @@ func ubEnds(seg CurveSegment, w survey2d.SegmentWalk) (ubEnd, ubEnd, error) {
 		}
 		cut = proofbound.CutDisplacementAllow(speed)
 	}
-	start := ubEnd{p: Point2{U: w.StartU + 0, V: w.StartV + 0}, allow: proofbound.WalkEndBoundAllow(w.StartBound), seg: seg}
-	end := ubEnd{p: Point2{U: w.EndU + 0, V: w.EndV + 0}, allow: proofbound.WalkEndBoundAllow(w.EndBound), seg: seg}
+	start := ubEnd{p: Point2{U: w.StartU + 0, V: w.StartV + 0}, allow: proofbound.WalkEndBoundAllow(boundarywalk.DenotedStartBound(seg, w)), seg: seg}
+	end := ubEnd{p: Point2{U: w.EndU + 0, V: w.EndV + 0}, allow: proofbound.WalkEndBoundAllow(boundarywalk.DenotedEndBound(seg, w)), seg: seg}
 	if t0 != 0 && t0 != 1 {
 		start.allow = proofbound.AbsSumUpper(start.allow, cut)
 		start.cut = true

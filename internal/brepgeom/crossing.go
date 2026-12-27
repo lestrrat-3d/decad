@@ -132,6 +132,30 @@ func CrossingOffsetUpper(a, b sectionrecord.CurveSegment, p sectionrecord.Point2
 	return lineCircleOffset(radical, ca, pu, pv)
 }
 
+// RadialOffsetUpper bounds p's distance from the circle a segment denotes, |d² − R²| / (d + R) ≤ |d² − R²| / R. It is zero
+// where p lies on that circle exactly, and for a line. +Inf where the segment states no carrier.
+func RadialOffsetUpper(seg sectionrecord.CurveSegment, p sectionrecord.Point2) float64 {
+	c, ok := carrierOf(seg)
+	pu, pv := rat(p.U), rat(p.V)
+	if !ok || pu == nil || pv == nil {
+		return math.Inf(1)
+	}
+	if c.line {
+		return 0
+	}
+	du, dv := pu.Sub(pu, c.cu), pv.Sub(pv, c.cv)
+	gap := du.Add(du.Mul(du, du), dv.Mul(dv, dv))
+	gap.Sub(gap, c.r2)
+	if gap.Sign() == 0 {
+		return 0
+	}
+	r := proofarith.FloatRat(proofbound.RatSqrtDown(c.r2))
+	if r == nil || r.Sign() <= 0 {
+		return math.Inf(1)
+	}
+	return proofbound.RatFloatUp(gap.Quo(gap.Abs(gap), r))
+}
+
 // ExactCrossing is the crossing of a's and b's carriers on the side p names, where one of them is a circle and that
 // crossing is a pair of floats exactly (agent-docs/prism-boolean-design.md Part G §5 "Exact crossings"). The two crossings
 // lie at ±√b from the foot of the circle's centre on the line, or on the radical line of two circles, so they are
