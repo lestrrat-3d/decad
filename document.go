@@ -200,14 +200,16 @@ func (d *Document) commitOperationSpanPrefixIn(ctx context.Context, c *Container
 }
 
 // inheritHeldChecks gives each produced body the unrun held checks its
-// geometry rests on: the ones this operation assumed while it built, and those
-// of every input body, whatever its role. A role is not filtered, because a new
-// one that the filter does not list would drop its body's checks, and Verify
-// would read the result as proven.
+// geometry rests on: the ones this operation assumed while it built, those of
+// every input it consumes, whatever its role, and those of an input it reads
+// geometry from and leaves in place. A consumed input is not filtered by role,
+// because a new role that the filter does not list would drop its body's
+// checks, and Verify would read the result as proven. An input that only guides
+// the result, as a mirror plane or a stop face does, passes nothing on.
 func inheritHeldChecks(ctx context.Context, inputs []OperationInput, produced ...*Body) {
 	var sources []*topo.Body
 	for _, in := range inputs {
-		if in.Body == nil {
+		if in.Body == nil || (in.Use != InputConsumed && !readsGeometry(in.Role)) {
 			continue
 		}
 		if len(produced) == 1 && produced[0].cut != nil && produced[0].cut.exact && in.Body.cut != nil {
@@ -227,6 +229,16 @@ func inheritHeldChecks(ctx context.Context, inputs []OperationInput, produced ..
 	for _, body := range produced {
 		topo.InheritHeldChecks(ctx, bodyIdentityNode(body), sources)
 	}
+}
+
+// readsGeometry reports whether an input of this role that stays in place
+// gives the result part of its geometry.
+func readsGeometry(role string) bool {
+	switch role {
+	case operationRoleSource, operationRoleTarget, operationRoleTool, operationRoleOperand, operationRoleSection:
+		return true
+	}
+	return false
 }
 
 type transformPublication struct {
