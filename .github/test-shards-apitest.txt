@@ -4299,3 +4299,4 @@
 1	1.00	TestGapBesidePlacedRoundedNotch
 1	1.00	TestGapBesideUnevenRoundedNotch
 15	0.50	TestCutWithATurnedToolIntoACutBody
+15	0.50	TestCutWithSlantedToolWalls

@@ -3722,11 +3722,12 @@ Y along any reference axis, so a cross-drilled bar takes a hole down its own
 caps.
 
 In the pass that reads round walls by their circle ("Tool inside a round wall"),
-B6 does not bind Y: its walls may slant, as a V, a diamond or a dovetail does.
+a Cut of a BRep may use a tool Y with slanted walls, such as a diamond or a dovetail.
 The through and walk reaches copy Y's section onto each face it pierces, so no
 point is computed. A slanted wall of X is admitted only where its box is strictly
-apart from Y's tube, and it passes into the result as it is. Such a pair takes no
-crossing reach.
+apart from Y's tube. For parallel sweeps the exact orientation of both endpoints
+of each tool line against the target wall line rules out a shared slanted plane.
+A shared plane misses even for disjoint walls. Such a pair takes no crossing reach.
 
 Within that, the built reach is the through-nesting one, decided by exact
 comparisons of recorded coordinates. Let d be the reference axis Y sweeps
