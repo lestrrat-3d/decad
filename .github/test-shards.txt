@@ -770,3 +770,4 @@
 8	0.01	TestOrElseKeepsTheFirstFormsAnswer
 8	0.10	TestSelectionOnTheMeshNeverLeavesOutANamedFace
 15	1.0	TestUnionManyHoledLeavesOperandSources
+15	0.50	TestSharedConeFoldedMoveDeclinesInTheOperation

@@ -1022,7 +1022,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 	}
 	leaveGates := leavesGates(ctx, replay, fixed)
-	if coneMove != nil && !leaveGates {
+	// The scan of a cone move chooses the route: a move that folds declines the join, and the ordinary evaluation
+	// follows. No check left to verification could make that choice, so it runs here.
+	if coneMove != nil {
 		if err := boolshift.RefuseMovedFold(ctx, coneMove.unmoved, mb); err != nil {
 			return Evaluation{}, err
 		}
