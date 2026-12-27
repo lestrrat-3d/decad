@@ -392,7 +392,7 @@ func placeBodyPayload(ctx context.Context, source *Body, d *Document, ref produc
 		}
 		if err == nil {
 			// The placement moves the record alone, so its sources still hold.
-			placed.n.UnionSources, placed.n.HeldCorners = node.UnionSources, node.HeldCorners
+			placed.n.UnionSources = node.UnionSources
 			placed.n.KeptMesh = keptMeshOf(ctx, source)
 		}
 		return placed, err

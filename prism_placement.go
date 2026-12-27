@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -20,6 +21,7 @@ type prismPlacement struct {
 	motion  r3.Transform
 	pattern *resolvedPattern
 	index   int
+	corners []topo.CornerImage // of the source's HeldCorners, settled with the geometry
 
 	sectionSource *prismPlacement
 	sectionMu     sync.Mutex
@@ -110,6 +112,9 @@ func (b *Body) completePrismPlacement() {
 		if err != nil {
 			panic("decad: admitted prism placement failed: " + err.Error())
 		}
+		if len(p.corners) != 0 {
+			node.HeldCorners = topo.SettleCorners(p.corners, topobuild.Vertices(node))
+		}
 		node.GeometryPending = false
 		if section != nil && section.moved.Walks == nil {
 			built, ok := node.ReadPayload().(prismrecord.Payload)
@@ -187,4 +192,25 @@ func sharedPatternPlacements(ctx context.Context, d *Document, rp resolvedPatter
 		out = append(out, instance)
 	}
 	return out, nil
+}
+
+// carryCorners gives moved, the image of source under motion, the corners source holds for its operands
+// (topo.Body.HeldCorners). A placement whose geometry is not built yet settles them when it is. source is not built for it.
+func carryCorners(moved, source *Body, motion r3.Transform) {
+	var images []topo.CornerImage
+	if source.placement != nil {
+		images = source.placement.corners
+	} else if node := ownNode(source); len(node.HeldCorners) != 0 {
+		images = topo.CornerImages(node.HeldCorners, node.ReadPayload().Transform())
+	}
+	if len(images) == 0 {
+		return
+	}
+	images = topo.MoveCorners(images, motion)
+	if moved.placement != nil {
+		moved.placement.corners = images
+		return
+	}
+	node := ownNode(moved)
+	node.HeldCorners = topo.SettleCorners(images, topobuild.Vertices(node))
 }

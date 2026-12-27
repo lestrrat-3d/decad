@@ -838,6 +838,7 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 		if source, ok := ownNode(shape).ReadPayload().(facetedPayload); ok && source.CopyLineage != nil {
 			facetedrecord.BindCopyLineage(ownNode(placed), source.CopyLineage.Source, composed, false, nil)
 		}
+		carryCorners(placed, shape, t)
 		if kind == OperationTransform && boolupstream.Named(ownNode(shape)) {
 			boolupstream.AttachMoved(ownNode(placed), ownNode(shape))
 		}
@@ -1093,6 +1094,7 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 				if err := ctx.Err(); err != nil {
 					return nil, err
 				}
+				carryCorners(reflected, b, motion)
 				return b.publishCopy(ctx, d, kind, reflected, additionalInputs)
 			}
 		}
@@ -1135,7 +1137,7 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 				}
 				copied = reservePrismPlacement(ctx, d, ref, &prismPlacement{source: source, motion: composed})
 				if copied != nil {
-					copied.n.UnionSources, copied.n.HeldCorners = node.UnionSources, node.HeldCorners
+					copied.n.UnionSources = node.UnionSources
 				}
 			}
 		}
@@ -1152,6 +1154,7 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 		if err != nil {
 			return nil, err
 		}
+		carryCorners(copied, shape, motion)
 		if isFaceted && !unchanged {
 			source := node
 			if record := faceted.CopyLineage; record != nil {

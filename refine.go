@@ -205,7 +205,11 @@ func refineCrossedHole(ctx context.Context, d *Document, source *Body, maxBound 
 		if faceted, ok := node.ReadPayload().(facetedPayload); ok {
 			return bodyResult(faceted.CopyUnchanged(ctx, envOf(documentNode(d), ref), node))
 		}
-		return placeBodyPayload(ctx, shape, d, ref, node.ReadPayload().Transform(), false)
+		copied, err := placeBodyPayload(ctx, shape, d, ref, node.ReadPayload().Transform(), false)
+		if err == nil {
+			carryCorners(copied, shape, r3.Identity())
+		}
+		return copied, err
 	}
 	out, ok, err := movedBores(ctx, d, source, r3.Identity(), place)
 	if err != nil {
