@@ -4316,3 +4316,4 @@
 3	0.02	TestTurnedTouchStatesNoGap
 11	0.30	TestSlantedHoleThroughPlateIsExact
 11	0.30	TestSlantedHoleOutsideTheClassIsTheBoolean
+3	5.51	TestParallelPlacedPrismCapsTouchWithinWidth
