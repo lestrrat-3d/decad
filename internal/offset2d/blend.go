@@ -141,7 +141,7 @@ func FilletWithCarriers(walks []survey2d.SideWalk, ci int, r, tol float64, ovA, 
 		return nil, FilletDecisions{}, fmt.Errorf(`%w: a corner walk has no direction`, decaderr.ErrDegenerate)
 	}
 	// S4: a smooth (tangent) or cusped (anti-tangent) corner is no corner.
-	cross := ax*by - ay*bx
+	cross := float64(ax*by) - float64(ay*bx)
 	if math.Abs(cross) <= tol {
 		return nil, FilletDecisions{}, fmt.Errorf(`%w: the two walls meet smoothly — there is no corner to round`, decaderr.ErrDegenerate)
 	}
@@ -272,7 +272,7 @@ func CornerCrossWithCarriers(walks []survey2d.SideWalk, ci int, ovA, ovB *Corner
 	if la == 0 || lb == 0 {
 		return 0, false
 	}
-	return ax*by - ay*bx, true
+	return float64(ax*by) - float64(ay*bx), true
 }
 
 // intersectOffsets intersects two offset curves and returns every root and
@@ -391,7 +391,7 @@ func ChamferWithCarriers(walks []survey2d.SideWalk, ci int, dA, dB, tol float64,
 		return nil, fmt.Errorf(`%w: a corner walk has no direction`, decaderr.ErrDegenerate)
 	}
 	// S4: a smooth (tangent) or cusped (anti-tangent) corner is no corner.
-	if math.Abs(ax*by-ay*bx) <= tol {
+	if math.Abs(float64(ax*by)-float64(ay*bx)) <= tol {
 		return nil, fmt.Errorf(`%w: the two walls meet smoothly — there is no corner to bevel`, decaderr.ErrDegenerate)
 	}
 

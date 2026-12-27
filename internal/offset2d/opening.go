@@ -58,7 +58,7 @@ func readOpening(k, r survey2d.SideWalk, atEnd bool, s, tol float64) (opening, e
 	if la == 0 || lb == 0 {
 		return opening{}, ErrNoDirection
 	}
-	if math.Abs(ax*by-ay*bx) <= tol {
+	if math.Abs(float64(ax*by)-float64(ay*bx)) <= tol {
 		return opening{}, ErrOpeningCorner
 	}
 	if atEnd {
