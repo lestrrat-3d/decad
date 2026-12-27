@@ -1787,6 +1787,7 @@
 7	0.70	TestSectionObliqueCenterSphereFeedsVerifiedExtrude
 7	0.01	TestSectionObliqueCylinderRefusesTwoCapCrossing
 7	0.30	TestSectionOutlineLocalBoundStillChargesFacetsInTheSlab
+7	0.30	TestSectionOutlineLocalBoundWithSurfacePatches
 7	0.01	TestSectionOutlineMissesAndRefusals
 7	0.01	TestSectionRuledLoftRefusesNonexactCrossing
 7	skip	TestSectorRouteDigestCopiedLugs

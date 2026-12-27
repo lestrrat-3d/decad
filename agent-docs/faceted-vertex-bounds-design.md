@@ -628,20 +628,22 @@ read fills before its workers start, the scan of wide corner windows against the
 matching of unplaced corners to vertices (`bindUnplaced`). One build step of the parity index and the first split of the box
 tree run to their end once started.
 
-**The first read.** The answer is a held check with a value (`topo.NewSurfaceCheck`). The body keeps the operands' vertices,
-facets, bounds and surface records as the operation met them; the exact data is built again from those, always the same. The
-first reader computes the patches, and others wait for it. A cancelled read is not kept. A result has one check, which
-includes those of its operands, and a placed or scaled body has one that moves its source's (`topo.MovedSurfaces`). Two operands
-whose facet bounds are all zero are the true solids and get no check. Where a patch has no bound the check refuses:
-`Verify` reports the body undecided, and every other reading states the late wide bound (`Body.LateWide`), which is §3.2.2's.
-Where every patch has a bound but one is marked loose, the check refuses too, so `Verify` decides as it does without a
-bound, and the check still gives its patches (`topo.StatedPatches`). The readings of the whole boundary below state the
-patches' bounds all the same (`topo.StatedSurface`, `Body.StatedWide`): they are proven, and far below the late wide bound.
-A reading of one edge or face does not: a patch says how far apart the two whole boundaries lie, not which edge or face a
-point belongs to, so any refusal widens it to the late bound (`Body.SettledWide`). `ContactPair` has no undecided form,
-so it refuses a body with a patch that has no bound, and answers one with loose patches, whose bounds its classifiers take
-in like any other (`topo.RequireHeldChecksStated`). A reader with several checks reads every
-one of them under its context, past one that refuses (`topo.ReadSurface`), so that none is left for a call without one.
+**The first read.** The answer is a held check with a value (`topo.NewSurfaceCheck`). The body keeps the operands'
+vertices, facets, bounds and surface records as the operation met them; the exact data is built again from those, always
+the same. The first reader computes the patches, and others wait for it. A cancelled read is not kept. A result has one
+check, which includes those of its operands, and a placed or scaled body has one that moves its source's
+(`topo.MovedSurfaces`). A placement charges every moved patch twice the most it raised one vertex's bound, measured
+before a rebuild renumbers the vertices, plus the lift of that rebuild's splits. Two operands whose facet bounds are all
+zero are the true solids and get no check. Where a patch has no bound the check refuses: `Verify` reports the body
+undecided, and every other reading states the late wide bound (`Body.LateWide`), which is §3.2.2's. Where every patch
+has a bound but one is marked loose, the check refuses too, so `Verify` decides as it does without a bound, and the
+check still gives its patches (`topo.StatedPatches`). The readings of the whole boundary below state the patches' bounds
+all the same (`topo.StatedSurface`, `Body.StatedWide`): they are proven, and far below the late wide bound. A reading of
+one edge or face does not: a patch says how far apart the two whole boundaries lie, not which edge or face a point
+belongs to, so any refusal widens it to the late bound (`Body.SettledWide`). `ContactPair` has no undecided form, so it
+refuses a body with a patch that has no bound, and answers one with loose patches, whose bounds its classifiers take in
+like any other (`topo.RequireHeldChecksStated`). A reader with several checks reads every one of them under its context,
+past one that refuses (`topo.ReadSurface`), so that none is left for a call without one.
 
 **No order of calls changes an answer.** Only `Verify` runs a surface check as a condition (`topo.SettleHeldChecks`). Any other
 operation uses a patch's value, or the late wide bound where there is none, and never asks whether the check has been read. The
