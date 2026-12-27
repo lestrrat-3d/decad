@@ -4329,3 +4329,4 @@
 3	0.15	TestShellSidePocketKeptSharp
 3	0.25	TestShellSidePocketMoved
 3	0.15	TestShellSidePocketSections
+10	0.20	TestThroughHoleInATaperedPlate
