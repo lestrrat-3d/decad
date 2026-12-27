@@ -801,10 +801,11 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 	return meshPair(ctx, op, env, a, b, hooks, scale)
 }
 
-// isBRep reports whether p is a BRep, as an already cut body is.
-func isBRep(p topo.Payload) bool {
-	_, ok := p.(breprecord.Payload)
-	return ok
+// turnedBRepTool excludes translations alone. The mesh of a translated
+// pocket retains the rows on a rounded end that a later blend reads.
+func turnedBRepTool(target, tool topo.Payload) bool {
+	_, ok := target.(breprecord.Payload)
+	return ok && tool != nil && target.Transform().Basis() != tool.Transform().Basis()
 }
 
 // plainCylinder reports whether p is a prism of one whole circle with no hole.
@@ -826,7 +827,7 @@ func plainCylinder(p topo.Payload) bool {
 func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
 	_, meshOnly := ctx.Value(meshOnlyKey{}).(struct{})
-	if meshOnly || hooks.Ordinary || op != meshbool.OpCut || needsInsetMesh(a, b) || !plainCylinder(a.Payload) && !isBRep(a.Payload) {
+	if meshOnly || hooks.Ordinary || op != meshbool.OpCut || needsInsetMesh(a, b) || !plainCylinder(a.Payload) && !turnedBRepTool(a.Payload, b.Payload) {
 		return nil, false, nil
 	}
 	tool, ok, err := prismboolean.PlacedTool(ctx, a.Payload, b.Payload, true)

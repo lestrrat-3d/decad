@@ -245,7 +245,8 @@ a prism, a tool that reaches past both of its caps needs no exact image of its o
 `frameChange.through` gives such a tool whole numbers past the caps instead.
 
 The target of the late route (`prismboolean.PlacedTool`) may also be a BRep, such as an already cut body, which has no
-sweep of its own. The tool is then stated in the frame of the target's first face with its axes taken in turn, at that
+sweep of its own. Only a change of placement axes enters this BRep route. A translation alone keeps the existing
+mesh and its rows along rounded ends. The tool is then stated in the frame of the target's first face with its axes taken in turn, at that
 frame's origin, so that the third axis is the tool's sweep (`sweepFrame`), and reads class B. It keeps its own levels
 there, so each must have an exact image. A sweep turned by any other angle misses. A prism target other than a plain
 cylinder keeps the mesh path: its exact result would refuse a `Fillet` or a `Refine` that the mesh answers.
