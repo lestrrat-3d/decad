@@ -4262,3 +4262,7 @@
 3	1.00	TestTurnedBoreSecondCutKeepsItsMesh
 3	0.40	TestSlotAcrossBoredTubeEnd
 3	0.40	TestPocketInASideBetweenBothCaps
+3	0.50	TestContactPairTouchAxisCollarOnEar
+3	0.20	TestContactPairTouchAxisOverhang
+3	0.20	TestContactPairTouchAxisRingRoundShaft
+3	0.20	TestContactPairTouchAxisTiltedFace
