@@ -284,7 +284,7 @@ func BoxRadius(perCoord [3]float64) float64 {
 			return worst
 		}
 		q := proofarith.FloatRat(e)
-		sum.Add(sum, q.Mul(q, q))
+		proofarith.AddRat(sum, sum, proofarith.MulRat(q, q, q))
 	}
 	if sum.Sign() == 0 {
 		return 0
