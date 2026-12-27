@@ -60,9 +60,10 @@ func (b *Engine) AddSpanEnd(c Carrier, p Point2) {
 	b.spanEnds[c][p] = struct{}{}
 }
 
-// spanEndJunction reads the junction of two circle carriers whose walked ends
-// differ, where one end is a cut and the other a natural end at a recorded
-// span end. It returns the natural end with its allowance widened by the
+// spanEndJunction reads the junction of two circle carriers where one end is a
+// cut and the other a natural end at a recorded span end. The two walked ends
+// can be one point or differ, and the two circles need not cross: a slot's end
+// arc only touches its side arc. It returns the natural end with its allowance widened by the
 // distance between the two walked points, and reports whether the junction
 // stands.
 //

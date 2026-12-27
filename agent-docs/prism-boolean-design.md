@@ -2348,8 +2348,9 @@ boss wall continues the window wall below the plate's face.
 - *Span-end junction.* Where sketch puts a span's end at the named arc's
   own bound (its parameter exactly 0 or 1, on a whole reported edge), the
   arc's recorded endpoint is a span end of its class. A circle-circle
-  junction whose two walked ends differ, one a natural end at such a corner
-  and the other a cut on a carrier of the same class, stands at that corner.
+  junction of a natural end at such a corner and a cut on a carrier of the
+  same class stands at that corner, whether the two walked ends differ or
+  not. The two circles need not cross: a slot's end arc only touches its side.
   Its allowance is the larger walk allowance plus the outward L1 distance
   between the two walked ends: the cut end walks within its allowance of the
   point its circle denotes at sketch's certified cut. The published vertex
@@ -4897,8 +4898,11 @@ for the held point, and the vertex owes the largest:
 
 - nothing, where that use proves the crossing and the held point is it;
 - where a use's two segments both end naturally, the distance from the held point to the points that both denote. An arc's
-  `End` denotes the point at its `Start`'s radius (`boundarywalk.DenotedEndBound`), so a recorded corner owes nothing only
-  where it lies on that circle in rational arithmetic. Class B also checks that the use is by the recorded cylinder and flat;
+  `End` denotes the point at its `Start`'s radius (`boundarywalk.DenotedEndBound`), and a corner of a drawn or filleted
+  outline can lie 1e-16 mm off it. A stacked build writes the arc again from the same `Start` to the same `End`, so the
+  readers of the record charge that distance at the one vertex, and the build charges it only where it holds another point
+  (`endCharge`). Class B can restate an arc in a mirrored frame, which swaps the two, so there the corner owes the distance.
+  Class B also checks that the use is by the recorded cylinder and flat;
 - where a use is a cut, that distance and the held point's proven distance from the crossing. A cut without a crossing to
   measure against misses, also where both walks end at one point (`recordedJunction`).
 

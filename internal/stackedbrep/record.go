@@ -170,12 +170,11 @@ func (b *Engine) junction(ci Carrier, ei ubEnd, cj Carrier, sj ubEnd) (Point2, f
 				return p, delta, nil
 			}
 		}
-		if ei.p != sj.p {
-			nat, ok := b.spanEndJunction(ci, ei, cj, sj)
-			if !ok {
-				return Point2{}, 0, brepgeom.ErrStackedWallMiss
-			}
+		if nat, ok := b.spanEndJunction(ci, ei, cj, sj); ok {
 			return b.recordedJunction(ci, cj, nat, nat, circleSide(ci, cj, nat.p))
+		}
+		if ei.p != sj.p {
+			return Point2{}, 0, brepgeom.ErrStackedWallMiss
 		}
 		return b.recordedJunction(ci, cj, ei, sj, circleSide(ci, cj, ei.p))
 	}
@@ -296,8 +295,8 @@ func (b *Engine) hold(key ubKey, p Point2, charge func(held Point2) float64) (he
 // crossingCharge is what a loop charges the held point for a junction whose ends are ei and sj, and whose crossing it reads
 // at p. +Inf declines.
 //   - Nothing, where the loop proves that the crossing is p (brepgeom.Crossings) and p is held.
-//   - Where both ends are natural, the distance from the held point to the points that the two segments denote there. It is
-//     zero only where both ends are the held point, and an arc's End lies on its Start's circle in exact arithmetic.
+//   - Where both ends are natural, the distance from the held point to the points that the two segments denote there
+//     (endCharge).
 //   - Where an end is a cut, that distance and the held point's proven distance from the crossing.
 func crossingCharge(ei, sj ubEnd, p Point2, proven bool) func(Point2) float64 {
 	return func(held Point2) float64 {
@@ -309,11 +308,15 @@ func crossingCharge(ei, sj ubEnd, p Point2, proven bool) func(Point2) float64 {
 }
 
 // endCharge bounds the distance from held to the point that e's segment denotes at e.
+//
+// Where e ends at held, the distance of an arc's End from its Start's circle is left out. The build writes the arc again
+// between the same two points, Start first (brepgeom.ArcPiece), so every reader of the record charges that distance at this
+// End itself. As a charge of the build it would move every face.
 func endCharge(e ubEnd, held Point2) float64 {
 	if e.p == held {
 		return e.allow
 	}
-	return proofbound.AbsSumUpper(e.allow, math.Abs(held.U-e.p.U), math.Abs(held.V-e.p.V))
+	return proofbound.AbsSumUpper(e.allow, e.radial, math.Abs(held.U-e.p.U), math.Abs(held.V-e.p.V))
 }
 
 // tangentCharge is crossingCharge where the held point is a line's exact tangent point with the circle of the held radius
@@ -322,6 +325,9 @@ func endCharge(e ubEnd, held Point2) float64 {
 func tangentCharge(ei, sj ubEnd) func(Point2) float64 {
 	return func(held Point2) float64 {
 		own := max(endCharge(ei, held), endCharge(sj, held))
+		if !ei.cut && !sj.cut && ei.p == held && sj.p == held {
+			return own // the recorded corner, whose arc endCharge leaves to the record
+		}
 		off := max(brepgeom.RadialOffsetUpper(ei.seg, held), brepgeom.RadialOffsetUpper(sj.seg, held))
 		switch {
 		case off == 0:
