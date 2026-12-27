@@ -14,12 +14,14 @@ import (
 // EdgeMates pairs the edges of one shape of a body with those of the other. Where Pair maps the faces, only edges between
 // the same two faces can be mates. The other shape can cut one curve in several pieces, so its edges between two faces are
 // joined end to end into runs, and an edge has the one run that follows its curve (follows). Where Pair maps no faces, an
-// edge has the one edge at its place, if that borders the same faces as far as their origins tell. Both ways a mate is the
+// edge has the one edge at its place, if that borders the same faces as far as their origins tell, and several arcs that
+// run along one arc of the other shape are a set (joinArcs). Both ways a mate is the
 // only candidate in both directions: no other edge follows its curve, and it follows no other one.
 type EdgeMates struct {
 	of map[*topo.Edge][]*topo.Edge
-	// sets hold the edges between two faces whose curves give no proof one by one. The edges of one set and its runs are as
-	// many of each kind, open and closed, and both make up the whole border between the same two faces.
+	// sets hold the edges that have mates only together. Between two paired faces they are those whose curves give no proof
+	// one by one: the edges of one set and its runs are as many of each kind, open and closed, and both make up the whole
+	// border between the same two faces. The others are the arcs of joinArcs.
 	sets []edgeSet
 	// foreign holds the edges of the other shape between two faces whose mates have no edge between them.
 	foreign map[*topo.Edge]bool
@@ -39,6 +41,7 @@ func NewEdgeMates(from, to *topo.Body) EdgeMates {
 				m.of[e] = []*topo.Edge{o}
 			}
 		}
+		m.joinArcs(near, far, topobuild.Faces(from), topobuild.Faces(to))
 		return m
 	}
 	type border [2]*topo.Face
@@ -79,6 +82,39 @@ func NewEdgeMates(from, to *topo.Body) EdgeMates {
 		}
 	}
 	return m
+}
+
+// joinArcs adds, for each arc of far that is still alone, the set of the several arcs of near that run along it end to
+// end. One shape can keep a vertex on a circle, such as an operand's own seam, where the other has none.
+func (m *EdgeMates) joinArcs(near, far []*topo.Edge, nearFaces, farFaces []*topo.Face) {
+	mated := map[*topo.Edge]bool{}
+	for _, to := range m.of {
+		mated[to[0]] = true
+	}
+	for _, o := range far {
+		c, round := o.Curve.(surfacegeom.Arc3)
+		if !round || mated[o] {
+			continue
+		}
+		var pieces []*topo.Edge
+		for _, e := range near {
+			_, round := e.Curve.(surfacegeom.Arc3)
+			if round && len(m.of[e]) == 0 && onCircle(e, c.Center, c.Axis, c.Radius.Base(), 0) &&
+				facesAgree(e, o, farFaces) && facesAgree(o, e, nearFaces) {
+				pieces = append(pieces, e)
+			}
+		}
+		var along []run
+		for _, r := range runs([]*topo.Edge{o}, pieces) {
+			if len(r.edges) > 1 && r.follows(o) {
+				along = append(along, r)
+			}
+		}
+		if len(along) != 1 || slices.ContainsFunc(far, func(other *topo.Edge) bool { return other != o && along[0].follows(other) }) {
+			continue
+		}
+		m.sets = append(m.sets, edgeSet{from: along[0].edges, to: []*topo.Edge{o}})
+	}
 }
 
 // pair matches the edges between two faces with the runs of the other shape between their mates.
