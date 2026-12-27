@@ -279,6 +279,10 @@ non-overlapping. Each side is read from records alone, in exact rationals:
   "The Revolve reach" below). A label bonded flush on a yarn pack, placed at
   a rounded angle, is decided this way.
 
+A drilled pipe with one through bore can supply its own placed outer shaft and bore tool to this proof.
+For interference alone, the check runs before the pair kernel when the pin's cylinder equals the tool's
+and the tool covers the shaft along that cylinder. It relies on the held records of the placed pipe.
+
 The coaxial walk reads Boolean results as the history walk does, any number
 of operands included. Two cylinders match only with equal radii and either
 the same axis line under

@@ -125,3 +125,21 @@ func placedShape(ctx context.Context, o *Body, place func(context.Context, *Body
 	}
 	return placed, err
 }
+
+// DrilledBoreSource returns the exact body a drilled pipe's directly built
+// mesh stands for. A mesh made by a replacement Boolean has no such record.
+func (h historyProducers) DrilledBoreSource(n *topo.Body) *topo.Body {
+	b, owned := n.Owner.(*Body)
+	if !owned || b.cut == nil || !b.cut.exact || !b.cut.direct.Load() {
+		return nil
+	}
+	cut := b.builtCut()
+	if cut == nil || ownNode(cut) != n {
+		return nil
+	}
+	src := ownNode(b)
+	if _, drilled := src.ReadPayload().(boredshaft.Drilled); !drilled {
+		return nil
+	}
+	return src
+}
