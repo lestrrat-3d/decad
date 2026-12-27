@@ -21,9 +21,9 @@ type BodyCarriers struct {
 }
 
 // roundedWallDelta is the largest section displacement, in millimetres, of a
-// prism whose walls themselves moved that still has a carrier model. The pair
-// kernel claims a crossing only beyond its tolerance, at least 1e-9, so a
-// crossing it claims is deeper than this displacement.
+// prism whose walls themselves moved that still has a carrier model: rounding,
+// far inside the pair kernel's own tolerance. The kernel claims no overlap from
+// such a model's crossings.
 const roundedWallDelta = 1e-9
 
 // BuildPrismBodyCarriers reads the same live prism record used to build its

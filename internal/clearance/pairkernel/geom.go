@@ -68,6 +68,10 @@ type bodyGeom struct {
 	// than any carrier does. widenDelta folds it in; the exact certificates of
 	// §6 read carriers alone and keep reading delta and carrierDelta.
 	vertexDelta float64
+	// movedWalls says that some carrier itself lies off the true wall, as a filleted prism's rounded walls do. A crossing
+	// of such carriers proves no overlap: a near-tangent one can be shallower than the displacement however far it lies
+	// from every trim.
+	movedWalls bool
 	// seams are the open strips between the rims of a sweep's runs, which no face covers.
 	seams []clearance.Seam
 }
@@ -120,6 +124,7 @@ func buildBodyGeom(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, bool
 				return nil, false, err
 			}
 			rec = &record
+			g.movedWalls = !record.ExactWalls()
 		}
 		var built clearance.BodyCarriers
 		built, ok, err = clearance.BuildPrismBodyCarriers(budget, pl, rec)

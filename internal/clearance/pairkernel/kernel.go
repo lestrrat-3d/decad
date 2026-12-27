@@ -396,7 +396,7 @@ func Pair(ctx context.Context, a, b *topo.Body, nestingExcluded bool, cache *Cac
 	if sink.Overlap {
 		// The length of a crossing gives no lower bound on how far
 		// a parallel inset wall or a run of a rounded path can move before losing that crossing.
-		if heldApart(a) || heldApart(b) {
+		if heldApart(a) || heldApart(b) || ga.movedWalls || gb.movedWalls {
 			return Result{Verdict: boundaryaudit.PairUndecided, Diam: diam}, nil
 		}
 		return Result{Verdict: boundaryaudit.PairOverlapping, Diam: diam}, nil
@@ -673,7 +673,7 @@ func SheetSolid(ctx context.Context, sheet, solid *topo.Body, boxDisjoint bool, 
 	}
 	if sink.Overlap {
 		// Held faces that cross prove nothing about the true faces they chord.
-		if chord != 0 || heldApart(solid) || heldApart(sheet) {
+		if chord != 0 || heldApart(solid) || heldApart(sheet) || gs.movedWalls || gb.movedWalls {
 			return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidUndecided, Diam: diam}, nil
 		}
 		return boundaryaudit.SheetSolidResult{Verdict: boundaryaudit.SheetSolidCrossing, Diam: diam}, nil
