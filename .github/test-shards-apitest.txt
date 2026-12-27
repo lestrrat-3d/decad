@@ -4245,3 +4245,4 @@
 11	1.0	TestHoleCrossReadsEveryWayOfDrawingTheTool
 11	1.0	TestHoleCrossMeshesWhereItWasMoved
 1	1.00	TestExactUnionIsReadAsFinelyAsItsMesh
+3	0.40	TestHoleInACupIsExact
