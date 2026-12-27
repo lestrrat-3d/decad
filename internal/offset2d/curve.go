@@ -69,7 +69,8 @@ func lineLine(a, b Curve) [][2]float64 {
 		return nil
 	}
 	s := ((b.PX-a.PX)*b.DY - (b.PY-a.PY)*b.DX) / den
-	return [][2]float64{{a.PX + s*a.DX, a.PY + s*a.DY}}
+	// float64() rounds each product, so a corner lands on the same floats on every machine.
+	return [][2]float64{{a.PX + float64(s*a.DX), a.PY + float64(s*a.DY)}}
 }
 
 // lineCircle intersects a line (point + unit direction) with a circle.

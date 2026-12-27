@@ -98,7 +98,9 @@ func hullOf(points [][2]float64) [][2]float64 {
 		for _, p := range points {
 			for len(hull) >= start+2 {
 				a, b := hull[len(hull)-2], hull[len(hull)-1]
-				if (b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]) > 0 {
+				// float64() rounds each product: fused, the difference keeps one product's rounding error and turns a corner
+				// between two stations that all but coincide.
+				if float64((b[0]-a[0])*(p[1]-a[1]))-float64((b[1]-a[1])*(p[0]-a[0])) > 0 {
 					break
 				}
 				hull = hull[:len(hull)-1]
