@@ -4275,3 +4275,4 @@
 3	0.20	TestContactPairTouchAxisTiltedFace
 10	17.00	TestVerifyTouchWithinWidth
 10	0.20	TestChamferAtTheClosedEndOfASlot
+10	0.20	TestPartialChamferOverAPocketFromBelow

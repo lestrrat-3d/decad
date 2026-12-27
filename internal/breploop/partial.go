@@ -485,12 +485,11 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 	n := eF.Axis[2]
 	sideZ, sideDelta := band.SideLevel(f)
 	sideRef := eF.Canon(0, 0, sideZ)[n]
-	if smooth {
-		// sideDelta holds the face's own level displacement too.
-		reach := proofbound.AbsSumUpper(faces[sel.Face].Delta, sideDelta)
-		if err := r.requireStripsClear(sel, selected, blends, cl.Walks, joins, sideRef, reach); err != nil {
-			return breprecord.Payload{}, err
-		}
+	// A face the audits above do not read, such as the floor of a blind pocket, can still cross a strip in space.
+	// sideDelta holds the face's own level displacement too.
+	reach := proofbound.AbsSumUpper(faces[sel.Face].Delta, sideDelta)
+	if err := r.requireStripsClear(sel, selected, blends, cl.Walks, joins, sideRef, reach); err != nil {
+		return breprecord.Payload{}, err
 	}
 	trims := map[int][]map[int]*offset2d.Blend{}
 	for i, on := range selected {
