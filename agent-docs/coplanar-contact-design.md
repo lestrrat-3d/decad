@@ -1848,8 +1848,11 @@ edge, a blend that reaches a hole and one that the prism refuses take the ordina
 blended in the hole's meridian: the corner where the disc meets the wall is rewritten on the material's side, so the
 loop gains a chord or an arc and the hole takes more. Both walls must be whole lines and the blend must end inside the
 hole's wall. `Inset.AddVoid` then admits the new tool, so a blend that reaches the face's outline, another hole or a
-corner blend is no record. A rounded rim's arc is tangent to the flat face: its circle meets the face's level at that
-end alone, where the centre lies exactly under the end (`mseg.touchesAtEnd`). The blend's face is `fillet(i)` or
+corner blend is no record. A blend's feet and connector are floats, so the rewrite proves how far they lie from the
+exact blend with the prism blend's own rounding proof (`brepmodify.LineCornerCharge`), and the part keeps that as its
+meridian's section displacement, as a rounded cap's part does (`Inset.AddChargedVoid`). No bound is no record. A rounded
+rim's arc is tangent to the flat face: it ends exactly over its centre, at the distance of the radius its start denotes
+(`mseg.touchesAtEnd`). The blend's face is `fillet(i)` or
 `chamfer(i)`, and it takes an equal setback or radius whose conversion to millimetres is exact. Upright edges of the
 same selection are blended first, as two calls do. Other straight edges of the same selection are blended after the
 rims, on the mesh of that record (`blendRimThenMesh`).

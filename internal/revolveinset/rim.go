@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 	"strings"
 
@@ -21,8 +22,9 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
-// CornerBlend is the fillet or chamfer of the corner where walks[ci] begins.
-type CornerBlend func(walks []survey2d.SideWalk, ci int) (*offset2d.Blend, error)
+// CornerBlend is the fillet or chamfer of the corner where walks[ci] of loop begins, and a bound on how far its feet and
+// connector lie from the exact blend. ok is false where the corner takes no such blend or no bound is proven.
+type CornerBlend func(loop sectionrecord.LoopRecord, walks []survey2d.SideWalk, ci int) (*offset2d.Blend, float64, bool)
 
 // rimCorner is one corner of a turned hole's meridian: where the disc that opens a flat face ends on the hole's wall.
 type rimCorner struct {
@@ -65,13 +67,13 @@ func (p Payload) RimBlended(ctx context.Context, env topo.Env, edges []*topo.Edg
 		for n < len(corners) && corners[n].part == part {
 			n++
 		}
-		tool, ok, err := p.rimTool(ctx, env, p.Voids[part].Turned, holes[part].Body, corners[:n], kind, corner)
+		tool, move, ok, err := p.rimTool(ctx, env, p.Voids[part].Turned, holes[part].Body, corners[:n], kind, corner)
 		if err != nil || !ok {
 			return nil, false, err
 		}
 		rest := next.Inset
 		rest.Voids = slices.Delete(slices.Clone(next.Voids), part, part+1)
-		in, ok, err := rest.AddVoid(ctx, tool, p.origins)
+		in, ok, err := rest.AddChargedVoid(ctx, tool, p.origins, move)
 		if err != nil || !ok {
 			return nil, false, err
 		}
@@ -110,7 +112,7 @@ func (p Payload) rimOf(holes []Hole, e *topo.Edge) (rimCorner, bool) {
 // rimTool is the turned body of the meridian rp with a blend at each of corners. Its faces carry the names that the faces
 // of body, the hole's body, have from the operands, and each blend its own name.
 func (p Payload) rimTool(ctx context.Context, env topo.Env, rp revolveplan.Payload, body *topo.Body, corners []rimCorner,
-	kind string, corner CornerBlend) (*topo.Body, bool, error) {
+	kind string, corner CornerBlend) (*topo.Body, float64, bool, error) {
 	segs := slices.Clone(rp.Profile.Outer.Segments)
 	faces := topobuild.FacesByRole(body)
 	names := make([][]provenance.Ref, len(segs))
@@ -121,11 +123,13 @@ func (p Payload) rimTool(ctx context.Context, env topo.Env, rp revolveplan.Paylo
 			})
 		}
 	}
+	move := 0.0
 	for _, at := range corners {
-		rewritten, wall, ok, err := rimRewrite(ctx, rp, segs, at.disc, corner)
+		rewritten, wall, charge, ok, err := rimRewrite(ctx, rp, segs, at.disc, corner)
 		if err != nil || !ok {
-			return nil, false, err
+			return nil, 0, false, err
 		}
+		move = max(move, charge)
 		segs = rewritten
 		names = slices.Insert(names, wall, []provenance.Ref{{Producer: env.Ref, Role: fmt.Sprintf("%s(%d)", kind, at.ordinal)}})
 	}
@@ -133,7 +137,7 @@ func (p Payload) rimTool(ctx context.Context, env topo.Env, rp revolveplan.Paylo
 	rp.SourceSideOrigins, rp.Carriers = [][][]provenance.Ref{names}, nil
 	tool, err := revolveplan.Build(ctx, env, rp, freeform.NewFreeformWork())
 	if err != nil {
-		return nil, false, err
+		return nil, 0, false, err
 	}
 	built := topobuild.FacesByRole(tool)
 	for s := range segs {
@@ -142,7 +146,7 @@ func (p Payload) rimTool(ctx context.Context, env topo.Env, rp revolveplan.Paylo
 			face.Origins = append(slices.Clone(names[s]), provenance.Ref{Producer: env.Ref, Role: fmt.Sprintf("side(0,%d)", s)})
 		}
 	}
-	return tool, true, nil
+	return tool, move, true, nil
 }
 
 // blendRole reports the role of a fillet's or a chamfer's face.
@@ -152,9 +156,9 @@ func blendRole(role string) bool {
 
 // rimRewrite blends the corner of segs where the disc at index disc meets the hole's wall. The corner is blended on the
 // material's side: in a loop that runs along the wall and out along the flat face. wall is the index of the new segment
-// in the returned meridian. ok is false unless both walls are whole lines and the blend ends inside the hole's wall.
+// in the returned meridian, and charge bounds how far the blend lies from the exact one. ok is false unless both walls are whole lines and the blend ends inside the hole's wall.
 func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecord.CurveSegment, disc int,
-	corner CornerBlend) ([]sectionrecord.CurveSegment, int, bool, error) {
+	corner CornerBlend) ([]sectionrecord.CurveSegment, int, float64, bool, error) {
 	n := len(segs)
 	line := func(i int) (sectionrecord.LineSeg, bool) {
 		s, ok := segs[i].(sectionrecord.LineSeg)
@@ -162,7 +166,7 @@ func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecor
 	}
 	flat, ok := line(disc)
 	if !ok {
-		return nil, 0, false, nil
+		return nil, 0, 0, false, nil
 	}
 	// How far a point is from the axis, up to the length of the axis direction.
 	off := func(q sectionrecord.Point2) float64 {
@@ -176,25 +180,29 @@ func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecor
 	}
 	wall, ok := line(at)
 	if !ok || off(axis) != 0 {
-		return nil, 0, false, nil
+		return nil, 0, 0, false, nil
 	}
 	other := wall.End
 	if before {
 		other = wall.Start
 	}
 	if before && wall.End != rim || !before && wall.Start != rim {
-		return nil, 0, false, nil
+		return nil, 0, 0, false, nil
 	}
 	length := math.Hypot(other.U-rim.U, other.V-rim.V)
 	radius := math.Hypot(rim.U-axis.U, rim.V-axis.V)
 	if !(length > 0 && radius > 0) {
-		return nil, 0, false, nil
+		return nil, 0, 0, false, nil
 	}
 	// The material's loop reaches past any blend that the wall can hold.
 	scale := (length + radius) / radius
 	out := sectionrecord.Point2{U: (rim.U - axis.U) * scale, V: (rim.V - axis.V) * scale}
 	farRim := sectionrecord.Point2{U: rim.U + out.U, V: rim.V + out.V}
 	farOther := sectionrecord.Point2{U: other.U + out.U, V: other.V + out.V}
+	// The charge is read against the flat face's own line, so the loop's piece of it must lie on that line exactly.
+	if !collinear(axis, rim, farRim) {
+		return nil, 0, 0, false, nil
+	}
 	whole := func(a, b sectionrecord.Point2) sectionrecord.LineSeg {
 		return sectionrecord.LineSeg{Start: a, End: b, TEnd: 1}
 	}
@@ -206,16 +214,15 @@ func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecor
 	loops, err := offset2d.ProfileCornerLoopsBudget(proofbound.NewWorkBudget(ctx),
 		momentinput.Profile{Outer: sectionrecord.LoopRecord{Segments: loop}})
 	if err != nil || len(loops) != 1 {
-		return nil, 0, false, err
+		return nil, 0, 0, false, err
 	}
 	ci := slices.IndexFunc(loops[0].Walks, func(w survey2d.SideWalk) bool { return w.StartU == rim.U && w.StartV == rim.V })
 	if ci < 0 {
-		return nil, 0, false, nil
+		return nil, 0, 0, false, nil
 	}
-	b, err := corner(loops[0].Walks, ci)
-	if err != nil {
-		//nolint:nilerr // A corner that takes no blend of this size is an admission miss; the ordinary route says why.
-		return nil, 0, false, nil
+	b, charge, ok := corner(sectionrecord.LoopRecord{Segments: loop}, loops[0].Walks, ci)
+	if !ok {
+		return nil, 0, 0, false, nil
 	}
 	// onWall is the blend's end on the hole's wall and onFlat its end on the flat face.
 	onFlat, onWall, cut := b.FA, b.FB, b.CutbackB
@@ -223,7 +230,7 @@ func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecor
 		onFlat, onWall, cut = b.FB, b.FA, b.CutbackA
 	}
 	if !(cut < length) {
-		return nil, 0, false, nil
+		return nil, 0, 0, false, nil
 	}
 	joint := b.Connector
 	if before {
@@ -235,11 +242,11 @@ func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecor
 			s.TStart, s.TEnd = s.TEnd, s.TStart
 			joint = s
 		default:
-			return nil, 0, false, nil
+			return nil, 0, 0, false, nil
 		}
 		rewritten := slices.Clone(segs)
 		rewritten[at], rewritten[disc] = whole(other, onWall), whole(onFlat, axis)
-		return slices.Insert(rewritten, disc, joint), disc, true, nil
+		return slices.Insert(rewritten, disc, joint), disc, charge, true, nil
 	}
 	switch s := joint.(type) {
 	case sectionrecord.LineSeg:
@@ -248,11 +255,23 @@ func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecor
 		s.TStart, s.TEnd = s.TEnd, s.TStart
 		joint = s
 	default:
-		return nil, 0, false, nil
+		return nil, 0, 0, false, nil
 	}
 	rewritten := slices.Clone(segs)
 	rewritten[disc], rewritten[at] = whole(axis, onFlat), whole(onWall, other)
-	return slices.Insert(rewritten, disc+1, joint), disc + 1, true, nil
+	return slices.Insert(rewritten, disc+1, joint), disc + 1, charge, true, nil
+}
+
+// collinear proves c on the line through a and b.
+func collinear(a, b, c sectionrecord.Point2) bool {
+	u := func(f float64) *big.Rat { return new(big.Rat).SetFloat64(f) }
+	for _, f := range []float64{a.U, a.V, b.U, b.V, c.U, c.V} {
+		if math.IsInf(f, 0) || math.IsNaN(f) {
+			return false
+		}
+	}
+	gap := func(x, y float64) *big.Rat { return new(big.Rat).Sub(u(x), u(y)) }
+	return new(big.Rat).Mul(gap(b.U, a.U), gap(c.V, a.V)).Cmp(new(big.Rat).Mul(gap(b.V, a.V), gap(c.U, a.U))) == 0
 }
 
 // unnamed takes the names that the tool body gave its own faces out of rp.

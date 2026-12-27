@@ -203,3 +203,18 @@ func (c *cbCorner) chargeRounding(blend *offset2d.Blend, r, sizeDelta float64) b
 	}
 	return okA && okB && !proofbound.IsNonFinite(c.dfA) && !proofbound.IsNonFinite(c.dfB)
 }
+
+// LineCornerCharge bounds how far the feet and the connector of blend, the fillet of radius size or the chamfer at the
+// corner where walks[ci] of loop begins, lie from the exact blend of the two straight segments there. ok is false where
+// no such bound is proven.
+func LineCornerCharge(loop sectionrecord.LoopRecord, walks []survey2d.SideWalk, ci int, blend *offset2d.Blend, size float64) (float64, bool) {
+	n := len(walks)
+	c := &cbCorner{arrive: walks[(ci+n-1)%n], leave: walks[ci]}
+	var okA, okB bool
+	c.a, okA = newCBCarrier(loop.Segments[c.arrive.Segs[len(c.arrive.Segs)-1]], c.arrive, 0)
+	c.b, okB = newCBCarrier(loop.Segments[c.leave.Segs[0]], c.leave, 0)
+	if !okA || !okB || !c.chargeRounding(blend, size, 0) {
+		return 0, false
+	}
+	return max(c.dfA, c.dfB, c.connEps), true
+}

@@ -75,13 +75,37 @@ func (v Part) By(prism prismrecord.Payload) prismrecord.Payload {
 // AddVoid returns in less the full Revolve tool, whose axis is square to the faces it goes through. origins names the prism's faces by role. ok is
 // false when a condition fails or is not decided.
 func (in Inset) AddVoid(ctx context.Context, tool *topo.Body, origins func(role string) []provenance.Ref) (Inset, bool, error) {
+	return in.AddChargedVoid(ctx, tool, origins, 0)
+}
+
+// AddChargedVoid is AddVoid for a tool whose recorded meridian lies within move of the one it stands for. The part keeps
+// that charge, and is proven clear by that much more.
+func (in Inset) AddChargedVoid(ctx context.Context, tool *topo.Body, origins func(role string) []provenance.Ref, move float64) (Inset, bool, error) {
 	v, ok, err := in.anyPart(ctx, meshbool.OpIntersect, tool, origins)
+	if err == nil && ok && move != 0 {
+		ok = v.charge(move)
+	}
 	if err != nil || !ok || !apart(v, in.Voids, v.reach, false) || !apart(v, in.Bosses, v.whole, true) ||
 		in.Host != nil && !holds(in.Prism.Profile, v.centre, v.whole) { // beyond the caps too, the host is near
 		return Inset{}, false, err
 	}
 	in.Voids = append(slices.Clip(in.Voids), v)
 	return in, true, nil
+}
+
+// charge gives v's meridian the displacement move and widens its reach and boxes by as much.
+func (v *Part) charge(move float64) bool {
+	m := ratOf(move)
+	if m == nil {
+		return false
+	}
+	v.Turned.SectionDelta = proofbound.AbsSumUpper(v.Turned.SectionDelta, move)
+	v.Turned.SectionWhole, v.Turned.SectionCutsOnly = true, false
+	v.reach, v.whole = new(big.Rat).Add(v.reach, m), new(big.Rat).Add(v.whole, m)
+	for k := range v.box {
+		v.box[k] = [2]*big.Rat{new(big.Rat).Sub(v.box[k][0], m), new(big.Rat).Add(v.box[k][1], m)}
+	}
+	return true
 }
 
 // AddBoss returns in joined with the full Revolve tool, which stands out of one flat face. The rest of
@@ -609,11 +633,11 @@ func openings(segs []mseg, low, high *big.Rat, charge *big.Rat) ([2]int, bool) {
 	return none, false
 }
 
-// touchesAtEnd reports an arc that ends at level exactly over its centre, which lies d > 0 inside that level: it leaves
-// the flat face tangentially, as a rounded rim does, and every other point of its circle is strictly inside. The circle's
-// radius at that end is d itself. The radius at the other end may differ from it by the rounding of that end.
+// touchesAtEnd reports an arc that ends at level exactly over its centre, which lies d > 0 inside that level, with d its
+// denoted radius: it leaves the flat face tangentially, as a rounded rim does, and every other point of its circle is
+// strictly inside.
 func (s mseg) touchesAtEnd(level, d *big.Rat) bool {
-	if d.Sign() <= 0 || new(big.Rat).Sub(s.rMax2, s.rMin2).Cmp(new(big.Rat).Mul(s.rMin2, big.NewRat(1, 1<<40))) > 0 {
+	if d.Sign() <= 0 || s.r2 == nil || s.r2.Cmp(new(big.Rat).Mul(d, d)) != 0 {
 		return false
 	}
 	return slices.ContainsFunc([]end{s.start, s.end}, func(e end) bool {
