@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
+	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
@@ -123,6 +124,9 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	body, ok, err := analyticRoutes(ctx, op, env, a, b, hooks)
 	if err == nil && !ok && hooks.Inset && op == meshbool.OpUnion {
 		body, ok, err = revolveinset.Union(ctx, env, a, b) // agent-docs/coplanar-contact-design.md §29.6
+		if !hooks.Ordinary && err == nil && !ok {
+			body, ok, err = boxball.Union(ctx, env, a, b)
+		}
 	}
 	if err == nil && !ok {
 		if body, a, b, err = straightSweepRoutes(ctx, op, env, a, b, hooks); err == nil && body == nil {

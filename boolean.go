@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
+	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/contactfaceted"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
@@ -752,10 +753,15 @@ func (b *Body) joinedPipe() bool {
 
 // sewnRecord reports that b's own shape is one of the records of parts sewn together at their flat faces: a prism or
 // a turned body with turned holes, a prism with a joined pipe, or a turned part with straight holes (agent-docs/coplanar-contact-design.md §29.8). The
-// ordinary Boolean is then its second shape. So it is for the record of solids that are apart.
+// ordinary Boolean is then its second shape. So it is for a box and ball joined at a support and for solids that are apart.
 func (b *Body) sewnRecord() bool {
 	_, ok := ownNode(b).ReadPayload().(revolveinset.Bored)
-	return ok || b.turnedHoles() || b.joinedPipe() || b.apartSolids()
+	return ok || b.boxBall() || b.turnedHoles() || b.joinedPipe() || b.apartSolids()
+}
+
+func (b *Body) boxBall() bool {
+	_, ok := ownNode(b).ReadPayload().(boxball.Payload)
+	return ok
 }
 
 // apartSolids reports that b's own shape is the record of solids that are apart (agent-docs/prism-boolean-design.md Part L).
