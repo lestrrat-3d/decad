@@ -73,6 +73,8 @@ type FaceClass struct {
 	// is the reverse: the cap lies round â, on the left of the walk seen from outside.
 	CapCircle int
 	CapSign   int
+	// PatchComplement selects the other side of the fan about the vertex-sum pole.
+	PatchComplement bool
 	// RunA is a torus face's first parallel run in walk order whose predecessor is a meridian; M1 is the meridian
 	// walked next after it and M2 the other meridian, or M1 itself for a band's seam.
 	RunA   []OrientedEdge
@@ -465,9 +467,11 @@ func (c *classifier) sphere(f, surface stepread.Entity, class FaceClass, walked 
 	if !class.Sense {
 		outward = -1
 	}
-	if greatCircleLoop(ws, frame.o, radius) && starShapedPatch(ws, frame.o, outward) {
-		class.Shape = ShapeSpherePatch
-		return class, nil
+	if greatCircleLoop(ws, frame.o, radius) {
+		if _, complement, _, ok := spherePatchPole(ws, frame.o, radius, outward); ok {
+			class.Shape, class.PatchComplement = ShapeSpherePatch, complement
+			return class, nil
+		}
 	}
 	eps := 1e-7 * math.Max(1, radius)
 	for _, e := range ws {
@@ -498,53 +502,6 @@ func (c *classifier) sphere(f, surface stepread.Entity, class FaceClass, walked 
 	}
 	class.Shape, class.CapCircle, class.CapSign = ShapeSphereCap, circle.ID, turn
 	return class, nil
-}
-
-// starShapedPatch is spherePatch's admission, read from the edges' vertex points and float sweeps: a pole the edge
-// starts surround, every edge under a half turn and its start in front of the pole, and the starts turning once
-// round the pole in the face's sense.
-func starShapedPatch(edges []walkedEdge, centre r3.Vec, outward float64) bool {
-	var sum r3.Vec
-	starts := make([]r3.Vec, len(edges))
-	for i, e := range edges {
-		v, ok := e.points[0].Sub(centre).Normalize()
-		if !ok {
-			return false
-		}
-		starts[i] = v
-		sum = sum.Add(v)
-	}
-	pole, ok := sum.Normalize()
-	if !ok {
-		return false
-	}
-	for i, e := range edges {
-		if math.Abs(e.sweep) >= math.Pi || starts[i].Dot(pole) <= 1e-9 {
-			return false
-		}
-	}
-	e1, ok := perpendicular(pole)
-	if !ok {
-		return false
-	}
-	e2 := pole.Cross(e1)
-	azimuth := func(p r3.Vec) float64 {
-		d := p.Sub(centre)
-		return math.Atan2(d.Dot(e2), d.Dot(e1))
-	}
-	total := 0.0
-	for _, e := range edges {
-		d := math.Remainder(azimuth(e.points[len(e.points)-1])-azimuth(e.points[0]), 2*math.Pi)
-		if d <= -math.Pi {
-			d += 2 * math.Pi
-		}
-		d *= outward
-		if !(d > 0) {
-			return false
-		}
-		total += d
-	}
-	return math.Abs(total-2*math.Pi) <= 1e-6
 }
 
 // torus classifies a torus face as torusRows does, from the edges' vertex points and float sweeps.
