@@ -3732,7 +3732,9 @@ other. Both
 sections and all levels must have zero displacement. The lower slab is the
 plate, and the upper slab is the bosses for the top-open and bottom-open calls.
 Each boss has its own lower inset, ledge hole and four root patches, and every
-gate below holds for each. A top opening builds only where there is one boss.
+gate below holds for each. A top opening removes the top of every boss; a
+selection of some of them is refused. Bosses of two heights are more than two
+slabs, which this route does not read.
 `ShellClosed` (`stackedshell.Closed`) accepts that order and the reverse
 order, where the lower slab is narrower.
 The reverse order negates both slab intervals and each section's V coordinate,
