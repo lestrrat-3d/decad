@@ -163,6 +163,17 @@ func ChordVolume(cbp Payload, lms []LoopMesh) float64 {
 	return total
 }
 
+// ConnectorsProven reports whether lm, if it has a reflex connector, states a finite motion for every cap station: the
+// connectors' own, and those of the walls beside them, where each fan ends. The stations of a connector whose order the
+// proof cannot decide have none (tessellation.CapBlendCapMotion), and such a mesh proves no occupied volume.
+// lm.CapMotion must be filled first (CapMotion).
+func ConnectorsProven(lm *LoopMesh) bool {
+	if !slices.ContainsFunc(lm.CapArcStart, func(start int) bool { return start >= 0 }) {
+		return true
+	}
+	return !slices.ContainsFunc(lm.CapMotion, proofbound.IsNonFinite)
+}
+
 // ConnectorVolume is the chord term of the apex fans of one loop's reflex connectors, a part of Mchord
 // (agent-docs/tessellation-reach-design.md §7, "Reflex connector"). height is each cap's band height, and
 // lm.CapMotion must be filled first (CapMotion).

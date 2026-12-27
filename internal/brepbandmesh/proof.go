@@ -88,6 +88,16 @@ func (bc *Band) partialMotion(motion, store, round []float64) {
 	brepfilletmesh.PartialBoundaryMotion(bc.filletInput(), bc.sideDelta, motion, store)
 }
 
+// connectorsProven reports whether every full chamfer band's reflex corners have a proven fan. Motion must have run.
+func connectorsProven(bands []Band) bool {
+	for bi := range bands {
+		if bands[bi].partial == nil && bands[bi].fillet == nil && !capblend.ConnectorsProven(&bands[bi].lm) {
+			return false
+		}
+	}
+	return true
+}
+
 // VolumeTerms is the bands' share of the occupied-volume sum. Its first term
 // is the circular-segment volume between the chamfer bands the record denotes
 // and the ideal chord polyhedron: capblend's ChordVolume over each full
