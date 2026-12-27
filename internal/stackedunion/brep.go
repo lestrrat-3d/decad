@@ -106,8 +106,8 @@ type ubBuild struct {
 	cutDelta float64
 	// severalCells marks an A9 cut slab of more than one region.
 	severalCells bool
-	walk     float64
-	crossing float64
+	walk         float64
+	crossing     float64
 
 	// holedUnion marks a union with a holed record that passed the
 	// pre-filter (holed_gate.go); Cut never sets it. segmentCap is the
