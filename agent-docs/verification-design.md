@@ -1010,6 +1010,11 @@ no boundary, so every shared point lies past one of them, within `r - a <= (r^2 
 largest such figure is `k`. All of it is exact. The point where the boundaries meet must lie farther from the axis
 than the cut tool reaches.
 
+The solid may also be such a Revolve after a chain of Cuts, each the producer that history records for the next body,
+with no warning that moves geometry. The true body is then a subset of the true Revolve, so the depth bound holds for
+it, and no mesh of it is read. Each tool is a prism with straight edges; its corners, with their stated bounds, bound
+how far from the axis it reaches. The meeting point must lie beyond that. Any other step, a move among them, declines.
+
 ### 1.2 Cost and caller deadlines
 
 `internal/verifyrun.bodyCheckWorkers` selects the bounded body-check pool for
