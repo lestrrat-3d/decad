@@ -14,7 +14,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
-	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
@@ -286,15 +285,4 @@ func unnamed(rp *revolveplan.Payload, ref provenance.Producer) {
 		})
 	}
 	rp.SourceSideOrigins = [][][]provenance.Ref{sides}
-}
-
-// StraightSided reports that every turned hole and boss of p, which stands in a prism, has a meridian of straight
-// segments alone, so its walls are cylinders, cones and flat faces.
-func (p Payload) StraightSided() bool {
-	return p.Host == nil && !slices.ContainsFunc(p.Parts(), func(v revolveseat.Part) bool {
-		return slices.ContainsFunc(v.Turned.Profile.Outer.Segments, func(s sectionrecord.CurveSegment) bool {
-			_, line := s.(sectionrecord.LineSeg)
-			return !line
-		})
-	})
 }

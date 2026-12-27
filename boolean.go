@@ -918,12 +918,6 @@ func blendTurned(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery,
 // (agent-docs/coplanar-contact-design.md §29.6). Every other operation reads that one, so it does all it did without the
 // record.
 func (b *Body) keepBoolean(ctx context.Context, op meshbool.OperationKind, x, y *Body, ref producerID, cfg booleanConfig) {
-	// A countersink's or a counterbore's record stands in for the Boolean with its own mesh. A blend on the mesh of a
-	// round tool reads the Boolean's mesh, so those keep the Boolean.
-	if p, ok := ownNode(b).ReadPayload().(revolveinset.Payload); ok && p.StraightSided() {
-		b.keepOwnMesh(ctx, ref)
-		return
-	}
 	b.cut = &cutShape{values: ctx, room: math.Inf(1),
 		build: func(ctx context.Context) (*Body, error) {
 			// A build under private identities takes no such record.
