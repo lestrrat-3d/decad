@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/contactfaceted"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
@@ -701,6 +702,8 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	keep := func(result *Body) {
 		if ofStored {
 			result.fromMeshes = true // it is the ordinary result already
+		} else if rec, ok := ownNode(result).ReadPayload().(breprecord.Payload); ok && !cfg.ordinary && !partial && rec.SlabCut && rec.SectionDelta() != 0 && a.spare == nil && b.spare == nil { // trial
+			result.keepMesh(ctx, op, a, b, ref, cfg)
 		} else if result.sewnRecord() {
 			result.keepBoolean(ctx, op, a, b, ref, cfg)
 		} else if !cfg.ordinary && (partial || a.spare != nil || b.spare != nil) {

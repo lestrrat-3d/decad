@@ -372,7 +372,7 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 	// where the record denotes its faces with no section displacement: a
 	// displaced record refuses the blends and states wider gaps than the mesh
 	// these pairs otherwise get.
-	if b.cut && (b.severalCells || len(b.reach) == 3) && out.SectionDelta() != 0 {
+	if false && b.severalCells && out.SectionDelta() != 0 { // trial
 		return brepPayload{}, errUBMiss
 	}
 	out.SlabCut = b.cut
