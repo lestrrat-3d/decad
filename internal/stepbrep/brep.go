@@ -64,6 +64,9 @@ type reader struct {
 	// (ReadWithTopology).
 	faceOf []int
 	faces  int
+	// A spherical patch in a closed shell must meet an opposing rim walk.
+	checkSphereRims bool
+	sphereRims      map[[2]int][2]int
 	// sense is the face-sense sum, one for every face to reuse its storage.
 	sense proof.DyAcc
 	// angleUnit is planeAngleUnit's size in radians, zero until a cone is read.
@@ -519,15 +522,48 @@ func (r *reader) shell(ctx context.Context, v stepread.Value, flipped bool) erro
 			return fmt.Errorf("%w: #%d has no faces", ErrMalformed, id)
 		}
 		faces, _ := e.Params[1].(stepread.List)
+		first := len(r.tris)
+		r.checkSphereRims, r.sphereRims = e.Name == "CLOSED_SHELL", nil
 		for _, f := range faces {
 			if err := r.visitFace(ctx, f, flipped); err != nil {
 				return err
 			}
 		}
-		return nil
+		return r.checkSphereRimWalks(ctx, r.tris[first:])
 	default:
 		return fmt.Errorf("%w: #%d is a %s, not a shell", ErrMalformed, id, e.Name)
 	}
+}
+
+func (r *reader) checkSphereRimWalks(ctx context.Context, tris [][3]int) error {
+	if len(r.sphereRims) == 0 {
+		return nil
+	}
+	for i, tri := range tris {
+		if i%4096 == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+		for j, a := range tri {
+			b := tri[(j+1)%3]
+			key := [2]int{min(a, b), max(a, b)}
+			if n, ok := r.sphereRims[key]; ok {
+				if a < b {
+					n[0]++
+				} else {
+					n[1]++
+				}
+				r.sphereRims[key] = n
+			}
+		}
+	}
+	for _, n := range r.sphereRims {
+		if n != [2]int{1, 1} {
+			return fmt.Errorf("%w: a spherical rim does not meet an opposing edge walk", ErrMalformed)
+		}
+	}
+	return nil
 }
 
 func (r *reader) visitFace(ctx context.Context, value stepread.Value, flipped bool) error {
@@ -729,7 +765,7 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 		return r.cylinderFace(f, surface, flipped)
 	}
 	if surface.Name == "SPHERICAL_SURFACE" {
-		return r.sphereFace(f, surface, flipped)
+		return r.sphereFace(ctx, f, surface, flipped)
 	}
 	if surface.Name == "TOROIDAL_SURFACE" {
 		return r.torusFace(f, surface, flipped)
