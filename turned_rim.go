@@ -91,6 +91,8 @@ func (b *Body) keepOwnMesh(ctx context.Context, ref producerID) {
 			if err := heldmass.Tighter(view, heldmass.Of(ownNode(b))); err != nil {
 				return nil, err
 			}
+			// The view is built from the record, so it rests on every check the record rests on.
+			topo.InheritHeldChecks(ctx, view, []*topo.Body{ownNode(b)})
 			return bodyHandle(view), nil
 		},
 		floor: func(context.Context) (float64, error) { return 0, nil }}
@@ -110,6 +112,8 @@ func blendRimThenMesh(ctx context.Context, kind OperationKind, b *Body, q *EdgeQ
 	if err != nil || !ok {
 		return nil, err
 	}
+	// No commit publishes this record, so it takes b's checks here.
+	topo.InheritHeldChecks(evalCtx, n, []*topo.Body{ownNode(b)})
 	record := bodyHandle(n)
 	record.keepOwnMesh(evalCtx, ref)
 	mesh, err := record.operandIn(evalCtx)
