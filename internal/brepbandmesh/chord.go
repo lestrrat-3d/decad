@@ -29,6 +29,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/partialband"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -150,6 +151,9 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 				bc, err = chordPartialChamfer(ctx, b, f, cbp, chord)
 			}
 			if err != nil {
+				return nil, nil, err
+			}
+			if err := bc.sharePartialWalls(bp, btopo, openAt, imposed, networkWall, bi); err != nil {
 				return nil, nil, err
 			}
 			bands[bi] = bc
@@ -334,6 +338,46 @@ func chordPartialFillet(ctx context.Context, b breprecord.LoopBand, f breprecord
 	return Band{band: b, face: f, cbp: cbp, start: b.MatSign(f) > 0,
 		sideZ: sideZ, sideDelta: sideDelta,
 		fillet: &brepfilletmesh.Rings{Count: tessellation.FilletRingCount(b.Setback.AxialUpper(), chord)}, partial: partial}, nil
+}
+
+// sharePartialWalls imposes selected band bi's side samples on the wall beside each arc it walks, as a whole-loop band
+// does. The band and the wall would otherwise compute one station two ways, which can differ in the last bit.
+func (bc *Band) sharePartialWalls(bp breprecord.Payload, btopo *breprecord.Topology, openAt map[brepgeom.EdgeKey]int,
+	imposed map[int]tessellation.ChordSamples[*topo.Face], networkWall map[int]bool, bi int) error {
+	e := btopo.Embeds[bc.band.Face]
+	for _, walk := range bc.partial.Walks {
+		side, count := bc.partial.Side[walk.Index], len(walk.Cols)-1
+		if count < 2 || !side.IsCircular() {
+			continue // no station between the ends
+		}
+		key, _ := brepgeom.CurveKey(e, side.SegmentWalk, bc.sideZ)
+		ui, ok := openAt[key]
+		if !ok || !brepgeom.IsRim(btopo.Uses[ui].Part) {
+			continue
+		}
+		points := make([]sectionrecord.Point2, count+1)
+		bounds := make([]proofbound.WalkEndBound, count+1)
+		for k, c := range walk.Cols {
+			points[k], bounds[k] = bc.partial.Columns[c].Side, bc.partial.Columns[c].SideBound
+		}
+		face := btopo.Uses[ui].Face
+		wall := bp.Faces[face]
+		// The band's one walk is a ring of two: its stations, then its end.
+		err := shareWall(imposed, networkWall, face, bi, tessellation.BandWallInput{
+			FaceEmbed: e, WallEmbed: btopo.Embeds[face],
+			WallSegment: wall.Wall, WallWalk: btopo.Walls[face],
+			WalkIndex: 0, SideLevel: bc.sideZ, WallHeight: wall.Z1 - wall.Z0,
+			Counts: []int{count, 0}, SideStarts: []int{0, count}, SidePoints: points, SideBounds: bounds,
+			SideSag: []float64{tessellation.ChordSagitta(side.Radius, math.Abs(side.Th1-side.Th0), count), 0},
+		})
+		if err != nil {
+			return err
+		}
+		for k, c := range walk.Cols {
+			bc.partial.Columns[c].Side, bc.partial.Columns[c].SideBound = points[k], bounds[k]
+		}
+	}
+	return nil
 }
 
 // shareWall imposes whole-loop band bi's side ring on the wall of face, or, where another whole-loop band imposed the wall

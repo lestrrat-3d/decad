@@ -4231,3 +4231,4 @@
 3	1.00	TestSectionPairGap
 10	5.00	TestBallBesideAFacetBody
 3	0.50	TestCrossingRodsOnTheirOwnPlanes
+3	1.00	TestBlendOfAnEdgeEndingOnARoundMeshes

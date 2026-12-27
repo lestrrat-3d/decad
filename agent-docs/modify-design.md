@@ -7389,7 +7389,9 @@ in-plane sagitta). Two whole-loop bands on one wall, such as a pocket's mouth
 and floor at a rounded corner, both take the larger of their two counts
 (`brepbandmesh.chordFullBands`), and the second band takes the first one's
 points on that wall (`tessellation.TakeBandWall`), because a station computed
-from the arc's other end can differ in its last bit. `n_φ = ⌈(π/2) / (2·acos(1 − tol_φ/r))⌉` with `tol_φ` half
+from the arc's other end can differ in its last bit. A partial band does the
+same on each arc it walks: it imposes its side samples on the wall beside that
+arc, at its own count (`brepbandmesh.Band.sharePartialWalls`). `n_φ = ⌈(π/2) / (2·acos(1 − tol_φ/r))⌉` with `tol_φ` half
 the chord budget, at least 2 and at most 4096
 (`tessellation.MaxFilletRings`). The boss shell's root band (modify-general
 §3.1a) raises `n_φ` to `⌈s·π/(4·c)⌉`, with `c` the whole chord budget
