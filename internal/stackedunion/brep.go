@@ -381,6 +381,7 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 		// operand stack read by OperandFromPayload.
 		out.PointQueryCut = &breprecord.CutOperands{Target: b.st.va.Proxy, Tool: b.st.vb.Proxy}
 	}
+	out.SectionPair = b.pairedSection(out)
 	return out, nil
 }
 

@@ -4283,3 +4283,6 @@
 1	2.00	TestShellTwoRectangularFeatures
 1	0.50	TestShellTwoBossesOfTwoHeightsRefused
 15	0.50	TestUnionBesideCutFarFromRoundHoleSections
+1	1.00	TestGapBesideRoundedSideNotch
+1	1.00	TestRoundedSideNotchTouchStaysOpen
+1	1.00	TestGapBesidePlacedRoundedNotch
