@@ -779,6 +779,15 @@ trimmed inner face alone and asks the oracle nothing:
   counter for them, and the cells at `b = +∞`, which never prune, go last in
   queue order. The walk is the one a full stable sort gives.
 
+  A line × circle cell in general position prunes a second time before its
+  bracket search, on a closer bound than the boxes' (`segmentCircleLower`,
+  `internal/clearance/curvecells/cells.go`): the segment's height over the
+  circle's plane and its distance from the rim within it, less
+  `EnvelopeCharge`. A segment over the inside of an arc lies as close to the
+  arc's box as their planes, however far it runs from the rim. The cell's
+  candidates are distances between the segment and the circle, so the argument
+  above holds for them.
+
   A vertex × face, vertex × edge or line × line cell reads its exact
   distance only after the trim keeps both feet. The sink drops a candidate
   whose foot the trim rejects without reading its distance (§3), so the

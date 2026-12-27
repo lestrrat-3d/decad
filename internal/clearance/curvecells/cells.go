@@ -749,6 +749,12 @@ func (k *Kernel) lineCircleEE(el, ec *clearance.CEdge, sink *clearance.CellSink)
 		sink.Coarse(el.Box, ec.Box, el.Witnesses(k.tol), ec.Witnesses(k.tol))
 		return
 	}
+	// The boxes of an arc and of a segment over it are as close as their planes,
+	// however far the segment runs from the rim. The bound below reads that
+	// distance too, so the search is left out where it cannot hold the minimum.
+	if sink.Pruned(segmentCircleLower(el.A, el.B, ec)) {
+		return
+	}
 	cp := spine.CircleParam{
 		C: [3]float64{ec.Center.X, ec.Center.Y, ec.Center.Z},
 		U: [3]float64{ec.RefU.X, ec.RefU.Y, ec.RefU.Z},
@@ -765,6 +771,33 @@ func (k *Kernel) lineCircleEE(el, ec *clearance.CEdge, sink *clearance.CellSink)
 		admit := clearance.AdmitState(clearance.LineParamAdmit(el, c.Fa, k.tol), clearance.CircleAngleAdmit(ec, th, k.tol+(c.Hi-c.Lo)))
 		sink.Candidate(k.tol, admit, c.Lo, c.Hi, c.Exact, c.Fa, c.Fb)
 	}
+}
+
+// segmentCircleLower bounds from below the distance from the segment a b to the
+// circle of e. The height over the circle's plane is at least the lower of the
+// two ends' heights where both ends lie on one side. Within the plane, a segment
+// inside the circle is at least the radius less its farther end's distance from
+// the axis, and one outside is at least its own distance from the axis less the
+// radius. The two are square to each other. Each reading gives up the rounding
+// of the coordinates and of the circle's float axis.
+func segmentCircleLower(a, b r3.Vec, e *clearance.CEdge) float64 {
+	charge := clearance.EnvelopeCharge([]r3.Vec{e.Center, a, b}, e.Radius)
+	ra, rb := a.Sub(e.Center), b.Sub(e.Center)
+	ha, hb := ra.Dot(e.Axis), rb.Dot(e.Axis)
+	height := 0.0
+	if (ha > 0) == (hb > 0) {
+		height = math.Min(math.Abs(ha), math.Abs(hb))
+	}
+	qa, qb := ra.Sub(e.Axis.Scale(ha)), rb.Sub(e.Axis.Scale(hb))
+	radial := e.Radius - math.Max(qa.Len(), qb.Len())
+	if radial <= 0 {
+		near := qa
+		if d := qb.Sub(qa); d.Dot(d) > 0 {
+			near = qa.Add(d.Scale(math.Max(0, math.Min(1, -qa.Dot(d)/d.Dot(d)))))
+		}
+		radial = near.Len() - e.Radius
+	}
+	return math.Hypot(math.Max(0, height-charge), math.Max(0, radial-charge)) - charge
 }
 
 // PrincipalCircleEdgeGap proves the minimum over two complete circles whose
