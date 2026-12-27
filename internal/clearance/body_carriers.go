@@ -18,6 +18,8 @@ import (
 type BodyCarriers struct {
 	Faces []*CFace
 	Delta float64
+	// Moved says that a wall itself may lie off the denoted one.
+	Moved bool
 }
 
 // roundedWallDelta is the largest section displacement, in millimetres, of a
@@ -77,13 +79,22 @@ func prismCarrierFrame(pp prismrecord.Payload) PrismCarrierFrame {
 }
 
 // BuildBrepBodyCarriers reads the record's own face order and refuses route-L
-// bands and displaced sections before it builds any face carrier.
+// bands before it builds any face carrier. A displaced section has a model only
+// with the record's SectionPair, and the model charges that and says Moved.
 func BuildBrepBodyCarriers(budget *proofbound.WorkBudget, bp breprecord.Payload) (BodyCarriers, bool, error) {
 	var no BodyCarriers
-	if bp.SectionDelta() != 0 || bp.HasPatches() {
+	paired := 0.0
+	if bp.SectionDelta() != 0 {
+		charge, ok := bp.PairedCharge()
+		if !ok {
+			return no, false, nil
+		}
+		paired = charge
+	}
+	if bp.HasPatches() {
 		return no, false, nil
 	}
-	pointTerm, tiltTerm := 0.0, 0.0
+	pointTerm, tiltTerm, sectionTerm := 0.0, 0.0, 0.0
 	var faces []*CFace
 	for _, f := range bp.Faces {
 		if err := budget.Step(); err != nil {
@@ -126,9 +137,10 @@ func BuildBrepBodyCarriers(budget *proofbound.WorkBudget, bp breprecord.Payload)
 		faces = append(faces, face)
 		pointTerm = math.Max(pointTerm, face.LiftRound)
 		tiltTerm = math.Max(tiltTerm, BodyFaceTiltDelta([]*CFace{face}, f.Frame, bp.Xform))
+		sectionTerm = math.Max(sectionTerm, proofbound.ProductUpper(pp.LiftFactor(), paired))
 	}
-	delta := proofbound.AbsSumUpper(pointTerm, bp.AxialDelta(), tiltTerm)
-	return BodyCarriers{Faces: faces, Delta: delta}, true, nil
+	delta := proofbound.AbsSumUpper(pointTerm, bp.AxialDelta(), tiltTerm, sectionTerm)
+	return BodyCarriers{Faces: faces, Delta: delta, Moved: paired != 0}, true, nil
 }
 
 func brepCarrierWalk(seg sectionrecord.CurveSegment) (survey2d.SegmentWalk, bool) {

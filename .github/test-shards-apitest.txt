@@ -4293,3 +4293,6 @@
 10	0.10	TestLoftUnequalCountsNamesSplits
 10	0.10	TestLoftChainLineAgainstArcStaysRefused
 9	4.50	TestMovedToolAtOldHole
+1	1.00	TestGapBesideRoundedSideNotch
+1	1.00	TestRoundedSideNotchTouchStaysOpen
+1	1.00	TestGapBesidePlacedRoundedNotch

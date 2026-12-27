@@ -158,6 +158,7 @@ func buildBodyGeom(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, bool
 		if ok && err == nil {
 			g.faces = append(g.faces, built.Faces...)
 			g.delta, g.carrierDelta = built.Delta, built.Delta
+			g.movedWalls = built.Moved
 		}
 	case cupwall.Payload:
 		// A cavity or outer region with a proven displacement stays without a model: that bound says how far the record
