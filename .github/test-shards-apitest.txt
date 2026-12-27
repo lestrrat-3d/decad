@@ -4233,6 +4233,7 @@
 1	4	TestSTEPExactBlendedParts
 1	0.01	TestSTEPWritesAnOffsetToFaceCap
 4	2	TestSTEPExactCavities
+3	0.20	TestSTEPFlushHemisphere
 4	4	TestSTEPRoundPartsKeptAsFacets
 5	3	TestSTEPExactTurnedParts
 10	0.50	TestShellNeverDropsANamedOpening

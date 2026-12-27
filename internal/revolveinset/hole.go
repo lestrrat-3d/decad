@@ -3,13 +3,42 @@ package revolveinset
 import (
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
+// equatorialOpening reports whether h is a spherical part with one equatorial opening outside the start cap.
+func (h Hole) equatorialOpening() bool {
+	var disc *topo.Face
+	for i, face := range h.Discs {
+		if face == nil {
+			continue
+		}
+		if disc != nil || h.At[i] == 0 {
+			return false
+		}
+		disc = face
+	}
+	if disc == nil || len(disc.Loops) != 1 || len(disc.Loops[0].CoEdges) != 1 {
+		return false
+	}
+	edge := disc.Loops[0].CoEdges[0].Edge
+	rim, ok := edge.Curve.(surfacegeom.Circle3)
+	if !ok {
+		return false
+	}
+	for _, face := range edge.Faces {
+		if sphere, ok := face.Surface.(surfacegeom.Sphere); ok {
+			return rim.Center == sphere.Center && rim.Radius.Base() == sphere.Radius.Base()
+		}
+	}
+	return false
+}
+
 // copied returns h with nodes of its own for its faces, loops, edges and vertices. The copy stands for the same points, so
 // it keeps every reading and certificate. Its body has the topology, the origin, the volume, the centroid and the bounds alone.
-func (h Hole) copied(alloc topo.Alloc) Hole {
+func (h Hole) copied(alloc topo.Alloc, reverseWalk bool) Hole {
 	body := alloc.NewBody()
 	body.Kind, body.Solid, body.Origin, body.Doc = h.Body.Kind, h.Body.Solid, h.Body.Origin, h.Body.Doc
 	body.Volume, body.Centroid, body.Bounds = h.Body.Volume, h.Body.Centroid, h.Body.Bounds
@@ -41,6 +70,7 @@ func (h Hole) copied(alloc topo.Alloc) Hole {
 			for k, use := range loop.CoEdges {
 				face.Loops[i].CoEdges[k].Edge = edges[use.Edge]
 			}
+			face.Loops[i].CoEdges = topobuild.LoftLoopCoedges(face.Loops[i].CoEdges, reverseWalk)
 		}
 	}
 	for _, old := range h.Body.Lumps {
