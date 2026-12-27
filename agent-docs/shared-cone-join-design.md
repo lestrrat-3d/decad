@@ -65,7 +65,9 @@ moved facet turns over, or when `d` exceeds half the distance of §2 within whic
 can still end with a volume error slightly above the ordinary one, because each join may add up to 2%.
 
 The chain gate allows the second operand `d` on top of its limit, since its own mesh is no coarser than before.
-`Verify` repeats the attempt from the bodies and the recorded chords, and scans the moved mesh for folds.
+The attempt scans its moved facets for folds (gap-tolerance-design §5.2) and is dropped on one. A facet can fold
+without turning over, and the scan chooses which mesh the result is built from, so the operation runs it rather than
+leave it to `Verify`. `Verify` repeats the attempt from the bodies and the recorded chords, with the same scan.
 
 The attempt's meshes are a trial's (`booloperand.MeshTrial`). While it runs, it reads and writes private copies of the
 bodies' mesh caches and of the document's contact memo, and lists the checks it assumed apart. So it reads what it
