@@ -31,12 +31,22 @@ func (t *VertexTable) classOf(v *topo.Vertex) int {
 	return t.ClassOf(v, v.Position, v.Bound.Base(), v.CurveToken(), v.CurveToken().ID != 0)
 }
 
+type planarFacet struct {
+	face    int
+	corners [3]int // indices in the plan's shared vertex table
+}
+
 // Plan records the admitted free-edge pairs over one Stitch call.
 // A placement replays these groups without running Table J again.
 type Plan struct {
-	Table  *VertexTable
-	Group  map[*topo.Edge]int // welded edges only; absent means the edge stays free
-	Groups int
+	// planarBoundary carries faces built from a straight planar boundary,
+	// without operand bodies whose boxes the ordinary Stitch can read.
+	planarBoundary bool
+	// planarFacets keeps the exact boundary's rest-pose triangulation.
+	planarFacets []planarFacet
+	Table        *VertexTable
+	Group        map[*topo.Edge]int // welded edges only; absent means the edge stays free
+	Groups       int
 	// Merged is, per vertex class, how far the farthest vertex a gap tolerance
 	// merged into the class lies from the class's held position, as a proven
 	// upper bound in millimetres. A class no vertex was merged into is absent.

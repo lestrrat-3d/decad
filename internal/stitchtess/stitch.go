@@ -328,6 +328,16 @@ func Restate(ctx context.Context, b *topo.Body, sp stitchrecord.Payload, areaPro
 		// stitchrecord.Build's gate were ever loosened or bypassed.
 		// Step 2 also needs every face to denote the polygon it holds.
 		mesh.SymDiffOK = zeroBound && !sp.DenotationMayDiffer && stitchrecord.FaceLumpsProvenSeparate(lumpFaceGroups(b))
+		if !zeroBound && !sp.HasOperandFaces() && !sp.DenotationMayDiffer {
+			// The exact rest boundary and the rounded mesh use the same triangles
+			// under the affine placement. Their swept volume bounds the occupancy change.
+			_, swept, err := proofbound.PerturbedAreaAndRoundingVolumeContext(
+				ctx, mesh.Vertices, mesh.Triangles, sp.CornerBound, sp.VertBound)
+			if err != nil {
+				return nil, err
+			}
+			mesh.VolSymDiff, mesh.SymDiffOK = swept, !proofbound.IsNonFinite(swept)
+		}
 	}
 
 	// Every audit below restates the payload's own invariants over the

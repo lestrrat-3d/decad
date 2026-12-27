@@ -77,6 +77,9 @@ type Payload struct {
 
 func (sp Payload) Transform() r3.Transform { return sp.Xform }
 
+// HasOperandFaces reports whether placement reads faces with public handles.
+func (sp Payload) HasOperandFaces() bool { return !sp.Plan.planarBoundary }
+
 // HeldMeshCheck implements topo.HeldChecker. It is nil for a sheet and for a
 // curved solid.
 func (sp Payload) HeldMeshCheck() *topo.HeldCheck {

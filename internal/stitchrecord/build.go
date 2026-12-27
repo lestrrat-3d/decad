@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -53,6 +54,27 @@ func Build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	return build(ctx, env, srcFaces, plan, xform, nil)
 }
 
+// BuildPlanarBoundary builds a closed straight-edged planar boundary whose
+// exact corners are already shared in world coordinates. Unlike Stitch of
+// faces from other bodies, its box is the hull of its own placed corners.
+func BuildPlanarBoundary(ctx context.Context, env topo.Env, faces []*topo.Face) (*topo.Body, error) {
+	plan := BuildPlan(faces)
+	plan.planarBoundary = true
+	body, err := Build(ctx, env, faces, plan, r3.Identity())
+	if err != nil {
+		return nil, err
+	}
+	payload := body.ReadPayload().(Payload) //nolint:forcetypeassert // Build returns this package's payload.
+	faceIndex := make(map[*topo.Face]int, len(payload.LiveFaces))
+	for i, f := range payload.LiveFaces {
+		faceIndex[f] = i
+	}
+	for i, t := range payload.Tris {
+		plan.planarFacets = append(plan.planarFacets, planarFacet{faceIndex[payload.TriFaces[i]], t})
+	}
+	return body, nil
+}
+
 func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan, xform r3.Transform, rest *restMass) (*topo.Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -65,16 +87,20 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		maxInputAbs = max(maxInputAbs, proofbound.VecMaxAbs(p))
 	}
 	verts := make([]r3.Vec, len(plan.Table.Vertices))
+	delta := 0.0
+	basis, translation := xform.Basis(), xform.Translation()
 	for i, p := range plan.Table.Vertices {
 		v := xform.Apply(p)
 		if !proofbound.FiniteVec(v) {
 			return nil, fmt.Errorf(`%w: a placed stitch vertex is not representable`, decaderr.ErrUnsupported)
 		}
 		verts[i] = v
+		if plan.planarBoundary && xform != r3.Identity() {
+			delta = max(delta, proofbound.ExactRigidRound(basis, translation, proofarith.DyVec(p), v))
+		}
 	}
-	delta := 0.0
-	if xform != r3.Identity() {
-		delta = proofbound.RigidRoundAllow(maxInputAbs, proofbound.VecMaxAbs(xform.Translation()))
+	if !plan.planarBoundary && xform != r3.Identity() {
+		delta = proofbound.RigidRoundAllow(maxInputAbs, proofbound.VecMaxAbs(translation))
 	}
 	// massDelta is what the mass accumulator charges instead of delta alone:
 	// a welded vertex the shared-denotation certificate admitted (J5's
@@ -167,7 +193,9 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	// The welded set is triangulated in each face's own plane (TriangulateFaces), which no allowance covers. A chorded
 	// cap piece that no weld moved keeps its source Loft's triangles instead.
 	var kept map[*topo.Face][][3]*topo.Vertex
-	if allTetra || inset {
+	if len(plan.planarFacets) != 0 {
+		kept = placedPlanarFacets(plan, classOf, newFaces)
+	} else if allTetra || inset {
 		kept, err = keptLoftTriangles(ctx, plan, classOf, srcFaces, newFaces)
 		if err != nil {
 			return nil, err
@@ -409,11 +437,22 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 	// The flux integral has read the uncharged ones: restMass covers it.
 	prismrecord.ChargeBodyAreas(body, placed.charge)
 
-	box, err := bounds(srcFaces, xform, delta, plan.MaxMerged())
-	if err != nil {
-		return nil, err
+	if plan.planarBoundary {
+		if !allTetra || acc == nil || len(pieces) != 1 {
+			return nil, fmt.Errorf("%w: the planar boundary does not enclose one solid", decaderr.ErrUnsupported)
+		}
+		lo, hi, bound, ok := acc.Bounds()
+		if !ok {
+			return nil, fmt.Errorf("%w: the planar boundary has no box", decaderr.ErrUnsupported)
+		}
+		body.Bounds = measurement.Box{Min: lo, Max: hi, Bound: units.Millimeters(bound), Exactness: measurement.ExactnessOf(bound)}
+	} else {
+		box, err := bounds(srcFaces, xform, delta, plan.MaxMerged())
+		if err != nil {
+			return nil, err
+		}
+		body.Bounds = box
 	}
-	body.Bounds = box
 
 	if solid {
 		switch {
@@ -471,7 +510,7 @@ func build(ctx context.Context, env topo.Env, srcFaces []*topo.Face, plan *Plan,
 		LiveFaces:           newFaces,
 		Verts:               verts,
 		CornerBound:         massDelta,
-		BoxBound:            box.Bound.Base(),
+		BoxBound:            body.Bounds.Bound.Base(),
 		VertBound:           payloadVertBound,
 		Tris:                payloadTris,
 		TriFaces:            payloadTriFaces,
@@ -864,6 +903,22 @@ func FaceLumpsProvenSeparate(components [][]*topo.Face) bool {
 			}
 			return v.Position, v.Bound.Base(), true
 		})
+}
+
+// placedPlanarFacets names the rest-pose triangles using the placed
+// vertices. TriangulateFaces reads the winding of each rebuilt face.
+func placedPlanarFacets(plan *Plan, classOf map[*topo.Vertex]int, faces []*topo.Face) map[*topo.Face][][3]*topo.Vertex {
+	verts := make([]*topo.Vertex, len(plan.Table.Vertices))
+	for vertex, class := range classOf {
+		verts[class] = vertex
+	}
+	kept := make(map[*topo.Face][][3]*topo.Vertex, len(faces))
+	for _, t := range plan.planarFacets {
+		a, b, c := t.corners[0], t.corners[1], t.corners[2]
+		f := faces[t.face]
+		kept[f] = append(kept[f], [3]*topo.Vertex{verts[a], verts[b], verts[c]})
+	}
+	return kept
 }
 
 // TriangulateFaces triangulates each planar face in its own plane
