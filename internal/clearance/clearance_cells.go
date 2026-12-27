@@ -247,5 +247,56 @@ func TrimmedCircleCrossingRelation(f, g *CFace, center r3.Vec, rad, tol float64)
 			return 1
 		}
 	}
+	pieces := TrimPieces
+	if g.Kind == CkCylinder && TrimReadable(tol, []r3.Vec{center}, rad, f, g) &&
+		circleMissesTrims(f, g, center, rad, tol, 0, 2*math.Pi, &pieces) {
+		return -1
+	}
 	return 0
+}
+
+// TrimPieces bounds the pieces one trim-miss proof reads. A curve that runs
+// along a trim's edge would otherwise be halved without end; the proof then
+// stays unmade. A curve that only crosses edges needs far fewer.
+const TrimPieces = 512
+
+// TrimReadable reports whether the float readings of a trim-miss proof round by
+// at most a quarter of tol, so that a point read as outside a trim by tol or
+// more is outside it. The readings take the curve's points pts and its radius
+// rad and, from each face, the origin and size of its plane trim or the anchor,
+// radius and axial range of its cylinder. A small piece of a very large carrier
+// is not readable: those set the rounding, and the body's size sets tol.
+func TrimReadable(tol float64, pts []r3.Vec, rad float64, faces ...*CFace) bool {
+	lens := []float64{rad}
+	for _, f := range faces {
+		if f.Kind == CkPlane {
+			pts, lens = append(pts, f.O), append(lens, f.Region.Scale)
+			continue
+		}
+		pts = append(pts, f.Anchor)
+		lens = append(lens, f.Radius, math.Abs(f.ZWin.Lo), math.Abs(f.ZWin.Hi))
+	}
+	return EnvelopeCharge(pts, lens...) <= tol/4
+}
+
+// circleMissesTrims proves that no point of the circle's arc over lo..hi lies
+// in both trims. A piece is done when its middle lies outside one trim by
+// twice the piece's half length, which holds every point of the piece outside
+// it too. The piece is at most an eighth of the radius long there, which keeps
+// its angle about the cylinder's axis within that margin.
+func circleMissesTrims(f, g *CFace, center r3.Vec, rad, tol, lo, hi float64, pieces *int) bool {
+	*pieces--
+	th := (lo + hi) / 2
+	half := rad * (hi - lo) / 2
+	q := center.Add(f.U.Scale(rad * math.Cos(th))).Add(f.V.Scale(rad * math.Sin(th)))
+	if half <= rad/8 {
+		margin := tol + 2*half
+		if f.AdmitPoint(q, margin) == -1 || g.AdmitPoint(q, margin) == -1 {
+			return true
+		}
+	}
+	if *pieces <= 0 || half <= tol {
+		return false
+	}
+	return circleMissesTrims(f, g, center, rad, tol, lo, th, pieces) && circleMissesTrims(f, g, center, rad, tol, th, hi, pieces)
 }

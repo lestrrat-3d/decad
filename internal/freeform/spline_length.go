@@ -172,7 +172,7 @@ func FreeformBracketCost(controls int) uint64 {
 // same rational controls. On a miss, the span is re-expressed once as an
 // exact integer leg net from which the leaf bounds are computed.
 func SpanLengthBracket(span BezierSpan, depth int) (float64, float64) {
-	if depth != FreeformLengthDepth || len(span) < 4 {
+	if depth != FreeformLengthDepth || len(span) < 3 {
 		return spanLengthBracket(span, depth)
 	}
 	// The record work charge precedes this call. Reusing a result skips only

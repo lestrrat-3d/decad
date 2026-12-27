@@ -1146,6 +1146,7 @@
 5	0.10	TestClassBFlushPinCutAndIntersect
 5	0.40	TestClearanceParallelCircleRods
 5	1.10	TestClearancePlacedPinInBore
+5	0.40	TestClearanceBesideFilletedShaft
 5	0.01	TestClearancePlacedStopBuiltStackTouchingIsUndecided
 5	0.10	TestClosedSplineProfileAreaExactWhenRepresentable
 5	0.01	TestClosestPointRefusals
@@ -4256,3 +4257,4 @@
 10	0.50	TestChamferSideAndLoopEdgesInOneCall
 2	0.20	TestBlendRimPastTheWallByARounding
 3	0.20	TestSteppedBoxClearanceWhereABoxTouches
+1	0.30	TestClearanceBesideRoundedEdge

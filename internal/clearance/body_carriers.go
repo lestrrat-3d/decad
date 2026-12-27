@@ -20,14 +20,22 @@ type BodyCarriers struct {
 	Delta float64
 }
 
+// roundedWallDelta is the largest section displacement, in millimetres, of a
+// prism whose walls themselves moved that still has a carrier model: rounding,
+// far inside the pair kernel's own tolerance. The kernel claims no overlap from
+// such a model's crossings.
+const roundedWallDelta = 1e-9
+
 // BuildPrismBodyCarriers reads the same live prism record used to build its
 // topology. A displaced section has a model only with rec, the body's valid
-// carrier record, where every wall is exact: only the ends of the walls then
-// moved, each along its own carrier, and the model charges SectionDelta. rec
-// is nil for a caller that holds no record.
+// carrier record, and the model charges SectionDelta. That record bounds every
+// point of every segment against the recorded one (Lemma H, prism-boolean
+// design Part K §3.3). Where a wall itself moved, SectionDelta must also be at
+// most roundedWallDelta. rec is nil for a caller that holds no record.
 func BuildPrismBodyCarriers(budget *proofbound.WorkBudget, pp prismrecord.Payload, rec *prismrecord.CarrierRecord) (BodyCarriers, bool, error) {
 	var no BodyCarriers
-	if pp.SectionDelta != 0 && (rec == nil || rec.SectionDelta != pp.SectionDelta || !rec.ExactWalls()) {
+	if pp.SectionDelta != 0 && (rec == nil || rec.SectionDelta != pp.SectionDelta ||
+		!rec.ExactWalls() && !(pp.SectionDelta <= roundedWallDelta)) {
 		return no, false, nil
 	}
 	loops, err := boundarywalk.SurveyLoops(budget, boundarywalk.Profile(pp.Profile))
