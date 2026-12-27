@@ -104,6 +104,7 @@ func (p recordPairing) clone() recordPairing {
 			TangentEnergyV: slices.Clone(pair.TangentEnergyV), TangentEnergyW: slices.Clone(pair.TangentEnergyW),
 			Segment: slices.Clone(pair.Segment),
 			Faceted: slices.Clone(pair.Faceted),
+			LineV:   slices.Clone(pair.LineV), LineW: slices.Clone(pair.LineW),
 		}
 	}
 	return out

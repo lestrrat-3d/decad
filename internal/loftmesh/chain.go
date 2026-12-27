@@ -56,7 +56,7 @@ func ValidateChainLoftRecords(c0, c1 sectionrecord.ChainRecord, pl0, pl1 section
 		// generator states each COMPUTED station's own position only within its
 		// own stationRound, and §16.2's side gate is stated on the two PLANES
 		// rather than on a station for exactly that reason.
-		if PairTypeOf(c0.Segments[j]) != PairLine {
+		if PairTypeOf(c0.Segments[j]) != PairLine || PairTypeOf(c1.Segments[j]) != PairLine {
 			return nil, nil, fmt.Errorf(
 				`%w: LoftChain rules a LineSeg pair only; segment %d is a curved pair, whose stations have no side proof yet (agent-docs/loft-design.md §16.2)`,
 				decaderr.ErrUnsupported, j)
