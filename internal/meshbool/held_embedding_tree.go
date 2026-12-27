@@ -32,12 +32,10 @@ func (e *heldEmbedding) indexWideFoldFacets() *heldWideFold {
 	if !e.memoOn || len(e.wide) < minWideFoldFacets {
 		return nil
 	}
-	for _, box := range e.box {
-		// The original disjointness comparisons can keep a NaN box. The
-		// tree cannot reproduce that rule, so keep the original scan.
-		if heldBoxHasNaN(box) {
-			return nil
-		}
+	// The original disjointness comparisons can keep a NaN box. The
+	// tree cannot reproduce that rule, so keep the original scan.
+	if slices.ContainsFunc(e.box, heldBoxHasNaN) {
+		return nil
 	}
 	boxes := make([][2]r3.Vec, len(e.wide))
 	for at, facet := range e.wide {
