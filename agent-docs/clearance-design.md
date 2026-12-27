@@ -656,6 +656,23 @@ trimmed inner face alone and asks the oracle nothing:
   `agent-docs/clearance-band-design.md` owns their readings, under this
   cell's rules.
 
+### 4.1 Features tilted by rounding alone
+
+A placement rounds every coordinate, so two parallel faces or edges of turned bodies are left tilted by less than the
+oracle can tell from parallel, and no row above answers them. `pairkernel.PairBeside` reads such a pair again, proving
+in exact numbers on the held features that they lie beside each other (`internal/clearance/plane_side.go`):
+
+- two plane faces or a plane face and a straight edge: where one lies strictly on one side of the other's plane, farther
+  than the tolerance, the two do not meet and their minimum is on a boundary, which lower tiers hold;
+- two straight edges: where their common perpendicular falls off a segment the end tiers hold the minimum, and where it
+  falls on both the lines' exact distance is the pair's interval.
+
+The bound is widened by both bodies' deltas, which hold the placements' rounding. Verify reads it only for a requested
+gap that every other route left open or wider than the tolerance, so a route that states an exact bound keeps it. A pair
+within the tolerance stays undecided.
+
+---
+
 ## 5. Intervals: witnesses, conservative bounds, refinement
 
 - **An upper bound is any admitted witness.** Evaluate any on-face point pair

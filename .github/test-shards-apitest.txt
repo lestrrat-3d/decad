@@ -4272,3 +4272,5 @@
 3	0.20	TestContactPairTouchAxisOverhang
 3	0.20	TestContactPairTouchAxisRingRoundShaft
 3	0.20	TestContactPairTouchAxisTiltedFace
+3	0.05	TestGapBesideATurnedPartIsSound
+3	0.02	TestTurnedTouchStatesNoGap
