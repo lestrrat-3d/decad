@@ -64,8 +64,13 @@ type Cut struct {
 	Slip float64
 }
 
-// cells is the number of cells each half of the cross-section is summed over.
-const cells = 512
+// The cross-section is summed over firstCells cells of t, and a cell whose remainder may be wider than smallRemainder
+// times its width and the integrand's size is halved, down to 1/finestCells.
+const (
+	firstCells     = 4
+	finestCells    = 512
+	smallRemainder = 0x1p-30
+)
 
 // Measure encloses what b removes from a shaft whose radius R encloses. ok is false
 // where the bore is not proven to pass the wall as two separate mouths: its
@@ -133,10 +138,10 @@ func place(R iv, b Bore) (Cut, bool) {
 
 // integrate fills in the four integrals of c, which place made for the same R.
 func (c *Cut) integrate(R iv) bool {
-	sums, ok := c.sum(R, func(q quad) [4]intervaljet.Jet {
+	sums, ok := c.sum(R, func(q quad) [4]series {
 		volume := q.chord.Mul(q.half).Mul(q.speed)
 		inverse, _ := q.half.Mul(q.speed).Div(q.chord)
-		return [4]intervaljet.Jet{volume, q.x.Mul(volume), inverse, q.chord.Mul(q.angle)}
+		return [4]series{volume, q.x.Mul(volume), inverse, q.chord.Mul(q.angle)}
 	})
 	if !ok {
 		return false
@@ -155,52 +160,99 @@ func (c *Cut) integrate(R iv) bool {
 
 // quad is what an integrand reads at one place of the cross-section: x, half = sqrt(r² − x²), chord =
 // sqrt(R² − (e + x)²), speed = |dx/dt| and angle = |dx/dt| over half.
-type quad struct{ x, half, chord, speed, angle intervaljet.Jet }
+type quad struct{ x, half, chord, speed, angle series }
 
 // sum integrates each of f's integrands over x from −r to r. ok is false where the shaft's root is not proven positive.
-func (c *Cut) sum(R iv, f func(quad) [4]intervaljet.Jet) ([4]iv, bool) {
+//
+// x = ±r(1 − t²)/(1 + t²) for t in [0, 1] makes sqrt(r² − x²) = 2rt/(1 + t²) and dx = 4rt/(1 + t²)² dt, so every integrand
+// is rational in t but for the one root of the shaft. On a cell of half-width w about m, Taylor's theorem gives the
+// integrand as the sum of a_k(m)·τ^k for k below order plus a_order(ξ)·τ^order for some ξ in the cell. Over τ from −w to
+// w the odd powers vanish and the even ones integrate to 2w^(k+1)/(k+1). τ^order is never negative, so the remainder
+// integrates to a value of a_order over the whole cell times 2w^(order+1)/(order+1).
+func (c *Cut) sum(R iv, f func(quad) [4]series) ([4]iv, bool) {
 	pt := intervaljet.Point
-	// x = ±r(1 − t²)/(1 + t²) for t in [0, 1] makes sqrt(r² − x²) = 2rt/(1 + t²)
-	// and dx = 4rt/(1 + t²)² dt, so every integrand is rational in t but
-	// for the one root of the shaft. Each cell is summed by its midpoint's
-	// value: a cell of width h integrates to h times that value plus h³/24
-	// times the second derivative somewhere in the cell, which is enclosed
-	// over the whole cell.
-	type jet = intervaljet.Jet
-	con := intervaljet.JetConst
-	integrands := func(t jet, sign float64) ([4]jet, bool) {
-		one := con(pt(1)).Add(t.Mul(t))
-		x, _ := con(c.Radius).Mul(con(pt(1)).Sub(t.Mul(t))).Div(one)
+	one, two := seriesConst(pt(1)), pt(2)
+	radius, offset, square := seriesConst(c.Radius), seriesConst(c.Offset), seriesConst(R.Sq())
+	integrands := func(t series, sign float64) ([4]series, bool) {
+		square1 := t.Mul(t)
+		under := one.Add(square1)
+		x, okX := radius.Mul(one.Sub(square1)).Div(under)
 		x = x.Scale(pt(sign))
-		half, _ := con(pt(2).Mul(c.Radius)).Mul(t).Div(one) // sqrt(r² − x²)
-		speed, _ := con(pt(2)).Mul(half).Div(one)           // |dx/dt|
-		angle, _ := con(pt(2)).Div(one)                     // |dx/dt| over sqrt(r² − x²)
-		off := con(c.Offset).Add(x)
-		chord, ok := con(R.Sq()).Sub(off.Mul(off)).Sqrt() // sqrt(R² − (e + x)²)
-		if !ok || !(chord.V.Lo > 0) {
-			return [4]jet{}, false
+		half, okHalf := t.Scale(two.Mul(c.Radius)).Div(under) // sqrt(r² − x²)
+		speed, okSpeed := half.Scale(two).Div(under)          // |dx/dt|
+		angle, okAngle := seriesConst(two).Div(under)         // |dx/dt| over sqrt(r² − x²)
+		off := offset.Add(x)
+		chord, ok := square.Sub(off.Mul(off)).Sqrt() // sqrt(R² − (e + x)²)
+		if !ok || !okX || !okHalf || !okSpeed || !okAngle {
+			return [4]series{}, false
 		}
 		return f(quad{x: x, half: half, chord: chord, speed: speed, angle: angle}), true
 	}
-	const h = 1.0 / cells
-	var sums [4]iv
-	for i := range cells {
-		lo := float64(i) * h
-		over, mid := con(iv{Lo: lo, Hi: lo + h}), con(pt(lo+h/2))
-		over.A, mid.A = pt(1), pt(1)
+	// size is each integrand's largest value over the first cells, which its remainders are measured against.
+	var size [4]float64
+	for i := range firstCells {
 		for _, sign := range [2]float64{1, -1} {
-			bend, ok := integrands(over, sign)
-			if !ok {
-				return sums, false
-			}
-			at, _ := integrands(mid, sign)
-			for k := range sums {
-				sums[k] = sums[k].Add(at[k].V).Add(bend[k].AA.Mul(pt(h * h / 24)))
+			lo := float64(i) / firstCells
+			if over, ok := integrands(seriesVar(iv{Lo: lo, Hi: lo + 1.0/firstCells}), sign); ok {
+				for k := range size {
+					size[k] = max(size[k], math.Abs(over[k][0].Lo), math.Abs(over[k][0].Hi))
+				}
 			}
 		}
 	}
-	for k := range sums {
-		sums[k] = sums[k].Mul(pt(h))
+	var sums [4]iv
+	var add func(lo, h, sign float64) bool
+	add = func(lo, h, sign float64) bool {
+		finest := h <= 1.0/finestCells
+		halve := func() bool { return add(lo, h/2, sign) && add(lo+h/2, h/2, sign) }
+		over, ok := integrands(seriesVar(iv{Lo: lo, Hi: lo + h}), sign)
+		if !ok {
+			return !finest && halve()
+		}
+		// weights[k] is 2(h/2)^(k+1)/(k+1); the powers are exact for a dyadic h.
+		var weights [order + 1]iv
+		power := h / 2
+		for k := 0; k <= order; k++ {
+			weights[k], _ = pt(2 * power).Div(pt(float64(k + 1)))
+			power *= h / 2
+		}
+		// The expansion may be cut at any even degree n: the terms below n at the midpoint, and coefficient n over the
+		// whole cell. Every cut encloses the integral, so the narrowest is taken. A low one is narrower where the root
+		// comes near zero and the high coefficients grow large. A cell is halved until the narrowest remainder is small.
+		if !finest {
+			for i := range over {
+				small := false
+				for n := 0; n <= order; n += 2 {
+					small = small || over[i][n].Mul(weights[n]).Width() <= smallRemainder*size[i]*h+0x1p-200
+				}
+				if !small {
+					return halve()
+				}
+			}
+		}
+		at, ok := integrands(seriesVar(pt(lo+h/2)), sign)
+		if !ok {
+			return false
+		}
+		for i := range sums {
+			var below, best iv
+			for n := 0; n <= order; n += 2 {
+				cut := below.Add(over[i][n].Mul(weights[n]))
+				if n == 0 || cut.Width() < best.Width() {
+					best = cut
+				}
+				below = below.Add(at[i][n].Mul(weights[n]))
+			}
+			sums[i] = sums[i].Add(best)
+		}
+		return true
+	}
+	for i := range firstCells {
+		for _, sign := range [2]float64{1, -1} {
+			if !add(float64(i)/firstCells, 1.0/firstCells, sign) {
+				return sums, false
+			}
+		}
 	}
 	return sums, true
 }

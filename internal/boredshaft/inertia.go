@@ -138,9 +138,9 @@ func (m solidMoments) rational() (massmoment.Moments, bool) {
 // turn (y, s) → (−y, −s) makes every even moment half of the passing bore's less the disc's from 0 to E, and the odd ones
 // are moments of a disc.
 func (c Cut) moments(R iv) (solidMoments, bool) {
-	sums, ok := c.sum(R, func(q quad) [4]intervaljet.Jet {
+	sums, ok := c.sum(R, func(q quad) [4]series {
 		volume := q.chord.Mul(q.half).Mul(q.speed)
-		return [4]intervaljet.Jet{q.x.Mul(q.x).Mul(volume), q.half.Mul(q.half).Mul(volume), q.chord.Mul(q.chord).Mul(volume)}
+		return [4]series{q.x.Mul(q.x).Mul(volume), q.half.Mul(q.half).Mul(volume), q.chord.Mul(q.chord).Mul(volume)}
 	})
 	if !ok {
 		return solidMoments{}, false
