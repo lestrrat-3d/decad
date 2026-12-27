@@ -3,6 +3,7 @@ package brepmodify
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/breploop"
@@ -34,6 +35,11 @@ func PocketBlend(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body
 	if !ok || len(edges) == 0 || hooks.Boolean == nil {
 		return Result{}, false, ctx.Err()
 	}
+	// The host, blend and intersection use consecutive fresh producers.
+	// The caller advances the cursor by the full span before publishing.
+	if env.Ref < 0 || env.Ref > provenance.Producer(math.MaxInt)-3 {
+		return Result{}, false, nil
+	}
 	host, err := prismrecord.Build(ctx, env, prism, freeform.NewFreeformWork())
 	if err != nil {
 		return Result{}, false, ctx.Err()
@@ -52,6 +58,10 @@ func PocketBlend(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body
 		return Result{}, false, nil
 	}
 	steps := max(1, rounded.Span)
+	// Leave room for the intersection's producer and the cursor after it.
+	if steps >= math.MaxInt-int(env.Ref) {
+		return Result{}, false, nil
+	}
 	env.Ref += provenance.Producer(steps)
 	out, err := hooks.Boolean(ctx, meshbool.OpIntersect, env, body, rounded.Body)
 	if err != nil || out == nil {
