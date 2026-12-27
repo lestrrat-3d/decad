@@ -300,8 +300,11 @@ outer and hole reproduce B's loops whole. Otherwise the crossing arm of §4.2
 operands, under that arm's gates: undisplaced operands, exact mapped
 coordinates, no shared wall, one region with a proven outer loop and no two
 loops touching. A hole tangent to the other operand's boundary therefore takes
-the mesh path, as does every other holed intersection. This arm leaves the shared overlap-area reading
-of §4.5 on its existing admission gate.
+the mesh path. An intersected section made entirely of lines needs no cut
+displacement when Sketch certifies the exact junctions of every loop under
+an identity re-expression. A pair with multiple holes takes the mesh path
+when it exceeds the arrangement segment cap. The shared overlap-area reading of §4.5
+keeps its existing admission gate.
 
 ### 3.2 Per-operation shape
 

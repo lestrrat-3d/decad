@@ -29,7 +29,7 @@ func resolveAndBuildHoledCut(ctx context.Context, budget *proofbound.WorkBudget,
 		(!reexpress.Identity && !reexpress.exact) {
 		return prismrecord.Payload{}, false, nil
 	}
-	cr, ok, err := holedRecord(ctx, budget, target, tool, reexpress, func(a, b bool) bool { return a && !b })
+	cr, ok, err := holedRecord(ctx, budget, target, tool, reexpress, false, func(a, b bool) bool { return a && !b })
 	if err != nil || !ok {
 		return prismrecord.Payload{}, false, ctx.Err()
 	}
@@ -62,7 +62,7 @@ func resolveAndBuildHoledIntersect(ctx context.Context, budget *proofbound.WorkB
 		(!reexpress.Identity && !reexpress.exact) {
 		return prismrecord.Payload{}, false, nil
 	}
-	cr, ok, err := holedRecord(ctx, budget, pa, pb, reexpress, func(a, b bool) bool { return a && b })
+	cr, ok, err := holedRecord(ctx, budget, pa, pb, reexpress, true, func(a, b bool) bool { return a && b })
 	if err != nil || !ok {
 		return prismrecord.Payload{}, false, ctx.Err()
 	}
@@ -89,8 +89,8 @@ func resolveAndBuildHoledIntersect(ctx context.Context, budget *proofbound.WorkB
 // holedRecord is holedCutRegion's region as a carrier record over its own profile, its arcs joined at their seams and
 // its section displacement set, audited against target's outer loop.
 func holedRecord(ctx context.Context, budget *proofbound.WorkBudget, target, tool prismrecord.Payload,
-	reexpress *Reexpression, keep func(a, b bool) bool) (*prismrecord.CarrierRecord, bool, error) {
-	merged, chains, cutDelta, ok, err := holedCutRegion(ctx, budget, target.Profile, tool.Profile, reexpress, keep)
+	reexpress *Reexpression, restateLines bool, keep func(a, b bool) bool) (*prismrecord.CarrierRecord, bool, error) {
+	merged, chains, cutDelta, ok, err := holedCutRegion(ctx, budget, target.Profile, tool.Profile, reexpress, restateLines, keep)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -118,7 +118,7 @@ func holedRecord(ctx context.Context, budget *proofbound.WorkBudget, target, too
 // misses where the arrangement cuts nothing, where the result is empty or
 // several lumps, and where two of its loops touch.
 func holedCutRegion(ctx context.Context, budget *proofbound.WorkBudget, target, tool momentinput.Profile,
-	reexpress *Reexpression, keep func(a, b bool) bool) (momentinput.Profile, [][]sketch.BoundaryEdge, float64, bool, error) {
+	reexpress *Reexpression, restateLines bool, keep func(a, b bool) bool) (momentinput.Profile, [][]sketch.BoundaryEdge, float64, bool, error) {
 	miss := func(err error) (momentinput.Profile, [][]sketch.BoundaryEdge, float64, bool, error) {
 		return momentinput.Profile{}, nil, 0, false, err
 	}
@@ -161,7 +161,39 @@ func holedCutRegion(ctx context.Context, budget *proofbound.WorkBudget, target, 
 	}
 	loops[0], loops[outer] = loops[outer], loops[0]
 	chains[0], chains[outer] = chains[outer], chains[0]
+	if restateLines && cutDelta != 0 && reexpress.Identity {
+		exact, ok, err := restateHoledLines(budget, s, tags, sceneDelta.shared, chains, loops)
+		if err != nil {
+			return miss(err)
+		}
+		if ok {
+			loops, cutDelta = exact, 0
+		}
+	}
+
 	return momentinput.Profile{Outer: loops[0], Holes: loops[1:]}, chains, cutDelta, true, nil
+}
+
+// restateHoledLines accepts a zero section displacement only when all the loops
+// are straight and Sketch authenticates each arranged line junction exactly.
+func restateHoledLines(budget *proofbound.WorkBudget, scene *sketch.Sketch, tags map[sketch.Entity]Origin,
+	shared CoincidentReading, chains [][]sketch.BoundaryEdge, loops []sectionrecord.LoopRecord,
+) ([]sectionrecord.LoopRecord, bool, error) {
+	exact := make([]sectionrecord.LoopRecord, len(loops))
+	for i, loop := range loops {
+		for _, segment := range loop.Segments {
+			if _, ok := segment.(sectionrecord.LineSeg); !ok {
+				return nil, false, nil
+			}
+		}
+		lines, ok, err := exactLineLoop(budget, scene, tags, shared, chains[i], loop.Segments)
+		if err != nil || !ok || len(lines) != len(chains[i]) {
+			return nil, false, err
+		}
+		exact[i] = loop
+		exact[i].Segments = lines
+	}
+	return exact, true, nil
 }
 
 // chainsTouch reports whether two merged loops meet at a point the

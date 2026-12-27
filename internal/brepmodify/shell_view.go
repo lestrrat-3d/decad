@@ -206,9 +206,9 @@ func viewFaces(b, view *topo.Body, fp facetedrecord.Payload, circles joinedwall.
 	return out, true
 }
 
-// viewEdge is the one edge of view between the images of e's two faces whose
-// end vertices sit at e's own end positions, compared exactly. ok is false
-// when e has no two faces or no such edge, or more than one.
+// viewEdge is the one edge of view between the images of e's two faces with
+// the same end positions or the same full circle. A full circle's seam vertex
+// may move along the circle during tessellation.
 func viewEdge(view *topo.Body, faceMap map[*topo.Face][]*topo.Face, e *topo.Edge) (*topo.Edge, bool) {
 	if len(e.Faces) != 2 || e.Start == nil || e.End == nil {
 		return nil, false
@@ -229,7 +229,7 @@ func viewEdge(view *topo.Body, faceMap map[*topo.Face][]*topo.Face, e *topo.Edge
 		s, t := ve.Start.Position, ve.End.Position
 		same := s == e.Start.Position && t == e.End.Position
 		swapped := s == e.End.Position && t == e.Start.Position
-		if !same && !swapped {
+		if !same && !swapped && !sameFullCircle(e, ve) {
 			continue
 		}
 		if found != nil {
@@ -238,6 +238,14 @@ func viewEdge(view *topo.Body, faceMap map[*topo.Face][]*topo.Face, e *topo.Edge
 		found = ve
 	}
 	return found, found != nil
+}
+
+func sameFullCircle(a, b *topo.Edge) bool {
+	x, okA := a.Curve.(surfacegeom.Circle3)
+	y, okB := b.Curve.(surfacegeom.Circle3)
+	return okA && okB && a.Start == a.End && b.Start == b.End &&
+		x.Center == y.Center && x.Radius == y.Radius &&
+		(x.Axis == y.Axis || x.Axis == y.Axis.Scale(-1))
 }
 
 // viewFace is the face of the view edge ve that is an image of ref.
