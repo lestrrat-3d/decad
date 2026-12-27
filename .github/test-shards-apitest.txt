@@ -4258,3 +4258,4 @@
 2	0.20	TestBlendRimPastTheWallByARounding
 3	0.20	TestSteppedBoxClearanceWhereABoxTouches
 1	0.30	TestClearanceBesideRoundedEdge
+11	0.30	TestBooleanKeepsTheOperandsOpenChecks
