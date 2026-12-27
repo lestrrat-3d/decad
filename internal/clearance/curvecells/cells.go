@@ -779,11 +779,17 @@ func (k *Kernel) lineCircleEE(el, ec *clearance.CEdge, sink *clearance.CellSink)
 // inside the circle is at least the radius less its farther end's distance from
 // the axis, and one outside is at least its own distance from the axis less the
 // radius. The two are square to each other. Each reading gives up the rounding
-// of the coordinates and of the circle's float axis. Where a product overflows
+// of the coordinates, of the circle's float axis and of its reference axes. Where a product overflows
 // the bound is zero.
 func segmentCircleLower(a, b r3.Vec, e *clearance.CEdge) float64 {
 	charge := clearance.EnvelopeCharge([]r3.Vec{e.Center, a, b}, e.Radius)
 	ra, rb := a.Sub(e.Center), b.Sub(e.Center)
+	// The search reads the arc as its centre plus the radius along its two held
+	// reference axes. A placement that cancels a far drawing origin can leave
+	// those axes off square, so the arc leaves the ideal circle by up to this.
+	u, v := e.RefU, e.RefV
+	off := math.Abs(u.Dot(e.Axis)) + math.Abs(v.Dot(e.Axis)) + math.Abs(u.Dot(u)-1) + math.Abs(v.Dot(v)-1) + math.Abs(u.Dot(v))
+	charge += e.Radius*off + (e.Radius+ra.Len()+rb.Len())*math.Abs(e.Axis.Dot(e.Axis)-1)
 	ha, hb := ra.Dot(e.Axis), rb.Dot(e.Axis)
 	height := 0.0
 	if (ha > 0) == (hb > 0) {

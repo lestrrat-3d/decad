@@ -783,7 +783,8 @@ trimmed inner face alone and asks the oracle nothing:
   bracket search, on a closer bound than the boxes' (`segmentCircleLower`,
   `internal/clearance/curvecells/cells.go`): the segment's height over the
   circle's plane and its distance from the rim within it, less
-  `EnvelopeCharge`. A segment over the inside of an arc lies as close to the
+  `EnvelopeCharge` and less how far the held reference axes take the arc off
+  the circle. A segment over the inside of an arc lies as close to the
   arc's box as their planes, however far it runs from the rim. The cell's
   candidates are distances between the segment and the circle, so the argument
   above holds for them.
