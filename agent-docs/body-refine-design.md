@@ -212,6 +212,11 @@ list all its edges, the vertex bounds are not whole, and every facet is certifie
 corner. That holds for the checks the body inherits as for those its payload holds. The result keeps the source's own vertex bounds and
 inherits its checks.
 
+**A join whose operand carries patches.** A Boolean's record also reads an operand's facets
+(`occupancyleaf.BodyDeltas` answers none for a body with surface patches). A facet its record's leaves leave unbounded
+takes its bound from the patches the join's mesh step already read, and only where no unread patch reaches it
+(`settleBulges`). A patch that was refused or loose leaves every such facet unbounded, and the result keeps no record.
+
 **Search.** For each certified facet, candidate translations are tried in a fixed order: the facet normal; the
 three faces of every near piece that the facet's centroid is least deep behind; then the normalized sums of those.
 Lengths follow the ladder from `max(floor, maxBound/64)` by a factor of 1.25 up to `maxBound`. Containment in a

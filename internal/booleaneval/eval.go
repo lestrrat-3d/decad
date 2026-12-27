@@ -1209,6 +1209,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 				} else {
 					bmB.Bulge, pokesB = occupancyleaf.BulgesPokes(occB, mb, deltaB)
 				}
+				settleBulges(surfaces, 0, a, bmA, deltaA, bmA.Bulge)
+				if op != meshbool.OpCut {
+					settleBulges(surfaces, 1, b, bmB, deltaB, bmB.Bulge)
+				}
 			}
 		}
 	}
