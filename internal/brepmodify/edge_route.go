@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
+	"github.com/lestrrat-3d/decad/internal/breploop"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/clearance"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -89,6 +90,11 @@ func BlendEdges(ctx context.Context, env topo.Env, bp breprecord.Payload, call R
 	out, err := r.Rewrite(blends)
 	if err != nil {
 		return nil, err
+	}
+	// A face the rewrite's audits do not read can still cross a blend in space.
+	if fi, met := breploop.EdgeBlendsMeet(r.BP, r.Topo, blends); met {
+		return nil, fmt.Errorf(`%w: the face %s lies beside or below the %s (modify-design §4.3a); selector %s matched [%s]`,
+			decaderr.ErrUnsupported, r.BP.Faces[fi].Role, call.Blend.Kind, call.Sel, modifyselect.EdgesContext(call.Edges))
 	}
 	for i, blend := range blends {
 		// Rewrite appends one swept face per blend.

@@ -1,20 +1,23 @@
 package breploop
 
 import (
+	"fmt"
 	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
-// This file keeps a partial chamfer (agent-docs/modify-design.md Part G §4.3a) away from the faces its own audits do
-// not read. The chain's face, the walls it trims and its end faces are audited in their planes. A face
-// anywhere else, such as the bottom of a blind bore below the strip, is only met in space.
+// This file is the one clearance check every exact BRep blend passes (agent-docs/modify-design.md Part G §4.3a). Each
+// rewrite audits the blended face, the walls it trims and its end faces in their planes. A face anywhere else, such as
+// the floor of a blind pocket below the blend, is only met in space, and requireBlendClear reads it there.
 
 // selectsArc reports whether selected takes a circular segment of sel's loop.
 func (r *State) selectsArc(sel Sel, selected []bool) bool {
@@ -74,154 +77,201 @@ func (b *refBox) addWalk(canon func(u, v, z float64) [3]float64, w survey2d.Segm
 	return true
 }
 
-// stripPlane is the inclined face of a straight strip: what the chamfer changes lies where the distance into the face
-// from the selected edge plus the depth below the face is at most the setback d.
-type stripPlane struct {
-	n, a, b          int        // the face's normal axis and its two in-face axes
-	p                [2]float64 // a point of the selected edge
-	dirA, dirB       float64    // the edge's direction, turned so that into the face is positive across it
-	level, down, dep float64    // the face's level, the sense of depth below it, and d
+// blendStrip is what a blend changes along one walk of its face's loop. a is the distance into the face from the
+// walk and b the depth below the face towards the side level: a chamfer changes a/da + b/db <= 1, and a fillet of
+// radius da = db changes the part of the corner square outside its circle.
+type blendStrip struct {
+	box    refBox // the walk, its joins' feet and the side level
+	n      int    // the face's normal axis
+	level  float64
+	down   float64 // the sense of depth along axis n
+	da, db float64
+	flat   bool // a chamfer's face
+	round  bool // a fillet's circle is read; false keeps the whole corner square
+
+	line      bool
+	at, in    [3]float64 // a line walk: a point of it and the unit normal into the face
+	center    [3]float64 // an arc walk
+	radius    float64
+	inwardArc bool // the face lies inside the arc's circle
 }
 
-// beyond reports, in exact arithmetic, that every corner of box, and so everything in it, lies strictly past the
-// inclined face, away from the selected edge, by more than margin along the face and in depth.
-func (s *stripPlane) beyond(box refBox, margin float64) bool {
-	if s == nil {
-		return false
+// clears reports that nothing of a face meets what the strip changes, by more than margin. box is the face's box.
+// radial, when given, bounds how far the face lies from a point across the strip's normal axis; it reads a round wall
+// standing along that axis closer than its box does.
+func (s blendStrip) clears(box refBox, margin float64, radial func([3]float64) (float64, float64, bool)) bool {
+	if s.box.apart(box, margin) {
+		return true
 	}
-	rat := func(x float64) *big.Rat { return new(big.Rat).SetFloat64(x) }
-	sub := func(x, y float64) *big.Rat { return new(big.Rat).Sub(rat(x), rat(y)) }
-	dirA, dirB := sub(s.dirA, 0), sub(s.dirB, 0)
-	length2 := new(big.Rat).Add(new(big.Rat).Mul(dirA, dirA), new(big.Rat).Mul(dirB, dirB))
-	// The least depth over the box, and what the distance into the face has to exceed there.
-	depth := sub(box.lo[s.n], s.level)
+	bMin, bMax := s.down*(box.lo[s.n]-s.level), s.down*(box.hi[s.n]-s.level)
 	if s.down < 0 {
-		depth = sub(s.level, box.hi[s.n])
+		bMin, bMax = bMax, bMin
 	}
-	need := new(big.Rat).Add(rat(s.dep), new(big.Rat).Mul(rat(2), rat(margin)))
-	need.Sub(need, depth)
-	for _, qa := range []float64{box.lo[s.a], box.hi[s.a]} {
-		for _, qb := range []float64{box.lo[s.b], box.hi[s.b]} {
-			// cross is the distance into the face times the edge's length.
-			cross := new(big.Rat).Sub(new(big.Rat).Mul(dirA, sub(qb, s.p[1])), new(big.Rat).Mul(dirB, sub(qa, s.p[0])))
-			square := new(big.Rat).Mul(cross, cross)
-			limit := new(big.Rat).Mul(new(big.Rat).Mul(need, need), length2)
-			switch {
-			case need.Sign() >= 0:
-				if cross.Sign() <= 0 || square.Cmp(limit) <= 0 {
-					return false
-				}
-			case cross.Sign() < 0 && square.Cmp(limit) >= 0:
-				return false
+	var aMin, aMax float64
+	if s.line {
+		for k := range 3 {
+			u, v := s.in[k]*(box.lo[k]-s.at[k]), s.in[k]*(box.hi[k]-s.at[k])
+			aMin, aMax = aMin+math.Min(u, v), aMax+math.Max(u, v)
+		}
+	} else {
+		var near, far [3]float64
+		for k := range 3 {
+			if k == s.n {
+				continue
+			}
+			near[k] = math.Max(0, math.Max(box.lo[k]-s.center[k], s.center[k]-box.hi[k]))
+			far[k] = math.Max(math.Abs(box.lo[k]-s.center[k]), math.Abs(box.hi[k]-s.center[k]))
+		}
+		lo, hi := math.Hypot(math.Hypot(near[0], near[1]), near[2]), math.Hypot(math.Hypot(far[0], far[1]), far[2])
+		aMin, aMax = s.radialOffsets(lo, hi)
+		if s.clearsOffsets(aMin, aMax, bMin, bMax, margin) {
+			return true
+		}
+		if radial != nil {
+			if l, h, ok := radial(s.center); ok {
+				aMin, aMax = s.radialOffsets(max(lo, l), min(hi, h))
 			}
 		}
 	}
-	return true
+	return s.clearsOffsets(aMin, aMax, bMin, bMax, margin)
 }
 
-// newStripPlane reads the inclined face of the strip over the line walk w, whose two offset corners are in; nil when w
-// is no line or the side of the edge the strip lies on does not read.
-func newStripPlane(canon func(u, v, z float64) [3]float64, w survey2d.SegmentWalk, in [2]sectionrecord.Point2,
-	n int, level, sideRef, d float64) *stripPlane {
-	if !w.IsLine() {
-		return nil
+func (s blendStrip) radialOffsets(lo, hi float64) (float64, float64) {
+	if s.inwardArc {
+		return s.radius - hi, s.radius - lo
 	}
-	s := &stripPlane{n: n, a: (n + 1) % 3, b: (n + 2) % 3, down: 1, dep: d}
-	p0, p1 := canon(w.StartU, w.StartV, level), canon(w.EndU, w.EndV, level)
-	s.p = [2]float64{p0[s.a], p0[s.b]}
-	s.dirA, s.dirB = p1[s.a]-p0[s.a], p1[s.b]-p0[s.b]
-	s.level = p0[n]
-	if sideRef < s.level {
-		s.down = -1
+	return lo - s.radius, hi - s.radius
+}
+
+func (s blendStrip) clearsOffsets(aMin, aMax, bMin, bMax, margin float64) bool {
+	// Check separation from the strip's walls and outer lines after allowing for the stated displacement.
+	if aMax < -margin || bMax < -margin ||
+		aMin >= s.da+margin || bMin >= s.db+margin {
+		return true
 	}
-	var toward float64
-	for _, m := range in {
-		q := canon(m.U, m.V, level)
-		toward += s.dirA*(q[s.b]-s.p[1]) - s.dirB*(q[s.a]-s.p[0])
-	}
+	a, b := math.Max(aMin-margin, 0), math.Max(bMin-margin, 0)
 	switch {
-	case toward < 0:
-		s.dirA, s.dirB = -s.dirA, -s.dirB
-	case !(toward > 0):
-		return nil
+	case s.flat:
+		return a/s.da+b/s.db > 1
+	case s.round:
+		return math.Hypot(s.da-a, s.db-b) < s.da
 	}
-	return s
+	return false
 }
 
-// requireStripsClear refuses unless every face the chamfer's audits do not read lies outside the box of every strip, or,
-// where it meets a straight strip's box, past that strip's inclined face. A
-// strip stays inside the box of its walk and its two feet, between the face and the side level: the arc on the face is
-// concentric, so it reaches past the feet nowhere the walk does not. The faces the audits read are sel's own, the ones
-// beside the selected walks, and the end faces of the free ends. reach is the stated distance of the strips' own corners
-// from the true ones: the contour's on the face, the face level's and the side level's.
-func (r *State) requireStripsClear(sel Sel, selected []bool, blends []*breprecord.EdgeBlend, walks []survey2d.SideWalk,
-	joins []offset2d.Join, sideRef, reach float64) error {
+// stripsOf reads the strips of the walks selected (all of them when selected is nil). ok is false for a walk that is no
+// line, arc or circle.
+func (r *State) stripsOf(sel Sel, selected []bool, walks []survey2d.SideWalk, joins []offset2d.Join,
+	setback capblend.Setback, sideRef float64, round bool) ([]blendStrip, bool) {
 	f, eF := r.Payload.Faces[sel.Face], r.Topology.Embeds[sel.Face]
 	n := eF.Axis[2]
-	read := map[int]struct{}{sel.Face: {}}
-	var strips []refBox
-	var planes []*stripPlane // nil beside a strip along an arc, whose face is a cone
-	scale := math.Abs(sideRef)
-	for i, on := range selected {
-		if !on {
+	level := eF.Canon(0, 0, f.Z0)[n]
+	var strips []blendStrip
+	for i := range walks {
+		if selected != nil && !selected[i] {
 			continue
 		}
-		read[r.Topology.Uses[sel.Beside[i].Use].Face] = struct{}{}
-		box := emptyRefBox()
-		if !box.addWalk(eF.Canon, walks[i].SegmentWalk, f.Z0) {
-			return r.Refuse("SL1", `a partial chamfer takes a free-form walk`)
+		w := walks[i].SegmentWalk
+		s := blendStrip{box: emptyRefBox(), n: n, level: level, down: 1, da: setback.Dc,
+			db: math.Abs(sideRef - level), round: round, flat: r.Kind == breprecord.BandChamfer}
+		if sideRef < level {
+			s.down = -1
 		}
-		for _, j := range [2]offset2d.Join{joins[i], joins[(i+1)%len(joins)]} {
-			box.add(eF.Canon(j.M.U, j.M.V, f.Z0))
+		if !s.box.addWalk(eF.Canon, w, f.Z0) {
+			return nil, false
 		}
-		box.lo[n], box.hi[n] = math.Min(box.lo[n], sideRef), math.Max(box.hi[n], sideRef)
-		for k := range 3 {
-			scale = max(scale, math.Abs(box.lo[k]), math.Abs(box.hi[k]))
+		if w.IsCircular() && w.Th1 < w.Th0 {
+			// The offset of a clockwise arc can extend past both join feet at an interior cardinal point.
+			offset := w
+			offset.Radius += setback.Dc
+			factor := offset.Radius / w.Radius
+			offset.StartU, offset.StartV = w.CU+(w.StartU-w.CU)*factor, w.CV+(w.StartV-w.CV)*factor
+			offset.EndU, offset.EndV = w.CU+(w.EndU-w.CU)*factor, w.CV+(w.EndV-w.CV)*factor
+			s.box.addWalk(eF.Canon, offset, f.Z0)
 		}
-		strips = append(strips, box)
-		feet := [2]sectionrecord.Point2{}
-		for k, j := range [2]offset2d.Join{joins[i], joins[(i+1)%len(joins)]} {
-			feet[k] = sectionrecord.Point2{U: j.M.U, V: j.M.V}
-		}
-		planes = append(planes, newStripPlane(eF.Canon, walks[i].SegmentWalk, feet, n, f.Z0, sideRef, r.Setback.Dc))
-	}
-	for _, eb := range blends {
-		for k, terminal := range eb.Terminal {
-			if terminal {
-				read[eb.End[k].Face] = struct{}{}
+		if len(joins) == len(walks) {
+			for _, j := range [2]offset2d.Join{joins[i], joins[(i+1)%len(joins)]} {
+				if !j.Arc {
+					s.box.add(eF.Canon(j.M.U, j.M.V, f.Z0))
+				} else {
+					s.box.add(eF.Canon(j.PA.U, j.PA.V, f.Z0))
+					s.box.add(eF.Canon(j.PB.U, j.PB.V, f.Z0))
+					s.box.add(eF.Canon(j.VertU-setback.Dc, j.VertV-setback.Dc, f.Z0))
+					s.box.add(eF.Canon(j.VertU+setback.Dc, j.VertV+setback.Dc, f.Z0))
+				}
 			}
+		} else {
+			// A whole circle has no join: its strip reaches the setback past it.
+			for k := range 3 {
+				if k != n {
+					s.box.lo[k], s.box.hi[k] = s.box.lo[k]-setback.Dc, s.box.hi[k]+setback.Dc
+				}
+			}
+		}
+		s.box.lo[n], s.box.hi[n] = math.Min(s.box.lo[n], sideRef), math.Max(s.box.hi[n], sideRef)
+		// The walk keeps its face on its left.
+		if w.IsLine() {
+			du, dv := w.EndU-w.StartU, w.EndV-w.StartV
+			length := math.Hypot(du, dv)
+			s.line, s.at = true, eF.Canon(w.StartU, w.StartV, f.Z0)
+			to := eF.Canon(w.StartU-dv/length, w.StartV+du/length, f.Z0)
+			for k := range 3 {
+				s.in[k] = to[k] - s.at[k]
+			}
+		} else {
+			s.center, s.radius = eF.Canon(w.CU, w.CV, f.Z0), w.Radius
+			s.inwardArc = w.Th1 > w.Th0
+		}
+		strips = append(strips, s)
+	}
+	return strips, true
+}
+
+// requireStripsClear is requireBlendClear for a partial chamfer: it also holds each earlier blend's box clear.
+func (r *State) requireStripsClear(sel Sel, selected []bool, blends []*breprecord.EdgeBlend, walks []survey2d.SideWalk,
+	joins []offset2d.Join, sideRef, reach float64) error {
+	strips, ok := r.stripsOf(sel, selected, walks, joins, *r.Setback, sideRef, false)
+	if !ok {
+		return r.Refuse("SL1", `a partial chamfer takes a free-form walk`)
+	}
+	for i := range strips {
+		strips[i].flat = true
+	}
+	return r.requireBlendClear(strips, r.partialReads(sel, selected, blends), reach, true)
+}
+
+// requireBlendClear refuses unless every face outside read is clear of every strip. reach is the stated distance of the
+// strips' own corners from the true ones: the contour's on the face, the face level's and the side level's. earlier
+// also holds each earlier blend's box clear, which no face's own box covers.
+func (r *State) requireBlendClear(strips []blendStrip, read map[int]struct{}, reach float64, earlier bool) error {
+	scale := 0.0
+	for _, s := range strips {
+		for k := range 3 {
+			scale = max(scale, math.Abs(s.box.lo[k]), math.Abs(s.box.hi[k]))
 		}
 	}
 	// The boxes' corners carry a few roundings at their own size, the strips reach, and a displaced face its stated distance.
-	standsClear := func(box refBox, moved float64) bool {
+	standsClear := func(box refBox, moved float64, boxesOnly bool, radial radialBounds, circle *sweptCircle) bool {
 		margin := proofbound.AbsSumUpper(moved, reach, 1e-9*(1+scale))
-		for i, strip := range strips {
-			if !strip.apart(box, margin) && !planes[i].beyond(box, margin) {
+		for _, strip := range strips {
+			var own func([3]float64) (float64, float64, bool)
+			if radial != nil {
+				own = func(c [3]float64) (float64, float64, bool) { return radial(strip.n, c) }
+			}
+			if boxesOnly && !strip.box.apart(box, margin) || !boxesOnly && !strip.clears(box, margin, own) && !circle.clears(strip, margin) {
 				return false
 			}
 		}
 		return true
 	}
-	for fi, face := range r.Payload.Faces {
-		if _, ok := read[fi]; ok {
-			continue
-		}
-		box, ok := emptyRefBox(), true
-		canon := r.Topology.Embeds[fi].Canon
-		if face.Planar() {
-			for _, seg := range face.RegionLoop(0).Segments {
-				w, err := boundarywalk.WalkOf(seg, nil)
-				ok = ok && err == nil && box.addWalk(canon, w, face.Z0)
-			}
-		} else {
-			ok = box.addWalk(canon, r.Topology.Walls[fi], face.Z0, face.Z1)
-		}
-		if !ok || !standsClear(box, proofbound.AbsSumUpper(face.Delta, face.Z0Delta, face.Z1Delta)) {
-			return r.Refuse("SL1", `another face lies beside or below a strip of the partial chamfer`)
-		}
+	if fi, ok := firstMet(r.Payload, r.Topology, read, func(_ int, box refBox, moved float64, radial radialBounds, circle *sweptCircle) bool {
+		return standsClear(box, moved, false, radial, circle)
+	}); ok {
+		return r.Refuse("SL1", fmt.Sprintf(`the face %s lies beside or below the blend`, r.Payload.Faces[fi].Role))
 	}
-	// An earlier blend's box is no face's own, so only the boxes separate it.
-	clear(planes)
+	if !earlier {
+		return nil
+	}
 	for _, b := range r.Payload.LoopBands {
 		face := r.Payload.Faces[b.Face]
 		sideZ, sideDelta := b.SideLevel(face)
@@ -230,9 +280,103 @@ func (r *State) requireStripsClear(sel Sel, selected []bool, blends []*breprecor
 			w, err := boundarywalk.WalkOf(seg, nil)
 			ok = ok && err == nil && box.addWalk(r.Topology.Embeds[b.Face].Canon, w, face.Z0, sideZ)
 		}
-		if !ok || !standsClear(box, proofbound.AbsSumUpper(face.Delta, sideDelta, b.Setback.Dc, b.Setback.DcDelta)) {
+		if !ok || !standsClear(box, proofbound.AbsSumUpper(face.Delta, sideDelta, b.Setback.Dc, b.Setback.DcDelta), true, nil, nil) {
 			return r.Refuse("SL1", `an earlier blend lies beside a strip of the partial chamfer`)
 		}
 	}
 	return nil
+}
+
+// walkDistances bounds the distance from (u, v) to the points of w.
+func walkDistances(w survey2d.SegmentWalk, u, v float64) (float64, float64, bool) {
+	if w.IsCircular() {
+		if !w.Closed {
+			return survey2d.ArcWalkDistances(w, u, v)
+		}
+		d := math.Hypot(w.CU-u, w.CV-v)
+		return math.Abs(d - w.Radius), d + w.Radius, true
+	}
+	if !w.IsLine() {
+		return 0, 0, false
+	}
+	du, dv := w.EndU-w.StartU, w.EndV-w.StartV
+	t := math.Max(0, math.Min(1, ((u-w.StartU)*du+(v-w.StartV)*dv)/(du*du+dv*dv)))
+	lo := math.Hypot(w.StartU+t*du-u, w.StartV+t*dv-v)
+	return lo, math.Max(math.Hypot(w.StartU-u, w.StartV-v), math.Hypot(w.EndU-u, w.EndV-v)), true
+}
+
+// radialBounds bounds how far a face lies from the point c across axis n.
+type radialBounds func(n int, c [3]float64) (float64, float64, bool)
+
+// sweptCircle encloses the transverse curve of a cylindrical wall, including a partial one.
+type sweptCircle struct {
+	axis          int
+	center        [3]float64
+	radius, reach float64
+}
+
+// clears proves separation from the strip's whole transverse rectangle. A
+// round plate's wall box can cover the rectangle of a pocket-mouth bevel even
+// when every point of the rectangle lies strictly inside the outer circle.
+func (w *sweptCircle) clears(s blendStrip, margin float64) bool {
+	if w == nil || w.axis != s.n {
+		return false
+	}
+	r := proofarith.FloatRat(w.radius)
+	reach := proofarith.FloatRat(proofbound.AbsSumUpper(w.reach, margin))
+	if r == nil || reach == nil {
+		return false
+	}
+	distance2 := proofbound.PointInterval(new(big.Rat))
+	for _, axis := range [2]int{(s.n + 1) % 3, (s.n + 2) % 3} {
+		center := proofarith.FloatRat(w.center[axis])
+		lo, hi := proofarith.FloatRat(s.box.lo[axis]), proofarith.FloatRat(s.box.hi[axis])
+		if center == nil || lo == nil || hi == nil {
+			return false
+		}
+		offset := proofbound.Interval(lo.Sub(lo, center), hi.Sub(hi, center))
+		distance2 = proofbound.IntervalAdd(distance2, proofbound.IntervalSquare(offset))
+	}
+	outside := proofbound.RatAdd(r, reach)
+	inside := new(big.Rat).Sub(r, reach)
+	return distance2.Lo.Cmp(proofbound.RatMul(outside, outside)) > 0 ||
+		inside.Sign() > 0 && distance2.Hi.Cmp(proofbound.RatMul(inside, inside)) < 0
+}
+
+// firstMet walks every face outside read and returns the first one clears does not accept. clears takes the face's box,
+// the distance it states between its record and the true face, and for a wall its radial bounds.
+func firstMet(bp breprecord.Payload, topology *breprecord.Topology, read map[int]struct{},
+	clears func(int, refBox, float64, radialBounds, *sweptCircle) bool) (int, bool) {
+	for fi, face := range bp.Faces {
+		if _, ok := read[fi]; ok {
+			continue
+		}
+		box, ok := emptyRefBox(), true
+		e := topology.Embeds[fi]
+		var radial radialBounds
+		var circle *sweptCircle
+		if face.Planar() {
+			for _, seg := range face.RegionLoop(0).Segments {
+				w, err := boundarywalk.WalkOf(seg, nil)
+				ok = ok && err == nil && box.addWalk(e.Canon, w, face.Z0)
+			}
+		} else {
+			w := topology.Walls[fi]
+			ok = box.addWalk(e.Canon, w, face.Z0, face.Z1)
+			if w.IsCircular() {
+				circle = &sweptCircle{axis: e.Axis[2], center: e.Canon(w.CU, w.CV, 0), radius: w.Radius, reach: w.RadiusBound}
+			}
+			radial = func(n int, c [3]float64) (float64, float64, bool) {
+				if e.Axis[2] != n {
+					return 0, 0, false
+				}
+				at := e.Local(c)
+				return walkDistances(topology.Walls[fi], at[0], at[1])
+			}
+		}
+		if !ok || !clears(fi, box, proofbound.AbsSumUpper(face.Delta, face.Z0Delta, face.Z1Delta), radial, circle) {
+			return fi, true
+		}
+	}
+	return 0, false
 }

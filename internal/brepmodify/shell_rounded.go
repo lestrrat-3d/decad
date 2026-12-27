@@ -68,6 +68,9 @@ func roundedFloorShell(ctx context.Context, env topo.Env, b *topo.Body, call She
 	if outer < 0 || inner < 0 {
 		return nil, false, nil
 	}
+	// The authenticated outer fillet and exact inset above give a nested
+	// solid and cavity by the erosion construction in §3.1f. The two components
+	// of this rewrite share that proof, including the intermediate floor faces.
 	if !sharp {
 		left := radius.Dc - held
 		if !(left > 0) || proofbound.ExactSumRound(left, radius.Dc, -held) != 0 {
@@ -83,7 +86,7 @@ func roundedFloorShell(ctx context.Context, env topo.Env, b *topo.Body, call She
 		if err := r.state.RequireBandReach(loops); err != nil {
 			return nil, true, err
 		}
-		if view, err = r.state.RewriteLoopFaces(ctx, loops, nil); err != nil {
+		if view, err = r.state.RewriteAuditedLoopFaces(ctx, loops, nil); err != nil {
 			return nil, true, err
 		}
 	}
@@ -91,7 +94,7 @@ func roundedFloorShell(ctx context.Context, env topo.Env, b *topo.Body, call She
 	if err != nil {
 		return nil, true, err
 	}
-	out, err := r.buildAssignedLoops(ctx, env, loops, nil)
+	out, err := r.buildRewrittenLoops(ctx, env, loops, nil, r.state.RewriteAuditedLoopFaces)
 	return out, true, err
 }
 

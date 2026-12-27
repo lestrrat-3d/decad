@@ -254,6 +254,16 @@ func (r *State) RewritePartialFillet(sel Sel, selected []bool, blends []*breprec
 	n := eF.Axis[2]
 	sideZ, sideDelta := band.SideLevel(f)
 	sideRef := eF.Canon(0, 0, sideZ)[n]
+	// A face the audits above do not read, such as the floor of a blind pocket, can still cross the blend in space.
+	// Beside an earlier blend a corner can take a sphere, so only the whole corner square is read there.
+	strips, ok := r.stripsOf(sel, selected, cl.Walks, joins, *r.Setback, sideRef, len(r.Payload.LoopBands) == 0)
+	if !ok {
+		return breprecord.Payload{}, r.Refuse("SL1", `a partial fillet takes a free-form walk`)
+	}
+	reach := proofbound.AbsSumUpper(faces[sel.Face].Delta, sideDelta)
+	if err := r.requireBlendClear(strips, r.partialReads(sel, selected, blends), reach, false); err != nil {
+		return breprecord.Payload{}, err
+	}
 	trims := map[int][]map[int]*offset2d.Blend{}
 	for i, on := range selected {
 		if !on {
@@ -390,6 +400,25 @@ func (r *State) partialTerminalBlend(sel Sel, orig, contour sectionrecord.LoopRe
 	}
 	blend.Connector = offset2d.ArcSegment(centre, blend.FA, blend.FB, cross > 0)
 	return nil
+}
+
+// partialReads is the faces a partial blend's own audits read: its face, the ones beside the selected walks, and the
+// end faces of the free ends.
+func (r *State) partialReads(sel Sel, selected []bool, blends []*breprecord.EdgeBlend) map[int]struct{} {
+	read := map[int]struct{}{sel.Face: {}}
+	for i, on := range selected {
+		if on {
+			read[r.Topology.Uses[sel.Beside[i].Use].Face] = struct{}{}
+		}
+	}
+	for _, eb := range blends {
+		for k, terminal := range eb.Terminal {
+			if terminal {
+				read[eb.End[k].Face] = struct{}{}
+			}
+		}
+	}
+	return read
 }
 
 // RewritePartialChamfer records §4.3a's selected-walk chamfer band. Each
