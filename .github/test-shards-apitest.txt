@@ -3139,6 +3139,7 @@
 12	0.01	TestUnstitchRunsATurnedUnionWithTheNormal
 12	0.01	TestVerifyCancellationInsideReadOnlyIntersection
 12	4.40	TestVerifyCoaxialCutTool
+12	1.00	TestVerifyPinInCountersunkThroughBore
 12	0.01	TestVerifyDiagnosticsAdmittedCoplanarPrismPairHasNoContactDiagnostic
 12	0.80	TestVerifyDoesNotChangeOperationWarnings
 12	0.90	TestVerifyJointBoxLoopDependentSlide
