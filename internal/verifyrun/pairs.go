@@ -290,6 +290,12 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 			return verifyPairOutcome{}, err
 		}
 	}
+	if cfg.Clearances && !fast {
+		var err error
+		if res, err = besideGap(ctx, res, a, b, boxProven, geomCache, cfg.Rel); err != nil {
+			return verifyPairOutcome{}, err
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return verifyPairOutcome{}, err
 	}
@@ -442,6 +448,28 @@ func (o *verifyPairOutcome) appendTouch(ctx context.Context, history boolchain.S
 	}
 	o.undecided = true
 	return true, nil
+}
+
+// besideGap is res, or the kernel's second reading (pairkernel.PairBeside) of a pair whose gap every route before it
+// left open or wider than the tolerance rel. Two gaps keep the interval they share.
+func besideGap(ctx context.Context, res pairkernel.Result, a, b *topo.Body, boxProven bool,
+	cache *pairkernel.Cache, rel float64) (pairkernel.Result, error) {
+	again := func() (pairkernel.Result, error) { return pairkernel.PairBeside(ctx, a, b, boxProven, cache) }
+	switch res.Verdict {
+	case boundaryaudit.PairUndecided:
+		found, err := again()
+		if err != nil || found.Verdict != boundaryaudit.PairDisjoint {
+			return res, err
+		}
+		return found, nil
+	case boundaryaudit.PairDisjoint:
+		return narrowerGap(ctx, res, rel, func() (pairkernel.Result, bool, error) {
+			found, err := again()
+			return found, true, err
+		})
+	default:
+		return res, nil
+	}
 }
 
 // sectionPairGap is pointquery.PrismPairGap of two plain prisms, as the kernel states a gap.
