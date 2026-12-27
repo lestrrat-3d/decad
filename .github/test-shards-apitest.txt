@@ -4274,3 +4274,4 @@
 3	0.20	TestContactPairTouchAxisRingRoundShaft
 3	0.20	TestContactPairTouchAxisTiltedFace
 10	17.00	TestVerifyTouchWithinWidth
+10	0.20	TestChamferAtTheClosedEndOfASlot

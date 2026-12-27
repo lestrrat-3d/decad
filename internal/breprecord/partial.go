@@ -351,7 +351,7 @@ type partialChamferQuad struct {
 	side   *topo.Edge
 }
 
-// attachPartialChamferBand builds one or two concave root strips or two convex outer strips.
+// attachPartialChamferBand builds one or two concave root strips, or one or two outer strips.
 // Every patch vertex is already an open edge of the rewritten face record.
 func attachPartialChamferBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref provenance.Producer,
 	bp Payload, bi int, open openSet, e brepgeom.Embed) ([]*topo.Face, bandMass, error) {
@@ -368,10 +368,13 @@ func attachPartialChamferBand(ctx context.Context, alloc topo.Alloc, body *topo.
 	}
 	outerPair := b.Loop == 0 && b.Sigma == -1 && selectedCount == 2
 	rootRun := b.Loop > 0 && b.Sigma == 1 && (selectedCount == 1 || selectedCount == 2)
-	if (!outerPair && !rootRun) || f.Delta != 0 || b.Setback.Dc != b.Setback.Ds ||
+	// A single straight outer edge, as at the closed end of a slot, is one strip
+	// between the two terminal lines in the walls beside it.
+	loneRun := b.Loop == 0 && b.Sigma == -1 && selectedCount == 1
+	if (!outerPair && !rootRun && !loneRun) || f.Delta != 0 || b.Setback.Dc != b.Setback.Ds ||
 		b.Setback.DcDelta != 0 ||
 		b.Setback.DsDelta != 0 {
-		return nil, bandMass{}, fmt.Errorf(`%w: a partial chamfer requires an exact outer pair or one or two inner roots`, decaderr.ErrUnsupported)
+		return nil, bandMass{}, fmt.Errorf(`%w: a partial chamfer requires one exact outer edge or pair, or one or two inner roots`, decaderr.ErrUnsupported)
 	}
 	sideZ, sideDelta := b.SideLevel(f)
 	if sideDelta != 0 {
