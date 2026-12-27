@@ -598,6 +598,11 @@ which is that function for a mesh result and the last bullet for an exact one:
   A modify operation is another producer, so a filleted result is a leaf. A
   placement is read through its source (§8.2).
 
+- Point location can also read a full solid Revolve produced by intersecting two bodies. A rounded meridian leaves
+  the point to the consumed inputs when the record retains their side origins and the intersection has no operation
+  warnings or private shift. The exact operands decide by the rule in §8.3. When they leave the point open,
+  the result's mesh supplies the existing fallback.
+
 Every other body is a leaf.
 
 ### 8.2 Leaves and placements
