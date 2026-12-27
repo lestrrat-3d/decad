@@ -98,7 +98,7 @@ func keep(ctx context.Context, env topo.Env, b, twin *topo.Body) (*topo.Body, bo
 	if !boolupstream.AttachKept(out, b, twin) {
 		return nil, false, nil
 	}
-	out.UnionSources = b.UnionSources
+	out.UnionSources, out.HeldCorners = b.UnionSources, b.HeldCorners
 	return out, true, nil
 }
 

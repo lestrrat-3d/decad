@@ -2886,6 +2886,13 @@ later result too, where the other body leaves the edge alone.
   that point, charged its proven distance from the crossing, and makes any other,
   such as a drawn circle's seam, a vertex of the circle
   (`stackedbrep.Engine.Keep`).
+- **Ends off a flat.** A prism holds a trimmed circle's corner at the arc's own
+  float, which can lie a rounding step off the flat beside it. A flat wall's
+  vertex cannot leave its plane, so the build holds that crossing on the flat and
+  drops the kept point (`Engine.passKept`). `keepsRoundEdges` then records on the
+  result that the vertex holds the operand's corner (`topo.Body.HeldCorners`), and
+  `EndpointAt` with the operand's position finds the edge there. A later Boolean
+  hands the list on, and a placed copy finds nothing by it once it has moved.
 - **Splits.** The BRep build cuts a circle's wall at every vertex on the circle,
   at every height. A low notch, or a low body joined to a tall one, would so split
   the untouched rim above it. `keepsRoundEdges` finds a rim vertex where only such
@@ -4865,7 +4872,7 @@ the crossing of the named pair only where the scene cannot have merged it with a
 - a walked end lies outside twice the scene's merge distance (`brepgeom.MergeReach`, from the box of all segments);
 - the pair's other crossing lies within reach, as for `x = 1 + y/2³⁰` and the unit circle at `(1, 0)`;
 - any other arranged carrier, cap or segment end lies within reach without being the crossing's own wall or point;
-- an operand's kept corner is held at another float ("Kept edges").
+- an operand's kept corner holds the crossing at another float ("Kept edges"); a corner off the flat holds none.
 
 They read every segment of the build, lines included. A build that does not state them all keeps every charge: aliased
 carriers, displaced circles, a re-expressed operand, a stepped class B solid, `OpposedCut` and shell stacks. Only the

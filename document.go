@@ -1141,7 +1141,7 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 				}
 				copied = reservePrismPlacement(ctx, d, ref, &prismPlacement{source: source, motion: composed})
 				if copied != nil {
-					copied.n.UnionSources = node.UnionSources
+					copied.n.UnionSources, copied.n.HeldCorners = node.UnionSources, node.HeldCorners
 				}
 			}
 		}

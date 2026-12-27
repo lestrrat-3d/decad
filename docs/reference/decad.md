@@ -4673,6 +4673,9 @@ resolve as ErrDegenerate.
 
 EndpointAt matches an edge whose stored start or end position equals p
 component-wise. It uses no tolerance; a non-finite p fails at resolve.
+On the result of a Cut, Intersect or Union it also matches an edge at a corner
+of an operand that the result holds at another position, where p is the
+position the operand's own vertex had.
 
 <a name="Free"></a>
 #### func Free

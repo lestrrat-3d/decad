@@ -2008,7 +2008,9 @@ resolve. A ribbon's two free sweep edges share the same direction, length,
 convexity and face provenance; `EndpointAt` distinguishes them by their
 recorded end positions. Combine it with `Free()` and `ParallelTo` to name
 one end for `Extend`. A placed or rounded model needs the position its live
-topology reports, not an assumed exact mathematical point.
+topology reports, not an assumed exact mathematical point. A Boolean may hold
+an operand's corner at another position than the operand did. Its result then
+answers to both, so a position read from the operand still names the edge.
 
 **`Facing(v)` is the signed one-face predicate.** `NormalTo(v)` matches a planar
 face on either normal sense, so a slab's two parallel caps both match `NormalTo(z)`
