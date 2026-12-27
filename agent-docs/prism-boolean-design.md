@@ -2263,7 +2263,8 @@ built from (§4.1's `stack`: the A1 build's own result, with one or more
 regions per slab, holed only where the holed-operand gate admitted them, and
 the section displacement they carry). A
 cup whose offset section carries no displacement is read as the stacked
-record it stores (modify-design Part R §9.1), by `Union` alone. A
+record it stores (modify-design Part R §9.1), by `Union`, and as `Cut`'s target where the tool is one hole-free prism whose loop is proven clear of
+every loop of that record (a touching tool would leave a face whose loops touch, which no mesh states). A
 class-B brep is not an operand here: it keeps no stack, or one marked `Joined`
 ("Slabs of a one-face Union"). The levels of both
 operands cut the union into slabs, and every slab names the records

@@ -395,7 +395,15 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	if n, ok, err := prismPair(ctx, op, env, prismrecord.OwnedPayload(a), prismrecord.OwnedPayload(b), hooks); ok || err != nil {
 		return n, ok, err
 	}
-	if n, ok, err := recordRoutes(ctx, op, env, a.Payload, b.Payload, hooks); ok || err != nil {
+	// A Cut reads a cup as the stacked record it stores, as a Union does, where the tool stays clear of its outline.
+	target := a.Payload
+	if op == meshbool.OpCut {
+		var err error
+		if target, err = prismboolean.CupCutTarget(ctx, a.Payload, b.Payload); err != nil {
+			return nil, false, err
+		}
+	}
+	if n, ok, err := recordRoutes(ctx, op, env, target, b.Payload, hooks); ok || err != nil {
 		return n, ok, err
 	}
 	if op == meshbool.OpCut {
@@ -417,7 +425,7 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	// agent-docs/prism-boolean-design.md Part G §3 class B: a perpendicular pair with a
 	// prism, stacked or brep operand builds a brep body (or, for Intersect, a
 	// prism). Same contract as above.
-	if body, ok, err := classBRoute(ctx, op, env, a.Payload, b.Payload, hooks); ok || err != nil {
+	if body, ok, err := classBRoute(ctx, op, env, target, b.Payload, hooks); ok || err != nil {
 		return body, ok, err
 	}
 	if body, ok, err := commonAxisRevolve(ctx, op, env, a, b, hooks); err != nil {
@@ -461,7 +469,7 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	if body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b); ok || err != nil || op != meshbool.OpCut && op != meshbool.OpUnion {
 		return body, ok, err
 	}
-	if body, ok, err := ownPlaneRoute(ctx, op, env, a.Payload, b.Payload, hooks); ok || err != nil {
+	if body, ok, err := ownPlaneRoute(ctx, op, env, target, b.Payload, hooks); ok || err != nil {
 		return body, ok, err
 	}
 	return insideRoundWalls(ctx, op, env, a.Payload, b.Payload, hooks)

@@ -162,8 +162,8 @@ plane suits `agent-docs/orthogonal-design.md`, then through this route.
 ### Admission of the result
 
 The body must be an exact prism, BRep or stacked result, a prism less turned holes
-(`agent-docs/coplanar-contact-design.md` §29.6), a bored shaft or crossing
-bars, bored or not (`agent-docs/bored-shaft-design.md` §6), or a `facetedPayload` that
+(`agent-docs/coplanar-contact-design.md` §29.6), a body with a joined bent bar (§29.6, §29.7 there), a bored
+shaft or crossing bars, bored or not (`agent-docs/bored-shaft-design.md` §6), or a `facetedPayload` that
 misses both smooth-loft classes, that `boolchain.RecordedOperands` accepts
 (`agent-docs/point-containment-design.md` §8.1). For a mesh that is
 `boolchain.Expandable` (`agent-docs/prism-boolean-design.md` Part R,
@@ -182,8 +182,9 @@ producer return `ErrUnsupported`.
 Each operand must have an exact section at the requested plane in one of these
 existing classes: the parallel exact prism, a strictly interior slab of a
 stacked prism or stack-backed BRep, the cardinal vertical plane of a
-rectangular or whole-circle prism, or a full Revolve cut through or normal to
-its axis. The first three are read through
+rectangular or whole-circle prism, a cardinal plane square to a whole-circle
+prism with its origin anywhere (`sectionclip.SquareCircleSectionRecord`), or a
+full Revolve cut through or normal to its axis. The parallel prism and the slabs are read through
 `sectionclip.SectionBrepStackRecord`, because `stackedunion.OperandFromPayload`
 states a plain prism as a one-slab stack. A full Revolve is read through
 `sectionclip.RevolveAxialSection`, then `sectionclip.RevolveNormalSection`.
@@ -192,12 +193,23 @@ authenticated class admits, and a class-B BRep, which keeps no slab stack, have
 no operand section here.
 
 An operand section is a list of regions, each with its holes. A revolve
-section may hold several; every other class holds one. Every segment must be a
+or composite sweep section may hold several; every other class holds one. Every segment must be a
 whole `LineSeg`, a whole `ArcSeg` or a whole `CircleSeg` that is a loop on its
 own. A narrowed range of any kind enters the scene at a computed walked end, so
 it returns `ErrUnsupported`, as does any other segment kind. An operand that is
-itself a mesh Boolean result is not read through its own history, and an
-operand the plane misses has no section, so the result refuses.
+itself a mesh Boolean result is not read through its own history.
+
+An exact prism that the plane is proven to miss has an empty section. The proof
+is `ExtentBoundedAlong` the plane's normal, bound included, strictly on one side
+of the plane's level (`misses`). A plane that touches it proves nothing. Any other
+operand the plane misses has no section, so the result refuses, and so does a
+result with no region.
+
+A composite sweep of one whole circle (`pathSection`) needs one of two answers
+from each run: the plane is proven to miss it, or it is a straight run with an
+exact record that the plane cuts square, strictly between its ends. The section is
+the circles of the runs of the second kind. A plane that touches a run, passes
+through a bend or a joint, or lies along a run refuses.
 
 One requested frame rarely suits both operands. A box swept along Z is read in
 (X, Y), but a box swept along X must be read in a frame whose V axis is ±X. So
@@ -248,6 +260,11 @@ holes, and of several regions alike.
   `[a, b] × [c, d] × [z0, z1]` and P is `u = k`, where `a < k < b` holds by
   the class's strict opposite signs at opposite corners. Then
   `X ∩ P = [c, d] × [z0, z1]` and `X° ∩ P = (c, d) × (z0, z1)`.
+- Composite sweep: the runs the plane misses are closed sets that leave a
+  neighbourhood of P free, so near P the operand is the union of the runs that P
+  cuts square. The bar's build proves those apart, and each one is the parallel
+  prism above.
+- Operand the plane misses: `X ∩ P` is empty, and so is `X° ∩ P`.
 - Whole-circle prism, vertical plane at offset `d` with `d² < r²`: a secant
   line meets the open disk in the open chord, so `X ∩ P = [−h, h] × [z0, z1]`
   and `X° ∩ P = (−h, h) × (z0, z1)`.

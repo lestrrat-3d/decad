@@ -2392,6 +2392,7 @@
 9	1.00	TestCutExtrudeNotchBesideAnotherProfileStaysExact
 9	2.00	TestCutPlateByTiltedPlane
 9	0.30	TestSectionClearanceRefusesPointsWithNoPlaceInThePlane
+3	0.20	TestSectionOfPlateWithHandle
 9	1.00	TestSplitPlateByTiltedPlane
 10	26.00	TestHoleThreadRefusals
 10	13.00	TestRetainedEdgeCurveSphereSphereBodies
@@ -4244,3 +4245,8 @@
 11	1.0	TestHoleCrossLeavesATiltedBoreOnTheMesh
 11	1.0	TestHoleCrossReadsEveryWayOfDrawingTheTool
 11	1.0	TestHoleCrossMeshesWhereItWasMoved
+1	1.00	TestExactUnionIsReadAsFinelyAsItsMesh
+3	0.40	TestHoleInACupIsExact
+1	0.40	TestBlendBottomOfADrilledShelledBox
+2	0.40	TestHoleTouchingACupWallStaysAMesh
+3	1.00	TestBlendOfAnEdgeEndingOnARoundMeshes
