@@ -830,6 +830,27 @@ func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.E
 	if meshOnly || hooks.Ordinary || op != meshbool.OpCut || needsInsetMesh(a, b) || !plainCylinder(a.Payload) && !turnedBRepTool(a.Payload, b.Payload) {
 		return nil, false, nil
 	}
+	body, ok, err := placedPrism(ctx, op, env, a, b, hooks)
+	if err == nil && !ok {
+		body, ok, err = placedEdgePockets(ctx, env, a.Payload, b.Payload)
+	}
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	if hooks.Partial != nil {
+		*hooks.Partial, *hooks.FinerMesh = true, true
+	}
+	if err := boolupstream.Attach(ctx, op, body, a, b); err != nil {
+		return nil, false, err
+	}
+	if err := prismboolean.RememberSources(ctx, op, body, []*topo.Body{a, b}); err != nil {
+		return nil, false, err
+	}
+	return body, true, nil
+}
+
+func placedPrism(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, bool, error) {
 	tool, ok, err := prismboolean.PlacedTool(ctx, a.Payload, b.Payload, true)
 	if err != nil || !ok {
 		return nil, false, ctx.Err()
@@ -844,17 +865,32 @@ func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.E
 	if !ok && err == nil {
 		body, ok, err = insideRoundWalls(ctx, op, env, a.Payload, tool, hooks)
 	}
+	return body, ok, err
+}
+
+// Only try a different exact origin after the original placement misses.
+// Keep this retry local to open pockets and attach the original operands.
+func placedEdgePockets(ctx context.Context, env topo.Env, a, b topo.Payload) (*topo.Body, bool, error) {
+	target, ok := a.(breprecord.Payload)
+	tool, prism := b.(prismrecord.Payload)
+	if !ok || !prism || len(tool.Profile.Outer.Segments) < 7 || tool.SectionDelta != 0 || tool.Z0Delta != 0 || tool.Z1Delta != 0 {
+		return nil, false, nil
+	}
+	target, ok = classbgeom.PocketTarget(ctx, target)
+	if !ok {
+		return nil, false, ctx.Err()
+	}
+	placed, ok, err := prismboolean.PlacedTool(ctx, target, tool, true)
 	if err != nil || !ok {
 		return nil, false, ctx.Err()
 	}
-	if hooks.Partial != nil {
-		*hooks.Partial, *hooks.FinerMesh = true, true
+	record, ok := classbgeom.EdgePockets(ctx, target, placed)
+	if !ok {
+		return nil, false, ctx.Err()
 	}
-	if err := boolupstream.Attach(ctx, op, body, a, b); err != nil {
-		return nil, false, err
-	}
-	if err := prismboolean.RememberSources(ctx, op, body, []*topo.Body{a, b}); err != nil {
-		return nil, false, err
+	body, err := prismboolean.AnalyticBody(ctx, env, record)
+	if err != nil {
+		return nil, false, ctx.Err()
 	}
 	return body, true, nil
 }

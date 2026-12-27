@@ -3743,6 +3743,28 @@ Every tool face must be empty or have one simple loop touching the perimeter. It
 normal points into the tool. The ordinary BRep build sews the identical coordinate triples
 and owns closure, orientation and cavity assignment. Unresolved faces take the mesh path.
 
+**Flanked pockets open across an edge.** After the other placed Cut routes miss, a turned polygonal prism
+may enter an undisplaced BRep across its front and bottom. The plate has an XY reference at a Z offset,
+the tool sweeps along +X, and the YZ outline has one or more separated teeth. Above the global supporting
+bottom each tooth has two vertical legs, a flat roof and a triangular recess in the resulting wall on
+either side. The two inclined lines lie strictly above the bottom. Their slopes need not match.
+
+State all faces at the coordinate origin only if ShiftedRecord can express every coordinate, split and
+level exactly. Curved segments and circle carriers stay in XY planes. The tool then needs an exact signed
+permutation and exact placement at the same origin. B5 still excludes displaced inputs. A vertical leg
+intersects the bottom at its own Y and the bottom's Z. No intersection on a slant is rounded.
+
+Take the minimum Z over all face boxes and require an actual bottom there. This excludes stock throughout
+the discarded back of the tool. For each tooth, test the closed box over its entire X interval including
+the overhang. Only a front and bottom face may meet it. Their outward normals point towards negative X
+and Z. Each footprint meets its face boundary in one straight edge spanning the full width, with material
+inward. The entry side is therefore outside throughout the connected overhang, and the rest is solid
+up to the blind end. A projecting lip, another boundary in the way or an uncertain comparison misses.
+Require a common entrance and disjoint tooth boxes. Splice the reversed tooth outline into the front
+and its rectangular opening into the bottom. Add a blind end and swept lines for the six exposed sides.
+Keep the previous topology checks, ordinary fallback and section readers. With zero displacement an exact
+volume interval needs no additional upward rounding for adding a zero displacement allowance.
+
 Within that, the built reach is the through-nesting one, decided by exact
 comparisons of recorded coordinates. Let d be the reference axis Y sweeps
 along, and T Y's tube: its section's outward box (arcs by their radius

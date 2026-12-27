@@ -4301,3 +4301,6 @@
 15	0.50	TestCutWithATurnedToolIntoACutBody
 15	0.50	TestCutWithSlantedToolWalls
 15	1.00	TestBoxAcrossACutEdge
+15	0.50	TestFlankedEdgePockets
+15	0.10	TestFlankedPocketExclusions
+15	0.50	TestFlankedPocketReaders
