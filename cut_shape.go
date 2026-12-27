@@ -38,6 +38,8 @@ type cutShape struct {
 	room float64
 	// finer reports that the mesh route of a later Boolean reads this shape, because it is finer than the record's mesh.
 	finer bool
+	// blendOnMesh prefers this shape for a blend that picks the same edges on both shapes.
+	blendOnMesh bool
 	// notches names the tool of each side notch the body holds (heldNotches). Where the body holds one, a chamfer whose
 	// exact band rounds an inside corner into a cone is taken on this shape (askMitre).
 	notches []provenance.Producer

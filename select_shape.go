@@ -1,6 +1,7 @@
 package decad
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/cutshape"
@@ -57,6 +58,43 @@ func selectEdgesOnShape(sel EdgeSelector, b *Body, blend bool) ([]*Edge, error) 
 		}
 	}
 	return out, nil
+}
+
+// askMatchedMeshBlend prefers a notch's retained mesh when the query picks the
+// same edges there. It reads the private recipe and runs before readOperands.
+func askMatchedMeshBlend(ctx context.Context, b *Body, q *EdgeQuery) error {
+	if b.spare == nil || !b.spare.blendOnMesh || onMeshes(ctx) || !topo.MayAskMeshRecipe(ctx) {
+		return nil
+	}
+	seen, ok := blendProbeEdges(q, b)
+	if !ok {
+		return nil
+	}
+	mesh, err := b.shapeOf(ctx, b.spare)
+	if err != nil || mesh == b {
+		return err
+	}
+	found, ok := blendProbeEdges(q, mesh)
+	if !ok || len(seen) != len(found) {
+		return nil
+	}
+	mates := cutshape.NewEdgeMates(ownNode(b), ownNode(mesh))
+	for _, edge := range seen {
+		if match, ok := mates.Of([]*topo.Edge{edge}); !ok || len(match) != 1 {
+			return nil
+		}
+	}
+	match, _ := mates.Of(seen)
+	if len(match) == len(found) && mates.OnlyAdds(found, match) {
+		return errAsksMeshes
+	}
+	return nil
+}
+
+// blendProbeEdges is optional: the ordinary blend resolves and reports a missed selection.
+func blendProbeEdges(q *EdgeQuery, b *Body) ([]*topo.Edge, bool) {
+	edges, err := q.SelectEdges(b)
+	return edgeNodes(edges), err == nil && len(edges) != 0
 }
 
 // selectBlendEdges is selectEdges for a blend of b. A recipe repeats the blend on a mesh for a later operation, which reads

@@ -327,6 +327,11 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 	if out, err := blendTurned(ctx, OperationChamfer, b, q, o.asym, shape, "chamfer", corner); out != nil || err != nil {
 		return out, err
 	}
+	if !o.tangentChain && o.asym == nil && o.asymErr == nil {
+		if err := askMatchedMeshBlend(ctx, b, q); err != nil {
+			return nil, err
+		}
+	}
 	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}

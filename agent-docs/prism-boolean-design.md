@@ -4483,6 +4483,18 @@ product of its held axes, compared as exact numbers: the revolve reads its map t
 `Thread` reads a turned tube this way (`agent-docs/thread-surface-design.md` §4, rule 1). A cross bore reads
 a one-step tube this way too (`agent-docs/bored-shaft-design.md` §7).
 
+#### Extruded tube as a turned body
+
+A `Cut` that the earlier exact routes decline can read a straight sweep of two concentric whole circles as the full
+`Revolve` it denotes (`revolveseat.TurnedRound`). The sweep record must hold exact radii and levels. The tool is a
+turned body or an exact axial prism whose two caps lie strictly between the tube's caps. The turned reading supplies
+the geometry for the existing routes. For a prism tool the stacked build splits each circular rim at its own level
+so the notch's sharp edges do not extend into the untouched slabs. The original operands supply the face origins.
+The mesh the pair gives without the reading stays beside the record, so a command that refuses the record answers from
+it (Part G §3 "Operations that cannot read the record"). The notch uses that mesh first for an ordinary fillet or
+symmetric chamfer when each selected edge has exactly one selected counterpart on the mesh. A caller that keeps no mesh
+gets no reading.
+
 #### Common-axis full revolutions
 
 Two solid full-Revolve bodies with the same stored plane frame, placement,

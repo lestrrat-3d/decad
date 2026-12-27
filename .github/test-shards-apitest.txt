@@ -4398,3 +4398,4 @@
 15	0.30	TestContactPairRefusesASelfCrossingTube
 15	0.20	TestLateSurfaceBoundOfFlushUnionOverMovedUnion
 15	0.30	TestContactPairReadsCappedLateBound
+4	0.09	TestCutExtrudedRoundIsExact
