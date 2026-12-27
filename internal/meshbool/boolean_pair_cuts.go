@@ -752,6 +752,10 @@ func inPlaneEdgeAdmitted(ma, mb *BoolMesh, i, j, a, b int) (bool, error) {
 func (cp *coplanarPass) clipEdges(from *BoolMesh, src int, into *BoolMesh, dst int, keyOf func(proof.Xpt) string, add func(Xseg) error) error {
 	xs, xd := XtriCorners(from, src), XtriCorners(into, dst)
 	partner := TriCorners(from, src)
+	exactClipFace := 0
+	if from.isExact(src) && into.isExact(dst) {
+		exactClipFace = from.Src[src] + 1
+	}
 	for k := range 3 {
 		boundary, err := cp.patchBoundary(from, src, k)
 		if err != nil {
@@ -784,7 +788,7 @@ func (cp *coplanarPass) clipEdges(from *BoolMesh, src int, into *BoolMesh, dst i
 		if err := add(Xseg{
 			A: piece.P0, B: piece.P1,
 			AOnEdge: piece.P0OnA, BOnEdge: piece.P1OnA,
-			Partner: partner, ViaParity: true,
+			Partner: partner, ViaParity: true, ExactClipFace: exactClipFace,
 		}); err != nil {
 			return err
 		}

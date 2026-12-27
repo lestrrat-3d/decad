@@ -270,9 +270,15 @@ ends on it, appended after every other chain in junction order. The rim chain st
 spur splits the region on its side. Anchors are unchanged: the rim edges stay `ViaParity`, so only the spur's partner
 plane anchors a region.
 
+A planar wall's outer rim can turn at the endpoint of an internal triangulation edge. The live and bounded cutters
+also join two exact coplanar clips from the same opposing source face there. The ordered partner triangles must share
+an oppositely traversed edge at the junction and have the same oriented plane. Both spans must come from exact
+patch-boundary clipping. The cutter processes one receiving facet against one opposing operand and uses the
+source-face ID preserved by the clip pass.
+
 The join refuses, as an unclassifiable contact, a loop through a junction, a chain with both ends at junctions, and a
-junction with other than three chain ends or without a spur. Rim edges of two different partners, or two crossing
-edges, are not a junction and keep the branch refusal.
+junction with other than three chain ends or without a spur. Unrelated partner triangles and two crossing edges keep
+the branch refusal.
 
 ## 4. Composition with face bounds, `Plane` records and the `Faceted` fallback
 

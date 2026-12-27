@@ -42,6 +42,9 @@ type Xseg struct {
 	// reading). Such a region falls back to exact parity, which is global and
 	// cannot be fooled by a local plane.
 	ViaParity bool
+	// ExactClipFace is the opposing source-face ID plus one for an exact
+	// coplanar patch-boundary clip. A cutter only receives cuts from one opposing mesh.
+	ExactClipFace int
 }
 
 // CutRegion is one classified-to-be region of a subdivided facet: its exact
@@ -122,7 +125,8 @@ type CutEdge struct {
 	A, B    int
 	Partner [3]r3.Vec
 	// viaParity carries Xseg.viaParity: this chain edge anchors no region.
-	ViaParity bool
+	ViaParity     bool
+	ExactClipFace int
 }
 
 // ChainAnchor is what a chain edge offers a region for classification: the
@@ -369,7 +373,7 @@ func (tc *TriCutter) internFacet(xtri [3]proof.Xpt, segs []Xseg) ([3]int, error)
 			continue
 		}
 		seen[k] = struct{}{}
-		tc.Edges = append(tc.Edges, CutEdge{A: ia, B: ib, Partner: s.Partner, ViaParity: s.ViaParity})
+		tc.Edges = append(tc.Edges, CutEdge{A: ia, B: ib, Partner: s.Partner, ViaParity: s.ViaParity, ExactClipFace: s.ExactClipFace})
 	}
 	return cornerIdx, nil
 }
@@ -513,11 +517,11 @@ func (tc *TriCutter) BuildChains() ([]ChainPath, []ChainPath, error) {
 	if err != nil || len(junction) == 0 {
 		return chains, loops, err
 	}
-	return tc.joinAtJunctions(junction, chains, loops)
+	return tc.joinAtJunctions(junction, chains, loops, ErrUnclassifiableContact(`intersection curves branch on a facet`))
 }
 
-// rimJunctions returns the interior vertices with exactly three chain edges: two coplanar (ViaParity) edges of one
-// partner facet, its rim turning at the vertex, and one crossing edge. Each maps to the index of its crossing edge.
+// rimJunctions finds interior vertices with two edges turning along one
+// coplanar rim and one crossing edge. Each maps to the index of its crossing edge.
 func (tc *TriCutter) rimJunctions() (map[int]int, error) {
 	at := map[int][]int{}
 	for ei, e := range tc.Edges {
@@ -536,32 +540,61 @@ func (tc *TriCutter) rimJunctions() (map[int]int, error) {
 		if len(list) != 3 {
 			continue
 		}
-		var rim []int
-		cross := -1
-		for _, ei := range list {
-			if tc.Edges[ei].ViaParity {
-				rim = append(rim, ei)
-			} else {
-				cross = ei
-			}
-		}
-		if len(rim) != 2 || cross < 0 || tc.Edges[rim[0]].Partner != tc.Edges[rim[1]].Partner {
+		a, b, spur := rimSpur(tc.Edges, [3]int(list))
+		if spur < 0 || a.Partner != b.Partner && !adjacentClipPartners(a, b, tc.Verts[v].P3) {
 			continue
 		}
 		if out == nil {
 			out = map[int]int{}
 		}
-		out[v] = cross
+		out[v] = spur
 	}
 	return out, nil
+}
+
+// rimSpur returns the two parity edges and the crossing edge of a three-way junction.
+func rimSpur(edges []CutEdge, list [3]int) (CutEdge, CutEdge, int) {
+	for i, j := range list {
+		a, b := edges[list[(i+1)%3]], edges[list[(i+2)%3]]
+		if !edges[j].ViaParity && a.ViaParity && b.ViaParity {
+			return a, b, j
+		}
+	}
+	return CutEdge{}, CutEdge{}, -1
+}
+
+func adjacentClipPartners(a, b CutEdge, at proof.Xpt) bool {
+	if a.ExactClipFace == 0 || a.ExactClipFace != b.ExactClipFace {
+		return false
+	}
+	p, q := a.Partner, b.Partner
+	for i, u := range p {
+		v := p[(i+1)%3]
+		if !proof.XptDenotes(at, u) && !proof.XptDenotes(at, v) {
+			continue
+		}
+		for j, w := range q {
+			if w != v || q[(j+1)%3] != u {
+				continue
+			}
+			x, y := p[(i+2)%3], q[(j+2)%3]
+			if proof.OrientSign(u, v, x, y) != 0 {
+				return false
+			}
+			edge := proof.Xsub(proof.XptOf(v), proof.XptOf(u))
+			n := proof.Xcross(edge, proof.Xsub(proof.XptOf(x), proof.XptOf(u)))
+			m := proof.Xcross(proof.Xsub(proof.XptOf(y), proof.XptOf(u)), edge)
+			return proof.XdotSign(n, m) > 0
+		}
+	}
+	return false
 }
 
 // joinAtJunctions joins the two rim chains at each junction into one through chain and keeps the crossing chain as a
 // spur, ordered after every other chain so SplitByChains meets it once its junction end lies on a region boundary.
 // A loop through a junction, a chain with both ends at junctions, or a junction that does not end exactly its three
 // chains refuses as the branch it is.
-func (tc *TriCutter) joinAtJunctions(junction map[int]int, chains, loops []ChainPath) ([]ChainPath, []ChainPath, error) {
-	branch := ErrUnclassifiableContact(`intersection curves branch on a facet`)
+func (tc *TriCutter) joinAtJunctions(junction map[int]int, chains, loops []ChainPath, branch error) ([]ChainPath, []ChainPath, error) {
 	for _, l := range loops {
 		for _, v := range l.Verts {
 			if _, ok := junction[v]; ok {
@@ -809,8 +842,8 @@ func (tc *TriCutter) SplitEdgesAtU(c *big.Rat) error {
 		p3 := proof.Xlerp(tc.Verts[e.A].P3, tc.Verts[e.B].P3, new(big.Int).Set(t.Num()), new(big.Int).Set(t.Denom()))
 		mid := tc.AddVert(p2, p3, true)
 		out = append(out,
-			CutEdge{A: e.A, B: mid, Partner: e.Partner, ViaParity: e.ViaParity},
-			CutEdge{A: mid, B: e.B, Partner: e.Partner, ViaParity: e.ViaParity})
+			CutEdge{A: e.A, B: mid, Partner: e.Partner, ViaParity: e.ViaParity, ExactClipFace: e.ExactClipFace},
+			CutEdge{A: mid, B: e.B, Partner: e.Partner, ViaParity: e.ViaParity, ExactClipFace: e.ExactClipFace})
 	}
 	tc.Edges = out
 	return nil
