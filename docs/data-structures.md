@@ -523,7 +523,7 @@ first `Verify`, computes that and keeps it. Only `Verify` can be cancelled, so c
 ## Reports
 
 `Document.Verify` returns a `*decad.Report`. The report holds the effective `Request`, one `decad.BodyReport` per body,
-the `Interferences` and `Clearances` between bodies, the `Diagnostics` that explain any verdict, the
+the `Interferences`, `Clearances` and `Touches` between bodies, the `Diagnostics` that explain any verdict, the
 `SkippedPairs` the caller left out with `decad.WithSkippedPair`, and an overall `decad.Status`. A `decad.BodyReport` holds that body's `Status`, `Validity`, `Topology` (lump and void counts), area,
 bounds and the optional wall, undercut and concave-radius results. A `decad.Diagnostic` names a
 `decad.DiagnosticCode`, the body or pair it concerns, the observed and required values, and a message.
