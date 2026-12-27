@@ -181,6 +181,8 @@ func (s *shellSettings) config() (modifyoption.ShellConfig, error) {
 // boss top or the plate bottom inward builds the plate and boss cavity with
 // rounded root patches (modify-general §3.1a, §3.1c).
 // A coaxial two-level counterbore has a separate inward route (§3.1e).
+// A rectangular block with a top slot or corner notch can shell inward with
+// rounded inner corners when the cap opposite the cut is removed (§3.1g).
 func Shell(b *Body, sel FaceSelector, t units.Value) *ShellCommand {
 	c := &ShellCommand{b: b, sel: copyFaceSelector(sel), t: t}
 	if b == nil {
@@ -245,8 +247,10 @@ func (c *ShellCommand) run(ctx context.Context) (*Body, error) {
 // drilled bar (modify-general §3.2); outward it must read along one axis
 // only. A rectangular plate with rectangular bosses of one height, rectangular
 // blind pockets of one depth more than 2t apart, or round bosses of one height
-// builds an inward cavity
-// (modify-general §3.1a–§3.1c). Other receivers return ErrUnsupported after the
+// builds an inward cavity (modify-general §3.1a–§3.1c).
+// A rectangular block with a top slot or corner
+// notch can also build an inward cavity with rounded inner corners (§3.1g).
+// Other receivers return ErrUnsupported after the
 // stage-1 gates pass — a partial revolve, and brep or stacked results outside
 // those classes (SG2). A convex mesh Boolean result whose faces all keep an
 // exact plane tag and whose edges all meet at valence-3 vertices, such as the

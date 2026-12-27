@@ -58,16 +58,18 @@ func Build(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view bre
 	return nil, false, nil
 }
 
-// Bosses builds the shell of a Union's record that is a rectangular plate
-// with round bosses, or rectangular ones, of one height on its top. sp is the slabs the
-// record keeps and view the record itself. The second result reports whether
-// the record is that shape.
+// Bosses builds the shell of a record that keeps its slabs. It takes a rectangular
+// plate with round or rectangular bosses of one height, or a block with one box cut
+// reaching one or two adjacent sides. The second result reports whether a builder matched.
 func Bosses(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view breprecord.Payload,
 	call Call) (*topo.Body, bool, error) {
 	if body, matched, err := roundBoss(ctx, env, sp, view, call); matched || err != nil {
 		return body, matched, err
 	}
-	return rectBoss(ctx, env, sp, view, call)
+	if body, matched, err := rectBoss(ctx, env, sp, view, call); matched || err != nil {
+		return body, matched, err
+	}
+	return sidePocket(ctx, env, sp, view, call)
 }
 
 // Closed is the ShellClosed stacked route: the nested rectangular boss, the

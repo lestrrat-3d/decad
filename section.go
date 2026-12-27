@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/sectioncert"
 	"github.com/lestrrat-3d/decad/internal/sectionclip"
 	"github.com/lestrrat-3d/decad/internal/sectionhistory"
+	"github.com/lestrrat-3d/decad/internal/stackedshell"
 	"github.com/lestrrat-3d/decad/internal/stackedunion"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -41,6 +42,8 @@ import (
 // exact slab profiles of a stack-backed BRep or of any stacked prism (a blind
 // pocket, a boss, a cavity) can be cut strictly inside one
 // slab by a plane preserving their recorded coordinates, one profile per region.
+// A rounded slot or notch shell sections along any of its cardinal axes,
+// with a bounded radius where a plane cuts through the rounded cavity transition.
 // Where the recorded outline of a prism or slab lies a proven distance from the
 // exact one, as after joining cylinders, the profiles carry that distance and are
 // bounded. A mesh Union, Cut
@@ -157,6 +160,22 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 			return s, []*sketch.Profile{result}, nil
 		}
 		return sectionclip.ReconstructExactSection(ctx, profile, plane)
+	}
+	if bp, ok := payload.(brepPayload); ok && bp.SidePocket != nil {
+		if region, delta, matches := stackedshell.SectionAt(bp, plane); matches {
+			if delta == 0 {
+				s, profiles, err := sectionclip.ReconstructExactSection(ctx, region, plane)
+				if !errors.Is(err, ErrUnsupported) {
+					return s, profiles, err
+				}
+			}
+			level := sectionclip.LevelSection{Regions: []profileRecord{region}, Delta: delta}
+			whole, err := level.Whole(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			return sectioncert.ReconstructBoundedRegions(ctx, whole.Regions, plane, whole.Delta)
+		}
 	}
 	switch payload.(type) {
 	case stackedPrismPayload, brepPayload:
