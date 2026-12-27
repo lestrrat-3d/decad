@@ -2705,8 +2705,13 @@ in `topo.Body.UnionSources`), and a later Boolean arranges those.
   remembered with its displacement. Every rebuild checks again that its circle is
   clear of every other section. Only `RebuildWide` takes such a set, since the
   pair dispatch keeps the recipe the refused operations need.
-- **Cuts and intersections.** A `Cut` or an `Intersect` records them only when an operand remembers its own,
-  so one of two plain prisms records none. At most 4,096 prisms are kept. A mesh result has none, and neither does the
+- **Cuts and intersections.** A `Cut` or an `Intersect` records them when an operand remembers its own. One of two
+  plain prisms records them only when its result trims a circle: the record rounds its section (`SectionDelta` is not
+  zero), or an operand's whole circle is an arc of the result. The held record then has a corner or an arc no pair
+  route reads, while both prisms are still exact. A displaced operand records none here. Only `RebuildWide` takes these
+  sources, so every route that reads the held record goes first and the mesh recipe stays beside the result. The size of
+  `SectionDelta` proves nothing about the sources: they stand for the body because both prisms are exact and the result
+  is the Boolean's own analytic answer. At most 4,096 prisms are kept. A mesh result has none, and neither does the
   result of any operation that is not a Boolean. A result that is an admitted
   prism itself, such as the union of nested cylinders, stands for itself.
 - **Memory.** Sources form a tree. A result holds one node for its Boolean and
@@ -4848,6 +4853,23 @@ exactly at its crossing is charged zero, so an exact record stays `Exact`.
 Without this charge a Ø10 boss crossing a 40 mm plate's wall 1e6 mm from the
 origin reads its A1 brep's area off the exact value by more than its bound
 (`apitest/stacked_union_brep_far_test.go`, `TestStackedUnionCrossingBossFarFromOrigin`).
+
+**Exact crossings.** A crossing with a circle is often a pair of floats: the line `u = 6` meets the radius-10 circle at
+`(6, 8)`. A1's table and class B's table then hold those floats, and the vertex has no displacement, however the walk
+rounded its ends. `brepgeom.ExactCrossing` reads it from the same exact carriers: with the foot of the centre on the line
+(or on the radical line) `C − h·n`, the crossings are `C − h·n ± w·(−n_v, n_u)`, `w² = R²/|n|² − h²`, and they are
+rational only when `w²` is the square of a rational. Equality decides, never a distance to a tolerance. The vertex is
+the crossing of the named pair only where the scene cannot have merged it with another point, so
+`brepgeom.Crossings.At` and class B's `standsApart` keep the charge in each of these cases:
+
+- a walked end lies outside twice the scene's merge distance (`brepgeom.MergeReach`, from the box of all segments);
+- the pair's other crossing lies within reach, as for `x = 1 + y/2³⁰` and the unit circle at `(1, 0)`;
+- any other arranged carrier, cap or segment end lies within reach without being the crossing's own wall or point;
+- an operand's kept corner is held at another float ("Kept edges").
+
+They read every segment of the build, lines included. A build that does not state them all keeps every charge: aliased
+carriers, displaced circles, a re-expressed operand, a stepped class B solid, `OpposedCut` and shell stacks. Only the
+crossing's own charge goes. Level, alias and walk charges of other points stay.
 
 A circular wall's pieces are read off the planar faces across its axis: X's
 caps and Y's walls along e for a cylinder of X, Y's caps and X's walls across
