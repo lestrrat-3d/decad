@@ -115,6 +115,9 @@ func (p Payload) rimOf(holes []Hole, e *topo.Edge) (rimCorner, bool) {
 // of body, the hole's body, have from the operands, and each blend its own name.
 func (p Payload) rimTool(ctx context.Context, env topo.Env, rp revolveplan.Payload, body *topo.Body, corners []rimCorner,
 	kind string, corner CornerBlend) (*topo.Body, float64, bool, error) {
+	if junctionSharesWall(rp, corners) {
+		return nil, 0, false, nil
+	}
 	segs := slices.Clone(rp.Profile.Outer.Segments)
 	faces := topobuild.FacesByRole(body)
 	names := make([][]provenance.Ref, len(segs))
@@ -175,18 +178,14 @@ func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecor
 	if !ok {
 		return nil, 0, 0, false, nil
 	}
-	// How far a point is from the axis, up to the length of the axis direction.
-	off := func(q sectionrecord.Point2) float64 {
-		return math.Abs((q.U-rp.Ax.AU)*rp.Ax.DV - (q.V-rp.Ax.AV)*rp.Ax.DU)
-	}
 	// The wall comes before the disc where the disc starts at the rim, and after it where the disc ends there.
-	before := off(flat.Start) > off(flat.End)
+	before := rimAxisOffset(rp, flat.Start) > rimAxisOffset(rp, flat.End)
 	rim, axis, at := flat.End, flat.Start, (disc+1)%n
 	if before {
 		rim, axis, at = flat.Start, flat.End, (disc+n-1)%n
 	}
 	wall, ok := wholeRimLine(segs[at])
-	if !ok || off(axis) != 0 {
+	if !ok || rimAxisOffset(rp, axis) != 0 {
 		return nil, 0, 0, false, nil
 	}
 	other := wall.End
@@ -267,6 +266,42 @@ func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecor
 	rewritten := slices.Clone(segs)
 	rewritten[disc], rewritten[at] = whole(axis, onFlat), whole(onWall, other)
 	return slices.Insert(rewritten, disc+1, joint), disc + 1, charge, true, nil
+}
+
+// rimAxisOffset is the distance to the axis times the length of its direction.
+func rimAxisOffset(rp revolveplan.Payload, q sectionrecord.Point2) float64 {
+	return math.Abs((q.U-rp.Ax.AU)*rp.Ax.DV - (q.V-rp.Ax.AV)*rp.Ax.DU)
+}
+
+// junctionSharesWall declines a second edit of a junction's carrier. The
+// independent corner charges require the original lines as input, and the
+// first edit can place a rounded foot off their common line.
+func junctionSharesWall(rp revolveplan.Payload, corners []rimCorner) bool {
+	if len(corners) < 2 || !slices.ContainsFunc(corners, func(at rimCorner) bool { return at.junction }) {
+		return false
+	}
+	segs := rp.Profile.Outer.Segments
+	n := len(segs)
+	uses := make(map[int]bool, len(corners)*2)
+	for _, at := range corners {
+		other := (at.segment + n - 1) % n
+		if !at.junction {
+			flat, ok := wholeRimLine(segs[at.segment])
+			if !ok {
+				return true
+			}
+			if !(rimAxisOffset(rp, flat.Start) > rimAxisOffset(rp, flat.End)) {
+				other = (at.segment + 1) % n
+			}
+		}
+		for _, wall := range [2]int{at.segment, other} {
+			if junction, used := uses[wall]; used && (junction || at.junction) {
+				return true
+			}
+			uses[wall] = at.junction
+		}
+	}
+	return false
 }
 
 // collinear proves c on the line through a and b.

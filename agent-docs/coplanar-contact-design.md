@@ -1871,7 +1871,9 @@ Reverse the two walls to read the convex material corner. The blend is inside th
 corner and the two feet, and both feet must stop strictly inside their walls by the rounding charge.
 The triangle widened by that charge must clear the axis, the opening levels and the other meridian segments.
 `LineCornerCharge` and `AddChargedVoid` then cover the rounded connector and its swept reach exactly as for
-a blend at the opening. The two walls keep their origins, and the connector becomes the new blend face.
+a blend at the opening. A selection that would edit either of the junction's walls twice takes the ordinary
+route, since the first rounded foot cannot serve as an exact carrier for the second edit. The two walls
+keep their origins, and the connector becomes the new blend face.
 
 **Two shapes.** The body keeps the ordinary Boolean result as its second shape (`agent-docs/thread-surface-design.md` §2),
 built when an operation first reads it. A record with a blended rim takes its own mesh, face for face, as that shape
