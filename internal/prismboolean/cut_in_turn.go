@@ -70,7 +70,7 @@ func cutRecord(ctx context.Context, section topo.Payload, tool prismrecord.Paylo
 		return stackedStep(TryStackedBlindCut(ctx, section, tool))
 	}
 	if next, ok, err := Try(ctx, meshbool.OpCut, section, tool); ok || err != nil {
-		return next, ok && next.Carriers == nil, err
+		return next, ok, err
 	}
 	if _, ok, err := TryCrossingBlindCut(ctx, section, tool); ok || err != nil {
 		return nil, false, err
@@ -83,9 +83,8 @@ func stackedStep(next stackedrecord.Payload, ok bool, err error) (topo.Payload, 
 	return next, ok, err
 }
 
-// plainPrism is body's record when it is a solid prism with neither an inset nor
-// a carrier record.
+// plainPrism is body's record when it is a solid prism with no inset.
 func plainPrism(body *topo.Body) (prismrecord.Payload, bool) {
 	p, ok := prismrecord.OwnedPayload(body).(prismrecord.Payload)
-	return p, ok && !p.SurfaceResult && p.Carriers == nil && !prismrecord.HasInset(p)
+	return p, ok && !p.SurfaceResult && !prismrecord.HasInset(p)
 }

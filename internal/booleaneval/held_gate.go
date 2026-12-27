@@ -19,8 +19,8 @@ type gateRunKey struct{}
 func gateOnly(ctx context.Context) bool { return ctx.Value(gateRunKey{}) == true }
 
 // leavesGates reports whether an attempt leaves the proximity and chain-depth
-// gates, and the fold scan of a moved operand, to verification: a modeling operation does, and a pair that Verify
-// reads runs them, because no body would carry their answer.
+// gates, and the fold scan of a shifted operand, to verification: a modeling operation does, and a pair that Verify
+// reads runs them, because no body would carry their answer. The fold scan of a shared-cone move is not left.
 func leavesGates(ctx context.Context, replay *proofbound.ReplayBudget, fixed *FixedShiftedTool) bool {
 	return replay == nil && fixed == nil && ctx.Value(gateRunKey{}) == nil && topo.AssumesChecks(ctx)
 }

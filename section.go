@@ -236,7 +236,8 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 	if ok && pp.SectionDelta != 0 {
 		// OperandFromPayload admits every prism.
 		operand, _ := stackedunion.OperandFromPayload(payload)
-		return sectionclip.StackSection(ctx, operand.Proxy, operand.Slabs, plane)
+		s, profiles, err := sectionclip.StackSection(ctx, operand.Proxy, operand.Slabs, plane)
+		return uprightSection(ctx, b, plane, s, profiles, err)
 	}
 	if !ok || pp.Z0Delta != 0 || pp.Z1Delta != 0 {
 		return nil, nil, fmt.Errorf(`%w: section needs an exact straight prism`, ErrUnsupported)
@@ -274,10 +275,31 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 				}
 				return s, []*sketch.Profile{result}, nil
 			}
-			return nil, nil, fmt.Errorf(`%w: section plane does not cross an admitted exact prism section`, ErrUnsupported)
+			return uprightSection(ctx, b, plane, nil, nil,
+				fmt.Errorf(`%w: section plane does not cross an admitted exact prism section`, ErrUnsupported))
 		}
 	}
 	return sectionclip.ReconstructExactSection(ctx, profile, plane)
+}
+
+// uprightSection answers for a prism whose own record gave err on this plane:
+// from its mesh where that is the prism exactly, then from the operands of the
+// Boolean that built it. It returns s, profiles and err where neither answers.
+func uprightSection(ctx context.Context, b *Body, plane r3.Frame, s *sketch.Sketch, profiles []*sketch.Profile, err error) (
+	*sketch.Sketch, []*sketch.Profile, error,
+) {
+	if !errors.Is(err, ErrUnsupported) {
+		return s, profiles, err
+	}
+	if fp, ok := orthogonalMeshOf(ctx, b); ok {
+		if s, ps, ok := orthogonalSection(ctx, fp, plane); ok {
+			return s, ps, nil
+		}
+	}
+	if s, ps, histErr := booleanHistorySection(ctx, b, plane); histErr == nil || ctx.Err() != nil {
+		return s, ps, histErr
+	}
+	return nil, nil, err
 }
 
 // recordedStackSection sections a stacked prism or a BRep through the slabs its

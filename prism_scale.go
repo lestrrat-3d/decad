@@ -22,7 +22,10 @@ import (
 
 // prismScaleSource turns an authenticated line/circular prism into the
 // certified faceted source consumed by ScaleMesh. The prism tessellator gives
-// its shared-edge topology, source-face map and occupied-volume proof.
+// its shared-edge topology, source-face map and occupied-volume proof. A
+// curved face becomes Faceted because this path has no scaled normal proof.
+// The tessellator charges a section displacement to its boundary, area and
+// occupied-volume bounds, and the similarity scales those.
 //
 // A prism with a section displacement and a valid carrier record takes
 // roundScaleSource, as a displaced BRep does: its mesh charges the displacement.
@@ -35,10 +38,10 @@ func prismScaleSource(ctx context.Context, b *Body, prism prismPayload, factor f
 			return roundScaleSource(ctx, b, budget)
 		}
 	}
-	curved, eligible := prismcells.ScaleSourceProfile(prism.Profile)
-	if prism.SurfaceResult || prism.SectionDelta != 0 || prism.Z0Delta != 0 || prism.Z1Delta != 0 ||
+	curved, eligible := prismcells.ScaleSourceProfile(prism.Profile, prism.SectionDelta > 0)
+	if prism.SurfaceResult || prism.Z0Delta != 0 || prism.Z1Delta != 0 ||
 		!prism.Xform.IsValid() || !eligible {
-		return facetedPayload{}, fmt.Errorf("%w: scale needs an exact line/circular solid prism", ErrUnsupported)
+		return facetedPayload{}, fmt.Errorf("%w: scale needs a line/circular solid prism with exact end levels", ErrUnsupported)
 	}
 	if !curved {
 		return certifiedScaleSource(ctx, b, 0.1)

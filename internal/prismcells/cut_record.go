@@ -109,7 +109,7 @@ func CleanCutRecord(budget *proofbound.WorkBudget, in CutRecordInput) (*prismrec
 
 // segmentEntry is the ε of a result segment from target (hole, segment) o: a
 // whole target segment's own ε, or for a narrowed line the larger of its two
-// ends' junction δ plus the walk allowance.
+// ends' junction δ plus the walk allowance and the shift onto its neighbours (sceneLine).
 func segmentEntry(tr prismrecord.CarrierRecord, loop momentinput.LoopRecord, o Origin) (float64, bool) {
 	tl := o.Hole + 1
 	seg := loop.Segments[o.Segment]
@@ -126,6 +126,11 @@ func segmentEntry(tr prismrecord.CarrierRecord, loop momentinput.LoopRecord, o O
 	if err != nil {
 		return 0, false
 	}
+	_, _, moved, err := sceneLine(loop, o.Segment, w)
+	if err != nil {
+		return 0, false
+	}
+	a = proofbound.AbsSumUpper(a, moved)
 	n := len(loop.Segments)
 	ds, de := tr.Junction[tl][(o.Segment+n-1)%n], tr.Junction[tl][o.Segment]
 	return max(proofbound.AbsSumUpper(ds, a), proofbound.AbsSumUpper(de, a)), true

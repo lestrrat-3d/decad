@@ -193,6 +193,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[twistsweep.CompositePayload](): {"Check"},
 	reflect.TypeFor[coilshell.Payload]():           {"Held", "Walls"},
 	reflect.TypeFor[boredshaft.Payload]():          {"proven", "inner"},
+	reflect.TypeFor[boredshaft.Holes]():            {"faces"},
 	// reads is set only on the copy one build reads from.
 	reflect.TypeFor[revolveplan.Payload](): {"reads"},
 	// The body holds the payload's WideBound.

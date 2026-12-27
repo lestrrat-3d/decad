@@ -194,6 +194,12 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 		return pointquery.Undecided, false, fmt.Errorf(`%w: a zero chord tolerance admits no chord`, ErrDegenerate)
 	}
 	switch payload.(type) {
+	case prismPayload:
+		// A prism's own record decides first; its recorded operands read only what that record leaves open.
+		if at, decided, err := pointquery.LocateRecord(ctx, p, node); err != nil || decided {
+			return at, decided, err
+		}
+		return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 	case facetedPayload, brepPayload, stackedPrismPayload, pipejoin.Payload, boolchain.BooleanRecord:
 		return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 	}

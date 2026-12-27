@@ -16,7 +16,8 @@ import (
 // turned solid is exact where [Transform] by a 90 degree [r3.Rotation] is not: its vertices stay unbounded and it
 // stays on the exact routes of an axis-square solid.
 //
-// b MUST be a live faceted solid whose held vertices carry no bound, such as a mesh solid, otherwise
+// b MUST be a live faceted solid whose held vertices carry no bound, such as a mesh solid, or a straight-sided
+// extrusion or Boolean result whose corners are exact floats, otherwise
 // ErrUnsupported. axis MUST be exactly a world axis, +X, +Y, +Z or its negative, otherwise ErrUnsupported; turns
 // turn counter-clockwise looking down the axis toward its origin when positive and the other way when
 // negative, and a multiple of four turns changes nothing, which is ErrDegenerate. A turn whose coordinates
@@ -79,8 +80,11 @@ func quarterTurn(ctx context.Context, b *Body, axis, about r3.Vec, turns int) (*
 	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
-	payload, ok := bodyNode(b).ReadPayload().(facetedPayload)
-	if !ok || len(payload.Tris) == 0 {
+	payload, ok := squareSidedMesh(ctx, b)
+	if !ok {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		return nil, fmt.Errorf(`%w: QuarterTurn takes a faceted solid, such as a mesh solid`, ErrUnsupported)
 	}
 	for _, beta := range payload.VertexBound {

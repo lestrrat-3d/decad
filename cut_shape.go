@@ -8,6 +8,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
+	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/threadpart"
@@ -491,6 +492,24 @@ func (b *Body) cutMesh(ctx context.Context, o *Body, tol units.Value, verify Ver
 	return out, nil
 }
 
+// sameSolids maps each pair of the bodies in read, taken by the shapes they are read by, to its volume where their records
+// are one solid's.
+func sameSolids(read map[*topo.Body]*topo.Body) map[[2]*topo.Body]measurement.Measurement {
+	same := map[[2]*topo.Body]measurement.Measurement{}
+	for a, readA := range read {
+		p, ok := a.ReadPayload().(boredshaft.Holes)
+		if !ok {
+			continue
+		}
+		for b, readB := range read {
+			if q, ok := b.ReadPayload().(boredshaft.Holes); ok && a != b && p.Same(q) {
+				same[[2]*topo.Body{readA, readB}] = a.Volume
+			}
+		}
+	}
+	return same
+}
+
 // verifyLive verifies the live bodies, and reads a body as cut where its own shape leaves a question open.
 func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
 	// A body whose own shape is exact faces without a mesh is checked as cut from the start.
@@ -523,6 +542,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			}
 		}
 		cfg.SkippedPairs = pairs
+		cfg.Same = sameSolids(read)
 	}
 	return cutshape.Shapes{
 		Run: func(ctx context.Context, nodes []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {

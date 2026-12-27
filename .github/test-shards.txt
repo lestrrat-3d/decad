@@ -771,3 +771,4 @@
 8	0.10	TestSelectionOnTheMeshNeverLeavesOutANamedFace
 15	1.0	TestUnionManyHoledLeavesOperandSources
 4	0.05	TestSectionOutlineOfAMeshRestatedAtTheBoundaryBound
+15	0.50	TestSharedConeFoldedMoveDeclinesInTheOperation

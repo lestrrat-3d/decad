@@ -102,6 +102,11 @@ func buildSceneRegions(budget *proofbound.WorkBudget, limit SceneLimit, regionsA
 				if err != nil {
 					return err
 				}
+				start, end, moved, err := sceneLine(loop, segment, w)
+				if err != nil {
+					return err
+				}
+				charge = proofbound.AbsSumUpper(charge, moved)
 				if isB {
 					sceneDelta.B = math.Max(sceneDelta.B, charge)
 				} else {
@@ -113,8 +118,7 @@ func buildSceneRegions(budget *proofbound.WorkBudget, limit SceneLimit, regionsA
 				authoredReversed := w.IsCircular() && w.Th1 < w.Th0
 				switch {
 				case w.IsLine():
-					start := reexpressPt(sectionrecord.Point2{U: w.StartU, V: w.StartV})
-					end := reexpressPt(sectionrecord.Point2{U: w.EndU, V: w.EndV})
+					start, end := reexpressPt(start), reexpressPt(end)
 					key := entityKey{kind: 1, a: start, b: end}
 					if _, ok := entities[key]; !ok {
 						tag(s.CreateLine(point(start), point(end)), segment, authoredReversed)

@@ -146,7 +146,12 @@ func (re *Reexpression) Rewind(budget *proofbound.WorkBudget, region SceneProfil
 				re.MapPoint(circleReach(c.Center.U, c.Center.V, c.Radius.Base()))
 			}
 		}
-		return RewindLoop(budget, loop, func(p sectionrecord.Point2) (sectionrecord.Point2, error) { return re.MapPoint(p), nil })
+		joined, joinCharge, err := sceneLoop(loop)
+		if err != nil {
+			return LoopRecord{}, 0, err
+		}
+		rewound, charge, err := RewindLoop(budget, joined, func(p sectionrecord.Point2) (sectionrecord.Point2, error) { return re.MapPoint(p), nil })
+		return rewound, math.Max(charge, joinCharge), err
 	}
 	outer, charge, err := rewind(region.Outer)
 	if err != nil {

@@ -155,9 +155,13 @@ mesh's checks first, because `Verify` of the body reads the record, and the
 caller gets the mesh's answer or refusal. A `Copy` or `Transform` of such a body
 reads the image of the mesh.
 
+A prism that its own record does not section on the plane is read first through
+its mesh, where that mesh is the prism exactly (`orthogonalMeshOf`) and the
+plane suits `agent-docs/orthogonal-design.md`, then through this route.
+
 ### Admission of the result
 
-The body must be an exact BRep or stacked result, a prism less turned holes
+The body must be an exact prism, BRep or stacked result, a prism less turned holes
 (`agent-docs/coplanar-contact-design.md` §29.6), a bored shaft or crossing
 bars, bored or not (`agent-docs/bored-shaft-design.md` §6), or a `facetedPayload` that
 misses both smooth-loft classes, that `boolchain.RecordedOperands` accepts

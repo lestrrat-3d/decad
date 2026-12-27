@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
+	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
@@ -54,7 +55,16 @@ type RecordedSource interface {
 // not Cut, Union or Intersect, or when the chain has more than MaxLiterals literals.
 // a, b and src must not be nil.
 func Flatten(op meshbool.OperationKind, a, b *topo.Body, src Source) (Chain, bool) {
-	w := walker{src: src}
+	return walker{src: src}.flatten(op, a, b)
+}
+
+// FlattenRecorded is Flatten that also expands a Boolean result the evaluator holds as an exact prism. The caller
+// rebuilds the result from the sources alone, so the prism's own record is not read.
+func FlattenRecorded(op meshbool.OperationKind, a, b *topo.Body, src Source) (Chain, bool) {
+	return walker{src: src, prisms: true}.flatten(op, a, b)
+}
+
+func (w walker) flatten(op meshbool.OperationKind, a, b *topo.Body) (Chain, bool) {
 	var start []Literal
 	switch op {
 	case meshbool.OpCut:
@@ -94,6 +104,7 @@ type walker struct {
 	distance    float64                            // the summed displacements of the shifted Unions expanded
 	src         Source
 	disjunction bool
+	prisms      bool // set to expand past exact prisms
 	expanded    bool
 	out         []Literal
 }
@@ -118,6 +129,9 @@ func (w *walker) walk(l Literal) bool {
 // replacement returns the expansion of l, or nil when l stays a leaf.
 func (w *walker) replacement(l Literal) []Literal {
 	kind, in, ok := Expandable(w.src, l.Body)
+	if _, prism := l.Body.Payload.(prismrecord.Payload); prism && w.prisms && l.Body.PrivateShift == nil && WarningsMoveNoGeometry(l.Body) {
+		kind, in, ok = w.src.BooleanProducer(l.Body)
+	}
 	if !ok && w.translated != nil {
 		kind, in, ok = w.shiftedUnion(l.Body)
 	}
@@ -196,7 +210,7 @@ func Expandable(src Source, n *topo.Body) (meshbool.OperationKind, []*topo.Body,
 type BooleanRecord interface{ RecordsBoolean() }
 
 // RecordedOperands is Expandable extended to the exact records of a Boolean: a
-// BRep, a stacked prism, a prism with turned holes or a joined pipe, a bored
+// BRep, a prism, a stacked prism, a prism with turned holes or a joined pipe, a bored
 // shaft or crossing bars, bored or not, with no operation warning that moves geometry and no
 // private shift, whose producer is a Cut of two inputs or a Union or Intersect
 // of two or more. The exact routes build the regularized operation over their
@@ -208,7 +222,7 @@ type BooleanRecord interface{ RecordsBoolean() }
 func RecordedOperands(budget *proofbound.WorkBudget, src RecordedSource, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool, error) {
 	recorded := false
 	switch p := n.Payload.(type) {
-	case breprecord.Payload, stackedrecord.Payload, revolveinset.Payload, revolveinset.Bored, pipejoin.Payload,
+	case breprecord.Payload, prismrecord.Payload, stackedrecord.Payload, revolveinset.Payload, revolveinset.Bored, pipejoin.Payload,
 		apartrecord.Payload, BooleanRecord:
 		if n.PrivateShift != nil {
 			return 0, nil, false, nil

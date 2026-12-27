@@ -12,7 +12,7 @@ import (
 
 // ExtremeFacesByCentroid returns the faces with the least and greatest
 // area-centroid projections onto axis. It currently certifies complete
-// point-loft Split slabs, including rigidly transformed copies, and a faceted body every face of which has its own
+// point-loft Split slabs, including rigidly transformed copies, and any other body every face of which has its own
 // Centroid reading, such as a SolidFromMesh body. On a point-loft slab a side face need not have an individual
 // Centroid reading: the source cone proves that every side centroid lies strictly between the two returned cap
 // centroids. On the other bodies the least face is strictly below every other face's centroid and the greatest
@@ -24,11 +24,11 @@ func (b *Body) ExtremeFacesByCentroid(ctx context.Context, axis r3.Vec) (*Face, 
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	fp, ok := ownNode(b).ReadPayload().(facetedPayload)
-	if ok && fp.PointPlane == nil {
+	fp, _ := ownNode(b).ReadPayload().(facetedPayload)
+	if fp.PointPlane == nil {
 		return extremeFacesByHeldCentroids(b, axis)
 	}
-	if !ok || fp.PointPlane == nil || fp.PointPlane.Lower == nil ||
+	if fp.PointPlane.Lower == nil ||
 		fp.PointPlane.Base.PointSection == nil ||
 		proofbound.IsNonFinite(fp.PointPlaneCapDisplacement) || fp.PointPlaneCapDisplacement < 0 {
 		return nil, nil, fmt.Errorf("%w: this body has no complete point-loft Split source", ErrUnsupported)

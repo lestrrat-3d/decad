@@ -2,9 +2,9 @@ package prismcells
 
 import "github.com/lestrrat-3d/decad/internal/momentinput"
 
-// ScaleSourceProfile admits only complete source edges. A partial Sketch edge
-// needs its own source certificate even if its visible curve is circular.
-func ScaleSourceProfile(profile momentinput.Profile) (curved, eligible bool) {
+// ScaleSourceProfile reports whether every segment is a line, an arc or a circle, and whether one is curved. trimmed
+// admits a trimmed segment, such as the rest of a circle a chord cuts: the caller's section displacement bounds its cut ends. Without that, only complete edges pass.
+func ScaleSourceProfile(profile momentinput.Profile, trimmed bool) (curved, eligible bool) {
 	loops := append([]LoopRecord{profile.Outer}, profile.Holes...)
 	for _, loop := range loops {
 		if len(loop.Segments) == 0 {
@@ -16,7 +16,7 @@ func ScaleSourceProfile(profile momentinput.Profile) (curved, eligible bool) {
 			case LineSeg:
 				start, end = s.TStart, s.TEnd
 			case CircleSeg:
-				if len(loop.Segments) != 1 {
+				if len(loop.Segments) != 1 && !trimmed {
 					return false, false
 				}
 				start, end, curved = s.TStart, s.TEnd, true
@@ -25,7 +25,7 @@ func ScaleSourceProfile(profile momentinput.Profile) (curved, eligible bool) {
 			default:
 				return false, false
 			}
-			if !((start == 0 && end == 1) || (start == 1 && end == 0)) {
+			if !trimmed && !((start == 0 && end == 1) || (start == 1 && end == 0)) {
 				return false, false
 			}
 		}

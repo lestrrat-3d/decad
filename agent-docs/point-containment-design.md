@@ -583,7 +583,8 @@ which is that function for a mesh result and the last bullet for an exact one:
   makes the body a leaf. A gap-shifted retry or an embedding reach moved
   accepted geometry, so the result is not the operation over its inputs,
   however small the move.
-- An exact result is a `breprecord.Payload`, a `stackedrecord.Payload`, a
+- An exact result is a `breprecord.Payload`, a `prismrecord.Payload`, a
+  `stackedrecord.Payload`, a
   `revolveinset.Payload`, a `pipejoin.Payload`
   (`agent-docs/coplanar-contact-design.md` §29.6, §29.7) or a record of round
   bars that cross (`boolchain.BooleanRecord`, `agent-docs/bored-shaft-design.md`)
@@ -592,7 +593,7 @@ which is that function for a mesh result and the last bullet for an exact one:
   inputs for a `Cut` or at least two for a `Union` or an `Intersect`. The exact
   routes build the regularized operation over those inputs. Where a wall is
   crossed the record holds rounded corners, and its displacement bounds how far
-  they lie from the denoted ones, so the set stays the operation itself. §9
+  they lie from the denoted ones, so the set stays the operation itself. §7 or §9
   answers first; it declines a displaced record, and the operands then answer.
   A modify operation is another producer, so a filleted result is a leaf. A
   placement is read through its source (§8.2).

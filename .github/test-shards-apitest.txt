@@ -767,6 +767,7 @@
 3	0.10	TestShellCupHoledTessellate
 3	0.01	TestShellCupUndercutsBox
 3	0.06	TestShellSideOpeningOblique
+3	0.01	TestSolidFromMeshIgnoresUnusedVertex
 3	0.01	TestSolidFromMeshReadsATetrahedron
 3	7.60	TestSphereChainOracleCapArea
 3	0.60	TestStackedUnionApartGroupsMustNotTouch
@@ -2520,7 +2521,7 @@
 10	0.01	TestPrismGroupCutNotchesTheEdge
 10	0.20	TestPrismIntersectDiscAndNestedWasherKeepsAnnularSection
 10	0.10	TestPrismIntersectFullyNestedPairReturnsInnerOperand
-10	0.01	TestPrismUnionCutFragmentOperandRefusesNonClosingMerge
+10	0.01	TestPrismUnionCutFragmentOperandCloses
 10	0.01	TestProfileRecordAreaRejectsUnclosedLoopAtUncutPartialBound
 10	0.01	TestReadIGESCutsAFaceWithTwoHoles
 10	0.01	TestReadSTEPReadsACircularSegmentSheet
@@ -3274,7 +3275,7 @@
 13	0.01	TestPrismCutBothReflectedSharedAxis
 13	0.30	TestPrismCutIntersectRotatedSectionStillTakesMeshPath
 13	0.01	TestPrismInterferenceBoundReachesFarOperandPosition
-13	0.01	TestPrismUnionDisplacedSectionRefusesTheSectionRewrites
+13	0.01	TestPrismUnionDisplacedSectionTakesAFillet
 13	0.10	TestProfileRecordChargesCutJunction
 13	0.05	TestProfileRecordClosesLongLineTriangleAtCrossings
 13	0.01	TestReadIGESReadsASolidWithAVoid
@@ -4083,6 +4084,12 @@
 15	0.16	TestUnionTurnedBossesOnAPlate
 1	0.40	TestUnionTurnedBossesOnArcs
 1	2.00	TestPullOnATurnedBody
+1	0.10	TestCutDiscAnswersThroughItsOperands
+1	0.5	TestPrismScaledAtCarriesASectionDisplacement
+1	0.05	TestCutCornerShellsAsDrawnInOne
+1	0.05	TestCutCornersTakeBlends
+1	0.10	TestStraightPrismAnswersThroughItsMesh
+1	0.10	TestSideNotchClearanceFromInsideTheNotch
 15	0.37	TestUnionTurnedBossesKeepInnerNames
 9	0.30	TestTiltedCutRefines
 9	0.30	TestTiltedCutKeepsErrorsInPlace
@@ -4231,3 +4238,9 @@
 3	1.00	TestSectionPairGap
 10	5.00	TestBallBesideAFacetBody
 3	0.50	TestCrossingRodsOnTheirOwnPlanes
+11	1.0	TestHoleCrossReadsTheExactSolid
+11	1.0	TestHoleCrossLeavesOtherCutsOnTheMesh
+11	1.0	TestHoleCrossBesideItsCopyOverlapsByItsWholeVolume
+11	1.0	TestHoleCrossLeavesATiltedBoreOnTheMesh
+11	1.0	TestHoleCrossReadsEveryWayOfDrawingTheTool
+11	1.0	TestHoleCrossMeshesWhereItWasMoved
