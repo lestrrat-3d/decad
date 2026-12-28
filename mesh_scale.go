@@ -38,6 +38,11 @@ func ScaleMesh(ctx context.Context, m *MeshBody, anchor r3.Vec, x, y, z units.Va
 	if m == nil {
 		return nil, fmt.Errorf(`%w: a mesh scale needs a mesh body`, ErrDegenerate)
 	}
+	return scaleMesh(ctx, m.vertices, m.triangles, anchor, x, y, z)
+}
+
+// scaleMesh is ScaleMesh over the arrays of a mesh, which it does not change. ctx is not nil.
+func scaleMesh(ctx context.Context, verts []r3.Vec, tris [][3]int, anchor r3.Vec, x, y, z units.Value) (*MeshBody, error) {
 	var s [3]float64
 	for i, f := range []units.Value{x, y, z} {
 		if f.Kind() != units.Dimensionless {
@@ -59,8 +64,8 @@ func ScaleMesh(ctx context.Context, m *MeshBody, anchor r3.Vec, x, y, z units.Va
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	vertices := make([]r3.Vec, len(m.vertices))
-	for i, p := range m.vertices {
+	vertices := make([]r3.Vec, len(verts))
+	for i, p := range verts {
 		vertices[i] = r3.Vec{
 			X: anchor.X + (p.X-anchor.X)*s[0],
 			Y: anchor.Y + (p.Y-anchor.Y)*s[1],
@@ -72,13 +77,13 @@ func ScaleMesh(ctx context.Context, m *MeshBody, anchor r3.Vec, x, y, z units.Va
 			return nil, fmt.Errorf(`%w: the scaled mesh has a vertex past the largest float`, ErrNotFinite)
 		}
 	}
-	triangles := append([][3]int(nil), m.triangles...)
+	triangles := append([][3]int(nil), tris...)
 	if s[0]*s[1]*s[2] < 0 {
 		for i, t := range triangles {
 			triangles[i] = [3]int{t[0], t[2], t[1]}
 		}
 	}
-	return NewMeshBody(ctx, vertices, triangles)
+	return newOwnedMeshBody(ctx, vertices, triangles)
 }
 
 // ScaleBodyMesh stretches a solid body by a separate factor along each world
