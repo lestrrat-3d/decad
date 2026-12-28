@@ -352,7 +352,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	next.Verts, next.Tris = placed.Verts, placed.Tris
 	// A rebuild renumbers the vertices, so placed.Grown is measured before it.
 	next.HeldChecks = withHeldCheck(topo.MovedSurfaces(fp.HeldChecks, delta.Apply, placed.PointRound, proofbound.AbsSumUpper(1, charge.Stretch), 2*placed.Grown), placed.Held)
-	boundary, carried := placedBoundary(fp, placed)
+	boundary, late, carried := placedBoundary(fp, placed, proofbound.AbsSumUpper(1, charge.Stretch))
 	next.VertexBound, next.MeshBound, next.VolSymDiff = placed.VertexBound, placed.MeshBound, placed.VolSymDiff
 	next.Located = nil
 	if replay == nil && !proofbound.IsNonFinite(fp.VolSymDiff) {
@@ -379,6 +379,9 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	next.BindFacetSlabs(slabs)
 	if carried && !rebuilt {
 		next.BindBoundary(boundary)
+	}
+	if !rebuilt {
+		next.BindLateBoundary(late)
 	}
 	// The occupancy record describes the unplaced leaves; Refine reads it only
 	// before placement, so a placed copy drops it.
@@ -516,11 +519,12 @@ func placedPatchLabels(source *topo.Body, placed Payload) []int {
 
 // placedBoundary carries BoundaryBound through a placement. A vertex bound β grows by the stretch times β plus the
 // vertex's rounding. BoundaryBound is no larger than the largest β, so the largest growth covers its stretch, and once
-// more the largest rounding. It reports false where the payload states none.
-func placedBoundary(fp Payload, placed facetproof.PlacedMesh) (float64, bool) {
-	bound := fp.BoundaryBound()
-	if bound >= fp.MeshBound || len(placed.VertexBound) != len(fp.VertexBound) {
-		return 0, false
+// more the largest rounding. It reports false where the payload states none. LateBoundary, which need not be smaller, grows
+// by the whole stretch.
+func placedBoundary(fp Payload, placed facetproof.PlacedMesh, stretch float64) (float64, *meshbool.LateSurface, bool) {
+	bound, late := fp.BoundaryBound(), fp.LateBoundaryOf()
+	if bound >= fp.MeshBound && late == nil || len(placed.VertexBound) != len(fp.VertexBound) {
+		return 0, nil, false
 	}
 	grow := 0.0
 	for v, beta := range placed.VertexBound {
@@ -528,7 +532,7 @@ func placedBoundary(fp Payload, placed facetproof.PlacedMesh) (float64, bool) {
 			grow = max(grow, math.Nextafter(d, math.Inf(1)))
 		}
 	}
-	return proofbound.AbsSumUpper(bound, grow, grow), true
+	return proofbound.AbsSumUpper(bound, grow, grow), late.Moved(stretch, grow), bound < fp.MeshBound
 }
 
 // placedGrowth is the most that placed raised the vertex bound of a corner of tri. A corner's rounding is part of that. The

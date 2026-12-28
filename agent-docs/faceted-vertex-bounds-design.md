@@ -730,6 +730,63 @@ the body writer, `GCodePerimeters` and the readings of `parts`. A body in the wi
 | Random cones (`TestCreaseBoundCoversCones`) | 0.48 |
 | Random round walls (`TestCreaseBoundCoversRoundWalls`) | 0.97 |
 
+#### 3.2.6 The late surface bound
+
+Where the rim crosses at a small angle `θ`, its crossing line can slide `(δ_a + δ_b)/sin θ`, while the two surfaces stay
+about `δ_a + δ_b` apart. `Boundary` (§3.2.3) states the slide away from the corners, and a Boolean on that rim divides it by
+the next angle again. `Payload.LateBoundary` is a second bound of the same distance `S` that reads the surfaces there.
+
+**When it is read.** Only `Body.Tessellate` and `Body.SectionOutline` read it, and only for a tolerance they would refuse
+without it; a section first asks its own slab. Every other reader, later Booleans, `Mesh.Bound`, `Body.Bounds` and the body
+digest use `Boundary`. The answer is kept in the bound itself and never in a cached mesh, so no answer depends on what was
+asked before. A refusal states the smaller of the two bounds as its minimum, and a request at that minimum is answered.
+
+**Bodies `Refine` takes.** A body that still carries its occupancy record or its bevel join record keeps its refusal, and
+neither reader asks the late bound. `Refine` lowers the bounds the next Boolean reads (body-refine-design.md R6) and the late
+bound does not, so an answer here would lead a caller that refines on a refusal to a Boolean `Verify` cannot decide.
+
+**What it says nothing of.** `S` is the distance between two whole boundaries: the nearest true point of a held point may lie
+on another face. In a cross-section let the held boundary be `max(0, −e·x)` and the true one `max(0, e·(d − x))`. They lie at
+most `e·d` apart, but the held flat face starts at `x = 0` and the true one at `x = d`, so its rim is `d` off. So the mesh
+`Tessellate` returns states the late bound as `Bound` only. It is the restatement at `MeshBound` (§4.4), and keeps the `β` of
+its vertices and the face bounds that follow from them, which cover each trimmed face both ways (§2).
+
+**What it covers.** Call a segment shallow when its bound is more than twice `δ_a + δ_b` of its own two facets. The late
+bound is the largest of these:
+
+| Part of the result | Bound |
+|---|---|
+| Kept facets and vertices off the rim | their operand's largest kept `δ` and `β`, or that operand's own `S`, late or not, where less |
+| Segments that are not shallow, in-plane contact ends | their `RimBound` |
+| A shallow segment | the window reading below, at least `δ_a + δ_b` and at most its `RimBound` |
+| A corner | the least of the window readings of the first part of each of its segments, or §3.2.3's bound for a corner with no reading |
+
+A point where the held and the true result differ lies within the facets' own bounds of an operand's kept surface, within
+`RimBound` of a rim segment, or in the window of a corner. ∎
+
+**The window reading** (`partBound`). The window holds every point within `RimBound` of the segment, or for a corner within
+the reach §3.2.3 reads around it; a segment that starts at the corner has that ball in its window. The two crease readings
+of §3.2.5 (`segmentBound`, `cellBound`) answer in it. Where they give more than twice `δ_a + δ_b`, the segment is halved, at
+most three times, and the larger answer of the two halves counts if it is less.
+
+**Faces with a gap between them** (`disjointBelow`). At a thin tip the two sets have faces that nearly face each other, and
+no short move leads out of both. No move is needed where no point of the window lies below both planes. Let `n`, `m` be the
+normals, `h`, `k` the planes' heights over the segment's middle, `R` the window's half-size, and `o_n`, `o_m` the most a
+held point of each set lies above its plane. A held or true point `x` of both sets has `n·x ≤ h + o_n + δ` and
+`m·x ≤ k + o_m + ε`, so `(n+m)·x ≤ h + k + o_n + o_m + δ + ε`. In the window `(n+m)·x ≥ −|n+m|·R`. If the sum is less than
+`−|n+m|·R`, no such point exists. ∎ For a set read as what all its planes hold, `o` is `overAll`. The choice of a move against
+every normal of any other set names no plane, so it never uses this step. Only the late reading takes it.
+
+| Step | `LateBoundary` |
+|---|---|
+| Weld | raised as `Boundary` is |
+| Placement | stretched whole, plus the rounding; dropped where the rebuild after it changes the mesh |
+| Next Boolean | states the operand's `S` in that result's own late bound, even where the rim is exact |
+| Uniform scale, seated Revolve Union, edits on raised bounds (§3.2.5), bounded replay, zone charges, coplanar pairs, an operand the gap tolerance moved | none |
+
+The bound keeps the operands' held meshes, as a §3.2.5 check does, and builds the exact data again when read. A read past
+`maxReadWork` states no bound, and the refusal stands on `Boundary`.
+
 ### 3.3 A new vertex on an operand facet that is not a rim point
 
 The conforming pass and the artificial split line of `CutTriangle` create
@@ -993,8 +1050,8 @@ point to the final held corner, including any embedding repair. It drops every a
 `facetedrecord.Restate` publishes the payload's `VertexBound` on the mesh, `faceBound[f] = max δ(t)` over the facets `FaceOf` maps to
 `f`, and `bound = MeshBound`. Below `MeshBound` it restates the same facets under the surface bound: Refine's σ(f), or
 §3.2.3's `Boundary`, with no per-vertex record. Tessellation §7's refusal applies below that bound: a caller who asks for a
-finer mesh than the body holds gets `ErrUnsupported`. The
-boolean's own request is separate (§5).
+finer mesh than the body holds gets `ErrUnsupported`. `Body.Tessellate` then asks the late surface bound (§3.2.6) and, where
+that meets the tolerance, returns the same facets with it as the mesh's `Bound` alone. The boolean's own request is separate (§5).
 
 ### 4.5 The prepared operand
 

@@ -20,6 +20,8 @@ type pairCutsResult struct {
 	// NearRims, set when the first operand records lower figures, is Rims with the lower figure of each point.
 	NearRims map[string]float64
 	MaxRim   float64
+	// FixedRim is the largest bound of an end of an in-plane contact.
+	FixedRim float64
 	// MinSin is the smallest proven crossing sine over the pair's contact
 	// segments, +Inf when none crosses (Stats.MinSin).
 	MinSin float64
@@ -480,11 +482,12 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 		}
 	}
 
-	ends := make([]inPlaneEnd, 0, 2*len(inPlane))
+	ends, fixedRim := make([]inPlaneEnd, 0, 2*len(inPlane)), 0.0
 	for i, p := range inPlane {
 		for _, x := range [2]proof.Xpt{p.C.P0, p.C.P1} {
 			ends = append(ends, inPlaneEnd{key: keyOf(x), rim: inPlaneRims[i], pair: accepting[i]})
 		}
+		fixedRim = max(fixedRim, inPlaneRims[i])
 	}
 	settleInPlaneRims(rims, ends, cp.pairBounds)
 	if op == OpUnion && ma.RimLimit > 0 && !realGraze && len(cp.owned) == 0 {
@@ -578,7 +581,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 	}
 
 	res := pairCutsResult{CutsA: cutsA, CutsB: cutsB, BlockedA: blockedA, BlockedB: blockedB, Rims: rims,
-		MaxRim: maxRim, MinSin: minSin, DeepTerm: deepTerm, Contacts: contactSites}
+		MaxRim: maxRim, FixedRim: fixedRim, MinSin: minSin, DeepTerm: deepTerm, Contacts: contactSites}
 	if ma.Lower {
 		res.NearRims = maps.Clone(rims)
 		lowerClearRims(res.NearRims, ma.Corners.near, ends, cp.bounds)

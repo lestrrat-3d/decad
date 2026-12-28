@@ -1242,7 +1242,9 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 		m.segFaces(side, s, facets, mean)
 		near[k] = facets
 	}
-	if opposed(pair, sides, room) {
+	wide := proofbound.AbsSumUpper(s[1].Sub(s[0]).Len()/2, reach)
+	// The shortcut does not know disjointBelow.
+	if !pair[0].late && opposed(pair, sides, room) {
 		return math.Inf(1)
 	}
 	for k, m := range pair {
@@ -1275,7 +1277,8 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 				if pair[0].spend(rimCornerWork + len(x.moves) + len(y.moves)); pair[0].err != nil {
 					return math.Inf(1)
 				}
-				if noFilm(pair, x.planes, y.planes) {
+				if noFilm(pair, x.planes, y.planes) ||
+					pair[0].late && disjointBelow(x.below, y.below, sides[0].delta+sides[1].delta, wide) {
 					continue
 				}
 				move := shortestMoveWithin(x.moves, y.moves, most, pair[0].pay)
@@ -1303,6 +1306,7 @@ func (m *cornerMesh) pay(n int) bool {
 type segOption struct {
 	moves  []surfaceMove
 	planes []segPlane
+	below  []segPlane // planes a point of the set lies at most over above (disjointBelow)
 }
 
 // options lists the choices of moves that take a point out of the side: one against every plane or normal at once when
@@ -1318,6 +1322,8 @@ func (s *segSide) options(whole bool, m *cornerMesh) []segOption {
 			// A point of the set is at most overAll above each plane, and one deeper than under below all of them is in it.
 			for _, p := range s.planes {
 				o.moves = append(o.moves, surfaceMove{p.normal, proofbound.AbsSumUpper(p.overAll, p.under, s.delta)})
+				p.over = p.overAll
+				o.below = append(o.below, p)
 			}
 		} else {
 			// A curved patch may hold a normal of its own on every facet, so each is looked up, not searched for, and
@@ -1341,7 +1347,7 @@ func (s *segSide) options(whole bool, m *cornerMesh) []segOption {
 	}
 	var out []segOption
 	for _, p := range s.planes {
-		out = append(out, segOption{[]surfaceMove{{p.normal, proofbound.AbsSumUpper(p.over, p.underAll, s.delta)}}, []segPlane{p}})
+		out = append(out, segOption{[]surfaceMove{{p.normal, proofbound.AbsSumUpper(p.over, p.underAll, s.delta)}}, []segPlane{p}, []segPlane{p}})
 	}
 	return out
 }

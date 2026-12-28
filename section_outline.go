@@ -183,8 +183,22 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	}
 	if ok {
 		bound = min(bound, local)
-	} else if floorErr != nil {
-		return SectionOutline{}, floorErr
+	}
+	if floorErr != nil && (!ok || bound > tol.Base()) {
+		late, err := b.lateBound(ctx, floorErr, mesh)
+		if err != nil {
+			return SectionOutline{}, err
+		}
+		if late < floorErr.Floor().Base() {
+			held := mesh.n
+			held.Bound = late // of the whole boundary, as the outline states
+			if surface, err = held.SurfaceBound(ctx); err != nil {
+				return SectionOutline{}, err
+			}
+			bound = min(bound, surface)
+		} else if !ok {
+			return SectionOutline{}, floorErr
+		}
 	}
 	if floorErr != nil && bound > tol.Base() {
 		return SectionOutline{}, decaderr.NewMeshBoundError(tol.Base(), bound)

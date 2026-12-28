@@ -17,7 +17,8 @@ type Mesh struct {
 	// Settled is what the stitch that built Vertices and Triangles proved of
 	// them, or nil.
 	Settled *Settled
-	// Bound is the proven displacement of the mesh from the true boundary, in millimetres.
+	// Bound is the proven displacement of the mesh from the true boundary, in millimetres. Where a late surface bound lowered it
+	// (agent-docs/faceted-vertex-bounds-design.md §3.2.6), it says nothing of one face or vertex.
 	Bound float64
 	// Surface is the checks of the body m is the held mesh of that state patches, and LateReach the reach of its LateWide
 	// (SurfaceBound).
@@ -79,7 +80,7 @@ type Mesh struct {
 	// FaceBound is agent-docs/tessellation-design.md §2's sourceBound(face): the
 	// two-sided displacement between the true trimmed face patch and the facets
 	// held for it, one entry for EVERY face appearing in Source, keyed by the
-	// face node. Bound is the maximum over it, so a mesh never publishes a
+	// face node. Bound is the maximum over it, or a late surface bound below that, so a mesh never publishes a
 	// global figure no face accounts for, and the boolean's hidden-tangency
 	// pre-pass charges each face what its own construction cost rather than
 	// inferring a displacement from the surface kind. A source face missing

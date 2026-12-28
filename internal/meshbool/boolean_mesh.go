@@ -186,6 +186,8 @@ type BoolMesh struct {
 	// bounds overstate that (facetedrecord.Payload.BoundaryBound). Only surfaceBound and graphWithin
 	// read it.
 	Surface float64
+	// Late, when set, is a smaller Surface that is read only when the result's own late bound is.
+	Late *LateSurface
 	// owner maps each directed mesh edge to the facet that walks it, so the
 	// twin across a facet edge is one lookup. The graze-or-crossing call
 	// needs it: whether an in-plane edge grazes the other operand or crosses
@@ -372,7 +374,9 @@ type Stats struct {
 	Lower bool
 	// Surface is BoolMesh.surfaceBound.
 	Surface float64
-	MinSin  float64
+	// Late is BoolMesh.lateSurface.
+	Late   *LateSurface
+	MinSin float64
 	// DeepTerm is the largest, over every contact segment of facets t and u,
 	// of 2·max(Bulge_a[t], Bulge_b[u])/sin θ(t, u): +Inf when either operand
 	// tracks no bulge or a segment has no proven positive sine.
@@ -521,6 +525,10 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 	if len(cuts.Zones) == 0 {
 		// A zone's charge is not told apart from the bounds surfaceBound replaces.
 		stats.Surface = ma.surfaceBound(mb, kept, cuts.Rims)
+		if len(cuts.CoplanarA) == 0 {
+			// The points of a flush pair hold bounds that no reading of the rim replaces.
+			stats.Late = ma.lateSurface(mb, kept, cuts.Rims, cuts.FixedRim)
+		}
 	}
 	if len(cuts.Owned) > 0 {
 		stats.Coplanar = &ContactKeys{Owned: cuts.Owned, Legacy: cuts.Legacy}

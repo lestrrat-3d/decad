@@ -883,7 +883,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		surfaceSlabs(b, mb, bmB, slabMove)
 		cornerSlabs(a, ma, bmA, 0)
 		cornerSlabs(b, mb, bmB, slabMove)
-		bmA.Surface, bmB.Surface = operandSurface(a, ma, 0), operandSurface(b, mb, slabMove)
+		bmA.Surface, bmA.Late = operandSurface(a, ma, 0)
+		bmB.Surface, bmB.Late = operandSurface(b, mb, slabMove)
 		if s := ma.Settled.Of(bmA.Verts, bmA.Tris); s != nil {
 			bmA.VertKeys = s.Keys
 		}
@@ -1183,6 +1184,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	var kept []meshbool.KeptFacet
 	var maxRim, surface float64
+	var late *meshbool.LateSurface
 	// coplanarKeys is what the coplanar pass accepted, nil when it accepted
 	// nothing (agent-docs/coplanar-contact-design.md §5).
 	var coplanarKeys *meshbool.ContactKeys
@@ -1249,7 +1251,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		kept, stats, err = meshbool.MeshBooleanStats(ctx, op, bmA, bmB, memo)
 		recordLower = stats.Lower
-		maxRim, surface = stats.MaxRim, stats.Surface
+		maxRim, surface, late = stats.MaxRim, stats.Surface, stats.Late
 		coplanarKeys = stats.Coplanar
 		if trackOccupancy && bmA.Bulge != nil {
 			deepTerm, sites = localDeepTerm(op, occA, occB, pokesA, pokesB, deltaA, deltaB, stats.Contacts)
@@ -1403,6 +1405,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if surface > 0 {
 		payload.BindBoundary(proofbound.AbsSumUpper(surface, stitched.Move))
 	}
+	payload.BindLateBoundary(late.Moved(1, stitched.Move))
 	if replay == nil && !hasShifts && coplanarKeys == nil {
 		slabs, err := bmA.FacetSlabs(ctx, bmB, stitched)
 		if err != nil {
@@ -1769,16 +1772,18 @@ func cornerSlabs(body *topo.Body, mesh *topo.Mesh, bm *meshbool.BoolMesh, move f
 }
 
 // operandSurface is the surface bound of a faceted operand whose vertex bounds overstate it
-// (facetedrecord.Payload.BoundaryBound), raised by move, or 0. A mesh that is not the operand's held one has none.
-func operandSurface(body *topo.Body, mesh *topo.Mesh, move float64) float64 {
+// (facetedrecord.Payload.BoundaryBound), raised by move, or 0, with its late one. A mesh that is not the operand's held
+// one has neither.
+func operandSurface(body *topo.Body, mesh *topo.Mesh, move float64) (float64, *meshbool.LateSurface) {
 	fp, ok := body.Payload.(facetedrecord.Payload)
 	if !ok || !slices.Equal(mesh.Vertices, fp.Verts) {
-		return 0
+		return 0, nil
 	}
+	late := fp.LateBoundaryOf().Moved(1, move)
 	if bound := fp.BoundaryBound(); bound < fp.MeshBound {
-		return proofbound.AbsSumUpper(bound, move)
+		return proofbound.AbsSumUpper(bound, move), late
 	}
-	return 0
+	return 0, late
 }
 
 type torusSlabTrialKey struct{}

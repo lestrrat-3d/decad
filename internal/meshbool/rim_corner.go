@@ -118,10 +118,13 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 	for _, s := range segs {
 		worst = max(worst, s.rim)
 	}
+	metered := charge != nil
 	if worst == 0 {
+		if !metered {
+			ma.Corners.late = newLateRim([2]*cornerMesh{{bm: ma, op: op}, {bm: mb, op: op}}, nil, nil, 0, 0)
+		}
 		return false, nil
 	}
-	metered := charge != nil
 	if !metered {
 		charge = func(int) error { return nil }
 	}
@@ -225,6 +228,9 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 		}
 	}
 	if !corners {
+		if !metered {
+			ma.Corners.late = newLateRim(pair, segs, points, worst, 0)
+		}
 		if ma.Corners.near != nil {
 			for _, p := range points {
 				ma.Corners.near[p.key] = p.near
@@ -237,6 +243,9 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 		return false, err
 	}
 	ma.Corners.Bound = surfaceNear(pair, points, worst, coarse)
+	if !metered {
+		ma.Corners.late = newLateRim(pair, segs, points, worst, coarse)
+	}
 	return unproven, cmp.Or(pair[0].err, pair[1].err)
 }
 
@@ -615,6 +624,8 @@ type cornerMesh struct {
 	charge func(n int) error
 	// metered says charge can refuse, so every pass must charge the same work.
 	metered bool
+	// late, on the first operand, lets segmentWithin use disjointBelow, which only a late reading may.
+	late bool
 	// caps is the first operand's record of separatedCaps.
 	caps *capPair
 	// err is the first refusal of charge or of the replay edge table. The mesh

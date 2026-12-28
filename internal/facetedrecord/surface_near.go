@@ -87,6 +87,7 @@ func (fp Payload) withVertexBound(raised []float64, most float64) Payload {
 	boundary := fp.BoundaryBound()
 	fp.VertexBound, fp.MeshBound = raised, max(fp.MeshBound, most)
 	fp.BindBoundary(max(boundary, most))
+	fp.BindLateBoundary(nil)
 	return fp
 }
 

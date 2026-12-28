@@ -28,6 +28,7 @@ type CornerSurface struct {
 	reaches []CornerReach // of the corners read (Clear)
 	// near, when set, collects each rim point's figure with its segments' near bounds, for lowerClearRims.
 	near map[string]float64
+	late *lateRim // for lateSurface
 }
 
 // slide records that the bound of the rim point at the position at covers a slide along the rim, and whether the point is a corner.
