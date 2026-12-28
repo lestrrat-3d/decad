@@ -9,7 +9,9 @@ import (
 )
 
 // featureEdges returns the mesh's feature edges under proj, ordered by their
-// lower and then their higher vertex. Every index of tris must lie in
+// lower and then their higher vertex, and marks in outline those that are only a
+// silhouette: two triangles turning by no more than CreaseCosine, one toward
+// the camera and one away. Every index of tris must lie in
 // [0, len(verts)). normals holds each triangle's unit normal, or the zero
 // vector for a triangle of no area, which has no edges here.
 //
@@ -17,7 +19,7 @@ import (
 // next. A counting sort groups the sides by their lower vertex and a sort by
 // the higher one puts the sides of one edge next to each other, in triangle
 // order. No hash is involved; a vertex with n sides costs at most n log n.
-func featureEdges(verts []r3.Vec, tris [][3]int, normals []r3.Vec, proj raster.Projection) []edgeKey {
+func featureEdges(verts []r3.Vec, tris [][3]int, normals []r3.Vec, proj raster.Projection) (edges []edgeKey, outline []int) {
 	var centres []r3.Vec
 	if proj.Perspective() {
 		centres = make([]r3.Vec, len(tris))
@@ -55,8 +57,9 @@ func featureEdges(verts []r3.Vec, tris [][3]int, normals []r3.Vec, proj raster.P
 		t, k := tris[side/3], side%3
 		return max(t[k], t[(k+1)%3])
 	}
-	// The first side of each feature edge moves to the front of sides. It never
-	// passes the sides still to be read.
+	// The first side of each feature edge moves to the front of sides, doubled
+	// and with a low bit of 1 for an outline. It never passes the sides still to
+	// be read.
 	features := 0
 	for v := range verts {
 		group := sides[bound[v]:bound[v+1]]
@@ -69,19 +72,26 @@ func featureEdges(verts []r3.Vec, tris [][3]int, normals []r3.Vec, proj raster.P
 				n++
 			}
 			if first := group[0]; isFeature(group[:n], normals, centres, proj) {
-				sides[features] = first
+				mark := 2 * first
+				if n == 2 && normals[first/3].Dot(normals[group[1]/3]) >= CreaseCosine {
+					mark++
+				}
+				sides[features] = mark
 				features++
 			}
 			group = group[n:]
 		}
 	}
-	edges := make([]edgeKey, features)
-	for i, side := range sides[:features] {
+	edges = make([]edgeKey, features)
+	outline = sides[:features]
+	for i, mark := range outline {
+		side := mark / 2
 		t, k := tris[side/3], side%3
 		a, b := t[k], t[(k+1)%3]
 		edges[i] = edgeKey{min(a, b), max(a, b)}
+		outline[i] = mark % 2
 	}
-	return edges
+	return edges, outline
 }
 
 // isFeature reports whether the edge that owners share, one side for each
