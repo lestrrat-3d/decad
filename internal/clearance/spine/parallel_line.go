@@ -2,6 +2,7 @@ package spine
 
 import (
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/clearance"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -41,11 +42,14 @@ func (e *Engine) ParallelSegmentCircleCrits(cp CircleParam, center, refU, refV, 
 	ax, ay := ra.Dot(refU), ra.Dot(refV)
 	bx, by := rb.Dot(refU), rb.Dot(refV)
 	dx, dy := bx-ax, by-ay
-	t := math.Max(0, math.Min(1, -(ax*dx+ay*dy)/(dx*dx+dy*dy)))
+	square, toCentre := dx*dx+dy*dy, -(ax*dx + ay*dy)
+	t := math.Max(0, math.Min(1, toCentre/square))
 	nearest := math.Hypot(ax+t*dx, ay+t*dy)
 	farthest := math.Max(math.Hypot(ax, ay), math.Hypot(bx, by))
 	margin := e.Tolerance + 1000*e.Slack + clearance.EnvelopeCharge([]r3.Vec{center, a, b}, cp.R)
-	if !(nearest-cp.R > margin || cp.R-farthest > margin) {
+	// An overflowed step can read as a clear segment, so it takes the root search.
+	if slices.ContainsFunc([]float64{square, toCentre, nearest, farthest, margin}, proofbound.IsNonFinite) ||
+		!(nearest-cp.R > margin || cp.R-farthest > margin) {
 		return nil, false
 	}
 	g := lineCircleDist(cp, [3]float64{a.X, a.Y, a.Z}, [3]float64{u.X, u.Y, u.Z})
