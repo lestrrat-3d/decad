@@ -33,7 +33,8 @@ Internal packages of Loft, prism and Shell, body placement and the trim graph. T
 | `internal/joinedwall/` | Names the operand cylinder of a stacked BRep wall and joins the pieces a level cut from it, without the vertices inside. See modify Part B §2.3. |
 | `internal/rimstrip/` | Checks angular and axial coverage of finite cylindrical patches. See faceted-vertex-bounds. |
 | `internal/rimextension/` | Proves material occupancy and rebuilds the exposed bevel between a stopped cut and a cylindrical support. See modify. |
-| `internal/rimoffset/` | Offsets a smooth closed loop of fit splines and lines for the free-form rim chamfer: sampled offset fit points, joint bisectors, curvature fold and deviation checks. See modify-reach §8.5. |
+| `internal/rimbevel/` | Meshes a prism with a chamfered free-form rim. See modify-reach §8.5. |
+| `internal/rimoffset/` | Offsets a smooth loop of fit splines and lines for that chamfer: samples, joint bisectors, fold and deviation checks, matches. See modify-reach §8.5. |
 | `internal/prismrecord/` | The prism record and its node builder (`Build`, `Placed`, extents, map charge); plane-local lifts, point bounds, lift factor, centroid envelope, placement operand, cap frames, mass record, exact box, section-plane test, exact-section gates. Root `prismPayload` aliases it. See evaluator §5, §8. |
 | `internal/prismtess/` | Builds a prism payload's chorded mesh node and its face, area and occupied-volume bounds. See tessellation §5. |
 | `internal/tessdispatch/` | Routes a body to the tessellator of its payload, and builds the composite Sweep, mitred Sweep, PatchEdges and cap-blend meshes around them. See tessellation design, sweep Table D. |

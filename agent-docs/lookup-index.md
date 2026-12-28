@@ -308,8 +308,9 @@ Internal packages:
 - `prismrecord/`: The prism record and its node builder
 - `prismshell/`: Prism cap-shell gates with tube
 - `prismtess/`: Builds a prism payload's chorded mesh node
+- `rimbevel/`: Meshes a prism with a chamfered free-form rim
 - `rimextension/`: Proves material occupancy and rebuilds the exposed bevel between a stopped cut
-- `rimoffset/`: Offsets a smooth closed loop of fit splines
+- `rimoffset/`: Offsets a smooth loop of fit splines
 - `rimstrip/`: Checks angular and axial coverage of finite cylindrical patches
 - `shellseparation/`: Bounded source-shell and held-copy separation
 - `shellsurvey/`: Shell inradius

@@ -309,15 +309,24 @@ func exactOffset(p piece, t, dist float64) (vec, error) {
 // of an edge it must not fold through.
 const stationPhase = 0.3819660112501051
 
-// stationParams returns the normalized chord-length parameters of the samples: both ends, and the points
-// at stationPhase of every step of length step along the span-index axis, where recorded fit point i sits at
-// index i. A step of 1 is one sample per span between recorded fit points, 2 is one per two spans.
-func stationParams(fit []vec, step float64) []float64 {
+// chordSums returns the chord length from the first fit point to each one.
+func chordSums(fit []vec) []float64 {
 	cum := make([]float64, len(fit))
 	for i := 1; i < len(fit); i++ {
 		cum[i] = cum[i-1] + fit[i].sub(fit[i-1]).len()
 	}
-	total := cum[len(cum)-1]
+	return cum
+}
+
+// chordAt reads cum at u on the span-index axis, where recorded fit point i sits at index i.
+func chordAt(cum []float64, u float64) float64 {
+	i := min(int(u), len(cum)-2)
+	return cum[i] + (cum[i+1]-cum[i])*(u-float64(i))
+}
+
+// stationIndices returns where the samples lie on the span-index axis: both ends, and the points at stationPhase of
+// every step of length step. A step of 1 is one sample per span between recorded fit points, 2 is one per two spans.
+func stationIndices(fit []vec, step float64) []float64 {
 	spans := float64(len(fit) - 1)
 	out := []float64{0}
 	for k := 0; ; k++ {
@@ -325,10 +334,20 @@ func stationParams(fit []vec, step float64) []float64 {
 		if spans-u < 0.2*step {
 			break
 		}
-		i := int(u)
-		out = append(out, (cum[i]+(cum[i+1]-cum[i])*(u-float64(i)))/total)
+		out = append(out, u)
 	}
-	return append(out, 1)
+	return append(out, spans)
+}
+
+// stationParams returns the normalized chord-length parameters of the samples at stationIndices.
+func stationParams(fit []vec, step float64) []float64 {
+	cum := chordSums(fit)
+	out := stationIndices(fit, step)
+	for i, u := range out {
+		out[i] = chordAt(cum, u) / cum[len(cum)-1]
+	}
+	out[len(out)-1] = 1
+	return out
 }
 
 // measureDeviation returns the largest distance from the exact offset at the middle of each step

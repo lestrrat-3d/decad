@@ -234,9 +234,8 @@ different ground, stated after them.
   measured as ARC LENGTH. On a curved span that length is a bracket and never
   exact (§6.1), so the foot is not exact, so the chord's recorded endpoints
   would be approximate coordinates — which core §6.2 forbids outright. A
-  chamfer of a complete, smooth outer cap loop is not that corner chamfer: it
-  cuts a lofted cutter, and the cutter's offset curves are fit splines through
-  points of the exact offset. Nothing about a recorded section is
+  chamfer of a complete, smooth outer cap loop is not that corner chamfer: its
+  bevel runs to fit splines through points of the exact offset. Nothing about a recorded section is
   approximated; the result states that it matches the ideal chamfer only within
   a measured ratio (modify-reach §8.5).
 
