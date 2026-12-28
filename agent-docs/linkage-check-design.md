@@ -1738,7 +1738,8 @@ certify when `lo_m > τ_half`, so a clear region at gap `g` resolves into cells 
   leaves follows the boundary curve, and the colliding side splits to the floor. The blocked certificate does not
   shorten that: the boom's overlap never exceeds about `2100` mm³ against an area of `2200` mm², so a
   colliding cell blocks only once its `τ_half` falls under about `0.9` mm, below this floor. The overlap-volume proof
-  at each colliding centre is the dominant cost. The projection bound (§5.8) clears cells near the
+  at each colliding centre is the dominant cost. Two hole-free prisms with parallel sweeps are read from their records
+  (`verifyrun.RecordedInterference`), before the planar arms mesh either body; any other pair pays a mesh Boolean. The projection bound (§5.8) clears cells near the
   boundary that the travel bound left undecided, so it costs fewer centres on the clear side and none on
   the colliding one. The test runs at `Scalar(1.0/16)` for that cost.
 - **Three joints.** The three-joint arm of §10 with each joint over `[0°, 90°]`. The verdict is cheap,

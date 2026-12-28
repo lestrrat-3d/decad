@@ -82,3 +82,31 @@ func (s *InPlaneShift) Residual(p, held sectionrecord.Point2) float64 {
 	}
 	return proofbound.AbsSumUpper(du, dv)
 }
+
+// ParallelShift is the exact distance, along A's lifted sweep, from A's section plane to B's, where the two lifted sweep
+// vectors are one vector and B's section axes lie exactly square to it. A level z of B then lies at z plus the shift from
+// A's plane, whatever turn and in-plane offset the placements put between the sections.
+func ParallelShift(a, b Operand) (*big.Rat, bool) {
+	for _, op := range []Operand{a, b} {
+		m := op.Xform.Basis()
+		for _, v := range []r3.Vec{op.Frame.Origin(), op.Xform.Translation(), m.EX, m.EY, m.EZ} {
+			if !proofbound.FiniteVec(v) {
+				return nil, false
+			}
+		}
+	}
+	originA, axesA := exactLift(a)
+	originB, axesB := exactLift(b)
+	n := axesA[2]
+	if !proofarith.DvEqual(n, axesB[2]) || proofarith.DvIsZero(n) {
+		return nil, false
+	}
+	for _, v := range []proofarith.DyV3{axesA[0], axesA[1], axesB[0], axesB[1]} {
+		d := proofarith.DvDot(v, n)
+		if d.Sign() != 0 {
+			return nil, false
+		}
+	}
+	along, square := proofarith.DvDot(proofarith.DvSub(originB, originA), n), proofarith.DvDot(n, n)
+	return new(big.Rat).Quo(along.Rat(), square.Rat()), true
+}

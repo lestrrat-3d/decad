@@ -889,6 +889,14 @@ z-relation (§3.2), the arrangement cap, the re-expression, `prismcells.BuildSce
 and §3.4's crossing charge. The reading begins where `prismcells.Merge`
 would have been called, and replaces only that tail.
 
+**Parallel planes.** This reading alone also takes a pair that misses G3 only because its two sections
+lie on different parallel planes, as when one link of an arm drawn at one height turns past a post drawn at another
+(`prismplacement.ParallelShift`). Taken exactly, the two lifted sweep vectors must be one vector and every lifted
+section axis must be square to it. The exact component of the origin difference along that vector is then the axial
+shift G5 and the §3.2 interval apply to B's levels, and the re-expression charges the in-plane map as it does for a
+turned coplanar pair. A tilted placement whose rounded axes are not exactly square declines to the mesh path. A public
+`Intersect` of such a pair keeps the mesh path.
+
 **Selection.** The measured set is the arrangement's own bounded cells that
 `prismcells.Classify` puts on BOTH operands' material sides. `sketch` returns
 the arrangement's full planar decomposition (§4.2), whose cells have disjoint

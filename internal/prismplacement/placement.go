@@ -187,7 +187,12 @@ func UnionZIntervalMatches(pa, pb Operand) bool {
 // touching only at a cap, or whose caps meet within their displacements, has
 // no proven overlap.
 func IntersectZIntervalOverlaps(pa, pb Operand) bool {
-	a0, a1, z0, z1, ok := IntervalRanges(pa, pb)
+	return IntersectZIntervalOverlapsBy(pa, pb, ZShift(pa, pb))
+}
+
+// IntersectZIntervalOverlapsBy is IntersectZIntervalOverlaps with B's exact axial shift already read.
+func IntersectZIntervalOverlapsBy(pa, pb Operand, shift *big.Rat) bool {
+	a0, a1, z0, z1, ok := IntervalRangesShift(pa, pb, shift)
 	return ok && a0.Below(z1) && z0.Below(a1)
 }
 

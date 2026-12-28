@@ -17,7 +17,8 @@ import (
 // a volume, never a body. Verify's interference path needs a proven overlap
 // volume and the proven-overlap verdict for a coplanar, co-directional prism
 // pair whose 2D outlines overlap in two or more disjoint regions — a pair of
-// meshing gears, which always engages several teeth at once — and a
+// meshing gears, which always engages several teeth at once — or whose
+// sections lie on parallel planes with one turned about the sweep. A
 // ProfileRecord carries a single Outer loop, so no such selection can ever
 // become one assembled section (§4.4). This reading answers the volume
 // without assembling anything: it measures each arrangement cell both
@@ -46,8 +47,9 @@ func OverlapVolume(ctx context.Context, a, b topo.Payload, newEnv func() topo.En
 	// Entry (§4.5's own "Entry" paragraph): Intersect's own preamble, shared
 	// and unchanged via Task 1's extracted helper — G1-G4, the
 	// trimmed-circular refusal, G6's hole-free arms, G5's Intersect
-	// z-relation, the arrangement cap, and the re-expression.
-	budget, pa, pb, reexpress, ok, err := AdmitIntersectPair(ctx, a, b)
+	// z-relation, the arrangement cap, and the re-expression. It also takes
+	// sections on parallel planes (prismplacement.ParallelShift).
+	budget, pa, pb, reexpress, shift, ok, err := admitIntersect(ctx, a, b, true)
 	if err != nil {
 		if errors.Is(err, decaderr.ErrUnsupported) {
 			// RB7 (§9): the arrangement cap. Wrapped exactly as
@@ -83,7 +85,10 @@ func OverlapVolume(ctx context.Context, a, b topo.Payload, newEnv func() topo.En
 
 	// §3.2's Intersect z-interval and per-end axial displacement, shared by
 	// every measured cell — the pair's own relation, not a per-cell one.
-	pbZ0, pbZ1 := prismplacement.AdmittedShiftedInterval(pa.PlacementOperand(), pb.PlacementOperand())
+	pbZ0, pbZ1, ok := prismplacement.ShiftedIntervalBy(pb.PlacementOperand(), shift)
+	if !ok {
+		return 0, 0, false, nil
+	}
 	z0, z0Delta := prismplacement.IntersectLowerEnd(pa.Z0, pa.Z0Delta, pbZ0, pb.Z0Delta)
 	z1, z1Delta := prismplacement.IntersectUpperEnd(pa.Z1, pa.Z1Delta, pbZ1, pb.Z1Delta)
 

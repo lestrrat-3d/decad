@@ -4367,3 +4367,4 @@
 15	0.07	TestPinInABoreIsApart
 15	0.20	TestLoftFromPointConeReadsSoundAtSeveralSizes
 15	0.20	TestLoftFromPointHalfDiscBoundsCoverTheExactCone
+15	0.07	TestVerifyJointBoxTurnedLinkPastPost

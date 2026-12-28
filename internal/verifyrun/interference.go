@@ -71,7 +71,8 @@ func analyticBodiesEqual(budget *proofbound.WorkBudget, a, b *topo.Body) (bool, 
 // tolerance gate then judges like any other reading. A pair that twin does
 // not admit next reaches §4.5's overlap-area reading (prismOverlapVolume,
 // prism_overlap.go), which measures a selection covering any number of
-// disjoint regions and publishes a volume with no body at all — the
+// disjoint regions, and a pair whose sections lie on parallel planes, and
+// publishes a volume with no body at all — the
 // two-step order is what keeps every pair the twin already answers
 // byte-identical (agent-docs/prism-boolean-design.md §12's Interference row).
 // Every pair neither analytic path admits falls back to the read-only mesh
@@ -82,44 +83,8 @@ func analyticBodiesEqual(budget *proofbound.WorkBudget, a, b *topo.Body) (bool, 
 // meshes supplies the mesh path's operand meshes: Verify's per-call cache,
 // or pairMeshes{} where a caller measures one pair on its own.
 func MeasuredInterference(ctx context.Context, alloc topo.Alloc, a, b *topo.Body, res pairkernel.Result, meshes booleaneval.OperandMesher) (vocab.Measurement, boundaryaudit.InterferenceOutcome, error) {
-	if res.Containment != nil {
-		return res.Containment.Inner.Volume, boundaryaudit.InterferenceMeasured, nil
-	}
-	equal, err := analyticBodiesEqual(proofbound.NewWorkBudget(ctx), a, b)
-	if err != nil {
-		return vocab.Measurement{}, boundaryaudit.InterferenceUndecided, err
-	}
-	if equal {
-		// Stable pair order chooses A when the represented sets are equal.
-		return a.Volume, boundaryaudit.InterferenceMeasured, nil
-	}
-
-	analyticNode, ok, err := booleandispatch.AnalyticIntersect(ctx, topo.Env{Doc: a.Doc, Ref: a.Doc.ProducerAt(ctx), Alloc: alloc}, a, b)
-	if err != nil {
-		if expected, ok := asExpectedBoolean(err); ok {
-			return vocab.Measurement{}, boundaryaudit.InterferenceOutcomeForExpected(expected), nil
-		}
-		return vocab.Measurement{}, boundaryaudit.InterferenceUndecided, err
-	}
-	if ok {
-		if !positiveVolume(analyticNode.Volume) {
-			return vocab.Measurement{}, boundaryaudit.InterferenceUndecided, nil
-		}
-		return analyticNode.Volume, boundaryaudit.InterferenceMeasured, nil
-	}
-
-	overlap, ok, err := prismOverlapVolume(ctx, alloc, a, b)
-	if err != nil {
-		if expected, ok := asExpectedBoolean(err); ok {
-			return vocab.Measurement{}, boundaryaudit.InterferenceOutcomeForExpected(expected), nil
-		}
-		return vocab.Measurement{}, boundaryaudit.InterferenceUndecided, err
-	}
-	if ok {
-		if !positiveVolume(overlap) {
-			return vocab.Measurement{}, boundaryaudit.InterferenceUndecided, nil
-		}
-		return overlap, boundaryaudit.InterferenceMeasured, nil
+	if volume, outcome, done, err := RecordedInterference(ctx, alloc, a, b, res); done || err != nil {
+		return volume, outcome, err
 	}
 
 	if overlap, ok := orthogonalOverlapVolume(a, b); ok {
@@ -258,4 +223,50 @@ func zeroBound(pl facetedrecord.Payload) bool {
 		}
 	}
 	return true
+}
+
+// RecordedInterference is the part of MeasuredInterference that reads the bodies' own records and builds no mesh: strict
+// containment, set equality, the analytic Intersect of two prisms, then their overlap-area reading. It reports false when
+// none of them takes the pair.
+func RecordedInterference(ctx context.Context, alloc topo.Alloc, a, b *topo.Body, res pairkernel.Result) (vocab.Measurement, boundaryaudit.InterferenceOutcome, bool, error) {
+	if res.Containment != nil {
+		return res.Containment.Inner.Volume, boundaryaudit.InterferenceMeasured, true, nil
+	}
+	equal, err := analyticBodiesEqual(proofbound.NewWorkBudget(ctx), a, b)
+	if err != nil {
+		return vocab.Measurement{}, boundaryaudit.InterferenceUndecided, true, err
+	}
+	if equal {
+		// Stable pair order chooses A when the represented sets are equal.
+		return a.Volume, boundaryaudit.InterferenceMeasured, true, nil
+	}
+
+	analyticNode, ok, err := booleandispatch.AnalyticIntersect(ctx, topo.Env{Doc: a.Doc, Ref: a.Doc.ProducerAt(ctx), Alloc: alloc}, a, b)
+	if err != nil {
+		if expected, ok := asExpectedBoolean(err); ok {
+			return vocab.Measurement{}, boundaryaudit.InterferenceOutcomeForExpected(expected), true, nil
+		}
+		return vocab.Measurement{}, boundaryaudit.InterferenceUndecided, true, err
+	}
+	if ok {
+		if !positiveVolume(analyticNode.Volume) {
+			return vocab.Measurement{}, boundaryaudit.InterferenceUndecided, true, nil
+		}
+		return analyticNode.Volume, boundaryaudit.InterferenceMeasured, true, nil
+	}
+
+	overlap, ok, err := prismOverlapVolume(ctx, alloc, a, b)
+	if err != nil {
+		if expected, ok := asExpectedBoolean(err); ok {
+			return vocab.Measurement{}, boundaryaudit.InterferenceOutcomeForExpected(expected), true, nil
+		}
+		return vocab.Measurement{}, boundaryaudit.InterferenceUndecided, true, err
+	}
+	if ok {
+		if !positiveVolume(overlap) {
+			return vocab.Measurement{}, boundaryaudit.InterferenceUndecided, true, nil
+		}
+		return overlap, boundaryaudit.InterferenceMeasured, true, nil
+	}
+	return vocab.Measurement{}, boundaryaudit.InterferenceUndecided, false, nil
 }
