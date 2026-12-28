@@ -199,6 +199,11 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 			return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 		}
 	case prismPayload:
+		if record.SectionDelta > 0 && len(record.Profile.Holes) == 0 {
+			if at, decided, err := pointquery.LocateCircularPrismPair(ctx, p, node, historyProducers{documentHandle(b.n.Doc)}); err != nil || decided {
+				return at, decided, err
+			}
+		}
 		// A prism's own record decides first; its recorded operands read only what that record leaves open.
 		if at, decided, err := pointquery.LocateRecord(ctx, p, node); err != nil || decided {
 			return at, decided, err

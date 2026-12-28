@@ -604,6 +604,11 @@ which is that function for a mesh result and the last bullet for an exact one:
   warnings or private shift. The exact operands decide by the rule in §8.3. When they leave the point open,
   the result's mesh supplies the existing fallback.
 
+For a union or intersection of two exact circular prisms whose result has a displaced outline, point location
+can first combine the two source readings. An upright circle admits strict signs from outward intervals.
+An uncertain sign uses the exact leaf reading. When the operands leave the point open, the result's
+displaced outline can still decide it, as at a shared cap.
+
 Every other body is a leaf.
 
 ### 8.2 Leaves and placements
