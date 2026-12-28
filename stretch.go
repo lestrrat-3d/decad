@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
@@ -78,6 +79,15 @@ func stretch(ctx context.Context, b *Body, anchor r3.Vec, x, y, z units.Value) (
 	for _, c := range []float64{anchor.X, anchor.Y, anchor.Z} {
 		if math.IsNaN(c) || math.IsInf(c, 0) {
 			return nil, fmt.Errorf(`%w: the stretch anchor is not finite`, ErrNotFinite)
+		}
+	}
+	// NewMeshBody refuses a triangle too large to bound its area, and an exact ScaledAt can make one. Only a
+	// coordinate this large can, so only then read the stored mesh too.
+	if slices.ContainsFunc(payload.Verts, func(v r3.Vec) bool {
+		return max(math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z)) >= 0x1p500
+	}) {
+		if _, err := NewMeshBody(ctx, payload.Verts, payload.Tris); err != nil {
+			return nil, err
 		}
 	}
 	scaled, err := scaleMesh(ctx, payload.Verts, payload.Tris, anchor, x, y, z)
