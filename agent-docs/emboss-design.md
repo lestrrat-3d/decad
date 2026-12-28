@@ -34,6 +34,12 @@ func (c *EmbossCommand) Do(ctx context.Context) (*Body, error)
 - The tools join `b` in profile order through `combineTools` (`tool_combine.go`) with no pre-merge. No body is
   registered until every step and the volume check succeed. A failure removes the tools and leaves `b` live and the
   document unchanged. The tools are live in the document between their build and the removal.
+- Once the running result is a mesh, the tools left whose boxes are proven apart are joined without a Boolean
+  (`apartrecord`, at most 64 at a time) and meet the result in one mesh Boolean, under the producer number of the
+  last step it stands for. Each tool must be planar and, alone with the result before and after, must read the
+  pair chord tolerance and diameter that all of them joined read, so no tool gets past a limit that refuses it
+  alone. Otherwise, and where the boxes are not apart or the Boolean refuses or records a warning, the steps run
+  one by one.
 
 ## 3. Exactness
 

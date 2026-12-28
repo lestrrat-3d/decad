@@ -79,25 +79,34 @@ func (p Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform
 // Union joins a and b where every solid of one is proven further than the document's gap reach from every solid of the
 // other. ok is false where that is not proven or a record is of no such kind; another route must then answer.
 func Union(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
-	first, gapA, okA := partsOf(ctx, a)
-	second, gapB, okB := partsOf(ctx, b)
-	if err := ctx.Err(); err != nil {
-		return nil, false, err
-	}
-	if !okA || !okB || len(first)+len(second) > MaxParts {
-		return nil, false, nil
-	}
-	gap, reach := math.Min(gapA, gapB), gaptol.Reach(ctx)
-	for _, x := range first {
-		for _, y := range second {
-			between := distance(x.Box, y.Box)
-			if !(between > reach) {
-				return nil, false, nil
-			}
-			gap = math.Min(gap, between)
+	return UnionAll(ctx, env, []*topo.Body{a, b})
+}
+
+// UnionAll is Union of any number of bodies, built once. ok is false for more than MaxParts solids in all.
+func UnionAll(ctx context.Context, env topo.Env, bodies []*topo.Body) (*topo.Body, bool, error) {
+	var parts []Part
+	gap, reach := math.Inf(1), gaptol.Reach(ctx)
+	for _, body := range bodies {
+		next, between, ok := partsOf(ctx, body)
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
 		}
+		if !ok || len(parts)+len(next) > MaxParts {
+			return nil, false, nil
+		}
+		gap = math.Min(gap, between)
+		for _, x := range parts {
+			for _, y := range next {
+				between := distance(x.Box, y.Box)
+				if !(between > reach) {
+					return nil, false, nil
+				}
+				gap = math.Min(gap, between)
+			}
+		}
+		parts = append(parts, next...)
 	}
-	body, err := build(ctx, env, Payload{Base: slices.Concat(first, second), BaseGap: gap, Xform: r3.Identity()})
+	body, err := build(ctx, env, Payload{Base: parts, BaseGap: gap, Xform: r3.Identity()})
 	if errors.Is(err, decaderr.ErrUnsupported) {
 		return nil, false, ctx.Err()
 	}
