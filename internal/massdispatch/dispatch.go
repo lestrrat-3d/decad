@@ -9,6 +9,7 @@ import (
 	pairbox "github.com/lestrrat-3d/decad/internal/pair/box"
 	"github.com/lestrrat-3d/r3"
 
+	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
@@ -17,6 +18,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -57,6 +59,14 @@ func Properties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, d
 	if readings, ok := heldReadings(b, density); ok {
 		return readings, nil
 	}
+	if _, apart := b.Payload.(apartrecord.Payload); apart {
+		result, err := apartProperties(ctx, mesher, b, density)
+		if err != nil {
+			return massmoment.MassReadings{}, err
+		}
+		holdReadings(b, density, result)
+		return result, nil
+	}
 	result, err := recordProperties(ctx, b, density)
 	if errors.Is(err, errMeshReads) {
 		if err := ctx.Err(); err != nil {
@@ -69,6 +79,51 @@ func Properties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, d
 	}
 	holdReadings(b, density, result)
 	return result, nil
+}
+
+// apartProperties reads solids kept apart from their mesh and from their records, and takes each value from the one that
+// bounds it closer. The records' centre is the body's published one, which carries each solid's rounding, so the mesh of
+// flat-faced solids can bound a centre closer. Where one of the two refuses, the other answers.
+func apartProperties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Body, density units.Value) (massmoment.MassReadings, error) {
+	mesh, meshErr := verifiedMeshMassProperties(ctx, mesher, b, density)
+	if err := ctx.Err(); err != nil {
+		return massmoment.MassReadings{}, err
+	}
+	records, err := recordProperties(ctx, b, density)
+	if err != nil {
+		return mesh, meshErr
+	}
+	if meshErr != nil {
+		return records, nil
+	}
+	mesh.Mass = closer(mesh.Mass, records.Mass)
+	if records.Center.Bound.Base() < mesh.Center.Bound.Base() {
+		mesh.Center = records.Center
+	}
+	mesh.Tensor = closerTensor(mesh.Tensor, records.Tensor)
+	return mesh, nil
+}
+
+// closerTensor takes each inertia entry from the reading that bounds it closer, where the entries so chosen still prove
+// the whole tensor positive definite. A closer entry can sit off the other's centre, so the choice can lose that proof,
+// and mesh, which carries it, is then kept whole.
+func closerTensor(mesh, records [6]measurement.Measurement) [6]measurement.Measurement {
+	mixed := mesh
+	for i := range mixed {
+		mixed[i] = closer(mixed[i], records[i])
+	}
+	if !massmoment.TensorProved(mixed) {
+		return mesh
+	}
+	return mixed
+}
+
+// closer is the reading with the smaller bound, and a where neither is closer.
+func closer(a, b measurement.Measurement) measurement.Measurement {
+	if b.Bound.Base() < a.Bound.Base() {
+		return b
+	}
+	return a
 }
 
 // errMeshReads says that no exact route answers for a body and its verified mesh has to

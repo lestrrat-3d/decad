@@ -96,6 +96,11 @@ func Publish(ctx context.Context, center measurement.VecMeasurement,
 	return result, nil
 }
 
+// TensorProved reports whether every tensor within the six published inertia readings is positive definite.
+func TensorProved(tensor [6]measurement.Measurement) bool {
+	return PositiveDefinite(publishedTensor(tensor))
+}
+
 // publishedTensor encloses the six computed inertia readings.
 func publishedTensor(reading [6]measurement.Measurement) [3][3]proofbound.RatInterval {
 	entry := func(m measurement.Measurement) proofbound.RatInterval {

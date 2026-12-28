@@ -4,11 +4,13 @@ import (
 	"math"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
@@ -46,8 +48,37 @@ func compositeOf(payload topo.Payload) (massmoment.Composite, bool) {
 		}
 	case breprecord.Payload:
 		return columnsOf(p)
+	case apartrecord.Payload:
+		return apartOf(p)
 	default:
 		return c, false
+	}
+	return c, true
+}
+
+// apartOf reads solids that a Union proved apart, so their moments add. It reads none of them where it cannot read one.
+func apartOf(p apartrecord.Payload) (massmoment.Composite, bool) {
+	var c massmoment.Composite
+	for _, part := range p.Parts() {
+		var one massmoment.Composite
+		ok := recordGuard.admits(part.Record)
+		switch r := part.Record.(type) {
+		case prismrecord.Payload:
+			one.Prisms = []massmoment.PrismRecord{r.MassRecord()}
+		case revolveplan.Payload:
+			one.Revolves = []massmoment.RevolveRecord{r.MassRecord()}
+		default:
+			if ok {
+				one, ok = compositeOf(r)
+			}
+		}
+		if !ok {
+			return c, false
+		}
+		c.Prisms = append(c.Prisms, one.Prisms...)
+		c.PrismHoles = append(c.PrismHoles, one.PrismHoles...)
+		c.Revolves = append(c.Revolves, one.Revolves...)
+		c.RevolveHoles = append(c.RevolveHoles, one.RevolveHoles...)
 	}
 	return c, true
 }
