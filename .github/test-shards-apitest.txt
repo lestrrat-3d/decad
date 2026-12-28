@@ -4371,3 +4371,4 @@
 15	1.00	TestEmbossTakesLettersApartInOneBoolean
 15	0.10	TestEmbossCutsNestedRingsOneByOne
 15	0.30	TestEmbossKeepsEachPocketsChordLimit
+15	1.00	TestStackedPlatesGap

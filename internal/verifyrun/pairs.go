@@ -258,7 +258,11 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 			return verifyPairOutcome{}, err
 		}
 		if ok {
-			res = found
+			if wide {
+				res = bothGaps(res, found)
+			} else {
+				res = found
+			}
 		}
 	}
 	if res.Verdict == boundaryaudit.PairUndecided && cfg.Clearances {

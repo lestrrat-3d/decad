@@ -78,8 +78,10 @@ func PrismPairGap(ctx context.Context, a, b prismrecord.Payload) (lo, hi float64
 		if below.Lo > 0 {
 			rise = below
 		}
-		if !apart {
-			flat = intervaljet.Point(0)
+		// Outlines that may meet are read only where their nearest points add nothing to speak of to the rise; a
+		// wider reading would stand in the way of a later route's narrower one.
+		if !apart && flat.Hi > rise.Lo*0x1p-20 {
+			return 0, 0, false, nil
 		}
 		if gap, ok = rise.Sq().Add(flat.Sq()).Sqrt(); !ok {
 			return 0, 0, false, nil
@@ -221,8 +223,8 @@ func ringPieces(ring loopRing) ([]outlinePiece, bool) {
 	return out, true
 }
 
-// sectionGap reads two sections in one plane. apart reports that they share no point, and flat then encloses their
-// distance. Without apart they share area. ok is false where neither is proven, as where the outlines meet.
+// sectionGap reads two sections in one plane. flat encloses their distance, and apart reports that they share no point.
+// Without apart, flat is zero where they share area and runs from zero where the outlines may meet.
 func sectionGap(budget *proofbound.WorkBudget, x, y sectionSide) (flat intervaljet.Interval, apart, ok bool, err error) {
 	if len(x.pieces)*len(y.pieces) > maxOutlinePairs {
 		return flat, false, false, nil
@@ -238,7 +240,8 @@ func sectionGap(budget *proofbound.WorkBudget, x, y sectionSide) (flat intervalj
 	}
 	margin := intervaljet.Up(x.margin + y.margin)
 	if !(least.lo > margin) {
-		return flat, false, false, nil
+		// Outlines that may meet still hold two points this close, which is all that heights apart need.
+		return intervaljet.Interval{Hi: intervaljet.Up(least.hi + margin)}, false, true, nil
 	}
 	// The outlines are apart, so the sections share area exactly where a loop of one runs inside the other.
 	inside := false
@@ -255,8 +258,11 @@ func sectionGap(budget *proofbound.WorkBudget, x, y sectionSide) (flat intervalj
 			inside = inside || class == regionInside
 		}
 	}
+	if inside {
+		return intervaljet.Point(0), false, true, nil
+	}
 	flat = intervaljet.Interval{Lo: intervaljet.Down(least.lo - margin), Hi: intervaljet.Up(least.hi + margin)}
-	return flat, !inside, true, nil
+	return flat, true, true, nil
 }
 
 // ringPoint encloses one point of the ring's outline.
