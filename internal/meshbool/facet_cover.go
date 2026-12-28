@@ -35,15 +35,8 @@ func appendFacetCover(dst [][2]r3.Vec, c [3]r3.Vec, box [2]r3.Vec) [][2]r3.Vec {
 	lo := [3]float64{box[0].X, box[0].Y, box[0].Z}
 	hi := [3]float64{box[1].X, box[1].Y, box[1].Z}
 	ext := [3]float64{hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]}
-	axis := 0
-	if ext[1] > ext[axis] {
-		axis = 1
-	}
-	if ext[2] > ext[axis] {
-		axis = 2
-	}
+	axis, slabs := coverAxisSlabs(c, box)
 	u, v := (axis+1)%3, (axis+2)%3
-	slabs := coverSlabs(c, ext[axis], max(ext[u], ext[v]))
 	if slabs < 2 {
 		return append(dst, box)
 	}
@@ -95,6 +88,19 @@ func appendFacetCover(dst [][2]r3.Vec, c [3]r3.Vec, box [2]r3.Vec) [][2]r3.Vec {
 	return dst
 }
 
+// coverAxisSlabs is the longest axis of box, the bounding box of the triangle
+// c, and how many slabs across it cover c.
+func coverAxisSlabs(c [3]r3.Vec, box [2]r3.Vec) (axis, slabs int) {
+	ext := [3]float64{box[1].X - box[0].X, box[1].Y - box[0].Y, box[1].Z - box[0].Z}
+	if ext[1] > ext[axis] {
+		axis = 1
+	}
+	if ext[2] > ext[axis] {
+		axis = 2
+	}
+	return axis, coverSlabs(c, ext[axis], max(ext[(axis+1)%3], ext[(axis+2)%3]))
+}
+
 // coverSlabs is how many slabs cover the triangle c: about the ratio of its
 // box's second extent to its own height over its longest edge, which is how
 // much narrower than the box a slab can be. It only steers the cover, so its
@@ -132,8 +138,21 @@ type facetCoverIndex struct {
 // which are the facets' true corners (TriBox). The build polls ctx as it reads
 // the facets and as it builds the tree.
 func newFacetCoverIndex(ctx context.Context, bm *BoolMesh) (*facetCoverIndex, error) {
-	x := &facetCoverIndex{facets: len(bm.Tris), owner: make([]int32, 0, len(bm.Tris))}
-	boxes := make([][2]r3.Vec, 0, len(bm.Tris))
+	// Counting the covers first sizes the arrays once: a fine mesh has about ten boxes to a facet.
+	most := 0
+	for j := range bm.Tris {
+		if j%64 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		if !heldBoxHasNaN(bm.Boxes[j]) {
+			_, slabs := coverAxisSlabs(TriCorners(bm, j), bm.Boxes[j])
+			most += max(slabs, 1)
+		}
+	}
+	x := &facetCoverIndex{facets: len(bm.Tris), owner: make([]int32, 0, most)}
+	boxes := make([][2]r3.Vec, 0, most)
 	for j := range bm.Tris {
 		if j%64 == 0 {
 			if err := ctx.Err(); err != nil {
