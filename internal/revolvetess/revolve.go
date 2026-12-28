@@ -364,9 +364,11 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 		return nil, revolveSectionRetry(loopMesh, err)
 	}
 
+	charged := p.work.facets
 	if err := revolvePreflightFacets(loopMesh, p.Angular, rp.Full, sheet, p.work); err != nil {
 		return nil, err
 	}
+	facetCount := p.work.facets - charged
 	angular, err := revolvemesh.AngularSequence(revolvemesh.AngularInput{
 		Phi0: rp.Phi0, Phi1: rp.Phi1, Full: rp.Full, Den: rp.Den,
 	}, p.Angular)
@@ -428,6 +430,8 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	var chords []errorCell
 	var faces []faceRun
 	walls := map[*topo.Face]string{}
+	mesh.Triangles = make([][3]int, 0, facetCount)
+	mesh.Source = make([]*topo.Face, 0, facetCount)
 	for li := range loopMesh {
 		lm := loopMesh[li]
 		n := len(lm.samples)

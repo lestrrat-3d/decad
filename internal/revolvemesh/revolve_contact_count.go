@@ -85,23 +85,33 @@ func countPlannedSweep(budget *revolveCandidateBudget, boxes [][2]r3.Vec, gap re
 	return pairs, true, nil
 }
 
+// sweepStart is a box's start on the sweep's axis and its index.
+type sweepStart struct {
+	low float64
+	id  int32
+}
+
 // planSweepVisits sorts the boxes by their starts on the sweep's axis. It
 // returns that order, the first place in it past each box's end, and how many
 // visits the sweep makes. It charges nothing.
 func planSweepVisits(budget *revolveCandidateBudget, boxes [][2]r3.Vec, gap revolveBoxGap) ([]int32, []int, uint64, error) {
 	axis := revolveBoxSweepAxis(boxes)
-	order := make([]int32, len(boxes))
-	for i := range order {
-		order[i] = int32(i)
-	}
-	low := make([]float64, len(boxes))
+	// Each key holds its own start, so a comparison reads no second slice. The
+	// index settles a tie, which keeps boxes of one start in index order.
+	keys := make([]sweepStart, len(boxes))
 	for i := range boxes {
-		low[i] = boxCoord(boxes[i][0], axis)
+		keys[i] = sweepStart{low: boxCoord(boxes[i][0], axis), id: int32(i)}
 	}
-	slices.SortStableFunc(order, func(a, b int32) int { return cmp.Compare(low[a], low[b]) })
+	slices.SortFunc(keys, func(a, b sweepStart) int {
+		if c := cmp.Compare(a.low, b.low); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.id, b.id)
+	})
+	order := make([]int32, len(boxes))
 	starts := make([]float64, len(boxes))
-	for p, id := range order {
-		starts[p] = low[id]
+	for p, key := range keys {
+		order[p], starts[p] = key.id, key.low
 	}
 	ends := make([]int, len(boxes))
 	var visits uint64
