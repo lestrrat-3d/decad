@@ -466,15 +466,17 @@ func join(work *proofbound.WorkBudget, walls []*threaded, p *plate) (*mesh, erro
 // free end and its wall over the ring are left out, so the corners they alone used are dropped, and the ring at the
 // shoulder is renumbered. Every other part keeps them all.
 func (m *mesh) plateCorners(work *proofbound.WorkBudget, walls []*threaded, p *plate) (func(int) int, error) {
-	if err := work.SpendWork(uint64(len(p.mesh.Vertices))); err != nil {
-		return nil, err
-	}
 	w := walls[0]
-	if !w.boss {
+	if !w.boss { // join has charged the copy
 		m.verts, m.beta = append(m.verts, p.mesh.Vertices...), append(m.beta, p.beta...)
 		return func(v int) int { return v }, nil
 	}
-	if err := work.Reserve(uint64(len(p.mesh.Vertices))); err != nil {
+	// Two lists over the plate's corners, and here the passes over its facets and the ring at the shoulder. join has
+	// charged the pass over the corners.
+	if err := work.Reserve(uint64(2 * len(p.mesh.Vertices))); err != nil {
+		return nil, err
+	}
+	if err := work.SpendWork(uint64(len(p.mesh.Triangles) + 2*len(w.ring[1]))); err != nil {
 		return nil, err
 	}
 	at := make([]int, len(p.mesh.Vertices))
@@ -509,7 +511,8 @@ func (m *mesh) rod(work *proofbound.WorkBudget, w *threaded, from, off, centre i
 		return err
 	}
 	rim := w.shell.Rim[0]
-	if err := work.SpendWork(uint64(16 * (len(m.tris) - first + len(rim)))); err != nil { // the fan, and the heights below
+	// The fan and the heights below, and the floors, which read each station as margin does.
+	if err := work.SpendWork(uint64(16 * (len(m.tris) - first + len(rim) + len(w.at)))); err != nil {
 		return err
 	}
 	c := w.in.Floors(w.at, w.gap, 0).Rim
