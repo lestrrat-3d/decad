@@ -4361,3 +4361,6 @@
 15	0.47	TestEmbossRaisedReliefOnARodIsExact
 15	0.20	TestEmbossRaisedReliefOnARodReadsPointsAtAFineTolerance
 15	0.20	TestEmbossRaisedReliefOnALongRodKeepsItsBound
+15	0.40	TestHoleAcrossARoundPartIsExact
+15	0.20	TestSecondHoleAcrossARodIsExact
+15	5.00	TestEdgeBlendOfADrilledRoundPartBoundsItsArea

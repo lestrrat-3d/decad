@@ -25,10 +25,24 @@ import (
 // is false, with nothing changed, where the pair is outside the class or the
 // document cannot put a build off; the Boolean then runs as it always has.
 func directBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b *Body) (*Body, bool, error) {
+	out, ok, err := deferredBars(ctx, d, op, a, b, d.producerAt(ctx))
+	if !ok || err != nil {
+		return nil, false, err
+	}
+	kind := operationKindForBoolean(op)
+	if err := d.commitOperationIn(ctx, nil, kind, operationInputsForBoolean(op, a, b), out, a, b); err != nil {
+		return nil, false, err
+	}
+	return out, true, nil
+}
+
+// deferredBars is directBars for a caller that commits the result itself, under the producer ref it reserved: a Hole
+// commits its cut as its own operation (tool_combine.go). It stays in root because the build it puts off is kept in
+// Body.cut and Body.spare.
+func deferredBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b *Body, ref producerID) (*Body, bool, error) {
 	if !d.n.DefersBuild(ctx) || onMeshes(ctx) {
 		return nil, false, nil
 	}
-	ref := d.producerAt(ctx)
 	out, ok, err := exactBars(ctx, d, op, a, b, ref)
 	if !ok || err != nil {
 		return nil, false, err
@@ -65,10 +79,6 @@ func directBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, 
 	})
 	out.n.HeldChecks = append(out.n.HeldChecks, out.cut.check)
 	out.keepMesh(ctx, op, a, b, ref, booleanConfig{}) // for an operation that refuses the mesh of the exact faces, as Refine does
-	kind := operationKindForBoolean(op)
-	if err := d.commitOperationIn(ctx, nil, kind, operationInputsForBoolean(op, a, b), out, a, b); err != nil {
-		return nil, false, err
-	}
 	return out, true, nil
 }
 
