@@ -83,7 +83,7 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	// For unequal setbacks, the chosen reference face decides which nearby
 	// section walk receives each distance.
 	blend := BlendOp{
-		Kind: "chamfer",
+		Kind: blendKindChamfer,
 		Corner: func(loop survey2d.CornerLoop, li, ci int, e *topo.Edge) (*offset2d.Blend, error) {
 			if asym == nil {
 				return computeChamfer(loop, ci, dmm, dmm)
@@ -493,7 +493,7 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 		Z1Delta:   pp.Z1Delta,
 		Xform:     pp.Xform,
 		BlendSegs: chamferSegs,
-		BlendKind: "chamfer",
+		BlendKind: blendKindChamfer,
 		Rounded:   blendRounding(pp, nil, 0, loops, blendAt, profile, 0, setbackDelta, nil),
 	}, freeform.NewFreeformWork())
 	if err != nil {

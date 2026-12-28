@@ -55,13 +55,18 @@ func cbRefusal(row, corner, format string, args ...any) error {
 	return &CarrierRefusal{Row: row, Corner: corner, Reason: fmt.Sprintf(format, args...)}
 }
 
+const (
+	blendKindFillet  = "fillet"
+	blendKindChamfer = "chamfer"
+)
+
 // carrierBlendKind names the payload's blend kind, as every prism blend
 // records it.
 func carrierBlendKind(fillet bool) string {
 	if fillet {
-		return "fillet"
+		return blendKindFillet
 	}
-	return "chamfer"
+	return blendKindChamfer
 }
 
 // disabledRows lets a test switch a Table CB row off to show it is the guard

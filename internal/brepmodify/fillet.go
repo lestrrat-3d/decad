@@ -79,7 +79,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 	}
 	blend := BlendOp{
 		Size: rmm, SizeDelta: rDelta, Even: rmm,
-		Kind: "fillet",
+		Kind: blendKindFillet,
 		Corner: func(loop survey2d.CornerLoop, _, ci int, _ *topo.Edge) (*offset2d.Blend, error) {
 			return offset2d.Fillet(loop.Walks, ci, rmm, sectionaudit.Tolerance)
 		},
@@ -371,7 +371,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		Z1Delta:   pp.Z1Delta,
 		Xform:     pp.Xform,
 		BlendSegs: filletArcs,
-		BlendKind: "fillet",
+		BlendKind: blendKindFillet,
 		Rounded:   blendRounding(pp, nil, 0, loops, blendAt, profile, rmm, rDelta, nil),
 	}, freeform.NewFreeformWork())
 	if err != nil {

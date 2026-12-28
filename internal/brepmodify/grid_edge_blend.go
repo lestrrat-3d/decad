@@ -114,7 +114,7 @@ func gridEdgeBlend(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Bo
 	}
 	frame, err := r3.NewFrame(r3.Vec{}, direction(u), direction(v))
 	if err != nil {
-		return nil, false, nil
+		return nil, false, nil //nolint:nilerr // A frame the grid cannot use declines this optional route.
 	}
 	base := prismrecord.Payload{Frame: frame, Xform: pose}
 	payload, ok, err := stackedunion.Many(ctx, budget, base, sections, nil, levels, reach, nil, nil, false)
@@ -141,11 +141,11 @@ func nameGridBlend(bp *breprecord.Payload, fillet bool) bool {
 		switch wall := face.Wall.(type) {
 		case sectionrecord.ArcSeg:
 			if fillet {
-				bp.Faces[i].Blend, found = "fillet", true
+				bp.Faces[i].Blend, found = blendKindFillet, true
 			}
 		case sectionrecord.LineSeg:
 			if !fillet && wall.Start.U != wall.End.U && wall.Start.V != wall.End.V {
-				bp.Faces[i].Blend, found = "chamfer", true
+				bp.Faces[i].Blend, found = blendKindChamfer, true
 			}
 		}
 	}
@@ -235,12 +235,19 @@ func gridSection(points [][2]float64) momentinput.Profile {
 func blendGridCorner(budget *proofbound.WorkBudget, section momentinput.Profile, at sectionrecord.Point2,
 	size float64, fillet bool) (momentinput.Profile, bool) {
 	segs := section.Outer.Segments
-	i := slices.IndexFunc(segs, func(s sectionrecord.CurveSegment) bool { return s.(sectionrecord.LineSeg).Start == at })
+	i := slices.IndexFunc(segs, func(s sectionrecord.CurveSegment) bool {
+		line, ok := s.(sectionrecord.LineSeg)
+		return ok && line.Start == at
+	})
 	if i < 0 {
 		return momentinput.Profile{}, false
 	}
 	prev := (i + len(segs) - 1) % len(segs)
-	a, b := segs[prev].(sectionrecord.LineSeg), segs[i].(sectionrecord.LineSeg)
+	a, prevLine := segs[prev].(sectionrecord.LineSeg)
+	b, nextLine := segs[i].(sectionrecord.LineSeg)
+	if !prevLine || !nextLine {
+		return momentinput.Profile{}, false
+	}
 	if proofarith.Orient2Sign(a.Start.U, a.Start.V, at.U, at.V, b.End.U, b.End.V) <= 0 {
 		return momentinput.Profile{}, false
 	}
