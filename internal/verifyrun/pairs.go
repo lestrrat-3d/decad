@@ -199,6 +199,9 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 
 	res, fast := pairkernel.AxisBoxes(a, b)
 	if !fast {
+		if !cfg.Clearances && drilledBorePair(history, a, b) {
+			return out, nil
+		}
 		var err error
 		res, err = pairkernel.Pair(ctx, a, b, boxProven, geomCache)
 		if err != nil {

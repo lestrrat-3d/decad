@@ -282,6 +282,10 @@ A full revolved tool that `CylinderPrism` reads as one cylinder supplies the sam
 as a circular prism tool when its held frame normal equals the exact cross product of the frame axes.
 The through-cut check still requires the tool to cover the target's entire axial extent.
 
+A drilled pipe with one through bore can supply its own placed outer shaft and bore tool to this proof.
+For interference alone, the check runs before the pair kernel when the pin's cylinder equals the tool's
+and the tool covers the shaft along that cylinder. It relies on the held records of the placed pipe.
+
 The coaxial walk reads Boolean results as the history walk does, any number
 of operands included. Two cylinders match only with equal radii and either
 the same axis line under

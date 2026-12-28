@@ -26,6 +26,15 @@ type tube struct {
 // the same origins, which the record tells apart (cutshape.Pieces).
 type Drilled struct{ Payload }
 
+// ThroughBorePrisms returns the outer shaft and the drill of a pipe with one
+// through bore, as used by Verify's cylinder separator.
+func (p Drilled) ThroughBorePrisms() (shaft, tool prismrecord.Payload, ok bool) {
+	if len(p.Tools) != 1 {
+		return prismrecord.Payload{}, prismrecord.Payload{}, false
+	}
+	return p.Shaft, p.Tools[0].Prism, true
+}
+
 // Piece numbers a bore's two walls by the side of the pipe each lies on. Every point of a wall lies on that side of the
 // plane past reads, so the mean of its edges' ends does too.
 func (p Drilled) Piece(f *topo.Face) int {
