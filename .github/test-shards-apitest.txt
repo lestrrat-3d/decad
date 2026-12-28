@@ -4333,3 +4333,4 @@
 11	0.20	TestCylinderBossBesideFlushCountersink
 15	0.50	TestCutWithATurnedToolIntoACutBody
 15	0.50	TestCutWithSlantedToolWalls
+15	1.00	TestBoxAcrossACutEdge
