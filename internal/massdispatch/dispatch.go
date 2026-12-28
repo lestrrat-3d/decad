@@ -93,15 +93,16 @@ func apartProperties(ctx context.Context, mesher verifiedmesh.Mesher, b *topo.Bo
 	if err != nil {
 		return mesh, meshErr
 	}
-	if meshErr != nil {
-		return records, nil
+	result := records
+	if meshErr == nil {
+		mesh.Mass = closer(mesh.Mass, records.Mass)
+		if records.Center.Bound.Base() < mesh.Center.Bound.Base() {
+			mesh.Center = records.Center
+		}
+		mesh.Tensor = closerTensor(mesh.Tensor, records.Tensor)
+		result = mesh
 	}
-	mesh.Mass = closer(mesh.Mass, records.Mass)
-	if records.Center.Bound.Base() < mesh.Center.Bound.Base() {
-		mesh.Center = records.Center
-	}
-	mesh.Tensor = closerTensor(mesh.Tensor, records.Tensor)
-	return mesh, nil
+	return result, nil
 }
 
 // closerTensor takes each inertia entry from the reading that bounds it closer, where the entries so chosen still prove
