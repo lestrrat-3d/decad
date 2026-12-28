@@ -1170,7 +1170,11 @@ ends share one frame and which has no edge bands (general booleans, `agent-docs/
 sum over its ends of the column between a common level and the end, positive for an end that looks along the direction and
 negative for one that looks back. A stacked prism (`agent-docs/prism-boolean-design.md` Part S)
 is one prism per region of each slab, each charged with the stack's section displacement and its own slab's level
-displacements. The records' admissions prove that the parts only touch and
+displacements. Solids kept apart in one record (prism-boolean Part L §4) are the sum of what each one's record is read as,
+and are left to 8.5 where one of them has no such reading. Such a body is read by 8.5 as well, and each published value is
+the one of the two with the smaller bound, since the records' reading publishes the body's centre, which carries each
+solid's rounding. The six inertia terms are chosen only where the chosen set still proves positive definiteness
+(Part M §3), and are 8.5's otherwise. The records' admissions prove that the parts only touch and
 that the holes lie apart in the solid, so the moments add and subtract. Each part's `V, P, Q` (8.1, 8.2, 8.6) reaches world
 axes about the body's published centre as the exact image of its own frame and placement, and its lifted origin's rounding
 widens them (`massmoment.WidenTranslation`). An interval that is not a single point is first rounded outward to 192
