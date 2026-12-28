@@ -6,6 +6,8 @@ package exactscale
 
 import (
 	"math"
+	"reflect"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -15,6 +17,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -220,4 +224,38 @@ func hasCurve(p momentinput.Profile) bool {
 		}
 	}
 	return false
+}
+
+// CarryFaceRoles gives each face of image the roles of the face of source it is
+// the image of, as Upstream roles keyed by the face's own role names, so a later
+// Transform or Copy re-attaches them. It reports false where the two bodies do
+// not correspond face for face.
+func CarryFaceRoles(image, source *topo.Body) bool {
+	from, to := topobuild.Faces(source), topobuild.Faces(image)
+	if len(from) != len(to) {
+		return false
+	}
+	table := make(topo.UpstreamRoles, len(to))
+	for i, face := range to {
+		if reflect.TypeOf(face.Surface) != reflect.TypeOf(from[i].Surface) {
+			return false
+		}
+		var roles []string
+		for _, ref := range face.Origins {
+			roles = append(roles, ref.Role)
+		}
+		table[i] = topo.UpstreamEntry{Roles: roles, Origins: slices.Clip(from[i].AllOrigins())}
+	}
+	switch p := image.Payload.(type) {
+	case prismrecord.Payload:
+		p.Upstream = table
+		image.Payload = p
+	case breprecord.Payload:
+		p.Upstream = table
+		image.Payload = p
+	default:
+		return false
+	}
+	table.Apply(image)
+	return true
 }
