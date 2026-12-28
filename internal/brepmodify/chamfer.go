@@ -128,6 +128,11 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	// As for Fillet: the retained edge blend on the faceted view of a
 	// stacked or slab-cut BRep (agent-docs/modify-design.md Part T T3).
 	viewBlend := func() (*topo.Body, bool, error) {
+		if asym == nil {
+			if out, matched, err := gridEdgeBlend(ctx, env, hooks, b, edges, dmm, dDelta, false); matched || err != nil {
+				return out, matched, err
+			}
+		}
 		return stackedViewBlend(ctx, env, hooks, b, edges, asymRefs,
 			func(view *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge, refs map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
 				var ref *retainedblend.Reference

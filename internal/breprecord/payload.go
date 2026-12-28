@@ -425,6 +425,9 @@ type Payload struct {
 	// faceted-view fillet that runs after the receiver routes refuse
 	// (agent-docs/modify-design.md Part T T3).
 	SlabCut bool
+	// GridEdgeBlend has the ordinary edge blend beside this exact result
+	// for verification questions the result leaves open.
+	GridEdgeBlend bool
 	// CarrierCharge is the carrier alias charge a holed A1 union records
 	// (general-boolean §3 "A1 as a brep", width band): the shared span width
 	// that one circle carrier merging near-equal circles may lie from the walls

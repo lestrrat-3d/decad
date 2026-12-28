@@ -4331,3 +4331,4 @@
 3	0.15	TestShellSidePocketSections
 10	0.20	TestThroughHoleInATaperedPlate
 11	0.20	TestCylinderBossBesideFlushCountersink
+10	0.20	TestLongEdgeBlendOnASideNotch
