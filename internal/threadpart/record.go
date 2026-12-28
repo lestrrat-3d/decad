@@ -374,7 +374,10 @@ func faceAreas(work *proofbound.WorkBudget, out *topo.Body, req Request, walls [
 	ends := map[string]float64{provenance.RoleCapStart: plate, provenance.RoleCapEnd: plate}
 	own := faceShares{}
 	for _, w := range walls {
-		near, far := w.ends()
+		near, far := w.wallEnds()
+		if _, ok := ends[far]; !ok { // a shoulder's face
+			ends[far] = plate
+		}
 		if h := w.req.Head; h != nil { // the near rim bounds the recess's floor, and its ring that floor and the near end
 			if err := own.set(work, h.Floor, proofbound.AbsSumUpper(w.shell.CapArea[0], w.band.Cap)); err != nil {
 				return err

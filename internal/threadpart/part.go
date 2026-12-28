@@ -127,6 +127,9 @@ func build(ctx context.Context, work *proofbound.WorkBudget, req Request, hooks 
 		if walls[i], err = grooved(work, req.Part, w, tol); err != nil {
 			return nil, err
 		}
+		if walls[i].boss && len(req.Walls) > 1 {
+			return nil, declined("a rod that ends at a shoulder takes one thread")
+		}
 	}
 	// Several threads add up under the area bound, and the largest reach stands under the surface bound (§7).
 	var area, reach, need float64
@@ -244,6 +247,9 @@ func (w *threaded) margin(need float64) (float64, error) {
 func (w *threaded) ringRadius() float64 {
 	if w.req.Head != nil {
 		return w.req.Head.Radius
+	}
+	if w.boss { // outside the rod, so that its strip is part of the shoulder's face
+		return w.req.Radius + 2*w.gap + 1.1*w.chord
 	}
 	if w.req.External {
 		return w.in.Q[1][0] - w.gap

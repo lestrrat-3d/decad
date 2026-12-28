@@ -231,6 +231,14 @@ func (p *plate) faces(work *proofbound.WorkBudget, flat [][2]float64, end []int,
 		level := end[t[0]] == end[t[1]] && end[t[1]] == end[t[2]]
 		if role == near || role == far || p.stack != nil && level {
 			p.role[i] = role
+			if w := walls[0]; w.boss {
+				switch {
+				case role == near:
+					p.role[i] = "" // the rod's free end is a fan over the shell's rim
+				case level && end[t[0]] == 1:
+					w.far = role
+				}
+			}
 			if p.rises(role) {
 				t[1], t[2] = t[2], t[1]
 			}
@@ -284,6 +292,9 @@ func (p *plate) faces(work *proofbound.WorkBudget, flat [][2]float64, end []int,
 				sides = append(sides, [2]int{b, a})
 			}
 		}
+	}
+	if w := walls[0]; w.boss && w.far == "" {
+		return 0, nil, nil, declined("the plate has no face at the shoulder")
 	}
 	if p.stack != nil {
 		if thin, err = shoulders(work, flat, flats, columns, thin); err != nil {
@@ -399,6 +410,9 @@ func join(work *proofbound.WorkBudget, walls []*threaded, p *plate) (*mesh, erro
 			m.verts = append(m.verts, w.in.At(0, 0, w.req.Length), w.part.Point(c.U, c.V, w.level(w.span())))
 			m.beta = append(m.beta, w.shell.Round, w.shell.Round)
 		}
+		if w.boss { // the fan over the free end turns about one
+			m.verts, m.beta = append(m.verts, w.in.At(0, 0, 0)), append(m.beta, w.shell.Round)
+		}
 	}
 	lows := len(m.verts) // the recesses' lower rings
 	for _, w := range walls {
@@ -412,13 +426,16 @@ func join(work *proofbound.WorkBudget, walls []*threaded, p *plate) (*mesh, erro
 	if err := work.SpendWork(uint64(len(p.mesh.Vertices))); err != nil {
 		return nil, err
 	}
-	m.verts, m.beta = append(m.verts, p.mesh.Vertices...), append(m.beta, p.beta...)
+	at, err := m.plateCorners(work, walls, p)
+	if err != nil {
+		return nil, err
+	}
 	for i, t := range p.mesh.Triangles {
 		if err := work.Step(); err != nil {
 			return nil, err
 		}
 		if p.role[i] != "" {
-			m.tris, m.role = append(m.tris, [3]int{t[0] + off, t[1] + off, t[2] + off}), append(m.role, p.role[i])
+			m.tris, m.role = append(m.tris, [3]int{at(t[0]) + off, at(t[1]) + off, at(t[2]) + off}), append(m.role, p.role[i])
 		}
 	}
 	for i, w := range walls {
@@ -427,6 +444,11 @@ func join(work *proofbound.WorkBudget, walls []*threaded, p *plate) (*mesh, erro
 				return nil, err
 			}
 			lows += len(w.low)
+		} else if w.boss {
+			if err := m.rod(work, w, m.from[i], off, centres, p.clear); err != nil {
+				return nil, err
+			}
+			centres++
 		} else if err := m.strips(work, w, m.from[i], off, w.ring); err != nil {
 			return nil, err
 		}
@@ -440,9 +462,83 @@ func join(work *proofbound.WorkBudget, walls []*threaded, p *plate) (*mesh, erro
 	return m, nil
 }
 
+// plateCorners adds the plate's corners and returns where each one went. Beside a rod that ends at a shoulder the plate's
+// free end and its wall over the ring are left out, so the corners they alone used are dropped, and the ring at the
+// shoulder is renumbered. Every other part keeps them all.
+func (m *mesh) plateCorners(work *proofbound.WorkBudget, walls []*threaded, p *plate) (func(int) int, error) {
+	w := walls[0]
+	if !w.boss { // join has charged the copy
+		m.verts, m.beta = append(m.verts, p.mesh.Vertices...), append(m.beta, p.beta...)
+		return func(v int) int { return v }, nil
+	}
+	// Two lists over the plate's corners, and here the passes over its facets and the ring at the shoulder. join has
+	// charged the pass over the corners.
+	if err := work.Reserve(uint64(2 * len(p.mesh.Vertices))); err != nil {
+		return nil, err
+	}
+	if err := work.SpendWork(uint64(len(p.mesh.Triangles) + 2*len(w.ring[1]))); err != nil {
+		return nil, err
+	}
+	at := make([]int, len(p.mesh.Vertices))
+	used := make([]bool, len(at))
+	for i, t := range p.mesh.Triangles {
+		if p.role[i] != "" {
+			used[t[0]], used[t[1]], used[t[2]] = true, true, true
+		}
+	}
+	for _, v := range w.ring[1] {
+		used[v] = true
+	}
+	n := 0
+	for v, in := range used {
+		if in {
+			at[v], n = n, n+1
+			m.verts, m.beta = append(m.verts, p.mesh.Vertices[v]), append(m.beta, p.beta[v])
+		}
+	}
+	for k, v := range w.ring[1] {
+		w.ring[1][k] = at[v]
+	}
+	return func(v int) int { return at[v] }, nil
+}
+
+// rod joins w, a rod that ends at a shoulder, to the plate: the strip from the shell's far rim to the ring, which is part
+// of the shoulder's face, and the fan over its near rim about the corner centre, which is the rod's free end. It lowers
+// m.flat to the figures of §5, steps 32 to 34. room is the plate's clearance.
+func (m *mesh) rod(work *proofbound.WorkBudget, w *threaded, from, off, centre int, room float64) error {
+	first := len(m.tris)
+	if err := m.strips(work, w, from, off, w.ring); err != nil {
+		return err
+	}
+	rim := w.shell.Rim[0]
+	// The fan and the heights below, and the floors, which read each station as margin does.
+	if err := work.SpendWork(uint64(16 * (len(m.tris) - first + len(rim) + len(w.at)))); err != nil {
+		return err
+	}
+	c := w.in.Floors(w.at, w.gap, 0).Rim
+	least := min(room, c)
+	for _, t := range m.tris[first:] {
+		least = min(least, m.height(t))
+	}
+	if err := m.foot(work, w, from, 1, least); err != nil {
+		return err
+	}
+	near, _ := w.wallEnds()
+	least = c
+	for k, v := range rim {
+		a, b := v+from, rim[(k+1)%len(rim)]+from
+		if m.verts[a].Sub(m.verts[centre]).Cross(m.verts[b].Sub(m.verts[centre])).Dot(w.axis) > 0 {
+			a, b = b, a // the free end faces back along the axis
+		}
+		m.tris, m.role = append(m.tris, [3]int{centre, a, b}), append(m.role, near)
+		least = min(least, m.height([3]int{centre, a, b}))
+	}
+	return m.foot(work, w, from, 0, least)
+}
+
 // strips joins the rims of w, whose corners start at from, to the rings, whose corners start at off.
 func (m *mesh) strips(work *proofbound.WorkBudget, w *threaded, from, off int, rings [2][]int) error {
-	near, far := w.ends()
+	near, far := w.wallEnds()
 	names, folds := [2]string{near, far}, false
 	turns := 1.0 // the way the angles rise about the axis
 	if w.req.Left {
@@ -451,12 +547,15 @@ func (m *mesh) strips(work *proofbound.WorkBudget, w *threaded, from, off int, r
 	put := func(e, a, b, c int, sense float64) { // wound to face out of the end e
 		n := m.verts[b].Sub(m.verts[a]).Cross(m.verts[c].Sub(m.verts[a])).Dot(w.axis)
 		folds = folds || !(n*sense*turns > 0)
-		if n < 0 != (e == 0) {
+		if n < 0 != (e == 0 || w.boss) { // a shoulder's face looks back at the rod
 			b, c = c, b
 		}
 		m.tris, m.role = append(m.tris, [3]int{a, b, c}), append(m.role, names[e])
 	}
 	for e, ring := range rings {
+		if e == 0 && w.boss {
+			continue // the fan closes it
+		}
 		if e == 1 && w.req.Blind != nil {
 			break // fans close it
 		}
@@ -486,8 +585,8 @@ func (m *mesh) strips(work *proofbound.WorkBudget, w *threaded, from, off int, r
 			}
 		}
 	}
-	if folds && w.low != nil { // a plain ring's own figures rule it out (§5, step 6)
-		return declined("a strip of the recess folds")
+	if folds && (w.low != nil || w.boss) { // a plain ring's own figures rule it out (§5, step 6)
+		return declined("a strip folds")
 	}
 	return nil
 }

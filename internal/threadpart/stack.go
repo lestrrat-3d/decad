@@ -99,6 +99,26 @@ func (s *site) through() bool {
 	return c.Start == 0 && c.End == len(s.stack.Slabs)-1
 }
 
+// readShoulder admits a rod whose wall runs from the part's near end, along the part's own axis, to a shoulder, with a
+// groove that stops inside it. The rod's one slab holds that loop alone, so its free end is the rod's own face.
+func (s *site) readShoulder() bool {
+	c := s.stack.columns[s.loop]
+	if !s.req.External || !s.req.Stopped || s.down || c.LoopIndex != 0 || c.Start != 0 || c.End != 0 || len(s.stack.inSlab[0]) != 1 {
+		return false
+	}
+	s.boss, s.shoulder = true, s.stack.Slabs[0].Z1
+	return true
+}
+
+// wallEnds names the faces the wall's two ends lie on: the part's two ends, or for a rod the near end and the shoulder.
+func (s *site) wallEnds() (near, far string) {
+	near, far = s.ends()
+	if s.boss {
+		far = s.far
+	}
+	return near, far
+}
+
 // heights are the levels of the part's flat faces above its near end, in rising order. The last is the wall's length.
 func (s *site) heights() []float64 {
 	if s.stack == nil {

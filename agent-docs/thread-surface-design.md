@@ -15,8 +15,9 @@ the operation, its groove and the cut.
 | 7 | The route in `Hole` for a blind tapped hole in a plain prism (§3 "A blind hole", §5): `internal/threadpart/`, `thread_direct.go` | Built |
 | 8 | The route in `Hole` for a through hole with a `Counterbore` in a plain prism (§3 "A counterbored hole", §5): `internal/threadpart/`, `internal/screwshell/`, `thread_direct.go` | Built |
 | 9 | The route in `Thread` for a wall that runs through a whole stack or a turned tube with steps outside (§4 rule 1, §5 "A stack"): `internal/threadpart/stack.go` | Built |
+| 10 | The route in `Thread` for a stopped groove on a rod that ends at a shoulder (§3 "A rod that ends at a shoulder", §5): `internal/threadpart/` | Built |
 
-A thread of a hole with a `Countersink`, or of a blind hole with a head, of a `Boss`, of a hole in a stack, of a wall that ends at a shoulder, of
+A thread of a hole with a `Countersink`, or of a blind hole with a head, of a `Boss`, of a hole in a stack, of a wall that ends at a shoulder outside the class of §4 rule 1, of
 any other part that is no plain prism with or without direct threads, and one with a lead-in, are cut. So is one in an image of a threaded part, which keeps no record of its walls. A thread made
 inside a `RunSteps` step is built directly as outside one, so both give the same body. Its cut may be built after the
 step has ended: it takes the producers the step reserved for it, and mints no level or curve.
@@ -128,6 +129,16 @@ and `H` its depth.
   at the mouth and at the floor's level. The floor is square to the axis at that level, with its corners on the recess's
   circle or the bore's. Any other pair sends the hole to the cut.
 
+**A rod that ends at a shoulder.** A bolt's shank runs from the part's end to the underside of its head. The groove
+stops inside it, so the shell's far rim is a circle at the radius, on the shoulder's level.
+
+- The plate's ring for this wall stands outside the rod, at the radius plus 0.05 of a pitch plus 1.1 chords. The strip
+  from the shell's far rim to the ring is part of the shoulder's face, and faces back along the rod as that face does.
+- The rod's free end is a fan of facets from one corner on the axis to every corner of the shell's near rim. The plate's
+  own face there, and the corners only it and the wall over the ring used, are left out.
+- The shell ends at the shoulder's level, the part's own float. The fan's facets carry the free end's names and the
+  strip the shoulder's.
+
 **Several threads.** A threaded part keeps its plain part, the names of that part's faces, and its threaded walls
 (`threadpart.Request`). A further thread adds its bore to the plain part and its wall to the list, and the whole mesh is
 built anew, so no Boolean runs. One plate holds the ring of every wall. The faces keep their names, as a Boolean keeps
@@ -157,7 +168,10 @@ fails, `Thread` cuts. No rule refuses a part.
 
 1. The body is an unblended prism with no displaced section or levels, and its frame is orthonormal to 1e-10. Or it is a
    stack of such prisms along one axis: `stackedrecord.Payload` with one region a slab, no displacement and one face at each
-   shoulder, whose threaded wall runs from one end to the other. A turned tube, plain or with steps outside, is read as the
+   shoulder, whose threaded wall runs from one end to the other. Or it is a rod that ends at a shoulder, which `Thread`
+   takes where the groove stops inside it, the rod is one slab that holds its circle alone, it runs from the part's near
+   end along the part's own axis, and the part gets no other thread. Every other loop then lies past the shoulder and
+   must stand outside the rod's ring by 0.05 of a pitch plus 1.1 chords. A turned tube, plain or with steps outside, is read as the
    prism or stack with a round hole that denotes the same solid (`threadpart.Tube`, `agent-docs/prism-boolean-design.md`
    Part G §3 "Revolved tube as a prism"). The threaded part's faces have the tube's names.
 2. The threaded face is a whole circle of the section. The other loops are lines and circles.
@@ -470,6 +484,24 @@ If the plate has a corner off its levels, or a wall facet of another make, `Thre
 
 **This is not a check outside `Verify`.** The sweep reads the outline only, to choose the route, and it states nothing
 about the result. The full check still runs in `Verify`, and its answer still decides.
+
+### A rod that ends at a shoulder
+
+The wall's own figures (steps 1 to 5) stay, and those of steps 6 to 8 stay in the least, although no ring lies inside
+the rod: they only lower it. `c` is the clearance of the rims, `d` that of the plate's loops with the ring, and `g` the
+least of `c`, `d` and the least facet height of the far strip, read from the mesh as built.
+
+32. **The far strip and the shoulder's face** are steps 19, 20 and 25, with `g`. The strip's facets must all turn the
+    same way. Its two loops do not cross, because every side of the ring lies outside the radius. The strip and the
+    plate's face at the shoulder are one flat picture whose outline is the rim and the plate's other loops.
+33. **The free end.** The fan is one flat picture whose outline is the near rim. Its angles rise, so it does not overlap
+    itself. R2 gives the lesser of its least facet height and `c`. Against the shell, R3 with the end plane, as step 20.
+34. **The fan against the rest, and the shell against the plate.** Every other face lies at least one level away from the
+    fan. The plate's walls over the ring and its own face at the free end are left out. Seen along the axis, the shell
+    lies within the radius and the shoulder's face and every other wall beyond the ring, so step 8's figure holds. A face
+    at a higher level may cover the axis, and it is at least one level away.
+
+The room is at most half of each of these figures too.
 
 ## 6. The bounds
 
