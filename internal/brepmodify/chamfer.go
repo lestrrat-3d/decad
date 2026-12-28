@@ -83,7 +83,7 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	// For unequal setbacks, the chosen reference face decides which nearby
 	// section walk receives each distance.
 	blend := BlendOp{
-		Kind: "chamfer",
+		Kind: blendKindChamfer,
 		Corner: func(loop survey2d.CornerLoop, li, ci int, e *topo.Edge) (*offset2d.Blend, error) {
 			if asym == nil {
 				return computeChamfer(loop, ci, dmm, dmm)
@@ -128,6 +128,11 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	// As for Fillet: the retained edge blend on the faceted view of a
 	// stacked or slab-cut BRep (agent-docs/modify-design.md Part T T3).
 	viewBlend := func() (*topo.Body, bool, error) {
+		if asym == nil {
+			if out, matched, err := gridEdgeBlend(ctx, env, hooks, b, edges, dmm, dDelta, false); matched || err != nil {
+				return out, matched, err
+			}
+		}
 		return stackedViewBlend(ctx, env, hooks, b, edges, asymRefs,
 			func(view *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge, refs map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
 				var ref *retainedblend.Reference
@@ -488,7 +493,7 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 		Z1Delta:   pp.Z1Delta,
 		Xform:     pp.Xform,
 		BlendSegs: chamferSegs,
-		BlendKind: "chamfer",
+		BlendKind: blendKindChamfer,
 		Rounded:   blendRounding(pp, nil, 0, loops, blendAt, profile, 0, setbackDelta, nil),
 	}, freeform.NewFreeformWork())
 	if err != nil {

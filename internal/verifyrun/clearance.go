@@ -81,11 +81,32 @@ var planarStep = (*proofbound.WorkBudget).Step
 // exact arm does not admit the pair: the order Verify's pair partition and
 // motion verification share for a pair the analytic kernel left undecided.
 func PlanarPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *topo.Body, clearances bool) (pairkernel.Result, bool, error) {
-	res, ok, err := planarPairVerdict(ctx, mesher, a, b, clearances)
-	if err == nil && !ok {
-		return heldPairVerdict(ctx, mesher, a, b, clearances)
+	read := func(a, b *topo.Body) (pairkernel.Result, bool, error) {
+		res, ok, err := planarPairVerdict(ctx, mesher, a, b, clearances)
+		if err == nil && !ok {
+			return heldPairVerdict(ctx, mesher, a, b, clearances)
+		}
+		return res, ok, err
 	}
-	return res, ok, err
+	if shapes, ok := mesher.(interface {
+		SameSetPairBody(context.Context, *topo.Body) (*topo.Body, error)
+	}); ok {
+		x, err := shapes.SameSetPairBody(ctx, a)
+		if err != nil {
+			return pairkernel.Result{}, false, err
+		}
+		y, err := shapes.SameSetPairBody(ctx, b)
+		if err != nil {
+			return pairkernel.Result{}, false, err
+		}
+		if x != a || y != b {
+			res, ok, err := read(x, y)
+			if err != nil || ok && res.Verdict != boundaryaudit.PairUndecided {
+				return res, ok, err
+			}
+		}
+	}
+	return read(a, b)
 }
 
 // narrowerGap is the analytic kernel's answer res for a requested gap, or that of again, a second proven reading of the

@@ -57,7 +57,7 @@ type Pair struct {
 	// flush names each tool cap (Z0, Z1) lying in a target plane, which only
 	// the flush reach admits (FlushReach).
 	flush [2]bool
-	// slanted says that a line of the target runs along no reference axis, and that
+	// slanted says that a line of an operand runs along no reference axis, and that
 	// slantedApart holds.
 	slanted bool
 	// farWall says a tool wall shares its plane with a target face that lies
@@ -129,8 +129,10 @@ func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 		pairs = append(pairs, [2]topo.Payload{b, a})
 	}
 	for _, pair := range pairs {
+		_, brep := pair[0].(breprecord.Payload)
 		cp, ok, err := admitPair(ctx, pair[0], pair[1], placement, delta,
-			lifts{flush: delta == 0, bands: delta == 0 && op != meshbool.OpIntersect, byCircle: byCircle})
+			lifts{flush: delta == 0, bands: delta == 0 && op != meshbool.OpIntersect, byCircle: byCircle,
+				slantedTool: byCircle && brep && op == meshbool.OpCut})
 		if err != nil {
 			return nil, false, false, err
 		}
@@ -173,6 +175,13 @@ func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 					return bp, orMesh, built, err
 				}
 			}
+		}
+		if brep && byCircle && op == meshbool.OpCut && !flush && !cp.farWall {
+			bp, err := crossBox(ctx, cp)
+			if err == nil {
+				return bp, true, true, nil
+			}
+			return nil, false, false, ctx.Err()
 		}
 		if flush || cp.farWall || cp.slanted {
 			continue // the crossing reach reads every line of the target along an axis
@@ -279,7 +288,8 @@ func AdmitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 // target planes, and a tool wall in the plane of a face apart from the tool
 // (CoplanarFaces); the pair records both. bands is classBFaceView's, and
 // byCircle is ToolRecord.ByCircle and classBFaceView's.
-type lifts struct{ flush, bands, byCircle bool }
+// slantedTool admits non-axis tool lines in the late Cut of a BRep.
+type lifts struct{ flush, bands, byCircle, slantedTool bool }
 
 // admitPair is AdmitPair with the caller's lifts.
 func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r3.Transform, delta float64, lift lifts) (Pair, bool, error) {
@@ -390,9 +400,10 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	}
 	// B6: every line runs along a reference axis. Under B4 that is parallel
 	// or perpendicular to the other operand's normal. With lift.byCircle a line of
-	// the target may slant where no wall of the tool reaches it (slantedApart).
+	// the tool may slant, and one of the target where no wall of the tool reaches it
+	// (slantedApart).
 	if !AxisAlignedPair(cp.faces, cp.tool.Profile) {
-		if cp.slanted, err = slantedApart(cp.faces, cp.tool); err != nil || !cp.slanted {
+		if cp.slanted, err = slantedApart(ctx, cp.faces, cp.tool, lift.slantedTool); err != nil || !cp.slanted {
 			return Pair{}, false, err
 		}
 	}

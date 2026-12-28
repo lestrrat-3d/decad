@@ -172,6 +172,7 @@
 1	0.01	TestPlacementCommandsReturnCancellationByIdentity
 1	1.50	TestPlacementCommandsReturnMidBuildCancellationByIdentity
 1	0.01	TestPlanarManifoldWithholdsCornerThroughTwoFaces
+1	0.01	TestPointLocationBesideARevolvedIntersection
 1	0.01	TestPointLocationExactStackedBoss
 3	1.00	TestPointLocationFullFlat
 1	4.60	TestPointLoftParallelSheetEightSlices
@@ -765,6 +766,7 @@
 3	0.01	TestShellCupFloorCarriesThicknessConversion
 3	0.10	TestShellCupHoledTessellate
 3	0.01	TestShellCupUndercutsBox
+3	0.40	TestShellOrthogonalPlateWithRectangularBoss
 3	0.06	TestShellSideOpeningOblique
 3	0.01	TestSolidFromMeshIgnoresUnusedVertex
 3	0.01	TestSolidFromMeshReadsATetrahedron
@@ -952,6 +954,7 @@
 4	0.01	TestPatternedGroupKeepsDenotedLevel
 4	0.01	TestPlacementContextCancelsAnalyticAssembly
 4	0.30	TestPlacementContextVariantsCancelFacetedRebuild
+4	0.01	TestPointDistanceAboveACrossedRodCap
 4	0.01	TestPointDistanceFromBore
 4	0.04	TestPointLocationHistoryRefusals
 4	0.10	TestPointLocationHistoryUndecidedOperand
@@ -3139,6 +3142,9 @@
 12	0.01	TestUnstitchRunsATurnedUnionWithTheNormal
 12	0.01	TestVerifyCancellationInsideReadOnlyIntersection
 12	4.40	TestVerifyCoaxialCutTool
+12	0.70	TestVerifyPinTouchingABoreMadeByRevolve
+12	1.00	TestVerifyPlacedPipeBoreContact
+12	1.00	TestVerifyPinInCountersunkThroughBore
 12	0.01	TestVerifyDiagnosticsAdmittedCoplanarPrismPairHasNoContactDiagnostic
 12	0.80	TestVerifyDoesNotChangeOperationWarnings
 12	0.90	TestVerifyJointBoxLoopDependentSlide
@@ -4285,6 +4291,7 @@
 15	0.50	TestUnionBesideCutFarFromRoundHoleSections
 3	2.00	TestSecondStepOnTrimmedShaft
 3	0.50	TestHoleDrawnPastItsCorners
+3	0.09	TestCrossBoreAcrossTubeConstructions
 10	0.50	TestLoftSquareToCircle
 10	0.50	TestLoftSquareToCircleWallStaysInTheMeshBound
 10	0.60	TestLoftRoundedSquareToCircle
@@ -4331,3 +4338,12 @@
 3	0.15	TestShellSidePocketSections
 10	0.20	TestThroughHoleInATaperedPlate
 11	0.20	TestCylinderBossBesideFlushCountersink
+15	0.50	TestCutWithATurnedToolIntoACutBody
+15	0.50	TestCutWithSlantedToolWalls
+15	1.00	TestBoxAcrossACutEdge
+15	0.50	TestFlankedEdgePockets
+15	0.10	TestFlankedPocketExclusions
+15	0.50	TestFlankedPocketReaders
+10	0.20	TestLongEdgeBlendOnASideNotch
+10	0.20	TestBlendCountersinkShoulder
+15	0.95	TestRoundedTubeSlotKeepsMeshAnswers

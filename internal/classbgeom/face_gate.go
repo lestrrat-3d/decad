@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 )
 
@@ -139,15 +140,23 @@ func AxisAlignedPair(faces []FaceRecord, tool momentinput.Profile) bool {
 	return true
 }
 
-// slantedApart is B6 for a target with lines along no reference axis, in the pass that
-// reads round walls by their circle (ToolRecord.ByCircle). The tool's own lines still
-// follow the axes. A slanted wall must have its box strictly apart from the tool's tube,
-// both grown by their levels' displacements, so no wall of the tool meets it and it
+// slantedApart is B6 for a pair with lines along no reference axis, in the pass that
+// reads round walls by their circle (ToolRecord.ByCircle). A slanted wall of the tool is
+// taken as it is: the reaches copy its section onto each face it pierces and compute no
+// point. A slanted wall of the target must have its box strictly apart from the tool's
+// tube, both grown by their levels' displacements, so no wall of the tool meets it and it
 // passes into the result as it is. A planar face may have slanted edges: sketch reads
 // the one the tool stands on, and any other is held clear by the reaches.
-func slantedApart(faces []FaceRecord, tool ToolRecord) (bool, error) {
-	if !tool.ByCircle || !AxisAligned([]sectionrecord.LoopRecord{tool.Profile.Outer}) {
+func slantedApart(ctx context.Context, faces []FaceRecord, tool ToolRecord, allowSlantedTool bool) (bool, error) {
+	if !tool.ByCircle {
 		return false, nil
+	}
+	var budget *proofbound.WorkBudget
+	if !AxisAligned([]sectionrecord.LoopRecord{tool.Profile.Outer}) {
+		if !allowSlantedTool {
+			return false, nil
+		}
+		budget = proofbound.NewWorkBudget(ctx)
 	}
 	tube, err := tool.tube()
 	if err != nil {
@@ -161,8 +170,41 @@ func slantedApart(faces []FaceRecord, tool ToolRecord) (bool, error) {
 		if err != nil || !wall.Apart(tube) {
 			return false, err
 		}
+		if budget != nil && f.Axis[2] == tool.Axis[2] {
+			if shared, err := sharesSlantedPlane(budget, f, tool); err != nil || shared {
+				return false, err
+			}
+		}
 	}
 	return true, nil
+}
+
+// sharesSlantedPlane checks the planes RecordPlanes omits. Parallel sweep axes
+// leave a signed permutation between the two sections at the reference origin.
+func sharesSlantedPlane(budget *proofbound.WorkBudget, f FaceRecord, tool ToolRecord) (bool, error) {
+	wall, ok := f.Wall.(sectionrecord.LineSeg)
+	if !ok {
+		return false, nil
+	}
+	onWall := func(p sectionrecord.Point2) bool {
+		var ref [3]float64
+		ref[tool.Axis[0]], ref[tool.Axis[1]] = tool.Sign[0]*p.U, tool.Sign[1]*p.V
+		return proofarith.Orient2Sign(wall.Start.U, wall.Start.V, wall.End.U, wall.End.V,
+			f.Sign[0]*ref[f.Axis[0]], f.Sign[1]*ref[f.Axis[1]]) == 0
+	}
+	for _, seg := range tool.Profile.Outer.Segments {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
+		line, ok := seg.(sectionrecord.LineSeg)
+		if !ok || line.Start.U == line.End.U || line.Start.V == line.End.V {
+			continue
+		}
+		if onWall(line.Start) && onWall(line.End) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // CurvedApart is B7: each curved wall pair has outward boxes separated on an

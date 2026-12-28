@@ -44,6 +44,8 @@ import (
 // slab by a plane preserving their recorded coordinates, one profile per region.
 // A rounded slot or notch shell sections along any of its cardinal axes,
 // with a bounded radius where a plane cuts through the rounded cavity transition.
+// A rectangular-boss shell sections along those axes too. A vertical slice
+// through a boss root carries a bound for the chords of the two root arcs.
 // Where the recorded outline of a prism or slab lies a proven distance from the
 // exact one, as after joining cylinders, the profiles carry that distance and are
 // bounded. A mesh Union, Cut
@@ -161,20 +163,27 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		}
 		return sectionclip.ReconstructExactSection(ctx, profile, plane)
 	}
-	if bp, ok := payload.(brepPayload); ok && bp.SidePocket != nil {
-		if region, delta, matches := stackedshell.SectionAt(bp, plane); matches {
+	if bp, ok := payload.(brepPayload); ok && (bp.SidePocket != nil || bp.BossShell != nil) {
+		if regions, delta, matches := stackedshell.SectionAt(bp, plane); matches {
 			if delta == 0 {
-				s, profiles, err := sectionclip.ReconstructExactSection(ctx, region, plane)
+				s, profiles, err := sectionclip.ReconstructExactSections(ctx, regions, plane)
 				if !errors.Is(err, ErrUnsupported) {
 					return s, profiles, err
 				}
 			}
-			level := sectionclip.LevelSection{Regions: []profileRecord{region}, Delta: delta}
+			level := sectionclip.LevelSection{Regions: regions, Delta: delta}
 			whole, err := level.Whole(ctx)
-			if err != nil {
+			if err == nil {
+				var s *sketch.Sketch
+				var profiles []*sketch.Profile
+				s, profiles, err = sectioncert.ReconstructBoundedRegions(ctx, whole.Regions, plane, whole.Delta)
+				if err == nil {
+					return s, profiles, nil
+				}
+			}
+			if !errors.Is(err, ErrUnsupported) {
 				return nil, nil, err
 			}
-			return sectioncert.ReconstructBoundedRegions(ctx, whole.Regions, plane, whole.Delta)
 		}
 	}
 	switch payload.(type) {
@@ -188,9 +197,16 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		if s, profiles, histErr := booleanHistorySection(ctx, b, plane); histErr == nil || ctx.Err() != nil {
 			return s, profiles, histErr
 		}
-		// Nor does the history of this body, a copy's or a moved one's among them. The mesh kept beside the record may,
-		// and where it does not, its refusal is the one a mesh result gives.
+		// A moved body may have lost its Boolean history. Try its exact
+		// rectilinear faces before reading the mesh beside the record.
 		if b.spare != nil && b.cut == nil {
+			if bp, ok := payload.(brepPayload); ok {
+				if regions, hit := sectionclip.CardinalBRep(ctx, bp, plane); hit {
+					if s, ps, err := sectionclip.ReconstructExactSections(ctx, regions, plane); err == nil || ctx.Err() != nil {
+						return s, ps, err
+					}
+				}
+			}
 			mesh, meshErr := b.shapeOf(ctx, b.spare)
 			if meshErr != nil {
 				return nil, nil, meshErr

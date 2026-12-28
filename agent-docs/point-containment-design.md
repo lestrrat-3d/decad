@@ -303,8 +303,9 @@ beside it and above it.
 `pointquery.RecordClosest` answers `DistanceToPoint` and `ClosestPoint` without a mesh for a point the record puts
 outside. It takes a prism of §7 or a stack of §9 whose outlines have an arc or a circle, a full Revolve of §10, and a prism
 with turned holes and bosses. The mesh of a prism or a stack with straight walls alone is exact, so its distance is too and
-it stays there while the mesh can answer. A displaced section and any other record have no such reading. Nothing here
-admits a body or a point: §7, §8, §9 and §10 have placed it already.
+it stays there while the mesh can answer. For a displaced prism, where the operands leave the distance open, a cap can
+answer if §7.7 puts the projection strictly inside the denoted section. The axial level then gives the distance in
+prism coordinates. The placement rule below supplies the world bound. §7, §8, §9 and §10 first place the point.
 
 Every number is an `intervaljet.Interval`, rounded outward, over the enclosures of §7.5.
 
@@ -597,6 +598,16 @@ which is that function for a mesh result and the last bullet for an exact one:
   answers first; it declines a displaced record, and the operands then answer.
   A modify operation is another producer, so a filleted result is a leaf. A
   placement is read through its source (§8.2).
+
+- Point location can also read a full solid Revolve produced by intersecting two bodies. A rounded meridian leaves
+  the point to the consumed inputs when the record retains their side origins and the intersection has no operation
+  warnings or private shift. The exact operands decide by the rule in §8.3. When they leave the point open,
+  the result's mesh supplies the existing fallback.
+
+For a union or intersection of two exact circular prisms whose result has a displaced outline, point location
+can first combine the two source readings. An upright circle admits strict signs from outward intervals.
+An uncertain sign uses the exact leaf reading. When the operands leave the point open, the result's
+displaced outline can still decide it, as at a shared cap.
 
 Every other body is a leaf.
 

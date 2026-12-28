@@ -278,6 +278,13 @@ non-overlapping. Each side is read from records alone, in exact rationals:
   axis over its sweep, reaches `r` (`internal/verifyrun/coaxial_reach.go`,
   "The Revolve reach" below). A label bonded flush on a yarn pack, placed at
   a rounded angle, is decided this way.
+A full revolved tool that `CylinderPrism` reads as one cylinder supplies the same lift and axial levels
+as a circular prism tool when its held frame normal equals the exact cross product of the frame axes.
+The through-cut check still requires the tool to cover the target's entire axial extent.
+
+A drilled pipe with one through bore can supply its own placed outer shaft and bore tool to this proof.
+For interference alone, the check runs before the pair kernel when the pin's cylinder equals the tool's
+and the tool covers the shaft along that cylinder. It relies on the held records of the placed pipe.
 
 The coaxial walk reads Boolean results as the history walk does, any number
 of operands included. Two cylinders match only with equal radii and either
@@ -512,6 +519,12 @@ since the operation record keeps no motion. A refined yarn chain that a
 part's head tilt places by the identity at its rest pose is opened through
 the placement, the Refine and the Union down to the span resting on the pack.
 Any other motion, however close to the identity, keeps the placed body a leaf.
+
+**A pin in a countersunk bore** uses the original full turned tool from an exact Cut of a prism. The pin's
+circular prism is clipped to the stock's axial reach. Where the pin and tool have a common axis and the tool's
+closed meridian contains the clipped pin rectangle, every point of the pin in the stock lies in the tool.
+The tool's held frame normal must equal the exact cross product used by the revolution. The certificate
+answers interference only.
 
 **The Cut-tool meridian** (`internal/verifyrun/cut_meridian.go`) reads a
 Cut by a prism over one whole circle, or by a Union with such an operand, as a

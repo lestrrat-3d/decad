@@ -244,6 +244,13 @@ solves the tool's placed frame against the target's placed one, and the result h
 a prism, a tool that reaches past both of its caps needs no exact image of its own levels, because the cut reads nothing of them.
 `frameChange.through` gives such a tool whole numbers past the caps instead.
 
+The target of the late route (`prismboolean.PlacedTool`) may also be a BRep, such as an already cut body, which has no
+sweep of its own. Only a change of placement axes enters this BRep route, whatever the tool's section. A translation
+alone keeps the existing mesh and its rows along rounded ends. The tool is then stated in the frame of the target's first
+face with its axes taken in turn, at that frame's origin, so that the third axis is the tool's sweep (`sweepFrame`), and
+reads class B. It keeps its own levels there, so each must have an exact image. A sweep turned by any other angle
+misses, and a result with a displaced section keeps the mesh path.
+
 - **Order.** It runs last, so a pair another route admits keeps that route's result.
 - **Result.** It must carry no section displacement. A tool that crosses or touches a
   wall charges the section and misses, and `Fillet` and `Chamfer` keep the mesh
@@ -272,7 +279,8 @@ builds from a plane of its own too.
 axes or that the arms above miss, is stated in the target's frame and placement by the same map
 (`prismboolean.PlacedTool`, dispatch's `placedToolRoutes`), and the pair runs the co-directional, record and class B
 routes of one placement again. So a drill that `Transform` raises along its axis cuts as one drawn at that height, for
-every hole of a chain. A target of one whole circle without holes takes every tool. Another target takes a tool of one whole
+every hole of a chain. A target of one whole circle without holes takes every tool. A BRep target takes only a tool with
+other axes, as above. Another target takes a tool of one whole
 circle or of one rectangle along its sketch's axes (`drillOrBox`): the later modify steps of a slot's or another polygon's
 result may need the mesh path. A newly admitted pair also keeps the mesh path when the stacked or BRep section is
 displaced, or a displaced prism lacks a carrier record with an exact exterior loop. The mesh keeps the retained
@@ -3646,11 +3654,10 @@ A7's guarantees where its gates no longer stand:
   slab region runs. A cell may then carry any number of holes, and an exposed
   floor with a hole records its rings as the union build does.
 
-The last two rules are reject-only defenses that no current A9 fixture
-reaches: the shapes they name (a notch across the whole width, a round pocket
-tangent to a hole or to the wall from inside) build on the mesh path before A9
-runs, and in direct probes of the build the slab merge and the section audit
-decline them first.
+A rectangular blind tool crossing a circular tube's end may leave a displaced section in several cells. A9 takes
+that case only on the route that keeps the ordinary cut, with one uncut slab and two concentric whole circles
+in the target. The ordinary cut still reads the legacy routes.
+Verify reads that cut in its planar or mesh pair fallback when the carrier pair leaves the reading open.
 
 **Tangent contact at recorded vertices.** A tool whose boundary meets the
 target's only at recorded vertices of both, tangentially, builds: the
@@ -3725,6 +3732,49 @@ times the stored axes must therefore give the origin difference exactly
 (`statesOffset`), and a pair where they do not misses. B3 binds a prism or stacked X; a brep X has no single sweep and takes
 Y along any reference axis, so a cross-drilled bar takes a hole down its own
 caps.
+
+In the pass that reads round walls by their circle ("Tool inside a round wall"),
+a Cut of a BRep may use a tool Y with slanted walls, such as a diamond or a dovetail.
+The through and walk reaches copy Y's section onto each face it pierces, so no
+point is computed. A slanted wall of X is admitted only where its box is strictly
+apart from Y's tube. For parallel sweeps the exact orientation of both endpoints
+of each tool line against the target wall line rules out a shared slanted plane.
+A shared plane misses even for disjoint walls. Such a pair takes no crossing reach.
+
+**Box crossing a BRep edge.** The late Cut also takes an undisplaced rectangular prism across
+axis-aligned faces of a BRep, with no shared plane and at least one tool corner inside.
+Sketch cuts the rectangle out of each finite
+face region including holes. Only exact line crossings survive. A swept line restates as its
+rectangle. Other walls and their splits pass through unchanged only when their boxes clear the tool.
+The remaining target edges on a box plane trace the new face there. No old edge lies on that
+plane under the shared-plane exclusion. At each crossing along a box edge the target face normal
+names the inside interval. An edge with no crossing has the same membership at both corners.
+This recovers the portions of all twelve edges inside the target without a point query.
+Every tool face must be empty or have one simple loop touching the perimeter. Its outward
+normal points into the tool. The ordinary BRep build sews the identical coordinate triples
+and owns closure, orientation and cavity assignment. Unresolved faces take the mesh path.
+
+**Flanked pockets open across an edge.** After the other placed Cut routes miss, a turned polygonal prism
+may enter an undisplaced BRep across its front and bottom. The plate has an XY reference at a Z offset,
+the tool sweeps along +X, and the YZ outline has one or more separated teeth. Above the global supporting
+bottom each tooth has two vertical legs, a flat roof and a triangular recess in the resulting wall on
+either side. The two inclined lines lie strictly above the bottom. Their slopes need not match.
+
+State all faces at the coordinate origin only if ShiftedRecord can express every coordinate, split and
+level exactly. Curved segments and circle carriers stay in XY planes. The tool then needs an exact signed
+permutation and exact placement at the same origin. B5 still excludes displaced inputs. A vertical leg
+intersects the bottom at its own Y and the bottom's Z. No intersection on a slant is rounded.
+
+Take the minimum Z over all face boxes and require an actual bottom there. This excludes stock throughout
+the discarded back of the tool. For each tooth, test the closed box over its entire X interval including
+the overhang. Only a front and bottom face may meet it. Their outward normals point towards negative X
+and Z. Each footprint meets its face boundary in one straight edge spanning the full width, with material
+inward. The entry side is therefore outside throughout the connected overhang, and the rest is solid
+up to the blind end. A projecting lip, another boundary in the way or an uncertain comparison misses.
+Require a common entrance and disjoint tooth boxes. Splice the reversed tooth outline into the front
+and its rectangular opening into the bottom. Add a blind end and swept lines for the six exposed sides.
+Keep the previous topology checks, ordinary fallback and section readers. With zero displacement an exact
+volume interval needs no additional upward rounding for adding a zero displacement allowance.
 
 Within that, the built reach is the through-nesting one, decided by exact
 comparisons of recorded coordinates. Let d be the reference axis Y sweeps
@@ -3949,6 +3999,10 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   face at the edge by its plane or cylinder. A blend whose mesh
   result takes several producer identities is refused as well, because later
   operations have those identities by then.
+- **Cylinder subdivisions in a cut.** When a blend query is replayed on a slab cut's mesh, an axial edge
+  between two pieces of the same recorded cylinder is a subdivision. The two faces must carry the same
+  original circle, face frame and arc direction. Use this rule only when the query also picks a material
+  edge. Explicit picks, queries with cardinality, and selectors for other operations keep their declared edges.
 - **Selectors and the shape an operation reads.** A caller names edges and faces
   of the body as it is seen. Another shape of it, the mesh of a second run or the
   ordinary Boolean kept beside a sewn record, can start the same rim at another
@@ -4380,7 +4434,8 @@ the axis is a float exactly and above the axis classification tolerance. The pla
 product of its held axes, compared as exact numbers: the revolve reads its map through that product
 (`massmoment.RevolveRotation`) and the prism through the held normal (`massmoment.PrismRotation`).
 
-`Thread` reads a turned tube this way (`agent-docs/thread-surface-design.md` §4, rule 1). A `Cut` does not.
+`Thread` reads a turned tube this way (`agent-docs/thread-surface-design.md` §4, rule 1). A cross bore reads
+a one-step tube this way too (`agent-docs/bored-shaft-design.md` §7).
 
 #### Common-axis full revolutions
 

@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -515,14 +516,19 @@ func sameSolids(read map[*topo.Body]*topo.Body) map[[2]*topo.Body]measurement.Me
 	return same
 }
 
-// verifyCut is the second shape Verify may read. A drilled draft keeps an
-// ordinary Boolean recipe because the draft cannot always decide clearance.
+// verifyCut is the second shape Verify may read. A drilled draft and a
+// grid edge blend keep ordinary recipes for unresolved clearance questions.
 func (b *Body) verifyCut() *cutShape {
 	if b.cut != nil || b.spare == nil {
 		return b.cut
 	}
-	if _, draft := ownNode(b).ReadPayload().(draftrecord.Payload); draft {
+	switch p := ownNode(b).ReadPayload().(type) {
+	case draftrecord.Payload:
 		return b.spare
+	case breprecord.Payload:
+		if p.GridEdgeBlend {
+			return b.spare
+		}
 	}
 	return nil
 }

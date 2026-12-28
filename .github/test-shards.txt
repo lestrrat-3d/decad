@@ -389,6 +389,7 @@
 8	0.20	TestLoftOutputBoundaryRefusesTinyTranslatedSeam
 8	0.01	TestOperationHistoryRemovePublishesZeroOutput
 8	0.01	TestPointConeSourceRefusesInexactAxisAndFrame
+8	0.03	TestRoundedRodPairLocatesOnSourceCircles
 8	1.10	TestPrismPatternFilletAcrossCircularWallStations
 8	0.01	TestPublicCirclePrimitiveSourceMutation
 8	0.50	TestReplayTrialChordRealPublicProducers
@@ -782,3 +783,5 @@
 10	0.30	TestSecondShapeKeepsTheSharpWallMark
 15	0.01	TestSectionWallEntireReachClearsEdits
 15	0.01	TestSectionWallStopsCanceledChordScans
+5	0.01	TestDigestStatesRoundedTubeSlot
+5	0.50	TestVerifyPairBorrowsARoundedSlotsOrdinaryCut

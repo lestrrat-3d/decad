@@ -163,7 +163,7 @@ func rebuildWide(ctx context.Context, op meshbool.OperationKind, env topo.Env, a
 		return nil, false, err
 	}
 	if op == meshbool.OpCut {
-		notched, ok, err := sideNotchBody(ctx, env, a, b)
+		notched, ok, err := sideNotchBody(ctx, env, a, b, false)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, false, ctxErr
 		}
@@ -789,7 +789,7 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 	// agent-docs/prism-boolean-design.md Part G §3 A9: a notch whose outline is tangent to the target's at a recorded
 	// vertex of both has an exact build, which the mesh path can only chord.
 	if op == meshbool.OpCut && prismboolean.TangentNotch(a.Payload, b.Payload) {
-		notched, ok, err := sideNotch(ctx, env, a, b)
+		notched, ok, err := sideNotch(ctx, env, a, b, false)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
 		}
@@ -849,9 +849,17 @@ func drillOrBox(p topo.Payload) bool {
 	return box || plainCylinder(p)
 }
 
+// turnedBRepTool reports whether target is a BRep and tool is placed with other axes. A translation alone does not
+// count: the mesh of a translated pocket retains the rows on a rounded end that a later blend reads.
+func turnedBRepTool(target, tool topo.Payload) bool {
+	_, ok := target.(breprecord.Payload)
+	return ok && tool != nil && target.Transform().Basis() != tool.Transform().Basis()
+}
+
 // placedToolRoutes runs the prism routes of a Cut again for a tool that Transform placed otherwise than the target, stated in
-// the target's frame and placement (agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane"). A plain cylinder takes
-// every tool; another prism, and a stack, a drill or a box. It runs after every other exact route, so every pair one of them
+// the target's frame and placement (agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane"), for a BRep in that
+// frame with its axes taken in turn. A plain cylinder takes every tool; another prism, and a stack, a drill or a box. A
+// BRep takes only a tool with other axes (turnedBRepTool). It runs after every other exact route, so every pair one of them
 // takes keeps its result. Newly admitted pairs keep the mesh when their displaced section would hide the retained blends.
 // The pair took the mesh path before, so whatever it does not build still does, and only
 // cancellation is an error. Every record it builds has another result with Ordinary, so it sets Partial.
@@ -862,9 +870,37 @@ func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.E
 		return nil, false, nil
 	}
 	cylinder := plainCylinder(a.Payload)
-	if !cylinder && !drillOrBox(b.Payload) {
+	if _, brep := a.Payload.(breprecord.Payload); brep {
+		if !turnedBRepTool(a.Payload, b.Payload) {
+			return nil, false, nil
+		}
+	} else if !cylinder && !drillOrBox(b.Payload) {
 		return nil, false, nil
 	}
+	body, ok, err := placedPrism(ctx, op, env, a, b, hooks)
+	if err == nil && !ok {
+		body, ok, err = placedEdgePockets(ctx, env, a.Payload, b.Payload)
+	}
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	if !cylinder && !placedToolKeepsBlends(ctx, body) {
+		return nil, false, ctx.Err()
+	}
+	if hooks.Partial != nil {
+		*hooks.Partial, *hooks.FinerMesh = true, true
+	}
+	if err := boolupstream.Attach(ctx, op, body, a, b); err != nil {
+		return nil, false, err
+	}
+	if err := prismboolean.RememberSources(ctx, op, body, []*topo.Body{a, b}); err != nil {
+		return nil, false, err
+	}
+	return body, true, nil
+}
+
+func placedPrism(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, bool, error) {
 	tool, ok, err := prismboolean.PlacedTool(ctx, a.Payload, b.Payload, true)
 	if err != nil || !ok {
 		return nil, false, ctx.Err()
@@ -881,20 +917,32 @@ func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.E
 	if !ok && err == nil {
 		body, ok, err = insideRoundWalls(ctx, op, env, a.Payload, tool, trial)
 	}
+	return body, ok, err
+}
+
+// Only try a different exact origin after the original placement misses.
+// Keep this retry local to open pockets and attach the original operands.
+func placedEdgePockets(ctx context.Context, env topo.Env, a, b topo.Payload) (*topo.Body, bool, error) {
+	target, ok := a.(breprecord.Payload)
+	tool, prism := b.(prismrecord.Payload)
+	if !ok || !prism || len(tool.Profile.Outer.Segments) < 7 || tool.SectionDelta != 0 || tool.Z0Delta != 0 || tool.Z1Delta != 0 {
+		return nil, false, nil
+	}
+	target, ok = classbgeom.PocketTarget(ctx, target)
+	if !ok {
+		return nil, false, ctx.Err()
+	}
+	placed, ok, err := prismboolean.PlacedTool(ctx, target, tool, true)
 	if err != nil || !ok {
 		return nil, false, ctx.Err()
 	}
-	if !cylinder && !placedToolKeepsBlends(ctx, body) {
+	record, ok := classbgeom.EdgePockets(ctx, target, placed)
+	if !ok {
 		return nil, false, ctx.Err()
 	}
-	if hooks.Partial != nil {
-		*hooks.Partial, *hooks.FinerMesh = true, true
-	}
-	if err := boolupstream.Attach(ctx, op, body, a, b); err != nil {
-		return nil, false, err
-	}
-	if err := prismboolean.RememberSources(ctx, op, body, []*topo.Body{a, b}); err != nil {
-		return nil, false, err
+	body, err := prismboolean.AnalyticBody(ctx, env, record)
+	if err != nil {
+		return nil, false, ctx.Err()
 	}
 	return body, true, nil
 }
@@ -944,7 +992,7 @@ func meshPair(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	// result and the readings that depend on it (Section from history, the
 	// retained edge blend). A miss, or any refusal of its own, returns the mesh
 	// path's refusal, so the caller's error is the one it got before A9.
-	notched, ok, notchErr := sideNotch(ctx, env, a, b)
+	notched, ok, notchErr := sideNotch(ctx, env, a, b, false)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
@@ -963,8 +1011,8 @@ func needsInsetMesh(a, b *topo.Body) bool {
 
 // sideNotch builds general-boolean §3 A9's BRep for a Cut, with the planar
 // faces' operand roles Analytic attaches to every analytic hit.
-func sideNotch(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
-	body, ok, err := sideNotchBody(ctx, env, a, b)
+func sideNotch(ctx context.Context, env topo.Env, a, b *topo.Body, keepMesh bool) (*topo.Body, bool, error) {
+	body, ok, err := sideNotchBody(ctx, env, a, b, keepMesh)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -975,11 +1023,15 @@ func sideNotch(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, 
 }
 
 // sideNotchBody is sideNotch without the operand roles.
-func sideNotchBody(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+func sideNotchBody(ctx context.Context, env topo.Env, a, b *topo.Body, keepMesh bool) (*topo.Body, bool, error) {
 	if needsInsetMesh(a, b) {
 		return nil, false, ctx.Err()
 	}
-	bp, ok, err := prismboolean.TrySideNotchCut(ctx, a.Payload, b.Payload)
+	cut := prismboolean.TrySideNotchCut
+	if keepMesh {
+		cut = prismboolean.TrySideNotchWithMesh
+	}
+	bp, ok, err := cut(ctx, a.Payload, b.Payload)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -1019,7 +1071,7 @@ func sideNotchLast(ctx context.Context, op meshbool.OperationKind, env topo.Env,
 	if meshOnly || op != meshbool.OpCut || hooks.Ordinary || hooks.Partial == nil {
 		return nil, false, nil
 	}
-	notched, ok, err := sideNotch(ctx, env, a, b)
+	notched, ok, err := sideNotch(ctx, env, a, b, true)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, false, ctxErr
 	}

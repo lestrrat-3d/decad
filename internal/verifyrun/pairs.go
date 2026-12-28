@@ -199,6 +199,9 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 
 	res, fast := pairkernel.AxisBoxes(a, b)
 	if !fast {
+		if !cfg.Clearances && drilledBorePair(history, a, b) {
+			return out, nil
+		}
 		var err error
 		res, err = pairkernel.Pair(ctx, a, b, boxProven, geomCache)
 		if err != nil {
@@ -278,6 +281,12 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 			} else if found.Verdict == boundaryaudit.PairDisjoint {
 				res = bothGaps(res, found)
 			}
+		}
+	}
+	if res.Verdict == boundaryaudit.PairUndecided && !cfg.Clearances {
+		apart, err := cutTurnedBorePair(ctx, history, a, b)
+		if err != nil || apart {
+			return out, err
 		}
 	}
 	if res.Verdict == boundaryaudit.PairUndecided {

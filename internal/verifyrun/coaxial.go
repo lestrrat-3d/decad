@@ -379,15 +379,23 @@ func orthonormal(a, b, c [3]*big.Rat) bool {
 	return dotVec(a, b).Sign() == 0 && dotVec(b, c).Sign() == 0 && dotVec(a, c).Sign() == 0
 }
 
-// toolHolds reports whether tool, or an operand of a Union tool, is a prism
-// over one whole circle whose cylinder is c and whose levels hold target along
+// toolHolds reports whether tool, or an operand of a Union tool, denotes a
+// circular prism whose cylinder is c and whose levels cover target along
 // the cylinder's axis. Every point of target inside c then lies in that prism,
 // so target less the tool misses c's open interior.
 func toolHolds(history boolchain.Source, tool, target *topo.Body, c coaxialCylinder, depth int) bool {
 	if depth > coaxialMaxDepth {
 		return false
 	}
-	if pp, ok := tool.Payload.(prismrecord.Payload); ok {
+	pp, prism := tool.Payload.(prismrecord.Payload)
+	if turned, ok := tool.Payload.(revolveplan.Payload); ok {
+		// The turn uses the exact cross product for its radial lift. The prism reads the held normal.
+		u, v, n := proof.DyVec(turned.Frame.U()), proof.DyVec(turned.Frame.V()), proof.DyVec(turned.Frame.N())
+		if proof.DvEqual(proof.DvCross(u, v), n) {
+			pp, prism = turned.CylinderPrism()
+		}
+	}
+	if prism {
 		circle, ok := wholeCircle(pp.Profile.Outer)
 		if !ok || len(pp.Profile.Holes) != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 {
 			return false

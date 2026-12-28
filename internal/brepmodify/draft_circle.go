@@ -77,7 +77,7 @@ func DraftCircleRimChamfer(ctx context.Context, env topo.Env, b *topo.Body, edge
 	}
 	out, err := draftCircleRevolve(ctx, env, dp, meridian, `the tapered rim's bevel meridian crosses its axis`,
 		func(p *revolveplan.Payload) {
-			p.BlendSegs, p.BlendKind, p.DraftCircleCaps = []map[int]struct{}{{2: {}}}, "chamfer", true
+			p.BlendSegs, p.BlendKind, p.DraftCircleCaps = []map[int]struct{}{{2: {}}}, blendKindChamfer, true
 		})
 	return out, true, err
 }
@@ -99,7 +99,7 @@ func DraftCircleRimFillet(ctx context.Context, env topo.Env, b *topo.Body, edges
 	}
 	out, err := draftCircleRevolve(ctx, env, dp, meridian, `the tapered rim's rounded meridian crosses its axis`,
 		func(p *revolveplan.Payload) {
-			p.BlendSegs, p.BlendKind, p.DraftCircleCaps = []map[int]struct{}{{2: {}}}, "fillet", true
+			p.BlendSegs, p.BlendKind, p.DraftCircleCaps = []map[int]struct{}{{2: {}}}, blendKindFillet, true
 		})
 	return out, true, err
 }
