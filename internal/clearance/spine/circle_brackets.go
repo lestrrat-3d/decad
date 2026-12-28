@@ -47,13 +47,19 @@ func LineCircleBracketsContext(ctx context.Context, cp CircleParam, a, d [3]floa
 	}
 	base := polynomial.CsAdd(baseConst, baseLin)
 	dist2 := polynomial.CsSub(base, polynomial.CsMul(t, t))
-	g := func(th float64) float64 {
+	g := lineCircleDist(cp, a, d)
+	return polynomial.TrigStationaryBracketsContext(ctx, polynomial.CsDerivTheta(dist2), g, cp.R, slack)
+}
+
+// lineCircleDist reads the float distance from the circle point at th to the
+// line (a, d̂).
+func lineCircleDist(cp CircleParam, a, d [3]float64) func(th float64) float64 {
+	return func(th float64) float64 {
 		q := cp.At(th)
 		rel := [3]float64{q[0] - a[0], q[1] - a[1], q[2] - a[2]}
-		along := dot(rel, d)
-		return math.Sqrt(math.Max(0, dot(rel, rel)-along*along))
+		along := rel[0]*d[0] + rel[1]*d[1] + rel[2]*d[2]
+		return math.Sqrt(math.Max(0, rel[0]*rel[0]+rel[1]*rel[1]+rel[2]*rel[2]-along*along))
 	}
-	return polynomial.TrigStationaryBracketsContext(ctx, polynomial.CsDerivTheta(dist2), g, cp.R, slack)
 }
 
 // CircleCircleBracketsContext encloses every critical value of the distance from

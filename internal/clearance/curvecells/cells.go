@@ -705,8 +705,24 @@ func (k *Kernel) lineLineEE(ea, eb *clearance.CEdge, sink *clearance.CellSink) {
 	sink.Candidate(k.tol, admit, c.Lo, c.Hi, c.Exact, c.Fa, c.Fb)
 }
 
-// lineCircleEE: the axis-parallel case is closed form; the general case is
-// the P4 bracket.
+// parallelLineCircleCrits reads a segment parallel to the circle's plane in
+// closed form. Where the segment's line crosses the circle, the crossing feet
+// must both lie off the segment, so that the trim would discard them.
+func (k *Kernel) parallelLineCircleCrits(el *clearance.CEdge, cp spine.CircleParam, ec *clearance.CEdge, u r3.Vec) ([]clearance.SpineCrit, bool) {
+	crits, cross, ok := k.spineEngine().ParallelLineCircleCrits(cp, ec.Center, ec.RefU, ec.RefV, el.A, u)
+	if !ok {
+		return nil, false
+	}
+	for _, foot := range cross {
+		if clearance.LineParamAdmit(el, foot, k.tol) != -1 {
+			return nil, false
+		}
+	}
+	return crits, true
+}
+
+// lineCircleEE: a segment parallel to the circle's axis or to its plane is
+// closed form; the general case is the P4 bracket.
 func (k *Kernel) lineCircleEE(el, ec *clearance.CEdge, sink *clearance.CellSink) {
 	dir := el.B.Sub(el.A)
 	u, ok := dir.Normalize()
@@ -774,7 +790,10 @@ func (k *Kernel) lineCircleEE(el, ec *clearance.CEdge, sink *clearance.CellSink)
 		V: [3]float64{ec.RefV.X, ec.RefV.Y, ec.RefV.Z},
 		R: ec.Radius,
 	}
-	crits, ok := k.lineCircleBracketCrits(cp, ec.Center, ec.RefU, ec.RefV, el.A, u)
+	crits, ok := k.parallelLineCircleCrits(el, cp, ec, u)
+	if !ok {
+		crits, ok = k.lineCircleBracketCrits(cp, ec.Center, ec.RefU, ec.RefV, el.A, u)
+	}
 	if !ok {
 		sink.Coarse(el.Box, ec.Box, el.Witnesses(k.tol), ec.Witnesses(k.tol))
 		return
