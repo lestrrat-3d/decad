@@ -19,6 +19,11 @@ var Reader func(ctx context.Context, body any) (bool, error)
 // any other value. The root package sets it once at load time.
 var Gate func(ctx context.Context, bodies ...any) error
 
+// OwnFacetedRefusal reads the known refusal of the own faceted mesh of a body
+// that also keeps a separate cut. It reports whether that choice applies.
+// It runs no check and builds no shape. The root package sets it at load time.
+var OwnFacetedRefusal func(body any) (applies bool, refusal error)
+
 // Surface answers topo.ReadSurface for a *decad.Body or a *decad.Mesh, and nothing for any other value. The root package
 // sets it once at load time.
 var Surface func(ctx context.Context, of any) error

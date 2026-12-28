@@ -57,8 +57,10 @@ representation through the same rigid placement as a solid part.
     check is needed because a circle's centre can be farther from its true place than any vertex bound. An exact
     stand-in body that fails either check is not used. The seam vertex and circles the writer makes for a closed
     surface are not checked: their rounding is of the order of 1e-17 mm.
-  - Where `Verify` has found a check of the body failing, both writers request `Body.Tessellate` at `VerifyBoundary`
-    and return what it returns.
+  - Where a solid holds its own faceted mesh beside a separate cut, STEP reads only that mesh's stored refusals.
+    A passed cut check leaves the direct mesh's refusal in force. The writer returns that refusal before writing.
+    For the other body shapes, where `Verify` has found a check of the body failing, both writers request
+    `Body.Tessellate` at `VerifyBoundary` and return what it returns.
   - A part with exact faces that are all proven refers to a representation context that states an uncertainty of
     1e-7 mm (Stated uncertainty below). A faceted part refers to one that states none, and so does an exact part that
     is not proven that near.
