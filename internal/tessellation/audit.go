@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/rand/v2"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/orderedwork"
@@ -92,14 +93,22 @@ func TriangleApexIndex(tri [3]int, edgeA, edgeB int) int {
 func RequireClosedMesh(triangles [][3]int) error {
 	for _, tri := range triangles {
 		for _, v := range tri {
-			if uint64(v) > 1<<32-1 {
+			if uint64(v) >= closedEdgeVertexLimit {
 				return requireClosedMeshWide(triangles)
 			}
 		}
 	}
 
-	// Each unordered edge stores two saturated two-bit directed counts.
-	edges := make(map[uint64]uint8, 3*len(triangles)/2)
+	// Each unordered edge stores two saturated two-bit directed counts, in a flat table with linear probing. A slot
+	// packs the edge's two vertices above its counts, so a used slot is never zero. The slots outnumber the edges of
+	// any input, at most 3 a triangle, and the hash is seeded so that vertex numbers cannot be chosen to collide.
+	bits := uint(2)
+	for 1<<bits < 4*len(triangles) {
+		bits++
+	}
+	edges := make([]uint64, 1<<bits)
+	mask := uint64(len(edges) - 1)
+	seed := rand.Uint64() | 1
 	for _, tri := range triangles {
 		for k := range 3 {
 			a, b := tri[k], tri[(k+1)%3]
@@ -108,18 +117,27 @@ func RequireClosedMesh(triangles [][3]int) error {
 				a, b = b, a
 				shift = 2
 			}
-			edge := uint64(a)<<32 | uint64(b)
-			count := edges[edge]
-			if count>>shift&3 < 2 {
-				edges[edge] = count + (1 << shift)
+			edge := uint64(a)<<34 | uint64(b)<<4
+			h := edge * seed
+			i := ((h ^ h>>32) * 0x9E3779B97F4A7C15) >> (64 - bits)
+			for edges[i] != 0 && edges[i]&^0xf != edge {
+				i = (i + 1) & mask
 			}
+			count := edges[i] & 0xf
+			if count>>shift&3 < 2 {
+				count += 1 << shift
+			}
+			edges[i] = edge | count
 		}
 	}
-	for e, count := range edges {
-		valid := count == 5
-		if e>>32 == e&0xffffffff {
+	for _, slot := range edges {
+		if slot == 0 {
+			continue
+		}
+		valid := slot&0xf == 5
+		if slot>>34 == slot>>4&(closedEdgeVertexLimit-1) {
 			// A self-edge is its own reverse in the original directed check.
-			valid = count == 1
+			valid = slot&0xf == 1
 		}
 		if !valid {
 			return degenerate(`the chorded boundary could not be triangulated into a watertight mesh`)
@@ -127,6 +145,9 @@ func RequireClosedMesh(triangles [][3]int) error {
 	}
 	return nil
 }
+
+// closedEdgeVertexLimit is the first vertex number that does not fit a packed edge of RequireClosedMesh.
+const closedEdgeVertexLimit = 1 << 30
 
 func requireClosedMeshWide(triangles [][3]int) error {
 	directed := make(map[[2]int]int, 3*len(triangles))
