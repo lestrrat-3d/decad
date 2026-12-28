@@ -1216,7 +1216,8 @@ The image answers as a body built at its size does. Two answers therefore differ
 from a faceted image of the same source. A `Cut` of the image by a solid that
 coincides with it is `ErrBooleanFailed`, because the result is empty.
 `IntersectionVolume` of the image and a solid that only touches one of its flat
-faces is `ErrBooleanFailed`, because the two share no material.
+faces is `ErrBooleanFailed`, because the two share no material. This holds for a
+prism image and for a BRep image, such as a scaled box with a side bore.
 
 #### Faceted image
 
