@@ -73,6 +73,17 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 		}
 		tools = []*Body{merged}
 	}
+	if kind == OperationHole && op == meshbool.OpCut && len(tools) == 1 {
+		// A round hole across a round shaft keeps exact faces, as the same Cut does (agent-docs/bored-shaft-design.md).
+		cut, ok, err := deferredBars(ctx, d, op, acc, tools[0], ref)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			acc, tools = cut, nil
+			ref++
+		}
+	}
 	for _, tool := range tools {
 		if err := ctx.Err(); err != nil {
 			return nil, err
