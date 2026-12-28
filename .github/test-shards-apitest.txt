@@ -172,6 +172,7 @@
 1	0.01	TestPlacementCommandsReturnCancellationByIdentity
 1	1.50	TestPlacementCommandsReturnMidBuildCancellationByIdentity
 1	0.01	TestPlanarManifoldWithholdsCornerThroughTwoFaces
+1	0.01	TestPointLocationBesideARevolvedIntersection
 1	0.01	TestPointLocationExactStackedBoss
 3	1.00	TestPointLocationFullFlat
 1	4.60	TestPointLoftParallelSheetEightSlices

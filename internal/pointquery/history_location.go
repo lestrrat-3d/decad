@@ -6,15 +6,16 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
 // LocateBoolean classifies the world point p against the set a Boolean
 // result denotes, by its own record where that decides, else by combining its operands' answers through the operation
-// history src records (agent-docs/point-containment-design.md §8). Only a
-// body boolchain.RecordedOperands accepts is combined, and a moved body is read through the body it was moved from; an
-// operand is read through its own record or, when it is itself such a result, in the same way.
+// history src records (agent-docs/point-containment-design.md §8). A
+// body boolchain.RecordedOperands accepts or the rounded Revolve intersection described in §8.1 is combined. A moved
+// body is read through the body it was moved from. Every operand is read recursively by the same rules.
 // Every other operand reads Undecided. decided is false when the combination
 // leaves the point open; the caller then classifies against the verified
 // mesh (§2). p must be finite and n and src must not be nil.
@@ -58,6 +59,16 @@ func (w historyWalk) locate(ctx context.Context, n *topo.Body) (Location, error)
 		return Undecided, err
 	}
 	if !ok {
+		if rp, ok := n.Payload.(revolveplan.Payload); ok && rp.Full && !rp.SurfaceResult &&
+			rp.SectionDelta > 0 && len(rp.SourceSideOrigins) > 0 && n.PrivateShift == nil && len(n.OperationWarnings) == 0 {
+			kind, inputs, ok, err := w.src.RecordedProducer(w.budget, n)
+			if err != nil {
+				return Undecided, err
+			}
+			if ok && kind == meshbool.OpIntersect && len(inputs) == 2 {
+				return w.intersect(ctx, inputs)
+			}
+		}
 		return w.moved(ctx, n, kept)
 	}
 	switch kind {

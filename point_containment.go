@@ -193,7 +193,11 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	if chord == 0 {
 		return pointquery.Undecided, false, fmt.Errorf(`%w: a zero chord tolerance admits no chord`, ErrDegenerate)
 	}
-	switch payload.(type) {
+	switch record := payload.(type) {
+	case revolvePayload:
+		if record.Full && !record.SurfaceResult && record.SectionDelta > 0 {
+			return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
+		}
 	case prismPayload:
 		// A prism's own record decides first; its recorded operands read only what that record leaves open.
 		if at, decided, err := pointquery.LocateRecord(ctx, p, node); err != nil || decided {
