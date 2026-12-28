@@ -99,64 +99,27 @@ func triangleNearest(p, a, b, c ratVec) (*big.Rat, ratVec, error) {
 	return best, bestPoint, nil
 }
 
-// MeshClosest returns the exact squared distance from p to the held triangle
-// set and the set's nearest point, as exact rationals.
-func MeshClosest(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int) (*big.Rat, [3]*big.Rat, error) {
-	if len(tris) == 0 {
-		return nil, [3]*big.Rat{}, fmt.Errorf(`%w: point query mesh has no triangles`, decaderr.ErrUnsupported)
-	}
-	budget := proofbound.NewWorkBudget(ctx)
-	point := exactVec(p)
-	if err := checkFiniteVertices(budget, verts); err != nil {
-		return nil, [3]*big.Rat{}, err
-	}
-	exact := newLazyVertices(verts)
-	var best *big.Rat
-	var bestUpper float64
-	var bestPoint ratVec
-	for _, tri := range tris {
-		if err := budget.Step(); err != nil {
-			return nil, [3]*big.Rat{}, err
-		}
-		for _, index := range tri {
-			if index < 0 || index >= len(verts) {
-				return nil, [3]*big.Rat{}, fmt.Errorf(`%w: point query mesh has an invalid triangle index`, decaderr.ErrUnsupported)
-			}
-		}
-		if best != nil && boxDistanceSquaredLower(p, verts[tri[0]], verts[tri[1]], verts[tri[2]]) >= bestUpper {
-			continue
-		}
-		a, b, c := exact.at(tri[0]), exact.at(tri[1]), exact.at(tri[2])
-		if best != nil && boxDistanceSquared(point, a, b, c).Cmp(best) >= 0 {
-			continue
-		}
-		d, q, err := triangleNearest(point, a, b, c)
-		if err != nil {
-			return nil, [3]*big.Rat{}, err
-		}
-		if best == nil || d.Cmp(best) < 0 {
-			best, bestPoint = d, q
-			bestUpper = proofbound.RatFloatUp(best)
-		}
-	}
-	return best, bestPoint, nil
-}
-
-// closest is MeshClosest over the prepared mesh, through its distance index.
+// closest returns the exact squared distance from p to the prepared mesh and its nearest point, as exact rationals.
 func (m *PreparedMesh) closest(ctx context.Context, p r3.Vec) (*big.Rat, [3]*big.Rat, error) {
 	index, err := m.cleanDistanceIndex(ctx)
 	if err != nil {
 		return nil, [3]*big.Rat{}, err
 	}
+	var i int
 	if index == nil {
-		return MeshClosest(ctx, p, m.verts, m.tris)
+		_, i, err = meshNearest(ctx, p, m.verts, m.tris)
+	} else {
+		_, i, err = index.nearest(ctx, p, m.tris)
 	}
-	_, i, err := index.nearest(ctx, p, m.tris)
 	if err != nil {
 		return nil, [3]*big.Rat{}, err
 	}
-	t := m.tris[i]
-	return triangleNearest(exactVec(p), exactVec(m.verts[t[0]]), exactVec(m.verts[t[1]]), exactVec(m.verts[t[2]]))
+	return nearestOnMeshTriangle(p, m.verts, m.tris[i])
+}
+
+// nearestOnMeshTriangle is triangleNearest over the float query point and mesh triangle t.
+func nearestOnMeshTriangle(p r3.Vec, verts []r3.Vec, t [3]int) (*big.Rat, [3]*big.Rat, error) {
+	return triangleNearest(exactVec(p), exactVec(verts[t[0]]), exactVec(verts[t[1]]), exactVec(verts[t[2]]))
 }
 
 // roundPoint rounds an exact point to the nearest floats and returns the
@@ -214,17 +177,11 @@ func BodyClosest(ctx context.Context, p r3.Vec, mesh *topo.Mesh, prepared *Prepa
 
 // FaceClosest reads the nearest point of the trimmed patch of face.
 func FaceClosest(ctx context.Context, p r3.Vec, mesh *topo.Mesh, face *topo.Face) (Closest, error) {
-	distance, err := FaceDistance(ctx, p, mesh, face)
+	distance, triangle, err := faceNearest(ctx, p, mesh, face)
 	if err != nil {
 		return Closest{}, err
 	}
-	triangles := make([][3]int, 0)
-	for i, source := range mesh.Source {
-		if source == face {
-			triangles = append(triangles, mesh.Triangles[i])
-		}
-	}
-	_, nearest, err := MeshClosest(ctx, p, mesh.Vertices, triangles)
+	_, nearest, err := nearestOnMeshTriangle(p, mesh.Vertices, triangle)
 	if err != nil {
 		return Closest{}, err
 	}

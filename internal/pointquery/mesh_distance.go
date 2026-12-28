@@ -105,12 +105,18 @@ func bodyDistanceFrom(ctx context.Context, p r3.Vec, mesh *topo.Mesh, prepared *
 // off the triangles a VerifyBoundary mesh attributes to it and widened by the
 // face's verified displacement bound.
 func FaceDistance(ctx context.Context, p r3.Vec, mesh *topo.Mesh, face *topo.Face) (measurement.Measurement, error) {
+	result, _, err := faceNearest(ctx, p, mesh, face)
+	return result, err
+}
+
+// faceNearest is FaceDistance together with the first triangle of face at that distance.
+func faceNearest(ctx context.Context, p r3.Vec, mesh *topo.Mesh, face *topo.Face) (measurement.Measurement, [3]int, error) {
 	if !mesh.BoundaryOK {
-		return measurement.Measurement{}, fmt.Errorf(`%w: face distance needs a verified mesh boundary`, decaderr.ErrUnsupported)
+		return measurement.Measurement{}, [3]int{}, fmt.Errorf(`%w: face distance needs a verified mesh boundary`, decaderr.ErrUnsupported)
 	}
 	triangles := make([][3]int, 0)
 	if len(mesh.Source) != len(mesh.Triangles) {
-		return measurement.Measurement{}, fmt.Errorf(`%w: mesh source faces do not match its triangles`, decaderr.ErrBooleanFailed)
+		return measurement.Measurement{}, [3]int{}, fmt.Errorf(`%w: mesh source faces do not match its triangles`, decaderr.ErrBooleanFailed)
 	}
 	for i, source := range mesh.Source {
 		if source == face {
@@ -118,23 +124,23 @@ func FaceDistance(ctx context.Context, p r3.Vec, mesh *topo.Mesh, face *topo.Fac
 		}
 	}
 	if len(triangles) == 0 {
-		return measurement.Measurement{}, fmt.Errorf(`%w: the face has no mesh triangles`, decaderr.ErrUnsupported)
+		return measurement.Measurement{}, [3]int{}, fmt.Errorf(`%w: the face has no mesh triangles`, decaderr.ErrUnsupported)
 	}
 	bound, ok := mesh.FaceBound[face]
 	if !ok {
-		return measurement.Measurement{}, fmt.Errorf(`%w: the face has no displacement bound`, decaderr.ErrBooleanFailed)
+		return measurement.Measurement{}, [3]int{}, fmt.Errorf(`%w: the face has no displacement bound`, decaderr.ErrBooleanFailed)
 	}
 	if proofbound.IsNonFinite(bound) || bound < 0 {
-		return measurement.Measurement{}, fmt.Errorf(`%w: face distance needs a finite displacement bound`, decaderr.ErrUnsupported)
+		return measurement.Measurement{}, [3]int{}, fmt.Errorf(`%w: face distance needs a finite displacement bound`, decaderr.ErrUnsupported)
 	}
-	distanceSquared, err := MeshDistanceSquared(ctx, p, mesh.Vertices, triangles)
+	distanceSquared, nearest, err := meshNearest(ctx, p, mesh.Vertices, triangles)
 	if err != nil {
-		return measurement.Measurement{}, err
+		return measurement.Measurement{}, [3]int{}, err
 	}
 	distanceLo := proofbound.RatSqrtDown(distanceSquared)
 	distanceHi := proofbound.RatSqrtUp(distanceSquared)
 	if proofbound.IsNonFinite(distanceLo) || proofbound.IsNonFinite(distanceHi) {
-		return measurement.Measurement{}, fmt.Errorf(`%w: face distance exceeds the representable range`, decaderr.ErrUnsupported)
+		return measurement.Measurement{}, [3]int{}, fmt.Errorf(`%w: face distance exceeds the representable range`, decaderr.ErrUnsupported)
 	}
 	allow := proofarith.FloatRat(bound)
 	lo := new(big.Rat).Sub(proofarith.FloatRat(distanceLo), allow)
@@ -144,7 +150,7 @@ func FaceDistance(ctx context.Context, p r3.Vec, mesh *topo.Mesh, face *topo.Fac
 	hi := new(big.Rat).Add(proofarith.FloatRat(distanceHi), allow)
 	result, ok := RatIntervalMeasurement(lo, hi)
 	if !ok {
-		return measurement.Measurement{}, fmt.Errorf(`%w: face distance has no finite measurement`, decaderr.ErrUnsupported)
+		return measurement.Measurement{}, [3]int{}, fmt.Errorf(`%w: face distance has no finite measurement`, decaderr.ErrUnsupported)
 	}
-	return result, nil
+	return result, triangles[nearest], nil
 }
