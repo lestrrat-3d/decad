@@ -255,6 +255,9 @@ func (f *igesFile) encode() []byte {
 		if e.dependent {
 			status = "00010000"
 		}
+		if e.typ == igesDirection {
+			status = "00010200" // IGES 5.3 §4.20: a direction is dependent and its use is definition
+		}
 		seq := 2*i + 1
 		for _, n := range [...]int{e.typ, starts[i], 0, 0, 0, 0, 0, 0} {
 			out = appendIGESInt(out, n, 8)
