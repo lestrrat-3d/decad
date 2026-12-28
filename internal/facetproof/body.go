@@ -158,6 +158,23 @@ func FaceProofs[F comparable](budget *proofbound.WorkBudget, verts []r3.Vec, tri
 	return faceDelta, faceFacetArea, nil
 }
 
+// FaceProofsIndexed is FaceProofs for faces numbered 0 to n-1, facet i on face faces[i].
+func FaceProofsIndexed(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int,
+	faces []int, n int, deltas []float64) ([]float64, []float64, error) {
+	faceDelta := make([]float64, n)
+	faceFacetArea := make([]float64, n)
+	for i, f := range faces {
+		if err := budget.Step(); err != nil {
+			return nil, nil, err
+		}
+		faceDelta[f] = max(faceDelta[f], deltas[i])
+		t := tris[i]
+		faceFacetArea[f] = proofbound.AbsSumUpper(faceFacetArea[f],
+			proofbound.PerturbedTriangleAreaAllow(verts[t[0]], verts[t[1]], verts[t[2]], deltas[i]))
+	}
+	return faceDelta, faceFacetArea, nil
+}
+
 // VertexFacetDeltas gives every vertex its largest incident facet bound.
 func VertexFacetDeltas(n int, tris [][3]int, deltas []float64) []float64 {
 	out := make([]float64, n)

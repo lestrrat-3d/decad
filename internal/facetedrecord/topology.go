@@ -29,7 +29,9 @@ func buildTopologyWithBudget(
 	verts []r3.Vec,
 	tris [][3]int,
 	facetFace []*topo.Face,
-	facePlanar map[*topo.Face]bool,
+	faces []*topo.Face,
+	facetID []int,
+	facePlanar []bool,
 	vertexBound []float64,
 	axialSectionJoin bool,
 	auditedTwins [][]int,
@@ -37,19 +39,10 @@ func buildTopologyWithBudget(
 	if budget != nil && budget.Replay {
 		return buildTopologyReplay(ctx, budget, alloc, verts, tris, facetFace, vertexBound, axialSectionJoin)
 	}
-	faceID := make(map[*topo.Face]int, len(facePlanar))
-	faces := make([]*topo.Face, 0, len(facePlanar))
-	facetID := make([]int, len(facetFace))
-	planarID := make(map[int]bool, len(facePlanar))
-	for i, f := range facetFace {
-		id, ok := faceID[f]
-		if !ok {
-			id = len(faces)
-			faceID[f] = id
-			faces = append(faces, f)
-			planarID[id] = facePlanar[f]
-		}
-		facetID[i] = id
+	// faces[id] is face id, facetID[i] facet i's face and facePlanar[id] whether face id is planar.
+	planarID := make(map[int]bool, len(faces))
+	for id, planar := range facePlanar {
+		planarID[id] = planar
 	}
 	var plan facetedtopology.Result
 	var err error

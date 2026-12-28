@@ -192,19 +192,20 @@ func ConeRhoLower(cone surfacegeom.Cone, sMin, delta float64) float64 {
 
 // coneAxialMin returns, for each face whose retained group is a Cone, the
 // smallest axial coordinate over its facets' vertices.
-func coneAxialMin(groups []Group, faceGroup map[*topo.Face]int, verts []r3.Vec, tris [][3]int,
-	facetFace []*topo.Face) map[*topo.Face]float64 {
-	out := map[*topo.Face]float64{}
+func coneAxialMin(groups []Group, faceGroup []int, verts []r3.Vec, tris [][3]int,
+	facetOrd []int) []float64 {
+	out := make([]float64, len(faceGroup))
+	seen := make([]bool, len(faceGroup))
 	for i, t := range tris {
-		f := facetFace[i]
+		f := facetOrd[i]
 		group := groups[faceGroup[f]]
 		cone, ok := group.Surface.(surfacegeom.Cone)
 		if !ok || !group.Retained {
 			continue
 		}
 		s := ConeAxialMin(cone, verts[t[0]], verts[t[1]], verts[t[2]])
-		if prior, seen := out[f]; !seen || s < prior {
-			out[f] = s
+		if !seen[f] || s < out[f] {
+			out[f], seen[f] = s, true
 		}
 	}
 	return out

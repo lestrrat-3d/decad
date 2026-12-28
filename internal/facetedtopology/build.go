@@ -132,9 +132,24 @@ func buildWithPlanar(
 		return fmt.Errorf(`%w: a faceted body carries %d vertex bounds for %d vertices`, decaderr.ErrBooleanFailed, len(vertexBound), len(verts))
 	}
 
+	// Face ids index a slice when they are all in [0, len(facetFace)), and a map
+	// otherwise.
+	faceBound, dense := 0, false
+	var densePlanar []bool
+	if !budget.Replay {
+		if faceBound, dense = denseFaceBound(facetFace); dense {
+			densePlanar = make([]bool, faceBound)
+			for id := range densePlanar {
+				densePlanar[id] = facePlanar[id]
+			}
+		}
+	}
 	isPlanar := func(face int) bool {
 		if budget.Replay {
 			return face >= 0 && face < len(replayPlanar) && replayPlanar[face]
+		}
+		if uint(face) < uint(len(densePlanar)) {
+			return densePlanar[face]
 		}
 		return facePlanar[face]
 	}
@@ -783,20 +798,17 @@ func buildWithPlanar(
 	// and a patch of a PLANAR source is coplanar, so this is that plane's
 	// outward normal (scaled by twice the patch's area).
 	//
-	// Face ids index a slice when they are all in [0, len(facetFace)), and a map
-	// otherwise. A missing id reads the zero vector either way.
+	// A missing face id reads the zero vector, in a slice or in a map.
 	var faceNormal map[int]r3.Vec
 	var normalFixed []r3.Vec
-	denseNormals := true
 	if budget.Replay {
 		if err := budget.ReserveBytesMul(uint64(len(tris)), uint64(unsafe.Sizeof(r3.Vec{}))); err != nil {
 			return err
 		}
 		normalFixed = make([]r3.Vec, len(tris))
-	} else if bound, ok := denseFaceBound(facetFace); ok {
-		normalFixed = make([]r3.Vec, bound)
+	} else if dense {
+		normalFixed = make([]r3.Vec, faceBound)
 	} else {
-		denseNormals = false
 		faceNormal = map[int]r3.Vec{}
 	}
 	for i, t := range tris {
@@ -810,7 +822,7 @@ func buildWithPlanar(
 				return fmt.Errorf("%w: replay face index", decaderr.ErrBooleanFailed)
 			}
 			normalFixed[f] = normalFixed[f].Add(b.Sub(a).Cross(c.Sub(a)))
-		} else if denseNormals {
+		} else if dense {
 			normalFixed[f] = normalFixed[f].Add(b.Sub(a).Cross(c.Sub(a)))
 		} else {
 			faceNormal[f] = faceNormal[f].Add(b.Sub(a).Cross(c.Sub(a)))
@@ -823,12 +835,18 @@ func buildWithPlanar(
 	// the signed area), which is what decides outer from hole on a planar face.
 	var loopMoment map[*Loop]r3.Vec
 	var faceLoops map[int][]*Loop
+	// With dense ids each face's loops and their moments are slices, and faceLoops is made from them at the end.
+	var denseLoops [][]*Loop
+	var denseMoments [][]r3.Vec
 	var loopsFixed [][]*Loop
 	if budget.Replay {
 		if err := budget.ReserveBytesMul(uint64(len(tris)), uint64(unsafe.Sizeof([]*Loop{}))); err != nil {
 			return err
 		}
 		loopsFixed = make([][]*Loop, len(tris))
+	} else if dense {
+		denseLoops = make([][]*Loop, faceBound)
+		denseMoments = make([][]r3.Vec, faceBound)
 	} else {
 		loopMoment = map[*Loop]r3.Vec{}
 		faceLoops = map[int][]*Loop{}
@@ -836,6 +854,9 @@ func buildWithPlanar(
 	loopsOf := func(id int) []*Loop {
 		if budget.Replay {
 			return loopsFixed[id]
+		}
+		if dense {
+			return denseLoops[id]
 		}
 		return faceLoops[id]
 	}
@@ -1022,6 +1043,9 @@ func buildWithPlanar(
 					list = next
 				}
 				loopsFixed[face] = append(list, loop)
+			} else if dense {
+				denseMoments[face] = append(denseMoments[face], mom)
+				denseLoops[face] = append(denseLoops[face], loop)
 			} else {
 				loopMoment[loop] = mom
 				faceLoops[face] = append(faceLoops[face], loop)
@@ -1084,7 +1108,7 @@ func buildWithPlanar(
 		li := -1
 		if isPlanar(f) {
 			var n r3.Vec
-			if denseNormals {
+			if budget.Replay || dense {
 				n = normalFixed[f]
 			} else {
 				n = faceNormal[f]
@@ -1095,7 +1119,11 @@ func buildWithPlanar(
 					return err
 				}
 				moment := l.replayMoment
-				if !budget.Replay {
+				switch {
+				case budget.Replay:
+				case dense:
+					moment = denseMoments[f][idx]
+				default:
 					moment = loopMoment[l]
 				}
 				if s := moment.Dot(n); s > best {
@@ -1126,9 +1154,18 @@ func buildWithPlanar(
 		ls[0], ls[li] = ls[li], ls[0]
 		ls[0].Outer = true
 	}
-	if budget.Replay {
+	switch {
+	case budget.Replay:
 		result.ReplayFaceLoops = loopsFixed
-	} else {
+	case dense:
+		faceLoops = make(map[int][]*Loop, len(faceList))
+		for _, f := range faceList {
+			if loops := denseLoops[f]; loops != nil {
+				faceLoops[f] = loops
+			}
+		}
+		result.FaceLoops = faceLoops
+	default:
 		result.FaceLoops = faceLoops
 	}
 	for _, chain := range chains {
