@@ -418,9 +418,9 @@ type Payload struct {
 	Xform    r3.Transform
 	Stack    *Stack
 	// MeshChord, when nonzero, is the coarsest chord in millimetres any mesh of
-	// the body takes. The build sets it on a record with joined faces, to the
-	// chord the mesh Boolean of the same pair holds its mesh at, so no mesh or
-	// point reading of the body is looser than that mesh's.
+	// the body takes. The build sets it on a record with joined faces, to half
+	// the chord of the mesh Boolean of the same pair, so no mesh or point
+	// reading of the body is looser than that Boolean's mesh gives.
 	MeshChord float64
 	// PointQueryCut keeps the exact source prisms of a line-only crossing blind
 	// cut for point queries. Generic rebuilds drop it.

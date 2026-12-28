@@ -4134,10 +4134,18 @@ publishes them as one cylinder face with three loops: the two rims and the windo
 So a selector still finds one cylindrical face, and a second relief builds.
 
 The body is exact, so a mesh of it could be as coarse as the caller asks, while
-the mesh Boolean of the same pair holds a mesh at `ChordFactor` of the pair's
-diameter and answers from it at any tolerance. The build therefore records that
-chord on the payload (`MeshChord`), and no mesh of the body is coarser. It is
-stored because a moved body's box is another one, and a scale multiplies it.
+the mesh Boolean of the same pair holds a mesh at its chord `c`, `ChordFactor` of
+the pair's diameter, and answers from it at any tolerance. The build therefore
+records `c/2` on the payload (`MeshChord`):
+
+- No mesh of the body is coarser than `c/2`. The mesh Boolean's mesh lies at
+  least its round operand's sagitta off the wall, and that sagitta stays over
+  `c/2` however the station count rounds, so no reading is looser.
+- A point or section reader asked for a finer tolerance reads at `c/2`.
+- A `Tessellate` finer than `c/2` that the mesher refuses answers with a
+  `MeshBoundError` naming `c/2`, as the mesh Boolean's held mesh does.
+
+It is stored because a moved body's box is another one, and a scale multiplies it.
 
 The result sets `Partial`, so a later command that refuses the exact record reruns
 on the mesh Boolean of the operands.

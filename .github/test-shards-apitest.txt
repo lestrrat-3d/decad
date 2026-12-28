@@ -4356,3 +4356,4 @@
 15	0.06	TestScaledRecordAnswersCoincidingBodiesAsExtrudedOnes
 15	2.14	TestThreadLeadInLeavesTheFootOfABolt
 15	0.47	TestEmbossRaisedReliefOnARodIsExact
+15	0.20	TestEmbossRaisedReliefOnARodReadsPointsAtAFineTolerance
