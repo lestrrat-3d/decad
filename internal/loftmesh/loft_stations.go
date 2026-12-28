@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 )
@@ -327,6 +328,10 @@ func sharedCircleStationChains(a, b LoftCircularSide, m int) (
 	if sharedCircleMemoEligible(a.TStart, a.DT, m) {
 		trigMemo = proofbound.NewTurnTrigMemo()
 	}
+	// One circle on both sides (a point loft) makes both sides the same
+	// numbers, so the second is copied instead of computed.
+	same := a.EndRadialUpper == b.EndRadialUpper && ba.endpoint.SameCircle(bb.endpoint) &&
+		sectionrecord.IdenticalRecord(a.Walk, b.Walk)
 	pts0, pts1 := make([]LoftStation, m), make([]LoftStation, m)
 	pts0[0] = LoftStation{U: a.Walk.StartU, V: a.Walk.StartV}
 	pts1[0] = LoftStation{U: b.Walk.StartU, V: b.Walk.StartV}
@@ -339,10 +344,19 @@ func sharedCircleStationChains(a, b LoftCircularSide, m int) (
 		theta0 := a.Walk.Th0 + t*(a.Walk.Th1-a.Walk.Th0)
 		sin0, cos0 := math.Sincos(theta0)
 		pts0[k] = LoftStation{U: a.Walk.CU + a.Walk.Radius*cos0, V: a.Walk.CV + a.Walk.Radius*sin0}
+		tk := new(big.Rat).Add(a.TStart, new(big.Rat).Mul(big.NewRat(int64(k), int64(m)), a.DT))
+		if same {
+			pts1[k] = pts0[k]
+			u, v := ba.endpoint.CirclePointFromOffset(ba.endpoint.CircleOffsetAtTurn(tk, trigMemo))
+			d0 = math.Max(d0, WalkEndPlaneDelta(proofbound.WalkEndBound{
+				U: proofbound.IntervalFloatError(u, pts0[k].U), V: proofbound.IntervalFloatError(v, pts0[k].V),
+			}))
+			d1 = d0
+			continue
+		}
 		theta1 := b.Walk.Th0 + t*(b.Walk.Th1-b.Walk.Th0)
 		sin1, cos1 := math.Sincos(theta1)
 		pts1[k] = LoftStation{U: b.Walk.CU + b.Walk.Radius*cos1, V: b.Walk.CV + b.Walk.Radius*sin1}
-		tk := new(big.Rat).Add(a.TStart, new(big.Rat).Mul(big.NewRat(int64(k), int64(m)), a.DT))
 		bound0, bound1 := ba.sharedCircleBoundsAt(bb, tk, pts0[k].U, pts0[k].V, pts1[k].U, pts1[k].V, trigMemo)
 		d0 = math.Max(d0, WalkEndPlaneDelta(bound0))
 		d1 = math.Max(d1, WalkEndPlaneDelta(bound1))

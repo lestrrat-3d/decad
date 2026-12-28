@@ -20,10 +20,12 @@ import (
 //   - the solid changes only where the straight motion of the moved facets sweeps (sweptByMove);
 //   - the area changes by the sum of the moved facets' own changes.
 //
-// other is the first operand's volume error. The result's error is the sum of the two operands', so chargeMoved
-// returns errShiftDeclined when the move adds more than sharedConeVolumeLimit of that sum. It also does when a moved facet
-// turns over or collapses.
-func chargeMoved(budget *proofbound.WorkBudget, mb *topo.Mesh, moves map[int]r3.Vec, other float64) (*sharedConeMove, error) {
+// other is the first operand's volume error. The result's error is the sum of the two operands'. When the move adds
+// more than sharedConeVolumeLimit of that sum, chargeMoved asks ordinary for the sum the ordinary evaluation would start
+// from, and returns errShiftDeclined when the moved pair's is larger. It also does when a moved facet turns over or
+// collapses.
+func chargeMoved(budget *proofbound.WorkBudget, mb *topo.Mesh, moves map[int]r3.Vec, other float64,
+	ordinary func() (float64, error)) (*sharedConeMove, error) {
 	out := *mb
 	out.Owner, out.ReplayFaceBounds = nil, nil
 	out.SetPlanarRecord(nil)
@@ -75,8 +77,17 @@ func chargeMoved(budget *proofbound.WorkBudget, mb *topo.Mesh, moves map[int]r3.
 	}
 	swept = proofbound.UpRound(swept + proofbound.SumSlop(terms, swept))
 	area = proofbound.UpRound(area + proofbound.SumSlop(terms, area))
-	if !(swept <= sharedConeVolumeLimit*proofbound.AbsSumUpper(other, mb.VolSymDiff)) || proofbound.IsNonFinite(area) {
+	if proofbound.IsNonFinite(area) {
 		return nil, errShiftDeclined
+	}
+	if !(swept <= sharedConeVolumeLimit*proofbound.AbsSumUpper(other, mb.VolSymDiff)) {
+		limit, err := ordinary()
+		if err != nil {
+			return nil, err
+		}
+		if !(proofbound.AbsSumUpper(other, mb.VolSymDiff, swept) <= limit) {
+			return nil, errShiftDeclined
+		}
 	}
 	out.FaceBound = maps.Clone(mb.FaceBound)
 	for f, d := range faceMove {
