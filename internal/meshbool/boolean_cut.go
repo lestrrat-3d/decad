@@ -46,7 +46,9 @@ type Xseg struct {
 	EdgeCrossing bool
 	// ExactClipFace is the opposing source-face ID plus one for a clip from an
 	// exact coplanar or certified stable outline. A cutter sees one opposing mesh.
-	ExactClipFace int
+	// It and EdgeCrossing fit in the padding after ViaParity: the replay path
+	// charges its memory by this size.
+	ExactClipFace int32
 }
 
 // CutRegion is one classified-to-be region of a subdivided facet: its exact
@@ -129,7 +131,7 @@ type CutEdge struct {
 	// viaParity carries Xseg.viaParity: this chain edge anchors no region.
 	ViaParity     bool
 	EdgeCrossing  bool
-	ExactClipFace int
+	ExactClipFace int32 // as Xseg's: both fit in the padding the replay charge already counts
 }
 
 // ChainAnchor is what a chain edge offers a region for classification: the
