@@ -14,8 +14,10 @@ The body has two shapes, as a directly threaded part has (`agent-docs/thread-sur
 - Its second shape is a mesh, built by the first reader that needs one, under the producer the cut reserved.
   `internal/crossmesh/` builds it straight from the exact faces of all the bores at once (§8), so a chain of bores is meshed
   once. Where it declines, the Boolean of the same two operands builds it.
-- `directBore` (`bore_direct.go`) runs in `performBoolean` before the operands are read as cut, and only where
+- `directBars` (`bore_direct.go`) runs in `performBoolean` before the operands are read as cut, and only where
   `Document.DefersBuild` allows. It reads the target's own node, so a chain of bores builds no mesh.
+  `Hole` reaches the same build, `deferredBars`, through `combineTools`, and commits it as its own operation. Its site is read
+  from the second shape, so each further `Hole` builds the mesh of the part drilled so far.
 - `Body.spare` holds the recipe of the ordinary Boolean mesh as well (`agent-docs/prism-boolean-design.md` Part G §3). A command
   that refuses the second shape runs once more on that mesh, as `Refine` does, which takes only the history of mesh Booleans.
   A Boolean that no exact route takes, or a placement, reads the ordinary mesh from the start (`askMeshes`), so the other operand's flat faces

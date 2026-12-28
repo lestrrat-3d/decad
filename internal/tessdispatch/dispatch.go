@@ -127,9 +127,15 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		})
 	}
 	if bp, ok := b.Payload.(breprecord.Payload); ok {
-		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+		mesh, err := refineChord(chord, func(chord float64) (*topo.Mesh, error) {
 			return brepbandmesh.Tessellate(ctx, b, bp, chord, verify >= All)
 		})
+		// A record that holds a chord answers a finer request it cannot mesh as a held mesh does, naming the chord as
+		// the floor to ask again with.
+		if err != nil && chord < bp.MeshChord && ctx.Err() == nil {
+			return nil, decaderr.NewMeshBoundError(chord, bp.MeshChord)
+		}
+		return mesh, err
 	}
 	if _, ok := b.Payload.(loftrecord.ChainPayload); ok {
 		return loftrecord.TessellateChain(ctx, b)

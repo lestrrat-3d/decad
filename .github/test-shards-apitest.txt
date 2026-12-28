@@ -4358,3 +4358,10 @@
 15	0.10	TestMassOfSolidsApartReadsTheirRecords
 15	0.05	TestMassOfSolidsApartKeepsTheMeshCentre
 15	0.05	TestFaceClosestPointComparesWithEveryTriangle
+15	0.47	TestEmbossRaisedReliefOnARodIsExact
+15	0.20	TestEmbossRaisedReliefOnARodReadsPointsAtAFineTolerance
+15	0.20	TestEmbossRaisedReliefOnALongRodKeepsItsBound
+15	0.40	TestHoleAcrossARoundPartIsExact
+15	0.20	TestSecondHoleAcrossARodIsExact
+15	5.00	TestEdgeBlendOfADrilledRoundPartBoundsItsArea
+15	0.07	TestPinInABoreIsApart

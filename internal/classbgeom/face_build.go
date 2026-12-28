@@ -30,6 +30,8 @@ type CrossingChord[C comparable] struct {
 // CrossingFaceHooks asks the root evaluator for scene answers while the
 // crossing builder constructs the face inputs from admitted records.
 type CrossingFaceHooks[C comparable] struct {
+	// Union keeps Y's faces outside X instead of inside it.
+	Union    bool
 	Carrier  func(op, index int) C
 	Geometry func(C) (axis int, level float64)
 	Chords   func(context.Context, int, C) ([]CrossingChord[C], error)
@@ -137,7 +139,8 @@ func BuildXCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, 
 }
 
 // BuildYCrossingFaces decides Y's planar caps and straight walls against X.
-// Y contributes the material-facing side of each surviving face.
+// Y contributes the material-facing side of each surviving face: its part
+// inside X, turned over, for a Cut, and with hooks.Union its part outside X.
 func BuildYCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, e int,
 	frames [3]CrossingFrame, hooks CrossingFaceHooks[C]) error {
 	segs := y.Segments
@@ -152,11 +155,11 @@ func BuildYCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, 
 		if err != nil {
 			return err
 		}
-		if len(other) == 0 {
+		if len(other) == 0 && !hooks.Union {
 			continue
 		}
-		if err := hooks.Decide(ctx, f, 1, level, end == -1,
-			SectionSegments(1, segs, hooks.Carrier), other, false); err != nil {
+		if err := hooks.Decide(ctx, f, 1, level, (end == -1) != hooks.Union,
+			SectionSegments(1, segs, hooks.Carrier), other, hooks.Union); err != nil {
 			return err
 		}
 	}
@@ -174,8 +177,10 @@ func BuildYCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, 
 		corners := [][3]float64{at(line.Start, y.Z0), at(line.End, y.Z0), at(line.End, y.Z1), at(line.Start, y.Z1)}
 		carriers := []C{hooks.Carrier(1, -1), next, hooks.Carrier(1, -2), prev}
 		inward := ToX(lineOutward(line), frames[1].Axis, frames[1].Sign)
-		for k := range inward {
-			inward[k] = -inward[k] + 0
+		if !hooks.Union {
+			for k := range inward {
+				inward[k] = -inward[k] + 0
+			}
 		}
 		if axis == e {
 			own := RectLoop(frames[2].Axis, frames[2].Sign, corners, carriers)
@@ -183,24 +188,28 @@ func BuildYCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, 
 			if err != nil {
 				return err
 			}
-			if len(other) == 0 {
+			if len(other) == 0 && !hooks.Union {
 				continue
 			}
 			at := ToLocal(corners[0], frames[2].Axis, frames[2].Sign)[2]
-			if err := hooks.Decide(ctx, f, 2, at, outwardIn(frames[2], inward), own, other, false); err != nil {
+			if err := hooks.Decide(ctx, f, 2, at, outwardIn(frames[2], inward), own, other, hooks.Union); err != nil {
 				return err
 			}
 			continue
 		}
-		if !strictlyInside(level, x, frames[0]) {
+		inside := strictlyInside(level, x, frames[0])
+		if !inside && !hooks.Union {
 			continue
 		}
 		if hooks.XSlice != nil {
 			return hooks.Miss
 		}
 		own := RectLoop(frames[0].Axis, frames[0].Sign, corners, carriers)
-		other := [][]CarrierSegment[C]{SectionSegments(0, x.Segments, hooks.Carrier)}
-		if err := hooks.Decide(ctx, f, 0, level, outwardIn(frames[0], inward), own, other, false); err != nil {
+		var other [][]CarrierSegment[C]
+		if inside {
+			other = [][]CarrierSegment[C]{SectionSegments(0, x.Segments, hooks.Carrier)}
+		}
+		if err := hooks.Decide(ctx, f, 0, level, outwardIn(frames[0], inward), own, other, hooks.Union); err != nil {
 			return err
 		}
 	}

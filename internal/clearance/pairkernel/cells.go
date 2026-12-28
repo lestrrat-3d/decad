@@ -56,7 +56,12 @@ func (k *pairKernel) enumerate() (*clearance.CellSink, error) {
 		FaceFace: k.ffCell,
 		FaceEdge: k.feCell,
 		EdgeEdge: k.eeCell,
-		Err:      func() error { return k.err },
+		Err: func() error {
+			if k.separating && (sink.Overlap || sink.Unsure) {
+				return errNotSeparable
+			}
+			return k.err
+		},
 	}
 	if err := clearance.EnumerateFeatures(budget, k.tol, a, b, sink, visit); err != nil {
 		return nil, err

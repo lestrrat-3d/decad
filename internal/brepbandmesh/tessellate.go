@@ -55,6 +55,9 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		stretch = proofbound.AbsSumUpper(1, charge.Stretch)
 		volume = proofbound.AbsSumUpper(1, charge.Volume)
 	}
+	if bp.MeshChord > 0 {
+		chord = math.Min(chord, bp.MeshChord)
+	}
 	section := bp.SectionDelta()
 	budget := chord
 	if stretch > 1 {
@@ -182,8 +185,9 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 				topobuild.AddTriangle(mesh, tri, face)
 			})
 		}
-		faceTrim[face] = wm.Sag
-		faceAxial[face] = proofbound.AbsSumUpper(math.Max(f.Z0Delta, f.Z1Delta), f.Delta)
+		// Several record faces may publish one face (breprecord.Face.Joined), which holds the largest of each.
+		faceTrim[face] = math.Max(faceTrim[face], wm.Sag)
+		faceAxial[face] = math.Max(faceAxial[face], proofbound.AbsSumUpper(math.Max(f.Z0Delta, f.Z1Delta), f.Delta))
 		mesh.AreaSlack = proofbound.AbsSumUpper(mesh.AreaSlack, wm.WallSlack)
 	}
 	if err := brepwallmesh.WallClearance(ctx, bp, btopo, walls, canon); err != nil {

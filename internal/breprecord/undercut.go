@@ -1,6 +1,8 @@
 package breprecord
 
 import (
+	"slices"
+
 	"github.com/lestrrat-3d/decad/internal/filletband"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -20,7 +22,10 @@ func ListVerdict(faces *[]*topo.Face, undecided *bool, f *topo.Face, verdict sur
 	}
 	switch verdict {
 	case survey2d.PullOpposes:
-		*faces = append(*faces, f)
+		// Two record faces may publish one face (Face.Joined).
+		if !slices.Contains(*faces, f) {
+			*faces = append(*faces, f)
+		}
 	case survey2d.PullUndecided:
 		*undecided = true
 	}

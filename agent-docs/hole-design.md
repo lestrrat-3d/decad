@@ -109,7 +109,11 @@ material, whether the face is a rod's outer wall or a bore's inner wall.
 | Y4 | The largest radius is half the diameter of a round hole or of its head if wider, half the diagonal of a `RectangularHole` and half the length of a `SlotHole`. In a bore it MUST be less than the bore's radius, or the hole is `ErrUnsupported`. |
 | Y5 | A `Head` on a cylindrical face follows §11. |
 
-The result is a mesh Boolean's, faceted, with the Cut's own bounds. The tests compare volumes against integrals
+A plain round hole, through or blind, with no head or thread keeps exact faces where the same `Cut` does, on a round rod,
+a pipe or a round step of a turned part (`agent-docs/bored-shaft-design.md` §3). `combineTools` asks `deferredBars` for that
+body first, and its mesh is built by the first reader that needs one. A later `Chamfer` or `Fillet` reads that mesh, so its
+area bound is that mesh's, as it is after a `Cut`. Every other hole is a mesh Boolean's result, faceted, with the Cut's own
+bounds. The tests compare volumes against integrals
 computed independently: the chord of the rod weighted by the hole's section, and the wall's thickness weighted by the
 hole's section.
 

@@ -189,6 +189,19 @@ func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 		// A Cut of a prism outside the through reach takes the crossing
 		// reach (crossing_cut.go).
 		x, isPrism := pair[0].(prismrecord.Payload)
+		if op == meshbool.OpUnion && isPrism && delta == 0 {
+			// A rod with a box standing out of its side (raised_rod.go). Whatever
+			// this does not build takes the mesh path, so only cancellation is an
+			// error, and the record is always one the mesh path can replace.
+			bp, ok, err := tryRaisedRod(ctx, x, cp)
+			if err != nil || !ok {
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					return nil, false, false, ctxErr
+				}
+				continue
+			}
+			return bp, true, true, nil
+		}
 		if op != meshbool.OpCut || !isPrism {
 			continue
 		}
