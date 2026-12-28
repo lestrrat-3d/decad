@@ -520,6 +520,12 @@ part's head tilt places by the identity at its rest pose is opened through
 the placement, the Refine and the Union down to the span resting on the pack.
 Any other motion, however close to the identity, keeps the placed body a leaf.
 
+**A pin in a countersunk bore** uses the original full turned tool from an exact Cut of a prism. The pin's
+circular prism is clipped to the stock's axial reach. Where the pin and tool have a common axis and the tool's
+closed meridian contains the clipped pin rectangle, every point of the pin in the stock lies in the tool.
+The tool's held frame normal must equal the exact cross product used by the revolution. The certificate
+answers interference only.
+
 **The Cut-tool meridian** (`internal/verifyrun/cut_meridian.go`) reads a
 Cut by a prism over one whole circle, or by a Union with such an operand, as a
 region about that cylinder's axis. The target, whatever its shape, lies
