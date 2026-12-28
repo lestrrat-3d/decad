@@ -76,6 +76,10 @@ type Payload struct {
 	SurfaceResult bool
 	// reads is set on the copy one build reads from, and is nil on every stored payload.
 	reads *revolvemesh.Reads
+	// Walks holds the uncharged plane-local walks and the integrals of this payload's own profile, so that a placement
+	// reads them back (BuildKept). It is nil where resolving charged work. Every reader checks it against Profile, so a
+	// record with another profile resolves and integrates again.
+	Walks *momentinput.ProfileWalks
 	// SectionDelta is prismrecord.Payload's own §7 term over the MERIDIAN: the proven
 	// upper bound on how far any recorded meridian point sits from the
 	// meridian its construction denotes, and any denoted point from the
@@ -226,7 +230,7 @@ func (rp Payload) WorkCounter() *freeform.FreeformWork {
 // Placed re-evaluates the same record under the composed motion.
 func (rp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	rp.Xform = composed
-	return Build(ctx, env, rp, rp.WorkCounter())
+	return BuildKept(ctx, env, rp, rp.Walks, rp.WorkCounter())
 }
 
 // Lift is the record rp's sweep basis is built from: the plane frame and the

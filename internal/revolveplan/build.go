@@ -72,6 +72,13 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 	// sit on the axis.
 	ig.AreaBound = proofbound.AbsSumUpper(ig.AreaBound, rp.Ax.Snap.Area)
 	read := walks.Uncharged(rp.Profile)
+	// The set a placement hands back is already the payload's own.
+	if read == nil || read != rp.Walks {
+		rp.Walks = nil
+		if read != nil {
+			rp.Walks = read.Kept(ig, freeform.MomentSecondOrder)
+		}
+	}
 	rp.reads = &revolvemesh.Reads{}
 	sweep := rp.Sweep()
 	dphi := sweep.Value

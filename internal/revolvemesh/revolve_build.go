@@ -348,36 +348,56 @@ func CircleGap(c, x, y proofbound.IvVec3, r proofbound.RatInterval, center, axis
 	if !proofbound.FiniteVec(center) || !proofbound.FiniteVec(axis) || proofbound.IsNonFinite(radius) {
 		return math.Inf(1)
 	}
+	terms, ok := circleTermsOf(x, y, axis)
+	if !ok {
+		return math.Inf(1)
+	}
+	return terms.gap(c, r, center, radius)
+}
+
+// circleTerms is the part of CircleGap that reads only X, Y and the held axis: the axis length's lower end, |X·â|+|Y·â|
+// before its division by that length, and the span of |R|/r. Circles about one axis in one pair of directions share it.
+// It is never written after circleTermsOf returns it.
+type circleTerms struct {
+	normLo, tiltNum *big.Rat
+	m               proofbound.RatInterval
+}
+
+func circleTermsOf(x, y proofbound.IvVec3, axis r3.Vec) (circleTerms, bool) {
+	a, ok := proofbound.IvVec3Of(axis)
+	if !ok {
+		return circleTerms{}, false
+	}
+	norm, ok := proofbound.IntervalSqrt(proofbound.IvVec3NormSq(a))
+	if !ok || norm.Lo.Sign() <= 0 {
+		return circleTerms{}, false
+	}
+	tiltNum := new(big.Rat).Add(proofbound.IntervalAbsUpper(proofbound.IvVec3Dot(x, a)), proofbound.IntervalAbsUpper(proofbound.IvVec3Dot(y, a)))
+	xx, yy := proofbound.IvVec3NormSq(x), proofbound.IvVec3NormSq(y)
+	xy := proofbound.IntervalAbsUpper(proofbound.IvVec3Dot(x, y))
+	mLo := new(big.Rat).Sub(proofbound.RatMin(xx.Lo, yy.Lo), xy)
+	mHi := new(big.Rat).Add(proofbound.RatMax(xx.Hi, yy.Hi), xy)
+	if mLo.Sign() <= 0 {
+		return circleTerms{}, false
+	}
+	m, ok := proofbound.IntervalSqrt(proofbound.Interval(mLo, mHi))
+	return circleTerms{normLo: norm.Lo, tiltNum: tiltNum, m: m}, ok
+}
+
+// gap is CircleGap of a circle with centre in c and radius in r, for the X, Y and axis of t.
+func (t circleTerms) gap(c proofbound.IvVec3, r proofbound.RatInterval, center r3.Vec, radius float64) float64 {
+	if !proofbound.FiniteVec(center) || proofbound.IsNonFinite(radius) || r.Lo.Sign() <= 0 {
+		return math.Inf(1)
+	}
 	gap := 0.0
 	for i := range 3 {
 		gap = math.Max(gap, proofbound.IntervalFloatError(c[i], VecComponent(center, i)))
 	}
 	gap = proofbound.Radius3D(gap)
-	a, ok := proofbound.IvVec3Of(axis)
-	if !ok {
-		return math.Inf(1)
-	}
-	norm, ok := proofbound.IntervalSqrt(proofbound.IvVec3NormSq(a))
-	if !ok || norm.Lo.Sign() <= 0 {
-		return math.Inf(1)
-	}
-	tiltNum := new(big.Rat).Add(proofbound.IntervalAbsUpper(proofbound.IvVec3Dot(x, a)), proofbound.IntervalAbsUpper(proofbound.IvVec3Dot(y, a)))
-	rHi := proofbound.IntervalAbsUpper(r)
-	tilt := new(big.Rat).Mul(rHi, tiltNum)
-	tilt.Quo(tilt, norm.Lo)
-	xx, yy := proofbound.IvVec3NormSq(x), proofbound.IvVec3NormSq(y)
-	xy := proofbound.IntervalAbsUpper(proofbound.IvVec3Dot(x, y))
-	mLo := new(big.Rat).Sub(proofbound.RatMin(xx.Lo, yy.Lo), xy)
-	mHi := new(big.Rat).Add(proofbound.RatMax(xx.Hi, yy.Hi), xy)
-	if mLo.Sign() <= 0 || r.Lo.Sign() <= 0 {
-		return math.Inf(1)
-	}
-	m, ok := proofbound.IntervalSqrt(proofbound.Interval(mLo, mHi))
-	if !ok {
-		return math.Inf(1)
-	}
-	reachLo := new(big.Rat).Mul(r.Lo, m.Lo)
-	reachHi := new(big.Rat).Mul(r.Hi, m.Hi)
+	tilt := new(big.Rat).Mul(proofbound.IntervalAbsUpper(r), t.tiltNum)
+	tilt.Quo(tilt, t.normLo)
+	reachLo := new(big.Rat).Mul(r.Lo, t.m.Lo)
+	reachHi := new(big.Rat).Mul(r.Hi, t.m.Hi)
 	held := new(big.Rat).SetFloat64(radius)
 	radial := proofbound.RatMax(new(big.Rat).Sub(reachHi, held), new(big.Rat).Sub(held, reachLo))
 	if radial.Sign() < 0 {
@@ -449,6 +469,25 @@ func (p placedLeaves) point(v proofbound.IvVec3) proofbound.IvVec3 {
 	return proofbound.IvVec3Add(p.dir(v), p.tr)
 }
 
+// latitudeFrame is what LatitudeGap reads that no junction enters: the axis anchor and direction over the leaves, and
+// the circle terms of the two placed directions against the held axis.
+type latitudeFrame struct {
+	a3, w proofbound.IvVec3
+	terms circleTerms
+}
+
+func (l RevolveLift) latitudeFrame(p placedLeaves, ab AxisBound, xform r3.Transform, axis r3.Vec) (latitudeFrame, bool) {
+	compute := func() (latitudeFrame, bool) {
+		a3, w, e0, e1 := p.basis()
+		terms, ok := circleTermsOf(p.dir(e0), p.dir(e1), axis)
+		return latitudeFrame{a3: a3, w: w, terms: terms}, ok
+	}
+	if l.Reads == nil {
+		return compute()
+	}
+	return readOnce(&l.Reads.latitude, readKey{lift: l, ab: ab, xform: xform, axis: axis}, compute)
+}
+
 // LatitudeGap is an Edge's curve bound for a junction's latitude circle or
 // arc: the recorded plane-local point (u, v), within uv, swept about the
 // axis the record names (its anchor and direction widened by ab) and placed
@@ -471,9 +510,12 @@ func (l RevolveLift) LatitudeGap(ab AxisBound, xform r3.Transform, u, v float64,
 	if rho.Hi.Sign() < 0 {
 		rho = proofbound.IntervalNeg(rho)
 	}
-	a3, w, e0, e1 := p.basis()
-	c := p.point(proofbound.IvVec3Add(a3, proofbound.IvVec3Mul(w, z)))
-	return CircleGap(c, p.dir(e0), p.dir(e1), rho, center, axis, radius)
+	f, ok := l.latitudeFrame(p, ab, xform, axis)
+	if !ok {
+		return math.Inf(1)
+	}
+	c := p.point(proofbound.IvVec3Add(f.a3, proofbound.IvVec3Mul(f.w, z)))
+	return f.terms.gap(c, rho, center, radius)
 }
 
 // CapArcGap is an Edge's curve bound for a partial sweep's cap copy of a

@@ -14,12 +14,16 @@ type Reads struct {
 	swept  atomic.Pointer[read[SweptPoints]]
 	leaves atomic.Pointer[read[placedLeaves]]
 	wall   atomic.Pointer[read[wallRead]]
+	// latitude is what every latitude circle of one build shares.
+	latitude atomic.Pointer[read[latitudeFrame]]
 }
 
 type readKey struct {
 	lift  RevolveLift
 	ab    AxisBound
 	xform r3.Transform
+	// axis is the held circle axis of a latitude read, and zero for every other read.
+	axis r3.Vec
 }
 
 type read[T any] struct {

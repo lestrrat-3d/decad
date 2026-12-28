@@ -26,6 +26,14 @@ func (pw *ProfileWalks) WithIntegrals(ig Integrals, order freeform.MomentIntegra
 	return &out
 }
 
+// Kept is WithIntegrals for a set a payload holds on to: Profile is the set's own snapshot of the record too, so an
+// edit through a slice the source record shares cannot make the walks match a record they were not resolved from.
+func (pw *ProfileWalks) Kept(ig Integrals, order freeform.MomentIntegralOrder) *ProfileWalks {
+	out := pw.WithIntegrals(ig, order)
+	out.Profile = out.integralProfile
+	return out
+}
+
 // EvaluatorIntegralsUncheckedContext reads a bit-identical record's integration
 // where pw keeps one to the same order, and integrates the profile otherwise.
 // Where resolving the record's walks charged nothing, which only a record of
