@@ -2181,6 +2181,8 @@ including a certified crossing of one circle-prism cap. The
 exact slab profiles of a stack-backed BRep or of any stacked prism (a blind
 pocket, a boss, a cavity) can be cut strictly inside one
 slab by a plane preserving their recorded coordinates, one profile per region.
+A rounded slot or notch shell sections along any of its cardinal axes,
+with a bounded radius where a plane cuts through the rounded cavity transition.
 Where the recorded outline of a prism or slab lies a proven distance from the
 exact one, as after joining cylinders, the profiles carry that distance and are
 bounded. A mesh Union, Cut
@@ -9314,6 +9316,9 @@ point-Loft tooth, still carrying its join record) is the exception to
 rebuilds it with finer caps until its bound is at most maxBound. The result
 has new vertices and readings and keeps the bound for later Unions and Cuts.
 
+An exact bore across a bore keeps its faces and can chord them anew when the
+original mesh is too coarse for maxBound.
+
 maxBound is a length: wrong kind is ErrUnitKind, non-finite ErrNotFinite,
 negative ErrNegativeMagnitude and zero ErrDegenerate. A nil context or body
 is ErrDegenerate, returned by Do. A canceled context stops the certificate before the
@@ -9985,8 +9990,10 @@ brep result that reads as a prism along some reference axis, such as a
 drilled bar (modify-general §3.2); outward it must read along one axis
 only. A rectangular plate with rectangular bosses of one height, rectangular
 blind pockets of one depth more than 2t apart, or round bosses of one height
-builds an inward cavity
-(modify-general §3.1a–§3.1c). Other receivers return ErrUnsupported after the
+builds an inward cavity (modify-general §3.1a–§3.1c).
+A rectangular block with a top slot or corner
+notch can also build an inward cavity with rounded inner corners (§3.1g).
+Other receivers return ErrUnsupported after the
 stage-1 gates pass — a partial revolve, and brep or stacked results outside
 those classes (SG2). A convex mesh Boolean result whose faces all keep an
 exact plane tag and whose edges all meet at valence-3 vertices, such as the
@@ -10112,6 +10119,8 @@ nested rectangular slabs, or round bosses of one height on a rectangular plate: 
 boss top or the plate bottom inward builds the plate and boss cavity with
 rounded root patches (modify-general §3.1a, §3.1c).
 A coaxial two-level counterbore has a separate inward route (§3.1e).
+A rectangular block with a top slot or corner notch can shell inward with
+rounded inner corners when the cap opposite the cut is removed (§3.1g).
 
 <a name="ShellCommand.Do"></a>
 #### func (\*ShellCommand) Do
