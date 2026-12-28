@@ -60,12 +60,6 @@ func countPlannedSweep(budget *revolveCandidateBudget, boxes [][2]r3.Vec, gap re
 	if visits > budget.remaining {
 		return 0, false, budget.stepN(visits)
 	}
-	// For a box in p's row neither compare on the sweep's axis can pass: its start is within the margin of p's end,
-	// and no earlier than p's start. So a fast gap reads the other two axes, held in sweep order.
-	var sides []sweepSides
-	if gap.fast {
-		sides = sideBoxes(boxes, order)
-	}
 	var pairs, seen uint64
 	for p, id := range order {
 		if seen-pairs >= spare {
@@ -81,19 +75,18 @@ func countPlannedSweep(budget *revolveCandidateBudget, boxes [][2]r3.Vec, gap re
 				return 0, false, err
 			}
 			end := min(next, ends[p])
-			switch {
-			case !gap.fast:
+			// The fast compares of gap.separates are written out here, where a call for each pair costs more than they do.
+			if gap.fast {
 				for _, other := range order[q:end] {
-					if !gap.separates(lo, hi, &boxes[other]) {
+					b := &boxes[other]
+					if !(b[0].X-hi.X > gap.next || lo.X-b[1].X > gap.next || b[0].Y-hi.Y > gap.next ||
+						lo.Y-b[1].Y > gap.next || b[0].Z-hi.Z > gap.next || lo.Z-b[1].Z > gap.next) {
 						pairs++
 					}
 				}
-			case q < end:
-				a := sides[p]
-				for i := range sides[q:end] {
-					b := &sides[q+i]
-					if !(b.lo1-a.hi1 > gap.next || a.lo1-b.hi1 > gap.next ||
-						b.lo2-a.hi2 > gap.next || a.lo2-b.hi2 > gap.next) {
+			} else {
+				for _, other := range order[q:end] {
+					if !gap.separates(lo, hi, &boxes[other]) {
 						pairs++
 					}
 				}
@@ -102,21 +95,6 @@ func countPlannedSweep(budget *revolveCandidateBudget, boxes [][2]r3.Vec, gap re
 		}
 	}
 	return pairs, true, nil
-}
-
-// sweepSides is a box's extent on the two axes the sweep does not sort by.
-type sweepSides struct{ lo1, hi1, lo2, hi2 float64 }
-
-// sideBoxes is the sweepSides of the boxes in order, which planSweepVisits sorted on revolveBoxSweepAxis.
-func sideBoxes(boxes [][2]r3.Vec, order []int32) []sweepSides {
-	axis := revolveBoxSweepAxis(boxes)
-	first, second := (axis+1)%3, (axis+2)%3
-	sides := make([]sweepSides, len(order))
-	for p, id := range order {
-		lo, hi := boxes[id][0], boxes[id][1]
-		sides[p] = sweepSides{boxCoord(lo, first), boxCoord(hi, first), boxCoord(lo, second), boxCoord(hi, second)}
-	}
-	return sides
 }
 
 // sweepStart is a box's start on the sweep's axis and its index.
