@@ -9,72 +9,56 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// parallelOrthoLimit is how far a float frame may be from orthonormal and
-// still be read in closed form. A frame further off takes the root search.
-const parallelOrthoLimit = 1e-12
-
-// ParallelLineCircleCrits is the closed form of LineCircleBracketCrits for a
-// line whose direction lies exactly in the circle's plane. With h the height of
-// the line over that plane and delta the signed distance from the circle's
-// centre to the line within it, the squared distance from the circle point at θ
-// is h² + (delta + R·cos(θ−phi))². Its critical azimuths are phi and phi+π,
-// and, where the line crosses the circle, the two with cos(θ−phi) = −delta/R.
+// ParallelSegmentCircleCrits is the closed form of LineCircleBracketCrits for
+// the segment a b, of unit direction u, in a plane exactly parallel to the
+// circle's. With h the height between the planes and delta the in-plane signed
+// distance from the centre to the line, the squared distance from the circle
+// point at θ is h² + (delta + R·cos(θ−phi))². Its critical azimuths are phi,
+// phi+π and, where the line crosses the circle, the two crossing ones.
 //
-// crits holds the values at phi and phi+π. cross holds the line feet of the two
-// crossing azimuths, and is empty when the line misses the circle. The values at
-// the crossing azimuths are not returned: the caller may use crits only when it
-// rejects every foot in cross.
+// The values at phi and phi+π are returned. A crossing azimuth's foot is a line
+// point at in-plane distance R from the centre, so it is left out only where the
+// whole segment stays farther than a margin from that radius, and the trim
+// would discard it.
 //
-// ok is false, and the caller takes LineCircleBracketCrits, when the direction
-// is not exactly in the plane, when the line is within 1000 slacks of tangent,
-// when the frame is off orthonormal, or when an input or a squared distance is
-// not finite.
-func (e *Engine) ParallelLineCircleCrits(cp CircleParam, center, refU, refV, la, ld r3.Vec) (crits []clearance.SpineCrit, cross []r3.Vec, ok bool) {
-	if e.Context.Err() != nil || !proofbound.AllFinite([]r3.Vec{center, refU, refV, la, ld}) {
-		return nil, nil, false
+// ok is false, and the caller takes LineCircleBracketCrits, unless refU and
+// refV are exactly orthonormal, b−a lies exactly in their plane, and the segment
+// stays that far from the radius.
+func (e *Engine) ParallelSegmentCircleCrits(cp CircleParam, center, refU, refV, a, b, u r3.Vec) ([]clearance.SpineCrit, bool) {
+	if e.Context.Err() != nil || !proofbound.AllFinite([]r3.Vec{center, refU, refV, a, b, u}) {
+		return nil, false
 	}
-	if !(math.Abs(refU.Dot(refU)-1) <= parallelOrthoLimit && math.Abs(refV.Dot(refV)-1) <= parallelOrthoLimit &&
-		math.Abs(refU.Dot(refV)) <= parallelOrthoLimit && math.Abs(ld.Dot(ld)-1) <= parallelOrthoLimit) {
-		return nil, nil, false
+	du, dv := proofarith.DyVec(refU), proofarith.DyVec(refV)
+	one, zero := proofarith.DyOfFinite(1), proofarith.DyZero()
+	along := proofarith.DvSub(proofarith.DyVec(b), proofarith.DyVec(a))
+	if proofarith.DyCmp(proofarith.DvDot(du, du), one) != 0 || proofarith.DyCmp(proofarith.DvDot(dv, dv), one) != 0 ||
+		proofarith.DyCmp(proofarith.DvDot(du, dv), zero) != 0 ||
+		proofarith.DyCmp(proofarith.DvDot(along, proofarith.DvCross(du, dv)), zero) != 0 {
+		return nil, false
 	}
-	normal := proofarith.DvCross(proofarith.DyVec(refU), proofarith.DyVec(refV))
-	if proofarith.DyCmp(proofarith.DvDot(proofarith.DyVec(ld), normal), proofarith.DyZero()) != 0 {
-		return nil, nil, false
+	// The segment in the circle's plane, from the centre.
+	ra, rb := a.Sub(center), b.Sub(center)
+	ax, ay := ra.Dot(refU), ra.Dot(refV)
+	bx, by := rb.Dot(refU), rb.Dot(refV)
+	dx, dy := bx-ax, by-ay
+	t := math.Max(0, math.Min(1, -(ax*dx+ay*dy)/(dx*dx+dy*dy)))
+	nearest := math.Hypot(ax+t*dx, ay+t*dy)
+	farthest := math.Max(math.Hypot(ax, ay), math.Hypot(bx, by))
+	margin := e.Tolerance + 1000*e.Slack + clearance.EnvelopeCharge([]r3.Vec{center, a, b}, cp.R)
+	if !(nearest-cp.R > margin || cp.R-farthest > margin) {
+		return nil, false
 	}
-	m := center.Sub(la)
-	mu, mv := m.Dot(refU), m.Dot(refV)
-	if proofbound.IsNonFinite(m.Dot(m)+cp.R*cp.R) || proofbound.IsNonFinite(2*cp.R*mu) ||
-		proofbound.IsNonFinite(2*cp.R*mv) {
-		return nil, nil, false
-	}
-	alpha, beta := ld.Dot(refU), ld.Dot(refV)
-	delta := (alpha*mv - beta*mu) / math.Hypot(alpha, beta)
-	phi := math.Atan2(alpha, -beta)
-	margin := 1000 * e.Slack
-	// at is the circle point at th and its foot on the line.
-	at := func(th float64) (r3.Vec, r3.Vec) {
-		sin, cos := math.Sincos(th)
-		q := center.Add(refU.Scale(cp.R * cos)).Add(refV.Scale(cp.R * sin))
-		return q, clearance.LinePoint(la, ld, q)
-	}
-	switch {
-	case margin > 0 && math.Abs(delta)-cp.R > margin:
-	case margin > 0 && cp.R-math.Abs(delta) > margin:
-		turn := math.Acos(-delta / cp.R)
-		_, low := at(phi - turn)
-		_, high := at(phi + turn)
-		cross = []r3.Vec{low, high}
-	default:
-		return nil, nil, false
-	}
-	g := lineCircleDist(cp, [3]float64{la.X, la.Y, la.Z}, [3]float64{ld.X, ld.Y, ld.Z})
+	g := lineCircleDist(cp, [3]float64{a.X, a.Y, a.Z}, [3]float64{u.X, u.Y, u.Z})
+	phi := math.Atan2(u.Dot(refU), -u.Dot(refV))
+	var crits []clearance.SpineCrit
 	for _, th := range []float64{phi, phi + math.Pi} {
 		v := g(th)
 		if proofbound.IsNonFinite(v) {
-			return nil, nil, false
+			return nil, false
 		}
-		q, foot := at(th)
-		crits = append(crits, clearance.SpineCrit{Lo: v - e.Slack, Hi: v + e.Slack, Fa: foot, Fb: q})
+		sin, cos := math.Sincos(th)
+		q := center.Add(refU.Scale(cp.R * cos)).Add(refV.Scale(cp.R * sin))
+		crits = append(crits, clearance.SpineCrit{Lo: v - e.Slack, Hi: v + e.Slack, Fa: clearance.LinePoint(a, u, q), Fb: q})
 	}
-	return crits, cross, true
+	return crits, true
 }
