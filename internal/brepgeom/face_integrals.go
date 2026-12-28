@@ -112,10 +112,18 @@ func IntegrateFaces(ctx context.Context, count int, read func(int) (FaceMeasure,
 	if !(heldVolume > 0) {
 		return FaceReadings{}, fmt.Errorf(`%w: a brep body encloses no volume`, decaderr.ErrDegenerate)
 	}
-	volumeScalar := proofbound.MeasuredScalar(heldVolume,
-		proofbound.AbsSumUpper(proofbound.IntervalFloatError(volume, heldVolume), displaced))
-	readings := FaceReadings{Volume: volumeScalar, Area: area}
 	exact := displaced == 0 && volume.Lo.Cmp(volume.Hi) == 0
+	// For an exact integral the float conversion is the only allowance.
+	// Adding zero to it would round the published bound upward twice.
+	round := proofbound.IntervalFloatError(volume, heldVolume)
+	var bound float64
+	if exact {
+		bound = proofbound.AbsSumUpper(round)
+	} else {
+		bound = proofbound.AbsSumUpper(round, displaced)
+	}
+	volumeScalar := proofbound.MeasuredScalar(heldVolume, bound)
+	readings := FaceReadings{Volume: volumeScalar, Area: area}
 	for i := range moments {
 		exact = exact && moments[i].Lo.Cmp(moments[i].Hi) == 0
 	}
