@@ -284,8 +284,6 @@ func ProjectKeeping(ctx context.Context, verts []r3.Vec, tris [][3]int, cam rast
 func splitEdge(p, q r3.Vec, cover *coverage, proj raster.Projection, depths []float64, lines *Lines) {
 	at := samplesOf(p, q, proj)
 	samples := at.count
-	var front []int // the triangles cover can find in front of this edge
-	searched := false
 	visibleAt := func(k int) bool {
 		x, y, depth := at.project(k, &proj)
 		near, slope := nearest(depths, &proj, x, y)
@@ -301,10 +299,7 @@ func splitEdge(p, q r3.Vec, cover *coverage, proj raster.Projection, depths []fl
 		if cover == nil || !anyNotNearer(depths, &proj, x, y, limit) {
 			return false
 		}
-		if !searched {
-			front, searched = cover.along(p, q), true
-		}
-		return !cover.covers(front, x, y, limit)
+		return !cover.covers(x, y, limit)
 	}
 	runs := []run{{first: 0, visible: visibleAt(0)}}
 	for k := 1; k < samples; k++ {
