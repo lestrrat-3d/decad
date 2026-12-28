@@ -3820,6 +3820,22 @@ builds a faceted result; a later `Shell` refuses without a view
 face views refuse it because they omit its patch faces. Mesh booleans use its
 verified tessellation.
 
+**Orthogonal plate.** Rectangular bosses of one height can also stand on a plate whose exact lower outline
+has right-angle sides and through holes of the same kind. Each whole edge moves by the wall thickness to its
+left. Adjacent shifted carriers meet in a miter at a left turn and take a quarter circle about the original
+vertex at a right turn. This shrinks the outside outline and grows a clockwise hole. Collinear pieces merge
+before the gate. Each side must exceed twice the wall thickness, and nonadjacent edges, including edges of
+different loops, must be separated by more than twice the thickness along at least one section axis. Under
+these gates only the two adjacent carriers can affect a corner, and no offset can acquire a new intersection.
+Every shifted coordinate must be exact. A boss root must be inside the material and more than the thickness
+from the outline and holes by the same coordinate separation test. Other profiles stay on the following route.
+
+The lower cavity has the inset outer boundary and a wall around each grown through hole. The cavity floor
+and ledge carry those holes, and an opening at the plate bottom keeps a separate rim around each hole.
+The plate and the lower cavity both use bounded section integrals of the recorded lines and arcs.
+The upper cavity and rectangular root transitions use the same volume, first-moment and mesh calculations
+as on a rectangular plate. The exact rectangular route continues to use its closed forms.
+
 #### 3.1b Exact rectangular blind-pocket shell
 
 Before route S's through-cut reading, `stackedshell.Build` admits two slabs in

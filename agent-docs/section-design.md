@@ -116,6 +116,22 @@ held on the coordinate grid. Moving the radius moves each arc, tangent line and 
 most that displacement in the plane. The bounded profile also charges reconstruction. The section recipe
 stays with the shell under rigid placement and is dropped when a later BRep build changes geometry.
 
+## Cardinal section of a rectangular-boss shell
+
+A horizontal section uses the stock plate or boss profiles at the plane's level. Below the root band, the
+inset cavity profile cuts out the inner opening and the hole linings form their own regions. Through the root
+band, each cavity rectangle shrinks by the root's circular setback. Both coordinates of a rectangle corner
+can move with the held setback, so the section bound charges twice the radius error.
+
+A vertical section intersects the stock and inset plate outlines with a line. The inset's quarter circles
+give one intersection over each arc's open run, with its square-root rounding enclosed. Above the plate and
+the cavity ledge, the cut boss and root outlines extend the interval they belong to. A root arc ends at the
+height where its setback reaches the plane's distance to a boss side, or continues up to the cap if the
+plane crosses the upper cavity. The arc's polygon takes equal setback steps. For radius `t` and a step
+`h`, the squared chord length is at most `2th` and its sagitta at most `h/2`. The section charges that
+sagitta and station rounding. At an open plate bottom, each cavity joins the outside section along its
+opening.
+
 ## Displaced outline of a slab stack
 
 Input class: a prism, stacked prism or stack-backed BRep whose recorded section

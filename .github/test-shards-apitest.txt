@@ -765,6 +765,7 @@
 3	0.01	TestShellCupFloorCarriesThicknessConversion
 3	0.10	TestShellCupHoledTessellate
 3	0.01	TestShellCupUndercutsBox
+3	0.40	TestShellOrthogonalPlateWithRectangularBoss
 3	0.06	TestShellSideOpeningOblique
 3	0.01	TestSolidFromMeshIgnoresUnusedVertex
 3	0.01	TestSolidFromMeshReadsATetrahedron
