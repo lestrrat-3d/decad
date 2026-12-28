@@ -138,8 +138,9 @@ func (c *ThreadCommand) Form(form ThreadForm) *ThreadCommand {
 
 // LeadIn cuts a 45 degree chamfer of the given distance on each convex end of the
 // threaded face before the thread, so a screw or a nut starts without a burr
-// (agent-docs/thread-design.md §7). distance is a positive length. A face with no
-// convex circular end is ErrDegenerate. A second call to LeadIn or
+// (agent-docs/thread-design.md §7). A rim [Edge.Wedge] reads reflex, such as the
+// foot of a rod where it meets a head, is not an end. distance is a positive
+// length. A face with no convex circular end is ErrDegenerate. A second call to LeadIn or
 // [ThreadCommand.LeadInAngle] replaces the first.
 func (c *ThreadCommand) LeadIn(distance units.Value) *ThreadCommand {
 	c.spec.leadIn, c.spec.leadAngle, c.spec.leadSet, c.spec.angleSet = distance, units.Value{}, true, false
@@ -358,11 +359,12 @@ func threadOn(ctx context.Context, d *Document, b, shape *Body, spec threadSpec,
 }
 
 // threadLeadInEdges lists the convex circular edges of face, the rims at its
-// ends where a lead-in chamfer bevels the thread's start.
+// ends where a lead-in chamfer bevels the thread's start. The foot of a rod on a
+// Union result reads convex and is a reflex wedge, so it is left alone.
 func threadLeadInEdges(face *Face) []*Edge {
 	var out []*Edge
 	for _, e := range face.Edges() {
-		if _, ok := e.Curve().(Circle3); ok && e.IsConvex() {
+		if _, ok := e.Curve().(Circle3); ok && e.IsConvex() && e.Wedge() != WedgeReflex {
 			out = append(out, e)
 		}
 	}
