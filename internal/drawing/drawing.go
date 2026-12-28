@@ -226,7 +226,7 @@ type edgeKey [2]int
 // depth buffer: a sample is hidden when a triangle in front of it covers its
 // pixel or a neighbouring one. A sample of an edge that is only a silhouette of
 // a smooth surface is hidden only when all of those nine pixels are also nearer
-// than it. The result is exact to a pixel of that buffer, so
+// than it, or a triangle in front of it covers the sample itself. The result is exact to a pixel of that buffer, so
 // an edge that passes behind a surface by less than two pixels of its size plus
 // twice the surface's depth change per pixel reads as visible. The segments are
 // ordered by edge, lower vertex first, then along the edge.
@@ -262,9 +262,10 @@ func ProjectKeeping(ctx context.Context, verts []r3.Vec, tris [][3]int, cam rast
 	if len(edges) >= minParallelEdges {
 		workers := min(orderedwork.Workers(ctx, orderedwork.EachWorkers(len(edges), minParallelEdges)), orderedwork.MaxEachWorkers)
 		if workers > 1 {
-			return splitEdgesParallel(ctx, verts, edges, outline, proj, depths, workers)
+			return splitEdgesParallel(ctx, verts, edges, outline, newCoverage(verts, tris, proj), proj, depths, workers)
 		}
 	}
+	cover := newCoverage(verts, tris, proj)
 	var lines Lines
 	for i, e := range edges {
 		if i%256 == 0 {
@@ -272,16 +273,19 @@ func ProjectKeeping(ctx context.Context, verts []r3.Vec, tris [][3]int, cam rast
 				return Lines{}, err
 			}
 		}
-		splitEdge(verts[e[0]], verts[e[1]], outline[i] == 1, proj, depths, &lines)
+		splitEdge(verts[e[0]], verts[e[1]], cover.of(outline[i]), proj, depths, &lines)
 	}
 	return lines, nil
 }
 
 // splitEdge cuts the edge from p to q into visible and hidden runs and appends
-// them to lines. outline says the edge is only a silhouette (featureEdges).
-func splitEdge(p, q r3.Vec, outline bool, proj raster.Projection, depths []float64, lines *Lines) {
+// them to lines. cover is nil unless the edge is only a silhouette
+// (featureEdges).
+func splitEdge(p, q r3.Vec, cover *coverage, proj raster.Projection, depths []float64, lines *Lines) {
 	at := samplesOf(p, q, proj)
 	samples := at.count
+	var front []int // the triangles cover can find in front of this edge
+	searched := false
 	visibleAt := func(k int) bool {
 		x, y, depth := at.project(k, &proj)
 		near, slope := nearest(depths, &proj, x, y)
@@ -291,8 +295,16 @@ func splitEdge(p, q r3.Vec, outline bool, proj raster.Projection, depths []float
 		// A curved surface's depth changes fastest right at its silhouette, faster
 		// than slope, measured a pixel inward, says: the surface then reads as in
 		// front of its own outline. Such an outline has bare background or a farther
-		// surface beside it, which an edge behind a surface does not.
-		return outline && anyNotNearer(depths, &proj, x, y, depth-proj.DepthTolerance(depth))
+		// surface beside it. So can an edge just inside the outline of a surface in
+		// front, which only the triangles themselves tell apart.
+		limit := depth - proj.DepthTolerance(depth)
+		if cover == nil || !anyNotNearer(depths, &proj, x, y, limit) {
+			return false
+		}
+		if !searched {
+			front, searched = cover.along(p, q), true
+		}
+		return !cover.covers(front, x, y, limit)
 	}
 	runs := []run{{first: 0, visible: visibleAt(0)}}
 	for k := 1; k < samples; k++ {

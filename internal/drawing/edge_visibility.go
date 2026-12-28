@@ -12,7 +12,7 @@ const minParallelEdges = 128
 
 // Each edge reads the completed depth buffer and owns its output slices.
 // Append after the workers join to preserve the sorted edge and run order.
-func splitEdgesParallel(ctx context.Context, verts []r3.Vec, edges []edgeKey, outline []int,
+func splitEdgesParallel(ctx context.Context, verts []r3.Vec, edges []edgeKey, outline []int, cover *coverage,
 	proj raster.Projection, depths []float64, workers int) (Lines, error) {
 	order := make([]int, len(edges))
 	for i := range order {
@@ -21,7 +21,7 @@ func splitEdgesParallel(ctx context.Context, verts []r3.Vec, edges []edgeKey, ou
 	parts, err := orderedwork.Run(ctx, ctx, order, workers, func(_ context.Context, i int) (Lines, error) {
 		var part Lines
 		e := edges[i]
-		splitEdge(verts[e[0]], verts[e[1]], outline[i] == 1, proj, depths, &part)
+		splitEdge(verts[e[0]], verts[e[1]], cover.of(outline[i]), proj, depths, &part)
 		return part, nil
 	})
 	if err != nil {
