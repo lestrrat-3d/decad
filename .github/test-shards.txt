@@ -783,3 +783,5 @@
 10	0.30	TestSecondShapeKeepsTheSharpWallMark
 15	0.01	TestSectionWallEntireReachClearsEdits
 15	0.01	TestSectionWallStopsCanceledChordScans
+5	0.01	TestDigestStatesRoundedTubeSlot
+5	0.50	TestVerifyPairBorrowsARoundedSlotsOrdinaryCut
