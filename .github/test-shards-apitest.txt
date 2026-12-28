@@ -4345,3 +4345,4 @@
 15	0.10	TestFlankedPocketExclusions
 15	0.50	TestFlankedPocketReaders
 10	0.20	TestLongEdgeBlendOnASideNotch
+10	0.20	TestBlendCountersinkShoulder
