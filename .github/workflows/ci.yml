@@ -519,7 +519,7 @@ jobs:
         shell: bash
         run: |
           timeout=10m
-          budget=240
+          budget=300
           run_shard() {
             local bin="$GITHUB_WORKSPACE/race-bin/$1" shards="$2" dir="$3"
             chmod +x "$bin"
