@@ -37,10 +37,10 @@ var recordFields = map[reflect.Type]string{
 	reflect.TypeFor[revolveseat.Bored]():     "Turned Tool Plate Posts Loops Ends",
 	reflect.TypeFor[stackedrecord.Payload](): "Slabs Interfaces Frame Xform SectionDelta Rounded RepeatInsetLocal ClosedShell Upstream",
 	reflect.TypeFor[stackedrecord.Slab]():    "Regions Z0 Z1 Z0Delta Z1Delta Z0Denoted Z1Denoted",
-	reflect.TypeFor[breprecord.Payload](): "InsetRim Faces Xform Stack PointQueryCut PointQueryBlend SlabCut GridEdgeBlend CarrierCharge SectionPair LoopBands Junctions BossShell SidePocket " +
+	reflect.TypeFor[breprecord.Payload](): "InsetRim Faces Xform Stack MeshChord PointQueryCut PointQueryBlend SlabCut GridEdgeBlend CarrierCharge SectionPair LoopBands Junctions BossShell SidePocket " +
 		"PocketShell LoopPatches BoxBevel Upstream Reads Walks RoundedTubeSlot",
 	reflect.TypeFor[breprecord.Face](): "InsetWall Frame Region Outward Sweep Wall Z0 Z1 Z0Delta Z1Delta Denoted Side0 Side1 Delta Role Blend " +
-		"WallCarrier WallLine CarrierKnown CarrierDelta Rounded Rim0Cuts Rim1Cuts",
+		"WallCarrier WallLine CarrierKnown CarrierDelta Rounded Rim0Cuts Rim1Cuts Joined",
 	reflect.TypeFor[breprecord.LoopBand](): "Face Loop Orig Setback Sigma Kind Selected CapWalk CapArc Terminals Restore Walks Corners " +
 		"SphereFaces Motion",
 	reflect.TypeFor[capblend.Payload](): "Profile Frame Z0 Z1 Z0Delta Z1Delta Z1Denoted Xform Rounded Start End StartLoops EndLoops " +

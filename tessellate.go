@@ -260,7 +260,24 @@ func readerMesh(ctx context.Context, b *Body, tol units.Value, verify Verificati
 	if o := b.proven(ctx); o != b && !b.cut.exact {
 		return b.cutMesh(ctx, o, tol, verify)
 	}
-	return ownMesh(ctx, b, tol, verify)
+	return ownMesh(ctx, b, recordedChord(b, tol), verify)
+}
+
+// recordedChord raises a tolerance finer than the chord an exact record holds its meshes at (brepPayload.MeshChord) to
+// that chord, so a reader answers from the mesh the body holds. Every other tolerance stays, a refused one too.
+func recordedChord(b *Body, tol units.Value) units.Value {
+	if b == nil {
+		return tol
+	}
+	bp, ok := ownNode(b).ReadPayload().(brepPayload)
+	if !ok || bp.MeshChord == 0 {
+		return tol
+	}
+	chord, err := sectionrecord.MagnitudeIn(tol, units.Length, units.Millimeter, "the chord tolerance")
+	if err != nil || chord == 0 || chord >= bp.MeshChord {
+		return tol
+	}
+	return units.Millimeters(bp.MeshChord)
 }
 
 // ownMesh is the mesh of the surface b itself holds. Verify changes nothing in it but its proofs. Where Verify found a

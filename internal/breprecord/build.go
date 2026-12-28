@@ -191,7 +191,8 @@ func build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 		}
 		faces[fi] = face
 	}
-	if err := topobuild.AttachFaceLoops(ctx, faces); err != nil {
+	published := joinFaces(alloc, bp, faces)
+	if err := topobuild.AttachFaceLoops(ctx, published); err != nil {
 		return nil, err
 	}
 	bands, err := attachLoopBands(ctx, alloc, body, ref, bp, open)
@@ -220,7 +221,7 @@ func build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 		}
 		bands.patches = append(bands.patches, patches...)
 	}
-	allFaces := append(faces, bands.patches...)
+	allFaces := append(published, bands.patches...)
 	if outerFaces, closed := bp.closedCavity(); closed {
 		var lumps []*topo.Lump
 		lumps, err = closedBossShellLumps(alloc, allFaces, outerFaces)
@@ -247,6 +248,9 @@ func build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 	// Every face frame is a signed permutation of the first (Embeds), so
 	// each face's map has the first face's determinant and defect.
 	if err := prismrecord.ChargeMap(body, bp.Faces[0].Frame, bp.Xform); err != nil {
+		return nil, err
+	}
+	if err := bp.holdMeshChord(body); err != nil {
 		return nil, err
 	}
 	bp.LoopPatches = bands.geom

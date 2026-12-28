@@ -85,6 +85,10 @@ type cbBuild struct {
 	// (stepped_cut.go), nil for a single prism X. When set, x is the
 	// stack's envelope and every X carrier reads from steps.
 	steps []prismrecord.Payload
+	// union keeps Y's part outside X (raised_rod.go), and inside counts Y's
+	// faces that lie wholly inside X and so go.
+	union  bool
+	inside int
 }
 
 // errCBMiss marks a topology this increment's reach does not cover, decided
@@ -242,7 +246,8 @@ func (b *cbBuild) run(ctx context.Context) (breprecord.Payload, error) {
 			own []cbSeg, other [][]cbSeg, cut bool) error {
 			return b.decide(ctx, c, []cbFrame{b.fX, b.fG, b.fE}[frame], level, outward, own, nil, other, cut)
 		},
-		Miss: errCBMiss,
+		Miss:  errCBMiss,
+		Union: b.union,
 	}
 	if b.steps != nil {
 		hooks.XSlice = func(ctx context.Context, f cbCarrier, frame CrossingFrame) ([][]cbSeg, error) {
@@ -462,6 +467,18 @@ func (b *cbBuild) decide(ctx context.Context, f cbCarrier, frame cbFrame, level 
 	tool := momentinput.Profile{Outer: toLoop(other[0])}
 	target := prismrecord.Payload{Profile: a}
 	toolP := prismrecord.Payload{Profile: tool}
+	if b.union && f.op == cbY {
+		// A − B is empty where sketch places A inside B, which the crossing
+		// scene below does not answer.
+		_, _, _, nestedIsB, resolved, err := prismcells.ResolveIntersect(ctx, b.budget, a, tool, &prismcells.Reexpression{Identity: true})
+		if err != nil {
+			return err
+		}
+		if resolved && !nestedIsB {
+			b.inside++
+			return nil
+		}
+	}
 	if segments, within, err := prismcells.RegionsWithinWorkCap(b.budget, target.Profile, toolP.Profile); err != nil || !within {
 		if err != nil {
 			return err

@@ -4114,6 +4114,44 @@ takes keeps its record, its face order and its roles.
   the mesh path. Every body it builds keeps the recipe of the mesh path's body
   ("Operations that cannot read the record"). A turned part is read once a Boolean has made it a BRep record.
 
+##### Box standing out of a rod
+
+A `Union` whose second operand is a box running out through a round wall, such as
+the tool of an `Emboss` raised on a rod, is class B's crossing build read for a
+union (`tryRaisedRod`, `internal/classbgeom/raised_rod.go`). The rod's wall is cut
+where the box passes through it, the box keeps the part of each face that stands
+outside the rod, and both caps stay whole.
+
+It builds only where all of these hold, and every other pair keeps the mesh
+Boolean: the first operand is one whole circle, the second a section of four
+lines, its axis square to the rod's, neither flush with a face of the other, the
+window it cuts lies strictly between the rod's two ends, and exactly one of its
+end faces lies inside the rod.
+
+The record holds the wall as three swept faces, the two full bands below and above
+the window and the arc beside it, all carrying one `Face.Joined` number. The build
+publishes them as one cylinder face with three loops: the two rims and the window.
+So a selector still finds one cylindrical face, and a second relief builds.
+
+The body is exact, so a mesh of it could be as coarse as the caller asks, while
+the mesh Boolean of the same pair holds a mesh at its chord `c`, `ChordFactor` of
+the pair's diameter or coarser, and answers from it at any tolerance. That mesh's
+bound is at least the sagitta bound `s` that `ChordCount` returns for the rod's
+stations at `c`. `s` is under `c` by any amount on a long rod, where the fewest
+three chords already meet `c`. The build therefore records `s/2` on the payload
+(`MeshChord`):
+
+- No mesh of the body is chorded coarser than `s/2`, so its bound, with the
+  rounding charged after chording, stays under `s`.
+- A point or section reader asked for a finer tolerance reads at `s/2`.
+- A `Tessellate` finer than `s/2` that the mesher refuses answers with a
+  `MeshBoundError` naming `s/2`, as the mesh Boolean's held mesh does.
+
+It is stored because a moved body's box is another one, and a scale multiplies it.
+
+The result sets `Partial`, so a later command that refuses the exact record reruns
+on the mesh Boolean of the operands.
+
 ##### Pin across several faces
 
 A pin through both prongs of a U-shaped plate, a pin through a slotted
