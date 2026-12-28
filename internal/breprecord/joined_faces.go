@@ -1,12 +1,49 @@
 package breprecord
 
 import (
+	"math"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
+	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
+
+// holdMeshChord sets MeshChord on a record with joined faces on a round wall,
+// and leaves a set one.
+//
+// The body's box is a union's operands' box, so the mesh Boolean of the pair
+// chords the round operand at c, the box's diameter times ChordFactor, or
+// coarser, and that mesh's bound is at least the sagitta bound s that
+// ChordCount returns for the operand's stations at c. s is under c by any
+// amount where the fewest three chords already meet c. The chord here is s/2,
+// so that the rounding charged after chording keeps every bound under s. It is
+// stored, since a moved body's box is another one and the mesh Boolean's mesh
+// moves with its body.
+func (bp *Payload) holdMeshChord(body *topo.Body) error {
+	if bp.MeshChord != 0 {
+		return nil
+	}
+	for _, f := range bp.Faces {
+		circle, ok := f.Wall.(sectionrecord.CircleSeg)
+		if f.Joined == 0 || !ok {
+			continue
+		}
+		walk := survey2d.SegmentWalk{Radius: circle.Radius.Base(), Th1: 2 * math.Pi, Closed: true}
+		c := body.Bounds.Max.Sub(body.Bounds.Min).Len() * meshbool.ChordFactor
+		_, sagitta, err := tessellation.ChordCount(walk, c, tessellation.ChordWalkMin(walk))
+		if err != nil {
+			return err
+		}
+		bp.MeshChord = sagitta / 2
+		return nil
+	}
+	return nil
+}
 
 // joinFaces returns the faces the body publishes: faces, with the swept faces of
 // one Face.Joined number that share edges made one face. faces stays indexed by

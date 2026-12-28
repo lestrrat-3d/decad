@@ -3,11 +3,9 @@ package breprecord
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
-	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -252,12 +250,8 @@ func build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 	if err := prismrecord.ChargeMap(body, bp.Faces[0].Frame, bp.Xform); err != nil {
 		return nil, err
 	}
-	if bp.MeshChord == 0 && slices.ContainsFunc(bp.Faces, func(f Face) bool { return f.Joined != 0 }) {
-		// The box of a union is its operands' box, whose diameter d the mesh Boolean takes its chord c from, c = d *
-		// ChordFactor. Its mesh lies at least the round operand's sagitta off the wall, over c/2 whatever the station
-		// count rounds to, so c/2 is never looser. It is stored, since a moved body's box is another one and the mesh
-		// Boolean's mesh moves with its body.
-		bp.MeshChord = body.Bounds.Max.Sub(body.Bounds.Min).Len() * meshbool.ChordFactor / 2
+	if err := bp.holdMeshChord(body); err != nil {
+		return nil, err
 	}
 	bp.LoopPatches = bands.geom
 	bp.Upstream = nil

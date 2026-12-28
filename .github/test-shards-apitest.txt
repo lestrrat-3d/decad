@@ -4357,3 +4357,4 @@
 15	2.14	TestThreadLeadInLeavesTheFootOfABolt
 15	0.47	TestEmbossRaisedReliefOnARodIsExact
 15	0.20	TestEmbossRaisedReliefOnARodReadsPointsAtAFineTolerance
+15	0.20	TestEmbossRaisedReliefOnALongRodKeepsItsBound

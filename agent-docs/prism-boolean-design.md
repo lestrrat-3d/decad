@@ -4135,15 +4135,17 @@ So a selector still finds one cylindrical face, and a second relief builds.
 
 The body is exact, so a mesh of it could be as coarse as the caller asks, while
 the mesh Boolean of the same pair holds a mesh at its chord `c`, `ChordFactor` of
-the pair's diameter, and answers from it at any tolerance. The build therefore
-records `c/2` on the payload (`MeshChord`):
+the pair's diameter or coarser, and answers from it at any tolerance. That mesh's
+bound is at least the sagitta bound `s` that `ChordCount` returns for the rod's
+stations at `c`. `s` is under `c` by any amount on a long rod, where the fewest
+three chords already meet `c`. The build therefore records `s/2` on the payload
+(`MeshChord`):
 
-- No mesh of the body is coarser than `c/2`. The mesh Boolean's mesh lies at
-  least its round operand's sagitta off the wall, and that sagitta stays over
-  `c/2` however the station count rounds, so no reading is looser.
-- A point or section reader asked for a finer tolerance reads at `c/2`.
-- A `Tessellate` finer than `c/2` that the mesher refuses answers with a
-  `MeshBoundError` naming `c/2`, as the mesh Boolean's held mesh does.
+- No mesh of the body is chorded coarser than `s/2`, so its bound, with the
+  rounding charged after chording, stays under `s`.
+- A point or section reader asked for a finer tolerance reads at `s/2`.
+- A `Tessellate` finer than `s/2` that the mesher refuses answers with a
+  `MeshBoundError` naming `s/2`, as the mesh Boolean's held mesh does.
 
 It is stored because a moved body's box is another one, and a scale multiplies it.
 

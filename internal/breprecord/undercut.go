@@ -1,6 +1,8 @@
 package breprecord
 
 import (
+	"slices"
+
 	"github.com/lestrrat-3d/decad/internal/filletband"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -8,7 +10,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
-	"slices"
 )
 
 // ListVerdict folds one face's verdict into the running faces list and
