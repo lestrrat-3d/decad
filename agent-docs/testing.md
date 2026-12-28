@@ -55,7 +55,7 @@ required gate until the change is tested from a trusted branch.
 - ALWAYS run `go test . ./apitest/ -run '^TestCI'` before pushing any
   test-name change.
 - Put a new test in the last numbered shard declared in the CI matrix. When that
-  shard would then end above about 220 s of its 240 s budget, put the test by
+  shard would then end above about 220 s of its 300 s budget, put the test by
   measured weight in a shard with room. No shard may end above about 220 s. Tests
   already listed do not move.
 - State a new test's measured weight. Measure the test alone and run

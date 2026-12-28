@@ -880,7 +880,7 @@ malformed weights/knots/indices, missing second use and rounding at a seam.
 Report bounded diagnostics and exercise their failure path on small fixtures.
 
 Measure new race costs individually before shard placement. Keep existing CI
-limits including the 240 s shard gate. The repo's test manifests and private
+limits including the 300 s shard gate. The repo's test manifests and private
 pin follow [`testing.md`](testing.md). Pair Decad and `decad-test` PRs and
 merge tests first after independent review and green checks. Merge the main
 branch and renew the private pin if another slice changes the shared manifests
