@@ -52,6 +52,9 @@ func AngularSequence(input AngularInput, n int) (RevolveAngular, error) {
 	if haveDen {
 		diff = proofbound.IntervalSub(enc1, enc0)
 	}
+	// A sweep that starts at exactly zero, a full turn's usual record, adds
+	// nothing to its scaled width, so the exact add is skipped.
+	fromZero := haveDen && enc0.Lo.Sign() == 0 && enc0.Hi.Sign() == 0
 	out := RevolveAngular{N: n, Samples: n + 1}
 	if full {
 		out.Samples = n
@@ -68,7 +71,10 @@ func AngularSequence(input AngularInput, n int) (RevolveAngular, error) {
 		var cosIv, sinIv proofbound.RatInterval
 		switch {
 		case haveDen:
-			angle := proofbound.IntervalAdd(enc0, proofbound.IntervalScale(diff, frac))
+			angle := proofbound.IntervalScale(diff, frac)
+			if !fromZero {
+				angle = proofbound.IntervalAdd(enc0, angle)
+			}
 			var ok bool
 			sinIv, cosIv, ok = proofbound.RadSinCosSpan(angle)
 			if !ok {
