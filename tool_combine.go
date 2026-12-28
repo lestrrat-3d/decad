@@ -4,6 +4,9 @@ import (
 	"context"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/apartrecord"
+	"github.com/lestrrat-3d/decad/internal/booloperand"
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/prismboolean"
@@ -84,11 +87,26 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 			ref++
 		}
 	}
-	for _, tool := range tools {
+	together := kind == OperationEmboss
+	for i := 0; i < len(tools); i++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		next, err := booleanBody(ctx, op, acc, tool, ref)
+		if together && len(tools)-i > 1 {
+			next, n, err := applyApart(ctx, d, op, acc, tools[i:], ref)
+			if err != nil {
+				return nil, err
+			}
+			if n > 0 {
+				acc = next
+				ref += producerID(n)
+				i += n - 1
+				continue
+			}
+			_, faceted := ownNode(acc).ReadPayload().(facetedrecord.Payload)
+			together = !faceted // one miss on a mesh is enough: the steps left go one by one
+		}
+		next, err := booleanBody(ctx, op, acc, tools[i], ref)
 		if err != nil {
 			return nil, err
 		}
@@ -115,6 +133,40 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 		return nil, err
 	}
 	return acc, nil
+}
+
+// applyApart does op on acc and the first n tools in one mesh Boolean, where acc is a mesh result already and those tools
+// are proven apart (apartrecord), so joining them takes no Boolean. An exact acc keeps the steps one by one, which may keep
+// it exact. n is zero where the tools are not proven apart, where a tool alone takes other chord limits than all joined, or where the one Boolean refuses or warns: the steps one by one
+// then give the result or the refusal. The result has the producer number of the last of the n steps. It is in root to read
+// the bodies' nodes and d's evaluation context.
+func applyApart(ctx context.Context, d *Document, op meshbool.OperationKind, acc *Body, tools []*Body,
+	ref producerID) (*Body, int, error) {
+	if _, faceted := ownNode(acc).ReadPayload().(facetedrecord.Payload); !faceted {
+		return nil, 0, nil
+	}
+	n := min(len(tools), apartrecord.MaxParts)
+	evalCtx, err := d.evalContext(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	nodes := make([]*topo.Body, n)
+	for i, tool := range tools[:n] {
+		nodes[i] = bodyNode(tool)
+	}
+	joined, ok, err := apartrecord.UnionAll(evalCtx, envOf(documentNode(d), ref), nodes)
+	if err != nil || !ok {
+		return nil, 0, ctx.Err()
+	}
+	// A Cut shrinks and a Union grows the result, so a tool that reads the joined pair at both ends does so at each step.
+	if !booloperand.SamePair(evalCtx, bodyNode(acc), joined, nodes) {
+		return nil, 0, ctx.Err()
+	}
+	out, err := booleanBody(ctx, op, acc, bodyHandle(joined), ref+producerID(n-1))
+	if err != nil || len(out.n.OperationWarnings) != 0 || !booloperand.SamePair(evalCtx, bodyNode(out), joined, nodes) {
+		return nil, 0, ctx.Err()
+	}
+	return out, n, nil
 }
 
 // cutTogether removes every tool from b in one exact build where cut admits
