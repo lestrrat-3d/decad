@@ -80,11 +80,7 @@ func stretch(ctx context.Context, b *Body, anchor r3.Vec, x, y, z units.Value) (
 			return nil, fmt.Errorf(`%w: the stretch anchor is not finite`, ErrNotFinite)
 		}
 	}
-	mesh, err := NewMeshBody(ctx, payload.Verts, payload.Tris)
-	if err != nil {
-		return nil, err
-	}
-	scaled, err := ScaleMesh(ctx, mesh, anchor, x, y, z)
+	scaled, err := scaleMesh(ctx, payload.Verts, payload.Tris, anchor, x, y, z)
 	if err != nil {
 		return nil, err
 	}
