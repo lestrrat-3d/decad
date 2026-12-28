@@ -5,6 +5,7 @@ package lyingpair
 import (
 	"context"
 
+	"github.com/lestrrat-3d/decad/internal/boundaryaudit"
 	"github.com/lestrrat-3d/decad/internal/clearance/pairkernel"
 	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -32,7 +33,8 @@ const (
 )
 
 // relate proves how a and b lie to each other for op, or answers neither. It allocates nothing for a pair whose boxes meet
-// without nesting. For a Cut it does not ask whether the tool lies inside the target, which leaves a cavity.
+// and that no proof is asked of. It asks the pair kernel where one box lies in the other, and for a Cut or an Intersect
+// also where one lies in the other on two axes, as a pin's in the box of the part whose hole it sticks out of.
 func relate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (relation, error) {
 	if !solid(a) || !solid(b) {
 		return neither, nil
@@ -60,14 +62,17 @@ func relate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (re
 	}
 	inFirst := op != meshbool.OpCut && !measurement.ReachesPast(b.Bounds, a.Bounds)
 	inSecond := !measurement.ReachesPast(a.Bounds, b.Bounds)
-	if !inFirst && !inSecond || a.AssumesCorner() || b.AssumesCorner() {
+	through := op != meshbool.OpUnion && (withinTwoAxes(a.Bounds, b.Bounds) || withinTwoAxes(b.Bounds, a.Bounds))
+	if !inFirst && !inSecond && !through || a.AssumesCorner() || b.AssumesCorner() {
 		return neither, nil
 	}
-	proof, err := pairkernel.Pair(ctx, a, b, false, nil)
+	proof, err := pairkernel.Separation(ctx, a, b)
 	if err != nil {
 		return neither, err
 	}
 	switch c := proof.Containment; {
+	case c == nil && op != meshbool.OpUnion && proof.Verdict == boundaryaudit.PairDisjoint && proof.Lo > reach:
+		return apart, nil
 	case c == nil || c.BoundaryGapLower <= reach:
 		return neither, nil
 	case c.Inner == a:
@@ -75,6 +80,21 @@ func relate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (re
 	default:
 		return secondInside, nil
 	}
+}
+
+// withinTwoAxes reports that inner's box lies in outer's on at least two axes. It only picks the pairs worth a proof.
+func withinTwoAxes(inner, outer measurement.Box) bool {
+	n := 0
+	for _, within := range [...]bool{
+		inner.Min.X >= outer.Min.X && inner.Max.X <= outer.Max.X,
+		inner.Min.Y >= outer.Min.Y && inner.Max.Y <= outer.Max.Y,
+		inner.Min.Z >= outer.Min.Z && inner.Max.Z <= outer.Max.Z,
+	} {
+		if within {
+			n++
+		}
+	}
+	return n >= 2
 }
 
 // solid reports a solid that states no wider bounds than its record's.

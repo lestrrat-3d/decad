@@ -9753,7 +9753,8 @@ inset rim, and the build of a result's ordinary shape. The *gap reach* is how fa
 |---|---|
 | Apart, for a `Cut` or an `Intersect` | The two stated boxes, each widened by its bound, share no inside (`measurement.BoxesDisjoint`). Solids that touch pass too. Each surface patch must have a bound (`topo.Body.ProvenBounds`). |
 | Apart, for a `Union` | On one axis the gap between those boxes is more than both bounds and the gap reach together, with every rounding against the claim (`measurement.BoxesApart`). |
-| Contained | `pairkernel.Pair` gives a containment certificate whose `BoundaryGapLower` is more than the gap reach. |
+| Apart, boxes meeting, for a `Cut` or an `Intersect` | The pair kernel proves the two disjoint, neither in the other, with a lower gap above the gap reach. A pin in a bore it sticks out of is one. |
+| Contained | `pairkernel.Separation` gives a containment certificate whose `BoundaryGapLower` is more than the gap reach. |
 | Same solid | Two straight prisms or two full Revolves with the same frame, placement, levels or axis, and curve records, in which no displacement stands between the record and what it denotes (`revolveseat.SamePrism`, `SameRevolve`). Equal floats beside a displacement prove nothing. |
 
 ### §2 The answer
@@ -9782,9 +9783,9 @@ cannot read the record").
 ### §3 What a pair that is neither pays
 
 A pair of boxes that meet without nesting costs float comparisons and no allocation. The surface patches are read only once the
-held boxes say apart, a record only where the two boxes are the same floats, and the pair kernel runs only where one box holds the
-other. A `Cut` does not run it for a tool's box inside the target's, which `massdispatch.CaptureContainedCutQuantities` does after
-the mesh path.
+held boxes say apart, and a record only where the two boxes are the same floats. The pair kernel runs where one box holds the
+other, and for a `Cut` or an `Intersect` also where one box lies in the other on two axes. It runs as `pairkernel.Separation`,
+which stops at the first proven crossing or undecided feature pair. That last test only picks pairs: no answer rests on it.
 
 ### §4 Solids that are apart in one record
 
