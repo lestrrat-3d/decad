@@ -145,13 +145,17 @@ the inner radius `Ri`, as it proves `|e| + r < R` for the outer one. A bore that
 its wall is outside the class. §3's other conditions are those of the outer radius, so two bores must be clear of each
 other as in a solid shaft, whether or not they meet only in the hollow.
 
+A plain full-revolution tube also enters this path through its one exact `TubeSteps` prism. The prism's four face
+roles pair with the meridian segments of the two walls and end faces, so the cut keeps the turned tube's provenance.
+
 - **Faces.** The pipe's two ends and two walls, and two walls for each bore, one on each side of the hollow. Each wall of a
   bore has one mouth on the pipe's outer wall and one on its inner wall, and both carry the tool's origins.
 - **Values.** What a bore takes is what `Measure(R)` encloses less what `Measure(Ri)` encloses: the volume, the first moment
   about Foot and the area of the bore's wall. The outer wall loses `Measure(R)`'s mouths and the inner wall `Measure(Ri)`'s.
   A half turn about `n` through Foot maps both walls and the bore to themselves and swaps the two walls of the bore, so each
   has half of their area.
-- **Mesh.** `crossmesh` states one wall only, so `Model` declines and the Boolean builds the second shape (§1).
+- **Mesh.** `crossmesh.BuildTube` meshes the two walls from the exact record (§8). The ordinary Boolean supplies the
+  fallback recipe (§1).
 
 **One wall.** A tool whose one end lies in the hollow takes one side of the above. `seat.measure` admits it only where the
 whole flat end is proven inside the radius `Ri`, not its centre alone (`stopsInside`): with `E` the end's place along the
