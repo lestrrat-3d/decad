@@ -785,4 +785,4 @@
 15	0.01	TestSectionWallStopsCanceledChordScans
 5	0.01	TestDigestStatesRoundedTubeSlot
 5	0.50	TestVerifyPairBorrowsARoundedSlotsOrdinaryCut
-15	2.00	TestThreadUnderAHead
+15	9.45	TestThreadUnderAHead
