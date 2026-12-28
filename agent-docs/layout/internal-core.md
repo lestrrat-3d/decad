@@ -39,6 +39,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/motionconclude/` | The motion conclusion: a pose's findings folded into span outcomes and one worst-wins status. See motion-check §4. |
 | `internal/boundaryaudit/` | Solid and sheet boundary audits, the faceted pinch reading, and the pair, interference and sheet-solid outcomes that name an undecided pair's reason. See interference §2, verification §3. |
 | `internal/planarfeaturemap/` | The map from a planar patch feature to the face, edge and vertex it names on a body, and its ordering. See contact-geometry §6. |
+| `internal/exactscale/` | Maps a prism or BRep record under a uniform scale only where every number stays exact. See evaluator design "Exact record". |
 | `internal/extent/` | Unit bounds, `ToFace`, `ToFaceAngular` and through-all stops for extents. See API §8.1, evaluator §5/§6. |
 | `internal/patchchain/` | Patch payloads and node builders; `ChainsFromEdges`, chain partition, exact and shared-level plane proofs, orientation, segment records, area bounds, Rule P and circular-prism admission. See surface §5.1-§5.2 and §10. |
 | `internal/patchmesh/` | Builds PatchProfile and PatchEdges sheet mesh nodes with face and area bounds. See surface §10. |

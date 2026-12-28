@@ -4347,3 +4347,7 @@
 10	0.20	TestLongEdgeBlendOnASideNotch
 10	0.20	TestBlendCountersinkShoulder
 15	0.95	TestRoundedTubeSlotKeepsMeshAnswers
+15	0.03	TestScaledRecordIsExact
+15	0.11	TestScaledRecordOperations
+15	0.03	TestScaledRecordFallsBackToAHeldMesh
+15	0.06	TestScaledRecordAnswersCoincidingBodiesAsExtrudedOnes
