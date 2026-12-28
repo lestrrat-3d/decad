@@ -33,6 +33,11 @@ type site struct {
 	axis, turn     r3.Vec
 	sin, cos, hand float64 // angle zero in the section, and the sense the thread turns in it
 	down           bool    // the wall's axis runs against the part's levels
+	// boss is a rod that ends at a shoulder of a stack, a bolt's shank at its head (§3, "A rod that ends at a shoulder").
+	// shoulder is that level, the part's own float, and far the role of the face there, which newPlate reads.
+	boss     bool
+	shoulder float64
+	far      string
 }
 
 // plain is the record of part where that is an unblended prism with no displacement (§4, rule 1).
@@ -81,7 +86,7 @@ func readSite(work *proofbound.WorkBudget, part *topo.Body, req Wall) (*site, er
 		return nil, declined("the threaded wall is not a whole loop of the section")
 	}
 	s.loop, s.circle = loop, circle
-	if s.stack != nil && (!s.through() || req.Blind != nil || req.Head != nil) {
+	if s.stack != nil && (req.Blind != nil || req.Head != nil) {
 		return nil, declined("the threaded wall ends at a shoulder")
 	}
 	if req.Head != nil {
@@ -107,6 +112,9 @@ func readSite(work *proofbound.WorkBudget, part *topo.Body, req Wall) (*site, er
 	s.sin, s.cos = math.Sincos(math.Atan2(req.Frame.U().Dot(ey), req.Frame.U().Dot(ex)))
 	s.hand = math.Copysign(1, s.turn.Dot(ey)*s.cos-s.turn.Dot(ex)*s.sin)
 	s.down = s.axis.Dot(pp.Xform.ApplyDir(pp.Frame.N())) < 0
+	if !s.through() && !s.readShoulder() {
+		return nil, declined("the threaded wall ends at a shoulder")
+	}
 	return s, nil
 }
 
@@ -118,7 +126,7 @@ func (s *site) across(x, y float64) sectionrecord.Point2 {
 
 // span is how long the part is along the wall: the wall's own length, or the prism's for a blind or a counterbored hole.
 func (s *site) span() float64 {
-	if s.req.Blind != nil || s.req.Head != nil {
+	if s.req.Blind != nil || s.req.Head != nil || s.boss {
 		return s.part.Z1 - s.part.Z0
 	}
 	return s.req.Length
@@ -131,6 +139,8 @@ func (s *site) level(z float64) float64 {
 		far = s.span()
 	}
 	switch {
+	case s.boss && z == far:
+		return s.shoulder
 	case s.down && z == far:
 		return s.part.Z0
 	case s.down:
@@ -157,6 +167,10 @@ func (s *site) input() (screwshell.Input, error) {
 		in.Size += taxi(v)
 	}
 	long, wide := s.span(), req.Radius+req.Pitch+req.Length
+	length := pp.Z1 - pp.Z0 // what long states
+	if s.boss {
+		long, length = req.Length, math.Abs(s.level(req.Length)-s.level(0))
+	}
 	if h := req.Head; h != nil {
 		in.Size += h.Radius + h.Depth
 		long, wide = h.Depth+req.Length, wide+h.Radius+h.Depth
@@ -167,7 +181,7 @@ func (s *site) input() (screwshell.Input, error) {
 	if s.down {
 		level = level.Scale(-1)
 	}
-	in.Slip = (math.Abs(req.Radius-s.circle.Radius.Base()) + math.Abs(long-(pp.Z1-pp.Z0)) +
+	in.Slip = (math.Abs(req.Radius-s.circle.Radius.Base()) + math.Abs(long-length) +
 		(4*s.stretch+0x1p-48)*wide + taxi(s.axis.Sub(level))*wide +
 		taxi(req.Frame.Origin().Sub(pp.Point(c.U, c.V, s.level(0))))) * (1 + 0x1p-40)
 	if why := in.Admit(); why != "" {
@@ -182,6 +196,12 @@ func taxi(v r3.Vec) float64 { return math.Abs(v.X) + math.Abs(v.Y) + math.Abs(v.
 // the plate's ring around its own groove, whose radius rings lists by loop.
 func (s *threaded) clearWalls(work *proofbound.WorkBudget, rings map[int]float64) error {
 	root, reach := s.in.Q[1][0], 2*s.gap+1.1*s.chord
+	// Beside a rod that ends at a shoulder every other loop lies past the shoulder, and must stand outside the ring, which
+	// stands outside the rod.
+	outside := !s.req.External || s.boss
+	if s.boss {
+		root = s.ringRadius()
+	}
 	if s.req.Head != nil {
 		root = s.req.Head.Radius
 	}
@@ -212,7 +232,7 @@ func (s *threaded) clearWalls(work *proofbound.WorkBudget, rings map[int]float64
 				return declined("a neighbouring wall is neither flat nor round")
 			}
 			// A figure that is not a number fails both ways.
-			if s.req.External && !(far <= root-reach) || !s.req.External && !(near >= root+reach) {
+			if !outside && !(far <= root-reach) || outside && !(near >= root+reach) {
 				return declined("a wall lies within reach of the groove")
 			}
 		}
