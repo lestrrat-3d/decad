@@ -3365,8 +3365,14 @@ construction. The body refuses a cap triangulation or a fan that collapses.
 For each wall cell, the source boundary lies within its certified chord
 departure of the held far chord. Linear interpolation from the common apex
 scales this departure by at most one, so the same bound covers the whole fan.
-The cap's region difference is bounded by the section displacement area tube.
-Its cone has at most the distance from the apex to the plane origin times that
+The cap's region difference is the area between the true section and the
+polygon through the held stations: each circular cell adds at most its sagitta
+times its arc length, once, and the station rounding adds a tube of that width
+around the boundary (`chordRegionArea`). A section with any other curved
+segment, or a cell turning more than half a circle, uses the section
+displacement area tube instead. A section that is one whole circle takes the
+next multiple of 8 stations, so station proofs repeat between octants.
+The cap's cone has at most the distance from the apex to the plane origin times that
 area, divided by three, in occupied-volume difference. A separate swept-mesh
 term covers rounding of the held far vertices. The area bound is the sum over
 the walls and the cap of how far each true piece's area is from the held one,

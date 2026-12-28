@@ -38,6 +38,10 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 	if err != nil {
 		return facetedrecord.Payload{}, nil, err
 	}
+	target, err = fullCircleTarget(record.Profile, walks, target)
+	if err != nil {
+		return facetedrecord.Payload{}, nil, err
+	}
 	pairs, sectionDelta, matchedDelta, stationRound, err := loftmesh.PairRecords(
 		record.Profile, record.Profile, offsets, walks, walks, target, work0, work1, ctx.Err)
 	if err != nil {
@@ -151,7 +155,14 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 	sectionArea := proofbound.SectionDisplacementArea(sectionGap, len(pair.W), perimeter)
 	record.SourceAreaDelta = sectionArea
 	jacobian := proofbound.CrossProductUpper(record.Plane.U, record.Plane.V)
-	capArea := proofbound.ProductUpper(sectionArea, jacobian)
+	// The volume and the far cap are charged the region between the section and
+	// its chords, which is tighter than the tube of the whole displacement.
+	regionArea := sectionArea
+	if near, ok := chordRegionArea(record.Profile.Outer.Segments, pair.Segment, pair.ArcUpperW,
+		pair.MatchedDelta, stationRound, perimeter); ok {
+		regionArea = min(regionArea, near)
+	}
+	capArea := proofbound.ProductUpper(regionArea, jacobian)
 	height := proofbound.DvLenUpper(proofbound.HeldDelta(record.Apex, record.Plane.Origin))
 	conedGap := proofbound.ProductUpper(proofbound.ProductUpper(capArea, height),
 		math.Nextafter(1.0/3.0, math.Inf(1)))
@@ -217,6 +228,35 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 		PointSection: &record, PointPlaneSourceEligible: true,
 	}
 	return pp, held, nil
+}
+
+// fullCircleTarget lowers the chord target of a section that is one whole
+// circle, so that it settles on the next multiple of 8 stations. The exact
+// turn of a station then repeats between octants, and the station proof reuses
+// it. Every other section keeps its target.
+func fullCircleTarget(profile momentinput.Profile, walks [][]survey2d.SegmentWalk, target float64) (float64, error) {
+	if len(profile.Outer.Segments) != 1 {
+		return target, nil
+	}
+	seg, ok := profile.Outer.Segments[0].(sectionrecord.CircleSeg)
+	if !ok {
+		return target, nil
+	}
+	walk := walks[0][0]
+	m, _, _, err := loftmesh.SettleRecordStationCount(walk, walk, seg, seg, target)
+	if err != nil {
+		return 0, err
+	}
+	even := (m + 7) / 8 * 8
+	if even == m || even-1 > loftmesh.StationExtraBudget(1) {
+		return target, nil
+	}
+	side := loftmesh.RecordCircularSide(walk, seg)
+	// Halfway between the sagittae of even−1 and even stations: the first is
+	// too coarse for it and the second fine enough.
+	coarse := loftmesh.LoftCertifiedSagittaUpper(side.Radius, side.Sweep, side.Enclosed, even-1)
+	fine := loftmesh.LoftCertifiedSagittaUpper(side.Radius, side.Sweep, side.Enclosed, even)
+	return min(target, fine+(coarse-fine)/2), nil
 }
 
 // CapLayout is a point loft's wall and cap structure as

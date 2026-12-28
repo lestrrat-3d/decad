@@ -108,6 +108,13 @@ func (p PreparedEndpoint) CanShareCircleTurn(other PreparedEndpoint) bool {
 	return p.circle && other.circle && p.radius.Lo.Sign() != 0 && other.radius.Lo.Sign() != 0
 }
 
+// SameCircle reports whether both endpoints are turn-based proofs of one circle:
+// the same exact center and radius.
+func (p PreparedEndpoint) SameCircle(other PreparedEndpoint) bool {
+	return p.circle && other.circle && p.cu.Cmp(other.cu) == 0 && p.cv.Cmp(other.cv) == 0 &&
+		p.radius.Lo.Cmp(other.radius.Lo) == 0
+}
+
 // AtSharedCircleTurn encloses two circles at the same exact turn. The caller
 // checks CanShareCircleTurn and the equality of their recorded parameters.
 func (p PreparedEndpoint) AtSharedCircleTurn(other PreparedEndpoint, t *big.Rat) (

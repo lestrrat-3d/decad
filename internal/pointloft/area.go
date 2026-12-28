@@ -67,24 +67,11 @@ func newConeLift(plane sectionrecord.PlaneRecord, apex r3.Vec) coneLift {
 // Every other piece answers ok false.
 func (l coneLift) wallAreaGap(seg sectionrecord.CurveSegment, apex, a, b r3.Vec, endBound, arc, sag float64) (float64, bool) {
 	rounding := proofbound.PerturbedTriangleAreaAllow(apex, a, b, endBound)
-	radius := 0.0
-	switch s := seg.(type) {
-	case sectionrecord.LineSeg:
+	if _, line := seg.(sectionrecord.LineSeg); line {
 		return rounding, true
-	case sectionrecord.CircleSeg:
-		radius = s.Radius.Base()
-	case sectionrecord.ArcSeg:
-		du := intervaljet.Point(s.Start.U).Sub(intervaljet.Point(s.Center.U))
-		dv := intervaljet.Point(s.Start.V).Sub(intervaljet.Point(s.Center.V))
-		r, ok := du.Sq().Add(dv.Sq()).Sqrt()
-		if !ok {
-			return 0, false
-		}
-		radius = r.Lo
-	default:
-		return 0, false
 	}
-	if !(radius > 0) || !(l.height > 0) || !(l.shrink > 0) {
+	radius, ok := circularRadius(seg)
+	if !ok || !(l.height > 0) || !(l.shrink > 0) {
 		return 0, false
 	}
 	theta := intervaljet.Up(arc / radius)
@@ -108,4 +95,57 @@ func (l coneLift) wallAreaGap(seg sectionrecord.CurveSegment, apex, a, b r3.Vec,
 	segment := proofbound.ProductUpper(l.jacobian, proofbound.ProductUpper(sag, arc))
 	cone := intervaljet.Up(proofbound.AbsSumUpper(proofbound.ProductUpper(chordTriangle, square), segment) / q)
 	return proofbound.AbsSumUpper(rounding, cone), true
+}
+
+// circularRadius is a positive lower bound on the radius of a circle or arc
+// segment. Every other segment answers false.
+func circularRadius(seg sectionrecord.CurveSegment) (float64, bool) {
+	radius := 0.0
+	switch s := seg.(type) {
+	case sectionrecord.CircleSeg:
+		radius = s.Radius.Base()
+	case sectionrecord.ArcSeg:
+		du := intervaljet.Point(s.Start.U).Sub(intervaljet.Point(s.Center.U))
+		dv := intervaljet.Point(s.Start.V).Sub(intervaljet.Point(s.Center.V))
+		r, ok := du.Sq().Add(dv.Sq()).Sqrt()
+		if !ok {
+			return 0, false
+		}
+		radius = r.Lo
+	}
+	return radius, radius > 0
+}
+
+// chordRegionArea bounds, in section units, the area between the true section
+// and the polygon through the held stations, or answers false for a section
+// with a segment it cannot cover.
+//
+// The region the two disagree on splits in two. First, what lies between the
+// boundary and the chords over its own exact stations. A line has nothing
+// there. A circular piece that turns by at most half a circle (sag ≤ radius)
+// lies on one side of its chord and within sag of it, so that region sits in a
+// rectangle of the chord's length by sag; the chord is no longer than arc.
+// Second, what lies between those chords and the chords through the held
+// stations. Each held station is within round of its exact one, and of both
+// ends of a connector where two segments meet, so it is inside the tube
+// SectionDisplacementArea(round, ...) covers. The sagitta is charged once: the
+// wall and the far cap are over one section.
+//
+// The point loft is the cone over this section from the apex, so the volume the
+// two solids disagree on is at most this area, mapped to the plane, times a
+// third of the apex's distance from it.
+func chordRegionArea(segments []sectionrecord.CurveSegment, cellSegment []int, arc, sag []float64,
+	round, perimeter float64) (float64, bool) {
+	area := proofbound.SectionDisplacementArea(round, len(cellSegment), perimeter)
+	for j, i := range cellSegment {
+		if _, line := segments[i].(sectionrecord.LineSeg); line {
+			continue
+		}
+		radius, ok := circularRadius(segments[i])
+		if !ok || !(sag[j] <= radius) {
+			return 0, false
+		}
+		area = proofbound.AbsSumUpper(area, proofbound.ProductUpper(sag[j], arc[j]))
+	}
+	return area, true
 }
