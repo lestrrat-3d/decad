@@ -582,10 +582,11 @@ tangent copies in a row can be refused there with `ErrUnsupported`: the
 first join's held mesh is coarser than the next pair's chord tolerance.
 
 A pattern whose outers are each one whole circle takes no scene when the boxes
-below are all apart (`prismcells.DiscsApart`): a whole circle of positive radius
-is a valid simple outer, and the walk charge of a whole edge is zero, so the
-scene's answer and charge are already known. A circle below a relative 1e-6 of
-its coordinates, boxes that overlap, touch or stand within the slack, any other
+below, each padded by a further 1e-6 of the group's extent, are all apart
+(`prismcells.DiscsApart`). Such circles stand further apart than the band in
+which `sketch` reads two circles as tangent or ambiguous, so the scene's answer
+is apart and the walk charge of a whole edge is zero. A circle below 1e-4 of the
+group's extent or coordinates, padded boxes that overlap or touch, any other
 outer, or more circles than the pairwise proof admits take the scenes. The gain
 is the arrangement of one scene holding every circle.
 
