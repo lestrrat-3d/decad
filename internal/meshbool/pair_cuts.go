@@ -742,12 +742,12 @@ func pairCutsImpl(ctx context.Context, ma, mb *BoolMesh, memo *ContactMemo, keyO
 		// facet's plane: the other operand's boundary there is the DIHEDRAL
 		// between two facets, and one plane of it decides nothing.
 		if p.C.EdgeA < 0 {
-			if err := appendCut(0, p.I, Xseg{A: p.C.P0, B: p.C.P1, AOnEdge: p.C.P0OnA, BOnEdge: p.C.P1OnA, Partner: p.Tb, ViaParity: true}); err != nil {
+			if err := appendCut(0, p.I, Xseg{A: p.C.P0, B: p.C.P1, AOnEdge: p.C.P0OnA, BOnEdge: p.C.P1OnA, Partner: p.Tb, ViaParity: true, EdgeCrossing: true}); err != nil {
 				return nil, err
 			}
 		}
 		if p.C.EdgeB < 0 {
-			if err := appendCut(1, p.J, Xseg{A: p.C.P0, B: p.C.P1, AOnEdge: p.C.P0OnB, BOnEdge: p.C.P1OnB, Partner: p.Ta, ViaParity: true}); err != nil {
+			if err := appendCut(1, p.J, Xseg{A: p.C.P0, B: p.C.P1, AOnEdge: p.C.P0OnB, BOnEdge: p.C.P1OnB, Partner: p.Ta, ViaParity: true, EdgeCrossing: true}); err != nil {
 				return nil, err
 			}
 		}

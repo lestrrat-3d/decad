@@ -468,14 +468,14 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 			cutsA[p.I] = append(cutsA[p.I], Xseg{
 				A: p.C.P0, B: p.C.P1,
 				AOnEdge: p.C.P0OnA, BOnEdge: p.C.P1OnA,
-				Partner: p.Tb, ViaParity: true,
+				Partner: p.Tb, ViaParity: true, EdgeCrossing: true,
 			})
 		}
 		if p.C.EdgeB < 0 {
 			cutsB[p.J] = append(cutsB[p.J], Xseg{
 				A: p.C.P0, B: p.C.P1,
 				AOnEdge: p.C.P0OnB, BOnEdge: p.C.P1OnB,
-				Partner: p.Ta, ViaParity: true,
+				Partner: p.Ta, ViaParity: true, EdgeCrossing: true,
 			})
 		}
 	}
@@ -690,7 +690,8 @@ func (cp *coplanarPass) admit(ma, mb *BoolMesh, i, j int, keyOf func(proof.Xpt) 
 	cp.coplanarA[i] = append(cp.coplanarA[i], j)
 	cp.coplanarB[j] = append(cp.coplanarB[j], i)
 	record := func(Xseg) {}
-	if !ma.isExact(i) || !mb.isExact(j) {
+	stableOutline := ma.isExact(i) && mb.isExact(j)
+	if !stableOutline {
 		verdict, err := flushVerdict(ma, mb, i, j)
 		if err != nil {
 			return err
@@ -699,6 +700,7 @@ func (cp *coplanarPass) admit(ma, mb *BoolMesh, i, j int, keyOf func(proof.Xpt) 
 			cp.bandA = addBand(cp.bandA, i, verdict.Band)
 			cp.bandB = addBand(cp.bandB, j, verdict.Band)
 		} else if verdict.Clear {
+			stableOutline = verdict.StableOutline
 			cp.addZones(verdict.Charges)
 			b := max(ma.FacetBound[i], mb.FacetBound[j], verdict.Cross)
 			record = func(seg Xseg) {
@@ -715,13 +717,13 @@ func (cp *coplanarPass) admit(ma, mb *BoolMesh, i, j int, keyOf func(proof.Xpt) 
 			}
 		}
 	}
-	if err := cp.clipEdges(mb, j, ma, i, keyOf, func(seg Xseg) error {
+	if err := cp.clipEdges(mb, j, ma, i, stableOutline, keyOf, func(seg Xseg) error {
 		record(seg)
 		return appendCut(0, i, seg)
 	}); err != nil {
 		return err
 	}
-	return cp.clipEdges(ma, i, mb, j, keyOf, func(seg Xseg) error {
+	return cp.clipEdges(ma, i, mb, j, stableOutline, keyOf, func(seg Xseg) error {
 		record(seg)
 		return appendCut(1, j, seg)
 	})
@@ -749,9 +751,13 @@ func inPlaneEdgeAdmitted(ma, mb *BoolMesh, i, j, a, b int) (bool, error) {
 
 // clipEdges clips the patch-boundary edges of facet src of from to the closed
 // facet dst of into and appends each surviving piece to cuts[dst].
-func (cp *coplanarPass) clipEdges(from *BoolMesh, src int, into *BoolMesh, dst int, keyOf func(proof.Xpt) string, add func(Xseg) error) error {
+func (cp *coplanarPass) clipEdges(from *BoolMesh, src int, into *BoolMesh, dst int, stableOutline bool, keyOf func(proof.Xpt) string, add func(Xseg) error) error {
 	xs, xd := XtriCorners(from, src), XtriCorners(into, dst)
 	partner := TriCorners(from, src)
+	exactClipFace := uint16(0)
+	if id := from.Src[src]; stableOutline && id < math.MaxUint16 {
+		exactClipFace = uint16(id) + 1
+	}
 	for k := range 3 {
 		boundary, err := cp.patchBoundary(from, src, k)
 		if err != nil {
@@ -784,7 +790,7 @@ func (cp *coplanarPass) clipEdges(from *BoolMesh, src int, into *BoolMesh, dst i
 		if err := add(Xseg{
 			A: piece.P0, B: piece.P1,
 			AOnEdge: piece.P0OnA, BOnEdge: piece.P1OnA,
-			Partner: partner, ViaParity: true,
+			Partner: partner, ViaParity: true, ExactClipFace: exactClipFace,
 		}); err != nil {
 			return err
 		}

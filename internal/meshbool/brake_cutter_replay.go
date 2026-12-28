@@ -503,7 +503,7 @@ func (tc *brakeTriCutter) internFacet(xtri [3]proof.Xpt, segs []Xseg) ([3]int, e
 		} else {
 			seen[k] = struct{}{}
 		}
-		tc.Edges, err = appendReplay(tc.replayCtx, tc.Edges, CutEdge{A: ia, B: ib, Partner: s.Partner, ViaParity: s.ViaParity}, tc.replayBudget)
+		tc.Edges, err = appendReplay(tc.replayCtx, tc.Edges, CutEdge{A: ia, B: ib, Partner: s.Partner, ViaParity: s.ViaParity, ExactClipFace: s.ExactClipFace, EdgeCrossing: s.EdgeCrossing}, tc.replayBudget)
 		if err != nil {
 			return cornerIdx, err
 		}
@@ -664,11 +664,42 @@ func (tc *brakeTriCutter) BuildChains() ([]ChainPath, []ChainPath, error) {
 			adj[e.B] = append(adj[e.B], ei)
 		}
 	}
+	var junctions map[int]int
 	check := func(vi int, list []int) error {
 		if err := tc.Work.Step(); err != nil {
 			return err
 		}
 		if !tc.Verts[vi].Boundary && len(list) > 2 {
+			if len(list) != 3 {
+				return tc.branchContactRefusal()
+			}
+			a, b, spur := rimSpur(tc.Edges, [3]int(list))
+			if spur < 0 || a.ExactClipFace == 0 || a.ExactClipFace != b.ExactClipFace {
+				return tc.branchContactRefusal()
+			}
+			at := tc.Verts[vi].P3
+			words := uint64(max(len(at.X.Bits()), len(at.Y.Bits()), len(at.Z.Bits()), len(at.W.Bits())))
+			// Float lifts use at most 2098 bits. Reserve the fixed plane/normal
+			// arithmetic and the six endpoint comparisons before either can run.
+			if err := tc.Work.ReserveBytesMul(words+128, 512); err != nil {
+				return err
+			}
+			if _, err := tc.Work.StepN(coplanarClipWork + 256*words); err != nil {
+				return err
+			}
+			if adjacentClipPartners(a, b, at) || tc.Edges[spur].EdgeCrossing && a.Partner == b.Partner {
+				if junctions == nil {
+					if err := tc.reserveProduct(len(tc.Edges), 16, 0); err != nil {
+						return err
+					}
+					if err := tc.Work.ReserveBytesMul(uint64(len(tc.Edges)), 256); err != nil {
+						return err
+					}
+					junctions = map[int]int{}
+				}
+				junctions[vi] = spur
+				return nil
+			}
 			return tc.branchContactRefusal()
 		}
 		if !tc.Verts[vi].Boundary && len(list) == 1 {
@@ -801,6 +832,10 @@ func (tc *brakeTriCutter) BuildChains() ([]ChainPath, []ChainPath, error) {
 			return nil, nil, appendErr
 		}
 	}
+	if len(junctions) != 0 {
+		join := TriCutter{Edges: tc.Edges, Work: tc.Work}
+		return join.joinAtJunctions(junctions, chains, loops, tc.branchContactRefusal())
+	}
 	return chains, loops, nil
 }
 
@@ -906,11 +941,11 @@ func (tc *brakeTriCutter) SplitEdgesAtU(c *big.Rat) error {
 		if err != nil {
 			return err
 		}
-		out, err = appendReplay(tc.replayCtx, out, CutEdge{A: e.A, B: mid, Partner: e.Partner, ViaParity: e.ViaParity}, tc.replayBudget)
+		out, err = appendReplay(tc.replayCtx, out, CutEdge{A: e.A, B: mid, Partner: e.Partner, ViaParity: e.ViaParity, ExactClipFace: e.ExactClipFace, EdgeCrossing: e.EdgeCrossing}, tc.replayBudget)
 		if err != nil {
 			return err
 		}
-		out, err = appendReplay(tc.replayCtx, out, CutEdge{A: mid, B: e.B, Partner: e.Partner, ViaParity: e.ViaParity}, tc.replayBudget)
+		out, err = appendReplay(tc.replayCtx, out, CutEdge{A: mid, B: e.B, Partner: e.Partner, ViaParity: e.ViaParity, ExactClipFace: e.ExactClipFace, EdgeCrossing: e.EdgeCrossing}, tc.replayBudget)
 		if err != nil {
 			return err
 		}

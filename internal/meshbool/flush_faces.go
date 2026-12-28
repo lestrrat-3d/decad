@@ -50,8 +50,9 @@ type FlushFaces struct {
 // Band the strip about the two outlines whose kept pieces take the pair's reach, §19.5).
 type pairVerdict struct {
 	flushface.Verdict
-	Separated bool
-	Band      *separatedBand
+	Separated     bool
+	StableOutline bool
+	Band          *separatedBand
 	// Charges holds the verdict's crossings of circle intervals with the carrier plane (flush §4.4.1), nil for a
 	// face pair that needs none.
 	Charges []*zoneCharge
@@ -193,7 +194,7 @@ func (ff *FlushFaces) pair(mx *BoolMesh, i int, my *BoolMesh, j int) (pairVerdic
 	if err != nil {
 		return pairVerdict{}, err
 	}
-	v := pairVerdict{Verdict: fv}
+	v := pairVerdict{Verdict: fv, StableOutline: fv.Clear && len(fv.Zones) == 0}
 	if fv.Clear && len(fv.Zones) > 0 {
 		v.Charges = zoneCharges([2]*flushOperand{o0, o1}, key, fv.Zones)
 	}
