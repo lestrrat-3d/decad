@@ -79,7 +79,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 	}
 	blend := BlendOp{
 		Size: rmm, SizeDelta: rDelta, Even: rmm,
-		Kind: "fillet",
+		Kind: blendKindFillet,
 		Corner: func(loop survey2d.CornerLoop, _, ci int, _ *topo.Edge) (*offset2d.Blend, error) {
 			return offset2d.Fillet(loop.Walks, ci, rmm, sectionaudit.Tolerance)
 		},
@@ -106,6 +106,9 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 	// (agent-docs/modify-design.md Part T T3). It runs after them, so every
 	// selection they build keeps its result.
 	viewBlend := func() (*topo.Body, bool, error) {
+		if out, matched, err := gridEdgeBlend(ctx, env, hooks, b, edges, rmm, rDelta, true); matched || err != nil {
+			return out, matched, err
+		}
 		// The record proves the tangent corners of a root arc's ends
 		// (agent-docs/boss-root-overflow-design.md §5.5.2).
 		var tangent retainedblend.TangentEnds
@@ -368,7 +371,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		Z1Delta:   pp.Z1Delta,
 		Xform:     pp.Xform,
 		BlendSegs: filletArcs,
-		BlendKind: "fillet",
+		BlendKind: blendKindFillet,
 		Rounded:   blendRounding(pp, nil, 0, loops, blendAt, profile, rmm, rDelta, nil),
 	}, freeform.NewFreeformWork())
 	if err != nil {
