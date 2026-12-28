@@ -74,9 +74,21 @@ func countPlannedSweep(budget *revolveCandidateBudget, boxes [][2]r3.Vec, gap re
 			if err := budget.stepN(uint64(next - q)); err != nil {
 				return 0, false, err
 			}
-			for _, other := range order[q:min(next, ends[p])] {
-				if !gap.separates(lo, hi, &boxes[other]) {
-					pairs++
+			end := min(next, ends[p])
+			// The fast compares of gap.separates are written out here, where a call for each pair costs more than they do.
+			if gap.fast {
+				for _, other := range order[q:end] {
+					b := &boxes[other]
+					if !(b[0].X-hi.X > gap.next || lo.X-b[1].X > gap.next || b[0].Y-hi.Y > gap.next ||
+						lo.Y-b[1].Y > gap.next || b[0].Z-hi.Z > gap.next || lo.Z-b[1].Z > gap.next) {
+						pairs++
+					}
+				}
+			} else {
+				for _, other := range order[q:end] {
+					if !gap.separates(lo, hi, &boxes[other]) {
+						pairs++
+					}
 				}
 			}
 			q = next
