@@ -146,7 +146,8 @@ func (h *pairHeap) pop() pairEntry {
 // in a dual traversal of both meshes' box trees, pruning a node pair only when its downward-rounded box bound
 // exceeds the upward-rounded best exact squared distance, so every pair that could tie is evaluated. A triangle pair
 // is counted but not evaluated when a float axis proves it farther than the best (trianglesBeyond), or when its boxes
-// prove that it can at most tie with a witness no smaller than the best one (surfaceTieSkip). Among equal
+// prove that it can at most tie with a witness no smaller than the best one (surfaceTieSkip), or when an exact
+// plane test at the best witness proves the same of its corners (witnessPlane). Among equal
 // candidates the lexicographically smallest exact witness pair wins, so the witness does not depend on triangle or
 // vertex order. When the boundaries are disjoint, one vertex per shell decides whether either region contains a
 // shell of the other; containment is distance zero.
@@ -369,6 +370,79 @@ func nearestCandidates(va, vb *[3]r3.Vec) [15]nearestCandidate {
 	return out
 }
 
+// witnessPlane prunes triangle pairs that cannot replace the best witness (a, b). With n = b − a, a point pair (p, q)
+// with n·(p − a) ≤ 0 and n·(q − b) ≥ 0 has n·(q − p) ≥ n·n, so it is at least |n| apart, and exactly |n| apart only
+// when q = p + n and both dot products are zero. Both conditions hold over a whole triangle once they hold at its
+// corners. The points p of a first triangle that can tie then lie in the hull of its corners on the plane through a,
+// whose lexicographically smallest point is one of those corners, so when none of them is before a, every tie has a
+// witness that is a itself (and then b) or one after it. All signs are exact dyadics.
+type witnessPlane struct {
+	// ok reports that a and b are exact floats; the test proves nothing otherwise.
+	ok      bool
+	a, b    r3.Vec
+	da, db  proof.DyV3
+	n, negN proof.DyV3
+}
+
+// set records a new best witness.
+func (w *witnessPlane) set(best pairWitness) {
+	var v [6]float64
+	for i := range v {
+		c := best.a[i%3]
+		if i >= 3 {
+			c = best.b[i%3]
+		}
+		var exact bool
+		if v[i], exact = c.Float64(); !exact {
+			w.ok = false
+			return
+		}
+	}
+	w.ok = true
+	w.a, w.b = r3.NewVec(v[0], v[1], v[2]), r3.NewVec(v[3], v[4], v[5])
+	w.da, w.db = dyVec(w.a), dyVec(w.b)
+	for i := range w.n {
+		w.n[i] = proof.DySubScalar(w.db[i], w.da[i])
+		w.negN[i] = proof.DySubScalar(w.da[i], w.db[i])
+	}
+}
+
+// dominates reports whether no point pair of the triangles va and vb beats the best witness.
+func (w *witnessPlane) dominates(va, vb *[3]r3.Vec) bool {
+	if !w.ok {
+		return false
+	}
+	// The second triangle is tested first: its corners fail more often, and need no tie order.
+	for _, q := range vb {
+		if dySide(&w.n, q, &w.db) < 0 {
+			return false
+		}
+	}
+	for _, p := range va {
+		switch side := dySide(&w.negN, p, &w.da); {
+		case side < 0:
+			return false
+		case side == 0 && cmp.Or(cmp.Compare(p.X, w.a.X), cmp.Compare(p.Y, w.a.Y), cmp.Compare(p.Z, w.a.Z)) < 0:
+			return false
+		}
+	}
+	return true
+}
+
+func dyVec(v r3.Vec) proof.DyV3 {
+	return proof.DyV3{proof.MustDyOf(v.X), proof.MustDyOf(v.Y), proof.MustDyOf(v.Z)}
+}
+
+// dySide is the exact sign of n·(p − origin).
+func dySide(n *proof.DyV3, p r3.Vec, origin *proof.DyV3) int {
+	d := dyVec(p)
+	sum := proof.DyZero()
+	for i := range d {
+		sum = proof.DyAdd(sum, proof.DyMul(n[i], proof.DySubScalar(d[i], origin[i])))
+	}
+	return sum.Sign()
+}
+
 // closestTrianglePair returns the best exact triangle-pair witness of the mesh over vertsA indexed by treeA against
 // the mesh over vertsB indexed by treeB.
 func closestTrianglePair(ctx context.Context, vertsA []r3.Vec, treeA clearanceTree, vertsB []r3.Vec,
@@ -381,6 +455,7 @@ func closestTrianglePair(ctx context.Context, vertsA []r3.Vec, treeA clearanceTr
 	var best pairWitness
 	bestUpper := math.Inf(1)
 	var ties surfaceTieSkip
+	var plane witnessPlane
 	var pairs uint64
 	ia, ib := treeA.index, treeB.index
 	heap := make(pairHeap, 0, 64)
@@ -418,7 +493,8 @@ func closestTrianglePair(ctx context.Context, vertsA []r3.Vec, treeA clearanceTr
 					triA, triB := treeA.tris[ia.order[sa]], treeB.tris[ib.order[sb]]
 					cornersA, cornersB := triangleCorners(vertsA, triA), triangleCorners(vertsB, triB)
 					if trianglesBeyond(&cornersA, &cornersB, bestUpper) ||
-						ties.boxesDominated(&ia.boxLo[sa], &ia.boxHi[sa], &ib.boxLo[sb], &ib.boxHi[sb]) {
+						ties.boxesDominated(&ia.boxLo[sa], &ia.boxHi[sa], &ib.boxLo[sb], &ib.boxHi[sb]) ||
+						plane.dominates(&cornersA, &cornersB) {
 						continue
 					}
 					w, err := trianglePairWithin(&cornersA, &cornersB, corners(exactA, triA), corners(exactB, triB),
@@ -430,6 +506,7 @@ func closestTrianglePair(ctx context.Context, vertsA []r3.Vec, treeA clearanceTr
 						best = w
 						bestUpper = proofbound.RatFloatUp(best.distance)
 						ties.set(best, bestUpper)
+						plane.set(best)
 					}
 				}
 			}
