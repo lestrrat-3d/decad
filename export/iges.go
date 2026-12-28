@@ -49,14 +49,16 @@ func igesInt(n int) string { return strconv.Itoa(n) }
 
 // IGES entity type numbers written here.
 const (
-	igesLine       = 110
-	igesPlane      = 108
-	igesVertexList = 502
-	igesEdgeList   = 504
-	igesLoop       = 508
-	igesFace       = 510
-	igesShell      = 514
-	igesSolid      = 186
+	igesLine         = 110
+	igesPoint        = 116
+	igesDirection    = 123
+	igesPlaneSurface = 190
+	igesVertexList   = 502
+	igesEdgeList     = 504
+	igesLoop         = 508
+	igesFace         = 510
+	igesShell        = 514
+	igesSolid        = 186
 )
 
 // IGES writes body as an IGES 5.3 file of manifold solid B-reps (agent-docs/format-io-design.md): the
@@ -129,7 +131,7 @@ func (e renamedError) Error() string { return e.msg }
 func (e renamedError) Unwrap() error { return e.err }
 
 // assembleIGES builds the entities of the solids: one vertex list for every vertex, one edge list for every mesh edge
-// of straight lines, and for each triangle a plane, a loop of its three edges and a face, then a shell of the faces
+// of straight lines, and for each triangle a plane surface, a loop of its three edges and a face, then a shell of the faces
 // of each connected facet set and the solid of each lump.
 func assembleIGES(ctx context.Context, vertices []r3.Vec, triangles [][3]int, components []int, count int,
 	solids []meshSolid) (*igesFile, error) {
@@ -177,8 +179,11 @@ func assembleIGES(ctx context.Context, vertices []r3.Vec, triangles [][3]int, co
 		key := [4]float64{normal.X, normal.Y, normal.Z, normal.Dot(a)}
 		plane, ok := planes[key]
 		if !ok {
-			plane = f.add(igesPlane, 0, true, igesReal(key[0]), igesReal(key[1]), igesReal(key[2]), igesReal(key[3]),
-				"0", "0.0", "0.0", "0.0", "0.0")
+			// IGES 5.3 does not allow a plane entity 108 under a face: the surface is a plane surface through a
+			// point with a normal direction (§4.146).
+			point := f.add(igesPoint, 0, true, igesReal(a.X), igesReal(a.Y), igesReal(a.Z), "0")
+			direction := f.add(igesDirection, 0, true, igesReal(normal.X), igesReal(normal.Y), igesReal(normal.Z))
+			plane = f.add(igesPlaneSurface, 0, true, igesInt(point), igesInt(direction))
 			planes[key] = plane
 		}
 		loop := []string{"3"}
