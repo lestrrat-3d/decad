@@ -4355,3 +4355,4 @@
 15	0.03	TestScaledRecordFallsBackToAHeldMesh
 15	0.06	TestScaledRecordAnswersCoincidingBodiesAsExtrudedOnes
 15	2.14	TestThreadLeadInLeavesTheFootOfABolt
+15	0.47	TestEmbossRaisedReliefOnARodIsExact

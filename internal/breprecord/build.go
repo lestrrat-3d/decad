@@ -3,9 +3,11 @@ package breprecord
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -191,7 +193,8 @@ func build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 		}
 		faces[fi] = face
 	}
-	if err := topobuild.AttachFaceLoops(ctx, faces); err != nil {
+	published := joinFaces(alloc, bp, faces)
+	if err := topobuild.AttachFaceLoops(ctx, published); err != nil {
 		return nil, err
 	}
 	bands, err := attachLoopBands(ctx, alloc, body, ref, bp, open)
@@ -220,7 +223,7 @@ func build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 		}
 		bands.patches = append(bands.patches, patches...)
 	}
-	allFaces := append(faces, bands.patches...)
+	allFaces := append(published, bands.patches...)
 	if outerFaces, closed := bp.closedCavity(); closed {
 		var lumps []*topo.Lump
 		lumps, err = closedBossShellLumps(alloc, allFaces, outerFaces)
@@ -248,6 +251,11 @@ func build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 	// each face's map has the first face's determinant and defect.
 	if err := prismrecord.ChargeMap(body, bp.Faces[0].Frame, bp.Xform); err != nil {
 		return nil, err
+	}
+	if bp.MeshChord == 0 && slices.ContainsFunc(bp.Faces, func(f Face) bool { return f.Joined != 0 }) {
+		// The box of a union is its operands' box, whose diameter the mesh Boolean takes its chord from. It is stored,
+		// since a moved body's box is another one and the mesh Boolean's mesh moves with its body.
+		bp.MeshChord = body.Bounds.Max.Sub(body.Bounds.Min).Len() * meshbool.ChordFactor
 	}
 	bp.LoopPatches = bands.geom
 	bp.Upstream = nil

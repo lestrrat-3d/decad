@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
+	"slices"
 )
 
 // ListVerdict folds one face's verdict into the running faces list and
@@ -20,7 +21,10 @@ func ListVerdict(faces *[]*topo.Face, undecided *bool, f *topo.Face, verdict sur
 	}
 	switch verdict {
 	case survey2d.PullOpposes:
-		*faces = append(*faces, f)
+		// Two record faces may publish one face (Face.Joined).
+		if !slices.Contains(*faces, f) {
+			*faces = append(*faces, f)
+		}
 	case survey2d.PullUndecided:
 		*undecided = true
 	}

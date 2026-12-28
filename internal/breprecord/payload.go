@@ -105,6 +105,9 @@ type Face struct {
 	// circle's rim holds two or more, and its first piece starts at the first.
 	// Empty is the whole rim as one edge.
 	Rim0Cuts, Rim1Cuts []sectionrecord.Point2
+	// Joined, when nonzero, marks a swept face as one part of a surface: the body publishes the swept faces of one
+	// number that share edges as one face (joinFaces).
+	Joined int
 }
 
 // HasRimCuts reports whether a rim of the face is more than one edge.
@@ -414,6 +417,11 @@ type Payload struct {
 	Faces    []Face
 	Xform    r3.Transform
 	Stack    *Stack
+	// MeshChord, when nonzero, is the coarsest chord in millimetres any mesh of
+	// the body takes. The build sets it on a record with joined faces, to the
+	// chord the mesh Boolean of the same pair holds its mesh at, so no mesh or
+	// point reading of the body is looser than that mesh's.
+	MeshChord float64
 	// PointQueryCut keeps the exact source prisms of a line-only crossing blind
 	// cut for point queries. Generic rebuilds drop it.
 	PointQueryCut *CutOperands

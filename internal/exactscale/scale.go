@@ -167,7 +167,8 @@ func BRep(bp breprecord.Payload, anchor r3.Vec, s float64) (breprecord.Payload, 
 		return breprecord.Payload{}, false
 	}
 	m := &scaler{anchor: anchor, s: s, exact: true}
-	out := breprecord.Payload{Xform: bp.Xform, Faces: make([]breprecord.Face, len(bp.Faces))}
+	// The mesh chord is a request and denotes no geometry, so its product needs no exactness.
+	out := breprecord.Payload{Xform: bp.Xform, Faces: make([]breprecord.Face, len(bp.Faces)), MeshChord: bp.MeshChord * s}
 	// Two faces may share one region, and the image keeps them sharing it.
 	regions := map[*momentinput.Profile]*momentinput.Profile{}
 	curved := false

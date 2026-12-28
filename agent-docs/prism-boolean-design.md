@@ -4114,6 +4114,34 @@ takes keeps its record, its face order and its roles.
   the mesh path. Every body it builds keeps the recipe of the mesh path's body
   ("Operations that cannot read the record"). A turned part is read once a Boolean has made it a BRep record.
 
+##### Box standing out of a rod
+
+A `Union` whose second operand is a box running out through a round wall, such as
+the tool of an `Emboss` raised on a rod, is class B's crossing build read for a
+union (`tryRaisedRod`, `internal/classbgeom/raised_rod.go`). The rod's wall is cut
+where the box passes through it, the box keeps the part of each face that stands
+outside the rod, and both caps stay whole.
+
+It builds only where all of these hold, and every other pair keeps the mesh
+Boolean: the first operand is one whole circle, the second a section of four
+lines, its axis square to the rod's, neither flush with a face of the other, the
+window it cuts lies strictly between the rod's two ends, and exactly one of its
+end faces lies inside the rod.
+
+The record holds the wall as three swept faces, the two full bands below and above
+the window and the arc beside it, all carrying one `Face.Joined` number. The build
+publishes them as one cylinder face with three loops: the two rims and the window.
+So a selector still finds one cylindrical face, and a second relief builds.
+
+The body is exact, so a mesh of it could be as coarse as the caller asks, while
+the mesh Boolean of the same pair holds a mesh at `ChordFactor` of the pair's
+diameter and answers from it at any tolerance. The build therefore records that
+chord on the payload (`MeshChord`), and no mesh of the body is coarser. It is
+stored because a moved body's box is another one, and a scale multiplies it.
+
+The result sets `Partial`, so a later command that refuses the exact record reruns
+on the mesh Boolean of the operands.
+
 ##### Pin across several faces
 
 A pin through both prongs of a U-shaped plate, a pin through a slotted
