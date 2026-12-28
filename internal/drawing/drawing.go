@@ -224,7 +224,9 @@ type edgeKey [2]int
 //
 // An edge is cut into runs by sampling it about once per pixel of a 2048-pixel
 // depth buffer: a sample is hidden when a triangle in front of it covers its
-// pixel or a neighbouring one. The result is exact to a pixel of that buffer, so
+// pixel or a neighbouring one. A sample of an edge that is only a silhouette of
+// a smooth surface is hidden only when all of those nine pixels are also nearer
+// than it, or a triangle in front of it covers the sample itself. The result is exact to a pixel of that buffer, so
 // an edge that passes behind a surface by less than two pixels of its size plus
 // twice the surface's depth change per pixel reads as visible. The segments are
 // ordered by edge, lower vertex first, then along the edge.
@@ -252,7 +254,7 @@ func ProjectKeeping(ctx context.Context, verts []r3.Vec, tris [][3]int, cam rast
 		n, _ := verts[t[1]].Sub(verts[t[0]]).Cross(verts[t[2]].Sub(verts[t[0]])).Normalize()
 		normals[i] = n // the zero vector for a triangle of no area
 	}
-	edges := featureEdges(verts, tris, normals, proj)
+	edges, outline := featureEdges(verts, tris, normals, proj)
 	depths, err := depthsAlong(ctx, verts, tris, edges, proj, kept)
 	if err != nil {
 		return Lines{}, err
@@ -260,9 +262,10 @@ func ProjectKeeping(ctx context.Context, verts []r3.Vec, tris [][3]int, cam rast
 	if len(edges) >= minParallelEdges {
 		workers := min(orderedwork.Workers(ctx, orderedwork.EachWorkers(len(edges), minParallelEdges)), orderedwork.MaxEachWorkers)
 		if workers > 1 {
-			return splitEdgesParallel(ctx, verts, edges, proj, depths, workers)
+			return splitEdgesParallel(ctx, verts, edges, outline, newCoverage(verts, tris, proj), proj, depths, workers)
 		}
 	}
+	cover := newCoverage(verts, tris, proj)
 	var lines Lines
 	for i, e := range edges {
 		if i%256 == 0 {
@@ -270,20 +273,33 @@ func ProjectKeeping(ctx context.Context, verts []r3.Vec, tris [][3]int, cam rast
 				return Lines{}, err
 			}
 		}
-		splitEdge(verts[e[0]], verts[e[1]], proj, depths, &lines)
+		splitEdge(verts[e[0]], verts[e[1]], cover.of(outline[i]), proj, depths, &lines)
 	}
 	return lines, nil
 }
 
 // splitEdge cuts the edge from p to q into visible and hidden runs and appends
-// them to lines.
-func splitEdge(p, q r3.Vec, proj raster.Projection, depths []float64, lines *Lines) {
+// them to lines. cover is nil unless the edge is only a silhouette
+// (featureEdges).
+func splitEdge(p, q r3.Vec, cover *coverage, proj raster.Projection, depths []float64, lines *Lines) {
 	at := samplesOf(p, q, proj)
 	samples := at.count
 	visibleAt := func(k int) bool {
 		x, y, depth := at.project(k, &proj)
 		near, slope := nearest(depths, &proj, x, y)
-		return depth <= near+proj.DepthTolerance(depth)+2*slope
+		if depth <= near+proj.DepthTolerance(depth)+2*slope {
+			return true
+		}
+		// A curved surface's depth changes fastest right at its silhouette, faster
+		// than slope, measured a pixel inward, says: the surface then reads as in
+		// front of its own outline. Such an outline has bare background or a farther
+		// surface beside it. So can an edge just inside the outline of a surface in
+		// front, which only the triangles themselves tell apart.
+		limit := depth - proj.DepthTolerance(depth)
+		if cover == nil || !anyNotNearer(depths, &proj, x, y, limit) {
+			return false
+		}
+		return !cover.covers(x, y, limit)
 	}
 	runs := []run{{first: 0, visible: visibleAt(0)}}
 	for k := 1; k < samples; k++ {
@@ -350,6 +366,20 @@ func absorbShortRuns(runs []run) []run {
 		}
 	}
 	return runs
+}
+
+// anyNotNearer reports that one of the 3 x 3 pixels around (x, y) is bare
+// background, lies outside the buffer or holds a depth of at least limit.
+func anyNotNearer(depths []float64, proj *raster.Projection, x, y, limit float64) bool {
+	cx, cy := int(math.Floor(x)), int(math.Floor(y))
+	for iy := cy - 1; iy <= cy+1; iy++ {
+		for ix := cx - 1; ix <= cx+1; ix++ {
+			if ix < 0 || iy < 0 || ix >= proj.Width || iy >= proj.Height || depths[iy*proj.Width+ix] >= limit {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // nearest is the smallest depth in the 3 x 3 pixels around (x, y), and how
