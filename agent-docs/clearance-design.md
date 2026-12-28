@@ -466,7 +466,7 @@ only in trim):
 | pair | solved as |
 |---|---|
 | `Line3` × `Line3` | CF |
-| `Line3` × `Circle3` | P4 |
+| `Line3` × `Circle3` | CF for a line parallel to the axis, and for a segment in a plane parallel to the circle's (below); P4 otherwise |
 | `Circle3` × `Circle3` | CF for complete, principal-axis, exterior-separated circles; P8 otherwise |
 | `Line3` × `Plane` / `Cylinder` / `Sphere` | CF |
 | `Line3` × `Torus` | P4 — line × spine, ⊕ |
@@ -476,6 +476,14 @@ only in trim):
 | `Circle3` × `Torus` | P8 — circle × spine, ⊕ |
 | `Circle3` × `Cone` | BB, 1-variable |
 | a vertex × any surface or curve | CF |
+
+**A segment in a plane parallel to the circle's.** With `h` the height between the planes and `δ` the in-plane distance
+from the centre to the line, the squared distance at azimuth `θ` is `h² + (δ + R·cos(θ − φ))²`, so the critical azimuths
+are `φ`, `φ + π` and, where the line crosses the circle, the two crossing ones. The closed form reports the first two,
+each with half-width `slack`. A crossing azimuth's foot lies at in-plane distance `R` from the centre, so the closed
+form applies only where the whole segment stays farther than `tol + 1000·slack + EnvelopeCharge` from that radius,
+outside it or inside it. The held frame must be exactly orthonormal and `B − A` exactly in its plane. Every other
+segment takes P4.
 
 An edge or a vertex that touches the spine of a cylinder, sphere or torus has no
 direction that places its feet. On a cylinder every foot shares the spine

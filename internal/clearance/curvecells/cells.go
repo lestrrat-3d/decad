@@ -705,8 +705,8 @@ func (k *Kernel) lineLineEE(ea, eb *clearance.CEdge, sink *clearance.CellSink) {
 	sink.Candidate(k.tol, admit, c.Lo, c.Hi, c.Exact, c.Fa, c.Fb)
 }
 
-// lineCircleEE: the axis-parallel case is closed form; the general case is
-// the P4 bracket.
+// lineCircleEE: a segment parallel to the circle's axis or to its plane is
+// closed form; the general case is the P4 bracket.
 func (k *Kernel) lineCircleEE(el, ec *clearance.CEdge, sink *clearance.CellSink) {
 	dir := el.B.Sub(el.A)
 	u, ok := dir.Normalize()
@@ -774,7 +774,10 @@ func (k *Kernel) lineCircleEE(el, ec *clearance.CEdge, sink *clearance.CellSink)
 		V: [3]float64{ec.RefV.X, ec.RefV.Y, ec.RefV.Z},
 		R: ec.Radius,
 	}
-	crits, ok := k.lineCircleBracketCrits(cp, ec.Center, ec.RefU, ec.RefV, el.A, u)
+	crits, ok := k.spineEngine().ParallelSegmentCircleCrits(cp, ec.Center, ec.RefU, ec.RefV, el.A, el.B, u)
+	if !ok {
+		crits, ok = k.lineCircleBracketCrits(cp, ec.Center, ec.RefU, ec.RefV, el.A, u)
+	}
 	if !ok {
 		sink.Coarse(el.Box, ec.Box, el.Witnesses(k.tol), ec.Witnesses(k.tol))
 		return
