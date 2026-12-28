@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/units"
 )
 
 // MaxPairwiseTotalSegments bounds the arranger segments charged over every
@@ -103,6 +104,78 @@ func ProveGroupApartPairwise(ctx context.Context, budget *proofbound.WorkBudget,
 		walk = math.Max(walk, charge)
 	}
 	return true, walk, nil
+}
+
+// discContactMargin pads each DiscsApart box, relative to the group's extent.
+// Two padded boxes apart put their circles more than twice this far apart,
+// which is past the band (1e-6 of the scene's extent) inside which sketch's
+// arrangement reads two circles as tangent or ambiguous and marks their cells
+// invalid.
+const discContactMargin = 1e-6
+
+// discRadiusFloor is the smallest radius, relative to the group's extent and
+// coordinate size, that DiscsApart answers for. A smaller circle goes to
+// sketch, which reads it within its own tolerance bands.
+const discRadiusFloor = 1e-4
+
+// DiscsApart proves, with no sketch scene, that regions whose outers are each
+// one whole circle are pairwise apart: every circle's box, inflated as
+// pairwiseBoxes states and padded by discContactMargin, has a positive gap to
+// every other. Each region is then a simple closed curve no other comes near,
+// so ProveGroupApart would answer apart with a walk charge of exactly zero
+// (agent-docs/mirror-pattern-design.md §6.3).
+//
+// false decides nothing: any other outer, a circle below discRadiusFloor, a
+// pair of padded boxes that overlap or touch, or more regions than
+// ProveGroupApartPairwise admits leaves the group to the scenes.
+func DiscsApart(budget *proofbound.WorkBudget, regions []momentinput.Profile, inflate float64) (bool, error) {
+	if err := budget.Err(); err != nil {
+		return false, err
+	}
+	if len(regions) > MaxPairwiseTotalSegments/arcTurnSegments {
+		return false, nil
+	}
+	smallest := math.Inf(1)
+	for _, region := range regions {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
+		if len(region.Outer.Segments) != 1 {
+			return false, nil
+		}
+		circle, ok := region.Outer.Segments[0].(momentinput.CircleSeg)
+		if !ok || !WholeSegmentRange(circle.TStart, circle.TEnd) || circle.Radius.Unit() != units.Millimeter {
+			return false, nil
+		}
+		smallest = math.Min(smallest, circle.Radius.Mag())
+	}
+	boxes, _, ok, err := pairwiseBoxes(budget, regions, inflate)
+	if err != nil || !ok {
+		return false, err
+	}
+	all := regionBox{minU: math.Inf(1), minV: math.Inf(1), maxU: math.Inf(-1), maxV: math.Inf(-1)}
+	for _, box := range boxes {
+		all.minU, all.minV = math.Min(all.minU, box.minU), math.Min(all.minV, box.minV)
+		all.maxU, all.maxV = math.Max(all.maxU, box.maxU), math.Max(all.maxV, box.maxV)
+	}
+	extent := math.Max(1, math.Max(all.maxU-all.minU, all.maxV-all.minV))
+	coordinate := math.Max(math.Max(math.Abs(all.minU), math.Abs(all.maxU)),
+		math.Max(math.Abs(all.minV), math.Abs(all.maxV)))
+	if !(smallest > discRadiusFloor*math.Max(extent, coordinate)) {
+		return false, nil
+	}
+	pad := discContactMargin * extent
+	for i := range boxes {
+		boxes[i].minU = math.Nextafter(boxes[i].minU-pad, math.Inf(-1))
+		boxes[i].minV = math.Nextafter(boxes[i].minV-pad, math.Inf(-1))
+		boxes[i].maxU = math.Nextafter(boxes[i].maxU+pad, math.Inf(1))
+		boxes[i].maxV = math.Nextafter(boxes[i].maxV+pad, math.Inf(1))
+	}
+	pairs, err := overlappingPairs(budget, boxes)
+	if IsWorkLimit(err) {
+		return false, nil
+	}
+	return err == nil && len(pairs) == 0, err
 }
 
 // regionBox is a closed axis-aligned box in section coordinates.

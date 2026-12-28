@@ -1188,6 +1188,39 @@ different topology split but must preserve role/query meaning.
 
 ### Positive uniform scale of a prism, stack, solid Revolve, or faceted solid
 
+#### Exact record
+
+`ScaledAt` first tries the image as a record of the source's own kind, with no
+mesh (`internal/exactscale`, `exact_scale.go`). The source is a solid
+`prismPayload` or `brepPayload` that holds one shape. The map is
+`x -> anchor + s*(x - anchor)`: each frame origin takes the whole map, and each
+plane-local coordinate and level is multiplied by `s`. Every one of these
+operations must be exact in floats. One inexact number refuses the whole record,
+and the faceted image below answers.
+
+| Source | Admitted |
+|---|---|
+| prism | unplaced, no section or level displacement, no blend or carrier record, whole lines, circles and arcs with at least one circle or arc |
+| BRep | unplaced, no displacement, carrier, blend face, loop band, shell record, stack or slab record, with at least one curved wall or curved face boundary |
+
+A section or BRep of lines alone takes the faceted image: its held vertices can
+carry no bound, and `Stretch`, `MoveFace`, `Offset` and the orthogonal Shell
+accept such a mesh and refuse a record.
+
+Each face of the image carries the roles of the source face it is the image of,
+as `Upstream` roles keyed by its own role names, so a source role selects it and
+a later `Transform` or `Copy` keeps it. The volume and centroid are the source's,
+carried through the map, where they are tighter (`heldmass.ScaledFrom`).
+
+The image answers as a body built at its size does. Two answers therefore differ
+from a faceted image of the same source. A `Cut` of the image by a solid that
+coincides with it is `ErrBooleanFailed`, because the result is empty.
+`IntersectionVolume` of the image and a solid that only touches one of its flat
+faces is `ErrBooleanFailed`, because the two share no material. This holds for a
+prism image and for a BRep image, such as a scaled box with a side bore.
+
+#### Faceted image
+
 `ScaledAt` admits a solid `prismPayload` whose outer and hole loops contain
 only whole `LineSeg`, `CircleSeg`, and `ArcSeg` records and whose section and
 sweep levels carry zero displacement. A `CircleSeg` fills its loop alone.

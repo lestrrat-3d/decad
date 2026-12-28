@@ -12,8 +12,11 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// ScaledAt returns the command that scales b uniformly about anchor. Do
-// returns the positive uniform image of an authenticated point-loft
+// ScaledAt returns the command that scales b uniformly about anchor. Where b is
+// an unplaced, undisplaced solid prism or BRep with a curve and every number of
+// its image is exact, Do returns that image as a record of the same kind: its
+// faces are analytic and it reads as a body built at the new size does. Otherwise
+// Do returns the positive uniform image of an authenticated point-loft
 // Split slab, line/circular solid prism, solid stack, solid BRep with
 // no blend face, solid Revolve (complete or partial), audited faceted Boolean result,
 // or other faceted solid about anchor, then retires b. A nil context or a nil b
@@ -86,6 +89,12 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 	ref := d.producerAt(ctx)
 	far := max(1, s) * (anchor.Len() + b.n.Bounds.Max.Len() + b.n.Bounds.Min.Len())
 	scaled, err := b.image(ctx, d, s*s, far, func(ctx context.Context, shape *Body) (*Body, error) {
+		if shape == b && b.cut == nil {
+			exact, ok, err := exactImage(ctx, d, ref, shape, anchor, s)
+			if ok || err != nil {
+				return exact, err
+			}
+		}
 		image := func(ctx context.Context, fp facetedPayload) (*Body, error) {
 			next, err := facetedrecord.ScaleImage(ctx, ownNode(shape), fp, anchor, s)
 			if err != nil {
