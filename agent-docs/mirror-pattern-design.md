@@ -581,6 +581,15 @@ instances take rule 3, where `Union` takes the mesh path. Three or more
 tangent copies in a row can be refused there with `ErrUnsupported`: the
 first join's held mesh is coarser than the next pair's chord tolerance.
 
+A pattern whose outers are each one whole circle takes no scene when the boxes
+below, each padded by a further 1e-6 of the group's extent, are all apart
+(`prismcells.DiscsApart`). Such circles stand further apart than the band in
+which `sketch` reads two circles as tangent or ambiguous, so the scene's answer
+is apart and the walk charge of a whole edge is zero. A circle below 1e-4 of the
+group's extent or coordinates, padded boxes that overlap or touch, any other
+outer, or more circles than the pairwise proof admits take the scenes. The gain
+is the arrangement of one scene holding every circle.
+
 The scene is capped by `prismcells.MaxArrangementSegments`, 4096 segments (prism-boolean §10). A
 group whose one scene fits the cap takes it. A group over the cap (a ring of
 20 rounded ports charges 20560 segments) is proven by cases instead,

@@ -4348,3 +4348,4 @@
 10	0.20	TestBlendCountersinkShoulder
 15	0.95	TestRoundedTubeSlotKeepsMeshAnswers
 15	0.01	TestRevolvePlacedCapAreaKeepsItsBound
+15	1.95	TestPatternedPegsNeedNoSceneWhenApart

@@ -176,13 +176,19 @@ func FrameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Sp
 	}
 }
 
-// proveApart asks prismcells.ProveGroupApart for one scene of every outer when
+// proveApart first takes prismcells.DiscsApart, which answers separated whole
+// circles without a scene and with a zero walk charge. Otherwise it asks
+// prismcells.ProveGroupApart for one scene of every outer when
 // that scene fits the arranger cap, and otherwise proves the instances apart
 // pair by pair (prismcells.ProveGroupApartPairwise). A group within the cap
 // takes the same single scene it always did. inflate is the instances' charged
 // displacement, which the pairwise boxes absorb.
 func proveApart(ctx context.Context, budget *proofbound.WorkBudget,
 	regions []momentinput.Profile, inflate float64) (bool, float64, error) {
+	discs, err := prismcells.DiscsApart(budget, regions, inflate)
+	if err != nil || discs {
+		return discs, 0, err
+	}
 	outers := make([]momentinput.Profile, len(regions))
 	for i, region := range regions {
 		outers[i] = momentinput.Profile{Outer: region.Outer}
