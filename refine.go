@@ -201,7 +201,8 @@ func refineSectorJoin(ctx context.Context, d *Document, source *Body,
 // A mesh floor above maxBound permits a new chording, checked on the copy before it is committed.
 func refineCrossedHole(ctx context.Context, d *Document, source *Body, holes boredshaft.Holes,
 	maxBound units.Value, target float64) (*Body, error) {
-	_, heldErr := source.Tessellate(ctx, maxBound)
+	// A late surface bound (agent-docs/faceted-vertex-bounds-design.md §3.2.6) stands in for no chording.
+	_, heldErr := ownMesh(ctx, source, maxBound, VerifyAll)
 	_, tooCoarse := errors.AsType[*MeshBoundError](heldErr)
 	if heldErr != nil && !tooCoarse {
 		return nil, heldErr

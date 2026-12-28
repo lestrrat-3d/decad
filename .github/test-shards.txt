@@ -787,3 +787,4 @@
 5	0.50	TestVerifyPairBorrowsARoundedSlotsOrdinaryCut
 15	9.45	TestThreadUnderAHead
 15	10.00	TestUnionMeshedLugKeepsConesApart
+15	0.26	TestLateSurfaceBoundOfAShallowCone

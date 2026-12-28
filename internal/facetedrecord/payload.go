@@ -212,6 +212,10 @@ type Payload struct {
 	// (agent-docs/faceted-vertex-bounds-design.md §3.2.3). It is read only while BoundaryMesh matches Verts and Tris.
 	Boundary     float64
 	BoundaryMesh occupancy.Binding
+	// LateBoundary, when set, may state a smaller Boundary. Only a request that Boundary refuses reads it
+	// (agent-docs/faceted-vertex-bounds-design.md §3.2.6). It is bound to the mesh as Boundary is.
+	LateBoundary     *meshbool.LateSurface
+	LateBoundaryMesh occupancy.Binding
 
 	// FacetSlab bounds, per facet, how far its true piece lies from its plane and from the facet, where a corner's vertex bound
 	// overstates that (agent-docs/faceted-vertex-bounds-design.md §3.2.4). It is read only while SlabMesh matches Verts and
@@ -353,6 +357,22 @@ func (fp Payload) BoundaryBound() float64 {
 	return min(fp.Boundary, fp.MeshBound)
 }
 
+// BindLateBoundary states late as LateBoundary for the payload's own held mesh, or drops the one it had when late is nil.
+func (fp *Payload) BindLateBoundary(late *meshbool.LateSurface) {
+	fp.LateBoundary, fp.LateBoundaryMesh = late, occupancy.Binding{}
+	if late != nil {
+		fp.LateBoundaryMesh = occupancy.Bind(fp.Verts, fp.Tris)
+	}
+}
+
+// LateBoundaryOf is LateBoundary where it is stated for this held mesh, or nil.
+func (fp Payload) LateBoundaryOf() *meshbool.LateSurface {
+	if !fp.LateBoundaryMesh.Matches(fp.Verts, fp.Tris) {
+		return nil
+	}
+	return fp.LateBoundary
+}
+
 // BindFacetSlabs states slabs as FacetSlab for the payload's own held mesh, or drops the one it had when slabs is nil.
 func (fp *Payload) BindFacetSlabs(slabs []meshbool.FacetSlab) {
 	fp.FacetSlab, fp.SlabMesh = slabs, occupancy.Binding{}
@@ -401,6 +421,7 @@ func (fp *Payload) MoveTruth(by float64) {
 	}
 	fp.MeshBound = facetproof.FacetBoundMax(fp.Tris, fp.VertexBound)
 	fp.BindBoundary(proofbound.AbsSumUpper(boundary, by))
+	fp.BindLateBoundary(nil)
 	for t, slab := range slabs {
 		slabs[t] = slab.Moved(by)
 	}

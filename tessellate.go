@@ -248,7 +248,43 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 	if err != nil {
 		return nil, err
 	}
-	return ownMesh(ctx, b, tol, verify)
+	mesh, err := ownMesh(ctx, b, tol, verify)
+	refusal, ok := errors.AsType[*MeshBoundError](err)
+	if !ok {
+		return mesh, err
+	}
+	bound, err := b.lateBound(ctx, refusal, nil)
+	if err != nil {
+		return nil, err
+	}
+	if want := refusal.Requested().Base(); want < bound {
+		return nil, decaderr.NewMeshBoundError(want, bound)
+	}
+	// The bound is of the whole boundary, so the mesh keeps the figures its vertices and faces have at their own bound.
+	whole := ownNode(b).ReadPayload().(facetedPayload).MeshBound //nolint:forcetypeassert // lateBound read it
+	held, err := ownMesh(ctx, b, units.Millimeters(whole), verify)
+	if err != nil {
+		return nil, err
+	}
+	out := bornMesh(&Mesh{n: held.n})
+	out.n.Bound = bound
+	return out, nil
+}
+
+// lateBound is the smallest tolerance the mesh of b at the floor of refusal can state: its late surface bound where that is
+// less than the floor, and where held, unless nil, is that mesh (agent-docs/faceted-vertex-bounds-design.md §3.2.6). Nothing
+// it reads is kept in a cached mesh, so no other reader's answer depends on whether it ran. A body Refine still takes keeps its floor: a caller that refines on a
+// refusal needs the bounds Refine gives the next Boolean. It is in root because it reads b's own node.
+func (b *Body) lateBound(ctx context.Context, refusal *MeshBoundError, held *Mesh) (float64, error) {
+	floor := refusal.Floor().Base()
+	fp, ok := ownNode(b).ReadPayload().(facetedPayload)
+	if !ok || b.n.Wide != nil || fp.SurfaceBounds() != nil || fp.LateBoundaryOf() == nil ||
+		fp.OccupancyRecord() != nil || fp.RevolveLoftJoin != nil || floor != fp.BoundaryBound() ||
+		held != nil && (!slices.Equal(held.n.Triangles, fp.Tris) || !slices.Equal(held.n.Vertices, fp.Verts)) {
+		return floor, nil
+	}
+	bound, err := fp.LateBoundaryOf().Bound(ctx)
+	return min(floor, bound), err
 }
 
 // readerMesh is tessellateContext for a reader outside a modeling operation
