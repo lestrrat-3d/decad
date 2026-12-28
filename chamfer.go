@@ -118,12 +118,14 @@ import (
 // volume, area, bounds, undercut and minimum-radius readings all answer.
 // A selection covering the whole outer loop of one or both caps of a straight
 // prism whose section holds fit splines and lines, with no corner past 10°,
-// bevels it at an equal setback by cutting the prism with a polyhedral cutter
-// (agent-docs/modify-design.md Part R §8.5). Decad cannot offset a fit spline
-// exactly, so the cutter's offset curves are fit splines through points of the
-// exact offset, and the call refuses an offset that departs from it by more than
-// 0.002 of the setback. The result is a mesh Boolean's: faceted, with the Cut's
-// own bounds, and it matches the ideal chamfer only within that ratio. A
+// bevels it at an equal setback (agent-docs/modify-design.md Part R §8.5). Decad
+// cannot offset a fit spline exactly, so the bevel's offset curves are fit
+// splines through points of the exact offset, and the call refuses an offset
+// that departs from it by more than 0.002 of the setback. The result is faceted,
+// with one bevel face per segment of the outline, and it matches the ideal
+// chamfer only within that ratio. A prism with holes, or one whose bevel
+// cannot be meshed that way, is cut with a polyhedral cutter instead, and holds
+// the Cut's own faces and bounds. A
 // setback that reaches the outline's radius of curvature is ErrDegenerate.
 //
 // On a mesh Boolean result, whole loops of a retained planar face that the per-edge routes cannot bevel, such as a

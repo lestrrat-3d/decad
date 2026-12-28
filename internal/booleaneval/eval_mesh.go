@@ -51,8 +51,8 @@ func sourceGroup(owner *topo.Body, operand, ordinal int, f *topo.Face, flip bool
 	return group
 }
 
-// TargetGroups reads the result groups a Cut copies from faces of its target, in their order. The caller has the target's
-// own mesh, unmoved.
+// TargetGroups reads the result groups a Cut copies from faces of its target, in their order. The caller holds
+// the target unmoved, and each result face stands for part of its source face.
 func TargetGroups(ctx context.Context, target *topo.Body, faces []*topo.Face) ([]facetedrecord.Group, error) {
 	walls, err := displacedface.Walls(proofbound.NewWorkBudget(ctx), target)
 	if err != nil {

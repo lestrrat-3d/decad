@@ -32,7 +32,7 @@ import (
 // circle, and every wall beside it is a retained plane normal to the face or a retained cylinder whose axis is
 // normal to it. Each wall descends from the face, so the chamfer removes material.
 //
-// Each loop is cut from the body by a polyhedral cutter held exactly as a mesh solid, the way FreeformRimChamfer cuts
+// Each loop is cut from the body by a polyhedral cutter held exactly as a mesh solid, the way cutRims cuts
 // a free-form rim with a lofted one. At depth s below the face the cutter's boundary is the loop moved by d - s into
 // the face's material, a mitre at every corner, so the bevel is 45° and meets the wall at depth d. The cutter steps
 // through cutterLayers sections, so at a corner joining a line and an arc the bevel patches meet along short straight

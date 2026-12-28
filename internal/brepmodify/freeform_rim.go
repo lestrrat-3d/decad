@@ -25,15 +25,18 @@ import (
 
 // FreeformRimChamfer chamfers the complete outer cap loop of a straight prism whose section holds fit
 // splines, the receiver the cap-loop chamfer refuses (agent-docs/modify-design.md Part R §8.5). Decad
-// cannot offset a fit spline exactly, so each selected rim is cut by a band-shaped loft cutter. The band's
-// inner wall runs between two offsets of the recorded outline: the outline moved into the material by the setback
-// plus an overshoot, at a level that overshoot beyond the cap, and the outline moved away from the material by
-// the overshoot, at a level that overshoot beyond the bevel's far edge. That wall is the 45° bevel, and it crosses
-// the receiver's side wall at the setback. The offsets are fit splines through points of the exact offset.
+// cannot offset a fit spline exactly, so the bevel runs to a fit spline through points of the exact offset.
 //
-// The result is a Boolean Cut of the receiver, so every reading it publishes is the cut's own. The bevel is
-// an approximation of the ideal chamfer to within rimoffset.MaxDeviationRatio of the setback, which the offset
-// measures and refuses beyond; nothing certifies that the body matches the ideal chamfer.
+// A prism without holes is meshed directly (bevelRims): the wall keeps the recorded outline's own stations at the
+// setback, and nothing is cut. Any other receiver, and one the direct mesh declines, is a Boolean Cut (cutRims) by a
+// band-shaped loft cutter per rim. The cutter's inner wall runs between two offsets of the recorded outline: the outline
+// moved into the material by the setback plus an overshoot, at a level that overshoot beyond the cap, and the outline
+// moved away from the material by the overshoot, at a level that overshoot beyond the bevel's far edge. That wall is the
+// 45° bevel, and it crosses the receiver's side wall at the setback.
+//
+// Either way the result is held as a mesh. The bevel is an approximation of the ideal chamfer to within
+// rimoffset.MaxDeviationRatio of the setback, which the offset measures and refuses beyond; nothing certifies that the
+// body matches the ideal chamfer.
 //
 // It reports false, leaving the ordinary cap-loop route in charge, for any receiver or selection it does not
 // recognise: a payload that is not a plain prism, a section with no fit spline, an unequal chamfer, or a
@@ -57,6 +60,14 @@ func FreeformRimChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *to
 	if err := ctx.Err(); err != nil {
 		return Result{}, true, err
 	}
+	direct, err := bevelRims(ctx, env, body, pp, rims, d)
+	if err == nil {
+		return Result{Body: direct, Span: 1}, true, nil
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return Result{}, true, ctxErr
+	}
+	// Whatever the direct mesh declines, the Cut below decides, refusals included.
 	out, used, err := cutRims(ctx, env, hooks, body, pp, rims, d)
 	if err != nil {
 		return Result{}, true, err

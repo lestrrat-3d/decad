@@ -4372,3 +4372,6 @@
 15	0.10	TestEmbossCutsNestedRingsOneByOne
 15	0.30	TestEmbossKeepsEachPocketsChordLimit
 15	1.00	TestStackedPlatesGap
+15	5.20	TestChamferFreeformRimThenCut
+15	0.40	TestChamferFreeformRimWithLines
+15	4.10	TestChamferFreeformRimOfAHoledPrism

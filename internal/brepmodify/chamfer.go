@@ -75,7 +75,7 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 			return res, err
 		}
 	}
-	// A smooth fit-spline cap rim cannot take the exact cap-loop band, so it takes a cutter.
+	// A smooth fit-spline cap rim cannot take the exact cap-loop band, so it takes a bevel of its own.
 	if res, matched, err := FreeformRimChamfer(ctx, env, hooks, b, edges, dmm, dDelta, asym); matched || err != nil {
 		return res, err
 	}

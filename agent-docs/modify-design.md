@@ -2665,8 +2665,9 @@ answer, never the whole bound.
 
 A selection covering the whole outer loop of one or both caps of a straight prism whose section holds fit
 splines cannot take the exact cap-loop band above: its contour offset is not representable (spline-design R5).
-`Chamfer` builds it instead as a Boolean `Cut` of the receiver by a cutter, which is the only inexact chamfer
-here, and which `brepmodify.FreeformRimChamfer` (`internal/brepmodify/freeform_rim.go`) states as follows.
+`brepmodify.FreeformRimChamfer` (`internal/brepmodify/freeform_rim.go`) answers it with a bevel that runs to a fit
+spline through points of the exact offset, the only inexact chamfer here. It has two builds. The **direct mesh**
+takes every prism without holes. The **Cut** takes a prism with holes and whatever the direct mesh declines.
 
 | Condition | Answer |
 |---|---|
@@ -2675,12 +2676,42 @@ here, and which `brepmodify.FreeformRimChamfer` (`internal/brepmodify/freeform_r
 | any other receiver or selection | the ordinary routes and their refusals (SX4, the free-form refusal of `offset2d`) |
 | the loop holds a segment that is not a whole fit spline or whole line | `ErrUnsupported` |
 | a joint between two segments turns by more than 10° (`rimoffset.MaxJointAngle`) | `ErrUnsupported`, naming the corner |
-| the setback, plus its overshoot, reaches a radius of curvature of the outline | `ErrDegenerate` |
+| the setback reaches a radius of curvature of the outline, for the Cut the setback plus its overshoot | `ErrDegenerate` |
 | the setback reaches the far end (`d ≥ h`, or `2d ≥ h` with both rims) | `ErrUnsupported`, as SX7 |
 | the offset splines depart from the exact offset by more than `rimoffset.MaxDeviationRatio · d` | `ErrUnsupported` |
 
-Per selected rim, with setback `d`, overshoot `o` and the outline's offset by `u` written `C(u)` (positive into
-the material):
+Below, `d` is the setback and `C(u)` is the outline's offset by `u`, positive into the material.
+
+**The direct mesh** (`freeform_rim_direct.go`, `internal/rimbevel/`) holds rings of matched stations: `C(d)` in the
+plane of each chamfered cap, the recorded outline `C(0)` at `d` from that cap, and `C(0)` in the plane of a cap that
+stays sharp. Quads join neighbouring rings, and each cap is triangulated.
+
+1. The bevel is the ruled surface between `C(0)` and `C(d)`. `rimoffset.Matches` states its rulings: between two samples
+   of the offset spline, equal fractions of the recorded spline's chord-length parameter. The rulings are a definition,
+   so any rounding of them names another ruled surface between the same two curves and needs no charge. The pieces also
+   end at the recorded fit points, so each curve is one cubic over a piece.
+2. `sketch` arranges `C(0)` and `C(d)` as one ring, and an offset that crosses itself or the outline is declined.
+3. Each piece is cut into equal cells until a cell departs by at most 0.4 of the chord `2e-5 · diameter` a Boolean
+   allows for the body. That count is a choice. The bound comes from the cells that result.
+4. Each cell adds three terms, all rounded outward from the exact Bézier controls (`internal/intervaljet`):
+   - A cubic whose second derivative over the cell is at most `b` lies within `b/8` of its chord at equal parameters.
+     The second derivative of a cubic is linear, so its length is largest at an end of the cell.
+   - The bilinear patch on the four corners lies within `|(p₁ − p₀)·n|` of its two triangles, both ways, where `n` is the
+     unit normal of the quad's two diagonals. Along `n` both surfaces lie between the two diagonals' heights, and both
+     cover the same convex quad. A quad that is not proven convex along `n` is declined.
+   - A held vertex lies within the station's rounding, the frame lift's rounding and the ring level's rounding of its
+     station.
+5. The volume bound sums each cell's departure times its area, the exact volume between patch and triangles, and the
+   sweep of the caps. The area bound sums `proofbound`'s curved-cell, twist, station-shift and perturbed-triangle
+   allowances, and the strips between the caps' curved borders and their chords.
+6. Walls and caps keep the receiver's face records as a `Cut` does. A bevel is one face per outline segment and rim, of
+   role `chamfer(k)`. The mesh leaves the all-pairs facet crossing test for `Verify`.
+
+It declines a prism with holes, a prism whose faces are not one per segment and two caps, a spline with coinciding fit
+points, neighbouring segments whose joints are not equal, a cap triangle the lift may have
+turned over, and an outline of more than `rimbevel.MaxStations` stations.
+
+**The Cut**, per selected rim, with overshoot `o`:
 
 1. `internal/rimoffset` builds `C(d + o)` and `C(−o)`. A line moves exactly. A fit spline is sampled in
    the chord-length parameter of its recorded fit points, every one to a few spans apart, and the new fit
@@ -2710,15 +2741,17 @@ The overshoot `o` is `0.5d`. Which `scale` builds depends on the shape: `rimCutt
 the next; a refusal of the offset or of the Cut does not. A larger circle holds the body coarser: a Cut's chord tolerance follows the
 pair's diameter, and the cutter's circle sets that diameter.
 
-**Exactness.** The route proves nothing about the chamfer being the ideal one. `rimoffset.OffsetLoop` measures,
+**Exactness.** The route proves nothing about the chamfer being the ideal one. The ratio below is measured for the offset
+curve only, not for the rulings between the two curves. `rimoffset.OffsetLoop` measures,
 at the middle of each step between samples, the distance from the exact offset to the offset spline, and refuses past
 `MaxDeviationRatio · d`. A small measurement proves nothing, so the check can only refuse, never admit (CLAUDE.md,
-hard rules). The body that results is exact for what it is, the receiver minus a
-cutter. What it departs from is the ideal bevel, and the caller owes the same statement it owes for a chorded
-section (spline-design §4): a proof over this body proves a chamfer within the stated ratio of the one intended.
+hard rules). The body that results is held within its stated bound of what it is: the prism with the ruled bevel, or the
+receiver minus a cutter. What it departs from is the ideal bevel, and the caller owes the same statement it owes for a chorded
+section (spline-design §4): a proof over this body speaks of a chamfer whose offset curve was measured within the
+stated ratio of the one intended.
 
-The result carries no chamfer role and no band record, so a further modify op on it is the refusal of any Boolean
-result, and `Verify` reads it as a faceted body.
+The result carries no band record, so a further modify op on it is the refusal of any Boolean result, and `Verify` reads
+it as a faceted body.
 
 ### 9. Shell reach
 
