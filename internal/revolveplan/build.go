@@ -62,6 +62,15 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 	if ig.Area <= 0 {
 		return nil, fmt.Errorf(`%w: the recorded region encloses no area`, decaderr.ErrDegenerate)
 	}
+	read := walks.Uncharged(rp.Profile)
+	// The set a placement hands back is already the payload's own. A new set keeps the integrals as they were
+	// integrated, before the snap's charge below, which each build adds itself.
+	if read == nil || read != rp.Walks {
+		rp.Walks = nil
+		if read != nil {
+			rp.Walks = read.Kept(ig, freeform.MomentSecondOrder)
+		}
+	}
 	// Every reading below integrates the RECORDED region while every face below
 	// is built from the SNAPPED one (revolveaxis.Frame's walk), so each
 	// integral owes what the snap moved its own integrand's region by
@@ -71,14 +80,6 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 	// of the four is exactly zero for a profile whose on-axis endpoints already
 	// sit on the axis.
 	ig.AreaBound = proofbound.AbsSumUpper(ig.AreaBound, rp.Ax.Snap.Area)
-	read := walks.Uncharged(rp.Profile)
-	// The set a placement hands back is already the payload's own.
-	if read == nil || read != rp.Walks {
-		rp.Walks = nil
-		if read != nil {
-			rp.Walks = read.Kept(ig, freeform.MomentSecondOrder)
-		}
-	}
 	rp.reads = &revolvemesh.Reads{}
 	sweep := rp.Sweep()
 	dphi := sweep.Value

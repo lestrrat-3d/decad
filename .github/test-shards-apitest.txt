@@ -4347,3 +4347,4 @@
 10	0.20	TestLongEdgeBlendOnASideNotch
 10	0.20	TestBlendCountersinkShoulder
 15	0.95	TestRoundedTubeSlotKeepsMeshAnswers
+15	0.01	TestRevolvePlacedCapAreaKeepsItsBound
