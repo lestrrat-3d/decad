@@ -210,9 +210,12 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 	// Every patch label is the index of a facet or below it, so a table over the facets holds each patch's face.
 	patchFace := make([]*topo.Face, len(tris))
 	patches := 0
-	var facePlanar map[*topo.Face]bool
-	var faceGroup map[*topo.Face]int
-	var faceTermSlop map[*topo.Face]float64
+	// Outside replay the faces are numbered in the order their first facets appear, and each per-face reading is a
+	// slice indexed by that number: facetOrd[i] is facet i's face and patchOrd[p] patch p's.
+	var order []*topo.Face
+	var facetOrd, patchOrd, faceGroup []int
+	var facePlanar []bool
+	var faceTermSlop []float64
 	var facePatch *topo.FaceBoundTable
 	var groupByPatch, countByPatch []int
 	var slopByPatch, coneByPatch []float64
@@ -246,9 +249,12 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 				patches++
 			}
 		}
-		facePlanar = make(map[*topo.Face]bool, patches)
-		faceGroup = make(map[*topo.Face]int, patches)
-		faceTermSlop = make(map[*topo.Face]float64, patches)
+		order = make([]*topo.Face, 0, patches)
+		facetOrd = make([]int, len(tris))
+		patchOrd = make([]int, len(tris))
+		faceGroup = make([]int, 0, patches)
+		facePlanar = make([]bool, 0, patches)
+		faceTermSlop = make([]float64, 0, patches)
 	}
 	getPatch := func(f *topo.Face) (int, error) {
 		v, ok, e := facePatch.Lookup(ctx, f, budget.ReplayID)
@@ -275,6 +281,10 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 	}
 	facetFace := make([]*topo.Face, len(tris))
 	compFaces := make([][]*topo.Face, len(members))
+	var compOrds [][]int // each face of compFaces by number, outside replay
+	if !budget.Replay {
+		compOrds = make([][]int, len(members))
+	}
 	if budget.Replay {
 		for i, m := range members {
 			if err := budget.ReserveBytesMul(uint64(len(m)), uint64(unsafe.Sizeof((*topo.Face)(nil)))); err != nil {
@@ -337,8 +347,12 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 				}
 				groupByPatch[patch[i]] = in.Src[i]
 			} else {
-				facePlanar[f] = in.Groups[in.Src[i]].Planar
-				faceGroup[f] = in.Src[i]
+				patchOrd[patch[i]] = len(order)
+				compOrds[comp[i]] = append(compOrds[comp[i]], len(order))
+				order = append(order, f)
+				facePlanar = append(facePlanar, in.Groups[in.Src[i]].Planar)
+				faceGroup = append(faceGroup, in.Src[i])
+				faceTermSlop = append(faceTermSlop, 0)
 			}
 			compFaces[comp[i]] = append(compFaces[comp[i]], f)
 		}
@@ -358,14 +372,16 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 				}
 			}
 		} else {
-			faceTermSlop[f] = proofbound.AbsSumUpper(faceTermSlop[f], facetSlop[i])
+			ord := patchOrd[patch[i]]
+			facetOrd[i] = ord
+			faceTermSlop[ord] = proofbound.AbsSumUpper(faceTermSlop[ord], facetSlop[i])
 		}
 		facetFace[i] = f
 	}
 	// A face's bound is the largest δ(t) over its own facets, and its
 	// per-facet area allowance sums each facet's perturbation at its own δ(t)
 	// (§4.2).
-	var faceDelta, faceFacetArea map[*topo.Face]float64
+	var faceDelta, faceFacetArea []float64
 	var fixedDelta, fixedArea *topo.FaceBoundTable
 	var proofFaces []*topo.Face
 	if budget.Replay {
@@ -381,18 +397,16 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			proofFaces = append(proofFaces, fs...)
 		}
 	} else {
-		faceDelta, faceFacetArea, err = facetproof.FaceProofs(budget, verts, tris, facetFace, facetDelta)
+		faceDelta, faceFacetArea, err = facetproof.FaceProofsIndexed(budget, verts, tris, facetOrd, len(order), facetDelta)
 		if err != nil {
 			return nil, nil, 0, err
 		}
-		proofFaces = make([]*topo.Face, 0, len(faceDelta))
-		for f := range faceDelta {
-			proofFaces = append(proofFaces, f)
-		}
+		proofFaces = order
 	}
-	readProof := func(f *topo.Face) (float64, float64, error) {
+	// readProof reads face f's bound and area allowance; ord is its number outside replay, where proofFaces[ord] is f.
+	readProof := func(ord int, f *topo.Face) (float64, float64, error) {
 		if !budget.Replay {
-			return faceDelta[f], faceFacetArea[f], nil
+			return faceDelta[ord], faceFacetArea[ord], nil
 		}
 		d, ok, e := fixedDelta.Lookup(ctx, f, budget.ReplayID)
 		if e != nil {
@@ -410,9 +424,9 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 		}
 		return d, a, nil
 	}
-	var coneAxial map[*topo.Face]float64
+	var coneAxial []float64
 	if !budget.Replay {
-		coneAxial = coneAxialMin(in.Groups, faceGroup, verts, tris, facetFace)
+		coneAxial = coneAxialMin(in.Groups, faceGroup, verts, tris, facetOrd)
 	}
 	// Every face with the same bound shares one boxed Faceted surface: a mesh can hold hundreds of thousands.
 	var boxed surfacegeom.Surface
@@ -423,8 +437,8 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 		}
 		return boxed
 	}
-	for _, f := range proofFaces {
-		delta, _, err := readProof(f)
+	for ord, f := range proofFaces {
+		delta, _, err := readProof(ord, f)
 		if err != nil {
 			return nil, nil, 0, err
 		}
@@ -438,8 +452,8 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			groupID = groupByPatch[pi]
 			axial = coneByPatch[pi]
 		} else {
-			groupID = faceGroup[f]
-			axial = coneAxial[f]
+			groupID = faceGroup[ord]
+			axial = coneAxial[ord]
 		}
 		group := in.Groups[groupID]
 		if !budget.Replay {
@@ -501,16 +515,16 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 	if localAudit {
 		auditedTwins = audit.Adj
 	}
-	if err := buildTopologyWithBudget(ctx, shared, env.Alloc, verts, tris, facetFace, facePlanar,
+	if err := buildTopologyWithBudget(ctx, shared, env.Alloc, verts, tris, facetFace, order, facetOrd, facePlanar,
 		in.VertexBound, in.AxialSectionJoin, auditedTwins); err != nil {
 		return nil, nil, 0, err
 	}
 	// A face with no loop is a closed surface. It keeps a Sphere or Torus tag
 	// only where it is the whole boundary, which the boundary audit accepts on
 	// the audited mesh (A3).
-	for _, f := range proofFaces {
+	for ord, f := range proofFaces {
 		if f.RetainedTag && len(f.Loops) == 0 && (len(proofFaces) != 1 || !closedKind(f.Surface)) {
-			delta, _, err := readProof(f)
+			delta, _, err := readProof(ord, f)
 			if err != nil {
 				return nil, nil, 0, err
 			}
@@ -526,7 +540,11 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			f.NormalRecord = nil
 		}
 		if in.transferPlacedSlabs && f.RetainedTag {
-			f.SetPlacedSlab(in.Groups[faceGroup[f]].placedSlab)
+			group := 0 // a replay numbers no face
+			if !budget.Replay {
+				group = faceGroup[ord]
+			}
+			f.SetPlacedSlab(in.Groups[group].placedSlab)
 		}
 	}
 
@@ -539,23 +557,23 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 	// an edge's held chord length is
 	// itself only known within its own bound (internal/proofbound/bounds.go,
 	// proofbound.ChainLengthBound).
-	var facetsOf map[*topo.Face]int
+	var facetsOf []int
 	if !budget.Replay {
-		facetsOf = make(map[*topo.Face]int, patches)
+		facetsOf = make([]int, len(order))
 	}
-	for _, f := range facetFace {
+	for i := range facetFace {
 		if err := budget.Step(); err != nil {
 			return nil, nil, 0, err
 		}
 		if !budget.Replay {
-			facetsOf[f]++
+			facetsOf[facetOrd[i]]++
 		}
 	}
 	// bodyGeom sums every face's own geometric term: a rim that moves perturbs
 	// BOTH faces it separates, and each face charges it.
 	bodyGeom := 0.0
-	for _, faces := range compFaces {
-		for _, f := range faces {
+	for ci, faces := range compFaces {
+		for fi, f := range faces {
 			if err := budget.Step(); err != nil {
 				return nil, nil, 0, err
 			}
@@ -563,7 +581,11 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			if err != nil {
 				return nil, nil, 0, err
 			}
-			delta, area, err := readProof(f)
+			ord := 0
+			if !budget.Replay {
+				ord = compOrds[ci][fi]
+			}
+			delta, area, err := readProof(ord, f)
 			if err != nil {
 				return nil, nil, 0, err
 			}
@@ -582,8 +604,8 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 				count = countByPatch[pi]
 				slop = slopByPatch[pi]
 			} else {
-				count = facetsOf[f]
-				slop = faceTermSlop[f]
+				count = facetsOf[ord]
+				slop = faceTermSlop[ord]
 			}
 			f.AreaBound = proofbound.AbsSumUpper(geom, in.AreaSlack, proofbound.SumSlop(count, f.Area), slop)
 		}
@@ -848,6 +870,13 @@ func facePerimeterUpper(f *topo.Face, budget *proofbound.WorkBudget) (float64, e
 			if err := budget.ReserveBytesMul(uint64(n), uint64(unsafe.Sizeof(float64(0)))); err != nil {
 				return 0, err
 			}
+		}
+		lengths = make([]float64, 0, n)
+		bounds = make([]float64, 0, n)
+	} else {
+		n := 0
+		for _, l := range f.Loops {
+			n += len(l.CoEdges)
 		}
 		lengths = make([]float64, 0, n)
 		bounds = make([]float64, 0, n)
