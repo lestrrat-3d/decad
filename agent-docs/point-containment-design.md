@@ -215,7 +215,7 @@ downward-rounded box bound as `MeshDistanceSquared`, and stops at the first
 entry whose bound is at or above the upward-rounded exact minimum. It compares
 exact fractions and normalises only a new minimum to a `big.Rat`. The result is
 the exact minimum `MeshDistanceSquared` returns for that mesh. Of several nearest triangles it names the first in the mesh's
-order, which is `MeshClosest`'s choice. A mesh that
+order, and `ClosestPoint` returns that triangle's point (§6). A mesh that
 fails the check keeps `MeshDistanceSquared`, with its value and errors. The
 index query returns the value and errors of `MeshDistanceSquared` but polls the
 context on its own schedule: before the search and every 256 heap pops, not
@@ -284,7 +284,7 @@ answers.
 
 | Decision | Rule |
 |---|---|
-| Q1 | `pointquery.MeshClosest`, or for a body the distance index of §4 with the same result, finds the exact minimum squared distance `D²` over the held triangles, as `MeshDistanceSquared` does, together with the triangle point that attains it. A point whose projection falls inside the triangle takes the foot of the perpendicular. Otherwise it takes the nearest point of the three edges. All of it is exact rational arithmetic. |
+| Q1 | The search of `MeshDistanceSquared`, or for a body the distance index of §4 with the same result, finds the exact minimum squared distance `D²` over the held triangles and the first triangle in the mesh's order at that distance. The point that attains it is taken on that triangle alone. A point whose projection falls inside the triangle takes the foot of the perpendicular. Otherwise it takes the nearest point of the three edges. All of it is exact rational arithmetic. |
 | Q2 | `Point` is that rational point rounded to the nearest floats. `OffSurface` is the verified mesh bound `B` (the face's source bound for a face) plus the distance from the rational point to `Point`, rounded up. |
 | Q3 | `Body.ClosestPoint` returns `p` itself with `OffSurface` zero when `LocatePoint` or §4 proves `p` inside or on the solid. Otherwise it returns the mesh point of Q2, also when membership is undecided. |
 | Q4 | `Point` lies within `OffSurface` of the true boundary, because the mesh departs from it by at most `B`. Its distance from `p` is `sqrt(D²)` and so lies within `OffSurface` of the true distance when `p` is outside. |

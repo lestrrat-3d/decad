@@ -284,21 +284,29 @@ type meshCandidate struct {
 // error. The visit after the first pass spends no budget steps, so every step
 // and every error arrives in the same order as the index-order scan.
 func MeshDistanceSquared(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int) (*big.Rat, error) {
+	minimum, _, err := meshNearest(ctx, p, verts, tris)
+	return minimum, err
+}
+
+// meshNearest is MeshDistanceSquared together with the index in tris of the first triangle at that distance. A triangle
+// the search skips is no such one: a box bound lies below the distance itself unless both are zero, and then p is the
+// nearest point.
+func meshNearest(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][3]int) (*big.Rat, int, error) {
 	if len(tris) == 0 {
-		return nil, fmt.Errorf(`%w: point query mesh has no triangles`, decaderr.ErrUnsupported)
+		return nil, -1, fmt.Errorf(`%w: point query mesh has no triangles`, decaderr.ErrUnsupported)
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	if err := checkFiniteVertices(budget, verts); err != nil {
-		return nil, err
+		return nil, -1, err
 	}
 	lower := make([]float64, len(tris))
 	seed := 0
 	for i, tri := range tris {
 		if err := budget.Step(); err != nil {
-			return nil, err
+			return nil, -1, err
 		}
 		if err := checkTriangleIndices(tri, len(verts)); err != nil {
-			return nil, err
+			return nil, -1, err
 		}
 		a, b, c := verts[tri[0]], verts[tri[1]], verts[tri[2]]
 		if !normalNonzeroFloat(a, b, c) && degenerateTriangle(a, b, c) {
@@ -315,9 +323,9 @@ func MeshDistanceSquared(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][
 	}
 	minimum, err := distanceTo(tris[seed])
 	if err != nil {
-		return nil, err
+		return nil, -1, err
 	}
-	minimumUpper := proofbound.RatFloatUp(minimum)
+	minimumUpper, closest := proofbound.RatFloatUp(minimum), seed
 	var candidates []meshCandidate
 	for i, bound := range lower {
 		if i != seed && bound < minimumUpper {
@@ -333,14 +341,17 @@ func MeshDistanceSquared(ctx context.Context, p r3.Vec, verts []r3.Vec, tris [][
 		}
 		distance, err := distanceTo(tris[candidate.index])
 		if err != nil {
-			return nil, err
+			return nil, -1, err
 		}
-		if distance.Cmp(minimum) < 0 {
-			minimum = distance
+		switch order := distance.Cmp(minimum); {
+		case order < 0:
+			minimum, closest = distance, candidate.index
 			minimumUpper = proofbound.RatFloatUp(minimum)
+		case order == 0:
+			closest = min(closest, candidate.index)
 		}
 	}
-	return minimum, nil
+	return minimum, closest, nil
 }
 
 func checkTriangleIndices(tri [3]int, count int) error {
@@ -358,18 +369,19 @@ func checkTriangleIndices(tri [3]int, count int) error {
 // distance. A triangle is skipped only when its float or exact box distance
 // is at least the current exact minimum, so the first degenerate triangle
 // the scan reaches is the error.
-func scanMeshInOrder(budget *proofbound.WorkBudget, p r3.Vec, verts []r3.Vec, tris [][3]int, checked int) (*big.Rat, error) {
+func scanMeshInOrder(budget *proofbound.WorkBudget, p r3.Vec, verts []r3.Vec, tris [][3]int, checked int) (*big.Rat, int, error) {
 	point, dyPoint := exactVec(p), proof.DyVec(p)
 	exact := newLazyVertices(verts)
 	var minimum *big.Rat
 	var minimumUpper float64
+	closest := -1
 	for i, tri := range tris {
 		if i > checked {
 			if err := budget.Step(); err != nil {
-				return nil, err
+				return nil, -1, err
 			}
 			if err := checkTriangleIndices(tri, len(verts)); err != nil {
-				return nil, err
+				return nil, -1, err
 			}
 		}
 		if minimum != nil && boxDistanceSquaredLower(p, verts[tri[0]], verts[tri[1]], verts[tri[2]]) >= minimumUpper {
@@ -380,12 +392,12 @@ func scanMeshInOrder(budget *proofbound.WorkBudget, p r3.Vec, verts []r3.Vec, tr
 		}
 		distance, err := triangleDistanceSquared(dyPoint, proof.DyVec(verts[tri[0]]), proof.DyVec(verts[tri[1]]), proof.DyVec(verts[tri[2]]))
 		if err != nil {
-			return nil, err
+			return nil, -1, err
 		}
 		if minimum == nil || distance.Cmp(minimum) < 0 {
-			minimum = distance
+			minimum, closest = distance, i
 			minimumUpper = proofbound.RatFloatUp(minimum)
 		}
 	}
-	return minimum, nil
+	return minimum, closest, nil
 }
