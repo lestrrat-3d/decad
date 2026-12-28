@@ -4347,4 +4347,4 @@
 10	0.20	TestLongEdgeBlendOnASideNotch
 10	0.20	TestBlendCountersinkShoulder
 15	0.95	TestRoundedTubeSlotKeepsMeshAnswers
-11	0.02	TestFlushWedgeRimCut
+15	0.02	TestFlushWedgeRimCut
