@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/units"
 )
 
 // MaxPairwiseTotalSegments bounds the arranger segments charged over every
@@ -103,6 +104,55 @@ func ProveGroupApartPairwise(ctx context.Context, budget *proofbound.WorkBudget,
 		walk = math.Max(walk, charge)
 	}
 	return true, walk, nil
+}
+
+// discRadiusFloor is the smallest radius, relative to the section's coordinate
+// scale, that DiscsApart answers for. A smaller circle goes to sketch, which
+// reads it within its own tolerance bands.
+const discRadiusFloor = 1e-6
+
+// DiscsApart proves, with no sketch scene, that regions whose outers are each
+// one whole circle are pairwise apart: every circle's box, inflated as
+// pairwiseBoxes states, has a positive gap to every other. A whole circle of
+// positive radius is a simple closed curve, so each region is also valid, and
+// ProveGroupApart would answer apart with a walk charge of exactly zero
+// (agent-docs/mirror-pattern-design.md §6.3).
+//
+// false decides nothing: any other outer, a circle below discRadiusFloor, an
+// overlapping, touching or nearer-than-slack pair of boxes, or more regions
+// than ProveGroupApartPairwise admits leaves the group to the scenes.
+func DiscsApart(budget *proofbound.WorkBudget, regions []momentinput.Profile, inflate float64) (bool, error) {
+	if err := budget.Err(); err != nil {
+		return false, err
+	}
+	if len(regions) > MaxPairwiseTotalSegments/arcTurnSegments {
+		return false, nil
+	}
+	for _, region := range regions {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
+		if len(region.Outer.Segments) != 1 {
+			return false, nil
+		}
+		circle, ok := region.Outer.Segments[0].(momentinput.CircleSeg)
+		if !ok || !WholeSegmentRange(circle.TStart, circle.TEnd) || circle.Radius.Unit() != units.Millimeter {
+			return false, nil
+		}
+		scale := math.Max(1, math.Max(math.Abs(circle.Center.U), math.Abs(circle.Center.V)))
+		if !(circle.Radius.Mag() > discRadiusFloor*scale) {
+			return false, nil
+		}
+	}
+	boxes, _, ok, err := pairwiseBoxes(budget, regions, inflate)
+	if err != nil || !ok {
+		return false, err
+	}
+	pairs, err := overlappingPairs(budget, boxes)
+	if IsWorkLimit(err) {
+		return false, nil
+	}
+	return err == nil && len(pairs) == 0, err
 }
 
 // regionBox is a closed axis-aligned box in section coordinates.
