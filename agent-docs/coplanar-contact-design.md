@@ -1748,6 +1748,8 @@ the Revolve less the prism. `P ∪ T = P ∪ (T − slab)`, because the first co
 the prism. The part opens one cap, and every other point lies strictly beyond that cap. The circle that counts for a boss is
 that of its whole tool. It lies strictly inside the section, clear of the section's holes and of every hole's and boss's
 circle. A hole that joins the record later is held clear of the bosses by its own whole tool.
+On a prism carrying turned parts, `Union` sends a straight circular boss through the same gate.
+`revolveseat.TurnedCylinder` supplies its rectangular meridian and the source names of its caps and wall.
 
 Each hole's part is then disjoint from the others and from the prism's walls. The boundary is the prism's walls, each cap
 less its discs, and the holes' other faces seen from outside. It is one shell: a hole meets the outside in its discs, and
