@@ -2690,7 +2690,9 @@ stays sharp. Quads join neighbouring rings, and each cap is triangulated.
    of the offset spline, equal fractions of the recorded spline's chord-length parameter. The rulings are a definition,
    so any rounding of them names another ruled surface between the same two curves and needs no charge. The pieces also
    end at the recorded fit points, so each curve is one cubic over a piece.
-2. `sketch` arranges `C(0)` and `C(d)` as one ring, and an offset that crosses itself or the outline is declined.
+2. `sketch` arranges `C(0)` and `C(d)` as one ring. The ring it finds is recorded back, and its outer loop must be the
+   whole curves of `C(0)` and its hole the whole curves of `C(d)`, record for record. So its answer, two simple loops
+   with one inside the other, is about the curves that are meshed. Anything else is declined.
 3. Each piece is cut into equal cells until a cell departs by at most 0.4 of the chord `2e-5 · diameter` a Boolean
    allows for the body. That count is a choice. The bound comes from the cells that result.
 4. Each cell adds three terms, all rounded outward from the exact Bézier controls (`internal/intervaljet`):
@@ -2701,15 +2703,21 @@ stays sharp. Quads join neighbouring rings, and each cap is triangulated.
      cover the same convex quad. A quad that is not proven convex along `n` is declined.
    - A held vertex lies within the station's rounding, the frame lift's rounding and the ring level's rounding of its
      station.
-5. The volume bound sums each cell's departure times its area, the exact volume between patch and triangles, and the
+5. Each bevel cell is proven not to turn back, seen along the axis. The two derivatives of the ruled surface have a cross
+   product that is linear between the two curves, so it is positive where it is on both. A map with a positive cross
+   product covers a point as often as `C(0)` winds about it more than `C(d)` does, which step 2 makes once between the
+   loops and never elsewhere. Every section of the bevel is then a simple loop, and bevels, walls and caps bound one
+   solid. A cell without that proof declines the direct mesh.
+6. The volume bound sums each cell's departure times its area, the exact volume between patch and triangles, and the
    sweep of the caps. The area bound sums `proofbound`'s curved-cell, twist, station-shift and perturbed-triangle
    allowances, and the strips between the caps' curved borders and their chords.
-6. Walls and caps keep the receiver's face records as a `Cut` does. A bevel is one face per outline segment and rim, of
+7. Walls and caps keep the receiver's face records as a `Cut` does. A bevel is one face per outline segment and rim, of
    role `chamfer(k)`. The mesh leaves the all-pairs facet crossing test for `Verify`.
 
 It declines a prism with holes, a prism whose faces are not one per segment and two caps, a spline with coinciding fit
-points, neighbouring segments whose joints are not equal, a cap triangle the lift may have
-turned over, and an outline of more than `rimbevel.MaxStations` stations.
+points, neighbouring segments whose joints are not equal, a ring that is not made of the two recorded loops, a bevel cell
+not proven to run one way, a cap triangle the lift may have turned over, and an outline of more than
+`rimbevel.MaxStations` stations.
 
 **The Cut**, per selected rim, with overshoot `o`:
 

@@ -20,7 +20,8 @@ import (
 const MaxStations = 8192
 
 // Input is a straight prism of Outline over [Z0, Z1] of Frame, with the rim of the cap at Z0, at Z1 or at both chamfered
-// by Setback. Offset is Outline moved by Setback into the material, and Matches pairs the two.
+// by Setback. Offset is Outline moved by Setback into the material, and Matches pairs the two. The caller has proven both
+// simple loops, Offset inside Outline.
 type Input struct {
 	Frame           r3.Frame
 	Z0, Z1, Setback float64
@@ -30,30 +31,16 @@ type Input struct {
 	Target          float64 // the bound the mesh aims for
 }
 
-// Mesh is the chamfered prism's boundary. Label is each triangle's face: StartCap, EndCap, segment j's wall as j, or
-// segment j's bevel as Bevel(j, end). Every point of the true boundary lies within Bound of the held facets and every
-// held point within Bound of the true boundary. Volume bounds the symmetric difference of the two solids and Area the
-// difference of the two areas, over the whole boundary and over any union of faces.
+// Mesh is the chamfered prism's boundary. Face numbers each triangle's face: segment j's wall is j, the caps at Z0 and Z1
+// follow the walls, and then come the bevels, segment by segment, those of the start rim first. Every point of the true
+// boundary lies within Bound of the held facets and every held point within Bound of the true boundary. Volume bounds the
+// symmetric difference of the two solids and Area the difference of the two areas, over any union of faces.
 type Mesh struct {
 	Verts               []r3.Vec
 	Tris                [][3]int
-	Label               []int
+	Face                []int
+	Faces               int
 	Bound, Volume, Area float64
-	Segments            int
-}
-
-// StartCap and EndCap label the two caps.
-const (
-	StartCap = -1
-	EndCap   = -2
-)
-
-// Bevel labels the bevel of segment j at the start cap or, when end is set, at the end cap.
-func (m *Mesh) Bevel(j int, end bool) int {
-	if end {
-		return 2*m.Segments + j
-	}
-	return m.Segments + j
 }
 
 // declined is a refusal of this construction, which leaves the caller its other route.
@@ -61,12 +48,12 @@ func declined(what string) error {
 	return fmt.Errorf(`%w: the rim bevel is not meshed directly: %s`, decaderr.ErrUnsupported, what)
 }
 
-// column is one station of every ring: a point of the outline, its mate on the offset, and what the cell from it to the
-// next station states about the two curves.
+// column is one station of every ring: a point of each curve, curve 0 the outline and curve 1 the offset, and what bounds
+// the second derivative of each over the cell from here to the next station.
 type column struct {
-	in, away         sectionrecord.Point2
-	segment          int
-	bendIn, bendAway float64
+	segment int
+	at      [2]sectionrecord.Point2
+	bend    [2]float64
 }
 
 // Build meshes in. An error that wraps ErrUnsupported declines the input.
@@ -96,14 +83,16 @@ func Build(ctx context.Context, in Input) (*Mesh, error) {
 		for i := range n {
 			lo, hi := cut(m.In, i, n), cut(m.In, i+1, n)
 			lo2, hi2 := cut(m.Away, i, n), cut(m.Away, i+1, n)
-			p, dp := a.at(lo).held()
-			q, dq := b.at(lo2).held()
-			round = max(round, dp, dq)
-			cols = append(cols, column{in: p, away: q, segment: m.Segment, bendIn: a.bend(lo, hi), bendAway: b.bend(lo2, hi2)})
+			c := column{segment: m.Segment, bend: [2]float64{a.bend(lo, hi), b.bend(lo2, hi2)}}
+			if !unfolded(a.at(lo), a.at(hi), b.at(lo2), b.at(hi2), c.bend[0], c.bend[1]) {
+				return nil, declined("the bevel may fold over itself")
+			}
+			for k, p := range [2]point{a.at(lo), b.at(lo2)} {
+				q, off := p.held()
+				c.at[k], round = q, max(round, off)
+			}
+			cols = append(cols, c)
 		}
-	}
-	if len(cols) < 3 {
-		return nil, declined("the outline has no ring of stations")
 	}
 	return assemble(ctx, in, cols, round)
 }
@@ -132,10 +121,7 @@ func loopSpans(loop []sectionrecord.CurveSegment) ([][]span, error) {
 
 // cut returns the end of cell i of the n equal cells of r, exact at both ends.
 func cut(r rimoffset.Range, i, n int) float64 {
-	switch i {
-	case 0:
-		return r.Lo
-	case n:
+	if i == n {
 		return r.Hi
 	}
 	return r.Lo + (r.Hi-r.Lo)*float64(i)/float64(n)
@@ -166,25 +152,26 @@ func cellCount(a, b span, m rimoffset.Match, setback, target float64) int {
 
 // ring is one level of the mesh: the outline or its offset, at a height of the frame.
 type ring struct {
-	away  bool
+	curve int
 	level float64
 }
 
 func assemble(ctx context.Context, in Input, cols []column, round float64) (*Mesh, error) {
 	rings := []ring{{level: in.Z0}, {level: in.Z1}}
 	if in.Start {
-		rings = append([]ring{{away: true, level: in.Z0}, {level: in.Z0 + in.Setback}}, rings[1])
+		rings = append([]ring{{curve: 1, level: in.Z0}, {level: in.Z0 + in.Setback}}, rings[1])
 	}
 	if in.End {
-		rings = append(rings[:len(rings)-1], ring{level: in.Z1 - in.Setback}, ring{away: true, level: in.Z1})
+		rings = append(rings[:len(rings)-1], ring{level: in.Z1 - in.Setback}, ring{curve: 1, level: in.Z1})
 	}
 	n := len(cols)
-	m := &Mesh{Segments: len(in.Outline)}
+	caps := len(in.Outline)
+	m := &Mesh{Faces: caps + 2}
 	f := in.Frame
 	lift := 0.0
 	for _, r := range rings {
 		for i := range cols {
-			q := cols[i].at(r.away)
+			q := cols[i].at[r.curve]
 			v := f.Origin().Add(f.U().Scale(q.U)).Add(f.V().Scale(q.V)).Add(f.N().Scale(r.level))
 			lift = max(lift, proofbound.ExactFrameLiftRound(f, r3.Identity(), q.U, q.V, r.level, v))
 			m.Verts = append(m.Verts, v)
@@ -199,69 +186,52 @@ func assemble(ctx context.Context, in Input, cols []column, round float64) (*Mes
 	acc := &tally{m: m, round: round}
 	for k := range len(rings) - 1 {
 		lo, hi := rings[k], rings[k+1]
+		face := 0
+		if lo.curve != hi.curve {
+			face = m.Faces
+			m.Faces += caps
+		}
 		for i := range cols {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
 			j := (i + 1) % n
 			a0, a1, b0, b1 := k*n+i, k*n+j, (k+1)*n+i, (k+1)*n+j
-			label := cols[i].segment
-			if lo.away != hi.away {
-				label = m.Bevel(label, hi.away)
-			}
 			m.Tris = append(m.Tris, [3]int{a0, a1, b1}, [3]int{a0, b1, b0})
-			m.Label = append(m.Label, label, label)
-			bendLo := proofbound.ProductUpper(cols[i].bend(lo.away), stretch)
-			bendHi := proofbound.ProductUpper(cols[i].bend(hi.away), stretch)
+			m.Face = append(m.Face, face+cols[i].segment, face+cols[i].segment)
+			bendLo := proofbound.ProductUpper(cols[i].bend[lo.curve], stretch)
+			bendHi := proofbound.ProductUpper(cols[i].bend[hi.curve], stretch)
 			if err := acc.cell([4]int{a0, a1, b0, b1}, bendLo, bendHi, k == 0, k == len(rings)-2); err != nil {
 				return nil, err
 			}
 		}
 	}
 	for _, end := range []bool{false, true} {
-		r, base, label := rings[0], 0, StartCap
+		r, base, face := rings[0], 0, caps
 		if end {
-			r, base, label = rings[len(rings)-1], (len(rings)-1)*n, EndCap
+			r, base, face = rings[len(rings)-1], (len(rings)-1)*n, caps+1
 		}
 		pts, idx := make([]sectionrecord.Point2, n), make([]int, n)
 		for i := range cols {
-			pts[i], idx[i] = cols[i].at(r.away), i
+			pts[i], idx[i] = cols[i].at[r.curve], i
 		}
 		tris, err := triangulation.Triangulate(ctx, pts, [][]int{idx})
 		if err != nil {
 			return nil, err
 		}
-		out := f.N()
-		if !end {
-			out = out.Scale(-1)
-		}
 		for _, t := range tris {
+			// The ears were cut in the plane. Lifting rounds their corners, which can turn a sliver over.
+			a, b, c := m.Verts[base+t[0]], m.Verts[base+t[1]], m.Verts[base+t[2]]
+			if !(intervaljet.Dot3V(intervaljet.Cross3V(minus3(b, a), minus3(c, a)), points3(f.N())).Lo > 0) {
+				return nil, declined("a cap triangle is too thin to keep its side")
+			}
 			if !end {
 				t[1], t[2] = t[2], t[1]
 			}
 			t = [3]int{base + t[0], base + t[1], base + t[2]}
-			// The ears were cut in the plane. Lifting rounds their corners, which can turn a sliver over.
-			a, b, c := m.Verts[t[0]], m.Verts[t[1]], m.Verts[t[2]]
-			if !(intervaljet.Dot3V(intervaljet.Cross3V(minus3(b, a), minus3(c, a)), points3(out)).Lo > 0) {
-				return nil, declined("a cap triangle is too thin to keep its side")
-			}
 			m.Tris = append(m.Tris, t)
-			m.Label = append(m.Label, label)
+			m.Face = append(m.Face, face)
 		}
 	}
-	return m, acc.finish(ctx)
-}
-
-func (c column) at(away bool) sectionrecord.Point2 {
-	if away {
-		return c.away
-	}
-	return c.in
-}
-
-func (c column) bend(away bool) float64 {
-	if away {
-		return c.bendAway
-	}
-	return c.bendIn
+	return m, acc.finish(caps)
 }

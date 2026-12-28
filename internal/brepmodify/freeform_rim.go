@@ -27,16 +27,11 @@ import (
 // splines, the receiver the cap-loop chamfer refuses (agent-docs/modify-design.md Part R §8.5). Decad
 // cannot offset a fit spline exactly, so the bevel runs to a fit spline through points of the exact offset.
 //
-// A prism without holes is meshed directly (bevelRims): the wall keeps the recorded outline's own stations at the
-// setback, and nothing is cut. Any other receiver, and one the direct mesh declines, is a Boolean Cut (cutRims) by a
-// band-shaped loft cutter per rim. The cutter's inner wall runs between two offsets of the recorded outline: the outline
-// moved into the material by the setback plus an overshoot, at a level that overshoot beyond the cap, and the outline
-// moved away from the material by the overshoot, at a level that overshoot beyond the bevel's far edge. That wall is the
-// 45° bevel, and it crosses the receiver's side wall at the setback.
-//
-// Either way the result is held as a mesh. The bevel is an approximation of the ideal chamfer to within
-// rimoffset.MaxDeviationRatio of the setback, which the offset measures and refuses beyond; nothing certifies that the
-// body matches the ideal chamfer.
+// A prism without holes is meshed directly (bevelRims). Any other receiver, and one the direct mesh declines, is a
+// Boolean Cut (cutRims) by a band-shaped loft cutter per rim, whose inner wall runs at 45° between two offsets of the
+// outline and crosses the receiver's side wall at the setback. Either way the result is held as a mesh. Its bevel
+// approximates the ideal chamfer to within rimoffset.MaxDeviationRatio of the setback, which the offset measures and
+// refuses beyond; nothing certifies that the body matches the ideal chamfer.
 //
 // It reports false, leaving the ordinary cap-loop route in charge, for any receiver or selection it does not
 // recognise: a payload that is not a plain prism, a section with no fit spline, an unequal chamfer, or a
@@ -325,11 +320,15 @@ func drawRimLoop(s *sketch.Sketch, loop []sectionrecord.CurveSegment) error {
 		switch seg := segment.(type) {
 		case sectionrecord.FitSplineSeg:
 			pts := make([]*sketch.Point, len(seg.Fit))
+			a, z := 0, len(pts)-1
+			if seg.TStart > seg.TEnd { // the loop walks it from its last point
+				a, z = z, a
+			}
 			for k, q := range seg.Fit {
 				switch {
-				case k == 0 && shared != nil:
+				case k == a && shared != nil:
 					pts[k] = shared
-				case k == len(seg.Fit)-1 && last:
+				case k == z && last:
 					pts[k] = first
 				default:
 					pts[k] = joint(q)
@@ -338,14 +337,18 @@ func drawRimLoop(s *sketch.Sketch, loop []sectionrecord.CurveSegment) error {
 			if _, err := s.CreateFitSpline(pts...); err != nil {
 				return fmt.Errorf("%w: the free-form rim chamfer's cutter spline: %v", decaderr.ErrUnsupported, err)
 			}
-			from, to = pts[0], pts[len(pts)-1]
+			from, to = pts[a], pts[z]
 		case sectionrecord.LineSeg:
+			start, end := seg.Start, seg.End
+			if seg.TStart > seg.TEnd {
+				start, end = end, start
+			}
 			from, to = shared, first
 			if from == nil {
-				from = joint(seg.Start)
+				from = joint(start)
 			}
 			if !last {
-				to = joint(seg.End)
+				to = joint(end)
 			}
 			s.CreateLine(from, to)
 		}

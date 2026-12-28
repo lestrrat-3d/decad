@@ -1,7 +1,6 @@
 package rimbevel
 
 import (
-	"context"
 	"math"
 
 	"github.com/lestrrat-3d/r3"
@@ -13,10 +12,9 @@ import (
 // tally sums what the cells of a mesh depart from the true surface. round bounds how far each held vertex lies from the
 // station it stands for.
 type tally struct {
-	m                   *Mesh
-	round               float64
-	bound, volume, area float64
-	strip               float64 // the area between the caps' true borders and their held polygons
+	m     *Mesh
+	round float64
+	strip float64 // the area between the caps' true borders and their held polygons
 }
 
 // cell charges one quad of a wall or a bevel. v names its corners: the lower ring's two, then the upper ring's two.
@@ -33,14 +31,14 @@ func (t *tally) cell(v [4]int, bendLo, bendHi float64, atStart, atEnd bool) erro
 	}
 	curve := max(bendLo, bendHi) / 8
 	matched := proofbound.AbsSumUpper(curve, t.round)
-	t.bound = max(t.bound, proofbound.AbsSumUpper(matched, gap))
+	t.m.Bound = max(t.m.Bound, proofbound.AbsSumUpper(matched, gap))
 
 	speedLo := proofbound.AbsSumUpper(proofbound.CellSpanUpper(a, b), bendLo/2, 2*t.round)
 	speedHi := proofbound.AbsSumUpper(proofbound.CellSpanUpper(c, d), bendHi/2, 2*t.round)
 	allows := proofbound.CellAllowsOf(a, b, c, d, speedLo, speedHi, matched)
-	t.volume = proofbound.AbsSumUpper(t.volume, proofbound.ProductUpper(matched, allows.ChordCurveAreaUpper),
+	t.m.Volume = proofbound.AbsSumUpper(t.m.Volume, proofbound.ProductUpper(matched, allows.ChordCurveAreaUpper),
 		allows.TwistVolumeAllow)
-	t.area = proofbound.AbsSumUpper(t.area, allows.TwistAreaAllow,
+	t.m.Area = proofbound.AbsSumUpper(t.m.Area, allows.TwistAreaAllow,
 		proofbound.CellChordCurveAreaAllow(a, b, c, d, speedLo, speedHi, curve,
 			proofbound.ProductUpper(bendLo/2, bendLo/2), proofbound.ProductUpper(bendHi/2, bendHi/2)),
 		proofbound.CellStationShiftAreaAllow(a, b, c, d, speedLo, speedHi, matched, t.round))
@@ -57,26 +55,48 @@ func (t *tally) cell(v [4]int, bendLo, bendHi float64, atStart, atEnd bool) erro
 // finish charges the caps, whose held corners stand up to round off the true cap plane, and states the sums on the mesh.
 // A cap's facets sweep at most round times their area as they move into the plane, and the wall's edge beside it sweeps
 // at most round times the strip.
-func (t *tally) finish(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	t.area = proofbound.AbsSumUpper(t.area, t.strip)
+func (t *tally) finish(caps int) error {
+	t.m.Area = proofbound.AbsSumUpper(t.m.Area, t.strip)
 	swept := t.strip
 	for i, tri := range t.m.Tris {
-		if t.m.Label[i] != StartCap && t.m.Label[i] != EndCap {
+		if t.m.Face[i] != caps && t.m.Face[i] != caps+1 {
 			continue
 		}
 		a, b, c := t.m.Verts[tri[0]], t.m.Verts[tri[1]], t.m.Verts[tri[2]]
 		swept = proofbound.AbsSumUpper(swept, proofbound.PerturbedTriangleAreaUpper(a, b, c, t.round))
-		t.area = proofbound.AbsSumUpper(t.area, proofbound.PerturbedTriangleAreaAllow(a, b, c, t.round))
+		t.m.Area = proofbound.AbsSumUpper(t.m.Area, proofbound.PerturbedTriangleAreaAllow(a, b, c, t.round))
 	}
-	t.volume = proofbound.AbsSumUpper(t.volume, proofbound.SweptVolumeAllow(t.round, swept))
-	if proofbound.IsNonFinite(t.bound) || proofbound.IsNonFinite(t.volume) || proofbound.IsNonFinite(t.area) {
+	t.m.Volume = proofbound.AbsSumUpper(t.m.Volume, proofbound.SweptVolumeAllow(t.round, swept))
+	if proofbound.IsNonFinite(t.m.Bound + t.m.Volume + t.m.Area) {
 		return declined("a cell has no finite bound")
 	}
-	t.m.Bound, t.m.Volume, t.m.Area = t.bound, t.volume, t.area
 	return nil
+}
+
+// unfolded proves that the ruled bevel over one cell never turns back, seen along the prism's axis. The outline runs over
+// the cell from a0 to a1, the offset from b0 to b1, and bendA and bendB bound their second derivatives.
+//
+// The bevel's point at fraction r of ruling s is (1-r)A(s) + rB(s). Its two derivatives have the cross product
+// ((1-r)A' + rB') x (B - A), which is linear in r, so it is positive where A' x (B-A) and B' x (B-A) both are. Over the
+// cell A' lies within bendA/2 of a1 - a0, and B - A within (bendA + bendB)/8 of the segment from b0 - a0 to b1 - a1.
+//
+// Where every cell passes, no point of the plane has two points of the bevel over it. A map with a positive cross product
+// covers a point as often as the outline winds about it more than the offset does. Both are simple loops and the offset
+// lies inside (Input), so that is once between them and never elsewhere. Hence every section of the bevel is a simple
+// loop, and bevels, walls and caps bound one solid.
+func unfolded(a0, a1, b0, b1 point, bendA, bendB float64) bool {
+	near := func(p point, by float64) point {
+		w := interval{Lo: -intervaljet.Up(by), Hi: intervaljet.Up(by)}
+		return point{p[0].Add(w), p[1].Add(w)}
+	}
+	from, to := b0.sub(a0), b1.sub(a1)
+	rule := near(point{from[0].Hull(to[0]), from[1].Hull(to[1])}, (bendA+bendB)/8)
+	for _, run := range [2]point{near(a1.sub(a0), bendA/2), near(b1.sub(b0), bendB/2)} {
+		if !(run[0].Mul(rule[1]).Sub(run[1].Mul(rule[0])).Lo > 0) {
+			return false
+		}
+	}
+	return true
 }
 
 func points3(v r3.Vec) [3]interval {

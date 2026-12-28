@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/sketch"
 
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -19,6 +20,8 @@ import (
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/rimbevel"
 	"github.com/lestrrat-3d/decad/internal/rimoffset"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/sketchrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
@@ -42,8 +45,12 @@ func bevelRims(ctx context.Context, env topo.Env, body *topo.Body, pp prismrecor
 	if err != nil {
 		return nil, err
 	}
-	// sketch decides whether the offset outline is one simple loop inside the recorded one.
-	if _, _, err := rimRing(ctx, pp, pp.Z0, pp.Profile.Outer.Segments, off.Segments); err != nil {
+	// sketch decides whether the outline and its offset are simple loops, one inside the other.
+	_, ring, err := rimRing(ctx, pp, pp.Z0, pp.Profile.Outer.Segments, off.Segments)
+	if err != nil {
+		return nil, err
+	}
+	if err := ringOf(ring, pp.Profile.Outer.Segments, off.Segments); err != nil {
 		return nil, err
 	}
 	matches, err := rimoffset.Matches(pp.Profile.Outer, off)
@@ -65,29 +72,11 @@ func bevelRims(ctx context.Context, env topo.Env, body *topo.Body, pp prismrecor
 	if err != nil {
 		return nil, err
 	}
-	bevels := make(map[int]int)
-	src := make([]int, len(m.Tris))
-	for i, label := range m.Label {
-		switch {
-		case label == rimbevel.StartCap:
-			src[i] = m.Segments
-		case label == rimbevel.EndCap:
-			src[i] = m.Segments + 1
-		case label < m.Segments:
-			src[i] = label
-		default:
-			g, ok := bevels[label]
-			if !ok {
-				k := len(bevels)
-				g = len(groups)
-				bevels[label] = g
-				groups = append(groups, facetedrecord.Group{
-					Origins: []provenance.Ref{{Producer: env.Ref, Role: fmt.Sprintf("chamfer(%d)", k)}},
-					Source:  facetedrecord.BlendSource(env.Ref, k),
-				})
-			}
-			src[i] = g
-		}
+	for k := range m.Faces - len(groups) {
+		groups = append(groups, facetedrecord.Group{
+			Origins: []provenance.Ref{{Producer: env.Ref, Role: fmt.Sprintf("chamfer(%d)", k)}},
+			Source:  facetedrecord.BlendSource(env.Ref, k),
+		})
 	}
 	bounds := slices.Repeat([]float64{m.Bound}, len(m.Verts))
 	diameter := facetedrecord.SourceDiameterUpper(m.Verts, m.Bound)
@@ -99,15 +88,13 @@ func bevelRims(ctx context.Context, env topo.Env, body *topo.Body, pp prismrecor
 	if err != nil {
 		return nil, err
 	}
-	verts, tris := m.Verts, m.Tris
 	return facetedrecord.BuildWithProof(ctx, env, facetedrecord.Payload{
-		Verts: verts, VertexBound: bounds, Tris: tris, Src: src, Groups: groups, MeshBound: m.Bound,
+		Verts: m.Verts, VertexBound: bounds, Tris: m.Tris, Src: m.Face, Groups: groups, MeshBound: m.Bound,
 		VolSymDiff: m.Volume, AreaSlack: m.Area, DPair: diameter, Xform: r3.Identity(), BooleanSimilaritySource: true,
 		BordersInSlack: true, // Mesh.Area bounds every union of faces, borders included.
 		// Verify runs the test of every facet against every other.
 		HeldChecks: []*topo.HeldCheck{topo.NewHeldCheck(func(ctx context.Context) error {
-			const maxFacets, maxScans = 65_536, 256_000_000
-			return loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), verts, tris, maxFacets, maxScans)
+			return loftmesh.LoftCrossingAuditBounded(proofbound.NewWorkBudget(ctx), m.Verts, m.Tris, 65_536, 256_000_000)
 		})},
 	}, audit, measurement.CubicMillimeters(volume, volumeBound), exact)
 }
@@ -116,21 +103,52 @@ func bevelRims(ctx context.Context, env topo.Env, body *topo.Body, pp prismrecor
 // start and end caps. It refuses a prism whose faces are not exactly those.
 func bevelSources(body *topo.Body, n int) ([]*topo.Face, error) {
 	roles := topobuild.FacesByRole(body)
-	names := make([]string, 0, n+2)
-	for j := range n {
-		names = append(names, fmt.Sprintf("side(0,%d)", j))
-	}
-	names = append(names, provenance.RoleCapStart, provenance.RoleCapEnd)
-	out := make([]*topo.Face, 0, len(names))
-	for _, name := range names {
-		f := roles[name]
-		if f == nil || slices.Contains(out, f) {
-			return nil, fmt.Errorf(`%w: the prism has no face of its own for %s`, decaderr.ErrUnsupported, name)
+	out := make([]*topo.Face, 0, n+2)
+	for j := range n + 2 {
+		name := fmt.Sprintf("side(0,%d)", j)
+		if j >= n {
+			name = [2]string{provenance.RoleCapStart, provenance.RoleCapEnd}[j-n]
 		}
-		out = append(out, f)
+		if f := roles[name]; f != nil && !slices.Contains(out, f) {
+			out = append(out, f)
+		}
 	}
-	if len(topobuild.Faces(body)) != len(out) {
-		return nil, fmt.Errorf(`%w: the prism has faces its section does not name`, decaderr.ErrUnsupported)
+	if len(out) != n+2 || len(topobuild.Faces(body)) != n+2 {
+		return nil, fmt.Errorf(`%w: the prism's faces are not one per segment and two caps`, decaderr.ErrUnsupported)
 	}
 	return out, nil
+}
+
+// ringOf checks that ring, a region sketch found valid, is bounded by the whole curves of outer and of hole and by nothing
+// else. What sketch says of ring then holds for the two records. Drawing a record moves a joint whose two segments
+// disagree on it.
+func ringOf(ring *sketch.Profile, outer, hole []sectionrecord.CurveSegment) error {
+	border, holes, err := sketchrecord.RecordProfileLoops(ring)
+	if err != nil {
+		return err
+	}
+	if len(holes) != 1 || !sameCurves(border.Segments, outer) || !sameCurves(holes[0].Segments, hole) {
+		return fmt.Errorf(`%w: the rim and its offset do not bound one ring`, decaderr.ErrUnsupported)
+	}
+	return nil
+}
+
+// sameCurves reports that border, a simple loop and so without repeats, is made of the curves of want, each whole. A
+// curve may be walked either way.
+func sameCurves(border, want []sectionrecord.CurveSegment) bool {
+	same := func(got, want sectionrecord.CurveSegment) bool {
+		switch g := got.(type) {
+		case sectionrecord.FitSplineSeg:
+			w, ok := want.(sectionrecord.FitSplineSeg)
+			return ok && slices.Equal(g.Fit, w.Fit) && min(g.TStart, g.TEnd) == 0 && max(g.TStart, g.TEnd) == 1
+		case sectionrecord.LineSeg:
+			w, ok := want.(sectionrecord.LineSeg)
+			return ok && (g.Start == w.Start && g.End == w.End || g.Start == w.End && g.End == w.Start) &&
+				min(g.TStart, g.TEnd) == 0 && max(g.TStart, g.TEnd) == 1
+		}
+		return false
+	}
+	return len(border) == len(want) && !slices.ContainsFunc(border, func(got sectionrecord.CurveSegment) bool {
+		return !slices.ContainsFunc(want, func(w sectionrecord.CurveSegment) bool { return same(got, w) })
+	})
 }

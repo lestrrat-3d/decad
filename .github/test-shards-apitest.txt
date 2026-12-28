@@ -4375,3 +4375,4 @@
 15	5.20	TestChamferFreeformRimThenCut
 15	0.40	TestChamferFreeformRimWithLines
 15	4.10	TestChamferFreeformRimOfAHoledPrism
+15	1.50	TestChamferFreeformRimDrawnBackwards
