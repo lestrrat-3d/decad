@@ -3,6 +3,7 @@ package booleaneval
 import (
 	"context"
 	"math"
+	"sync"
 
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -29,7 +30,8 @@ const (
 	sharedConeChord = 0.8
 	// sharedConeMargin is how much farther than the separating distance the copy moves.
 	sharedConeMargin = 1.1
-	// sharedConeVolumeLimit is the largest share of the two operands' summed volume error that the move may add.
+	// sharedConeVolumeLimit is the largest share of the two operands' summed volume error that the move may add without a
+	// comparison with the ordinary meshes (chargeMoved).
 	sharedConeVolumeLimit = 0.02
 )
 
@@ -123,6 +125,8 @@ type sharedConeMesher struct {
 	chordA, chordB float64
 	pairs          []sharedConePair
 	held           *sharedConeMove
+	// ordinary reads the summed volume error of the two operands' ordinary meshes.
+	ordinary func() (float64, error)
 }
 
 func (*sharedConeMesher) movesOperand() {}
@@ -154,7 +158,7 @@ func (m *sharedConeMesher) move(ctx context.Context, ma *topo.Mesh) (*sharedCone
 	if err != nil {
 		return nil, err
 	}
-	move, err := separateSharedCones(ctx, m.op, ma, mb, m.pairs)
+	move, err := separateSharedCones(ctx, m.op, ma, mb, m.pairs, m.ordinary)
 	if err != nil {
 		return nil, err
 	}
@@ -178,6 +182,7 @@ func sharedConeJoin(ctx context.Context, op meshbool.OperationKind, a, b *topo.B
 	if len(pairs) == 0 {
 		return Evaluation{}, false, nil
 	}
+	outer := ctx
 	trialCtx, trial := booloperand.WithMeshTrial(ctx)
 	ev, err := func(ctx context.Context) (Evaluation, error) {
 		m := &sharedConeMesher{OperandMesher: meshes, op: op, a: a, b: b, pairs: pairs}
@@ -194,6 +199,9 @@ func sharedConeJoin(ctx context.Context, op meshbool.OperationKind, a, b *topo.B
 		if m.chordB, err = sharedConeChordOf(ctx, b, tolMM, diam, chordScale, false); err != nil {
 			return Evaluation{}, err
 		}
+		m.ordinary = sync.OnceValues(func() (float64, error) {
+			return ordinaryVolumeError(outer, a, b, meshes, tolMM, diam, chordScale, cutTarget)
+		})
 		ma, _, err := m.TessellateOperand(ctx, a, m.chordA)
 		if err != nil {
 			return Evaluation{}, err
@@ -215,6 +223,27 @@ func sharedConeJoin(ctx context.Context, op meshbool.OperationKind, a, b *topo.B
 	return ev, err == nil, nil
 }
 
+// ordinaryVolumeError is the summed volume error of the meshes the ordinary evaluation of a and b starts from. It makes
+// them in a trial of their own that it drops, so the join's result rests on neither.
+func ordinaryVolumeError(ctx context.Context, a, b *topo.Body, meshes OperandMesher, tolMM, diam, scale float64,
+	cutTarget bool) (float64, error) {
+	ctx, trial := booloperand.WithMeshTrial(ctx)
+	defer trial.End(false)
+	sum := 0.0
+	for k, body := range [2]*topo.Body{a, b} {
+		chord, err := evaluationOperandChord(ctx, body, tolMM, diam, scale, cutTarget && k == 0, nil)
+		if err != nil {
+			return 0, err
+		}
+		m, _, err := meshes.TessellateOperand(ctx, body, chord)
+		if err != nil {
+			return 0, err
+		}
+		sum += m.VolSymDiff
+	}
+	return sum, nil
+}
+
 // sharedConeChordOf is the chord the join meshes body at: finer than the pair's own, except for a body that restates a
 // held mesh, which no chord refines.
 func sharedConeChordOf(ctx context.Context, body *topo.Body, tolMM, diam, scale float64, cutTarget bool) (float64, error) {
@@ -232,10 +261,10 @@ func sharedConeChordOf(ctx context.Context, body *topo.Body, tolMM, diam, scale 
 // first body's copy stays on the outside. A Cut moves the tool's out past the target's face, and an Intersect moves
 // the second operand's out, so that the first body's copy bounds the result.
 //
-// It returns errShiftDeclined when no pair needs a move, a move does not part the facets, or the charge passes
-// sharedConeVolumeLimit.
+// It returns errShiftDeclined when no pair needs a move, a move does not part the facets, or chargeMoved finds the move
+// not worth its charge.
 func separateSharedCones(ctx context.Context, op meshbool.OperationKind, ma, mb *topo.Mesh,
-	pairs []sharedConePair) (*sharedConeMove, error) {
+	pairs []sharedConePair, ordinary func() (float64, error)) (*sharedConeMove, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	facetsA, err := facetsOfPairs(budget, ma, pairs, func(p sharedConePair) *topo.Face { return p.a })
 	if err != nil {
@@ -306,7 +335,7 @@ func separateSharedCones(ctx context.Context, op meshbool.OperationKind, ma, mb 
 	if len(moves) == 0 {
 		return nil, errShiftDeclined
 	}
-	out, err := chargeMoved(budget, mb, moves, ma.VolSymDiff)
+	out, err := chargeMoved(budget, mb, moves, ma.VolSymDiff, ordinary)
 	if err != nil {
 		return nil, err
 	}

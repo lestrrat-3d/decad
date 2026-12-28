@@ -60,9 +60,12 @@ The planar record is dropped. Readings that need the operand's own facets are sk
 record and plane slabs are widened by `d`.
 
 Both operands are meshed at 0.8 of the pair's chord, unless they restate a held mesh. The finer chord pays for the volume
-the move sweeps. The attempt is dropped when the move adds more than 2% to the two operands' summed volume error, when a
-moved facet turns over, or when `d` exceeds half the distance of §2 within which facets take part. A long chain of joins
-can still end with a volume error slightly above the ordinary one, because each join may add up to 2%.
+the move sweeps. The attempt is dropped when a moved facet turns over, or when `d` exceeds half the distance of §2 within
+which facets take part. A move that adds at most 2% to the two operands' summed volume error is taken. A larger one is
+taken only when the summed error with the move is no larger than that of the two ordinary meshes the join replaces
+(`ordinaryVolumeError`). Those meshes belong to a trial that is dropped, so the result rests on neither. Both limits
+only choose the route: the move is charged in full either way. A long chain of joins can still end with a volume error
+slightly above the ordinary one, because each join may add up to 2%.
 
 The chain gate allows the second operand `d` on top of its limit, since its own mesh is no coarser than before.
 The attempt scans its moved facets for folds (gap-tolerance-design §5.2) and is dropped on one. A facet can fold

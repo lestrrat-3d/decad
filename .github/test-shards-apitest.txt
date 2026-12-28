@@ -4365,3 +4365,5 @@
 15	0.20	TestSecondHoleAcrossARodIsExact
 15	5.00	TestEdgeBlendOfADrilledRoundPartBoundsItsArea
 15	0.07	TestPinInABoreIsApart
+15	0.20	TestLoftFromPointConeReadsSoundAtSeveralSizes
+15	0.20	TestLoftFromPointHalfDiscBoundsCoverTheExactCone
