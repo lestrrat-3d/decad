@@ -849,9 +849,17 @@ func drillOrBox(p topo.Payload) bool {
 	return box || plainCylinder(p)
 }
 
+// turnedBRepTool reports whether target is a BRep and tool is placed with other axes. A translation alone does not
+// count: the mesh of a translated pocket retains the rows on a rounded end that a later blend reads.
+func turnedBRepTool(target, tool topo.Payload) bool {
+	_, ok := target.(breprecord.Payload)
+	return ok && tool != nil && target.Transform().Basis() != tool.Transform().Basis()
+}
+
 // placedToolRoutes runs the prism routes of a Cut again for a tool that Transform placed otherwise than the target, stated in
-// the target's frame and placement (agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane"). A plain cylinder takes
-// every tool; another prism, and a stack, a drill or a box. It runs after every other exact route, so every pair one of them
+// the target's frame and placement (agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane"), for a BRep in that
+// frame with its axes taken in turn. A plain cylinder takes every tool; another prism, and a stack, a drill or a box. A
+// BRep takes only a tool with other axes (turnedBRepTool). It runs after every other exact route, so every pair one of them
 // takes keeps its result. Newly admitted pairs keep the mesh when their displaced section would hide the retained blends.
 // The pair took the mesh path before, so whatever it does not build still does, and only
 // cancellation is an error. Every record it builds has another result with Ordinary, so it sets Partial.
@@ -862,7 +870,11 @@ func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.E
 		return nil, false, nil
 	}
 	cylinder := plainCylinder(a.Payload)
-	if !cylinder && !drillOrBox(b.Payload) {
+	if _, brep := a.Payload.(breprecord.Payload); brep {
+		if !turnedBRepTool(a.Payload, b.Payload) {
+			return nil, false, nil
+		}
+	} else if !cylinder && !drillOrBox(b.Payload) {
 		return nil, false, nil
 	}
 	tool, ok, err := prismboolean.PlacedTool(ctx, a.Payload, b.Payload, true)

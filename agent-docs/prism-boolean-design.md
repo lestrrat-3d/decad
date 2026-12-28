@@ -244,6 +244,13 @@ solves the tool's placed frame against the target's placed one, and the result h
 a prism, a tool that reaches past both of its caps needs no exact image of its own levels, because the cut reads nothing of them.
 `frameChange.through` gives such a tool whole numbers past the caps instead.
 
+The target of the late route (`prismboolean.PlacedTool`) may also be a BRep, such as an already cut body, which has no
+sweep of its own. Only a change of placement axes enters this BRep route, whatever the tool's section. A translation
+alone keeps the existing mesh and its rows along rounded ends. The tool is then stated in the frame of the target's first
+face with its axes taken in turn, at that frame's origin, so that the third axis is the tool's sweep (`sweepFrame`), and
+reads class B. It keeps its own levels there, so each must have an exact image. A sweep turned by any other angle
+misses, and a result with a displaced section keeps the mesh path.
+
 - **Order.** It runs last, so a pair another route admits keeps that route's result.
 - **Result.** It must carry no section displacement. A tool that crosses or touches a
   wall charges the section and misses, and `Fillet` and `Chamfer` keep the mesh
@@ -272,7 +279,8 @@ builds from a plane of its own too.
 axes or that the arms above miss, is stated in the target's frame and placement by the same map
 (`prismboolean.PlacedTool`, dispatch's `placedToolRoutes`), and the pair runs the co-directional, record and class B
 routes of one placement again. So a drill that `Transform` raises along its axis cuts as one drawn at that height, for
-every hole of a chain. A target of one whole circle without holes takes every tool. Another target takes a tool of one whole
+every hole of a chain. A target of one whole circle without holes takes every tool. A BRep target takes only a tool with
+other axes, as above. Another target takes a tool of one whole
 circle or of one rectangle along its sketch's axes (`drillOrBox`): the later modify steps of a slot's or another polygon's
 result may need the mesh path. A newly admitted pair also keeps the mesh path when the stacked or BRep section is
 displaced, or a displaced prism lacks a carrier record with an exact exterior loop. The mesh keeps the retained
@@ -3725,6 +3733,14 @@ times the stored axes must therefore give the origin difference exactly
 (`statesOffset`), and a pair where they do not misses. B3 binds a prism or stacked X; a brep X has no single sweep and takes
 Y along any reference axis, so a cross-drilled bar takes a hole down its own
 caps.
+
+In the pass that reads round walls by their circle ("Tool inside a round wall"),
+a Cut of a BRep may use a tool Y with slanted walls, such as a diamond or a dovetail.
+The through and walk reaches copy Y's section onto each face it pierces, so no
+point is computed. A slanted wall of X is admitted only where its box is strictly
+apart from Y's tube. For parallel sweeps the exact orientation of both endpoints
+of each tool line against the target wall line rules out a shared slanted plane.
+A shared plane misses even for disjoint walls. Such a pair takes no crossing reach.
 
 Within that, the built reach is the through-nesting one, decided by exact
 comparisons of recorded coordinates. Let d be the reference axis Y sweeps
