@@ -189,7 +189,8 @@ func (o *outlineDistance) lineArc(line, arc outlinePiece) {
 			return
 		}
 		on := min(within(t), arc.onArc(nearPoint{u: c.u.Add(u.Mul(arc.radius)), v: c.v.Add(v.Mul(arc.radius))}))
-		o.take(height.Sub(arc.radius), on)
+		// The foot may lie on either side of the circle, so the difference is read without its sign.
+		o.take(magnitude(height.Sub(arc.radius)), on)
 	}
 	rest := arc.radius.Sq().Sub(height.Sq())
 	if rest.Hi < 0 {
