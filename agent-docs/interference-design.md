@@ -801,7 +801,7 @@ and a round gauge moved into a square opening.
   overlap give `flat` where the sections share none. The gap carries the stretch of the shared placement as §3.5 does.
 - Outlines that may meet, as those of two equal plates stacked, put `flat` between zero and the largest distance of
   their nearest points plus both displacements. Only heights that lie apart read it, because the rise alone then
-  bounds the gap from below.
+  bounds the gap from below, and only where that distance is at most 2^-20 of the rise.
 - A gap the kernel already proved keeps the interval it shares with this one.
 - Outlines that may meet at heights not proven apart, sections and heights that both share length, and records with
   different linear maps or singular axes keep the verdict they had.

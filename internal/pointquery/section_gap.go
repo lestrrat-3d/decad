@@ -78,6 +78,11 @@ func PrismPairGap(ctx context.Context, a, b prismrecord.Payload) (lo, hi float64
 		if below.Lo > 0 {
 			rise = below
 		}
+		// Outlines that may meet are read only where their nearest points add nothing to speak of to the rise; a
+		// wider reading would stand in the way of a later route's narrower one.
+		if !apart && flat.Hi > rise.Lo*0x1p-20 {
+			return 0, 0, false, nil
+		}
 		if gap, ok = rise.Sq().Add(flat.Sq()).Sqrt(); !ok {
 			return 0, 0, false, nil
 		}
