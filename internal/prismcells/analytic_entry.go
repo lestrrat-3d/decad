@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -265,53 +266,68 @@ func movedHoleCut(ctx context.Context, budget *proofbound.WorkBudget, target, to
 // cancellation.
 // AdmitIntersectPair returns Intersect admission and its shared work budget.
 func AdmitIntersectPair(ctx context.Context, a, b topo.Payload) (budget *proofbound.WorkBudget, pa, pb prismrecord.Payload, reexpress *Reexpression, ok bool, err error) {
-	budget = proofbound.NewWorkBudget(ctx) // §10: one counter for the whole attempt
+	budget, pa, pb, reexpress, _, ok, err = admitIntersect(ctx, a, b, false)
+	return budget, pa, pb, reexpress, ok, err
+}
+
+// admitIntersect is AdmitIntersectPair that also returns B's exact axial shift. parallel, which only the read-only overlap
+// reading sets, also admits a pair that misses G3 alone and whose sections lie on parallel planes
+// (prismplacement.ParallelShift).
+func admitIntersect(ctx context.Context, a, b topo.Payload, parallel bool) (*proofbound.WorkBudget, prismrecord.Payload, prismrecord.Payload, *Reexpression, *big.Rat, bool, error) {
+	budget := proofbound.NewWorkBudget(ctx) // §10: one counter for the whole attempt
 	if err := budget.Err(); err != nil {
-		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, false, err
+		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, nil, false, err
 	}
-	pa, pb, ok, err = AdmitPairBudget(budget, meshbool.OpIntersect, a, b) // G1-G4
+	pa, pb, admission, err := admitPair(budget, meshbool.OpIntersect, a, b) // G1-G4
 	if err != nil {
-		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, false, err
+		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, nil, false, err
 	}
-	if !ok {
-		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, false, nil
+	var shift *big.Rat
+	switch {
+	case admission == pairAdmitted:
+		shift = prismplacement.ZShift(pa.PlacementOperand(), pb.PlacementOperand())
+	case parallel && admission == pairCoplanarityMiss:
+		shift, _ = prismplacement.ParallelShift(pa.PlacementOperand(), pb.PlacementOperand())
+	}
+	if shift == nil {
+		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, nil, false, nil
 	}
 
 	trimmedCircular, err := ProfileHasTrimmedCircularSource(budget, pa.Profile.Outer, pa.Profile.Holes)
 	if err != nil {
-		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, false, err
+		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, nil, false, err
 	}
 	if !trimmedCircular {
 		if trimmedCircular, err = ProfileHasTrimmedCircularSource(budget, pb.Profile.Outer, pb.Profile.Holes); err != nil {
-			return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, false, err
+			return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, nil, false, err
 		}
 	}
 	if trimmedCircular {
-		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, false, nil
+		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, nil, false, nil
 	}
 
 	if len(pa.Profile.Holes) != 0 || len(pb.Profile.Holes) != 0 { // G6: both hole-free (§4.4's multi-lump row is why)
-		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, false, nil
+		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, nil, false, nil
 	}
-	if !prismplacement.IntersectZIntervalOverlaps(pa.PlacementOperand(), pb.PlacementOperand()) { // G5
-		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, false, nil
+	if !prismplacement.IntersectZIntervalOverlapsBy(pa.PlacementOperand(), pb.PlacementOperand(), shift) { // G5
+		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, nil, false, nil
 	}
 
 	segments, withinCap, err := RegionsWithinWorkCap(budget, pa.Profile, pb.Profile)
 	if err != nil {
-		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, false, err
+		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, nil, false, err
 	}
 	if !withinCap {
-		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, false, WithWorkLimit(fmt.Errorf(
+		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, nil, false, WithWorkLimit(fmt.Errorf(
 			`%w: the analytic %s scene charges at least %d arranger segments against this evaluator's cap of %d (each line costs 1, each circle or arc up to 256 by its turn); combine the sections into one profile instead of applying this op once per feature, or accept the mesh path by making the pair non-coplanar`,
 			decaderr.ErrUnsupported, meshbool.OpIntersect, segments, MaxArrangementSegments), segments)
 	}
 
-	reexpress, err = NewChargedReexpression(budget, pa, pb)
+	reexpress, err := NewChargedReexpression(budget, pa, pb)
 	if err != nil {
-		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, false, err
+		return nil, prismrecord.Payload{}, prismrecord.Payload{}, nil, nil, false, err
 	}
-	return budget, pa, pb, reexpress, true, nil
+	return budget, pa, pb, reexpress, shift, true, nil
 }
 
 // AdmitPairBudget checks G1 (both operands a prismrecord.Payload), G3 (the composed

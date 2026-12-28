@@ -233,7 +233,8 @@ var planarPairVerdict = verifyrun.PlanarPairVerdict
 // evaluatePair runs Verify's own pair procedure (verify.go) on pair k of
 // mover i at one pose, with the gap always asked: box separation, the
 // closed-form axis-box gap or the clearance kernel, the faceted gap, the
-// planar and held arms (verifyrun.PlanarPairVerdict), then the read-only
+// overlap volume the bodies' records state (verifyrun.RecordedInterference),
+// the planar and held arms (verifyrun.PlanarPairVerdict), then the read-only
 // overlap proof. a is the mover's transient placement; b is its partner's,
 // or nil when the partner is a static body measured as it stands. A moving
 // partner adds its own η to the gap's widening and its own allowance to the
@@ -266,13 +267,28 @@ func (r *Run) evaluatePair(mp *Pose, i, k int, a, b *Placed) error {
 		r.recordGap(mp, i, k, gap, a.eta, etaB)
 		return nil
 	}
-	// A planar scan past its work limit refuses the pair here, as ContactPair
-	// refuses it, and the pair goes on to the overlap proof.
-	if verdict, ok, err := planarPairVerdict(r.Ctx, r.hooks.Mesher, a.Body, target, true); err != nil && !errors.Is(err, planar.ErrWorkLimit) {
-		return err
-	} else if err == nil && ok && (verdict.Verdict == boundaryaudit.PairDisjoint || verdict.Verdict == boundaryaudit.PairTouching) {
-		r.recordGap(mp, i, k, verdict, a.eta, etaB)
-		return nil
+	// A positive overlap volume read from the records leaves no gap or touch for
+	// the planar arms to find, so it is asked for before they mesh both bodies.
+	var volume vocab.Measurement
+	outcome := boundaryaudit.InterferenceUndecided
+	if !boxProven {
+		var err error
+		if volume, outcome, _, err = verifyrun.RecordedInterference(r.Ctx, r.hooks.Alloc, a.Body, target, res); err != nil {
+			return err
+		}
+	}
+	recorded := outcome == boundaryaudit.InterferenceMeasured
+	if !recorded {
+		// A planar scan past its work limit refuses the pair here, as ContactPair
+		// refuses it, and the pair goes on to the overlap proof.
+		verdict, ok, err := planarPairVerdict(r.Ctx, r.hooks.Mesher, a.Body, target, true)
+		if err != nil && !errors.Is(err, planar.ErrWorkLimit) {
+			return err
+		}
+		if err == nil && ok && (verdict.Verdict == boundaryaudit.PairDisjoint || verdict.Verdict == boundaryaudit.PairTouching) {
+			r.recordGap(mp, i, k, verdict, a.eta, etaB)
+			return nil
+		}
 	}
 	declared := r.Pairs[i][k].Declared
 	if boxProven {
@@ -282,9 +298,11 @@ func (r *Run) evaluatePair(mp *Pose, i, k int, a, b *Placed) error {
 		}
 		return nil
 	}
-	volume, outcome, err := verifyrun.MeasuredInterference(r.Ctx, r.hooks.Alloc, a.Body, target, res, r.hooks.Operand)
-	if err != nil {
-		return err
+	if !recorded {
+		var err error
+		if volume, outcome, err = verifyrun.MeasuredInterference(r.Ctx, r.hooks.Alloc, a.Body, target, res, r.hooks.Operand); err != nil {
+			return err
+		}
 	}
 	if outcome == boundaryaudit.InterferenceProvenDisjoint {
 		if !declared {

@@ -747,7 +747,8 @@ co-directional coplanar prism pair from the recorded sections and publishes
 the resolved payload's own volume (§5.2). A pair it does not admit next
 reaches that document's §4.5 overlap-area reading, which measures the same
 recorded sections without building a body and so answers an overlap covering
-any number of disjoint regions. Every pair neither admits reaches the
+any number of disjoint regions, and a pair whose sections lie on parallel
+planes with one turned about the sweep. Every pair neither admits reaches the
 exact-predicate mesh boolean, which computes the held intersection; its exact
 rational volume integral and symmetric-difference bound yield a proven
 interval for the true overlap. §5–§6 define when any of the three intervals
@@ -1026,7 +1027,9 @@ a section displacement or walk charge, or whose re-expression is nonidentity (a
 gear moved with `Transform`), is measured too: that document's §3.4 charges
 each crossing the displacement it can amplify
 (`agent-docs/prism-boolean-design.md` Part G §3 A6), and sends one too close to
-tangent to bound to the mesh path. A pair neither analytic path admits falls
+tangent to bound to the mesh path. That reading also measures hole-free prisms
+whose sections lie on exactly parallel planes, whatever turn about the sweep
+separates them. A pair neither analytic path admits falls
 back to `evaluateBoolean`'s read-only mesh intersection, so this section governs
 every coplanar pair the mesh path receives: non-prism payloads, non-coplanar or
 non-co-directional prisms, and every pair the entry gate or the region
