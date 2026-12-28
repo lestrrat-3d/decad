@@ -24,6 +24,7 @@ Boolean files and modify operations. The rules for rows live in `agent-docs/layo
 | `intersection_volume.go` | `Document.IntersectionVolume`: the read-only `Intersect` query, built on `buildBoolean` with no commit; crossing balls go to `internal/spherelens`. See API §8. |
 | `surface_trim.go` | `TrimCommand`, `ExtendCommand` and `SplitCommand` over `trim`, `extend` and `split`: entry checks and commits; `internal/surfacetrim/` builds them. See surface-intersection §2–§3. |
 | `point_plane_scale.go` | The `ScaledAt` command: resolves the similarity source by payload kind and commits the image; facetedrecord.ScaleImage admits and scales it. See loft-point design and evaluator §8. |
+| `exact_scale.go` | Builds the `ScaledAt` image as a prism or BRep record and carries the source face roles. See evaluator design "Exact record". |
 | `prism_scale.go` | Admits prism and full-Revolve certified similarity sources and transfers their face roles. See evaluator §8. |
 | `stack_brep_scale.go` | Admits solid stacks, and solid BReps with no blend face or band, for certified similarity. See evaluator §8. |
 | `point_cap_extremes.go` | Resolves Split cap faces and selects the ends using facetedrecord's centroid-order proof. See loft-point design. |

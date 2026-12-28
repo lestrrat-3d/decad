@@ -4350,3 +4350,7 @@
 15	0.01	TestRevolvePlacedCapAreaKeepsItsBound
 15	1.95	TestPatternedPegsNeedNoSceneWhenApart
 15	0.02	TestFlushWedgeRimCut
+15	0.03	TestScaledRecordIsExact
+15	0.11	TestScaledRecordOperations
+15	0.03	TestScaledRecordFallsBackToAHeldMesh
+15	0.06	TestScaledRecordAnswersCoincidingBodiesAsExtrudedOnes
