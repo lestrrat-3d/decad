@@ -643,31 +643,32 @@ It holds under these conditions. Where one fails, or its own limit of `maxReadWo
 2. Every vertex of the first operand lies on `P` or below it, and every vertex of the second on `P` or above it, by an exact
    test.
 3. A facet is *flat* where it lies exactly on a plane parallel to `P` that is its exact true surface. Two such planes lie at
-   least `4·reach` apart, for `reach` = 17δ plus rounding. Every other facet is a *wall*.
+   least `4·reach` apart, for `reach` = 20δ plus rounding. Every other facet is a *wall*.
 4. A move is `15δ` long. It leads one of 16 ways along `P`, and up or down by 0.15 of its length. For each edge, one of these
    ways leads out of every wall within the edge's radius plus `reach`, by at least 0.2 of the move, both rising and falling.
 
 Then the held and the true boundary of the Union lie within `18δ` of one another near each edge:
 
-1. Take a move from a point outside an operand, or on its wall, that starts in one layer between flat planes and leads away
-   from the nearest of them. It leaves the operand through walls only and meets no flat facet, so it stays outside. All ways
-   within `arcsin 0.2` of it lead out too, so it ends `3δ` from every wall of that layer, and `2.25δ` from the flat plane. The
-   held and the true operand agree at such a point.
-2. *From held to true.* A held point `p` of the Union's boundary lies within `δ` of a point of one operand's true boundary,
-   which is in the true Union. Off `P`, move on that operand's side: the other operand ends at `P`. On `P`, one side of `p`
-   is outside the operand there, and the move goes into that side. It ends outside both true operands, so the true boundary
-   passes within `16δ` of `p`.
-3. *From true to held.* A true point `p` of the Union's boundary lies within `δ` of a held point `q` of one operand's
-   boundary. If a held wall lies within `3δ` of `p`, the move from there ends outside the held Union, so the held boundary
-   passes within `18δ`. If not, `q` is on a flat facet. Off `P` the other operand is absent, and `q` is on the held Union's
-   boundary. So it is on `P` where `q` is not inside the held Union.
-4. The case left cannot be: `q` on `P` inside the held Union, and no held wall within `3δ` of `p`. Go from `p` away from `P`
-   against the way of the edge. The walls only get farther, so no true wall is crossed, and the true flat face lies on `P`.
-   After `2δ` of height the held and the true operand agree that the point is inside. So `p` is inside the true Union, or,
-   on `P`, the points on both sides of it are.
+1. Take a move from a point outside a held operand, or on its wall, that starts in one layer between flat planes and leads
+   away from the nearest of them. It meets no flat facet, and it could enter the operand only against the way of a wall, so
+   it stays outside. All ways within `arcsin 0.2` of it lead out too, so it ends at least `3δ` from every wall of that layer.
+   It ends at least `2.25δ` from every flat plane, `P` too, and so from the held operand across `P`.
+2. The held and the true form of an operand agree at every point farther than `δ` from its held facets. So the end of a move
+   lies outside both *true* operands, although a true wall may reach up to `δ` across `P`, where no held one does.
+3. *From held to true.* A held point `p` of the Union's boundary lies within `δ` of a point of one operand's true boundary,
+   which is in the true Union. Off `P`, move on the side of `p`. On `P`, points outside the held Union come arbitrarily close
+   to `p` on one side of `P`, so move into that side from there, or from `p` where it is on a wall. By 2 the end is outside
+   the true Union, so the true boundary passes within `16δ` of `p`.
+4. *From true to held.* Let `p` be a true point of the Union's boundary. If a held wall lies within `3δ` of it, a move from
+   there ends outside the held Union, so the held boundary passes within `18δ`.
+5. If no held wall lies that close, `p` is within `δ` of a held point `q` on a flat facet. Off `P`, or where `q` is not inside
+   the held Union, `q` is on the held Union's boundary. The case left, `q` on `P` inside the held Union, cannot be. Within
+   `3δ` of `p` the only held facets are flat ones on `P`, so there each held operand fills its side of `P`. Within `2δ` of `p`
+   the true boundaries are those of these facets, which lie on `P` itself. So each true operand fills or leaves each side of
+   `P` whole there. At `1.5δ` from `P` it agrees with the held one by 2, so the true Union fills both sides and `p` is inside.
 
-Condition 2 is what lets each side of `P` have one operand only. The facet bounds alone would let a true wall dip up to `δ`
-across `P`, and with walls of both operands on one side that could open a pocket in the true Union with no held boundary near.
+`reach` covers the longest of these paths: `p` may lie `2δ` outside the edge's window, the wall `3δ` farther, and the move
+is `15δ`. Condition 2 is what makes a move that leaves one held operand end outside the other.
 
 Only the existence of the bound is used, and no reading states `18δ`. The areas are those of the edges' windows, found
 through the tube around each edge (`tubeArea`).

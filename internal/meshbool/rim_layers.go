@@ -16,9 +16,10 @@ const (
 	layerSide = 0.9886859966642595 // √(1 − layerRise²)
 	layerLean = 0.2
 	// layerMove is how long a move is, in the coarsest facet bound δ of the operands: it ends 3δ off the walls and 2.25δ off
-	// the flat faces. layerReach adds the 2δ by which its start may lie outside the edge's window.
+	// the flat faces. layerReach is the farthest that any part of the proof looks from the edge's window: the 2δ by which a
+	// point may lie outside it, the 3δ from there to the wall where a move may start, and the move.
 	layerMove  = 15
-	layerReach = layerMove + 2
+	layerReach = 2 + 3 + layerMove
 )
 
 const (
@@ -96,7 +97,7 @@ func layerSeam(pair [2]*cornerMesh, ask creaseAsk) (int, bool) {
 }
 
 // layersPart reports that the first operand lies on the plane of t or below it, and the second on it or above, exactly.
-// Each side of the plane then has one operand only.
+// It speaks of the held operands: a true wall may still reach across the plane, by less than a move ends away from it.
 func layersPart(pair [2]*cornerMesh, t [3]r3.Vec) bool {
 	for k, wrong := range [2]int{1, -1} {
 		m := pair[k]
