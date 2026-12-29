@@ -123,7 +123,6 @@
 2	0.50	TestUnionRetainedSideEdgeContactRefused
 2	0.02	TestVerifyConcurrentWithVerify
 2	1.20	TestVerifyOpenRootFilletFlushContact
-3	58.72	TestFurtherThreadsAreBuiltDirectly
 3	12.00	TestBodyGeometryBoundary
 3	0.03	TestAxialLoftPrismUnionIndependentUnequalTabs
 3	0.01	TestCICPUClassShard2
@@ -777,6 +776,7 @@
 15	0.50	TestSharedConeFoldedMoveDeclinesInTheOperation
 8	0.10	TestBlendedRimKeepsItsRoundingCharge
 8	0.10	TestSecondShapeKeepsTheSourceChecks
+8	58.72	TestFurtherThreadsAreBuiltDirectly
 3	1.00	TestTurnedBoreFilletRecordsTheMeshItRead
 3	1.00	TestMovedFacesRunRecordsTheShapeEachOperandWasReadAs
 10	0.30	TestEveryInputRolePassesItsHeldChecks
