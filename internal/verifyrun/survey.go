@@ -3,6 +3,7 @@ package verifyrun
 import (
 	"context"
 	"maps"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
@@ -67,6 +68,7 @@ type wallOutcome struct {
 	bound   float64  // millimetres; meaningful only when reading != nil
 	ok      bool
 	reason  surveyReason
+	largest float64 // the body's largest coordinate, by size
 }
 
 // undercutOutcome is one body's undercut listing: ok=false is an unrecoverable
@@ -249,9 +251,11 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 		if err != nil {
 			return surveyResults{}, nil, err
 		}
+		out.largest = largestCoordinate(b)
 		results.Wall = out
 		wallDiags := verifypublish.WallDiagnostics[*topo.Body, vocab.JointCell](b, b.Payload,
-			verifypublish.ScalarSurvey{Reading: out.reading, Bound: out.bound, OK: out.ok, Reason: out.reason},
+			verifypublish.ScalarSurvey{Reading: out.reading, Bound: out.bound, OK: out.ok, Reason: out.reason,
+				Largest: out.largest},
 			cfg.Wall.Tool, cfg.ToolMM)
 		results.WallDiagnostics = wallDiags
 		diags = append(diags, results.WallDiagnostics...)
@@ -317,4 +321,11 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 	}
 
 	return results, diags, nil
+}
+
+// largestCoordinate is the largest coordinate of b's box, by size.
+func largestCoordinate(b *topo.Body) float64 {
+	low, high := b.Bounds.Min, b.Bounds.Max
+	return max(math.Abs(low.X), math.Abs(low.Y), math.Abs(low.Z),
+		math.Abs(high.X), math.Abs(high.Y), math.Abs(high.Z))
 }
