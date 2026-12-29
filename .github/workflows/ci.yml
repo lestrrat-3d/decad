@@ -727,6 +727,13 @@ jobs:
             timeout: "10m"
             part: "1"
           - os: ubuntu-latest
+            group: packages
+            race: "-race"
+            shard: ""
+            packages: "./bodywire/ ./report/ ./linkage/ ./internal/..."
+            timeout: "10m"
+            part: "2"
+          - os: ubuntu-latest
             group: meshbool
             race: "-race"
             shard: ""
@@ -747,6 +754,13 @@ jobs:
             packages: "./internal/meshbool/"
             timeout: "10m"
             part: "2"
+          - os: ubuntu-latest
+            group: meshbool
+            race: "-race"
+            shard: ""
+            packages: "./internal/meshbool/"
+            timeout: "10m"
+            part: "3"
           - os: ubuntu-latest
             group: public
             race: "-race"
@@ -820,7 +834,7 @@ jobs:
       - name: Restore Go build cache
         uses: ./.github/actions/go-build-cache-restore
         with:
-          name: race-${{ matrix.group }}${{ matrix.group == 'packages' && matrix.part == '1' && '-b' || '' }}
+          name: race-${{ matrix.group }}${{ matrix.group == 'packages' && matrix.part != '0' && format('-{0}', matrix.part) || '' }}
 
       - name: Download dependencies
         run: go mod download
@@ -849,8 +863,8 @@ jobs:
         if: matrix.group != 'packages' && matrix.group != 'meshbool' && matrix.group != 'dynamics'
         run: go test -race -count=1 -v -timeout 10m ${{ matrix.packages }}
 
-      # meshbool is one package that takes too long for one runner, so three runners each take every third
-      # name from the binary's own list. A new test lands in one of the three without any list to edit.
+      # meshbool is one package that takes too long for one runner, so four runners each take every fourth
+      # name from the binary's own list. A new test lands in one of the four without any list to edit.
       - name: Run meshbool race tests (one part)
         if: matrix.group == 'meshbool'
         shell: bash
@@ -860,7 +874,7 @@ jobs:
           cd internal/meshbool
           tests="$(../../meshbool.test -test.list '.*' | awk -v part='${{ matrix.part }}' '
             /^(Test|Fuzz|Example)/ {
-              if (n++ % 3 == part) {
+              if (n++ % 4 == part) {
                 printf "%s|", $0
               }
             }
@@ -871,7 +885,7 @@ jobs:
 
       # The exclusions have dedicated runners above. Three purely
       # sequential arithmetic packages keep their existing non-race coverage.
-      # Two runners take every other package of the rest; the first also runs
+      # Three runners take every third package of the rest; the first also runs
       # the three without -race.
       - name: Run tests outside the root package (Ubuntu shard)
         if: matrix.group == 'packages'
@@ -885,7 +899,7 @@ jobs:
           rest="$(go list ${{ matrix.packages }} | grep -v -x -E "$norace_re|$dedicated_re|$arithmetic_re")"
           test -n "$rest"
           test -n "$norace"
-          mine="$(printf '%s\n' $rest | awk -v part='${{ matrix.part }}' '(NR - 1) % 2 == part')"
+          mine="$(printf '%s\n' $rest | awk -v part='${{ matrix.part }}' '(NR - 1) % 3 == part')"
           test -n "$mine"
           go test -race -count=1 -v -timeout 10m $mine
           if [ '${{ matrix.part }}' = 0 ]; then
