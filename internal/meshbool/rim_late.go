@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/r3"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/tessellation"
 )
 
 // LateSurface is a bound on how far apart a held mesh and its true boundary lie that is read only when somebody asks for
@@ -154,6 +155,9 @@ func (bm *BoolMesh) lateSurface(other *BoolMesh, kept []KeptFacet, rims map[stri
 		}}
 	}
 	return &LateSurface{read: func(ctx context.Context) (float64, int, error) {
+		if !outward(held) {
+			return math.Inf(1), 0, ctx.Err()
+		}
 		bound, charge := rest, workLimit(ctx, maxReadWork)
 		var pair [2]*cornerMesh
 		for k := range held {
@@ -187,6 +191,19 @@ func (bm *BoolMesh) lateSurface(other *BoolMesh, kept []KeptFacet, rims map[stri
 	}}
 }
 
+// outward reports that both held meshes enclose a positive signed volume. The side test of a late reading takes each
+// facet's normal to leave its operand, and no check proves that of a mesh with one closed shell: an inward one swaps inside
+// and outside, which can give a bound that is too small. It reads the sign of the whole mesh only, so one inward shell
+// among several is left to topobuild.RequireShellWinding (agent-docs/faceted-vertex-bounds-design.md §3.2.6).
+func outward(held [2]*BoolMesh) bool {
+	for _, m := range held {
+		if len(m.Verts) == 0 || tessellation.OrientationSign(m.Verts, m.Tris, m.Verts[0]) <= 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // maxNearWork bounds the work of one capped reading and of the operands' own capped readings below it. Past it there is no
 // bound. The work is counted, not timed, so the answer is the same on every machine.
 const maxNearWork = 2 << 20
@@ -194,6 +211,9 @@ const maxNearWork = 2 << 20
 // readNear is the capped reading. It takes in only the facets near the rim (cornerMesh.readNear), and asks no operand for a
 // bound that is not capped.
 func (l *lateRim) readNear(ctx context.Context, held [2]*BoolMesh, own [2]*LateSurface, away [2]float64, rest float64) (float64, int, error) {
+	if !outward(held) {
+		return math.Inf(1), 0, ctx.Err()
+	}
 	work := 0
 	charge := func(n int) error {
 		if work += n; work > maxNearWork {

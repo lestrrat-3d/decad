@@ -871,11 +871,15 @@ differ strictly. Any other zero sign gives this `q` up. What is left crosses the
 `w(p) = 1` and `out = −1` gives `w(p) = 0`. At `out = 0` another `q` is tried, up to `maxAnchors`, and then `p` stays
 unknown, which the reading takes as not proven. How `q` is chosen uses floats and proves nothing. ∎
 
-**What the side test assumes, and where it comes from.** Closure and each shell's orientation are audited when a faceted
-body is built. That a mesh does not cross itself is a held check, which results inherit. `ContactPair` refuses until every
-such check has passed (`topo.RequireHeldChecksStated`), and `Tessellate` states its bound subject to those checks, as it
-states `Boundary`. The outward direction of a body with one closed shell is left to the tessellator that built it
-(`topobuild.RequireShellWinding` audits two or more), and such a mesh can be an operand here.
+**What the side test assumes, and where it comes from.** Each operand mesh is closed, does not cross itself and faces
+outward. Closure and each shell's orientation are audited when a faceted body is built. That a mesh does not cross itself
+is a held check, which results inherit. `ContactPair` refuses until every such check has passed
+(`topo.RequireHeldChecksStated`), and `Tessellate` states its bound subject to those checks, as it states `Boundary`. Prism,
+cup, brep, draft, slanted prism and patch meshes with one shell face outward by construction, and no check proves it
+(`topobuild.RequireShellWinding` audits two shells or more). An inward operand would swap inside and outside and could give
+a bound that is too small, and the stitch and result audit do not always refuse it. So both late readings, capped or not,
+state no bound unless both operands have positive signed volume (`tessellation.OrientationSign`). That reads the total sign
+only: one inward shell of a multi-shell operand is left to `RequireShellWinding`.
 
 ### 3.3 A new vertex on an operand facet that is not a rim point
 
