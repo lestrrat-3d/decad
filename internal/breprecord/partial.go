@@ -204,11 +204,10 @@ func attachPartialFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.B
 		if err != nil {
 			return nil, bandMass{}, err
 		}
-		lengthIv, err := filletband.QuarterEllipseLength(rIv, kappa)
+		held, bound, err := bp.lengths.quarterLength(rIv, kappa)
 		if err != nil {
 			return nil, bandMass{}, err
 		}
-		held, bound := heldOf(lengthIv)
 		bu, bv := j.M.U-w.StartU, j.M.V-w.StartV
 		semi := math.Hypot(bu, bv)
 		major := pl.Dir(bu/semi, bv/semi, 0)

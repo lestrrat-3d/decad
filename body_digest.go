@@ -198,6 +198,8 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[boredshaft.Slant]():            {"faces"},
 	// reads is set only on the copy one build reads from, and Walks restates what Profile determines.
 	reflect.TypeFor[revolveplan.Payload](): {"reads", "Walks"},
+	// ellipses restates what the fillet bands determine, and lengths is nil on every body.
+	reflect.TypeFor[brepPayload](): {"ellipses", "lengths"},
 	// reads restates what the slabs' regions determine.
 	reflect.TypeFor[stackedrecord.Payload](): {"reads"},
 	// The body holds the payload's WideBound.

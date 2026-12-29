@@ -232,11 +232,10 @@ func attachBossShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body,
 	}
 	// Every root corner is a right angle, so each seam is the quarter of the
 	// ellipse with semi-axes t·√2 and t (filletband's κ = 1).
-	seamIv, err := filletband.QuarterEllipseLength(rIv, proofbound.PointInterval(big.NewRat(1, 1)))
+	seamLen, seamBound, err := bp.lengths.quarterLength(rIv, proofbound.PointInterval(big.NewRat(1, 1)))
 	if err != nil {
 		return nil, err
 	}
-	seamLen, seamBound := heldOf(seamIv)
 	walks, insets := band.Rings()
 	const n = 4
 	if total := n * len(band.Rects); len(sideCo) != total || len(capCo) != total || len(walks) != total || len(insets) != total {

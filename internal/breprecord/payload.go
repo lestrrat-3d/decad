@@ -480,6 +480,11 @@ type Payload struct {
 	Reads *LoopReads
 	// Walks is the segment walks shared the same way, and dropped the same way.
 	Walks *WalkReads
+	// ellipses are the corner ellipse lengths earlier builds worked out, read
+	// by the build of a moved copy and never written.
+	ellipses []ellipseRead
+	// lengths is one build's view of them; Build drops it.
+	lengths *ellipseKeeper
 }
 
 // SurveyClass names the payload class a staged survey diagnostic reports
