@@ -132,17 +132,22 @@ func (b *Body) locatePoint(ctx context.Context, p r3.Vec, tol units.Value) (Poin
 	return PointLocation(result), err
 }
 
-// keepRim notes on out, the chamfer or with round the fillet of size mm of what q selects on b, the exact solid it
-// denotes, where b is a bored round shaft and the selection one of its end rims (internal/boredshaft.KeepRim).
-func keepRim(b, out *Body, q *EdgeQuery, size float64, round bool) {
-	if out == nil || out.cut != nil {
-		return
+// keepingRim is blend, the chamfer or with round the fillet of size mm of what q selects on exact, noting on its result
+// the exact solid that result denotes, where exact is a bored round shaft and the selection one of its end rims
+// (internal/boredshaft.KeepRim). The note is made before the result is committed, so no reader sees the body without it.
+func keepingRim(blend blendFunc, exact *Body, q *EdgeQuery, size float64, round bool) blendFunc {
+	return func(ctx context.Context, b *Body, on blendPick, recipe bool) (blended, error) {
+		res, err := blend(ctx, b, on, recipe)
+		if err != nil || recipe || res.committed != nil || len(res.edges) != 1 || bodyHandle(res.Body).cut != nil {
+			return res, err
+		}
+		// The record describes the edge the blend used, so the query must name that edge on exact too.
+		if edges, serr := selectSeenEdges(q, exact); serr == nil && len(edges) == 1 &&
+			edgesCoincide(edgeNode(edges[0]), edgeNode(res.edges[0])) {
+			boredshaft.KeepRim(ownNode(exact), res.Body, edgeNode(edges[0]), size, round)
+		}
+		return res, nil
 	}
-	edges, err := selectSeenEdges(q, b)
-	if err != nil || len(edges) != 1 {
-		return
-	}
-	boredshaft.KeepRim(ownNode(b), bodyNode(out), edgeNodes(edges)[0], size, round)
 }
 
 // placedAxes are the world directions of the axes n's record was drawn along, before its placement turned it.

@@ -260,11 +260,11 @@ func fillet(ctx context.Context, b *Body, sel EdgeSelector, r units.Value, o mod
 	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
-	out, err := commitBlend(ctx, OperationFillet, b, blendPick{edges: q}, shape)
-	if err == nil && rDelta == 0 && !o.TangentChain {
-		keepRim(exact, out, q, rmm, true)
+	blend := blendFunc(shape)
+	if rDelta == 0 && !o.TangentChain {
+		blend = keepingRim(blend, exact, q, rmm, true)
 	}
-	return out, err
+	return commitBlend(ctx, OperationFillet, b, blendPick{edges: q}, blend)
 }
 
 // filletShape rounds the edges of the shape b that q selects, and commits nothing.
