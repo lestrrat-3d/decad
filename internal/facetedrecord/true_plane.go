@@ -32,7 +32,7 @@ func SourceTruePlane(g Group, f *topo.Face) *topo.TruePlane {
 	if f.RetainedTag || g.Denoted != nil || g.NormalBound != 0 || g.AxialDelta != 0 || g.ExtentDelta != 0 {
 		return nil
 	}
-	return FaceTruePlane(tag, f)
+	return FaceTruePlane(tag, f).WithDrawn(f.Truth().Drawn)
 }
 
 // FaceTruePlane reads a TruePlane for tag from f: the tag itself when it holds the plane f's CapRecord denotes exactly,
@@ -231,7 +231,15 @@ func mappedTruePlane(g Group, moved surfacegeom.Surface, linear [3][3]*big.Rat, 
 			return nil
 		}
 	}
-	return topo.TruePlaneThrough(next, corners)
+	return topo.TruePlaneThrough(next, corners).WithDrawn(mappedDrawn(g.TruePlane.Drawn(), linear, shift))
+}
+
+// mappedDrawn is the exact image of d under x -> linear*x + shift, or nil where d is.
+func mappedDrawn(d *topo.DrawnPlane, linear [3][3]*big.Rat, shift [3]*big.Rat) *topo.DrawnPlane {
+	if d == nil {
+		return nil
+	}
+	return &topo.DrawnPlane{From: d, Linear: linear, Shift: shift}
 }
 
 // scaledTruePlane returns what the similarity x -> anchor + s*(x - anchor) leaves of g's TruePlane.
