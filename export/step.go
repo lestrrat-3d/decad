@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/edgetable"
 	"github.com/lestrrat-3d/decad/internal/facedeparture"
 	"github.com/lestrrat-3d/decad/internal/heldproof"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stationbound"
 	"github.com/lestrrat-3d/r3"
@@ -700,9 +701,12 @@ func (b *fileBuilder) addTriangle(tri [3]int, z r3.Vec, vertices []r3.Vec, point
 		if !exists {
 			vector, ok := vertices[key.b].Sub(vertices[key.a]).Normalize()
 			if !ok {
-				// An edge shorter than r3's direction guard joins two held vertices that differ in their last
-				// bits; its line takes the face's in-plane direction.
-				vector = x
+				// A side shorter than r3's direction guard takes its direction from the exact difference of its
+				// ends, so the line still passes through both. Only equal ends take the face's in-plane direction.
+				side := proof.DvSub(proof.DyVec(vertices[key.b]), proof.DyVec(vertices[key.a]))
+				if vector, ok = exactTriangleNormal(side); !ok {
+					vector = x
+				}
 			}
 			direction := b.Add(ap214.Direction("", real3(vector)))
 			unitVector := b.Add(ap214.Vector("", direction, 1))
