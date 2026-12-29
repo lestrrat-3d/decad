@@ -899,6 +899,40 @@ func DySqrtUp(d Dyadic) float64 {
 	return math.Inf(1)
 }
 
+// DyRatioSqrtUp is the upward square root of num/den, for num >= 0 and den > 0:
+// the float the rational walk returns for the reduced fraction, without
+// building that fraction. The seed reads the two mantissas as they stand, and
+// RatioSqrtSeed certifies only the seed of the exact quotient, which reduction
+// does not change. Each step of the walk compares f*f*den with num exactly.
+//
+// ok is false for a negative num, a den that is not positive, or a seed
+// RatioSqrtSeed declines; the caller then takes the rational route.
+func DyRatioSqrtUp(num, den Dyadic) (float64, bool) {
+	if den.Sign() <= 0 || num.Sign() < 0 {
+		return 0, false
+	}
+	if num.IsZero() {
+		return 0, true
+	}
+	var n, d big.Int
+	var nbuf, dbuf dyBuf
+	f, ok := RatioSqrtSeed(num.view(&n, &nbuf), den.view(&d, &dbuf), den.exp-num.exp)
+	if !ok {
+		return 0, false
+	}
+	if isNonFinite(f) {
+		f = math.MaxFloat64
+	}
+	for range SqrtAdjustLimit {
+		square, ok := DyOf(f)
+		if !ok || DyCmp(DyMul(DyMul(square, square), den), num) >= 0 {
+			return f, true
+		}
+		f = NextUp(f)
+	}
+	return math.Inf(1), true
+}
+
 // DyInt lifts an integer exactly.
 func DyInt(v int64) Dyadic { return dyInt64(v, 0) }
 

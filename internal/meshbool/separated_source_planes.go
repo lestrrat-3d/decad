@@ -189,7 +189,7 @@ func (p slabPlane) farthest(bm *BoolMesh, i int) float64 { return p.farthestOf(T
 // sine is the sine of the angle between p and q, rounded up.
 func (p slabPlane) sine(q slabPlane) float64 {
 	cross := proof.DvCross(p.n, q.n)
-	return proofbound.RatSqrtUp(proof.QuoRat(new(big.Rat), proof.DvDot(cross, cross).Rat(), proof.DyMul(p.nn, q.nn).Rat()))
+	return ratioSqrtUp(proof.DvDot(cross, cross), proof.DyMul(p.nn, q.nn))
 }
 
 // farthestOf is the largest distance of a corner of t from p, rounded up.
@@ -199,5 +199,14 @@ func (p slabPlane) farthestOf(t [3]r3.Vec) float64 {
 		s := p.along(v)
 		far = proof.DyMax(far, proof.DyMul(s, s))
 	}
-	return proofbound.RatSqrtUp(proof.QuoRat(new(big.Rat), far.Rat(), p.nn.Rat()))
+	return ratioSqrtUp(far, p.nn)
+}
+
+// ratioSqrtUp is the square root of num/den rounded up, for num >= 0 and
+// den > 0. It reduces the fraction only where DyRatioSqrtUp declines.
+func ratioSqrtUp(num, den proof.Dyadic) float64 {
+	if up, ok := proof.DyRatioSqrtUp(num, den); ok {
+		return up
+	}
+	return proofbound.RatSqrtUp(proof.QuoRat(new(big.Rat), num.Rat(), den.Rat()))
 }
