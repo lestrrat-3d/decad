@@ -2183,6 +2183,8 @@ pocket, a boss, a cavity) can be cut strictly inside one
 slab by a plane preserving their recorded coordinates, one profile per region.
 A rounded slot or notch shell sections along any of its cardinal axes,
 with a bounded radius where a plane cuts through the rounded cavity transition.
+A rectangular-boss shell sections along those axes too. A vertical slice
+through a boss root carries a bound for the chords of the two root arcs.
 Where the recorded outline of a prism or slab lies a proven distance from the
 exact one, as after joining cylinders, the profiles carry that distance and are
 bounded. A mesh Union, Cut
@@ -2898,12 +2900,14 @@ with a band of analytic patches, and the result is a cap-blend body whose
 volume, area, bounds, undercut and minimum-radius readings all answer.
 A selection covering the whole outer loop of one or both caps of a straight
 prism whose section holds fit splines and lines, with no corner past 10°,
-bevels it at an equal setback by cutting the prism with a polyhedral cutter
-(agent-docs/modify-design.md Part R §8.5). Decad cannot offset a fit spline
-exactly, so the cutter's offset curves are fit splines through points of the
-exact offset, and the call refuses an offset that departs from it by more than
-0\.002 of the setback. The result is a mesh Boolean's: faceted, with the Cut's
-own bounds, and it matches the ideal chamfer only within that ratio. A
+bevels it at an equal setback (agent-docs/modify-design.md Part R §8.5). Decad
+cannot offset a fit spline exactly, so the bevel's offset curves are fit
+splines through points of the exact offset, and the call refuses an offset
+that departs from it by more than 0.002 of the setback. The result is faceted,
+with one bevel face per segment of the outline, and it matches the ideal
+chamfer only within that ratio. A prism with holes, or one whose bevel
+cannot be meshed that way, is cut with a polyhedral cutter instead, and holds
+the Cut's own faces and bounds. A
 setback that reaches the outline's radius of curvature is ErrDegenerate.
 
 On a mesh Boolean result, whole loops of a retained planar face that the per-edge routes cannot bevel, such as a
@@ -3994,6 +3998,10 @@ with Gap \[−2δ, 2δ\]. A held touch is narrower when one body stands clear of
 the other along a coordinate axis near the touch: with s \< δ the other's
 rise past that body's lowest point, the width is the smaller of δ + s and
 twice the larger body's own displacement. [Document.SweepPair](<#Document.SweepPair>) keeps 2δ.
+A held gap within the summed δ is still Separated where each body's δ comes
+partly from surface patches far from the other body: the gap must exceed both
+bodies' own δ and the sum of what reaches from each to the other, which is
+then the charge. Sweeps and [Document.ProvePairSeparated](<#Document.ProvePairSeparated>) keep δ.
 Under a positive
 SupportBand an exact planar touch or shallow face overlap also publishes the
 support set: every vertex of the resting body within the band above a face
@@ -9628,8 +9636,11 @@ ScaledAtCommand scales a body uniformly about a point. Build it with
 
 <pre>func ScaledAt(b *<a href="#Body">Body</a>, anchor r3.Vec, factor units.Value) *<a href="#ScaledAtCommand">ScaledAtCommand</a></pre>
 
-ScaledAt returns the command that scales b uniformly about anchor. Do
-returns the positive uniform image of an authenticated point-loft
+ScaledAt returns the command that scales b uniformly about anchor. Where b is
+an unplaced, undisplaced solid prism or BRep with a curve and every number of
+its image is exact, Do returns that image as a record of the same kind: its
+faces are analytic and it reads as a body built at the new size does. Otherwise
+Do returns the positive uniform image of an authenticated point-loft
 Split slab, line/circular solid prism, solid stack, solid BRep with
 no blend face, solid Revolve (complete or partial), audited faceted Boolean result,
 or other faceted solid about anchor, then retires b. A nil context or a nil b
@@ -10976,8 +10987,9 @@ replaces the first.
 
 LeadIn cuts a 45 degree chamfer of the given distance on each convex end of the
 threaded face before the thread, so a screw or a nut starts without a burr
-(agent-docs/thread-design.md §7). distance is a positive length. A face with no
-convex circular end is ErrDegenerate. A second call to LeadIn or
+(agent-docs/thread-design.md §7). A rim [Edge.Wedge](<#Edge.Wedge>) reads reflex, such as the
+foot of a rod where it meets a head, is not an end. distance is a positive
+length. A face with no convex circular end is ErrDegenerate. A second call to LeadIn or
 [ThreadCommand.LeadInAngle](<#ThreadCommand.LeadInAngle>) replaces the first.
 
 <a name="ThreadCommand.LeadInAngle"></a>
