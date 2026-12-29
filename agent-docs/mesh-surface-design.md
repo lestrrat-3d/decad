@@ -242,6 +242,12 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
   the evaluation (G9), call `simplexPairNearest(..., triangleLower > 0)`, keep `w.better(best)`,
   `bestUpper = proofbound.RatFloatUp(best.distance)`. Lazy exact vertices per call (`newLazyVertices`). `a == b`
   short-circuits to G8. Strict `>` pruning keeps every tying pair.
+- Two triangles with a positive box lower bound go through `trianglePairWithin` (`mesh_clearance.go`) in place of
+  `simplexPairNearest`, with `bestUpper` as the cutoff. It orders the fifteen feature candidates by float distance
+  and skips one that a float axis proves farther than the cutoff or than a candidate already evaluated, so ties are
+  evaluated exactly and the witness is the one `simplexPairNearest` gives. An empty or farther witness leaves `best`
+  unchanged. The pair still counts toward G9. Pairs with overlapping boxes, pairs with a point or segment, and
+  `SurfaceFartherThan` call `simplexPairNearest`.
 - A leaf pair first drops every slot of one leaf whose `boxPairLower` to the other leaf's box exceeds `bestUpper`.
   A slot box lies inside its leaf's box, and `boxPairLower` never exceeds the exact squared distance of the boxes it
   is given, so every triangle pair in the dropped row or column lies farther than `bestUpper` and cannot decide the
