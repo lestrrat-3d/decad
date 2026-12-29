@@ -115,8 +115,10 @@ func fillHoles(ctx context.Context, budget *proofbound.WorkBudget, target, plug 
 // worldAxes reports that frame stands at the world origin with both its directions along world axes, so a plane-local
 // point of it is a world point with no rounding.
 func worldAxes(frame r3.Frame) bool {
+	// Each component is compared by itself: a sum of magnitudes rounds a small tilt away.
 	axis := func(v r3.Vec) bool {
-		return math.Abs(v.X)+math.Abs(v.Y)+math.Abs(v.Z) == 1 && math.Max(math.Abs(v.X), math.Max(math.Abs(v.Y), math.Abs(v.Z))) == 1
+		x, y, z := math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z)
+		return x == 1 && y == 0 && z == 0 || x == 0 && y == 1 && z == 0 || x == 0 && y == 0 && z == 1
 	}
 	return frame.Origin() == (r3.Vec{}) && axis(frame.U()) && axis(frame.V())
 }
