@@ -632,6 +632,20 @@ func (r *EdgeRoute) Rewrite(blends []*EdgeBlend) (Payload, error) {
 		blendFaces = append(blendFaces, r.blendFace(eb))
 	}
 
+	// A partial fillet band keeps the faces it rewrote as they were before it,
+	// and FilletRestored measures those in their place. A planar face's region
+	// is read from that copy, so a trim of it would be missing from the volume
+	// and the moments. A swept wall is read from the current walk.
+	for _, band := range r.BP.LoopBands {
+		if band.Kind != BandFillet || band.Selected == nil {
+			continue
+		}
+		for fi := range band.Restore {
+			if _, ok := edits[fi]; ok && r.BP.Faces[fi].Planar() {
+				return Payload{}, r.Refuse(blends[0], "SB6", `a selected edge trims a face a partial fillet band has rewritten`)
+			}
+		}
+	}
 	faces := slices.Clone(r.BP.Faces)
 	order := make([]int, 0, len(edits))
 	for fi := range edits {
