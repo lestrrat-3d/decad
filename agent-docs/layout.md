@@ -29,6 +29,7 @@ first.
   records, mass properties and free-form curves.
 - `agent-docs/layout/design-docs-gaps.md`: design documents of the features added to close gap rows.
 - `agent-docs/layout/features.md`: feature files and the cap-loop chamfer.
+- `agent-docs/layout/features-profile.md`: Extrude, Draft, sheet metal, Sweep, coil, Revolve and Loft files.
 - `agent-docs/layout/booleans.md`: Boolean files and modify operations.
 - `agent-docs/layout/verification.md`: verification, survey, check and observability files.
 - `agent-docs/layout/output-repository.md`: tessellation and export, then
