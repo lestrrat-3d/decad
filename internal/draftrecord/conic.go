@@ -187,7 +187,7 @@ type conicCorner struct {
 	up       bool // s > 0
 	// The last amount read and the parameter and turn there: one reading asks
 	// for the far end many times.
-	memoAt            *big.Rat
+	memoAt            iv
 	memoParam, turned iv
 }
 
@@ -196,7 +196,7 @@ func (c *conicCorner) param(t iv) (iv, error) {
 	if !c.parabolic {
 		return t, nil
 	}
-	if c.memoAt != nil && t.Lo == c.memoAt {
+	if t.Lo == c.memoAt.Lo && t.Hi == c.memoAt.Hi {
 		return c.memoParam, nil
 	}
 	s2 := sub(c.k, mul(c.m, t))
@@ -210,7 +210,7 @@ func (c *conicCorner) param(t iv) (iv, error) {
 	if !c.up {
 		s = neg(s)
 	}
-	c.memoAt, c.memoParam, c.turned = t.Lo, s, iv{}
+	c.memoAt, c.memoParam, c.turned = t, s, iv{}
 	return s, nil
 }
 
