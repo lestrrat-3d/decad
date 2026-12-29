@@ -501,7 +501,8 @@ func unionShellCall(source *topo.Body, bp breprecord.Payload, call throughshell.
 	opens := func(outward bool, z float64) bool {
 		n := 0
 		for _, f := range bp.Faces {
-			if f.Planar() && f.Outward == outward && f.Z0 == z {
+			// A side wall stated in another frame may hold z as its own level.
+			if f.Planar() && f.Frame == bp.Faces[0].Frame && f.Outward == outward && f.Z0 == z {
 				if !slices.Contains(call.Removed, roles[f.Role]) {
 					return false
 				}

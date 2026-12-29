@@ -12,8 +12,9 @@ type SidePocketSection struct {
 	Outer, Cut prismshell.BossRect
 	// Inner is the cavity's box: Outer moved inward by Thickness, and out to
 	// Outer at an opened side.
-	Inner                                     prismshell.BossRect
-	Open                                      [4]bool
-	First, Sides                              int
-	Base, Floor, Top, CavityBottom, Thickness float64
+	Inner        prismshell.BossRect
+	Open         [4]bool
+	First, Sides int
+	// CavityTop is Top − Thickness, or Top where the top cap is opened.
+	Base, Floor, Top, CavityBottom, CavityTop, Thickness float64
 }

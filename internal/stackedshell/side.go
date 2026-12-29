@@ -266,8 +266,9 @@ func swapLoop(segs []sectionrecord.CurveSegment) []sectionrecord.CurveSegment {
 }
 
 // sidePocket takes only the exact two-slab record of a rectangular block with one box cut reaching its top and
-// one or two adjacent sides, inward: closed, open at the block's bottom, or open at a side the cut does not reach. Every other stack, and every cut this
-// construction does not hold, is unmatched rather than refused, so the caller's own route still answers it.
+// one or two adjacent sides, inward: closed, open at the block's top or bottom, or open at a side the cut does not
+// reach. Every other stack, and every cut this construction does not hold, is unmatched rather than refused, so the
+// caller's own route still answers it.
 func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view breprecord.Payload,
 	call Call) (*topo.Body, bool, error) {
 	c, ok := recordedSideCut(sp)
@@ -276,7 +277,9 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 	if ok && call.HasSide {
 		side, sideOpen = recordedSideWall(view, call.Side, sp.Frame)
 	}
-	if !ok || !call.Inward || call.Removed != 0 && !call.CapStart && !sideOpen || !exactSlabs(sp, call.TDelta) {
+	topOpen := call.Removed == 1 && call.CapEnd
+	if !ok || !call.Inward || call.Removed != 0 && !call.CapStart && !topOpen && !sideOpen ||
+		!exactSlabs(sp, call.TDelta) {
 		return nil, false, nil
 	}
 	t := call.T
@@ -286,6 +289,11 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 		proofbound.ExactSumRound(bottomZ, c.z0, t) != 0 || lowerZ+t != c.floor ||
 		!prismshell.BossRectArithmeticExact(c.outer, t) || !prismshell.BossRectArithmeticExact(c.cut, t) {
 		return nil, false, nil
+	}
+	// cavityTop is where the cavity's walls end: under the ceiling, or at the opened top.
+	cavityTop := ceilingZ
+	if topOpen {
+		cavityTop = c.top
 	}
 	inner := c.outer.Inset(t)
 	var rim breprecord.Face
@@ -371,15 +379,21 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 	}
 
 	capIdx, removed := -1, -1
-	if call.Removed != 0 && !sideOpen {
+	if call.Removed != 0 && !sideOpen && !topOpen {
 		var why string
-		if capIdx, why = soleCap(view.Faces, c.z0, false, "bottom cap"); why != "" {
+		if capIdx, why = soleCap(view.Faces, sp.Frame, c.z0, false, "bottom cap"); why != "" {
 			return nil, false, nil
 		}
 		bottomZ, removed = c.z0, capIdx
 	}
 	if sideOpen {
 		removed = side.face
+	}
+	if topOpen {
+		var why string
+		if removed, why = soleCap(view.Faces, sp.Frame, c.top, true, "top cap"); why != "" {
+			return nil, false, nil
+		}
 	}
 	r := newRecord(sp, view, removed, 17)
 	if sideOpen {
@@ -396,7 +410,16 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 	}
 	ic := rectCorners(inner)
 	ceiling := besideCut(inner, chain, start, end, c.first, c.n)
-	r.plane(momentinput.Profile{Outer: ceiling}, ceilingZ, false)
+	if topOpen {
+		// The opened top keeps the ring between the notched outline and the cavity's section.
+		ring, err := annulus(ctx, *view.Faces[removed].Region, momentinput.Profile{Outer: ceiling})
+		if err != nil {
+			return nil, true, err
+		}
+		r.plane(ring, c.top, true)
+	} else {
+		r.plane(momentinput.Profile{Outer: ceiling}, ceilingZ, false)
+	}
 	// The inner box's sides: a full wall where the cut stays inside, a notched planar face where it runs out.
 	restore := map[int]breprecord.Face{}
 	arcAt := [4][2]int{}
@@ -407,7 +430,7 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 		}
 		if !c.open[k] {
 			r.p.Faces = append(r.p.Faces, breprecord.Face{Frame: sp.Frame,
-				Wall: brepgeom.ReverseSegment(lineTo(ic[k], ic[(k+1)%4])), Z0: bottomZ, Z1: ceilingZ})
+				Wall: brepgeom.ReverseSegment(lineTo(ic[k], ic[(k+1)%4])), Z0: bottomZ, Z1: cavityTop})
 			continue
 		}
 		uWall := k == sideUHi || k == sideULo
@@ -422,7 +445,7 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 			return nil, false, nil //nolint:nilerr // an inexact frame permutation leaves the stack unmatched
 		}
 		face := func(radius float64) (breprecord.Face, [2]int) {
-			segs, arcs := w.loop(bottomZ, ceilingZ, lowerZ, radius)
+			segs, arcs := w.loop(bottomZ, cavityTop, lowerZ, radius)
 			if !uWall {
 				for i := range arcs {
 					if arcs[i] >= 0 {
@@ -443,7 +466,7 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 		r.p.Faces = append(r.p.Faces, rounded)
 	}
 	for _, seg := range chain {
-		face := breprecord.Face{Frame: sp.Frame, Wall: seg, Z0: c.floor, Z1: ceilingZ}
+		face := breprecord.Face{Frame: sp.Frame, Wall: seg, Z0: c.floor, Z1: cavityTop}
 		sharp := face
 		sharp.Z0 = lowerZ
 		restore[len(r.p.Faces)] = sharp
@@ -474,7 +497,7 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 	r.p.SidePocket = &breprecord.SidePocketSection{
 		Frame: sp.Frame,
 		Outer: c.outer, Inner: inner, Cut: c.cut, Open: c.open, First: c.first, Sides: c.n,
-		Base: c.z0, Floor: c.floor, Top: c.top, CavityBottom: bottomZ, Thickness: t,
+		Base: c.z0, Floor: c.floor, Top: c.top, CavityBottom: bottomZ, CavityTop: cavityTop, Thickness: t,
 	}
 	r.p.AssignRoles()
 	body, err := breprecord.BuildSidePocketShell(ctx, env, r.p)

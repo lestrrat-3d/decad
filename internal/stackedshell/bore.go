@@ -116,7 +116,7 @@ func blindPocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vi
 			capZ, capName = lower.Z0, "bottom cap"
 		}
 		var why string
-		if capIdx, why = soleCap(view.Faces, capZ, !bottomOpen, capName); why != "" {
+		if capIdx, why = soleCap(view.Faces, sp.Frame, capZ, !bottomOpen, capName); why != "" {
 			return refuse(why)
 		}
 	}
@@ -279,7 +279,7 @@ func counterbore(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vi
 		}
 	}
 	openingOutward := sign > 0
-	openingIndex, why := soleCap(view.Faces, nearZ, openingOutward, "opening cap")
+	openingIndex, why := soleCap(view.Faces, sp.Frame, nearZ, openingOutward, "opening cap")
 	if why != "" {
 		return refuse(why)
 	}

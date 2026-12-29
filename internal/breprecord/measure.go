@@ -86,6 +86,11 @@ func (bp Payload) faceMeasures(ctx context.Context, btopo *Topology) (func(fi in
 			return brepgeom.FaceMeasure{}, err
 		}
 		record.Region, record.RestoredRegion = region, region
+		if rf.Region == nil {
+			// A later rewrite restated a swept wall as a plane, and the
+			// band's copy of it still holds the wall, which has no region.
+			return brepgeom.FaceMeasure{}, fmt.Errorf(`%w: a selected edge trims a wall a partial fillet band has rewritten`, decaderr.ErrUnsupported)
+		}
 		if rf.Region != f.Region {
 			record.RestoredRegion, err = brepgeom.RestoredRegion(ctx, rf.Region, rf.Delta, bp.Walks.Of, bp.Walks.circles())
 		}

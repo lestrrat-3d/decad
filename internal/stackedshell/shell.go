@@ -121,13 +121,15 @@ func exactSlabs(sp stackedrecord.Payload, tDelta float64) bool {
 		a.Z1 == b.Z0 && a.Z0 < a.Z1 && b.Z0 < b.Z1 && tDelta == 0
 }
 
-// soleCap returns the index of the one planar face of faces at level z with
-// the given orientation. A non-empty second result is the refusal reason:
-// no such face, or more than one, each named as what.
-func soleCap(faces []breprecord.Face, z float64, outward bool, what string) (int, string) {
+// soleCap returns the index of the one planar face of faces at level z of the
+// stack frame with the given orientation. A side wall stated in another frame
+// may hold the same number as its own level, and is no cap. A non-empty second
+// result is the refusal reason: no such face, or more than one, each named as
+// what.
+func soleCap(faces []breprecord.Face, frame r3.Frame, z float64, outward bool, what string) (int, string) {
 	idx := -1
 	for i, face := range faces {
-		if face.Planar() && face.Outward == outward && face.Z0 == z {
+		if face.Planar() && face.Frame == frame && face.Outward == outward && face.Z0 == z {
 			if idx >= 0 {
 				return -1, "has more than one " + what
 			}

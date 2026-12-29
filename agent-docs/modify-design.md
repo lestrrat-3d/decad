@@ -4249,10 +4249,18 @@ together, so a corner sphere stays a sphere. Every stated bound is for `t`.
 
 `stackedshell.sidePocket` admits a record that keeps two slabs of one region each: the lower section a rectangle, the
 upper one that rectangle less one box touching one of its sides (a top slot) or two adjacent sides (a corner notch).
-The shell is inward, closed, or open at the block's bottom. The cavity is the inner box less the cut grown by `t`. Each
+The shell is inward, closed, or open at the block's top or bottom. The cavity is the inner box less the cut grown by `t`. Each
 edge of the cut inside the block takes a quarter cylinder of radius `t`, and each corner of two inside walls and the
 floor a sphere octant. No surface stands at an open side: a floor cylinder that runs into one ends flat on the inner
 wall there, and that wall and the ceiling take notched outlines holding the quarter arcs.
+
+An opened top leaves no ceiling. The cavity's walls run to the top, and the top face becomes the ring between the
+block's notched outline and the cavity's section. A section along the stack axis joins the cavity into the outline at
+the top; a plane within `t` of the cut but clear of it then reads the material under the cut's wall as a region of its
+own.
+
+A later partial fillet that restates one of the band's swept walls as a plane cannot be measured on this record, since
+the band's copy of that face holds no region. The exact route refuses it and the faceted view answers it.
 
 **Record.** A `breprecord.Payload` with the block's own outer faces, the inner box's faces, the grown cut's walls and
 floor, and one partial fillet `LoopBand` round that floor, whose terminals are the two quarter arcs on the open walls.
@@ -4263,7 +4271,7 @@ partial loop fillet.
 `2t`, the cut is deeper than `t`, each cut side inside the block is more than `2t` from the block's side, and where the
 opposite side is open the cut reaches past the inner wall there. Each open wall's frame is an exact permutation of the
 stack's axes. A stack that fails a gate, and a call that removes any
-face but the block's bottom or one side wall (§3.1h), is left to the route that follows, so it keeps the answer it has: a wall with a sharp inner
+face but the block's top, its bottom or one side wall (§3.1h), is left to the route that follows, so it keeps the answer it has: a wall with a sharp inner
 corner that `Verify` marks (orthogonal design O14). Opening both faces that look up stays on that route, since the
 removed floor of the cut would leave no wall below it to round.
 
