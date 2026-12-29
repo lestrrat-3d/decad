@@ -83,6 +83,7 @@ func trianglesByEdge(triangles [][3]int) map[edgeKey][]int {
 
 // exactTriangleNormal scales the exact cross product before converting it to
 // floats, so even an extremely small nonzero facet keeps its own direction.
+// addTriangle also gives it the exact difference of a side's ends.
 func exactTriangleNormal(cross proof.DyV3) (r3.Vec, bool) {
 	largest := proof.DyAbs(cross[0])
 	for i := 1; i < 3; i++ {

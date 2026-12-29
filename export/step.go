@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/edgetable"
 	"github.com/lestrrat-3d/decad/internal/facedeparture"
 	"github.com/lestrrat-3d/decad/internal/heldproof"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stationbound"
 	"github.com/lestrrat-3d/r3"
@@ -112,7 +113,7 @@ func newSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header 
 		return step.Document{}, err
 	}
 	plan.compactFacets = mode == compactSTEPFallback &&
-		len(plan.solids) == 1 && len(plan.solids[0].voids) == 0
+		len(plan.solids) == 1 && len(plan.solids[0].voids) == 0 && !hasShortEdge(plan.vertices, plan.triangles)
 	return assembleSTEPFile(ctx, body, header, plan)
 }
 
@@ -351,6 +352,25 @@ func assembleSTEPFile(ctx context.Context, body *decad.Body, header step.Header,
 	return b.Build()
 }
 
+// compactEdgeFloor is the shortest facet edge, in millimetres, the compact
+// writer takes. A POLY_LOOP has no edge of its own, so a reader that merges
+// points this close, as OCCT does at 1e-7 mm, drops a side of the facet and
+// reads an invalid solid. The edge curves of the other faceted writer keep it.
+const compactEdgeFloor = 1e-7
+
+// hasShortEdge reports whether a triangle side is shorter than compactEdgeFloor.
+func hasShortEdge(vertices []r3.Vec, triangles [][3]int) bool {
+	for _, tri := range triangles {
+		for j := range 3 {
+			side := vertices[tri[(j+1)%3]].Sub(vertices[tri[j]])
+			if side.Dot(side) < compactEdgeFloor*compactEdgeFloor {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // compactSTEPRecords counts the records addCompactSTEPRepresentation and the
 // product link add: a point per vertex, four plane and three face records per
 // facet, and four records for the shell, solid, representation, and product
@@ -550,7 +570,9 @@ func (b *fileBuilder) addSolid(name string, outer []step.Reference, voids [][]st
 // STEP writes one AP214 file. Supply the name, author, and organization
 // as options, or use WithSTEPHeader for a complete step.Header. When no
 // timestamp option is supplied, STEP uses the current UTC time.
-// A faceted solid with one closed outer shell uses a compact FACETED_BREP.
+// A faceted solid with one closed outer shell uses a compact FACETED_BREP,
+// unless a facet edge is shorter than 1e-7 mm: the file then holds the same
+// facets as NewSTEPFile writes them.
 // Geometry and references are built before the writer is touched. Invalid
 // header data also leaves the writer untouched. An I/O error may leave a
 // partial file. ctx, w, and body must not be nil.
@@ -679,9 +701,12 @@ func (b *fileBuilder) addTriangle(tri [3]int, z r3.Vec, vertices []r3.Vec, point
 		if !exists {
 			vector, ok := vertices[key.b].Sub(vertices[key.a]).Normalize()
 			if !ok {
-				// An edge shorter than r3's direction guard joins two held vertices that differ in their last
-				// bits; its line takes the face's in-plane direction.
-				vector = x
+				// A side shorter than r3's direction guard takes its direction from the exact difference of its
+				// ends, so the line still passes through both. Only equal ends take the face's in-plane direction.
+				side := proof.DvSub(proof.DyVec(vertices[key.b]), proof.DyVec(vertices[key.a]))
+				if vector, ok = exactTriangleNormal(side); !ok {
+					vector = x
+				}
 			}
 			direction := b.Add(ap214.Direction("", real3(vector)))
 			unitVector := b.Add(ap214.Vector("", direction, 1))
