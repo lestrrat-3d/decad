@@ -36,6 +36,7 @@ ShellCommand, ShellSense, SplitCommand, TangentChain, TrimCommand, Union, Upstre
 Internal packages:
 - `apartrecord/`: The record of solids proven apart
 - `boolupstream/`: Attributes an analytic Boolean result's faces to the operand face each lies inside
+- `boreshell/`: Closed inward shell of a box with cylinders cut through it
 - `capplane/`: Reads a `CapRecord` plane
 - `facemerge/`: Relabels a mesh Boolean result's source groups so adjacent exactly coplanar same-facing faces of the two operands become one face
 - `facetedrecord/`: Faceted payloads

@@ -172,7 +172,7 @@ a retired body is S17, by core §6's retire rule.
 | **R1** | `prismPayload` — an extrude, a filleted body, a chamfered body, a tube (B2/B3), or any of these after `Transform` | **builds** for lateral edges here; reach RX1 adds complete cap loops; route E or the bounded cutter adds one straight cap edge for either blend; route V adds mixed complete-loop fillets (Part V) | **builds** for cap removal here, the B4 multi-lump result through reach BX8; reach RX1 adds side/no-opening cases |
 | **R2** | `cupPayload` — a one-cap shell (B5/B6), recorded as a two-slab `stackedPrismPayload` (reach §9.1) | Part B RB7; an asymmetric chamfer is S3 | S3 |
 | **R3** | `revolvePayload` | reach RX2 for swept meridian junctions and one bounded quarter-turn radial cap rim for either fillet or chamfer; otherwise S3/SX5 | reach RX2; otherwise S2/SX8 |
-| **R4** | `facetedPayload` — a boolean output | reach RX6, otherwise SX9 | One authenticated nested rectangular-boss Union top cap builds a bounded cup (Part S); otherwise reach SX9. |
+| **R4** | `facetedPayload` — a boolean output | reach RX6, otherwise SX9 | One authenticated nested rectangular-boss Union top cap builds a bounded cup (Part S), and a closed shell of a bored box builds (Part S); otherwise reach SX9. |
 | **R5** | `capBlendPayload` | reach SX10 | reach SX10 |
 | **R6** | `brepPayload`, or `stackedPrismPayload` through its face view | Part B Table RB | Table RB |
 | **R7** | `loftPayload` with matching, hole-free, axially translated sections | `Fillet` on recorded analytic corners (loft §17); `Chamfer` is S3 | S3 |
@@ -1280,7 +1280,7 @@ more specific SX row replaces that base refusal.
 | **SX6** | cap-loop offset loses a carrier, reaches an empty circular offset, or has no regular radius-`r` envelope; LF9's exact-radius inward arc with straight G1 neighbours is the fillet exception (Part V) | no regular requested blend | `ErrDegenerate` |
 | **SX7** | cap-loop center paths cross/touch non-adjacent paths, a patch self-intersects, two cap bands meet, or trims need merging; §8.3.3's bands reaching the sweep height or bevels consuming a section edge | body exists under trimming/merge kernel | `ErrUnsupported` |
 | **SX8** | a side opening on a holed prism section; a non-empty side selection is not one proper outer-loop run; offset changes topology; partial revolve keeps either angular cap; a revolve side run that leaves two kept chains; revolve meridian is holed or meets the axis along more than one walk; a revolve wall's offset reaches the axis | body exists outside extension | `ErrUnsupported` |
-| **SX9** | any modify op on `facetedPayload` outside RX6's certified classes and the closed inward `Shell` of a convex planar mesh Boolean result (`agent-docs/trim-graph-design.md`) | body exists; no admitted source and topology certificate for the selected modification | `ErrUnsupported` |
+| **SX9** | any modify op on `facetedPayload` outside RX6's certified classes and the closed inward `Shell` of a convex planar mesh Boolean result (`agent-docs/trim-graph-design.md`) or of a bored box (Part S) | body exists; no admitted source and topology certificate for the selected modification | `ErrUnsupported` |
 | **SX10** | another modify op on `capBlendPayload` or `capblend.DisplacedPayload`, or on a `stackedPrismPayload` whose face view refuses (Part B SB2) | body exists; compound feature composition not built | `ErrUnsupported` |
 | **SX11** | inward closed/side-opening prism shell leaves axial cavity height `h - k*t <= 0`, where `k` is kept cap count; or section cavity is empty | no cavity | `ErrDegenerate` |
 | **SX12** | cap chamfer ruled patches intersect away from shared boundaries or cannot be certified disjoint | body exists under trim kernel | `ErrUnsupported` |
@@ -14493,6 +14493,37 @@ The placed public gate applies a 23° rotation about `(1,2,3)` followed by a `(9
 and `Transform` Sweep sources select one `capEnd` and shell successfully. Their cups pass `VerifyAll` at 0.1 mm with
 the unplaced cup's triangle count, a volume that matches it within 1e-9 mm³, a volume bound no smaller than its bound
 and within 1e-8 mm³ of it, and a mesh bound within 1e-8 mm of its mesh bound.
+
+### Closed shell of a bored box
+
+`ShellClosed` inward of a mesh Boolean result S that the operation history names as `Cut(…Cut(P, C1)…, Cn)`, where
+P is a box and each Ci a circular cylinder. `internal/boreshell` owns the route; `shell_history.go` reads the
+history and commits.
+
+**Construction.** The cavity is S eroded by the ball of radius t. The complement of S is the outside of P and the
+cylinders, and distance to a union is the minimum of the distances, so the erosion is (P eroded) minus every Ci
+dilated. A box erodes with sharp corners. A cylinder that runs right through the box dilates only radially inside
+the eroded box. So the cavity is the box shrunk by t with each cylinder widened by t, built by ordinary Cuts
+under private identities, and the shell is the ordinary `Cut` of S by that cavity.
+
+**Admission**, each exact; a failure keeps the SX9 refusal:
+
+- the chain is at most five Cuts, read as boolean chain regroup reads history, with no operand moved, displaced or
+  warned;
+- P is a solid four-line rectangle prism and each Ci a whole-circle prism, each on a frame along world axes;
+- the shrunk box's corners and levels and every radius plus t are floats, and t converts exactly to millimetres;
+- every corner of P lies inside each cylinder's axis interval, so no bore ends inside the box;
+- every private Boolean succeeds with no operation warning;
+- the result has the receiver's lumps, the receiver's and the cavity's shells, and a volume above its bound.
+
+**Result.** Faceted, with the mesh Boolean's own bounds. Its planes and cylinders are the operands' exact tags, the
+widened radius included. A cavity face takes role `cavity(k)`, k the first receiver face on the wall it is offset
+from: a box face, or one bore matched by axis and radius. The patches a crossing bore splits a wall into share one
+role, as the receiver's patches share theirs. Later modify operations refuse it (SX9). `Tessellate(VerifyAll)` of a shell of
+three or more bores after `Verify` refuses on the chain-depth gate, as the same Cuts made by hand do.
+
+`apitest/bored_box_shell_test.go` pins two and three bores, both operand orders and a second size against closed
+forms, and each admission's refusal.
 
 ## Part D — Draft
 
