@@ -195,6 +195,7 @@ func tryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 	if op == meshbool.OpUnion {
 		return ResolveAndBuildUnion(ctx, budget, pa, pb, reexpress)
 	}
+	reexpress.unrounded = reexpress.exact
 	near, far, segments, ok, err := NearCutTarget(budget, pa, pb, reexpress)
 	if err != nil {
 		return prismrecord.Payload{}, false, err
