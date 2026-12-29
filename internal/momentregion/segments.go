@@ -74,8 +74,7 @@ func (s State) AddLine(seg sectionrecord.LineSeg, anchor sectionrecord.Point2, o
 	s.AddExact(exact)
 }
 
-// AddLineArea folds only the area field for a line in the profile-area
-// falsifier. It keeps AddLine's coordinate envelope and area operations.
+// AddLineArea folds only the area field for a line. It keeps AddLine's coordinate envelope and area operations.
 func (s State) AddLineArea(seg sectionrecord.LineSeg, anchor sectionrecord.Point2) {
 	shifted := seg
 	shifted.Start = sectionrecord.Point2{U: seg.Start.U - anchor.U, V: seg.Start.V - anchor.V}

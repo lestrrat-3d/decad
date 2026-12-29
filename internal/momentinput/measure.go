@@ -52,7 +52,11 @@ func exactnessOf(bound float64) measurement.Exactness {
 // [ErrNegativeMagnitude], and a non-finite field or arithmetic result is
 // [ErrNotFinite]. No measurement is returned on error.
 func (r Profile) Area() (measurement.Measurement, error) {
-	ig, err := r.integralsTo(freeform.MomentAreaOrder)
+	pre, err := validateRecord(r)
+	if err != nil {
+		return measurement.Measurement{}, err
+	}
+	ig, err := integrateArea(pre)
 	if err != nil {
 		return measurement.Measurement{}, err
 	}
@@ -294,9 +298,16 @@ func (r Profile) EvaluatorArea(work *freeform.FreeformWork) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	ig, err := integrateMomentRecordWithPoll(func() error { return survey2d.WallBudgetStep(nil) },
-		pre, freeform.MomentAreaOrder, freeform.MomentAreaOrder, true, true)
+	ig, err := integrateArea(pre)
 	return ig.Area, err
+}
+
+// integrateArea integrates only the area of checked fields, for a caller that
+// reads Area and AreaBound. Line segments form no first moments here, so
+// their exact-rational terms are not computed and then dropped.
+func integrateArea(pre FieldPreflight) (Integrals, error) {
+	return integrateMomentRecordWithPoll(func() error { return survey2d.WallBudgetStep(nil) },
+		pre, freeform.MomentAreaOrder, freeform.MomentAreaOrder, true, true)
 }
 
 // EvaluatorIntegralsContext integrates fields while polling the caller's context.
