@@ -52,6 +52,10 @@ by history is covered, and so is everything `historyProducers` hands the chain r
 only the paired and blind Cut routes read it, and `Intersect` runs neither. The owning document's `gapReach`,
 `chainTol`, `rimSplit` and the text of `gapErr` and `chainErr` come first in the hash.
 
+The walk is depth first and keeps its own stack on the heap, because a mesh is walked from face to neighbouring face
+and a large one is deeper than a goroutine stack can hold. Its one recursion, a map key encoded on its own, stops at
+1000 levels (§5).
+
 Encoding rules:
 
 - Every value is tagged by kind. Strings and slices are length-prefixed. Floats are their IEEE bits, so `-0` and
@@ -120,7 +124,8 @@ different history to digest differently.
 The encoder refuses, with `ErrUnsupported` and the field path, what it cannot state:
 
 - a non-nil function, channel or unsafe pointer, and a `sync` or `sync/atomic` value no field classification covers;
-- two map keys that encode alike, and an isolated key encoding over 4 MiB;
+- two map keys that encode alike, an isolated key encoding over 4 MiB, and isolated key encodings nested more than
+  1000 deep;
 - `sketch.Sketch` and `sketch.FitSpline`: the point-loft source and the cone certificates of a revolve-loft join keep
   live sketch entities, which their owner can still edit and which carry their own caches and functions.
 A refused body has no digest, and a caller that wants one proof per pair proves the pair itself.

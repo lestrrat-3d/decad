@@ -34,6 +34,11 @@ var ErrUnsupported = errors.New("statedigest: unsupported value")
 // before the main walk has met it).
 const isolatedLimit = 4 << 20
 
+// maxKeyDepth bounds how many isolated key encodings run inside one another.
+// They are the walker's only recursion on the graph. A map with two keys that
+// each lead back to it nests them without end.
+const maxKeyDepth = 1000
+
 // pollEvery is the number of first visits between two ctx checks.
 const pollEvery = 4096
 
@@ -159,9 +164,33 @@ type walker struct {
 	ids    map[idKey]int
 	nextID map[reflect.Type]int
 	path   []segment
+	stack  []frame
 	visits int
+	depth  int // isolated encodings this walker runs inside
 	err    error
 }
+
+// frame is a composite value with children still to encode. The walker keeps
+// its own stack of them and never recurses on the graph: the depth of a graph
+// grows with its size (a mesh is walked from face to neighbouring face), and a
+// large one would overflow the goroutine stack.
+type frame struct {
+	kind   frameKind
+	pathed bool            // a struct frame's field is on the path
+	v      reflect.Value   // the struct, array or slice, or the pointer awaiting Extra
+	list   []reflect.Value // the children of a list frame
+	i      int             // the next field or element
+	si     *structInfo
+}
+
+type frameKind uint8
+
+const (
+	structFrame frameKind = iota
+	indexFrame            // the elements of an array or slice
+	listFrame             // map keys and values, or the values Extra returned
+	extraFrame            // a pointer whose pointee is being encoded
+)
 
 // Encode walks root and returns its Walk. prefix is hashed first, so a caller
 // can bind settings the graph does not hold. The walk polls ctx and returns
@@ -443,93 +472,147 @@ func holdsNode(h, p reflect.Value) bool {
 	return false
 }
 
-func (w *walker) walk(v reflect.Value) {
-	if w.err != nil {
-		return
-	}
-	t := v.Type()
-	if w.e.isID(t) {
-		w.id(v)
-		return
-	}
-	switch v.Kind() {
-	case reflect.Bool:
-		if v.Bool() {
-			w.tag(1)
-		} else {
-			w.tag(0)
-		}
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		w.u64(uint64(v.Int()))
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		w.u64(v.Uint())
-	case reflect.Float32, reflect.Float64:
-		w.u64(math.Float64bits(v.Float()))
-	case reflect.Complex64, reflect.Complex128:
-		c := v.Complex()
-		w.u64(math.Float64bits(real(c)))
-		w.u64(math.Float64bits(imag(c)))
-	case reflect.String:
-		w.str(v.String())
-	case reflect.Pointer:
-		w.pointer(v)
-	case reflect.Interface:
-		if v.IsNil() {
-			w.tag('n')
-			return
-		}
-		e := v.Elem()
-		w.tag('i')
-		w.str(typeName(e.Type()))
-		w.walk(e)
-	case reflect.Struct:
-		w.structure(v, t)
-	case reflect.Slice:
-		w.slice(v, t)
-	case reflect.Array:
-		if w.e.plainType(t) && v.CanAddr() {
-			w.raw(v.Addr().UnsafePointer(), t.Size())
-			return
-		}
-		for i := range v.Len() {
-			w.walk(v.Index(i))
-		}
-	case reflect.Map:
-		if v.IsNil() {
-			w.tag('n')
-			return
-		}
-		w.mapping(v)
-	case reflect.Func, reflect.Chan, reflect.UnsafePointer:
-		if v.IsNil() {
-			w.tag('n')
-			return
-		}
-		w.failf("non-nil %s value", t)
-	default:
-		w.failf("kind %v", v.Kind())
+// walk encodes root and everything it reaches, depth first.
+func (w *walker) walk(root reflect.Value) {
+	w.visit(root)
+	for w.err == nil && len(w.stack) > 0 {
+		w.step()
 	}
 }
 
-func (w *walker) pointer(v reflect.Value) {
+// step encodes the next child of the top frame, or drops a finished frame.
+// visit may grow the stack, so f is not used after it.
+func (w *walker) step() {
+	f := &w.stack[len(w.stack)-1]
+	switch f.kind {
+	case structFrame:
+		w.field(f)
+	case indexFrame:
+		if f.i == f.v.Len() {
+			w.pop()
+			return
+		}
+		f.i++
+		w.visit(f.v.Index(f.i - 1))
+	case listFrame:
+		if f.i == len(f.list) {
+			w.pop()
+			return
+		}
+		f.i++
+		w.visit(f.list[f.i-1])
+	case extraFrame:
+		p := f.v
+		w.pop()
+		extra := w.e.cfg.Extra(p)
+		if len(extra) == 0 {
+			return
+		}
+		w.tag('S')
+		w.stack = append(w.stack, frame{kind: listFrame, list: extra})
+	}
+}
+
+func (w *walker) pop() {
+	w.stack[len(w.stack)-1] = frame{}
+	w.stack = w.stack[:len(w.stack)-1]
+}
+
+// visit writes what v states by itself and follows pointers and interfaces.
+// A value with several children becomes a frame for step to drain.
+func (w *walker) visit(v reflect.Value) {
+	for w.err == nil {
+		t := v.Type()
+		if w.e.isID(t) {
+			w.id(v)
+			return
+		}
+		switch v.Kind() {
+		case reflect.Bool:
+			if v.Bool() {
+				w.tag(1)
+			} else {
+				w.tag(0)
+			}
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			w.u64(uint64(v.Int()))
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+			w.u64(v.Uint())
+		case reflect.Float32, reflect.Float64:
+			w.u64(math.Float64bits(v.Float()))
+		case reflect.Complex64, reflect.Complex128:
+			c := v.Complex()
+			w.u64(math.Float64bits(real(c)))
+			w.u64(math.Float64bits(imag(c)))
+		case reflect.String:
+			w.str(v.String())
+		case reflect.Pointer:
+			elem, ok := w.pointer(v)
+			if !ok {
+				return
+			}
+			v = elem
+			continue
+		case reflect.Interface:
+			if v.IsNil() {
+				w.tag('n')
+				return
+			}
+			v = v.Elem()
+			w.tag('i')
+			w.str(typeName(v.Type()))
+			continue
+		case reflect.Struct:
+			w.structure(v, t)
+		case reflect.Slice:
+			w.slice(v, t)
+		case reflect.Array:
+			if w.e.plainType(t) && v.CanAddr() {
+				w.raw(v.Addr().UnsafePointer(), t.Size())
+				return
+			}
+			w.stack = append(w.stack, frame{kind: indexFrame, v: v})
+		case reflect.Map:
+			if v.IsNil() {
+				w.tag('n')
+				return
+			}
+			w.mapping(v)
+		case reflect.Func, reflect.Chan, reflect.UnsafePointer:
+			if v.IsNil() {
+				w.tag('n')
+				return
+			}
+			w.failf("non-nil %s value", t)
+		default:
+			w.failf("kind %v", v.Kind())
+		}
+		return
+	}
+}
+
+// pointer writes a nil, opaque or already met pointer whole. On a first visit
+// it returns the pointee for the caller to encode, and leaves a frame that asks
+// Extra once the pointee is done.
+func (w *walker) pointer(v reflect.Value) (reflect.Value, bool) {
 	if v.IsNil() {
 		w.tag('n')
-		return
+		return reflect.Value{}, false
 	}
 	if _, ok := w.e.opaque[v.Type()]; ok {
 		w.tag('D')
-		return
+		return reflect.Value{}, false
 	}
 	v = w.canon(v)
 	if _, ok := w.e.opaque[v.Type()]; ok {
 		w.tag('D')
-		return
+		return reflect.Value{}, false
 	}
 	k := nodeKey{p: v.Pointer(), t: v.Type()}
 	if i, ok := w.seen[k]; ok {
 		w.tag('r')
 		w.u64(uint64(i))
-		return
+		return reflect.Value{}, false
 	}
 	w.seen[k] = len(w.seen)
 	w.poll()
@@ -537,18 +620,10 @@ func (w *walker) pointer(v reflect.Value) {
 		w.e.cfg.Prepare(v)
 	}
 	w.tag('p')
-	w.walk(v.Elem())
-	if w.e.cfg.Extra == nil || w.err != nil {
-		return
+	if w.e.cfg.Extra != nil {
+		w.stack = append(w.stack, frame{kind: extraFrame, v: v})
 	}
-	extra := w.e.cfg.Extra(v)
-	if len(extra) == 0 {
-		return
-	}
-	w.tag('S')
-	for _, x := range extra {
-		w.walk(x)
-	}
+	return v.Elem(), true
 }
 
 func (w *walker) structure(v reflect.Value, t reflect.Type) {
@@ -561,22 +636,37 @@ func (w *walker) structure(v reflect.Value, t reflect.Type) {
 		w.failf("%s: %s", t, reason)
 		return
 	}
-	for i := range t.NumField() {
-		if si.skip[i] || i == si.owner {
-			continue
-		}
-		w.path = append(w.path, segment{t, i})
-		if si.refuse[i] != "" && !v.Field(i).IsZero() {
-			w.failf("%s", si.refuse[i])
-			return
-		}
-		if si.idOf[i] != nil {
-			w.idOf(si.idOf[i], v.Field(i).Int())
-		} else {
-			w.walk(v.Field(i))
-		}
+	w.stack = append(w.stack, frame{kind: structFrame, v: v, si: si})
+}
+
+// field encodes the next field of the struct frame f.
+func (w *walker) field(f *frame) {
+	if f.pathed {
 		w.path = w.path[:len(w.path)-1]
+		f.pathed = false
 	}
+	t, si := f.v.Type(), f.si
+	for f.i < len(si.skip) && (si.skip[f.i] || f.i == si.owner) {
+		f.i++
+	}
+	if f.i == len(si.skip) {
+		w.pop()
+		return
+	}
+	i := f.i
+	f.i++
+	f.pathed = true
+	w.path = append(w.path, segment{t, i})
+	v := f.v.Field(i)
+	if si.refuse[i] != "" && !v.IsZero() {
+		w.failf("%s", si.refuse[i])
+		return
+	}
+	if si.idOf[i] != nil {
+		w.idOf(si.idOf[i], v.Int())
+		return
+	}
+	w.visit(v)
 }
 
 func (w *walker) slice(v reflect.Value, t reflect.Type) {
@@ -603,9 +693,7 @@ func (w *walker) slice(v reflect.Value, t reflect.Type) {
 		w.raw(v.UnsafePointer(), uintptr(n)*t.Elem().Size())
 		return
 	}
-	for i := range n {
-		w.walk(v.Index(i))
-	}
+	w.stack = append(w.stack, frame{kind: indexFrame, v: v})
 }
 
 // mapping encodes a map as its length and entries in a canonical order. A key
@@ -630,8 +718,13 @@ func (w *walker) mapping(v reflect.Value) {
 				}
 			}
 		}
+		if w.depth == maxKeyDepth {
+			w.failf("map keys nest more than %d deep", maxKeyDepth)
+			return
+		}
+		// sub appends to path beyond its length only, and w waits until it is done.
 		sub := &walker{e: w.e, check: w.check, seen: map[nodeKey]int{}, ids: map[idKey]int{}, nextID: map[reflect.Type]int{},
-			path: slices.Clone(w.path)}
+			path: w.path, depth: w.depth + 1}
 		sub.walk(k)
 		if sub.err != nil {
 			w.err = sub.err
@@ -648,8 +741,9 @@ func (w *walker) mapping(v reflect.Value) {
 	}
 	w.tag('m')
 	w.u64(uint64(len(es)))
+	list := make([]reflect.Value, 0, 2*len(es))
 	for _, x := range es {
-		w.walk(x.k)
-		w.walk(x.e)
+		list = append(list, x.k, x.e)
 	}
+	w.stack = append(w.stack, frame{kind: listFrame, list: list})
 }
