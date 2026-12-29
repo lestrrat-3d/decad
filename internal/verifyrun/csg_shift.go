@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/r3"
 )
 
 // This file is the exact-translation reading of the history walk
@@ -78,8 +79,8 @@ func wrap(nodes []*topo.Body, s shift) []walkBody {
 }
 
 // resolve follows b through the producers that denote the same true solid
-// (a Refine, an identity Transform) and through direct exact-translation
-// copies, adding each copy's vector to the shift. It takes a bounded number of
+// (a Refine, an identity Transform) and through exact translations, a direct
+// copy or a moved faceted body, adding each vector to the shift. It takes a bounded number of
 // steps.
 func (w historyWalk) resolve(b walkBody) walkBody {
 	same, _ := w.history.(sameSetSource)
@@ -97,9 +98,24 @@ func (w historyWalk) resolve(b walkBody) walkBody {
 				continue
 			}
 		}
+		if src, t, ok := translatedSource(b.n); ok {
+			b = walkBody{n: src, s: b.s.add(t)}
+			continue
+		}
 		break
 	}
 	return b
+}
+
+// translatedSource reports the source of a faceted body that one Transform moved without turning it, and the exact
+// vector: the placed body's true solid is the exact reading of its recorded delta on its source's true solid
+// (placedSourcesSeparated).
+func translatedSource(n *topo.Body) (*topo.Body, [3]*big.Rat, bool) {
+	rec := placementSourceOf(n)
+	if rec == nil || rec.Delta.Basis() != r3.Identity().Basis() {
+		return nil, [3]*big.Rat{}, false
+	}
+	return rec.Body, ratVec(rec.Delta.Translation()), true
 }
 
 // boxesDisjoint reports whether the bounds-inflated boxes of a and b, each

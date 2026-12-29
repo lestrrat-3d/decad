@@ -339,7 +339,7 @@ func (w historyWalk) leafApart(wa, wb walkBody) (bool, error) {
 	}
 	moved, ok := off.profile(pb.Profile)
 	if !ok {
-		return false, nil
+		return otherwise() // Sketch reads floats alone, and the plane separators read rationals
 	}
 	return prismcells.SectionsApart(w.ctx, w.budget, []momentinput.Profile{pa.Profile}, []momentinput.Profile{moved})
 }

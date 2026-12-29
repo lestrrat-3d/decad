@@ -187,7 +187,16 @@ func prismSupport(p prismrecord.Payload, m [3]*big.Rat) (support, bool) {
 		if arc, ok := seg.(sectionrecord.ArcSeg); ok {
 			// An arc lies on the circle through its start about its centre, the
 			// record stating the start and the centre and never the radius,
-			// and that circle's support bounds the arc's.
+			// and that circle's support bounds the arc's. An arc that turns
+			// away from the direction reaches no further than its ends.
+			if arcReachesAtEnds(arc, mu) {
+				for _, z := range levels {
+					for _, p := range []sectionrecord.Point2{arc.Start, arc.End} {
+						s.terms = append(s.terms, supportTerm{lin: reach(ratOf(p.U), ratOf(p.V), z), rho: zero})
+					}
+				}
+				continue
+			}
 			radius, ok := sqrtUpper(distSquared(arc.Center, arc.Start))
 			if !ok {
 				return support{}, false
@@ -286,4 +295,31 @@ func distSquared(a, b sectionrecord.Point2) *big.Rat {
 	du := new(big.Rat).Sub(ratOf(a.U), ratOf(b.U))
 	dv := new(big.Rat).Sub(ratOf(a.V), ratOf(b.V))
 	return du.Mul(du, du).Add(du, dv.Mul(dv, dv))
+}
+
+// arcReachesAtEnds reports whether a whole arc whose two ends lie at one exact radius reaches furthest along
+// (mu₁, mu₂) at an end: the circle's furthest point then lies outside the open counterclockwise arc from Start to End.
+func arcReachesAtEnds(arc sectionrecord.ArcSeg, mu [3]*big.Rat) bool {
+	whole := arc.TStart == 0 && arc.TEnd == 1 || arc.TStart == 1 && arc.TEnd == 0
+	if !whole || distSquared(arc.Center, arc.Start).Cmp(distSquared(arc.Center, arc.End)) != 0 ||
+		mu[0].Sign() == 0 && mu[1].Sign() == 0 {
+		return false
+	}
+	ray := func(p sectionrecord.Point2) [2]*big.Rat {
+		return [2]*big.Rat{new(big.Rat).Sub(ratOf(p.U), ratOf(arc.Center.U)), new(big.Rat).Sub(ratOf(p.V), ratOf(arc.Center.V))}
+	}
+	cross := func(p, q [2]*big.Rat) int {
+		return new(big.Rat).Mul(p[0], q[1]).Cmp(new(big.Rat).Mul(p[1], q[0]))
+	}
+	a, b, m := ray(arc.Start), ray(arc.End), [2]*big.Rat{mu[0], mu[1]}
+	turn, am, mb := cross(a, b), cross(a, m), cross(m, b)
+	switch {
+	case turn > 0: // less than half a turn
+		return am <= 0 || mb <= 0
+	case turn < 0: // more than half a turn
+		return am <= 0 && mb <= 0
+	}
+	// Half a turn, or ends in one direction, which tell nothing.
+	opposite := new(big.Rat).Add(new(big.Rat).Mul(a[0], b[0]), new(big.Rat).Mul(a[1], b[1])).Sign() < 0
+	return opposite && am <= 0
 }
