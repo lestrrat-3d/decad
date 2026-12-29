@@ -39,7 +39,9 @@ type bandPair struct {
 // (overlapManifold). Anything between is undecided. A held touch of a static
 // query may take a band narrower than 2δ (touchWidth), and a static query's
 // held gap within δ may still be a true gap where δ comes from patches far from
-// the other body (localGap).
+// the other body (localGap). Such far patches also narrow a static query's band
+// that carries no manifold: a held touch of two non-convex bodies and a held gap
+// within δ (farBand).
 func (p *bandPair) classify(ctx context.Context, budget *proofbound.WorkBudget, report *contactReport,
 	result planar.PlanarResult) error {
 	delta := proofarith.DyAdd(p.deltaA, p.deltaB).Rat()
@@ -62,7 +64,13 @@ func (p *bandPair) classify(ctx context.Context, budget *proofbound.WorkBudget, 
 			return err
 		}
 		if upper.Cmp(delta) <= 0 {
-			return p.publishBand(ctx, budget, report, nil)
+			d := proofarith.DyAdd(p.deltaA, p.deltaB)
+			gap := proofarith.DyAdd(proofarith.MustDyOf(result.Gap.ValueMM), proofarith.MustDyOf(result.Gap.BoundMM))
+			width, err := p.farBand(ctx, budget, result, gap, proofarith.DyAdd(d, d))
+			if err != nil {
+				return err
+			}
+			return p.publishWidth(ctx, budget, report, nil, width)
 		}
 		report.Reason = vocab.ContactNoGapProof
 	case pair.Touching:
@@ -75,6 +83,9 @@ func (p *bandPair) classify(ctx context.Context, budget *proofbound.WorkBudget, 
 			return err
 		}
 		if !convexA && !convexB {
+			if width, err = p.farBand(ctx, budget, result, proofarith.DyZero(), width); err != nil {
+				return err
+			}
 			if err := p.publishWidth(ctx, budget, report, nil, width); err != nil {
 				return err
 			}

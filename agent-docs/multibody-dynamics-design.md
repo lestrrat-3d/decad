@@ -1711,7 +1711,7 @@ point lies within `δ` of the held pair's. `ContactPair` reads §9.1's exact hel
 | `Separated`, gap upper end at most `b = max(SupportBand, δ)`, and some support plane of the zero-`δ` body has a nonempty lifted set within `b` | `ContactBand`, `Gap = [0 ± (g + δ)]`, `g` the held gap's upper float, with the lifted sets as the manifold (§10.5) |
 | `Touching` | `ContactBand`, `Gap = [−w, w]`, `w` the touch width below, `2δ` at most |
 | `Separated`, no lifted set, a static `ContactPair` query, gap lower end above `δA`, `δB` and `δ'` (far patches, below) | `Separated`, the held gap with `δ'` added to its bound |
-| `Separated` with gap upper end at most `δ` and no lifted set | `ContactBand`, `Gap = [−2δ, 2δ]` |
+| `Separated` with gap upper end at most `δ` and no lifted set | `ContactBand`, `Gap = [−2δ, 2δ]`, or `[−w, w]` with far patches (below) |
 | `Overlapping` with a vertex deeper than `δ` inside the other body (`pair.PlanarDeepVertex`) | `Overlapping`, with the held penetration manifold charged, when one publishes |
 | `Overlapping` of two convex bodies whose §9.3 shallow patch has depth at most `δ` | `ContactBand`, `Gap = [−2δ, 2δ]` |
 | `Overlapping` that a translation of the first body no longer than `δ` leaves touching or separated (`planar.PlanarShallowOverlap`) | `ContactBand`, `Gap = [−2δ, 2δ]`, no manifold |
@@ -1761,14 +1761,47 @@ The reading needs every patch listed with a finite bound: a partial check, or a 
 Sweeps, `ProvePairSeparated` and clearance keep `δ`. It costs a held gap that does not exceed both whole
 displacements one comparison, and reads no patch there.
 
+**Bands without far patches.** A static `ContactPair` query narrows two bands that carry no manifold, where at
+least one body has patch bounds: a held touch of two bodies neither of which is convex, and a held gap with no lifted
+set whose upper end `g_hi` is at most `δ` and which the row above did not publish as `Separated`. With `g_hi = 0` at a
+touch, the half-width is
+
+    w = max( max(δA, δB) + max(δ'A, δ'B),  g_hi + δ'A + δ'B ),
+
+published only where it is below the width the row would take otherwise. `δ'A` is the near figure of the far patches
+above with one change: patch `i` of `A` is far when `dist(sᵢ, ∂B) > g_hi + Rᵢ + 2Eᵢ + δA + δB`, and `δ'B` alike.
+The relation, reason, value `0` and missing manifold stay.
+
+*Proof.* P1 and L are as above. By L, a held point of `A` within `g_hi + δ` of `∂B` has a point of `∂A*` within `δ'A`:
+no far patch's segment lies within its `Rᵢ` of it. Call this N, and the same for `B`. At a held touch or gap the held
+interiors share no point.
+
+*True interiors disjoint.* Two held boundary points at most `g_hi` apart exist, so by N the true boundaries are at most
+`g_hi + δ'A + δ'B` apart, and the gap is in the band.
+
+*True interiors meet.* Take `x` in both. It is not in both held interiors; say it is not in held `A`'s. By P1 a held
+boundary point `h` of `A` is within `δA` of `x`.
+
+- `x` in held `B`: `h` is not inside `B`, so the segment `xh` meets `∂B` at some `k`, within `δA` of `x` and of `h`.
+  N applies to both: `x` is within `δA + δ'A` of `∂A*` and within `δA + δ'B` of `∂B*`.
+- `x` outside held `B`: by P1 a held boundary point `k` of `B` is within `δB` of `x`, so `h` and `k` are at most `δ`
+  apart. N applies: `x` is within `δA + δ'A` of `∂A*` and `δB + δ'B` of `∂B*`.
+
+The case where `x` is not in held `B`'s interior is the same with the names swapped. So every such `x` is within
+`max(δA, δB) + max(δ'A, δ'B)` of both true boundaries, the meaning a band's depth has here. ∎
+
+The only step from inside a body to its boundary is P1, charged with a whole `δA` or `δB`, so the proof needs no
+statement about which side of a true body a point lies on. That is why `w` keeps one whole bound. With a surface
+distance (below) `δA` is that distance and `δ'A` the smaller of it and the near figure.
+
 **Surface distance.** A faceted body's `δ` is the largest of its facet bounds, and a facet bound says how far a held vertex
 can lie from the point it stands for, which along a shallow crossing is much farther than the two surfaces lie apart
 (`faceted-vertex-bounds-design.md` §3.2.3). A static `ContactPair` query whose answer is `ContactBand` or
 `ContactUndecided` with no manifold reads each faceted body's `δ` again as that distance: the smaller of `Boundary` and the
 late bound where that is capped (§3.2.6, "Two kinds"), at least what the surface checks state, times the pose's stretch
-(`facetedrecord.SurfaceDelta`). The
-producer states P1 and P2 (below) for it (§3.2.3, §3.2.6, "Both ways"), so every row above holds with it, far patches apart:
-this second reading takes the figure everywhere. A body with a wide bound keeps `δ`.
+(`facetedrecord.SurfaceDelta`). The producer states P1 and P2 (below) for it (§3.2.3, §3.2.6, "Both ways"), so every row
+above holds with it. The far patches and bands without them are read beside it, with the surface distance as `δ`: a near
+figure is never above it. A body with a wide bound keeps `δ`.
 
 The distance from a held point may be to another face of the true body than the one it was held for, so it moves no
 manifold point: an answer with a manifold is not read again. The second answer replaces the first only where it has no
@@ -1802,8 +1835,9 @@ boundary points within `δ` of each other at a held touch, so the width covers a
 second term of `w` is the §10.4 bound at a touch: a point inside both true bodies and outside `A` is
 within `2δA` of `A`'s true boundary, and within `2δB` or `δ` of `B`'s, and the other cases are alike. ∎
 
-A sweep keeps `2δ`: its pair reports are read, and memoized, apart from `ContactPair`'s. The overlap,
-shallow-translation and held-gap rows keep `2δ` as well.
+A sweep keeps `2δ`: its pair reports are read, and memoized, apart from `ContactPair`'s. The overlap and
+shallow-translation rows keep `2δ` as well. The held-gap row takes the narrower width of "Bands without far patches"
+only.
 
 The clearing translation `v` bounds a held overlap's depth for any pair, convex or not: a point `x` inside
 both held interiors has `x + v` outside the second body's interior, since the moved first body shares no

@@ -102,7 +102,7 @@ func classifyPair(ctx context.Context, mesher verifiedmesh.Mesher, report *conta
 		return false, err
 	}
 	if err := readSurfaces(ctx, budget, mesher, report, result, [2]*planar.PlanarSolid{&a, &b},
-		[2]proofarith.Dyadic{deltaA, deltaB}); err != nil {
+		[2]proofarith.Dyadic{deltaA, deltaB}, locals); err != nil {
 		return false, err
 	}
 	return true, budget.Err()
@@ -112,9 +112,11 @@ func classifyPair(ctx context.Context, mesher verifiedmesh.Mesher, report *conta
 // between its surfaces (facetedrecord.SurfaceDelta), where that is less than the δ of its facets
 // (agent-docs/multibody-dynamics-design.md §10.4, "Surface distance"). That distance may be to another face, so an
 // answer with a manifold stays, and the new one replaces the old only where it has no manifold either, is Separated or
-// Band, and states no wider a gap bound.
+// Band, and states no wider a gap bound. The patch figures of locals hold beside it: a body's near figure is the
+// smaller of that distance and the one its near patches give.
 func readSurfaces(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, report *contactReport,
-	result planar.PlanarResult, solids [2]*planar.PlanarSolid, deltas [2]proofarith.Dyadic) error {
+	result planar.PlanarResult, solids [2]*planar.PlanarSolid, deltas [2]proofarith.Dyadic,
+	locals [2]planarband.Local) error {
 	if !planarband.Static(ctx) || report.Manifold != nil ||
 		report.Relation != vocab.ContactBand && report.Relation != vocab.ContactUndecided {
 		return nil
@@ -141,7 +143,7 @@ func readSurfaces(ctx context.Context, budget *proofbound.WorkBudget, mesher ver
 		return nil
 	}
 	again := *report
-	if err := planarband.Publish(ctx, budget, &again, result, solids[0], solids[1], near[0], near[1], [2]planarband.Local{},
+	if err := planarband.Publish(ctx, budget, &again, result, solids[0], solids[1], near[0], near[1], locals,
 		Convexity{Chord: report.Request.HeldChord.Base(), Mesher: mesher}); err != nil {
 		return err
 	}

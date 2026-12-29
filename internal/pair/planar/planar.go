@@ -133,7 +133,7 @@ func (r PlanarResult) FacetNear(s *PlanarSolid, a, b proof.DyV3, reach proof.Dya
 	box, other := pointFloatBox(a), pointFloatBox(b)
 	box.grow(&other)
 	_, limit := proof.FloatBounds(proof.DyMul(reach, reach))
-	return len(prep.boxTree().queryWithin(box, limit, nil)) > 0
+	return prep.boxTree().anyWithin(box, limit)
 }
 
 // CheckPlanarSolid audits a snapshot before any relation reads it: indices in
