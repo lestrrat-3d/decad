@@ -2907,7 +2907,7 @@ too.
   different planes"). The target's section is one whole circle. The levels of the
   two overlap, and the tool does not cover the target's whole height: that is a
   through cut.
-- **Crossings.** The tool's outline has whole lines alone. Every corner lies off
+- **Crossings.** The tool's outline is four whole lines, as a keyway's box is. Every corner lies off
   the circle, two neighbouring corners lie on different sides exactly twice, and a
   line between two outer corners stays clear of the circle (`crossesTwice`). A
   disk is convex, so each of the two lines crosses the circle once and from one

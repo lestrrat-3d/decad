@@ -17,14 +17,15 @@ import (
 // CutRoundWall is target less tool, two prisms along one axis, where target is
 // a plain round one and tool opens its wall over a part of its height, as a
 // keyway does (agent-docs/prism-boolean-design.md Part G §3 "Keyway in a plain
-// round prism"). The result's round wall is one face. matched=false with a nil
+// round prism"). The tool's outline is four lines; the result's round wall is
+// one face. matched=false with a nil
 // error is a silent miss, and only cancellation returns an error. It is the last
 // exact route, so no pair another one takes comes here.
 func CutRoundWall(ctx context.Context, env topo.Env, target, tool *topo.Body) (*topo.Body, bool, error) {
 	pa, okA := target.Payload.(prismrecord.Payload)
 	pb, okB := tool.Payload.(prismrecord.Payload)
 	if !okA || !okB || pa.Xform != pb.Xform || len(pa.Profile.Holes) != 0 || len(pb.Profile.Holes) != 0 ||
-		len(pa.Profile.Outer.Segments) != 1 || len(pb.Profile.Outer.Segments) < 3 {
+		len(pa.Profile.Outer.Segments) != 1 || len(pb.Profile.Outer.Segments) != 4 {
 		return nil, false, nil
 	}
 	return stackedUnion(ctx, env, []*topo.Body{target, tool}, exprCut, setRule{roundWall: true, byLevel: true})
