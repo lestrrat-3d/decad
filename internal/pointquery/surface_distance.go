@@ -140,7 +140,17 @@ func surfacePairSearch(ctx context.Context, a, b *Surface, limit *big.Rat) (pair
 					if pairs > maxSurfacePairs {
 						return pairWitness{}, false, proofbound.WithWorkLimit(fmt.Errorf("%w: mesh surface needs more than %d pair tests", decaderr.ErrUnsupported, maxSurfacePairs), "mesh surface pairs", pairs, maxSurfacePairs)
 					}
-					w, err := simplexPairNearest(corners(exactA, x), corners(exactB, y), x.kind, y.kind, lower > 0)
+					var w pairWitness
+					var err error
+					if limit == nil && lower > 0 && x.kind == simplexTriangle && y.kind == simplexTriangle {
+						// The boxes are apart, so the triangles share no point. An empty or farther witness proves this
+						// pair neither improves on best nor ties it; better rejects both.
+						va := [3]r3.Vec{a.verts[x.v[0]], a.verts[x.v[1]], a.verts[x.v[2]]}
+						vb := [3]r3.Vec{b.verts[y.v[0]], b.verts[y.v[1]], b.verts[y.v[2]]}
+						w, err = trianglePairWithin(&va, &vb, corners(exactA, x), corners(exactB, y), true, bestUpper)
+					} else {
+						w, err = simplexPairNearest(corners(exactA, x), corners(exactB, y), x.kind, y.kind, lower > 0)
+					}
 					if err != nil {
 						return pairWitness{}, false, err
 					}
