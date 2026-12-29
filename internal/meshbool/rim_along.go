@@ -724,6 +724,39 @@ func creaseBounds(ctx context.Context, pair, raised [2]*cornerMesh, patches []Su
 // each is made of pieces of the operands, so their areas differ by no more (agent-docs/faceted-vertex-bounds-design.md
 // §3.2.5). How far the area of a facet's true piece is from the facet's own is in the operands' area bounds.
 func windowArea(pair [2]*cornerMesh, e creaseAsk) float64 {
+	return windowAreaOf(pair, e, func(m *cornerMesh) []int { return m.nearSegment(e.s, e.radius) })
+}
+
+// tubeArea is windowArea for an edge that is read once. It asks the tree for the tube around the edge and not for its whole
+// box, which along a slanted edge holds far more facets. A facet it leaves out has no part in the window, so the sum is the
+// same but for its rounding, which may be less.
+func tubeArea(pair [2]*cornerMesh, e creaseAsk) float64 {
+	return windowAreaOf(pair, e, func(m *cornerMesh) []int {
+		found := m.overlapsWithin(m.beside.found[:0], segmentBox(e.s, e.radius), tubeOf(e.s, e.radius))
+		m.beside.found = found
+		if !m.pay(len(found)) {
+			return nil
+		}
+		near := m.nearFacet(e.s, e.radius)
+		return slices.DeleteFunc(found, func(f int) bool { return !near(f) })
+	})
+}
+
+// tubeOf is the box along s that holds every point within reach of it, or nil where s has no direction.
+func tubeOf(s [2]r3.Vec, reach float64) *slabBox {
+	way := s[1].Sub(s[0])
+	along, ok := way.Normalize()
+	if !ok {
+		return nil
+	}
+	u, v := squareTo(along)
+	mid := s[0].Add(s[1]).Scale(0.5)
+	wide := proofbound.AbsSumUpper(reach, 16*cornerSlack*(largestCoordinate(mid)+way.Len()))
+	return newSlabBox(mid, [3]r3.Vec{along, u, v}, [3]float64{way.Len()/2 + wide, wide, wide})
+}
+
+// windowAreaOf is windowArea over the facets near lists.
+func windowAreaOf(pair [2]*cornerMesh, e creaseAsk, near func(*cornerMesh) []int) float64 {
 	// windowAreaWork is what clipping one facet to the window counts for.
 	const windowAreaWork = 8
 	mid := e.s[0].Add(e.s[1]).Scale(0.5)
@@ -734,7 +767,7 @@ func windowArea(pair [2]*cornerMesh, e creaseAsk) float64 {
 	}
 	sum := 0.0
 	for _, m := range pair {
-		facets := m.nearSegment(e.s, e.radius)
+		facets := near(m)
 		if m.spend(windowAreaWork * len(facets)); m.err != nil {
 			return math.Inf(1) // The caller reads the refusal.
 		}
@@ -1630,12 +1663,8 @@ func (m *cornerMesh) segPlanes(side *segSide, s [2]r3.Vec, reach float64, withou
 
 // clipAlong returns the corners of the part of t within length of the origin along e and within width across it.
 func clipAlong(t [3]r3.Vec, e r3.Vec, length, width float64) []r3.Vec {
-	u := e.Cross(r3.Vec{X: 1})
-	if math.Abs(e.X) > 0.7 {
-		u = e.Cross(r3.Vec{Y: 1})
-	}
-	u, _ = u.Normalize()
-	return clipToBox(t, [3]r3.Vec{e, u, e.Cross(u)}, [3]float64{length, width, width})
+	u, v := squareTo(e)
+	return clipToBox(t, [3]r3.Vec{e, u, v}, [3]float64{length, width, width})
 }
 
 // clipToBox returns the corners of the part of t in the box of these half sizes around the origin.
