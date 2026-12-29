@@ -2251,7 +2251,19 @@ layer. The second is the twist, with `dphi` the turn of the corner about the arc
 diagonal spans that turn and the arc's chord step together, so its sag is `rho (step + dphi)^2 / 8`, and the twist
 charges `rho dphi^2 / 8 + 2 sqrt(0.0002 rho dphi^2 / 8)`, the part of it the sagitta does not already hold. A corner
 that reaches the arc's foot, or an arc-arc corner that changes sides of the line of centres in a layer, is
-`ErrUnsupported`. The cutter's bound is 0.0002 mm plus that departure. On a concave arc wall (material outside the
+`ErrUnsupported`. The cutter's bound is 0.0002 mm plus that departure and `MeshRims.Place`, how far its corners may be
+off by rounding and at tangent junctions. It is the bound of every vertex, so each reader of the Cut takes all of it.
+No face of such a cutter claims an exact plane, even one square to a world axis. A cutter of lines alone is its own
+true solid: it has no `Place` and no volume error, and its faces square to an axis keep their planes. A junction whose
+sine lies between 1e-9 and 1e-7 counts as smooth, so it adds no layers, but its corner is still a mitre.
+`smoothDeparture` charges `rho dphi` plus the twist there, over the whole height of the cutter: the corner's distance
+from the arc's centre is linear in the setback and its azimuth moves one way. The number of chords of an arc comes from
+its source turn and rises where a mitre widens the turn of a ring past what those chords hold within 0.0002 mm
+(`spaceChords`). `chordsFor` counts them with `rho w^2/8` for a chord of the turn `w`, which stays exact enough at any
+radius, and refuses an arc that needs more chords than the mesh ceiling. The whole-loop and chain cutters count theirs
+the same way. The Cut charges the cutter's volume error from its facets' tubes (`agent-docs/tessellation-design.md`
+§2.1).
+On a concave arc wall (material outside the
 circle) the faceted result reads more volume per arc run than its exact value, so a test of such a run reads a section or
 allows that excess. A concave end's
 clip is a second mesh Boolean; without a relief its gap shift leaves a sliver on a straight edge, and with one
@@ -2300,14 +2312,14 @@ normal, and widens it by the facet's bound and by the rounding of the reading. A
 of the facet, so the widened ranges hold the true caps and the true cutters. The lowest height of one cap and its cutters
 must lie above the highest one of the other side.
 
-*The cutters' bound.* The bound of a cutter with arcs holds its chords and layers, and the reading adds the rounding of
-its corners (`surfaceRound`). The chord counts come from the source arcs, and a mitre can widen the sweep of a moved arc,
-so `chordsHold` measures every arc chord of the rings as built. The widest chord of two neighbouring rings, taken at their
+*The cutters' bound.* The bound of a cutter with arcs holds its chords, its layers and `MeshRims.Place`, which has
+the rounding of its corners (`surfaceRound`). `spaceChords` raises the chord counts where a mitre widens the sweep of a
+moved arc, and `chordsHold` measures every arc chord of the rings as built. The widest chord of two neighbouring rings, taken at their
 larger radius, must hold the sagitta that the bound charges. A cutter with a wider chord ends the reading. So does a
-corner beside an arc that turns by a sine from 1e-9 (`touchSine`) to 1e-7: its offset is a true mitre, and the layers read
-it as smooth and charge nothing. Below `touchSine` the corner moves by `t` along the normal of the segment before it. That
+corner beside an arc that turns by a sine from 1e-9 (`touchSine`) to 1e-7: its offset is a true mitre, which
+only `smoothDeparture` charges. Below `touchSine` the corner moves by `t` along the normal of the segment before it. That
 puts every point of the next segment's chords within `t` times the sine of a chord of an exact tangency, and the corner
-itself within as much of the true mitre. The reading adds `4 · 1e-9 · (d + over)` for these to every cutter with a bound,
+itself within as much of the true mitre. `Place` holds `4 · 1e-9 · (d + over)` for these in every cutter with a bound,
 because rounding hides which junctions are exact.
 
 *The faces that count.* The true chamfer is bounded by parts of the prism's faces, of the bevels and of the clips' sides

@@ -18,6 +18,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/retainedblend"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -847,7 +848,7 @@ type cutterMesh struct {
 	// lean[i] is how triangle i's true face lies to the face's plane, for a partial chamfer's area (partial_loop_area.go).
 	lean []lean
 	// spaced is set when bound charges every arc chord and every mitre beside an arc of a partial chamfer's cutter, and
-	// loose bounds what the tangent junctions of its section may leave out of bound (touches).
+	// loose bounds what the tangent junctions of its section add to MeshRims.Place (touches).
 	spaced bool
 	loose  float64
 }
@@ -864,23 +865,51 @@ func (l *chamferLoop) cutterRing(sec section, cells []int) []pt2 {
 		if !s.arc {
 			continue
 		}
-		a0, a1 := math.Atan2(a.y-s.c.y, a.x-s.c.x), math.Atan2(b.y-s.c.y, b.x-s.c.x)
-		delta := a1 - a0
-		if s.ccw {
-			for delta <= 0 {
-				delta += 2 * math.Pi
-			}
-		} else {
-			for delta >= 0 {
-				delta -= 2 * math.Pi
-			}
-		}
+		a0, delta := ringSweep(s, a, b)
 		for k := 1; k < cells[i]; k++ {
 			phi := a0 + delta*float64(k)/float64(cells[i])
 			ring = append(ring, pt2{s.c.x + sec.radii[i]*math.Cos(phi), s.c.y + sec.radii[i]*math.Sin(phi)})
 		}
 	}
 	return ring
+}
+
+// ringSweep is the azimuth of a about the centre of the arc segment s and the signed turn to b, the way s turns.
+func ringSweep(s loopSeg, a, b pt2) (float64, float64) {
+	a0, a1 := math.Atan2(a.y-s.c.y, a.x-s.c.x), math.Atan2(b.y-s.c.y, b.x-s.c.x)
+	delta := a1 - a0
+	if s.ccw {
+		for delta <= 0 {
+			delta += 2 * math.Pi
+		}
+	} else {
+		for delta >= 0 {
+			delta -= 2 * math.Pi
+		}
+	}
+	return a0, delta
+}
+
+// spaceChords raises cells where a mitre widens the turn of a moved arc past what its chords hold within sagitta, over
+// sections, the cutter's rings in order (chamferRun.spaceChords).
+func (l *chamferLoop) spaceChords(cells []int, sections []section, sagitta float64) error {
+	for i, s := range l.segs {
+		if !s.arc || l.circle {
+			continue
+		}
+		for k, sec := range sections {
+			rho := sec.radii[i]
+			for _, beside := range sections[max(k-1, 0):min(k+2, len(sections))] {
+				rho = max(rho, beside.radii[i])
+			}
+			_, turn := ringSweep(s, sec.points[i], sec.points[(i+1)%len(l.segs)])
+			var err error
+			if cells[i], err = chordsFor(cells[i], turn, rho, sagitta); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // cutterMesh builds the removed region of the loop as a closed polyhedron. At height h above the face the section is
@@ -895,23 +924,42 @@ func (l *chamferLoop) cutterRing(sec section, cells []int) []pt2 {
 // the layer departure the shared closed form proves (chamferRun.layerDepartureWith): the ruling between rings at the
 // loop's sharp corners beside an arc, and the twist of those arcs' cells, over the layers that meet the material.
 func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target float64) (cutterMesh, error) {
-	sagitta := cutterSagitta
+	sagitta, loose, place := cutterSagitta, 0.0, 0.0
+	// A cutter of lines alone is its own true solid, as a partial one is.
+	arcs := slices.ContainsFunc(l.segs, func(s loopSeg) bool { return s.arc })
+	if arcs {
+		loose = 4 * touchSine * (d + max(over, band))
+		// A corner lies within 8 times the offset of the loop's own (corner), so inside this box.
+		reach, ends := l.box(8*(d+max(over, band))), 2*(d+over)
+		var held []r3.Vec
+		for _, p := range reach {
+			held = append(held, l.to3(p, ends), l.to3(p, -ends))
+		}
+		place = l.placeBound(held, loose)
+	}
 	if target > 0 {
+		// The chords and the layers share what the corners' place leaves of the target.
+		if place > 0 {
+			target = (target - place) * (1 - 0x1p-40)
+		}
+		if target <= 0 {
+			return cutterMesh{}, fmt.Errorf(`%w: the loop chamfer's cutter cannot hold its loop within its receiver's bound`,
+				decaderr.ErrUnsupported)
+		}
 		sagitta = min(sagitta, target/2)
 	}
 	if band > 0 {
 		sagitta = min(sagitta, band*bandSagitta)
 	}
 	cells := make([]int, len(l.segs))
-	ringLen := 0
 	for i, s := range l.segs {
 		cells[i] = 1
 		if s.arc {
-			rmax := s.r + d + over
-			step := 2 * math.Acos(1-sagitta/rmax)
-			cells[i] = max(2, int(math.Ceil(s.sweep()/step)))
+			var err error
+			if cells[i], err = chordsFor(2, s.sweep(), s.r+d+over, sagitta); err != nil {
+				return cutterMesh{}, err
+			}
 		}
-		ringLen += cells[i]
 	}
 	// The cutter above the face and beyond the bevel's far end removes no
 	// material; it only keeps the cutter's caps clear of the face and the walls.
@@ -931,6 +979,30 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	if err != nil {
 		return cutterMesh{}, err
 	}
+	heights := make([]float64, layers+1)
+	sections := make([]section, layers+1)
+	for k := range heights {
+		heights[k] = top + (bottom-top)*float64(k)/float64(layers)
+		if sections[k], err = l.sectionAt(d + heights[k]); err != nil {
+			return cutterMesh{}, err
+		}
+	}
+	if err := l.spaceChords(cells, sections, sagitta); err != nil {
+		return cutterMesh{}, err
+	}
+	var farSection section
+	if band > 0 {
+		if farSection, err = l.sectionAt(-band); err != nil {
+			return cutterMesh{}, err
+		}
+		if err := l.spaceChords(cells, []section{farSection}, sagitta); err != nil {
+			return cutterMesh{}, err
+		}
+	}
+	ringLen := 0
+	for _, c := range cells {
+		ringLen += c
+	}
 	// Each layer contributes two triangles per ring edge, and the caps about
 	// two per ring vertex; a band's far ring adds as many again as the caps. A
 	// cutter past the audit's triangle ceiling is refused before any ring is
@@ -944,14 +1016,8 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 			decaderr.ErrUnsupported, tris, loftmesh.MaxLoftAuditTriangles)
 	}
 	rings := make([][]pt2, layers+1)
-	heights := make([]float64, layers+1)
 	for k := range rings {
-		heights[k] = top + (bottom-top)*float64(k)/float64(layers)
-		sec, err := l.sectionAt(d + heights[k])
-		if err != nil {
-			return cutterMesh{}, err
-		}
-		rings[k] = l.cutterRing(sec, cells)
+		rings[k] = l.cutterRing(sections[k], cells)
 		if !ringSimple(rings[k]) {
 			return cutterMesh{}, fmt.Errorf(`%w: a chamfer of %.6g mm crosses its loop over itself`,
 				decaderr.ErrDegenerate, d)
@@ -959,11 +1025,7 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	}
 	var far []pt2
 	if band > 0 {
-		sec, err := l.sectionAt(-band)
-		if err != nil {
-			return cutterMesh{}, err
-		}
-		if far = l.cutterRing(sec, cells); !ringSimple(far) {
+		if far = l.cutterRing(farSection, cells); !ringSimple(far) {
 			return cutterMesh{}, fmt.Errorf(`%w: the loop chamfer's cutter crosses itself beside its loop`,
 				decaderr.ErrUnsupported)
 		}
@@ -981,7 +1043,10 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	if ringArea(far) < 0 {
 		slices.Reverse(far)
 	}
-	m := cutterMesh{bound: sagitta + departure}
+	m := cutterMesh{bound: sagitta + departure, loose: loose}
+	if m.rims.Place = place; place > 0 {
+		m.bound = proofbound.AbsSumUpper(sagitta, departure, place)
+	}
 	n := len(rings[0])
 	add := func(p pt2, h float64) int {
 		m.verts = append(m.verts, l.to3(p, h))
@@ -1012,6 +1077,7 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 				from = (2*n - 2 - j) % n
 			}
 			m.rims.part(segment[from], len(m.tris)+2)
+			m.rims.flat(!l.segs[segment[from]].arc, len(m.tris)+2)
 			a, b := idx[k][j], idx[k][(j+1)%n]
 			c, e := idx[k+1][(j+1)%n], idx[k+1][j]
 			if l.outer {
@@ -1035,6 +1101,8 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 			m.tris = append(m.tris, [3]int{a, b, cc}, [3]int{a, cc, e})
 		}
 	}
+	// A band's far wall bends along the arcs of its loop. An outer loop's is a rectangle.
+	m.rims.flat(band <= 0 || !arcs, len(m.tris))
 	capTris := func(layer int, up bool) error {
 		pts := make([]triangulation.Point2, 0, n+len(far))
 		for _, p := range rings[layer] {
@@ -1090,6 +1158,7 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 		return cutterMesh{}, err
 	}
 	m.rims.part(-1, len(m.tris))
+	m.rims.flat(true, len(m.tris))
 	return m, nil
 }
 

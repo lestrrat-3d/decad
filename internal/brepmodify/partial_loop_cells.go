@@ -3,6 +3,7 @@ package brepmodify
 import (
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -13,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -28,6 +30,12 @@ type MeshRims struct {
 	// Part[i], where set, numbers the true face triangle i is a part of, or is negative. Rounding leaves the triangles of
 	// one true face on several planes; the solid's faces of one part carry one topo.SplitFace.
 	Part []int
+	// Flat[i], where set, states that triangle i stands for a part of a plane face and lies within Place of that plane.
+	Flat []bool
+	// Place is the part of the mesh's bound that is not of its chords and layers: how far a corner may lie from where
+	// those put it, by the rounding of its coordinates and by the tangent junctions of the section
+	// (chamferLoop.placeBound).
+	Place float64
 	// Surfaces names the exact surface of a part, for the Cut that uses the solid at once.
 	Surfaces map[int]meshbool.TrueSurface
 }
@@ -37,6 +45,19 @@ func (r *MeshRims) part(face, upTo int) {
 	for len(r.Part) < upTo {
 		r.Part = append(r.Part, face)
 	}
+}
+
+// flat marks the triangles from the last marked one to upTo as lying in their true face's plane, or not.
+func (r *MeshRims) flat(flat bool, upTo int) {
+	for len(r.Flat) < upTo {
+		r.Flat = append(r.Flat, flat)
+	}
+}
+
+// Bent reports whether a triangle stands for a part of a curved face, so the mesh is no true solid of its own. A mesh that
+// marks no triangle counts as bent.
+func (r MeshRims) Bent() bool {
+	return len(r.Flat) == 0 || slices.Contains(r.Flat, false)
 }
 
 // surface states the exact surface of part face, unless ok is false.
@@ -110,6 +131,29 @@ func (l *chamferLoop) planeAt(p pt2, u, v r3.Vec, delta float64) (meshbool.TrueS
 // surfaceRound allows for the rounding of a surface placed at a point and read within reach of it.
 func surfaceRound(at r3.Vec, reach float64) float64 {
 	return 0x1p-44 * (math.Abs(at.X) + math.Abs(at.Y) + math.Abs(at.Z) + reach + 1)
+}
+
+// placeBound is how far the corners verts of a cutter of the loop may lie from where its chords and layers put them:
+// loose, for its tangent junctions, and the rounding. A corner on a moved arc is placed from the arc's centre, which can
+// lie far from the corner, so the largest centre and radius join the reach.
+func (l *chamferLoop) placeBound(verts []r3.Vec, loose float64) float64 {
+	far := 0.0
+	for _, s := range l.segs {
+		if s.arc {
+			far = max(far, math.Abs(s.c.x)+math.Abs(s.c.y)+s.r)
+		}
+	}
+	return placeRound(verts, l.origin, far, loose)
+}
+
+// placeRound is loose and the largest rounding of verts, each placed from origin by steps of up to far.
+func placeRound(verts []r3.Vec, origin r3.Vec, far, loose float64) float64 {
+	reach := math.Abs(origin.X) + math.Abs(origin.Y) + math.Abs(origin.Z) + far
+	round := 0.0
+	for _, v := range verts {
+		round = max(round, surfaceRound(v, reach))
+	}
+	return proofbound.AbsSumUpper(loose, round)
 }
 
 // cellRound is the allowance, in millimetres, every cell test adds for the float rounding of the plane-local

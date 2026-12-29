@@ -440,6 +440,14 @@ body in one region reads there only the error of that region.
   the body onto themselves, so each meridian chord's error lies in equal shares
   in its angular intervals. A straight wall of constant radius is also cut into 8
   equal lengths. A free-form generator's error joins `Rest`.
+- **Chamfer cutters** (`topo.AppendTubes`). A cutter's facets each lie within the cutter's bound of the true surface
+  they stand for, and moving each true piece straight onto its facet stays within that distance of the facet. So the
+  error lies in the points within the bound `β` of the facets. Each facet has one cell, with the volume of its tube,
+  `2Aβ + (π/2)Pβ² + (4/3)πβ³` for area `A` and perimeter `P`. This is not the product §11 forbids: the tube holds
+  both senses of the error. `β` includes how far the
+  corners are off by rounding and by the shortcut at tangent junctions (`MeshRims.Place`). A facet that stands for a part
+  of a plane (`MeshRims.Flat`: the bevel along a line, the cutter's caps) moves within that plane first, so its tube has
+  only the radius `Place`. A cutter of lines alone is its own true solid and has no such error.
 - **Boxes.** A cell is the box of the chord's held corners, grown by the sagittas
   that bound the sliver and by the coordinate displacement.
 - **Rounding.** The coordinate, section and placement stages sweep the whole

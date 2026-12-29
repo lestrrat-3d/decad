@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/retainedblend"
 	"github.com/lestrrat-3d/decad/internal/selectorquery"
@@ -431,7 +432,7 @@ func (c *crossChain) cutterMesh(d, over float64) (cutterMesh, error) {
 		rings, step = append(rings, chainSection(p, t, nA, nB, d, over)), append(step, at)
 		return nil
 	}
-	total := 0
+	total, far := 0, 0.0 // far is the largest reach of an arc's points from the origin
 	for i, s := range c.steps {
 		at = i
 		p0, p1 := s.from.Position, s.to.Position
@@ -463,7 +464,11 @@ func (c *crossChain) cutterMesh(d, over float64) (cutterMesh, error) {
 			}
 			r := a.Len()
 			rmax := r + d + over
-			cells := max(2, int(math.Ceil(sweep/(2*math.Acos(1-cutterSagitta/rmax)))))
+			cells, err := chordsFor(2, sweep, rmax, cutterSagitta)
+			if err != nil {
+				return cutterMesh{}, err
+			}
+			far = max(far, math.Abs(arc.Center.X)+math.Abs(arc.Center.Y)+math.Abs(arc.Center.Z)+r)
 			total += cells
 			if total > loftmesh.MaxLoftAuditTriangles {
 				return cutterMesh{}, fmt.Errorf(`%w: the chain chamfer's cutter needs more than %d sections`,
@@ -512,10 +517,12 @@ func (c *crossChain) cutterMesh(d, over float64) (cutterMesh, error) {
 		}
 		rings, step = append(rings, head...), append(step, headStep...)
 	}
-	m := cutterMesh{bound: cutterSagitta}
+	m := cutterMesh{}
 	for _, r := range rings {
 		m.verts = append(m.verts, r[0], r[1], r[2])
 	}
+	m.rims.Place = placeRound(m.verts, r3.Vec{}, far, 0)
+	m.bound = proofbound.AbsSumUpper(cutterSagitta, m.rims.Place)
 	n := len(rings)
 	quads := n
 	if c.open {

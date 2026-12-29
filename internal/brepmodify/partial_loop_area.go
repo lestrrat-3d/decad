@@ -93,12 +93,9 @@ type leanSolid struct {
 	counts        bool
 }
 
-// runSolids is one run's cutter and end clips. n is the outward normal of the cap the run bounds, and origin the point
-// its cutter was placed from.
+// runSolids is one run's cutter and end clips. n is the outward normal of the cap the run bounds.
 type runSolids struct {
 	n      r3.Vec
-	origin r3.Vec
-	loose  float64 // cutterMesh.loose
 	cutter leanSolid
 	clips  []leanSolid
 }
@@ -182,7 +179,7 @@ func (a *runArea) start(m cutterMesh, l *chamferLoop) {
 	// The cutter's bound holds only where it charges every chord and every mitre.
 	a.ok = a.ok && m.spaced
 	a.tool, a.whole = m.leaning(), true
-	a.runs = append(a.runs, runSolids{n: l.n, origin: l.origin, loose: m.loose})
+	a.runs = append(a.runs, runSolids{n: l.n})
 }
 
 func (m cutterMesh) leaning() leanMesh {
@@ -206,7 +203,7 @@ func (a *runArea) clipped(clip cutterMesh) {
 	}
 	run := &a.runs[len(a.runs)-1]
 	if a.whole {
-		run.cutter = newLeanSolid(a.last.MeshA, a.last.BoundA, a.tool).rounded(run.origin, run.loose)
+		run.cutter = newLeanSolid(a.last.MeshA, a.last.BoundA, a.tool)
 	}
 	run.clips = append(run.clips, newLeanSolid(a.last.MeshB, a.last.BoundB, end))
 	a.tool, a.whole = a.result(a.tool, end), false
@@ -226,7 +223,7 @@ func (a *runArea) cut() {
 	}
 	if a.whole {
 		run := &a.runs[len(a.runs)-1]
-		run.cutter = newLeanSolid(a.last.MeshB, a.last.BoundB, a.tool).rounded(run.origin, run.loose)
+		run.cutter = newLeanSolid(a.last.MeshB, a.last.BoundB, a.tool)
 	}
 	a.target = a.result(a.target, a.tool)
 }
@@ -238,23 +235,6 @@ func newLeanSolid(m *meshbool.BoolMesh, bound []float64, of leanMesh) leanSolid 
 		out.counts = out.counts || out.weight[i] > 0
 	}
 	return out
-}
-
-// rounded is the cutter s with loose and the rounding of its corners, which were placed from origin, added to the bounds
-// its chords and layers carry. A cutter of bound zero is its own true solid and owes none.
-func (s leanSolid) rounded(origin r3.Vec, loose float64) leanSolid {
-	reach := math.Abs(origin.X) + math.Abs(origin.Y) + math.Abs(origin.Z)
-	bound := slices.Clone(s.bound)
-	for f, t := range s.mesh.Tris {
-		if bound[f] == 0 {
-			continue
-		}
-		for _, v := range t {
-			bound[f] = max(bound[f], proofbound.AbsSumUpper(s.bound[f], loose, surfaceRound(s.mesh.Verts[v], reach)))
-		}
-	}
-	s.bound = bound
-	return s
 }
 
 // result gives each facet of the last Boolean's result the lean of the operand face it comes from.
