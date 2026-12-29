@@ -4388,3 +4388,10 @@
 15	0.01	TestCapOnARoundedWall
 15	0.01	TestRoundingGapAtSideWallStaysUndecided
 15	1.00	TestFacetedRetainedBlendStripNearMiss
+15	0.60	TestLateSurfaceBoundOfFlushAndMovedUnions
+15	1.20	TestContactPairReadsSurfaceDistance
+15	0.20	TestContactPairKeepsAManifoldAnswer
+15	0.20	TestContactPairPublishesNoNewManifold
+15	0.30	TestContactPairRefusesASelfCrossingTube
+15	0.20	TestLateSurfaceBoundOfFlushUnionOverMovedUnion
+15	0.30	TestContactPairReadsCappedLateBound

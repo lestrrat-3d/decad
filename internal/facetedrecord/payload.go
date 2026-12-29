@@ -331,6 +331,37 @@ func Settled(ctx context.Context, body *topo.Body) (Payload, bool, error) {
 	return fp, ok, nil
 }
 
+// SurfaceDelta bounds how far apart the held and the true boundary of body lie, both ways: the smaller of BoundaryBound
+// and the late bound, which this reads where it is capped (meshbool.LateSurface.Capped, agent-docs/faceted-vertex-bounds-design.md §3.2.6), and at least what body's
+// surface checks state. It reports false where body has no faceted payload, its patches have no bound, or the answer is
+// no less than whole. Its only error is that of ctx. The late reading assumes that each held operand mesh is closed, does
+// not cross itself and faces outward, so the caller must have passed topo.RequireHeldChecksStated on body.
+func SurfaceDelta(ctx context.Context, body *topo.Body, whole float64) (float64, bool, error) {
+	fp, ok := body.Payload.(Payload)
+	if !ok {
+		return whole, false, nil
+	}
+	bound := fp.BoundaryBound()
+	if late := fp.LateBoundaryOf(); late.Capped() {
+		least, err := late.Bound(ctx)
+		if err != nil {
+			return whole, false, err
+		}
+		bound = min(bound, least)
+	}
+	if bound >= whole {
+		return whole, false, nil
+	}
+	if len(body.SurfaceChecks()) > 0 {
+		patches, err := body.SurfaceBound(ctx)
+		if err != nil {
+			return whole, false, ctx.Err()
+		}
+		bound = max(bound, patches)
+	}
+	return bound, bound < whole, nil
+}
+
 // BindLateWide states w as LateWide for the payload's own held mesh.
 func (fp *Payload) BindLateWide(w *topo.WideBound) {
 	fp.LateWide, fp.LateWideMesh = w, occupancy.Binding{}

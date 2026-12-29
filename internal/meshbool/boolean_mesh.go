@@ -537,10 +537,7 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 	if len(cuts.Zones) == 0 {
 		// A zone's charge is not told apart from the bounds surfaceBound replaces.
 		stats.Surface = ma.surfaceBound(mb, kept, cuts.Rims)
-		if len(cuts.CoplanarA) == 0 {
-			// The points of a flush pair hold bounds that no reading of the rim replaces.
-			stats.Late = ma.lateSurface(mb, kept, cuts.Rims, cuts.FixedRim)
-		}
+		stats.Late = ma.lateSurface(mb, kept, cuts.Rims, cuts.FixedRim, len(cuts.CoplanarA) > 0)
 	}
 	if len(cuts.Owned) > 0 {
 		stats.Coplanar = &ContactKeys{Owned: cuts.Owned, Legacy: cuts.Legacy}

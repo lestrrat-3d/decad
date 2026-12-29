@@ -771,14 +771,23 @@ Where the rim crosses at a small angle `θ`, its crossing line can slide `(δ_a 
 about `δ_a + δ_b` apart. `Boundary` (§3.2.3) states the slide away from the corners, and a Boolean on that rim divides it by
 the next angle again. `Payload.LateBoundary` is a second bound of the same distance `S` that reads the surfaces there.
 
-**When it is read.** Only `Body.Tessellate` and `Body.SectionOutline` read it, and only for a tolerance they would refuse
-without it; a section first asks its own slab. Every other reader, later Booleans, `Mesh.Bound`, `Body.Bounds` and the body
-digest use `Boundary`. The answer is kept in the bound itself and never in a cached mesh, so no answer depends on what was
-asked before. A refusal states the smaller of the two bounds as its minimum, and a request at that minimum is answered.
+**When it is read.** `Body.Tessellate` and `Body.SectionOutline` read it for a tolerance they would refuse without it; a
+section first asks its own slab. A static `ContactPair` query reads it, through `facetedrecord.SurfaceDelta`, for an answer
+that is a band or undecided and has no manifold (multibody-dynamics-design.md §10.4, "Surface distance"). Every other
+reader, later Booleans, `Mesh.Bound`, `Body.Bounds` and the body digest use `Boundary`. The answer is kept in the bound
+itself and never in a cached mesh, so no answer depends on what was asked before. A refusal states the smaller of the two
+bounds as its minimum, and a request at that minimum is answered.
+
+**Two kinds** (`LateSurface.Capped`). A late bound is capped where no uncapped one is stated: the gap tolerance moved an
+operand, the pair is flush, or the only reason to keep one is an operand's capped bound (no shallow segment of its own
+gives one, and no operand has an uncapped one). `Tessellate` and `SectionOutline` read either kind. `ContactPair` reads a
+capped bound only, and takes `Boundary` for every other body, so a static query never pays for an uncapped reading. An
+uncapped reading ignores an operand's capped bound, so it answers as if there were none.
 
 **Bodies `Refine` takes.** A body that still carries its occupancy record or its bevel join record keeps its refusal, and
-neither reader asks the late bound. `Refine` lowers the bounds the next Boolean reads (body-refine-design.md R6) and the late
+neither `Tessellate` nor `SectionOutline` asks the late bound. `Refine` lowers the bounds the next Boolean reads (body-refine-design.md R6) and the late
 bound does not, so an answer here would lead a caller that refines on a refusal to a Boolean `Verify` cannot decide.
+`ContactPair` refuses nothing, so it reads the capped late bound of such a body too.
 
 **What it says nothing of.** `S` is the distance between two whole boundaries: the nearest true point of a held point may lie
 on another face. In a cross-section let the held boundary be `max(0, −e·x)` and the true one `max(0, e·(d − x))`. They lie at
@@ -792,12 +801,35 @@ bound is the largest of these:
 | Part of the result | Bound |
 |---|---|
 | Kept facets and vertices off the rim | their operand's largest kept `δ` and `β`, or that operand's own `S`, late or not, where less |
+| Rim points of a flush pair | the bound each publishes |
 | Segments that are not shallow, in-plane contact ends | their `RimBound` |
 | A shallow segment | the window reading below, at least `δ_a + δ_b` and at most its `RimBound` |
 | A corner | the least of the window readings of the first part of each of its segments, or §3.2.3's bound for a corner with no reading |
 
 A point where the held and the true result differ lies within the facets' own bounds of an operand's kept surface, within
 `RimBound` of a rim segment, or in the window of a corner. ∎
+
+**Both ways.** `ContactPair` needs a second statement besides that one: every point `h` of the held boundary has a true
+boundary point within `S`. `h` lies on a kept facet of one operand `A`. Off every window the facet and vertex claims of §2
+give it, as for `MeshBound`. In a window, `h` lies on the boundary of the set `X ∩ Y` of §3.2.3 (the result, or for a Union
+what it leaves out), and two true points lie within `S` of it:
+
+- `x`, in both true sets. `h` is a limit of points of the held `X ∩ Y`, and the window reading moves those into the true one
+  by at most `S`. Its moves are bounded both ways, held to true and back.
+- `z`, on the boundary of the true `A`, and so a limit of points outside the true `X ∩ Y`. `A` states a true point within its
+  facet bound of `h`, or within its own `S` where that is less, and the late bound is at least each of those.
+
+The segment from `x` to `z` stays in the ball of radius `S` about `h`, and it meets the true boundary. ∎ Placement and the
+weld keep both statements, by the stretch and the move they add.
+
+**Flush pairs.** An in-plane contact places points whose bounds no reading of the rim replaces. The late bound counts every
+rim point of such a pair at the bound it publishes. Elsewhere the formula is the one `Boundary` uses beside a flush contact:
+an operand's own surface bound stands for its vertex bounds off the rim.
+
+**Moved operands.** The facet bounds of a copy the gap tolerance moved contain the whole move, so a window reading bounds
+the distance to the unmoved solid and to the moved one. The readings that use exact surfaces leave a moved operand out
+(`hollowPlane`, `cellBound`), because those surfaces are the moved solid's. `noFilm` compares such surfaces too, so a late
+reading of a moved operand does not take any pair of faces for one film.
 
 **The window reading** (`partBound`). The window holds every point within `RimBound` of the segment, or for a corner within
 the reach §3.2.3 reads around it; a segment that starts at the corner has that ball in its window. The two crease readings
@@ -816,11 +848,39 @@ every normal of any other set names no plane, so it never uses this step. Only t
 |---|---|
 | Weld | raised as `Boundary` is |
 | Placement | stretched whole, plus the rounding; dropped where the rebuild after it changes the mesh |
-| Next Boolean | states the operand's `S` in that result's own late bound, even where the rim is exact |
-| Uniform scale, seated Revolve Union, edits on raised bounds (§3.2.5), bounded replay, zone charges, coplanar pairs, an operand the gap tolerance moved | none |
+| Next Boolean | states the operand's `S` in that result's own late bound, even where the rim is exact; capped over capped operands, and an uncapped result ignores a capped operand's |
+| Uniform scale, seated Revolve Union, edits on raised bounds (§3.2.5), bounded replay, zone charges | none |
 
 The bound keeps the operands' held meshes, as a §3.2.5 check does, and builds the exact data again when read. A read past
 `maxReadWork` states no bound, and the refusal stands on `Boundary`.
+
+**The capped reading** (`lateRim.readNear`, `rim_near.go`). One pass over each operand's facets keeps those whose grown box
+meets a window around a shallow segment, or around a corner that needs a reading. No exact table, edge table or tree of
+the whole operand is built, and with no such segment or corner no window is read. A search inside a window reads the
+list: a facet whose grown box meets the search box meets the window too, so none is left out. Any other search reads every
+facet. Hits are sorted by number, so a window's size changes no answer. The work is counted, and past `maxNearWork`
+(2^21) there is no bound. The sign
+of each operand's volume (below) reads every facet, so their count is charged first, and both sums stop with the context. A bound keeps its own count and a parent adds it, so the answer depends neither on the machine
+nor on which body was asked first. A body whose two operands both carry capped bounds, level after level, can take one cap
+per level.
+
+**The side test** (`containsNear`). The held boundary is closed, does not cross itself and faces outward. Let `w(x)` be 1
+inside the held solid and 0 outside, and take the segment from `p` to a point `q` near it. `OrientSign` is exact. A facet
+whose plane has `p` and `q` strictly on one side is missed, and so is one for which two of the three edge signs of the line
+differ strictly. Any other zero sign gives this `q` up. What is left crosses the facet strictly inside, between `p` and
+`q`. With `out` the crossings along the normals less those against them, `out = w(p) − w(q)`, so `out = 1` gives
+`w(p) = 1` and `out = −1` gives `w(p) = 0`. At `out = 0` another `q` is tried, up to `maxAnchors`, and then `p` stays
+unknown, which the reading takes as not proven. How `q` is chosen uses floats and proves nothing. ∎
+
+**What the side test assumes, and where it comes from.** Each operand mesh is closed, does not cross itself and faces
+outward. Closure and each shell's orientation are audited when a faceted body is built. That a mesh does not cross itself
+is a held check, which results inherit. `ContactPair` refuses until every such check has passed
+(`topo.RequireHeldChecksStated`), and `Tessellate` states its bound subject to those checks, as it states `Boundary`. Prism,
+cup, brep, draft, slanted prism and patch meshes with one shell face outward by construction, and no check proves it
+(`topobuild.RequireShellWinding` audits two shells or more). An inward operand would swap inside and outside and could give
+a bound that is too small, and the stitch and result audit do not always refuse it. So both late readings, capped or not,
+state no bound unless both operands have positive signed volume (`tessellation.OrientationSign`). That reads the total sign
+only: one inward shell of a multi-shell operand is left to `RequireShellWinding`.
 
 ### 3.3 A new vertex on an operand facet that is not a rim point
 

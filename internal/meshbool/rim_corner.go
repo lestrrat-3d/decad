@@ -648,6 +648,11 @@ type cornerMesh struct {
 	wholeExtra float64
 	// beside is what nearSegment last found.
 	beside segFacets
+	// part, when set, stands for the tree of all facets (readNear), window is the one of its windows last read, and anchors
+	// serves containsNear.
+	part    *nearFacets
+	window  int
+	anchors sideAnchors
 }
 
 func (m *cornerMesh) spend(n int) {
@@ -680,6 +685,9 @@ func (m *cornerMesh) overlaps(dst []int, box [2]r3.Vec) []int { return m.overlap
 
 // overlapsWithin is overlaps that leaves out the facets whose grown boxes within misses, where it is not nil.
 func (m *cornerMesh) overlapsWithin(dst []int, box [2]r3.Vec, within *slabBox) []int {
+	if m.part != nil {
+		return m.partOverlaps(dst, box, within)
+	}
 	if m.plant(); m.err != nil {
 		return dst
 	}

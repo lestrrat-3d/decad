@@ -1355,6 +1355,9 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 			return math.Inf(1)
 		}
 	}
+	// noFilm compares the planes of the moved solid of an operand the gap tolerance moved. A late bound counts from the
+	// unmoved solid too, so it takes no such pair for one film (agent-docs/faceted-vertex-bounds-design.md §3.2.6).
+	moved := pair[0].late && (pair[0].bm.DecidedBound != nil || pair[1].bm.DecidedBound != nil)
 	bound := math.Inf(1)
 	for _, mode := range [4][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
 		if !math.IsInf(bound, 1) {
@@ -1380,7 +1383,7 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 				if pair[0].spend(rimCornerWork + len(x.moves) + len(y.moves)); pair[0].err != nil {
 					return math.Inf(1)
 				}
-				if noFilm(pair, x.planes, y.planes) ||
+				if !moved && noFilm(pair, x.planes, y.planes) ||
 					pair[0].late && disjointBelow(x.below, y.below, sides[0].delta+sides[1].delta, wide) {
 					continue
 				}

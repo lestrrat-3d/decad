@@ -339,6 +339,9 @@ func (m *cornerMesh) holds(p r3.Vec, without bool) bool {
 // contains reports whether p is proven to lie in m, or, where inside is not set, outside it.
 func (m *cornerMesh) contains(p r3.Vec) (inside, known bool) {
 	m.spend(rimCornerWork)
+	if m.part != nil {
+		return m.containsNear(p)
+	}
 	if !m.metered && m.edgeOn == nil && !m.bm.Parity.allIndexed() {
 		// Without an index the test reads every facet. A pass that can be replayed keeps its one charge.
 		m.spend(len(m.bm.Tris))
