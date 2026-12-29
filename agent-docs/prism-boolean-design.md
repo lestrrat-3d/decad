@@ -1216,7 +1216,8 @@ every residual is zero, the analytic Cut also charges no rounding allowance for
 applying the map: each held point is its exact position, so the allowance has no
 rounding to cover, and a cut of a section with `δ = 0` by such a tool records
 `δ = 0` where its own cuts charge nothing. Union and Intersect keep that
-allowance. An arc
+allowance, and so does the box that sets a target's far holes aside, whose
+corners the proof does not cover. An arc
 in B, operands turned within their planes, and a pair whose exact offset off the
 plane passes G3's rounded level comparison are outside the class, and the
 stacked, grouped and BRep routes do not use it; they carry `Compose`'s charge.
