@@ -430,6 +430,27 @@ func OrientationSign(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec) int {
 	return sign
 }
 
+// OrientationSignContext is OrientationSign that stops with the error of ctx, which it reads between blocks of
+// orientationBlock facets.
+func OrientationSignContext(ctx context.Context, vertices []r3.Vec, triangles [][3]int, anchor r3.Vec) (int, error) {
+	sum, off, ok := roundedSumStopping(vertices, triangles, anchor, ctx.Err)
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	if ok && math.Abs(sum) > off {
+		if sum < 0 {
+			return -1, nil
+		}
+		return 1, nil
+	}
+	exact, err := orientationSumStopping(vertices, triangles, anchor,
+		orderedwork.EachWorkers(len(triangles), orientationParallelMin), ctx.Err)
+	if err != nil {
+		return 0, err
+	}
+	return exact.Sign(), nil
+}
+
 // SixfoldVolume is the sign of the sum OrientationSign reads, six times the signed
 // volume a closed mesh encloses, and a lower bound on the size of that sum. The
 // rounded sum answers where its error bound leaves the sign no doubt, and the exact
@@ -465,11 +486,19 @@ func SixfoldVolume(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec) (sign i
 // bound. A product that underflows loses at most 2^-1075, times a coordinate of at
 // most 2^300, so all of them together stay under the added 2^-700.
 func roundedOrientationSum(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec) (sum, off float64, ok bool) {
+	return roundedSumStopping(vertices, triangles, anchor, nil)
+}
+
+// roundedSumStopping is roundedOrientationSum, with ok false too once stop, where it is not nil, returns an error.
+func roundedSumStopping(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec, stop func() error) (sum, off float64, ok bool) {
 	if len(triangles) > 1<<30 {
 		return 0, 0, false
 	}
 	weight, reach := 0.0, 0.0
-	for _, t := range triangles {
+	for i, t := range triangles {
+		if stop != nil && i%orientationBlock == 0 && stop() != nil {
+			return 0, 0, false
+		}
 		a, b, c := vertices[t[0]].Sub(anchor), vertices[t[1]].Sub(anchor), vertices[t[2]].Sub(anchor)
 		ax, ay, az := math.Abs(a.X), math.Abs(a.Y), math.Abs(a.Z)
 		yz, zy := float64(b.Y*c.Z), float64(b.Z*c.Y)
@@ -502,14 +531,26 @@ const (
 // makes the sum run on the calling goroutine alone, so the panic of a lift of
 // that vertex happens where the first triangle reading it is reached.
 func orientationSum(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec, workers int) proof.Dyadic {
+	// With no stop the sum never fails.
+	sum, _ := orientationSumStopping(vertices, triangles, anchor, workers, nil)
+	return sum
+}
+
+// orientationSumStopping is orientationSum that gives up with the error of stop, where it is not nil. Each block asks it
+// before it reads its facets.
+func orientationSumStopping(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec, workers int, stop func() error) (proof.Dyadic, error) {
 	xa := proof.DyVec(anchor)
 	if !proofbound.AllFinite(vertices) {
 		workers = 1
 	}
 	blocks := (len(triangles) + orientationBlock - 1) / orientationBlock
 	parts := make([]proof.DyAcc, blocks)
-	// The block function never fails, so Each returns len(parts) and nil.
-	_, _ = orderedwork.Each(blocks, workers, 1, nil, func(k int) error {
+	_, err := orderedwork.Each(blocks, workers, 1, stop, func(k int) error {
+		if stop != nil {
+			if err := stop(); err != nil {
+				return err
+			}
+		}
 		lo := k * orientationBlock
 		hi := min(lo+orientationBlock, len(triangles))
 		// A zero anchor lets the native determinant read the held coordinates.
@@ -529,10 +570,13 @@ func orientationSum(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec, worker
 		return nil
 	})
 	var sum proof.DyAcc
+	if err != nil {
+		return sum.Dyadic(), err
+	}
 	for k := range parts {
 		sum.Add(parts[k].Dyadic())
 	}
-	return sum.Dyadic()
+	return sum.Dyadic(), nil
 }
 
 // RequireVertexLinks is agent-docs/tessellation-design.md §9's construction safety

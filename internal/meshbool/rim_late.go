@@ -155,8 +155,8 @@ func (bm *BoolMesh) lateSurface(other *BoolMesh, kept []KeptFacet, rims map[stri
 		}}
 	}
 	return &LateSurface{read: func(ctx context.Context) (float64, int, error) {
-		if !outward(held) {
-			return math.Inf(1), 0, ctx.Err()
+		if ok, err := outward(ctx, held); err != nil || !ok {
+			return math.Inf(1), 0, err
 		}
 		bound, charge := rest, workLimit(ctx, maxReadWork)
 		var pair [2]*cornerMesh
@@ -194,14 +194,19 @@ func (bm *BoolMesh) lateSurface(other *BoolMesh, kept []KeptFacet, rims map[stri
 // outward reports that both held meshes enclose a positive signed volume. The side test of a late reading takes each
 // facet's normal to leave its operand, and no check proves that of a mesh with one closed shell: an inward one swaps inside
 // and outside, which can give a bound that is too small. It reads the sign of the whole mesh only, so one inward shell
-// among several is left to topobuild.RequireShellWinding (agent-docs/faceted-vertex-bounds-design.md §3.2.6).
-func outward(held [2]*BoolMesh) bool {
+// among several is left to topobuild.RequireShellWinding (agent-docs/faceted-vertex-bounds-design.md §3.2.6). Its
+// only error is that of ctx.
+func outward(ctx context.Context, held [2]*BoolMesh) (bool, error) {
 	for _, m := range held {
-		if len(m.Verts) == 0 || tessellation.OrientationSign(m.Verts, m.Tris, m.Verts[0]) <= 0 {
-			return false
+		if len(m.Verts) == 0 {
+			return false, nil
+		}
+		sign, err := tessellation.OrientationSignContext(ctx, m.Verts, m.Tris, m.Verts[0])
+		if err != nil || sign <= 0 {
+			return false, err
 		}
 	}
-	return true
+	return true, nil
 }
 
 // maxNearWork bounds the work of one capped reading and of the operands' own capped readings below it. Past it there is no
@@ -211,15 +216,19 @@ const maxNearWork = 2 << 20
 // readNear is the capped reading. It takes in only the facets near the rim (cornerMesh.readNear), and asks no operand for a
 // bound that is not capped.
 func (l *lateRim) readNear(ctx context.Context, held [2]*BoolMesh, own [2]*LateSurface, away [2]float64, rest float64) (float64, int, error) {
-	if !outward(held) {
-		return math.Inf(1), 0, ctx.Err()
-	}
 	work := 0
 	charge := func(n int) error {
 		if work += n; work > maxNearWork {
 			return errAlongWork
 		}
 		return ctx.Err()
+	}
+	// The sign of each operand's volume reads every facet, so it is charged first: past the cap it is not read.
+	if charge(len(held[0].Tris)+len(held[1].Tris)) != nil {
+		return math.Inf(1), work, ctx.Err()
+	}
+	if ok, err := outward(ctx, held); err != nil || !ok {
+		return math.Inf(1), work, err
 	}
 	bound := rest
 	for k, o := range own {

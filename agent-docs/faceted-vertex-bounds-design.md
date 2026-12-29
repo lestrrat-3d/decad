@@ -856,10 +856,11 @@ The bound keeps the operands' held meshes, as a §3.2.5 check does, and builds t
 
 **The capped reading** (`lateRim.readNear`, `rim_near.go`). One pass over each operand's facets keeps those whose grown box
 meets a window around a shallow segment, or around a corner that needs a reading. No exact table, edge table or tree of
-the whole operand is built, and with no such segment or corner nothing is read at all. A search inside a window reads the
+the whole operand is built, and with no such segment or corner no window is read. A search inside a window reads the
 list: a facet whose grown box meets the search box meets the window too, so none is left out. Any other search reads every
 facet. Hits are sorted by number, so a window's size changes no answer. The work is counted, and past `maxNearWork`
-(2^21) there is no bound. A bound keeps its own count and a parent adds it, so the answer depends neither on the machine
+(2^21) there is no bound. The sign
+of each operand's volume (below) reads every facet, so their count is charged first, and both sums stop with the context. A bound keeps its own count and a parent adds it, so the answer depends neither on the machine
 nor on which body was asked first. A body whose two operands both carry capped bounds, level after level, can take one cap
 per level.
 
