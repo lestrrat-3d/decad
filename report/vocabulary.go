@@ -510,6 +510,11 @@ const (
 	// rounding error of the pair's own size, but it is not proof that the pair shares no material. A caller who
 	// accepts such touches asks [ReportOf.OnlyTouches]. Reading ReadingNone. Contributes Suspect.
 	DiagTouchWithinWidth
+	// DiagSharpOuterCorner — an Outward or Centered shell kept a sharp corner of its outer wall where the true wall
+	// is rounded with the wall's thickness as radius, or the body was built from such a shell. The volume, area and
+	// mesh read are of the sharp corner, and no stated bound covers the difference. Reading ReadingNone.
+	// Contributes Suspect.
+	DiagSharpOuterCorner
 )
 
 // String renders the pinned lower-snake token — the identity a caller branches
@@ -571,6 +576,8 @@ func (c DiagnosticCode) String() string {
 		return "unproven_connection"
 	case DiagSharpInnerCorner:
 		return "sharp_inner_corner"
+	case DiagSharpOuterCorner:
+		return "sharp_outer_corner"
 	case DiagTouchWithinWidth:
 		return "touch_within_width"
 	default:

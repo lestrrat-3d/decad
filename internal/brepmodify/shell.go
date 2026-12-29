@@ -44,6 +44,8 @@ type ShellCall struct {
 	// CurveName names a curve in the public API's vocabulary, for the
 	// refusals that print one.
 	CurveName func(surfacegeom.Curve) string
+	// Hooks are what the cap-loop fillet of a rounded outward shell takes.
+	Hooks Hooks
 }
 
 // Shell builds the shell of b from the stage-2 gates on: a receiver payload
@@ -77,6 +79,11 @@ func buildShell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall)
 		// Reach BX5: a straight prism keeps both caps and lines them with a
 		// wall, closing a cavity, holed or not, in either sense.
 		if pp, ok := b.Payload.(prismrecord.Payload); ok {
+			if out, taken, err := roundShell(ctx, env, roundShellCall{In: prismshell.CapShellInput{
+				Prism: pp, KeptCaps: 2, Sense: s, Thickness: t, HeldThickness: tmm, ThicknessDelta: tDelta,
+			}, Hooks: call.Hooks, CapRoles: true}); taken {
+				return out, err
+			}
 			return shellClosedPrism(ctx, env, pp, s, t, tmm, tDelta)
 		}
 		// Modify-general §3.2: a brep record that route P reads as a prism
@@ -87,10 +94,20 @@ func buildShell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall)
 				if err != nil {
 					return nil, err
 				}
+				if out, taken, err := roundShell(ctx, env, roundShellCall{In: prismshell.CapShellInput{
+					Prism: pp, KeptCaps: 2, Sense: s, Thickness: t, HeldThickness: tmm, ThicknessDelta: tDelta,
+				}, Hooks: call.Hooks, CapRoles: true}); taken {
+					return out, err
+				}
 				return shellClosedPrism(ctx, env, pp, s, t, tmm, tDelta)
 			}
 		}
 		if pp, ok := sweeprecord.StraightPrismReduction(b.Payload); ok && len(pp.Profile.Holes) == 0 {
+			if out, taken, err := roundShell(ctx, env, roundShellCall{In: prismshell.CapShellInput{
+				Prism: pp, KeptCaps: 2, Sense: s, Thickness: t, HeldThickness: tmm, ThicknessDelta: tDelta,
+			}, Hooks: call.Hooks, CapRoles: true}); taken {
+				return out, err
+			}
 			return shellClosedPrism(ctx, env, pp, s, t, tmm, tDelta)
 		}
 		if sp, ok := b.Payload.(stackedrecord.Payload); ok && call.Inward {
@@ -211,8 +228,20 @@ func buildShell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall)
 	default:
 		removedStart, removedEnd, sides, err = classifyRemovedFaces(b, caps, removed)
 	}
+	if err == nil && len(sides) == 1 && !removedStart && !removedEnd {
+		for side := range sides {
+			if out, taken, err := roundSideBox(ctx, env, pp, side, call); taken {
+				return out, err
+			}
+		}
+	}
 	if err == nil && len(sides) > 0 {
-		return shellSideOpening(ctx, env, pp, removedStart, removedEnd, sides, s, t, tmm, tDelta)
+		out, err := shellSideOpening(ctx, env, pp, removedStart, removedEnd, sides, s, t, tmm, tDelta)
+		if removedStart && removedEnd {
+			// No cap is kept, and the section's offset rounds its own corners.
+			return markRound(out, err)
+		}
+		return out, err
 	}
 	if err != nil {
 		return nil, err
@@ -223,9 +252,16 @@ func buildShell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall)
 	if bothCaps {
 		in.KeptCaps = 0
 	}
+	if out, taken, err := roundShell(ctx, env, roundShellCall{In: in, RemoveStart: removedStart, RemoveEnd: removedEnd,
+		Hooks: call.Hooks, CapRoles: true}); taken {
+		return out, err
+	}
 	capShell, err := cupwall.PlanCapShell(ctx, in, removedEnd)
 	if err != nil {
 		return nil, err
+	}
+	if bothCaps {
+		return markRound(capShell.Build(ctx, env))
 	}
 	return capShell.Build(ctx, env)
 }
@@ -287,7 +323,8 @@ func classifyPrismRouteFaces(caps PrismCaps, removed []*topo.Face) (bool, bool, 
 func shellRevolve(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Payload, removed []*topo.Face,
 	s float64, t units.Value, tmm, tDelta float64) (*topo.Body, error) {
 	caps := CapsOf(b)
-	return revolveshell.Shell(ctx, env, b, rp, caps.Start, caps.End, removed, s, t, tmm, tDelta, offset2d.ShellTol)
+	// A revolve shell offsets its meridian with rounded corners and removes both angular caps of a partial turn.
+	return markRound(revolveshell.Shell(ctx, env, b, rp, caps.Start, caps.End, removed, s, t, tmm, tDelta, offset2d.ShellTol))
 }
 
 // classifyRemovedFaces sorts a prism shell's removed faces (§5, stage 2):

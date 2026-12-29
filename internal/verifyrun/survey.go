@@ -5,11 +5,14 @@ import (
 	"maps"
 	"math"
 
+	"github.com/lestrrat-3d/r3"
+
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/capblendsurvey"
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -242,6 +245,12 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 				out, err = facetedWall(budget, b, pl, cfg.AllowRad)
 			}
 		case breprecord.Payload, stackedrecord.Payload, revolveinset.Payload:
+			if bp, ok := pl.(breprecord.Payload); ok {
+				if shell, known := bp.ProvenShell(); known {
+					out, err = roundedShellWall(shell, bp.Xform)
+					break
+				}
+			}
 			out, err = recordedWall(ctx, budget, mesher, b, cfg.AllowRad)
 		default:
 			// Any payload class this switch does not name — a loft or a draft
@@ -328,4 +337,20 @@ func largestCoordinate(b *topo.Body) float64 {
 	low, high := b.Bounds.Min, b.Bounds.Max
 	return max(math.Abs(low.X), math.Abs(low.Y), math.Abs(low.Z),
 		math.Abs(high.X), math.Abs(high.Y), math.Abs(high.Z))
+}
+
+// roundedShellWall is the wall of a rounded shell of a block. It is exactly the
+// shell's thickness where the record's map is an exact isometry, and carries
+// the map's departure from one as a bound otherwise.
+func roundedShellWall(shell breprecord.RoundedShell, xform r3.Transform) (wallOutcome, error) {
+	linear, err := massmoment.PlaneMap(shell.Frame, xform)
+	if err != nil {
+		return wallOutcome{}, err
+	}
+	charge, err := massmoment.MapChargeOf(linear)
+	if err != nil {
+		return wallOutcome{}, err
+	}
+	thickness := shell.Shell.Thickness
+	return wallOutcome{reading: &thickness, bound: charge.LengthBound(thickness, 0), ok: true}, nil
 }

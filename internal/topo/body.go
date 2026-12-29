@@ -89,6 +89,12 @@ type Body struct {
 	// built from it keeps the mark (InheritHeldChecks), and Verify reports it. No reader refuses over it, and no
 	// stated bound covers the rounding.
 	SharpWall bool
+	// SharpOuter is SharpWall's counterpart for an Outward or Centered shell whose wall keeps a sharp outer corner
+	// where the true wall is rounded. It is inherited and reported the same way.
+	SharpOuter bool
+	// RoundOuter states that the shell that built this body rounded every convex corner of its outer wall. The shell
+	// operation reads it; nothing inherits it.
+	RoundOuter bool
 	// LateWide is the WideBound b takes when a check that states patches (NewSurfaceCheck) refuses.
 	LateWide *WideBound
 	// Wide is set on a body whose bounds rest on a proof that nothing gave

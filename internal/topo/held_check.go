@@ -498,6 +498,7 @@ func InheritHeldChecks(ctx context.Context, produced *Body, sources []*Body) {
 	var checks []*HeldCheck
 	for _, source := range sources {
 		produced.SharpWall = produced.SharpWall || source.SharpWall
+		produced.SharpOuter = produced.SharpOuter || source.SharpOuter
 		if produced.ownMeshCheck() != nil {
 			checks = appendNewChecks(checks, source.BodyChecks()) // rebuilt from the record, not from a mesh
 			continue

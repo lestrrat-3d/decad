@@ -1185,6 +1185,14 @@ left to 8.5.
 record with a field set that is not named there is left to 8.5, so a part added to a record later is never skipped
 silently. Read a new field first, then name it.
 
+**A rounded block shell** (`massmoment.RoundedShell`; modify-design §8) is read from its own statement, not from its
+faces. The shell is the disjoint union of the cells that lie, on each axis of the block, below it, within it or above
+it, without the block itself and without the sides of removed faces. A cell outside on `k` axes is a `k`-dimensional
+orthant ball of radius `t` (a segment, a quarter disk or an eighth ball) times the block's intervals on the other axes,
+so each integral of `1`, `q_i` and `q_i·q_j` factors into rationals and the ball's integrals, where `π` enters as its
+rational enclosure. The centroidal tensor is formed in the block's frame and turned by the record's map, so a
+placement costs nothing beyond that map's own charge.
+
 ### 8.10 A body read over its faces
 
 Analytic, in `internal/massmoment/faces.go`; `facesOf` in `internal/massdispatch/faces.go` reads a BRep that 8.9 does

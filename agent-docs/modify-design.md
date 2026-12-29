@@ -596,6 +596,41 @@ and a value that names no sense is reach SX1. The thickness passes the magnitude
 gates before either question below is asked: a wrong `Kind`, a non-finite or a
 negative one is S15, and a zero one is S14.
 
+**The outward wall is the true offset.** It is every point outside the solid within `t` of a kept face, ending flush
+with each removed face's plane, so a convex edge between kept faces is rounded with radius `t` and a reflex edge stays
+sharp. Sharp outer corners on every route were rejected: the wall there is up to `√3·t` thick, so the body is not the
+shell asked for.
+
+**Rounded blocks.** A rectangular block shelled outward with no face or one face removed is built as that offset, from
+every route that reads it (a prism, one side face removed, a faceted solid whose triangles all lie on its bounding
+box). It is built only where every grown coordinate `lo − t` and `hi + t` is an exact float and the wall converts to
+millimetres exactly: the loop fillet has no way to carry the rounding of a grown coordinate. The block's own frame must
+lie along world axes, so a rectangle drawn on an oblique frame keeps sharp corners; a block moved by `Transform` after
+it is built is rounded. The record is the grown
+prism's face record with its kept cap loops filleted at `t`, the block's own faces reversed as the cavity, and the
+removed face's outline as a hole of the grown face in its plane (`brepmodify.RoundBox`). Its outer caps keep the roles
+`capStart` and `capEnd`, a cup's kept cap `capStart` and its pocket floor `shellCap`.
+
+**The known wall.** Such a record states its thinnest wall, `t` (`breprecord.RoundedShell`). In the block's frame
+every point of the wall lies at distance at most `t` from the block along a segment that stays in the wall, and the
+outer face is exactly the set at distance `t`, so the wall is `t` thick along every normal of the block's surface, at
+the edges and corners too, and no thinner anywhere. The body is the record's image under its frame and placement, so
+the wall survey reads `t` `Exact` where those compose to an exact isometry, and with the map's departure from one as
+its bound otherwise (a turn by 45° leaves such a departure). The statement holds for the faces it was made for: a
+placement keeps it, and any operation that builds other faces drops it.
+
+**Its mass is read in closed form** (multibody-dynamics §8.9), from the same statement.
+
+**Two readings of a rounded block differ from a sharp one.** `LocatePoint` of a point exactly on one of its faces reads
+`PointUndecided`: the face record's locator proves no on-face point beside fillet patches. A pull along the removed
+face's normal (`+Z` for an open top) reports an undercut: the rounded edges under the kept cap face away from the pull,
+as they do on any filleted block.
+
+**A shell that stays sharp says so.** Any other `Outward` or `Centered` shell with a kept convex edge keeps the shape
+its route builds and marks its body (`topo.Body.SharpOuter`), which every body built from it inherits. `Verify` reads
+it `Suspect` with `DiagSharpOuterCorner`. Three shells carry no mark: a rounded block, a prism with both caps removed,
+whose section offset rounds its own corners, and a revolve.
+
 **The section offset is exact, and it is closed in the recorded vocabulary.**
 Write `P` for the section. The inward offset (the erosion) `P ⊖ t` is bounded by:
 

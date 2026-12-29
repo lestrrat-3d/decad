@@ -554,6 +554,15 @@ func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, proven ver
 		}}, diagSet.Core...)
 	}
 
+	if b.SharpOuter {
+		suspect = true
+		diagSet.Core = append([]Diagnostic{{
+			Code: vocab.DiagSharpOuterCorner, Status: vocab.Suspect, Body: b, Reading: vocab.ReadingNone,
+			Message: "a shell left an outer corner sharp where the true wall is rounded with the wall's thickness " +
+				"as radius: the volume, area and mesh read there are of the sharp corner, and no stated bound covers it",
+		}}, diagSet.Core...)
+	}
+
 	// Worst wins at the body level: Violating > Suspect > Sound
 	// (verification §6).
 	if suspect {

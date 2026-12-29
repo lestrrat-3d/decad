@@ -48,7 +48,7 @@ func exactImage(ctx context.Context, d *Document, ref producerID, shape *Body, a
 	if !exactscale.CarryFaceRoles(node, source) {
 		return nil, false, nil
 	}
-	node.SharpWall = source.SharpWall
+	node.SharpWall, node.SharpOuter = source.SharpWall, source.SharpOuter
 	if err := heldmass.ScaledFrom(node, source, anchor, s); err != nil {
 		return nil, false, ctx.Err()
 	}
