@@ -15,6 +15,8 @@ type PlacementShape struct {
 	Payload Payload
 	extent  float64
 	Curves  int
+	// Arcs says the record holds an ArcSeg, which only a linear pattern defers.
+	Arcs bool
 }
 
 const prismPlacementGridLimit = 1 << 21
@@ -75,11 +77,23 @@ func PlacementGrid(v float64) bool {
 // PlacementShapeOf reads a native grid prism and counts its rim identities.
 // Lines and full circles keep their walk combinatorics on this grid.
 func PlacementShapeOf(node *topo.Body) *PlacementShape {
+	return placementShapeOf(node, false)
+}
+
+// LinearPatternShapeOf is PlacementShapeOf for a frame-keeping linear pattern,
+// which also defers arcs: its grid translations keep every coordinate
+// difference exact, and admits only an arc whose two radii are exactly equal,
+// so no check the deferred build runs can read differently from the source's.
+func LinearPatternShapeOf(node *topo.Body) *PlacementShape {
+	return placementShapeOf(node, true)
+}
+
+func placementShapeOf(node *topo.Body, arcs bool) *PlacementShape {
 	p, ok := node.ReadPayload().(Payload)
 	if !ok || !node.Solid {
 		return nil
 	}
-	s := placementShape(p)
+	s := placementShape(p, arcs)
 	if s == nil {
 		return nil
 	}
@@ -99,14 +113,14 @@ func PlacementShapeOf(node *topo.Body) *PlacementShape {
 // WithMovedProfile checks a frame-keeping instance against the placement grid.
 // Exact frame-keeping motion preserves the source's rim combinatorics.
 func (s *PlacementShape) WithMovedProfile(p Payload) *PlacementShape {
-	moved := placementShape(p)
+	moved := placementShape(p, false)
 	if moved != nil {
 		moved.Curves = s.Curves
 	}
 	return moved
 }
 
-func placementShape(p Payload) *PlacementShape {
+func placementShape(p Payload, arcs bool) *PlacementShape {
 	if p.Frame.Origin() != (r3.Vec{}) ||
 		p.Frame.U() != (r3.Vec{X: 1}) || p.Frame.V() != (r3.Vec{Y: 1}) ||
 		p.SectionDelta != 0 || p.Z0Delta != 0 || p.Z1Delta != 0 ||
@@ -132,6 +146,10 @@ func placementShape(p Payload) *PlacementShape {
 					!s.include(seg.Center, seg.Radius.Base()) {
 					return nil
 				}
+			case sectionrecord.ArcSeg:
+				if !arcs || !s.includeArc(seg) {
+					return nil
+				}
 			default:
 				return nil
 			}
@@ -146,6 +164,23 @@ func placementShape(p Payload) *PlacementShape {
 
 func wholeGridEdge(start, end float64) bool {
 	return start == 0 && end == 1 || start == 1 && end == 0
+}
+
+// includeArc admits a whole grid arc whose End lies exactly on Start's circle.
+// Grid differences and their squares are exact in float64.
+func (s *PlacementShape) includeArc(a sectionrecord.ArcSeg) bool {
+	if !wholeGridEdge(a.TStart, a.TEnd) || !s.include(a.Start, 0) || !s.include(a.End, 0) || !s.include(a.Center, 0) {
+		return false
+	}
+	du, dv := a.Start.U-a.Center.U, a.Start.V-a.Center.V
+	eu, ev := a.End.U-a.Center.U, a.End.V-a.Center.V
+	if du*du+dv*dv != eu*eu+ev*ev {
+		return false
+	}
+	reach := math.Abs(du) + math.Abs(dv)
+	s.extent = max(s.extent, math.Abs(a.Center.U)+reach, math.Abs(a.Center.V)+reach)
+	s.Arcs = true
+	return true
 }
 
 func (s *PlacementShape) include(p sectionrecord.Point2, radius float64) bool {

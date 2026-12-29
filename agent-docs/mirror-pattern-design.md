@@ -330,6 +330,11 @@ exact translated value stays within ±2²¹ mm. This keeps coordinate sums, line
 sums representable without loss and keeps the translated loop's walk and junctions intact. Whole circle
 area and rim identity are independent of its center.
 
+A frame-keeping linear pattern also admits whole arcs with integral Start, End and Center whose two radii
+are exactly equal. Its grid translations keep every coordinate difference, so the deferred build's arc
+checks read as the source's did and the build cannot newly refuse. Copy, MirroredCopy and CircularPattern
+build an arc prism at once. `ScaledAt` of a deferred arc copy keeps the exact image.
+
 Copies admit translations, coordinate-plane reflections, and exact quarter or half turns about
 world axes with integer shifts. A frame-keeping circular pattern with a count of two or four uses the
 existing exact half-turn or quarter-turn recipe about an integral center. The admission check bounds
