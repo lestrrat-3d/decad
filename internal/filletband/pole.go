@@ -197,8 +197,8 @@ const roundedPolygonEdge = 0x1p-24
 
 // roundedPolygon reports that the loop alternates straight walls and inward
 // single-segment arcs of radius r (exact or within Δ) at least three of each,
-// every wall at least r·2⁻²⁴ long, and returns an upper bound on the loop's
-// length. Such a loop bounds a convex polygon of the arcs' centres grown by r
+// each arc sweeping 30° to 120° and meeting its walls within θ̄, every wall at
+// least r·2⁻²⁴ long, and returns an upper bound on the loop's length. Such a loop bounds a convex polygon of the arcs' centres grown by r
 // (§5.10.4).
 func roundedPolygon(walks []survey2d.SideWalk, r float64) (float64, bool) {
 	n := len(walks)
@@ -218,7 +218,8 @@ func roundedPolygon(walks []survey2d.SideWalk, r float64) (float64, bool) {
 	for k := range n {
 		w := walks[(first+k)%n]
 		if k%2 == 1 {
-			if !SphereWalk(w, r) && !PoleCandidate(w, r) {
+			prev, next := walks[(first+k+n-1)%n], walks[(first+k+1)%n]
+			if (!SphereWalk(w, r) && !PoleCandidate(w, r)) || !polygonCorner(prev, w, next) {
 				return 0, false
 			}
 			// A sweep of at most 2π/3 at radius r + η is under 3r long.
@@ -239,6 +240,26 @@ func roundedPolygon(walks []survey2d.SideWalk, r float64) (float64, bool) {
 		length = proofbound.AbsSumUpper(length, math.Abs(w.EndU-w.StartU), math.Abs(w.EndV-w.StartV))
 	}
 	return length, true
+}
+
+// polygonCorner reports that the arc turns counter-clockwise by 30° to 120°
+// and that both straight walls beside it meet it within θ̄. An exact LF9
+// sphere passes no other gate, so the whole-loop reading reads both here.
+func polygonCorner(prev, arc, next survey2d.SideWalk) bool {
+	c, s, e, okA := arcPoints(arc)
+	ps, pe, okP := linePoints(prev)
+	ns, ne, okN := linePoints(next)
+	if !okA || !okP || !okN {
+		return false
+	}
+	u, v := s.sub(c), e.sub(c)
+	d := u.dot(v)
+	num := int64(3) // cos² of 30°
+	if d.Sign() < 0 {
+		num = 1 // cos² of 120°
+	}
+	return u.cross(v).Sign() > 0 && atMostQuarter(d, u.dot(u), v.dot(v), 4, num) &&
+		smallKink(pe.sub(ps), u.perp()) && smallKink(v.perp(), ne.sub(ns))
 }
 
 // readPoleCorner reads every gate of walk i but A9.

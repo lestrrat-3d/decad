@@ -7412,7 +7412,8 @@ patch with the true band directly, so the seam needs no separate test, and nothi
 A9's window keeps the rest of the face away from one corner's analysis. A small rounded rectangle fails it: two
 corners of a side shorter than about `10r` share a window. A **rounded polygon** needs no window. It is a loop that
 alternates straight walls and inward arcs, at least three of each, where every arc is an exact LF9 sphere or passes
-A1 and A3–A8, and every wall is at least `r·2⁻²⁴` long. The reading is taken only where some LF9′ arc of the loop
+A1 and A3–A8, and every wall is at least `r·2⁻²⁴` long. Every arc, an exact sphere too, turns by 30° to 120° and
+meets both its walls within `θ̄`. The reading is taken only where some LF9′ arc of the loop
 fails A9 or two windows meet, so a loop both readings admit takes A9's charges.
 
 **The model is global.** Every arc turns counter-clockwise, a wall does not turn and each kink is at most `θ̄`, so the
@@ -7426,7 +7427,7 @@ every edge is far longer than `4κη`.
 §5.10.3.6 stay within `B(C, 2r + 4η)` and along the two neighbour walls. Where an argument follows a wall away from
 the corner, it follows it to the other corner's disk, and the `ρ_p` it may lose there is inside that corner's own
 `L_pole`. Every other wall lies at least `r − η` plus half an edge of `K` from `C`, because the polygon turns between
-30° and 120° at each vertex (A8). Half an edge, `r·2⁻²⁶`, is far above the `1.7·ρ_p + 2η ≤ r·2⁻³¹` that
+30° and 120° at each vertex. Half an edge, `r·2⁻²⁶`, is far above the `1.7·ρ_p + 2η ≤ r·2⁻³¹` that
 §5.10.3.6 needs to keep every other wall from being nearest on the circle about `C`.
 
 **Spread.** `Λ`, the sum of each wall's `|Δu| + |Δv|` and `3r` per arc, is at least the length of the loop, of `∂K`
