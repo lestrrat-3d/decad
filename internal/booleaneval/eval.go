@@ -1535,6 +1535,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		if ok {
 			area = &read
 		}
+		traceArea(ctx, ma, mb, bmA, bmB, stitched)
 		// The mesh's own bound moves the edges it holds. The true bodies can meet where it holds none, but only in
 		// the close parts. Copies and later Booleans read the record, not the body's stated area.
 		payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)

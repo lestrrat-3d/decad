@@ -572,12 +572,22 @@ func lineCircle(line, circle offsetCurve) []pt2 {
 	return []pt2{line.p.add(line.dir.scale(-b + root)), line.p.add(line.dir.scale(-b - root))}
 }
 
+// touchSine is the sine of the turn under which two segments count as tangent where they meet.
+const touchSine = 1e-9
+
+// touches reports whether prev and next meet in a tangent junction, whose offset corner moves straight along the normal
+// of prev. Where they turn by a sine of up to touchSine, that corner leaves the offset of next, and the true mitre, by
+// no more than the setback times that sine each.
+func touches(prev, next loopSeg) bool {
+	tin, tout := tangent(prev, next.p0), tangent(next, next.p0)
+	return math.Abs(tin.cross(tout)) < touchSine && tin.dot(tout) > 0
+}
+
 // corner is where the segments before and after v, each moved by t into the material, meet: the mitre of the offset.
 func (l *chamferLoop) corner(prev, next loopSeg, t float64) (pt2, error) {
 	v := next.p0
-	tin, tout := tangent(prev, v), tangent(next, v)
 	mIn := l.materialNormal(prev, v)
-	if math.Abs(tin.cross(tout)) < 1e-9 && tin.dot(tout) > 0 {
+	if touches(prev, next) {
 		// A tangent junction: the offset curves touch where the normals agree.
 		return v.add(mIn.scale(t)), nil
 	}
@@ -834,6 +844,12 @@ type cutterMesh struct {
 	bound float64
 	// rims names the record each triangle comes from, for a partial chamfer's cutter (partial_loop_cells.go).
 	rims MeshRims
+	// lean[i] is how triangle i's true face lies to the face's plane, for a partial chamfer's area (partial_loop_area.go).
+	lean []lean
+	// spaced is set when bound charges every arc chord and every mitre beside an arc of a partial chamfer's cutter, and
+	// loose bounds what the tangent junctions of its section may leave out of bound (touches).
+	spaced bool
+	loose  float64
 }
 
 // cutterRing samples a section as a closed polygon: its corners, and between the corners of an arc evenly spaced

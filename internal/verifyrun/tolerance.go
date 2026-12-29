@@ -22,14 +22,12 @@ import (
 
 // bodyToleranceInputs lazily reads one body's intrinsic reference data. The
 // laziness is part of the contract: a zero Bound passes even when no usable D
-// can be obtained. It carries the body and its certified area directly
-// rather than a *BodyReport, so the gate no longer depends on the legacy
-// report shape.
+// can be obtained. The volume's reference reads the body's own area and not
+// the published reading, whose value may differ (topo.Body.ReadArea).
 type bodyToleranceInputs struct {
 	//nolint:containedctx // the reference callbacks have fixed signatures; the gate carries the caller's context through this per-call inputs struct so the diameter build stays cancellable.
 	ctx  context.Context
 	body *topo.Body
-	area vocab.Measurement
 	err  error // a cancellation observed while lazily loading a reference
 
 	diameterLoaded bool
@@ -74,7 +72,7 @@ func (in *bodyToleranceInputs) areaReference(value float64) (float64, bool) {
 }
 
 func (in *bodyToleranceInputs) volumeReference(value float64) (float64, bool) {
-	return tolerance.VolumeReference(value, in.area.Value, in.diameter)
+	return tolerance.VolumeReference(value, in.body.Area.Value, in.diameter)
 }
 
 func (in *bodyToleranceInputs) LengthReference(value float64) (float64, bool) {
@@ -99,7 +97,7 @@ type bodyReadingDiagSet = tolerance.BodyDiagSet[*topo.Body, vocab.JointCell]
 // edgeLength reads each held geometric chain directly even when public
 // Edge.Length must refuse a curved boolean rim.
 func bodyReadingDiagnostics(ctx context.Context, body *topo.Body, readings bodyReadingSet, rel float64) (bodyReadingVerdicts, bodyReadingDiagSet, error) {
-	in := &bodyToleranceInputs{ctx: ctx, body: body, area: readings.Area}
+	in := &bodyToleranceInputs{ctx: ctx, body: body}
 	verdicts, diagSet := tolerance.BodyDiagnostics[*topo.Body, vocab.JointCell](body, readings, rel,
 		tolerance.BodyReferences{
 			Area: in.areaReference, Volume: in.volumeReference,

@@ -298,6 +298,19 @@ func TighterArea(body *topo.Body, area measurement.Measurement) error {
 	return nil
 }
 
+// PublishArea makes area the one body publishes in place of its own (topo.Body.ReadArea), where area's bound is smaller
+// by the factor gain, in proportion to its value too, and the two intervals meet. body's own area stays what every later
+// operation and every other verdict reads.
+func PublishArea(body *topo.Body, area measurement.Measurement) {
+	v, b := area.Value.Base(), area.Bound.Base()
+	own, ownBound := body.Area.Value.Base(), body.Area.Bound.Base()
+	gap := new(big.Rat).Sub(proof.FloatRat(v), proof.FloatRat(own))
+	if gap.Abs(gap).Cmp(sum(b, ownBound)) > 0 || !(b < gain*ownBound) || !(b/v < gain*(ownBound/own)) {
+		return
+	}
+	body.ReadArea = &area
+}
+
 // MappedArea gives body, the image of source under a map that scales an area by a factor within stretch of 1, the
 // surface area source states, where that is tighter than body's own.
 func MappedArea(body, source *topo.Body, stretch float64) error {

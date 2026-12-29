@@ -3,6 +3,7 @@ package meshbool
 import (
 	"context"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -60,6 +61,19 @@ type Shifted struct {
 	Op          OperationKind
 	MovedPlanes bool
 	Unmoved     func(facet int) (SourcePlane, bool)
+	// WeightA and WeightB, when set, scale the area each facet of the first and the second mesh counts with. A facet of
+	// weight zero counts nothing and still bounds its solid. The part that counts is a part of the held facet, so a weight
+	// proves nothing about the area of the true one. A weighted call reads no besideWall: its exact test takes most
+	// of the time of a call over whole solids, and a pair it spares counts little.
+	WeightA, WeightB []float64
+}
+
+// weigh is area times the weight of facet f.
+func weigh(weights []float64, f int, area float64) float64 {
+	if weights == nil {
+		return area
+	}
+	return proofbound.ProductUpper(weights[f], area)
 }
 
 // CloseAreaShifted is CloseArea for a second mesh that lies off its operand by
@@ -121,6 +135,9 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 			if boundB[j] < 0 {
 				continue
 			}
+			if by.WeightA != nil && by.WeightA[i] == 0 && by.WeightB[j] == 0 {
+				continue
+			}
 			reach := proofbound.AbsSumUpper(bound, boundB[j])
 			if reach == 0 && bmA.exact(i) && bmB.exact(j) {
 				// Each facet is its own true piece (BoolMesh.Exact), so neither
@@ -168,20 +185,26 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 			if err != nil {
 				return 0, err
 			}
-			if apart || shift == 0 && (besideWall(bmA, i, bmB, j) || besideWall(bmB, j, bmA, i)) {
+			if apart || shift == 0 && by.WeightA == nil && (besideWall(bmA, i, bmB, j) || besideWall(bmB, j, bmA, i)) {
 				continue
 			}
 			closeA = proofbound.AbsSumUpper(closeA, partA)
 			closeB[j] = proofbound.AbsSumUpper(closeB[j], partB)
 		}
-		total = proofbound.AbsSumUpper(total, min(closeA, polygonAreaUpper(ta[:])))
+		total = proofbound.AbsSumUpper(total, weigh(by.WeightA, i, min(closeA, polygonAreaUpper(ta[:]))))
 	}
 	for j, c := range closeB {
 		if c > 0 {
-			total = proofbound.AbsSumUpper(total, min(c, polygonAreaUpper(regions[j].tri[:])))
+			total = proofbound.AbsSumUpper(total, weigh(by.WeightB, j, min(c, polygonAreaUpper(regions[j].tri[:]))))
 		}
 	}
 	return total, nil
+}
+
+// Moved is bm for CloseAreaShifted alone, with every facet within move of its true piece and no record of a face.
+func (bm *BoolMesh) Moved(move float64) *BoolMesh {
+	return &BoolMesh{Verts: bm.Verts, Tris: bm.Tris, Boxes: bm.Boxes, Src: bm.Src, boxTree: bm.boxTree,
+		FacetBound: slices.Repeat([]float64{move}, len(bm.Tris))}
 }
 
 // keepsOneSheet reports whether facet i of ma and facet j of mb, the shifted

@@ -2380,6 +2380,10 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   bounds owe the whole strip, and the reading is then not the tighter one.
   A pair of exact facets (`BoolMesh.Exact`) counts nothing: each is its own true
   piece, so neither moves and no point of one meets the other on its way.
+- **Weights.** A caller that reads another integral over the skin than its area gives each facet a weight
+  (`Shifted.WeightA`, `WeightB`). A facet of weight zero counts nothing and still moves the boundary of its solid. The
+  parts are parts of the held facets, so a weight proves nothing about the area of a true face. The partial cap chamfer
+  reads its area so (modify-design §8.3.2).
 - **Shifted second mesh.** A Boolean that shifts its second mesh makes no area
   reading and states the held area of the Boolean with the shifted mesh. That
   mesh stands for the moved operand (gap-tolerance §5.2), and the stated area
