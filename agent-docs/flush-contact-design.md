@@ -556,13 +556,15 @@ neighbour), with S's plane P read exactly. Every true point of C must lie strict
   runs along P and crosses C's plane, whose centre lies on C's side at a distance of at least its radius. A circle
   that touches P must have an end on P at a rim end.
 
-So the true C meets P only along its rim, which lies in S's closure. F must then meet S's flush pair in one of two
-ways:
+So the true C meets P only along its rim, which lies in S's closure. C may have several such neighbours S. The
+first is read as below. For §4.12, and for every later S, F, C and S must be proven faces (§4.12). F must meet S's
+flush pair in one of three ways:
 
 - F lies in P, and `(F, S)` is a clear flush pair that is not `Separated`. The true contact of F and C lies in P ∩ C,
   which is the rim, and the coplanar pass classifies F against S there.
 - F is the cylinder of §4.11, and the face W across F's in-P edges forms a clear flush pair with S that is not
   `Separated`.
+- F is a planar carrier face whose close facets each lie beyond a rim plane of C (§4.12).
 
 ### 4.11 A cylinder crossing the rim
 
@@ -586,6 +588,45 @@ meets C's side of P only on the seam, its contact with C lies on the seam's cros
 cuts that point: the crossing chain of F ends there on S's facet, a rim junction (coplanar-contact §3.6).
 
 A rounded frame breaks the exact readings (an axis or normal off by one ulp), so such a pair stays refused.
+
+### 4.12 A planar face that ends on the rim
+
+F is a planar carrier face that ends on W, as the side wall of a cutter does whose end cap W is flush with a wall S
+beside C. A facet of F is beyond P when all of these hold (`facetBeyond`):
+
+- Each corner lies on the far side of P from C by more than its reach, or lies on P at an end of a seam. The reach is the
+  larger of `ρ` (§4.3) and `β` at a corner of F's outline, and `β` inside F. At least one corner lies beyond P.
+- A seam is an outline edge of F with both ends in P whose neighbour W forms a clear flush pair with S that is not
+  `Separated`. A corner that also ends an in-P edge beside any other face is no seam end.
+- Each of its outline edges is straight (§4.3).
+
+The ends of C's straight outline edges must lie on C's side of P by more than their reach too, or in P: §4.10 reads
+their `β` alone.
+
+F, C, S and W must each be a proven face (`provenFace`): it is proven to lie in its held plane (`inTruePlane`), and so is
+every neighbour whose held plane alone makes an outline edge of the face a line (§4.3). A carrier face alone does not
+show that: it may be a wall whose held plane is rounded. One drawn at 6 mm on a frame at `y = 0.2` is held at `y = 6.2`,
+`1.7e-16` above its true place, so a face at exactly `6.2` does not touch it. The proof is one of these:
+
+- `Face.TruePlane` states the held plane exactly (faceted-source-retention §3.7). Any other statement refuses the face.
+- The face carries a `CapRecord`, whose exact plane holds every corner (§4.1).
+- The face keeps no plane tag from an earlier Boolean, and every facet's slab is zero.
+
+A face that `DenotationMayDiffer` marks is refused.
+
+The true piece of such a facet is the triangle on its corners' true points: F is planar, and a straight outline edge's
+true counterpart is the segment between its true ends. A seam end's true point lies in P, because it lies on W and
+W lies in P. Every other true corner lies strictly beyond P. So the true piece never enters C's side
+of P. It meets P only on a seam, at a seam end, or on an inner edge of F that joins two seam ends. A contact on such an
+inner edge is also one of the facet across it, which is then close too and reaches C's side of P, so S does not cover
+it. Were it beyond the plane P′ of another neighbour S′, the whole edge would lie in P′ as well, with seam ends for S′.
+F meets P and P′ in that one line, so the outline edge at a seam end would border one W flush with both S and S′, which
+lie in different planes. So the pair is refused. C meets P only on its rim. The contact of the two is therefore one of
+W's outline with C's rim in P, which the coplanar pass classifies on `(W, S)`.
+
+C may end on several flush faces, so each neighbour S of C is tried, and each close facet of F needs one S whose plane
+it lies beyond. A cutter between two parallel walls has some of its side wall's facets beyond each. The pair is
+deferred only when every close facet is covered.
 
 ## 5. Face merge anchor
 

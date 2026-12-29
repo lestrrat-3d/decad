@@ -4383,3 +4383,5 @@
 15	2.00	TestADrillBesideABowedWallKeepsTheLoftsAllowance
 15	0.26	TestADrillThatOnlySeemsToTouchKeepsItsBound
 14	4.40	TestCentredBallUnionKeepsBoxOperations
+15	0.01	TestFlushCutBesideRoundedCorners
+15	0.01	TestRoundingGapAtSideWallStaysUndecided
