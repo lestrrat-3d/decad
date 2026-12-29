@@ -959,16 +959,19 @@ func deepWitnessOn(ctx context.Context, p proof.Xpt, m *BoolMesh, fi int, other 
 	if !depthBeyond(p, other, b, hint) {
 		return false, nil
 	}
-	return clearWitness(ctx, p, m, fi, other, b)
+	return clearWitness(ctx, p, m, fi, other, b, nil, depthSample{})
 }
 
-// clearWitness is deepWitnessOn for a point already proven deeper than b.
-func clearWitness(ctx context.Context, p proof.Xpt, m *BoolMesh, fi int, other *BoolMesh, b float64) (bool, error) {
+// clearWitness is deepWitnessOn for a point already proven deeper than b. A
+// non-nil proven is the record of m's sample points against other, and at is
+// p's name in it.
+func clearWitness(ctx context.Context, p proof.Xpt, m *BoolMesh, fi int, other *BoolMesh, b float64,
+	proven *provenDepths, at depthSample) (bool, error) {
 	clears, err := witnessClears(p, p.Vec(), m, fi, other, b, nil)
 	if err != nil || !clears && !m.knowsFaces() {
 		return false, err
 	}
-	inside, err := strictlyInside(ctx, p, other)
+	inside, err := proven.strictlyInside(ctx, at, p, other)
 	if err != nil || !inside || clears {
 		return inside, err
 	}

@@ -292,13 +292,14 @@ func deepWitnessInside(ctx context.Context, m *BoolMesh, closeFacets []int, othe
 		for k, p := range facetSamplePoints(m.Xverts[tri[0]], m.Xverts[tri[1]], m.Xverts[tri[2]]) {
 			// A deeper answer leaves the hint alone, so reading it from proven
 			// changes nothing a later point sees.
-			if at := facetSampleAt(tri, i, k); !proven.beyond(at, b) {
+			at := facetSampleAt(tri, i, k)
+			if !proven.beyond(at, b) {
 				if !depthBeyond(p, other, b, &hint) {
 					continue
 				}
 				proven.add(at, b)
 			}
-			deep, err := clearWitness(ctx, p, m, i, other, b)
+			deep, err := clearWitness(ctx, p, m, i, other, b, proven, at)
 			if err != nil || deep {
 				return deep, err
 			}
