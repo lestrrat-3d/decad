@@ -283,18 +283,21 @@ func (c *collapser) hasTriangle(v, x, y int) bool {
 	return false
 }
 
-// around fills buf with the other corners of v's triangles, each once, in ascending order.
+// around fills buf with the other corners of v's triangles, each once, in ascending order. The mesh is closed and
+// consistently wound, as requireClosed admits it and as split, flip and collapse keep it, so each neighbour ends
+// exactly one edge leaving v: the corner after v in each triangle names every neighbour once.
 func (c *collapser) around(v int, buf []int) []int {
 	buf = buf[:0]
 	for _, t := range c.vtris[v] {
-		for _, w := range c.tris[t] {
-			if w != v {
-				buf = append(buf, w)
+		for i, w := range c.tris[t] {
+			if w == v {
+				buf = append(buf, c.tris[t][(i+1)%3])
+				break
 			}
 		}
 	}
 	slices.Sort(buf)
-	return slices.Compact(buf)
+	return buf
 }
 
 // keepsShape reports whether triangle t, with its corner v moved to p, still faces within collapseMinCosine of
