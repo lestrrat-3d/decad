@@ -33,7 +33,11 @@ type HeldCheck struct {
 	// kept, and from lists the checks it stands for.
 	surface bool
 	// stated says that the check refused over loose patches alone, so patches still holds a bound for every edge.
-	stated  bool
+	stated bool
+	// quick, where it is not nil, answers whether every patch has a bound that is not loose, without the bounds (SetQuick), and
+	// quickly is its kept answer.
+	quick   func(ctx context.Context) (area float64, ok bool)
+	quickly atomic.Pointer[quickSurface]
 	patches []SurfacePatch
 	edges   []SurfacePatch
 	from    []*HeldCheck

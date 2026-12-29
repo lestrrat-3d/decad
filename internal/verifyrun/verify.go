@@ -194,7 +194,7 @@ func runHeldChecks(ctx context.Context, b *topo.Body, refused func(*topo.HeldChe
 		if c != own && c.Moot(checks) {
 			continue
 		}
-		err := c.Run(ctx)
+		err := b.RunCheck(ctx, c)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}
@@ -509,6 +509,12 @@ func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, proven ver
 	// but its parts are not proven joined over an area. A touch along an edge or
 	// at a point is also what leaves a corner unproven, so an undecided body with
 	// one gets the same diagnostic.
+	if validity.Outcome == vocab.ValidityUndecided {
+		// Whether a patch has no close bound, which b.Unproven asks, takes the patches themselves.
+		if err := topo.ReadSurface(ctx, b.SurfaceChecks()); err != nil {
+			return nil, err
+		}
+	}
 	mayPinch := haveRegion || validity.Outcome == vocab.ValidityUndecided && b.Kind == topo.BodySolid && b.Unproven()
 	if fp, faceted := b.Payload.(facetedrecord.Payload); faceted && mayPinch {
 		pinched, err := boundaryaudit.MeshPinched(ctx, fp.Verts, fp.VertexBound, fp.Tris)

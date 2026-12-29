@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/flushface"
+	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/smoothloft"
@@ -201,6 +202,10 @@ type Payload struct {
 	// LateWide is the body's topo.Body.LateWide, bound to the mesh as Wide is.
 	LateWide     *topo.WideBound
 	LateWideMesh occupancy.Binding
+	// Operands are the boxes the two true operands of the Union that made the mesh lie in (OperandBoxes), bound to the
+	// mesh as Wide is.
+	Operands     [2]measurement.Box
+	OperandsMesh occupancy.Binding
 	// Unplaced marks the vertices whose place nothing proves, by index in Verts.
 	Unplaced     []bool
 	UnplacedMesh occupancy.Binding
@@ -339,6 +344,16 @@ func (fp Payload) LateWideBound() *topo.WideBound {
 	return fp.LateWide
 }
 
+// BindOperands states boxes as Operands for the payload's own held mesh.
+func (fp *Payload) BindOperands(boxes [2]measurement.Box) {
+	fp.Operands, fp.OperandsMesh = boxes, occupancy.Bind(fp.Verts, fp.Tris)
+}
+
+// OperandBoxes is what BindOperands stated for this held mesh (topo.UnionPayload).
+func (fp Payload) OperandBoxes() ([2]measurement.Box, bool) {
+	return fp.Operands, fp.OperandsMesh.Matches(fp.Verts, fp.Tris)
+}
+
 // BindBoundary states bound as Boundary for the payload's own held mesh, or drops the one it had when bound is no
 // smaller than MeshBound.
 func (fp *Payload) BindBoundary(bound float64) {
@@ -420,6 +435,7 @@ func (fp *Payload) MoveTruth(by float64) {
 		fp.VertexBound[i] = proofbound.AbsSumUpper(bound, by)
 	}
 	fp.MeshBound = facetproof.FacetBoundMax(fp.Tris, fp.VertexBound)
+	fp.Operands, fp.OperandsMesh = [2]measurement.Box{}, occupancy.Binding{}
 	fp.BindBoundary(proofbound.AbsSumUpper(boundary, by))
 	fp.BindLateBoundary(nil)
 	for t, slab := range slabs {

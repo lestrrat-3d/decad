@@ -1442,7 +1442,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		return evaluate(nearWideCorners(ctx, wide), op, a, b, meshes, chordScale, capFace, coneFace, twins,
 			shifts, ordered, replay, fixed, targetAllowance)
 	}
-	if err := bindSurface(ctx, &payload, a, b, surfaces, window, wide, stitched.Move, bmA, bmB, dPair); err != nil {
+	quick := quickUnion(op, moved || replay != nil || insetRim, a, b, bmA)
+	if err := bindSurface(ctx, &payload, a, b, surfaces, window, wide, stitched.Move, bmA, bmB, dPair, quick); err != nil {
 		return Evaluation{}, err
 	}
 	if bmA.UnprovenCorner || a.AssumesCorner() || b.AssumesCorner() {
