@@ -143,8 +143,9 @@ section. A `MeshBody` is its own boundary (`agent-docs/mesh-import-design.md` §
 to rounding, and the section's area and perimeter are bounded `Measurement`s. `internal/meshslice` `SliceExact` does
 the work and `mesh_section.go` holds the gates and the publication.
 
-The slicer decides each vertex's side by the exact sign of `N·(v − O)` over dyadics, after a float enclosure filter
-that never changes the sign. Each cut point is the exact rational `(b·d_a − a·d_b)/(d_a − d_b)` of its edge `(a, b)`
+The slicer decides each vertex's side by the exact sign of `N·(v − O)`. Where `N` has one nonzero component, that
+sign follows from comparing the vertex's coordinate on that axis with `O`'s, which is exact. Any other `N` takes the
+sign over dyadics, after a float enclosure filter that never changes it. Each cut point is the exact rational `(b·d_a − a·d_b)/(d_a − d_b)` of its edge `(a, b)`
 with `d = N·(v − O)`. A loop point is that rational rounded once to the nearest float per coordinate. The area and
 perimeter terms of each segment are taken about `O` from the exact cut points, enclosed by directed float rounding and
 summed exactly in `proofarith.DyAcc`. They are published with `meshbody.Interval`, as `MeshBody.Area` is.

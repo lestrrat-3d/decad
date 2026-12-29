@@ -81,6 +81,9 @@ func SliceExact(ctx context.Context, verts []r3.Vec, tris [][3]int, origin, norm
 				return Exact{}, err
 			}
 		}
+		if a := above[tri[0]]; a == above[tri[1]] && a == above[tri[2]] {
+			continue // all corners on one side: no edge crosses
+		}
 		// As in Slice: walking the triangle counter-clockwise seen from
 		// outside, the outline runs from the down crossing to the up crossing.
 		var up, down edgeKey
@@ -117,12 +120,17 @@ func SliceExact(ctx context.Context, verts []r3.Vec, tris [][3]int, origin, norm
 }
 
 // sides reports, for every vertex, whether it lies on the normal's side of
-// the plane or on it. A float enclosure of normal·(v − origin) decides almost
-// every vertex. Only one the enclosure leaves undecided pays for the exact
-// sign, so the filter never changes an answer.
+// the plane or on it. A normal along one axis leaves a comparison of that one
+// coordinate with the origin's, which is exact. Otherwise a float enclosure of
+// normal·(v − origin) decides almost every vertex. Only one the enclosure
+// leaves undecided pays for the exact sign, so the filter never changes an
+// answer.
 func (s *exactSlicer) sides(ctx context.Context, origin, normal r3.Vec) ([]bool, error) {
-	normalBox := pointBox(normal)
-	cLo, cHi := proofarith.DotSubEnclosure(normalBox, pointBox(origin), 0, 0)
+	if axis, ok := soleAxis(normal); ok {
+		return s.axisSides(ctx, axis, origin, normal)
+	}
+	n := [3]float64{normal.X, normal.Y, normal.Z}
+	cLo, cHi := proofarith.DotSubPointEnclosure(n, [3]float64{origin.X, origin.Y, origin.Z}, 0, 0)
 	above := make([]bool, len(s.verts))
 	for i, v := range s.verts {
 		if i%4096 == 0 {
@@ -130,7 +138,7 @@ func (s *exactSlicer) sides(ctx context.Context, origin, normal r3.Vec) ([]bool,
 				return nil, err
 			}
 		}
-		lo, hi := proofarith.DotSubEnclosure(pointBox(v), normalBox, cLo, cHi)
+		lo, hi := proofarith.DotSubPointEnclosure([3]float64{v.X, v.Y, v.Z}, n, cLo, cHi)
 		switch {
 		case lo >= 0:
 			above[i] = true
@@ -143,10 +151,47 @@ func (s *exactSlicer) sides(ctx context.Context, origin, normal r3.Vec) ([]bool,
 	return above, nil
 }
 
-// pointBox is the float box holding exactly p.
-func pointBox(p r3.Vec) proofarith.FloatBox3 {
-	c := [3]float64{p.X, p.Y, p.Z}
-	return proofarith.FloatBox3{Lo: c, Hi: c}
+// soleAxis returns the axis of the only nonzero component of normal, and false
+// when normal has more than one.
+func soleAxis(normal r3.Vec) (int, bool) {
+	switch {
+	case normal.Y == 0 && normal.Z == 0:
+		return 0, true
+	case normal.X == 0 && normal.Z == 0:
+		return 1, true
+	case normal.X == 0 && normal.Y == 0:
+		return 2, true
+	}
+	return 0, false
+}
+
+// axisSides is sides for a normal along one axis. normal·(v − origin) is then
+// that component times the difference of the two coordinates, so its sign
+// follows from comparing them, at every finite magnitude.
+func (s *exactSlicer) axisSides(ctx context.Context, axis int, origin, normal r3.Vec) ([]bool, error) {
+	o := [3]float64{origin.X, origin.Y, origin.Z}[axis]
+	positive := [3]float64{normal.X, normal.Y, normal.Z}[axis] > 0
+	above := make([]bool, len(s.verts))
+	for i, v := range s.verts {
+		if i%4096 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		c := v.X
+		switch axis {
+		case 1:
+			c = v.Y
+		case 2:
+			c = v.Z
+		}
+		if positive {
+			above[i] = c >= o
+		} else {
+			above[i] = c <= o
+		}
+	}
+	return above, nil
 }
 
 // distance is the exact normal·(v − origin) of vertex i.
