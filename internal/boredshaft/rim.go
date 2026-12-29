@@ -45,18 +45,18 @@ func (p Payload) Rim(edge *topo.Edge, setback float64, round bool) (*facetedreco
 	if !ok || held.Radius.Base() != radius {
 		return nil, false
 	}
-	wall, cap := edge.Faces[0], edge.Faces[1]
+	wall, lid := edge.Faces[0], edge.Faces[1]
 	if _, round := wall.Surface.(surfacegeom.Cylinder); !round {
-		wall, cap = cap, wall
+		wall, lid = lid, wall
 	}
 	if _, round := wall.Surface.(surfacegeom.Cylinder); !round || !sameOrigins(wall.Origins, p.Origins["side(0,0)"]) {
 		return nil, false
 	}
 	var top bool
 	switch {
-	case sameOrigins(cap.Origins, p.Origins[provenance.RoleCapEnd]):
+	case sameOrigins(lid.Origins, p.Origins[provenance.RoleCapEnd]):
 		top = true
-	case sameOrigins(cap.Origins, p.Origins[provenance.RoleCapStart]):
+	case sameOrigins(lid.Origins, p.Origins[provenance.RoleCapStart]):
 	default:
 		return nil, false
 	}
