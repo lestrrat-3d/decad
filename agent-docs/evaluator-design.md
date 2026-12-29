@@ -2586,7 +2586,12 @@ differs from its solid. The result of an exact route carries no mark and stands.
   or an unmoved `Cut` that passed the proximity gate keeps no facet. `agent-docs/interference-design.md` §6.1 holds for the
   target and the outside of the tool.
 
-Without a proof the result is `BooleanExpectedUnprovenEmpty`, published as `BooleanUnsupportedContact`. Its message states the
+An `Intersect` that the facets refuse as a contact, before any facet is kept, asks the history certificate alone
+(`historySeparated`, `agent-docs/interference-design.md` §3.2). It compares records in exact numbers and runs no second
+mesh evaluation of the pair. Its box test reads `StatedBounds`, which can settle an operand's pending surface checks and
+rebuild held operands for them. Where it proves the interiors apart the result is empty, and otherwise the refusal stands.
+
+Without a proof an empty result is `BooleanExpectedUnprovenEmpty`, published as `BooleanUnsupportedContact`. Its message states the
 most volume in question: `Missed`, and for an `Intersect` no more than the widened boxes share. `IntersectionVolume` returns 0
 with that bound. A crossing is never dropped on doubt.
 

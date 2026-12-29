@@ -919,7 +919,7 @@ the predicate, including a point off the rim, a carrier that is not exact and a 
 | `TestIntersectPlacedSeat` | the same bodies built on the mesh path (faceted records) | `BooleanEmpty` (fails red without `placedPlane`) |
 | `TestIntersectPlacedSeat` | the plate moved `10⁻³⁰` along its normal, both orders | `ErrUnsupported` |
 | `TestIntersectPlacedSeat` | both turned 31° about a horizontal axis | `ErrUnsupported` |
-| `TestCapOnARoundedWall` | a post on a wall held at a rounded sum, fresh, moved and cut before | `ErrUnsupported` where they overlap by the rounding, `BooleanEmpty` where they touch |
+| `TestCapOnARoundedWall` | a post on a wall held at a rounded sum, fresh, moved, cut before, and cut then moved | `ErrUnsupported` where they overlap by the rounding, `BooleanEmpty` where they touch or miss by it (the history certificate) |
 | `TestPlacedPlane` | a turn about the normal, twice | a claim |
 | `TestPlacedPlane` | a tilting turn, a sub-resolution move, a stated departure, a stale claim, a displacement, an unretained tag | no claim |
 | `TestTrueFacePlane` | a proved claim, a level revolve record | a plane |

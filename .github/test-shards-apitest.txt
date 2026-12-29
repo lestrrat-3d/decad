@@ -4386,6 +4386,7 @@
 15	0.01	TestFlushCutBesideRoundedCorners
 15	0.01	TestFlatWallKeepsItsBoundThroughCut
 15	0.01	TestCapOnARoundedWall
+15	0.01	TestWallBesideARoundedWall
 15	0.01	TestRoundingGapAtSideWallStaysUndecided
 15	1.00	TestFacetedRetainedBlendStripNearMiss
 15	0.60	TestLateSurfaceBoundOfFlushAndMovedUnions

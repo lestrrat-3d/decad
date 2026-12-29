@@ -395,8 +395,11 @@ stops without an answer (`analyticBodiesEqual`):
   the relative shift `d`: its reach gains `g·d` (`m·d`), and the end-cap slab
   is read with the prism moved by `−d` relative to the Revolve. Every other
   rule reads unshifted records and answers only when both bodies carry the
-  same shift: translating both by one vector keeps their relation. A copy made by `CopyTransform` or `CopyRotation`, a copy of
-  a copy and a `Transform` of a copy stay leaves;
+  same shift: translating both by one vector keeps their relation;
+- a faceted body that one placement moved without turning it reads as its source shifted by the recorded delta's
+  translation (`translatedSource`): its true solid is the exact reading of that delta on its source's true solid, as
+  in the shared-placement rule below. The payload binds the delta and the source to its own mesh
+  (`facetedrecord.PlacementSource`). A turned body, and one whose rebuild changed its mesh, stay leaves;
 - a prism lies in another prism whose exact linear lift (frame axes carried
   by the placement basis, in rationals) is the same, with both sections and
   levels held exactly: the translation between the lifts solves exactly into
@@ -442,7 +445,8 @@ stops without an answer (`analyticBodiesEqual`):
   the bodies (`prismcells.ThinOverlap`). A
   free-form edge is not read;
 - two leaves the prism rule leaves open miss each other through the meridian
-  separator or the end-cap separator below.
+  separator, the end-cap separator or the slab separator below. The prism rule leaves a pair open whose section shift
+  gives a coordinate that is no float: a wall drawn at a rounded sum a rounding step from the next one.
 
 **The meridian separator** (`internal/verifyrun/meridian.go`) reads a leaf as
 a region of the (ρ, z) half-plane whose full revolution about an axis holds
@@ -488,7 +492,9 @@ through b's support along m, with no unit normal:
 
 - a prism with exact section and levels over a whole circle of centre c and
   radius r reaches m·t + μ·(c, z) + r·√(μ₁² + μ₂²) at one of its levels, with
-  μ = Lᵀm; over whole lines it reaches its largest vertex, and an arc adds the support of the circle through its start about its centre, the record stating that start and the centre and never the radius;
+  μ = Lᵀm; over whole lines it reaches its largest vertex, and an arc adds the support of the circle through its start
+  about its centre, the record stating that start and the centre and never the radius. A whole arc whose ends lie at one
+  exact radius adds only its ends where the circle's furthest point lies off the arc (`arcReachesAtEnds`);
 - a Revolve the meridian separator reads over whole lines reaches m·t + μ·anchor + z·(μ·d) +
   ρ·|μ across d| at a vertex of its region, d its axis and μ again Lᵀm, the
   frame coordinates measuring true distance so the split across d is exact.
@@ -518,7 +524,8 @@ records each such result as it commits it (`Document.identityPlacements`),
 since the operation record keeps no motion. A refined yarn chain that a
 part's head tilt places by the identity at its rest pose is opened through
 the placement, the Refine and the Union down to the span resting on the pack.
-Any other motion, however close to the identity, keeps the placed body a leaf.
+Any other motion, however close to the identity, keeps the placed body a leaf, except a faceted body moved without a
+turn, which reads as its shifted source (above).
 
 **A pin in a countersunk bore** uses the original full turned tool from an exact Cut of a prism. The pin's
 circular prism is clipped to the stock's axial reach. Where the pin and tool have a common axis and the tool's

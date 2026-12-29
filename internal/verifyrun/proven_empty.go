@@ -21,9 +21,21 @@ import (
 // (meshbool.BooleanExpectedError.Missed). Facets lie off their solids, so such a result says nothing of an overlap or a
 // skin thinner than that. It stands where the solids are proven to leave no volume, and is otherwise the refusal
 // meshbool.BooleanExpectedUnprovenEmpty, which states the most volume that may be left
-// (agent-docs/evaluator-design.md §9.2).
+// (agent-docs/evaluator-design.md §9.2). An Intersect that the facets' contact refused is empty where the records and
+// history of a and b prove their interiors apart.
 func ConfirmEmpty(ctx context.Context, h Hooks, op meshbool.OperationKind, a, b *topo.Body, err error) error {
 	expected, ok := asExpectedBoolean(err)
+	if ok && op == meshbool.OpIntersect && expected.Kind == meshbool.BooleanExpectedContact && h.History != nil {
+		apart, herr := historySeparated(ctx, h.History, a, b)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		if herr != nil || !apart {
+			return err
+		}
+		return meshbool.ExpectedBoolean(meshbool.BooleanExpectedEmpty,
+			fmt.Errorf("%w: the intersect result is empty", decaderr.ErrBooleanFailed))
+	}
 	if !ok || expected.Kind != meshbool.BooleanExpectedEmpty || expected.Missed == nil {
 		return err
 	}
