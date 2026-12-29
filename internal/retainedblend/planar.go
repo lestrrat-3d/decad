@@ -237,10 +237,14 @@ func addCandidateCount(count, merged, hole int) (int, bool) {
 }
 
 // bridgeClear reports whether the segment from merged[m] to holes[hole][h]
-// meets no polygon edge except at its own two end points.
+// meets no polygon edge except at its own two end points and leaves position m
+// into the polygon's corner there. An earlier bridge leaves each of its two
+// vertices at two positions of merged; both are equally near a hole, and a hole
+// spliced at the one whose corner faces away tangles the polygon.
 func bridgeClear(ps []pt2, merged []int, holes [][]int, hole, m, h int) bool {
 	a, b := ps[merged[m]], ps[holes[hole][h]]
-	if samePt(a, b) {
+	n := len(merged)
+	if samePt(a, b) || !insideCorner(ps[merged[(m+n-1)%n]], a, ps[merged[(m+1)%n]], b) {
 		return false
 	}
 	blocked := func(loop []int) bool {
@@ -262,6 +266,18 @@ func bridgeClear(ps []pt2, merged []int, holes [][]int, hole, m, h int) bool {
 		return false
 	}
 	return !blocked(merged) && !slices.ContainsFunc(holes, blocked)
+}
+
+// insideCorner reports whether the direction from at to p lies strictly inside
+// the corner prev, at, next of a counter-clockwise polygon, whose inside is to
+// the left of each edge. A corner that turns left needs p left of both edges;
+// any other corner needs p left of either.
+func insideCorner(prev, at, next, p pt2) bool {
+	in, out := orient(prev, at, p) > 0, orient(at, next, p) > 0
+	if orient(prev, at, next) > 0 {
+		return in && out
+	}
+	return in || out
 }
 
 // collinearOverlap reports whether segment ab and the edge end→other, which
