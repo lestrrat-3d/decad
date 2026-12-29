@@ -67,7 +67,7 @@ func MergedCavity(ctx context.Context, budget *proofbound.WorkBudget, profile, o
 	if len(offset.Holes) != len(profile.Holes) {
 		return none, false, nil
 	}
-	clear := func(loops ...sectionrecord.LoopRecord) (bool, error) {
+	audit := func(loops ...sectionrecord.LoopRecord) (bool, error) {
 		entries, err := sectionaudit.EntriesOf(budget, loops)
 		if err == nil {
 			err = sectionaudit.Crossing(budget, entries)
@@ -80,7 +80,7 @@ func MergedCavity(ctx context.Context, budget *proofbound.WorkBudget, profile, o
 	var merged []int
 	var circles, kept []sectionrecord.LoopRecord
 	for i, hole := range offset.Holes {
-		apart, err := clear(offset.Outer, hole)
+		apart, err := audit(offset.Outer, hole)
 		if err != nil {
 			return none, false, err
 		}
@@ -101,7 +101,7 @@ func MergedCavity(ctx context.Context, budget *proofbound.WorkBudget, profile, o
 		return none, false, nil
 	}
 	if len(circles) > 1 {
-		if apart, err := clear(circles...); err != nil || !apart {
+		if apart, err := audit(circles...); err != nil || !apart {
 			return none, false, err
 		}
 	}
