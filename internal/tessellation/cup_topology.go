@@ -25,7 +25,7 @@ type CupAssembly[F comparable] struct {
 // AssembleCup shares each ring's vertices among its walls, floor and rim.
 // The caller supplies the exact same clearance and triangulation error
 // adapters used by the other tessellators.
-func AssembleCup[F comparable](ctx context.Context, outer, cavity []CupRing[F], openIsMax bool,
+func AssembleCup[F comparable](ctx context.Context, outer, cavity []CupRing[F], rimHoles [][]int, openIsMax bool,
 	capStart, shellCap F, rimFace func(int) (F, error),
 	clearance func(context.Context, []sectionrecord.Point2, [][]int, []float64) error,
 	triangulate func(context.Context, []sectionrecord.Point2, [][]int) ([][3]int, error),
@@ -134,27 +134,35 @@ func AssembleCup[F comparable](ctx context.Context, outer, cavity []CupRing[F], 
 	}
 	faceAxial[shellCap] = cavityDelta
 
-	// Rim zero spans both outer loops; each post rim swaps the two roles.
-	for i := range outer {
+	// Rim zero spans both outer loops; each post rim swaps the two roles. rimHoles
+	// names the outer rings each rim holds beside its cavity ring: rim zero's
+	// are the receiver's holes the cavity's outline took in, if any.
+	for i := range cavity {
 		rim, err := rimFace(i)
 		if err != nil {
 			return CupAssembly[F]{}, err
 		}
+		rings := []CupRing[F]{cavity[i]}
+		if i == 0 {
+			rings = []CupRing[F]{outer[0], cavity[0]}
+		}
+		for _, o := range rimHoles[i] {
+			rings = append(rings, outer[o])
+		}
 		var samples [][]sectionrecord.Point2
 		var vtxRings [][]int
-		if i == 0 {
-			samples = [][]sectionrecord.Point2{outer[0].Samples, cavity[0].Samples}
-			vtxRings = [][]int{openV(outer[0]), openV(cavity[0])}
-		} else {
-			samples = [][]sectionrecord.Point2{cavity[i].Samples, outer[i].Samples}
-			vtxRings = [][]int{openV(cavity[i]), openV(outer[i])}
+		for _, r := range rings {
+			samples = append(samples, r.Samples)
+			vtxRings = append(vtxRings, openV(r))
 		}
-		rimTris, rimVtx, err := cupTriangulate(ctx, samples, vtxRings, []bool{false, false}, triangulate)
+		rimTris, rimVtx, err := cupTriangulate(ctx, samples, vtxRings, make([]bool, len(rings)), triangulate)
 		if err != nil {
 			return CupAssembly[F]{}, err
 		}
 		emit(rimTris, rimVtx, !openIsMax, rim)
-		faceTrim[rim] = math.Max(faceTrim[rim], math.Max(outer[i].Sag, cavity[i].Sag))
+		for _, r := range rings {
+			faceTrim[rim] = math.Max(faceTrim[rim], r.Sag)
+		}
 		faceAxial[rim] = openDelta
 	}
 	return mesh, nil

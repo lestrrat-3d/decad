@@ -24,16 +24,26 @@ type plan struct {
 	floor       int
 	sense       Sense
 	offsetDelta float64
+	rims        [][]int
 }
 
 // WallRoleLoop is the column's loop index in O, or in C for a cavity column.
-// A wall-slab region m >= 1 lines O's hole m-1 with C's hole m-1, so loop m
-// of either region; region 0 holds both outers, loop 0 of each.
+// A wall-slab region m >= 1 lines one hole of O with C's hole m-1, and region
+// 0 holds both outers and any hole of O that C's outline took in. rims lists
+// O's loops by region (View.RimHoles).
 func (p plan) WallRoleLoop(col stackedrecord.WallColumn) int {
-	if col.Start != col.End && col.Start == p.floor {
+	switch {
+	case col.Start == col.End:
+		return col.Region
+	case col.Start == p.floor:
 		return col.LoopIndex
+	case col.Region > 0:
+		return p.rims[col.Region][0]
+	case col.LoopIndex > 1:
+		return p.rims[0][col.LoopIndex-2]
+	default:
+		return col.Region
 	}
-	return col.Region
 }
 
 func (p plan) NameWalls(ctx context.Context, col stackedrecord.WallColumn, faces []*topo.Face,
@@ -90,7 +100,8 @@ func Build(ctx context.Context, env topo.Env, cp Payload) (*topo.Body, error) {
 		return nil, err
 	}
 	body, err := stackedrecord.Build(ctx, env, cp.Stack,
-		plan{floor: cp.floorSlab(), sense: cp.Sense, offsetDelta: cp.OffsetDelta})
+		plan{floor: cp.floorSlab(), sense: cp.Sense, offsetDelta: cp.OffsetDelta,
+			rims: cp.View().RimHoles()})
 	if err != nil {
 		return nil, err
 	}

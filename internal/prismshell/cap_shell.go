@@ -82,6 +82,20 @@ func CancelCause(err error) error {
 // (both inward only), then the exact per-feature offset of §7 (S11a), then
 // §5's audit of Q (S8, S11b, S9).
 func (in CapShellInput) OffsetSection(budget *proofbound.WorkBudget) (momentinput.Profile, error) {
+	offset, err := in.constructOffset(budget)
+	if err != nil {
+		return momentinput.Profile{}, err
+	}
+	// The shared §5 audit, run on decad's own synthesized geometry. A shell
+	// mints no cutback, so S6 cannot fire.
+	if err := offset2d.AuditOffsetSectionBudget(budget, in.Prism.Profile, offset); err != nil {
+		return momentinput.Profile{}, CancelCause(err)
+	}
+	return offset, nil
+}
+
+// constructOffset is OffsetSection before the audit.
+func (in CapShellInput) constructOffset(budget *proofbound.WorkBudget) (momentinput.Profile, error) {
 	pp := in.Prism
 	if in.Sense > 0 {
 		// The section limit: P ⊖ t is non-empty exactly when t is strictly less
@@ -101,16 +115,7 @@ func (in CapShellInput) OffsetSection(budget *proofbound.WorkBudget) (momentinpu
 	// A dropped feature or a miter that does not close is caught here —
 	// antecedent to the audit (S11a / S11) — before there is any constructed
 	// section to audit.
-	offset, err := offset2d.OffsetShellSection(budget, pp.Profile, in.Sense, in.HeldThickness, in.ThicknessDelta, offset2d.ShellTol)
-	if err != nil {
-		return momentinput.Profile{}, err
-	}
-	// The shared §5 audit, run on decad's own synthesized geometry. A shell
-	// mints no cutback, so S6 cannot fire.
-	if err := offset2d.AuditOffsetSectionBudget(budget, pp.Profile, offset); err != nil {
-		return momentinput.Profile{}, CancelCause(err)
-	}
-	return offset, nil
+	return offset2d.OffsetShellSection(budget, pp.Profile, in.Sense, in.HeldThickness, in.ThicknessDelta, offset2d.ShellTol)
 }
 
 // requireFloorCavity is the height limit of an inward shell that keeps caps,

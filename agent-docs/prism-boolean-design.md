@@ -6780,14 +6780,14 @@ side holds one region `W` with `k` holes, and the narrow side holds the
 
 | # | Lining reading | Sentinel |
 |---|---|---|
-| I5 | Exactly one side holds one region `W`; the other holds `1 + k` regions, `k` the number of `W`'s holes. The first narrow region's outer is `W`'s outer and it has exactly one hole; narrow region `m >= 1` has exactly one hole, `W`'s hole `m - 1` | `ErrUnsupported` |
+| I5 | Exactly one side holds one region `W`; the other holds `1 + k - j` regions, `k` the number of `W`'s holes. The first narrow region's outer is `W`'s outer; its holes are one of its own, then `j` of `W`'s holes. Each later narrow region has exactly one hole, one of the other `k - j` holes of `W`, in `W`'s order | `ErrUnsupported` |
 | I6 | Only `W`'s side records exposed material | `ErrDegenerate` |
-| I7 | That side holds exactly one record: its outer is the first narrow region's hole reversed and its holes, in order, are every other narrow region's outer reversed, each reversal in either spelling | `ErrDegenerate` |
+| I7 | That side holds exactly one record: its outer is the first narrow region's first hole reversed and its holes, in order, are every other narrow region's outer reversed, each reversal in either spelling | `ErrDegenerate` |
 
 That every narrow region lies in `W` and that the narrow regions are pairwise
 disjoint is proven when the shell builds them, by the offset section's audit
 (`agent-docs/modify-design.md` §5); the audit here compares records. Each narrow
-region's own loop — the first one's hole, every other one's outer — has no
+region's own loop — the first one's first hole, every other one's outer — has no
 equal loop on the wide side, so its column starts or ends at the interface,
 and the one exposed patch reads those columns' rings there.
 
@@ -6831,7 +6831,9 @@ payload, with `O` the shell's outer region and `C` its cavity region: `P` and
 its offset `Q` inward, `Q` and `P` outward. Its wall bands are the band between
 `O`'s outer and `C`'s outer (`C`'s outer reversed as its one hole), then, per
 hole `i`, the band between `C`'s hole `i` reversed (an outer) and `O`'s hole
-`i`.
+`i`. Where `C`'s outline took in grown holes (modify §8, the merged hole), the
+first band also holds `O`'s holes of those, and the other holes of `O` pair with
+`C`'s holes in order.
 
 | Result | Record |
 |---|---|

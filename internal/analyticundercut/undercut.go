@@ -413,7 +413,7 @@ func Cup(b *topo.Body, cp cupwall.View, pull r3.Vec, allow float64) verifypublis
 		{role: provenance.RoleCapStart, sign: -sOpen},
 		{role: cupwall.RoleShellCap, sign: sOpen},
 	}
-	for i := range oLoops {
+	for i := range cLoops {
 		caps = append(caps, struct {
 			role string
 			sign float64

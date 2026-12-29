@@ -21,6 +21,10 @@ type CapShell struct {
 	offset     momentinput.Profile
 	budget     *proofbound.WorkBudget
 	removedEnd bool
+	// merged lists the receiver's holes whose grown loops the cavity's outline
+	// took in, and mergedDelta is that section's proven displacement.
+	merged      []int
+	mergedDelta float64
 }
 
 // PlanCapShell runs the offset stage for in. removedEnd says which cap a
@@ -33,11 +37,12 @@ func PlanCapShell(ctx context.Context, in prismshell.CapShellInput, removedEnd b
 	// Stages 3 and 4 (§4/§5): S18 and S10, the cavity's section and floor
 	// limits (inward only), S11a as the offset is built, then the offset
 	// section's audit.
-	offset, err := in.OffsetSection(budget)
+	cavity, err := in.CavitySection(ctx, budget)
 	if err != nil {
 		return nil, err
 	}
-	return &CapShell{in: in, offset: offset, budget: budget, removedEnd: removedEnd}, nil
+	return &CapShell{in: in, offset: cavity.Section, budget: budget, removedEnd: removedEnd,
+		merged: cavity.Merged, mergedDelta: cavity.Delta}, nil
 }
 
 // Build builds the shell: a tube when both caps go and the section has no
@@ -48,7 +53,7 @@ func (c *CapShell) Build(ctx context.Context, env topo.Env) (*topo.Body, error) 
 	if bothCaps && len(c.in.Prism.Profile.Holes) == 0 {
 		return prismshell.BuildTube(ctx, env, c.in, c.offset, c.budget)
 	}
-	offsetDelta, err := c.in.SectionDelta(c.budget)
+	offsetDelta, err := c.sectionDelta()
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +72,16 @@ func (c *CapShell) Build(ctx context.Context, env topo.Env) (*topo.Body, error) 
 // wall band around each post, all hanging off the one floor slab (one
 // lump). It records the offset section's displacement beside it (§9).
 func (c *CapShell) record(ctx context.Context, offsetDelta float64) (Payload, error) {
-	return ViewFor(c.in, c.offset, offsetDelta, c.removedEnd).Payload(ctx)
+	view := ViewFor(c.in, c.offset, offsetDelta, c.removedEnd)
+	view.Merged = c.merged
+	return view.Payload(ctx)
+}
+
+func (c *CapShell) sectionDelta() (float64, error) {
+	if len(c.merged) > 0 {
+		return c.mergedDelta, nil
+	}
+	return c.in.SectionDelta(c.budget)
 }
 
 // ExactStack is the slabs of a one-cap inward shell whose offset section is

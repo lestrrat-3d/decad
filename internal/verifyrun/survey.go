@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/prismshell"
 	"github.com/lestrrat-3d/decad/internal/radiussurvey"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
@@ -117,13 +118,32 @@ func facesByRole(b *topo.Body) map[string]*topo.Face {
 // shellTol is the closed-form degeneracy tolerance for the cup wall offset.
 const shellTol = offset2d.ShellTol
 
-var cupWallOperations = cupwall.Operations{
-	Offset: func(budget *proofbound.WorkBudget, profile momentinput.Profile, s, t float64) (momentinput.Profile, error) {
-		return offset2d.OffsetShellSection(budget, profile, s, t, 0, shellTol)
-	},
-	Equal:   momentinput.ExactProfileEqual,
-	Audit:   offset2d.AuditOffsetSectionBudget,
-	Reverse: offset2d.ReverseLoopRecordBudget,
+// cupWallOperations are the steps cupwall.Evaluate rechecks a cup's offset
+// with. merged says the cup's cavity took holes into its outline, which only
+// an inward offset does (prismshell.MergedCavity). Such a cavity replays only
+// where the thickness is also the least distance between the receiver's facing
+// skins (prismshell.MergedSkinsClear); otherwise the wall stays undecided.
+func cupWallOperations(ctx context.Context, merged bool) cupwall.Operations {
+	return cupwall.Operations{
+		Offset: func(budget *proofbound.WorkBudget, profile momentinput.Profile, s, t float64) (momentinput.Profile, error) {
+			offset, err := offset2d.OffsetShellSection(budget, profile, s, t, 0, shellTol)
+			if err != nil || !merged {
+				return offset, err
+			}
+			cavity, ok, err := prismshell.MergedCavity(ctx, budget, profile, offset, 0)
+			if err != nil || !ok {
+				return offset, err
+			}
+			clearOf, err := prismshell.MergedSkinsClear(budget, profile, offset, cavity.Merged)
+			if err != nil || !clearOf {
+				return offset, err
+			}
+			return cavity.Section, nil
+		},
+		Equal:   momentinput.ExactProfileEqual,
+		Audit:   offset2d.AuditOffsetSectionBudget,
+		Reverse: offset2d.ReverseLoopRecordBudget,
+	}
 }
 
 func cupWallInput(cp cupwall.View) cupwall.Input {
@@ -132,6 +152,7 @@ func cupWallInput(cp cupwall.View) cupwall.Input {
 		ZOpen: cp.ZOpen, ZOuter: cp.ZOuter, ZCav: cp.ZCav,
 		Thickness: cp.Thickness, ThicknessDelta: cp.ThicknessDelta,
 		Inward: cp.Sense == cupwall.Inward, Outward: cp.Sense == cupwall.Outward,
+		Merged: len(cp.Merged),
 	}
 }
 
@@ -204,7 +225,8 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 			out, err = wallOutcome{reading: reading.Reading, bound: reading.Bound,
 				ok: reading.OK, reason: reading.Reason}, readErr
 		case cupwall.Payload:
-			wall, wallErr := cupwall.Evaluate(budget, cupWallInput(pl.View()), cfg.AllowRad, cupWallOperations)
+			view := pl.View()
+			wall, wallErr := cupwall.Evaluate(budget, cupWallInput(view), cfg.AllowRad, cupWallOperations(ctx, len(view.Merged) > 0))
 			out, err = wallOutcome{reading: wall.Reading, bound: wall.Bound, ok: wall.OK}, wallErr
 		case capblend.Payload:
 			// DX9 (agent-docs/modify-design.md Part R Table DX): a cap blend is not
