@@ -397,8 +397,9 @@ func readChamferRuns(body *topo.Body, edges []*topo.Edge, exact bool) (runs []ch
 
 // continues reports whether the walk leaves the end of prev along the tangent it arrived on: the junction is smooth.
 // It reads a junction as tangent below a sine of 1e-7, wider than the
-// 1e-9 under which chamferLoop.corner takes its tangent shortcut. Between the two
-// a corner's ruling departure is not charged; it is below about 1e-8 mm there.
+// touchSine under which chamferLoop.corner takes its tangent shortcut. Between the two
+// a corner's ruling departure is not charged; it is below about 1e-8 mm there, and
+// the area reading takes no such corner beside an arc (chordsHold).
 func continues(prev, next loopSeg) bool {
 	v := next.p0
 	tin, tout := tangent(prev, v), tangent(next, v)
@@ -950,6 +951,47 @@ type cutterRings struct {
 	runOut     runOutArcs
 	extS, extE float64
 	flipped    bool
+	// spaced is set when the bound charges every arc chord and every mitre beside an arc of the rings (chordsHold).
+	spaced bool
+}
+
+// chordsHold reports whether every arc chord of sections, one side of a cutter's rings from the top down, holds the
+// sagitta the cutter's bound charges, and that no corner beside an arc is a mitre whose departure layers leaves
+// uncharged because continues reads it as smooth. The chord counts come from the source arcs, and a mitre can widen the sweep of a
+// moved one. A facet joins two neighbouring sections, so the widest chord of the two is read at their larger radius.
+func (r chamferRun) chordsHold(cells []int, runOut runOutArcs, sections [][]pt2) bool {
+	at := 0
+	if r.seg(0).arc && runOut.cells[0] == 0 {
+		at = 1 // the end's extension
+	}
+	for j := range r.count {
+		s, n := r.seg(j), cells[j]
+		if j+1 < r.count {
+			if next := r.seg(j + 1); (s.arc || next.arc) && continues(s, next) && !touches(s, next) {
+				return false
+			}
+		}
+		if j == 0 {
+			n += runOut.cells[0]
+		}
+		if j == r.count-1 {
+			n += runOut.cells[1]
+		}
+		for i := at; s.arc && i < at+n; i++ {
+			turn, rho := 0.0, 0.0
+			for _, pts := range sections {
+				p, q := pts[i].sub(s.c), pts[i+1].sub(s.c)
+				above, far := turn, rho
+				turn, rho = math.Abs(math.Atan2(p.cross(q), p.dot(q))), max(p.len(), q.len())
+				wide := max(above, turn)
+				if !(max(far, rho)*wide*wide/8*(1+1e-9) <= r.loop.chordSagitta()) {
+					return false
+				}
+			}
+		}
+		at += n
+	}
+	return true
 }
 
 func (r chamferRun) cutterRings(d, over float64) (cutterRings, error) {
@@ -992,6 +1034,7 @@ func (r chamferRun) cutterRings(d, over float64) (cutterRings, error) {
 	// curved marks the columns of the rings that move off a straight line between the rings. A column is the path of
 	// one ring point as the setback changes, and it is the same at every height. The margin side is held at one setback,
 	// so its columns are vertical lines.
+	inners := make([][]pt2, 0, layers+1)
 	for k, h := range out.heights {
 		inner, innerCurved, err := r.polyline(d+h, extS, extE, cells, runOut)
 		if err != nil {
@@ -1001,12 +1044,17 @@ func (r chamferRun) cutterRings(d, over float64) (cutterRings, error) {
 		if err != nil {
 			return cutterRings{}, err
 		}
+		inners = append(inners, slices.Clone(inner))
+		if k == 0 {
+			out.spaced = r.chordsHold(cells, runOut, [][]pt2{outer})
+		}
 		slices.Reverse(outer)
 		out.rings[k] = append(inner, outer...)
 		if k == 0 {
 			out.curved = append(innerCurved, make([]bool, len(outer))...)
 		}
 	}
+	out.spaced = out.spaced && r.chordsHold(cells, runOut, inners)
 	if ringArea(out.rings[0]) < 0 {
 		for k := range out.rings {
 			slices.Reverse(out.rings[k])
@@ -1034,7 +1082,7 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 		return cutterMesh{}, err
 	}
 	layers, heights, rings, curved := cr.layers, cr.heights, cr.rings, cr.curved
-	m := cutterMesh{}
+	m := cutterMesh{spaced: cr.spaced, loose: 4 * touchSine * (d + over)}
 	if cr.arcs {
 		m.bound = r.loop.chordSagitta() + cr.departure
 	}
@@ -1105,6 +1153,7 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 		}
 		cellEnd[j] = len(m.tris)
 		m.rims.part(faces[j], len(m.tris))
+		m.lie(cr.leanOf(j), len(m.tris))
 	}
 	if src != nil {
 		r.markCells(&m, cr, src, cellEnd, d, over)
@@ -1129,6 +1178,7 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 		}
 	}
 	m.rims.part(-1, len(m.tris))
+	m.lie(leanOuter, len(m.tris))
 	for len(m.rims.Cell) > 0 && len(m.rims.Cell) < len(m.tris) {
 		m.rims.Cell = append(m.rims.Cell, -1)
 	}
@@ -1184,8 +1234,10 @@ func cutRuns(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, me
 	out := body
 	var warnings opdiagnostic.CompositeSummaries
 	var checks cutterChecks
+	area := newRunArea(body, meshes)
 	for _, m := range meshes {
 		r, mesh := m.run, m.cutter
+		area.start(mesh, r.loop)
 		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound, mesh.rims)
 		if err != nil {
 			return nil, used, fmt.Errorf("%w: the partial chamfer's cutter: %v", decaderr.ErrUnsupported, err)
@@ -1201,17 +1253,19 @@ func cutRuns(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, me
 			}
 			checks.carry(clipBody)
 			addSplitSurfaces(known, clipBody, clip.rims)
-			if cutter, err = hooks.Boolean(allowCoarse(cutCtx, cutter), meshbool.OpCut, next(), cutter, clipBody); err != nil {
+			if cutter, err = hooks.Boolean(area.trace(allowCoarse(cutCtx, cutter)), meshbool.OpCut, next(), cutter, clipBody); err != nil {
 				return nil, used, fmt.Errorf("%w: clip the partial chamfer's cutter at a concave end: %v",
 					decaderr.ErrUnsupported, err)
 			}
+			area.clipped(clip)
 		}
 		checks.add(func(ctx context.Context) error {
 			return r.checkCutterClear(ctx, body, cutter, mesh.bound)
 		})
-		if out, err = hooks.Boolean(allowCoarse(cutCtx, out), meshbool.OpCut, next(), out, cutter); err != nil {
+		if out, err = hooks.Boolean(area.trace(allowCoarse(cutCtx, out)), meshbool.OpCut, next(), out, cutter); err != nil {
 			return nil, used, err
 		}
+		area.cut()
 		if side, ok := r.receiverSide(body); ok {
 			// The Cut's result lies in the receiver's closure, so a group from a certified cell lies on the receiver's
 			// side of the cap plane (agent-docs/faceted-source-retention-design.md §3.6).
@@ -1219,6 +1273,9 @@ func cutRuns(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, me
 		}
 		checks.carry(out)
 		warnings.Add(out.OperationWarnings, 0)
+	}
+	if err := area.state(ctx, out); err != nil {
+		return nil, used, err
 	}
 	checks.finish(out, body.Volume.Value.Base(), "partial chamfer")
 	out.OperationWarnings = warnings.Records()
@@ -1460,6 +1517,7 @@ func (l *chamferLoop) endClipMesh(ctx context.Context, e runEnd, width, d, over 
 		s, ok := l.planeAt(ring[j], l.u.Scale(side.x).Add(l.v.Scale(side.y)), l.n, surfaceRound(l.to3(ring[j], 0), over+2*d))
 		m.rims.surface(j, s, ok)
 	}
+	m.lie(leanUpright, len(m.tris))
 	pts := make([]triangulation.Point2, n)
 	loop := make([]int, n)
 	for j, p := range ring {
@@ -1480,5 +1538,6 @@ func (l *chamferLoop) endClipMesh(ctx context.Context, e runEnd, width, d, over 
 		}
 	}
 	m.rims.part(-1, len(m.tris))
+	m.lie(leanOuter, len(m.tris))
 	return m, nil
 }

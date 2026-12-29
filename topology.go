@@ -897,7 +897,9 @@ func derivedWide(n *topo.Body) *topo.WideBound {
 }
 
 // Area returns the total surface area of the body's boundary.
-func (b *Body) Area() (Measurement, error) { return ownNode(b).StatedArea(context.Background()), nil }
+func (b *Body) Area() (Measurement, error) {
+	return ownNode(b).PublishedArea(context.Background()), nil
+}
 
 // Centroid returns the centroid of the region [Body.Volume] measures, on the
 // same condition. A body that is not a solid has none: ErrNotSolid.

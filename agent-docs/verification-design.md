@@ -1348,7 +1348,7 @@ that product:
 
 | Quantity | `Quantum` |
 |---|---|
-| a body's volume | `δ ×` that body's surface area |
+| a body's volume | `δ ×` that body's own surface area (`topo.Body.Area`) |
 | an `Interference.Volume` | `δ × (AreaA + AreaB)` — the overlap's boundary lies on the operands' skins: `∂(A∩B) ⊆ ∂A ∪ ∂B` |
 | an area | `δ ×` the total length of the edges bounding the measured surface — the body's edges for `BodyReport.Area`, the face's own loops for a face |
 | a length, a gap | `δ` |

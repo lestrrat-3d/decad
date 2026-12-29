@@ -334,7 +334,7 @@ func UndecidedPairDiag[B comparable](a, b B, nodeA, nodeB *topo.Body, verdict bo
 // a body directly and assert on the returned BodyReport (task-list §4
 // item 4's validity fixtures).
 func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, proven verifiedmesh.Mesher, b *topo.Body, cfg verifyConfig, req vocab.VerifyRequest) (*BodyReport, error) {
-	area := b.StatedArea(ctx)
+	area := b.PublishedArea(ctx)
 	bounds := b.StatedBounds(ctx)
 	if err := ctx.Err(); err != nil {
 		return nil, err // A canceled read states a bound that nobody asked for.

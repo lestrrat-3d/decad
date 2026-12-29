@@ -2287,6 +2287,72 @@ only when every triangle of it names the same one. The chamfer's Cut then gives 
 receiver is such a prism: the result lies in the receiver's closure, in the half-space of the cap plane that holds the
 prism. A faceted receiver, or a cell that fails any condition, gets no record, and nothing is refused.
 
+**Area of the result.** On a straight prism a second area is read from the prism's stated area
+(`internal/brepmodify/partial_loop_area.go`). Write `z` for the outward normal of the nearer cap, and
+`w = 1 - √2 (n·z)` for a face of outward normal `n`. `w` is `1 - √2` on a cap, 1 on an upright face and 0 on a bevel
+whose plane or cone lies at 45 degrees. Take a level section that no true cutter reaches, with each cap and its cutters
+on its own side. The integral of `n·z` over the skin on one side of it equals the section's area, which the chamfer does
+not change. So the area changes by exactly the change of the integral of `w`. The bevels owe only what they lean off 45
+degrees, and the bound of their many small facets drops out.
+
+*The section.* `parted` reads the height of every held corner of the two caps and of every cutter along the first cap's
+normal, and widens it by the facet's bound and by the rounding of the reading. A true face lies within its facet's bound
+of the facet, so the widened ranges hold the true caps and the true cutters. The lowest height of one cap and its cutters
+must lie above the highest one of the other side.
+
+*The cutters' bound.* The bound of a cutter with arcs holds its chords and layers, and the reading adds the rounding of
+its corners (`surfaceRound`). The chord counts come from the source arcs, and a mitre can widen the sweep of a moved arc,
+so `chordsHold` measures every arc chord of the rings as built. The widest chord of two neighbouring rings, taken at their
+larger radius, must hold the sagitta that the bound charges. A cutter with a wider chord ends the reading. So does a
+corner beside an arc that turns by a sine from 1e-9 (`touchSine`) to 1e-7: its offset is a true mitre, and the layers read
+it as smooth and charge nothing. Below `touchSine` the corner moves by `t` along the normal of the segment before it. That
+puts every point of the next segment's chords within `t` times the sine of a chord of an exact tangency, and the corner
+itself within as much of the true mitre. The reading adds `4 · 1e-9 · (d + over)` for these to every cutter with a bound,
+because rounding hides which junctions are exact.
+
+*The faces that count.* The true chamfer is bounded by parts of the prism's faces, of the bevels and of the clips' sides
+alone. `bevelled` proves it, and reads nothing otherwise:
+
+- A clip carries a bound of zero, so it is its own true solid. Its level faces lie above or below the widened range of
+  its whole cutter.
+- Every face of a cutter but the bevel (its top, its bottom, its margin outside the run and its ends) lies outside the
+  prism or inside a clip. `meshbool.ClearOf` cuts each held facet of these faces into pieces until every piece is settled.
+  A piece farther from every facet of a solid than the cutter's bound and that facet's bound cannot meet the solid's
+  boundary on the way to its true place, so it ends on the side that the exact parity of the held mesh gives. The piece
+  must be outside the prism, or inside a clip. A piece that stays unsettled ends the reading.
+
+*The bound.* The integral of `w` is summed over the held facets of the prism's faces and of the clips' sides, before and
+after. No area of a cutter's face enters. The bound adds:
+
+- the prism's own stated bound;
+- the area slack of the prism's mesh. It holds for any part of the surface (tessellation §2), so it covers what the chords
+  of a wall, or of a cap's trim, cost the part of it that the cutters take, for `|w| <= 1`;
+- for each two of the solids the Booleans start from (the prism, the cutters before their clips, and the clips), the parts
+  of the counted facets whose side of the other true solid the held ones do not show (evaluator §9 "Area from the
+  operands"), times 0.4143 for a cap and 1 for a wall or a clip's side. These are parts of the held facets, and the weight
+  is `|w|` and no ratio of areas: a cap and a clip's side lie in the plane of their true face, and the slack holds the
+  rest;
+- the same parts for the moves of the Booleans' own rounding, which a later Boolean takes for its operand, read without
+  any record of a face, and the area that rounding dropped or changed;
+- the integral of `|w|` over every bevel facet of the cutters as they were built (`bevelLean`). A cutter of bound zero, one
+  of lines alone, is its own true solid, and the rounding of its corners turns its bevels off 45 degrees, the more the
+  farther it lies from the origin. `w` is constant over a flat facet, so the whole facet covers any part the chamfer
+  keeps. The true bevel of a cutter with a bound is the plane or the cone at 45 degrees itself and owes nothing. Its
+  held facets are charged the same way, which is more than it owes;
+- how far the prism's map leaves the caps and the walls from square, and how far the clips' rounded sides lean.
+
+The bound charges each solid once, against the others as they were built, so it does not grow with the bound of the
+earlier cuts.
+
+*What reads it.* The body keeps the held mesh's own area as `Area`. The new reading is stored beside it
+(`topo.Body.ReadArea`) only where its interval meets that one's and its bound is under 63/64 of that one's, also in
+proportion to the value. `Body.Area` and `Verify`'s area reading publish it. Every later operation, every copy, the motion
+queries and the volume's tolerance reference (verification-design) read `Area` and do not change.
+
+*When it is not made.* A faceted receiver, a Boolean that was shifted or built no mesh, a cutter that `chordsHold` turns away, a face of a result with parts of
+two kinds, a held facet of a cutter's other faces left in the result, no such section, or a face that `bevelled` does not
+settle leaves the body with its own area alone.
+
 ##### 8.3.3 Convex sections: every bevel a half-space
 
 A straight prism whose section is one strictly convex loop of whole line segments is a convex solid, so a chamfer of any

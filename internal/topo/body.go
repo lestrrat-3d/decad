@@ -111,6 +111,9 @@ type Body struct {
 	// Area is the body's total surface area. Root Body.Area converts it to
 	// the public Measurement form.
 	Area measurement.Measurement
+	// ReadArea is a proven reading of the same area with a tighter bound, or nil. Only PublishedArea reads it: every
+	// operation, every copy and every other verdict of the body starts from Area.
+	ReadArea *measurement.Measurement
 	// Centroid is the body's volume centroid. Root Body.Centroid converts it
 	// to the public VecMeasurement form.
 	Centroid measurement.VecMeasurement

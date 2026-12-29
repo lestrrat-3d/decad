@@ -55,19 +55,31 @@ func (w *WideBound) AreaReading(area, bound float64) measurement.Measurement {
 		Bound: units.SquareMillimeters(max(bound, area, w.Area))}
 }
 
-// StatedArea is the area reading b publishes: its held one, widened by b's surface patches, or on an unproven body. A
-// canceled read states the widest bound.
+// PublishedArea is the area reading b publishes: StatedArea, read from ReadArea where b has one.
+func (b *Body) PublishedArea(ctx context.Context) measurement.Measurement {
+	if b.ReadArea != nil {
+		return b.statedArea(ctx, *b.ReadArea)
+	}
+	return b.StatedArea(ctx)
+}
+
+// StatedArea is the area reading b's own Area gives: its held one, widened by b's surface patches, or on an unproven
+// body. A canceled read states the widest bound.
 func (b *Body) StatedArea(ctx context.Context) measurement.Measurement {
+	return b.statedArea(ctx, b.Area)
+}
+
+func (b *Body) statedArea(ctx context.Context, area measurement.Measurement) measurement.Measurement {
 	w := b.StatedWide(ctx)
 	if w != nil {
 		return w.AreaReading(b.Area.Value.Base(), b.Area.Bound.Base())
 	}
 	more := b.SurfaceArea(ctx)
 	if more == 0 {
-		return b.Area
+		return area
 	}
-	return measurement.Measurement{Value: b.Area.Value, Exactness: measurement.Approximate,
-		Bound: units.SquareMillimeters(proofbound.AbsSumUpper(b.Area.Bound.Base(), more))}
+	return measurement.Measurement{Value: area.Value, Exactness: measurement.Approximate,
+		Bound: units.SquareMillimeters(proofbound.AbsSumUpper(area.Bound.Base(), more))}
 }
 
 // StatedBounds is the box b publishes: its held one, widened by b's surface patches, or on an unproven body. A canceled
