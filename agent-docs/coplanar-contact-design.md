@@ -721,6 +721,12 @@ facet is zero, or §17 reads the face's exact true plane through its corners. A 
 carried through the placement read as exact rationals, which its float tag only approximates, so the analytic reading
 applies to an unplaced body only (§17.2).
 
+A wall's tag may be a rounded plane: a wall drawn at 7 mm on a frame at `x = 0.1` is held at `x = 7.1`, a rounding step
+inside its true place. Read as exact, it would make `Intersect` answer `BooleanEmpty` for solids that overlap by that
+step. An earlier Boolean keeps the tag, and neither its slab nor its normal bound tells the rounding. So a facet whose
+bound is not zero must also lie in a plane the face is proven to have (`onProvenPlane`): the plane `Face.TruePlane`
+states exactly, or, where a face states none, the one its level revolve record (§17.1) or its `CapRecord` denotes.
+
 A **seat pair** is two coplanar facets, one of each operand, both carrier-exact and facing opposite ways
 (`proof.XdotSign` of their normals is negative). §3's pass admits a seat pair as it admits an exact pair.
 
@@ -860,9 +866,10 @@ A facet is carrier-exact when its three held corners lie in the face's true plan
 A body built by an analytic payload denotes its record at the identity placement carried through `Payload.Transform`
 read as exact rationals. `placedCarriers` (`internal/booleaneval/placed_seat.go`) rebuilds the record at the identity,
 pairs its faces with the placed body's by position (as `placedOperandDepartures` does), reads each paired plane face
-whose identity tag states no departure, no displacement and no denoted patch as an exact plane `P₀`, and maps it
-exactly: the image passes through `L·o + t` with normal `cof(L)·n`, the direction of `L⁻ᵀ·n`. The held corners must lie
-in it exactly. Faceted payloads use §17.1 instead.
+whose identity tag states no departure, no displacement and no denoted patch and is proven to be the face's true plane
+(`Face.TruePlane`, or `FaceTruePlane` of its record) as an exact plane `P₀`, and maps it exactly: the image passes
+through `L·o + t` with normal `cof(L)·n`, the direction of `L⁻ᵀ·n`. The held corners must lie in it exactly. Faceted
+payloads use §17.1 instead.
 
 A placed analytic body's float tag is not its true plane. A plate moved by `10⁻³⁰` along its normal keeps every float,
 so its held floor and tag are unchanged, but its true floor is `10⁻³⁰` higher: a block resting on the held floor
@@ -912,6 +919,7 @@ the predicate, including a point off the rim, a carrier that is not exact and a 
 | `TestIntersectPlacedSeat` | the same bodies built on the mesh path (faceted records) | `BooleanEmpty` (fails red without `placedPlane`) |
 | `TestIntersectPlacedSeat` | the plate moved `10⁻³⁰` along its normal, both orders | `ErrUnsupported` |
 | `TestIntersectPlacedSeat` | both turned 31° about a horizontal axis | `ErrUnsupported` |
+| `TestCapOnARoundedWall` | a post on a wall held at a rounded sum, fresh, moved and cut before | `ErrUnsupported` where they overlap by the rounding, `BooleanEmpty` where they touch |
 | `TestPlacedPlane` | a turn about the normal, twice | a claim |
 | `TestPlacedPlane` | a tilting turn, a sub-resolution move, a stated departure, a stale claim, a displacement, an unretained tag | no claim |
 | `TestTrueFacePlane` | a proved claim, a level revolve record | a plane |
@@ -1236,9 +1244,9 @@ the tongue's root rounds standing past it, far from the boss. When no pair of pa
 B states, padded by a relative `10⁻⁹` and 64 ulps of the coordinate scale. B's true solid lies inside its boundary's
 box, so it lies in `K`.
 
-A face `X` of A is the side's face when its held corners lie in `P`, its first facet faces `−N_t` and every facet is
-carrier-exact (§16.1). The side holds when every other face F of A whose held facets come within F's bound of `K`
-(its gate bound or largest facet bound, padded by a relative `10⁻⁹`) passes one of:
+A face `X` of A is the side's face when its held corners lie in `P`, its first facet faces `−N_t`, every facet is
+carrier-exact (§16.1) and `X`'s true piece is proven to lie in its held plane (`inTruePlane`, flush-contact §4.12).
+The side holds when every other face F of A whose held facets come within F's bound of `K` (its gate bound or largest facet bound, padded by a relative `10⁻⁹`) passes one of:
 
 - **Clear below.** Every held vertex of F lies inside the half-space farther from `P` than that bound, exactly. F's true
   patch, within the bound of its facets, lies in the open half-space.

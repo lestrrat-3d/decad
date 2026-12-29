@@ -90,14 +90,21 @@ func placedCarriers(ctx context.Context, body *topo.Body, m *topo.Mesh) ([]bool,
 }
 
 // identityPlane returns the plane a face of an unplaced rebuild lies in exactly: a Plane tag that states no normal
-// departure, no displacement and no denoted patch, which for an analytic face is its own surface and for a retained
-// one the retained-plane reading (retainedPlaneOf) at a zero displacement.
+// departure, no displacement and no denoted patch, and is proven to be the face's true plane (topo.Face.TruePlane, or
+// what its record gives). A wall drawn at a rounded sum has a tag beside its true plane.
 func identityPlane(f *topo.Face) (ratPlane, bool) {
 	if f == nil || f.InsetPlane || f.NormalBound != 0 || f.TagDeparture != 0 || f.AxialDelta != 0 || f.Denoted != nil {
 		return ratPlane{}, false
 	}
 	pl, ok := f.Surface.(surfacegeom.Plane)
 	if !ok {
+		return ratPlane{}, false
+	}
+	truth := f.TruePlane
+	if truth == nil {
+		truth = facetedrecord.FaceTruePlane(pl, f)
+	}
+	if !truth.Exact() || !truth.Names(pl) {
 		return ratPlane{}, false
 	}
 	o, okO := massmoment.ExactVec(pl.Frame.Origin())

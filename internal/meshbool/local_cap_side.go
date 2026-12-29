@@ -42,7 +42,7 @@ func (ff *FlushFaces) localSide(k int, cb CapSide) (CapSide, bool, error) {
 		if !on {
 			continue
 		}
-		carrier, err := op.carrierOf(ff.budget, f)
+		carrier, err := op.inTruePlane(ff.budget, f)
 		if err != nil {
 			return CapSide{}, false, err
 		}

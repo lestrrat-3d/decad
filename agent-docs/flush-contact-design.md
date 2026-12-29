@@ -556,13 +556,13 @@ neighbour), with S's plane P read exactly. Every true point of C must lie strict
   runs along P and crosses C's plane, whose centre lies on C's side at a distance of at least its radius. A circle
   that touches P must have an end on P at a rim end.
 
-So the true C meets P only along its rim, which lies in S's closure. C may have several such neighbours S. The
-first is read as below. For §4.12, and for every later S, F, C and S must be proven faces (§4.12). F must meet S's
-flush pair in one of three ways:
+So the true C meets P only along its rim, which lies in S's closure. C may have several such neighbours S, and
+each is tried. C, S and a planar F must be proven faces (§4.12), because a held contact in P may be a gap when a wall's
+plane is rounded. F must meet S's flush pair in one of three ways:
 
 - F lies in P, and `(F, S)` is a clear flush pair that is not `Separated`. The true contact of F and C lies in P ∩ C,
   which is the rim, and the coplanar pass classifies F against S there.
-- F is the cylinder of §4.11, and the face W across F's in-P edges forms a clear flush pair with S that is not
+- F is the cylinder of §4.11, and the proven face W across F's in-P edges forms a clear flush pair with S that is not
   `Separated`.
 - F is a planar carrier face whose close facets each lie beyond a rim plane of C (§4.12).
 
