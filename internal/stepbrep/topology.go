@@ -20,6 +20,11 @@ const (
 	entityPolyLoop    = "POLY_LOOP"
 	entityVertexLoop  = "VERTEX_LOOP"
 
+	entityCylindricalSurface = "CYLINDRICAL_SURFACE"
+	entityConicalSurface     = "CONICAL_SURFACE"
+	entitySphericalSurface   = "SPHERICAL_SURFACE"
+	entityToroidalSurface    = "TOROIDAL_SURFACE"
+
 	entityAxis2Placement3D = "AXIS2_PLACEMENT_3D"
 )
 
@@ -36,11 +41,11 @@ const (
 
 // surfaceKinds maps the STEP surface entities the reader reads to their kinds.
 var surfaceKinds = map[string]SurfaceKind{
-	"PLANE":               SurfacePlane,
-	"CYLINDRICAL_SURFACE": SurfaceCylinder,
-	"CONICAL_SURFACE":     SurfaceCone,
-	"SPHERICAL_SURFACE":   SurfaceSphere,
-	"TOROIDAL_SURFACE":    SurfaceTorus,
+	"PLANE":                  SurfacePlane,
+	entityCylindricalSurface: SurfaceCylinder,
+	entityConicalSurface:     SurfaceCone,
+	entitySphericalSurface:   SurfaceSphere,
+	entityToroidalSurface:    SurfaceTorus,
 }
 
 // FaceRecord is one received face.

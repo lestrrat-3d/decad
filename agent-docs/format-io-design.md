@@ -106,13 +106,9 @@ them; it has zero length for consistent data.
   points).
 - **D4.** A cylinder or cone face is the frustum sector between its two `CIRCLE` arcs' circles (radii from the
   `CIRCLE`s, heights their centres along the surface axis) over the first arc's sweep in walk order (a band's is 2π).
-  The surface's own radius and semi-angle are not read. A ladder whose second arc's sweep differs from the first's by
-  more than 1e-9 rad is `ErrUnsupported`.
-  A cone wall of one arc and two lines that meet on the axis ends in its tip, and is the cone itself: its radius and its
-  semi-angle, in the plane angle unit that the file's representation contexts assign (a radian or a degree), are read.
-  Every edge of such a wall must lie on that cone as a whole, the circle all the way round and each line along the cone,
-  and its vertices on the line or circle the edge names, within 1e-6 mm and rounding. A wall that does not, or a file
-  whose contexts assign no such unit or two of them, is `ErrUnsupported`.
+  The area is read from the edges; the surface's own radius and semi-angle do not enter it. A ladder whose second arc's
+  sweep differs from the first's by more than 1e-9 rad is `ErrUnsupported`. A cone wall of one arc and two lines that
+  meet on the axis ends in its tip, and is the cone itself, so its stated radius and semi-angle are its area's.
 - **D5.** A whole sphere is the sphere of the `SPHERICAL_SURFACE`'s radius R and centre c.
 - **D6.** A sphere cap is the set of sphere points n with `(n − c)·â ≥ (o − c)·â`, o and â from T3's circle.
 - **D7.** A sphere patch is the spherical polygon whose vertices are the directions of its edge vertices from c in
@@ -120,6 +116,15 @@ them; it has zero length for consistent data.
 - **D8.** A torus face is a (u, v) rectangle of its `TOROIDAL_SURFACE`. Δu is the first parallel run's summed walk
   sweep about the torus axis; Δv is the sweep of the meridian walked next, re-expressed about the tube's tangent
   direction; the rectangle's height ends are that meridian's vertex points.
+
+**Edges lie on the surface.** Every edge of a cylinder, cone, sphere or torus face must lie on the surface the face
+states, as a whole: a circle all the way round, a line's segment all along (no segment lies on a torus), and the points
+of a `POLY_LOOP` or `VERTEX_LOOP` with it; the edge's vertices must lie on the `LINE` or `CIRCLE` it names. The tolerance
+is 1e-6 mm and the rounding of the coordinates of the point checked. A reference point a file places far from the edge,
+along a line or an axis, never widens it: a distance that cannot be computed that closely from it is refused. A circle on a torus must be a parallel or a meridian of it. A cone's semi-angle is in the plane
+angle unit that the file's representation contexts assign (a radian or a degree). A face that fails, or a cone face in a
+file whose contexts assign no such unit or two of them, is `ErrUnsupported`. The area reader and the mesh reader both
+apply this rule, after their own checks accept the face.
 
 | Reading | Closed form |
 |---|---|

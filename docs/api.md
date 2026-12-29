@@ -1061,6 +1061,8 @@ An edge curve wrapped in `SURFACE_CURVE` or `SEAM_CURVE` is read as its 3D curve
 or `PCURVE` with a missing field or an undefined reference is `decad.ErrMalformedMesh`.
 `decad.ReadSTEP` reads sphere caps, sphere patches of great-circle arcs, whole spheres, and the ring, band, patch,
 horn patch and pipe bend of a torus, each cut into points on its surface at the read's chord.
+A cylinder, cone, sphere or torus face whose edges do not lie on the surface it states, all the way round, within 1e-6 mm
+and rounding is `decad.ErrUnsupported`, as is a cone face in a file that assigns no plane angle unit.
 `export.STEP` writes a solid with a cavity as a `BREP_WITH_VOIDS` of its outer shell and the cavity shells, and a body of several lumps as one solid per lump.
 `export.STEPItems` writes several bodies as one STEP assembly, and `export.NewSTEPItemsFile` builds it in memory. Each
 `export.STEPItem` places a body by a rigid `Placement` under a unique `Name`, and may set a `Color` and a chord
