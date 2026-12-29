@@ -2541,7 +2541,8 @@ records, so such a `Cut` states that instead (`internal/chamferarea`). Only the 
 - The target is a solid prism that no transform or operation rounded: identity placement, no section or level
   displacement, a frame whose axes are signed coordinate axes. Its outer loop is whole line segments and each hole a
   whole circle. Or the target is the result of one such `Cut`, still carrying this reading's record.
-- The tool is a full revolution, placed the same way, of a triangle of whole line segments about an axis that is a
+- The tool is a revolution that denotes exactly one turn (a sweep only snapped to a turn leaves two faces the formula
+  lacks), placed the same way, of a triangle of whole line segments about an axis that is a
   signed coordinate direction along the prism's sweep.
 - In axis coordinates `(ρ, w)`, `w` the depth from an end face of the prism into it, two corners `P0`, `P1` of the
   triangle have `w < 0` and one, `P2`, has `w > 0`. The side `P0 P2` meets `w = 0` at `ρ = b > 0` and rises by `t > 0`
