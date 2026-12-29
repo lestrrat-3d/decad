@@ -19,18 +19,15 @@ import (
 
 // This file meshes a draft body with parabolic corner edges
 // (agent-docs/modify-design.md Part D §15): level rings at equal steps of the
-// offset amount, each wall a strip between consecutive rings. Every vertex lies
-// on the surface. A facet of a cone whose vertices span an angle φ and radii Δr
+// offset amount, each wall a strip between consecutive rings. Every vertex has
+// a denoted station exactly on the surface, and β, its distance from that
+// station, is measured over rational intervals. A facet of denoted stations of a cone whose vertices span an angle φ and radii Δr
 // apart stands within r·φ²/8 + Δr·φ/4 of it, and a chord of a parabola over a
-// parameter step h within |C|·h²/4 of it, C its square coefficient. The mesh
+// parameter step h within |C|·h²/4 of it, C its square coefficient. A face's
+// bound is its chord term plus its largest β, both rounded outward. The mesh
 // states no occupied-volume proof, so mesh Booleans refuse it.
 
 const conicMeshLimit = 1 << 20 // cells of one wall strip set
-
-type conicMeshPlan struct {
-	levels int
-	counts [][]int
-}
 
 // TessellateConic meshes body, whose payload is cp, to within chord.
 func TessellateConic(ctx context.Context, body *topo.Body, cp ConicPayload, chord float64) (*topo.Mesh, error) {
@@ -39,23 +36,28 @@ func TessellateConic(ctx context.Context, body *topo.Body, cp ConicPayload, chor
 		return nil, err
 	}
 	dp := cp.draft
-	held, rise := floatOf(d), 1/floatOf(tan)
+	rise, err := quo(ivQ(1, 1), tan)
+	if err != nil {
+		return nil, err
+	}
 	nearZ, _, farZ, _ := dp.Levels()
 	dir := math.Copysign(1, farZ-nearZ)
 	budget := proofbound.NewWorkBudget(ctx)
 
 	// Refine until every wall's departure is within chord.
-	plan := conicMeshPlan{levels: 4, counts: make([][]int, len(loops))}
+	levels, counts := 4, make([][]int, len(loops))
 	for li := range loops {
-		plan.counts[li] = make([]int, len(loops[li].walks))
-		for i := range plan.counts[li] {
-			plan.counts[li][i] = 1
+		counts[li] = make([]int, len(loops[li].walks))
+		for i := range counts[li] {
+			counts[li][i] = 1
 			if loops[li].walks[i].IsCircular() {
-				plan.counts[li][i] = 8
+				counts[li][i] = 8
 			}
 		}
 	}
 	var bounds [][]float64 // per loop, per walk
+	// The rest of chord is left for the stations' own displacement.
+	target := chord * (63.0 / 64)
 	for {
 		if err := budget.Step(); err != nil {
 			return nil, err
@@ -68,25 +70,25 @@ func TessellateConic(ctx context.Context, body *topo.Body, cp ConicPayload, chor
 			bounds[li] = make([]float64, len(cl.walks))
 			for i := range cl.walks {
 				w := &cl.walks[i]
-				b, err := wallDeparture(cl, w, held, rise, plan.levels, plan.counts[li][i])
+				b, err := wallDeparture(cl, w, d, rise, levels, counts[li][i])
 				if err != nil {
 					return nil, err
 				}
 				bounds[li][i] = b
-				cells += plan.levels * plan.counts[li][i]
-				if b <= chord {
+				cells += levels * counts[li][i]
+				if b <= target {
 					continue
 				}
 				over = true
 				if w.IsCircular() {
-					plan.counts[li][i] *= 2
+					counts[li][i] *= 2
 				}
 			}
 		}
 		if !over {
 			break
 		}
-		plan.levels *= 2
+		levels *= 2
 		if cells*4 > conicMeshLimit {
 			return nil, fmt.Errorf(`%w: the requested tolerance needs more facets than this mesher writes for a drafted body with a parabolic edge`, decaderr.ErrUnsupported)
 		}
@@ -108,48 +110,43 @@ func TessellateConic(ctx context.Context, body *topo.Body, cp ConicPayload, chor
 	}
 	pl := prismrecord.Payload{Frame: dp.Frame, Xform: dp.Xform}
 	var vertexBound []float64
-	addVertex := func(p sectionrecord.Point2, z, plane float64) int {
+	addVertex := func(p sectionrecord.Point2, z, moved float64) int {
 		v := pl.Point(p.U, p.V, z)
 		mesh.Vertices = append(mesh.Vertices, v)
-		vertexBound = append(vertexBound, proofbound.AbsSumUpper(plane, pl.PointRound(p.U, p.V, z, v), dp.AxialDelta()))
+		vertexBound = append(vertexBound, proofbound.AbsSumUpper(moved, pl.PointRound(p.U, p.V, z, v), dp.AxialDelta()))
 		return len(mesh.Vertices) - 1
 	}
 
 	// rings[j][li] is loop li's vertex ring at level j, walk by walk; the cap
 	// points are the first and last level's.
-	rings := make([][][]int, plan.levels+1)
+	rings := make([][][]int, levels+1)
 	var capPts [2][]sectionrecord.Point2
 	var capIdx [2][]int
 	var capLoops [2][][]int
 	for j := range rings {
-		amount := held * float64(j) / float64(plan.levels)
-		z := nearZ + dir*amount*rise
-		if j == plan.levels {
-			amount, z = held, farZ
-		}
+		amount := part(d, j, levels)
+		// The level's height is linear in the amount.
+		denoted := add(ivF(nearZ), mul(sub(ivF(farZ), ivF(nearZ)), ivQ(int64(j), int64(levels))))
+		z := floatOf(denoted)
+		zMoved := errorOf(denoted)
 		rings[j] = make([][]int, len(loops))
 		for li := range loops {
 			if err := budget.Step(); err != nil {
 				return nil, err
 			}
-			pts, err := ringAt(&loops[li], amount, plan.counts[li])
+			pts, moved, err := ringAt(&loops[li], amount, counts[li])
 			if err != nil {
 				return nil, err
 			}
-			scale := 0.0
-			for _, p := range pts {
-				scale = math.Max(scale, math.Abs(p.U)+math.Abs(p.V))
-			}
-			plane := proofbound.AbsSumUpper(proofbound.ProductUpper(1e-14, scale+math.Abs(held)), dp.FarDelta)
 			var loopIdx []int
-			for _, p := range pts {
-				rings[j][li] = append(rings[j][li], addVertex(p, z, plane))
+			for k, p := range pts {
+				rings[j][li] = append(rings[j][li], addVertex(p, z, proofbound.AbsSumUpper(moved[k], zMoved)))
 			}
 			end := 0
-			if j == plan.levels {
+			if j == levels {
 				end = 1
 			}
-			if j == 0 || j == plan.levels {
+			if j == 0 || j == levels {
 				for k, p := range pts {
 					loopIdx = append(loopIdx, len(capPts[end]))
 					capPts[end] = append(capPts[end], p)
@@ -160,8 +157,9 @@ func TessellateConic(ctx context.Context, body *topo.Body, cp ConicPayload, chor
 		}
 	}
 
+	chordOf := map[*topo.Face]float64{}
 	// Walls, the lower level first.
-	for j := range plan.levels {
+	for j := range levels {
 		lower, upper := rings[j], rings[j+1]
 		if dir < 0 {
 			lower, upper = upper, lower
@@ -174,7 +172,7 @@ func TessellateConic(ctx context.Context, body *topo.Body, cp ConicPayload, chor
 				if err != nil {
 					return nil, err
 				}
-				for k := range plan.counts[li][i] {
+				for k := range counts[li][i] {
 					a, b := base+k, (base+k+1)%n
 					topobuild.AddTriangle(mesh, [3]int{lower[li][a], lower[li][b], upper[li][b]}, f)
 					topobuild.AddTriangle(mesh, [3]int{lower[li][a], upper[li][b], upper[li][a]}, f)
@@ -182,8 +180,8 @@ func TessellateConic(ctx context.Context, body *topo.Body, cp ConicPayload, chor
 						return nil, err
 					}
 				}
-				base += plan.counts[li][i]
-				topobuild.SetFaceBound(mesh, f, proofbound.UpRound(bounds[li][i]))
+				base += counts[li][i]
+				chordOf[f] = bounds[li][i]
 			}
 		}
 	}
@@ -216,7 +214,7 @@ func TessellateConic(ctx context.Context, body *topo.Body, cp ConicPayload, chor
 				sag = math.Max(sag, bounds[li][i])
 			}
 		}
-		topobuild.SetFaceBound(mesh, f, proofbound.UpRound(sag))
+		chordOf[f] = sag
 	}
 	if pl.Reflected() {
 		for i := range mesh.Triangles {
@@ -229,7 +227,15 @@ func TessellateConic(ctx context.Context, body *topo.Body, cp ConicPayload, chor
 	if err := tessellation.RequireVertexLinks(ctx, len(mesh.Vertices), mesh.Triangles); err != nil {
 		return nil, err
 	}
+	// Each face first holds its largest β, then that plus its chord term.
 	topobuild.SetVertexBounds(mesh, vertexBound)
+	for _, f := range topobuild.Faces(body) {
+		bound := proofbound.AbsSumUpper(chordOf[f], mesh.FaceBound[f])
+		if !(bound <= chord) {
+			return nil, fmt.Errorf(`%w: the requested tolerance is finer than this mesher places a drafted body with a parabolic edge`, decaderr.ErrUnsupported)
+		}
+		topobuild.SetFaceBound(mesh, f, bound)
+	}
 
 	// The area slack is each face's facet area against its proven area.
 	facets := map[*topo.Face]float64{}
@@ -248,28 +254,36 @@ func triangleArea(a, b, c r3.Vec) float64 {
 	return b.Sub(a).Cross(c.Sub(a)).Len() / 2
 }
 
-// wallDeparture bounds how far wall w's strips stand from it.
-func wallDeparture(cl *conicLoop, w *conicWalk, d, rise float64, levels, count int) (float64, error) {
+// part is j/n of the amount d.
+func part(d iv, j, n int) iv { return mul(d, ivQ(int64(j), int64(n))) }
+
+func upperAbs(a iv) float64 { return proofbound.RatFloatUp(proofbound.IntervalAbsUpper(a)) }
+
+// wallDeparture bounds how far the facets of wall w's denoted stations stand
+// from it.
+func wallDeparture(cl *conicLoop, w *conicWalk, d, rise iv, levels, count int) (float64, error) {
 	sag := 0.0
-	step := func(j int) iv { return ivF(d * float64(j) / float64(levels)) }
 	if w.from >= 0 {
 		for _, i := range []int{w.from, w.to} {
 			c := &cl.corners[i]
 			if !c.parabolic {
 				continue
 			}
-			curve := math.Hypot(math.Hypot(floatOf(c.u[2]), floatOf(c.v[2])), floatOf(c.t[2])*rise)
-			prev, err := c.param(step(0))
+			curve, err := root(add(add(sq(c.u[2]), sq(c.v[2])), sq(mul(c.t[2], rise))))
+			if err != nil {
+				return 0, err
+			}
+			prev, err := c.param(part(d, 0, levels))
 			if err != nil {
 				return 0, err
 			}
 			for j := 1; j <= levels; j++ {
-				next, err := c.param(step(j))
+				next, err := c.param(part(d, j, levels))
 				if err != nil {
 					return 0, err
 				}
-				h := floatOf(next) - floatOf(prev)
-				sag = math.Max(sag, curve*h*h/4*(1+1e-9))
+				h := upperAbs(sub(next, prev))
+				sag = math.Max(sag, proofbound.ProductUpper(upperAbs(curve), proofbound.ProductUpper(h, h))/4)
 				prev = next
 			}
 		}
@@ -277,81 +291,113 @@ func wallDeparture(cl *conicLoop, w *conicWalk, d, rise float64, levels, count i
 	if !w.IsCircular() {
 		return sag, nil
 	}
-	worst := 0.0
-	r := func(j int) float64 {
-		return floatOf(w.radius) - float64(w.sigma)*d*float64(j)/float64(levels)
-	}
-	prevStart, prevSweep, err := arcWindow(cl, w, 0)
-	if err != nil {
-		return 0, err
-	}
-	for j := 1; j <= levels; j++ {
-		start, sweep, err := arcWindow(cl, w, d*float64(j)/float64(levels))
-		if err != nil {
-			return 0, err
+	// swung is how far the wall's end at corner i has turned at amount t.
+	swung := func(i int, t iv) (iv, error) {
+		if i < 0 {
+			return ivQ(0, 1), nil
 		}
-		// A facet's vertices span one station step and the stations' drift
-		// between the two levels, at most the drift of an end.
-		drift := math.Max(math.Abs(start-prevStart), math.Abs(start+sweep-prevStart-prevSweep))
-		phi := math.Max(math.Abs(sweep), math.Abs(prevSweep))/float64(count) + drift
-		radius := math.Max(math.Abs(r(j)), math.Abs(r(j-1)))
-		worst = math.Max(worst, (radius*phi*phi/8+math.Abs(d)/float64(levels)*phi/4)*(1+1e-9))
-		prevStart, prevSweep = start, sweep
+		return cl.corners[i].swung(t)
 	}
-	return worst + sag, nil
+	step := proofbound.RatFloatUp(part(d, 1, levels).Hi)
+	worst := 0.0
+	for j := 1; j <= levels; j++ {
+		t0, t1 := part(d, j-1, levels), part(d, j, levels)
+		// A facet's vertices span one station step and the drift of an end
+		// between the two levels.
+		drift, sweep, radius := 0.0, 0.0, 0.0
+		for _, end := range []int{w.from, w.to} {
+			a, err := swung(end, t0)
+			if err != nil {
+				return 0, err
+			}
+			b, err := swung(end, t1)
+			if err != nil {
+				return 0, err
+			}
+			drift = math.Max(drift, upperAbs(sub(b, a)))
+		}
+		for _, t := range []iv{t0, t1} {
+			s, err := cl.sweep(w, t)
+			if err != nil {
+				return 0, err
+			}
+			sweep = math.Max(sweep, upperAbs(s))
+			radius = math.Max(radius, upperAbs(sub(w.radius, mul(ivQ(w.sigma, 1), t))))
+		}
+		phi := proofbound.AbsSumUpper(proofbound.UpRound(sweep/float64(count)), drift)
+		worst = math.Max(worst, proofbound.AbsSumUpper(
+			proofbound.ProductUpper(radius, proofbound.ProductUpper(phi, phi))/8,
+			proofbound.ProductUpper(step, phi)/4))
+	}
+	return proofbound.AbsSumUpper(worst, sag), nil
 }
 
-// arcWindow is arc walk w's start angle and signed sweep at amount t.
-func arcWindow(cl *conicLoop, w *conicWalk, t float64) (float64, float64, error) {
+// startAngle is arc walk w's start angle at t = 0; a whole circle starts at 0.
+func startAngle(cl *conicLoop, w *conicWalk) (iv, error) {
 	if w.from < 0 {
-		return 0, floatOf(w.sweep0), nil
+		return ivQ(0, 1), nil
 	}
-	sweep, err := cl.sweep(w, ivF(t))
-	if err != nil {
-		return 0, 0, err
-	}
-	// The start turns continuously from its angle at t = 0.
 	base, err := cl.corners[w.from].at(ivQ(0, 1))
 	if err != nil {
-		return 0, 0, err
+		return iv{}, err
 	}
-	a0 := math.Atan2(floatOf(base[1])-w.CV, floatOf(base[0])-w.CU)
-	swung, err := cl.corners[w.from].swung(ivF(t))
-	if err != nil {
-		return 0, 0, err
+	y, x := sub(base[1], w.c[1]), sub(base[0], w.c[0])
+	if below(x) {
+		// Turn by a half turn, so that the box stays clear of the branch cut.
+		return add(angle(neg(y), neg(x)), mul(proofbound.TwoPiInterval(), ivQ(1, 2))), nil
 	}
-	return a0 + floatOf(swung), floatOf(sweep), nil
+	return angle(y, x), nil
 }
 
 // ringAt is one loop's section at amount t: for each walk its start corner and
-// its interior stations, the end corner belonging to the next walk.
-func ringAt(cl *conicLoop, t float64, counts []int) ([]sectionrecord.Point2, error) {
-	var out []sectionrecord.Point2
+// its interior stations, the end corner belonging to the next walk. moved bounds
+// each point's distance from its denoted station.
+func ringAt(cl *conicLoop, t iv, counts []int) (pts []sectionrecord.Point2, moved []float64, err error) {
+	hold := func(p vec) {
+		u, v := floatOf(p[0]), floatOf(p[1])
+		pts = append(pts, sectionrecord.Point2{U: u, V: v})
+		moved = append(moved, proofbound.AbsSumUpper(
+			proofbound.IntervalFloatError(p[0], u), proofbound.IntervalFloatError(p[1], v)))
+	}
 	for i := range cl.walks {
 		w := &cl.walks[i]
 		if w.from >= 0 {
-			p, err := cl.corners[w.from].at(ivF(t))
+			p, err := cl.corners[w.from].at(t)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			out = append(out, sectionrecord.Point2{U: floatOf(p[0]), V: floatOf(p[1])})
+			hold(p)
 		}
 		if !w.IsCircular() {
 			continue
 		}
-		start, sweep, err := arcWindow(cl, w, t)
+		start, err := startAngle(cl, w)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		radius := floatOf(w.radius) - float64(w.sigma)*t
+		if w.from >= 0 {
+			swung, err := cl.corners[w.from].swung(t)
+			if err != nil {
+				return nil, nil, err
+			}
+			start = add(start, swung)
+		}
+		sweep, err := cl.sweep(w, t)
+		if err != nil {
+			return nil, nil, err
+		}
+		radius := sub(w.radius, mul(ivQ(w.sigma, 1), t))
 		first := 1
 		if w.from < 0 {
 			first = 0
 		}
 		for k := first; k < counts[i]; k++ {
-			a := start + sweep*float64(k)/float64(counts[i])
-			out = append(out, sectionrecord.Point2{U: w.CU + radius*math.Cos(a), V: w.CV + radius*math.Sin(a)})
+			sin, cos, ok := proofbound.RadSinCosSpan(add(start, mul(sweep, ivQ(int64(k), int64(counts[i])))))
+			if !ok {
+				return nil, nil, errConicUnbounded
+			}
+			hold(vec{add(w.c[0], mul(radius, cos)), add(w.c[1], mul(radius, sin))})
 		}
 	}
-	return out, nil
+	return pts, moved, nil
 }

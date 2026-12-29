@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -145,21 +146,18 @@ func (p poly) mul(o poly) poly {
 }
 
 func (p poly) derivative() poly {
-	out := pk(ivQ(0, 1))
+	out := make(poly, max(len(p)-1, 1))
+	out[0] = ivQ(0, 1)
 	for i := 1; i < len(p); i++ {
-		if i == 1 {
-			out[0] = p[1]
-			continue
-		}
-		out = append(out, mul(p[i], ivQ(int64(i), 1)))
+		out[i-1] = mul(p[i], ivQ(int64(i), 1))
 	}
 	return out
 }
 
 func (p poly) eval(x iv) iv {
 	out := ivQ(0, 1)
-	for i := len(p) - 1; i >= 0; i-- {
-		out = add(mul(out, x), p[i])
+	for _, c := range slices.Backward(p) {
+		out = add(mul(out, x), c)
 	}
 	return out
 }
@@ -287,7 +285,8 @@ func analyzeConic(budget *proofbound.WorkBudget, profile momentinput.Profile, wo
 			if err != nil {
 				return nil, err
 			}
-			if boundarywalk.RequireAnalyticWalk(w, "a tapered extrude") != nil {
+			analytic := boundarywalk.RequireAnalyticWalk(w, "a tapered extrude") == nil
+			if !analytic {
 				return nil, nil
 			}
 			raw[i] = survey2d.SideWalk{SegmentWalk: w, Segs: []int{i}}
