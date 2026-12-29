@@ -283,9 +283,15 @@ func split(ctx context.Context, target, tool *Body) ([]*Body, error) {
 }
 
 // splitCut is the Cut surfacetrim.Split builds each side of a plane with. It is in root for booleanBody, which owns the
-// document's evaluation context and the root operand mesher. Nothing it builds is registered.
+// document's evaluation context and the root operand mesher. It takes booleanBody's steps and marks the Cut as a Split
+// piece. Nothing it builds is registered.
 func splitCut(ctx context.Context, target, block *topo.Body, ref provenance.Producer) (*topo.Body, error) {
-	piece, err := booleanBody(ctx, meshbool.OpCut, operandHandle(target), operandHandle(block), ref)
+	a, b := operandHandle(target), operandHandle(block)
+	piece, ok := orthogonalBooleanAt(ctx, documentHandle(a.n.Doc), meshbool.OpCut, a, b, ref)
+	var err error
+	if !ok {
+		piece, err = booleanBodyWith(ctx, meshbool.OpCut, a, b, ref, booleanConfig{splitPiece: true})
+	}
 	if err != nil {
 		if be, ok := errors.AsType[*BooleanError](err); ok && be.Code == BooleanEmpty {
 			return nil, fmt.Errorf(`%w: the tool separates no part of the target`, ErrDegenerate)

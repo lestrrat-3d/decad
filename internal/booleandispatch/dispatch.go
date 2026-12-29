@@ -94,6 +94,40 @@ type Hooks struct {
 	MitreOnMesh *bool
 	// BlendOnMesh prefers the retained mesh for a blend with the same selected edges.
 	BlendOnMesh *bool
+	// SplitPiece marks the private Cut that Split by a plane builds a piece with.
+	SplitPiece bool
+	// crossing is what splitCrossing proved of that Cut's operands, for the tilted evaluator.
+	crossing crossingPlane
+}
+
+// crossingPlane is a tilted evaluator's admitted plane and the pair it was read from.
+type crossingPlane struct {
+	target, tool *topo.Body
+	plane        *tiltedcut.Plane
+	// straddles says that the plane provably takes part of the target and leaves part of it.
+	straddles bool
+}
+
+// of is the plane where a and b are the pair it was read from, and nil otherwise.
+func (c crossingPlane) of(a, b *topo.Body) *tiltedcut.Plane {
+	if c.target != a || c.tool != b {
+		return nil
+	}
+	return c.plane
+}
+
+// splitCrossing reads the tilted evaluator's plane of a Split piece's Cut, and whether it provably takes part of the
+// target and leaves part of it (agent-docs/prism-boolean-design.md Part T §1). lyingpair has no answer for such a pair.
+// It reads nothing under a carried work budget.
+func splitCrossing(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, hooks Hooks) crossingPlane {
+	if !hooks.SplitPiece || op != meshbool.OpCut || proofbound.CarriedWork(ctx) != nil {
+		return crossingPlane{}
+	}
+	plane, ok := booleaneval.AdmitTiltedCut(a, b)
+	if !ok {
+		return crossingPlane{}
+	}
+	return crossingPlane{target: a, tool: b, plane: &plane, straddles: plane.Straddles(a)}
 }
 
 type meshOnlyKey struct{}
@@ -829,13 +863,16 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 	}
 	// agent-docs/prism-boolean-design.md Part L: a result that is one operand or nothing.
 	if !hooks.Ordinary && !hooks.MatchingFaces && !needsInsetMesh(a, b) {
-		if n, ok, err := lyingpair.Boolean(ctx, op, env, a, b); err != nil {
-			return nil, hooks.AsBooleanError(op, err)
-		} else if ok {
-			if hooks.Partial != nil {
-				*hooks.Partial = true
+		// A Split piece whose plane provably crosses the target skips the search for a lying pair.
+		if hooks.crossing = splitCrossing(ctx, op, a, b, hooks); !hooks.crossing.straddles {
+			if n, ok, err := lyingpair.Boolean(ctx, op, env, a, b); err != nil {
+				return nil, hooks.AsBooleanError(op, err)
+			} else if ok {
+				if hooks.Partial != nil {
+					*hooks.Partial = true
+				}
+				return n, nil
 			}
-			return n, nil
 		}
 	}
 	// agent-docs/prism-boolean-design.md Part L: a join of solids that are apart keeps both records.
@@ -1180,7 +1217,7 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	var tilted bool
 	var err error
 	if !hooks.Ordinary {
-		eval, tilted, err = booleaneval.TiltedCut(ctx, op, a, b, hooks.Mesher, scale)
+		eval, tilted, err = booleaneval.TiltedCut(ctx, op, a, b, hooks.Mesher, scale, hooks.crossing.of(a, b))
 	}
 	if tilted && hooks.Partial != nil {
 		*hooks.Partial = true

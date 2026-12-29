@@ -229,6 +229,41 @@ func (p Plane) Reaches(target *topo.Body) bool {
 	return lowest+min(z0, z1)+at < off && highest+max(z0, z1)+at > -off
 }
 
+// Straddles reports whether p provably takes part of target and leaves part of it, where CrossingPlane gave p for target:
+// the upright edge at the start of the first whole line of target's outer outline has its two ends strictly on opposite
+// sides of p. The end behind p lies strictly inside the tool, so the two share volume; the other end lies outside it, so
+// some of target stays. false proves nothing.
+func (p Plane) Straddles(target *topo.Body) bool {
+	pp, ok := straight(target)
+	if !ok {
+		return false
+	}
+	m, err := slantend.MapOf(pp.Frame, pp.Xform)
+	if err != nil {
+		return false
+	}
+	for _, seg := range pp.Profile.Outer.Segments {
+		line, ok := seg.(sectionrecord.LineSeg)
+		if !ok || min(line.TStart, line.TEnd) != 0 || max(line.TStart, line.TEnd) != 1 {
+			continue
+		}
+		var sides [2]int
+		for i, level := range [2]float64{pp.Z0, pp.Z1} {
+			at := ratVec{proofarith.FloatRat(line.Start.U), proofarith.FloatRat(line.Start.V), proofarith.FloatRat(level)}
+			if at[0] == nil || at[1] == nil || at[2] == nil {
+				return false
+			}
+			var world ratVec
+			for k := range world {
+				world[k] = new(big.Rat).Add(m.O[k], dot(m.L[k], at))
+			}
+			sides[i] = dot(p.Normal, world).Cmp(p.Offset)
+		}
+		return sides[0]*sides[1] < 0
+	}
+	return false
+}
+
 // unit is p in floats, with a normal of length 1.
 func (p Plane) unit() (r3.Vec, float64, bool) {
 	size := proofbound.RatSqrtUp(dot(p.Normal, p.Normal))
