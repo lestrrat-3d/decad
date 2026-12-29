@@ -55,7 +55,9 @@ func flatResult(out *meshbool.StitchedMesh, flat meshbool.FlatBounds, srcs [2][]
 				continue
 			}
 			if e := &known[v]; e.group != src+1 {
-				bound, ok := flat[meshbool.FlatCorner{Src: src, At: at}]
+				corner := meshbool.FlatCorner{Src: src, At: at}
+				bound, ok := flat[corner]
+				bound = max(bound, out.Inserted[corner])
 				if _, merged := out.Merged[at]; merged || !ok {
 					bound = math.Inf(1)
 				}

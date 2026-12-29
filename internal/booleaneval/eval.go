@@ -1535,7 +1535,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		// The result holds the Boolean with the shifted second mesh. Where two walls lie on one another the shift
 		// leaves it strips that the Boolean of the operands themselves lacks, or takes some away. No reading is
 		// made here, so the close parts are charged alone, each facet of the second mesh with the shift added.
-		unclear, err := closeParts(ctx, bmA, bmB, meshbool.Shifted{Shift: surfaceMove, Op: op, MovedPlanes: planesMoved, Unmoved: planesUnmoved})
+		unclear, err := closeParts(ctx, ma, mb, bmA, bmB, meshbool.Shifted{Shift: surfaceMove, Op: op, MovedPlanes: planesMoved, Unmoved: planesUnmoved})
 		if err != nil {
 			return Evaluation{}, err
 		}

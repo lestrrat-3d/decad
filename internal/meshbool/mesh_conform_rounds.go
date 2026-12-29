@@ -34,6 +34,9 @@ type conformSession struct {
 	// round's facets is proven to hold no vertex (settledEdges).
 	settled func(ti, a, b int, tau2 float64) bool
 	low     *lowerClaims
+	// inserted, when set, takes the bound of each facet a vertex is inserted into, by the facet's source and the
+	// vertex's place.
+	inserted FlatBounds
 }
 
 // once is conformOnceBudget for the session's vertices: the first call builds
@@ -63,7 +66,7 @@ func (c *conformSession) once(ctx context.Context, budget *proofbound.WorkBudget
 			}
 		}
 	}
-	return conformSplitPass(ctx, budget, c.scan, c.memo, verts, tris, src, bounds, xbeta, c.low, c.settled)
+	return conformSplitPass(ctx, budget, c.scan, c.memo, verts, tris, src, bounds, xbeta, c.low, c.settled, c.inserted, approx)
 }
 
 // conformRounds runs conforming rounds until one splits nothing, each round
@@ -77,14 +80,14 @@ func conformRounds(ctx context.Context, newBudget func() *proofbound.WorkBudget,
 // settled reports as proven to hold no vertex; settled may be nil.
 func conformRoundsSettled(ctx context.Context, newBudget func() *proofbound.WorkBudget, verts []proof.Xpt, approx []r3.Vec,
 	tris *[][3]int, src *[]int, bounds *[]float64, xbeta []float64, settled func(ti, a, b int, tau2 float64) bool) error {
-	return conformRoundsLow(ctx, newBudget, verts, approx, tris, src, bounds, xbeta, nil, settled)
+	return conformRoundsLow(ctx, newBudget, verts, approx, tris, src, bounds, xbeta, nil, settled, nil)
 }
 
 // conformRoundsLow is conformRoundsSettled that splits the lower claims as it splits the claims; low may be nil.
 func conformRoundsLow(ctx context.Context, newBudget func() *proofbound.WorkBudget, verts []proof.Xpt, approx []r3.Vec,
 	tris *[][3]int, src *[]int, bounds *[]float64, xbeta []float64, low *lowerClaims,
-	settled func(ti, a, b int, tau2 float64) bool) error {
-	session := conformSession{settled: settled, low: low}
+	settled func(ti, a, b int, tau2 float64) bool, inserted FlatBounds) error {
+	session := conformSession{settled: settled, low: low, inserted: inserted}
 	for round := 0; ; round++ {
 		if round > 6 {
 			return fmt.Errorf(`%w: the conforming pass did not converge`, decaderr.ErrBooleanFailed)

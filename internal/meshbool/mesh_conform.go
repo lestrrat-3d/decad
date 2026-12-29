@@ -48,7 +48,7 @@ func conformOnceBudget(ctx context.Context, budget *proofbound.WorkBudget, verts
 // memo (see conformEdgeMemo).
 func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *ConformScan, memo *conformEdgeMemo,
 	verts []proof.Xpt, tris *[][3]int, src *[]int, bounds *[]float64, xbeta []float64, low *lowerClaims,
-	settled func(ti, a, b int, tau2 float64) bool) (bool, error) {
+	settled func(ti, a, b int, tau2 float64) bool, inserted FlatBounds, approx []r3.Vec) (bool, error) {
 	var outTris [][3]int
 	var outSrc []int
 	var outBounds, outLow []float64
@@ -57,7 +57,7 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 		if err := budget.Step(); err != nil {
 			return false, err
 		}
-		inserted := [3][]int{}
+		onEdge := [3][]int{}
 		for k := range 3 {
 			a, b := tri[k], tri[(k+1)%3]
 			if settled != nil && settled(ti, a, b, scan.Tau2) {
@@ -71,10 +71,10 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 				if err := SortAlongEdge(budget, verts, a, b, hits); err != nil {
 					return false, err
 				}
-				inserted[k] = hits
+				onEdge[k] = hits
 			}
 		}
-		if inserted[0] == nil && inserted[1] == nil && inserted[2] == nil {
+		if onEdge[0] == nil && onEdge[1] == nil && onEdge[2] == nil {
 			if splitAny {
 				outTris = append(outTris, tri)
 				outSrc = append(outSrc, (*src)[ti])
@@ -94,20 +94,23 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 			}
 		}
 		splitAny = true
-		for _, hits := range inserted {
+		for _, hits := range onEdge {
 			for _, h := range hits {
 				xbeta[h] = max(xbeta[h], (*bounds)[ti])
+				if inserted != nil {
+					inserted.add((*src)[ti], approx[h], (*bounds)[ti])
+				}
 				if low != nil {
 					low.x[h] = max(low.x[h], low.facet[ti])
 				}
 			}
 		}
 		poly := []int{tri[0]}
-		poly = append(poly, inserted[0]...)
+		poly = append(poly, onEdge[0]...)
 		poly = append(poly, tri[1])
-		poly = append(poly, inserted[1]...)
+		poly = append(poly, onEdge[1]...)
 		poly = append(poly, tri[2])
-		poly = append(poly, inserted[2]...)
+		poly = append(poly, onEdge[2]...)
 		newTris, err := TriangulatePlanarPolygon(ctx, verts, poly)
 		if err != nil {
 			return false, err

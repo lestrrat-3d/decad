@@ -999,14 +999,15 @@ the one true corner of the face there, whichever facet of the face stated it.
 
 **Per result facet.** `Own` is the largest recorded figure of its corners plus the stitch's `Move`, and never more than
 the facet's `δ`. A corner with no record takes its `β`. That is sound because `β(v)` bounds the true corner of every
-face at `v`. So does a held corner that stands for several exact ones, for one the weld or the retry moved off its own rounding, or
-for the middle of a collapsed facet's split, or that a conforming split put on another facet's edge and raised
-(`StitchedMesh.Merged`): their figures lack a charge their `β` has. The chords and reach of a group are its operand
-face's, unchanged: a Boolean keeps a subset of the face, so every trim arc of the result that came from the operand lies
-by one of them. When a Union merges flush faces into one group (union-face-merge-design.md), the new group takes the
-chords of all its members and their largest reach (`FlatRecord.Regroup`). A group with a figure and no reach drops the
-record. An arc the Boolean itself made is a rim. Its bound is in the figures or the `β` of the
-corners on it, and `Own` states no more there than `δ` does.
+face at `v`. So does a held corner that stands for several exact ones, for one the weld or the retry moved off its own
+rounding, or for the middle of a collapsed facet's split (`StitchedMesh.Merged`): their figures lack a charge their `β`
+has. A corner that a conforming split put on a facet's edge takes that facet's bound into its figure on the facet's face
+(`StitchedMesh.Inserted`), also where its `β` is larger already. Its figures on other faces do not change. The chords
+and reach of a group are its operand face's, unchanged: a Boolean keeps a subset of the face, so every trim arc of the
+result that came from the operand lies by one of them. When a Union merges flush faces into one group
+(union-face-merge-design.md), the new group takes the chords of all its members and their largest reach
+(`FlatRecord.Regroup`). A group with a figure and no reach drops the record. An arc the Boolean itself made is a rim.
+Its bound is in the figures or the `β` of the corners on it, and `Own` states no more there than `δ` does.
 
 **When it is stated.** The result of a plain attempt only: no replay, no shift, no moved operand or gap, and no zone
 charge, which raises bounds after the pieces are kept. A result with no gain states none. The record is read only while
@@ -1019,8 +1020,9 @@ rounding of the facet's corners and of the chord ends. An exact rotation, a repl
 A held mesh states its own `β`, so `planarVertexBounds` does not run on it; only the per-facet bound of a facet clear of
 its face's chords falls to `Own`. A surface patch that raises a facet's bound raises `Own` with it
 (`BoolMesh.RaiseFacets`). The area reading of a Boolean (`booleaneval.areaOperand`) does not use the record of a held
-mesh: it would charge each small facet its own `Own`, which can add up to more than the mesh's one area slack. A gap
-retry's shifted copy drops the record (`boolshift.carryPlanar`), as the copy reads its vertices' `β` as a held mesh does.
+mesh, and takes its facets' bounds from the `β` of their corners (`wholeBounds`): the record would charge each small
+facet its own `Own`, which can add up to more than the mesh's one area slack. A gap retry's shifted copy drops the
+record (`boolshift.carryPlanar`), as the copy reads its vertices' `β` as a held mesh does.
 
 ## 4. Consumers
 

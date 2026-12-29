@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"math/big"
 	"math/bits"
@@ -32,9 +31,11 @@ type StitchedMesh struct {
 	// Move bounds how far the rounding and the splits of nearly flat facets after it (splitCollapsed) took any point of
 	// the exact surface.
 	Move float64
-	// Merged holds the places where the rounding put more than one exact vertex or one that is not its own rounding, the
-	// split middles, and the vertices a conforming split raised.
+	// Merged holds the places where the rounding put more than one exact vertex or one that is not its own rounding, and
+	// the split middles.
 	Merged map[r3.Vec]struct{}
+	// Inserted holds, for each vertex a conforming split put on a facet's edge, that facet's bound on its source face.
+	Inserted FlatBounds
 	// Settled is what this stitch proved of the facets its rounding left
 	// alone, or nil (topo.Settled).
 	Settled *topo.Settled
@@ -239,15 +240,9 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 	if opts.Lower {
 		low = lowerClaimsOf(kept, tris, len(xverts))
 	}
-	claims := slices.Clone(xbeta)
-	if err := conformRoundsLow(ctx, newBudget, xverts, approx, &tris, &src, &facetBound, xbeta, low, whole.settledEdges(approx, len(tris))); err != nil {
+	inserted := FlatBounds{}
+	if err := conformRoundsLow(ctx, newBudget, xverts, approx, &tris, &src, &facetBound, xbeta, low, whole.settledEdges(approx, len(tris)), inserted); err != nil {
 		return nil, err
-	}
-	raised := map[r3.Vec]struct{}{} // by a split that inserted the vertex into another facet
-	for i, beta := range claims {
-		if xbeta[i] > beta {
-			raised[approx[i]] = struct{}{}
-		}
 	}
 	if opts.Coplanar != nil {
 		if err := auditContactManifold(tris, xverts, opts.Coplanar); err != nil {
@@ -270,7 +265,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 				out, err = nil, opts.inject
 			}
 			if err == nil {
-				maps.Copy(out.Merged, raised)
+				out.Inserted = inserted
 				if low != nil {
 					out.LowerBound, err = out.lowerBounds(ctx, simplified.XLow)
 				}
@@ -289,7 +284,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 	if err != nil {
 		return nil, err
 	}
-	maps.Copy(out.Merged, raised)
+	out.Inserted = inserted
 	// Before settle, which releases the map from the exact vertices.
 	if low != nil {
 		if out.LowerBound, err = out.lowerBounds(ctx, low.x); err != nil {
