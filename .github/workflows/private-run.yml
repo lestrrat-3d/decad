@@ -25,9 +25,6 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 355
-    # Holds the App key. The repository setting allows this environment from the default branch only, which a
-    # workflow edited on another branch cannot change.
-    environment: private-run
     steps:
       # An input is printed wherever a step's env or `with` names it, so the raw values are read from the event file
       # and only checked values go on.
@@ -62,7 +59,7 @@ jobs:
         uses: ./.github/actions/private-tests
         with:
           app-id: ${{ vars.DECAD_TEST_APP_ID }}
-          private-key: ${{ secrets.PRIVATE_RUN_APP_PRIVATE_KEY }}
+          private-key: ${{ secrets.DECAD_TEST_APP_PRIVATE_KEY }}
           ref: ${{ steps.request.outputs.ref }}
           destination: ${{ runner.temp }}/private-work
 
