@@ -3762,7 +3762,6 @@
 15	0.01	TestPathPatternSpacingFollowsThePath
 15	0.01	TestPatternCopiesStacked
 15	19.50	TestPatternUnionKeepsLobesThatMissTheBaseByAMicronApart
-15	38.40	TestPatternUnionManyCopies
 15	0.10	TestPatternedFallsBackToUnion
 15	4.60	TestPlacedRetainedSlabRefusesUnprovedCarrier
 15	0.01	TestPlacementCommandsRefuseNilContext
@@ -3878,8 +3877,6 @@
 15	14.10	TestVerifyCoaxialRevolveReach
 15	9.60	TestVerifyCoaxialSeparator
 15	0.01	TestVerifyDiagnosticsInterference
-15	48.00	TestVerifyHistoryCopyEndCap
-15	63.60	TestVerifyHistoryCopyLiftTranslation
 15	3.60	TestVerifyHistorySeparator
 15	8.30	TestVerifyJointBoxBlocked
 15	0.30	TestVerifyJointBoxPendulumUnderSlide
@@ -4141,6 +4138,7 @@
 7	0.10	TestMouthBoundNearTheShaftsSide
 1	1.00	TestPlacedShaftBoredThenMoved
 12	1.00	TestSectionCrossingBars
+12	63.60	TestVerifyHistoryCopyLiftTranslation
 1	16.90	TestRefineOfExactBars
 7	11.40	TestStepsAfterExactBars
 7	22.40	TestBoxOnExactPipe
@@ -4160,6 +4158,7 @@
 14	0.43	TestCountersunkFlangeIsExact
 14	1	TestFlatRingPartsInertia
 0	2.22	TestCountersinkNearTheHubGoesToTheMesh
+0	38.40	TestPatternUnionManyCopies
 5	0.40	TestUnionKeepsAWholeBall
 7	0.10	TestShellOpensAnObliqueSide
 4	0.40	TestChamferLoopThroughDisplacedCorners
@@ -4178,6 +4177,7 @@
 1	0.50	TestPointLocationFilledRoot
 3	0.20	TestPointDistanceUnverifiedDrill
 13	0.20	TestPointDistanceUnverifiedCrossing
+13	48.00	TestVerifyHistoryCopyEndCap
 14	0.10	TestPointDistanceUnverifiedEdge
 5	0.10	TestPointDistanceUnverifiedMouth
 4	0.50	TestVerifyReadsTheGapOfACutBodyFromItsFaces
