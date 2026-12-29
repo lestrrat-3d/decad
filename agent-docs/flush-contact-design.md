@@ -551,10 +551,10 @@ neighbour), with S's plane P read exactly. Every true point of C must lie strict
 
 - every held vertex of C lies on one side of P, or on P;
 - every outline edge of C with both ends in P is shared with S (a rim edge);
-- every other edge is either straight and shared with a planar neighbour, with each end beyond its move `β` from P
-  or a rim end, or an arc a builder proved exact (`CurveBounded` with a zero `CurveBound`) on a circle whose axis
-  runs along P and crosses C's plane, whose centre lies on C's side at a distance of at least its radius. A circle
-  that touches P must have an end on P at a rim end.
+- every other edge is either straight and shared with a planar neighbour, with each end beyond its reach from P (the
+  larger of `ρ` (§4.3) and `β`) or a rim end, or an arc a builder proved exact (`CurveBounded` with a zero `CurveBound`)
+  on a circle whose axis runs along P and crosses C's plane, whose centre lies on C's side at a distance of at least its
+  radius. A circle that touches P must have an end on P at a rim end.
 
 So the true C meets P only along its rim, which lies in S's closure. C may have several such neighbours S, and
 each is tried. C, S and a planar F must be proven faces (§4.12), because a held contact in P may be a gap when a wall's
@@ -599,9 +599,6 @@ beside C. A facet of F is beyond P when all of these hold (`facetBeyond`):
 - A seam is an outline edge of F with both ends in P whose neighbour W forms a clear flush pair with S that is not
   `Separated`. A corner that also ends an in-P edge beside any other face is no seam end.
 - Each of its outline edges is straight (§4.3).
-
-The ends of C's straight outline edges must lie on C's side of P by more than their reach too, or in P: §4.10 reads
-their `β` alone.
 
 F, C, S and W must each be a proven face (`provenFace`): it is proven to lie in its held plane (`inTruePlane`), and so is
 every neighbour whose held plane alone makes an outline edge of the face a line (§4.3). A carrier face alone does not
