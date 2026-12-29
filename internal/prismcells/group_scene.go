@@ -220,6 +220,9 @@ func GroupUnionLoops(budget *proofbound.WorkBudget, scene GroupScene) ([]section
 	if ok, err := scene.Delta.SharedSpansBounded(budget, scene.Profiles); err != nil || !ok {
 		return nil, 0, false, err
 	}
+	if apart, err := scene.Delta.wallsApart(budget); err != nil || apart {
+		return nil, 0, false, err
+	}
 	loops, chains, cutDelta, resolved, err := MergeLoopsWithChains(budget, scene.Profiles)
 	if err != nil || !resolved || scene.Delta.sharedDisplaced || scene.Delta.Crossing != 0 {
 		return loops, cutDelta, resolved, err
