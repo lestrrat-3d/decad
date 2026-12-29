@@ -50,7 +50,7 @@ func (rp *rimPlane) at(v r3.Vec) *big.Rat { return ratDot(rp.n, ratSub(ratVec(v)
 // clearOf reports whether held point v, which may move by beta, lies strictly on side sign of P.
 func (rp *rimPlane) clearOf(v r3.Vec, beta float64, sign int) bool {
 	d := rp.at(v)
-	if d.Sign() != sign {
+	if d.Sign() != sign || math.IsInf(beta, 1) {
 		return false
 	}
 	b := new(big.Rat).SetFloat64(beta)
@@ -60,7 +60,9 @@ func (rp *rimPlane) clearOf(v r3.Vec, beta float64, sign int) bool {
 // rimDefers decides face F of bmX against face C of bmY. C is a planar carrier face beside a face S of its own
 // operand; every true point of C lies on one side of S's plane P and meets P only on C's rim edges, shared with S
 // (§4.10). F is then either a carrier face in P flush with S, or a cylinder that meets P along its seam with such a
-// face and whose true contact with C is the seam's certified crossing of the rim (§4.11).
+// face and whose true contact with C is the seam's certified crossing of the rim (§4.11), or a planar face whose close
+// facets each lie beyond such a plane P (§4.12). C may end on several flush faces, so each neighbour S is tried. Past the
+// first, only faces proven to lie where they are held count (provenFace).
 func (ff *FlushFaces) rimDefers(bmX *BoolMesh, F faceFacets, closeF []int, bmY *BoolMesh, C faceFacets, closeC []int) (bool, error) {
 	ox, oy := ff.opOf(bmX), ff.opOf(bmY)
 	if ox == nil || oy == nil || C.source == nil {
@@ -78,6 +80,9 @@ func (ff *FlushFaces) rimDefers(bmX *BoolMesh, F faceFacets, closeF []int, bmY *
 		return false, err
 	}
 	tried := map[int]struct{}{}
+	beyond := map[int]struct{}{}
+	f0 := ox.head(bmX.Src[F.facets[0]])
+	first := true
 	for _, cand := range edges {
 		if _, done := tried[cand.g]; done {
 			continue
@@ -100,9 +105,208 @@ func (ff *FlushFaces) rimDefers(bmX *BoolMesh, F faceFacets, closeF []int, bmY *
 		if !ok {
 			continue
 		}
-		return ff.contactOnRim(ox, F, closeF, oy, fs, C, closeC, rp, rims)
+		if first {
+			if done, err := ff.contactOnRim(ox, F, closeF, oy, fs, C, closeC, rp, rims); err != nil || done {
+				return done, err
+			}
+		}
+		proven, err := ff.provenFaces(ox, f0, oy, fc, fs)
+		if err != nil {
+			return false, err
+		}
+		if proven && !first {
+			if done, err := ff.contactOnRim(ox, F, closeF, oy, fs, C, closeC, rp, rims); err != nil || done {
+				return done, err
+			}
+		}
+		first = false
+		if !proven {
+			continue
+		}
+		if err := ff.addBeyondRim(ox, f0, closeF, oy, fc, fs, rp, beyond); err != nil {
+			return false, err
+		}
 	}
-	return false, nil
+	return len(beyond) > 0 && len(beyond) == len(closeF), nil
+}
+
+// addBeyondRim adds to beyond the facets of closeF whose true pieces lie on the far side of P from C and meet P only on
+// a seam F shares with a face W flush with S (§4.12). F (f0), C (fc) and S (fs) are proven to lie in their held planes,
+// so the true piece of a facet whose outline edges are straight is the triangle on its corners' true points. C must stay
+// on its side of P by its corners' radii too, which can exceed the bounds sideOfRim reads.
+func (ff *FlushFaces) addBeyondRim(ox *flushOperand, f0 *flushFace, closeF []int, oy *flushOperand,
+	fc, fs *flushFace, rp *rimPlane, beyond map[int]struct{}) error {
+	bm := ox.bm
+	straightC, reachC, err := oy.outlineReach(ff.budget, fc)
+	if err != nil {
+		return err
+	}
+	for _, e := range straightC {
+		for _, v := range [2]int{e.a, e.b} {
+			if p := oy.bm.Verts[v]; rp.at(p).Sign() != 0 && !rp.clearOf(p, reachC[v], rp.sense) {
+				return nil
+			}
+		}
+	}
+	straight, reach, err := ox.outlineReach(ff.budget, f0)
+	if err != nil {
+		return err
+	}
+	edges, err := ox.heldOutline(ff.budget, f0)
+	if err != nil {
+		return err
+	}
+	// seam holds the ends of F's edges in P, true where every such edge there borders a face flush with S.
+	seam, flush := map[int]bool{}, map[int]bool{}
+	for _, e := range edges {
+		if rp.at(bm.Verts[e.a]).Sign() != 0 || rp.at(bm.Verts[e.b]).Sign() != 0 {
+			continue
+		}
+		flat, known := flush[e.g]
+		if w := ox.head(e.g); !known {
+			ok, err := ox.provenFace(ff.budget, w)
+			if err != nil {
+				return err
+			}
+			if ok {
+				v, err := ff.pair(bm, w.first, oy.bm, fs.first)
+				if err != nil {
+					return err
+				}
+				flat = v.Clear && !v.Separated
+			}
+		}
+		flush[e.g] = flat
+		for _, v := range [2]int{e.a, e.b} {
+			held, met := seam[v]
+			seam[v] = flat && (held || !met)
+		}
+	}
+	for _, t := range closeF {
+		if err := ff.budget.Step(); err != nil {
+			return err
+		}
+		if ox.facetBeyond(f0, t, rp, seam, straight, reach) {
+			beyond[t] = struct{}{}
+		}
+	}
+	return nil
+}
+
+// provenFaces reports whether provenFace holds for f of ox and for fc and fs of oy.
+func (ff *FlushFaces) provenFaces(ox *flushOperand, f *flushFace, oy *flushOperand, fc, fs *flushFace) (bool, error) {
+	if ok, err := ox.provenFace(ff.budget, f); err != nil || !ok {
+		return false, err
+	}
+	if ok, err := oy.provenFace(ff.budget, fc); err != nil || !ok {
+		return false, err
+	}
+	return oy.provenFace(ff.budget, fs)
+}
+
+// provenFace reports whether f lies in its true plane (inTruePlane), and so does every neighbour that alone makes an
+// outline edge of f a line: readOutline reads that off the neighbour's held plane.
+func (op *flushOperand) provenFace(budget *proofbound.WorkBudget, f *flushFace) (bool, error) {
+	if ok, err := op.inTruePlane(budget, f); err != nil || !ok {
+		return false, err
+	}
+	edges, err := op.heldOutline(budget, f)
+	if err != nil {
+		return false, err
+	}
+	if err := op.readOutline(budget, f); err != nil {
+		return false, err
+	}
+	seen := map[int]struct{}{}
+	for i, e := range edges {
+		if _, done := seen[e.g]; done || !f.outline.Edges[i].Line || op.bm.VertexBound[e.a] == 0 && op.bm.VertexBound[e.b] == 0 {
+			continue
+		}
+		seen[e.g] = struct{}{}
+		if ok, err := op.inTruePlane(budget, op.head(e.g)); err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// inTruePlane reports whether f is a carrier face whose true piece is proven to lie in its held plane. A
+// carrier face alone may lie in a plane that rounding moved off the true one, as a wall does whose place is the rounded sum
+// of its frame's origin and a sketch coordinate (analyticPlaneFacet). A cap's corners were read against the exact plane its
+// record denotes (onCapRecord). A wall states its plane, or shows it by a zero slab. A face an earlier Boolean kept must
+// state it.
+func (op *flushOperand) inTruePlane(budget *proofbound.WorkBudget, f *flushFace) (bool, error) {
+	if f == nil || !f.planar || f.source.DenotationMayDiffer {
+		return false, nil
+	}
+	if carrier, err := op.carrierOf(budget, f); err != nil || !carrier {
+		return false, err
+	}
+	truth := f.source.TruePlane
+	if truth != nil {
+		return truth.Exact() && truth.Names(f.source.Surface), nil
+	}
+	return f.source.CapRecord != nil || !f.source.RetainedTag &&
+		!slices.ContainsFunc(f.facets, func(t int) bool { return op.bm.Slab(t) != 0 }), nil
+}
+
+// outlineReach reads face f's outline and returns its straight edges by their two corners, and how far each outline
+// corner lies at most from its true point (§4.3).
+func (op *flushOperand) outlineReach(budget *proofbound.WorkBudget, f *flushFace) (map[[2]int]outlineEdge, map[int]float64, error) {
+	if err := op.readOutline(budget, f); err != nil {
+		return nil, nil, err
+	}
+	edges, err := op.heldOutline(budget, f)
+	if err != nil {
+		return nil, nil, err
+	}
+	straight, reach := map[[2]int]outlineEdge{}, map[int]float64{}
+	for i, e := range edges {
+		read := f.outline.Edges[i]
+		reach[e.a] = max(read.RA, op.bm.VertexBound[e.a])
+		reach[e.b] = max(read.RB, op.bm.VertexBound[e.b])
+		if read.Straight {
+			straight[[2]int{e.a, e.b}] = e
+		}
+	}
+	return straight, reach, nil
+}
+
+// facetBeyond reports whether facet t of planar face f has each corner's true point on the far side of rp, or on rp at an
+// end of seam, at least one of them beyond it, and no outline edge that could leave the triangle. reach is the outline
+// corners' radius; a corner inside f takes its vertex bound.
+func (op *flushOperand) facetBeyond(f *flushFace, t int, rp *rimPlane, seam map[int]bool,
+	straight map[[2]int]outlineEdge, reach map[int]float64) bool {
+	bm, far := op.bm, false
+	for k, v := range bm.Tris[t] {
+		switch rp.at(bm.Verts[v]).Sign() {
+		case rp.sense:
+			return false
+		case 0:
+			if !seam[v] {
+				return false
+			}
+		default:
+			r, outline := reach[v]
+			if !outline {
+				r = bm.VertexBound[v]
+			}
+			if !rp.clearOf(bm.Verts[v], r, -rp.sense) {
+				return false
+			}
+			far = true
+		}
+		twin, ok := bm.TwinFacet(t, k)
+		if !ok {
+			return false
+		}
+		if bm.Src[twin] != f.src {
+			if _, ok := straight[[2]int{v, bm.Tris[t][(k+1)%3]}]; !ok {
+				return false
+			}
+		}
+	}
+	return far
 }
 
 // sideOfRim checks §4.10 for C (fc, its held outline edges) against neighbour s with plane pl, and returns P with the
