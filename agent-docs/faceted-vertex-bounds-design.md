@@ -611,8 +611,9 @@ every edge. It applies to a Union of two bodies where they stand, neither of the
    first, and then the cells. `cellReading` looks for one shift, no longer than its window's room, that takes a whole convex group of
    cells into a cell both sets are proven to hold. Every cell of the group then has a shift, so the cells need no reading one by
    one. A group counts as the most cells it can have against `maxCells`. A part counts as the most parts its halves can have,
-   with room for the rounding of each middle (`partsBelow`), against `maxCreaseParts`, unless the next window has no bound for it. So wherever this reading answers, `creaseBound` has a
-   bound too. Where it does not, `creaseBound` itself decides. An edge without a bound of the faces ends the reading, and the
+   with room for the rounding of each middle (`partsBelow`), against `maxCreaseParts`, unless the next window has no bound for it. So wherever `hasCreaseBound` answers, `creaseBound` has a
+   bound too. Where it does not, `creaseBound` itself decides. The layer reading below comes before it and proves all edges
+   at once or none. Its proof is its own, so it may answer for an edge that `creaseBound` has no bound for. An edge without a bound of the faces ends the reading, and the
    patches are read as before. A shared point near both boundaries proves a distance and not that the crease is there, so it
    never counts here.
 2. *Area* needs the edges' `windowArea`, which no `E` enters.
@@ -631,6 +632,49 @@ patches do not. `Body.Bounds`, `Body.Area`, `Face.Area` and
 `Verify`'s own checks use it (`Body.SurfaceBounded`, `Body.RunCheck`). Every reader of `E`, and every operation, reads the
 patches and refuses over a loose one as before. `Verify` reads them too where another check leaves the body undecided, to say
 whether the body only touches itself there.
+
+**Layer reading** (`layerReading`, `settleLayers`). It answers the first need of the quick reading for a Union of two bodies
+stacked on one plane, with walls that face outward near every edge. Which ways lead out of a wall does not depend on the
+edge, so each facet is read once for all edges. `δ` is the coarsest facet bound of the two operands.
+
+It holds under these conditions. Where one fails, or its own limit of `maxReadWork` is spent, every edge is read alone.
+
+1. No operand was moved. Near the first edge a facet of each lies on one plane `P`, and the two face each other. That `P`
+   holds their true faces is proven without any rounding (`BoolMesh.ExactSurfaceOf`). A tag that states no departure does
+   not prove it: a wall drawn at 6 mm from a frame at 0.2 mm is held at the rounded sum. An exact cap at that sum closes the
+   gap in the held Union only, and no held boundary lies near the two true faces in the middle of the cap.
+2. Every vertex of the first operand lies on `P` or below it, and every vertex of the second on `P` or above it, by an exact
+   test.
+3. A facet is *flat* where it lies exactly on a plane parallel to `P` that its record names. On `P` it also needs the proof
+   of condition 1, and elsewhere its bound is enough. Two such planes lie at least `4·reach` apart, for `reach` = 20δ plus rounding. Every other facet is a *wall*.
+4. A move is `15δ` long. It leads one of 16 ways along `P`, and up or down by 0.15 of its length. For each edge, one of these
+   ways leads out of every wall within the edge's radius plus `reach`, by at least 0.2 of the move, both rising and falling.
+
+Then the held and the true boundary of the Union lie within `18δ` of one another near each edge:
+
+1. Take a move from a point outside a held operand, or on its wall, that starts in one layer between flat planes and leads
+   away from the nearest of them. It meets no flat facet, and it could enter the operand only against the way of a wall, so
+   it stays outside. All ways within `arcsin 0.2` of it lead out too, so it ends at least `3δ` from every wall of that layer.
+   It ends at least `2.25δ` from every flat plane, `P` too, and so from the held operand across `P`.
+2. The held and the true form of an operand agree at every point farther than `δ` from its held facets. So the end of a move
+   lies outside both *true* operands, although a true wall may reach up to `δ` across `P`, where no held one does.
+3. *From held to true.* A held point `p` of the Union's boundary lies within `δ` of a point of one operand's true boundary,
+   which is in the true Union. Off `P`, move on the side of `p`. On `P`, points outside the held Union come arbitrarily close
+   to `p` on one side of `P`, so move into that side from there, or from `p` where it is on a wall. By 2 the end is outside
+   the true Union, so the true boundary passes within `16δ` of `p`.
+4. *From true to held.* Let `p` be a true point of the Union's boundary. If a held wall lies within `3δ` of it, a move from
+   there ends outside the held Union, so the held boundary passes within `18δ`.
+5. If no held wall lies that close, `p` is within `δ` of a held point `q` on a flat facet. Off `P`, or where `q` is not inside
+   the held Union, `q` is on the held Union's boundary. The case left, `q` on `P` inside the held Union, cannot be. Within
+   `3δ` of `p` the only held facets are flat ones on `P`, so there each held operand fills its side of `P`. Within `2δ` of `p`
+   the true boundaries are those of these facets, which lie on `P` itself by condition 1. So each true operand fills or leaves each side of
+   `P` whole there. At `1.5δ` from `P` it agrees with the held one by 2, so the true Union fills both sides and `p` is inside.
+
+`reach` covers the longest of these paths: `p` may lie `2δ` outside the edge's window, the wall `3δ` farther, and the move
+is `15δ`. Condition 2 is what makes a move that leaves one held operand end outside the other.
+
+Only the existence of the bound is used, and no reading states `18δ`. The areas are those of the edges' windows, found
+through the tube around each edge (`tubeArea`).
 
 **The corner's reach** (`AlongRead.Reach`). The true corner lies within `Radius` of one of the edges that hang together with
 it, so it lies no farther from the held corner than the farthest end of those edges plus their radius. The ends are those

@@ -159,7 +159,8 @@ type BoolMesh struct {
 	// corners of the rim read it (TrueSurface.near).
 	TrueSurfaceOf func(facet int) TrueSurface
 	// ExactSurfaceOf names the plane or the cylinder that holds a facet's true piece, only where that is proven without
-	// any rounding, which a tag's zero departure is not. It is nil on a moved operand. Only besideWall reads it.
+	// any rounding, which a tag's zero departure is not. It is nil on a moved operand. Only besideWall and
+	// provenPlane read it.
 	ExactSurfaceOf func(facet int) TrueSurface
 	// StatedSurfaceOf is TrueSurfaceOf on an attempt that moves no operand, and nil on any other. Only restsOn reads it.
 	StatedSurfaceOf func(facet int) TrueSurface
