@@ -4386,9 +4386,9 @@
 15	0.01	TestR6763375eda93a4f5
 15	0.01	TestR38109297217baab5
 15	0.01	TestR5b3329870e07c892
-15	0.01	TestWallBesideARoundedWall
-15	0.10	TestUnionSunkInARoundedWall
-15	0.05	TestUnionOfAPrismSunkWhole
+15	0.01	TestRe645dd54756c8af7
+15	0.10	TestR75a9dff70e8908bd
+15	0.05	TestR0371379d1753ec40
 15	0.01	TestR0407ac22cc5fe2ed
 15	1.00	TestRd4d71166769e2a70
 15	0.60	TestR4a51c9b33679db07
@@ -4398,5 +4398,5 @@
 15	0.30	TestR3fd6bdfd4a5a928e
 15	0.20	TestRc52583496a81c599
 15	0.30	TestRf6edaa3c260b6b1e
-4	0.09	TestCutExtrudedRoundIsExact
-4	0.02	TestPlanarChamferCut
+4	0.09	TestR056ba689045ad9fb
+4	0.02	TestR9dd83c69e1f27f99

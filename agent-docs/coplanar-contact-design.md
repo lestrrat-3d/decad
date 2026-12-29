@@ -1324,7 +1324,7 @@ planes, and `P'` short of `P`, which is a true gap. An `Intersect` never reads t
 
 ### 20.5 Tests
 
-`TestUnionSunkInARoundedWall` in `apitest/rounded_wall_seat_test.go` covers §20.4. `union_faceted_cap_test.go`:
+`TestR75a9dff70e8908bd` in `apitest/rounded_wall_seat_test.go` covers §20.4. `union_faceted_cap_test.go`:
 
 | Test | Case | Expect |
 |---|---|---|

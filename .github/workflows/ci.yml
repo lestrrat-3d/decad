@@ -97,7 +97,7 @@ jobs:
           set -euo pipefail
           log="$RUNNER_TEMP/disjoint-cut-positive.log"
           go test -mod=readonly -modfile="$RUNNER_TEMP/ce032d8.mod" -count=1 \
-            -run '^Test(CertifiedDisjointRectangleCutUsesExactSavedWitness|CutAfterCoplanarityMissRequiresStrictSeparation)$' \
+            -run '^(TestR9e326590c01874de|TestRd06259ed6c04260c)$' \
             -v ./internal/prismcells
           if go test -mod=readonly -modfile="$RUNNER_TEMP/ce032d8.mod" \
             -count=1 -run '^TestRad77099c0803e860$' \
