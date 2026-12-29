@@ -683,11 +683,12 @@ func filletBandExtent(ctx context.Context, reads *LoopReads, b LoopBand, f Face,
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	contour, err := miterContour(ctx, b, fr.Loop.Corners, coeff, work)
+	corners := b.extentCorners(fr)
+	contour, err := miterContour(ctx, b, corners, coeff, work)
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	loIv, hiIv, err := filletband.ExtentsOf(pieces, fr.Walks, fr.Loop.Corners, fr.Loop.LocalReach(rIv),
+	loIv, hiIv, err := filletband.ExtentsOf(pieces, fr.Walks, corners, fr.Loop.LocalReach(rIv),
 		m, b.Setback.Dc, rIv, sideIv, coeff, contour)
 	if err != nil {
 		return 0, 0, 0, err
@@ -1076,6 +1077,10 @@ func sphereMeridian(alloc topo.Alloc, centre r3.Vec, r float64, convex bool, len
 // for a loop network band its own walks' cut pieces and its octants
 // (filletband.Loop.PiecesNetwork).
 func (b LoopBand) patchPieces(fr FilletLoopRead) ([]filletband.Piece, error) {
+	// A rim arc band ends radially, so the whole loop's patches beside its ends are not on the body.
+	if b.rimArcs(fr) {
+		return fr.Loop.PiecesSelected(b.Selected)
+	}
 	if b.Walks == nil && b.Corners == nil {
 		return fr.Pieces, nil
 	}
@@ -1085,6 +1090,32 @@ func (b LoopBand) patchPieces(fr FilletLoopRead) ([]filletband.Piece, error) {
 		own[i], corners[i] = b.WalkRole(i) == WalkOwn, uint8(b.CornerRole(i))
 	}
 	return fr.Loop.PiecesNetwork(own, corners)
+}
+
+// rimArcs reports a partial band over clockwise arcs, which ends in walls that run radially from them.
+func (b LoopBand) rimArcs(fr FilletLoopRead) bool {
+	for i, on := range b.Selected {
+		if on && i < len(fr.Walks) && fr.Walks[i].IsCircular() && fr.Walks[i].Th1 < fr.Walks[i].Th0 {
+			return true
+		}
+	}
+	return false
+}
+
+// extentCorners is fr's corner classes as b's extent reads them. A rim arc band turns only the corners between two of
+// its own walks: the class of a chain end names no patch of it.
+func (b LoopBand) extentCorners(fr FilletLoopRead) []filletband.Corner {
+	if !b.rimArcs(fr) {
+		return fr.Loop.Corners
+	}
+	n := len(fr.Loop.Corners)
+	out := slices.Clone(fr.Loop.Corners)
+	for k := range out {
+		if !b.Selected[(k+n-1)%n] || !b.Selected[k] {
+			out[k] = filletband.Tangent
+		}
+	}
+	return out
 }
 
 // junctionWalk reports whether walk i of band bi runs along a terminal

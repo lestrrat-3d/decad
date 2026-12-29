@@ -1,7 +1,9 @@
 package decad
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/brepmodify"
@@ -182,7 +184,7 @@ func (c *FilletCommand) TangentChain() *FilletCommand { c.chain.set(); return c 
 func (c *FilletCommand) Do(ctx context.Context) (*Body, error) {
 	var chain func(context.Context) (*Body, error)
 	if !c.chain.on {
-		chain = c.runChain
+		chain = c.runChainOrRim
 	}
 	return runCommandOr(ctx, &c.state, OperationFillet, c.run, chain)
 }
@@ -194,6 +196,50 @@ func (c *FilletCommand) run(ctx context.Context) (*Body, error) {
 // runChain is run with the selection grown along its tangent chain, refused where the chain adds no edge.
 func (c *FilletCommand) runChain(ctx context.Context) (*Body, error) {
 	return fillet(ctx, c.b, c.sel, c.r, modifyoption.FilletConfig{TangentChain: true, LongerChain: true})
+}
+
+// runChainOrRim is runChain, then the arc rim route. Both run only where run refuses, so the rim route changes no
+// call that another route answers.
+func (c *FilletCommand) runChainOrRim(ctx context.Context) (*Body, error) {
+	out, err := c.runChain(ctx)
+	if err == nil || !errors.Is(err, ErrUnsupported) {
+		return out, err
+	}
+	if rim, matched, rimErr := filletArcRim(ctx, c.b, c.sel, c.r); matched || rimErr != nil {
+		return rim, rimErr
+	}
+	return out, err
+}
+
+func filletArcRim(ctx context.Context, b *Body, sel EdgeSelector, r units.Value) (*Body, bool, error) {
+	q, ok := sel.(*EdgeQuery)
+	if !ok || q == nil || b == nil || b.n.Doc == nil || documentHandle(b.n.Doc).requireLive(b) != nil {
+		return nil, false, nil //nolint:nilerr // run reports the selector and the receiver
+	}
+	rmm, rDelta, err := extent.MagnitudeInBounded(r, units.Length, units.Millimeter, "the fillet radius")
+	if err != nil || rDelta != 0 || rmm <= 0 {
+		return nil, false, nil //nolint:nilerr // run reports the radius
+	}
+	matched := false
+	out, err := commitBlend(ctx, OperationFillet, b, blendPick{edges: q},
+		func(ctx context.Context, b *Body, on blendPick, recipe bool) (blended, error) {
+			edges, err := selectBlendEdges(on.edges, b, recipe)
+			if err != nil {
+				return blended{}, err
+			}
+			env := envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx))
+			call := brepmodify.FilletCall{Sel: fmt.Sprint(sel), Edges: edgeNodes(edges), R: rmm, Hooks: modifyHooks()}
+			res, ok, err := brepmodify.ArcRimFillet(ctx, env, bodyNode(b), call)
+			if err != nil || !ok {
+				return blended{}, cmp.Or(err, ErrUnsupported)
+			}
+			matched = true
+			return blended{Body: res, edges: edges}, nil
+		})
+	if !matched {
+		return nil, false, ctx.Err()
+	}
+	return out, true, err
 }
 
 // fillet is Fillet's implementation. ctx is not nil, and the errors it returns

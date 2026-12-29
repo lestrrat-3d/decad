@@ -201,7 +201,8 @@ func (r *State) RewritePartialFillet(sel Sel, selected []bool, blends []*breprec
 		}
 		next := (i + 1) % len(selected)
 		if cl.Walks[i].IsCircular() && !filletband.SphereWalk(cl.Walks[i], amounts[i]) {
-			if !partialTorusWalk(cl.Walks, selected, fr.Loop.Corners, i, sel.Sigma) {
+			if !partialTorusWalk(cl.Walks, selected, fr.Loop.Corners, i, sel.Sigma) &&
+				!rimTorusWalk(cl.Walks, selected, fr.Loop.Corners, i, sel.Sigma) {
 				return breprecord.Payload{}, r.Refuse("SL2", `a selected circular walk has no supported partial-loop patch`)
 			}
 			continue
@@ -802,4 +803,21 @@ func (r *State) partialTerminalChamfer(sel Sel, orig, contour sectionrecord.Loop
 	blend.CutbackA = math.Hypot(blend.FA.U-corner[0], blend.FA.V-corner[1])
 	blend.CutbackB = math.Hypot(blend.FB.U-corner[0], blend.FB.V-corner[1])
 	return nil
+}
+
+// rimTorusWalk reports whether selected clockwise arc i takes an LF3 torus patch on a partial band
+// (agent-docs/modify-design.md Part G §4.3a): the band removes material, and each neighbour is either a selected arc
+// joined at an exact G1 corner or an unselected straight wall. Loop.PiecesSelected admits such a wall only where it
+// runs radially from the arc.
+func rimTorusWalk(walks []survey2d.SideWalk, selected []bool, corners []filletband.Corner, i int, sigma float64) bool {
+	n := len(walks)
+	prev, next := (i+n-1)%n, (i+1)%n
+	w := walks[i]
+	beside := func(k, corner int) bool {
+		if !selected[k] {
+			return walks[k].IsLine()
+		}
+		return walks[k].IsCircular() && corners[corner] == filletband.Tangent
+	}
+	return sigma < 0 && !w.Closed && w.Th1 < w.Th0 && beside(prev, i) && beside(next, next)
 }

@@ -4607,6 +4607,23 @@ recorded foot, and each strip's area, normal and flux charge the contour's
 distance from the true offset and the levels' rounding. The band's volume and
 moments are a complete loop's sums over the strips it has.
 
+**Fillets along rim arcs.** A prism may fillet a chain of arcs with the material
+outside them, as the two rims of a half-round notch, where each free end of the
+chain meets a straight wall that runs radially from the arc: its line passes
+exactly through the arc centre and leaves the arc away from it. Each arc takes
+an outer torus patch of major radius `R + r` and minor radius `r` over its own
+sweep. A radial wall's plane holds the torus axis, so it is a meridian plane: it
+cuts the tube in its own circle, and the patch ends in an exact quarter circle
+of radius `r` there, with no end rate, miter or projection. The selected arcs join each other at
+exact tangent corners, and the chains may lie on both caps
+(`breploop.rimTorusWalk`, `filletband.Loop.PiecesSelected`). The section may
+carry displaced junctions where every carrier is exact
+(`prismrecord.Payload.CarrierRecord` states no segment displacement); the
+rewritten faces keep the section displacement as their own. The route
+(`brepmodify.ArcRimFillet`) runs only after every other fillet route has
+refused. A wall that misses the arc centre, or a radius that consumes it, is
+refused.
+
 **Clearance, for every exact BRep blend.** A rewrite audits the blended face,
 the walls it trims and its end faces in their planes. A face elsewhere, such as
 the floor of a blind bore below the blend, is only met in space. Route E

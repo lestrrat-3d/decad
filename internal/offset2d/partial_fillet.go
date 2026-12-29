@@ -45,6 +45,10 @@ func partialContour(budget *proofbound.WorkBudget, walks []survey2d.SideWalk,
 			// The fillet's meridians stand on filletband.OffsetJoins' exact
 			// feet, so the contour takes the same ones.
 			join = ExactCornerFeet(walks[prev], walks[k], join, amounts[k])
+		} else if !sharpSelected && radialCorner(walks[prev], walks[k], selected[prev], selected[k]) {
+			// The unselected line stays put and the arc's offset circle crosses it. The band's own gate
+			// (breploop.rimTorusWalk) admits the end only where the line runs radially.
+			join, err = sharpMiter(walks[prev], walks[k], amounts[prev], amounts[k], tol)
 		} else {
 			join, err = SharpCornerJoin(walks[prev], walks[k], amounts[prev], amounts[k], tol)
 			if selected[prev] && selected[k] && join.G1 {
@@ -106,4 +110,10 @@ func partialContour(budget *proofbound.WorkBudget, walks []survey2d.SideWalk,
 		}
 	}
 	return segments, joins, capWalk, capArc, nil
+}
+
+// radialCorner reports a free end of a chain at an arc: the selected walk is circular and the unselected one a line.
+func radialCorner(prev, cur survey2d.SideWalk, prevSelected, curSelected bool) bool {
+	return prevSelected != curSelected &&
+		(prevSelected && prev.IsCircular() && cur.IsLine() || curSelected && cur.IsCircular() && prev.IsLine())
 }

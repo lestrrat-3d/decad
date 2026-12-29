@@ -191,6 +191,15 @@ func (l Loop) PiecesSelected(selected []bool) ([]Piece, error) {
 		prev := (k + n - 1) % n
 		if selected[prev] != selected[k] {
 			if l.Walks[prev].Circular || l.Walks[k].Circular {
+				// A torus patch ends in the meridian plane of a wall that runs radially from its arc, so it
+				// needs no end rate.
+				radial, err := radialEnd(l.Walks[prev], l.Walks[k], selected[prev])
+				if err != nil {
+					return nil, err
+				}
+				if radial {
+					continue
+				}
 				return nil, fmt.Errorf(`%w: an open fillet chain ends beside a circular walk`, decaderr.ErrUnsupported)
 			}
 			a, err := direction(l.Walks[prev])
@@ -458,4 +467,30 @@ func reflexPiece(prev, cur Walk, k int) (Piece, error) {
 			M3: ev.scale(1, 3),
 		},
 	}, nil
+}
+
+// radialEnd reports whether the corner from walk a to walk b joins a clockwise arc, a where arcFirst and b otherwise,
+// to a line that leaves it radially, away from the centre. The test is exact on the walks' own floats.
+func radialEnd(a, b Walk, arcFirst bool) (bool, error) {
+	arc, line, corner, far := b, a, a.End, a.Start
+	if arcFirst {
+		arc, line, corner, far = a, b, b.Start, b.End
+	}
+	if !arc.Circular || arc.CCW || line.Circular {
+		return false, nil
+	}
+	c, err := ratPoint(arc.Center)
+	if err != nil {
+		return false, err
+	}
+	at, err := ratPoint(corner)
+	if err != nil {
+		return false, err
+	}
+	to, err := ratPoint(far)
+	if err != nil {
+		return false, err
+	}
+	out, along := at.sub(c), to.sub(at)
+	return out.cross(along).Sign() == 0 && out.dot(along).Sign() > 0, nil
 }

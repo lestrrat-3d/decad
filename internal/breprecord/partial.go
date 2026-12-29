@@ -182,6 +182,11 @@ func attachPartialFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.B
 			straight := w
 			if w.IsCircular() {
 				straight = fr.Walks[prev]
+				if straight.IsCircular() && w.Th1 < w.Th0 {
+					// Two rim arcs: the tangent at their join, as a unit chord across the radius there.
+					ru, rv := w.StartU-w.CU, w.StartV-w.CV
+					straight = survey2d.SideWalk{EndU: -rv, EndV: ru}
+				}
 			}
 			trail[k] = meridian(j.M, sectionrecord.Point2{U: w.StartU, V: w.StartV}, straight, capV, sideV)
 			lead[k] = trail[k]
@@ -270,14 +275,18 @@ func attachPartialFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.B
 			p++
 			continue
 		}
-		if piece.Kind == filletband.InnerTorus && w.IsCircular() && capE != nil {
-			// An LF2 walk between two tangent meridians: the torus about the
-			// walk's centre at the side level, major radius R − r.
+		if (piece.Kind == filletband.InnerTorus || piece.Kind == filletband.OuterTorus) && w.IsCircular() && capE != nil {
+			// An LF2 or LF3 walk between two meridians: the torus about the walk's centre at the side level, major
+			// radius R − r with the material inside the circle and R + r with it outside.
+			major := w.Radius - r
+			if piece.Kind == filletband.OuterTorus {
+				major = w.Radius + r
+			}
 			if !edgeConnects(start, capE.Start, sideE.Start) || !edgeConnects(end, capE.End, sideE.End) {
 				return nil, bandMass{}, fmt.Errorf(`%w: a partial fillet torus patch does not close on its contours`, decaderr.ErrUnsupported)
 			}
 			surf := surfacegeom.Torus{Center: pl.Point(w.CU, w.CV, sideZ), Axis: pl.Dir(0, 0, 1),
-				Major: units.Millimeters(w.Radius - r), Minor: units.Millimeters(r)}
+				Major: units.Millimeters(major), Minor: units.Millimeters(r)}
 			loop := topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{{Edge: sideE, Forward: true},
 				{Edge: end, Forward: end.Start == sideE.End}, {Edge: capE, Forward: false},
 				{Edge: start, Forward: start.Start == capE.Start}},
