@@ -141,6 +141,49 @@ func AppendSliver(budget *proofbound.WorkBudget, cells []ErrorCell, b0, b1, t0, 
 	return cells, nil
 }
 
+// AppendTubes appends one cell per facet of a held mesh whose true surface runs within bound of the facet it lies
+// under. It also returns the sum of the cells' volumes.
+//
+// Moving each true piece straight onto its facet sweeps every point that changes sides, and no point of that motion
+// leaves the points within bound of the facet. So the symmetric difference lies in those tubes. flat, where it
+// is set for a facet, states that the facet stands for a part of a plane and lies within place of that plane. Its piece
+// first moves within the plane, which sweeps nothing, and then onto the facet, within place of it.
+//
+// For a triangle of area A and perimeter P the tube of radius b has the volume 2·A·b + π/2·P·b² + 4/3·π·b³ (Steiner).
+// This is not a displacement times an area, which a distance alone does not prove (agent-docs/tessellation-design.md
+// §11). Each facet charges budget one step.
+func AppendTubes(budget *proofbound.WorkBudget, cells []ErrorCell, verts []r3.Vec, tris [][3]int, flat []bool,
+	bound, place float64) ([]ErrorCell, float64, error) {
+	volumes := make([]float64, 0, len(tris))
+	for i, t := range tris {
+		if err := budget.Step(); err != nil {
+			return nil, 0, err
+		}
+		a, b, c, radius := verts[t[0]], verts[t[1]], verts[t[2]], bound
+		if len(flat) == len(tris) && flat[i] {
+			radius = place
+		}
+		if radius == 0 {
+			continue
+		}
+		volume := tubeVolume(a, b, c, radius)
+		volumes = append(volumes, volume)
+		cells = append(cells, ErrorCell{Box: BoxOf(a, b, c).Grown(radius), Volume: volume})
+	}
+	return cells, proofbound.AbsSumUpper(volumes...), nil
+}
+
+// tubeVolume bounds the volume of the points within radius of the triangle a, b, c.
+func tubeVolume(a, b, c r3.Vec, radius float64) float64 {
+	area := proofbound.PerturbedTriangleAreaUpper(a, b, c, 0)
+	around := proofbound.AbsSumUpper(proofbound.DvLenUpper(proofbound.HeldDelta(b, a)),
+		proofbound.DvLenUpper(proofbound.HeldDelta(c, b)), proofbound.DvLenUpper(proofbound.HeldDelta(a, c)))
+	// 1.6 and 4.2 lie above π/2 and 4π/3.
+	return proofbound.ProductUpper(radius, proofbound.AbsSumUpper(proofbound.ProductUpper(2, area),
+		proofbound.ProductUpper(radius, proofbound.AbsSumUpper(proofbound.ProductUpper(1.6, around),
+			proofbound.ProductUpper(4.2, radius)))))
+}
+
 // MergeCells joins neighbours in cells, each pair to the box and the volume of
 // both, until at most MaxErrorCells are left. It returns cells itself when they
 // already fit. Each cell written charges budget one step.

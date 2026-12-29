@@ -10,9 +10,11 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -396,10 +398,9 @@ func readChamferRuns(body *topo.Body, edges []*topo.Edge, exact bool) (runs []ch
 }
 
 // continues reports whether the walk leaves the end of prev along the tangent it arrived on: the junction is smooth.
-// It reads a junction as tangent below a sine of 1e-7, wider than the
-// touchSine under which chamferLoop.corner takes its tangent shortcut. Between the two
-// a corner's ruling departure is not charged; it is below about 1e-8 mm there, and
-// the area reading takes no such corner beside an arc (chordsHold).
+// It reads a junction as tangent below a sine of 1e-7, wider than touchSine. Between the two the corner is a mitre,
+// and smoothDeparture charges how far it leaves a straight rule. The area reading takes no such corner beside an arc
+// (chordsHold).
 func continues(prev, next loopSeg) bool {
 	v := next.p0
 	tin, tout := tangent(prev, v), tangent(next, v)
@@ -715,9 +716,8 @@ func (r chamferRun) checkExtension(d, reach float64) error {
 
 // arcRunOutCells is how many chords the run-out of an arc run's cutter over the angle alpha takes about a circle of
 // radius up to rmax. The count follows the largest ring, so every ring holds the same number of points.
-func arcRunOutCells(alpha, rmax, sagitta float64) int {
-	step := 2 * math.Acos(1-sagitta/rmax)
-	return max(1, int(math.Ceil(math.Abs(alpha)/step)))
+func arcRunOutCells(alpha, rmax, sagitta float64) (int, error) {
+	return chordsFor(1, alpha, rmax, sagitta)
 }
 
 // arcRunOut is the n points of the circle through from about the centre of seg that follow from, turning alpha: nearest
@@ -761,7 +761,9 @@ func (r chamferRun) runOutArcs(ends [2]runEnd, d, over float64) (runOutArcs, err
 			return runOutArcs{}, err
 		}
 		out.alpha[i] = alpha
-		out.cells[i] = arcRunOutCells(alpha, segs[i].r+reach, r.loop.chordSagitta())
+		if out.cells[i], err = arcRunOutCells(alpha, segs[i].r+reach, r.loop.chordSagitta()); err != nil {
+			return runOutArcs{}, err
+		}
 	}
 	return out, nil
 }
@@ -831,6 +833,129 @@ func (l *chamferLoop) arcRunOutAngle(e runEnd, seg loopSeg, d, over float64) (fl
 	return sign * best, nil
 }
 
+// movedSweep is the azimuth of from about the centre of the arc segment s and the signed turn from there to the point
+// to on the moved arc, between its own end points: a mitre moves them off the source radials.
+func movedSweep(s loopSeg, from, to pt2) (float64, float64, error) {
+	a0 := math.Atan2(from.y-s.c.y, from.x-s.c.x)
+	delta := math.Atan2(to.y-s.c.y, to.x-s.c.x) - a0
+	if !s.ccw {
+		delta = -delta
+	}
+	// A short arc between corners that turn sharply can have its offset consumed, which turns its end points
+	// past each other. That is no sweep to cut.
+	if s.sweep() < math.Pi-1e-6 {
+		// The moved arc turns less than a half turn the same way, or its end points have passed each other.
+		for delta <= -math.Pi {
+			delta += 2 * math.Pi
+		}
+		for delta > math.Pi {
+			delta -= 2 * math.Pi
+		}
+	} else {
+		for delta < -1e-9 {
+			delta += 2 * math.Pi
+		}
+		for delta >= 2*math.Pi-1e-9 {
+			delta -= 2 * math.Pi
+		}
+		if s.sweep() > math.Pi+1e-6 && delta < math.Pi/2 {
+			delta += 2 * math.Pi
+		}
+	}
+	if delta < 1e-9 {
+		return 0, 0, fmt.Errorf(`%w: the offset of a chamfered arc is consumed by its neighbouring corners`,
+			decaderr.ErrUnsupported)
+	}
+	if !s.ccw {
+		delta = -delta
+	}
+	return a0, delta, nil
+}
+
+// chordsFor is the number of chords, at least n, that hold the sagitta over a turn of an arc of radius rho. The count
+// is raised only where n chords do not hold it. A chord of the turn w lies within rho w^2/8 of its circle. That form
+// needs no difference of nearly equal numbers, so a large radius loses nothing, and the count returned is checked with
+// it.
+func chordsFor(n int, turn, rho, sagitta float64) (int, error) {
+	turn = math.Abs(turn) + 0x1p-49 // the rounding of a difference of two azimuths
+	holds := func(cells float64) bool {
+		w := turn / cells
+		return rho*w*w/8*(1+1e-9) <= sagitta
+	}
+	if holds(float64(n)) {
+		return n, nil
+	}
+	cells := math.Ceil(turn * math.Sqrt(rho/(8*sagitta)) * (1 + 1e-9))
+	if cells <= loftmesh.MaxLoftAuditTriangles && !holds(cells) {
+		cells++
+	}
+	if !(cells <= loftmesh.MaxLoftAuditTriangles) || !holds(cells) {
+		return 0, fmt.Errorf(`%w: an arc of radius %.6g mm needs more than %d chords in a chamfer's cutter`,
+			decaderr.ErrUnsupported, rho, loftmesh.MaxLoftAuditTriangles)
+	}
+	return int(cells), nil
+}
+
+// spaceChords raises cells, the number of chords of each segment, where the source arc's own turn asks for too few: a
+// mitre can widen the turn of a moved arc, and the cutter's bound charges the loop's chord sagitta alone. The offsets
+// are those of the cutter's rings in order. A facet joins two neighbouring rings, so each turn is read at the larger
+// radius of a ring and its neighbours, and the margin's offset, whose rings are all one, at its own.
+func (r chamferRun) spaceChords(cells []int, offsets []float64, margin float64) error {
+	for j := range r.count {
+		if !r.seg(j).arc {
+			continue
+		}
+		raise := func(t float64, beside []float64) error {
+			turn, rho, err := r.movedTurn(j, t)
+			if err != nil {
+				return err
+			}
+			for _, u := range beside {
+				mv, err := r.loop.moved(r.seg(j), u)
+				if err != nil {
+					return err
+				}
+				rho = max(rho, mv.r)
+			}
+			cells[j], err = chordsFor(cells[j], turn, rho, r.loop.chordSagitta())
+			return err
+		}
+		for k, t := range offsets {
+			if err := raise(t, offsets[max(k-1, 0):min(k+2, len(offsets))]); err != nil {
+				return err
+			}
+		}
+		if err := raise(-margin, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// movedTurn is the turn of the run's arc segment j moved by t into the material, between the corners it then has, and
+// its moved radius.
+func (r chamferRun) movedTurn(j int, t float64) (float64, float64, error) {
+	l, s := r.loop, r.seg(j)
+	from, to := s.p0.add(l.materialNormal(s, s.p0).scale(t)), s.p1.add(l.materialNormal(s, s.p1).scale(t))
+	var err error
+	if j > 0 {
+		if from, err = l.corner(r.seg(j-1), s, t); err != nil {
+			return 0, 0, err
+		}
+	}
+	if j < r.count-1 {
+		if to, err = l.corner(s, r.seg(j+1), t); err != nil {
+			return 0, 0, err
+		}
+	}
+	mv, err := l.moved(s, t)
+	if err != nil {
+		return 0, 0, err
+	}
+	_, turn, err := movedSweep(s, from, to)
+	return turn, mv.r, err
+}
+
 // polyline is the run's section moved by t into the material, with each end reaching past the run, as the points of a
 // polyline and the arc each span between two points follows. A line end reaches extStart or extEnd along its tangent.
 // An arc end at a convex corner follows its moved circle through runOut.cells points, turning runOut.alpha. cells[j] is
@@ -880,39 +1005,9 @@ func (r chamferRun) polyline(t, extStart, extEnd float64, cells []int, runOut ru
 				return nil, nil, err
 			}
 			from := pts[len(pts)-1]
-			a0 := math.Atan2(from.y-s.c.y, from.x-s.c.x)
-			// Sweep the moved arc between its own end points: a mitre moves them off the source radials.
-			delta := math.Atan2(to.y-s.c.y, to.x-s.c.x) - a0
-			if !s.ccw {
-				delta = -delta
-			}
-			// A short arc between corners that turn sharply can have its offset consumed, which turns its end points
-			// past each other. That is no sweep to cut.
-			if s.sweep() < math.Pi-1e-6 {
-				// The moved arc turns less than a half turn the same way, or its end points have passed each other.
-				for delta <= -math.Pi {
-					delta += 2 * math.Pi
-				}
-				for delta > math.Pi {
-					delta -= 2 * math.Pi
-				}
-			} else {
-				for delta < -1e-9 {
-					delta += 2 * math.Pi
-				}
-				for delta >= 2*math.Pi-1e-9 {
-					delta -= 2 * math.Pi
-				}
-				if s.sweep() > math.Pi+1e-6 && delta < math.Pi/2 {
-					delta += 2 * math.Pi
-				}
-			}
-			if delta < 1e-9 {
-				return nil, nil, fmt.Errorf(`%w: the offset of a chamfered arc is consumed by its neighbouring corners`,
-					decaderr.ErrUnsupported)
-			}
-			if !s.ccw {
-				delta = -delta
+			a0, delta, err := movedSweep(s, from, to)
+			if err != nil {
+				return nil, nil, err
 			}
 			bends := (j > 0 && sharp(j-1)) || (j < r.count-1 && sharp(j))
 			for k := 1; k < cells[j]; k++ {
@@ -956,9 +1051,9 @@ type cutterRings struct {
 }
 
 // chordsHold reports whether every arc chord of sections, one side of a cutter's rings from the top down, holds the
-// sagitta the cutter's bound charges, and that no corner beside an arc is a mitre whose departure layers leaves
-// uncharged because continues reads it as smooth. The chord counts come from the source arcs, and a mitre can widen the sweep of a
-// moved one. A facet joins two neighbouring sections, so the widest chord of the two is read at their larger radius.
+// sagitta the cutter's bound charges, and that no corner beside an arc is a mitre that continues reads as smooth. It
+// checks the counts spaceChords gives. A facet joins two neighbouring sections, so the widest chord of the two is read
+// at their larger radius.
 func (r chamferRun) chordsHold(cells []int, runOut runOutArcs, sections [][]pt2) bool {
 	at := 0
 	if r.seg(0).arc && runOut.cells[0] == 0 {
@@ -1012,8 +1107,10 @@ func (r chamferRun) cutterRings(d, over float64) (cutterRings, error) {
 		s := r.seg(j)
 		cells[j] = 1
 		if s.arc {
-			step := 2 * math.Acos(1-r.loop.chordSagitta()/(s.r+d+over+margin))
-			cells[j] = max(2, int(math.Ceil(s.sweep()/step)))
+			var err error
+			if cells[j], err = chordsFor(2, s.sweep(), s.r+d+over+margin, r.loop.chordSagitta()); err != nil {
+				return cutterRings{}, err
+			}
 			rmin = min(rmin, s.r)
 		}
 	}
@@ -1030,6 +1127,13 @@ func (r chamferRun) cutterRings(d, over float64) (cutterRings, error) {
 		cells: cells, runOut: runOut, extS: extS, extE: extE}
 	for k := range out.heights {
 		out.heights[k] = top + (bottom-top)*float64(k)/float64(layers)
+	}
+	offsets := make([]float64, len(out.heights))
+	for k, h := range out.heights {
+		offsets[k] = d + h
+	}
+	if err := r.spaceChords(cells, offsets, margin); err != nil {
+		return cutterRings{}, err
 	}
 	// curved marks the columns of the rings that move off a straight line between the rings. A column is the path of
 	// one ring point as the setback changes, and it is the same at every height. The margin side is held at one setback,
@@ -1083,9 +1187,6 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 	}
 	layers, heights, rings, curved := cr.layers, cr.heights, cr.rings, cr.curved
 	m := cutterMesh{spaced: cr.spaced, loose: 4 * touchSine * (d + over)}
-	if cr.arcs {
-		m.bound = r.loop.chordSagitta() + cr.departure
-	}
 	n := len(rings[0])
 	// Two neighbouring straight columns bound a planar cell, which the two end rings hold exactly, as they do in a cutter
 	// of two rings. Only a cell beside a curved column needs the rings between, so only a curved column and the columns
@@ -1107,6 +1208,10 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 			m.verts = append(m.verts, l.to3(p, heights[k]))
 			idx[k][j] = len(m.verts) - 1
 		}
+	}
+	m.rims.Place = l.placeBound(m.verts, m.loose)
+	if cr.arcs {
+		m.bound = proofbound.AbsSumUpper(r.loop.chordSagitta(), cr.departure, m.rims.Place)
 	}
 	cellEnd := make([]int, n)
 	faces := r.trueFaces(cr)
@@ -1154,6 +1259,8 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 		cellEnd[j] = len(m.tris)
 		m.rims.part(faces[j], len(m.tris))
 		m.lie(cr.leanOf(j), len(m.tris))
+		// A face past the run's segments is the plane past an arc's end. The margin's walls name none and count as bent.
+		m.rims.flat(faces[j] >= r.count || faces[j] >= 0 && !r.seg(faces[j]).arc, len(m.tris))
 	}
 	if src != nil {
 		r.markCells(&m, cr, src, cellEnd, d, over)
@@ -1179,6 +1286,7 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 	}
 	m.rims.part(-1, len(m.tris))
 	m.lie(leanOuter, len(m.tris))
+	m.rims.flat(true, len(m.tris))
 	for len(m.rims.Cell) > 0 && len(m.rims.Cell) < len(m.tris) {
 		m.rims.Cell = append(m.rims.Cell, -1)
 	}

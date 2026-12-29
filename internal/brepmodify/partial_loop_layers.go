@@ -24,13 +24,14 @@ func (r chamferRun) sharpArcCorner() bool {
 
 // layers is how many layers of rings the chain's cutter steps through between the heights top and bottom, and how far
 // its facets then leave the bevel (layerDeparture). A chain without a sharp corner beside an arc keeps one layer, two
-// rings, which holds the bevel exactly there. Otherwise the layers step up from 2 by one until the departure is within
+// rings, which holds the bevel there to the departure of its smooth junctions (smoothDeparture). Otherwise the layers step up from 2 by one until the departure is within
 // partialSagitta, the fewest that hold it among the counts not passed over, and the cutter's bound carries it. A count
 // that puts an inner ring within a quarter of a layer of the wall's level is passed over (ringNearWall). Only the cells
 // beside a curved column carry the rings between (cutterMesh).
 func (r chamferRun) layers(d, top, bottom float64) (int, float64, error) {
 	if !r.sharpArcCorner() {
-		return 1, 0, nil
+		dep, err := r.layerDeparture(d, []float64{top, bottom})
+		return 1, dep, err
 	}
 	for layers := 2; layers <= maxPartialLayers; layers++ {
 		if ringNearWall(d, top, bottom, layers) {
@@ -95,7 +96,15 @@ func (r chamferRun) layerDepartureWith(d float64, heights []float64, sagitta flo
 	worst := 0.0
 	for j := 0; j+1 < r.count; j++ {
 		a, b := r.seg(j), r.seg(j+1)
-		if (!a.arc && !b.arc) || continues(a, b) {
+		if !a.arc && !b.arc {
+			continue
+		}
+		if continues(a, b) {
+			dep, err := l.smoothDeparture(a, b, d+heights[0], d+heights[len(heights)-1], sagitta)
+			if err != nil {
+				return 0, err
+			}
+			worst = max(worst, dep)
 			continue
 		}
 		corners := make([]pt2, len(heights))
@@ -125,12 +134,46 @@ func (r chamferRun) layerDepartureWith(d float64, heights []float64, sagitta flo
 	return worst, nil
 }
 
+// smoothDeparture bounds how far a cutter's facets leave the bevel at a junction that continues calls smooth, for rings
+// between the offsets t0 and t1. The rings between may skip such a junction's column, so it is read over all of them.
+//
+// A junction that chamferLoop.corner places along the normal moves on a straight line and departs by nothing. Any other
+// one is a mitre. Its distance from the centre of an arc it touches is linear in the offset, and the cosine of its
+// azimuth there is a ratio of two linear functions, so the azimuth moves one way. The mitre therefore lies within its
+// whole turn, times the larger radius, of the straight edge between its two ends. The arc's cells twist by that turn too.
+func (l *chamferLoop) smoothDeparture(a, b loopSeg, t0, t1, sagitta float64) (float64, error) {
+	if touches(a, b) {
+		return 0, nil
+	}
+	p, err := l.corner(a, b, t0)
+	if err != nil {
+		return 0, err
+	}
+	q, err := l.corner(a, b, t1)
+	if err != nil {
+		return 0, err
+	}
+	dep := 0.0
+	for _, s := range []loopSeg{a, b} {
+		if s.arc {
+			rho, dphi := turnAbout(s, p, q)
+			dep = max(dep, rho*dphi+twistWith(s, p, q, sagitta))
+		}
+	}
+	return dep, nil
+}
+
+// turnAbout is the larger distance of p and q from the centre of the arc segment s, and the turn between them there.
+func turnAbout(s loopSeg, p, q pt2) (float64, float64) {
+	turn := math.Atan2(q.y-s.c.y, q.x-s.c.x) - math.Atan2(p.y-s.c.y, p.x-s.c.x)
+	return max(p.dist(s.c), q.dist(s.c)), math.Abs(math.Remainder(turn, 2*math.Pi))
+}
+
 // twistWith is how far a chord of the arc segment s, whose end at the corner moves from p to q, lies inside the cone: the
 // larger radius times the square of the turn about the arc's centre, over 8.
 // The cutter's chords lie within sagitta of their circles.
 func twistWith(s loopSeg, p, q pt2, sagitta float64) float64 {
-	rho := max(p.dist(s.c), q.dist(s.c))
-	dphi := math.Abs(math.Remainder(math.Atan2(q.y-s.c.y, q.x-s.c.x)-math.Atan2(p.y-s.c.y, p.x-s.c.x), 2*math.Pi))
+	rho, dphi := turnAbout(s, p, q)
 	// Each quad of the cutter is split along a diagonal that spans the chord step of the arc, whose sagitta is at most
 	// partialSagitta, and the turn dphi together: its sag is rho (step + dphi)^2 / 8 = (sqrt(sagitta) + sqrt(twist))^2.
 	// The sagitta itself is charged apart, so the twist carries the rest, with the cross term.

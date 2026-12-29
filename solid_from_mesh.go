@@ -173,6 +173,22 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 			return nil, err
 		}
 	}
+	// A mesh that only approximates its surface still states its volume error. One whose facets all stand for planes is its
+	// own true solid.
+	approximate := !chargeSourceVolume && vertexBound > 0 && rims.Bent()
+	var located *topo.LocatedError
+	if approximate {
+		budget := proofbound.NewWorkBudget(ctx)
+		cells, total, err := topo.AppendTubes(budget, make([]topo.ErrorCell, 0, len(tris)), verts, tris, rims.Flat,
+			vertexBound, rims.Place)
+		if err != nil {
+			return nil, err
+		}
+		if cells, err = topo.MergeCells(budget, cells); err != nil {
+			return nil, err
+		}
+		volSymDiff, located = total, topo.NewLocatedError(verts, tris, total, cells, 0)
+	}
 	volume, volumeBound, held, err := booleaneval.VolumeReading(ctx, audit, volSymDiff)
 	if err != nil {
 		return nil, err
@@ -200,6 +216,14 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 			return nil, err
 		}
 	}
+	if approximate {
+		// A facet square to a world axis is not on its true plane: the corners of the mesh are off by rims.Place.
+		for i := range groups {
+			groups[i].Surface, groups[i].Retained = nil, false
+			groups[i].CapRecord, groups[i].HasAxialDelta = nil, false
+			groups[i].HasCentroid = false
+		}
+	}
 	stateMeshRims(src, groups, rims)
 	stateSplitFaces(src, groups, rims.Part)
 	if chargeSourceVolume && vertexBound > 0 {
@@ -213,7 +237,7 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 	node, err := facetedrecord.BuildWithProof(ctx, env, facetedrecord.Payload{
 		HeldChecks: checks,
 		Verts:      verts, Tris: tris, Src: src, Groups: groups,
-		VertexBound: bounds, MeshBound: vertexBound, VolSymDiff: volSymDiff,
+		VertexBound: bounds, MeshBound: vertexBound, VolSymDiff: volSymDiff, Located: located,
 		DPair: diameter, ContactAudited: true, Xform: r3.Identity(),
 	}, audit, measurement.Measurement{Value: units.CubicMillimeters(volume),
 		Exactness: measurement.ExactnessOf(volumeBound), Bound: units.CubicMillimeters(volumeBound)}, held)
