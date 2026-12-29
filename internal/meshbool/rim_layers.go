@@ -29,11 +29,13 @@ const (
 )
 
 // layerReading proves for a Union of two stacked operands that the held and the true boundary stay close together along an
-// edge. One plane parts the operands and holds a face of each, exactly. The flat faces, on planes parallel to it, cut the
-// space into layers. One way along the plane that leads out of every wall near the edge then proves the edge, and which ways
-// lead out of a wall does not depend on the edge (agent-docs/faceted-vertex-bounds-design.md §3.2.5, "Layer reading").
+// edge. One plane parts the held operands and holds a true face of each, proven without any rounding. The flat faces, on
+// planes parallel to it, cut the space into layers. One way along the plane that leads out of every wall near the edge then
+// proves the edge, and which ways lead out of a wall does not depend on the edge
+// (agent-docs/faceted-vertex-bounds-design.md §3.2.5, "Layer reading").
 type layerReading struct {
 	pair  [2]*cornerMesh
+	seam  TrueSurface
 	up    r3.Vec
 	ways  [layerWays]r3.Vec
 	flat  [2][]bool
@@ -46,11 +48,11 @@ func newLayerReading(pair [2]*cornerMesh, ask creaseAsk) *layerReading {
 	if pair[0].op != OpUnion || pair[0].bm.DecidedBound != nil || pair[1].bm.DecidedBound != nil {
 		return nil
 	}
-	seam, ok := layerSeam(pair, ask)
-	if !ok || !layersPart(pair, TriCorners(pair[0].bm, seam)) {
+	f, ok := layerSeam(pair, ask)
+	if !ok || !layersPart(pair, TriCorners(pair[0].bm, f)) {
 		return nil
 	}
-	l := &layerReading{pair: pair, up: pair[0].unitNormal(seam)}
+	l := &layerReading{pair: pair, seam: pair[0].bm.provenPlane(f), up: pair[0].unitNormal(f)}
 	delta := max(pair[0].coarsest, pair[1].coarsest)
 	slack := 64 * cornerSlack * max(pair[0].size, pair[1].size, largestCoordinate(ask.s[0]))
 	l.reach = proofbound.AbsSumUpper(layerReach*delta, slack/layerRise)
@@ -75,11 +77,24 @@ func squareTo(e r3.Vec) (r3.Vec, r3.Vec) {
 	return u, e.Cross(u)
 }
 
-// layerSeam finds a facet of the first operand near the edge that faces one of the second on the same exact plane.
+// provenPlane is the plane that holds facet f's true piece, or none where that is not proven without any rounding. The
+// tag of a wall drawn from a frame may be a rounded plane though it states no departure. Two true faces it holds together
+// may then lie a rounding step apart.
+func (bm *BoolMesh) provenPlane(f int) TrueSurface {
+	if bm.ExactSurfaceOf == nil {
+		return TrueSurface{}
+	}
+	if s := bm.ExactSurfaceOf(f); s.same(s) && s.Plane != nil && onRecord(s, TriCorners(bm, f)) {
+		return s
+	}
+	return TrueSurface{}
+}
+
+// layerSeam finds a facet of the first operand near the edge that faces one of the second, both proven to lie on one plane.
 func layerSeam(pair [2]*cornerMesh, ask creaseAsk) (int, bool) {
 	near := pair[1].nearSegment(ask.s, ask.radius)
 	for _, f := range pair[0].nearSegment(ask.s, ask.radius) {
-		s := pair[0].surfaceOf(f)
+		s := pair[0].bm.provenPlane(f)
 		if s.Plane == nil {
 			continue
 		}
@@ -88,7 +103,7 @@ func layerSeam(pair [2]*cornerMesh, ask creaseAsk) (int, bool) {
 		}
 		n := pair[0].unitNormal(f)
 		for _, g := range near {
-			if n.Dot(pair[1].unitNormal(g)) < -0.999 && s.same(pair[1].surfaceOf(g)) && onRecord(s, TriCorners(pair[0].bm, f)) {
+			if n.Dot(pair[1].unitNormal(g)) < -0.999 && s.same(pair[1].bm.provenPlane(g)) {
 				return f, true
 			}
 		}
@@ -113,9 +128,10 @@ func layersPart(pair [2]*cornerMesh, t [3]r3.Vec) bool {
 	return true
 }
 
-// layFlat finds the flat facets: those that lie exactly on a plane square to up that is also their true surface. It reports
-// false where two such planes are not parallel, or so close that a move from one could come to the other, or where a charge
-// is refused.
+// layFlat finds the flat facets: those that lie exactly on a plane square to up that their record names. On the seam that
+// plane must be proven to hold the true face (provenPlane), because a gap between two true faces there has no held boundary
+// near. Elsewhere the bound of the facet is enough. It reports false where two such planes are not parallel, or so close
+// that a move from one could come to the other, or where a charge is refused.
 func (l *layerReading) layFlat() bool {
 	type plane struct {
 		surface TrueSurface
@@ -141,7 +157,7 @@ func (l *layerReading) layFlat() bool {
 	}
 	for k, m := range l.pair {
 		l.flat[k], l.masks[k] = make([]bool, len(m.bm.Tris)), make([]uint32, len(m.bm.Tris))
-		of := map[int]int{} // the plane of each true face, or -1
+		of := map[int]int{} // the plane of each face, or -1
 		for f := range m.bm.Tris {
 			if f%alongPoll == 0 && !m.pay(min(alongPoll, len(m.bm.Tris)-f)) {
 				return false
@@ -149,13 +165,15 @@ func (l *layerReading) layFlat() bool {
 			if math.Abs(m.unitNormal(f).Dot(l.up)) < 0.999 {
 				continue
 			}
-			tri, face := TriCorners(m.bm, f), m.bm.trueFace(f)
+			tri, face := TriCorners(m.bm, f), m.bm.Src[f]
 			i, ok := of[face]
 			if !ok {
 				if !m.pay(1 + len(planes)) {
 					return false
 				}
-				i = find(m, f, tri)
+				if i = find(m, f, tri); i >= 0 && planes[i].surface.same(l.seam) && m.bm.provenPlane(f).Plane == nil {
+					i = -1
+				}
 				of[face] = i
 			}
 			if i >= 0 {
