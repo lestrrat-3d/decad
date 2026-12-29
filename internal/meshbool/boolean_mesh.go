@@ -83,6 +83,9 @@ type BoolMesh struct {
 	PlanarChords [][][2]r3.Vec
 	PlanarReach  []float64
 	PlanarFull   []float64
+	// HeldRecord marks the planar record of an earlier Boolean's mesh (topo.FlatRecord). PlanarFull[t] is then facet t's
+	// bound without the record. SlabBound[t] is read from that bound too, so it holds beside a curved trim.
+	HeldRecord bool
 	// RimLimit, when set on the first operand of a Union, is the rim bound the caller refuses the result at
 	// (RefuseRimPastPair). The pair pass then refuses as soon as that is certain.
 	RimLimit float64

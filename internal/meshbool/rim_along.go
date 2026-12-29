@@ -226,7 +226,7 @@ func (bm *BoolMesh) compact() *BoolMesh {
 	return &BoolMesh{Verts: bm.Verts, Tris: bm.Tris, Src: bm.Src, VertexBound: bm.VertexBound, FacetBound: bm.FacetBound,
 		SlabBound: bm.SlabBound, lazy: bm.lazy, TrueFace: bm.TrueFace, TrueSurfaceOf: bm.TrueSurfaceOf, SourcePlaneOf: bm.SourcePlaneOf,
 		SourceBound: bm.SourceBound, SourcePlanes: bm.SourcePlanes, DecidedBound: bm.DecidedBound,
-		PlanarFull: bm.PlanarFull, Unplaced: bm.Unplaced, Surface: bm.Surface, LoadSurfaces: bm.LoadSurfaces}
+		PlanarFull: bm.PlanarFull, HeldRecord: bm.HeldRecord, Unplaced: bm.Unplaced, Surface: bm.Surface, LoadSurfaces: bm.LoadSurfaces}
 }
 
 // Kept is what a later reading of bm against an edge needs (KeptNearEdges), without the tables that reading builds again.
@@ -252,7 +252,8 @@ func (bm *BoolMesh) whole(ctx context.Context) (*BoolMesh, error) {
 	out.FacetBound, out.SlabBound, out.lazy = bm.FacetBound, bm.SlabBound, bm.lazy
 	out.TrueFace, out.TrueSurfaceOf, out.SourcePlaneOf = bm.TrueFace, bm.TrueSurfaceOf, bm.SourcePlaneOf
 	out.SourceBound, out.SourcePlanes, out.DecidedBound = bm.SourceBound, bm.SourcePlanes, bm.DecidedBound
-	out.PlanarFull, out.Unplaced, out.Surface, out.LoadSurfaces = bm.PlanarFull, bm.Unplaced, bm.Surface, bm.LoadSurfaces
+	out.PlanarFull, out.HeldRecord = bm.PlanarFull, bm.HeldRecord
+	out.Unplaced, out.Surface, out.LoadSurfaces = bm.Unplaced, bm.Surface, bm.LoadSurfaces
 	out.cornerTree = bm.cornerTree.filled(out.grownBoxes())
 	return out, nil
 }

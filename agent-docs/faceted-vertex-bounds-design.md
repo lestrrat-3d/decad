@@ -1023,11 +1023,14 @@ rounding of the facet's corners and of the chord ends. An exact rotation, a repl
 
 **Reading.** `facetedrecord.Restate` states it on the mesh by face (`Mesh.SetFlatRecord`), and `Mesh.Planar` returns it.
 A held mesh states its own `β`, so `planarVertexBounds` does not run on it; only the per-facet bound of a facet clear of
-its face's chords falls to `Own`. A surface patch that raises a facet's bound raises `Own` with it
-(`BoolMesh.RaiseFacets`). The area reading of a Boolean (`booleaneval.areaOperand`) does not use the record of a held
-mesh, and takes its facets' bounds from the `β` of their corners (`wholeBounds`): the record would charge each small
-facet its own `Own`, which can add up to more than the mesh's one area slack. A gap retry's shifted copy drops the
-record (`boolshift.carryPlanar`), as the copy reads its vertices' `β` as a held mesh does.
+its face's chords falls to `Own`. The slab stays the one the facet's `δ` gives. That `δ` covers a curved trim already,
+so a contact beside one reads this slab, and not the whole face's bound as on a fresh mesh (`BoolMesh.HeldRecord`,
+`agent-docs/faceted-source-retention-design.md` §11). So a record makes no rim wider. A surface patch that raises a
+facet's bound raises `Own` with it (`BoolMesh.RaiseFacets`). The area reading of a Boolean (`booleaneval.areaOperand`)
+does not use the record of a held mesh, and takes its facets' bounds from the `β` of their corners (`wholeBounds`): the
+record would charge each small facet its own `Own`, which can add up to more than the mesh's one area slack. A gap
+retry's shifted copy drops the record (`boolshift.carryPlanar`), as the copy reads its vertices' `β` as a held mesh
+does.
 
 ## 4. Consumers
 
