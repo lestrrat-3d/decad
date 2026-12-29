@@ -451,6 +451,24 @@ func OrientationSignContext(ctx context.Context, vertices []r3.Vec, triangles []
 	return exact.Sign(), nil
 }
 
+// ClosedOrientationSignFilteredReplay is OrientationSignContext on a replay's meter, for a mesh whose closure was
+// already proved. The caller charges the facets the rounded sum reads; that sum allocates nothing. Where it leaves the
+// sign in doubt, ClosedOrientationSignReplay sums exactly and reserves each step on b.
+func ClosedOrientationSignFilteredReplay(ctx context.Context, vertices []r3.Vec, triangles [][3]int, anchor r3.Vec,
+	b *proofbound.ReplayBudget) (int, error) {
+	sum, off, ok := roundedSumStopping(vertices, triangles, anchor, ctx.Err)
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	if ok && math.Abs(sum) > off {
+		if sum < 0 {
+			return -1, nil
+		}
+		return 1, nil
+	}
+	return ClosedOrientationSignReplay(ctx, vertices, triangles, b)
+}
+
 // SixfoldVolume is the sign of the sum OrientationSign reads, six times the signed
 // volume a closed mesh encloses, and a lower bound on the size of that sum. The
 // rounded sum answers where its error bound leaves the sign no doubt, and the exact

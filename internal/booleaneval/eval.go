@@ -1663,13 +1663,11 @@ func composeOccupancy(ctx context.Context, op meshbool.OperationKind, ra, rb *oc
 	return occupancy.Compose(ra, rb, weld, deepTerm, sites)
 }
 
-// requireOutwardOperand is meshbool.RequireOutwardOperand, charging one unit of work a facet on a replay's meter.
+// requireOutwardOperand is meshbool.RequireOutwardOperand, on a replay's meter where there is one.
 func requireOutwardOperand(ctx context.Context, op meshbool.OperationKind, operand int, bm *meshbool.BoolMesh,
 	replay *proofbound.ReplayBudget) error {
 	if replay != nil {
-		if err := replay.SpendWork(ctx, uint64(len(bm.Tris))); err != nil {
-			return err
-		}
+		return meshbool.RequireOutwardOperandReplay(ctx, op, operand, bm, replay)
 	}
 	return meshbool.RequireOutwardOperand(ctx, op, operand, bm)
 }
