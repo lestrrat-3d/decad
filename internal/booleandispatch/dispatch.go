@@ -19,6 +19,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
+	"github.com/lestrrat-3d/decad/internal/chamferarea"
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/crossbore"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -1283,6 +1284,11 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 
 	if err := eval.TightenMass(ctx, body); err != nil {
 		return nil, hooks.AsBooleanError(op, err)
+	}
+	if op == meshbool.OpCut && eval.Shift == nil {
+		if err := chamferarea.Apply(ctx, a, b, body); err != nil {
+			return nil, err
+		}
 	}
 
 	body.OperationWarnings = append(body.OperationWarnings, eval.Diagnostics(op)...)

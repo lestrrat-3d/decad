@@ -87,6 +87,8 @@ type Payload struct {
 	// PointQueryRim describes a blend of a bored shaft's end rim for point queries. A body other than its owner
 	// reads nothing from it.
 	PointQueryRim *RimShaft
+	// ChamferArea is the record of a prism whose corners cone cuts took off (chamfer_area.go).
+	ChamferArea *ChamferAreaRecord
 	// PointSection retains the authenticated Sketch source of a point loft.
 	// Boolean results have nil here; ordinary placement keeps it only for an
 	// exactly identity delta, and exact rotation copies drop it.

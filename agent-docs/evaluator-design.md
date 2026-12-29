@@ -2530,6 +2530,62 @@ so `P` and `Q` are the two operands' patches and share only the rim.
 A cut that crosses a round wall still owes that operand's whole area slack. A
 tighter bound there needs each mesher to say where its area error lies.
 
+### Area of a chamfered prism
+
+Cutting a cone ring off the corners of a flat-sided prism, as on a hex nut or a bolt head, leaves a mesh whose area
+bound stacks the chording of both operands, once for each cut. The true area has a closed form in the two source
+records, so such a `Cut` states that instead (`internal/chamferarea`). Only the body's area changes.
+
+**Input class.** Every test is exact on the recorded floats, with no tolerance. Anything else keeps the mesh's reading.
+
+- The target is a solid prism that no transform or operation rounded: identity placement, no section or level
+  displacement, a frame whose axes are signed coordinate axes. Its outer loop is whole line segments and each hole a
+  whole circle. Or the target is the result of one such `Cut`, still carrying this reading's record.
+- The tool is a full revolution, placed the same way, of a triangle of whole line segments about an axis that is a
+  signed coordinate direction along the prism's sweep.
+- In axis coordinates `(ρ, w)`, `w` the depth from an end face of the prism into it, two corners `P0`, `P1` of the
+  triangle have `w < 0` and one, `P2`, has `w > 0`. The side `P0 P2` meets `w = 0` at `ρ = b > 0` and rises by `t > 0`
+  per unit of `ρ`. `P0.ρ` is below `b`, and `P1.ρ` and `P2.ρ` are at least `R`, the distance from the axis to the
+  farthest corner of the outline.
+- The axis lies inside the outline, every outline line is at least `b` from it, and every hole lies strictly inside
+  radius `b`.
+- The cut's depth `h = t·(R − b)` is below the prism's height `H`. A second cut is at the other face, and the two
+  depths together are below `H`.
+- The `Cut` shifted no operand.
+
+**Removed set.** For `0 ≤ w ≤ P2.w` the triangle's section runs in `ρ` from the side `P0 P2` to the side `P1 P2`.
+`P1 P2` has `ρ ≥ R` at both ends, so up to `ρ = R` the tool is `ρ ≥ b + w/t`. No point of the prism has `ρ > R`, and
+`h ≤ P2.w`. So the tool takes from the prism exactly the points with `0 ≤ w ≤ t·(ρ − b)`. Nothing of the tool at
+`w < 0` is in the prism.
+
+**Area.** Let `O` be the outline, `P` its area and `D` the disk of radius `b` about the axis. `D` lies in `O` and holds
+every hole, so the set taken away stands over `O − D`, a region of area `P − πb²`.
+
+- The end face at `w = 0` keeps only `D` less the holes. It loses `P − πb²`.
+- The cone is the graph `w = t·(ρ − b)` over `O − D`. It adds `(P − πb²)·√(1+t²)`.
+- Each outline side loses a strip of height `t·(ρ − b)`, which is not negative as its line is at least `b` from the
+  axis.
+- No hole, no other face and not the other end face is touched, since `h < H`. Two cuts at opposite faces with
+  `h1 + h2 < H` take away sets that do not meet, so their changes add.
+
+For a side from `q0` to `q1` write `e = q1 − q0`, `L = |e|`, `v = q − c` from the axis point `c`, `k = |v0 × e|`,
+`d = v·e` and `r = |v|`. The distance of the side's line from the axis is `p = k/L`, the position along it from the foot
+of the perpendicular is `x = d/L`, and `ρ = √(p² + x²) = r`. Then
+
+```
+∫ (ρ − b) dx = d1·r1/(2L) − d0·r0/(2L) + k²/(2L²)·(asinh(d1/k) − asinh(d0/k)) − b·L
+```
+
+The area of the prism is `2·(P − Σπr²) + H·(ΣL + Σ2πr)` over the holes' radii `r`, and each cut adds
+`(P − πb²)·(√(1+t²) − 1) − t·Σ∫`. `P`, `b`, `t`, `c`, `d`, `k` and `L²` are rationals. The square roots, `π` and
+`asinh` are enclosed (`proofbound.SqrtInterval`, `AsinhInterval`), so the sum is an interval that holds the true area.
+The body states a float in it with the farthest distance to either end as the bound. The same reading is carried to the
+next cut as the interval, not as the float.
+
+**Publishing.** The reading replaces the mesh's only where it is tighter (`heldmass.TighterArea`). Where the two do
+not meet, the mesh's reading stays and no record is kept: the reading never refuses a `Cut`. The record names the body
+it was read for, so a copy or a placed image ignores it. A placement keeps the area itself (`heldmass.MappedArea`).
+
 ### 9.1 A `Cut` that lost a point of its true boundary
 
 `facetedrecord.Payload.MeshBound` states that every point of the true boundary lies within it of a facet. A flat side of one
