@@ -127,7 +127,7 @@ func (ff *FlushFaces) rimDefers(bmX *BoolMesh, F faceFacets, closeF []int, bmY *
 		if !f0.planar {
 			continue
 		}
-		if err := ff.addBeyondRim(ox, f0, closeF, oy, fc, fs, rp, beyond); err != nil {
+		if err := ff.addBeyondRim(ox, f0, closeF, oy, fs, rp, beyond); err != nil {
 			return false, err
 		}
 	}
@@ -136,22 +136,10 @@ func (ff *FlushFaces) rimDefers(bmX *BoolMesh, F faceFacets, closeF []int, bmY *
 
 // addBeyondRim adds to beyond the facets of closeF whose true pieces lie on the far side of P from C and meet P only on
 // a seam F shares with a face W flush with S (§4.12). F (f0), C (fc) and S (fs) are proven to lie in their held planes,
-// so the true piece of a facet whose outline edges are straight is the triangle on its corners' true points. C must stay
-// on its side of P by its corners' radii too, which can exceed the bounds sideOfRim reads.
+// so the true piece of a facet whose outline edges are straight is the triangle on its corners' true points.
 func (ff *FlushFaces) addBeyondRim(ox *flushOperand, f0 *flushFace, closeF []int, oy *flushOperand,
-	fc, fs *flushFace, rp *rimPlane, beyond map[int]struct{}) error {
+	fs *flushFace, rp *rimPlane, beyond map[int]struct{}) error {
 	bm := ox.bm
-	straightC, reachC, err := oy.outlineReach(ff.budget, fc)
-	if err != nil {
-		return err
-	}
-	for _, e := range straightC {
-		for _, v := range [2]int{e.a, e.b} {
-			if p := oy.bm.Verts[v]; rp.at(p).Sign() != 0 && !rp.clearOf(p, reachC[v], rp.sense) {
-				return nil
-			}
-		}
-	}
 	straight, reach, err := ox.outlineReach(ff.budget, f0)
 	if err != nil {
 		return err
@@ -337,6 +325,10 @@ func (ff *FlushFaces) sideOfRim(oy *flushOperand, fc *flushFace, edges []outline
 	if rp.sense == 0 || len(rims) == 0 {
 		return nil, nil, false, nil
 	}
+	_, reach, err := oy.outlineReach(ff.budget, fc)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	plC := newFacetPlane(bm, fc.first)
 	nC, _ := bm.Norms[fc.first].Vec().Normalize()
 	// kind is 1 for a straight edge, 2 for a circle clear of P, 3 for a tangent circle not yet seen touching P.
@@ -370,7 +362,7 @@ func (ff *FlushFaces) sideOfRim(oy *flushOperand, fc *flushFace, edges []outline
 				if k == 3 {
 					kind[e.g] = 2
 				}
-			} else if k == 1 && !rp.clearOf(bm.Verts[v], bm.VertexBound[v], rp.sense) {
+			} else if k == 1 && !rp.clearOf(bm.Verts[v], reach[v], rp.sense) {
 				return nil, nil, false, nil
 			}
 		}
