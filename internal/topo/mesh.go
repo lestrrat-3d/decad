@@ -102,6 +102,8 @@ type Mesh struct {
 	// (PlanarRecord); planarKey ties it to the mesh it was proven for.
 	planar    *PlanarRecord
 	planarKey facetBoundKey
+	// flat is true where planar is a held mesh's (SetFlatRecord), whose own vertex bounds stand.
+	flat bool
 }
 
 // SetUniformBound makes bound every bound m states. It replaces the bound
@@ -164,6 +166,7 @@ type PlanarRecord struct {
 // global bounds and face-bound map are final. A nil rec leaves the mesh
 // without a record.
 func (m *Mesh) SetPlanarRecord(rec *PlanarRecord) {
+	m.flat = false
 	if rec == nil || len(rec.Own) != len(m.Triangles) {
 		m.planar, m.planarKey = nil, facetBoundKey{}
 		return
@@ -171,6 +174,9 @@ func (m *Mesh) SetPlanarRecord(rec *PlanarRecord) {
 	m.planar = rec
 	m.planarKey = m.facetBoundKey()
 }
+
+// HoldsFlatRecord reports whether SetFlatRecord stated m's planar record.
+func (m *Mesh) HoldsFlatRecord() bool { return m.flat }
 
 // Planar returns the planar record when the mesh is still the one it was
 // proven for, and nil otherwise. It is shared; callers never write it.

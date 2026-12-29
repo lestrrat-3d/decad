@@ -1174,6 +1174,7 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		}
 		if changed {
 			eval.Payload.RemapCapSideGroups(src)
+			eval.Payload.Flat.Regroup(eval.Payload.Src, src)
 			eval.Payload.Src, eval.Payload.Groups = src, groups
 		}
 	}

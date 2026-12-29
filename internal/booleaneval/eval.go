@@ -1228,6 +1228,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	var replayKeys *meshbool.ReplayKeys
 	recordLower := false
+	var flat meshbool.FlatBounds
 	if replay != nil {
 		replayKeys, err = meshbool.NewReplayKeysBounded(ctx, replay)
 		if err != nil {
@@ -1253,7 +1254,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			bmA.RimLimit = dPair
 		}
 		kept, stats, err = meshbool.MeshBooleanStats(ctx, op, bmA, bmB, memo)
-		recordLower = stats.Lower
+		recordLower, flat = stats.Lower, stats.Flat
 		maxRim, surface, late = stats.MaxRim, stats.Surface, stats.Late
 		coplanarKeys = stats.Coplanar
 		if trackOccupancy && bmA.Bulge != nil {
@@ -1415,6 +1416,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			return Evaluation{}, err
 		}
 		payload.BindFacetSlabs(slabs)
+	}
+	if replay == nil && !hasShifts && !moved && !movesOperand(meshes) && earlier.Distance == 0 {
+		payload.Flat = flatResult(stitched, flat, [2][]int{bmA.Src, bmB.Src}, [2]*topo.Mesh{ma, mb})
 	}
 	if op == meshbool.OpCut && replay == nil && fixed == nil && !moved && !movesOperand(meshes) &&
 		earlier.Distance == 0 && coplanarKeys == nil && !insetRim {

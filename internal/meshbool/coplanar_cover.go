@@ -28,6 +28,8 @@ type keepOptions struct {
 	// Band holds, for each facet of m that a separated cap pair admitted, that pair's band: a kept piece near the band
 	// takes the band's reach (separatedBand.raise, agent-docs/coplanar-contact-design.md §19.5).
 	Band map[int][]*separatedBand
+	// Flat, when set, takes the bound on its planar face of each kept corner that gains by it (flat_bound.go).
+	Flat FlatBounds
 }
 
 // ContactKeys is what the stitch needs to tell a contact pinch from a broken

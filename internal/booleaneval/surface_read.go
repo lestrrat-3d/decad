@@ -170,11 +170,7 @@ func readNearSurfaces(ctx context.Context, a, b *topo.Body, bmA, bmB *meshbool.B
 		for _, p := range patches {
 			most = max(most, p.Bound)
 		}
-		raised := slices.Clone(bms[k].FacetBound)
-		for t := range raised {
-			raised[t] = max(raised[t], most)
-		}
-		bms[k].FacetBound = raised
+		bms[k].RaiseFacets(func(int) float64 { return most })
 	}
 	return s, ctx.Err()
 }

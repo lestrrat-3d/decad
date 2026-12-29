@@ -981,6 +981,44 @@ Further conditions:
 - The rim-split choice lives on the evaluation context, not in the recorded body. A replay of a recorded boolean must
   run under the same option, or it builds a different mesh.
 
+### 3.8 The planar record of a result
+
+A corner where a planar face meets a curved one holds the curved face's chord error in its `β`, though the planar
+face's own true corner lies in its plane much closer. §2.1's planar record states that smaller figure on a fresh mesh,
+and a mesh Boolean carries it to its result (`topo.FlatRecord`, set by `booleaneval.flatResult`).
+
+**Per kept corner.** A piece of facet `t` on a planar face `f` records at each of its corners
+`max(Own[t], rim bound, coplanar bound, band reach)`: every charge §3.2, §3.3 and the coplanar pass put on that corner,
+with `Own[t]` in place of the operand vertex's `β`. An uncut facet takes the rim bound of its own
+corners too, as where the other operand crosses one of its edges and cuts no facet. `meshbool.FlatBounds` keeps the
+largest figure per source group and rounded corner. A corner whose figure
+is not below its `β` is not recorded, except on a piece a band charges. Neither is a corner that is no operand corner, no
+end of a contact and no coplanar point: a line that opens a hole loop adds it, and it may lie inside a rim chord, whose
+bound only the stitch gives it. Each figure bounds how far the corner lies from
+the one true corner of the face there, whichever facet of the face stated it.
+
+**Per result facet.** `Own` is the largest recorded figure of its corners plus the stitch's `Move`, and never more than
+the facet's `δ`. A corner with no record takes its `β`. That is sound because `β(v)` bounds the true corner of every
+face at `v`. So does a held corner that stands for several exact ones, for one the weld moved off its own rounding, or
+for the middle of a collapsed facet's split (`StitchedMesh.Merged`): their figures lack a charge their `β` has. The chords and reach of a group are its operand
+face's, unchanged: a Boolean keeps a subset of the face, so every trim arc of the result that came from the operand lies
+by one of them. When a Union merges flush faces into one group (union-face-merge-design.md), the new group takes the
+chords of all its members and their largest reach (`FlatRecord.Regroup`). A group with a figure and no reach drops the
+record. An arc the Boolean itself made is a rim. Its bound is in the figures or the `β` of the
+corners on it, and `Own` states no more there than `δ` does.
+
+**When it is stated.** The result of a plain attempt only: no replay, no shift, no moved operand or gap, and no zone
+charge, which raises bounds after the pieces are kept. A result with no gain states none. The record is read only while
+its digest matches the held vertices and `β`, so a later change of either drops it.
+
+**Placement.** A float placement moves the chords, multiplies `Own` and the reach by its stretch, and adds the
+rounding of the facet's corners and of the chord ends. An exact rotation, a replay and a rebuilt mesh drop the record.
+
+**Reading.** `facetedrecord.Restate` states it on the mesh by face (`Mesh.SetFlatRecord`), and `Mesh.Planar` returns it.
+A held mesh states its own `β`, so `planarVertexBounds` does not run on it; only the per-facet bound of a facet clear of
+its face's chords falls to `Own`. A surface patch that raises a facet's bound raises `Own` with it
+(`BoolMesh.RaiseFacets`).
+
 ## 4. Consumers
 
 ### 4.1 The faceted payload record

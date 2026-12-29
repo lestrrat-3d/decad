@@ -163,6 +163,12 @@ func trimClearRim(ma, mb *BoolMesh, i, j int, c TriContact, rim float64) float64
 	if !ma.trimmed(i) && !mb.trimmed(j) {
 		return rim
 	}
+	// Both facets' boxes hold the contact, so where they meet clear of the chords the segment's own box is not needed.
+	if i < len(ma.Boxes) && j < len(mb.Boxes) {
+		if both, ok := boxMeet(ma.Boxes[i], mb.Boxes[j]); ok && ma.trimClear(i, both, rim) && mb.trimClear(j, both, rim) {
+			return rim
+		}
+	}
 	site := segmentSite(c.P0, c.P1)
 	if ma.trimClear(i, site, rim) && mb.trimClear(j, site, rim) {
 		return rim

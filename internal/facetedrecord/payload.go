@@ -228,6 +228,9 @@ type Payload struct {
 	FacetSlab []meshbool.FacetSlab
 	SlabMesh  occupancy.Binding
 
+	// Flat states the planar facets apart from their faces' curved trims, read only while it Holds.
+	Flat *topo.FlatRecord
+
 	// Occupancy is the convex-leaf Union record of
 	// agent-docs/body-refine-design.md §5, set only by a mesh Union whose two
 	// operands each carry one. It is read only while its Mesh binding matches
