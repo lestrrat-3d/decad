@@ -106,7 +106,7 @@ func BlendRevolveJunctions(ctx context.Context, env topo.Env, sel string, edges 
 		if err != nil {
 			return nil, err
 		}
-		return buildBlendedMeridian(ctx, env, sel, matched, rp, op.Kind, section.profile, section.segs, &section.record)
+		return buildBlendedMeridian(ctx, env, sel, matched, rp, op.Kind, section.profile, section.segs, &section.record, rp.BlendDelta)
 	}
 
 	// Stage 5: the construction's own gates per corner — S4, then S5 for a
@@ -138,13 +138,41 @@ func BlendRevolveJunctions(ctx context.Context, env topo.Env, sel string, edges 
 		return nil, modifyselect.WrapAuditError(sel, matched, err)
 	}
 
-	return buildBlendedMeridian(ctx, env, sel, matched, rp, op.Kind, profile, blendSegs, nil)
+	rounded, err := meridianRounding(sel, rp, loops, blendAt, profile, op)
+	if err != nil {
+		return nil, err
+	}
+	return buildBlendedMeridian(ctx, env, sel, matched, rp, op.Kind, profile, blendSegs, nil, rounded)
+}
+
+// meridianRounding bounds how far the rewrite of an exact meridian lies from the blend asked for: the rounding of its
+// new coordinates, how far the size may be from the one asked for, and what an earlier blend left (rp.BlendDelta). It
+// is zero where the record states every blend exactly.
+func meridianRounding(sel string, rp revolveplan.Payload, loops []survey2d.CornerLoop, blendAt []map[int]*offset2d.Blend,
+	profile momentinput.Profile, op BlendOp) (float64, error) {
+	base := prismrecord.ZeroCarrierRecord(rp.Profile)
+	if rp.BlendDelta != 0 {
+		for li := range base.Segment {
+			for i := range base.Segment[li] {
+				base.Segment[li][i], base.Junction[li][i] = rp.BlendDelta, rp.BlendDelta
+			}
+		}
+	}
+	sections := append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...)
+	record, ok := blendRecord(base, sections, loops, blendAt, profile, op.Even, op.SizeDelta, nil)
+	if ok {
+		if finished, err := carrierFinishRecord(record); err == nil {
+			return finished.SectionDelta, nil
+		}
+	}
+	return 0, fmt.Errorf(`%w: no bound is proven for the rounding of this junction %s; selector %s`,
+		decaderr.ErrUnsupported, op.Kind, sel)
 }
 
 // buildBlendedMeridian turns rp's rewritten meridian over rp's own angles. record is the rewritten meridian's carrier
-// record, nil where the receiver has no error.
+// record, nil where the receiver has no section error, and rounded is the result's BlendDelta.
 func buildBlendedMeridian(ctx context.Context, env topo.Env, sel string, matched []modifyselect.MatchedCorner, rp revolveplan.Payload,
-	kind string, profile momentinput.Profile, segs []map[int]struct{}, record *prismrecord.CarrierRecord) (*topo.Body, error) {
+	kind string, profile momentinput.Profile, segs []map[int]struct{}, record *prismrecord.CarrierRecord, rounded float64) (*topo.Body, error) {
 	// The rewritten meridian is a NEW record: no axis resolution has seen it,
 	// so its own side gate, axis-contact audit and snap allowances are proven
 	// here, and the build below continues the same free-form work counter
@@ -168,6 +196,7 @@ func buildBlendedMeridian(ctx context.Context, env topo.Env, sel string, matched
 		RadialProof: ax.RadialProof,
 		BlendSegs:   segs,
 		BlendKind:   kind,
+		BlendDelta:  rounded,
 	}
 	if record != nil && record.SectionDelta != 0 {
 		out.SectionDelta, out.SectionWhole, out.Carriers = record.SectionDelta, true, record

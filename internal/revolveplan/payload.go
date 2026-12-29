@@ -110,6 +110,10 @@ type Payload struct {
 	// Carriers states the error of each meridian segment's line or circle and of each corner (CarrierRecord). Nil on a
 	// displaced meridian means that only SectionDelta is known, and no operation may rewrite it.
 	Carriers *prismrecord.CarrierRecord
+	// BlendDelta bounds how far this meridian lies from the junction blend it was asked to state, where rounding its
+	// coordinates or converting the size left a difference. Only the measurement readings charge it: the recorded
+	// meridian is what every operation and gate reads, so SectionDelta stays zero.
+	BlendDelta float64
 	// RadialProof belongs to this exact profile and resolved axis. A path
 	// replacing either must clear it; placement alone preserves both.
 	RadialProof bool
@@ -256,6 +260,26 @@ func (rp Payload) AxisBound() revolvemesh.AxisBound {
 type sweptPoint struct {
 	u, v  float64
 	bound proofbound.WalkEndBound
+}
+
+// ReadingDelta is the section displacement the volume, centroid and mass readings charge over the whole meridian:
+// the larger of SectionDelta and BlendDelta.
+func (rp Payload) ReadingDelta() float64 { return max(rp.SectionDelta, rp.BlendDelta) }
+
+// blendCharge is BlendDelta where SectionDelta, whose readings are already charged, does not cover it.
+func (rp Payload) blendCharge() float64 {
+	if rp.BlendDelta > rp.SectionDelta {
+		return rp.BlendDelta
+	}
+	return 0
+}
+
+// withBlend adds what BlendDelta moves a reading to its bound, leaving a bound it moves nothing alone.
+func withBlend(bound, move float64) float64 {
+	if move == 0 {
+		return bound
+	}
+	return proofbound.AbsSumUpper(bound, move)
 }
 
 // denotedPoint widens a recorded point to the meridian it denotes.

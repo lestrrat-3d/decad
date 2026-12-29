@@ -41,42 +41,9 @@ func blendTable(pp prismrecord.Payload, cr *prismrecord.CarrierRecord, delta flo
 	if len(loops) != len(sections) {
 		return nil, false
 	}
-	base := roundedReceiver(pp, cr)
-	corners := make([]map[int]*cbCorner, len(loops))
-	for li := range loops {
-		corners[li] = map[int]*cbCorner{}
-		if len(blendAt[li]) == 0 {
-			continue
-		}
-		walks, nseg := loops[li].Walks, len(sections[li].Segments)
-		for _, w := range walks {
-			if _, _, _, ok := walkEntries(base, li, w, nseg); !ok {
-				return nil, false
-			}
-		}
-		n := len(walks)
-		for ci, blend := range blendAt[li] {
-			c := &cbCorner{arrive: walks[(ci+n-1)%n], leave: walks[ci]}
-			epsA, _, endJ, _ := walkEntries(base, li, c.arrive, nseg)
-			epsB, _, _, _ := walkEntries(base, li, c.leave, nseg)
-			c.deltaJ = endJ
-			var okA, okB bool
-			c.a, okA = newCBCarrier(sections[li].Segments[c.arrive.Segs[len(c.arrive.Segs)-1]], c.arrive, epsA)
-			c.b, okB = newCBCarrier(sections[li].Segments[c.leave.Segs[0]], c.leave, epsB)
-			if !okA || !okB || !c.chargeRounding(blend, size, sizeDelta) {
-				return nil, false
-			}
-			corners[li][ci] = c
-		}
-	}
 	rewritten := append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...)
-	if seams == nil {
-		for _, loop := range rewritten {
-			seams = append(seams, make([]seamMove, len(loop.Segments)))
-		}
-	}
-	record, err := carrierRewriteRecord(base, sections, loops, blendAt, corners, profile, seams)
-	if err != nil {
+	record, ok := blendRecord(roundedReceiver(pp, cr), sections, loops, blendAt, profile, size, sizeDelta, seams)
+	if !ok {
 		return nil, false
 	}
 	out := prismrecord.NewRoundingTable(delta)
@@ -99,6 +66,47 @@ func blendTable(pp prismrecord.Payload, cr *prismrecord.CarrierRecord, delta flo
 		}
 	}
 	return out, true
+}
+
+// blendRecord is the carrier record of profile, the corner rewrite blendAt of sections, whose own entries are base:
+// each new point and arc centre is charged its distance from the exact blend, at a size within sizeDelta of size or of
+// the cutbacks. seams is closeSeams' own report, nil without it. ok is false where no bound is proven.
+func blendRecord(base prismrecord.CarrierRecord, sections []sectionrecord.LoopRecord, loops []survey2d.CornerLoop,
+	blendAt []map[int]*offset2d.Blend, profile momentinput.Profile, size, sizeDelta float64, seams [][]seamMove) (prismrecord.CarrierRecord, bool) {
+	corners := make([]map[int]*cbCorner, len(loops))
+	for li := range loops {
+		corners[li] = map[int]*cbCorner{}
+		if len(blendAt[li]) == 0 {
+			continue
+		}
+		walks, nseg := loops[li].Walks, len(sections[li].Segments)
+		for _, w := range walks {
+			if _, _, _, ok := walkEntries(base, li, w, nseg); !ok {
+				return prismrecord.CarrierRecord{}, false
+			}
+		}
+		n := len(walks)
+		for ci, blend := range blendAt[li] {
+			c := &cbCorner{arrive: walks[(ci+n-1)%n], leave: walks[ci]}
+			epsA, _, endJ, _ := walkEntries(base, li, c.arrive, nseg)
+			epsB, _, _, _ := walkEntries(base, li, c.leave, nseg)
+			c.deltaJ = endJ
+			var okA, okB bool
+			c.a, okA = newCBCarrier(sections[li].Segments[c.arrive.Segs[len(c.arrive.Segs)-1]], c.arrive, epsA)
+			c.b, okB = newCBCarrier(sections[li].Segments[c.leave.Segs[0]], c.leave, epsB)
+			if !okA || !okB || !c.chargeRounding(blend, size, sizeDelta) {
+				return prismrecord.CarrierRecord{}, false
+			}
+			corners[li][ci] = c
+		}
+	}
+	if seams == nil {
+		for _, loop := range append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...) {
+			seams = append(seams, make([]seamMove, len(loop.Segments)))
+		}
+	}
+	record, err := carrierRewriteRecord(base, sections, loops, blendAt, corners, profile, seams)
+	return record, err == nil
 }
 
 // roundedReceiver is cr, or a record of zeros without one, with what pp.Rounded adds to each segment and junction. A
