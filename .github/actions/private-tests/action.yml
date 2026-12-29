@@ -10,6 +10,14 @@ inputs:
   compare-ref:
     default: ""
     description: A second decad-test commit to fetch, to compare the pinned one with
+  ref:
+    default: ""
+    description: >-
+      A decad-test commit to use in place of the pinned one. It must be on a decad-test branch. It is fetched silently
+      and the token is revoked at once, because these runs have public logs that must not describe the tests.
+  destination:
+    default: ""
+    description: The directory that the files of `ref` are extracted over
 runs:
   using: composite
   steps:
@@ -20,6 +28,7 @@ runs:
         echo '::error::Private tests are unavailable for pull requests from forks.'
         exit 1
     - id: revision
+      if: inputs.ref == ''
       shell: bash
       run: echo "ref=$(cat .github/private-tests-ref)" >> "$GITHUB_OUTPUT"
     - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
@@ -29,7 +38,40 @@ runs:
         private-key: ${{ inputs.private-key }}
         owner: lestrrat-3d
         repositories: decad-test
+        permission-contents: read
+        skip-token-revoke: ${{ inputs.ref != '' }}
+    - name: Fetch the requested private tests without printing them
+      if: inputs.ref != ''
+      shell: bash
+      env:
+        TOKEN: ${{ steps.token.outputs.token }}
+        REF: ${{ inputs.ref }}
+        DESTINATION: ${{ inputs.destination }}
+      run: |
+        set -uo pipefail
+        repo=$(mktemp -d "$RUNNER_TEMP/private-repo-XXXXXX")
+        finish() {
+          rm -rf -- "${repo:?}"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $TOKEN" \
+            "$GITHUB_API_URL/installation/token")
+          [ "$code" = 204 ] || { echo '::error::Could not revoke the token.'; exit 1; }
+        }
+        trap finish EXIT
+        fail() { echo "::error::$1"; exit 1; }
+        [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || fail 'The test ref must be a full commit SHA.'
+        [ -d "$DESTINATION" ] || fail 'The destination directory is missing.'
+        basic="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+        echo "::add-mask::${basic}"
+        git init --quiet --bare "$repo" >/dev/null 2>&1 || fail 'Could not prepare the fetch.'
+        git -C "$repo" -c "http.extraheader=AUTHORIZATION: basic ${basic}" fetch --quiet --no-tags \
+          https://github.com/lestrrat-3d/decad-test.git '+refs/heads/*:refs/remotes/origin/*' >/dev/null 2>&1 ||
+          fail 'Could not fetch the test repository.'
+        [ -n "$(git -C "$repo" for-each-ref --count=1 --contains "$REF" refs/remotes/origin 2>/dev/null)" ] ||
+          fail 'The commit is not on a branch of the test repository.'
+        git -C "$repo" archive "$REF" 2>/dev/null | tar -x -C "$DESTINATION" >/dev/null 2>&1 ||
+          fail 'Could not extract the tests.'
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      if: inputs.ref == ''
       with:
         repository: lestrrat-3d/decad-test
         ref: ${{ steps.revision.outputs.ref }}
@@ -37,7 +79,7 @@ runs:
         persist-credentials: false
         path: .private-tests
     - name: Fetch the revision to compare with
-      if: inputs.compare-ref != ''
+      if: inputs.ref == '' && inputs.compare-ref != ''
       shell: bash
       env:
         TOKEN: ${{ steps.token.outputs.token }}
@@ -46,6 +88,7 @@ runs:
         basic="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
         echo "::add-mask::${basic}"
         git -C .private-tests -c "http.extraheader=AUTHORIZATION: basic ${basic}" fetch --depth 1 origin "$REF"
-    - shell: bash
+    - if: inputs.ref == ''
+      shell: bash
       working-directory: ${{ github.workspace }}
       run: git -C .private-tests archive HEAD | tar -x
