@@ -298,7 +298,7 @@ func wallDeparture(cl *conicLoop, w *conicWalk, d, rise iv, levels, count int) (
 		}
 		return cl.corners[i].swung(t)
 	}
-	step := proofbound.RatFloatUp(part(d, 1, levels).Hi)
+	step := upperAbs(part(d, 1, levels)) // d is negative for a widening taper
 	worst := 0.0
 	for j := 1; j <= levels; j++ {
 		t0, t1 := part(d, j-1, levels), part(d, j, levels)
