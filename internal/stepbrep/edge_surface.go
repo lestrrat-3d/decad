@@ -62,13 +62,15 @@ func reach(v r3.Vec) float64 { return math.Abs(v.X) + math.Abs(v.Y) + math.Abs(v
 // statedSurface reads the surface entity e. A record that states no surface of its kind wraps decaderr.ErrUnsupported,
 // as does a cone in a file whose contexts assign no plane angle unit.
 func (r *reader) statedSurface(e stepread.Entity) (statedSurface, error) {
-	refuse := fmt.Errorf("%w: #%d does not state a %s", decaderr.ErrUnsupported, e.ID, e.Name)
+	refuse := func() error {
+		return fmt.Errorf("%w: #%d does not state a %s", decaderr.ErrUnsupported, e.ID, e.Name)
+	}
 	want := 3
 	if e.Name == entityConicalSurface || e.Name == entityToroidalSurface {
 		want = 4
 	}
 	if len(e.Params) < want {
-		return statedSurface{}, refuse
+		return statedSurface{}, refuse()
 	}
 	f, err := r.placement(e.Params[1])
 	if err != nil {
@@ -76,7 +78,7 @@ func (r *reader) statedSurface(e stepread.Entity) (statedSurface, error) {
 	}
 	radius, ok := e.Params[2].(stepread.Number)
 	if !ok || !(radius >= 0) {
-		return statedSurface{}, refuse
+		return statedSurface{}, refuse()
 	}
 	s := statedSurface{id: e.ID, name: e.Name, origin: f.o, axis: f.z, base: float64(radius) * r.scale, cos: 1}
 	switch e.Name {
@@ -91,19 +93,19 @@ func (r *reader) statedSurface(e stepread.Entity) (statedSurface, error) {
 		}
 		half := float64(angle) * r.angleUnit
 		if !ok || !(half > 0 && half < math.Pi/2) {
-			return statedSurface{}, refuse
+			return statedSurface{}, refuse()
 		}
 		s.sin, s.cos = math.Sincos(half)
 		return s, nil
 	case entityToroidalSurface:
 		minor, ok := e.Params[3].(stepread.Number)
 		if !ok || !(minor > 0) {
-			return statedSurface{}, refuse
+			return statedSurface{}, refuse()
 		}
 		s.minor = float64(minor) * r.scale
 		return s, nil
 	}
-	return statedSurface{}, refuse
+	return statedSurface{}, refuse()
 }
 
 // rounding bounds the error of off at p.
@@ -269,9 +271,11 @@ func (r *reader) edgeShape(edge stepread.Entity) (r3.Vec, r3.Vec, *circleGeom, e
 
 // line reads a LINE's point, in millimetres, and unit direction.
 func (r *reader) line(curve stepread.Entity) (r3.Vec, r3.Vec, error) {
-	refuse := fmt.Errorf("%w: #%d does not state a line", decaderr.ErrUnsupported, curve.ID)
+	refuse := func() error {
+		return fmt.Errorf("%w: #%d does not state a line", decaderr.ErrUnsupported, curve.ID)
+	}
 	if len(curve.Params) < 3 {
-		return r3.Vec{}, r3.Vec{}, refuse
+		return r3.Vec{}, r3.Vec{}, refuse()
 	}
 	p, err := r.point(curve.Params[1])
 	if err != nil {
@@ -282,14 +286,14 @@ func (r *reader) line(curve stepread.Entity) (r3.Vec, r3.Vec, error) {
 		return r3.Vec{}, r3.Vec{}, err
 	}
 	if vector.Name != "VECTOR" || len(vector.Params) < 2 {
-		return r3.Vec{}, r3.Vec{}, refuse
+		return r3.Vec{}, r3.Vec{}, refuse()
 	}
 	direction, err := r.entity(vector.Params[1], "direction")
 	if err != nil {
 		return r3.Vec{}, r3.Vec{}, err
 	}
 	if direction.Name != "DIRECTION" || len(direction.Params) < 2 {
-		return r3.Vec{}, r3.Vec{}, refuse
+		return r3.Vec{}, r3.Vec{}, refuse()
 	}
 	d, err := r.coords(direction.Params[1], direction.ID, 1)
 	if err != nil {
@@ -297,7 +301,7 @@ func (r *reader) line(curve stepread.Entity) (r3.Vec, r3.Vec, error) {
 	}
 	along, ok := d.Normalize()
 	if !ok {
-		return r3.Vec{}, r3.Vec{}, refuse
+		return r3.Vec{}, r3.Vec{}, refuse()
 	}
 	return p, along, nil
 }

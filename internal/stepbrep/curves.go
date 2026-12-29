@@ -101,19 +101,21 @@ func edgeCurve(m *stepread.Model, v stepread.Value) (stepread.Entity, error) {
 	if err != nil || (curve.Name != "SURFACE_CURVE" && curve.Name != "SEAM_CURVE") {
 		return curve, err
 	}
-	malformed := fmt.Errorf("%w: #%d is not a %s", ErrMalformed, curve.ID, curve.Name)
+	malformed := func() error {
+		return fmt.Errorf("%w: #%d is not a %s", ErrMalformed, curve.ID, curve.Name)
+	}
 	if len(curve.Params) != 4 {
-		return stepread.Entity{}, malformed
+		return stepread.Entity{}, malformed()
 	}
 	switch master, _ := curve.Params[3].(stepread.Enum); master {
 	case "CURVE_3D", "PCURVE_S1", "PCURVE_S2":
 	default:
-		return stepread.Entity{}, malformed
+		return stepread.Entity{}, malformed()
 	}
 	seam := curve.Name == "SEAM_CURVE"
 	geometry, ok := curve.Params[2].(stepread.List)
 	if !ok || len(geometry) < 1 || len(geometry) > 2 || (seam && len(geometry) != 2) {
-		return stepread.Entity{}, malformed
+		return stepread.Entity{}, malformed()
 	}
 	for _, v := range geometry {
 		e, err := definedEntity(m, v, "associated geometry")
@@ -126,7 +128,7 @@ func edgeCurve(m *stepread.Model, v stepread.Value) (stepread.Entity, error) {
 				return stepread.Entity{}, err
 			}
 		case seam || !isSurface(e):
-			return stepread.Entity{}, malformed
+			return stepread.Entity{}, malformed()
 		}
 	}
 	return definedEntity(m, curve.Params[1], "curve")
@@ -134,9 +136,11 @@ func edgeCurve(m *stepread.Model, v stepread.Value) (stepread.Entity, error) {
 
 // checkPcurve checks that a PCURVE names a surface and a DEFINITIONAL_REPRESENTATION with its items and context.
 func checkPcurve(m *stepread.Model, pcurve stepread.Entity) error {
-	malformed := fmt.Errorf("%w: #%d is not a PCURVE", ErrMalformed, pcurve.ID)
+	malformed := func() error {
+		return fmt.Errorf("%w: #%d is not a PCURVE", ErrMalformed, pcurve.ID)
+	}
 	if len(pcurve.Params) != 3 {
-		return malformed
+		return malformed()
 	}
 	surface, err := definedEntity(m, pcurve.Params[1], "surface")
 	if err != nil {
@@ -147,11 +151,11 @@ func checkPcurve(m *stepread.Model, pcurve stepread.Entity) error {
 		return err
 	}
 	if !isSurface(surface) || representation.Name != "DEFINITIONAL_REPRESENTATION" || len(representation.Params) != 3 {
-		return malformed
+		return malformed()
 	}
 	items, ok := representation.Params[1].(stepread.List)
 	if !ok || len(items) == 0 {
-		return malformed
+		return malformed()
 	}
 	for _, v := range items {
 		if _, err := definedEntity(m, v, "representation item"); err != nil {
