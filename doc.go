@@ -88,8 +88,11 @@
 //	  free-form work past the fixed budget (R7)               ErrUnsupported
 //	  Taper   line/circle/arc walls, G1 circular joins,
 //	    Distance/ToFace/ThroughAll/Symmetric/TwoSided extent    builds
-//	  Taper   free-form wall, non-G1 circular corner,
+//	  Taper   arc meeting a line at an angle, one side of
+//	    the sketch plane (draft §15)                          builds
+//	  Taper   free-form wall, two arcs meeting at an angle,
 //	    SurfaceResult                                       ErrUnsupported
+//	  boolean of a body with such a line-arc corner           ErrUnsupported
 //	  Tessellate/export/boolean/mass of a draft body          builds
 //	  boolean/mass of one with an inexact G1 join or a
 //	    trimmed segment (draft §9.1)                          ErrUnsupported

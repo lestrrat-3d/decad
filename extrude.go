@@ -129,6 +129,11 @@ type ExtrudeCommand struct {
 // is [ErrUnsupported], returned before commit. A zero taper builds the straight
 // prism. A chain section returns [ErrUnsupported] for Taper at any angle, zero
 // included. A second call replaces the first.
+//
+// An arc that meets a line at an angle builds with a parabolic corner edge, on
+// one side of the sketch plane only. That body tessellates, but mesh Booleans
+// refuse it, and STEP writes it as facets. Two arcs meeting at an angle are
+// [ErrUnsupported].
 func (c *ExtrudeCommand) Taper(a units.Value) *ExtrudeCommand {
 	c.taper.Set(a, featureoption.ValidateTaper(a))
 	return c

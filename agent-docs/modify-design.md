@@ -14721,7 +14721,7 @@ any evaluator?) and the sentinel that follows from it.
 | **SD1** | a taper that is not an angle, or not representable in radians | — | `ErrUnitKind` / `ErrNotFinite`, as for a straight prism |
 | **SD2** | `|α| ≥ 90°`, or an angle whose certified cosine enclosure (`RadSinCosInterval`) reaches zero | no — a wall at a right angle to the axis sweeps nothing | `ErrDegenerate` |
 | **SD3** | a free-form walk in the section | yes | `ErrUnsupported` — the offset of a Bézier span is not a recorded kind; §12 names the chorded alternative and rejects it |
-| **SD4** | a corner where a circular walk meets its neighbour that the held-tangent rule classifies as a miter (not G1), or, in a subset draft, a G1 corner at a circular walk whose two walks move by different amounts (§10.2) | yes | `ErrUnsupported` — the junction is a conic; the ruled stand-in of modify-reach §8.3 is not implemented (§14) |
+| **SD4** | a corner where two circular walks meet that the held-tangent rule classifies as a miter (not G1); in a subset draft or a draft of an inset receiver, such a corner between a line and a circular walk too; or, in a subset draft, a G1 corner at a circular walk whose two walks move by different amounts (§10.2) | yes | `ErrUnsupported` — the junction is a conic; the ruled stand-in of modify-reach §8.3 is not implemented (§14) |
 | **SD5** | a circular walk whose far radius collapses: `offset2d.OffsetRadius` reports `ok == false` (`R ≤ d` for a round with the material inside under a positive taper; a hole wall under a negative one) | yes — the cone's apex lies inside the sweep and the body past it has another topology | `ErrUnsupported` (modify S11a) |
 | **SD6** | a far outer loop whose signed area has changed sign (modify S8), whose every walk the offset consumes (`offset2d.ErrLoopConsumed`) under a positive taper, or a far hole the audit decides lies outside the far outer loop (modify S9's decided row) | no — the taper consumed the region | `ErrDegenerate` |
 | **SD7** | a far walk `offset2d.WalkConsumed` reports consumed — a line whose two miters have crossed — where some walk of its loop survives, or a hole every walk of which is consumed | yes | `ErrUnsupported` (modify S11a) |
@@ -14741,6 +14741,7 @@ any evaluator?) and the sentinel that follows from it.
 | **SD21** | a selected face that is no wall of the operand, or a selection that splits the recorded segments of one coalesced walk; an empty selection | yes | `ErrUnsupported`; `ErrNoMatch`/`ErrCardinality` as core §9 |
 | **SD22** | a selected face parallel to the neutral plane — the other cap — or the neutral face itself | no — a face with no trace on the neutral plane has no line to tilt about | `ErrDegenerate` |
 | **SD23** | `Draft` of an operand that is not a `prismPayload`, or whose section carries a displacement outside §10.1.1, or that is itself a draft body | yes | `ErrUnsupported` (modify S3; a second draft is SX10's composition rule) |
+| **SD24** | where an arc meets a line at an angle (§15): a two-sided extent, a corner that stops meeting or a wall consumed before the far end, or a corner that cannot be enclosed | yes | `ErrUnsupported` |
 
 The sharp offset of a convex section past its collapse is the section
 point-reflected through a centre, which keeps its walk sense, so S8 never sees
@@ -15802,16 +15803,50 @@ the function doc comments, and the layout rows of the root files.
 
 What still refuses:
 
-- SD3 (free-form walk), SD4 (the mitered circular corner), SD12 (taper with a surface result), SD20 (`NeutralFrame`
+- SD3 (free-form walk), SD4 (the mitered arc-arc corner), SD24 (§15), SD12 (taper with a surface result), SD20 (`NeutralFrame`
   and the interior neutral level).
 - The wall and concave-radius surveys (DD8) and the undercut survey of a two-sided body read `Suspect`.
 - Clearance carriers (DD9).
 - Shell, fillet and chamfer of a draft body outside §10.4–§10.6 (DD14).
 - Booleans, interference and mass of a body the band admission refuses (§9.1).
 
-The unscheduled reach, in the order a later design should take it: the interior neutral level, the mitered circular
-corner as modify-reach §8.3's ruled stand-in, the wall and concave-radius surveys (DD8), and the clearance carriers
+The unscheduled reach, in the order a later design should take it: the interior neutral level, the mitered arc-arc
+corner, the wall and concave-radius surveys (DD8), and the clearance carriers
 (DD9).
+
+### 15. An arc meeting a line at an angle
+
+A tapered extrude, or a `Draft` of every wall, of a section where an arc meets a line at an angle: a D outline, a
+circle segment, a D-shaped bore. Built by `internal/draftrecord` (`conic.go`, `conic_build.go`, `conic_mesh.go`) as
+`ConicPayload`, a type of its own so that no reader of the straight-ruled band of §7 takes it for one.
+
+**The corner.** Take the arc's centre `c`, radius `R`, `σ = +1` where the material is inside it, and the line's
+inward unit normal `n`. At offset amount `t` the corner is `c + a·n + s·τ`, with `a = a0 + t`, `τ` = `n` turned a
+quarter turn left and `s² = (R − σt)² − a² = k − m·t`. So `t = (k − s²)/m`: the corner is a quadratic polynomial in
+`s`. The edge is a parabola, published as `NURBSCurve`, and the walls stay planes and cones.
+
+**Readings.** Green's theorem splits the section's area and first moments into one term per corner. In `s` (or in `t`
+for an affine corner) each term is a polynomial, except `r^p·t^q` times the angle the corner has turned about its
+arc's centre. Integration by parts with the antiderivative that `r²` divides leaves one arctangent at the far end
+and a polynomial. Volume is `∫A(t) dt / tan α`, the walls' area is `(A(0) − A(d)) / sin α`, and a wall's area is its
+length integrated over `t`, divided by `sin α`. The corner edge's length is a parabola's arc length in closed form.
+The box is the two end sections and each parabola's vertex. Every quantity is enclosed in rational intervals over
+`d`'s span.
+
+**Gates.** Every wall is proven to keep a positive length, and every arc a sweep short of a full turn, over the whole
+of `[0, d]` by halving the range; a range that cannot be decided refuses (SD24). The far section then passes the
+audit of stage 5 at `d` and at the top of its span.
+
+**Mesh.** Level rings at equal steps of `t`, each wall a strip between them. A facet of a cone whose vertices span an
+angle `φ` and radii `Δr` apart stands within `r·φ²/8 + Δr·φ/4` of it, and a parabola's chord over a parameter step
+`h` within `|C|·h²/4`, `C` its square coefficient. The mesh states no occupied-volume proof, so mesh Booleans refuse
+it. `export.STEP` writes facets, because the `step` module has no parabola or B-spline entity.
+
+**Refused on the body.** The pull-direction survey, fillet, chamfer, shell and a second draft.
+
+**Tests** (`apitest/extrude_taper_conic_test.go`): the readings against Simpson integration of the offset section for
+a D outline, a circle segment, a D-shaped bore and a sketch-cut circle at 3° and 10°, both signs; the mesh's distance
+from the walls; the corner edge's length.
 
 ## Part T — Tangent side notch
 
