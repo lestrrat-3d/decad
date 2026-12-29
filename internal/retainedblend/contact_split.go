@@ -16,11 +16,13 @@ import (
 // that takes δ(t) + slack, where t is the held facet it is a part of and δ(t)
 // is t's facet bound. No vertex, facet, bound or payload changes.
 //
-// The division is sound. Let d(x) be the depth of x below the cut, along the
-// unit rim axis toward the kept wall, m the largest depth of the two ends of
-// the chord across t, and D the largest facet bound of any held wall facet the
-// cut removes all or part of. The far part of an emitted facet of bound B
-// starts at depth L = m + max(D, B) + B, past rounding. The blend only removes
+// The division is sound. Let d(x) be the depth of x from the rim's plane, along
+// the unit rim axis toward the kept wall, M the largest held depth of any wall
+// vertex the cut removes and of any vertex the cut makes, and D the largest
+// facet bound of any held wall facet the cut removes all or part of. The far
+// part of an emitted facet of bound B starts at depth L = M + max(D, B) + B,
+// past rounding. A rim vertex may be cut at a replaced height (rimDepth), so it
+// can lie deeper than any chord; M is read from held positions. The blend only removes
 // surface from the wall, so a true point p of the new wall outside the blend
 // face is a true point of the held one, and some q of some held facet t has
 // |p − q| ≤ δ(t).
@@ -29,9 +31,12 @@ import (
 //     bound is at least δ(t), because its cut vertices take at least the bounds
 //     of both ends of the edges they cut. So p is within that bound of its near
 //     part, or within δ(t) of its far part.
-//   - q lies in the removed part. Then d(q) ≤ m, and δ(t) ≤ D. The rewrite's
-//     claim gives a q' of some emitted facet, of bound B, with |p − q'| ≤ B.
-//     Then d(q') ≤ m + D + B ≤ L, so q' lies in its near part.
+//   - q lies in the removed part of any held facet t. Every removed point of t
+//     is in the hull of its removed corners and cut vertices, and depth is
+//     linear, so d(q) ≤ M; and δ(t) ≤ D. The rewrite's claim gives a q' of an
+//     emitted facet of bound B with |p − q'| ≤ B. Then d(q') ≤ M + D + B ≤ L,
+//     so q' lies in that facet's near part. The two facets need not be the
+//     same or neighbours.
 //
 // So every true wall point lies within a near part's bound of that part or
 // within a far part's bound of that part. If the true pieces of two facets
@@ -39,11 +44,14 @@ import (
 // partsClear proves that no two do.
 
 // rimCut is what one closed rim's cylinder-wall cut says of every facet it
-// emits: the unit rim axis toward the kept wall, and D, the largest facet bound
-// of the held wall facets it removes all or part of.
+// emits: the unit rim axis toward the kept wall (down), D, the largest facet
+// bound of the held wall facets it removes all or part of (reach), and M.
 type rimCut struct {
 	down  r3.Vec
 	reach float64
+	// from is a point at depth zero, and deep the largest depth of the removed surface (removedDepth).
+	from r3.Vec
+	deep float64
 }
 
 // clippedFacet is what a wall cut knows of one facet it emitted: delta, the
@@ -51,7 +59,7 @@ type rimCut struct {
 // chord the cut made across t, whether or not the facet holds both. The zero
 // value is a facet no wall cut emitted, which is never divided.
 type clippedFacet struct {
-	rimCut
+	*rimCut
 	delta float64
 	cut   [2]int
 }
@@ -83,9 +91,8 @@ func (s *contactScan) parts(i int, bound float64) []scanPart {
 	if !(far < bound) {
 		return whole
 	}
-	o := s.verts[c.cut[0]]
-	depth := func(p r3.Vec) float64 { return p.Sub(o).Dot(c.down) }
-	level := proofbound.AbsSumUpper(max(0, depth(s.verts[c.cut[1]])), max(c.reach, bound), bound,
+	depth := func(p r3.Vec) float64 { return p.Sub(c.from).Dot(c.down) }
+	level := proofbound.AbsSumUpper(c.deep, max(c.reach, bound), bound,
 		proofbound.ProductUpper(4, s.slack))
 	t := s.tris[i]
 	isCut := func(k int) bool { return slices.Contains(c.cut[:], t[k]) }

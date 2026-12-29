@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
+	"maps"
 	"math"
 	"slices"
 
@@ -177,7 +179,7 @@ func (w *work) noteClip(delta float64, a, b int) {
 	if w.cutting == nil {
 		return
 	}
-	w.clips = append(w.clips, clip{len(w.out), clippedFacet{rimCut: *w.cutting, delta: delta, cut: [2]int{a, b}}})
+	w.clips = append(w.clips, clip{len(w.out), clippedFacet{rimCut: w.cutting, delta: delta, cut: [2]int{a, b}}})
 }
 
 // groupOf returns the one source group the facets belong to.
@@ -545,9 +547,12 @@ func (w *work) rewriteWallSide(fi, across int, side, tb, bandRadius float64,
 		return c
 	}
 	if !curved {
-		w.cutting = &rimCut{down: r.n.Scale(side), reach: w.removedBound(facets, g)}
+		w.cutting = &rimCut{down: r.n.Scale(side), reach: w.removedBound(facets, g), from: r.center}
 	}
 	w.clipFacets(facets, g, group, cut)
+	if w.cutting != nil {
+		w.cutting.deep = w.removedDepth(g, maps.Values(cuts), func(p r3.Vec) float64 { return side * r.height(p) })
+	}
 	w.cutting = nil
 	w.removed = append(w.removed, facets...)
 	w.removedTrue += 2 * math.Pi * bandRadius * tb
@@ -587,6 +592,21 @@ func (w *work) removedBound(facets []int, g map[int]float64) float64 {
 		}
 	}
 	return bound
+}
+
+// removedDepth is the largest held depth of a vertex the cut g removes and of a vertex it made. Every point it removes
+// lies in the hull of those vertices, so none lies deeper.
+func (w *work) removedDepth(g map[int]float64, cuts iter.Seq[int], depth func(r3.Vec) float64) float64 {
+	deep := 0.0
+	for v, gv := range g {
+		if !(gv > 0) {
+			deep = max(deep, depth(w.verts[v]))
+		}
+	}
+	for v := range cuts {
+		deep = max(deep, depth(w.verts[v]))
+	}
+	return deep
 }
 
 // sortRing orders a wall's cut ring by angle in the rim's own sense. Two
