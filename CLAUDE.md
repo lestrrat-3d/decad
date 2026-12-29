@@ -130,7 +130,7 @@ APIs are design-only.**
 ## Verification
 
 ```
-go test ./...      # must pass
-go vet ./...       # must pass
-golangci-lint run  # v2.15.0, config in .golangci.yml
+go -C _testselect run .  # not go test ./... (agent-docs/testing.md)
+go vet ./...
+golangci-lint run        # v2.15.0
 ```

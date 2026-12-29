@@ -7,6 +7,9 @@ inputs:
   private-key:
     required: true
     description: GitHub App private key
+  fetch-depth:
+    default: "1"
+    description: History to fetch; 0 fetches all, to compare two pinned revisions
 runs:
   using: composite
   steps:
@@ -33,6 +36,7 @@ runs:
         token: ${{ steps.token.outputs.token }}
         persist-credentials: false
         path: .private-tests
+        fetch-depth: ${{ inputs.fetch-depth }}
     - shell: bash
       working-directory: ${{ github.workspace }}
       run: git -C .private-tests archive HEAD | tar -x

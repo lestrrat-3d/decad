@@ -1,13 +1,25 @@
 name: CI
 
+# A pull request runs the tests its change needs (test-selected). The full set runs when `full` is set:
+# full-tests.yml calls this workflow with it every few hours, and by hand before a release.
 on:
   push:
     branches: [main]
   pull_request:
   # Allow other workflows to run this whole pipeline as a gate before publishing.
   workflow_call:
+    inputs:
+      full:
+        description: Run the whole test suite
+        type: boolean
+        default: false
   # The dependent-module sync workflow dispatches CI on its updated PR head.
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run the whole test suite
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -216,44 +228,7 @@ jobs:
   race-binary:
     name: Build race test binaries
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      green-run: ${{ steps.tested.outputs.run }}
     steps:
-      # A merge usually puts the very tree on main that its pull request run tested. The root shards then have nothing
-      # new to test and save no cache, so they are skipped. The proof is the artifact CI gate stores, named after the
-      # tested tree, on a pull request run of this workflow in this repository that ended in success, as did its
-      # CI gate and all its root shards. Without it, or when this step fails, the output stays empty and every shard
-      # runs.
-      - name: Look for a green pull request run of this tree
-        id: tested
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY_ID: ${{ github.repository_id }}
-        run: |
-          api="repos/${GITHUB_REPOSITORY}"
-          tree="$(gh api "${api}/git/commits/${GITHUB_SHA}" --jq .tree.sha)"
-          [[ "$tree" =~ ^[0-9a-f]{40}$ ]]
-          runs="$(gh api "${api}/actions/artifacts?name=green-tree-${tree}" --jq '.artifacts[].workflow_run
-            | select("\(.repository_id) \(.head_repository_id)" == env.REPOSITORY_ID + " " + env.REPOSITORY_ID) | .id')"
-          for run in $runs; do
-            state="$(gh api "${api}/actions/runs/${run}" --jq '"\(.event) \(.path) \(.conclusion)"')"
-            jobs="$(gh api "${api}/actions/runs/${run}/jobs?per_page=100" --jq '
-              (["CI gate", "test (ubuntu-latest, -race, \(range(16)))" | "\(.) success"] | sort) == ([.jobs[]
-              | select(.name == "CI gate" or (.name | test("^test \\(ubuntu-latest, -race, [0-9]+\\)$")))
-              | "\(.name) \(.conclusion)"] | sort)')"
-            echo "tree ${tree}: run ${run} is ${state}; gate and shards 0 to 15 green: ${jobs}"
-            if [ "$state" = "pull_request .github/workflows/ci.yml success" ] && [ "$jobs" = "true" ]; then
-              echo "run=${run}" >> "$GITHUB_OUTPUT"
-              break
-            fi
-          done
-
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -308,6 +283,7 @@ jobs:
   # These support packages run independently while the root/API binaries build.
   test-support-packages:
     name: test (ubuntu-latest, support packages, -race)
+    if: inputs.full
     runs-on: ubuntu-latest
     env:
       GORACE: atexit_sleep_ms=0
@@ -392,7 +368,7 @@ jobs:
   test-root-race:
     name: test (${{ matrix.os }}, ${{ matrix.race }}, ${{ matrix.shard }})
     needs: [race-binary]
-    if: needs.race-binary.outputs.green-run == ''
+    if: inputs.full
     strategy:
       fail-fast: false
       matrix:
@@ -574,6 +550,66 @@ jobs:
             exit 1
           fi
 
+  # The tests a change needs, picked by _testselect (agent-docs/testing.md), spread over four runners. The
+  # examples have their own job below.
+  test-selected:
+    name: test (selected, ${{ matrix.part }})
+    needs: [race-binary]
+    if: ${{ !inputs.full && github.event_name != 'push' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GORACE: atexit_sleep_ms=0
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check out private tests
+        uses: ./.github/actions/private-tests
+        with:
+          app-id: ${{ vars.DECAD_TEST_APP_ID }}
+          private-key: ${{ secrets.DECAD_TEST_APP_PRIVATE_KEY }}
+          fetch-depth: "0"
+
+      - name: Download race test binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: race-tests
+          path: race-bin
+
+      - name: Install Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Restore Go build cache
+        uses: ./.github/actions/go-build-cache-restore
+        with:
+          name: race-packages
+
+      - name: Download dependencies
+        run: go mod download
+
+      # A pull request run tests a merge commit, whose first parent is the base branch.
+      - name: Run the selected tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            base="$(git rev-parse HEAD^1)"
+          else
+            base="$(git merge-base origin/main HEAD)"
+          fi
+          go -C _testselect run . -base "$base" -tests .private-tests -bin race-bin -race -no-examples \
+            -part '${{ matrix.part }}' -parts 4
+
   # Go runs these ordinary packages concurrently, with no test-name filters.
   # A dedicated cache keeps the examples' build output between runs.
   test-examples:
@@ -615,6 +651,7 @@ jobs:
   # independently of the root race binaries.
   test-arithmetic:
     name: test (ubuntu-latest, -race, arithmetic)
+    if: inputs.full
     runs-on: ubuntu-latest
     env:
       GORACE: atexit_sleep_ms=0
@@ -661,6 +698,7 @@ jobs:
   # ones: it lists them and drops exactly the ones a dedicated group names.
   # Internal jobs compile without the root package; dynamics builds it itself.
   test:
+    if: inputs.full
     strategy:
       fail-fast: false
       matrix:
@@ -1039,6 +1077,7 @@ jobs:
       - race-binary
       - test-support-packages
       - test-root-race
+      - test-selected
       - test-examples
       - test-arithmetic
       - test
@@ -1056,25 +1095,3 @@ jobs:
           case " ${RESULTS} " in
             *" failure "*|*" cancelled "*) exit 1 ;;
           esac
-
-      # The merge commit this run tested holds the tree. The next push to main looks for it (race-binary), which
-      # also counts the 16 root shards.
-      - name: Read the tested tree
-        id: tree
-        if: github.event_name == 'pull_request' && needs.test-root-race.result == 'success'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/${GITHUB_REPOSITORY}/git/commits/${GITHUB_SHA}" --jq .tree.sha > tree.txt
-          echo "sha=$(cat tree.txt)" >> "$GITHUB_OUTPUT"
-
-      - name: Record the tree as green
-        if: steps.tree.outputs.sha != ''
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: green-tree-${{ steps.tree.outputs.sha }}
-          path: tree.txt
-          retention-days: 7
-          overwrite: true
