@@ -332,10 +332,15 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 			return nil, err
 		}
 	}
+	exact := b
 	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}
-	return commitBlend(ctx, OperationChamfer, b, blendPick{edges: q}, shape)
+	out, err := commitBlend(ctx, OperationChamfer, b, blendPick{edges: q}, shape)
+	if err == nil && o.asym == nil && dDelta == 0 && !o.tangentChain {
+		keepRim(exact, out, q, dmm, false)
+	}
+	return out, err
 }
 
 // chamferShape bevels the edges of the shape b that on selects. Only the wedge route commits its result, and it is left out

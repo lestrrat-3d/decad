@@ -7,6 +7,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/boolchain"
+	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -129,6 +130,19 @@ func (b *Body) locatePoint(ctx context.Context, p r3.Vec, tol units.Value) (Poin
 	}
 	result, err := pointquery.LocatePreparedByPath(ctx, p, mesh.pointQueryData(), surface, mesh.n.VolSymDiff, placedAxes(ownNode(b)))
 	return PointLocation(result), err
+}
+
+// keepRim notes on out, the chamfer or with round the fillet of size mm of what q selects on b, the exact solid it
+// denotes, where b is a bored round shaft and the selection one of its end rims (internal/boredshaft.KeepRim).
+func keepRim(b, out *Body, q *EdgeQuery, size float64, round bool) {
+	if out == nil || out.cut != nil {
+		return
+	}
+	edges, err := selectSeenEdges(q, b)
+	if err != nil || len(edges) != 1 {
+		return
+	}
+	boredshaft.KeepRim(ownNode(b), bodyNode(out), edgeNodes(edges)[0], size, round)
 }
 
 // placedAxes are the world directions of the axes n's record was drawn along, before its placement turned it.

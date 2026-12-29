@@ -63,10 +63,23 @@ type keptRecord struct {
 
 // keptReading is n's reading, made and kept at the first call.
 func keptReading(ctx context.Context, budget *proofbound.WorkBudget, n *topo.Body) (*keptRecord, error) {
+	rim := rimOf(n)
+	if rim != nil {
+		// The description rests on the body's mesh having been built, so a check of it that has failed withdraws it.
+		if _, err := topo.HeldChecksPassed(ctx, n); err != nil {
+			return &keptRecord{reading: unread{}}, ctx.Err()
+		}
+	}
 	if kept, ok := n.PointReading.Load().(*keptRecord); ok {
 		return kept, nil
 	}
-	r, err := readRecord(ctx, budget, n.Payload)
+	var r reading
+	var err error
+	if rim != nil {
+		r, err = readRim(budget, *rim)
+	} else {
+		r, err = readRecord(ctx, budget, n.Payload)
+	}
 	if err != nil {
 		return nil, err
 	}

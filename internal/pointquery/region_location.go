@@ -276,6 +276,9 @@ func readRingWith(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord, 
 			starts[i], ends[i] = planePointOf(*start).kept(), planePointOf(*end).kept()
 		case sectionrecord.ArcSeg:
 			arc, ok := exactArc(s)
+			if !ok && cut != nil && cut.restate {
+				arc, ok = cut.restated(s)
+			}
 			if !ok {
 				return loopRing{}, false, nil
 			}

@@ -21,12 +21,14 @@ type displacedReading struct {
 	rings  profileRing
 	// margin is the section displacement plus how far the ends read for the outline may lie from its own.
 	margin *big.Rat
+	// blended marks a lateral blend's reading, which answers locations and measures nothing.
+	blended bool
 }
 
 // readDisplacedPrism reads pp, a record with a stated section displacement, or returns unread.
 func readDisplacedPrism(budget *proofbound.WorkBudget, pp prismrecord.Payload) (reading, error) {
 	delta := proof.FloatRat(pp.SectionDelta)
-	if delta == nil || delta.Sign() <= 0 || pp.SurfaceResult || pp.Rounded != nil ||
+	if delta == nil || delta.Sign() <= 0 || pp.SurfaceResult ||
 		pp.Z0Delta < 0 || math.IsNaN(pp.Z0Delta) || math.IsInf(pp.Z0Delta, 0) ||
 		pp.Z1Delta < 0 || math.IsNaN(pp.Z1Delta) || math.IsInf(pp.Z1Delta, 0) {
 		return unread{}, nil
@@ -40,7 +42,19 @@ func readDisplacedPrism(budget *proofbound.WorkBudget, pp prismrecord.Payload) (
 		return unread{}, nil
 	}
 	ends := &circleEnds{off: new(big.Rat)}
-	out := &displacedReading{into: into, z0: newLevel(z0), z1: newLevel(z1)}
+	// A lateral blend's rounding lies outside SectionDelta, so its record counts only where it bounds its own loops.
+	if pp.Rounded != nil {
+		bound, ok, err := pp.Rounded.LoopBound(budget, pp.Profile)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return unread{}, nil
+		}
+		delta.Add(delta, proof.FloatRat(bound))
+		ends.restate = true
+	}
+	out := &displacedReading{into: into, z0: newLevel(z0), z1: newLevel(z1), blended: pp.Rounded != nil}
 	loops := append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...)
 	for i, loop := range loops {
 		ring, ok, err := readRingWith(budget, loop, ends)
@@ -60,8 +74,67 @@ func readDisplacedPrism(budget *proofbound.WorkBudget, pp prismrecord.Payload) (
 	return out, nil
 }
 
-// circleEnds reads the two ends of a cut circle, keeping in off the farthest one read may lie from its own.
-type circleEnds struct{ off *big.Rat }
+// circleEnds reads the two ends of a cut circle, keeping in off the farthest one read may lie from its own. With
+// restate it also reads an arc whose recorded End misses Start's radius.
+type circleEnds struct {
+	off     *big.Rat
+	restate bool
+}
+
+// restated reads a whole arc by the end its record denotes, the point of Start's circle on End's bearing. That point has
+// a square root, so the end read is a rational point of the same circle: Start turned by the angle whose half has a
+// float tangent.
+func (c *circleEnds) restated(s sectionrecord.ArcSeg) (ringArc, bool) {
+	center, okC := recordPoint(s.Center)
+	start, okS := recordPoint(s.Start)
+	end, okE := recordPoint(s.End)
+	if !isWholeRange(s.TStart, s.TEnd) || !okC || !okS || !okE {
+		return ringArc{}, false
+	}
+	from, to := start.sub(center), end.sub(center)
+	radiusSquared := from.dot(from)
+	crossOf := func(a, b planePoint) *big.Rat {
+		return new(big.Rat).Sub(new(big.Rat).Mul(a.u, b.v), new(big.Rat).Mul(a.v, b.u))
+	}
+	cross, _ := crossOf(from, to).Float64()
+	along, _ := from.dot(to).Float64()
+	half := proof.FloatRat(math.Tan(math.Atan2(cross, along) / 2))
+	if radiusSquared.Sign() == 0 || half == nil {
+		return ringArc{}, false
+	}
+	square := new(big.Rat).Mul(half, half)
+	under := new(big.Rat).Add(big.NewRat(1, 1), square)
+	cos := new(big.Rat).Sub(big.NewRat(1, 1), square)
+	cos.Quo(cos, under)
+	sin := new(big.Rat).Add(half, half)
+	sin.Quo(sin, under)
+	turned := planePoint{
+		u: new(big.Rat).Sub(new(big.Rat).Mul(from.u, cos), new(big.Rat).Mul(from.v, sin)),
+		v: new(big.Rat).Add(new(big.Rat).Mul(from.u, sin), new(big.Rat).Mul(from.v, cos)),
+	}
+	ahead := turned.dot(to)
+	if ahead.Sign() <= 0 {
+		return ringArc{}, false
+	}
+	// Both lie within a quarter turn, so the chord between them is at most R·|tan| of their angle, and R ≤ |du| + |dv|.
+	off := new(big.Rat).Add(new(big.Rat).Abs(from.u), new(big.Rat).Abs(from.v))
+	off.Mul(off, new(big.Rat).Abs(crossOf(turned, to))).Quo(off, ahead)
+	at := planePoint{u: turned.u.Add(turned.u, center.u), v: turned.v.Add(turned.v, center.v)}
+	// An end within reach of Start leaves open whether the arc is almost nothing or almost the whole circle.
+	gap := at.sub(start)
+	reach := new(big.Rat).Mul(big.NewRat(16, 1), new(big.Rat).Mul(off, off))
+	if gap.dot(gap).Cmp(reach) <= 0 {
+		return ringArc{}, false
+	}
+	if off.Cmp(c.off) > 0 {
+		c.off = off
+	}
+	sign := 1
+	if s.TStart > s.TEnd {
+		sign = -1
+	}
+	return ringArc{disk: newDisk(center, radiusSquared), start: start.kept(), end: at.kept(), sign: sign}, true
+}
 
 // arc is the part of a circle a fragment keeps: its ends at the middle of their enclosures.
 func (c *circleEnds) arc(s sectionrecord.CircleSeg) (ringArc, bool) {
