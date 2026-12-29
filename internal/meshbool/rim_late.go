@@ -76,7 +76,7 @@ func newLateRim(pair [2]*cornerMesh, segs []rimSegment, points []rimPoint, worst
 	for i := range segs {
 		needed = needed || segs[i].rim == worst && !segs[i].fixed && worst > 2*thin(&segs[i])
 	}
-	if !needed || pair[0].bm.DecidedBound != nil || pair[1].bm.DecidedBound != nil {
+	if !needed {
 		return nil
 	}
 	l := &lateRim{op: pair[0].op, worst: worst, raised: raised}
@@ -103,8 +103,9 @@ func newLateRim(pair [2]*cornerMesh, segs []rimSegment, points []rimPoint, worst
 }
 
 // lateSurface is the late counterpart of surfaceBound, or nil where it could not say less. fixed is the largest bound of
-// a rim point that no segment of the rim bounds.
-func (bm *BoolMesh) lateSurface(other *BoolMesh, kept []KeptFacet, rims map[string]float64, fixed float64) *LateSurface {
+// a rim point that no segment of the rim bounds. In a flush pair every rim point counts at its own published bound, since
+// a point an in-plane contact placed holds a bound that no reading of the rim replaces.
+func (bm *BoolMesh) lateSurface(other *BoolMesh, kept []KeptFacet, rims map[string]float64, fixed float64, flush bool) *LateSurface {
 	l := bm.Corners.late
 	if l == nil {
 		return nil
@@ -115,7 +116,7 @@ func (bm *BoolMesh) lateSurface(other *BoolMesh, kept []KeptFacet, rims map[stri
 		side := side01([2]bool{!f.Second})
 		away[side] = max(away[side], f.Delta)
 		for k, beta := range f.Beta {
-			if _, rim := rims[f.Keys[k]]; f.Keys[k] == "" {
+			if _, rim := rims[f.Keys[k]]; f.Keys[k] == "" || rim && flush {
 				rest = max(rest, beta)
 			} else if !rim {
 				away[side] = max(away[side], beta)

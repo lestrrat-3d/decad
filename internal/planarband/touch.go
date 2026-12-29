@@ -8,6 +8,12 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
+// Static reports whether ctx answers one static query (WithStaticTouch).
+func Static(ctx context.Context) bool {
+	static, _ := ctx.Value(staticTouchKey{}).(bool)
+	return static
+}
+
 // staticTouchKey marks a context whose reports answer one static query.
 type staticTouchKey struct{}
 

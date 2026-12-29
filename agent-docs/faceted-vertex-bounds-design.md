@@ -771,14 +771,17 @@ Where the rim crosses at a small angle `θ`, its crossing line can slide `(δ_a 
 about `δ_a + δ_b` apart. `Boundary` (§3.2.3) states the slide away from the corners, and a Boolean on that rim divides it by
 the next angle again. `Payload.LateBoundary` is a second bound of the same distance `S` that reads the surfaces there.
 
-**When it is read.** Only `Body.Tessellate` and `Body.SectionOutline` read it, and only for a tolerance they would refuse
-without it; a section first asks its own slab. Every other reader, later Booleans, `Mesh.Bound`, `Body.Bounds` and the body
-digest use `Boundary`. The answer is kept in the bound itself and never in a cached mesh, so no answer depends on what was
-asked before. A refusal states the smaller of the two bounds as its minimum, and a request at that minimum is answered.
+**When it is read.** `Body.Tessellate` and `Body.SectionOutline` read it for a tolerance they would refuse without it; a
+section first asks its own slab. A static `ContactPair` query reads it, through `facetedrecord.SurfaceDelta`, for an answer
+that is a band or undecided and has no manifold (multibody-dynamics-design.md §10.4, "Surface distance"). Every other
+reader, later Booleans, `Mesh.Bound`, `Body.Bounds` and the body digest use `Boundary`. The answer is kept in the bound
+itself and never in a cached mesh, so no answer depends on what was asked before. A refusal states the smaller of the two
+bounds as its minimum, and a request at that minimum is answered.
 
 **Bodies `Refine` takes.** A body that still carries its occupancy record or its bevel join record keeps its refusal, and
-neither reader asks the late bound. `Refine` lowers the bounds the next Boolean reads (body-refine-design.md R6) and the late
+neither `Tessellate` nor `SectionOutline` asks the late bound. `Refine` lowers the bounds the next Boolean reads (body-refine-design.md R6) and the late
 bound does not, so an answer here would lead a caller that refines on a refusal to a Boolean `Verify` cannot decide.
+`ContactPair` refuses nothing, so it reads the late bound of such a body too.
 
 **What it says nothing of.** `S` is the distance between two whole boundaries: the nearest true point of a held point may lie
 on another face. In a cross-section let the held boundary be `max(0, −e·x)` and the true one `max(0, e·(d − x))`. They lie at
@@ -792,12 +795,35 @@ bound is the largest of these:
 | Part of the result | Bound |
 |---|---|
 | Kept facets and vertices off the rim | their operand's largest kept `δ` and `β`, or that operand's own `S`, late or not, where less |
+| Rim points of a flush pair | the bound each publishes |
 | Segments that are not shallow, in-plane contact ends | their `RimBound` |
 | A shallow segment | the window reading below, at least `δ_a + δ_b` and at most its `RimBound` |
 | A corner | the least of the window readings of the first part of each of its segments, or §3.2.3's bound for a corner with no reading |
 
 A point where the held and the true result differ lies within the facets' own bounds of an operand's kept surface, within
 `RimBound` of a rim segment, or in the window of a corner. ∎
+
+**Both ways.** `ContactPair` needs a second statement besides that one: every point `h` of the held boundary has a true
+boundary point within `S`. `h` lies on a kept facet of one operand `A`. Off every window the facet and vertex claims of §2
+give it, as for `MeshBound`. In a window, `h` lies on the boundary of the set `X ∩ Y` of §3.2.3 (the result, or for a Union
+what it leaves out), and two true points lie within `S` of it:
+
+- `x`, in both true sets. `h` is a limit of points of the held `X ∩ Y`, and the window reading moves those into the true one
+  by at most `S`. Its moves are bounded both ways, held to true and back.
+- `z`, on the boundary of the true `A`, and so a limit of points outside the true `X ∩ Y`. `A` states a true point within its
+  facet bound of `h`, or within its own `S` where that is less, and the late bound is at least each of those.
+
+The segment from `x` to `z` stays in the ball of radius `S` about `h`, and it meets the true boundary. ∎ Placement and the
+weld keep both statements, by the stretch and the move they add.
+
+**Flush pairs.** An in-plane contact places points whose bounds no reading of the rim replaces. The late bound counts every
+rim point of such a pair at the bound it publishes. Elsewhere the formula is the one `Boundary` uses beside a flush contact:
+an operand's own surface bound stands for its vertex bounds off the rim.
+
+**Moved operands.** The facet bounds of a copy the gap tolerance moved contain the whole move, so a window reading bounds
+the distance to the unmoved solid and to the moved one. The readings that use exact surfaces leave a moved operand out
+(`hollowPlane`, `cellBound`), because those surfaces are the moved solid's. `noFilm` compares such surfaces too, so a late
+reading of a moved operand does not take any pair of faces for one film.
 
 **The window reading** (`partBound`). The window holds every point within `RimBound` of the segment, or for a corner within
 the reach §3.2.3 reads around it; a segment that starts at the corner has that ball in its window. The two crease readings
@@ -817,7 +843,7 @@ every normal of any other set names no plane, so it never uses this step. Only t
 | Weld | raised as `Boundary` is |
 | Placement | stretched whole, plus the rounding; dropped where the rebuild after it changes the mesh |
 | Next Boolean | states the operand's `S` in that result's own late bound, even where the rim is exact |
-| Uniform scale, seated Revolve Union, edits on raised bounds (§3.2.5), bounded replay, zone charges, coplanar pairs, an operand the gap tolerance moved | none |
+| Uniform scale, seated Revolve Union, edits on raised bounds (§3.2.5), bounded replay, zone charges | none |
 
 The bound keeps the operands' held meshes, as a §3.2.5 check does, and builds the exact data again when read. A read past
 `maxReadWork` states no bound, and the refusal stands on `Boundary`.

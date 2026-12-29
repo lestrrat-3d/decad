@@ -26,7 +26,7 @@ type Local struct {
 // lower end to exceed each body's whole displacement, and then their local sum. It reports whether it published.
 func (p *bandPair) localGap(ctx context.Context, budget *proofbound.WorkBudget, report *contactReport,
 	result planar.PlanarResult) (bool, error) {
-	if static, _ := ctx.Value(staticTouchKey{}).(bool); !static || p.locals[0].Bounds == nil && p.locals[1].Bounds == nil {
+	if !Static(ctx) || p.locals[0].Bounds == nil && p.locals[1].Bounds == nil {
 		return false, nil
 	}
 	value, bound := proofarith.MustDyOf(result.Gap.ValueMM), proofarith.MustDyOf(result.Gap.BoundMM)

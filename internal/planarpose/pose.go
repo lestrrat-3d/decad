@@ -6,6 +6,8 @@ import (
 	"math"
 	"sync/atomic"
 
+	vocab "github.com/lestrrat-3d/decad/report"
+
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/contactround"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -99,7 +101,56 @@ func classifyPair(ctx context.Context, mesher verifiedmesh.Mesher, report *conta
 		Convexity{Chord: chord, Mesher: mesher}); err != nil {
 		return false, err
 	}
+	if err := readSurfaces(ctx, budget, mesher, report, result, [2]*planar.PlanarSolid{&a, &b},
+		[2]proofarith.Dyadic{deltaA, deltaB}); err != nil {
+		return false, err
+	}
 	return true, budget.Err()
+}
+
+// readSurfaces publishes a static query's band or undecided answer again with each faceted body's δ read as the distance
+// between its surfaces (facetedrecord.SurfaceDelta), where that is less than the δ of its facets
+// (agent-docs/multibody-dynamics-design.md §10.4, "Surface distance"). That distance may be to another face, so an
+// answer with a manifold stays, and the new one replaces the old only where it has no manifold either, is Separated or
+// Band, and states no wider a gap bound.
+func readSurfaces(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, report *contactReport,
+	result planar.PlanarResult, solids [2]*planar.PlanarSolid, deltas [2]proofarith.Dyadic) error {
+	if !planarband.Static(ctx) || report.Manifold != nil ||
+		report.Relation != vocab.ContactBand && report.Relation != vocab.ContactUndecided {
+		return nil
+	}
+	near, less := deltas, false
+	for k, body := range [2]*topo.Body{report.A, report.B} {
+		if _, ok := body.Payload.(facetedrecord.Payload); !ok || body.Wide != nil || deltas[k].Sign() <= 0 {
+			continue
+		}
+		settled, _, err := facetedrecord.Settled(ctx, body)
+		if err != nil {
+			return err
+		}
+		bound, ok, err := facetedrecord.SurfaceDelta(ctx, body, settled.MeshBound)
+		if err != nil {
+			return err
+		}
+		if ok {
+			pose := [2]r3.Transform{report.PoseA, report.PoseB}[k]
+			near[k], less = proofarith.DyMul(proofarith.MustDyOf(bound), planarsnapshot.PoseScale(pose)), true
+		}
+	}
+	if !less {
+		return nil
+	}
+	again := *report
+	if err := planarband.Publish(ctx, budget, &again, result, solids[0], solids[1], near[0], near[1], [2]planarband.Local{},
+		Convexity{Chord: report.Request.HeldChord.Base(), Mesher: mesher}); err != nil {
+		return err
+	}
+	if again.Manifold != nil || again.Relation != vocab.ContactSeparated && again.Relation != vocab.ContactBand ||
+		report.Gap != nil && again.Gap.Bound.Base() > report.Gap.Bound.Base() {
+		return nil
+	}
+	*report = again
+	return nil
 }
 
 // hintOf returns the nearest candidate pair the last exact planar

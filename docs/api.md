@@ -814,7 +814,8 @@ where the true wall is rounded with the thickness as radius. `Verify` reads that
 - `Document.ContactPair` classifies how two posed bodies touch, and `Document.SweepPair` finds first contact along
   two paths. Where a faceted body's surface bound is wider on some edges than elsewhere, `ContactPair` charges an edge's
   bound only where the edge can reach the other body, so a gap far from it stays provable; `SweepPair` charges the widest
-  bound everywhere. `Document.ProvePairSeparated` returns whether an exact planar proof certifies a strict gap between two
+  bound everywhere. A `ContactPair` band or undecided answer with no manifold is read again with each faceted body's distance
+  between surfaces in place of its vertex bounds, so it can narrow to a smaller band or to `ContactSeparated`. `Document.ProvePairSeparated` returns whether an exact planar proof certifies a strict gap between two
   posed bodies; false means the caller must use its existing contact check. It returns false for a body whose checks
   `Verify` has not run, and the refusal once `Verify` has found one. `ContactPair`, `SweepPair` and `Document.SweptBox`
   return `ErrUnsupported` for such a body, so call `Verify` first.
