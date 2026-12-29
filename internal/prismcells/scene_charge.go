@@ -20,6 +20,7 @@ type SceneDelta struct {
 	shared          CoincidentReading
 	sharedWidth     float64
 	sharedDisplaced bool
+	carried         float64 // the two operands' incoming displacements, summed
 	scene           *sketch.Sketch
 	origins         map[sketch.Entity]Origin
 	cells           []*sketch.Profile
@@ -42,6 +43,7 @@ func (d *SceneDelta) ChargeCrossings(budget *proofbound.WorkBudget, tags map[ske
 		return false, err
 	}
 	d.shared = coincident
+	d.carried = proofbound.AbsSumUpper(inA, inB)
 	if len(coincident.Spans) > 0 {
 		d.sharedWidth = proofbound.AbsSumUpper(coincident.Gap(), inA, inB)
 		d.sharedDisplaced = inA > 0 || inB > 0

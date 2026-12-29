@@ -153,6 +153,10 @@ func resolveUnion(ctx context.Context, budget *proofbound.WorkBudget, pa, pb mom
 	if ok, err := sceneDelta.SharedSpansBounded(budget, profiles); err != nil || !ok {
 		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
 	}
+	// A shared wall with a real gap behind it is not shared: the next route reads the operands themselves.
+	if apart, err := sceneDelta.wallsApart(budget); err != nil || apart {
+		return momentinput.Profile{}, SceneDelta{}, 0, nil, false, err
+	}
 	var candidate unionCandidate
 	merged, cutDelta, chain, resolved, err := mergeWithChain(budget, nil, profiles, &candidate)
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, err); fallBack || err != nil {
