@@ -817,6 +817,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	} else {
 		bmA, err = PrepBoolMesh(ctx, ma, srcA)
 	}
+	if err == nil {
+		err = requireOutwardOperand(ctx, op, 0, bmA, replay)
+	}
 	if err != nil {
 		if errors.Is(err, decaderr.ErrUnsupported) {
 			err = meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err)
@@ -830,6 +833,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		bmB, err = prepBoolMesh(ctx, mb, srcB, false)
 	} else {
 		bmB, err = PrepBoolMesh(ctx, mb, srcB)
+	}
+	if err == nil {
+		err = requireOutwardOperand(ctx, op, 1, bmB, replay)
 	}
 	if err != nil {
 		if errors.Is(err, decaderr.ErrUnsupported) {
@@ -1655,6 +1661,15 @@ func composeOccupancy(ctx context.Context, op meshbool.OperationKind, ra, rb *oc
 		return occupancy.CutCompose(ra, rb, weld, deepTerm, sites)
 	}
 	return occupancy.Compose(ra, rb, weld, deepTerm, sites)
+}
+
+// requireOutwardOperand is meshbool.RequireOutwardOperand, on a replay's meter where there is one.
+func requireOutwardOperand(ctx context.Context, op meshbool.OperationKind, operand int, bm *meshbool.BoolMesh,
+	replay *proofbound.ReplayBudget) error {
+	if replay != nil {
+		return meshbool.RequireOutwardOperandReplay(ctx, op, operand, bm, replay)
+	}
+	return meshbool.RequireOutwardOperand(ctx, op, operand, bm)
 }
 
 // widenedFaceBounds is a shallow copy of m whose face bounds are raised to

@@ -1955,6 +1955,12 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   makes there would be classified by nothing at all — and it must not ride
   through the boolean on its component's verdict. The operand is refused
   (`ErrUnsupported`) rather than examined in part.
+- **An operand without positive signed volume is refused.** Operand preparation reads no direction: an uncut part is
+  classified by crossing parity, and a cut region by the direction of the partner facet. With an inward operand and every
+  facet cut, the stitch and the result audit pass a closed, positive and wrong body (an inward first operand under
+  Intersect gives `B − A`). `meshbool.RequireOutwardOperand` reads each prepared mesh's signed volume
+  (`tessellation.OrientationSignContext`) and refuses a sign of zero or less with `ErrUnsupported`. It reads the total
+  sign only: one inward shell of a multi-shell operand is left to `topobuild.RequireShellWinding`.
 - **The final rounding to float64 welds, and what the weld takes it must
   answer for.** Two exact result vertices closer than an ulp round to one held
   vertex, and the facets they span collapse. A collapsed facet is a zero-area

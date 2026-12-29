@@ -8,7 +8,6 @@ import (
 	"github.com/lestrrat-3d/r3"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/decad/internal/tessellation"
 )
 
 // LateSurface is a bound on how far apart a held mesh and its true boundary lie that is read only when somebody asks for
@@ -202,11 +201,7 @@ func (bm *BoolMesh) lateSurface(other *BoolMesh, kept []KeptFacet, rims map[stri
 // only error is that of ctx.
 func outward(ctx context.Context, held [2]*BoolMesh) (bool, error) {
 	for _, m := range held {
-		if len(m.Verts) == 0 {
-			return false, nil
-		}
-		sign, err := tessellation.OrientationSignContext(ctx, m.Verts, m.Tris, m.Verts[0])
-		if err != nil || sign <= 0 {
+		if ok, err := facesOutward(ctx, m); err != nil || !ok {
 			return false, err
 		}
 	}
