@@ -25,20 +25,31 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 355
+    # Holds the App key. The repository setting allows this environment from the default branch only, which a
+    # workflow edited on another branch cannot change.
+    environment: private-run
     steps:
+      # An input is printed wherever a step's env or `with` names it, so the raw values are read from the event file
+      # and only checked values go on.
       - name: Validate the request
+        id: request
         shell: bash
         env:
           RUN_REF: ${{ github.ref }}
           DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
-          DEBUG: ${{ runner.debug }}
-          TEST_REF: ${{ inputs.decad_test_ref }}
-          JOB: ${{ inputs.job }}
+          ATTEMPT: ${{ github.run_attempt }}
+          STEP_DEBUG: ${{ runner.debug }}
+          RUNNER_DIAGNOSTICS: ${{ vars.ACTIONS_RUNNER_DEBUG != '' || secrets.ACTIONS_RUNNER_DEBUG != '' }}
         run: |
-          [ "$RUN_REF" = "$DEFAULT_REF" ] || { echo '::error::Run this from the default branch.'; exit 1; }
-          [ "$DEBUG" != 1 ] || { echo '::error::Debug logging is not allowed.'; exit 1; }
-          [[ "$TEST_REF" =~ ^[0-9a-f]{40}$ ]] || { echo '::error::The test ref must be a full commit SHA.'; exit 1; }
-          case "$JOB" in test | test-race | bench) ;; *) echo '::error::Unknown job.'; exit 1 ;; esac
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$RUN_REF" = "$DEFAULT_REF" ] || fail 'Run this from the default branch.'
+          [ "$ATTEMPT" = 1 ] || fail 'Re-runs are not allowed. Dispatch a new run.'
+          [ "$STEP_DEBUG" != 1 ] && [ "$RUNNER_DIAGNOSTICS" = false ] || fail 'Debug logging is not allowed.'
+          ref=$(jq -r '.inputs.decad_test_ref // ""' "$GITHUB_EVENT_PATH" 2>/dev/null)
+          job=$(jq -r '.inputs.job // ""' "$GITHUB_EVENT_PATH" 2>/dev/null)
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || fail 'The test ref must be a full commit SHA.'
+          case "$job" in test | test-race | bench) ;; *) fail 'Unknown job.' ;; esac
+          printf 'ref=%s\njob=%s\n' "$ref" "$job" >>"$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,12 +62,12 @@ jobs:
         uses: ./.github/actions/private-tests
         with:
           app-id: ${{ vars.DECAD_TEST_APP_ID }}
-          private-key: ${{ secrets.DECAD_TEST_APP_PRIVATE_KEY }}
-          ref: ${{ inputs.decad_test_ref }}
+          private-key: ${{ secrets.PRIVATE_RUN_APP_PRIVATE_KEY }}
+          ref: ${{ steps.request.outputs.ref }}
           destination: ${{ runner.temp }}/private-work
 
       # The private tree exists only under private-work, so this script is still the public one.
       - name: Run
         env:
-          JOB: ${{ inputs.job }}
+          JOB: ${{ steps.request.outputs.job }}
         run: bash .github/private-run/run.sh

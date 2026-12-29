@@ -38,9 +38,12 @@ gh workflow run private-run.yml --ref main -f decad_test_ref=<40-char SHA> -f jo
 The commit must be on a `decad-test` branch, and that branch must carry no workflow YAML. To narrow the run, commit
 `.measure/run` (one `-run` or `-bench` pattern) and `.measure/packages` (one `./path` pattern per line) there.
 
-This repository's logs are public. The job prints pass or fail, elapsed seconds, and test counts or benchmark averages,
-and nothing else: run locally to see why something failed. Keep it that way — never add output, artifacts, caches or
-summaries derived from the private tree, and never put private names in the workflow, its inputs or its PRs.
+This repository's logs are public. A passing run prints elapsed seconds and test counts or benchmark averages; a
+failing one prints only that it failed. Run locally to see why. Keep it that way — never add output, artifacts, caches
+or summaries derived from the private tree, and never put private names in the workflow, its inputs or its PRs.
+
+The job uses the `private-run` environment, limited to `main` in the repository settings, and its secret
+`PRIVATE_RUN_APP_PRIVATE_KEY`. It refuses re-runs and debug logging.
 
 ## Which tests to run
 
