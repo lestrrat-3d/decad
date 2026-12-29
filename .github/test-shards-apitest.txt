@@ -4385,3 +4385,4 @@
 14	4.40	TestCentredBallUnionKeepsBoxOperations
 15	0.01	TestFlushCutBesideRoundedCorners
 15	0.01	TestRoundingGapAtSideWallStaysUndecided
+15	1.00	TestFacetedRetainedBlendStripNearMiss

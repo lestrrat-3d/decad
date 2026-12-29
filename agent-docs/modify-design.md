@@ -12792,11 +12792,32 @@ scan has two tests, and a refusal by either leaves the body's validity undecided
   pad), since the true faces could touch there. The rebuilt facets are every facet the rewrite emitted, an end cap's and
   a cut face's as well as the blend's, and every kept facet with a corner the rewrite added or whose bound it changed.
   The scan passes a pair only on a proof that the exact distance exceeds the pad (`meshbool.TriTriDistanceExceeds`); a
-  float distance alone never passes one. The refusal is "the held bounds cannot show that the blend clears another facet
+  float distance alone never passes one. Where that proof fails for a facet a closed rim's cylinder-wall cut emitted,
+  the pair is read part by part (below). The refusal is "the held bounds cannot show that the blend clears another facet
   of the body at" a point, or "… that a face the blend rebuilds clears …" for a rebuilt facet off the blend.
   Two facets are separate when no run of facets joins them through vertices or edges that all come within the pad of one
   of the two, so a facet around a corner or along a seam is not a near miss. A part of the body that joins the rebuilt
   facet only farther away is separate.
+- **Divided facet.** A closed rim's cylinder-wall cut gives each cut vertex its held facet's bound plus `τ`, so an
+  emitted facet carries that over its whole length. Before refusing, the scan divides such a facet at depth
+  `L = M + max(D, B) + B` (and four slacks) from the rim's plane, along the unit rim axis toward the kept wall: `B` is
+  the facet's bound, `t` the held facet it is a part of, `δ(t)` the bound of `t`, `M` the largest held depth of any wall
+  vertex the cut removes and of any vertex the cut makes, and `D` the largest facet bound of any held wall facet the cut
+  removes all or part of. A rim vertex may be cut at a replaced height (`rimDepth`) and lie deeper than any chord, so
+  `M` is read from held positions. The near
+  part keeps `B`; the far part takes `δ(t) + slack`. The pair passes when every part of one is proven farther from every
+  part of the other than the two parts' pad. No vertex, facet, bound or payload changes. A sphere wall, the chain and
+  arc routes, a planar face, a blend facet and a mesh a seam split keep the whole-facet rule.
+
+  A true point `p` of the new wall outside the blend face is a true point of the held one, since the blend only removes
+  surface there, so some `q` of a held facet `t` has `|p − q| ≤ δ(t)`. If the cut keeps `q`, an emitted facet of `t`
+  holds it; that facet's bound is at least `δ(t)`, since a cut vertex takes at least the bounds of both ends of its
+  edge, so `p` is within the bound of its near part or `δ(t)` of its far part. If the cut removes `q` from any held
+  facet `t`, `q` is in the hull of `t`'s removed corners and cut vertices and depth is linear, so `d(q) ≤ M`; also
+  `δ(t) ≤ D`, and the rewrite's claim gives a `q'` of an emitted facet of bound `B` with `|p − q'| ≤ B`. So
+  `d(q') ≤ M + D + B ≤ L` and `q'` lies in that facet's near part, whether or not it is a part of `t`. So every true wall
+  point lies within some part's bound of that part, and two true faces can touch only where two parts lie within their
+  pad.
 
 Outward float boxes in a box tree (`meshbool.BoxTree`) skip the pairs that cannot meet. A shell wholly inside `K_k`
 crosses nothing, so the audit's one-point parity reads its nesting correctly: a concave chain's `K_k` lies in the void,

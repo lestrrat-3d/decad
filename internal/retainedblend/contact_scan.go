@@ -45,6 +45,9 @@ type contactScan struct {
 	fresh []bool
 	// slack covers the rounding of a float length between two points of the mesh.
 	slack float64
+	// clipped holds what a rim's wall cut knows of each emitted facet, indexed from kept. It is nil or as long as
+	// the emitted facets.
+	clipped []clippedFacet
 }
 
 // scanSlack is contactScan.slack for a mesh over verts.
@@ -160,7 +163,7 @@ func (s *contactScan) lift(i int) ([3]r3.Vec, [3]proof.Xpt, proof.Xpt) {
 
 // clearance refuses when the held bounds cannot show that a rebuilt facet i
 // clears the rest of the body: some facet j is not proven to lie farther from i
-// than pad, their two bounds together, and neither the mesh within pad of i nor
+// than pad, their two bounds together, nor proven so part by part (partsClear), and neither the mesh within pad of i nor
 // the mesh within pad of j joins the two (meshRuns.join). Facets around a shared
 // vertex or edge are joined, so only a separate part of the boundary refuses. It
 // runs on a mesh with no contact.
@@ -258,7 +261,7 @@ func (s *contactScan) clearance(ctx context.Context) error {
 			if err := runs.join(budget, j, pad); err != nil {
 				return err
 			}
-			if !runs.joined(i) {
+			if !runs.joined(i) && !s.partsClear(&far, i, j, bound[i], bound[j]) {
 				return fmt.Errorf("%w: the held bounds cannot show that %s clears another facet of the body at %v",
 					decaderr.ErrUnsupported, s.subject(i), s.verts[s.tris[j][0]])
 			}

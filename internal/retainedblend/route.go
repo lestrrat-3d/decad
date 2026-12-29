@@ -586,7 +586,28 @@ func (w *work) finishedMesh() ([]r3.Vec, []float64, [][3]int, []int) {
 		verts: verts, beta: beta, tris: facets, src: src, kept: kept, groups: len(w.fp.Groups),
 		fresh: fresh, slack: scanSlack(verts),
 	}
+	// A seam split would move the facets the records name, so it drops them all.
+	if len(w.clips) > 0 && len(out) == len(w.out) {
+		w.scan.clipped = renumberClips(w.clips, w.out, facets[kept:])
+	}
 	return verts, beta, facets, src
+}
+
+// renumberClips lays the records out by emitted facet, their chord ends renumbered from emitted's vertices to the
+// compacted ones of renumbered, the same facets in the same order.
+func renumberClips(clips []clip, emitted, renumbered [][3]int) []clippedFacet {
+	to := make(map[int]int)
+	for i, t := range emitted {
+		for k, v := range t {
+			to[v] = renumbered[i][k]
+		}
+	}
+	out := make([]clippedFacet, len(emitted))
+	for _, c := range clips {
+		out[c.at] = c.clippedFacet
+		out[c.at].cut = [2]int{to[c.cut[0]], to[c.cut[1]]}
+	}
+	return out
 }
 
 // splitSeams splits every facet that keeps a held edge a band cut made a vertex
