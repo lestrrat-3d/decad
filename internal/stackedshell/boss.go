@@ -279,7 +279,7 @@ func roundBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view
 	capIdx := -1
 	if !closed {
 		var why string
-		if capIdx, why = soleCap(view.Faces, capZ, !bottomOpen, capName); why != "" {
+		if capIdx, why = soleCap(view.Faces, sp.Frame, capZ, !bottomOpen, capName); why != "" {
 			return refuse(why)
 		}
 	}

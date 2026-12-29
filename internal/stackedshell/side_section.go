@@ -64,14 +64,12 @@ func SectionAt(bp breprecord.Payload, plane r3.Frame) (profiles []momentinput.Pr
 	level := offset[axis].Rat()
 	if s == nil {
 		profiles, delta, ok = bossSectionAt(b, axis, level)
-	} else {
+	} else if axis == 2 {
 		var profile momentinput.Profile
-		if axis == 2 {
-			profile, delta, ok = horizontalSideSection(s, level)
-		} else {
-			profile, delta, ok = verticalSideSection(s, axis, level)
-		}
+		profile, delta, ok = horizontalSideSection(s, level)
 		profiles = []momentinput.Profile{profile}
+	} else {
+		profiles, delta, ok = verticalSideSection(s, axis, level)
 	}
 	if !ok {
 		return nil, 0, false
@@ -95,7 +93,8 @@ func SectionAt(bp breprecord.Payload, plane r3.Frame) (profiles []momentinput.Pr
 	return profiles, delta, true
 }
 
-func verticalSideSection(s *breprecord.SidePocketSection, axis int, level *big.Rat) (profile momentinput.Profile, delta float64, ok bool) {
+func verticalSideSection(s *breprecord.SidePocketSection, axis int,
+	level *big.Rat) (profiles []momentinput.Profile, delta float64, ok bool) {
 	bounds := func(r prismshell.BossRect, axis int) (float64, float64) {
 		if axis == 0 {
 			return r.U0, r.U1
@@ -107,7 +106,7 @@ func verticalSideSection(s *breprecord.SidePocketSection, axis int, level *big.R
 		return level.Cmp(proofarith.FloatRat(lo)) > 0 && level.Cmp(proofarith.FloatRat(hi)) < 0
 	}
 	if !inside(s.Outer) {
-		return profile, 0, false
+		return nil, 0, false
 	}
 	outerLo, outerHi := bounds(s.Outer, 1-axis)
 	outer := prismshell.BossRect{U0: outerLo, U1: outerHi, V0: s.Base, V1: s.Top}
@@ -117,16 +116,16 @@ func verticalSideSection(s *breprecord.SidePocketSection, axis int, level *big.R
 	cut.Open[sideUHi] = cutHi == outerHi
 	cut.Open[sideVHi] = true
 	cut.First, cut.Sides, _ = openRun(cut.Open)
-	profile = outer.Profile()
+	profile := outer.Profile()
 	if inside(s.Cut) {
 		profile.Outer = sideSectionOutline(&cut, outer, 0)
 	}
 	inner := s.Inner
 	if !inside(inner) {
-		return profile, 0, true
+		return []momentinput.Profile{profile}, 0, true
 	}
 	innerLo, innerHi := bounds(inner, 1-axis)
-	box := prismshell.BossRect{U0: innerLo, U1: innerHi, V0: s.CavityBottom, V1: s.Top - s.Thickness}
+	box := prismshell.BossRect{U0: innerLo, U1: innerHi, V0: s.CavityBottom, V1: s.CavityTop}
 	cavity := box.Profile().Outer
 	lo, hi := bounds(s.Cut, axis)
 	distance := new(big.Rat)
@@ -140,18 +139,24 @@ func verticalSideSection(s *breprecord.SidePocketSection, axis int, level *big.R
 		if distance.Sign() != 0 {
 			radius, delta, ok = sideSectionRadius(outer, cut.Cut, s.Thickness, distance)
 			if !ok {
-				return profile, 0, false
+				return nil, 0, false
 			}
 		} else if !prismshell.BossRectArithmeticExact(cut.Cut, radius) {
-			return profile, 0, false
+			return nil, 0, false
 		}
 		cavity = sideSectionOutline(&cut, box, radius)
 	}
+	if s.CavityTop == s.Top {
+		// A plane within t of the cut but clear of it also leaves the material
+		// under the cut's wall as a region of its own.
+		profiles, ok = bossSectionOpenTop(profile.Outer, []sectionrecord.LoopRecord{cavity}, s.Top)
+		return profiles, delta, ok
+	}
 	if s.CavityBottom == s.Base {
 		profile.Outer, ok = sideSectionOpenBottom(profile.Outer, cavity, s.Base)
-		return profile, delta, ok
+		return []momentinput.Profile{profile}, delta, ok
 	}
-	return cutCavity(profile, cavity), delta, true
+	return []momentinput.Profile{cutCavity(profile, cavity)}, delta, true
 }
 
 func reverseSectionLoop(cavity sectionrecord.LoopRecord) sectionrecord.LoopRecord {
@@ -227,7 +232,7 @@ func horizontalSideSection(s *breprecord.SidePocketSection, z *big.Rat) (profile
 	if z.Cmp(floor) > 0 {
 		profile.Outer = sideSectionOutline(s, s.Outer, 0)
 	}
-	if z.Cmp(proofarith.FloatRat(s.CavityBottom)) <= 0 || z.Cmp(proofarith.FloatRat(s.Top-s.Thickness)) >= 0 {
+	if z.Cmp(proofarith.FloatRat(s.CavityBottom)) <= 0 || z.Cmp(proofarith.FloatRat(s.CavityTop)) >= 0 {
 		return profile, 0, true
 	}
 	inner := s.Inner
