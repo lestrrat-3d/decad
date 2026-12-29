@@ -1182,6 +1182,11 @@ record and resolves afresh. The reader is still CHARGED what the resolution
 cost (`agent-docs/spline-design.md` §5.2), so the free-form work ceiling refuses the
 same records it always refused, with the same error.
 
+A stacked record, a cup's included, keeps each region's first-order integrals and each patch loop's area from its
+build (`internal/stackedrecord`), so a placed copy reads them instead of integrating again. A reading is found by the
+float bits of every segment it came from, so a changed section integrates its own. Only loops of lines, arcs and
+circles are kept, which charge no free-form work. A blind replay build keeps and reads nothing.
+
 Feature tests cover every example model and operation. Repeated construction
 preserves live-body order and provenance roles. Later evaluators may build a
 different topology split but must preserve role/query meaning.
