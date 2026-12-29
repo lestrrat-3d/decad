@@ -381,7 +381,7 @@ Internal packages:
 - `sweepmemo/`: Sweep path memo tables
 - `sweepmitre/`: The mitred sweep payload and its builder over nodes
 - `sweeppath/`: Pair paths
-- `sweeprecord/`: The sweep and chain sweep records
+- `sweeprecord/`: Sweep records
 - `sweepreplay/`: Replay fraction keys
 - `sweeptransport/`: Bounded rotation-minimizing endpoint frames over recorded line
 - `threadpart/`: A directly built thread on a circular wall
