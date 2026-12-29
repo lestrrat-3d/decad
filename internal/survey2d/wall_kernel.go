@@ -161,10 +161,13 @@ func NewWallKernelBudget(budget *proofbound.WorkBudget, elems, containOnly []Sur
 // value and its bound together as it feeds the aggregate, at the single point
 // where a candidate enters the answer, so no consumer restates the factor.
 type WallSurveyOut struct {
-	Ok            bool    // false: the survey could not decide (never a silent pass)
-	HasSpan       bool    // some empty spanning disk exists
-	Span          float64 // the smallest spanning DIAMETER, as the aggregate proves it
-	SpanBound     float64 // that aggregate interval's half-width, also on the DIAMETER
+	Ok        bool    // false: the survey could not decide (never a silent pass)
+	HasSpan   bool    // some empty spanning disk touches its contacts
+	Span      float64 // the smallest such DIAMETER, as the aggregate proves it
+	SpanBound float64 // that aggregate interval's half-width, also on the DIAMETER
+	// Near holds every spanning disk's diameter, also a disk that only nearly
+	// touches a contact. Only its lower end is a proof: see ExtremeAggregate.Reach.
+	Near          ExtremeAggregate
 	Inradius      float64 // the largest empty disk radius found (the 2D inradius)
 	InradiusBound float64 // that aggregate interval's half-width
 	SubTolFar     bool    // a wall too thin to measure may exist
@@ -214,25 +217,25 @@ func (k *WallKernel) Run() WallSurveyOut {
 // it either.
 func (k *WallKernel) RunBudget(budget *proofbound.WorkBudget) (WallSurveyOut, error) {
 	out := WallSurveyOut{Ok: true, Span: math.Inf(1)}
-	spans, radii := MinAggregate(), MaxAggregate()
+	spans, near, radii := MinAggregate(), MinAggregate(), MaxAggregate()
 	crowd, err := k.crowded(budget)
 	if err != nil {
 		return WallSurveyOut{}, err
 	}
 	k.SubTolFar = k.SubTolFar || crowd
 	err = k.Generate(budget, func(c DiskCand) error {
-		spanning, empty, ok, err := k.Validate(c, budget)
+		read, ok, err := k.validate(c, budget)
 		if err != nil {
 			return err
 		}
 		if !ok {
 			return ErrWallSurveyUndecided
 		}
-		if !empty {
+		if !read.empty {
 			return nil
 		}
 		radii.Take(c.R, c.RBound)
-		if !spanning {
+		if !read.spanning {
 			return nil
 		}
 		// The candidate's generator bounded its RADIUS; the answer is the
@@ -253,8 +256,16 @@ func (k *WallKernel) RunBudget(budget *proofbound.WorkBudget) (WallSurveyOut, er
 		if proofbound.AdmitAbove(diam, k.FitMax+k.Tol) == proofbound.SurvAdmit {
 			return nil
 		}
-		out.HasSpan = true
-		spans.Take(diam.Value, diam.Bound)
+		near.Take(diam.Value, diam.Bound)
+		if spans.Hi != nil && !spans.Reaches(diam.Value, diam.Bound) {
+			return nil // its upper end is no lower than one already proven
+		}
+		// A disk read as touching can still stop short of a contact, so its
+		// upper end goes up to what its contacts prove.
+		if upper := k.spanUpper(c, read.contacts, read.wedge); upper != nil {
+			out.HasSpan = true
+			spans.TakeUpTo(diam.Value, diam.Bound, upper)
+		}
 		return nil
 	})
 	if errors.Is(err, ErrWallSurveyUndecided) {
@@ -270,6 +281,10 @@ func (k *WallKernel) RunBudget(budget *proofbound.WorkBudget) (WallSurveyOut, er
 		}
 		out.Span, out.SpanBound = span, bound
 	}
+	if near.Unbounded {
+		return WallSurveyOut{}, nil
+	}
+	out.Near = near
 	if !radii.Empty() {
 		inradius, bound, ok := radii.Resolve()
 		if !ok {
@@ -319,11 +334,28 @@ func (k *WallKernel) RunBudget(budget *proofbound.WorkBudget) (WallSurveyOut, er
 // refuses a candidate whose generator could derive no finite bound, and that
 // is the reading's undecided channel.
 func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, bool, bool, error) {
+	read, ok, err := k.validate(c, budget)
+	return read.spanning, read.empty, ok, err
+}
+
+// diskRead is what validate finds of one candidate disk.
+type diskRead struct {
+	spanning, empty bool
+	contacts        []diskContact // of a spanning disk
+	wedge           bool          // it spans by the wedge's two caps, touching them
+}
+
+// validate is Validate, also reporting the contacts a spanning disk has. A contact
+// is counted within ContactTol of the rim, and a disk that stops that far short of a
+// contact can be narrower than any disk of the body that reaches it: such a disk
+// proves a lower end of the wall and no upper end. A disk touches a contact that
+// lies within TouchTol of the rim; spanUpper reads how far off it that is.
+func (k *WallKernel) validate(c DiskCand, budget *proofbound.WorkBudget) (diskRead, bool, error) {
 	if err := WallBudgetStep(budget); err != nil {
-		return false, false, false, err
+		return diskRead{}, false, err
 	}
 	if math.IsNaN(c.X) || math.IsNaN(c.Y) || math.IsNaN(c.R) || math.IsInf(c.R, 0) {
-		return false, false, true, nil
+		return diskRead{}, true, nil
 	}
 	// The candidate floor: a disk this small is indistinguishable from the
 	// numeric noise of a degenerate solve. Dropping it is safe ONLY where a
@@ -338,10 +370,10 @@ func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, 
 		reach := c.R + 8*k.Tol
 		for _, v := range k.Verts {
 			if err := WallBudgetStep(budget); err != nil {
-				return false, false, false, err
+				return diskRead{}, false, err
 			}
 			if math.Hypot(c.X-v[0], c.Y-v[1]) <= reach {
-				return false, false, true, nil
+				return diskRead{}, true, nil
 			}
 		}
 		// Not junction-owned: remember it. The caller decides — an exact
@@ -349,9 +381,9 @@ func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, 
 		// positive reading or an absence claim would rest on a candidate
 		// the kernel could not resolve, and reads undecided instead.
 		k.SubTolFar = true
-		return false, false, true, nil
+		return diskRead{}, true, nil
 	}
-	wedgeActive := false
+	wedgeActive, wedgeTouched := false, false
 	if k.HasWedge() {
 		// A fit/contact test against k.tol, not a published reading: the sine's
 		// own bound reaches the answer through the candidate radii the wedge
@@ -364,22 +396,23 @@ func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, 
 		// the straddle is unreachable.
 		room := proofbound.BoundedMul(proofbound.ExactScalar(c.Y), k.WedgeS)
 		if proofbound.AdmitBelow(proofbound.BoundedSub(room, k.ClearRadius(c)), 0) == proofbound.SurvAdmit {
-			return false, false, true, nil
+			return diskRead{}, true, nil
 		}
 		// The contact half reads the same two intervals: the wedge counts as a
 		// contact unless the room it leaves is PROVEN past the slack.
 		wedgeActive = proofbound.AdmitAbove(proofbound.BoundedSub(room, k.ContactRadius(c)), 0) != proofbound.SurvAdmit
+		wedgeTouched = proofbound.AdmitAbove(proofbound.BoundedSub(room, k.touchRadius(c)), 0) != proofbound.SurvAdmit
 	}
-	var contacts []DirArc
+	var contacts []diskContact
 	for _, e := range k.Elems {
 		if err := WallBudgetStep(budget); err != nil {
-			return false, false, false, err
+			return diskRead{}, false, err
 		}
 		d, dir, dirOK := e.Nearest(c.X, c.Y, SurvTiny*k.Scale)
 		// Emptiness: drop the candidate only where the element is PROVEN to cut
 		// into the disk.
 		if proofbound.AdmitBelow(proofbound.BoundedSub(proofbound.ExactScalar(d), k.ClearRadius(c)), 0) == proofbound.SurvAdmit {
-			return false, false, true, nil
+			return diskRead{}, true, nil
 		}
 		// Contact: count the element unless it is PROVEN clear of the rim.
 		if proofbound.AdmitAbove(proofbound.BoundedSub(proofbound.ExactScalar(d), k.ContactRadius(c)), 0) == proofbound.SurvAdmit {
@@ -388,19 +421,20 @@ func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, 
 		if !dirOK {
 			// A contact whose direction is undefined: the disk is
 			// degenerate against this element; do not decide on it.
-			return false, false, true, nil
+			return diskRead{}, true, nil
 		}
-		contacts = append(contacts, dir)
+		touched := proofbound.AdmitAbove(proofbound.BoundedSub(proofbound.ExactScalar(d), k.touchRadius(c)), 0) != proofbound.SurvAdmit
+		contacts = append(contacts, diskContact{elem: e, dir: dir, touched: touched})
 	}
 	inside, ok, err := k.Contains(c.X, c.Y, budget)
 	if err != nil {
-		return false, false, false, err
+		return diskRead{}, false, err
 	}
 	if !ok {
-		return false, false, false, nil
+		return diskRead{}, false, nil
 	}
 	if !inside {
-		return false, false, true, nil
+		return diskRead{}, true, nil
 	}
 	spanning := k.WedgeSpans && wedgeActive
 	// The spanning threshold composes Go's float64 math.Pi, so it is not the
@@ -410,26 +444,47 @@ func (k *WallKernel) Validate(c DiskCand, budget *proofbound.WorkBudget) (bool, 
 	// the survey DECLARES for a wall drafted at exactly the allowance, so the
 	// declared line — not the arithmetic — is what decides that wall, and a
 	// straddle needs a dihedral within a femtoradian of the declared line.
-	need := proofbound.BoundedSub(
-		proofbound.BoundedSub(proofbound.MeasuredScalar(math.Pi, PiRoundGuard), proofbound.ExactScalar(k.Alpha)),
-		proofbound.ExactScalar(SurvAngTol),
-	)
+	need := k.spanNeed()
 	for i := 0; i < len(contacts) && !spanning; i++ {
 		for j := i; j < len(contacts); j++ {
 			if err := WallBudgetStep(budget); err != nil {
-				return false, false, false, err
+				return diskRead{}, false, err
 			}
-			ang := proofbound.MeasuredScalar(MaxAngleBetween(contacts[i], contacts[j]), AngleReadGuard)
 			// A pair spans unless its own interval is PROVEN short of the
 			// threshold, the same reject-only posture the two guards above
 			// take.
-			if proofbound.AdmitBelow(proofbound.BoundedSub(ang, need), 0) != proofbound.SurvAdmit {
+			if opposed(contacts[i].dir, contacts[j].dir, need) {
 				spanning = true
 				break
 			}
 		}
 	}
-	return spanning, true, true, nil
+	if !spanning {
+		return diskRead{empty: true}, true, nil
+	}
+	return diskRead{spanning: true, empty: true, contacts: contacts, wedge: k.WedgeSpans && wedgeTouched}, true, nil
+}
+
+// spanNeed is the contact angle a pair must reach to span.
+func (k *WallKernel) spanNeed() proofbound.BoundedScalar {
+	return proofbound.BoundedSub(
+		proofbound.BoundedSub(proofbound.MeasuredScalar(math.Pi, PiRoundGuard), proofbound.ExactScalar(k.Alpha)),
+		proofbound.ExactScalar(SurvAngTol),
+	)
+}
+
+// opposed reports a contact pair not proven short of need.
+func opposed(a, b DirArc, need proofbound.BoundedScalar) bool {
+	ang := proofbound.MeasuredScalar(MaxAngleBetween(a, b), AngleReadGuard)
+	return proofbound.AdmitBelow(proofbound.BoundedSub(ang, need), 0) != proofbound.SurvAdmit
+}
+
+// TouchTol is how far off the rim a touched element may be read: rounding of
+// the disk's centre and of the distance, far inside ContactTol.
+func (k *WallKernel) TouchTol() float64 { return SurvTiny * k.Scale }
+
+func (k *WallKernel) touchRadius(c DiskCand) proofbound.BoundedScalar {
+	return proofbound.BoundedAdd(proofbound.MeasuredScalar(c.R, c.RBound), proofbound.ExactScalar(k.TouchTol()))
 }
 
 // ClearRadius and WallKernel.ContactRadius are the two bands validate reads an element's

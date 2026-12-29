@@ -152,6 +152,10 @@ func PrismWallReading(
 	case proofbound.SurvStraddle:
 		return WallReading{}, nil
 	}
+	if !agg.Reach(out.Near) {
+		// Only disks that fall short of a contact: no upper end is proven.
+		return WallReading{}, nil
+	}
 	if agg.Empty() && !agg.Unbounded {
 		return WallReading{Ok: true}, nil
 	}

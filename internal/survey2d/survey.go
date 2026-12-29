@@ -57,6 +57,12 @@ func MaxAggregate() ExtremeAggregate { return ExtremeAggregate{Maximum: true} }
 // all, so it refuses the aggregate rather than dropping silently out of the
 // comparison.
 func (ra *ExtremeAggregate) Take(value, bound float64) {
+	ra.TakeUpTo(value, bound, nil)
+}
+
+// TakeUpTo is take for a candidate whose upper end may lie above value+bound:
+// its interval runs to upper where that is the greater. A nil upper adds nothing.
+func (ra *ExtremeAggregate) TakeUpTo(value, bound float64, upper *big.Rat) {
 	v, b := proofarith.FloatRat(value), proofarith.FloatRat(math.Abs(bound))
 	if v == nil || b == nil {
 		ra.Unbounded = true
@@ -73,7 +79,34 @@ func (ra *ExtremeAggregate) Take(value, bound float64) {
 		return cur
 	}
 	ra.Lo = keep(ra.Lo, new(big.Rat).Sub(v, b))
-	ra.Hi = keep(ra.Hi, new(big.Rat).Add(v, b))
+	hi := new(big.Rat).Add(v, b)
+	if upper != nil && upper.Cmp(hi) > 0 {
+		hi = upper
+	}
+	ra.Hi = keep(ra.Hi, hi)
+}
+
+// Reaches reports whether a candidate's own upper end lies below a minimum's, so
+// that taking it can lower that end. A candidate with no such end reports true.
+func (ra *ExtremeAggregate) Reaches(value, bound float64) bool {
+	v, b := proofarith.FloatRat(value), proofarith.FloatRat(math.Abs(bound))
+	return v == nil || b == nil || new(big.Rat).Add(v, b).Cmp(ra.Hi) < 0
+}
+
+// Reach extends a minimum's lower end down to near's, leaving its upper end. It
+// reports false where near holds a candidate and ra holds none, since nothing
+// then bounds the minimum from above.
+func (ra *ExtremeAggregate) Reach(near ExtremeAggregate) bool {
+	if near.Lo == nil {
+		return true
+	}
+	if ra.Lo == nil {
+		return false
+	}
+	if near.Lo.Cmp(ra.Lo) < 0 {
+		ra.Lo = near.Lo
+	}
+	return true
 }
 
 // empty reports that no candidate was admitted at all — the proven absence its
