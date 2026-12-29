@@ -265,6 +265,10 @@ func (c *ShellCommand) run(ctx context.Context) (*Body, error) {
 // a thickness that drops a face, or a receiver with a concave edge, keeps the
 // ErrUnsupported refusal.
 // It has the methods Sense and FaceThickness of [ShellCommand].
+//
+// A mesh Boolean result that its history names as a box with cylinders cut right through it along world axes is
+// hollowed inward too: the cavity is the box shrunk by t with each cylinder widened by t, and the result is faceted
+// (agent-docs/modify-design.md Part S, "Closed shell of a bored box").
 func ShellClosed(b *Body, t units.Value) *ShellClosedCommand {
 	c := &ShellClosedCommand{b: b, t: t}
 	c.settings.noOpenings = true
@@ -393,6 +397,11 @@ func shell(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modi
 		// A moved faceted solid's own route reads it along the world axes; its unmoved mesh still squares to them.
 		if out, ok, uerr := shellUnmoved(ctx, d, b, call, false); ok || uerr != nil {
 			return out, uerr
+		}
+	}
+	if errors.Is(err, ErrUnsupported) && call.NoOpenings && call.Inward && call.TDelta == 0 {
+		if out, ok, herr := shellBoredBox(ctx, b, call.Tmm); ok || herr != nil {
+			return out, herr
 		}
 	}
 	if err != nil {
