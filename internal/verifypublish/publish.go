@@ -1,6 +1,8 @@
 package verifypublish
 
 import (
+	"math"
+
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/report"
 	"github.com/lestrrat-3d/units"
@@ -21,6 +23,9 @@ type ScalarSurvey struct {
 	Bound   float64
 	OK      bool
 	Reason  SurveyReason
+	// Largest is the largest coordinate of the surveyed body, by size. Only the wall
+	// verdict reads it, and zero leaves no room for rounding.
+	Largest float64
 }
 
 // UndercutSurvey carries the faces already proven to oppose the pull.
@@ -194,7 +199,7 @@ func PublishWall[BodyT comparable, CellT any](body BodyT, solid, sheet bool, out
 	default:
 		res.Outcome = report.ScalarMeasured
 		res.Minimum = &report.ScalarReading{Measurement: LengthMeasurement(*out.Reading, out.Bound), Tolerance: tolerance}
-		switch IntervalVerdict(*out.Reading, out.Bound, req.Wall.Minimum.Base()) {
+		switch WallVerdict(out, req.Wall.Minimum.Base()) {
 		case -1:
 			res.Assessment = report.AssessmentViolated
 		case 1:
@@ -325,6 +330,23 @@ func LengthMeasurement(mm, bound float64) measurement.Measurement {
 	return measurement.Measurement{
 		Value: units.Millimeters(mm), Exactness: exactness, Bound: units.Millimeters(bound),
 	}
+}
+
+// WallVerdict compares a wall's reading with the asked thickness. Coordinates are
+// rounded when a body is drawn, so a wall drawn exactly as thick as asked can be a
+// little thinner: 9.7 - 7.7 is below 2. A wall that misses the asked thickness by no
+// more than that rounding meets it. The published minimum and bound do not change.
+func WallVerdict(out ScalarSurvey, asked float64) int {
+	return IntervalVerdict(*out.Reading, out.Bound, asked-coordinateRounding(out.Largest))
+}
+
+// coordinateRounding is what rounding can do to the distance of two faces whose
+// coordinates are at most largest in size: each face is off by one rounding of the
+// value it was drawn from and one of the sum that places it, half a last digit each.
+// That is doubled for a face placed by a turn, whose coordinates are sums of products.
+func coordinateRounding(largest float64) float64 {
+	largest = math.Abs(largest)
+	return 4 * (math.Nextafter(largest, math.Inf(1)) - largest)
 }
 
 // IntervalVerdict compares a proven interval with a requested minimum.

@@ -28,7 +28,7 @@ func WallDiagnostics[BodyT comparable, CellT any](body BodyT, payload any, out S
 	var code report.DiagnosticCode
 	var status report.Status
 	var message string
-	switch IntervalVerdict(*out.Reading, out.Bound, toolMM) {
+	switch WallVerdict(out, toolMM) {
 	case -1:
 		code, status = report.DiagWallTooThin, report.Violating
 		message = "the minimum wall thickness is proven below the tool"

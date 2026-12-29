@@ -52,7 +52,10 @@ func WithTolerance(rel units.Value) VerifyOption {
 	return verifyOptionValue{verifyoption.WithTolerance(rel)}
 }
 
-// WithMinWallThickness asks whether a wall is thinner than minimum.
+// WithMinWallThickness asks whether a wall is thinner than minimum. Coordinates are
+// rounded when a body is drawn, so a wall that misses minimum by no more than a few
+// last digits of the body's largest coordinate meets it. The published minimum
+// thickness and its bound are what the survey read.
 func WithMinWallThickness(minimum units.Value, opts ...WallOption) VerifyOption {
 	encoded := make([]verifyoption.WallToken, len(opts))
 	for i, opt := range opts {

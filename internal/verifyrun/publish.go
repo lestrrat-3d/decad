@@ -95,6 +95,7 @@ func surveyPublication(in surveyResults) verifypublish.SurveyPublication[*topo.B
 	return verifypublish.SurveyPublication[*topo.Body, *topo.Face, vocab.JointCell]{
 		Wall: verifypublish.ScalarSurvey{
 			Reading: in.Wall.reading, Bound: in.Wall.bound, OK: in.Wall.ok, Reason: in.Wall.reason,
+			Largest: in.Wall.largest,
 		},
 		WallDiagnostics: in.WallDiagnostics,
 		Undercut: verifypublish.UndercutSurvey[*topo.Face]{
