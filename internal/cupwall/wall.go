@@ -19,6 +19,8 @@ type Input struct {
 	Thickness           float64
 	ThicknessDelta      float64
 	Inward, Outward     bool
+	// Merged counts the holes of Outer that Cavity's outer loop took in.
+	Merged int
 }
 
 // Operations connects the theorem to the recorded section's offset and audit.
@@ -71,7 +73,7 @@ func Evaluate(budget *proofbound.WorkBudget, cup Input, alpha float64, ops Opera
 
 	oLoops := append([]sectionrecord.LoopRecord{cup.Outer.Outer}, cup.Outer.Holes...)
 	cLoops := append([]sectionrecord.LoopRecord{cup.Cavity.Outer}, cup.Cavity.Holes...)
-	if len(oLoops) != len(cLoops) {
+	if len(oLoops) != len(cLoops)+cup.Merged {
 		return Outcome{}, nil
 	}
 	if oi, err := cup.Outer.IntegralsBudget(budget); err != nil {
@@ -109,6 +111,11 @@ func Evaluate(budget *proofbound.WorkBudget, cup Input, alpha float64, ops Opera
 		}
 		if !same {
 			return false, nil
+		}
+		// A merged section was audited as it was built, and has fewer loops than
+		// the audit compares.
+		if cup.Merged > 0 {
+			return true, nil
 		}
 		if err := ops.Audit(budget, orig, got); err != nil {
 			if isCancellation(err) {

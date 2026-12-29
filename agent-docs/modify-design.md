@@ -726,6 +726,16 @@ because each needs the one before it to have passed.**
   Staged, not denied: refusing costs the caller a shell decad could in principle
   build; producing one costs them a part that is wrong where they cannot see it —
   the same principle evaluator §12 states for the tapered extrude.
+- **The merged hole.** An inward shell that keeps one cap also builds where
+  the only crossings S11b finds are between the inset outline and grown circular
+  holes that do not meet each other: the cavity's section is then the inset
+  outline less those disks, `(O ⊖ t) \ ⋃(Hᵢ ⊕ t)`, which is the exact erosion of
+  the region. `prismshell.MergedCavity` asks `sketch` for that cut, one circle at
+  a time, through the prism boolean's own `ResolveCrossing` and its crossing
+  charge; the cut points must come back certified, and the merged section passes
+  the crossing and nesting audit, or the S11b refusal stands. The cup's section
+  displacement is the cut's composed one. Its rim on the outline holds the merged
+  holes of the receiver (`agent-docs/prism-boolean-design.md` §2.4).
 - **Can a payload hold the result?** Only now — with an offset that exists and
   bounds a proven region with `P`'s own feature set — is the wall's **lump count**
   a question with an answer, and a result in more than one piece is the

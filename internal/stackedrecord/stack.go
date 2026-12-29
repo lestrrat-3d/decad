@@ -379,11 +379,11 @@ func LiningSides(lower, upper Slab) (bool, bool) {
 
 // liningExposed derives the one exposed record of a lining interface
 // from its narrow regions: the wide region's material they do not cover. Its outer is
-// the reverse of the first narrow region's one hole, and its holes are the
+// the reverse of the first narrow region's first hole, and its holes are the
 // reverses of every other narrow region's outer, in order.
 func liningExposed(ctx context.Context, narrow []momentinput.Profile) ([]momentinput.Profile, error) {
-	if len(narrow) == 0 || len(narrow[0].Holes) != 1 {
-		return nil, fmt.Errorf(`%w: a lining interface's first narrow region has no single hole`, decaderr.ErrUnsupported)
+	if len(narrow) == 0 || len(narrow[0].Holes) == 0 {
+		return nil, fmt.Errorf(`%w: a lining interface's first narrow region has no hole`, decaderr.ErrUnsupported)
 	}
 	outer, err := offset2d.ReverseLoopRecordContext(ctx, narrow[0].Holes[0])
 	if err != nil {
@@ -402,9 +402,10 @@ func liningExposed(ctx context.Context, narrow []momentinput.Profile) ([]momenti
 
 // falsifyLiningInterface is §2.2's lining reading of I5-I7, for an
 // interface where one side holds several regions. The wide side holds one
-// region W with k holes; the narrow side holds 1 + k regions: the first
-// shares W's outer and has one hole of its own, and region m >= 1 has W's
-// hole m-1 as its one hole and an outer of its own. Only the wide side
+// region W with k holes; the narrow side holds 1 + k - j regions: the first
+// shares W's outer and has one hole of its own beside j of W's holes, and each
+// later region has one of the other k - j holes of W as its one hole and an
+// outer of its own, in W's order. Only the wide side
 // records exposed material, one record: the first narrow region's hole
 // reversed as its outer and every other narrow region's outer reversed as
 // its holes (loopReversesRecord's either spelling). That each narrow region
@@ -422,21 +423,29 @@ func falsifyLiningInterface(ctx context.Context, lower, upper Slab, boundary Int
 		wide, narrow = lower.Regions[0], upper.Regions
 		got, other = boundary.LowerExposed, boundary.UpperExposed
 	}
-	if len(narrow) != 1+len(wide.Holes) || len(narrow[0].Holes) != 1 {
+	if len(narrow[0].Holes) == 0 || len(narrow)-1+len(narrow[0].Holes)-1 != len(wide.Holes) {
 		return fmt.Errorf(`%w: interface %d does not line each loop of its wide region`, decaderr.ErrUnsupported, index)
 	}
 	same := equalLoop(narrow[0].Outer, wide.Outer)
 	if !same {
 		return fmt.Errorf(`%w: interface %d's first narrow region does not share the wide outer`, decaderr.ErrUnsupported, index)
 	}
-	for m, region := range narrow[1:] {
-		if len(region.Holes) != 1 {
-			return fmt.Errorf(`%w: interface %d's narrow region %d has no single hole`, decaderr.ErrUnsupported, index, m+1)
+	kept, next := narrow[0].Holes[1:], 1
+	for i, hole := range wide.Holes {
+		if len(kept) > 0 && equalLoop(kept[0], hole) {
+			kept = kept[1:]
+			continue
 		}
-		same := equalLoop(region.Holes[0], wide.Holes[m])
-		if !same {
-			return fmt.Errorf(`%w: interface %d's narrow region %d does not line wide hole %d`, decaderr.ErrUnsupported, index, m+1, m)
+		if next == len(narrow) || len(narrow[next].Holes) != 1 {
+			return fmt.Errorf(`%w: interface %d's narrow region %d has no single hole`, decaderr.ErrUnsupported, index, next)
 		}
+		if !equalLoop(narrow[next].Holes[0], hole) {
+			return fmt.Errorf(`%w: interface %d's narrow region %d does not line wide hole %d`, decaderr.ErrUnsupported, index, next, i)
+		}
+		next++
+	}
+	if len(kept) != 0 || next != len(narrow) {
+		return fmt.Errorf(`%w: interface %d does not line each loop of its wide region`, decaderr.ErrUnsupported, index)
 	}
 	if len(other) != 0 || len(got) != 1 || len(got[0].Holes) != len(narrow)-1 {
 		return fmt.Errorf(`%w: interface %d does not record its exposed material`, decaderr.ErrDegenerate, index)

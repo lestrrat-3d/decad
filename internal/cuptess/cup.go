@@ -62,7 +62,7 @@ func Tessellate(ctx context.Context, body *topo.Body, cp cupwall.View, chord flo
 	work := freeform.NewFreeformWork()
 	oLoops := append([]sectionrecord.LoopRecord{cp.Outer.Outer}, cp.Outer.Holes...)
 	cLoops := append([]sectionrecord.LoopRecord{cp.Cavity.Outer}, cp.Cavity.Holes...)
-	if len(oLoops) != len(cLoops) {
+	if len(oLoops) != len(cLoops)+len(cp.Merged) {
 		return nil, fmt.Errorf(`%w: the cup's outer and cavity regions have different loop counts`, decaderr.ErrDegenerate)
 	}
 
@@ -203,7 +203,7 @@ func Tessellate(ctx context.Context, body *topo.Body, cp cupwall.View, chord flo
 		cTopology[i] = toTopologyRing(cRings[i])
 	}
 	rimFace := func(i int) (*topo.Face, error) { return faceOfRole(fmt.Sprintf("rim(%d)", i)) }
-	assembled, err := tessellation.AssembleCup(ctx, oTopology, cTopology, openIsMax, capStart, shellCap,
+	assembled, err := tessellation.AssembleCup(ctx, oTopology, cTopology, cp.RimHoles(), openIsMax, capStart, shellCap,
 		rimFace, tessellation.RequireShapesClear(shapes), triangulation.Triangulate, faceTrim, faceAxial,
 		cp.ZOuterDelta, cp.ZCavDelta, cp.ZOpenDelta)
 	if err != nil {
@@ -251,7 +251,7 @@ func Tessellate(ctx context.Context, body *topo.Body, cp cupwall.View, chord flo
 				displacedFaces[f] = struct{}{}
 			}
 		}
-		for i := range oLoops {
+		for i := range cLoops {
 			rim, err := faceOfRole(fmt.Sprintf("rim(%d)", i))
 			if err != nil {
 				return nil, err
@@ -293,7 +293,7 @@ func Tessellate(ctx context.Context, body *topo.Body, cp cupwall.View, chord flo
 	// over the patch it caps, and the computed coordinates' swept volume.
 	areaUpper := tessellation.FaceAreaUpper(mesh.Vertices, mesh.Triangles, mesh.Source, vertexStore)
 	rimArea := 0.0
-	for i := range oLoops {
+	for i := range cLoops {
 		rim, err := faceOfRole(fmt.Sprintf("rim(%d)", i))
 		if err != nil {
 			return nil, err

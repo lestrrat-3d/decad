@@ -3,6 +3,7 @@ package cupwall
 import (
 	"context"
 	"math"
+	"reflect"
 
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
@@ -104,6 +105,26 @@ type View struct {
 	OffsetDelta    float64
 	Sense          Sense
 	Xform          r3.Transform
+	// Merged lists, in increasing order, the holes of Outer whose grown loops
+	// Cavity's outer loop took in (prismshell.MergedCavity). Empty otherwise.
+	Merged []int
+}
+
+// RimHoles lists, for each cavity loop in order, the loops of O (0 its outer)
+// that the rim on that cavity loop holds beside it: rim 0 holds O's outer loop
+// and the merged holes, and rim i the one hole that pairs with cavity hole i.
+func (cp View) RimHoles() [][]int {
+	rims := make([][]int, 1, len(cp.Cavity.Holes)+1)
+	merged := cp.Merged
+	for i := range cp.Outer.Holes {
+		if len(merged) > 0 && merged[0] == i {
+			rims[0] = append(rims[0], i+1)
+			merged = merged[1:]
+			continue
+		}
+		rims = append(rims, []int{i + 1})
+	}
+	return rims
 }
 
 // AxialDelta reports the largest held-level displacement to a body-relative
@@ -285,16 +306,10 @@ func (cp Payload) ExtentAlong(g r3.Vec) (float64, float64, float64, error) {
 }
 
 // floorSlab is the index of the slab holding the outer region: the first
-// when the cup opens at the top, the second when it opens at the bottom.
+// when the cup opens at the top, the second when it opens at the bottom. The
+// floor lies below the interface exactly where its top face is exposed.
 func (cp Payload) floorSlab() int {
-	if len(cp.Stack.Slabs[0].Regions) == 1 && len(cp.Stack.Slabs[1].Regions) == 1 {
-		// A hole-free cup: the floor is the slab whose region has no hole.
-		if len(cp.Stack.Slabs[0].Regions[0].Holes) == 0 {
-			return 0
-		}
-		return 1
-	}
-	if len(cp.Stack.Slabs[0].Regions) == 1 {
+	if len(cp.Stack.Interfaces[0].LowerExposed) > 0 {
 		return 0
 	}
 	return 1
@@ -317,6 +332,15 @@ func (cp Payload) View() View {
 		Sense:          cp.Sense,
 		Xform:          cp.Stack.Xform,
 	}
+	// The first rim's holes past the cavity outline are the merged holes, copied
+	// from the floor's region.
+	lining := wall.Regions[0].Holes[1:]
+	for i, hole := range floor.Regions[0].Holes {
+		if len(lining) > 0 && reflect.DeepEqual(hole, lining[0]) {
+			v.Merged = append(v.Merged, i)
+			lining = lining[1:]
+		}
+	}
 	if f == 0 {
 		v.Cavity = boundary.LowerExposed[0]
 		v.ZOuter, v.ZOuterDelta, v.ZOuterDenoted = floor.Z0, floor.Z0Delta, floor.Z0Denoted
@@ -338,7 +362,7 @@ func (cp Payload) View() View {
 // The two regions must have one loop count; a dropped loop is S11a, caught
 // before here.
 func (cp View) Payload(ctx context.Context) (Payload, error) {
-	bands, err := prismshell.ShellWallBands(ctx, cp.Outer, cp.Cavity)
+	bands, err := prismshell.MergedWallBands(ctx, cp.Outer, cp.Cavity, cp.Merged)
 	if err != nil {
 		return Payload{}, err
 	}
