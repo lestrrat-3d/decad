@@ -41,6 +41,7 @@ func (b *boxRun[B]) evaluate(c *boxCell[B]) error {
 	var poses []r3.Transform
 	var ideals []motionbound.IdealPose
 	var centre motionengine.CentreSource
+	var source *centreSource[B] // nil over a closed loop
 	if len(spec.loops) == 0 {
 		values = make([]units.Value, len(spec.joints))
 		params := make([]motionbound.MotionParam, len(spec.joints))
@@ -52,7 +53,8 @@ func (b *boxRun[B]) evaluate(c *boxCell[B]) error {
 		if poses, err = spec.posesOf(values); err != nil {
 			return err
 		}
-		bounds, centre = zeroBounds(values), &centreSource[B]{box: b, params: params}
+		source = &centreSource[B]{box: b, params: params}
+		bounds, centre = zeroBounds(values), source
 	} else {
 		lp, err := b.loopCentre(c)
 		if err != nil {
@@ -91,7 +93,7 @@ func (b *boxRun[B]) evaluate(c *boxCell[B]) error {
 	c.pose = mp
 	b.evaluated = append(b.evaluated, c)
 	b.note(mp)
-	b.classify(c)
+	b.classify(c, source)
 	return nil
 }
 
@@ -161,7 +163,7 @@ func (b *boxRun[B]) loopCentre(c *boxCell[B]) (loopPose, error) {
 // classify sets a cell's outcome from its evaluated centre. A gated cell
 // (agent-docs/linkage-check-design.md §16.3) is never CellClear or CellBlocked: it
 // is CellColliding when its centre collides and CellUndecided otherwise.
-func (b *boxRun[B]) classify(c *boxCell[B]) {
+func (b *boxRun[B]) classify(c *boxCell[B], source *centreSource[B]) {
 	r := b.run
 	mp := c.pose
 	for i := range r.Movers {
@@ -183,7 +185,8 @@ func (b *boxRun[B]) classify(c *boxCell[B]) {
 		for _, hit := range mp.Collisions {
 			for _, pair := range c.held {
 				i, k := pair[0], pair[1]
-				if hit.Moving == r.Movers[i].Body && hit.Static == r.Partner(i, k) && b.blocks(c, i, k, hit.Volume) {
+				if hit.Moving == r.Movers[i].Body && hit.Static == r.Partner(i, k) &&
+					(source.cellOverlaps(c, i, k) || b.blocks(c, i, k, hit.Volume)) {
 					c.outcome = CellBlocked
 					return
 				}
@@ -194,6 +197,10 @@ func (b *boxRun[B]) classify(c *boxCell[B]) {
 	var lowBound *big.Rat
 	var low *[2]int
 	readings := make(map[cellReadingKey]cornerBounds)
+	// recorded holds the bounds read from a disk and a rectangle's records,
+	// each until the projection bound has been compared with it.
+	recorded := make(map[[2]int]*big.Rat)
+	proven := make(map[[2]int]*big.Rat)
 	lowest, ok := r.CertifyPairs(func(i, k int) *big.Rat {
 		pp := mp.Pairs[i][k]
 		if !pp.HasGap {
@@ -204,13 +211,22 @@ func (b *boxRun[B]) classify(c *boxCell[B]) {
 		// bound L_n(C), two proven lower bounds on one gap.
 		lo := proofarith.FloatRat(pp.Lo)
 		bound := lo.Sub(lo, b.halfTravel(c, i, k))
-		if !motionbound.CanSkipProjection(bound, lowBound) {
-			if proj, shares := b.cellProjection(c, i, k, readings); proj != nil && proj.Cmp(bound) > 0 {
+		// A disk and a rectangle first take the bound of their own distance
+		// over the cell. The projection bound, which neither bound limits, is
+		// read where that proves no gap, unless the pair is proven to meet
+		// somewhere in the cell: a lower bound over it is then not positive.
+		// A clear cell reads it below for the pair that sets its clearance.
+		disk := source.cellGap(c, i, k)
+		if disk != nil && disk.lower.Cmp(bound) > 0 {
+			bound = disk.lower
+			c.keepShares(i, k, disk.shares)
+		}
+		if disk != nil && bound.Sign() > 0 {
+			recorded[[2]int{i, k}] = bound
+		} else if (disk == nil || !disk.meets) && !motionbound.CanSkipProjection(bound, lowBound) {
+			if proj, shares := b.cellProjection(c, i, k, readings, bound); proj != nil {
 				bound = proj
-				if c.projShares == nil {
-					c.projShares = make(map[[2]int]map[int]*big.Rat)
-				}
-				c.projShares[[2]int{i, k}] = shares
+				c.keepShares(i, k, shares)
 			}
 		}
 		if bound.Sign() <= 0 {
@@ -219,6 +235,7 @@ func (b *boxRun[B]) classify(c *boxCell[B]) {
 		if lowBound == nil || bound.Cmp(lowBound) < 0 {
 			lowBound, low = bound, &[2]int{i, k}
 		}
+		proven[[2]int{i, k}] = bound
 		return bound
 	}, func(i, k int) {
 		if !r.Pairs[i][k].Evaluated() {
@@ -230,10 +247,40 @@ func (b *boxRun[B]) classify(c *boxCell[B]) {
 		c.outcome = CellUndecided
 		return
 	}
+	// The cell is clear either way. While the pair that sets its clearance
+	// holds a bound read from its records, the larger of that and the
+	// projection bound serves.
+	for lowBound != nil && lowBound.Cmp(lowest) == 0 && recorded[*low] != nil {
+		pair := *low
+		delete(recorded, pair)
+		proj, shares := b.cellProjection(c, pair[0], pair[1], readings, lowBound)
+		if proj == nil {
+			break
+		}
+		proven[pair] = proj
+		c.keepShares(pair[0], pair[1], shares)
+		lowBound, low = nil, nil
+		lowest, _ = r.CertifyPairs(func(i, k int) *big.Rat {
+			bound := proven[[2]int{i, k}]
+			if lowBound == nil || bound.Cmp(lowBound) < 0 {
+				lowBound, low = bound, &[2]int{i, k}
+			}
+			return bound
+		}, nil)
+	}
 	c.outcome, c.clearance = CellClear, motionbound.LowerBoundMeasurement(lowest)
 	if lowBound != nil && lowBound.Cmp(lowest) == 0 {
 		c.low = low
 	}
+}
+
+// keepShares records each axis's share of the defect of the bound that serves
+// pair k of mover i where that is not the travel bound.
+func (c *boxCell[B]) keepShares(i, k int, shares map[int]*big.Rat) {
+	if c.projShares == nil {
+		c.projShares = make(map[[2]int]map[int]*big.Rat)
+	}
+	c.projShares[[2]int{i, k}] = shares
 }
 
 // cellProjection is agent-docs/linkage-check-design.md §5.8's cell form for pair k
@@ -247,11 +294,11 @@ func (b *boxRun[B]) classify(c *boxCell[B]) {
 // enclosure at the cell's centre, with h_i the farthest that centre sits
 // from the hull of the cell's hull and that enclosure (linkagebound.DependentCellReach), and
 // its share is charged to its driver. It returns the bound and each axis's
-// share of its defect, or nil when a dependent's readings are missing, as on
-// a gated cell, or a box cannot be read exactly. readings
-// keeps each mover's corner reading at the centre for the cell's other
-// pairs.
-func (b *boxRun[B]) cellProjection(c *boxCell[B], i, k int, readings map[cellReadingKey]cornerBounds) (*big.Rat, map[int]*big.Rat) {
+// share of its defect, or nil when it does not exceed floor, the bound the
+// pair already has (nil: none), when a dependent's readings are missing, as on
+// a gated cell, or when a box cannot be read exactly. readings keeps each
+// mover's corner reading at the centre for the cell's other pairs.
+func (b *boxRun[B]) cellProjection(c *boxCell[B], i, k int, readings map[cellReadingKey]cornerBounds, floor *big.Rat) (*big.Rat, map[int]*big.Rat) {
 	r, dr := b.run, b.dr
 	other := r.Pairs[i][k].Other
 	below := dr.pairDepth(i, other)
@@ -327,31 +374,36 @@ func (b *boxRun[B]) cellProjection(c *boxCell[B], i, k int, readings map[cellRea
 		return nil, nil
 	}
 	bound, axis, sense := linkagebound.LowerWithDirection(a, p)
-	shares := make(map[int]*big.Rat)
-	linkagebound.AddAxisShares(shares, a, mine.Rho[below:], linkagebound.ProjectionAxes(mine.Path, below, axisOf), axis, sense)
-	if other >= 0 {
-		linkagebound.AddAxisShares(shares, p, theirs.Rho[below:], linkagebound.ProjectionAxes(theirs.Path, below, axisOf), axis, -sense)
-	}
 	// The hull bound (§5.8): the same expansion over each body's hull points
 	// along every candidate direction, the larger of the two serving.
+	serves := floor == nil || bound.Cmp(floor) > 0
+	if serves {
+		floor = bound
+	}
+	var witness linkagebound.HullWitness
 	ah, okA := side(i, mine, true)
 	ph, okP := partner(true)
-	if !okA || !okP {
+	if okA && okP {
+		witness = linkagebound.LowerHullWithWitnessAbove(ah, ph, floor)
+	}
+	shares := make(map[int]*big.Rat)
+	if hull := witness.Bound; hull == nil || hull.Cmp(floor) <= 0 {
+		if !serves {
+			return nil, nil
+		}
+		linkagebound.AddAxisShares(shares, a, mine.Rho[below:], linkagebound.ProjectionAxes(mine.Path, below, axisOf), axis, sense)
+		if other >= 0 {
+			linkagebound.AddAxisShares(shares, p, theirs.Rho[below:], linkagebound.ProjectionAxes(theirs.Path, below, axisOf), axis, -sense)
+		}
 		return bound, shares
 	}
-	witness := linkagebound.LowerHullWithWitnessAbove(ah, ph, bound)
-	hull := witness.Bound
-	if hull == nil || hull.Cmp(bound) <= 0 {
-		return bound, shares
-	}
-	shares = make(map[int]*big.Rat)
 	linkagebound.AddHullShares(shares, ah, mine.Rho[below:], linkagebound.ProjectionAxes(mine.Path, below, axisOf),
 		witness.Axis, witness.Norm, witness.Sense)
 	if other >= 0 {
 		linkagebound.AddHullShares(shares, ph, theirs.Rho[below:], linkagebound.ProjectionAxes(theirs.Path, below, axisOf),
 			witness.Axis, witness.Norm, -witness.Sense)
 	}
-	return hull, shares
+	return witness.Bound, shares
 }
 
 // cellReadingKey names one corner reading at a cell's centre: a mover's
