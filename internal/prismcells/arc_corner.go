@@ -36,7 +36,7 @@ func arcAtCorner(arc *sketch.Arc, at [2]float64, p []*big.Rat, reach *big.Rat) (
 			return [2]*big.Rat{new(big.Rat).Sub(q[0], centre[0]), new(big.Rat).Sub(q[1], centre[1])}
 		}
 		apart := radius2.Cmp(r2) == 0 && squaredGap(p, start).Cmp(far) > 0 && squaredGap(p, end).Cmp(far) > 0 &&
-			!withinSweep(off(start), off(end), off(p))
+			!WithinSweep(off(start), off(end), off(p))
 		return cornerArc{}, false, apart
 	}
 	other := end
@@ -114,9 +114,9 @@ func crossOf(a, b [2]*big.Rat) *big.Rat {
 	return new(big.Rat).Sub(new(big.Rat).Mul(a[0], b[1]), new(big.Rat).Mul(a[1], b[0]))
 }
 
-// withinSweep reports whether p, on one circle with start and end, lies strictly inside the arc that runs
-// counter-clockwise from start to end. All three are read from the centre.
-func withinSweep(start, end, p [2]*big.Rat) bool {
+// WithinSweep reports whether the direction p lies strictly inside the sweep that runs counter-clockwise from the
+// direction start to the direction end. All three are read from the arc's centre, and only their directions count.
+func WithinSweep(start, end, p [2]*big.Rat) bool {
 	switch crossOf(start, end).Sign() {
 	case 1:
 		return crossOf(start, p).Sign() > 0 && crossOf(p, end).Sign() > 0
@@ -153,7 +153,7 @@ func TangentCorner(arc sectionrecord.ArcSeg, line sectionrecord.LineSeg) (sectio
 	}{{line.Start, a, b}, {line.End, b, a}} {
 		// The line is square to the radius where (far - here)·here = 0, and here·here = r² there.
 		if dotOf(c.here, c.here).Cmp(r2) == 0 && dotOf(c.far, c.here).Cmp(r2) == 0 && dotOf(c.far, c.far).Cmp(r2) != 0 &&
-			withinSweep(start, end, c.here) {
+			WithinSweep(start, end, c.here) {
 			return c.at, true
 		}
 	}
