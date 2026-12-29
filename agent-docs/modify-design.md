@@ -8800,10 +8800,14 @@ The cylinder meets each face tangentially along its setback line, so the
 construction needs the setback lines and nothing else of the cylinder. The
 chamfer plane contains both setback lines, which are parallel.
 
-#### 4.1a R1, an end on a boss's wall
+#### 4.1a R1, an end on a cylinder
 
-An end of a convex R1 edge may lie on the outside of a retained cylinder `G` of radius `R`, as a plate's edge ends on
-a boss that stands across it (`internal/retainedblend/line_end_cyl.go`). `Fillet` only. The records must hold, decided
+An end of an R1 edge may lie on a retained cylinder `G` of radius `R` with its material inside, in two ways: a convex
+edge that runs away from `G`'s circle, as a plate's edge ends on a boss that stands across it, or a concave edge that
+runs inside the circle, as the floor edge of a slot across a shaft's end does
+(`internal/retainedblend/line_end_cyl.go`). The side the edge runs to is read at each end and refused when it does not
+match. A concave edge may meet one cylinder face at both ends; the two caps must split different facets of it.
+`Fillet` only. The records must hold, decided
 in rationals on the tags: `G`'s axis is normal to `A` and parallel to `B`, `A` is square to `B`, and no tag of the edge
 states a displacement. Which face is `A` follows from the axis. A near miss refuses; no residual admits a position.
 
@@ -8817,6 +8821,12 @@ farthest `u` its rounding allows, before the root.
 the axis has a second derivative of norm `1/R`, so `|s''| ≤ (r + r²(1 + 1/m)²/R)/m`. A chord over `Δφ` lies within
 `K·Δφ²/8` of `γ`, `K = r + |s''|`. The rows are spaced so that this stays within `τ`; every row end states `τ`, the
 slack and the root's rounding.
+
+*Concave.* The way into `A` is along `B`'s outward normal, and the rows rise from `A` where a convex edge's sink below
+it. The end curve, the row step and the cap are the same. The edge runs from `y(u)` toward the axis, where
+`y(u) ≤ T(u)`, so a row is shorter than at the tangent plane by what a convex edge's is longer. `A`'s strip lies inside
+the disk, so it holds the circle's segment beyond its chord. Both corrections below change sign, and the cap's area
+does not.
 
 *Faces.* `A` and `B` lose their strips and are triangulated again. `G` is reflex at `V` and gains the cap between `γ`
 and the two chains that leave `V`: its circle on `A` and a generator on `B`. Its held facets stay; the ones whose edges
