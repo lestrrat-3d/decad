@@ -557,6 +557,9 @@ type planarKernel struct {
 	relationOnly bool
 	stopAtCap    bool
 	withinCap    bool
+	// stopAtCross ends the crossing scan at its first recorded crossing, for a
+	// caller that reads the relation alone.
+	stopAtCross bool
 	// hint is the caller's guess at the nearest candidate pair, cur names
 	// the candidate pair being offered, and nearest the one that set best.
 	hint, cur, nearest PlanarHint
