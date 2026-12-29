@@ -2887,6 +2887,38 @@ pair another route admits keeps that route's result.
   exact reading, and charges only the chording near the other operand
   (`agent-docs/evaluator-design.md` §9, "Mass from the operands").
 
+##### Keyway in a plain round prism
+
+`prismboolean.CutRoundWall` cuts a prism that opens the wall of a plain round
+prism over a part of its height, as a keyway does. It builds from the two prisms
+as "Cut and Intersect from remembered sources" does, by level, and marks every
+round wall `breprecord.Face.Joined`, so the body has one round wall face with the
+keyway's opening as a loop of its own.
+
+It is the last route of `booleandispatch.Body` before the mesh Boolean, so it
+takes only pairs that no other route builds. Such a pair keeps the recipe of the
+ordinary mesh: a later step that refuses the record reads it, and so does a
+`Fillet` or `Chamfer` that selects the same edges on it, whose bounds are tighter
+there. The result remembers no source prisms, so a later Boolean reads that mesh
+too.
+
+- **Pair.** Both are hole-free prisms with no displaced section and one placement.
+  Prisms drawn on parallel planes are stated in the target's frame ("Sources on
+  different planes"). The target's section is one whole circle. The levels of the
+  two overlap, and the tool does not cover the target's whole height: that is a
+  through cut.
+- **Crossings.** The tool's outline is four whole lines, as a keyway's box is. Every corner lies off
+  the circle, two neighbouring corners lie on different sides exactly twice, and a
+  line between two outer corners stays clear of the circle (`crossesTwice`). A
+  disk is convex, so each of the two lines crosses the circle once and from one
+  side to the other. The part of the disk inside the outline is then one region,
+  and so is the part outside. The test is exact and only turns pairs away; the
+  regions come from the `sketch` scene.
+- **Faces.** At a level inside the target the material changes over the one inner
+  region alone, which is the keyway's floor or ceiling.
+- **Misses.** An arc in the tool's outline, a corner on the circle, a bar across
+  the shaft, and a displaced section keep the mesh path.
+
 ##### Cut by several tools
 
 `CutExtrude` and `CutRevolve` with several profiles, and any `combineTools` cut

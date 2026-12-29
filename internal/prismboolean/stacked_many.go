@@ -135,6 +135,8 @@ type setRule struct {
 	pastCap bool
 	// displaced takes only a set with a displaced round prism (displacedRound).
 	displaced bool
+	// roundWall takes a round prism less a prism that opens its wall (CutRoundWall).
+	roundWall bool
 }
 
 func unionSet(ctx context.Context, env topo.Env, operands []*topo.Body, rule setRule) (*topo.Body, bool, error) {
@@ -223,9 +225,10 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	if err := budget.Err(); err != nil {
 		return nil, false, err
 	}
-	from, err := gatherSources(budget, operands, mark, rule.pastCap || rule.displaced || rule.wide, rule.displaced || rule.wide, rule.joinedOnly && !rule.wide)
+	planes := rule.pastCap || rule.displaced || rule.wide || rule.roundWall // a keyway is drawn on a plane of its own
+	from, err := gatherSources(budget, operands, mark, planes, rule.displaced || rule.wide, rule.joinedOnly && !rule.wide)
 	sources, xform, remembered := from.all, from.xform, from.remembered
-	if err != nil || sources == nil || sources.count < 3 && !sources.sector || rule.joinedOnly && (!remembered || !sources.curved) {
+	if err != nil || sources == nil || sources.count < 3 && !sources.sector && !rule.roundWall || rule.joinedOnly && (!remembered || !sources.curved) {
 		return nil, false, err
 	}
 	if sources.moved && !rule.displaced && !rule.wide {
@@ -236,6 +239,9 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 		return nil, false, err
 	}
 	slabs := all.prisms
+	if rule.roundWall && !opensRoundWall(slabs) {
+		return nil, false, nil
+	}
 	levels, ok := stackedrecord.UnionLevelsOfSlabs(slabs)
 	if !ok || len(levels) < 2 || len(levels) == 2 && !remembered {
 		// Prisms of one interval are the one-scene union's (UnionMany).
@@ -326,6 +332,13 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 		payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: sources.frame, Xform: xform}, sections, displaced, levels, reach, solid, corners, byLevel)
 		if err != nil || !ok {
 			return nil, false, err
+		}
+		if rule.roundWall {
+			joined, ok := joinRoundWall(payload)
+			if !ok {
+				return nil, false, nil
+			}
+			payload = joined
 		}
 		body, err := AnalyticBody(ctx, env, payload)
 		if err != nil && byLevel && ctx.Err() == nil {

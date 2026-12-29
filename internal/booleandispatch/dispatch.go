@@ -909,6 +909,12 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		return n, nil
 	}
 
+	if n, ok, err := roundWallCut(ctx, op, env, a, b, hooks); err != nil {
+		return nil, err
+	} else if ok {
+		return n, nil
+	}
+
 	// The mesh that an earlier step gives is finer than one of the whole record at this pair's chord. A tilted cut of a prism
 	// reads the record itself.
 	if hooks.StoredMeshes != nil && (op == meshbool.OpUnion || !tiltedcut.Candidate(a, b)) {
@@ -925,6 +931,30 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		}
 	}
 	return meshPair(ctx, op, env, a, b, hooks, scale)
+}
+
+// roundWallCut is the keyway closed inside a plain round prism's height (agent-docs/prism-boolean-design.md Part G §3
+// "Keyway in a plain round prism"). It takes only a pair that no other route builds. Ordinary leaves that pair to the
+// mesh, so it sets Partial.
+func roundWallCut(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || hooks.MatchingFaces || op != meshbool.OpCut || MeshOnly(ctx) {
+		return nil, false, nil
+	}
+	body, ok, err := prismboolean.CutRoundWall(ctx, env, a, b)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	if err := boolupstream.Attach(ctx, op, body, a, b); err != nil {
+		return nil, false, err
+	}
+	if hooks.Partial != nil {
+		*hooks.Partial, *hooks.FinerMesh = true, true
+	}
+	if hooks.BlendOnMesh != nil {
+		*hooks.BlendOnMesh = true // a blend of the same edges states a tighter bound on the ordinary mesh
+	}
+	return body, true, nil
 }
 
 // plainCylinder reports whether p is a prism of one whole circle with no hole.
