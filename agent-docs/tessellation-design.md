@@ -695,6 +695,12 @@ so a sweep snapped to a full turn from a near turn takes the pair search. So doe
   proof holds at the coordinate allowance reserved before allocation (`revolveproof.FacetWork.Proven`). The cumulative
   ceiling stays.
 
+A partial turn has no section proof. Where the pair search of a direct read refuses it at `MaxFacetPairTestsPerCall`,
+the mesh is counted again by the unordered pair search (`revolvemesh.RevolveFacetAudit.Unordered`), at the room
+displacement, then at the mesh's own. It walks the box tree against itself, so it visits each pair of nodes once where
+the other searches query the tree once for each facet. It lists the same candidate pairs, the ceiling and the pair
+predicates are the same, and it charges less. A mesh it admits goes to direct reads alone (`topo.Mesh.DirectOnly`).
+
 A modeling operation and a verification keep both ceilings, because their refusals are what chord an operand coarser.
 A cached mesh and a kept mesh hold to the same rule. A mesh past `maxFacetsPerMesh` goes to direct reads alone
 (`topo.Mesh.DirectOnly`). A mesh whose pairs were not counted goes to another reader only after that count admits it

@@ -55,6 +55,10 @@ func (w *PairWork) check(ctx context.Context, a RevolveFacetAudit, narrow float6
 		_, err := a.CheckWork(ctx, w.exact)
 		return false, err
 	}
+	// The bound below reads the other searches' walk, so an unordered mesh is counted.
+	if a.unordered {
+		return false, w.count(ctx, a)
+	}
 	budget := &revolveCandidateBudget{parent: proofbound.NewWorkBudget(ctx), remaining: maxPairBoundWork - w.spent}
 	s, bounded, err := newPairSearch(budget, a, margin)
 	w.spent += budget.used
@@ -64,18 +68,10 @@ func (w *PairWork) check(ctx context.Context, a RevolveFacetAudit, narrow float6
 	if bounded && w.putOff(a, s.bound) {
 		return false, nil
 	}
-	for _, p := range w.pending {
-		work, err := p.CheckWork(ctx, w.exact)
-		w.exact += work
-		if err != nil {
-			return false, err
-		}
-	}
-	w.bound, w.pending = w.exact, nil
 	if !bounded {
-		work, err := a.CheckWork(ctx, w.exact)
-		w.exact += work
-		w.bound = w.exact
+		return false, w.count(ctx, a)
+	}
+	if err := w.settle(ctx); err != nil {
 		return false, err
 	}
 	if w.putOff(a, s.bound) {
@@ -100,6 +96,30 @@ func (w *PairWork) check(ctx context.Context, a RevolveFacetAudit, narrow float6
 	w.exact += work
 	w.bound = w.exact
 	return bothRefused, err
+}
+
+// settle counts the pending meshes.
+func (w *PairWork) settle(ctx context.Context) error {
+	for _, p := range w.pending {
+		work, err := p.CheckWork(ctx, w.exact)
+		w.exact += work
+		if err != nil {
+			return err
+		}
+	}
+	w.bound, w.pending = w.exact, nil
+	return nil
+}
+
+// count counts the pending meshes and then a.
+func (w *PairWork) count(ctx context.Context, a RevolveFacetAudit) error {
+	if err := w.settle(ctx); err != nil {
+		return err
+	}
+	work, err := a.CheckWork(ctx, w.exact)
+	w.exact += work
+	w.bound = w.exact
+	return err
 }
 
 // lowCount sets up the narrower walk that count makes on the way at margin narrow, under the same remaining work. It
