@@ -252,6 +252,58 @@ func SectionGaps(ctx context.Context, pts []SectionPoint, loopIdx [][]int) (with
 	return within - floor, across - floor, nil
 }
 
+// SectionChain is a run of a section's stations: a closed loop, or an open line.
+type SectionChain struct {
+	Stations []int
+	Open     bool
+}
+
+// ChainGaps is SectionGaps over chains, some of them open: within is read between two chords of one chain that share
+// no station, across between chords of two chains.
+func ChainGaps(ctx context.Context, pts []SectionPoint, chains []SectionChain) (within, across float64, err error) {
+	floor, err := sectionClearanceFloor(ctx, pts)
+	if err != nil {
+		return 0, 0, err
+	}
+	within, across = math.Inf(1), math.Inf(1)
+	budget := proofbound.NewWorkBudget(ctx)
+	chords := func(c SectionChain) int {
+		if c.Open {
+			return len(c.Stations) - 1
+		}
+		return len(c.Stations)
+	}
+	distance := func(a SectionChain, i int, b SectionChain, j int) float64 {
+		return sectionSegmentDistance(pts[a.Stations[i]], pts[a.Stations[(i+1)%len(a.Stations)]],
+			pts[b.Stations[j]], pts[b.Stations[(j+1)%len(b.Stations)]])
+	}
+	for n, c := range chains {
+		m := chords(c)
+		for a := range m {
+			for b := a + 2; b < m; b++ {
+				if err := budget.Step(); err != nil {
+					return 0, 0, err
+				}
+				if !c.Open && a == 0 && b == m-1 {
+					continue
+				}
+				within = min(within, distance(c, a, c, b))
+			}
+		}
+		for _, other := range chains[n+1:] {
+			for a := range m {
+				for b := range chords(other) {
+					if err := budget.Step(); err != nil {
+						return 0, 0, err
+					}
+					across = min(across, distance(c, a, other, b))
+				}
+			}
+		}
+	}
+	return within - floor, across - floor, nil
+}
+
 // chordRun is the number of consecutive chords loopPolylineDistance boxes
 // together, and minRunLoop the least loop for which it does.
 const (

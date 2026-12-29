@@ -135,6 +135,12 @@ type revolvePlan struct {
 	// area slack and occupied-volume terms are never composed. Every other
 	// audit, and the face bounds, run at each level.
 	verify Level
+	// turn holds the section gaps of the attempt at the current counts, once a direct read has measured them. direct
+	// says that a direct read admitted the attempt past the per-mesh facet ceiling, and uncounted that its facet
+	// pairs were not counted against theirs.
+	turn      *turnGaps
+	direct    bool
+	uncounted bool
 }
 
 // TessellateRevolve meshes a revolved body (agent-docs/tessellation-design.md §§8-10).
@@ -321,6 +327,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	// arms below key on rp.Full alone; sheet is its own separate condition
 	// wherever a solid's full-turn behavior and a sheet's differ.
 	sheet := rp.SurfaceResult
+	p.turn, p.direct, p.uncounted = nil, false, false
 	mesh := &topo.Mesh{}
 	loopMesh := make([]revLoopMesh, len(p.resolved))
 	meridianSamples := make([][]revolvemesh.RevMeridian, len(p.resolved))
@@ -365,7 +372,21 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	}
 
 	charged := p.work.facets
-	if err := revolvePreflightFacets(loopMesh, p.Angular, rp.Full, sheet, p.work); err != nil {
+	// A direct read admits a mesh past the per-mesh ceiling where the section proves it apart at the coordinate
+	// allowance reserved for it, which its stored vertices stay within.
+	var large func() (bool, error)
+	if topo.DirectRead(ctx) {
+		large = func() (bool, error) {
+			g, err := p.turnGaps(ctx, meridianSamples)
+			if err != nil || !g.apart(meridianSamples, p.Angular, proofbound.AbsSumUpper(p.deltaCPrior, p.deltaRPrior)) {
+				return false, err
+			}
+			p.direct = true
+			topo.MarkDirectAdmission(ctx)
+			return true, nil
+		}
+	}
+	if err := revolvePreflightFacets(loopMesh, p.Angular, rp.Full, sheet, p.work, large); err != nil {
 		return nil, err
 	}
 	facetCount := p.work.facets - charged
@@ -609,7 +630,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 			record: rp, verify: p.verify, counts: p.Counts, samples: meridianSamples,
 			unplaced: unplaced, triangles: slices.Clone(mesh.Triangles), faces: faces, walls: make(map[string]revFaceExtent, len(faceCells)),
 			deltaC: deltaC, deltaR: deltaR, facets: facets, volume: volume, area: area,
-			cellSlack: cellSlack, cellVolume: cellVolume, chords: chords,
+			cellSlack: cellSlack, cellVolume: cellVolume, chords: chords, direct: p.direct,
 		}
 		for face, extent := range faceCells {
 			kept.walls[walls[face]] = extent
@@ -619,6 +640,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 		}
 		mesh.Kept = kept
 	}
+	p.limitReaders(mesh, coord)
 	return mesh, nil
 }
 
@@ -676,8 +698,9 @@ func (loops revolveWalkView) Len() int                        { return len(loops
 func (loops revolveWalkView) Walks(i int) []survey2d.SideWalk { return loops[i].Walks }
 
 // revolvePreflightFacets adapts the builder's loops to the facet budget.
-func revolvePreflightFacets(loops []revLoopMesh, nPhi int, full, sheet bool, work *revolveWork) error {
-	state := revolveproof.FacetWork{Facets: work.facets}
+func revolvePreflightFacets(loops []revLoopMesh, nPhi int, full, sheet bool, work *revolveWork,
+	large func() (bool, error)) error {
+	state := revolveproof.FacetWork{Facets: work.facets, Proven: large}
 	if err := revolveproof.PreflightFacets(revolveFacetLoops(loops), nPhi, full, sheet, &state); err != nil {
 		return err
 	}

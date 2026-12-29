@@ -27,7 +27,12 @@ type FacetLoops interface {
 }
 
 // FacetWork counts all facets charged by refinement attempts.
-type FacetWork struct{ Facets uint64 }
+type FacetWork struct {
+	Facets uint64
+	// Proven, unless nil, is asked about a mesh past the per-mesh ceiling and within the cumulative one. True admits
+	// it: the caller can prove that mesh without the facet-pair search the per-mesh ceiling is there for.
+	Proven func() (bool, error)
+}
 
 // PreflightFacets charges agent-docs/tessellation-design.md §3's per-mesh and
 // cumulative facet ceilings with unsigned integer arithmetic, BEFORE a single
@@ -83,7 +88,14 @@ func PreflightFacets(loops FacetLoops, nPhi int, full, sheet bool, work *FacetWo
 		caps = 2 * (samples + 2*uint64(loops.Len()) - 4)
 	}
 	total, ok := AddChecked(walls, caps)
-	if !ok || total > maxFacetsPerMesh {
+	proven := false
+	if ok && total > maxFacetsPerMesh && total <= maxFacetWorkPerCall && work.Proven != nil {
+		var err error
+		if proven, err = work.Proven(); err != nil {
+			return err
+		}
+	}
+	if !ok || total > maxFacetsPerMesh && !proven {
 		if ok {
 			return proofbound.WithWorkLimit(errRevolveFacetCeiling, "mesh_facets", total, maxFacetsPerMesh)
 		}

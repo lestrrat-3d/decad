@@ -248,6 +248,7 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 	if err != nil {
 		return nil, err
 	}
+	ctx = topo.WithDirectRead(ctx)
 	mesh, err := ownMesh(ctx, b, tol, verify)
 	refusal, ok := errors.AsType[*MeshBoundError](err)
 	if !ok {
@@ -462,7 +463,7 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 	}
 	key := math.Float64bits(chord)
 	if cached := tessCacheOf(ctx, b).Load(); cached != nil && cached.ChordBits == key && cached.Verify == int(verify) &&
-		(cached.Mesh.Refused == nil || !topo.AssumesChecks(ctx)) {
+		(cached.Mesh.Refused == nil || !topo.AssumesChecks(ctx)) && mayTake(ctx, cached.Mesh) {
 		if cached.Mesh.Refused != nil {
 			if err := cached.Mesh.Refused(); err != nil {
 				return nil, err
@@ -485,12 +486,16 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 				}
 			}
 		} else {
+			if cached.Mesh.DirectOnly || cached.Mesh.Admit != nil {
+				topo.MarkDirectAdmission(ctx)
+			}
 			return meshHandle(cached.Mesh), nil
 		}
 	}
 	var node *topo.Mesh
 	bounded := false
 	ctx, meshChecks := topo.WithMeshChecks(ctx)
+	ctx, directOnly := topo.WithDirectBuild(ctx)
 	if verify == VerifyAll {
 		node, bounded, err = groupBlindVerifyAllWithBudget(ctx, b, chord, blindBudget)
 		if err == nil && !bounded && b.blindProof != nil {
@@ -545,7 +550,25 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 	if err != nil {
 		return nil, err
 	}
+	// A mesh that takes such an admission from a mesh it is built of states no count of its own to read.
+	node.DirectOnly = node.DirectOnly || node.Admit == nil && directOnly()
 	return finishTessellation(ctx, b, body, node, meshChecks(), key, verify, bounded, blindBudget)
+}
+
+// mayTake reports whether this reader may take a cached mesh (topo.Mesh.DirectOnly, topo.Mesh.Admit). A canceled
+// count leaves the mesh to the build, which reports the context's error.
+func mayTake(ctx context.Context, m *topo.Mesh) bool {
+	if topo.DirectRead(ctx) {
+		return true
+	}
+	if m.DirectOnly {
+		return false
+	}
+	if m.Admit == nil {
+		return true
+	}
+	ok, err := m.Admit(ctx)
+	return ok && err == nil
 }
 
 // finishTessellation owns winding, root mesh handles and the body cache.

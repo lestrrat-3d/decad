@@ -638,13 +638,14 @@ its sweep visits plus the cross-span candidate pairs it keeps
 
 Before building any slice, derive the candidate facet count from every walk's
 chord count and the global angular count with checked integer arithmetic. Refuse
-if that attempt exceeds `maxFacetsPerMesh`, or if adding it would exceed
+if that attempt exceeds `maxFacetsPerMesh` (a proven full turn
+of a direct read excepted, below), or if adding it would exceed
 `maxFacetWorkPerCall`. The revolve contact audit is a held check of the finished mesh
 (`tessaudit.Leave`). A mesh asked for by `Body.Tessellate` at `VerifyBoundary` or above runs it at once and
 returns its refusal. A mesh built inside a modeling operation records it unrun, and the result carries it to
 `Document.Verify`. A composite sweep's cross-span pair tests are a held check of the same kind.
-The pair ceiling is not left to the check: every build at `VerifyBoundary` or above scans for
-the candidate pairs, counts them against the ceiling and refuses past it, because that refusal is what chords a
+The pair ceiling is not left to the check: every build at `VerifyBoundary` or above, save a direct
+read of a proven full turn (below), scans for the candidate pairs, counts them against the ceiling and refuses past it, because that refusal is what chords a
 boolean operand coarser. A cached mesh keeps its unrun checks and settles them again on every hit. A contact never
 starts a finer attempt. The audit
 indexes their boxes in a balanced spatial tree and builds only pairs that can still touch
@@ -663,18 +664,33 @@ exceeding it refuses before the next scan or predicate. The exact audit uses
 the same predicates and required-contact rules as before. Overflow or a finer
 request than any cap admits → `ErrUnsupported`.
 
-A full turn whose section is clear of the axis, or meets it in one edge, skips the pair search when the section alone
-proves the facets apart (`revolvemesh.TurnApart`). Two points of the exact mesh at distance `d` are joined by a path on it: along the section
-at one angle, then around the smaller of the two rings. The path is at most `reach * d` long. `reach` follows from the
-section's sharpest corner, its length over twice the least gap between edges that share no corner, and the number of
-angular steps. An edge on the axis sweeps nothing, so that section is an open line from pole to pole, whose whole length
-counts in place of half. The bound on the ring holds at any radius, down to zero at a pole. The
-displacement of the vertices is linear on each facet and changes by at most three times its largest value over the
-least facet height per unit length. While that rate times `reach` is below one, two points of the mesh never meet, at
-any admitted displacement, neighbouring facets included. Two loops need a gap above twice the displacement. The
-displacement counts the charged one twice, plus the rounding of the section samples, with a factor that covers a frame
-and a placement within r3's tolerance. The proof needs equal angular steps, so a sweep snapped to a full turn from a
-near turn takes the pair search. So does any section the proof does not cover.
+A full turn whose section meets the axis only in whole edges skips the pair search when the section alone proves the
+facets apart (`revolvemesh.TurnApart`). An edge on the axis sweeps nothing, so it cuts its loop into chains: each is an
+open line from one pole to another, and a loop with no such edge is one closed chain. A closed shell of half a ball has
+one loop of two chains, its outer wall and its cavity. Two points of one chain's exact mesh at distance `d` are joined
+by a path on it: along the chain at one angle, then around the smaller of the two rings. The path is at most `reach * d`
+long. `reach` follows from the chain's sharpest corner, its length over twice the least gap between edges that share no
+corner, and the number of angular steps. An open chain's whole length counts in place of half. The bound on the ring
+holds at any radius, down to zero at a pole. The displacement of the vertices is linear on each facet and changes by at
+most three times its largest value over the least facet height per unit length. While that rate times `reach` is below
+one, two points of one chain's mesh never meet, at any admitted displacement, neighbouring facets included. Two chains
+need a gap above twice the displacement. The displacement counts the charged one twice, plus the rounding of the section
+samples, with a factor that covers a frame and a placement within r3's tolerance. The proof needs equal angular steps,
+so a sweep snapped to a full turn from a near turn takes the pair search. So does any section the proof does not cover.
+
+**A direct read** is a mesh asked for by `Body.Tessellate`, outside every modeling operation
+(`topo.WithDirectRead`). It reads the section proof before the two ceilings it replaces:
+
+- At `VerifyBoundary` or above, a mesh the proof covers is neither counted nor charged against
+  `MaxFacetPairTestsPerCall`. The proof is read at the room displacement, then at the mesh's own.
+- A mesh of more than `maxFacetsPerMesh` facets is admitted up to `maxFacetWorkPerCall`, at every level, where the
+  proof holds at the coordinate allowance reserved before allocation (`revolveproof.FacetWork.Proven`). The cumulative
+  ceiling stays.
+
+A modeling operation and a verification keep both ceilings, because their refusals are what chord an operand coarser.
+A cached mesh and a kept mesh hold to the same rule. A mesh past `maxFacetsPerMesh` goes to direct reads alone
+(`topo.Mesh.DirectOnly`). A mesh whose pairs were not counted goes to another reader only after that count admits it
+(`topo.Mesh.Admit`), and a mesh built from such meshes goes to direct reads alone.
 
 A closed revolve mesh that surrounds a point skips the pair search (`revolvemesh.RevolveFacetAudit.SurroundsPoint`).
 The point is the middle of the mesh's box. An outward-rounded interval must show that every facet sees it on the inner
@@ -683,7 +699,7 @@ every direction equally often, at every such displacement. A ray that provably c
 makes that number one, so the projected facets tile the sphere and two facets meet only at the corners or the edge they
 share. A mesh that fails any step, a sheet included, takes the pair search. The proof also accepts clean meshes that the pair
 search refuses because its allowance is loose, such as a slender cylinder far from the origin. The work ceiling at build time still counts
-the pairs of every mesh.
+the pairs of every mesh it covers.
 
 The ordinary contact-audit tree holds the coordinate-wise union of its descendants' facet boxes. A
 node excluded by the same downward-rounded box-gap predicate excludes every
