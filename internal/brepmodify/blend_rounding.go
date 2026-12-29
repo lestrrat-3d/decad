@@ -92,6 +92,12 @@ func blendTable(pp prismrecord.Payload, cr *prismrecord.CarrierRecord, delta flo
 			}
 		}
 	}
+	// Only a carrier route's record holds the receiver's own displacement, so only it states the loops' bound.
+	if cr != nil {
+		if finished, err := carrierFinishRecord(record); err == nil {
+			out.NoteLoopBound(profile, finished.SectionDelta)
+		}
+	}
 	return out, true
 }
 

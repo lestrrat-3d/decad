@@ -84,6 +84,9 @@ type Payload struct {
 	// ContactAudited records a whole-mesh exact contact audit at construction.
 	// PlaceMesh preserves it by checking every rounded facet after placement.
 	ContactAudited bool
+	// PointQueryRim describes a blend of a bored shaft's end rim for point queries. A body other than its owner
+	// reads nothing from it.
+	PointQueryRim *RimShaft
 	// PointSection retains the authenticated Sketch source of a point loft.
 	// Boolean results have nil here; ordinary placement keeps it only for an
 	// exactly identity delta, and exact rotation copies drop it.

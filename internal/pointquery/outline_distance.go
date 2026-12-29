@@ -200,8 +200,12 @@ func nearestOutside(budget *proofbound.WorkBudget, r reading, p *queryPoint) (ne
 
 // nearestCap measures a displaced prism from its exact level where the axial
 // projection lies inside the denoted section. The section's margin certifies
-// membership; only the axial distance enters the measurement.
+// membership; only the axial distance enters the measurement. A blended
+// section has no answer here and leaves the distance to the mesh.
 func (r *displacedReading) nearestCap(budget *proofbound.WorkBudget, p *queryPoint) (nearestPlace, bool, error) {
+	if r.blended {
+		return nearestPlace{}, false, nil
+	}
 	local := r.into.exact(p)
 	capLevel := r.z0
 	if local[2].Cmp(r.z1.z) > 0 {

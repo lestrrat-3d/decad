@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -55,6 +56,26 @@ type RoundingTable struct {
 	rest, restRate float64
 	// offsets says the section also holds offsets of its source's curves, which walls does not name.
 	offsets bool
+	// loopSection is the section a lateral carrier blend rewrote, and loopBound how far each point of its loops, closing
+	// paths included, may lie from the matching point of the exact blend's (agent-docs/prism-boolean-design.md Part K,
+	// Lemma H), with every entry of this table. Zero states no such bound.
+	loopSection momentinput.Profile
+	loopBound   float64
+}
+
+// NoteLoopBound states the pointwise bound of the loops of section.
+func (r *RoundingTable) NoteLoopBound(section momentinput.Profile, bound float64) {
+	r.loopSection, r.loopBound = section, bound
+}
+
+// LoopBound is the pointwise bound of section's loops. ok is false where r states none for that very section.
+func (r *Rounding) LoopBound(budget *proofbound.WorkBudget, section momentinput.Profile) (float64, bool, error) {
+	table := r.Table()
+	if table == nil || !(table.loopBound > 0) || math.IsInf(table.loopBound, 0) {
+		return 0, false, nil
+	}
+	same, err := momentinput.ExactProfileEqual(budget, table.loopSection, section)
+	return table.loopBound, same && err == nil, err
 }
 
 // junction is the entry of a point where the curves a and b meet.

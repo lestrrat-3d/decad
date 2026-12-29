@@ -535,8 +535,9 @@ read as §7.3 reads a prism's.
 
 ### 7.7 A displaced section
 
-A record with a positive `SectionDelta` and no `Rounded` is read with the same
-levels and frame. Each recorded loop corresponds point for point to the denoted
+A record with a positive `SectionDelta` is read with the same levels and frame,
+where it has no `Rounded` or its `Rounded` states a loop bound for this very
+section. Each recorded loop corresponds point for point to the denoted
 loop, closing paths included, with matched points at most `SectionDelta` apart
 (prism-boolean Part K §3, CR1–CR4 and Lemma H). The straight-line motion between the
 two never passes through a point farther than `SectionDelta` from every line,
@@ -544,6 +545,21 @@ arc, circle and closing path of the recorded loop, so that point has the same
 winding number about both (Corollary W). The route answers for it from the
 recorded outline. A nearer point is undecided.
 A blend over such a receiver is not read: its wedges stand at the recorded edges.
+
+A lateral carrier blend (prism-boolean Part K §5) rounds its connector outside
+`SectionDelta`. Its lazy `Rounding` table states the loop bound: the same carrier
+and junction proof over the receiver's entries, its own `Rounded` and the
+corners' rounding, closed by Lemma H. The margin adds it to `SectionDelta`. Any
+other producer of `Rounded`, a table joined or restated from others, and a
+section that differs from the one the bound was stated for are not read. The
+reading answers locations only; a distance from such a body is the mesh's.
+
+A whole arc of such a section may end off its start's radius. The record denotes
+the point of the start's circle on the recorded end's bearing, which has a square
+root. The route ends the arc at a rational point of that circle, the start turned
+by the angle whose half has a float tangent, adds the two points' distance bound
+to the margin, and refuses a sweep that bound cannot tell from none or from a
+whole circle.
 
 A cut circle is the arc between its two turns. Each end is read at the middle
 of its sine and cosine enclosure, and the two widths times the radius join the
@@ -1175,3 +1191,21 @@ chamfer, a steep chamfer and a round, whole and along one edge, in a turned plac
 of an unmoved plate answer on the boundary, one with a 3-4-5 round. A filled corner between a plate and a boss answers in,
 on and beyond the fillet. Through the public API, a cylinder with rounded and chamfered rims, a box with one and with two
 rounded edges and a boss with a rounded root answer 1e-6 mm either side of every face, after a turn and after a later `Cut`.
+
+### 13.1 An end rim of a bored shaft
+
+`Chamfer` or `Fillet` of one end rim of a bored round shaft (bored-shaft design)
+returns a mesh with checks left to `Verify`, so it keeps a `RimShaft` record for
+point queries: the shaft, each bore's tool, the end and the setback. The body is
+the shaft less the rim's wedge and less each bore.
+
+| Condition | Rule |
+|---|---|
+| Receiver | A whole shaft with bores: no other solid it is a wall of, no pipe, no union. |
+| Selection | One edge, the shaft's circle at a cap, its two faces carrying the shaft's own wall and cap origins. |
+| Size | One exact setback or radius, below the shaft's radius and height, with no tangent chain. |
+| Clearance | Each bore's two end centres, less its radius and the placement errors, lie past the setback along the shaft's axis. |
+| Owner | Only the body the record was made for reads it. A copy or a moved body reads its own routes. |
+| Checks | A check of the body that has failed withdraws the record. A check not yet run does not. |
+
+The record decides locations only. It measures no distance.
