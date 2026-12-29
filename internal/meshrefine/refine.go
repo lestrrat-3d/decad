@@ -27,6 +27,10 @@ type Result struct {
 	Triangles [][3]int
 	// Rounds counts the passes that split edges, and Splits the edges split.
 	Rounds, Splits int
+	// Uniform is set by RefineUniform alone. It reports that every input
+	// coordinate is a float32 value, that one round cut every input triangle
+	// into four and that every midpoint is exact.
+	Uniform bool
 }
 
 type edgeKey [2]int
@@ -47,6 +51,18 @@ func keyOf(a, b int) edgeKey {
 // points and every area and volume reading stands. maxEdge is positive and
 // finite.
 func Refine(ctx context.Context, vertices []r3.Vec, triangles [][3]int, maxEdge float64) (Result, error) {
+	return refine(ctx, vertices, triangles, maxEdge, false)
+}
+
+// RefineUniform is Refine that also sets Result.Uniform. The mesh it returns is
+// the one Refine returns.
+func RefineUniform(ctx context.Context, vertices []r3.Vec, triangles [][3]int, maxEdge float64) (Result, error) {
+	return refine(ctx, vertices, triangles, maxEdge, binary32Positions(vertices))
+}
+
+// refine is Refine. uniform is false when Result.Uniform is not asked for or
+// cannot be set.
+func refine(ctx context.Context, vertices []r3.Vec, triangles [][3]int, maxEdge float64, uniform bool) (Result, error) {
 	verts := append([]r3.Vec(nil), vertices...)
 	tris := append([][3]int(nil), triangles...)
 	var out Result
@@ -73,7 +89,12 @@ func Refine(ctx context.Context, vertices []r3.Vec, triangles [][3]int, maxEdge 
 				return m
 			}
 			m := len(verts)
-			verts = append(verts, verts[a].Add(verts[b]).Scale(0.5))
+			sum := verts[a].Add(verts[b])
+			half := sum.Scale(0.5)
+			if uniform && round == 0 {
+				uniform = exactMidpoint(verts[a], verts[b], sum, half)
+			}
+			verts = append(verts, half)
 			mid[k] = m
 			return m
 		}
@@ -92,6 +113,9 @@ func Refine(ctx context.Context, vertices []r3.Vec, triangles [][3]int, maxEdge 
 					count++
 				}
 			}
+			if round == 0 && count != 3 {
+				uniform = false
+			}
 			pieces := count + 1
 			if len(next)+pieces > MaxTriangles && (count > 0 || len(mid) > 0) {
 				if err := ctx.Err(); err != nil {
@@ -107,6 +131,7 @@ func Refine(ctx context.Context, vertices []r3.Vec, triangles [][3]int, maxEdge 
 		}
 		if len(mid) == 0 {
 			out.Vertices, out.Triangles = verts, tris
+			out.Uniform = uniform && out.Rounds == 1
 			return out, nil
 		}
 		if len(next) > MaxTriangles {

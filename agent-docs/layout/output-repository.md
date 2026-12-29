@@ -27,8 +27,8 @@ The rules for rows live in `agent-docs/layout.md`.
 | `mesh_read_flat.go` | The STEP and IGES readers' split beside flat triangles: a thin root adapter over `internal/meshrepair/`, in root because it builds the mesh body. See format-io design, STEP import I21. |
 | `step_assembly.go` | Public `ReadSTEPAssembly`, `STEPAssembly`, `STEPProduct` and `STEPOccurrence`: a thin adapter over `internal/stepasm/` and `stepbrep.ReadItems`. See format-io design, STEP assembly import. |
 | `mesh_repair.go` | Public `RepairMesh`, its options and `MeshRepairReport`: option gates, then `internal/meshrepair/` mends and `NewMeshBody` reads the result. See mesh-import design §7. |
-| `mesh_refine.go` | Public `RefineMesh`: gates, then `internal/meshrefine/` splits long edges and `NewMeshBody` reads the result. See mesh-import design §11. |
-| `internal/meshrefine/` | Midpoint splitting of the long edges of an indexed triangle mesh. See mesh-import design §11. |
+| `mesh_refine.go` | Public `RefineMesh`: gates, then `internal/meshrefine/` splits long edges and `NewMeshBody` reads the result, or a uniform cut keeps the readings of the input. See mesh-import design §11. |
+| `internal/meshrefine/` | Midpoint splitting of the long edges of an indexed triangle mesh, and the check that a cut was uniform and exact (`certify.go`). See mesh-import design §11. |
 | `stretch.go` | The `Stretch` command: gates a faceted solid with no vertex bound, stretches its mesh by `ScaleMesh` and reads it back by `solidFromMeshBody`. See mesh-solid design §3. |
 | `mesh_scale.go` | Public `ScaleMesh` and `ScaleBodyMesh`: gates, per-axis stretch about an anchor, reversed winding under an odd number of negative factors, then `NewMeshBody`. See mesh-import design §10. |
 | `subd.go` | Public `SubDMesh` and `SubDCage`: gates, then `internal/subd/` refines the cage and `NewMeshBody` reads the result. See subd design. |
