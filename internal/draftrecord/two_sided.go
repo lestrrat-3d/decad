@@ -69,6 +69,11 @@ func BuildTwoSided(ctx context.Context, env topo.Env, dp TwoSidedPayload) (*topo
 	if err != nil {
 		return nil, compositesweep.WrapStageError("along-side taper", err)
 	}
+	_, conicNegative := negative.Payload.(ConicPayload)
+	_, conicPositive := positive.Payload.(ConicPayload)
+	if conicNegative || conicPositive {
+		return nil, fmt.Errorf(`%w: this evaluator builds a tapered extrude of a section whose arc meets a line at an angle on one side of the sketch plane only (draft SD24)`, decaderr.ErrUnsupported)
+	}
 	negativePayload, ok := negative.Payload.(Payload)
 	if !ok {
 		return nil, fmt.Errorf(`%w: the against-side taper lost its draft record`, decaderr.ErrDegenerate)

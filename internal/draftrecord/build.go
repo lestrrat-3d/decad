@@ -58,6 +58,18 @@ func Build(ctx context.Context, env topo.Env, dp Payload) (*topo.Body, error) {
 
 	budget := proofbound.NewWorkBudget(ctx)
 	work := freeform.NewFreeformWork()
+	// A line meeting an arc at an angle leaves a parabolic edge, which the
+	// straight-ruled band below cannot hold (§15). A subset draft and an inset
+	// receiver keep the refusal of stage 3.
+	if len(dp.Kept) == 0 && dp.inset == nil {
+		conic, err := analyzeConic(budget, dp.Profile, work)
+		if err != nil {
+			return nil, err
+		}
+		if conic != nil {
+			return buildConic(ctx, env, dp, conic)
+		}
+	}
 	walks, err := offset2d.DraftSectionWalks(budget, dp.Profile, dp.Kept, work, offset2d.ShellTol)
 	if err != nil {
 		return nil, err

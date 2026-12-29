@@ -45,6 +45,8 @@ func moverRecordRadius(ctx context.Context, b *topo.Body) float64 {
 		return motionbound.LinearRecordRadius(pl.Frame, coordUpper, zUpper)
 	case draftrecord.Payload:
 		return pl.MoverRecordRadius()
+	case draftrecord.ConicPayload:
+		return pl.MoverRecordRadius()
 	case draftrecord.TwoSidedPayload:
 		return math.Max(pl.Negative.MoverRecordRadius(), pl.Positive.MoverRecordRadius())
 	case revolveplan.Payload:

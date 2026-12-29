@@ -365,6 +365,12 @@ func BodyGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *to
 			return g, ok, err
 		}
 		return vertexGatePoints(budget, body, 0)
+	case draftrecord.ConicPayload:
+		prisms, displacement := pl.CapPrisms()
+		if g, ok, err := diameter.PrismGatePoints(budget, prisms, displacement); err != nil || ok {
+			return g, ok, err
+		}
+		return vertexGatePoints(budget, body, 0)
 	case draftrecord.TwoSidedPayload:
 		negative, negDelta := pl.Negative.CapPrisms()
 		positive, posDelta := pl.Positive.CapPrisms()

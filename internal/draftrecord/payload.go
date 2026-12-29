@@ -199,7 +199,7 @@ func (dp Payload) CapPrisms() ([]prismrecord.Payload, float64) {
 // body rather than the generic class.
 func RequireNotReceiver(payload topo.Payload, op string) error {
 	switch payload.(type) {
-	case Payload, TwoSidedPayload:
+	case Payload, TwoSidedPayload, ConicPayload:
 		return fmt.Errorf(`%w: this evaluator %s a straight prism, a revolve or their modify results; this draft body (a tapered extrude) is outside its bounded rim routes (modify S3)`, decaderr.ErrUnsupported, op)
 	}
 	return nil

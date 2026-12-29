@@ -261,6 +261,9 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 	if payload, ok := body.Payload.(draftrecord.Payload); ok {
 		return handledGate(draftGateDiameter(ctx, body, payload))
 	}
+	if payload, ok := body.Payload.(draftrecord.ConicPayload); ok {
+		return handledGate(draftGateDiameter(ctx, body, payload))
+	}
 	if payload, ok := body.Payload.(draftrecord.TwoSidedPayload); ok {
 		negative, okNeg, err := draftGateDiameter(ctx, body, payload.Negative)
 		if err != nil {
@@ -529,7 +532,9 @@ func FallbackGateDiameter(budget *proofbound.WorkBudget, body *topo.Body) (float
 // carries farDelta, the displacement of the recorded far contour from the one
 // the sweep and taper denote. Where the stations cannot be read, the arm
 // reads the body's vertices with their published bounds instead.
-func draftGateDiameter(ctx context.Context, body *topo.Body, dp draftrecord.Payload) (float64, bool, error) {
+func draftGateDiameter(ctx context.Context, body *topo.Body, dp interface {
+	CapPrisms() ([]prismrecord.Payload, float64)
+}) (float64, bool, error) {
 	prisms, displacement := dp.CapPrisms()
 	// NewWorkBudget's StepN charges the diameter scan's skipped blocks in one
 	// move per poll.
