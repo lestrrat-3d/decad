@@ -18,7 +18,8 @@ import (
 // then takes the faceted image. The only error is a context's own.
 func exactImage(ctx context.Context, d *Document, ref producerID, shape *Body, anchor r3.Vec, s float64) (*Body, bool, error) {
 	source := ownNode(shape)
-	if len(source.HeldCorners) != 0 || shape.placement != nil {
+	// A deferred arc pattern copy keeps the exact image an eager copy takes.
+	if len(source.HeldCorners) != 0 || shape.placement != nil && !shape.placement.source.Arcs {
 		return nil, false, nil
 	}
 	env := envOf(documentNode(d), ref)

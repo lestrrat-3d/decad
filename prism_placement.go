@@ -141,7 +141,11 @@ func patternPlacementSource(rp resolvedPattern, b *Body, keeping bool) *prismrec
 		!prismrecord.PlacementGrid(rp.Dir.Z) || !prismrecord.PlacementGrid(rp.StepMM) || !rp.StepRat.IsInt() {
 		return nil
 	}
-	source := prismrecord.PlacementShapeOf(bodyNode(b))
+	shapeOf := prismrecord.PlacementShapeOf
+	if keeping {
+		shapeOf = prismrecord.LinearPatternShapeOf
+	}
+	source := shapeOf(bodyNode(b))
 	if source == nil {
 		return nil
 	}
