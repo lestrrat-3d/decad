@@ -26,8 +26,24 @@ type SnapshotEntry struct {
 	Solid     planar.PlanarSolid
 	Delta     proofarith.Dyadic
 	Topology  *planar.PlanarTopology
+	// Local says where Delta's surface patches lie, nil where Delta holds everywhere.
+	Local *LocalBounds
 	// identity refers weakly to the last identity placement PlaceIdentity made.
 	identity atomic.Pointer[planar.HeldPose]
+}
+
+// LocalBounds splits a held displacement by place (agent-docs/multibody-dynamics-design.md §10.4): every point of the
+// held or the true boundary lies within Base of the other boundary, or within Reach of a patch's segment and then within
+// that patch's Bound of it. All figures are at the identity pose.
+type LocalBounds struct {
+	Base    proofarith.Dyadic
+	Patches []LocalPatch
+}
+
+// LocalPatch is one surface patch whose Bound exceeds LocalBounds.Base.
+type LocalPatch struct {
+	A, B         proofarith.DyV3
+	Reach, Bound proofarith.Dyadic
 }
 
 // ServesChord reports whether the entry stands for the requested chord.

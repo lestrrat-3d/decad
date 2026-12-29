@@ -790,3 +790,5 @@
 15	0.26	TestLateSurfaceBoundOfAShallowCone
 14	0.01	TestBoxBallRejectsRestatedCentre
 14	0.19	TestBoxBallDeclinedChordingKeepsOrdinaryProof
+15	0.18	TestContactPairReadsAPatchOnlyWhereItReaches
+15	0.03	TestSweepContactKeepsTheWholeBound
