@@ -126,7 +126,7 @@ type BoolMesh struct {
 	// ChainAllowanceUsed records a touched bound above the pair chord limit
 	// that fit the caller's chain allowance.
 	ChainAllowanceUsed bool
-	// The next three sit here to share one word with the flags above: replay budgets charge the size of a BoolMesh.
+	// The next four sit here to share one word with the flags above: replay budgets charge the size of a BoolMesh.
 	// heldFloatLift marks ordinary preparation of the held corners and their
 	// exact lifts with nonzero normals. These fields are read-only in the batch.
 	heldFloatLift bool
@@ -136,7 +136,10 @@ type BoolMesh struct {
 	// UnprovenCorner is set by the mesh pass on the first operand when a corner of the rim has no proven bound
 	// (settleRimCorners). The evaluator leaves it to verification, which cannot decide such a result.
 	UnprovenCorner bool
-	Seats          map[int][]rimSeat
+	// NoExactCylinder records that ExactSurfaceOf answers no facet of this mesh with a cylinder, so besideWall
+	// reads no surface where this mesh would hold the wall. False states nothing.
+	NoExactCylinder bool
+	Seats           map[int][]rimSeat
 	// Gate is the pair's chord tolerance when this operand restates a held
 	// mesh (a boolean result or a mitred sweep), and zero for every other
 	// operand. A gated operand's facets that meet the other operand, or come

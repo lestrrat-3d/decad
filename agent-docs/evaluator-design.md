@@ -2467,6 +2467,7 @@ so `P` and `Q` are the two operands' patches and share only the rim.
     operand that is a prism, and a rim about the tag's origin whose `CurveBound` is zero, which covers the lift, the
     axis, the radius and the section's displacement. Any other wall is charged. So is a face that chords a curve or may
     denote another surface (`ChordAllow`, `DenotationMayDiffer`), such as the flat wall of a chamfered curved loft.
+    Where the wall's operand is no prism (`BoolMesh.NoExactCylinder`), no surface of the pair is read.
   - A point of the flat facet then stays in the plane on its whole way.
   - A point of the wall facet starts strictly on that side, apart from a corner or an edge in the plane. It ends on the
     same closed side, so it stays strictly there until the end of its way. The points of such an edge have no area, and
