@@ -7,6 +7,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/stitchflux"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -19,17 +20,18 @@ import (
 
 // planeFacetVolume bounds Σ_t c_t·area(t) over the facets tris of verts, from above. c_t is h_t + δ: h_t is the
 // largest exact distance of t's corners from the plane pl (its tag), |n·(v − o)|/|n|, and area(t) the exact area
-// of t, both read in rationals from the held coordinates and rounded up; δ is the displacement the plane's face
+// of t, both read exactly from the held coordinates and rounded up; δ is the displacement the plane's face
 // states. A facet lies within h_t of the tag plane and so within h_t + δ of the true one, and the slab between it
 // and the plane holds at most that times its area. A non-nil beta, one bound per vertex of verts, lets c_t be the
 // smaller of that and the largest bound of t's corners: each corner lies within its bound of a true point of the
 // face's plane (agent-docs/faceted-vertex-bounds-design.md §2), so the facet lies within the largest of them of
 // it, whatever the tag states. The caller passes beta only where those bounds are final
-// (agent-docs/exact-chamfer-design.md §4.4). An input no rational reads gives +Inf.
+// (agent-docs/exact-chamfer-design.md §4.4). A non-finite input gives +Inf.
 func planeFacetVolume(verts []r3.Vec, tris [][3]int, pl plane, delta float64, beta []float64) float64 {
 	n, okN := stitchflux.RatVecOf(pl.n)
-	o, okO := stitchflux.RatVecOf(pl.o)
-	if !okN || !okO || !(delta >= 0) {
+	dn, okDN := exactVec(pl.n)
+	do, okO := exactVec(pl.o)
+	if !okN || !okDN || !okO || !(delta >= 0) {
 		return math.Inf(1)
 	}
 	n2 := new(big.Rat)
@@ -45,15 +47,12 @@ func planeFacetVolume(verts []r3.Vec, tris [][3]int, pl plane, delta float64, be
 		if d, ok := dist[vi]; ok {
 			return d
 		}
-		q, ok := stitchflux.RatVecOf(verts[vi])
+		q, ok := exactVec(verts[vi])
 		if !ok {
 			return math.Inf(1)
 		}
-		sum := new(big.Rat)
-		for k := range 3 {
-			sum.Add(sum, new(big.Rat).Mul(n[k], new(big.Rat).Sub(q[k], o[k])))
-		}
-		d := proofbound.DivUpper(proofbound.RatFloatUp(sum.Abs(sum)), norm)
+		sum := proof.DvDot(dn, proof.DvSubHeld(verts[vi], pl.o, q, do))
+		d := proofbound.DivUpper(proof.DyFloatUp(proof.DyAbs(sum)), norm)
 		dist[vi] = d
 		return d
 	}
@@ -73,29 +72,27 @@ func planeFacetVolume(verts []r3.Vec, tris [][3]int, pl plane, delta float64, be
 	return total
 }
 
-// facetAreaUpper is the area of the triangle abc, read exactly from its held corners and rounded up.
+// facetAreaUpper is the area of the triangle abc, read exactly from its held corners and rounded up. A held
+// coordinate is a binary fraction, so dyadic arithmetic forms the squared cross product exactly without the
+// common-divisor reductions a rational sum pays on every step.
 func facetAreaUpper(a, b, c r3.Vec) (float64, bool) {
-	ra, okA := stitchflux.RatVecOf(a)
-	rb, okB := stitchflux.RatVecOf(b)
-	rc, okC := stitchflux.RatVecOf(c)
+	da, okA := exactVec(a)
+	db, okB := exactVec(b)
+	dc, okC := exactVec(c)
 	if !okA || !okB || !okC {
 		return 0, false
 	}
-	var u, v [3]*big.Rat
-	for k := range 3 {
-		u[k] = new(big.Rat).Sub(rb[k], ra[k])
-		v[k] = new(big.Rat).Sub(rc[k], ra[k])
-	}
-	cross := func(i, j int) *big.Rat {
-		return new(big.Rat).Sub(new(big.Rat).Mul(u[i], v[j]), new(big.Rat).Mul(u[j], v[i]))
-	}
-	sq := new(big.Rat)
-	for _, ij := range [][2]int{{1, 2}, {2, 0}, {0, 1}} {
-		x := cross(ij[0], ij[1])
-		sq.Add(sq, x.Mul(x, x))
-	}
+	cross := proof.DvCross(proof.DvSubHeld(b, a, db, da), proof.DvSubHeld(c, a, dc, da))
 	// Halving is exact.
-	return proofbound.RatSqrtUp(sq) / 2, true
+	return proof.DySqrtUp(proof.DvDot(cross, cross)) / 2, true
+}
+
+// exactVec lifts v into exact arithmetic. It is false for a non-finite component.
+func exactVec(v r3.Vec) (proof.DyV3, bool) {
+	x, okX := proof.DyOf(v.X)
+	y, okY := proof.DyOf(v.Y)
+	z, okZ := proof.DyOf(v.Z)
+	return proof.DyV3{x, y, z}, okX && okY && okZ
 }
 
 // planeOfGroup reads the plane tag of source group g: its frame, and the displacement the group states, its
