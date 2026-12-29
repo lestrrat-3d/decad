@@ -13,12 +13,13 @@ import (
 
 // RingWall lines a bent round bar with a wall t mm thick and opens both its ends: the bar's own sweep over the ring
 // between its circle and the circle t inside it (agent-docs/modify-design.md §8, "A bent round bar"). ok is false where payload is not an
-// open solid sweep along an arc or several spans of one full circle, built on exactly its path, or where the inner radius
-// is no positive float; the caller then refuses as it would without this route.
+// open solid sweep along an arc or several spans of one full circle, built on exactly its path, where AxialCut has
+// turned one of its spans, or where the inner radius is no positive float; the caller then refuses as it would without
+// this route.
 func RingWall(ctx context.Context, env topo.Env, payload topo.Payload, t float64) (*topo.Body, bool, error) {
 	sp, ok := payload.(Payload)
 	if !ok || sp.SurfaceResult || sp.ClosedCircle || sp.ClosedComposite || sp.Off != (OffPath{}) ||
-		len(sp.Spans) == 0 && !sp.Arc {
+		len(sp.Spans) == 0 && !sp.Arc || slices.ContainsFunc(sp.Spans, func(span SpanPayload) bool { return span.Axial }) {
 		return nil, false, nil
 	}
 	profile := sp.Prism.Profile

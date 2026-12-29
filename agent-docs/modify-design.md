@@ -787,7 +787,7 @@ inner side cannot fold or meet itself. The result carries the holed Sweep's own 
 in the cavity, and the two caps.
 
 The route needs a whole circle in millimetres, a path built exactly as stated (`Off` zero), a thickness that converts
-without a bound, and `r − t` positive and exact as a float. A receiver that misses one keeps the refusal of S3. One cap
+without a bound, no span turned by a coaxial Cut (sweep §19), and `r − t` positive and exact as a float. A receiver that misses one keeps the refusal of S3. One cap
 removed, and `ShellClosed`, keep that refusal too.
 
 ## 9. Table B — the result
