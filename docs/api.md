@@ -1081,6 +1081,8 @@ header that declares more bytes than the reader supplies fails as a malformed fr
 `export.STEP` writes planes, cylinders, cones, spheres and tori as analytic surfaces when every face of the body allows it, and otherwise writes the body's mesh facets. A file with analytic surfaces states an uncertainty of 1e-7 mm in its representation context: every face, edge and vertex in it is proven to lie at most that far from the body. A body without that proof is written as facets, and a file of facets states no uncertainty.
 When this faceted stream has one solid with one closed outer shell, `export.STEP` writes it as a compact
 `FACETED_BREP` with polygon loops that share the mesh's Cartesian points.
+A body with a facet edge shorter than 1e-7 mm is written with the same facets as edge-and-vertex `ADVANCED_FACE`s,
+as `export.NewSTEPFile` writes them: a polygon loop that short reads as an invalid solid.
 A fillet's horn torus corner, which closes on its axis at a vertex, such as a pocket mouth's, is written as a torus. A
 whole sphere or ring with no edge on it, such as a revolved ball or torus, is written as one complete analytic surface. A bend of a round bar or pipe swept along lines and arcs is written as a torus. A sphere face bounded by one circle, such as a hemisphere, a dome or a capsule end, is written analytic.
 An edge curve wrapped in `SURFACE_CURVE` or `SEAM_CURVE` is read as its 3D curve; the pcurves' 2D geometry is ignored. A wrapper

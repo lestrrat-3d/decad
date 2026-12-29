@@ -225,6 +225,9 @@ representation through the same rigid placement as a solid part.
   `FACE_SURFACE` per triangle. A `POLY_LOOP` references the shared points
   in triangle order. Its `FACE_OUTER_BOUND` and the face both use positive
   sense. The plane uses the same construction as a planar `ADVANCED_FACE`.
+  A mesh with a triangle side shorter than 1e-7 mm (`compactEdgeFloor`) takes the other faceted path below:
+  OCCT merges a loop's points that close and reads an invalid solid, while it keeps such a side as an edge curve.
+  A side shorter than about 1e-10 mm is invalid in either form.
 - The other faceted paths preserve mesh vertex indices as distinct `VERTEX_POINT`s and
   share one `EDGE_CURVE` per undirected mesh edge. Emit one oriented edge per
   facet side, one `EDGE_LOOP`, `FACE_OUTER_BOUND`, and planar `ADVANCED_FACE`
