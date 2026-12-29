@@ -3,7 +3,7 @@ description: >-
   Saves the GOCACHE snapshot that go-build-cache-restore keyed, holding only
   the entries this run used.
 
-# Only a push to main saves. A pull request reads main's snapshots, and the
+# Only a run on main saves (a push, or the periodic full tests). A pull request reads main's snapshots, and the
 # snapshots it would save itself are visible to that pull request alone, so
 # they would mostly fill the repository's 10 GB cache budget and push main's
 # snapshots out. A run that restored an exact match saves nothing either: a
@@ -23,7 +23,7 @@ runs:
       run: |
         save=false
         if [ "$GO_BUILD_CACHE_HIT" != "true" ] &&
-          [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+          [ "$GITHUB_EVENT_NAME" != "pull_request" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
           save=true
         fi
         echo "save=${save}" >> "$GITHUB_OUTPUT"

@@ -26,6 +26,42 @@ The `examples/` tests and `example_quickstart_test.go` live there too.
 Fork pull requests cannot access private tests; CI reports this and fails the
 required gate until the change is tested from a trusted branch.
 
+## Which tests to run
+
+Run the selected tests, never the whole suite, while working on a change and on its pull request.
+`_testselect/` picks them from the files that differ from the merge base with `origin/main`:
+
+```sh
+go -C _testselect run . -tests <decad-test checkout> -n   # print what would run
+go -C _testselect run . -tests <decad-test checkout>      # run it, without -race
+```
+
+Run it from the Decad checkout with the private tests extracted over it. `-tests` names the `decad-test`
+checkout that holds the test edits; without it, changed private tests are not selected. A package change
+runs that package and its direct importers. In the root package and `apitest/` it runs every test measured
+under 1 s, every test in a changed test file, every test with no weight, and every test in a test file named
+after a changed package or file. A change to `.github/`, `CLAUDE.md` or `agent-docs/` runs the root and `apitest` selection too, for the
+tests that read those files. A library change also runs the module guards (`body_digest_*` and
+`body_geometry_boundary` test files). `-also <regexp>` adds the tests of further test files, `-max` moves the
+1 s limit, and `-base` changes what the change is compared with. While fixing one failure, run that test
+alone.
+
+PR CI runs the same selection under `-race` in four jobs, `test (selected, N)`, plus the examples.
+
+The selection does not run:
+
+- a root or `apitest` test of 1 s or more, unless its file changed or its name matches;
+- a package that depends on a changed one only through another package;
+- the slow packages (`slowPackages` in `_testselect/main.go`) when only a package they import changed;
+- the non-race full case sets, and the tests of nested modules;
+- tests that call a changed test helper from an unchanged test file, unless they are selected anyway.
+
+The full suite runs on `main` in `full-tests.yml`, every three hours when `main` changed. A scheduled run of an
+unchanged commit repeats the earlier result without running the suite. Before starting
+work, and before a release, check its newest run (`gh run list --workflow full-tests.yml -L 1`). Fix a failed
+full run forward before other work merges. Before a release, run it by hand
+(`gh workflow run full-tests.yml --ref main`) and wait for it to pass.
+
 ## Test scope
 
 - Keep Decad's geometry and failure behavior covered by small, focused tests.
@@ -90,8 +126,10 @@ commit the result.
 - The `CI gate` job in `ci.yml` is the one required status check on `main`.
   It needs every other job and fails when any failed or was cancelled. A new
   job joins its `needs` list; shard names need no rules change.
-- A push to `main` skips the 16 root shards when a green pull request run tested the same tree. `CI gate` records that
-  tree as the artifact `green-tree-<tree>`. Every other job runs, because only `main` saves the build caches.
+- The root shards, the support, arithmetic and package jobs run only when `ci.yml` is called with `full`
+  (`full-tests.yml`). Pull requests run the selected jobs and the examples instead. A push to `main` runs lint,
+  verify, gallery, govulncheck, the examples and the race binary build.
+- Only runs on `main` save the build caches.
 - `ci.yml` runs no Windows or macOS tests. `nightly-platforms.yml` runs the whole suite on both at 18:00 UTC, and by hand
   through `workflow_dispatch`. At 20:00 and 22:00 UTC it tries macOS again if no macOS job of that night got a runner.
 - Measure PR completion from workflow creation through its last required check.
