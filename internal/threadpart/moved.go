@@ -39,9 +39,18 @@ func Moved(ctx context.Context, work *proofbound.WorkBudget, env topo.Env, part 
 	if !ok {
 		return nil, nil //nolint:nilnil // no rod under a head
 	}
-	mesh := topobuild.Faces(part)
-	// The stacked Union reads both outlines, and each face is compared with each.
-	if err := work.SpendWork(uint64(1+len(head.Profile.Outer.Segments)) + uint64(len(mesh))*uint64(len(mesh))); err != nil {
+	// The stand-in and the two operands are built again, and their faces and names listed. The stacked Union pays the
+	// budget that ctx carries for its own steps.
+	sides := uint64(len(head.Profile.Outer.Segments))
+	if err := work.Reserve(64 * (sides + 3)); err != nil {
+		return nil, err
+	}
+	if err := work.SpendWork(64 * (sides + 3)); err != nil {
+		return nil, err
+	}
+	// The attribution compares each face of the stand-in with each face of the operands, and the pairing with each of part.
+	n := topobuild.FaceCount(part)
+	if err := work.SpendWork(3 * n * n); err != nil {
 		return nil, err
 	}
 	payload, ok, err := prismboolean.TryStackedUnion(ctx, rod, head)
@@ -68,7 +77,14 @@ func Moved(ctx context.Context, work *proofbound.WorkBudget, env topo.Env, part 
 	if err := boolupstream.Attach(ctx, meshbool.OpUnion, stand, operands[0], operands[1]); err != nil {
 		return nil, err
 	}
-	faces := topobuild.Faces(stand)
+	if topobuild.FaceCount(stand) != n {
+		return nil, nil //nolint:nilnil // the faces do not pair
+	}
+	// The two face lists, the names and the matched set hold one entry a face.
+	if err := work.Reserve(4 * n); err != nil {
+		return nil, err
+	}
+	faces, mesh := topobuild.Faces(stand), topobuild.Faces(part)
 	if len(faces) != len(mesh) {
 		return nil, nil //nolint:nilnil // the faces do not pair
 	}
@@ -76,7 +92,7 @@ func Moved(ctx context.Context, work *proofbound.WorkBudget, env topo.Env, part 
 	used := make(map[*topo.Face]struct{}, len(mesh))
 	for i, f := range faces {
 		at := slices.IndexFunc(mesh, func(g *topo.Face) bool {
-			return len(g.Origins) != 0 && slices.Contains(f.AllOrigins(), g.Origins[0])
+			return len(g.Origins) != 0 && f.HasOrigin(g.Origins[0])
 		})
 		if at < 0 {
 			return nil, nil //nolint:nilnil // the faces do not pair

@@ -180,7 +180,8 @@ fails, `Thread` cuts. No rule refuses a part.
    starts at the rod's far level; and the stacked Union (`prismboolean.TryStackedUnion`) gives the rod's circle under the
    head's outline, its faces pairing one to one with the Union's by the operands' names. The threaded part's faces have
    the Union's names. The Union itself stays the mesh body, and the cut put off (§7) cuts that body. A Union that was
-   placed or rewritten afterwards keeps no record of its operands, and `Thread` cuts it.
+   placed or rewritten afterwards keeps no record of its operands, and `Thread` cuts it. The stack is built again under
+   the attempt's budget below.
 2. The threaded face is a whole circle of the section. The other loops are lines and circles.
 3. The mouth is at the circle's radius, and the root is strictly on the material side.
 4. Every other wall of every slab clears the root by 0.05 of a pitch plus 1.1 chords. Another threaded wall counts at its ring. The
