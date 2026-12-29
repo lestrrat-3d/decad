@@ -105,10 +105,13 @@ representation through the same rigid placement as a solid part.
   `Torus` within the stated uncertainty, every edge is a `Line3`, an `Arc3`, an `Ellipse3` or a full `Circle3`, and every
   face has one of these forms. Any other body takes the faceted writer.
   - A plane's loops are one full circle each, or chains of lines and arcs (at least three edges, or two when one is an arc).
-  - A cylindrical wall is full, with exactly two one-circle boundary loops whose source coedges agree on one uniform
+  - A cylindrical wall is full, with exactly two boundary loops whose source coedges agree on one uniform
     reversal (below), or partial: one loop of at least four edges, lines and arcs or ellipses both present. A side line
     split by a neighbouring face's vertex is several `Line3`s. A loop fillet's straight-walk patch is such a wall,
     closed by quarter-meridian arcs or by mitre ellipses.
+    Each loop of a full wall goes once round the axis: a full circle, or, in the way by proof alone, arcs that all run
+    one way and whose sweeps add to one turn (a rim that neighbouring faces split, `rimRunsCounterClockwise`). A wall
+    with such a rim is written with each rim as its own bound and no seam.
   - A conical wall with two one-circle loops is a `CONICAL_SURFACE` placed at the centre of one of its rims with that rim's
     `Radius`, which is larger than the stated uncertainty, and the cone's `HalfAngle`. Where the two start vertices lie
     on one meridian it has a seam along the generator between them; otherwise it has two bounds and no seam.
