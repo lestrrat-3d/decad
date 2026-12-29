@@ -515,6 +515,9 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	if n, ok, err := prismPair(ctx, op, env, prismrecord.OwnedPayload(a), prismrecord.OwnedPayload(b), hooks); ok || err != nil {
 		return n, ok, err
 	}
+	if n, ok, err := fillHoles(ctx, op, env, a, b, hooks); ok || err != nil {
+		return n, ok, err
+	}
 	// A Cut reads a cup as the stacked record it stores, as a Union does, where the tool stays clear of its outline.
 	target := a.Payload
 	if op == meshbool.OpCut {
@@ -712,12 +715,25 @@ func prismPair(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, 
 		}
 		return body, true, nil
 	}
-	// agent-docs/prism-boolean-design.md §4.2 "Union that fills holes". Ordinary reads the mesh, and a result keeps that
-	// mesh beside the record for the operations that refuse it.
+	return nil, false, nil
+}
+
+// fillClearance is how many pair chord tolerances a plug must clear every wall by. The chords of two walls stay apart
+// beyond two.
+const fillClearance = 4
+
+// fillHoles is the Union that fills holes (agent-docs/prism-boolean-design.md §4.2). Ordinary reads the mesh, and a
+// result keeps that mesh beside the record for the operations that refuse it.
+func fillHoles(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, bool, error) {
 	if op != meshbool.OpUnion || hooks.Ordinary || hooks.Partial == nil {
 		return nil, false, nil
 	}
-	pp, ok, err := prismcells.FillHoles(ctx, a, b)
+	chord, _, err := booloperand.PairChord(ctx, a, b)
+	if err != nil {
+		return nil, false, ctx.Err() // the mesh route states any refusal
+	}
+	pp, ok, err := prismcells.FillHoles(ctx, prismrecord.OwnedPayload(a), prismrecord.OwnedPayload(b), fillClearance*chord)
 	if err != nil || !ok {
 		return nil, false, err
 	}
