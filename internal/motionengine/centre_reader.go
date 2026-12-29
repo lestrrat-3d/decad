@@ -190,3 +190,41 @@ func passesAlone(m vocab.Measurement, rel float64) bool {
 	pass, _, _ := tolerance.Scalar(m.Value, m.Bound, rel, func(value float64) (float64, bool) { return value, true })
 	return pass
 }
+
+// CellOverlaps reports that the pair overlaps at every configuration of a
+// cell: each of turns varies by at most its half span, in radians, about the
+// cell's centre (agent-docs/linkage-check-design.md §14.3).
+func (p *DiskRect) CellOverlaps(turns []diskrect.Turn, half []float64) bool {
+	if !(p.height.Lo > 0) {
+		return false
+	}
+	sweep, ok := diskrect.SweepPoint(p.centre, turns, half)
+	return ok && sweep.Covers(p.radius, p.rect)
+}
+
+// CellGap is what a pair's records prove about its gap over a cell.
+type CellGap struct {
+	// Lower is a lower bound on the gap at every configuration of the cell,
+	// zero when none is proven positive.
+	Lower float64
+	// Shares is each turn's share of what Lower gives up to the cell.
+	Shares []float64
+	// Meets reports a configuration of the cell at which the gap is proven
+	// zero, so no lower bound over the cell can be positive.
+	Meets bool
+}
+
+// CellGap reads the pair's gap over a cell. Each turn varies by at most its
+// half span in radians, and attains at least its reach to either side of the
+// centre. ok is false when no finite enclosure forms.
+func (p *DiskRect) CellGap(turns []diskrect.Turn, half, reach []float64) (CellGap, bool) {
+	sweep, ok := diskrect.SweepPoint(p.centre, turns, half)
+	if !ok {
+		return CellGap{}, false
+	}
+	lower, shares, ok := sweep.GapLower(p.radius, p.rect, p.apart)
+	if !ok {
+		return CellGap{}, false
+	}
+	return CellGap{Lower: lower, Shares: shares, Meets: !(lower > 0) && p.apart.Hi <= 0 && sweep.Meets(reach, p.radius, p.rect)}, true
+}

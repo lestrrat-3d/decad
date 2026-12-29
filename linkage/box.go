@@ -351,9 +351,9 @@ type boxCell[B comparable] struct {
 	gate     string
 	gateLoop *loopDrive[B]
 	// projShares holds, for each evaluated pair whose bound over the cell is
-	// the projection bound (agent-docs/linkage-check-design.md §5.8), every axis's
-	// share of that bound's defect; a pair absent here takes the travel
-	// bound's shares, linkagebound.SumTerms over boxRun.pairTerms.
+	// the projection bound (agent-docs/linkage-check-design.md §5.8) or a disk and
+	// rectangle's own distance bound (§14.3), every axis's share of that
+	// bound's defect; a pair absent here takes the travel bound's shares, linkagebound.SumTerms over boxRun.pairTerms.
 	projShares map[[2]int]map[int]*big.Rat
 }
 

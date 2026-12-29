@@ -1031,7 +1031,7 @@ procedure may state an exact reading. A pose builds its general ideal poses and 
 pair needs them.
 
 `internal/pair/diskrect` owns the plane geometry, `internal/motionengine/centre_reader.go` the admission and the
-published reading, and `linkage/centre.go` the turns. `VerifyLinkage` and `VerifyMotion` do not take this reading.
+published reading, and `linkage/centre.go` the turns. §14.3 reads the same pair over a whole cell. `VerifyLinkage` and `VerifyMotion` do not take this reading.
 
 ## 6. The procedure
 
@@ -1648,7 +1648,7 @@ lo_m > τ_half(C)      (compared over exact rationals; lo_m the float the pose p
 The cell's **projection bound** for the pair is §5.8's `L_n(C)`, read from the centre's ideal poses with
 `h_i = span_i(C)/2`, the largest over the six coordinate directions. The pair's proven lower bound over
 the cell is the larger of the two, rounded down, and the cell is clear for the pair exactly when that
-larger bound is positive. The cell is `CellClear` when every undeclared evaluated pair certifies and no
+larger bound is positive. A disk and a rectangle §5.10 reads have a third bound, below. The cell is `CellClear` when every undeclared evaluated pair certifies and no
 declared pair collides at the centre; an excluded pair (§5.7, §6 step 4) contributes its proven lower
 bound and nothing else. A touching or undecided centre certifies nothing for that pair, as a touching
 endpoint does (motion §5.2, §5.8).
@@ -1663,6 +1663,39 @@ corner. The costs differ: a centre is one pose per cell, while bisecting one axi
 at `n = 2`, double at `n = 3`. The centre is taken. What corners would buy is the mixed-cell rule of §6
 step 5 (some corners colliding, some clear ⇒ the boundary passes through); the blocked certificate below
 replaces it on the colliding side, and the floor brackets the boundary on the clear side.
+
+**A disk and a rectangle over a cell.** A pair §5.10 admits carries the disk's centre as a sum of fixed vectors, each
+rotated by one sum of the path's joint angles. Over the cell each angle leaves its centre value by at most
+`h_i = span_i(C)/2`, so with `c` the centre at `m`, `s_i` its derivative by joint `i` summed over every vector that
+joint rotates, and `H_v` the sum of the `h_i` that rotate the vector `v`,
+
+```text
+|c(q) − c − Σ_i s_i·(q_i − m_i)| ≤ R,    R = Σ_v ½·|v|·H_v²
+```
+
+`internal/pair/diskrect`'s `SweepPoint` rounds each term outward, and forms no claim without finite enclosures.
+
+- **Clear.** The distance from `c(q)` to the rectangle is at least the distance from the box `c_k ± (Σ_i |s_ik|·h_i + R)`,
+  and at least the separation `(n·c − max_rect n·x − Σ_i |n·s_i|·h_i)/|n| − R` along the direction `n` from the
+  rectangle's nearest point to `c`. The larger, less the radius and taken with the axial gap as §5.10 does, bounds the
+  pair's gap over the cell from below.
+- **Blocked.** The distance to a convex set is convex, so it is largest at a corner of the box. When that is under the
+  radius and the axial overlap is positive, the pair overlaps at every configuration. The cell still needs a proven
+  collision at its centre, which is its witness.
+
+The pair's bound over the cell stays the larger of all it has. Neither this bound nor the projection bound limits the
+other, since their remainders are read about different arms, so the projection bound is left out only where it cannot
+serve:
+
+- A cell neither the travel bound nor this one clears reads it, unless some configuration `q` of the cell is proven to
+  bring the disk to the rectangle: `c` moved toward it by a proven lower bound on half of each `|θ_i(b_i) − θ_i(a_i)|`,
+  widened by `R`. That bound reads the signed step, since `h_i` adds the parts of a range stated in both degrees and
+  radians and may exceed what the joint attains. The projection bound is at most the gap at `q`, which is zero, so it
+  cannot clear the cell.
+- A cleared cell reads it for the pair that sets its clearance, until that pair has been compared.
+
+So a cell that §5.8 or the travel bound clears is clear here too. The pair's split shares are those of its own bound,
+`|n·s_i|·h_i/|n|` and joint `i`'s part of `R`, or the projection bound's where that serves; the tiling follows them.
 
 **The blocked certificate.** The overlap volume of two bodies changes, along any path in joint space, at a
 rate bounded by each body's surface area times its speed: the derivative of `vol(M_a ∩ M_b)` is the
@@ -1683,7 +1716,7 @@ V_lo > SweptVolumeAllow(τ_half(a), A_a) + SweptVolumeAllow(τ_half(b), A_b)
 
 with each term `proofbound.SweptVolumeAllow`'s up-rounded product, the right side read back as exact
 rationals and the comparison exact; `τ_half(b)` is `0` for a static partner. A cell with such a pair,
-declared or not, is `CellBlocked`, and is not split: the question inside a proven collision is answered.
+declared or not, or one its own records prove to overlap throughout, is `CellBlocked`, and is not split: the question inside a proven collision is answered.
 A colliding centre whose volume does not clear the allowance leaves the cell `CellColliding` until a split
 produces children whose centres decide more, or the floor stops it.
 
