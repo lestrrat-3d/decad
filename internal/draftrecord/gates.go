@@ -18,7 +18,8 @@ import (
 // prism with an exact section or an inset checked again by Build
 // (agent-docs/modify-design.md Part D SD23).
 func Receiver(b *topo.Body) (prismrecord.Payload, error) {
-	if _, ok := b.Payload.(Payload); ok {
+	switch b.Payload.(type) {
+	case Payload, ConicPayload:
 		return prismrecord.Payload{}, fmt.Errorf(`%w: this evaluator drafts a straight prism once; the receiver is already a draft body (draft SD23)`, decaderr.ErrUnsupported)
 	}
 	pp, ok := b.Payload.(prismrecord.Payload)

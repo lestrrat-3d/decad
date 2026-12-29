@@ -997,6 +997,11 @@ func PlaneFromThree(p0, p1, p2 r3.Vec) (surfacegeom.Plane, error) {
 	return surfacegeom.Plane{Frame: f}, nil
 }
 
+// ConeSurface is coneSurface for a draft wall built outside this package.
+func ConeSurface(pl prismrecord.Payload, cu, cv, r0, r1, z0, z1 float64) surfacegeom.Surface {
+	return coneSurface(pl, cu, cv, r0, r1, z0, z1)
+}
+
 // coneSurface builds the surface a circular chamfer patch's wall occupies from
 // the two (z, r) pairs it is ruled between. The KIND is decided by what the two
 // stored radii ARE, never by how close they are: two DIFFERENT radii name a

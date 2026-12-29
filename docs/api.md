@@ -517,6 +517,10 @@ neighbour is tangent. A line and an arc, or two arcs, that meet tangent up to ro
 is at most 2⁻³², count as tangent, and the sliver between them is charged into the result's volume bound. A larger
 turn is refused with `decad.ErrUnsupported`, as is a trimmed segment; the body still meshes for export.
 
+An arc that meets a line at an angle, as in a D outline, tapers on one side of the sketch plane, with parabolic corner
+edges. Volume, area and centroid come from closed forms and the body tessellates. It is not a Boolean operand, has no
+pull-direction survey, and `export.STEP` writes it as facets. Two arcs that meet at an angle are refused.
+
 Two faceted solids every face of which squares to an axis, such as mesh solids, combine exactly on a grid of their
 coordinates under `Union`, `Cut` and `Intersect`, any contact between them included. A two-body `Union`, `Cut` or
 `Intersect` that would be refused because an operand is the mesh result of earlier Booleans is retried from the

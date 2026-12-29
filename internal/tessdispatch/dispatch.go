@@ -221,6 +221,11 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 			return draftrecord.Tessellate(ctx, b, dp, chord, verify >= All)
 		})
 	}
+	if cp, ok := b.Payload.(draftrecord.ConicPayload); ok {
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return draftrecord.TessellateConic(ctx, b, cp, chord)
+		})
+	}
 	if dp, ok := b.Payload.(draftrecord.TwoSidedPayload); ok {
 		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
 			return draftrecord.TessellateTwoSided(ctx, b, topo.Env{Doc: b.Doc, Ref: b.Origin.Producer, Alloc: opts.Alloc}, dp, chord, verify >= All)
