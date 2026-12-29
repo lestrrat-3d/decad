@@ -53,7 +53,7 @@ func Evaluate(seg Line, anchor Point, order freeform.MomentIntegralOrder) ([6]fl
 }
 
 // EvaluateArea computes the same area value and bound as Evaluate without
-// forming first moments. The profile-area falsifier reads only this field.
+// forming first moments, for a caller that reads only the area.
 func EvaluateArea(seg Line, anchor Point) (float64, float64, *big.Rat) {
 	exact := ExactLineArea(seg, anchor)
 	start := Point{U: seg.Start.U - anchor.U, V: seg.Start.V - anchor.V}

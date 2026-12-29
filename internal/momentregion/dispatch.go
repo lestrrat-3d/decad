@@ -15,9 +15,9 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// AddSegmentArea uses area-only paths for lines and free-form segments in the
-// profile-area falsifier. Other segment kinds retain AddSegment's validated
-// integration.
+// AddSegmentArea is the area-only integration of one segment: a line forms no
+// first moments, and every other segment kind goes through AddSegment at area
+// order.
 func (s State) AddSegmentArea(segment sectionrecord.CurveSegment, plan Plan, anchor sectionrecord.Point2) error {
 	normalized, err := sectionrecord.NormalizeSegment(segment)
 	if err != nil {
