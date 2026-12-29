@@ -1305,7 +1305,9 @@ A wall drawn at `0.1 + 7` is held at the rounded sum, and its true plane `P'` li
   `agent-docs/faceted-source-retention-design.md` §3.7). `P'` is parallel to `P` and lies strictly past it, inside B's
   half-space, by at most `ε`, a float rounded up.
 - Every facet of `X` states a bound of at least `ε`, so the result's wall covers `P'`.
-- B is a straight prism (`Face.PrismConstruction`) with the cap `Y` on `P`.
+- B is a straight prism (`Face.PrismConstruction`) with the cap `Y` on `P`, and its other cap lies strictly past `P'`: every
+  held corner of that cap by more than the cap's bound (`farCapBelow`). A prism that ends between `P` and `P'` lies wholly
+  inside A, so `B'` is empty, while the held Union would keep the prism's other cap at a bound that does not cover it.
 - No other face of A comes near `Y`: each facet's box keeps clear of the box of `Y`'s held facets by more than both bounds
   and `4ε`.
 
@@ -1315,10 +1317,10 @@ in `P'` and faces B. §19.4's deep point puts `X` under `Y`, so A fills that box
 
 So `A ∪ B = A ∪ B'`, where `B'` is B cut off at `P'`, and `A` and `B'` lie on opposite sides of `P'` and share the deep
 point's disc. §19.3–§19.6 apply to `A` and `B'`. The held meshes place the shared plane at `P`, so both faces' reaches grow
-by `ε` (`CapSide.Sunk`), and §19.4 and §19.5 read the grown ones.
+by `ε` (`CapSide.Sunk`), and §19.4 and §19.5 read the grown ones. A pair with no sunk side keeps its own reaches, unrounded.
 
-Three cases stay undecided: a cap that reaches past `X`, two faces that overlap in part, and `P'` short of `P`, which is a
-true gap. An `Intersect` never reads the rule, since the sliver is its whole result.
+Four cases stay undecided: a cap that reaches past `X`, two faces that overlap in part, a prism that ends between the two
+planes, and `P'` short of `P`, which is a true gap. An `Intersect` never reads the rule, since the sliver is its whole result.
 
 ### 20.5 Tests
 

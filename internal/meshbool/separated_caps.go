@@ -574,8 +574,10 @@ func (ff *FlushFaces) separatedSides(ia, ib int, fx, fy *flushFace) (separation,
 	if ox.Axis != oy.Axis {
 		return separation{}, nil
 	}
-	sunk := max(ca.Sunk, cb.Sunk)
-	rx, ry := proofbound.AbsSumUpper(ox.Reach(), sunk), proofbound.AbsSumUpper(oy.Reach(), sunk)
+	rx, ry := ox.Reach(), oy.Reach()
+	if sunk := max(ca.Sunk, cb.Sunk); sunk != 0 {
+		rx, ry = proofbound.AbsSumUpper(rx, sunk), proofbound.AbsSumUpper(ry, sunk)
+	}
 	reach := proofbound.AbsSumUpper(rx, ry)
 	if proofbound.IsNonFinite(reach) {
 		return separation{}, nil

@@ -5,6 +5,7 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -25,9 +26,6 @@ func (ff *FlushFaces) sunkFace(k int, cb, side CapSide, s int, f *flushFace) (fl
 	if !ok || !ratIsZero(ratCross(n, side.N)) {
 		return 0, false, nil
 	}
-	if _, straight := cb.Face.PrismConstruction(); !straight {
-		return 0, false, nil
-	}
 	off := ratDot(side.N, ratSub(o, side.O))
 	if off.Sign() <= 0 {
 		return 0, false, nil // a gap, or a plane the side already holds
@@ -43,6 +41,11 @@ func (ff *FlushFaces) sunkFace(k int, cb, side CapSide, s int, f *flushFace) (fl
 		if op.bm.FacetBound[t] < eps {
 			return 0, false, nil // the held face's own bound must reach its true plane
 		}
+	}
+	// The prism must reach past P: one that ends before it lies wholly inside operand k, and its far cap would stay in the
+	// held Union as a face the true one does not have.
+	if past, err := other.farCapBelow(ff.budget, cb.Face, CapSide{O: o, N: cb.N}); err != nil || !past {
+		return 0, false, err
 	}
 	y, ok := other.srcOf(cb.Face)
 	if !ok {
@@ -81,6 +84,35 @@ func (ff *FlushFaces) sunkFace(k int, cb, side CapSide, s int, f *flushFace) (fl
 		}
 	}
 	return eps, true, nil
+}
+
+// farCapBelow reports whether near is a cap of a straight prism whose other cap lies strictly below the plane of side: every
+// held corner of that cap by more than the cap's bound.
+func (op *flushOperand) farCapBelow(budget *proofbound.WorkBudget, near *topo.Face, side CapSide) (bool, error) {
+	token, ok := near.PrismConstruction()
+	if !ok {
+		return false, nil
+	}
+	far := topo.PrismFaceCapEnd
+	switch kind, _, _ := token.Place(); kind {
+	case topo.PrismFaceCapStart:
+	case topo.PrismFaceCapEnd:
+		far = topo.PrismFaceCapStart
+	default:
+		return false, nil
+	}
+	for _, s := range op.sourceOrder() {
+		f := op.head(s)
+		if f == nil || f.source == nil || f.source.Body != near.Body {
+			continue
+		}
+		if t, ok := f.source.PrismConstruction(); ok {
+			if kind, _, _ := t.Place(); kind == far {
+				return op.clearBelow(budget, side, s)
+			}
+		}
+	}
+	return false, nil
 }
 
 // distanceUp is a float at least off/sqrt(norm2), for off and norm2 above 0.
