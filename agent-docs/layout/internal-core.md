@@ -18,12 +18,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/proof/` | Exact dyadic arithmetic, rational intervals and float rounding. |
 | `internal/measurement/` | Bounded reading carriers and volumes, inflated-box separation, `ExactnessOf` and `FiniteValues`. Public types live in `report/`. See API §5.3, §6. |
 | `internal/pair/` | Shared contact relation, reason and reading types; a scalar reading publishes as a measurement; maps a pair reason and relation to and from the `report/` contact enums. |
-| `internal/pair/box/` | Exact box paths and oriented-box translation, contact, oriented, sphere-box and cylinder-box proofs, interval separation, patches, clips, and witness and normal readings with their measurements. |
-| `internal/contactbox/` | Source-box and oriented-box admission over body nodes, with their exact classification and the face, point and normal manifolds they publish into a contact report: axis, contained, clipped and oblique patches. See contact-geometry §4. |
-| `internal/contactround/` | Source sphere and cylinder admission over body nodes and their contact classification against boxes, spheres and oriented boxes. See contact-sweep §4–§5. |
 | `internal/planarpose/` | Planar admission of a body at a query pose: snapshots by payload, the held-mesh arm through a mesher, the convexity cache and the exact pair classification published through `internal/planarband/`. See multibody §9–§10. |
-| `internal/contactfaceted/` | Exact faceted support-face proof, bounded strict separation from a source-box floor, and the floor contact classification. See contact-geometry §4. |
-| `internal/contactpair/` | The contact-pair classifier and its proof-only strict-separation query. It routes source-box, sphere, cylinder, faceted-floor, planar and placed-ruling pairs, then retries an undecided pair through held meshes. See contact-geometry §1 and §4. |
 | `internal/massdispatch/` | Mass properties and mesh ladder; contained-Cut quantities and exact-Copy moments. See operation-history and exact-copy-moments designs. |
 | `internal/pair/sphere/` | Exact sphere-pair relation, gap and bounded response witness. See contact-geometry §4.3. |
 | `internal/pair/planar/` | Planar solid relations, gaps, patches, support faces, and convexity. |
@@ -58,7 +53,6 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/capedge/` | Convex cap-edge cutter admission, quarter-cylinder profile, chamfer wedge and the P8 top front edge test. See vertex-blend §2. |
 | `internal/gatewitness/` | Selects payload witness prisms and their displacement for Verify's fallback diameter; root reads their stations. See verification §3. |
 | `internal/cuptess/` | Builds a cup payload's chorded mesh node and its face, area and occupied-volume bounds. See tessellation §6. |
-| `internal/stitchtess/` | Restates Stitch's held planar triangles and admitted Revolve-backed curved sheets as mesh nodes, and yields a stitched body's vertex bounds. See tessellation §2 and surface §10. |
 | `internal/momentinput/` | Profile records, exact comparison, area falsifiers, rectangle bounds, moments, walk cache and coordinate envelopes. See evaluator §1/§4 and spline §5.2. |
 | `internal/momentline/` | Computes line moments. See evaluator §4. |
 | `internal/momentregion/` | Accumulates record moments; `circlereads.go` keeps circular terms within one operation. See evaluator §4. |

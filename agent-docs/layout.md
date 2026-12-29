@@ -41,7 +41,7 @@ first.
 - `agent-docs/layout/internal-stitch.md`: Stitch and Unstitch internal packages.
 - `agent-docs/layout/internal-contact.md`: internal contact packages.
 - `agent-docs/layout/internal-features.md`: Loft, prism, Shell, placement and trim-graph internal packages.
-- `agent-docs/layout/internal-blend.md`: edge-blend internal packages and their interval arithmetic.
+- `agent-docs/layout/internal-blend.md`: edge-blend internal packages, their interval arithmetic and the cap-edge bands.
 
 ## Splitting oversized agent files
 

@@ -47,12 +47,6 @@ Internal packages of Loft, prism and Shell, body placement and the trim graph. T
 | `internal/shellsurvey/` | Shell inradius, section cavity limit, work budget and contained-disk witness. See modify §8. |
 | `internal/shellseparation/` | Bounded source-shell and held-copy separation, exact slab projections, and placement error. See faceted-vertex-bounds §3.7. |
 | `internal/arrangeplan/` | Shelf packing of rectangular footprints onto a bed with a gap. See arrange. |
-| `internal/jointinfer/` | Matches cylinder and plane face records of two parts into pin-in-bore, pin-in-slot and face-contact joints. See parts design §7.1. |
-| `internal/jointcheck/` | Box gaps, interval verdicts, line offsets and the overlap witness of two planar faces for the structural joint check. See parts design §7.2. |
-| `internal/explodeplan/` | Breadth-first walk of a joint graph from a ground part, with box travels and offsets for an exploded view, and the layer spread of a derived explode (`spread.go`: coaxial test, stacks, steps, settle); plain millimetre boxes. See parts design §5, §5.9 and §5.10. |
-| `internal/explodeblock/` | Projection of a tessellation along a direction, the pairwise blocking test with `Mesh.Bound` rules (blocked, free, undecided, with a witness), translated-copy grouping, candidate directions, the triangle grid and the blocking table. See parts design §5.7. |
-| `internal/explodeorder/` | Removal-order search over per-direction blocker lists: rounds of free parts, strongly connected components leaving as rigid groups, order and direction constraints, no-free-direction and conflict errors; plain part indices. See parts design §5.8. |
-| `internal/pathsample/` | Equal-arc-length points along a path of lines and circular arcs. See path-pattern. |
 | `internal/glyphs/` | TrueType layout of a line of text and flattening of its glyph outlines to closed polygons. See text. |
 | `internal/igesread/` | IGES 5.3 fixed-format records into entities, delimiters and the unit. See iges-import. |
 | `internal/igesbrep/` | Planar-faced manifold solid B-rep entities into a welded, consistently wound triangle mesh. See iges-import. |
