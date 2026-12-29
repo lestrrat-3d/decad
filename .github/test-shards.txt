@@ -806,3 +806,6 @@
 15	0.43	TestR4e53ec0c7ccd2ba3
 15	2.56	TestRef5555259bbec3a4
 15	7.35	TestR2f6a9d4c1b7e8035
+15	8.56	TestR9e10efd7f0dc0514
+15	11.31	TestRb1c9f1fdeabfb8d7
+15	1.71	TestR37ad4f35be5da373

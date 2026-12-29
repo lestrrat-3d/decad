@@ -75,6 +75,13 @@ func (t directThread) run(ctx context.Context) (*Body, string, error) {
 		}
 	}
 	if bore == nil {
+		private := topo.WithTransientIDs(ectx, documentNode(d)) // the rebuild draws from the attempt's budget
+		bore, err = threadpart.Moved(private, t.work, envOf(documentNode(d), base), bodyNode(t.b), faceNode(t.face))
+		if err != nil {
+			return nil, err.Error(), ctx.Err()
+		}
+	}
+	if bore == nil {
 		bore = &threadpart.Bore{Part: bodyNode(t.b), Wall: faceNode(t.face)}
 	}
 	if err := t.work.Reserve(uint64(len(bore.Walls)) + 1); err != nil {
