@@ -135,12 +135,15 @@ func (bm *BoolMesh) planeSlab(i int, frame r3.Frame) (float64, bool) {
 			farthest = s
 		}
 	}
-	h := proofbound.RatSqrtUp(proof.QuoRat(new(big.Rat), farthest.Rat(), nn.Rat()))
 	nt := proof.DvCross(proof.DvSub(corners[1], corners[0]), proof.DvSub(corners[2], corners[0]))
 	ntnt := proof.DvDot(nt, nt)
 	if ntnt.IsZero() {
 		return 0, false
 	}
+	if farthest.IsZero() {
+		return 0, true // the facet's plane is T itself
+	}
+	h := proofbound.RatSqrtUp(proof.QuoRat(new(big.Rat), farthest.Rat(), nn.Rat()))
 	cross := proof.DvCross(nt, n)
 	sin2 := proof.QuoRat(new(big.Rat), proof.DvDot(cross, cross).Rat(), proof.DyMul(ntnt, nn).Rat())
 	slope := proofbound.RatSqrtUp(sin2)
@@ -162,6 +165,12 @@ func (bm *BoolMesh) planeSlab(i int, frame r3.Frame) (float64, bool) {
 func trimClearRim(ma, mb *BoolMesh, i, j int, c TriContact, rim float64) float64 {
 	if !ma.trimmed(i) && !mb.trimmed(j) {
 		return rim
+	}
+	// Both facets' boxes hold the contact, so where they meet clear of the chords the segment's own box is not needed.
+	if i < len(ma.Boxes) && j < len(mb.Boxes) {
+		if both, ok := boxMeet(ma.Boxes[i], mb.Boxes[j]); ok && ma.trimClear(i, both, rim) && mb.trimClear(j, both, rim) {
+			return rim
+		}
 	}
 	site := segmentSite(c.P0, c.P1)
 	if ma.trimClear(i, site, rim) && mb.trimClear(j, site, rim) {

@@ -3,6 +3,7 @@ package booleaneval
 import (
 	"context"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -61,27 +62,41 @@ func pairArea(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, m
 // closeParts bounds the area of the facets of bmA and bmB whose side of the other true body the held meshes do not
 // show (meshbool.CloseArea), for a second mesh that was shifted by at most move and so gets no area reading. Every
 // facet counts with its own bound, and one of bmB with move more, by which its mesh lies off its operand.
-func closeParts(ctx context.Context, bmA, bmB *meshbool.BoolMesh, by meshbool.Shifted) (float64, error) {
+func closeParts(ctx context.Context, ma, mb *topo.Mesh, bmA, bmB *meshbool.BoolMesh, by meshbool.Shifted) (float64, error) {
 	move := by.Shift
 	if err := proofbound.NewWorkBudget(ctx).SpendWork(uint64(len(bmB.FacetBound))); err != nil {
 		return 0, err
 	}
-	boundB := bmB.FacetBound
+	boundB := wholeBounds(mb, bmB)
 	if move > 0 {
-		boundB = make([]float64, len(bmB.FacetBound))
-		for i, b := range bmB.FacetBound {
+		boundB = slices.Clone(boundB)
+		for i, b := range boundB {
 			boundB[i] = proofbound.AbsSumUpper(b, move)
 		}
 	}
-	return meshbool.CloseAreaShifted(ctx, bmA, bmB, bmA.FacetBound, boundB, by)
+	return meshbool.CloseAreaShifted(ctx, bmA, bmB, wholeBounds(ma, bmA), boundB, by)
+}
+
+// wholeBounds is each facet's bound for an area reading. That of an earlier Boolean's mesh m covers its corners' vertex
+// bounds, not the smaller figure of the mesh's flat record (agent-docs/faceted-vertex-bounds-design.md §3.8).
+func wholeBounds(m *topo.Mesh, bm *meshbool.BoolMesh) []float64 {
+	if !m.HoldsFlatRecord() {
+		return bm.FacetBound
+	}
+	out := slices.Clone(bm.FacetBound)
+	for t, tri := range bm.Tris {
+		out[t] = max(out[t], bm.VertexBound[tri[0]], bm.VertexBound[tri[1]], bm.VertexBound[tri[2]])
+	}
+	return out
 }
 
 // areaOperand is body's prepared mesh bm for heldmass.BooleanArea. box holds the
 // true body.
 func areaOperand(body *topo.Body, m *topo.Mesh, bm *meshbool.BoolMesh, box topo.Box) heldmass.AreaOperand {
-	op := heldmass.AreaOperand{Held: heldmass.Held{Verts: bm.Verts, Tris: bm.Tris}, Src: bm.Src, Bound: bm.FacetBound,
+	op := heldmass.AreaOperand{Held: heldmass.Held{Verts: bm.Verts, Tris: bm.Tris}, Src: bm.Src, Bound: wholeBounds(m, bm),
 		Slack: m.AreaSlack, Box: box, Stated: body.Area}
-	if bm.PlanarOwn != nil {
+	// An earlier Boolean's many small facets would each add their own charge, more than the mesh's slack in all.
+	if bm.PlanarOwn != nil && !m.HoldsFlatRecord() {
 		// Chording moves a planar face only within its reach of a chord
 		// (topo.PlanarRecord). Clear of them the facet stands for the triangle
 		// on its corners' true points, within its planar bound.

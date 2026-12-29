@@ -128,8 +128,10 @@ func prepBoolMesh(ctx context.Context, m *topo.Mesh, src []int, retained bool) (
 	var chords *faceChords
 	if rec != nil {
 		chords = newFaceChords(ctx, rec)
-		if beta, err = planarVertexBounds(m, bm.Boxes, chords); err != nil {
-			return nil, err
+		if !m.HoldsFlatRecord() {
+			if beta, err = planarVertexBounds(m, bm.Boxes, chords); err != nil {
+				return nil, err
+			}
 		}
 	}
 	bm.SetVertexBounds(beta)

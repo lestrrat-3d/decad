@@ -390,6 +390,8 @@ type Stats struct {
 	// Coplanar is non-nil if and only if the coplanar pass accepted a point
 	// (agent-docs/coplanar-contact-design.md §5).
 	Coplanar *ContactKeys
+	// Flat holds the kept corners' bounds on their planar faces, nil where none is below its vertex bound.
+	Flat FlatBounds
 }
 
 // ContactSite is one contact segment of facet I of the first operand and J of
@@ -509,13 +511,17 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 	// Each rim point splits facets of both operands. This many pieces is what two closed operands keep when every
 	// crossing is simple, so the list seldom grows.
 	kept := make([]KeptFacet, 0, len(ma.Tris)+len(mb.Tris)+2*len(cuts.Rims))
+	var flat FlatBounds // none beside a zone, as for stats.Lower below
+	if len(cuts.Zones) == 0 && (ma.PlanarOwn != nil || mb.PlanarOwn != nil) {
+		flat = make(FlatBounds, 2*len(cuts.Rims))
+	}
 	kept, err = keepSideWith(ctx, kept, ma, mb, cuts.CutsA, cuts.BlockedA, cuts.Rims, wantA, false, keyOf,
-		keepOptions{Lower: ma.Lower, NearRims: cuts.NearRims, Coplanar: cuts.CoplanarA, Op: op, Bounds: cuts.CoplanarBounds, Band: cuts.BandA})
+		keepOptions{Lower: ma.Lower, NearRims: cuts.NearRims, Coplanar: cuts.CoplanarA, Op: op, Bounds: cuts.CoplanarBounds, Band: cuts.BandA, Flat: flat})
 	if err != nil {
 		return nil, Stats{}, coplanarRefusal(cuts, err)
 	}
 	kept, err = keepSideWith(ctx, kept, mb, ma, cuts.CutsB, cuts.BlockedB, cuts.Rims, wantB, flipB, keyOf,
-		keepOptions{Lower: ma.Lower, NearRims: cuts.NearRims, Coplanar: cuts.CoplanarB, Op: op, Second: true, Bounds: cuts.CoplanarBounds, Band: cuts.BandB})
+		keepOptions{Lower: ma.Lower, NearRims: cuts.NearRims, Coplanar: cuts.CoplanarB, Op: op, Second: true, Bounds: cuts.CoplanarBounds, Band: cuts.BandB, Flat: flat})
 	if err != nil {
 		return nil, Stats{}, coplanarRefusal(cuts, err)
 	}
@@ -524,7 +530,7 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 		return nil, Stats{}, coplanarRefusal(cuts, err)
 	}
 	// A zone's charge raises bounds after the pieces are kept, so no lower figure is stated beside one.
-	stats := Stats{Lower: ma.Lower && len(cuts.Zones) == 0, MaxRim: cuts.MaxRim, MinSin: cuts.MinSin, DeepTerm: cuts.DeepTerm, Contacts: cuts.Contacts}
+	stats := Stats{Flat: flat, Lower: ma.Lower && len(cuts.Zones) == 0, MaxRim: cuts.MaxRim, MinSin: cuts.MinSin, DeepTerm: cuts.DeepTerm, Contacts: cuts.Contacts}
 	if len(cuts.Zones) == 0 {
 		// A zone's charge is not told apart from the bounds surfaceBound replaces.
 		stats.Surface = ma.surfaceBound(mb, kept, cuts.Rims)
@@ -741,6 +747,10 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 		})
 	}
 
+	var flatAt []flatEntry // by vertex of an uncut facet
+	if opts.Flat != nil && m.PlanarOwn != nil {
+		flatAt = make([]flatEntry, len(m.Verts))
+	}
 	emitRegion := func(reg CutRegion, i int, cornerKeys [3]string) {
 		for _, tri := range reg.Tris {
 			var beta [3]float64
@@ -768,6 +778,29 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 				band.raise(tri, &beta)
 				if opts.Lower {
 					band.raise(tri, &near)
+				}
+			}
+			// Where no corner's bound is above the facet's own, none gains.
+			if own := m.flatOwn(i); flatAt != nil && (own < max(beta[0], beta[1], beta[2]) || len(opts.Band[i]) > 0) {
+				var flat [3]float64
+				for k := range tri {
+					rim, known := rims[keys[k]]
+					flat[k] = max(own, rim)
+					corner := slices.Contains(cornerKeys[:], keys[k])
+					if b, ok := opts.Bounds[keys[k]]; ok && !corner {
+						flat[k] = max(flat[k], b)
+					} else if !ok && !known && !corner {
+						flat[k] = math.Inf(1) // a split line's corner may lie inside a rim, whose bound it does not hold
+					}
+				}
+				for _, band := range opts.Band[i] {
+					band.raise(tri, &flat)
+				}
+				for k, p := range tri {
+					// A corner that gains nothing takes its vertex bound. A band charges the piece, so its figure is kept.
+					if flat[k] < beta[k] || len(opts.Band[i]) > 0 {
+						opts.Flat.add(m.Src[i], p.Vec(), flat[k])
+					}
 				}
 			}
 			emit(tri, beta, near, keys, m.Src[i], i, false)
@@ -928,6 +961,17 @@ func keepSideWith(ctx context.Context, kept []KeptFacet, m, other *BoolMesh, cut
 			var near [3]float64
 			if opts.Lower {
 				near = [3]float64{m.nearVertex(t[0]), m.nearVertex(t[1]), m.nearVertex(t[2])}
+			}
+			if flatAt != nil {
+				own, group := m.flatOwn(f), m.Src[f]+1
+				for k, v := range t {
+					if m.VertexBound[v] <= own || flatAt[v].group == group && flatAt[v].bound >= own {
+						continue
+					}
+					// An operand edge the other solid crosses is a rim even where it cuts no facet.
+					flatAt[v] = flatEntry{group: group, bound: max(own, rims[keys[k]])}
+					opts.Flat.add(m.Src[f], m.Verts[v], flatAt[v].bound)
+				}
 			}
 			emit(x, [3]float64{m.VertexBound[t[0]], m.VertexBound[t[1]], m.VertexBound[t[2]]}, near, keys, m.Src[f], f, true)
 		}

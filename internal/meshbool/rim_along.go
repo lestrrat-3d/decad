@@ -1717,7 +1717,7 @@ func (bm *BoolMesh) applyPatches(ctx context.Context, patches []SurfacePatch, ch
 		return ctx.Err()
 	}
 	m := &cornerMesh{ctx: ctx, bm: bm, charge: charge}
-	raised, most := slices.Clone(bm.FacetBound), 0.0
+	raised, most := make([]float64, len(bm.FacetBound)), 0.0
 	for _, p := range patches {
 		most = max(most, p.Bound)
 		if m.err != nil {
@@ -1735,6 +1735,7 @@ func (bm *BoolMesh) applyPatches(ctx context.Context, patches []SurfacePatch, ch
 			raised[f] = max(raised[f], most)
 		}
 	}
-	bm.FacetBound, bm.patches = raised, append(bm.patches, patches...)
+	bm.RaiseFacets(func(f int) float64 { return raised[f] })
+	bm.patches = append(bm.patches, patches...)
 	return nil
 }

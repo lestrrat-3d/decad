@@ -66,6 +66,7 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 	if m.Bound != fp.MeshBound {
 		return nil, fmt.Errorf(`%w: a faceted payload's mesh bound is not the largest of its facet bounds`, decaderr.ErrBooleanFailed)
 	}
+	m.SetFlatRecord(fp.Flat, fp.Src)
 	return m, nil
 }
 

@@ -31,6 +31,11 @@ type StitchedMesh struct {
 	// Move bounds how far the rounding and the splits of nearly flat facets after it (splitCollapsed) took any point of
 	// the exact surface.
 	Move float64
+	// Merged holds the places where the rounding put more than one exact vertex or one that is not its own rounding, and
+	// the split middles.
+	Merged map[r3.Vec]struct{}
+	// Inserted holds, for each vertex a conforming split put on a facet's edge, that facet's bound on its source face.
+	Inserted FlatBounds
 	// Settled is what this stitch proved of the facets its rounding left
 	// alone, or nil (topo.Settled).
 	Settled *topo.Settled
@@ -235,7 +240,8 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 	if opts.Lower {
 		low = lowerClaimsOf(kept, tris, len(xverts))
 	}
-	if err := conformRoundsLow(ctx, newBudget, xverts, approx, &tris, &src, &facetBound, xbeta, low, whole.settledEdges(approx, len(tris))); err != nil {
+	inserted := FlatBounds{}
+	if err := conformRoundsLow(ctx, newBudget, xverts, approx, &tris, &src, &facetBound, xbeta, low, whole.settledEdges(approx, len(tris)), inserted); err != nil {
 		return nil, err
 	}
 	if opts.Coplanar != nil {
@@ -259,6 +265,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 				out, err = nil, opts.inject
 			}
 			if err == nil {
+				out.Inserted = inserted
 				if low != nil {
 					out.LowerBound, err = out.lowerBounds(ctx, simplified.XLow)
 				}
@@ -277,6 +284,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 	if err != nil {
 		return nil, err
 	}
+	out.Inserted = inserted
 	// Before settle, which releases the map from the exact vertices.
 	if low != nil {
 		if out.LowerBound, err = out.lowerBounds(ctx, low.x); err != nil {
@@ -341,6 +349,13 @@ func finishStitchFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, 
 		alternate, err = separateRoundedVertices(ctx, xverts, approx)
 		if err == nil {
 			out, err = roundStitchedFrom(ctx, xverts, alternate, xbeta, tris, src, edges, false, from)
+		}
+		if err == nil {
+			for i, v := range alternate {
+				if v != approx[i] {
+					out.Merged[approx[i]], out.Merged[v] = struct{}{}, struct{}{}
+				}
+			}
 		}
 	}
 	if err != nil {
@@ -526,9 +541,10 @@ func roundStitchedAtFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Ve
 	// the closure audit, which the surviving components still pass, reports
 	// nothing wrong.
 	out := &StitchedMesh{
-		Verts: make([]r3.Vec, 0, len(xverts)),
-		Tris:  make([][3]int, 0, len(tris)),
-		Src:   make([]int, 0, len(tris)),
+		Verts:  make([]r3.Vec, 0, len(xverts)),
+		Merged: map[r3.Vec]struct{}{},
+		Tris:   make([][3]int, 0, len(tris)),
+		Src:    make([]int, 0, len(tris)),
 	}
 	floatIdx := make(map[r3.Vec]int, len(xverts))
 	remap := make([]int, len(xverts))
@@ -547,6 +563,9 @@ func roundStitchedAtFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Ve
 			fi = len(out.Verts)
 			floatIdx[v] = fi
 			out.Verts = append(out.Verts, v)
+		}
+		if ok || v != approx[i] {
+			out.Merged[v], out.Merged[approx[i]] = struct{}{}, struct{}{}
 		}
 		remap[i] = fi
 	}
@@ -594,6 +613,7 @@ func roundStitchedAtFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Ve
 	out.SplitArea, out.SplitVolume = splitCharges(split)
 	for _, s := range split {
 		out.split = append(out.split, s.middle)
+		out.Merged[out.Verts[s.middle]] = struct{}{}
 	}
 	gaps, worst, err := heldGaps(ctx, xverts, remap, out.Verts)
 	if err != nil {

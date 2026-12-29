@@ -758,8 +758,8 @@ func ChordClear(lo, hi r3.Vec, chords [][2]r3.Vec, reach float64) bool {
 		return true
 	}
 	for _, c := range chords {
-		clo := r3.Vec{X: math.Min(c[0].X, c[1].X), Y: math.Min(c[0].Y, c[1].Y), Z: math.Min(c[0].Z, c[1].Z)}
-		chi := r3.Vec{X: math.Max(c[0].X, c[1].X), Y: math.Max(c[0].Y, c[1].Y), Z: math.Max(c[0].Z, c[1].Z)}
+		clo := r3.Vec{X: min(c[0].X, c[1].X), Y: min(c[0].Y, c[1].Y), Z: min(c[0].Z, c[1].Z)}
+		chi := r3.Vec{X: max(c[0].X, c[1].X), Y: max(c[0].Y, c[1].Y), Z: max(c[0].Z, c[1].Z)}
 		if !(clo.X-hi.X > reach || lo.X-chi.X > reach || clo.Y-hi.Y > reach || lo.Y-chi.Y > reach ||
 			clo.Z-hi.Z > reach || lo.Z-chi.Z > reach) {
 			return false

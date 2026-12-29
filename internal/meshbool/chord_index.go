@@ -14,11 +14,13 @@ const minIndexedChords = 16
 type ChordIndex struct {
 	chords [][2]r3.Vec
 	reach  float64
-	// tree holds the chords' boxes. It is empty where every chord is read in turn:
-	// a few chords, or one with a coordinate the box tests do not cover.
+	// tree holds the chords' boxes, once a facet needs them.
 	tree heldBoxTree
 	// scale is the largest coordinate magnitude of the chords.
 	scale float64
+	// ends holds the chords' end points. A facet with a corner among them is not clear. It is nil where every chord is
+	// read in turn: a few chords, or one with a coordinate the box tests do not cover.
+	ends  map[r3.Vec]struct{}
 	stack []int
 }
 
@@ -30,8 +32,8 @@ func NewChordIndex(budget *proofbound.WorkBudget, chords [][2]r3.Vec, reach floa
 	if len(chords) < minIndexedChords || !(reach >= 0 && reach <= 0x1p200) {
 		return x, nil
 	}
-	boxes := make([][2]r3.Vec, len(chords))
-	for i, c := range chords {
+	ends := make(map[r3.Vec]struct{}, len(chords))
+	for _, c := range chords {
 		if err := budget.Step(); err != nil {
 			return nil, err
 		}
@@ -40,12 +42,9 @@ func NewChordIndex(budget *proofbound.WorkBudget, chords [][2]r3.Vec, reach floa
 			return x, nil
 		}
 		x.scale = max(x.scale, s)
-		boxes[i] = chordBox(c)
+		ends[c[0]], ends[c[1]] = struct{}{}, struct{}{}
 	}
-	var err error
-	if x.tree, err = newSpatialBoxTreeWork(boxes, budget); err != nil {
-		return nil, err
-	}
+	x.ends = ends
 	return x, nil
 }
 
@@ -65,8 +64,23 @@ func (x *ChordIndex) Clear(budget *proofbound.WorkBudget, verts []r3.Vec, tri [3
 	}
 	corners := [3]r3.Vec{verts[tri[0]], verts[tri[1]], verts[tri[2]]}
 	m := max(x.scale, triScale(corners))
-	if len(x.tree.nodes) == 0 || !(m <= 0x1p200) {
+	if x.ends == nil || !(m <= 0x1p200) {
 		return x.scan(budget, verts, tri, box)
+	}
+	for _, p := range corners {
+		if _, ok := x.ends[p]; ok {
+			return false, nil
+		}
+	}
+	if len(x.tree.nodes) == 0 {
+		boxes := make([][2]r3.Vec, len(x.chords))
+		for i, c := range x.chords {
+			boxes[i] = chordBox(c)
+		}
+		var err error
+		if x.tree, err = newSpatialBoxTreeWork(boxes, budget); err != nil {
+			return false, err
+		}
 	}
 	axes := facetSideAxes(corners)
 	thr := x.reach + (x.reach+m)*0x1p-26 + 0x1p-199

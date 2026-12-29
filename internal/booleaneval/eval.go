@@ -1228,6 +1228,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	var replayKeys *meshbool.ReplayKeys
 	recordLower := false
+	var flat meshbool.FlatBounds
 	if replay != nil {
 		replayKeys, err = meshbool.NewReplayKeysBounded(ctx, replay)
 		if err != nil {
@@ -1253,7 +1254,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			bmA.RimLimit = dPair
 		}
 		kept, stats, err = meshbool.MeshBooleanStats(ctx, op, bmA, bmB, memo)
-		recordLower = stats.Lower
+		recordLower, flat = stats.Lower, stats.Flat
 		maxRim, surface, late = stats.MaxRim, stats.Surface, stats.Late
 		coplanarKeys = stats.Coplanar
 		if trackOccupancy && bmA.Bulge != nil {
@@ -1416,6 +1417,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		payload.BindFacetSlabs(slabs)
 	}
+	if replay == nil && !hasShifts && !moved && !movesOperand(meshes) && earlier.Distance == 0 {
+		payload.Flat = flatResult(stitched, flat, [2][]int{bmA.Src, bmB.Src}, [2]*topo.Mesh{ma, mb})
+	}
 	if op == meshbool.OpCut && replay == nil && fixed == nil && !moved && !movesOperand(meshes) &&
 		earlier.Distance == 0 && coplanarKeys == nil && !insetRim {
 		payload.CarrySectionWalls(ctx, a, b, ma, mb, bmA, bmB)
@@ -1531,7 +1535,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		// The result holds the Boolean with the shifted second mesh. Where two walls lie on one another the shift
 		// leaves it strips that the Boolean of the operands themselves lacks, or takes some away. No reading is
 		// made here, so the close parts are charged alone, each facet of the second mesh with the shift added.
-		unclear, err := closeParts(ctx, bmA, bmB, meshbool.Shifted{Shift: surfaceMove, Op: op, MovedPlanes: planesMoved, Unmoved: planesUnmoved})
+		unclear, err := closeParts(ctx, ma, mb, bmA, bmB, meshbool.Shifted{Shift: surfaceMove, Op: op, MovedPlanes: planesMoved, Unmoved: planesUnmoved})
 		if err != nil {
 			return Evaluation{}, err
 		}

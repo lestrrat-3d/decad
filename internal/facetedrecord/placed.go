@@ -377,6 +377,10 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 			func(tri [3]int) float64 { return placedGrowth(fp, placed, tri) })
 	}
 	next.BindFacetSlabs(slabs)
+	next.Flat = nil
+	if exact == nil && replay == nil && !rebuilt {
+		next.Flat = fp.placedFlat(placed, delta, proofbound.AbsSumUpper(1, charge.Stretch))
+	}
 	if carried && !rebuilt {
 		next.BindBoundary(boundary)
 	}
