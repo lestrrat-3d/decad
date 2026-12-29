@@ -40,7 +40,9 @@ var recordFields = map[reflect.Type]string{
 		"reads",
 	reflect.TypeFor[stackedrecord.Slab](): "Regions Z0 Z1 Z0Delta Z1Delta Z0Denoted Z1Denoted",
 	reflect.TypeFor[breprecord.Payload](): "InsetRim Faces Xform Stack MeshChord PointQueryCut PointQueryBlend SlabCut GridEdgeBlend CarrierCharge SectionPair RoundedShell LoopBands Junctions BossShell SidePocket " +
-		"PocketShell LoopPatches BoxBevel Upstream Reads Walks RoundedTubeSlot",
+		"PocketShell LoopPatches BoxBevel Upstream Reads Walks RoundedTubeSlot " +
+		// ellipses keeps the edge lengths a build worked out, and lengths is nil on every body. Neither changes the solid.
+		"ellipses lengths",
 	reflect.TypeFor[breprecord.Face](): "InsetWall Frame Region Outward Sweep Wall Z0 Z1 Z0Delta Z1Delta Denoted Side0 Side1 Delta Role Blend " +
 		"WallCarrier WallLine CarrierKnown CarrierDelta Rounded Rim0Cuts Rim1Cuts Joined",
 	reflect.TypeFor[breprecord.LoopBand](): "Face Loop Orig Setback Sigma Kind Selected CapWalk CapArc Terminals Restore Walks Corners " +

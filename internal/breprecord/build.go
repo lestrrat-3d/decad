@@ -45,6 +45,7 @@ func build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 	if bp.Walks == nil {
 		bp.Walks = &WalkReads{}
 	}
+	bp.lengths = &ellipseKeeper{held: bp.ellipses}
 	ref, alloc := env.Ref, env.Alloc
 	btopo, err := TopologyContext(ctx, bp)
 	if err != nil {
@@ -256,6 +257,7 @@ func build(ctx context.Context, env topo.Env, bp Payload) (*topo.Body, error) {
 	bp.LoopPatches = bands.geom
 	bp.Upstream = nil
 	bp.Reads, bp.Walks = nil, nil
+	bp.ellipses, bp.lengths = bp.lengths.kept(), nil
 	body.Payload = bp
 	return body, nil
 }
