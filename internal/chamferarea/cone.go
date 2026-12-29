@@ -3,43 +3,16 @@ package chamferarea
 import (
 	"math/big"
 
-	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
-// vec is an exact world vector.
-type vec [3]*big.Rat
-
-func ratVec(v r3.Vec) (vec, bool) {
-	out := vec{proof.FloatRat(v.X), proof.FloatRat(v.Y), proof.FloatRat(v.Z)}
-	return out, out[0] != nil && out[1] != nil && out[2] != nil
-}
-
-// along is a + s·u + t·v.
-func along(a, u, v vec, s, t *big.Rat) vec {
-	var out vec
-	for i := range out {
-		out[i] = new(big.Rat).Add(a[i], new(big.Rat).Mul(u[i], s))
-		out[i].Add(out[i], new(big.Rat).Mul(v[i], t))
-	}
-	return out
-}
-
-func inner(a, b vec) *big.Rat {
-	out := new(big.Rat)
-	for i := range a {
-		out.Add(out, new(big.Rat).Mul(a[i], b[i]))
-	}
-	return out
-}
-
 // cone is a full revolution of a triangle: its corners as radius and position
 // along the axis direction from the point on.
 type cone struct {
-	on, direction vec
+	on, direction proof.DyV3
 	rho, z        [3]*big.Rat
 }
 
@@ -61,14 +34,15 @@ func coneOf(b *topo.Body) (cone, bool) {
 	au, av := proof.FloatRat(ax.AU), proof.FloatRat(ax.AV)
 	du, dv := proof.FloatRat(ax.DU), proof.FloatRat(ax.DV)
 	corners, ok := cornersOf(p.Profile.Outer)
-	origin, okO := ratVec(p.Frame.Origin())
-	u, okU := ratVec(p.Frame.U())
-	v, okV := ratVec(p.Frame.V())
-	if !ok || !okO || !okU || !okV || au == nil || av == nil {
+	if !ok || au == nil || av == nil {
 		return c, false
 	}
-	c.on = along(origin, u, v, au, av)
-	c.direction = along(vec{new(big.Rat), new(big.Rat), new(big.Rat)}, u, v, du, dv)
+	u, v := proof.DyVec(p.Frame.U()), proof.DyVec(p.Frame.V())
+	at := func(s, t float64) proof.DyV3 {
+		return proof.DvAdd(proof.DvScale(u, proof.MustDyOf(s)), proof.DvScale(v, proof.MustDyOf(t)))
+	}
+	c.on = proof.DvAdd(proof.DyVec(p.Frame.Origin()), at(ax.AU, ax.AV))
+	c.direction = at(ax.DU, ax.DV)
 	side := 0
 	for i, q := range corners {
 		from := sub(q, point{au, av})
@@ -97,24 +71,15 @@ type seat struct {
 // runs along the sweep and two corners lie beyond one end face, one of them
 // inside radius b, while that face's inward side holds the third, and both the
 // corners past b clear the whole outline.
-func (c cone) seat(p prismrecord.Payload, s section) (seat, bool) {
+func (c cone) seat(f r3.Frame, s section) (seat, bool) {
 	var out seat
-	origin, okO := ratVec(p.Frame.Origin())
-	u, okU := ratVec(p.Frame.U())
-	v, okV := ratVec(p.Frame.V())
-	n, okN := ratVec(p.Frame.N())
-	if !okO || !okU || !okV || !okN {
-		return out, false
-	}
-	lean := inner(c.direction, n)
+	n := proof.DyVec(f.N())
+	lean := proof.DvDot(c.direction, n).Rat()
 	if new(big.Rat).Abs(lean).Cmp(big.NewRat(1, 1)) != 0 {
 		return out, false
 	}
-	var from vec
-	for i := range from {
-		from[i] = new(big.Rat).Sub(c.on[i], origin[i])
-	}
-	out.axis = point{inner(from, u), inner(from, v)}
+	from := proof.DvSub(c.on, proof.DyVec(f.Origin()))
+	out.axis = point{proof.DvDot(from, proof.DyVec(f.U())).Rat(), proof.DvDot(from, proof.DyVec(f.V())).Rat()}
 	out.farthest = new(big.Rat)
 	for _, q := range s.corners {
 		d := sub(q, out.axis)
@@ -122,8 +87,8 @@ func (c cone) seat(p prismrecord.Payload, s section) (seat, bool) {
 			out.farthest = d2
 		}
 	}
-	base := inner(from, n)
-	for face, level := range [2]float64{p.Z0, p.Z1} {
+	base := proof.DvDot(from, n).Rat()
+	for face, level := range [2]*big.Rat{s.z0, s.z1} {
 		inward := big.NewRat(1, 1)
 		if face == 1 {
 			inward.Neg(inward)
@@ -133,7 +98,7 @@ func (c cone) seat(p prismrecord.Payload, s section) (seat, bool) {
 		above := -1
 		for i := range w {
 			height := new(big.Rat).Add(base, new(big.Rat).Mul(lean, c.z[i]))
-			w[i] = height.Mul(height.Sub(height, proof.FloatRat(level)), inward)
+			w[i] = height.Mul(height.Sub(height, level), inward)
 			switch w[i].Sign() {
 			case -1:
 				below = append(below, i)

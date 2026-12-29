@@ -14,39 +14,33 @@ import (
 // point is an exact point or direction of a section's plane.
 type point [2]*big.Rat
 
-// section is a prism's recorded profile in exact numbers.
+// section is a prism's recorded profile and levels in exact numbers.
 type section struct {
 	// corners walks the outer loop; holes are whole circles.
 	corners []point
-	holes   []struct {
-		centre point
-		radius *big.Rat
-	}
+	holes   []hole
 	// area is the area inside the outer loop.
-	area *big.Rat
+	area, z0, z1 *big.Rat
+}
+
+type hole struct {
+	centre point
+	radius *big.Rat
 }
 
 // sectionOf reads p where it denotes the exact extrusion of its recorded
 // floats: unmoved, with no displacement, on a frame of signed coordinate axes,
 // with a line-only outer loop and whole circles for holes.
 func sectionOf(p prismrecord.Payload) (section, bool) {
-	var s section
-	if p.SurfaceResult || p.Xform != r3.Identity() || p.SectionDelta != 0 || p.Z0Delta != 0 || p.Z1Delta != 0 ||
-		p.Carriers != nil || p.ExactCarriers != nil || p.Rounded != nil || !signedAxes(p.Frame) || !(p.Z1 > p.Z0) ||
-		proofbound.IsNonFinite(p.Z0) || proofbound.IsNonFinite(p.Z1) ||
-		len(p.Profile.Outer.Segments) < 3 || len(p.Profile.Outer.Segments) > loopLimit || len(p.Profile.Holes) > loopLimit {
+	s := section{z0: p.DenotedZ0(), z1: p.DenotedZ1()}
+	if p.SurfaceResult || p.Xform != r3.Identity() || p.SectionDelta != 0 || p.Carriers != nil || p.ExactCarriers != nil ||
+		p.Rounded != nil || !signedAxes(p.Frame) || s.z0 == nil || s.z1 == nil || s.z0.Cmp(proof.FloatRat(p.Z0)) != 0 ||
+		s.z1.Cmp(proof.FloatRat(p.Z1)) != 0 || s.z1.Cmp(s.z0) <= 0 ||
+		len(p.Profile.Outer.Segments) > loopLimit || len(p.Profile.Holes) > loopLimit {
 		return s, false
 	}
-	for _, level := range [2]struct {
-		held    float64
-		denoted *big.Rat
-	}{{p.Z0, p.DenotedZ0()}, {p.Z1, p.DenotedZ1()}} {
-		if level.denoted == nil || level.denoted.Cmp(proof.FloatRat(level.held)) != 0 {
-			return s, false
-		}
-	}
 	var ok bool
-	if s.corners, ok = cornersOf(p.Profile.Outer); !ok {
+	if s.corners, ok = cornersOf(p.Profile.Outer); !ok || len(s.corners) < 3 {
 		return s, false
 	}
 	twice := new(big.Rat)
@@ -67,10 +61,7 @@ func sectionOf(p prismrecord.Payload) (section, bool) {
 		if !ok || radius == nil || radius.Sign() <= 0 {
 			return s, false
 		}
-		s.holes = append(s.holes, struct {
-			centre point
-			radius *big.Rat
-		}{centre, radius})
+		s.holes = append(s.holes, hole{centre, radius})
 	}
 	return s, true
 }
@@ -107,25 +98,16 @@ func pointOf(p sectionrecord.Point2) (point, bool) {
 	return q, q[0] != nil && q[1] != nil
 }
 
-// signedAxes reports whether f's axes are coordinate axes, so f maps exactly.
+// signedAxes reports whether f's orthonormal axes are coordinate axes, so f maps exactly.
 func signedAxes(f r3.Frame) bool {
 	for _, v := range [3]r3.Vec{f.U(), f.V(), f.N()} {
-		zeros := 0
 		for _, x := range [3]float64{v.X, v.Y, v.Z} {
-			switch x {
-			case 0:
-				zeros++
-			case 1, -1:
-			default:
+			if x != 0 && x != 1 && x != -1 {
 				return false
 			}
 		}
-		if zeros != 2 {
-			return false
-		}
 	}
-	o := f.Origin()
-	return proofbound.FiniteVec(o)
+	return proofbound.FiniteVec(f.Origin())
 }
 
 func sub(a, b point) point { return point{new(big.Rat).Sub(a[0], b[0]), new(big.Rat).Sub(a[1], b[1])} }
@@ -136,29 +118,6 @@ func dot(a, b point) *big.Rat {
 
 func cross(a, b point) *big.Rat {
 	return new(big.Rat).Sub(new(big.Rat).Mul(a[0], b[1]), new(big.Rat).Mul(a[1], b[0]))
-}
-
-// prismArea encloses the area of the uncut prism.
-func prismArea(p prismrecord.Payload) (proofbound.RatInterval, bool) {
-	s, ok := sectionOf(p)
-	if !ok {
-		return proofbound.RatInterval{}, false
-	}
-	height := new(big.Rat).Sub(proof.FloatRat(p.Z1), proof.FloatRat(p.Z0))
-	two := big.NewRat(2, 1)
-	// 2·P + H·ΣL, and π·Σ(2·H·r − 2·r²) for the holes.
-	area := proofbound.PointInterval(new(big.Rat).Mul(two, s.area))
-	for i, q := range s.corners {
-		e := sub(s.corners[(i+1)%len(s.corners)], q)
-		length, _ := proofbound.SqrtFixed(dot(e, e))
-		area = proofbound.IntervalAdd(area, proofbound.IntervalScale(length, height))
-	}
-	for _, h := range s.holes {
-		k := new(big.Rat).Sub(height, h.radius)
-		k.Mul(k, h.radius)
-		area = proofbound.IntervalAdd(area, proofbound.IntervalScale(pi(), k.Mul(k, two)))
-	}
-	return area, true
 }
 
 // walls is Σ∫(ρ − b) along the outer loop, ρ the distance from at's axis, once

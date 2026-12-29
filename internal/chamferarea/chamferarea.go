@@ -77,10 +77,12 @@ func targetOf(a *topo.Body) (*facetedrecord.ChamferAreaRecord, bool) {
 		}
 		return p.ChamferArea, true
 	case prismrecord.Payload:
-		area, ok := prismArea(p)
-		if !ok {
+		// The area the prism states, as the interval of its value and bound.
+		value, bound := proof.FloatRat(a.Area.Value.Base()), proof.FloatRat(a.Area.Bound.Base())
+		if value == nil || bound == nil {
 			return nil, false
 		}
+		area := proofbound.Interval(new(big.Rat).Sub(value, bound), new(big.Rat).Add(value, bound))
 		return &facetedrecord.ChamferAreaRecord{Prism: p, Area: area}, true
 	}
 	return nil, false
@@ -92,12 +94,12 @@ func cut(rec *facetedrecord.ChamferAreaRecord, c cone) (*facetedrecord.ChamferAr
 	if !ok {
 		return nil, false
 	}
-	at, ok := c.seat(rec.Prism, sec)
+	at, ok := c.seat(rec.Prism.Frame, sec)
 	if !ok || rec.Depth[at.face] != nil {
 		return nil, false
 	}
 	other := rec.Depth[1-at.face]
-	height := new(big.Rat).Sub(proof.FloatRat(rec.Prism.Z1), proof.FloatRat(rec.Prism.Z0))
+	height := new(big.Rat).Sub(sec.z1, sec.z0)
 	if other != nil {
 		height.Sub(height, other)
 	}

@@ -209,6 +209,7 @@ Internal packages:
 - `brepwallmesh/`: Chords BRep swept walls
 - `capblend/`: Chamfer payload/build
 - `capedge/`: Convex cap-edge cutter admission
+- `chamferarea/`: States the closed-form area of a flat-sided prism whose corners a revolved cone ring was cut from
 - `classbgeom/`: Class B
 - `contactbox/`: Source-box and oriented-box admission over body nodes
 - `contactfaceted/`: Exact faceted support-face proof

@@ -2576,7 +2576,7 @@ of the perpendicular is `x = d/L`, and `ρ = √(p² + x²) = r`. Then
 ∫ (ρ − b) dx = d1·r1/(2L) − d0·r0/(2L) + k²/(2L²)·(asinh(d1/k) − asinh(d0/k)) − b·L
 ```
 
-The area of the prism is `2·(P − Σπr²) + H·(ΣL + Σ2πr)` over the holes' radii `r`, and each cut adds
+The uncut prism's area is the interval of the value and bound its body states, and each cut adds
 `(P − πb²)·(√(1+t²) − 1) − t·Σ∫`. `P`, `b`, `t`, `c`, `d`, `k` and `L²` are rationals. The square roots, `π` and
 `asinh` are enclosed (`proofbound.SqrtInterval`, `AsinhInterval`), so the sum is an interval that holds the true area.
 The body states a float in it with the farthest distance to either end as the bound. The same reading is carried to the
@@ -2585,6 +2585,7 @@ next cut as the interval, not as the float.
 **Publishing.** The reading replaces the mesh's only where it is tighter (`heldmass.TighterArea`). Where the two do
 not meet, the mesh's reading stays and no record is kept: the reading never refuses a `Cut`. The record names the body
 it was read for, so a copy or a placed image ignores it. A placement keeps the area itself (`heldmass.MappedArea`).
+The body still publishes what its open surface checks add to any stated area (`topo.Body.PublishedArea`).
 
 ### 9.1 A `Cut` that lost a point of its true boundary
 
