@@ -96,13 +96,14 @@ func classifyPair(ctx context.Context, mesher verifiedmesh.Mesher, report *conta
 	if result.Nearest != (planar.PlanarHint{}) && result.Nearest != hint {
 		report.A.PlanarHints.Store(report.B, result.Nearest)
 	}
+	read := &planarband.Reading{}
 	locals := [2]planarband.Local{localSide(report.A, report.PoseA), localSide(report.B, report.PoseB)}
 	if err := planarband.Publish(ctx, budget, report, result, &a, &b, deltaA, deltaB, locals,
-		Convexity{Chord: chord, Mesher: mesher}); err != nil {
+		Convexity{Chord: chord, Mesher: mesher}, read); err != nil {
 		return false, err
 	}
 	if err := readSurfaces(ctx, budget, mesher, report, result, [2]*planar.PlanarSolid{&a, &b},
-		[2]proofarith.Dyadic{deltaA, deltaB}, locals); err != nil {
+		[2]proofarith.Dyadic{deltaA, deltaB}, locals, read); err != nil {
 		return false, err
 	}
 	return true, budget.Err()
@@ -116,7 +117,7 @@ func classifyPair(ctx context.Context, mesher verifiedmesh.Mesher, report *conta
 // smaller of that distance and the one its near patches give.
 func readSurfaces(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, report *contactReport,
 	result planar.PlanarResult, solids [2]*planar.PlanarSolid, deltas [2]proofarith.Dyadic,
-	locals [2]planarband.Local) error {
+	locals [2]planarband.Local, read *planarband.Reading) error {
 	if !planarband.Static(ctx) || report.Manifold != nil ||
 		report.Relation != vocab.ContactBand && report.Relation != vocab.ContactUndecided {
 		return nil
@@ -144,7 +145,7 @@ func readSurfaces(ctx context.Context, budget *proofbound.WorkBudget, mesher ver
 	}
 	again := *report
 	if err := planarband.Publish(ctx, budget, &again, result, solids[0], solids[1], near[0], near[1], locals,
-		Convexity{Chord: report.Request.HeldChord.Base(), Mesher: mesher}); err != nil {
+		Convexity{Chord: report.Request.HeldChord.Base(), Mesher: mesher}, read); err != nil {
 		return err
 	}
 	if again.Manifold != nil || again.Relation != vocab.ContactSeparated && again.Relation != vocab.ContactBand ||

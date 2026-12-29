@@ -24,6 +24,11 @@ func PlanarDeepVertex(a, b *PlanarSolid, margin proof.Dyadic, poll func() error)
 	return planarDeepVertex(a, b, margin, deepVertexScanFirst, poll)
 }
 
+// DeepVertex is PlanarDeepVertex over the derived data r's classification of a and b already built.
+func (r PlanarResult) DeepVertex(a, b *PlanarSolid, margin proof.Dyadic, poll func() error) (bool, error) {
+	return deepVertexOf(r.preparedFor(a), r.preparedFor(b), margin, deepVertexScanFirst, poll)
+}
+
 // deepVertexScanFirst is how many vertices of each side PlanarDeepVertex reads
 // by a scan over every triangle before it reads the rest through box trees.
 // The trees cost about as much to build as that many scans, so a call that
@@ -34,8 +39,12 @@ const deepVertexScanFirst = 32
 // read by the plain scan (deepInsideScan) given as scanFirst; the rest are read
 // through box trees (deepInside). Both give the same answer.
 func planarDeepVertex(a, b *PlanarSolid, margin proof.Dyadic, scanFirst int, poll func() error) (bool, error) {
+	return deepVertexOf(preparePlanar(a), preparePlanar(b), margin, scanFirst, poll)
+}
+
+// deepVertexOf is planarDeepVertex over the derived data of the two solids.
+func deepVertexOf(pa, pb *planarPrep, margin proof.Dyadic, scanFirst int, poll func() error) (bool, error) {
 	marginSquared := proof.DyMul(margin, margin)
-	pa, pb := preparePlanar(a), preparePlanar(b)
 	// The float boxes turn on deepInside's gap pre-test, box trees and indexed
 	// casts, and the scan's pre-tests (planar_prune.go); none changes an answer.
 	pa.floatBoxes()
@@ -185,7 +194,7 @@ func pointTriangle(solid *planarPrep, t int, x proof.DyV3) frac {
 }
 
 // shallowTrials bounds the translations PlanarShallowOverlap tries, each a
-// full ClassifyPlanar of the pair.
+// relation scan of the pair (shallowTrial).
 const shallowTrials = 3
 
 // PlanarShallowOverlap reports whether a translation of a, no longer than
@@ -201,9 +210,9 @@ const shallowTrials = 3
 // as they are and a's reversed, most frequent first: the ways a backs out of
 // the facets the overlap crosses. Floats only pick a direction; the offset is
 // the exact lift of its float components, admitted when its exact length is at
-// most margin. A trial that reaches ClassifyPlanar's work limit ends the
-// search. margin must be nonnegative; poll is charged as ClassifyPlanar
-// charges it.
+// most margin. The answer is fullShallowSearch's over those offsets, in which a
+// trial that reaches ClassifyPlanar's work limit ends the search. margin must be nonnegative; poll is charged once per exact predicate
+// group.
 func PlanarShallowOverlap(a, b *PlanarSolid, result PlanarResult, margin proof.Dyadic,
 	poll func() error) (bool, error) {
 	if result.Relation != pair.Overlapping || margin.Sign() <= 0 {
@@ -214,7 +223,9 @@ func PlanarShallowOverlap(a, b *PlanarSolid, result PlanarResult, margin proof.D
 	// unit direction and its product with length.
 	length *= 1 - 0x1p-20
 	marginSquared := proof.DyMul(margin, margin)
-	directions := shallowDirections(result.preparedFor(a), result.preparedFor(b), result.Crossings)
+	pa, pb := result.preparedFor(a), result.preparedFor(b)
+	directions := shallowDirections(pa, pb, result.Crossings)
+	var offsets []proof.DyV3
 	for _, direction := range directions[:min(len(directions), shallowTrials)] {
 		var offset proof.DyV3
 		admitted := true
@@ -226,9 +237,40 @@ func PlanarShallowOverlap(a, b *PlanarSolid, result PlanarResult, margin proof.D
 			}
 			offset[axis] = component
 		}
-		if !admitted || proof.DvIsZero(offset) || proof.DyCmp(proof.DvDot(offset, offset), marginSquared) > 0 {
-			continue
+		if admitted && !proof.DvIsZero(offset) && proof.DyCmp(proof.DvDot(offset, offset), marginSquared) <= 0 {
+			offsets = append(offsets, offset)
 		}
+	}
+	// The answer is the one whole classifications of the offsets give in order (fullShallowSearch), which stops with
+	// false at the first that reaches the work limit and counts a positive gap only where it has a float root.
+	// shallowTrial never clears an offset the whole classification does not, so its false stands. Its true stands only
+	// where every offset up to the clearing one is proven to read the same both ways.
+	rooted := rootableCoordinates(pa.s.Verts...) && rootableCoordinates(pb.s.Verts...)
+	same := true
+	for _, offset := range offsets {
+		moved := translatedPlanar(a, offset)
+		cleared, bounded, err := shallowTrial(preparePlanar(&moved), pb, result.Crossings, poll)
+		if errors.Is(err, ErrWorkLimit) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		same = same && bounded && rooted && rootableCoordinates(offset)
+		if cleared {
+			if same {
+				return true, nil
+			}
+			return fullShallowSearch(a, b, offsets, poll)
+		}
+	}
+	return false, nil
+}
+
+// fullShallowSearch is PlanarShallowOverlap's search with each trial a whole ClassifyPlanar of the moved solid: every
+// crossing recorded and every distance read. A trial that reaches the work limit ends it.
+func fullShallowSearch(a, b *PlanarSolid, offsets []proof.DyV3, poll func() error) (bool, error) {
+	for _, offset := range offsets {
 		moved := translatedPlanar(a, offset)
 		trial, err := classifyPlanar(&moved, b, PlanarHint{}, true, poll)
 		if errors.Is(err, ErrWorkLimit) {
@@ -242,6 +284,93 @@ func PlanarShallowOverlap(a, b *PlanarSolid, result PlanarResult, margin proof.D
 		}
 	}
 	return false, nil
+}
+
+// rootableCoordinates reports that every coordinate is a multiple of 2^-200 below 2^100 in magnitude. A positive
+// squared distance between solids of such coordinates, one moved by an offset of such coordinates included, is a squared
+// height over a squared normal, at least about 2^-1610 and at most 2^206, so fracSqrtReading has floats on both sides
+// of its root.
+func rootableCoordinates(points ...proof.DyV3) bool {
+	for _, point := range points {
+		for _, c := range point {
+			if !c.IsZero() && (c.Exp() < -200 || c.Exp()+c.MantissaBitLen() > 100) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// shallowTrial reports whether ClassifyPlanar answers Separated or Touching for pa and pb, where pa is a translate of
+// the solid whose crossings with pb are known. Each part gives ClassifyPlanar's answer to that question, apart from a
+// positive gap with no float root (rootableCoordinates) and the work limit:
+//
+//   - An edge that still passes through the interior of a facet is a certified crossing, so the answer is Overlapping
+//     and no scan runs. An overlap that a trial does not clear mostly keeps some of its crossings.
+//   - Any one crossing proves Overlapping, so the scan stops at the first (stopAtCross).
+//   - The distance scan reads only box pairs with no gap between them (a zero cap). A positive minimum needs no value,
+//     and every zero-distance site lies in such a pair, so the contact sites and their local tests are the same.
+//
+// bounded reports that the whole ClassifyPlanar stays within the work limit too: a pair with a crossing ends after the
+// crossing scan, and any other pair charges what this call charged plus at most the whole distance scan.
+func shallowTrial(pa, pb *planarPrep, crossings []PlanarCrossing,
+	poll func() error) (cleared, bounded bool, err error) {
+	va, ea, ta := len(pa.s.Verts), len(pa.edges), len(pa.s.Tris)
+	vb, eb, tb := len(pb.s.Verts), len(pb.edges), len(pb.s.Tris)
+	crossingScan := ea*(1+tb) + eb*(1+ta) + ta*(1+tb)
+	for _, crossing := range crossings {
+		if err := poll(); err != nil {
+			return false, false, err
+		}
+		edges, tris, edge, t := pa, pb, crossing.A, crossing.B.Facets[0]
+		if crossing.B.Edge {
+			edges, tris, edge, t = pb, pa, crossing.B, crossing.A.Facets[0]
+		}
+		if edge.Edge && edgePierces(tris, t, edges, edge.Ends) {
+			return false, crossingScan <= stepLimit, nil
+		}
+	}
+	steps := 0
+	limited := func() error {
+		if steps++; steps > stepLimit {
+			return ErrWorkLimit
+		}
+		return poll()
+	}
+	zero := frac{num: proof.DyZero(), den: proof.DyInt(1)}
+	k := &planarKernel{a: pa, b: pb, poll: limited, noSeed: true, relationOnly: true, stopAtCross: true,
+		cap: zero, capUp: fracAbove(zero), capLo: fracBelow(zero), hasCap: true}
+	trial, err := k.classify()
+	if err != nil {
+		return false, false, err
+	}
+	if len(trial.Crossings) > 0 {
+		return false, crossingScan <= stepLimit, nil
+	}
+	distanceScan := va*(1+tb) + vb*(1+ta) + ea*(1+eb)
+	return trial.Relation == pair.Separated || trial.Relation == pair.Touching, steps+distanceScan <= stepLimit, nil
+}
+
+// edgePierces is the crossing scan's transversal test of an edge and facet t, read exactly without float boxes.
+func edgePierces(tris *planarPrep, t int, edges *planarPrep, edge [2]int) bool {
+	tri := tris.s.Tris[t]
+	p, q := edges.s.Verts[edge[0]], edges.s.Verts[edge[1]]
+	at := tris.s.Verts[tri[0]]
+	sp := proof.DvDot(tris.normal[t], proof.DvSub(p, at)).Sign()
+	if sp == 0 || sp*proof.DvDot(tris.normal[t], proof.DvSub(q, at)).Sign() >= 0 {
+		return false
+	}
+	d := proof.DvSub(q, p)
+	sign := 0
+	for i := range 3 {
+		u, w := tris.s.Verts[tri[i]], tris.s.Verts[tri[(i+1)%3]]
+		s := proof.DvDot(d, proof.DvCross(proof.DvSub(u, p), proof.DvSub(w, p))).Sign()
+		if s == 0 || (sign != 0 && s != sign) {
+			return false
+		}
+		sign = s
+	}
+	return true
 }
 
 // shallowDirections returns the float unit directions that back a out of the
@@ -308,14 +437,15 @@ func shallowDirections(pa, pb *planarPrep, crossings []PlanarCrossing) [][3]floa
 
 // translatedPlanar returns s moved by offset. A translation keeps every
 // triangle normal and the signed volume, so the moved solid passes the audit s
-// passed, and it reuses s's topology and normals when s carries them.
+// passed, and it reuses s's topology, normals and box corners when s carries them.
 func translatedPlanar(s *PlanarSolid, offset proof.DyV3) PlanarSolid {
 	moved := PlanarSolid{Verts: make([]proof.DyV3, len(s.Verts)), Tris: s.Tris, Faces: s.Faces}
 	for i, v := range s.Verts {
 		moved.Verts[i] = proof.DvAdd(v, offset)
 	}
 	if d := s.pose; d != nil && d.serves(s) {
-		moved.pose = newPlanarPose(&moved, d.topo, d.normal)
+		moved.pose = &planarPose{topo: d.topo, verts: moved.Verts, normal: d.normal,
+			triLo: d.triLo, triHi: d.triHi, edgeLo: d.edgeLo, edgeHi: d.edgeHi}
 	}
 	return moved
 }

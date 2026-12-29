@@ -45,6 +45,9 @@ func (k *planarKernel) crossings() error {
 						crossing = PlanarCrossing{A: facetPart, B: edgePart}
 					}
 					k.crossed = append(k.crossed, crossing)
+					if k.stopAtCross {
+						return nil
+					}
 					continue
 				}
 				if sp == 0 && sq == 0 && !k.sitesUnread() && !sidePlanesRejectEdge(edges, e, tris, t) {
@@ -95,6 +98,9 @@ func (k *planarKernel) crossings() error {
 					A: CrossingPart{Facets: [2]int{ta, ta}},
 					B: CrossingPart{Facets: [2]int{tb, tb}},
 				})
+				if k.stopAtCross {
+					return nil
+				}
 				continue
 			}
 			// Opposed coplanar facets put the two materials on opposite

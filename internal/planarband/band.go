@@ -3,6 +3,7 @@ package planarband
 import (
 	"context"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/planarfeaturemap"
 	vocab "github.com/lestrrat-3d/decad/report"
@@ -23,6 +24,33 @@ type bandPair struct {
 	deltaA, deltaB proofarith.Dyadic
 	locals         [2]Local
 	certificates   Convexity
+	read           *Reading
+}
+
+// Reading is what two Publish calls over one relation share. The zero Reading is ready for the first.
+//
+// The second call leaves out the test for a vertex deeper than δ. Where such a vertex exists it answers Overlapping,
+// and no translation of at most δ clears the overlap (deeper than any such translation), so it would otherwise answer
+// Undecided: a caller that keeps only Separated and Band sees no difference.
+type Reading struct {
+	again   bool
+	touch   *planar.PlanarManifold
+	shallow *[]planar.PatchPoint
+	held    *heldManifold
+}
+
+// heldManifold is chargedManifold's manifold of points before it charges a displacement, or the reason there is none.
+// exact is the body whose faces supplied the normals.
+type heldManifold struct {
+	points   []planar.PatchPoint
+	exact    int
+	manifold *contactManifold
+	reason   vocab.ContactReason
+}
+
+// of reports whether h holds the manifold of points with exact.
+func (h *heldManifold) of(points []planar.PatchPoint, exact int) bool {
+	return h != nil && h.exact == exact && len(points) > 0 && len(h.points) == len(points) && &h.points[0] == &points[0]
 }
 
 // classify turns the exact held relation into §10.4's published one. With δ
@@ -33,10 +61,10 @@ type bandPair struct {
 // charged; a held touch, or a held gap or penetration depth at most δ, puts
 // the true signed separation in [−2δ, 2δ], ContactBand, the depth read off a
 // convex pair's shallow patch (shallowPatch) or off a translation no longer
-// than δ that clears the held overlap (shallowTranslation); a held vertex
-// deeper than δ inside the other held body is a true overlap
-// (planar.PlanarDeepVertex) carrying the held penetration patch charged with δ
-// (overlapManifold). Anything between is undecided. A held touch of a static
+// than δ that clears the held overlap (shallowTranslation); where neither gives
+// a band, a held vertex deeper than δ inside the other held body is a true
+// overlap (PlanarResult.DeepVertex) carrying the held penetration patch charged
+// with δ (overlapManifold). Anything between is undecided. A held touch of a static
 // query may take a band narrower than 2δ (touchWidth), and a static query's
 // held gap within δ may still be a true gap where δ comes from patches far from
 // the other body (localGap). Such far patches also narrow a static query's band
@@ -92,10 +120,14 @@ func (p *bandPair) classify(ctx context.Context, budget *proofbound.WorkBudget, 
 			report.Reason = vocab.ContactNonConvex
 			return nil
 		}
-		manifold, err := planar.PlanarTouchManifold(p.a, p.b, result.Contacts, convexA, convexB, budget.Step)
-		if err != nil {
-			return err
+		if p.read.touch == nil {
+			manifold, err := planar.PlanarTouchManifold(p.a, p.b, result.Contacts, convexA, convexB, budget.Step)
+			if err != nil {
+				return err
+			}
+			p.read.touch = &manifold
 		}
+		manifold := *p.read.touch
 		if err := p.publishWidth(ctx, budget, report, manifold.Points, width); err != nil {
 			return err
 		}
@@ -103,14 +135,6 @@ func (p *bandPair) classify(ctx context.Context, budget *proofbound.WorkBudget, 
 			report.Reason = pair.ContactReasonOf(manifold.Reason)
 		}
 	case pair.Overlapping:
-		deep, err := planar.PlanarDeepVertex(p.a, p.b, proofarith.DyAdd(p.deltaA, p.deltaB), budget.Step)
-		if err != nil {
-			return err
-		}
-		if deep {
-			report.Relation, report.Reason = vocab.ContactOverlapping, vocab.ContactNoNormalProof
-			return p.overlapManifold(ctx, budget, report, result)
-		}
 		report.Reason = vocab.ContactNoGapProof
 		convexA, convexB, err := convexities(ctx, budget, report, p.certificates)
 		if err != nil {
@@ -122,7 +146,18 @@ func (p *bandPair) classify(ctx context.Context, budget *proofbound.WorkBudget, 
 				return err
 			}
 		}
-		return p.shallowTranslation(ctx, budget, report, result, convexA, convexB)
+		// A translation of at most δ that clears the overlap rules a vertex deeper than δ out, so that costly test runs
+		// only where none is found.
+		err = p.shallowTranslation(ctx, budget, report, result, convexA, convexB)
+		if err != nil || report.Relation == vocab.ContactBand || p.read.again {
+			return err
+		}
+		deep, err := result.DeepVertex(p.a, p.b, proofarith.DyAdd(p.deltaA, p.deltaB), budget.Step)
+		if err != nil || !deep {
+			return err
+		}
+		report.Relation, report.Reason = vocab.ContactOverlapping, vocab.ContactNoNormalProof
+		return p.overlapManifold(ctx, budget, report, result)
 	}
 	return nil
 }
@@ -132,9 +167,16 @@ func (p *bandPair) classify(ctx context.Context, budget *proofbound.WorkBudget, 
 // with the band. It reports whether it published.
 func (p *bandPair) shallowPatch(ctx context.Context, budget *proofbound.WorkBudget, report *contactReport,
 	delta *big.Rat) (bool, error) {
-	points, err := planar.PlanarPenetrationManifold(p.a, p.b, budget.Step)
-	if err != nil || points == nil {
-		return false, err
+	if p.read.shallow == nil {
+		points, err := planar.PlanarPenetrationManifold(p.a, p.b, budget.Step)
+		if err != nil {
+			return false, err
+		}
+		p.read.shallow = &points
+	}
+	points := *p.read.shallow
+	if points == nil {
+		return false, nil
 	}
 	for _, point := range points {
 		// The held depth is minus the separation's lower end.
@@ -320,28 +362,19 @@ func (p *bandPair) chargedManifold(budget *proofbound.WorkBudget, report *contac
 	if exact < 0 {
 		return nil, vocab.ContactNoNormalProof, nil
 	}
-	solids := [2]*planar.PlanarSolid{p.a, p.b}
-	for _, point := range points {
-		if err := budget.Step(); err != nil {
+	if !p.read.held.of(points, exact) {
+		held, reason, err := p.heldManifold(budget, report, points, exact)
+		if err != nil {
 			return nil, vocab.ContactNoReason, err
 		}
-		feature := point.A
-		if exact == 1 {
-			feature = point.B
-		}
-		normal, ok := planar.FaceNormal(solids[exact], feature)
-		if !ok || !proofarith.DvIsZero(proofarith.DvCross(normal, point.Normal)) {
-			return nil, vocab.ContactNoNormalProof, nil
-		}
+		p.read.held = &heldManifold{points: points, exact: exact, manifold: held, reason: reason}
 	}
-	features, err := planarfeaturemap.NewPlanarFeatureMap(report.A, report.B, p.a, p.b)
-	if err != nil {
-		return nil, vocab.ContactNoReason, err
+	if p.read.held.manifold == nil {
+		return nil, p.read.held.reason, nil
 	}
-	manifold, reason := patchManifold(report.Request, points, features)
-	if manifold == nil {
-		return nil, reason, nil
-	}
+	charged := *p.read.held.manifold
+	charged.Points = slices.Clone(charged.Points)
+	manifold := &charged
 	resolution := proofarith.FloatRat(report.Request.PointResolution.Base())
 	delta := proofarith.DyAdd(p.deltaA, p.deltaB).Rat()
 	for i := range manifold.Points {
@@ -368,4 +401,30 @@ func (p *bandPair) chargedManifold(budget *proofbound.WorkBudget, report *contac
 		point.Separation.Bound, point.Separation.Exactness = units.Millimeters(widened), measurement.ExactnessOf(widened)
 	}
 	return manifold, vocab.ContactNoReason, nil
+}
+
+// heldManifold is the manifold of points with no displacement charged: nil with its reason where a normal is not one of
+// the exact body's, or where patchManifold withholds it.
+func (p *bandPair) heldManifold(budget *proofbound.WorkBudget, report *contactReport, points []planar.PatchPoint,
+	exact int) (*contactManifold, vocab.ContactReason, error) {
+	solids := [2]*planar.PlanarSolid{p.a, p.b}
+	for _, point := range points {
+		if err := budget.Step(); err != nil {
+			return nil, vocab.ContactNoReason, err
+		}
+		feature := point.A
+		if exact == 1 {
+			feature = point.B
+		}
+		normal, ok := planar.FaceNormal(solids[exact], feature)
+		if !ok || !proofarith.DvIsZero(proofarith.DvCross(normal, point.Normal)) {
+			return nil, vocab.ContactNoNormalProof, nil
+		}
+	}
+	features, err := planarfeaturemap.NewPlanarFeatureMap(report.A, report.B, p.a, p.b)
+	if err != nil {
+		return nil, vocab.ContactNoReason, err
+	}
+	manifold, reason := patchManifold(report.Request, points, features)
+	return manifold, reason, nil
 }

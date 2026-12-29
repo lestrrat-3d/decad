@@ -36,13 +36,18 @@ type Convexity interface {
 // band on a separated pair and §9.3's manifold on a touch or an overlap.
 // locals say where the displacements of a and b hold, for §10.4's local reading; the zero Local says everywhere.
 // Publish does not retain certificates.
+//
+// read keeps the parts of the answer that no displacement changes. A caller that publishes one result again with other
+// displacements passes the same Reading, so that the second call does not work them out again. A second call answers for
+// a caller that keeps only Separated or Band (Reading).
 func Publish(ctx context.Context, budget *proofbound.WorkBudget, report *contactReport,
 	result planar.PlanarResult, a, b *planar.PlanarSolid, deltaA, deltaB proofarith.Dyadic, locals [2]Local,
-	certificates Convexity) error {
+	certificates Convexity, read *Reading) error {
+	defer func() { read.again = true }()
 	report.Relation, report.Gap, report.Overlap, report.Manifold = vocab.ContactUndecided, nil, nil, nil
 	report.Reason = pair.ContactReasonOf(result.Reason)
 	if deltaA.Sign() > 0 || deltaB.Sign() > 0 {
-		p := bandPair{a: a, b: b, deltaA: deltaA, deltaB: deltaB, locals: locals, certificates: certificates}
+		p := bandPair{a: a, b: b, deltaA: deltaA, deltaB: deltaB, locals: locals, certificates: certificates, read: read}
 		return p.classify(ctx, budget, report, result)
 	}
 	band := SupportBand(report.Request)

@@ -1717,6 +1717,27 @@ point lies within `δ` of the held pair's. `ContactPair` reads §9.1's exact hel
 | `Overlapping` that a translation of the first body no longer than `δ` leaves touching or separated (`planar.PlanarShallowOverlap`) | `ContactBand`, `Gap = [−2δ, 2δ]`, no manifold |
 | anything else | `Undecided` |
 
+**Order of the overlap tests.** `Publish` tries the two `ContactBand` rows of a held overlap (the shallow patch,
+then the clearing translation) before it looks for a vertex deeper than `δ`, and looks only where both fail. The
+rows exclude each other: take a translation `v`, `|v| ≤ δ`, leaving the held interiors disjoint, and a vertex `w`
+of `A` inside `B` farther than `δ` from `∂B`. Some `x` inside `A` near `w` is inside `B` and farther than `δ`
+from `∂B`, so `x + v` is inside both `A + v` and `B`; a vertex of `B` inside `A` is alike with `x − v`. A convex
+patch of depth at most `δ` is such a translation. The order therefore changes no answer, and it spares a shallow
+overlap the deep-vertex test, which casts every vertex of one body against the other.
+
+A trial translation needs only whether the moved pair is apart. It answers no at once where a crossing of the held
+pair still passes through a facet, and otherwise runs the kernel's relation alone, stopping at the first crossing
+and reading only box pairs with no gap between them.
+The search's answer stays the one whole classifications of the same offsets give: such a classification stops the
+search at the planar kernel's work limit and refuses a positive gap with no float root. A clearing trial therefore
+stands only where the counts prove that every whole classification up to it stays within the limit, and the
+coordinates prove that every gap has a root; otherwise the whole classifications run.
+
+**Second publish.** A query read again with the surface distance (below) shares what no displacement changes with
+the first publish: the touch manifold, the convex shallow patch and the manifold before `δ` is charged. It leaves
+out the deep-vertex test. It keeps only an answer that is `ContactSeparated` or `ContactBand`, and where a deep
+vertex exists no clearing translation does, so no kept answer differs.
+
 **Far patches.** A faceted body's `δ` is the largest of its facet bound `m` and every surface patch's bound
 `Eᵢ` (`faceted-vertex-bounds-design.md` §3.2.5), wherever the patch lies. A static `ContactPair` query reads
 it again by place. Besides P1 and P2 (below), with `δM` the whole displacement, the producers state for a
