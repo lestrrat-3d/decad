@@ -633,6 +633,9 @@ type cornerMesh struct {
 	err error
 	// gate guards the parity mesh and the surface tables, which fill as they are read, where workers share the operands.
 	gate *sync.Mutex
+	// edgeOn, when set, has contains ask the tree instead of the parity index (treeParity), for an operand of which
+	// indexesAll holds.
+	edgeOn *[3]edgeOnLines
 	// twins, when set, stands for the operand's metered edge table (ownTwins).
 	twins map[[2]int]int
 	// reach is the largest reach near and nearPlace were asked for.
@@ -713,10 +716,7 @@ func (m *cornerMesh) plant() {
 	if m.spend(16 * len(m.bm.Tris)); m.err != nil {
 		return
 	}
-	boxes := make([][2]r3.Vec, len(m.bm.Boxes))
-	for t, b := range m.bm.Boxes {
-		boxes[t] = growBox(b, m.bm.FacetBound[t])
-	}
+	boxes := m.bm.grownBoxes()
 	if !m.metered && m.bm.cornerTree != nil && slices.Equal(m.bm.cornerTree.tree.boxes, boxes) {
 		m.tree = m.bm.cornerTree
 		return
@@ -736,6 +736,15 @@ func (m *cornerMesh) plant() {
 	if !m.metered {
 		m.bm.cornerTree = m.tree
 	}
+}
+
+// grownBoxes is the box of each facet, grown by the facet's bound.
+func (bm *BoolMesh) grownBoxes() [][2]r3.Vec {
+	boxes := make([][2]r3.Vec, len(bm.Boxes))
+	for t, b := range bm.Boxes {
+		boxes[t] = growBox(b, bm.FacetBound[t])
+	}
+	return boxes
 }
 
 // near lists the facets that come within reach plus their own bound of at.

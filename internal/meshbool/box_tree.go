@@ -20,6 +20,33 @@ type BoxTree struct{ tree heldBoxTree }
 // NewBoxTree indexes boxes.
 func NewBoxTree(boxes [][2]r3.Vec) BoxTree { return BoxTree{tree: newScanBoxTree(boxes)} }
 
+// layout is t without its boxes, for a holder that can make them again (filled). It is nil for a nil t.
+func (t *BoxTree) layout() *BoxTree {
+	if t == nil {
+		return nil
+	}
+	return &BoxTree{tree: heldBoxTree{nodes: t.tree.nodes, facets: t.tree.facets}}
+}
+
+// filled is the tree t is the layout of, over boxes. It is nil for a nil t, and where some leaf does not hold just its
+// facets' boxes, so that t is a layout of others.
+func (t *BoxTree) filled(boxes [][2]r3.Vec) *BoxTree {
+	if t == nil || len(t.tree.facets) != len(boxes) {
+		return nil
+	}
+	tree := t.tree
+	for _, node := range tree.nodes {
+		if node.leafStart >= 0 && heldBoxUnion(boxes, tree.facets[node.leafStart:node.leafStart+node.leafCount]) != node.box {
+			return nil
+		}
+	}
+	tree.boxes, tree.slotBoxes = boxes, make([][2]r3.Vec, len(boxes))
+	for slot, facet := range tree.facets {
+		tree.slotBoxes[slot] = boxes[facet]
+	}
+	return &BoxTree{tree: tree}
+}
+
 // newBoxTreeContext is NewBoxTree that stops when ctx ends, with ctx's error and no tree.
 func newBoxTreeContext(ctx context.Context, boxes [][2]r3.Vec) (BoxTree, error) {
 	tree, ok := buildBoxTreeHalting(boxes, true, true, func() bool { return ctx.Err() != nil })
