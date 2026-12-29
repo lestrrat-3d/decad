@@ -353,8 +353,8 @@ func (ff *FlushFaces) sideOfRim(oy *flushOperand, fc *flushFace, edges []outline
 		straightness := k
 		if k == 0 {
 			// The source line speaks for this segment alone, so kind keeps no answer for the neighbour.
-			clear, err := rp.sourceLineClear(ff.budget, oy, fc.source, e)
-			if err != nil || !clear {
+			cleared, err := rp.sourceLineClear(ff.budget, oy, fc.source, e)
+			if err != nil || !cleared {
 				return nil, nil, false, err
 			}
 			straightness = 1
@@ -420,7 +420,7 @@ func (rp *rimPlane) sourceLineClear(budget *proofbound.WorkBudget, op *flushOper
 	start, end := line.Start, line.End
 	if start.Bound.Kind() != units.Length || end.Bound.Kind() != units.Length ||
 		start.Bound.Base() != 0 || end.Bound.Base() != 0 || a == b ||
-		!(a == start.Position && b == end.Position || a == end.Position && b == start.Position) {
+		(a != start.Position || b != end.Position) && (a != end.Position || b != start.Position) {
 		return false, nil
 	}
 	if err := budget.SpendWork(2); err != nil {
