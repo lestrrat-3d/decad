@@ -19,7 +19,11 @@ import (
 //     has an exact plane, but the loft it stands for bulges out of it.
 //   - A round wall counts on a prism, when a rim about the tag's origin has a proven bound of zero. That bound covers
 //     the lift of the center, the tilt of the axis, the radius and the section's displacement.
-func exactSurfaces(owner *topo.Body, m *topo.Mesh, walls map[*topo.Face]struct{}) func(facet int) meshbool.TrueSurface {
+//
+// noCylinder reports that owner is not a prism, so the reader answers no facet with a cylinder
+// (meshbool.BoolMesh.NoExactCylinder).
+func exactSurfaces(owner *topo.Body, m *topo.Mesh, walls map[*topo.Face]struct{}) (surfaceOf func(facet int) meshbool.TrueSurface, noCylinder bool) {
+	_, prism := owner.Payload.(prismrecord.Payload)
 	return func(facet int) meshbool.TrueSurface {
 		var none meshbool.TrueSurface
 		if facet >= len(m.Source) || m.Source[facet] == nil {
@@ -35,12 +39,12 @@ func exactSurfaces(owner *topo.Body, m *topo.Mesh, walls map[*topo.Face]struct{}
 				return exactSurface(tag, 0)
 			}
 		case surfacegeom.Cylinder:
-			if _, prism := owner.Payload.(prismrecord.Payload); prism && exactRim(f, tag) {
+			if prism && exactRim(f, tag) {
 				return exactSurface(tag, 0)
 			}
 		}
 		return none
-	}
+	}, !prism
 }
 
 // exactRim reports whether an edge of f is proven to lie exactly on a circle of the cylinder tag about its origin.

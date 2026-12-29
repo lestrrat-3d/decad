@@ -897,7 +897,7 @@ func polygonAreaUpper(poly []r3.Vec) float64 {
 // plane, and so do j's held corners, not all of them in the plane. Everything is read exactly, and only from surfaces
 // proven exact (BoolMesh.ExactSurfaceOf): a rounded tag may touch where the true wall passes through.
 func besideWall(ma *BoolMesh, i int, mb *BoolMesh, j int) bool {
-	if ma.ExactSurfaceOf == nil || mb.ExactSurfaceOf == nil {
+	if mb.NoExactCylinder || ma.ExactSurfaceOf == nil || mb.ExactSurfaceOf == nil {
 		return false
 	}
 	flat, cyl := ma.ExactSurfaceOf(i).Plane, mb.ExactSurfaceOf(j).Cylinder
