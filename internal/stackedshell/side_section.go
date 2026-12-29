@@ -121,7 +121,7 @@ func verticalSideSection(s *breprecord.SidePocketSection, axis int, level *big.R
 	if inside(s.Cut) {
 		profile.Outer = sideSectionOutline(&cut, outer, 0)
 	}
-	inner := s.Outer.Inset(s.Thickness)
+	inner := s.Inner
 	if !inside(inner) {
 		return profile, 0, true
 	}
@@ -151,12 +151,7 @@ func verticalSideSection(s *breprecord.SidePocketSection, axis int, level *big.R
 		profile.Outer, ok = sideSectionOpenBottom(profile.Outer, cavity, s.Base)
 		return profile, delta, ok
 	}
-	return sideSectionWithCavity(profile, cavity), delta, true
-}
-
-func sideSectionWithCavity(profile momentinput.Profile, cavity sectionrecord.LoopRecord) momentinput.Profile {
-	profile.Holes = []sectionrecord.LoopRecord{reverseSectionLoop(cavity)}
-	return profile
+	return cutCavity(profile, cavity), delta, true
 }
 
 func reverseSectionLoop(cavity sectionrecord.LoopRecord) sectionrecord.LoopRecord {
@@ -235,7 +230,7 @@ func horizontalSideSection(s *breprecord.SidePocketSection, z *big.Rat) (profile
 	if z.Cmp(proofarith.FloatRat(s.CavityBottom)) <= 0 || z.Cmp(proofarith.FloatRat(s.Top-s.Thickness)) >= 0 {
 		return profile, 0, true
 	}
-	inner := s.Outer.Inset(s.Thickness)
+	inner := s.Inner
 	cavity := inner.Profile().Outer
 	if z.Cmp(proofarith.FloatRat(s.Floor-s.Thickness)) >= 0 {
 		radius := s.Thickness
@@ -247,7 +242,7 @@ func horizontalSideSection(s *breprecord.SidePocketSection, z *big.Rat) (profile
 		}
 		cavity = sideSectionOutline(s, inner, radius)
 	}
-	return sideSectionWithCavity(profile, cavity), delta, true
+	return cutCavity(profile, cavity), delta, true
 }
 
 func sideSectionOutline(s *breprecord.SidePocketSection, box prismshell.BossRect, radius float64) sectionrecord.LoopRecord {

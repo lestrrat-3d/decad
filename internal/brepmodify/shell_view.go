@@ -43,6 +43,19 @@ func shellViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body
 	return retainedViewBlend(ctx, env, hooks, b, edges, refs, nil, nil, nil, joinedwall.Walls{}, blend)
 }
 
+// sidePocketViewBlend is shellViewBlend for a record carrying a side pocket's
+// rounded cavity (breprecord.Payload SidePocket). Such a record has exact
+// routes for some selections, so this runs only after they refuse.
+func sidePocketViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body, edges []*topo.Edge,
+	refs map[*topo.Edge]*topo.Face, blend viewBlendFunc,
+) (*topo.Body, bool, error) {
+	bp, ok := b.Payload.(breprecord.Payload)
+	if !ok || bp.SidePocket == nil || len(edges) == 0 {
+		return nil, false, nil
+	}
+	return retainedViewBlend(ctx, env, hooks, b, edges, refs, nil, nil, nil, joinedwall.Walls{}, blend)
+}
+
 // viewBlendFunc runs the retained edge blend on a faceted view: view is the
 // view body, fp its payload, and edges and refs the images of the selection
 // and its reference faces on the view.

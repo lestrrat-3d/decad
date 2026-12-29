@@ -35,7 +35,7 @@ func horizontalBossSection(b *prismshell.BossShellBand, stock, cavity momentinpu
 		for _, site := range b.Rects {
 			region := site.Boss.Profile()
 			if at(b.CavityTopZ) < 0 {
-				region = sideSectionWithCavity(region, site.Upper.Profile().Outer)
+				region = cutCavity(region, site.Upper.Profile().Outer)
 			}
 			regions = append(regions, region)
 		}
@@ -47,7 +47,7 @@ func horizontalBossSection(b *prismshell.BossShellBand, stock, cavity momentinpu
 	if at(b.LowerZ) < 0 {
 		// The cavity outline encloses the grown holes. Each hole lining
 		// becomes its own section region, pierced by the original hole.
-		regions := []momentinput.Profile{sideSectionWithCavity(stock, cavity.Outer)}
+		regions := []momentinput.Profile{cutCavity(stock, cavity.Outer)}
 		for i, post := range cavity.Holes {
 			regions = append(regions, momentinput.Profile{
 				Outer: reverseSectionLoop(post), Holes: []sectionrecord.LoopRecord{stock.Holes[i]},

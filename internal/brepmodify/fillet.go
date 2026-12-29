@@ -106,6 +106,12 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 	// (agent-docs/modify-design.md Part T T3). It runs after them, so every
 	// selection they build keeps its result.
 	viewBlend := func() (*topo.Body, bool, error) {
+		if out, matched, err := sidePocketViewBlend(ctx, env, hooks, b, edges, nil,
+			func(view *topo.Body, fp facetedrecord.Payload, edges []*topo.Edge, _ map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
+				return retainedblend.Fillet(ctx, env, view, fp, edges, rmm, rDelta)
+			}); matched || err != nil {
+			return out, matched, err
+		}
 		if out, matched, err := gridEdgeBlend(ctx, env, hooks, b, edges, rmm, rDelta, true); matched || err != nil {
 			return out, matched, err
 		}

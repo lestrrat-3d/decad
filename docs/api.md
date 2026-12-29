@@ -810,7 +810,11 @@ touch there. Overlap them by a real depth, or keep them as separate bodies. A tu
 pinched at a point of its axis, such as a round bar less a ball that touches its end face, reads the same.
 
 A rectangular block with a top slot or corner notch can keep exact rounded inner corners in a closed inward shell
-or in one opened at the opposite cap.
+or in one opened at the opposite cap. Such a block can also be
+opened at one flat side wall that its cut does not reach. `Verify` reads these shells as `decad.Sound`,
+but a minimum-wall check can stay undecided. A blend of one of their inner edges may answer on the body's mesh, with
+wider bounds than the shell's own. A blend selected with `ParallelTo` alone can also take smooth tangent edges and be
+refused.
 
 An inward `decad.Shell` of a mesh solid, or of a Boolean result it cannot shell exactly, can leave an inner corner sharp
 where the true wall is rounded with the thickness as radius. `Verify` reads that body, and every body built from it, as
