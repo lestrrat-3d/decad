@@ -147,6 +147,9 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		out, err := BlendRevolveJunctions(ctx, env, sel, edges, rp, blend)
 		return Result{Body: out}, err
 	}
+	if out, matched, err := sweepEndRimBlend(ctx, env, sel, b, edges, rmm, rDelta, blend); matched || err != nil {
+		return Result{Body: out}, err
+	}
 	if lp, ok := b.Payload.(loftrecord.Payload); ok {
 		node, err := loftrecord.FilletStraight(ctx, env, sel,
 			edges, lp, rmm)
@@ -419,4 +422,14 @@ func unreadNote(payload any, edges []*topo.Edge) string {
 		return "; " + why
 	}
 	return ""
+}
+
+// sweepEndRimBlend blends the end rims of a round composite Sweep whose end runs are straight
+// (agent-docs/sweep-design.md §20).
+func sweepEndRimBlend(ctx context.Context, env topo.Env, sel string, b *topo.Body, edges []*topo.Edge,
+	size, sizeDelta float64, op BlendOp) (*topo.Body, bool, error) {
+	return sweeprecord.BlendEndRims(ctx, env, b, edges, size, sizeDelta,
+		func(_ *topo.Body, rp revolveplan.Payload, rim *topo.Edge) (*topo.Body, error) {
+			return BlendRevolveJunctions(ctx, env, sel, []*topo.Edge{rim}, rp, op)
+		})
 }

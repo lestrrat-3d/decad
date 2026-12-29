@@ -65,6 +65,21 @@ func AxialCut(ctx context.Context, env topo.Env, target, tool *topo.Body) (*topo
 
 // axialTarget reads §19.1's target conditions and returns the profile radius.
 func axialTarget(sp Payload) (float64, bool) {
+	radius, ok := roundSection(sp)
+	if !ok {
+		return 0, false
+	}
+	for _, span := range sp.Spans {
+		if span.transform() != r3.Identity() {
+			return 0, false
+		}
+	}
+	return radius, true
+}
+
+// roundSection reads an open solid composite sweep of one whole circle centred
+// on the path and returns the circle's radius.
+func roundSection(sp Payload) (float64, bool) {
 	if len(sp.Spans) < 2 || sp.Off != (OffPath{}) || sp.SurfaceResult || sp.ClosedComposite || sp.ClosedCircle || sp.Arc ||
 		sp.Path == nil || len(sp.Path.Records) != len(sp.Spans) {
 		return 0, false
@@ -80,11 +95,6 @@ func axialTarget(sp Payload) (float64, bool) {
 	radius, err := circle.Radius.In(units.Millimeter)
 	if err != nil || !(radius > 0) || math.IsInf(radius, 0) {
 		return 0, false
-	}
-	for _, span := range sp.Spans {
-		if span.transform() != r3.Identity() {
-			return 0, false
-		}
 	}
 	return radius, true
 }
@@ -186,7 +196,7 @@ func axialSpanCut(ctx context.Context, env topo.Env, sp Payload, k int, radius f
 	// Both private operands share this build's producer, so their source
 	// faces name nothing the composite body publishes.
 	result.SourceSideOrigins = nil
-	caps, err := axialCapSegments(result.Profile, radius, a0, a1)
+	caps, err := axialCapSegments(result.Profile, [2]float64{radius, radius}, a0, a1)
 	if err != nil {
 		return SpanPayload{}, true, err
 	}
@@ -344,8 +354,9 @@ func revolveAbout(ctx context.Context, env topo.Env, profile momentinput.Profile
 }
 
 // axialCapSegments returns the indices of the two merged meridian segments
-// that run from the axis to the rim on v0 and on v1.
-func axialCapSegments(profile momentinput.Profile, u, v0, v1 float64) ([2]int, error) {
+// that run from the axis to the rim on v0 and on v1. u states how far the disc
+// on each reaches; zero admits any reach.
+func axialCapSegments(profile momentinput.Profile, u [2]float64, v0, v1 float64) ([2]int, error) {
 	caps := [2]int{-1, -1}
 	for i, seg := range profile.Outer.Segments {
 		line, ok := seg.(sectionrecord.LineSeg)
@@ -353,11 +364,8 @@ func axialCapSegments(profile momentinput.Profile, u, v0, v1 float64) ([2]int, e
 			continue
 		}
 		ends := [2]float64{line.Start.U, line.End.U}
-		if !(ends[0] == 0 && ends[1] == u || ends[0] == u && ends[1] == 0) {
-			continue
-		}
 		for j, v := range [2]float64{v0, v1} {
-			if line.Start.V != v {
+			if line.Start.V != v || !(min(ends[0], ends[1]) == 0 && (u[j] == 0 || max(ends[0], ends[1]) == u[j])) {
 				continue
 			}
 			if caps[j] >= 0 {
