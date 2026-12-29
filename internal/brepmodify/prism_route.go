@@ -145,7 +145,7 @@ func Receiver(ctx context.Context, env topo.Env, b *topo.Body, req Request) (Rou
 	case route.Prism != nil:
 		return route, nil
 	case req.Shell:
-		body, err := shellThroughCut(ctx, env, b, bp, req, refusal)
+		body, err := shellThroughCut(ctx, env, b, bp, sourceRoles, req, refusal)
 		if err != nil {
 			// Only the refusal of a record that route S does not take carries route P's own one.
 			if refusal != nil && errors.Is(err, refusal) {
@@ -171,9 +171,10 @@ func Receiver(ctx context.Context, env topo.Env, b *topo.Body, req Request) (Rou
 // axis read as a prism (brep-modify SB3), and nil where none did (SB10);
 // throughshell.ShellCut names it when the record reads as no through-cut record
 // either (SG3), unless one of the bounded stacked routes matches first.
-func shellThroughCut(ctx context.Context, env topo.Env, b *topo.Body, bp breprecord.Payload, req Request, refusal error) (*topo.Body, error) {
+func shellThroughCut(ctx context.Context, env topo.Env, b *topo.Body, bp breprecord.Payload, sourceRoles []string, req Request,
+	refusal error) (*topo.Body, error) {
 	if sp, ok := b.Payload.(stackedrecord.Payload); ok {
-		n, matched, err := stackedshell.Build(ctx, env, sp, bp, stackedShellCall(b, req.ShellCall))
+		n, matched, err := stackedshell.Build(ctx, env, sp, bp, stackedShellCall(b, sourceRoles, req.ShellCall))
 		if matched || err != nil {
 			return n, err
 		}
@@ -464,13 +465,19 @@ func recognisePrism(ctx context.Context, bp breprecord.Payload, embeds []brepgeo
 }
 
 // stackedShellCall is call as the plain data internal/stackedshell reads: it
-// matches the removed face against source's cap-end and cap-start faces.
-func stackedShellCall(source *topo.Body, call throughshell.Call) stackedshell.Call {
+// matches the removed face against source's cap-end and cap-start faces, and
+// names any other one by its index in source's face view, whose roles on source
+// are sourceRoles.
+func stackedShellCall(source *topo.Body, sourceRoles []string, call throughshell.Call) stackedshell.Call {
 	sc := stackedshell.Call{Inward: call.Inward, Removed: len(call.Removed), T: call.Tmm, TDelta: call.TDelta}
 	if len(call.Removed) == 1 {
 		roles := topobuild.FacesByRole(source)
 		sc.CapEnd = call.Removed[0] == roles[provenance.RoleCapEnd]
 		sc.CapStart = call.Removed[0] == roles[provenance.RoleCapStart]
+		if !sc.CapEnd && !sc.CapStart {
+			sc.Side = slices.IndexFunc(sourceRoles, func(role string) bool { return roles[role] == call.Removed[0] })
+			sc.HasSide = sc.Side >= 0
+		}
 	}
 	return sc
 }
@@ -505,5 +512,9 @@ func unionShellCall(source *topo.Body, bp breprecord.Payload, call throughshell.
 	}
 	sc.CapStart = len(call.Removed) == 1 && opens(false, slabs[0].Z0)
 	sc.CapEnd = opens(true, slabs[len(slabs)-1].Z1)
+	if len(call.Removed) == 1 && !sc.CapStart && !sc.CapEnd {
+		sc.Side = slices.IndexFunc(bp.Faces, func(f breprecord.Face) bool { return roles[f.Role] == call.Removed[0] })
+		sc.HasSide = sc.Side >= 0
+	}
 	return sc
 }

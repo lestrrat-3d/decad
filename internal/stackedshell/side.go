@@ -266,12 +266,17 @@ func swapLoop(segs []sectionrecord.CurveSegment) []sectionrecord.CurveSegment {
 }
 
 // sidePocket takes only the exact two-slab record of a rectangular block with one box cut reaching its top and
-// one or two adjacent sides, inward: closed, or open at the block's bottom. Every other stack, and every cut this
+// one or two adjacent sides, inward: closed, open at the block's bottom, or open at a side the cut does not reach. Every other stack, and every cut this
 // construction does not hold, is unmatched rather than refused, so the caller's own route still answers it.
 func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view breprecord.Payload,
 	call Call) (*topo.Body, bool, error) {
 	c, ok := recordedSideCut(sp)
-	if !ok || !call.Inward || call.Removed != 0 && !call.CapStart || !exactSlabs(sp, call.TDelta) {
+	var side sideWall
+	sideOpen := false
+	if ok && call.HasSide {
+		side, sideOpen = recordedSideWall(view, call.Side, sp.Frame)
+	}
+	if !ok || !call.Inward || call.Removed != 0 && !call.CapStart && !sideOpen || !exactSlabs(sp, call.TDelta) {
 		return nil, false, nil
 	}
 	t := call.T
@@ -283,6 +288,23 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 		return nil, false, nil
 	}
 	inner := c.outer.Inset(t)
+	var rim breprecord.Face
+	if sideOpen {
+		if c.open[side.side] || side.level != sideLevels(c.outer)[side.side] || side.z0 != c.z0 || side.z1 != c.top {
+			return nil, false, nil
+		}
+		loop, _, ok := side.openLoop(inner.Profile().Outer, t)
+		if !ok {
+			return nil, false, nil
+		}
+		if inner, ok = prismshell.RecordedBossRect(momentinput.Profile{Outer: loop}); !ok {
+			return nil, false, nil
+		}
+		var err error
+		if rim, ok, err = side.rim(ctx, sp.Frame, t, bottomZ, ceilingZ); !ok || err != nil {
+			return nil, false, err
+		}
+	}
 	// A cut side inside the block keeps more than the wall and its rounding from the block's side. Where the
 	// opposite side is open the cut must reach past the inner wall there, so its full section crosses it.
 	cutAt, outerAt, innerAt := sideLevels(c.cut), sideLevels(c.outer), sideLevels(inner)
@@ -348,15 +370,21 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 		return nil, false, nil
 	}
 
-	capIdx := -1
-	if call.Removed != 0 {
+	capIdx, removed := -1, -1
+	if call.Removed != 0 && !sideOpen {
 		var why string
 		if capIdx, why = soleCap(view.Faces, c.z0, false, "bottom cap"); why != "" {
 			return nil, false, nil
 		}
-		bottomZ = c.z0
+		bottomZ, removed = c.z0, capIdx
 	}
-	r := newRecord(sp, view, capIdx, 16)
+	if sideOpen {
+		removed = side.face
+	}
+	r := newRecord(sp, view, removed, 17)
+	if sideOpen {
+		r.p.Faces = append(r.p.Faces, rim)
+	}
 	if capIdx < 0 {
 		r.plane(inner.Profile(), bottomZ, true)
 	} else {
@@ -374,6 +402,9 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 	arcAt := [4][2]int{}
 	wallFace := [4]int{}
 	for k := range 4 {
+		if sideOpen && k == side.side {
+			continue
+		}
 		if !c.open[k] {
 			r.p.Faces = append(r.p.Faces, breprecord.Face{Frame: sp.Frame,
 				Wall: brepgeom.ReverseSegment(lineTo(ic[k], ic[(k+1)%4])), Z0: bottomZ, Z1: ceilingZ})
@@ -442,7 +473,7 @@ func sidePocket(ctx context.Context, env topo.Env, sp stackedrecord.Payload, vie
 	}}
 	r.p.SidePocket = &breprecord.SidePocketSection{
 		Frame: sp.Frame,
-		Outer: c.outer, Cut: c.cut, Open: c.open, First: c.first, Sides: c.n,
+		Outer: c.outer, Inner: inner, Cut: c.cut, Open: c.open, First: c.first, Sides: c.n,
 		Base: c.z0, Floor: c.floor, Top: c.top, CavityBottom: bottomZ, Thickness: t,
 	}
 	r.p.AssignRoles()

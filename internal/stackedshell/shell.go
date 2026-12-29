@@ -34,6 +34,10 @@ type Call struct {
 	// CapEnd and CapStart report that the one removed face is the receiver's
 	// own cap-end or cap-start face. Both are false unless Removed is 1.
 	CapEnd, CapStart bool
+	// Side is the receiver record's face index of the one removed face that is
+	// not a cap, when HasSide.
+	Side    int
+	HasSide bool
 	// T is the thickness in millimetres and TDelta its conversion bound.
 	T, TDelta float64
 }

@@ -4227,9 +4227,24 @@ partial loop fillet.
 `2t`, the cut is deeper than `t`, each cut side inside the block is more than `2t` from the block's side, and where the
 opposite side is open the cut reaches past the inner wall there. Each open wall's frame is an exact permutation of the
 stack's axes. A stack that fails a gate, and a call that removes any
-face but the block's bottom, is left to the route that follows, so it keeps the answer it has: a wall with a sharp inner
+face but the block's bottom or one side wall (§3.1h), is left to the route that follows, so it keeps the answer it has: a wall with a sharp inner
 corner that `Verify` marks (orthogonal design O14). Opening both faces that look up stays on that route, since the
 removed floor of the cut would leave no wall below it to round.
+
+#### 3.1h Exact shell opened at one side wall
+
+`sidePocket` (§3.1g) also admits an inward shell that removes one whole flat
+side wall of the lower slab (`internal/stackedshell/side_opening.go`). The result is the closed shell with that side's
+cavity wall moved out to the removed face, which becomes a rim: the wall's rectangle less the cavity's. No rounding
+stands at the opening, so the walls, floor and ceiling end flat on the rim.
+
+**Gates.** The removed face spans the lower slab's two levels. The cavity meets it in a rectangle: exactly one segment
+of the cavity outline runs `t` inside the wall, over the wall's extent less `t` at each end, and the moved coordinates
+are exact. The side is one the box cut does not reach. A side opening that fails a gate keeps the route that follows.
+
+The rectangular-boss builder (§3.1a) admits no side opening. Each upright inner edge of a boss well ends tangentially on
+the crease of two rounding cylinders, where a blend of the straight edge alone has no end decad models, so the sharp
+shell keeps the blends it can take.
 
 #### 3.2 Removed faces and the sense
 
@@ -5240,6 +5255,10 @@ For the box above, open at the boss top, `Fillet` of the four outer box
 verticals at `r = 3` leaves `√2·t − (√2−1)·r = 1.586` mm of wall on each
 corner's diagonal and removes `4·20·9·(1 − π/4)` mm³. At `r = 7`, past
 `√2·t/(√2−1) = 6.83`, the strip meets the cavity and `Verify` reports SR7.
+
+A record that carries a side pocket's rounded cavity (`SidePocket`, §3.1g) does have exact routes for some
+selections. Its `Fillet` or `Chamfer` runs those first and takes this view only after they refuse
+(`sidePocketViewBlend`). The view's result states the view's bounds.
 
 #### 2.2 A displaced prism: the faceted view with exact carriers
 
