@@ -96,6 +96,10 @@ type work struct {
 	// (finishedMesh). Verification reads both (heldChecks): neither shapes the rewrite.
 	unclear error
 	scan    *contactScan
+	// cutting is the cylinder-wall cut clipFacets is running, nil for every other cut, and clips what each facet it
+	// emitted keeps for the contact scan, in emit order (contact_split.go).
+	cutting *rimCut
+	clips   []clip
 }
 
 type ringPt struct {
@@ -148,7 +152,9 @@ func (w *work) clipFacets(facets []int, g map[int]float64, group int,
 		case 1:
 			x := above[0]
 			a, b, c := t[x], t[(x+1)%3], t[(x+2)%3]
-			w.emit([3]int{a, cut(a, b, facetBound), cut(c, a, facetBound)}, group)
+			c0, c1 := cut(a, b, facetBound), cut(c, a, facetBound)
+			w.noteClip(facetBound, c0, c1)
+			w.emit([3]int{a, c0, c1}, group)
 		case 2:
 			z := 0
 			for k := range 3 {
@@ -158,10 +164,20 @@ func (w *work) clipFacets(facets []int, g map[int]float64, group int,
 			}
 			x, y, below := t[(z+1)%3], t[(z+2)%3], t[z]
 			cyz, czx := cut(y, below, facetBound), cut(below, x, facetBound)
+			w.noteClip(facetBound, cyz, czx)
 			w.emit([3]int{x, y, cyz}, group)
+			w.noteClip(facetBound, cyz, czx)
 			w.emit([3]int{x, cyz, czx}, group)
 		}
 	}
+}
+
+// noteClip records, for the facet emitted next, the held facet's bound and the chord a, b across it.
+func (w *work) noteClip(delta float64, a, b int) {
+	if w.cutting == nil {
+		return
+	}
+	w.clips = append(w.clips, clip{len(w.out), clippedFacet{rimCut: *w.cutting, delta: delta, cut: [2]int{a, b}}})
 }
 
 // groupOf returns the one source group the facets belong to.
@@ -528,7 +544,11 @@ func (w *work) rewriteWallSide(fi, across int, side, tb, bandRadius float64,
 		cuts[k] = c
 		return c
 	}
+	if !curved {
+		w.cutting = &rimCut{down: r.n.Scale(side), reach: w.removedBound(facets, g)}
+	}
 	w.clipFacets(facets, g, group, cut)
+	w.cutting = nil
 	w.removed = append(w.removed, facets...)
 	w.removedTrue += 2 * math.Pi * bandRadius * tb
 
@@ -555,6 +575,18 @@ func (w *work) rewriteWallSide(fi, across int, side, tb, bandRadius float64,
 		}
 	}
 	return ring, group, nil
+}
+
+// removedBound is the largest facet bound of the facets a cut by g removes all or part of.
+func (w *work) removedBound(facets []int, g map[int]float64) float64 {
+	bound := 0.0
+	for _, f := range facets {
+		t := w.fp.Tris[f]
+		if slices.ContainsFunc(t[:], func(v int) bool { return !(g[v] > 0) }) {
+			bound = max(bound, w.facetBound(t))
+		}
+	}
+	return bound
 }
 
 // sortRing orders a wall's cut ring by angle in the rim's own sense. Two
