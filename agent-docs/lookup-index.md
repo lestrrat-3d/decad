@@ -191,6 +191,7 @@ Internal packages for contact classification and manifold publication.
 Internal packages:
 - `contactruling/`: Publishes a contact manifold from the clearance kernel's exact ruling certificate
 - `contactruling/placed/`: Classifies a placed source cylinder against an exact planar body
+- `pair/diskrect/`: A disk against an axis-aligned rectangle in one plane
 
 ## agent-docs/layout/internal-core.md
 

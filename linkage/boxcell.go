@@ -40,6 +40,7 @@ func (b *boxRun[B]) evaluate(c *boxCell[B]) error {
 	var values, bounds []units.Value
 	var poses []r3.Transform
 	var ideals []motionbound.IdealPose
+	var centre motionengine.CentreSource
 	if len(spec.loops) == 0 {
 		values = make([]units.Value, len(spec.joints))
 		params := make([]motionbound.MotionParam, len(spec.joints))
@@ -51,7 +52,7 @@ func (b *boxRun[B]) evaluate(c *boxCell[B]) error {
 		if poses, err = spec.posesOf(values); err != nil {
 			return err
 		}
-		bounds, ideals = zeroBounds(values), idealPosesOf(spec, b.dr.frames, params)
+		bounds, centre = zeroBounds(values), &centreSource[B]{box: b, params: params}
 	} else {
 		lp, err := b.loopCentre(c)
 		if err != nil {
@@ -74,12 +75,15 @@ func (b *boxRun[B]) evaluate(c *boxCell[B]) error {
 		groups := make([]motionengine.GroupPose, len(poses))
 		for k := range poses {
 			groups[k] = motionengine.GroupPose{
-				Pose: poses[k], Ideals: []motionbound.IdealPose{ideals[k]}, Stretch: 1, Value: values[k], Bound: bounds[k],
+				Pose: poses[k], Stretch: 1, Value: values[k], Bound: bounds[k],
 				Fixed: b.dr.standing[k] == linkFixed, Constant: b.dr.standing[k] == linkConstant,
+			}
+			if centre == nil {
+				groups[k].Ideals = []motionbound.IdealPose{ideals[k]}
 			}
 		}
 		mp = r.NewPose(groups, units.Value{}, "the configuration "+formatValues(values))
-		mp.Cell = &c.cell
+		mp.Cell, mp.Centre = &c.cell, centre
 		if err := r.RunPairs(mp); err != nil {
 			return err
 		}

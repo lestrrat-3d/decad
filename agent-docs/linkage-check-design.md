@@ -987,6 +987,52 @@ evaluation is `Verify`'s own pair procedure on live bodies, with its own exactne
 for an overlap's volume. The rule lives in `linkageDriver.markConstantPairs` (`linkage/verify.go`), the one
 evaluation and its replay in `internal/motionengine/pair.go` (`settleConstant`, `replayConstant`).
 
+### 5.10 A disk and a rectangle read from their records
+
+A joint box (§14) visits thousands of centres, and its centre evaluation needs only a pair's gap interval or
+overlap volume there. For one pair of shapes both follow in closed form from the records, at the ideal pose
+itself, with no placed body and no pair kernel.
+
+**The input class.** One body is a solid prism over one full circle, the other a solid prism over one
+axis-aligned rectangle, each with zero section and level displacement, a cardinal frame and a signed-axis
+placement (`contactround.CylinderAtPose`, `contactbox.SourceBoxAtPose`). The disk's axis is the common sweep
+axis. The pair is an undeclared pair of a mover, either shape, and a static body; every joint on the mover's
+path that does not hold `0` is a revolute exactly parallel to that axis; the linkage has no loop. The levels may
+differ. Any other pair takes §5.1's procedure, and so does this one wherever the reading below abstains.
+
+**The centre.** Every joint keeps the axial coordinate, so the pair is a disk and a rectangle in the plane
+across the axis. The disk's rest centre is carried into the rectangle's rest frame by one planar turn per joint:
+the link's own joint first for a moving disk, and the inverse turns from the ground outward for a moving
+rectangle. Each turn takes `ParamSinCos`'s enclosure at the exact joint value, rounded outward to floats, so the
+centre `c` is an enclosure of its ideal position and no `η` is charged.
+
+**The gap.** With `d` the distance from `c` to the closed rectangle, `r` the radius and `g` the axial gap, the
+prisms' distance is `hypot(max(0, d − r), g)`. It is a reading only when its lower end is positive and `c` and `d`
+both have finite enclosures: `g` alone is never the distance.
+
+**The volume.** The area shared is `∫ clamp(y₁, −h, h) − clamp(y₀, −h, h) dx` over the rectangle's `x` range
+cut to the disk, `h = √(r² − x²)`, all about `c`. Each term is `∫ min(|y|, h)`, which is `|y|·x` up to
+`w = √(r² − y²)` and `½·(|y|·w + x·h(x) + r²·(asin(x/r) − asin(w/r)))` past it. The four sides are held at floats;
+what the enclosure of `c` and rounding move them by is charged at the chord the moving side cuts, at most the
+diameter and at most the rectangle's extent. An `x` that `w`'s enclosure leaves undecided takes the first form
+less its largest shortfall, so no breakpoint is decided by rounding. The volume is the area times the axial
+overlap, and it is a collision only when `Value − Bound` is positive.
+
+**Why this 2D answer is decad's own.** `CLAUDE.md` gives 2D answers to `sketch`. A private scene per centre is what
+`prismcells.OverlapVolume` runs, and its arrangement is most of a colliding centre's cost; the turned
+rectangle's record is also already rounded to a float pose. Here the disk's centre is an enclosure, which no
+scene entity can state.
+
+**Where it abstains.** The pair goes to §5.1's procedure when neither end is proven positive, as at a touch or
+within rounding of one; when the reading does not pass the relative tolerance against its own value, since only
+the pair's gate diameter could still pass it; when a gap is within a small multiple of the gate's floor for the
+pair's size, for the same reason; and when every joint on the path is at whole quarter turns, where that
+procedure may state an exact reading. A pose builds its general ideal poses and transient bodies only when some
+pair needs them.
+
+`internal/pair/diskrect` owns the plane geometry, `internal/motionengine/centre_reader.go` the admission and the
+published reading, and `linkage/centre.go` the turns. `VerifyLinkage` and `VerifyMotion` do not take this reading.
+
 ## 6. The procedure
 
 Motion §6's deterministic dyadic bisection is reused as it stands — endpoints first, then bisection for
@@ -1661,7 +1707,7 @@ label `motionbound.Domain.Label` gives a pose at that fraction, while every boun
 2. **Resolve each link's standing, read the bounds, settle pairs** as §6 steps 2–4 over the box.
 3. **Evaluate the root.** The whole box is one cell; its centre is evaluated as §5.1 evaluates a pose,
    under the link poses `Configuration` builds and the ideal poses `MotionFrame.At` composes at the exact
-   centre values. The root's centre is always evaluated, so declared pairs are checked at least once.
+   centre values, except that a disk and a rectangle are read from their records where §5.10 admits them. The root's centre is always evaluated, so declared pairs are checked at least once.
 4. **Classify** the cell from its centre: `CellBlocked` when the blocked certificate holds for some pair;
    else `CellColliding` when some pair collides there; else `CellClear` when every pair certifies — the
    larger of its travel bound and its projection bound positive (§14.3) — else `CellUndecided` for now.
@@ -1739,7 +1785,8 @@ certify when `lo_m > τ_half`, so a clear region at gap `g` resolves into cells 
   shorten that: the boom's overlap never exceeds about `2100` mm³ against an area of `2200` mm², so a
   colliding cell blocks only once its `τ_half` falls under about `0.9` mm, below this floor. The overlap-volume proof
   at each colliding centre is the dominant cost. Two hole-free prisms with parallel sweeps are read from their records
-  (`verifyrun.RecordedInterference`), before the planar arms mesh either body; any other pair pays a mesh Boolean. The projection bound (§5.8) clears cells near the
+  (`verifyrun.RecordedInterference`), before the planar arms mesh either body; a disk and a rectangle turned about their
+  sweep axis need no placed body at all (§5.10); any other pair pays a mesh Boolean. The projection bound (§5.8) clears cells near the
   boundary that the travel bound left undecided, so it costs fewer centres on the clear side and none on
   the colliding one. The test runs at `Scalar(1.0/16)` for that cost.
 - **Three joints.** The three-joint arm of §10 with each joint over `[0°, 90°]`. The verdict is cheap,
