@@ -83,3 +83,32 @@ func nearDelta(budget *proofbound.WorkBudget, result planar.PlanarResult, local 
 	}
 	return proofarith.DyMin(near, whole), nil
 }
+
+// farBand is the half-width of a static query's held touch or held gap within the summed displacement d, with far
+// patches left out (agent-docs/multibody-dynamics-design.md §10.4, "Bands without far patches"): the larger of
+// max(δA, δB) + max(δ'A, δ'B) and gap + δ'A + δ'B, and never more than width. gap is the held gap's upper end, zero at
+// a touch.
+func (p *bandPair) farBand(ctx context.Context, budget *proofbound.WorkBudget, result planar.PlanarResult,
+	gap, width proofarith.Dyadic) (proofarith.Dyadic, error) {
+	if !Static(ctx) || p.locals[0].Bounds == nil && p.locals[1].Bounds == nil {
+		return width, nil
+	}
+	sum := proofarith.DyAdd(p.deltaA, p.deltaB)
+	nearA, err := nearDelta(budget, result, p.locals[0], p.deltaA, p.b, sum, gap)
+	if err != nil {
+		return width, err
+	}
+	nearB, err := nearDelta(budget, result, p.locals[1], p.deltaB, p.a, sum, gap)
+	if err != nil {
+		return width, err
+	}
+	larger := func(x, y proofarith.Dyadic) proofarith.Dyadic {
+		if proofarith.DyCmp(x, y) < 0 {
+			return y
+		}
+		return x
+	}
+	far := larger(proofarith.DyAdd(larger(p.deltaA, p.deltaB), larger(nearA, nearB)),
+		proofarith.DyAdd(gap, proofarith.DyAdd(nearA, nearB)))
+	return proofarith.DyMin(far, width), nil
+}

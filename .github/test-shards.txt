@@ -792,3 +792,5 @@
 14	0.19	TestBoxBallDeclinedChordingKeepsOrdinaryProof
 15	0.18	TestContactPairReadsAPatchOnlyWhereItReaches
 15	0.03	TestSweepContactKeepsTheWholeBound
+15	0.53	TestContactPairNarrowsABandWhereItsPatchesAreFar
+15	0.04	TestContactPairReadsSurfaceDistanceBesideFarPatches

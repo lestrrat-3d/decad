@@ -311,3 +311,30 @@ func (t *boxTree) queryZero(q floatBox, out []int) []int {
 	slices.Sort(out)
 	return out
 }
+
+// anyWithin reports whether queryWithin would return an index, stopping at the first.
+func (t *boxTree) anyWithin(q floatBox, limit float64) bool {
+	if len(t.nodes) == 0 {
+		return false
+	}
+	var stack [64]int
+	top := 1
+	for top > 0 {
+		top--
+		n := &t.nodes[stack[top]]
+		if gapSquaredBelowLimit(q, n.box, limit) > limit {
+			continue
+		}
+		if n.left < 0 {
+			for _, at := range t.order[n.lo:n.hi] {
+				if !(gapSquaredBelowLimit(q, t.boxes[at], limit) > limit) {
+					return true
+				}
+			}
+			continue
+		}
+		stack[top], stack[top+1] = n.left, n.right
+		top += 2
+	}
+	return false
+}
