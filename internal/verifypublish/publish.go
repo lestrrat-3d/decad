@@ -2,8 +2,10 @@ package verifypublish
 
 import (
 	"math"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/report"
 	"github.com/lestrrat-3d/units"
 )
@@ -336,8 +338,23 @@ func LengthMeasurement(mm, bound float64) measurement.Measurement {
 // rounded when a body is drawn, so a wall drawn exactly as thick as asked can be a
 // little thinner: 9.7 - 7.7 is below 2. A wall that misses the asked thickness by no
 // more than that rounding meets it. The published minimum and bound do not change.
+//
+// The interval's ends and the lowered limit are compared exactly: rounded, the lower
+// end of a wall just past the limit can land on it and read as met.
 func WallVerdict(out ScalarSurvey, asked float64) int {
-	return IntervalVerdict(*out.Reading, out.Bound, asked-coordinateRounding(out.Largest))
+	value, bound := proofarith.FloatRat(*out.Reading), proofarith.FloatRat(out.Bound)
+	limit, room := proofarith.FloatRat(asked), proofarith.FloatRat(coordinateRounding(out.Largest))
+	if value == nil || bound == nil || limit == nil || room == nil {
+		return 0
+	}
+	limit = new(big.Rat).Sub(limit, room)
+	if new(big.Rat).Add(value, bound).Cmp(limit) < 0 {
+		return -1
+	}
+	if new(big.Rat).Sub(value, bound).Cmp(limit) >= 0 {
+		return 1
+	}
+	return 0
 }
 
 // coordinateRounding is what rounding can do to the distance of two faces whose
