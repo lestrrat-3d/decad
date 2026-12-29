@@ -11,58 +11,18 @@ import (
 )
 
 // RectangleCircleWitness proves that a disk larger than the requested wall
-// fits a rectangular section with circular holes. It tries nine exact-rational
-// grid centers. A failed search leaves the complete inradius survey to decide.
+// fits a rectangular section, its corners sharp or rounded by quarter arcs,
+// with circular holes. It tries nine exact-rational grid centers. A failed
+// search leaves the complete inradius survey to decide.
 // radiusInMM converts the recorded radius and its conversion displacement.
 func RectangleCircleWitness(budget *proofbound.WorkBudget, holesRecord []sectionrecord.LoopRecord,
 	loops [][]SideWalk, thickness, thicknessDelta, tol float64,
 	radiusInMM func(units.Value) (float64, float64, error)) (bool, error) {
-	if len(loops) == 0 || len(loops[0]) != 4 {
+	if len(loops) == 0 {
 		return false, nil
 	}
-	outer := loops[0]
-	minX, maxX := outer[0].StartU, outer[0].StartU
-	minY, maxY := outer[0].StartV, outer[0].StartV
-	for _, side := range outer {
-		w := side.SegmentWalk
-		if w.Kind != WalkLine || w.StartBound != (proofbound.WalkEndBound{}) || w.EndBound != (proofbound.WalkEndBound{}) {
-			return false, nil
-		}
-		minX = math.Min(minX, w.StartU)
-		maxX = math.Max(maxX, w.StartU)
-		minY = math.Min(minY, w.StartV)
-		maxY = math.Max(maxY, w.StartV)
-	}
-	if !(minX < maxX && minY < maxY) ||
-		proofbound.IsNonFinite(minX) || proofbound.IsNonFinite(maxX) || proofbound.IsNonFinite(minY) || proofbound.IsNonFinite(maxY) {
-		return false, nil
-	}
-	var sides uint8
-	for _, side := range outer {
-		w := side.SegmentWalk
-		var bit uint8
-		switch {
-		case w.StartU == minX && w.EndU == minX &&
-			((w.StartV == minY && w.EndV == maxY) || (w.StartV == maxY && w.EndV == minY)):
-			bit = 1
-		case w.StartU == maxX && w.EndU == maxX &&
-			((w.StartV == minY && w.EndV == maxY) || (w.StartV == maxY && w.EndV == minY)):
-			bit = 2
-		case w.StartV == minY && w.EndV == minY &&
-			((w.StartU == minX && w.EndU == maxX) || (w.StartU == maxX && w.EndU == minX)):
-			bit = 4
-		case w.StartV == maxY && w.EndV == maxY &&
-			((w.StartU == minX && w.EndU == maxX) || (w.StartU == maxX && w.EndU == minX)):
-			bit = 8
-		default:
-			return false, nil
-		}
-		if sides&bit != 0 {
-			return false, nil
-		}
-		sides |= bit
-	}
-	if sides != 15 {
+	rect, ok := roundedRectangle(loops[0])
+	if !ok {
 		return false, nil
 	}
 	type circle struct{ x, y, radius *big.Rat }
@@ -90,7 +50,8 @@ func RectangleCircleWitness(budget *proofbound.WorkBudget, holesRecord []section
 		radiusUpper := new(big.Rat).Add(proofarith.FloatRat(radius), proofarith.FloatRat(radiusDelta))
 		holes = append(holes, circle{proofarith.FloatRat(w.CU), proofarith.FloatRat(w.CV), radiusUpper})
 	}
-	xlo, xhi, ylo, yhi := proofarith.FloatRat(minX), proofarith.FloatRat(maxX), proofarith.FloatRat(minY), proofarith.FloatRat(maxY)
+	xlo, xhi := proofarith.FloatRat(rect.minU), proofarith.FloatRat(rect.maxU)
+	ylo, yhi := proofarith.FloatRat(rect.minV), proofarith.FloatRat(rect.maxV)
 	width := new(big.Rat).Sub(xhi, xlo)
 	height := new(big.Rat).Sub(yhi, ylo)
 	upper := new(big.Rat).Set(width)
@@ -127,6 +88,18 @@ func RectangleCircleWitness(budget *proofbound.WorkBudget, holesRecord []section
 			if !fits {
 				continue
 			}
+			for _, corner := range rect.corners {
+				if err := WallBudgetStep(budget); err != nil {
+					return false, err
+				}
+				if !corner.clearOf(x, y, need) {
+					fits = false
+					break
+				}
+			}
+			if !fits {
+				continue
+			}
 			for _, hole := range holes {
 				if err := WallBudgetStep(budget); err != nil {
 					return false, err
@@ -145,4 +118,101 @@ func RectangleCircleWitness(budget *proofbound.WorkBudget, holesRecord []section
 		}
 	}
 	return false, WallBudgetErr(budget)
+}
+
+// roundedRect is the bounding box of an outer loop that roundedRectangle
+// accepted, with the box of each of its corner arcs.
+type roundedRect struct {
+	minU, minV, maxU, maxV float64
+	corners                []cornerBox
+}
+
+// cornerBox is the closed box a corner arc lies in: the arc's center and its
+// two ends span it, and everything the arc cuts off the rectangle is inside.
+type cornerBox struct{ minU, minV, maxU, maxV float64 }
+
+// clearOf reports that the disk of radius need about (x, y) misses the box.
+func (b cornerBox) clearOf(x, y, need *big.Rat) bool {
+	gap := func(at *big.Rat, lo, hi float64) *big.Rat {
+		if d := new(big.Rat).Sub(proofarith.FloatRat(lo), at); d.Sign() > 0 {
+			return d
+		}
+		if d := new(big.Rat).Sub(at, proofarith.FloatRat(hi)); d.Sign() > 0 {
+			return d
+		}
+		return new(big.Rat)
+	}
+	du, dv := gap(x, b.minU, b.maxU), gap(y, b.minV, b.maxV)
+	distance2 := new(big.Rat).Add(du.Mul(du, du), dv.Mul(dv, dv))
+	return distance2.Cmp(new(big.Rat).Mul(need, need)) > 0
+}
+
+// roundedRectangle accepts an outer loop made of lines along the four sides of
+// its bounding box and quarter arcs, each joining two adjacent sides and
+// reaching less than half of either. A disk inside the box that misses every
+// arc's box is then inside the loop.
+func roundedRectangle(outer []SideWalk) (roundedRect, bool) {
+	var r roundedRect
+	if len(outer) < 4 || len(outer) > 8 {
+		return r, false
+	}
+	r.minU, r.maxU = outer[0].StartU, outer[0].StartU
+	r.minV, r.maxV = outer[0].StartV, outer[0].StartV
+	for _, side := range outer {
+		w := side.SegmentWalk
+		if w.StartBound != (proofbound.WalkEndBound{}) || w.EndBound != (proofbound.WalkEndBound{}) {
+			return r, false
+		}
+		r.minU, r.maxU = math.Min(r.minU, math.Min(w.StartU, w.EndU)), math.Max(r.maxU, math.Max(w.StartU, w.EndU))
+		r.minV, r.maxV = math.Min(r.minV, math.Min(w.StartV, w.EndV)), math.Max(r.maxV, math.Max(w.StartV, w.EndV))
+	}
+	if !(r.minU < r.maxU && r.minV < r.maxV) ||
+		proofbound.IsNonFinite(r.minU) || proofbound.IsNonFinite(r.maxU) ||
+		proofbound.IsNonFinite(r.minV) || proofbound.IsNonFinite(r.maxV) {
+		return r, false
+	}
+	onU := func(u float64) bool { return u == r.minU || u == r.maxU }
+	onV := func(v float64) bool { return v == r.minV || v == r.maxV }
+	var sides uint8
+	for _, side := range outer {
+		w := side.SegmentWalk
+		switch w.Kind {
+		case WalkLine:
+			var bit uint8
+			switch {
+			case w.StartU == w.EndU && w.StartU == r.minU:
+				bit = 1
+			case w.StartU == w.EndU && w.StartU == r.maxU:
+				bit = 2
+			case w.StartV == w.EndV && w.StartV == r.minV:
+				bit = 4
+			case w.StartV == w.EndV && w.StartV == r.maxV:
+				bit = 8
+			default:
+				return r, false
+			}
+			if sides&bit != 0 {
+				return r, false
+			}
+			sides |= bit
+		case WalkCircular:
+			// atU is the end on a vertical side, atV the end on a horizontal one.
+			atU, atV := [2]float64{w.StartU, w.StartV}, [2]float64{w.EndU, w.EndV}
+			if atU[1] != w.CV {
+				atU, atV = atV, atU
+			}
+			if w.Closed || atU[1] != w.CV || atV[0] != w.CU || !onU(atU[0]) || !onV(atV[1]) ||
+				!(math.Abs(w.Th1-w.Th0) < math.Pi) ||
+				!(2*math.Abs(atU[0]-w.CU) < r.maxU-r.minU) || !(2*math.Abs(atV[1]-w.CV) < r.maxV-r.minV) {
+				return r, false
+			}
+			r.corners = append(r.corners, cornerBox{
+				math.Min(w.CU, atU[0]), math.Min(w.CV, atV[1]),
+				math.Max(w.CU, atU[0]), math.Max(w.CV, atV[1]),
+			})
+		default:
+			return r, false
+		}
+	}
+	return r, sides == 15
 }

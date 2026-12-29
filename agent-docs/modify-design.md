@@ -686,7 +686,8 @@ because each needs the one before it to have passed.**
   checked arithmetic.
   Require at most **1,048,576 visits**. After that count, an exact contained
   disk may prove the requested thickness fits without finding the full
-  inradius (`survey2d.RectangleCircleWitness` for a rectangle with round holes,
+  inradius (`survey2d.RectangleCircleWitness` for a rectangle, its corners sharp or
+  rounded by quarter arcs, with round holes,
   `survey2d.RectilinearWitness` for a section of at most 256 sides, each along
   one of its two axes). Otherwise, stream every emitted disk directly into validation,
   and charge generation plus every whole-boundary validation visit to one
