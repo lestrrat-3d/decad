@@ -212,10 +212,50 @@ func (f *sourceFacets) of(face int) []int {
 func (bm *BoolMesh) carrierFacets(m *topo.Mesh, placed []bool) []bool {
 	carrier := make([]bool, len(bm.Tris))
 	planes := map[*topo.Face]*exactPlane{}
+	proven := map[*topo.Face]*provenPlane{}
 	for t := range carrier {
-		carrier[t] = bm.carrierFacet(m, t, placed, planes)
+		carrier[t] = bm.carrierFacet(m, t, placed, planes) &&
+			(bm.FacetBound[t] == 0 || t < len(placed) && placed[t] || bm.onProvenPlane(m, t, proven))
 	}
 	return carrier
+}
+
+// onProvenPlane reports whether carrier facet t of face f lies in the plane f is proven to have. The tag of a fresh face
+// and of a retained one may be a rounded plane, which neither its slab nor its normal bound tells. So the face must state
+// the tag as its true plane (topo.Face.TruePlane), or carry the record of a level revolve plane or of a cap
+// (denotedPlane, capRecordPlane). planes caches each face's plane and the corners read against it.
+func (bm *BoolMesh) onProvenPlane(m *topo.Mesh, t int, planes map[*topo.Face]*provenPlane) bool {
+	f := m.Source[t]
+	if f.TruePlane != nil {
+		return f.TruePlane.Exact() && f.TruePlane.Names(f.Surface)
+	}
+	pl, seen := planes[f]
+	if !seen {
+		pl = &provenPlane{on: map[int]bool{}}
+		if f.Denoted != nil {
+			pl.plane = denotedPlane(f.Denoted)
+		} else {
+			pl.plane = capRecordPlane(f)
+		}
+		planes[f] = pl
+	}
+	for _, v := range bm.Tris[t] {
+		on, read := pl.on[v]
+		if !read {
+			on = pl.plane != nil && pl.plane.holds(bm.Verts[v])
+			pl.on[v] = on
+		}
+		if !on {
+			return false
+		}
+	}
+	return true
+}
+
+// provenPlane is the plane a face's record denotes, or nil, and whether each vertex read so far lies in it.
+type provenPlane struct {
+	plane *exactPlane
+	on    map[int]bool
 }
 
 // carrierFacet reports whether facet t's true piece lies in the facet's own plane: its SlabBound is zero, its face is

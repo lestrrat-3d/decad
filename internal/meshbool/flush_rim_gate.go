@@ -61,8 +61,8 @@ func (rp *rimPlane) clearOf(v r3.Vec, beta float64, sign int) bool {
 // operand; every true point of C lies on one side of S's plane P and meets P only on C's rim edges, shared with S
 // (§4.10). F is then either a carrier face in P flush with S, or a cylinder that meets P along its seam with such a
 // face and whose true contact with C is the seam's certified crossing of the rim (§4.11), or a planar face whose close
-// facets each lie beyond such a plane P (§4.12). C may end on several flush faces, so each neighbour S is tried. Past the
-// first, only faces proven to lie where they are held count (provenFace).
+// facets each lie beyond such a plane P (§4.12). C may end on several flush faces, so each neighbour S is tried. Only faces
+// proven to lie where they are held count (provenFace).
 func (ff *FlushFaces) rimDefers(bmX *BoolMesh, F faceFacets, closeF []int, bmY *BoolMesh, C faceFacets, closeC []int) (bool, error) {
 	ox, oy := ff.opOf(bmX), ff.opOf(bmY)
 	if ox == nil || oy == nil || C.source == nil {
@@ -82,7 +82,18 @@ func (ff *FlushFaces) rimDefers(bmX *BoolMesh, F faceFacets, closeF []int, bmY *
 	tried := map[int]struct{}{}
 	beyond := map[int]struct{}{}
 	f0 := ox.head(bmX.Src[F.facets[0]])
-	first := true
+	// The cylinder of §4.11 is read from its own exact record.
+	if f0 == nil {
+		return false, nil
+	}
+	if f0.planar {
+		if ok, err := ox.provenFace(ff.budget, f0); err != nil || !ok {
+			return false, err
+		}
+	}
+	if ok, err := oy.provenFace(ff.budget, fc); err != nil || !ok {
+		return false, err
+	}
 	for _, cand := range edges {
 		if _, done := tried[cand.g]; done {
 			continue
@@ -105,22 +116,15 @@ func (ff *FlushFaces) rimDefers(bmX *BoolMesh, F faceFacets, closeF []int, bmY *
 		if !ok {
 			continue
 		}
-		if first {
-			if done, err := ff.contactOnRim(ox, F, closeF, oy, fs, C, closeC, rp, rims); err != nil || done {
-				return done, err
-			}
-		}
-		proven, err := ff.provenFaces(ox, f0, oy, fc, fs)
-		if err != nil {
+		if ok, err := oy.provenFace(ff.budget, fs); err != nil {
 			return false, err
+		} else if !ok {
+			continue
 		}
-		if proven && !first {
-			if done, err := ff.contactOnRim(ox, F, closeF, oy, fs, C, closeC, rp, rims); err != nil || done {
-				return done, err
-			}
+		if done, err := ff.contactOnRim(ox, F, closeF, oy, fs, C, closeC, rp, rims); err != nil || done {
+			return done, err
 		}
-		first = false
-		if !proven {
+		if !f0.planar {
 			continue
 		}
 		if err := ff.addBeyondRim(ox, f0, closeF, oy, fc, fs, rp, beyond); err != nil {
@@ -191,17 +195,6 @@ func (ff *FlushFaces) addBeyondRim(ox *flushOperand, f0 *flushFace, closeF []int
 		}
 	}
 	return nil
-}
-
-// provenFaces reports whether provenFace holds for f of ox and for fc and fs of oy.
-func (ff *FlushFaces) provenFaces(ox *flushOperand, f *flushFace, oy *flushOperand, fc, fs *flushFace) (bool, error) {
-	if ok, err := ox.provenFace(ff.budget, f); err != nil || !ok {
-		return false, err
-	}
-	if ok, err := oy.provenFace(ff.budget, fc); err != nil || !ok {
-		return false, err
-	}
-	return oy.provenFace(ff.budget, fs)
 }
 
 // provenFace reports whether f lies in its true plane (inTruePlane), and so does every neighbour that alone makes an
@@ -489,6 +482,9 @@ func (ff *FlushFaces) contactOnRim(ox *flushOperand, F faceFacets, closeF []int,
 	fw := ox.head(w)
 	if fw == nil {
 		return false, nil
+	}
+	if ok, err := ox.provenFace(ff.budget, fw); err != nil || !ok {
+		return false, err
 	}
 	v, err := ff.pair(bmX, fw.first, oy.bm, fs.first)
 	if err != nil || !v.Clear || v.Separated {
