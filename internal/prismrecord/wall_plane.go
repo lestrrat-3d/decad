@@ -69,7 +69,8 @@ const wallPlaneWork = 64
 // StateWallPlane sets face.TruePlane to the exact statement (topo.ExactTruePlane) when face is a straight wall of pp whose
 // tag holds the plane of every picked segment exactly (HoldsWall), so that a mesh Boolean need not read that plane off
 // rounded corners (agent-docs/faceted-source-retention-design.md §3.7). It asks nothing of a wall whose corners are all
-// exact, since those say the same. face has its loops.
+// exact, since those say the same, unless StateExactWalls is set, and then it states only the exact plane. face has its
+// loops.
 func (pp Payload) StateWallPlane(face *topo.Face, segments []sectionrecord.CurveSegment, picked []int) {
 	if !pp.wallPlaneAsked(face) {
 		return
@@ -85,7 +86,7 @@ func (pp Payload) StateWallPlane(face *topo.Face, segments []sectionrecord.Curve
 			return
 		}
 		if !pp.HoldsWall(tag.Frame, line) {
-			if len(picked) == 1 {
+			if len(picked) == 1 && hasRoundedCorner(face) {
 				t := face.Truth()
 				t.Drawn = &topo.DrawnPlane{Frame: pp.Frame, Move: pp.Xform,
 					Start: [2]float64{line.Start.U, line.Start.V}, End: [2]float64{line.End.U, line.End.V}}
@@ -97,11 +98,17 @@ func (pp Payload) StateWallPlane(face *topo.Face, segments []sectionrecord.Curve
 	face.TruePlane = topo.ExactTruePlane(tag)
 }
 
-// wallPlaneAsked reports whether face is a planar wall of an undisplaced section with a rounded corner.
+// wallPlaneAsked reports whether face is a planar wall of an undisplaced section whose plane is worth stating: one with a
+// rounded corner, or any one under StateExactWalls.
 func (pp Payload) wallPlaneAsked(face *topo.Face) bool {
 	if _, ok := face.Surface.(surfacegeom.Plane); !ok || pp.SectionDelta != 0 {
 		return false
 	}
+	return pp.StateExactWalls || hasRoundedCorner(face)
+}
+
+// hasRoundedCorner reports whether some corner of face has a bound above zero and every bound is finite.
+func hasRoundedCorner(face *topo.Face) bool {
 	rounded := false
 	for _, loop := range face.Loops {
 		for _, ce := range loop.CoEdges {

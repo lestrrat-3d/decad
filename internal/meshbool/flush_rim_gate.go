@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/surfacenormal"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -349,8 +350,14 @@ func (ff *FlushFaces) sideOfRim(oy *flushOperand, fc *flushFace, edges []outline
 			}
 			kind[e.g] = k
 		}
+		straightness := k
 		if k == 0 {
-			return nil, nil, false, nil
+			// The source line speaks for this segment alone, so kind keeps no answer for the neighbour.
+			clear, err := rp.sourceLineClear(ff.budget, oy, fc.source, e)
+			if err != nil || !clear {
+				return nil, nil, false, err
+			}
+			straightness = 1
 		}
 		for _, v := range [2]int{e.a, e.b} {
 			if rp.at(bm.Verts[v]).Sign() == 0 {
@@ -362,7 +369,7 @@ func (ff *FlushFaces) sideOfRim(oy *flushOperand, fc *flushFace, edges []outline
 				if k == 3 {
 					kind[e.g] = 2
 				}
-			} else if k == 1 && !rp.clearOf(bm.Verts[v], reach[v], rp.sense) {
+			} else if straightness == 1 && !rp.clearOf(bm.Verts[v], reach[v], rp.sense) {
 				return nil, nil, false, nil
 			}
 		}
@@ -373,6 +380,54 @@ func (ff *FlushFaces) sideOfRim(oy *flushOperand, fc *flushFace, edges []outline
 		}
 	}
 	return rp, rims, true, nil
+}
+
+// sourceLineClear binds one held outline segment to the unique shared source
+// line. Its finite endpoints clear the rim plane, so the whole line does.
+func (rp *rimPlane) sourceLineClear(budget *proofbound.WorkBudget, op *flushOperand, face *topo.Face, held outlineEdge) (bool, error) {
+	neighbour := op.head(held.g)
+	if face == nil || neighbour == nil || neighbour.source == nil || face == neighbour.source ||
+		face.Source != nil || neighbour.source.Source != nil || face.RetainedTag || neighbour.source.RetainedTag {
+		return false, nil
+	}
+	var line *topo.Edge
+	for _, loop := range face.Loops {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
+		for _, use := range loop.CoEdges {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
+			edge := use.Edge
+			if edge == nil || len(edge.Faces) != 2 || !slices.Contains(edge.Faces, neighbour.source) ||
+				!slices.Contains(edge.Faces, face) {
+				continue
+			}
+			if line != nil {
+				return false, nil
+			}
+			line = edge
+		}
+	}
+	if line == nil || line.RetainedCurve || line.Start == nil || line.End == nil {
+		return false, nil
+	}
+	if _, ok := line.Curve.(surfacegeom.Line3); !ok {
+		return false, nil
+	}
+	a, b := op.bm.Verts[held.a], op.bm.Verts[held.b]
+	start, end := line.Start, line.End
+	if start.Bound.Kind() != units.Length || end.Bound.Kind() != units.Length ||
+		start.Bound.Base() != 0 || end.Bound.Base() != 0 || a == b ||
+		!(a == start.Position && b == end.Position || a == end.Position && b == start.Position) {
+		return false, nil
+	}
+	if err := budget.SpendWork(2); err != nil {
+		return false, err
+	}
+	return rp.clearOf(a, op.bm.VertexBound[held.a], rp.sense) &&
+		rp.clearOf(b, op.bm.VertexBound[held.b], rp.sense), nil
 }
 
 // rimCircle reads every edge C shares with neighbour face g as an arc a builder proved exact (CurveBounded with a

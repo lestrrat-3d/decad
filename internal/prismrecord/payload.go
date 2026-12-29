@@ -127,6 +127,9 @@ type Payload struct {
 	// InsetBlend marks a carrier rewrite whose walls lack a direction
 	// certificate. A placement rebuilds them under the same restriction.
 	InsetBlend bool
+	// StateExactWalls has Build ask StateWallPlane of walls whose corners are all exact too. A composite sweep sets it
+	// for the one Build of a run whose corners get their bounds only in the joined mesh. A recorded payload holds false.
+	StateExactWalls bool
 }
 
 // SurveyClass names the payload class a staged survey diagnostic reports

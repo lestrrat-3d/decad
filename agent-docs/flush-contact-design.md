@@ -554,7 +554,12 @@ neighbour), with S's plane P read exactly. Every true point of C must lie strict
 - every other edge is either straight and shared with a planar neighbour, with each end beyond its reach from P (the
   larger of `ρ` (§4.3) and `β`) or a rim end, or an arc a builder proved exact (`CurveBounded` with a zero `CurveBound`)
   on a circle whose axis runs along P and crosses C's plane, whose centre lies on C's side at a distance of at least its
-  radius. A circle that touches P must have an end on P at a rim end.
+  radius. A circle that touches P must have an end on P at a rim end;
+- where neither proof applies, a held outline segment may stand for a straight edge when it matches the two exact
+  endpoints of the unique shared `Line3` edge of the two source faces, in either order. Both source faces must carry
+  their own records, both source endpoints must have zero displacement, and both held endpoints must clear P strictly
+  on C's side, with their mesh bounds included and beyond their reach. The finite source segment stays on that side
+  because its signed distance from P is affine along the segment. The proof applies to this outline segment alone.
 
 So the true C meets P only along its rim, which lies in S's closure. C may have several such neighbours S, and
 each is tried. C, S and a planar F must be proven faces (§4.12), because a held contact in P may be a gap when a wall's
