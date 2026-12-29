@@ -13,7 +13,7 @@ import (
 // (keepsStated). Before that a face must have a shape the writer writes, which only its surface kind and the kinds and number of
 // its edges decide:
 //   - a plane, loops that are a single full circle or a chain of lines and arcs;
-//   - a cylinder, two one-circle loops, or one loop of lines closed by arcs or ellipses;
+//   - a cylinder, two loops that each go once round (a full circle, or arcs), or one loop of lines closed by arcs or ellipses;
 //   - a cone, two one-circle loops, one that ends in its tip, or a patch of arcs and generators;
 //   - a sphere, one circle, or a patch of arcs of great circles;
 //   - a torus, a whole turn, a pipe bend, a patch of parallels and meridians, or a horn torus's three-edge patch.
@@ -50,11 +50,7 @@ func admitStatedSTEP(ctx context.Context, body *decad.Body) (map[*decad.Face]cyl
 			if len(loops) != 2 {
 				return nil, false, nil
 			}
-			for _, loop := range loops {
-				if !supportsAnalyticCircleLoop(loop) {
-					return nil, false, nil
-				}
-			}
+			// orientFullCylinderWall refuses a loop that is not one turn about the axis.
 			if loops[0].CoEdges()[0].Start().Position().Value == loops[1].CoEdges()[0].Start().Position().Value {
 				return nil, false, nil
 			}

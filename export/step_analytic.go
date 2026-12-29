@@ -497,6 +497,9 @@ func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.F
 	surface := b.Add(ap214.CylindricalSurface("", b.addPlacement(cylinder.Origin, cylinder.Axis, orientation.reference),
 		step.Real(radius)))
 	sameSense, reverse := orientation.sameSense, orientation.reverse
+	if len(loops[0].CoEdges()) > 1 || len(loops[1].CoEdges()) > 1 {
+		return b.addSplitRimWall(ctx, surface, orientation, loops)
+	}
 	firstEdge, err := b.addEdge(first.Edge())
 	if err != nil {
 		return 0, err
@@ -548,6 +551,33 @@ func (b *analyticSTEPBuilder) addTwoCircleWall(surface step.Reference, wall cyli
 		bounds = append(bounds, b.Add(ap214.FaceBound("", loop, true)))
 	}
 	return b.Add(ap214.AdvancedFace("", surface, wall.sameSense, bounds...))
+}
+
+// addSplitRimWall is addTwoCircleWall for a wall with a rim split into arcs: each rim is its own bound, and there is no seam.
+func (b *analyticSTEPBuilder) addSplitRimWall(
+	ctx context.Context, surface step.Reference, wall cylinderWallOrientation, loops []*decad.Loop,
+) (step.Reference, error) {
+	bounds := make([]step.Reference, 0, len(loops))
+	for _, loop := range loops {
+		coedges := loop.CoEdges()
+		oriented := make([]step.Reference, 0, len(coedges))
+		for i := range coedges {
+			if err := ctx.Err(); err != nil {
+				return 0, err
+			}
+			ce := coedges[i]
+			if wall.reverse {
+				ce = coedges[len(coedges)-1-i]
+			}
+			edge, err := b.addEdge(ce.Edge())
+			if err != nil {
+				return 0, err
+			}
+			oriented = append(oriented, b.Add(ap214.OrientedEdge("", edge, ce.IsForward() != wall.reverse)))
+		}
+		bounds = append(bounds, b.Add(ap214.FaceBound("", b.Add(ap214.EdgeLoop("", oriented...)), true)))
+	}
+	return b.Add(ap214.AdvancedFace("", surface, wall.sameSense, bounds...)), nil
 }
 
 // onOneMeridian reports whether p and q lie on one side of the line (origin, axis) and in one plane through it, within
@@ -602,17 +632,44 @@ func orientFullWall(face *decad.Face, origin, axis r3.Vec) (cylinderWallOrientat
 	}
 	var mismatch [2]bool
 	for i, ce := range coedges {
-		circle, isCircle := ce.Edge().Curve().(decad.Circle3)
-		if !isCircle {
+		counterClockwise, ok := rimRunsCounterClockwise(loops[i], axis)
+		if !ok {
 			return cylinderWallOrientation{}, false, nil
 		}
 		lower := height(ce) < height(coedges[1-i])
 		wantCounterClockwise := lower == sameSense
-		forward := wantCounterClockwise == (circle.Axis.Dot(axis) > 0)
-		mismatch[i] = forward != ce.IsForward()
+		mismatch[i] = counterClockwise != wantCounterClockwise
 	}
 	orientation := cylinderWallOrientation{reference: reference, sameSense: sameSense, reverse: mismatch[0]}
 	return orientation, mismatch[0] == mismatch[1], nil
+}
+
+// rimRunsCounterClockwise reads a wall's end loop as one turn about axis and says which way its coedges walk it. The loop is
+// one full circle, or a chain of arcs that all run the same way and whose sweeps add to one turn: a rim that neighbouring
+// faces split. ok is false for any other loop. How far the arcs lie off the wall is keepsStated's to bound.
+func rimRunsCounterClockwise(loop *decad.Loop, axis r3.Vec) (bool, bool) {
+	coedges := loop.CoEdges()
+	if circle, whole := coedges[0].Edge().Curve().(decad.Circle3); whole && len(coedges) == 1 {
+		return coedges[0].IsForward() == (circle.Axis.Dot(axis) > 0), true
+	}
+	counterClockwise, total := false, 0.0
+	for i, ce := range coedges {
+		arc, ok := ce.Edge().Curve().(decad.Arc3)
+		if !ok || !(math.Abs(arc.Axis.Dot(axis)) > 0.5) {
+			return false, false
+		}
+		sweep, ok := arcSweep(ce.Edge(), arc)
+		if !ok {
+			return false, false
+		}
+		runs := ce.IsForward() == (arc.Axis.Dot(axis) > 0)
+		if i > 0 && runs != counterClockwise {
+			return false, false
+		}
+		counterClockwise, total = runs, total+sweep
+	}
+	// A closed chain that runs one way turns a whole number of times, so half a turn either side of one turn settles it.
+	return counterClockwise, math.Abs(total-2*math.Pi) < math.Pi
 }
 
 // arcSweep is an arc edge's counter-clockwise sweep about its own Axis from
