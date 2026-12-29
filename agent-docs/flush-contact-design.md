@@ -821,7 +821,7 @@ class "coplanar planar faces of a mesh Boolean's two operands", no new root adap
 - Files: `internal/facemerge/merge.go`, `internal/facemerge/merge_test.go`, `agent-docs/union-face-merge-design.md`.
 - Work: §5. Test U7.
 - Depends on: Task 1 (for the design doc).
-- Done when: `go test ./internal/facemerge/ && go test . -run 'TestUnionFaceMerge'` pass; lint clean.
+- Done when: `go test ./internal/facemerge/ && go test .` (run in CI) pass; lint clean.
 
 ### Task 3: Flush faces, live
 
@@ -833,6 +833,6 @@ class "coplanar planar faces of a mesh Boolean's two operands", no new root adap
 - Work: §4.1–§4.8 for the live pass. Tests U8, U9, R1–R9, A1, and every §10.4 flip.
 - Depends on: Tasks 1, 2.
 - Done when: `go test ./internal/meshbool/ ./internal/booleaneval/ ./internal/facemerge/ ./internal/flushface/`
-  pass; `go test . ./apitest/ -run 'FlushContact|UnionFaceMerge|Coplanar|Seat|Contact'` passes;
+  pass; `go test . ./apitest/` (run in CI) passes;
   `go test . ./apitest/ -run '^TestCI'` passes; lint clean; CI green.
 

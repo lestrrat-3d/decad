@@ -583,7 +583,7 @@ the exact path" (Task 11); the focused cases; no new root adapter.
 - **Pattern refs:** `CapRecord` handling in `facetedrecord/source_tag.go`, `assemble.go` and `boolshift/moved_tag.go`;
   `Payload.SurfaceBounds` for the binding.
 - **Tests:** U2, U3, U4; a facemerge case where equal carriers survive a merge and unequal ones drop.
-- **Done when:** `go test ./internal/planecarrier/ ./internal/prismrecord/ ./internal/facetedrecord/ ./internal/booleaneval/ ./internal/facemerge/ -run 'Carrier' -count=1` passes.
+- **Done when:** `go test ./internal/planecarrier/ ./internal/prismrecord/ ./internal/facetedrecord/ ./internal/booleaneval/ ./internal/facemerge/ -count=1` (run in CI) passes.
 
 ### Task 4: Snap core
 
@@ -598,7 +598,7 @@ the exact path" (Task 11); the focused cases; no new root adapter.
 - **Pattern refs:** `SetExactFacets` (`internal/meshbool/face_exact.go`); `HeldFolds` pair test
   (`held_embedding.go`); box tree in `held_embedding_tree.go`; `setDepthBlocks`, `NewParityMesh`.
 - **Tests:** U5, U5b, U6.
-- **Done when:** `go test ./internal/meshbool/ -run 'TestSnap' -count=1` passes.
+- **Done when:** `go test ./internal/meshbool/ -count=1` (run in CI) passes.
 
 ### Task 5: Snapped vertices in operand prep, contact and the gate
 
@@ -612,7 +612,7 @@ the exact path" (Task 11); the focused cases; no new root adapter.
 - **Depends on:** 4.
 - **Tests:** U7 for `Intersect` (rational boxes snapped by a test helper in `rational_box_test.go`).
 - **Done when:** `go test ./internal/meshbool/ -count=1` and
-  `go test -tags snappoison ./internal/meshbool/ -run 'TestRationalBox|TestSnap' -count=1` pass, and the PR classifies
+  `go test -tags snappoison ./internal/meshbool/ -count=1` (run in CI) pass, and the PR classifies
   every audit hit in these files.
 
 ### Task 6: Snapped vertices in parity, cutting and the stitch
@@ -638,7 +638,7 @@ the exact path" (Task 11); the focused cases; no new root adapter.
 - **What:** §7, live and replay; booleaneval passes `StitchOptions.Carriers` and the replay `carriers` argument.
 - **Depends on:** 3.
 - **Tests:** U8.
-- **Done when:** `go test ./internal/meshbool/ -run 'TestSimplifyPlanar|TestReplaySimplify' -count=1` passes.
+- **Done when:** `go test ./internal/meshbool/ -count=1` (run in CI) passes.
 
 ### Task 8: Benchmark baseline
 
@@ -658,7 +658,7 @@ the exact path" (Task 11); the focused cases; no new root adapter.
 - **Depends on:** 5, 6, 7, 8.
 - **Tests:** C1–C3, P1; §11.4 flips.
 - **Done when:** `go test ./apitest/ -run 'TestCarrierContact' -count=1`,
-  `go test -tags snappoison ./apitest/ ./internal/booleaneval/ -run 'TestCarrierContact|Carrier' -count=1` and
+  `go test -tags snappoison ./apitest/ ./internal/booleaneval/ -count=1` (run in CI) and
   `go test . ./apitest/ -run '^TestCI' -count=1` pass, and the PR carries `benchstat` of `BenchmarkCarrierFlush` and
   `BenchmarkR9a0035783f897a80` on Task 9's parent and on Task 9 (crossing within 5%).
 
@@ -678,7 +678,7 @@ the exact path" (Task 11); the focused cases; no new root adapter.
   `Fillet` of another lateral edge of it all succeed; a revolve with a chamfered slope meridian corner keeps that wall
   on its cone (independent case for the module boundary gate).
 - **Done when:** `go test ./internal/offset2d/ ./internal/boundarywalk/ ./internal/momentinput/ -count=1` and
-  `go test ./apitest/ . -run 'Chamfer|SectionChamferSupport' -count=1` pass.
+  `go test ./apitest/ . -count=1` (run in CI) pass.
 
 ### Task 11: Rational R1 chamfer feet (D1)
 
@@ -689,7 +689,7 @@ the exact path" (Task 11); the focused cases; no new root adapter.
 - **What:** §8.2.
 - **Depends on:** 3; exact-chamfer §10's slab term and feet, which create `line_exact.go` and both tests.
 - **Tests:** U10; exact-chamfer R1–R5 updated to the rational feet.
-- **Done when:** `go test ./internal/retainedblend/ . -run 'Chamfer' -count=1` passes.
+- **Done when:** `go test ./internal/retainedblend/ . -count=1` (run in CI) passes.
 
 ### Task 12: Repro-stage contact tests
 
