@@ -741,6 +741,13 @@ jobs:
             timeout: "10m"
             part: "1"
           - os: ubuntu-latest
+            group: meshbool
+            race: "-race"
+            shard: ""
+            packages: "./internal/meshbool/"
+            timeout: "10m"
+            part: "2"
+          - os: ubuntu-latest
             group: public
             race: "-race"
             shard: ""
@@ -842,8 +849,8 @@ jobs:
         if: matrix.group != 'packages' && matrix.group != 'meshbool' && matrix.group != 'dynamics'
         run: go test -race -count=1 -v -timeout 10m ${{ matrix.packages }}
 
-      # meshbool is one package that takes too long for one runner, so two runners each take every other
-      # name from the binary's own list. A new test lands in one of the two without any list to edit.
+      # meshbool is one package that takes too long for one runner, so three runners each take every third
+      # name from the binary's own list. A new test lands in one of the three without any list to edit.
       - name: Run meshbool race tests (one part)
         if: matrix.group == 'meshbool'
         shell: bash
@@ -853,7 +860,7 @@ jobs:
           cd internal/meshbool
           tests="$(../../meshbool.test -test.list '.*' | awk -v part='${{ matrix.part }}' '
             /^(Test|Fuzz|Example)/ {
-              if (n++ % 2 == part) {
+              if (n++ % 3 == part) {
                 printf "%s|", $0
               }
             }
