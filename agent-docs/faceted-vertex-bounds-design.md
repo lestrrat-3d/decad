@@ -878,7 +878,8 @@ is a held check, which results inherit. `ContactPair` refuses until every such c
 (`topo.RequireHeldChecksStated`), and `Tessellate` states its bound subject to those checks, as it states `Boundary`. Prism,
 cup, brep, draft, slanted prism and patch meshes with one shell face outward by construction, and no check proves it
 (`topobuild.RequireShellWinding` audits two shells or more). An inward operand would swap inside and outside and could give
-a bound that is too small, and the stitch and result audit do not always refuse it. So both late readings, capped or not,
+a bound that is too small, and the stitch and result audit do not always refuse it. A mesh Boolean refuses such an
+operand (evaluator-design.md §9), and a static contact query prepares none. So both late readings, capped or not,
 state no bound unless both operands have positive signed volume (`tessellation.OrientationSign`). That reads the total sign
 only: one inward shell of a multi-shell operand is left to `RequireShellWinding`.
 
