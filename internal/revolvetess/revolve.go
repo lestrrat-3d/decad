@@ -136,7 +136,7 @@ type revolvePlan struct {
 	// audit, and the face bounds, run at each level.
 	verify Level
 	// turn holds the section gaps of the attempt at the current counts, once a direct read has measured them. direct
-	// says that a direct read admitted the attempt past the per-mesh facet ceiling, and uncounted that its facet
+	// says that a direct read alone admits the attempt (keptRevolve.direct), and uncounted that its facet
 	// pairs were not counted against theirs.
 	turn      *turnGaps
 	direct    bool

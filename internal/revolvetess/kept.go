@@ -41,7 +41,7 @@ type keptRevolve struct {
 	cellSlack                    float64
 	cellVolume                   float64
 	chords                       []errorCell
-	// direct says that a direct read admitted the mesh past the per-mesh facet ceiling.
+	// direct says that a direct read alone admits the mesh: past the per-mesh facet ceiling, or by the unordered pair search.
 	direct bool
 }
 
@@ -73,7 +73,7 @@ func checkFacets(ctx context.Context, p *revolvePlan, verts []r3.Vec, tris [][3]
 	// stays here, because that refusal is what chords an operand coarser.
 	verts, tris = slices.Clone(verts), slices.Clone(tris)
 	pairs := p.work.pairs
-	bothRefused := false
+	bothRefused, unordered := false, false
 	// A direct read does not count the pairs of a mesh the section alone proves apart. It takes the room
 	// displacement where the proof holds there, and else coord.
 	proven := false
@@ -92,8 +92,11 @@ func checkFacets(ctx context.Context, p *revolvePlan, verts []r3.Vec, tris [][3]
 	}
 	prepare := func() (revolvemesh.RevolveFacetAudit, error) {
 		facets, err := revolvemesh.PrepareRevolveFacetAudit(proofbound.NewWorkBudget(ctx), verts, tris, delta)
+		if unordered {
+			facets = facets.Unordered()
+		}
 		if err == nil && !proven {
-			if delta > coord {
+			if delta > coord && !unordered {
 				bothRefused, err = pairs.CheckRoom(ctx, facets, coord)
 			} else {
 				err = pairs.Check(ctx, facets)
@@ -107,6 +110,21 @@ func checkFacets(ctx context.Context, p *revolvePlan, verts []r3.Vec, tris [][3]
 		delta, pairs = coord, p.work.pairs
 		facets, err = prepare()
 	}
+	// A direct read of a partial turn that the searches above refuse at the work ceiling asks the unordered one, which
+	// charges less. Meshes they admit never reach it, and it admits the mesh for direct reads alone.
+	if !p.rp.Full && topo.DirectRead(ctx) && revolvemesh.IsPairWorkLimit(err) && ctx.Err() == nil {
+		unordered = true
+		delta, pairs = math.Max(room, coord), p.work.pairs
+		facets, err = prepare()
+		if revolvemesh.IsPairWorkLimit(err) && delta > coord && ctx.Err() == nil {
+			delta, pairs = coord, p.work.pairs
+			facets, err = prepare()
+		}
+		if err == nil {
+			p.direct = true
+			topo.MarkDirectAdmission(ctx)
+		}
+	}
 	p.work.pairs = pairs // a refusal's work counts too (revolveWork)
 	if err != nil {
 		return nil, err
@@ -119,6 +137,9 @@ func checkFacets(ctx context.Context, p *revolvePlan, verts []r3.Vec, tris [][3]
 			var err error
 			if facets, err = revolvemesh.PrepareRevolveFacetAudit(proofbound.NewWorkBudget(ctx), verts, tris, delta); err != nil {
 				return err
+			}
+			if unordered {
+				facets = facets.Unordered()
 			}
 		}
 		return apart(ctx, facets, delta)

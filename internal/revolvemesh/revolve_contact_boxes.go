@@ -25,6 +25,8 @@ type RevolveFacetAudit struct {
 	tris  [][3]int
 	boxes [][2]r3.Vec
 	delta float64
+	// unordered says that the unordered pair search finds the candidate pairs (Unordered).
+	unordered bool
 }
 
 // PrepareRevolveFacetAudit proves positive area before beginning pair work.
@@ -98,7 +100,8 @@ func (a RevolveFacetAudit) Audit(budget *proofbound.WorkBudget, charged uint64) 
 func (a RevolveFacetAudit) AuditWithMemo(ctx context.Context, memo *revolvecontactmemo.Memo, chord float64, charged uint64) (uint64, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	const ceiling = proofbound.MaxFacetPairTestsPerCall
-	if memo == nil || charged > ceiling {
+	// The memo's key does not name the search, and the unordered search admits meshes the others refuse.
+	if memo == nil || charged > ceiling || a.unordered {
 		return a.Audit(budget, charged)
 	}
 	key, ok := revolvecontactmemo.NewKey(ctx, a.verts, a.tris, chord, a.delta, charged)
@@ -131,7 +134,11 @@ func (a RevolveFacetAudit) AuditWithMemo(ctx context.Context, memo *revolveconta
 }
 
 func (a RevolveFacetAudit) audit(budget *proofbound.WorkBudget, charged uint64) (revolvecontactmemo.Work, error) {
-	return auditRevolveBoxes(budget, a.boxes, a.tris, a.delta, charged, func(margin float64) (revolveRowPairs, error) {
+	list := adaptiveContactCandidates
+	if a.unordered {
+		list = unorderedContactCandidates
+	}
+	return auditRevolveBoxes(budget, a.boxes, a.tris, a.delta, charged, list, func(margin float64) (revolveRowPairs, error) {
 		pairs, err := newAllFacetPairs(budget, a.verts, a.tris, a.delta)
 		if err != nil {
 			return revolveRowPairs{}, err
@@ -145,6 +152,7 @@ func (a RevolveFacetAudit) audit(budget *proofbound.WorkBudget, charged uint64) 
 }
 
 func auditRevolveBoxes(budget *proofbound.WorkBudget, boxes [][2]r3.Vec, tris [][3]int, delta float64, charged uint64,
+	list func(*revolveCandidateBudget, [][2]r3.Vec, [][3]int, float64) ([][]int32, error),
 	prepare func(margin float64) (revolveRowPairs, error),
 ) (revolvecontactmemo.Work, error) {
 	margin := proofbound.ProductUpper(2, delta)
@@ -156,7 +164,7 @@ func auditRevolveBoxes(budget *proofbound.WorkBudget, boxes [][2]r3.Vec, tris []
 		return revolvecontactmemo.Work{}, revolveFacetPairWorkLimit()
 	}
 	scan := revolveCandidateBudget{parent: budget, remaining: ceiling - charged}
-	rows, err := adaptiveContactCandidates(&scan, boxes, tris, margin)
+	rows, err := list(&scan, boxes, tris, margin)
 	work := revolvecontactmemo.Work{Scan: scan.used, Total: scan.used}
 	if errors.Is(err, proofbound.ErrWallWorkBudget) {
 		return work, revolveFacetPairWorkLimit()
@@ -630,7 +638,11 @@ func (a RevolveFacetAudit) CheckWork(ctx context.Context, charged uint64) (uint6
 		return 0, fmt.Errorf("%w: revolve facet audit has no finite margin", decaderr.ErrUnsupported)
 	}
 	scan := revolveCandidateBudget{parent: proofbound.NewWorkBudget(ctx), remaining: ceiling - charged}
-	count, err := countContactCandidates(&scan, a.boxes, a.tris, len(a.verts), margin)
+	counter := countContactCandidates
+	if a.unordered {
+		counter = countUnorderedCandidates
+	}
+	count, err := counter(&scan, a.boxes, a.tris, len(a.verts), margin)
 	if errors.Is(err, proofbound.ErrWallWorkBudget) {
 		return scan.used, revolveFacetPairWorkLimit()
 	}
