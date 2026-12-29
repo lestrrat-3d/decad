@@ -122,9 +122,9 @@ longest edge (the longest is the diagonal of a bore's strip), then the other
 directions in its plane, then the rest. A direction within about 18° of an
 earlier one is left out to spend the distances on different ones; a narrow
 opening can be missed that way. A mesh whose index is not clean gets no chain,
-since each distance would read every triangle. A point left undecided costs that
-fixed number of floating-point index searches at most, except where the exact
-check refuses the chain.
+since each distance would read every triangle. A point left undecided costs that fixed
+number of floating-point index searches, and `maxOffWallScans` more (the path off
+a wall below), at most, except where the exact check refuses a chain.
 
 **Path to a larger ball.** A point location also decides a point the held mesh
 puts inside, such as one in a thin wall. Its chain ends in a ball with
@@ -135,6 +135,15 @@ directions and turns away from the nearest triangle wherever that makes the ball
 at least 1.1 times larger, so it leaves a thin wall for the thicker part of the
 body. It drops a direction once the ball falls below 9/10 of the first, and it
 spends the same `maxPreparedEscapeScans` distances (`PreparedMesh.reachesDeep`).
+
+**Path off a wall.** Near the wall of a long hole or groove every ball of a
+straight chain stays as small as the first, and the chain runs out of steps. A
+point location whose straight chains to the outside all fail therefore tries
+once more (`preparedWalk.outsideOffWall`). It steps away from the nearest
+triangle while each ball is at least 1.1 times the last, and follows the same
+directions from the larger ball it reaches, with its own
+`maxOffWallScans` distances, half of `maxPreparedEscapeScans`. The whole chain is checked as above, so the
+proof is unchanged. A point whose first such step does not grow takes no more.
 
 A point whose chains all stop stays undecided, and so does one the held mesh
 puts inside in a distance query, which takes no path to a larger ball. The proof is only as sound as `B`: an understated `B` lets a chain
@@ -170,6 +179,10 @@ outside. No nearest-face selection or local normal decides membership.
   path, also after a rotation (`apitest/point_location_free_path_test.go`). A
   tunnel longer than the walk's distances reach stays undecided after exactly
   that many (`internal/pointquery/escape_prepared_test.go`).
+- A point near the wall of a hole through a loft, mid-way along it, is located
+  outside by the path off a wall, also after a rotation
+  (`apitest/point_location_free_path_test.go`). A closed cavity stays undecided
+  (`internal/pointquery/escape_prepared_test.go`).
 - A rotated body answers in world coordinates. A sheet returns `ErrNotSolid`.
 - A canceled context, invalid point and invalid tolerance return their stated
   errors without changing the document.
