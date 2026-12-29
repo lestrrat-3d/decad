@@ -4392,3 +4392,5 @@
 15	1.20	TestContactPairReadsSurfaceDistance
 15	0.20	TestContactPairKeepsAManifoldAnswer
 15	0.20	TestContactPairPublishesNoNewManifold
+15	0.30	TestContactPairRefusesASelfCrossingTube
+15	0.20	TestLateSurfaceBoundOfFlushUnionOverMovedUnion

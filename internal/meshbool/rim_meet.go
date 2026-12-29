@@ -906,7 +906,13 @@ func meetPlaceOf(pair [2]*cornerMesh, side int, facets [3]int, verts [2]int, at 
 func (m *cornerMesh) unitNormal(f int) r3.Vec {
 	n, ok := m.normals[f]
 	if !ok {
-		n, _ = m.bm.Norms[f].Vec().Normalize()
+		if m.part == nil {
+			n, _ = m.bm.Norms[f].Vec().Normalize()
+		} else {
+			t := TriCorners(m.bm, f)
+			a := proof.DyVec(t[0])
+			n, _ = dyadicVec(proof.DvCross(proof.DvSub(proof.DyVec(t[1]), a), proof.DvSub(proof.DyVec(t[2]), a))).Normalize()
+		}
 		if m.normals == nil {
 			m.normals = map[int]r3.Vec{}
 		}

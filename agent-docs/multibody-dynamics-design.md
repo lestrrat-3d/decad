@@ -1765,7 +1765,8 @@ displacements one comparison, and reads no patch there.
 can lie from the point it stands for, which along a shallow crossing is much farther than the two surfaces lie apart
 (`faceted-vertex-bounds-design.md` §3.2.3). A static `ContactPair` query whose answer is `ContactBand` or
 `ContactUndecided` with no manifold reads each faceted body's `δ` again as that distance: the smaller of `Boundary` and the
-late bound (§3.2.6), at least what the surface checks state, times the pose's stretch (`facetedrecord.SurfaceDelta`). The
+late bound where that is capped (§3.2.6, "Two kinds"), at least what the surface checks state, times the pose's stretch
+(`facetedrecord.SurfaceDelta`). The
 producer states P1 and P2 (below) for it (§3.2.3, §3.2.6, "Both ways"), so every row above holds with it, far patches apart:
 this second reading takes the figure everywhere. A body with a wide bound keeps `δ`.
 
@@ -1773,7 +1774,8 @@ The distance from a held point may be to another face of the true body than the 
 manifold point: an answer with a manifold is not read again. The second answer replaces the first only where it has no
 manifold either, is `ContactSeparated` or `ContactBand`, and states no wider a gap bound.
 
-The first read of a body's late bound costs its window readings; the bound keeps the answer.
+The first read of a body's late bound costs its capped window readings; the bound keeps the answer. Each query that is read
+again also publishes a second time.
 
 **Touch width.** A held touch of a static `ContactPair` query may publish less than `2δ`. It reads only
 the two whole-body displacements at the query poses, `δA` and `δB`, `δ = δA + δB`, and two premises per
