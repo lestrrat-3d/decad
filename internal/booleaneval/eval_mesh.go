@@ -280,8 +280,9 @@ func overlapDiameter(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 		return 0, PairDiameter
 	}
 	d = target.Hi.Sub(target.Lo).Len()
-	// A held target chords nothing anew. A fresh one is meshed finer too, so its size may not be far below the pair's.
-	if _, held := a.Payload.(facetedrecord.Payload); !held && !(d*meshbool.TargetChordRatio >= dPair) {
+	// A held target chords nothing anew. A fresh one is meshed finer too, so its size may not be far below the pair's,
+	// and not so near it that the finer mesh gains little.
+	if _, held := a.Payload.(facetedrecord.Payload); !held && !(d*meshbool.TargetChordGain <= dPair && dPair <= d*meshbool.TargetChordRatio) {
 		return 0, PairDiameter
 	}
 	if d > 0 && d < dPair {

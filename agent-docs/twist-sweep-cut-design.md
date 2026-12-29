@@ -237,9 +237,10 @@ When the overlap exceeds the ratio threshold, a solid single-circle prism that c
 uses the target's inflated box diameter if the cutter enlarges the pair box. The bore wall lies
 inside the target. This keeps the length of the cutter outside the target from coarsening that wall
 before a shorter pocket meets it, and from widening the area and volume bounds of the result.
-A target that holds no mesh is meshed at that chord too. It takes the rule only where its diameter is at
-least 1/4 of the pair's (`meshbool.TargetChordRatio`), so a circle gets at most twice the facets it had. Retry a geometric refusal at the ordinary pair chord,
-and a work-limit refusal too where the target holds no mesh, since the rule meshed it finer than the pair asks.
+A target that holds no mesh is meshed at that chord too. It takes the rule only where the pair's
+diameter is between 1.5 and 4 times its own (`meshbool.TargetChordGain`, `meshbool.TargetChordRatio`). Below that the
+finer chord gains little, and above it a circle would get more than twice the facets it had.
+Retry a geometric refusal at the ordinary pair chord, and a work-limit refusal too where the target holds no mesh, since the rule meshed it finer than the pair asks.
 Return cancellation, other work-limit refusals, and unexpected evaluator errors immediately.
 
 Soundness. A mesh publishes the sagitta it took, and every proof reads that

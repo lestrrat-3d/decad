@@ -792,15 +792,15 @@ func (c *closeRegion) place(t []r3.Vec, strip *closeRegion, reach float64) (d [5
 		// The difference of the two origins rounds at its own scale and its sum
 		// with a corner at the scale of the two that go in, which may cancel, so
 		// size counts the difference and the corner. A strip's corners were cut
-		// at the scale of its whole facet, so size counts that facet too.
+		// at the scale of its whole facet, which pad counts too.
 		shift := strip.origin.Sub(c.origin)
 		far := math.Abs(shift.X) + math.Abs(shift.Y) + math.Abs(shift.Z)
 		for k, p := range t {
 			d[k] = shift.Add(p)
 			size = max(size, far+math.Abs(p.X)+math.Abs(p.Y)+math.Abs(p.Z))
 		}
-		size += c.size + strip.size
-		pad = size * clipRound / c.sine
+		size += c.size
+		pad = (size + strip.size) * clipRound / c.sine
 		return d, size, pad, !proofbound.IsNonFinite(proofbound.AbsSumUpper(reach, pad))
 	}
 	for k, p := range t {
@@ -855,8 +855,13 @@ func (c *closeRegion) partArea(t []r3.Vec, strip *closeRegion, reach float64, ac
 			return 0
 		}
 	}
-	// Each corner lies within 32·2⁻⁵³ of size from its exact place, and the part's outline is at most 2π·size long.
-	return proofbound.AbsSumUpper(polygonAreaUpper(part), size*size*clipRound)
+	// Each corner lies within 32·2⁻⁵³ of size from its exact place, and the part's outline is at most 2π·size long. A
+	// strip's corners are off by 11·2⁻⁵³ of its facet's size more.
+	off := size
+	if strip != nil {
+		off += strip.size / 2
+	}
+	return proofbound.AbsSumUpper(polygonAreaUpper(part), size*off*clipRound)
 }
 
 // clipWithin appends to dst the part of the convex polygon poly where n·p is at

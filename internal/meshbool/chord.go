@@ -49,6 +49,10 @@ const OverlapChordRatio = 8
 // round tool keeps the pair's chord. It limits the facets the finer chord adds: a circle takes at most twice as many.
 const TargetChordRatio = 4
 
+// TargetChordGain is how many times the pair's diameter must be a freshly meshed target's before such a Cut takes the
+// target's chord. A tool that sticks out by less gains little, and the Cut keeps the mesh of one that does not stick out.
+const TargetChordGain = 1.5
+
 // OverlapDiameter is the diameter of the two inflated boxes' common part, and
 // false when they share no volume. A Cut's operands are chorded by it: only
 // their common part can meet, so a short tool at one end of a long bar

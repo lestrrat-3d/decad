@@ -2453,7 +2453,8 @@ so `P` and `Q` are the two operands' patches and share only the rim.
     tag with no stated departure does not prove that, because a build rounds the lift of its origin: a wall that passes
     a flat face by `h` leaves an opening `2·sqrt(2·r·h)` wide. A flat face needs an exact `TruePlane`. A wall needs an
     operand that is a prism, and a rim about the tag's origin whose `CurveBound` is zero, which covers the lift, the
-    axis, the radius and the section's displacement. Any other wall is charged.
+    axis, the radius and the section's displacement. Any other wall is charged. So is a face that chords a curve or may
+    denote another surface (`ChordAllow`, `DenotationMayDiffer`), such as the flat wall of a chamfered curved loft.
   - A point of the flat facet then stays in the plane on its whole way.
   - A point of the wall facet starts strictly on that side, apart from a corner or an edge in the plane. It ends on the
     same closed side, so it stays strictly there until the end of its way. The points of such an edge have no area, and
@@ -2481,19 +2482,20 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   `gapStrip.along`). The gap is highest in the middle of a facet, where the facet's bound is the gap itself.
 - **Rounding of a clip.** `closeRegion` clips a facet to the half-spaces about another one in floats. Write `u` for
   2⁻⁵³, `s` for the largest sine of the triangle that names the half-spaces, and `L` for `size`, the sum of its two
-  edge lengths there and of the largest corner read, and for a strip of a wall the edge lengths of its facet too. Only a reach below `2L` cuts anything, because every reading is
-  at most `L`.
+  edge lengths there and of the largest corner read. Write `W` for the edge lengths of the facet a strip of a wall is
+  cut from, 0 for a whole facet. Only a reach below `2L` cuts anything, because every reading is at most `L`.
   - Any float vector `n` bounds the points near a triangle by the largest `n·p` over its corners plus the reach, so
     only that largest value matters, not whether `n` is the true normal. The cross product of the edges is off by
     `3u` of the product of their lengths and is `s` of it long, so the corners read at most `10u·L/s` past the plane.
   - The reach along `n` rounds by `8u·L`, the sum of the limit by `4u·L`, and a dot product by `4u·L`.
   - A clipped corner is found from two corners read `4u·L` off, by a ratio that is off by `4u` of itself. It lies within
     `5u·L` of a point of the edge, whose reading is within `20u·L` of the limit. After the first difference and six
-    clips a corner is off by at most `32u·L`. A strip's corners come from two more clips at the scale `W` of its facet,
-    `11u·W`. `L` counts `W` beside the other lengths, so the sum is still at most `32u·L`.
-  - These add up to `78u·L/s`. The reach is widened by `256u·L/s` (`clipRound`), so no point within the reach is cut off.
-  - Corners that each move by `32u·L` change the area by at most that times the outline, which is at most `2π·L` long:
-    `202u·L²`. The area is widened by `256u·L²`.
+    clips a corner is off by at most `32u·L`. A strip's corners come from two more clips at the scale `W`, so
+    they are off by `11u·W` more.
+  - These add up to `(78u·L + 11u·W)/s`. The reach is widened by `256u·(L + W)/s` (`clipRound`), so no point within the
+    reach is cut off.
+  - Corners that each move by `32u·L + 11u·W` change the area by at most that times the outline, which is at most `2π·L`
+    long: `202u·L² + 70u·L·W`. The area is widened by `256u·L² + 128u·L·W`.
 - **Limit.** The result still does not hold such an opening as a face. Where the
   wider bound stays within the tolerance `Verify` reads the body as `Sound`,
   although a narrow opening within the held bounds may be missing. The body's

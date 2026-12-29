@@ -15,6 +15,8 @@ import (
 // its origin and states no departure for that. walls are owner's displaced walls.
 //
 //   - A flat face counts when its TruePlane is exact (planarFaceTruth).
+//   - A face that chords a curve, or may denote another surface, does not count. The wall of a chamfered curved loft
+//     has an exact plane, but the loft it stands for bulges out of it.
 //   - A round wall counts on a prism, when a rim about the tag's origin has a proven bound of zero. That bound covers
 //     the lift of the center, the tilt of the axis, the radius and the section's displacement.
 func exactSurfaces(owner *topo.Body, m *topo.Mesh, walls map[*topo.Face]struct{}) func(facet int) meshbool.TrueSurface {
@@ -24,7 +26,7 @@ func exactSurfaces(owner *topo.Body, m *topo.Mesh, walls map[*topo.Face]struct{}
 			return none
 		}
 		f := m.Source[facet]
-		if _, displaced := walls[f]; displaced || f.InsetPlane {
+		if _, displaced := walls[f]; displaced || f.InsetPlane || f.DenotationMayDiffer || f.ChordAllow != 0 {
 			return none
 		}
 		switch tag := f.Surface.(type) {
