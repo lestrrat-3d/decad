@@ -984,8 +984,9 @@ answers.
 The twin reaches its own answer by building the admitted analytic payload, so
 it reads `nextProducerID` to name that body, but it never commits: provenance
 does not advance, no operand retires, no body registers, and the built body never
-leaves the evaluator. The overlap-area reading builds one such payload per
-measured arrangement cell and keeps the same promise for every one of them.
+leaves the evaluator. The overlap-area reading records one such payload per
+measured arrangement cell, builds only those §4.5 leaves to the builder, and
+keeps the same promise for every one of them.
 None of the three paths builds or registers a transient `Body` in the
 document.
 
