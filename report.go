@@ -75,6 +75,7 @@ const (
 	DiagJointBoxBudgetExhausted       = report.DiagJointBoxBudgetExhausted
 	DiagUnprovenConnection            = report.DiagUnprovenConnection
 	DiagSharpInnerCorner              = report.DiagSharpInnerCorner
+	DiagSharpOuterCorner              = report.DiagSharpOuterCorner
 	DiagTouchWithinWidth              = report.DiagTouchWithinWidth
 )
 

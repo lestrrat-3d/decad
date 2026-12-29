@@ -136,7 +136,7 @@ func (s Shapes) open(ctx context.Context, found *verifyrun.Report, cfg verifyopt
 		switch {
 		case d.Status == report.Violating || d.Status == report.Interfering || d.Code == report.DiagSurveyPrerequisite:
 			// It is proven, or it repeats what the validity says.
-		case d.Code == report.DiagSharpInnerCorner:
+		case d.Code == report.DiagSharpInnerCorner || d.Code == report.DiagSharpOuterCorner:
 			// No second shape can answer it (keepSharpCorner).
 		case d.Pair != nil:
 			for _, n := range []*topo.Body{d.Pair.A, d.Pair.B} {
@@ -391,12 +391,14 @@ func (r *reading) readRows(ctx context.Context, found *verifyrun.Report, open ma
 		c.Body, c.AsCut, r.usedCut[i] = n, true, true
 		if valid {
 			found.Bodies[i], _ = merge(found.Request, c, own, c, q, named)
-			keepSharpCorner(found.Bodies[i], own)
+			keepSharpCorner(found.Bodies[i], own, report.DiagSharpInnerCorner)
+			keepSharpCorner(found.Bodies[i], own, report.DiagSharpOuterCorner)
 			continue
 		}
 		c.Wall.Request, c.Undercut.Request = found.Request.Wall, found.Request.Undercut
 		c.Wall.AsCut, c.Undercut.AsCut, c.ConcaveRadius.AsCut = run.Wall != nil, run.Pull != nil, run.ConcaveRadius
-		keepSharpCorner(c, own)
+		keepSharpCorner(c, own, report.DiagSharpInnerCorner)
+		keepSharpCorner(c, own, report.DiagSharpOuterCorner)
 		found.Bodies[i] = c
 	}
 	return nil
@@ -404,8 +406,8 @@ func (r *reading) readRows(ctx context.Context, found *verifyrun.Report, open ma
 
 // keepSharpCorner keeps own's sharp-corner finding on r, the row that replaces it. The finding is a fact of how the
 // body was built, so no row of a second shape removes it.
-func keepSharpCorner(r, own *row) {
-	sharp := func(d diagnostic) bool { return d.Code == report.DiagSharpInnerCorner }
+func keepSharpCorner(r, own *row, code report.DiagnosticCode) {
+	sharp := func(d diagnostic) bool { return d.Code == code }
 	i := slices.IndexFunc(own.Diagnostics, sharp)
 	if i < 0 || slices.ContainsFunc(r.Diagnostics, sharp) {
 		return

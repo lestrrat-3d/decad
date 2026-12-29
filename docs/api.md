@@ -820,6 +820,17 @@ An inward `decad.Shell` of a mesh solid, or of a Boolean result it cannot shell 
 where the true wall is rounded with the thickness as radius. `Verify` reads that body, and every body built from it, as
 `decad.Suspect` with `decad.DiagSharpInnerCorner`. Its volume and area bounds do not cover the rounding.
 
+An outward `decad.Shell` or `decad.ShellClosed` of a rectangular block, keeping every face or all but one, rounds every
+outer edge and corner with the thickness as radius. It does so where each coordinate of the block grown by the
+thickness is an exact float: whole and dyadic millimetre sizes are, a 10 mm side with a 0.1 mm wall is not. The block
+must also be drawn on a sketch frame that lies along world axes; a rectangle drawn on a tilted frame stays sharp, while
+a block turned by `decad.Transform` after it is built is rounded. The minimum wall of a rounded shell reads the
+thickness exactly, or with a small bound where a turn is not exact in floats, such as one by 45°. `LocatePoint` exactly
+on a face of that shell reads `decad.PointUndecided`, and a pull along the removed face's normal reports an undercut at
+the rounded edges under the opposite face. Every other outward or centered shell that keeps a sharp outer corner reads
+`decad.Suspect` with `decad.DiagSharpOuterCorner`, and so does every body built from it. A prism with both caps removed
+and a revolve carry no such mark.
+
 ## Motion, linkages and contact
 
 - `Document.VerifyMotion` sweeps moving bodies along a `decad.Motion` and reports collisions. Tune it with

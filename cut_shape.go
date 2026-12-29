@@ -130,6 +130,7 @@ func (b *Body) shapeOf(ctx context.Context, s *cutShape) (*Body, error) {
 		}
 		o.n.Owner, o.cutOf = b, b
 		o.n.SharpWall = o.n.SharpWall || b.n.SharpWall
+		o.n.SharpOuter = o.n.SharpOuter || b.n.SharpOuter
 		return o, nil
 	})
 }

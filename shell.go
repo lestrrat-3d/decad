@@ -320,6 +320,18 @@ func (c *ShellClosedCommand) run(ctx context.Context) (*Body, error) {
 // call. A nil sel is legal only with o.NoOpenings.
 func shell(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modifyoption.ShellConfig,
 	senseErr error) (*Body, error) {
+	out, err := buildShellBody(ctx, b, sel, t, o, senseErr)
+	// A wall that grows outward and was not rounded keeps sharp outer corners (agent-docs/modify-design.md §8).
+	if err == nil && ShellSense(o.Sense) != Inward {
+		node := bodyNode(out)
+		node.SharpOuter = node.SharpOuter || !node.RoundOuter
+	}
+	return out, err
+}
+
+// buildShellBody is shell before the sharp outer corner mark.
+func buildShellBody(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modifyoption.ShellConfig,
+	senseErr error) (*Body, error) {
 	if b == nil || b.n.Doc == nil {
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
@@ -353,7 +365,7 @@ func shell(ctx context.Context, b *Body, sel FaceSelector, t units.Value, o modi
 		return nil, fmt.Errorf(`%w: a zero-thickness shell leaves no wall`, ErrDegenerate)
 	}
 	call := brepmodify.ShellCall{NoOpenings: o.NoOpenings, Inward: sense == Inward, T: t, Tmm: tmm, TDelta: tDelta,
-		CurveName: publicCurveName}
+		CurveName: publicCurveName, Hooks: modifyHooks()}
 	// Reject foreign implementations before invoking their callback.
 	switch {
 	case o.NoOpenings:

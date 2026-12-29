@@ -48,7 +48,35 @@ func shellOrthogonal(ctx context.Context, d *Document, b *Body, call brepmodify.
 			return out, true, err
 		}
 	}
+	if out, ok, err := roundMeshBox(ctx, d, b, payload.Verts, payload.Tris, removed, call); ok || err != nil {
+		if err != nil {
+			return nil, true, err
+		}
+		placed, err := commitModifyResult(ctx, OperationShell, b, out)
+		return placed, true, err
+	}
 	return shellOrthogonalOnce(ctx, d, b, payload, removed, call.Tmm, !call.Inward)
+}
+
+// roundMeshBox builds the rounded outward shell of a mesh solid that is a box,
+// uncommitted.
+func roundMeshBox(ctx context.Context, d *Document, b *Body, verts []r3.Vec, tris [][3]int, removed []bool,
+	call brepmodify.ShellCall) (*Body, bool, error) {
+	lo, hi, faces, ok := orthoshell.Box(verts, tris, removed)
+	if call.Inward || !ok {
+		return nil, false, nil
+	}
+	frame, err := r3.NewFrame(r3.Vec{}, r3.NewVec(1, 0, 0), r3.NewVec(0, 1, 0))
+	if err != nil {
+		return nil, false, err
+	}
+	node, ok, err := brepmodify.RoundBox(ctx, envOf(b.n.Doc, d.producerID(ctx)), brepmodify.Box{
+		Frame: frame, Xform: r3.Identity(), Lo: lo, Hi: hi, Removed: faces,
+	}, call)
+	if err != nil || !ok {
+		return nil, ok, err
+	}
+	return bodyHandle(node), true, nil
 }
 
 // shellOrthogonalCentered is shellOrthogonal for the Centered sense: the wall is half the thickness
@@ -112,6 +140,7 @@ func commitShellWalls(ctx context.Context, d *Document, b *Body, moves []r3.Tran
 // commitShellWalls'; a placement does not keep the mark, so it is set on the placed body.
 func commitShellMoved(ctx context.Context, d *Document, b, result *Body, moves []r3.Transform,
 	sharp bool) (*Body, error) {
+	round := bodyNode(result).RoundOuter
 	for _, m := range moves {
 		placed, err := placeBodyPayload(ctx, result, d, d.producerID(ctx), m, false)
 		if err != nil {
@@ -120,6 +149,7 @@ func commitShellMoved(ctx context.Context, d *Document, b, result *Body, moves [
 		result = placed
 	}
 	bodyNode(result).SharpWall = sharp
+	bodyNode(result).RoundOuter = round
 	return commitModifyResult(ctx, OperationShell, b, result)
 }
 
@@ -154,6 +184,13 @@ func shellUnmoved(ctx context.Context, d *Document, b *Body, call brepmodify.She
 			out, err := commitShellMoved(ctx, d, b, bodyHandle(node), held.Motions, false)
 			return out, true, err
 		}
+	}
+	if out, ok, err := roundMeshBox(ctx, d, b, source.Verts, source.Tris, removed, call); ok || err != nil {
+		if err != nil {
+			return nil, true, err
+		}
+		placed, err := commitShellMoved(ctx, d, b, out, held.Motions, false)
+		return placed, true, err
 	}
 	wallVerts, wallTris, err := orthoshell.Walls(source.Verts, source.Tris, removed, call.Tmm, !call.Inward)
 	sharp := call.Inward && orthoshell.SharpCorner(source.Verts, source.Tris, removed)

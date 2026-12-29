@@ -168,6 +168,15 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 		})
 	}
 	if faces, ok := b.Payload.(breprecord.Payload); ok {
+		if shell, ok := faces.ProvenShell(); ok {
+			return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
+				linear, err := massmoment.PlaneMap(shell.Frame, faces.Xform)
+				if err != nil {
+					return massmoment.UnitInertia{}, err
+				}
+				return massmoment.UnitInertiaOf(shell.Shell.Moments(), linear)
+			})
+		}
 		if record, ok := facesOf(faces); ok {
 			return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
 				return record.UnitInertia(ctx, b.Centroid.Value)

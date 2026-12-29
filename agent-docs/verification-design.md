@@ -454,6 +454,10 @@ const (
     // DiagTouchWithinWidth — the pair touches within the width of its Touches
     // row. Reading ReadingNone. Contributes Suspect.
     DiagTouchWithinWidth
+    // DiagSharpOuterCorner — the body is an outward or centered shell with a
+    // sharp outer corner where the true wall is rounded, or was built from one
+    // (agent-docs/modify-design.md §8). Reading ReadingNone. Contributes Suspect.
+    DiagSharpOuterCorner
 )
 ```
 

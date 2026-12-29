@@ -448,7 +448,10 @@ type Payload struct {
 	// SectionPair bounds both directions between a displaced record's boundary
 	// and the denoted one, and admits the record to clearance (PairedCharge).
 	SectionPair *SectionPair
-	LoopBands   []LoopBand
+	// RoundedShell states a rounded shell of a block, which the wall survey and
+	// the mass properties read in closed form (ProvenShell).
+	RoundedShell *RoundedShell
+	LoopBands    []LoopBand
 	// Junctions are the edges two band patches share, each minted once at
 	// body build (agent-docs/modify-design.md Part V §6–§7); nil outside a
 	// loop network.
