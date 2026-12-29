@@ -927,7 +927,7 @@ so each exact comparison decides the same way. The square-root seed reads the
 ratio `num / den²` only through its leading 64 bits and binary exponent, or
 through that ratio rounded to 64 bits, and multiplying the numerator or the
 denominator by a power of two changes neither. So the reported interval is the
-same bit for bit; `internal/freeform`'s `TestSpanLengthBracketMatchesReference`
+same bit for bit; `internal/freeform`'s `TestR8b701c6c796c874f`
 holds it to a copy of the per-midpoint aligned form on degenerate, wide,
 extreme-scale and random spans. The gain is cost. A converted fit-spline span's `den` is
 a small odd number times a large power of two, so lifting that power turns `den²` in every leaf
@@ -976,8 +976,8 @@ the words are compared from the top, each word of the shifted side assembled
 from the two words it straddles. Where `den²` is one machine word, as the small
 odd `den` left after lifting usually makes it, `m²·den²` is formed on 64-bit
 words. Both are the same exact comparison computed another way, never a float
-filter, so the answer cannot differ; `TestSpanSquareCmpScratchMatchesSpanSquareCmp`
-and `TestShiftedCmpMatchesShiftedBigIntCmp` hold them to the big-integer
+filter, so the answer cannot differ; `TestR3dc6530758e0dd55`
+and `TestRaec0fdc50356e1bc` hold them to the big-integer
 `Lsh`-then-`Cmp` form, at equality and one unit either side of it. The work
 charge, `FreeformBracketCost`, is unchanged and still bounds the leg form,
 which blends fewer pairs than it counts.
@@ -1139,7 +1139,7 @@ least common denominator, run each de Casteljau level at `t = p/q` as
 and reduce each kept coefficient once. This changes the representation only:
 a `big.Rat` is held in lowest terms, so the exact value fixes it, and every
 coefficient is the one the per-operation rational triangle gives.
-`TestBernsteinSplitAndRestrictMatchRationalTriangle` holds both, and the
+`TestRa3e82a5ac5d5356b` holds both, and the
 pointers they share, to a copy of that triangle. The gain is cost. The loft
 fillet and cap chamfer rows reach the splits with coefficients of hundreds of
 bits, where a GCD after every product and sum costs more than the arithmetic
@@ -1648,7 +1648,7 @@ coefficient test alone publishes a bool: the interior-cusp net's
 `K ≈ −3/2·(2t − 1)²` is MIXED at the top level and one-signed with strict
 entries on every dyadic child, so a fold reading the coefficients alone calls
 it strictly `−` and publishes `convex` for an edge that doubles back on itself
-(`TestInteriorCuspFailsClosedSpanRegularity` and `TestEndpointCuspFailsClosedSpanRegularity` in
+(`TestR2194c5de0f6d1002` and `TestRc5c224beaa8e123e` in
 `internal/freeform/spline_convexity_chain_test.go` pin both nets). The refusal is a BUILD
 refusal because the walk has no direction at the cusp, so the wall has no side
 there — this is the one place a zero-speed span costs a
@@ -2228,5 +2228,5 @@ rules).
   `geom.NewFitInterpolant` would have solved.
 - Assert that `Extrude` of a `FitSplineSeg` section BUILDS — R6 is retired
   (§10 P4b) — with `Volume` equal to height times the section's own exact
-  rational `Area` (apitest/spline_fit_test.go's `TestExtrudeFitSplineProfileBuilds`
+  rational `Area` (apitest/spline_fit_test.go's `TestR62a188637de1b1e6`
   is this obligation's own test).

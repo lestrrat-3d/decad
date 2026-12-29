@@ -805,9 +805,9 @@ the body writer, `GCodePerimeters` and the readings of `parts`. A body in the wi
 
 | Measured (mm) | Largest distance of a sample from the other surface, over `E` |
 |---|---|
-| Random box pairs (`TestCreaseBoundCoversBoxes`) | 0.94 |
-| Random cones (`TestCreaseBoundCoversCones`) | 0.48 |
-| Random round walls (`TestCreaseBoundCoversRoundWalls`) | 0.97 |
+| Random box pairs (`TestR7a6a03d40b94991b`) | 0.94 |
+| Random cones (`TestR445d56464b05c220`) | 0.48 |
+| Random round walls (`TestR1edc9a4cc5112550`) | 0.97 |
 
 #### 3.2.6 The late surface bound
 

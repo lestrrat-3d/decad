@@ -214,7 +214,7 @@ func ScaledNum(r *big.Rat, den *big.Int) *big.Int {
 // runtime detector that checked every operand and result of the five helpers
 // and found no violation: more than 100M checks over the packages under
 // internal/, more than 222M over apitest, 241,365,639 over the root package,
-// and more than 21M over internal/meshbool. And TestNoRatWritesThroughNumDenom,
+// and more than 21M over internal/meshbool. And TestR964228cd94a05e08,
 // a tripwire for the write shapes it knows: it refuses most uses of Num and
 // Denom outside this package, GobDecode calls and any import of encoding/gob.
 // It does not prove that no other path produces a non-reduced Rat; reflection,

@@ -146,7 +146,7 @@ func pointPlaneAbs(q *big.Rat) *big.Rat { return new(big.Rat).Abs(q) }
 // massmoment.PlacementRotation, the PointPlaneLimit coefficients
 // PointPlaneSheet builds with these helpers and negates in place with Neg,
 // exact rotation matrices, and results of these helpers and of raw Abs and
-// Neg. The guard TestNoRatWritesThroughNumDenom
+// Neg. The guard TestR964228cd94a05e08
 // (internal/proof) bars in-place Num and Denom writes outside internal/proof.
 func pointPlaneAdd(a, b *big.Rat) *big.Rat { return proofarith.AddRat(new(big.Rat), a, b) }
 

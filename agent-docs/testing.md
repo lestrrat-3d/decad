@@ -124,7 +124,7 @@ commit the result.
   groups, one runner each, and every other package in the `packages` group,
   which lists the packages and drops the dedicated ones. The workflow's
   dedicated-package exclusions must match its dedicated runners, so no package
-  runs twice or not at all; `TestCIWorkflowRaceShardsCoverEveryPackage` checks
+  runs twice or not at all; `TestCIRe0290dcdbe04e8e2` checks
   them. Regroup only from package times measured in one run.
 - The `CI gate` job in `ci.yml` is the one required status check on `main`.
   It needs every other job and fails when any failed or was cancelled. A new

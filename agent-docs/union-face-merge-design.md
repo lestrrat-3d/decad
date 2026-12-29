@@ -276,7 +276,7 @@ true union is one planar face of the solid.
   (one exact dyadic cross product and plane key per facet), one `SourcePatches` pass (assembly runs it again later),
   one pass over `Adj` (3 per facet), union-find, and the boundary check (linear in component facets). All linear; no
   facet-pair work.
-- `BenchmarkMerge` (`internal/facemerge/merge_bench_test.go`, a 64×64-cell two-operand plate) measures the pass.
+- `BenchmarkR8483ddc822492df6` (`internal/facemerge/merge_bench_test.go`, a 64×64-cell two-operand plate) measures the pass.
 - Fewer faces make assembly and later selection marginally cheaper. Verify and other internal `Evaluate` callers pay
   nothing (§3).
 
@@ -296,25 +296,25 @@ the `x = 2` face one B group. Non-candidate marker for U5 and U6: a retained `Pl
 
 | ID | Test function | Case | Expectation |
 |---|---|---|---|
-| U1 | `TestMergeSplitBox` | base fixture | 4 merged groups appended; the `x = 0` and `x = 2` facets keep their groups; `facetedrecord.AssembleBody` gives 6 faces, 12 edges, 8 vertices |
-| U2 | `TestMergeSameOperand` | base fixture, every group in operand A | `changed == false` |
-| U3 | `TestMergePositiveBound` | base fixture plus one vertex `(0.5, 0.5, 1)` inside the top's A half (fanned), with `β = 1e-15` | every facet of the top's A half holds it, so no facet anchors the plane; the top pair stays unmerged; the other 3 pairs merge |
-| U3c | `TestMergeTagAnchor` | base fixture with every vertex `β = 1e-6` and the top groups retained planes at `z = 1`; then a tag stating `NormalBound = 1e-12`, a tag `2^-40` off the facets, a tag with an axial displacement | the top pair merges (9 faces); then nothing merges in each case |
-| U3b | `TestMergeBoundedCorner` | base fixture with `β = 1e-15` at the corner `(0, 1, 1)`; then at `(2, 1, 1)`; then a NaN, infinite or negative bound at `(0, 1, 1)` | all 4 pairs merge (each A half keeps an anchor facet); then the top and back pairs stay unmerged (every facet of their B halves holds the corner); then the top and back pairs stay unmerged |
-| U4 | `TestMergeOffsetPlane` | base fixture with the two top vertices at `x = 2` raised by `2^-40` (the top's B half tilts; every other face stays planar) | the top pair stays unmerged |
-| U5 | `TestMergePinch` | 3×3-cell top over a 3×3×1 box; the centre cell and the corner cell `[2,3]×[2,3]` are marker groups (no candidate); the other 7 top cells alternate A and B | no top facet changes group (the C-shaped region touches itself at vertex `(2, 2, 1)`) |
-| U6 | `TestMergeRing` | as U5 but only the centre cell is a marker group; the 8 ring cells alternate A and B | one merged top group; its assembled face has 1 outer and 1 inner loop |
-| U7 | `TestMergeGroupFields` | base fixture with distinct roles, `Upstream`, `Source`, one member `Retained` `Plane` with `CapRecord` | §4.6 table, field by field; `Source.Members` length 2 in group order |
-| U8 | `TestMergeTagGates` | one member with `ExtentDelta > 0`; then `Denoted != nil`; then a `Cylinder` surface | that pair unmerged in each case |
-| U9 | `TestMergeDeterministic` | base fixture twice; then with A's groups permuted among themselves and B's among themselves | equal output for equal input; under the permutation, the same facet partition into merged groups and merged groups ordered by smallest facet index (`Origins` order follows group index and may differ) |
-| U10 | `TestMergeBentGroup` | one group's facets on two planes | that group is no candidate |
+| U1 | `TestRd8ff05a5163b8f43` | base fixture | 4 merged groups appended; the `x = 0` and `x = 2` facets keep their groups; `facetedrecord.AssembleBody` gives 6 faces, 12 edges, 8 vertices |
+| U2 | `TestR3202aa0dc0e524fd` | base fixture, every group in operand A | `changed == false` |
+| U3 | `TestR8ab286585deee3cc` | base fixture plus one vertex `(0.5, 0.5, 1)` inside the top's A half (fanned), with `β = 1e-15` | every facet of the top's A half holds it, so no facet anchors the plane; the top pair stays unmerged; the other 3 pairs merge |
+| U3c | `TestR8b70ce9d8f369f81` | base fixture with every vertex `β = 1e-6` and the top groups retained planes at `z = 1`; then a tag stating `NormalBound = 1e-12`, a tag `2^-40` off the facets, a tag with an axial displacement | the top pair merges (9 faces); then nothing merges in each case |
+| U3b | `TestRbedf1adb39dc7f23` | base fixture with `β = 1e-15` at the corner `(0, 1, 1)`; then at `(2, 1, 1)`; then a NaN, infinite or negative bound at `(0, 1, 1)` | all 4 pairs merge (each A half keeps an anchor facet); then the top and back pairs stay unmerged (every facet of their B halves holds the corner); then the top and back pairs stay unmerged |
+| U4 | `TestR4b875b802c34a994` | base fixture with the two top vertices at `x = 2` raised by `2^-40` (the top's B half tilts; every other face stays planar) | the top pair stays unmerged |
+| U5 | `TestR8889a8a54b1f3d71` | 3×3-cell top over a 3×3×1 box; the centre cell and the corner cell `[2,3]×[2,3]` are marker groups (no candidate); the other 7 top cells alternate A and B | no top facet changes group (the C-shaped region touches itself at vertex `(2, 2, 1)`) |
+| U6 | `TestR57c6af5b585fa1d3` | as U5 but only the centre cell is a marker group; the 8 ring cells alternate A and B | one merged top group; its assembled face has 1 outer and 1 inner loop |
+| U7 | `TestRcbefc85d1eda0cfa` | base fixture with distinct roles, `Upstream`, `Source`, one member `Retained` `Plane` with `CapRecord` | §4.6 table, field by field; `Source.Members` length 2 in group order |
+| U8 | `TestR3384ad250c09d08a` | one member with `ExtentDelta > 0`; then `Denoted != nil`; then a `Cylinder` surface | that pair unmerged in each case |
+| U9 | `TestR092e0919a8fcc7d0` | base fixture twice; then with A's groups permuted among themselves and B's among themselves | equal output for equal input; under the permutation, the same facet partition into merged groups and merged groups ordered by smallest facet index (`Origins` order follows group index and may differ) |
+| U10 | `TestR0b323a51dda409ea` | one group's facets on two planes | that group is no candidate |
 
 ### 10.2 Root tests (`union_face_merge_test.go`, package `decad`)
 
 Each asserts the result payload is `facetedrecord.Payload` (the mesh path). R1 to R7 are
-`TestUnionFaceMergeFlushBoxes`, `TestUnionFaceMergeDovetailEnds`, `TestUnionFaceMergeSurvivesPlacement`,
-`TestUnionFaceMergeKeepsRoundedFacesApart`, `TestUnionFaceMergeChordRoundCap`,
-`TestUnionFaceMergeChordRoundCapSurvivesPlacement` and `TestUnionFaceMergeKeepsOffsetCapApart`. "Before" face counts, without the merge, are in brackets.
+`TestR920ca4e775e5ee42`, `TestRf2d727038f9de1ab`, `TestR84a0ba5c1079536e`,
+`TestR7de9a62dac81d9c8`, `TestR80cb9041131354ce`,
+`TestRc3ad63026766af35` and `TestRf6ff39545306fc3d`. "Before" face counts, without the merge, are in brackets.
 
 | ID | Case | Expectation |
 |---|---|---|
@@ -328,7 +328,7 @@ Each asserts the result payload is `facetedrecord.Payload` (the mesh path). R1 t
 
 ### 10.3 API tests (`apitest/union_face_merge_test.go`)
 
-A1 to A7 are `TestUnionFaceMergeFlushBoxes`, `...DovetailEnds`, `...CutStepDown`, `...IntersectSteppedPrisms`,
+A1 to A7 are `TestR920ca4e775e5ee42`, `...DovetailEnds`, `...CutStepDown`, `...IntersectSteppedPrisms`,
 `...KeepsOffsetPlanesApart`, `...ThenChamfer` and `...ThenCut`.
 
 | ID | Case | Expectation |

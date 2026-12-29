@@ -227,7 +227,7 @@ loft is an ordinary positive-bound all-planar operand via the per-pair rim bound
 
 tess §14's loft bullet in full, plus:
 
-- `TestLoftTessellate` (`apitest/tessellate_loft_test.go`) checks: mesh non-nil; triangle count
+- `TestRc4b43b179f14a3e7` (`apitest/tessellate_loft_test.go`) checks: mesh non-nil; triangle count
   `== 2·Σstations + capTris`; `requireWatertight`; `meshVolume(mesh)` within `body.Volume().Bound()` of
   `body.Volume().Value`; every `SourceFaces()` entry is one of `b.Faces()`; the mesh vertex set equals the
   body's `Vertices()` positions exactly.
@@ -875,12 +875,12 @@ end arc, 8 mm thick, 0.5 mm chamfer) restates two arcs with `Δ ≈ 1.5·10⁻¹
 - A band with a genuine miter at a circular wall (a circular-segment section: one chord, one arc): every
   boolean refuses `ErrUnsupported`, `errors.As` finds no `*BooleanError`, and the message names the loop and
   corner; `Verify` reads an overlapping pair `Suspect` with `DiagUnsupportedPairPayload`.
-- Reflex corners (`apitest/capblend_reflex_test.go`). `TestCapBlendReflexDBoreCut`: a circle R18.1 plate with a D
+- Reflex corners (`apitest/capblend_reflex_test.go`). `TestR3e49d585d74ada24`: a circle R18.1 plate with a D
   bore (arc r4.1, flat at y = 3.6) and three r1.3 holes, 5 mm thick, every start-cap loop chamfered 0.5 mm. The
   chamfered volume equals its closed form, a box cut clear of every band and a second cut on that result each
   equal the closed form less the box within the result's own published bound (positive, under 0.6 mm³,
   `Approximate`), the result tessellates watertight at 0.01 mm, and `Cut` plus `Intersect` of a box across the D's
-  corner band add back to the chamfered volume within the two bounds. `TestCapBlendReflexLBodyBoolean`: the same
+  corner band add back to the chamfered volume within the two bounds. `TestR9abba66594a35a19`: the same
   for the 3 mm chamfered L section across its line-line reflex corner. Unit tests:
   `internal/tessellation/capblend_connector_test.go` (finite connector motion, `+Inf` when connectors are off and
   for each way the order check fails, the reflex-preceded wall reading `band.delta`, and a connector chord term

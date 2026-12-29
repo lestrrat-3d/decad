@@ -710,7 +710,7 @@ The bounded replay admits no flush pair (§2, "Live pass only"), so it adds noth
   first facets share a plane comes first; a face read is linear in its facets; a pair test is linear in moving parts
   times the other outline's edges, after one outline-box test that clears every far part.
 - Exact pairs never reach the memo in the mesh pass.
-- `BenchmarkClear` (`internal/flushface`) measures a 1000-edge outline against a 1000-edge outline.
+- `BenchmarkR7f08f2652f9426fd` (`internal/flushface`) measures a 1000-edge outline against a 1000-edge outline.
 
 ## 10. Tests
 
@@ -721,35 +721,35 @@ face on the flush plane with one outer loop.
 
 | ID | Package, function | Case | Expect |
 |---|---|---|---|
-| U1 | `internal/flushface`, `TestClearFarParts` | two square outlines 1 mm apart, every endpoint `β = 1e-3` | clear, `Cross == 0` |
-| U2 | `TestClearNearVertex` | an endpoint with `β = 1e-14` on an edge of the other outline; then `1e-14 + D` farther than the pad | not clear; clear |
-| U3 | `TestClearRobustCrossing` | a straight edge from `β = 0` to `β = 3e-4` crossing a line edge at right angles mid-length | clear, `Cross ≤ 3e-4·√3·(1+1e-9)` |
-| U4 | `TestClearFragileCrossing` | the same crossing at a shallow angle so an orientation falls under its bound; a non-straight edge crossing | not clear; not clear |
-| U5 | `TestClearNoMovingParts` | both outlines exact, crossing | clear |
-| U6 | `TestClearBudget` | a cancelled context | the context error |
-| U6a | `TestClearPerEdgePad`, `TestClearExactDistanceClearsOverlappingBoxes` | a moving edge near an exact edge while a far edge sets the other outline's reach; a diagonal whose box holds an exact edge 0.6 mm away | clear by the edge's own width; clear by the exact distance; refused inside the pad |
-| U6b | `TestClearCircleCrossings`, `TestClearCircleCrossingRefusals` | a chord polygon of a circle of radius 11.5 against a root circle of radius 1.0 cut from a lug face, centred 12.4 mm away, crossing twice | clear with two zones that hold the true crossings; refused for a failure outside every pair, two crossings in one interval, a second crossing in one pair, tangent and equal circles, a straight interval edge, an edge with no circle |
-| U6c | `internal/meshbool`, `TestChargeCorner*`, `TestCornerLensAtCrossing`, `TestCornerCrossMove`, `TestChargeZonesRouting` | zones from `flushface.Clear` on a plug circle against a root circle (cut from a lug face, and as a disc), with a planar strip along the result outline whose first layer is thinner than the vertex radius | the strip is admitted and each charged triangle takes the closed-form move plus sagitta, plus twice the Bound and the corner's move; unit circles 1.9999 mm apart with Bounds 0.00001 mm take a corner move between their true 0.001056 mm and four times it, and with Bounds 0.0001 mm refuse; a vertex in the notch, an edge that shrinks `W`, a chord that turns back into the other circle, a facet off the plane with no record, two zones on one triangle and an empty zone refuse |
-| U6d | `internal/meshbool`, `TestBand*`, `TestSeamCharge*`, `TestHeldApartRounding`, `TestTrisApart`, `TestKeptMeets` | the U6c zone with the lug cut around the root circle and a cone record under each circle (the plug's widening by 1 per mm to 0.5 mm, the hole's narrowing by 1 per mm to 23/48 mm) | the chart matches `ℓ·e(s·θ)`; `γ` and its derivative match the float rim through the chart; a rim vertex's window is narrower than its depth range, and one farther than its bound refuses; a lens of `K` lies between its sagitta and four times it; the `γ` rule keeps the true orientation either way along the rim and refuses the other; an interior vertex passes with no plug facet near and with one 0.1 mm away whose bound is 0.05, and refuses once that bound is 0.2; a side at `p` to a vertex beyond the lens of a 0.3 rad side along `K` passes, and one inside it refuses; a facet with an uncharged neighbour takes `2δ + δ_nb`, also when the neighbour's longer side only passes through its corners; a plug facet near a charged piece refuses with a record of the opposite slope; a facet `2^-26` from a point at `x = 2^30` fails a clearance of `2^-25` though rounding moves the point away; circles of radius `2^-13 + 2^-30` that stop crossing within Bounds of `2^-40` refuse, also when a looser record on one side is followed by a tighter one; a facet from `p` down the rim closed by a vertex inside the lens of its `γ` side refuses, though `p` sees the straight side the right way round; a record of the wrong radius, side, depth, slope or plane reads none; triangles a corner-to-side distance apart separate; a thin triangle whose box meets a box but not it is not charged |
-| U7 | `internal/facemerge`, `TestMergeTagAnchor` | base fixture with every vertex `β = 1e-6`, top groups retained planes at `z = 1`; then `NormalBound > 0`; then the tag at `z = 1 + 2^-40` | the top pair merges; then not; then not |
-| U8 | `internal/meshbool`, `TestFlushOutline` | hand-built `topo.Mesh`/`BoolMesh` operands (a box; a box whose top is split into two coplanar faces; a box with one corner bound raised, with and without a per-vertex record) | an edge between carrier planes reads as a line edge; the seam between the coplanar top faces reads as not straight; a faceted corner's `ρ` equals `√3·(w₁ + w₂)/sin φ_lo` and an analytic one's equals `β`; reach is the largest `ρ` |
-| U9 | `internal/meshbool`, `TestFlushRecordCorner` | a prism with a sketch fillet tangent to a straight side | the tangent vertex's `β` is at least its distance from the record point (red without §2.1's reading) |
+| U1 | `internal/flushface`, `TestRf38bf445f7624ff8` | two square outlines 1 mm apart, every endpoint `β = 1e-3` | clear, `Cross == 0` |
+| U2 | `TestR9d2bc49d38b772fc` | an endpoint with `β = 1e-14` on an edge of the other outline; then `1e-14 + D` farther than the pad | not clear; clear |
+| U3 | `TestR2da30a42ee0d814e` | a straight edge from `β = 0` to `β = 3e-4` crossing a line edge at right angles mid-length | clear, `Cross ≤ 3e-4·√3·(1+1e-9)` |
+| U4 | `TestR17af974ee625c1dc` | the same crossing at a shallow angle so an orientation falls under its bound; a non-straight edge crossing | not clear; not clear |
+| U5 | `TestRf3674581877dace5` | both outlines exact, crossing | clear |
+| U6 | `TestR38c0a22e194bb12c` | a cancelled context | the context error |
+| U6a | `TestRa5a25670aa914f2d`, `TestRce3296903fb8662c` | a moving edge near an exact edge while a far edge sets the other outline's reach; a diagonal whose box holds an exact edge 0.6 mm away | clear by the edge's own width; clear by the exact distance; refused inside the pad |
+| U6b | `TestR31638edcca1d17a3`, `TestR23d4235a83daad89` | a chord polygon of a circle of radius 11.5 against a root circle of radius 1.0 cut from a lug face, centred 12.4 mm away, crossing twice | clear with two zones that hold the true crossings; refused for a failure outside every pair, two crossings in one interval, a second crossing in one pair, tangent and equal circles, a straight interval edge, an edge with no circle |
+| U6c | `internal/meshbool`, `TestChargeCorner*`, `TestR863b2d7e1546b51e`, `TestRd2322d9448d1e08d`, `TestRaec3b9652c296fde` | zones from `flushface.Clear` on a plug circle against a root circle (cut from a lug face, and as a disc), with a planar strip along the result outline whose first layer is thinner than the vertex radius | the strip is admitted and each charged triangle takes the closed-form move plus sagitta, plus twice the Bound and the corner's move; unit circles 1.9999 mm apart with Bounds 0.00001 mm take a corner move between their true 0.001056 mm and four times it, and with Bounds 0.0001 mm refuse; a vertex in the notch, an edge that shrinks `W`, a chord that turns back into the other circle, a facet off the plane with no record, two zones on one triangle and an empty zone refuse |
+| U6d | `internal/meshbool`, `TestBand*`, `TestR61c2eb099239b707*`, `TestRf4d53e29c3a83d23`, `TestRd68f3d92af6bd0db`, `TestRfb9291e560e0f94a` | the U6c zone with the lug cut around the root circle and a cone record under each circle (the plug's widening by 1 per mm to 0.5 mm, the hole's narrowing by 1 per mm to 23/48 mm) | the chart matches `ℓ·e(s·θ)`; `γ` and its derivative match the float rim through the chart; a rim vertex's window is narrower than its depth range, and one farther than its bound refuses; a lens of `K` lies between its sagitta and four times it; the `γ` rule keeps the true orientation either way along the rim and refuses the other; an interior vertex passes with no plug facet near and with one 0.1 mm away whose bound is 0.05, and refuses once that bound is 0.2; a side at `p` to a vertex beyond the lens of a 0.3 rad side along `K` passes, and one inside it refuses; a facet with an uncharged neighbour takes `2δ + δ_nb`, also when the neighbour's longer side only passes through its corners; a plug facet near a charged piece refuses with a record of the opposite slope; a facet `2^-26` from a point at `x = 2^30` fails a clearance of `2^-25` though rounding moves the point away; circles of radius `2^-13 + 2^-30` that stop crossing within Bounds of `2^-40` refuse, also when a looser record on one side is followed by a tighter one; a facet from `p` down the rim closed by a vertex inside the lens of its `γ` side refuses, though `p` sees the straight side the right way round; a record of the wrong radius, side, depth, slope or plane reads none; triangles a corner-to-side distance apart separate; a thin triangle whose box meets a box but not it is not charged |
+| U7 | `internal/facemerge`, `TestR8b70ce9d8f369f81` | base fixture with every vertex `β = 1e-6`, top groups retained planes at `z = 1`; then `NormalBound > 0`; then the tag at `z = 1 + 2^-40` | the top pair merges; then not; then not |
+| U8 | `internal/meshbool`, `TestR0cac97af61156063` | hand-built `topo.Mesh`/`BoolMesh` operands (a box; a box whose top is split into two coplanar faces; a box with one corner bound raised, with and without a per-vertex record) | an edge between carrier planes reads as a line edge; the seam between the coplanar top faces reads as not straight; a faceted corner's `ρ` equals `√3·(w₁ + w₂)/sin φ_lo` and an analytic one's equals `β`; reach is the largest `ρ` |
+| U9 | `internal/meshbool`, `TestR4cfd303cdb62eca6` | a prism with a sketch fillet tangent to a straight side | the tangent vertex's `β` is at least its distance from the record point (red without §2.1's reading) |
 
 ### 10.2 Root tests (`flush_contact_test.go`, package `decad`)
 
 | ID | Function | Case | Expect |
 |---|---|---|---|
-| R1 | `TestFlushContactArcCap` | §1 row 2 in the five placements of union-face-merge R5 | flush check; 14 faces; volume `3200 + 4·(A + π/2)`, `A` the profile's polygon area above `z = 0`, within the bound |
-| R2 | `TestFlushContactArcCapExactOnly` | R1 identity in an `ExactOnly` document | succeeds, 14 faces |
-| R3 | `TestFlushContactChain` | hull: R1's profile drawn on `y = -1`, extruded 9 toward +y, cut back by a box over `y ∈ [-3, 0]`; tongue: hull minus a block `x ∈ [-3,3]`, `y ∈ [3,3.5]`, `z ∈ [-0.5, 8]` (lower face flush on the foot tops at `z = -0.5`); host: Union of a prism drawn on `y = 0` (profile `x ∈ [-10,10]`, `z ∈ [-10,0]`, corner `(-10,-10)` rounded by a sketch fillet of radius 2) extruded 16 toward +y and a co-directional prism drawn on `y = 8` (profile `x ∈ [-10,10]`, `z ∈ [-10,-5]`) extruded 12 toward +y | the tongue's block moves by the smallest step, because its lower face and the foot tops cross within rounding (`agent-docs/gap-tolerance-design.md` §5.2, "Faces flush within rounding"); no `CodeGapShiftApplied` on the result; flush check on `y = 0`; volume equals `V(host) + V(tongue) − V(host ∩ tongue)` within the summed bounds (each read by decad) |
-| R4 | `TestFlushContactKeepsApart` | R1's tool on `y = 2^-40` and on `y = 10^-3` | two faces on the two planes, no merged group, volume within bound |
-| R5 | `TestFlushContactArcCrossingRefused` | tool profile a circle of radius 1 about `(0, 0)` drawn flush, so its chords cross the host's edge `z = 0` | default document: `CodeGapShiftApplied`; `ExactOnly`: `BooleanUnsupportedContact` |
-| R6 | `TestFlushContactTurnedRefused` | R1's tool turned 37° about z and back (30° and back composes to the identity exactly) | `CodeGapShiftApplied`, no merged group |
-| R7 | `TestFlushContactCutFlushEnd` | R3's end Cut alone; then under `ExactOnly`; then the block 2^-40 higher | the smallest step, and `Verify` reports nothing; then no shift, no face on `z = -0.5` inside `y ∈ [3, 3.5]`, and the same volume within the bounds; then a thin slab remains (a face at `z = -0.5 + 2^-40`) |
-| R8 | `TestFlushContactChordedLoft` | a chorded circular loft (two circles of radius 2, 3 apart along z) whose start cap states no displacement (`AxialDelta == 0`, `loftrecord.stateCapLevels`) and lies flush on a box face, the box overlapping the loft's foot (`z ∈ [0, 1]`) and its edge crossing the cap 0.5 from its centre | the cap reads as a carrier face and its rim edges as neither line nor straight (the walls are not planar), so the arc chords crossing the box edge refuse the pair: `CodeGapShiftApplied` as today; red without the `chordedLoftWall` exclusion (the pair is admitted) |
-| R9 | `TestFlushContactClipBounds` | R1 identity | every result vertex the coplanar pass placed on the flush plane carries `β ≥` the tool cap facets' bound there; the exact R5 of union-face-merge keeps its bounds |
-| R12 | `TestFlushCircleCrossing*` | a chamfered plug (cap circle radius 11.5) and a chamfered post (cap circle radius 1.0) whose axis lies 12.4 mm away at 0, 37 and 90 degrees, start caps flush on one plane, in an `ExactOnly` document; then, in a default document, a post at 90 degrees and a second one at 270 degrees after it | no `CodeGapShiftApplied`; volume equals both posts' `∫ π r(z)² dz` less their overlap, the circles' lens area integrated over the post's height, within the bound, after each join; red with the band route replaced by a refusal, with the zone's triangle test reduced to boxes (37°), and with rim windows the whole depth range |
-| R11 | `TestFlushContactRoundedCapLevelRefused` | `ExactOnly`: a square tool on the frame through `z = 1e9`, extruded `nextafter(2, 0)`, its end cap held at the blank Loft's upper cap level while its record denotes a level `2^-52` lower; `Cut` | `ErrUnsupported` (the cap is no carrier face, §4.1); red without the `CapRecord` rule (a hole through the cap) |
+| R1 | `TestR21c6069f5b663e33` | §1 row 2 in the five placements of union-face-merge R5 | flush check; 14 faces; volume `3200 + 4·(A + π/2)`, `A` the profile's polygon area above `z = 0`, within the bound |
+| R2 | `TestRe9839205af992763` | R1 identity in an `ExactOnly` document | succeeds, 14 faces |
+| R3 | `TestR93d43df922ab5175` | hull: R1's profile drawn on `y = -1`, extruded 9 toward +y, cut back by a box over `y ∈ [-3, 0]`; tongue: hull minus a block `x ∈ [-3,3]`, `y ∈ [3,3.5]`, `z ∈ [-0.5, 8]` (lower face flush on the foot tops at `z = -0.5`); host: Union of a prism drawn on `y = 0` (profile `x ∈ [-10,10]`, `z ∈ [-10,0]`, corner `(-10,-10)` rounded by a sketch fillet of radius 2) extruded 16 toward +y and a co-directional prism drawn on `y = 8` (profile `x ∈ [-10,10]`, `z ∈ [-10,-5]`) extruded 12 toward +y | the tongue's block moves by the smallest step, because its lower face and the foot tops cross within rounding (`agent-docs/gap-tolerance-design.md` §5.2, "Faces flush within rounding"); no `CodeGapShiftApplied` on the result; flush check on `y = 0`; volume equals `V(host) + V(tongue) − V(host ∩ tongue)` within the summed bounds (each read by decad) |
+| R4 | `TestR2cd222ea96f94bfb` | R1's tool on `y = 2^-40` and on `y = 10^-3` | two faces on the two planes, no merged group, volume within bound |
+| R5 | `TestR6143dedb8a828c40` | tool profile a circle of radius 1 about `(0, 0)` drawn flush, so its chords cross the host's edge `z = 0` | default document: `CodeGapShiftApplied`; `ExactOnly`: `BooleanUnsupportedContact` |
+| R6 | `TestR4d4e23709fcc67e8` | R1's tool turned 37° about z and back (30° and back composes to the identity exactly) | `CodeGapShiftApplied`, no merged group |
+| R7 | `TestR3673595cf363ca00` | R3's end Cut alone; then under `ExactOnly`; then the block 2^-40 higher | the smallest step, and `Verify` reports nothing; then no shift, no face on `z = -0.5` inside `y ∈ [3, 3.5]`, and the same volume within the bounds; then a thin slab remains (a face at `z = -0.5 + 2^-40`) |
+| R8 | `TestRabe14c4e52618b12` | a chorded circular loft (two circles of radius 2, 3 apart along z) whose start cap states no displacement (`AxialDelta == 0`, `loftrecord.stateCapLevels`) and lies flush on a box face, the box overlapping the loft's foot (`z ∈ [0, 1]`) and its edge crossing the cap 0.5 from its centre | the cap reads as a carrier face and its rim edges as neither line nor straight (the walls are not planar), so the arc chords crossing the box edge refuse the pair: `CodeGapShiftApplied` as today; red without the `chordedLoftWall` exclusion (the pair is admitted) |
+| R9 | `TestRc43fa0add8609a7d` | R1 identity | every result vertex the coplanar pass placed on the flush plane carries `β ≥` the tool cap facets' bound there; the exact R5 of union-face-merge keeps its bounds |
+| R12 | `TestR66c16517e22225c5*` | a chamfered plug (cap circle radius 11.5) and a chamfered post (cap circle radius 1.0) whose axis lies 12.4 mm away at 0, 37 and 90 degrees, start caps flush on one plane, in an `ExactOnly` document; then, in a default document, a post at 90 degrees and a second one at 270 degrees after it | no `CodeGapShiftApplied`; volume equals both posts' `∫ π r(z)² dz` less their overlap, the circles' lens area integrated over the post's height, within the bound, after each join; red with the band route replaced by a refusal, with the zone's triangle test reduced to boxes (37°), and with rim windows the whole depth range |
+| R11 | `TestRcd353895f4303c8e` | `ExactOnly`: a square tool on the frame through `z = 1e9`, extruded `nextafter(2, 0)`, its end cap held at the blank Loft's upper cap level while its record denotes a level `2^-52` lower; `Cut` | `ErrUnsupported` (the cap is no carrier face, §4.1); red without the `CapRecord` rule (a hole through the cap) |
 
 ### 10.3 API test (`apitest/flush_contact_test.go`)
 
@@ -760,7 +760,7 @@ face on the flush plane with one outer loop.
 ### 10.4 Existing tests this changes
 
 Tests that expect a gap shift, a `Faceted` face or a refusal for a flush pair of carrier faces flip to the flush
-result; each flip is listed in the PR and must match §2. `TestIntersectSeat`'s seated `Union` stays refused: its two
+result; each flip is listed in the PR and must match §2. `TestR1868ab7e8a2d3ce0`'s seated `Union` stays refused: its two
 bore rims coincide, so their chords are moving parts on each other's outline.
 
 ### 10.5 Consumer acceptance (gallery; not committed in decad)
@@ -811,9 +811,9 @@ class "coplanar planar faces of a mesh Boolean's two operands", no new root adap
 
 - Files: `internal/flushface/clear.go`, `internal/flushface/clear_test.go`,
   `agent-docs/flush-contact-design.md`, `agent-docs/layout/design-docs.md`, `agent-docs/layout/booleans.md`.
-- Work: §4.4. Tests U1–U6, `BenchmarkClear`.
+- Work: §4.4. Tests U1–U6, `BenchmarkR7f08f2652f9426fd`.
 - Depends on: nothing.
-- Done when: `go test ./internal/flushface/` passes; `go test . -run '^TestCLAUDEMDLayoutStaysCompact$'` passes;
+- Done when: `go test ./internal/flushface/` passes; `go test . -run '^TestRa94cbdf5051f9ef4$'` passes;
   `golangci-lint run ./...` is clean.
 
 ### Task 2: Face merge tag anchor
@@ -821,7 +821,7 @@ class "coplanar planar faces of a mesh Boolean's two operands", no new root adap
 - Files: `internal/facemerge/merge.go`, `internal/facemerge/merge_test.go`, `agent-docs/union-face-merge-design.md`.
 - Work: §5. Test U7.
 - Depends on: Task 1 (for the design doc).
-- Done when: `go test ./internal/facemerge/ && go test . -run 'TestUnionFaceMerge'` pass; lint clean.
+- Done when: `go test ./internal/facemerge/ && go test .` (run in CI) pass; lint clean.
 
 ### Task 3: Flush faces, live
 
@@ -833,6 +833,6 @@ class "coplanar planar faces of a mesh Boolean's two operands", no new root adap
 - Work: §4.1–§4.8 for the live pass. Tests U8, U9, R1–R9, A1, and every §10.4 flip.
 - Depends on: Tasks 1, 2.
 - Done when: `go test ./internal/meshbool/ ./internal/booleaneval/ ./internal/facemerge/ ./internal/flushface/`
-  pass; `go test . ./apitest/ -run 'FlushContact|UnionFaceMerge|Coplanar|Seat|Contact'` passes;
+  pass; `go test . ./apitest/` (run in CI) passes;
   `go test . ./apitest/ -run '^TestCI'` passes; lint clean; CI green.
 

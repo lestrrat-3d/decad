@@ -96,8 +96,8 @@ command's unexported implementation owns steps 4–6.
 - **Every `Do` carries `//go:noinline`.** A caller may take `Do` as a method value, `op := decad.Cut(a, b).Do`, and
   keep the command on its stack. When the compiler inlines `Do` into the wrapper of that method value, it puts the
   closure `c.run` on the heap with the command's stack address in it, and the program dies or reads freed memory once
-  the stack moves (seen from Go 1.22 to 1.27.5). `TestEveryCommandKeepsDoOutOfLine` checks each `Do`, and
-  `TestCommandsRunAsMethodValues` runs each one with a moved stack (`apitest/command_method_value_test.go`).
+  the stack moves (seen from Go 1.22 to 1.27.5). `TestRaf18b80f895d57dd` checks each `Do`, and
+  `TestR914fd8e5a0d97ca1` runs each one with a moved stack (`apitest/command_method_value_test.go`).
 - **Cancellation passes through unwrapped.** `Do` returns `ctx.Err()` itself, so `err == context.Canceled`
   holds (`apitest/context_test.go`). `operationError` already passes `context.Canceled` and
   `context.DeadlineExceeded` through untagged.
@@ -406,22 +406,22 @@ A new or changed command ships with each of these.
 - **The per-member rows run over the family's shared command table.** The retired-body row and the nil-ctx row
   of a family iterate the one table that also drives the consumed-once and cancellation rows, so a member added to
   the table gets every row. The nil-operand table builds a fresh command per row, because a run consumes it
-  (`placementCommands`, `TestPlacementConstructorsRecordNilOperands`).
+  (`placementCommands`, `TestRd54e630bfc376b1f`).
 - A cancellation test that cancels in the middle of the build, not only a pre-canceled `ctx` (§3). The test
   passes a context whose `Err` turns to `context.Canceled` after n checks and moves n one later per run until
   `Do` succeeds. Every run before that returns `context.Canceled` by identity
-  (`TestModifyCommandsReturnMidBuildCancellationByIdentity`).
+  (`TestR43a39a6e5c3a2c05`).
 - **The cancellation sweep has a cost rule.** Every family adds one sweep to race shard 12, and a sweep of a build
   that polls `ctx` N times costs about N²/2 checks. A member whose build polls more than a few hundred times runs
   its sweep over the smallest fixture on the same build route (a coil of one turn, a narrower groove) and moves n
   by a stride of about N/10 instead of one, so the sweep makes about ten runs
-  (`TestFeatureCommandsReturnMidBuildCancellationByIdentity`). It builds that fixture once and makes a fresh
+  (`TestR1f1603410a5f6f99`). It builds that fixture once and makes a fresh
   command per run, because every canceled run leaves the document unchanged. A member that polls a few hundred
   times or fewer keeps the one-check-later rule.
 - A per-member test of where each stored method fault is refused: after the retired-body gate and the sheet
   refusal, before the magnitude gate, and after a nil `ctx`. Every member gets a retired-body row, and each
   member with a validating method gets rows for the method fault against the gates around it
-  (`TestModifyCommandsRefuseMethodFaultsAtTheirGate`).
+  (`TestR665024560013dc7f`).
 - The constructor in `unusedresult.funcs` (§10).
 - `.github/test-shards.txt` and `.github/test-shards-apitest.txt` updated for renamed or removed tests
   (`agent-docs/testing.md`).

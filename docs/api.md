@@ -178,7 +178,7 @@ keep their concrete types. `OperationError` wraps other mapped Decad errors and
 preserves `errors.Is` behavior. Cancellation and deadline errors pass through
 unchanged. Existing bounded work-limit refusals report their resource and
 observed and maximum counts when the producer knows them. See
-`Example_operation_diagnostics` for code-based branching.
+`Example_xe4b3d5c6cdd6641c` for code-based branching.
 
 ## Building bodies
 
@@ -542,7 +542,7 @@ original input order. The route is specified in
 `CutCommand.MatchingFaces` and `IntersectCommand.MatchingFaces` say faces of the two bodies are meant to match
 where they meet, such as a cap drawn to touch a cone. A miss of a few last-place steps is then taken as the
 match you intended and charged into the result's error bounds; a larger miss is still refused. See
-`Example_intersect_matching_faces`.
+`Example_x217621910a9be90a`.
 
 Two prisms can share a wall whose corners agree only to a rounding, such as blocks drawn on two parallel planes turned in
 the world. `sketch` draws such a wall once. Where the ends of the wall still tell which two records it stands for, the

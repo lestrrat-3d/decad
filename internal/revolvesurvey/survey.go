@@ -153,7 +153,7 @@ func WallReading(
 		// cap point is its edge — the axis — and the clearance is ρ itself.
 		// So the factor saturates at sin(π/2) and never shrinks again;
 		// shrinking it past 90° would erase real walls
-		// (TestWallReflexSweep pins the hand-checked case).
+		// (TestRcba7f90827dd3e6b pins the hand-checked case).
 		//
 		// The factor is a SINE, the one kernel input that is not an exact
 		// leaf, so it is proven rather than trusted: survey2d.RadianTrigBounds encloses

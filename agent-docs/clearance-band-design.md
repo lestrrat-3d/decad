@@ -326,29 +326,29 @@ directly, as `curvecells/cells_test.go` and `facepair/cells_test.go` do.
 
 **API tests** (`apitest/clearance_band_test.go`, exported API only):
 
-- `TestClearancePlacedPinInBore`: a 20×20×10 plate with a bore of diameter
+- `TestR8de82cfee2fd6625`: a 20×20×10 plate with a bore of diameter
   6.4 and a pin of diameter 6 through it, once with the bore made by `Cut`
   and once by extruding a holed profile. Each is placed by `Transform` at
   0°, 5°, 20°, 45°, 90° and 137° about Y and 30° about X and about
   `(1, 1, 0)`. Each reads `Sound`, one `Clearance` row and a gap within `1e-9`
   of `0.2`. Seen red without §4.1: the 20°, 45°, 137° and off-Y rows read
   `Suspect` with `DiagUndecidedClearance`.
-- `TestClearancePlacedPinTwoPlacements`: the same pair with the plate placed
+- `TestR3c56825618ca8372`: the same pair with the plate placed
   by one rotation and the pin by two half rotations. The placements at 0°, 5°,
   20°, 90° and off Y read the same row. The placements at 45° and 137° about Y
   read `Suspect` with `DiagUndecidedClearance` and no row, because §6's
   near-parallel plane faces meet there; the §5 readings turn them into
   rows.
-- `TestClearancePlacedPinInBoreIsFast`: the 20° pair verifies in under five
+- `TestR8e26b658dcb37fb5`: the 20° pair verifies in under five
   seconds.
-- `TestClearancePlacedPinDifferential`: three of those placements. Every row's
+- `TestR53dc568db35abd1c`: three of those placements. Every row's
   lower bound is at or below the minimum distance between the two bodies'
   tessellation vertices at a 0.01 mm chord. Vertices lie on the boundary; a
   facet's interior lies inside a concave bore and would understate the
   minimum, so the oracle samples vertices only. The upper bound plus the
   covering radius is at or above it. The race build runs one placement
   (`raceDetector`).
-- `TestClearancePlacedPinThatFillsItsBore`: equal radii, placed at 20°, reads
+- `TestRb20336484b2ce023`: equal radii, placed at 20°, reads
   `Suspect` with no row.
 - `TestClearancePlacedFlatPairs` (planned with §5, not yet written): two blocks with facing
   faces `0.5` apart and a pin `0.5` from a block's face, placed at 30° about

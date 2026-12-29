@@ -55,4 +55,4 @@ first.
   and link it under **Part files** above. Move each row; never copy it.
 - If a Layout cell exceeds 300 characters, shorten it to a pointer and move
   the detail into the file or design document that owns it.
-- Run `go test . -run '^TestCLAUDEMDLayoutStaysCompact$'` after a split.
+- Run `go test . -run '^TestRa94cbdf5051f9ef4$'` after a split.

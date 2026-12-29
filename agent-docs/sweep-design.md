@@ -1647,7 +1647,7 @@ keeps the original count if the finer build refuses. A 15.4 mm wide section
 therefore publishes about 0.08 mm of boundary bound rather than 0.4 mm.
 An off-axis section (u in [-7.7, 7.7], v in [-2.075, 2.675]
 turning 58.2° over 8 mm) passes through a 12.5/18.5 mm tube wall with
-`Cut` and `Tessellate(VerifyAll)` (`TestCutTwistedOffAxisSweepThroughTubeWall`); with only the four-percent count the
+`Cut` and `Tessellate(VerifyAll)` (`TestR12329b5f2430938d`); with only the four-percent count the
 tool's 0.40 mm bound left a 0.69 mm clearance undecidable.
 
 Station `k` uses exact height `h*k/cells` and the interval enclosure of

@@ -48,7 +48,7 @@ import (
 // A touch from outside has no vertex at all. When B's apex touches A's wall
 // from outside, or B's edge passes exactly through A's corner from outside,
 // sketch arranges the two outlines as separate cells with no cut and no
-// shared vertex (TestCrossingChargeOutsideTouchIsNoCut), so nothing is
+// shared vertex (TestRa437010398bbd701), so nothing is
 // charged, and nothing needs to be: a point the displacement moves across
 // either boundary there lies within δ_B of B's recorded boundary, which lies
 // outside A, so the segment to it crosses A's recorded wall within δ_B. Every

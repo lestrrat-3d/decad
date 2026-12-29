@@ -23,7 +23,7 @@ modify routes, tangent trim, and mirrored assembly paths aggregate accepted summ
 `sweep_faces`, `sweep_spans`, `shell_candidate_visits`) retain exact counts where their producers know them; overflowed counts, saturated estimates and opaque refusals
 stay unclassified. Arrangement-cap refusals retain their observed and maximum segment counts.
 
-- `TestBooleanGapTolerance` proves that a real accepted shift can return an empty Intersect with both codes.
+- `TestRf27e978b6973693b` proves that a real accepted shift can return an empty Intersect with both codes.
 - `TestCopyReportsAcceptedEmbeddingReach` proves that a public notched-prism placement publishes an accepted
   repair, keeps one solid lump, and covers its volume change with the published bound. `ExactOnly` refuses the
   same placement without publishing a body.
@@ -276,7 +276,7 @@ After it passes, add these focused assertions:
 | The same touching boxes under `ExactOnly` | The original contact code and sentinel survive; operands and producer numbering are unchanged; no shift warning appears. |
 | Touching boxes passed to `Intersect` | `BooleanEmpty` and `ErrBooleanFailed` survive, with the accepted retry's warning and no committed body. |
 | A flush tool blocked by both slot walls | The original unsupported contact returns, with no applied-change warning and both operands live. |
-| `TestBooleanChainDepthGateReadsOnlyTheTouchedRims` | The structured subject and bounds equal the real local gate's values; an untouched coarse region does not cause a refusal. |
+| `TestR01d5a666dd9457fd` | The structured subject and bounds equal the real local gate's values; an untouched coarse region does not cause a refusal. |
 | `TestImplicitExactlyOneStopFailedAssertionPassesThrough` | The same `SelectionError` reaches the caller; query, counts, and residuals remain inspectable through caller wrapping. |
 | Existing nil-context and cancellation boolean fixtures | Cancellation is the identical `ctx.Err()` value, with no body, producer advance, or warning publication. |
 | A three-input Union whose final pair refuses | All original operands remain live; no earlier successful-step warning leaks into a partial body or unrelated later call. |
@@ -327,8 +327,8 @@ Boolean kind's operand index to its public argument name and ordinal (`target`/`
   stores them as `Body.OperationWarnings` without input body references. Root adapts them to public values.
 - Accessors return newly owned slices and copies of optional details.
 - `operation_diagnostics_test.go` pins enum tokens and unknown values, `BooleanError` diagnostics, optional-detail
-  copies and `Unwrap` (`TestOperationErrorCopiesOptionalDetailsAndUnwrapsOriginal`), and the pass-through of known
-  typed failures (`TestOperationErrorPreservesKnownFailureAndSkipsTypedErrors`).
+  copies and `Unwrap` (`TestRde0f6e6bc7e2017f`), and the pass-through of known
+  typed failures (`TestRc6c71ddc655b8485`).
   Synthetic records appear only in these value and ownership tests.
 
 ### Phase 2: Prove one real shifted Boolean end to end
@@ -336,7 +336,7 @@ Boolean kind's operand index to its public argument name and ordinal (`target`/`
 The accepted retry's shift summary travels from `internal/boolshift`, `internal/booleaneval` and
 `internal/booleandispatch` through `boolean.go` to `(*Body).OperationDiagnostics()` before `document.go` commits
 the body. The displacement is the upper bound of the actual accepted per-piece charges, not the configured reach.
-`TestBooleanGapTolerance` in `apitest/boolean_gap_tolerance_test.go` pins the real path: the warning, a positive
+`TestRf27e978b6973693b` in `apitest/boolean_gap_tolerance_test.go` pins the real path: the warning, a positive
 displacement within the allowed reach, one lump, and a volume bound covering 2000 mm³. Rejected-attempt records
 stay local and are discarded.
 
@@ -353,7 +353,7 @@ stay local and are discarded.
 - `WorkLimitReached` carries `arrangement_segments` counts from `internal/prismcells` and the resource names
   listed in Status and ownership, from `internal/proofbound` and the evaluators that call `proofbound.WithWorkLimit`.
   A proof-limit count above the platform `int` range leaves `WorkLimit` nil.
-- Tests: `TestOperationWorkLimitHasTypedArrangementCounts` and `TestSelectionErrorHasSelectorDiagnostic` in
+- Tests: `TestReab0a22ad5890015` and `TestR8563fd217eef8c4c` in
   `operation_diagnostics_test.go`, `apitest/selection_error_test.go` (including
   `TestImplicitExactlyOneStopFailedAssertionPassesThrough`) and `apitest/boolean_test.go`.
 
@@ -362,8 +362,8 @@ stay local and are discarded.
 `meshbool.CoarseHeldContactError` keeps the touched bound, the pair chord limit and the configured chain
 allowance past `StagingError`'s text rendering. `operationError` fills `OperandBoundExceeded` from it, with
 `ChainAllowance` nil when none was configured. `ChainAllowanceApplied` is emitted only when a touched gate passes
-using the allowance. Credit already charged by a shifted retry does not emit it by itself. `TestBooleanChainDepthGateReadsOnlyTheTouchedRims` (`apitest/boolean_test.go`) and
-`TestChainToleranceAdmitsAContactOnACoarserRim` (`apitest/chain_tolerance_test.go`) read these structured fields;
+using the allowance. Credit already charged by a shifted retry does not emit it by itself. `TestR01d5a666dd9457fd` (`apitest/boolean_test.go`) and
+`TestR299f4dba0bd19606` (`apitest/chain_tolerance_test.go`) read these structured fields;
 the latter has no regexp or `ParseFloat` extraction.
 
 ### Phase 5: Report accepted positive-reach embedding repairs
@@ -388,13 +388,13 @@ summary per mechanism and public location. `boolean_group_blind.go`, `boolean_gr
 `boolean_regroup.go`, `boolean_group_tessellate.go`, `pattern.go`, `tool_combine.go`, `stitch.go` and
 `point_plane_scale.go` attach them to the outer result before `document.go`'s `commitOperation*In` helpers commit
 it. A failed later step discards earlier summaries. `apitest/union_many_diagnostics_test.go`
-(`TestUnionManyOperationWarnings`) pins the Union path, and `internal/opdiagnostic/composite_test.go` and
-`union_test.go` pin aggregation. `TestEmptyBooleanDiagnosticsKeepAnAcceptedShift` pins the accepted-shift empty
+(`TestR309abf44447da7b0`) pins the Union path, and `internal/opdiagnostic/composite_test.go` and
+`union_test.go` pin aggregation. `TestR569bd284b021ff5d` pins the accepted-shift empty
 Intersect.
 
 ### Phase 8: Prove verification separation and complete API documentation
 
-`TestVerifyGapToleranceDecidesAFlushPair` (`apitest/verify_gap_tolerance_test.go`) pins the separation: a shifted
+`TestR807e0a8755e46069` (`apitest/verify_gap_tolerance_test.go`) pins the separation: a shifted
 result is Sound under a loose request, an exact construction has an empty warning slice, and read-only Verify
 leaves the creation warnings unchanged. `docs/api.md`, `docs/data-structures.md`,
 `examples/operation_diagnostics_example_test.go` and the `agent-docs/layout/` rows cover the public surface.

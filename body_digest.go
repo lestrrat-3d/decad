@@ -185,7 +185,7 @@ func appendErrText(out []byte, err error) []byte {
 // digestSkipFields lists the fields the digest leaves out. Each is a cache the
 // evaluator documents as result-neutral, or the digest's own memo. Back-pointers
 // (the Owner fields) are left out by the encoder's owner rule.
-// TestDigestTypeCoverage fails on any other synchronization field in the graph.
+// TestRd93c8edbb2588a5b fails on any other synchronization field in the graph.
 var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[loftrecord.Payload]():          {"placementPairing", "Held"},
 	reflect.TypeFor[loftrecord.ChainPayload]():     {"Held"},
@@ -281,7 +281,7 @@ var (
 // operation that produced it, its circle build and placement witnesses and its
 // identity-placement mark. They are what the history routes read through
 // historyProducers and the circle replays. consumers is not read: only the
-// paired and blind Cut routes read it. TestDigestSideTables lists every
+// paired and blind Cut routes read it. TestR829b8f33d20b4bb3 lists every
 // document table keyed by a body and says which this reads.
 func bodyDigestSideTables(p reflect.Value) []reflect.Value {
 	if p.Type() != bodyPtrType {

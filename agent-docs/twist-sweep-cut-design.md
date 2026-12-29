@@ -270,7 +270,7 @@ refuses when the mesh proves more than `RefinedDelta` promised.
 
 ### 7.6 What is admitted
 
-The sleeve test (apitest `TestCutChainedTwistedBoresAndWindows`) shows:
+The sleeve test (apitest `TestR0418ac4c8a31f045`) shows:
 
 - Four one-sided bore cuts (stations 8.6 to 19.5 mm and -19.5 to -8.6 mm on
   each axis) are admitted by default, then two narrow slanted prism windows
@@ -282,7 +282,7 @@ The sleeve test (apitest `TestCutChainedTwistedBoresAndWindows`) shows:
 - A window wide enough to reach a bore's rim is refused by default with the
   chain-depth message (it meets rimmed strips, §7.2 item 3) and admitted with
   `WithChainTolerance(0.1 mm)`, with the same volume check
-  (`TestCutChainedWindowOnBoreRims`).
+  (`TestR984e4b92cd1a5d59`).
 
 Refused, soundly:
 

@@ -675,7 +675,7 @@ is the cold solve's last sweep, which changed no impulse, so the solve publishes
 proposal after one sweep; `Solver.Iterations` is the only published difference. When the cold solve
 ran to `MaxIterations` without one, further sweeps would move the proposal, so the restart publishes
 that proposal as it stands, with its sweep count. Whether a solve reaches an exact fixed point before
-`MaxIterations` is not guaranteed, and `TestScheduledStepReusesCertificates` takes either branch for the resting pyramid.
+`MaxIterations` is not guaranteed, and `TestR78918c8311ba0bed` takes either branch for the resting pyramid.
 Either way the certificate judges the republished proposal afresh. An island whose problem
 differs in any bit starts cold. Restarting such an island from the cached impulses of matching
 pairs and features would move a statically indeterminate island, such as a four-corner patch, to a
@@ -755,7 +755,7 @@ spin closer than the admitted geometry fixes it. The angular law's limit therefo
 body's WITNESS TORQUE `T_β = Σ_k b_k·|J_k|_1` over the body's points, and nothing else widens it: the
 mass-center ball, the normal ball and the inertia intervals stay in the residual alone, so a mass center or
 normal too uncertain for the published spin is refused as before
-(`TestFacetedFloorImpactRefusesUncertifiedResponse`). The angular-momentum row sums each body's limit and so
+(`TestR976c0df15777fecf`). The angular-momentum row sums each body's limit and so
 carries `T_β` with it. The term is published, never silent: `ContactSolverReport.WitnessTorque` is the
 largest `T_β` over the island's dynamic bodies and `WitnessSpin` the largest `T_β / λ_lo(I_β)`, both rounded
 up, and a refusal's `Limit` carries it. What the gate certifies, for every admissible inertia, mass center,
@@ -795,7 +795,7 @@ stops the step with `StepManifoldMissing` when it reaches an island (§6.1), wit
 The model applies every impulse of an island at once, with Newton restitution on each normal and Coulomb
 friction read at the post-event velocity. Friction at one contact can therefore drive a body into another
 contact: a sphere striking a floor and a wall together with restitution 0.5 and friction 0.5 takes about
-twice the frictionless normal impulse at each (`TestThreeBodyFrictionIslandRealPath`, "restitution"). This
+twice the frictionless normal impulse at each (`TestR527e828ecb3ade3f`, "restitution"). This
 is a known property of the model, not a solver error.
 
 ### 6.5 Parity with the closed-form fixtures
@@ -822,17 +822,17 @@ Where the general path and a closed form answer differently, the parity run foll
 - A fixture whose closed form refuses an event the general path certifies keeps the general answer, and
   its assertion asserts the certified computed values instead of the refusal, each hand-checked against
   closed-form physics: the falling frictional box face of
-  `TestFixedFloorFrictionRejectsUnsupportedMaterialsAndPatch`; the rotating driver, the inexact
-  derivative and the torque-driven spin of `TestKinematicDriverRejectsInvalidPaths` and `load_test.go`;
-  the tangent approach, off-center face and spinning face of `TestObliqueSupportRefusesUnresolvedMotion`;
+  `TestR3acf318fd06ed250`; the rotating driver, the inexact
+  derivative and the torque-driven spin of `TestR5e486c8db5dafc98` and `load_test.go`;
+  the tangent approach, off-center face and spinning face of `TestR3e3e19ea9dfba085`;
   the fixed-A and reversed off-center pairs of `offcenter_pair_test.go`; the lateral slide and bouncing
   stack of `three_body_stack_test.go`; the unequal-mass and asymmetric-speed islands of
-  `TestThreeDynamicSimultaneousSphereFriction`; the anisotropic inertia and incoming spin of
-  `TestSpherePairInitialFrictionRefusesUnsupportedResponse`; the friction-cone and restitution corners of
-  `TestThreeBodyFrictionIslandRealPath` (§6.4); and the overlapping brackets of
-  `TestThreeBodyTwoDynamicOverlappingPairEventsRemainUndecided`.
+  `TestR306b5820e3da9cbf`; the anisotropic inertia and incoming spin of
+  `TestRbb81c9eb4eef3a95`; the friction-cone and restitution corners of
+  `TestR527e828ecb3ade3f` (§6.4); and the overlapping brackets of
+  `TestR6dab5766c1637068`.
 - A closed-form value that contradicts its own impulses follows the impulses: the equal-mass-scale case of
-  `TestThreeDynamicSimultaneousSphereFriction` asserts 2.1875, which its certified impulses give, not
+  `TestR306b5820e3da9cbf` asserts 2.1875, which its certified impulses give, not
   the closed form's 2.8125.
 - An impact read at its bracket's right sample (§5) agrees with the exact-time closed form within the
   step's residuals: the interior sphere-pair friction impacts of `sphere_pair_friction_test.go` and
@@ -840,17 +840,17 @@ Where the general path and a closed form answer differently, the parity run foll
   `VelocityResidual` and `AngularVelocityResidual` (§14), and their event-time pose reads separated by
   at most `ContactSlop` after §6.6's push.
 - A pair §6.6 corrects into exact touch reads `Touching`, where the closed form left a sub-`TimeResolution`
-  gap (`TestSpherePairInteriorZeroRestitutionRest`).
+  gap (`TestR621c59848bea71e0`).
 - Two world insertion orders sum an island's rows in different float orders, so the reversed world of
-  `TestThreeBodyFrictionIslandRealPath` compares its final spin, translation and basis within an explicit
+  `TestR527e828ecb3ade3f` compares its final spin, translation and basis within an explicit
   slack of `1e-12`.
 - A driver path whose derivative no float can represent is `Undecided` with `StepIslandDegenerate`
-  (`TestKinematicDriverRejectsInvalidPaths`).
+  (`TestR5e486c8db5dafc98`).
 - A rotating driver solves inside an island (§6.1), so `TestKinematicRotatingDriverInteriorImpact…` keep
-  their assertions, and the turntable of `TestScheduledStepTurntableTouchRefuses`, which a block rests on
+  their assertions, and the turntable of `TestRfa2bd0c4c5daae42`, which a block rests on
   at zero normal speed, stops at the root package's missing touch track under a turning platform
   (`StepPairUndecided`, `SweepContactTrackUnproved`) with its start as the certified prefix.
-- `TestThreeBodyTwoDynamicSphereZeroRestitutionImpact` is a known regression against its closed form
+- `TestR6d5ed8132038d794` is a known regression against its closed form
   (§6.6): it asserts the certified impact at 0.3 s and the `StepPairUndecided` that follows it.
 - A zero-speed touch publishes no event (§6.1), and `MaxEvents` stops a step when the published events
   reach it with time remaining (§5 step 8).
@@ -862,12 +862,12 @@ Where the general path and a closed form answer differently, the parity run foll
   slice, its combined sphere spin) has no counterpart in the exact island certificate, whose legs
   `island_test.go` and `island_friction_test.go` record, so its fixture keeps only those computed
   quantities, and the event-conservation tampers become island-certificate tampers
-  (`TestSpinEventConservationUsesRealPointImpulses`).
+  (`TestR28d44ba211e6395d`).
 - An initially touching pair takes §6.2's restitution target like any other contact. The two- and
   three-body steps rest an initially touching cardinal box face with zero restitution while an initially
   touching sphere pair or tilted face takes its restitution, and no rule on the approach speed or
-  `ImpactSpeed` separates the two, so the assertions of `TestObliqueInitialTouchContinuesAsPersistentContact`,
-  `TestRestingBoxUsesPersistentContactTrack` and `TestThreeBodySimultaneousCornerImpact` that encode the
+  `ImpactSpeed` separates the two, so the assertions of `TestR6fb52bb558f32419`,
+  `TestR6709bbc8032310fa` and `TestR86886172949fafd8` that encode the
   cardinal-face rest are rewritten to the restitution answer.
 
 ### 6.6 Position correction across an island
@@ -949,7 +949,7 @@ the root package's sphere-pair persistent replay requires the two rounded center
 radius sum apart at every replayed fraction, and centers corrected at the bracket's right sample are not
 dyadic enough for both translations to round alike. No correction makes that hold in general (two centers
 in different binades round the same displacement differently), and the certificate is not weakened to
-admit it. `TestThreeBodyTwoDynamicSphereZeroRestitutionImpact`, which the closed form advanced, is
+admit it. `TestR6d5ed8132038d794`, which the closed form advanced, is
 therefore a known regression: its step publishes the certified 0.3 s impact, both spheres leaving at
 50 mm/s, and stops `Undecided` with `StepPairUndecided` from that impact. The corrections of one island are applied together, then every
 candidate pair touching a corrected body is swept over the correction as a `PoseSegment` of zero
@@ -1426,20 +1426,20 @@ widened by the summed `δ`. The clip itself is unchanged; only the published bou
 
 **Tests** (`apitest/contact_faceted_manifold_test.go`), every one asserting computed coordinates:
 
-- `TestContactPairPlanarManifoldHexagonOverhang`: a hexagonal prism face overhanging one corner of a rotated
+- `TestR5c2818edcf6c237d`: a hexagonal prism face overhanging one corner of a rotated
   floor face publishes its clipped points against hand-computed rational coordinates.
-- `TestContactPairPlanarManifoldNotch`: a plank spanning the notch of an L-shaped zero-bound Boolean floor
+- `TestRb184f5e6eb6af973`: a plank spanning the notch of an L-shaped zero-bound Boolean floor
   publishes the union of both components' vertices.
-- `TestContactPairPlanarManifoldPlateHole`: a box covering a through-hole of a plate is withheld with
+- `TestR1a3286071a9e5d5b`: a box covering a through-hole of a plate is withheld with
   `ContactAmbiguousFeature`, and a box beside the hole publishes its corners.
-- `TestContactPairPlanarManifoldWalls`: two vertical wall faces touching (normal along `x`) publish the
+- `TestR6338e6ee3570c153`: two vertical wall faces touching (normal along `x`) publish the
   clipped patch; fixing the dropped axis to `z` reads zero area.
-- `TestContactPairPlanarManifoldThirdCrossing`: a crossing vertex at the non-dyadic coordinate `1/3 mm`
+- `TestRe70f19895546d230`: a crossing vertex at the non-dyadic coordinate `1/3 mm`
   publishes at a `PointResolution` above its conversion ball and withholds with `ContactPointTooCoarse`
   below it.
-- `TestContactPairPlanarManifoldRotatedBox`: a box corner on a face's rim yields zero clipped area and
+- `TestR5fbed34b8158ccc1`: a box corner on a face's rim yields zero clipped area and
   publishes §9.3's single vertex point.
-- Skipping the loop-orientation step loses the patch of `TestContactPairPlanarManifoldPenetration` (the test
+- Skipping the loop-orientation step loses the patch of `TestR9398b46f6b800009` (the test
   file's header lists every leg shown to fail).
 
 ### 9.5 Reversal, order and refusal
@@ -2103,7 +2103,7 @@ both policies over the support set (`planarContinuation` in
   touch or in the band; under a positive `SupportBand` that band includes an exact pair apart by at most it.
 - §5 step 5 and the contact-set rules read a `ContactBand` as a touch within the residual, as §10.4 states.
 
-`TestBoxTipsOverAndRestsFlat` (`dynamics/tip_test.go`) pins the sequence. The cube lands its far edge as a
+`TestRe165b49f46d731cf` (`dynamics/tip_test.go`) pins the sequence. The cube lands its far edge as a
 two-point impact. The far edge's band track ends where the near edge would reach the floor within a grid step,
 and the near edge is caught inside the band. The four-point solve at that band end puts a positive impulse on
 each edge and leaves both velocities exactly zero. Every later step absorbs its kick on the four corners. A vertex that arrives
@@ -2339,7 +2339,7 @@ global. `|p''(u)| = |R(ωu)·(ω×(ω×(p0 − c)))| = |ω|·|ω×(p0 − c)|` f
 whose contact vertices lie on its spin axis with `r = 0` now publishes an exact `SweepPersistentTouch` where
 the global bound published a band of depth `K·h²`: the edge box of `apitest/contact_sweep_band_test.go`, turning
 about its resting edge, is one. A box spinning on its corner, which the global bound stops under the rested hold with `StepEventBudget`,
-runs on under `K_p` (`TestBoxSpinsOnCornerInsideBand`).
+runs on under `K_p` (`TestR5cac7debed0f9479`).
 
 **An overlapping start and a cut track.** A rested vertex may stand below the plane, within `Depth`, when a
 step ends or when another pair's event cuts the slice, and a sweep from those poses starts `Overlapping`,
@@ -2645,7 +2645,7 @@ the user-facing inventory; the "Files" lines below do not repeat it.
   with `dynamics/island_sphere_landing_test.go`: the stack-and-drop sphere column landing on itself, a
   glancing landing whose spinning spheres meet again, and a gap no float can prove. Every world routes
   through the general step, with §6.5's assertion rewrites and §6.1's rotating drivers in islands
-  (`TestKinematicHingedPaddleStrikesWithItsField`, whose legs are each shown to fail). The closed-form
+  (`TestRcf97f28112597383`, whose legs are each shown to fail). The closed-form
   responders (`three_body*.go`, `friction_patch.go`, `friction_pair*.go`, `friction_step.go`,
   `friction_impact.go`, the `sphere_floor_friction.go` and `sphere_pair_*.go` responders, `oblique_*.go`,
   `fixed_offcenter.go`, `cylinder_impact.go`), the two-body steps of `step.go`, `resting.go`,
@@ -2686,11 +2686,11 @@ the user-facing inventory; the "Files" lines below do not repeat it.
 - Depends on: PR 6.
 - Includes the contact set carried on `State` (§3.2, §5 step 2), so a later step continues a
   resting pair with no zero-time stop or solve, and the solver's restart in `dynamics/island_solve.go`. Its tests in
-  `dynamics/schedule_test.go`: `TestScheduledStepReusesCertificates` (the pyramid beside two drifting
+  `dynamics/schedule_test.go`: `TestR78918c8311ba0bed` (the pyramid beside two drifting
   boxes: the second step reuses every pyramid report and box, sweeps only the drifting pair, restarts
   the island in one sweep where its cold solve settles, and matches the cache-free step bit for bit),
-  `TestScheduledStepRepublishesUnsettledIsland` (the same island capped at 64 sweeps),
-  `TestScheduledStepPairBudget`, and the meeting boxes' second step, which continues the carried pair
+  `TestRb545ed06d5b89e65` (the same island capped at 64 sweeps),
+  `TestR1297e08f1d552898`, and the meeting boxes' second step, which continues the carried pair
   with one `SweepPair` call fewer than a state rebuilt without the contact set.
 
 ### PR 9 (Phase 1) — gallery bridge and `stack-and-drop`
@@ -2746,7 +2746,7 @@ the user-facing inventory; the "Files" lines below do not repeat it.
   `dynamics/schedule_event.go`, `dynamics/island.go`.
 - Test (`apitest`): `apitest/contact_sweep_band_test.go`: a box resting on an edge with `ω = (0,1,0) rad/s`
   publishes a band track whose `Depth` equals `K·h²` for the computed `K`, and `BandAt` the same closed
-  form over a prefix; `TestSweepPairPlanarDepartureFromEdge` replays a rotating bracket
+  form over a prefix; `TestRe3e079a5da076d93` replays a rotating bracket
   whose gap lies below its own pose rounding, which shows the deviation charge; `apitest/contact_sweep_rotation_test.go` publishes a turned box's edge poking through a
   face, and `internal/pair/planar/planar_patch_test.go` a wedge's, clipped to the face. `dynamics/tip_test.go`: a
   cube on its edge, turned `30°` with its center of mass beyond the edge, tips over in a few steps; each
@@ -2772,7 +2772,7 @@ the user-facing inventory; the "Files" lines below do not repeat it.
   form; a loft between two exact octagons, one a square with its edge midpoints pushed out (a loft
   pairs equal segment counts and its cap triangulator refuses collinear corners); a cap-chamfered box, which
   has no analytic mass path and reaches the tolerance ladder, against its closed form
-  (`TestMassPropertiesCapChamferFallback`); `TestMassPropertiesRevolvedSphere` reads a revolved sphere.
+  (`TestRd1bfc53cbe02b266`); `TestR0ba875988cc8aa0b` reads a revolved sphere.
 - Depends on: nothing.
 
 ### PR 14a (Phase 2) — support set and flat rest
@@ -2792,15 +2792,15 @@ the user-facing inventory; the "Files" lines below do not repeat it.
   foot test deleted, four: shown to fail); the cube against an L-shaped tray's floor and wall publishes the
   floor's two points and the wall's two exact and two lifted points, each with its own normal.
   `apitest/contact_sweep_band_test.go` gains three tests over the tilted cube turning at `1 rad/s` about its near edge,
-  which lowers the far edge, in a `2⁻²² s` sweep at a `2⁻³² s` resolution: `TestSweepPairSupportSetBand`,
+  which lowers the far edge, in a `2⁻²² s` sweep at a `2⁻³² s` resolution: `TestRba48e0b4d9225d5a`,
   whose band track ends at the last grid fraction before the far edge's lower bound `2⁻²¹ − |h'(0)|·t − K·t²`
   reaches zero, within one grid step of that root, and whose `BandAt` encloses the far edge's exact height at
-  each sampled time (the lifted term deleted from `Depth`: shown to fail); `TestSweepPairSupportSetDeparts`,
+  each sampled time (the lifted term deleted from `Depth`: shown to fail); `TestR709b3280ffdafbf7`,
   the lifted cube moving up, `DepartedClear` from a `ContactBand` start; and
-  `TestSweepPairSupportSetArrivalEndsTrack`, whose track ends before the arrival and whose replay refuses
+  `TestR03bb1431fbd2475a`, whose track ends before the arrival and whose replay refuses
   every instant past its end (the lifted lower-bound leg deleted, the track runs to the duration: shown to
   fail). `.github/test-shards-apitest.txt` lists them.
-- Test (`dynamics`): `dynamics/tip_test.go`'s `TestBoxTipsOverAndRestsFlat` with
+- Test (`dynamics`): `dynamics/tip_test.go`'s `TestRe165b49f46d731cf` with
   `SupportBand = PenetrationResidual/2`: the cube tips as under a zero band and lands its far edge; the
   landing step's last event carries four points with a positive impulse on each edge and `PostVelocityB` and
   `PostAngularVelocityB` exactly zero; every later step publishes one initial-contact event with four points
@@ -2808,7 +2808,7 @@ the user-facing inventory; the "Files" lines below do not repeat it.
   pair excluded by swept boxes strictly apart or on a `SweepPersistentBand` that reaches the duration; after
   `32` steps every corner's exact height, staged through the published pose, lies in
   `[0, PenetrationResidual]` and both velocities are zero. Legs shown to fail: a zero band
-  stops the landing step `StepPairUndecided` (`TestBoxTipsOverOnBandTracks`); the support set read at a band
+  stops the landing step `StepPairUndecided` (`TestR9051b3ca64b75ecc`); the support set read at a band
   end's rounded event poses deleted, the solve at the landing's band end reads the far edge alone and the next
   slice's departure is unproved, `StepPairUndecided`; the `SupportBand` validation deleted, `dynamics/world_test.go`'s band above the residual passes `NewWorld`,
   and the tip scene at twice the residual stops its second step `StepPairUndecided` on a rounded `ContactBand`
@@ -2826,11 +2826,11 @@ the user-facing inventory; the "Files" lines below do not repeat it.
   triangle set, an open sheet or a failed crossing audit, and returns the largest `VertBound`, at least
   `delta`, as the displacement, zero for the scene's tetrahedron.
 - Files: `internal/planarpose/pose.go`; `agent-docs/collision-v1-support.md`.
-- Test (`apitest`): `apitest/contact_faceted_pair_test.go` gains `TestExactPlanarPairAdmitsStitchedSolid`: the §2
+- Test (`apitest`): `apitest/contact_faceted_pair_test.go` gains `TestR78e57ee558aee8ca`: the §2
   tetrahedron (four patches welded at the identity) `5 mm` above a source-box floor reads
   `Separated` with `Gap` exactly `5 mm`; resting on its `XY` face it reads `Touching`, and the pair's
   reverse order the same; the tetrahedron carries the convexity certificate. `apitest/contact_faceted_manifold_test.go`
-  gains `TestPlanarManifoldStitchedVertexTouch`: the tetrahedron turned to stand on its apex publishes one
+  gains `TestR4dc0cc0a2b705f3f`: the tetrahedron turned to stand on its apex publishes one
   point at the apex's exact staged coordinate with `Normal` `(0, 0, 1)` and `FeatureB.Vertex` the live
   apex, and on its `XY` face the three face corners at their exact coordinates. Legs shown to fail: the
   face map deleted (`Faces` nil), the apex fixture keeps `Touching` with no manifold; the `delta` reading
@@ -2853,12 +2853,12 @@ the user-facing inventory; the "Files" lines below do not repeat it.
 - Files: `internal/sweeprun/planar.go`, `internal/sweepproof/replay.go`, new
   `internal/pair/planar/planar_column.go`.
 - Test (`apitest`): `apitest/contact_sweep_band_test.go` gains three tests over the §2 `Cut` tray and the `8 mm` cube
-  of `apitest/contact_support_band_test.go`, each in both body orders: `TestSweepPairDepartsFromTrayFloor`, the
+  of `apitest/contact_support_band_test.go`, each in both body orders: `TestRcc0421ccb256f17c`, the
   cube rising from the tray's floor at `100 mm/s` with `ω = (0, 1, 0) rad/s`, `DepartedClear`, its
   `Departure.GapAtUntil` within its ball of the cube's lowest staged corner height at the horizon;
-  `TestSweepPairBandTrackOnTrayFloor`, the cube on its edge on the tray's floor turning about that edge,
+  `TestR78efab56716f3c9f`, the cube on its edge on the tray's floor turning about that edge,
   a `SweepPersistentBand` whose `Band()` equals the `K·h²` closed form `apitest/contact_sweep_band_test.go`
-  already checks on a plain floor; and `TestSweepPairColumnEndsDepartureAtWall`, the cube rising while
+  already checks on a plain floor; and `TestRf1e644959f5864ea`, the cube rising while
   sliding at `200 mm/s` toward a wall `1 mm` away, whose departure horizon is the last grid fraction before
   the cube's path box reaches the wall's projection and whose later search brackets the wall impact within
   `TimeResolution` of the exact drift. Legs shown to fail: the column test deleted, the wall fixture's
@@ -2868,7 +2868,7 @@ the user-facing inventory; the "Files" lines below do not repeat it.
 - Depends on: PR 14a.
 - The wall fixture spins the cube at `2⁻¹⁶ rad/s` about `Z`, since an axis-aligned source box
   that only translates against a faceted body takes the faceted-floor sweep; the band track's column
-  leg is shown by `TestSweepPairColumnRefusesTrackOverRim`, a box on its edge leaning over a `2 mm`
+  leg is shown by `TestRf2b708ee7a9f5b20`, a box on its edge leaning over a `2 mm`
   wall's rim, whose track without the leg runs into the rim.
 
 ### PR 14d (Phase 2) — face-local shallow penetration
@@ -2879,18 +2879,18 @@ the user-facing inventory; the "Files" lines below do not repeat it.
 - Files: `internal/pair/planar/planar.go`, new `internal/pair/planar/planar_face_penetration.go`,
   `internal/planarpose/pose.go`; `agent-docs/collision-v1-support.md`.
 - Test (`apitest`): `apitest/contact_faceted_manifold_test.go` gains, each in both body orders, over the §2 tray:
-  `TestPlanarManifoldCornerThroughTrayFloor`, the `8 mm` cube turned `30°` about `(1, −1, 0)` and sunk so
+  `TestR9d2dd5cb228790d0`, the `8 mm` cube turned `30°` about `(1, −1, 0)` and sunk so
   one corner stands exactly `2⁻²⁰ mm` below the floor, publishing one point whose `OnB` is the corner's
   exact staged coordinate, whose `OnA` is its foot on `z = 0`, whose `Separation` is exactly `−2⁻²⁰` with
   zero bound and whose `Normal` is `(0, 0, 1)`, the same under `SupportBand = 2⁻¹⁹ mm`, and the cube
   barely turned so its other bottom corners stand within that band publishing them after the sunk
-  corner at their exact heights; `TestPlanarManifoldEdgeThroughTrayFloor`, the cube turned `30°` about
+  corner at their exact heights; `TestR6888d38f576ad56f`, the cube turned `30°` about
   `−Y` onto an edge sunk by `2⁻²⁰ mm`, two points at the edge's ends;
-  `TestPlanarManifoldWithholdsCornerThroughTwoFaces`, the corner sunk into the floor and a wall at once,
+  `TestRc593f3c7947a3dc9`, the corner sunk into the floor and a wall at once,
   `Overlapping` with `ContactAmbiguousFeature` and no manifold. Legs shown to fail: condition 1 deleted,
   the two-face fixture reads `ContactNoNormalProof` (conditions 3 and 4 still refuse it); each part of
   condition 3 deleted, its region helper accepts a point set over a hole, across an L's notch or around a
-  hole (`TestHullInsideRegion` in `internal/pair/planar/planar_face_penetration_test.go`); the lifted set
+  hole (`TestR0c0ca106f0ad91fc` in `internal/pair/planar/planar_face_penetration_test.go`); the lifted set
   deleted, the barely turned cube publishes its sunk corner alone. `.github/test-shards-apitest.txt`
   lists the `apitest` tests.
 - Depends on: PRs 11, 14a, 14c.
@@ -2905,7 +2905,7 @@ the user-facing inventory; the "Files" lines below do not repeat it.
   and drops it from the contact set when they read `Separated`; `solveEvent` passes the rounded relation
   of each gathered pair to the solve.
 - Files: `dynamics/island.go`, `dynamics/schedule_event.go`.
-- Test (`dynamics`): new `dynamics/tumble_rest_test.go`, `TestHexagonalPrismRestsFromVertex`: a four-body
+- Test (`dynamics`): new `dynamics/tumble_rest_test.go`, `TestR3c9378a7ee21b939`: a four-body
   world (a `240 mm` source-box floor, the §2 prism at its §2 release, two far boxes) under the §2 material,
   `dt`, residuals and `SupportBand = PenetrationResidual/2`, run through `Timeline` for `1 s`, every step
   `Advanced`; every impact's impulses meet the discrete linear law; the trace carries a one-point and a
@@ -2934,29 +2934,29 @@ PRs 14b, 14c and 14e touch disjoint files and may land in any order; PR 14d foll
   (`sweepRequest`), `dynamics/schedule_event.go` (`solveEvent`, `trackPairs`, `carriedPenetration`), `dynamics/island.go`
   (`solveIslands`), `.github/test-shards-apitest.txt`.
 - Test (`apitest`): `apitest/contact_sweep_test.go` rejects a negative, non-finite or non-`Velocity` `RestSpeed` with
-  `SupportBand`'s errors. `apitest/contact_sweep_band_test.go` gains `TestSweepPairRestedVertexHoldsTwoSided`: the §13
+  `SupportBand`'s errors. `apitest/contact_sweep_band_test.go` gains `TestRf7841e1f3136c00f`: the §13
   PR 14a tilted cube, its far edge `2⁻²¹ mm` up, turning about its near edge so the far edge descends at
   `8·cos θ mm/s`, swept under `ContinueCertifiedTouch` with `RestSpeed = 10 mm/s`: the track reaches the
   duration, the far corners' exact staged heights at its end are negative, `BandAt` encloses each far
   corner's exact height at every sampled fraction, and replay accepts every fraction through the end; with
-  `RestSpeed = 1 mm/s` or the zero Value the track ends at the arrival as `TestSweepPairSupportSetArrivalEndsTrack`'s
+  `RestSpeed = 1 mm/s` or the zero Value the track ends at the arrival as `TestR03bb1431fbd2475a`'s
   does; under `ContinueSeparatingTouch` with `RestSpeed = 10 mm/s` the departure's horizon is the one-sided
   root (the departure rests nothing): over `2⁻⁹ s` the cube rises at `8 + 2⁻⁸ mm/s`, so its far edge rises
   slowly, is rested, and still ends the departure where `2⁻²¹ − K_p·u²` and its rate reach zero; a slow spin
   about `Z` routes the pair past the source-box departure, and the far edge, out of the band by then, lets
   the clear search finish the sweep. Legs shown to fail: the rested skip deleted from `clearAt`, the track
   ends at the arrival; the rested skip copied into the departure, the horizon reaches the duration with a
-  corner below the plane. `TestSweepPairPerVertexCurvature`: the edge box of `edgeBoxScene` turning about
+  corner below the plane. `TestR8d2a8390842ac3e6`: the edge box of `edgeBoxScene` turning about
   its resting edge publishes `SweepPersistentTouch` with a nil `Band()` in both orders, and the same box
   with its pivot moved `(0, 0, 4) mm` off the edge publishes a band whose `Band()` is
   `½·|ω|·|ω×(p − c)|·h²` for its contact vertices within the published bound (the per-vertex term replaced
   by `|ω|²·ρ`: shown to fail on the exact touch). Fixtures whose closed form pins the global `K` and go red
-  under `K_p`, re-pinned to the per-vertex form: `TestSweepPairPlanarBandTrack` and
-  `TestSweepPairBandTrackOnTrayFloor` (both now an exact touch), `TestSweepPairPlanarBandLeavesFace`,
-  `TestSweepPairPlanarDepartureFromEdge` and `TestSweepPairPlanarDepartureRotatingSupport` (horizons). Every
+  under `K_p`, re-pinned to the per-vertex form: `TestRdf2ee3b81fce6066` and
+  `TestR78efab56716f3c9f` (both now an exact touch), `TestR3036b22561a8324e`,
+  `TestRe3e079a5da076d93` and `TestR2c947f7384d89f7a` (horizons). Every
   other root fixture is unchanged.
 - Test (`dynamics`, `dynamics/tumble_rest_test.go`, the PR 14e fixture's world and material):
-  `TestWedgeRestsFromVertex`, the §2 wedge at its release beside the §2 prism, two dynamic bodies, at the
+  `TestRe97d1b483c458bbf`, the §2 wedge at its release beside the §2 prism, two dynamic bodies, at the
   shipped residuals (`1 nm`, band `0.5 nm`), 256 steps every one `Advanced`; the trace carries a one-point and
   a three-point `ContactImpact` for the wedge; the last step's events are the prism's six points and the
   wedge's three; both bodies end with exactly zero velocities, the wedge's three cap vertices within
@@ -2964,14 +2964,14 @@ PRs 14b, 14c and 14e touch disjoint files and may land in any order; PR 14d foll
   Legs shown to fail: `RestSpeed` left the zero Value in `sweepRequest`, the wedge stops `StepEventBudget`
   in its step `29` on the chain of §10.7; the cut rule deleted (`trackPairs` gathers every covering band
   track as a track pair), the wedge stops `StepTrackUnproved` in step `29`, `701.7 µs` in, at the prism's
-  impact. `TestBoxSpinsOnCornerInsideBand`, the `60°` box at its §2 release and spin, shipped residuals, 50
+  impact. `TestR5cac7debed0f9479`, the `60°` box at its §2 release and spin, shipped residuals, 50
   steps every one `Advanced` (the run then rocks on the corner with six events a step, and 256 steps would exceed the
   `dynamics` package's race budget), with some step's published
   pose holding a lower corner at a negative exact height within `PenetrationResidual` and none lower, at a
   `ContactSlop` of `1e-12 mm`. Legs shown to fail: the carried allowance deleted, step `49`
   `StepCorrectionFailed`, the corner `4e-11 mm` below the floor at the step's start; the overlapping initial
   contact deleted, step `49` `StepManifoldMissing`; `K_p` replaced by the global `K`, step `48` `StepEventBudget` with band ends `46` to
-  `62 µs` apart. `TestBoxBouncesOnEdgeAndRestsFlat`, the `30°` box at its §2 release and spin with
+  `62 µs` apart. `TestR84cbbbcb22d656bd`, the `30°` box at its §2 release and spin with
   `PenetrationResidual = 10 µm` and `SupportBand = 5 µm`, 256 steps every one `Advanced`; the trace carries a
   one-point, a two-point and a four-point `ContactImpact`; at least one slice follows a band end with
   `Request.StartPolicy == ContinueCertifiedTouch` and a `ContactBand` start sample; every step from the
@@ -3002,8 +3002,8 @@ PRs 14b, 14c and 14e touch disjoint files and may land in any order; PR 14d foll
   impact within `TimeResolution` after the band entry of its lowest corner's drift (a zero band in its place
   is red, the exact touch lying later), and every body at rest face down inside the walls with a
   track or a box exclusion in its last slice. The whole scene spends nearly all of its time in its first
-  `80` steps, in the rotating sweeps, and exceeds the `dynamics` package's CI time budget: `TestTumbleScene` runs it under
-  `DECAD_TUMBLE_FULL`, `TestTumbleSceneSubset` runs the `30°` box, the prism, the wedge and the tetrahedron
+  `80` steps, in the rotating sweeps, and exceeds the `dynamics` package's CI time budget: `TestRc6b5ce4b5f9c0ef8` runs it under
+  `DECAD_TUMBLE_FULL`, `TestRe273dbaff5704611` runs the `30°` box, the prism, the wedge and the tetrahedron
   for `0.5 s` through the same assertions on the legs without the race detector, and the `_gallery` job
   runs the whole scene in its tests, which also render its first frame.
 
@@ -3095,7 +3095,7 @@ PRs 14b, 14c and 14e touch disjoint files and may land in any order; PR 14d foll
   `HeldChord`, a zero chord refusing it), `δ` the mesh's `Bound`, the face map from the mesh's source
   faces; the snapshot cached per body and chord beside the §9.2 certificate.
 - Files: `internal/planarpose/pose.go`, `contact_pair.go`, `contact_sweep.go`, `dynamics/world.go`.
-- Test (`apitest`): `apitest/contact_band_test.go` gains `TestHeldMeshAdmitsEveryPayload`: the §2 bottle `5 mm` above a
+- Test (`apitest`): `apitest/contact_band_test.go` gains `TestR4ca8e3faa8bc5368`: the §2 bottle `5 mm` above a
   source-box floor at `HeldChord = 0.03 mm` reads `Separated` with `5 mm` inside its gap interval and a
   bound at least the `Bound()` of `Tessellate` at that chord and at most `0.05 mm`; at a zero chord it is
   `Undecided`; the §2 cup, loft and sweep each `5 mm` up read `Separated` with `Gap` exactly `5 mm`, and the
@@ -3110,10 +3110,10 @@ PRs 14b, 14c and 14e touch disjoint files and may land in any order; PR 14d foll
 - Every reader of the chord goes through `ContactRequest.HeldChord` (`internal/planarpose/pose.go`). The
   snapshot at the identity pose is cached on the body (`planarpose.snapshotOf`, `topology.go`), keyed by the
   chord only for a curved held mesh, and the §9.2 certificate shares that key; each query still maps the
-  snapshot through its pose and audits it, except that a query at the identity pose reuses a held placement (above). `TestHeldMeshAdmitsEveryPayload` also reads the bottle at a
+  snapshot through its pose and audits it, except that a query at the identity pose reuses a held placement (above). `TestR4ca8e3faa8bc5368` also reads the bottle at a
   coarser chord between two fine ones (leg shown to fail: the chord key deleted, the coarse query
-  publishes the fine bound). `TestHeldChordValidation` and `dynamics/world_test.go`'s
-  `TestNewWorldRejectsHeldChord` hold the refusals.
+  publishes the fine bound). `TestR7babd395b15b703d` and `dynamics/world_test.go`'s
+  `TestR05cde116f02dccc4` hold the refusals.
 
 ### PR 20c (Phase 3) — the displaced pair's support set and penetration manifold
 
@@ -3158,7 +3158,7 @@ PRs 14b, 14c and 14e touch disjoint files and may land in any order; PR 14d foll
   to go red, since either alone refuses it. The host-gate fixture sets the bottle on the `2.1 mm` block
   instead of the knob, whose held pair with the bottle classifies far faster; its red reads
   `Gap.Bound` below `2δ`, since `chargedManifold`'s exact-face check withholds a displaced host's normal
-  on its own. `TestContactPairBandChargesHeldGap`'s `2⁻¹⁴ mm` gap now publishes the knob's four lower
+  on its own. `TestR99210ea1fd3555b5`'s `2⁻¹⁴ mm` gap now publishes the knob's four lower
   corners under the octagon's face. In `dynamics`, the block's held gap enters the lifted band at about
   `SupportBand` above the floor, so it lands on a four-point `ContactBand` rather than an overlap and
   rests within the test's `32` steps (leg shown to fail: the lifted band deleted, the landing's right sample is an
@@ -3180,13 +3180,13 @@ PRs 14b, 14c and 14e touch disjoint files and may land in any order; PR 14d foll
   contact off the floor's plane). Leg shown to fail: the convexity gate restored, the first three fixtures
   publish no manifold.
 - Depends on: PR 20b.
-- Pinned by `TestPlanarManifoldNonConvexGuest`. The tilted cup's band is `2⁻¹⁹ mm` because its far
+- Pinned by `TestRc9a0f07225baa9be`. The tilted cup's band is `2⁻¹⁹ mm` because its far
   corners stand `24·sin θ = 1.5·2⁻²⁰ mm` above its near ones. The rim fixture rests the cup on the tray's
   wall top at `z = 40`. `internal/planarband` sends a touch of two non-convex bodies to the rule, and
   `contact_pair.go`'s reason and entry-point comments follow it. Further legs shown to fail: the
   host-face test on every contact deleted, the wall fixture publishes corners under two normals; the foot
   test deleted, the rim fixture withholds with `ContactAmbiguousFeature`; the guest-in-front test deleted,
-  `TestPlanarManifoldNonConvexGuestBehind`'s inverted L, whose leg hangs below the step face its arm lies
+  `TestRcdb05952c1fc9cb0`'s inverted L, whose leg hangs below the step face its arm lies
   on, publishes the arm's corners. PR 10's hollow shell on the tray's floor publishes its four corners,
   and that test's `ContactNonConvex` fixture is the shell in the tray's corner.
 
@@ -3211,8 +3211,8 @@ PRs 14b, 14c and 14e touch disjoint files and may land in any order; PR 14d foll
   reaches the duration through the wall. `dynamics/rolling_test.go` gains sixteen steps on the tray under
   gravity in both orders with the contact-point speed within `VelocityResidual` of zero.
 - Depends on: PRs 14c, 20.
-- The root tests are `TestContactPairPlacedRulingOnTray`, `TestSweepPairRollingOnTrayFloor` and
-  `TestSweepPairRollingTowardTrayWall`. An end disk faces a wall flat, so its true gap equals `m` and
+- The root tests are `TestRecf0db33cbce6b99`, `TestRdf344639d86ff510` and
+  `TestRc0fa11eae3b4cf58`. An end disk faces a wall flat, so its true gap equals `m` and
   cannot show the clamp leg; the near-wall fixture instead rolls the cylinder `2⁻⁶ rad` about its axis
   with its corner box `0.5 mm` from a wall, where the corners bulge past the round side and the true gap,
   `0.5 mm + 10·(cos 2⁻⁶ + sin 2⁻⁶ − 1) mm`, lies strictly between `m` and the `1 mm` floor gap, so deleting the lower end's `m`
@@ -3227,12 +3227,12 @@ PRs 14b, 14c and 14e touch disjoint files and may land in any order; PR 14d foll
 
 - Delivers §10.4's replay transfer charge `‖R_r − R_i‖_F·δ` in `planarsweep.BodyPath.ReplayDeviation`.
 - Files: `internal/sweeprun/rotation.go`, `internal/sweepproof/replay.go`.
-- Test: `internal/planarsweep/body_path_test.go`'s `TestReplayTransferChargeIsTheBasisDifference`: a
+- Test: `internal/planarsweep/body_path_test.go`'s `TestR1c66e4355a10b6e5`: a
   unit box holding `δ = 2⁻¹² mm` charges zero on a translating path. Turning about Z at `1 rad/s`, its
   charge at each sampled fraction equals the Frobenius norm of the rounded basis less the ideal
   enclosure, each entry read at its farther endpoint so the norm bounds every member, times `δ`,
   computed independently in the test, and lies below `2⁻⁴⁰·δ`.
-  `internal/motionbound/sweep_pose_test.go`'s `TestSweepTransferChargeReadsTheFartherEndpoint` holds a
+  `internal/motionbound/sweep_pose_test.go`'s `TestR7c2483f37f56eec7` holds a
   rounded entry inside an enclosure entry `[3/4, 3/2]` and reads exactly `δ/2`. Legs shown to fail: the
   charge zeroed, the turning path's charge reads zero; the nearer endpoint read, the wide enclosure's
   charge reads `δ/4`.
@@ -3251,7 +3251,7 @@ PRs 14b, 14c and 14e touch disjoint files and may land in any order; PR 14d foll
   `T_β / λ_lo(I_β)`, `AngularVelocity` kind), both rounded up. The mass-center ball, the normal ball and the
   velocity rows are unchanged. Rigid-dynamics "Response" names the term and the two fields and points here.
 - Files: `dynamics/island_certify.go`, `dynamics/step.go`, Part R.
-- Test (`dynamics`): `dynamics/contact_band_test.go` gains `TestDisplacedBottleRestsOnTray`: the §2 bottle
+- Test (`dynamics`): `dynamics/contact_band_test.go` gains `TestR9ba2fefe2d8d15f5`: the §2 bottle
   dropped `8 mm` onto the §2 tray at §2's Phase 3 residuals, landing through a `ContactBand` initial contact
   on every vertex of its held base, bouncing at restitution `0.3`, bouncing again below `ImpactSpeed` and
   resting within `32` steps with both velocities exactly zero, its `ContactPair` at rest a `ContactBand` whose
@@ -3269,7 +3269,7 @@ PRs 14b, 14c and 14e touch disjoint files and may land in any order; PR 14d foll
 - Legs shown to fail: `T_β` zeroed, the bottle's landing is `StepIslandResidual` at the angular law with a
   residual far above its limit (§13 PR 20c's record); `T_β` left out of the
   angular-momentum sum alone, the same landing is refused at the angular momentum row; the mass-center
-  ball added to `b_k`, `TestFacetedFloorImpactRefusesUncertifiedResponse`'s "mass center uncertainty"
+  ball added to `b_k`, `TestR976c0df15777fecf`'s "mass center uncertainty"
   advances; `WitnessTorque` published from `PointResolution` in place of the attained balls, the
   recomputation leg reads a published torque larger than the recomputed one. Every shipped `dynamics`
   fixture keeps its numbers: an exact body's `T_β` is the rounding of its witnesses times the impulse, and
@@ -3281,7 +3281,7 @@ PRs 14b, 14c and 14e touch disjoint files and may land in any order; PR 14d foll
   every vertex of its held base, rebounds at `0.3`, rebounds again, meets the floor below `ImpactSpeed` and rests
   within `32` steps.
   `IslandProposalGates` solves a step's initial contacts and the drop's landing is an interior impact, so
-  the tamper fixture (`TestIslandWitnessTorqueGates`) starts the bottle `1/32 mm` above the floor, inside
+  the tamper fixture (`TestR72f94b78879d2c26`) starts the bottle `1/32 mm` above the floor, inside
   the lifted band, closing at the landing's `383.203125 mm/s`; with `T_β` zeroed its landing is refused at the drop's
   angular residual.
 
@@ -3304,8 +3304,8 @@ scene's sweep; PRs 20c and 20d follow 20b; PR 20g follows 20c.
   body's `Gap.Bound` at most its `δ` plus `SupportBand`. The bottle's landing `WitnessSpin` is below `1 rad/s` and
   its resting islands' below `0.05 rad/s`. The cylinder rides a rolling band track in every step after its first,
   its ruling ends at rest within `VelocityResidual`. `dynamics/scene_test.go`'s `requirePartsBinExit` asserts
-  §2's criteria plus every step's linear momentum balance and every event on the floor's `+Z`. Nearly all of the scene's time is in the bottle. `TestPartsBinDropProofs` advances each dropped body through 24 steps to landing and rest;
-  `TestPartsBinRollingProofs` checks the cylinder's contact track through 24 steps. Both use
+  §2's criteria plus every step's linear momentum balance and every event on the floor's `+Z`. Nearly all of the scene's time is in the bottle. `TestR8cec91610c86598b` advances each dropped body through 24 steps to landing and rest;
+  `TestR93fdbcd5d3ab9253` checks the cylinder's contact track through 24 steps. Both use
   `requirePartsBinExit` for per-step momentum balance, floor events and final contact proofs. The `_gallery`
   tests run the complete 1024-step scene and render its first frame.
 
@@ -3341,8 +3341,8 @@ Part S §8; Part R "Verification"). Beyond that:
   rewrites §6.5 lists; any other loosened slack is a review refusal. Two loosenings are signed off: the
   interior sphere-pair friction impacts compare within `ImpulseResidual`, `VelocityResidual` and
   `AngularVelocityResidual`, since their event is read up to one `TimeResolution` after the exact
-  contact, and the reversed world of `TestThreeBodyFrictionIslandRealPath` compares within `1e-12` for
-  its float summation order. `TestThreeBodyTwoDynamicSphereZeroRestitutionImpact` asserts its certified
+  contact, and the reversed world of `TestR527e828ecb3ade3f` compares within `1e-12` for
+  its float summation order. `TestR6d5ed8132038d794` asserts its certified
   prefix and refusal as a known regression (§6.6).
 - **Scene tests** run in both modules (§11.3); the gallery test is the one that also renders a smoke
   frame.
@@ -3413,7 +3413,7 @@ pointing back to it.
 ### 4. First real integration slice
 
 The first slice passes the real source-box contact and two-body sweep reports into one dynamics
-step. `TestVerticalBoxReboundUsesProductionGeometry` (`dynamics/step_test.go`) uses a fixed box with its
+step. `TestR5e808bbff3848fbf` (`dynamics/step_test.go`) uses a fixed box with its
 top at `z=0` and a dynamic `10×10×10 mm` box starting at `z=[10,20] mm`.
 The dynamic box moves down at `100 mm/s`; restitution is `0.5`, gravity is
 zero, and the step lasts `0.2 s`. Contact occurs at `0.1 s`. The box leaves
@@ -3496,7 +3496,7 @@ angular-energy allowance is the dynamic mass upper bound times half the
 squared `VelocityResidual`; full-step displacement must fit
 `PointResolution`, `ContactSlop`, and `PenetrationResidual`. A supplied mass
 center 2 mm off the source center with inertia 5e8 kg·mm² returns `Undecided`
-(`TestRotatedSphereBoxOffCenterMassNeedsPointMotionProof`): the omitted point speed exceeds `VelocityResidual`,
+(`TestR55a21c84c811a1d2`): the omitted point speed exceeds `VelocityResidual`,
 although the omitted angular speed fits `AngularVelocityResidual`. With zero friction, the impulse
 changes only the bounded contact-normal component of velocity. The incoming
 tangent component continues through the impact. The response bounds normal
@@ -3514,7 +3514,7 @@ The zero-spin response bounds omitted angular speed,
 point speed over the complete source body, rotational energy, and travel over
 the full step. A supplied center 5 mm off the source axis with inertia
 1e8 kg·mm² fails the point-motion bound even when its angular speed meets
-`AngularVelocityResidual` (`TestCylinderSlowOffCenterSpinUndecided`).
+`AngularVelocityResidual` (`TestR5ef798156c62a255`).
 A vertical full circular source prism can also strike the side of a broad
 fixed source box along its cylindrical wall. The line-contact proof supplies
 one centered witness and an exact horizontal normal. A frictionless positive
@@ -5767,36 +5767,36 @@ tests that pin it; a stage or clause with no pinning test says so.
 
 | Stage | Delivered path | Computed obligation | Pinning tests |
 |---|---|---|---|
-| C1 | Exact posed source boxes and read-only pair report | Check a gap, face touch, shallow overlap, containment refusal, tied depth, and document state. | `TestContactPairSourceBoxes`, `TestContactPairShallowOverlapAndRefusals`, `TestContactPairSignedAxisPose` (`apitest/contact_pair_test.go`) |
-| C2 | Analytic prism/revolve contact families | Check point, ruling, patch, and near-tangent refusal against calculated geometry. | `TestContactPairCylinderRulingOnFloor`, `TestContactPairCylinderPairRuling`, `TestContactPairRulingRefusals`, `TestContactPairPlacedRuling` (`apitest/contact_analytic_manifold_test.go`); `TestContactPairRevolvedCylinderAxialDiskFace` (`apitest/contact_cylinder_test.go`); `TestContactPairSourceSphereAndBox` |
+| C1 | Exact posed source boxes and read-only pair report | Check a gap, face touch, shallow overlap, containment refusal, tied depth, and document state. | `TestR5a889b0284b90305`, `TestR46c0430f1f4617c5`, `TestRbbadd5a57fa9d764` (`apitest/contact_pair_test.go`) |
+| C2 | Analytic prism/revolve contact families | Check point, ruling, patch, and near-tangent refusal against calculated geometry. | `TestRae77e6c54767b09c`, `TestR0eb0ff463d946817`, `TestRacf80a936b2ffd5d`, `TestRc90feaaca2a1ddd4` (`apitest/contact_analytic_manifold_test.go`); `TestR6269b28c97d50c8f` (`apitest/contact_cylinder_test.go`); `TestRd7fa266d5bff83c9` |
 | C3 | Verified faceted source witnesses and certified normal cones; the exact planar algorithm is Part N §9 | A curved source lies within each point ball; its analytic normal lies within the angular cone; a render-only mesh and a displacement bound without normal proof yield no manifold. | The `TestContactPairPlanarManifold*` tests (`apitest/contact_faceted_manifold_test.go`) and `TestContactPairExactPlanar*` (`apitest/contact_faceted_pair_test.go`) cover the exact planar half; no single test pins the curved-source point-ball clause. |
-| C4 | Remaining shipped solid payloads and cost pass | Each payload computes certified contact or gives its typed missing-proof reason. | No test enumerates the payload kinds. `TestExactPlanarPairAdmitsStitchedSolid` covers the stitched solid. |
+| C4 | Remaining shipped solid payloads and cost pass | Each payload computes certified contact or gives its typed missing-proof reason. | No test enumerates the payload kinds. `TestR78e57ee558aee8ca` covers the stitched solid. |
 
-C1 uses two 10 mm boxes and reads a 3 mm gap (`TestContactPairSourceBoxes`). A face touch reads a zero gap
+C1 uses two 10 mm boxes and reads a 3 mm gap (`TestR5a889b0284b90305`). A face touch reads a zero gap
 and four patch corners. A unique shallow overlap reads negative separation and the expected axis normal.
 Strict containment and tied translation depths have no manifold. Each C1 test compares `doc.Bodies()` before
 and after its queries. No test asserts that the next producer identity is unchanged. C2 evaluates a
 plane/sphere point, a plane/cylinder ruling, and an opposed coplanar patch; the tests above pin the point
-and ruling, and `TestCoplanarContactFaceToFace` (`apitest/coplanar_contact_api_test.go`) pins the patch. No
+and ruling, and `TestR92e2b2e829d08a45` (`apitest/coplanar_contact_api_test.go`) pins the patch. No
 test named here pins void-wall orientation.
 
 C1 also checks the private complete-set certificate with two opposed boxes. An outward relative translation
 proves positive gap for every positive time. A tangential translation retains a face patch until its projected
 overlap ends, reports an exact edge-contact set at the exit, and proves positive gap only afterward. A point's
-positive normal velocity alone must not pass either test. The sweep tests `TestSweepPairSourceBoxPersistentSlide`
-and `TestSweepPairSourceBoxSlideEdgeTransition` (`apitest/contact_sweep_test.go`) exercise this certificate
+positive normal velocity alone must not pass either test. The sweep tests `TestR7c68663f9153da82`
+and `TestRbc60cff52240e803` (`apitest/contact_sweep_test.go`) exercise this certificate
 through `SweepPair`.
 
 Every stage also checks pair reversal, deterministic ordering, wrong kinds, invalid/retired/foreign/sheet
-bodies, cancellation during a real candidate walk, and non-mutation. `TestContactPairSourceBoxes` checks
-reversal, `TestContactPairPlacedBodyAndInputGates` checks the input gates, and
-`TestContactPairExactPlanarCancels` checks cancellation on a real walk. At least one test passes a real
+bodies, cancellation during a real candidate walk, and non-mutation. `TestR5a889b0284b90305` checks
+reversal, `TestRaf3c806560219f5a` checks the input gates, and
+`TestR6281aa745d5623bd` checks cancellation on a real walk. At least one test passes a real
 `ContactPair` manifold into a dynamics response and checks the resulting position and velocity
 (`examples/dynamics_box_collision_example_test.go` and the `dynamics/` tests); a hand-written manifold does not
 cover that boundary. Tests at the point and normal resolution thresholds assert both sides of the gate: a finite bound just within
 the request publishes an entry, and a wider bound omits it without changing a proven relation.
-`TestContactPairRulingResolutionGates` pins the publishing side and the `coarseReq` case in
-`TestContactPairSourceBoxes` pins the omitting side. No test named here pins the rule that a small positive
+`TestR9d74e6ce116cd587` pins the publishing side and the `coarseReq` case in
+`TestR5a889b0284b90305` pins the omitting side. No test named here pins the rule that a small positive
 held gap whose placement allowance spans zero never reports `Separated`; the rule stands as a design contract.
 
 ## Part S — Two-body contact sweep

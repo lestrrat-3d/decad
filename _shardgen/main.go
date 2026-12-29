@@ -79,8 +79,8 @@ const skipWeight = "skip"
 // These tests read the same costly sync.OnceValue table. Putting them in one
 // shard lets the test binary build that table once.
 var chordSweepReaders = []string{
-	"TestChordedWallAndTwistLegsEncloseTheMeasuredGap",
-	"TestChordedWallLegIsLoadBearing",
+	"TestR0dafea2660e0bce6",
+	"TestRea1f939e92deb549",
 }
 
 func main() {

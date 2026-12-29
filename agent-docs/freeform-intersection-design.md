@@ -705,7 +705,7 @@ must survive the weld. Owner release for implementation is separate.
   over restricted intervals for the recorded span's length (spline design
   §5.5). Use matched curve-to-chord bounds for sampling. Accumulate on one
   work meter.
-- **Done when** `go test -race -run '^TestRationalSpan' ./internal/freeform`
+- **Done when** `go test -race ./internal/freeform` (run in CI)
   proves a quadratic circular quarter stays on its circle and encloses its arc
   length and sagitta. The baseline degree-24 rim must certify chording at
   `0.0001` mm with at most 4,096 chords per quarter, with a finite certified
@@ -730,7 +730,7 @@ must survive the weld. Owner release for implementation is separate.
   projected Jacobian on the full chart, with noncrossing boundary and
   consistent neighboring seams. This certifies orientation and embedding
   through the pole chart. Refuse an unproved cell or exhausted shared meter.
-- **Done when** `go test -race -run '^TestRationalPatch' ./internal/freeform`
+- **Done when** `go test -race ./internal/freeform` (run in CI)
   certifies the baseline bidegree-(24,24) cap and ruled wall. At 0.05 and
   0.025 mm both meshes close with shared boundary indices, one pole, no
   degenerate triangles and a proved two-sided chord bound. The complete
@@ -748,7 +748,7 @@ must survive the weld. Owner release for implementation is separate.
   and readings on both the baseline and a second pose. Check independently
   varied poses and strict admission, fit, chart, measurement and mesh guards
   with focused fixtures.
-- **Done when** `go test -race -run '^TestFreeformCut' .` certifies and
+- **Done when** `go test -race .` (run in CI) certifies and
   tessellates the native record from the real baseline, with degree at most
   24 and fit bound at most 0.0001 mm. The named tests take under 15 s combined
   on the Linux CI runner. Run at most two real `Cut` witnesses and keep the
