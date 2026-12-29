@@ -215,6 +215,9 @@ func WallReading(
 	if out.HasSpan {
 		agg.Take(out.Span, out.SpanBound)
 	}
+	if !agg.Reach(out.Near) {
+		return survey2d.WallReading{}, nil
+	}
 	if agg.Empty() && !agg.Unbounded {
 		return survey2d.WallReading{Ok: true}, nil
 	}
