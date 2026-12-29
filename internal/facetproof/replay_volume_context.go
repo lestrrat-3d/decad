@@ -53,7 +53,7 @@ func VolumeFromAuditReplay(ctx context.Context, budget *proofbound.WorkBudget, a
 	if err != nil {
 		return 0, 0, nil, false, err
 	}
-	bound := proofbound.AbsSumUpper(volSymDiff, rounding)
+	bound := volumeErrorUpper(volSymDiff, rounding)
 	if proofbound.IsNonFinite(bound) {
 		return 0, 0, nil, false, nil
 	}

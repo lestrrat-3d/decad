@@ -448,7 +448,7 @@ func VolumeFromAuditBounded(budget *proofbound.WorkBudget, audit *MeshAudit,
 		return 0, 0, nil, false, nil
 	}
 	rounding := proofbound.RatAbsDiff(volumeRat, volumeFloat)
-	bound := proofbound.AbsSumUpper(volSymDiff, rounding)
+	bound := volumeErrorUpper(volSymDiff, rounding)
 	if proofbound.IsNonFinite(bound) {
 		return 0, 0, nil, false, nil
 	}

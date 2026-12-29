@@ -557,7 +557,10 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	if body, ok, err := ownPlaneRoute(ctx, op, env, target, b.Payload, hooks); ok || err != nil {
 		return body, ok, err
 	}
-	return insideRoundWalls(ctx, op, env, a.Payload, b.Payload, hooks)
+	if body, ok, err := insideRoundWalls(ctx, op, env, a.Payload, b.Payload, hooks); ok || err != nil {
+		return body, ok, err
+	}
+	return planarChamferCut(ctx, op, env, a, b, hooks)
 }
 
 // insideRoundWalls is class B for a tool beside or inside round walls along its sweep (agent-docs/prism-boolean-design.md

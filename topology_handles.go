@@ -410,7 +410,9 @@ func placePayloadNode(ctx context.Context, p topo.Payload, d *topo.Document, ref
 	switch pl := p.(type) {
 	case stitchPayload:
 		documentHandle(d)
-		assertPlacedStitchOwners(pl.Faces, composed)
+		if pl.HasOperandFaces() {
+			assertPlacedStitchOwners(pl.Faces, composed)
+		}
 	case unstitchPayload:
 		documentHandle(d)
 		assertUnstitchFaceOwners(pl.Face, composed)

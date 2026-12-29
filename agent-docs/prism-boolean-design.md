@@ -3683,6 +3683,26 @@ with one hole.
 with no, one and two oblique slot holes, declines a notch whose oblique walls
 cross the corner rounds, and pins the results the earlier routes keep.
 
+#### Cut through a planar end chamfer
+
+A convex line prism with a plain cap-loop chamfer can take a blind or through cut across one bevel by a
+convex line prism. This route reads the two closed, single-shell boundaries. Each face must be a plane with one convex straight
+loop and zero-bound corners. A flat chamfer patch supplies its true plane through those corners. The source
+faces all support their respective convex body. Every newly cut corner must be exactly representable, and a
+contact that needs a coplanar decision uses the ordinary cut.
+
+The cut intersects each operand's face with the opposite convex solid in 3D, using exact homogeneous
+line–plane intersections. A target face keeps its boundary outside the clipped polygon. Splitting the
+target's edges at clipped corners and canceling shared directed spans with the reversed inner boundary
+gives the surviving face loops. A tool face keeps its clipped polygon with the opposite normal.
+Canonical exact corner coordinates identify opposite edge uses. A separate inner loop or disconnected
+result uses the ordinary cut.
+
+The closed boundary enters the planar Stitch builder. Stitch owns the volume, moment, box, placement,
+tessellation and deferred mesh checks. A placement reuses the rest-pose triangle connectivity and charges each
+vertex's affine rounding. Each face's area encloses the exact norm of its projected vector area. The cut keeps the ordinary mesh recipe for downstream readers that refuse the planar stitched
+record. A miss and every earlier analytic route take their existing path.
+
 #### Class B — perpendicular prism pairs with planar contacts
 
 Both operands are prisms (or stacked prisms, or class-B results: §4), their
