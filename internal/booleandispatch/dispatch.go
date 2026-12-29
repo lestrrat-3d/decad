@@ -951,7 +951,10 @@ func roundWallCut(ctx context.Context, op meshbool.OperationKind, env topo.Env, 
 	if hooks.Partial != nil {
 		*hooks.Partial, *hooks.FinerMesh = true, true
 	}
-	return body, true, prismboolean.RememberSources(ctx, op, body, []*topo.Body{a, b})
+	if hooks.BlendOnMesh != nil {
+		*hooks.BlendOnMesh = true // a blend of the same edges states a tighter bound on the ordinary mesh
+	}
+	return body, true, nil
 }
 
 // plainCylinder reports whether p is a prism of one whole circle with no hole.
