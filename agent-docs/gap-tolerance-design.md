@@ -534,7 +534,7 @@ owns that refusal in the same change.
 | `apitest.TestR5adc0bb5b0796e4b` | A radius-1 `Fillet` of every root and rim of the same bodies builds one `Torus` per edge, its volume bound covers the hand volume `60000 + n·(288π + 4π·A·d)` and the moved solid's, smaller by `36π·|s.z|`, and `Verify` reads `Sound`. |
 | `apitest.TestR135a16032db49ef4` | A tangent cylinder on a plate stays refused under `ExactOnly`. |
 | `apitest.TestR807e0a8755e46069` | `Verify` reads a rounded flush pair's overlap with a covering bound, leaves it staged under `ExactOnly`, and reports an invalid tolerance. |
-| `examples.Example_gap_tolerance` | The documented use. |
+| `examples.Example_xa79d527ba044df64` | The documented use. |
 | `TestR3a20ce5cac594a86` | A concave chamfer end under a 0.01 mm tolerance takes the relief and no shift, and its volume is the chamfer's without the relief plus at most the stated amount; under 0.003 mm it takes the shift. |
 | `TestR25e19f124206bd44` | A tongue's run between two concave ends turned 5.625 degrees, on a prism and on a mesh Boolean result whose faces carry a bound, takes the relief and no shift, and its volume is the chamfer's without the relief plus at most the stated amount. |
 | `TestR9f80c0d990155535` | An arc run into a 10 degree concave end takes no shift, and its box bound stays under 0.01 mm. |

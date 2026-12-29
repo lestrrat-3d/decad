@@ -456,7 +456,7 @@ import (
 // A Set names the parts of a build and the joints between them. Explode pulls
 // each part away from its neighbour along the joint that holds it, and Graph
 // draws which part joins which, as a Mermaid diagram.
-func Example_parts_explode() {
+func Example_x05b21c4ed02679c9() {
     ctx := context.Background()
     doc := decad.New()
     plate, err := extrudeBlock(doc, 0, 0, 20, 20, 0, 10)
@@ -547,7 +547,7 @@ import (
 // joints, or along a stated direction, and a ClearAll stage moves them until
 // they clear every part still standing, so a mechanism comes out of the
 // housing that encloses it instead of staying inside it.
-func Example_parts_explode_stages() {
+func Example_x405c0456d81cae56() {
     ctx := context.Background()
     doc := decad.New()
     centre := r3.Vec{X: 20, Y: 10}

@@ -40,7 +40,7 @@
 0	4.50	TestR4b7b3027233ef35d
 1	2.20	TestR3ff9854c0b4f06a4
 1	0.10	TestR3b213d44b8685f1a
-1	0.01	Example_quickstart
+1	0.01	Example_xbd9f90dcb0bc26e3
 1	0.01	TestCIR0a6e07970f0909ec
 1	0.40	TestR1b66e972e4be3ccb
 1	2.50	TestR1d694d93031d5752

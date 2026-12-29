@@ -1152,7 +1152,7 @@ circle of radius `48` about the origin, so its top face is the plane `y = 48·si
   `WithResolution(Scalar(1.0/4))`. This is the leg that goes red when the common-ancestor joint is left in
   the pair's `τ`: every interval is then undecided at that floor. The travel terms themselves are pinned by
   scene 4 and the waypoint legs of scene 5.
-- `examples/` holds `Example_verify_linkage_chain` on this scene, printing `Status`, the first collision's
+- `examples/` holds `Example_xf3e6d555c2ca07ae` on this scene, printing `Status`, the first collision's
   bodies and its fraction to three decimals — `0.336` on every platform, since the grid is dyadic.
 
 **Scene 2 — the stacked elbow and the declared contact.** Link 2 lowered to `z ∈ [10, 20]`, so its
@@ -1263,7 +1263,7 @@ y ∈ [30, 40], z ∈ [−10, 5]` sits under the arm's final place.
   waypoints sit at dyadic fractions, returns each waypoint exactly at its fraction, the segment's line
   inside it, and the first and last segments' lines outside `[0, 1]`. No test pins `|Δq_i|` against the hand sum in
   isolation; the turning-back and `Via` legs above pin it through their collisions.
-- `examples/` holds `Example_verify_linkage_waypoints` on the lift-swing-lower scene, printing `Status`, the
+- `examples/` holds `Example_xe5c07fc31277bef9` on the lift-swing-lower scene, printing `Status`, the
   first collision at `s = 0.918`, and its segment and local fraction: the lowering, `75%` through it.
 
 **Scene 8 — the pinned elbow (the concentric pin's acceptance target).** The upper arm `A`: a prism over
@@ -1795,7 +1795,7 @@ and the `(mast, wall)` pair by its swept box, so each centre evaluates `(boom, w
   triangular prism `10·δ²/(2·sin θ·cos θ)` within `1e-6`, `Bound` below `Value`; at least one collision is
   that shallow.
 - `CellsEvaluated` is below the default budget and no `DiagJointBoxBudgetExhausted` is raised.
-- `examples/` holds `Example_verify_joint_box` on this scene at `WithResolution(Scalar(1.0/16))`, printing
+- `examples/` holds `Example_x89b5eecf85fc8fc2` on this scene at `WithResolution(Scalar(1.0/16))`, printing
   `Status`, the first collision's bodies and its `θ` and `d` to two decimals; the centres are dyadic, so
   the printed values hold on every platform.
 
@@ -2531,7 +2531,7 @@ highest at the follower's minimum `θ4 = 101.5370°` (`θ2 = 38.5727°`): `69.38
 - `Schedule(ctx, drive).PoseAt(ctx, s)` equals the report's pose at every evaluated `s`, bit for bit, and
   two schedules agree; `Linkage.PoseAt(drive, Scalar(1.0/3))` equals the schedule's. Eight goroutines
   calling `PoseAt` at interleaved parameters get the same poses as one.
-- `Example_verify_linkage_closed_loop` in `examples/` runs this scene, printing `Status`, the first collision's
+- `Example_x942e0fe948c95b23` in `examples/` runs this scene, printing `Status`, the first collision's
   bodies and its fraction to three decimals — `0.141` on every platform.
 
 **The pin between samples (the dependent travel term).** Scene 7 without the wall and a `0.8` mm pin in
@@ -3972,7 +3972,7 @@ farthest corner `(48, 14)` sits at exactly `50` mm from the axis and at polar an
    unchanged.
 10. **Cancellation.** A context cancelled during bisection returns `ctx.Err()` and a nil report, with the
     document unchanged.
-11. **Example.** `examples/` gains `Example_verify_motion_revolute`, fixture 1 at `WithResolution(0.25°)`, whose
+11. **Example.** `examples/` gains `Example_x94bd04c649a1bf0a`, fixture 1 at `WithResolution(0.25°)`, whose
     `// Output:` prints the first collision parameter to two decimals; the grid is dyadic in `90°`, so the
     printed value is the same on every platform.
 
@@ -4109,7 +4109,7 @@ the endpoints alone.
     kind. The non-finite-component row (`ErrNotFinite`) is kept in code and has no test: every `r3`
     producer validates what it builds and `Transform`'s fields are unexported, so `r3`'s public API cannot
     produce a `Transform` with a non-finite component.
-21. **Example.** `examples/` gains `Example_verify_motion_between`: the screw arm of test 12 against the raised
+21. **Example.** `examples/` gains `Example_x48b25612adb5c642`: the screw arm of test 12 against the raised
     wall at `WithResolution(Scalar(1.0/256))`, printing `Status` and the first collision's fraction to three
     decimals. The grid is dyadic, so it prints `0.410` — `105/256`, the first depth-8 grid point above
     `s* ≈ 0.40967`, where the corner penetrates the wall by `0.0235` mm and the overlap is a `5.8e-3` mm³
