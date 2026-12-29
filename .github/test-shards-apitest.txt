@@ -4376,3 +4376,8 @@
 15	0.40	TestChamferFreeformRimWithLines
 15	4.10	TestChamferFreeformRimOfAHoledPrism
 15	1.50	TestChamferFreeformRimDrawnBackwards
+15	0.32	TestLongCrossDrillKeepsATightArea
+15	0.05	TestScaledAtOfAPinFitKeepsItsArea
+15	0.49	TestCrossDrillThatTouchesAnEndKeepsATightArea
+15	0.21	TestChamferOfADrilledRodKeepsATightArea
+15	0.26	TestADrillThatOnlySeemsToTouchKeepsItsBound

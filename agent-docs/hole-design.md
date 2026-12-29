@@ -111,8 +111,9 @@ material, whether the face is a rod's outer wall or a bore's inner wall.
 
 A plain round hole, through or blind, with no head or thread keeps exact faces where the same `Cut` does, on a round rod,
 a pipe or a round step of a turned part (`agent-docs/bored-shaft-design.md` §3). `combineTools` asks `deferredBars` for that
-body first, and its mesh is built by the first reader that needs one. A later `Chamfer` or `Fillet` reads that mesh, so its
-area bound is that mesh's, as it is after a `Cut`. Every other hole is a mesh Boolean's result, faceted, with the Cut's own
+body first, and its mesh is built by the first reader that needs one. That mesh stands for the same solid and states its
+area (`agent-docs/bored-shaft-design.md` §8). A later `Chamfer` or `Fillet` reads that mesh, so its area bound holds what
+the blend adds and not the chording of the whole rod. Every other hole is a mesh Boolean's result, faceted, with the Cut's own
 bounds. The tests compare volumes against integrals
 computed independently: the chord of the rod weighted by the hole's section, and the wall's thickness weighted by the
 hole's section.

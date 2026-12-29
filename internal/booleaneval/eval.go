@@ -1059,6 +1059,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		bmB.TrueSurfaceOf = of
 		if !hasShifts {
 			loadCoilWalls(bmB, b, grooves, name)
+			bmA.ExactSurfaceOf, bmB.ExactSurfaceOf = exactSurfaces(a, ma, walls[0]), exactSurfaces(b, mb, walls[1])
 		}
 		if !moved && slices.ContainsFunc(groups, restsSurface) {
 			bmA.StatedSurfaceOf, _ = trueSurfaces(nil, nil, groups[:targetFaces], srcA, 0)

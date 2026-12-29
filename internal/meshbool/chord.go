@@ -45,6 +45,10 @@ func PairChordFrom(a, b ChordOperand) (tol, diameter float64, ok bool) {
 // counts and the work every later check spends on them.
 const OverlapChordRatio = 8
 
+// TargetChordRatio is how many times the pair's diameter may exceed a freshly meshed target's before a Cut by a long
+// round tool keeps the pair's chord. It limits the facets the finer chord adds: a circle takes at most twice as many.
+const TargetChordRatio = 4
+
 // OverlapDiameter is the diameter of the two inflated boxes' common part, and
 // false when they share no volume. A Cut's operands are chorded by it: only
 // their common part can meet, so a short tool at one end of a long bar

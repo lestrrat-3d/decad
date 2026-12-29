@@ -219,9 +219,11 @@ of a line are not one place in the bore's cross-section, the quads beside it are
 places on the wall that it stands for in the two strips. Each mouth chord is charged its length times `e` on both walls. All
 charges are positive, so any set of facets has at most their sum.
 
-**Stated volume.** The mesh stands for the same solid as the exact faces, so its body states their volume and centroid
-(`heldmass.Tighter`), with the bound of the integrals of §5. That bound says nothing of the facets. The volume the facets enclose
-differs from it by a chord error, which stays in `VolSymDiff` and in `Mesh.Bound`, and every reader of the mesh takes those.
+**Stated volume and area.** The mesh stands for the same solid as the exact faces, so its body states their volume, centroid
+(`heldmass.Tighter`) and surface area (`heldmass.TighterArea`), with the bounds of the integrals of §5. Those bounds say nothing
+of the facets. The volume the facets enclose differs by a chord error, which stays in `VolSymDiff` and in `Mesh.Bound`, and their
+area by one that stays in `AreaSlack`. Every reader of the mesh takes those. A later `Chamfer` or `Fillet` starts from the stated
+area and adds only what `AreaSlack` grows by (`agent-docs/modify-design.md`, "Area from the source").
 
 **Pipes.** `crossmesh.BuildTube` meshes a bored pipe (§7, `boredshaft.Drilled`) as two such walls sharing one list of corners,
 both with the same number of lines at the same angles (the larger circle's count, turned clear of the mouth

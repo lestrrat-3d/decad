@@ -233,11 +233,14 @@ some revolves for more facets than their mesh ceiling allows. The ratio keeps
 ordinary pairs on the pair's chord. The same soundness argument covers the
 finer request.
 
-When the overlap exceeds the ratio threshold, a solid single-circle prism cutting a faceted target
+When the overlap exceeds the ratio threshold, a solid single-circle prism that cuts a target
 uses the target's inflated box diameter if the cutter enlarges the pair box. The bore wall lies
 inside the target. This keeps the length of the cutter outside the target from coarsening that wall
-before a shorter pocket meets it. Retry a geometric refusal at the ordinary pair chord.
-Return cancellation, work-limit refusals, and unexpected evaluator errors immediately.
+before a shorter pocket meets it, and from widening the area and volume bounds of the result.
+A target that holds no mesh is meshed at that chord too. It takes the rule only where its diameter is at
+least 1/4 of the pair's (`meshbool.TargetChordRatio`), so a circle gets at most twice the facets it had. Retry a geometric refusal at the ordinary pair chord,
+and a work-limit refusal too where the target holds no mesh, since the rule meshed it finer than the pair asks.
+Return cancellation, other work-limit refusals, and unexpected evaluator errors immediately.
 
 Soundness. A mesh publishes the sagitta it took, and every proof reads that
 published figure, never the request (tessellation §2). A finer request makes

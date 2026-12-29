@@ -88,7 +88,10 @@ func (m *Mesh) Body(ctx context.Context, env topo.Env, own *topo.Body, single *f
 	if err != nil {
 		return nil, err
 	}
-	// The mesh stands for own's solid, so own's volume and centroid are its own too.
+	// The mesh stands for own's solid, so own's volume, centroid and area are its own too.
+	if err := heldmass.TighterArea(body, own.Area); err != nil {
+		return nil, err
+	}
 	return body, heldmass.Tighter(body, heldmass.Of(own))
 }
 

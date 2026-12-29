@@ -1209,8 +1209,8 @@ accept such a mesh and refuse a record.
 
 Each face of the image carries the roles of the source face it is the image of,
 as `Upstream` roles keyed by its own role names, so a source role selects it and
-a later `Transform` or `Copy` keeps it. The volume and centroid are the source's,
-carried through the map, where they are tighter (`heldmass.ScaledFrom`).
+a later `Transform` or `Copy` keeps it. The volume, the centroid and the surface area
+are the source's, carried through the map, where they are tighter (`heldmass.ScaledFrom`).
 
 The image answers as a body built at its size does. Two answers therefore differ
 from a faceted image of the same source. A `Cut` of the image by a solid that
@@ -1311,7 +1311,8 @@ docs/tessellation-design.md` §2.1).
 Any `brepPayload` source also publishes a volume: the image denotes the similar set, so its volume is the
 source's volume times the factor cubed. `heldmass.ScaledFrom` takes that reading
 where it is tighter than the mesh's, and refuses where the two disagree (§9,
-"Mass from the operands").
+"Mass from the operands"). It takes the surface area the same way, times the
+factor squared: value and bound are multiplied exactly and the bound is rounded up.
 
 An exact line-only `stackedPrismPayload`, or an A1 `brepPayload` that keeps its
 stack, takes this transfer when it is a solid with zero section and level
@@ -2444,6 +2445,22 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   (`separatedSourcePlanes`). Each held point then moves to its true one inside
   its own half-space, so the two pieces never meet on the way. A foot that stands
   1e-13 mm off a block's face owes nothing for that face.
+- **Touching walls.** A flat face and a round wall that at most touches it charge nothing (`besideWall`). Three facts
+  are read in exact arithmetic. The flat facet lies in its plane, both held and true. The whole cylinder of the wall lies
+  on one closed side of that plane, tangent to it at most. The wall facet's held corners lie on that side too, and not all
+  of them in the plane.
+  - Plane and cylinder must be the true ones to the last bit (`BoolMesh.ExactSurfaceOf`, `booleaneval.exactSurfaces`). A
+    tag with no stated departure does not prove that, because a build rounds the lift of its origin: a wall that passes
+    a flat face by `h` leaves an opening `2·sqrt(2·r·h)` wide. A flat face needs an exact `TruePlane`. A wall needs an
+    operand that is a prism, and a rim about the tag's origin whose `CurveBound` is zero, which covers the lift, the
+    axis, the radius and the section's displacement. Any other wall is charged.
+  - A point of the flat facet then stays in the plane on its whole way.
+  - A point of the wall facet starts strictly on that side, apart from a corner or an edge in the plane. It ends on the
+    same closed side, so it stays strictly there until the end of its way. The points of such an edge have no area, and
+    the rod beside them stays on its side, so where they slide over the flat face no point of it enters the rod. The
+    facet across the edge is read, and charged, on its own.
+  - So the two never meet before the end. A meeting at the end is a contact of the two true boundaries, along a line
+    or a piece of one, and it moves no area from one side to the other.
 - **Flat faces.** A facet whose true piece lies in a plane on record (`truePlane`) moves along that plane, apart from
   the little its corners and its true piece lie off it. A
   held point and its true point differ along the plane's normal by no more than the corners and the true piece lie
@@ -2462,6 +2479,21 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   `g·c + sqrt(b² - g²)·sin` otherwise; the least is the same for the opposite direction, negated. The facet is read
   in eight strips along the axis, each with its smallest gap and its largest cosine (`closeRegion.cutStrips`,
   `gapStrip.along`). The gap is highest in the middle of a facet, where the facet's bound is the gap itself.
+- **Rounding of a clip.** `closeRegion` clips a facet to the half-spaces about another one in floats. Write `u` for
+  2⁻⁵³, `s` for the largest sine of the triangle that names the half-spaces, and `L` for `size`, the sum of its two
+  edge lengths there and of the largest corner read, and for a strip of a wall the edge lengths of its facet too. Only a reach below `2L` cuts anything, because every reading is
+  at most `L`.
+  - Any float vector `n` bounds the points near a triangle by the largest `n·p` over its corners plus the reach, so
+    only that largest value matters, not whether `n` is the true normal. The cross product of the edges is off by
+    `3u` of the product of their lengths and is `s` of it long, so the corners read at most `10u·L/s` past the plane.
+  - The reach along `n` rounds by `8u·L`, the sum of the limit by `4u·L`, and a dot product by `4u·L`.
+  - A clipped corner is found from two corners read `4u·L` off, by a ratio that is off by `4u` of itself. It lies within
+    `5u·L` of a point of the edge, whose reading is within `20u·L` of the limit. After the first difference and six
+    clips a corner is off by at most `32u·L`. A strip's corners come from two more clips at the scale `W` of its facet,
+    `11u·W`. `L` counts `W` beside the other lengths, so the sum is still at most `32u·L`.
+  - These add up to `78u·L/s`. The reach is widened by `256u·L/s` (`clipRound`), so no point within the reach is cut off.
+  - Corners that each move by `32u·L` change the area by at most that times the outline, which is at most `2π·L` long:
+    `202u·L²`. The area is widened by `256u·L²`.
 - **Limit.** The result still does not hold such an opening as a face. Where the
   wider bound stays within the tolerance `Verify` reads the body as `Sound`,
   although a narrow opening within the held bounds may be missing. The body's

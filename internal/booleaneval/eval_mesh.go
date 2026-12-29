@@ -228,7 +228,7 @@ const (
 )
 
 // PreferredCutChord chooses a finer request when only a small region overlaps
-// or a cylindrical tool extends outside a held target.
+// or a cylindrical tool extends outside the target.
 func PreferredCutChord(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) CutChordChoice {
 	_, dPair, err := booloperand.PairChord(ctx, a, b)
 	if err != nil {
@@ -271,9 +271,6 @@ func overlapDiameter(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 	}
 	// An extended cutter can enlarge the pair box even though its new bore wall
 	// lies inside the target. Preserve that wall at the target's own chord.
-	if _, held := a.Payload.(facetedrecord.Payload); !held {
-		return 0, PairDiameter
-	}
 	p, ok := b.Payload.(prismrecord.Payload)
 	if !ok || p.SurfaceResult || len(p.Profile.Holes) != 0 || len(p.Profile.Outer.Segments) != 1 {
 		return 0, PairDiameter
@@ -283,6 +280,10 @@ func overlapDiameter(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 		return 0, PairDiameter
 	}
 	d = target.Hi.Sub(target.Lo).Len()
+	// A held target chords nothing anew. A fresh one is meshed finer too, so its size may not be far below the pair's.
+	if _, held := a.Payload.(facetedrecord.Payload); !held && !(d*meshbool.TargetChordRatio >= dPair) {
+		return 0, PairDiameter
+	}
 	if d > 0 && d < dPair {
 		return d, TargetDiameter
 	}

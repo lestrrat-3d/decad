@@ -962,15 +962,18 @@ func meshPair(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	hooks Hooks, scale float64) (*topo.Body, error) {
 	// A small overlap and a protruding cylindrical tool can each justify
 	// a finer chord. Preserve the existing small-overlap fallback. For the
-	// target-sized request retry only geometric refusals.
+	// target-sized request retry only geometric refusals, and a work limit
+	// where the target was meshed finer for it than the pair asks.
 	if choice := booleaneval.PreferredCutChord(ctx, op, a, b); choice != booleaneval.PairDiameter {
 		preferredHooks := hooks
 		retry := choice == booleaneval.OverlapDiameter
 		if choice == booleaneval.TargetDiameter {
+			_, held := a.Payload.(facetedrecord.Payload)
 			// The public error mapper may erase the evaluator's refusal tag.
 			preferredHooks.AsBooleanError = func(op meshbool.OperationKind, cause error) error {
 				retry = retryTargetChord(cause)
 				if _, ok := errors.AsType[*proofbound.WorkLimitError](cause); ok || prismcells.IsWorkLimit(cause) {
+					retry = !held
 					return cause
 				}
 				return hooks.AsBooleanError(op, cause)
