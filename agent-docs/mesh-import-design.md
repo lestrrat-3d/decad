@@ -274,6 +274,18 @@ func RefineMesh(ctx context.Context, m *MeshBody, maxEdge units.Value) (*MeshBod
 | N3 | No vertex moves, and every new vertex lies on an edge of the mesh, so the refined mesh covers the same surface. Its area and volume are the mesh's, to the exactness of the arithmetic: midpoints of dyadic coordinates are dyadic, so a mesh of exact floats keeps its exact volume. |
 | N4 | `maxEdge` is a positive length (`ErrDegenerate` for zero, `ErrNegativeMagnitude` for a negative, `ErrUnitKind` for a wrong kind). A nil context or mesh is `ErrDegenerate`. A refinement that passes five million triangles, or whose edges are still long after 40 rounds, is `ErrUnsupported`. A mesh with no long edge comes back as a copy. |
 | N5 | A diagonal cut in a quad can be longer than `maxEdge` and is split in the next round, so the result has no edge longer than `maxEdge` whatever the diagonals. |
+| N6 | `RefineMesh` takes the readings of `m` for the result, without reading the refined mesh, when all of these hold: `m` is closed, has one shell, more than two triangles and no degenerate one; every coordinate of `m` is a float32 value; one round cuts every triangle into four; every midpoint is exact; and the context carries no work budget. Otherwise the refined mesh is read as `NewMeshBody` reads it. |
+
+N6 gives the readings a full read would give, bit for bit:
+
+- Each of the four pieces has exactly one fourth of its parent's area normal and lies in its parent's plane, so the
+  signed volumes of the pieces sum to the parent's.
+- A float32 coordinate keeps every non-zero normal component between 2⁻²⁹⁸ and 2²⁶⁰, so the directed bounds of a
+  normal's length scale by exactly one fourth with the normal. Both ends of the area enclosure are unchanged.
+- Each original edge becomes two halves with its two uses and directions. Two triangles share an inner edge of the cut
+  only if they have the same three corners, and in a closed mesh such a pair is a shell of its own, which the shell and
+  triangle counts exclude. The result is therefore closed and has one shell and no degenerate triangle.
+- Every midpoint lies between two vertices and no vertex is removed, so the box is unchanged.
 
 ## 12. Reduction within a distance
 
