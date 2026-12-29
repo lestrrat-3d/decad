@@ -6157,7 +6157,7 @@ wall keeps the refusal under test.
 
 `TestChainToleranceAdmitsAContactOnACoarserRim` (`apitest/chain_tolerance_test.go`), the "a contact on a curved
 rim still refuses" subtest of `TestFacetedPlaneSlab` (`apitest/faceted_plane_slab_test.go`) and the
-sequential-premise subtests of `TestRegroupPlansBuildByHand` test the sequential refusal. Each calls `Copy` on the
+D1 and D4 subtests of `TestRegroupPlansBuildByHand` test the sequential refusal. Each calls `Copy` on the
 chain's intermediate body, because a `Copy` ends the history chain and the final call is then the sequential gate.
 Rule for any other test whose refusal regroup rescues: if its purpose is the gate or contact refusal itself,
 insert the `Copy`; otherwise assert the rescued geometry against a closed form.
@@ -6175,8 +6175,9 @@ All of Part R is implemented. Each task below gives its owner and its pinning te
 #### Task 1: Design doc and the hand-built plans
 
 Owner: none (tests only). `TestRegroupPlansBuildByHand` (`apitest/boolean_regroup_plan_test.go`) has one subtest per
-F fixture asserting: for F2 and F4 the sequential chain's final call fails with
-`errors.Is(err, decad.ErrUnsupported)`. F1's sequential chain builds with the F1 volume, because its second hole's rim
+F fixture asserting: F2 and F4's sequential chains build a valid body with the closed-form volume and area, because the
+first `Cut` chords its operands for the box and not for the tool that sticks out of it
+(twist-sweep-cut-design.md §7.4), so its mesh is fine enough for the next step. F1's sequential chain builds with the F1 volume, because its second hole's rim
 reads the first hole's retained cylinder slab (faceted-source-retention §11, Claim C). F3's subtest instead joins a `Copy` of `Union(plate, boss)` with `box2`
 sequentially, which succeeds by the grid route with the F3 volume, a mesh-path result and watertightness. Each plan
 step marked analytic in Fixtures has `tookMeshPath == false`; the final `Full` step has `tookMeshPath == true`; the

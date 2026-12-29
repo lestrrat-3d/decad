@@ -40,7 +40,8 @@ import (
 // A pair that separatedSourcePlanes proves apart counts nothing. The held and
 // the true piece of each facet then lie in one open half-space, the other
 // facet's in the opposite one, so no line between a facet's own held and true
-// points leaves its half-space and the two never meet.
+// points leaves its half-space and the two never meet. A pair of a flat face and
+// a round wall that at most touches it counts nothing either (besideWall).
 func CloseArea(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []float64) (float64, error) {
 	return CloseAreaShifted(ctx, bmA, bmB, boundA, boundB, Shifted{})
 }
@@ -167,7 +168,7 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 			if err != nil {
 				return 0, err
 			}
-			if apart {
+			if apart || shift == 0 && (besideWall(bmA, i, bmB, j) || besideWall(bmB, j, bmA, i)) {
 				continue
 			}
 			closeA = proofbound.AbsSumUpper(closeA, partA)
@@ -445,11 +446,11 @@ func (m *facetMove) along(d r3.Vec) float64 {
 // plane, and for each edge the side of the edge's line the triangle is on.
 //
 // The readings run in floats, on differences from the corner with the largest
-// sine, opposite the longest edge. Each difference carries a relative rounding
-// of 2⁻⁵³, and the normal turns by a few of those over that sine, so a plane is
-// off by a few times 2⁻⁵³ of the lengths read over the sine. pad widens the
-// reach by 2⁻⁴⁰ of that quotient. A triangle with no usable normal has no
-// planes and holds every point.
+// sine s, opposite the longest edge. With L the lengths read, a plane and all
+// readings of it are off by less than 80·2⁻⁵³·L/s, and a clipped corner by less
+// than 32·2⁻⁵³·L (agent-docs/evaluator-design.md §9 "Area from the operands",
+// Rounding of a clip). pad widens the reach by clipRound·L/s. A triangle with no
+// usable normal has no planes and holds every point.
 //
 // The quotient grows without limit as the sine falls, so a needle, a triangle
 // whose largest sine is at most needleSine, takes the box about its longest edge
@@ -511,6 +512,10 @@ func newCloseRegion(o [3]r3.Vec) closeRegion {
 	}
 	return out
 }
+
+// clipRound is 256 times 2⁻⁵³, more than any clip of a closeRegion rounds: it widens the reach by itself times the
+// lengths read over the sine, and the part's area by itself times the square of those lengths.
+const clipRound = 0x1p-45
 
 // needleSine is the largest sine at which a facet reads as a needle.
 const needleSine = 0x1p-20
@@ -599,7 +604,7 @@ func (c *closeRegion) partOf(other *closeRegion, reach float64) float64 {
 	for k := range other.strips[:other.strip] {
 		s := &other.strips[k]
 		lo, hi := s.along(other.move.bound, c.normal)
-		total = proofbound.AbsSumUpper(total, c.partArea(s.poly[:s.n], &other.origin, reach, c.slab(max(lo, -whole), min(hi, whole), reach)))
+		total = proofbound.AbsSumUpper(total, c.partArea(s.poly[:s.n], other, reach, c.slab(max(lo, -whole), min(hi, whole), reach)))
 	}
 	return total
 }
@@ -777,23 +782,25 @@ func (c *closeRegion) cylinderSide(bm *BoolMesh, f int) {
 }
 
 // place is t from the region's origin, and what widens a reach for the rounding
-// of every reading of it. ok is false when the region cannot read t.
-func (c *closeRegion) place(t []r3.Vec, base *r3.Vec, reach float64) (d [5]r3.Vec, size, pad float64, ok bool) {
+// of every reading of it. t is a strip of the facet of the region strip, read
+// from its origin, where strip is set. ok is false when the region cannot read t.
+func (c *closeRegion) place(t []r3.Vec, strip *closeRegion, reach float64) (d [5]r3.Vec, size, pad float64, ok bool) {
 	if c.count == 0 || len(t) > len(d) {
 		return d, 0, 0, false
 	}
-	if base != nil {
-		// t is read from base. The difference of the two origins rounds at its
-		// own scale and its sum with a corner at the scale of the two that go
-		// in, which may cancel, so size counts the difference and the corner.
-		shift := base.Sub(c.origin)
+	if strip != nil {
+		// The difference of the two origins rounds at its own scale and its sum
+		// with a corner at the scale of the two that go in, which may cancel, so
+		// size counts the difference and the corner. A strip's corners were cut
+		// at the scale of its whole facet, which pad counts too.
+		shift := strip.origin.Sub(c.origin)
 		far := math.Abs(shift.X) + math.Abs(shift.Y) + math.Abs(shift.Z)
 		for k, p := range t {
 			d[k] = shift.Add(p)
 			size = max(size, far+math.Abs(p.X)+math.Abs(p.Y)+math.Abs(p.Z))
 		}
 		size += c.size
-		pad = size * 0x1p-40 / c.sine
+		pad = (size + strip.size) * clipRound / c.sine
 		return d, size, pad, !proofbound.IsNonFinite(proofbound.AbsSumUpper(reach, pad))
 	}
 	for k, p := range t {
@@ -801,7 +808,7 @@ func (c *closeRegion) place(t []r3.Vec, base *r3.Vec, reach float64) (d [5]r3.Ve
 		size = max(size, math.Abs(d[k].X)+math.Abs(d[k].Y)+math.Abs(d[k].Z))
 	}
 	size += c.size
-	pad = size * 0x1p-40 / c.sine
+	pad = size * clipRound / c.sine
 	return d, size, pad, !proofbound.IsNonFinite(proofbound.AbsSumUpper(reach, pad))
 }
 
@@ -825,12 +832,12 @@ func (c *closeRegion) misses(t []r3.Vec, reach float64) bool {
 	return false
 }
 
-// partArea bounds the area of the part of the convex polygon t, read from base
-// where base is set, within reach of the region's
+// partArea bounds the area of the part of the convex polygon t, a strip as place
+// reads it where strip is set, within reach of the region's
 // triangle and no farther from its plane than across[0] along the region's
 // normal and across[1] against it.
-func (c *closeRegion) partArea(t []r3.Vec, base *r3.Vec, reach float64, across [2]float64) float64 {
-	d, size, pad, ok := c.place(t, base, reach)
+func (c *closeRegion) partArea(t []r3.Vec, strip *closeRegion, reach float64, across [2]float64) float64 {
+	d, size, pad, ok := c.place(t, strip, reach)
 	if !ok {
 		return polygonAreaUpper(t)
 	}
@@ -848,8 +855,13 @@ func (c *closeRegion) partArea(t []r3.Vec, base *r3.Vec, reach float64, across [
 			return 0
 		}
 	}
-	// The corners lie within a few roundings of size of the true ones.
-	return proofbound.AbsSumUpper(polygonAreaUpper(part), size*size*0x1p-44)
+	// Each corner lies within 32·2⁻⁵³ of size from its exact place, and the part's outline is at most 2π·size long. A
+	// strip's corners are off by 11·2⁻⁵³ of its facet's size more.
+	off := size
+	if strip != nil {
+		off += strip.size / 2
+	}
+	return proofbound.AbsSumUpper(polygonAreaUpper(part), size*off*clipRound)
 }
 
 // clipWithin appends to dst the part of the convex polygon poly where n·p is at
@@ -876,4 +888,40 @@ func polygonAreaUpper(poly []r3.Vec) float64 {
 		total = proofbound.AbsSumUpper(total, b.Sub(a).Cross(c.Sub(a)).Len()/2, proofbound.FacetAreaTermSlop(a, b, c))
 	}
 	return total
+}
+
+// besideWall reports that no point of facet i of ma meets one of facet j of mb before the end of the way, where i is flat
+// and j is part of a cylinder's wall (agent-docs/evaluator-design.md §9 "Area from the operands", Touching walls).
+//
+// Facet i lies in its proven plane, held and true. The whole proven cylinder of facet j lies on one closed side of that
+// plane, and so do j's held corners, not all of them in the plane. Everything is read exactly, and only from surfaces
+// proven exact (BoolMesh.ExactSurfaceOf): a rounded tag may touch where the true wall passes through.
+func besideWall(ma *BoolMesh, i int, mb *BoolMesh, j int) bool {
+	if ma.ExactSurfaceOf == nil || mb.ExactSurfaceOf == nil {
+		return false
+	}
+	flat, cyl := ma.ExactSurfaceOf(i).Plane, mb.ExactSurfaceOf(j).Cylinder
+	if flat == nil || cyl == nil || flat.delta != 0 || cyl.Delta != 0 || !(cyl.Radius > 0) ||
+		!proof.DvDot(flat.plane.n, proof.DyVec(cyl.Axis)).IsZero() {
+		return false
+	}
+	for _, v := range TriCorners(ma, i) {
+		if !flat.plane.along(v).IsZero() {
+			return false
+		}
+	}
+	// along is the distance times the normal's length, whose square is nn.
+	at, r := flat.plane.along(cyl.Origin), proof.DyOfFinite(cyl.Radius)
+	if proof.DyCmp(proof.DyMul(at, at), proof.DyMul(proof.DyMul(r, r), flat.plane.nn)) < 0 {
+		return false
+	}
+	off := false
+	for _, v := range TriCorners(mb, j) {
+		s := flat.plane.along(v).Sign()
+		if s == -at.Sign() {
+			return false
+		}
+		off = off || s != 0
+	}
+	return off
 }

@@ -2,7 +2,7 @@
 // uniform scale from the readings its source bodies already state, where that is
 // tighter than reading the result's own held mesh
 // (agent-docs/evaluator-design.md §9 "Mass from the operands"), and the area of
-// a Cut or a Union the same way ("Area from the operands").
+// a Boolean, a placement or a uniform scale the same way ("Area from the operands").
 package heldmass
 
 import (
@@ -446,9 +446,9 @@ func newReading(v, dv float64, c r3.Vec, dc float64) Reading {
 // Of is the reading body states.
 func Of(body *topo.Body) Reading { return Reading{Volume: body.Volume, Centroid: body.Centroid} }
 
-// ScaledFrom gives body, the image of source scaled by s about anchor, the volume
-// and centroid source states, carried through the exact map, where they are
-// tighter than the image's own mesh gives.
+// ScaledFrom gives body, the image of source scaled by s about anchor, the volume,
+// centroid and surface area source states, carried through the exact map, where
+// they are tighter than the image's own mesh gives. An area grows by s².
 func ScaledFrom(body, source *topo.Body, anchor r3.Vec, s float64) error {
 	factor := proof.FloatRat(s)
 	move, ok := ratVec(anchor)
@@ -462,6 +462,17 @@ func ScaledFrom(body, source *topo.Body, anchor r3.Vec, s float64) error {
 		}
 		linear[i][i].Set(factor)
 		move[i].Sub(move[i], new(big.Rat).Mul(factor, move[i]))
+	}
+	square := new(big.Rat).Mul(factor, factor)
+	area := new(big.Rat).Mul(proof.FloatRat(source.Area.Value.Base()), square)
+	at, _ := area.Float64()
+	bound := proofbound.AbsSumUpper(proofbound.RatAbsDiff(area, at),
+		proofbound.RatFloatUp(square.Mul(square, proof.FloatRat(source.Area.Bound.Base()))))
+	if !proofbound.IsNonFinite(at) && !proofbound.IsNonFinite(bound) {
+		if err := TighterArea(body, measurement.Measurement{Value: units.SquareMillimeters(at),
+			Exactness: measurement.ExactnessOf(bound), Bound: units.SquareMillimeters(bound)}); err != nil {
+			return err
+		}
 	}
 	r, ok, err := Mapped(Of(source), linear, move, s)
 	if err != nil || !ok {
