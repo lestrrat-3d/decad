@@ -101,7 +101,7 @@ jobs:
             -v ./internal/prismcells
           if go test -mod=readonly -modfile="$RUNNER_TEMP/ce032d8.mod" \
             -count=1 -run '^TestRad77099c0803e860$' \
-            -v apitest/prism_record_normal_test.go >"$log" 2>&1; then
+            -v apitest/prism_record_normal_test.go apitest/zz_testrename_apitest_test_test.go >"$log" 2>&1; then
             tail -40 "$log"
           else
             tail -100 "$log"
@@ -138,7 +138,7 @@ jobs:
           go test -mod=readonly -modfile="$RUNNER_TEMP/ce032d8.mod" \
             -overlay="$overlay_json" -count=1 \
             -run '^TestRad77099c0803e860$' \
-            -v apitest/prism_record_normal_test.go >"$log" 2>&1
+            -v apitest/prism_record_normal_test.go apitest/zz_testrename_apitest_test_test.go >"$log" 2>&1
           status=$?
           set -e
           if grep -Fq 'typed proximity refusal before reading the Cut wall' "$log"; then
@@ -163,7 +163,7 @@ jobs:
           log="$RUNNER_TEMP/disjoint-cut-production-pin.log"
           if go test -mod=readonly -count=1 \
             -run '^TestRad77099c0803e860$' \
-            -v apitest/prism_record_normal_test.go >"$log" 2>&1; then
+            -v apitest/prism_record_normal_test.go apitest/zz_testrename_apitest_test_test.go >"$log" 2>&1; then
             tail -40 "$log"
           else
             tail -100 "$log"
