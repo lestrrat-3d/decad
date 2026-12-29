@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -205,7 +206,7 @@ func Volume(ctx context.Context, xverts []proof.Xpt, tris [][3]int,
 		return 0, 0, nil, fmt.Errorf(`%w: the boolean result encloses no volume`, decaderr.ErrBooleanFailed)
 	}
 	volF, _ := volRat.Float64()
-	bound := proofbound.AbsSumUpper(volSymDiff, proofbound.RatAbsDiff(volRat, volF))
+	bound := volumeErrorUpper(volSymDiff, proofbound.RatAbsDiff(volRat, volF))
 	return volF, bound, volRat, nil
 }
 
@@ -223,7 +224,7 @@ func VolumeFromAudit(audit *MeshAudit, volSymDiff float64) (float64, float64, *b
 		return 0, 0, nil, fmt.Errorf(`%w: the boolean result encloses no volume`, decaderr.ErrBooleanFailed)
 	}
 	volF, _ := volRat.Float64()
-	bound := proofbound.AbsSumUpper(volSymDiff, proofbound.RatAbsDiff(volRat, volF))
+	bound := volumeErrorUpper(volSymDiff, proofbound.RatAbsDiff(volRat, volF))
 	return volF, bound, volRat, nil
 }
 
@@ -391,4 +392,9 @@ func firstMomentsParallel(budget *proofbound.WorkBudget, det []proof.Dyadic, lif
 		}
 	}
 	return [3]*big.Rat{acc[0].Rat(), acc[1].Rat(), acc[2].Rat()}, nil
+}
+
+// Adding the first magnitude to zero is exact. Round only the actual addition.
+func volumeErrorUpper(delta, rounding float64) float64 {
+	return proofbound.UpRound(math.Abs(delta) + math.Abs(rounding))
 }

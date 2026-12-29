@@ -171,6 +171,10 @@ func setSplitFaces(bm *meshbool.BoolMesh, m *topo.Mesh) {
 func booleanProofBounds(symA, symB, roundVol, slackA, slackB, dropArea float64) (
 	volSymDiff, areaSlack float64,
 ) {
+	// With two exact operands the sweep already bounds the entire difference.
+	if symA == 0 && symB == 0 && roundVol >= 0 {
+		return roundVol, proofbound.AbsSumUpper(slackA, slackB, dropArea)
+	}
 	return proofbound.AbsSumUpper(symA, symB, roundVol),
 		proofbound.AbsSumUpper(slackA, slackB, dropArea)
 }
