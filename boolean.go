@@ -321,6 +321,8 @@ type booleanConfig struct {
 	matchingFaces bool
 	// ordinary leaves out the exact routes whose records some operations cannot read (booleandispatch.Hooks.Ordinary).
 	ordinary bool
+	// splitPiece marks the Cut that Split by a plane builds a piece with (booleandispatch.Hooks.SplitPiece).
+	splitPiece bool
 }
 
 // tessellateBooleanOperand meshes one boolean operand at its own request
@@ -658,6 +660,7 @@ func booleanHooks(cfg booleanConfig) booleandispatch.Hooks {
 	return booleandispatch.Hooks{
 		MatchingFaces:    cfg.matchingFaces,
 		Ordinary:         cfg.ordinary,
+		SplitPiece:       cfg.splitPiece,
 		Mesher:           pairMeshes{},
 		Verified:         verifyAllMesher{},
 		AsBooleanError:   asBooleanError,

@@ -370,6 +370,9 @@ code as `Cut`. It keeps the exact faces, the bounds and the refusals that `Cut` 
 - the result is always two bodies, the one behind the sheet's normal first. A side in several
   separate parts is one body of several lumps, as the `Cut` gives it.
 
+Where the tool's plane provably crosses the target, each `Cut` skips the lying-pair proof, which
+could not answer it (prism-boolean Part T §1).
+
 Neither piece is committed until both are built, and the blocks are never registered. They
 take two producer identities after the pieces'.
 

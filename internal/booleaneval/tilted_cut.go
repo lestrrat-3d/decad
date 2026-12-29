@@ -17,15 +17,20 @@ import (
 
 // TiltedCut cuts prism a by the one tilted face of the convex tool b that crosses it, without comparing the operands'
 // facets (agent-docs/prism-boolean-design.md Part T). ok is false for every pair it does not take, and Evaluate then
-// answers as it would have.
-func TiltedCut(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, meshes OperandMesher, scale float64) (Evaluation, bool, error) {
-	if op != meshbool.OpCut && op != meshbool.OpIntersect || !tiltedcut.Candidate(a, b) {
+// answers as it would have. A caller that already holds AdmitTiltedCut's plane for a and b passes it as admitted.
+func TiltedCut(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, meshes OperandMesher, scale float64,
+	admitted *tiltedcut.Plane) (Evaluation, bool, error) {
+	if op != meshbool.OpCut && op != meshbool.OpIntersect {
 		return Evaluation{}, false, nil
 	}
-	plane, ok := tiltedcut.CrossingPlane(a, b)
-	if !ok || !plane.Reaches(a) {
-		return Evaluation{}, false, nil
+	if admitted == nil {
+		plane, ok := AdmitTiltedCut(a, b)
+		if !ok {
+			return Evaluation{}, false, nil
+		}
+		admitted = &plane
 	}
+	plane := *admitted
 	tol, diameter, err := booloperand.PairChord(ctx, a, b)
 	if err != nil {
 		return Evaluation{}, false, ctx.Err()
@@ -98,6 +103,18 @@ func TiltedCut(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, 
 		},
 		area: &reading.Area,
 	}, true, nil
+}
+
+// AdmitTiltedCut is the plane TiltedCut would cut a by, read from the records alone.
+func AdmitTiltedCut(a, b *topo.Body) (tiltedcut.Plane, bool) {
+	if !tiltedcut.Candidate(a, b) {
+		return tiltedcut.Plane{}, false
+	}
+	plane, ok := tiltedcut.CrossingPlane(a, b)
+	if !ok || !plane.Reaches(a) {
+		return tiltedcut.Plane{}, false
+	}
+	return plane, true
 }
 
 // tiltedGroups reads the result's face groups: the faces of a that kept a facet, in their order, then the tool's face.

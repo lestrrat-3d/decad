@@ -9698,6 +9698,14 @@ perpendicular to the sweep (its slope lies between 1/50 and 50). `Split` by a ti
 a prism, so it takes this route too. Every other pair goes on to the mesh Boolean, with the same answer as before.
 `tiltedcut.Plane.Reaches` reads the slope, the axis and whether the plane meets a wall from the recorded outline, before any mesh is made.
 
+A Cut that `Split` builds a piece with asks the same admission at the lying-pair slot (Part L) and then
+`tiltedcut.Plane.Straddles`: the upright edge at the start of the first whole line of the target's outer outline, read
+exactly at both end levels, has one end strictly on each side of the plane. The crossing plane holds the whole target
+behind every other face of the tool, so the end behind it lies inside the tool and the other outside: the tool removes
+material and material stays. No Part L answer holds for such a pair, so the route is not asked. A failed admission, a zero
+sign, no whole line or a carried work budget keeps the ordinary order. The evaluator takes an admitted plane as read,
+whether or not the route was asked.
+
 ### 2. Readings
 
 `tiltedcut.CrossingPlane` reads the tool's faces as exact rational planes from its record and placement. In the section's
