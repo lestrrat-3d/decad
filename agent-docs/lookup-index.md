@@ -94,6 +94,9 @@ Internal packages of the edge blends that rewrite a mesh Boolean result, the int
 
 
 Internal packages:
+- `capband/`: Cap-band loop walks
+- `capcontour/`: Cap contour displacement
+- `filletband/`: Loop-fillet closed forms
 - `intervaljet/`: Outward-rounded float intervals with first-
 - `loopmotion/`: Proves that a complete-loop blend keeps its faces when the recorded outline stands within a known distance of the true one
 - `obliqueboss/`: Recognizes a complete oblique boss junction
@@ -111,12 +114,8 @@ Internal packages:
 - `booleaneval/`: The mesh-boolean pipeline
 - `booloperand/`: Per-operand mesh boolean readings from the topology node
 - `boolshift/`: Labels mesh pieces
-- `capband/`: Cap-band loop walks
-- `capcontour/`: Cap contour displacement
 - `chainrecord/`: The chain ribbon record
 - `circularbounds/`: Circular endpoints
-- `compositemesh/`: Plans shared composite Sweep stations
-- `compositesweep/`: Composite Sweep limits
 - `decaderr/`: The sentinel error values and the `MeshBoundError` type `errors.go` re-exports
 - `denotation/`: Level and curve identity certificates
 - `diameter/`: Lower-bound diameter of held witness points
@@ -127,7 +126,6 @@ Internal packages:
 - `exactrotation/`: Exact rigid motion recorded at Copy time
 - `facetedtopology/`: Chains audited mesh face boundaries
 - `featureoption/`: Profile-fed feature option records
-- `filletband/`: Loop-fillet closed forms
 - `freeform/`: Free-form curve and surface proofs
 - `gatediameter/`: Selects non-faceted Verify gate diameter
 - `holeplan/`: Plans `Hole`
@@ -162,8 +160,6 @@ Internal packages:
 - `sectionhistory/`: Exact section of a mesh Boolean result as the private-scene 2D operation of its two operands' sections of whole lines
 - `spherepath/`: Sphere path gaps
 - `statedigest/`: Canonical reflect encoder and SHA-256 of a value graph
-- `stitchflux/`: Stitch exact revolve tag admission
-- `stitchrecord/`: Stitch/Unstitch payloads and node builders
 - `surfacenormal/`: Exact enclosures and error bounds for analytic face normals
 - `surfacetrim/`: Prism-family `Trim`
 - `tangentchain/`: Ordered tangent-chain walk and analytic continuation decisions over topology nodes
@@ -190,8 +186,13 @@ Internal packages for contact classification and manifold publication.
 
 
 Internal packages:
+- `contactbox/`: Source-box and oriented-box admission over body nodes
+- `contactfaceted/`: Exact faceted support-face proof
+- `contactpair/`: The contact-pair classifier and its proof-only strict-separation query
+- `contactround/`: Source sphere and cylinder admission over body nodes
 - `contactruling/`: Publishes a contact manifold from the clearance kernel's exact ruling certificate
 - `contactruling/placed/`: Classifies a placed source cylinder against an exact planar body
+- `pair/box/`: Exact box paths and oriented-box translation
 - `pair/diskrect/`: A disk against an axis-aligned rectangle in one plane
 
 ## agent-docs/layout/internal-core.md
@@ -212,10 +213,6 @@ Internal packages:
 - `capedge/`: Convex cap-edge cutter admission
 - `chamferarea/`: States the closed-form area of a flat-sided prism whose corners a revolved cone ring was cut from
 - `classbgeom/`: Class B
-- `contactbox/`: Source-box and oriented-box admission over body nodes
-- `contactfaceted/`: Exact faceted support-face proof
-- `contactpair/`: The contact-pair classifier and its proof-only strict-separation query
-- `contactround/`: Source sphere and cylinder admission over body nodes
 - `crossbore/`: Recognizes the perpendicular cylinder Cut
 - `cuptess/`: Builds a cup payload's chorded mesh node
 - `exactscale/`: Maps a prism or BRep record under a uniform scale only where every number stays exact
@@ -231,7 +228,6 @@ Internal packages:
 - `motionconclude/`: The motion conclusion
 - `motionengine/`: The motion check engine over nodes
 - `pair/`: Shared contact relation
-- `pair/box/`: Exact box paths and oriented-box translation
 - `pair/planar/`: Planar solid relations
 - `pair/sphere/`: Exact sphere-pair relation
 - `partialband/`: Selected cap-edge fillet band sample layouts
@@ -253,7 +249,6 @@ Internal packages:
 - `splinebezier/`: Bézier conversion of recorded splines
 - `stackedbrep/`: BRep geometry
 - `stationbound/`: Bounds circular chord stations and offset cap stations against their exact recorded parameters.
-- `stitchtess/`: Restates Stitch's held planar triangles
 - `surfacegeom/`: Private face and edge geometry carriers
 - `surfaceplace/`: Rigid placement of face surfaces
 - `sweepproof/`: The exact sweep proofs
@@ -281,16 +276,11 @@ Internal packages:
 - `ctxpoll/`: One look at a context for each stride of work
 - `cupwall/`: The cup record and view with denoted levels
 - `displacedface/`: Identifies displaced walls
-- `explodeblock/`: Projection of a tessellation along a direction
-- `explodeorder/`: Removal-order search over per-direction blocker lists
-- `explodeplan/`: Breadth-first walk of a joint graph from a ground part
 - `facemesh/`: Meshes one planar face of a trim graph over `internal/triangulation`
 - `glyphs/`: TrueType layout of a line of text
 - `igesbrep/`: Planar-faced manifold solid B-rep entities into a welded
 - `igesread/`: IGES 5.3 fixed-format records into entities
 - `joinedwall/`: Names the operand cylinder of a stacked BRep wall
-- `jointcheck/`: Box gaps
-- `jointinfer/`: Matches cylinder and plane face records of two parts into pin-in-bore
 - `loftcontact/`: Varying Loft/prism carrier
 - `loftcylinder/`: Cap and source-circle audits
 - `loftdirect/`: Curved-contact spans
@@ -299,7 +289,6 @@ Internal packages:
 - `loftmirror/`: Joins one authenticated axial Loft to its end-cap reflection into one faceted body that records the join
 - `loftrecord/`: The loft and chain loft payloads
 - `loftsplit/`: Cuts recorded profile segments at stated parameter fractions into pieces of the same curves
-- `pathsample/`: Equal-arc-length points along a path of lines
 - `pointcone/`: Point-loft cone crossing samples about an exact axis
 - `pointloft/`: Builds the point-section Loft apex fan
 - `polytri/`: Ear-clipping triangulation of a planar polygon with holes
@@ -344,6 +333,8 @@ Internal packages:
 - `boredshaft/`: Round bores through a shaft
 - `coil/`: Coil magnitude
 - `coilshell/`: The coil payload and its builder
+- `compositemesh/`: Plans shared composite Sweep stations
+- `compositesweep/`: Composite Sweep limits
 - `coneaxis/`: Exact axis vector of a Revolve about a coordinate-plane line
 - `crossmesh/`: The mesh of a bored round shaft straight from its exact faces
 - `cutshape/`: Rules for a body with two shapes
@@ -396,6 +387,9 @@ Internal packages for Stitch and Unstitch assembly, bounds and mass.
 
 Internal packages:
 - `stitchbounds/`: Bounded component separation
+- `stitchflux/`: Stitch exact revolve tag admission
+- `stitchrecord/`: Stitch/Unstitch payloads and node builders
+- `stitchtess/`: Restates Stitch's held planar triangles
 - `stitchweld/`: Stitch vertex and edge welding
 
 ## agent-docs/layout/output-repository.md
@@ -437,8 +431,8 @@ Internal packages:
 
 Verification, survey and check files, the wall, undercut and concave-radius survey packages, and the operation
 
-Cache, ContactPair, Document, Expandable, Pair, SheetSolid, Slot, State, SweepPair, Verify, VerifyJointBox
-VerifyLinkage, VerifyMotion, WithCellBudget
+Bound, Cache, ContactPair, Document, Expandable, Mesh, Pair, SheetSolid, Slot, State, SweepPair, Verify
+VerifyJointBox, VerifyLinkage, VerifyMotion, WithCellBudget
 
 Internal packages:
 - `analyticundercut/`: Maps prism
@@ -446,10 +440,16 @@ Internal packages:
 - `capblendsurvey/`: Cap-blend and Draft undercut readers
 - `chaintol/`: The chain tolerance carried by Boolean evaluation contexts
 - `clearance/pairkernel/`: The pair kernel over topology nodes
+- `explodeblock/`: Projection of a tessellation along a direction
+- `explodeorder/`: Removal-order search over per-direction blocker lists
+- `explodeplan/`: Breadth-first walk of a joint graph from a ground part
 - `gaptol/`: The gap tolerance a root operation puts on its context
+- `jointcheck/`: Box gaps
+- `jointinfer/`: Matches cylinder and plane face records of two parts into pin-in-bore
 - `meshthick/`: Ray-cast wall thickness and pull undercuts of a closed triangle mesh through a bounding-volume tree
 - `opcommand/`: `State`
 - `opdiagnostic/`: Bounded plain-data summaries and aggregation for accepted Boolean
+- `pathsample/`: Equal-arc-length points along a path of lines
 - `planarpose/`: Planar admission
 - `radiussurvey/`: Prism
 - `revolveclearance/`: Revolve meridian conversion and analytic clearance carrier construction with displacement bounds

@@ -66,8 +66,7 @@ export of the new blend surfaces; topology-changing offsets (merge, split, vanis
   trim-graph receiver takes ball erosion. `shell.go` and trim §1 state the split. Decisions records it.
 - Increment 1 is implemented. Increments 2 and 3a carry staged tasks (Staged tasks). Increments 3b–12 are outlines;
   the PR that implements one replaces its outline with tasks in this document.
-- New internal packages take rows in `agent-docs/layout/internal-features.md`, because `internal-core.md` and
-  `internal-checks.md` in the same directory are near their 12288-byte budget.
+- New internal packages take rows in `agent-docs/layout/internal-features.md`.
 - Fixtures reuse the apitest helpers `wedgedPlate`, `blendPlate` and `newRetentionScene`
   (`apitest/faceted_retained_blend_test.go`, `apitest/faceted_source_retention_test.go`).
 
