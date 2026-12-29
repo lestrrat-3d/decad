@@ -788,3 +788,5 @@
 15	9.45	TestThreadUnderAHead
 15	10.00	TestUnionMeshedLugKeepsConesApart
 15	0.26	TestLateSurfaceBoundOfAShallowCone
+14	0.01	TestBoxBallRejectsRestatedCentre
+14	0.19	TestBoxBallDeclinedChordingKeepsOrdinaryProof
