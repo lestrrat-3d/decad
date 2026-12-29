@@ -26,6 +26,22 @@ The `examples/` tests and `example_quickstart_test.go` live there too.
 Fork pull requests cannot access private tests; CI reports this and fails the
 required gate until the change is tested from a trusted branch.
 
+## Running a test commit on public runners
+
+`.github/workflows/private-run.yml` runs one pushed `decad-test` commit against `main`, without spending private
+Actions minutes:
+
+```sh
+gh workflow run private-run.yml --ref main -f decad_test_ref=<40-char SHA> -f job=test   # or test-race, bench
+```
+
+The commit must be on a `decad-test` branch, and that branch must carry no workflow YAML. To narrow the run, commit
+`.measure/run` (one `-run` or `-bench` pattern) and `.measure/packages` (one `./path` pattern per line) there.
+
+This repository's logs are public. The job prints pass or fail, elapsed seconds, and test counts or benchmark averages,
+and nothing else: run locally to see why something failed. Keep it that way — never add output, artifacts, caches or
+summaries derived from the private tree, and never put private names in the workflow, its inputs or its PRs.
+
 ## Which tests to run
 
 Run the selected tests, never the whole suite, while working on a change and on its pull request.

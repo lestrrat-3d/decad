@@ -1,0 +1,62 @@
+name: Private run
+
+# Runs one pushed decad-test commit against the default branch. This repository and its logs are public, so only the
+# fixed lines of .github/private-run/run.sh may describe the private run. See agent-docs/testing.md.
+on:
+  workflow_dispatch:
+    inputs:
+      decad_test_ref:
+        description: Exact 40-character decad-test commit SHA
+        required: true
+        type: string
+      job:
+        description: What to run
+        required: true
+        type: choice
+        options:
+          - test
+          - test-race
+          - bench
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Validate the request
+        shell: bash
+        env:
+          RUN_REF: ${{ github.ref }}
+          DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
+          DEBUG: ${{ runner.debug }}
+          TEST_REF: ${{ inputs.decad_test_ref }}
+          JOB: ${{ inputs.job }}
+        run: |
+          [ "$RUN_REF" = "$DEFAULT_REF" ] || { echo '::error::Run this from the default branch.'; exit 1; }
+          [ "$DEBUG" != 1 ] || { echo '::error::Debug logging is not allowed.'; exit 1; }
+          [[ "$TEST_REF" =~ ^[0-9a-f]{40}$ ]] || { echo '::error::The test ref must be a full commit SHA.'; exit 1; }
+          case "$JOB" in test | test-race | bench) ;; *) echo '::error::Unknown job.'; exit 1 ;; esac
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Stage the public checkout and modules
+        run: bash .github/private-run/prepare.sh
+
+      - name: Check out private tests
+        uses: ./.github/actions/private-tests
+        with:
+          app-id: ${{ vars.DECAD_TEST_APP_ID }}
+          private-key: ${{ secrets.DECAD_TEST_APP_PRIVATE_KEY }}
+          ref: ${{ inputs.decad_test_ref }}
+          destination: ${{ runner.temp }}/private-work
+
+      # The private tree exists only under private-work, so this script is still the public one.
+      - name: Run
+        env:
+          JOB: ${{ inputs.job }}
+        run: bash .github/private-run/run.sh
