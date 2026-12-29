@@ -255,10 +255,11 @@ func SegmentEnds(seg CurveSegment, work *freeform.FreeformWork) (Ends, error) {
 // AdmitSegment is J5's side test for one unselected segment: every point the
 // test reads must have a non-negative exact cross product. A line's two
 // recorded carrier ends bound its walk by convexity, and a narrowed line's
-// walked ends are read too, since the build uses them. An arc or circle needs
-// its whole circle on the side; an arc's squared radius is the larger of its
-// two recorded radii, so a three-point arc whose ends sit at slightly
-// different radii is tested at the farther one.
+// walked ends are read too, since the build uses them. A circle needs its
+// whole circle on the side. An arc needs that too unless arcEndsBoundSide
+// holds; its squared radius is the larger of its two recorded radii, so a
+// three-point arc whose ends sit at slightly different radii is tested at the
+// farther one.
 func (l Line) AdmitSegment(seg CurveSegment, work *freeform.FreeformWork) (Ends, error) {
 	ends, err := SegmentEnds(seg, work)
 	if err != nil {
@@ -277,7 +278,7 @@ func (l Line) AdmitSegment(seg CurveSegment, work *freeform.FreeformWork) (Ends,
 			return Ends{}, wrongSide
 		}
 		r2 := slices.MaxFunc([]*big.Rat{sqDist(s.Start, s.Center), sqDist(s.End, s.Center)}, func(a, b *big.Rat) int { return a.Cmp(b) })
-		if !l.circleOnSide(s.Center, r2) {
+		if !l.circleOnSide(s.Center, r2) && !l.arcEndsBoundSide(s) {
 			return Ends{}, wrongSide
 		}
 	case CircleSeg:
@@ -291,6 +292,22 @@ func (l Line) AdmitSegment(seg CurveSegment, work *freeform.FreeformWork) (Ends,
 		}
 	}
 	return ends, nil
+}
+
+// arcEndsBoundSide reports whether s's two ends bound its signed distance to
+// the line from below: they are distinct and exactly as far from the centre,
+// so the arc runs from one to the other, and the point of its circle farthest
+// across the line, along (dv, −du) from the centre, is not strictly inside its
+// sweep. The caller has tested both ends.
+func (l Line) arcEndsBoundSide(s ArcSeg) bool {
+	if s.Start == s.End || sqDist(s.Start, s.Center).Cmp(sqDist(s.End, s.Center)) != 0 {
+		return false
+	}
+	fromCentre := func(p Point2) [2]*big.Rat {
+		return [2]*big.Rat{new(big.Rat).Sub(ratOf(p.U), ratOf(s.Center.U)), new(big.Rat).Sub(ratOf(p.V), ratOf(s.Center.V))}
+	}
+	across := [2]*big.Rat{l.dv, new(big.Rat).Neg(l.du)}
+	return !prismcells.WithinSweep(fromCentre(s.Start), fromCentre(s.End), across)
 }
 
 // sqDist is |a − b|², exactly.
