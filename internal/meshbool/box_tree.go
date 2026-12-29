@@ -200,8 +200,12 @@ func (t BoxTree) appendWithinPaid(dst []int, box [2]r3.Vec, within *slabBox, pai
 		}
 		start, end := node.leafStart, node.leafStart+node.leafCount
 		facets, boxes, hits := t.tree.facets[start:end], t.tree.slotBoxes[start:end], 0
+		// The matches are held here until their charge passes, so each box is tested once and a refusal writes none
+		// of this leaf into dst's backing array.
+		var found [heldBoxLeafSize]int
 		for k := range boxes {
 			if BoxesOverlap(box, boxes[k]) && (within == nil || !within.misses(&boxes[k])) {
+				found[hits] = facets[k]
 				hits++
 			}
 		}
@@ -211,11 +215,7 @@ func (t BoxTree) appendWithinPaid(dst []int, box [2]r3.Vec, within *slabBox, pai
 		if err := charge(hits); err != nil {
 			return dst[:from], err
 		}
-		for k := range boxes {
-			if BoxesOverlap(box, boxes[k]) && (within == nil || !within.misses(&boxes[k])) {
-				dst = append(dst, facets[k])
-			}
-		}
+		dst = append(dst, found[:hits]...)
 	}
 	return dst, nil
 }
