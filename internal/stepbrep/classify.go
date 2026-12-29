@@ -93,11 +93,12 @@ type classifyEdge struct {
 // is decaderr.ErrUnsupported, as is an unresolved relative angle. Entities the walk did not check are ErrMalformed
 // when they are not what they claim.
 func Classify(m *stepread.Model, t Topology, face int) (FaceClass, error) {
-	return classify(context.Background(), m, t, face)
+	return classify(context.Background(), m, t, face, nil)
 }
 
-// classify is Classify under ctx, which only the ranking of a plane face's unmarked bounds polls.
-func classify(ctx context.Context, m *stepread.Model, t Topology, face int) (FaceClass, error) {
+// classify is Classify under ctx, which only the ranking of a plane face's unmarked bounds polls. It keeps in read, when
+// that is not nil, the vertex points and circle of every edge it walks.
+func classify(ctx context.Context, m *stepread.Model, t Topology, face int, read map[int]edgeSampling) (FaceClass, error) {
 	if m == nil || face < 0 || face >= len(t.Faces) {
 		return FaceClass{}, fmt.Errorf("%w: no such face", decaderr.ErrDegenerate)
 	}
@@ -106,7 +107,7 @@ func classify(ctx context.Context, m *stepread.Model, t Topology, face int) (Fac
 		return FaceClass{}, err
 	}
 	r := &reader{m: m, scale: scale}
-	c := &classifier{r: r, positions: positions}
+	c := &classifier{r: r, positions: positions, read: read}
 	f := m.Entities[t.Faces[face].Entity]
 	surface, err := r.entity(f.Params[2], "surface")
 	if err != nil {
@@ -139,6 +140,8 @@ func classify(ctx context.Context, m *stepread.Model, t Topology, face int) (Fac
 type classifier struct {
 	r         *reader
 	positions map[int]int
+	// read, when not nil, takes the vertex points and circle of every edge loop walks.
+	read map[int]edgeSampling
 }
 
 // loop reads one bound into its Loop and, for an EDGE_LOOP, its edges with the reader's float sweeps.
@@ -190,6 +193,9 @@ func (c *classifier) loop(boundValue stepread.Value) (Loop, []classifyEdge, erro
 		w, err := c.r.edgeEnds(edge)
 		if err != nil {
 			return Loop{}, nil, err
+		}
+		if c.read != nil {
+			c.read[edge.ID] = edgeSampling{points: w.points, circle: w.circle}
 		}
 		e := classifyEdge{OrientedEdge{Edge: position}, edge.ID, w}
 		if orientation, _ := oe.Params[4].(stepread.Enum); orientation == "F" {

@@ -23,7 +23,8 @@ func FaceArea(ctx context.Context, m *stepread.Model, t Topology, face int) (pro
 	if err := ctx.Err(); err != nil {
 		return proofbound.RatInterval{}, err
 	}
-	class, err := classify(ctx, m, t, face)
+	read := map[int]edgeSampling{}
+	class, err := classify(ctx, m, t, face, read)
 	if err != nil {
 		return proofbound.RatInterval{}, err
 	}
@@ -46,6 +47,19 @@ func FaceArea(ctx context.Context, m *stepread.Model, t Topology, face int) (pro
 	}
 	if err != nil {
 		return proofbound.RatInterval{}, err
+	}
+	// A round face's area goes by its boundary's vertex points and circles, so they are held to its surface. This comes
+	// last, so a face refused for another reason keeps that reason. classify has asked it of a cone fan.
+	if class.Shape != ShapePlane && class.Shape != ShapeConeFan {
+		f := m.Entities[t.Faces[face].Entity]
+		surface, err := g.c.r.entity(f.Params[2], "surface")
+		if err != nil {
+			return proofbound.RatInterval{}, err
+		}
+		g.c.r.samples = read
+		if err := g.c.r.boundsOnSurface(f, surface); err != nil {
+			return proofbound.RatInterval{}, fmt.Errorf("face #%d: %w", f.ID, err)
+		}
 	}
 	if err := g.budget.Err(); err != nil {
 		return proofbound.RatInterval{}, err

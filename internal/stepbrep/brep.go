@@ -728,15 +728,28 @@ func (r *reader) face(ctx context.Context, v stepread.Value, flipped bool) error
 	if err != nil {
 		return err
 	}
-	if surface.Name == "CYLINDRICAL_SURFACE" || surface.Name == "CONICAL_SURFACE" {
-		return r.cylinderFace(f, surface, flipped)
+	switch surface.Name {
+	case entityCylindricalSurface, entityConicalSurface:
+		err = r.cylinderFace(f, surface, flipped)
+	case entitySphericalSurface:
+		err = r.sphereFace(ctx, f, surface, flipped)
+	case entityToroidalSurface:
+		err = r.torusFace(f, surface, flipped)
+	default:
+		return r.planeFace(ctx, f, flipped)
 	}
-	if surface.Name == "SPHERICAL_SURFACE" {
-		return r.sphereFace(ctx, f, surface, flipped)
+	if err != nil {
+		return err
 	}
-	if surface.Name == "TOROIDAL_SURFACE" {
-		return r.torusFace(f, surface, flipped)
+	// A round face's own reader goes by its boundary's points and circles, so they are held to its surface.
+	if err := r.boundsOnSurface(f, surface); err != nil {
+		return fmt.Errorf("face #%d: %w", f.ID, err)
 	}
+	return nil
+}
+
+// planeFace triangulates the planar face f.
+func (r *reader) planeFace(ctx context.Context, f stepread.Entity, flipped bool) error {
 	normal, err := r.planeNormal(f.Params[2])
 	if err != nil {
 		return err
