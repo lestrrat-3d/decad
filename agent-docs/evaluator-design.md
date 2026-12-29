@@ -1797,9 +1797,15 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   mesh, so an answer at one bound holds at every bound no larger. The bounds
   are compared as the floats `depthBeyond` received, with no arithmetic on
   them. Only "deeper" answers are kept: they leave the hint alone, and
-  `depthBeyond` makes no context poll or work charge. Exact parity still runs for
-  every such point. The record is local to one `refuseProximity` call, which
-  changes neither mesh, with one map for each direction of the pair.
+  `depthBeyond` makes no context poll or work charge. The same entry keeps the
+  answer of the exact ray parity once a search has asked for it: inside, or no
+  witness for outside, boundary and ambiguous rays. That answer is fixed by the
+  point and the other mesh, so it holds for every source facet and bound. The
+  facet's own clearance (`witnessClears`) is asked each time and is never kept,
+  and a kept answer still polls the context. The points of neighbouring facets,
+  contact segments and nearest-point probes run parity every time. The record is
+  local to one `refuseProximity` call, which changes neither mesh, with one map
+  for each direction of the pair.
 - **The wider contact set is searched without the facets that already failed.**
   Where the first searches find no witness, the gate searches the facets out to
   twice the slack at the same depth. `meshbool.triedBy`
