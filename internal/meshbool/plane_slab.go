@@ -135,12 +135,15 @@ func (bm *BoolMesh) planeSlab(i int, frame r3.Frame) (float64, bool) {
 			farthest = s
 		}
 	}
-	h := proofbound.RatSqrtUp(proof.QuoRat(new(big.Rat), farthest.Rat(), nn.Rat()))
 	nt := proof.DvCross(proof.DvSub(corners[1], corners[0]), proof.DvSub(corners[2], corners[0]))
 	ntnt := proof.DvDot(nt, nt)
 	if ntnt.IsZero() {
 		return 0, false
 	}
+	if farthest.IsZero() {
+		return 0, true // the facet's plane is T itself
+	}
+	h := proofbound.RatSqrtUp(proof.QuoRat(new(big.Rat), farthest.Rat(), nn.Rat()))
 	cross := proof.DvCross(nt, n)
 	sin2 := proof.QuoRat(new(big.Rat), proof.DvDot(cross, cross).Rat(), proof.DyMul(ntnt, nn).Rat())
 	slope := proofbound.RatSqrtUp(sin2)

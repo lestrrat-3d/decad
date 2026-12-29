@@ -999,8 +999,9 @@ the one true corner of the face there, whichever facet of the face stated it.
 
 **Per result facet.** `Own` is the largest recorded figure of its corners plus the stitch's `Move`, and never more than
 the facet's `δ`. A corner with no record takes its `β`. That is sound because `β(v)` bounds the true corner of every
-face at `v`. So does a held corner that stands for several exact ones, for one the weld moved off its own rounding, or
-for the middle of a collapsed facet's split (`StitchedMesh.Merged`): their figures lack a charge their `β` has. The chords and reach of a group are its operand
+face at `v`. So does a held corner that stands for several exact ones, for one the weld or the retry moved off its own rounding, or
+for the middle of a collapsed facet's split, or that a conforming split put on another facet's edge and raised
+(`StitchedMesh.Merged`): their figures lack a charge their `β` has. The chords and reach of a group are its operand
 face's, unchanged: a Boolean keeps a subset of the face, so every trim arc of the result that came from the operand lies
 by one of them. When a Union merges flush faces into one group (union-face-merge-design.md), the new group takes the
 chords of all its members and their largest reach (`FlatRecord.Regroup`). A group with a figure and no reach drops the
@@ -1017,7 +1018,9 @@ rounding of the facet's corners and of the chord ends. An exact rotation, a repl
 **Reading.** `facetedrecord.Restate` states it on the mesh by face (`Mesh.SetFlatRecord`), and `Mesh.Planar` returns it.
 A held mesh states its own `β`, so `planarVertexBounds` does not run on it; only the per-facet bound of a facet clear of
 its face's chords falls to `Own`. A surface patch that raises a facet's bound raises `Own` with it
-(`BoolMesh.RaiseFacets`).
+(`BoolMesh.RaiseFacets`). The area reading of a Boolean (`booleaneval.areaOperand`) does not use the record of a held
+mesh: it would charge each small facet its own `Own`, which can add up to more than the mesh's one area slack. A gap
+retry's shifted copy drops the record (`boolshift.carryPlanar`), as the copy reads its vertices' `β` as a held mesh does.
 
 ## 4. Consumers
 

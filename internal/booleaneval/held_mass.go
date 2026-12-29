@@ -81,7 +81,8 @@ func closeParts(ctx context.Context, bmA, bmB *meshbool.BoolMesh, by meshbool.Sh
 func areaOperand(body *topo.Body, m *topo.Mesh, bm *meshbool.BoolMesh, box topo.Box) heldmass.AreaOperand {
 	op := heldmass.AreaOperand{Held: heldmass.Held{Verts: bm.Verts, Tris: bm.Tris}, Src: bm.Src, Bound: bm.FacetBound,
 		Slack: m.AreaSlack, Box: box, Stated: body.Area}
-	if bm.PlanarOwn != nil {
+	// An earlier Boolean's many small facets would each add their own charge, more than the mesh's slack in all.
+	if bm.PlanarOwn != nil && !m.HoldsFlatRecord() {
 		// Chording moves a planar face only within its reach of a chord
 		// (topo.PlanarRecord). Clear of them the facet stands for the triangle
 		// on its corners' true points, within its planar bound.
