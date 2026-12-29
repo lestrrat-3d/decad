@@ -66,7 +66,47 @@ func wholeCircle(payload topo.Payload) (sectionrecord.CircleSeg, bool) {
 // must be the section's V up to sign. The node has no faces. Its record names the cylinder's faces by segment.
 func TurnedCylinder(ctx context.Context, body *topo.Body, to r3.Transform) (*topo.Body, bool) {
 	circle, ok := wholeCircle(body.Payload)
-	if !ok || body.Kind != topo.BodySolid || !body.Solid {
+	if !ok {
+		return nil, false
+	}
+	return turnedRound(ctx, body, circle, 0, to)
+}
+
+// TurnedRound is TurnedCylinder under body's own placement, for a cylinder or a tube: a straight sweep of one whole
+// circle, with no hole or with one whole circle about the same centre as its hole.
+func TurnedRound(ctx context.Context, body *topo.Body) (*topo.Body, bool) {
+	pp, ok := body.Payload.(prismrecord.Payload)
+	if !ok || !ExactPrism(pp) || len(pp.Profile.Outer.Segments) != 1 || len(pp.Profile.Holes) > 1 {
+		return nil, false
+	}
+	circle, ok := pp.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
+	if !ok {
+		return nil, false
+	}
+	if _, ok = readCarrier(circle); !ok {
+		return nil, false
+	}
+	inner := 0.0
+	if len(pp.Profile.Holes) == 1 {
+		hole := pp.Profile.Holes[0]
+		if len(hole.Segments) != 1 {
+			return nil, false
+		}
+		bore, ok := hole.Segments[0].(sectionrecord.CircleSeg)
+		if !ok || bore.Center != circle.Center {
+			return nil, false
+		}
+		if _, ok = readCarrier(bore); !ok || !(bore.Radius.Mag() < circle.Radius.Mag()) {
+			return nil, false
+		}
+		inner = bore.Radius.Mag()
+	}
+	return turnedRound(ctx, body, circle, inner, pp.Xform)
+}
+
+// turnedRound is the reading itself. inner is the bore's radius, 0 for a solid cylinder.
+func turnedRound(ctx context.Context, body *topo.Body, circle sectionrecord.CircleSeg, inner float64, to r3.Transform) (*topo.Body, bool) {
+	if body.Kind != topo.BodySolid || !body.Solid {
 		return nil, false
 	}
 	pp, _ := body.Payload.(prismrecord.Payload)
@@ -85,7 +125,7 @@ func TurnedCylinder(ctx context.Context, body *topo.Body, to r3.Transform) (*top
 		return nil, false
 	}
 	radius := circle.Radius.Mag()
-	corners := []sectionrecord.Point2{{U: pp.Z0}, {U: pp.Z1}, {U: pp.Z1, V: radius}, {U: pp.Z0, V: radius}}
+	corners := []sectionrecord.Point2{{U: pp.Z0, V: inner}, {U: pp.Z1, V: inner}, {U: pp.Z1, V: radius}, {U: pp.Z0, V: radius}}
 	loop := make([]sectionrecord.CurveSegment, len(corners))
 	for i, corner := range corners {
 		loop[i] = sectionrecord.LineSeg{Start: corner, End: corners[(i+1)%len(corners)], TEnd: 1}
@@ -95,7 +135,7 @@ func TurnedCylinder(ctx context.Context, body *topo.Body, to r3.Transform) (*top
 	if err != nil || side < 0 {
 		return nil, false
 	}
-	// The first segment lies on the axis.
+	// The first segment lies on the axis, or is the bore's wall.
 	names := make([][]provenance.Ref, len(loop))
 	faces := topobuild.FacesByRole(body)
 	for i, role := range []string{provenance.RoleCapEnd, "side(0,0)", provenance.RoleCapStart} {
@@ -104,6 +144,13 @@ func TurnedCylinder(ctx context.Context, body *topo.Body, to r3.Transform) (*top
 			return nil, false
 		}
 		names[i+1] = slices.Clone(face.Origins)
+	}
+	if inner != 0 {
+		face := faces["side(1,0)"]
+		if face == nil {
+			return nil, false
+		}
+		names[0] = slices.Clone(face.Origins)
 	}
 	own := revolveplan.Payload{Profile: meridian, Frame: frame, OriginRest: rest, Ax: ax, Phi1: 2 * math.Pi, Full: true,
 		Den: revolveangle.FullTurn(), Xform: pp.Xform, RadialProof: ax.RadialProof, SourceSideOrigins: [][][]provenance.Ref{names}}

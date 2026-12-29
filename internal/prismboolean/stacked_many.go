@@ -128,6 +128,8 @@ type setRule struct {
 	// wide takes with joinedOnly also what gatherSources' narrow leaves out:
 	// parallel planes, placements, holes and displaced round prisms.
 	wide bool
+	// byLevel keeps circular splits in the slabs that need them.
+	byLevel bool
 	// pastCap takes only a set past one scene's cap at some level, and there
 	// also what StackedUnionPastCap names.
 	pastCap bool
@@ -165,12 +167,12 @@ func RebuildStacked(ctx context.Context, op meshbool.OperationKind, env topo.Env
 // planes, under different placements, with holes, or round and displaced. The
 // caller tries it after every other exact route, whose results state more of
 // what the operands recorded.
-func RebuildWide(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+func RebuildWide(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body, byLevel bool) (*topo.Body, bool, error) {
 	mark, ok := exprMark(op)
 	if !ok {
 		return nil, false, nil
 	}
-	return stackedUnion(ctx, env, []*topo.Body{a, b}, mark, setRule{joinedOnly: true, wide: true})
+	return stackedUnion(ctx, env, []*topo.Body{a, b}, mark, setRule{joinedOnly: true, wide: true, byLevel: byLevel})
 }
 
 // CutStackedMany removes every tool from target in one stacked build, when
@@ -318,7 +320,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	// cuts each wall by level (Part G §3 "Kept edges"). A body with a sector takes
 	// the second alone, so a lug on its wall leaves the wall below and above whole.
 	for _, byLevel := range []bool{false, true} {
-		if sources.sector && !byLevel {
+		if (sources.sector || rule.byLevel) && !byLevel {
 			continue
 		}
 		payload, ok, err := stackedunion.Many(ctx, budget, prismrecord.Payload{Frame: sources.frame, Xform: xform}, sections, displaced, levels, reach, solid, corners, byLevel)

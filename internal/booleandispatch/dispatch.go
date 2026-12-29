@@ -92,6 +92,8 @@ type Hooks struct {
 	// MitreOnMesh is set, unless it is nil, where the result is a plain side notch (sideNotchLast): a cap-loop chamfer of
 	// it that would end in a band no Boolean reads is taken on the mesh.
 	MitreOnMesh *bool
+	// BlendOnMesh prefers the retained mesh for a blend with the same selected edges.
+	BlendOnMesh *bool
 }
 
 type meshOnlyKey struct{}
@@ -141,6 +143,31 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	if err == nil && !ok {
 		body, ok, err = roundOutlines(ctx, op, env, a, b, hooks)
 	}
+	if err == nil && !ok && op == meshbool.OpCut && !hooks.Ordinary && !hooks.MatchingFaces && hooks.Partial != nil {
+		if turned, round := roundPrismOperands(ctx, left, right); round {
+			var out *topo.Body
+			var hit bool
+			var readErr error
+			if _, prism := right.Payload.(prismrecord.Payload); prism {
+				out, hit, readErr = prismboolean.RebuildWide(ctx, op, env, turned, right, true)
+				if hit && readErr == nil && hooks.BlendOnMesh != nil {
+					*hooks.BlendOnMesh, *hooks.FinerMesh = true, true
+				}
+			} else {
+				out, hit, readErr = Analytic(ctx, op, env, turned, right, hooks)
+			}
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, false, ctxErr
+			}
+			if readErr == nil && hit && out != nil {
+				*hooks.Partial = true // keep the ordinary mesh for consumers that refuse the record
+				if err := boolupstream.Attach(ctx, op, out, left, right); err != nil {
+					return nil, false, err
+				}
+				return out, true, prismboolean.RememberSources(ctx, op, out, []*topo.Body{left, right})
+			}
+		}
+	}
 	if err != nil || !ok || body == nil {
 		return body, ok, err
 	}
@@ -153,6 +180,32 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	return body, true, nil
 }
 
+// roundPrismOperands reads a concentric tube for a turned tool or for a
+// prism tool whose two caps both lie strictly between the tube's caps.
+func roundPrismOperands(ctx context.Context, target, tool *topo.Body) (*topo.Body, bool) {
+	pp, ok := target.Payload.(prismrecord.Payload)
+	if !ok || len(pp.Profile.Holes) != 1 || needsInsetMesh(target, tool) {
+		return nil, false
+	}
+	switch tool.Payload.(type) {
+	case revolveplan.Payload, prismrecord.Payload:
+	default:
+		return nil, false
+	}
+	turned, ok := revolveseat.TurnedRound(ctx, target)
+	if !ok {
+		return nil, false
+	}
+	if cut, prism := tool.Payload.(prismrecord.Payload); prism {
+		rp, _ := turned.Payload.(revolveplan.Payload)
+		span, ok := revolvebore.SpanOf(rp, pp.Z0, pp.Z1, cut)
+		if !ok || !revolveseat.ExactPrism(cut) || span.Low.Cmp(pp.DenotedZ0()) <= 0 || span.High.Cmp(pp.DenotedZ1()) >= 0 {
+			return nil, false
+		}
+	}
+	return turned, true
+}
+
 // rebuildWide builds a joined body again from the prisms it came from where they stand on different planes, have holes or
 // are displaced (agent-docs/prism-boolean-design.md Part G §3 "A1 from remembered sources"). It is the last exact route, so
 // every pair another one takes keeps its result. That holds for A9 too, which BodyScaled tries after Analytic: a Cut that
@@ -162,7 +215,7 @@ func rebuildWide(ctx context.Context, op meshbool.OperationKind, env topo.Env, a
 	if hooks.Ordinary || needsInsetMesh(a, b) {
 		return nil, false, nil
 	}
-	body, ok, err := prismboolean.RebuildWide(ctx, op, env, a, b)
+	body, ok, err := prismboolean.RebuildWide(ctx, op, env, a, b, false)
 	if err != nil || !ok {
 		return nil, false, err
 	}

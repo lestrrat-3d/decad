@@ -402,7 +402,7 @@ func (b *Body) keepChainMesh(ctx context.Context, d *Document, ref producerID, o
 
 // keepMeshImage gives out, the image of b that place built, the recipe of the image of b's mesh.
 func (b *Body) keepMeshImage(ctx context.Context, out *Body, ref producerID, place func(context.Context, *Body) (*Body, error)) {
-	out.spare = &cutShape{values: ctx, finer: b.finerSpare(), notches: b.notches(), build: func(ctx context.Context) (*Body, error) {
+	out.spare = &cutShape{values: ctx, finer: b.finerSpare(), blendOnMesh: b.spare.blendOnMesh, notches: b.notches(), build: func(ctx context.Context) (*Body, error) {
 		ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), b.n.Doc)
 		defer release()
 		o, err := b.shapeOf(ctx, b.spare)
