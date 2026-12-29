@@ -238,6 +238,11 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 		out, err := BlendRevolveJunctions(ctx, env, sel, edges, rp, blend)
 		return Result{Body: out}, err
 	}
+	if asym == nil {
+		if out, matched, err := sweepEndRimBlend(ctx, env, sel, b, edges, dmm, dDelta, blend); matched || err != nil {
+			return Result{Body: out}, err
+		}
+	}
 	pp, ok := b.Payload.(prismrecord.Payload)
 	caps := CapsOf(b)
 	// A brep route can supply an exact prism view even when the original body

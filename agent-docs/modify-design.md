@@ -404,7 +404,8 @@ matches it to one record edge and checks both end-face corners against the
 interior material wedge before rewriting them. Other cap selections are S1.
 The lateral section rewrite and audit build B1's `prismPayload` over the same
 frame and interval, including the Sweep's endpoint displacement bound. Arc,
-composite, mitred and twisted Sweep payloads do not take either route.
+composite, mitred and twisted Sweep payloads do not take either route. The end rim of a round composite Sweep's
+straight end run has its own route (`agent-docs/sweep-design.md` §20).
 
 The rolling-ball blend of a lateral edge is a **cylinder**: the ball of radius
 `r` rolling in the corner sweeps its center along a straight line parallel to

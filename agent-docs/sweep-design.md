@@ -2212,3 +2212,45 @@ operand chord (`agent-docs/revolve-loft-design.md`, Operand coarsening §2), and
   with a chord-scale volume bound containing the removed volume. A second cut on one span still refuses.
   A non-circular profile is Operand coarsening §5's case.
 - Refusal: a tool inside the rod that leaves a closed void.
+
+## 20. Fillet and chamfer of a straight end run's rim
+
+### 20.1 Input class
+
+`Fillet` and equal-setback `Chamfer` admit an exact route when every selected edge is an end rim of a round composite
+`Sweep` and the run it bounds is a straight line. The rim of a bent pipe's straight end leg is the case it serves.
+
+- The receiver is an open, solid, zero-twist composite sweep (`len(Spans) >= 2`, not `SurfaceResult`, not closed)
+  whose profile is one whole `CircleSeg` centred on the section origin, with no holes. Its path states no rounding
+  (`Off` is zero). A rigid placement is admitted.
+- Each selected edge is the edge of the body's start cap or end cap, on a first or last span that is a line and not
+  already an axial span (§19). One call takes one rim or both.
+- The run states its rectangle meridian exactly: the section origin is the path record's start, and the run's length
+  read along the section normal is a binary64 value.
+
+Any other selection misses the route and keeps the refusal of the other modify routes. An asymmetric chamfer misses it
+too.
+
+### 20.2 Construction
+
+The run becomes the full revolution of `[0, r] × [0, L]` in the run's meridian frame (§19.2): origin at the run's
+start, U the section's U, V the path direction. The rim is the corner `(r, 0)` or `(r, L)`, and the revolve junction
+blend (`agent-docs/modify-design.md` Part R §7) rounds or bevels it. The result is the run's axial span, so the
+composite body replays through the span assembly, and audit, readings, roles and tessellation are those of §19.3 and
+§19.4. The other spans are unchanged. The blend's face carries `side(k,0,j)` and `fillet(0,j)` or `chamfer(0,j)`.
+
+A size stated in another unit converts to millimetres with a bound, and the meridian rewrite rounds. Where either is
+not zero the axial span carries the sum as its meridian's section displacement (`SectionWhole`), so every reading
+charges it. A size at or below `1e-6·(r + L)` is `ErrUnsupported`: the displacement is measured against the exact
+coordinates `0`, `r`, `r − size`, `L` and the blended corner's `v`, which a smaller size would not tell apart.
+
+The blend must end before the run does: a setback that reaches the run's length is `ErrUnsupported`, since it would
+reach the next span. A setback that reaches the circle's radius is refused by the meridian audit.
+
+### 20.3 Required tests
+
+- Fillet and chamfer of the start rim, the end rim and both, each against the closed-form volume, with `Verify` Sound
+  and a tessellation.
+- A placed receiver, and `Transform` of the result.
+- A size with a conversion bound, and one whose `r − size` rounds: each reading holds the exact value inside its bound.
+- Refusals: a setback at the run's length, a setback at the radius, and the rim of a bent end span.
