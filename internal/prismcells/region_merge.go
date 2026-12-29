@@ -1,6 +1,7 @@
 package prismcells
 
 import (
+	"errors"
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -23,6 +24,9 @@ func MergeLoopsWithChains(budget *proofbound.WorkBudget, selected []*sketch.Prof
 	cutDelta := 0.0
 	for _, chain := range chains {
 		loop, d, err := recordChain(budget, chain, nil)
+		if errors.Is(err, errLoopOpen) {
+			return nil, nil, 0, false, nil
+		}
 		if err != nil {
 			return nil, nil, 0, false, err
 		}
