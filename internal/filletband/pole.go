@@ -254,11 +254,11 @@ func polygonCorner(prev, arc, next survey2d.SideWalk) bool {
 	}
 	u, v := s.sub(c), e.sub(c)
 	d := u.dot(v)
-	num := int64(3) // cos² of 30°
+	den := int64(3) // 4cos² of 30°
 	if d.Sign() < 0 {
-		num = 1 // cos² of 120°
+		den = 1 // 4cos² of 120°
 	}
-	return u.cross(v).Sign() > 0 && atMostQuarter(d, u.dot(u), v.dot(v), 4, num) &&
+	return u.cross(v).Sign() > 0 && atMostQuarter(d, u.dot(u), v.dot(v), den) &&
 		smallKink(pe.sub(ps), u.perp()) && smallKink(v.perp(), ne.sub(ns))
 }
 
@@ -299,15 +299,15 @@ func readPoleCorner(walks []survey2d.SideWalk, i int, r float64) (read poleCorne
 	// A8: the arc's sweep at most 2π/3; the normal cone between 30° and 120°.
 	u, v := s.sub(c), e.sub(c)
 	x, d := u.cross(v), u.dot(v)
-	if x.Sign() <= 0 || (d.Sign() < 0 && !atMostQuarter(d, u.dot(u), v.dot(v), 4, 1)) {
+	if x.Sign() <= 0 || (d.Sign() < 0 && !atMostQuarter(d, u.dot(u), v.dot(v), 1)) {
 		return poleCorner{}, true, poleAngleWhy
 	}
 	cn := dP.dot(dN) // cos α_n·|dP||dN|
 	pp, nn := dP.dot(dP), dN.dot(dN)
-	if cn.Sign() > 0 && !atMostQuarter(cn, pp, nn, 4, 3) {
+	if cn.Sign() > 0 && !atMostQuarter(cn, pp, nn, 3) {
 		return poleCorner{}, true, poleAngleWhy
 	}
-	if cn.Sign() < 0 && !atMostQuarter(cn, pp, nn, 4, 1) {
+	if cn.Sign() < 0 && !atMostQuarter(cn, pp, nn, 1) {
 		return poleCorner{}, true, poleAngleWhy
 	}
 
@@ -417,11 +417,11 @@ func smallKink(a, b ratVec) bool {
 	return lhs.Cmp(rhs.Mul(rhs, poleKinkSin2)) <= 0
 }
 
-// atMostQuarter reports num·q² ≤ den·|a|²|b|² for q = d, with d·num/den the
-// squared-cosine test of A8: 4d² ≤ |u|²|v|² is (4, 1), 4d² ≤ 3|u|²|v|² is (4, 3).
-func atMostQuarter(d, aa, bb *big.Rat, num, den int64) bool {
+// atMostQuarter reports 4d² ≤ den·|a|²|b|², the squared-cosine test of A8:
+// den 1 bounds the angle at 120° and den 3 at 30°.
+func atMostQuarter(d, aa, bb *big.Rat, den int64) bool {
 	lhs := new(big.Rat).Mul(d, d)
-	lhs.Mul(lhs, big.NewRat(num, 1))
+	lhs.Mul(lhs, big.NewRat(4, 1))
 	rhs := new(big.Rat).Mul(aa, bb)
 	rhs.Mul(rhs, big.NewRat(den, 1))
 	return lhs.Cmp(rhs) <= 0
