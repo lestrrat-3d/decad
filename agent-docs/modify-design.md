@@ -6906,7 +6906,7 @@ s̄  = max(s_P, s_N)
 | A6 | position: `|g_P|, |g_N| ≤ Δ`, `s_P, s_N ≤ r·2⁻³²`, `8·s̄ ≤ ρ_p` (the groove has `8s̄ = 1.6e-15` against `ρ_p = 5.7e-14`), and the computed upper bound on `η` is at most `r·2⁻³⁷` (the groove has `η ≈ 3.1e-15` against `3.6e-12`) | SF1, "an LF9′ neighbour does not touch the sphere" |
 | A7 | no step on the circular neighbour: for a circular `P`, `|P.Start − O|² = |S − O|²` exactly (the groove's records meet it exactly) | SF1, "an LF9′ circular neighbour steps at the corner" |
 | A8 | angles: the arc's recorded sweep is at most `2π/3` (with `u = S−C`, `v = E−C`, `d = u·v`, `x = u×v`: `x > 0`, and `d ≥ 0` or `4d² ≤ |u|²|v|²`); the kernel has `cos α_K ≤ 1/2`, so `c ≥ 1/2`; and `cos α_n ≤ √3/2` | SF1, "an LF9′ arc sweeps more than 120° or less than 30°" |
-| A9 | window: with `ρ_w = 4r + 4η↑`, every walk of every loop of the face other than `P`, the arc and `N` keeps distance at least `ρ_w` from `C`; the far ends of `P` and `N`, and the junction steps there, lie outside `B(C, ρ_w)`; two LF9′ centres are at least `2ρ_w` apart; and a curved kernel's chord `2ρ_K·sin α_K` is at least `4ρ_w` | SF1, "another wall comes within the LF9′ window" |
+| A9 | window: with `ρ_w = 4r + 4η↑`, every walk of every loop of the face other than `P`, the arc and `N` keeps distance at least `ρ_w` from `C`; the far ends of `P` and `N`, and the junction steps there, lie outside `B(C, ρ_w)`; two LF9′ centres are at least `2ρ_w` apart; and a curved kernel's chord `2ρ_K·sin α_K` is at least `4ρ_w`. A rounded polygon (§5.10.3.8) need not pass | SF1, "another wall comes within the LF9′ window" |
 
 `η` is far below every scale the proofs use: A6 refuses unless the computed upper bound on `η` is at most `r·2⁻³⁷`, and the groove's corners have
 `η ≈ 3·10⁻¹⁵` against `r = 0.5`.
@@ -6915,6 +6915,8 @@ Admitted:
 
 - An arc whose ends are a rounding off radius `r`, between two straight walks: rotated rounded rectangles and
   rotated slots with 90° corners.
+- A rounded polygon (§5.10.3.8) with walls shorter than the window, such as the outline of a small box whose
+  upright edges were filleted.
 - An arc internally tangent to one inward circular wall, as in the groove. The sweep is 74°, `ρ_O = 18`, and
   `ρ_K ≈ 17.5`.
 
@@ -7405,6 +7407,35 @@ In the near case, the stated torus sits `ε` from the true one along its whole l
 differ along the meridian by at most `|g| + ε + r·ε_m²`. All of these are inside `η`. The reach of §5.10.3.3 compares each stated
 patch with the true band directly, so the seam needs no separate test, and nothing is admitted by a residual.
 
+###### 5.10.3.8 Rounded polygons
+
+A9's window keeps the rest of the face away from one corner's analysis. A small rounded rectangle fails it: two
+corners of a side shorter than about `10r` share a window. A **rounded polygon** needs no window. It is a loop that
+alternates straight walls and inward arcs, at least three of each, where every arc is an exact LF9 sphere or passes
+A1 and A3–A8, and every wall is at least `r·2⁻²⁴` long. The reading is taken only where some LF9′ arc of the loop
+fails A9 or two windows meet, so a loop both readings admit takes A9's charges.
+
+**The model is global.** Every arc turns counter-clockwise, a wall does not turn and each kink is at most `θ̄`, so the
+simple loop turns once and the arcs' centres are the vertices of a convex polygon `K`, its edges parallel to the walls
+to rounding and at least `r·2⁻²⁵` long. `dist(·, K)` is convex, so §5.10.3.1's Lemmas 1–3 hold with `γ` the whole
+loop: `M(r−η) ⊆ Ω ⊆ M(r+η)`. For a convex `K`, `(K ⊕ B_a) ⊖ B_t = K ⊕ B_{a−t}` when `t ≤ a`, so Lemma 4 holds
+with no restriction to `W′`. `K ⊖ B_u` for `u ≤ η` moves each vertex by at most `u/c`, and removes no edge, since
+every edge is far longer than `4κη`.
+
+**What A9 gave the corner arguments.** The reach, level, normal and meridian arguments of §5.10.3.3, §5.10.3.4 and
+§5.10.3.6 stay within `B(C, 2r + 4η)` and along the two neighbour walls. Where an argument follows a wall away from
+the corner, it follows it to the other corner's disk, and the `ρ_p` it may lose there is inside that corner's own
+`L_pole`. Every other wall lies at least `r − η` plus half an edge of `K` from `C`, because the polygon turns between
+30° and 120° at each vertex (A8). Half an edge, `r·2⁻²⁶`, is far above the `1.7·ρ_p + 2η ≤ r·2⁻³¹` that
+§5.10.3.6 needs to keep every other wall from being nearest on the circle about `C`.
+
+**Spread.** `Λ`, the sum of each wall's `|Δu| + |Δv|` and `3r` per arc, is at least the length of the loop, of `∂K`
+and of every `∂M(ρ)` with `ρ ≤ r + η`. §5.10.3.5's argument holds with `ρ₂ = Λ`: every carrier and shell boundary it
+measures is no longer than `2πΛ`, and the changed region lies within `Λ` of `C`. So `ΔA_pole`, `ΔV_pole` and the
+moment bound read `Λ` for `ρ₂`. Each corner counts the whole loop, which over-covers and stays at rounding size,
+since every term carries `η` or a gap. The window `ρ_w` is stated as `Λ` too, so A9's test against the face's other
+loops refuses a face with another loop that close.
+
 ##### 5.10.4 Code
 
 `filletband.PoleRead` (`internal/filletband/pole.go`) reads gates A1 and
@@ -7421,7 +7452,7 @@ builds and the one `e_M` reads. The brep band build refuses A2's pocket floor
 segment and bounds its cap stations against `C`
 (`filletband.PoleStationCentre`); the true contour's distance from `C` is the
 reach above. Partial bands (SL2), loop networks (LB7) and the shell bore's
-pocket floor keep the exact LF9 test.
+pocket floor keep the exact LF9 test. `filletband.roundedPolygon` reads §5.10.3.8's class.
 
 #### 5.11 Displaced outlines — a joined body's rim
 

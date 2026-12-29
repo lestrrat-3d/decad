@@ -110,7 +110,8 @@ func OffsetJoins(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, r, rD
 			return nil, err
 		}
 	}
-	if !polesApart(poles) {
+	// A rounded polygon's whole-loop reading keeps no windows apart.
+	if _, polygon := roundedPolygon(walks, r); !polesApart(poles) && !polygon {
 		return nil, fmt.Errorf(`%w: %s (loop-fillet SF1)`, decaderr.ErrUnsupported, poleWindowWhy)
 	}
 	joins, err := offset2d.SectionJoinsBudget(budget, walks, 1, r, tol)
