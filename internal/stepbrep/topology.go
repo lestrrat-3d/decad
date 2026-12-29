@@ -13,6 +13,7 @@ import (
 // Entity names the topology walk and Classify compare against.
 const (
 	entityCircle      = "CIRCLE"
+	entityClosedShell = "CLOSED_SHELL"
 	entityEdgeLoop    = "EDGE_LOOP"
 	entityFaceBound   = "FACE_BOUND"
 	entityVertexPoint = "VERTEX_POINT"
@@ -103,8 +104,8 @@ func (t Topology) exactLengthScale(m *stepread.Model) (*big.Rat, error) {
 // type and a model with no solid or surface model are ErrMalformed, and more than maxFaces faces is ErrTooLarge. The
 // loop shapes of a face are Classify's to decide. The faces of a labelled decad faceted solid carry their label groups
 // (applyLabels); every other face's Group is -1.
-func ReadTopology(m *stepread.Model, maxFaces int) (Topology, error) {
-	if m == nil || maxFaces <= 0 {
+func ReadTopology(ctx context.Context, m *stepread.Model, maxFaces int) (Topology, error) {
+	if ctx == nil || m == nil || maxFaces <= 0 {
 		return Topology{}, fmt.Errorf("%w: invalid model or face limit", decaderr.ErrDegenerate)
 	}
 	if name := AssemblyEntity(m); name != "" {
@@ -116,38 +117,38 @@ func ReadTopology(m *stepread.Model, maxFaces int) (Topology, error) {
 			items = append(items, id)
 		}
 	}
-	return ReadItemTopology(m, items, maxFaces, facetedSolid(m))
+	return ReadItemTopology(ctx, m, items, maxFaces, facetedSolid(m))
 }
 
 // ReadItemTopology walks only the ordered items and applies labels when the
 // owning product is a decad faceted solid.
-func ReadItemTopology(m *stepread.Model, items []int, maxFaces int, faceted bool) (Topology, error) {
-	if m == nil || maxFaces <= 0 {
+func ReadItemTopology(ctx context.Context, m *stepread.Model, items []int, maxFaces int, faceted bool) (Topology, error) {
+	if ctx == nil || m == nil || maxFaces <= 0 {
 		return Topology{}, fmt.Errorf("%w: invalid model or face limit", decaderr.ErrDegenerate)
 	}
 	scale, err := ReadModelScale(m)
 	if err != nil {
 		return Topology{}, err
 	}
-	return ReadItemTopologyScaled(m, scale, items, maxFaces, faceted)
+	return ReadItemTopologyScaled(ctx, m, scale, items, maxFaces, faceted)
 }
 
 // ReadItemTopologyScaled is ReadItemTopology with scale already read from m by ReadModelScale. The zero ModelScale
 // is decaderr.ErrDegenerate.
-func ReadItemTopologyScaled(m *stepread.Model, scale ModelScale, items []int, maxFaces int, faceted bool) (Topology, error) {
-	if m == nil || maxFaces <= 0 {
+func ReadItemTopologyScaled(ctx context.Context, m *stepread.Model, scale ModelScale, items []int, maxFaces int, faceted bool) (Topology, error) {
+	if ctx == nil || m == nil || maxFaces <= 0 {
 		return Topology{}, fmt.Errorf("%w: invalid model or face limit", decaderr.ErrDegenerate)
 	}
 	if scale.exact == nil {
 		return Topology{}, fmt.Errorf("%w: no model scale was read", decaderr.ErrDegenerate)
 	}
-	w := &topologyWalk{m: m, maxFaces: maxFaces, facetWork: maxFaces, edges: map[int]int{}}
+	w := &topologyWalk{m: m, maxFaces: maxFaces, facetWork: maxFaces, edges: map[int]int{}, scale: scale.mm}
 	for _, id := range items {
 		if !isItem(m.Entities[id].Name) {
 			return Topology{}, fmt.Errorf("%w: #%d is not a solid or surface model", ErrMalformed, id)
 		}
 		w.items++
-		if err := w.item(id); err != nil {
+		if err := w.item(ctx, id); err != nil {
 			return Topology{}, err
 		}
 	}
@@ -170,6 +171,7 @@ type topologyWalk struct {
 	items     int
 	t         Topology
 	edges     map[int]int
+	scale     float64
 }
 
 func (w *topologyWalk) entity(v stepread.Value, name string) (stepread.Entity, error) {
@@ -185,7 +187,10 @@ func (w *topologyWalk) entity(v stepread.Value, name string) (stepread.Entity, e
 }
 
 // item walks the shells of one solid or surface model, as reader.item does.
-func (w *topologyWalk) item(id int) error {
+func (w *topologyWalk) item(ctx context.Context, id int) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	e := w.m.Entities[id]
 	switch e.Name {
 	case "SHELL_BASED_SURFACE_MODEL":
@@ -197,7 +202,7 @@ func (w *topologyWalk) item(id int) error {
 			return fmt.Errorf("%w: #%d has no shells", ErrMalformed, id)
 		}
 		for _, shell := range shells {
-			if err := w.shell(shell, false); err != nil {
+			if err := w.shell(ctx, shell, false); err != nil {
 				return err
 			}
 		}
@@ -208,17 +213,17 @@ func (w *topologyWalk) item(id int) error {
 		if len(e.Params) < 2 {
 			return fmt.Errorf("%w: #%d has no shell", ErrMalformed, id)
 		}
-		return w.shell(e.Params[1], false)
+		return w.shell(ctx, e.Params[1], false)
 	default: // BREP_WITH_VOIDS
 		if len(e.Params) < 3 {
 			return fmt.Errorf("%w: #%d has no shells", ErrMalformed, id)
 		}
-		if err := w.shell(e.Params[1], false); err != nil {
+		if err := w.shell(ctx, e.Params[1], false); err != nil {
 			return err
 		}
 		voids, _ := e.Params[2].(stepread.List)
 		for _, v := range voids {
-			if err := w.shell(v, false); err != nil {
+			if err := w.shell(ctx, v, false); err != nil {
 				return err
 			}
 		}
@@ -228,7 +233,7 @@ func (w *topologyWalk) item(id int) error {
 
 // shell walks the faces of a closed or open shell, or of the closed shell an oriented one names, as reader.shell
 // does.
-func (w *topologyWalk) shell(v stepread.Value, flipped bool) error {
+func (w *topologyWalk) shell(ctx context.Context, v stepread.Value, flipped bool) error {
 	e, err := w.entity(v, "shell")
 	if err != nil {
 		return err
@@ -242,8 +247,8 @@ func (w *topologyWalk) shell(v stepread.Value, flipped bool) error {
 			return fmt.Errorf("%w: oriented closed shell #%d orients another oriented closed shell", ErrMalformed, e.ID)
 		}
 		orientation, _ := e.Params[3].(stepread.Enum)
-		return w.shell(e.Params[2], flipped != (orientation == "F"))
-	case "CLOSED_SHELL", "OPEN_SHELL":
+		return w.shell(ctx, e.Params[2], flipped != (orientation == "F"))
+	case entityClosedShell, "OPEN_SHELL":
 		if len(e.Params) < 2 {
 			return fmt.Errorf("%w: #%d has no faces", ErrMalformed, e.ID)
 		}
@@ -252,6 +257,10 @@ func (w *topologyWalk) shell(v stepread.Value, flipped bool) error {
 			if err := w.face(f, flipped); err != nil {
 				return err
 			}
+		}
+		if e.Name == entityClosedShell {
+			r := &reader{m: w.m, scale: w.scale}
+			return r.checkSphereRimWalks(ctx, faces)
 		}
 		return nil
 	default:

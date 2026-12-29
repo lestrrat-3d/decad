@@ -139,10 +139,14 @@ func (g *measureGeometry) patchSolidAngle(f stepread.Entity, class FaceClass, ce
 		}
 		omega = proofbound.IntervalAdd(omega, proofbound.IntervalScale(term, big.NewRat(2, 1)))
 	}
-	switch {
-	case omega.Hi.Sign() < 0:
-		return proofbound.IntervalNeg(omega), nil
-	case omega.Lo.Sign() > 0:
+	if omega.Hi.Sign() < 0 {
+		omega = proofbound.IntervalNeg(omega)
+	}
+	if omega.Lo.Sign() > 0 && class.PatchComplement {
+		full := proofbound.IntervalScale(proofbound.TwoPiInterval(), big.NewRat(2, 1))
+		omega = proofbound.IntervalSub(full, omega)
+	}
+	if omega.Lo.Sign() > 0 {
 		return omega, nil
 	}
 	return proofbound.RatInterval{}, fmt.Errorf("%w: the solid angle of face #%d is not resolved from zero", decaderr.ErrUnsupported, f.ID)
