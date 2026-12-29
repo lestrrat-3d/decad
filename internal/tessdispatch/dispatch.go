@@ -462,7 +462,7 @@ func compositeSweepMesh(ctx context.Context, b *topo.Body, sp sweeprecord.Payloa
 			return nil, err
 		}
 		span := sp.Spans[i]
-		part, err := span.Build(ctx, topo.Env{Doc: b.Doc, Ref: b.Origin.Producer, Alloc: alloc}, spanWork)
+		part, err := span.Build(ctx, topo.Env{Doc: b.Doc, Ref: b.Origin.Producer, Alloc: alloc}, spanWork, false)
 		if err != nil {
 			return nil, fmt.Errorf(`sweep path span %d: %w`, i, err)
 		}

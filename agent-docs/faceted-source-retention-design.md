@@ -370,7 +370,8 @@ never changed, so any number of groups and faces hold one.
 holds the recorded plane exactly (`HoldsWall`): the plane through the images of both ends of the recorded line, along the image of
 the frame's normal, with frame and placement read as exact numbers. Every piece of a wall over several recorded lines must pass. A
 section displacement above 0 states nothing. The prism and stacked builders, the builders that use their walls, and
-`breprecord` call it. A wall at `x = 0.1` whose corners are rounded along the wall and in height keeps its exact plane this way.
+`breprecord` call it. A composite sweep of an exact path also has it state the walls of the first straight run whose corners are
+all exact: the joined mesh gives the corners at the following bend their bounds, so those corners alone no longer prove the plane. A wall at `x = 0.1` whose corners are rounded along the wall and in height keeps its exact plane this way.
 So does a block 8.1 high on the plane `z = 10`, whose upper corners are rounded since `10 + 8.1` is no float: when a slope cuts its
 top off and it joins the block below, its walls merge by their tag alone, and only this statement proves them.
 

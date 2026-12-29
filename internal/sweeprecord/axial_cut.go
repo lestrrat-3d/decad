@@ -206,7 +206,7 @@ func axialToolClear(ctx context.Context, env topo.Env, sp Payload, k int, tool *
 		if j >= k-1 && j <= k+1 {
 			continue
 		}
-		body, err := sp.Spans[j].Build(ctx, env, work)
+		body, err := sp.Spans[j].Build(ctx, env, work, false)
 		if err != nil {
 			return false, fmt.Errorf(`sweep path span %d: %w`, j, err)
 		}

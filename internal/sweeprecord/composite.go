@@ -81,7 +81,9 @@ func replayWork(
 			return nil, err
 		}
 		span := &payload.Spans[i]
-		body, err := span.Build(ctx, env, work)
+		// The first run of an exact path denotes its own record, so its walls may state their planes. The bend
+		// that follows it gives their far corners bounds only in the joined mesh.
+		body, err := span.Build(ctx, env, work, i == 0 && slack == 0)
 		if err != nil {
 			return nil, fmt.Errorf(`sweep path span %d: %w`, i, err)
 		}
@@ -326,6 +328,7 @@ func (span *SpanPayload) Build(
 	ctx context.Context,
 	env topo.Env,
 	work *freeform.FreeformWork,
+	stateWalls bool,
 ) (*topo.Body, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -351,11 +354,14 @@ func (span *SpanPayload) Build(
 		}
 		return body, nil
 	}
-	body, err := prismrecord.Build(ctx, env, span.Prism, work)
+	prism := span.Prism
+	prism.StateExactWalls = stateWalls
+	body, err := prismrecord.Build(ctx, env, prism, work)
 	if err != nil {
 		return nil, err
 	}
 	if built, ok := body.Payload.(prismrecord.Payload); ok {
+		built.StateExactWalls = false
 		span.Prism = built
 	}
 	return body, nil
