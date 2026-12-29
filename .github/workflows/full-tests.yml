@@ -1,6 +1,7 @@
 # Runs the whole test suite on main. Pull requests run only the tests their change needs (ci.yml,
 # test-selected), so this is what finds what the selection missed; a failure here is fixed before other work
-# merges. The schedule runs every three hours and skips a commit that already had a full run. Before a release,
+# merges. The schedule runs every three hours. It skips a commit whose full run passed, and stays red without
+# rerunning on a commit whose full run failed. Before a release,
 # run it by hand: gh workflow run full-tests.yml --ref main
 name: Full tests
 
@@ -29,14 +30,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           run=true
           if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            earlier="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/full-tests.yml/runs?head_sha=${GITHUB_SHA}&status=completed" \
-              --jq '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")] | length')"
-            if [ "$earlier" -gt 0 ]; then
+            api="repos/${GITHUB_REPOSITORY}/actions"
+            runs="$(gh api "${api}/workflows/full-tests.yml/runs?head_sha=${GITHUB_SHA}&status=completed" \
+              --jq '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure") | "\(.id):\(.conclusion)"')"
+            # Newest first. A run counts only when its root shards ran: one that skipped, or that failed before
+            # the suite started, tested nothing.
+            for entry in $runs; do
+              ran="$(gh api "${api}/runs/${entry%:*}/jobs?per_page=100" --jq '[.jobs[]
+                | select(.name | test("^full / test \\(ubuntu-latest, -race, [0-9]+\\)$")) | .conclusion]
+                | length > 0 and all(. == "success" or . == "failure")')"
+              if [ "$ran" != "true" ]; then continue; fi
+              url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${entry%:*}"
+              if [ "${entry#*:}" != "success" ]; then
+                echo "::error::the full run of ${GITHUB_SHA} failed: ${url}"
+                exit 1
+              fi
+              echo "::notice::${GITHUB_SHA} already passed a full run: ${url}"
               run=false
-              echo "${GITHUB_SHA} already had a full run"
-            fi
+              break
+            done
           fi
           echo "run=${run}" >> "$GITHUB_OUTPUT"
 

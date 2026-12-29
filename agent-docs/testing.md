@@ -56,7 +56,8 @@ The selection does not run:
 - the non-race full case sets, and the tests of nested modules;
 - tests that call a changed test helper from an unchanged test file, unless they are selected anyway.
 
-The full suite runs on `main` in `full-tests.yml`, every three hours when `main` changed. Before starting
+The full suite runs on `main` in `full-tests.yml`, every three hours when `main` changed. A scheduled run of an
+unchanged commit repeats the earlier result without running the suite. Before starting
 work, and before a release, check its newest run (`gh run list --workflow full-tests.yml -L 1`). Fix a failed
 full run forward before other work merges. Before a release, run it by hand
 (`gh workflow run full-tests.yml --ref main`) and wait for it to pass.

@@ -7,9 +7,9 @@ inputs:
   private-key:
     required: true
     description: GitHub App private key
-  fetch-depth:
-    default: "1"
-    description: History to fetch; 0 fetches all, to compare two pinned revisions
+  compare-ref:
+    default: ""
+    description: A second decad-test commit to fetch, to compare the pinned one with
 runs:
   using: composite
   steps:
@@ -36,7 +36,16 @@ runs:
         token: ${{ steps.token.outputs.token }}
         persist-credentials: false
         path: .private-tests
-        fetch-depth: ${{ inputs.fetch-depth }}
+    - name: Fetch the revision to compare with
+      if: inputs.compare-ref != ''
+      shell: bash
+      env:
+        TOKEN: ${{ steps.token.outputs.token }}
+        REF: ${{ inputs.compare-ref }}
+      run: |
+        basic="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+        echo "::add-mask::${basic}"
+        git -C .private-tests -c "http.extraheader=AUTHORIZATION: basic ${basic}" fetch --depth 1 origin "$REF"
     - shell: bash
       working-directory: ${{ github.workspace }}
       run: git -C .private-tests archive HEAD | tar -x

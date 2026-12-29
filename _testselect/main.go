@@ -15,7 +15,7 @@
 //     .github/test-shards*.txt is under -max seconds, every test in a changed
 //     test file, every test with no weight, every test in a test file named
 //     after a changed package or file, and the guard tests (TestCI and guardFiles);
-//   - the examples, when library code changed.
+//   - the examples, when library code or an example changed.
 //
 // What it does not run is covered by the periodic full run of main
 // (.github/workflows/full-tests.yml).
@@ -181,9 +181,10 @@ func changedFiles(o options) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A checkout older than the pin would report every later test change as this one's.
-	if _, err := output(o.tests, "git", "merge-base", "--is-ancestor", strings.TrimSpace(pin), "HEAD"); err != nil {
-		return nil, fmt.Errorf("%s is not at or after the pinned private tests %s: check out a branch based on it", o.tests, strings.TrimSpace(pin))
+	// The two trees are compared directly. The pin need not be an ancestor: a squash merge in decad-test leaves
+	// the pinned commit off its main.
+	if _, err := output(o.tests, "git", "cat-file", "-e", strings.TrimSpace(pin)+"^{commit}"); err != nil {
+		return nil, fmt.Errorf("%s lacks the private tests %s that the base pins: run git -C %[1]s fetch origin %[2]s", o.tests, strings.TrimSpace(pin))
 	}
 	if err := add(o.tests, "diff", "--name-only", "--no-renames", strings.TrimSpace(pin)); err != nil {
 		return nil, err
@@ -309,7 +310,8 @@ func makePlan(o options) (plan, error) {
 	}
 	slices.Sort(p.packages)
 	p.sharded = everything || guarded || len(changed) > 0
-	p.examples = !o.noExamples && (everything || len(library) > 0)
+	isExample := func(dir string) bool { return dir == "examples" || strings.HasPrefix(dir, "examples/") }
+	p.examples = !o.noExamples && (everything || len(library) > 0 || slices.ContainsFunc(slices.Collect(maps.Keys(changed)), isExample))
 	if err := relatedTests(o, words, p.named); err != nil {
 		return p, err
 	}
