@@ -712,7 +712,21 @@ func prismPair(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, 
 		}
 		return body, true, nil
 	}
-	return nil, false, nil
+	// agent-docs/prism-boolean-design.md §4.2 "Union that fills holes". Ordinary reads the mesh, and a result keeps that
+	// mesh beside the record for the operations that refuse it.
+	if op != meshbool.OpUnion || hooks.Ordinary || hooks.Partial == nil {
+		return nil, false, nil
+	}
+	pp, ok, err := prismcells.FillHoles(ctx, a, b)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	body, err := prismboolean.AnalyticBody(ctx, env, pp)
+	if err != nil {
+		return nil, false, ctx.Err() // a record the build does not take keeps the later routes
+	}
+	*hooks.Partial = true
+	return body, true, ctx.Err()
 }
 
 // recordRoutes runs the prism, stacked and loft bore routes that read nothing but the operands' records.

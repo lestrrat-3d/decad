@@ -142,7 +142,7 @@ that pair.
 | G3 | The composed world normals agree exactly, and the coplanar, shared-frame-axis, or placed-axis arm below holds. | Use stored floats and exact rational arithmetic for the axis arms; a rounded residual never admits a pair. |
 | G4 | Every segment of both operands' `ProfileRecord` (`Outer` and every loop of `Holes`) is a `LineSeg`, `CircleSeg`, or `ArcSeg`. | `geom.BoundaryEdge.TExact`'s own contract is a **whole-scene** gate (`sketch`'s `geom/region.go`): one `Ellipse`/`EllipticalArc`/`Conic`/`Spline`/`ClosedSpline`/`FitSpline`/`NURBS` anywhere in an arrangement makes every bound in it — including unrelated line/circle/arc edges — report `TExact = false`. A single free-form segment on either operand would silently blind the whole combination, not just its own edges, so the gate excludes the kind entirely rather than trying to admit "the free-form parts don't touch." The free-form segment is not admitted (§4.4's last row). |
 | G5 | Apply G3's exact rational axial shift to B's interval, then check §3.2's interval relation exactly for every level each held float, displacement and denotation allows. | A rounded float sum cannot decide whether a tool reaches a target cap, and neither can two held floats that each round a different level. |
-| G6 | `Union` needs both operands hole-free. `Cut` needs the tool hole-free; the target may carry holes. `Intersect` needs both operands hole-free except for the one-hole clean-nesting arm below. | `Union`'s select-all rule would include a hole's void. A holed `Cut` tool can leave separate lumps that one `ProfileRecord` cannot carry. The admitted holed `Intersect` has one nested result profile, including its hole. |
+| G6 | `Union` needs both operands hole-free, except where one operand only fills whole holes of the other (§4.2). `Cut` needs the tool hole-free; the target may carry holes. `Intersect` needs both operands hole-free except for the one-hole clean-nesting arm below. | `Union`'s select-all rule would include a hole's void. A holed `Cut` tool can leave separate lumps that one `ProfileRecord` cannot carry. The admitted holed `Intersect` has one nested result profile, including its hole. |
 
 G1–G6 are the only conditions checked before touching `sketch`. **Passing
 them is not admission** — see §3.4.
@@ -566,6 +566,33 @@ their `Whole` flag, and `Profile.Valid`) — it is comparison and bookkeeping on
 those facts, never a point-in-polygon test, a containment computation, or a
 re-derived crossing parameter.
 
+**Union that fills holes.** `prismcells.FillHoles` is the one `Union` arm
+that takes a holed operand. One prism `A` has holes, the other prism `B` has
+none, and `B` covers whole holes of `A` while meeting no other loop of `A`. The
+union is `A` without the covered holes. Every other loop is `A`'s own record,
+so the result is exact and needs no merge and no §6 audit.
+
+- *Admission.* G1–G4, one sweep interval, and no section displacement on
+  either operand, since the result keeps `A`'s loops as recorded. `B`'s points
+  must map into `A`'s frame with no rounding, so the scene states `B` where it
+  is.
+- *A plug of the hole's own circle.* Where both loops are whole circles of one
+  recorded centre and radius on one frame and placement, the hole goes. A
+  valid `A` has no material inside its hole, so `B` meets it on that circle
+  alone. The records state this, and two coincident carriers give the
+  arrangement no whole-loop match.
+- *Any other plug.* `MatchEnclosingCut` reads the answer from sketch's
+  arrangement: `A`'s cell holds `B`'s loop and the other holes, `B`'s cell
+  holds exactly the covered holes, and `RegionContact` reports no point
+  between loops. A crossing or touching plug matches nothing.
+- *Cost of a miss.* The scene is built only where the box of `B`'s loop holds
+  the box of a hole. Far holes leave the scene as for `Cut` (§10).
+- *Second shape.* The result keeps the mesh of the pair, built only on demand,
+  for an operation that refuses the record. A call that asks for the mesh
+  result skips this arm.
+- *Misses.* Every failure but cancellation is a miss, and the later routes
+  state their own refusal.
+
 **`Union`, hole-free operands (G6): select every returned cell, once no
 cell is a void.** Two hole-free operands can still enclose a bounded cell
 that is material of neither: two C shapes facing each other with
@@ -851,7 +878,7 @@ regardless of who authored the input curves it was cut from.
 | Two carriers closer than `sketch`'s vertex-merge distance (`1e-7` of the scene's larger extent) but not one carrier at round-off, so a merged cell reports `Valid == false`: two boxes with a gap, overlap or side step of 1e-9 mm | unresolved, next route, ending at the mesh path. `sketch`'s invalid cell proves nothing about the operands, and the mesh path reads the held facets with exact predicates, so it neither closes the gap nor widens the bound to cover it (`prismcells.mergeSurvivors`). A scene that only matches whole loops keeps RB1 |
 | A `Union` whose two opposed line walls `sketch` reports as one shared span although a strip neither operand fills lies between them, wider than both operands' displacements and 8 ulps of the walls' largest coordinate: two boxes with a gap of 1e-12 mm, offset along the wall | unresolved, next route, ending at the mesh path. The check only rejects (`prismcells.SceneDelta.wallsApart`, on the pair and the group Union); shared arc spans are not checked |
 | `Intersect` with disjoint intervals | G5, mesh path (result is empty; unchanged `BooleanEmpty`) |
-| `Union` with a holed operand | G6, mesh path; unequal intervals build exactly where a prism's holes stay clear of a hole-free partner (Part G §3 "Holes that stay clear"), or as an A1 brep with a hole sharing a span with the other outline (general-boolean §3 "A1 as a brep", holed operands) |
+| `Union` with a holed operand | a plug that covers whole holes builds exactly (§4.2); otherwise G6, mesh path; unequal intervals build exactly where a prism's holes stay clear of a hole-free partner (Part G §3 "Holes that stay clear"), or as an A1 brep with a hole sharing a span with the other outline (general-boolean §3 "A1 as a brep", holed operands) |
 | A split arranged boundary with a nonzero source displacement, a nonzero walk charge, or a nonidentity re-expression — any one of the three alone | §3.4 safety routing, mesh path; a future crossing-sensitivity proof may admit it |
 | `Cut` with a holed tool | G6, mesh path; the surviving material inside each tool hole is a separate lump, so it waits on the multi-lump prism payload of the row below |
 | `Intersect` with a holed operand outside §3.1's one-hole clean-nesting arm | G6, mesh path; the result may require several regions or a split boundary |
