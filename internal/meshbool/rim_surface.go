@@ -339,14 +339,20 @@ func (m *cornerMesh) holds(p r3.Vec, without bool) bool {
 // contains reports whether p is proven to lie in m, or, where inside is not set, outside it.
 func (m *cornerMesh) contains(p r3.Vec) (inside, known bool) {
 	m.spend(rimCornerWork)
-	if !m.metered && !m.bm.Parity.allIndexed() {
+	if !m.metered && m.edgeOn == nil && !m.bm.Parity.allIndexed() {
 		// Without an index the test reads every facet. A pass that can be replayed keeps its one charge.
 		m.spend(len(m.bm.Tris))
 	}
 	if m.err != nil {
 		return false, false
 	}
-	inside, on, err := MeshParityAllContext(m.ctx, proof.XptOf(p), m.bm.Parity)
+	var on bool
+	var err error
+	if m.edgeOn != nil {
+		inside, on, err = treeParity(m.ctx, p, m.tree, m.bm.Parity, m.edgeOn)
+	} else {
+		inside, on, err = MeshParityAllContext(m.ctx, proof.XptOf(p), m.bm.Parity)
+	}
 	if err != nil {
 		// A point no ray can place proves nothing. Only the caller's own stop is an error.
 		m.err = m.ctx.Err()

@@ -207,6 +207,7 @@ func newAlongRead(ctx context.Context, a, b *BoolMesh, op OperationKind, points 
 		reach = append(reach, far)
 	}
 	r.Reach = reach
+	r.a.cornerTree, r.b.cornerTree = pair[0].tree.layout(), pair[1].tree.layout()
 	return r, nil
 }
 
@@ -252,6 +253,7 @@ func (bm *BoolMesh) whole(ctx context.Context) (*BoolMesh, error) {
 	out.TrueFace, out.TrueSurfaceOf, out.SourcePlaneOf = bm.TrueFace, bm.TrueSurfaceOf, bm.SourcePlaneOf
 	out.SourceBound, out.SourcePlanes, out.DecidedBound = bm.SourceBound, bm.SourcePlanes, bm.DecidedBound
 	out.PlanarFull, out.Unplaced, out.Surface, out.LoadSurfaces = bm.PlanarFull, bm.Unplaced, bm.Surface, bm.LoadSurfaces
+	out.cornerTree = bm.cornerTree.filled(out.grownBoxes())
 	return out, nil
 }
 
@@ -590,19 +592,29 @@ func creaseBounds(ctx context.Context, pair, raised [2]*cornerMesh, patches []Su
 			return nil, nil, false
 		}
 	}
-	// Workers ask both operands' parity at once, so it is filled before them. One worker has it filled too: what a point
-	// test is charged depends on the index (holds), and must not depend on the number of workers. The fill is paid for
-	// above and stops with the caller.
+	// Workers ask both operands' parity at once. An operand whose three indexes are known to build needs none: its side
+	// tests cost what they do with an index, and ask the tree, which fills nothing (treeParity). Any other is filled before
+	// them. One worker has it filled too: what a point test is charged depends on the index (contains), and must not depend
+	// on the number of workers. The fill is paid for above and stops with the caller.
+	var edgeOn [2]*[3]edgeOnLines
+	var fill []*cornerMesh
+	for k, m := range pair {
+		if raised[k].bm.Parity == m.bm.Parity && m.bm.Parity.indexesAll() {
+			edgeOn[k] = m.bm.Parity.edgeOn()
+		} else {
+			fill = append(fill, m)
+		}
+	}
 	if workers > 1 {
 		var wg sync.WaitGroup
-		for _, m := range pair {
+		for _, m := range fill {
 			for axis := range 3 {
 				wg.Go(func() { m.bm.Parity.fillAxis(ctx, axis) })
 			}
 		}
 		wg.Wait()
 	} else {
-		for _, m := range pair {
+		for _, m := range fill {
 			for axis := range 3 {
 				m.bm.Parity.fillAxis(ctx, axis)
 			}
@@ -623,7 +635,7 @@ func creaseBounds(ctx context.Context, pair, raised [2]*cornerMesh, patches []Su
 		var own [2][2]*cornerMesh
 		for i, meshes := range [2][2]*cornerMesh{pair, raised} {
 			for k, m := range meshes {
-				own[i][k] = &cornerMesh{ctx: m.ctx, bm: m.bm, tree: m.tree, op: m.op, twins: m.twins, gate: &gate, loaded: true,
+				own[i][k] = &cornerMesh{ctx: m.ctx, bm: m.bm, tree: m.tree, op: m.op, twins: m.twins, gate: &gate, loaded: true, edgeOn: edgeOn[k],
 					size: m.size, coarsest: m.coarsest, measured: true}
 			}
 		}

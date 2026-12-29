@@ -670,14 +670,19 @@ search for the edges also charges its own tables before it builds them: the twin
 facets around a corner, each crease edge, and each step through the corners whose creases a later corner came to. The
 readings charge each list of near facets every time they scan it, the planes of a second reading times the facets they are
 cut by, the facets a window's area is summed over, and each candidate point of a witness reading before it is made, sorted
-or compared. A side test of a live corner pass charges the operand's size once where the parity index is not built yet. Past
-any other limit there is no bound, and the body states the size of the pair (`BindLateWide`). Each edge counts alone, so the answer
-depends neither on the number of workers nor on which edges a reader asks for. The build is never refused over them, and its
+or compared. A side test of a live corner pass charges the operand's size once where the parity index is not built yet.
+A side test of the workers that read the edges does so where an axis of the operand has no index. `ParityMesh.indexesAll`
+proves from the facet count and the coordinates that all three would build. The workers then build none and ask the box tree
+for the facets along a line through the point (`treeParity`), at the same charge and with the same answer, also where every
+ray is ambiguous. A facet edge-on to the line is ambiguous for every point in its plane along it, near or far, so those are
+listed once before the workers start (`edgeOn`). The search leaves the order of its two box trees with the operands' data, without the boxes, and the first
+read makes the same trees again from it (`BoxTree.layout`, `filled`). Past any other limit there is no bound, and the body
+states the size of the pair (`BindLateWide`). Each edge counts alone, so the answer depends neither on the number of workers nor on which edges a reader asks for. The build is never refused over them, and its
 own budget is not charged: a replay's answer must not depend on a bound that nobody may read. Every step checks the context.
 The loops over a whole operand look at it every few thousand items: the twin table, the box tree of the operand's facets,
 which stops between nodes of more than 4,096 facets (`buildBoxTreeHalting`), the three axes of the parity index, which the
-read fills before its workers start, the scan of wide corner windows against the edges (`CornerSurface.Clear`) and the
-matching of unplaced corners to vertices (`bindUnplaced`). One build step of the parity index and the first split of the box
+read fills before its workers start where `indexesAll` proves nothing, the scan of wide corner windows against the edges
+(`CornerSurface.Clear`) and the matching of unplaced corners to vertices (`bindUnplaced`). One build step of the parity index and the first split of the box
 tree run to their end once started.
 
 **The first read.** The answer is a held check with a value (`topo.NewSurfaceCheck`). The body keeps the operands'
