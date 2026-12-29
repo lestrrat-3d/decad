@@ -22,9 +22,13 @@ type Reexpression struct {
 	Reflected bool
 	Delta     float64
 	// exact states that every mapped point of B is proven its exact position
-	// (NewChargedReexpression). Delta keeps its allowance either way; only
-	// resolveUnion's shared-wall restatement drops it.
+	// (NewChargedReexpression). Delta keeps its allowance all the same, except
+	// where unrounded is set or resolveUnion's shared-wall restatement drops it.
 	exact bool
+	// unrounded states that mapping a point charges nothing: the analytic Cut
+	// sets it from exact, since the allowance covers a rounding that the proof
+	// shows did not happen.
+	unrounded bool
 }
 
 // NewCutTranslationReexpression constructs the proven same-basis Cut map.
@@ -139,6 +143,10 @@ func (re *Reexpression) MapPoint(p sectionrecord.Point2) sectionrecord.Point2 {
 func (re *Reexpression) place(delta *float64, p sectionrecord.Point2) sectionrecord.Point2 {
 	if re.Identity {
 		return p
+	}
+	if re.unrounded {
+		unused := 0.0
+		return prismplacement.Point(re.relative, &unused, p)
 	}
 	return prismplacement.Point(re.relative, delta, p)
 }

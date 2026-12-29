@@ -202,6 +202,8 @@ func tryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 	if !ok {
 		return prismrecord.Payload{}, false, overCap(segments)
 	}
+	// Set only now: NearCutTarget boxes the tool from corners that no proof covers, so its pruning keeps the allowance.
+	reexpress.unrounded = reexpress.exact
 	result, ok, err := ResolveAndBuildCut(ctx, budget, near, pb, reexpress)
 	if err != nil || !ok || len(far) == 0 {
 		return result, ok, err

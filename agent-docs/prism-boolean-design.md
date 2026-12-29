@@ -1211,7 +1211,13 @@ allowance is not finite. A zero residual adds nothing. The solve and each
 segment take one step of the attempt's budget. The charge states where the
 section lies; contacts are still decided on the held points. It applies on the
 routes that build one prism from two plain prisms: the analytic Union and Cut,
-Intersect (with and without holes) and Verify's overlap-volume reading. An arc
+Intersect (with and without holes) and Verify's overlap-volume reading. Where
+every residual is zero, the analytic Cut also charges no rounding allowance for
+applying the map: each held point is its exact position, so the allowance has no
+rounding to cover, and a cut of a section with `δ = 0` by such a tool records
+`δ = 0` where its own cuts charge nothing. Union and Intersect keep that
+allowance, and so does the box that sets a target's far holes aside, whose
+corners the proof does not cover. An arc
 in B, operands turned within their planes, and a pair whose exact offset off the
 plane passes G3's rounded level comparison are outside the class, and the
 stacked, grouped and BRep routes do not use it; they carry `Compose`'s charge.
