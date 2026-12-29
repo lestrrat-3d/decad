@@ -47,7 +47,8 @@ func fillHoles(ctx context.Context, budget *proofbound.WorkBudget, target, plug 
 	rod, round := wholeCircleLoop(plug.Profile.Outer)
 	// Where a mesh vertex is not the recorded number, as on a placed operand or a frame that is not along the world
 	// axes through the origin, the mesh can move one operand off the other's caps, which leaves a face of the round wall.
-	if !round || target.Frame != plug.Frame || !worldAxes(target.Frame) ||
+	if !round || target.Frame != plug.Frame || target.Frame.Origin() != (r3.Vec{}) ||
+		!prismplacement.CardinalBasis(target.Frame.U(), target.Frame.V(), target.Frame.N()) ||
 		target.Xform != r3.Identity() || plug.Xform != r3.Identity() {
 		return none, false, nil
 	}
@@ -110,17 +111,6 @@ func fillHoles(ctx context.Context, budget *proofbound.WorkBudget, target, plug 
 		Z0Denoted: prismplacement.DenoteLevel(target.DenotedZ0(), target.Z0, z0Delta),
 		Z1Denoted: prismplacement.DenoteLevel(target.DenotedZ1(), target.Z1, z1Delta),
 	}, true, nil
-}
-
-// worldAxes reports that frame stands at the world origin with both its directions along world axes, so a plane-local
-// point of it is a world point with no rounding.
-func worldAxes(frame r3.Frame) bool {
-	// Each component is compared by itself: a sum of magnitudes rounds a small tilt away.
-	axis := func(v r3.Vec) bool {
-		x, y, z := math.Abs(v.X), math.Abs(v.Y), math.Abs(v.Z)
-		return x == 1 && y == 0 && z == 0 || x == 0 && y == 1 && z == 0 || x == 0 && y == 0 && z == 1
-	}
-	return frame.Origin() == (r3.Vec{}) && axis(frame.U()) && axis(frame.V())
 }
 
 // clearOfWalls reports that rod holds at least one round hole of profile with more than margin to spare, and that the
