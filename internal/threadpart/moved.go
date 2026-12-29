@@ -3,7 +3,6 @@ package threadpart
 import (
 	"context"
 	"math/big"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -48,11 +47,6 @@ func Moved(ctx context.Context, work *proofbound.WorkBudget, env topo.Env, part 
 	if err := work.SpendWork(64 * (sides + 3)); err != nil {
 		return nil, err
 	}
-	// The attribution compares each face of the stand-in with each face of the operands, and the pairing with each of part.
-	n := topobuild.FaceCount(part)
-	if err := work.SpendWork(3 * n * n); err != nil {
-		return nil, err
-	}
 	payload, ok, err := prismboolean.TryStackedUnion(ctx, rod, head)
 	if err != nil || !ok {
 		return nil, err
@@ -74,26 +68,42 @@ func Moved(ctx context.Context, work *proofbound.WorkBudget, env topo.Env, part 
 			return nil, err
 		}
 	}
-	if err := boolupstream.Attach(ctx, meshbool.OpUnion, stand, operands[0], operands[1]); err != nil {
-		return nil, err
-	}
+	n := topobuild.FaceCount(part)
 	if topobuild.FaceCount(stand) != n {
 		return nil, nil //nolint:nilnil // the faces do not pair
 	}
-	// The two face lists, the names and the matched set hold one entry a face.
-	if err := work.Reserve(4 * n); err != nil {
+	// The face lists of the stand-in, of part and of the operands, the names and the matched set hold one entry a face.
+	m := topobuild.FaceCount(operands[0]) + topobuild.FaceCount(operands[1])
+	if err := work.Reserve(4*n + m); err != nil {
 		return nil, err
 	}
 	faces, mesh := topobuild.Faces(stand), topobuild.Faces(part)
-	if len(faces) != len(mesh) {
+	if len(faces) != int(n) || len(mesh) != int(n) {
 		return nil, nil //nolint:nilnil // the faces do not pair
+	}
+	// The attribution compares each face of the stand-in with each operand face, and reads the outlines of both at most
+	// attributionReads times for that pair. It is charged before it runs.
+	read := coedges(faces)
+	ops := coedges(topobuild.Faces(operands[0])) + coedges(topobuild.Faces(operands[1]))
+	if err := work.SpendWork(attributionReads * (m*read + n*ops)); err != nil {
+		return nil, err
+	}
+	if err := boolupstream.Attach(ctx, meshbool.OpUnion, stand, operands[0], operands[1]); err != nil {
+		return nil, err
 	}
 	out := &Bore{Part: stand, Names: make([][]provenance.Ref, len(faces)), Length: sp.Slabs[1].Z1 - sp.Slabs[0].Z0}
 	used := make(map[*topo.Face]struct{}, len(mesh))
 	for i, f := range faces {
-		at := slices.IndexFunc(mesh, func(g *topo.Face) bool {
-			return len(g.Origins) != 0 && f.HasOrigin(g.Origins[0])
-		})
+		at := -1
+		for j, g := range mesh {
+			if err := work.Step(); err != nil {
+				return nil, err
+			}
+			if len(g.Origins) != 0 && f.HasOrigin(g.Origins[0]) {
+				at = j
+				break
+			}
+		}
 		if at < 0 {
 			return nil, nil //nolint:nilnil // the faces do not pair
 		}
@@ -111,6 +121,21 @@ func Moved(ctx context.Context, work *proofbound.WorkBudget, env topo.Env, part 
 		return nil, nil //nolint:nilnil // the faces do not pair
 	}
 	return out, nil
+}
+
+// attributionReads bounds how often the attribution reads one face's outline against one other face
+// (boolupstream.Attach: the box and middle of a face, its reach in six directions and three more).
+const attributionReads = 8
+
+// coedges counts the sides of every loop of faces.
+func coedges(faces []*topo.Face) uint64 {
+	n := 0
+	for _, f := range faces {
+		for _, l := range f.Loops {
+			n += len(l.CoEdges)
+		}
+	}
+	return uint64(n)
 }
 
 // holds reports whether slab is one region without holes, bounded by an outline of segments sides.
