@@ -253,6 +253,9 @@ type Pose struct {
 	Pairs      [][]PairPose
 	Findings   []Diagnostic // this pose's findings, in report order
 	Collisions []Collision
+	// Centre reads pairs from their records at a joint box's centre and builds
+	// its ideal poses on demand; nil for every other pose. RunPairs drops it.
+	Centre CentreSource
 	// unbuildable is why the driver could not build the pose; nil for a pose
 	// it built. An unbuildable pose evaluates no pair.
 	Unbuildable error
@@ -733,6 +736,7 @@ func (r *Run) RunPairs(mp *Pose) error {
 				r.Cache.Evict(p.Body)
 			}
 		}
+		mp.Centre = nil
 	}()
 	for i := range r.Movers {
 		mp.Pairs[i] = make([]PairPose, len(r.Pairs[i]))

@@ -216,6 +216,7 @@ func VerifyBox[B comparable](ctx context.Context, h Hooks[B], l *Linkage[B], box
 	run.PoseBodies = make([]motionengine.PoseBodyCache, len(run.Movers))
 	dr, _ := run.Drive.(*linkageDriver[B]) // newLinkageRun always drives by a linkageDriver
 	br := &boxRun[B]{h: h, run: run, dr: dr, axes: axes, budget: budget}
+	br.prepareCentres()
 	if err := br.subdivide(); err != nil {
 		return nil, err
 	}
@@ -311,6 +312,9 @@ type boxRun[B comparable] struct {
 	// statics holds each static body's point reading for the cell form's
 	// projection bounds, read once per call.
 	statics map[cellReadingKey]cornerBounds
+	// centres holds the pairs read from their records at each centre, by
+	// (mover, pair) indices.
+	centres map[[2]int]*centrePair
 }
 
 // boxCell is one cell of the subdivision: per link, the fractions lo and hi

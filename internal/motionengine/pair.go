@@ -59,6 +59,11 @@ func (r *Run) evaluateMover(mp *Pose, i int, placed []*Placed) error {
 			r.replayConstant(mp, i, k, once)
 			continue
 		}
+		if done, err := r.readCentre(mp, i, k); err != nil {
+			return err
+		} else if done {
+			continue
+		}
 		var err error
 		if a == nil {
 			if a, err = r.place(mp, i, placed); err != nil {
@@ -200,6 +205,12 @@ func (r *Run) place(mp *Pose, i int, placed []*Placed) (*Placed, error) {
 		if err != nil {
 			return nil, err
 		}
+	}
+	if group.Ideals == nil && mp.Centre != nil {
+		for g, ideal := range mp.Centre.Ideals() {
+			mp.Groups[g].Ideals = []motionbound.IdealPose{ideal}
+		}
+		group = mp.Groups[mv.Group]
 	}
 	var eta, linear float64
 	for _, ideal := range group.Ideals {
