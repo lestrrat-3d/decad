@@ -171,13 +171,13 @@ func boundsContext(ctx context.Context, sp Payload, outerDelta float64, work *fr
 // less each hole's, with sectionDisplacementArea over every loop's walks and
 // proven perimeter folded into the bound (§4), and each loop's own column
 // displacement (colDelta) over that loop alone.
-func patchArea(ctx context.Context, sectionDelta float64, colDelta []float64, columns []WallColumn, patch Patch) (proofbound.BoundedScalar, error) {
-	area, err := momentinput.LoopEnclosedArea(ctx, patch.Record.Outer)
+func patchArea(ctx context.Context, keeper sectionKeeper, sectionDelta float64, colDelta []float64, columns []WallColumn, patch Patch) (proofbound.BoundedScalar, error) {
+	area, err := keeper.loopArea(ctx, patch.Record.Outer)
 	if err != nil {
 		return proofbound.BoundedScalar{}, err
 	}
 	for _, hole := range patch.Record.Holes {
-		holeArea, err := momentinput.LoopEnclosedArea(ctx, hole)
+		holeArea, err := keeper.loopArea(ctx, hole)
 		if err != nil {
 			return proofbound.BoundedScalar{}, err
 		}
@@ -266,13 +266,13 @@ type slabPart struct {
 // boundary can reach, so the centroid quotient covers both displacements.
 func regionPart(ctx context.Context, sp Payload, base prismrecord.Payload, columns []WallColumn, colDelta []float64,
 	entries []SlabLoop, k, r int, work *freeform.FreeformWork, budget *proofbound.ReplayBudget,
-	prepared *replayBlindBuildPlan) (slabPart, error) {
+	prepared *replayBlindBuildPlan, keeper sectionKeeper) (slabPart, error) {
 	slab := sp.Slabs[k]
 	region := slab.Regions[r]
 	var ig momentinput.Integrals
 	var err error
 	if budget == nil {
-		ig, err = region.EvaluatorIntegralsContext(ctx, freeform.MomentFirstOrder, work)
+		ig, err = keeper.regionIntegrals(ctx, region, work)
 	} else if prepared != nil {
 		var ok bool
 		ig, ok, err = replayBlindRegionMoments(ctx, region, prepared.target, budget)
@@ -611,11 +611,17 @@ func build(ctx context.Context, env topo.Env, sp Payload, plan Plan, budget *pro
 		}
 	}
 
+	// A replay build meters its own integration, so it keeps and reads nothing.
+	var keeper sectionKeeper
+	if budget == nil {
+		keeper = keeperOf(sp.reads)
+	}
+
 	// One part per (slab, region).
 	var parts []slabPart
 	for k, slab := range sp.Slabs {
 		for r := range slab.Regions {
-			p, err := regionPart(ctx, sp, base, columns, colDelta, bySlab[k], k, r, work, budget, prepared)
+			p, err := regionPart(ctx, sp, base, columns, colDelta, bySlab[k], k, r, work, budget, prepared, keeper)
 			if err != nil {
 				return nil, err
 			}
@@ -841,7 +847,7 @@ func build(ctx context.Context, env topo.Env, sp Payload, plan Plan, budget *pro
 		for patchIndex, patch := range patches {
 			var area proofbound.BoundedScalar
 			if budget == nil {
-				area, err = patchArea(ctx, sp.SectionDelta, colDelta, columns, patch)
+				area, err = patchArea(ctx, keeper, sp.SectionDelta, colDelta, columns, patch)
 			} else {
 				area, err = patchAreaReplay(ctx, sp.SectionDelta, colDelta, columns, patch, budget)
 			}
@@ -1084,6 +1090,9 @@ func build(ctx context.Context, env topo.Env, sp Payload, plan Plan, budget *pro
 		return nil, err
 	}
 	sp.Upstream = nil
+	if budget == nil {
+		sp.reads = keeper.kept()
+	}
 	if budget != nil {
 		sealed, err := body.SealPrismBuildFacesReplay(ctx, faces, budget)
 		if err != nil {

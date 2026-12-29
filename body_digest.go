@@ -21,6 +21,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prooflineage"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/statedigest"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/sweepmitre"
@@ -197,6 +198,8 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[boredshaft.Slant]():            {"faces"},
 	// reads is set only on the copy one build reads from, and Walks restates what Profile determines.
 	reflect.TypeFor[revolveplan.Payload](): {"reads", "Walks"},
+	// reads restates what the slabs' regions determine.
+	reflect.TypeFor[stackedrecord.Payload](): {"reads"},
 	// The body holds the payload's WideBound.
 	// LateBoundary is a bound the operation gives, for Tessellate and SectionOutline alone.
 	// Settled holds what the stitch that built the mesh proved of it, for the next Boolean to read.

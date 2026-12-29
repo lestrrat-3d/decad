@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -105,6 +106,11 @@ func Build(ctx context.Context, env topo.Env, cp Payload) (*topo.Body, error) {
 	if err != nil {
 		return nil, err
 	}
+	built, ok := body.Payload.(stackedrecord.Payload)
+	if !ok {
+		return nil, fmt.Errorf("%w: the cup's stacked build did not retain its payload", decaderr.ErrUnsupported)
+	}
+	cp.Stack = cp.Stack.WithReadsOf(built)
 	body.Payload = cp
 	return body, nil
 }

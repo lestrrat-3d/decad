@@ -42,6 +42,10 @@ type Payload struct {
 	// it, so a record derived from this one by copying it carries none; only
 	// the Boolean's own attach and Placed set it on a body.
 	Upstream topo.UpstreamRoles
+	// reads is what a build of this record integrated, for a copy of it to read
+	// back. It is found by the section's bits, so a record derived from this one
+	// never reads another section's figures.
+	reads *sectionReads
 }
 
 // Transform is the accumulated rigid placement.
