@@ -1245,7 +1245,8 @@ B states, padded by a relative `10⁻⁹` and 64 ulps of the coordinate scale. B
 box, so it lies in `K`.
 
 A face `X` of A is the side's face when its held corners lie in `P`, its first facet faces `−N_t`, every facet is
-carrier-exact (§16.1) and `X`'s true piece is proven to lie in its held plane (`inTruePlane`, flush-contact §4.12).
+carrier-exact (§16.1) and `X`'s true piece is proven to lie in its held plane (`inTruePlane`, flush-contact §4.12), or
+§20.4 admits it.
 The side holds when every other face F of A whose held facets come within F's bound of `K` (its gate bound or largest facet bound, padded by a relative `10⁻⁹`) passes one of:
 
 - **Clear below.** Every held vertex of F lies inside the half-space farther from `P` than that bound, exactly. F's true
@@ -1294,9 +1295,36 @@ A local side reads A's own outline with §4.3's corner radius of `agent-docs/flu
 seam radius the cut prism's top reads its tangent corners at about 0.07 mm, which the band charges to every kept piece
 near the outlines; with it, `TestUnionFlushCapCutPrismAndLoft`'s result holds a 0.011 mm boundary bound.
 
-### 20.4 Tests
+### 20.4 A cap sunk in a rounded wall
 
-`union_faceted_cap_test.go`:
+A wall drawn at `0.1 + 7` is held at the rounded sum, and its true plane `P'` lies a rounding step past the held plane
+`P`. A cap drawn at the rounded sum lies on `P` exactly, so the true solids overlap by that step. The wall face `X` fails
+§20.2's `inTruePlane`. For a `Union`, `sunkFace` admits it as the side's face all the same when each of these holds:
+
+- `X`'s corners are carriers, and it states its exact plane `P'` (`topo.DrawnPlane`,
+  `agent-docs/faceted-source-retention-design.md` §3.7). `P'` is parallel to `P` and lies strictly past it, inside B's
+  half-space, by at most `ε`, a float rounded up.
+- Every facet of `X` states a bound of at least `ε`, so the result's wall covers `P'`.
+- B is a straight prism (`Face.PrismConstruction`) with the cap `Y` on `P`, and its other cap lies strictly past `P'`: every
+  held corner of that cap by more than the cap's bound (`farCapBelow`). A prism that ends between `P` and `P'` lies wholly
+  inside A, so `B'` is empty, while the held Union would keep the prism's other cap at a bound that does not cover it.
+- No other face of A comes near `Y`: each facet's box keeps clear of the box of `Y`'s held facets by more than both bounds
+  and `4ε`.
+
+**Claim S.** Then A holds every point of B between `P` and `P'`. Such a point lies in `Y`'s true outline moved along the
+prism by at most `ε`, so within the cleared distance of the box of `Y`. There A's true boundary is `X`'s alone, which lies
+in `P'` and faces B. §19.4's deep point puts `X` under `Y`, so A fills that box on its own side of `P'`.
+
+So `A ∪ B = A ∪ B'`, where `B'` is B cut off at `P'`, and `A` and `B'` lie on opposite sides of `P'` and share the deep
+point's disc. §19.3–§19.6 apply to `A` and `B'`. The held meshes place the shared plane at `P`, so both faces' reaches grow
+by `ε` (`CapSide.Sunk`), and §19.4 and §19.5 read the grown ones. A pair with no sunk side keeps its own reaches, unrounded.
+
+Four cases stay undecided: a cap that reaches past `X`, two faces that overlap in part, a prism that ends between the two
+planes, and `P'` short of `P`, which is a true gap. An `Intersect` never reads the rule, since the sliver is its whole result.
+
+### 20.5 Tests
+
+`TestUnionSunkInARoundedWall` in `apitest/rounded_wall_seat_test.go` covers §20.4. `union_faceted_cap_test.go`:
 
 | Test | Case | Expect |
 |---|---|---|

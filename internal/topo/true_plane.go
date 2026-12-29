@@ -18,6 +18,8 @@ type TruePlane struct {
 	tag surfacegeom.Plane
 	// through is nil when the tag's plane is the true one.
 	through *[3]TrueCorner
+	// drawn is the exact plane beside through, nil where no record gives it.
+	drawn *DrawnPlane
 }
 
 // TrueCorner is a held point and the distance within which a point of the true plane lies.

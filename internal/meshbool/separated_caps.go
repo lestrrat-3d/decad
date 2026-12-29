@@ -39,6 +39,9 @@ type CapSide struct {
 	O, N        [3]*big.Rat
 	Region      *[2]r3.Vec
 	KeptOutline bool
+	// Sunk is set on a local side of a Union whose true plane lies up to this far past the side's plane, in the other operand,
+	// where the part of the other operand between the two planes lies in this one (§20.4).
+	Sunk float64
 }
 
 // SlabCapSides reads caps, the faces carrying a CapRecord of an operand whose true solid lies between the planes of
@@ -572,6 +575,9 @@ func (ff *FlushFaces) separatedSides(ia, ib int, fx, fy *flushFace) (separation,
 		return separation{}, nil
 	}
 	rx, ry := ox.Reach(), oy.Reach()
+	if sunk := max(ca.Sunk, cb.Sunk); sunk != 0 {
+		rx, ry = proofbound.AbsSumUpper(rx, sunk), proofbound.AbsSumUpper(ry, sunk)
+	}
 	reach := proofbound.AbsSumUpper(rx, ry)
 	if proofbound.IsNonFinite(reach) {
 		return separation{}, nil

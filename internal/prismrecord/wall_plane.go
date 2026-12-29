@@ -81,7 +81,16 @@ func (pp Payload) StateWallPlane(face *topo.Face, segments []sectionrecord.Curve
 	for _, i := range picked {
 		segment, err := sectionrecord.NormalizeSegment(segments[i])
 		line, ok := segment.(sectionrecord.LineSeg)
-		if err != nil || !ok || !pp.HoldsWall(tag.Frame, line) {
+		if err != nil || !ok {
+			return
+		}
+		if !pp.HoldsWall(tag.Frame, line) {
+			if len(picked) == 1 {
+				t := face.Truth()
+				t.Drawn = &topo.DrawnPlane{Frame: pp.Frame, Move: pp.Xform,
+					Start: [2]float64{line.Start.U, line.Start.V}, End: [2]float64{line.End.U, line.End.V}}
+				face.SetTruth(t)
+			}
 			return
 		}
 	}

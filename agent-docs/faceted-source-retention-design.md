@@ -389,6 +389,11 @@ A corner near the tag proves nothing: a corner with a bound of its own never giv
 when three of them lie on no common line. The one corner of a disk or the two of a half disk fix none, so without a
 `CapRecord` such a face states nothing.
 
+**The drawn plane.** Corner balls do not tell on which side of the tag the true plane lies. So `StateWallPlane` also states
+`topo.DrawnPlane`, the recorded plane as exact numbers, on a wall of one recorded line that fails `HoldsWall`. The face
+keeps it in `FaceTruth.Drawn`. `SourceTruePlane` hands it on beside the three corners, and a move maps it exactly. It is
+worked out at each read, from the record's numbers, which the body digest covers. Only `agent-docs/coplanar-contact-design.md` §20.4 reads it.
+
 **Choice of the corners.** `facetedrecord.CornersApart` takes the first corner of the face's walk, the one farthest from
 it and the one farthest from the line through both, and the earlier of equals. The order of the walk is part of the body,
 so one body gives one choice. Corners that all lie on one line give no statement, and a reader refuses the face. Corners

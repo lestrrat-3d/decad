@@ -46,8 +46,16 @@ func (ff *FlushFaces) localSide(k int, cb CapSide) (CapSide, bool, error) {
 		if err != nil {
 			return CapSide{}, false, err
 		}
+		side.Sunk = 0
 		if !carrier {
-			continue
+			sunk, ok, err := ff.sunkFace(k, cb, side, s, f)
+			if err != nil {
+				return CapSide{}, false, err
+			}
+			if !ok {
+				continue
+			}
+			side.Sunk = sunk
 		}
 		side.Face = f.source
 		ok, err := op.localTruth(ff.budget, side, s)

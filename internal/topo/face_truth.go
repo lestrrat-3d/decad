@@ -11,6 +11,9 @@ type FaceTruth struct {
 	// Split names the one true face this held face is a part of, nil where the face stands for a true face of its own. An
 	// edge between two faces with the same Split is a line of the mesh, and no edge of the true boundary.
 	Split *SplitFace
+	// Drawn is the exact plane of a straight prism wall whose tag is only a rounding of it, nil for every other face. A
+	// face of a mesh Boolean states it through its TruePlane.
+	Drawn *DrawnPlane
 }
 
 // Truth returns what is stated of f's true patch.
