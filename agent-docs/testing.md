@@ -62,6 +62,9 @@ work, and before a release, check its newest run (`gh run list --workflow full-t
 full run forward before other work merges. Before a release, run it by hand
 (`gh workflow run full-tests.yml --ref main`) and wait for it to pass.
 
+Keep each test step of the full run under 300 s. Two runners each take every other package of the general
+`packages` set, and two more every other test name of `internal/meshbool`, so a new package or test needs no list.
+
 ## Test scope
 
 - Keep Decad's geometry and failure behavior covered by small, focused tests.
