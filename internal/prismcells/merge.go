@@ -1,6 +1,7 @@
 package prismcells
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -33,7 +34,7 @@ import (
 // resolved=false (err always nil in that case) means the selected set's own
 // topology is unresolved (§4.4): a disjoint footprint, an internal void, an
 // edge count outside {1, 2}, a chain that does not close into one simple loop,
-// or a cell sketch reports invalid.
+// a loop whose recorded segments do not join, or a cell sketch reports invalid.
 func Merge(budget *proofbound.WorkBudget, selected []*sketch.Profile) (momentinput.Profile, float64, bool, error) {
 	profile, delta, _, ok, err := MergeWithChain(budget, selected)
 	return profile, delta, ok, err
@@ -69,6 +70,9 @@ func mergeWithChain(budget *proofbound.WorkBudget, scene *sketch.Sketch, selecte
 		return momentinput.Profile{}, 0, nil, false, nil // §4.4: the survivors do not close into one simple loop
 	}
 	loop, cutDelta, err := classifyChain(budget, chain, scene, candidate)
+	if errors.Is(err, errLoopOpen) {
+		return momentinput.Profile{}, 0, nil, false, nil // §6: the recorded loop does not close
+	}
 	if err != nil {
 		return momentinput.Profile{}, 0, nil, false, err
 	}
@@ -108,6 +112,9 @@ func mergeLoops(budget *proofbound.WorkBudget, scene *sketch.Sketch, selected []
 	cutDelta := 0.0
 	for _, chain := range chains {
 		loop, d, err := recordChain(budget, chain, scene)
+		if errors.Is(err, errLoopOpen) {
+			return nil, 0, false, nil
+		}
 		if err != nil {
 			return nil, 0, false, err
 		}
@@ -172,8 +179,14 @@ func mergeSurvivors(budget *proofbound.WorkBudget, selected []*sketch.Profile) (
 	return survivors, true, nil
 }
 
-// recordChain records one chained loop. Past the chaining every problem is
-// genuine: a rejected TExact fragment (§9's RB8) or a non-closing loop (RB9).
+// errLoopOpen marks a chained loop whose recorded segments do not join (§9's
+// RB9). sketch gives two corners closer than its vertex-merge distance one
+// vertex, while each segment records its own coordinates. Each merge reads this
+// as unresolved, so the pair keeps its later routes.
+var errLoopOpen = errors.New("decad: merged loop does not close")
+
+// recordChain records one chained loop. A rejected TExact fragment (§9's RB8)
+// is an error; a loop that does not close is errLoopOpen.
 func recordChain(budget *proofbound.WorkBudget, chain []sketch.BoundaryEdge,
 	scene *sketch.Sketch) (sectionrecord.LoopRecord, float64, error) {
 	return classifyChain(budget, chain, scene, nil)
@@ -218,7 +231,7 @@ func classifyChain(budget *proofbound.WorkBudget, chain []sketch.BoundaryEdge, s
 	// takes no budget.step() charge and would drop cutDelta's per-edge
 	// pairing — so this calls edgeJoin/falsifyLoopJoins directly, unchanged.
 	if err := sketchrecord.FalsifyLoopJoins("merged loop", joins); err != nil {
-		return sectionrecord.LoopRecord{}, 0, err
+		return sectionrecord.LoopRecord{}, 0, fmt.Errorf(`%w: %w`, errLoopOpen, err)
 	}
 	if scene != nil {
 		if exact, ok := reparameterizeExactLineLoop(scene, chain, segs); ok {

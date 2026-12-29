@@ -1159,7 +1159,7 @@ the shared audit"). Order matches modify §4's:
 | Step | Check | Sentinel |
 |---|---|---|
 | assembly | surviving edges chain into exactly one closed loop | not resolved (§4.4), mesh path — not a refusal |
-| closure | the merged loop's own RECORDED coordinates join at every junction (seam §3's `edgeJoin`/`falsifyLoopJoins`, unmodified), run after the chain resolves — past §3.4's point of no return | `ErrUnrecordableProfile` (RB9), a refusal, not a reroute — the same treatment RB8 already gives a `recordEdge` rejection at this stage |
+| closure | the merged loop's own RECORDED coordinates join at every junction (seam §3's `edgeJoin`/`falsifyLoopJoins`, unmodified), run after the chain resolves | not resolved (§4.4), the pair's next route — not a refusal. `sketch` gives two corners closer than its vertex-merge distance one vertex, while each segment records its own coordinates |
 | S8-equiv | assembled loop's signed area does not flip/collapse | `ErrDegenerate` |
 | S7-equiv | no non-adjacent segment pair crosses or contacts within the diameter-anchored `contactFloor` band (verification §4's noise floor, reused unchanged) | `ErrUnsupported` |
 | S9-equiv | outer loop provably contains every hole (both operands' original holes survive into the result unchanged, since `Union`'s admitted class is hole-free per G6 — this step is a no-op while G6 keeps the union arm hole-free) | `ErrDegenerate` (decidably broken) / `ErrUnsupported` (undecidable) |
@@ -1383,8 +1383,7 @@ reach it.
 That `δ_cut` bound is about a genuinely cut junction's own rounding along an
 exact carrier; it says nothing about a whole-to-whole junction the record states
 **twice, differently** (RB9, §6, §9) — that is not a rounding this design
-charges, it is a claim the assembly disproves, so the merge refuses instead
-of publishing a section with a displacement no term here bounds.
+charges, it is a claim the assembly disproves, so the merge publishes no section and the pair takes its next route.
 
 Each sweep endpoint is A's recorded endpoint after G5 proves the two intervals
 coincide, so its axial displacement is the per-end maximum of A and B's
@@ -1523,7 +1522,7 @@ never performs.
 | RB6 | §6's S9-equivalent, undecidable | `ErrUnsupported` | No |
 | RB7 | The bounded work budget (§10) exhausts, or the private scene exceeds `prismcells.MaxArrangementSegments`, before resolution or the audit completes | `ErrUnsupported` | No — a coarser/simpler input may clear it |
 | RB8 | `recordEdge`/`falsifyRange` rejects a surviving segment (`TExact` disproven on a merged edge — an internal `sketch` inconsistency, reported upstream per seam §3) | `ErrUnrecordableProfile` | No, but should not occur on a certified arrangement; a defensive check |
-| RB9 | The merged loop's recorded segments do not join (`falsifyLoopJoins`, seam §3) — a whole-to-whole junction the assembly restates as two segments' own defining coordinates, which the merge did not compute and so did not round to agreement. Not RB8's class: the mismatch is inherited from an operand's own record (typically one carrying `Partial` cut fragments), not an internal `sketch` inconsistency | `ErrUnrecordableProfile` | No — a differently-drawn operand may close |
+| RB9 | A cell loop's recorded segments do not join (`falsifyLoopJoins`, seam §3) on the overlap-area reading (§4.5). A merged loop that does not join is unresolved instead (§6) | `ErrUnrecordableProfile` | No — a differently-drawn operand may close |
 | RB10 | A stacked result's slabs fail Part S §2.2's audit after every slab's scene resolved — the per-slab reproductions of one target loop differ, or an interface is not monotone | `ErrUnsupported` | No — the audit reads the records this pair produced |
 
 None of these rows is permanent in the modify-reach SX9 sense: every one is a
@@ -3535,9 +3534,8 @@ their centre line misses. A floor or ceiling cell with a hole, such as the
 annulus a round pocket leaves around a smaller round hole, also misses in the
 engine, so a counterbore keeps the stacked payload of A2 (stacked §7 stage 2).
 A merged slab loop whose recorded junctions do not meet, such as a pocket
-drawn as four lines overshooting its corners, is a miss here, not
-prism-boolean's RB9 refusal: the pair continues to the later routes and ends
-on the mesh path. A pocket edge tangent to the hole circle also misses.
+drawn as four lines overshooting its corners, is a miss (§6): the pair
+continues to the later routes and ends on the mesh path. A pocket edge tangent to the hole circle also misses.
 
 ##### A8 — opposed pockets overlapping at one level
 
@@ -5316,9 +5314,8 @@ are relations, never literals.
   contains the exact rational residual against the two recorded squares;
   the charge covers `(δ + δ)/sin θ` when both operands bring `δ`, the floor
   leaves a junction whose sine bound is not above `ε` uncharged, an outside
-  touch is arranged with no cut, and an amplified pair's RB9 (fu141's
-  overshooting quadrilateral crossed by a box) falls back while the same
-  quadrilateral's uncut merge keeps refusing; the
+  touch is arranged with no cut, and a merged loop that does not join (fu141's
+  overshooting quadrilateral crossed by a box) falls back; the
   fixtures for a nonidentity shallow crossing, a displaced
   chain, a walk charge and a placed `Verify` pair build or measure with a
   section displacement covering the input displacement over the crossing
