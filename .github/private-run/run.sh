@@ -17,7 +17,7 @@ elapsed=$((SECONDS - start))
 docker kill "$name" >/dev/null 2>&1
 
 # Figures are printed only for a run that succeeded and whose report parsed into exactly the expected lines. A failed,
-# timed-out or unreadable run prints the two fixed lines alone.
+# timed-out or unreadable run prints the fixed fail line alone.
 nl=$'\n'
 int='[1-9][0-9]*'
 figures=
@@ -51,8 +51,8 @@ elif [ "$status" = 0 ]; then
 fi
 
 if [ -n "$figures" ] && [[ "$figures" =~ $expected ]]; then
-  printf 'result: pass\njob: %s\nelapsed_seconds: %d\n%s\n' "$JOB" "$elapsed" "$figures"
+  printf 'result: pass\nelapsed_seconds: %d\n%s\n' "$elapsed" "$figures"
   exit 0
 fi
-printf 'result: fail\njob: %s\n' "$JOB"
+echo 'result: fail'
 exit 1

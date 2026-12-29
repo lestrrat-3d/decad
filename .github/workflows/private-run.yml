@@ -42,10 +42,13 @@ jobs:
           [ "$RUN_REF" = "$DEFAULT_REF" ] || fail 'Run this from the default branch.'
           [ "$ATTEMPT" = 1 ] || fail 'Re-runs are not allowed. Dispatch a new run.'
           [ "$STEP_DEBUG" != 1 ] && [ "$RUNNER_DIAGNOSTICS" = false ] || fail 'Debug logging is not allowed.'
-          ref=$(jq -r '.inputs.decad_test_ref // ""' "$GITHUB_EVENT_PATH" 2>/dev/null)
-          job=$(jq -r '.inputs.job // ""' "$GITHUB_EVENT_PATH" 2>/dev/null)
-          [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || fail 'The test ref must be a full commit SHA.'
-          case "$job" in test | test-race | bench) ;; *) fail 'Unknown job.' ;; esac
+          # The JSON strings are checked as they are: a command substitution would drop trailing newlines first.
+          jq -e '.inputs.decad_test_ref | type == "string" and test("\\A[0-9a-f]{40}\\z")' \
+            "$GITHUB_EVENT_PATH" >/dev/null 2>&1 || fail 'The test ref must be a full commit SHA.'
+          jq -e '.inputs.job | . == "test" or . == "test-race" or . == "bench"' \
+            "$GITHUB_EVENT_PATH" >/dev/null 2>&1 || fail 'Unknown job.'
+          ref=$(jq -r '.inputs.decad_test_ref' "$GITHUB_EVENT_PATH")
+          job=$(jq -r '.inputs.job' "$GITHUB_EVENT_PATH")
           printf 'ref=%s\njob=%s\n' "$ref" "$job" >>"$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
