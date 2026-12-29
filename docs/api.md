@@ -812,7 +812,9 @@ where the true wall is rounded with the thickness as radius. `Verify` reads that
 - A `decad.Linkage` (from `decad.NewLinkage`) joins links with `decad.Revolute` and `decad.Prismatic` joints.
   `Document.VerifyLinkage` checks a `decad.Drive`, and `Document.VerifyJointBox` checks a whole box of joint values.
 - `Document.ContactPair` classifies how two posed bodies touch, and `Document.SweepPair` finds first contact along
-  two paths. `Document.ProvePairSeparated` returns whether an exact planar proof certifies a strict gap between two
+  two paths. Where a faceted body's surface bound is wider on some edges than elsewhere, `ContactPair` charges an edge's
+  bound only where the edge can reach the other body, so a gap far from it stays provable; `SweepPair` charges the widest
+  bound everywhere. `Document.ProvePairSeparated` returns whether an exact planar proof certifies a strict gap between two
   posed bodies; false means the caller must use its existing contact check. It returns false for a body whose checks
   `Verify` has not run, and the refusal once `Verify` has found one. `ContactPair`, `SweepPair` and `Document.SweptBox`
   return `ErrUnsupported` for such a body, so call `Verify` first.

@@ -94,7 +94,9 @@ func classifyPair(ctx context.Context, mesher verifiedmesh.Mesher, report *conta
 	if result.Nearest != (planar.PlanarHint{}) && result.Nearest != hint {
 		report.A.PlanarHints.Store(report.B, result.Nearest)
 	}
-	if err := planarband.Publish(ctx, budget, report, result, &a, &b, deltaA, deltaB, Convexity{Chord: chord, Mesher: mesher}); err != nil {
+	locals := [2]planarband.Local{localSide(report.A, report.PoseA), localSide(report.B, report.PoseB)}
+	if err := planarband.Publish(ctx, budget, report, result, &a, &b, deltaA, deltaB, locals,
+		Convexity{Chord: chord, Mesher: mesher}); err != nil {
 		return false, err
 	}
 	return true, budget.Err()
@@ -322,10 +324,14 @@ func buildSnapshot(ctx context.Context, budget *proofbound.WorkBudget, mesher ve
 	case prismrecord.Payload:
 		entry.Solid, entry.OK, err = planarband.PrismSolid(ctx, budget, payload, prismFaceIndex(b))
 	case facetedrecord.Payload:
+		base := payload.MeshBound
 		if payload, _, err = facetedrecord.Settled(ctx, b); err != nil {
 			return err
 		}
 		entry.Solid, entry.Delta, entry.OK, err = planarband.FacetedSolid(budget, payload)
+		if err == nil && entry.OK && entry.Delta.Sign() > 0 && payload.MeshBound > base {
+			entry.Local = localBounds(ctx, b, base)
+		}
 	case stitchrecord.Payload:
 		entry.Solid, entry.Delta, entry.OK, err = stitchSolid(budget, b, payload)
 	case coilshell.Payload:
@@ -334,6 +340,38 @@ func buildSnapshot(ctx context.Context, budget *proofbound.WorkBudget, mesher ve
 		entry.Solid, entry.Delta, entry.OK, entry.ChordFree, err = heldMeshSolid(ctx, budget, mesher, b, chord)
 	}
 	return err
+}
+
+// localBounds lists where b's patches wider than base, its facets' own bound, lie. It is nil where a patch is missing from
+// the list or has no finite bound, so that only the whole-body figure holds. facetedrecord.Settled has read the patches.
+func localBounds(ctx context.Context, b *topo.Body, base float64) *planarsnapshot.LocalBounds {
+	if b.Wide != nil || topo.PartialSurface(b.SurfaceChecks()) || !measurement.FiniteValues(base) || base < 0 {
+		return nil
+	}
+	patches, ok := topo.StatedPatches(ctx, b.SurfaceChecks())
+	if !ok {
+		return nil
+	}
+	local := &planarsnapshot.LocalBounds{Base: proofarith.MustDyOf(base)}
+	for _, p := range patches {
+		if !measurement.FiniteValues(p.Radius, p.Bound) || !proofbound.FiniteVec(p.A) || !proofbound.FiniteVec(p.B) {
+			return nil
+		}
+		if p.Bound > base {
+			local.Patches = append(local.Patches, planarsnapshot.LocalPatch{A: proofarith.DyVec(p.A), B: proofarith.DyVec(p.B),
+				Reach: proofarith.MustDyOf(p.Radius), Bound: proofarith.MustDyOf(p.Bound)})
+		}
+	}
+	return local
+}
+
+// localSide is b's side of §10.4's local reading at pose, zero where b has one displacement everywhere.
+func localSide(b *topo.Body, pose r3.Transform) planarband.Local {
+	entry := b.PlanarSnapshot.Load()
+	if entry == nil || entry.Local == nil {
+		return planarband.Local{}
+	}
+	return planarband.Local{Bounds: entry.Local, Pose: pose}
 }
 
 // prismFaceIndex maps a prism face's provenance role to its index in the

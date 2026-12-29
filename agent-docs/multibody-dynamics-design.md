@@ -1710,11 +1710,56 @@ point lies within `δ` of the held pair's. `ContactPair` reads §9.1's exact hel
 | `Separated`, gap lower end above `δ`, and no support plane with a lifted set | `Separated`, the held gap with `δ` added to its bound |
 | `Separated`, gap upper end at most `b = max(SupportBand, δ)`, and some support plane of the zero-`δ` body has a nonempty lifted set within `b` | `ContactBand`, `Gap = [0 ± (g + δ)]`, `g` the held gap's upper float, with the lifted sets as the manifold (§10.5) |
 | `Touching` | `ContactBand`, `Gap = [−w, w]`, `w` the touch width below, `2δ` at most |
+| `Separated`, no lifted set, a static `ContactPair` query, gap lower end above `δA`, `δB` and `δ'` (far patches, below) | `Separated`, the held gap with `δ'` added to its bound |
 | `Separated` with gap upper end at most `δ` and no lifted set | `ContactBand`, `Gap = [−2δ, 2δ]` |
 | `Overlapping` with a vertex deeper than `δ` inside the other body (`pair.PlanarDeepVertex`) | `Overlapping`, with the held penetration manifold charged, when one publishes |
 | `Overlapping` of two convex bodies whose §9.3 shallow patch has depth at most `δ` | `ContactBand`, `Gap = [−2δ, 2δ]` |
 | `Overlapping` that a translation of the first body no longer than `δ` leaves touching or separated (`planar.PlanarShallowOverlap`) | `ContactBand`, `Gap = [−2δ, 2δ]`, no manifold |
 | anything else | `Undecided` |
+
+**Far patches.** A faceted body's `δ` is the largest of its facet bound `m` and every surface patch's bound
+`Eᵢ` (`faceted-vertex-bounds-design.md` §3.2.5), wherever the patch lies. A static `ContactPair` query reads
+it again by place. Besides P1 and P2 (below), with `δM` the whole displacement, the producers state for a
+body `M` with true body `M*`:
+
+- **L.** Each point of either boundary `∂M`, `∂M*` has a point of the other within `m`, or lies within `Rᵢ`
+  of a patch's segment `sᵢ` and has a point of the other within `Eᵢ`.
+
+For the pair `A`, `B`, let `g_lo` and `g_hi` be the ends of the held gap of a held separated pair. Patch `i`
+of `A` is *far* when `dist(sᵢ, ∂B) > g_hi + Rᵢ + 2Eᵢ + δB`, and `δ'A` is the largest of `m` and the `Eᵢ` of
+the patches that are not far, at most `δA`; `δ'B` alike, and `δ' = δ'A + δ'B`. A pose scales `m`, `Rᵢ` and
+`Eᵢ` by the `s` above. The distance is bounded from below by the outward float boxes of the segment and of
+each held facet, so a patch read as far is far.
+
+*Same side.* By L, a point `z` is not on `∂M*` when it lies farther than `m` from `∂M` and, for each patch
+with `z` within `Rᵢ` of `sᵢ`, farther than `Eᵢ` from `∂M`. So a point farther than the bound that holds at its
+place is on the same side of `M` and `M*` as every point it is joined to by a path of such points; P1 fixes
+that side once the path reaches a point farther than `δM` from `∂M`. The statement is not made without that
+path: surface bounds alone leave room for a piece of `M Δ M*` that they enclose.
+
+*Proof that the pair is separated.* Require `g_lo > δA`, `g_lo > δB` and `g_lo > δ'`. Call a point `a` of
+`∂A*` far when the patch L gives it is far, and near otherwise; a near `a` has a held point within `δ'A`, and
+a far one has a held point `h` of `∂A` within `Eᵢ` with `dist(a, ∂B) > g_hi + δB`. `∂B*` alike.
+
+1. *The true boundaries are at least `g_lo − δ'` apart.* Every point of `∂B*` lies within `δB` of `∂B`, so a
+   far `a` is more than `g_hi` from all of `∂B*`; a far `b` is likewise more than `g_hi` from all of `∂A*`. Two
+   near points have held points at least `g_lo` apart, within `δ'A` and `δ'B` of them.
+2. *Neither interior reaches into the other.* The boundaries are disjoint, so overlapping interiors would
+   put a point of one true boundary inside the other true body, say `a ∈ ∂A*` in `B*`. A far `a` is farther
+   than `δB` from `∂B`, and lies outside `B` since the segment from `h ∈ ∂A`, outside `B`, to `a` stays farther
+   than `δB` from `∂B`; P1 puts it outside `B*`. For a near `a` take its held point `h`, within `δ'A`: `h` is
+   outside `B` and at least `g_lo > δB` from `∂B`, so P1 puts it outside `B*`. Each `z` of the segment `ha` is
+   at least `g_lo − δ'A > δ'B` from `∂B`, so no near point of `∂B*`; and it is within `δ'A ≤ δA` of `∂A`, so no far
+   point of `∂B*`, which lies more than `g_hi + δA` from `∂A`. The segment meets no `∂B*`, and `a` is outside
+   `B*` with `h`.
+3. *The published gap holds.* The held points that set the gap are within `g_hi` of the other boundary, so
+   no far patch's segment lies within `Rᵢ` of them, and L gives each a true boundary point within `δ'A` or
+   `δ'B`. With 1 the true gap lies in `[g_lo − δ', g_hi + δ']`. ∎
+
+The reading needs every patch listed with a finite bound: a partial check, or a body with a wide bound
+(`Body.Wide`), keeps `δ`. The lifted band is read first, so a resting pair keeps its band and manifold.
+Sweeps, `ProvePairSeparated` and clearance keep `δ`. It costs a held gap that does not exceed both whole
+displacements one comparison, and reads no patch there.
 
 **Touch width.** A held touch of a static `ContactPair` query may publish less than `2δ`. It reads only
 the two whole-body displacements at the query poses, `δA` and `δB`, `δ = δA + δB`, and two premises per

@@ -34,14 +34,15 @@ type Convexity interface {
 // the kernel names. A pair with a positive displacement takes §10.4's band
 // rule; an exact pair publishes the kernel's relation, with §10.5's support
 // band on a separated pair and §9.3's manifold on a touch or an overlap.
+// locals say where the displacements of a and b hold, for §10.4's local reading; the zero Local says everywhere.
 // Publish does not retain certificates.
 func Publish(ctx context.Context, budget *proofbound.WorkBudget, report *contactReport,
-	result planar.PlanarResult, a, b *planar.PlanarSolid, deltaA, deltaB proofarith.Dyadic,
+	result planar.PlanarResult, a, b *planar.PlanarSolid, deltaA, deltaB proofarith.Dyadic, locals [2]Local,
 	certificates Convexity) error {
 	report.Relation, report.Gap, report.Overlap, report.Manifold = vocab.ContactUndecided, nil, nil, nil
 	report.Reason = pair.ContactReasonOf(result.Reason)
 	if deltaA.Sign() > 0 || deltaB.Sign() > 0 {
-		p := bandPair{a: a, b: b, deltaA: deltaA, deltaB: deltaB, certificates: certificates}
+		p := bandPair{a: a, b: b, deltaA: deltaA, deltaB: deltaB, locals: locals, certificates: certificates}
 		return p.classify(ctx, budget, report, result)
 	}
 	band := SupportBand(report.Request)

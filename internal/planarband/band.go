@@ -21,6 +21,7 @@ import (
 type bandPair struct {
 	a, b           *planar.PlanarSolid
 	deltaA, deltaB proofarith.Dyadic
+	locals         [2]Local
 	certificates   Convexity
 }
 
@@ -36,7 +37,9 @@ type bandPair struct {
 // deeper than δ inside the other held body is a true overlap
 // (planar.PlanarDeepVertex) carrying the held penetration patch charged with δ
 // (overlapManifold). Anything between is undecided. A held touch of a static
-// query may take a band narrower than 2δ (touchWidth).
+// query may take a band narrower than 2δ (touchWidth), and a static query's
+// held gap within δ may still be a true gap where δ comes from patches far from
+// the other body (localGap).
 func (p *bandPair) classify(ctx context.Context, budget *proofbound.WorkBudget, report *contactReport,
 	result planar.PlanarResult) error {
 	delta := proofarith.DyAdd(p.deltaA, p.deltaB).Rat()
@@ -54,6 +57,9 @@ func (p *bandPair) classify(ctx context.Context, budget *proofbound.WorkBudget, 
 			report.Gap = &measurement.Measurement{Value: units.Millimeters(result.Gap.ValueMM),
 				Bound: units.Millimeters(published), Exactness: measurement.ExactnessOf(published)}
 			return nil
+		}
+		if separated, err := p.localGap(ctx, budget, report, result); err != nil || separated {
+			return err
 		}
 		if upper.Cmp(delta) <= 0 {
 			return p.publishBand(ctx, budget, report, nil)

@@ -125,6 +125,17 @@ func (r PlanarResult) preparedFor(s *PlanarSolid) *planarPrep {
 	return preparePlanar(s)
 }
 
+// FacetNear reports whether some triangle of s may come within reach of the segment a–b. It compares outward float
+// boxes, so false proves that every point of every triangle lies farther than reach from every point of the segment.
+func (r PlanarResult) FacetNear(s *PlanarSolid, a, b proof.DyV3, reach proof.Dyadic) bool {
+	prep := r.preparedFor(s)
+	prep.floatBoxes()
+	box, other := pointFloatBox(a), pointFloatBox(b)
+	box.grow(&other)
+	_, limit := proof.FloatBounds(proof.DyMul(reach, reach))
+	return len(prep.boxTree().queryWithin(box, limit, nil)) > 0
+}
+
 // CheckPlanarSolid audits a snapshot before any relation reads it: indices in
 // range, a nonzero exact normal on every triangle, every directed edge matched
 // by exactly one reverse, and a positive exact signed volume. A false result is

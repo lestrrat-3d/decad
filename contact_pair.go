@@ -125,6 +125,10 @@ type (
 // the other along a coordinate axis near the touch: with s < δ the other's
 // rise past that body's lowest point, the width is the smaller of δ + s and
 // twice the larger body's own displacement. [Document.SweepPair] keeps 2δ.
+// A held gap within the summed δ is still Separated where each body's δ comes
+// partly from surface patches far from the other body: the gap must exceed both
+// bodies' own δ and the sum of what reaches from each to the other, which is
+// then the charge. Sweeps and [Document.ProvePairSeparated] keep δ.
 // Under a positive
 // SupportBand an exact planar touch or shallow face overlap also publishes the
 // support set: every vertex of the resting body within the band above a face
