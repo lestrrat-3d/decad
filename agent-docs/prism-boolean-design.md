@@ -920,12 +920,19 @@ build-time audit has no assembly to re-prove and does not run.
 
 The recorded cell becomes a `prismPayload` carrying the pair's own frame,
 placement and §3.2 Intersect z-interval, that cell's own §7 section
-displacement, and the pair's per-end axial displacement. Its volume is then
-`prismrecord.Build`'s, unchanged — the same region integrals, the same
-`sectionDisplacementArea` charge over the cell's own perimeter, the same axial
-terms, the same `Exactness` rule. No bound mechanism is restated at a second
-site, which is what `internal/proofbound/bounds.go`'s one-helper-per-mechanism rule requires, and
-no new helper is introduced.
+displacement, and the pair's per-end axial displacement. Its volume and bound
+are the ones `prismrecord.Build` publishes for that payload, bit for bit.
+`prismrecord.ReadVolume` reads them without the body: the recorded area, the
+walks' lengths with the section displacement added in the builder's order, the
+section area charge (`sectionRegionArea`, shared with `Build`), the bounded height
+product and the pair's `MapCharge`. It integrates the area only, which gives the
+area and bound a first-order integration gives.
+
+`ReadVolume` answers for a section of lines, arcs and circles with no hole, when
+every recorded magnitude, area, chord and radius is inside fixed limits under
+which `Build` cannot refuse the record as non-finite or degenerate. Any other
+cell, and any cell whose area or walks do not read, goes to `prismrecord.Build`,
+whose answer or refusal stands.
 
 <!-- "a volume, never a body" is scoped to ASSEMBLY and DELIVERY, not to
      allocation: this section's own wording is "a limit on ASSEMBLING one",

@@ -65,7 +65,11 @@ func (s State) AddSegment(segment sectionrecord.CurveSegment, plan Plan, anchor 
 		circle := circularbounds.RecordSegment(segment)
 		point := circularbounds.RecordPoint(anchor)
 		areaProof, haveAreaProof := circularbounds.AreaInterval(circle, point)
-		muProof, mvProof, haveMomentProof := circularbounds.FirstMomentInterval(circle, point)
+		var muProof, mvProof proofbound.RatInterval
+		var haveMomentProof bool
+		if order >= freeform.MomentFirstOrder {
+			muProof, mvProof, haveMomentProof = circularbounds.FirstMomentInterval(circle, point)
+		}
 		var muuProof, muvProof, mvvProof proofbound.RatInterval
 		var haveSecondMomentProof bool
 		if order >= freeform.MomentSecondOrder {
@@ -104,7 +108,11 @@ func (s State) AddSegment(segment sectionrecord.CurveSegment, plan Plan, anchor 
 		circle := circularbounds.RecordSegment(segment)
 		point := circularbounds.RecordPoint(anchor)
 		areaProof, haveAreaProof := circularbounds.AreaInterval(circle, point)
-		muProof, mvProof, haveMomentProof := circularbounds.FirstMomentInterval(circle, point)
+		var muProof, mvProof proofbound.RatInterval
+		var haveMomentProof bool
+		if order >= freeform.MomentFirstOrder {
+			muProof, mvProof, haveMomentProof = circularbounds.FirstMomentInterval(circle, point)
+		}
 		var muuProof, muvProof, mvvProof proofbound.RatInterval
 		var haveSecondMomentProof bool
 		if order >= freeform.MomentSecondOrder {

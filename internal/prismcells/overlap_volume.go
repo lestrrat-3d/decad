@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -22,14 +23,16 @@ import (
 // ProfileRecord carries a single Outer loop, so no such selection can ever
 // become one assembled section (§4.4). This reading answers the volume
 // without assembling anything: it measures each arrangement cell both
-// operands claim through the prism record builder, unchanged, and returns the
-// charged sum of the cells' own volumes and its bound.
+// operands claim and returns the charged sum of the cells' own volumes and
+// its bound. A cell's volume and bound are the ones prismrecord.Build
+// publishes for it; prismrecord.ReadVolume reads them without the body, and
+// the builder runs where it declines.
 //
 // It runs only from Verify's read-only interference path, never from a public
 // boolean: a public boolean owes its caller a Body, and this reading builds
 // none. §13 records that asymmetry as a deliberate decision. newEnv mints the
-// build environment of one cell's scratch body, taking a fresh producer
-// identity each time.
+// build environment of a cell's scratch body, taking a fresh producer identity
+// each time.
 //
 // ok=false always carries err=nil, matching the analytic Try's own contract:
 // it means "not admitted" or "answers nothing" — every gate miss, an
@@ -92,6 +95,16 @@ func OverlapVolume(ctx context.Context, a, b topo.Payload, newEnv func() topo.En
 	z0, z0Delta := prismplacement.IntersectLowerEnd(pa.Z0, pa.Z0Delta, pbZ0, pb.Z0Delta)
 	z1, z1Delta := prismplacement.IntersectUpperEnd(pa.Z1, pa.Z1Delta, pbZ1, pb.Z1Delta)
 
+	// Every cell is lifted through the pair's one frame and placement, so they
+	// share one map charge. A map with no charge leaves each cell to the builder,
+	// which refuses it.
+	var charge massmoment.MapCharge
+	rotation, err := massmoment.PrismRotation(pa.Frame, pa.Xform)
+	if err == nil {
+		charge, err = massmoment.MapChargeOf(rotation)
+	}
+	charged := err == nil
+
 	values := make([]float64, 0, len(selected))
 	boundTerms := make([]float64, 0, len(selected))
 	for _, p := range selected {
@@ -124,6 +137,14 @@ func OverlapVolume(ctx context.Context, a, b topo.Payload, newEnv func() topo.En
 			Z0Delta:      z0Delta,
 			Z1Delta:      z1Delta,
 			SectionDelta: sectionDelta,
+		}
+
+		if charged {
+			if value, bound, ok := prismrecord.ReadVolume(ctx, pp, charge); ok {
+				values = append(values, value)
+				boundTerms = append(boundTerms, bound)
+				continue
+			}
 		}
 
 		body, err := prismrecord.Build(ctx, newEnv(), pp, freeform.NewFreeformWork())

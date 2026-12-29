@@ -104,3 +104,21 @@ func (r Profile) EvaluatorIntegralsWithAnalyticWalksContext(ctx context.Context,
 	}
 	return ig, capture.take(pre.Record), nil
 }
+
+// EvaluatorAreaWithAnalyticWalksContext is EvaluatorIntegralsWithAnalyticWalksContext for a caller that reads only the
+// area: Area, AreaBound and Exact.Area are that method's own, and no first moment is defined.
+func (r Profile) EvaluatorAreaWithAnalyticWalksContext(ctx context.Context,
+	work *freeform.FreeformWork) (Integrals, *ProfileWalks, error) {
+	capture := analyticWalkCapture{source: r}
+	pre, err := validateFieldsWithCapture(ctx.Err, r, work, &capture)
+	if err != nil {
+		capture.disable()
+		return Integrals{}, nil, err
+	}
+	ig, err := integrateMomentRecordWithPoll(ctx.Err, pre, freeform.MomentAreaOrder, freeform.MomentAreaOrder, false, true)
+	if err != nil {
+		capture.disable()
+		return Integrals{}, nil, err
+	}
+	return ig, capture.take(pre.Record), nil
+}

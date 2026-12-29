@@ -261,10 +261,7 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 	// walls take it through the perimeter, which every walk already charged its
 	// own length displacement into (BuildLoopSidesAs).
 	delta := pp.SectionDelta
-	regionArea := proofbound.MeasuredScalar(ig.Area, proofbound.AbsSumUpper(
-		ig.AreaBound,
-		proofbound.SectionDisplacementArea(delta, walks, proofbound.AbsSumUpper(perimeter.Value, perimeter.Bound)),
-	))
+	regionArea := sectionRegionArea(pp, ig, walks, perimeter)
 
 	if pp.tube != nil && pp.tube.allowance != 0 {
 		regionArea.Bound = proofbound.AbsSumUpper(regionArea.Bound, pp.tube.allowance)
@@ -402,6 +399,15 @@ func build(ctx context.Context, env topo.Env, pp Payload, work *freeform.Freefor
 		witness.Body, witness.CapStart, witness.CapEnd = body, capStart, capEnd
 	}
 	return body, nil
+}
+
+// sectionRegionArea is the recorded region's area, widened by the area the payload's section displacement can move over
+// walks segments of the given perimeter. Build and ReadVolume share it.
+func sectionRegionArea(pp Payload, ig momentinput.Integrals, walks int, perimeter proofbound.BoundedScalar) proofbound.BoundedScalar {
+	return proofbound.MeasuredScalar(ig.Area, proofbound.AbsSumUpper(
+		ig.AreaBound,
+		proofbound.SectionDisplacementArea(pp.SectionDelta, walks, proofbound.AbsSumUpper(perimeter.Value, perimeter.Bound)),
+	))
 }
 
 // markDirectedArcs sets CurveDirected on the two rim edges of the wall that segment sweeps.
