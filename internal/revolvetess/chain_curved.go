@@ -197,7 +197,7 @@ func tessellateChainCircular(ctx context.Context, body *topo.Body, chain revolve
 		if proofbound.IsNonFinite(angularSag) || angularSag > chord/4 {
 			continue
 		}
-		if err := revolvePreflightFacets([]revLoopMesh{{resolved: resolved, samples: meridians}}, n, rp.Full, true, &work); err != nil {
+		if err := revolvePreflightFacets([]revLoopMesh{{resolved: resolved, samples: meridians}}, n, rp.Full, true, &work, nil); err != nil {
 			return nil, err
 		}
 		angular, err := revolvemesh.AngularSequence(revolvemesh.AngularInput{Phi0: rp.Phi0, Phi1: rp.Phi1, Full: rp.Full, Den: rp.Den}, n)

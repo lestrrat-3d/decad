@@ -194,7 +194,7 @@ func tessellateTrimmedChains(ctx context.Context, body *topo.Body, chain revolve
 			inputs[i] = chains[i].samples
 			preflight[i] = revLoopMesh{resolved: chains[i].resolved, samples: inputs[i]}
 		}
-		if err := revolvePreflightFacets(preflight, n, rp.Full, true, &work); err != nil {
+		if err := revolvePreflightFacets(preflight, n, rp.Full, true, &work, nil); err != nil {
 			return nil, err
 		}
 		angular, err := revolvemesh.AngularSequence(revolvemesh.AngularInput{Phi0: rp.Phi0, Phi1: rp.Phi1, Full: rp.Full, Den: rp.Den}, n)

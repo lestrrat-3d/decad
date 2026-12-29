@@ -41,6 +41,8 @@ type keptRevolve struct {
 	cellSlack                    float64
 	cellVolume                   float64
 	chords                       []errorCell
+	// direct says that a direct read admitted the mesh past the per-mesh facet ceiling.
+	direct bool
 }
 
 // Parts implements compositemesh.Piece.
@@ -72,9 +74,25 @@ func checkFacets(ctx context.Context, p *revolvePlan, verts []r3.Vec, tris [][3]
 	verts, tris = slices.Clone(verts), slices.Clone(tris)
 	pairs := p.work.pairs
 	bothRefused := false
+	// A direct read does not count the pairs of a mesh the section alone proves apart. It takes the room
+	// displacement where the proof holds there, and else coord.
+	proven := false
+	if topo.DirectRead(ctx) {
+		g, err := p.turnGaps(ctx, samples)
+		if err != nil {
+			return nil, err
+		}
+		if proven = g.apart(samples, p.Angular, delta); !proven && delta > coord && g.apart(samples, p.Angular, coord) {
+			proven, delta = true, coord
+		}
+		if proven && p.verify >= VerifyBoundary {
+			p.uncounted = true
+			topo.MarkDirectAdmission(ctx)
+		}
+	}
 	prepare := func() (revolvemesh.RevolveFacetAudit, error) {
 		facets, err := revolvemesh.PrepareRevolveFacetAudit(proofbound.NewWorkBudget(ctx), verts, tris, delta)
-		if err == nil {
+		if err == nil && !proven {
 			if delta > coord {
 				bothRefused, err = pairs.CheckRoom(ctx, facets, coord)
 			} else {
@@ -108,6 +126,32 @@ func checkFacets(ctx context.Context, p *revolvePlan, verts []r3.Vec, tris [][3]
 	return out, topo.SettleMeshChecks(ctx, []*topo.HeldCheck{out.Check})
 }
 
+// turnGaps measures the section of p's mesh once. samples are the meridian samples of the attempt at p's counts.
+func (p *revolvePlan) turnGaps(ctx context.Context, samples [][]revolvemesh.RevMeridian) (*turnGaps, error) {
+	if p.turn != nil {
+		return p.turn, nil
+	}
+	g, err := measureTurn(ctx, p.rp, samples, p.Angular)
+	if err != nil {
+		return nil, err
+	}
+	p.turn = &g
+	return p.turn, nil
+}
+
+// limitReaders states on m, the finished mesh, which readers a cache may hand it to.
+func (p *revolvePlan) limitReaders(m *topo.Mesh, coord float64) {
+	switch {
+	case p.direct:
+		m.DirectOnly = true
+	case p.uncounted:
+		verts, tris := m.Vertices, m.Triangles // neither is written after this call
+		m.Admit = func(ctx context.Context) (bool, error) {
+			return pairsAdmitted(ctx, revolvemesh.PairWork{}, verts, tris, coord)
+		}
+	}
+}
+
 // pairsAdmitted reports whether the ceiling on the work of the contact audit admits the mesh at coord, its own displacement. A
 // fresh mesh that passes there is admitted, whatever the ceiling says to its room. pairs is not charged.
 func pairsAdmitted(ctx context.Context, pairs revolvemesh.PairWork, verts []r3.Vec, tris [][3]int, coord float64) (bool, error) {
@@ -132,8 +176,13 @@ func spanAdmitted(unplaced []r3.Vec, tris [][3]int, coordMax, deltaC float64) fu
 // facetsApart returns the proof that a mesh of p's record has no contact between facets but at the corners and edges they share.
 func facetsApart(ctx context.Context, p *revolvePlan, samples [][]revolvemesh.RevMeridian) func(context.Context, revolvemesh.RevolveFacetAudit, float64) error {
 	rp, chord, angular, memo := p.rp, p.chord, p.Angular, revolvecontactmemo.ForDocument(ctx, p.body.Doc)
+	gaps := p.turn // nil outside a direct read, and never written after this call
 	return func(ctx context.Context, facets revolvemesh.RevolveFacetAudit, delta float64) error {
-		if apart, err := turnApart(ctx, rp, samples, angular, delta); apart || err != nil {
+		if gaps != nil {
+			if gaps.apart(samples, angular, delta) {
+				return nil
+			}
+		} else if apart, err := turnApart(ctx, rp, samples, angular, delta); apart || err != nil {
 			return err
 		}
 		if !rp.SurfaceResult {
@@ -192,6 +241,9 @@ func (k *keptRevolve) place(ctx context.Context, p *revolvePlan) (*topo.Mesh, bo
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
+	if k.direct && !topo.DirectRead(ctx) {
+		return nil, false, nil
+	}
 	if !sameSweep(&k.record, &p.rp) || k.verify != p.verify || k.counts.Angular != p.Angular || !slices.EqualFunc(k.counts.Meridian, p.Meridian, slices.Equal[[]int]) {
 		return nil, false, nil
 	}
@@ -237,8 +289,13 @@ func (k *keptRevolve) place(ctx context.Context, p *revolvePlan) (*topo.Mesh, bo
 			mesh.Source = append(mesh.Source, face)
 		}
 	}
+	p.turn, p.uncounted = nil, false // measured at this attempt's counts, which k's samples are at
 	if ok, err := k.carryFacets(ctx, p, mesh, coord, need); !ok || err != nil {
 		return nil, false, err
+	}
+	if k.direct {
+		p.direct = true
+		topo.MarkDirectAdmission(ctx)
 	}
 
 	budget := proofbound.NewWorkBudget(ctx)
@@ -262,6 +319,7 @@ func (k *keptRevolve) place(ctx context.Context, p *revolvePlan) (*topo.Mesh, bo
 			return append([]topo.ErrorCell{}, cells...)
 		}, unlocated(p, area, freeform, k.deltaC, deltaR))
 	}
+	p.limitReaders(mesh, coord)
 	return mesh, true, nil
 }
 
@@ -280,7 +338,18 @@ func (k *keptRevolve) carryFacets(ctx context.Context, p *revolvePlan, m *topo.M
 	if p.verify < VerifyBoundary {
 		return true, nil
 	}
-	if ok, err := pairsAdmitted(ctx, p.work.pairs, m.Vertices, m.Triangles, coord); !ok || err != nil {
+	proven := false
+	if topo.DirectRead(ctx) {
+		g, err := p.turnGaps(ctx, k.samples)
+		if err != nil {
+			return false, err
+		}
+		proven = g.apart(k.samples, p.Angular, coord)
+	}
+	if proven {
+		p.uncounted = true
+		topo.MarkDirectAdmission(ctx)
+	} else if ok, err := pairsAdmitted(ctx, p.work.pairs, m.Vertices, m.Triangles, coord); !ok || err != nil {
 		return false, err
 	}
 	verts, tris, source, apart := slices.Clone(m.Vertices), slices.Clone(m.Triangles), k.facets, facetsApart(ctx, p, k.samples)

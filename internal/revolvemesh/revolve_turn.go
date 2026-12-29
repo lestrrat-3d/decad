@@ -24,35 +24,42 @@ const (
 // TurnApart reports whether the mesh of a full turn has no two facets that meet outside the corners they share,
 // whichever way every vertex moves by up to delta, the bound on the stored vertices. False proves nothing.
 //
-// samples are the closed section loops, turned in nPhi equal steps of exactly one turn. A loop may have one edge on the
-// axis, which sweeps nothing: its section is the open line between that edge's two poles. within is a lower bound on the
-// distance between two section edges of one loop that share no corner, across one between two loops. The frame and the
-// placement must be orthonormal within 1e-9.
+// samples are the closed section loops, turned in nPhi equal steps of exactly one turn. An edge on the axis sweeps
+// nothing, so it cuts its loop into chains (TurnChains): each is an open line from one pole to another, or the whole
+// closed loop where the loop has no such edge. within is a lower bound on the distance between two edges of one chain
+// that share no corner, across one between two chains. The frame and the placement must be orthonormal within 1e-9.
 //
-// Two points of the exact mesh at distance d are joined by a path on it no longer than reach·d. The displacement of the
-// vertices, linear on each facet, changes by at most 3·move/height per unit of that path. While that times reach is
-// below one, no two points can meet (agent-docs/tessellation-design.md §9).
+// Two points of the exact mesh of one chain at distance d are joined by a path on it no longer than reach·d. The
+// displacement of the vertices, linear on each facet, changes by at most 3·move/height per unit of that path. While
+// that times reach is below one, no two points can meet (agent-docs/tessellation-design.md §9). Two chains stay apart
+// while twice move is below their distance.
 func TurnApart(samples [][]RevMeridian, nPhi int, within, across, delta float64) bool {
 	if !TurnEligible(samples, nPhi) {
 		return false
 	}
 	sin, cos := math.Sincos(math.Pi / float64(nPhi))
 	gap, reach, height := 0.0, 0.0, math.Inf(1)
-	for _, loop := range samples {
-		n := len(loop)
-		length, sharpest, open := 0.0, 1.0, false
-		last := &loop[n-1]
-		inU, inV := loop[0].Z-last.Z, loop[0].Rho-last.Rho
+	chains := TurnChains(samples)
+	for _, chain := range chains {
+		n := len(chain.At)
+		loop := samples[chain.Loop]
+		edges := n
+		if chain.Open {
+			edges = n - 1
+		}
+		length, sharpest := 0.0, 1.0
+		first, last := &loop[chain.At[0]], &loop[chain.At[n-1]]
+		// An open chain starts at a pole, whose corner is not read.
+		inU, inV := first.Z-last.Z, first.Rho-last.Rho
 		in := math.Hypot(inU, inV)
-		for k := range loop {
-			s, next := &loop[k], &loop[(k+1)%n]
+		for _, k := range chain.At {
+			s := &loop[k]
 			gap = max(gap, proofbound.IntervalFloatError(s.ZIv, s.Z), proofbound.IntervalFloatError(s.RhoIv, s.Rho))
+		}
+		for e := range edges {
+			s, next := &loop[chain.At[e]], &loop[chain.At[(e+1)%n]]
 			outU, outV := next.Z-s.Z, next.Rho-s.Rho
 			out := math.Hypot(outU, outV)
-			if s.OnAxis && next.OnAxis {
-				open, inU, inV, in = true, outU, outV, out
-				continue
-			}
 			// Half the distance between the unit directions from this corner to its two neighbours is the sine of
 			// half the angle between the edges.
 			if !s.OnAxis {
@@ -74,7 +81,7 @@ func TurnApart(samples [][]RevMeridian, nPhi int, within, across, delta float64)
 		reach = max(reach, 1/sharpest)
 		if n > 3 {
 			// The path between two such edges takes the shorter way round a closed section.
-			if !open {
+			if !chain.Open {
 				length /= 2
 			}
 			reach = max(reach, length/within)
@@ -82,36 +89,71 @@ func TurnApart(samples [][]RevMeridian, nPhi int, within, across, delta float64)
 	}
 	reach = reach/cos + (1+1/cos)*math.Pi/(2*cos*cos)
 	move := turnSlack*(math.Sqrt2*gap+2*delta) + turnMoveFloor
-	return 3*move*reach < height && (len(samples) == 1 || 2*move < cos*across)
+	return 3*move*reach < height && (len(chains) == 1 || 2*move < cos*across)
+}
+
+// TurnChain is one run of a section loop that sweeps one connected surface: At indexes its samples in order. An open
+// chain runs from the pole that ends one axis edge to the pole that starts the next.
+type TurnChain struct {
+	Loop int
+	At   []int
+	Open bool
+}
+
+// TurnChains cuts every loop at its edges on the axis, those whose two ends lie on it.
+func TurnChains(samples [][]RevMeridian) []TurnChain {
+	var out []TurnChain
+	for li, loop := range samples {
+		n := len(loop)
+		axis := func(k int) bool { return loop[k].OnAxis && loop[(k+1)%n].OnAxis }
+		open := false
+		for k := range n {
+			if !axis(k) {
+				continue
+			}
+			open = true
+			chain := TurnChain{Loop: li, Open: true}
+			for j := 1; j <= n; j++ {
+				at := (k + j) % n
+				chain.At = append(chain.At, at)
+				if j > 1 && loop[at].OnAxis {
+					break
+				}
+			}
+			out = append(out, chain)
+		}
+		if !open {
+			chain := TurnChain{Loop: li, At: make([]int, n)}
+			for k := range chain.At {
+				chain.At[k] = k
+			}
+			out = append(out, chain)
+		}
+	}
+	return out
 }
 
 // TurnEligible reports whether TurnApart can apply to the section: at least three steps, and closed loops of at least
-// three samples, all of ordinary size, each clear of the axis but for at most one edge that lies on it. It reads each sample once, so a caller can ask before it
-// measures the gaps.
+// three samples, all of ordinary size, each clear of the axis but for edges that lie on it, every pole the end of
+// exactly one such edge. It reads each sample once, so a caller can ask before it measures the gaps.
 func TurnEligible(samples [][]RevMeridian, nPhi int) bool {
 	if nPhi < 3 || nPhi > turnStepsMax || len(samples) == 0 {
 		return false
 	}
 	for _, loop := range samples {
-		if len(loop) < 3 {
+		n := len(loop)
+		if n < 3 {
 			return false
 		}
-		poles, axisEdges := 0, 0
 		for k := range loop {
-			s, next := &loop[k], &loop[(k+1)%len(loop)]
-			if s.OnAxis {
-				poles++
-				if next.OnAxis {
-					axisEdges++
-				}
+			s, next, prev := &loop[k], &loop[(k+1)%n], &loop[(k+n-1)%n]
+			if s.OnAxis && next.OnAxis == prev.OnAxis {
+				return false
 			}
 			if s.OnAxis != (s.Rho == 0) || !s.OnAxis && !turnSized(s.Rho) || !(math.Abs(s.Z) < turnSizeMax) ||
 				!turnSized(math.Hypot(next.Z-s.Z, next.Rho-s.Rho)) {
 				return false
 			}
-		}
-		if poles != 2*axisEdges || axisEdges > 1 {
-			return false
 		}
 	}
 	return true

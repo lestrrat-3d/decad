@@ -1,6 +1,7 @@
 package topo
 
 import (
+	"context"
 	"reflect"
 	"unsafe"
 
@@ -74,6 +75,11 @@ type Mesh struct {
 	// [Mesh.BoundaryVerified] publishes it; root tessellateContext is the one
 	// writer.
 	BoundaryOK bool
+	// DirectOnly and Admit limit who a cache may hand a mesh to that rests on an admission only a direct read has
+	// (MarkDirectAdmission). DirectOnly keeps it to direct reads. Admit, set where the mesher left a ceiling's count
+	// unread, reads that count: any other reader takes the mesh only where it reports true.
+	DirectOnly bool
+	Admit      func(context.Context) (bool, error)
 	// Source holds, parallel to Triangles, the node of the face each facet
 	// approximates. Root Mesh.SourceFaces maps them back to their handles.
 	Source []*Face

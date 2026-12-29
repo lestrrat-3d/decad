@@ -210,7 +210,7 @@ var digestSkipFields = map[reflect.Type][]string{
 		"HeldCorners"},
 	// Surface is the HeldChecks of the body the mesh is held by. Refused reads the kept answer of a check whose inputs
 	// the digest holds, and no payload keeps a mesh that has it set.
-	reflect.TypeFor[topo.Mesh]():         {"Surface", "Refused", "Kept"},
+	reflect.TypeFor[topo.Mesh]():         {"Surface", "Refused", "Kept", "DirectOnly", "Admit"},
 	reflect.TypeFor[topo.LocatedError](): {"late", "once"}, // makes Cells
 	reflect.TypeFor[Body]():              {"pairReports", "digest", "placement", "cut", "cutOf", "spare", "faces", "facesRun"},
 	// step names the build step that committed the operation, which is not part of what the body is.
