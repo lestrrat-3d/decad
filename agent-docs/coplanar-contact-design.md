@@ -91,7 +91,7 @@ history certificates). Every other pair reaches the mesh boolean, where, without
    `Union`/`Intersect` return `BooleanUnsupportedContact`. The refusal is correct for the data held. The fix is to
    classify exact flush contact (§3) and stop producing inexact faces where the true face is exact (§7).
 
-`TestCoplanarContactMadeByCut` (R1 to R4, §11.2) pins the made-body pairs that hit steps 4 and 5.
+`TestRb3cf6a80d351c626` (R1 to R4, §11.2) pins the made-body pairs that hit steps 4 and 5.
 
 **Out of scope:** curved coplanar or tangent contact; non-coplanar grazes outside §26 and isolated point touches; contact between
 faces with a positive bound that are no flush pair (they keep the refusal and retry; flush pairs are
@@ -463,7 +463,7 @@ is never hidden as contact.
   per-result candidate scan (linear in result facets, one exact plane-side sign per distinct vertex against a normal
   formed once per face). §7's `EarClipX` is
   superlinear in a loop's corner count and runs only on candidate faces; the fallback's second rounding runs only when
-  the first fails. `BenchmarkMeshBooleanCrossing` (`internal/meshbool/coplanar_bench_test.go`) times two crossing
+  the first fails. `BenchmarkR9a0035783f897a80` (`internal/meshbool/coplanar_bench_test.go`) times two crossing
   boxes through `MeshBooleanStats` and `StitchFacetsWith` with `SimplifyPlanar`.
 - **Flush pairs.** Without §3 a flush `Union` under the default reach runs one exact pass, up to 6 shrink steps
   (`shiftSteps`), then up to 4 rounds (`shiftRounds`) of 6 steps × 3 directions of translation, each a full re-mesh and
@@ -471,7 +471,7 @@ is never hidden as contact.
   coplanar facets, and the manifold audit (linear, only when `Stats.Coplanar != nil`).
 - **Worst case.** The legacy refusal lists stop at 64 contacts (`maxTouchContacts`) plus one per further face pair, but exact classification visits
   every admitted pair, so two finely triangulated coplanar faces of `n` and `m` facets cost `O(n·m)` clips and one facet
-  can collect many segments. `cutBatchSize` bounds live memory. `BenchmarkCoplanarCaps` times a `Union` of two 64-gon
+  can collect many segments. `cutBatchSize` bounds live memory. `BenchmarkR4de9de5140c4dd72` times a `Union` of two 64-gon
   prisms stacked cap to cap (§13 D2).
 - **Coplanar coverage.** A rounded axis-aligned interval reject in §3.4 can avoid exact `PointOnTri` work when a
   rounded probe lies strictly outside a triangle's rounded vertex range. Bounds come from exact vertices, and every
@@ -489,24 +489,24 @@ analytic prism path does not take the pair.
 
 | ID | Test function | Case | Expectation |
 |---|---|---|---|
-| U1 | `TestCoplanarClip` | inside, crossing, shared edge, shared vertex, disjoint, collinear overlap | exact pieces; pieces along `ta`'s edges dropped |
-| U2 | `TestEdgeSide` | one fixture per outcome | crossing, graze, coplanar-bounded with the in-plane neighbour's index |
-| U3 | `TestKeepSideCoplanarVolumes/equal_footprints` | face to face, equal footprints, three ops | kept area and exact volume integral equal hand values |
-| U4 | `TestKeepSideCoplanarVolumes/partial` | partial footprint overlap | as U3; no two kept facets with the same key triple |
-| U5 | `TestKeepSideCoplanarSameFacing` | pocket flush with the top | `Cut` drops both copies; `Union` keeps A's only |
-| U6 | `TestKeepSideCoplanarMixedSides` | synthetic mixed facing | expected contact refusal |
-| U7 | `TestKeepSideCoplanarNoSegment` | facet with coplanar partners and no surviving segment | one region, classified by cover |
-| U8 | `TestKeepSideCoplanarVolumes/interior_corner` | partner patch corner strictly inside a facet, with a partner diagonal ending there | no branch refusal; kept area equals hand value |
-| U9 | `TestRoundedCoverBoxRejectStrictFiniteOnly`, `TestRoundedCoverBoxRejectFallsThroughForNonfiniteValues` | inside, edge and vertex probes, strict outside, nonfinite rounded values | only finite strict outside probes reject; all other cases retain exact coverage and errors |
-| G1 | `TestCoplanarGateInexactFace` | coplanar pair where B's face has `FaceBound > 0` and its facet `FacetBound == 0` | `TouchCoplanar`; red leg: admit on `FacetBound` alone |
-| G2 | `TestComposeOccupancyDropsCoplanar` (`internal/booleaneval`) | tracked `Union` with an admitted pair | no occupancy record; same held result as with tracking off |
-| M1 | `TestStitchManifoldContact` | edge-only and vertex-only `Union` | returns `Legacy` (`TouchCoplanar` / `touchPoint`, contacts equal to the refused-pair refusal); red leg: no audit gives `ErrBooleanFailed` or a pinched mesh |
-| M2 | `TestStitchFacetsWithZeroOptionsUnchanged` | existing crossing fixture | held mesh identical to `StitchFacetsContext` |
-| S1 | `TestSimplifyPlanarTrapezoidCut` | box `Cut` by a 10° trapezoid prism | `StitchedMesh.VertexBound` all 0 on simplified faces, `Round == 0`, exact volume integral unchanged |
-| S2 | `TestSimplifyPlanarNonFloatCorner` | a corner that is not a float | that face and its neighbours' shared chain untouched |
-| S3 | `TestSimplifyPlanarHoledFace` | holed face | untouched |
-| S4 | `TestSimplifyPlanarFallback` | forced fold on the simplified mesh | result equals the unsimplified stitch |
-| S5 | `TestSimplifyPlanarFan` | face with one interior vertex with `xbeta > 0` | untouched; red leg: a corners-only check simplifies it |
+| U1 | `TestR95d33113a6342523` | inside, crossing, shared edge, shared vertex, disjoint, collinear overlap | exact pieces; pieces along `ta`'s edges dropped |
+| U2 | `TestR38923754bf008c3b` | one fixture per outcome | crossing, graze, coplanar-bounded with the in-plane neighbour's index |
+| U3 | `TestRe3a2ea6542efe5cc/equal_footprints` | face to face, equal footprints, three ops | kept area and exact volume integral equal hand values |
+| U4 | `TestRe3a2ea6542efe5cc/partial` | partial footprint overlap | as U3; no two kept facets with the same key triple |
+| U5 | `TestRcb6e5d20cada8c1a` | pocket flush with the top | `Cut` drops both copies; `Union` keeps A's only |
+| U6 | `TestR99da817c2a010cb1` | synthetic mixed facing | expected contact refusal |
+| U7 | `TestRdd3c01af0a8bfe49` | facet with coplanar partners and no surviving segment | one region, classified by cover |
+| U8 | `TestRe3a2ea6542efe5cc/interior_corner` | partner patch corner strictly inside a facet, with a partner diagonal ending there | no branch refusal; kept area equals hand value |
+| U9 | `TestRe9975291e56da515`, `TestR85ff293dfea092ac` | inside, edge and vertex probes, strict outside, nonfinite rounded values | only finite strict outside probes reject; all other cases retain exact coverage and errors |
+| G1 | `TestR476abb2a43582f83` | coplanar pair where B's face has `FaceBound > 0` and its facet `FacetBound == 0` | `TouchCoplanar`; red leg: admit on `FacetBound` alone |
+| G2 | `TestRef6c30f3bf84993f` (`internal/booleaneval`) | tracked `Union` with an admitted pair | no occupancy record; same held result as with tracking off |
+| M1 | `TestR7b0656e237f5cc07` | edge-only and vertex-only `Union` | returns `Legacy` (`TouchCoplanar` / `touchPoint`, contacts equal to the refused-pair refusal); red leg: no audit gives `ErrBooleanFailed` or a pinched mesh |
+| M2 | `TestR6b244686a902e834` | existing crossing fixture | held mesh identical to `StitchFacetsContext` |
+| S1 | `TestR186426fe85bec0bc` | box `Cut` by a 10° trapezoid prism | `StitchedMesh.VertexBound` all 0 on simplified faces, `Round == 0`, exact volume integral unchanged |
+| S2 | `TestR3d67048d0bad85e8` | a corner that is not a float | that face and its neighbours' shared chain untouched |
+| S3 | `TestR973a585380424eb2` | holed face | untouched |
+| S4 | `TestRe6305e1a5bb2cb91` | forced fold on the simplified mesh | result equals the unsimplified stitch |
+| S5 | `TestR3872284f0795efac` | face with one interior vertex with `xbeta > 0` | untouched; red leg: a corners-only check simplifies it |
 
 ### 11.2 API tests (`apitest/coplanar_contact_api_test.go`)
 
@@ -530,10 +530,10 @@ Each case runs in a default document and in an `ExactOnly` one, and asserts the 
 
 "Exact" for R1–R4 `Union` means volume equal to the sum of the operands' volumes within the sum of their bounds.
 
-The tests are in `apitest/coplanar_contact_api_test.go`: `TestCoplanarContactFaceToFace` (A1, A2, A5, A7),
-`TestCoplanarContactOverlapBeyondZero` (A6), `TestCoplanarContactEdgeAndVertexOnly` (A3, A4),
-`TestCoplanarContactMadeByCut` (R1 to R4), `TestCoplanarContactKeepsRecords` (P1) and
-`TestCoplanarContactRandomBoxPairs` (P2). A8 (§11.3) is in `apitest/coplanar_contact_test.go`.
+The tests are in `apitest/coplanar_contact_api_test.go`: `TestR92e2b2e829d08a45` (A1, A2, A5, A7),
+`TestR8c25da4d2aa5f393` (A6), `TestR0086c3b5afebf780` (A3, A4),
+`TestRb3cf6a80d351c626` (R1 to R4), `TestRa93f59c6cdcf15c7` (P1) and
+`TestR6ffe99cf8ae95cdd` (P2). A8 (§11.3) is in `apitest/coplanar_contact_test.go`.
 
 P2 classifies each pair by the intersection box's extents `(ex, ey, ez)`: any negative → disjoint; all positive →
 overlap; one zero, two positive → face; two zero → edge; three zero → vertex.
@@ -549,10 +549,10 @@ overlap; one zero, two positive → face; two zero → edge; three zero → vert
 
 A test that asserts the gap retry (`BooleanUnsupportedContact`, `TouchCoplanar`, a `CodeGapShiftApplied` diagnostic, a
 shifted volume bound) or a positive rounding bound needs a fixture whose contact face has a positive bound. A8,
-`TestCoplanarContactRoundedFixtureKeepsRetry` (`apitest/coplanar_contact_test.go`), pins that A1's box turned by
-`roundTrip` keeps the retry and `CodeGapShiftApplied`. The retry assertions of `apitest.TestBooleanGapTolerance`,
-`apitest.TestVerifyGapToleranceDecidesAFlushPair`, `apitest.TestBooleanGapToleranceEdgeAndPointTouches`,
-`apitest.TestBooleanGapToleranceRestingBossJoinsPlate` and `apitest.TestBooleanGapShiftKeepsTranslatedTags` use such
+`TestRa296b3779ee2f7a8` (`apitest/coplanar_contact_test.go`), pins that A1's box turned by
+`roundTrip` keeps the retry and `CodeGapShiftApplied`. The retry assertions of `apitest.TestRf27e978b6973693b`,
+`apitest.TestR807e0a8755e46069`, `apitest.TestRb4cc7f76b1b894e5`,
+`apitest.TestR71a87bcf839d1488` and `apitest.TestR147de629757e8a63` use such
 fixtures. A boss resting on a plain plate is a separated cap pair (§19) and takes no retry, so the boss tests rest it
 on a plate that is a mesh `Union` result, whose payload states no cap side. Rules:
 
@@ -580,8 +580,8 @@ repository after a decad release.
 | A cover or flood case touches the other boundary unseen | wrong keep/drop | parity `onBoundary` still refuses; U3–U8, P2 |
 | Branching segments at reflex patch rims | expected refusal where exact classification was possible | stated in §3.2; §15 Q3 |
 | Non-manifold results at coplanar edges or points | invariant error instead of refusal | §5; M1, A3, A4 |
-| Worst-case `O(n·m)` clipping on fine coplanar faces | slower booleans | `BenchmarkCoplanarCaps`; §13 D2 |
-| Replay diverges from live on coplanar pairs | a re-tessellation or certificate declines on a coplanar-built body | `TestReplayCoplanarMatchesLive`; a decline is sound |
+| Worst-case `O(n·m)` clipping on fine coplanar faces | slower booleans | `BenchmarkR4de9de5140c4dd72`; §13 D2 |
+| Replay diverges from live on coplanar pairs | a re-tessellation or certificate declines on a coplanar-built body | `TestR9fb0feec03143748`; a decline is sound |
 | Simplified faces change facet counts | tests or tools that count facets | counts are not public contract; tests flipped per §11.3 |
 | Two faces on one plane after a flush `Union` | later face selection sees two faces | merged by the union face merge; §8, §15 Q1 |
 
@@ -613,7 +613,7 @@ This document and its row in `agent-docs/layout/design-docs.md`.
   `facesOfMesh` calls; `false` means no stated bound.
 - `booleaneval.evaluate` calls `SetExactFacets` on both operands, on the live and the replay path, when `!hasShifts`
   and no fixed operand is set. Otherwise `Exact` stays nil, and nil reads as all false.
-- Tests: `TestSetExactFacets` (`internal/meshbool/face_exact_test.go`).
+- Tests: `TestRb4a7b53f5e301fb3` (`internal/meshbool/face_exact_test.go`).
 
 ### Task 3: Coplanar flag and exact clip
 
@@ -623,7 +623,7 @@ This document and its row in `agent-docs/layout/design-docs.md`.
   `type ClipPiece struct { P0, P1 proof.Xpt; P0OnA, P1OnA bool }` clips one edge to closed `ta` in exact rationals
   (`internal/meshbool/coplanar_clip.go`). It returns `false` when the piece is empty, a point, or lies along an edge of
   `ta`.
-- Tests: U1 and `TestTriContactCoplanarFlag` (`coplanar_clip_test.go`).
+- Tests: U1 and `TestR14d49bfff98b4986` (`coplanar_clip_test.go`).
 
 ### Task 4: Pair pass admission
 
@@ -631,7 +631,7 @@ This document and its row in `agent-docs/layout/design-docs.md`.
   (key [2]int, side EdgeOutcome, inPlane int, err error)` and the constants `EdgeCrossing`, `EdgeGraze`,
   `EdgeCoplanarBounded` are in `internal/meshbool/boolean_mesh.go`.
 - `pairCutsResult` carries `CoplanarA`, `CoplanarB map[int][]int`, `Owned map[string]struct{}` and `Legacy error` (§5).
-- Tests: U2, `TestPairCutsCoplanarAdmitted`, `TestPairCutsCoplanarRefusedWhenInexact`
+- Tests: U2, `TestR7b1a7ce45583f645`, `TestR9274502e0bab1eb4`
   (`boolean_pair_cuts_coplanar_test.go`).
 
 ### Task 5: Side pass cover rule and gate contract
@@ -663,13 +663,13 @@ This document and its row in `agent-docs/layout/design-docs.md`.
 
 ### Task 8: Benchmarks
 
-`BenchmarkCoplanarCaps` and `BenchmarkMeshBooleanCrossing` in `internal/meshbool/coplanar_bench_test.go` (§10).
+`BenchmarkR4de9de5140c4dd72` and `BenchmarkR9a0035783f897a80` in `internal/meshbool/coplanar_bench_test.go` (§10).
 
 ### Task 9: Planar simplification on the replay stitch
 
 `StitchFacetsReplayWithKeys` (`internal/meshbool/brake_stitch_replay.go`) runs `SimplifyPlanarFacesBudget` and the
 same fallback, charging the replay budget per facet and vertex visited and per `EarClipX` step. Live and replay give
-the same held mesh for every boolean both build. Test: `TestReplaySimplifyMatchesLive`
+the same held mesh for every boolean both build. Test: `TestR513f814bc0d91f46`
 (`replay_simplify_test.go`).
 
 ### Task 10: Turn it on
@@ -689,8 +689,8 @@ A1 to A7, R1 to R4, P1 and P2 (§11.2) as the `TestCoplanarContact*` functions i
 §3 and §5 run in the bounded collector, cutter, conform and stitch with the surrounding replay code's budget charges
 (`internal/meshbool/pair_cuts.go`: `boundedPairCuts`, `PairCutsBudget`; `contact_replay_coplanar.go`; the `brake_*`
 replay files). A replayed coplanar boolean gives the same held mesh as the live one. Tests in
-`internal/meshbool/replay_coplanar_test.go`: `TestReplayCoplanarMatchesLive`, `TestReplayCoplanarBudget`,
-`TestReplayCoplanarDeclinesWhatLiveClassifies`, `TestReplayCoplanarLegacyRefusal`.
+`internal/meshbool/replay_coplanar_test.go`: `TestR9fb0feec03143748`, `TestR1df61f4232cd744c`,
+`TestRf6706b86841d6b15`, `TestRdcf9a7e99a3d6b80`.
 
 ## 15. Open questions
 
@@ -805,8 +805,8 @@ The pass reads this in three places:
 
 ### 16.4 Rejected variants and tests
 
-`apitest/intersect_seat_test.go` (`TestIntersectSeat`) and `internal/meshbool/seat_internal_test.go`
-(`TestDenotedTransversal`):
+`apitest/intersect_seat_test.go` (`TestR1868ab7e8a2d3ce0`) and `internal/meshbool/seat_internal_test.go`
+(`TestR106c1e02e63b81cd`):
 
 | Case | Expect | Guards |
 |---|---|---|
@@ -908,23 +908,23 @@ is cut while the operands are swivel-sized, so its wall is held to about 0.0105 
 chord tolerance is 0.0019 mm. The wall earns a seat on the pocket floor (§16.2), but its long facets fan from the rim,
 and many touch the bolt's bearing face only at one rim vertex. Those single-point contacts carried no rim edge, so they
 entered the touched lists and the gate refused the coarse wall. A point at a rim vertex is a rim contact by S3, so
-`rimPointOnCarrier` leaves it out (§16.3), and the pair proves empty in both orders. `TestRimPointOnCarrier` covers
+`rimPointOnCarrier` leaves it out (§16.3), and the pair proves empty in both orders. `TestR528db1b63150f948` covers
 the predicate, including a point off the rim, a carrier that is not exact and a segment contact, which it rejects.
 
 ### 17.6 Tests
 
 | Test | Case | Expect |
 |---|---|---|
-| `TestIntersectPlacedSeat` | a round nut and the plate, analytic, turned about the bore's axis by 70° and 25°, both orders | `BooleanEmpty` (fails red without `placedCarriers`) |
-| `TestIntersectPlacedSeat` | the same bodies built on the mesh path (faceted records) | `BooleanEmpty` (fails red without `placedPlane`) |
-| `TestIntersectPlacedSeat` | the plate moved `10⁻³⁰` along its normal, both orders | `ErrUnsupported` |
-| `TestIntersectPlacedSeat` | both turned 31° about a horizontal axis | `ErrUnsupported` |
-| `TestCapOnARoundedWall` | a post on a wall held at a rounded sum, fresh, moved, cut before, and cut then moved | `ErrUnsupported` where they overlap by the rounding, `BooleanEmpty` where they touch or miss by it (the history certificate) |
-| `TestPlacedPlane` | a turn about the normal, twice | a claim |
-| `TestPlacedPlane` | a tilting turn, a sub-resolution move, a stated departure, a stale claim, a displacement, an unretained tag | no claim |
-| `TestTrueFacePlane` | a proved claim, a level revolve record | a plane |
-| `TestTrueFacePlane` | a stale claim, a climbing meridian | none |
-| `TestRatPlaneImage` | the cofactor image against three mapped points | exact |
+| `TestR88b57830f482e68c` | a round nut and the plate, analytic, turned about the bore's axis by 70° and 25°, both orders | `BooleanEmpty` (fails red without `placedCarriers`) |
+| `TestR88b57830f482e68c` | the same bodies built on the mesh path (faceted records) | `BooleanEmpty` (fails red without `placedPlane`) |
+| `TestR88b57830f482e68c` | the plate moved `10⁻³⁰` along its normal, both orders | `ErrUnsupported` |
+| `TestR88b57830f482e68c` | both turned 31° about a horizontal axis | `ErrUnsupported` |
+| `TestR5b3329870e07c892` | a post on a wall held at a rounded sum, fresh, moved, cut before, and cut then moved | `ErrUnsupported` where they overlap by the rounding, `BooleanEmpty` where they touch or miss by it (the history certificate) |
+| `TestR6a8e59309670a5c8` | a turn about the normal, twice | a claim |
+| `TestR6a8e59309670a5c8` | a tilting turn, a sub-resolution move, a stated departure, a stale claim, a displacement, an unretained tag | no claim |
+| `TestR73e492d6585ddcc5` | a proved claim, a level revolve record | a plane |
+| `TestR73e492d6585ddcc5` | a stale claim, a climbing meridian | none |
+| `TestR286939f278e30319` | the cofactor image against three mapped points | exact |
 
 ## 18. Flush planes that agree only within a bound
 
@@ -977,10 +977,10 @@ the 0.01 mm reach. Holding the swivel's bore finer where it is built would decid
 
 | Test | Case | Expect |
 |---|---|---|
-| `TestIntersectSeatWithinGapTolerance` | a bored block and a round nut on the floor, both turned 31° about a horizontal axis, both orders | `BooleanEmpty` (fails red without §5.2 item 8, and for the block without item 9) |
-| `TestIntersectSeatWithinGapTolerance` | the turned block sunk 0.05, deeper than the reach, both orders | its overlap's volume |
+| `TestR830eb774b564858e` | a bored block and a round nut on the floor, both turned 31° about a horizontal axis, both orders | `BooleanEmpty` (fails red without §5.2 item 8, and for the block without item 9) |
+| `TestR830eb774b564858e` | the turned block sunk 0.05, deeper than the reach, both orders | its overlap's volume |
 
-`TestIntersectSeat` and `TestIntersectPlacedSeat` run in an `ExactOnly` document, so they keep testing the exact
+`TestR1868ab7e8a2d3ce0` and `TestR88b57830f482e68c` run in an `ExactOnly` document, so they keep testing the exact
 path alone.
 
 ## 19. Separated cap pairs
@@ -1185,16 +1185,16 @@ Root tests in `union_shared_cap_test.go`. Each `TestUnionSharedCap*` test that s
 
 | Test | Case | Expect |
 |---|---|---|
-| `TestUnionSharedCapObliqueLoftAndCone` | Ø4 base 1.9 off the axis at 235°, lofted to a 0.9922 circle 1.25 above on the axis; a cone on it | `Union` builds; `Intersect` empty; `Cut` keeps the frustum (red: gate refuses) |
-| `TestUnionSharedCapCylinderAndCone` | a lofted cylinder of radius 1 and a cone on its cap, `ExactOnly` | `Union` builds (fails red: the gate refuses) |
-| `TestUnionSharedCapPartialOverlap` | a cone whose cap overlaps a frustum's top over a lens, `ExactOnly` | `Union` builds (fails red: the gate refuses) |
-| `TestUnionSharedCapBossOnPlate` | an extruded boss standing inside a plate's top, default and `ExactOnly` | `Union` builds with no shift (fails red: the retry shifts, `ExactOnly` refuses) |
-| `TestUnionSharedCapTangentCapsRefused` | a cone whose cap touches a frustum's top at one point, `ExactOnly` | `BooleanUnsupportedContact` (passes before; fails red when §19.4 accepts every pair) |
-| `TestRevolveCapSidesNeedTheCapAloneOnItsPlane` | a cone, and a revolve whose meridian returns to its lowest level at radius 1 | two sides, then only the top side |
-| `TestUnionSharedCapTrimmedRevolveOnPlate` | a coaxial revolve `Union` cut at parameters 1/3 and 1/5 standing on a plate, `ExactOnly`, both operand orders | `Union` builds with no shift (fails red: no cap side, `ExactOnly` refuses) |
-| `TestUnionSharedCapPartialSourceRevolveRefused` | a coaxial revolve `Union` that rebuilds a source's certified partial lines, standing on a plate, `ExactOnly` | `TrimEndCharge` refuses and the plate `Union` refuses (fails red: the walk charge goes uncharged and the cap takes a side) |
+| `TestR96c570a4a487f784` | Ø4 base 1.9 off the axis at 235°, lofted to a 0.9922 circle 1.25 above on the axis; a cone on it | `Union` builds; `Intersect` empty; `Cut` keeps the frustum (red: gate refuses) |
+| `TestRe924421eab255deb` | a lofted cylinder of radius 1 and a cone on its cap, `ExactOnly` | `Union` builds (fails red: the gate refuses) |
+| `TestR9243f74579e1250e` | a cone whose cap overlaps a frustum's top over a lens, `ExactOnly` | `Union` builds (fails red: the gate refuses) |
+| `TestR5648535f2f0f309f` | an extruded boss standing inside a plate's top, default and `ExactOnly` | `Union` builds with no shift (fails red: the retry shifts, `ExactOnly` refuses) |
+| `TestR33969712e7cdbcf1` | a cone whose cap touches a frustum's top at one point, `ExactOnly` | `BooleanUnsupportedContact` (passes before; fails red when §19.4 accepts every pair) |
+| `TestR17cedd5625b7e6f1` | a cone, and a revolve whose meridian returns to its lowest level at radius 1 | two sides, then only the top side |
+| `TestR1cbd4e4bee357a1b` | a coaxial revolve `Union` cut at parameters 1/3 and 1/5 standing on a plate, `ExactOnly`, both operand orders | `Union` builds with no shift (fails red: no cap side, `ExactOnly` refuses) |
+| `TestR583496c3e329e383` | a coaxial revolve `Union` that rebuilds a source's certified partial lines, standing on a plate, `ExactOnly` | `TrimEndCharge` refuses and the plate `Union` refuses (fails red: the walk charge goes uncharged and the cap takes a side) |
 
-`internal/meshbool` unit tests `TestRevolveCapSidesChargeTrimmedEnds` and `TestRevolveCapSidesNeedOneWholeCap` read
+`internal/meshbool` unit tests `TestR00e3ca86a7dbfa69` and `TestR6306107c8141672c` read
 hand-built revolve records: an enclosed vertex 1e-15 to 3e-15 above the bottom cap keeps that side up to its clearance
 and loses it under a 2e-15 charge, and a face with an enclosed end is no cap.
 
@@ -1293,7 +1293,7 @@ verdicts read before it joined.
 
 A local side reads A's own outline with §4.3's corner radius of `agent-docs/flush-contact-design.md`. Without its
 seam radius the cut prism's top reads its tangent corners at about 0.07 mm, which the band charges to every kept piece
-near the outlines; with it, `TestUnionFlushCapCutPrismAndLoft`'s result holds a 0.011 mm boundary bound.
+near the outlines; with it, `TestR37272f94e3571e08`'s result holds a 0.011 mm boundary bound.
 
 ### 20.4 A cap sunk in a rounded wall
 
@@ -1328,15 +1328,15 @@ planes, and `P'` short of `P`, which is a true gap. An `Intersect` never reads t
 
 | Test | Case | Expect |
 |---|---|---|
-| `TestUnionFlushCapCutPrismAndLoft` | a hull prism cut back to its top plane by a box, and a boss lofted from that hull; both orders, default and `ExactOnly` | `Union` builds with no shift, boundary bound under 0.03 mm (fails red: the gate refuses; about 0.08 mm without the seam radius) |
-| `TestUnionFlushCapFarPostAcrossPlane` | the cut prism with a post standing through the cap plane outside `K` | `Union` builds, two lumps, boundary bound under 0.03 mm (fails red: the gate refuses) |
-| `TestUnionFlushCapNearPostRefused` | the post inside `K`, clear of the boss | `BooleanUnsupportedContact` |
-| `TestUnionFlushCapTangentBossRefused` | a cylinder boss whose floor touches the cut prism's top at one point | `BooleanUnsupportedContact` (fails red when §19.4 accepts every pair) |
-| `TestUnionFlushCapCarriedByDrive` | an analytic hull prism and the boss with a cone on top | `Union` builds, boundary bound under 0.03 mm (fails red: the gate refuses; about 3 mm without `KeptOutline`) |
-| `TestUnionFlushCapCutPrismAndDrive` | the cut prism and the boss with a cone on top | `Union` builds, boundary bound under 0.03 mm (fails red: the gate refuses) |
+| `TestR37272f94e3571e08` | a hull prism cut back to its top plane by a box, and a boss lofted from that hull; both orders, default and `ExactOnly` | `Union` builds with no shift, boundary bound under 0.03 mm (fails red: the gate refuses; about 0.08 mm without the seam radius) |
+| `TestR2255bb529f1de4db` | the cut prism with a post standing through the cap plane outside `K` | `Union` builds, two lumps, boundary bound under 0.03 mm (fails red: the gate refuses) |
+| `TestR5a1c523d879dc8b4` | the post inside `K`, clear of the boss | `BooleanUnsupportedContact` |
+| `TestRd18c1e7babc49fcc` | a cylinder boss whose floor touches the cut prism's top at one point | `BooleanUnsupportedContact` (fails red when §19.4 accepts every pair) |
+| `TestRe1683abc3f733aa8` | an analytic hull prism and the boss with a cone on top | `Union` builds, boundary bound under 0.03 mm (fails red: the gate refuses; about 3 mm without `KeptOutline`) |
+| `TestR1cb4a97da5f5aae6` | the cut prism and the boss with a cone on top | `Union` builds, boundary bound under 0.03 mm (fails red: the gate refuses) |
 
 `internal/meshbool/local_cap_side_internal_test.go` covers the seam directions and the tags `exactRuledTag` refuses;
-`internal/facetedrecord/cap_side_record_test.go` covers the binding; `TestFlushOutline` covers the seam radius and
+`internal/facetedrecord/cap_side_record_test.go` covers the binding; `TestR0cac97af61156063` covers the seam radius and
 its fallback to §4.3's corner radius.
 
 ## 21. Exact loft segment containment
@@ -2114,60 +2114,60 @@ the attribution of the result's faces, and it is not kept.
 
 | Test | Fixture | Asserts |
 |---|---|---|
-| `TestRevolveSeatClipsOnPlateTop` | a collared shaft seated in a centred and a lopsided plate | level 0.5, no overhang, whole axis and cap segments, every point on the kept side |
-| `TestRevolveSeatClipsOnPlateBottom` | the mirrored shaft hanging below a plate | level 0 and the part below kept |
-| `TestRevolveSeatChargesTangentWall` | a plate edge on the collar circle | overhang of four units in the last place of the band radius, and its volume and area charges |
-| `TestRevolveSeatRefusesNotchInsideCollar` | a thin notch whose tip lies inside the collar circle by two units in the last place | no seat |
-| `TestRevolveSeatRefusesUncontainedShaft` | collar past the plate edge or below it, plate clear of the shaft, level crossing a wall, section origin off the axis, plate across the axis | no seat |
-| `TestUnionSeatedRevolve` | the collared shaft seated in a lug flange whose hub arcs lie on the collar circle, in both operand orders | the flange and the part above in volume, within a bound under 0.01 mm³, with no diagnostics |
-| `TestUnionSeatedRevolveKeepsNoClippedProof` | the collar starting at the plate floor, a plate edge one unit in the last place inside the collar | no floor support or cap sides on the result, and the volume within its bound |
-| `TestUnionSeatedRevolveWallsWithoutOnePlane` | the same plate, its edge one unit in the last place inside the collar or touching it, in both operand orders, with the plate's normal along the axis and against it | the passed wall has no proven plane on the result and after a further Cut; every other plate face, and the touched wall, keeps its own |
-| `TestShellClosedReadsTheWallASeatPassed` | the same Union, its shaft cut off and one half cut away, with both normals and in both operand orders | `ShellClosed` refuses while the passed wall is left, and answers when the cut has taken it away |
-| `TestPlateSectionOfBallIsExact` | a ball of radius 15 centred 8 above a plate's top, whose sides touch the ball above that level; Intersect in both orders and the ball less the plate | two faces, the cap's volume `πh²(3R − h)/3` or the rest of the ball within a bound under 1e-6 mm³, a mesh at 0.01 mm, `Verify` Sound |
-| `TestBallLessBarThroughItsCentreIsExact` | a ball revolved about Z less a bar of radius 5 along X through its centre | two faces, the volume `4π/3·(R² − r²)^(3/2)` within a bound under 1e-6 mm³, a mesh at 0.01 mm, `Verify` Sound |
-| `TestBallOnRoundedPlaneKeepsItsRoute` | a unit ball revolved in a plane along (1, 1, 0), whose stored axis is unit to rounding only, less a bar along X through its centre | the ball is not restated: the volume bound stays above 1e-6 mm³ and holds the true volume |
-| `TestBallWithConeFromItsCentreIsExact` | a ball revolved about Z and a cone along X whose point is the ball's centre; Intersect in both orders and the ball less the cone | the spherical sector `2π/3·R³·(1 − cos 45°)`, or the ball less it, within a bound under 1e-6 mm³, and `Verify` Sound |
-| `TestPlateWithHolesSectionOfBallIsExact` | the same plate with four through holes clear of the ball, and with one of them under it | with the holes clear, one of them square, two faces, the cap's volume within a bound under 1e-6 mm³ and `Verify` Sound; with a hole under the ball, a volume below the cap's by more than 20 mm³; with a square hole around the ball's part in the plate, an error and no body |
-| `TestTurnedToolIsExact` | balls, rings, cones and rods turned by 11 to 200 degrees about their own axis or from one face of a box to another, cut or joined | faces, volume, area and centroid of the same body from a tool that never turned, each bound under 1e-9; two points located, a watertight mesh at 0.1 mm, `Verify` Sound |
-| `TestHolesInACircleAreExact` | six cones on a circle, each turned 60 degrees further, and the plate at 40 random places | the volume within a bound under 1e-9 mm³, and under 1e-7 mm³ after each move, with 12 faces |
-| `TestTurnedToolWithItsOwnPlacementMoves` | a plate and a cone that came to one slanted place by two ways, and one more move | the exact record first, and the right volume within its bound after the move |
-| `TestLeaningPartHoldsItsTrueCut` | a cone that leans by 2e-13 in a plate | the true cut at 32 angles, in fractions, lies within the charge of the record's cut end |
-| `TestCountersunkPlateIsExact` | a plate with eight countersunk and four plain holes, made with `Hole` on the face facing up, and with its plane drawn upside down | one flat face up, a cone and a cylinder for each countersink, the volume within a bound under 1e-6 mm³, the centroid's bound under 1e-10 mm, a mesh at 0.1 mm and `Verify` Sound without building the second shape |
-| `TestConeThroughPlateIsExact` | one cone through both faces of a plate | seven faces, the volume within a bound under 1e-6 mm³, a section between the faces, a mesh at 0.1 mm and `Verify` Sound |
-| `TestBentPipeOnPlateIsExact` | a handle above and below a plate, a handle on a plate with 49 holes, a bar with one free end | the closed volume and area within bounds under 1e-6, the face count, `Verify` Sound, and a fillet afterwards |
-| `TestTurnedToolsThroughEveryBoxFace` | a box drawn upright and lying down; a ball, a half ball, a cone, a cylinder, a stepped tool and a ring through each of its six faces, cut and joined | the faces by kind, the closed volume within a bound under 1e-6 mm³, each box face under its own name in its own plane with the area the tool leaves, and `Verify` Sound |
-| `TestJoinedPipeKeepsTheBooleanUnbuilt` | `Verify` and a turn of a plate with a handle | the ordinary Boolean stays unbuilt, and has the same faces when built |
-| `TestJoinedPipeRecordNeedsCleanFeet` | a bar sunk into the plate, also to a level that rounds, a tube, and bars through the plate, over its edge and on a hole | a record for the first alone, and the volume within its bound for all |
-| `TestFlangedBentPipeIsExact` | a flange at each end of a bar with one and with nine bends, flush with it or around an end inside, then a bore along the bar, also without flanges and with walls of 0.5 and 0.1 mm | the closed volume and area within bounds under 1e-6 before and after the bore, the names of the outer caps, the mass, its centre and the inertia of a tube with two rings before `Verify`, a mesh at 0.5 mm, and `Verify` Sound |
-| `TestBoredPipeRecordNeedsOnePath` | bores along another bend, as wide as the bar, ending inside, and with a loose end that runs into the bar | a record for the bore along the bar alone |
-| `TestFlangedPipeKeepsTheBooleanUnbuilt` | two flanges joined in both operand orders, and a bore through all | no step builds an earlier one's Boolean, and the faces of both shapes pair |
-| `TestTurnedHolesKeepTheBooleanUnbuilt` | queries, `Verify` and a further hole on a countersunk plate | the ordinary Boolean stays unbuilt until an operation needs it |
-| `TestBlendBesideTurnedHolesStaysExact` | a fillet, a chamfer, a chamfer of two distances and a further hole on a countersunk plate, beside the ordinary shapes | the closed volume within a bound under 1e-6 mm³ after each step, the same faces and names, `Verify` Sound with the second shape unbuilt |
-| `TestBlendBesideABallOrGrooveStaysExact` | a rounded upright edge of a cube with a ball, a half ball or a ring on its top, cut and joined | the closed volume within a bound under 1e-6 mm³, `Verify` Sound and the ordinary Boolean of both steps unbuilt |
-| `TestTurnedHolesInARoundedPlateAreExact` | a plate with four rounded corners, countersunk afterwards | the closed volume within a bound under 1e-6 mm³, and the same faces as the ordinary shape |
-| `TestBlendCountersinkRim` | the rim of a countersunk hole, alone, with the upright edges and after or before them, at two sizes | the closed volume within a bound under 1e-6 mm³, one more face and `Verify` Sound |
-| `TestBlendCountersunkTopInOneCall` | the rim and the whole top outline in one call | the volume and faces of the two calls |
-| `TestBlendCountersinkRimTooLarge` | a setback past the plate's edge or the wall's end | `ErrUnsupported` |
-| `TestBlendThatReachesATurnedHoleLeavesTheRecord` | a bevel that meets a countersink's circle | no record |
-| `TestCountersunkFlangeIsExact` | a flange with a hub: eight countersunk holes, a blind hole from below and a pin joined on, then turned | the closed volume within a bound under 1e-6 mm³ after each step, the kinds of all faces, ten points and `Verify` Sound |
-| `TestCountersinkNearTheHubGoesToTheMesh` | tools that touch the hub's foot or the rim, and one clear of the hub in the flange that cuts into it above | no exact record, and a stated bound that holds the true volume |
-| `TestCountersunkFlangeKeepsTheBooleanUnbuilt` | two holes in a flange and one from below in its hub, beside documents that allow no record, and tools that cross a wall | the record with the ordinary Boolean's faces and names, which stays unbuilt, or no record |
-| `TestHoldsReadsADiscAwayFromTheOrigin` | discs inside a section, over its edge and over one of its holes | only the disc strictly inside is held |
-| `TestTurnedHolesRefuseContact` | two countersinks whose circles touch or overlap, one that touches the plate's edge, one over a straight hole | the ordinary Boolean's body, its volume within its bound |
-| `TestTurnedHoleOpenings` | meridians with one and two openings, and with a second axis run, an arc over a cap, a ring, a flat step in a cap or a cut end within its charge | the openings found, or none |
-| `TestReachCountsALineBetweenTheLevels` | a cone that runs on past a cap | the radius at the cap when both ends are exact, and the far end's with its charge when one is cut |
-| `TestAxialPrismNamesSourceSegments` | a mapped four-sided prism, its normal along the axis and against it, its section turned by quarters | each mapped segment is the image of the source segment it names |
-| `TestSeatClearanceAndWinding` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; which carriers come strictly inside; winding inside and outside; walls facing out or in |
-| `TestBallMeetsHoledPlateExactly` | a ball and a plate with one hole, two holes and one clear of the ball, and ends of two sizes; both orders and a moved result | two flat faces, one sphere and a cylinder per hole inside, the volume within a bound under 1e-6 mm³, points in and on a hole, a mesh and `Verify` Sound |
-| `TestMovedRoundToolIsExact` | a ball and a cone cut from and joined to a box, a half ball, a torus and a stepped part, each moved by a step of whole millimetres or mirrored | the faces, the volume and its bound of the same part drawn in place, points in and out, a mesh and `Verify` Sound |
-| `TestMovedToolMakesASecondHole` | two moved cones cut one after the other from one plate | two cone faces and the volume within a bound under 1e-6 mm³ |
-| `TestRoundToolAtAnOddPlaceIsExact` | a cone cut from and a ball joined to a plate at 25, 25.1 and 33.3, drawn there and drawn at the origin and moved, a countersunk `Hole` there, and a plate moved by 0.1 | the faces, the volume within a bound under 1e-6 mm³ and `Verify` Sound |
-| `TestSpanOfReadsTheAxisInFractions` | plates about an axis at (16, 16): at 4, at 0.1, with their normal against the axis, and at height 0.1 | the axis in the section and the caps as exact fractions, and `Rounded` where a cap has no float |
-| `TestRoundToolAtAnOddHeightIsExact` | a cone and a stepped tool cut from a plate and a cone joined to it, their planes at the heights 0.1, −0.3 and 1/3 | the faces, the volume within a bound under 1e-6 mm³, a mesh, `Verify` Sound, and the same after a second hole |
-| `TestRoundToolMovedByAnOddStepIsExact` | a cone and a ball drawn at 25 and moved by 0.1 and 1/3, aside and in height, cut from a plate, and the ball joined to it | the faces, the volume within a bound under 1e-6 mm³, a located point, a mesh and `Verify` Sound |
-| `TestMovedCylinderIsExact` | a cylinder moved by 0.1 or 1/3, or drawn 0.1 beside its plane's origin: a hole, a pocket and a boss, then a second hole and a chamfer | the faces, the tool's names on the wall, the floor and the top, the volume within a bound under 1e-6 mm³, a located point, a mesh and `Verify` Sound |
-| `TestMovedHoleHoldsItsTrueAxis` | a stepped tool drawn at (25, 25) and moved by 0.1 and 1/3, and the drilled plate moved on by 1024 | each corner lies within its own bound of the true place, taken in fractions |
-| `TestTurnedHoleRimHoldsARoundedCap` | a cone that widens by 100 mm per millimetre, drawn at 0.1 and cut by the plate's top | the rim's corner lies within its bound of the true radius, taken in fractions |
-| `TestTurnedHoleRefusesAnEndAtARoundedCap` | a tool drawn at 0.1 that ends at the float beside the plate's top | no turned hole |
-| `TestRestatedKeepsTheSweep` | a plane under steps, mirrors, a shared rounded turn, steps that round and a relative map that stretches the normal | the exact lift of the plane, or a refusal |
-| `TestBallMeetsPlateHoleAtItsRim` | a hole that touches the rims of the flat ends from inside, and one that crosses them | not the record: a refusal or a mesh whose stated bound holds the true volume |
+| `TestR07d56953a3a9af41` | a collared shaft seated in a centred and a lopsided plate | level 0.5, no overhang, whole axis and cap segments, every point on the kept side |
+| `TestR845e8763cbd9d0b2` | the mirrored shaft hanging below a plate | level 0 and the part below kept |
+| `TestRc4a5424353835397` | a plate edge on the collar circle | overhang of four units in the last place of the band radius, and its volume and area charges |
+| `TestRcfafba8c297d8747` | a thin notch whose tip lies inside the collar circle by two units in the last place | no seat |
+| `TestR3bcd8bf83ab616e7` | collar past the plate edge or below it, plate clear of the shaft, level crossing a wall, section origin off the axis, plate across the axis | no seat |
+| `TestRef29b4c587c03084` | the collared shaft seated in a lug flange whose hub arcs lie on the collar circle, in both operand orders | the flange and the part above in volume, within a bound under 0.01 mm³, with no diagnostics |
+| `TestRdf7513cfdf3191b6` | the collar starting at the plate floor, a plate edge one unit in the last place inside the collar | no floor support or cap sides on the result, and the volume within its bound |
+| `TestR15ff4d6d955c11e9` | the same plate, its edge one unit in the last place inside the collar or touching it, in both operand orders, with the plate's normal along the axis and against it | the passed wall has no proven plane on the result and after a further Cut; every other plate face, and the touched wall, keeps its own |
+| `TestRb15d209e138ab0dc` | the same Union, its shaft cut off and one half cut away, with both normals and in both operand orders | `ShellClosed` refuses while the passed wall is left, and answers when the cut has taken it away |
+| `TestR32051ce87d39eabe` | a ball of radius 15 centred 8 above a plate's top, whose sides touch the ball above that level; Intersect in both orders and the ball less the plate | two faces, the cap's volume `πh²(3R − h)/3` or the rest of the ball within a bound under 1e-6 mm³, a mesh at 0.01 mm, `Verify` Sound |
+| `TestRd954e220c66f8ff6` | a ball revolved about Z less a bar of radius 5 along X through its centre | two faces, the volume `4π/3·(R² − r²)^(3/2)` within a bound under 1e-6 mm³, a mesh at 0.01 mm, `Verify` Sound |
+| `TestR2375163c461fd21e` | a unit ball revolved in a plane along (1, 1, 0), whose stored axis is unit to rounding only, less a bar along X through its centre | the ball is not restated: the volume bound stays above 1e-6 mm³ and holds the true volume |
+| `TestR377c163088786586` | a ball revolved about Z and a cone along X whose point is the ball's centre; Intersect in both orders and the ball less the cone | the spherical sector `2π/3·R³·(1 − cos 45°)`, or the ball less it, within a bound under 1e-6 mm³, and `Verify` Sound |
+| `TestR960f556dfb57d7ff` | the same plate with four through holes clear of the ball, and with one of them under it | with the holes clear, one of them square, two faces, the cap's volume within a bound under 1e-6 mm³ and `Verify` Sound; with a hole under the ball, a volume below the cap's by more than 20 mm³; with a square hole around the ball's part in the plate, an error and no body |
+| `TestRb67f5d43d0c36edb` | balls, rings, cones and rods turned by 11 to 200 degrees about their own axis or from one face of a box to another, cut or joined | faces, volume, area and centroid of the same body from a tool that never turned, each bound under 1e-9; two points located, a watertight mesh at 0.1 mm, `Verify` Sound |
+| `TestRd152b620164a67fa` | six cones on a circle, each turned 60 degrees further, and the plate at 40 random places | the volume within a bound under 1e-9 mm³, and under 1e-7 mm³ after each move, with 12 faces |
+| `TestRb8d634af14de8b26` | a plate and a cone that came to one slanted place by two ways, and one more move | the exact record first, and the right volume within its bound after the move |
+| `TestR4e9370fc2cf365b3` | a cone that leans by 2e-13 in a plate | the true cut at 32 angles, in fractions, lies within the charge of the record's cut end |
+| `TestRdbe2b618001d1956` | a plate with eight countersunk and four plain holes, made with `Hole` on the face facing up, and with its plane drawn upside down | one flat face up, a cone and a cylinder for each countersink, the volume within a bound under 1e-6 mm³, the centroid's bound under 1e-10 mm, a mesh at 0.1 mm and `Verify` Sound without building the second shape |
+| `TestRfd65fb319af9fab4` | one cone through both faces of a plate | seven faces, the volume within a bound under 1e-6 mm³, a section between the faces, a mesh at 0.1 mm and `Verify` Sound |
+| `TestR45bc4e6efec5d24f` | a handle above and below a plate, a handle on a plate with 49 holes, a bar with one free end | the closed volume and area within bounds under 1e-6, the face count, `Verify` Sound, and a fillet afterwards |
+| `TestR4890ec7a044c51fa` | a box drawn upright and lying down; a ball, a half ball, a cone, a cylinder, a stepped tool and a ring through each of its six faces, cut and joined | the faces by kind, the closed volume within a bound under 1e-6 mm³, each box face under its own name in its own plane with the area the tool leaves, and `Verify` Sound |
+| `TestRcd9a2c27e99b75db` | `Verify` and a turn of a plate with a handle | the ordinary Boolean stays unbuilt, and has the same faces when built |
+| `TestR06b5b188f8412748` | a bar sunk into the plate, also to a level that rounds, a tube, and bars through the plate, over its edge and on a hole | a record for the first alone, and the volume within its bound for all |
+| `TestR3c05c65bfb800597` | a flange at each end of a bar with one and with nine bends, flush with it or around an end inside, then a bore along the bar, also without flanges and with walls of 0.5 and 0.1 mm | the closed volume and area within bounds under 1e-6 before and after the bore, the names of the outer caps, the mass, its centre and the inertia of a tube with two rings before `Verify`, a mesh at 0.5 mm, and `Verify` Sound |
+| `TestR3b213d44b8685f1a` | bores along another bend, as wide as the bar, ending inside, and with a loose end that runs into the bar | a record for the bore along the bar alone |
+| `TestR0fb8b24838d73d91` | two flanges joined in both operand orders, and a bore through all | no step builds an earlier one's Boolean, and the faces of both shapes pair |
+| `TestR0c2c9e327b3d51e5` | queries, `Verify` and a further hole on a countersunk plate | the ordinary Boolean stays unbuilt until an operation needs it |
+| `TestRfae3b43acea523c1` | a fillet, a chamfer, a chamfer of two distances and a further hole on a countersunk plate, beside the ordinary shapes | the closed volume within a bound under 1e-6 mm³ after each step, the same faces and names, `Verify` Sound with the second shape unbuilt |
+| `TestR17ebb869870e069d` | a rounded upright edge of a cube with a ball, a half ball or a ring on its top, cut and joined | the closed volume within a bound under 1e-6 mm³, `Verify` Sound and the ordinary Boolean of both steps unbuilt |
+| `TestR082659e6082db540` | a plate with four rounded corners, countersunk afterwards | the closed volume within a bound under 1e-6 mm³, and the same faces as the ordinary shape |
+| `TestRb4d5f885c897e991` | the rim of a countersunk hole, alone, with the upright edges and after or before them, at two sizes | the closed volume within a bound under 1e-6 mm³, one more face and `Verify` Sound |
+| `TestR6d820ac1bc77a274` | the rim and the whole top outline in one call | the volume and faces of the two calls |
+| `TestRf869c45bca8683e2` | a setback past the plate's edge or the wall's end | `ErrUnsupported` |
+| `TestR73d88c26fb1269d9` | a bevel that meets a countersink's circle | no record |
+| `TestR22b4c1ef24616b2a` | a flange with a hub: eight countersunk holes, a blind hole from below and a pin joined on, then turned | the closed volume within a bound under 1e-6 mm³ after each step, the kinds of all faces, ten points and `Verify` Sound |
+| `TestR2cf22baa694532fd` | tools that touch the hub's foot or the rim, and one clear of the hub in the flange that cuts into it above | no exact record, and a stated bound that holds the true volume |
+| `TestR1901bbf1d4d6c484` | two holes in a flange and one from below in its hub, beside documents that allow no record, and tools that cross a wall | the record with the ordinary Boolean's faces and names, which stays unbuilt, or no record |
+| `TestRfed702d400ae488b` | discs inside a section, over its edge and over one of its holes | only the disc strictly inside is held |
+| `TestR42b2d8004deb02c4` | two countersinks whose circles touch or overlap, one that touches the plate's edge, one over a straight hole | the ordinary Boolean's body, its volume within its bound |
+| `TestR4a81632f89f94fd2` | meridians with one and two openings, and with a second axis run, an arc over a cap, a ring, a flat step in a cap or a cut end within its charge | the openings found, or none |
+| `TestRf419daea97ea793e` | a cone that runs on past a cap | the radius at the cap when both ends are exact, and the far end's with its charge when one is cut |
+| `TestRcd04cb0b7c83fc70` | a mapped four-sided prism, its normal along the axis and against it, its section turned by quarters | each mapped segment is the image of the source segment it names |
+| `TestRcea4ac8e0984788e` | lines, centred and offset arcs, reversed arcs, circles | exact clearance at and inside the radius; which carriers come strictly inside; winding inside and outside; walls facing out or in |
+| `TestR20c501c578d59087` | a ball and a plate with one hole, two holes and one clear of the ball, and ends of two sizes; both orders and a moved result | two flat faces, one sphere and a cylinder per hole inside, the volume within a bound under 1e-6 mm³, points in and on a hole, a mesh and `Verify` Sound |
+| `TestR828eac78200afb9d` | a ball and a cone cut from and joined to a box, a half ball, a torus and a stepped part, each moved by a step of whole millimetres or mirrored | the faces, the volume and its bound of the same part drawn in place, points in and out, a mesh and `Verify` Sound |
+| `TestRa6216453dafdeded` | two moved cones cut one after the other from one plate | two cone faces and the volume within a bound under 1e-6 mm³ |
+| `TestR845f138410f801bc` | a cone cut from and a ball joined to a plate at 25, 25.1 and 33.3, drawn there and drawn at the origin and moved, a countersunk `Hole` there, and a plate moved by 0.1 | the faces, the volume within a bound under 1e-6 mm³ and `Verify` Sound |
+| `TestRba1baf230a99d568` | plates about an axis at (16, 16): at 4, at 0.1, with their normal against the axis, and at height 0.1 | the axis in the section and the caps as exact fractions, and `Rounded` where a cap has no float |
+| `TestRa72d12ecb22c523d` | a cone and a stepped tool cut from a plate and a cone joined to it, their planes at the heights 0.1, −0.3 and 1/3 | the faces, the volume within a bound under 1e-6 mm³, a mesh, `Verify` Sound, and the same after a second hole |
+| `TestRa9ae57cb14be11c5` | a cone and a ball drawn at 25 and moved by 0.1 and 1/3, aside and in height, cut from a plate, and the ball joined to it | the faces, the volume within a bound under 1e-6 mm³, a located point, a mesh and `Verify` Sound |
+| `TestRcb53ceefd224722d` | a cylinder moved by 0.1 or 1/3, or drawn 0.1 beside its plane's origin: a hole, a pocket and a boss, then a second hole and a chamfer | the faces, the tool's names on the wall, the floor and the top, the volume within a bound under 1e-6 mm³, a located point, a mesh and `Verify` Sound |
+| `TestR873b51778978fe4f` | a stepped tool drawn at (25, 25) and moved by 0.1 and 1/3, and the drilled plate moved on by 1024 | each corner lies within its own bound of the true place, taken in fractions |
+| `TestR24a4e800d95228c1` | a cone that widens by 100 mm per millimetre, drawn at 0.1 and cut by the plate's top | the rim's corner lies within its bound of the true radius, taken in fractions |
+| `TestRd7690b733053ec23` | a tool drawn at 0.1 that ends at the float beside the plate's top | no turned hole |
+| `TestR71248b72424b9216` | a plane under steps, mirrors, a shared rounded turn, steps that round and a relative map that stretches the normal | the exact lift of the plane, or a refusal |
+| `TestR8f8a45debb5e08f9` | a hole that touches the rims of the flat ends from inside, and one that crosses them | not the record: a refusal or a mesh whose stated bound holds the true volume |

@@ -842,12 +842,12 @@ their velocities under each joint on the path once, and projects them onto six d
 rational-interval operations, and a few hundred sums over short dyadics per pair and interval. The
 readings are kept on the pose and serve both intervals it ends. On §10's three-joint arm at the defaults the
 reading closes at a step coarser than the verdict floor, where the travel bound alone refines to the reading
-floor (`TestVerifyLinkageThreeJointFlatMinimum`). The arm's box reads `Sound` in fewer than `4096` centres
-(§14.9's P2, `TestVerifyJointBoxThreeJointFlatMinimum`) in place of exhausting the budget (§14.7). The disc is
+floor (`TestRc6e92706ab500021`). The arm's box reads `Sound` in fewer than `4096` centres
+(§14.9's P2, `TestReadbfa9a28d25661`) in place of exhausting the budget (§14.7). The disc is
 unchanged. A box whose minimum sits at a corner of the box with a nonzero
 gradient (§14.8's clear crane box) still gains: its reading's upper end is a centre's gap, which no centre
 brings to the corner faster than linearly, but the lower end, the leaves' bounds, closes to second order,
-and the gate is met in fewer than `1024` centres (`TestVerifyJointBoxClearReading`).
+and the gate is met in fewer than `1024` centres (`TestR0e223e684d7695eb`).
 
 **The split axis.** Where a pair's bound over a cell or an interval is the projection bound, the joint
 whose halving lowers it most is the one with the largest share of its defect, `|n·v_{i,c}(m)|·h_i +
@@ -875,7 +875,7 @@ each of its ends, which is at least the minimum over it.
   than `1/1024`; the segment term closes the reading before the verdict floor. Red when the projection bound
   is dropped: the reading then refines to `1/16384` (§10). The reading floor's leg (§11) runs the same arm at
   `WithMotionTolerance(Scalar(1e-5))`: `Sound` with some interval narrower than `1/1024`
-  (`TestVerifyLinkageReadingFloor`).
+  (`TestRbf8ba70feeabc2cf`).
 - **Scene 13 — the pendulum (the remainder's leg).** A block `x ∈ [−5, 5], y ∈ [−50, −40], z ∈ [0, 10]`
   hangs from a revolute joint about `Z` through the origin and swings `0° → 90°` toward a wall
   `x ∈ [−100, 100], y ∈ [20, 40], z ∈ [−10, 20]` above the pivot. Its highest corner is `(5, −40)`, at
@@ -920,8 +920,8 @@ each of its ends, which is at least the minimum over it.
   `85·cos θ + 5`, a flat minimum of `5` mm upright, `5` mm above its segments' start points. Assert every
   `IntervalClear` interval at or below `90 − 85·cos θ` at its ends and the reading enclosing `5`; red when
   an outer loop with an arc is read at its start points. The internal tests of the hull bound
-  (`internal/linkagebound/projection_filter_test.go`: `TestHullDirectionBelowIsSound`,
-  `TestHullWitnessOfTurnedBoxes`, `TestAxialCandidatesNeverBeatCoordinateDirections`) pin its soundness and
+  (`internal/linkagebound/projection_filter_test.go`: `TestR0a238a4c608d14ab`,
+  `TestRa419dd2633ec90a3`, `TestReb3280f651a9c035`) pin its soundness and
   the witness direction of two turned boxes. No test reads `PrismHullPoints` or the displacement pad
   (`4·√3` times the largest displacement, `internal/linkagebound/hull.go`) directly.
 - **Agreement with `VerifyMotion`** (§11) is restated. At the endpoints alone, on motion §9's fixtures 1,
@@ -1084,7 +1084,7 @@ three-joint arm of one body per link, two fixtures and two declared elbow contac
 pose — `6` against the fixtures, one undeclared link-link pair, two declared — about `9 × 33` pair evaluations for a
 clear sweep, plus further poses to bracket each contact's onset.
 
-Measured on `BenchmarkVerifyLinkageThreeJointArm` (three stacked `50` mm links each turning `0° → 90°`,
+Measured on `BenchmarkR41f59acb5adb59c9` (three stacked `50` mm links each turning `0° → 90°`,
 the two elbows declared, a post `10` mm past the wrist and a far post): the declared elbows touch and
 publish nothing, the shoulder-wrist pair is settled by the layer exclusion (§5.7), and four pairs are
 evaluated per pose. At `WithResolution(Scalar(1.0/64))` the verdict settles in few poses,
@@ -1108,7 +1108,7 @@ coarse reads `Suspect` with a `DiagMeasurementBeyondTolerance` on it. A minimum 
 a pair whose gap does not change — makes every interval tie for the smallest bound, step 6 refines all of
 them, and the cost is linear in `1/Δs`: at most `16385` poses at the default reading floor, and fewer where
 the gate is met sooner (a disc of radius `5` spinning a quarter turn `7` mm from a wall about an axis
-`1e-9` mm off its own: `513` poses, asserted by `TestVerifyLinkageReadingFloor`). A body symmetric about its own joint
+`1e-9` mm off its own: `513` poses, asserted by `TestRbf8ba70feeabc2cf`). A body symmetric about its own joint
 (§5.2) has no travel under it, so
 the same disc on its axis certifies the whole drive from its two ends. The layer
 exclusion (§5.7) settles the common case of that shape, a stacked planar mechanism, before any pose:
@@ -1362,8 +1362,8 @@ link 2 under scene 1 at `s = 1/3` is `(48·cos 30°, 48·sin 30°, 0) + (48, 0, 
 a four-joint
 chain, the telescoping `τ`, the ideal pose of scene 1's forearm or a link-link gap's `η_A + η_B` widening in
 isolation; those are not implemented as unit tests. `apitest/linkage_test.go` covers them only through the
-scene verdicts (`TestVerifyLinkageFoldingArm`, `TestVerifyLinkageSweptBoxCoversAncestorTravel`,
-`TestLinkagePoseAt`).
+scene verdicts (`TestR172a3199134711e5`, `TestReb423d08545acc36`,
+`TestR7da31c29e941b62e`).
 
 Shard assignment of these tests and examples is owned by `agent-docs/testing.md`.
 
@@ -1753,7 +1753,7 @@ certify when `lo_m > τ_half`, so a clear region at gap `g` resolves into cells 
   of each joint's turn while `τ_half` shrinks only linearly with the cell, so step 6 crowds cells around
   that edge. Under the travel bound alone the default budget is exhausted: the box reads `Suspect`, the reading beyond
   tolerance and the budget finding raised. The
-  projection certificate (§5.8) bounds the gap over a cell to second order: the reading closes at a small half-span. With it the box reads `Sound` at the defaults (`TestVerifyJointBoxThreeJointFlatMinimum`). A stated
+  projection certificate (§5.8) bounds the gap over a cell to second order: the reading closes at a small half-span. With it the box reads `Sound` at the defaults (`TestReadbfa9a28d25661`). A stated
   `WithResolution` coarser than that half-span stops the reading coarse and reads `Suspect`. A caller
   who wants the verdict alone states `WithResolution`, which stops the reading at the same floor. The layer exclusion is
   what makes a planar stack cheap: a pair it settles costs no cell, and scene 1's arms without the wall
@@ -1894,7 +1894,7 @@ determinism; cancellation; pose deviation charged at a centre; `Configuration` p
 closed-form point and against `PoseAt` at `s = 1/3`. No test pins `τ_half`, the split-axis choice or the
 shallowest-first order on a hand-built tree, or the blocked allowance as `A·τ_half`; those are not
 implemented as unit tests. `apitest/linkage_box_test.go` covers them through scene 6's verdict and tiling
-(`TestVerifyJointBoxCrane`, `TestVerifyJointBoxBlocked`, `TestVerifyJointBoxBudget`).
+(`TestRfe4a0c870196f586`, `TestR0676f62a1482e72d`, `TestR77698d55bdc169eb`).
 
 Shard assignment of these tests and examples is owned by `agent-docs/testing.md`.
 
@@ -1905,7 +1905,7 @@ Shard assignment of these tests and examples is owned by `agent-docs/testing.md`
 | 1 (`linkage/box.go`; `internal/motionengine/engine.go`'s `evaluatePose` split into building a pose's groups and running its pairs, `intervalOutcome`'s pair walk and `conclude`'s status fold (both in `internal/motionengine/pair.go`) shared, `VerifyMotion` and `VerifyLinkage` bit-identical) | `JointBox`, `JointRange`, `JointBoxOption` with `MotionOption` embedding it, `WithCellBudget`, `JointConfiguration` and `Linkage.Configuration`; `VerifyJointBox` with the centre certificate, `CellClear`/`CellColliding`/`CellUndecided`, step 5's split rule and order, the floor and the budget, `Diagnostic.Cell`, `DiagJointBoxBudgetExhausted`, the settled pairs, held links and declared contacts over the box, the whole-box reading over the leaves as they stand; scene 6's verdict and tiling assertions at `WithResolution(Scalar(1.0/16))`, since every colliding cell splits to the floor, its example, the budget, one-joint and standing tests | a colliding region's interior: every colliding cell splits to the floor or the budget |
 | 2 | the blocked certificate and `CellBlocked`; scene 6's blocked assertions, still at `Scalar(1.0/16)` (§14.7), the blocked box, and the blocked allowance pinned per moving body | a clear box's whole-box reading at the default floor |
 | 3 | step 6: the whole-box reading's refinement, the reading floor and `ReadingResolution`, the margin; the clear box and its reading; the three-joint cost of §14.7 measured and recorded | a stated `WithResolution` too coarse for the reading; a gap constant along an axis, or a flat minimum, whose gate needs more than the budget |
-| P1 (`linkage/bound.go`: the corner velocities, `B_ij`, `Rem` and `L_n` over the six directions, read once per pose; `internal/motionengine/engine.go`: `Driver` gains an optional `Projection` per pair and interval, `intervalOutcome` (`internal/motionengine/pair.go`) takes the larger of the two bounds, `Single` supplies none, so `VerifyMotion` is bit-identical until M1; `linkage/verify.go`: the driver's bound for a tree, nil on a path with a dependent joint) | §5.8's interval form for `VerifyLinkage`; the three-joint drive, scene 13, scene 14; the agreement test restated; §10's measured counts, `TestVerifyLinkageReadingFloor`'s default leg and the benchmark's reported poses re-measured and recorded | the box's flat minimum (§14.7); a disc or a tilted contact still pays the travel bound's linear cost |
+| P1 (`linkage/bound.go`: the corner velocities, `B_ij`, `Rem` and `L_n` over the six directions, read once per pose; `internal/motionengine/engine.go`: `Driver` gains an optional `Projection` per pair and interval, `intervalOutcome` (`internal/motionengine/pair.go`) takes the larger of the two bounds, `Single` supplies none, so `VerifyMotion` is bit-identical until M1; `linkage/verify.go`: the driver's bound for a tree, nil on a path with a dependent joint) | §5.8's interval form for `VerifyLinkage`; the three-joint drive, scene 13, scene 14; the agreement test restated; §10's measured counts, `TestRbf8ba70feeabc2cf`'s default leg and the benchmark's reported poses re-measured and recorded | the box's flat minimum (§14.7); a disc or a tilted contact still pays the travel bound's linear cost |
 | P1b (`linkage/bound.go`: `jointStep` and the segment term in `projectionSide`; `linkage/verify.go`: the driver's steps per interval, negated from the far end) | §5.8's segment term on an interval no waypoint bends; the three-joint drive's `rel = 1e-5` leg and the reading floor's leg there; the out-and-back pin; the measured counts re-recorded | as after P1 |
 | S1 (`linkage/bound.go`: `bodySymmetryAxis`, `symmetricAboutJoint`; `linkage/verify.go`: the driver's per-mover symmetry and `pathOf`) | §5.2's symmetry rule in the drive's travel and projection bounds; the symmetric-body tests and the off-axis disc of §11 | the box's cells still charge a symmetric body's own joint, until the cell form takes the rule after P2 |
 | S2 (`linkage/boxcell.go`: `branchTerms` and `cellProjection` read `linkageDriver.pathOf`) | §5.2's symmetry rule in the cell form: `τ_half`, the blocked allowance and the projection bound; the symmetric body in a box (§14.8) | — |
@@ -2224,7 +2224,7 @@ as a `MotionParam` carries an angle.
 **A driver over many turns.** `Enclose` reduces an angle past `64` rad by whole turns before its series,
 up to `2^40` rad, with its claim unchanged, so a revolute driver may run any number of turns from the zero
 pose. A cell over many turns needs pieces in proportion: the crank-rocker's whole-drive cell over ten and a quarter
-turns exhausts `sketch`'s default budget of `4096` pieces (`TestVerifyLinkageLoopManyTurns`). Each ask whose range spans more than one turn of an angular driver therefore states
+turns exhausts `sketch`'s default budget of `4096` pieces (`TestR5927b2c1832154c0`). Each ask whose range spans more than one turn of an angular driver therefore states
 `WithMaxPieces` of `4096` (`loopchain.PiecesPerTurn`) per whole turn it spans, rounded up (`loopchain.PieceBudget`); every other ask keeps the
 default. The budget decides only how far `sketch` works before it refuses, never what it claims.
 
@@ -2743,9 +2743,9 @@ determinism of two reports as motion §9 test 7; cancellation at every depth of 
 `Enclose` call among them, returns `ctx.Err()` and no report. No unit test pins `MotionFrame.AtRange`, the dependent `|Δq_k|`, the canonical chain's cache keys, the
 zero-pose falsifier's refusal of a moved pin, the interval gate or the scene frame's axes; those are not
 implemented as unit tests. Their behaviour is covered through the scene tests: the straddle at a driver's
-zero crossing by `apitest/linkage_loop_drive_test.go` (`TestVerifyLinkageLoopCrossingZero` and the tests after
+zero crossing by `apitest/linkage_loop_drive_test.go` (`TestRba2fa22f6611c8e5` and the tests after
 it), the tilted frames by `apitest/linkage_loop_tilted_test.go`, and the refusals by
-`TestLinkageLoopRefusals` in `apitest/linkage_loop_test.go`. A slide's reading
+`TestR967b320e72d268b6` in `apitest/linkage_loop_test.go`. A slide's reading
 sense `s_k` against `u` is not a leg any fixture can fail: `u` is the slide's own sense on every side a
 dependent primary slide is read on, since only the primary slide's own drive half-turns the scene; nor
 is the zero whole-turn count of a horizontal distance, whose continued readings agree to the boxes' width.
@@ -3140,7 +3140,7 @@ agrees with its `Center.Values` within `1e-9` and with the closed form. Non-muta
 motion §9 test 7; cancellation at every depth, inside an `Enclose` call among them. No unit test pins `δ_j` on hand-made `M` and `H` (the code is `DependentCellDelta` in
 `internal/linkagebound/cell.go`), the split axis at scene 11's root or the stuck rule on a hand-built
 decomposition; those are not implemented as unit tests. `apitest/linkage_box_loop_test.go` covers them through
-the scenes (`TestVerifyJointBoxLoopGate`, `TestVerifyJointBoxLoopFold`, which asserts the stuck rule).
+the scenes (`TestR5dea999df86601ea`, `TestRa5729e14071c9a11`, which asserts the stuck rule).
 
 Shard registration of these tests follows `agent-docs/testing.md`.
 

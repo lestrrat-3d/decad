@@ -537,7 +537,7 @@ the angle `w`, with radii `lo` to `hi`, `dr = hi − lo`, slope `s` and `b = |s|
 - A cell between two groove edges has the same exact figure on every turn, so its charge is worked out once.
 - `departure`, which chooses the stations, is a plain float estimate. No bound is taken from it.
 
-**Tests.** `TestEachFacetKeepsItsCharge` measures every facet and rim chord of random shells against its own charge, on
+**Tests.** `TestR4533929ea7418ce0` measures every facet and rim chord of random shells against its own charge, on
 steps of up to a twelfth of a turn, with absolute local differences, so nothing cancels. Taking out any one of these
 terms fails it: the sagitta and the steepness term in the distance, in the volume and at the rims, both slope terms of
 the area and their bend. No sampled facet needs the squared turning error, the mean distance in the area, or the strip

@@ -434,12 +434,12 @@ the walked convention, and by its own contract a Union's boss root walks the bos
   the fixture's own radii (§2.2), and points just inside and outside a cap read on the right side.
 - Internal tests: the record proof (exact, near-tangent, kinked and cusped joints); the tangent end's rows measured
   against 200-bit roots, each within its margin; the apex box; refusals for a four-face corner with no proof and for a
-  joint neither capband test admits. The tests are `TestRecordTangentEnds` (`internal/brepmodify`), `TestProvenEnd`,
-  `TestTangentEndMarginCoversRounding`, `TestTangentEndApexBox`, `TestTangentEndSectionRefusals` and
-  `TestFourFaceCornerNeedsProof` (`internal/retainedblend`), and `TestJoinTurnSinSq` (`internal/capband`).
-- `TestStackedBrepViewFilletReachesRetainedBlend` has two subtests. `boss14-charged-carrier` builds the Ø14 boss's
+  joint neither capband test admits. The tests are `TestR51b6145f935b54f3` (`internal/brepmodify`), `TestR0c559d4480fb3e55`,
+  `TestR10232bf1d3500564`, `TestR21f8ceb32b8059cd`, `TestRfe11aaafe1a5473a` and
+  `TestR2e44eebbe8197e82` (`internal/retainedblend`), and `TestR33da699995929ae9` (`internal/capband`).
+- `TestRc76b55e23d0ecc2b` has two subtests. `boss14-charged-carrier` builds the Ø14 boss's
   root arcs. `fork` builds the fork notch at radius 0.5, while at 0.6 its setback point falls within `4·margin` of a
-  held vertex and refuses by R4's name. `TestBossRootFilletSpokedHub` builds Ø14 ("14 builds with tangent ends").
+  held vertex and refuses by R4's name. `TestRba11a61b4e2bc51f` builds Ø14 ("14 builds with tangent ends").
 
 #### 5.5.10 Files
 

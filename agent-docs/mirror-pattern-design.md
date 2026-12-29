@@ -58,11 +58,11 @@ These rows are the scenes that prism-boolean Part G cites by label. Each result 
 | M1 | L prism (1750 mm³) `Copy` across the plane x = 30 | analytic, `Exact` 1750 mm³, centroid x = 53.2143 (= 60 − 6.7857), bounds `Exact`, `Facing(+x)` one face, 17 of 18 edges convex on both bodies, mesh signed volume +1750, `Verify` `Sound`, wall measured, `Fillet` OK |
 | M1 | STEP of the mirrored L | analytic writer path |
 | M2 | `Union(L, mirror across the wall x = 20)` (touching along the wall) | `Union` takes the mesh path and refuses with `BooleanUnsupportedContact`: coplanar facets (the shared wall lies inside the union and the image is displaced). The mirror join (§5) builds this pair. |
-| M3 | `Union(L, mirror across x = 15)` (overlapping) | analytic (A3, A4): one lump, 3000 mm³ (`TestPrismUnionSharedWallMirroredL`), `Verify` `Sound` |
-| M4 | `Union(mirrored L, same-plane box)` | analytic through the re-wound record (A4); a box holding the image unions to the box (`TestPrismUnionReflectedOperandInsideBox`: 6 faces, 9000 mm³) |
-| M5 | `Cut(mirrored L, same-plane cylinder)` | analytic (A4), `Approximate`, one cylindrical face, 1750 − π·1.5²·10 mm³ within a bound under 1e-6 (`TestPrismCutReflectedTargetByCylinder`) |
+| M3 | `Union(L, mirror across x = 15)` (overlapping) | analytic (A3, A4): one lump, 3000 mm³ (`TestR10566477e710a2b1`), `Verify` `Sound` |
+| M4 | `Union(mirrored L, same-plane box)` | analytic through the re-wound record (A4); a box holding the image unions to the box (`TestR9865d417bd3a0cde`: 6 faces, 9000 mm³) |
+| M5 | `Cut(mirrored L, same-plane cylinder)` | analytic (A4), `Approximate`, one cylindrical face, 1750 − π·1.5²·10 mm³ within a bound under 1e-6 (`TestRd988b289cfaeec11`) |
 | M6 | `Transform(body, reflection).Do(ctx)` | analytic, input retired, one live body |
-| T1 | `Cut(mirrored L, mirrored cylinder)` (both reflected, proper relative map) | analytic through the shared-axis arm (A4), volume 1750 − π·1.5²·10 mm³ within a bound under 1e-9 (`TestPrismCutBothReflectedSharedAxis`) |
+| T1 | `Cut(mirrored L, mirrored cylinder)` (both reflected, proper relative map) | analytic through the shared-axis arm (A4), volume 1750 − π·1.5²·10 mm³ within a bound under 1e-9 (`TestRc06c5c8df3174731`) |
 | T2 | `Verify` on L beside an overlapping mirror | `Interfering`, one row of 500 mm³ (A3 reads the shared collinear walls as one carrier) |
 | T3 | `Verify` on L beside a separated mirror | `Sound`, clearance 20 mm |
 | M7 | partial revolve (270°) mirrored | same volume and bound, mesh winding outward, `Verify` `Sound` |
@@ -76,9 +76,9 @@ These rows are the scenes that prism-boolean Part G cites by label. Each result 
 | S5c | six cylinders `Copy`-rotated about the plate normal (60° steps) | six analytic cuts (every rotation here keeps the normal exact) |
 | P1 | hub ∪ six teeth placed by `RotationAround` (60° steps) | tooth 1 analytic; tooth 2 `BooleanUnsupportedContact` (§3.4 reroute, then coplanar facets) |
 | P2 | four disjoint pegs by `Copy` + `Union` | `Faceted`, 4 lumps, `Exact` 500 mm³, wall `unavailable`; as a `Cut` tool: `BooleanUnsupportedContact` |
-| W1–W4 | `Union` of two boxes sharing a wall (whole, partial, longer, 1 mm overlap with collinear walls) | analytic (A3): one prism of 2000, 1600, 3000 and 1900 mm³ (`TestPrismBooleanSharedWallBoxes`) |
+| W1–W4 | `Union` of two boxes sharing a wall (whole, partial, longer, 1 mm overlap with collinear walls) | analytic (A3): one prism of 2000, 1600, 3000 and 1900 mm³ (`TestRc828df1ec2418e87`) |
 | W5 | the same with no collinear walls | analytic, 800 mm³ |
-| W6 | `Cut` by a box sharing the wall | analytic (A3): the box is left, 1000 mm³ (`TestPrismBooleanSharedWallBoxes`) |
+| W6 | `Cut` by a box sharing the wall | analytic (A3): the box is left, 1000 mm³ (`TestRc828df1ec2418e87`) |
 
 ## 3. How a reflection is carried
 
@@ -605,7 +605,7 @@ also bounds the entity-quadratic contact passes of `RegionContact`, which a
 larger scene would run over every line pair.
 
 The box test is a decad-side 2D proof, a stated exception to CLAUDE.md's "ask
-`sketch`" default. It wins on cost (`BenchmarkGroupApartPairwise` proves 20 and 36 discs where one scene refuses) and is exact in the one direction it is used:
+`sketch`" default. It wins on cost (`BenchmarkRe53c403d9c32eba8` proves 20 and 36 discs where one scene refuses) and is exact in the one direction it is used:
 separation of two closed sets by an axis-aligned gap proves them apart, and
 the inflation makes the boxes contain every point the displaced record can
 reach. It never admits a pair that is not separated: anything overlapping,

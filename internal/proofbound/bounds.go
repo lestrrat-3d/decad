@@ -1080,14 +1080,14 @@ func SweptVolumeAllow(delta, areaUpper float64) float64 {
 // natural traversal already matches the parametrization the caller chose: a
 // straight LINE (trivially, chord(s)=curve(s) identically, both zero) or a
 // circular ARC under its own uniform-angle parametrization
-// (TestArcMatchedDeltaEqualsSagitta derives that equality analytically and
+// (TestRdb057e41e1f7a889 derives that equality analytically and
 // checks every step of the derivation over exact rationals, covering every
 // cell angle tessellation.ChordCount can produce). For any other curve kind under an
 // ARC-LENGTH parametrization the two provably DIFFER, by an amount that can reach the CHORD LENGTH
 // itself rather than the sagitta: a curve can hug its chord within an
 // arbitrarily small sagitta while packing almost all of its arc length into
 // one short span, so its arc-length-matched point sits far from the chord
-// point at the same s (TestCellChordCurveAreaUpperRefusesTheSagittaZigzag
+// point at the same s (TestR676800a156b947bb
 // pins the exact counterexample). A free-form span under its OWN
 // span-uniform native fraction is the one other case this derivation admits
 // today, discharged not by the sagitta but by freeform.SpanMatchedDeltaUpper
@@ -1417,7 +1417,7 @@ type CellAllows struct {
 // produced by the same CellChordCurveAreaFromSpans, CellTwistVolumeAllow,
 // XtwistQuarterUpper, and cellTwistAreaFromSpans helpers the individual entry
 // points call, under the same gates in the same order. All four numbers equal
-// their helpers' outputs; TestCellAllowsOfMatchesThePerBoundHelpers pins this
+// their helpers' outputs; TestR545f7138fd864388 pins this
 // over a randomized sweep. A broken SCALAR claim refuses the chord-curve area
 // reading alone: the twist readings do not take those operands, while a
 // non-finite CORNER refuses all four.

@@ -696,7 +696,7 @@ func (d *Document) retire(b *Body) {
 
 // producerAt is the identity the next successful operation called with ctx
 // will occupy. Every read of the producer counter goes through it, so the
-// counter's source is one place (see TestProducerCounterAccess).
+// counter's source is one place (see TestRbe8543ddc801705e).
 func (d *Document) producerAt(ctx context.Context) producerID {
 	return d.n.ProducerAt(ctx)
 }

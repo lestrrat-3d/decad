@@ -431,7 +431,7 @@ triangles to 1,321,696 and audit scans to 400 million. It checks connected
 orientation before building a result, and records the vertex-link and contact audits unrun.
 The station limit is `revolvemesh.SectorBoreMaxStations` (4,608). Chord sag grows with the square of the angular step,
 so a fitted-route join that starts at a quarter of the plain sag halves the step and doubles the stations.
-`TestSectorRingMaxStepStationCap` accepts rings of 2,304 and 2,368 stations and refuses one past the cap.
+`TestRba8b9165096b5d16` accepts rings of 2,304 and 2,368 stations and refuses one past the cap.
 The result audit proposes each copied face group and each half-annulus as a
 projected YZ patch. It proves each patch from the result triangles; failed
 proposals retain every pair. Only pairs inside a proven patch leave the exact
@@ -483,14 +483,14 @@ arc of a thick tube asks for more facets than `maxFacetsPerMesh` (65 536, `inter
 facet-contact work than `proofbound.MaxFacetPairTestsPerCall` (8 000 000) allows. Facets scale as 1/tolerance.
 
 A torus of major radius 4 and minor radius 1, unioned with a radius-1 stem ending on its tube centreline, at the
-pair tolerance exceeds those ceilings at sweeps of 60°, 180° and 300°. `TestUnionTorusArcWithStemCoarsensItsOperandPastTheCeilings`
+pair tolerance exceeds those ceilings at sweeps of 60°, 180° and 300°. `TestR91079246061b5b5e`
 (`apitest/revolve_operand_coarsening_test.go`) runs each: the union succeeds through the retry of §2, matches the
 grid-integrated volume, and reads a volume bound below 2% of the volume.
 
 A sweep's arc span meshes through the same revolve tessellator, so it meets the same ceilings. A U sweep (line, half
 turn, line) of a non-round section, cut by a full-turn groove round one leg, misses the exact groove route
 (`agent-docs/sweep-design.md` §19) and meshes the whole sweep at the pair tolerance. The half turn's mesh then passes
-the facet-pair audit ceiling, though the tool never reaches it. `TestCutSweepNonRoundGrooveCoarsensItsOperand`
+the facet-pair audit ceiling, though the tool never reaches it. `TestRffe99f5a1bec040c`
 (`apitest/sweep_operand_coarsening_test.go`) runs a flat-chord section and a section with a flat between tangent
 bevels: each cut succeeds through the retry of §2 and matches the analytic volume within the reported bound.
 

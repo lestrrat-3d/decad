@@ -39,15 +39,15 @@ type motionClip struct {
 // motionClips are the GIFs `go run . motion` writes, in README order. Each
 // caption in the README states only what the scene's tests assert:
 //
-//   - arm: TestLinkageClipTurnsAtTheStop (linkage_clip_test.go).
-//   - rocker: TestLinkageLoopClipTurnsAtTheStop and
-//     TestLinkageLoopClipMatchesSchedule (linkage_loop_clip_test.go).
-//   - tumble: TestTumbleTimeline (dynamics_clip_test.go).
-//   - parts-bin: TestPartsBinTimeline (dynamics_clip_test.go).
+//   - arm: TestRf98047a729c55930 (linkage_clip_test.go).
+//   - rocker: TestRb6f9ce0dffba5cbf and
+//     TestR951acb0e72ea2b75 (linkage_loop_clip_test.go).
+//   - tumble: TestRdd78e42ffcd5dd54 (dynamics_clip_test.go).
+//   - parts-bin: TestR00e94c4f7868321b (dynamics_clip_test.go).
 //
 // The linkage clips run at 64 fps and each GIF keeps every fourth frame, so
 // each keeps the first and last frames of the hold at the turnaround;
-// TestMotionClipsKeepTheTurnaround checks this.
+// TestR406add9e5113912a checks this.
 var motionClips = []motionClip{
 	{name: "arm", build: linkageMotion(foldingArmScene, 0), stride: 4},
 	{name: "rocker", build: linkageMotion(crankRockerScene, 0), stride: 4},

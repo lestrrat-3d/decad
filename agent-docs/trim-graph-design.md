@@ -676,7 +676,7 @@ Each increment is one PR carrying its tests and the doc changes.
 
 | Inc | Lands | `missing-features.md` rows | Gate to start the next |
 |---|---|---|---|
-| 1 | Lift, planar `anasurf`, planar `facemesh`, `trimrebuild`, closed inward Shell of a convex planar receiver | "Closed shell (`ShellClosed`) outside …" narrows | `TestTrimGraphClosedShell` green on CI |
+| 1 | Lift, planar `anasurf`, planar `facemesh`, `trimrebuild`, closed inward Shell of a convex planar receiver | "Closed shell (`ShellClosed`) outside …" narrows | `TestR6de701d08694a401` green on CI |
 | 2 | Shell openings on convex planar receivers | "`Shell` of a mesh Boolean result …" narrows | Task 9 test green |
 | 3a | Cylinder and sphere pieces and charts, Claim T, outward convex shell | both Shell rows narrow | a `design-doc-reviewer` pass on trim §5 with no blocking issue before merge; Task 13 tests green |
 | 3b | Curved receivers with closed-form curves; cone and torus charts | both Shell rows narrow | its tests green |

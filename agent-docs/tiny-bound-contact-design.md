@@ -412,7 +412,7 @@ form with these bounds. The ideal-feet enclosure of exact-chamfer §4.1–§4.2 
 - Class E/F reads of snapped facets take the exact path; facets with no snapped corner take today's float paths.
 - §7's corner check: one `Meet` per non-float corner of a candidate face.
 - Carriers: one pointer per face and group; three big integers and one rational per distinct plane.
-- Benchmarks (Task 8, Task 9): `BenchmarkMeshBooleanCrossing` (no snap) within 5%; new `BenchmarkCarrierFlush` (fixture
+- Benchmarks (Task 8, Task 9): `BenchmarkR9a0035783f897a80` (no snap) within 5%; new `BenchmarkCarrierFlush` (fixture
   K vs G through `booleaneval.Evaluate`, `Intersect`) reported before and after. Record the consumer dovetail stage wall
   time before and after (§11.5).
 
@@ -551,7 +551,7 @@ the exact path" (Task 11); the focused cases; no new root adapter.
 - **Files:** `agent-docs/tiny-bound-contact-design.md`, `agent-docs/layout/design-docs.md`.
 - **What:** Commit this doc and its layout row.
 - **Depends on:** none.
-- **Done when:** `go test . -run '^TestCLAUDEMDLayoutStaysCompact$' -count=1` passes.
+- **Done when:** `go test . -run '^TestRa94cbdf5051f9ef4$' -count=1` passes.
 
 ### Task 2: Carrier type and exact plane helpers
 
@@ -660,7 +660,7 @@ the exact path" (Task 11); the focused cases; no new root adapter.
 - **Done when:** `go test ./apitest/ -run 'TestCarrierContact' -count=1`,
   `go test -tags snappoison ./apitest/ ./internal/booleaneval/ -run 'TestCarrierContact|Carrier' -count=1` and
   `go test . ./apitest/ -run '^TestCI' -count=1` pass, and the PR carries `benchstat` of `BenchmarkCarrierFlush` and
-  `BenchmarkMeshBooleanCrossing` on Task 9's parent and on Task 9 (crossing within 5%).
+  `BenchmarkR9a0035783f897a80` on Task 9's parent and on Task 9 (crossing within 5%).
 
 ### Task 10: Section chamfer feet on their supports (Q2-N)
 
@@ -706,7 +706,7 @@ the exact path" (Task 11); the focused cases; no new root adapter.
   (§9 one sentence), `agent-docs/missing-features.md` (bounded contact without carriers; fillet feet).
 - **What:** state current behavior with pointers to this doc; no restatement.
 - **Depends on:** 12.
-- **Done when:** `go test . -run '^TestCLAUDEMDLayoutStaysCompact$' -count=1` passes.
+- **Done when:** `go test . -run '^TestRa94cbdf5051f9ef4$' -count=1` passes.
 
 ### Task 14: Consumer acceptance
 

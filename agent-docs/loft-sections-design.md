@@ -930,7 +930,7 @@ ring polygon by the area swept between ring and polygon, at most
 `(M_uu/(8 n_u²) + ρ)(B_u + 2ρ n_u)` per edge span, for each cap. Every term
 rounds upward into `AreaSlack`. This bound is first order in the cell size,
 unlike the second-order distance and volume bounds, and is loose at this
-resolution; `TestLoftSectionsTwistedRibbonKeepsVolumeAndMeshProof` pins only that the
+resolution; `TestR32f744d36e0e3506` pins only that the
 area bound stays below the area reading. The diameter
 bound is `2 max |C|_1 + (z_{n-1} - z_0)`, over every control point.
 
@@ -965,7 +965,7 @@ evaluation bit for bit. The ring spacing needed for the tolerance follows the bl
 in height, not the section spacing, so the triangle count follows the height and the
 tolerance and not the section count. `twistTargets` are tried finest first
 (0.02, 0.03, then 0.049 mm), and the first table at or under 500000 triangles
-is used (`TestTwistedSelectCountsFallsBackPastTheCeiling`); a loft none of them
+is used (`TestR80f42cdc969f57f9`); a loft none of them
 fits is refused. The bound is certified for any spacing; a coarser spacing
 can also meet 0.05 mm but denotes a different, smoother solid, because
 Catmull-Rom through undersampled tooth phases is not the helical tooth.
@@ -981,7 +981,7 @@ The route lives in `internal/smoothloft/` (patch algebra and admission, gatherin
 bounds) with glue in `loft_sections.go`. Every bound above is a closed-form rational
 expression over exact control nets, so the error bound is provable as stated. No numeric
 search or sampled residual admits input. For the 41-section ribbon of
-`TestLoftSectionsTwistedRibbonKeepsVolumeAndMeshProof` the test pins `MeshBound` at most
+`TestR32f744d36e0e3506` the test pins `MeshBound` at most
 0.05 mm and the volume bound under 2% of the reference volume.
 
 ## 14. Four-arc circle to fitted section

@@ -748,7 +748,7 @@ must survive the weld. Owner release for implementation is separate.
   and readings on both the baseline and a second pose. Check independently
   varied poses and strict admission, fit, chart, measurement and mesh guards
   with focused fixtures.
-- **Done when** `go test -race -run '^TestFreeformCut' .` certifies and
+- **Done when** `go test -race -run '^TestRd699968dbdd35a43' .` certifies and
   tessellates the native record from the real baseline, with degree at most
   24 and fit bound at most 0.0001 mm. The named tests take under 15 s combined
   on the Linux CI runner. Run at most two real `Cut` witnesses and keep the

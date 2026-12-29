@@ -786,12 +786,12 @@ the test computes independently.
 
 | Reading on the threaded body | Value |
 |---|---|
-| `Volume` | `Approximate`: the mesh boolean composes the cylinder operand's own chord `volSymDiff` at the pair tolerance, the coil's §8.2 term, and the rim terms of `agent-docs/faceted-vertex-bounds-design.md` §3. The published interval encloses the closed form above (`TestCoilThreadCutAndCoreUnionPreserveVolume`) |
+| `Volume` | `Approximate`: the mesh boolean composes the cylinder operand's own chord `volSymDiff` at the pair tolerance, the coil's §8.2 term, and the rim terms of `agent-docs/faceted-vertex-bounds-design.md` §3. The published interval encloses the closed form above (`TestR6863b0e934416833`) |
 | `Area`, `Centroid`, `Bounds` | `Approximate`, composed the same way |
 | faces | `Faceted` throughout: a boolean result loses analytic identity (`agent-docs/api-design.md` §6.1) |
 | `Verify` | `Validity` is `verifyrun.BodyValidityEvidence`'s structural boundary audit of the faceted result (every edge bounds two faces, every face has a loop). The faceted feature-scale guard of `agent-docs/payload-verification-design.md` §6.3 and §6.4 is design only, so validity does not read the crest-to-crest gap against `2·δ`. `Status` is the tolerance gate's answer over the composed bounds. The eight-turn end-reaching V-groove in `_gallery/thread.go` reads valid and `Suspect` on `Area`, `Volume` and `Centroid` |
 
-The thread fixtures of `apitest/coil_test.go` (`TestCoilThreadCutAndCoreUnionPreserveVolume`; the external one is
+The thread fixtures of `apitest/coil_test.go` (`TestR6863b0e934416833`; the external one is
 also `examples/thread_cut_example_test.go`) assert one lump, a `Volume` interval that encloses the closed form,
 and `ValidityValid`:
 
@@ -811,7 +811,7 @@ The independent end-clipped volume of a `T`-turn cut from an `R = 5`, length-`L`
 `π·(25L − 2T·Q − (4/3)·M⁻)`, where `Q = ∫ρ dA` over the profile inside `ρ ≤ 5` and `M⁻ = ∫ρζ dA` over its
 part below `ζ = 0`. The gallery's `T = 8` and `L = 14` make it `π·(350 − 16Q − (4/3)·M⁻)`. The screw sweep's
 lower angle is `max(0, −ζ/k)`, with `k = 1.5/(2π)`; the turns do not overlap, and the upper end stays below the
-blank's top. `TestCoilThreadEndClippedVolume` (`apitest/coil_test.go`) checks the same form on a two-turn cut
+blank's top. `TestR26cd10a98817d906` (`apitest/coil_test.go`) checks the same form on a two-turn cut
 from an `L = 5` cylinder. It computes `Q` and `M⁻` over exact rational coordinates and requires the published
 volume interval to hold the closed form at both endpoints of a π enclosure. This enclosure does not tighten the
 body's reported bound or change its tolerance verdict.
@@ -980,57 +980,57 @@ local model.
 
 **Tests that exist.**
 
-- `TestCoilPublishesSpringGeometry` (`apitest/coil_test.go`): a `1 × 1` square section at `ρ ∈ [2, 3]`,
+- `TestR98d1a86df49976ce` (`apitest/coil_test.go`): a `1 × 1` square section at `ρ ∈ [2, 3]`,
   `ζ ∈ [0, 1]` about the sketch's `V` axis, pitch `1.5`, `2` turns. `Volume` is within its bound of `10π`
   (bound plus `1e-12`), `Centroid` is within its bound of `(0, 2, 0)`, and `Bounds` spans `y ∈ [0, 4]`.
-- `TestCoilThreadCutAndCoreUnionPreserveVolume` (same file): the external and the internal thread of §9, one turn
+- `TestR6863b0e934416833` (same file): the external and the internal thread of §9, one turn
   each, give one lump, a `Volume` within bound of the closed form, and `ValidityValid`.
-- `TestCoilThreadEndClippedVolume` (same file): §9's end-clipped volume.
-- `TestCoilPublicRimsBoundTheirRenderedGeometry`: a round-wire spring (wire radius `0.5` at `ρ = 3`) publishes two
+- `TestR26cd10a98817d906` (same file): §9's end-clipped volume.
+- `TestR7aa1d90cafcad84b`: a round-wire spring (wire radius `0.5` at `ρ = 3`) publishes two
   `Circle3` rims of that radius and centre distance, and its mesh is boundary- and volume-verified.
-- `TestCoilPublicArcRimFollowsWalkSense`: a slot profile's arc rims are `Arc3`, concave, of the expected radius,
+- `TestR396e64bb44dd5443`: a slot profile's arc rims are `Arc3`, concave, of the expected radius,
   with the axis sign of the profile's arc orientation.
-- `TestCoilFullTurnArcPublishesClosedRims`: a whole-turn arc builds 3 faces and 2 edges, each a closed rim
+- `TestR3bd22771bec08104`: a whole-turn arc builds 3 faces and 2 edges, each a closed rim
   circle with two incident faces.
-- `internal/coil/coil_test.go`: `TestStationsAndTrig`, `TestTurnSinCosMemoMatchesTurnSinCos`,
-  `TestCoordsAndMoments`, `TestSegmentAreaAndLengths`, `TestCellDepartureUpper` and
-  `TestCellProofDensityEnclosesTheSampledGap` pin §5.2, §7 and §5.4's terms; `TestLoopsReadsLinePolygons` pins
+- `internal/coil/coil_test.go`: `TestR10d6e309098f3099`, `TestR7fff676f4602059b`,
+  `TestR7549403dd778180f`, `TestRae1ab676522ff45e`, `TestRad479aa746555c6e` and
+  `TestR916c2c311d8ebed0` pin §5.2, §7 and §5.4's terms; `TestRd6813c2b012557a1` pins
   the line station chain.
-- `internal/coil/line_chords_test.go`: `TestLinePlanKeepsShortLinesWhole` (the spring's annulus and band and a
-  thread flank keep one chord), `TestLinePlanCutsLongRadialLines` (shallow and steep radial lines at
+- `internal/coil/line_chords_test.go`: `TestR9e28b7de75329250` (the spring's annulus and band and a
+  thread flank keep one chord), `TestR9cd2abb8fd7c9348` (shallow and steep radial lines at
   `ρ ∈ [3, 11]`, `ρ ∈ [2.5, 14]` and `ρ ∈ [2.7, 11.3]`, and one at `ρ ∈ [0.5, 3]`, take graded chords whose
   exact `coil.CellDepartureUpper` meets the target, or the target the ceiling raises, with `c = 1`),
-  `TestLinePlanHonoursItsChordCeiling` (`LinePlan.MaxChords`) and `TestLoopsChordsLongLines` (§5.3's line
+  `TestR4ab0fef9aa260c16` (`LinePlan.MaxChords`) and `TestR8a20c7c224086450` (§5.3's line
   chords: exact corners, generated stations within their rounds, no sagitta, `Corners`).
-- `TestLoopsKeepsLinesWholePastTheAuditCeiling` (`internal/coilshell/loops_test.go`): the profile
+- `TestRe1fc14136f0c931c` (`internal/coilshell/loops_test.go`): the profile
   `ρ ∈ [0.5, 3]` is chorded at 2 turns, and held at one chord per line at 20 turns and when a derived coil asks
   for whole lines.
-- `TestCoilChordsLongRadialLines` (`apitest/coil_line_chords_test.go`): a rectangle `z ∈ [−5.4, 0]` at
+- `TestRe8cebdf260813de7` (`apitest/coil_line_chords_test.go`): a rectangle `z ∈ [−5.4, 0]` at
   `ρ ∈ [3, 11]` and at `ρ ∈ [2.5, 14]`, rising `4 mm` over `32.5°` and over `3.5°`, reads `Bounds` within
   `0.003 mm`, `Volume` within bound of `Θ·Q`, and dense samples of both helicoidal walls within the mesh's
   bound. With chording off, the bound check fails on all four.
-- `TestCoilSteepLongSpanStaysInsideTheAuditCeiling` (same file): a rectangle `ρ ∈ [2.7, 11.3]` falling `4 mm` per
+- `TestR0289ec0dc5184e88` (same file): a rectangle `ρ ∈ [2.7, 11.3]` falling `4 mm` per
   `3.5°` over `38°` builds inside the chorded wall budget, reads `Bounds` below `0.02 mm` (about `0.4 mm` with
   one chord per line) and `Volume` within bound of `Θ·Q`. With 256 chords per line the audit's pair ceiling
   refused it.
-- `TestCoilTrimmedRampWedgeJoinsRing` and `TestCoilTrimmedSteepWedgeJoinsRing` (same file): each wedge,
+- `TestRe7121f5103adb344` and `TestR5bd8eeaeedb4fb02` (same file): each wedge,
   trimmed to `z ≥ −0.4` by `Intersect` with a slab, joins a revolved ring (`ρ ∈ [2.5, 14]` for the
   `ρ ∈ [3, 11]` wedge, `ρ ∈ [2, 14.5]` for the `ρ ∈ [2.5, 14]` wedge) under `WithChainTolerance(0.1 mm)`. The
   trimmed wedge and the union enclose their closed-form volumes, and the union's box bound stays below
   `0.05 mm`. With chording off, both steep cases refuse at the chain-depth gate.
-- `internal/coil/arc_area_test.go`: `TestLoopsChordsArcs` (§5.3's arc chords and refusals),
-  `TestArcAreaEnclosesTheQuadrature` (§11.1's bracket against an independent quadrature of a whole circle and a
-  semicircle), `TestArcAreaWorkerCountsAgree` and `TestCellProofArcLegs`.
-- `internal/coil/gate_test.go` (`TestMagnitude`, `TestPreflight`: CS4 and CS8's counts) and
-  `internal/coil/side_test.go` (`TestProfileSide`: CS5).
+- `internal/coil/arc_area_test.go`: `TestR0f8e5010fcbabdff` (§5.3's arc chords and refusals),
+  `TestR7f74ebbccca3763e` (§11.1's bracket against an independent quadrature of a whole circle and a
+  semicircle), `TestR2e13813162116042` and `TestR16ee9d4fadf2ad22`.
+- `internal/coil/gate_test.go` (`TestRb623914a18c9f0ef`, `TestRcf146738a1c3f163`: CS4 and CS8's counts) and
+  `internal/coil/side_test.go` (`TestRa14f1633f441be61`: CS5).
 - `internal/proofbound/log_test.go`: `LnInterval`, `AsinhInterval` and `SqrtFixed` as §7.1 states.
-- `TestTessellateRestatesTheHeldShell` (`internal/coilshell/tessellate_test.go`): the mesh equals the held
+- `TestR17d9fe08eb13eb72` (`internal/coilshell/tessellate_test.go`): the mesh equals the held
   shell with each vertex's `vertexBound` its `β`, `Bound` equal to `δ`, closed triangles, wall roles
   `side(i, k)` and cap roles, `SymDiffOK` true, the held mesh's signed volume within `VolSymDiff` of the Pappus
   volume, `VolSymDiff` below one percent of it, a positive `AreaSlack`, and `ErrUnsupported`-class refusals below
   `δ`.
-- `TestCoilExportRoundTrips` (`export/coil_test.go`): STL, 3MF and STEP of a spring.
-- `TestVerifyCoilClearanceAgainstPrism` and `TestVerifyCoilClearanceAgainstUnsupportedRevolveIsSuspect`
+- `TestR11722cb298e37a01` (`export/coil_test.go`): STL, 3MF and STEP of a spring.
+- `TestR8f975f97240b8b15` and `TestRa96540976b4f898c`
   (`apitest/clearance_coil_test.go`): CD5's gap within its bound against a prism, and `Suspect` against a revolve.
 - `_gallery/thread.go` renders the eight-turn end-reaching V-groove during gallery CI and requires `ValidityValid`,
   `Suspect`, and exactly `Area`, `Volume` and `Centroid` tolerance diagnostics.
@@ -1080,7 +1080,7 @@ local model.
 - A groove started `pitch/4` below the cylinder's end plane builds, and the cut's `Volume` encloses
   `π·(500 − 6Q − (4/3)·M⁻)` at three turns. A coil cap flush with the start cap of a cylinder revolved through
   half a turn, in either sense, refuses with the boolean's hidden-tangency code.
-- `TestCoilThreadEndClippedVolume`'s leg to show failing: with the coil's per-turn advance scaled by `1.1`, the
+- `TestR26cd10a98817d906`'s leg to show failing: with the coil's per-turn advance scaled by `1.1`, the
   published interval no longer reaches the closed form.
 - `MassProperties` of the spring settles at the ladder's first step and its mass encloses `density·10π`.
 - The round-wire spring (wire radius `0.5` at `ρ = 3`, pitch `1.5`, `5` turns): `Volume` encloses

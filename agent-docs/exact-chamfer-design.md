@@ -41,7 +41,7 @@ Navigation, not authority.
 
 The gallery dovetail chamfers the two lip edges of a socket made by `Cut` (0.5 mm, edges along the slide axis, the
 flank tilted 10° from square). The `τ` path (§4.1's fallback) gives the chamfered socket a volume bound far above the
-socket `Cut` alone; the exact path pins growth at most `1e-11` (`TestRetainedLineChamferExact`).
+socket `Cut` alone; the exact path pins growth at most `1e-11` (`TestR756ccc080e04cc0d`).
 
 The lip edges take `retainedblend.Chamfer` → `rewriteLineEdge` (R1). The bound has one cause:
 
@@ -60,7 +60,7 @@ The lip edges take `retainedblend.Chamfer` → `rewriteLineEdge` (R1). The bound
    "exact rational arithmetic … rounded once" and "a vertex position bound is the rounding of that computation"; the
    code does neither for R1.
 
-The receiver's corners are exact enough for an exact construction: `TestRetainedLineChamferExact` asserts every vertex
+The receiver's corners are exact enough for an exact construction: `TestR756ccc080e04cc0d` asserts every vertex
 of the `Cut` socket has bound 0 before it chamfers. §4.1's carrier rule therefore finds zero-bound carriers.
 
 Two further facts bound what any Chamfer change can reach:
@@ -273,7 +273,7 @@ of it (faceted-vertex-bounds §2). The gates of §6.2 are unchanged, so `K` and 
 - Added work per R1 chamfer edge: four feet, each a fixed number of `big.Rat` operations plus one `SqrtFixed`, and one
   exact orientation per new facet already paid by `planeFacetVolume`. The mesh rebuild (`facetedrecord.Build`)
   dominates.
-- `BenchmarkRetainedLineChamfer` (`apitest/retained_blend_fillet_bench_test.go`) chamfers both lips of fixture S in one
+- `BenchmarkR1877915d0817c53d` (`apitest/retained_blend_fillet_bench_test.go`) chamfers both lips of fixture S in one
   call.
 - Smaller bounds can make later Booleans cheaper: the proximity pre-pass skips exact face pairs without a gather.
 
@@ -339,7 +339,7 @@ the mesh path. Tenon T: the prism through `(−5, 0), (5, 0), (6, 6), (−5, 6)`
 
 `requireVolumeChange` and `requireAreaChange` (`apitest/faceted_retained_blend_test.go`) require
 `growth >= 0`, because an R1 chamfer with exact feet grows the bound by 0; with growth 0, `InDelta` demands the exact
-change. `TestFacetedRetainedBlendStraight/concave_edges_at_a_wall's_foot` changes volume by exactly `−10` with growth 0.
+change. `TestR06aa81eb30c33f28/concave_edges_at_a_wall's_foot` changes volume by exactly `−10` with growth 0.
 
 ## 8. Risks
 
@@ -389,7 +389,7 @@ change. `TestFacetedRetainedBlendStraight/concave_edges_at_a_wall's_foot` change
 
 **Q5. Faces that state a plane displacement** (`AxialDelta` above 0) keep today's feet and the τ bound.
 
-- A. Keep the restriction. Gains: the existing pin `TestChamferChargesPlaneAxialDelta` (a stated
+- A. Keep the restriction. Gains: the existing pin `TestR40edd508ed624daa` (a stated
   displacement reaches the vertex bounds) holds. Costs: such chamfers keep the `τ`-sized volume bound.
 - B. Drop it. The carriers are true points, so the exact feet do not read the tags. Gains: exact feet there too.
   Costs: that test's pin changes.
@@ -405,11 +405,11 @@ acceptance run (§7.4) are not.
 
 | Part | Location |
 |---|---|
-| Feet and carriers (§4.1, §4.2) | `lineFoot`, `chamferFeetInput`, `exactChamferFeet`, `chamferCarriers` in `internal/retainedblend/line_exact.go`; unit tests `TestExactChamferFeet` (§7.1) |
+| Feet and carriers (§4.1, §4.2) | `lineFoot`, `chamferFeetInput`, `exactChamferFeet`, `chamferCarriers` in `internal/retainedblend/line_exact.go`; unit tests `TestR48f7bf281553cf37` (§7.1) |
 | Wiring (§4.3) | `rewriteLineEdge` in `internal/retainedblend/line_rewrite.go` |
-| Slab term (§4.4) | `work.cornerSlab` (`rewrite.go`), the `beta` parameter of `planeFacetVolume` (`plane_charge.go`); `TestPlaneFacetVolumeCornerBounds` |
-| Root tests (§7.2) | `TestRetainedLineChamferExact` in `retained_line_chamfer_exact_test.go` |
-| Benchmark | `BenchmarkRetainedLineChamfer` in `apitest/retained_blend_fillet_bench_test.go` |
+| Slab term (§4.4) | `work.cornerSlab` (`rewrite.go`), the `beta` parameter of `planeFacetVolume` (`plane_charge.go`); `TestRd7b35a5bec692b07` |
+| Root tests (§7.2) | `TestR756ccc080e04cc0d` in `retained_line_chamfer_exact_test.go` |
+| Benchmark | `BenchmarkR1877915d0817c53d` in `apitest/retained_blend_fillet_bench_test.go` |
 | Amended owners | `agent-docs/modify-design.md` Part E §5.0 step 1, §5.2, §6.3 |
 
 A change to this construction passes the Module boundary gate (`agent-docs/module-boundary.md`): owning section §4,

@@ -433,11 +433,11 @@ Exact is not required for pi. `Verify` must consume the tighter returned reading
 
 The public snapshot's Cut record must name the actual inputs and result. The Cut retires both original inputs,
 and the returned body's calculation does not depend on their live membership.
-`TestContainedCutUsesCertifiedSourceVolumeAndRecordsHistory` (`operation_history_volume_test.go`) implements this
+`TestR9ae4c0120a25f8c5` (`operation_history_volume_test.go`) implements this
 real fixture and checks the containment proof, mesh output, selected Volume, `Verify` reading and public Cut
 record. It also confirms the inputs retire while the result stays readable.
 
-`TestContainedCutUsesCertifiedSourceCentroid` (`operation_history_centroid_test.go`) implements the centroid
+`TestR18d0aa9656c5b71d` (`operation_history_centroid_test.go`) implements the centroid
 fixture with the same real cube, tilted cylinder, containment proof and public Cut. It checks a certified pi
 interval and source volume and centroid bounds against both candidate centroid balls in 3D. Both balls must
 enclose the reference, and the selected source-derived centroid must have a strictly smaller radius than the
@@ -530,8 +530,8 @@ checks apply those rules.
   publishes its zero-output record inside its existing locked liveness check. Private geometry-only builders are
   record-free.
 - Tests: Root `operation_history_test.go` covers the snapshot, face coverage, private construction and `Remove`
-  (`TestOperationHistorySnapshotAndFaceCoverage`, `TestPrivateConstructionKeepsBodiesAndProducerNumbersLocal`,
-  `TestOperationHistoryRemovePublishesZeroOutput`). Atomic-rejection tests compare handles and scalar counters,
+  (`TestRd1c697b1390b5d86`, `TestR6c0035b04aa4fb37`,
+  `TestR2a15eae659b9dd29`). Atomic-rejection tests compare handles and scalar counters,
   never whole topology graphs.
 - Acceptance: A snapshot cannot observe a record with missing outputs or partially retired inputs. Remove
   publishes no new producer identity. Failed calls leave public history and producer numbering unchanged; level
@@ -703,10 +703,10 @@ centroid of the shrunk faces. It appends one blend group with `Retained`, `Norma
 surface. An R1, R3 or R5 chamfer adds a `Plane`.
 
 A retained plane therefore reaches a later mesh Cut through mesh Booleans, exact-translation placements and
-retained blends. `apitest/faceted_plane_slab_test.go` (`TestFacetedPlaneSlab`) checks the Cut-then-Cut volume and
-rim-vertex bounds. Root `faceted_source_patch_test.go` (`TestFacetedSourcePatchSlabControl`) checks the same
+retained blends. `apitest/faceted_plane_slab_test.go` (`TestR7968d7265b109b05`) checks the Cut-then-Cut volume and
+rim-vertex bounds. Root `faceted_source_patch_test.go` (`TestR101de237ee93e87c`) checks the same
 scene against the full-displacement control of Task 7.1. Root `faceted_source_patch_blend_test.go`
-(`TestFacetedSourcePatchBlendThenCut`) checks the slab after a retained blend the same way. `Group.Source` names
+(`TestRcf55cb427043f1ee`) checks the slab after a retained blend the same way. `Group.Source` names
 the earlier patch a group descends from, and `Group.Origins` holds roles only.
 
 Phase 7 has four tasks, all implemented:
@@ -791,8 +791,8 @@ names go in shard 10 of `.github/test-shards.txt`.
   (`Members`).
 - Admission: Identity admits nothing. `retainedPlaneOf` reads the face's tag and bound only, and no route
   derives coverage from `Source`.
-- Fixtures: Root `faceted_group_source_identity_test.go` (`TestSplitPlaneSharesOneSourceRecord`,
-  `TestShiftedRetryGroupsKeepSource`) splits a retained top plane into two patches with a second cut. Both
+- Fixtures: Root `faceted_group_source_identity_test.go` (`TestR5f19f1db296ac034`,
+  `TestR458c8729670efe5f`) splits a retained top plane into two patches with a second cut. Both
   patches carry one record that names the top face, and their areas sum to the closed-form remainder within
   bounds. Cutting that result again turns the two patches into operand faces with equal `Origins` and gives them
   two distinct records with equal `Parent`. An untouched plane two Cuts later has the first Cut's record as
@@ -802,7 +802,7 @@ names go in shard 10 of `.github/test-shards.txt`.
 
 #### Task 7.4: Fallback fixtures
 
-- Files: root `faceted_source_patch_fallback_test.go` (`TestFacetedSourcePatchFallback`).
+- Files: root `faceted_source_patch_fallback_test.go` (`TestR729e69748f00d596`).
 - Fixtures: Each case runs with and without the option of Task 7.1. The control refuses in the P3 scene, so a
   case asserts that the real run refuses with the same touched bound and chord tolerance as the control, or
   builds where the control refuses, plus the volume's closed form within its bound when it builds. The later

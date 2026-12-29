@@ -138,7 +138,7 @@ spends the same `maxPreparedEscapeScans` distances (`PreparedMesh.reachesDeep`).
 
 A point whose chains all stop stays undecided, and so does one the held mesh
 puts inside in a distance query, which takes no path to a larger ball. The proof is only as sound as `B`: an understated `B` lets a chain
-pass a true boundary the held mesh does not show (`TestLocateByFreePath`).
+pass a true boundary the held mesh does not show (`TestRf4e65337d781428d`).
 
 The distance kernel tests the orthogonal projection onto each triangle's
 plane. If that projection lies in the closed triangle, the squared distance is

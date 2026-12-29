@@ -31,7 +31,7 @@ mesh's occupied-volume approximation. It claims no runtime reduction
 and no additional `MassProperties` admission.
 
 The first acceptance fixture is the real geometry in
-`operation_history_centroid_test.go`, `TestContainedCutUsesCertifiedSourceCentroid`:
+`operation_history_centroid_test.go`, `TestR18d0aa9656c5b71d`:
 a 20 mm cube minus a radius-1 mm, length-4 mm disk extrusion, rotated 20°
 about X and placed fully inside the cube. Assert improvement against the
 ordinary mesh calculation, not against a fabricated moment record.
@@ -430,7 +430,7 @@ geometric measurements. Concurrent queries read immutable evidence only.
 ### Copy acceptance and boundaries
 
 The first fixture builds the sources with `containedCutCentroidSources` and
-runs the real public Cut from `TestContainedCutSourceMassProperties`. It
+runs the real public Cut from `TestR660a671c78a113d0`. It
 copies that result with `CopyRotation`, center `(10,10,10)`, axis
 `(1,2,3)`, angle 37 degrees, and uses the real rebuild, original moment
 producer, frozen copy evidence, verified mesh and public `MassProperties`.

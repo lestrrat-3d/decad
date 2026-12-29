@@ -103,16 +103,16 @@ The message text of an error can differ where it prints an id. The claim covers 
 
 | Condition | Held by |
 |---|---|
-| C1 | `TestDigestTypeCoverage` walks the static type graph from `Body`, following each non-empty interface into every implementer in the module (`topo.Payload` among them). It fails on a `sync` or `sync/atomic` value, function, channel or unsafe pointer that `digestSkipFields` does not skip and `digestRefuseTypes` or `digestRefuseFields` does not refuse. It also fixes the set of `interface{}` fields, whose dynamic values the encoder checks at run time. `TestDigestSideTables` classifies every `Document` field as read or unread with a reason. |
-| C2 | `TestIdentityArithmeticAllowList` type-checks the module and lists every function that does more with an id than compare it for equality. Each is in an allow list with a reason: ids minted from the document counter, sign checks, text, and copies into the `digestIDFields` ints. A new one fails until it is read and listed. |
-| C3 | Each skipped cache is documented result-neutral at its declaration, and `TestBodyDigestStableAfterCaches` requires the digest unchanged after `Tessellate`, `Verify`, `LocatePoint`, `ContactPair` and an empty `Intersect`. |
-| C4 | `TestPairDigestRenumberedIDs` builds one construction after 1, 2 and 7 filler operations and requires equal digests and the same `Intersect` volume bits. A changed size and a different gap tolerance give different digests. |
+| C1 | `TestRd93c8edbb2588a5b` walks the static type graph from `Body`, following each non-empty interface into every implementer in the module (`topo.Payload` among them). It fails on a `sync` or `sync/atomic` value, function, channel or unsafe pointer that `digestSkipFields` does not skip and `digestRefuseTypes` or `digestRefuseFields` does not refuse. It also fixes the set of `interface{}` fields, whose dynamic values the encoder checks at run time. `TestR829b8f33d20b4bb3` classifies every `Document` field as read or unread with a reason. |
+| C2 | `TestRc072113d33d71d1a` type-checks the module and lists every function that does more with an id than compare it for equality. Each is in an allow list with a reason: ids minted from the document counter, sign checks, text, and copies into the `digestIDFields` ints. A new one fails until it is read and listed. |
+| C3 | Each skipped cache is documented result-neutral at its declaration, and `TestR7797541dc9ca88c2` requires the digest unchanged after `Tessellate`, `Verify`, `LocatePoint`, `ContactPair` and an empty `Intersect`. |
+| C4 | `TestR3862d9456eddcc2a` builds one construction after 1, 2 and 7 filler operations and requires equal digests and the same `Intersect` volume bits. A changed size and a different gap tolerance give different digests. |
 | C5 | Not tested. It is a property of the caller's process. |
 
-The pair relation is held by `TestPairDigestSharedSource` (two copies of one source against two copies of two
+The pair relation is held by `TestR71bf0650da85cc71` (two copies of one source against two copies of two
 identical sources: equal body digests, different pair digests), and the reuse a cache key needs by
-`TestBodyDigestMatchesMeshFingerprint` (equal digests exactly when the tessellations are bit-identical, over bodies
-built at several history positions and sizes). `TestBodyDigestIncludesHistory` requires equal geometry with
+`TestRc39a50c8f6f5abeb` (equal digests exactly when the tessellations are bit-identical, over bodies
+built at several history positions and sizes). `TestR2c44612c2c6972ef` requires equal geometry with
 different history to digest differently.
 
 ## 5. Refusals

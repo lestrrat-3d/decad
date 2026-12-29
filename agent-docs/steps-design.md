@@ -96,7 +96,7 @@ journal failed instead of allowing it to publish.
 outside a run, and refuses with `ErrStepScope`: a ctx that names no step of the active run (and marks the run
 failed), a finished step, an input body tagged with another step, a consumed body that was live before the run, and a
 consumed body tagged with another step. Every one of these refusals also marks the run failed, so a step that
-swallows the refusal still makes `RunSteps` return `ErrStepScope`. `TestStepCommitPathsGate` fails when a function
+swallows the refusal still makes `RunSteps` return `ErrStepScope`. `TestR4a120f2ace70be08` fails when a function
 that publishes or retires does not call it, and when a commit that lists a consumed input passes no consumed bodies.
 
 A feature that retires its input body when it finishes (`Infill` with a skin, the mesh prism route of `Draft`) gates
@@ -109,7 +109,7 @@ through the same gate.
 
 An aggregate read of the live set or the history makes a step's result depend on what other steps have committed so
 far. Each goes through a view: the bodies and operations from before the run, plus the step's own. Outside a run the
-view is the whole document. `TestLiveSetReadsGoThroughViews` fails on a call of `Live()`, a method value of `Live`, or a use of the `LiveSet`
+view is the whole document. `TestRc65c89fa4da965bc` fails on a call of `Live()`, a method value of `Live`, or a use of the `LiveSet`
 field outside `internal/topo`, except in the functions it lists. It reads syntax only, so a method value reached
 through a local alias of the node is not seen.
 
@@ -152,7 +152,7 @@ can commit. `WithStepIdentities` exists for tests and for a caller that wants a 
 | Block used up | `AdvanceProducer`, the sticky flag | `ErrStepIdentities`; the run is marked failed with `ErrStepIdentities` (never `ErrStepScope`), so a swallowed error still fails the run |
 | Two goroutines in one step advancing the producer cursor at once | `AdvanceProducer` compare-and-swap | `ErrStepScope`; the run is marked failed. Goroutines that take turns are not seen, so the determinism tests stay the check. |
 | Steps sharing Go variables | the race detector | CI runs every test under `-race` |
-| An id minted off the step goroutine in a way that reaches a committed body | nothing | No detector remains. The determinism test (`TestRunStepsDispatchOrderDoesNotChangeResults`) is the check. |
+| An id minted off the step goroutine in a way that reaches a committed body | nothing | No detector remains. The determinism test (`TestR05a746185d2d488c`) is the check. |
 | A full snapshot restored during a run | `restore` | The restore returns at once and changes nothing, and the run is marked failed with `ErrStepScope`. |
 | A step snapshot restored after its step finished while the run is active | `restoreStepLocked` | The restore changes nothing and the run is marked failed with `ErrStepScope`, because a partial composite may remain. After the run ended it is a silent no-op. |
 

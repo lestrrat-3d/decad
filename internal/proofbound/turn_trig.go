@@ -37,7 +37,7 @@ import (
 // far slower at the 2000-bit numerators this scale needs. The fixed-point
 // series is the same proof — every step is still an exact integer operation
 // with an explicit, charged truncation (TrigFixedSeries's own comment) — at a
-// large constant-factor speedup, and TestTurnSinCosIntervalEnclosesMathSincos
+// large constant-factor speedup, and TestRdefe02a8c4ab2fa7
 // is this file's own measurement of the resulting enclosure, rather than a
 // number asserted here. A caller that evaluates many stations in one call reads
 // the primitive through TurnTrigMemo, which runs each distinct first-octant

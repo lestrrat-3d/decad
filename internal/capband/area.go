@@ -32,7 +32,7 @@ import (
 // allowance, computed once at build time (internal/proofbound/bounds.go's proofbound.BandPatchAreaAllow)
 // from this patch's own held chord and slant, and it is zero wherever the
 // band's contour displacement is zero — an axis-aligned section's exact
-// miters — which is what keeps TestCapBlendPlanePatchVolumeIsExact's area
+// miters — which is what keeps TestRf04b7eb862f24335's area
 // arithmetic unchanged there.
 //
 // The SIDE level owes the same kind of allowance and both arms charge it:

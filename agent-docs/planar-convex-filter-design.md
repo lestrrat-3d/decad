@@ -29,7 +29,7 @@ forms:
 - `ν_i` is at or above `|n̂_i − n_i|` (`proof.DyadicFloatError`, zero when
   the component is a float).
 - `bound` is the error bound below, every operation rounded upward with the
-  package's directed operations (`mulUp`, `addUp`; `TestDirectedOpsBracketExact`
+  package's directed operations (`mulUp`, `addUp`; `TestR71d7c7367e4b1167`
   holds them).
 
 Per vertex (`convexPlane.behind`), in plain float64 arithmetic:
@@ -99,7 +99,7 @@ needs: an overflow to an infinity has no relative error.
 - `|P_i| ≤ 2⁵⁰³·2²⁵²`, and `s` is a sum of three of them.
 
 Without the guard a product can round to −∞ while the exact dot is positive,
-and `s = −∞` would pass `s ≤ −bound` (`TestConvexFilterRangeGuard`).
+and `s = −∞` would pass `s ≤ −bound` (`TestRb50c9feaedb5eb5c`).
 
 The guard has no lower limit. Tiny coordinates make the products underflow,
 which steps 2, 4 and 5 bound absolutely, and a normal component that rounds to
@@ -114,32 +114,32 @@ does.** A skip is taken only when `E ≤ 0`, which is exactly when the
 all-exact loop continues. So both loops visit the same pairs in the same
 order, return the same certificate, stop at the same pair, and charge the
 same polls. `stepLimit`, `proofbound.WorkBudget` charges and cancellation
-points are unchanged (`TestPlanarConvexStopsOnPoll`).
+points are unchanged (`TestRb0d14fd5dec5f82d`).
 
 ## Tests
 
 All tests live in `internal/pair/planar/planar_convex_test.go`.
 
-- `TestPlanarConvexMatchesExact` compares the certificate and poll count with
+- `TestRf8633ab25484a052` compares the certificate and poll count with
   the all-exact loop over convex and non-convex bipyramids and prisms, vertices
   on, one ulp in front of and one ulp behind a facet plane, jittered rings, an
   inexact translation and shear, and power-of-two scalings from `2⁻¹¹⁰⁰` to
   `2¹¹⁰⁰`. It checks every skipped pair's exact sign, and on the regular
   bipyramid that every pair but a triangle's own corners is skipped.
-- `TestConvexPlaneBehindIsSound` checks each skip against the exact sign over
+- `TestRc96ef0a012f04efd` checks each skip against the exact sign over
   vertices within rounding of their plane, at scales from subnormal products
   to the guard, with float and with inexact coordinates.
-- `TestConvexFilterRangeGuard` and `TestConvexPlaneUnderflowedNormal` hold the
+- `TestRb50c9feaedb5eb5c` and `TestR484227d5440cc8fb` hold the
   guard and the normal's rounding term on inputs built to defeat each.
-- `BenchmarkPlanarConvex` times a bipyramid over an 800-gon and a prism over a
+- `BenchmarkR234dc4b0458f4cd9` times a bipyramid over an 800-gon and a prism over a
   400-gon.
 
 Each leg below was deleted in turn and turned the named test red:
 
-- The range guard: `TestConvexFilterRangeGuard`.
-- `5ε` set to zero: `TestConvexPlaneBehindIsSound`, `TestPlanarConvexMatchesExact`.
-- `R_i` left at zero: `TestConvexPlaneBehindIsSound`, `TestPlanarConvexMatchesExact`.
-- `ν_i` left at zero: `TestConvexPlaneUnderflowedNormal`.
+- The range guard: `TestRb50c9feaedb5eb5c`.
+- `5ε` set to zero: `TestRc96ef0a012f04efd`, `TestRf8633ab25484a052`.
+- `R_i` left at zero: `TestRc96ef0a012f04efd`, `TestRf8633ab25484a052`.
+- `ν_i` left at zero: `TestR484227d5440cc8fb`.
 - The whole bound replaced by zero: all three of the tests above.
 
 The `2⁻¹⁰⁷³` floor is the one term no test can show ("Error bound"). The

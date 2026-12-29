@@ -63,7 +63,7 @@ import (
 // dedicated proven term for it (chordLocusResidualAllow below gathers this
 // patch's own inputs to it), added into the bound whenever the two windows
 // genuinely differ and left at its own zero, unchanged, wherever they
-// coincide. TestCapBlendErosionFamilyVolumeBoundEncloses judges the composed
+// coincide. TestRd3bfad9204d796a8 judges the composed
 // bound against an independent erosion-family reference, including the
 // setback-limit family this term exists for.
 func patchRawFlux(g Patch) proofbound.BoundedScalar {

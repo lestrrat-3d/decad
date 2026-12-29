@@ -818,7 +818,7 @@ operand's membership across it. Read as an edge of the named operand alone,
 the span is one the other operand's propagation may cross: the tooth-only
 cell then inherits "inside the hub" from the hub's cell across the tooth's
 own root arc, so `Intersect(hub, tooth)` would publish the whole tooth
-(`TestPrismBooleanToothTouchingHubDoesNotOverlap`) and `Verify` would report the touching pair
+(`TestR5ad49bbc3879cb68`) and `Verify` would report the touching pair
 `Interfering`. A
 window no single partner explains leaves the scene unresolved (§4.4).
 
@@ -1080,7 +1080,7 @@ ordinary Union with its own proofs.
 An attempt that is abandoned costs the joins it made. The mesh bound composes
 over fewer steps, and each pair meshes its curved inputs at a chord sized to that
 pair, so the bounds normally come out tighter than the chain's
-(`apitest.TestUnionManyMeshBoundTighterThanPairs`).
+(`apitest.TestR07f9331583d5d9cd`).
 
 ## 5. Authentication
 
@@ -1911,9 +1911,9 @@ areas, residuals), never merely "it ran" — CLAUDE.md's own rule.
   target and tool whose own consumed segments are whole, the only case this
   claim holds for (§4.2's own qualification).
 - A trimmed source segment's walked endpoint is charged (§7's δ_walk). Two tests pin it:
-  `TestReflectedRewindReversesLoopAndChargesTrimmedLine` (`internal/prismcells`) asserts that
+  `TestRb712a2e8d889f502` (`internal/prismcells`) asserts that
   `prismcells.WalkChargeOf` is positive for a `LineSeg` ranged to `TEnd: 0.5` and that `RewindLoop` returns that
-  same charge bit for bit, and `TestCleanNestingCutRecordNarrowedLines` asserts that a clean-nesting `Cut` over
+  same charge bit for bit, and `TestR652d77ba843ba96c` asserts that a clean-nesting `Cut` over
   lines narrowed to `0.25..0.75` carries a walk allowance in its carrier record's entries. No test yet runs a
   trimmed-fragment operand through `Union`, `Cut` and `Intersect` and compares each published bound with an
   exact `math/big.Rat` residual, and none checks that the all-whole variant publishes a `sectionDelta` of exactly
@@ -1923,7 +1923,7 @@ areas, residuals), never merely "it ran" — CLAUDE.md's own rule.
   one ulp short of `1` refuses all three ops (`ok == false`, no error), while the same pair with the bound
   recorded exactly resolves analytically. `ProfileHasTrimmedCircularSource` (`internal/prismcells/charges.go`)
   implements the refusal; no test pins it through a boolean. The only test with `TEnd: math.Nextafter(1, 0)` on a
-  `CircleSeg` is `apitest` `TestRegionMomentsRejectMalformedTopology`'s `NearlyFullCircle` row, which asserts
+  `CircleSeg` is `apitest` `TestR125a4f6a564289d4`'s `NearlyFullCircle` row, which asserts
   `decad.ErrDegenerate` from the moment readers.
 - Exactness, one test per §7 arm: a line-only merged section over operands
   that share a frame AND whose merge cut nothing (a contained footprint)
@@ -2154,26 +2154,26 @@ its source surface tags.
 | S4a | plate `Cut` through hole, both on XY | analytic | 7 faces, closed-form volume bound |
 | S4b | 20×20×10 plate with Ø4 through hole, then `Cut` Ø8 counterbore from z = 7 | analytic | 9 faces, volume 4000 − 76π mm³ within its published bound (`apitest/counterbore_test.go`) |
 | S4c/d | the same counterbore first, then the Ø4 through hole inside it | analytic | the same 9 faces and bounded volume |
-| S5 | plate `Cut` by six `Copy`-translated cylinders | analytic | at the survey commit: six results, `sectionDelta > 0`: `Fillet` refuses, wall `undecided`. Today the cut still records no carrier record, because §5.4 of Part K needs the identity re-expression (`prismcells.CleanCutRecord`) and a translated tool is not one. The `Fillet` refusal therefore stands. No test asserts this fixture; `TestChamferPlateAfterPatternSocketCut` pins the same refusal for the loops of rotated pattern sockets |
+| S5 | plate `Cut` by six `Copy`-translated cylinders | analytic | at the survey commit: six results, `sectionDelta > 0`: `Fillet` refuses, wall `undecided`. Today the cut still records no carrier record, because §5.4 of Part K needs the identity re-expression (`prismcells.CleanCutRecord`) and a translated tool is not one. The `Fillet` refusal therefore stands. No test asserts this fixture; `TestR5b9bd75de1647426` pins the same refusal for the loops of rotated pattern sockets |
 | S5b | the six holes each drawn in a sketch | analytic | closed-form bound, `Fillet` OK |
 | S6a | filleted box `Cut` by a cross cylinder | mesh | `Faceted` faces, mesh-bounded volume |
 | S6b | filleted box `Cut` by a same-plane cylinder | analytic | closed-form volume bound |
-| S7 | two Ø10 cylinders crossing at right angles, `Union` and `Cut` | mesh | at the survey commit: `Faceted`, mesh-bounded volume. Not asserted by a test for equal diameters. `TestSectionMeshBooleanHistoryRefusesCutCurves` shows the mesh path for a Ø12 and a Ø8 cylinder crossing at right angles |
+| S7 | two Ø10 cylinders crossing at right angles, `Union` and `Cut` | mesh | at the survey commit: `Faceted`, mesh-bounded volume. Not asserted by a test for equal diameters. `TestR232d322ed8da033c` shows the mesh path for a Ø12 and a Ø8 cylinder crossing at right angles |
 | S8 | sphere r = 10 `Cut` by a box, or by a Ø6 cylinder | mesh | `ErrUnsupported`: "more than 65536 facets in one revolve mesh" at the pair tolerance (`revolveproof` `maxFacetsPerMesh`) |
-| S9 | box `Intersect` the same box rotated 45° about z | mesh at the survey commit; analytic with A6's charge | `BooleanUnsupportedContact` (coplanar caps) at the survey commit; an analytic octagonal prism with 10 faces and an `Approximate` volume now (`TestPrismIntersectRotatedBoxBuildsAnalyticOctagon`). Rotated 90° at the survey commit: "come within the chord tolerance without provably interpenetrating" |
+| S9 | box `Intersect` the same box rotated 45° about z | mesh at the survey commit; analytic with A6's charge | `BooleanUnsupportedContact` (coplanar caps) at the survey commit; an analytic octagonal prism with 10 faces and an `Approximate` volume now (`TestR2091777946dcabf5`). Rotated 90° at the survey commit: "come within the chord tolerance without provably interpenetrating" |
 | S10 | box `Cut` by a cylinder on a plane tilted 30° | mesh | 7 `Faceted` faces, mesh-bounded volume |
 | S11 | 60×20×10 bar, three cross holes at x = 10, 30, 50 | mesh | holes 1–2 build; hole 3 refuses because the target's held mesh bound where the pair meets exceeds the pair tolerance. Both long side walls carry that bound over their whole face; the box's other faces carry 0 |
 | S12 | two disjoint boxes `Union` | mesh at the survey commit; multi-region prism with A5 | `Faceted`, 2 lumps, `Exact` volume, wall `unavailable` at the survey commit; two lumps, `Exact` volume and no `Faceted` face now (§9, A5 N-hole cut) |
 | S12c | two boxes touching at one vertical edge | mesh | `BooleanUnsupportedContact` |
-| W1–W4 | two boxes sharing a wall (whole, partial, longer, 1 mm overlap with collinear walls) | analytic | RB1 `ErrUnsupported`: the arrangement reports an invalid region at the survey commit; one analytic prism now (A3, `TestPrismBooleanSharedWallBoxes`) |
+| W1–W4 | two boxes sharing a wall (whole, partial, longer, 1 mm overlap with collinear walls) | analytic | RB1 `ErrUnsupported`: the arrangement reports an invalid region at the survey commit; one analytic prism now (A3, `TestRc828df1ec2418e87`) |
 | W5 | two boxes overlapping with no collinear wall | analytic | builds |
-| W6 | box `Cut` by a box sharing its wall | mesh at the survey commit; analytic with A3 | `BooleanUnsupportedContact` at the survey commit; an analytic prism now (`TestPrismBooleanSharedWallBoxes`) |
+| W6 | box `Cut` by a box sharing its wall | mesh at the survey commit; analytic with A3 | `BooleanUnsupportedContact` at the survey commit; an analytic prism now (`TestRc828df1ec2418e87`) |
 | B1 | box `Cut` by a 10×10 square cross slot | mesh | 10 `Faceted` faces, exact-integral volume |
 | B2 | Ø20×40 rod `Cut` by a 4 mm keyway box | mesh | 7 `Faceted` faces, mesh-bounded volume |
-| B3 | plate `Union` Ø10 boss standing on its top (z 10..25) | mesh at the survey commit; A1 stacked prism | `BooleanUnsupportedContact` (held facets within tolerance) at the survey commit; an analytic stacked prism now (`TestStackedUnionBossOnPlate`) |
+| B3 | plate `Union` Ø10 boss standing on its top (z 10..25) | mesh at the survey commit; A1 stacked prism | `BooleanUnsupportedContact` (held facets within tolerance) at the survey commit; an analytic stacked prism now (`TestRacbd117776802d21`) |
 | B4 | plate `Union` the boss rooted inside (z 5..25) | mesh | 8 `Faceted` faces, mesh-bounded volume, no analytic edge |
 | B5 | plate `Union` a side pin whose end cap lies in the plate's face | mesh at the survey commit; class B "Flush cap contact" when both are perpendicular datum-placed prisms | `BooleanUnsupportedContact` at the survey commit; analytic brep now |
-| P1 | hub ∪ six teeth placed by `RotationAround` | analytic → mesh | tooth 2 `BooleanUnsupportedContact` (prism-boolean §3.4 reroute) at the survey commit. A tooth whose root arc lies on the hub circle still falls back to the mesh path and refuses with `ErrUnsupported`, "held facets come within the chord tolerance" (`TestPrismUnionToothOnHubCircleFallsBackAtTheTangentRoot`); a rotated tooth rooted inside the hub builds analytically (`TestPrismUnionRotatedToothBuildsAnalytic`) |
+| P1 | hub ∪ six teeth placed by `RotationAround` | analytic → mesh | tooth 2 `BooleanUnsupportedContact` (prism-boolean §3.4 reroute) at the survey commit. A tooth whose root arc lies on the hub circle still falls back to the mesh path and refuses with `ErrUnsupported`, "held facets come within the chord tolerance" (`TestRf26ac0dcb042e96d`); a rotated tooth rooted inside the hub builds analytically (`TestRc64c844897563f34`) |
 | P2 | plate `Cut` by a four-lump faceted tool | mesh | `BooleanUnsupportedContact` |
 | M2–M5, T1 | reflected operands (mirror §2) | mesh | coplanar refusal, or a `Faceted` result |
 
@@ -3532,7 +3532,7 @@ whole line's carrier without changing that line's authored endpoint.
 Every shared span the reading does record must also pass
 `prismcells.CoincidentReading.ExactLineCarriers`: both recorded lines lie on
 precisely one line. A lower or upper hole's edge a hair off the
-other side's edge (a 5e-13 mm offset in `TestCoincidentReadingRequiresExactFiniteLineContact`) misses, in either orientation. A span on a circle carrier,
+other side's edge (a 5e-13 mm offset in `TestR0c66094db2f74d2c`) misses, in either orientation. A span on a circle carrier,
 an arc of one side lying on a circle of the other, has no exact line, so the
 same reading misses it. Two crossing axis-aligned lines meet at their exact
 levels, and with both checks such a vertex is exact. A line crossing a circle
@@ -3633,7 +3633,7 @@ images. A later `Cut` keeps its target's notches and a `Union` or `Intersect`
 those of both operands, each only while a face of the result descends from the
 tool's; a marked tool gives a `Cut` nothing. Its body takes the operand roles `boolupstream.Attach`
 gives every analytic hit.
-`TestSideNotchCutTangentFork` pins the tangent route.
+`TestR99e5d0709bbd873f` pins the tangent route.
 
 A9 lifts A7's scope gates, not its soundness. A7's engine already states a
 wall split at an interface on the outer ring as on a hole ring, and every
@@ -4549,7 +4549,7 @@ source line or arc also carries the cut parameter's displacement through
 `revolveplan.Payload.Carriers` (Part K §5.2, "Common-axis Boolean"), and refuses
 without one (`revolveplan.RequireExactSection`;
 `apitest/revolve_groove_blend_test.go`,
-`TestRevolveGrooveRoundedCornersTakeBlends`). A kept
+`TestR1c8571cc1940ff2f`). A kept
 wall retains its source face's origins; a coincident wall retains both source
 faces' origins. Every shared span must lie on exactly the same recorded
 carrier (`prismcells.CoincidentReading.ExactCarriers`). Sketch's identity band
@@ -4624,10 +4624,10 @@ leaves the scene unresolved (A3): nothing states which wall stands for it, or on
 which side of that wall the operand lies. Such a pair misses for all three
 operations, whichever operand holds which arc, and continues to the mesh path,
 which builds a body that Verify leaves undecided
-(`TestSharedArcUlpRadiiMissEveryExactRoute` for the miss, with a ball and a dome
+(`TestR903338ae99dd5482` for the miss, with a ball and a dome
 of radius 10 for each operation, order and larger body;
 `apitest/revolve_boolean_shared_arc_test.go`,
-`TestCommonAxisRevolveSharedArcSpanUlpRadii` for the mesh path, one pair per
+`TestRb444afeb02ef6ccb` for the mesh path, one pair per
 operation). The rule gives up right answers here: without it some of these pairs
 build a body whose volume bound holds the true volume. Two meridians whose facing walls
 lie less than Sketch's identity band apart miss the same way.
@@ -5000,7 +5000,7 @@ charges that parameter `proofbound.CutParamUlps` (8) ulps of `[0, 1]` times the 
 from the plane origin the parameter is off by the coordinates' own rounding,
 about `ulp(|f|)` over the trace length. A box cut 100 m from the origin by a
 drill breaking out of its top places the vertex farther from the crossing than `δ_cut`
-(`apitest/classb_junction_test.go`, `TestClassBCrossingVertexFarFromOrigin`), and every face pinned there
+(`apitest/classb_junction_test.go`, `TestR731e7f82f467b6a2`), and every face pinned there
 inherits that distance. The bound is a charge, never an admission: it widens the faces
 that use the key and decides nothing.
 
@@ -5026,7 +5026,7 @@ displacement is infinite, which the face view's consumers refuse. A vertex
 exactly at its crossing is charged zero, so an exact record stays `Exact`.
 Without this charge a Ø10 boss crossing a 40 mm plate's wall 1e6 mm from the
 origin reads its A1 brep's area off the exact value by more than its bound
-(`apitest/stacked_union_brep_far_test.go`, `TestStackedUnionCrossingBossFarFromOrigin`).
+(`apitest/stacked_union_brep_far_test.go`, `TestR2b6f90caf344bf9f`).
 
 **Exact crossings.** A crossing with a circle is often a pair of floats: the line `u = 6` meets the radius-10 circle at
 `(6, 8)`. A1's table and class B's table then hold those floats, and the vertex has no displacement, however the walk
@@ -5649,8 +5649,8 @@ No missing-features row closes. Effect per row or claim:
 The concrete gain is a set of ordinary refused chains: two overlapping parallel holes placed off the body's frame
 (fixture F1), a straight hole that breaks into an earlier translated hole (F2), and an analytic intersect after a
 mesh cut (F4). F3, a box beside a plate that already carries a boss under `ExactOnly`, is not shown to be a
-refused chain. `TestRegroupPlansBuildByHand` shows that the sequential join of a copy of the plate and boss with the
-box succeeds by the grid route (volume 12240). `TestBooleanRegroupDisjunction` runs the call without the copy and
+refused chain. `TestR95182cd8e563cb34` shows that the sequential join of a copy of the plate and boss with the
+box succeeds by the grid route (volume 12240). `TestR9519a65b78bb0366` runs the call without the copy and
 asserts the same volume, a mesh-path watertight result and the regrouped history shape, but it does not assert that
 the sequential call refuses first, so it does not show that the regroup is what builds F3.
 
@@ -5884,7 +5884,7 @@ shifted. The result's bounds and warning MUST cover that difference:
 `ExactOnly` documents never reach this route, because they publish no shifted Union.
 
 Tests: `TestUnionRebuildsPastShiftedHistory` (`apitest/union_shifted_history_test.go`),
-`TestRegroupShiftedUnionChargesTheEarlierMove` (`boolean_regroup_test.go`) and `TestFlattenShiftedUnion`
+`TestReabd5316573427c3` (`boolean_regroup_test.go`) and `TestR183b584a1130d17e`
 (`internal/boolchain/chain_test.go`).
 
 #### Plan
@@ -6140,7 +6140,7 @@ Extra bodies:
 Every Absorb or Merge step the Regrouped plan column names is analytic; every `Full` step takes the mesh path.
 
 - `lens(r1, r2, d) = r1²·acos((d² + r1² − r2²)/(2·d·r1)) + r2²·acos((d² + r2² − r1²)/(2·d·r2)) −
-  ½·√((−d + r1 + r2)(d + r1 − r2)(d − r1 + r2)(d + r1 + r2))`, as in `TestBooleanChainDepthGateReadsOnlyTheTouchedRims`.
+  ½·√((−d + r1 + r2)(d + r1 − r2)(d − r1 + r2)(d + r1 + r2))`, as in `TestR01d5a666dd9457fd`.
 - `Vx` is the intersection of `t1`'s and `t3`'s cylinders, axes crossing at (20, 10, 10):
   `Vx = 36·∫_{−π/2}^{π/2} cos²φ·√(16 − 9·sin²φ) dφ`. Evaluate by the trapezoid rule on N = 4096 and N = 2048 nodes
   (the integrand is smooth and π-periodic); require the two to agree within 1e-12 mm³ and use N = 4096.
@@ -6154,7 +6154,7 @@ Assertions for every F fixture:
 - The call returns a solid, one lump, watertight (`requireBodyWatertight`).
 - `|Volume − reference| ≤ Volume.Bound + 1e-6` mm³ (the float slack `apitest/faceted_plane_slab_test.go` uses), and
   `Bound < 1e-3 · reference`.
-- `tookMeshPath(result)` is true (the one mesh step is honest). `TestRegroupPlansBuildByHand` pins this premise on the hand-built final step.
+- `tookMeshPath(result)` is true (the one mesh step is honest). `TestR95182cd8e563cb34` pins this premise on the hand-built final step.
 - History: the last record has the caller's kind, the two public operands as consumed inputs with the roles
   `operationInputsForBoolean` gives (`target`/`tool` for `Cut`, `a`/`b` for `Intersect`, `first`/`others` for
   two-body `Union`), and outputs `[result]`. For each leaf behind an expanded operand (`box` and `t1` in F1, F2, F4;
@@ -6187,9 +6187,9 @@ wall keeps the refusal under test.
 
 #### Existing tests this change flips
 
-`TestChainToleranceAdmitsAContactOnACoarserRim` (`apitest/chain_tolerance_test.go`), the "a contact on a curved
-rim still refuses" subtest of `TestFacetedPlaneSlab` (`apitest/faceted_plane_slab_test.go`) and the
-D1 and D4 subtests of `TestRegroupPlansBuildByHand` test the sequential refusal. Each calls `Copy` on the
+`TestR299f4dba0bd19606` (`apitest/chain_tolerance_test.go`), the "a contact on a curved
+rim still refuses" subtest of `TestR7968d7265b109b05` (`apitest/faceted_plane_slab_test.go`) and the
+D1 and D4 subtests of `TestR95182cd8e563cb34` test the sequential refusal. Each calls `Copy` on the
 chain's intermediate body, because a `Copy` ends the history chain and the final call is then the sequential gate.
 Rule for any other test whose refusal regroup rescues: if its purpose is the gate or contact refusal itself,
 insert the `Copy`; otherwise assert the rescued geometry against a closed form.
@@ -6206,7 +6206,7 @@ All of Part R is implemented. Each task below gives its owner and its pinning te
 
 #### Task 1: Design doc and the hand-built plans
 
-Owner: none (tests only). `TestRegroupPlansBuildByHand` (`apitest/boolean_regroup_plan_test.go`) has one subtest per
+Owner: none (tests only). `TestR95182cd8e563cb34` (`apitest/boolean_regroup_plan_test.go`) has one subtest per
 F fixture asserting: F2 and F4's sequential chains build a valid body with the closed-form volume and area, because the
 first `Cut` chords its operands for the box and not for the tool that sticks out of it
 (twist-sweep-cut-design.md §7.4), so its mesh is fine enough for the next step. F1's sequential chain builds with the F1 volume, because its second hole's rim
@@ -6224,7 +6224,7 @@ Owner: `internal/boolchain/chain.go` and `plan.go` (Chain normal form, Plan). Te
 
 #### Task 3: Split `booleandispatch.Body` into `Analytic` plus the mesh tail
 
-Owner: `internal/booleandispatch/dispatch.go`. `TestBooleanDispatchAnalyticPrefix`
+Owner: `internal/booleandispatch/dispatch.go`. `TestRa6476a35c2325fee`
 (`boolean_dispatch_split_test.go`) uses boxes x 0..10 and x 5..15 (y 0..10, z 0..10) on one XY frame:
 `Analytic(OpUnion)` is ok with a `prismPayload` of volume 1500 mm³. It also rebuilds F1's `box` and `t1` with
 `Extrude`, `Fillet` and `Transform` (root tests cannot use `apitest` helpers): `Analytic(OpCut)` misses with a
@@ -6233,21 +6233,21 @@ nil error, and `Body` returns a `facetedPayload` whose volume is within its boun
 #### Task 4: Conjunction regroup end to end
 
 Owners: the plan executor `internal/booleandispatch/regroup.go`, and the root wrapper in `boolean_regroup.go` and
-`boolean.go` (`historyProducers`, `regroupSurfaces`, `booleanHooks`). Tests: `TestBooleanRegroupConjunction`
-(`apitest/boolean_regroup_test.go`) and `TestRegroupSurfacesInvariantBreaks` (`boolean_regroup_test.go`), which checks
+`boolean.go` (`historyProducers`, `regroupSurfaces`, `booleanHooks`). Tests: `TestR063e5d9051746eb0`
+(`apitest/boolean_regroup_test.go`) and `TestR060606be25b42ed5` (`boolean_regroup_test.go`), which checks
 `regroupSurfaces` on a `BooleanEvaluatorFailure` (true), a `BooleanEmpty` (false), a `BooleanUnsupportedContact`
 (false) and a bare `ErrBooleanFailed` (true).
 
 #### Task 5: Disjunction regroup
 
-`TestBooleanRegroupDisjunction` covers F3 and D2. Its F3 subtest calls `Union(Union(plate, boss), box2)` with no
+`TestR9519a65b78bb0366` covers F3 and D2. Its F3 subtest calls `Union(Union(plate, boss), box2)` with no
 `Copy` and asserts the F3 volume, the mesh-path watertight result and the history assertions of Fixtures. It does not
 assert that the sequential call refuses beforehand. D2 asserts the refusal of `Union(first, t2)` over a `Cut` result.
 The plan executor handles a disjunction; `regroupBoolean` has no disjunction gate.
 
 The test names are in `.github/test-shards.txt` and `.github/test-shards-apitest.txt`. Layout rows:
 `agent-docs/layout/booleans.md` (`boolean_regroup.go`), `verification.md` (`internal/boolchain/`),
-`internal-checks.md` (`internal/booleandispatch/`). `TestCLAUDEMDLayoutStaysCompact` keeps each layout cell at
+`internal-checks.md` (`internal/booleandispatch/`). `TestRa94cbdf5051f9ef4` keeps each layout cell at
 or under 300 characters.
 
 ### Rim-split rebuild
@@ -6306,14 +6306,14 @@ distance or bound comparison admits anything.
 piece beside a rim keeps the rim's bound, so a chain whose next contact lands on such a piece still refuses after
 the rebuild, exactly as it would in a `WithRimSplit` document.
 
-**Test.** `TestUnionChainRimSplitRebuild` (`apitest/union_rim_split_rebuild_test.go`) joins a post leaning 9°
+**Test.** `TestRd314abfe04c02246` (`apitest/union_rim_split_rebuild_test.go`) joins a post leaning 9°
 from a revolved plate and four revolved struts (neck, cone and strut) that rise at 60° into the post's axis on one
 side, under a 0.01 mm chain tolerance. The struts join the post from the top down or from the bottom up and the
 post then joins the plate, or the post joins the plate first and the struts follow; each order is built
 right-handed and mirrored. The sequential chain refuses at the third or fourth strut join in every case. With the
 rebuild each builds one watertight solid whose volume encloses the closed-form plate and post plus a grid integral
-of the strut volume outside the post. `TestRebuildUnion` (`internal/boolchain/rebuild_test.go`) pins the
-rebuild's call order, step bound and misses; `TestCoarseHeldOperand` pins the trigger's classifier.
+of the strut volume outside the post. `TestR3ad95c647b3820d5` (`internal/boolchain/rebuild_test.go`) pins the
+rebuild's call order, step bound and misses; `TestRf18346fcdf73a9c2` pins the trigger's classifier.
 
 ## Part C — Boolean continuation
 
@@ -7220,7 +7220,7 @@ arm64.
 - `Verify` on the pocketed plate is `Sound` with no survey asked; with the wall
   survey asked it reports `DiagUnsupportedSurveyPayload` and `Suspect`.
 - `Fillet` of the pocketed plate's four vertical convex edges builds, and its volume reading covers `896 + 10π`
-  (`TestBlindPocketFilletsItsOuterEdges`).
+  (`TestR7b99c08fd7fe342f`).
 - `Transform` under a rotation keeps the volume, exactness and face count.
 - Cancellation during the second slab's arrangement returns `ctx.Err()` and
   leaves both operands live.
@@ -8861,7 +8861,7 @@ exists. A per-segment arm would keep a wall on an exact carrier
 (record entry `ε = 0`, the reasoning of prism-boolean §7's "Exact carriers") and
 decline the rest, but a fillet's feet leave ulp-sized carrier entries on the
 adjacent line walls of a faceted retained blend's operand, so it declines tags
-that `TestFacetedRetainedBlendConcaveArcEnd` and two other faceted-retained-blend
+that `TestRacfc0308939055e1` and two other faceted-retained-blend
 apitests need. The prism half stays an open gap in
 `agent-docs/missing-features.md`, in the row on displaced classes that reach
 `sourceGroup` with uncharged tags, beside the face-level readers outside the
@@ -9060,7 +9060,7 @@ PR 2, each beside the code it covers. The twin of a displaced build is the same
 - No regression: `apitest/chamfer_pattern_socket_test.go`,
   `apitest/faceted_retained_blend_cylinders_gaps_test.go` (two exact cylinders
   unioned, mesh-cut, then a retained-tag fillet or chamfer of the valley) and
-  `TestFacetedRetainedBlendConcaveArcEnd` pass unchanged.
+  `TestRacfc0308939055e1` pass unchanged.
 - `booloperand`: `sectionDisplacement` answers `max LoopDelta` for the result,
   and `ChordShare`'s floor is at least twice it.
 - `brepmodify` dispatch: a cap-loop `Chamfer` of an exact hole loop on both caps
@@ -9078,7 +9078,7 @@ PR 2, each beside the code it covers. The twin of a displaced build is the same
   `FallbackGateDiameter`; `booloperand.RequireVolumeProof` agrees with the mesh's `SymDiffOK`,
   and a mesh `Cut` of the result by a box at `VerifyAll` composes.
 
-PR 2, `apitest` (public API only): `TestCarrierRecordWheelUnionFilletAndBore`'s
+PR 2, `apitest` (public API only): `TestR09eaaa2e4a53bbca`'s
 part (two windows, a tooth and two rotated `PatternCopies`, the six roots
 filleted, the whole-`ArcSeg` D bore cut), then a `Chamfer` of every edge of both
 windows' cap loops on both caps. `decadtest.PayloadClass` answers
@@ -9179,7 +9179,7 @@ PR 2:
   entries.
 - **Displaced prisms keep their tags.** Declining them, per loop or
   per segment, would make three faceted-retained-blend apitests refuse
-  (`TestFacetedRetainedBlendConcaveArcEnd` among them: a fillet's feet leave
+  (`TestRacfc0308939055e1` among them: a fillet's feet leave
   ulp-sized carrier entries on the adjacent line walls). The cost: a displaced
   prism's wall with a displaced carrier still enters a mesh `Boolean` as a
   retained tag with zero departure, which Claim R does not support. The remedy
@@ -9338,12 +9338,12 @@ facet. The rebuilt shell must be connected and orientable with paired edges,
 pass the full exact triangle-crossing audit, tile both caps exactly, and
 keep the omitted source-root chords inside its caps.
 
-`TestPrismPatternFilletPastShortRadialLine` rounds every root corner of 12-,
+`TestRe59778bee466cb00` rounds every root corner of 12-,
 17- and 22-tooth involute patterns whose radial root line is shorter than
 `2r`, and checks the volume gain against the analytic corner area. Their root
 arcs lie 1 nm inside the blank, so the union of the sections refuses them and
 this route joins them.
-`TestPrismPatternFilletRefusesUnprovedCornerAndLargeRadius` refuses a radius
+`TestRfe5c31ed81b82fea` refuses a radius
 whose line foot lies past the root line's far end.
 
 Unchanged source and ring walls keep the Union boundary bound. The new
@@ -9460,12 +9460,12 @@ second one.
 - A tooth or lobe that only touches the base (a bottom arc resting on the circle with the flank ends on it) or misses it by
   a micron is a miss: it makes no region `sketch` can certify as one union. The two-at-a-time mesh
   Unions take it next. Under `ExactOnly` they refuse the touching set
-  (`apitest.TestPatternUnionRefusesLobesThatOnlyTouchTheBase`). Within a gap tolerance they join it by gap shifts
-  (`apitest.TestUnionJoinsLobesRestingOnTheBase`), and a set a micron off stays in separate lumps
-  (`apitest.TestPatternUnionKeepsLobesThatMissTheBaseByAMicronApart`).
+  (`apitest.TestRd61a85a9ce045638`). Within a gap tolerance they join it by gap shifts
+  (`apitest.TestR2baf71773b4c8dc1`), and a set a micron off stays in separate lumps
+  (`apitest.TestRbd3eab2b7e9c6a96`).
 - Copies whose free-form edges cross one another (two arched tops that overlap), or whose sides nearly coincide without
   sharing a whole edge, are a miss: `sketch` certifies a spline against a circle but not a spline against another spline
-  or an arc. `apitest.TestPatternUnionRefusesCopiesItCannotCertify` pins both refusals against the 4 mm step that joins.
+  or an arc. `apitest.TestR153adff494196dc9` pins both refusals against the 4 mm step that joins.
 - The route is `Union` only.
 
 #### 6. Tests
@@ -9477,18 +9477,18 @@ second one.
 - `internal/axialsection`: a lobe placed by a 17th turn is re-recorded within a positive `δ` below 1e-12 and each fit
   point is the rotated source point; misses for a tilt, a lift and a placed reference; each height and plane guard fires
   alone (shown to fail by disabling it); a section of quarter-millimetre coordinates slid by whole millimetres is charged
-  exactly zero, spline included (`TestPlaceChargesNothingWhenTheMapIsExact`), so the charge is nonzero only where a
-  placement rounds. `TestPlaceChargesPlaneGapAlongTheNormalOnly`: `PlaneGap` stays 0 for a turn that keeps the z axis
+  exactly zero, spline included (`TestReb591ed73275698b`), so the charge is nonzero only where a
+  placement rounds. `TestR88e56efa2dadcd05`: `PlaneGap` stays 0 for a turn that keeps the z axis
   exact and is positive and below 1e-12 for one that rounds it, `JoinPlaneGap` adds both lateral offsets, and an
-  inherited gap is kept. `TestAsReferenceChargesTheRaisedPlane`: a raised origin that rounds gets a positive gap.
-- `apitest.TestAxialSectionUnionExactTurnsKeepExactCaps`: a join of quarter turns keeps `Exact` caps.
-  `TestAxialSectionUnionCounterboreRimChamfers`: a blind counterbore cut into a join cap has a `Circle3` rim that
+  inherited gap is kept. `TestRa0b438593a2d4475`: a raised origin that rounds gets a positive gap.
+- `apitest.TestRae7e2485bff0733a`: a join of quarter turns keeps `Exact` caps.
+  `TestR16ac932f8ff3065f`: a blind counterbore cut into a join cap has a `Circle3` rim that
   `Chamfer` takes.
-- `apitest.TestPatternUnionManyCopies` joins 64 and 128 lobes to a disc and checks the sum of the parts.
-- `apitest.TestPatternedLobesJoinADisc`: one lobe patterned 8 and 12 times and joined to a disc has the volume
+- `apitest.TestR7de2967c0d8eac44` joins 64 and 128 lobes to a disc and checks the sum of the parts.
+- `apitest.TestR74a3843b5915a610`: one lobe patterned 8 and 12 times and joined to a disc has the volume
   of the same lobes drawn at their angles within both bounds, with a larger bound, and a `VerifyAll` mesh whose boundary
-  and volume are verified. `TestPatternedLobesAboutATiltedAxisAreRefused`: `ErrUnsupported`.
-  `TestPatternUnionOnAnObliqueFrame`: the same part on a frame no axis aligns with has the world-frame part's volume
+  and volume are verified. `TestRf9921f45a1696721`: `ErrUnsupported`.
+  `TestRea33c344053ed38a`: the same part on a frame no axis aligns with has the world-frame part's volume
   within both bounds, with a verified boundary and volume.
 
 #### 7. Joining a pattern to a base
@@ -9513,9 +9513,9 @@ its pair certificate, `sketch/docs/pair-certificate-design.md`). The union recor
 `CircleSeg` fragments. A union `sketch` leaves uncertified is a miss, as in axial-section-boolean §3. The joined body
 then takes a concave `Fillet` where each flank leaves the circle, a through-bore `Cut` and a cap `Chamfer`.
 
-Tests: `apitest.TestPatternUnionFlanksCrossTheBase` joins 8 and 12 patterned lobes whose flanks cross the disc and
+Tests: `apitest.TestR6e0cfd1408b24079` joins 8 and 12 patterned lobes whose flanks cross the disc and
 compares their volume with the same lobes drawn at their own angles.
-`TestPatternUnionFlanksCrossTheBaseThenFilletBoreChamfer` takes 8 of them through the fillet, bore and chamfer.
+`TestR5bfae69aa6200fee` takes 8 of them through the fillet, bore and chamfer.
 
 ## Part U — Union fold
 
@@ -9668,13 +9668,13 @@ and so avoids it. A `DeclareLoop` element that names an entity with a parameter 
   (outline segments and area), three rectangles forming an L and a T, flush rectangles (a miss), a disc and N lobes with fit
   splines on its circle for N = 8, 12 and 17 (area equals the sum of the parts, 6N outline segments), and the misses (one
   section, a hole, a trimmed segment).
-- `apitest.TestAxialSectionUnionLobesOnADisc`: the joined volume against disc plus lobes within its bound, `VerifyAll`
-  boundary and volume verified, for N = 8, 10, 12 and 17. `TestAxialSectionUnionPlateAndTongue`: a plate and a curved-top
-  tongue, the overlap an exact rectangle. `TestAxialSectionUnionFinishes`: a bore Cut and an outer-cap Chamfer on the result.
-- `TestRimToothPatternJoinsBySectionUnion`: patterns of 8, 11, 17, 18 and 27 involute teeth whose root arcs lie on the
+- `apitest.TestR223b53a340abff83`: the joined volume against disc plus lobes within its bound, `VerifyAll`
+  boundary and volume verified, for N = 8, 10, 12 and 17. `TestR846187eb123c945f`: a plate and a curved-top
+  tongue, the overlap an exact rectangle. `TestR92d8ad7f41b74360`: a bore Cut and an outer-cap Chamfer on the result.
+- `TestRa9928b9feedb773a`: patterns of 8, 11, 17, 18 and 27 involute teeth whose root arcs lie on the
   blank's rim, each thinned so that on amd64 every copy's root arc rounds strictly inside the blank, join through this
   route ahead of the prism-pattern route and take all 2N root fillets with a verified boundary and volume. At 27 teeth the
-  fillet reaches the involute flank, which the prism-pattern fillet refuses. `TestRimToothPatternFilletVolumeBound`: the
+  fillet reaches the involute flank, which the prism-pattern fillet refuses. `TestRa27a3fc56acfec48`: the
   rounded 17-tooth pattern at 10 mm thick reads its volume within 0.5 mm³.
 
 ## Part T — Prism cut by a tilted plane
@@ -9761,21 +9761,21 @@ result and cannot read them here (Part G §3 "Operations that cannot read the re
 
 ### 4. Tests
 
-- `apitest.TestCutPlateByTiltedPlane`: plates and rings with holes, cut and intersected at several slopes and frames, against closed
+- `apitest.TestRa0a2bffb529fca36`: plates and rings with holes, cut and intersected at several slopes and frames, against closed
   forms for volume and area, with the first moments of both parts against the plate's.
-- `apitest.TestSplitPlateByTiltedPlane`: both pieces against the same closed forms.
-- `apitest.TestTiltedCutGoesOn`: a moved piece and a second cut.
-- `TestInsetDeclinesTiltedCut`, `tiltedcut.TestMeasureRefusesNearTangent` and `tiltedcut.TestClearChecksBothWays`: a tube that
+- `apitest.TestR27f0a59627932311`: both pieces against the same closed forms.
+- `apitest.TestR2eb998b0d5438ad0`: a moved piece and a second cut.
+- `TestR7c2626777fc43d77`, `tiltedcut.TestR1251ee345374b278` and `tiltedcut.TestRe73ed6aac3641b36`: a tube that
   is not its exact inset, a circle that nearly touches the line, and cuts too near another edge.
-- `trimshell.TestJoinedPartsKeepTheirShell` and `trimshell.TestTiltedCutKeepsTheRoundedTop`: bevelled blocks joined and shelled,
+- `trimshell.TestR9ada474152310d42` and `trimshell.TestRb45aa9eb10b78b5d`: bevelled blocks joined and shelled,
   and cuts that leave a part of a rounded top, against exact corners, area and volume.
-- `tiltedcut.TestMoveCoversTheSlide`: held cut points on edges that nearly run along the line, against the exact ones.
-- `TestTiltedCutDeclinesBeforeMeshing`: pairs that the route leaves ask for no mesh.
-- `tiltedcut.TestReachesSeesPastLargeTerms`: a block near the origin on a frame 2^52 off is not declined.
-- `TestTiltedCutHoldsItsAreaError`: the area of the held mesh, whole and on the cut face, against the closed forms at steep slopes.
-- `apitest.TestTiltedCutRefines`: `Refine` of a cut block.
-- `apitest.TestTiltedCutKeepsErrorsInPlace`: the bound of a corner that no hole reaches.
-- `apitest.TestTiltedCutMisses`: a tool edge inside the plate and a plane through a corner keep their volume.
+- `tiltedcut.TestRab039286e8146407`: held cut points on edges that nearly run along the line, against the exact ones.
+- `TestR92ad0f1b0e31f51f`: pairs that the route leaves ask for no mesh.
+- `tiltedcut.TestRed3b0930e0de6f93`: a block near the origin on a frame 2^52 off is not declined.
+- `TestRcb059400a7d16ac9`: the area of the held mesh, whole and on the cut face, against the closed forms at steep slopes.
+- `apitest.TestRf04957277a4778b4`: `Refine` of a cut block.
+- `apitest.TestR56826cebf2571237`: the bound of a corner that no hole reaches.
+- `apitest.TestRec47c58d7cb8daf8`: a tool edge inside the plate and a plane through a corner keep their volume.
 
 ## Part L — Pairs whose answer is one operand
 
@@ -9858,15 +9858,15 @@ Faces that one operation made on its second and later solids carry the solid's n
 
 ### §5 Tests
 
-- `apitest.TestUnionKeepsApartSolids`: readings, a turn, a third solid and a `Cut` after a `Union` of a box and a ball.
-- `apitest.TestApartSolidsCutAndCommon`: `Cut` and `Intersect` against the same operation on each solid alone.
-- `decad.TestApartSolidsSecondShape`: which operations read the ordinary shape, and that they hand on its refusal.
-- `decad.TestApartSolidsFarMove`: a move whose rounding uses up the distance.
-- `decad.TestApartSolidsMeshAtTheChordAskedFor`: a gap of 1e-6 mm makes the mesh no finer, also after a turn.
-- `apitest.TestLyingPairsKeepOnePart`: each answer of §2 against the operand's own readings and roles, also after a placement.
-- `apitest.TestTouchingPairsAreApart`: a ball over a box at gaps of 0, 1e-6 and 0.005 mm.
-- `apitest.TestLyingPairsLeaveUnprovenPairs`: a tool that sticks out, and two equal discs a step apart.
-- `revolveseat.TestSamePrismNeedsExactRecords`: equal records with a displacement are not one solid.
+- `apitest.TestRb6397ceb22070114`: readings, a turn, a third solid and a `Cut` after a `Union` of a box and a ball.
+- `apitest.TestR5793c068ec142c7e`: `Cut` and `Intersect` against the same operation on each solid alone.
+- `decad.TestRa619e43ff9e9d695`: which operations read the ordinary shape, and that they hand on its refusal.
+- `decad.TestR81ed329bc3e7bafb`: a move whose rounding uses up the distance.
+- `decad.TestR8e79cf6ac42c00fc`: a gap of 1e-6 mm makes the mesh no finer, also after a turn.
+- `apitest.TestR526467f6216789f0`: each answer of §2 against the operand's own readings and roles, also after a placement.
+- `apitest.TestR57ccb430bad73ac4`: a ball over a box at gaps of 0, 1e-6 and 0.005 mm.
+- `apitest.TestRf177bda2e81ee2f1`: a tool that sticks out, and two equal discs a step apart.
+- `revolveseat.TestRa11e2018df72d241`: equal records with a displacement are not one solid.
 
 ## Part M. Round parts about one line
 

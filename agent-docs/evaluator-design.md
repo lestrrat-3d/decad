@@ -94,7 +94,7 @@ a `Mesh` node the `Source` face node of each facet and its per-face
 `bornFaceShell`, `bornLump`, `bornDocument` and `bornMesh` in
 `topology_handles.go`; every root `Vertex`, `Body`, `Face`, `Edge`, `Loop`,
 `FaceShell`, `Lump`, `Document` and `Mesh` is born through them, and
-`TestTopologyHandlesAreBorn` fails on any other construction). A `CoEdge` is a
+`TestR1ce5a421a8898c99` fails on any other construction). A `CoEdge` is a
 value that nothing links to, so it has no `Owner`: the public `CoEdge` holds
 its node by value and `Loop.CoEdges` wraps each stored use. Root maps a linked
 node back to its handle through `Owner` only where a handle leaves the code
@@ -989,7 +989,7 @@ The live body set (the node's `LiveSet`) sits behind the document node's own loc
 `Bodies`, `Verify`, `VerifyMotion`, the `ThroughAll` stop scan and the liveness gates, all through
 the node's `IsLive` and `Live` — reads it under the same lock, and a reader that walks the set walks
 its own snapshot. Only root writes the set and the producer counter, and only root takes the write
-lock: `TestTopoDocumentWriteGuard` fails on an internal package that writes `LiveSet`,
+lock: `TestR7fef5b3fe386f656` fails on an internal package that writes `LiveSet`,
 `NextProducer`, `NextLevel` or `NextCurve` or locks `LiveMu` for writing, and the counters' own
 increments live in `MintLevel` and `MintCurve`. That is what lets a `Remove` run beside a `Verify`. The lock guards the set alone: the identity counters and a
 feature's check-then-commit are still unguarded, which is why the document as a whole stays unsafe
@@ -998,7 +998,7 @@ for concurrent mutation (core §12).
 The root uses `bodyIdentityNode` for registration, containers and liveness. The geometry adapter,
 `bodyNode`, checks that the instance's shape is complete before a geometry reader receives it.
 Both adapters return the same node for an eagerly built body. The root reads `Payload` and
-`Lumps` through `ReadPayload` and `ReadLumps`. `TestBodyGeometryBoundary/root_readers` checks
+`Lumps` through `ReadPayload` and `ReadLumps`. `TestRf32c15e940f4f82e/root_readers` checks
 those field reads in source.
 
 Every payload implements `topo.Payload`, and the body node holds it

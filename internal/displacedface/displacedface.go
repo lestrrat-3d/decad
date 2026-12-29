@@ -124,7 +124,7 @@ func exactSegments(f *topo.Face, record *prismrecord.CarrierRecord) bool {
 // per-segment carrier test (declining a wall whose record entry Segment[l][j]
 // is nonzero) still declines the line walls beside a fillet's feet, whose
 // entries are a few ulps, and so breaks the retained edge blend of a cut
-// filleted tool (apitest TestFacetedRetainedBlendConcaveArcEnd).
+// filleted tool (apitest TestRacfc0308939055e1).
 func Walls(budget *proofbound.WorkBudget, b *topo.Body) (map[*topo.Face]struct{}, error) {
 	faces := topobuild.Faces(b)
 	switch pl := b.Payload.(type) {

@@ -19,7 +19,7 @@ import (
 // (agent-docs/evaluator-design.md §8). Internal code reads liveness through IsLive
 // and Live and mints level and curve identities through MintLevel and
 // MintCurve; only root writes LiveSet and NextProducer
-// (TestTopoDocumentWriteGuard).
+// (TestR7fef5b3fe386f656).
 type Document struct {
 	// LiveMu guards LiveSet. Root operation commit helpers and Remove take it
 	// to write. Readers copy the set or walk it within the read lock.

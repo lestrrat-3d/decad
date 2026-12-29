@@ -53,7 +53,7 @@ operands are held finer there, so the slide stays small:
   chord the whole part at the thread's size.
 
 `Thread` reads the ends from the target's faces, `Hole` from its tools and from every flat face of the plate square to
-the axis, and `Boss` from its pilot's tools. `apitest.TestThreadsMeshFinely` holds rods, bores, partial, left-handed,
+the axis, and `Boss` from its pilot's tools. `apitest.TestR40f64b72b5f7c357` holds rods, bores, partial, left-handed,
 lead-in, trapezoid and buttress threads, tapped holes and tapped bosses to a mesh bound of 0.012 to 0.015 mm.
 
 The corners at an end stay coarse in two cases:

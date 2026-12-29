@@ -39,7 +39,7 @@ context stops it.
 
 A ray meets a tree box by the slab test (`internal/meshthick/ray.go`). The test multiplies by the ray's inverse, and where
 the answer lies within the rounding of that, it divides instead, so it answers as the test by division does on every ray.
-`TestRayMeetsAsByDivision` compares the two on rays through corners, where the last bit decides. The order in which a ray
+`TestR011457a509d1b2ac` compares the two on rays through corners, where the last bit decides. The order in which a ray
 visits the boxes stays fixed: hits a rounding apart are common on flat walls, and another order could publish another of them.
 
 ## 4. Verification

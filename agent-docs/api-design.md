@@ -903,7 +903,7 @@ can refuse a call made with the wrong one (`agent-docs/steps-design.md`).
 change which container holds a member and build, retire and register no body
 in the document's model. They are document mutations outside the operation set,
 so they keep the method form and take no `ctx`. The scan
-`TestNoExportedFunctionBuildsRetiresOrRegistersABody` allows `AddBody` for
+`TestRf139263fa97a6be6` allows `AddBody` for
 this reason.
 
 **The topology type is `FaceShell`.** The package-level name `Shell` belongs to

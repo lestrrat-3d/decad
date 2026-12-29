@@ -291,8 +291,8 @@ norm bracket once, as `coneaxis.Scaler`, and converts each cell's `s_min` and
   own `big.Rat` steps.
 
 The tests compare every result to the `big.Rat` form bit for bit:
-`TestDyQuoFloatDown*`, `TestScalerMatchesScaledDown` and
-`TestCellGeometryAxisMatchesRatConversion`.
+`TestDyQuoFloatDown*`, `TestR5a8dcfb8d73b4e9c` and
+`TestRbe29b17d1392100a`.
 
 ### 3.5 Radial lower bound
 
@@ -959,7 +959,7 @@ red.
 
 ### 7.6 Coaxial bore `Cut`
 
-- `apitest/union_revolve_axis_test.go` `TestRevolveSectorCylinderCutAboutGeneralAxis`
+- `apitest/union_revolve_axis_test.go` `TestR3650c6749d32f493`
   joins the tapered hub, the radial lug and copies at 120° and 240°, and cuts
   the joined body with a radius-1 bore through the public `Cut`, about
   `(0,1,0)`, about X from an XZ-plane blank, about `(1,2,0)` and about a 70°
@@ -969,38 +969,38 @@ red.
   its volume agrees with the +X bore within the proven bounds, with no slack
   for the two exact images and the §7.5 input slack for the others. It goes
   red when `SectorCylinderCut` declines a general certificate.
-- `internal/revolveshell` `TestBoreRingAboutAxisCoversTheBoreCircles`: about
+- `internal/revolveshell` `TestR26165e9e60a0b98f`: about
   `(1,2,0)`, every inner vertex and every chord midpoint lies within the
   ring's bound of the exact bore circle on its cap, read in 512-bit
   arithmetic, and the plane point's box holds the exact cap point. It goes
   red without the sag term or with a zero box.
-- `TestBoreToolDeviationCoversTheWall`: the deviation covers the sampled
+- `TestRf0948960347a2cdd`: the deviation covers the sampled
   wall distance for an origin `2⁻⁴⁷` off `(0,1,0)` and for a normal tilted
   `10⁻¹³` along 1000 mm, and is zero for an exact frame. It goes red without
   the origin term or without the normal term.
-- `TestCoaxialBoreFrameAdmitsRoundingAndDeclinesTilt`: the 70° consumer
+- `TestR0cecdd42bf327246`: the 70° consumer
   frame passes; a tilted normal, an offset origin and a reversed normal
   decline. It goes red without the normal's limit.
-- `TestBoreToolSpansCapsReadsTheTiltedDisc`: a cap `5·10⁻¹⁴` past a tilted
+- `TestRbe4dc26c3fb69785`: a cap `5·10⁻¹⁴` past a tilted
   end disc's centre still cuts the disc. It goes red when the disc's tilt is
   dropped.
-- `internal/coneaxis` `TestTriangleBeyondMatchesRationalOracle`: random
+- `internal/coneaxis` `TestRbf455a2713e1cb48`: random
   triangles about each fixture axis match an independent big.Rat
   minimisation at, just below and just above the exact distance, covering
   pierced triangles and nearest points inside an edge and at a vertex. It
   goes red without the pierce test or the interior-edge case.
-- `TestRevolveSectorCylinderBandCutAboutGeneralAxis` is the same
+- `TestR29cf058921e1c9a7` is the same
   construction with a radius-2 bore, which crosses the band from `(5, 2.5)`
   to `(6, 1.5)` and removes the low cap. Each result keeps only the high cap
   and agrees with the +X band bore within the proven bounds. It goes red when
   the general route refuses a band bore.
-- `TestBoreBandAboutAxisCoversTheCrossing`: about `(1,2,0)`, with a tool
+- `TestR2ebe0e1bf9e55d41`: about `(1,2,0)`, with a tool
   deviation of `10⁻³` mm, every clipped vertex lies within the bound less
   the chord sag of the exact band crossing at the bore radius and at the
   radius plus the deviation, and every chord midpoint within the bound of the
   crossing circle. It goes red without the seam factor `1 + 1/k`, without the
   deviation in the clipped ring, or without the sag.
-- `TestSectorCylinderCutDeclinesJoinAboutAnotherAxis`: a mixed-axis join
+- `TestR65d31e473e6ea4e1`: a mixed-axis join
   declines; matching +X and general joins reach the cap-ring record.
 - The +X bore tests and the digest are unchanged (§8, §9.8).
 
@@ -1040,7 +1040,7 @@ Two kinds of digest test exist:
 
   These readings carry the payload's `MeshBound`, `VolSymDiff` and
   `AreaSlack`, so the test reads no unexported state.
-- `internal/pointcone/digest_test.go` `TestPointConeDigest` hashes the samples
+- `internal/pointcone/digest_test.go` `TestR7bdde13f91a104fe` hashes the samples
   of `FactorDyadic` and `FactorRat`, `CapBound`, `ReachUpper`, `Ordered`,
   `ToeHeelOrdered` and `AboveFarCap` on a fixed point set, one digest per cone.
   Its cones include a non-positive apex, which sends `PointConeFactor` to
@@ -1053,9 +1053,9 @@ The apitest digest tests skip unless `DECAD_SECTOR_DIGEST` names a directory,
 so they do not run in CI. The fixtures they build stay covered there by the
 §8.3 tests they copy. When the variable names a directory, each apitest group
 builds its first fixture twice, asserts that the two builds hash equally, and
-writes its per-fixture digests to `<group>.txt` there. `TestPointConeDigest`
+writes its per-fixture digests to `<group>.txt` there. `TestR7bdde13f91a104fe`
 always runs and hashes twice. When `DECAD_POINTCONE_DIGEST` names a file,
-`TestPointConeDigest` writes its per-cone digests there.
+`TestR7bdde13f91a104fe` writes its per-cone digests there.
 
 A pull request that touches a site in §2, or that changes the speed of the
 sector route and must leave it bit-identical, runs both on its base commit and
@@ -1071,27 +1071,27 @@ the digests.
 The apitest digest builds these existing tests' fixtures:
 
 - `apitest/union_revolve_loft_sector_test.go`:
-  - `TestUnionTaperedHubAndRadialLug`;
-  - `TestUnionTaperedHubAndFittedRadialLug`;
-  - `TestUnionShoulderedHubAndRadialLug`;
-  - `TestUnionSlopedHubCapAndRadialLug`;
-  - `TestUnionShoulderedHubAndTwoRadialLugs` (serial `NextSectorUnion`);
-  - `TestUnionSixSpanHubSerialRadialLugs`;
-  - `TestUnionShoulderedHubAndTwoRadialLugsVariadic`;
-  - `TestUnionShoulderedHubAndThreeRadialLugsVariadic`;
-  - `TestUnionShoulderedHubWithNearAxisCopy` (an `EX.X` one step off 1).
+  - `TestR72a784d9a1e5f5a8`;
+  - `TestRbc226b29ff67f6e6`;
+  - `TestR9e6ca8ce700342d0`;
+  - `TestRf00c042b38016248`;
+  - `TestRbc68a63ad3d4b55c` (serial `NextSectorUnion`);
+  - `TestR496b59ded978d971`;
+  - `TestR33638cb5f0c0791b`;
+  - `TestRa8c992651eec7bec`;
+  - `TestRf49517e91fc90e8f` (an `EX.X` one step off 1).
 - `apitest/union_revolve_loft_sector_many_test.go`:
-  - `TestUnionHubAndManyRadialLugs` (40 copies).
+  - `TestR9dc02ed53960e2ba` (40 copies).
 - `apitest/union_embedded_root_teeth_test.go`:
-  - `TestUnionBevelBlankAndEmbeddedRootTeeth` (circle fragment and partial
+  - `TestR8dbe7ef96eaa6683` (circle fragment and partial
     fit route);
-  - `TestUnionBevelTipTouchingHeelConeNeedsMatchingFaces`.
+  - `TestRbe8cb6b9780eef42`.
 - `apitest/revolve_sector_cylinder_cut_test.go`:
   - the annular, repeated annular, straight band and repeated straight band
     `Cut` tests.
 - `apitest/point_cone_trim_test.go`:
-  - the six `TestPointConeTrimKeepsFittedSidesAndCone` cases;
-  - `TestPointConeTrimConeNormalAndCopyPlacement`.
+  - the six `TestR5100da325a62a8fa` cases;
+  - `TestRa5553d4e16b16d61`.
 
 These existing tests still run on every change. A signature change only adds the
 canonical axis to a call in them, as `revolve_sector_placement_test.go` passes
@@ -1105,7 +1105,7 @@ canonical axis to a call in them, as `revolve_sector_placement_test.go` passes
 - `revolve_sector_placement_test.go`;
 - `internal/massmoment/axis_placement_test.go`;
 - `internal/revolveshell/sector_source_test.go`, which includes
-  `TestRootCandidates`'s exact `Axis == {X:1}`;
+  `TestRa492f684b3e8d7fb`'s exact `Axis == {X:1}`;
 - `internal/facetproof/sector_seam_test.go`.
 
 ## 9. Coaxial bore `Cut`

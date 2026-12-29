@@ -468,7 +468,7 @@ func (r *ChainArcChordReader) AcceptCell(spans []BezierSpan, _ float64, works []
 // same maximum over its single side. A walk with Matched set also measures
 // each side's SpanMatchedDeltaUpper and bisects while that maximum misses the
 // target, because a sagitta under the target bounds the matched departure by
-// no fixed factor (TestSpanMatchedDeltaUpperEnclosesWhatTheSagittaMisses); the
+// no fixed factor (TestR6e679d918fed1fbe); the
 // accepted cell's matched value goes to the reader with the spans.
 //
 // DyadicSpanSagittaUpperWithSpan reconstructs the accepted cell's own control

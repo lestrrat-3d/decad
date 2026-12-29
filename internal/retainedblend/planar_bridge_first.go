@@ -40,7 +40,7 @@ package retainedblend
 // Only the first-element pick is frozen. When that pick is rejected, bridgeNearest still calls the toolchain's own
 // slices.SortFunc for the rest of the scan, so a later toolchain can change that path's tie order.
 //
-// TestBridgeFirstSortSweepMatchesSortFunc and the other tests against slices.SortFunc are a tripwire. If a Go
+// TestRd54ef1ddf13d09b9 and the other tests against slices.SortFunc are a tripwire. If a Go
 // upgrade changes SortFunc's tie order, they fail. Then update this copy from the new toolchain's
 // slices/zsortanyfunc.go, and compare the gallery swisslever fingerprint before accepting the change.
 //

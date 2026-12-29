@@ -234,8 +234,8 @@ displacement plus the curved side's sagitta of the bilinear patch, which lies wi
 §5.2's terms apply unchanged. A square lofts to a circle with one side of the square cut at its middle and the circle
 at 1/8, 3/8, 5/8 and 7/8.
 
-Tests: `apitest.TestLoftSquareToCircle`, `TestLoftSquareToCircleWallStaysInTheMeshBound`,
-`TestLoftRoundedSquareToCircle` and `TestLoftLineAgainstArc`.
+Tests: `apitest.TestRe8cf9eff9491be1c`, `TestRddc523c368f55551`,
+`TestR55ed63b26de60514` and `TestR4d66b972f3f4272e`.
 
 **A line against a free-form segment.**
 
@@ -253,7 +253,7 @@ A line against a whole circle or a closed spline stays P5's refusal. The pair st
 two strongly curved pairs in one small loop can exhaust it; a line side adds no chord cells of its own, since it follows
 the curved side's cells.
 
-Tests: `apitest.TestLoftLineAgainstFitSpline` (a fit-spline arch against a straight chord, in both orders, with a verified
+Tests: `apitest.TestR9e56b759467f0123` (a fit-spline arch against a straight chord, in both orders, with a verified
 mesh).
 
 ## 4. Table S — refusals
@@ -1021,7 +1021,7 @@ at most `delta`. The triangle inequality gives
 **Reading `matchedDelta` as the sagitta or the parameter-matched term alone
 leaves one of the two mechanisms uncharged.**
 
-`TestSpanMatchedDeltaUpperEnclosesWhatTheSagittaMisses` pins why a free-form
+`TestR6e679d918fed1fbe` pins why a free-form
 sagitta cannot replace `SpanMatchedDeltaUpper`; it does not create a missing
 derivation because that helper supplies the stronger bound directly.
 
@@ -1973,7 +1973,7 @@ of an open-patch by-parts split remains, and none is charged.
 **No leg may be dropped for another's incidental slack.** Omitting the twist
 correction understates a twisted pairing's true gap; omitting the vertex sweep
 understates a placed loft; omitting the wall leg understates a chorded wall
-(`TestChordedWallLegIsLoadBearing`).
+(`TestRea1f939e92deb549`).
 
 **`Centroid` reads no residual leg as a moment.** It applies the exact twist
 correction, then spends the measure legs alone in its shift form; §8's
@@ -2273,28 +2273,28 @@ excludes, never a reason to loosen §5.1's chord target or its cap.
   sentinel and on the arm rather than on the source rows' own finiteness.
   **The exact bilinear corrections and the residual volume terms are fixtured
   in internal tests, named here rather than restated over a built body.**
-  `TestCellTwistAreaAllowEnclosesTheBilinearGap` checks the area enclosure
+  `TestR623f12815728038a` checks the area enclosure
   against an independent dense integration of the ruled patch.
   The residual legs are tested over `ComputeLoftChordedAllow` and
   `MassAccumulator` on hand-built wall cells:
-  `TestLoftVolumeResidualIsPerCellWallLegPlusSkirt` pins `Volume`'s composition
+  `TestR40ec52e400c7bb2f` pins `Volume`'s composition
   and the per-cell wall leg against the build-wide form;
-  `TestLoftAreaCapTubeIsPerCell` pins the
-  cap tube; `TestChordedWallAndTwistLegsEncloseTheMeasuredGap`,
-  `TestChordedTwistLegIsLoadBearing` and `TestChordedWallLegIsLoadBearing`
+  `TestR056268fb02d9ef1e` pins the
+  cap tube; `TestR0dafea2660e0bce6`,
+  `TestR0d35d07ef7269e7e` and `TestRea1f939e92deb549`
   sweep the held-triangle form tessellation spends; and
-  `TestChordedBoundaryMomentAllowWidensTheWallMeasure` pins that the
+  `TestR6634c64f05ebbc25` pins that the
   wall measure's radius widens past the held coordinate envelope while the
   twist measure stays inside it (§8).
   **Two counterexample fixtures pin why the wall leg's area obligation is
   ABSOLUTE rather than a held area plus an excess.**
-  `TestCellChordCurveAreaUpperEnclosesTheFlatTriangleCounterexample` holds a
+  `TestR07950f5a93829deb` holds a
   cell whose flat-triangle area vanishes while its own ruled patch still
   carries area `1/3`, and
-  `TestCellChordCurveAreaUpperEnclosesTheCrossedCellCounterexample` holds a
+  `TestRda9f4c4e832a4aff` holds a
   crossed quad; a held-area-plus-excess reading encloses neither.
-  `TestCellChordCurveAreaUpperRefusesTheSagittaZigzag` and
-  `TestArcMatchedDeltaEqualsSagitta` together pin §5.2's parameter-matched
+  `TestR676800a156b947bb` and
+  `TestRdb057e41e1f7a889` together pin §5.2's parameter-matched
   paragraph: a sagitta is not a matched bound in general, and IS the IDEAL
   chord's matched departure for the circular kinds this design admits. **A
   third fixture pins the step those two do not reach**: on a chorded pair
@@ -2515,9 +2515,9 @@ quarter-arc lofted between `z=0` and `z=10` — has a feature size of
 The quarter arc cut into `m` equal chords has the exact sagitta `5(1 - cos(π/4m))` mm, which is still over that target
 at `m = 74` and first falls under it at `m = 75`. The joint walk-up settles no lower than `m = 75`, because a certified
 sagitta is never below the exact one. `Verify` at the default `1e-3` tolerance reads `Sound`, with `Volume` and `Area`
-each clearing the tolerance by more than 2x (`TestLoftArcWedgeVerifiesSound`). The matching fit-spline wedge, chorded by
+each clearing the tolerance by more than 2x (`TestRa25f3df8c7bbee3e`). The matching fit-spline wedge, chorded by
 §5.1's free-form arm with its matched-departure bisection, reads `Sound` with `Volume` binding at about 14.3x
-(`TestLoftFitSplineWedgeVerifiesSound`).
+(`TestR0c60f04c4145de12`).
 
 **The station cap's value is resolved.** §5.1 states the rule the cap obeys
 and everything an implementation needs to decide S15 from the record — the
@@ -2987,27 +2987,27 @@ either branch, a foot outside the circle fragment refuses, including two feet th
 between two circle fragments, and a consumed arc, refuse. A refusal message names the original section corner and segment indices.
 
 A gear outline with involute fit-spline flanks exercises every line/arc root corner in one call. The focused
-test (`TestLoftFilletTwistedGearRoots`) checks the selected edges, solid result, connector roles and volume against
-an independently drawn tangent-arc gear. A rectangular loft (`TestLoftFilletRectangleCorner`) checks
+test (`TestR5f7233168adf4cc5`) checks the selected edges, solid result, connector roles and volume against
+an independently drawn tangent-arc gear. A rectangular loft (`TestR3657be64cb7732b3`) checks
 the one-corner volume against the circular-sector formula and checks that a
 placed copy still has fillet roles.
-`apitest.TestLoftFilletAtALineMeetingACircleFragment` rounds the two corners where a curved-topped blade's straight sides meet a
+`apitest.TestR3a32ef2de1bd5ed7` rounds the two corners where a curved-topped blade's straight sides meet a
 disc and checks the gain against the analytic corner area `r²(cot(a/2) − (π − a)/2)` per corner;
-`TestLoftFilletEveryCornerOfLobesOnADisc` rounds all 2N corners of N lobes on a disc, then bores and chamfers the result;
-`TestLoftFilletRollsPastAShortLine` rounds all 2N root corners of N lobes whose radial line is shorter than the setback,
+`TestRea955fcf7c65f129` rounds all 2N corners of N lobes on a disc, then bores and chamfers the result;
+`TestR3adbda3b7103e760` rounds all 2N root corners of N lobes whose radial line is shorter than the setback,
 with a straight leaning flank, a curved flank and a larger radius. Each case checks the volume gain against the gap
 integrated from the flank's own fit interpolant, and checks the verified tessellation.
-`TestLoftFilletRestsOnTheLineFlankVertex` rounds the same corners where the flank leaves the line outside the ball:
+`TestR08c3f096c91fce9b` rounds the same corners where the flank leaves the line outside the ball:
 a radius just past the line, a shorter line with a larger radius, a flank turned far off the line and a curved flank.
 Each case checks the volume gain against the gap bounded by the line and by a fillet circle found independently by
 bisection, and checks the verified tessellation.
-`TestLoftFilletTwistedGearRoots` rounds every root corner of three involute gear outlines lofted to the same outline
-turned by −10° to 30°, with and without backlash. `TestLoftFilletSectionsWithDifferentRecords` rounds one corner of a
+`TestR5f7233168adf4cc5` rounds every root corner of three involute gear outlines lofted to the same outline
+turned by −10° to 30°, with and without backlash. `TestR84b22feec3ad3ede` rounds one corner of a
 square lofted to a turned square, a smaller square and a turned smaller square. Each case checks the volume against a
 loft of the two sections drawn already rounded and checks the verified tessellation; a radius that consumes a side of the
-second section alone refuses. `TestLoftFilletTwistedGearMirrorJoin` joins a rounded twisted gear half to its mirror
+second section alone refuses. `TestR8b20e0b41223a80e` joins a rounded twisted gear half to its mirror
 image (`agent-docs/loft-boolean-design.md`, Mirror Boolean) and checks the joined volume against twice the half.
-`TestLoftFilletCircleFragmentRefusals` covers vertex fillets whose
+`TestRaccf52f7660b3ed7` covers vertex fillets whose
 feet cross on one root fragment and an edge that is not a corner. The `loftfillet` unit test pins the vertex circle,
 its foot, the kink, the fit-circle branch for a flank that enters the ball and the kink limit; the
 `loftrecord` unit tests pin `circleFootParameter` and the corner class.
@@ -3059,7 +3059,7 @@ authenticated outer loop. It inserts the same clockwise `CircleSeg` hole into
 both sections and runs the normal loft evaluator. A pair outside these gates
 uses the general boolean path; the global sketch reconstruction ceiling is
 unchanged.
-`apitest.TestLoftBoreTwistedSections` bores a rounded gear outline lofted to the same outline turned 14.5° and a
+`apitest.TestRa319722b939ea45f` bores a rounded gear outline lofted to the same outline turned 14.5° and a
 square lofted to a smaller square turned −30°. Each result keeps its Cut caps and one `Cylinder` bore wall of the tool's
 radius, removes exactly `πr²h` within the two volume bounds, and passes the verified tessellation.
 The rewritten payload sets `ThroughBoreCut` whether or not it publishes
@@ -3306,12 +3306,12 @@ chamfer's `capStart` and `capEnd` roles; each band is a `chamferCap(i,0,0)` face
 Loft roles, including §17's `fillet(loop,segment)` roles, and the bore wall keeps its face and its `Cylinder` tag with
 the tag's normal bound. Mass readings come from the faceted result.
 
-`apitest.TestLoftCapChamferSquareFrustum` chamfers a loft from a square to a smaller square: its planar walls make
+`apitest.TestRa73dc0be6c775bd1` chamfers a loft from a square to a smaller square: its planar walls make
 each removed region's slice area quadratic in height, so Simpson's rule gives the removed volume exactly, and each
-inset cap is a square of side `s−2d`. `TestLoftCapChamferTurnedSquare` chamfers a square lofted to the same square
-turned 25° and refuses a setback whose bands meet. `TestLoftCapChamferRoundedTwistedGear` chamfers a rounded twisted
+inset cap is a square of side `s−2d`. `TestR9d3015113ff982dc` chamfers a square lofted to the same square
+turned 25° and refuses a setback whose bands meet. `TestR6eab59e1bdb23353` chamfers a rounded twisted
 gear loft: the removed held volume is `d/2` times the cap area lost within 3%, the rounded roots keep their roles, and a
-setback that drops the tooth tips refuses. `TestLoftCapChamferKeepsTheBore` chamfers the bored rounded gear: the
+setback that drops the tooth tips refuses. `TestR05693414f0082153` chamfers the bored rounded gear: the
 removed held volume is `d/2` times the cap area lost within 3%, one `Cylinder` of the bore's radius remains, and every
 mesh vertex near the axis lies on the bore. Each case checks the verified tessellation, the genus of its shell and the
 cap and band levels.
@@ -3330,10 +3330,10 @@ denotation and bounds are those above, with `H` the join's held shell and `S` it
 lower Loft's layout (`loftcylinder.mirrorJoinRings`): each loop's start stations, then its end stations, outer loop
 first, then each loop's reflected start stations in the same order. A bore's loop has the same three rings; its cells
 are kept whole, its two rims stay sharp, and each new cap tiles the annulus between its inset loop and its rim.
-`apitest.TestLoftMirrorJoinCapChamfer` chamfers a rounded twisted gear join of half height 0.5: the removed held
+`apitest.TestR049e9dfe36110a4c` chamfers a rounded twisted gear join of half height 0.5: the removed held
 volume is `d/2` times the cap area lost within 3%, every mesh vertex lies on a cap, band or middle level, and the
 tessellation is verified. At half height 0.5 the side ring turns past the inset loop in projection.
-`TestLoftMirrorJoinCapChamferKeepsTheBore` chamfers the bored join of half height 1.5: the same
+`TestRb694e8d915126f50` chamfers the bored join of half height 1.5: the same
 volume relation holds, every mesh vertex near the axis lies on the bore, and the shell keeps its one hole.
 
 ## 20. Point-section loft

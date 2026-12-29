@@ -33,7 +33,7 @@ of several lines and arcs is a run of ribs (§6). It retires `b`, returns the jo
 - `WebPath` unites the tools with one another in path order first, and joins the single merged tool to `b` once. Crossing
   ribs share a base plane and a top plane. Uniting a second rib into a body that already holds the first meets those
   shared planes in a mesh boolean, which refuses them as a tangent contact (`apitest/rib_test.go`,
-  `TestWebCrossesRibs`); uniting the two equal-extent ribs with each other first does not.
+  `TestR92dd55274503a4fe`); uniting the two equal-extent ribs with each other first does not.
 - The merge, the join and the commit run through `combineTools` (`tool_combine.go`), which `Hole` also uses. No
   body is registered until the join and the volume check succeed. A failure removes the tools and leaves `b` live and
   the document unchanged. The tools are live in the document between their build and the removal.
@@ -41,7 +41,7 @@ of several lines and arcs is a run of ribs (§6). It retires `b`, returns the jo
 ## 3. Exactness
 
 A rib returns what `Union` returns for the same bodies. A rib joined to a block on straight walls reads
-`Approximate` with a bound of the order of 1e-11 mm³: the result is a faceted body (`TestRibAcrossPocket`).
+`Approximate` with a bound of the order of 1e-11 mm³: the result is a faceted body (`TestRe30dec0af0afbd16`).
 
 ## 4. Not covered
 

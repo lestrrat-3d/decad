@@ -100,7 +100,7 @@ jobs:
             -run '^Test(CertifiedDisjointRectangleCutUsesExactSavedWitness|CutAfterCoplanarityMissRequiresStrictSeparation)$' \
             -v ./internal/prismcells
           if go test -mod=readonly -modfile="$RUNNER_TEMP/ce032d8.mod" \
-            -count=1 -run '^TestDisjointCutRetainsTargetPrismRecordNormalBound$' \
+            -count=1 -run '^TestRad77099c0803e860$' \
             -v apitest/prism_record_normal_test.go >"$log" 2>&1; then
             tail -40 "$log"
           else
@@ -137,7 +137,7 @@ jobs:
           set +e
           go test -mod=readonly -modfile="$RUNNER_TEMP/ce032d8.mod" \
             -overlay="$overlay_json" -count=1 \
-            -run '^TestDisjointCutRetainsTargetPrismRecordNormalBound$' \
+            -run '^TestRad77099c0803e860$' \
             -v apitest/prism_record_normal_test.go >"$log" 2>&1
           status=$?
           set -e
@@ -162,7 +162,7 @@ jobs:
           set -euo pipefail
           log="$RUNNER_TEMP/disjoint-cut-production-pin.log"
           if go test -mod=readonly -count=1 \
-            -run '^TestDisjointCutRetainsTargetPrismRecordNormalBound$' \
+            -run '^TestRad77099c0803e860$' \
             -v apitest/prism_record_normal_test.go >"$log" 2>&1; then
             tail -40 "$log"
           else
@@ -328,28 +328,28 @@ jobs:
         run: |
           set -euo pipefail
           tests=(
-            TestCounterboredHoleThreadIsBuiltDirectly
-            TestBlindHoleThreadIsBuiltDirectly
-            TestUnionCrossingLugs
-            TestUnionCrossingLugsRows
-            TestChamferKeyholeRimRun
-            TestCutChargedJoinKeepsBoreRims
-            TestLoopChamferBesideTallerPart
-            TestCommonAxisRevolveSharedArcSpanUlpRadii
-            TestChamferHubPawlRunsCounterClockwise
-            TestChamferConcaveArcEndHoldsItsBound
-            TestThreadsMeshFinely
-            TestRevolvePlaneSlab
-            TestBossesKeepThePlateCapName
-            TestFurtherThreadsAreBuiltDirectly
-            TestMovedRevolveLaterStepsAgree
-            TestApartSolidsCutWithOverlappingBoxes
-            TestApartSolidsSecondShape
-            TestApartSolidsFarMove
-            TestEditsUseTheSurfaceBound
-            TestTurnedToolWithAnUnreadOutline
-            TestFlangedBentPipeIsExact
-            TestAreaWhereWallsLieOnOneAnother
+            TestRf9206810d4505a94
+            TestR835d37677d4ab69f
+            TestR4a7e2694ff4d3f55
+            TestRe2ef4729e2b7f50a
+            TestR83e78887c7c9e935
+            TestR9087be2fcefe6b05
+            TestR0eb9417f17c0dc9c
+            TestRb444afeb02ef6ccb
+            TestRac65b7dc025a31b5
+            TestR9f80c0d990155535
+            TestR40f64b72b5f7c357
+            TestR6bface6535c208ff
+            TestRfdfbce2176fc6729
+            TestRf29852b63de80642
+            TestR90137fa239dd9987
+            TestRd8be6bdbe901861d
+            TestRa619e43ff9e9d695
+            TestR81ed329bc3e7bafb
+            TestR34562cf7cf02844a
+            TestR437647d8f414c07a
+            TestR3c05c65bfb800597
+            TestR6e6dce2529746c9f
           )
           log="${RUNNER_TEMP}/full-cases.log"
           go test -count=1 -v -timeout 10m -run "^($(IFS='|'; echo "${tests[*]}"))\$" . ./apitest/ | tee "$log"

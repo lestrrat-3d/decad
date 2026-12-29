@@ -344,7 +344,7 @@ func atan2Key(y, x *big.Rat) string {
 // appendRatKey appends q's sign byte, then |num| and den each as a uvarint
 // byte length followed by big-endian bytes. Num and Denom are only ever the
 // receiver of BitLen and FillBytes here, never handed to another function:
-// they alias q's storage (internal/proof's TestNoRatWritesThroughNumDenom).
+// they alias q's storage (internal/proof's TestR964228cd94a05e08).
 func appendRatKey(buf []byte, q *big.Rat) []byte {
 	buf = append(buf, byte(q.Sign()+1))
 	buf, slot := growNatKey(buf, q.Num().BitLen())

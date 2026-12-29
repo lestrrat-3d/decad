@@ -220,7 +220,7 @@ func SpanBitWidth(span BezierSpan) int {
 // where this parameter-matched bound is owed silently upgrades a
 // SET-distance claim into one it was never proven to carry — internal/proofbound/bounds.go's
 // own matchedDeltaUpper doc comment states the rule (F1), and
-// TestSpanMatchedDeltaUpperEnclosesWhatTheSagittaMisses pins the
+// TestR6e679d918fed1fbe pins the
 // counterexample: a span whose every control point sits exactly ON its own
 // chord segment (sagitta exactly 0) can still carry a large parameter-matched
 // deviation, which only this function — never the sagitta — bounds.

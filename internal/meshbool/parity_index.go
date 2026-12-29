@@ -129,7 +129,7 @@ func parityLineSlope(du, dv float64) (float64, bool) {
 // widened by the margin, is disjoint from the cell, and the margin exceeds the
 // maximum float error of the placement arithmetic. Float placement can thus
 // only ADD facets to a cell's list, never drop one that can reach a query in
-// it. TestParityLineMarginCoversTheError demands a 256-fold headroom of the
+// it. TestR711c6172ce0742fe demands a 256-fold headroom of the
 // margin over the measured error inside the guard.
 const (
 	ParityLineErrCoef = 1e-12

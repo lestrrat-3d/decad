@@ -284,7 +284,7 @@ func lfF(v float64) *big.Rat { return proofarith.FloatRat(v) }
 // where big.Rat gives 1/3). Every producer in this package reduces: FloatRat
 // through lfF, big.NewRat literals, lfOne, lfZero, and
 // results of these helpers and of raw Quo, Abs and Neg. The guard
-// TestNoRatWritesThroughNumDenom (internal/proof) bars in-place Num and Denom
+// TestR964228cd94a05e08 (internal/proof) bars in-place Num and Denom
 // writes outside internal/proof. lfDiv by zero panics as Rat.Quo does.
 func lfAdd(a, b *big.Rat) *big.Rat { return proofarith.AddRat(new(big.Rat), a, b) }
 
