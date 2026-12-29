@@ -173,7 +173,14 @@ fails, `Thread` cuts. No rule refuses a part.
    end along the part's own axis, and the part gets no other thread. Every other loop then lies past the shoulder and
    must stand outside the rod's ring by 0.05 of a pitch plus 1.1 chords. A turned tube, plain or with steps outside, is read as the
    prism or stack with a round hole that denotes the same solid (`threadpart.Tube`, `agent-docs/prism-boolean-design.md`
-   Part G §3 "Revolved tube as a prism"). The threaded part's faces have the tube's names.
+   Part G §3 "Revolved tube as a prism"). The threaded part's faces have the tube's names. A mesh Union of a whole round
+   rod and a head moved onto it is read as the stack that denotes it (`threadpart.Moved`), where all of these hold: both
+   operands are unblended prisms without holes, displaced sections or displaced levels; their placements differ by a
+   translation along the common axis alone; each level of the head, shifted by that translation, is one float; the head
+   starts at the rod's far level; and the stacked Union (`prismboolean.TryStackedUnion`) gives the rod's circle under the
+   head's outline, its faces pairing one to one with the Union's by the operands' names. The threaded part's faces have
+   the Union's names. The Union itself stays the mesh body, and the cut put off (§7) cuts that body. A Union that was
+   placed or rewritten afterwards keeps no record of its operands, and `Thread` cuts it.
 2. The threaded face is a whole circle of the section. The other loops are lines and circles.
 3. The mouth is at the circle's radius, and the root is strictly on the material side.
 4. Every other wall of every slab clears the root by 0.05 of a pitch plus 1.1 chords. Another threaded wall counts at its ring. The
