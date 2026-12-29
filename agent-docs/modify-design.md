@@ -777,6 +777,19 @@ cardinality assertion takes a positive count. It is **unspellable** through the
 removal selector, not staged: there is no face to name. `ShellClosed(b, t)`
 spells it instead; it takes no selector (§14).
 
+### A bent round bar open at both ends
+
+An inward `Shell` that removes both caps of a solid Sweep of one full circle of radius `r`, along an arc or several
+spans, is the same Sweep over the ring between that circle and the concentric circle of radius `r − t`
+(`sweeprecord.RingWall`). The only kept face is the side of the bar, so the cavity is every point within `r − t` of the
+path. The built bar already proves each bend's radius larger than the section's reach and keeps its spans apart, so the
+inner side cannot fold or meet itself. The result carries the holed Sweep's own roles: `side(0,…)` outside, `side(1,…)`
+in the cavity, and the two caps.
+
+The route needs a whole circle in millimetres, a path built exactly as stated (`Off` zero), a thickness that converts
+without a bound, and `r − t` positive and exact as a float. A receiver that misses one keeps the refusal of S3. One cap
+removed, and `ShellClosed`, keep that refusal too.
+
 ## 9. Table B — the result
 
 One row per (op × removed faces × sense × section connectivity). `k` is the

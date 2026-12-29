@@ -179,6 +179,12 @@ func buildShell(ctx context.Context, env topo.Env, b *topo.Body, call ShellCall)
 		pp, ok, sweepStraight = sweepPrism, true, true
 	}
 	if !ok {
+		// A bent round bar opened at both ends is the sweep of its ring (§8).
+		if start, end, capErr := classifyRemovedCaps(caps, removed); call.Inward && tDelta == 0 && capErr == nil && start && end {
+			if out, taken, err := sweeprecord.RingWall(ctx, env, b.Payload, tmm); taken || err != nil {
+				return out, err
+			}
+		}
 		return nil, fmt.Errorf(`%w: this evaluator shells a straight prism or its one-line Sweep reduction only`, decaderr.ErrUnsupported)
 	}
 	if err := pp.RequireExactSection("shells"); err != nil {

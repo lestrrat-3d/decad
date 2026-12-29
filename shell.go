@@ -119,6 +119,10 @@ func (s *shellSettings) config() (modifyoption.ShellConfig, error) {
 // lumps: the band inside the outer loop, then one band lining each hole
 // (agent-docs/modify-design.md Part R BX8).
 //
+// A solid Sweep of one circle along an arc or several spans, shelled inward
+// with both caps removed, is the tube on the same path (agent-docs/modify-design.md
+// §8, "A bent round bar"); with one cap removed it is ErrUnsupported.
+//
 // A prism or one-line solid Sweep also takes a side opening
 // (agent-docs/modify-design.md Part O): one
 // connected run of its outer side faces removed, with or without its caps, on
