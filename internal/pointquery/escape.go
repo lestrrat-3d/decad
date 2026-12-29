@@ -26,6 +26,9 @@ const (
 	maxEscapeScans = 128
 	// maxPreparedEscapeScans is maxEscapeScans for a point location, whose callers ask many points of one mesh.
 	maxPreparedEscapeScans = 64
+	// maxOffWallScans is the scans of the second try off a wall. It is half of the first try's, so a point left open
+	// costs about twice as much at most.
+	maxOffWallScans = maxPreparedEscapeScans / 2
 	// escapeShrink abandons a direction whose ball shrinks below this fraction of the first one: the chain then
 	// runs into the boundary, and its balls would only shrink further.
 	escapeShrink = 1.0 / 8
@@ -259,11 +262,50 @@ func (m *PreparedMesh) escapeOutside(ctx context.Context, p r3.Vec, boundaryBoun
 		return false, err
 	}
 	path, found, err := w.outside(ctx, p, r0, w.ordered(p, r0, axes, m.verts, m.tris[first]))
-	if err != nil || !found {
+	if err != nil {
 		return false, err
 	}
-	if len(path) == 0 { // p lies beyond the box itself
-		return true, nil
+	if found {
+		if len(path) == 0 { // p lies beyond the box itself
+			return true, nil
+		}
+		if ok, err := w.proves(ctx, p, r0, path, anyRadius); ok || err != nil {
+			return ok, err
+		}
+	}
+	return w.outsideOffWall(ctx, p, r0, first, axes)
+}
+
+// outsideOffWall is the second try for a point whose straight paths all stop. Near the wall of a long hole or groove the
+// balls stay as small as the first one and a straight path runs out of steps. This walk first steps away from the
+// nearest triangle, first, while each ball is at least 1.1 times the last, and then looks for a straight path from the
+// larger ball it reaches. It has its own maxOffWallScans distances, and proves the whole path as any other.
+func (w *preparedWalk) outsideOffWall(ctx context.Context, p r3.Vec, r0 float64, first int,
+	axes [3]r3.Vec) (bool, error) {
+	verts, tris := w.mesh.verts, w.mesh.tris
+	w.scans = maxOffWallScans
+	q, nearest := pathBall{p, r0}, first
+	var path []pathBall
+	for w.scans > 0 && !w.beyond(q.center) {
+		next, near, ok, err := w.step(ctx, q, awayFrom(q.center, verts, tris[nearest]))
+		if err != nil {
+			return false, err
+		}
+		if !ok || near < 0 || !(next.radius > 1.1*q.radius) {
+			break
+		}
+		path = append(path, next)
+		q, nearest = next, near
+	}
+	if len(path) == 0 { // the ball at p does not grow, so there is no other place to start from
+		return false, nil
+	}
+	if !w.beyond(q.center) {
+		rest, found, err := w.outside(ctx, q.center, q.radius, w.ordered(q.center, q.radius, axes, verts, tris[nearest]))
+		if err != nil || !found {
+			return false, err
+		}
+		path = append(path, rest...)
 	}
 	return w.proves(ctx, p, r0, path, anyRadius)
 }
