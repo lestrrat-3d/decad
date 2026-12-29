@@ -8394,6 +8394,11 @@ The earlier strip term is unchanged, and the later strip lies on the material
 side of the earlier cylinder, so the two add. `FilletRestored` undoes bands
 last to first, so the earlier band's snapshot of `P` wins.
 
+Route E refuses (SB6) a blend that trims a planar face a partial fillet band
+keeps a copy of. `FilletRestored` measures that copy in the face's place, so the
+trim would be missing from the volume and the moments. A trimmed swept wall is
+admitted, because its profile is read from the current record.
+
 ### 8. Loop network fixtures
 
 Box 40×20×20 at the origin, `r = 2` unless stated. `V` is the closed form.
