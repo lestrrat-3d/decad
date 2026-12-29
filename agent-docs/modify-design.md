@@ -735,7 +735,12 @@ because each needs the one before it to have passed.**
   charge; the cut points must come back certified, and the merged section passes
   the crossing and nesting audit, or the S11b refusal stands. The cup's section
   displacement is the cut's composed one. Its rim on the outline holds the merged
-  holes of the receiver (`agent-docs/prism-boolean-design.md` §2.4).
+  holes of the receiver (`agent-docs/prism-boolean-design.md` §2.4). That audit
+  keeps the kept loops further from the outline and from each other than the two
+  sections' displacements. A merged hole within `t` of the outline leaves a wall
+  of the receiver thinner than `t`, so the cup's minimum wall is decided only
+  where every merged hole's grown circle stays clear of the outline
+  (`prismshell.MergedSkinsClear`).
 - **Can a payload hold the result?** Only now — with an offset that exists and
   bounds a proven region with `P`'s own feature set — is the wall's **lump count**
   a question with an answer, and a result in more than one piece is the

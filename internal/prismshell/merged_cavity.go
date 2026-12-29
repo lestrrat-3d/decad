@@ -60,7 +60,8 @@ func (in CapShellInput) CavitySection(ctx context.Context, budget *proofbound.Wo
 // exact offset. ok is false where the section is not of that kind: no hole
 // crosses the outline, a crossing loop is no whole circle, two of the crossing
 // circles meet, sketch does not cut the outline into one certified loop, or the
-// result's loops are not clear of one another and nested.
+// result's loops are not clear of one another and nested by more than their
+// displacements.
 func MergedCavity(ctx context.Context, budget *proofbound.WorkBudget, profile, offset momentinput.Profile,
 	delta float64) (Cavity, bool, error) {
 	var none Cavity
@@ -149,7 +150,17 @@ func MergedCavity(ctx context.Context, budget *proofbound.WorkBudget, profile, o
 	loops := append([]sectionrecord.LoopRecord{cur.Outer}, cur.Holes...)
 	entries, err := sectionaudit.EntriesOf(budget, loops)
 	if err == nil {
-		err = sectionaudit.Crossing(budget, entries)
+		// The outline is within curDelta of the denoted one and each kept
+		// loop within delta, so held loops must be that much further apart.
+		var floor float64
+		floor, err = sectionaudit.ContactFloor(budget, entries)
+		if err == nil {
+			floor = proofbound.AbsSumUpper(floor, curDelta, delta)
+			if proofbound.IsNonFinite(floor) {
+				return none, false, nil
+			}
+			err = sectionaudit.CrossingWithFloor(budget, entries, floor)
+		}
 	}
 	if err == nil {
 		err = sectionaudit.Nesting(budget, entries, len(loops))
@@ -161,4 +172,28 @@ func MergedCavity(ctx context.Context, budget *proofbound.WorkBudget, profile, o
 		return none, false, err
 	}
 	return Cavity{Section: cur, Merged: merged, Delta: curDelta}, true, nil
+}
+
+// MergedSkinsClear reports whether each hole MergedCavity took in stays more
+// than the wall's thickness from profile's outline, offset being profile's
+// loop-by-loop inward offset by that thickness: the grown hole then does not
+// reach the outline. A hole nearer than that leaves, between its own wall and
+// the outline's, two facing skins closer than the thickness.
+func MergedSkinsClear(budget *proofbound.WorkBudget, profile, offset momentinput.Profile, merged []int) (bool, error) {
+	if len(offset.Holes) != len(profile.Holes) {
+		return false, nil
+	}
+	for _, i := range merged {
+		entries, err := sectionaudit.EntriesOf(budget, []sectionrecord.LoopRecord{profile.Outer, offset.Holes[i]})
+		if err == nil {
+			err = sectionaudit.Crossing(budget, entries)
+		}
+		if errors.Is(err, decaderr.ErrUnsupported) {
+			return false, budget.Err()
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }

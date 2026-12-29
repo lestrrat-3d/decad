@@ -120,7 +120,9 @@ const shellTol = offset2d.ShellTol
 
 // cupWallOperations are the steps cupwall.Evaluate rechecks a cup's offset
 // with. merged says the cup's cavity took holes into its outline, which only
-// an inward offset does (prismshell.MergedCavity).
+// an inward offset does (prismshell.MergedCavity). Such a cavity replays only
+// where the thickness is also the least distance between the receiver's facing
+// skins (prismshell.MergedSkinsClear); otherwise the wall stays undecided.
 func cupWallOperations(ctx context.Context, merged bool) cupwall.Operations {
 	return cupwall.Operations{
 		Offset: func(budget *proofbound.WorkBudget, profile momentinput.Profile, s, t float64) (momentinput.Profile, error) {
@@ -130,6 +132,10 @@ func cupWallOperations(ctx context.Context, merged bool) cupwall.Operations {
 			}
 			cavity, ok, err := prismshell.MergedCavity(ctx, budget, profile, offset, 0)
 			if err != nil || !ok {
+				return offset, err
+			}
+			clearOf, err := prismshell.MergedSkinsClear(budget, profile, offset, cavity.Merged)
+			if err != nil || !clearOf {
 				return offset, err
 			}
 			return cavity.Section, nil
