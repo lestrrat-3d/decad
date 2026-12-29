@@ -446,6 +446,13 @@ meets the cylinder: the fillet keeps the exact measurement, and the chamfer's bo
 rounding. A stepped shaft's edges, and other selections, refuse. To blend those, place the tool by `decad.Transform`: the faceted result keeps the
 shaft's plane and cylinder faces, and the blend builds on them.
 
+A shaft drawn as a `decad.Extrude` of one circle, cut by a tool of straight walls that opens its round wall and ends
+inside its length, is exact too when the two share one placement: a closed keyway keeps one round wall face, with the
+opening as a loop of its own. A `Fillet` or `Chamfer` that selects the same edges on the ordinary faceted result reads
+that result, and so does every later step that refuses the exact one, so they answer as they do on a faceted body. The
+exact body costs more than a faceted one in some later steps: a refusal takes tens of milliseconds, and its STEP file
+holds more facets.
+
 A pin drawn at right angles to a plate, on a datum plane, whose end cap lies flat inside one of the plate's faces
 combines exactly, with no `Faceted` face. A `Union` of a pin standing on the face from outside adds it, and a `Cut`
 of a pin ending in the face from inside leaves a blind hole that opens there; an `Intersect` of that pin is the pin.
