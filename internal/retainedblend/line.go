@@ -243,7 +243,24 @@ func readLine(edge *topo.Edge, fp facetedrecord.Payload, faceIndex map[*topo.Fac
 		// The cap and the areas on a cylinder end charge no displaced plane.
 		return line{}, errEndNotRetained()
 	}
-	if l.ends[0].face == l.ends[1].face {
+	for i, end := range l.ends {
+		if end.cyl == nil {
+			continue
+		}
+		// The areas on a cylinder end take their signs from the side of G's circle the edge runs to: a convex edge
+		// must leave it and a concave one enter it.
+		out := l.d.Dot(end.g.n)
+		if i == 1 {
+			out = -out
+		}
+		if (out > 0) != l.edgeConvex {
+			return line{}, fmt.Errorf("%w: an edge does not leave a cylinder end on the side its convexity needs",
+				decaderr.ErrUnsupported)
+		}
+	}
+	// A concave edge across a circle may meet one cylinder at both ends. Its two caps lie apart on it, which
+	// rewriteLineEdge checks facet by facet.
+	if l.ends[0].face == l.ends[1].face && (l.edgeConvex || l.ends[0].cyl == nil || l.ends[1].cyl == nil) {
 		return line{}, fmt.Errorf("%w: both ends of the edge meet one face", decaderr.ErrUnsupported)
 	}
 	return l, nil

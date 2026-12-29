@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -444,15 +445,23 @@ func rewriteLineEdge(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 	// On the exact path no bound is written after these facets, so the slab term may read the corners' own
 	// bounds (agent-docs/exact-chamfer-design.md §4.4).
 	w.cornerSlab = exactFeet
+	// capped is the facets the first cylinder cap replaced, kept to refuse a second cap on one of them: each cap
+	// splits the held facets as they were.
+	var capped []int
 	for k, c := range []struct {
 		f     faceLoops
 		loops [][]int
 		pl    plane
 	}{{fA, aLoops, l.a}, {fB, bLoops, l.b}, {fG[0], gLoops[0], l.ends[0].g}, {fG[1], gLoops[1], l.ends[1].g}} {
 		if i := k - 2; i >= 0 && l.ends[i].cyl != nil {
+			from := len(w.removed)
 			if err := l.ends[i].cyl.cap(w, fG[i], runA, runB, i, remA[i], remB[i], rowIdx[i]); err != nil {
 				return nil, err
 			}
+			if slices.ContainsFunc(w.removed[from:], func(f int) bool { return slices.Contains(capped, f) }) {
+				return nil, fmt.Errorf("%w: the two end caps split one facet of the cylinder", decaderr.ErrUnsupported)
+			}
+			capped = w.removed[from:len(w.removed):len(w.removed)]
 			continue
 		}
 		if err := w.retriangulate(c.pl.n, c.loops, c.f.group); err != nil {

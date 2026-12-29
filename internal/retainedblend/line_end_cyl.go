@@ -15,11 +15,13 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// This file fillets a convex straight edge whose end meets the outside of a retained cylinder G, a boss's wall
-// (agent-docs/modify-design.md Part E §4.1a). G's axis is normal to A and parallel to B, and A is square to B, all
-// three exactly in the records. In the plane square to the axis a row at the signed distance u from the axis,
-// measured into A, ends on G at sqrt(R² − u²) from the axis along the edge, on the side V lies on. lineEnd.g is G's
-// tangent plane at V: it gives the exact directions in which A's and B's chains leave V.
+// This file fillets a straight edge whose end meets a retained cylinder G with its material inside: a convex edge
+// that runs away from G's circle, as a plate's edge ends on a boss's wall, or a concave edge that runs inside it, as
+// the floor edge of a slot across a shaft's end does (agent-docs/modify-design.md Part E §4.1a). G's axis is normal to
+// A and parallel to B, and A is square to B, all three exactly in the records. In the plane square to the axis a row
+// at the signed distance u from the axis, measured into A, ends on G at sqrt(R² − u²) from the axis along the edge, on
+// the side V lies on. lineEnd.g is G's tangent plane at V: it gives the exact directions in which A's and B's chains
+// leave V.
 
 // lineCyl is an edge end on a retained cylinder.
 type lineCyl struct {
@@ -30,6 +32,9 @@ type lineCyl struct {
 	u0   float64
 	// normal bounds the angle of G's true normal from its tag's.
 	normal float64
+	// concave is a concave edge, which runs from V into G's circle: its rows end short of G's tangent plane at V, not
+	// past it, and A's strip holds the circle's segment beyond its chord instead of losing it.
+	concave bool
 }
 
 func (c *lineCyl) radius() float64 { return c.arc.cyl[0].rG }
@@ -104,7 +109,7 @@ func (l *line) readCylinder(end lineEnd, fp facetedrecord.Payload) (lineEnd, err
 	f := end.face
 	cyl, ok := f.Surface.(surfacegeom.Cylinder)
 	if !ok || !f.RetainedTag || f.TagDeparture != 0 || !tagIsRecord(f) || (f.HasAxialDelta && f.AxialDelta != 0) ||
-		f.Reversed || !l.edgeConvex || l.charge != 0 {
+		f.Reversed || l.charge != 0 {
 		return lineEnd{}, errEndNotRetained()
 	}
 	radius, err := cyl.Radius.In(units.Millimeter)
@@ -124,8 +129,14 @@ func (l *line) readCylinder(end lineEnd, fp facetedrecord.Payload) (lineEnd, err
 	if !ok {
 		return lineEnd{}, errEndNotRetained()
 	}
+	// The way into A from the edge is against B's normal on a convex edge and along it on a concave one, and the
+	// blend's rows lie below A's plane on the first and above it on the second (arcRim.side).
 	c := &lineCyl{into: l.b.n.Scale(-1), normal: f.NormalBound}
-	c.arc.rim = rim{center: center, n: l.a.n, u: c.into, w: l.a.n.Cross(c.into), side: -1, scale: l.scale}
+	side := -1.0
+	if !l.edgeConvex {
+		c.into, c.concave, side = l.b.n, true, 1
+	}
+	c.arc.rim = rim{center: center, n: l.a.n, u: c.into, w: l.a.n.Cross(c.into), side: side, scale: l.scale}
 	c.arc.cyl[0] = &cylEnd{face: f, c: center, axis: l.a.n, rG: radius, boss: true,
 		sFar: farScale(l.scale, center, cyl.Origin, radius, radius, 0)}
 	c.u0 = onEdge.Sub(center).Dot(c.into)
@@ -232,7 +243,7 @@ func (c *lineCyl) cap(w *work, g faceLoops, runA, runB edgeRun, end int, remA, r
 }
 
 // areas are the corrections a cylinder end makes to the exact areas lineAreasExact reads at G's tangent plane, for a
-// fillet of radius r: less is what A loses short of the polygon through V, the segment of G's disk beyond the chord
+// fillet of radius r. On a concave edge less and more change sign (lineCyl.concave). less is what A loses short of the polygon through V, the segment of G's disk beyond the chord
 // from V to A's setback point; more is what the rows gain past the tangent plane, on the blend face; and gain is the
 // cap on G. charge covers the quadrature and the rounding of all three.
 //
@@ -276,6 +287,9 @@ func (w *work) lineAreasCyl(l line, spec blendSpec, convex bool, center, baseA, 
 			continue
 		}
 		less, more, gain, charge := end.cyl.areas(spec.r)
+		if end.cyl.concave {
+			less, more = -less, -more
+		}
 		removed -= less + gain
 		blend += more
 		w.capTrue = proofbound.AbsSumUpper(w.capTrue, gain, charge)
