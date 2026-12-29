@@ -34,6 +34,10 @@ func (l *LateSurface) answer(ctx context.Context) (float64, int, error) {
 	defer l.mu.Unlock()
 	if l.read != nil {
 		bound, work, err := l.read(ctx)
+		if err == nil {
+			// A stopped reading may hold what it gave up with, so nothing is kept and the next call reads again.
+			err = ctx.Err()
+		}
 		if err != nil {
 			return 0, 0, err
 		}

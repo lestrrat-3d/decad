@@ -543,6 +543,11 @@ func orientationSumStopping(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec
 	if !proofbound.AllFinite(vertices) {
 		workers = 1
 	}
+	if stop != nil {
+		if err := stop(); err != nil {
+			return proof.Dyadic{}, err
+		}
+	}
 	blocks := (len(triangles) + orientationBlock - 1) / orientationBlock
 	parts := make([]proof.DyAcc, blocks)
 	_, err := orderedwork.Each(blocks, workers, 1, stop, func(k int) error {
@@ -575,6 +580,12 @@ func orientationSumStopping(vertices []r3.Vec, triangles [][3]int, anchor r3.Vec
 	}
 	for k := range parts {
 		sum.Add(parts[k].Dyadic())
+		// A stop that arrives while the last block or this reduction runs still gives no sum.
+		if stop != nil {
+			if err := stop(); err != nil {
+				return proof.Dyadic{}, err
+			}
+		}
 	}
 	return sum.Dyadic(), nil
 }
