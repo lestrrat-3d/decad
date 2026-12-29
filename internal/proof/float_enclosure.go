@@ -88,3 +88,15 @@ func DotSubEnclosure(x, y FloatBox3, cLo, cHi float64) (float64, float64) {
 	}
 	return floatDown(lo - cHi), floatUp(hi - cLo)
 }
+
+// DotSubPointEnclosure returns the floats DotSubEnclosure returns for the boxes
+// holding exactly x and y. Each axis then has one corner product, so each end
+// takes one rounded product.
+func DotSubPointEnclosure(x, y [3]float64, cLo, cHi float64) (float64, float64) {
+	lo, hi := 0.0, 0.0
+	for axis := range 3 {
+		a, c := x[axis], y[axis]
+		lo, hi = floatDown(lo+floatMulDown(a, c)), floatUp(hi+floatMulUp(a, c))
+	}
+	return floatDown(lo - cHi), floatUp(hi - cLo)
+}
