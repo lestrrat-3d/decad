@@ -105,10 +105,10 @@ func (bm *BoolMesh) chargedPlaneSlab(i int, frame r3.Frame, delta float64) (floa
 
 // planeSlab bounds how far the true piece of facet i lies from the facet's own
 // plane, given that the piece lies in the plane T of frame and within
-// FacetBound[i] of the facet. Let h be the largest distance of a corner from
-// T, so every point y of the facet lies within h of T (the distance to a plane
+// FacetBound[i] of the facet, or PlanarFull[i] for a HeldRecord where that is
+// larger. Let h be the largest distance of a corner from T, so every point y of the facet lies within h of T (the distance to a plane
 // is convex), and let φ be the angle between the facet's plane P and T. A
-// point x of T within β = FacetBound[i] of y has |x − y_T| ≤ β for y_T the
+// point x of T within β, that bound, of y has |x − y_T| ≤ β for y_T the
 // projection of y onto T, because the projection is 1-Lipschitz. The distance
 // to P is affine on T with slope sin φ, and dist(y_T, P) ≤ |y_T − y| ≤ h, so
 //
@@ -147,7 +147,11 @@ func (bm *BoolMesh) planeSlab(i int, frame r3.Frame) (float64, bool) {
 	cross := proof.DvCross(nt, n)
 	sin2 := proof.QuoRat(new(big.Rat), proof.DvDot(cross, cross).Rat(), proof.DyMul(ntnt, nn).Rat())
 	slope := proofbound.RatSqrtUp(sin2)
-	slab := proofbound.AbsSumUpper(h, proofbound.ProductUpper(bm.FacetBound[i], slope))
+	beta := bm.FacetBound[i]
+	if bm.HeldRecord {
+		beta = max(beta, bm.PlanarFull[i])
+	}
+	slab := proofbound.AbsSumUpper(h, proofbound.ProductUpper(beta, slope))
 	if proofbound.IsNonFinite(slab) {
 		return 0, false
 	}
@@ -235,9 +239,9 @@ func (bm *BoolMesh) flat(i int) bool {
 }
 
 // trimmed reports whether facet i lies on a planar face with a curved trim and
-// reads less than that face's whole bound.
+// reads less than that face's whole bound. No facet of a held record does.
 func (bm *BoolMesh) trimmed(i int) bool {
-	return bm.PlanarChords != nil && len(bm.PlanarChords[i]) > 0 && bm.contactSlab(i) < bm.PlanarFull[i]
+	return !bm.HeldRecord && bm.PlanarChords != nil && len(bm.PlanarChords[i]) > 0 && bm.contactSlab(i) < bm.PlanarFull[i]
 }
 
 func (bm *BoolMesh) trimClear(i int, site [2]r3.Vec, rim float64) bool {

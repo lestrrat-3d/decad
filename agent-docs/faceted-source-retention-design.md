@@ -818,7 +818,7 @@ on `T` with slope `sin φ`, and `dist(y_T, P) ≤ |y_T − y| ≤ h`. So
 
 **A planar face with a curved trim.** The slab bounds how far the true piece lies from the plane. It bounds a rim only
 where the piece exists: beside a chord the true face can stop short of the held facet, or run past it. So for a facet
-the planar record (tessellation §2) covers:
+of a fresh mesh that the planar record (tessellation §2) covers (a held one follows faceted-vertex-bounds §3.8):
 
 - Only a facet clear of every chord's region (`meshbool.ChordIndex`) reads the record's own bound for its slab.
   Any other facet keeps its face's bound.

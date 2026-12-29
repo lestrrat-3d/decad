@@ -404,7 +404,7 @@ func (c *faceChords) isClear(m *topo.Mesh, t int, box [2]r3.Vec) (bool, error) {
 // budget one step, and a last poll follows them.
 func setPlanarBounds(bm *meshbool.BoolMesh, m *topo.Mesh, chords *faceChords) error {
 	n, rec := len(m.Triangles), chords.rec
-	bm.PlanarOwn = rec.Own
+	bm.PlanarOwn, bm.HeldRecord = rec.Own, m.HoldsFlatRecord()
 	bm.PlanarChords = make([][][2]r3.Vec, n)
 	bm.PlanarReach, bm.PlanarFull = make([]float64, n), make([]float64, n)
 	for t := range n {
@@ -415,6 +415,9 @@ func setPlanarBounds(bm *meshbool.BoolMesh, m *topo.Mesh, chords *faceChords) er
 		bm.PlanarChords[t] = rec.Chords[f]
 		bm.PlanarReach[t] = rec.Reach[f]
 		bm.PlanarFull[t] = m.FaceBound[f]
+		if bm.HeldRecord {
+			bm.PlanarFull[t] = bm.FacetBound[t]
+		}
 		if !(rec.Own[t] < bm.FacetBound[t]) {
 			continue
 		}
@@ -424,7 +427,9 @@ func setPlanarBounds(bm *meshbool.BoolMesh, m *topo.Mesh, chords *faceChords) er
 		}
 		if apart {
 			bm.FacetBound[t] = rec.Own[t]
-			bm.SlabBound[t] = min(bm.SlabBound[t], rec.Own[t])
+			if !bm.HeldRecord {
+				bm.SlabBound[t] = min(bm.SlabBound[t], rec.Own[t])
+			}
 		}
 	}
 	return chords.budget.Err()
