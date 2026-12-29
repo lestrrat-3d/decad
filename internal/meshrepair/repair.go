@@ -102,6 +102,9 @@ func Repair(ctx context.Context, vertices []r3.Vec, triangles [][3]int, opts Opt
 // to itself, and returns the map and how many vertices were merged away. A kept
 // vertex is one that was not merged into another.
 func weld(verts []r3.Vec, distance float64) ([]int, int) {
+	if distance == 0 {
+		return weldEqual(verts)
+	}
 	cell := math.Max(distance, 1e-12)
 	if !cellkey.Fits(verts, cell) {
 		return weldWide(verts, distance, cell)
@@ -140,6 +143,26 @@ func weld(verts []r3.Vec, distance float64) ([]int, int) {
 		}
 		remap[i] = i
 		grid[k] = append(grid[k], i)
+	}
+	return remap, merged
+}
+
+// weldEqual is weld at distance zero, where only equal positions merge, so one
+// lookup by position replaces the search of the neighbor cells. Map equality
+// treats the two signed zeros as one, as a zero length does, and the first
+// vertex keeps its stored bits.
+func weldEqual(verts []r3.Vec) ([]int, int) {
+	remap := make([]int, len(verts))
+	first := map[r3.Vec]int{}
+	merged := 0
+	for i, v := range verts {
+		if j, ok := first[v]; ok {
+			remap[i] = j
+			merged++
+			continue
+		}
+		first[v] = i
+		remap[i] = i
 	}
 	return remap, merged
 }
