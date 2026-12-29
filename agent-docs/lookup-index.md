@@ -66,27 +66,33 @@ IntersectionVolume, Loft, LoftFromPoint, MassProperties, MeasureProfile, MeshSur
 PairDigest, Path, Point2, Regions, RunSteps, SecondMoments, Section, SectionOutline, Shell, Split, Sweep
 TExact, Timeline, Trim, Union, Verify, VerifyJointBox, VerifyLinkage, VerifyMotion, WebPath, WithTolerance
 
+## agent-docs/layout/features-profile.md
+
+Feature files of Extrude, Draft, sheet metal, Sweep, coil, Revolve and Loft.
+
+Alignment, Axis, Build, CircularCorrespondence, Coil, CoilCommand, ConeFromFace, ConeFromFaceCommand, Draft
+DraftCommand, Extrude, ExtrudeCommand, FromChains, FromProfiles, KFactor, LeftHand, Loft, LoftChain, LoftFaces
+LoftFacesCommand, LoftFacesToCone, LoftFromPoint, LoftSections, LoftSectionsCommand, NeutralPlane, Payload
+Revolve, RevolveCommand, SheetMetal, SheetMetalCommand, SheetMetalReport, Splits, SurfaceResult, Sweep
+SweepCommand, Taper, ToFace, ToFaceAngular, Walls
+
+Internal packages:
+- `extent/`: Exact `ToFace` level for a planar Revolve wall or angular cap
+
 ## agent-docs/layout/features.md
 
 Feature files and the cap-loop chamfer.
 
-Alignment, Angle, Arrange, ArrangeBed, ArrangeCommand, Axis, Bindings, Body, Boss, BossBore, BossRibs
-BossShaped, Build, ChildNamed, CircularCorrespondence, Coil, CoilCommand, ConeFromFace, ConeFromFaceCommand
-Container, Copy, CopyPlacement, Cut, CutExtrude, CutRevolve, Do, Document, Draft, DraftCommand, Emboss
-EmbossCommand, EmbossMode, ErrCrossContainer, ExactOnly, Expr, Extrude, ExtrudeCommand, Fillet, Follow
-FollowAbout, FromChains, FromProfiles, Hole, HoleShape, HoleShaped, HoleThread, Intersect, KFactor, LeftHand
-Loft, LoftChain, LoftFaces, LoftFacesCommand, LoftFacesToCone, LoftFromPoint, LoftSections
-LoftSectionsCommand, LookupThread, MirrorPlane, Mirrored, MirroredCopy, MirroredJoin, NeutralPlane
+Angle, Arrange, ArrangeBed, ArrangeCommand, Bindings, Body, Boss, BossBore, BossRibs, BossShaped, Build
+ChildNamed, Coil, Container, Copy, CopyPlacement, Cut, CutExtrude, CutRevolve, Do, Document, Draft, Emboss
+EmbossCommand, EmbossMode, ErrCrossContainer, ExactOnly, Expr, Extrude, Fillet, Follow, FollowAbout, Hole
+HoleShape, HoleShaped, HoleThread, Intersect, LookupThread, MirrorPlane, Mirrored, MirroredCopy, MirroredJoin
 NewUniqueChild, Offset, OffsetCommand, Overrun, Param, ParamInt, Params, PatchEdgesCommand, PatchProfile
-PatchProfileCommand, PathCount, PathPattern, PathSpacing, PatternCopies, Patterned, Payload, RemoveCommand
-ReplayNodeSize, Revolve, RevolveCommand, RimFillet, RunSteps, SheetMetal, SheetMetalCommand, SheetMetalReport
-Side, Splits, Step, StitchCommand, SurfaceResult, Sweep, SweepCommand, Taper, TextProfiles, TextSpec, Thicken
-ThickenCommand, Thread, ThreadCommand, ThreadForm, ThreadSize, ToFace, ToFaceAngular, Transform, Turns, Union
-UnstitchCommand, Verify, VerifyContainers, Vertex, Walls, WebPath, WebPathCommand, WithChainTolerance
+PatchProfileCommand, PathCount, PathPattern, PathSpacing, PatternCopies, Patterned, RemoveCommand
+ReplayNodeSize, Revolve, RimFillet, RunSteps, Side, Step, StitchCommand, SurfaceResult, TextProfiles, TextSpec
+Thicken, ThickenCommand, Thread, ThreadCommand, ThreadForm, ThreadSize, Transform, Turns, Union
+UnstitchCommand, Verify, VerifyContainers, Vertex, WebPath, WebPathCommand, WithChainTolerance
 WithGapTolerance, WithParams, WithRimSplit, WithStepIdentities, WithStepWorkers
-
-Internal packages:
-- `extent/`: Exact `ToFace` level for a planar Revolve wall or angular cap
 
 ## agent-docs/layout/internal-blend.md
 
