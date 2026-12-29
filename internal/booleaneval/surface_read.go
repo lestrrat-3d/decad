@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/r3"
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -192,9 +193,10 @@ func markUnplaced(body *topo.Body, mesh *topo.Mesh, bm *meshbool.BoolMesh, moved
 }
 
 // bindSurface gives payload the one check that states its surface patches, those of its operands and the ones of the
-// operation's own edges, and marks the corners whose place nothing proves.
+// operation's own edges, and marks the corners whose place nothing proves. quick asks for a check that Verify can answer
+// without the patches' bounds (quickUnion).
 func bindSurface(ctx context.Context, payload *facetedrecord.Payload, a, b *topo.Body, s operandSurfaces, window float64,
-	wide []meshbool.CornerReach, round float64, bmA, bmB *meshbool.BoolMesh, dPair float64) error {
+	wide []meshbool.CornerReach, round float64, bmA, bmB *meshbool.BoolMesh, dPair float64, quick bool) error {
 	own := bmA.Along
 	if own != nil {
 		// This is the first step that asks for the creases, and only an attempt that got this far pays for them.
@@ -273,6 +275,11 @@ func bindSurface(ctx context.Context, payload *facetedrecord.Payload, a, b *topo
 	}
 	check := topo.NewSurfaceCheck(edges, read, slices.Concat(s.checks[0], s.checks[1]))
 	check.Partial = partial
+	if quick {
+		// No patch enters the box of the Union, and its other readers need no more than that no patch refuses.
+		check.SetQuick(own.Settle)
+		payload.BindOperands([2]measurement.Box{a.Bounds, b.Bounds})
+	}
 	payload.HeldChecks = append(payload.HeldChecks, check)
 	if wide := topo.PairWideBound(dPair, a, b); wide != nil {
 		payload.BindLateWide(wide)
@@ -280,6 +287,20 @@ func bindSurface(ctx context.Context, payload *facetedrecord.Payload, a, b *topo
 		payload.BindLateWide(&topo.WideBound{Reach: math.MaxFloat64, Area: math.MaxFloat64})
 	}
 	return nil
+}
+
+// quickUnion reports whether the result is the Union of a and b where they stand, and neither has a surface patch or a
+// corner without a place. Its true box is then the hull of theirs, and its patches are its own edges alone.
+func quickUnion(op meshbool.OperationKind, moved bool, a, b *topo.Body, bmA *meshbool.BoolMesh) bool {
+	if op != meshbool.OpUnion || moved || bmA.Along == nil || bmA.UnprovenCorner {
+		return false
+	}
+	for _, body := range [2]*topo.Body{a, b} {
+		if body.Wide != nil || body.LateWide != nil || body.AssumesCorner() || len(body.SurfaceChecks()) > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // leftClear reports whether every patch the attempt left unread stays clear of the other operand's true boundary, and of

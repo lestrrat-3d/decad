@@ -602,6 +602,36 @@ last fallback asks for it: `witnessRooms` reads the near points alone. A patch b
 (`SurfacePatch.Loose`). Its bound is several facet bounds wide, so the windows a last part is still read in are no wider
 than `witnessRooms` times it.
 
+**Quick reading** (`AlongRead.Settle`). `Verify` needs three things from the edges of a Union, and none needs the `E` of
+every edge. It applies to a Union of two bodies where they stand, neither of them with a patch or an unplaced corner
+(`quickUnion`): the operation moved nothing, and every patch is one of its own edges.
+
+1. *Validity* needs a crease reading of every edge that is not loose, not how small its `E` is. `hasCreaseBound` goes down the
+   halves in the order of `creaseReader.part`, and takes the first answer for a part. It asks the window of four facet bounds
+   first, and then the cells. `cellReading` looks for one shift, no longer than its window's room, that takes a whole convex group of
+   cells into a cell both sets are proven to hold. Every cell of the group then has a shift, so the cells need no reading one by
+   one. A group counts as the most cells it can have against `maxCells`. A part counts as the most parts its halves can have,
+   with room for the rounding of each middle (`partsBelow`), against `maxCreaseParts`, unless the next window has no bound for it. So wherever this reading answers, `creaseBound` has a
+   bound too. Where it does not, `creaseBound` itself decides. An edge without a bound of the faces ends the reading, and the
+   patches are read as before. A shared point near both boundaries proves a distance and not that the crease is there, so it
+   never counts here.
+2. *Area* needs the edges' `windowArea`, which no `E` enters.
+3. *The box* needs no edge (`Body.unionBox`). The true box of a Union is the hull of its operands' true boxes, and each of
+   those lies within its operand's stated bound of the stated box. The least of two coordinates moves no farther than the one
+   that moves more, so a corner of the hull moves by at most the length of the two bounds together, or by one of them where
+   that operand decides every axis alone. The distance from the held corner to the hull's corner of the stated boxes is added,
+   at a right angle where it lies along axes that no operand with a bound decides.
+   The published bound is that, or the held one where it is larger. A placed, scaled or seated copy has no such boxes and
+   reads its patches.
+
+Each edge is read on its own, and the answer is kept beside the check's own (`HeldCheck.SetQuick`), so no number of workers and
+no earlier reader changes it. A Union with a loose edge fails the quick reading, and the check refuses over it. Only the limit
+on the work of all edges together can part the two: the quick reading does less, so it may end within `maxReadWork` where the
+patches do not. `Body.Bounds`, `Body.Area`, `Face.Area` and
+`Verify`'s own checks use it (`Body.SurfaceBounded`, `Body.RunCheck`). Every reader of `E`, and every operation, reads the
+patches and refuses over a loose one as before. `Verify` reads them too where another check leaves the body undecided, to say
+whether the body only touches itself there.
+
 **The corner's reach** (`AlongRead.Reach`). The true corner lies within `Radius` of one of the edges that hang together with
 it, so it lies no farther from the held corner than the farthest end of those edges plus their radius. The ends are those
 of the proven segments, so a slab's line past a held edge's end counts in full. Where the search came
@@ -658,7 +688,7 @@ check, which includes those of its operands, and a placed or scaled body has one
 before a rebuild renumbers the vertices, plus the lift of that rebuild's splits. A patch's end may be no vertex, so its
 `Radius` also takes the larger of the two ends' own rounding in that move (`PlacedMesh.PointRound`, zero where the image
 is exact). Two operands whose facet bounds are all zero are the true solids and get no check. Where a patch has no bound
-the check refuses: `Verify` reports the body undecided, and every other reading states the late wide bound
+the check refuses: `Verify` reports the body undecided unless the quick reading answers for every edge, and every other reading states the late wide bound
 (`Body.LateWide`), which is §3.2.2's. Where every patch has a bound but one is marked loose, the check refuses too, so
 `Verify` decides as it does without a bound, and the check still gives its patches (`topo.StatedPatches`). The readings
 of the whole boundary below state the patches' bounds all the same (`topo.StatedSurface`, `Body.StatedWide`): they are
@@ -711,7 +741,7 @@ leaves the edit as it is, and `Verify` reports the result undecided.
 | Reading | Beside a patch |
 |---|---|
 | `Mesh.Bound` of either tessellation, point and surface distances, section outlines, contact, motion, the gap between copies, `Verify`'s wall, pull, clearance and interference | the larger of the held bound and `E` |
-| `Body.Bounds` | the held box, with a bound of at least `E` |
+| `Body.Bounds` | the held box, with a bound of at least `E`, or for a Union under the quick reading's conditions of at least the hull's |
 | `Face.Area`, `Body.Area` | the held bound plus the patches' areas |
 | `Vertex.Position` at an unplaced corner | the corner's reach, or the late wide bound where none is stated |
 | `Edge.Curve` and `Face.Surface` of an edge or face that ends at an unplaced corner | the widest reach of its corners: a true point lies within the entity's own bound of the held one, or within the reach of that corner |

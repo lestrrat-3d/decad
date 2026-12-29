@@ -127,6 +127,30 @@ type cellPlane struct {
 	facet  int
 }
 
+// sides is in how many of the pieces that cellsWithout cuts the cell into along this plane something is left.
+func (p *cellPlane) sides(cell polytope, thick bool, slack float64) int {
+	lo, hi := math.Inf(1), math.Inf(-1)
+	for _, f := range cell {
+		for _, v := range f {
+			h := p.normal.Dot(v)
+			lo, hi = min(lo, h), max(hi, h)
+		}
+	}
+	// Rounding may move the corners that cutting along the planes between makes.
+	lo, hi = lo-slack, hi+slack
+	n := 0
+	if hi > p.hi-slack {
+		n++
+	}
+	if lo < p.lo+slack {
+		n++
+	}
+	if thick && p.hi > p.lo && hi > p.lo-slack && lo < p.hi+slack {
+		n++
+	}
+	return max(n, 1)
+}
+
 type cellState int8
 
 const (
@@ -269,17 +293,36 @@ const (
 // cellsOf leaves out the cells for which skip rules out the first operand's signs, whose planes come first. It calls
 // each for every cell the planes cut the window into, thick planes counting as cells too.
 func cellsOf(window polytope, planes []cellPlane, thick bool, slack float64, skip func([]int8) bool, each func(polytope, []int8) bool) bool {
+	return cellsWithout(window, planes, thick, slack, nil, skip, each)
+}
+
+// cellsWithout is cellsOf that leaves out the cells of a part of the window for which covered answers.
+func cellsWithout(window polytope, planes []cellPlane, thick bool, slack float64, covered func(polytope) bool, skip func([]int8) bool, each func(polytope, []int8) bool) bool {
 	signs := make([]int8, len(planes))
 	first := 0
 	for first < len(planes) && planes[first].on[0] {
 		first++
 	}
 	count := 0
-	var walk func(polytope, int) bool
+	var walk, deeper func(polytope, int) bool
 	walk = func(cell polytope, k int) bool {
 		if cell == nil {
 			return true
 		}
+		if covered != nil && covered(cell) {
+			// The most cells the part can have count, so that a reading of each stays within maxCells too.
+			most := 1
+			for _, p := range planes[k:] {
+				if most *= p.sides(cell, thick, slack); most > maxCells {
+					return deeper(cell, k)
+				}
+			}
+			count += most
+			return count <= maxCells
+		}
+		return deeper(cell, k)
+	}
+	deeper = func(cell polytope, k int) bool {
 		if k == first && skip(signs) {
 			return true
 		}
@@ -543,6 +586,12 @@ func side01(on [2]bool) int {
 // sets there. The planes of the faces cut the window into cells no boundary passes through. Every cell that may hold a point
 // of what the sets share is shifted as a whole into one that both sets are proven to hold, held and true.
 func cellBound(pair [2]*cornerMesh, s [2]r3.Vec, around, room float64) float64 {
+	return cellReading(pair, s, around, room, false)
+}
+
+// cellReading is cellBound. Where exists is set it reports only whether there is a bound: a finite answer then says that
+// cellBound has one, and may be the smaller. It leaves out whole groups of cells that one shift takes along.
+func cellReading(pair [2]*cornerMesh, s [2]r3.Vec, around, room float64, exists bool) float64 {
 	mid := s[0].Add(s[1]).Scale(0.5)
 	e, ok := s[1].Sub(s[0]).Normalize()
 	if !ok {
@@ -774,6 +823,10 @@ func cellBound(pair [2]*cornerMesh, s [2]r3.Vec, around, room float64) float64 {
 	}
 	var last []r3.Vec
 	worst, stop := 0.0, false
+	group := cellGroup{pair: pair, faces: faces, goals: goals, room: room, slack: slack}
+	if exists {
+		group.shift(small)
+	}
 	for way, planes := range [2][]cellPlane{held, truth} {
 		from := cellReader{pair: pair, mid: mid, window: big, planes: planes, near: near, truth: way == 1, slack: slack, room: room}
 		thin := make([]bool, len(planes))
@@ -798,11 +851,18 @@ func cellBound(pair [2]*cornerMesh, s [2]r3.Vec, around, room float64) float64 {
 			}
 			return both(0)
 		}
-		done := cellsOf(small, planes, true, slack, func(signs []int8) bool { return !may(signs, 1) }, func(cell polytope, signs []int8) bool {
+		var covered func(polytope) bool
+		if exists {
+			covered = group.covers
+		}
+		done := cellsWithout(small, planes, true, slack, covered, func(signs []int8) bool { return !may(signs, 1) }, func(cell polytope, signs []int8) bool {
 			if pair[0].spend(rimCornerWork + len(goals)*len(faces)); pair[0].err != nil || pair[1].err != nil {
 				return false
 			}
 			if !may(signs, 2) {
+				return true
+			}
+			if exists && group.shift(cell) {
 				return true
 			}
 			corners := cell.corners()
@@ -866,4 +926,80 @@ func cellBound(pair [2]*cornerMesh, s [2]r3.Vec, around, room float64) float64 {
 		}
 	}
 	return proofbound.AbsSumUpper(worst, slack)
+}
+
+// cellGroup finds shifts that take a convex part of the window into a cell both sets are proven to hold, and tries each on
+// the parts after it.
+type cellGroup struct {
+	pair  [2]*cornerMesh
+	faces []cellPlane
+	goals [][]cellAsk
+	known []cellShift
+	room  float64
+	slack float64
+}
+
+// cellShift is a shift and, for each face, how high and how low the part may reach before it.
+type cellShift struct{ lo, hi [maxCellPlanes]float64 }
+
+// covers reports that a known shift takes the whole part along. It asks for more room than rounding needs, so
+// shortestShift finds a shift for every smaller part of it too.
+func (g *cellGroup) covers(cell polytope) bool {
+	if len(g.known) == 0 {
+		return false
+	}
+	var low, high [maxCellPlanes]float64
+	for k, p := range g.faces {
+		lo, hi := math.Inf(1), math.Inf(-1)
+		for _, f := range cell {
+			for _, v := range f {
+				h := p.normal.Dot(v)
+				lo, hi = min(lo, h), max(hi, h)
+			}
+		}
+		low[k], high[k] = lo, hi
+	}
+next:
+	for i := len(g.known) - 1; i >= 0; i-- {
+		by := &g.known[i]
+		for k := range g.faces {
+			if low[k] < by.lo[k] || high[k] > by.hi[k] {
+				continue next
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// shift looks for a shift for the part, and remembers it.
+func (g *cellGroup) shift(cell polytope) bool {
+	corners := cell.corners()
+	var room [maxCellPlanes]cellAsk
+	for _, goal := range g.goals {
+		asks := room[:len(goal)]
+		for i, a := range goal {
+			top := math.Inf(-1)
+			for _, v := range corners {
+				top = max(top, a.normal.Dot(v))
+			}
+			asks[i] = cellAsk{a.normal, a.room - top - 4*g.slack}
+		}
+		l, u := shortestShift(g.pair[0], asks, g.room-4*g.slack, g.slack)
+		if math.IsInf(l, 1) {
+			continue
+		}
+		by := cellShift{}
+		for k, a := range goal {
+			h := g.faces[k].normal.Dot(u)
+			if a.normal.Dot(g.faces[k].normal) > 0 {
+				by.lo[k], by.hi[k] = math.Inf(-1), a.room-h-4*g.slack
+			} else {
+				by.lo[k], by.hi[k] = -a.room-h+4*g.slack, math.Inf(1)
+			}
+		}
+		g.known = append(g.known, by)
+		return true
+	}
+	return false
 }

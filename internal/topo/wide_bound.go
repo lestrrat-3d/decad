@@ -78,7 +78,11 @@ func (b *Body) StatedBounds(ctx context.Context) measurement.Box {
 }
 
 // ProvenBounds is StatedBounds, and whether each surface patch of b gave its bound, so that the box proves where b lies.
+// The box of a Union needs no patch where its operands' boxes are known (unionBox).
 func (b *Body) ProvenBounds(ctx context.Context) (measurement.Box, bool) {
+	if box, ok := b.unionBox(); ok {
+		return box, true
+	}
 	box := b.Bounds
 	surface, ok := StatedSurface(ctx, b.SurfaceChecks())
 	if ok && surface > box.Bound.Base() {

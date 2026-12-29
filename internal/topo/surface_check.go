@@ -207,6 +207,74 @@ func SurfaceEdges(checks []*HeldCheck) []SurfacePatch {
 	return out
 }
 
+// quickSurface is what a quick reading says: whether every patch has a bound that is not loose, and the sum of their areas where ok is set.
+type quickSurface struct {
+	area float64
+	ok   bool
+}
+
+// SetQuick gives c, which states patches, a cheaper reading of whether each of them has a bound that is not loose, and
+// of a sum of areas that holds as the sum of their Area does. ok is false where it cannot tell. c calls it in turn with its other
+// reads. It MUST be called before c is shared.
+func (c *HeldCheck) SetQuick(read func(ctx context.Context) (area float64, ok bool)) { c.quick = read }
+
+// readQuick is the answer of c's quick reading, which it makes on the first call. A canceled one is not kept.
+func (c *HeldCheck) readQuick(ctx context.Context) quickSurface {
+	if c.quick == nil {
+		return quickSurface{}
+	}
+	if kept := c.quickly.Load(); kept != nil {
+		return *kept
+	}
+	if c.take(ctx) != nil {
+		return quickSurface{}
+	}
+	defer c.release()
+	if kept := c.quickly.Load(); kept != nil {
+		return *kept
+	}
+	var q quickSurface
+	q.area, q.ok = c.quick(proofbound.WithWork(ctx, nil))
+	if ctx.Err() != nil {
+		return quickSurface{}
+	}
+	c.quickly.Store(&q)
+	return q
+}
+
+// SurfaceBounded reports whether b is a Union whose box needs no patch (unionBox) and the quick reading of each of its
+// surface checks bounds all their patches, none of them loosely, and the sum of the patches' areas then. The answer does not depend on whether
+// someone has read the patches themselves.
+func (b *Body) SurfaceBounded(ctx context.Context) (area float64, ok bool) {
+	if _, ok := b.unionBox(); !ok {
+		return 0, false
+	}
+	checks := b.SurfaceChecks()
+	for i, c := range checks {
+		q := c.readQuick(ctx)
+		if !q.ok {
+			return 0, false
+		}
+		if i == 0 {
+			area = q.area // A sum with 0 would round up once more than the patches' own.
+			continue
+		}
+		area = proofbound.AbsSumUpper(area, q.area)
+	}
+	return area, len(checks) > 0
+}
+
+// RunCheck is c.Run for the verification of b. A surface check of a body that SurfaceBounded answers for passes: the
+// check refuses only over a patch without a bound or with a loose one, and there is none.
+func (b *Body) RunCheck(ctx context.Context, c *HeldCheck) error {
+	if c.surface {
+		if _, ok := b.SurfaceBounded(ctx); ok {
+			return nil
+		}
+	}
+	return c.Run(ctx)
+}
+
 // SurfaceBound is the largest bound of b's patches, 0 where b has none.
 func (b *Body) SurfaceBound(ctx context.Context) (float64, error) {
 	patches, err := SurfacePatches(ctx, b.SurfaceChecks())
@@ -220,6 +288,9 @@ func (b *Body) SurfaceBound(ctx context.Context) (float64, error) {
 // SurfaceArea is how much more than its held area bound says b's area, or that of one of its faces, may be off: the sum
 // over b's patches. It is 0 where b has none, and where one has no bound, which SettledWide covers.
 func (b *Body) SurfaceArea(ctx context.Context) float64 {
+	if area, ok := b.SurfaceBounded(ctx); ok {
+		return area
+	}
 	patches, ok := statedPatches(ctx, b.SurfaceChecks())
 	if !ok {
 		return 0
@@ -311,6 +382,11 @@ func (b *Body) StatedWide(ctx context.Context) *WideBound { return b.settledWide
 func (b *Body) settledWide(ctx context.Context, stated bool) *WideBound {
 	if b.Wide != nil {
 		return b.Wide
+	}
+	if stated {
+		if _, ok := b.SurfaceBounded(ctx); ok {
+			return nil
+		}
 	}
 	for _, c := range b.SurfaceChecks() {
 		if c.Run(ctx) == nil {
