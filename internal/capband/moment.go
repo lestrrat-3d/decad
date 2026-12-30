@@ -564,5 +564,5 @@ func ChordLocusVolume(g Patch) (volume, radialGap float64) {
 }
 
 func ratScale(value *big.Rat, num, den int64) *big.Rat {
-	return new(big.Rat).Mul(value, big.NewRat(num, den))
+	return proofarith.MulRat(new(big.Rat), value, big.NewRat(num, den))
 }

@@ -662,7 +662,7 @@ func sincHalfInterval(x *big.Rat) (proofbound.RatInterval, bool) {
 	if x.Sign() == 0 {
 		return proofbound.PointInterval(big.NewRat(1, 1)), true
 	}
-	h := new(big.Rat).Mul(x, big.NewRat(1, 2))
+	h := proofarith.MulRat(new(big.Rat), x, big.NewRat(1, 2))
 	sin, _, ok := proofbound.RadSinCosInterval(h)
 	if !ok {
 		return proofbound.RatInterval{}, false
@@ -678,8 +678,8 @@ func sincHalfInterval(x *big.Rat) (proofbound.RatInterval, bool) {
 // proofbound.IntervalMul is inclusion-monotonic, so each output contains the true
 // integral whatever the platform's math package returns.
 func phaseIntegralInterval(a0, a1 *big.Rat) (cosIv, sinIv proofbound.RatInterval, ok bool) {
-	mid := new(big.Rat).Mul(new(big.Rat).Add(a0, a1), big.NewRat(1, 2))
-	width := new(big.Rat).Sub(a1, a0)
+	mid := proofarith.MulRat(new(big.Rat), proofarith.AddRat(new(big.Rat), a0, a1), big.NewRat(1, 2))
+	width := proofarith.SubRat(new(big.Rat), a1, a0)
 	s, c, okMid := proofbound.RadSinCosInterval(mid)
 	if !okMid {
 		return proofbound.RatInterval{}, proofbound.RatInterval{}, false
@@ -867,7 +867,8 @@ func WindowOnBranch(capTh0, capTh1, th0 float64) (float64, float64) {
 }
 
 func intervalMid(a proofbound.RatInterval) *big.Rat {
-	return new(big.Rat).Mul(new(big.Rat).Add(a.Lo, a.Hi), big.NewRat(1, 2))
+	sum := proofarith.AddRat(new(big.Rat), a.Lo, a.Hi)
+	return proofarith.MulRat(new(big.Rat), sum, big.NewRat(1, 2))
 }
 
 // ExactPlaneFlux is the flat quad patch's raw flux
