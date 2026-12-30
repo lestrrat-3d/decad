@@ -10,7 +10,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveboretess"
 	"github.com/lestrrat-3d/decad/internal/topo"
-	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -50,55 +49,24 @@ func meshApart(chord, finer float64, build func(chord float64) (*topo.Mesh, bool
 // meshesBeside joins the meshes of parts at chord, and reports whether every two of them are proven apart.
 func meshesBeside(ctx context.Context, b *topo.Body, p apartrecord.Payload, parts []*topo.Body, chord float64, verify Verify,
 	opts Options) (*topo.Mesh, bool, error) {
-	faces := topobuild.Faces(b)
-	out := &topo.Mesh{SymDiffOK: true, BoundaryOK: true, FaceBound: make(map[*topo.Face]float64, len(faces))}
+	out, bounds, counts, err := joinMeshes(ctx, b, parts, chord, verify, opts, len(parts))
+	if err != nil {
+		return nil, false, err
+	}
 	first, second := 0.0, 0.0 // the two largest bounds
 	turned := p.Xform.Basis() // the solids were first proven apart along these
 	axes := [6]r3.Vec{{X: 1}, {Y: 1}, {Z: 1}, turned.EX, turned.EY, turned.EZ}
 	spans := make([]span, 0, len(parts))
-	for _, part := range parts {
-		mesh, err := Body(ctx, part, chord, verify, opts)
-		if err != nil {
-			return nil, false, err
-		}
-		own := topobuild.Faces(part)
-		if len(own) > len(faces) {
-			return nil, false, fmt.Errorf("%w: the faces of a body do not match its parts", decaderr.ErrUnsupported)
-		}
-		image := make(map[*topo.Face]*topo.Face, len(own))
-		for i, face := range own {
-			image[face] = faces[i]
-		}
-		faces = faces[len(own):]
-		bounds, err := topobuild.VertexBounds(mesh)
-		if err != nil {
-			return nil, false, err
-		}
-		spans = append(spans, spanOf(mesh.Vertices, axes))
-		base := len(out.Vertices)
-		out.Vertices = append(out.Vertices, mesh.Vertices...)
-		out.VertexBound = append(out.VertexBound, bounds...)
-		for i, t := range mesh.Triangles {
-			out.Triangles = append(out.Triangles, [3]int{t[0] + base, t[1] + base, t[2] + base})
-			out.Source = append(out.Source, image[mesh.Source[i]])
-		}
-		for face, bound := range mesh.FaceBound {
-			out.FaceBound[image[face]] = bound
-		}
-		out.CoordBound = math.Max(out.CoordBound, mesh.CoordBound)
-		out.AreaSlack = proofbound.AbsSumUpper(out.AreaSlack, mesh.AreaSlack)
-		out.VolSymDiff = proofbound.AbsSumUpper(out.VolSymDiff, mesh.VolSymDiff)
-		out.SymDiffOK, out.BoundaryOK = out.SymDiffOK && mesh.SymDiffOK, out.BoundaryOK && mesh.BoundaryOK
-		if mesh.Bound > first {
-			first, second = mesh.Bound, first
+	base := 0
+	for i, bound := range bounds {
+		if bound > first {
+			first, second = bound, first
 		} else {
-			second = math.Max(second, mesh.Bound)
+			second = math.Max(second, bound)
 		}
+		spans = append(spans, spanOf(out.Vertices[base:base+counts[i]], axes))
+		base += counts[i]
 	}
-	if len(faces) != 0 {
-		return nil, false, fmt.Errorf("%w: the faces of a body do not match its parts", decaderr.ErrUnsupported)
-	}
-	out.Bound = first
 	return out, p.Gap > proofbound.AbsSumUpper(first, second) || spansApart(spans), nil
 }
 

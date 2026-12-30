@@ -7,6 +7,7 @@ package boolchain
 import (
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -224,6 +225,7 @@ func RecordedOperands(budget *proofbound.WorkBudget, src RecordedSource, n *topo
 	recorded := false
 	switch p := n.Payload.(type) {
 	case breprecord.Payload, prismrecord.Payload, stackedrecord.Payload, revolveinset.Payload, revolveinset.Bored, pipejoin.Payload,
+		cavityrecord.Payload,
 		apartrecord.Payload, BooleanRecord:
 		if n.PrivateShift != nil {
 			return 0, nil, false, nil

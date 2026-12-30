@@ -38,6 +38,7 @@ Internal packages:
 - `boolupstream/`: Attributes an analytic Boolean result's faces to the operand face each lies inside
 - `boreshell/`: Closed inward shell of a box with cylinders cut through it
 - `capplane/`: Reads a `CapRecord` plane
+- `cavityrecord/`: A straight-walled prism cut strictly inside a ring torus
 - `facemerge/`: Relabels a mesh Boolean result's source groups so adjacent exactly coplanar same-facing faces of the two operands become one face
 - `facetedrecord/`: Faceted payloads
 - `facetproof/`: Faceted shell audits

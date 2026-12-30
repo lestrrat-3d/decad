@@ -19,6 +19,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/brepbandmesh"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/chainrecord"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/compositemesh"
@@ -124,6 +125,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
 			return revolveboretess.Bored(ctx, b, p, chord, verify >= Boundary)
 		})
+	}
+	if p, ok := b.Payload.(cavityrecord.Payload); ok {
+		return cavityMesh(ctx, b, p, chord, verify, opts)
 	}
 	if fp, ok := b.Payload.(facetedrecord.Payload); ok {
 		return facetedrecord.Restate(ctx, b, fp, chord)

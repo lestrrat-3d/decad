@@ -5,6 +5,8 @@ import (
 	"math/big"
 	"sync/atomic"
 
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
+
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
@@ -128,8 +130,29 @@ func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo
 		return readCoil(budget, pp)
 	case apartrecord.Payload:
 		return readApart(ctx, budget, pp)
+	case cavityrecord.Payload:
+		return readCavity(budget, pp)
 	}
 	return unread{}, nil
+}
+
+// readCavity reads the outer solid less the cavity's, as a prism with one turned hole is read.
+func readCavity(budget *proofbound.WorkBudget, p cavityrecord.Payload) (reading, error) {
+	outer, void := p.Parts()
+	rp, turned := outer.Record.(revolveplan.Payload)
+	pp, prism := void.Record.(prismrecord.Payload)
+	if !turned || !prism {
+		return unread{}, nil
+	}
+	base, err := readRevolve(budget, rp)
+	if err != nil {
+		return nil, err
+	}
+	hole, err := readPrism(budget, pp)
+	if err != nil {
+		return nil, err
+	}
+	return &insetReading{base: base, holes: []reading{hole}}, nil
 }
 
 // apartReading are the solids of a body of several that are apart.

@@ -4,6 +4,8 @@ import (
 	"context"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
+
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -327,6 +329,12 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 		// without a section displacement: each point carries its own gap,
 		// sectionDelta included, so the exact model's coverage decides nothing.
 		return handledGate(keptDiameter(budget, body, revolvePoints(budget, payload)))
+	case cavityrecord.Payload:
+		// The cavity stays inside the turned part.
+		outer, _ := payload.Parts()
+		if rp, ok := outer.Record.(revolveplan.Payload); ok {
+			return handledGate(keptDiameter(budget, body, revolvePoints(budget, rp)))
+		}
 	case revolvebore.Payload:
 		// The bore stays inside the turned part and a post only adds to it.
 		return handledGate(keptDiameter(budget, body, revolvePoints(budget, payload.Candidate.Revolve)))

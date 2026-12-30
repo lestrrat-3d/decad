@@ -19,6 +19,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/chamferarea"
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/crossbore"
@@ -284,12 +285,18 @@ func isDraft(b *topo.Body) bool {
 	return ok
 }
 
-// cavityCut runs the closed-cavity route (prismboolean.TryCavityCut). The mesh
+// cavityCut runs the closed-cavity routes (cavityrecord.Cut, prismboolean.TryCavityCut). The mesh
 // that Ordinary gives stays beside the record for the operations that refuse
 // it, so a result sets Partial.
 func cavityCut(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
 	if hooks.Ordinary || hooks.Partial == nil || needsInsetMesh(a, b) {
 		return nil, false, nil
+	}
+	if body, ok, err := cavityrecord.Cut(ctx, env, a, b); err != nil || ok {
+		if ok {
+			*hooks.Partial, *hooks.FinerMesh = true, true
+		}
+		return body, ok, err
 	}
 	sp, ok, err := prismboolean.TryCavityCut(ctx, a.Payload, b.Payload)
 	if err != nil || !ok {

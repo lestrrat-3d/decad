@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
+
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/contactround"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -163,6 +165,12 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		}
 		return sectionclip.ReconstructExactSection(ctx, profile, plane)
 	}
+	// The record of a cavity cut has no section of its own, so the mesh of the pair answers.
+	if _, ok := payload.(cavityrecord.Payload); ok && b.spare != nil {
+		if s, ps, ok, err := spareSection(ctx, b, plane); ok || err != nil {
+			return s, ps, err
+		}
+	}
 	if bp, ok := payload.(brepPayload); ok && (bp.SidePocket != nil || bp.BossShell != nil) {
 		if regions, delta, matches := stackedshell.SectionAt(bp, plane); matches {
 			if delta == 0 {
@@ -207,16 +215,8 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 					}
 				}
 			}
-			mesh, meshErr := b.shapeOf(ctx, b.spare)
-			if meshErr != nil {
-				return nil, nil, meshErr
-			}
-			if mesh != b {
-				// Verify of b reads the record, not this mesh, so nothing else runs the mesh's checks.
-				if err := topo.SettleHeldChecks(topo.WithVerifying(ctx), ownNode(mesh)); err != nil {
-					return nil, nil, err
-				}
-				return mesh.Section(ctx, plane)
+			if s, ps, ok, meshErr := spareSection(ctx, b, plane); ok || meshErr != nil {
+				return s, ps, meshErr
 			}
 		}
 		return nil, nil, err
@@ -384,4 +384,18 @@ func booleanHistorySection(ctx context.Context, b *Body, plane r3.Frame) (*sketc
 // ErrDegenerate.
 type Section interface {
 	*sketch.Profile | *sketch.Chain
+}
+
+// spareSection is Section of the mesh result kept beside b's record. ok is false where b has no other shape.
+func spareSection(ctx context.Context, b *Body, plane r3.Frame) (*sketch.Sketch, []*sketch.Profile, bool, error) {
+	mesh, err := b.shapeOf(ctx, b.spare)
+	if err != nil || mesh == b {
+		return nil, nil, false, err
+	}
+	// Verify of b reads the record, not this mesh, so nothing else runs the mesh's checks.
+	if err := topo.SettleHeldChecks(topo.WithVerifying(ctx), ownNode(mesh)); err != nil {
+		return nil, nil, false, err
+	}
+	s, profiles, err := mesh.Section(ctx, plane)
+	return s, profiles, true, err
 }

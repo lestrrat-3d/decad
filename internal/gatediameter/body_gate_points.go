@@ -4,6 +4,8 @@ import (
 	"context"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
+
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capband"
 	"github.com/lestrrat-3d/decad/internal/capblend"
@@ -383,6 +385,14 @@ func BodyGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *to
 	case revolveplan.Payload:
 		if g, ok, err := keptPoints(budget, body, revolvePoints(budget, pl)); err != nil || ok {
 			return g, ok, err
+		}
+		return vertexGatePoints(budget, body, 0)
+	case cavityrecord.Payload:
+		outer, _ := pl.Parts()
+		if rp, ok := outer.Record.(revolveplan.Payload); ok {
+			if g, ok, err := keptPoints(budget, body, revolvePoints(budget, rp)); err != nil || ok {
+				return g, ok, err
+			}
 		}
 		return vertexGatePoints(budget, body, 0)
 	case revolvebore.Payload:

@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/revolveangle"
@@ -28,6 +29,7 @@ var recordFields = map[reflect.Type]string{
 	reflect.TypeFor[boredshaft.Holes]():      "Target Crossings faces",
 	reflect.TypeFor[boredshaft.Slant]():      "Target Tool faces",
 	reflect.TypeFor[boredshaft.Drilled]():    "Payload",
+	reflect.TypeFor[cavityrecord.Payload]():  "Outer Void Xform Clearance now",
 	reflect.TypeFor[revolvebore.Payload]():   "Candidate Boss MeshChord placement",
 	reflect.TypeFor[revolvebore.Boss]():      "Tool Original High Reversed Origins",
 	reflect.TypeFor[revolvebore.Candidate](): "Revolve Tool OriginalTool ToolReversed Meridian Caps TargetOrigins ToolOrigins Through",

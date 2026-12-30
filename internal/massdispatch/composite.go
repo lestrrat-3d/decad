@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
@@ -53,6 +54,15 @@ func compositeOf(payload topo.Payload) (massmoment.Composite, bool) {
 		return columnsOf(p)
 	case apartrecord.Payload:
 		return apartOf(p)
+	case cavityrecord.Payload:
+		a, b := p.Parts()
+		outer, turned := a.Record.(revolveplan.Payload)
+		void, prism := b.Record.(prismrecord.Payload)
+		if !turned || !prism {
+			return c, false
+		}
+		c.Revolves = []massmoment.RevolveRecord{outer.MassRecord()}
+		c.PrismHoles = []massmoment.PrismRecord{void.MassRecord()}
 	default:
 		return c, false
 	}
