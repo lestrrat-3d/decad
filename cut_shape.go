@@ -520,6 +520,10 @@ func (b *Body) meshShape(ctx context.Context) (*Body, error) {
 
 // onOwnFaces is mesh, a mesh of the cut o, with its facets on b's own faces.
 func (b *Body) onOwnFaces(o *Body, mesh *Mesh) (*Mesh, error) {
+	// The same mesh of o maps to the same mesh of b, so a reader that keeps data on it finds that again.
+	if kept := b.onFaces.Load(); kept != nil && kept[0] == mesh {
+		return kept[1], nil
+	}
 	own, ok := cutshape.Pair(ownNode(o), ownNode(b))
 	if !ok {
 		return nil, fmt.Errorf(`%w: the faces of this body and of its cut do not match`, ErrUnsupported)
@@ -537,6 +541,7 @@ func (b *Body) onOwnFaces(o *Body, mesh *Mesh) (*Mesh, error) {
 			out.n.FaceBound[own[f]] = bound
 		}
 	}
+	b.onFaces.Store(&[2]*Mesh{mesh, out})
 	return out, nil
 }
 
