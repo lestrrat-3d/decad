@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -375,12 +376,20 @@ func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Bo
 				return nil, err
 			}
 		}
-		if !boolchain.WarningsMoveNoGeometry(ownNode(out)) {
+		if !boolchain.WarningsMoveNoGeometry(ownNode(out)) && !standsForShift(b) {
 			return nil, ErrUnsupported // a shift makes it another solid than the record, and no result would say so
 		}
 		topo.InheritHeldChecks(ctx, ownNode(out), []*topo.Body{bodyNode(shapes[0]), bodyNode(shapes[1])})
 		return out, nil
 	}}
+}
+
+// standsForShift reports that b's mesh may be a shifted result: the ordinary Boolean of a post and a bored Revolve
+// shifts the post off the flush cap, and states the shift in its bounds and warnings. Its answers are what the pair gave
+// before b had a record (agent-docs/coplanar-contact-design.md §29.11).
+func standsForShift(b *Body) bool {
+	p, ok := ownNode(b).ReadPayload().(revolvebore.Payload)
+	return ok && p.Boss != nil
 }
 
 // keepChainMesh gives b, the exact record of a Union of operands, the recipe of the mesh that joining them in turn gives.

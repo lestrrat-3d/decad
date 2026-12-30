@@ -95,7 +95,8 @@ func solidOf(budget *proofbound.WorkBudget, history boolchain.Source, b *topo.Bo
 	case revolvebore.Payload:
 		rp := p.Candidate.Revolve
 		kept, ok := reach(p.Candidate.Tool.Profile.Outer)
-		return solid{rp: rp, kept: kept, tools: tools}, ok && rp.Full, nil
+		// A post stands past an end of the Revolve, which this reading does not measure.
+		return solid{rp: rp, kept: kept, tools: tools}, ok && rp.Full && p.Boss == nil, nil
 	}
 	return solid{}, false, nil
 }
