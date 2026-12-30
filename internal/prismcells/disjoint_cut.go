@@ -73,6 +73,12 @@ func certifiedDisjointRectangleCut(ctx context.Context, budget *proofbound.WorkB
 	if _, err := budget.StepN(48); err != nil {
 		return false, err
 	}
+	// Sections at one frame origin have no offset between them, so their float
+	// coordinates order exactly: ranges that meet on both axes prove nothing
+	// apart, whatever shape the loops are.
+	if a.Frame.Origin() == b.Frame.Origin() && boundsMeet(a.Profile.Outer, b.Profile.Outer) {
+		return false, ctx.Err()
+	}
 	aPoints, ok := exactRectangle(a.Profile.Outer)
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -130,6 +136,29 @@ func rectangleLineEnds(loop sectionrecord.LoopRecord) bool {
 		}
 	}
 	return true
+}
+
+// boundsMeet reports whether the ranges of the two loops' segment starts meet
+// on both axes. Both loops have passed rectangleLineEnds.
+func boundsMeet(a, b sectionrecord.LoopRecord) bool {
+	bounds := func(loop sectionrecord.LoopRecord) (lo, hi sectionrecord.Point2) {
+		for i, segment := range loop.Segments {
+			line, ok := segment.(sectionrecord.LineSeg)
+			if !ok {
+				continue
+			}
+			p := line.Start
+			if i == 0 {
+				lo, hi = p, p
+			}
+			lo.U, lo.V = min(lo.U, p.U), min(lo.V, p.V)
+			hi.U, hi.V = max(hi.U, p.U), max(hi.V, p.V)
+		}
+		return lo, hi
+	}
+	aLo, aHi := bounds(a)
+	bLo, bHi := bounds(b)
+	return aHi.U >= bLo.U && bHi.U >= aLo.U && aHi.V >= bLo.V && bHi.V >= aLo.V
 }
 
 type exactPoint2 struct{ u, v *big.Rat }

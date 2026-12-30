@@ -3,6 +3,7 @@ package loftrecord
 import (
 	"context"
 	"fmt"
+	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
@@ -74,6 +75,10 @@ func chargeCapMaps(pl Payload, capStart, capEnd *topo.Face) ([2]float64, error) 
 		face  *topo.Face
 		frame r3.Frame
 	}{{capStart, pl.Frame0}, {capEnd, pl.Frame1}} {
+		// Such a map is exactly orthonormal: its charge is zero.
+		if pl.Xform == r3.Identity() && unitAxes(end.frame.U(), end.frame.V()) {
+			continue
+		}
 		l, err := massmoment.PlaneMap(end.frame, pl.Xform)
 		if err != nil {
 			return stretch, err
@@ -86,6 +91,24 @@ func chargeCapMaps(pl Payload, capStart, capEnd *topo.Face) ([2]float64, error) 
 		stretch[i] = c.Stretch
 	}
 	return stretch, nil
+}
+
+// unitAxes reports whether u and v lie exactly along two different coordinate
+// axes, each with length one.
+func unitAxes(u, v r3.Vec) bool {
+	axis := func(a r3.Vec) int {
+		switch {
+		case math.Abs(a.X) == 1 && a.Y == 0 && a.Z == 0:
+			return 1
+		case a.X == 0 && math.Abs(a.Y) == 1 && a.Z == 0:
+			return 2
+		case a.X == 0 && a.Y == 0 && math.Abs(a.Z) == 1:
+			return 3
+		}
+		return 0
+	}
+	i, j := axis(u), axis(v)
+	return i != 0 && j != 0 && i != j
 }
 
 // chargeCapCurves widens each cap's area bound by how far the area its held

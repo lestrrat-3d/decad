@@ -8,6 +8,7 @@ import (
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/sketch"
+	"github.com/lestrrat-3d/sketch/geom"
 )
 
 // This file reads the coincident carriers sketch resolves in a scene: two
@@ -1067,6 +1068,9 @@ func pointLineDistanceUpper(p [2]float64, ent sketch.Entity) float64 {
 		return math.Inf(1)
 	}
 	g := line.Geometry()
+	if onLineByEquality(p, g) {
+		return 0
+	}
 	r, ok := floatRats(p[0], p[1], g.Start.X, g.Start.Y, g.End.X, g.End.Y)
 	if !ok {
 		return math.Inf(1)
@@ -1082,6 +1086,20 @@ func pointLineDistanceUpper(p [2]float64, ent sketch.Entity) float64 {
 		return math.Inf(1)
 	}
 	return proofbound.RatSqrtUp(new(big.Rat).Quo(new(big.Rat).Mul(cross, cross), len2))
+}
+
+// onLineByEquality reports that p lies on g's carrier where float equality
+// alone proves it: p is one of g's ends, or g is parallel to an axis and p
+// holds its coordinate on the other. Each makes the exact cross product zero,
+// without the rationals. false proves nothing.
+func onLineByEquality(p [2]float64, g *geom.Line) bool {
+	s, e := [2]float64{g.Start.X, g.Start.Y}, [2]float64{g.End.X, g.End.Y}
+	for _, v := range [6]float64{p[0], p[1], s[0], s[1], e[0], e[1]} {
+		if !finiteFloat(v) {
+			return false
+		}
+	}
+	return p == s || p == e || s[0] == e[0] && p[0] == s[0] || s[1] == e[1] && p[1] == s[1]
 }
 
 // circleCarrier is a circular entity's centre and its squared radius as read

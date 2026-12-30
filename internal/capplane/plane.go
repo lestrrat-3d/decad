@@ -69,17 +69,28 @@ func ofRecordAt(rec *topo.CapRecord, z *big.Rat) (Plane, bool) {
 	}
 	basis := [3][3]*big.Rat{vecs[4], vecs[5], vecs[6]}
 	fu, fv, fn, fo := vecs[0], vecs[1], vecs[2], vecs[3]
-	normal := Cross(apply(basis, fu), apply(basis, fv))
+	placed := rec.Xform != r3.Identity()
+	if placed {
+		fu, fv = apply(basis, fu), apply(basis, fv)
+	}
+	normal := Cross(fu, fv)
 	if isZero(normal) {
 		return Plane{}, false
 	}
 	var local [3]*big.Rat
 	for i := range local {
+		if z.Sign() == 0 || fn[i].Sign() == 0 {
+			local[i] = fo[i]
+			continue
+		}
 		local[i] = proofbound.RatAdd(fo[i], proofbound.RatMul(z, fn[i]))
 	}
-	point := apply(basis, local)
-	for i := range point {
-		point[i] = proofbound.RatAdd(point[i], t[i])
+	point := local
+	if placed {
+		point = apply(basis, local)
+		for i := range point {
+			point[i] = proofbound.RatAdd(point[i], t[i])
+		}
 	}
 	return Plane{normal: normal, point: point}, true
 }
@@ -138,8 +149,13 @@ func (p Plane) Holds(x r3.Vec) bool {
 }
 
 func (p Plane) holdsExact(x [3]*big.Rat) bool {
+	// A component the normal is zero in adds nothing, so its offset is not formed.
 	var rel [3]*big.Rat
 	for i := range rel {
+		if p.normal[i].Sign() == 0 {
+			rel[i] = p.normal[i]
+			continue
+		}
 		rel[i] = new(big.Rat).Sub(x[i], p.point[i])
 	}
 	return Dot(p.normal, rel).Sign() == 0
@@ -179,7 +195,24 @@ func (p Plane) HoldsFrame(frame r3.Frame) bool {
 
 // Dot is a.b exactly.
 func Dot(a, b [3]*big.Rat) *big.Rat {
-	return proofbound.RatAdd(proofbound.RatMul(a[0], b[0]), proofbound.RatMul(a[1], b[1]), proofbound.RatMul(a[2], b[2]))
+	return sumProducts(a, b)
+}
+
+// sumProducts is a.b exactly. It forms no product with a zero factor: most
+// terms of an axis-aligned plane have one.
+func sumProducts(a, b [3]*big.Rat) *big.Rat {
+	var terms [3]*big.Rat
+	n := 0
+	for i := range a {
+		if a[i].Sign() != 0 && b[i].Sign() != 0 {
+			terms[n] = proofbound.RatMul(a[i], b[i])
+			n++
+		}
+	}
+	if n == 1 {
+		return terms[0]
+	}
+	return proofbound.RatAdd(terms[:n]...)
 }
 
 // Cross is a x b exactly.
@@ -187,7 +220,13 @@ func Cross(a, b [3]*big.Rat) [3]*big.Rat {
 	var out [3]*big.Rat
 	for i := range out {
 		j, k := (i+1)%3, (i+2)%3
-		out[i] = new(big.Rat).Sub(proofbound.RatMul(a[j], b[k]), proofbound.RatMul(a[k], b[j]))
+		out[i] = new(big.Rat)
+		if a[j].Sign() != 0 && b[k].Sign() != 0 {
+			out[i] = proofbound.RatMul(a[j], b[k])
+		}
+		if a[k].Sign() != 0 && b[j].Sign() != 0 {
+			out[i].Sub(out[i], proofbound.RatMul(a[k], b[j]))
+		}
 	}
 	return out
 }
@@ -209,8 +248,7 @@ func isZero(v [3]*big.Rat) bool {
 func apply(basis [3][3]*big.Rat, a [3]*big.Rat) [3]*big.Rat {
 	var out [3]*big.Rat
 	for i := range out {
-		out[i] = proofbound.RatAdd(proofbound.RatMul(basis[0][i], a[0]), proofbound.RatMul(basis[1][i], a[1]),
-			proofbound.RatMul(basis[2][i], a[2]))
+		out[i] = sumProducts([3]*big.Rat{basis[0][i], basis[1][i], basis[2][i]}, a)
 	}
 	return out
 }
