@@ -269,6 +269,11 @@ three pieces share a stretch of a straight line, `sharedLine` reads from the fir
 needs. More than its limit means no single points. The searches it saves run after all where a later place would extend how
 far the corner is read, for the place they would have ended at sets that. A metered pass always searches, so its charge does
 not depend on what was read before.
+It reads the same of an arc where an exact plane square to the axis of an exact cylinder cuts it and a cone about that axis
+passes through the circle (`arcStretch`), such as where a sleeve's inner rim lies on a tapered post. The arc lies within
+rounding of all three surfaces, so their slabs hold it at any center, and no face ends it. One search alone stops at its
+limit, so such a count does not stop the walk: the walk goes on, and the searches put off run in order before it reads
+farther.
 
 **Resting creases.** Where the true crease lies on the other operand's surface from end to end, every point of it is a
 point the corner can be, so the corner needs no single place (`restsOn`). The crease is the circle in which an exact plane

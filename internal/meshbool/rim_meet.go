@@ -1248,7 +1248,7 @@ func (s *pieceSlab) steady(b meetBall) bool {
 
 // sharedLine counts how many balls that are not pinned the search of one place goes through at least, taking the largest
 // ball first until one is pinned. It tells where the three pieces share a stretch of a straight line, such as where a round
-// face runs into a flat one along its axis, for the search can only divide it.
+// face runs into a flat one along its axis, or an arc (arcStretch), for the search can only divide it.
 //
 // Take the first ball b, and the points of the line in b that lie before the faces that end the crease. No later step drops
 // one of them, x:
@@ -1279,6 +1279,9 @@ func sharedSteps(pair [2]*cornerMesh, l meetPlace, p *rimPoint) int {
 func (c *sharedLine) read(pieces [3]pieceSlab, ends []creaseEnd, b meetBall) {
 	if c.pinned > 0 {
 		half := c.stretch(pieces, ends, b)
+		if half == 0 {
+			half = c.arcStretch(pieces, ends, b)
+		}
 		c.steps = max(int(min(math.Ceil(half*(1-0x1p-20)/(c.pinned*(1+0x1p-20))), 1<<30))-1, 0)
 	}
 }
