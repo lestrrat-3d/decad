@@ -7192,6 +7192,20 @@ Stages 1 to 3 are implemented. Stage 4 is not.
    payload's whole column rings. A7 reads the tool's and the target's denoted
    levels (§2.1) where the tool ends at a target cap. A pocket enclosing the
    hole keeps stage 2's payload.
+**Closed cavity.** A `Cut` whose hole-free tool lies strictly inside one slab of
+a prism or stacked target, both ends strictly between that slab's level ranges
+and its section one new hole clear of the outline and every other hole, splits
+the slab in three and cuts only the middle one (`stackedrecord.ApplyCavityCut`,
+`prismboolean.TryCavityCut`). The stack then holds a void shell. The route takes
+only a target with a curved wall and a tool of straight lines: on those pairs
+the mesh result chords the curved wall, while a mesh result of flat faces alone
+or with a round cavity answers more surveys and later Booleans at least as
+tightly. The clearance is proven on the held sections, so a target, tool or
+scene section displacement other than zero is a miss. A scene or audit it
+cannot finish is a miss. The ordinary mesh result
+stays beside the record for the operations that refuse it. The route runs before
+the rebuild from remembered sources (Part G §3), which has no closed cavity.
+
 4. **Surveys and clearance (not implemented).** DX7, DX8, DX6 and `analyticBodiesEqual` for the
    stacked payload; §6 states the current staged answers.
 

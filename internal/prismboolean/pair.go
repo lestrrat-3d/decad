@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -165,6 +166,54 @@ func TryStackedBlindCut(ctx context.Context, a, b topo.Payload) (stackedrecord.P
 		return stackedrecord.Payload{}, false, err
 	}
 	return stackedrecord.ApplyBlindCut(ctx, budget, sp, outer, tool)
+}
+
+// TryCavityCut cuts a tool that lies strictly inside a prism or a stack,
+// touching none of its faces, into a stacked record with a closed cavity
+// (stackedrecord.ApplyCavityCut). ok=false is a miss.
+func TryCavityCut(ctx context.Context, a, b topo.Payload) (stackedrecord.Payload, bool, error) {
+	sp, ok := a.(stackedrecord.Payload)
+	if !ok {
+		p, prism := a.(prismrecord.Payload)
+		if !prism || p.BlendSegs != nil || p.BlendCarriers != nil || p.Rounded != nil || p.SurfaceResult {
+			return stackedrecord.Payload{}, false, nil
+		}
+		sp = stackedrecord.Payload{Frame: p.Frame, Xform: p.Xform, SectionDelta: p.SectionDelta,
+			Slabs: []stackedrecord.Slab{{Regions: []momentinput.Profile{p.Profile},
+				Z0: p.Z0, Z0Delta: p.Z0Delta, Z0Denoted: p.Z0Denoted,
+				Z1: p.Z1, Z1Delta: p.Z1Delta, Z1Denoted: p.Z1Denoted}}}
+	} else if sp.ClosedShell || sp.RepeatInsetLocal != 0 || sp.Rounded != nil {
+		return stackedrecord.Payload{}, false, nil
+	}
+	budget := proofbound.NewWorkBudget(ctx)
+	outer := sp.OuterPrism()
+	_, tool, ok, err := prismcells.AdmitPairBudget(budget, meshbool.OpCut, outer, b)
+	if err != nil || !ok {
+		return stackedrecord.Payload{}, false, err
+	}
+	// A curved target with a straight tool is where the mesh result is slow and
+	// approximate. Other pairs keep the mesh, which answers more of their surveys.
+	if !curvedStack(sp) || curvedProfile(tool.Profile) {
+		return stackedrecord.Payload{}, false, nil
+	}
+	return stackedrecord.ApplyCavityCut(ctx, budget, sp, outer, tool)
+}
+
+func curvedStack(sp stackedrecord.Payload) bool {
+	return slices.ContainsFunc(sp.Slabs, func(slab stackedrecord.Slab) bool {
+		return slices.ContainsFunc(slab.Regions, curvedProfile)
+	})
+}
+
+func curvedProfile(p momentinput.Profile) bool {
+	for _, loop := range append([]sectionrecord.LoopRecord{p.Outer}, p.Holes...) {
+		for _, seg := range loop.Segments {
+			if _, line := seg.(sectionrecord.LineSeg); !line {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // TryOpposedBlindCut builds a blind tool ending exactly at an existing
