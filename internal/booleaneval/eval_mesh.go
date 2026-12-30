@@ -30,10 +30,12 @@ func sourceGroup(owner *topo.Body, operand, ordinal int, f *topo.Face, flip bool
 		group.PlaneRim = f.PlaneRim
 	}
 	group.MeshSlab = f.MeshPlaneSlab()
+	built := group.NormalBound == 0
 	group = placed.charge(group, f, ordinal)
 	group = chordedLoftPlane(group, owner, f)
 	group = displacedWall(group, f, walls)
 	group.TruePlane = facetedrecord.SourceTruePlane(group, f)
+	group.AreaPlane = facetedrecord.SourceAreaPlane(group, f, built)
 	switch {
 	case f.TrueWall() != nil:
 		group.TrueWall = f.TrueWall()

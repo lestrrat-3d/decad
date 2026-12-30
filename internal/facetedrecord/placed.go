@@ -204,6 +204,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		if delta != r3.Identity() {
 			next.Groups[i].PlacedPlane = nil
 			if exact == nil {
+				next.Groups[i].AreaPlane = nil
 				next.Groups[i].TruePlane = next.Groups[i].TruePlane.Untagged()
 			}
 		}
@@ -278,6 +279,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 				} else if next.Groups[i].Retained {
 					next.Groups[i].PlacedPlane = placedPlane(fp.Groups[i], moved, delta)
 					next.Groups[i].TruePlane = PlacedTruePlane(fp.Groups[i], moved, delta)
+					next.Groups[i].AreaPlane = PlacedAreaPlane(fp.Groups[i], moved, delta)
 					next.Groups[i].TrueCylinder = placedTrueCylinder(fp.Groups[i], moved, delta, fp.Verts, reach)
 					add, stated := PlacedTagDeparture(tag, moved, delta, fp.Verts, reach)
 					if stated {

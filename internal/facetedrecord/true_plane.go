@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/capplane"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/surfaceplace"
@@ -33,6 +34,34 @@ func SourceTruePlane(g Group, f *topo.Face) *topo.TruePlane {
 		return nil
 	}
 	return FaceTruePlane(tag, f).WithDrawn(f.Truth().Drawn)
+}
+
+// SourceAreaPlane returns the AreaPlane of the group g that a mesh Boolean copies from the operand face f, g holding its
+// TruePlane already. A face that carries one for its tag hands it on. placed says that a placement's rounding is all that
+// g departs from its tag by: the corners of a face its feature built still show its true plane then.
+func SourceAreaPlane(g Group, f *topo.Face, placed bool) *topo.TruePlane {
+	tag, ok := g.Surface.(surfacegeom.Plane)
+	if !ok || g.TruePlane != nil || !g.onOnePlane() {
+		return nil
+	}
+	if stated := f.Truth().AreaPlane; stated.Names(tag) {
+		return stated
+	}
+	if !placed || f.RetainedTag {
+		return nil
+	}
+	return FaceTruePlane(tag, f)
+}
+
+// forArea is g with its AreaPlane for its TruePlane.
+func (g Group) forArea() Group {
+	g.TruePlane = g.AreaPlane
+	return g
+}
+
+// PlacedAreaPlane is PlacedTruePlane for g's AreaPlane.
+func PlacedAreaPlane(g Group, moved surfacegeom.Surface, delta r3.Transform) *topo.TruePlane {
+	return PlacedTruePlane(g.forArea(), moved, delta)
 }
 
 // FaceTruePlane reads a TruePlane for tag from f: the tag itself when it holds the plane f's CapRecord denotes exactly,
@@ -96,6 +125,38 @@ func faceCorners(f *topo.Face) []topo.TrueCorner {
 		}
 	}
 	return out
+}
+
+// ClosestFacePlane is the plane through three corners that fixes the true plane of f most closely: those truth or the
+// AreaPlane of f states, or three of f's own (TightCorners). f has one true plane, and truth states it. No distance of a
+// true point from it is stated.
+func ClosestFacePlane(f *topo.Face, truth *topo.TruePlane) (meshbool.SourcePlane, bool) {
+	own, _ := TightCorners(faceCorners(f))
+	return closestPlane(0, own, truth, areaPlaneOf(f))
+}
+
+func areaPlaneOf(f *topo.Face) *topo.TruePlane {
+	if stated := f.Truth().AreaPlane; stated.Names(f.Surface) {
+		return stated
+	}
+	return nil
+}
+
+// closestPlane is the plane through own, or through the corners one of stated names, that lies closest to the true one,
+// for a true piece within reach of every one of those corners. own all in one point names none.
+func closestPlane(reach float64, own [3]topo.TrueCorner, stated ...*topo.TruePlane) (best meshbool.SourcePlane, ok bool) {
+	try := func(corners [3]topo.TrueCorner) {
+		if p, named := meshbool.SourcePlaneOfCorners(corners, reach); named && (!ok || p.Tilt() < best.Tilt()) {
+			best, ok = p, true
+		}
+	}
+	try(own)
+	for _, s := range stated {
+		if corners, through := s.Corners(); through {
+			try(corners)
+		}
+	}
+	return best, ok
 }
 
 func finitePoint(p r3.Vec) bool {

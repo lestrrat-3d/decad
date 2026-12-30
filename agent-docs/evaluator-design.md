@@ -2423,10 +2423,13 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   the facet or the face proves no corner. With no such facet the pair counts in full. The rule applies only where the
   second mesh names the exact images of its operand's planes (`boolshift.MovedPlanes`), since those keep every normal.
   A sheet is a facet whose true piece lies in a named plane (`flatSheet`): the
-  plane on record with no distance, or, for a flat face that states a departure
-  along its normal only, a plane parallel to its tag (`BoolMesh.SheetOf`). The
-  held corners need not lie in it. The kinds that keep one sheet also read two
-  sheets whose planes differ by a sine of at most `sheetTilt`: over one piece
+  plane on record with no distance, or the one `BoolMesh.SheetOf` names for the
+  whole face: a plane parallel to its tag for a flat face that states a departure
+  along its normal only, and otherwise the plane through three of its corners
+  (`facetedrecord.ClosestFacePlane`), with a bound on how far the true plane is
+  turned from it. The held corners need not lie in it. The kinds that keep one
+  sheet also read two sheets whose planes differ by a sine of at most
+  `sheetTilt`, with twice the stated turn of each added: over one piece
   of ground the two differ in area by less than that sine, which the pair
   counts on top of the edge parts, and the kept parts meet along the line
   where the planes cross with no wall between. The side-dependent kinds need

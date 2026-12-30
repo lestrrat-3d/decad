@@ -15,6 +15,8 @@ import (
 type SourcePlane struct {
 	plane slabPlane
 	delta float64
+	// tilt bounds the sine of the angle between plane and the true plane.
+	tilt float64
 }
 
 // SourcePlaneOfFrame is the plane of frame, delta the distance the true piece
@@ -58,7 +60,57 @@ func SourcePlaneOfCorners(corners [3]topo.TrueCorner, reach float64) (SourcePlan
 		return SourcePlane{}, false
 	}
 	delta := proofbound.DivUpper(proofbound.AbsSumUpper(own, proofbound.ProductUpper(slope, reach)), 0.75)
-	return SourcePlane{plane: plane, delta: delta}, !math.IsInf(delta, 0)
+	return SourcePlane{plane: plane, delta: delta, tilt: slope}, !math.IsInf(delta, 0)
+}
+
+// Tilt bounds the sine of the angle between p and the true plane. It is at most 1/2.
+func (p SourcePlane) Tilt() float64 { return p.tilt }
+
+// PlaneReading is a SourcePlane in floats, for callers that measure many points: a unit normal and a point of it, each
+// component within a few units of rounding, and the distance the SourcePlane states.
+type PlaneReading struct {
+	Normal, Point r3.Vec
+	delta         float64
+}
+
+// Reading is p in floats.
+func (p SourcePlane) Reading() PlaneReading {
+	long := proof.DySqrtDown(p.plane.nn)
+	at := func(v proof.DyV3, by float64) r3.Vec {
+		var out [3]float64
+		for k := range out {
+			f, _ := v[k].Rat().Float64()
+			out[k] = f / by
+		}
+		return r3.Vec{X: out[0], Y: out[1], Z: out[2]}
+	}
+	return PlaneReading{Normal: at(p.plane.n, long), Point: at(p.plane.o, 1), delta: p.delta}
+}
+
+// OffUpper bounds the distance of v from the true plane, for v whose foot on the plane lies within the reach it was read
+// with. The rounding of the point, the difference, the normal and the product stays below 2^-46 of the coordinates' sum:
+// each is a few units of 2^-53 on a term no larger than that sum.
+func (p PlaneReading) OffUpper(v r3.Vec) float64 {
+	size := 0.0
+	for _, c := range [6]float64{v.X, v.Y, v.Z, p.Point.X, p.Point.Y, p.Point.Z} {
+		size += math.Abs(c)
+	}
+	return proofbound.AbsSumUpper(p.Normal.Dot(v.Sub(p.Point)), size*0x1p-46, 0x1p-1000, p.delta)
+}
+
+// SineLower is a lower bound of the sine of the angle between the true planes of p and q, or zero where none is proven.
+// The true planes differ from p and q by angles of at most 2·Tilt, and a sine changes by no more than its angle.
+func (p SourcePlane) SineLower(q SourcePlane) float64 {
+	s := p.plane.sine(q.plane) * (1 - 0x1p-40)
+	if !(s > 0) || math.IsInf(s, 0) {
+		return 0
+	}
+	cross := proof.DvCross(p.plane.n, q.plane.n)
+	held := proof.DyOfFinite(s)
+	if proof.DyCmp(proof.DyMul(proof.DyMul(held, held), proof.DyMul(p.plane.nn, q.plane.nn)), proof.DvDot(cross, cross)) > 0 {
+		return 0
+	}
+	return max(0, math.Nextafter(s-proofbound.AbsSumUpper(2*p.tilt, 2*q.tilt), math.Inf(-1)))
 }
 
 // Moved is p under the exact map v -> v + move + k·(v - mid). The map keeps the

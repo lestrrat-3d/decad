@@ -224,7 +224,7 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 				moved, add, stated = scaleCone(cone, anchor, s, next.MeshBound, coneLows[i])
 			}
 			if stated {
-				group.TruePlane = scaledTruePlane(*group, moved, anchor, s)
+				group.TruePlane, group.AreaPlane = scaledTruePlane(*group, moved, anchor, s), scaledTruePlane(group.forArea(), moved, anchor, s)
 				group.Surface = moved
 				if plane, ok := moved.(surfacegeom.Plane); ok && wasExact && add == 0 {
 					group.PlacedPlane = &plane // no rounding: the image's origin and frame are the exact ones
@@ -251,7 +251,7 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 				return Payload{}, fmt.Errorf("%w: a scaled cap frame is not representable: %s", decaderr.ErrUnsupported, frameErr)
 			}
 			scaled := surfacegeom.Plane{Frame: frame}
-			group.TruePlane = group.TruePlane.Untagged()
+			group.TruePlane, group.AreaPlane = group.TruePlane.Untagged(), nil
 			group.Surface = scaled
 			// NewFrame may round the held axes again. The exact similar plane
 			// keeps its old normal; two unit normals differ by at most 2.

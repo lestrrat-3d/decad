@@ -1176,7 +1176,7 @@ always writes it.
 | `Vertex.Bound` | `MeshBound` | `β(v)` |
 | `Faceted.Bound` (a face) | `MeshBound` | `max δ(t)` over the face's facets |
 | `FacetedCurve.Bound`, `Edge.Length` bound | `MeshBound`; `ChainLengthBound(n, MeshBound, len)` | `max β` over the chain's vertices; `ChainLengthBound(n, that max, len)` |
-| face area bound | `MeshBound × perimeterUpper + AreaSlack + SumSlop + Σ_t FacetAreaTermSlop(t)` | `min(δ_f × perimeterUpper, Σ_t PerturbedTriangleAreaAllow(t, δ(t))) + AreaSlack + SumSlop + Σ_t FacetAreaTermSlop(t)`, with `δ_f` the face's own `Faceted.Bound` and the sum the `stitchPayload` row's term over the face's facets, through `AbsSumUpper` |
+| face area bound | `MeshBound × perimeterUpper + AreaSlack + SumSlop + Σ_t FacetAreaTermSlop(t)` | `min(δ_f × perimeterUpper, Σ_t PerturbedTriangleAreaAllow(t, δ(t)), B_f) + AreaSlack + SumSlop + Σ_t FacetAreaTermSlop(t)`, with `δ_f` the face's own `Faceted.Bound`, `B_f` the reading "By its border" below, and the sum the `stitchPayload` row's term over the face's facets, through `AbsSumUpper` |
 | body area bound | the same with the summed face perimeters | the sum of every face's geometric term, plus `AreaSlack + SumSlop + Σ_t FacetAreaTermSlop(t)` over every facet |
 | `Volume` | `symA + symB + SweptVolumeAllow(round, preArea)` | `symA + symB + StitchedMesh.RoundingVolumeBound()` (§3.4) |
 | `Centroid` | from `VolSymDiff` and `reach` | unchanged; `reach` is below |
@@ -1189,10 +1189,44 @@ centroid is off by at most `VolSymDiff × reach / trueVolume`. The held box and 
 true lump the held mesh lost lies outside them. Only an unshifted `Intersect` sets one, from each operand that is a prism
 or an exact faceted body (`internal/booloperand/chord.go`'s `IntersectionEnclosure`); every other build uses `DPair`.
 
-Both area terms are proven upper bounds on the same displacement, so the
-smaller is one too: the perimeter term is at most the global one because
-`δ_f ≤ MeshBound` (§4.1), and the facet sum is the tighter of the two on a
-face of few facets whose rims carry a large bound.
+The area terms are proven upper bounds on the same displacement, so the
+smallest is one too: the perimeter term is at most the global one because
+`δ_f ≤ MeshBound` (§4.1), the facet sum is tighter on a face of few facets
+whose rims carry a large bound, and `B_f` is tighter where one corner of a
+long border is loose.
+
+**By its border** (`facetedrecord.borderAreaTerms`). `B_f` charges each edge that the face shares with another face by the
+bounds of its own two ends. An edge with two exact ends counts nothing. A mesh assembled under a bounded shared budget or
+by a replay does not read it. The retained edge blend reads the term a body was charged
+(`BorderAreaTerms`, `agent-docs/modify-design.md` Part E §6.3).
+
+*Every face.* An edge of length `L` whose ends have the bounds `β_p` and `β_q` stands for the piece of the true rim from
+`p*` to `q*`, within `m = max(β_p, β_q)` of the held edge (`agent-docs/flush-contact-design.md` §4.3). It sweeps at most
+`m` times its length, with `ChainLengthBound(1, m, L)` added. The sum is the perimeter term with each edge's own bound for
+`δ_f`.
+
+*A face with a known true plane* `P`. §2 makes each facet's true piece the triangle on its corners' true points, which lie
+in `P` and are shared by the facets around a corner. So the true area is the size of the sum of the facets' signed areas on
+those points. In that sum the edges inside the face cancel, and what the corners' moves change is a sum over the border.
+
+1. Take each held corner to its foot in `P`. A facet's area changes by no more than `PerturbedTriangleAreaAllow` at the
+   largest distance of its corners from `P`, which is at most `β`.
+2. A facet whose foot is turned over enters the signed sum with the wrong sign, so it counts twice its own area. That holds
+   for every facet not proven to face the same way as the face. A facet with three exact corners is its own true piece.
+3. Take the feet to the true points, by `a` at `p` and `b` at `q`. The edge `e` from `p` to `q` sweeps the signed area
+   `½(e × a + b × a + e × b)`, at most `½(β_p(L + β_p) + β_q(L + β_q))`.
+4. Where the other face at the edge has a known plane too, `p*` and `q*` lie on the line the two planes share. Measured
+   along that line, the swept area is `½(h_p·x_p + h_q·x_q)`, with `h` the distance of a foot from the line and `x` at most
+   `L + β` of the same end. `h` is at most the sum of the corner's distances from both planes over the sine of the angle
+   between them. A slide along the line sweeps nothing, however large `β` is.
+
+The chord deficit of a border arc is in `AreaSlack`, as for the other terms.
+
+The true plane is known for a retained `Plane` group with no axial departure, extent bound or denoted patch, unless its
+`TruePlane` is unproven (`agent-docs/faceted-source-retention-design.md` §3.7). It is the plane the group states as exact,
+or the one through three corners: those its `TruePlane` or `AreaPlane` states, or three of the face's own held corners
+(`TightCorners`), whichever fixes it most closely. `meshbool.SourcePlaneOfCorners` bounds how far the true plane lies from
+that one and how far it is turned.
 
 A payload with `BordersInSlack` has no such term: the builder of the whole body proved that its `AreaSlack` contains the shift
 of every face boundary (`agent-docs/loft-sections-design.md` §4.1).
