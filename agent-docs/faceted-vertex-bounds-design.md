@@ -1237,30 +1237,21 @@ unit normal `n` by the factor `(r/ρ²)·(n·x)`. It is negative where the surfa
    m̂ + b'` of the straight line, and the moved line lies within `m̂` of it. One strip around the straight line holds
    both, so between them lies at most its area `2w(L̂ + 2w)`. `b' ≤ b` is `b` times the slope of the line: the bend
    runs around the axis, so a level edge, as at a square rim, stays on its line.
-5. Within one rim an end stands for a true point within `ρ = β` (§2, End correspondence). At a corner of the face
-   two rims meet, and the true corner can slide along both. A mesh Boolean settles its rim corners (§3.2.1), so `β`
-   covers the slide there and `ρ = β`.
+5. An end stands for a true point within `ρ = β` inside one rim (§2, End correspondence). At a corner of the face
+   two rims meet, and the true corner can slide along both. The wall is read only where a mesh Boolean settled each
+   such corner (§3.2.1), because `β` then covers the slide. No wall is read whose border holds an unplaced vertex or
+   runs through a vertex twice (`wallEnds`, `wallRims`). Such a wall keeps the other terms.
 
-   `Payload.RimsSettled` says so of a whole held mesh. It needs a live Boolean that left no corner unproven, with each
-   operand analytic or settled itself. It also needs that no coplanar contact was accepted and that no corner kept the
-   bound of a native rim record or lies on an accepted graze (`BoolMesh.SkippedCorner`), because those bounds need not
-   cover a slide. An operand the gap tolerance shifted keeps the statement: its corners are decided against the solid
-   the result states, and the shift is charged on top (§3.2.1, A moved operand). A placement or scale that keeps the
-   mesh keeps the statement, and any other change of it drops the statement.
+   `Payload.RimsSettled` says of a whole held mesh that its corners are settled. It needs a live Boolean that left no
+   corner unproven, with each operand analytic or settled itself. It also needs that no coplanar contact was accepted
+   and that no corner kept the bound of a native rim record or lies on an accepted graze (`BoolMesh.SkippedCorner`),
+   because those bounds need not cover a slide. Between two exact operands that nothing shifted, the held solid is the
+   true one, and the statement holds without these conditions. An operand the gap tolerance shifted keeps the
+   statement: its corners are decided against the solid the result states, and the shift is charged on top (§3.2.1, A
+   moved operand). A placement or scale that keeps the mesh keeps the statement, and any other change of it drops the
+   statement.
 
-   An unplaced corner (§3.2.1) of a settled mesh takes `ρ = β` as well. The true crease passes within `β` of the held
-   corner, and `W_f` compares the held patch with the one whose rims meet there. That patch and the true one part only
-   within the windows of §3.2.5, and `Face.Area` and `Body.Area` add the area in those windows.
-
-6. At a corner nothing settled, such as one an edge blend made, `endRadius` reads the two rims. The true corner lies
-   on both true rims. Follow each held rim from the corner to the first vertex farther than 16 times the largest `β`
-   on the way. The true rim lies within `a = m̂ + e` of the straight line to that vertex, with `e` how far the
-   vertices passed and the bends between them lie off it. A point within `a₁` of one line and `a₂` of the other lies
-   within `ρ = (a₁ + a₂)/sin φ` of the corner, for `φ` the angle between the lines. The wall is not read where `sin φ`
-   is not over `cornerTurn`, where a rim ends before such a vertex, or where `ρ` is not under half the length of both
-   lines. Nor is any wall read whose border runs through a vertex twice.
-
-`W_f` is the sum of steps 1, 2 and 4, with the end radii of steps 5 and 6. Each square root, length and product is
+`W_f` is the sum of steps 1, 2 and 4, with `ρ = β` of step 5. Each square root, length and product is
 rounded to the safe side.
 
 **By its border** (`facetedrecord.planeTerms`). `B_f` is read for a flat face whose true plane `P` is known. A

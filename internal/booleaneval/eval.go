@@ -1429,8 +1429,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		DPair:       dPair,
 		Xform:       r3.Identity(),
 	}
-	if replay == nil && fixed == nil && coneMove == nil && coplanarKeys == nil && !movesOperand(meshes) && earlier.Distance == 0 &&
-		!bmA.UnprovenCorner && !bmA.SkippedCorner && rimsSettled(a) && rimsSettled(b) {
+	// Between exact operands the held solid is the true one, so its corners are too.
+	exact := !slices.ContainsFunc(append(slices.Clone(bmA.VertexBound), bmB.VertexBound...), func(b float64) bool { return b != 0 })
+	if replay == nil && fixed == nil && coneMove == nil && !movesOperand(meshes) && earlier.Distance == 0 && !bmA.UnprovenCorner &&
+		(exact && !hasShifts || coplanarKeys == nil && !bmA.SkippedCorner && rimsSettled(a) && rimsSettled(b)) {
 		payload.BindSettledRims()
 	}
 	// The pair's volume errors keep their places only where each mesh stands for

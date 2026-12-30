@@ -137,6 +137,7 @@ func (m borderMesh) wallTerms(budget *proofbound.WorkBudget, loose []bool, terms
 	if err != nil {
 		return err
 	}
+	m.wallEnds(rims, order, wanted)
 	for _, at := range order {
 		c, rim := walls[at.face], rims[at]
 		p, q := rim.p, rim.q
@@ -144,7 +145,7 @@ func (m borderMesh) wallTerms(budget *proofbound.WorkBudget, loose []bool, terms
 			continue
 		}
 		bound[at.face] = proofbound.AbsSumUpper(bound[at.face], c.edgeSweep(m.verts[p], m.verts[q],
-			m.endRadius(c, rims, at.face, p), m.endRadius(c, rims, at.face, q), distanceUpper(m.verts[p], m.verts[q])))
+			m.beta[p], m.beta[q], distanceUpper(m.verts[p], m.verts[q])))
 	}
 	for f, c := range walls {
 		if !wanted[f] {
@@ -241,9 +242,8 @@ func (c areaCylinder) edgeSweep(p, q r3.Vec, bp, bq, long float64) float64 {
 // wallCorner is a border vertex of a face.
 type wallCorner struct{ face, vertex int }
 
-// wallRim is a border edge of a face, from p to q as the face winds it, with the face on its other side. before is the
-// vertex the border comes to p from.
-type wallRim struct{ p, q, other, before int }
+// wallRim is a border edge of a face, from p to q as the face winds it, with the face other on its other side.
+type wallRim struct{ p, q, other int }
 
 // wallRims returns the border edges of the wanted faces by the vertex each starts at, and those vertices in mesh order. A
 // border that runs through a vertex twice gives the face no reading: it is taken out of wanted.
@@ -263,107 +263,22 @@ func (m borderMesh) wallRims(budget *proofbound.WorkBudget, wanted []bool) (map[
 				} else {
 					order = append(order, at)
 				}
-				rims[at] = wallRim{p: tri[k], q: tri[(k+1)%3], other: g, before: -1}
+				rims[at] = wallRim{p: tri[k], q: tri[(k+1)%3], other: g}
 			}
 		}
-	}
-	for _, at := range order {
-		rim := rims[at]
-		next, ok := rims[wallCorner{at.face, rim.q}]
-		if !ok {
-			wanted[at.face] = false
-			continue
-		}
-		next.before = rim.p
-		rims[wallCorner{at.face, rim.q}] = next
 	}
 	return rims, order, nil
 }
 
-// cornerTurn is the least sine of the angle between two rims at a corner that endRadius reads.
-const cornerTurn = 0.25
-
-// endRadius bounds how far the true point that the border vertex v of face f stands for lies from v
-// (agent-docs/faceted-vertex-bounds-design.md §4.2, "By its wall"). It is v's own bound within one rim, and where a mesh
-// Boolean settled the corner. At any other corner of two rims it is the reach of the place where both can run, measured on
-// the unrolled cylinder, and +Inf where the rims are too short or meet at too small an angle to tell.
-func (m borderMesh) endRadius(c areaCylinder, rims map[wallCorner]wallRim, f, v int) float64 {
-	after := rims[wallCorner{f, v}]
-	if after.before < 0 {
-		return math.Inf(1)
-	}
-	if m.settled {
-		return m.beta[v] // At an unplaced corner the area readings charge the slide (topo.SurfacePatch).
-	}
-	if m.unplaced != nil && m.unplaced[v] {
-		return math.Inf(1)
-	}
-	if rims[wallCorner{f, after.before}].other == after.other {
-		return m.beta[v]
-	}
-	sa, ta, offA := m.rimLine(c, rims, f, v, true)
-	sb, tb, offB := m.rimLine(c, rims, f, v, false)
-	la, lb := math.Hypot(sa, ta), math.Hypot(sb, tb)
-	sine := math.Abs(sa*tb-ta*sb)/(la*lb) - 0x1p-20
-	if !(sine > cornerTurn) {
-		return math.Inf(1)
-	}
-	reach := proofbound.DivUpper(proofbound.AbsSumUpper(offA, offB), sine)
-	if !(reach < min(la, lb)/2) {
-		return math.Inf(1)
-	}
-	return max(m.beta[v], reach)
-}
-
-// rimLine follows the rim of face f from its corner v, onward or back, to the first vertex well past the bounds on the way.
-// It returns that vertex on the unrolled cylinder, around and along the axis from v, and how far the true rim may lie from
-// the straight line there. off is +Inf where the rim ends before.
-func (m borderMesh) rimLine(c areaCylinder, rims map[wallCorner]wallRim, f, v int, onward bool) (s, t, off float64) {
-	from := c.at(m.verts[v])
-	rim := rims[wallCorner{f, v}]
-	if !onward {
-		rim = rims[wallCorner{f, rim.before}]
-	}
-	side := rim.other
-	loose, bend := 0.0, 0.0
-	var passed [][2]float64
-	for range len(rims) {
-		if rim.other != side || rim.before < 0 {
-			break
-		}
-		a, b := c.at(m.verts[rim.p]), c.at(m.verts[rim.q])
-		near := min(a.low, b.low, from.low)
-		wide := a.x.Sub(b.x).Len() + (a.high - a.low) + (b.high - b.low)
-		loose = max(loose, m.beta[rim.p], m.beta[rim.q])
-		if !(near > 2*(loose+wide)) {
-			break
-		}
-		// The bend of edgeSweep, all of it charged as a distance off the line.
-		turn := proofbound.DivUpper(wide, near-wide)
-		if a.z != b.z {
-			bend = max(bend, proofbound.ProductUpper(proofbound.ProductUpper(c.radius, turn), turn)/4)
-		}
-		end := b
-		if !onward {
-			end = a
-		}
-		s = c.radius * math.Atan2(c.axis.Dot(from.x.Cross(end.x)), from.x.Dot(end.x))
-		t = end.z - from.z
-		if long := math.Hypot(s, t); long > 16*loose {
-			off = proofbound.AbsSumUpper(max(loose, proofbound.DivUpper(proofbound.ProductUpper(loose, c.radius), near-loose-wide)),
-				bend, wallRound*(from.high+math.Abs(from.z)+math.Abs(end.z)+c.radius))
-			aside := 0.0
-			for _, p := range passed {
-				aside = max(aside, math.Abs(p[0]*t-p[1]*s)/long)
-			}
-			return s, t, proofbound.AbsSumUpper(off, aside*(1+0x1p-30))
-		}
-		passed = append(passed, [2]float64{s, t})
-		if onward {
-			rim = rims[wallCorner{f, rim.q}]
-		} else {
-			rim = rims[wallCorner{f, rim.before}]
+// wallEnds takes the faces out of wanted that have a border vertex whose bound need not reach the true point it stands for
+// (agent-docs/faceted-vertex-bounds-design.md §4.2, "By its wall"): an unplaced corner, or a corner of two rims in a mesh
+// whose corners no Boolean settled.
+func (m borderMesh) wallEnds(rims map[wallCorner]wallRim, order []wallCorner, wanted []bool) {
+	for _, at := range order {
+		rim := rims[at]
+		next, ok := rims[wallCorner{at.face, rim.q}]
+		if !ok || m.unplaced != nil && m.unplaced[rim.q] || !m.settled && next.other != rim.other {
+			wanted[at.face] = false
 		}
 	}
-	return 0, 0, math.Inf(1)
 }
