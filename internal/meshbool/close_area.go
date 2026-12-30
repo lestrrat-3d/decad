@@ -246,7 +246,7 @@ func keepsOneSheet(ma *sheetReader, i int, mb *sheetReader, j int, by Shifted) (
 	if way == 1 && by.Op != OpCut || way == -1 && by.Op == OpCut {
 		return 0, true
 	}
-	return 0, a.exact && b.exact && staysOnItsSide(ma.bm, i, a.plane.n, mb.bm, j, way, by)
+	return 0, a.exact && staysOnItsSide(ma.bm, i, a.plane.n, mb.bm, j, way, by)
 }
 
 // sheetTilt is the largest sine of the angle between two sheets that
@@ -277,7 +277,8 @@ func keepsBoth(op OperationKind, way, side int) bool {
 // operand's sheet lies exactly in that plane and the held one on the side that
 // keeps neither. Two sheets in one plane bound nothing between them, so the
 // result has neither there, as on that side. On the straight way between the two
-// places the sheet does not pass facet i's plane before its end.
+// places the sheet does not pass facet i's plane before its end. That needs the
+// three held corners on one side, not in the plane on record: the move rounds them.
 func staysOnItsSide(ma *BoolMesh, i int, na proof.DyV3, mb *BoolMesh, j, way int, by Shifted) bool {
 	if by.Unmoved == nil {
 		return false
@@ -287,7 +288,13 @@ func staysOnItsSide(ma *BoolMesh, i int, na proof.DyV3, mb *BoolMesh, j, way int
 		return false
 	}
 	at := proof.DyVec(TriCorners(ma, i)[0])
-	held := proof.DvDot(na, proof.DvSub(proof.DyVec(TriCorners(mb, j)[0]), at)).Sign()
+	corners := TriCorners(mb, j)
+	held := proof.DvDot(na, proof.DvSub(proof.DyVec(corners[0]), at)).Sign()
+	for _, v := range corners[1:] {
+		if proof.DvDot(na, proof.DvSub(proof.DyVec(v), at)).Sign() != held {
+			return false
+		}
+	}
 	true0 := proof.DvDot(na, proof.DvSub(own.plane.o, at)).Sign()
 	if held == 0 {
 		return false
@@ -296,7 +303,8 @@ func staysOnItsSide(ma *BoolMesh, i int, na proof.DyV3, mb *BoolMesh, j, way int
 }
 
 // sheet is the plane of a flat sheet: the true piece of its facet lies in
-// plane, or in a plane parallel to it when face is set. exact says that the
+// plane, or in a plane parallel to it when face is set. The plane's normal
+// points out of the solid (sheetReader.outward). exact says that the
 // true piece lies in plane itself and so do the facet's held corners.
 type sheet struct {
 	plane slabPlane
@@ -308,6 +316,8 @@ type sheet struct {
 // truePlane names with no distance, or a plane parallel to the one SheetOf
 // names. For a moved mesh the first must be the one SourcePlaneOf names, the
 // exact image of the operand's plane, and not a plane read from held corners.
+// Its normal may point either way: no record of a plane says which side of it
+// the solid lies on.
 func (bm *BoolMesh) flatSheet(f int, moved bool) (sheet, bool) {
 	plane, named := slabPlane{}, false
 	if moved {
@@ -355,6 +365,9 @@ type sheetReader struct {
 	// 2 for one where it ends. Zero is not read yet.
 	read []uint8
 	ends [][3]uint8
+	// out holds, for each source face, the first of its facets that windingHolds. It is nil until a facet asks that does
+	// not.
+	out map[int]int
 }
 
 func newSheetReader(bm *BoolMesh, moved bool) *sheetReader {
@@ -370,10 +383,89 @@ func (r *sheetReader) sheet(f int) (sheet, bool) {
 	if r.read[f] == 0 {
 		r.read[f] = 1
 		if at, ok := r.bm.flatSheet(f, r.moved); ok {
-			r.at[f], r.read[f] = at, 2
+			if at.plane.n, ok = r.outward(f, at); ok {
+				r.at[f], r.read[f] = at, 2
+			}
 		}
 	}
 	return r.at[f], r.read[f] == 2
+}
+
+// outward is the normal of own, the plane on record for facet f, turned to point out of the solid. The facet's winding
+// tells the side where windingHolds. Otherwise that of another facet of its face does, where the record gives both one
+// plane: a flat face has one outer side. ok is false where neither tells.
+func (r *sheetReader) outward(f int, own sheet) (_ proof.DyV3, ok bool) {
+	n := own.plane.n
+	held, ok := r.bm.windingHolds(f)
+	if !ok {
+		if f >= len(r.bm.Src) {
+			return n, false
+		}
+		if r.out == nil {
+			r.out = map[int]int{}
+			for g, src := range r.bm.Src {
+				if _, seen := r.out[src]; seen {
+					continue
+				}
+				if _, ok := r.bm.windingHolds(g); ok {
+					r.out[src] = g
+				}
+			}
+		}
+		g, named := r.out[r.bm.Src[f]]
+		if !named {
+			return n, false
+		}
+		if other, flat := r.bm.flatSheet(g, r.moved); !flat || !own.samePlane(other) {
+			return n, false
+		}
+		held, _ = r.bm.windingHolds(g)
+	}
+	switch proof.DvDot(held, n).Sign() {
+	case 1:
+		return n, true
+	case -1:
+		return proof.DvScale(n, proof.DyOfFinite(-1)), true
+	}
+	return n, false
+}
+
+// samePlane reports whether the true pieces of a and b lie in one plane: they are of one face with a plane parallel to
+// its tag, or their named planes are one.
+func (a sheet) samePlane(b sheet) bool {
+	if a.face != nil || b.face != nil {
+		return a.face == b.face
+	}
+	return facing(a.plane.n, b.plane.n) != 0 && proof.DvDot(a.plane.n, proof.DvSub(b.plane.o, a.plane.o)).IsZero()
+}
+
+// windingHolds gives the normal of held facet f by its winding, and reports whether the true piece is proven to face
+// the same side of its plane.
+//
+// The true piece is the triangle on the true corners that the held ones stand for
+// (agent-docs/faceted-vertex-bounds-design.md §2), each within b, the largest vertex bound of the three. FacetBound and
+// SourceBound can be smaller: they say how far the piece lies from the facet or its face, and not where its corners are.
+//
+// Move the held corners to the true ones along straight lines. At time t each corner lies within (1-t)·b of the true
+// plane, and the triangle is at least h - 2tb wide, with h the smallest height of the held one. A triangle square to
+// the true plane would be at most 2(1-t)b wide there, so for h > 2b none on the way is square to it, and the facing
+// never changes.
+func (bm *BoolMesh) windingHolds(f int) (n proof.DyV3, ok bool) {
+	t := TriCorners(bm, f)
+	own, ok := slabPlaneThrough(t[0], t[1], t[2])
+	if !ok || bm.VertexBound == nil {
+		return n, false
+	}
+	bound, longest := 0.0, 0.0
+	for k, v := range bm.Tris[f] {
+		bound = max(bound, bm.decidedVertexBound(v))
+		longest = max(longest, proofbound.DvLenUpper(proof.DvSub(proof.DyVec(t[(k+1)%3]), proof.DyVec(t[k]))))
+	}
+	if bound == 0 {
+		return own.n, true
+	}
+	// 1/h is the longest edge over twice the area, the length of own.n.
+	return own.n, proofbound.ProductUpper(2*bound, proofbound.DivUpper(longest, proof.DySqrtDown(own.nn))) < 1
 }
 
 // edgeParts bounds the area of the part of t within reach of an edge of facet f
@@ -420,10 +512,7 @@ func (r *sheetReader) sheetGoesOn(f, k int, own sheet) bool {
 	if !ok || facing(own.plane.n, other.plane.n) != 1 {
 		return false
 	}
-	if own.face != nil || other.face != nil {
-		return own.face == other.face
-	}
-	return proof.DvDot(own.plane.n, proof.DvSub(other.plane.o, own.plane.o)).IsZero()
+	return own.samePlane(other)
 }
 
 // exact reports whether facet f is its own true piece (Exact).
