@@ -52,6 +52,42 @@ func spatialPointBlocks(ctx context.Context, points []r3.Vec) ([]spatialPoint, [
 	return ordered, blocks, nil
 }
 
+// reachSamples is how many points reachWorthwhile reads.
+const reachSamples = 64
+
+// reachWorthwhile reports whether spatialReachPoints is likely to drop enough
+// points to repay its pass over all of them: a quarter of an even sample must
+// fall below its threshold. The sample's widest radius is at most the widest of
+// all points, so the sample never drops fewer points than the full pass would.
+// The answer only chooses which of two scans with the same result runs.
+func reachWorthwhile(points []r3.Vec, seed pairMaximum) bool {
+	if !(seed.distance > 1e-100 && seed.distance < 1e100) || len(points) < reachSamples {
+		return false
+	}
+	center := reachCenter(points, seed)
+	var radius [reachSamples]float64
+	widest := 0.0
+	stride := len(points) / reachSamples
+	for k := range radius {
+		radius[k] = points[k*stride].Sub(center).Len()
+		widest = max(widest, radius[k])
+	}
+	least := seed.distance*skipMargin - widest
+	below := 0
+	for _, r := range radius {
+		if r < least {
+			below++
+		}
+	}
+	return below >= reachSamples/4
+}
+
+// reachCenter is the middle of seed's witness pair, the center from which
+// spatialReachPoints measures.
+func reachCenter(points []r3.Vec, seed pairMaximum) r3.Vec {
+	return points[seed.i].Add(points[seed.j]).Scale(0.5)
+}
+
 // spatialReachPoints keeps, with their original indices, the points that can
 // be part of a pair at least as far apart as seed's witness.
 //
@@ -60,20 +96,12 @@ func spatialPointBlocks(ctx context.Context, points []r3.Vec) ([]spatialPoint, [
 // Len reaches seed.distance: the rounding argument of skipMargin covers the
 // few roundings in the two radii, their sum and the pair's Len. Those pairs
 // can never win betterPair, and both seed points are kept, so the scan of the
-// kept points returns what the scan of all points returns. The center is that
-// of the box of seed's pair search, chosen only to keep few points. Outside
-// skipMargin's range for seed.distance every point is kept.
+// kept points returns what the scan of all points returns. The center is
+// chosen only to keep few points. Outside skipMargin's range for seed.distance
+// every point is kept.
 func spatialReachPoints(ctx context.Context, points []r3.Vec, seed pairMaximum) ([]spatialPoint, error) {
 	budget := proofbound.NewWorkBudget(ctx)
-	lo, hi := points[0], points[0]
-	for _, p := range points[1:] {
-		if err := budget.Step(); err != nil {
-			return nil, err
-		}
-		lo.X, lo.Y, lo.Z = min(lo.X, p.X), min(lo.Y, p.Y), min(lo.Z, p.Z)
-		hi.X, hi.Y, hi.Z = max(hi.X, p.X), max(hi.Y, p.Y), max(hi.Z, p.Z)
-	}
-	center := lo.Add(hi).Scale(0.5)
+	center := reachCenter(points, seed)
 	radius := make([]float64, len(points))
 	widest := 0.0
 	for i, p := range points {

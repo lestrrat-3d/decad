@@ -123,7 +123,7 @@ func pointsContextSpatial(ctx context.Context, points []r3.Vec) (float64, bool, 
 	}
 	var ordered []spatialPoint
 	var blocks []spatialBlock
-	if work == nil {
+	if work == nil && reachWorthwhile(points, seed) {
 		// Without a carried budget nothing counts the pairs, so the scan
 		// reads only the points that can reach the seed's distance.
 		ordered, err = spatialReachPoints(ctx, points, seed)
