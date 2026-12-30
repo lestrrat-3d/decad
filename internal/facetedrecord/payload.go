@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/equalbars"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/flushface"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -83,6 +84,9 @@ type Payload struct {
 	MirrorCapGroups        *[2]int
 	LoftMirrorCylinderJoin *LoftMirrorCylinderJoinRecord
 	LoftMirrorCylinderBore *LoftMirrorCylinderBoreRecord
+	// Tee is the record of a tee of one radius, which the next union or cut meshes again from the bars. Read it
+	// through its Describes: a rebuilt mesh leaves it behind.
+	Tee *equalbars.Tee
 	// ContactAudited records a whole-mesh exact contact audit at construction.
 	// PlaceMesh preserves it by checking every rounded facet after placement.
 	ContactAudited bool
@@ -263,6 +267,12 @@ type Payload struct {
 	// Unmoved names the exact mesh this record was moved from, while its binding matches Verts and Tris
 	// (UnmovedRecord). Float placement writes it; an exact rotation and a bounded replay do not.
 	Unmoved *Unmoved
+}
+
+// BuiltFromRecords reports whether the held mesh was built from fp's own records alone, so that no check of an operand's
+// mesh speaks about it.
+func (fp Payload) BuiltFromRecords() bool {
+	return fp.Tee != nil && fp.Tee.Direct && fp.Tee.Describes(fp.Verts, len(fp.Tris))
 }
 
 // BindWide states w for the payload's own held mesh.

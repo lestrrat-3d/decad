@@ -1,5 +1,7 @@
 # Crossing round bars of one radius
 
+Sections 1 to 5 cover two bars that cross fully. Section 6 covers bored tees.
+
 Two round bars of one radius whose axes meet have walls that cross in two plane curves and touch at the two points where
 those curves meet. The mesh Boolean cuts one wall's facets by the other's there, at angles that go to zero, so its corners
 near those points lie far off. `internal/equalbars` meshes the result directly instead, with every corner in its place.
@@ -67,3 +69,36 @@ itself, by §2 with the chords' `u(x)` for `w(x)`. The held corners are rounded,
 forms: with `a` the angle, the common part has volume `16r³/(3 sin a)` and area `16r²/sin a`. It checks the faces, the
 mesh at 0.01 mm and the verdict. A radius or an offset changed by its last digit must take the ordinary mesh Boolean.
 `internal/equalbars/mesh_test.go` holds the area bound of a pair far from the origin, where rounding is most of the error.
+
+## 6. Bored tees
+
+A pipe tee of one size has the same two touching points, on both its outer walls and its bores. A cut of a bore into such
+a tee is meshed directly from the bars instead of from the mesh of the step before.
+
+### Accepted input
+
+- Every bar and tool has held frame axes of unit length and at right angles, exactly. Its section is then a circle of the
+  recorded radius, so equal radii give equal widths across the two axes. A frame that is off by rounding holds an ellipse,
+  and takes the ordinary steps.
+- The trunk is a plain round bar. Each branch is a plain round bar of exactly the trunk's radius `R` that starts on the
+  trunk's axis at a right angle, with its direction equal, opposite or at right angles to the first branch's.
+- A branch reaches farther than `R` from the axis. Both trunk ends lie farther than `R` from each branch's start, and two
+  branches start more than `2R` apart. The margin in each is `R·2⁻¹⁰`.
+  Each is compared in exact arithmetic on the unrounded offsets and lengths, and the build's rounding of a corner must be
+  below an eighth of the margin.
+- Every bore has one radius below `R`. The trunk bore is coaxial with the trunk and passes both its ends. A branch bore is
+  coaxial with its branch, starts on the trunk's axis and passes the branch's end. It is cut after the trunk bore.
+- Every meeting, direction and radius is compared in exact arithmetic on the held numbers, and no operand is placed.
+
+A `Union` that makes or extends such a tee keeps its ordinary result and only stores the record on it. A `Cut` that bores
+it builds the mesh below. Every other call takes the ordinary steps. The record names the mesh it describes, so a moved,
+scaled or rebuilt body loses it. The record is left out of the body digest.
+
+### Mesh and bounds
+
+Every circle has the same 384 stations, so a trunk station and a branch station see the same distance from the meeting
+point, and their walls meet in points of the true crossing curve. A branch's start cap lies inside the trunk and has no
+face. The unrounded mesh is the union of the chorded outer bars less the union of the chorded bores. The bounds follow §4
+with `q = 1`, one term for each bar and each bore, and a mouth term for each branch on the trunk.
+
+The mesh rests on no operand's mesh, so the result does not inherit their checks. `Verify` compares all its facets.

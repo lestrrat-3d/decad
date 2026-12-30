@@ -346,7 +346,7 @@ Internal packages:
 - `coneaxis/`: Exact axis vector of a Revolve about a coordinate-plane line
 - `crossmesh/`: The mesh of a bored round shaft straight from its exact faces
 - `cutshape/`: Rules for a body with two shapes
-- `equalbars/`: The mesh of the union or common part of two crossing round bars of one radius
+- `equalbars/`: The meshes of the union or common part of two crossing round bars of one radius
 - `helicalpath/`: Records the exact inputs
 - `helicalsweep/`: Builds and certifies the centered round-section Sweep over a helical span
 - `keptmesh/`: What a mesh leaves for its body under another placement

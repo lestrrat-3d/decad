@@ -32,6 +32,8 @@ type Mesh struct {
 	Bound []float64
 	Tris  [][3]int
 	Src   []Face
+	// Tee names each facet's face in a tee's mesh, which has no Src.
+	Tee []TeeFace
 	// Volume bounds the volume of the difference between the held and the true solid.
 	Volume float64
 	// Area bounds the integral of the difference between the held and the true area over any part of the surface.

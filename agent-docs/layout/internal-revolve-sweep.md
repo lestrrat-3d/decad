@@ -22,7 +22,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/revolvemass/` | Revolve moments and centroid bounds. |
 | `internal/revolveangle/` | Exact angle denotations and certified sweep extremes. See evaluator §6 and sweep §3. |
 | `internal/spherelens/` | Closed-form enclosure of the volume two crossing balls share. See sphere-lens-design. |
-| `internal/equalbars/` | The mesh of the union or common part of two crossing round bars of one radius, with its bounds. See equal-bars-design. |
+| `internal/equalbars/` | The meshes of the union or common part of two crossing round bars of one radius and of bored tees of one radius, with their bounds. See equal-bars-design. |
 | `internal/slantend/` | The slanted end of a sweep as one linear level over the section: levels, extremes, edge lengths, wall areas, volume and moments over lines and arcs, and their placed readings. See orthogonal Boolean B22. |
 | `internal/slantprism/` | The record, build and placement of an extrude with a slanted cap. See orthogonal Boolean B22. |
 | `internal/slantstop/` | Reads a flat face as the slanted end of a sweep: its exact plane, its outline, and whether it holds a profile. See orthogonal Boolean B22. |

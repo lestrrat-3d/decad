@@ -234,13 +234,20 @@ func evaluateMoved(ctx context.Context, op meshbool.OperationKind, a, b *topo.Bo
 		if ev, ok, err := equalBars(ctx, op, a, b, meshes, chordScale); ok || err != nil {
 			return ev, err
 		}
+		if ev, ok, err := equalTee(ctx, op, a, b, meshes); ok || err != nil {
+			return ev, err
+		}
 		if ev, ok, err := sharedConeJoin(ctx, op, a, b, meshes, chordScale); ok || err != nil {
 			return ev, err
 		}
 	}
-	return evaluateNearFlush(ctx, op, func(ctx context.Context) (Evaluation, error) {
+	ev, err := evaluateNearFlush(ctx, op, func(ctx context.Context) (Evaluation, error) {
 		return evaluateRetried(ctx, op, a, b, meshes, chordScale, capFace, coneFace)
 	})
+	if err == nil && capFace == nil && coneFace == nil {
+		err = noteTee(ctx, op, a, b, meshes, &ev)
+	}
+	return ev, err
 }
 
 // evaluateRetried is Evaluate with the search for near-flush faces already on or off.
