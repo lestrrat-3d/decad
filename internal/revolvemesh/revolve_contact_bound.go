@@ -31,6 +31,11 @@ const maxPairBoundWork = proofbound.MaxFacetPairTestsPerCall
 // most leaf shares it keeps.
 const maxPairBoundWalk = maxPairBoundWork / 4
 
+// maxPairBound is the walk's charge past which boundTree gives up. A bound over
+// the ceiling leaves no mesh uncounted, and one this far over it seldom ends a
+// count early, so the rest of the walk is not worth its box tests.
+const maxPairBound = 2 * proofbound.MaxFacetPairTestsPerCall
+
 // Check charges the work an audit of a would do, and returns CheckWork's
 // refusal when the call's work passes the ceiling.
 func (w *PairWork) Check(ctx context.Context, a RevolveFacetAudit) error {
@@ -232,7 +237,8 @@ func (s *pairSearch) setTree(budget *revolveCandidateBudget) error {
 
 // boundTree adds the bound of the walk to the bound, and keeps each leaf's
 // share. It charges one step for each box test, and makes maxPairBoundWalk at
-// most.
+// most. It gives up, as on a spent budget, once the walk charges more than
+// maxPairBound.
 func (s *pairSearch) boundTree(budget *revolveCandidateBudget) error {
 	if len(s.boxes) == 0 {
 		return nil
@@ -298,6 +304,10 @@ func (c *revolveBoxCounter) leafBound(box *[2]r3.Vec, size, ni int) {
 	}
 	n := &c.tree.nodes[ni]
 	c.charge(size)
+	if c.charged > maxPairBound {
+		c.err = proofbound.ErrWallWorkBudget
+		return
+	}
 	if c.gap.separates(box[0], box[1], &n.box) {
 		return
 	}
