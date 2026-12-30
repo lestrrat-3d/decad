@@ -45,7 +45,97 @@ func spatialPointBlocks(ctx context.Context, points []r3.Vec) ([]spatialPoint, [
 		}
 		ordered[i] = spatialPoint{value: point, index: i}
 	}
-	blocks := make([]spatialBlock, 0, (len(points)+pointBlockSize-1)/pointBlockSize)
+	blocks, err := partitionSpatial(budget, ordered)
+	if err != nil {
+		return nil, nil, err
+	}
+	return ordered, blocks, nil
+}
+
+// reachSamples is how many points reachWorthwhile reads.
+const reachSamples = 64
+
+// reachWorthwhile reports whether spatialReachPoints is likely to drop enough
+// points to repay its pass over all of them: a quarter of an even sample must
+// fall below its threshold. The sample's widest radius is at most the widest of
+// all points, so the sample never drops fewer points than the full pass would.
+// The answer only chooses which of two scans with the same result runs.
+func reachWorthwhile(points []r3.Vec, seed pairMaximum) bool {
+	if !(seed.distance > 1e-100 && seed.distance < 1e100) || len(points) < reachSamples {
+		return false
+	}
+	center := reachCenter(points, seed)
+	var radius [reachSamples]float64
+	widest := 0.0
+	stride := len(points) / reachSamples
+	for k := range radius {
+		radius[k] = points[k*stride].Sub(center).Len()
+		widest = max(widest, radius[k])
+	}
+	least := seed.distance*skipMargin - widest
+	below := 0
+	for _, r := range radius {
+		if r < least {
+			below++
+		}
+	}
+	return below >= reachSamples/4
+}
+
+// reachCenter is the middle of seed's witness pair, the center from which
+// spatialReachPoints measures.
+func reachCenter(points []r3.Vec, seed pairMaximum) r3.Vec {
+	return points[seed.i].Add(points[seed.j]).Scale(0.5)
+}
+
+// spatialReachPoints keeps, with their original indices, the points that can
+// be part of a pair at least as far apart as seed's witness.
+//
+// For any center c, |p-q| <= |p-c| + |q-c|, so a point p with |p-c| plus the
+// largest such radius below seed.distance*skipMargin is in no pair whose float
+// Len reaches seed.distance: the rounding argument of skipMargin covers the
+// few roundings in the two radii, their sum and the pair's Len. Those pairs
+// can never win betterPair, and both seed points are kept, so the scan of the
+// kept points returns what the scan of all points returns. The center is
+// chosen only to keep few points. Outside skipMargin's range for seed.distance
+// every point is kept.
+func spatialReachPoints(ctx context.Context, points []r3.Vec, seed pairMaximum) ([]spatialPoint, error) {
+	budget := proofbound.NewWorkBudget(ctx)
+	center := reachCenter(points, seed)
+	radius := make([]float64, len(points))
+	widest := 0.0
+	for i, p := range points {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		radius[i] = p.Sub(center).Len()
+		widest = max(widest, radius[i])
+	}
+	least := 0.0
+	if seed.distance > 1e-100 && seed.distance < 1e100 {
+		least = seed.distance*skipMargin - widest
+	}
+	kept := 0
+	for _, r := range radius {
+		if r >= least {
+			kept++
+		}
+	}
+	ordered := make([]spatialPoint, 0, kept)
+	for i, p := range points {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		if radius[i] >= least {
+			ordered = append(ordered, spatialPoint{value: p, index: i})
+		}
+	}
+	return ordered, budget.Err()
+}
+
+// partitionSpatial arranges ordered into leaf blocks and returns them.
+func partitionSpatial(budget *proofbound.WorkBudget, ordered []spatialPoint) ([]spatialBlock, error) {
+	blocks := make([]spatialBlock, 0, (len(ordered)+pointBlockSize-1)/pointBlockSize)
 	var partition func(int, int, int) error
 	// parentAxis is the axis the enclosing node split on, or -1 at the root.
 	partition = func(begin, end, parentAxis int) error {
@@ -88,9 +178,9 @@ func spatialPointBlocks(ctx context.Context, points []r3.Vec) ([]spatialPoint, [
 		return partition(mid, end, axis)
 	}
 	if err := partition(0, len(ordered), -1); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return ordered, blocks, budget.Err()
+	return blocks, budget.Err()
 }
 
 // spatialCompare orders points by their axis coordinate, then by original
