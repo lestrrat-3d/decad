@@ -1046,7 +1046,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// carries cap sides: a moved operand no longer lies on its side of the plane.
 	separated := false
 	if replay == nil && fixed == nil && !hasShifts && capFace == nil && coneFace == nil {
-		if separated, err = meshbool.SeparatedOperands(bmA, bmB); err != nil {
+		if separated, err = separatedUnmoved(ctx, op, a, b, bmA, bmB, sidesA, sidesB); err != nil {
 			return Evaluation{}, err
 		}
 	}

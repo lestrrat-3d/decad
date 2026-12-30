@@ -331,6 +331,12 @@ func SeparatedOperands(bmA, bmB *BoolMesh) (bool, error) {
 	return ff.separatedLocalSides()
 }
 
+// SeparationReach returns the reach of the separated cap pair SeparatedOperands found last (§19.5), and whether one of
+// its sides is a local side it read from the faces near the other operand (§20.2). It must follow a call that found one.
+func SeparationReach(bm *BoolMesh) (float64, bool) {
+	return bm.Flush.planeReach, bm.Flush.planeLocal
+}
+
 // separatedOwnSides looks for a separated cap pair among the sides the operands' payloads state.
 func (ff *FlushFaces) separatedOwnSides() (bool, error) {
 	for _, ca := range ff.sides[0] {
@@ -348,7 +354,7 @@ func (ff *FlushFaces) separatedOwnSides() (bool, error) {
 				return false, err
 			}
 			if sep.ok {
-				ff.plane, ff.planeReach = &ca, sep.reach
+				ff.plane, ff.planeReach, ff.planeLocal = &ca, sep.reach, false
 				ff.wallPair = ca.SweptWall && cb.SweptWall
 				return true, nil
 			}
@@ -407,7 +413,8 @@ func (ff *FlushFaces) separatedLocalSides() (bool, error) {
 			// Verdicts read before this side joined may have missed it.
 			ff.sepMemo = nil
 			plane := ff.sides[0][sides[0]]
-			ff.plane, ff.planeReach = &plane, sep.reach
+			ff.plane, ff.planeReach, ff.planeLocal = &plane, sep.reach, true
+			ff.wallPair = false
 			return true, nil
 		}
 	}
