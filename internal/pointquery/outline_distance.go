@@ -55,7 +55,13 @@ func RecordClosest(ctx context.Context, p r3.Vec, n *topo.Body, src History, unv
 	}
 	var place nearestPlace
 	var ok bool
-	if r, own := kept.reading.(nearestReading); own {
+	history := historyWalk{budget: budget, p: pointAt(p), src: src}
+	if place, ok, err = history.halfCutNearest(ctx, n, kept); err != nil {
+		return Closest{}, false, err
+	}
+	if r, own := kept.reading.(nearestReading); ok {
+		// The operands of half a torus answered.
+	} else if own {
 		if straightWalls(r) && !unverified {
 			return Closest{}, false, nil
 		}

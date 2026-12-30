@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -23,6 +24,9 @@ func (w historyWalk) nearest(ctx context.Context, n *topo.Body) (nearestPlace, b
 	kept, err := keptReading(ctx, w.budget, n)
 	if err != nil {
 		return nearestPlace{}, false, err
+	}
+	if place, ok, err := w.halfCutNearest(ctx, n, kept); err != nil || ok {
+		return place, ok, err
 	}
 	if r, ok := kept.reading.(nearestReading); ok {
 		return nearestOutside(w.budget, r, w.p)
@@ -46,6 +50,23 @@ func (w historyWalk) nearest(ctx context.Context, n *topo.Body) (nearestPlace, b
 		return w.cutNearest(ctx, inputs[0], inputs[1])
 	}
 	return nearestPlace{}, false, nil
+}
+
+// halfCutNearest reads half a torus off its Cut's operands, or off the body it was moved from: that reading's bound is
+// the narrower one where it answers (agent-docs/coplanar-contact-design.md §29.14). ok is false for every other body,
+// and where the operands do not answer, which leaves the point to the record.
+func (w historyWalk) halfCutNearest(ctx context.Context, n *topo.Body, kept *keptRecord) (nearestPlace, bool, error) {
+	if rp, ok := n.Payload.(revolveplan.Payload); !ok || !rp.HalfCut {
+		return nearestPlace{}, false, nil
+	}
+	_, inputs, ok, err := boolchain.RecordedOperands(w.budget, w.src, n)
+	switch {
+	case err != nil:
+		return nearestPlace{}, false, err
+	case !ok:
+		return w.movedNearest(ctx, n, kept)
+	}
+	return w.cutNearest(ctx, inputs[0], inputs[1])
 }
 
 // movedNearest reads the body n was moved from and carries its place forward.
