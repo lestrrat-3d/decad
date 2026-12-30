@@ -192,27 +192,43 @@ func walkOf(seg CurveSegment, work *freeform.FreeformWork) (survey2d.SegmentWalk
 			proofbound.CircularSweepUpper(seg.TStart, seg.TEnd),
 		)
 		pinArcWalkEnds(&w, seg)
-		// circularWalkEnclosures brackets the radius from the same exact
-		// squared Start-to-Center distance arcWalkRadiusBound does, so its
-		// radius interval IS that function's bracket and is read here rather
-		// than built twice. Both ends are floatRat of a float, so Float64
-		// returns those floats exactly. The enclosures answer false exactly
-		// where the bracket overflows, and arcWalkRadiusBound answers +Inf
-		// there on its own.
-		if rIv, sweepIv, ok := circularWalkEnclosures(seg); ok {
-			rLo, _ := rIv.Lo.Float64()
-			rHi, _ := rIv.Hi.Float64()
-			w.RadiusBound = arcRadiusBoundFromBracket(radius, rLo, rHi)
-			w.LengthBound = math.Min(w.LengthBound, proofbound.IntervalFloatError(proofbound.IntervalMul(rIv, sweepIv), w.Length))
-		} else {
-			w.RadiusBound = arcWalkRadiusBound(seg, radius)
-		}
+		setArcWalkBounds(&w, seg, radius)
 		return w, nil
 	default:
 		if !isFreeformSegment(seg) {
 			return survey2d.SegmentWalk{}, fmt.Errorf(`%w: this evaluator sweeps profiles of line, arc, circle and Tier A free-form segments only; the profile has a %T segment it cannot sweep into a side face yet`, ErrUnsupported, seg)
 		}
 		return freeformWalk(seg, work)
+	}
+}
+
+// setArcWalkBounds sets an arc walk's radius and length bounds, from the memo
+// when the same segment was read before.
+func setArcWalkBounds(w *survey2d.SegmentWalk, seg ArcSeg, radius float64) {
+	key, keyed := sectionrecord.BitsOf(seg)
+	if keyed {
+		if b, ok := arcBoundsMemo.get(key); ok {
+			w.RadiusBound, w.LengthBound = b.radius, b.length
+			return
+		}
+	}
+	// circularWalkEnclosures brackets the radius from the same exact
+	// squared Start-to-Center distance arcWalkRadiusBound does, so its
+	// radius interval IS that function's bracket and is read here rather
+	// than built twice. Both ends are floatRat of a float, so Float64
+	// returns those floats exactly. The enclosures answer false exactly
+	// where the bracket overflows, and arcWalkRadiusBound answers +Inf
+	// there on its own.
+	if rIv, sweepIv, ok := circularWalkEnclosures(seg); ok {
+		rLo, _ := rIv.Lo.Float64()
+		rHi, _ := rIv.Hi.Float64()
+		w.RadiusBound = arcRadiusBoundFromBracket(radius, rLo, rHi)
+		w.LengthBound = math.Min(w.LengthBound, proofbound.IntervalFloatError(proofbound.IntervalMul(rIv, sweepIv), w.Length))
+	} else {
+		w.RadiusBound = arcWalkRadiusBound(seg, radius)
+	}
+	if keyed {
+		arcBoundsMemo.put(key, arcBounds{radius: w.RadiusBound, length: w.LengthBound})
 	}
 }
 
