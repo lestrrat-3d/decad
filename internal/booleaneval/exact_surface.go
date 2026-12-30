@@ -26,8 +26,9 @@ import (
 // (meshbool.BoolMesh.NoExactCylinder).
 func exactSurfaces(owner *topo.Body, m *topo.Mesh, walls map[*topo.Face]struct{}) (surfaceOf func(facet int) meshbool.TrueSurface, noCylinder bool) {
 	_, prism := owner.Payload.(prismrecord.Payload)
-	// The answer depends on the face alone, and the gate asks once per facet pair, so each face is read once. The map is
-	// safe for the workers of the rim passes; an answer is not written to after it is built.
+	// The answer depends on the face alone, and the gate asks once per facet pair, so it is kept per face. The map is safe
+	// for the workers of the rim passes: two that miss a face together may each build its answer, and both get the one
+	// stored first. An answer is not written to after it is built.
 	var read sync.Map // *topo.Face to meshbool.TrueSurface
 	return func(facet int) meshbool.TrueSurface {
 		if facet >= len(m.Source) || m.Source[facet] == nil {
