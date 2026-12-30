@@ -2277,12 +2277,12 @@ post keep the mesh Boolean.
 | `TestRd7690b733053ec23` | a tool drawn at 0.1 that ends at the float beside the plate's top | no turned hole |
 | `TestR71248b72424b9216` | a plane under steps, mirrors, a shared rounded turn, steps that round and a relative map that stretches the normal | the exact lift of the plane, or a refusal |
 | `TestR8f8a45debb5e08f9` | a hole that touches the rims of the flat ends from inside, and one that crosses them | not the record: a refusal or a mesh whose stated bound holds the true volume |
-| `TestR5a8f67d9bd5d186f` | a square-bored frustum and a post past its top, mid-height to its top, past its bottom and on its top | the exact volume and box, nine faces, `Verify` Sound, the wall survey read from the kept result, a move and a scale |
-| `TestRa409b832964f8408` | the joined post, then a second post | the volume within its bound |
-| `TestRd283b353e4a04b0b` | posts past the smallest radius, across the bore and past both ends | the mesh Boolean's bounded volume |
-| `TestR310a00360928a188` | the bored frustum alone | exact volume and `Verify` Sound |
-| `TestRef956d905cd13aaf` | a post given upright and turned over, then the joined body turned over | the post's surviving cap keeps its source name and the buried cap's name selects nothing |
-| `TestR07fd156836f5e495` | a proven overlap with a wide bound, on a record that states surveys and on another | the second shape is built only for the other |
+| `TestR3d1f6b0a94c25e71` | a square-bored frustum and a post past its top, mid-height to its top, past its bottom and on its top | the exact volume and box, nine faces, `Verify` Sound, the wall survey read from the kept result, a move and a scale |
+| `TestRa8c4e1d93b60f275` | the joined post, then a second post | the volume within its bound |
+| `TestR7f93a2c60d1e85b4` | posts past the smallest radius, across the bore and past both ends | the mesh Boolean's bounded volume |
+| `TestRc60a9e4f1b72d538` | the bored frustum alone | exact volume and `Verify` Sound |
+| `TestR5a0e7c31d9b24f68` | a post given upright and turned over, then the joined body turned over | the post's surviving cap keeps its source name and the buried cap's name selects nothing |
+| `TestR2b7e40d9c1a85f63` | a proven overlap with a wide bound, on a record that states surveys and on another | the second shape is built only for the other |
 
 ### 29.12 A bore off the axis through two flat faces
 
@@ -2316,9 +2316,9 @@ leaves open. A bore that fails any condition above keeps the mesh Boolean.
 
 | Test | Fixture | Asserts |
 |---|---|---|
-| `TestR914925b1e1f16ee8` | a bored rectangular quarter bend with a bore parallel to its axis | exact volume, area and centroid, eight faces, meshes at 0.1 and 0.01 mm, two points located, an analytic STEP file, a turn, `Verify` Sound |
-| `TestRe169e99cdebd5d98` | the same Cut, `Verify` with a pull direction | the undercut survey read from the kept result |
-| `TestRa02020376f3540c5` | a bore into the tube's hole or close to a wall, a blind one, one across an end face and a full turn | the mesh Boolean's bounded volume |
-| `TestR495ebdb7618fc370` | bores closer to a wall than the chord, in the swept bend and a full-turn washer | a closed mesh within 0.5, 0.25, 0.1 and 0.05 mm |
-| `TestRb6ab202a83f752c8` | a bore mid-turn, one drawn against the axis and one near the inner wall, at chords of 10, 1 and 0.5 mm | a closed mesh within the chord |
-| `TestR592757bbf6e1f248` | a bore flush with both flat faces, and a bend moved a long way before its cut | the mesh Boolean's bounded volume; the body and its copy mesh |
+| `TestR5e1b7c04a9d2f836` | a bored rectangular quarter bend with a bore parallel to its axis | exact volume, area and centroid, eight faces, meshes at 0.1 and 0.01 mm, two points located, an analytic STEP file, a turn, `Verify` Sound |
+| `TestR9a3c6f28d1b40e75` | the same Cut, `Verify` with a pull direction | the undercut survey read from the kept result |
+| `TestR7b0e5d93a2c4f168` | a bore into the tube's hole or close to a wall, a blind one, one across an end face and a full turn | the mesh Boolean's bounded volume |
+| `TestR6c2f9a81d4e07b35` | bores closer to a wall than the chord, in the swept bend and a full-turn washer | a closed mesh within 0.5, 0.25, 0.1 and 0.05 mm |
+| `TestR3a9d5c17e2b84f60` | a bore mid-turn, one drawn against the axis and one near the inner wall, at chords of 10, 1 and 0.5 mm | a closed mesh within the chord |
+| `TestR8d41f6a2c95b0e73` | a bore flush with both flat faces, and a bend moved a long way before its cut | the mesh Boolean's bounded volume; the body and its copy mesh |
