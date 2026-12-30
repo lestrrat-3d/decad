@@ -5,9 +5,11 @@ import (
 	"errors"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/sketch"
 )
 
 // This file implements agent-docs/prism-boolean-design.md §4.2's clean sub-case for
@@ -128,6 +130,12 @@ func resolveAndBuildNestedCut(ctx context.Context, budget *proofbound.WorkBudget
 	if result.ExactCarriers, err = prismrecord.ListExactCarriers(budget, result, target); err != nil {
 		return prismrecord.Payload{}, false, err
 	}
+	// A displaced wall must not reach the tool: the scene reads held sections
+	// (agent-docs/prism-boolean-design.md Part S §7, "Displaced operands").
+	displaced := proofbound.AbsSumUpper(target.SectionDelta, sceneDelta.A, tool.SectionDelta, sceneDelta.B, reexpress.Delta)
+	if free, err := toolHoleClear(budget, tags, match, profile, target.Profile, displaced); err != nil || !free {
+		return prismrecord.Payload{}, false, err
+	}
 	// A displaced target with a valid carrier record keeps one through a
 	// clean-nesting Cut (agent-docs/prism-boolean-design.md Part K §5.4); any failed
 	// condition leaves the result with no record.
@@ -208,4 +216,29 @@ func ResolveAndBuildIntersect(ctx context.Context, budget *proofbound.WorkBudget
 		SectionDelta: sectionDelta,
 	}
 	return result, true, nil
+}
+
+// toolHoleClear reports whether the tool's own hole of profile, recorded from
+// match, keeps clear of every loop of target by more than displaced, the loops
+// the tool encloses among them. Exact sections need no clearance.
+func toolHoleClear(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, match *sketch.Profile,
+	profile, target momentinput.Profile, displaced float64) (bool, error) {
+	if displaced == 0 {
+		return true, nil
+	}
+	tool, err := LoopEntitySet(budget, tags, true, -1)
+	if err != nil {
+		return false, err
+	}
+	for i, hole := range match.Holes {
+		own, err := LoopMatchesOrigin(budget, hole, tool)
+		if err != nil {
+			return false, err
+		}
+		if own && i < len(profile.Holes) {
+			loops := append([]momentinput.LoopRecord{target.Outer}, target.Holes...)
+			return LoopsClear(budget, profile.Holes[i], loops, displaced)
+		}
+	}
+	return false, nil
 }

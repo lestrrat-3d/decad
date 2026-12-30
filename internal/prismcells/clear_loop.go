@@ -1,8 +1,10 @@
 package prismcells
 
 import (
+	"math"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
@@ -11,7 +13,8 @@ import (
 // than displaced plus farHoleGap of their size, so that no wall the
 // displacement allows moves one loop across another
 // (agent-docs/prism-boolean-design.md Part S §7). It reads lines, circles and
-// arcs; an arc counts as its whole circle, and any other curve answers false.
+// arcs; an arc counts as its whole circle unless it turns at most half way and
+// the other curve lies beyond its chord. Any other curve answers false.
 // true is proven, compared in exact fractions. false may be a near miss.
 func LoopsClear(budget *proofbound.WorkBudget, loop momentinput.LoopRecord, others []momentinput.LoopRecord,
 	displaced float64) (bool, error) {
@@ -50,28 +53,109 @@ func LoopsClear(budget *proofbound.WorkBudget, loop momentinput.LoopRecord, othe
 	return true, nil
 }
 
+// NearMissClear reports whether every wall of tool stays off every wall of
+// target, the other operand's, by more than displaced, unless the two touch or
+// cross on the held sections. A pair counts as touching where its recorded
+// numbers touch exactly, or where met says the arrangement cut or joined those
+// two walls, which it charges as its cuts
+// (agent-docs/prism-boolean-design.md Part G §3 A6). Nothing is read as touching
+// by a tolerance. met takes the segment's index in its target loop and in tool.
+func NearMissClear(budget *proofbound.WorkBudget, target []momentinput.LoopRecord, tool momentinput.LoopRecord,
+	displaced float64, met func(loop, segment, toolSegment int) bool) (bool, error) {
+	if displaced == 0 {
+		return true, nil
+	}
+	gaps, ok := floatRats(0, displaced)
+	if !ok {
+		return false, nil
+	}
+	for l, loop := range target {
+		for i, against := range loop.Segments {
+			b, ok := clearPartOf(against)
+			if !ok {
+				return false, nil
+			}
+			for j, segment := range tool.Segments {
+				if err := budget.Step(); err != nil {
+					return false, err
+				}
+				a, ok := clearPartOf(segment)
+				if !ok {
+					return false, nil
+				}
+				if partsClear(a, b, gaps[1]) || met(l, i, j) {
+					continue
+				}
+				// A part of a circle is read too widely to prove a touch.
+				if partial(segment) || partial(against) || partsClear(a, b, gaps[0]) {
+					return false, nil
+				}
+			}
+		}
+	}
+	return true, nil
+}
+
+// partial reports whether segment is less than the whole curve clearPartOf reads.
+func partial(segment momentinput.CurveSegment) bool {
+	switch s := segment.(type) {
+	case momentinput.ArcSeg:
+		return true
+	case momentinput.CircleSeg:
+		return math.Abs(s.TEnd-s.TStart) != 1
+	}
+	return false
+}
+
 // clearPart is a line segment from a to b, or, with low set, a circle round a
-// whose radius lies in [low, high].
+// whose radius lies in [low, high]. from and to are set on an arc of at most
+// half a turn, which lies on or right of the line through from and then to.
 type clearPart struct {
 	a, b      []*big.Rat
 	low, high *big.Rat
+	from, to  []*big.Rat
 }
 
 func clearPartOf(segment momentinput.CurveSegment) (clearPart, bool) {
 	switch s := segment.(type) {
 	case momentinput.LineSeg:
-		v, ok := floatRats(s.Start.U, s.Start.V, s.End.U, s.End.V)
+		v, ok := floatRats(s.Start.U, s.Start.V, s.End.U, s.End.V, s.TStart, s.TEnd)
 		if !ok {
 			return clearPart{}, false
 		}
-		return clearPart{a: v[:2], b: v[2:]}, true
+		// The wall is the recorded range, not the carrier it is cut from.
+		at := func(t *big.Rat) []*big.Rat {
+			p := make([]*big.Rat, 2)
+			for i := range p {
+				p[i] = new(big.Rat).Sub(v[2+i], v[i])
+				p[i].Add(p[i].Mul(p[i], t), v[i])
+			}
+			return p
+		}
+		return clearPart{a: at(v[4]), b: at(v[5])}, true
 	case momentinput.CircleSeg:
 		v, ok := floatRats(s.Center.U, s.Center.V, s.Radius.Base())
 		if !ok {
 			return clearPart{}, false
 		}
 		r := v[2].Abs(v[2])
-		return clearPart{a: v[:2], low: r, high: r}, true
+		part := clearPart{a: v[:2], low: r, high: r}
+		if math.Abs(s.TEnd-s.TStart) <= 0.5 {
+			// The ends are rounded, by far less than the gap asked for.
+			walk, err := boundarywalk.WalkOf(s, nil)
+			if err != nil {
+				return part, true
+			}
+			ends, ok := floatRats(walk.StartU, walk.StartV, walk.EndU, walk.EndV)
+			if !ok {
+				return part, true
+			}
+			part.from, part.to = ends[:2], ends[2:]
+			if s.TEnd < s.TStart {
+				part.from, part.to = part.to, part.from
+			}
+		}
+		return part, true
 	case momentinput.ArcSeg:
 		v, ok := floatRats(s.Center.U, s.Center.V, s.Start.U, s.Start.V, s.End.U, s.End.V)
 		if !ok {
@@ -82,13 +166,22 @@ func clearPartOf(segment momentinput.CurveSegment) (clearPart, bool) {
 		if !ok {
 			return clearPart{}, false
 		}
-		return clearPart{a: v[:2], low: radii[0], high: radii[1]}, true
+		part := clearPart{a: v[:2], low: radii[0], high: radii[1]}
+		// The arc runs counter-clockwise from Start to End about the centre.
+		turn := leftOf(v[:2], v[2:4], v[4:])
+		if turn.Sign() > 0 || turn.Sign() == 0 && squaredGap(v[2:4], v[4:]).Cmp(p) > 0 {
+			part.from, part.to = v[2:4], v[4:]
+		}
+		return part, true
 	}
 	return clearPart{}, false
 }
 
 // partsClear reports whether the two parts stay more than g apart.
 func partsClear(a, b clearPart, g *big.Rat) bool {
+	if beyondChord(a, b, g) || beyondChord(b, a, g) {
+		return true
+	}
 	switch {
 	case a.low != nil && b.low != nil:
 		// circlesClear takes one exact radius, so the other range widens g.
@@ -122,12 +215,32 @@ func circleLineClear(circle, line clearPart, g *big.Rat) bool {
 	return squaredGap(line.a, circle.a).Cmp(within) < 0 && squaredGap(line.b, circle.a).Cmp(within) < 0
 }
 
+// beyondChord reports whether other lies wholly left of arc's chord, by more
+// than g, so that the arc cannot reach it.
+func beyondChord(arc, other clearPart, g *big.Rat) bool {
+	if arc.from == nil {
+		return false
+	}
+	length := squaredGap(arc.from, arc.to)
+	left := func(p []*big.Rat, reach *big.Rat) bool {
+		side := leftOf(arc.from, arc.to, p)
+		limit := new(big.Rat).Mul(reach, reach)
+		return side.Sign() > 0 && side.Mul(side, side).Cmp(limit.Mul(limit, length)) > 0
+	}
+	if other.low != nil {
+		return left(other.a, new(big.Rat).Add(other.high, g))
+	}
+	return left(other.a, g) && left(other.b, g)
+}
+
+// leftOf is positive where r lies left of the line from p to q.
+func leftOf(p, q, r []*big.Rat) *big.Rat {
+	left := new(big.Rat).Mul(new(big.Rat).Sub(q[0], p[0]), new(big.Rat).Sub(r[1], p[1]))
+	right := new(big.Rat).Mul(new(big.Rat).Sub(q[1], p[1]), new(big.Rat).Sub(r[0], p[0]))
+	return left.Sub(left, right)
+}
+
 // crosses reports whether the segments ab and cd cross at a point inside both.
 func crosses(a, b, c, d []*big.Rat) bool {
-	side := func(p, q, r []*big.Rat) int {
-		left := new(big.Rat).Mul(new(big.Rat).Sub(q[0], p[0]), new(big.Rat).Sub(r[1], p[1]))
-		right := new(big.Rat).Mul(new(big.Rat).Sub(q[1], p[1]), new(big.Rat).Sub(r[0], p[0]))
-		return left.Cmp(right)
-	}
-	return side(a, b, c)*side(a, b, d) < 0 && side(c, d, a)*side(c, d, b) < 0
+	return leftOf(a, b, c).Sign()*leftOf(a, b, d).Sign() < 0 && leftOf(c, d, a).Sign()*leftOf(c, d, b).Sign() < 0
 }

@@ -60,6 +60,10 @@ func ResolveAndBuildUnion(ctx context.Context, budget *proofbound.WorkBudget, pa
 		return prismrecord.Payload{}, false, nil // §4.4: this topology is unresolved
 	}
 
+	if free, err := nearWallsClear(budget, pa, pb, reexpress, sceneDelta); err != nil || !free {
+		return prismrecord.Payload{}, false, err
+	}
+
 	// Point of no return (§3.4): every further problem is a genuine refusal,
 	// unless the cuts carry an amplified displacement (AmplifiedFallback).
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, AuditMergeSection(budget, pa, merged)); fallBack || err != nil {
@@ -210,6 +214,11 @@ func ResolveAndBuildCutCrossing(ctx context.Context, budget *proofbound.WorkBudg
 		return prismrecord.Payload{}, false, nil
 	}
 
+	// A displaced wall must not reach one the scene saw it miss.
+	if free, err := nearWallsClear(budget, target, tool, reexpress, sceneDelta); err != nil || !free {
+		return prismrecord.Payload{}, false, err
+	}
+
 	// Point of no return (§3.4): every further problem is a genuine refusal,
 	// unless the cuts carry an amplified displacement (AmplifiedFallback).
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, AuditMergeSection(budget, target, merged)); fallBack || err != nil {
@@ -260,6 +269,10 @@ func ResolveAndBuildIntersectCrossing(ctx context.Context, budget *proofbound.Wo
 		return prismrecord.Payload{}, false, nil
 	}
 
+	if free, err := nearWallsClear(budget, pa, pb, reexpress, sceneDelta); err != nil || !free {
+		return prismrecord.Payload{}, false, err
+	}
+
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, AuditMergeSection(budget, pa, merged)); fallBack || err != nil {
 		return prismrecord.Payload{}, false, err
 	}
@@ -286,4 +299,102 @@ func ResolveAndBuildIntersectCrossing(ctx context.Context, budget *proofbound.Wo
 		return prismrecord.Payload{}, false, err
 	}
 	return result, true, nil
+}
+
+// nearWallsClear is NearMissClear for a hole-free pair a scene has merged: b,
+// as the scene holds it in a's frame, against a, over every displacement the two
+// carry.
+func nearWallsClear(budget *proofbound.WorkBudget, a, b prismrecord.Payload, re *Reexpression, delta SceneDelta) (bool, error) {
+	inA, inB := delta.Incoming(a.SectionDelta, b.SectionDelta, re.Delta)
+	displaced := proofbound.AbsSumUpper(inA, inB)
+	if displaced == 0 {
+		return true, nil
+	}
+	held, ok, err := heldLoop(budget, re, b.Profile.Outer)
+	if err != nil || !ok {
+		return false, err
+	}
+	met, err := delta.metSegments(budget)
+	if err != nil {
+		return false, err
+	}
+	return NearMissClear(budget, []momentinput.LoopRecord{a.Profile.Outer}, held, displaced,
+		func(_, segment, toolSegment int) bool { return met[[2]int{segment, toolSegment}] })
+}
+
+// metSegments is the pairs of outer-loop segments, the first operand's then the
+// second's, that the arrangement ends at one vertex or runs along one span.
+func (d SceneDelta) metSegments(budget *proofbound.WorkBudget) (map[[2]int]bool, error) {
+	vertices := map[[2]float64]map[sketch.Entity]struct{}{}
+	for _, cell := range d.cells {
+		for _, loop := range append([][]sketch.BoundaryEdge{cell.Outer}, cell.Holes...) {
+			for _, e := range loop {
+				if err := budget.Step(); err != nil {
+					return nil, err
+				}
+				if len(e.Polyline) == 0 {
+					continue
+				}
+				for _, at := range [][2]float64{e.Polyline[0], e.Polyline[len(e.Polyline)-1]} {
+					if vertices[at] == nil {
+						vertices[at] = map[sketch.Entity]struct{}{}
+					}
+					vertices[at][e.Entity] = struct{}{}
+				}
+			}
+		}
+	}
+	met := map[[2]int]bool{}
+	meet := func(x, y sketch.Entity) {
+		a, aok := d.origins[x]
+		b, bok := d.origins[y]
+		if aok && bok && !a.IsB && b.IsB && a.Hole < 0 && b.Hole < 0 {
+			met[[2]int{a.Segment, b.Segment}] = true
+		}
+	}
+	for _, entities := range vertices {
+		for x := range entities {
+			for y := range entities {
+				if err := budget.Step(); err != nil {
+					return nil, err
+				}
+				meet(x, y)
+			}
+		}
+	}
+	for _, span := range d.shared.Spans {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		meet(span.Named, span.Losing)
+		meet(span.Losing, span.Named)
+	}
+	return met, nil
+}
+
+// heldLoop is the second operand's outer loop as BuildScene enters it, segment
+// for segment. What the map rounds is already in re.Delta.
+func heldLoop(budget *proofbound.WorkBudget, re *Reexpression, loop momentinput.LoopRecord) (momentinput.LoopRecord, bool, error) {
+	if re.Reflected {
+		rewound, _, err := re.Rewind(budget, SceneProfile{Outer: loop})
+		return rewound.Outer, err == nil, err
+	}
+	rounding := 0.0
+	out := momentinput.LoopRecord{Segments: make([]momentinput.CurveSegment, len(loop.Segments))}
+	for i, segment := range loop.Segments {
+		switch s := segment.(type) {
+		case momentinput.LineSeg:
+			s.Start, s.End = re.place(&rounding, s.Start), re.place(&rounding, s.End)
+			out.Segments[i] = s
+		case momentinput.CircleSeg:
+			s.Center = re.place(&rounding, s.Center)
+			out.Segments[i] = s
+		case momentinput.ArcSeg:
+			s.Center, s.Start, s.End = re.place(&rounding, s.Center), re.place(&rounding, s.Start), re.place(&rounding, s.End)
+			out.Segments[i] = s
+		default:
+			return momentinput.LoopRecord{}, false, nil
+		}
+	}
+	return out, true, nil
 }
