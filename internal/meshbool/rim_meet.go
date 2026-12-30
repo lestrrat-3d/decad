@@ -1243,8 +1243,11 @@ type pieceSlab struct {
 // below an eighth of its half width. The center of such a ball lies within 2 radii of b's, and the slab's half width holds
 // 4·cornerSlack times the way to the facet's corner already.
 func (s *pieceSlab) steady(b meetBall) bool {
-	return 0x1p-48*(b.center.Len()+2*b.radius) <= s.half/8
+	return heightRounding(b) <= s.half/8
 }
+
+// heightRounding bounds how far a held slab's height about a ball that holds a point of b is from the one about b.
+func heightRounding(b meetBall) float64 { return 0x1p-48 * (b.center.Len() + 2*b.radius) }
 
 // sharedLine counts how many balls that are not pinned the search of one place goes through at least, taking the largest
 // ball first until one is pinned. It tells where the three pieces share a stretch of a straight line, such as where a round

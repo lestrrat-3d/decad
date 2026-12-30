@@ -97,7 +97,7 @@ func (c *sharedLine) arcStretch(pieces [3]pieceSlab, ends []creaseEnd, b meetBal
 		if turn != 0 && !(nearest.Len()+3*half <= b.radius*(1-0x1p-20)) {
 			break
 		}
-		if c.holdsArc(pieces, held, plane, axis, [3]r3.Vec{at(turn - angle), at(turn), at(turn + angle)}, sag) {
+		if c.holdsArc(pieces, held, plane, axis, [3]r3.Vec{at(turn - angle), at(turn), at(turn + angle)}, sag, heightRounding(b)) {
 			return half
 		}
 	}
@@ -106,10 +106,11 @@ func (c *sharedLine) arcStretch(pieces [3]pieceSlab, ends []creaseEnd, b meetBal
 
 // holdsArc reports whether the arc through points, about axis, stays in the held slab of every piece, and within the slack
 // of plane. Between two of the points a height goes past the larger of them by at most sag times the part of its normal
-// that lies across the axis.
-func (c *sharedLine) holdsArc(pieces [3]pieceSlab, held [3]slab, plane slab, axis r3.Vec, points [3]r3.Vec, sag float64) bool {
+// that lies across the axis. A later ball reads the held slab about its own center, which moves the height by up to
+// rounding.
+func (c *sharedLine) holdsArc(pieces [3]pieceSlab, held [3]slab, plane slab, axis r3.Vec, points [3]r3.Vec, sag, rounding float64) bool {
 	for k, piece := range pieces {
-		over := sag * (held[k].normal.Cross(axis).Len() + cornerSlack)
+		over := sag*(held[k].normal.Cross(axis).Len()+cornerSlack) + rounding
 		for _, x := range points {
 			// An arc of a round face reaches nearly the whole bound of its flat facet. The bound holds far more than the
 			// rounding here, so a point this far inside it stays inside.

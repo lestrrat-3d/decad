@@ -273,10 +273,10 @@ It reads the same of an arc where an exact plane square to the axis of an exact 
 passes through the circle (`arcStretch`), such as where a sleeve's inner rim lies on a tapered post. The arc lies within
 rounding of all three surfaces, so their slabs hold it at any center, and no face ends it. The arc read first is the one
 about the point of the circle nearest the ball's center. Where that point lies over the middle of a flat facet of the
-round face, the arc touches the side of the facet's slab, so the arcs two half angles to either side are read too. One
-search alone stops at its limit, so such a count does not stop the walk: the walk goes on, and the searches put off run
-in order before it reads
-farther.
+round face, the arc touches the side of the facet's slab, so the arcs two half angles to either side are read too. An
+arc counts only where it lies inside every facet's held slab by more than the rounding of that slab's height about
+another ball's center (`heightRounding`), so no later ball drops a point of it. One search alone stops at its limit, so
+such a count does not stop the walk: the walk goes on, and the searches put off run in order before it reads farther.
 
 **Resting creases.** Where the true crease lies on the other operand's surface from end to end, every point of it is a
 point the corner can be, so the corner needs no single place (`restsOn`). The crease is the circle in which an exact plane
