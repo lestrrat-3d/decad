@@ -202,10 +202,7 @@ func PlacedBuiltDepartureWith(unplaced, placed surfacegeom.Surface, composed r3.
 	default:
 		return 0, false
 	}
-	far := reach
-	for _, v := range verts {
-		far = max(far, proofbound.AbsSumUpper(reach, proofbound.DvLenUpper(proofbound.HeldDelta(v, to))))
-	}
+	far := farFrom(verts, to, reach)
 	gap := pointGap(linear, translation, from, to)
 	d := proofbound.ProductUpper(2, proofbound.AbsSumUpper(far, gap))
 	return PlacedTagDepartureBy(unplaced, placed, linear, translation, charge.Stretch, nil, d)
@@ -295,16 +292,48 @@ func ratDot(a, b [3]*big.Rat) *big.Rat {
 	return out
 }
 
+// farFrom bounds the distance from origin to any true point: reach plus the distance of the farthest vertex. A
+// true point lies within reach of a held vertex. No vertices leave reach itself.
+//
+// The floats only pick which vertices to measure exactly. Each float squared distance is within a relative 1e-12 of
+// the true one while the largest is a normal number, so the farthest vertex is always among those kept.
+func farFrom(verts []r3.Vec, origin r3.Vec, reach float64) float64 {
+	if len(verts) == 0 {
+		return reach
+	}
+	square := func(v r3.Vec) float64 {
+		x, y, z := v.X-origin.X, v.Y-origin.Y, v.Z-origin.Z
+		return x*x + y*y + z*z
+	}
+	top := 0.0
+	for _, v := range verts {
+		top = max(top, square(v)) // max keeps a NaN, so the gate below sees one
+	}
+	floor := top * (1 - 1e-12)
+	if !(top >= 1e-200 && top <= math.MaxFloat64) {
+		floor = -1 // under or past the normal range: measure every vertex
+	}
+	farthest := 0.0
+	for _, v := range verts {
+		if d := square(v); d < floor {
+			continue
+		}
+		farthest = max(farthest, proofbound.DvLenUpper(proofbound.HeldDelta(v, origin)))
+	}
+	return proofbound.AbsSumUpper(reach, farthest)
+}
+
 // curvedDeparture is the Cylinder, Sphere and Torus charge of
 // PlacedTagDeparture: 4e for the normal map plus the held term of the
 // displacement 2·(P + (a + 2e)·D).
 func curvedDeparture(tag surfacegeom.Surface, e, a, p float64, origin r3.Vec, verts []r3.Vec,
 	reach float64) (float64, bool) {
-	far := reach
-	for _, v := range verts {
-		far = proofbound.AbsSumUpper(far, proofbound.DvLenUpper(proofbound.HeldDelta(v, origin)))
+	// D is read only where the axis or the map moved: a translation or a signed permutation skips the vertices.
+	turn, far := proofbound.AbsSumUpper(a, 2*e), 0.0
+	if turn > 0 {
+		far = farFrom(verts, origin, reach)
 	}
-	shift := proofbound.AbsSumUpper(p, proofbound.ProductUpper(proofbound.AbsSumUpper(a, 2*e), far))
+	shift := proofbound.AbsSumUpper(p, proofbound.ProductUpper(turn, far))
 	term, ok := HeldNormalTerm(tag, proofbound.ProductUpper(2, shift), 0)
 	if !ok {
 		return 0, false
