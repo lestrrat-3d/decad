@@ -314,6 +314,11 @@ func (r *State) classifyLoop(sel *Sel, selected []bool) error {
 				b.Far = append(b.Far, far)
 				b.FarDelta = append(b.FarDelta, a.Delta)
 				b.Nb[k] = ui
+				// At a reflex corner the neighbour line runs away from the face, as the sides of an opening do below which
+				// the face goes on: the line then says nothing of which side of brep face F the face lies on.
+				if inward := brepgeom.PlanarInwardAlong(pu, r.Topology.Embeds, n); inward*(far-level) <= 0 {
+					return refuse(fmt.Sprintf(`the faces beside brep face %s's loop leave it on both sides`, f.Role))
+				}
 			}
 		default:
 			return refuse(fmt.Sprintf(`brep face %s beside the loop neither sweeps along brep face %s's normal nor holds the loop's edge as a plane across another axis`, a.Role, f.Role))
