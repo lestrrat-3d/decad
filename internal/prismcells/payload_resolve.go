@@ -60,6 +60,10 @@ func ResolveAndBuildUnion(ctx context.Context, budget *proofbound.WorkBudget, pa
 		return prismrecord.Payload{}, false, nil // §4.4: this topology is unresolved
 	}
 
+	if free, err := nearWallsClear(budget, pa, pb, reexpress, sceneDelta); err != nil || !free {
+		return prismrecord.Payload{}, false, err
+	}
+
 	// Point of no return (§3.4): every further problem is a genuine refusal,
 	// unless the cuts carry an amplified displacement (AmplifiedFallback).
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, AuditMergeSection(budget, pa, merged)); fallBack || err != nil {
@@ -263,6 +267,10 @@ func ResolveAndBuildIntersectCrossing(ctx context.Context, budget *proofbound.Wo
 	}
 	if !resolved {
 		return prismrecord.Payload{}, false, nil
+	}
+
+	if free, err := nearWallsClear(budget, pa, pb, reexpress, sceneDelta); err != nil || !free {
+		return prismrecord.Payload{}, false, err
 	}
 
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, AuditMergeSection(budget, pa, merged)); fallBack || err != nil {

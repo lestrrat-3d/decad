@@ -7214,8 +7214,8 @@ or trimmed circle is its whole circle unless it turns at most half way and the o
 beyond its chord), and a slab the tool leaves unchanged is a miss. The prism's
 clean-nesting `Cut` asks the same of the tool's hole against every loop of the
 target, the ones the tool encloses among them. Otherwise the pair takes the mesh
-path. The hole-free crossing `Cut` charges the walls that cross (Part G §3 A6). A
-tool wall and a target wall that the arrangement neither cut nor joined, and
+path. The hole-free crossing `Cut`, the `Union` merge and the crossing `Intersect`
+charge the walls that cross (Part G §3 A6). Two walls of different operands that the arrangement neither cut nor joined, and
 whose recorded numbers do not touch exactly, must be apart by more than the
 displacement (`prismcells.NearMissClear`). No tolerance reads a gap as a touch.
 
