@@ -2,6 +2,7 @@ package prismboolean
 
 import (
 	"context"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -44,19 +45,74 @@ import (
 // stackedrecord.Payload when brepOnly is false and every interface matches.
 // Direct BRep routing or an interface miss can produce a breprecord.Payload.
 func TryStackedUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
+	p, ok, err := admitStackedPair(ctx, a, b)
+	if !ok || err != nil {
+		return nil, false, err
+	}
+	if p.brepOnly {
+		// Holes that stay clear of the other operand pass through the stacked
+		// join unchanged; every other holed pair is the brep build's.
+		if out, ok, err := stackedunion.JoinClearHoles(ctx, p.budget, p.va, p.vb, p.reexpress, p.levels, p.shift); ok || err != nil {
+			return out, ok, err
+		}
+	}
+	return stackedunion.Join(ctx, p.budget, p.va, p.vb, p.reexpress, p.levels, p.shift, p.brepOnly)
+}
+
+// TryCavityUnion is the Union of a stacked prism that encloses a cavity with a
+// prism that stays clear of every hole and the cavity (Part G §3 "Holes that stay
+// clear"), in either order. The record stands on the stack's frame. The brep
+// build misses every union with a closed cavity, so this takes no pair from it.
+func TryCavityUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
+	if _, ok := a.(stackedrecord.Payload); !ok {
+		a, b = b, a
+	}
+	sp, ok := a.(stackedrecord.Payload)
+	if _, prism := b.(prismrecord.Payload); !ok || !prism {
+		return nil, false, nil
+	}
+	cavity, err := sp.EnclosesCavity()
+	if prismcells.TrialDeclined(err) || err == nil && !cavity {
+		return nil, false, ctx.Err()
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	p, ok, err := admitStackedPair(ctx, a, b)
+	if !ok || err != nil {
+		return nil, false, err
+	}
+	return stackedunion.JoinClearCavity(ctx, p.budget, p.va, p.vb, p.reexpress, p.levels, p.shift)
+}
+
+// stackedPair is an admitted A1 pair: its operands read as slabs, b's section
+// re-expression into a's frame, and the levels of both intervals.
+type stackedPair struct {
+	budget    *proofbound.WorkBudget
+	va, vb    stackedunion.Operand
+	reexpress *prismcells.Reexpression
+	levels    []stackedrecord.UnionLevel
+	shift     *big.Rat
+	// brepOnly reports a holed or many-region slab, or a brep operand.
+	brepOnly bool
+}
+
+// admitStackedPair admits a pair for A1. ok=false is a miss.
+func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool, error) {
+	miss := stackedPair{}
 	va, aok := stackedunion.OperandFromPayload(CupStack(a))
 	vb, bok := stackedunion.OperandFromPayload(CupStack(b))
 	if !aok || !bok {
-		return nil, false, nil
+		return miss, false, nil
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	if err := budget.Err(); err != nil {
-		return nil, false, err
+		return miss, false, err
 	}
 	// G1-G4 on the outer prisms; G4, G6 and the trimmed-circular refusal on
 	// every region, since a stacked operand's proxy names its first slab only.
 	if _, _, ok, err := prismcells.AdmitPairBudget(budget, meshbool.OpUnion, va.Proxy, vb.Proxy); err != nil || !ok {
-		return nil, false, err
+		return miss, false, err
 	}
 	// A brep operand, or a slab holding several regions, is the brep build's
 	// alone: the stacked record states one region per slab.
@@ -64,7 +120,7 @@ func TryStackedUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool
 	for _, op := range []stackedunion.Operand{va, vb} {
 		for _, slab := range op.Slabs {
 			if len(slab.Regions) == 0 {
-				return nil, false, nil
+				return miss, false, nil
 			}
 			if len(slab.Regions) != 1 {
 				brepOnly = true
@@ -77,11 +133,11 @@ func TryStackedUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool
 				}
 				analytic, err := prismcells.ProfileAnalytic(budget, region) // G4
 				if err != nil || !analytic {
-					return nil, false, err
+					return miss, false, err
 				}
 				trimmed, err := prismcells.ProfileHasTrimmedCircularSource(budget, region.Outer, region.Holes)
 				if err != nil || trimmed {
-					return nil, false, err
+					return miss, false, err
 				}
 			}
 		}
@@ -90,7 +146,7 @@ func TryStackedUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool
 	levels, ok := stackedrecord.UnionLevels(va.Slabs, vb.Slabs, shift)
 	if !ok || len(levels) < 3 {
 		// Equal intervals are prism-boolean §3.2's Union row, not a stack.
-		return nil, false, nil
+		return miss, false, nil
 	}
 	a0 := proofarith.FloatRat(va.Slabs[0].Z0)
 	a1 := proofarith.FloatRat(va.Slabs[len(va.Slabs)-1].Z1)
@@ -99,21 +155,15 @@ func TryStackedUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool
 	b0.Add(b0, shift)
 	b1.Add(b1, shift)
 	if b0.Cmp(a1) > 0 || a0.Cmp(b1) > 0 { // G5 for a stacked union: the intervals overlap or touch
-		return nil, false, nil
+		return miss, false, nil
 	}
 	reexpress, err := prismcells.NewReexpression(va.Proxy.PlacementOperand(), vb.Proxy.PlacementOperand())
 	if err != nil {
-		return nil, false, err
+		return miss, false, err
 	}
 
-	if brepOnly {
-		// Holes that stay clear of the other operand pass through the stacked
-		// join unchanged; every other holed pair is the brep build's.
-		if out, ok, err := stackedunion.JoinClearHoles(ctx, budget, va, vb, reexpress, levels, shift); ok || err != nil {
-			return out, ok, err
-		}
-	}
-	return stackedunion.Join(ctx, budget, va, vb, reexpress, levels, shift, brepOnly)
+	return stackedPair{budget: budget, va: va, vb: vb, reexpress: reexpress, levels: levels, shift: shift,
+		brepOnly: brepOnly}, true, nil
 }
 
 // CupStack reads a cup as the stacked record it stores: a floor slab under the

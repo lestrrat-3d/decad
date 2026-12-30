@@ -898,6 +898,24 @@ func recordRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env, 
 		} else if ok {
 			return found(prismboolean.AnalyticBody(ctx, env, payload))
 		}
+		// agent-docs/prism-boolean-design.md Part G §3 "Holes that stay clear", for a stack with a closed cavity.
+		// Ordinary reads the mesh.
+		if !hooks.Ordinary {
+			payload, ok, err := prismboolean.TryCavityUnion(ctx, a, b)
+			if err != nil {
+				return nil, false, err
+			}
+			if ok {
+				body, err := prismboolean.AnalyticBody(ctx, env, payload)
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					return nil, false, ctxErr
+				}
+				if err == nil {
+					*hooks.Partial = true // keep the ordinary mesh for consumers that refuse the record
+					return body, true, nil
+				}
+			}
+		}
 		// agent-docs/prism-boolean-design.md Part G §3 A1: unequal sweep intervals that
 		// overlap or touch build a stacked prism, or a brep where an
 		// interface is flush or crossing. Same contract as above.
