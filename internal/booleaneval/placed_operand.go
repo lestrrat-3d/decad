@@ -34,6 +34,8 @@ type operandTwin struct {
 	// tags is nil when the rebuild failed or its faces do not pair one for
 	// one with the placed body's.
 	tags []surfacegeom.Surface
+	// faces holds the rebuilt faces the tags came from, in the same order.
+	faces []*topo.Face
 }
 
 // operandTwins caches each operand's twin across the attempts of one
@@ -87,7 +89,7 @@ func unplacedTwin(ctx context.Context, body *topo.Body) (operandTwin, error) {
 	for i, f := range faces {
 		tags[i] = f.Surface
 	}
-	return operandTwin{placed: true, tags: tags}, nil
+	return operandTwin{placed: true, tags: tags, faces: faces}, nil
 }
 
 // placedOperandDepartures charges each built face of body against the exact
@@ -122,8 +124,9 @@ func placedOperandDepartures(body *topo.Body, twin operandTwin, m *topo.Mesh) (p
 		if f.Surface == nil || u == nil || f.Surface.Kind() != u.Kind() {
 			continue
 		}
+		tagTrue := func() bool { return facetedrecord.TagOnCapPlane(twin.faces[i], u) }
 		out.departure[i], out.stated[i] = facetedrecord.PlacedBuiltDepartureWith(u, f.Surface, composed,
-			chargeOf, m.Vertices, reach)
+			chargeOf, tagTrue, m.Vertices, reach)
 	}
 	return out, nil
 }
