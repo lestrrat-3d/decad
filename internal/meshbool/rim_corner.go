@@ -603,11 +603,13 @@ type capPair struct {
 // cornerMesh is one operand with the tree of its facet boxes, each grown by the
 // facet's own bound, and its creases, both built on first use.
 type cornerMesh struct {
-	ctx     context.Context //nolint:containedctx // the replay edge table meters its reads against it
-	bm      *BoolMesh
-	tree    *BoxTree
-	creases map[creaseVertex][]int
-	op      OperationKind
+	// distance is offPlane's run of facet pair distance tests.
+	distance DistanceRun
+	ctx      context.Context //nolint:containedctx // the replay edge table meters its reads against it
+	bm       *BoolMesh
+	tree     *BoxTree
+	creases  map[creaseVertex][]int
+	op       OperationKind
 	// normals remembers unitNormal by facet, surfaces surfaceOf, and edges creaseEdges.
 	normals  map[int]r3.Vec
 	surfaces map[int]TrueSurface

@@ -274,7 +274,7 @@ func (m *cornerMesh) offPlane(face int, tri [3]r3.Vec, beta, move float64) float
 				by = read(height(n, tri[0], corners)+rounding, height(u, corners[0], tri)+rounding, n.Cross(u).Len()+cornerSlack)
 			}
 		}
-		if by <= off || TriTriDistanceExceeds(tri, corners, proofbound.AbsSumUpper(beta, bound, move)) {
+		if by <= off || m.distance.Exceeds(tri, corners, proofbound.AbsSumUpper(beta, bound, move)) {
 			continue
 		}
 		if !(rounding <= by*maxFloatShare) || proofbound.IsNonFinite(by) {
