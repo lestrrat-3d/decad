@@ -48,6 +48,9 @@ type legSteps struct {
 // farther answers cell as separation.proveLeg does, true where the whole cell
 // needs no more work, and reports whether the floats decide it.
 func (f *legFilter) farther(turns turnDomain, cell turnCell, incoming bool) (bool, bool) {
+	if cell.deep != nil {
+		return false, false
+	}
 	count := cell.index + 1
 	if !incoming {
 		count = int64(1)<<cell.depth - cell.index
@@ -132,6 +135,9 @@ func newHelixFilter(s *separation, radiusSq b.RatInterval) helixFilter {
 }
 
 func (f helixFilter) proven(turns turnDomain, cell turnCell) (bool, bool) {
+	if cell.deep != nil {
+		return false, false
+	}
 	arc := turns.at(cell.index+1, cell.depth).Mul(f.speed)
 	if arc.Hi <= f.limit.Lo {
 		return true, true

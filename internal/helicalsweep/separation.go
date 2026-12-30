@@ -138,11 +138,18 @@ func fartherThan(squared b.RatInterval, span b.RatInterval, speed, diameter *big
 }
 
 // turnCell names one dyadic part of the helix's turns:
-// [index, index+1]·total/2^depth.
+// [index, index+1]·total/2^depth. A cell deeper than indexedDepth carries its
+// range as rationals instead, and only the exact comparison reads it.
 type turnCell struct {
 	index int64
 	depth int
+	deep  *b.RatInterval
 }
+
+// indexedDepth is the deepest cell an index names. Down to it, every count the
+// float answers take, at most 2^(depth+1), is exact in float64 and in int64.
+// A path of many turns halves past it.
+const indexedDepth = 52
 
 // turnDomain is the turn range the cells divide.
 type turnDomain struct {
@@ -168,10 +175,27 @@ func (d turnDomain) at(count int64, depth int) meshbool.FloatInterval {
 
 // exact returns cell's turn range as rationals.
 func (d turnDomain) exact(cell turnCell) b.RatInterval {
+	if cell.deep != nil {
+		return *cell.deep
+	}
 	part := func(count int64) *big.Rat {
 		return b.RatMul(d.total, big.NewRat(count, int64(1)<<cell.depth))
 	}
 	return b.Interval(part(cell.index), part(cell.index+1))
+}
+
+// halves returns cell's lower and upper halves.
+func (d turnDomain) halves(cell turnCell) (turnCell, turnCell) {
+	lower := turnCell{index: 2 * cell.index, depth: cell.depth + 1}
+	upper := turnCell{index: lower.index + 1, depth: lower.depth}
+	if lower.depth > indexedDepth {
+		span := d.exact(cell)
+		mid := coil.Mid(span)
+		low, high := b.Interval(span.Lo, mid), b.Interval(mid, span.Hi)
+		lower = turnCell{depth: lower.depth, deep: &low}
+		upper = turnCell{depth: upper.depth, deep: &high}
+	}
+	return lower, upper
 }
 
 // refineTurns halves the turn range until proven holds on every cell, lower
@@ -196,8 +220,7 @@ func refineTurns(ctx context.Context, turns turnDomain, budget *int, proven func
 		if cell.depth >= turns.narrow {
 			return fmt.Errorf("%w: cannot prove round sweep separation", decaderr.ErrUnsupported)
 		}
-		lower := turnCell{index: 2 * cell.index, depth: cell.depth + 1}
-		upper := turnCell{index: lower.index + 1, depth: lower.depth}
+		lower, upper := turns.halves(cell)
 		stack = append(stack, upper, lower)
 	}
 	return nil

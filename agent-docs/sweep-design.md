@@ -1960,7 +1960,9 @@ intervals that enclose every exact step, including the sine and cosine of each
 turn, which come from their series in outward-rounded float64 and not from
 libm. Their yes or no is then the exact comparison's own answer. A comparison
 they leave undecided is made with the exact intervals, and only then are a
-cell's exact numbers built.
+cell's exact numbers built. This covers every helical path the proof admits.
+A cell halved more than 52 times, which only a path of very many turns
+reaches, is compared with the exact intervals alone.
 A wire proved to reach the center of curvature returns `ErrDegenerate`.
 The interval separation check admits only a proved gap. It returns
 `ErrUnsupported` for other inputs, including overlapping turns or crossings
