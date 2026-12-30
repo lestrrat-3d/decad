@@ -21,14 +21,14 @@ func twistCertificatesOf(bounds [][]twistBounds, nu, nt []int, zs []*big.Rat, rh
 	}
 	var volume [4]twistSum
 	var area [3]twistSum
-	var dist, distOver, radius twistTerm
+	var dist, distOver, radius, station twistTerm
 	for k := range bounds {
 		u := int64(nu[k])
 		for i, b := range bounds[k] {
 			t := int64(nt[i])
 			d, buN, btN, muuN, mttN, mutN := b.overCommon()
 			// across is bt + step over d·sd, sd the level step's denominator.
-			sd := steps[i].Denom()
+			sd := new(big.Int).Set(steps[i].Denom())
 			across := new(big.Int).Mul(btN, sd)
 			across.Add(across, new(big.Int).Mul(steps[i].Num(), d))
 			// Over n·d with n = 24·u²·t², the interpolation terms muu/(8u²) and
@@ -41,7 +41,9 @@ func twistCertificatesOf(bounds [][]twistBounds, nu, nt []int, zs []*big.Rat, rh
 			distOver.num.Add(linear, scaled(ut, 6))
 			distOver.den.Mul(d, big.NewInt(n))
 			dist.keepMax(&distOver)
-			radius.keepMax(&twistTerm{num: *b.radius.Num(), den: *b.radius.Denom()})
+			station.num.Set(b.radius.Num())
+			station.den.Set(b.radius.Denom())
+			radius.keepMax(&station)
 			// The sweep integrates the pointwise distance, whose mean over
 			// a cell is 2/3 of the sup for a linear-interpolation term and
 			// 1/3 of it for the twist term (§13.4): mean is over n·d.
