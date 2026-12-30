@@ -129,6 +129,17 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 	route, err := Receiver(ctx, env, b, loopCall)
 	if err != nil {
 		out, matched, viewErr := viewBlend()
+		if !matched || viewErr != nil {
+			// A second attempt reads each arc's strip over its own angle.
+			narrowed := loopCall
+			narrowed.ArcSectors = true
+			if again, againErr := Receiver(ctx, env, b, narrowed); againErr == nil && again.Body != nil {
+				return Result{Body: again.Body}, nil
+			}
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return Result{}, ctxErr
+			}
+		}
 		if matched || viewErr != nil {
 			return Result{Body: out}, viewErr
 		}

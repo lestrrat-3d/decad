@@ -59,6 +59,9 @@ type Request struct {
 	ShellCall throughshell.Call
 	Loop      *capblend.Setback
 	LoopKind  breprecord.BandKind
+	// ArcSectors lets the clearance check read an arc's strip over its own angle alone (breploop.State.ArcSectors). Only
+	// a second attempt sets it, after every route has refused, so it changes no answer another route gives.
+	ArcSectors bool
 	// CurveName names a curve in the public API's vocabulary, for the
 	// refusal that prints it.
 	CurveName func(surfacegeom.Curve) string

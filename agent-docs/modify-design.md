@@ -4267,8 +4267,11 @@ block's notched outline and the cavity's section. A section along the stack axis
 the top; a plane within `t` of the cut but clear of it then reads the material under the cut's wall as a region of its
 own.
 
-A later partial fillet that restates one of the band's swept walls as a plane cannot be measured on this record, since
-the band's copy of that face holds no region. The exact route refuses it and the faceted view answers it.
+A later partial fillet restates the band's swept walls it trims as planes. Where that fillet runs along an arc,
+measuring reads the band's saved copy of such a wall as the same plane, so the cavity's whole rim chains are rounded on
+the exact record. A single straight edge of such a chain ends at a tangent junction, so `Fillet` rounds the chain
+(Part R §5.1). A straight rim edge of a kept wall is refused by the exact route and answered by the faceted view.
+`Chamfer` of a rim chain refuses (SL1).
 
 **Record.** A `breprecord.Payload` with the block's own outer faces, the inner box's faces, the grown cut's walls and
 floor, and one partial fillet `LoopBand` round that floor, whose terminals are the two quarter arcs on the open walls.
@@ -4708,6 +4711,11 @@ record and refuse when one is not proven clear of what the blend changes.
   At a straight edge's end, an exact common-axis level proves that a face
   can touch the end without entering the sweep. Section displacement is
   transverse to that axis.
+- An arc strip whose two joins are tangent changes only its own angle of the
+  annulus. Where every route has refused a `Fillet`, a second attempt also boxes
+  it in eight angle steps, and a face box apart from every step's box is clear.
+  The step boxes hold the recorded end points and their offset feet, widened by
+  the rounding of the circle's own size.
 - For a clockwise arc, the box includes the outward offset arc's extrema. The
   original arc and the two join feet alone can miss part of the sweep.
 - For a circular strip beside a curved wall, a radial check can use the wall's
