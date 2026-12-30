@@ -31,9 +31,6 @@ type Payload struct {
 	Xform       r3.Transform
 	// Clearance is a proven distance between the outer surface and the cavity under Xform.
 	Clearance float64
-	// MeshChord is the chord in millimetres of the mesh Boolean of the two operands. A reading meshes the body no
-	// coarser, so no bound it publishes is wider than that Boolean's.
-	MeshChord float64
 	now       [2]apartrecord.Part
 }
 
@@ -55,9 +52,8 @@ func (p Payload) Bodies(ctx context.Context, env topo.Env, shown bool) ([]*topo.
 	return apartrecord.Payload{Base: []apartrecord.Part{p.Outer, p.Void}, Xform: p.Xform}.Bodies(ctx, env, shown)
 }
 
-// Cut takes b from a where b is proven strictly inside the ring torus a. ok is false for any other pair. chordOf gives
-// the chord of the mesh Boolean of the two.
-func Cut(ctx context.Context, env topo.Env, a, b *topo.Body, chordOf func() (float64, error)) (*topo.Body, bool, error) {
+// Cut takes b from a where b is proven strictly inside the ring torus a. ok is false for any other pair.
+func Cut(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
 	for _, body := range []*topo.Body{a, b} {
 		if body.Kind != topo.BodySolid || !body.Solid || body.Wide != nil || body.LateWide != nil ||
 			len(body.UnrunChecks()) != 0 {
@@ -77,11 +73,7 @@ func Cut(ctx context.Context, env topo.Env, a, b *topo.Body, chordOf func() (flo
 	if !ok1 || !ok2 {
 		return nil, false, ctx.Err()
 	}
-	chord, err := chordOf()
-	if err != nil {
-		return nil, false, ctx.Err()
-	}
-	body, err := build(ctx, env, Payload{Outer: outer, Void: void, Xform: r3.Identity(), MeshChord: chord})
+	body, err := build(ctx, env, Payload{Outer: outer, Void: void, Xform: r3.Identity()})
 	if errors.Is(err, decaderr.ErrUnsupported) {
 		return nil, false, ctx.Err()
 	}

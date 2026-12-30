@@ -292,9 +292,7 @@ func cavityCut(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks) 
 	if hooks.Ordinary || hooks.Partial == nil || needsInsetMesh(a, b) {
 		return nil, false, nil
 	}
-	if body, ok, err := cavityrecord.Cut(ctx, env, a, b, func() (float64, error) {
-		return booleaneval.OperandChordOf(ctx, meshbool.OpCut, a, b, false)
-	}); err != nil || ok {
+	if body, ok, err := cavityrecord.Cut(ctx, env, a, b); err != nil || ok {
 		if ok {
 			*hooks.Partial, *hooks.FinerMesh = true, true
 		}

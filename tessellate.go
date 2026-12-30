@@ -13,7 +13,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 
 	"github.com/lestrrat-3d/decad/internal/booloperand"
-	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/pointquery"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -250,6 +249,15 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 		return nil, err
 	}
 	ctx = topo.WithDirectRead(ctx)
+	if o, err := b.meshShape(ctx); err != nil {
+		return nil, err
+	} else if o != nil {
+		mesh, err := o.Tessellate(ctx, tol, opts...)
+		if err != nil {
+			return nil, err
+		}
+		return b.onOwnFaces(o, mesh)
+	}
 	mesh, err := ownMesh(ctx, b, tol, verify)
 	refusal, ok := errors.AsType[*MeshBoundError](err)
 	if !ok {
@@ -410,13 +418,6 @@ func (b *Body) keptMesh(ctx context.Context, tol units.Value, verify Verificatio
 	return mesh, err == nil, nil
 }
 
-// servesChord reports a kept mesh that answers a request at chord with no wider bound than the build for it would
-// give. A cavity record meshes every request its bound meets at the one chord its mesh Boolean used.
-func servesChord(body *topo.Body, kept *topo.Mesh, chord float64) bool {
-	_, cavity := body.ReadPayload().(cavityrecord.Payload)
-	return cavity && kept.Bound <= chord
-}
-
 // tessellateContext is the read-only evaluator's cancellable tessellation
 // entry. It builds an unowned Mesh from the body's current geometry.
 //
@@ -459,6 +460,15 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 	if body.ReadPayload() == nil {
 		return nil, fmt.Errorf(`%w: this evaluator cannot tessellate a body it did not build`, ErrUnsupported)
 	}
+	if o, err := b.meshShape(ctx); err != nil {
+		return nil, err
+	} else if o != nil {
+		mesh, err := tessellateContextWithBudget(ctx, o, tol, verify, blindBudget)
+		if err != nil {
+			return nil, err
+		}
+		return b.onOwnFaces(o, mesh)
+	}
 	if verify == VerifyBoundary && b.blindProof != nil {
 		return nil, ErrUnsupported
 	}
@@ -470,8 +480,7 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 		}
 	}
 	key := math.Float64bits(chord)
-	if cached := tessCacheOf(ctx, b).Load(); cached != nil && (cached.ChordBits == key || servesChord(body, cached.Mesh, chord)) &&
-		cached.Verify == int(verify) &&
+	if cached := tessCacheOf(ctx, b).Load(); cached != nil && cached.ChordBits == key && cached.Verify == int(verify) &&
 		(cached.Mesh.Refused == nil || !topo.AssumesChecks(ctx)) && mayTake(ctx, cached.Mesh) {
 		if cached.Mesh.Refused != nil {
 			if err := cached.Mesh.Refused(); err != nil {

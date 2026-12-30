@@ -10056,8 +10056,9 @@ circle's centre, these bound the distance from the circle of the tube's centre o
 under the minor radius. What is left, less the frame's stretch, is the clearance the record holds. A tool this does not
 prove inside takes the mesh. A placement proves it again.
 
-**Mesh.** The torus is meshed no coarser than the mesh Boolean of the pair meshes it, so no published bound is wider
-than that Boolean's, and no coarser than half the clearance; the two bounds together must stay under the clearance.
+**Mesh.** The record has no mesh of its own. Every tessellation, export and mesh-based point reading builds the kept
+mesh Boolean result on first use and reads it with the record's faces, so triangles, bounds and refusals are that
+result's, whatever was asked before.
 
 **What reads the mesh of the pair.** The record sets `Partial`, so the mesh Boolean of the operands stays as a recipe beside
 it. `Section`, the motion verifications, `Verify`'s wall, pull and concave-radius surveys and every operation that
