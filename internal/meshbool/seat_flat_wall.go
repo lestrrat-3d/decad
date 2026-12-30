@@ -195,6 +195,14 @@ func newSeatPlane(bm *BoolMesh, t int) seatPlane {
 	return seatPlane{o: o, n: n, length: proofbound.DvLenUpper(n)}
 }
 
+// normal is the unit normal rounded from the exact one, so it is right to a few ulps however thin the facet is.
+func (pl seatPlane) normal() (r3.Vec, bool) {
+	x, _ := pl.n[0].Float64()
+	y, _ := pl.n[1].Float64()
+	z, _ := pl.n[2].Float64()
+	return r3.NewVec(x, y, z).Normalize()
+}
+
 // depthLower is a lower bound of how far p lies below the plane, on the side n points away from, or 0 when p does not lie
 // strictly below it or no positive bound is found. The normal is exact: a thin facet's float normal may point anywhere.
 func (pl seatPlane) depthLower(p r3.Vec) float64 {
