@@ -32,7 +32,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/surfacetrim/` | Prism-family `Trim`, `Extend` and `Split` pair gates, the S1 family and S7 displacement readings, `Extend`'s free-end widening for both families, revolve, cross-sweep and plane `Split`. See surface-intersection §2.1, §3.2, §3.5, §3.6. |
 | `internal/mirrorjoin/` | Exact line admission, reflection, prism and stacked record rewrites, splice and joined-section audit. See mirror-pattern §5. |
 | `internal/patternrecord/` | Pattern spec gates, instance motion, record mapping and the exact plane map with its charged region move. See mirror-pattern §4.3, §6.2 and axial-pattern-join. |
-| `internal/patternassembly/` | Pattern frame-keeping instances and disjoint group planning over recorded payloads. See mirror-pattern §4.3, §6. |
+| `internal/patternassembly/` | Pattern frame-keeping instances, disjoint group planning over recorded payloads, and how many goroutines build mesh instances. See mirror-pattern §4.3, §6. |
 | `internal/massmoment/` | Rational moments, inertia, prism composition, translation enclosure, and axis placement charges. See dynamic-mass §2 and contained-cut-moments-design. |
 | `internal/offset2d/` | Offset carriers, proofs, profile offsets and corner loops, rewrite and offset audits, offset displacement, and the draft near and far section stages. See modify §5–§9, shell-opening §3–§5, draft §2, §7. |
 | `internal/decaderr/` | The sentinel error values and the `MeshBoundError` type `errors.go` re-exports, so internal packages can return them. |

@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
+	"github.com/lestrrat-3d/decad/internal/orderedwork"
 	"github.com/lestrrat-3d/decad/internal/patternassembly"
 	"github.com/lestrrat-3d/decad/internal/patternrecord"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -226,10 +227,10 @@ func (rp resolvedPattern) buildInstances(ctx context.Context, d *Document, base 
 		}
 		ctx = freeform.WithSpanConvexityMemo(ctx, spans)
 	}
-	out := make([]*Body, 0, rp.Count-1)
-	for i := 1; i < rp.Count; i++ {
+	out := make([]*Body, rp.Count-1)
+	build := func(i int) error {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return err
 		}
 		ref := base + producerID(i-1)
 		var body *Body
@@ -240,7 +241,7 @@ func (rp resolvedPattern) buildInstances(ctx context.Context, d *Document, base 
 			node, fallback, err = patternassembly.FrameKeepingInstance(ctx,
 				envOf(documentNode(d), ref), rp.Spec, payload, i)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			if fallback {
 				body, err = rp.placedInstance(ctx, d, ref, payload, i)
@@ -250,10 +251,19 @@ func (rp resolvedPattern) buildInstances(ctx context.Context, d *Document, base 
 		} else {
 			body, err = rp.placedInstance(ctx, d, ref, payload, i)
 		}
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, body)
+		out[i-1] = body
+		return err
+	}
+	// Instance 1 is built alone, so whatever the receiver computes on first use is in place before the rest.
+	if err := build(1); err != nil {
+		return nil, err
+	}
+	rest := rp.Count - 2
+	// Each takes no poll: a poll's error replaces one an instance has already returned, which the one-goroutine order
+	// would report. build reads ctx before each instance, so cancellation still stops the rest.
+	if _, err := orderedwork.Each(rest, patternassembly.InstanceWorkers(ctx, payload, keeping, rest), 1, nil,
+		func(k int) error { return build(k + 2) }); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
