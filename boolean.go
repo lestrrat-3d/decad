@@ -717,6 +717,9 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 			result.spare.finer = finer || a.finerSpare() || b.finerSpare()
 			result.spare.blendOnMesh = blendOnMesh
 			result.spare.notches = heldNotches(op, ownNode(result), a, b, mitre)
+			if roundCavity(result) && d.n.DefersBuild(ctx) && !onMeshes(ctx) {
+				result.meshReads(ctx)
+			}
 		}
 	}
 	if err == nil {

@@ -10084,9 +10084,12 @@ refuses the record read that mesh, and pay for it then.
 
 **Verify's pairs.** `Verify` reads a pair of such a body on its own shape without the held-mesh reading
 (`heldPairVerdict`), and reads the pairs that stay open again on the mesh Boolean. Meshing the record first would repeat
-that second reading on coarser ground. A prism bounded by whole circles cut in a ring torus is the exception: beside
-another body, `Verify` and `IntersectionVolume` read it on the mesh Boolean from the start, which proves overlaps and
-empty intersections that the record cannot.
+that second reading on coarser ground.
+
+**A round prism in a torus** (`Body.meshReads`). Contact, sweep, separation and pair readings cannot read this record. It
+is kept as a body of exact faces with a lazy mesh (`Body.cut.exact`): the stored volume, area, centroid and bounds are the
+record's, and `Verify`, every query of a pair and every operation read the mesh Boolean of the operands, placed with the
+body.
 
 **Verify's winding reading.** `Verify` does not take the per-shell winding reading of this record
 (`tessellation-design.md` §4). Admission proves one solid inside the other with a gap, so the two shells are those

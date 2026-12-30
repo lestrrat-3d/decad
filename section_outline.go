@@ -143,6 +143,14 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	if b.Kind() != BodySolid || !b.IsSolid() {
 		return SectionOutline{}, fmt.Errorf(`%w: a section outline needs a sound solid`, ErrNotSolid)
 	}
+	if b.cut != nil && b.cut.exact && roundCavity(b) {
+		// The local bound and the late bound read the facets' own record, so the whole outline is read on the mesh.
+		o, err := b.operandIn(ctx)
+		if err != nil {
+			return SectionOutline{}, err
+		}
+		b = o
+	}
 	mesh, err := readerMesh(ctx, b, tol, VerifyBoundary)
 	var floorErr *MeshBoundError
 	if errors.As(err, &floorErr) {

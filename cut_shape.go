@@ -279,11 +279,49 @@ func (b *Body) finalRefusal(ctx context.Context, refusal error) error {
 	}
 }
 
+// roundCavity reports that b's record is a round prism cut in a torus.
+func roundCavity(b *Body) bool {
+	p, ok := ownNode(b).ReadPayload().(cavityrecord.Payload)
+	return ok && p.RoundInTorus()
+}
+
+// meshReads makes b, such a record with the recipe of its mesh, a body of exact faces: it keeps its stored readings, and
+// every other reader takes the mesh, as on the mesh route. Contact, sweep and pair readings cannot read the record.
+func (b *Body) meshReads(ctx context.Context) {
+	mesh := b.spare
+	b.cut = &cutShape{values: ctx, exact: true,
+		build: func(ctx context.Context) (*Body, error) {
+			o, err := b.shapeOf(ctx, mesh)
+			if err == nil && o == b {
+				return nil, ErrUnsupported // the recipe is refused
+			}
+			return o, err
+		},
+		ready: func() (*Body, error) { return b.operandIn(context.WithoutCancel(ctx)) },
+		floor: func(context.Context) (float64, error) { return 0, nil }}
+	b.cut.check = topo.NewHeldCheck(func(ctx context.Context) error {
+		_, err := b.operandIn(ctx)
+		return err
+	})
+	b.n.HeldChecks = append(b.n.HeldChecks, b.cut.check)
+}
+
 // image is b's image under one placement or scaling, which place builds from the shape it is given. area is the factor
 // the map multiplies areas by, and far the size of the fixed point's coordinates. The result keeps two shapes where b
 // does: the image of b's own mesh now, and the image of its cut when an operation first reads it. It takes the cut's
 // image alone where the own mesh has no room left for the map's rounding, or inside a build whose counters end with it.
 func (b *Body) image(ctx context.Context, d *Document, area, far float64, place func(context.Context, *Body) (*Body, error)) (*Body, error) {
+	if area == 1 && far == 0 && b.cut != nil && b.cut.exact && roundCavity(b) {
+		// The record moves, and its mesh is the image of b's, so a moved body reads what the mesh route's does.
+		ref := d.producerAt(ctx)
+		out, err := place(ctx, b)
+		if err != nil || !roundCavity(out) {
+			return out, err // a scaling that leaves no such record stands as it was built
+		}
+		b.keepMeshImage(ctx, out, ref, place)
+		out.meshReads(ctx)
+		return out, nil
+	}
 	if b.cut == nil {
 		shape, err := b.operandIn(ctx)
 		if err != nil {
@@ -586,38 +624,20 @@ func (b *Body) verifyCut() *cutShape {
 	return nil
 }
 
-// pairMesh is the shape a reading of b against another body takes: the mesh of the pair for a round prism cut in a torus,
-// whose record no pair reading can mesh, and b itself for every other body. It returns only a context error.
-func (b *Body) pairMesh(ctx context.Context) (*Body, error) {
-	cavity, ok := ownNode(b).ReadPayload().(cavityrecord.Payload)
-	if !ok || b.spare == nil || !cavity.RoundInTorus() {
-		return b, nil
-	}
-	return b.shapeOf(ctx, b.spare)
-}
-
 // verifyLive verifies the live bodies, and reads a body as cut where its own shape leaves a question open.
 func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
-	// A body whose own shape is exact faces without a mesh is checked as cut from the start. So is a round prism cut in a
-	// torus beside another body (pairMesh).
+	// A body whose own shape is exact faces without a mesh is checked as cut from the start.
 	read := map[*topo.Body]*topo.Body{}
 	for i, n := range live {
 		b := bodyHandle(n)
-		exact := b.cut != nil && b.cut.exact && n == bodyIdentityNode(b)
-		var o *Body
-		var err error
-		switch {
-		case exact:
-			o, err = b.operandIn(ctx)
-		case len(live) > 1:
-			o, err = b.pairMesh(ctx)
-		default:
+		if b.cut == nil || !b.cut.exact || n != bodyIdentityNode(b) {
 			continue
 		}
+		o, err := b.operandIn(ctx)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
 		}
-		if err != nil || !exact && o == b {
+		if err != nil {
 			continue // its held check states the refusal
 		}
 		if len(read) == 0 {
