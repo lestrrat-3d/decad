@@ -123,7 +123,7 @@ func cutActiveSlabs(ctx context.Context, budget *proofbound.WorkBudget, sp Paylo
 			return Payload{}, false, err
 		}
 		profile = prismcells.WithFarHoles(profile, far)
-		if clear, err := holeClearOf(budget, profile, target.Profile, displaced); err != nil || !clear {
+		if free, err := holeClearOf(budget, profile, target.Profile, displaced); err != nil || !free {
 			return Payload{}, false, err
 		}
 		result.Slabs[k].Regions = []momentinput.Profile{profile}
