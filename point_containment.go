@@ -201,12 +201,12 @@ func (m *Mesh) pointQueryData() *pointquery.PreparedMesh {
 func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (pointquery.Location, bool, error) {
 	node := ownNode(b)
 	payload := node.ReadPayload()
-	switch payload.(type) {
+	switch admitted := payload.(type) {
 	case prismPayload, stackedPrismPayload, brepPayload, capBlendPayload, revolvePayload, facetedPayload, revolveinset.Payload,
 		revolveinset.Bored, pipejoin.Payload, apartrecord.Payload, sweeprecord.Payload, coilshell.Payload, slantprism.Payload,
 		cupwall.Payload, cavityrecord.Payload, draftPayload, boolchain.BooleanRecord:
 	case boxball.Payload:
-		if !payload.(boxball.Payload).Bite() {
+		if !admitted.Bite() {
 			return pointquery.Undecided, false, nil
 		}
 	default:
