@@ -34,7 +34,8 @@ func separatedCarrierFaces(a, b faceFacets, ma, mb *BoolMesh, budget *proofbound
 		return false, err
 	}
 	plane := func(f *topo.Face) *exactPlane {
-		if _, ok := f.Surface.(surfacegeom.Plane); !ok {
+		// A face merged without proof has no one true plane, whatever record it keeps.
+		if _, ok := f.Surface.(surfacegeom.Plane); !ok || f.TruePlane.Unproven() {
 			return nil
 		}
 		if f.CapRecord != nil {

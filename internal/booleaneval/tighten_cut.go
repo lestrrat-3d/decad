@@ -41,7 +41,7 @@ func tightenCut(reach float64, touch *meshbool.TouchContactError, ev Evaluation,
 		return ev
 	}
 	other, err := attempt(reversed)
-	if err != nil || !tighterResult(other, ev) {
+	if err != nil || !tighterResult(other, ev, reach) {
 		return ev
 	}
 	return other
@@ -106,11 +106,20 @@ func worstVertex(ev Evaluation) r3.Vec {
 }
 
 // tighterResult reports whether a has a smaller largest vertex bound than b, and no wider volume bound, area slack or
-// bare surface list.
-func tighterResult(a, b Evaluation) bool {
-	return worstVertexBound(a) < worstVertexBound(b) && a.VolumeBound <= b.VolumeBound &&
-		a.Payload.AreaSlack <= b.Payload.AreaSlack && len(a.bare) <= len(b.bare)
+// bare surface list. Where a's vertices are held within reach and b's are not, the volume bound and area slack may
+// each exceed b's by tieShare of it: the two moves mirror each other, so their sums differ only by the trim they cross.
+func tighterResult(a, b Evaluation, reach float64) bool {
+	wa, wb := worstVertexBound(a), worstVertexBound(b)
+	share := 1.0
+	if wa <= reach && wb > reach {
+		share += tieShare
+	}
+	return wa < wb && a.VolumeBound <= b.VolumeBound*share && a.Payload.AreaSlack <= b.Payload.AreaSlack*share &&
+		len(a.bare) <= len(b.bare)
 }
+
+// tieShare is the relative excess tighterResult reads as a tie.
+const tieShare = 1e-4
 
 // reverseDecisive is used with each translation reflected in the plane of every Decisive contact without slack that it
 // moves its piece outward through. It reports false when nothing changes, or when a piece was grown.

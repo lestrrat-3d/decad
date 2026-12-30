@@ -45,6 +45,7 @@ type lazySlabs struct {
 	done  []atomic.Bool
 	plane func(facet int) (r3.Frame, float64, bool)
 	cyl   func(facet int) (SlabCylinder, bool)
+	flat  func(facet int) bool // the facet's own plane holds its true piece (SetCapPlaneSlabs)
 }
 
 // pendingSlabs returns bm's pending tightenings with every facet unread.
@@ -74,6 +75,11 @@ func (bm *BoolMesh) tightenSlab(i int) {
 	}
 	// A tightening only lowers a bound and is never negative, so a facet held exactly has none to find.
 	if bm.SlabBound[i] == 0 {
+		l.done[i].Store(true)
+		return
+	}
+	if l.flat != nil && l.flat(i) {
+		bm.SlabBound[i] = 0
 		l.done[i].Store(true)
 		return
 	}

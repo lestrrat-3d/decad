@@ -369,7 +369,8 @@ func (op *flushOperand) onCapRecord(budget *proofbound.WorkBudget, f *flushFace)
 // for a face with no record, a displaced face with no denoted level, a non-finite value, or a zero normal (B·U)×(B·V).
 func capRecordPlane(face *topo.Face) *exactPlane {
 	rec := face.CapRecord
-	if rec == nil {
+	// A face merged without proof keeps one member's record, which speaks for that part alone.
+	if rec == nil || face.TruePlane.Unproven() {
 		return nil
 	}
 	z := rec.ZDenoted

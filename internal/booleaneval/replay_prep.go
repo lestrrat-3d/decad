@@ -77,6 +77,9 @@ func finishBoolMeshReplay(ctx context.Context, m *topo.Mesh, bm *meshbool.BoolMe
 		if err := bm.SetCylinderSlabBoundsReplay(ctx, retainedCylinderOf(m), budget); err != nil {
 			return nil, err
 		}
+		if err := bm.SetCapPlaneSlabsReplay(ctx, m, budget); err != nil {
+			return nil, err
+		}
 	}
 
 	return bm, nil

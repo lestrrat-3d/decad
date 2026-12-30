@@ -1001,6 +1001,16 @@ the certified carrier distance. Bounded interval subdivision may tighten
 the one-sided slab. The original two-sided bound still governs the finite
 trim. Placement, scaling and gap movement discard the carrier certificate.
 
+**Recorded cap planes.** A face that carries a `CapRecord` lies in the plane the record denotes, at the denoted level,
+or at the held level where the face states a zero `AxialDelta` (`capRecordPlane`, flush-contact §4.1). Where all three
+corners of a facet lie in that plane exactly, decided in rationals, the facet's own plane is the true one: `h = 0` and
+`φ = 0` in Claim S, so the slab is zero (`meshbool.BoolMesh.SetCapPlaneSlabs`, and `SetCapPlaneSlabsReplay` for a
+bounded pass). This needs no retained tag, so it covers a fresh analytic cap, placed or not, and a cap whose tag a turn
+rounded. `β` still bounds the trim: a chord's facet beside an arc reads it through `wholeSlab` as before. A facet with a
+corner off the recorded plane, such as one the shifted retry moved across it, keeps the other rules. A face merged
+without proof (`topo.NoTruePlane`, §7) keeps one member's record, which says nothing about the other members, so
+`capRecordPlane` and the source-plane separation of the proximity gate read no plane from it.
+
 **What reads the slab.** The slab bound replaces `β` in the
 held-mesh gate (`RefuseCoarseHeldContact`) and in `RimBound`. A vertex the
 cutter places on a facet's interior keeps `β`, because its true boundary point
