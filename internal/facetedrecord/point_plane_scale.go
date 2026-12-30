@@ -132,6 +132,10 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 		proofbound.ProductUpper(fp.DPair, s), proofbound.ProductUpper(2, mesh.Round)))
 	next.BindWide(fp.WideBound().Placed(s, mesh.Round))
 	next.BindLateWide(fp.LateWideBound().Placed(s, mesh.Round))
+	next.SettledRims = occupancy.Binding{}
+	if fp.RimsSettled() && !rebuilt {
+		next.BindSettledRims()
+	}
 	next.BindUnplaced(nil)
 	if marks := fp.UnplacedVertices(); marks != nil {
 		reach := fp.UnplacedReaches()

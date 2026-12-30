@@ -1429,6 +1429,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		DPair:       dPair,
 		Xform:       r3.Identity(),
 	}
+	if replay == nil && fixed == nil && coneMove == nil && coplanarKeys == nil && !movesOperand(meshes) && earlier.Distance == 0 &&
+		!bmA.UnprovenCorner && !bmA.SkippedCorner && rimsSettled(a) && rimsSettled(b) {
+		payload.BindSettledRims()
+	}
 	// The pair's volume errors keep their places only where each mesh stands for
 	// its own operand and no contact was snapped. A gap-shifted mesh does: its
 	// volume error covers its shift. One whose sources an earlier shift moved

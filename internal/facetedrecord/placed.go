@@ -442,6 +442,10 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		proofbound.ProductUpper(2, placed.MeshBound)))
 	next.BindWide(fp.WideBound().Placed(proofbound.AbsSumUpper(1, charge.Stretch), placed.MeshBound))
 	next.BindLateWide(fp.LateWideBound().Placed(proofbound.AbsSumUpper(1, charge.Stretch), placed.MeshBound))
+	next.SettledRims = occupancy.Binding{}
+	if fp.RimsSettled() && !rebuilt {
+		next.BindSettledRims()
+	}
 	next.BindUnplaced(nil)
 	if marks := fp.UnplacedVertices(); marks != nil {
 		reach := fp.UnplacedReaches()

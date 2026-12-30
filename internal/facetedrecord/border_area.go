@@ -22,6 +22,9 @@ type borderMesh struct {
 	adj    [][]int
 	faceOf []int
 	groups []*Group
+	// settled is Payload.RimsSettled, and unplaced is Payload.UnplacedVertices.
+	settled  bool
+	unplaced []bool
 }
 
 // coarseArea is the area, in square millimetres, above which a face read by its surface is read by its corners too.
@@ -283,7 +286,7 @@ func BorderAreaTerms(ctx context.Context, budget *proofbound.WorkBudget, fp Payl
 		groups[f] = &fp.Groups[fp.Src[t]]
 	}
 	return borderAreaTerms(budget, borderMesh{verts: fp.Verts, beta: fp.VertexBound, tris: fp.Tris, adj: adj,
-		faceOf: fp.FaceOf, groups: groups})
+		faceOf: fp.FaceOf, groups: groups, settled: fp.RimsSettled(), unplaced: fp.UnplacedVertices()})
 }
 
 // normalSlop is how far the unit normal of a facet may be off for cornerTerms to use it.

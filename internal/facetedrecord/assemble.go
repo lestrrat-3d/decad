@@ -40,7 +40,9 @@ type Mesh struct {
 	// interval. Its held vertical boundary chains retain a Z direction for
 	// selectors even though their curve type remains bounded FacetedCurve.
 	AxialSectionJoin bool
-	BordersInSlack   bool // Payload.BordersInSlack
+	BordersInSlack   bool   // Payload.BordersInSlack
+	RimsSettled      bool   // Payload.RimsSettled
+	Unplaced         []bool // Payload.UnplacedVertices
 	VolSymDiff       float64
 	AreaSlack        float64
 	DPair            float64
@@ -580,7 +582,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			groups[i] = &in.Groups[g]
 		}
 		border, err = borderAreaTerms(budget, borderMesh{verts: verts, beta: in.VertexBound, tris: tris, adj: adj,
-			faceOf: facetOrd, groups: groups})
+			faceOf: facetOrd, groups: groups, settled: in.RimsSettled, unplaced: in.Unplaced})
 		if err != nil {
 			return nil, nil, 0, err
 		}
