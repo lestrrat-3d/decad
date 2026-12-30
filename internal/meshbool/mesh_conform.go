@@ -45,17 +45,17 @@ func conformOnceBudget(ctx context.Context, budget *proofbound.WorkBudget, verts
 }
 
 // conformSplitPass is one conforming pass over tris with scan, reading and filling
-// memo (see conformEdgeMemo).
+// memo (see conformEdgeMemo). When it splits, unsplit reports for each facet it
+// leaves in tris whether that facet is one it was given.
 func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *ConformScan, memo *conformEdgeMemo,
 	verts []proof.Xpt, tris *[][3]int, src *[]int, bounds *[]float64, xbeta []float64, low *lowerClaims,
-	settled func(ti, a, b int, tau2 float64) bool, inserted FlatBounds, approx []r3.Vec) (bool, error) {
+	settled func(ti, a, b int, tau2 float64) bool, inserted FlatBounds, approx []r3.Vec) (splitAny bool, unsplit []bool, err error) {
 	var outTris [][3]int
 	var outSrc []int
 	var outBounds, outLow []float64
-	splitAny := false
 	for ti, tri := range *tris {
 		if err := budget.Step(); err != nil {
-			return false, err
+			return false, nil, err
 		}
 		onEdge := [3][]int{}
 		for k := range 3 {
@@ -65,17 +65,18 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 			}
 			hits, err := scan.edgeInteriorHitsMemo(budget, memo, a, b, tri)
 			if err != nil {
-				return false, err
+				return false, nil, err
 			}
 			if len(hits) > 0 {
 				if err := SortAlongEdge(budget, verts, a, b, hits); err != nil {
-					return false, err
+					return false, nil, err
 				}
 				onEdge[k] = hits
 			}
 		}
 		if onEdge[0] == nil && onEdge[1] == nil && onEdge[2] == nil {
 			if splitAny {
+				unsplit = append(unsplit, true)
 				outTris = append(outTris, tri)
 				outSrc = append(outSrc, (*src)[ti])
 				outBounds = append(outBounds, (*bounds)[ti])
@@ -86,6 +87,9 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 			continue
 		}
 		if !splitAny {
+			for range ti {
+				unsplit = append(unsplit, true)
+			}
 			outTris = append(outTris, (*tris)[:ti]...)
 			outSrc = append(outSrc, (*src)[:ti]...)
 			outBounds = append(outBounds, (*bounds)[:ti]...)
@@ -113,9 +117,10 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 		poly = append(poly, onEdge[2]...)
 		newTris, err := TriangulatePlanarPolygon(ctx, verts, poly)
 		if err != nil {
-			return false, err
+			return false, nil, err
 		}
 		for _, nt := range newTris {
+			unsplit = append(unsplit, false)
 			outTris = append(outTris, nt)
 			outSrc = append(outSrc, (*src)[ti])
 			outBounds = append(outBounds, (*bounds)[ti])
@@ -132,7 +137,7 @@ func conformSplitPass(ctx context.Context, budget *proofbound.WorkBudget, scan *
 		*src = outSrc
 		*bounds = outBounds
 	}
-	return splitAny, nil
+	return splitAny, unsplit, nil
 }
 
 // OnSegmentInterior3 reports, exactly, whether p lies strictly inside the 3D
