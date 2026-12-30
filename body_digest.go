@@ -193,7 +193,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[loftrecord.ChainPayload]():     {"Held"},
 	reflect.TypeFor[twistsweep.Payload]():          {"Check"},
 	reflect.TypeFor[twistsweep.CompositePayload](): {"Check"},
-	reflect.TypeFor[coilshell.Payload]():           {"Held", "Walls"},
+	reflect.TypeFor[coilshell.Payload]():           {"Held", "Walls", "arcAreas"},
 	reflect.TypeFor[boredshaft.Payload]():          {"proven", "inner"},
 	reflect.TypeFor[boredshaft.Holes]():            {"faces"},
 	reflect.TypeFor[boredshaft.Slant]():            {"faces"},

@@ -68,6 +68,10 @@ type Payload struct {
 	// Walls keeps each straight profile line's ends as the build read them, so that WallScrews walks no station
 	// chain. The build sets it from Profile.
 	Walls []WallLine
+
+	// arcAreas keeps wallAreas' arc brackets for Placed, the only rebuild that
+	// keeps the profile, axis, pitch and turns they were read from.
+	arcAreas []coil.Iv
 }
 
 // WallLine is one straight profile line in walk order: the segment it is, its two ends, and the plane round of each.
@@ -138,6 +142,7 @@ func (cp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transfor
 		WholeLines:      cp.WholeLines,
 		Fine:            cp.Fine,
 		Xform:           composed,
+		arcAreas:        cp.arcAreas,
 	})
 }
 
