@@ -335,6 +335,19 @@ func evaluateRetried(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 			}
 		}
 	}
+	var used map[int]pieceShift
+	if op == meshbool.OpCut && leavesGates(ctx, nil, nil) {
+		built := recordShifts(attempt, &used)
+		ev, rerr := retry(ctx, err, op, piecesB, built)
+		if rerr != nil {
+			return ev, rerr
+		}
+		target := func() (*topo.Mesh, error) {
+			ma, _, err := meshes.TessellateOperand(ctx, a, operandChord(ctx, a, tolMM*chordScale, chordDiameter(ctx, op, a, b, dPair), chordScale))
+			return ma, err
+		}
+		return tightenCut(gaptol.Reach(ctx), touch, ev, piecesB, used, target, mb, attempt), nil
+	}
 	ev, rerr := retry(ctx, err, op, piecesB, attempt)
 	if rerr == nil && op == meshbool.OpUnion && leavesGates(ctx, nil, nil) {
 		return tightenUnion(ctx, touch, ev, mb, piecesB, attempt), nil
