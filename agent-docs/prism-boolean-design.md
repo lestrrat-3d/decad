@@ -10079,3 +10079,7 @@ refuses the record read that mesh, and pay for it then.
 **Verify's pairs.** `Verify` reads a pair of such a body on its own shape without the held-mesh reading
 (`heldPairVerdict`), and reads the pairs that stay open again on the mesh Boolean. Meshing the record first would repeat
 that second reading on coarser ground.
+
+**Verify's winding reading.** `Verify` does not take the per-shell winding reading of this record
+(`tessellation-design.md` §4). Admission proves one solid inside the other with a gap, so the two shells are those
+solids', the second reversed, and meshing the record would run the mesh Boolean.
