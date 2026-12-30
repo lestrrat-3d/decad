@@ -548,6 +548,22 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 	return patches, mass, nil
 }
 
+// savedByArcFillet reports that every band in later is a fillet band and one along an arc saved face fi, so restoring
+// an earlier band's copy of fi drops no trim that only the record's face holds. A band of straight edges alone does not
+// count: that selection keeps the faceted answer its refusal here leaves.
+func savedByArcFillet(later []LoopBand, fi int) bool {
+	saved := false
+	for _, b := range later {
+		if b.Kind != BandFillet {
+			return false
+		}
+		if _, ok := b.Restore[fi]; ok && b.HasSelectedArc() {
+			saved = true
+		}
+	}
+	return saved
+}
+
 // filletRestored is the record with every fillet band undone, the faces
 // loop-fillet §5.3 sums the receiver's terms over (LoopBand.restored's
 // reading): F reads orig in its contour's place, each (sw) face beside the loop
@@ -589,6 +605,17 @@ func (bp Payload) FilletRestored(btopo *Topology) ([]Face, error) {
 		}
 		if b.Selected != nil {
 			for fi, original := range b.Restore {
+				// A later partial fillet restates a swept wall the band saved as the planar rectangle it sweeps.
+				if bp.Faces[fi].Planar() && !original.Planar() && savedByArcFillet(bp.LoopBands[bi+1:], fi) {
+					saved := bp
+					saved.Faces = slices.Clone(bp.Faces)
+					saved.Faces[fi] = original
+					restated, err := restateWall(saved, fi)
+					if err != nil {
+						return nil, fmt.Errorf(`%w: the wall a partial fillet band saved does not read as a plane: %w`, decaderr.ErrUnsupported, err)
+					}
+					original = restated.Face
+				}
 				out[fi] = original
 			}
 			continue

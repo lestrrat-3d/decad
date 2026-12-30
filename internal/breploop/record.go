@@ -54,6 +54,8 @@ type State struct {
 	// selection, and the blend reads the outline with those arcs joined
 	// (DisplacedOf).
 	SplitArcs bool
+	// ArcSectors boxes a selected arc's strip over its own angle as well as reading it on the whole circle.
+	ArcSectors bool
 	// terminalOf maps an open use to the band terminal it bounds.
 	terminalOf map[int]breprecord.TerminalRef
 	// natural holds the budget steps naturalFaceLoops counted on each planar

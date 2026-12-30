@@ -103,13 +103,76 @@ type blendStrip struct {
 	center    [3]float64 // an arc walk
 	radius    float64
 	inwardArc bool // the face lies inside the arc's circle
+	// cells are boxes that together hold an arc strip, one per step of its angle. They are read where both of the arc's
+	// joins are tangent, so nothing of the strip passes the arc's ends.
+	cells []refBox
+}
+
+// arcCells is the number of angle steps arc strips are boxed in.
+const arcCells = 8
+
+// cellsOf boxes the strip of arc w, da wide and between the face level and sideRef, one box per angle step. The first
+// and last boxes hold the recorded end points and their offset feet, which the recorded centre, radius and angles only
+// reach to rounding; every box is widened by what that rounding can move a point at the circle's own size.
+func (s blendStrip) cellsOf(canon func(u, v, z float64) [3]float64, w survey2d.SegmentWalk, z0 float64, sideZ float64) []refBox {
+	across := w.Radius + s.da
+	if s.inwardArc {
+		across = w.Radius - s.da
+	}
+	if across <= 0 {
+		return nil
+	}
+	pad := proofbound.AbsSumUpper(w.RadiusBound,
+		1e-14*proofbound.AbsSumUpper(w.CU, w.CV, w.Radius, across))
+	step := (w.Th1 - w.Th0) / arcCells
+	cells := make([]refBox, arcCells)
+	for i := range cells {
+		cells[i] = emptyRefBox()
+		for _, radius := range [2]float64{w.Radius, across} {
+			// onRing is p moved along its ray from the centre to the ring of this radius.
+			onRing := func(u, v float64) (float64, float64) {
+				if radius == w.Radius {
+					return u, v
+				}
+				f := radius / w.Radius
+				return w.CU + (u-w.CU)*f, w.CV + (v-w.CV)*f
+			}
+			part := w
+			part.Radius, part.Closed = radius, false
+			part.Th0, part.Th1 = w.Th0+float64(i)*step, w.Th0+float64(i+1)*step
+			part.StartU, part.StartV = w.CU+radius*math.Cos(part.Th0), w.CV+radius*math.Sin(part.Th0)
+			part.EndU, part.EndV = w.CU+radius*math.Cos(part.Th1), w.CV+radius*math.Sin(part.Th1)
+			if i == 0 {
+				part.StartU, part.StartV = onRing(w.StartU, w.StartV)
+			}
+			if i == arcCells-1 {
+				part.EndU, part.EndV = onRing(w.EndU, w.EndV)
+			}
+			cells[i].addWalk(canon, part, z0)
+		}
+		for k := range 3 {
+			cells[i].lo[k], cells[i].hi[k] = cells[i].lo[k]-pad, cells[i].hi[k]+pad
+		}
+		cells[i].lo[s.n], cells[i].hi[s.n] = math.Min(cells[i].lo[s.n], sideZ), math.Max(cells[i].hi[s.n], sideZ)
+	}
+	return cells
+}
+
+// cellsApart reports that box stands more than margin from every cell of the strip.
+func (s blendStrip) cellsApart(box refBox, margin float64) bool {
+	for _, cell := range s.cells {
+		if !cell.apart(box, margin) {
+			return false
+		}
+	}
+	return len(s.cells) > 0
 }
 
 // clears reports that nothing of a face meets what the strip changes, by more than margin. box is the face's box.
 // radial, when given, bounds how far the face lies from a point across the strip's normal axis; it reads a round wall
 // standing along that axis closer than its box does.
 func (s blendStrip) clears(box refBox, margin float64, radial func([3]float64) (float64, float64, bool)) bool {
-	if s.box.apart(box, margin) {
+	if s.box.apart(box, margin) || s.cellsApart(box, margin) {
 		return true
 	}
 	bMin, bMax := s.down*(box.lo[s.n]-s.level), s.down*(box.hi[s.n]-s.level)
@@ -230,6 +293,9 @@ func (r *State) stripsOf(sel Sel, selected []bool, walks []survey2d.SideWalk, jo
 		} else {
 			s.center, s.radius = eF.Canon(w.CU, w.CV, f.Z0), w.Radius
 			s.inwardArc = w.Th1 > w.Th0
+			if r.ArcSectors && len(joins) == len(walks) && joins[i].G1 && joins[(i+1)%len(joins)].G1 {
+				s.cells = s.cellsOf(eF.Canon, w, f.Z0, sideRef)
+			}
 		}
 		strips = append(strips, s)
 	}
