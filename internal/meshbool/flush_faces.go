@@ -77,6 +77,8 @@ type flushOperand struct {
 	circles bool
 	// keptOutline holds the faces whose outline vertices read as an analytic operand's (CapSide.KeptOutline).
 	keptOutline map[*topo.Face]struct{}
+	// around lists the facets at each vertex for flatRing.
+	around vertexFacets
 }
 
 // flushFace is one source face's reading. head fills src, facets, first and planar; the carrier and outline reads

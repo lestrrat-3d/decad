@@ -750,7 +750,8 @@ one `Cylinder` or `Cone` tag (the two arcs of a drawn bore). Its **rim** is the 
 3. either every facet of `W` is exact (§3.1), or all of the following hold:
    - the rim edges form closed loops;
    - every ruling of `W`'s true surface meets `P` at a sine above `seatSinMin = 10⁻³` (below);
-   - every vertex off the rim lies farther from `P` than `W`'s largest facet bound plus 64 ulps of the coordinate scale.
+   - every vertex off the rim lies farther from `P` than `W`'s largest facet bound plus 64 ulps of the coordinate scale;
+4. or `W` is in a ring of flat held walls (below), whose rims need not close.
 
 **Claim S2.** Then `W`'s true piece lies on `F`'s material side of `P` and meets `P` only along the rim.
 
@@ -763,8 +764,45 @@ one `Cylinder` or `Cone` tag (the two arcs of a drawn bore). Its **rim** is the 
   boundary, so it lies on one side of `P`. A vertex off the rim lies below `P` by more than its facet's bound, so the
   true point near it is below `P` too, and the whole true interior is.
 
-An open rim fails the argument. A side edge where the true face meets another wall may rise above `P` by less than
-the facet bound and still round to held vertices below it.
+An open rim fails this argument. A side edge where the true face meets another wall may rise above `P` by less than
+the facet bound and still round to held vertices below it. Flat walls are read another way.
+
+**Flat held walls** (`flatRing`, `internal/meshbool/seat_flat_wall.go`). Turning a tool about the seat's normal leaves
+`P` exact and gives every wall it cuts a bound near `10⁻¹²` mm, on an open rim that ends at two corners. A loft also
+holds one flat side as two triangles, and one of them meets `P` at a corner only. The **ring** of such a wall is every
+face but `F` that has a corner on `F`, reached from the wall through those corners. Every face of the ring earns the
+seat when:
+
+- each face is provably a plane (flush-contact-design.md Assumptions);
+- each vertex of the ring is a corner of `F`, so it lies in `P` exactly, or lies on the material side of `P` farther
+  than its face's largest facet bound, and no facet has all three vertices on `F`;
+- each edge between two faces of the ring that starts at a corner `v` of `F` ends at a vertex `m` off `F`, and for
+  every other such edge from a corner `u` of `F` to `m`, `|u − v| > r(v) + r(u)` (`cornerDrops`). Here
+  `r(v) = w·(1 + |m − v|/h_m)`, `w` is the larger bound of the edge's two facets and `h_m` is the depth of `m`.
+
+Depths are lower bounds read from the exact normal of the held seat facet (`seatPlane.depthLower`), and `r` is rounded
+up. The float normal of a thin facet can point anywhere, so a rounded depth proves neither a side nor a distance.
+
+**Claim S2 for a ring.** The true piece of every face of the ring lies on `F`'s material side of `P` and meets `P` only
+on `F`'s edges and corners.
+
+- *Corners.* A held corner stands for one true corner (End correspondence, flush-contact-design.md §4.2). The true
+  corner of a vertex on `F` is on `F`'s true outline, so it lies in `P`.
+- *Edges off `F`.* An edge with no end on `F` has both ends deeper than the facet bound, and its true curve lies within
+  that bound of it, so the curve is strictly below `P`.
+- *Side edges.* Take an edge from `v` on `F` to `m`, between faces `X` and `Y`. If their true planes differ, the true
+  edge is one straight segment from the true `v`, in `P`, to the true `m`. The outline of `X` goes on from `m` along
+  another edge, on which the true `m` also lies. If that edge has no end on `F`, the true `m` is below `P`. Otherwise it
+  comes from another corner `u`. A true `m` not below `P` would lie within `r(v)` of `v` and within `r(u)` of `u`, as in
+  the seam radius (flush-contact-design.md §4.3), which the third condition excludes. So the segment is strictly below `P`
+  except at its start.
+- *Faces.* Join the faces of the ring whose true planes are equal, so that an edge between two of them is inside the
+  joined piece and its true position does not matter. No plane is `P`, since each face has a true point below it. Every
+  outline edge of a joined piece is a rim edge in `P`, a side edge between two different planes, or an edge off `F`. So
+  the outline lies in the closed half-space and meets `P` only on `F`. The piece is flat and not in `P`, so its interior
+  is strictly below `P`.
+
+Every face at a rim corner is `F` or in the ring, so the operand lies on `F`'s side there, as S3 needs. ∎
 
 **Transversal rulings.** A face that records the surface its revolve denotes (`topo.Face.Denoted`) is read from that
 record (`denotedTransversal`). A revolve cone's tag is a float re-expression with no stated normal bound (its
@@ -817,6 +855,9 @@ The pass reads this in three places:
 | a seated `Union` | `ErrUnsupported` | S1 holds for `Intersect` only; fails red if `SetSeats` runs for every op |
 | both bodies turned by 31° | `ErrUnsupported` | planes with a stated departure are not carrier-exact |
 | a meridian in the plane, or flatter than `seatSinMin`, or a plane across the axis | refuse | transversality |
+| a cover with a post on a plate whose polygonal or lofted hole, or pocket, was turned about the normal (`TestRe6b607a07046dbf3`) | `BooleanEmpty`, `Verify` Sound | S2 for a ring of flat held walls |
+| the same cover sunk 10⁻⁶ or 0.05 into the plate | not Sound; the overlap's volume at 0.05 | flat walls admit no false empty |
+| a block whose walls break one condition each (`internal/meshbool/seat_flat_wall_internal_test.go`, `TestR3092a72fe42a650c`) | no seat | each condition of the ring |
 
 Kept refusals:
 
@@ -824,7 +865,8 @@ Kept refusals:
   rounding of the moved frame, often 10⁻¹⁵), is not carrier-exact. Its true piece lies only within the departure of
   the held plane, so two such faces may be apart or overlap by that much. Admitting them needs the two true planes
   compared exactly from their records, which this section does not do.
-- **Open rims** of held walls (S2).
+- **Open rims** of held walls outside a ring of flat ones (S2): a curved wall with an open rim, and a flat wall whose ring
+  holds a curved face or one that lies in `P`.
 - **Shifted operands, replays and fixed operands** read no seats.
 
 ## 17. Placed seats
@@ -898,8 +940,6 @@ document's stated tolerance.
   true plane off every held float. The gallery's adapter and stud pairs share a basis with an off-axis entry of
   `5.55×10⁻¹⁷`, and the raised nut J4 pair a basis vector of length `1 + 2⁻⁵²`. Both operands' true planes may still
   coincide, but no held corner lies in them, so no exact predicate on the held facets decides the contact.
-- **Held planar walls.** §16.2 admits a planar wall only when it is exact. A placed planar wall is held within a bound,
-  and its rim is an open segment, which S2's closed-rim argument does not cover.
 
 ### 17.5 The J2 bolt and swivel
 
