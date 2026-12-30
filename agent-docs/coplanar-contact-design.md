@@ -2110,7 +2110,44 @@ takes both numbers or refuses the record.
 The restated operand is a node with the Revolve's own faces and names and no document handle. It serves these routes and
 the attribution of the result's faces, and it is not kept.
 
-### 29.10 Tests
+### 29.10 A box face square to the axis of a partial Revolve
+
+Half of a swept bend taken by a half-space box is the same bend with half its section. `revolveseat.AxialClip` builds a
+`Cut` of a box from a partial Revolve, and their `Intersect` in either order, as that Revolve with its meridian clipped. A
+`Sweep` along one open arc counts by the Revolve it records.
+
+- The Revolve is under §29.1's exactness with no section displacement, turns less than a full turn, and its meridian is
+  whole lines off the axis or on it.
+- The tool is an exact straight prism under the Revolve's placement whose section is a rectangle. The Revolve's axis
+  basis is exact, and it and the prism's three axes are coordinate axes, so the box is read in exact numbers along the
+  axis, along the direction the sweep starts from and across both.
+- Across the axis the box holds everything the Revolve sweeps. A span of angles within a quarter turn of zero is
+  bounded on the near side of the axis, and one that starts or ends at an angle stated as exactly zero and turns at most
+  a half turn (3 radians for an end read from points) stays on one side of it, so a box face there may lie flush with the cap. Any other direction counts with the
+  meridian's full reach from the axis. A box that stops short is a miss.
+- Exactly one of the box's two ends along the axis lies strictly within the meridian's levels, and the other reaches the
+  meridian's end or passes it. That end is the level.
+- The clip is the common-axis reduction of the meridian and a rectangle from the level outward, swept as the Revolve is
+  (`revolveplan.ClipSameSweep`). `sketch` arranges the two meridians, and the result keeps the Revolve's end angles. The
+  face at the level takes the names of the box's face there, which is a side wall of the prism. A box whose cap is at the
+  level is a miss.
+
+The result's two caps keep the names of the Revolve's caps at the same end angles; a meridian that touches the axis
+after the clip is a miss. A Sweep run against its Revolve's angle names its caps the other way round, and the names
+follow the cap, not the angle.
+
+Readings of the result are no looser than those of the mesh Boolean it replaces:
+
+- A point distance is read off the record (`pointquery`): in the point's own half plane where that lies within the turn,
+  and otherwise against the nearer end section. A point the record leaves open is read off the mesh.
+- Every mesh of the result, for a reading, an export or a check, chords it at most at the chord that Boolean asks of
+  the Revolve (`booleaneval.OperandChordOf`, kept in `revolveplan.Payload.MeshChord`), whatever coarser tolerance is
+  asked (`revolvetess.TessellateRevolve`). A clip of a clipped result
+  keeps the finer of the two chords.
+
+The body keeps the ordinary Boolean result as its second shape, as in §29.6.
+
+### 29.11 Tests
 
 | Test | Fixture | Asserts |
 |---|---|---|

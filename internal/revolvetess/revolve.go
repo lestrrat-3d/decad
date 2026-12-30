@@ -145,6 +145,9 @@ type revolvePlan struct {
 
 // TessellateRevolve meshes a revolved body (agent-docs/tessellation-design.md §§8-10).
 func TessellateRevolve(ctx context.Context, b *topo.Body, rp revolvePayload, chord float64, verify Level) (*topo.Mesh, error) {
+	if rp.MeshChord > 0 { // an axial clip is meshed no more coarsely than the Boolean it stands for
+		chord = math.Min(chord, rp.MeshChord)
+	}
 	return TessellateRevolveWithRoles(ctx, b, rp, chord, verify, nil)
 }
 

@@ -171,6 +171,12 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		}
 		ok = err == nil && body != nil
 	}
+	if err == nil && !ok && hooks.Inset && !hooks.Ordinary && !needsInsetMesh(left, right) {
+		body, ok, err = axialClip(ctx, op, env, left, right, hooks)
+		if ok {
+			a, b = left, right
+		}
+	}
 	if err == nil && !ok {
 		a, b = left, right
 		body, ok, err = rebuildWide(ctx, op, env, a, b, hooks)
@@ -350,6 +356,32 @@ func movedRevolveRoutes(ctx context.Context, op meshbool.OperationKind, env topo
 		return nil, a, b, ctx.Err()
 	}
 	return body, ra, rb, nil
+}
+
+// axialClip is the Cut or Intersect of a box and a partial Revolve through one face square to its axis
+// (agent-docs/coplanar-contact-design.md §29.10). A result sets hooks.Partial, as in movedRevolveRoutes.
+func axialClip(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
+	part, ok, err := revolveseat.AxialClip(ctx, op, a, b)
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	// The result is meshed as finely as the mesh Boolean meshes the Revolve. In a Cut the Revolve is a.
+	_, boxFirst := a.Payload.(prismrecord.Payload)
+	chord, err := booleaneval.OperandChordOf(ctx, op, a, b, boxFirst)
+	if err != nil {
+		return nil, false, ctx.Err()
+	}
+	if part.MeshChord == 0 || chord < part.MeshChord { // a clip of a clip keeps the finer chord of the two
+		part.MeshChord = chord
+	}
+	body, err := revolveplan.Build(ctx, env, part, freeform.NewFreeformWork())
+	if errors.Is(err, decaderr.ErrUnsupported) {
+		return nil, false, ctx.Err()
+	}
+	if err == nil && hooks.Partial != nil {
+		*hooks.Partial, *hooks.FinerMesh = true, true
+	}
+	return body, err == nil, err
 }
 
 // throughSide is the last of movedRevolveRoutes: a box and a Revolve through one of its side walls

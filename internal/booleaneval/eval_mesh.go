@@ -224,6 +224,19 @@ func CutChords(ctx context.Context, target, tool *topo.Body) (float64, float64, 
 	return a, b, err
 }
 
+// OperandChordOf is the chord the mesh Boolean of a and b under op asks of a, or of b where ofB is set.
+func OperandChordOf(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, ofB bool) (float64, error) {
+	pair, diameter, err := booloperand.PairChord(ctx, a, b)
+	if err != nil {
+		return 0, err
+	}
+	diameter = chordDiameter(ctx, op, a, b, diameter)
+	if ofB {
+		return evaluationOperandChord(ctx, b, pair, diameter, 1, false, nil)
+	}
+	return evaluationOperandChord(ctx, a, pair, diameter, 1, op == meshbool.OpCut && spansTarget(a, b), nil)
+}
+
 // CutChordChoice selects the diameter for freshly tessellated Cut operands.
 type CutChordChoice int
 
