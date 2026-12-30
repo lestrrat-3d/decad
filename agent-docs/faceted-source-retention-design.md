@@ -147,10 +147,10 @@ region lies on the region's boundary, the true loop, a closed curve of length at
 curve lies within `P/2` of the true vertex `v*` of any `v`, along the curve and so in space, and
 `dist(q, T) ≤ dist(v*, T) + θ·P/2 ≤ d_v + θ·P/2`. ∎
 
-`dist(v, T)` is read exactly in rationals from the held position and `T`'s frame normal and origin, and every sum and
-product rounds up. The result's patch is a piece of the true operand patch, so `E` bounds it too, and §11's slab and
-every reader of charged-window-chamfer §4 read the group as they read an oblique wall. A flat patch's face that fails
-any premise (a stamp at its cap, two loops, a length or bound that is not finite) keeps no tag.
+`dist(v, T)` is read exactly, in dyadic arithmetic, from the held position and `T`'s frame normal and origin, and
+every sum and product rounds up. The result's patch is a piece of the true operand patch, so `E` bounds it too, and
+§11's slab and every reader of charged-window-chamfer §4 read the group as they read an oblique wall. A flat patch's
+face that fails any premise (a stamp at its cap, two loops, a length or bound that is not finite) keeps no tag.
 
 A4 is evaluated per built face, not per group: the group's patches may carry
 different `δ_f`. A patch that fails it reads `Faceted`, and the group's other
