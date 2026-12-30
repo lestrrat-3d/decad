@@ -46,12 +46,18 @@ import (
 // of a wall) or ErrDegenerate (the setback empties a loop, or crosses it over itself).
 func RetainedLoopChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, edges []*topo.Edge,
 	d, dDelta float64, asym *Asymmetric) (Result, bool, error) {
+	return loopChamfer(ctx, env, hooks, body, edges, d, dDelta, asym, false)
+}
+
+// loopChamfer is RetainedLoopChamfer. With slant it also takes the walls that slantedWall reads.
+func loopChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, edges []*topo.Edge,
+	d, dDelta float64, asym *Asymmetric, slant bool) (Result, bool, error) {
 	_, isFaceted := body.Payload.(facetedrecord.Payload)
 	if !isFaceted || !body.Solid || asym != nil || dDelta != 0 ||
 		!(d > 0) || len(edges) == 0 {
 		return Result{}, false, nil
 	}
-	loops, ok := readChamferLoops(body, edges)
+	loops, ok := readChamferLoops(body, edges, slant)
 	if !ok {
 		return Result{}, false, nil
 	}
@@ -94,7 +100,7 @@ func RetainedLoopChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *t
 			return Result{}, true, fmt.Errorf("%w: the rim chamfer moved the edges of the loops beside it",
 				decaderr.ErrUnsupported)
 		}
-		if chains, ok = readChamferLoops(body, edges); !ok {
+		if chains, ok = readChamferLoops(body, edges, slant); !ok {
 			return Result{}, true, fmt.Errorf("%w: the rim chamfer left the loops beside it unreadable",
 				decaderr.ErrUnsupported)
 		}
@@ -103,6 +109,13 @@ func RetainedLoopChamfer(ctx context.Context, env topo.Env, hooks Hooks, body *t
 	}
 	for _, l := range chains {
 		if err := l.fits(d); err != nil {
+			return Result{}, true, err
+		}
+		l.size = d
+		if err := l.readEaten(ctx, d); err != nil {
+			return Result{}, true, err
+		}
+		if err := l.wallsSettled(ctx, body, d); err != nil {
 			return Result{}, true, err
 		}
 	}
@@ -169,6 +182,8 @@ type loopSeg struct {
 	ccw    bool
 	// held marks a chord of an unselected edge's held mesh chain, read for a polygon alone: no cutter meets it.
 	held bool
+	// wall is the wall beside a line where that is not a retained plane normal to the face.
+	wall loopWall
 }
 
 // chamferLoop is one selected loop of a planar face, read into the face's own plane.
@@ -195,6 +210,13 @@ type chamferLoop struct {
 	relief float64
 	// sagitta is the partial route's cutter chord sagitta on a finer retry (cutRunsFinerOnce), 0 for partialSagitta.
 	sagitta float64
+	// size is the setback, for the sections of a loop with a slanted wall (shift), and eaten the segments its sections use
+	// up (readEaten). wallBound is how far the loop's held walls move the bevel from its true place (wallsSettled).
+	// out moves every segment of a band's far section further out of the material (farSection).
+	size      float64
+	eaten     []eatenSeg
+	wallBound float64
+	out       float64
 }
 
 // chordSagitta is how far a chord of the partial route's cutter arcs may lie inside its circle, in millimetres.
@@ -231,11 +253,15 @@ const loopEps = 1e-12
 
 // readChamferLoops reads edges as whole loops of retained planar faces. It reports false unless every edge lies in a
 // whole selected loop of one face, every loop is a chain of lines and arcs or one circle, and every wall is a
-// retained plane or cylinder normal to the face on the descending side.
-func readChamferLoops(body *topo.Body, edges []*topo.Edge) ([]*chamferLoop, bool) {
+// retained plane or cylinder normal to the face on the descending side, or with slant a wall that slantedWall reads.
+func readChamferLoops(body *topo.Body, edges []*topo.Edge, slant bool) ([]*chamferLoop, bool) {
 	selected := make(map[*topo.Edge]bool, len(edges))
 	for _, e := range edges {
 		selected[e] = true
+	}
+	var walls *topo.Body
+	if slant {
+		walls = body
 	}
 	var loops []*chamferLoop
 	covered := map[*topo.Edge]bool{}
@@ -254,7 +280,7 @@ func readChamferLoops(body *topo.Body, edges []*topo.Edge) ([]*chamferLoop, bool
 			if !some || !all {
 				continue
 			}
-			l, ok := readChamferLoop(f, plane, loop, false, nil)
+			l, ok := readLoopWalls(walls, f, plane, loop, false, nil)
 			if !ok {
 				return nil, false
 			}
@@ -281,6 +307,13 @@ func retainedTag(f *topo.Face) bool {
 // readChamferLoop reads loop of the planar face f. A nil reading serves every edge of the loop.
 func readChamferLoop(f *topo.Face, plane surfacegeom.Plane, loop *topo.Loop, exact bool,
 	reading *loopReading) (*chamferLoop, bool) {
+	return readLoopWalls(nil, f, plane, loop, exact, reading)
+}
+
+// readLoopWalls is readChamferLoop that, with a body, also takes beside a straight edge any plane wall that slantedWall
+// reads in it.
+func readLoopWalls(body *topo.Body, f *topo.Face, plane surfacegeom.Plane, loop *topo.Loop, exact bool,
+	reading *loopReading) (*chamferLoop, bool) {
 	n := plane.Frame.N()
 	if f.Reversed {
 		n = n.Scale(-1)
@@ -300,6 +333,7 @@ func readChamferLoop(f *topo.Face, plane surfacegeom.Plane, loop *topo.Loop, exa
 		if e == nil || e.Start == nil || e.End == nil {
 			return nil, false
 		}
+		var slant loopWall
 		exactEdge := reading == nil || reading.serves(loop, i)
 		if exactEdge {
 			// A prism's cap edge always meets its wall at a right angle. There e.Convex is only the rim's 2D turn, which
@@ -312,6 +346,9 @@ func readChamferLoop(f *topo.Face, plane surfacegeom.Plane, loop *topo.Loop, exa
 				wall = e.Faces[1]
 			}
 			depth, ok := l.wallDepth(wall)
+			if !ok && body != nil {
+				slant, depth, ok = l.slantedWall(body, wall, e)
+			}
 			if !ok {
 				return nil, false
 			}
@@ -324,7 +361,7 @@ func readChamferLoop(f *topo.Face, plane surfacegeom.Plane, loop *topo.Loop, exa
 		before := len(l.segs)
 		switch c := e.Curve.(type) {
 		case surfacegeom.Line3:
-			l.segs = append(l.segs, loopSeg{p0: l.to2(from), p1: l.to2(to)})
+			l.segs = append(l.segs, loopSeg{p0: l.to2(from), p1: l.to2(to), wall: slant})
 		case surfacegeom.Arc3:
 			r, err := c.Radius.In(units.Millimeter)
 			axis, ok := c.Axis.Normalize()
@@ -346,6 +383,11 @@ func readChamferLoop(f *topo.Face, plane surfacegeom.Plane, loop *topo.Loop, exa
 			l.segs = append(l.segs, loopSeg{arc: true, p0: l.to2(from), p1: l.to2(from), c: l.to2(c.Center), r: r,
 				ccw: (axis.Dot(n) > 0) == ce.Forward})
 		default:
+			if slant.held != nil {
+				// The edge lies in the face and in a flat wall, so it is straight.
+				l.segs = append(l.segs, loopSeg{p0: l.to2(from), p1: l.to2(to), wall: slant})
+				break
+			}
 			if exactEdge {
 				return nil, false
 			}
@@ -366,6 +408,14 @@ func readChamferLoop(f *topo.Face, plane surfacegeom.Plane, loop *topo.Loop, exa
 	}
 	if !l.circle && !l.closes() {
 		return nil, false
+	}
+	for i, s := range l.segs {
+		// A corner of an arc's cone and a bevel of another slope runs along no path the layers bound.
+		next := l.segs[(i+1)%len(l.segs)]
+		if s.wall.lean != next.wall.lean && (s.arc || next.arc || touches(s, next)) ||
+			s.arc && next.wall.held != nil || next.arc && s.wall.held != nil {
+			return nil, false
+		}
 	}
 	l.materialLeft = l.outer == (l.signedArea() > 0)
 	if l.circle {
@@ -590,13 +640,13 @@ func (l *chamferLoop) corner(prev, next loopSeg, t float64) (pt2, error) {
 	mIn := l.materialNormal(prev, v)
 	if touches(prev, next) {
 		// A tangent junction: the offset curves touch where the normals agree.
-		return v.add(mIn.scale(t)), nil
+		return v.add(mIn.scale(l.shift(prev, t))), nil
 	}
-	a, err := l.moved(prev, t)
+	a, err := l.moved(prev, l.shift(prev, t))
 	if err != nil {
 		return pt2{}, err
 	}
-	b, err := l.moved(next, t)
+	b, err := l.moved(next, l.shift(next, t))
 	if err != nil {
 		return pt2{}, err
 	}
@@ -606,7 +656,8 @@ func (l *chamferLoop) corner(prev, next loopSeg, t float64) (pt2, error) {
 			best, bestDist = p, dist
 		}
 	}
-	if math.IsInf(bestDist, 1) || bestDist > 8*math.Abs(t)+1e-9 {
+	far := max(math.Abs(l.shift(prev, t)), math.Abs(l.shift(next, t)))
+	if math.IsInf(bestDist, 1) || bestDist > maxMitre*far+1e-9 {
 		return pt2{}, fmt.Errorf(`%w: a chamfer of %.6g mm leaves a loop corner with no mitre`, decaderr.ErrDegenerate,
 			math.Abs(t))
 	}
@@ -627,6 +678,9 @@ func (l *chamferLoop) sectionAt(t float64) (section, error) {
 		c, err := l.moved(l.segs[0], t)
 		return section{points: []pt2{l.segs[0].c}, radii: []float64{c.r}}, err
 	}
+	if len(l.eaten) > 0 && t >= l.eaten[0].t {
+		return l.eatenSection(t)
+	}
 	n := len(l.segs)
 	sec := section{points: make([]pt2, n), radii: make([]float64, n)}
 	for i, s := range l.segs {
@@ -635,12 +689,7 @@ func (l *chamferLoop) sectionAt(t float64) (section, error) {
 			return section{}, err
 		}
 		sec.points[i] = p
-		if s.arc {
-			sec.radii[i] = s.r + t
-			if l.toward(s) {
-				sec.radii[i] = s.r - t
-			}
-		}
+		sec.radii[i] = l.movedRadius(s, t)
 	}
 	// A moved loop must keep its sense: a segment that has flipped end for end means the setback ate the segment.
 	for i, s := range l.segs {
@@ -649,11 +698,26 @@ func (l *chamferLoop) sectionAt(t float64) (section, error) {
 			continue
 		}
 		if b.sub(a).dot(s.p1.sub(s.p0)) <= 0 {
-			return section{}, fmt.Errorf(`%w: a chamfer of %.6g mm consumes a straight edge of its loop`,
-				decaderr.ErrDegenerate, math.Abs(t))
+			return section{}, l.consumed(t)
 		}
 	}
 	return sec, nil
+}
+
+// movedRadius is the radius of the arc segment s in the section at t, and 0 for a line.
+func (l *chamferLoop) movedRadius(s loopSeg, t float64) float64 {
+	switch {
+	case !s.arc:
+		return 0
+	case l.toward(s):
+		return s.r - l.shift(s, t)
+	}
+	return s.r + l.shift(s, t)
+}
+
+// consumed refuses the section at t for a straight segment it leaves no length.
+func (l *chamferLoop) consumed(t float64) error {
+	return fmt.Errorf(`%w: a chamfer of %.6g mm consumes a straight edge of its loop`, decaderr.ErrDegenerate, math.Abs(t))
 }
 
 // cutLoops cuts every loop from body with a cutter that reaches cutterOvershoot·d past the face and past the bevel's
@@ -692,6 +756,8 @@ func cutLoops(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, l
 			checks.add(func(context.Context) error { return blocked })
 		}
 	}
+	var planes []topo.SplitPlane
+	moved := false
 	for _, mesh := range meshes {
 		cutter, err := hooks.MeshSolid(ctx, next(), mesh.verts, mesh.tris, mesh.bound, mesh.rims)
 		if err != nil {
@@ -702,6 +768,7 @@ func cutLoops(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, l
 		// the Cut allows it past the chain-depth gate.
 		known := meshbool.SplitSurfaces{}
 		addSplitSurfaces(known, cutter, mesh.rims)
+		planes = append(planes, bevelPlanes(cutter, mesh.rims)...)
 		cutCtx := allowCoarse(meshbool.WithSplitSurfaces(ctx, known), out)
 		cutCtx = chaintol.With(cutCtx, max(chaintol.Of(cutCtx), mesh.bound))
 		if out, err = hooks.Boolean(cutCtx, meshbool.OpCut, next(), out, cutter); err != nil {
@@ -709,6 +776,10 @@ func cutLoops(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, l
 		}
 		checks.carry(out)
 		warnings.Add(out.OperationWarnings, 0)
+		moved = moved || cutMoved(out)
+	}
+	if !moved {
+		out.SplitPlanes = planes
 	}
 	checks.finish(out, body.Volume.Value.Base(), "loop chamfer")
 	out.OperationWarnings = warnings.Records()
@@ -768,13 +839,27 @@ func (l *chamferLoop) clearCutter(ctx context.Context, body *topo.Body, whole cu
 	}
 	own := l.facesOf(body, l.edges)
 	check := func(m cutterMesh) error {
-		return meshClearOf(ctx, fp, m.verts, m.tris, m.bound, own, "loop chamfer")
+		allowed := own
+		if m.regions != nil && len(fp.VertexBound) == len(fp.Verts) && len(fp.FaceOf) == len(fp.Tris) {
+			allowed = l.cornerFaces(body, fp, m, own)
+		}
+		return meshClearOf(ctx, fp, m.verts, m.tris, m.bound, allowed, "loop chamfer")
 	}
 	blocked = check(whole)
 	if blocked == nil || ctx.Err() != nil {
 		return whole, nil, ctx.Err()
 	}
-	for band := cutterOvershoot * d; band/2 > 2*(fp.MeshBound+band*bandSagitta); band /= 2 {
+	held := fp.MeshBound
+	if l.readsWalls() && len(fp.VertexBound) == len(fp.Verts) {
+		// The limit below asks what bounds hold beside the loop. check charges each facet its own.
+		held = 0
+		for i, p := range fp.Verts {
+			if reach.meets(facetBox{lo: p, hi: p}) {
+				held = max(held, fp.VertexBound[i])
+			}
+		}
+	}
+	for band := cutterOvershoot * d; band/2 > 2*(held+band*bandSagitta); band /= 2 {
 		// A band whose sections cross, or that meets the feature, gives way to a narrower one.
 		m, err := l.cutterMesh(ctx, d, band/2, band, target)
 		if err == nil {
@@ -851,6 +936,9 @@ type cutterMesh struct {
 	// loose bounds what the tangent junctions of its section add to MeshRims.Place (touches).
 	spaced bool
 	loose  float64
+	// regions[i] holds boxes about the part of a band cutter beside segment i, one for each layer and ring edge, for a
+	// loop with a wall that slantedWall read (cornerFaces). The parts cover the band.
+	regions [][]facetBox
 }
 
 // cutterRing samples a section as a closed polygon: its corners, and between the corners of an arc evenly spaced
@@ -927,7 +1015,7 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	sagitta, loose, place := cutterSagitta, 0.0, 0.0
 	// A cutter of lines alone is its own true solid, as a partial one is.
 	arcs := slices.ContainsFunc(l.segs, func(s loopSeg) bool { return s.arc })
-	if arcs {
+	if arcs || len(l.eaten) > 0 || l.slanted() {
 		loose = 4 * touchSine * (d + max(over, band))
 		// A corner lies within 8 times the offset of the loop's own (corner), so inside this box.
 		reach, ends := l.box(8*(d+max(over, band))), 2*(d+over)
@@ -936,6 +1024,9 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 			held = append(held, l.to3(p, ends), l.to3(p, -ends))
 		}
 		place = l.placeBound(held, loose)
+		if l.wallBound > 0 {
+			place = proofbound.AbsSumUpper(place, l.wallBound)
+		}
 	}
 	if target > 0 {
 		// The chords and the layers share what the corners' place leaves of the target.
@@ -980,9 +1071,13 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 		return cutterMesh{}, err
 	}
 	heights := make([]float64, layers+1)
-	sections := make([]section, layers+1)
 	for k := range heights {
 		heights[k] = top + (bottom-top)*float64(k)/float64(layers)
+	}
+	heights = l.eatenHeights(heights, d)
+	layers = len(heights) - 1
+	sections := make([]section, layers+1)
+	for k := range heights {
 		if sections[k], err = l.sectionAt(d + heights[k]); err != nil {
 			return cutterMesh{}, err
 		}
@@ -992,7 +1087,7 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	}
 	var farSection section
 	if band > 0 {
-		if farSection, err = l.sectionAt(-band); err != nil {
+		if farSection, err = l.farSection(over, band); err != nil {
 			return cutterMesh{}, err
 		}
 		if err := l.spaceChords(cells, []section{farSection}, sagitta); err != nil {
@@ -1018,7 +1113,7 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	rings := make([][]pt2, layers+1)
 	for k := range rings {
 		rings[k] = l.cutterRing(sections[k], cells)
-		if !ringSimple(rings[k]) {
+		if !ringSimple(l.remaining(rings[k])) {
 			return cutterMesh{}, fmt.Errorf(`%w: a chamfer of %.6g mm crosses its loop over itself`,
 				decaderr.ErrDegenerate, d)
 		}
@@ -1030,7 +1125,14 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 				decaderr.ErrUnsupported)
 		}
 	} else if l.outer {
-		box := l.box(loopCutterScale * (d + over))
+		margin := loopCutterScale * (d + over)
+		if l.slanted() {
+			// A slanted bevel moves out farther than the reach, and its mitres farther still.
+			for _, s := range l.segs {
+				margin = max(margin, maxMitre*math.Abs(l.shift(s, -over)))
+			}
+		}
+		box := l.box(margin)
 		far = box[:]
 	}
 	// Walk every ring counter-clockwise about the face's outward normal.
@@ -1042,6 +1144,9 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	}
 	if ringArea(far) < 0 {
 		slices.Reverse(far)
+	}
+	if !arcs && (len(l.eaten) > 0 || l.slanted()) {
+		sagitta = 0 // no chord stands for an arc
 	}
 	m := cutterMesh{bound: sagitta + departure, loose: loose}
 	if m.rims.Place = place; place > 0 {
@@ -1056,7 +1161,14 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	for k, ring := range rings {
 		idx[k] = make([]int, n)
 		for j, p := range ring {
-			idx[k][j] = add(p, heights[k])
+			switch {
+			case len(l.eaten) == 0 || j == 0 || p != ring[j-1] && p != ring[0]:
+				idx[k][j] = add(p, heights[k])
+			case p == ring[0]:
+				idx[k][j] = idx[k][0]
+			default:
+				idx[k][j] = idx[k][j-1]
+			}
 		}
 	}
 	// Side faces of the moved loop between consecutive layers: outward from the cutter's region, which for a filled
@@ -1070,27 +1182,50 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 		s, ok := l.bevelOf(i, d)
 		m.rims.surface(i, s, ok)
 	}
+	m.rims.Planes = l.flatBevels(d)
 	for k := range layers {
 		for j := range n {
 			from := j
 			if !ccw {
 				from = (2*n - 2 - j) % n
 			}
-			m.rims.part(segment[from], len(m.tris)+2)
-			m.rims.flat(!l.segs[segment[from]].arc, len(m.tris)+2)
 			a, b := idx[k][j], idx[k][(j+1)%n]
 			c, e := idx[k+1][(j+1)%n], idx[k+1][j]
-			if l.outer {
-				m.tris = append(m.tris, [3]int{a, b, c}, [3]int{a, c, e})
-			} else {
-				m.tris = append(m.tris, [3]int{a, c, b}, [3]int{a, e, c})
+			// A segment used up at one of the two layers leaves a triangle there, and nothing where it is gone at both.
+			for _, t := range [2][3]int{{a, b, c}, {a, c, e}} {
+				if t[0] == t[1] || t[1] == t[2] || t[2] == t[0] {
+					continue
+				}
+				if !l.outer {
+					t[1], t[2] = t[2], t[1]
+				}
+				m.tris = append(m.tris, t)
 			}
+			m.rims.part(segment[from], len(m.tris))
+			m.rims.flat(!l.segs[segment[from]].arc, len(m.tris))
 		}
 	}
 	// The far ring's walls face away from the moved loop: outward round an outer loop, inward in a hole.
 	farTop, farBottom := make([]int, len(far)), make([]int, len(far))
 	for c, p := range far {
 		farTop[c], farBottom[c] = add(p, heights[0]), add(p, heights[layers])
+	}
+	if band > 0 && l.readsWalls() {
+		m.regions = make([][]facetBox, len(l.segs))
+		for j := range n {
+			i := segment[j]
+			if !ccw {
+				i = segment[(2*n-2-j)%n]
+			}
+			next := (j + 1) % n
+			for k := range layers {
+				part := []r3.Vec{m.verts[idx[k][j]], m.verts[idx[k][next]], m.verts[idx[k+1][j]], m.verts[idx[k+1][next]]}
+				for _, h := range heights[k : k+2] {
+					part = append(part, l.to3(far[j], h), l.to3(far[next], h))
+				}
+				m.regions[i] = append(m.regions[i], boxOfPoints(part))
+			}
+		}
 	}
 	for c := range far {
 		a, b := farTop[c], farTop[(c+1)%len(far)]
@@ -1104,8 +1239,13 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	// A band's far wall bends along the arcs of its loop. An outer loop's is a rectangle.
 	m.rims.flat(band <= 0 || !arcs, len(m.tris))
 	capTris := func(layer int, up bool) error {
+		ring, corners := rings[layer], idx[layer]
+		if len(l.eaten) > 0 {
+			ring, corners = distinct(ring), distinct(corners)
+		}
+		n := len(ring)
 		pts := make([]triangulation.Point2, 0, n+len(far))
-		for _, p := range rings[layer] {
+		for _, p := range ring {
 			pts = append(pts, triangulation.Point2{U: p.x, V: p.y})
 		}
 		loop := make([]int, n)
@@ -1138,7 +1278,7 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 		}
 		vertex := func(i int) int {
 			if i < n {
-				return idx[layer][i]
+				return corners[i]
 			}
 			return farIdx[i-n]
 		}
@@ -1238,7 +1378,7 @@ func (l *chamferLoop) ringValidAt(t float64, cells []int) bool {
 	if err != nil {
 		return false
 	}
-	return ringSimple(l.cutterRing(sec, cells))
+	return ringSimple(l.remaining(l.cutterRing(sec, cells)))
 }
 
 // ringSimple reports whether the closed polygon ring meets itself only where

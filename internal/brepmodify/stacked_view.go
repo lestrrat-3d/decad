@@ -165,3 +165,25 @@ func ViewCutterChamfer(ctx context.Context, env topo.Env, hooks Hooks, b *topo.B
 	}
 	return built, matched && err == nil, nil
 }
+
+// SlantedLoopChamfer chamfers whole loops beside a wall at any angle to their face, or beside the flat bevel an earlier
+// chamfer left (loopWall), on a mesh Boolean result or on the faceted view of a stacked or slab-cut BRep. It runs after
+// every other route. It reports false, leaving the caller's refusal in charge, for a view that does not build and for a
+// selection it does not recognise.
+func SlantedLoopChamfer(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body, edges []*topo.Edge,
+	d, dDelta float64) (Result, bool, error) {
+	if res, matched, err := loopChamfer(ctx, env, hooks, b, edges, d, dDelta, nil, true); matched || err != nil {
+		return res, matched, err
+	}
+	var built Result
+	_, matched, err := stackedViewBlend(ctx, env, hooks, b, edges, nil,
+		func(view *topo.Body, _ facetedrecord.Payload, edges []*topo.Edge, _ map[*topo.Edge]*topo.Face) (*topo.Body, bool, error) {
+			out, recognised, err := loopChamfer(ctx, env, hooks, view, edges, d, dDelta, nil, true)
+			built = out
+			return out.Body, recognised, err
+		})
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return Result{}, false, ctxErr
+	}
+	return built, matched && err == nil, nil
+}

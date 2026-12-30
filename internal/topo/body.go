@@ -20,6 +20,26 @@ type SizePoints struct {
 	Allow  float64
 }
 
+// SplitPlane states that the true face Face lies within Delta of the plane of Frame, in millimetres.
+type SplitPlane struct {
+	Face  *SplitFace
+	Frame r3.Frame
+	Delta float64
+}
+
+// SplitPlaneOf returns the plane that b states for split, if any.
+func (b *Body) SplitPlaneOf(split *SplitFace) (SplitPlane, bool) {
+	if split == nil {
+		return SplitPlane{}, false
+	}
+	for _, p := range b.SplitPlanes {
+		if p.Face == split {
+			return p, true
+		}
+	}
+	return SplitPlane{}, false
+}
+
 // Body is the data of the root Body handle, which holds one by
 // value. The handle keeps its contact cache, which names root types.
 type Body struct {
@@ -114,6 +134,9 @@ type Body struct {
 	// still finds its edges. It does not change what the body is. A moved body
 	// holds them for its own vertices (SettleCorners).
 	HeldCorners []HeldCorner
+	// SplitPlanes states the planes of flat split faces, for a later chamfer beside one to read. They hold for this
+	// body's own vertices, so a placement, a scaling and a Boolean leave them out of the body they make.
+	SplitPlanes []SplitPlane
 	// Area is the body's total surface area. Root Body.Area converts it to
 	// the public Measurement form.
 	Area measurement.Measurement

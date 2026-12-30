@@ -496,6 +496,14 @@ func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector,
 				return blended{Result: cut, edges: edges}, cutErr
 			}
 		}
+		// Whole loops beside a wall that is not normal to their face come last, so a loop another route builds keeps its
+		// result (agent-docs/modify-design.md Part M §15a, "Slanted walls").
+		if errors.Is(err, ErrUnsupported) && asym == nil && !o.tangentChain {
+			slant, ok, slantErr := brepmodify.SlantedLoopChamfer(ctx, env, modifyHooks(), bodyNode(b), edgeNodes(edges), dmm, dDelta)
+			if ok || slantErr != nil {
+				return blended{Result: slant, edges: edges, refs: refs}, slantErr
+			}
+		}
 		return blended{}, err
 	}
 	if err := askMitre(ctx, b, res.Body); err != nil {
