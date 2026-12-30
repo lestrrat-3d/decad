@@ -49,6 +49,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/revolveshell"
+	"github.com/lestrrat-3d/decad/internal/revolvetess"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
@@ -537,10 +538,15 @@ func movedRevolveRoutes(ctx context.Context, op meshbool.OperationKind, env topo
 	return body, ra, rb, nil
 }
 
-// axialClip is the Cut or Intersect of a box and a partial Revolve through one face square to its axis
-// (agent-docs/coplanar-contact-design.md §29.10). A result sets hooks.Partial, as in movedRevolveRoutes.
+// axialClip is the Cut or Intersect of a box and a partial Revolve through one face square to its axis, or the Cut of
+// half a torus by a box (agent-docs/coplanar-contact-design.md §29.10, §29.14). A result sets hooks.Partial, as in
+// movedRevolveRoutes.
 func axialClip(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
 	part, ok, err := revolveseat.AxialClip(ctx, op, a, b)
+	half := err == nil && !ok && !hooks.SplitPiece && hooks.Partial != nil
+	if half {
+		part, ok, err = revolveseat.AxialHalf(ctx, op, a, b)
+	}
 	if err != nil || !ok {
 		return nil, false, ctx.Err()
 	}
@@ -549,6 +555,13 @@ func axialClip(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, 
 	chord, err := booleaneval.OperandChordOf(ctx, op, a, b, boxFirst)
 	if err != nil {
 		return nil, false, ctx.Err()
+	}
+	if half { // the Boolean coarsens a torus whose whole mesh passes the facet ceiling, and so does the record
+		full, _ := a.Payload.(revolveplan.Payload)
+		chord, ok, err = revolvetess.FitChord(ctx, a, full, chord, booloperand.MaxOperandCoarsenings)
+		if err != nil || !ok {
+			return nil, false, ctx.Err()
+		}
 	}
 	if part.MeshChord == 0 || chord < part.MeshChord { // a clip of a clip keeps the finer chord of the two
 		part.MeshChord = chord

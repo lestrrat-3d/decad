@@ -831,3 +831,37 @@ func ArcRole(reverseCaps bool) func(string) string {
 		return role
 	}
 }
+
+// FitChord is the first of chord, 2·chord and so on, doubled at most rungs times, at which the mesh of rp on b stays
+// within the facet ceiling. ok is false where none does. rp's meridian must lie clear of the axis.
+func FitChord(ctx context.Context, b *topo.Body, rp revolvePayload, chord float64, rungs int) (float64, bool, error) {
+	for range rungs + 1 {
+		err := preflightChord(ctx, b, rp, chord)
+		var limit *proofbound.WorkLimitError
+		switch {
+		case err == nil:
+			return chord, true, nil
+		case !errors.As(err, &limit):
+			return 0, false, ctx.Err()
+		}
+		chord *= 2
+	}
+	return 0, false, nil
+}
+
+// preflightChord is the facet ceiling check of buildRevolveMesh's first attempt at chord, for a meridian clear of the
+// axis, where every chord of every walk sweeps two facets per angular step. It samples no meridian.
+func preflightChord(ctx context.Context, b *topo.Body, rp revolvePayload, chord float64) error {
+	p, err := planRevolveWithRoles(ctx, b, rp, chord, VerifyAll, nil)
+	if err != nil {
+		return err
+	}
+	loops := make([]revLoopMesh, len(p.resolved))
+	for li := range p.resolved {
+		loops[li].resolved = p.resolved[li]
+		for k, n := range p.Meridian[li] {
+			loops[li].samples = append(loops[li].samples, slices.Repeat([]revolvemesh.RevMeridian{{Walk: k}}, n)...)
+		}
+	}
+	return revolvePreflightFacets(loops, p.Angular, rp.Full, rp.SurfaceResult, p.work, nil)
+}

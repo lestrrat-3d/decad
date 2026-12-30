@@ -241,11 +241,8 @@ func boxAlong(rp revolveplan.Payload, pp prismrecord.Payload) (axialBox, bool) {
 	if len(pp.Profile.Outer.Segments) != 4 {
 		return out, false
 	}
-	origin := proofarith.DyVec(pp.Frame.Origin())
 	at := func(p sectionrecord.Point2, z float64) [3]*big.Rat {
-		w := proofarith.DvAdd(origin, proofarith.DvAdd(proofarith.DvScale(proofarith.DyVec(pp.Frame.U()), proofarith.MustDyOf(p.U)),
-			proofarith.DvScale(proofarith.DyVec(pp.Frame.V()), proofarith.MustDyOf(p.V))))
-		w = proofarith.DvAdd(w, proofarith.DvScale(proofarith.DyVec(pp.Frame.N()), proofarith.MustDyOf(z)))
+		w := prismPoint(pp, p, z)
 		d := proofarith.DvSub(w, anchor)
 		var c [3]*big.Rat
 		for i := range c {
@@ -295,6 +292,14 @@ func boxAlong(rp revolveplan.Payload, pp prismrecord.Payload) (axialBox, bool) {
 		}
 	}
 	return out, true
+}
+
+// prismPoint is the exact point of pp at section point p and height z.
+func prismPoint(pp prismrecord.Payload, p sectionrecord.Point2, z float64) proofarith.DyV3 {
+	w := proofarith.DvAdd(proofarith.DyVec(pp.Frame.Origin()), proofarith.DvAdd(
+		proofarith.DvScale(proofarith.DyVec(pp.Frame.U()), proofarith.MustDyOf(p.U)),
+		proofarith.DvScale(proofarith.DyVec(pp.Frame.V()), proofarith.MustDyOf(p.V))))
+	return proofarith.DvAdd(w, proofarith.DvScale(proofarith.DyVec(pp.Frame.N()), proofarith.MustDyOf(z)))
 }
 
 // faceAt names the box's side wall square to the axis at its low end, or at its high end where high is set. It is nil

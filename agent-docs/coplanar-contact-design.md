@@ -2339,3 +2339,33 @@ reader takes the second shape, for two reasons:
 
 A `Verify` that reports from the record still settles the second shape's checks, so those readers answer after it.
 The wall and undercut surveys do not read the record, so they come from the second shape.
+
+### 29.14 Half a torus by a box
+
+A half-space cut through a torus' axis leaves the torus turned a half turn. `revolveseat.AxialHalf` builds that record
+for a `Cut` of a box from a full ring torus, so its readings and checks are the Revolve's own.
+
+- The target is a full Revolve under §29.1's exactness with no section displacement, and its meridian is one whole
+  circle clear of the axis. A Sweep, an earlier result on a torus and any other meridian are a miss.
+- The tool is §29.10's box. It holds the whole torus along the axis, and across the axis it takes everything on one side
+  of a coordinate plane through the axis, with one face exactly on that plane. A box that stops short on any side, or a
+  face that stands off the plane, is a miss.
+- The result is the Revolve from a quarter turn to the next half turn on the side the box leaves. The angles are stated
+  in turns, so they carry no rounding of π. Both caps take the names of the box's face on the plane, and the torus face
+  keeps its own.
+- `Split` by a plane builds its pieces through the mesh route.
+
+**Kept mesh Boolean and mesh chord.** The result sets `hooks.Partial`, so later operations read the mesh Boolean of the
+pair, built on its first read. The record's own meshes are asked at no coarser chord than the one that Boolean meshes the
+torus at: the pair's operand chord, doubled as the Boolean's own ladder doubles it until the whole torus stays within the
+facet ceiling (`revolvetess.FitChord`). A torus that no rung fits is a miss.
+
+**Readings the record leaves open.** A point on the surface is located from the Cut's operands
+(`boolchain.RecordedOperands` reads the record's `HalfCut` mark), as is a section on a plane that the Revolve's section
+does not take, and both also after a rigid motion or a mirror.
+
+| Test | Fixture | Asserts |
+|---|---|---|
+| `TestR5b1e0c7a9d2f4e31` | boxes taking each side of a torus, by a wall or a cap on the plane | half the volume, area and centroid on exact readings, two circle edges, a mesh no looser than 0.002978 mm, `Verify` Sound |
+| `TestR8c3d61f0b74a2e95` | a box off the plane or short along or across the axis | the mesh Boolean's bounded volume |
+| `TestR2e94af5c10d8b763` | the half torus, copied, moved and then cut | points on its surface, the section on the plane through the axis, the later Cut's volume |

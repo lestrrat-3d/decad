@@ -226,8 +226,9 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 		if record.Full && !record.SurfaceResult && record.SectionDelta > 0 {
 			return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 		}
-		// A ring's Union leaves a point on one of its arcs' chords to its operands, which a mesh result read.
-		if record.ArcCapSides {
+		// A ring's Union leaves a point on one of its arcs' chords to its operands, which a mesh result read. So does half a
+		// torus for a point on its surface (agent-docs/coplanar-contact-design.md §29.14).
+		if record.ArcCapSides || record.HalfCut {
 			if at, decided, err := pointquery.LocateRecord(ctx, p, node); err != nil || decided {
 				return at, decided, err
 			}
