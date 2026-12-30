@@ -185,7 +185,7 @@ func (lp LinePlan) Cuts(start, end sectionrecord.Point2) []float64 {
 		return nil
 	}
 	h := math.Pi * lp.Step
-	target := math.Max(LineChordTarget, math.Max(r0, r1)*h*h)
+	target := max(LineChordTarget, max(r0, r1)*h*h)
 	if lp.departure(r0, r1) <= target || lp.maxChords() < 2 {
 		return nil
 	}
@@ -242,7 +242,7 @@ func (lp LinePlan) grade(r0, r1, target float64) ([]float64, bool) {
 // rounding, meet both too.
 func (lp LinePlan) fits(a, b, target float64) bool {
 	const margin = 1 - 1e-9
-	return math.Abs(b-a) <= margin*math.Min(a, b) && lp.departure(a, b) <= margin*target
+	return math.Abs(b-a) <= margin*min(a, b) && lp.departure(a, b) <= margin*target
 }
 
 // departure is CellDepartureUpper's sum in floats for one cell at radii a
@@ -251,13 +251,13 @@ func (lp LinePlan) fits(a, b, target float64) bool {
 func (lp LinePlan) departure(a, b float64) float64 {
 	h := math.Pi * lp.Step
 	k := lp.Pitch / (2 * math.Pi)
-	lo, hi := math.Min(a, b), math.Max(a, b)
+	lo, hi := min(a, b), max(a, b)
 	out := hi * h * h / 2
 	dr := hi - lo
 	if dr == 0 {
 		return out
 	}
-	c := math.Min(1, lo/dr)
+	c := min(1, lo/dr)
 	twist := dr * h / 2 * ((1 - c) + c*(h+k/lo))
 	shift := c * c * dr * dr * h * h / (8 * lo)
 	return out + twist + shift
@@ -336,7 +336,7 @@ func Loops(outer sectionrecord.LoopRecord, holes []sectionrecord.LoopRecord, cho
 				return Profile{}, fmt.Errorf(`%w: coil profile loop %d segment %d does not end exactly where the next one starts`,
 					decaderr.ErrUnsupported, i, j)
 			}
-			out.Round[next] = math.Max(out.Round[next], out.Segments[first+j].EndRound)
+			out.Round[next] = max(out.Round[next], out.Segments[first+j].EndRound)
 		}
 		out.LoopIdx = append(out.LoopIdx, idx)
 	}

@@ -506,7 +506,7 @@ func Build(ctx context.Context, rec Record) (Shell, error) {
 	}
 
 	// β (§5.4): every cell's departure — the analytic leg of its chord
-	// (coil.CellDepartureUpper: sag, twist and shift under the shifted
+	// (coil.CellDepartureFloatUp: sag, twist and shift under the shifted
 	// correspondence, plus an arc chord's own sagitta, carried through L by
 	// its stretch) plus the cell's largest corner rounding — charged to each
 	// of its four corners. The analytic leg depends on the chord and the
@@ -560,14 +560,11 @@ func (rec Record) departures(dt *big.Rat) ([]float64, error) {
 		m := len(idx)
 		for k := range m {
 			v, w := idx[k], idx[(k+1)%m]
-			dep, ok := coil.CellDepartureUpper(rec.Rho[v], rec.Rho[w], rec.Pitch, dt)
+			dep, ok := coil.CellDepartureFloatUp(rec.Rho[v], rec.Rho[w], rec.Pitch, dt, rec.Profile.Chord[v].Sag)
 			if !ok {
 				return nil, fmt.Errorf(`%w: coil profile segment %d is not proven off the axis`, decaderr.ErrUnsupported, v)
 			}
-			if sag := rec.Profile.Chord[v].Sag; sag != nil {
-				dep.Add(dep, sag)
-			}
-			analytic[v] = proofbound.ProductUpper(proofbound.RatFloatUp(dep), rec.Stretch)
+			analytic[v] = proofbound.ProductUpper(dep, rec.Stretch)
 			if proofbound.IsNonFinite(analytic[v]) {
 				return nil, fmt.Errorf(`%w: a coil wall cell states no finite departure`, decaderr.ErrUnsupported)
 			}

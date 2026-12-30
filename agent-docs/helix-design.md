@@ -477,8 +477,8 @@ stations' plane rounds. Each chord's cell therefore carries its own `Δρ` and
 to the cap, whose true boundary is the line the held stations lie within
 their rounds of.
 
-`coil.CellDepartureUpper` evaluates `sag + twist + shift` exactly over the
-radii's interval ends, once per chord, and the build adds `arcSag`. The
+`coil.CellDepartureFloatUp` evaluates `sag + twist + shift` exactly over the
+radii's interval ends, once per chord, adds `arcSag` and rounds the sum up once. The
 legs depend on the chord and the station step alone. Every interval end is read on the side
 that makes the sum larger, and `c` is computed from the same ends, so the
 `c` the bound uses satisfies the range condition for the true radii too.
