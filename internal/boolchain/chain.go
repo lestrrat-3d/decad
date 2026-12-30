@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -228,6 +229,12 @@ func RecordedOperands(budget *proofbound.WorkBudget, src RecordedSource, n *topo
 		cavityrecord.Payload,
 		apartrecord.Payload, BooleanRecord:
 		if n.PrivateShift != nil {
+			return 0, nil, false, nil
+		}
+		recorded = true
+	case revolveplan.Payload:
+		// Half a torus is the Cut of its pair; no other revolve records a Boolean that its readings ask.
+		if n.PrivateShift != nil || !p.HalfCut {
 			return 0, nil, false, nil
 		}
 		recorded = true

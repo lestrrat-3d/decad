@@ -144,6 +144,9 @@ type Payload struct {
 	// input's cap at Phi0 and of its cap at Phi1, which the result's caps keep
 	// (agent-docs/coplanar-contact-design.md §29.10). Its points are measured off the record.
 	SourceCapOrigins [2][]provenance.Ref
+	// HalfCut marks the half of a torus that a Cut by a box leaves (revolveseat.AxialHalf). A point, or a section on a
+	// plane, that the record leaves open is read off the Cut's operands (agent-docs/coplanar-contact-design.md §29.14).
+	HalfCut bool
 	// MeshChord, when nonzero, is the coarsest chord in millimetres a reading of the body meshes it at. An axial
 	// clip sets it to the chord of the mesh Boolean it stands for, so no reading is looser than that one's.
 	MeshChord float64

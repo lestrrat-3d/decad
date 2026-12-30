@@ -113,9 +113,10 @@ func readMotion(moved topo.Payload, move Move) (partMap, bool) {
 		}
 		return motionBetween(move.Source.Payload.Transform(), moved.Transform())
 	case revolveplan.Payload:
-		// Only a ring's Union leaves a point open that its operands decide (locateExact); every other Revolve stays unread.
+		// Only a ring's Union and half a torus leave a point open that their operands decide (locateExact); every other
+		// Revolve stays unread.
 		from, ok := move.Source.Payload.(revolveplan.Payload)
-		if !ok || !from.ArcCapSides || !to.ArcCapSides || from.OriginRest != to.OriginRest {
+		if !ok || !(from.ArcCapSides && to.ArcCapSides || from.HalfCut && to.HalfCut) || from.OriginRest != to.OriginRest {
 			return partMap{}, false
 		}
 		return motionBetween(from.Xform, to.Xform)

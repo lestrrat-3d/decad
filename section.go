@@ -152,6 +152,12 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 			if exact {
 				return sectionclip.ReconstructExactSections(ctx, records, plane)
 			}
+			// Half a torus may be answered by the Cut's operands, which a mesh result read.
+			if rp.HalfCut {
+				if s, ps, err := booleanHistorySection(ctx, b, plane); err == nil || ctx.Err() != nil {
+					return s, ps, err
+				}
+			}
 			return nil, nil, fmt.Errorf(
 				`%w: section needs an authenticated sphere or cone, or an exact meridian cut through or normal to the axis`,
 				ErrUnsupported)
