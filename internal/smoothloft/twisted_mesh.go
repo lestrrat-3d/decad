@@ -35,15 +35,6 @@ var (
 	twistTargets = []*big.Rat{big.NewRat(1, 50), big.NewRat(3, 100), big.NewRat(49, 1000)}
 )
 
-// twistTerms are §13.3's three distance terms of one patch at counts nu, nt.
-func twistTerms(b twistBounds, nu, nt int) (uu, tt, ut *big.Rat) {
-	u, t := rint(int64(nu)), rint(int64(nt))
-	uu = div(b.muu, mul(rint(8), mul(u, u)))
-	tt = div(b.mtt, mul(rint(8), mul(t, t)))
-	ut = div(b.mut, mul(rint(4), mul(u, t)))
-	return uu, tt, ut
-}
-
 // ceilSqrt returns the least positive integer n with x/(8n²) <= limit.
 func twistCountFor(x, limit *big.Rat) int {
 	if x.Sign() == 0 {
@@ -393,38 +384,8 @@ func buildSectionMeshMode(ctx context.Context, patches [][]twistPatch, rational 
 
 	// Certificates (§13.3, §13.4). Every term is an exact rational rounded
 	// upward once, at the end.
-	meshBound, volume, area, radius := new(big.Rat), new(big.Rat), new(big.Rat), new(big.Rat)
-	two := mul(rint(2), rho)
-	for k := range bounds {
-		u := rint(int64(nu[k]))
-		for i, b := range bounds[k] {
-			t := rint(int64(nt[i]))
-			uu, tt, ut := twistTerms(b, nu[k], nt[i])
-			d := add(add(add(uu, tt), ut), rho)
-			meshBound = maxRat(meshBound, d)
-			radius = maxRat(radius, b.radius)
-			speedU := add(b.bu, mul(two, u))
-			step := sub(zs[i+1], zs[i])
-			speedT := add(add(b.bt, step), mul(two, t))
-			// The sweep integrates the pointwise distance, whose mean over
-			// a cell is 2/3 of the sup for a linear-interpolation term and
-			// 1/3 of it for the twist term (§13.4).
-			mean := add(add(mul(big.NewRat(2, 3), add(uu, tt)), mul(big.NewRat(1, 3), ut)), rho)
-			volume = add(volume, mul(mean, mul(speedU, speedT)))
-			// Mean derivative deviation over a cell: 1/3 of the sup along
-			// the edge being averaged, 1/2 across it (§13.4).
-			devU := add(add(div(b.muu, mul(rint(3), u)), div(b.mut, mul(rint(2), t))), mul(two, u))
-			devT := add(add(div(b.mut, mul(rint(2), u)), div(b.mtt, mul(rint(3), t))), mul(two, t))
-			area = add(area, add(mul(devU, add(b.bt, step)), mul(speedU, devT)))
-		}
-		// Each cap differs from its ring polygon by the area swept between
-		// the true ring and the polygon: the sagitta times the ring speed.
-		for _, i := range [...]int{0, len(bounds[k]) - 1} {
-			b := bounds[k][i]
-			sag := add(div(b.muu, mul(rint(8), mul(u, u))), rho)
-			area = add(area, mul(sag, add(b.bu, mul(two, u))))
-		}
-	}
+	certs := twistCertificatesOf(bounds, nu, nt, zs, rho)
+	meshBound, volume, area, radius := certs.meshBound, certs.volume, certs.area, certs.radius
 	if meshBound.Cmp(twistLimit) > 0 {
 		return Build{}, twistUnsupported("twisted loft mesh bound exceeds 0.05 mm")
 	}
