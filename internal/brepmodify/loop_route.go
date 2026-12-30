@@ -507,7 +507,7 @@ func newBrepLoopRead(ctx context.Context, bp breprecord.Payload, call Request) (
 		return nil, err
 	}
 	state.Selector = call.Sel
-	state.ArcSectors = call.ArcSectors
+	state.Retry = call.Retry
 	state.SelectedText = modifyselect.EdgesContext(call.Edges)
 	input := breploop.SelectionInput{
 		Edges: slices.Clone(call.Edges),

@@ -293,7 +293,7 @@ func (r *State) stripsOf(sel Sel, selected []bool, walks []survey2d.SideWalk, jo
 		} else {
 			s.center, s.radius = eF.Canon(w.CU, w.CV, f.Z0), w.Radius
 			s.inwardArc = w.Th1 > w.Th0
-			if r.ArcSectors && len(joins) == len(walks) && joins[i].G1 && joins[(i+1)%len(joins)].G1 {
+			if r.Retry && len(joins) == len(walks) && joins[i].G1 && joins[(i+1)%len(joins)].G1 {
 				s.cells = s.cellsOf(eF.Canon, w, f.Z0, sideRef)
 			}
 		}
