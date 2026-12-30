@@ -88,6 +88,12 @@ func Write(ctx context.Context, w io.Writer, body *decad.Body, verificationToler
 	if product != "analytic decad solid" && !faceted {
 		return fmt.Errorf("stepwire: %w: unsupported STEP product", decad.ErrUnsupported)
 	}
+	if faceted && !heldFacets {
+		// The wire states one face per facet, so its bound describes the mesh the receiver reads.
+		if file, err = export.NewFacetedSTEPFile(ctx, body, verificationTolerance, header); err != nil {
+			return err
+		}
+	}
 	data, err := receiveSTEP(ctx, file, chord)
 	if err != nil && !faceted && errors.Is(err, decad.ErrUnsupported) {
 		if err := ctx.Err(); err != nil {

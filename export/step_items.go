@@ -38,7 +38,7 @@ type STEPItem struct {
 // STEPPart reports how one distinct body was written.
 type STEPPart struct {
 	Name      string      // product name: the first item naming the body
-	Analytic  bool        // analytic faces, else one planar face per mesh triangle
+	Analytic  bool        // analytic faces, else planar faces over the mesh (NewSTEPFile)
 	Tolerance units.Value // chord tolerance the body was tessellated at
 	HeldFloor bool        // Tolerance was raised to the body's held mesh floor (decad.MeshBoundError)
 }

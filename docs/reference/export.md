@@ -303,7 +303,7 @@ NOT be nil.
 
 <pre>func NewFacetedSTEPFile(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>, body *decad.<a href="decad.md#Body">Body</a>, tol units.Value, header step.Header) (step.Document, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
-NewFacetedSTEPFile writes the tessellation as planar STEP faces.
+NewFacetedSTEPFile writes the tessellation as planar STEP faces, one per triangle.
 It accepts the same arguments and checks as NewSTEPFile. ctx and body must
 not be nil.
 
@@ -317,7 +317,8 @@ no check of the body: call Verify for those. A refusal a verification has
 already found for the body is returned. tol is Body.Tessellate's chord tolerance. The caller supplies the mandatory
 header fields, including a timestamp; AP214's schema replaces Header.Schemas.
 Supported plane, cylinder, cone, sphere and torus boundaries retain analytic
-faces, lines, circles and ellipses. Other boundaries use one planar ADVANCED\_FACE per mesh triangle.
+faces, lines, circles and ellipses. Other boundaries write their mesh as planar ADVANCED\_FACE faces: one for each
+connected part of a source face whose triangles lie exactly on one plane, else one per triangle.
 A solid with cavities writes a BREP\_WITH\_VOIDS: the outer shell and each void
 shell as an ORIENTED\_CLOSED\_SHELL
 (agent-docs/step-export-design.md §9). A body of several lumps writes one
@@ -684,7 +685,7 @@ WithSTEPTimestamp sets the STEP file's timestamp.
 
 <pre>type STEPPart struct {
     Name      <a href="https://pkg.go.dev/builtin#string">string</a>      // product name: the first item naming the body
-    Analytic  <a href="https://pkg.go.dev/builtin#bool">bool</a>        // analytic faces, else one planar face per mesh triangle
+    Analytic  <a href="https://pkg.go.dev/builtin#bool">bool</a>        // analytic faces, else planar faces over the mesh (NewSTEPFile)
     Tolerance units.Value // chord tolerance the body was tessellated at
     HeldFloor <a href="https://pkg.go.dev/builtin#bool">bool</a>        // Tolerance was raised to the body&#39;s held mesh floor (decad.MeshBoundError)
 }</pre>

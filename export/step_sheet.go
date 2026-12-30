@@ -31,7 +31,8 @@ func (b *fileBuilder) addSheetFacets(ctx context.Context, vertices []r3.Vec, tri
 			return nil, err
 		}
 		// Sheet facets stay unnamed: a sheet travels on the body wire as its own frame, not as STEP.
-		faces = append(faces, b.addTriangle(tri, normals[i], vertices, points, vertexRefs, edges, ""))
+		facet := stepFacet{loops: [][]int{tri[:]}, normal: normals[i]}
+		faces = append(faces, b.addFacet(facet, "", vertices, points, vertexRefs, edges))
 	}
 	return faces, nil
 }
