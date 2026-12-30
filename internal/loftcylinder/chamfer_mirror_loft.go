@@ -48,7 +48,7 @@ func MirrorLoftCapChamfer(ctx context.Context, env topo.Env, b *topo.Body, fp fa
 		return nil, true, fmt.Errorf("%w: asymmetric chamfer is not certified for a mirrored loft cap", decaderr.ErrUnsupported)
 	}
 	z0, z1 := fp.Verts[rings[0][0]].Z, fp.Verts[rings[2][0]].Z
-	if err := BindLoftCapSetback(z0, z1, d, dDelta); err != nil {
+	if err := BindLoftCapSetback(z0, z1, d, dDelta, [2]bool{}); err != nil {
 		return nil, true, err
 	}
 	side := ChamferSideSource{Outer: outer, CapGroups: record.CapGroups, BoreGroup: -1, Z0: z0, Z1: z1}

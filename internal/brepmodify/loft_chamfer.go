@@ -148,7 +148,7 @@ func capRef(b *topo.Body, role string) provenance.Ref {
 	return provenance.Ref{Producer: b.Origin.Producer, Role: role}
 }
 
-// HeldLoftCapChamfer is the complete outer-cap loop route of a solid Loft
+// HeldLoftCapChamfer is the complete outer-cap loop route, one cap or both, of a solid Loft
 // whose sections differ, such as a gear outline lofted to the same outline
 // turned about its axis, with no hole or one through-bore whose wall is one
 // face (agent-docs/loft-design.md §19). It
@@ -190,8 +190,6 @@ func HeldLoftCapChamfer(ctx context.Context, env topo.Env, mesher verifiedmesh.M
 	if n < 3 || len(pl.Verts) != 2*(n+m) || pl.Walls != 2*(n+m) || (m == 0) != (len(pl.Profile0.Holes) == 0) {
 		return nil, false, nil
 	}
-	start := capRef(b, provenance.RoleCapStart)
-	end := capRef(b, provenance.RoleCapEnd)
 	outer := [2][]int{make([]int, n), make([]int, n)}
 	for i := range n {
 		outer[0][i], outer[1][i] = i, n+i
@@ -204,7 +202,61 @@ func HeldLoftCapChamfer(ctx context.Context, env topo.Env, mesher verifiedmesh.M
 			inner[0][m-1-i], inner[1][m-1-i] = 2*n+i, 2*n+m+i
 		}
 	}
-	if err := loftcylinder.ChamferSelectsOuterLoops(b, start, end, edges, pl.Verts, outer); err != nil {
+	shell := heldCapShell{verts: pl.Verts, tris: pl.Tris, inner: inner,
+		side: loftcylinder.ChamferSideSource{Outer: outer, Z0: pl.Frame0.Origin().Z, Z1: pl.Frame1.Origin().Z},
+		bore: func(i int) bool { return i < pl.Walls && pl.Cell[i][0] == 1 },
+	}
+	return chamferHeldCaps(ctx, env, mesher, b, shell, edges, d, dDelta, asym)
+}
+
+// SectionsCapChamfer is the complete outer cap loop route of a solid
+// LoftSections body through three homothetic whole-line sections
+// (agent-docs/loft-design.md §19.2). Its held mesh is a stack of level rings
+// joined by two-triangle cells. It reports false, with no error, for any other
+// body or selection.
+func SectionsCapChamfer(ctx context.Context, env topo.Env, mesher verifiedmesh.Mesher, b *topo.Body,
+	fp facetedrecord.Payload, edges []*topo.Edge, d, dDelta float64, asym *Asymmetric) (*topo.Body, bool, error) {
+	n := len(fp.Groups) - 2
+	if mesher == nil || fp.SmoothHomotheticSection == nil || !b.Solid || fp.Xform != r3.Identity() ||
+		n < 3 || len(fp.Verts)%n != 0 || len(fp.Verts) < 2*n {
+		return nil, false, nil
+	}
+	rings := make([][]int, len(fp.Verts)/n)
+	for s := range rings {
+		rings[s] = make([]int, n)
+		for i := range n {
+			rings[s][i] = s*n + i
+		}
+	}
+	outer := [2][]int{rings[0], rings[len(rings)-1]}
+	shell := heldCapShell{verts: fp.Verts, tris: fp.Tris,
+		side: loftcylinder.ChamferSideSource{Outer: outer, Between: rings[1 : len(rings)-1],
+			Z0: fp.Verts[outer[0][0]].Z, Z1: fp.Verts[outer[1][0]].Z},
+		bore: func(int) bool { return false },
+	}
+	return chamferHeldCaps(ctx, env, mesher, b, shell, edges, d, dDelta, asym)
+}
+
+// heldCapShell is a solid's held mesh read as capped side strips: side.Outer,
+// side.Between and the axial levels, the bore rims, and which triangles are
+// the bore wall.
+type heldCapShell struct {
+	verts []r3.Vec
+	tris  [][3]int
+	side  loftcylinder.ChamferSideSource
+	inner [2][]int
+	bore  func(int) bool
+}
+
+// chamferHeldCaps checks that edges are one or both complete outer cap loops
+// of b, reads b's verified mesh as the shell, and chamfers it.
+func chamferHeldCaps(ctx context.Context, env topo.Env, mesher verifiedmesh.Mesher, b *topo.Body,
+	shell heldCapShell, edges []*topo.Edge, d, dDelta float64, asym *Asymmetric) (*topo.Body, bool, error) {
+	start := capRef(b, provenance.RoleCapStart)
+	end := capRef(b, provenance.RoleCapEnd)
+	side := shell.side
+	sharp, err := loftcylinder.ChamferSelectsCapLoops(b, start, end, edges, shell.verts, side.Outer)
+	if err != nil {
 		// Any other selection is not this route's class; the receiver's own
 		// refusal names it.
 		return nil, false, nil //nolint:nilerr // a selection outside the class declines the route.
@@ -212,24 +264,23 @@ func HeldLoftCapChamfer(ctx context.Context, env topo.Env, mesher verifiedmesh.M
 	if asym != nil {
 		return nil, true, fmt.Errorf("%w: asymmetric chamfer is not certified for a loft cap", decaderr.ErrUnsupported)
 	}
-	z0, z1 := pl.Frame0.Origin().Z, pl.Frame1.Origin().Z
-	if err := loftcylinder.BindLoftCapSetback(z0, z1, d, dDelta); err != nil {
+	if err := loftcylinder.BindLoftCapSetback(side.Z0, side.Z1, d, dDelta, sharp); err != nil {
 		return nil, true, err
 	}
 	mesh, err := mesher.VerifyAll(ctx, b, 0.1)
 	if err != nil {
 		return nil, true, err
 	}
-	if !slices.Equal(mesh.Vertices, pl.Verts) || !slices.Equal(mesh.Triangles, pl.Tris) ||
-		len(mesh.Source) != len(pl.Tris) || !mesh.BoundaryOK || !mesh.SymDiffOK {
+	if !slices.Equal(mesh.Vertices, shell.verts) || !slices.Equal(mesh.Triangles, shell.tris) ||
+		len(mesh.Source) != len(shell.tris) || !mesh.BoundaryOK || !mesh.SymDiffOK {
 		return nil, true, fmt.Errorf("%w: the loft has no matching proven held mesh", decaderr.ErrUnsupported)
 	}
 	_, diameter, err := booloperand.PairChord(ctx, b, b)
 	if err != nil {
 		return nil, true, err
 	}
-	fp := facetedrecord.Payload{Verts: pl.Verts, Tris: pl.Tris, Src: make([]int, len(pl.Tris)),
-		VertexBound: make([]float64, len(pl.Verts)), MeshBound: mesh.Bound, VolSymDiff: mesh.VolSymDiff,
+	fp := facetedrecord.Payload{Verts: shell.verts, Tris: shell.tris, Src: make([]int, len(shell.tris)),
+		VertexBound: make([]float64, len(shell.verts)), MeshBound: mesh.Bound, VolSymDiff: mesh.VolSymDiff,
 		AreaSlack: mesh.AreaSlack, DPair: diameter, Xform: r3.Identity()}
 	for i := range fp.VertexBound {
 		fp.VertexBound[i] = mesh.Bound
@@ -264,7 +315,7 @@ func HeldLoftCapChamfer(ctx context.Context, env topo.Env, mesher verifiedmesh.M
 			fp.Groups = append(fp.Groups, g)
 		}
 		fp.Src[i] = group
-		if i < pl.Walls && pl.Cell[i][0] == 1 {
+		if shell.bore(i) {
 			if boreGroup >= 0 && boreGroup != group {
 				return nil, true, fmt.Errorf("%w: the loft bore wall is not one face", decaderr.ErrUnsupported)
 			}
@@ -276,8 +327,8 @@ func HeldLoftCapChamfer(ctx context.Context, env topo.Env, mesher verifiedmesh.M
 	if capGroups[0] < 0 || capGroups[1] < 0 {
 		return nil, true, fmt.Errorf("%w: the loft has no cap faces", decaderr.ErrUnsupported)
 	}
-	side := loftcylinder.ChamferSideSource{Outer: outer, CapGroups: capGroups, BoreGroup: boreGroup, Z0: z0, Z1: z1}
-	body, err := loftcylinder.ChamferLoftCaps(ctx, env, fp, side, inner, d)
+	side.CapGroups, side.BoreGroup, side.Sharp = capGroups, boreGroup, sharp
+	body, err := loftcylinder.ChamferLoftCaps(ctx, env, fp, side, shell.inner, d)
 	if err != nil {
 		return nil, true, fmt.Errorf("loft cap chamfer: %w", err)
 	}

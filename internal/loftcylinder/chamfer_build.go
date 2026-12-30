@@ -92,10 +92,6 @@ func chamferCaps(ctx context.Context, env topo.Env, fp facetedrecord.Payload,
 		Outer: source.Outer, CapGroups: source.CapGroups, BoreGroup: source.BoreGroup,
 		Z0: source.Z0, Z1: source.Z1,
 	}
-	groups, err := ChamferSideGroups(fp, sideSource)
-	if err != nil {
-		return nil, err
-	}
 	mesh := &facetedrecord.JoinedMesh{Verts: append([]r3.Vec(nil), fp.Verts...),
 		Groups: append([]facetedrecord.Group(nil), fp.Groups...)}
 	bounds := append([]float64(nil), fp.VertexBound...)
@@ -105,13 +101,13 @@ func chamferCaps(ctx context.Context, env topo.Env, fp facetedrecord.Payload,
 		}
 	}
 	middleFirst := len(mesh.Tris)
-	clipped, err := ChamferClipSide(ctx, mesh, &bounds, fp, sideSource, groups, setback)
+	clipped, err := chamferClipStrips(ctx, mesh, &bounds, fp, sideSource, setback)
 	if err != nil {
 		return nil, err
 	}
 	middle := [2]int{middleFirst, len(mesh.Tris)}
 	if !active[1] {
-		if err := ChamferRestoreTop(mesh, fp, sideSource, groups, clipped.Rings[1]); err != nil {
+		if err := ChamferRestoreTop(mesh, fp, sideSource, clipped.Groups, clipped.Rings[1]); err != nil {
 			return nil, err
 		}
 	}

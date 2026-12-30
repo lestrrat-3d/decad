@@ -15,35 +15,49 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// BindLoftCapSetback admits one equal setback d for the two cap bands of a
-// held loft between the axial levels z0 and z1. dDelta, the setback's
-// asymmetric part, must be zero. The exact band levels z0+d and z1−d must be
-// ordered, and d must move each float cap level.
-func BindLoftCapSetback(z0, z1, d, dDelta float64) error {
+// BindLoftCapSetback admits one equal setback d for the cap bands of a held
+// loft between the axial levels z0 and z1; a cap marked sharp has no band.
+// dDelta, the setback's asymmetric part, must be zero. The exact band levels
+// z0+d and z1−d, or the sharp cap's own level, must be ordered, and d must
+// move each chamfered float cap level.
+func BindLoftCapSetback(z0, z1, d, dDelta float64, sharp [2]bool) error {
 	if dDelta != 0 || d <= 0 || !proofbound.FiniteVec(r3.Vec{X: d, Y: z0, Z: z1}) {
 		return fmt.Errorf("%w: loft cap setback has no exact millimeter magnitude", decaderr.ErrUnsupported)
 	}
-	start := new(big.Rat).Add(proofarith.FloatRat(z0), proofarith.FloatRat(d))
-	end := new(big.Rat).Sub(proofarith.FloatRat(z1), proofarith.FloatRat(d))
-	if start.Cmp(end) >= 0 || z0+d == z0 || z1-d == z1 {
+	levels := chamferBandLevels(z0, z1, d, sharp)
+	if levels[0].Cmp(levels[1]) >= 0 || !sharp[0] && z0+d == z0 || !sharp[1] && z1-d == z1 {
 		return fmt.Errorf("%w: loft cap bands reach each other or round onto a cap", decaderr.ErrUnsupported)
 	}
 	return nil
 }
 
-// ChamferLoftCaps builds the equal-setback chamfer of both outer cap loops of
-// a held loft shell (agent-docs/loft-design.md §19). fp is the held mesh of
+// chamferBandLevels are the exact levels the side strips are clipped at: the
+// setback inside a chamfered cap, and a sharp cap's own level.
+func chamferBandLevels(z0, z1, d float64, sharp [2]bool) [2]*big.Rat {
+	levels := [2]*big.Rat{proofarith.FloatRat(z0), proofarith.FloatRat(z1)}
+	if !sharp[0] {
+		levels[0] = new(big.Rat).Add(levels[0], proofarith.FloatRat(d))
+	}
+	if !sharp[1] {
+		levels[1] = new(big.Rat).Sub(levels[1], proofarith.FloatRat(d))
+	}
+	return levels
+}
+
+// ChamferLoftCaps builds the equal-setback chamfer of the outer cap loops of
+// a held loft shell that side.Sharp does not mark (agent-docs/loft-design.md §19). fp is the held mesh of
 // a solid Loft with exact horizontal caps at side.Z0 and side.Z1 and the
 // Loft's verified boundary, occupied-volume and area allowances. side.Outer
 // pairs each start-cap station with its end-cap station, counterclockwise
-// from +Z, and the side between two consecutive pairs is the Loft's
-// two-triangle cell. side.BoreGroup is -1 for a shell without holes, or the
+// from +Z, and the side between two consecutive pairs is one two-triangle
+// cell, or a stack of them through the rings side.Between, ordered upward at
+// horizontal levels. side.BoreGroup is -1 for a shell without holes, or the
 // one group of a bore wall whose start and end rims are inner[0] and inner[1];
 // the bore wall and both rims are kept whole.
 //
 // The result denotes the solid C cut from the held shell H: its side strips
-// are clipped at the exact levels z0+d and z1−d, each cap is replaced by the
-// chorded inward offset of its held outline, and a bevel band joins each
+// are clipped at the exact levels z0+d and z1−d, each chamfered cap is replaced
+// by the chorded inward offset of its held outline, and a bevel band joins each
 // inset loop to its clipped side ring. The audits prove C ⊂ H, so C = H∩C.
 // For the true Loft S, (S∩C) △ C lies inside S △ H, so the result's
 // occupied-volume bound adds the Loft's to the clip rounding; its boundary
@@ -75,10 +89,6 @@ func ChamferLoftCaps(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 			return nil, fmt.Errorf("%w: loft cap %d does not tile its held outline", decaderr.ErrUnsupported, capIndex)
 		}
 	}
-	groups, err := ChamferSideGroups(fp, side)
-	if err != nil {
-		return nil, err
-	}
 	mesh := &facetedrecord.JoinedMesh{Verts: append([]r3.Vec(nil), fp.Verts...),
 		Groups: append([]facetedrecord.Group(nil), fp.Groups...)}
 	bounds := append([]float64(nil), fp.VertexBound...)
@@ -88,7 +98,7 @@ func ChamferLoftCaps(ctx context.Context, env topo.Env, fp facetedrecord.Payload
 		}
 	}
 	middleFirst := len(mesh.Tris)
-	clipped, err := ChamferClipSide(ctx, mesh, &bounds, fp, side, groups, setback)
+	clipped, err := chamferClipStrips(ctx, mesh, &bounds, fp, side, setback)
 	if err != nil {
 		return nil, err
 	}
@@ -115,6 +125,22 @@ func chamferHeldShell(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 	var bands [2][2]int
 	maxInset := 0.0
 	for capIndex := range 2 {
+		capGroup, role := side.CapGroups[capIndex], provenance.RoleCapStart
+		if capIndex == 1 {
+			role = provenance.RoleCapEnd
+		}
+		if side.Sharp[capIndex] {
+			// The kept cap is still this body's cap.
+			mesh.Groups[capGroup].Origins = append(append([]provenance.Ref(nil), mesh.Groups[capGroup].Origins...),
+				provenance.Ref{Producer: env.Ref, Role: role})
+			inset[capIndex] = side.Outer[capIndex]
+			for i, group := range fp.Src {
+				if group == side.CapGroups[capIndex] {
+					mesh.Add(fp.Tris[i], group)
+				}
+			}
+			continue
+		}
 		if !BoreRingSimple(ctx, mesh.Verts, clipped.Rings[capIndex]) {
 			return nil, fmt.Errorf("%w: loft side level is not one simple outer ring", decaderr.ErrUnsupported)
 		}
@@ -156,11 +182,6 @@ func chamferHeldShell(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 		if err := ChamferHeldOutlineGap(ctx, mesh.Verts, side.Outer[capIndex], inset[capIndex], fp.MeshBound); err != nil {
 			return nil, err
 		}
-		capGroup := side.CapGroups[capIndex]
-		role := provenance.RoleCapStart
-		if capIndex == 1 {
-			role = provenance.RoleCapEnd
-		}
 		mesh.Groups[capGroup].Origins = append(append([]provenance.Ref(nil), mesh.Groups[capGroup].Origins...),
 			provenance.Ref{Producer: env.Ref, Role: role})
 		capTris, err := ChamferCapTriangles(ctx, mesh.Verts, inset[capIndex], inner[capIndex], capIndex == 0)
@@ -193,6 +214,9 @@ func chamferHeldShell(ctx context.Context, env topo.Env, fp facetedrecord.Payloa
 	ideal := chamferIdealVertices(mesh.Verts, clipped)
 	var bandSideEdges [2]map[[2]int]struct{}
 	for capIndex := range 2 {
+		if side.Sharp[capIndex] {
+			continue
+		}
 		capLevel := proofarith.FloatRat(side.Z0)
 		sideLevel := new(big.Rat).Add(capLevel, proofarith.FloatRat(setback))
 		if capIndex == 1 {

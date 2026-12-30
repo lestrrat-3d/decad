@@ -11,54 +11,74 @@ import (
 )
 
 // ChamferSelectsOuterLoops checks that edges are exactly the two complete
-// outer cap loops of body. Each of start and end must be the origin of one
-// face, and the first loop of each such face must walk its recorded outer
-// ring (ChamferCapWalk). It never interprets an arbitrary faceted edge as an
-// offset carrier.
+// outer cap loops of the current body, walked on the audited rings outer.
+// Split cap roles, repeated edges, and any bore or side edge refuse; ownership
+// is checked by the caller's selector resolution.
 func ChamferSelectsOuterLoops(body *topo.Body, start, end provenance.Ref,
 	edges []*topo.Edge, verts []r3.Vec, outer [2][]int) error {
+	sharp, err := ChamferSelectsCapLoops(body, start, end, edges, verts, outer)
+	if err == nil && (sharp[0] || sharp[1]) {
+		return fmt.Errorf("%w: loft/cylinder chamfer needs both complete outer cap loops", decaderr.ErrUnsupported)
+	}
+	return err
+}
+
+// ChamferSelectsCapLoops is ChamferSelectsOuterLoops for one complete outer
+// cap loop or both. It reports the caps the selection leaves sharp.
+func ChamferSelectsCapLoops(body *topo.Body, start, end provenance.Ref,
+	edges []*topo.Edge, verts []r3.Vec, outer [2][]int) ([2]bool, error) {
+	var none [2]bool
 	var caps [2]*topo.Face
 	for _, face := range topobuild.Faces(body) {
 		for _, origin := range face.Origins {
 			if origin == start {
 				if caps[0] != nil {
-					return fmt.Errorf("%w: loft/cylinder start cap is split", decaderr.ErrUnsupported)
+					return none, fmt.Errorf("%w: loft/cylinder start cap is split", decaderr.ErrUnsupported)
 				}
 				caps[0] = face
 			}
 			if origin == end {
 				if caps[1] != nil {
-					return fmt.Errorf("%w: loft/cylinder end cap is split", decaderr.ErrUnsupported)
+					return none, fmt.Errorf("%w: loft/cylinder end cap is split", decaderr.ErrUnsupported)
 				}
 				caps[1] = face
 			}
 		}
 	}
 	if caps[0] == nil || caps[1] == nil {
-		return fmt.Errorf("%w: loft/cylinder result has no current cap faces", decaderr.ErrUnsupported)
+		return none, fmt.Errorf("%w: loft/cylinder result has no current cap faces", decaderr.ErrUnsupported)
 	}
 	selected := make(map[*topo.Edge]struct{}, len(edges))
 	for _, edge := range edges {
 		selected[edge] = struct{}{}
 	}
 	if len(selected) != len(edges) {
-		return fmt.Errorf("%w: loft/cylinder chamfer repeats an edge", decaderr.ErrUnsupported)
+		return none, fmt.Errorf("%w: loft/cylinder chamfer repeats an edge", decaderr.ErrUnsupported)
 	}
+	var sharp [2]bool
 	for endCap, face := range caps {
 		if len(face.Loops) == 0 || !ChamferCapWalk(face.Loops[0], verts, outer[endCap], endCap == 0) {
-			return fmt.Errorf("%w: loft/cylinder cap %d has no outer loop", decaderr.ErrUnsupported, endCap)
+			return none, fmt.Errorf("%w: loft/cylinder cap %d has no outer loop", decaderr.ErrUnsupported, endCap)
 		}
+		taken := 0
 		for _, ce := range face.Loops[0].CoEdges {
-			if _, yes := selected[ce.Edge]; !yes {
-				return fmt.Errorf("%w: loft/cylinder chamfer needs both complete outer cap loops", decaderr.ErrUnsupported)
+			if _, yes := selected[ce.Edge]; yes {
+				delete(selected, ce.Edge)
+				taken++
 			}
-			delete(selected, ce.Edge)
 		}
+		if taken != 0 && taken != len(face.Loops[0].CoEdges) {
+			return none, fmt.Errorf("%w: loft/cylinder chamfer needs both complete outer cap loops", decaderr.ErrUnsupported)
+		}
+		sharp[endCap] = taken == 0
 	}
 	if len(selected) != 0 {
-		return fmt.Errorf("%w: loft/cylinder chamfer selection includes a bore or side edge", decaderr.ErrUnsupported)
+		return none, fmt.Errorf("%w: loft/cylinder chamfer selection includes a bore or side edge", decaderr.ErrUnsupported)
 	}
-	return nil
+	if sharp[0] && sharp[1] {
+		return none, fmt.Errorf("%w: loft/cylinder chamfer selects no cap loop", decaderr.ErrUnsupported)
+	}
+	return sharp, nil
 }
 
 // ChamferCapWalk checks that public coedges partition the audited ring once

@@ -192,6 +192,9 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 				return Result{Body: body}, err
 			}
 		}
+		if body, recognized, err := SectionsCapChamfer(ctx, env, hooks.Verified, b, fp, edges, dmm, dDelta, asym); recognized || err != nil {
+			return Result{Body: body}, err
+		}
 		node, recognized, err := crossbore.MouthChamfer(ctx, env, b, fp, edges, dmm, dDelta, asym != nil)
 		if recognized || err != nil {
 			return Result{Body: node}, err
