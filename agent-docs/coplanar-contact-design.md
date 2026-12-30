@@ -2147,7 +2147,35 @@ Readings of the result are no looser than those of the mesh Boolean it replaces:
 
 The body keeps the ordinary Boolean result as its second shape, as in §29.6.
 
-### 29.11 Tests
+### 29.11 A round post on a bored Revolve
+
+Input class (`revolvebore.PrepareBoss`): a `Union`, in either order, of the result of an axial prism bore through a
+linear Revolve (`revolvebore.Payload` without a post) and a solid round prism that
+
+- stands parallel to the axis, with its section and levels exact in the axial frame,
+- lies strictly inside the meridian's smallest radius,
+- keeps clear of the bore's outline (`prismcells.CircleClear`) and shares no interior with it
+  (`prismcells.SectionsApart`), and
+- starts within the Revolve's length and ends past exactly one of its flat ends.
+
+The part of the post within the Revolve's length lies in the solid, so the result is the bored Revolve with a hole in
+that end's face, the post's wall past it and the post's far cap. Every face is analytic and volume, area, centroid,
+box and inertia are read from the records. `internal/revolveboretess` meshes the post's part as a third source and
+sews its foot's rim into the end's cap. The post's far cap keeps the name it had on the post: the map into the axial
+frame says whether it turned the post over (`Boss.Reversed`).
+
+**Kept mesh Boolean.** The result sets `hooks.Partial` and `hooks.FinerMesh`, so the mesh Boolean of the pair is built
+on its first read. Where the post's cap is flush with the other end, that Boolean answers with a shifted result, and
+`keepMesh` keeps it all the same (`standsForShift`): its bounds and warnings state the shift. Later Booleans,
+`ScaledAt` and `MoveFace` read it, and `Verify` reads from it each survey that the record does not run. The record's
+meshes are asked at no coarser chord than that Boolean's operand (`MeshChord`), so a distance reading is no looser.
+The same chord lets `Verify` skip the kept result for an overlap that the record has already proven: that result
+cannot narrow the overlap's volume, so the pair is read once.
+
+A post across the bore, past the smallest radius or past both ends, a section that is no whole circle, and a second
+post keep the mesh Boolean.
+
+### 29.12 Tests
 
 | Test | Fixture | Asserts |
 |---|---|---|
@@ -2208,3 +2236,9 @@ The body keeps the ordinary Boolean result as its second shape, as in §29.6.
 | `TestRd7690b733053ec23` | a tool drawn at 0.1 that ends at the float beside the plate's top | no turned hole |
 | `TestR71248b72424b9216` | a plane under steps, mirrors, a shared rounded turn, steps that round and a relative map that stretches the normal | the exact lift of the plane, or a refusal |
 | `TestR8f8a45debb5e08f9` | a hole that touches the rims of the flat ends from inside, and one that crosses them | not the record: a refusal or a mesh whose stated bound holds the true volume |
+| `TestR3d1f6b0a94c25e71` | a square-bored frustum and a post past its top, mid-height to its top, past its bottom and on its top | the exact volume and box, nine faces, `Verify` Sound, the wall survey read from the kept result, a move and a scale |
+| `TestRa8c4e1d93b60f275` | the joined post, then a second post | the volume within its bound |
+| `TestR7f93a2c60d1e85b4` | posts past the smallest radius, across the bore and past both ends | the mesh Boolean's bounded volume |
+| `TestRc60a9e4f1b72d538` | the bored frustum alone | exact volume and `Verify` Sound |
+| `TestR5a0e7c31d9b24f68` | a post given upright and turned over, then the joined body turned over | the post's surviving cap keeps its source name and the buried cap's name selects nothing |
+| `TestR2b7e40d9c1a85f63` | a proven overlap with a wide bound, on a record that states surveys and on another | the second shape is built only for the other |

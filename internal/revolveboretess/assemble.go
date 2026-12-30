@@ -121,6 +121,14 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 		topobuild.SetFaceBound(mesh, result, src.Tool.FaceBound[face])
 	}
 	parts := []movedPart{{src.Host, src.HostProjection, hostEnd}, {src.Tool, src.ToolProjection, len(mesh.Triangles)}}
+	bossOffset := len(mesh.Vertices)
+	if src.Boss != nil {
+		part, err := addBoss(ctx, mesh, p, src, byRole, faceRole, radius, proofs)
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, part)
+	}
 	axis := src.ProjectionAxis
 	caps := flatCaps{plane: newCapPlane(sweepNormal(p.Candidate.Tool), axis)}
 	for end := range 2 {
@@ -131,15 +139,73 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 		if capFace == nil {
 			return nil, fmt.Errorf("%w: bore cap face role is missing", decaderr.ErrUnsupported)
 		}
+		bound := math.Max(
+			proofbound.AbsSumUpper(src.Host.FaceBound[src.HostCaps[end]], src.HostProjection),
+			proofbound.AbsSumUpper(src.Tool.FaceBound[src.ToolCaps[end]], src.ToolProjection))
+		if src.Boss != nil && end == src.BossEnd {
+			sheet.add(mesh, src.BossRim, bossOffset, proofbound.AbsSumUpper(src.Boss.Bound, src.BossProjection))
+			bound = math.Max(bound, proofbound.AbsSumUpper(src.Boss.FaceBound[src.BossFoot], src.BossProjection))
+		}
 		if err := sheet.fill(ctx, mesh, capFace); err != nil {
 			return nil, err
 		}
 		caps.faces = append(caps.faces, capFace)
-		topobuild.SetFaceBound(mesh, capFace, math.Max(
-			proofbound.AbsSumUpper(src.Host.FaceBound[src.HostCaps[end]], src.HostProjection),
-			proofbound.AbsSumUpper(src.Tool.FaceBound[src.ToolCaps[end]], src.ToolProjection)))
+		topobuild.SetFaceBound(mesh, capFace, bound)
 	}
 	return finish(ctx, mesh, parts, []flatCaps{caps}, proofs)
+}
+
+// addBoss adds the post's faces other than its foot, whose rim the caller sews into the end the post stands on.
+func addBoss(ctx context.Context, mesh *topo.Mesh, p revolvebore.Payload, src Sources, byRole map[string]*topo.Face,
+	faceRole func(*topo.Face) string, radius *big.Rat, proofs bool) (movedPart, error) {
+	if proofs && !src.Boss.SymDiffOK {
+		return movedPart{}, fmt.Errorf("%w: bore source meshes lack volume proofs", decaderr.ErrUnsupported)
+	}
+	linear, err := massmoment.PlaneMap(p.Boss.Tool.Frame, p.Boss.Tool.Xform)
+	if err != nil {
+		return movedPart{}, err
+	}
+	charge, err := massmoment.MapChargeOf(linear)
+	if err != nil {
+		return movedPart{}, err
+	}
+	bound, projection := proofarith.FloatRat(src.Boss.Bound), proofarith.FloatRat(src.BossProjection)
+	if bound == nil || projection == nil {
+		return movedPart{}, fmt.Errorf("%w: boss source mesh clearance is not finite", decaderr.ErrUnsupported)
+	}
+	local, ok := radiusAfterWorldAllowance(radius, charge.Stretch, proofarith.FloatRat(src.Host.Bound), bound,
+		proofarith.FloatRat(src.HostProjection), projection)
+	if !ok || local.Sign() <= 0 || !revolvebore.InsideRadius(p.Boss.Tool.Profile.Outer, proofbound.RatFloatDown(local)) {
+		return movedPart{}, fmt.Errorf("%w: bore source meshes lack strict radial clearance", decaderr.ErrUnsupported)
+	}
+	if src.BossProjection > 0 {
+		if err := auditMesh(ctx, src.Boss, proofbound.AbsSumUpper(src.Boss.CoordBound, src.BossProjection), proofs, nil, nil); err != nil {
+			return movedPart{}, err
+		}
+	}
+	offset := len(mesh.Vertices)
+	mesh.Vertices = append(mesh.Vertices, src.Boss.Vertices...)
+	far := "capStart"
+	if p.Boss.High {
+		far = "capEnd"
+	}
+	for i, tri := range src.Boss.Triangles {
+		face := src.Boss.Source[i]
+		if face == src.BossFoot {
+			continue
+		}
+		role := "side(2,0)"
+		if faceRole(face) != "side(0,0)" {
+			role = far
+		}
+		result := byRole[role]
+		if result == nil {
+			return movedPart{}, fmt.Errorf("%w: boss face role is missing", decaderr.ErrUnsupported)
+		}
+		topobuild.AddTriangle(mesh, [3]int{tri[0] + offset, tri[1] + offset, tri[2] + offset}, result)
+		topobuild.SetFaceBound(mesh, result, src.Boss.FaceBound[face])
+	}
+	return movedPart{src.Boss, src.BossProjection, len(mesh.Triangles)}, nil
 }
 
 // movedPart is a source mesh and how far its cap vertices move onto the shared cap plane. The assembled mesh holds the

@@ -32,6 +32,9 @@ type Shapes struct {
 	// Slanted reports whether the cut of n is sure to have a facet that squares to no axis. Such a cut has no concave-radius
 	// survey (agent-docs/orthogonal-design.md, Wall survey §4).
 	Slanted func(n *topo.Body) bool
+	// Surveys reports whether the cut of n answers each survey that n's own shape does not run at all, whether the
+	// cut decides it or not.
+	Surveys func(n *topo.Body) bool
 }
 
 // pairKey names two live bodies by their places, the earlier one first.
@@ -140,6 +143,11 @@ func (s Shapes) open(ctx context.Context, found *verifyrun.Report, cfg verifyopt
 			// No second shape can answer it (keepSharpCorner).
 		case d.Pair != nil:
 			for _, n := range []*topo.Body{d.Pair.A, d.Pair.B} {
+				// A record that states Surveys is read at a chord no coarser than its second shape's, so that shape cannot
+				// narrow the volume of an overlap that the record has already proven.
+				if d.Code == report.DiagMeasurementBeyondTolerance && s.Surveys != nil && s.Surveys(n) && overlaps(found, d.Pair) {
+					continue
+				}
 				q := of(n)
 				q.pair = append(q.pair, d)
 			}
@@ -176,6 +184,16 @@ func (s Shapes) open(ctx context.Context, found *verifyrun.Report, cfg verifyopt
 		}
 	}
 	return open, nil
+}
+
+// overlaps reports whether found proves that the two bodies of pair interfere.
+func overlaps(found *verifyrun.Report, pair *report.DiagnosticPairOf[*topo.Body]) bool {
+	for _, x := range found.Diagnostics {
+		if x.Status == report.Interfering && x.Pair != nil && x.Pair.A == pair.A && x.Pair.B == pair.B {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *reading) key(a, b *topo.Body) pairKey {
@@ -342,6 +360,9 @@ func (r *reading) readAgain(ctx context.Context, open map[*topo.Body]*questions,
 	return back, nil
 }
 
+// surveys reports whether n's second shape also answers the surveys its own record does not run.
+func (r *reading) surveys(n *topo.Body) bool { return r.Surveys != nil && r.Surveys(n) }
+
 // readRows answers what the rows of found leave open. A run on one cut alone reads no pair.
 func (r *reading) readRows(ctx context.Context, found *verifyrun.Report, open map[*topo.Body]*questions) error {
 	for i, n := range r.live {
@@ -383,14 +404,14 @@ func (r *reading) readRows(ctx context.Context, found *verifyrun.Report, open ma
 		named := nameFaces(c, n)
 		if len(q.core) == 0 {
 			took := false
-			if found.Bodies[i], took = merge(found.Request, own, own, c, q, named); took {
+			if found.Bodies[i], took = merge(found.Request, own, own, c, q, named, r.surveys(n)); took {
 				r.usedCut[i] = true
 			}
 			continue
 		}
 		c.Body, c.AsCut, r.usedCut[i] = n, true, true
 		if valid {
-			found.Bodies[i], _ = merge(found.Request, c, own, c, q, named)
+			found.Bodies[i], _ = merge(found.Request, c, own, c, q, named, r.surveys(n))
 			keepSharpCorner(found.Bodies[i], own, report.DiagSharpInnerCorner)
 			keepSharpCorner(found.Bodies[i], own, report.DiagSharpOuterCorner)
 			continue
@@ -459,18 +480,23 @@ func nameFaces(r *row, own *topo.Body) bool {
 }
 
 // merge is core, which is own or cut, with own's surveys. A survey that q leaves open is cut's where cut decides it, and
-// merge reports whether any is. named says that the faces cut lists are own's.
-func merge(req report.VerifyRequest, core, own, cut *row, q *questions, named bool) (*row, bool) {
+// merge reports whether any is. named says that the faces cut lists are own's. Where all is set, a survey that own does
+// not run at all is cut's too.
+func merge(req report.VerifyRequest, core, own, cut *row, q *questions, named, all bool) (*row, bool) {
 	r := *core
 	r.Wall, r.Undercut, r.ConcaveRadius = own.Wall, own.Undercut, own.ConcaveRadius
 	took := false
-	if len(q.wall) > 0 && decided(cut.Wall.Assessment) && (!decided(own.Wall.Assessment) || len(cut.Wall.Diagnostics) == 0) {
+	unrun := func(found []diagnostic) bool {
+		return all && slices.ContainsFunc(found, func(d diagnostic) bool { return d.Code == report.DiagUnsupportedSurveyPayload })
+	}
+	if len(q.wall) > 0 && (unrun(own.Wall.Diagnostics) ||
+		decided(cut.Wall.Assessment) && (!decided(own.Wall.Assessment) || len(cut.Wall.Diagnostics) == 0)) {
 		r.Wall, took = cut.Wall, true
 		r.Wall.Request, r.Wall.AsCut = req.Wall, true
 	}
 	// A face proven on the own shape stays proven, so an answer that does not name it is not taken.
 	lost := slices.ContainsFunc(own.Undercut.Faces, func(f *topo.Face) bool { return !named || !slices.Contains(cut.Undercut.Faces, f) })
-	if len(q.pull) > 0 && decided(cut.Undercut.Assessment) && !lost {
+	if len(q.pull) > 0 && (unrun(own.Undercut.Diagnostics) || decided(cut.Undercut.Assessment)) && !lost {
 		r.Undercut, took = cut.Undercut, true
 		r.Undercut.Request, r.Undercut.AsCut = req.Undercut, true
 	}

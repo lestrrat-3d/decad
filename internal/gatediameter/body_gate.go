@@ -18,6 +18,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/patchchain"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/slantprism"
@@ -326,6 +327,9 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 		// without a section displacement: each point carries its own gap,
 		// sectionDelta included, so the exact model's coverage decides nothing.
 		return handledGate(keptDiameter(budget, body, revolvePoints(budget, payload)))
+	case revolvebore.Payload:
+		// The bore stays inside the turned part and a post only adds to it.
+		return handledGate(keptDiameter(budget, body, revolvePoints(budget, payload.Candidate.Revolve)))
 	case revolveinset.Payload:
 		if payload.Host != nil {
 			// The holes stay clear of the host's farthest points, and a boss only adds to the body.

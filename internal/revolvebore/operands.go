@@ -2,9 +2,7 @@
 package revolvebore
 
 import (
-	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
-	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -25,15 +23,8 @@ func Operands(target, tool *topo.Body) (revolveplan.Payload, prismrecord.Payload
 		rp.Ax.Snap != (revolveaxis.SnapAllow{}) || rp.Ax.RadialAdmitAllow != 0 {
 		return revolveplan.Payload{}, prismrecord.Payload{}, false
 	}
-	pp, ok := tool.Payload.(prismrecord.Payload)
-	if !ok || pp.SurfaceResult || pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 ||
-		!(pp.Z0 < pp.Z1) || len(pp.Profile.Holes) != 0 || len(pp.BlendSegs) != 0 || pp.BlendKind != "" ||
-		len(pp.Profile.Outer.Segments) == 0 || !classbgeom.NaturalRecord([]sectionrecord.LoopRecord{pp.Profile.Outer}) {
-		return revolveplan.Payload{}, prismrecord.Payload{}, false
-	}
-	den0, den1 := pp.DenotedZ0(), pp.DenotedZ1()
-	z0, z1 := proofarith.FloatRat(pp.Z0), proofarith.FloatRat(pp.Z1)
-	if den0 == nil || den1 == nil || z0 == nil || z1 == nil || den0.Cmp(z0) != 0 || den1.Cmp(z1) != 0 {
+	pp, ok := toolOperand(tool)
+	if !ok {
 		return revolveplan.Payload{}, prismrecord.Payload{}, false
 	}
 	for _, segment := range pp.Profile.Outer.Segments {

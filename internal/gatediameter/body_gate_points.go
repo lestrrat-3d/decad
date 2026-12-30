@@ -18,6 +18,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -381,6 +382,11 @@ func BodyGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *to
 		return vertexGatePoints(budget, body, 0)
 	case revolveplan.Payload:
 		if g, ok, err := keptPoints(budget, body, revolvePoints(budget, pl)); err != nil || ok {
+			return g, ok, err
+		}
+		return vertexGatePoints(budget, body, 0)
+	case revolvebore.Payload:
+		if g, ok, err := keptPoints(budget, body, revolvePoints(budget, pl.Candidate.Revolve)); err != nil || ok {
 			return g, ok, err
 		}
 		return vertexGatePoints(budget, body, 0)

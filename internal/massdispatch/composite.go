@@ -24,6 +24,9 @@ func compositeOf(payload topo.Payload) (massmoment.Composite, bool) {
 	case revolvebore.Payload:
 		c.Revolves = []massmoment.RevolveRecord{p.Candidate.Revolve.MassRecord()}
 		c.PrismHoles = []massmoment.PrismRecord{p.Candidate.Tool.MassRecord()}
+		if p.Boss != nil {
+			c.Prisms = []massmoment.PrismRecord{p.Boss.Tool.MassRecord()}
+		}
 	case revolveinset.Payload:
 		if p.Host == nil {
 			c.Prisms = []massmoment.PrismRecord{p.Prism.MassRecord()}

@@ -25,6 +25,13 @@ type Sources struct {
 	HostRims, ToolRims             [2][]int
 	HostProjection, ToolProjection float64
 	ProjectionAxis                 int
+	// Boss is the mesh of the part of a post past the end it stands on, and nil without one. BossFoot is its cap on
+	// that end, BossRim that cap's rim and BossEnd the index of the end, 0 the Low one.
+	Boss           *topo.Mesh
+	BossFoot       *topo.Face
+	BossRim        []int
+	BossEnd        int
+	BossProjection float64
 }
 
 // sourceLevel is the level a turned source is meshed at. Its volume proof goes into the result's, so a result with
@@ -41,6 +48,9 @@ func sourceLevel(proofs bool) revolvetess.Level {
 func BuildSources(ctx context.Context, body *topo.Body, payload revolvebore.Payload, chord float64, proofs bool) (Sources, error) {
 	var result Sources
 	c := payload.Candidate
+	if payload.MeshChord > 0 {
+		chord = math.Min(chord, payload.MeshChord)
+	}
 	env := topo.Env{Doc: &topo.Document{}, Ref: body.Origin.Producer, Alloc: ScratchAlloc{}}
 	host, err := revolveplan.Build(ctx, env, c.Revolve, freeform.NewFreeformWork())
 	if err != nil {
@@ -93,7 +103,43 @@ func BuildSources(ctx context.Context, body *topo.Body, payload revolvebore.Payl
 		result.HostProjection = math.Max(result.HostProjection, hostProjection)
 		result.ToolProjection = math.Max(result.ToolProjection, toolProjection)
 	}
+	if payload.Boss != nil {
+		if err := result.addBoss(ctx, env, *payload.Boss, c.Meridian, chord, proofs); err != nil {
+			return Sources{}, err
+		}
+	}
 	return result, nil
+}
+
+// addBoss meshes the post of a bored Revolve and bounds its foot's projection onto the end it stands on.
+func (s *Sources) addBoss(ctx context.Context, env topo.Env, boss revolvebore.Boss, mer revolvebore.Meridian,
+	chord float64, proofs bool) error {
+	post, err := prismrecord.Build(ctx, env, boss.Tool, freeform.NewFreeformWork())
+	if err != nil {
+		return err
+	}
+	s.Boss, err = prismtess.Build(ctx, post, boss.Tool,
+		func(loop, seg int) string { return fmt.Sprintf("side(%d,%d)", loop, seg) }, chord, proofs, nil, 0)
+	if err != nil {
+		return err
+	}
+	level, foot := mer.Low, "capEnd"
+	if boss.High {
+		level, foot, s.BossEnd = mer.High, "capStart", 1
+	}
+	s.BossFoot = topobuild.FacesByRole(post)[foot]
+	if s.BossFoot == nil {
+		return fmt.Errorf("%w: boss source cap is missing", decaderr.ErrUnsupported)
+	}
+	if s.BossRim, err = capRim(s.Boss, s.BossFoot); err != nil {
+		return err
+	}
+	bound, axis, ok := capProjectionBound(boss.Tool, level, capPoints(s.Boss, s.BossFoot))
+	if !ok || axis != s.ProjectionAxis {
+		return fmt.Errorf("%w: boss cap projection is not bounded", decaderr.ErrUnsupported)
+	}
+	s.BossProjection = bound
+	return nil
 }
 
 func capPoints(mesh *topo.Mesh, face *topo.Face) []r3.Vec {

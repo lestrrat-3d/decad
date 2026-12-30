@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/threadpart"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/verifyrun"
@@ -519,8 +520,8 @@ func sameSolids(read map[*topo.Body]*topo.Body) map[[2]*topo.Body]measurement.Me
 	return same
 }
 
-// verifyCut is the second shape Verify may read. A drilled draft and a
-// grid edge blend keep ordinary recipes for unresolved clearance questions.
+// verifyCut is the second shape Verify may read. A drilled draft, a post on a
+// bored Revolve and a grid edge blend keep ordinary recipes for unresolved clearance questions.
 func (b *Body) verifyCut() *cutShape {
 	if b.cut != nil || b.spare == nil {
 		return b.cut
@@ -528,6 +529,10 @@ func (b *Body) verifyCut() *cutShape {
 	switch p := ownNode(b).ReadPayload().(type) {
 	case draftrecord.Payload:
 		return b.spare
+	case revolvebore.Payload:
+		if p.Boss != nil { // the wall and clearance surveys do not read a post on a bored Revolve
+			return b.spare
+		}
 	case breprecord.Payload:
 		if p.GridEdgeBlend {
 			return b.spare
@@ -574,6 +579,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 		Run: func(ctx context.Context, nodes []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
 			return verifyrun.Run(ctx, verifyHooks(ctx, d), nodes, cfg)
 		},
+		Surveys: func(n *topo.Body) bool { return standsForShift(bodyHandle(n)) },
 		Kept: func(n *topo.Body) bool {
 			b := bodyHandle(n)
 			cut := b.verifyCut()

@@ -214,6 +214,10 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 			}
 		}
 	}
+	if err == nil && !ok && op == meshbool.OpUnion {
+		a, b = left, right
+		body, ok, err = boredBoss(ctx, env, a, b, hooks)
+	}
 	if err != nil || !ok || body == nil {
 		return body, ok, err
 	}
@@ -246,6 +250,36 @@ func cavityCut(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks) 
 	}
 	*hooks.Partial, *hooks.FinerMesh = true, true
 	return body, true, ctx.Err()
+}
+
+// boredBoss stands a round post on a bored Revolve (agent-docs/coplanar-contact-design.md §29.11). The record refuses
+// some operations that the ordinary result takes, so a hit sets hooks.Partial and hooks.FinerMesh. A refusal of the
+// build is a miss, which leaves the pair to the mesh path.
+func boredBoss(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
+	if !hooks.Inset || hooks.Ordinary || hooks.MatchingFaces || hooks.Partial == nil {
+		return nil, false, nil
+	}
+	if _, ok := a.Payload.(revolvebore.Payload); !ok {
+		a, b = b, a
+	}
+	payload, ok, err := revolvebore.PrepareBoss(ctx, a, b)
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	// The post's readings and meshes are at least as fine as those of the mesh Boolean of the pair.
+	payload.MeshChord, err = booleaneval.OperandChordOf(ctx, meshbool.OpUnion, a, b, false)
+	if err != nil {
+		return nil, false, ctx.Err()
+	}
+	body, err := revolvebore.Build(ctx, env, payload)
+	if errors.Is(err, decaderr.ErrUnsupported) {
+		return nil, false, ctx.Err()
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	*hooks.Partial, *hooks.FinerMesh = true, true
+	return body, true, nil
 }
 
 // roundPrismOperands reads a concentric tube for a turned tool or for a
