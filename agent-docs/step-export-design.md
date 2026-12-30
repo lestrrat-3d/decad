@@ -68,8 +68,9 @@ representation through the same rigid placement as a solid part.
   - By proof: every face is proven to keep within the stated uncertainty (`admitStatedSTEP`), with cavities and several
     lumps allowed. This way only adds bodies to the first.
   - The way by proof takes a plane face with holes only where each hole is shown to run the other way round from the
-    outer loop (`planeHolesRunRight`): the writer turns a whole face's loops together and takes its neighbours' walks
-    from them, so a hole stated the outer loop's way would name the wrong side of a curved neighbour. A loop's direction
+    outer loop (`planeHolesRunRight`): the writer turns a face's loops together and takes its neighbours' walks
+    from them, so a hole stated the outer loop's way would name the wrong side of a curved neighbour. A hole that turns
+    alone (below) needs only a decided direction of its own. A loop's direction
     is read from its whole area, each arc's circular segment included. The check only rejects.
 - **Stated uncertainty.** An exact face is true in the file when its proven departure is at most the uncertainty the file
   states. `statedUncertainty` (`export/step.go`) is 1e-7 mm. It is written as an `UNCERTAINTY_MEASURE_WITH_UNIT` in the file's
@@ -211,6 +212,10 @@ representation through the same rigid placement as a solid part.
   the loop's first vertex, which a reflex corner reverses. A partial wall's sense follows its outward normal
   against the radial direction, and its loop is reversed when its signed area
   in the cylinder's (θ, z) parameter plane disagrees with that sense.
+  A plane's loops turn together with its first loop, except a chain of lines and arcs that is a hole inside a
+  whole-circle outer loop (`holeTurnsAlone`): that hole takes its direction from its own signed area, clockwise about
+  the outward normal. A hole whose area is inside its rounding turns with the face. A lofted cap states its circle
+  against the outward normal, and a `Cut` through it states the hole with the normal.
   A circle-loop plane and a full cylinder wall are written so that each circle runs
   counter-clockwise about the face's outward normal: a `CIRCLE` runs counter-clockwise about its own
   `Axis`, so a source coedge that walks it the other way is written as the reversed use. The exception is a
