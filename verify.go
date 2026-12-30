@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/verifyrun"
 	"github.com/lestrrat-3d/decad/report"
@@ -243,6 +244,13 @@ func (verifyPairMesher) SameSetPairBody(ctx context.Context, node *topo.Body) (*
 		return nil, err
 	}
 	return ownNode(other), nil
+}
+
+// ReadOnCut reports whether node is a record without a mesh of its own, whose open pairs Verify reads again on the
+// mesh Boolean of its operands.
+func (verifyPairMesher) ReadOnCut(node *topo.Body) bool {
+	_, ok := node.ReadPayload().(cavityrecord.Payload)
+	return ok
 }
 
 // verifyLift maps the node form of a verification report to the root handles.

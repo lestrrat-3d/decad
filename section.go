@@ -392,9 +392,12 @@ func spareSection(ctx context.Context, b *Body, plane r3.Frame) (*sketch.Sketch,
 	if err != nil || mesh == b {
 		return nil, nil, false, err
 	}
-	// Verify of b reads the record, not this mesh, so nothing else runs the mesh's checks.
-	if err := topo.SettleHeldChecks(topo.WithVerifying(ctx), ownNode(mesh)); err != nil {
-		return nil, nil, false, err
+	// Verify of b reads the record, not this mesh, so nothing else runs the mesh's checks. A cavity record's mesh is the
+	// Boolean result a caller would hold without the record, and Section of that result runs none.
+	if _, cavity := ownNode(b).ReadPayload().(cavityrecord.Payload); !cavity {
+		if err := topo.SettleHeldChecks(topo.WithVerifying(ctx), ownNode(mesh)); err != nil {
+			return nil, nil, false, err
+		}
 	}
 	s, profiles, err := mesh.Section(ctx, plane)
 	return s, profiles, true, err

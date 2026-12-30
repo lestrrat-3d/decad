@@ -1,5 +1,5 @@
-// Package cavityrecord cuts a straight-walled prism that lies strictly inside a ring torus and keeps both records: the
-// body is the torus with a closed cavity (agent-docs/prism-boolean-design.md Part N).
+// Package cavityrecord cuts a straight-walled prism that lies strictly inside a turned solid, a ring torus or a ball,
+// and keeps both records: the body is that solid with a closed cavity (agent-docs/prism-boolean-design.md Part N).
 package cavityrecord
 
 import (
@@ -56,7 +56,8 @@ func (p Payload) Bodies(ctx context.Context, env topo.Env, shown bool) ([]*topo.
 // reach of the mesh, which can then open the cavity through it and drop a face this record has.
 const wallChords = 64
 
-// Cut takes b from a where b is proven inside the ring torus a, clear of its wall. ok is false for any other pair.
+// Cut takes b from a where b is proven inside the ring torus or ball a, clear of its wall. ok is false for any other
+// pair.
 // chordOf gives the chord of the mesh Boolean of the two.
 func Cut(ctx context.Context, env topo.Env, a, b *topo.Body, chordOf func() (float64, error)) (*topo.Body, bool, error) {
 	for _, body := range []*topo.Body{a, b} {

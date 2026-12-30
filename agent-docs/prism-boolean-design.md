@@ -10042,23 +10042,31 @@ reads it. Where `Tessellate` or a later operation meets that section's clearance
 instead.
 
 
-## Part N. Closed cavity in a ring torus
+## Part N. Closed cavity in a turned solid
 
-A `Cut` of a ring torus (a Revolve through exactly one turn of one whole circle about an axis along a plane axis; a radian sweep that was
-only snapped to `Full` keeps a slit and is not admitted) by a straight-walled
-prism with no hole that lies strictly inside it keeps both records (`internal/cavityrecord`): the torus face, and the
-prism's faces turned inward as a void shell. Volume and centroid are the torus's less the prism's, and the area is the sum of both.
+A `Cut` of a ring torus or a ball by a prism that lies strictly inside it keeps both records
+(`internal/cavityrecord`): the turned solid's face, and the prism's faces turned inward as a void shell. Volume and
+centroid are the turned solid's less the prism's, and the area is the sum of both. The turned solid is a Revolve
+through exactly one turn about an axis along a plane axis; a radian sweep that was only snapped to `Full` keeps a slit
+and is not admitted. A ring torus turns one whole circle. A ball turns a half disc: one whole arc and one whole line,
+with the arc's centre and ends on the axis.
 
-**Admission.** Neither record holds a displacement. The prism's corners are mapped into the torus's plane coordinates in
-exact rationals through both placed frames. The largest distance from the axis over the prism is at a corner; the
-smallest is at least the smallest component along the corners' mean direction. With the largest height from the
-circle's centre, these bound the distance from the circle of the tube's centre over the whole prism, which must stay
-under the minor radius. What is left, less the frame's stretch, is the clearance the record holds. A tool this does not
-prove inside takes the mesh. A placement proves it again.
+**Admission.** Neither record holds a displacement. A tool these do not prove inside takes the mesh, and a placement
+proves it again. All coordinates are read as exact rationals through both placed frames.
 
-The clearance must also exceed 64 times the chord the mesh Boolean of the pair asks of the torus. Under a thinner wall
-that mesh can open the cavity to the outside and drop a face, so the record's faces could not be read from it. Such a
-pair takes the mesh route.
+- A ring torus admits a straight-walled prism with no hole. The prism's corners are mapped into the torus's plane
+  coordinates. The largest distance from the axis over the prism is at a corner; the smallest is at least the smallest
+  component along the corners' mean direction. With the largest height from the circle's centre, these bound the
+  distance from the circle of the tube's centre over the whole prism, which must stay under the minor radius. What is
+  left, less the torus frame's stretch, is the clearance the record holds.
+- A ball admits a prism bounded by whole circles, its outer loop and its holes. The ball's centre is mapped into the
+  prism's plane coordinates. With d its distance in the plane from the outer circle's centre, R the outer radius and h
+  its distance from the farther level, every point of the prism is within sqrt((d + R)^2 + h^2) of the centre. The
+  clearance is the ball's radius, less its frame's stretch, less that reach plus the prism frame's stretch.
+
+The clearance must also exceed 64 times the chord the mesh Boolean of the pair asks of the turned solid. Under a
+thinner wall that mesh can open the cavity to the outside and drop a face, so the record's faces could not be read from
+it. Such a pair takes the mesh route.
 
 **Mesh.** The record has no mesh of its own. Every tessellation, export and mesh-based point reading builds the kept
 mesh Boolean result on first use and reads it with the record's faces, so triangles, bounds and refusals are that
@@ -10067,3 +10075,7 @@ result's, whatever was asked before.
 **What reads the mesh of the pair.** The record sets `Partial`, so the mesh Boolean of the operands stays as a recipe beside
 it. `Section`, the motion verifications, `Verify`'s wall, pull and concave-radius surveys and every operation that
 refuses the record read that mesh, and pay for it then.
+
+**Verify's pairs.** `Verify` reads a pair of such a body on its own shape without the held-mesh reading
+(`heldPairVerdict`), and reads the pairs that stay open again on the mesh Boolean. Meshing the record first would repeat
+that second reading on coarser ground.
