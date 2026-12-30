@@ -453,7 +453,11 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		return nil, err
 	}
 	if curvedMiterBands(bands) {
-		total = boxVolume(mesh)
+		if total = boxVolume(mesh); proofbound.IsNonFinite(total) {
+			// A box too large to state leaves the mesh export-only.
+			mesh.SymDiffOK = false
+			return mesh, nil
+		}
 	}
 	mesh.VolSymDiff = total
 	mesh.SymDiffOK = true
