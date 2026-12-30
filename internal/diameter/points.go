@@ -117,11 +117,22 @@ func parallelScanSafe(points []r3.Vec) bool {
 func pointsContextSpatial(ctx context.Context, points []r3.Vec) (float64, bool, error) {
 	workers := min(runtime.GOMAXPROCS(0), 4)
 	work := proofbound.CarriedWork(ctx)
-	ordered, blocks, err := spatialPointBlocks(ctx, points)
+	seed, err := extremePair(ctx, points)
 	if err != nil {
 		return 0, false, err
 	}
-	seed, err := extremePair(ctx, points)
+	var ordered []spatialPoint
+	var blocks []spatialBlock
+	if work == nil {
+		// Without a carried budget nothing counts the pairs, so the scan
+		// reads only the points that can reach the seed's distance.
+		ordered, err = spatialReachPoints(ctx, points, seed)
+		if err == nil {
+			blocks, err = partitionSpatial(ctx, proofbound.NewWorkBudget(ctx), ordered)
+		}
+	} else {
+		ordered, blocks, err = spatialPointBlocks(ctx, points)
+	}
 	if err != nil {
 		return 0, false, err
 	}
