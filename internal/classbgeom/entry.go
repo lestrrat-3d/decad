@@ -67,6 +67,9 @@ type Pair struct {
 	// quarter says B7 holds only by the quarter of a rounded corner's circle
 	// (CurvedApart).
 	quarter bool
+	// margin is the target's section displacement, nonzero only for a blended
+	// target (lifts.displaced).
+	margin float64
 }
 
 // orMesh says that only B8's lift for a far wall, the target's bands or a corner's
@@ -132,6 +135,7 @@ func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 		_, brep := pair[0].(breprecord.Payload)
 		cp, ok, err := admitPair(ctx, pair[0], pair[1], placement, delta,
 			lifts{flush: delta == 0, bands: delta == 0 && op != meshbool.OpIntersect, byCircle: byCircle,
+				displaced:   delta == 0 && op == meshbool.OpCut,
 				slantedTool: byCircle && brep && op == meshbool.OpCut})
 		if err != nil {
 			return nil, false, false, err
@@ -143,10 +147,13 @@ func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 			return nil, false, false, nil
 		}
 		flush := cp.flush[0] || cp.flush[1]
+		// A displaced target (Pair.margin) takes the flush and through reaches
+		// alone: neither cuts a line of it.
+		widen := max(delta, cp.margin)
 		if flush {
 			// B8's flush lift: only the flush reach and the sweep walk read a
 			// shared plane.
-			slabs, side, ok, err := FlushReach(ctx, cp.faces, cp.tool, cp.flush)
+			slabs, side, ok, err := FlushReach(ctx, cp.faces, cp.tool, cp.flush, widen)
 			if err != nil {
 				return nil, false, false, err
 			}
@@ -154,13 +161,16 @@ func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 				return cp.settle(buildClassB(ctx, op, cp, slabs))
 			}
 		} else {
-			slabs, ok, err := ThroughReach(ctx, cp.faces, cp.tool, delta)
+			slabs, ok, err := ThroughReach(ctx, cp.faces, cp.tool, widen)
 			if err != nil {
 				return nil, false, false, err
 			}
 			if ok {
 				return cp.settle(buildClassB(ctx, op, cp, slabs))
 			}
+		}
+		if cp.margin > 0 {
+			continue
 		}
 		// A tube meeting several faces, or two the reaches above do not
 		// build, takes the sweep walk when no displacement is charged.
@@ -301,8 +311,9 @@ func AdmitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 // target planes, and a tool wall in the plane of a face apart from the tool
 // (CoplanarFaces); the pair records both. bands is classBFaceView's, and
 // byCircle is ToolRecord.ByCircle and classBFaceView's.
-// slantedTool admits non-axis tool lines in the late Cut of a BRep.
-type lifts struct{ flush, bands, byCircle, slantedTool bool }
+// slantedTool admits non-axis tool lines in the late Cut of a BRep, and displaced
+// a blended target with a section displacement (Pair.margin).
+type lifts struct{ flush, bands, byCircle, slantedTool, displaced bool }
 
 // admitPair is AdmitPair with the caller's lifts.
 func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r3.Transform, delta float64, lift lifts) (Pair, bool, error) {
@@ -318,8 +329,10 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	if err := ctx.Err(); err != nil {
 		return Pair{}, false, err
 	}
-	// B5: no section displacement to amplify.
-	if x.SectionDelta() != 0 || y.SectionDelta != 0 {
+	// B5: no section displacement to amplify. lift.bands admits a blended target
+	// whose contours carry one, as the margin every gate below reads.
+	margin := x.SectionDelta()
+	if y.SectionDelta != 0 || margin != 0 && (!lift.displaced || len(x.LoopBands) == 0) {
 		return Pair{}, false, nil
 	}
 	if x.Xform != placement || y.Xform != placement {
@@ -348,7 +361,7 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 	case stackedrecord.Payload:
 		isBrep = lift.byCircle || len(p.OuterRuns()) != 1
 	}
-	cp := Pair{x: x, embeds: embeds, ref: ref}
+	cp := Pair{x: x, embeds: embeds, ref: ref, margin: margin}
 	cp.faces = make([]FaceRecord, len(x.Faces))
 	for i, f := range x.Faces {
 		cp.faces[i] = FaceRecord{
@@ -425,12 +438,12 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 			return Pair{}, false, err
 		}
 	}
-	cp.quarter, ok, err = CurvedApart(ctx, cp.faces, cp.tool, delta)
+	cp.quarter, ok, err = CurvedApart(ctx, cp.faces, cp.tool, max(delta, margin))
 	if err != nil || !ok {
 		return Pair{}, false, err
 	}
 	cp.flush, cp.farWall, ok, err = CoplanarFaces(ctx, cp.faces, cp.tool, lift.flush)
-	if err != nil || !ok {
+	if err != nil || !ok || margin > 0 && cp.farWall {
 		return Pair{}, false, err
 	}
 	if ok, err = bandsClear(cp); err != nil || !ok {

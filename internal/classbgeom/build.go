@@ -52,6 +52,14 @@ func buildClassB(ctx context.Context, op meshbool.OperationKind, cp Pair, reach 
 		if err != nil {
 			return nil, false, err
 		}
+		if cp.margin > 0 {
+			// The arrangement below nests the section in the recorded region;
+			// the denoted one lies within f.Delta of it.
+			apart, err := regionApart(budget, face.Region, cp.y.Profile.Outer, f.Delta)
+			if err != nil || f.Region == nil || !apart {
+				return nil, false, err
+			}
+		}
 		region, matched, err := classBPerpendicularRegion(ctx, cp, face.Region)
 		if err != nil || !matched {
 			return nil, false, err
@@ -195,6 +203,23 @@ func leavesOuter(loop, outer sectionrecord.LoopRecord) bool {
 		}
 	}
 	return false
+}
+
+// regionApart reports whether section is certified clear of every loop of
+// region when each of those lies within delta of its record
+// (agent-docs/prism-boolean-design.md Part K §8.3, T1 and T2).
+func regionApart(budget *proofbound.WorkBudget, region momentinput.Profile, section sectionrecord.LoopRecord, delta float64) (bool, error) {
+	loops := append(append([]sectionrecord.LoopRecord{region.Outer}, region.Holes...), section)
+	deltas := make([]float64, len(loops))
+	for i := range deltas[:len(deltas)-1] {
+		deltas[i] = delta
+	}
+	floor, err := prismcells.ContactFloorOf(budget, loops)
+	if err != nil || !(proofbound.ProductUpper(4, delta) < floor) {
+		return false, err
+	}
+	apart, _, err := prismcells.CertifiedGapsLoops(budget, loops, deltas, make([]float64, len(loops)))
+	return apart, err
 }
 
 // classBPerpendicularRegion is the perpendicular-face scene (§5) of one slab

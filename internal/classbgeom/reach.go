@@ -104,8 +104,8 @@ const (
 // a face's outward normal points from its cap into the tool, inside
 // otherwise. Two faces must say the same side, or the pair misses. ok=false
 // is a silent miss.
-func FlushReach(ctx context.Context, faces []FaceRecord, tool ToolRecord, flush [2]bool) ([]Slab, FlushSide, bool, error) {
-	slabs, ok, err := tubeSlabs(ctx, faces, tool, 0, 2)
+func FlushReach(ctx context.Context, faces []FaceRecord, tool ToolRecord, flush [2]bool, widen float64) ([]Slab, FlushSide, bool, error) {
+	slabs, ok, err := tubeSlabs(ctx, faces, tool, widen, 2)
 	if err != nil || !ok {
 		return nil, 0, false, err
 	}
