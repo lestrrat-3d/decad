@@ -2379,6 +2379,10 @@ closed cavity, so this takes no pair from it.
 - *Fallback.* The result keeps the mesh Boolean's result for the operations that
   cannot read the record (`Hooks.Partial`), and an `Ordinary` replay skips this
   route.
+- *No looser reading.* The record holds `MeshChord`, half the finer chord of the
+  pair's two mesh operands, and is never meshed more coarsely. A distance or
+  closest-point query reads the kept mesh. A later Boolean of two solids with
+  such a record as an operand takes the mesh path, which reads the kept mesh.
 
 **Holed operands.** A union whose operand holds a region with holes builds
 here only where one of those holes shares a span with the other operand's

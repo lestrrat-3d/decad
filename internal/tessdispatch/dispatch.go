@@ -134,6 +134,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 		})
 	}
 	if sp, ok := b.Payload.(stackedrecord.Payload); ok {
+		if sp.MeshChord > 0 { // a record that holds a chord is meshed no more coarsely than it
+			chord = math.Min(chord, sp.MeshChord)
+		}
 		return refineLoops(chord, func(chord float64, limits tessellation.LoopLimits) (*topo.Mesh, error) {
 			return stackedrecord.Tessellate(ctx, b, sp, chord, limits, verify >= All)
 		})

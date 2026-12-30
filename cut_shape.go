@@ -24,6 +24,19 @@ import (
 // Each function here needs the private Body.cut or Body.cutOf, or maps a node to its handle. What reads plain data is in
 // internal/cutshape.
 
+// heldChordShape is the kept mesh Boolean of a stacked record that holds a chord, or nil. A distance off the record can
+// state a bound one rounding step wider than that mesh's, so a distance query reads the mesh. It stays in root because
+// only Body holds the recipe.
+func (b *Body) heldChordShape(ctx context.Context) *Body {
+	if sp, ok := ownNode(b).ReadPayload().(stackedPrismPayload); !ok || sp.MeshChord == 0 || b.spare == nil {
+		return nil
+	}
+	if o, err := b.shapeOf(ctx, b.spare); err == nil && o != b {
+		return o
+	}
+	return nil
+}
+
 // cutShape is the second shape of a body whose own node holds a mesh built directly, and never changes. The cut is
 // today's Boolean result, held by a private handle whose cutOf names the body and whose node names it as Owner. The
 // first operation that reads it builds it, and it is complete when it is published.
