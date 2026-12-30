@@ -177,10 +177,20 @@ func VolumeReading(ctx context.Context, audit *facetproof.MeshAudit, volSymDiff 
 // A modeling operation leaves the proximity gate to verification (leavesGates).
 // When it cannot build a result that way, the gate's contacts say where to move
 // b, so the pair is evaluated once more with them (contactRetry).
+//
+// A refused or coarse result of operands with recorded caps is built once more
+// with those caps read as flat (evaluateFlatCaps).
 func Evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
 	ctx, done := withPreparedMeshes(ctx)
 	defer done()
+	ev, err := evaluateOpened(ctx, op, a, b, meshes, chordScale, capFace, coneFace)
+	return evaluateFlatCaps(ctx, op, a, b, meshes, chordScale, capFace, coneFace, ev, err)
+}
+
+// evaluateOpened is Evaluate's pass and, after a refusal, the pass with the gates' moves (contactRetry).
+func evaluateOpened(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
+	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face) (Evaluation, error) {
 	ev, err := evaluateMoved(ctx, op, a, b, meshes, chordScale, capFace, coneFace)
 	if !contactRetry(ctx, err) {
 		return ev, err

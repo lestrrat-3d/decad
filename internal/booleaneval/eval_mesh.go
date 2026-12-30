@@ -144,7 +144,9 @@ func prepBoolMesh(ctx context.Context, m *topo.Mesh, src []int, retained bool) (
 	if retained {
 		bm.SetChargedSlabBounds(retainedPlaneOf(m))
 		bm.SetCylinderSlabBounds(retainedCylinderOf(m))
-		bm.SetCapPlaneSlabs(m)
+		if flatCaps(ctx) {
+			bm.SetCapPlaneSlabs(m)
+		}
 	}
 	return bm, nil
 }

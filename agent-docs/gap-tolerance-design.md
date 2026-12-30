@@ -197,10 +197,7 @@ A moved Cut whose largest vertex bound passes the gap tolerance is built once mo
 through every Decisive contact without Slack that it moved outward through (`booleaneval.tightenCut`). Where the target
 turns away from a flat tool face along a curve, as a rounded corner that meets a slot wall does, the outward move
 crosses the curve at almost no angle. The reversed result is kept only when its largest vertex bound is smaller and its
-volume bound, area slack and count of bare source groups are no larger. Where the reversed result comes within the gap
-tolerance and the first does not, a volume bound or area slack up to 1 part in 10⁴ larger counts as no larger
-(`booleaneval.tieShare`): the two moves mirror each other, so their sums differ only by the trim they cross. A grown
-piece is never reversed. The second
+volume bound, area slack and count of bare source groups are no larger. A grown piece is never reversed. The second
 Boolean runs for those Cuts alone. It is skipped where, after the reversed move, a contact plane still cuts a facet of
 the target beside the worst vertex at an angle shallow enough to hold the rim coarser than the gap tolerance
 (`booleaneval.stillGrazes`). That read compares held floats and only declines the build.
