@@ -58,6 +58,17 @@ func StraightPrismReduction(payload topo.Payload) (prismrecord.Payload, bool) {
 	return sp.Prism, true
 }
 
+// ArcReduction returns the Revolve a solid one-arc Sweep was built as, and whether the Sweep names its end caps the
+// other way round than that Revolve does.
+func ArcReduction(payload topo.Payload) (revolveplan.Payload, bool, bool) {
+	sp, ok := payload.(Payload)
+	if !ok || sp.Off != (OffPath{}) || sp.SurfaceResult || !sp.Arc || sp.ClosedCircle || sp.ClosedComposite ||
+		len(sp.Spans) != 0 {
+		return revolveplan.Payload{}, false, false
+	}
+	return sp.Revolve, sp.ReverseArcCaps, true
+}
+
 func (sp Payload) Transform() r3.Transform {
 	if len(sp.Spans) != 0 {
 		return sp.Spans[0].transform()

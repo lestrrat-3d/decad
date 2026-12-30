@@ -530,7 +530,7 @@ func (b *Body) verifyCut() *cutShape {
 	case draftrecord.Payload:
 		return b.spare
 	case revolvebore.Payload:
-		if p.Boss != nil { // the wall and clearance surveys do not read a post on a bored Revolve
+		if p.Boss != nil || p.Candidate.Through != nil { // the wall and clearance surveys do not read a post on a bored Revolve or a bore off the axis
 			return b.spare
 		}
 	case breprecord.Payload:
@@ -579,7 +579,10 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 		Run: func(ctx context.Context, nodes []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
 			return verifyrun.Run(ctx, verifyHooks(ctx, d), nodes, cfg)
 		},
-		Surveys: func(n *topo.Body) bool { return standsForShift(bodyHandle(n)) },
+		Surveys: func(n *topo.Body) bool {
+			p, ok := ownNode(bodyHandle(n)).ReadPayload().(revolvebore.Payload)
+			return ok && (p.Boss != nil || p.Candidate.Through != nil)
+		},
 		Kept: func(n *topo.Body) bool {
 			b := bodyHandle(n)
 			cut := b.verifyCut()

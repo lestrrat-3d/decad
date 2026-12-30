@@ -282,6 +282,54 @@ func boredBoss(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks) 
 	return body, true, nil
 }
 
+func curvedMeridian(rp revolveplan.Payload) bool {
+	for _, loop := range append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...) {
+		for _, segment := range loop.Segments {
+			if _, line := segment.(sectionrecord.LineSeg); !line {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// throughBore bores a partial Revolve, or a Sweep along one arc, parallel to its axis through two flat faces
+// (agent-docs/coplanar-contact-design.md §29.12). The record refuses some operations that the ordinary result takes, so a
+// hit sets hooks.Partial. A refusal of the build is a miss, which leaves the pair to the mesh path.
+func throughBore(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || hooks.MatchingFaces || hooks.Partial == nil {
+		return nil, false, nil
+	}
+	// The kept mesh of a moved pair holds another placement than the record, which a later Copy refuses.
+	if a.Payload.Transform() != r3.Identity() || b.Payload.Transform() != r3.Identity() {
+		return nil, false, nil
+	}
+	rp, reversed, sweep := sweeprecord.ArcReduction(a.Payload)
+	if !sweep {
+		var ok bool
+		// A Revolve whose meridian is all lines keeps the result it has without this record.
+		if rp, ok = a.Payload.(revolveplan.Payload); !ok || !curvedMeridian(rp) {
+			return nil, false, nil
+		}
+	}
+	candidate, ok, err := revolvebore.PrepareThrough(ctx, rp, a, b)
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	if reversed {
+		revolvebore.SwapCaps(candidate.TargetOrigins)
+	}
+	body, err := revolvebore.Build(ctx, env, revolvebore.Payload{Candidate: candidate})
+	if errors.Is(err, decaderr.ErrUnsupported) {
+		return nil, false, ctx.Err()
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	*hooks.Partial = true // the kept mesh is the one of the mesh Boolean alone, so every later operation reads that
+	return body, true, nil
+}
+
 // roundPrismOperands reads a concentric tube for a turned tool or for a
 // prism tool whose two caps both lie strictly between the tube's caps.
 func roundPrismOperands(ctx context.Context, target, tool *topo.Body) (*topo.Body, bool) {
@@ -1036,6 +1084,15 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		return nil, err
 	} else if ok {
 		return n, nil
+	}
+
+	// Every route above keeps what this record would refuse, so it takes only a pair they all miss.
+	if op == meshbool.OpCut {
+		if body, ok, err := throughBore(ctx, env, a, b, hooks); err != nil {
+			return nil, err
+		} else if ok {
+			return body, nil
+		}
 	}
 
 	// The mesh that an earlier step gives is finer than one of the whole record at this pair's chord. A tilted cut of a prism

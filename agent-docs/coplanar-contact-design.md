@@ -2263,3 +2263,42 @@ post keep the mesh Boolean.
 | `TestRc60a9e4f1b72d538` | the bored frustum alone | exact volume and `Verify` Sound |
 | `TestR5a0e7c31d9b24f68` | a post given upright and turned over, then the joined body turned over | the post's surviving cap keeps its source name and the buried cap's name selects nothing |
 | `TestR2b7e40d9c1a85f63` | a proven overlap with a wide bound, on a record that states surveys and on another | the second shape is built only for the other |
+
+### 29.12 A bore off the axis through two flat faces
+
+Input class (`revolvebore.PrepareThrough`): a `Cut` of a solid partial Revolve whose meridian holds an arc or circle, or
+of a Sweep along one arc (`sweeprecord.ArcReduction`), by one solid round prism that no other route builds (`booleandispatch.BodyScaled` tries `throughBore` last before the
+mesh Boolean, so no result with an exact record of another class moves here), where
+
+- the Revolve has an exact axis, no section displacement and no blend, and its meridian may have holes,
+- the prism runs along the axis or against it and stands under the Revolve's own placement,
+- the outer loop has exactly two lines square to the axis that span the bore's whole range of distances from the axis,
+  and every other segment of the meridian, holes included, lies wholly nearer the axis or farther from it than that,
+- the turn holds the bore strictly between its two end planes,
+- the clearance proved below is at least an eighth of the bore's radius, and
+- neither operand has been moved by `Transform`, `Copy` or a mirror (the kept mesh of a moved pair does not copy);
+- the prism runs past both of the two flat faces (a flush end keeps the mesh Boolean).
+
+The distances are compared as exact squares and the end planes through certified sines and cosines. An arc or circle of
+the meridian is read over its whole carrier circle. `throughFlats` also proves a clearance, the record's `Margin`. The
+2D question here is a disk against the meridian's segments in the axis frame, which decad answers from the record: no
+`sketch` region has to be built.
+
+The result is the Revolve with a hole in each of the two faces and one cylinder wall between them, on the record of
+§29.7's bore (`revolvebore.Payload`) with `Candidate.Through` set. Volume, area, centroid and inertia are read from the
+two records. `internal/revolveboretess` sews the wall's two rims into the faces and refuses a mesh whose allowances reach
+`Margin`. A mesh is asked at the caller's chord and, where that build fails for any reason, at up to four halvings of it.
+Past them the first error stands, typed as a clearance refusal, which the kept mesh answers. A full turn keeps the mesh Boolean.
+
+**Kept mesh Boolean.** The result sets `hooks.Partial` alone, so the kept result is the one the mesh Boolean would have given.
+Later operations that refuse the record read the mesh Boolean of the pair, built on their first read, and `Verify` reads from it each survey that the record
+leaves open. A bore that fails any condition above keeps the mesh Boolean.
+
+| Test | Fixture | Asserts |
+|---|---|---|
+| `TestR5e1b7c04a9d2f836` | a bored rectangular quarter bend with a bore parallel to its axis | exact volume, area and centroid, eight faces, meshes at 0.1 and 0.01 mm, two points located, an analytic STEP file, a turn, `Verify` Sound |
+| `TestR9a3c6f28d1b40e75` | the same Cut, `Verify` with a pull direction | the undercut survey read from the kept result |
+| `TestR7b0e5d93a2c4f168` | a bore into the tube's hole or close to a wall, a blind one, one across an end face and a full turn | the mesh Boolean's bounded volume |
+| `TestR6c2f9a81d4e07b35` | bores closer to a wall than the chord, in the swept bend and a full-turn washer | a closed mesh within 0.5, 0.25, 0.1 and 0.05 mm |
+| `TestR3a9d5c17e2b84f60` | a bore mid-turn, one drawn against the axis and one near the inner wall, at chords of 10, 1 and 0.5 mm | a closed mesh within the chord |
+| `TestR8d41f6a2c95b0e73` | a bore flush with both flat faces, and a bend moved a long way before its cut | the mesh Boolean's bounded volume; the body and its copy mesh |

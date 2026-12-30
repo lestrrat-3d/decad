@@ -2,6 +2,7 @@ package revolvebore
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/momentinput"
@@ -25,6 +26,22 @@ type Candidate struct {
 	Caps          [2]momentinput.Profile
 	TargetOrigins map[string][]provenance.Ref
 	ToolOrigins   map[string][]provenance.Ref
+	// Through is set for a bore off the axis (PrepareThrough). Tool and OriginalTool are then one record, in its own
+	// frame, cut to the two flat faces; Meridian holds those faces alone.
+	Through *Through
+}
+
+// wallLoop is the loop index the bore's faces are named with: the first one past the meridian's own loops.
+func (c Candidate) wallLoop() int {
+	if c.Through == nil {
+		return 1
+	}
+	return 1 + len(c.Revolve.Profile.Holes)
+}
+
+// WallRole is the role of the bore wall that stands for segment of the tool's section.
+func (c Candidate) WallRole(segment int) string {
+	return fmt.Sprintf("side(%d,%d)", c.wallLoop(), len(c.OriginalTool.Profile.Outer.Segments)-1-segment)
 }
 
 // Prepare applies the current admission gates without building a result.
