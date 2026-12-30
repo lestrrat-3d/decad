@@ -12,7 +12,8 @@ import (
 
 // retainedPlaneOf names the exact plane of each facet's source face when that
 // face is a retained Plane whose tag is the plane itself: no stated normal
-// departure, so no placement or similarity left the tag a float image
+// departure, so no placement or similarity left the tag a float image, or a
+// proof that the image is the true plane (turnedPlane)
 // (agent-docs/faceted-source-retention-design.md §11).
 //
 // A face with a denoted revolve patch (topo.Face.Denoted) names its plane only
@@ -40,8 +41,12 @@ func retainedPlaneOf(m *topo.Mesh) func(facet int) (r3.Frame, float64, bool) {
 				return claim.Frame(), distance, true
 			}
 		}
-		if f == nil || !f.RetainedTag || f.NormalBound != 0 {
+		if f == nil || !f.RetainedTag {
 			return r3.Frame{}, 0, false
+		}
+		if f.NormalBound != 0 {
+			frame, ok := turnedPlane(f)
+			return frame, 0, ok
 		}
 		if f.Denoted != nil {
 			exact, seen := denoted[f]
@@ -66,6 +71,17 @@ func retainedPlaneOf(m *topo.Mesh) func(facet int) (r3.Frame, float64, bool) {
 		}
 		return pl.Frame, delta, true
 	}
+}
+
+// turnedPlane is the frame of f's tag where a placement rounded that frame and the plane of the tag is the true one all the
+// same (agent-docs/faceted-source-retention-design.md §3.7, "The plane for the area").
+func turnedPlane(f *topo.Face) (r3.Frame, bool) {
+	stated := f.Truth().AreaPlane
+	pl, ok := f.Surface.(surfacegeom.Plane)
+	if !ok || !stated.Exact() || !stated.Names(pl) || f.TruePlane != nil || f.Denoted != nil || f.AxialDelta != 0 || f.ExtentDelta != 0 {
+		return r3.Frame{}, false
+	}
+	return pl.Frame, true
 }
 
 // denotedPlaneIsTag reports whether f's Plane tag is exactly the plane its

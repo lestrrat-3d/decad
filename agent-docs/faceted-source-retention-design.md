@@ -397,8 +397,9 @@ worked out at each read, from the record's numbers, which the body digest covers
 
 **The plane for the area.** A turned prism wall states a departure for the rounding of its placed frame alone, and its own
 corners still fix its true plane. `Group.AreaPlane` and `topo.FaceTruth.AreaPlane` hold them (`SourceAreaPlane`), and a
-move and a scale map them as they map a `TruePlane`. Only the area bound (`agent-docs/faceted-vertex-bounds-design.md` §4.2) and
-the flat sheets of a shifted Boolean (`agent-docs/evaluator-design.md` §9) read them. As a `TruePlane` they would
+move and a scale map them as they map a `TruePlane`. The area bound (`agent-docs/faceted-vertex-bounds-design.md` §4.2) and
+the flat sheets of a shifted Boolean (`agent-docs/evaluator-design.md` §9) read them. The contact gates read only an exact
+statement (§11, "Turned plane"). As a `TruePlane` three corners would
 also reach the contact gates, where they change which attempt a Boolean takes and double some mesh bounds. A result face's
 own corners do not replace them: after a cut most of them are rim points with wide bounds.
 
@@ -872,6 +873,13 @@ Then `|x_T − y| ≤ β + δ` for the foot `x_T` of the true point on `T`, and 
 true piece lies within `h + β·sin φ + 2δ` of `P`.
 `meshbool.BoolMesh.SetChargedSlabBounds` adds `2δ`; a negative or non-finite δ
 applies no slab, so `FacetBound` stays in force.
+
+**Turned plane.** A tag whose frame a placement rounded states a `NormalBound` above 0, and names no `T` by itself. Where the
+face's `AreaPlane` (§3.7) says that the plane of that very tag is the true one, the tag's plane is `T` and Claim S holds with
+δ = 0 (`booleaneval.turnedPlane`). The claim needs the true piece to lie in `T` and nothing else, and no fact about the normal
+the tag was turned from. A cap turned about its own axis is the common case. Without this a flush face of a cut made by a
+turned tool keeps its whole chord bound as contact slack, and the next Union is shifted past it. Three corners in place of the
+exact statement, or a face with any other departure, name no plane here.
 
 **Displaced walls (rule DW).** The recorded `Plane` or `Cylinder` of a side wall of a displaced loop lies only within that loop's bound of the wall the body denotes, offset and tilted, and a tag publishes its normal with no bound. `booleaneval.sourceGroup` therefore keeps no tag on a side wall of a `capblend.DisplacedPayload` loop with `LoopDelta[l] > 0`, nor on any non-cap face that is not a band patch of a selected loop (`internal/displacedface.Walls`, decided once per operand with that call's context, at both the mesh `Boolean` and `booleaneval.View`). A displaced prism's walls keep their tags.
 
