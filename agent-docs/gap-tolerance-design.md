@@ -198,7 +198,9 @@ through every Decisive contact without Slack that it moved outward through (`boo
 turns away from a flat tool face along a curve, as a rounded corner that meets a slot wall does, the outward move
 crosses the curve at almost no angle. The reversed result is kept only when its largest vertex bound is smaller and its
 volume bound, area slack and count of bare source groups are no larger. A grown piece is never reversed. The second
-Boolean runs for those Cuts alone, and it runs whether or not its result is kept.
+Boolean runs for those Cuts alone. It is skipped where, after the reversed move, a contact plane still cuts a facet of
+the target beside the worst vertex at an angle shallow enough to hold the rim coarser than the gap tolerance
+(`booleaneval.stillGrazes`). That read compares held floats and only declines the build.
 
 **Faces flush within rounding.** Two flat faces drawn on one plane whose axes are not the coordinate axes hold corners
 that round apart, so the exact predicates read slivers between them instead of a coplanar overlap. A modeling
