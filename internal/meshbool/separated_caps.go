@@ -86,8 +86,9 @@ func SlabCapSides(caps []*topo.Face) []CapSide {
 // C's ends lie in the plane of L on the true solid too: its recorded segment runs along L, and a trim moves an end
 // along its own segment. The true meridian then has every end on that one side of L or on C, and straight segments
 // reach their extremes at their ends, so the true solid lies in that closed half-space and meets the plane only in C.
-// It returns nil when a face fails the reading.
-func RevolveCapSides(faces []*topo.Face, charge float64) []CapSide {
+// With arcs, a circular face counts by its whole circle's lowest and highest level, which no cap level may reach, so
+// it is never the face C. Without it such a face fails the reading. It returns nil when a face fails the reading.
+func RevolveCapSides(faces []*topo.Face, charge float64, arcs bool) []CapSide {
 	type end struct {
 		z, rho proofbound.RatInterval
 		exact  bool
@@ -113,7 +114,7 @@ func RevolveCapSides(faces []*topo.Face, charge float64) []CapSide {
 			// A partial sweep's end cap lies in a plane through the axis and adds no meridian point.
 			continue
 		}
-		if r.Circular {
+		if r.Circular && !arcs {
 			return nil
 		}
 		var fr [4][3]*big.Rat
@@ -130,6 +131,14 @@ func RevolveCapSides(faces []*topo.Face, charge float64) []CapSide {
 			return nil
 		}
 		w := wall{face: f}
+		if r.Circular {
+			z, radius := r.Centre[0], r.Radius
+			if z.Lo == nil || z.Hi == nil || radius.Hi == nil {
+				return nil
+			}
+			lo, hi := new(big.Rat).Sub(z.Lo, radius.Hi), new(big.Rat).Add(z.Hi, radius.Hi)
+			w.ends = []end{{z: proofbound.Interval(lo, lo)}, {z: proofbound.Interval(hi, hi)}}
+		}
 		for _, seg := range r.Ends {
 			for _, e := range seg {
 				if e[0].Lo == nil || e[0].Hi == nil || e[1].Lo == nil || e[1].Hi == nil {

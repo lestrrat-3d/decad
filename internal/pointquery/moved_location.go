@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
@@ -111,6 +112,13 @@ func readMotion(moved topo.Payload, move Move) (partMap, bool) {
 			return partMap{}, false
 		}
 		return motionBetween(move.Source.Payload.Transform(), moved.Transform())
+	case revolveplan.Payload:
+		// Only a ring's Union leaves a point open that its operands decide (locateExact); every other Revolve stays unread.
+		from, ok := move.Source.Payload.(revolveplan.Payload)
+		if !ok || !from.ArcCapSides || !to.ArcCapSides || from.OriginRest != to.OriginRest {
+			return partMap{}, false
+		}
+		return motionBetween(from.Xform, to.Xform)
 	}
 	return partMap{}, false
 }

@@ -1046,6 +1046,10 @@ partial line from walked endpoints, re-expresses an operand or displaces a cross
 `SectionCutsOnly` only when none of those charges is present, and `TrimEndCharge` refuses any other displaced section,
 which then gives no side.
 
+A ring about the axis (§29.5) results in a meridian with arcs, so it sets `revolveplan.Payload.ArcCapSides`. A circular
+segment then reaches `ρ` of its centre's level plus or minus its radius. Those two levels are read as inexact ends, so
+an arc is never a face C, and a face gives a side only where the whole circle stays strictly on one side of it.
+
 #### Supporting prism wall
 
 When proximity classification records a held facet contact, the unshifted Union attempt also pairs a recorded cap
@@ -1683,6 +1687,22 @@ radius `ϱ`. Its cap segments carry the prism's cap faces as their sources.
   the operation gives the same solid with either. A result edge whose source is the stand-in's outer wall is a miss.
   The section may have holes here. Each hole must lie outside the band circle: every wall of it clears the circle and
   its loop does not wind about the axis. Such a hole takes nothing the Revolve holds between the levels.
+
+#### A ring about the axis
+
+A section bounded by one circle centred on the axis, with one circular hole centred there too, is in a `Union` the
+Revolve of the rectangle between the two cap levels and the two radii. The bore wall carries the prism's hole wall.
+`revolveplan.ReduceRing` combines the two meridians as above. Its result then cuts an arc where a line of the outer
+wall crosses it, and the reduction would record that point at a float parameter with a cut charge.
+`prismcells.ExactLineCircleLoop` restates the loop as whole lines and arcs at exact points, so no charge is left. It
+proves each line-and-circle point itself, because `sketch.CertifyLineCircleJunction` answers no for a crossing on one of
+the circle's axis directions, which is where a ring's wall cuts a torus section centred on it. It admits a point only
+where exact arithmetic puts the walked vertex on both carriers, the other crossing is farther than the weld reach, and
+every other entity is clear of the point. The route answers only where the whole record is exact: a sweep denoting exactly one turn (a sweep only snapped to a turn is short of one, and the stand-in would cut the prism short too), no
+section displacement, a cardinal frame and axis, and an axis stated with no rounding. Those are what the point queries,
+`Section` and the mass reading need of a revolve record. Any other pair is a miss.
+A point the meridian leaves open, as one on an arc's chord is, goes to the operands through the operation history
+(`agent-docs/point-containment-design.md` §8).
 
 **A ball about another line.** The Revolve of a half disc about its own diameter is a ball, and the same solid about
 any line through its centre. Where the prism's normal is not the Revolve's axis, `ballAlong` restates such a Revolve

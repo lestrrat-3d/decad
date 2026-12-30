@@ -65,7 +65,7 @@ func (in Inset) JoinHole(ctx context.Context, tool *topo.Body, origins func(role
 	circle, _ := pp.Profile.Holes[at].Segments[0].(sectionrecord.CircleSeg)
 	radius := circle.Radius.Mag()
 	// Whole numbers past the caps, whose points the plane is likely to hold exactly.
-	bar, ok, err := m.standIn(ctx, rp, math.Floor(span.Z0-radius), math.Ceil(span.Z1+radius), float64(side)*radius)
+	bar, ok, err := m.standIn(ctx, rp, math.Floor(span.Z0-radius), math.Ceil(span.Z1+radius), 0, float64(side)*radius)
 	if err != nil || !ok {
 		return Inset{}, 0, false, err
 	}

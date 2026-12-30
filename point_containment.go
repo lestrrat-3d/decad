@@ -219,6 +219,13 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 		if record.Full && !record.SurfaceResult && record.SectionDelta > 0 {
 			return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 		}
+		// A ring's Union leaves a point on one of its arcs' chords to its operands, which a mesh result read.
+		if record.ArcCapSides {
+			if at, decided, err := pointquery.LocateRecord(ctx, p, node); err != nil || decided {
+				return at, decided, err
+			}
+			return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
+		}
 	case prismPayload:
 		if record.SectionDelta > 0 && len(record.Profile.Holes) == 0 {
 			if at, decided, err := pointquery.LocateCircularPrismPair(ctx, p, node, historyProducers{documentHandle(b.n.Doc)}); err != nil || decided {

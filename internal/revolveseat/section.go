@@ -8,6 +8,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/pair/box"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -105,8 +106,12 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, qu
 	circle, isCircle := pp.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
 	isCircle = isCircle && len(walls) == 1 && walls[0].circle && walls[0].c.norm2().Sign() == 0
 	rho := circle.Radius.Mag()
+	// A second circle about the axis is the stand-in's inner wall, so a ring stands in a Union too.
+	inner, isRing := 0.0, false
 	if isCircle && len(pp.Profile.Holes) != 0 {
-		return sectioned{}, false, false, nil
+		if inner, isRing = ringHole(pp.Profile.Holes, centre, rho); !isRing || op != meshbool.OpUnion || origins != nil || l != nil {
+			return sectioned{}, false, false, nil
+		}
 	}
 	if !isCircle {
 		if op != meshbool.OpIntersect && (op != meshbool.OpCut || !hostFirst) || band.Sign() <= 0 {
@@ -117,7 +122,7 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, qu
 		}
 		rho = 2 * proofbound.RatFloatUp(band)
 	}
-	stand, ok, err := m.standIn(ctx, rp, span.Z0, span.Z1, float64(side)*rho)
+	stand, ok, err := m.standIn(ctx, rp, span.Z0, span.Z1, float64(side)*inner, float64(side)*rho)
 	if err != nil || !ok {
 		return sectioned{}, false, false, err
 	}
@@ -138,7 +143,11 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, qu
 	if !hostFirst {
 		first, second = stand, rp
 	}
-	part, ok, empty, err := revolveplan.ReduceCommonAxis(ctx, op, first, second, func(origin prismcells.Origin) ([]provenance.Ref, bool, error) {
+	reduce := revolveplan.ReduceCommonAxis
+	if isRing {
+		reduce = revolveplan.ReduceRing
+	}
+	part, ok, empty, err := reduce(ctx, op, first, second, func(origin prismcells.Origin) ([]provenance.Ref, bool, error) {
 		if origin.IsB != hostFirst {
 			return revolveplan.SourceFace(host, rp, origin)
 		}
@@ -147,7 +156,11 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, qu
 		role := "side(0,0)"
 		switch origin.Segment {
 		case 0:
-			return nil, true, nil
+			// A ring's inner wall is the hole's; every other stand-in's run is its axis.
+			if !isRing {
+				return nil, true, nil
+			}
+			role = "side(1,0)"
 		case 1, 3:
 			role = caps[(3-origin.Segment)/2]
 		case 2:
@@ -160,6 +173,13 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, qu
 		names := origins(role)
 		return slices.Clone(names), names != nil, nil
 	})
+	if isRing && ok {
+		// A ring's Union replaces a mesh result, so it is taken only where the record answers points and sections.
+		if !exactRecord(part) {
+			part, ok = revolveplan.Payload{}, false
+		}
+		part.ArcCapSides = ok
+	}
 	return sectioned{part: part, turned: rp, chart: m, span: span, centre: centre, band: band, inside: !isCircle}, ok, empty, err
 }
 
@@ -375,9 +395,34 @@ func (m meridian) reach(z0, z1 *big.Rat) (*big.Rat, int, bool) {
 	return band, side, side != 0
 }
 
-// standIn is the Revolve about rp's axis of the rectangle between the axis levels z0 and z1 out to the signed distance
-// rho, with rp's frame and placement. Its loop is the axis run, the cap at z1, the outer wall and the cap at z0.
-func (m meridian) standIn(ctx context.Context, rp revolveplan.Payload, z0, z1, rho float64) (revolveplan.Payload, bool, error) {
+// ringHole returns the radius of a section's one hole where that hole is a whole circle about centre, inside outer.
+func ringHole(holes []sectionrecord.LoopRecord, centre point, outer float64) (float64, bool) {
+	if len(holes) != 1 || len(holes[0].Segments) != 1 {
+		return 0, false
+	}
+	circle, ok := holes[0].Segments[0].(sectionrecord.CircleSeg)
+	if !ok {
+		return 0, false
+	}
+	walls, ok := carriersAbout(holes[0].Segments, centre)
+	r := circle.Radius.Mag()
+	return r, ok && walls[0].circle && walls[0].c.norm2().Sign() == 0 && r > 0 && r < outer
+}
+
+// exactRecord reports a full Revolve with no cut charge on axes that the point and section readers take exactly: a
+// cardinal frame, a signed-axis placement and an exact axis along one plane axis.
+func exactRecord(rp revolveplan.Payload) bool {
+	ax := rp.Ax
+	return rp.Full && rp.Den.OneTurn() && rp.SectionDelta == 0 && rp.OriginRest == (r3.Vec{}) &&
+		box.CardinalBasis(rp.Frame.U(), rp.Frame.V(), rp.Frame.N()) && box.SignedAxisTransform(rp.Xform) &&
+		ax.AUBound == 0 && ax.AVBound == 0 && ax.DUBound == 0 && ax.DVBound == 0 && ax.RadialAdmitAllow == 0 &&
+		ax.Snap == (revolveaxis.SnapAllow{}) && (math.Abs(ax.DU) == 1 && ax.DV == 0 || ax.DU == 0 && math.Abs(ax.DV) == 1)
+}
+
+// standIn is the Revolve about rp's axis of the rectangle between the axis levels z0 and z1, from the signed distance
+// inner out to rho, with rp's frame and placement. Its loop is the inner run, which is the axis run where inner is zero,
+// the cap at z1, the outer wall and the cap at z0.
+func (m meridian) standIn(ctx context.Context, rp revolveplan.Payload, z0, z1, inner, rho float64) (revolveplan.Payload, bool, error) {
 	at := func(z, r float64) (sectionrecord.Point2, bool) {
 		zr, rr := ratOf(z), ratOf(r)
 		if zr == nil || rr == nil {
@@ -392,7 +437,7 @@ func (m meridian) standIn(ctx context.Context, rp revolveplan.Payload, z0, z1, r
 			proofarith.RationalFloatError(u, uf) == 0 && proofarith.RationalFloatError(v, vf) == 0
 	}
 	var p [4]sectionrecord.Point2
-	for i, zr := range [4][2]float64{{z0, 0}, {z1, 0}, {z1, rho}, {z0, rho}} {
+	for i, zr := range [4][2]float64{{z0, inner}, {z1, inner}, {z1, rho}, {z0, rho}} {
 		var ok bool
 		if p[i], ok = at(zr[0], zr[1]); !ok {
 			return revolveplan.Payload{}, false, nil
