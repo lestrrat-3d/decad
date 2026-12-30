@@ -26,8 +26,19 @@ var errRounds = fmt.Errorf("%w: a restated meridian is not exact", decaderr.ErrU
 // their planes, placements, axis anchors or axis directions differ: one meridian is restated in the other's plane
 // (agent-docs/coplanar-contact-design.md §29.5). The results are revolveplan.PrepareCommonAxis's.
 // A result whose meridian carries a rounding is a miss: Scale, Fillet, Chamfer and Shell refuse it, and the mesh takes
-// Scale and some of the others.
+// Scale and some of the others. RoundedTurnedPair gives that result.
 func TurnedPair(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (revolveplan.Payload, bool, bool, error) {
+	result, ok, empty, err := RoundedTurnedPair(ctx, op, a, b)
+	if err != nil || !ok || !empty && result.SectionDelta != 0 {
+		return revolveplan.Payload{}, false, false, err
+	}
+	return result, true, empty, nil
+}
+
+// RoundedTurnedPair is TurnedPair that also gives a result whose meridian carries a rounding. A caller that takes such a
+// result keeps the mesh result beside it for the operations that refuse the record.
+func RoundedTurnedPair(ctx context.Context, op meshbool.OperationKind,
+	a, b *topo.Body) (revolveplan.Payload, bool, bool, error) {
 	ra, aok := a.Payload.(revolveplan.Payload)
 	rb, bok := b.Payload.(revolveplan.Payload)
 	if !aok || !bok || a.Kind != topo.BodySolid || b.Kind != topo.BodySolid || !a.Solid || !b.Solid {
@@ -53,7 +64,7 @@ func TurnedPair(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body)
 		}
 		return revolveplan.SourceFace(body, source, origin)
 	})
-	if err != nil || !ok || !empty && result.SectionDelta != 0 {
+	if err != nil || !ok {
 		return revolveplan.Payload{}, false, false, err
 	}
 	return result, true, empty, nil

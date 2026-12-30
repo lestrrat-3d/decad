@@ -1723,7 +1723,10 @@ winding, and segment `i` stands for the source's segment `n-1-i`. The restated r
 Both planes and both placements must have exactly unit, exactly square axes, both axis directions must be exactly unit, and
 every restated point must be exact floats; where one meridian rounds, the other is tried. A record reads an arc's radius
 from its start, so a loop is walked backwards only where both ends of each arc are exactly equally far from its centre.
-A result whose meridian carries a rounding is left to the mesh, because later operations refuse such a record.
+A result whose meridian carries a rounding, as where two circles cross, comes from `RoundedTurnedPair`. It is taken
+only after every route that answers the pair exactly, and only by a caller that keeps the mesh result beside the record
+(`Hooks.Partial`), because `Scale`, `Fillet`, `Chamfer` and `Shell` can refuse such a record. Such an operation then reads
+the mesh, which is built at that point. A caller that keeps no mesh takes the mesh path.
 
 **A ball and another Revolve.** A cone, a turned cylinder or any other full Revolve whose axis passes exactly through
 the centre of a ball shares that axis with it. `BallPair` restates the ball's meridian in the other Revolve's plane and

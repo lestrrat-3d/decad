@@ -825,6 +825,9 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	} else if ok {
 		return body, true, nil
 	}
+	if body, ok, err := roundedTurnedPair(ctx, op, env, a, b, hooks); ok || err != nil {
+		return body, ok, err
+	}
 	// agent-docs/prism-boolean-design.md Part G §3 "A1 from remembered sources":
 	// a joined body whose own section no route above takes is built again from
 	// the prisms it came from.
@@ -838,6 +841,27 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		return body, ok, err
 	}
 	return planarChamferCut(ctx, op, env, a, b, hooks)
+}
+
+// roundedTurnedPair is the common-axis reduction of two Revolves drawn apart whose result carries a rounding
+// (agent-docs/coplanar-contact-design.md §29.5). It comes after every route that answers such a pair exactly. The
+// record refuses some operations that the mesh of the pair takes, so it sets Partial and FinerMesh, and a caller that
+// keeps no mesh takes the mesh path. A refusal of the build is a miss too.
+func roundedTurnedPair(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || hooks.Partial == nil {
+		return nil, false, nil
+	}
+	result, admitted, empty, err := revolveseat.RoundedTurnedPair(ctx, op, a, b)
+	if err != nil || !admitted || empty {
+		return nil, false, ctx.Err()
+	}
+	body, err := revolveplan.Build(ctx, env, result, freeform.NewFreeformWork())
+	if err != nil {
+		return nil, false, ctx.Err()
+	}
+	*hooks.Partial, *hooks.FinerMesh = true, true
+	return body, true, nil
 }
 
 // insideRoundWalls is class B for a tool beside or inside round walls along its sweep (agent-docs/prism-boolean-design.md
