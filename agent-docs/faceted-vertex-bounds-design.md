@@ -778,8 +778,9 @@ coordinate. They raise the bounds of the facets beside them (`ApplyPatches`). Th
 patch is known, so the result is the same either way. A loose patch among those it reads raises no facet: the result's check takes the operand's
 patches over as they are and refuses as the operand's does, so its readers state them. If the corner pass looks as far as an unread patch, the Boolean runs again
 with that one read, and a third time with all of them. The first run makes that test as soon as its mesh
-pass has read the corners and starts over there, before it keeps, stitches or records anything; if the second run refuses, the
-first run is made in full, so that a refusal it reaches before the test stands. The result's own check proves later that the patches left out were too
+pass has read the corners and runs again from there, before it keeps, stitches or records anything. If that run refuses, the
+first run goes on, so that a refusal it reaches before the test stands, and at the test it answers with the second run's
+refusal. A run with a work budget keeps the test at the end alone. The result's own check proves later that the patches left out were too
 small to matter, and refuses where it cannot (`operandSurfaces.leftClear`). Near a patch left out, its operand's true
 boundary lies within the patch's bound of the held one, loose or not, and the other operand's within a facet's bound of that
 facet or within the largest bound of that operand's patches, since any of them may lie there. With the windows the operation

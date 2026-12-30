@@ -1198,6 +1198,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// coplanarKeys is what the coplanar pass accepted, nil when it accepted
 	// nothing (agent-docs/coplanar-contact-design.md §5).
 	var coplanarKeys *meshbool.ContactKeys
+	// rerunErr is the refusal of the wider run the mesh pass already tried (atNearCorner).
+	var rerunErr error
 	// The occupancy record (agent-docs/body-refine-design.md §5) is tracked on
 	// the ordinary Union path only. deepTerm stays +Inf, which no record
 	// admits, on every path that does not report it.
@@ -1262,19 +1264,21 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		pass := ctx
 		if fixed == nil {
-			pass = stopAtNearCorner(ctx, surfaces, bmA, meshes)
+			pass = atNearCorner(ctx, surfaces, bmA, meshes, func(wide []meshbool.CornerReach) error {
+				again, err := evaluate(nearWideCorners(ctx, wide), op, a, b, meshes, chordScale, capFace, coneFace, twins,
+					shifts, ordered, replay, fixed, targetAllowance)
+				if err == nil || ctx.Err() != nil {
+					return &rerunDoneError{ev: again, err: err}
+				}
+				// The pass goes on: a refusal it reaches before the later test stands, and that test answers with this one.
+				rerunErr = err
+				return nil
+			})
 		}
 		kept, stats, err = meshbool.MeshBooleanStats(pass, op, bmA, bmB, memo)
-		var near *nearCornerError
-		if errors.As(err, &near) {
-			again, againErr := evaluate(nearWideCorners(ctx, near.wide), op, a, b, meshes, chordScale, capFace, coneFace,
-				twins, shifts, ordered, replay, fixed, targetAllowance)
-			if againErr == nil || ctx.Err() != nil {
-				return again, againErr
-			}
-			// This run may refuse for a reason of its own before it gets as far as the corners, and that refusal stands.
-			return evaluate(context.WithValue(ctx, lateCornersKey{}, true), op, a, b, meshes, chordScale, capFace, coneFace,
-				twins, shifts, ordered, replay, fixed, targetAllowance)
+		var done *rerunDoneError
+		if errors.As(err, &done) {
+			return done.ev, done.err
 		}
 		recordLower, flat = stats.Lower, stats.Flat
 		maxRim, surface, late = stats.MaxRim, stats.Surface, stats.Late
@@ -1465,6 +1469,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	if !apart {
 		// A corner was read so far around that it may have met an operand's unread patch.
+		if rerunErr != nil {
+			return Evaluation{}, rerunErr
+		}
 		return evaluate(nearWideCorners(ctx, wide), op, a, b, meshes, chordScale, capFace, coneFace, twins,
 			shifts, ordered, replay, fixed, targetAllowance)
 	}

@@ -28,22 +28,27 @@ func nearWideCorners(ctx context.Context, wide []meshbool.CornerReach) context.C
 	return context.WithValue(ctx, wideCornersKey{}, wide)
 }
 
-// lateCornersKey makes a run read its rim corners only once its result is built.
+// lateCornersKey makes a run test its rim corners only once its result is built.
 type lateCornersKey struct{}
 
-// nearCornerError ends a mesh pass whose corners were read so far around that the run has to be made again with wide.
-type nearCornerError struct{ wide []meshbool.CornerReach }
+// rerunDoneError ends a mesh pass with what the run made again from inside it answered.
+type rerunDoneError struct {
+	ev  Evaluation
+	err error
+}
 
-func (*nearCornerError) Error() string { return "a rim corner was read near an unread surface patch" }
+func (*rerunDoneError) Error() string { return "the run was made again from its mesh pass" }
 
-// stopAtNearCorner is ctx under which the mesh pass ends once a corner of bmA is near a patch s left unread. evaluate
-// makes the same test on the finished result; this one only saves building a result that the test then discards. A run
-// under a replay, a fixed tool or a work budget several runs share keeps the later test alone, as does one whose wide
-// corners are read already.
-func stopAtNearCorner(ctx context.Context, s operandSurfaces, bmA *meshbool.BoolMesh, meshes OperandMesher) context.Context {
+// atNearCorner is ctx under which the mesh pass calls rerun once a corner of bmA is near a patch s left unread. evaluate
+// makes the same test on the finished result; this one only saves building a result that the test then discards. rerun
+// returns nil where the pass is to go on. A run that carries a work budget or draws on one several runs share keeps the
+// later test alone, since the order of its steps changes what is left for each, as does one whose wide corners are read
+// already.
+func atNearCorner(ctx context.Context, s operandSurfaces, bmA *meshbool.BoolMesh, meshes OperandMesher,
+	rerun func(wide []meshbool.CornerReach) error) context.Context {
 	_, inset := meshes.(*radialInsetMesher)
 	if inset || len(s.left) == 0 || ctx.Value(wideCornersKey{}) != nil || ctx.Value(lateCornersKey{}) != nil ||
-		ctx.Value(torusSlabTrialKey{}) != nil {
+		ctx.Value(torusSlabTrialKey{}) != nil || proofbound.CarriedWork(ctx) != nil {
 		return ctx
 	}
 	return meshbool.WithCornerCheck(ctx, func() error {
@@ -51,7 +56,7 @@ func stopAtNearCorner(ctx context.Context, s operandSurfaces, bmA *meshbool.Bool
 		if err != nil || apart {
 			return err
 		}
-		return &nearCornerError{wide: wide}
+		return rerun(wide)
 	})
 }
 
