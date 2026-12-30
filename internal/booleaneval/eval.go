@@ -1276,8 +1276,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			})
 		}
 		kept, stats, err = meshbool.MeshBooleanStats(pass, op, bmA, bmB, memo)
-		var done *rerunDoneError
-		if errors.As(err, &done) {
+		if done, ok := errors.AsType[*rerunDoneError](err); ok {
 			return done.ev, done.err
 		}
 		recordLower, flat = stats.Lower, stats.Flat
