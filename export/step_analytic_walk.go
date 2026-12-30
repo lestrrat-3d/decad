@@ -32,8 +32,8 @@ func isWalkedPatch(face *decad.Face) bool {
 }
 
 // ownWalkReversed is whether a face that is not a walked patch writes its
-// loops against their source walk, as its own writer decides: a plane when
-// its outward normal opposes its placement axis (addPlanarFace), a partial
+// loops against their source walk, as its own writer decides (a plane's loops
+// are planeLoopsReversed's): a partial
 // cylinder wall by its (θ, z) area (partialWallSense), a torus patch by its
 // (θ, φ) area (torusPatchReversed), a full cylinder wall by
 // orientFullCylinderWall during admission, a full cone wall by the same rule (orientFullWall), and a full torus wall
@@ -41,16 +41,6 @@ func isWalkedPatch(face *decad.Face) bool {
 func ownWalkReversed(face *decad.Face, cylinder cylinderWallOrientation) (bool, error) {
 	loops := face.Loops()
 	switch surface := face.Surface().(type) {
-	case decad.Plane:
-		_, axis, _, err := planarSTEPPlacement(face, loops[0])
-		if err != nil {
-			return false, err
-		}
-		normal, err := face.NormalAt(loops[0].CoEdges()[0].Start().Position().Value)
-		if err != nil {
-			return false, err
-		}
-		return normal.Value.Dot(axis) <= 0, nil
 	case decad.Cylinder:
 		if len(loops) != 1 {
 			return cylinder.reverse, nil
@@ -93,11 +83,12 @@ func ownWalkReversed(face *decad.Face, cylinder cylinderWallOrientation) (bool, 
 // source walk; it is empty, and no other face's walk is computed, when the
 // body has no patch.
 func patchWalks(ctx context.Context, body *decad.Body, cylinders map[*decad.Face]cylinderWallOrientation) (map[*decad.Face]bool, error) {
-	steps := func(face *decad.Face) []walkStep[*decad.Edge] {
+	// flipped, when given, turns each loop's uses on its own.
+	steps := func(face *decad.Face, flipped []bool) []walkStep[*decad.Edge] {
 		var out []walkStep[*decad.Edge]
-		for _, loop := range face.Loops() {
+		for i, loop := range face.Loops() {
 			for _, ce := range loop.CoEdges() {
-				out = append(out, walkStep[*decad.Edge]{edge: ce.Edge(), forward: ce.IsForward()})
+				out = append(out, walkStep[*decad.Edge]{edge: ce.Edge(), forward: ce.IsForward() != (flipped != nil && flipped[i])})
 			}
 		}
 		return out
@@ -111,15 +102,24 @@ func patchWalks(ctx context.Context, body *decad.Body, cylinders map[*decad.Face
 			return nil, err
 		}
 		if isWalkedPatch(face) || !torusOnly && isWholeTorusWall(face) {
-			pending = append(pending, walkFace[*decad.Face, *decad.Edge]{face: face, steps: steps(face)})
+			pending = append(pending, walkFace[*decad.Face, *decad.Edge]{face: face, steps: steps(face, nil)})
 			continue
 		}
-		fixed = append(fixed, walkFace[*decad.Face, *decad.Edge]{face: face, steps: steps(face)})
+		fixed = append(fixed, walkFace[*decad.Face, *decad.Edge]{face: face, steps: steps(face, nil)})
 	}
 	if len(pending) == 0 {
 		return map[*decad.Face]bool{}, nil
 	}
 	for i := range fixed {
+		// A plane's loops may turn apart (planeLoopsReversed), so its uses are stated as written.
+		if _, ok := fixed[i].face.Surface().(decad.Plane); ok {
+			reversed, err := planeLoopsReversed(fixed[i].face)
+			if err != nil {
+				return nil, err
+			}
+			fixed[i].steps = steps(fixed[i].face, reversed)
+			continue
+		}
 		reverse, err := ownWalkReversed(fixed[i].face, cylinders[fixed[i].face])
 		if err != nil {
 			return nil, err

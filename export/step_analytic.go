@@ -445,9 +445,13 @@ func (b *analyticSTEPBuilder) addPlanarFace(ctx context.Context, face *decad.Fac
 		return 0, err
 	}
 	sameSense := normal.Value.Dot(axis) > 0
+	reversed, err := planeLoopsReversed(face)
+	if err != nil {
+		return 0, err
+	}
 	surface := b.Add(ap214.Plane("", b.addPlacement(origin, axis, reference)))
 	bounds := make([]step.Reference, 0, len(loops))
-	for _, loop := range loops {
+	for l, loop := range loops {
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
@@ -458,18 +462,14 @@ func (b *analyticSTEPBuilder) addPlanarFace(ctx context.Context, face *decad.Fac
 				return 0, err
 			}
 			ce := coedges[i]
-			if !sameSense {
+			if reversed[l] {
 				ce = coedges[len(coedges)-1-i]
 			}
 			edge, err := b.addEdge(ce.Edge())
 			if err != nil {
 				return 0, err
 			}
-			forward := ce.IsForward()
-			if !sameSense {
-				forward = !forward
-			}
-			oriented = append(oriented, b.Add(ap214.OrientedEdge("", edge, forward)))
+			oriented = append(oriented, b.Add(ap214.OrientedEdge("", edge, ce.IsForward() != reversed[l])))
 		}
 		edgeLoop := b.Add(ap214.EdgeLoop("", oriented...))
 		if loop.IsOuter() {
