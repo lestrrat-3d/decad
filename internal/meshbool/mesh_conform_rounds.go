@@ -23,15 +23,21 @@ import (
 // so it yields the same hits as before. Only edges that first appear in a
 // later round (the new triangles' edges) walk the tree.
 //
-// A round still charges every step the unreused pass charged: the scan's
-// two per-vertex loops, one step per triangle, and each edge's recorded walk
+// A round charges every step the unreused pass charged: the scan's two
+// per-vertex loops, one step per triangle, and each edge's recorded walk
 // steps, so a refusal falls at the same step.
+//
+// A session given settled is the exception. It already leaves edges unwalked
+// and uncharged, so its later rounds ask only about the facets the round before
+// made by splitting: a facet that round left alone has the same edges and
+// corners, over the same vertices, so it still holds no vertex.
 type conformSession struct {
 	scan  *ConformScan
 	memo  *conformEdgeMemo
 	verts int
-	// settled, when set, reports that edge a-b of facet ti of the first
-	// round's facets is proven to hold no vertex (settledEdges).
+	// settled, when set, reports that edge a-b of facet ti of the next round's
+	// facets is proven to hold no vertex: by settledEdges for the first round,
+	// by the round before for a later one.
 	settled func(ti, a, b int, tau2 float64) bool
 	low     *lowerClaims
 	// inserted, when set, takes the bound of each facet a vertex is inserted into, by the facet's source and the
@@ -66,7 +72,12 @@ func (c *conformSession) once(ctx context.Context, budget *proofbound.WorkBudget
 			}
 		}
 	}
-	return conformSplitPass(ctx, budget, c.scan, c.memo, verts, tris, src, bounds, xbeta, c.low, c.settled, c.inserted, approx)
+	split, unsplit, err := conformSplitPass(ctx, budget, c.scan, c.memo, verts, tris, src, bounds, xbeta, c.low, c.settled,
+		c.inserted, approx)
+	if split && c.settled != nil {
+		c.settled = func(ti, _, _ int, _ float64) bool { return unsplit[ti] }
+	}
+	return split, err
 }
 
 // conformRounds runs conforming rounds until one splits nothing, each round
@@ -102,7 +113,5 @@ func conformRoundsLow(ctx context.Context, newBudget func() *proofbound.WorkBudg
 		if !split {
 			return nil
 		}
-		// A split renumbers the facets.
-		session.settled = nil
 	}
 }
