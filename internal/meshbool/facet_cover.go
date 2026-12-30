@@ -367,19 +367,82 @@ func (s *facetCoverScan) reach(c [3]r3.Vec, box [2]r3.Vec, slack float64, poll f
 		return nil
 	}
 	s.cover = appendFacetCover(s.cover[:0], c, box)
-	for _, part := range s.cover {
-		err := x.tree.visitOverlaps(expandBoxForSlack(part, slack), poll, func(k int) error {
-			j := x.owner[k]
-			if s.seen[j] != s.epoch {
-				s.seen[j] = s.epoch
-				if visit != nil {
-					visit(int(j))
+	for i, part := range s.cover {
+		s.cover[i] = expandBoxForSlack(part, slack)
+	}
+	return x.tree.visitAnyOverlap(s.cover, poll, func(k int) {
+		j := x.owner[k]
+		if s.seen[j] != s.epoch {
+			s.seen[j] = s.epoch
+			if visit != nil {
+				visit(int(j))
+			}
+		}
+	})
+}
+
+// visitAnyOverlap calls visit once for each indexed box that overlaps one of
+// parts, which is not empty and holds no NaN coordinate. It walks the tree once
+// for all of parts: the covers of a thin facet number up to maxCoverBoxes, and
+// most of the tree lies outside the box around all of them. poll is called as
+// visitOverlaps calls it.
+func (tree *heldBoxTree) visitAnyOverlap(parts [][2]r3.Vec, poll func() error, visit func(int)) error {
+	if poll != nil {
+		if err := poll(); err != nil {
+			return err
+		}
+	}
+	if len(tree.nodes) == 0 {
+		return nil
+	}
+	hull := parts[0]
+	for _, part := range parts[1:] {
+		hull[0].X, hull[0].Y, hull[0].Z = min(hull[0].X, part[0].X), min(hull[0].Y, part[0].Y), min(hull[0].Z, part[0].Z)
+		hull[1].X, hull[1].Y, hull[1].Z = max(hull[1].X, part[1].X), max(hull[1].Y, part[1].Y), max(hull[1].Z, part[1].Z)
+	}
+	overlaps := func(box *[2]r3.Vec) bool {
+		if !boxesOverlapByRef(&hull, box) {
+			return false
+		}
+		if len(parts) == 1 {
+			return true
+		}
+		for i := range parts {
+			if boxesOverlapByRef(&parts[i], box) {
+				return true
+			}
+		}
+		return false
+	}
+	stack := make([]int, 1, 64)
+	work := 0
+	for len(stack) > 0 {
+		work++
+		if work%256 == 0 && poll != nil {
+			if err := poll(); err != nil {
+				return err
+			}
+		}
+		last := len(stack) - 1
+		node := &tree.nodes[stack[last]]
+		stack = stack[:last]
+		if !overlaps(&node.box) {
+			continue
+		}
+		if node.leafStart < 0 {
+			stack = append(stack, node.right, node.left)
+			continue
+		}
+		for _, facet := range tree.facets[node.leafStart : node.leafStart+node.leafCount] {
+			work++
+			if work%256 == 0 && poll != nil {
+				if err := poll(); err != nil {
+					return err
 				}
 			}
-			return nil
-		})
-		if err != nil {
-			return err
+			if overlaps(&tree.boxes[facet]) {
+				visit(facet)
+			}
 		}
 	}
 	return nil
