@@ -311,9 +311,6 @@ func (b *Body) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (
 	if !b.n.Solid {
 		return Measurement{}, ErrNotSolid
 	}
-	if o := b.heldChordShape(ctx); o != nil {
-		return o.DistanceToPoint(ctx, p, tol)
-	}
 	side := b.recordSide(ctx, p, tol)
 	if c, ok, err := b.recordClosest(ctx, p, side); ok || err != nil {
 		return c.Distance, err
@@ -386,9 +383,6 @@ func (b *Body) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (Clo
 	}
 	if !b.n.Solid {
 		return ClosestPoint{}, ErrNotSolid
-	}
-	if o := b.heldChordShape(ctx); o != nil {
-		return o.ClosestPoint(ctx, p, tol)
 	}
 	side := b.recordSide(ctx, p, tol)
 	if c, ok, err := b.recordClosest(ctx, p, side); ok || err != nil {

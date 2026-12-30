@@ -392,6 +392,15 @@ func (q nearPoint) toSegment(a, b nearPoint) pieceDistance {
 		return q.toPoint(b)
 	}
 	out := q.nearer(a, b)
+	// A segment along a coordinate axis needs no cross product: the distance is the other coordinate's difference.
+	if along.Lo >= 0 && rest.Lo >= 0 {
+		if same(a.v, b.v) {
+			return pieceDistance{least: max(0, wv.Sq().Lo), square: wv.Sq(), at: nearPoint{u: q.u, v: a.v}}
+		}
+		if same(a.u, b.u) {
+			return pieceDistance{least: max(0, wu.Sq().Lo), square: wu.Sq(), at: nearPoint{u: a.u, v: q.v}}
+		}
+	}
 	t, ok := along.Div(length)
 	square, okSquare := du.Mul(wv).Sub(dv.Mul(wu)).Sq().Div(length)
 	if !ok || !okSquare {
@@ -404,6 +413,9 @@ func (q nearPoint) toSegment(a, b nearPoint) pieceDistance {
 	}
 	return out
 }
+
+// same reports two coordinates that are one known float.
+func same(a, b intervaljet.Interval) bool { return a.Lo == a.Hi && b.Lo == b.Hi && a.Lo == b.Lo }
 
 // toCircle measures along the ray from the center. About the center itself any point of the circle is as near as another.
 func (q nearPoint) toCircle(d disk) pieceDistance {
