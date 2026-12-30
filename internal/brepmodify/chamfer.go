@@ -69,10 +69,7 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	if err := draftrecord.RequireNotReceiver(b.Payload, "chamfers"); err != nil {
 		return Result{}, err
 	}
-	edges, err := withoutSeamEdges(ctx, b, edges)
-	if err != nil {
-		return Result{}, err
-	}
+	edges = modifyselect.DropSeamEdges(b, edges)
 	// A convex cap chamfer's result rebuilds from its prism with every bevel (modify-reach §8.3.3).
 	if fp, ok := b.Payload.(facetedrecord.Payload); ok && fp.LiveConvexChamfer() != nil {
 		if res, matched, err := ConvexCapChamfer(ctx, env, hooks, b, edges, dmm, dDelta, asym); matched || err != nil {

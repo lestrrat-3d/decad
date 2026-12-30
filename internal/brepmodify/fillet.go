@@ -60,10 +60,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 	if err := draftrecord.RequireNotReceiver(b.Payload, "fillets"); err != nil {
 		return Result{}, err
 	}
-	edges, err := withoutSeamEdges(ctx, b, edges)
-	if err != nil {
-		return Result{}, err
-	}
+	edges = modifyselect.DropSeamEdges(b, edges)
 	if bp, ok := b.Payload.(breprecord.Payload); ok {
 		out, matched, err := RoundedBrepCapEdgeFillet(ctx, env, hooks, b, bp, edges, rmm, rDelta)
 		if err != nil {
