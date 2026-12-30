@@ -915,7 +915,10 @@ func (l *chamferLoop) clearCutter(ctx context.Context, body *topo.Body, whole cu
 				return cutterMesh{}, false, nil, ctxErr
 			}
 			if err == nil {
-				return m, ends, blocked, nil
+				if !ends {
+					return m, false, nil, nil
+				}
+				return m, true, blocked, nil
 			}
 		}
 		if !cornered {
