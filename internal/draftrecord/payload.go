@@ -54,6 +54,11 @@ type Payload struct {
 	// Rounded is the receiver prism's own Rounded record. Only the walls'
 	// normal records read it.
 	Rounded *prismrecord.Rounding
+	// MeshChord, when nonzero, is the coarsest chord in millimetres any mesh of
+	// the body takes. A half-space clip sets it, so no mesh or point reading of
+	// the clipped draft is looser than the mesh Boolean of the same pair gives
+	// (agent-docs/modify-design.md Part D §10.3a).
+	MeshChord float64
 
 	// D is the held offset amount h·tan α and DDelta the reach of every amount
 	// the stated sweep and taper denote from it (Offset).

@@ -682,6 +682,11 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	if err := readOperands(ctx, &a, &b); err != nil { // an earlier step of the same operation can have kept two shapes
 		return nil, err
 	}
+	if !cfg.ordinary { // a kept mesh's own build chooses its operands (keepMesh)
+		if err := readClipped(ctx, &a, &b); err != nil {
+			return nil, err
+		}
+	}
 	d := documentHandle(a.n.Doc)
 	ctx, err := d.evalContext(ctx)
 	if err != nil {

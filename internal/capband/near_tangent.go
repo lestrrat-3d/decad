@@ -237,7 +237,7 @@ func NearTangentCharges(budget *proofbound.WorkBudget, loop sectionrecord.LoopRe
 		if !okP || !okC {
 			return nil, fmt.Errorf(`%w: %s at %s`, decaderr.ErrUnsupported, restateRefusal, cornerAt(prev, cur))
 		}
-		if joinIsG1(pc, cc) {
+		if joinIsG1(pc, cc) || standingCorner(pc, cc, amounts[p], amounts[i]) {
 			continue
 		}
 		charge, why, _ := nearTangentCorner(pc, cc, amounts[p], amounts[i], amountDelta)

@@ -27,7 +27,10 @@ type Point = sectionrecord.Point2
 
 // Join is one corner's offset miter, G1 point, or connector arc.
 type Join struct {
-	Arc, G1      bool
+	Arc, G1 bool
+	// Standing marks a sharp corner neither of whose walls moves: its foot is
+	// the vertex at every amount.
+	Standing     bool
 	VertU, VertV float64
 	M, PA, PB    Point
 }

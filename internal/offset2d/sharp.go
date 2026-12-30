@@ -100,7 +100,8 @@ func sharpMiter(prev, cur survey2d.SideWalk, tPrev, tCur, tol float64) (Join, er
 // walks by SharpCornerJoin, in walk order, walk i moved amounts[i]: corner i
 // sits at walk i's start. A walk with no direction is ErrDegenerate and a cusp
 // is a CornerTopologyError naming the corner, as SectionJoinsBudget maps
-// them; the caller names the loop with InLoop. ErrCircularMiter and
+// them; the caller names the loop with InLoop. A corner between two walks that
+// both keep their carriers is the recorded vertex, whatever their kinds. ErrCircularMiter and
 // ErrMixedCircularCorner are returned unwrapped, so the caller states its own
 // refusal for each.
 func SharpJoinsBudget(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, amounts []float64, tol float64) ([]Join, error) {
@@ -115,6 +116,12 @@ func SharpJoinsBudget(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, 
 		}
 		p := (i + n - 1) % n
 		j, err := SharpCornerJoin(walks[p], walks[i], amounts[p], amounts[i], tol)
+		standing := amounts[p] == 0 && amounts[i] == 0
+		if standing && errors.Is(err, ErrCircularMiter) {
+			u, v := walks[i].StartU, walks[i].StartV
+			j, err = Join{VertU: u, VertV: v, M: Point{U: u, V: v}}, nil
+		}
+		j.Standing = standing
 		switch {
 		case errors.Is(err, ErrNoDirection):
 			return nil, fmt.Errorf(`%w: a corner walk has no direction`, decaderr.ErrDegenerate)

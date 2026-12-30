@@ -278,6 +278,12 @@ func holdsChord(b *topo.Body) bool {
 	return ok && sp.MeshChord > 0
 }
 
+// isDraft reports that b holds a draft record.
+func isDraft(b *topo.Body) bool {
+	_, ok := b.Payload.(draftrecord.Payload)
+	return ok
+}
+
 // cavityCut runs the closed-cavity route (prismboolean.TryCavityCut). The mesh
 // that Ordinary gives stays beside the record for the operations that refuse
 // it, so a result sets Partial.
@@ -650,6 +656,38 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	// Keep the sheet refusals above and use the bounded mesh for solid pairs.
 	if needsInsetMesh(a, b) {
 		return nil, false, ctx.Err()
+	}
+	// A tapered body clipped by a half-space along its sweep stays a draft, with
+	// the new flat wall kept vertical (agent-docs/modify-design.md Part D §10.3a).
+	if op == meshbool.OpIntersect && !hooks.Ordinary && hooks.Partial != nil {
+		dp, ok, err := prismboolean.TryDraftClip(ctx, a.Payload, b.Payload)
+		if err != nil {
+			return nil, false, err
+		}
+		if ok {
+			chord, err := booleaneval.OperandChordOf(ctx, op, a, b, !isDraft(a))
+			if err != nil {
+				return nil, false, ctx.Err()
+			}
+			// Half the mesh Boolean's chord: its late bound reads a little under the chord it was built at.
+			dp.MeshChord = chord / 2
+			node, err := draftrecord.Build(ctx, env, dp)
+			if err == nil {
+				if built, held := node.Payload.(draftrecord.Payload); held {
+					refusal, err := capblend.OccupiedVolumeAdmission(proofbound.NewWorkBudget(ctx), built.Band())
+					if err != nil {
+						return nil, false, err
+					}
+					if refusal == nil {
+						*hooks.Partial, *hooks.FinerMesh = true, true
+						return node, true, ctx.Err()
+					}
+				}
+			}
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, false, ctxErr
+			}
+		}
 	}
 	// A tapered body cut through along its sweep stays a draft, with the new
 	// hole's walls kept vertical (agent-docs/modify-design.md Part D §10.3).

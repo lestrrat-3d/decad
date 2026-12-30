@@ -55,6 +55,9 @@ func Tessellate(ctx context.Context, body *topo.Body, dp Payload, chord float64,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if dp.MeshChord > 0 {
+		chord = math.Min(chord, dp.MeshChord)
+	}
 	mesh := new(topo.Mesh)
 	if _, _, err := capblend.TessellateMesh(ctx, body, dp.Band(), chord, verifyAll, mesh); err != nil {
 		return nil, err

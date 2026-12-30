@@ -68,7 +68,7 @@ func RequireCornerLoci(budget *proofbound.WorkBudget, cbp Payload) error {
 		n := len(walks)
 		for i, j := range joins {
 			prev, cur := walks[(i+n-1)%n], walks[i]
-			if j.Arc || j.G1 || (!prev.IsCircular() && !cur.IsCircular()) {
+			if j.Arc || j.G1 || j.Standing || (!prev.IsCircular() && !cur.IsCircular()) {
 				continue
 			}
 			_, ok, err := capband.MiterLocusUpper(budget, prev, cur, j.VertU, j.VertV, setback.AxialUpper(), setback.Dc, setback.DcDelta)

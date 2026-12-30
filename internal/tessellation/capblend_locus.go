@@ -61,7 +61,7 @@ type CapBlendLocusInput struct {
 func CapBlendCornerLocusGap(budget *proofbound.WorkBudget, in CapBlendLocusInput) (float64, error) {
 	n := len(in.Walks)
 	prev, cur := in.Walks[(in.Corner+n-1)%n], in.Walks[in.Corner]
-	if in.Join.G1 || (!prev.IsCircular() && !cur.IsCircular()) {
+	if in.Join.G1 || in.Join.Standing || (!prev.IsCircular() && !cur.IsCircular()) {
 		return 0, nil
 	}
 	locus, ok, err := capband.MiterLocusUpper(budget, prev, cur, in.Join.VU, in.Join.VV,
