@@ -133,7 +133,7 @@ func (bm *BoolMesh) SetSeats(m *topo.Mesh, placed []bool) {
 			}
 			pf := edges[0][2]
 			if !bm.wallLeaves(m.Source[facets[0]], facets, edges, pf, slack) {
-				ring := bm.flatRing(facets[0], pf, slack, rings)
+				ring := bm.flatRing(facets[0], pf, rings)
 				if ring == nil {
 					continue
 				}

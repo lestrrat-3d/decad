@@ -1,5 +1,13 @@
 package meshbool
 
+import (
+	"math"
+
+	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/r3"
+)
+
 // This file reads flat walls that are held within a bound beside a seat plane
 // (agent-docs/coplanar-contact-design.md §16.2, "Flat held walls"). Such a wall meets the plane along a straight stretch
 // that ends at two corners, so its rim is open, and its side edges have to be shown to leave the plane.
@@ -30,7 +38,7 @@ type flatRings struct {
 //     such edge at m from a corner u of F starts too far from v for both true edges to end above P (cornerDrops).
 //
 // The proof is in the design section.
-func (bm *BoolMesh) flatRing(t, pf int, slack float64, rings *flatRings) *flatRing {
+func (bm *BoolMesh) flatRing(t, pf int, rings *flatRings) *flatRing {
 	op := bm.flushOperand()
 	if op == nil {
 		return nil
@@ -42,7 +50,7 @@ func (bm *BoolMesh) flatRing(t, pf int, slack float64, rings *flatRings) *flatRi
 	ring, ok := rings.byFace[[2]int{bm.Src[t], base}]
 	if !ok {
 		ring = &flatRing{pf: pf, members: []int{bm.Src[t]}}
-		ring.leaves = bm.readFlatRing(op, ring, slack, rings)
+		ring.leaves = bm.readFlatRing(op, ring, rings)
 		for _, s := range ring.members {
 			rings.byFace[[2]int{s, base}] = ring
 		}
@@ -53,13 +61,9 @@ func (bm *BoolMesh) flatRing(t, pf int, slack float64, rings *flatRings) *flatRi
 	return ring
 }
 
-func (bm *BoolMesh) readFlatRing(op *flushOperand, ring *flatRing, slack float64, rings *flatRings) bool {
+func (bm *BoolMesh) readFlatRing(op *flushOperand, ring *flatRing, rings *flatRings) bool {
 	base := bm.Src[ring.pf]
-	pl := newFacetPlane(bm, ring.pf)
-	normal, ok := pl.b.Sub(pl.a).Cross(pl.c.Sub(pl.a)).Normalize()
-	if !ok {
-		return false
-	}
+	pl := newSeatPlane(bm, ring.pf)
 	onBase := rings.onBase[base]
 	if onBase == nil {
 		onBase = map[int]bool{}
@@ -70,7 +74,6 @@ func (bm *BoolMesh) readFlatRing(op *flushOperand, ring *flatRing, slack float64
 		}
 		rings.onBase[base] = onBase
 	}
-	depth := func(v int) float64 { return -normal.Dot(bm.Verts[v].Sub(pl.a)) }
 	in := map[int]bool{ring.members[0]: true}
 	corners := map[int]bool{} // the ring's corners on F
 	for i := 0; i < len(ring.members); i++ {
@@ -86,7 +89,7 @@ func (bm *BoolMesh) readFlatRing(op *flushOperand, ring *flatRing, slack float64
 			on := 0
 			for _, v := range bm.Tris[t] {
 				if !onBase[v] {
-					if !(depth(v) > beta+slack) {
+					if !(pl.depthLower(bm.Verts[v]) > beta) {
 						return false
 					}
 					continue
@@ -113,7 +116,7 @@ func (bm *BoolMesh) readFlatRing(op *flushOperand, ring *flatRing, slack float64
 	}
 	for v := range corners {
 		for _, t := range op.around.at(bm, v) {
-			if bm.Src[t] != base && !bm.cornerDrops(op, t, v, base, onBase, depth, slack) {
+			if bm.Src[t] != base && !bm.cornerDrops(op, t, v, base, onBase, pl) {
 				return false
 			}
 		}
@@ -126,12 +129,12 @@ func (bm *BoolMesh) readFlatRing(op *flushOperand, ring *flatRing, slack float64
 // comes from a corner u of F: the end then lies within the facets' bound w of both held edges, and where it is not below
 // P it lies within w·(1 + length/depth) of v and, by the same reading, of u. Corners farther apart than the sum of the
 // two exclude that.
-func (bm *BoolMesh) cornerDrops(op *flushOperand, t, v, base int, onBase map[int]bool,
-	depth func(int) float64, slack float64) bool {
+func (bm *BoolMesh) cornerDrops(op *flushOperand, t, v, base int, onBase map[int]bool, pl seatPlane) bool {
 	// reach is how far from corner a the true edge of facet x's edge (a, m) can still touch P.
 	reach := func(x, twin, a, m int) float64 {
-		w := max(bm.FacetBound[x], bm.FacetBound[twin]) + slack
-		return w * (1 + bm.Verts[m].Sub(bm.Verts[a]).Len()/depth(m)) * (1 + 1e-9)
+		w := max(bm.FacetBound[x], bm.FacetBound[twin])
+		length := proofbound.DvLenUpper(proof.DvSub(proof.DyVec(bm.Verts[m]), proof.DyVec(bm.Verts[a])))
+		return proofbound.ProductUpper(w, proofbound.AbsSumUpper(1, proofbound.DivUpper(length, pl.depthLower(bm.Verts[m]))))
 	}
 	for k := range 3 {
 		a, b := bm.Tris[t][k], bm.Tris[t][(k+1)%3]
@@ -167,13 +170,44 @@ func (bm *BoolMesh) cornerDrops(op *flushOperand, t, v, base int, onBase map[int
 				if bm.Src[across] == bm.Src[x] {
 					continue
 				}
-				if !(bm.Verts[u].Sub(bm.Verts[v]).Len() > own+reach(x, across, u, m)) {
+				both := proofbound.AbsSumUpper(own, reach(x, across, u, m))
+				apart := proof.DvSub(proof.DyVec(bm.Verts[u]), proof.DyVec(bm.Verts[v]))
+				if proofbound.IsNonFinite(both) || !proof.DySquareAtMost(math.Nextafter(both, math.Inf(1)), proof.DvDot(apart, apart)) {
 					return false
 				}
 			}
 		}
 	}
 	return true
+}
+
+// seatPlane is the exact plane of a held facet: its first corner o, its outward normal n, unscaled, and an upper bound
+// of n's length.
+type seatPlane struct {
+	o, n   proof.DyV3
+	length float64
+}
+
+func newSeatPlane(bm *BoolMesh, t int) seatPlane {
+	tri := bm.Tris[t]
+	o := proof.DyVec(bm.Verts[tri[0]])
+	n := proof.DvCross(proof.DvSub(proof.DyVec(bm.Verts[tri[1]]), o), proof.DvSub(proof.DyVec(bm.Verts[tri[2]]), o))
+	return seatPlane{o: o, n: n, length: proofbound.DvLenUpper(n)}
+}
+
+// depthLower is a lower bound of how far p lies below the plane, on the side n points away from, or 0 when p does not lie
+// strictly below it or no positive bound is found. The normal is exact: a thin facet's float normal may point anywhere.
+func (pl seatPlane) depthLower(p r3.Vec) float64 {
+	h := proof.DvDot(pl.n, proof.DvSub(pl.o, proof.DyVec(p)))
+	if h.Sign() <= 0 {
+		return 0
+	}
+	num, _ := h.Float64()
+	depth := math.Nextafter(math.Nextafter(num, 0)/pl.length, 0)
+	if proofbound.IsNonFinite(num) || proofbound.IsNonFinite(pl.length) || !(depth > 0) {
+		return 0
+	}
+	return depth
 }
 
 // flushOperand is bm's side of the attempt's flush reading, which knows which source faces are truly flat, or nil.

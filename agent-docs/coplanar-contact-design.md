@@ -775,10 +775,13 @@ seat when:
 
 - each face is provably a plane (flush-contact-design.md Assumptions);
 - each vertex of the ring is a corner of `F`, so it lies in `P` exactly, or lies on the material side of `P` farther
-  than its face's largest facet bound plus the slack, and no facet has all three vertices on `F`;
+  than its face's largest facet bound, and no facet has all three vertices on `F`;
 - each edge between two faces of the ring that starts at a corner `v` of `F` ends at a vertex `m` off `F`, and for
   every other such edge from a corner `u` of `F` to `m`, `|u − v| > r(v) + r(u)` (`cornerDrops`). Here
   `r(v) = w·(1 + |m − v|/h_m)`, `w` is the larger bound of the edge's two facets and `h_m` is the depth of `m`.
+
+Depths are lower bounds read from the exact normal of the held seat facet (`seatPlane.depthLower`), and `r` is rounded
+up. The float normal of a thin facet can point anywhere, so a rounded depth proves neither a side nor a distance.
 
 **Claim S2 for a ring.** The true piece of every face of the ring lies on `F`'s material side of `P` and meets `P` only
 on `F`'s edges and corners.
