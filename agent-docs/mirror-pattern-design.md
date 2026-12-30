@@ -235,6 +235,15 @@ receiver, and every non-co-directional motion, instances through
 `Copy` with a `CopyTransform` placement under the composed rigid motion, which is what a caller's own
 loop would do.
 
+`PatternCopies` and `Patterned` build instances through one builder. For a mesh
+receiver with 512 vertices or more it builds instance 1 alone, then the rest on at
+most `min(GOMAXPROCS, 4)` goroutines (`internal/orderedwork`). Each instance only
+reads the receiver and writes its own body, so the instances are those of the
+one-goroutine build. The error is that of the lowest-index instance that failed;
+cancellation is read by each instance before it builds, and never replaces an
+earlier instance's error. One processor, or a work budget carried on the context,
+keeps the build on one goroutine.
+
 ### 4.4 Exact rotation copies
 
 ```go
