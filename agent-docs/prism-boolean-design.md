@@ -890,7 +890,7 @@ regardless of who authored the input curves it was cut from.
 | `Intersect` with disjoint intervals | G5, mesh path (result is empty; unchanged `BooleanEmpty`) |
 | `Union` with a holed operand | two prisms of one recorded holed section build one prism (Part G §3 "One holed section"); a round plug that covers whole round holes clear of other walls builds exactly (§4.2); otherwise G6, mesh path; unequal intervals build exactly where a prism's holes stay clear of a hole-free partner (Part G §3 "Holes that stay clear"), or as an A1 brep with a hole sharing a span with the other outline (general-boolean §3 "A1 as a brep", holed operands) |
 | A split arranged boundary with a nonzero source displacement, a nonzero walk charge, or a nonidentity re-expression — any one of the three alone | §3.4 safety routing, mesh path; a future crossing-sensitivity proof may admit it |
-| `Cut` with a holed tool | G6, mesh path; the surviving material inside each tool hole is a separate lump, so it waits on the multi-lump prism payload of the row below |
+| `Cut` with a holed tool other than Part L §6's tube through a prism | G6, mesh path; the surviving material inside each tool hole is a separate lump |
 | `Intersect` with a holed operand outside §3.1's one-hole clean-nesting arm | G6, mesh path; the result may require several regions or a split boundary |
 | A shared span `prismcells.CoincidentEdges` cannot attribute to one partner, or a cell walking a circular run past another cell's vertex | unresolved, mesh path (Part G §3 A3) |
 | A displaced pair whose shared span lies inside or outside the result | mesh path: the true walls can part, and no recorded edge bounds the sliver (Part G §3 A3) |
@@ -10030,6 +10030,26 @@ Faces that one operation made on its second and later solids carry the solid's n
 - `apitest.TestR57ccb430bad73ac4`: a ball over a box at gaps of 0, 1e-6 and 0.005 mm.
 - `apitest.TestRf177bda2e81ee2f1`: a tool that sticks out, and two equal discs a step apart.
 - `revolveseat.TestRa11e2018df72d241`: equal records with a displacement are not one solid.
+
+### §6 A tube through a prism
+
+A `Cut` of a prism `A` by a tube that runs through it is two solids, `(A − O) ∪ (A ∩ I)`, where `O` is the disk of the
+tube's outer circle and `I` the disk of its hole. `booleandispatch.ringCut` builds both and keeps them as §4's record. It
+takes a pair only where:
+
+- the tool is a prism with no displacement on `A`'s own frame and placement, whose levels hold both of `A`'s;
+- its section is one whole circle with one whole circular hole, and the ring between them is proven wider than the gap
+  reach. The proof subtracts the two legs of the distance between the centers from the difference of the radii;
+- the prism `Cut` of `A` by `O` and the prism `Intersect` of `A` with `I` both build a prism.
+
+The solids are apart by the ring's width although the island's box lies inside the other's, so `apartrecord.Join` takes
+that width as their distance.
+
+**The second shape.** The record is marked `MeshRead`. Volume, area, centroid, bounds, faces, mass, point location and
+placement read the record. `Tessellate` and every export, `Verify`, pair queries and every later operation read the mesh
+`Cut`, so no mesh or bound of theirs is coarser or wider than that result's. A tessellation puts that mesh's facets on the
+record's faces, pairing them one solid at a time, since both solids keep the caps' names (`cutshape.Pair`). `Verify` reads
+the mesh result from the start, which also runs the checks that later readings of its mesh wait for.
 
 ## Part M. Round parts about one line
 

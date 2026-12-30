@@ -61,7 +61,10 @@ type Payload struct {
 	Xform   r3.Transform
 	// Gap is a proven distance between any two parts under Xform, and now are those parts.
 	Gap float64
-	now []Part
+	// MeshRead marks the record of a Cut (Join): a reading of a mesh, a pair or a survey, and a later operation, take the
+	// body's second shape, as they did before the Cut had a record. A move keeps the mark.
+	MeshRead bool
+	now      []Part
 }
 
 // Transform returns the placement of all parts together.
@@ -107,6 +110,31 @@ func UnionAll(ctx context.Context, env topo.Env, bodies []*topo.Body) (*topo.Bod
 		parts = append(parts, next...)
 	}
 	body, err := build(ctx, env, Payload{Base: parts, BaseGap: gap, Xform: r3.Identity()})
+	if errors.Is(err, decaderr.ErrUnsupported) {
+		return nil, false, ctx.Err()
+	}
+	return body, err == nil, err
+}
+
+// Join is UnionAll, marked MeshRead, of bodies whose caller has proven every two further than gap apart, where their boxes may not show it:
+// one can lie inside a hole of another. ok is false where a record is of no kind kept here; another route must then answer.
+func Join(ctx context.Context, env topo.Env, bodies []*topo.Body, gap float64) (*topo.Body, bool, error) {
+	var parts []Part
+	for _, body := range bodies {
+		next, between, ok := partsOf(ctx, body)
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		if !ok || len(parts)+len(next) > MaxParts {
+			return nil, false, nil
+		}
+		gap = math.Min(gap, between)
+		if len(parts) != 0 { // the roles of the first solid stay plain
+			next[0].Solid = len(parts)
+		}
+		parts = append(parts, next...)
+	}
+	body, err := build(ctx, env, Payload{Base: parts, BaseGap: gap, Xform: r3.Identity(), MeshRead: true})
 	if errors.Is(err, decaderr.ErrUnsupported) {
 		return nil, false, ctx.Err()
 	}

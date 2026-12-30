@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -42,6 +43,8 @@ func Pair(from, to *topo.Body) (faces map[*topo.Face]*topo.Face, ok bool) {
 	switch {
 	case len(over) == 0:
 		return faces, true
+	case meshRead(from) || meshRead(to):
+		return pairBySolid(from, to)
 	case pieces == nil:
 		return faces, pairByOneName(faces, over, ts)
 	}
@@ -54,6 +57,88 @@ func Pair(from, to *topo.Body) (faces map[*topo.Face]*topo.Face, ok bool) {
 		faces[f] = t
 	}
 	return faces, true
+}
+
+// meshRead reports a record whose faces name their solid's and share only inherited names with its cut.
+func meshRead(b *topo.Body) bool {
+	p, ok := b.Payload.(apartrecord.Payload)
+	return ok && p.MeshRead
+}
+
+// pairBySolid pairs the faces of two shapes of solids that are apart, one solid at a time: two solids go together where a
+// name that only one solid of each shape has is on both, and two of their faces where they share a name. Two solids of one
+// Cut share the names of the caps they were cut from, so a name alone does not tell their faces apart. ok is false unless
+// every face has exactly one mate.
+func pairBySolid(from, to *topo.Body) (map[*topo.Face]*topo.Face, bool) {
+	ours, theirs := lumpFaces(from), lumpFaces(to)
+	total := len(topobuild.Faces(from))
+	faces := make(map[*topo.Face]*topo.Face, total)
+	if len(ours) != len(theirs) {
+		return faces, false
+	}
+	only := func(lumps [][]*topo.Face) map[provenance.Ref]int {
+		at := map[provenance.Ref]int{}
+		for i, lump := range lumps {
+			for _, f := range lump {
+				for _, ref := range f.AllOrigins() {
+					if j, seen := at[ref]; seen && j != i {
+						at[ref] = -1
+					} else {
+						at[ref] = i
+					}
+				}
+			}
+		}
+		return at
+	}
+	there := only(theirs)
+	mate := make([]int, len(ours))
+	for i := range mate {
+		mate[i] = -1
+	}
+	for ref, i := range only(ours) {
+		if j, ok := there[ref]; ok && i >= 0 && j >= 0 {
+			if mate[i] >= 0 && mate[i] != j {
+				return faces, false
+			}
+			mate[i] = j
+		}
+	}
+	taken := map[*topo.Face]bool{}
+	for i, lump := range ours {
+		if mate[i] < 0 || len(lump) != len(theirs[mate[i]]) {
+			return faces, false
+		}
+		for _, f := range lump {
+			var one *topo.Face
+			names := f.AllOrigins()
+			for _, t := range theirs[mate[i]] {
+				if slices.ContainsFunc(t.AllOrigins(), func(ref provenance.Ref) bool { return slices.Contains(names, ref) }) {
+					if one != nil {
+						return faces, false
+					}
+					one = t
+				}
+			}
+			if one == nil || taken[one] {
+				return faces, false
+			}
+			faces[f], taken[one] = one, true
+		}
+	}
+	return faces, len(faces) == total
+}
+
+func lumpFaces(b *topo.Body) [][]*topo.Face {
+	out := make([][]*topo.Face, 0, len(b.Lumps))
+	for _, l := range b.Lumps {
+		var faces []*topo.Face
+		for _, s := range l.Shells {
+			faces = append(faces, s.Faces...)
+		}
+		out = append(out, faces)
+	}
+	return out
 }
 
 // pairByOneName adds to faces each face of over with the one face of ts that is not taken yet and shares an origin with it.

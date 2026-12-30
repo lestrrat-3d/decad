@@ -1247,6 +1247,12 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		}
 	}
 
+	if n, ok, err := ringCut(ctx, op, env, a, b, hooks); err != nil {
+		return nil, err
+	} else if ok {
+		return n, nil
+	}
+
 	// The mesh that an earlier step gives is finer than one of the whole record at this pair's chord. A tilted cut of a prism
 	// reads the record itself.
 	if hooks.StoredMeshes != nil && (op == meshbool.OpUnion || !tiltedcut.Candidate(a, b)) {
