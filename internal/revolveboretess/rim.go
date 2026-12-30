@@ -23,11 +23,16 @@ func capRim(mesh *topo.Mesh, face *topo.Face) ([]int, error) {
 
 // capRims returns every directed boundary of a cap's triangle patch, each from its lowest vertex.
 func capRims(mesh *topo.Mesh, face *topo.Face) ([][]int, error) {
+	return patchRims(mesh, func(f *topo.Face) bool { return f == face })
+}
+
+// patchRims returns every directed boundary of the triangles of the faces that in names, each from its lowest vertex.
+func patchRims(mesh *topo.Mesh, in func(*topo.Face) bool) ([][]int, error) {
 	type edge struct{ a, b int }
 	counts := make(map[edge]int)
 	uses := make(map[edge]edge)
 	for i, tri := range mesh.Triangles {
-		if mesh.Source[i] != face {
+		if !in(mesh.Source[i]) {
 			continue
 		}
 		for j, a := range tri {

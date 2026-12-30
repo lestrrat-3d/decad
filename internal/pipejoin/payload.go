@@ -46,6 +46,9 @@ type Payload struct {
 	PipeNames  map[string]Names
 	// Bore is a bore along the whole pipe, or nil.
 	Bore *Drill
+	// Wall is the thickness in millimetres of the body's wall, where the body is the inward shell of this record with
+	// the prism's cap away from the pipe open. It is zero for the solid. A lined record has no Bore.
+	Wall float64
 }
 
 // Foot names a prism and one of its caps (Caps). Prism is -1 for a free end.
@@ -119,7 +122,7 @@ func Join(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool,
 		return nil, false, nil
 	}
 	p, ok := recordOf(a)
-	if !ok || p.Bore != nil {
+	if !ok || p.Bore != nil || p.Wall != 0 {
 		return nil, false, nil
 	}
 	names, ok := namesOf(b)
@@ -242,25 +245,13 @@ type standing struct {
 // cap, inside the prism or on its other cap. ok is false where that is not proven, or where the cap's level in the run's own
 // frame is no float.
 func foot(ctx context.Context, prism prismrecord.Payload, span sweeprecord.SpanPayload, end int) (out standing, ok bool) {
+	disc, low, high, relative, err := footDisc(ctx, prism, span)
+	if err != nil || !relative.stated || !revolveseat.HoldsDisc(prism.Profile, disc) {
+		return out, false
+	}
 	run := span.Prism
-	if span.Arc || span.Axial || !revolveseat.ExactPrism(run) {
-		return out, false
-	}
-	plate, by := prism.PlacementOperand(), run.PlacementOperand()
-	relative, stated, err := prismplacement.ComposeExact(plate, by)
-	if err != nil || !stated {
-		return out, false
-	}
-	loop, low, high, exact, err := classbgeom.ReexpressAxialBoreTool(ctx, run.Profile.Outer, relative, plate, by)
-	if err != nil || !exact || len(loop.Segments) != 1 {
-		return out, false
-	}
-	disc, circle := loop.Segments[0].(sectionrecord.CircleSeg)
-	if !circle || !revolveseat.HoldsDisc(prism.Profile, disc) {
-		return out, false
-	}
 	// The free end is the run's start for the first run and its end for the last one. It must be the one at the prism.
-	along := relative.Identity || relative.Map.Basis().EZ.Z > 0
+	along := relative.along
 	free, level := low, prism.Z1
 	out = standing{held: span, disc: disc, cap: 1, flush: low == prism.Z0}
 	if (end == 0) != along {
@@ -398,6 +389,9 @@ func (p Payload) Parts(ctx context.Context, env topo.Env) (Parts, error) {
 // Build makes one body of the parts. A disc that the pipe stands on leaves both its faces, and its rim becomes a hole of the
 // cap, shared with the wall that stands on it. An end of the bore opens its cap the same way, and the bore's faces turn over.
 func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
+	if p.Wall != 0 {
+		return buildLined(ctx, env, p)
+	}
 	parts, err := p.Parts(ctx, env)
 	if err != nil {
 		return nil, err
@@ -512,4 +506,30 @@ func around(a, b measurement.Box) measurement.Box {
 		Max:       r3.Vec{X: math.Max(a.Max.X, b.Max.X), Y: math.Max(a.Max.Y, b.Max.Y), Z: math.Max(a.Max.Z, b.Max.Z)},
 		Exactness: measurement.ExactnessOf(bound), Bound: units.Millimeters(bound),
 	}
+}
+
+// footPlace reads a run in a prism's frame. stated says that the reading is exact, and along that the run sweeps the way
+// the prism does.
+type footPlace struct{ stated, along bool }
+
+// footDisc restates the section of span, a straight run of a pipe, in prism's frame: its circle, and its levels along
+// prism's sweep.
+func footDisc(ctx context.Context, prism prismrecord.Payload, span sweeprecord.SpanPayload) (
+	disc sectionrecord.CircleSeg, low, high float64, place footPlace, err error) {
+	run := span.Prism
+	if span.Arc || span.Axial || !revolveseat.ExactPrism(run) {
+		return disc, 0, 0, place, nil
+	}
+	plate, by := prism.PlacementOperand(), run.PlacementOperand()
+	relative, stated, err := prismplacement.ComposeExact(plate, by)
+	if err != nil || !stated {
+		return disc, 0, 0, place, err
+	}
+	loop, low, high, exact, err := classbgeom.ReexpressAxialBoreTool(ctx, run.Profile.Outer, relative, plate, by)
+	if err != nil || !exact || len(loop.Segments) != 1 {
+		return disc, 0, 0, place, err
+	}
+	disc, place.stated = loop.Segments[0].(sectionrecord.CircleSeg)
+	place.along = relative.Identity || relative.Map.Basis().EZ.Z > 0
+	return disc, low, high, place, nil
 }

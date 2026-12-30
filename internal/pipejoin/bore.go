@@ -35,7 +35,7 @@ func Bore(ctx context.Context, env topo.Env, target, tool *topo.Body) (*topo.Bod
 		return nil, false, nil
 	}
 	p, ok := recordOf(target)
-	if !ok || p.Bore != nil || !roundBar(in) || in.Transform() != p.Transform() {
+	if !ok || p.Bore != nil || p.Wall != 0 || !roundBar(in) || in.Transform() != p.Transform() {
 		return nil, false, nil
 	}
 	names, ok := namesOf(tool)
