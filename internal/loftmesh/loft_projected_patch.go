@@ -17,9 +17,12 @@ import (
 // coordinate plane. Triangles are indices into the complete joined mesh.
 // Axes are distinct coordinate indices in [0, 3). A successful proof decides
 // only pairs inside this family; all pairs with other triangles stay audited.
+// ManyLoops lets the family's boundary be several loops, as a face with holes
+// or a strip around a cylinder has; without it the proof needs exactly one.
 type ProjectedPatch struct {
 	Triangles []int
 	Axes      [2]int
+	ManyLoops bool
 }
 
 // ProjectedPatchCondition records the first failed condition of a projected
@@ -145,6 +148,11 @@ func patchAdjacentEdgesMeetOnlyAtVertex(a, b, c meshbool.Xp2) bool {
 // also exclude an unindexed edge or vertex contact. Since each 3D triangle
 // is a graph over its projected triangle, its only same-family contacts are
 // those at indexed common edges or vertices.
+//
+// With ManyLoops the boundary is a set of loops, and no two of their edges
+// may meet. The family covers each point outside the loops as often as the
+// boundary winds around it, so the proof needs that number to be 0 or 1 on
+// both sides of every loop (patchLoopsNest).
 func ProjectedPatchProof(budget *proofbound.WorkBudget, verts []r3.Vec,
 	tris [][3]int, patch ProjectedPatch) ProjectedPatchCondition {
 	remaining := uint64(100_000_000)
@@ -221,46 +229,121 @@ func projectedPatchProofLimited(budget *proofbound.WorkBudget, verts []r3.Vec,
 	if len(next) < 3 {
 		return ProjectedPatchBoundary
 	}
-	start := -1
+	// Order the boundary vertices loop by loop, each loop from its lowest index,
+	// so that edge i of points runs to points[after[i]].
+	starts := make([]int, 0, len(next))
 	for vertex := range next {
-		start = vertex
-		break
+		starts = append(starts, vertex)
 	}
-	loop := make([]int, 0, len(next))
+	slices.Sort(starts)
+	order := make([]int, 0, len(next))
+	after := make([]int, 0, len(next))
+	var ends []int
 	seen := make(map[int]struct{}, len(next))
-	for vertex := start; ; vertex = next[vertex] {
-		if _, exists := seen[vertex]; exists {
-			if vertex != start || len(loop) != len(next) {
+	for _, start := range starts {
+		if _, done := seen[start]; done {
+			continue
+		}
+		if len(order) != 0 && !patch.ManyLoops {
+			return ProjectedPatchBoundary
+		}
+		first := len(order)
+		for vertex := start; ; {
+			if _, exists := next[vertex]; !exists || in[vertex] != 1 {
 				return ProjectedPatchBoundary
 			}
-			break
+			seen[vertex] = struct{}{}
+			order = append(order, vertex)
+			after = append(after, len(order))
+			vertex = next[vertex]
+			if vertex == start {
+				break
+			}
+			if _, again := seen[vertex]; again {
+				return ProjectedPatchBoundary
+			}
 		}
-		if _, exists := next[vertex]; !exists || in[vertex] != 1 {
-			return ProjectedPatchBoundary
-		}
-		seen[vertex] = struct{}{}
-		loop = append(loop, vertex)
+		after[len(after)-1] = first
+		ends = append(ends, len(order))
 	}
-	points := make([]meshbool.Xp2, len(loop))
-	for i, vertex := range loop {
+	points := make([]meshbool.Xp2, len(order))
+	for i, vertex := range order {
 		points[i] = patchProjectedPoint(verts[vertex], patch.Axes)
 	}
-	area := new(big.Rat)
 	origin := meshbool.NewXP2(big.NewRat(0, 1), big.NewRat(0, 1))
-	for i := range loop {
-		if budget.Step() != nil {
-			return ProjectedPatchStructure
+	areas := make([]int, len(ends))
+	first := 0
+	for loop, end := range ends {
+		area := new(big.Rat)
+		for i := first; i < end; i++ {
+			if budget.Step() != nil {
+				return ProjectedPatchStructure
+			}
+			j := after[i]
+			if points[i].U.Cmp(points[j].U) == 0 && points[i].V.Cmp(points[j].V) == 0 {
+				return ProjectedPatchBoundary
+			}
+			proof.AddRat(area, area, meshbool.Cross2x(origin, points[i], points[j]))
 		}
-		j := (i + 1) % len(loop)
-		if points[i].U.Cmp(points[j].U) == 0 && points[i].V.Cmp(points[j].V) == 0 {
-			return ProjectedPatchBoundary
-		}
-		proof.AddRat(area, area, meshbool.Cross2x(origin, points[i], points[j]))
+		areas[loop] = area.Sign()
+		first = end
 	}
-	if area.Sign() != sigma {
+	if len(ends) == 1 && areas[0] != sigma {
 		return ProjectedPatchBoundary
 	}
-	return patchBoundarySimple(budget, points, remaining)
+	if condition := patchLoopsSimple(budget, points, after, remaining); condition != ProjectedPatchHolds || len(ends) == 1 {
+		return condition
+	}
+	return patchLoopsNest(budget, points, after, ends, areas, sigma, remaining)
+}
+
+// patchLoopsNest proves that simple disjoint loops bound a region every point
+// of which a family of projected sign sigma covers at most once. Beside a loop
+// whose own area sign is sigma, the other loops must wind zero times around
+// it, so that it winds sigma inside and zero outside; beside a loop of the
+// other sign they must wind sigma times, so that it winds zero inside and
+// sigma outside. The winding of the other loops is constant along a loop,
+// which meets none of them, so one of its points decides it.
+func patchLoopsNest(budget *proofbound.WorkBudget, points []meshbool.Xp2, after, ends, areas []int,
+	sigma int, remaining *uint64) ProjectedPatchCondition {
+	first := 0
+	for loop, end := range ends {
+		if areas[loop] == 0 {
+			return ProjectedPatchBoundary
+		}
+		p := points[first]
+		winding := 0
+		for i, a := range points {
+			if i >= first && i < end {
+				continue
+			}
+			if *remaining == 0 || budget.Step() != nil {
+				return ProjectedPatchStructure
+			}
+			*remaining--
+			b := points[after[i]]
+			low, high := a.V.Cmp(p.V), b.V.Cmp(p.V)
+			switch {
+			case low <= 0 && high > 0:
+				if meshbool.Cross2xSign(a, b, p) > 0 {
+					winding++
+				}
+			case high <= 0 && low > 0:
+				if meshbool.Cross2xSign(a, b, p) < 0 {
+					winding--
+				}
+			}
+		}
+		want := 0
+		if areas[loop] != sigma {
+			want = sigma
+		}
+		if winding != want {
+			return ProjectedPatchBoundary
+		}
+		first = end
+	}
+	return ProjectedPatchHolds
 }
 
 // patchBoundarySimple proves that no two boundary edges meet except
@@ -279,10 +362,26 @@ func projectedPatchProofLimited(budget *proofbound.WorkBudget, verts []r3.Vec,
 // allowance and one budget step.
 func patchBoundarySimple(budget *proofbound.WorkBudget, points []meshbool.Xp2,
 	remaining *uint64) ProjectedPatchCondition {
-	n := len(points)
-	lo, hi, order, ok := patchUSweepOrder(points)
+	return patchLoopsSimple(budget, points, patchOneLoop(len(points)), remaining)
+}
+
+// patchOneLoop is the successor table of the single loop through n points in order.
+func patchOneLoop(n int) []int {
+	after := make([]int, n)
+	for i := range after {
+		after[i] = (i + 1) % n
+	}
+	return after
+}
+
+// patchLoopsSimple is patchBoundarySimple over several loops: edge i runs from
+// points[i] to points[after[i]], and two edges are adjacent when one ends
+// where the other starts.
+func patchLoopsSimple(budget *proofbound.WorkBudget, points []meshbool.Xp2, after []int,
+	remaining *uint64) ProjectedPatchCondition {
+	lo, hi, order, ok := patchLoopsSweepOrder(points, after)
 	if !ok {
-		return patchBoundarySimpleQuadratic(budget, points, remaining)
+		return patchLoopsSimpleQuadratic(budget, points, after, remaining)
 	}
 	for x, y := range patchUOverlapPairs(lo, hi, order) {
 		if *remaining == 0 || budget.Step() != nil {
@@ -290,19 +389,18 @@ func patchBoundarySimple(budget *proofbound.WorkBudget, points []meshbool.Xp2,
 		}
 		*remaining--
 		i, j := int(min(x, y)), int(max(x, y))
-		a, b := points[i], points[(i+1)%n]
-		c, d := points[j], points[(j+1)%n]
+		a, b := points[i], points[after[i]]
+		c, d := points[j], points[after[j]]
 		if math.Max(a.Fv, b.Fv) < math.Min(c.Fv, d.Fv) ||
 			math.Max(c.Fv, d.Fv) < math.Min(a.Fv, b.Fv) {
 			continue
 		}
 		// The adjacency and crossing tests below are those of the quadratic check.
-		adjacent := j == i+1 || (i == 0 && j == n-1)
-		if adjacent {
-			if j == i+1 && !patchAdjacentEdgesMeetOnlyAtVertex(a, b, d) {
+		if after[i] == j || after[j] == i {
+			if after[i] == j && !patchAdjacentEdgesMeetOnlyAtVertex(a, b, d) {
 				return ProjectedPatchSelfContact
 			}
-			if i == 0 && j == n-1 && !patchAdjacentEdgesMeetOnlyAtVertex(c, d, b) {
+			if after[j] == i && !patchAdjacentEdgesMeetOnlyAtVertex(c, d, b) {
 				return ProjectedPatchSelfContact
 			}
 			continue
@@ -318,10 +416,15 @@ func patchBoundarySimple(budget *proofbound.WorkBudget, points []meshbool.Xp2,
 // u end (ties by index). It reports false when some coordinate is
 // non-finite or some Fu or Fv is not exactly the point's rational U or V.
 func patchUSweepOrder(points []meshbool.Xp2) (lo, hi []float64, order []int32, ok bool) {
+	return patchLoopsSweepOrder(points, patchOneLoop(len(points)))
+}
+
+// patchLoopsSweepOrder is patchUSweepOrder over several loops.
+func patchLoopsSweepOrder(points []meshbool.Xp2, after []int) (lo, hi []float64, order []int32, ok bool) {
 	n := len(points)
 	lo, hi = make([]float64, n), make([]float64, n)
 	for i := range n {
-		a, b := points[i].Fu, points[(i+1)%n].Fu
+		a, b := points[i].Fu, points[after[i]].Fu
 		if math.IsNaN(a) || math.IsNaN(b) || math.IsInf(a, 0) || math.IsInf(b, 0) ||
 			math.IsNaN(points[i].Fv) || math.IsInf(points[i].Fv, 0) ||
 			points[i].U == nil || points[i].V == nil ||
@@ -368,27 +471,32 @@ func patchUOverlapPairs(lo, hi []float64, order []int32) iter.Seq2[int32, int32]
 // finite, where the sweep's ordering is undefined.
 func patchBoundarySimpleQuadratic(budget *proofbound.WorkBudget, points []meshbool.Xp2,
 	remaining *uint64) ProjectedPatchCondition {
+	return patchLoopsSimpleQuadratic(budget, points, patchOneLoop(len(points)), remaining)
+}
+
+// patchLoopsSimpleQuadratic is patchBoundarySimpleQuadratic over several loops.
+func patchLoopsSimpleQuadratic(budget *proofbound.WorkBudget, points []meshbool.Xp2, after []int,
+	remaining *uint64) ProjectedPatchCondition {
 	n := len(points)
 	for i := range n {
-		a, b := points[i], points[(i+1)%n]
+		a, b := points[i], points[after[i]]
 		for j := i + 1; j < n; j++ {
 			if *remaining == 0 || budget.Step() != nil {
 				return ProjectedPatchStructure
 			}
 			*remaining--
-			c, d := points[j], points[(j+1)%n]
+			c, d := points[j], points[after[j]]
 			if math.Max(a.Fu, b.Fu) < math.Min(c.Fu, d.Fu) ||
 				math.Max(c.Fu, d.Fu) < math.Min(a.Fu, b.Fu) ||
 				math.Max(a.Fv, b.Fv) < math.Min(c.Fv, d.Fv) ||
 				math.Max(c.Fv, d.Fv) < math.Min(a.Fv, b.Fv) {
 				continue
 			}
-			adjacent := j == i+1 || (i == 0 && j == n-1)
-			if adjacent {
-				if j == i+1 && !patchAdjacentEdgesMeetOnlyAtVertex(a, b, d) {
+			if after[i] == j || after[j] == i {
+				if after[i] == j && !patchAdjacentEdgesMeetOnlyAtVertex(a, b, d) {
 					return ProjectedPatchSelfContact
 				}
-				if i == 0 && j == n-1 && !patchAdjacentEdgesMeetOnlyAtVertex(c, d, b) {
+				if after[j] == i && !patchAdjacentEdgesMeetOnlyAtVertex(c, d, b) {
 					return ProjectedPatchSelfContact
 				}
 				continue

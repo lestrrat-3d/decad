@@ -189,7 +189,7 @@ func AuditMesh(ctx context.Context, verts []r3.Vec, tris [][3]int, contactAudite
 	if contactAudited {
 		return nil
 	}
-	if err := loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), verts, tris); err != nil {
+	if err := loftmesh.LoftCrossingAuditByFamilies(ctx, verts, tris); err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
