@@ -83,15 +83,41 @@ func StatedSurface(ctx context.Context, checks []*HeldCheck) (bound float64, ok 
 	return bound, ok
 }
 
-// SurfaceChecks is the checks of b that state patches.
+// SurfaceChecks is the checks of b that state patches, each patch once. A check that another one of b's stands for is left
+// out here and stays in UnrunChecks, where a refusal it has given can be read before the other one has run.
 func (b *Body) SurfaceChecks() []*HeldCheck { return SurfaceChecks(b.UnrunChecks()) }
 
-// SurfaceChecks is those of checks that state patches.
+// SurfaceChecks is those of checks that state patches, without the ones another of them stands for.
 func SurfaceChecks(checks []*HeldCheck) []*HeldCheck {
 	var out []*HeldCheck
 	for _, c := range checks {
 		if c.surface {
 			out = append(out, c)
+		}
+	}
+	if len(out) < 2 {
+		return out
+	}
+	covered := standsFor(out)
+	return slices.DeleteFunc(out, func(c *HeldCheck) bool {
+		_, ok := covered[c]
+		return ok
+	})
+}
+
+// standsFor is the checks whose patches those of checks already include, directly or through a check they stand for. An
+// operation of several steps assumes the checks of its earlier steps too, and the last one covers those only through the
+// ones between.
+func standsFor(checks []*HeldCheck) map[*HeldCheck]struct{} {
+	out := map[*HeldCheck]struct{}{}
+	for next := slices.Clone(checks); len(next) > 0; {
+		c := next[len(next)-1]
+		next = next[:len(next)-1]
+		for _, f := range c.from {
+			if _, seen := out[f]; !seen {
+				out[f] = struct{}{}
+				next = append(next, f)
+			}
 		}
 	}
 	return out
