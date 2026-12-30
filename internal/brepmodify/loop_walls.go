@@ -75,9 +75,10 @@ func (l *chamferLoop) behind(s loopSeg, p r3.Vec, tol float64) bool {
 // cornerFaces is own with the faces of body that the band m may also meet: the bevel runs onto the face next behind a
 // loop corner where one of the corner's walls ends within the setback. Such a face borders both walls of the corner.
 // Every facet of it that the band can reach lies behind the loop's plane and behind the wall of each segment whose part
-// of the band it reaches, so all it bounds there is material between that wall and its bevel.
+// of the band it reaches, so all it bounds there is material between that wall and its bevel. ends also reads a held
+// corner part way along a straight side of such a face by that side's ends (heldCorners.sideEnds).
 func (l *chamferLoop) cornerFaces(body *topo.Body, fp facetedrecord.Payload, m cutterMesh,
-	own map[int]struct{}) map[int]struct{} {
+	own map[int]struct{}, ends bool) map[int]struct{} {
 	faces := topobuild.Faces(body)
 	// beside[truePart(f)] holds the segments whose walls f borders.
 	beside := map[any]map[int]struct{}{}
@@ -105,6 +106,7 @@ func (l *chamferLoop) cornerFaces(body *topo.Body, fp facetedrecord.Payload, m c
 		}
 	}
 	c := readHeldCorners(faces, fp, wallOf)
+	c.ends = ends
 	out := maps.Clone(own)
 	for index, f := range faces {
 		if _, ok := own[index]; ok {
@@ -143,11 +145,17 @@ type heldCorners struct {
 	on      map[wallCorner]struct{}
 	across  map[[2]int]int
 	corners map[any][]int
+	// ends lets a flat face's straight sides be read whole: a side may be proven straight from any part of the run it
+	// shares with its neighbour, and a held corner part way along it stands for the side's ends. runs caches, per true
+	// face, the mesh sides that bound it.
+	ends bool
+	runs map[any]*faceRuns
 }
 
 // readHeldCorners reads fp, the mesh of the body with the faces faces. wallOf lists the segments that a face is a wall of.
 func readHeldCorners(faces []*topo.Face, fp facetedrecord.Payload, wallOf map[*topo.Face][]int) heldCorners {
-	c := heldCorners{faces: faces, fp: fp, on: map[wallCorner]struct{}{}, across: map[[2]int]int{}, corners: map[any][]int{}}
+	c := heldCorners{faces: faces, fp: fp, on: map[wallCorner]struct{}{}, across: map[[2]int]int{}, corners: map[any][]int{},
+		runs: map[any]*faceRuns{}}
 	for ti, t := range fp.Tris {
 		index := fp.FaceOf[ti]
 		f := faces[index]
@@ -171,6 +179,9 @@ func (c heldCorners) straight(index, other, v, w int) bool {
 		return true
 	}
 	if flatFace(o) && c.offOnePlane(v, w, c.farthest(truePart(f), v, w), c.farthest(truePart(o), v, w)) {
+		return true
+	}
+	if c.ends && flatFace(f) && flatFace(o) && c.apart(f, o) {
 		return true
 	}
 	shared := false
@@ -224,6 +235,104 @@ func (c heldCorners) offOnePlane(i, j, k, l int) bool {
 	return proof.DyCmp(proof.DyMul(volume, volume), proof.DyMul(allowed, widest)) > 0
 }
 
+// faceRuns is the boundary of one true face on the mesh: the corners after and before each corner on it, the true faces
+// across its sides there, and the longest side it shares with each.
+type faceRuns struct {
+	next, prev map[int][]int
+	across     map[int]map[any]*topo.Face
+	longest    map[any][2]int
+}
+
+// runsOf reads the runs of the true face part, once.
+func (c heldCorners) runsOf(part any) *faceRuns {
+	if r, ok := c.runs[part]; ok {
+		return r
+	}
+	r := &faceRuns{next: map[int][]int{}, prev: map[int][]int{}, across: map[int]map[any]*topo.Face{},
+		longest: map[any][2]int{}}
+	length := func(e [2]int) float64 { return c.fp.Verts[e[1]].Sub(c.fp.Verts[e[0]]).Len() }
+	for e, index := range c.across {
+		if truePart(c.faces[index]) != part {
+			continue
+		}
+		var other *topo.Face // nil where no facet lies across
+		var key any
+		if j, ok := c.across[[2]int{e[1], e[0]}]; ok {
+			other = c.faces[j]
+			key = truePart(other)
+			if key == part {
+				continue
+			}
+		}
+		r.next[e[0]] = append(r.next[e[0]], e[1])
+		r.prev[e[1]] = append(r.prev[e[1]], e[0])
+		for _, v := range e {
+			if r.across[v] == nil {
+				r.across[v] = map[any]*topo.Face{}
+			}
+			r.across[v][key] = other
+		}
+		if other == nil {
+			continue
+		}
+		// The map's order must not choose among sides of one length.
+		best, ok := r.longest[key]
+		if d := length(e); !ok || d > length(best) || d == length(best) && slices.Compare(e[:], best[:]) < 0 {
+			r.longest[key] = e
+		}
+	}
+	c.runs[part] = r
+	return r
+}
+
+// apart reports whether the flat true faces f and o are proven to lie in different planes, read from the longest mesh
+// side they share. Their whole common boundary then lies on the one line where the planes meet.
+func (c heldCorners) apart(f, o *topo.Face) bool {
+	side, ok := c.runsOf(truePart(f)).longest[truePart(o)]
+	if !ok {
+		return false
+	}
+	v, w := side[0], side[1]
+	return c.offOnePlane(v, w, c.farthest(truePart(f), v, w), c.farthest(truePart(o), v, w))
+}
+
+// sideEnds reports whether the held corner v lies part way along a straight side of the flat face index, and returns
+// that side's two ends. The boundary passes through v once, with one flat face in another plane on both of its mesh
+// sides, so v is no corner of the true face: where both ends lie behind a plane, so does the side between them.
+func (c heldCorners) sideEnds(index, v int) (ends [2]int, ok bool) {
+	f := c.faces[index]
+	r := c.runsOf(truePart(f))
+	if len(r.across[v]) != 1 {
+		return ends, false
+	}
+	var o *topo.Face
+	for _, face := range r.across[v] {
+		o = face
+	}
+	if o == nil || !flatFace(o) || !c.apart(f, o) {
+		return ends, false
+	}
+	part := truePart(o)
+	along := func(u int) bool {
+		_, one := r.across[u][part]
+		return one && len(r.across[u]) == 1 && len(r.next[u]) == 1 && len(r.prev[u]) == 1
+	}
+	if !along(v) {
+		return ends, false
+	}
+	for k, step := range []map[int][]int{r.prev, r.next} {
+		u := v
+		for n := 0; along(u); n++ {
+			if n > len(r.next) {
+				return ends, false // the run closes on itself
+			}
+			u = step[u][0]
+		}
+		ends[k] = u
+	}
+	return ends, true
+}
+
 // flatFace reports whether the true face f is known to be part of one plane.
 func flatFace(f *topo.Face) bool {
 	if split := f.Split(); split != nil {
@@ -274,8 +383,24 @@ func (l *chamferLoop) facetsBehind(index int, m cutterMesh, c heldCorners) bool 
 			if s.wall.held != nil {
 				room += l.wallBound
 			}
-			for _, v := range t {
+			corners := t[:]
+			if c.ends {
+				corners = nil
+				for _, v := range t {
+					if ends, ok := c.sideEnds(index, v); ok {
+						corners = append(corners, ends[0], ends[1])
+					} else {
+						corners = append(corners, v)
+					}
+				}
+			}
+			for _, v := range corners {
 				p := fp.Verts[v]
+				// A side's end may lie outside the facet, under a wider bound than the facet's own.
+				tol, room := tol, room
+				if wider := fp.VertexBound[v] + heldFlat; wider > tol {
+					tol, room = wider, room+wider-tol
+				}
 				// The two distances below are read in floats, from the loop's origin and from the segment.
 				round := surfaceRound(p, max(p.Sub(l.origin).Len(), p.Sub(l.to3(s.p0, 0)).Len()))
 				if _, shared := c.on[wallCorner{seg: loopPlane, vert: v}]; !shared && p.Sub(l.origin).Dot(l.n) >= -(tol+round) {

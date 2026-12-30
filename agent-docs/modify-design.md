@@ -13531,7 +13531,13 @@ retained plane"). `brepmodify.RetainedLoopChamfer` (`internal/brepmodify/retaine
   bounded by straight edges where the band reaches it. An edge is straight where it is a recorded line, or where the
   bounds of four held corners prove that two flat true faces lie in different planes. A corner that it shares with that
   wall, or with the loop's face, lies on that true face; every other corner must lie behind by more than its bound. All
-  it bounds there is the material the bevel takes. The band's far side lies outside every layer of a slanted wall
+  it bounds there is the material the bevel takes. A held corner can lie part way along a straight edge of such a face,
+  where a mesh diagonal of the neighbouring wall crosses an earlier cut, and lie within its bound of the planes it has
+  to be behind. Where no cutter is clear on the reading above, the cutters are read again: two flat faces in planes
+  proven different by the longest mesh side they share meet in one line, and a corner with one mesh side on each hand,
+  both against one such neighbour, is no corner of the face, so the ends of that side are tested in its place. A loop
+  that the first reading clears keeps its cutter and its bounds. Where the Cut of a cutter that only the second reading
+  cleared fails, the whole cutters are cut and `Verify` stays undecided. The band's far side lies outside every layer of a slanted wall
   (`farSection`), and its narrowest width follows the vertex bounds beside the loop. The band beside an obtuse wall
   stays as wide as the bevel's overshoot past that wall. Any other contact still leaves `Verify` undecided, and so does
   a bevel that ends exactly on a corner of the body, which the Cut's proximity check cannot tell from a miss.
