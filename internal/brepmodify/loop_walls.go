@@ -396,6 +396,11 @@ func (l *chamferLoop) facetsBehind(index int, m cutterMesh, c heldCorners) bool 
 			}
 			for _, v := range corners {
 				p := fp.Verts[v]
+				// A side's end may lie outside the facet, under a wider bound than the facet's own.
+				tol, room := tol, room
+				if wider := fp.VertexBound[v] + heldFlat; wider > tol {
+					tol, room = wider, room+wider-tol
+				}
 				// The two distances below are read in floats, from the loop's origin and from the segment.
 				round := surfaceRound(p, max(p.Sub(l.origin).Len(), p.Sub(l.to3(s.p0, 0)).Len()))
 				if _, shared := c.on[wallCorner{seg: loopPlane, vert: v}]; !shared && p.Sub(l.origin).Dot(l.n) >= -(tol+round) {

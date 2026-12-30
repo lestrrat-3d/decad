@@ -852,8 +852,10 @@ func resolveCutters(ctx context.Context, env topo.Env, hooks Hooks, body *topo.B
 // walls. Where a feature of another face stands in it (a taller wall beside an outer loop, a pin inside a hole), it
 // returns the widest of a series of ever narrower bands along the loop that misses them all. Where none does, the series
 // is read once more with the corners part way along a straight side taken by that side's ends (cornerFaces), and rescued
-// is set on a cutter that only this reading clears. blocked is non-nil where neither finds one: whole then stands, and
-// Document.Verify reports the feature.
+// is set on a cutter that only this reading clears. That reading tests corners anywhere on a face, so it takes every
+// vertex bound of body and declines where one is missing. blocked is the first reading's refusal, non-nil both where
+// neither reading finds a cutter, when whole stands and Document.Verify reports the feature, and beside a rescued cutter,
+// for a caller that has to fall back to whole.
 func (l *chamferLoop) clearCutter(ctx context.Context, body *topo.Body, whole cutterMesh, d, target float64) (
 	mesh cutterMesh, rescued bool, blocked, err error) {
 	// Every narrower band lies inside whole.
@@ -883,12 +885,22 @@ func (l *chamferLoop) clearCutter(ctx context.Context, body *topo.Body, whole cu
 	}
 	// A cutter the first reading clears is the one taken, whatever the second would clear.
 	for _, ends = range []bool{false, true} {
+		if ends {
+			settled, all, err := facetedrecord.SettledWhole(ctx, body)
+			if err != nil {
+				return cutterMesh{}, false, nil, err
+			}
+			if !all {
+				break
+			}
+			fp = settled
+		}
 		first := check(whole)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return cutterMesh{}, false, nil, ctxErr
 		}
 		if first == nil {
-			return whole, ends, nil, nil
+			return whole, ends, blocked, nil
 		}
 		if !ends {
 			blocked = first
@@ -903,7 +915,7 @@ func (l *chamferLoop) clearCutter(ctx context.Context, body *topo.Body, whole cu
 				return cutterMesh{}, false, nil, ctxErr
 			}
 			if err == nil {
-				return m, ends, nil, nil
+				return m, ends, blocked, nil
 			}
 		}
 		if !cornered {
