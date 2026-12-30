@@ -53,6 +53,26 @@ func OwnPlaneUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, 
 	return out, ok && err == nil, err
 }
 
+// OwnPlaneIntersect intersects two prisms drawn on planes of their own
+// (agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane"). It states one
+// operand in the other's frame as OwnPlaneCut does, the hole-free one where only one
+// has holes, and runs the Intersect routes of one frame. A result with a displaced
+// section misses, as does every refusal: the mesh path builds those pairs.
+func OwnPlaneIntersect(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
+	if holed, ok := b.(prismrecord.Payload); ok && len(holed.Profile.Holes) != 0 {
+		a, b = b, a
+	}
+	tool, ok, err := ownPlaneTool(ctx, a, b, false)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	out, ok, err := Try(ctx, meshbool.OpIntersect, a, tool)
+	if prismcells.TrialDeclined(err) {
+		return nil, false, ctx.Err()
+	}
+	return out, ok && err == nil && out.SectionDelta == 0, err
+}
+
 // PlacedTool states b, placed differently from a as a tool moved by Transform is, in a's frame and placement, whatever
 // axes the two share: the routes that want one placement then read it (agent-docs/prism-boolean-design.md §3.1 "Tool on
 // its own plane"). It misses where the two are placed alike, and wherever ownPlaneTool cannot state b exactly.
