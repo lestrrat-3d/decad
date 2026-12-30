@@ -3,6 +3,7 @@ package filletband
 import (
 	"fmt"
 	"math/big"
+	"sync"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -113,10 +114,39 @@ func (p Piece) cuts() int64 {
 
 // QuarterEllipseLength encloses the length of an LF4 edge, the quarter of
 // the ellipse with semi-axes a = r/sin(θ/2) = r·√(1 + κ²) and b = r:
-// r·∫₀^{π/2} √(1 + κ²·sin²φ) dφ. The integrand rises over the range, so its
-// left and right Riemann sums over 64 equal sub-ranges are a lower and an
-// upper bound, each evaluated over the enclosures of its own ends (§2).
+// r·∫₀^{π/2} √(1 + κ²·sin²φ) dφ. The integral depends on the corner alone, so
+// it is worked out once for each κ enclosure and every radius reads it.
 func QuarterEllipseLength(r, kappa Interval) (Interval, error) {
+	sum, err := quarterEllipseSum(kappa)
+	if err != nil {
+		return Interval{}, err
+	}
+	return proofbound.IntervalMul(r, sum), nil
+}
+
+// ellipseSumsCap bounds the kept integrals; a full table is cleared before the
+// next insert.
+const ellipseSumsCap = 256
+
+// ellipseSums holds quarterEllipseSum's readings by the exact endpoints of κ.
+// A kept interval is never written and never handed out of this package.
+var ellipseSums = struct {
+	mu      sync.Mutex
+	entries map[[2]string]Interval
+}{entries: map[[2]string]Interval{}}
+
+// quarterEllipseSum encloses ∫₀^{π/2} √(1 + κ²·sin²φ) dφ. The integrand rises
+// over the range, so its left and right Riemann sums over 64 equal sub-ranges
+// are a lower and an upper bound, each evaluated over the enclosures of its own
+// ends (§2). The caller must not write the result.
+func quarterEllipseSum(kappa Interval) (Interval, error) {
+	key := [2]string{kappa.Lo.String(), kappa.Hi.String()}
+	ellipseSums.mu.Lock()
+	held, ok := ellipseSums.entries[key]
+	ellipseSums.mu.Unlock()
+	if ok {
+		return held, nil
+	}
 	const n = 64
 	k2 := proofbound.IntervalSquare(kappa)
 	halfPi := proofbound.HalfPiInterval()
@@ -135,12 +165,18 @@ func QuarterEllipseLength(r, kappa Interval) (Interval, error) {
 	}
 	lower, upper := new(big.Rat), new(big.Rat)
 	for j := range n {
-		lower.Add(lower, f[j].Lo)
-		upper.Add(upper, f[j+1].Hi)
+		proofarith.AddRat(lower, lower, f[j].Lo)
+		proofarith.AddRat(upper, upper, f[j+1].Hi)
 	}
 	step := scale(halfPi, 1, n)
 	sum := proofbound.Interval(new(big.Rat).Mul(lower, step.Lo), new(big.Rat).Mul(upper, step.Hi))
-	return proofbound.IntervalMul(r, sum), nil
+	ellipseSums.mu.Lock()
+	defer ellipseSums.mu.Unlock()
+	if len(ellipseSums.entries) >= ellipseSumsCap {
+		clear(ellipseSums.entries)
+	}
+	ellipseSums.entries[key] = sum
+	return sum, nil
 }
 
 // MeridianLength encloses the length of an LF5 or LF6 meridian, the quarter
