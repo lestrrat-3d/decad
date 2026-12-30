@@ -1260,7 +1260,22 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		if op == meshbool.OpUnion {
 			bmA.RimLimit = dPair
 		}
-		kept, stats, err = meshbool.MeshBooleanStats(ctx, op, bmA, bmB, memo)
+		pass := ctx
+		if fixed == nil {
+			pass = stopAtNearCorner(ctx, surfaces, bmA, meshes)
+		}
+		kept, stats, err = meshbool.MeshBooleanStats(pass, op, bmA, bmB, memo)
+		var near *nearCornerError
+		if errors.As(err, &near) {
+			again, againErr := evaluate(nearWideCorners(ctx, near.wide), op, a, b, meshes, chordScale, capFace, coneFace,
+				twins, shifts, ordered, replay, fixed, targetAllowance)
+			if againErr == nil || ctx.Err() != nil {
+				return again, againErr
+			}
+			// This run may refuse for a reason of its own before it gets as far as the corners, and that refusal stands.
+			return evaluate(context.WithValue(ctx, lateCornersKey{}, true), op, a, b, meshes, chordScale, capFace, coneFace,
+				twins, shifts, ordered, replay, fixed, targetAllowance)
+		}
 		recordLower, flat = stats.Lower, stats.Flat
 		maxRim, surface, late = stats.MaxRim, stats.Surface, stats.Late
 		coplanarKeys = stats.Coplanar
