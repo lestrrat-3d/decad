@@ -26,7 +26,13 @@ type AngularInput struct {
 // payload's own denotation (agent-docs/evaluator-design.md §6): sample l's angle is
 // enclosed as enc(phi0) + (l/n)·(enc(phi1) − enc(phi0)), so the stored
 // cosine/sine is checked against the angle the RECORD denotes, not merely the
-// held float the resolver rounded to. Wherever the payload's denotation
+// held float the resolver rounded to. A full turn whose record states one turn
+// starting on a whole number of turns (0 to 2π, or −2π to 0 on a flipped axis)
+// denotes exactly l/n of a TURN at sample l, so every sample off the quarter
+// turns is enclosed as that turn through one first-octant memo. A quarter
+// sample keeps the radian reading: its held float is the tiny nonzero value the
+// mesh vertex is placed with, and an exact zero there moves that vertex onto
+// whatever touches it. Wherever the payload's denotation
 // cannot state an end exactly (den.Phi0/den.Phi1 invalid — a ToFaceAngular
 // stop, a payload literal with none, or an angle unit this evaluator does not
 // denote), this falls back to the prior reading over the held floats alone,
@@ -65,11 +71,17 @@ func AngularSequence(input AngularInput, n int) (RevolveAngular, error) {
 	} else {
 		out.Step = proofbound.PointInterval(new(big.Rat).Quo(new(big.Rat).Sub(r1, r0), nRat))
 	}
+	var turns *proofbound.TurnTrigMemo
+	if full && input.Den.OneTurn() && input.Den.Phi0.Rad.Sign() == 0 && input.Den.Phi0.Turn.IsInt() {
+		turns = proofbound.NewTurnTrigMemo()
+	}
 	half := big.NewRat(1, 2)
 	for l := range out.Samples {
 		frac := new(big.Rat).SetFrac64(int64(l), int64(n))
 		var cosIv, sinIv proofbound.RatInterval
 		switch {
+		case turns != nil && 4*l%n != 0:
+			sinIv, cosIv = turns.SinCos(frac)
 		case haveDen:
 			angle := proofbound.IntervalScale(diff, frac)
 			if !fromZero {
