@@ -120,15 +120,19 @@ func Run(ctx context.Context, h Hooks, bodies []*topo.Body, cfg verifyConfig) (*
 	}
 	// Each body is meshed once, at one chord, for every pair that reaches the
 	// read-only mesh intersection (interference design §5.3).
-	meshes, err := newVerifyMeshCache(ctx, h, jobs)
+	// A body in several pairs is prepared once for each, and the pairs share one
+	// facet cover index of it until the pairs are proven.
+	pairCtx, dropCovers := meshbool.WithCoverStore(ctx)
+	defer dropCovers()
+	meshes, err := newVerifyMeshCache(pairCtx, h, jobs)
 	if err != nil {
 		return nil, err
 	}
 	// A parallel pair already occupies one worker, so its contact batches use
 	// that worker. The single-worker path keeps the caller's contact setting.
-	parallelCtx := meshbool.WithContactWorkers(ctx, 1)
+	parallelCtx := meshbool.WithContactWorkers(pairCtx, 1)
 	workers := orderedwork.Workers(ctx, meshbool.DefaultContactWorkers())
-	outcomes, err := orderedwork.Run(ctx, parallelCtx, jobs, workers, func(ctx context.Context, job verifyPairJob) (verifyPairOutcome, error) {
+	outcomes, err := orderedwork.Run(pairCtx, parallelCtx, jobs, workers, func(ctx context.Context, job verifyPairJob) (verifyPairOutcome, error) {
 		return proveVerifyPair(ctx, job, cfg, geomCache, meshes, h.Mesher, h.Alloc, h.History)
 	})
 	if err != nil {

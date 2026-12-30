@@ -3,6 +3,8 @@ package meshbool
 import (
 	"context"
 	"math"
+	"sync"
+	"unsafe"
 
 	"github.com/lestrrat-3d/r3"
 )
@@ -181,9 +183,10 @@ func newFacetCoverIndex(ctx context.Context, bm *BoolMesh) (*facetCoverIndex, er
 }
 
 // pairCover is the cover index of bm's facets, shared by every mesh of one
-// tessellation that PrepContext prepared. Two callers that find none both
-// build one, so neither waits on the other, and all later callers read the
-// first one stored.
+// tessellation that PrepContext prepared, and by every preparation of arrays
+// that KeepCover named in ctx's store. Two callers that find none both build
+// one, so neither waits on the other, and all later callers read the first one
+// stored.
 func (bm *BoolMesh) pairCover(ctx context.Context) (*facetCoverIndex, error) {
 	t := bm.boxTree
 	if t == nil {
@@ -192,12 +195,144 @@ func (bm *BoolMesh) pairCover(ctx context.Context) (*facetCoverIndex, error) {
 	if x := t.cover.Load(); x != nil {
 		return x, nil
 	}
-	x, err := newFacetCoverIndex(ctx, bm)
-	if err != nil {
-		return nil, err
+	store, key := coverStoreOf(ctx, bm.Verts, bm.Tris)
+	x := store.kept(key)
+	if x == nil {
+		var err error
+		if x, err = newFacetCoverIndex(ctx, bm); err != nil {
+			return nil, err
+		}
+		x = store.offer(key, x)
 	}
 	t.cover.CompareAndSwap(nil, x)
 	return t.cover.Load(), nil
+}
+
+// size is the bytes x holds in its arrays.
+func (x *facetCoverIndex) size() int {
+	t := &x.tree
+	return cap(x.owner)*int(unsafe.Sizeof(int32(0))) +
+		(cap(t.boxes)+cap(t.slotBoxes)+cap(t.slotWorld))*int(unsafe.Sizeof([2]r3.Vec{})) +
+		(cap(t.facets)+cap(t.queryCeiling))*int(unsafe.Sizeof(int(0))) +
+		cap(t.nodes)*int(unsafe.Sizeof(heldBoxNode{}))
+}
+
+// maxCoverStoreBytes is the most bytes of cover indexes one store holds, which
+// is about one index of a mesh of 60,000 facets. A body whose index finds no
+// room builds it for each preparation.
+const maxCoverStoreBytes = 64 << 20
+
+// minCoverKeptBytes is the smallest index a store keeps, about that of a mesh of
+// 8,000 facets. A smaller one builds fast, and many of them would take the room
+// of a large one.
+const minCoverKeptBytes = 8 << 20
+
+// coverStoreKey carries the coverStore of a context.
+type coverStoreKey struct{}
+
+// coverArrays names a mesh by the arrays it holds. Nothing writes to the arrays
+// of a prepared mesh, so equal arrays have equal cover indexes.
+type coverArrays struct {
+	verts  *r3.Vec
+	tris   *[3]int
+	nverts int
+	ntris  int
+}
+
+// coverStore holds the cover index of meshes KeepCover named, so that separate
+// preparations of one mesh build it once. It never drops an index to make room
+// for another.
+type coverStore struct {
+	mu sync.Mutex
+	// slots holds one entry for each named mesh, nil until its index is kept.
+	slots map[coverArrays]*facetCoverIndex
+	// room is how many more bytes of indexes the store may hold.
+	room int
+	// least is the size of the smallest index the store keeps.
+	least int
+}
+
+// WithCoverStore returns a context that carries a store of cover indexes until
+// the returned function is called. That call drops every index, so a check that
+// keeps the context keeps no index with it.
+func WithCoverStore(ctx context.Context) (context.Context, func()) {
+	s := &coverStore{slots: map[coverArrays]*facetCoverIndex{}, room: maxCoverStoreBytes, least: minCoverKeptBytes}
+	return context.WithValue(ctx, coverStoreKey{}, s), func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.slots = nil
+	}
+}
+
+// KeepCover asks ctx's store to keep the cover index of the mesh that holds
+// verts and tris, once one is built, if it is large enough and fits. The index costs about a
+// kilobyte a facet, so a caller names only a mesh it prepares more than once.
+// It does nothing without a store.
+func KeepCover(ctx context.Context, verts []r3.Vec, tris [][3]int) {
+	s, key := coverStoreOf(ctx, verts, tris)
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.slots != nil {
+		if _, named := s.slots[key]; !named {
+			s.slots[key] = nil
+		}
+	}
+}
+
+// CoverNamed reports whether ctx's store holds the name KeepCover gave the mesh
+// that holds verts and tris.
+func CoverNamed(ctx context.Context, verts []r3.Vec, tris [][3]int) bool {
+	s, key := coverStoreOf(ctx, verts, tris)
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, named := s.slots[key]
+	return named
+}
+
+// coverStoreOf returns ctx's store and the key of the mesh that holds verts and
+// tris. The store is nil when ctx carries none or the mesh is empty.
+func coverStoreOf(ctx context.Context, verts []r3.Vec, tris [][3]int) (*coverStore, coverArrays) {
+	s, _ := ctx.Value(coverStoreKey{}).(*coverStore)
+	if s == nil || len(verts) == 0 || len(tris) == 0 {
+		return nil, coverArrays{}
+	}
+	return s, coverArrays{verts: &verts[0], tris: &tris[0], nverts: len(verts), ntris: len(tris)}
+}
+
+// kept returns the index s holds under key, or nil. s may be nil.
+func (s *coverStore) kept(key coverArrays) *facetCoverIndex {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.slots[key]
+}
+
+// offer keeps x under key where key is named and x has a size the store keeps,
+// and returns the index
+// to use: the one already held under key, or x. s may be nil.
+func (s *coverStore) offer(key coverArrays, x *facetCoverIndex) *facetCoverIndex {
+	if s == nil {
+		return x
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	held, named := s.slots[key]
+	if held != nil {
+		return held
+	}
+	if size := x.size(); named && size >= s.least && size <= s.room {
+		s.slots[key] = x
+		s.room -= size
+	}
+	return x
 }
 
 // facetCoverScan is one goroutine's search of a facetCoverIndex.
