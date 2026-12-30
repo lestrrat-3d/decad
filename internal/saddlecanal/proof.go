@@ -422,21 +422,42 @@ const maxSplit = 8
 // narrows from 7.4 mm² to 1.7 mm²).
 const rowSplit = 2
 
-// Prove proves the strip of the fillet c with the given rows over the
-// Stations station cells, and the areas the fillet changes. held(k, j)
-// returns the held world vertex of station k and row j, which pose maps from
-// local coordinates. Every cell must pass checkJacobian, checkProgress and
-// checkMonotone; a cell too wide to decide them is split, up to maxSplit
-// sub-cells a side.
-func Prove(ctx context.Context, c Canal, rows []float64, pose crossbore.Pose,
-	held func(k, j int) r3.Vec) (Proof, error) {
+// Strip is the part of a strip's proof that reads only the canal and its
+// rows: the cell bounds, the exact point of each station and row and the two
+// wall areas, all in local coordinates. Two mouths of equal radii have the same Strip. Prove
+// never writes it.
+type Strip struct {
+	c              Canal
+	tr             trig
+	rows           []float64
+	chord          float64
+	areaLo, areaHi float64
+	// points[k*len(rows)+j] encloses the exact point of station k and row j.
+	// It is nil in a strip read once, whose Prove encloses them as it goes.
+	points [][3]intervaljet.Interval
+	// The wall areas of Proof; wallsOK is false when they have no enclosure.
+	shaftLo, shaftHi, boreLo, boreHi float64
+	wallsOK                          bool
+}
+
+// Of reports whether s was proven for the canal c and rows.
+func (s *Strip) Of(c Canal, rows []float64) bool {
+	return s.c == c && slices.Equal(s.rows, rows)
+}
+
+// ProveStrip proves the strip of the fillet c with the given rows over the
+// Stations station cells and encloses the exact point of each station and
+// row. Every cell must pass checkJacobian, checkProgress and checkMonotone; a
+// cell too wide to decide them is split, up to maxSplit sub-cells a side. A
+// strip that more than one mouth reads is shared and keeps the points.
+func ProveStrip(ctx context.Context, c Canal, rows []float64, shared bool) (*Strip, error) {
 	const n = Stations
 	if !c.Exists() {
-		return Proof{}, fmt.Errorf("%w: the saddle canal's offset cylinders do not meet in a loop", decaderr.ErrDegenerate)
+		return nil, fmt.Errorf("%w: the saddle canal's offset cylinders do not meet in a loop", decaderr.ErrDegenerate)
 	}
 	m := len(rows) - 1
 	if m < 1 || rows[0] != 0 || rows[m] != 1 {
-		return Proof{}, fmt.Errorf("%w: the saddle fillet's rows do not span the arc", decaderr.ErrUnsupported)
+		return nil, fmt.Errorf("%w: the saddle fillet's rows do not span the arc", decaderr.ErrUnsupported)
 	}
 	tr := stationTrig(n)
 	cells := make([]cellResult, n*m)
@@ -488,37 +509,80 @@ func Prove(ctx context.Context, c Canal, rows []float64, pose crossbore.Pose,
 		}
 		return nil
 	}); err != nil {
-		return Proof{}, err
+		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
-		return Proof{}, err
+		return nil, err
 	}
-	var p Proof
+	s := &Strip{c: c, tr: tr, rows: slices.Clone(rows)}
 	for _, res := range cells {
-		p.Chord = max(p.Chord, res.chord)
-		p.AreaLo = intervaljet.Down(p.AreaLo + res.areaLo)
-		p.AreaHi = intervaljet.Up(p.AreaHi + res.areaHi)
+		s.chord = max(s.chord, res.chord)
+		s.areaLo = intervaljet.Down(s.areaLo + res.areaLo)
+		s.areaHi = intervaljet.Up(s.areaHi + res.areaHi)
 	}
-	// Every held vertex against the exact point at its own station.
-	for k := range n {
-		S, C := tr.s[k], tr.c[k]
-		base, baseOK := c.makeThetaBase(S, C)
-		for j := 0; j <= m; j++ {
+	if shared {
+		s.points = make([][3]intervaljet.Interval, 0, n*(m+1))
+		if err := s.eachPoint(func(_, _ int, f [3]intervaljet.Interval) {
+			s.points = append(s.points, f)
+		}); err != nil {
+			return nil, err
+		}
+	}
+	s.shaftLo, s.shaftHi, s.boreLo, s.boreHi, s.wallsOK = c.wallAreas(tr)
+	return s, nil
+}
+
+// eachPoint calls visit with the enclosure of the exact point of each station
+// k and row j, in that order.
+func (s *Strip) eachPoint(visit func(k, j int, f [3]intervaljet.Interval)) error {
+	for k := range Stations {
+		base, baseOK := s.c.makeThetaBase(s.tr.s[k], s.tr.c[k])
+		for j, row := range s.rows {
 			var f intervaljet.JVec
 			ok := baseOK
 			if ok {
-				f, _, ok = c.evalBase(base, intervaljet.Point(rows[j]))
+				f, _, ok = s.c.evalBase(base, intervaljet.Point(row))
 			}
 			if !ok {
-				return Proof{}, fail(k, "has no point enclosure")
+				return fmt.Errorf("%w: the saddle fillet's cell at station %d has no point enclosure",
+					decaderr.ErrUnsupported, k)
 			}
-			p.Sample = max(p.Sample, worldError(held(k, j), f, pose))
+			visit(k, j, [3]intervaljet.Interval{f[0].V, f[1].V, f[2].V})
 		}
+	}
+	return nil
+}
+
+// Prove is ProveStrip read against one held strip.
+func Prove(ctx context.Context, c Canal, rows []float64, pose crossbore.Pose,
+	held func(k, j int) r3.Vec) (Proof, error) {
+	s, err := ProveStrip(ctx, c, rows, false)
+	if err != nil {
+		return Proof{}, err
+	}
+	return s.Prove(pose, held)
+}
+
+// Prove reads the held strip against s. held(k, j) returns the held world
+// vertex of station k and row j, which pose maps from local coordinates.
+func (s *Strip) Prove(pose crossbore.Pose, held func(k, j int) r3.Vec) (Proof, error) {
+	p := Proof{Chord: s.chord, AreaLo: s.areaLo, AreaHi: s.areaHi}
+	// Every held vertex against the exact point at its own station.
+	read := func(k, j int, f [3]intervaljet.Interval) {
+		p.Sample = max(p.Sample, worldError(held(k, j), f, pose))
+	}
+	if s.points == nil {
+		if err := s.eachPoint(read); err != nil {
+			return Proof{}, err
+		}
+	}
+	for i, f := range s.points {
+		read(i/len(s.rows), i%len(s.rows), f)
 	}
 	p.Sample = proofbound.Radius3D(p.Sample)
 	p.Chord = proofbound.AbsSumUpper(proofbound.Radius3D(p.Chord), p.Sample)
-	var ok bool
-	if p.ShaftLo, p.ShaftHi, p.BoreLo, p.BoreHi, ok = c.wallAreas(tr); !ok {
+	p.ShaftLo, p.ShaftHi, p.BoreLo, p.BoreHi = s.shaftLo, s.shaftHi, s.boreLo, s.boreHi
+	if !s.wallsOK {
 		return Proof{}, fmt.Errorf("%w: the saddle fillet's wall areas have no enclosure", decaderr.ErrUnsupported)
 	}
 	if slices.ContainsFunc([]float64{p.Chord, p.AreaHi, p.ShaftHi, p.BoreHi}, proofbound.IsNonFinite) {
@@ -532,12 +596,12 @@ func Prove(ctx context.Context, c Canal, rows []float64, pose crossbore.Pose,
 
 // worldError bounds the distance between a held world coordinate triple and
 // the local enclosure f mapped by pose, per coordinate.
-func worldError(held r3.Vec, f intervaljet.JVec, pose crossbore.Pose) float64 {
+func worldError(held r3.Vec, f [3]intervaljet.Interval, pose crossbore.Pose) float64 {
 	h := [3]float64{held.X, held.Y, held.Z}
 	shift := [3]float64{pose.Shift.X, pose.Shift.Y, pose.Shift.Z}
 	e := 0.0
 	for i := range 3 {
-		v := f[i].V
+		v := f[i]
 		if pose.Sign[i] < 0 {
 			v = v.Neg()
 		}
