@@ -15,6 +15,8 @@ import (
 // that does not prove stays in the audit. Any error, a contact or a work limit,
 // returns what LoftCrossingAudit returns for the same mesh, so this audit
 // admits every mesh LoftCrossingAudit admits and its refusals are that audit's.
+// It also admits a clean mesh that LoftCrossingAudit refuses at its pair
+// ceiling, when the omitted pairs bring the count under it.
 // ctx must not be nil.
 func LoftCrossingAuditByFamilies(ctx context.Context, verts []r3.Vec, tris [][3]int) error {
 	if families := normalFamilies(verts, tris); len(families) != 0 {

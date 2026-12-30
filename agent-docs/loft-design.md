@@ -1545,7 +1545,9 @@ value along a loop. It must be 0 beside a loop whose area sign is σ and σ
 beside a loop of the other sign; then every point is covered at most once.
 The grouping only proposes. Any error from the audit with families, a contact or
 a work limit, runs `LoftCrossingAudit` and returns its result, so the families
-never add a refusal or change one.
+never add a refusal or change one's error. They can remove one: a proven family
+takes its pairs out of the count, so a mesh that passes the plain audit's pair
+ceiling can pass this audit and reach the mass integration.
 
 ### Exact tables in row batches
 
