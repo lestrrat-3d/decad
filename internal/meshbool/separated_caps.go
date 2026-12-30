@@ -44,6 +44,54 @@ type CapSide struct {
 	Sunk float64
 }
 
+// ToolWithinFace reports whether the second operand of bmA's attempt projects strictly inside face, a face of bmA,
+// read in the plane that drops the largest axis of face's normal (agent-docs/coplanar-contact-design.md §20.1). The
+// box of the operand's held vertices, widened to hold its true solid, lies in a disc, and that disc lies deeper
+// inside the face than the face's outline reach (§19.4, Claim P2). It charges budget once per face read, outline
+// step, operand vertex and operand facet.
+func ToolWithinFace(budget *proofbound.WorkBudget, bmA, bmB *BoolMesh, face *topo.Face) (bool, error) {
+	ff := bmA.Flush
+	if ff == nil || bmB.Flush != ff || ff.ops[0].bm != bmA || ff.ops[1].bm != bmB {
+		return false, nil
+	}
+	op := ff.ops[0]
+	if op.srcByFace == nil {
+		// srcOf builds its map over every facet on first use.
+		for range op.bm.Src {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
+		}
+	}
+	src, ok := op.srcOf(face)
+	if !ok {
+		return false, nil
+	}
+	f := op.head(src)
+	if f == nil || !f.planar {
+		return false, nil
+	}
+	if carrier, err := op.carrierOf(budget, f); err != nil || !carrier {
+		return false, err
+	}
+	if err := op.readOutline(budget, f); err != nil {
+		return false, err
+	}
+	box, _, ok := heldRegionWithPad(ff.ops[1], budget.Step)
+	if !ok {
+		return false, budget.Err()
+	}
+	centre := box[0].Add(box[1].Sub(box[0]).Scale(0.5))
+	// The disc is centred on the rounded centre, so each half span is measured from it to both ends, rounded up.
+	half := func(c, lo, hi float64) float64 { return max(proofbound.UpRound(c-lo), proofbound.UpRound(hi-c)) }
+	span := [3]float64{half(centre.X, box[0].X, box[1].X), half(centre.Y, box[0].Y, box[1].Y),
+		half(centre.Z, box[0].Z, box[1].Z)}
+	span[f.outline.Axis] = 0
+	radius := proofbound.UpRound(math.Sqrt(proofbound.AbsSumUpper(proofbound.ProductUpper(span[0], span[0]),
+		proofbound.ProductUpper(span[1], span[1]), proofbound.ProductUpper(span[2], span[2]))))
+	return flushface.Deep(budget, f.outline, centre, proofbound.AbsSumUpper(radius, f.outline.Reach()))
+}
+
 // SlabCapSides reads caps, the faces carrying a CapRecord of an operand whose true solid lies between the planes of
 // its two caps and meets each plane only in its own cap: a straight prism or a plain two-section loft, which the
 // caller decides from the payload. It returns one CapSide per cap, its normal pointing away from the other cap, or nil

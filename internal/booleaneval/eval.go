@@ -1510,6 +1510,14 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		bindCapSides(&payload, records)
 	}
+	// A Cut's result lies inside its target, so it keeps the target's cap sides (§20.1).
+	if op == meshbool.OpCut && !hasShifts && replay == nil && fixed == nil {
+		records, err := targetCapSides(ctx, sidesA, facesA, b, bmA, bmB, stitched)
+		if err != nil {
+			return Evaluation{}, err
+		}
+		bindCapSides(&payload, records)
+	}
 	if circular, ok := meshes.(*circleWallMesher); ok {
 		bindCapSides(&payload, intersectCapSides(circular.trial, facesA, facesB, stitched))
 	}

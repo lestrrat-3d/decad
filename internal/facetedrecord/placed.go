@@ -390,8 +390,14 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	// The occupancy record describes the unplaced leaves; Refine reads it only
 	// before placement, so a placed copy drops it.
 	next.Occupancy = nil
-	// The cap sides describe the unplaced solid (agent-docs/coplanar-contact-design.md §20.1).
+	// A global cap side moves with its solid; a local one reads regions of the unplaced operands, so it drops
+	// (agent-docs/coplanar-contact-design.md §20.1).
 	next.CapSides, next.CapSideLocals, next.CapSideMesh = nil, nil, occupancy.Binding{}
+	if exact == nil && replay == nil && !rebuilt {
+		if sides := fp.placedCapSides(delta); len(sides) != 0 {
+			next.CapSides, next.CapSideMesh = sides, occupancy.Bind(next.Verts, next.Tris)
+		}
+	}
 	// A float placement read from its live source records that source and the
 	// delta it applied (agent-docs/interference-design.md §3.2). An exact
 	// rotation or a bounded replay denotes another map, so it records none.

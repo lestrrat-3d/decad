@@ -73,11 +73,12 @@ func (ff *FlushFaces) localSide(k int, cb CapSide) (CapSide, bool, error) {
 // of its faces states for how far the true face lies from its held facets, padded by a relative 1e-9 and 64 ulps of
 // the coordinate scale. A solid lies inside the box of its boundary.
 func heldRegion(op *flushOperand) ([2]r3.Vec, bool) {
-	box, _, ok := heldRegionWithPad(op)
+	box, _, ok := heldRegionWithPad(op, nil)
 	return box, ok
 }
 
-func heldRegionWithPad(op *flushOperand) ([2]r3.Vec, float64, bool) {
+// step, where given, is asked before each vertex and facet; its error answers false.
+func heldRegionWithPad(op *flushOperand, step func() error) ([2]r3.Vec, float64, bool) {
 	bm := op.bm
 	if len(bm.Verts) == 0 {
 		return [2]r3.Vec{}, 0, false
@@ -85,6 +86,9 @@ func heldRegionWithPad(op *flushOperand) ([2]r3.Vec, float64, bool) {
 	lo, hi := bm.Verts[0], bm.Verts[0]
 	scale := 1.0
 	for _, v := range bm.Verts {
+		if step != nil && step() != nil {
+			return [2]r3.Vec{}, 0, false
+		}
 		if !proofbound.FiniteVec(v) {
 			return [2]r3.Vec{}, 0, false
 		}
@@ -95,6 +99,9 @@ func heldRegionWithPad(op *flushOperand) ([2]r3.Vec, float64, bool) {
 	reach := 0.0
 	seen := map[*topo.Face]struct{}{}
 	for t := range bm.Tris {
+		if step != nil && step() != nil {
+			return [2]r3.Vec{}, 0, false
+		}
 		reach = max(reach, bm.FacetBound[t])
 		if t >= len(op.m.Source) || op.m.Source[t] == nil {
 			return [2]r3.Vec{}, 0, false
