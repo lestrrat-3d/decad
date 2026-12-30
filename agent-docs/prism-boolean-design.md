@@ -10047,7 +10047,7 @@ instead.
 A `Cut` of a ring torus (a Revolve through exactly one turn of one whole circle about an axis along a plane axis; a radian sweep that was
 only snapped to `Full` keeps a slit and is not admitted) by a straight-walled
 prism with no hole that lies strictly inside it keeps both records (`internal/cavityrecord`): the torus face, and the
-prism's faces turned inward as a void shell. Volume, area and centroid are the torus's less the prism's.
+prism's faces turned inward as a void shell. Volume and centroid are the torus's less the prism's, and the area is the sum of both.
 
 **Admission.** Neither record holds a displacement. The prism's corners are mapped into the torus's plane coordinates in
 exact rationals through both placed frames. The largest distance from the axis over the prism is at a corner; the
@@ -10055,6 +10055,10 @@ smallest is at least the smallest component along the corners' mean direction. W
 circle's centre, these bound the distance from the circle of the tube's centre over the whole prism, which must stay
 under the minor radius. What is left, less the frame's stretch, is the clearance the record holds. A tool this does not
 prove inside takes the mesh. A placement proves it again.
+
+The clearance must also exceed 64 times the chord the mesh Boolean of the pair asks of the torus. Under a thinner wall
+that mesh can open the cavity to the outside and drop a face, so the record's faces could not be read from it. Such a
+pair takes the mesh route.
 
 **Mesh.** The record has no mesh of its own. Every tessellation, export and mesh-based point reading builds the kept
 mesh Boolean result on first use and reads it with the record's faces, so triangles, bounds and refusals are that

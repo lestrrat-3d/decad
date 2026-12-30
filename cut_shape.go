@@ -502,20 +502,20 @@ func (b *Body) cutMesh(ctx context.Context, o *Body, tol units.Value, verify Ver
 	return b.onOwnFaces(o, mesh)
 }
 
-// meshShape is the mesh Boolean result every mesh of b is read from, or nil where b is meshed itself. A cavity record
-// answers exact readings only, so its meshes and their bounds are the Boolean's, built at the first that asks.
-func (b *Body) meshShape(ctx context.Context) (*Body, error) {
+// meshShape is the mesh Boolean result every mesh of b is read from. ok is false where b is meshed itself. A cavity
+// record answers exact readings only, so its meshes and their bounds are the Boolean's, built at the first that asks.
+func (b *Body) meshShape(ctx context.Context) (*Body, bool, error) {
 	if b.spare == nil {
-		return nil, nil
+		return b, false, nil
 	}
 	if _, cavity := ownNode(b).ReadPayload().(cavityrecord.Payload); !cavity {
-		return nil, nil
+		return b, false, nil
 	}
 	o, err := b.shapeOf(ctx, b.spare)
-	if err != nil || o == b {
-		return nil, err
+	if err != nil {
+		return b, false, err
 	}
-	return o, nil
+	return o, o != b, nil
 }
 
 // onOwnFaces is mesh, a mesh of the cut o, with its facets on b's own faces.
