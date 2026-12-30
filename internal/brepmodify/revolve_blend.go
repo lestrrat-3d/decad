@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -102,7 +103,10 @@ func BlendRevolveJunctions(ctx context.Context, env topo.Env, sel string, edges 
 	}
 
 	if carriers != nil {
-		section, err := blendCarrierSection(ctx, budget, rp.Profile, *carriers, loops, matched, sel, op.Even, op.Kind == string(breprecord.BandFillet), nil)
+		straight := rp.StraightAxisEntries(*carriers, loops, func(li int) bool {
+			return slices.ContainsFunc(matched, func(m modifyselect.MatchedCorner) bool { return m.Loop == li })
+		})
+		section, err := blendCarrierSection(ctx, budget, rp.Profile, straight, loops, matched, sel, op.Even, op.Kind == string(breprecord.BandFillet), nil)
 		if err != nil {
 			return nil, err
 		}
