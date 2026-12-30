@@ -42,7 +42,9 @@ func Motion(ctx context.Context, bands []Band, store, round []float64) ([]float6
 		}
 		if fr := bc.fillet; fr != nil {
 			// An interior ring vertex lies within its own interpolation error
-			// of the point between its two ends' ideal positions.
+			// of the point between its two ends' ideal positions. Beside a
+			// curved miter that error is measured from the pipe itself, and
+			// the ends' motion only widens it.
 			for k := 1; k < fr.Count; k++ {
 				for c, vi := range fr.RingV[k] {
 					ends := math.Max(motion[fr.RingV[0][c]], motion[fr.RingV[fr.Count][c]])
@@ -151,7 +153,10 @@ func VolumeTerms(bands []Band, areaUpper map[*topo.Face]float64) []float64 {
 		}
 		fillet := bands[bi].fillet
 		for _, face := range fillet.PatchFaces {
-			terms = append(terms, proofbound.ProductUpper(areaUpper[face], fillet.PatchEps[face]))
+			// Beside a curved miter the area factor also covers every surface
+			// between the pipe and its cells (tessellation.CurvedMiterResult).
+			area := math.Max(areaUpper[face], fillet.SweepArea[face])
+			terms = append(terms, proofbound.ProductUpper(area, fillet.PatchEps[face]))
 		}
 	}
 	return terms

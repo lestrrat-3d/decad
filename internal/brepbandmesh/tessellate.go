@@ -438,6 +438,9 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 			for _, face := range bands[0].fillet.PatchFaces {
 				d := bands[0].fillet.PatchEps[face]
 				bands[0].fillet.PatchEps[face] = proofbound.ProductUpper(stretch, d)
+				if area := bands[0].fillet.SweepArea[face]; area > 0 {
+					bands[0].fillet.SweepArea[face] = proofbound.ProductUpper(proofbound.ProductUpper(stretch, stretch), area)
+				}
 			}
 		}
 		if storeMax, err = tessellation.StoreMax(motion); err != nil {

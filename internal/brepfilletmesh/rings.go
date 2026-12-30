@@ -31,9 +31,12 @@ type Rings struct {
 	PatchFaces []*topo.Face
 	SeamGap    []float64
 	// Curved holds the arc-walk charges of a band with a curved miter.
-	Curved  tessellation.CurvedMiterResult
-	Cells   []tessellation.FilletCell
-	Patches int
+	Curved tessellation.CurvedMiterResult
+	// SweepArea is the area factor of each patch beside a curved miter, which
+	// the volume term takes where it exceeds the patch\'s own area.
+	SweepArea map[*topo.Face]float64
+	Cells     []tessellation.FilletCell
+	Patches   int
 }
 
 // MeridianSagitta bounds how far count equal chords stray from a quarter circle of the given radius, across the band.
@@ -293,10 +296,16 @@ func (fr *Rings) Emit(in Input, mesh *topo.Mesh,
 			ring = math.Max(lm.SideSag[i], lm.CapSag[i])
 		}
 		if len(fr.Curved.Arc) > 0 && fr.Curved.Arc[i] {
-			ring = proofbound.AbsSumUpper(fr.Curved.ArcTurn[i], fr.Curved.ArcRadial[i])
+			ring = proofbound.AbsSumUpper(fr.Curved.ArcSag[i], fr.Curved.ArcError[i])
 		}
 		eps := proofbound.AbsSumUpper(sPhi, ring, twist[p], fr.SeamGap[i], fr.SeamGap[(i+1)%n])
 		fr.FinishPatch(mesh, faces[p], eps, delta, levelDelta, axial, first[p], last[p], bump)
+		if len(fr.Curved.SweepArea) > 0 && fr.Curved.SweepArea[i] > 0 {
+			if fr.SweepArea == nil {
+				fr.SweepArea = map[*topo.Face]float64{}
+			}
+			fr.SweepArea[faces[p]] = fr.Curved.SweepArea[i]
+		}
 		p++
 		if ni := (i + 1) % n; lm.Joins != nil && lm.Joins[ni].Arc {
 			eps := proofbound.AbsSumUpper(sPhi, lm.ArcSag[ni], twist[p], fr.SeamGap[ni])
@@ -322,14 +331,15 @@ func (fr *Rings) FinishPatch(mesh *topo.Mesh, face *topo.Face,
 		tessellation.FilletMeshAreaDeficit(mesh.Vertices, mesh.Triangles[first:last], face.Area, face.AreaBound))
 }
 
-// CurvedMotion restates the cap samples' motion on the arc walks beside a
-// curved miter. Each stands on the cap contour circle at its own azimuth, so
-// it owes its distance from that circle and the contour displacement, not its
-// distance from the station at its share of the side window.
+// CurvedMotion restates the cap samples' motion beside a curved miter: each
+// miter foot and each interior sample of an arc walk there is measured from the
+// true contour at its own share of the true window, not from the station at
+// its share of the side window.
 func (fr *Rings) CurvedMotion(lm *capblend.LoopMesh, contourDelta float64) {
-	for c, on := range fr.Curved.CapOnArc {
-		if on {
-			lm.CapMotion[c] = proofbound.AbsSumUpper(fr.Curved.CapRadial[c], contourDelta)
+	for c, moved := range fr.Curved.CapMoved {
+		if moved {
+			lm.CapMotion[c] = proofbound.AbsSumUpper(fr.Curved.CapError[c],
+				proofbound.ProductUpper(float64(fr.Curved.CapEnds[c]), contourDelta))
 		}
 	}
 }

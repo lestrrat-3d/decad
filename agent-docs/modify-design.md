@@ -7780,10 +7780,9 @@ cap window trimmed to the miter, so its side and cap samples stand at
 different azimuths and the affine station between them leaves the surface.
 Every interior sample of such a walk instead stands on ring `k`'s own circle,
 of radius `ρ_k = R ∓ t_k` about the walk's centre, at an even share of the
-azimuth between the walk's two ends on that ring
-(`tessellation.CurvedMiterRings`). A cap sample of that walk stands on the cap
-contour circle, and its motion is its distance from that circle plus the
-contour displacement. At LF5′, and at a corner beside an
+window between the walk's two ends on that ring
+(`tessellation.CurvedMiterRings`; the proof is **Arc walk beside a curved
+miter** below). At LF5′, and at a corner beside an
 off-radius arc, the column stays on the G1 foot's or recorded join's affine
 ring, and its seam gap is the corner's local reach (§5.7).
 
@@ -7833,18 +7832,43 @@ rational arithmetic, and the patch's published area with its bound. The `Bound` 
 face publishes on the mesh is the same sum per patch. Both terms are zero
 at `n_φ → ∞` only, so a banded mesh is never `Exact`.
 
-**Arc walk beside a curved miter.** Its patch lies on a surface of revolution
-about the walk's centre, so a point's distance from that surface depends only
-on its plan radius `ρ` about the centre and its level. A point of a cell's
-bilinear patch `Q` (below) is a weighted mean of the four corners. Its level is
-on the meridian chord, within `s_φ`, and its plan radius falls short of the
-same weighted mean of the corners' radii by at most `ρ_max·(1 − cos(a/2))`,
-with `a` the widest angle between two corners about the centre and `ρ_max` the
-largest corner radius. So the walk's patch charges
-`ρ_max·(1 − cos(a/2))`, read from the held corners, plus the corners' largest
-distance from their rings' circles, in place of `s_ring`. The azimuths only
-choose the samples and need no proof. Where the point's azimuth lies past the
-miter, the seam's chord gap above covers it.
+**Arc walk beside a curved miter.** Read its patch as `S(φ, s)`: meridian angle
+`φ`, and `s` the share of the true window at that level, between the two seam
+feet (or a foot and the radial of a G1 or reflex join). The side ring, every
+interior ring and the cap contour stand at even shares of their own windows, so
+a cell's corners are `S` at the four pairs `(φ_k, s_j)`, within the vertex
+errors. The line walk on the other side of a miter reads the same way, `s` the
+share of its straight section between the two feet. Both patches of a seam,
+`F` and the trimmed wall therefore use the same vertices in one order, and these
+vertices are the chord polyhedron's.
+
+*Which window.* The held window is read from the two ends' `atan2` angles in
+`(0, 2π)`. Between rings each end turns by at most its seam's length bound over
+`n_φ·ρ_min` radians. That step is required below 1, and each held window must
+differ from the previous ring's by at most that step, starting from the recorded
+sweep; then the held window is the true one and not its complement. A record
+that fails either test is refused.
+
+*Distance.* With `Q` the bilinear patch through `S` at the cell's four
+parameter pairs, ring `k`'s chord is within its sagitta `ρ_k·(a_k/N)²/8` of `S`
+along the ring, for `a_k` the window and `N` the walk's count, and `S` is within
+the seam gap `L·Δφ/2` of the chord between `S` at the two rings at the same `s`:
+`|∂S/∂φ| ≤ L`, the seam's speed bound, because the azimuthal speed at any `s`
+is a mean of the two seams'. So `|Q − S|` at equal parameters is at most the
+larger sagitta plus the seam gap, which replaces `s_ring` for this walk. Vertex
+errors and the twist charge add as for every cell.
+
+*Volume.* Moving each point of `S` along a straight line to the point of the
+cells at the same parameters sweeps at most the largest move times the largest
+`|∂/∂φ|` times the largest `|∂/∂s|` of any surface in between. `L` bounds the
+first for `S` and for the cells' edges, and the largest radius times the largest
+window (on a line walk, the largest ring length) bounds the second. The volume
+term takes that product, times `π/2`, where it exceeds the patch's area
+(`CurvedMiterResult.SweepArea`).
+
+A cap sample of that walk is measured from `S` at its share of the cap window,
+plus the contour displacement of its two feet, and a cap sample at a miter foot
+owes the contour displacement alone.
 
 ##### Cell charge
 
