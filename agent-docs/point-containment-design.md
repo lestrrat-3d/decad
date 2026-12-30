@@ -324,7 +324,7 @@ Every number is an `intervaljet.Interval`, rounded outward, over the enclosures 
 
 | Step | Rule |
 |---|---|
-| Line | The foot of the perpendicular where it certainly lies between the ends, an end where it certainly does not. Otherwise the upper value is the nearer end's, and the lower value is the whole line's, which holds the segment. |
+| Line | The foot of the perpendicular where it certainly lies between the ends, an end where it certainly does not. Where the foot lies between the ends of a line along a coordinate axis, the distance is the other coordinate's difference, with no division. Otherwise the upper value is the nearer end's, and the lower value is the whole line's, which holds the segment. |
 | Arc | The distance to the circle, `abs(size − r)`, where the point on the ray from the centre certainly lies on the arc, and an end where it certainly does not. Otherwise as for a line, with the circle in the line's place. |
 | Circle | As an arc without ends. Within `2^-26·r` of the centre the ray is not known well, and the circle's point along U is taken: every point of it is about as near. |
 | Outline | The least lower value and the least upper value over all pieces. The point is that of the piece with the least upper value, so of two pieces equal within rounding either may be named and the range covers both. |

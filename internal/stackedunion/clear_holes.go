@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"math/big"
+	"reflect"
 
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -26,12 +27,31 @@ import (
 // and every refusal met on the way leave the pair to the routes after it.
 func JoinClearHoles(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
 	reexpress *prismReexpression, levels []stackedrecord.UnionLevel, shift *big.Rat) (topo.Payload, bool, error) {
-	if va.Brep || vb.Brep || len(va.Slabs) != 1 || len(va.Slabs[0].Regions) != 1 ||
-		va.Proxy.SectionDelta != 0 || vb.Proxy.SectionDelta != 0 {
+	if len(va.Slabs) != 1 || len(va.Slabs[0].Regions) != 1 || len(va.Slabs[0].Regions[0].Holes) == 0 {
 		return nil, false, nil
 	}
-	holes := va.Slabs[0].Regions[0].Holes
-	if len(holes) == 0 {
+	return joinClear(ctx, budget, va, vb, reexpress, levels, shift)
+}
+
+// JoinClearCavity is JoinClearHoles for a stacked a that encloses a cavity
+// (Part G §3 "Holes that stay clear"): its slabs hold one region each, all
+// round one outer loop, so F is the prism of that outer over a's whole interval
+// and H the hole prisms of every slab. It misses where JoinClearHoles does, and
+// where a's holes change across a level that also changes the joined outer.
+func JoinClearCavity(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
+	reexpress *prismReexpression, levels []stackedrecord.UnionLevel, shift *big.Rat) (topo.Payload, bool, error) {
+	for _, slab := range va.Slabs {
+		if len(slab.Regions) != 1 || !reflect.DeepEqual(slab.Regions[0].Outer, va.Slabs[0].Regions[0].Outer) {
+			return nil, false, nil
+		}
+	}
+	return joinClear(ctx, budget, va, vb, reexpress, levels, shift)
+}
+
+// joinClear is the join of JoinClearHoles over an a whose slabs share one outer.
+func joinClear(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
+	reexpress *prismReexpression, levels []stackedrecord.UnionLevel, shift *big.Rat) (topo.Payload, bool, error) {
+	if va.Brep || vb.Brep || va.Proxy.SectionDelta != 0 || vb.Proxy.SectionDelta != 0 || va.Proxy.Rounded != nil {
 		return nil, false, nil
 	}
 	for _, slab := range vb.Slabs {
@@ -40,18 +60,17 @@ func JoinClearHoles(ctx context.Context, budget *proofbound.WorkBudget, va, vb O
 		}
 	}
 	filled := va
+	last := va.Slabs[len(va.Slabs)-1]
 	filled.Slabs = []stackedrecord.Slab{va.Slabs[0]}
 	filled.Slabs[0].Regions = []profileRecord{{Outer: va.Slabs[0].Regions[0].Outer}}
+	filled.Slabs[0].Z1, filled.Slabs[0].Z1Delta, filled.Slabs[0].Z1Denoted = last.Z1, last.Z1Delta, last.Z1Denoted
 	// The routes after a miss read reexpress with no charge of this trial.
 	own := *reexpress
 	st := newUnionState(budget, filled, vb, &own)
 	reach, ok := unionReach(filled, vb, levels, shift)
-	if !ok {
+	slabs, within := unionReach(va, vb, levels, shift)
+	if !ok || !within {
 		return nil, false, nil
-	}
-	sp, state, err := st.stacked(ctx, levels, reach)
-	if err != nil || state != stackBuilt {
-		return nil, false, missOf(budget, err)
 	}
 	var other box
 	for ib := range vb.Slabs {
@@ -63,43 +82,75 @@ func JoinClearHoles(ctx context.Context, budget *proofbound.WorkBudget, va, vb O
 			return nil, false, budget.Err()
 		}
 	}
+	for _, slab := range va.Slabs {
+		for _, hole := range slab.Regions[0].Holes {
+			var around box
+			if !around.add(budget, hole) {
+				return nil, false, budget.Err()
+			}
+			if !around.apart(other) {
+				return nil, false, nil
+			}
+		}
+	}
+	sp, state, err := st.stacked(ctx, levels, reach)
+	if err != nil || state != stackBuilt {
+		return nil, false, missOf(budget, err)
+	}
 	// A zero displacement makes every record of the join the exact section it
 	// states, b's records in a's frame among them. Reading those can charge the
 	// displacement, so this check follows them.
 	if st.sectionDelta() != 0 {
 		return nil, false, nil
 	}
-	for _, hole := range holes {
-		var around box
-		if !around.add(budget, hole) {
-			return nil, false, budget.Err()
+	// The holes of the slab of a that reaches result slab k.
+	holesAt := func(k int) []sectionrecord.LoopRecord {
+		if slabs[k][0] < 0 {
+			return nil
 		}
-		if !around.apart(other) {
-			return nil, false, nil
-		}
+		return va.Slabs[slabs[k][0]].Regions[0].Holes
 	}
 	for k := range sp.Slabs {
-		if reach[k][0] < 0 {
+		if len(holesAt(k)) == 0 {
 			continue
 		}
 		region := &sp.Slabs[k].Regions[0]
-		region.Holes = append([]sectionrecord.LoopRecord(nil), holes...)
+		region.Holes = append([]sectionrecord.LoopRecord(nil), holesAt(k)...)
 		if err := prismcells.AuditMergeSection(budget, prismrecord.Payload{Profile: *region}, *region); err != nil {
 			return nil, false, missOf(budget, err)
 		}
 	}
 	for k := range sp.Interfaces {
 		lower, upper := sp.Slabs[k].Regions[0], sp.Slabs[k+1].Regions[0]
-		if (reach[k][0] < 0) == (reach[k+1][0] < 0) {
-			// Both slabs hold the holes, which pass the interface as wall columns.
+		boundary := &sp.Interfaces[k]
+		if slabs[k][0] >= 0 && slabs[k+1][0] >= 0 {
+			// Both slabs are a's. A hole both record passes the interface as a
+			// wall column; one only one side records ends on the other side.
+			lowerOnly, upperOnly := stackedrecord.ExclusiveHoles(
+				profileRecord{Holes: holesAt(k)}, profileRecord{Holes: holesAt(k + 1)})
+			if len(lowerOnly) == 0 && len(upperOnly) == 0 {
+				continue
+			}
+			if len(lowerOnly) != 0 && len(upperOnly) != 0 ||
+				len(boundary.LowerExposed) != 0 || len(boundary.UpperExposed) != 0 {
+				return nil, false, nil
+			}
+			if boundary.LowerExposed, err = stackedrecord.Exposed(ctx, upperOnly); err == nil {
+				boundary.UpperExposed, err = stackedrecord.Exposed(ctx, lowerOnly)
+			}
+			if err != nil {
+				return nil, false, missOf(budget, err)
+			}
+			continue
+		}
+		if len(holesAt(k)) == 0 && len(holesAt(k+1)) == 0 {
 			continue
 		}
 		// The holes end here, on the exposed patch of the side that holds them.
-		boundary := &sp.Interfaces[k]
 		switch {
-		case reach[k][0] >= 0 && len(boundary.LowerExposed) == 1 && len(boundary.UpperExposed) == 0:
+		case slabs[k][0] >= 0 && len(boundary.LowerExposed) == 1 && len(boundary.UpperExposed) == 0:
 			boundary.LowerExposed, err = stackedrecord.UnionExposed(ctx, lower, upper)
-		case reach[k+1][0] >= 0 && len(boundary.UpperExposed) == 1 && len(boundary.LowerExposed) == 0:
+		case slabs[k+1][0] >= 0 && len(boundary.UpperExposed) == 1 && len(boundary.LowerExposed) == 0:
 			boundary.UpperExposed, err = stackedrecord.UnionExposed(ctx, upper, lower)
 		default:
 			return nil, false, nil

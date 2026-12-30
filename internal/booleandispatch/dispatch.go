@@ -157,6 +157,11 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	if MeshOnly(ctx) {
 		return nil, false, nil
 	}
+	// An exact record of a Boolean on a body that holds a chord would mesh at any requested chord, looser than the
+	// mesh Boolean of the pair, so such a solid pair takes the mesh path.
+	if (holdsChord(a) || holdsChord(b)) && a.Solid && b.Solid {
+		return nil, false, ctx.Err()
+	}
 	left, right := a, b
 	body, ok, err := analyticRoutes(ctx, op, env, a, b, hooks)
 	if err == nil && !ok && hooks.Inset && op == meshbool.OpUnion {
@@ -228,6 +233,49 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		return nil, false, err
 	}
 	return body, true, nil
+}
+
+// cavityUnion joins a clear prism to a stack that encloses a cavity (prism-boolean-design Part G "Closed cavity"). The
+// record holds the finer chord of the pair's two mesh operands, and keeps the mesh Boolean's result for the operations
+// that cannot read it, so Ordinary leaves the pair to the mesh path. A refusal of the chord or the build is a miss.
+func cavityUnion(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, bool, error) {
+	if op != meshbool.OpUnion || hooks.Ordinary || hooks.Partial == nil {
+		return nil, false, nil
+	}
+	payload, ok, err := prismboolean.TryCavityUnion(ctx, a.Payload, b.Payload)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	sp, ok := payload.(stackedrecord.Payload)
+	if !ok {
+		return nil, false, nil
+	}
+	for _, ofB := range []bool{false, true} {
+		chord, err := booleaneval.OperandChordOf(ctx, op, a, b, ofB)
+		if err != nil {
+			return nil, false, ctx.Err() // the mesh route states any refusal
+		}
+		// Half of it: the record stations a circle apart from the mesh Boolean's split triangles.
+		if sp.MeshChord == 0 || chord/2 < sp.MeshChord {
+			sp.MeshChord = chord / 2
+		}
+	}
+	body, err := prismboolean.AnalyticBody(ctx, env, sp)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, false, ctxErr
+	}
+	if err != nil {
+		return nil, false, nil //nolint:nilerr // a refused build is a miss: the mesh route answers or refuses
+	}
+	*hooks.Partial, *hooks.FinerMesh = true, true
+	return body, true, nil
+}
+
+// holdsChord reports a stacked record that holds a mesh chord.
+func holdsChord(b *topo.Body) bool {
+	sp, ok := b.Payload.(stackedrecord.Payload)
+	return ok && sp.MeshChord > 0
 }
 
 // cavityCut runs the closed-cavity route (prismboolean.TryCavityCut). The mesh
@@ -666,6 +714,9 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		if target, err = prismboolean.CupCutTarget(ctx, a.Payload, b.Payload); err != nil {
 			return nil, false, err
 		}
+	}
+	if n, ok, err := cavityUnion(ctx, op, env, a, b, hooks); ok || err != nil {
+		return n, ok, err
 	}
 	if n, ok, err := recordRoutes(ctx, op, env, target, b.Payload, hooks); ok || err != nil {
 		return n, ok, err

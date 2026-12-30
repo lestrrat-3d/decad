@@ -2363,6 +2363,28 @@ point of `B` lies over a hole in plan, `B ∩ H = ∅` and `A ∪ B = (F ∪ B) 
   arrangement cap, an invalid cell, an audit), leaves the pair to the brep build
   below and then to the mesh path. No refusal is added.
 
+**Closed cavity.** A stacked `A` that encloses a cavity takes the same join with
+a hole-free prism `B`, in either order (`prismboolean.TryCavityUnion`,
+`stackedunion.JoinClearCavity`). The brep build below misses every union with a
+closed cavity, so this takes no pair from it.
+
+- *Conditions.* Every slab of `A` holds one region, and all carry one outer loop
+  record, so `F` is that outer over `A`'s whole interval and `H` the hole prisms
+  of every slab. The clearance covers every slab's holes. The other conditions
+  are those above, with `A`'s slabs for its one.
+- *Record.* Each slab takes the holes of the `A` slab that reaches it. Across a
+  level of `A`, a hole that only one side records ends on an exposed patch of
+  the other side. A level where holes start and end at once, or where the holes
+  change and the joined outer changes too, is a miss.
+- *Fallback.* The result keeps the mesh Boolean's result for the operations that
+  cannot read the record (`Hooks.Partial`), and an `Ordinary` replay skips this
+  route.
+- *No looser reading.* The record holds `MeshChord`, half the finer chord of the
+  pair's two mesh operands, and is never meshed more coarsely. A distance or
+  closest-point query reads the record (point-containment-design §6.1) and
+  builds no mesh. A later Boolean of two solids with such a record as an operand
+  takes the mesh path, which reads the kept mesh.
+
 **Holed operands.** A union whose operand holds a region with holes builds
 here only where one of those holes shares a span with the other operand's
 outline, as sketch resolves it (A3), or where the two operands' outlines
