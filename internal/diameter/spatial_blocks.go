@@ -45,7 +45,7 @@ func spatialPointBlocks(ctx context.Context, points []r3.Vec) ([]spatialPoint, [
 		}
 		ordered[i] = spatialPoint{value: point, index: i}
 	}
-	blocks, err := partitionSpatial(ctx, budget, ordered)
+	blocks, err := partitionSpatial(budget, ordered)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -134,7 +134,7 @@ func spatialReachPoints(ctx context.Context, points []r3.Vec, seed pairMaximum) 
 }
 
 // partitionSpatial arranges ordered into leaf blocks and returns them.
-func partitionSpatial(ctx context.Context, budget *proofbound.WorkBudget, ordered []spatialPoint) ([]spatialBlock, error) {
+func partitionSpatial(budget *proofbound.WorkBudget, ordered []spatialPoint) ([]spatialBlock, error) {
 	blocks := make([]spatialBlock, 0, (len(ordered)+pointBlockSize-1)/pointBlockSize)
 	var partition func(int, int, int) error
 	// parentAxis is the axis the enclosing node split on, or -1 at the root.

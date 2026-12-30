@@ -128,7 +128,7 @@ func pointsContextSpatial(ctx context.Context, points []r3.Vec) (float64, bool, 
 		// reads only the points that can reach the seed's distance.
 		ordered, err = spatialReachPoints(ctx, points, seed)
 		if err == nil {
-			blocks, err = partitionSpatial(ctx, proofbound.NewWorkBudget(ctx), ordered)
+			blocks, err = partitionSpatial(proofbound.NewWorkBudget(ctx), ordered)
 		}
 	} else {
 		ordered, blocks, err = spatialPointBlocks(ctx, points)
