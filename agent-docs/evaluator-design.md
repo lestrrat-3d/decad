@@ -2349,8 +2349,10 @@ again.
 - **Edge scan.** A stitch ends with no vertex inside a facet edge. An uncut facet of an operand keeps its corners, so
   an edge of a settled facet can only hold a vertex the record does not cover: one of the operand's own that is not
   `Exact`, one of the other operand, or a new cut point. `wholeWeld.settledEdges` boxes those vertices and skips an edge
-  whose search box, the one the scan itself uses, meets none of the boxes. The skip ends with the first round that
-  splits a facet.
+  whose search box, the one the scan itself uses, meets none of the boxes. A stitch with a record keeps
+  skipping after a round splits a facet: the next round asks only about the facets the split made, because a facet the
+  round left alone has the same edges and corners over the same vertices. A stitch without a record asks about every
+  facet in every round.
 - **Values.** The area term, the vertex key, the exact vertex, the facet determinant and the corner poke of a facet
   are functions of its corners' bits. A result facet with the corners of an operand facet, bit for bit and in order,
   takes the operand's value (`stitchFrom`, `Settled.SameOf`). Sums run over the facets in the same order, so the totals
