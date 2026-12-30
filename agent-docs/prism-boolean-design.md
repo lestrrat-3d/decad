@@ -10040,7 +10040,11 @@ takes a pair only where:
 - the tool is a prism with no displacement on `A`'s own frame and placement, whose levels hold both of `A`'s;
 - its section is one whole circle with one whole circular hole, and the ring between them is proven wider than the gap
   reach. The proof subtracts the two legs of the distance between the centers from the difference of the radii;
-- the prism `Cut` of `A` by `O` and the prism `Intersect` of `A` with `I` both build a prism.
+- no two faces of an operand share a name;
+- the prism `Cut` of `A` by `O` and the prism `Intersect` of `A` with `I` both build a prism;
+- both disks lie inside `A`'s section, clear of its walls: the first prism is `A` with one more hole, and the second is
+  one whole circle. A tube across a wall clips a disk, and the record's faces then do not pair with the mesh result's
+  (`ringCut.disksInside`), so it keeps the mesh route.
 
 The solids are apart by the ring's width although the island's box lies inside the other's, so `apartrecord.Join` takes
 that width as their distance.
