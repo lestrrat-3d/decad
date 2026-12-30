@@ -699,7 +699,8 @@ an undisplaced section and exact denoted levels, including distances in other
 units. Its profile must be made of lines, whole circles with a millimetre radius and
 whole arcs whose end lies exactly on the start's radius. A blind pocket, a
 boss united onto a plate and other stacked prisms with undisplaced levels and
-such profiles answer the same way. So does a `Shell`'s cup over such a profile whose offset outline and thickness are
+such profiles answer the same way. So does a rounded outward shell of a rectangular block (below), for every
+point, on its round faces too. So does a `Shell`'s cup over such a profile whose offset outline and thickness are
 exact, an `Extrude` that ends on a slanted face, and the BRep a `Union` builds when
 a boss stands flush with the plate's outline or crosses it. A full solid `Revolve` answers
 exactly when its meridian is made of whole lines, whole circles and such
@@ -825,8 +826,8 @@ outer edge and corner with the thickness as radius. It does so where each coordi
 thickness is an exact float: whole and dyadic millimetre sizes are, a 10 mm side with a 0.1 mm wall is not. The block
 must also be drawn on a sketch frame that lies along world axes; a rectangle drawn on a tilted frame stays sharp, while
 a block turned by `decad.Transform` after it is built is rounded. The minimum wall of a rounded shell reads the
-thickness exactly, or with a small bound where a turn is not exact in floats, such as one by 45°. `LocatePoint` exactly
-on a face of that shell reads `decad.PointUndecided`, and a pull along the removed face's normal reports an undercut at
+thickness exactly, or with a small bound where a turn is not exact in floats, such as one by 45°. `LocatePoint` answers every point
+of that shell from its record, `decad.PointOnBoundary` on each of its faces, and a pull along the removed face's normal reports an undercut at
 the rounded edges under the opposite face. Every other outward or centered shell that keeps a sharp outer corner reads
 `decad.Suspect` with `decad.DiagSharpOuterCorner`, and so does every body built from it. A prism with both caps removed
 and a revolve carry no such mark.

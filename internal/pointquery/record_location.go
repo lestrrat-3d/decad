@@ -107,6 +107,9 @@ func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo
 	case cupwall.Payload:
 		return readCup(budget, pp)
 	case breprecord.Payload:
+		if shell, ok := pp.ProvenShell(); ok {
+			return readRoundedShell(shell, pp.Xform), nil
+		}
 		if pp.PointQueryBlend != nil {
 			return readBlend(ctx, budget, *pp.PointQueryBlend)
 		}

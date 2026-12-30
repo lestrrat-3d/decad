@@ -622,10 +622,11 @@ placement keeps it, and any operation that builds other faces drops it.
 
 **Its mass is read in closed form** (multibody-dynamics §8.9), from the same statement.
 
-**Two readings of a rounded block differ from a sharp one.** `LocatePoint` of a point exactly on one of its faces reads
-`PointUndecided`: the face record's locator proves no on-face point beside fillet patches. A pull along the removed
-face's normal (`+Z` for an open top) reports an undercut: the rounded edges under the kept cap face away from the pull,
-as they do on any filleted block.
+**Its points are read in closed form** (point-containment §9.4), from the same statement.
+
+**One reading of a rounded block differs from a sharp one.** A pull along the removed face's normal (`+Z` for an open
+top) reports an undercut: the rounded edges under the kept cap face away from the pull, as they do on any filleted
+block.
 
 **A shell that stays sharp says so.** Any other `Outward` or `Centered` shell with a kept convex edge keeps the shape
 its route builds and marks its body (`topo.Body.SharpOuter`), which every body built from it inherits. `Verify` reads

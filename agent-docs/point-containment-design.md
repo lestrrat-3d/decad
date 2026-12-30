@@ -907,6 +907,25 @@ and once per slab region.
   stack BRep's own faces are planar here, so its own mesh is exact and §2
   alone decides it.
 
+### 9.4 Rounded shells of a block
+
+A BRep whose record states a rounded shell of a block (`breprecord.Payload.ProvenShell`, modify-design §8) is read from
+that statement: the block `[lo, hi]`, the thickness `t` and the removed faces, in the shell's frame under the record's
+placement. No mesh is read. `p` is solved into that frame in exact rational arithmetic (§7.2), and `d²` is its squared
+distance from the block.
+
+- `p` beyond the plane of a removed face is outside: every wall ends flush with that plane.
+- `d² > t²` is outside and `d² = t²` is on the boundary, on the flat or round outer skin.
+- `0 < d² < t²` is inside, or on the boundary where `p` lies on a removed face's plane (the rim).
+- `p` in the block is on the boundary where it lies on a kept face's plane, the wall of the cavity, and outside
+  otherwise: in the cavity, or in the opening.
+
+Every point is decided. A statement holds only for the faces it was made for, so a record an operation built again takes
+the routes above.
+
+Tests locate points on every flat, round and inner face of an open and a closed shelled block, `1e-9` mm either side,
+in the cavity, at the opening and on the rim, in place and turned.
+
 ## 10. Full solid Revolve
 
 A point is classified against a full solid `Revolve` from its recorded meridian
