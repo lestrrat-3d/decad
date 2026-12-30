@@ -35,6 +35,7 @@ func Motion(ctx context.Context, bands []Band, store, round []float64) ([]float6
 		}
 		if bc.fillet != nil {
 			bc.fillet.ArcMotion(&bc.lm, bc.face.Delta, bc.band.RadiusDelta())
+			bc.fillet.CurvedMotion(&bc.lm, bc.cbp.BandDelta[capblend.BandKey{Loop: bc.lm.LoopIndex, Start: bc.start}])
 		}
 		for j, vi := range bc.capV {
 			motion[vi] = proofbound.AbsSumUpper(bc.lm.CapMotion[j], round[vi], bc.face.Z0Delta)

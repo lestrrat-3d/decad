@@ -30,8 +30,10 @@ type Rings struct {
 	// one fixed order. Ranging over the map would sum in Go's random map order.
 	PatchFaces []*topo.Face
 	SeamGap    []float64
-	Cells      []tessellation.FilletCell
-	Patches    int
+	// Curved holds the arc-walk charges of a band with a curved miter.
+	Curved  tessellation.CurvedMiterResult
+	Cells   []tessellation.FilletCell
+	Patches int
 }
 
 // MeridianSagitta bounds how far count equal chords stray from a quarter circle of the given radius, across the band.
@@ -169,15 +171,17 @@ func (fr *Rings) Place(in Input, e brepgeom.Embed,
 		if err != nil {
 			return err
 		}
-		fr.SeamGap, err = tessellation.CurvedMiterRings(points, tessellation.CurvedMiterInput{
+		fr.Curved, err = tessellation.CurvedMiterRings(points, tessellation.CurvedMiterInput{
 			Walks: lm.Walks, Curved: in.Curved, CapWallStart: lm.CapWallStart,
 			Radius: rIv, HeldRadius: in.Band.Setback.Dc,
 			CapLevel: in.Face.Z0, CapLevelDelta: in.Face.Z0Delta,
 			MaterialSign: in.Band.MatSign(in.Face),
+			Side:         side, Cap: lm.CapPts, Count: lm.Count, CapRadius: lm.CapRadius,
 		})
 		if err != nil {
 			return err
 		}
+		fr.SeamGap = fr.Curved.SeamGap
 	}
 	N := len(lm.CapPts)
 	if len(fr.SeamGap) == 0 {
@@ -288,6 +292,9 @@ func (fr *Rings) Emit(in Input, mesh *topo.Mesh,
 		if lm.Walks[i].IsCircular() {
 			ring = math.Max(lm.SideSag[i], lm.CapSag[i])
 		}
+		if len(fr.Curved.Arc) > 0 && fr.Curved.Arc[i] {
+			ring = proofbound.AbsSumUpper(fr.Curved.ArcTurn[i], fr.Curved.ArcRadial[i])
+		}
 		eps := proofbound.AbsSumUpper(sPhi, ring, twist[p], fr.SeamGap[i], fr.SeamGap[(i+1)%n])
 		fr.FinishPatch(mesh, faces[p], eps, delta, levelDelta, axial, first[p], last[p], bump)
 		p++
@@ -313,6 +320,18 @@ func (fr *Rings) FinishPatch(mesh *topo.Mesh, face *topo.Face,
 	}
 	mesh.AreaSlack = proofbound.AbsSumUpper(mesh.AreaSlack,
 		tessellation.FilletMeshAreaDeficit(mesh.Vertices, mesh.Triangles[first:last], face.Area, face.AreaBound))
+}
+
+// CurvedMotion restates the cap samples' motion on the arc walks beside a
+// curved miter. Each stands on the cap contour circle at its own azimuth, so
+// it owes its distance from that circle and the contour displacement, not its
+// distance from the station at its share of the side window.
+func (fr *Rings) CurvedMotion(lm *capblend.LoopMesh, contourDelta float64) {
+	for c, on := range fr.Curved.CapOnArc {
+		if on {
+			lm.CapMotion[c] = proofbound.AbsSumUpper(fr.Curved.CapRadial[c], contourDelta)
+		}
+	}
 }
 
 // ArcMotion fills motion for reflex connector cap samples.
