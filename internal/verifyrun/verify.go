@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
@@ -665,6 +666,11 @@ func shellWindingDisproved(ctx context.Context, mesher verifiedmesh.DraftMesher,
 		}
 	}
 	if closed < 2 || mesher == nil {
+		return "", nil
+	}
+	// A cavity record's two shells are its two solids, proven one inside the other with a gap (internal/cavityrecord), and
+	// its mesh is a Boolean this reading would otherwise have to run.
+	if _, cavity := b.Payload.(cavityrecord.Payload); cavity {
 		return "", nil
 	}
 	share := booloperand.ChordShare(ctx, b)

@@ -564,7 +564,7 @@ func sameSolids(read map[*topo.Body]*topo.Body) map[[2]*topo.Body]measurement.Me
 }
 
 // verifyCut is the second shape Verify may read. A drilled draft, a post on a
-// bored Revolve, a torus with a cavity and a grid edge blend keep ordinary recipes for unresolved clearance questions.
+// bored Revolve, a turned solid with a cavity and a grid edge blend keep ordinary recipes for unresolved clearance questions.
 func (b *Body) verifyCut() *cutShape {
 	if b.cut != nil || b.spare == nil {
 		return b.cut
@@ -576,7 +576,7 @@ func (b *Body) verifyCut() *cutShape {
 		if p.Boss != nil || p.Candidate.Through != nil { // the wall and clearance surveys do not read a post on a bored Revolve or a bore off the axis
 			return b.spare
 		}
-	case cavityrecord.Payload: // no survey reads a torus with a cavity
+	case cavityrecord.Payload: // no survey reads a turned solid with a cavity
 		return b.spare
 	case breprecord.Payload:
 		if p.GridEdgeBlend {

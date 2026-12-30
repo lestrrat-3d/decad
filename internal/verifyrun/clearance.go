@@ -165,6 +165,11 @@ func heldPairVerdict(ctx context.Context, mesher verifiedmesh.Mesher, a, b *topo
 	if !planarpose.HasCurvedFace(a) && !planarpose.HasCurvedFace(b) {
 		return pairkernel.Result{}, false, nil
 	}
+	// A body whose meshes are its cut's is read on the cut itself where the pair stays open, so meshing both first only
+	// repeats that reading on coarser ground.
+	if m, ok := mesher.(interface{ ReadOnCut(*topo.Body) bool }); ok && (m.ReadOnCut(a) || m.ReadOnCut(b)) {
+		return pairkernel.Result{}, false, nil
+	}
 	read := func(scale float64) (pairkernel.Result, bool, error) {
 		return planarVerdict(ctx, a, b, clearances, func(budget *proofbound.WorkBudget, body *topo.Body) (planar.PlanarSolid, proofarith.Dyadic, bool, error) {
 			return planarpose.HeldSolidAtPose(ctx, budget, mesher, body, r3.Identity(), HeldChord(body)*scale)

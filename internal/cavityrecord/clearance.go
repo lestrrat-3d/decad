@@ -15,12 +15,23 @@ import (
 
 type vec [3]*big.Rat
 
-// clearance is a proven distance between the surface of the ring torus that outer records and the prism that void
-// records, where the prism lies strictly inside the torus. ok is false where that is not proven, or a record is of
-// another kind: outer is exactly one turn (Full also holds for a sweep short of a turn) of one whole circle about an axis along a plane axis, and void a straight-walled
-// prism with no hole, both without a displacement. The corners of the prism are mapped into the torus's plane
-// coordinates in exact rationals, and every point of the prism lies in the hull of those corners.
+// clearance is a proven distance between the surface of the turned solid that outer records and the prism that void
+// records, where the prism lies strictly inside it. ok is false where that is not proven, or the pair is of another
+// kind: a ring torus holds a straight-walled prism with no hole (torusClearance), and a ball a prism bounded by whole
+// circles (ballClearance). Neither record holds a displacement.
 func clearance(outer revolveplan.Payload, void prismrecord.Payload) (float64, bool) {
+	if !wholeTurn(outer) {
+		return 0, false
+	}
+	if center, radius, ok := ball(outer); ok {
+		return ballClearance(outer, center, radius, void)
+	}
+	return torusClearance(outer, void)
+}
+
+// torusClearance is clearance for a ring torus, one whole circle turned: the corners of the prism are mapped into the
+// torus's plane coordinates in exact rationals, and every point of the prism lies in the hull of those corners.
+func torusClearance(outer revolveplan.Payload, void prismrecord.Payload) (float64, bool) {
 	circle, ok := torusCircle(outer)
 	if !ok {
 		return 0, false
@@ -117,24 +128,157 @@ func clearance(outer revolveplan.Payload, void prismrecord.Payload) (float64, bo
 	return out, out > 0
 }
 
-// torusCircle is the meridian of a record that is a whole torus.
+// wholeTurn reports whether p is a solid Revolve through exactly one turn (Full also holds for a sweep short of a
+// turn), about an axis along a plane axis, without a displacement.
+func wholeTurn(p revolveplan.Payload) bool {
+	return p.Full && p.Den.OneTurn() && !p.SurfaceResult && p.SectionDelta == 0 && !p.SectionWhole && p.OriginRest == (r3.Vec{}) &&
+		len(p.BlendSegs) == 0 && p.BlendKind == "" && !p.DraftCircleCaps && !p.DraftCircleShellRoles &&
+		len(p.Profile.Holes) == 0 &&
+		p.Ax.AUBound == 0 && p.Ax.AVBound == 0 && p.Ax.DUBound == 0 && p.Ax.DVBound == 0 &&
+		p.Ax.Snap == (revolveaxis.SnapAllow{}) && p.Ax.RadialAdmitAllow == 0 &&
+		(p.Ax.DU == 0 && math.Abs(p.Ax.DV) == 1 || p.Ax.DV == 0 && math.Abs(p.Ax.DU) == 1)
+}
+
+// torusCircle is the meridian of a whole turn that is a torus.
 func torusCircle(p revolveplan.Payload) (sectionrecord.CircleSeg, bool) {
-	if !p.Full || !p.Den.OneTurn() || p.SurfaceResult || p.SectionDelta != 0 || p.SectionWhole || p.OriginRest != (r3.Vec{}) ||
-		len(p.BlendSegs) != 0 || p.BlendKind != "" || p.DraftCircleCaps || p.DraftCircleShellRoles ||
-		len(p.Profile.Holes) != 0 || len(p.Profile.Outer.Segments) != 1 ||
-		p.Ax.AUBound != 0 || p.Ax.AVBound != 0 || p.Ax.DUBound != 0 || p.Ax.DVBound != 0 ||
-		p.Ax.Snap != (revolveaxis.SnapAllow{}) || p.Ax.RadialAdmitAllow != 0 ||
-		!(p.Ax.DU == 0 && math.Abs(p.Ax.DV) == 1 || p.Ax.DV == 0 && math.Abs(p.Ax.DU) == 1) {
+	if len(p.Profile.Outer.Segments) != 1 {
 		return sectionrecord.CircleSeg{}, false
 	}
 	circle, ok := p.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
 	return circle, ok && math.Abs(circle.TEnd-circle.TStart) == 1
 }
 
+// ball is the centre, in plane coordinates, and the radius of a whole turn that is a ball: a half disc, one whole arc
+// and one whole line, whose centre and ends are on the axis.
+func ball(p revolveplan.Payload) (vec, *big.Rat, bool) {
+	segments := p.Profile.Outer.Segments
+	if len(segments) != 2 {
+		return vec{}, nil, false
+	}
+	arc, isArc := segments[0].(sectionrecord.ArcSeg)
+	line, isLine := segments[1].(sectionrecord.LineSeg)
+	if !isArc {
+		arc, isArc = segments[1].(sectionrecord.ArcSeg)
+		line, isLine = segments[0].(sectionrecord.LineSeg)
+	}
+	if !isArc || !isLine || math.Abs(arc.TEnd-arc.TStart) != 1 || math.Abs(line.TEnd-line.TStart) != 1 ||
+		(line.Start != arc.Start || line.End != arc.End) && (line.Start != arc.End || line.End != arc.Start) {
+		return vec{}, nil, false
+	}
+	// The axis runs along a plane axis, so a point is on it where one coordinate equals the axis's own.
+	on := func(q sectionrecord.Point2) bool {
+		return p.Ax.DV == 0 && q.V == p.Ax.AV || p.Ax.DU == 0 && q.U == p.Ax.AU
+	}
+	if !on(arc.Center) || !on(arc.Start) || !on(arc.End) {
+		return vec{}, nil, false
+	}
+	center := vec{rat(arc.Center.U), rat(arc.Center.V), new(big.Rat)}
+	from, to := vec{rat(arc.Start.U), rat(arc.Start.V)}, vec{rat(arc.End.U), rat(arc.End.V)}
+	k := 0
+	if p.Ax.DU == 0 {
+		k = 1
+	}
+	if center[0] == nil || center[1] == nil || from[k] == nil || to[k] == nil {
+		return vec{}, nil, false
+	}
+	radius := new(big.Rat).Abs(sub(from[k], center[k]))
+	// The ends are on the two sides of the centre at the same distance.
+	if radius.Sign() == 0 || add(from[k], to[k]).Cmp(add(center[k], center[k])) != 0 {
+		return vec{}, nil, false
+	}
+	return center, radius, true
+}
+
+// ballClearance is clearance for a ball: every point of the prism is within the outer circle's radius of the line
+// through its centre square to the prism's plane, and between the two levels.
+func ballClearance(outer revolveplan.Payload, center vec, radius *big.Rat, void prismrecord.Payload) (float64, bool) {
+	circle, ok := circlePrism(void)
+	if !ok {
+		return 0, false
+	}
+	fromTool, toolAt, ok := placedPlane(void.Frame, void.Xform)
+	if !ok {
+		return 0, false
+	}
+	toHost, hostAt, ok := placedPlane(outer.Frame, outer.Xform)
+	if !ok {
+		return 0, false
+	}
+	inverse, ok := invert(fromTool)
+	if !ok {
+		return 0, false
+	}
+	rel := apply(toHost, center)
+	for k := range rel {
+		rel[k] = sub(add(rel[k], hostAt[k]), toolAt[k])
+	}
+	// q is the ball's centre in the prism's plane coordinates and level.
+	q := apply(inverse, rel)
+	cu, cv, r := rat(circle.Center.U), rat(circle.Center.V), rat(circle.Radius.Base())
+	z0, z1 := rat(void.Z0), rat(void.Z1)
+	if cu == nil || cv == nil || r == nil || z0 == nil || z1 == nil {
+		return 0, false
+	}
+	du, dv := sub(cu, q[0]), sub(cv, q[1])
+	offset := proofbound.RatSqrtUp(add(mul(du, du), mul(dv, dv)))
+	high := new(big.Rat).Abs(sub(z0, q[2]))
+	if other := new(big.Rat).Abs(sub(z1, q[2])); other.Cmp(high) > 0 {
+		high = other
+	}
+	if math.IsInf(offset, 0) {
+		return 0, false
+	}
+	wide := add(rat(offset), r)
+	far := proofbound.RatSqrtUp(add(mul(wide, wide), mul(high, high)))
+	if math.IsInf(far, 0) {
+		return 0, false
+	}
+	// Each placed frame may stretch or shorten a length: the ball's radius is read at its shortest and the prism's reach
+	// at its longest.
+	host, err := massmoment.MapChargeOf(toHost)
+	if err != nil {
+		return 0, false
+	}
+	tool, err := massmoment.MapChargeOf(fromTool)
+	if err != nil {
+		return 0, false
+	}
+	one := big.NewRat(1, 1)
+	gap := sub(mul(radius, sub(one, rat(host.Stretch))), mul(rat(far), add(one, rat(tool.Stretch))))
+	out := proofbound.RatFloatDown(gap)
+	return out, out > 0
+}
+
+// circlePrism is the outer circle of a prism bounded by whole circles.
+func circlePrism(p prismrecord.Payload) (sectionrecord.CircleSeg, bool) {
+	if !exactPrism(p) {
+		return sectionrecord.CircleSeg{}, false
+	}
+	var outer sectionrecord.CircleSeg
+	for i, loop := range append([]sectionrecord.LoopRecord{p.Profile.Outer}, p.Profile.Holes...) {
+		if len(loop.Segments) != 1 {
+			return sectionrecord.CircleSeg{}, false
+		}
+		circle, ok := loop.Segments[0].(sectionrecord.CircleSeg)
+		if !ok || math.Abs(circle.TEnd-circle.TStart) != 1 {
+			return sectionrecord.CircleSeg{}, false
+		}
+		if i == 0 {
+			outer = circle
+		}
+	}
+	return outer, true
+}
+
+// exactPrism reports whether p is a solid straight-walled prism without a displacement.
+func exactPrism(p prismrecord.Payload) bool {
+	return !p.SurfaceResult && p.SectionDelta == 0 && p.Z0Delta == 0 && p.Z1Delta == 0 && p.BlendSegs == nil &&
+		p.BlendCarriers == nil && p.Rounded == nil
+}
+
 // prismCorners are the corners of a straight-walled prism, in plane coordinates and its level.
 func prismCorners(p prismrecord.Payload) ([]vec, bool) {
-	if p.SurfaceResult || p.SectionDelta != 0 || p.Z0Delta != 0 || p.Z1Delta != 0 || p.BlendSegs != nil ||
-		p.BlendCarriers != nil || p.Rounded != nil || len(p.Profile.Holes) != 0 {
+	if !exactPrism(p) || len(p.Profile.Holes) != 0 {
 		return nil, false
 	}
 	z0, z1 := rat(p.Z0), rat(p.Z1)
