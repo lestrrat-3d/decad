@@ -177,6 +177,11 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 			a, b = left, right
 		}
 	}
+	if err == nil && !ok && op == meshbool.OpCut {
+		// Before rebuildWide, which reads a joined target's sources at a higher cost and has no closed cavity.
+		a, b = left, right
+		body, ok, err = cavityCut(ctx, env, a, b, hooks)
+	}
 	if err == nil && !ok {
 		a, b = left, right
 		body, ok, err = rebuildWide(ctx, op, env, a, b, hooks)
@@ -219,6 +224,28 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		return nil, false, err
 	}
 	return body, true, nil
+}
+
+// cavityCut runs the closed-cavity route (prismboolean.TryCavityCut). The mesh
+// that Ordinary gives stays beside the record for the operations that refuse
+// it, so a result sets Partial.
+func cavityCut(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || hooks.Partial == nil || needsInsetMesh(a, b) {
+		return nil, false, nil
+	}
+	sp, ok, err := prismboolean.TryCavityCut(ctx, a.Payload, b.Payload)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	body, err := stackedrecord.Build(ctx, env, sp, stackedrecord.OwnPlan{})
+	if errors.Is(err, decaderr.ErrUnsupported) && ctx.Err() == nil {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	*hooks.Partial, *hooks.FinerMesh = true, true
+	return body, true, ctx.Err()
 }
 
 // roundPrismOperands reads a concentric tube for a turned tool or for a
