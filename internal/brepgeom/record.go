@@ -610,6 +610,13 @@ func planarOutward(u Use, embeds []Embed) r3.Vec {
 	return n
 }
 
+// PlanarInwardAlong is the sign, −1, 0 or 1, of reference axis n in the
+// direction the planar face of loop use u runs from its line into the face.
+func PlanarInwardAlong(u Use, embeds []Embed, n int) float64 {
+	d := planarInward(u, embeds)
+	return [3]float64{d.X, d.Y, d.Z}[n]
+}
+
 // planarInward is the direction a planar face runs from one of its lines
 // into the face: its frame normal crossed with the way its loop walks the
 // line, the material lying on the walk's left in frame coordinates. The walk
