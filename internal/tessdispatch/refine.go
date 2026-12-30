@@ -1,6 +1,7 @@
 package tessdispatch
 
 import (
+	"context"
 	"errors"
 	"math"
 
@@ -77,4 +78,28 @@ func refineLoops(chord float64, build func(chord float64, limits tessellation.Lo
 func tooCoarse(err error) bool {
 	refusal, ok := errors.AsType[*tessellation.ExpectedError](err)
 	return ok && !refusal.AnyChord
+}
+
+// throughHalvings bounds the finer chords a bore off the axis tries. A finer source mesh costs more, and the kept mesh
+// answers what they do not.
+const throughHalvings = 4
+
+// throughMesh is the mesh of a bore off the axis at chord or at a few halvings of it. A record that builds at none of
+// them refuses as a clearance refusal, whatever stopped it, so the caller reads the kept mesh Boolean.
+func throughMesh(ctx context.Context, chord float64, build func(chord float64) (*topo.Mesh, error)) (*topo.Mesh, error) {
+	mesh, first := build(chord)
+	err := first
+	for range throughHalvings {
+		if err == nil || ctx.Err() != nil {
+			return mesh, err
+		}
+		chord /= 2
+		mesh, err = build(chord)
+	}
+	if err == nil || ctx.Err() != nil {
+		return mesh, err
+	}
+	refusal := tessellation.NewExpectedError(first)
+	refusal.Clearance = true
+	return nil, refusal
 }

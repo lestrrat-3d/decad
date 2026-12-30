@@ -38,6 +38,9 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 		return nil, fmt.Errorf("%w: bore source meshes lack volume proofs", decaderr.ErrUnsupported)
 	}
 	radius := proofarith.FloatRat(p.Candidate.Meridian.MinRadius)
+	if p.Candidate.Through != nil {
+		radius = proofarith.FloatRat(p.Candidate.Through.Margin)
+	}
 	hostBound, toolBound := proofarith.FloatRat(src.Host.Bound), proofarith.FloatRat(src.Tool.Bound)
 	if radius == nil || hostBound == nil || toolBound == nil {
 		return nil, fmt.Errorf("%w: bore source mesh clearance is not finite", decaderr.ErrUnsupported)
@@ -58,7 +61,12 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 	if !ok {
 		return nil, fmt.Errorf("%w: bore frame has no positive length lower bound", decaderr.ErrUnsupported)
 	}
-	if localRadius.Sign() <= 0 || !revolvebore.InsideRadius(p.Candidate.Tool.Profile.Outer, proofbound.RatFloatDown(localRadius)) {
+	if through := p.Candidate.Through; through != nil {
+		// localRadius is radius less the meshes' allowances: what is left of the proven margin keeps them apart.
+		if localRadius.Sign() <= 0 {
+			return nil, fmt.Errorf("%w: bore source meshes lack clearance from the other faces", decaderr.ErrUnsupported)
+		}
+	} else if localRadius.Sign() <= 0 || !revolvebore.InsideRadius(p.Candidate.Tool.Profile.Outer, proofbound.RatFloatDown(localRadius)) {
 		return nil, fmt.Errorf("%w: bore source meshes lack strict radial clearance", decaderr.ErrUnsupported)
 	}
 	if src.HostProjection > 0 {
@@ -111,7 +119,7 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 		if _, err := fmt.Sscanf(faceRole(face), "side(0,%d)", &segment); err != nil {
 			return nil, fmt.Errorf("%w: bore tool face role is missing", decaderr.ErrUnsupported)
 		}
-		role := fmt.Sprintf("side(1,%d)", len(p.Candidate.OriginalTool.Profile.Outer.Segments)-1-segment)
+		role := p.Candidate.WallRole(segment)
 		result := byRole[role]
 		if result == nil {
 			return nil, fmt.Errorf("%w: bore wall face role is missing", decaderr.ErrUnsupported)

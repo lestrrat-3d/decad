@@ -49,6 +49,12 @@ func (p Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform
 	if err != nil {
 		return nil, err
 	}
+	if p.Candidate.Through != nil {
+		// Both records keep one placement, so the bore stays where the meridian has it.
+		p.placement = base
+		p.Candidate.Revolve.Xform, p.Candidate.Tool.Xform, p.Candidate.OriginalTool.Xform = composed, composed, composed
+		return Build(ctx, env, p)
+	}
 	toolPlacement, err := base.tool.Then(delta)
 	if err != nil {
 		return nil, err

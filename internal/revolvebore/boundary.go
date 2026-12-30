@@ -51,15 +51,16 @@ func AddBoundary(ctx context.Context, env topo.Env, body *topo.Body, candidate C
 	normal := tool.Dir(0, 0, 1)
 	lowLevel := env.Doc.MintLevel(ctx, tool.Point(0, 0, tool.Z0), normal)
 	highLevel := env.Doc.MintLevel(ctx, tool.Point(0, 0, tool.Z1), normal)
-	walls, bottom, top, perimeter, err := prismrecord.BuildLoopSidesAs(ctx, env, body, tool, 1, true,
+	walls, bottom, top, perimeter, err := prismrecord.BuildLoopSidesAs(ctx, env, body, tool, candidate.wallLoop(), true,
 		hole, freeform.NewFreeformWork(), nil, lowLevel, highLevel, true)
 	if err != nil {
 		return proofbound.BoundedScalar{}, err
 	}
 	for _, face := range walls {
 		for _, origin := range slices.Clone(face.Origins) {
-			var segment int
-			if _, err := fmt.Sscanf(origin.Role, "side(1,%d)", &segment); err != nil || segment < 0 || segment >= len(hole.Segments) {
+			var loop, segment int
+			if _, err := fmt.Sscanf(origin.Role, "side(%d,%d)", &loop, &segment); err != nil || loop != candidate.wallLoop() ||
+				segment < 0 || segment >= len(hole.Segments) {
 				return proofbound.BoundedScalar{}, fmt.Errorf("%w: bore wall has no source role", decaderr.ErrUnsupported)
 			}
 			sourceRole := fmt.Sprintf("side(0,%d)", len(hole.Segments)-1-segment)

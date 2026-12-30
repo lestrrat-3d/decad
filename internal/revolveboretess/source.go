@@ -76,7 +76,11 @@ func BuildSources(ctx context.Context, body *topo.Body, payload revolvebore.Payl
 	if c.ToolReversed {
 		result.ToolCaps[0], result.ToolCaps[1] = result.ToolCaps[1], result.ToolCaps[0]
 	}
-	for i, level := range [2]float64{c.Meridian.Low, c.Meridian.High} {
+	levels := [2]float64{c.Meridian.Low, c.Meridian.High}
+	if c.Through != nil {
+		levels = c.Through.Levels
+	}
+	for i, level := range levels {
 		if result.HostCaps[i] == nil || result.ToolCaps[i] == nil {
 			return Sources{}, fmt.Errorf("%w: bore source cap is missing", decaderr.ErrUnsupported)
 		}

@@ -30,7 +30,7 @@ var recordFields = map[reflect.Type]string{
 	reflect.TypeFor[boredshaft.Drilled]():    "Payload",
 	reflect.TypeFor[revolvebore.Payload]():   "Candidate Boss MeshChord placement",
 	reflect.TypeFor[revolvebore.Boss]():      "Tool Original High Reversed Origins",
-	reflect.TypeFor[revolvebore.Candidate](): "Revolve Tool OriginalTool ToolReversed Meridian Caps TargetOrigins ToolOrigins",
+	reflect.TypeFor[revolvebore.Candidate](): "Revolve Tool OriginalTool ToolReversed Meridian Caps TargetOrigins ToolOrigins Through",
 	reflect.TypeFor[revolveinset.Payload]():  "Inset Names made",
 	reflect.TypeFor[revolveseat.Inset]():     "Prism Host Voids Bosses",
 	reflect.TypeFor[revolveseat.Host]():      "Turned Faces",
