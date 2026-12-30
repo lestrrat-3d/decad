@@ -417,11 +417,11 @@ const angFullEps = 1e-12
 // revolution, and returns the exact angle each end DENOTES (§6, the angular
 // twin of extrude's axial displacement) beside the private producer identities
 // of the bodies the extent's stops resolved against — in extent order,
-// deduplicated with the axis ref by the caller. The full-turn snap below never touches
-// the denotation: the record still states what the caller said, and the
-// displacement between the two is what every consumer charges, never a
-// reinterpretation of the record. Magnitudes are validated per core §8.1/§12;
-// a zero-angle sweep is ErrDegenerate, as is one past a full turn.
+// deduplicated with the axis ref by the caller. A sweep the full-turn snap below
+// takes denotes exactly one turn from its start; every other sweep denotes what the caller said,
+// and the displacement between the two is what every consumer charges. Magnitudes
+// are validated per core §8.1/§12; a zero-angle sweep is ErrDegenerate, as is one
+// past a full turn.
 func (d *Document) resolveAngularExtent(ctx context.Context, a AngularExtent, st angularStops) (float64, float64, bool, revolveangle.Sweep, []producerID, error) { //nolint:unparam // the stop refs have no consumer yet in either caller (the profile and chain forms of Revolve), matching resolveLinearExtent's own untracked linearSweep.inputs field — dependency tracking for a ToFaceAngular stop is not wired to the document.
 	var phi0, phi1 float64
 	var den revolveangle.Sweep
@@ -510,6 +510,13 @@ func (d *Document) resolveAngularExtent(ctx context.Context, a AngularExtent, st
 	}
 	if total >= 2*math.Pi-angFullEps {
 		full = true
+		// The body is closed, with no cap, so a stated sweep the snap took ends
+		// one turn from where it starts: the stated end would describe a slit the
+		// body does not have, and readings taken from both would not agree. The
+		// start is kept, so the mesh starts where the stated sweep does.
+		if den.Phi0.Valid() && den.Phi1.Valid() && !den.OneTurn() {
+			den.Phi1, den.Snapped = den.Phi0.PlusTurn(), true
+		}
 		phi1 = phi0 + 2*math.Pi
 	}
 	return phi0, phi1, full, den, refs, nil

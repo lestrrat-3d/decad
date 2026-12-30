@@ -207,7 +207,8 @@ a sheet. The `decad.Section` type constraint covers both.
 `decad.Between` joins two placements along a screw path for motion checks.
 
 `decad.AngularExtent` is what `decad.Revolve` accepts: `decad.FullRevolution`, `decad.AngleExtent`,
-`decad.SymmetricAngle`, `decad.TwoSidedAngle` and `decad.ToFaceAngular`.
+`decad.SymmetricAngle`, `decad.TwoSidedAngle` and `decad.ToFaceAngular`. A stated angle within `1e-12` rad of a
+full turn builds the same closed body as `decad.FullRevolution`.
 
 ### Axes and paths
 

@@ -10051,8 +10051,7 @@ instead.
 A `Cut` of a ring torus or a ball by a prism that lies strictly inside it keeps both records
 (`internal/cavityrecord`): the turned solid's face, and the prism's faces turned inward as a void shell. Volume and
 centroid are the turned solid's less the prism's, and the area is the sum of both. The turned solid is a Revolve
-through exactly one turn about an axis along a plane axis; a radian sweep that was only snapped to `Full` keeps a slit
-and is not admitted. A ring torus turns one whole circle. A ball turns a half disc: one whole arc and one whole line,
+through exactly one turn about an axis along a plane axis; a sweep that does not denote one turn is not admitted. A ring torus turns one whole circle. A ball turns a half disc: one whole arc and one whole line,
 with the arc's centre and ends on the axis.
 
 **Admission.** Neither record holds a displacement. A tool these do not prove inside takes the mesh, and a placement
@@ -10079,6 +10078,9 @@ result's, whatever was asked before.
 **What reads the mesh of the pair.** The record sets `Partial`, so the mesh Boolean of the operands stays as a recipe beside
 it. `Section`, the motion verifications, `Verify`'s wall, pull and concave-radius surveys and every operation that
 refuses the record read that mesh, and pay for it then.
+For a snapped sweep's cavity, `SectionOutline` reads its local and late bounds on that mesh's record. A `ContactPair`, sweep or
+`ProvePairSeparated` query that the record of a snapped sweep's cavity leaves undecided runs the mesh's checks and asks again on the mesh,
+for the faceted floor proof. It takes only an answer with no manifold, since a manifold would name the mesh's faces.
 
 **Verify's pairs.** `Verify` reads a pair of such a body on its own shape without the held-mesh reading
 (`heldPairVerdict`), and reads the pairs that stay open again on the mesh Boolean. Meshing the record first would repeat

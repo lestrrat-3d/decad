@@ -60,6 +60,11 @@ func (d Angle) Same(e Angle) bool {
 	return d.Span == nil && e.Span == nil && d.Valid() && e.Valid() && d.Rad.Cmp(e.Rad) == 0 && d.Turn.Cmp(e.Turn) == 0
 }
 
+// PlusTurn returns the angle one whole turn past d. d must be stated as turns and radians, not as a span.
+func (d Angle) PlusTurn() Angle {
+	return Angle{Rad: new(big.Rat).Set(d.Rad), Turn: new(big.Rat).Add(d.Turn, big.NewRat(1, 1))}
+}
+
 // Neg encloses the denoted angle's negation.
 func (d Angle) Neg() Angle {
 	if !d.Valid() {
@@ -170,10 +175,15 @@ func (d Angle) Delta(held float64) float64 {
 // z0Delta/z1Delta pair, carried as the exact angle each end denotes rather
 // than as the displacement alone, since the displacement is read off it
 // against whichever float64 the resolver actually held.
-type Sweep struct{ Phi0, Phi1 Angle }
+type Sweep struct {
+	Phi0, Phi1 Angle
+	// Snapped says that the stated sweep fell short of or past one turn and was recorded as one. It changes nothing the
+	// body is, so no digest reads it.
+	Snapped bool
+}
 
 // OneTurn reports whether the sweep denotes exactly one whole turn. A payload's
-// Full flag does not: the resolver sets it for a sweep it snapped to a turn.
+// Full flag alone does not: it states the closed topology, not the angle.
 func (sd Sweep) OneTurn() bool {
 	lo, hi := sd.Phi0, sd.Phi1
 	if lo.Span != nil || hi.Span != nil || !lo.Valid() || !hi.Valid() {

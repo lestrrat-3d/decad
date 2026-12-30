@@ -17,8 +17,8 @@ type cone struct {
 }
 
 // coneOf reads b where it denotes the exact full turn of a recorded triangle
-// about an axis that is a signed coordinate direction. Full is also set for a
-// sweep snapped to a turn, so the denoted sweep decides.
+// about an axis that is a signed coordinate direction. Full alone does not
+// state the denoted angle, so the denoted sweep decides.
 func coneOf(b *topo.Body) (cone, bool) {
 	var c cone
 	p, ok := b.Payload.(revolveplan.Payload)
