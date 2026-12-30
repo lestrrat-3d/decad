@@ -7842,12 +7842,17 @@ share of its straight section between the two feet. Both patches of a seam,
 `F` and the trimmed wall therefore use the same vertices in one order, and these
 vertices are the chord polyhedron's.
 
-*Which window.* The held window is read from the two ends' `atan2` angles in
-`(0, 2π)`. Between rings each end turns by at most its seam's length bound over
-`n_φ·ρ_min` radians. That step is required below 1, and each held window must
-differ from the previous ring's by at most that step, starting from the recorded
-sweep; then the held window is the true one and not its complement. A record
-that fails either test is refused.
+*Which window.* The true window at `φ = 0` is the recorded sweep. Between two
+rings each end turns by at most its seam's length bound over `n_φ·ρ_min`
+radians, the step. The held window is read from the two ends' `atan2` angles in
+`(0, 2π)`, and its error from the ends' enclosed distances to their true feet or
+radials. At every ring the held window must lie inside `(0, 2π)` by more than
+the step plus that error, as the recorded sweep must by more than the step, and
+must differ from the previous ring's by no more than the step and both errors.
+By induction the true window then never leaves `(0, 2π)`, so the held one is it
+and not its complement. A walk that fails the test keeps its affine columns and
+charges its patch the whole width of its surroundings, `2·(R + 2r + δ)` for the
+contour displacement `δ`.
 
 *Distance.* With `Q` the bilinear patch through `S` at the cell's four
 parameter pairs, ring `k`'s chord is within its sagitta `ρ_k·(a_k/N)²/8` of `S`
@@ -7858,17 +7863,10 @@ is a mean of the two seams'. So `|Q − S|` at equal parameters is at most the
 larger sagitta plus the seam gap, which replaces `s_ring` for this walk. Vertex
 errors and the twist charge add as for every cell.
 
-*Volume.* Moving each point of `S` along a straight line to the point of the
-cells at the same parameters sweeps at most the largest move times the largest
-`|∂/∂φ|` times the largest `|∂/∂s|` of any surface in between. `L` bounds the
-first for `S` and for the cells' edges, and the largest radius times the largest
-window (on a line walk, the largest ring length) bounds the second. The volume
-term takes that product, times `π/2`, where it exceeds the patch's area
-(`CurvedMiterResult.SweepArea`).
-
-A cap sample of that walk is measured from `S` at its share of the cap window,
-plus the contour displacement of its two feet, and a cap sample at a miter foot
-owes the contour displacement alone.
+*Volume.* The pairing above bounds distance only. A mesh of a band with a
+curved miter states as its volume bound the volume of one box holding both the
+body and the mesh: the mesh's own box grown on every side by the mesh bound,
+within which the body's boundary stands of the mesh.
 
 ##### Cell charge
 

@@ -170,6 +170,8 @@ type CurvedMiterInput struct {
 	Side, Cap []sectionrecord.Point2
 	Count     []int
 	CapRadius []float64
+	// ContourDelta is the cap contour's displacement from the true one.
+	ContourDelta float64
 }
 
 // CurvedMiterResult is what CurvedMiterRings proves about the rings it placed.
@@ -177,8 +179,7 @@ type CurvedMiterInput struct {
 // Beside a curved miter each patch is read as S(phi, s): meridian angle phi,
 // and s the share of the walk's true window at that level, between its two
 // seam feet or end radials. Every ring stands at even shares of its own
-// window, so a cell's corners are S at the cell's four parameter pairs and the
-// mesh, the wall, the cap and both seams use the same vertices in one order.
+// window, so a cell's corners are S at the cell's four parameter pairs.
 type CurvedMiterResult struct {
 	// SeamGap is each corner's seam chord gap, zero off a curved miter. The
 	// seam's speed bounds S's speed in phi at every s, so it also bounds the
@@ -189,18 +190,22 @@ type CurvedMiterResult struct {
 	// each placed corner to S at its parameters.
 	Arc              []bool
 	ArcSag, ArcError []float64
-	// SweepArea is set for every walk beside a curved miter: the product of the
-	// largest speeds in phi and s of S and of the cells over it. A patch moved
-	// by at most eps from S to its cells sweeps at most eps times this.
-	SweepArea []float64
-	// CapError is each cap sample's distance from S at its parameters, without
-	// the contour displacement, set where CapMoved marks a miter foot or an
-	// interior sample of an arc walk beside one. CapEnds counts the contour
-	// displacements that distance still owes: the sample's own at a foot, and
-	// the two feet that fix an interior sample's window.
-	CapError []float64
-	CapMoved []bool
-	CapEnds  []int
+}
+
+// CurvedMiterPlaced marks the columns CurvedMiterRings places on a ring's own
+// circle, the interior samples of an arc walk beside a curved miter, so that
+// FilletRingGeometry need not build their affine stations.
+func CurvedMiterPlaced(walks []survey2d.SideWalk, curved []bool, start, count []int, columns int) []bool {
+	placed := make([]bool, columns)
+	for i, w := range walks {
+		if !w.IsCircular() || !curved[i] && !curved[(i+1)%len(walks)] {
+			continue
+		}
+		for j := 1; j < count[i]; j++ {
+			placed[start[i]+j] = true
+		}
+	}
+	return placed
 }
 
 // CurvedMiterRings replaces affine corner stations with offset-carrier feet,
@@ -268,66 +273,73 @@ func CurvedMiterRings(points [][]FilletRingPoint, in CurvedMiterInput) (CurvedMi
 			points[k][ci] = FilletRingPoint{Point: sectionrecord.Point2{U: u, V: v}, Z: z, Delta: delta}
 		}
 	}
-	walks, capSamples := len(in.Walks), len(in.Cap)
+	walks := len(in.Walks)
 	out := CurvedMiterResult{
 		SeamGap: seamGap, Arc: make([]bool, walks),
-		ArcSag: make([]float64, walks), ArcError: make([]float64, walks), SweepArea: make([]float64, walks),
-		CapError: make([]float64, capSamples), CapMoved: make([]bool, capSamples), CapEnds: make([]int, capSamples),
-	}
-	for corner, curved := range in.Curved {
-		if curved {
-			c := in.CapWallStart[corner]
-			out.CapMoved[c], out.CapEnds[c] = true, 1
-		}
+		ArcSag: make([]float64, walks), ArcError: make([]float64, walks),
 	}
 	for i, w := range in.Walks {
 		next := (i + 1) % walks
-		if !in.Curved[i] && !in.Curved[next] {
+		if !w.IsCircular() || !in.Curved[i] && !in.Curved[next] {
 			continue
 		}
-		length := math.Max(seamLength[i], seamLength[next])
-		if !w.IsCircular() {
-			out.SweepArea[i] = proofbound.ProductUpper(length, lineWidth(points, in, i))
-			continue
-		}
-		if err := placeArcStations(points, in, i, proofbound.AbsSumUpper(seamLength[i], seamLength[next]), length, &out); err != nil {
-			return CurvedMiterResult{}, err
-		}
+		placeArcStations(points, in, i, proofbound.AbsSumUpper(seamLength[i], seamLength[next]), &out)
 	}
 	return out, nil
 }
 
-// ringPoint is ring k's plan point at column c and its vertex error. Ring 0 is
-// the side contour and ring n the cap contour, whose errors their own motion
-// carries.
+// ringPoint is ring k's plan point at column c and its distance from the point
+// it stands for: ring 0 is the side contour, whose samples carry their own
+// station bounds, and ring n the cap contour.
 func ringPoint(points [][]FilletRingPoint, in CurvedMiterInput, k, c int) (sectionrecord.Point2, float64) {
 	switch k {
 	case 0:
 		return in.Side[c], 0
 	case len(points) - 1:
-		return in.Cap[c], 0
+		return in.Cap[c], in.ContourDelta
 	}
 	return points[k][c].Point, points[k][c].Delta
 }
 
-// lineWidth bounds the length of straight walk i at every level: its two ends
-// move along the walk's own offset line, between the placed rings' corners.
-func lineWidth(points [][]FilletRingPoint, in CurvedMiterInput, i int) float64 {
-	start := in.CapWallStart[i]
-	end := (start + 1) % len(in.Cap)
-	width := 0.0
-	for k := range points {
-		a, da := ringPoint(points, in, k, start)
-		b, db := ringPoint(points, in, k, end)
-		width = math.Max(width, proofbound.AbsSumUpper(proofbound.UpRound(math.Hypot(b.U-a.U, b.V-a.V)), da, db))
+// affineColumns builds the affine stations of a walk's interior columns, which
+// FilletRingGeometry left to CurvedMiterRings. A station with no finite value
+// stays at the walk's first cap sample, within the same width.
+func affineColumns(points [][]FilletRingPoint, in CurvedMiterInput, start, count int) {
+	n := len(points) - 1
+	for k := 1; k < n; k++ {
+		phi := float64(k) * (math.Pi / 2) / float64(n)
+		fraction := 1 - math.Cos(phi)
+		fRat := proofarith.FloatRat(fraction)
+		_, cosIv, ok := proofbound.RadSinCosInterval(proofarith.FloatRat(phi))
+		for j := 1; j < count; j++ {
+			c := start + j
+			held := points[k][c]
+			point, finite := FilletRingPoint{}, false
+			if ok && fRat != nil {
+				errF := proofbound.IntervalFloatError(proofbound.IntervalSub(proofbound.PointInterval(big.NewRat(1, 1)), cosIv), fraction)
+				point, finite = affineStation(in.Side[c], in.Cap[c], fraction, fRat, errF, held.Delta)
+			}
+			if !finite {
+				point = FilletRingPoint{Point: in.Cap[start], Delta: held.Delta}
+			}
+			point.Z = held.Z
+			points[k][c] = point
+		}
 	}
-	return width
+}
+
+// arcRing is one ring of an arc walk: its radius enclosure and held radius,
+// its two ends' angles and the window between them, and the ends' distance from
+// their true feet or radials.
+type arcRing struct {
+	lo, hi, held, th0, window, endErr float64
 }
 
 // placeArcStations places arc walk i's interior columns at even shares of each
 // ring's window and records the walk's charges in out. drift is the two seams'
-// length bounds summed and length the larger one.
-func placeArcStations(points [][]FilletRingPoint, in CurvedMiterInput, i int, drift, length float64, out *CurvedMiterResult) error {
+// length bounds summed. A walk whose windows it cannot order keeps its affine
+// columns and is charged the whole width of its patch's surroundings.
+func placeArcStations(points [][]FilletRingPoint, in CurvedMiterInput, i int, drift float64, out *CurvedMiterResult) {
 	w := in.Walks[i]
 	n, count, start := len(points)-1, in.Count[i], in.CapWallStart[i]
 	end := (start + count) % len(in.Cap)
@@ -339,12 +351,19 @@ func placeArcStations(points [][]FilletRingPoint, in CurvedMiterInput, i int, dr
 	if w.Th1 < w.Th0 {
 		dir = -1
 	}
-	refuse := func() error {
-		return fmt.Errorf(`%w: a curved fillet's arc ring has no ordered window`, decaderr.ErrUnsupported)
+	out.Arc[i] = true
+	// Every point of the patch and of its cells lies within the larger radius
+	// of the walk's centre and within the fillet's radius of one level.
+	unordered := func() {
+		affineColumns(points, in, start, count)
+		out.ArcSag[i] = 0
+		out.ArcError[i] = proofbound.ProductUpper(2, proofbound.AbsSumUpper(w.Radius, w.RadiusBound,
+			in.HeldRadius, in.HeldRadius, in.ContourDelta))
 	}
 	radius, spread := proofarith.FloatRat(w.Radius), proofarith.FloatRat(w.RadiusBound)
-	if radius == nil || spread == nil || math.IsNaN(turn) || turn <= 0 || turn >= 2*math.Pi {
-		return refuse()
+	if radius == nil || spread == nil {
+		unordered()
+		return
 	}
 	recorded := proofbound.IntervalWiden(proofbound.PointInterval(radius), spread)
 	ringRadius := func(t proofbound.RatInterval) (float64, float64) {
@@ -353,22 +372,65 @@ func placeArcStations(points [][]FilletRingPoint, in CurvedMiterInput, i int, dr
 	}
 	// The least radius of any level, at the side or the cap.
 	sideLo, sideHi := ringRadius(proofbound.PointInterval(new(big.Rat)))
-	capLo, capHi := ringRadius(in.Radius)
-	least, largest := math.Min(sideLo, capLo), math.Max(sideHi, capHi)
-	// Between two rings each end of the window turns by at most its seam's
-	// length over the strip count and the least radius. While one step is far
-	// below a full turn, a held window in (0, 2π) that agrees with the previous
-	// ring's within that step is the true one, and the induction starts from
-	// the recorded sweep on the side contour.
+	capLo, _ := ringRadius(in.Radius)
+	least := math.Min(sideLo, capLo)
+	// Between two rings the window moves by at most step: each end turns by at
+	// most its seam's length over the strip count and the least radius.
 	step := proofbound.UpRound(drift / freeform.DownRound(float64(n)*least))
-	if !(least > 0) || !(step < 1) {
-		return refuse()
+	// ordered reports that a window known within err stands far enough inside
+	// (0, 2π) that no window within one step of it leaves that range.
+	ordered := func(window, err float64) bool {
+		margin := proofbound.AbsSumUpper(step, err, 1e-9)
+		return window > margin && window < 2*math.Pi-margin
+	}
+	if !(least > 0) || !ordered(turn, 0) {
+		unordered()
+		return
 	}
 	// station bounds a held point's distance from the circle point of the
 	// ring's true radius at angle th.
-	station := func(p sectionrecord.Point2, held, lo, hi, th float64) float64 {
-		b := CapStationBound(w.CU, w.CV, held, th, p.U, p.V)
-		return proofbound.AbsSumUpper(b.U, b.V, proofbound.UpRound(math.Max(math.Abs(held-lo), math.Abs(hi-held))))
+	station := func(p sectionrecord.Point2, r arcRing, th float64) float64 {
+		b := CapStationBound(w.CU, w.CV, r.held, th, p.U, p.V)
+		return proofbound.AbsSumUpper(b.U, b.V, proofbound.UpRound(math.Max(math.Abs(r.held-r.lo), math.Abs(r.hi-r.held))))
+	}
+	// The true window starts at the recorded sweep. At each ring it is within
+	// one step of the ring before, so it stays in (0, 2π) there, and the held
+	// window in that range, which the same test keeps a step and both ends'
+	// errors inside, is that window and not its complement or a turn past it.
+	one := proofbound.PointInterval(big.NewRat(1, 1))
+	rings := make([]arcRing, n+1)
+	previous, previousErr := turn, 0.0
+	for k := 1; k <= n; k++ {
+		tIv := in.Radius
+		phi := float64(k) * (math.Pi / 2) / float64(n)
+		if k < n {
+			_, cosIv, ok := proofbound.RadSinCosSpan(proofbound.IntervalScale(proofbound.HalfPiInterval(), big.NewRat(int64(k), int64(n))))
+			if !ok {
+				unordered()
+				return
+			}
+			tIv = proofbound.IntervalMul(in.Radius, proofbound.IntervalSub(one, cosIv))
+		}
+		r := arcRing{held: w.Radius + sign*in.HeldRadius*(1-math.Cos(phi))}
+		r.lo, r.hi = ringRadius(tIv)
+		a, aErr := ringPoint(points, in, k, start)
+		b, bErr := ringPoint(points, in, k, end)
+		r.th0 = math.Atan2(a.V-w.CV, a.U-w.CU)
+		th1 := math.Atan2(b.V-w.CV, b.U-w.CU)
+		r.window = dir * (th1 - r.th0)
+		if r.window <= 0 {
+			r.window += 2 * math.Pi
+		}
+		r.endErr = math.Max(proofbound.AbsSumUpper(aErr, station(a, r, r.th0)),
+			proofbound.AbsSumUpper(bErr, station(b, r, th1)))
+		// Each end's angle is within twice its distance over the radius.
+		angleErr := proofbound.UpRound(4 * r.endErr / least)
+		if !ordered(r.window, angleErr) || !(math.Abs(r.window-previous) <= proofbound.AbsSumUpper(step, angleErr, previousErr, 1e-9)) {
+			unordered()
+			return
+		}
+		previous, previousErr = r.window, angleErr
+		rings[k] = r
 	}
 	// unitAt is the float direction at angle th and the sum of its two
 	// components' errors, +Inf when th has no enclosure.
@@ -384,88 +446,54 @@ func placeArcStations(points [][]FilletRingPoint, in CurvedMiterInput, i int, dr
 		u := [2]float64{math.Cos(th), math.Sin(th)}
 		return u, proofbound.AbsSumUpper(proofbound.IntervalFloatError(cos, u[0]), proofbound.IntervalFloatError(sin, u[1]))
 	}
-	one := proofbound.PointInterval(big.NewRat(1, 1))
-	widest := turn
-	out.ArcSag[i] = proofbound.ProductUpper(sideHi, proofbound.UpRound(proofbound.ProductUpper(turn/float64(count), turn/float64(count))/8))
-	previous := turn
+	// A chord of the walk's circle stays within the radius times its angle
+	// squared over 8 of the arc.
+	sag := func(radius, window float64) float64 {
+		share := proofbound.UpRound(window / float64(count))
+		return proofbound.ProductUpper(radius, proofbound.UpRound(proofbound.ProductUpper(share, share)/8))
+	}
+	out.ArcSag[i] = sag(sideHi, turn)
 	for k := 1; k <= n; k++ {
-		tIv := in.Radius
-		phi := float64(k) * (math.Pi / 2) / float64(n)
-		if k < n {
-			_, cosIv, ok := proofbound.RadSinCosSpan(proofbound.IntervalScale(proofbound.HalfPiInterval(), big.NewRat(int64(k), int64(n))))
-			if !ok {
-				return refuse()
-			}
-			tIv = proofbound.IntervalMul(in.Radius, proofbound.IntervalSub(one, cosIv))
-		}
-		lo, hi := ringRadius(tIv)
-		held := w.Radius + sign*in.HeldRadius*(1-math.Cos(phi))
-		a, aErr := ringPoint(points, in, k, start)
-		b, bErr := ringPoint(points, in, k, end)
-		th0 := math.Atan2(a.V-w.CV, a.U-w.CU)
-		th1 := math.Atan2(b.V-w.CV, b.U-w.CU)
-		window := dir * (th1 - th0)
-		if window <= 0 {
-			window += 2 * math.Pi
-		}
-		if !(window < 2*math.Pi) || math.Abs(window-previous) > step+1e-9 {
-			return refuse()
-		}
-		previous = window
-		// endErr bounds each window end's distance from its true foot or
-		// radial at this level.
-		endErr := math.Max(proofbound.AbsSumUpper(aErr, station(a, held, lo, hi, th0)),
-			proofbound.AbsSumUpper(bErr, station(b, held, lo, hi, th1)))
+		r := rings[k]
+		out.ArcSag[i] = math.Max(out.ArcSag[i], sag(r.hi, proofbound.AbsSumUpper(r.window, proofbound.UpRound(4*r.endErr/least))))
 		// The even share of the two ends' angles is th0 + j*turnStep up to
 		// 2⁻⁴⁷ rad. Its direction is th0's turned j times by turnStep's,
 		// each enclosed once per ring, and each turn adds under 2⁻⁵⁰ of
 		// rounding.
-		turnStep := dir * window / float64(count)
-		at, atErr := unitAt(th0)
+		turnStep := dir * r.window / float64(count)
+		at, atErr := unitAt(r.th0)
 		by, byErr := unitAt(turnStep)
 		drifted := atErr
 		for j := 1; j < count; j++ {
 			c := start + j
 			at = [2]float64{at[0]*by[0] - at[1]*by[1], at[0]*by[1] + at[1]*by[0]}
 			drifted = proofbound.AbsSumUpper(drifted, byErr, 0x1p-50)
-			p, _ := circleStation(w.CU, w.CV, held, th0, th0+dir*window, j, count)
-			if k == n {
-				p = in.Cap[c]
+			p := in.Cap[c]
+			if k < n {
+				p, _ = circleStation(w.CU, w.CV, r.held, r.th0, r.th0+dir*r.window, j, count)
 			}
 			// away is p's distance from the circle point at that direction:
 			// the float distance and the float point's own rounding, the
 			// direction's error at this radius, and the radius's.
 			away := proofbound.AbsSumUpper(
-				proofbound.UpRound(math.Hypot(p.U-(w.CU+held*at[0]), p.V-(w.CV+held*at[1]))*(1+0x1p-49)),
-				proofbound.ProductUpper(math.Abs(w.CU)+math.Abs(w.CV)+2*held, 0x1p-49),
-				proofbound.ProductUpper(2*held, proofbound.UpRound(drifted*(1+0x1p-30))),
-				proofbound.UpRound(math.Max(math.Abs(held-lo), math.Abs(hi-held))))
+				proofbound.UpRound(math.Hypot(p.U-(w.CU+r.held*at[0]), p.V-(w.CV+r.held*at[1]))*(1+0x1p-49)),
+				proofbound.ProductUpper(math.Abs(w.CU)+math.Abs(w.CV)+2*r.held, 0x1p-49),
+				proofbound.ProductUpper(2*r.held, proofbound.UpRound(drifted*(1+0x1p-30))),
+				proofbound.UpRound(math.Max(math.Abs(r.held-r.lo), math.Abs(r.hi-r.held))))
 			// Each end's own error moves the share by no more than twice
 			// that end's distance.
-			err := proofbound.AbsSumUpper(away, endErr, endErr, proofbound.ProductUpper(hi, 0x1p-47))
+			err := proofbound.AbsSumUpper(away, r.endErr, r.endErr, proofbound.ProductUpper(r.hi, 0x1p-47))
 			if proofbound.IsNonFinite(err) {
-				return refuse()
+				unordered()
+				return
 			}
 			out.ArcError[i] = math.Max(out.ArcError[i], err)
-			if k == n {
-				out.CapError[c], out.CapMoved[c], out.CapEnds[c] = err, true, 2
-				continue
+			if k < n {
+				zBound := points[k][c].Delta // the level's own error is part of it
+				points[k][c] = FilletRingPoint{Point: p, Z: points[k][c].Z, Delta: proofbound.AbsSumUpper(err, zBound)}
 			}
-			zBound := points[k][c].Delta // the level's own error is part of it
-			points[k][c] = FilletRingPoint{Point: p, Z: points[k][c].Z, Delta: proofbound.AbsSumUpper(err, zBound)}
 		}
-		// The true window is within both ends' errors of the held one, and
-		// 1 - cos(a/2) <= a²/8.
-		exact := proofbound.AbsSumUpper(window, proofbound.UpRound(4*endErr/least), 0x1p-47)
-		widest = math.Max(widest, exact)
-		share := proofbound.UpRound(exact / float64(count))
-		out.ArcSag[i] = math.Max(out.ArcSag[i], proofbound.ProductUpper(hi, proofbound.UpRound(proofbound.ProductUpper(share, share)/8)))
 	}
-	out.Arc[i] = true
-	// Between rings the window moves by at most one step.
-	widest = proofbound.AbsSumUpper(widest, step)
-	out.SweepArea[i] = proofbound.ProductUpper(length, proofbound.ProductUpper(largest, widest))
-	return nil
 }
 
 func heldMiterCoordinate(iv proofbound.RatInterval) (float64, float64) {
