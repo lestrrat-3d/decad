@@ -214,7 +214,9 @@ func CapBlendCapMotion(budget *proofbound.WorkBudget, in CapBlendMotionInput,
 		base := in.CapWallStart[i]
 		if !w.IsCircular() {
 			prev := in.Walks[(i+n-1)%n]
-			if in.Connectors && in.Joins != nil && in.Joins[i].Arc {
+			if in.Joins != nil && in.Joins[i].Arc {
+				// The sample is this wall's own foot at the reflex corner, not
+				// the end of the previous wall's station across the connector.
 				capMotion[base] = miter
 				continue
 			}
