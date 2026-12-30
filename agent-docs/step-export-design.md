@@ -226,18 +226,27 @@ representation through the same rigid placement as a solid part.
   reverses both uses or neither; a wall whose two coedges differ is refused, and the body takes the
   faceted writer.
 - For a solid with one lump and one closed outer shell that takes the faceted
-  path, `STEP` writes one `CARTESIAN_POINT` per mesh vertex and one planar
-  `FACE_SURFACE` per triangle. A `POLY_LOOP` references the shared points
-  in triangle order. Its `FACE_OUTER_BOUND` and the face both use positive
+  path, `STEP` writes one `CARTESIAN_POINT` per vertex its faces name and one planar
+  `FACE_SURFACE` per facet face (below). A `POLY_LOOP` per bound references the shared points
+  in the face's walk. The bounds and the face use positive
   sense. The plane uses the same construction as a planar `ADVANCED_FACE`.
   A mesh with a triangle side shorter than 1e-7 mm (`compactEdgeFloor`) takes the other faceted path below:
   OCCT merges a loop's points that close and reads an invalid solid, while it keeps such a side as an edge curve.
   A side shorter than about 1e-10 mm is invalid in either form.
 - The other faceted paths preserve mesh vertex indices as distinct `VERTEX_POINT`s and
-  share one `EDGE_CURVE` per undirected mesh edge. Emit one oriented edge per
-  facet side, one `EDGE_LOOP`, `FACE_OUTER_BOUND`, and planar `ADVANCED_FACE`
-  per facet. The resulting file represents the held facets exactly, but does
+  share one `EDGE_CURVE` per undirected face side. Emit one oriented edge per
+  side of a facet face, one `EDGE_LOOP` per bound, and one planar `ADVANCED_FACE`
+  per facet face. The resulting file covers the same surface as the held facets, but does
   not carry `Mesh.Bound()` or claim analytic faces survived.
+- **Facet faces** (`flatFacets`). Triangles of one source face that are connected across their sides, lie exactly on
+  one plane and wind one way about it are one face, bounded by their outline: the outer loop, then a `FACE_BOUND` per
+  hole. A vertex whose only two neighbours lie exactly opposite each other on one line through it is dropped from both
+  faces there, unless that would leave a loop of two sides or a second side between the neighbours. Both tests are exact,
+  so the faces cover the triangles' surface. A region whose outline passes a vertex twice, and every other triangle, is
+  written as triangles. The writer then splits each face of more than three corners with the reader's own triangulation
+  (`stepbrep.TriangulatePlanar`); where one does not give every triangle wound the face's way, the whole body is written
+  as triangles. `NewFacetedSTEPFile` and the body wire write one face per triangle,
+  since the wire's bound describes the mesh its receiver reads.
 - Name each faceted solid face `decad:face:<k>`, k in decimal without leading zeros: the facet's
   source face (`Mesh.SourceFaces`) numbered from 0 by first appearance in the plan's triangle order, restarting for
   each body written (`STEP`, `STEPItems`, `NewFacetedSTEPFile` and the body wire). A facet with no source face is

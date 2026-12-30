@@ -73,7 +73,8 @@ func WithSTEPOrganization(organization string) STEPOption {
 // already found for the body is returned. tol is Body.Tessellate's chord tolerance. The caller supplies the mandatory
 // header fields, including a timestamp; AP214's schema replaces Header.Schemas.
 // Supported plane, cylinder, cone, sphere and torus boundaries retain analytic
-// faces, lines, circles and ellipses. Other boundaries use one planar ADVANCED_FACE per mesh triangle.
+// faces, lines, circles and ellipses. Other boundaries write their mesh as planar ADVANCED_FACE faces: one for each
+// connected part of a source face whose triangles lie exactly on one plane, else one per triangle.
 // A solid with cavities writes a BREP_WITH_VOIDS: the outer shell and each void
 // shell as an ORIENTED_CLOSED_SHELL
 // (agent-docs/step-export-design.md §9). A body of several lumps writes one
@@ -83,7 +84,7 @@ func NewSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header 
 	return newSTEPFile(ctx, body, tol, header, analyticSTEPPreferred)
 }
 
-// NewFacetedSTEPFile writes the tessellation as planar STEP faces.
+// NewFacetedSTEPFile writes the tessellation as planar STEP faces, one per triangle.
 // It accepts the same arguments and checks as NewSTEPFile. ctx and body must
 // not be nil.
 func NewFacetedSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header) (step.Document, error) {
@@ -136,6 +137,8 @@ type stepPlan struct {
 	// faceLabels gives each triangle of a faceted solid its source face's number, counted from 0 by first
 	// appearance in triangle order.
 	faceLabels []int
+	// wholeFlat writes each flat source face of a faceted solid as one face (flatFacets), else one face per triangle.
+	wholeFlat bool
 }
 
 // planSTEPBody admits body, a non-nil solid, and picks its writer arm. The
@@ -238,7 +241,7 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 	}
 	return stepPlan{
 		analytic: analytic, stated: stated, closed: closed, cylinders: cylinders, vertices: vertices, triangles: triangles,
-		components: components, solids: solids, faceLabels: labels,
+		components: components, solids: solids, faceLabels: labels, wholeFlat: !forceFaceted,
 	}, nil
 }
 
@@ -383,33 +386,44 @@ func compactSTEPRecords(plan stepPlan) uint64 {
 func (b *fileBuilder) addCompactSTEPRepresentation(
 	ctx context.Context, name string, plan stepPlan, representationContext step.Reference,
 ) (step.Reference, error) {
-	vertices, triangles := plan.vertices, plan.triangles
-	normals, err := triangleNormals(vertices, triangles)
+	vertices := plan.vertices
+	normals, err := triangleNormals(vertices, plan.triangles)
 	if err != nil {
 		return 0, fmt.Errorf("export: STEP: %w", err)
 	}
 	if records := compactSTEPRecords(plan); records <= math.MaxInt {
 		b.Grow(int(records))
 	}
+	facets, err := plan.facets(ctx, normals)
+	if err != nil {
+		return 0, err
+	}
 	points := make([]step.Reference, len(vertices))
 	for i, point := range vertices {
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
-		points[i] = b.Add(ap214.CartesianPoint("", real3(point)))
+		if !facets.dropped[i] {
+			points[i] = b.Add(ap214.CartesianPoint("", real3(point)))
+		}
 	}
-	faces := make([]step.Reference, len(triangles))
-	for i, tri := range triangles {
+	faces := make([]step.Reference, len(facets.faces))
+	for i, facet := range facets.faces {
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
-		plane, _ := b.addFacetPlane(tri, normals[i], vertices, points)
-		loop := b.Add(step.NewEntity("POLY_LOOP",
-			step.String(""), step.NewList(points[tri[0]], points[tri[1]], points[tri[2]]),
-		))
-		bound := b.Add(ap214.FaceOuterBound("", loop, true))
+		plane, _ := b.addFacetPlane([3]int(facet.loops[0][:3]), facet.normal, vertices, points)
+		bounds := make([]step.Value, len(facet.loops))
+		for l, corners := range facet.loops {
+			refs := make([]step.Value, len(corners))
+			for k, v := range corners {
+				refs[k] = points[v]
+			}
+			loop := b.Add(step.NewEntity("POLY_LOOP", step.String(""), step.NewList(refs...)))
+			bounds[l] = b.addFacetBound(l, loop)
+		}
 		faces[i] = b.Add(step.NewEntity("FACE_SURFACE",
-			step.String(faceLabelName(plan.faceLabels[i])), step.NewList(bound), plane, step.Enumeration("T"),
+			step.String(faceLabelName(facet.label)), step.NewList(bounds...), plane, step.Enumeration("T"),
 		))
 	}
 	shell := b.Add(ap214.ClosedShell("", faces...))
@@ -502,30 +516,35 @@ func (b *fileBuilder) addSTEPSolids(ctx context.Context, body *decad.Body, name 
 			return nil, err
 		}
 	} else {
-		vertices, triangles := plan.vertices, plan.triangles
+		vertices := plan.vertices
+		normals, err := triangleNormals(vertices, plan.triangles)
+		if err != nil {
+			return nil, fmt.Errorf("export: STEP: %w", err)
+		}
+		facets, err := plan.facets(ctx, normals)
+		if err != nil {
+			return nil, err
+		}
 		pointRefs := make([]step.Reference, len(vertices))
 		vertexRefs := make([]step.Reference, len(vertices))
 		for i, p := range vertices {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			pointRefs[i] = b.Add(ap214.CartesianPoint("", real3(p)))
-			vertexRefs[i] = b.Add(ap214.VertexPoint("", pointRefs[i]))
+			if !facets.dropped[i] {
+				pointRefs[i] = b.Add(ap214.CartesianPoint("", real3(p)))
+				vertexRefs[i] = b.Add(ap214.VertexPoint("", pointRefs[i]))
+			}
 		}
 
-		normals, err := triangleNormals(vertices, triangles)
-		if err != nil {
-			return nil, fmt.Errorf("export: STEP: %w", err)
-		}
-		edges := make(map[edgeKey]step.Reference, len(triangles)*3/2)
-		faces = make([]step.Reference, 0, len(triangles))
-		for i, tri := range triangles {
+		edges := make(map[edgeKey]step.Reference, len(plan.triangles)*3/2)
+		faces = make([]step.Reference, 0, len(facets.faces))
+		for _, facet := range facets.faces {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			faces = append(faces, b.addTriangle(tri, normals[i], vertices, pointRefs, vertexRefs, edges,
-				faceLabelName(plan.faceLabels[i])))
-			faceComponent = append(faceComponent, plan.components[i])
+			faces = append(faces, b.addFacet(facet, faceLabelName(facet.label), vertices, pointRefs, vertexRefs, edges))
+			faceComponent = append(faceComponent, facet.component)
 		}
 	}
 	if plan.analytic {
@@ -689,36 +708,53 @@ func (b *fileBuilder) addFacetPlane(tri [3]int, z r3.Vec, vertices []r3.Vec, poi
 	return b.Add(ap214.Plane("", placement)), x
 }
 
-// addTriangle writes one facet as a planar ADVANCED_FACE named name, sharing edges through edges.
-func (b *fileBuilder) addTriangle(tri [3]int, z r3.Vec, vertices []r3.Vec, points, topologicalVertices []step.Reference,
-	edges map[edgeKey]step.Reference, name string) step.Reference {
-	plane, x := b.addFacetPlane(tri, z, vertices, points)
-	oriented := make([]step.Reference, 0, 3)
-	for j := range 3 {
-		u, v := tri[j], tri[(j+1)%3]
-		key := orderedEdge(u, v)
-		edge, exists := edges[key]
-		if !exists {
-			vector, ok := vertices[key.b].Sub(vertices[key.a]).Normalize()
-			if !ok {
-				// A side shorter than r3's direction guard takes its direction from the exact difference of its
-				// ends, so the line still passes through both. Only equal ends take the face's in-plane direction.
-				side := proof.DvSub(proof.DyVec(vertices[key.b]), proof.DyVec(vertices[key.a]))
-				if vector, ok = exactTriangleNormal(side); !ok {
-					vector = x
-				}
-			}
-			direction := b.Add(ap214.Direction("", real3(vector)))
-			unitVector := b.Add(ap214.Vector("", direction, 1))
-			line := b.Add(ap214.Line("", points[key.a], unitVector))
-			edge = b.Add(ap214.EdgeCurve("", topologicalVertices[key.a], topologicalVertices[key.b], line, true))
-			edges[key] = edge
-		}
-		oriented = append(oriented, b.Add(ap214.OrientedEdge("", edge, u == key.a)))
+// addFacetBound bounds a faceted face with loop number l, the outer one first.
+func (b *fileBuilder) addFacetBound(l int, loop step.Reference) step.Reference {
+	if l == 0 {
+		return b.Add(ap214.FaceOuterBound("", loop, true))
 	}
-	loop := b.Add(ap214.EdgeLoop("", oriented...))
-	bound := b.Add(ap214.FaceOuterBound("", loop, true))
-	return b.Add(ap214.AdvancedFace(name, plane, true, bound))
+	return b.Add(ap214.FaceBound("", loop, true))
+}
+
+// addFacet writes one facet face as a planar ADVANCED_FACE named name, sharing edges through edges.
+func (b *fileBuilder) addFacet(facet stepFacet, name string, vertices []r3.Vec, points, topologicalVertices []step.Reference,
+	edges map[edgeKey]step.Reference) step.Reference {
+	plane, x := b.addFacetPlane([3]int(facet.loops[0][:3]), facet.normal, vertices, points)
+	bounds := make([]step.Reference, len(facet.loops))
+	for l, corners := range facet.loops {
+		oriented := make([]step.Reference, 0, len(corners))
+		for j := range corners {
+			u, v := corners[j], corners[(j+1)%len(corners)]
+			oriented = append(oriented, b.Add(ap214.OrientedEdge("",
+				b.addFacetEdge(orderedEdge(u, v), x, vertices, points, topologicalVertices, edges), u < v)))
+		}
+		bounds[l] = b.addFacetBound(l, b.Add(ap214.EdgeLoop("", oriented...)))
+	}
+	return b.Add(ap214.AdvancedFace(name, plane, true, bounds...))
+}
+
+// addFacetEdge is the line edge of a faceted solid between key's two vertices, written once. x is a direction in the
+// plane of the face that asks first.
+func (b *fileBuilder) addFacetEdge(key edgeKey, x r3.Vec, vertices []r3.Vec, points, topologicalVertices []step.Reference,
+	edges map[edgeKey]step.Reference) step.Reference {
+	if edge, exists := edges[key]; exists {
+		return edge
+	}
+	vector, ok := vertices[key.b].Sub(vertices[key.a]).Normalize()
+	if !ok {
+		// A side shorter than r3's direction guard takes its direction from the exact difference of its
+		// ends, so the line still passes through both. Only equal ends take the face's in-plane direction.
+		side := proof.DvSub(proof.DyVec(vertices[key.b]), proof.DyVec(vertices[key.a]))
+		if vector, ok = exactTriangleNormal(side); !ok {
+			vector = x
+		}
+	}
+	direction := b.Add(ap214.Direction("", real3(vector)))
+	unitVector := b.Add(ap214.Vector("", direction, 1))
+	line := b.Add(ap214.Line("", points[key.a], unitVector))
+	edge := b.Add(ap214.EdgeCurve("", topologicalVertices[key.a], topologicalVertices[key.b], line, true))
+	edges[key] = edge
+	return edge
 }
 
 // checkMesh is a reject-only guard for the STEP shell's narrower topology:

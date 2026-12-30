@@ -817,9 +817,35 @@ func (r *reader) planeFace(ctx context.Context, f stepread.Entity, flipped bool)
 		}
 		return r.addPlanarTriangle(a, b, c, flipped)
 	}
+	positions, tris, err := TriangulatePlanar(ctx, outerRing, holeRings, normal)
+	switch {
+	case errors.Is(err, errZeroNormal):
+		return fmt.Errorf("%w: a face has a zero normal", ErrMalformed)
+	case errors.Is(err, polytri.ErrDegenerate):
+		return fmt.Errorf("%w: face #%d: %s", ErrMalformed, f.ID, err)
+	case err != nil:
+		// Any other error is the caller's context's, and is returned as it is.
+		return err
+	}
+	for _, t := range tris {
+		if err := r.addPlanarTriangle(positions[t[0]], positions[t[1]], positions[t[2]], flipped); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var errZeroNormal = errors.New("a face has a zero normal")
+
+// TriangulatePlanar splits one planar face into triangles the way the reader does: its outer ring and hole rings are
+// projected across normal and ear-clipped in floating point. It returns the rings' points, outer first, and the triangles
+// as indices into them, each counter-clockwise about normal as projected. It turns a ring around in place where its
+// projected area asks for the other walk. The error is polytri.ErrDegenerate where the projection decides no
+// triangulation, or the context's. STEP export asks it whether a face it is about to write reads back.
+func TriangulatePlanar(ctx context.Context, outerRing []r3.Vec, holeRings [][]r3.Vec, normal r3.Vec) ([]r3.Vec, [][3]int, error) {
 	u, ok := perpendicular(normal)
 	if !ok {
-		return fmt.Errorf("%w: a face has a zero normal", ErrMalformed)
+		return nil, nil, errZeroNormal
 	}
 	vAxis := normal.Cross(u)
 	var origin r3.Vec
@@ -859,22 +885,13 @@ func (r *reader) planeFace(ctx context.Context, f stepread.Entity, flipped bool)
 		tris, err = triangulate()
 	}
 	if err != nil {
-		// Any other error is the caller's context's, and is returned as it is.
-		if !errors.Is(err, polytri.ErrDegenerate) {
-			return err
-		}
-		return fmt.Errorf("%w: face #%d: %s", ErrMalformed, f.ID, err)
+		return nil, nil, err
 	}
 	positions := append([]r3.Vec(nil), outerRing...)
 	for _, h := range holeRings {
 		positions = append(positions, h...)
 	}
-	for _, t := range tris {
-		if err := r.addPlanarTriangle(positions[t[0]], positions[t[1]], positions[t[2]], flipped); err != nil {
-			return err
-		}
-	}
-	return nil
+	return positions, tris, nil
 }
 
 func (r *reader) addPlanarTriangle(p, q, s r3.Vec, flipped bool) error {
