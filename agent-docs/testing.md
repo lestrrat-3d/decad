@@ -60,7 +60,9 @@ runs that package and its direct importers. In the root package and `apitest/` i
 under 1 s, every test in a changed test file, every test with no weight, and every test in a test file named
 after a changed package or file. A change to `.github/`, `CLAUDE.md` or `agent-docs/` runs the root and `apitest` selection too, for the
 tests that read those files. A library change also runs the module guards (`body_digest_*` and
-`body_geometry_boundary` test files). `-also <regexp>` adds the tests of further test files, `-max` moves the
+`body_geometry_boundary` test files) and the scans of every module source file in `internal/proof`
+(`moduleScans` in `_testselect/main.go`), which the first job runs after any change to Go source outside tests, when
+no rule selects that package. `-also <regexp>` adds the tests of further test files, `-max` moves the
 1 s limit, and `-base` changes what the change is compared with. While fixing one failure, run that test
 alone.
 

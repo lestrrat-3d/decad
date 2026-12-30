@@ -15,7 +15,8 @@
 //     .github/test-shards*.txt is under -max seconds, every test in a changed
 //     test file, every test with no weight, every test in a test file named
 //     after a changed package or file, and the guard tests (TestCI and guardFiles);
-//   - the examples, when library code or an example changed.
+//   - the examples, when library code or an example changed;
+//   - the module scans of internal/proof (moduleScans), when a Go source file outside tests changed.
 //
 // What it does not run is covered by the periodic full run of main
 // (.github/workflows/full-tests.yml).
@@ -65,6 +66,10 @@ var noRace = map[string]bool{"internal/loftface": true, "internal/polynomial": t
 // package owns the geometry), so a change anywhere in the library can fail them. They always run with it.
 var guardFiles = regexp.MustCompile(`^(body_digest_.*|body_geometry_boundary)_test\.go$`)
 
+// moduleScans matches the test files whose tests read every source file of the module, so a change to any library
+// source can fail them while selecting no package that holds them.
+const moduleScans = "internal/proof/*_guard_test.go"
+
 // batch bounds one -test.run argument, which Linux limits to 128 KiB.
 const batch = 700
 
@@ -87,6 +92,7 @@ type plan struct {
 	packages []string        // relative directories run with go test
 	sharded  bool            // whether root and apitest run
 	examples bool            // whether ./examples/... runs
+	scans    bool            // whether moduleScans run
 	named    map[string]bool // tests forced into the root and apitest run
 	files    []string        // changed paths
 }
@@ -162,13 +168,18 @@ func changedFiles(o options) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		files = append(files, strings.Fields(out)...)
+		// -z keeps each path as it is on disk; Git's display form quotes a non-ASCII one.
+		for file := range strings.SplitSeq(out, "\x00") {
+			if file != "" {
+				files = append(files, file)
+			}
+		}
 		return nil
 	}
-	if err := add(o.root, "diff", "--name-only", "--no-renames", o.base); err != nil {
+	if err := add(o.root, "diff", "--name-only", "--no-renames", "-z", o.base); err != nil {
 		return nil, err
 	}
-	if err := add(o.root, "ls-files", "--others", "--exclude-standard"); err != nil {
+	if err := add(o.root, "ls-files", "--others", "--exclude-standard", "-z"); err != nil {
 		return nil, err
 	}
 	if o.tests == "" {
@@ -186,10 +197,10 @@ func changedFiles(o options) ([]string, error) {
 	if _, err := output(o.tests, "git", "cat-file", "-e", strings.TrimSpace(pin)+"^{commit}"); err != nil {
 		return nil, fmt.Errorf("%s lacks the private tests %s that the base pins: run git -C %[1]s fetch origin %[2]s", o.tests, strings.TrimSpace(pin))
 	}
-	if err := add(o.tests, "diff", "--name-only", "--no-renames", strings.TrimSpace(pin)); err != nil {
+	if err := add(o.tests, "diff", "--name-only", "--no-renames", "-z", strings.TrimSpace(pin)); err != nil {
 		return nil, err
 	}
-	if err := add(o.tests, "ls-files", "--others", "--exclude-standard"); err != nil {
+	if err := add(o.tests, "ls-files", "--others", "--exclude-standard", "-z"); err != nil {
 		return nil, err
 	}
 	return files, nil
@@ -310,6 +321,7 @@ func makePlan(o options) (plan, error) {
 	}
 	slices.Sort(p.packages)
 	p.sharded = everything || guarded || len(changed) > 0
+	p.scans = everything || slices.ContainsFunc(p.files, scanned)
 	isExample := func(dir string) bool { return dir == "examples" || strings.HasPrefix(dir, "examples/") }
 	p.examples = !o.noExamples && (everything || len(library) > 0 || slices.ContainsFunc(slices.Collect(maps.Keys(changed)), isExample))
 	if err := relatedTests(o, words, p.named); err != nil {
@@ -510,6 +522,9 @@ func execute(o options, p plan) error {
 		if split {
 			fmt.Printf("plus 1 in %d tests of ./%s\n", o.parts, splitPackage)
 		}
+		if p.scans && o.part == 0 {
+			return runScans(o, p, report)
+		}
 		return nil
 	}
 	if len(raced) > 0 {
@@ -535,9 +550,61 @@ func execute(o options, p plan) error {
 		fmt.Printf("== %s: %d tests\n", splitPackage, count)
 		report(splitPackage, err)
 	}
+	if p.scans && o.part == 0 {
+		if err := runScans(o, p, report); err != nil {
+			return err
+		}
+	}
 	if len(failed) > 0 {
 		return fmt.Errorf("failed: %s", strings.Join(failed, "; "))
 	}
+	return nil
+}
+
+// scanned reports whether the module scans read file: any Go source outside tests and dot, underscore and testdata
+// directories. It does not ask go list, which leaves out a directory built only on another system or removed whole.
+func scanned(file string) bool {
+	if path.Ext(file) != ".go" || strings.HasSuffix(file, "_test.go") {
+		return false
+	}
+	for part := range strings.SplitSeq(path.Dir(file), "/") {
+		if part != "." && (strings.HasPrefix(part, ".") || strings.HasPrefix(part, "_") || part == "testdata") {
+			return false
+		}
+	}
+	return true
+}
+
+// runScans runs the tests of the moduleScans files, unless their package is already selected whole. A pattern that
+// finds no test is an error, so a rename cannot drop a scan unnoticed.
+func runScans(o options, p plan, report func(string, error)) error {
+	files, err := filepath.Glob(filepath.Join(o.root, moduleScans))
+	if err != nil {
+		return err
+	}
+	var names []string
+	for _, file := range files {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		for _, m := range testFuncRe.FindAllSubmatch(src, -1) {
+			names = append(names, string(m[1]))
+		}
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("no module scan test matches %s: are the private tests extracted?", moduleScans)
+	}
+	dir := path.Dir(moduleScans)
+	if slices.Contains(p.packages, dir) {
+		return nil
+	}
+	if o.list {
+		fmt.Printf("plus %d module scan tests of ./%s\n", len(names), dir)
+		return nil
+	}
+	args := []string{"-timeout", "30m", "-run", "^(" + strings.Join(names, "|") + ")$", "./" + dir}
+	report("module scans of "+dir, stream(o.root, os.Stdout, "go", goArgs(o.race, args...)...))
 	return nil
 }
 
