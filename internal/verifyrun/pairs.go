@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/lestrrat-3d/decad/internal/boolchain"
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
 	vocab "github.com/lestrrat-3d/decad/report"
@@ -635,9 +636,11 @@ type verifyMeshCache struct {
 // the outcome of the one tessellation that builds it.
 type verifyMeshEntry struct {
 	chord float64
-	once  sync.Once
-	mesh  *topo.Mesh
-	err   error
+	// shared says more than one pair reads this mesh.
+	shared bool
+	once   sync.Once
+	mesh   *topo.Mesh
+	err    error
 }
 
 // newVerifyMeshCache fixes every body's chord from the pair jobs. A pair with
@@ -647,6 +650,7 @@ type verifyMeshEntry struct {
 func newVerifyMeshCache(ctx context.Context, h Hooks, jobs []verifyPairJob) (*verifyMeshCache, error) {
 	cache := &verifyMeshCache{entries: map[*topo.Body]*verifyMeshEntry{}, mesher: h.Mesher, operand: h.Operand}
 	shares := map[*topo.Body]meshbool.ChordOperand{}
+	paired := map[*topo.Body]int{}
 	share := func(b *topo.Body) meshbool.ChordOperand {
 		s, ok := shares[b]
 		if !ok {
@@ -661,6 +665,13 @@ func newVerifyMeshCache(ctx context.Context, h Hooks, jobs []verifyPairJob) (*ve
 		}
 		if job.boxProven || job.a.Kind == topo.BodySheet || job.b.Kind == topo.BodySheet {
 			continue
+		}
+		for _, b := range [2]*topo.Body{job.a, job.b} {
+			// A faceted body's every pair prepares the arrays its payload holds.
+			paired[b]++
+			if pl, held := b.Payload.(facetedrecord.Payload); held && paired[b] == 2 {
+				meshbool.KeepCover(ctx, pl.Verts, pl.Tris)
+			}
 		}
 		tol, diameter, ok := meshbool.PairChordFrom(share(job.a), share(job.b))
 		if !ok {
@@ -678,6 +689,7 @@ func newVerifyMeshCache(ctx context.Context, h Hooks, jobs []verifyPairJob) (*ve
 				cache.entries[b] = &verifyMeshEntry{chord: chord}
 				continue
 			}
+			e.shared = true
 			e.chord = math.Min(e.chord, chord)
 		}
 	}
@@ -696,6 +708,9 @@ func (c *verifyMeshCache) TessellateOperand(ctx context.Context, node *topo.Body
 	}
 	e.once.Do(func() {
 		e.mesh, e.err = c.mesher.VerifyAll(ctx, node, e.chord)
+		if e.err == nil && e.shared {
+			meshbool.KeepCover(ctx, e.mesh.Vertices, e.mesh.Triangles)
+		}
 	})
 	if e.err != nil {
 		return nil, false, e.err

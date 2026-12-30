@@ -3,6 +3,8 @@ package meshbool
 import (
 	"context"
 	"math"
+	"sync"
+	"sync/atomic"
 
 	"github.com/lestrrat-3d/r3"
 )
@@ -181,9 +183,10 @@ func newFacetCoverIndex(ctx context.Context, bm *BoolMesh) (*facetCoverIndex, er
 }
 
 // pairCover is the cover index of bm's facets, shared by every mesh of one
-// tessellation that PrepContext prepared. Two callers that find none both
-// build one, so neither waits on the other, and all later callers read the
-// first one stored.
+// tessellation that PrepContext prepared, and by every preparation of arrays
+// that KeepCover named in ctx's store. Two callers that find none both build
+// one, so neither waits on the other, and all later callers read the first one
+// stored.
 func (bm *BoolMesh) pairCover(ctx context.Context) (*facetCoverIndex, error) {
 	t := bm.boxTree
 	if t == nil {
@@ -192,12 +195,90 @@ func (bm *BoolMesh) pairCover(ctx context.Context) (*facetCoverIndex, error) {
 	if x := t.cover.Load(); x != nil {
 		return x, nil
 	}
-	x, err := newFacetCoverIndex(ctx, bm)
-	if err != nil {
-		return nil, err
+	kept := keptCover(ctx, bm.Verts, bm.Tris)
+	var x *facetCoverIndex
+	if kept != nil {
+		x = kept.Load()
+	}
+	if x == nil {
+		var err error
+		if x, err = newFacetCoverIndex(ctx, bm); err != nil {
+			return nil, err
+		}
+		if kept != nil {
+			kept.CompareAndSwap(nil, x)
+			x = kept.Load()
+		}
 	}
 	t.cover.CompareAndSwap(nil, x)
 	return t.cover.Load(), nil
+}
+
+// coverStoreKey carries the coverStore of a context.
+type coverStoreKey struct{}
+
+// coverArrays names a mesh by the arrays it holds. Nothing writes to the arrays
+// of a prepared mesh, so equal arrays have equal cover indexes.
+type coverArrays struct {
+	verts  *r3.Vec
+	tris   *[3]int
+	nverts int
+	ntris  int
+}
+
+// coverStore holds the cover index of each mesh KeepCover named, so that
+// separate preparations of one mesh build it once.
+type coverStore struct {
+	mu     sync.Mutex
+	slots  map[coverArrays]*atomic.Pointer[facetCoverIndex]
+	closed bool
+}
+
+// WithCoverStore returns a context that carries a store of cover indexes until
+// the returned function is called. That call drops every index, so a check that
+// keeps the context keeps no index with it.
+func WithCoverStore(ctx context.Context) (context.Context, func()) {
+	s := &coverStore{slots: map[coverArrays]*atomic.Pointer[facetCoverIndex]{}}
+	return context.WithValue(ctx, coverStoreKey{}, s), func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.slots, s.closed = nil, true
+	}
+}
+
+// KeepCover asks ctx's store to keep the cover index of the mesh that holds
+// verts and tris, once one is built. The index costs about a kilobyte a facet,
+// so a caller names only a mesh it prepares more than once. It does nothing
+// without a store.
+func KeepCover(ctx context.Context, verts []r3.Vec, tris [][3]int) {
+	s, _ := ctx.Value(coverStoreKey{}).(*coverStore)
+	if s == nil || len(verts) == 0 || len(tris) == 0 {
+		return
+	}
+	key := coverArrays{verts: &verts[0], tris: &tris[0], nverts: len(verts), ntris: len(tris)}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.closed && s.slots[key] == nil {
+		s.slots[key] = &atomic.Pointer[facetCoverIndex]{}
+	}
+}
+
+// CoverKept reports whether KeepCover named the mesh that holds verts and tris
+// in ctx's store.
+func CoverKept(ctx context.Context, verts []r3.Vec, tris [][3]int) bool {
+	return keptCover(ctx, verts, tris) != nil
+}
+
+// keptCover is the slot of the mesh that holds verts and tris in ctx's store,
+// or nil when the store keeps no index for it.
+func keptCover(ctx context.Context, verts []r3.Vec, tris [][3]int) *atomic.Pointer[facetCoverIndex] {
+	s, _ := ctx.Value(coverStoreKey{}).(*coverStore)
+	if s == nil || len(verts) == 0 || len(tris) == 0 {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.slots[coverArrays{verts: &verts[0], tris: &tris[0], nverts: len(verts), ntris: len(tris)}]
 }
 
 // facetCoverScan is one goroutine's search of a facetCoverIndex.
