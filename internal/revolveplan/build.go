@@ -159,7 +159,7 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 			NormalBound: rp.Den.Phi0.HeldTilt(rp.Phi0),
 			Denoted:     rp.denotationInput().CapDenotation(rp.Den.Phi0, rp.Phi0, true),
 			Surface:     surfacegeom.Plane{Frame: startFrame},
-			Origins:     []provenance.Ref{{Producer: ref, Role: provenance.RoleCapStart}},
+			Origins:     append([]provenance.Ref{{Producer: ref, Role: provenance.RoleCapStart}}, rp.SourceCapOrigins[0]...),
 			Body:        body,
 		})
 		capEnd = topobuild.NewFace(env.Alloc, topo.Face{
@@ -168,7 +168,7 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 			NormalBound: rp.Den.Phi1.HeldTilt(rp.Phi1),
 			Denoted:     rp.denotationInput().CapDenotation(rp.Den.Phi1, rp.Phi1, false),
 			Surface:     surfacegeom.Plane{Frame: endFrame},
-			Origins:     []provenance.Ref{{Producer: ref, Role: provenance.RoleCapEnd}},
+			Origins:     append([]provenance.Ref{{Producer: ref, Role: provenance.RoleCapEnd}}, rp.SourceCapOrigins[1]...),
 			Body:        body,
 		})
 	}

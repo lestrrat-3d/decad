@@ -136,6 +136,13 @@ type Payload struct {
 	// SourceSideOrigins records the source faces of an arranged meridian wall.
 	// A Boolean result retains them when Transform or Copy rebuilds its payload.
 	SourceSideOrigins [][][]provenance.Ref
+	// SourceCapOrigins is set on the result of an axial clip alone (revolveseat.AxialClip): the names of the
+	// input's cap at Phi0 and of its cap at Phi1, which the result's caps keep
+	// (agent-docs/coplanar-contact-design.md §29.10). Its points are measured off the record.
+	SourceCapOrigins [2][]provenance.Ref
+	// MeshChord, when nonzero, is the coarsest chord in millimetres a reading of the body meshes it at. An axial
+	// clip sets it to the chord of the mesh Boolean it stands for, so no reading is looser than that one's.
+	MeshChord float64
 	// DraftCircleCaps retains the two axial cap roles when a one-sided
 	// circular draft rim fillet or chamfer is rebuilt as a full revolution. In that
 	// five-segment meridian, side(0,1) is the far cap and side(0,4) the

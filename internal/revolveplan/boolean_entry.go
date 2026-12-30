@@ -47,7 +47,7 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 	source func(prismcells.Origin) ([]provenance.Ref, bool, error)) (Payload, bool, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	unpaired := false
-	result, ok, empty, err := reduceCommonAxis(ctx, budget, op, ra, rb, source, &unpaired)
+	result, ok, empty, err := reduceCommonAxis(ctx, budget, op, ra, rb, source, false, &unpaired)
 	if err != nil || ok || !unpaired {
 		return result, ok, empty, err
 	}
@@ -69,14 +69,22 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 		}
 		origin.Segment = owner[origin.Segment]
 		return source(origin)
-	}, new(bool))
+	}, false, new(bool))
+}
+
+// ClipSameSweep is ReduceCommonAxis for two records that sweep their meridians over one and the same span, partial
+// or full: b is a with another meridian in the same plane about the same axis (agent-docs/coplanar-contact-design.md §29.10).
+// The meridians alone decide the result, and it keeps a's span and end angles.
+func ClipSameSweep(ctx context.Context, op meshbool.OperationKind, a, b Payload,
+	source func(prismcells.Origin) ([]provenance.Ref, bool, error)) (Payload, bool, bool, error) {
+	return reduceCommonAxis(ctx, proofbound.NewWorkBudget(ctx), op, a, b, source, true, new(bool))
 }
 
 // reduceCommonAxis is one try of ReduceCommonAxis. It sets unpaired where it misses because the coincident edges of the
 // two meridians do not pair.
 func reduceCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op meshbool.OperationKind, ra, rb Payload,
-	source func(prismcells.Origin) ([]provenance.Ref, bool, error), unpaired *bool) (Payload, bool, bool, error) {
-	mirrored := !CommonAxisPair(ra, rb)
+	source func(prismcells.Origin) ([]provenance.Ref, bool, error), sameSweep bool, unpaired *bool) (Payload, bool, bool, error) {
+	mirrored := !sameSweep && !CommonAxisPair(ra, rb)
 	var mirror r3.Transform
 	if mirrored {
 		m, ok := axisMirror(ra, rb)

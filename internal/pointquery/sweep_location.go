@@ -350,6 +350,9 @@ func readTurn(budget *proofbound.WorkBudget, rp revolveplan.Payload) (reading, e
 	if out.profile, ok, err = readClosedRings(budget, rp.Profile); err != nil || !ok {
 		return leave(err)
 	}
+	if len(rp.SourceCapOrigins[0]) != 0 {
+		return &clippedTurnReading{out}, nil
+	}
 	return out, nil
 }
 
