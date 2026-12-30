@@ -65,7 +65,6 @@ func (c *sharedLine) arcStretch(pieces [3]pieceSlab, ends []creaseEnd, b meetBal
 		return 0
 	}
 	angle := half / radius
-	points := [3]r3.Vec{at(-angle), nearest, at(angle)}
 	// How far a plane's height over the arc leaves the larger of its heights at two of these points: its second derivative
 	// over the angle is at most the radius.
 	sag := radius * angle * angle / 8
@@ -83,23 +82,45 @@ func (c *sharedLine) arcStretch(pieces [3]pieceSlab, ends []creaseEnd, b meetBal
 	if !(offset.Len() <= cornerSlack*size) || !(math.Abs(f) <= 4*cornerSlack*size) {
 		return 0
 	}
-	for _, piece := range pieces {
-		held := piece.held(b.center)
+	var held [3]slab
+	for k, piece := range pieces {
 		exact, ok := piece.exact(b.center, c.pinned)
 		if !ok || !(exact.half <= c.pinned/16) || !piece.steady(b) {
 			return 0
 		}
+		held[k] = piece.held(b.center)
+	}
+	// Where the point of the circle nearest the ball's center lies over the middle of a flat facet, the arc about it
+	// touches the side of that facet's slab and sag leaves no room to say it stays inside. An arc two half angles to either
+	// side lies lower, and still in the ball where the ball holds three half lengths.
+	for _, turn := range [3]float64{0, 2 * angle, -2 * angle} {
+		if turn != 0 && !(nearest.Len()+3*half <= b.radius*(1-0x1p-20)) {
+			break
+		}
+		if c.holdsArc(pieces, held, plane, axis, [3]r3.Vec{at(turn - angle), at(turn), at(turn + angle)}, sag) {
+			return half
+		}
+	}
+	return 0
+}
+
+// holdsArc reports whether the arc through points, about axis, stays in the held slab of every piece, and within the slack
+// of plane. Between two of the points a height goes past the larger of them by at most sag times the part of its normal
+// that lies across the axis.
+func (c *sharedLine) holdsArc(pieces [3]pieceSlab, held [3]slab, plane slab, axis r3.Vec, points [3]r3.Vec, sag float64) bool {
+	for k, piece := range pieces {
+		over := sag * (held[k].normal.Cross(axis).Len() + cornerSlack)
 		for _, x := range points {
 			// An arc of a round face reaches nearly the whole bound of its flat facet. The bound holds far more than the
 			// rounding here, so a point this far inside it stays inside.
-			if !(math.Abs(held.normal.Dot(x)-held.height)+sag <= piece.half*(1-0x1p-20)) {
-				return 0
+			if !(math.Abs(held[k].normal.Dot(x)-held[k].height)+over <= piece.half*(1-0x1p-20)) {
+				return false
 			}
 			// The plane leans off the axis by at most cornerSlack, so its height over the arc moves by that much of sag.
 			if piece.surface.Plane != nil && !(math.Abs(plane.normal.Dot(x)-plane.height)+sag*cornerSlack <= c.slack) {
-				return 0
+				return false
 			}
 		}
 	}
-	return half
+	return true
 }
