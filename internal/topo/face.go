@@ -45,6 +45,8 @@ func (r *CapRecord) Under(xform r3.Transform) *CapRecord {
 type SplitFace struct {
 	// Part is the producer's number for the face.
 	Part int
+	// Flat states that the true face is part of one plane. A move, a scaling and a trim leave that true.
+	Flat bool
 }
 
 // PlaneRim states that a face's true patch meets a plane in exactly one circle

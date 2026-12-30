@@ -38,6 +38,14 @@ type MeshRims struct {
 	Place float64
 	// Surfaces names the exact surface of a part, for the Cut that uses the solid at once.
 	Surfaces map[int]meshbool.TrueSurface
+	// Planes gives the plane of each part that Surfaces names as one, for the body the solid is cut from.
+	Planes map[int]bevelFrame
+}
+
+// bevelFrame is a plane that a flat bevel lies within delta of, in millimetres.
+type bevelFrame struct {
+	frame r3.Frame
+	delta float64
 }
 
 // part marks the triangles from the last marked one to upTo as parts of true face face.
@@ -93,6 +101,18 @@ func (l *chamferLoop) bevelOf(i int, d float64) (meshbool.TrueSurface, bool) {
 		return meshbool.TrueSurface{}, false
 	}
 	s, e := l.segs[i], l.edges[i]
+	if s.wall.width > 0 {
+		bound, ok := l.lineBound(i)
+		if !ok {
+			return meshbool.TrueSurface{}, false
+		}
+		b, ok := l.slantedBevel(s, bound, d)
+		if !ok {
+			return meshbool.TrueSurface{}, false
+		}
+		plane, ok := meshbool.SourcePlaneOfFrame(b.frame, b.delta)
+		return meshbool.TrueSurface{Plane: &plane}, ok
+	}
 	if !e.CurveBounded || !(e.CurveBound >= 0) || math.IsInf(e.CurveBound, 0) {
 		return meshbool.TrueSurface{}, false
 	}

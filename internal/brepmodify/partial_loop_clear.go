@@ -183,6 +183,11 @@ func (l *chamferLoop) facesOf(body *topo.Body, edges []*topo.Edge) map[int]struc
 		}
 	}
 	add(l.face)
+	for _, s := range l.segs {
+		for _, f := range s.wall.held {
+			add(f)
+		}
+	}
 	for _, e := range edges {
 		for _, f := range e.Faces {
 			add(f)
@@ -201,6 +206,15 @@ func boxOfFacet(verts []r3.Vec, t [3]int) facetBox {
 		lo: r3.NewVec(min(a.X, b.X, c.X), min(a.Y, b.Y, c.Y), min(a.Z, b.Z, c.Z)),
 		hi: r3.NewVec(max(a.X, b.X, c.X), max(a.Y, b.Y, c.Y), max(a.Z, b.Z, c.Z)),
 	}
+}
+
+// boxOfPoints is the box of points, which holds at least one.
+func boxOfPoints(points []r3.Vec) facetBox {
+	box := facetBox{lo: points[0], hi: points[0]}
+	for _, p := range points[1:] {
+		box = box.join(facetBox{lo: p, hi: p})
+	}
+	return box
 }
 
 // boxOfMesh is the box of every facet.

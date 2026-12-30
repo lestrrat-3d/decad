@@ -13497,6 +13497,44 @@ retained plane"). `brepmodify.RetainedLoopChamfer` (`internal/brepmodify/retaine
 - A cutter past the loft audit's triangle ceiling is refused before its rings are built.
 - The setback reaching the far end of a wall is `ErrUnsupported`, and one that empties a loop or crosses it over
   itself (a dart narrower than twice the setback) is `ErrDegenerate`.
+- **Used-up edges.** A short straight edge between two straight neighbours can lose its whole length before the setback:
+  a 0.7 mm edge that ends in a 45° point is gone after 0.35 mm. Its two neighbours then meet, and their bevels run on.
+  Where the section at `d` has lost edges, `readEaten` lists them in the order they go. The length of an edge between
+  two lines is linear in the offset, so two sections give the offset at which it ends. The cutter gets a layer at that
+  height, where the edge's bevel closes in a point, and the later sections leave the edge out. Edges that end within
+  1e-12 mm of each other share a layer. The reading polls for cancellation and gives up on a list whose layers alone pass
+  the cutter's ceiling on facets. An edge beside an arc, or an arc the setback empties, stays `ErrDegenerate`. A
+  loop that keeps every edge up to `d` takes the same cutter as before this reading.
+- **Slanted walls.** `SlantedLoopChamfer` takes the same loops where a wall beside a straight edge is not normal to the
+  face. It runs after every other route has refused with `ErrUnsupported`, so a loop another route builds keeps its
+  result, and it also reads a stacked or slab-cut BRep through its faceted view. For the angle `θ` between the face and
+  the wall, the section at height `h` moves that edge by `d + h·tan(θ/2)`. The bevel then leaves the face and the wall
+  at the same setback `d`, as a chamfer of a prism's side edge does. The corner of two lines moves on a straight line at
+  any two slopes, so the layers add no departure; an arc beside a slanted wall declines. The cosine of the angle between
+  the outward normals is at most 0.95 in size. The setback must be less than each wall's width across the edge.
+- **Held flat walls.** The bevel an earlier loop chamfer left has no retained tag: its faces share one `topo.SplitFace`.
+  It is read as one wall where its held vertices lie within 1e-9 mm of a plane through the edge. The loop chamfer
+  states the exact plane of each flat bevel on its result (`topo.Body.SplitPlanes`), and no body made from it by a move or
+  a Boolean carries it. A result whose Cut moved an operand to clear a contact states none, since its bevels lie off the
+  planes the cutters were built with. Where it is stated, the wall takes that plane, and `β` is its own
+  bound plus how far the edge's ends lie from it. Elsewhere `β` is the largest bound of the wall's own vertices. The held
+  edge and the wall's far side lie within `β` of their true places, so the true wall turns by at most `2β` over its
+  width, which is `d` or more, and moves the bevel by at most `3β` between its two lines. The cutter's bound takes
+  `4β·(1 + 16·d/L)/sin φ` for an edge of length `L`: one more `β` for the reading itself, the second factor for the
+  mitres, which lie at most `8·d` past the edge's ends, and `φ` for the sharpest angle at which a neighbouring edge
+  meets this one, since a corner moves along the other bevel by that much more. An arc beside a held wall declines.
+- **Faces behind a corner.** A slanted wall can end within the setback, and the bevel of an earlier chamfer passes
+  through a loop corner. The new bevel then runs onto the face next behind that corner, which `meshClearOf` would report
+  as another feature. For a loop with such walls a band cutter may meet a face that borders both walls of a loop corner
+  (`cornerFaces`), where every facet of it that the band can reach lies behind the loop's plane and behind the wall of
+  each segment whose part of the band it reaches. Such a face is flat (`SplitFace.Flat` marks a flat bevel) and is
+  bounded by straight edges where the band reaches it. An edge is straight where it is a recorded line, or where the
+  bounds of four held corners prove that two flat true faces lie in different planes. A corner that it shares with that
+  wall, or with the loop's face, lies on that true face; every other corner must lie behind by more than its bound. All
+  it bounds there is the material the bevel takes. The band's far side lies outside every layer of a slanted wall
+  (`farSection`), and its narrowest width follows the vertex bounds beside the loop. The band beside an obtuse wall
+  stays as wide as the bevel's overshoot past that wall. Any other contact still leaves `Verify` undecided, and so does
+  a bevel that ends exactly on a corner of the body, which the Cut's proximity check cannot tell from a miss.
 - The cut allows the chain-depth gate the larger of the body's own mesh bound and the cutter's bound (`chaintol` on
   the context, which the document's tolerance never lowers): the cutter's facets enter the result's bound with their
   own bound. The cutter meets only the face and the walls beside the loop, so the rims it makes compose
@@ -13510,6 +13548,8 @@ The result is a Boolean Cut: faceted, with the Cut's own readings. Tests are in 
 windows of a cover before and after a boss is joined (both faces, with the rim and bore in one call), refusals for a
 setback past the walls and for part of a loop, and measured removed volume against `L·d²/2`.
 `apitest/loop_chamfer_neighbour_test.go` chamfers loops beside a taller part, a boss and a pin.
+`apitest/loop_chamfer_slanted_wall_test.go` chamfers a tab whose short edges are used up, one with slanted walls, and one
+beside an earlier bevel, each against the integral of its sections.
 `apitest/loop_chamfer_narrow_feature_test.go` chamfers a watch lever's fork, a mesh result, whose dart and corner rounds
 the cutter's full overshoot crosses and whose mesh is held finer than the cutter.
 
