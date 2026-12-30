@@ -28,6 +28,38 @@ func nearWideCorners(ctx context.Context, wide []meshbool.CornerReach) context.C
 	return context.WithValue(ctx, wideCornersKey{}, wide)
 }
 
+// lateCornersKey makes a run test its rim corners only once its result is built.
+type lateCornersKey struct{}
+
+// rerunDoneError ends a mesh pass with what the run made again from inside it answered.
+type rerunDoneError struct {
+	ev  Evaluation
+	err error
+}
+
+func (*rerunDoneError) Error() string { return "the run was made again from its mesh pass" }
+
+// atNearCorner is ctx under which the mesh pass calls rerun once a corner of bmA is near a patch s left unread. evaluate
+// makes the same test on the finished result; this one only saves building a result that the test then discards. rerun
+// returns nil where the pass is to go on. A run that carries a work budget or draws on one several runs share keeps the
+// later test alone, since the order of its steps changes what is left for each, as does one whose wide corners are read
+// already.
+func atNearCorner(ctx context.Context, s operandSurfaces, bmA *meshbool.BoolMesh, meshes OperandMesher,
+	rerun func(wide []meshbool.CornerReach) error) context.Context {
+	_, inset := meshes.(*radialInsetMesher)
+	if inset || len(s.left) == 0 || ctx.Value(wideCornersKey{}) != nil || ctx.Value(lateCornersKey{}) != nil ||
+		ctx.Value(torusSlabTrialKey{}) != nil || proofbound.CarriedWork(ctx) != nil {
+		return ctx
+	}
+	return meshbool.WithCornerCheck(ctx, func() error {
+		_, wide, apart, err := bmA.Corners.Clear(ctx, s.left, s.margin)
+		if err != nil || apart {
+			return err
+		}
+		return rerun(wide)
+	})
+}
+
 // nearSurfaceShare of the largest coordinate is the least such distance: near rounding a patch bound is many times the
 // facet bounds.
 const nearSurfaceShare = 1e-6

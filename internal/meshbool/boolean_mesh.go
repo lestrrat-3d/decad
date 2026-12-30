@@ -495,6 +495,14 @@ func meshBoolean(ctx context.Context, op OperationKind, ma, mb *BoolMesh, memo *
 	return kept, stats.MaxRim, err
 }
 
+type cornerCheckKey struct{}
+
+// WithCornerCheck returns a context under which the mesh pass calls check once its first operand's Corners are complete,
+// and ends with the error check returns.
+func WithCornerCheck(ctx context.Context, check func() error) context.Context {
+	return context.WithValue(ctx, cornerCheckKey{}, check)
+}
+
 func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, memo *ContactMemo, newKeyOf func() func(proof.Xpt) string) ([]KeptFacet, Stats, error) {
 	wantA, wantB, flipB, err := BooleanKeep(op)
 	if err != nil {
@@ -507,6 +515,12 @@ func meshBooleanStats(ctx context.Context, op OperationKind, ma, mb *BoolMesh, m
 	cuts, err := pairCutsForOperation(ctx, ma, mb, memo, keyOf, op)
 	if err != nil {
 		return nil, Stats{}, err
+	}
+	// The pairs' cuts have read every rim corner, so a caller that would give up on one can do so here.
+	if check, ok := ctx.Value(cornerCheckKey{}).(func() error); ok {
+		if err := check(); err != nil {
+			return nil, Stats{}, err
+		}
 	}
 
 	if err := refuseNonManifoldSharedEdges(cuts.SharedEdges, wantA, wantB); err != nil {
