@@ -428,10 +428,12 @@ const rowSplit = 2
 // never writes it.
 type Strip struct {
 	c              Canal
+	tr             trig
 	rows           []float64
 	chord          float64
 	areaLo, areaHi float64
 	// points[k*len(rows)+j] encloses the exact point of station k and row j.
+	// It is nil in a strip read once, whose Prove encloses them as it goes.
 	points [][3]intervaljet.Interval
 	// The wall areas of Proof; wallsOK is false when they have no enclosure.
 	shaftLo, shaftHi, boreLo, boreHi float64
@@ -446,8 +448,9 @@ func (s *Strip) Of(c Canal, rows []float64) bool {
 // ProveStrip proves the strip of the fillet c with the given rows over the
 // Stations station cells and encloses the exact point of each station and
 // row. Every cell must pass checkJacobian, checkProgress and checkMonotone; a
-// cell too wide to decide them is split, up to maxSplit sub-cells a side.
-func ProveStrip(ctx context.Context, c Canal, rows []float64) (*Strip, error) {
+// cell too wide to decide them is split, up to maxSplit sub-cells a side. A
+// strip that more than one mouth reads is shared and keeps the points.
+func ProveStrip(ctx context.Context, c Canal, rows []float64, shared bool) (*Strip, error) {
 	const n = Stations
 	if !c.Exists() {
 		return nil, fmt.Errorf("%w: the saddle canal's offset cylinders do not meet in a loop", decaderr.ErrDegenerate)
@@ -511,35 +514,49 @@ func ProveStrip(ctx context.Context, c Canal, rows []float64) (*Strip, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	s := &Strip{c: c, rows: slices.Clone(rows), points: make([][3]intervaljet.Interval, 0, n*(m+1))}
+	s := &Strip{c: c, tr: tr, rows: slices.Clone(rows)}
 	for _, res := range cells {
 		s.chord = max(s.chord, res.chord)
 		s.areaLo = intervaljet.Down(s.areaLo + res.areaLo)
 		s.areaHi = intervaljet.Up(s.areaHi + res.areaHi)
 	}
-	for k := range n {
-		S, C := tr.s[k], tr.c[k]
-		base, baseOK := c.makeThetaBase(S, C)
-		for j := 0; j <= m; j++ {
-			var f intervaljet.JVec
-			ok := baseOK
-			if ok {
-				f, _, ok = c.evalBase(base, intervaljet.Point(rows[j]))
-			}
-			if !ok {
-				return nil, fail(k, "has no point enclosure")
-			}
-			s.points = append(s.points, [3]intervaljet.Interval{f[0].V, f[1].V, f[2].V})
+	if shared {
+		s.points = make([][3]intervaljet.Interval, 0, n*(m+1))
+		if err := s.eachPoint(func(_, _ int, f [3]intervaljet.Interval) {
+			s.points = append(s.points, f)
+		}); err != nil {
+			return nil, err
 		}
 	}
 	s.shaftLo, s.shaftHi, s.boreLo, s.boreHi, s.wallsOK = c.wallAreas(tr)
 	return s, nil
 }
 
+// eachPoint calls visit with the enclosure of the exact point of each station
+// k and row j, in that order.
+func (s *Strip) eachPoint(visit func(k, j int, f [3]intervaljet.Interval)) error {
+	for k := range Stations {
+		base, baseOK := s.c.makeThetaBase(s.tr.s[k], s.tr.c[k])
+		for j, row := range s.rows {
+			var f intervaljet.JVec
+			ok := baseOK
+			if ok {
+				f, _, ok = s.c.evalBase(base, intervaljet.Point(row))
+			}
+			if !ok {
+				return fmt.Errorf("%w: the saddle fillet's cell at station %d has no point enclosure",
+					decaderr.ErrUnsupported, k)
+			}
+			visit(k, j, [3]intervaljet.Interval{f[0].V, f[1].V, f[2].V})
+		}
+	}
+	return nil
+}
+
 // Prove is ProveStrip read against one held strip.
 func Prove(ctx context.Context, c Canal, rows []float64, pose crossbore.Pose,
 	held func(k, j int) r3.Vec) (Proof, error) {
-	s, err := ProveStrip(ctx, c, rows)
+	s, err := ProveStrip(ctx, c, rows, false)
 	if err != nil {
 		return Proof{}, err
 	}
@@ -551,8 +568,16 @@ func Prove(ctx context.Context, c Canal, rows []float64, pose crossbore.Pose,
 func (s *Strip) Prove(pose crossbore.Pose, held func(k, j int) r3.Vec) (Proof, error) {
 	p := Proof{Chord: s.chord, AreaLo: s.areaLo, AreaHi: s.areaHi}
 	// Every held vertex against the exact point at its own station.
+	read := func(k, j int, f [3]intervaljet.Interval) {
+		p.Sample = max(p.Sample, worldError(held(k, j), f, pose))
+	}
+	if s.points == nil {
+		if err := s.eachPoint(read); err != nil {
+			return Proof{}, err
+		}
+	}
 	for i, f := range s.points {
-		p.Sample = max(p.Sample, worldError(held(i/len(s.rows), i%len(s.rows)), f, pose))
+		read(i/len(s.rows), i%len(s.rows), f)
 	}
 	p.Sample = proofbound.Radius3D(p.Sample)
 	p.Chord = proofbound.AbsSumUpper(proofbound.Radius3D(p.Chord), p.Sample)
