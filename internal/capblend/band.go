@@ -350,7 +350,7 @@ func buildBandWithContourDelta(ctx context.Context, env topo.Env, body *topo.Bod
 			} else {
 				capV = capVertexAt(j.M, capLevelDelta)
 			}
-			e, held, err := SlantEdge(alloc, budget, j.M, capV, apex, j.VertU, j.VertV, capZ, sideZ, capLevelDelta, levelDelta, prev, cur, setback, j.G1)
+			e, held, err := SlantEdge(alloc, budget, j.M, capV, apex, j.VertU, j.VertV, capZ, sideZ, capLevelDelta, levelDelta, prev, cur, setback, j.G1 || j.Standing)
 			if err != nil {
 				return BandResult{}, err
 			}

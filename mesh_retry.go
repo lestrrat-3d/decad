@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/brepbandmesh"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -359,7 +360,8 @@ func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Bo
 		defer release()
 		shapes := [2]*Body{x, y}
 		for i, s := range shapes {
-			if s.spare == nil {
+			// A clip's mesh reads an operand's record unless a later Boolean reads its recipe, as the mesh route does.
+			if s.spare == nil || clippedDraft(b) && !s.finerSpare() {
 				continue
 			}
 			o, err := s.shapeOf(ctx, s.spare)
@@ -384,12 +386,41 @@ func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Bo
 	}}
 }
 
-// standsForShift reports that b's mesh may be a shifted result: the ordinary Boolean of a post and a bored Revolve
-// shifts the post off the flush cap, and states the shift in its bounds and warnings. Its answers are what the pair gave
-// before b had a record (agent-docs/coplanar-contact-design.md §29.11).
+// clippedDraft reports that b's record is a draft clipped by a half-space.
+func clippedDraft(b *Body) bool {
+	p, ok := ownNode(b).ReadPayload().(draftrecord.Payload)
+	return ok && p.MeshChord > 0
+}
+
+// readClipped puts in place of each clipped draft the mesh its pair gave, which every later Boolean reads: their bounds
+// and answers are then what they were before the clip had a record (agent-docs/modify-design.md Part D §10.3a). Where
+// that mesh is refused the record stands. It returns only a context error.
+func readClipped(ctx context.Context, bodies ...**Body) error {
+	for _, b := range bodies {
+		if (*b).cut != nil || (*b).spare == nil || !clippedDraft(*b) {
+			continue
+		}
+		o, err := (*b).shapeOf(ctx, (*b).spare)
+		if err != nil {
+			return err
+		}
+		*b = o
+	}
+	return nil
+}
+
+// standsForShift reports that b's mesh may be a shifted result: the ordinary Boolean behind a post joined to a bored
+// Revolve (agent-docs/coplanar-contact-design.md §29.11), or behind a half-space clip of a draft
+// (agent-docs/modify-design.md Part D §10.3a), shifts one operand off a flush face and states the shift in its bounds
+// and warnings. Its answers are what the pair gave before b had a record.
 func standsForShift(b *Body) bool {
-	p, ok := ownNode(b).ReadPayload().(revolvebore.Payload)
-	return ok && p.Boss != nil
+	switch p := ownNode(b).ReadPayload().(type) {
+	case revolvebore.Payload:
+		return p.Boss != nil
+	case draftrecord.Payload:
+		return p.MeshChord > 0
+	}
+	return false
 }
 
 // keepChainMesh gives b, the exact record of a Union of operands, the recipe of the mesh that joining them in turn gives.

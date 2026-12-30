@@ -14835,7 +14835,7 @@ any evaluator?) and the sentinel that follows from it.
 | **SD1** | a taper that is not an angle, or not representable in radians | — | `ErrUnitKind` / `ErrNotFinite`, as for a straight prism |
 | **SD2** | `|α| ≥ 90°`, or an angle whose certified cosine enclosure (`RadSinCosInterval`) reaches zero | no — a wall at a right angle to the axis sweeps nothing | `ErrDegenerate` |
 | **SD3** | a free-form walk in the section | yes | `ErrUnsupported` — the offset of a Bézier span is not a recorded kind; §12 names the chorded alternative and rejects it |
-| **SD4** | a corner where two circular walks meet that the held-tangent rule classifies as a miter (not G1); in a subset draft or a draft of an inset receiver, such a corner between a line and a circular walk too; or, in a subset draft, a G1 corner at a circular walk whose two walks move by different amounts (§10.2) | yes | `ErrUnsupported` — the junction is a conic; the ruled stand-in of modify-reach §8.3 is not implemented (§14) |
+| **SD4** | a corner, unless both of its walls are kept (§10.2), where two circular walks meet that the held-tangent rule classifies as a miter (not G1); in a subset draft or a draft of an inset receiver, such a corner between a line and a circular walk too; or, in a subset draft, a G1 corner at a circular walk whose two walks move by different amounts (§10.2) | yes | `ErrUnsupported` — the junction is a conic; the ruled stand-in of modify-reach §8.3 is not implemented (§14) |
 | **SD5** | a circular walk whose far radius collapses: `offset2d.OffsetRadius` reports `ok == false` (`R ≤ d` for a round with the material inside under a positive taper; a hole wall under a negative one) | yes — the cone's apex lies inside the sweep and the body past it has another topology | `ErrUnsupported` (modify S11a) |
 | **SD6** | a far outer loop whose signed area has changed sign (modify S8), whose every walk the offset consumes (`offset2d.ErrLoopConsumed`) under a positive taper, or a far hole the audit decides lies outside the far outer loop (modify S9's decided row) | no — the taper consumed the region | `ErrDegenerate` |
 | **SD7** | a far walk `offset2d.WalkConsumed` reports consumed — a line whose two miters have crossed — where some walk of its loop survives, or a hole every walk of which is consumed | yes | `ErrUnsupported` (modify S11a) |
@@ -15518,9 +15518,11 @@ details, each the reading the rule above implies:
   corner itself, never a re-solved intersection of the two unmoved carriers;
   the contour proof still encloses the carriers' exact intersection and charges
   the gap. SD13 reads only corners and radii a moved walk touches.
-- **The profile class is RD1's.** A non-G1 corner at a circular walk is SD4
-  even when both of its walks are kept: the rule above admits a mixed corner
-  only between lines and narrows nothing else.
+- **A corner between two kept walls may meet at any angle.** Neither carrier
+  moves, so the corner is the recorded vertex at every level and no conic
+  arises. The band marks the join standing: its ruling is straight, it has no
+  locus flux or gap, and the occupied-volume admission (§9.1) takes it where
+  the two recorded segments share their end exactly.
 - **Unequal amounts inside the G1 dead zone.** Two nearly collinear lines with
   different amounts take the miter, as the rule says; where their moved
   carriers do not meet the corner is SD15.
@@ -15558,6 +15560,39 @@ draft uses the existing band and measurement proofs, with the new hole in
 both caps and its straight walls between them. A miss leaves the Boolean to
 the ordinary routes. The result keeps their recipe so Verify can read the
 ordinary shape only for an open question such as a clearance (DD9).
+
+#### 10.3a A half-space clip of a draft
+
+An `Intersect` of a draft with a prism that clips it by a half-space along the
+sweep is a subset draft of the clipped near section, with the new flat wall
+kept vertical (§10.2). The class is:
+
+- the tool shares the draft's frame and placement, covers both of its levels,
+  holds no displacement, and has a rectangular section parallel to the frame's
+  axes with exactly one side reaching the near or far section;
+- every circular wall is kept, and the line meets a circle only through its
+  center and no arc at all;
+- every point the line cuts is an exact float64, so each new segment is a whole
+  segment of its source carrier;
+- every corner the line passes keeps its side from the near to the far section,
+  each farther than `FarDelta`; a corner on the line has two straight walls that
+  are mirror images across it and both move or both stay;
+- the clipped section is one outer loop, and the source and the result both
+  pass the occupied-volume admission of §9.1.
+
+A corner that is not standing moves along a straight segment, so equal sides at
+both ends keep every level of the clipped solid to one shape: the section of
+the new draft. decad cuts the section itself, in exact rational arithmetic
+over the recorded floats. A `sketch` arrangement reports the cut wall pieces
+as fragments under a section displacement, which a draft record cannot hold.
+A miss leaves the pair to the ordinary routes, and a hit keeps their recipe.
+
+The clip changes only what reads the clipped body itself. The record holds its
+meshes to half the chord of the pair's mesh Boolean, so no mesh or point reading
+is looser than that Boolean gave. A later Boolean reads the pair's mesh Boolean
+in place of the record, even where that mesh moved a face off a flush one, so
+its bounds and refusals are those of the pair. Where that mesh is refused, the
+record stands.
 
 #### 10.4 One circular far-rim fillet (DD14)
 

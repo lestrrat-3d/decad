@@ -417,7 +417,7 @@ func SampleJoins(joins []offset2d.Join) []tessellation.CapBlendJoin {
 	out := make([]tessellation.CapBlendJoin, len(joins))
 	for i, j := range joins {
 		out[i] = tessellation.CapBlendJoin{
-			Arc: j.Arc, G1: j.G1, VU: j.VertU, VV: j.VertV, M: j.M, PA: j.PA, PB: j.PB,
+			Arc: j.Arc, G1: j.G1, Standing: j.Standing, VU: j.VertU, VV: j.VertV, M: j.M, PA: j.PA, PB: j.PB,
 		}
 	}
 	return out

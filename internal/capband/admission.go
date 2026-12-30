@@ -173,6 +173,15 @@ func OccupiedVolumeAdmission(
 			if joinIsG1(prevC, curC) {
 				continue
 			}
+			if sharp != nil && amounts == nil {
+				amounts, amountDelta = sharp(li, walks)
+				if len(amounts) != n {
+					return nil, fmt.Errorf(`%w: %d offset amounts for the %d walks of loop %d`, decaderr.ErrDegenerate, len(amounts), n, li)
+				}
+			}
+			if sharp != nil && standingCorner(prevC, curC, amounts[(i+n-1)%n], amounts[i]) {
+				continue
+			}
 			// A join the build's held-tangent rule read as tangent lands here
 			// too when the recorded floats do not make it exactly tangent: the
 			// true corner then turns by a sliver and its foot locus is a conic.
@@ -182,12 +191,6 @@ func OccupiedVolumeAdmission(
 			// (agent-docs/modify-design.md Part D §9.1.1).
 			if sharp == nil {
 				return admissionRefusal(noun, li, cornerAt(prev, cur), notTangentWhy, notTangentHint), nil
-			}
-			if amounts == nil {
-				amounts, amountDelta = sharp(li, walks)
-				if len(amounts) != n {
-					return nil, fmt.Errorf(`%w: %d offset amounts for the %d walks of loop %d`, decaderr.ErrDegenerate, len(amounts), n, li)
-				}
 			}
 			charge, why, hint := nearTangentCorner(prevC, curC, amounts[(i+n-1)%n], amounts[i], amountDelta)
 			if why != "" {
@@ -224,6 +227,20 @@ func OccupiedVolumeAdmission(
 		}
 	}
 	return nil, nil //nolint:nilnil // both answers absent is the admission: no refusal and no infrastructure error
+}
+
+// standingCorner reports a corner neither of whose walls moves and whose two
+// recorded segments meet at one point: a draft's kept walls
+// (agent-docs/modify-design.md Part D §10.2). The corner stands on that point at
+// every level, whatever angle the walls meet at, so it adds no volume between
+// the true locus and the ruled cells.
+func standingCorner(prev, cur cornerSegment, prevAmount, curAmount float64) bool {
+	if prevAmount != 0 || curAmount != 0 {
+		return false
+	}
+	p, okP := joinEnds(prev)
+	c, okC := joinEnds(cur)
+	return okP && okC && p.end[0].Cmp(c.start[0]) == 0 && p.end[1].Cmp(c.start[1]) == 0
 }
 
 // admissionRefusal is the staging ErrUnsupported a band the proof does

@@ -39,7 +39,7 @@ func SetPatchLocusSpans(budget *proofbound.WorkBudget, g *Patch, walks []survey2
 	w := walks[i]
 	spansAt := func(k int, sideU, sideV float64) ([]LocusSpan, error) {
 		j := joins[k]
-		if j.Arc || j.G1 {
+		if j.Arc || j.G1 || j.Standing {
 			return StraightLocusSpans(dc), nil
 		}
 		spans, ok, err := CornerLocusSpans(budget, walks[(k+n-1)%n], walks[k],
@@ -76,7 +76,7 @@ func PatchCornerFlux(budget *proofbound.WorkBudget, walks []survey2d.SideWalk,
 	total := 0.0
 	for _, k := range [2]int{i, (i + 1) % n} {
 		j := joins[k]
-		if j.Arc || j.G1 {
+		if j.Arc || j.G1 || j.Standing {
 			continue
 		}
 		prev, cur := walks[(k+n-1)%n], walks[k]

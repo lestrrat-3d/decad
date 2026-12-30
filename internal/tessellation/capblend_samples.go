@@ -12,6 +12,7 @@ import (
 // CapBlendJoin is the sampled part of a resolved cap-contour corner.
 type CapBlendJoin struct {
 	Arc, G1   bool
+	Standing  bool
 	VU, VV    float64
 	M, PA, PB sectionrecord.Point2
 }
