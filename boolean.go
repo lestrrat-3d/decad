@@ -20,6 +20,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/contactfaceted"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/loftdirect"
+	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/massdispatch"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -765,7 +766,7 @@ func (b *Body) joinedPipe() bool {
 // ordinary Boolean is then its second shape. So it is for a box and ball joined at a support and for solids that are apart.
 func (b *Body) sewnRecord() bool {
 	_, ok := ownNode(b).ReadPayload().(revolveinset.Bored)
-	return ok || b.boxBall() || b.turnedHoles() || b.joinedPipe() || b.apartSolids()
+	return ok || b.boxBall() || b.filledHoles() || b.turnedHoles() || b.joinedPipe() || b.apartSolids()
 }
 
 func (b *Body) boxBall() bool {
@@ -777,6 +778,12 @@ func (b *Body) boxBall() bool {
 func (b *Body) boxBite() bool {
 	p, ok := ownNode(b).ReadPayload().(boxball.Payload)
 	return ok && p.Bite()
+}
+
+// filledHoles reports that b's own shape is the record of a Loft whose holes a cylinder fills (internal/loftfill).
+func (b *Body) filledHoles() bool {
+	loft, ok := ownNode(b).ReadPayload().(loftrecord.Payload)
+	return ok && loft.FaceNames != nil
 }
 
 // apartSolids reports that b's own shape is the record of solids that are apart (agent-docs/prism-boolean-design.md Part L).

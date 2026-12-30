@@ -31,6 +31,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/joinedwall"
 	"github.com/lestrrat-3d/decad/internal/loftcylinder"
 	"github.com/lestrrat-3d/decad/internal/loftfacestrim"
+	"github.com/lestrrat-3d/decad/internal/loftfill"
 	"github.com/lestrrat-3d/decad/internal/loftmirror"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/lyingpair"
@@ -169,6 +170,9 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		body, ok, err = revolveinset.Union(ctx, env, a, b) // agent-docs/coplanar-contact-design.md §29.6
 		if !hooks.Ordinary && err == nil && !ok {
 			body, ok, err = boxball.Union(ctx, env, a, b)
+		}
+		if !hooks.Ordinary && err == nil && !ok {
+			body, ok, err = loftfill.Union(ctx, env, a, b) // agent-docs/loft-design.md §22
 		}
 	}
 	if err == nil && !ok && hooks.Inset && !hooks.Ordinary && op == meshbool.OpCut {

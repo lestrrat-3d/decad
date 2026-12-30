@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
@@ -250,6 +251,7 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 	}
 	// Section 0 lifts through frame0 and section 1 through frame1
 	// (loftmesh.Assemble), so each cap denotes its own section plane.
+	nameFaces(pl.FaceNames, capStart, capEnd, walls)
 	capStart.CapRecord = &topo.CapRecord{Frame: pl.Frame0, Xform: pl.Xform}
 	capEnd.CapRecord = &topo.CapRecord{Frame: pl.Frame1, Xform: pl.Xform}
 	// A rung of the first pair joins a point of each end, so the solid lies along it from either. Its ends are read
@@ -507,6 +509,13 @@ func buildPaired(ctx context.Context, env topo.Env, pl Payload, budget *proofbou
 	}
 	pl.Held = heldAudit(a)
 	body.Payload = pl
+	// A filled Loft runs its crossing check of few triangles here, so a point query on it needs no Verify, as one on
+	// the ordinary Boolean's mesh needs none.
+	if pl.FaceNames != nil {
+		if err := pl.Held.Run(ctx); err != nil {
+			return nil, err
+		}
+	}
 	return body, nil
 }
 
@@ -621,4 +630,16 @@ func markChordedFaces(cells [][2]int, pairs []loftmesh.LoopPair, walls []*topo.F
 		wall.DenotationMayDiffer, chorded = true, true
 	}
 	capStart.DenotationMayDiffer, capEnd.DenotationMayDiffer = chorded, chorded
+}
+
+// nameFaces gives each face the roles names holds for its own role (Payload.FaceNames). A nil names keeps them.
+func nameFaces(names map[string][]provenance.Ref, capStart, capEnd *topo.Face, walls []*topo.Face) {
+	if names == nil {
+		return
+	}
+	for _, face := range append([]*topo.Face{capStart, capEnd}, walls...) {
+		if held, ok := names[face.Origins[0].Role]; ok {
+			face.Origins = slices.Clone(held)
+		}
+	}
 }

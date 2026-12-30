@@ -55,6 +55,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/linkagebound/loopchain/` | Sketch loop enclosures. See linkage §15. |
 | `internal/polynomial/` | Exact polynomial arithmetic and root brackets, and exact Bernstein rows: values, signs, splits, restrictions, products and integer-row chains. |
 | `internal/loftface/` | LoftFaces exact cap maps, band gates, root isolation, source cells, vertical-trace box bounds, cone-tangent end map gates, and the glued tangent-cap prism and its clearance gate. See loft-face-sections design. |
+| `internal/loftfill/` | Union of a holed straight-walled Loft and a coaxial cylinder that fills every hole, recorded as the Loft of the outer loops, with the face names the ordinary Union and a later through-bore give. See loft §22. |
 | `internal/freeform/` | Free-form curve and surface proofs. See spline and free-form intersection designs for rational span bounds and polar patch chording. |
 | `internal/meshbool/` | Pair chord inputs, mesh boolean contact, the tangency gate and its source-pair roles, subdivision, stitching, embedding, coverage of facets rounding dropped, exact similarity images, audits, staging and rim refusals, and flush crossing corner charges. See evaluator §9 and flush-contact §4.4.1. |
 | `internal/booloperand/` | Per-operand mesh boolean readings from the topology node: the pair chord tolerance and each operand's share of it, the restating held floor, occupied-volume precheck, and trial mesh caches (`MeshTrial`). See evaluator §9. |
