@@ -8,6 +8,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -436,7 +437,23 @@ func verifiedOperands(ctx context.Context, live []*topo.Body) ([]*topo.Body, err
 			}
 		}
 	}
-	return operandNodes(ctx, live)
+	out, err := operandNodes(ctx, live)
+	if err != nil {
+		return nil, err
+	}
+	// The motion engine reads no record of a cavity cut, so it takes the mesh of the pair.
+	for i, n := range live {
+		b := bodyHandle(n)
+		if _, cavity := n.ReadPayload().(cavityrecord.Payload); !cavity || b.spare == nil {
+			continue
+		}
+		o, err := b.shapeOf(ctx, b.spare)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = ownNode(o)
+	}
+	return out, nil
 }
 
 // operandFace is the face of the cut that f, a face of a body with two shapes, names. Any other face is itself. It builds
@@ -482,6 +499,31 @@ func (b *Body) cutMesh(ctx context.Context, o *Body, tol units.Value, verify Ver
 	if err != nil {
 		return nil, err
 	}
+	return b.onOwnFaces(o, mesh)
+}
+
+// meshShape is the mesh Boolean result every mesh of b is read from. ok is false where b is meshed itself. A cavity
+// record answers exact readings only, so its meshes and their bounds are the Boolean's, built at the first that asks.
+func (b *Body) meshShape(ctx context.Context) (*Body, bool, error) {
+	if b.spare == nil {
+		return b, false, nil
+	}
+	if _, cavity := ownNode(b).ReadPayload().(cavityrecord.Payload); !cavity {
+		return b, false, nil
+	}
+	o, err := b.shapeOf(ctx, b.spare)
+	if err != nil {
+		return b, false, err
+	}
+	return o, o != b, nil
+}
+
+// onOwnFaces is mesh, a mesh of the cut o, with its facets on b's own faces.
+func (b *Body) onOwnFaces(o *Body, mesh *Mesh) (*Mesh, error) {
+	// The same mesh of o maps to the same mesh of b, so a reader that keeps data on it finds that again.
+	if kept := b.onFaces.Load(); kept != nil && kept[0] == mesh {
+		return kept[1], nil
+	}
 	own, ok := cutshape.Pair(ownNode(o), ownNode(b))
 	if !ok {
 		return nil, fmt.Errorf(`%w: the faces of this body and of its cut do not match`, ErrUnsupported)
@@ -499,6 +541,7 @@ func (b *Body) cutMesh(ctx context.Context, o *Body, tol units.Value, verify Ver
 			out.n.FaceBound[own[f]] = bound
 		}
 	}
+	b.onFaces.Store(&[2]*Mesh{mesh, out})
 	return out, nil
 }
 
@@ -521,7 +564,7 @@ func sameSolids(read map[*topo.Body]*topo.Body) map[[2]*topo.Body]measurement.Me
 }
 
 // verifyCut is the second shape Verify may read. A drilled draft, a post on a
-// bored Revolve and a grid edge blend keep ordinary recipes for unresolved clearance questions.
+// bored Revolve, a torus with a cavity and a grid edge blend keep ordinary recipes for unresolved clearance questions.
 func (b *Body) verifyCut() *cutShape {
 	if b.cut != nil || b.spare == nil {
 		return b.cut
@@ -533,6 +576,8 @@ func (b *Body) verifyCut() *cutShape {
 		if p.Boss != nil || p.Candidate.Through != nil { // the wall and clearance surveys do not read a post on a bored Revolve or a bore off the axis
 			return b.spare
 		}
+	case cavityrecord.Payload: // no survey reads a torus with a cavity
+		return b.spare
 	case breprecord.Payload:
 		if p.GridEdgeBlend {
 			return b.spare
@@ -580,6 +625,9 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			return verifyrun.Run(ctx, verifyHooks(ctx, d), nodes, cfg)
 		},
 		Surveys: func(n *topo.Body) bool {
+			if _, cavity := n.ReadPayload().(cavityrecord.Payload); cavity {
+				return true
+			}
 			p, ok := ownNode(bodyHandle(n)).ReadPayload().(revolvebore.Payload)
 			return ok && (p.Boss != nil || p.Candidate.Through != nil)
 		},

@@ -135,9 +135,19 @@ func partsOf(ctx context.Context, body *topo.Body) ([]Part, float64, bool) {
 	default:
 		return nil, 0, false
 	}
-	box, ok := body.ProvenBounds(ctx)
+	part, ok := PartOf(ctx, body)
 	if !ok {
 		return nil, 0, false
+	}
+	return []Part{part}, math.Inf(1), true
+}
+
+// PartOf reads body's record, face names and proven box as one solid of a record. The caller has admitted the body and
+// the kind of its record.
+func PartOf(ctx context.Context, body *topo.Body) (Part, bool) {
+	box, ok := body.ProvenBounds(ctx)
+	if !ok {
+		return Part{}, false
 	}
 	part := Part{Record: body.Payload, Ref: body.Origin.Producer, Box: box}
 	if prism, ok := part.Record.(prismrecord.Payload); ok {
@@ -147,7 +157,7 @@ func partsOf(ctx context.Context, body *topo.Body) ([]Part, float64, bool) {
 	for _, face := range topobuild.Faces(body) {
 		part.Names = append(part.Names, revolveinset.Names{Origins: slices.Clone(face.Origins), Upstream: slices.Clone(face.Upstream)})
 	}
-	return []Part{part}, math.Inf(1), true
+	return part, true
 }
 
 // distance is a proven distance between the solids in two boxes: the widest gap on an axis less both bounds, rounded down.

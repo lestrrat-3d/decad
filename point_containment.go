@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
+
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
@@ -201,7 +203,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	switch payload.(type) {
 	case prismPayload, stackedPrismPayload, brepPayload, capBlendPayload, revolvePayload, facetedPayload, revolveinset.Payload,
 		revolveinset.Bored, pipejoin.Payload, apartrecord.Payload, sweeprecord.Payload, coilshell.Payload, slantprism.Payload,
-		cupwall.Payload, draftPayload, boolchain.BooleanRecord:
+		cupwall.Payload, cavityrecord.Payload, draftPayload, boolchain.BooleanRecord:
 	default:
 		return pointquery.Undecided, false, nil
 	}
@@ -228,7 +230,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 			return at, decided, err
 		}
 		return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
-	case facetedPayload, brepPayload, stackedPrismPayload, pipejoin.Payload, draftPayload, boolchain.BooleanRecord:
+	case facetedPayload, brepPayload, stackedPrismPayload, pipejoin.Payload, cavityrecord.Payload, draftPayload, boolchain.BooleanRecord:
 		return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 	}
 	return pointquery.LocateRecord(ctx, p, node)

@@ -249,6 +249,15 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 		return nil, err
 	}
 	ctx = topo.WithDirectRead(ctx)
+	if o, ok, err := b.meshShape(ctx); err != nil {
+		return nil, err
+	} else if ok {
+		mesh, err := o.Tessellate(ctx, tol, opts...)
+		if err != nil {
+			return nil, err
+		}
+		return b.onOwnFaces(o, mesh)
+	}
 	mesh, err := ownMesh(ctx, b, tol, verify)
 	refusal, ok := errors.AsType[*MeshBoundError](err)
 	if !ok {
@@ -450,6 +459,15 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 	body := ownNode(b)
 	if body.ReadPayload() == nil {
 		return nil, fmt.Errorf(`%w: this evaluator cannot tessellate a body it did not build`, ErrUnsupported)
+	}
+	if o, ok, err := b.meshShape(ctx); err != nil {
+		return nil, err
+	} else if ok {
+		mesh, err := tessellateContextWithBudget(ctx, o, tol, verify, blindBudget)
+		if err != nil {
+			return nil, err
+		}
+		return b.onOwnFaces(o, mesh)
 	}
 	if verify == VerifyBoundary && b.blindProof != nil {
 		return nil, ErrUnsupported
