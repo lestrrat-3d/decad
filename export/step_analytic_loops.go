@@ -1,7 +1,6 @@
 package export
 
 import (
-	"fmt"
 	"math"
 	"slices"
 
@@ -59,7 +58,8 @@ func holeTurnsAlone(outer, hole *decad.Loop) bool {
 
 // planeLoopsReversed says for each loop of a plane face whether it is written against its source walk. The face turns as
 // one, against its walk where its outward normal opposes the placement axis of its first loop, except a hole that turns
-// alone (holeTurnsAlone), which is written clockwise about the outward normal.
+// alone (holeTurnsAlone) and whose area decides its direction: it is written clockwise about the outward normal. A hole
+// whose area is inside its rounding turns with the face, as the face's record states it.
 func planeLoopsReversed(face *decad.Face) ([]bool, error) {
 	loops := face.Loops()
 	_, axis, _, err := planarSTEPPlacement(face, loops[0])
@@ -78,13 +78,11 @@ func planeLoopsReversed(face *decad.Face) ([]bool, error) {
 		}
 		plane, ok := face.Surface().(decad.Plane)
 		if !ok {
-			return nil, fmt.Errorf("%w: a holed planar face has no plane", decad.ErrDegenerate)
+			continue
 		}
-		area, margin, ok := loopSignedArea(loop, plane.Frame)
-		if !ok || !(math.Abs(area) > margin) {
-			return nil, fmt.Errorf("%w: a hole's direction is not decided", decad.ErrUnsupported)
+		if area, margin, ok := loopSignedArea(loop, plane.Frame); ok && math.Abs(area) > margin {
+			reversed[i] = (area > 0) == (normal.Value.Dot(plane.Frame.N()) > 0)
 		}
-		reversed[i] = (area > 0) == (normal.Value.Dot(plane.Frame.N()) > 0)
 	}
 	return reversed, nil
 }

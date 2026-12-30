@@ -214,8 +214,8 @@ representation through the same rigid placement as a solid part.
   in the cylinder's (θ, z) parameter plane disagrees with that sense.
   A plane's loops turn together with its first loop, except a chain of lines and arcs that is a hole inside a
   whole-circle outer loop (`holeTurnsAlone`): that hole takes its direction from its own signed area, clockwise about
-  the outward normal. A lofted cap states its circle against the outward normal, and a `Cut` through it states the hole
-  with the normal.
+  the outward normal. A hole whose area is inside its rounding turns with the face. A lofted cap states its circle
+  against the outward normal, and a `Cut` through it states the hole with the normal.
   A circle-loop plane and a full cylinder wall are written so that each circle runs
   counter-clockwise about the face's outward normal: a `CIRCLE` runs counter-clockwise about its own
   `Axis`, so a source coedge that walks it the other way is written as the reversed use. The exception is a
