@@ -68,7 +68,7 @@ if !report.Passed() {
 _ = body
 ```
 
-A runnable version of this loop is Example\_quickstart in this package's
+A runnable version of this loop is Example\_xbd9f90dcb0bc26e3 in this package's
 test files. The examples directory holds fuller, feature-specific cases —
 selectors, revolve, the modify ops, booleans, verification, and error
 recovery — each an executable test with a verified
@@ -102,8 +102,11 @@ Extrude       line/circle/arc/Tier A free-form segments   builds
   free-form work past the fixed budget (R7)               ErrUnsupported
   Taper   line/circle/arc walls, G1 circular joins,
     Distance/ToFace/ThroughAll/Symmetric/TwoSided extent    builds
-  Taper   free-form wall, non-G1 circular corner,
+  Taper   arc meeting a line at an angle, one side of
+    the sketch plane (draft §15)                          builds
+  Taper   free-form wall, two arcs meeting at an angle,
     SurfaceResult                                       ErrUnsupported
+  boolean of a body with such a line-arc corner           ErrUnsupported
   Tessellate/export/boolean/mass of a draft body          builds
   boolean/mass of one with an inexact G1 join or a
     trimmed segment (draft §9.1)                          ErrUnsupported
@@ -1223,7 +1226,7 @@ package.
     SurveyConcaveRadius = report.SurveyConcaveRadius
 )</pre>
 
-<a name="DiagMeasurementBeyondTolerance"></a><a name="DiagUndecidedValidity"></a><a name="DiagInvalidBody"></a><a name="DiagWallTooThin"></a><a name="DiagUndercut"></a><a name="DiagUndecidedWall"></a><a name="DiagUndecidedUndercut"></a><a name="DiagUndecidedMinRadius"></a><a name="DiagInterference"></a><a name="DiagUndecidedPair"></a><a name="DiagUndecidedClearance"></a><a name="DiagUndecidedInterference"></a><a name="DiagUnsupportedPairPayload"></a><a name="DiagUnsupportedPairContact"></a><a name="DiagUnsupportedPairPipeline"></a><a name="DiagUnsupportedPairSheet"></a><a name="DiagSheetSolidCrossing"></a><a name="DiagUnsupportedSurveyPayload"></a><a name="DiagSurveyPrerequisite"></a><a name="DiagToleranceReferenceUnavailable"></a><a name="DiagMotionCollision"></a><a name="DiagMotionClearanceViolated"></a><a name="DiagMotionUndecidedInterval"></a><a name="DiagMotionUndecidedClearance"></a><a name="DiagJointBoxBudgetExhausted"></a><a name="DiagUnprovenConnection"></a><a name="DiagSharpInnerCorner"></a><a name="DiagTouchWithinWidth"></a>
+<a name="DiagMeasurementBeyondTolerance"></a><a name="DiagUndecidedValidity"></a><a name="DiagInvalidBody"></a><a name="DiagWallTooThin"></a><a name="DiagUndercut"></a><a name="DiagUndecidedWall"></a><a name="DiagUndecidedUndercut"></a><a name="DiagUndecidedMinRadius"></a><a name="DiagInterference"></a><a name="DiagUndecidedPair"></a><a name="DiagUndecidedClearance"></a><a name="DiagUndecidedInterference"></a><a name="DiagUnsupportedPairPayload"></a><a name="DiagUnsupportedPairContact"></a><a name="DiagUnsupportedPairPipeline"></a><a name="DiagUnsupportedPairSheet"></a><a name="DiagSheetSolidCrossing"></a><a name="DiagUnsupportedSurveyPayload"></a><a name="DiagSurveyPrerequisite"></a><a name="DiagToleranceReferenceUnavailable"></a><a name="DiagMotionCollision"></a><a name="DiagMotionClearanceViolated"></a><a name="DiagMotionUndecidedInterval"></a><a name="DiagMotionUndecidedClearance"></a><a name="DiagJointBoxBudgetExhausted"></a><a name="DiagUnprovenConnection"></a><a name="DiagSharpInnerCorner"></a><a name="DiagSharpOuterCorner"></a><a name="DiagTouchWithinWidth"></a>
 
 <pre>const (
     DiagMeasurementBeyondTolerance    = report.DiagMeasurementBeyondTolerance
@@ -1253,6 +1256,7 @@ package.
     DiagJointBoxBudgetExhausted       = report.DiagJointBoxBudgetExhausted
     DiagUnprovenConnection            = report.DiagUnprovenConnection
     DiagSharpInnerCorner              = report.DiagSharpInnerCorner
+    DiagSharpOuterCorner              = report.DiagSharpOuterCorner
     DiagTouchWithinWidth              = report.DiagTouchWithinWidth
 )</pre>
 
@@ -5187,6 +5191,11 @@ is [ErrDegenerate](<#ErrDegenerate>). A nonzero taper builds over [Distance](<#D
 is [ErrUnsupported](<#ErrUnsupported>), returned before commit. A zero taper builds the straight
 prism. A chain section returns [ErrUnsupported](<#ErrUnsupported>) for Taper at any angle, zero
 included. A second call replaces the first.
+
+An arc that meets a line at an angle builds with a parabolic corner edge, on
+one side of the sketch plane only. That body tessellates, but mesh Booleans
+refuse it, and STEP writes it as facets. Two arcs meeting at an angle are
+[ErrUnsupported](<#ErrUnsupported>).
 
 <a name="Face"></a>
 ### type Face
@@ -10016,6 +10025,10 @@ a thickness that drops a face, or a receiver with a concave edge, keeps the
 ErrUnsupported refusal.
 It has the methods Sense and FaceThickness of [ShellCommand](<#ShellCommand>).
 
+A mesh Boolean result that its history names as a box with cylinders cut right through it along world axes is
+hollowed inward too: the cavity is the box shrunk by t with each cylinder widened by t, and the result is faceted
+(agent-docs/modify-design.md Part S, "Closed shell of a bored box").
+
 <a name="ShellClosedCommand.Do"></a>
 #### func (\*ShellClosedCommand) Do
 
@@ -10067,6 +10080,10 @@ section faces the §5 audit before anything is built, so no unproven body is
 ever made. Removing both caps of a section with k holes returns 1 + k
 lumps: the band inside the outer loop, then one band lining each hole
 (agent-docs/modify-design.md Part R BX8).
+
+A solid Sweep of one circle along an arc or several spans, shelled inward
+with both caps removed, is the tube on the same path (agent-docs/modify-design.md
+§8, "A bent round bar"); with one cap removed it is ErrUnsupported.
 
 A prism or one-line solid Sweep also takes a side opening
 (agent-docs/modify-design.md Part O): one
@@ -11645,7 +11662,10 @@ WithConcaveRadius asks for the tightest concave radius.
 
 <pre>func WithMinWallThickness(minimum units.Value, opts ...<a href="#WallOption">WallOption</a>) <a href="#VerifyOption">VerifyOption</a></pre>
 
-WithMinWallThickness asks whether a wall is thinner than minimum.
+WithMinWallThickness asks whether a wall is thinner than minimum. Coordinates are
+rounded when a body is drawn, so a wall that misses minimum by no more than a few
+last digits of the body's largest coordinate meets it. The published minimum
+thickness and its bound are what the survey read.
 
 <a name="WithPullDirection"></a>
 #### func WithPullDirection

@@ -443,7 +443,7 @@ DiagnosticCode is the stable, branchable reason code (verification §1.1) — a
 named-text enum whose stable String() token, never the iota value, is the
 identity a caller and a log share.
 
-<a name="DiagMeasurementBeyondTolerance"></a><a name="DiagUndecidedValidity"></a><a name="DiagInvalidBody"></a><a name="DiagWallTooThin"></a><a name="DiagUndercut"></a><a name="DiagUndecidedWall"></a><a name="DiagUndecidedUndercut"></a><a name="DiagUndecidedMinRadius"></a><a name="DiagInterference"></a><a name="DiagUndecidedPair"></a><a name="DiagUndecidedClearance"></a><a name="DiagUndecidedInterference"></a><a name="DiagUnsupportedPairPayload"></a><a name="DiagUnsupportedPairContact"></a><a name="DiagUnsupportedPairPipeline"></a><a name="DiagUnsupportedPairSheet"></a><a name="DiagSheetSolidCrossing"></a><a name="DiagUnsupportedSurveyPayload"></a><a name="DiagSurveyPrerequisite"></a><a name="DiagToleranceReferenceUnavailable"></a><a name="DiagMotionCollision"></a><a name="DiagMotionClearanceViolated"></a><a name="DiagMotionUndecidedInterval"></a><a name="DiagMotionUndecidedClearance"></a><a name="DiagJointBoxBudgetExhausted"></a><a name="DiagUnprovenConnection"></a><a name="DiagSharpInnerCorner"></a><a name="DiagTouchWithinWidth"></a>
+<a name="DiagMeasurementBeyondTolerance"></a><a name="DiagUndecidedValidity"></a><a name="DiagInvalidBody"></a><a name="DiagWallTooThin"></a><a name="DiagUndercut"></a><a name="DiagUndecidedWall"></a><a name="DiagUndecidedUndercut"></a><a name="DiagUndecidedMinRadius"></a><a name="DiagInterference"></a><a name="DiagUndecidedPair"></a><a name="DiagUndecidedClearance"></a><a name="DiagUndecidedInterference"></a><a name="DiagUnsupportedPairPayload"></a><a name="DiagUnsupportedPairContact"></a><a name="DiagUnsupportedPairPipeline"></a><a name="DiagUnsupportedPairSheet"></a><a name="DiagSheetSolidCrossing"></a><a name="DiagUnsupportedSurveyPayload"></a><a name="DiagSurveyPrerequisite"></a><a name="DiagToleranceReferenceUnavailable"></a><a name="DiagMotionCollision"></a><a name="DiagMotionClearanceViolated"></a><a name="DiagMotionUndecidedInterval"></a><a name="DiagMotionUndecidedClearance"></a><a name="DiagJointBoxBudgetExhausted"></a><a name="DiagUnprovenConnection"></a><a name="DiagSharpInnerCorner"></a><a name="DiagTouchWithinWidth"></a><a name="DiagSharpOuterCorner"></a>
 
 <pre>const (
     // DiagMeasurementBeyondTolerance — a bounded reading&#39;s Bound exceeds rel*Ref
@@ -591,6 +591,11 @@ identity a caller and a log share.
     // rounding error of the pair&#39;s own size, but it is not proof that the pair shares no material. A caller who
     // accepts such touches asks [ReportOf.OnlyTouches]. Reading ReadingNone. Contributes Suspect.
     DiagTouchWithinWidth
+    // DiagSharpOuterCorner — an Outward or Centered shell kept a sharp corner of its outer wall where the true wall
+    // is rounded with the wall&#39;s thickness as radius, or the body was built from such a shell. The volume, area and
+    // mesh read are of the sharp corner, and no stated bound covers the difference. Reading ReadingNone.
+    // Contributes Suspect.
+    DiagSharpOuterCorner
 )</pre>
 
 <a name="DiagnosticCode.String"></a>
