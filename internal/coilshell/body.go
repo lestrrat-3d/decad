@@ -60,7 +60,7 @@ func buildBody(ctx context.Context, env topo.Env, cp Payload, loops coil.Profile
 	if err != nil {
 		return nil, err
 	}
-	walls, err := WallAreas(ctx, rec)
+	walls, arcs, err := wallAreas(ctx, rec, cp.arcAreas)
 	if err != nil {
 		return nil, err
 	}
@@ -99,6 +99,7 @@ func buildBody(ctx context.Context, env topo.Env, cp Payload, loops coil.Profile
 		return checkHeld(ctx, verts, tris, stations)
 	})
 	cp.Walls = wallLines(rec.Profile)
+	cp.arcAreas = arcs
 	body.Payload = cp
 	return body, nil
 }

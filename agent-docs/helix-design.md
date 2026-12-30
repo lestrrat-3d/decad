@@ -543,6 +543,8 @@ composed defect, so each stays within both bodies' bounds of the unplaced
 reading and is bit-identical only when the placement's basis is exactly
 orthonormal; `Centroid` is the composed image of the plane-coordinate
 centroid, rounded once; `Bounds` reads the new held table.
+§11.1's arc brackets depend on the profile, axis, pitch and turns alone, so a
+placement keeps the first build's brackets and widens them by the composed defect.
 
 ## 6. Table CB — the result
 
