@@ -701,6 +701,13 @@ of pieces of the operands there, so their areas differ by no more than the area 
 (`windowArea`). `Face.Area` and `Body.Area` add that figure for every patch of the body. A face does not say which patches are
 its own, so it takes them all. Volume needs no such term: §6 composes it without a corner.
 
+A check states the patches of the checks it stands for as well as its own. `topo.SurfaceChecks`, which every reader of patches
+goes through, therefore leaves out each check that another one of the body stands for, also through others (`standsFor`), so
+that each patch counts once. A Union of many bodies needs the whole chain: its last step inherits what all earlier steps
+assumed, and its check stands directly for the step before it alone. The body keeps the checks left out
+(`Body.UnrunChecks`): one of them may have refused before the check that stands for it has run, and
+`brepmodify.knownRefusal` reads that refusal without running any.
+
 **Work.** An edge is halved at most 14 times and read in at most 200 parts, and a second reading takes at most 20 planes and
 4,000 cells. `maxAlongWork` bounds the search for the edges of one operation, the rebuilding of its operands with their patches
 for the first read, and each pass that raises facet bounds or looks for near edges. `maxReadWork` bounds the reading of all
