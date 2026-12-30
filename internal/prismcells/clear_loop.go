@@ -69,6 +69,12 @@ func NearMissClear(budget *proofbound.WorkBudget, target []momentinput.LoopRecor
 	if !ok {
 		return false, nil
 	}
+	// Each tool wall is read once, not once for each target wall.
+	walls := make([]clearPart, len(tool.Segments))
+	read := make([]bool, len(tool.Segments))
+	for j, segment := range tool.Segments {
+		walls[j], read[j] = clearPartOf(segment)
+	}
 	for l, loop := range target {
 		for i, against := range loop.Segments {
 			b, ok := clearPartOf(against)
@@ -79,11 +85,12 @@ func NearMissClear(budget *proofbound.WorkBudget, target []momentinput.LoopRecor
 				if err := budget.Step(); err != nil {
 					return false, err
 				}
-				a, ok := clearPartOf(segment)
-				if !ok {
+				if !read[j] {
 					return false, nil
 				}
-				if partsClear(a, b, gaps[1]) || met(l, i, j) {
+				a := walls[j]
+				// met is a lookup, so a joined pair costs no exact arithmetic.
+				if met(l, i, j) || partsClear(a, b, gaps[1]) {
 					continue
 				}
 				// A part of a circle is read too widely to prove a touch.
@@ -192,12 +199,38 @@ func partsClear(a, b clearPart, g *big.Rat) bool {
 	case b.low != nil:
 		return circleLineClear(b, a, g)
 	}
+	if linesApart(a, b, g) {
+		return true
+	}
 	if crosses(a.a, a.b, b.a, b.b) {
 		return false
 	}
 	gap := new(big.Rat).Mul(g, g)
 	return segmentGap(a.a, b.a, b.b).Cmp(gap) > 0 && segmentGap(a.b, b.a, b.b).Cmp(gap) > 0 &&
 		segmentGap(b.a, a.a, a.b).Cmp(gap) > 0 && segmentGap(b.b, a.a, a.b).Cmp(gap) > 0
+}
+
+// linesApart reports whether along u or along v the two line segments lie more
+// than g apart, which puts every point of one more than g from the other. false
+// says nothing.
+func linesApart(a, b clearPart, g *big.Rat) bool {
+	gap := new(big.Rat)
+	beyond := func(p, q clearPart, i int) bool {
+		low, high := p.a[i], q.a[i]
+		if p.b[i].Cmp(low) < 0 {
+			low = p.b[i]
+		}
+		if q.b[i].Cmp(high) > 0 {
+			high = q.b[i]
+		}
+		return low.Cmp(high) > 0 && gap.Sub(low, high).Cmp(g) > 0
+	}
+	for i := range 2 {
+		if beyond(a, b, i) || beyond(b, a, i) {
+			return true
+		}
+	}
+	return false
 }
 
 // circleLineClear reports whether line lies wholly outside circle's band, or
