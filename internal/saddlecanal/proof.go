@@ -423,8 +423,8 @@ const maxSplit = 8
 const rowSplit = 2
 
 // Strip is the part of a strip's proof that reads only the canal and its
-// rows: the cell bounds and the exact point of each station and row, both in
-// local coordinates. Two mouths of equal radii have the same Strip. Prove
+// rows: the cell bounds, the exact point of each station and row and the two
+// wall areas, all in local coordinates. Two mouths of equal radii have the same Strip. Prove
 // never writes it.
 type Strip struct {
 	c              Canal
@@ -433,6 +433,9 @@ type Strip struct {
 	areaLo, areaHi float64
 	// points[k*len(rows)+j] encloses the exact point of station k and row j.
 	points [][3]intervaljet.Interval
+	// The wall areas of Proof; wallsOK is false when they have no enclosure.
+	shaftLo, shaftHi, boreLo, boreHi float64
+	wallsOK                          bool
 }
 
 // Of reports whether s was proven for the canal c and rows.
@@ -529,6 +532,7 @@ func ProveStrip(ctx context.Context, c Canal, rows []float64) (*Strip, error) {
 			s.points = append(s.points, [3]intervaljet.Interval{f[0].V, f[1].V, f[2].V})
 		}
 	}
+	s.shaftLo, s.shaftHi, s.boreLo, s.boreHi, s.wallsOK = c.wallAreas(tr)
 	return s, nil
 }
 
@@ -552,8 +556,8 @@ func (s *Strip) Prove(pose crossbore.Pose, held func(k, j int) r3.Vec) (Proof, e
 	}
 	p.Sample = proofbound.Radius3D(p.Sample)
 	p.Chord = proofbound.AbsSumUpper(proofbound.Radius3D(p.Chord), p.Sample)
-	var ok bool
-	if p.ShaftLo, p.ShaftHi, p.BoreLo, p.BoreHi, ok = s.c.wallAreas(stationTrig(Stations)); !ok {
+	p.ShaftLo, p.ShaftHi, p.BoreLo, p.BoreHi = s.shaftLo, s.shaftHi, s.boreLo, s.boreHi
+	if !s.wallsOK {
 		return Proof{}, fmt.Errorf("%w: the saddle fillet's wall areas have no enclosure", decaderr.ErrUnsupported)
 	}
 	if slices.ContainsFunc([]float64{p.Chord, p.AreaHi, p.ShaftHi, p.BoreHi}, proofbound.IsNonFinite) {
