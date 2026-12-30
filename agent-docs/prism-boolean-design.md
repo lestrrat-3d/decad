@@ -7214,7 +7214,10 @@ or trimmed circle is its whole circle unless it turns at most half way and the o
 beyond its chord), and a slab the tool leaves unchanged is a miss. The prism's
 clean-nesting `Cut` asks the same of the tool's hole against every loop of the
 target, the ones the tool encloses among them. Otherwise the pair takes the mesh
-path.
+path. The hole-free crossing `Cut` charges the walls that cross (Part G §3 A6); a
+tool wall that stays off a target wall on the held sections must stay off it by
+more than the displacement as well (`prismcells.NearMissClear`, which passes a
+displacement under `1e-9` of the operands' size as rounding).
 
 4. **Surveys and clearance (not implemented).** DX7, DX8, DX6 and `analyticBodiesEqual` for the
    stacked payload; §6 states the current staged answers.

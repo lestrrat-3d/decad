@@ -53,6 +53,68 @@ func LoopsClear(budget *proofbound.WorkBudget, loop momentinput.LoopRecord, othe
 	return true, nil
 }
 
+// contactGap is the part of the operands' size under which two walls count as
+// touching, and a displacement as rounding.
+const contactGap = 1e-9
+
+// NearMissClear reports whether every wall of tool that stays off a wall of
+// target on the held sections stays off it by more than displaced, so that no
+// displaced pair of walls meets where the arrangement saw none. Walls that touch
+// or cross are the arrangement's own, charged as its cuts
+// (agent-docs/prism-boolean-design.md Part G §3 A6). A displacement at rounding
+// size passes. With a larger one, a pair with a part of a circle must be clear.
+func NearMissClear(budget *proofbound.WorkBudget, target []momentinput.LoopRecord, tool momentinput.LoopRecord,
+	displaced float64) (bool, error) {
+	box, ok, err := loopBox(budget, tool)
+	if err != nil || !ok {
+		return displaced == 0, err
+	}
+	size := max(1, box.reach())
+	if displaced <= contactGap*size {
+		return true, nil
+	}
+	gaps, ok := floatRats(contactGap*size, proofbound.AbsSumUpper(displaced, contactGap*size))
+	if !ok {
+		return false, nil
+	}
+	for _, loop := range target {
+		for _, against := range loop.Segments {
+			b, ok := clearPartOf(against)
+			if !ok {
+				return false, nil
+			}
+			for _, segment := range tool.Segments {
+				if err := budget.Step(); err != nil {
+					return false, err
+				}
+				a, ok := clearPartOf(segment)
+				if !ok {
+					return false, nil
+				}
+				if partsClear(a, b, gaps[1]) {
+					continue
+				}
+				// The pair is within reach. Only a proven touch or crossing passes.
+				if partial(segment) || partial(against) || partsClear(a, b, gaps[0]) {
+					return false, nil
+				}
+			}
+		}
+	}
+	return true, nil
+}
+
+// partial reports whether segment is less than the whole curve clearPartOf reads.
+func partial(segment momentinput.CurveSegment) bool {
+	switch s := segment.(type) {
+	case momentinput.ArcSeg:
+		return true
+	case momentinput.CircleSeg:
+		return math.Abs(s.TEnd-s.TStart) != 1
+	}
+	return false
+}
+
 // clearPart is a line segment from a to b, or, with low set, a circle round a
 // whose radius lies in [low, high]. from and to are set on an arc of at most
 // half a turn, which lies on or right of the line through from and then to.
