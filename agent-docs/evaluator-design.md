@@ -2412,12 +2412,14 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   then does not change at the meeting, and the pair counts only the parts within
   the reach of an edge where the other facet's flat sheet ends (`edgeParts`).
   The other three kinds keep both sheets or none, depending on the side, so
-  they count in full, unless the operand's own plane shows that the move
-  changed nothing (`staysOnItsSide`): the sheet lay strictly on the same side
-  before the move, or exactly in the other sheet's plane and the held one lies
-  on the side that keeps neither. The rule reads the facing from the exact normals, and
-  applies only where the second mesh names the exact images of its operand's
-  planes (`boolshift.MovedPlanes`), since those keep every normal.
+  they count in full, unless the operand's own plane shows that the move changed nothing (`staysOnItsSide`): the sheet
+  lay strictly on the same side before the move, or exactly in the other sheet's plane and the held one lies on the
+  side that keeps neither. The three held corners must lie on that side; the move rounds them, so they need not lie in
+  the plane on record. The rule reads the facing from the exact normals. A plane on record does not say which side of
+  it is outside, so its normal is turned by the winding of a facet wider than twice the largest vertex bound of its
+  corners, the facet itself or another of its face in the same plane (`sheetReader.outward`). How far the piece lies from
+  the facet or the face proves no corner. With no such facet the pair counts in full. The rule applies only where the
+  second mesh names the exact images of its operand's planes (`boolshift.MovedPlanes`), since those keep every normal.
   A sheet is a facet whose true piece lies in a named plane (`flatSheet`): the
   plane on record with no distance, or, for a flat face that states a departure
   along its normal only, a plane parallel to its tag (`BoolMesh.SheetOf`). The
