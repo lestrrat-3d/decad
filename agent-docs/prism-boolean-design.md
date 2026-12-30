@@ -7200,7 +7200,9 @@ the slab in three and cuts only the middle one (`stackedrecord.ApplyCavityCut`,
 only a target with a curved wall and a tool of straight lines: on those pairs
 the mesh result chords the curved wall, while a mesh result of flat faces alone
 or with a round cavity answers more surveys and later Booleans at least as
-tightly. A scene or audit it cannot finish is a miss. The ordinary mesh result
+tightly. The clearance is proven on the held sections, so a target, tool or
+scene section displacement other than zero is a miss. A scene or audit it
+cannot finish is a miss. The ordinary mesh result
 stays beside the record for the operations that refuse it. The route runs before
 the rebuild from remembered sources (Part G §3), which has no closed cavity.
 

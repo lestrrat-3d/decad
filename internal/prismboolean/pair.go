@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -199,14 +200,9 @@ func TryCavityCut(ctx context.Context, a, b topo.Payload) (stackedrecord.Payload
 }
 
 func curvedStack(sp stackedrecord.Payload) bool {
-	for _, slab := range sp.Slabs {
-		for _, region := range slab.Regions {
-			if curvedProfile(region) {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(sp.Slabs, func(slab stackedrecord.Slab) bool {
+		return slices.ContainsFunc(slab.Regions, curvedProfile)
+	})
 }
 
 func curvedProfile(p momentinput.Profile) bool {

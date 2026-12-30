@@ -15,11 +15,13 @@ import (
 // slab, both ends and the whole section: the slab splits in three and only the
 // middle one is cut, leaving a closed cavity (agent-docs/prism-boolean-design.md
 // Part S §7). outer places the stack; tool is admitted against it. ok=false is
-// a miss. A scene or audit this route cannot finish is a miss too, since the
-// mesh path answers the pair.
+// a miss. So is a pair whose sections carry a displacement: the clearance is
+// proven on the held sections, and a denoted wall could reach through the tool.
+// A scene or audit this route cannot finish is a miss too, since the mesh path
+// answers the pair.
 func ApplyCavityCut(ctx context.Context, budget *proofbound.WorkBudget, sp Payload,
 	outer, tool prismrecord.Payload) (Payload, bool, error) {
-	if len(tool.Profile.Holes) != 0 {
+	if len(tool.Profile.Holes) != 0 || sp.SectionDelta != 0 || tool.SectionDelta != 0 {
 		return Payload{}, false, nil
 	}
 	trimmed, err := prismcells.ProfileHasTrimmedCircularSource(budget, tool.Profile.Outer, tool.Profile.Holes)
@@ -64,6 +66,10 @@ func ApplyCavityCut(ctx context.Context, budget *proofbound.WorkBudget, sp Paylo
 	}
 	if err != nil || !ok {
 		return Payload{}, false, err
+	}
+	// The scene and the re-expression must add no displacement either.
+	if result.SectionDelta != 0 {
+		return Payload{}, false, nil
 	}
 	// The cut must add the tool as one new hole. A tool inside an existing
 	// hole removes nothing, and one that encloses holes is another shape.
