@@ -64,6 +64,9 @@ type LoopBand struct {
 	// to the band (agent-docs/modify-design.md Part L §5.11). It is zero where
 	// the record is exact.
 	Motion loopmotion.Motion
+	// ConeCorners is the capblend.Payload field of the same name the band was
+	// built under.
+	ConeCorners bool
 }
 
 // WalkRole is which band of a loop network builds a walk's patch: the owner
@@ -182,7 +185,7 @@ func (b LoopBand) view(f Face, xform r3.Transform) capblend.Payload {
 		Z0: f.Z0, Z1: f.Z0, Z0Delta: f.Z0Delta, Z1Delta: f.Z0Delta,
 		Start: b.Setback, End: b.Setback,
 		StartLoops: map[int]bool{}, EndLoops: map[int]bool{},
-		Fillet: b.Kind == BandFillet,
+		Fillet: b.Kind == BandFillet, ConeCorners: b.ConeCorners,
 	}
 	if b.MatSign(f) > 0 {
 		cbp.StartLoops[0] = true

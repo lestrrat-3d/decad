@@ -28,7 +28,7 @@ func LoopContourDelta(ctx context.Context, loop sectionrecord.LoopRecord, r, rDe
 		return 0, err
 	}
 	if len(walks) == 1 && walks[0].Closed {
-		return capband.LoopContourDelta(ctx, loop, r, rDelta, tol)
+		return capband.LoopContourDelta(ctx, loop, r, rDelta, tol, true)
 	}
 	delta, err := ContourDelta(budget, walks, r, rDelta, tol)
 	if err != nil {

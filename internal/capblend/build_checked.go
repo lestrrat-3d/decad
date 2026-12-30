@@ -21,7 +21,20 @@ import (
 // caps' own setbacks (§8.3.1); a cap with no selected loop reads neither.
 func BuildChecked(ctx context.Context, env topo.Env, pp prismrecord.Payload,
 	start, end Setback, startLoops, endLoops map[int]bool, source *LoftSource) (*topo.Body, error) {
-	return buildChecked(ctx, env, pp, start, end, startLoops, endLoops, source, nil)
+	return buildMitred(ctx, env, pp, start, end, startLoops, endLoops, source, nil)
+}
+
+// buildMitred runs buildChecked with every reflex corner of two straight walls
+// mitred, and where that refuses, again with the cones: a mitre reaches farther
+// into the material than the cone, so it can cross a near boundary the cone
+// clears. A refusal of both is the cone build's.
+func buildMitred(ctx context.Context, env topo.Env, pp prismrecord.Payload,
+	start, end Setback, startLoops, endLoops map[int]bool, source *LoftSource, loopDelta []float64) (*topo.Body, error) {
+	body, err := buildChecked(ctx, env, pp, start, end, startLoops, endLoops, source, loopDelta, false)
+	if err == nil || ctx.Err() != nil {
+		return body, err
+	}
+	return buildChecked(ctx, env, pp, start, end, startLoops, endLoops, source, loopDelta, true)
 }
 
 // BuildCheckedDisplaced is BuildChecked for a receiver whose recorded section
@@ -37,28 +50,29 @@ func BuildCheckedDisplaced(ctx context.Context, env topo.Env, pp prismrecord.Pay
 	if loopDelta == nil {
 		loopDelta = []float64{}
 	}
-	return buildChecked(ctx, env, pp, start, end, startLoops, endLoops, nil, loopDelta)
+	return buildMitred(ctx, env, pp, start, end, startLoops, endLoops, nil, loopDelta)
 }
 
 func buildChecked(ctx context.Context, env topo.Env, pp prismrecord.Payload,
-	start, end Setback, startLoops, endLoops map[int]bool, source *LoftSource, loopDelta []float64) (*topo.Body, error) {
+	start, end Setback, startLoops, endLoops map[int]bool, source *LoftSource, loopDelta []float64, cones bool) (*topo.Body, error) {
 	height := pp.Z1 - pp.Z0
 	loops := append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...)
 	cbp := Payload{
-		Profile:    pp.Profile,
-		Frame:      pp.Frame,
-		Z0:         pp.Z0,
-		Z1:         pp.Z1,
-		Z0Delta:    pp.Z0Delta,
-		Z1Delta:    pp.Z1Delta,
-		Xform:      pp.Xform,
-		Rounded:    pp.Rounded,
-		Start:      start,
-		End:        end,
-		StartLoops: startLoops,
-		EndLoops:   endLoops,
-		LoftSource: source,
-		insetBlend: prismrecord.HasInset(pp),
+		ConeCorners: cones,
+		Profile:     pp.Profile,
+		Frame:       pp.Frame,
+		Z0:          pp.Z0,
+		Z1:          pp.Z1,
+		Z0Delta:     pp.Z0Delta,
+		Z1Delta:     pp.Z1Delta,
+		Xform:       pp.Xform,
+		Rounded:     pp.Rounded,
+		Start:       start,
+		End:         end,
+		StartLoops:  startLoops,
+		EndLoops:    endLoops,
+		LoftSource:  source,
+		insetBlend:  prismrecord.HasInset(pp),
 	}
 	// A loft's cap blend keeps the exact level its rounded height denotes.
 	if source != nil {

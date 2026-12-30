@@ -138,6 +138,12 @@ import (
 // the target CAD's chamfer does (agent-docs/modify-design.md Part R §5.1): the selection grows to the whole chain. An
 // expansion the oracle cannot decide leaves the selection as named.
 //
+// Around a whole cap loop the two bevels at a reflex corner of straight walls
+// meet in a mitre, a square hole's mouth included. A reflex corner beside a
+// circular wall is a cone instead. Every reflex corner of the call is a cone
+// where a mitre would reach other material, or where the outline is known only
+// to within a small distance (agent-docs/modify-design.md Part R §8.3).
+//
 // All twelve straight edges of an exact axis-aligned box take
 // agent-docs/modify-design.md Part G §4.3b's simultaneous chamfer, with or
 // without circular bores through the box along one of its axes: the three

@@ -239,7 +239,7 @@ func MixedOffsetProfile(budget *proofbound.WorkBudget, cbp Payload) (momentinput
 			}
 			segs, err = filletband.OffsetLoop(budget, loops[li].Walks, joins, cbp.LoopOffset(li), offset2d.ShellTol)
 		} else {
-			segs, err = offset2d.BuildLoop(budget, loops[li].Walks, 1, cbp.LoopOffset(li), offset2d.ShellTol)
+			segs, err = capband.OffsetLoop(budget, loops[li].Walks, cbp.LoopOffset(li), offset2d.ShellTol, cbp.ConeCorners)
 		}
 		if err != nil {
 			return momentinput.Profile{}, offset2d.InLoop(err, li)
