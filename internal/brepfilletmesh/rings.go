@@ -30,8 +30,10 @@ type Rings struct {
 	// one fixed order. Ranging over the map would sum in Go's random map order.
 	PatchFaces []*topo.Face
 	SeamGap    []float64
-	Cells      []tessellation.FilletCell
-	Patches    int
+	// Curved holds the arc-walk charges of a band with a curved miter.
+	Curved  tessellation.CurvedMiterResult
+	Cells   []tessellation.FilletCell
+	Patches int
 }
 
 // MeridianSagitta bounds how far count equal chords stray from a quarter circle of the given radius, across the band.
@@ -155,6 +157,9 @@ func (fr *Rings) Place(in Input, e brepgeom.Embed,
 		ring.SideLevel, ring.CapLevel, ring.CapLevelDelta = in.Face.Z0, in.SideZ, in.SideDelta
 		ring.MaterialSign = -ring.MaterialSign
 	}
+	if len(in.Curved) > 0 {
+		ring.Placed = tessellation.CurvedMiterPlaced(lm.Walks, in.Curved, lm.CapWallStart, lm.Count, len(lm.CapPts))
+	}
 	points, err := tessellation.FilletRingGeometry(ring)
 	if err != nil {
 		return err
@@ -169,15 +174,18 @@ func (fr *Rings) Place(in Input, e brepgeom.Embed,
 		if err != nil {
 			return err
 		}
-		fr.SeamGap, err = tessellation.CurvedMiterRings(points, tessellation.CurvedMiterInput{
+		fr.Curved, err = tessellation.CurvedMiterRings(points, tessellation.CurvedMiterInput{
 			Walks: lm.Walks, Curved: in.Curved, CapWallStart: lm.CapWallStart,
 			Radius: rIv, HeldRadius: in.Band.Setback.Dc,
 			CapLevel: in.Face.Z0, CapLevelDelta: in.Face.Z0Delta,
 			MaterialSign: in.Band.MatSign(in.Face),
+			Side:         side, Cap: lm.CapPts, Count: lm.Count, CapRadius: lm.CapRadius,
+			ContourDelta: in.Payload.BandDelta[capblend.BandKey{Loop: 0, Start: in.Start}],
 		})
 		if err != nil {
 			return err
 		}
+		fr.SeamGap = fr.Curved.SeamGap
 	}
 	N := len(lm.CapPts)
 	if len(fr.SeamGap) == 0 {
@@ -287,6 +295,9 @@ func (fr *Rings) Emit(in Input, mesh *topo.Mesh,
 		ring := 0.0
 		if lm.Walks[i].IsCircular() {
 			ring = math.Max(lm.SideSag[i], lm.CapSag[i])
+		}
+		if len(fr.Curved.Arc) > 0 && fr.Curved.Arc[i] {
+			ring = proofbound.AbsSumUpper(fr.Curved.ArcSag[i], fr.Curved.ArcError[i])
 		}
 		eps := proofbound.AbsSumUpper(sPhi, ring, twist[p], fr.SeamGap[i], fr.SeamGap[(i+1)%n])
 		fr.FinishPatch(mesh, faces[p], eps, delta, levelDelta, axial, first[p], last[p], bump)

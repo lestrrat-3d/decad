@@ -20,6 +20,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/decad/internal/triangulation"
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -451,6 +452,13 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	if err != nil {
 		return nil, err
 	}
+	if curvedMiterBands(bands) {
+		if total = boxVolume(mesh); proofbound.IsNonFinite(total) {
+			// A box too large to state leaves the mesh export-only.
+			mesh.SymDiffOK = false
+			return mesh, nil
+		}
+	}
 	mesh.VolSymDiff = total
 	mesh.SymDiffOK = true
 	if len(cells) > 0 && !(stretch > 1) {
@@ -532,4 +540,34 @@ func placedInsetAreas(budget *proofbound.WorkBudget, mesh *topo.Mesh, motion, st
 	}
 	mesh.AreaSlack = slack
 	return upper, nil
+}
+
+// curvedMiterBands reports whether any band has a curved miter.
+func curvedMiterBands(bands []Band) bool {
+	for bi := range bands {
+		if slices.Contains(bands[bi].curved, true) {
+			return true
+		}
+	}
+	return false
+}
+
+// boxVolume bounds the volume of the symmetric difference of the body and the
+// mesh by that of one box holding both: the mesh's own box grown on every side
+// by the mesh bound, within which every point of the body's boundary
+// stands of the mesh. Beside a curved miter the fillet's cells carry no
+// slice-by-slice volume proof, and this needs none.
+func boxVolume(mesh *topo.Mesh) float64 {
+	if len(mesh.Vertices) == 0 {
+		return math.Inf(1)
+	}
+	lo, hi := mesh.Vertices[0], mesh.Vertices[0]
+	for _, v := range mesh.Vertices {
+		lo = r3.Vec{X: math.Min(lo.X, v.X), Y: math.Min(lo.Y, v.Y), Z: math.Min(lo.Z, v.Z)}
+		hi = r3.Vec{X: math.Max(hi.X, v.X), Y: math.Max(hi.Y, v.Y), Z: math.Max(hi.Z, v.Z)}
+	}
+	side := func(a, b float64) float64 {
+		return proofbound.AbsSumUpper(proofbound.UpRound(b-a), mesh.Bound, mesh.Bound)
+	}
+	return proofbound.ProductUpper(proofbound.ProductUpper(side(lo.X, hi.X), side(lo.Y, hi.Y)), side(lo.Z, hi.Z))
 }

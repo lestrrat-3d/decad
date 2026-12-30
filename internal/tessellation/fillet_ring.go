@@ -94,6 +94,10 @@ type FilletRingInput struct {
 	MaterialSign            float64
 	Count                   int
 	Noun, RingNoun          string
+	// Placed marks the columns the caller places itself
+	// (CurvedMiterRings): their points here hold only the level and its
+	// error.
+	Placed []bool
 }
 
 // FilletRingPoint is one interior ring sample and its proven displacement.
@@ -136,18 +140,33 @@ func FilletRingGeometry(in FilletRingInput) ([][]FilletRingPoint, error) {
 		}
 		rings[k] = make([]FilletRingPoint, len(in.Cap))
 		for c, capPoint := range in.Cap {
-			s := in.Side[c]
-			u, ru, okU := filletInterpolate(s.U, capPoint.U, fraction, fRat)
-			v, rv, okV := filletInterpolate(s.V, capPoint.V, fraction, fRat)
-			if !okU || !okV {
+			if len(in.Placed) > 0 && in.Placed[c] {
+				rings[k][c] = FilletRingPoint{Z: z, Delta: errZ}
+				continue
+			}
+			point, ok := affineStation(in.Side[c], capPoint, fraction, fRat, errF, errZ)
+			if !ok {
 				return nil, fmt.Errorf(`%w: %s ring's position is not finite`, decaderr.ErrNotFinite, in.RingNoun)
 			}
-			span := proofbound.AbsSumUpper(math.Abs(capPoint.U-s.U), math.Abs(capPoint.V-s.V))
-			dev := proofbound.AbsSumUpper(ru, rv, proofbound.ProductUpper(errF, span), errZ)
-			rings[k][c] = FilletRingPoint{Point: sectionrecord.Point2{U: u, V: v}, Z: z, Delta: dev}
+			point.Z = z
+			rings[k][c] = point
 		}
 	}
 	return rings, nil
+}
+
+// affineStation is the point the fraction f of the way from a side sample to a
+// cap sample, with its error against the exact such point. fRat is f, errF
+// f's own error and errZ the level's.
+func affineStation(s, c sectionrecord.Point2, f float64, fRat *big.Rat, errF, errZ float64) (FilletRingPoint, bool) {
+	u, ru, okU := filletInterpolate(s.U, c.U, f, fRat)
+	v, rv, okV := filletInterpolate(s.V, c.V, f, fRat)
+	if !okU || !okV {
+		return FilletRingPoint{}, false
+	}
+	span := proofbound.AbsSumUpper(math.Abs(c.U-s.U), math.Abs(c.V-s.V))
+	dev := proofbound.AbsSumUpper(ru, rv, proofbound.ProductUpper(errF, span), errZ)
+	return FilletRingPoint{Point: sectionrecord.Point2{U: u, V: v}, Delta: dev}, true
 }
 
 // filletInterpolate returns the held interpolation and its exact rounding error.

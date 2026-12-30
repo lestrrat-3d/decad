@@ -7767,7 +7767,7 @@ affinely between the side and cap rings at matched azimuths:
 ring_k[j] = side[j] + (t_k / r)·(cap[j] − side[j])   in (u, v), at z = sideZ − m·h_k
 ```
 
-This is exact outside LF8 corners: a line's offset is affine in `t`, a
+This is exact outside the walks beside an LF8 corner: a line's offset is affine in `t`, a
 circle's foot moves along its radius, a line–line miter corner moves along
 the bisector, a G1 foot along the shared normal, and a reflex connector's
 ring is the arc of radius `t_k` about the apex (`side[j]` is the apex for
@@ -7775,7 +7775,14 @@ every `j` of the connector). So every ring vertex lies on the denoted
 surface within `F.delta·t_k/r ≤ F.delta` plus the interpolation's rounding,
 which the vertex store carries. At LF8, each seam station uses the proven
 offset-foot intersection at `t_k`; its chord gap is bounded by the seam's
-global speed and the meridian step. At LF5′, and at a corner beside an
+global speed and the meridian step. An arc walk beside an LF8 corner has its
+cap window trimmed to the miter, so its side and cap samples stand at
+different azimuths and the affine station between them leaves the surface.
+Every interior sample of such a walk instead stands on ring `k`'s own circle,
+of radius `ρ_k = R ∓ t_k` about the walk's centre, at an even share of the
+window between the walk's two ends on that ring
+(`tessellation.CurvedMiterRings`; the proof is **Arc walk beside a curved
+miter** below). At LF5′, and at a corner beside an
 off-radius arc, the column stays on the G1 foot's or recorded join's affine
 ring, and its seam gap is the corner's local reach (§5.7).
 
@@ -7824,6 +7831,42 @@ adds is the measured gap between its held facets' area, enclosed in exact
 rational arithmetic, and the patch's published area with its bound. The `Bound` a patch
 face publishes on the mesh is the same sum per patch. Both terms are zero
 at `n_φ → ∞` only, so a banded mesh is never `Exact`.
+
+**Arc walk beside a curved miter.** Read its patch as `S(φ, s)`: meridian angle
+`φ`, and `s` the share of the true window at that level, between the two seam
+feet (or a foot and the radial of a G1 or reflex join). The side ring, every
+interior ring and the cap contour stand at even shares of their own windows, so
+a cell's corners are `S` at the four pairs `(φ_k, s_j)`, within the vertex
+errors. The line walk on the other side of a miter reads the same way, `s` the
+share of its straight section between the two feet. Both patches of a seam,
+`F` and the trimmed wall therefore use the same vertices in one order, and these
+vertices are the chord polyhedron's.
+
+*Which window.* The true window at `φ = 0` is the recorded sweep. Between two
+rings each end turns by at most its seam's length bound over `n_φ·ρ_min`
+radians, the step. The held window is read from the two ends' `atan2` angles in
+`(0, 2π)`, and its error from the ends' enclosed distances to their true feet or
+radials. At every ring the held window must lie inside `(0, 2π)` by more than
+the step plus that error, as the recorded sweep must by more than the step, and
+must differ from the previous ring's by no more than the step and both errors.
+By induction the true window then never leaves `(0, 2π)`, so the held one is it
+and not its complement. A walk that fails the test keeps its affine columns and
+charges its patch the whole width of its surroundings, `2·(R + 2r + δ)` for the
+contour displacement `δ`.
+
+*Distance.* With `Q` the bilinear patch through `S` at the cell's four
+parameter pairs, ring `k`'s chord is within its sagitta `ρ_k·(a_k/N)²/8` of `S`
+along the ring, for `a_k` the window and `N` the walk's count, and `S` is within
+the seam gap `L·Δφ/2` of the chord between `S` at the two rings at the same `s`:
+`|∂S/∂φ| ≤ L`, the seam's speed bound, because the azimuthal speed at any `s`
+is a mean of the two seams'. So `|Q − S|` at equal parameters is at most the
+larger sagitta plus the seam gap, which replaces `s_ring` for this walk. Vertex
+errors and the twist charge add as for every cell.
+
+*Volume.* The pairing above bounds distance only. A mesh of a band with a
+curved miter states as its volume bound the volume of one box holding both the
+body and the mesh: the mesh's own box grown on every side by the mesh bound,
+within which the body's boundary stands of the mesh.
 
 ##### Cell charge
 
@@ -8087,7 +8130,8 @@ revolve route rounds (reach §7), so no full-turn revolve fixture refuses here.
   reading `capStart` after a cap-loop fillet reads `face(k)` instead.
 - **Curved miter rings follow the offset intersection.** Other rings
   interpolate affinely between the side and cap contours; LF8 seam stations
-  solve the actual offset locus at each meridian angle.
+  solve the actual offset locus at each meridian angle, and the arc walks
+  beside them stand on each ring's own circle.
 - **STEP is analytic where DF10 admits it and faceted elsewhere.** The `step`
   module's `ap214.ToroidalSurface` and `ap214.Ellipse` carry the tori and
   ellipse edges (§12).
