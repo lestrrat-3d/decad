@@ -27,7 +27,7 @@ import (
 // splines, the receiver the cap-loop chamfer refuses (agent-docs/modify-design.md Part R §8.5). Decad
 // cannot offset a fit spline exactly, so the bevel runs to a fit spline through points of the exact offset.
 //
-// A prism without holes is meshed directly (bevelRims). Any other receiver, and one the direct mesh declines, is a
+// A prism whose holes, if any, are round is meshed directly (bevelRims). Any other, and one the direct mesh declines, is a
 // Boolean Cut (cutRims) by a band-shaped loft cutter per rim, whose inner wall runs at 45° between two offsets of the
 // outline and crosses the receiver's side wall at the setback. Either way the result is held as a mesh. Its bevel
 // approximates the ideal chamfer to within rimoffset.MaxDeviationRatio of the setback, which the offset measures and
@@ -264,9 +264,10 @@ func rimCutter(ctx context.Context, env topo.Env, pp prismrecord.Payload, z0, z1
 	return cutter, nil
 }
 
-// rimRing sketches the outer loop and the hole at level z of the receiver's frame, and returns the one
+// rimRing sketches the outer loop and the holes at level z of the receiver's frame, and returns the one
 // profile that is the band between them.
-func rimRing(ctx context.Context, pp prismrecord.Payload, z float64, outer, hole []sectionrecord.CurveSegment) (
+func rimRing(ctx context.Context, pp prismrecord.Payload, z float64, outer []sectionrecord.CurveSegment,
+	holes ...[]sectionrecord.CurveSegment) (
 	*sketch.Sketch, *sketch.Profile, error) {
 	frame, err := r3.NewFrame(pp.Frame.Origin().Add(pp.Frame.N().Scale(z)), pp.Frame.U(), pp.Frame.V())
 	if err != nil {
@@ -281,7 +282,7 @@ func rimRing(ctx context.Context, pp prismrecord.Payload, z float64, outer, hole
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: the free-form rim chamfer has no cutter sketch: %v", decaderr.ErrUnsupported, err)
 	}
-	for _, loop := range [][]sectionrecord.CurveSegment{outer, hole} {
+	for _, loop := range append([][]sectionrecord.CurveSegment{outer}, holes...) {
 		if err := drawRimLoop(s, loop); err != nil {
 			return nil, nil, err
 		}
@@ -293,7 +294,7 @@ func rimRing(ctx context.Context, pp prismrecord.Payload, z float64, outer, hole
 		return nil, nil, fmt.Errorf("%w: the free-form rim chamfer's cutter sketch does not solve: %v", decaderr.ErrUnsupported, err)
 	}
 	for _, candidate := range s.Profiles() {
-		if candidate.Valid && len(candidate.Holes) == 1 {
+		if candidate.Valid && len(candidate.Holes) == len(holes) {
 			return s, candidate, nil
 		}
 	}
