@@ -2821,7 +2821,8 @@ A selection covering the whole outer loop of one or both caps of a straight pris
 splines cannot take the exact cap-loop band above: its contour offset is not representable (spline-design R5).
 `brepmodify.FreeformRimChamfer` (`internal/brepmodify/freeform_rim.go`) answers it with a bevel that runs to a fit
 spline through points of the exact offset, the only inexact chamfer here. It has two builds. The **direct mesh**
-takes every prism without holes. The **Cut** takes a prism with holes and whatever the direct mesh declines.
+takes every prism whose holes, if any, are round: each one whole circle. The **Cut** takes a prism with any other hole and
+whatever the direct mesh declines.
 
 | Condition | Answer |
 |---|---|
@@ -2838,7 +2839,8 @@ Below, `d` is the setback and `C(u)` is the outline's offset by `u`, positive in
 
 **The direct mesh** (`freeform_rim_direct.go`, `internal/rimbevel/`) holds rings of matched stations: `C(d)` in the
 plane of each chamfered cap, the recorded outline `C(0)` at `d` from that cap, and `C(0)` in the plane of a cap that
-stays sharp. Quads join neighbouring rings, and each cap is triangulated.
+stays sharp. Quads join neighbouring rings, and each cap is triangulated. A round hole is one ring of even steps in each
+cap plane, its wall the quads between the two, and its border in both cap triangulations.
 
 1. The bevel is the ruled surface between `C(0)` and `C(d)`. `rimoffset.Matches` states its rulings: between two samples
    of the offset spline, equal fractions of the recorded spline's chord-length parameter. The rulings are a definition,
@@ -2846,9 +2848,15 @@ stays sharp. Quads join neighbouring rings, and each cap is triangulated.
    end at the recorded fit points, so each curve is one cubic over a piece.
 2. `sketch` arranges `C(0)` and `C(d)` as one ring. The ring it finds is recorded back, and its outer loop must be the
    whole curves of `C(0)` and its hole the whole curves of `C(d)`, record for record. So its answer, two simple loops
-   with one inside the other, is about the curves that are meshed. Anything else is declined.
+   with one inside the other, is about the curves that are meshed. Anything else is declined. With holes, `sketch`
+   arranges `C(d)` and the hole circles as one region too: its outer loop must be `C(d)` whole and its holes the circles
+   whole, so every hole lies inside `C(d)`, clear of it and of the others. The held rings need more than the curves do,
+   so each hole's disc, widened by the rounding of its stations, must be proven clear of every chord of the held `C(d)`
+   and of every other hole. The bound below is `max(distance to an end − chord length, distance to the chord's line)`,
+   which only rejects. A hole too close is declined.
 3. Each piece is cut into equal cells until a cell departs by at most 0.4 of the chord `2e-5 · diameter` a Boolean
-   allows for the body. That count is a choice. The bound comes from the cells that result.
+   allows for the body. That count is a choice. The bound comes from the cells that result. A hole of radius `r` takes
+   the count that keeps `r·Δ²/8` at or below the same target, `Δ` being a step's angle, and at least 8.
 4. Each cell adds three terms, all rounded outward from the exact Bézier controls (`internal/intervaljet`):
    - A cubic whose second derivative over the cell is at most `b` lies within `b/8` of its chord at equal parameters.
      The second derivative of a cubic is linear, so its length is largest at an end of the cell.
@@ -2857,6 +2865,8 @@ stays sharp. Quads join neighbouring rings, and each cap is triangulated.
      cover the same convex quad. A quad that is not proven convex along `n` is declined.
    - A held vertex lies within the station's rounding, the frame lift's rounding and the ring level's rounding of its
      station.
+   A hole's cell is a cell like any other. Its arc runs at constant speed with `|P″| = r·Δ²`, its station is the point
+   of the circle on the same ray from the centre, and `Δ` is bounded above from the held chord.
 5. Each bevel cell is proven not to turn back, seen along the axis. The two derivatives of the ruled surface have a cross
    product that is linear between the two curves, so it is positive where it is on both. A map with a positive cross
    product covers a point as often as `C(0)` winds about it more than `C(d)` does, which step 2 makes once between the
@@ -2865,13 +2875,14 @@ stays sharp. Quads join neighbouring rings, and each cap is triangulated.
 6. The volume bound sums each cell's departure times its area, the exact volume between patch and triangles, and the
    sweep of the caps. The area bound sums `proofbound`'s curved-cell, twist, station-shift and perturbed-triangle
    allowances, and the strips between the caps' curved borders and their chords.
-7. Walls and caps keep the receiver's face records as a `Cut` does. A bevel is one face per outline segment and rim, of
+7. Walls, hole walls and caps keep the receiver's face records as a `Cut` does. A bevel is one face per outline segment and rim, of
    role `chamfer(k)`. The mesh leaves the all-pairs facet crossing test for `Verify`.
 
-It declines a prism with holes, a prism whose faces are not one per segment and two caps, a spline with coinciding fit
+It declines a hole that is not one whole circle or that comes too close to `C(d)` or another hole, a prism whose faces
+are not one per segment, one per hole and two caps, a spline with coinciding fit
 points, neighbouring segments whose joints are not equal, a ring that is not made of the two recorded loops, a bevel cell
 not proven to run one way, a cap triangle the lift may have turned over, and an outline of more than
-`rimbevel.MaxStations` stations.
+`rimbevel.MaxStations` stations, or a hole set of more than that many.
 
 **The Cut**, per selected rim, with overshoot `o`:
 
