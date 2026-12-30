@@ -53,7 +53,9 @@ func bandsClear(cp Pair) (bool, error) {
 			if err != nil {
 				return false, err
 			}
-			if !apart {
+			// A displaced target's reaches read every face its tube meets,
+			// by box alone.
+			if !apart || cp.margin > 0 {
 				continue
 			}
 			// The tube misses the face, so no reach reads it. A band between two
@@ -77,7 +79,7 @@ func bandsClear(cp Pair) (bool, error) {
 			return false, err
 		}
 		grow := new(big.Rat).Add(proofarith.FloatRat(b.Setback.Dc), proofarith.FloatRat(b.RadiusDelta()))
-		if !box.Widened(grow).Apart(tube) {
+		if !box.Widened(grow.Add(grow, proofarith.FloatRat(cp.margin))).Apart(tube) {
 			return false, nil
 		}
 	}
