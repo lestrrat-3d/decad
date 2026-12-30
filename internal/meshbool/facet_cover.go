@@ -445,6 +445,9 @@ func (tree *heldBoxTree) visitAnyOverlap(parts [][2]r3.Vec, poll func() error, v
 			}
 		}
 	}
+	if poll != nil {
+		return poll()
+	}
 	return nil
 }
 
