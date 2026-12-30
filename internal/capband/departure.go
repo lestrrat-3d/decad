@@ -188,27 +188,32 @@ type PatchBuilt struct {
 // from zero, or a sine not proven below one — and the caller publishes the
 // trivial bound there.
 func PlaneDeparture(tagUVec, tagVVec r3.Vec, b PatchBuilt) (float64, bool) {
-	tagU, okU := proofbound.IvVec3Of(tagUVec)
-	tagV, okV := proofbound.IvVec3Of(tagVVec)
+	tagU, okU := dyVecOf(tagUVec)
+	tagV, okV := dyVecOf(tagVVec)
 	a0, a1, okS := straightEnds(b.SideDir)
 	b0, b1, okC := straightEnds(b.CapDir)
 	if !okU || !okV || !okS || !okC {
 		return 0, false
 	}
-	n := proofbound.IvVec3Cross(tagU, tagV)
+	// Every input is a float, so each step up to the square roots is exact
+	// dyadic arithmetic: no interval has any width and no fraction needs reducing.
+	n := proofarith.DvCross(tagU, tagV)
 
 	// The bilinear patch's own normal N(u, v) = C0 + u·Cu + v·Cv, exactly.
-	p0 := proofbound.IvVec3Sub(a1, a0)
-	dp := proofbound.IvVec3Sub(proofbound.IvVec3Sub(b1, b0), p0)
-	r0 := proofbound.IvVec3Sub(b0, a0)
-	c0, cu, cv := proofbound.IvVec3Cross(p0, r0), proofbound.IvVec3Cross(p0, dp), proofbound.IvVec3Cross(dp, r0)
+	p0 := proofarith.DvSub(a1, a0)
+	dp := proofarith.DvSub(proofarith.DvSub(b1, b0), p0)
+	r0 := proofarith.DvSub(b0, a0)
+	c0, cu, cv := proofarith.DvCross(p0, r0), proofarith.DvCross(p0, dp), proofarith.DvCross(dp, r0)
 
 	// |N| from below: the constant term's own length, less what the two affine
 	// terms can take from it anywhere in the unit square.
-	baseLen, okB := proofbound.IntervalSqrt(proofbound.IvVec3NormSq(c0))
-	uLen, okU := proofbound.IntervalSqrt(proofbound.IvVec3NormSq(cu))
-	vLen, okV := proofbound.IntervalSqrt(proofbound.IvVec3NormSq(cv))
-	tagLen, okL := proofbound.IntervalSqrt(proofbound.IvVec3NormSq(n))
+	length := func(v proofarith.DyV3) (proofbound.RatInterval, bool) {
+		return proofbound.IntervalSqrt(proofbound.PointInterval(proofarith.DvDot(v, v).Rat()))
+	}
+	baseLen, okB := length(c0)
+	uLen, okU := length(cu)
+	vLen, okV := length(cv)
+	tagLen, okL := length(n)
 	if !okB || !okU || !okV || !okL {
 		return 0, false
 	}
@@ -220,13 +225,13 @@ func PlaneDeparture(tagUVec, tagVVec r3.Vec, b PatchBuilt) (float64, bool) {
 	// |n × N| from above, coefficient by coefficient: the cross with the held
 	// normal is taken on each exact coefficient BEFORE anything is bounded, so
 	// the cancellation the near-planar quad carries survives into the answer.
-	crossSq := new(big.Rat)
-	k0, ku, kv := proofbound.IvVec3Cross(n, c0), proofbound.IvVec3Cross(n, cu), proofbound.IvVec3Cross(n, cv)
+	var crossSq proofarith.Dyadic
+	k0, ku, kv := proofarith.DvCross(n, c0), proofarith.DvCross(n, cu), proofarith.DvCross(n, cv)
 	for i := range 3 {
-		comp := proofbound.RatAdd(proofbound.IntervalAbsUpper(k0[i]), proofbound.IntervalAbsUpper(ku[i]), proofbound.IntervalAbsUpper(kv[i]))
-		crossSq.Add(crossSq, new(big.Rat).Mul(comp, comp))
+		comp := proofarith.DyAdd(proofarith.DyAdd(proofarith.DyAbs(k0[i]), proofarith.DyAbs(ku[i])), proofarith.DyAbs(kv[i]))
+		crossSq = proofarith.DyAdd(crossSq, proofarith.DyMul(comp, comp))
 	}
-	crossLen, okX := proofbound.IntervalSqrt(proofbound.PointInterval(crossSq))
+	crossLen, okX := proofbound.IntervalSqrt(proofbound.PointInterval(crossSq.Rat()))
 	if !okX {
 		return 0, false
 	}
@@ -244,19 +249,24 @@ func PlaneDeparture(tagUVec, tagVVec r3.Vec, b PatchBuilt) (float64, bool) {
 	return proofbound.UpRound(math.Asin(held)), true
 }
 
+// dyVecOf lifts v exactly, reporting false for a non-finite component.
+func dyVecOf(v r3.Vec) (proofarith.DyV3, bool) {
+	x, okX := proofarith.DyOf(v.X)
+	y, okY := proofarith.DyOf(v.Y)
+	z, okZ := proofarith.DyOf(v.Z)
+	return proofarith.DyV3{x, y, z}, okX && okY && okZ
+}
+
 // straightEnds encloses one straight directrix's two held ruling endpoints,
 // which is everything the flat derivation reads off it. A directrix the body
 // publishes as anything but a `Line3` carrying exactly two ends is refused.
-func straightEnds(ref DirectrixRef) (proofbound.IvVec3, proofbound.IvVec3, bool) {
+func straightEnds(ref DirectrixRef) (proofarith.DyV3, proofarith.DyV3, bool) {
 	if !ref.Straight || len(ref.Ends) != 2 {
-		return proofbound.IvVec3{}, proofbound.IvVec3{}, false
+		return proofarith.DyV3{}, proofarith.DyV3{}, false
 	}
-	first, okF := proofbound.IvVec3Of(ref.Ends[0])
-	second, okS := proofbound.IvVec3Of(ref.Ends[1])
-	if !okF || !okS {
-		return proofbound.IvVec3{}, proofbound.IvVec3{}, false
-	}
-	return first, second, true
+	first, okF := dyVecOf(ref.Ends[0])
+	second, okS := dyVecOf(ref.Ends[1])
+	return first, second, okF && okS
 }
 
 // ConeDeparture is the derivation stated in this file's own comment,
