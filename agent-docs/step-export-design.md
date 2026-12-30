@@ -242,8 +242,10 @@ representation through the same rigid placement as a solid part.
   one plane and wind one way about it are one face, bounded by their outline: the outer loop, then a `FACE_BOUND` per
   hole. A vertex whose only two neighbours lie exactly opposite each other on one line through it is dropped from both
   faces there, unless that would leave a loop of two sides or a second side between the neighbours. Both tests are exact,
-  so the faces cover the triangles' surface and no bound changes. A region whose outline passes a vertex twice, and
-  every other triangle, is written as triangles. `NewFacetedSTEPFile` and the body wire write one face per triangle,
+  so the faces cover the triangles' surface. A region whose outline passes a vertex twice, and every other triangle, is
+  written as triangles. The writer then splits each face of more than three corners with the reader's own triangulation
+  (`stepbrep.TriangulatePlanar`); where one does not give every triangle wound the face's way, the whole body is written
+  as triangles. `NewFacetedSTEPFile` and the body wire write one face per triangle,
   since the wire's bound describes the mesh its receiver reads.
 - Name each faceted solid face `decad:face:<k>`, k in decimal without leading zeros: the facet's
   source face (`Mesh.SourceFaces`) numbered from 0 by first appearance in the plan's triangle order, restarting for

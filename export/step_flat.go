@@ -2,10 +2,13 @@ package export
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/edgetable"
+	"github.com/lestrrat-3d/decad/internal/polytri"
 	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/stepbrep"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -46,7 +49,7 @@ func (plan stepPlan) facets(ctx context.Context, normals []r3.Vec) (stepFacets, 
 // flatFacets states the faces of the plan's mesh with each flat source face whole: the connected triangles of one
 // source face that lie exactly on one plane, wound one way, become one face bounded by the triangles' outline. A vertex
 // left between two sides of one straight line is dropped from both faces that meet there. Every other triangle stays a
-// face. The faces cover the same surface as the triangles, so no bound changes. Faces follow the order of their first
+// face. The faces cover the same surface as the triangles. Faces follow the order of their first
 // triangles. The mesh must have passed checkMesh.
 func flatFacets(ctx context.Context, plan stepPlan, normals []r3.Vec) (stepFacets, error) {
 	vertices, triangles := plan.vertices, plan.triangles
@@ -103,7 +106,60 @@ func flatFacets(ctx context.Context, plan stepPlan, normals []r3.Vec) (stepFacet
 		return triangleFacets(plan, normals), nil
 	}
 	dropStraightVertices(vertices, out)
+	ok, err := facetsReadBack(ctx, vertices, out)
+	if err != nil {
+		return stepFacets{}, err
+	}
+	if !ok {
+		return triangleFacets(plan, normals), nil
+	}
 	return out, nil
+}
+
+// facetsReadBack reports whether the reader splits every face of more than three corners into triangles that cover it.
+// The reader works in floating point, where a hole far smaller than its distance from the face's first corner can lose
+// its direction, so the writer asks the reader's own triangulation and requires one triangle per corner, two more per
+// hole, less two, each wound the face's way by exact arithmetic. The check only rejects: a plan with one face that fails
+// it is written as triangles.
+func facetsReadBack(ctx context.Context, vertices []r3.Vec, facets stepFacets) (bool, error) {
+	for _, face := range facets.faces {
+		if len(face.loops) == 1 && len(face.loops[0]) == 3 {
+			continue
+		}
+		rings := make([][]r3.Vec, len(face.loops))
+		corners := 0
+		for l, loop := range face.loops {
+			rings[l] = make([]r3.Vec, len(loop))
+			for k, v := range loop {
+				rings[l][k] = vertices[v]
+			}
+			corners += len(loop)
+		}
+		// The reader normalizes the axis it reads, which the writer states as face.normal.
+		normal, ok := face.normal.Normalize()
+		if !ok {
+			return false, nil
+		}
+		points, tris, err := stepbrep.TriangulatePlanar(ctx, rings[0], rings[1:], normal)
+		if errors.Is(err, polytri.ErrDegenerate) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if len(tris) != corners+2*(len(face.loops)-1)-2 {
+			return false, nil
+		}
+		across := proof.DyVec(normal)
+		for _, t := range tris {
+			a := proof.DyVec(points[t[0]])
+			side := proof.DvCross(proof.DvSub(proof.DyVec(points[t[1]]), a), proof.DvSub(proof.DyVec(points[t[2]]), a))
+			if proof.DvDot(side, across).Sign() <= 0 {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
 }
 
 // flatRegion reports whether every corner of the member triangles lies exactly on the first one's plane and every one of
