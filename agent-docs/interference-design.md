@@ -1114,12 +1114,17 @@ facet-contact audit included — serves every pair of the body that reaches the
 mesh path. Meshing per pair would mesh and audit a body in a 20-body star 19
 times, at 19 slightly different tolerances.
 
-A body in two or more pair jobs also has one facet cover index for the pair
-pass, built by the first pair that searches it and read by the others
-(`meshbool.WithCoverStore`, `meshbool.KeepCover`). This covers the shared mesh
-and a faceted body's held mesh, which every pair prepares from the same arrays.
-The index costs about a kilobyte a facet, about 60 MB for 54,780 facets, and
-is dropped when the pair pass ends.
+**Facet cover indexes.** A body in two or more pair jobs that reach past box
+separation has one facet cover index for the pair pass, built by the first pair
+that searches it and read by the others (`meshbool.WithCoverStore`,
+`meshbool.KeepCover`). Two kinds of mesh qualify, both held in the same vertex
+and triangle arrays for every pair: the shared mesh above, and a faceted body's
+held mesh. A moved or rebuilt operand has new arrays and builds its own, as does
+every other mesh. The index costs about a kilobyte a facet. The store holds at
+most 64 MiB of indexes, about one mesh of 60,000 facets, and only indexes of
+8 MiB or more, so that many small ones cannot take the room of a large one. An
+index it does not hold is built for each pair, and the store drops everything
+when the pair pass ends. The store changes no verdict and no bound.
 
 **The rule.** A body's chord is the least pair tolerance over its
 *candidate pairs*: the solid pairs, in §2's job list, whose bounds-inflated
