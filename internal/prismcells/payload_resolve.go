@@ -210,6 +210,17 @@ func ResolveAndBuildCutCrossing(ctx context.Context, budget *proofbound.WorkBudg
 		return prismrecord.Payload{}, false, nil
 	}
 
+	// A displaced wall must not reach one the scene saw it miss.
+	inA, inB := sceneDelta.Incoming(target.SectionDelta, tool.SectionDelta, reexpress.Delta)
+	mapped, ok := mappedLoop(reexpress, tool.Profile.Outer)
+	if !ok {
+		return prismrecord.Payload{}, false, nil
+	}
+	if free, err := NearMissClear(budget, []momentinput.LoopRecord{target.Profile.Outer}, mapped,
+		proofbound.AbsSumUpper(inA, inB)); err != nil || !free {
+		return prismrecord.Payload{}, false, err
+	}
+
 	// Point of no return (§3.4): every further problem is a genuine refusal,
 	// unless the cuts carry an amplified displacement (AmplifiedFallback).
 	if fallBack, err := AmplifiedFallback(sceneDelta.Amplified, AuditMergeSection(budget, target, merged)); fallBack || err != nil {
@@ -286,4 +297,30 @@ func ResolveAndBuildIntersectCrossing(ctx context.Context, budget *proofbound.Wo
 		return prismrecord.Payload{}, false, err
 	}
 	return result, true, nil
+}
+
+// mappedLoop is loop in operand A's frame, for a clearance reading: what the map
+// rounds is charged to no one, being far below the gaps read.
+func mappedLoop(re *Reexpression, loop momentinput.LoopRecord) (momentinput.LoopRecord, bool) {
+	rounding := 0.0
+	out := momentinput.LoopRecord{Segments: make([]momentinput.CurveSegment, len(loop.Segments))}
+	for i, segment := range loop.Segments {
+		switch s := segment.(type) {
+		case momentinput.LineSeg:
+			s.Start, s.End = re.place(&rounding, s.Start), re.place(&rounding, s.End)
+			out.Segments[i] = s
+		case momentinput.CircleSeg:
+			s.Center = re.place(&rounding, s.Center)
+			out.Segments[i] = s
+		case momentinput.ArcSeg:
+			s.Center, s.Start, s.End = re.place(&rounding, s.Center), re.place(&rounding, s.Start), re.place(&rounding, s.End)
+			if re.Reflected {
+				s.Start, s.End = s.End, s.Start
+			}
+			out.Segments[i] = s
+		default:
+			return momentinput.LoopRecord{}, false
+		}
+	}
+	return out, true
 }
