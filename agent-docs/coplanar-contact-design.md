@@ -1226,9 +1226,38 @@ B lies in `t`'s half-space, which lies in the open half-space of `s`, so B misse
 Every point of `X` lies outside B, so `X` stays on `R`'s boundary.
 
 The result records the side against `X`'s source group (`facetedrecord.CapSideRecord`), bound to its held mesh with an
-`occupancy.Binding` (`CapSideRecords`). Placement and scaling clear it, and every other rewrite allocates new held
+`occupancy.Binding` (`CapSideRecords`). Scaling clears it, and every other rewrite but the two below allocates new held
 arrays, so a copied record is never read. `booleaneval.capSides` reads a record only when every facet of the group
-lies in one face of the result, which becomes the side's face; a later `Union` carries it again.
+lies in one face of the result, which becomes the side's face; a later Boolean carries it again.
+
+**A Cut keeps a target side its tool passes through.** An unshifted live mesh `Cut` `A − B` with no replay and no fixed
+operand carries a global side `s` of A, on plane `P` with face `X`, when the result still holds `X`'s group and B is a
+through tool of `X`:
+
+- B is a straight prism with no section displacement or blend rounding;
+- B's sweep and both cap normals are exactly parallel to `s`'s normal, with one cap strictly on each side of `P`;
+- the box of B's held vertices, widened to hold its true solid, lies strictly inside `X`, deeper than `X`'s outline
+  reach, read in projection (`meshbool.ToolWithinFace`, §19.4 Claim P2);
+- the result's face borders a face of B, the outline the tool left. A face the `Cut` did not change shows no
+  footprint of the tool, so it carries nothing.
+
+The record claims no `KeptOutline`, since the outline is new. The read follows a finished `Cut`, so it runs under its
+own step cap, and running out carries no side.
+
+**Claim T.** `R = A − B` lies in A, so R lies in `s`'s closed half-space, and `R ∩ P ⊆ A ∩ P = cl(X)`. Near `P`, B is
+its section `S` swept along the normal, and `S` lies strictly inside `X`. A point of `P` inside `S` has a neighbourhood
+in B, so the regularized R misses it. Every other point of `cl(X)` is a limit of points of `X` outside `S`. So
+`R ∩ P = cl(X ∖ S)`, the closure of R's face in `P`.
+
+Any other `Cut` drops the side: a tool that ends in the plane, is tilted to it or reaches `X`'s outline can leave R
+touching `P` along a line away from that face, within the held rounding.
+
+**A placement moves a side.** A float placement `x ↦ Bx + t` of a faceted body, read as exact numbers, maps each global
+side `(O, N)` to `(BO + t, sign(det B)·cof(B)·N)`. The map is affine and invertible, so it takes the closed half-space
+to that half-space and the face to the moved face. It carries `KeptOutline`: each vertex keeps standing for the image of
+its true point, within a bound no smaller. An exact rotation copy, a bounded replay, a scale, a placement whose mesh
+is rebuilt, and every local side (§20.2), whose regions are boxes of the unplaced operands, drop the record. The pair
+is still read by §19.1: a turn that rounds a held corner of the face off the moved plane declines it (item 2).
 
 **Kept outline.** A faceted face's outline corners read with the weak radius of `agent-docs/flush-contact-design.md`
 §4.3, `√3·(w₁ + w₂)/sin φ`. A lofted cap's outline borders one ruled wall facet per chord, and consecutive chords meet
@@ -1292,7 +1321,8 @@ verdicts read before it joined.
 | A face of A near `K` that crosses `P`, such as a post standing beside the boss | the held check of §19.1 item 3, and no claim of §20.2 |
 | A curved wall near `K` other than a retained cylinder, a wall whose tag departs or carries a charge, or a cylinder whose axis lies along `P` | no leaving wall |
 | Two operands that both state only local sides | §20.2 needs one payload side for `K` |
-| A carried side of a shifted, replayed or fixed-tool `Union` | §20.1 reads the unshifted live attempt only |
+| A carried side of a shifted, replayed or fixed-tool `Union` or `Cut` | §20.1 reads the unshifted live attempt only |
+| A moved body whose turn takes a held corner of the side's face off the moved plane | §19.1 item 2 |
 | A tangent or shallow cap overlap | no deep point (§19.4) |
 
 A local side reads A's own outline with §4.3's corner radius of `agent-docs/flush-contact-design.md`. Without its

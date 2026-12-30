@@ -116,7 +116,7 @@ func (ff *FlushFaces) localOutline(k int, side CapSide, held flushface.Outline,
 }
 
 func contactRegion(op *flushOperand) (*flushface.ContactRegion, bool) {
-	_, pad, ok := heldRegionWithPad(op)
+	_, pad, ok := heldRegionWithPad(op, nil)
 	if !ok {
 		return nil, false
 	}

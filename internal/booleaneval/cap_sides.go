@@ -1,14 +1,17 @@
 package booleaneval
 
 import (
+	"context"
 	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -169,6 +172,122 @@ func unionCapSides(sa, sb []meshbool.CapSide, facesA, facesB []*topo.Face, ma, m
 	carry(sa, sb, facesA, 0, ma, bmA)
 	carry(sb, sa, facesB, len(facesA), mb, bmB)
 	return out
+}
+
+// targetCapSidesWork caps the steps of targetCapSides, which reads one face and one operand box per side.
+const targetCapSidesWork = 1 << 20
+
+// targetCapSides returns the target's cap sides that hold for a Cut's result (§20.1): tool is a straight prism that
+// sweeps along the side's normal through the side's plane and lies strictly inside the side's face, and the result's
+// face holds the outline the tool left. faces are the target's, so a source group at or past len(faces) is the tool's.
+// The read follows a Cut that already succeeded, so it runs under its own step cap: running out carries no side, and
+// only the cancellation of ctx is an error.
+func targetCapSides(ctx context.Context, sides []meshbool.CapSide, faces []*topo.Face, tool *topo.Body,
+	bm, bmTool *meshbool.BoolMesh, st *meshbool.StitchedMesh) ([]facetedrecord.CapSideRecord, error) {
+	budget := proofbound.NewWallWorkBudget(targetCapSidesWork)
+	spend := budget.StepFn
+	budget.StepFn = func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return spend()
+	}
+	var out []facetedrecord.CapSideRecord
+	for _, s := range sides {
+		// One step per side sees exhaustion and cancellation before the next one is read.
+		if err := budget.Step(); err != nil {
+			break
+		}
+		group := slices.Index(faces, s.Face)
+		if group < 0 || s.Region != nil || len(s.Excluded) != 0 || !sweptThrough(tool, s) {
+			continue
+		}
+		within, err := meshbool.ToolWithinFace(budget, bm, bmTool, s.Face)
+		if err == nil && within {
+			// A face the Cut left unchanged does not show the tool's footprint, which its outline must state (§19.4).
+			// That outline is new, so the record claims no kept outline.
+			within, err = boundsTool(budget, st, group, len(faces))
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		if err != nil {
+			break
+		}
+		if within {
+			out = append(out, facetedrecord.CapSideRecord{Group: group, O: s.O, N: s.N})
+		}
+	}
+	return out, ctx.Err()
+}
+
+// boundsTool reports whether some edge of the result's group borders a group of the tool, one at or past firstTool.
+func boundsTool(budget *proofbound.WorkBudget, st *meshbool.StitchedMesh, group, firstTool int) (bool, error) {
+	edges := map[[2]int]bool{}
+	for t, tri := range st.Tris {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
+		if st.Src[t] != group {
+			continue
+		}
+		for k := range 3 {
+			edges[[2]int{tri[k], tri[(k+1)%3]}] = true
+		}
+	}
+	for t, tri := range st.Tris {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
+		if st.Src[t] < firstTool {
+			continue
+		}
+		for k := range 3 {
+			if edges[[2]int{tri[(k+1)%3], tri[k]}] {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// sweptThrough reports whether tool is a straight prism with an undisplaced section whose sweep and cap normals are
+// exactly parallel to side s's normal, with one cap strictly on each side of s's plane.
+func sweptThrough(tool *topo.Body, s meshbool.CapSide) bool {
+	p, ok := tool.Payload.(prismrecord.Payload)
+	if !ok || p.SurfaceResult || p.SectionDelta != 0 || p.Rounded != nil {
+		return false
+	}
+	caps := meshbool.SlabCapSides(recordCaps(tool))
+	if len(caps) != 2 {
+		return false
+	}
+	basis, n := p.Xform.Basis(), p.Frame.N()
+	sweep := [3]*big.Rat{new(big.Rat), new(big.Rat), new(big.Rat)}
+	for i, column := range []r3.Vec{basis.EX, basis.EY, basis.EZ} {
+		c, ok := massmoment.ExactVec(column)
+		if !ok {
+			return false
+		}
+		w := new(big.Rat).SetFloat64([3]float64{n.X, n.Y, n.Z}[i])
+		if w == nil {
+			return false
+		}
+		for k := range sweep {
+			sweep[k].Add(sweep[k], new(big.Rat).Mul(c[k], w))
+		}
+	}
+	// A vector parallel to s.N is one whose two cross products with it vanish.
+	if !ratParallel(sweep, s.N) || !ratParallel(caps[0].N, s.N) {
+		return false
+	}
+	side0 := ratDot3(s.N, ratSub3(caps[0].O, s.O)).Sign()
+	return side0*ratDot3(s.N, ratSub3(caps[1].O, s.O)).Sign() < 0
+}
+
+func ratParallel(a, b [3]*big.Rat) bool {
+	neg := [3]*big.Rat{new(big.Rat).Neg(b[0]), new(big.Rat).Neg(b[1]), new(big.Rat).Neg(b[2])}
+	return ratParallelSameWay(a, b) || ratParallelSameWay(a, neg)
 }
 
 // intersectCapSides binds a source-supported plane on which the two
