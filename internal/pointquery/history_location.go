@@ -60,13 +60,17 @@ func (w historyWalk) locate(ctx context.Context, n *topo.Body) (Location, error)
 	}
 	if !ok {
 		if rp, ok := n.Payload.(revolveplan.Payload); ok && rp.Full && !rp.SurfaceResult &&
-			rp.SectionDelta > 0 && len(rp.SourceSideOrigins) > 0 && n.PrivateShift == nil && len(n.OperationWarnings) == 0 {
+			(rp.SectionDelta > 0 || rp.ArcCapSides) && len(rp.SourceSideOrigins) > 0 && n.PrivateShift == nil &&
+			len(n.OperationWarnings) == 0 {
 			kind, inputs, ok, err := w.src.RecordedProducer(w.budget, n)
 			if err != nil {
 				return Undecided, err
 			}
 			if ok && kind == meshbool.OpIntersect && len(inputs) == 2 {
 				return w.intersect(ctx, inputs)
+			}
+			if ok && kind == meshbool.OpUnion && rp.ArcCapSides {
+				return w.union(ctx, inputs)
 			}
 		}
 		return w.moved(ctx, n, kept)

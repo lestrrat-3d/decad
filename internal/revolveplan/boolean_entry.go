@@ -45,9 +45,22 @@ func PrepareCommonAxis(ctx context.Context, op meshbool.OperationKind,
 // The first try keeps the pieces, because the numbers in the names of the result's faces count them.
 func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Payload,
 	source func(prismcells.Origin) ([]provenance.Ref, bool, error)) (Payload, bool, bool, error) {
+	return reducePair(ctx, op, ra, rb, source, false)
+}
+
+// ReduceRing is ReduceCommonAxis where one record stands for a ring prism about the axis
+// (agent-docs/coplanar-contact-design.md §29.5, "A ring about the axis"). It also restates a loop that keeps a cut
+// charge where a line meets a circle at an exact point (prismcells.ExactLineCircleLoop).
+func ReduceRing(ctx context.Context, op meshbool.OperationKind, ra, rb Payload,
+	source func(prismcells.Origin) ([]provenance.Ref, bool, error)) (Payload, bool, bool, error) {
+	return reducePair(ctx, op, ra, rb, source, true)
+}
+
+func reducePair(ctx context.Context, op meshbool.OperationKind, ra, rb Payload,
+	source func(prismcells.Origin) ([]provenance.Ref, bool, error), ring bool) (Payload, bool, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	unpaired := false
-	result, ok, empty, err := reduceCommonAxis(ctx, budget, op, ra, rb, source, false, &unpaired)
+	result, ok, empty, err := reduceCommonAxis(ctx, budget, op, ra, rb, source, false, ring, &unpaired)
 	if err != nil || ok || !unpaired {
 		return result, ok, empty, err
 	}
@@ -69,7 +82,7 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 		}
 		origin.Segment = owner[origin.Segment]
 		return source(origin)
-	}, false, new(bool))
+	}, false, ring, new(bool))
 }
 
 // ClipSameSweep is ReduceCommonAxis for two records that sweep their meridians over one and the same span, partial
@@ -77,13 +90,14 @@ func ReduceCommonAxis(ctx context.Context, op meshbool.OperationKind, ra, rb Pay
 // The meridians alone decide the result, and it keeps a's span and end angles.
 func ClipSameSweep(ctx context.Context, op meshbool.OperationKind, a, b Payload,
 	source func(prismcells.Origin) ([]provenance.Ref, bool, error)) (Payload, bool, bool, error) {
-	return reduceCommonAxis(ctx, proofbound.NewWorkBudget(ctx), op, a, b, source, true, new(bool))
+	return reduceCommonAxis(ctx, proofbound.NewWorkBudget(ctx), op, a, b, source, true, false, new(bool))
 }
 
 // reduceCommonAxis is one try of ReduceCommonAxis. It sets unpaired where it misses because the coincident edges of the
 // two meridians do not pair.
 func reduceCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op meshbool.OperationKind, ra, rb Payload,
-	source func(prismcells.Origin) ([]provenance.Ref, bool, error), sameSweep bool, unpaired *bool) (Payload, bool, bool, error) {
+	source func(prismcells.Origin) ([]provenance.Ref, bool, error), sameSweep, ring bool,
+	unpaired *bool) (Payload, bool, bool, error) {
 	mirrored := !sameSweep && !CommonAxisPair(ra, rb)
 	var mirror r3.Transform
 	if mirrored {
@@ -203,6 +217,15 @@ func reduceCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op mes
 		}
 		if ok {
 			profile.Outer.Segments, cutDelta, pieces = exact, 0, from
+		}
+	}
+	if ring && cutDelta != 0 && reexpress.Delta == 0 && sceneDelta.Crossing == 0 {
+		exact, ok, err := prismcells.ExactLineCircleLoop(budget, tags, chain, profile.Outer.Segments)
+		if err != nil {
+			return Payload{}, false, false, err
+		}
+		if ok {
+			profile.Outer.Segments, cutDelta = exact, 0
 		}
 	}
 	if err := prismcells.AuditMergeSection(budget, ra.Meridian(), profile); err != nil {

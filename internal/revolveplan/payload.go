@@ -107,6 +107,10 @@ type Payload struct {
 	// own partial segments: no rebuilt input walk, re-expression or crossing displaced any other recorded point.
 	// TrimEndCharge reads the trim charges only under it. A path replacing Profile or SectionDelta must clear it.
 	SectionCutsOnly bool
+	// ArcCapSides lets a flat face of this Revolve be a cap side (booleaneval.capSides) where a meridian arc or circle
+	// lies wholly to one side of it. Only the ring Union sets it (agent-docs/coplanar-contact-design.md §19.2): the
+	// operands it replaces had a mesh that needed no shift there.
+	ArcCapSides bool
 	// Carriers states the error of each meridian segment's line or circle and of each corner (CarrierRecord). Nil on a
 	// displaced meridian means that only SectionDelta is known, and no operation may rewrite it.
 	Carriers *prismrecord.CarrierRecord

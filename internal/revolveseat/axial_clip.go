@@ -85,7 +85,7 @@ func AxialClip(ctx context.Context, op meshbool.OperationKind, target, tool *top
 	if !exact0 || !exact1 {
 		return none, false, nil
 	}
-	stand, ok, err := m.standIn(ctx, rp, f0, f1, 2*math.Ceil(rho))
+	stand, ok, err := m.standIn(ctx, rp, f0, f1, 0, 2*math.Ceil(rho))
 	if err != nil || !ok {
 		return none, false, err
 	}

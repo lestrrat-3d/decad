@@ -23,7 +23,7 @@ import (
 //   - a plain loft, whose walls are ruled between its two sections, with neither a fillet, a bore, a join gap nor a
 //     construction displacement on its record, which meshbool.SlabCapSides then requires to lie on parallel planes;
 //   - a revolve whose recorded meridian is the one it denotes, or one a trim displaced only at its cut ends, which
-//     meshbool.RevolveCapSides then requires to be straight;
+//     meshbool.RevolveCapSides then requires to be straight unless ArcCapSides admits its arcs;
 //   - a mesh Union result that carried an operand's cap side (§20.1, facetedrecord.Payload.CapSideRecords).
 //
 // A sheet result has no solid to bound.
@@ -42,7 +42,7 @@ func capSides(owner *topo.Body) []meshbool.CapSide {
 		if err != nil {
 			return nil
 		}
-		return meshbool.RevolveCapSides(topobuild.Faces(owner), charge)
+		return meshbool.RevolveCapSides(topobuild.Faces(owner), charge, p.ArcCapSides)
 	case facetedrecord.Payload:
 		return facetedCapSides(owner, p, nil)
 	}
