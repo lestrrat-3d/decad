@@ -30,15 +30,13 @@ func CoplanarClip(edge [2]proof.Xpt, xta [3]proof.Xpt, n proof.Xpt) (ClipPiece, 
 	return scratch.clip(edge, xta, n)
 }
 
-// clipProjectionScratch holds the two projected coordinates of each triangle
-// corner and edge endpoint. Each clip overwrites the coordinates.
+// clipProjectionScratch holds the rational headers of the projected triangle
+// corners and edge endpoints. Each clip overwrites them, and fills them only
+// where a float cache cannot decide a sign.
 type clipProjectionScratch [5][2]big.Rat
 
 func (s *clipProjectionScratch) project(p proof.Xpt, u, v, i int) Xp2 {
-	return NewXP2(
-		proof.RatFrac(&s[i][0], XIntCoordOf(p, u), p.W),
-		proof.RatFrac(&s[i][1], XIntCoordOf(p, v), p.W),
-	)
+	return newDeferredXP2(XIntCoordOf(p, u), XIntCoordOf(p, v), p.W, &s[i][0], &s[i][1])
 }
 
 func (s *clipProjectionScratch) clip(edge [2]proof.Xpt, xta [3]proof.Xpt, n proof.Xpt) (ClipPiece, bool, error) {
@@ -53,58 +51,72 @@ func (s *clipProjectionScratch) clip(edge [2]proof.Xpt, xta [3]proof.Xpt, n proo
 	if ccw == 0 {
 		return ClipPiece{}, false, fmt.Errorf(`%w: a coplanar clip met a degenerate facet`, decaderr.ErrBooleanFailed)
 	}
-	lo := ClipFrac{Num: big.NewInt(0), Den: big.NewInt(1)}
-	hi := ClipFrac{Num: big.NewInt(1), Den: big.NewInt(1)}
+	// side[i] is the side of the triangle's edge i each end lies on: positive
+	// inside, zero on that edge's line.
+	var side [3][2]int
 	for i := range 3 {
 		e0, e1 := tri[i], tri[(i+1)%3]
-		sa, sb := Cross2xSign(e0, e1, a), Cross2xSign(e0, e1, b)
-		if ccw < 0 {
-			sa, sb = -sa, -sb
-		}
-		switch {
-		case sa >= 0 && sb >= 0:
-			continue
-		case sa < 0 && sb < 0:
+		sa, sb := ccw*Cross2xSign(e0, e1, a), ccw*Cross2xSign(e0, e1, b)
+		if sa < 0 && sb < 0 {
 			return ClipPiece{}, false, nil
 		}
-		// Exactly one sign is negative, so t = -fa/(fb - fa) is defined.
-		// Use the rational components only as multiplication operands.
-		fa, fb := Cross2x(e0, e1, a), Cross2x(e0, e1, b)
-		var num, den big.Int
-		num.Mul(fa.Num(), fb.Denom())
-		den.Mul(fb.Num(), fa.Denom())
-		den.Sub(&den, &num)
-		num.Neg(&num)
-		t := ClipFrac{Num: &num, Den: &den}
-		if t.Den.Sign() < 0 {
-			t.Num.Neg(t.Num)
-			t.Den.Neg(t.Den)
+		side[i] = [2]int{sa, sb}
+	}
+	for i := range 3 {
+		// Both ends on one triangle edge's line: the piece would run along
+		// the triangle's boundary, which is no cut.
+		if side[i] == [2]int{} {
+			return ClipPiece{}, false, nil
 		}
+	}
+	lo := ClipFrac{Num: big.NewInt(0), Den: big.NewInt(1)}
+	hi := ClipFrac{Num: big.NewInt(1), Den: big.NewInt(1)}
+	var loCut, hiCut bool
+	for i := range 3 {
+		sa, sb := side[i][0], side[i][1]
+		if sa >= 0 && sb >= 0 {
+			continue
+		}
+		// Exactly one sign is negative, so t = fa/(fa - fb) is defined. fa
+		// and fb share one factor and each keeps its own point's weight.
+		fa, fb := EdgeCross2Fracs(tri[i], tri[(i+1)%3], a, b)
+		num, den := new(big.Int).Mul(fa.Num, fb.Den), new(big.Int).Mul(fb.Num, fa.Den)
+		den.Sub(num, den)
+		if den.Sign() < 0 {
+			num.Neg(num)
+			den.Neg(den)
+		}
+		if g := new(big.Int).GCD(nil, nil, new(big.Int).Abs(num), den); g.Cmp(big.NewInt(1)) > 0 {
+			num.Quo(num, g)
+			den.Quo(den, g)
+		}
+		t := ClipFrac{Num: num, Den: den}
 		if sa < 0 {
 			if CmpClipFrac(t, lo) > 0 {
-				lo = t
+				lo, loCut = t, true
 			}
 			continue
 		}
 		if CmpClipFrac(t, hi) < 0 {
-			hi = t
+			hi, hiCut = t, true
 		}
 	}
 	if CmpClipFrac(lo, hi) >= 0 || (CompareCoord(edge[0], edge[1], 0) == 0 &&
 		CompareCoord(edge[0], edge[1], 1) == 0 && CompareCoord(edge[0], edge[1], 2) == 0) {
 		return ClipPiece{}, false, nil
 	}
-	piece := ClipPiece{P0: edge[0], P1: edge[1]}
-	if lo.Num.Sign() != 0 {
+	// A cut end lies on the edge that cut it. An end that is the edge's own lies
+	// on the boundary when some side reads zero there.
+	piece := ClipPiece{P0: edge[0], P1: edge[1], P0OnA: loCut, P1OnA: hiCut}
+	if loCut {
 		piece.P0 = proof.Xlerp(edge[0], edge[1], lo.Num, lo.Den)
 	}
-	if hi.Num.Cmp(hi.Den) != 0 {
+	if hiCut {
 		piece.P1 = proof.Xlerp(edge[0], edge[1], hi.Num, hi.Den)
 	}
-	if SegAlongEdge(piece.P0, piece.P1, xta, n) >= 0 {
-		return ClipPiece{}, false, nil
+	for i := range 3 {
+		piece.P0OnA = piece.P0OnA || side[i][0] == 0
+		piece.P1OnA = piece.P1OnA || side[i][1] == 0
 	}
-	piece.P0OnA = OnTriBoundary(piece.P0, xta, n)
-	piece.P1OnA = OnTriBoundary(piece.P1, xta, n)
 	return piece, true, nil
 }

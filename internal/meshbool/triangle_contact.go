@@ -840,6 +840,9 @@ func PlaneSide(a, b, p, n proof.Xpt) int {
 		a.W.Sign() > 0 && b.W.Sign() > 0 && p.W.Sign() > 0 && n.W.Sign() > 0 {
 		// Cross-product normalization only removes a positive power of two,
 		// so its unnormalized numerator has the same dot-product sign.
+		if s, ok := planeSideFloat(a, b, p, n); ok {
+			return s
+		}
 		u, v := proof.Xsub(b, a), proof.Xsub(p, a)
 		var x, y, term, sum big.Int
 		x.Mul(u.Y, v.Z)
