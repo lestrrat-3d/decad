@@ -205,6 +205,13 @@ func XptFloatGap(p Xpt, v r3.Vec) (float64, bool) {
 // Dyadic: the same point meshbool.ExactRigidImage builds through big.Rat, in
 // the same homogeneous spelling (XhpOfDyadics then XhpStripTwosOwned).
 func ExactAffineImage(ex, ey, ez, t, p r3.Vec) Xpt {
+	d := DyAffineImage(ex, ey, ez, t, p)
+	return Xpt(XhpStripTwosOwned(XhpOfDyadics(d[0], d[1], d[2])))
+}
+
+// DyAffineImage is ExactAffineImage's point as three Dyadic coordinates, which
+// allocate nothing while each fits a Dyadic's inline mantissa.
+func DyAffineImage(ex, ey, ez, t, p r3.Vec) DyV3 {
 	px, py, pz := MustDyOf(p.X), MustDyOf(p.Y), MustDyOf(p.Z)
 	coord := func(cx, cy, cz, tc float64) Dyadic {
 		s := DyMul(MustDyOf(cx), px)
@@ -212,8 +219,23 @@ func ExactAffineImage(ex, ey, ez, t, p r3.Vec) Xpt {
 		s = DyAdd(s, DyMul(MustDyOf(cz), pz))
 		return DyAdd(s, MustDyOf(tc))
 	}
-	return Xpt(XhpStripTwosOwned(XhpOfDyadics(
+	return DyV3{
 		coord(ex.X, ey.X, ez.X, t.X),
 		coord(ex.Y, ey.Y, ez.Y, t.Y),
-		coord(ex.Z, ey.Z, ez.Z, t.Z))))
+		coord(ex.Z, ey.Z, ez.Z, t.Z),
+	}
+}
+
+// Vec is d rounded to the nearest float per coordinate, ties to even: the
+// vertex Xpt.Vec gives for the same point.
+func (d DyV3) Vec() r3.Vec {
+	x, _ := d[0].Float64()
+	y, _ := d[1].Float64()
+	z, _ := d[2].Float64()
+	return r3.Vec{X: x, Y: y, Z: z}
+}
+
+// Denotes reports whether the finite float vertex v is exactly the point d.
+func (d DyV3) Denotes(v r3.Vec) bool {
+	return DyCmp(d[0], MustDyOf(v.X)) == 0 && DyCmp(d[1], MustDyOf(v.Y)) == 0 && DyCmp(d[2], MustDyOf(v.Z)) == 0
 }

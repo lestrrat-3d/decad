@@ -136,7 +136,9 @@ func splitCollapsed(ctx context.Context, step func() error, m *StitchedMesh, fro
 // is held as vertex remap[i], or as vertex i when remap is nil.
 type roundedFrom struct {
 	exact []proof.Xpt
-	remap []int
+	// exactOf is RoundedMesh.ExactOf.
+	exactOf func(int) proof.Xpt
+	remap   []int
 	// drawn is RoundedMesh.Drawn.
 	drawn bool
 }
@@ -154,7 +156,7 @@ func (r roundedFrom) moves(ctx context.Context, step func() error, m *StitchedMe
 			out[v] = 0
 		}
 	}
-	for i, p := range r.exact {
+	for i := range r.sources(m) {
 		if i%256 == 0 {
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -171,12 +173,30 @@ func (r roundedFrom) moves(ctx context.Context, step func() error, m *StitchedMe
 		if !wanted {
 			continue
 		}
+		var p proof.Xpt
+		if r.exact != nil {
+			p = r.exact[i]
+		} else {
+			p = r.exactOf(i)
+		}
 		if gap := CoordDistance(p, m.Verts[v]); gap.Sign() > 0 {
 			g, _ := gap.Float64()
 			out[v] = max(d, proofbound.Radius3D(proofbound.ProvenUpRound(g)))
 		}
 	}
 	return out, nil
+}
+
+// sources is the number of vertices that have an exact point, zero where the
+// rounding kept none. ExactOf stands for one point per vertex before the remap.
+func (r roundedFrom) sources(m *StitchedMesh) int {
+	switch {
+	case r.exact != nil || r.exactOf == nil:
+		return len(r.exact)
+	case r.remap != nil:
+		return len(r.remap)
+	}
+	return len(m.Verts)
 }
 
 // flattenedByRounding returns those of the nearly flat facets that the rounding
@@ -188,7 +208,7 @@ func (m *StitchedMesh) flattenedByRounding(ctx context.Context, step func() erro
 	if from.drawn {
 		return facets, nil
 	}
-	if len(facets) == 0 || len(from.exact) == 0 {
+	if len(facets) == 0 || from.sources(m) == 0 {
 		return nil, nil
 	}
 	moves, err := from.moves(ctx, step, m, facets)
@@ -230,6 +250,8 @@ func squareRat(f float64) *big.Rat {
 // Drawn marks a tessellation of exact faces. It chose its own facets, so one
 // within flatUlps of a line is never geometry the caller asked for, and counts as
 // flattened by the rounding of the corners without any Exact.
+// ExactOf, read where Exact is nil, builds vertex v's point. It runs only for a
+// corner of a nearly flat facet that asks how far it moved.
 // Dropped holds the facets a rebuild's weld collapsed. RebuildRounded sets it
 // and does not read it.
 type RoundedMesh struct {
@@ -240,6 +262,7 @@ type RoundedMesh struct {
 	Moved       []bool
 	Allow       []float64
 	Exact       []proof.Xpt
+	ExactOf     func(v int) proof.Xpt
 	Drawn       bool
 	// SplitArea and SplitVolume are set on a rebuilt mesh. They bound the change
 	// in surface area and in occupied volume that the splits of nearly flat
@@ -543,7 +566,7 @@ func rebuildWelded(ctx context.Context, step func() error, m RoundedMesh, hosts 
 		return m, false, err
 	}
 	stitched := &StitchedMesh{Verts: out.Verts, Tris: out.Tris, Src: out.Src}
-	splits, err := splitCollapsed(ctx, step, stitched, roundedFrom{exact: m.Exact, remap: remap, drawn: m.Drawn})
+	splits, err := splitCollapsed(ctx, step, stitched, roundedFrom{exact: m.Exact, exactOf: m.ExactOf, remap: remap, drawn: m.Drawn})
 	if err != nil {
 		return m, false, err
 	}

@@ -36,11 +36,13 @@ type PlacedMesh struct {
 	Held *topo.HeldCheck
 	// moved and axes are what Held scans, kept so Rebuild can restate it.
 	// allow is each vertex's rounding allowance, zero for an exact image. exact
-	// is the image each vertex was rounded from, dropped by a rebuild.
-	moved []bool
-	exact []proof.Xpt
-	allow []float64
-	axes  [3]r3.Vec
+	// is the image each vertex was rounded from, dropped by a rebuild. A placement
+	// that keeps no images sets exactOf, which builds the one a rebuild reads.
+	moved   []bool
+	exact   []proof.Xpt
+	exactOf func(int) proof.Xpt
+	allow   []float64
+	axes    [3]r3.Vec
 }
 
 // Rebuild gives every facet a plane again where rounding took it away
@@ -72,7 +74,7 @@ func (p *PlacedMesh) rebuild(src []int, round func(meshbool.RoundedMesh) (meshbo
 		return src, false, nil
 	}
 	m, changed, err := round(meshbool.RoundedMesh{
-		Verts: p.Verts, Tris: p.Tris, Src: src, VertexBound: p.VertexBound, Moved: p.moved, Allow: p.allow, Exact: p.exact})
+		Verts: p.Verts, Tris: p.Tris, Src: src, VertexBound: p.VertexBound, Moved: p.moved, Allow: p.allow, Exact: p.exact, ExactOf: p.exactOf})
 	if err != nil || !changed {
 		return src, false, err
 	}
@@ -84,7 +86,7 @@ func (p *PlacedMesh) rebuild(src []int, round func(meshbool.RoundedMesh) (meshbo
 		meshBound = max(meshBound, m.VertexBound[tri[0]], m.VertexBound[tri[1]], m.VertexBound[tri[2]])
 	}
 	p.Verts, p.Tris, p.VertexBound, p.moved, p.allow = m.Verts, m.Tris, m.VertexBound, m.Moved, m.Allow
-	p.exact = nil
+	p.exact, p.exactOf = nil, nil
 	p.MeshBound = meshBound
 	p.Grown = proofbound.AbsSumUpper(p.Grown, m.SplitLift)
 	if m.SplitArea > 0 {
@@ -223,7 +225,11 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 	maxTrans := math.Max(math.Abs(tr.X), math.Max(math.Abs(tr.Y), math.Abs(tr.Z)))
 	vertexAllow := make([]float64, len(verts))
 	extra := make([]float64, len(verts))
-	exact := make([]proof.Xpt, len(verts))
+	// Only a bounded replay keeps the exact images; its meter charges them.
+	var exact []proof.Xpt
+	if replay {
+		exact = make([]proof.Xpt, len(verts))
+	}
 	// denotes[i] records that the placed vertex is its exact image. The
 	// recorded check scans the facets around every other vertex.
 	denotes := make([]bool, len(verts))
@@ -242,6 +248,7 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 		if gap != nil {
 			extra[i] = proofbound.AbsSumUpper(proofbound.ProductUpper(gap.linear, maxAbs), gap.translation)
 		}
+		var image proof.DyV3
 		if replay {
 			var err error
 			exact[i], err = proof.ReplayExactAffineImage(ctx, basis.EX, basis.EY, basis.EZ, tr, v, replayExactMeter{budget})
@@ -253,8 +260,8 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 				return err
 			}
 		} else {
-			exact[i] = proof.ExactAffineImage(basis.EX, basis.EY, basis.EZ, tr, v)
-			next.Verts[i] = exact[i].Vec()
+			image = proof.DyAffineImage(basis.EX, basis.EY, basis.EZ, tr, v)
+			next.Verts[i] = image.Vec()
 		}
 		// An image that is itself a float, as a whole-number translation of whole-number coordinates is, has no
 		// rounding to allow for: the placed vertex is the exact image.
@@ -267,7 +274,7 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 					return err
 				}
 			} else {
-				same = proof.XptDenotes(exact[i], next.Verts[i])
+				same = image.Denotes(next.Verts[i])
 			}
 			if same {
 				vertexAllow[i] = 0
@@ -327,6 +334,11 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 		moved[i] = !same
 	}
 	next.moved, next.allow, next.exact, next.axes = moved, vertexAllow, exact, [3]r3.Vec{basis.EX, basis.EY, basis.EZ}
+	if !replay {
+		next.exactOf = func(i int) proof.Xpt {
+			return proof.ExactAffineImage(basis.EX, basis.EY, basis.EZ, tr, verts[i])
+		}
+	}
 	next.Held = heldScan(next.Verts, next.Tris, next.moved, next.axes, nil, meshbool.DroppedFacets{})
 	allow := 0.0
 	next.VertexBound = make([]float64, len(vertexBound))
