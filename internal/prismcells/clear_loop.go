@@ -53,39 +53,29 @@ func LoopsClear(budget *proofbound.WorkBudget, loop momentinput.LoopRecord, othe
 	return true, nil
 }
 
-// contactGap is the part of the coordinates' size under which two walls count as
-// touching, and a displacement as rounding. It is some thousands of ulps: far
-// above what placing and cutting a section rounds, and small against any gap at
-// coordinates far from the origin.
-const contactGap = 1e-12
-
-// NearMissClear reports whether every wall of tool that stays off a wall of
-// target on the held sections stays off it by more than displaced, so that no
-// displaced pair of walls meets where the arrangement saw none. Walls that touch
-// or cross are the arrangement's own, charged as its cuts
-// (agent-docs/prism-boolean-design.md Part G §3 A6). A displacement at rounding
-// size passes. With a larger one, a pair with a part of a circle must be clear.
+// NearMissClear reports whether every wall of tool stays off every wall of
+// target, the other operand's, by more than displaced, unless the two touch or
+// cross on the held sections. A pair counts as touching where its recorded
+// numbers touch exactly, or where met says the arrangement cut or joined those
+// two walls, which it charges as its cuts
+// (agent-docs/prism-boolean-design.md Part G §3 A6). Nothing is read as touching
+// by a tolerance. met takes the segment's index in its target loop and in tool.
 func NearMissClear(budget *proofbound.WorkBudget, target []momentinput.LoopRecord, tool momentinput.LoopRecord,
-	displaced float64) (bool, error) {
-	box, ok, err := loopBox(budget, tool)
-	if err != nil || !ok {
-		return displaced == 0, err
-	}
-	size := max(1, box.reach())
-	if displaced <= contactGap*size {
+	displaced float64, met func(loop, segment, toolSegment int) bool) (bool, error) {
+	if displaced == 0 {
 		return true, nil
 	}
-	gaps, ok := floatRats(contactGap*size, proofbound.AbsSumUpper(displaced, contactGap*size))
+	gaps, ok := floatRats(0, displaced)
 	if !ok {
 		return false, nil
 	}
-	for _, loop := range target {
-		for _, against := range loop.Segments {
+	for l, loop := range target {
+		for i, against := range loop.Segments {
 			b, ok := clearPartOf(against)
 			if !ok {
 				return false, nil
 			}
-			for _, segment := range tool.Segments {
+			for j, segment := range tool.Segments {
 				if err := budget.Step(); err != nil {
 					return false, err
 				}
@@ -93,10 +83,10 @@ func NearMissClear(budget *proofbound.WorkBudget, target []momentinput.LoopRecor
 				if !ok {
 					return false, nil
 				}
-				if partsClear(a, b, gaps[1]) {
+				if partsClear(a, b, gaps[1]) || met(l, i, j) {
 					continue
 				}
-				// The pair is within reach. Only a proven touch or crossing passes.
+				// A part of a circle is read too widely to prove a touch.
 				if partial(segment) || partial(against) || partsClear(a, b, gaps[0]) {
 					return false, nil
 				}
