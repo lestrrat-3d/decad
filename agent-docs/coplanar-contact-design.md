@@ -780,8 +780,9 @@ seat when:
   every other such edge from a corner `u` of `F` to `m`, `|u − v| > r(v) + r(u)` (`cornerDrops`). Here
   `r(v) = w·(1 + |m − v|/h_m)`, `w` is the larger bound of the edge's two facets and `h_m` is the depth of `m`.
 
-Depths are lower bounds read from the exact normal of the held seat facet (`seatPlane.depthLower`), and `r` is rounded
-up. The float normal of a thin facet can point anywhere, so a rounded depth proves neither a side nor a distance.
+Depths here and in 3 are lower bounds read from the exact normal of the held seat facet (`seatPlane.depthLower`), and
+`r` is rounded up. A normal computed in floats can point anywhere for a thin facet, so it proves neither a side, a
+distance nor an angle; the angle test in 3 rounds the exact normal instead (`seatPlane.normal`).
 
 **Claim S2 for a ring.** The true piece of every face of the ring lies on `F`'s material side of `P` and meets `P` only
 on `F`'s edges and corners.

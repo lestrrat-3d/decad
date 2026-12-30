@@ -497,10 +497,6 @@ func (bm *BoolMesh) wallLeaves(face *topo.Face, facets []int, edges [][3]int, pf
 	}
 	p := bm.Tris[pf]
 	a, b, c := bm.Verts[p[0]], bm.Verts[p[1]], bm.Verts[p[2]]
-	normal, ok := b.Sub(a).Cross(c.Sub(a)).Normalize()
-	if !ok {
-		return false
-	}
 	// A wall of one facet has one vertex off a rim of one edge, and none off a rim of more. One edge is no closed loop, so
 	// only an exact facet can leave the plane.
 	if len(facets) == 1 {
@@ -549,7 +545,12 @@ func (bm *BoolMesh) wallLeaves(face *topo.Face, facets []int, edges [][3]int, pf
 	}
 	// A held wall leaves the plane by its surface: transversal rulings along closed rims, and every other vertex
 	// farther than its bound.
-	if !closedLoops(bm, edges) || !wallTransversal(face, a, b, c, normal) {
+	if !closedLoops(bm, edges) {
+		return false
+	}
+	seat := newSeatPlane(bm, pf)
+	normal, ok := seat.normal()
+	if !ok || !wallTransversal(face, a, b, c, normal) {
 		return false
 	}
 	beta := 0.0
@@ -565,11 +566,7 @@ func (bm *BoolMesh) wallLeaves(face *topo.Face, facets []int, edges [][3]int, pf
 				continue
 			}
 			tested[v] = struct{}{}
-			// The material side of pf is opposite its outward normal: OrientSign reads it negative.
-			if pl.side(bm, v) >= 0 {
-				return false
-			}
-			if !(-normal.Dot(bm.Verts[v].Sub(a)) > beta+slack) {
+			if !(seat.depthLower(bm.Verts[v]) > beta+slack) {
 				return false
 			}
 		}
