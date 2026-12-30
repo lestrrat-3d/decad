@@ -54,7 +54,7 @@ var recordFields = map[reflect.Type]string{
 		"ExactCarriers Carriers BlendCarriers Rounded Walks SurfaceResult Upstream tube tubeOwner InsetBlend " +
 		// StateExactWalls is set only on the copy one build reads from, and is false on every stored payload.
 		"StateExactWalls",
-	reflect.TypeFor[revolveplan.Payload](): "Profile Frame OriginRest Ax Phi0 Phi1 Full Den Xform SurfaceResult SectionDelta SectionWhole " +
+	reflect.TypeFor[revolveplan.Payload](): "Profile Frame OriginRest Ax Phi0 Phi1 Full Den Xform SurfaceResult SectionDelta SectionWhole BlendDelta " +
 		"SectionCutsOnly Carriers RadialProof AxisVec BlendSegs BlendKind SourceSideOrigins " +
 		"DraftCircleCaps DraftCircleShellRoles Walks " +
 		// reads is set only on the copy one build reads from, and is nil on every stored payload.

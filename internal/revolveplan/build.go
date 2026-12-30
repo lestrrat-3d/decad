@@ -179,7 +179,8 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 	// their integrand's envelope over it. The snap's charges above are about the
 	// recorded region against the snapped one and compose beside this one. Zero
 	// for every payload no construction displaced, and folded nowhere then.
-	section, err := revolveaxis.ChargeOf(rp.Profile, rp.Ax, rp.SectionDelta, work)
+	readDelta := rp.ReadingDelta()
+	section, err := revolveaxis.ChargeOf(rp.Profile, rp.Ax, readDelta, work)
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +343,7 @@ func BuildKept(ctx context.Context, env topo.Env, rp Payload, walks *momentinput
 		Basis: b, Frame: rp.Frame, OriginRest: rp.OriginRest, Placement: rp.Xform, Axis: rp.Ax,
 		Full: rp.Full, Phi0: rp.Phi0, Phi1: rp.Phi1, DenPhi0: rp.Den.Phi0, DenPhi1: rp.Den.Phi1,
 		Q: q, MZR: mzr, MRR: mrr, Sweep: sweep,
-		CoordUpper: coordUpper, SectionDelta: rp.SectionDelta,
+		CoordUpper: coordUpper, SectionDelta: readDelta,
 		RadialAdmit: rp.Ax.RadialAdmitAllow, AxialExtentUpper: rp.Ax.AxialExtentUpper,
 	})
 	body.Centroid = measurement.VecMeasurement{
@@ -456,6 +457,7 @@ func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 					enc := proofbound.IntervalMul(proofbound.TwoPiInterval(), rhoEnc)
 					latitudeBound = math.Min(latitudeBound, proofbound.IntervalFloatError(enc, latitudeLength))
 				}
+				latitudeBound = withBlend(latitudeBound, proofbound.ProductUpper(proofbound.TwoPiUpper(), rp.blendCharge()))
 				j.lat = topobuild.NewEdge(alloc, topo.Edge{
 					Convex:      turn > 0,
 					Length:      latitudeLength,
@@ -486,6 +488,7 @@ func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 							arcBound = math.Min(arcBound, proofbound.IntervalFloatError(enc, arcLength))
 						}
 					}
+					arcBound = withBlend(arcBound, proofbound.ProductUpper(dphiUpper, rp.blendCharge()))
 					j.arc = topobuild.NewEdge(alloc, topo.Edge{
 						Convex:      turn > 0,
 						Length:      arcLength,
@@ -524,6 +527,12 @@ func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 			if err := ctx.Err(); err != nil {
 				return revLoopParts{}, err
 			}
+			// The blend's rounding moves a walk's two ends, and an arc's centre with them.
+			move := proofbound.ProductUpper(2, rp.blendCharge())
+			if w.IsCircular() {
+				move = proofbound.SectionDisplacementLength(rp.blendCharge(), 1)
+			}
+			w.LengthBound = withBlend(w.LengthBound, move)
 			if kinds[i] == revolveaxis.WallAxis {
 				// This edge is appended only to cap0/cap1 below, never to any
 				// wall face's own loop — a LineSeg on the axis emits no wall
@@ -623,8 +632,11 @@ func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 		for j, si := range w.Segs {
 			segs[j] = loop.Segments[si]
 		}
-		faceArea := frame.AreaOf(proofbound.BoundedMul(revolvemass.ChargedWallAxisMoment(
-			w.SegmentWalk, kinds[i], segs, rp.Ax, rp.SectionWhole, rp.SectionDelta), sweep))
+		moment := revolvemass.ChargedWallAxisMoment(w.SegmentWalk, kinds[i], segs, rp.Ax, rp.SectionWhole, rp.SectionDelta)
+		// A junction blend's rounding can move the ends of a straight wall too (BlendDelta).
+		moment.Bound = withBlend(moment.Bound,
+			revolveaxis.WallMomentAllow(w.IsCircular(), rp.blendCharge(), w.LengthUpper, w.AxisRadiusUpper))
+		faceArea := frame.AreaOf(proofbound.BoundedMul(moment, sweep))
 		face := topobuild.NewFace(alloc, topo.Face{
 			Area:      faceArea.Value,
 			AreaBound: faceArea.Bound,

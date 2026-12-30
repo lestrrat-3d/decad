@@ -1607,6 +1607,14 @@ the meridian, and each carries the `side(i,j)` roles of the recorded segments
 it sweeps. §6's role reading picks which plane-local walk takes `d`, and
 `computeChamfer` sets each walk back by its own distance.
 
+**Rounded coordinates.** The blend's new points and arc centres are held in binary64, and the size's conversion to
+millimetres rounds, so the record may state a blend slightly off the one asked for. Each corner of an exact meridian
+is bounded as a displaced prism's corner is read (`blendRecord`, with a zero entry for each exact carrier and the
+size's conversion bound), and a later blend starts from the earlier bound in every entry. The result states the
+bound as `Payload.BlendDelta`, which only the revolve's edge length, area, volume, centroid and mass readings
+charge. Its `SectionDelta` stays zero, so sections, Booleans, `QuarterTurn` and later blends read the record as
+before. A corner with no proven bound is `ErrUnsupported`.
+
 **Displaced meridian.** A cut ball or another common-axis Boolean may have
 corners that binary64 cannot hold, so its meridian has a `SectionDelta`. The
 rewrite then needs `Payload.Carriers`, the error of each segment's line or circle
