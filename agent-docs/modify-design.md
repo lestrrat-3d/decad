@@ -10141,6 +10141,9 @@ larger than `2·arccos(1 − 2⁻¹⁰)`. The sagitta over that angle is `τ = 2
 The rows are shared by every station: at R = 10, r = 3, ρ = 0.5 inside the
 shaft there are 24 rows and the strip holds 12,288 facets per mouth; outside
 the larger cylinder φ* = π/2 gives 18 rows.
+The cell proofs and each station's exact points read only the canal and the
+rows (`saddlecanal.Strip`), so one call proves them once for consecutive mouths
+of equal radii; each mouth's held vertices are still read against them.
 
 **Walls.** The larger wall is cut out of a window `W`, a 64-gon in the (y, z)
 projection. Its corners lie on `(R'/R)²y² + z² = s²` with `s·cos(π/64) =

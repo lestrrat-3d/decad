@@ -106,12 +106,13 @@ func SaddleFillet(ctx context.Context, env topo.Env, b *topo.Body, fp facetedrec
 	}
 	cur, curFP := b, fp
 	held := &heldRoute{source: b}
+	var strip *saddlecanal.Strip
 	for i, key := range keys {
 		s, err := findSaddle(cur, curFP, key)
 		if err != nil {
 			return nil, true, err
 		}
-		next, err := filletSaddle(ctx, env, curFP, s, rho, i, faceIndexOf(cur))
+		next, err := filletSaddle(ctx, env, curFP, s, rho, i, faceIndexOf(cur), &strip)
 		next, err = held.step(ctx, cur, next, err)
 		if err != nil {
 			return nil, true, err
@@ -184,8 +185,10 @@ func worldVec(pose crossbore.Pose, d r3.Vec) r3.Vec {
 }
 
 // filletSaddle fillets one mouth and builds the body over the rewritten mesh.
+// strip holds the last mouth's strip proof within one call: a mouth of the
+// same canal and rows reads it instead of proving it again.
 func filletSaddle(ctx context.Context, env topo.Env, fp facetedrecord.Payload, s saddle, rho float64,
-	ord int, faceIndex map[*topo.Face]int) (*topo.Body, error) {
+	ord int, faceIndex map[*topo.Face]int, strip **saddlecanal.Strip) (*topo.Body, error) {
 	c := canalOf(s.key, rho)
 	rows, err := c.Rows()
 	if err != nil {
@@ -210,7 +213,12 @@ func filletSaddle(ctx context.Context, env topo.Env, fp facetedrecord.Payload, s
 			f.loc[grid[k*(m+1)+j]] = p
 		}
 	}
-	proof, err := saddlecanal.Prove(ctx, c, rows, s.key.pose, func(k, j int) r3.Vec {
+	if *strip == nil || !(*strip).Of(c, rows) {
+		if *strip, err = saddlecanal.ProveStrip(ctx, c, rows); err != nil {
+			return nil, err
+		}
+	}
+	proof, err := (*strip).Prove(s.key.pose, func(k, j int) r3.Vec {
 		return f.verts[grid[k*(m+1)+j]]
 	})
 	if err != nil {
