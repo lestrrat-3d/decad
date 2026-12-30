@@ -25,7 +25,7 @@ import (
 // SphereProof records the exact ball made by a full revolution
 // of one semicircle and its on-axis diameter. A tagged spherical face alone
 // cannot establish the occupied set: the axis resolver admits small snaps, and
-// a sweep snapped to a turn must also denote exactly one.
+// the sweep must also denote exactly one turn.
 type SphereProof struct {
 	Center proofarith.DyV3
 	Radius proofarith.Dyadic

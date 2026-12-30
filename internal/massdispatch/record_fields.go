@@ -66,7 +66,8 @@ var recordFields = map[reflect.Type]string{
 		"DraftCircleCaps DraftCircleShellRoles Walks ArcCapSides " +
 		// reads is set only on the copy one build reads from, and is nil on every stored payload.
 		"reads",
-	reflect.TypeFor[revolveangle.Sweep](): "Phi0 Phi1",
+	// Snapped says how the sweep was stated. It does not change the solid.
+	reflect.TypeFor[revolveangle.Sweep](): "Phi0 Phi1 Snapped",
 	reflect.TypeFor[revolveaxis.Frame](): "AU AV AUBound AVBound DU DV DUBound DVBound SnapTol RadialAdmitAllow RadialProof RadialLower FreeformLower " +
 		"AxialExtentUpper Snap",
 	reflect.TypeFor[revolveaxis.SnapAllow](): "Area First Mixed Second",

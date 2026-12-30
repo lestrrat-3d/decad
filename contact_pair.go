@@ -8,9 +8,11 @@ import (
 
 	"github.com/lestrrat-3d/decad/report"
 
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/contactpair"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/planarband"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -216,7 +218,43 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 	if err != nil || !passedA || !passedB {
 		return false, err
 	}
-	return contactpair.ProveSeparated(ctx, verifyAllMesher{}, nodeA, nodeB, poseA, poseB, req)
+	proven, err := contactpair.ProveSeparated(ctx, verifyAllMesher{}, nodeA, nodeB, poseA, poseB, req)
+	// A SupportBand is refused before any geometry is read, so no cavity mesh is built for it.
+	if err != nil || proven || req.SupportBand != (units.Value{}) {
+		return proven, err
+	}
+	meshA, meshB, ok, err := meshPair(ctx, a, b)
+	if err != nil || !ok {
+		return false, err
+	}
+	return contactpair.ProveSeparated(ctx, verifyAllMesher{}, meshA, meshB, poseA, poseB, req)
+}
+
+// meshPair returns a and b with each cavity record of a snapped sweep replaced by its mesh Boolean, whose checks it
+// runs: Verify of a cavity record reads the record and leaves them. The faceted floor proof reads that mesh and no
+// record. ok is false where neither body is such a record with a mesh whose checks pass. A cavity of a sweep stated as
+// one turn keeps the record's answer, since building its mesh costs far more than the query.
+func meshPair(ctx context.Context, a, b *Body) (*topo.Body, *topo.Body, bool, error) {
+	var nodes [2]*topo.Body
+	found := false
+	for i, body := range [2]*Body{a, b} {
+		o := body.proven(ctx)
+		mesh, cavity := o, false
+		if snappedCavity(o) {
+			var err error
+			if mesh, cavity, err = o.meshShape(ctx); err != nil {
+				return nil, nil, false, err
+			}
+		}
+		if cavity {
+			if err := topo.SettleHeldChecks(topo.WithVerifying(ctx), ownNode(mesh)); err != nil {
+				return nil, nil, false, ctx.Err() // a failed check leaves the record's answer
+			}
+			o, found = mesh, true
+		}
+		nodes[i] = ownNode(o)
+	}
+	return nodes[0], nodes[1], found, nil
 }
 
 // contactNodes is ContactPair's answer in node form: the sweeps read it
@@ -276,6 +314,22 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 	if err != nil {
 		return nil, err
 	}
+	if found.Relation == ContactUndecided {
+		meshA, meshB, ok, err := meshPair(ctx, a, b)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			again, err := contactpair.Classify(ctx, verifyAllMesher{}, meshA, meshB, poseA, poseB, req)
+			if err != nil {
+				return nil, err
+			}
+			// A manifold would name the mesh's faces, which are not the body's.
+			if again.Relation != ContactUndecided && again.Manifold == nil {
+				found = again
+			}
+		}
+	}
 	a.pairReports.Store(key, found, pairReportMemoCap)
 	return cloneNodeContactReport(found), nil
 }
@@ -333,4 +387,14 @@ func cloneNodeContactReport(r *nodeContactReport) *nodeContactReport {
 		out.Manifold = &nodeContactManifold{Points: slices.Clone(r.Manifold.Points)}
 	}
 	return &out
+}
+
+// snappedCavity reports whether b is a cavity record cut from a revolve whose stated sweep was recorded as one turn.
+func snappedCavity(b *Body) bool {
+	record, ok := ownNode(b).ReadPayload().(cavityrecord.Payload)
+	if !ok {
+		return false
+	}
+	outer, ok := record.Outer.Record.(revolveplan.Payload)
+	return ok && outer.Den.Snapped
 }

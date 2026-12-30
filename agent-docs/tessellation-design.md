@@ -686,7 +686,7 @@ most three times its largest value over the least facet height per unit length. 
 one, two points of one chain's mesh never meet, at any admitted displacement, neighbouring facets included. Two chains
 need a gap above twice the displacement. The displacement counts the charged one twice, plus the rounding of the section
 samples, with a factor that covers a frame and a placement within r3's tolerance. The proof needs equal angular steps,
-so a sweep snapped to a full turn from a near turn takes the pair search. So does any section the proof does not cover.
+so a sweep whose recorded ends are not exactly one turn apart takes the pair search. So does any section the proof does not cover.
 
 **A direct read** is a mesh asked for by `Body.Tessellate`, outside every modeling operation
 (`topo.WithDirectRead`). It reads the section proof before the two ceilings it replaces:

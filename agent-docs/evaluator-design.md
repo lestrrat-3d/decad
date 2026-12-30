@@ -687,9 +687,11 @@ recorded `AngularExtent` denotes — the angular twin of the axial displacement
 denotes itself exactly and carries zero; one stated in degrees denotes an
 exact fraction of a turn, never the float `math.Pi/180` recovers, since
 `units.Degree`'s own factor is a rounded approximation of that fraction; a
-`FullRevolution` or a snapped-to-full `AngleExtent` denotes exactly what the
-caller's own record states, whether or not that coincides with the held
-`2π` the resolver snapped to; and a `ToFaceAngular` stop's resolved angle has
+`FullRevolution` denotes exactly one turn. A stated sweep within `1e-12` rad of
+a full turn is built closed, with no cap, so it is recorded as one turn from its
+stated start (`resolveAngularExtent`). Recording the stated end instead
+would describe a slit the body does not have, and readings taken from the slit
+and from the closed body would not agree. And a `ToFaceAngular` stop's resolved angle has
 no better claim than itself, since the record names a target face rather
 than an angle, so its displacement is unbounded and every reading it feeds
 keeps the magnitude envelope it always has. The pair is spelled
@@ -2546,8 +2548,7 @@ records, so such a `Cut` states that instead (`internal/chamferarea`). Only the 
 - The target is a solid prism that no transform or operation rounded: identity placement, no section or level
   displacement, a frame whose axes are signed coordinate axes. Its outer loop is whole line segments and each hole a
   whole circle. Or the target is the result of one such `Cut`, still carrying this reading's record.
-- The tool is a revolution that denotes exactly one turn (a sweep only snapped to a turn leaves two faces the formula
-  lacks), placed the same way, of a triangle of whole line segments about an axis that is a
+- The tool is a revolution that denotes exactly one turn (`revolveangle.Sweep.OneTurn`), placed the same way, of a triangle of whole line segments about an axis that is a
   signed coordinate direction along the prism's sweep.
 - In axis coordinates `(ρ, w)`, `w` the depth from an end face of the prism into it, two corners `P0`, `P1` of the
   triangle have `w < 0` and one, `P2`, has `w > 0`. The side `P0 P2` meets `w = 0` at `ρ = b > 0` and rises by `t > 0`

@@ -937,8 +937,8 @@ to §2 unchanged.
 The payload must be a `revolvePayload` with `Full` set, no `SurfaceResult`,
 zero `SectionDelta`, and a sweep whose two ends denote exactly one turn apart
 (`revolveangle.Sweep` with equal `Rad` parts and `Turn` parts exactly one
-apart): a radian-stated sweep snapped to full denotes a slightly smaller
-angle. The resolved axis must carry zero anchor and direction bounds, a zero
+apart). The resolver records every stated sweep it snaps to full as one turn
+(`agent-docs/evaluator-design.md` §6). The resolved axis must carry zero anchor and direction bounds, a zero
 radial admission allowance and a zero snap allowance, the axis gates the
 exact meridian section reads (`agent-docs/section-design.md`, "Plane through
 or normal to the axis of a full Revolve"). A zero direction makes §10.2's
