@@ -1955,9 +1955,12 @@ the finite segment or eliminate the line parameter by clamped projection.
 For two lines use segment separation. Interval subdivision may discharge
 a pair by the short-interval proof or by distance. It stops at a fixed work
 limit. Exact or outward-rounded interval calculations own all admissions.
-The line-to-helix comparison is made in float64 intervals that enclose every
-exact step. Their yes or no is then the exact comparison's own answer. A
-comparison they leave undecided is made with the exact intervals.
+The helix-to-helix and line-to-helix comparisons are made in float64
+intervals that enclose every exact step, including the sine and cosine of each
+turn, which come from their series in outward-rounded float64 and not from
+libm. Their yes or no is then the exact comparison's own answer. A comparison
+they leave undecided is made with the exact intervals, and only then are a
+cell's exact numbers built.
 A wire proved to reach the center of curvature returns `ErrDegenerate`.
 The interval separation check admits only a proved gap. It returns
 `ErrUnsupported` for other inputs, including overlapping turns or crossings
