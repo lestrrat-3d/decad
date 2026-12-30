@@ -29,6 +29,11 @@ import (
 // A face whose surface SourceTag declines keeps no tag, and the built face
 // reads as Faceted.
 func View(ctx context.Context, a *topo.Body, meshes OperandMesher) (facetedrecord.Payload, *facetproof.MeshAudit, error) {
+	return RefinedView(ctx, a, meshes, 1)
+}
+
+// RefinedView is View at a chord refine times finer, but not below what a's own displacement needs. A refine of 1 is View.
+func RefinedView(ctx context.Context, a *topo.Body, meshes OperandMesher, refine float64) (facetedrecord.Payload, *facetproof.MeshAudit, error) {
 	if err := booloperand.RequireVolumeProof(ctx, a, 0); err != nil {
 		return facetedrecord.Payload{}, nil, err
 	}
@@ -36,7 +41,11 @@ func View(ctx context.Context, a *topo.Body, meshes OperandMesher) (facetedrecor
 	if err != nil {
 		return facetedrecord.Payload{}, nil, err
 	}
-	m, _, err := meshes.TessellateOperand(ctx, a, operandChord(ctx, a, tolMM, dPair, 1))
+	chord := operandChord(ctx, a, tolMM, dPair, 1)
+	if refine > 1 {
+		chord = min(chord, max(chord/refine, booloperand.ChordShare(ctx, a).Floor))
+	}
+	m, _, err := meshes.TessellateOperand(ctx, a, chord)
 	if err != nil {
 		return facetedrecord.Payload{}, nil, err
 	}

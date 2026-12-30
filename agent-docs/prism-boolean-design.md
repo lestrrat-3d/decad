@@ -2800,10 +2800,11 @@ in `topo.Body.UnionSources`), and a later Boolean arranges those.
   clear of every other section. Only `RebuildWide` takes such a set, since the
   pair dispatch keeps the recipe the refused operations need.
 - **Cuts and intersections.** A `Cut` or an `Intersect` records them when an operand remembers its own. One of two
-  plain prisms records them only when its result trims a circle: the record rounds its section (`SectionDelta` is not
-  zero), or an operand's whole circle is an arc of the result. The held record then has a corner or an arc no pair
-  route reads, while both prisms are still exact. A displaced operand records none here. Only `RebuildWide` takes these
-  sources, so every route that reads the held record goes first and the mesh recipe stays beside the result. The size of
+  plain prisms records them when its result is a BRep, such as a side notch (A9), or trims a circle: the record rounds its
+  section (`SectionDelta` is not zero), or an operand's whole circle is an arc of the result. No pair route takes a
+  parallel tool across a BRep's notch, or reads the trimmed corner or arc, while both prisms are still exact. A displaced
+  operand records none here. Only `RebuildWide` takes these sources, so every route that reads the held record goes
+  first and the mesh recipe stays beside the result. The size of
   `SectionDelta` proves nothing about the sources: they stand for the body because both prisms are exact and the result
   is the Boolean's own analytic answer. At most 4,096 prisms are kept. A mesh result has none, and neither does the
   result of any operation that is not a Boolean. A result that is an admitted

@@ -48,6 +48,21 @@ type SourcePrisms struct {
 	sector      bool // a leaf is a sector, of a solid turned part of the way
 	moved       bool // a leaf is displaced
 	wide        bool // RebuildStacked leaves these to RebuildWide
+	notch       bool // the Boolean of two plain prisms, kept only because its result is a BRep
+	onNotch     bool // a node below is a notch
+}
+
+// blendViewRefinement is how many times finer than a pair's chord BlendViewRefinement asks for. The mesh Cut of the same
+// bodies meshes their small tools at chords of their own, and this makes the area bound of the blend no wider than its.
+const blendViewRefinement = 5
+
+// BlendViewRefinement is how many times finer than its own chord body is meshed for a blend that its record refuses:
+// more than 1 for a body rebuilt from a remembered notch, 1 for any other.
+func BlendViewRefinement(body *topo.Body) float64 {
+	if src, ok := body.UnionSources.(*SourcePrisms); ok && src.onNotch {
+		return blendViewRefinement
+	}
+	return 1
 }
 
 // combined is the Boolean of two nodes, built in frame.
@@ -55,7 +70,8 @@ func combined(frame r3.Frame, left, right *SourcePrisms, mark int) *SourcePrisms
 	return &SourcePrisms{frame: frame, mark: mark, left: left, right: right,
 		count: left.count + right.count, curved: left.curved || right.curved,
 		turned: left.turned || right.turned, sector: left.sector || right.sector,
-		moved: left.moved || right.moved, wide: left.wide || right.wide}
+		moved: left.moved || right.moved, wide: left.wide || right.wide,
+		onNotch: left.notch || left.onNotch || right.notch || right.onNotch}
 }
 
 // sourceList is a SourcePrisms read out for one build.
@@ -520,8 +536,10 @@ func trimsCircle(p topo.Payload, operands []*topo.Body) bool {
 // RememberSources records on an analytic result of op the prisms it was built
 // from, when every operand has them, on planes and under placements that one
 // frame can state exactly. A displaced round prism is among them too. A Cut or an
-// Intersect records them when an operand remembers its own, or when its result has
-// a rounded section or trims a circle (roundedSection, trimsCircle); two plain prisms then count only when neither is displaced. A result that is an admitted prism itself stands for
+// Intersect records them when an operand remembers its own, or when its result is a
+// BRep, which no route of a parallel tool that crosses its walls reads, has a rounded
+// section or trims a circle (roundedSection, trimsCircle); two plain prisms then count
+// only when neither is displaced. A result that is an admitted prism itself stands for
 // itself and records none either. Any other result is left as it is. Only
 // cancellation returns an error.
 func RememberSources(ctx context.Context, op meshbool.OperationKind, result *topo.Body, operands []*topo.Body) error {
@@ -536,8 +554,11 @@ func RememberSources(ctx context.Context, op meshbool.OperationKind, result *top
 	}
 	result.UnionSources = nil
 	plain := op != meshbool.OpUnion && !slices.ContainsFunc(operands, joinedOrTurned)
+	notch := false
 	if plain && !roundedSection(result.Payload) && !trimsCircle(result.Payload, operands) {
-		return nil
+		if _, notch = result.Payload.(breprecord.Payload); !notch {
+			return nil
+		}
 	}
 	err := func() error {
 		budget := proofbound.NewWorkBudget(ctx)
@@ -552,13 +573,14 @@ func RememberSources(ctx context.Context, op meshbool.OperationKind, result *top
 		}
 		if from.all != nil && plain {
 			from.all.wide = true // the mesh recipe of RebuildWide stays beside a result that rounds its section
+			from.all.notch = notch
 		}
 		if from.all == nil {
 			if from, err = gatherSources(budget, operands, mark, true, !plain, false); err != nil {
 				return err
 			}
 			if from.all != nil {
-				from.all.wide = true
+				from.all.wide, from.all.notch = true, notch
 			}
 		}
 		if from.all != nil && (from.remembered || op == meshbool.OpUnion || plain) && result.Payload.Transform() == from.xform {

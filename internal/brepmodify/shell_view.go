@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/joinedwall"
 	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/prismboolean"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -83,7 +84,7 @@ func retainedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.B
 	if hooks.Mesher == nil {
 		return nil, false, nil
 	}
-	fp, audit, err := booleaneval.View(ctx, b, hooks.Mesher)
+	fp, audit, err := booleaneval.RefinedView(ctx, b, hooks.Mesher, prismboolean.BlendViewRefinement(b))
 	if err != nil {
 		return nil, true, viewBuildError{err}
 	}
