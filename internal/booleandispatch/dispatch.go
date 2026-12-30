@@ -266,7 +266,7 @@ func cavityUnion(ctx context.Context, op meshbool.OperationKind, env topo.Env, a
 		return nil, false, ctxErr
 	}
 	if err != nil {
-		return nil, false, nil
+		return nil, false, nil //nolint:nilerr // a refused build is a miss: the mesh route answers or refuses
 	}
 	*hooks.Partial, *hooks.FinerMesh = true, true
 	return body, true, nil

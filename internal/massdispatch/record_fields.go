@@ -38,8 +38,9 @@ var recordFields = map[reflect.Type]string{
 	reflect.TypeFor[revolveinset.Bored]():    "Bored Walls",
 	reflect.TypeFor[revolveseat.Bored]():     "Turned Tool Plate Posts Loops Ends",
 	reflect.TypeFor[stackedrecord.Payload](): "Slabs Interfaces Frame Xform SectionDelta Rounded RepeatInsetLocal ClosedShell Upstream " +
-		// reads keeps what a build integrated from the slabs' regions, and does not change the solid.
-		"reads",
+		// reads keeps what a build integrated from the slabs' regions, and MeshChord only caps a mesh's chord. Neither
+		// changes the solid.
+		"reads MeshChord",
 	reflect.TypeFor[stackedrecord.Slab](): "Regions Z0 Z1 Z0Delta Z1Delta Z0Denoted Z1Denoted",
 	reflect.TypeFor[breprecord.Payload](): "InsetRim Faces Xform Stack MeshChord PointQueryCut PointQueryBlend SlabCut GridEdgeBlend CarrierCharge SectionPair RoundedShell LoopBands Junctions BossShell SidePocket " +
 		"PocketShell LoopPatches BoxBevel Upstream Reads Walks RoundedTubeSlot " +
