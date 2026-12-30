@@ -5388,6 +5388,13 @@ route L declines reaches the blend. A §4.4 displaced reading that refuses the
 selection tries the view too, and keeps its own refusal where the view builds
 nothing (`viewBlendAfter`).
 
+The view is meshed at the chord of a pair as large as the body. A body rebuilt
+from a remembered side notch (general-boolean §3 "A1 from remembered sources")
+takes a chord five times finer, though never below what its section
+displacement needs (`prismboolean.BlendViewRefinement`). A mesh Cut meshes a
+small tool at its own finer chord, so the coarser view would state a wider area
+bound than the mesh Cut of the same prisms does.
+
 A `Chamfer` that still refuses runs the cutters of a mesh Boolean result on the
 same view (`ViewCutterChamfer`): whole loops with sharp corners (Part M §15a),
 runs of a loop's edges (Part R §8.3.2) and tangent chains with no common base
