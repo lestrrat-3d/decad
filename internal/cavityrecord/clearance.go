@@ -162,7 +162,7 @@ func ball(p revolveplan.Payload) (vec, *big.Rat, bool) {
 		line, isLine = segments[0].(sectionrecord.LineSeg)
 	}
 	if !isArc || !isLine || math.Abs(arc.TEnd-arc.TStart) != 1 || math.Abs(line.TEnd-line.TStart) != 1 ||
-		!(line.Start == arc.Start && line.End == arc.End || line.Start == arc.End && line.End == arc.Start) {
+		(line.Start != arc.Start || line.End != arc.End) && (line.Start != arc.End || line.End != arc.Start) {
 		return vec{}, nil, false
 	}
 	// The axis runs along a plane axis, so a point is on it where one coordinate equals the axis's own.
