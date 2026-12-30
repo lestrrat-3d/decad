@@ -189,7 +189,7 @@ func appendErrText(out []byte, err error) []byte {
 // (the Owner fields) are left out by the encoder's owner rule.
 // TestRd93c8edbb2588a5b fails on any other synchronization field in the graph.
 var digestSkipFields = map[reflect.Type][]string{
-	reflect.TypeFor[loftrecord.Payload]():          {"placementPairing", "Held"},
+	reflect.TypeFor[loftrecord.Payload]():          {"placementPairing", "Held", "FaceNames"},
 	reflect.TypeFor[loftrecord.ChainPayload]():     {"Held"},
 	reflect.TypeFor[twistsweep.Payload]():          {"Check"},
 	reflect.TypeFor[twistsweep.CompositePayload](): {"Check"},

@@ -3627,3 +3627,45 @@ and the caps have `capStart` and `capEnd` beside theirs
 (`revolveplan.Payload.SourceSideOrigins`), so a placement keeps the names. The
 body carries no loft record. `FromProfilesReusing` never takes this route,
 because its caller reads that record.
+
+## 22. A cylinder that fills every hole of a loft
+
+`Union` of a holed Loft and a cylinder that fills its holes is the solid Loft of the two outer loops.
+`internal/loftfill` records it that way, in either operand order.
+
+### 22.1 Admission
+
+Every condition is decided on the recorded numbers in rational arithmetic. A pair that fails one takes the ordinary
+`Union`.
+
+- The Loft is a solid from `Loft` itself: unplaced, without a blend, bore, join, construction displacement or surface
+  result, with the same number of holes in both sections, at least one.
+- The tool is an unplaced prism over one whole circle, without displacement, blend or carrier record.
+- Both section planes and the tool's frame lie exactly along the coordinate axes, and the two planes record the same
+  `U` and `V`.
+- The tool's two levels are the two section planes.
+- Every loop is made of whole straight segments. Every hole corner of both sections lies strictly inside the circle.
+  A hole wall joins corners of the two sections, so it lies in the cylinder too, which is convex.
+- Both outer loops are convex, matching edges are parallel and point the same way, and the circle lies strictly inside
+  both. Each outer wall is then a plane, and its distance from the axis is linear in the height, so the cylinder lies
+  inside the Loft at every height.
+
+### 22.2 What the body is
+
+The record is a Loft payload of the outer loops with `FaceNames`: each wall keeps the Loft's role, and each cap takes
+the roles of both operands' caps on its plane, in operand order. Its own crossing check and the operands' checks run
+in the `Union`, so a point query needs no `Verify`. A placement does the same.
+
+The ordinary `Union` is the body's second shape (coplanar-contact §29.6), built when an operation first reads it.
+Measures, `Verify`, queries, tessellation and export read the record.
+
+### 22.3 Later operations
+
+Every later Boolean, a through-bore among them, reads the second shape, so its bounds and point answers are those of the
+ordinary result. A result from the record would triangulate its faces differently: the area and box bounds after a box
+Boolean, or the distance bounds near a bore wall, could be wider.
+
+### 22.4 Module boundary
+
+`internal/loftfill` owns the admission, the record and the face names, and imports only geometry records and `topo`.
+`boolean.go` keeps what needs root types: it keeps the ordinary `Union` as the body's second shape.

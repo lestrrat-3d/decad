@@ -100,6 +100,11 @@ type Payload struct {
 	// Its loft mesh still supplies mass and tessellation proofs, while the
 	// public topology uses one cylindrical wall per bore.
 	AnalyticBore bool
+	// FaceNames is set only by the join of a holed Loft and a cylinder that fills every hole (internal/loftfill): the
+	// feature roles of each face, keyed by the face's own role. Build gives them to the faces, so a placement keeps them.
+	// The ordinary Boolean is such a body's second shape, which later operations read. Body.Digest leaves the map out,
+	// since the faces hold what it says.
+	FaceNames map[string][]provenance.Ref
 
 	// SurfaceResult is SurfaceResult's own flag (agent-docs/surface-design.md
 	// §4): true when the build must omit both section caps and publish a

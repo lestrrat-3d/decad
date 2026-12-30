@@ -139,6 +139,7 @@ Internal packages:
 - `linkagebound/`: Link bounds and projections
 - `linkagebound/loopchain/`: Sketch loop enclosures
 - `loftface/`: LoftFaces exact cap maps
+- `loftfill/`: Union of a holed straight-walled Loft
 - `loopscene/`: Closed-loop sketch scenes
 - `massmoment/`: Rational moments
 - `meshbool/`: Pair chord inputs
