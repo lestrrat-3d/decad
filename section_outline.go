@@ -143,6 +143,9 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	if b.Kind() != BodySolid || !b.IsSolid() {
 		return SectionOutline{}, fmt.Errorf(`%w: a section outline needs a sound solid`, ErrNotSolid)
 	}
+	if b.boxBite() {
+		b = b.proven(ctx) // its mesh floor and slab bounds are read off the shape that is sliced
+	}
 	mesh, err := readerMesh(ctx, b, tol, VerifyBoundary)
 	var floorErr *MeshBoundError
 	if errors.As(err, &floorErr) {
