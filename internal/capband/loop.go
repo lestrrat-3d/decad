@@ -44,9 +44,11 @@ func LoopWalks(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord, wor
 	return walks, nil
 }
 
-// OffsetJoins returns the shared Shell offset joins after checking the
-// cap band's circular walls. The caller pairs each join with its source wall.
-func OffsetJoins(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, d, tol float64) ([]offset2d.Join, error) {
+// OffsetJoins returns the cap contour's corner joins after checking the cap
+// band's circular walls. They are the Shell offset joins, except that a reflex
+// corner of two straight walls is mitred (offset2d.MitreLineCorners) unless
+// cones is set. The caller pairs each join with its source wall.
+func OffsetJoins(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, d, tol float64, cones bool) ([]offset2d.Join, error) {
 	n := len(walks)
 	if n == 0 {
 		return nil, fmt.Errorf(`%w: a cap loop holds no walks`, decaderr.ErrDegenerate)
@@ -61,7 +63,20 @@ func OffsetJoins(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, d, to
 			}
 		}
 	}
-	return offset2d.SectionJoinsBudget(budget, walks, 1, d, tol)
+	joins, err := offset2d.SectionJoinsBudget(budget, walks, 1, d, tol)
+	if err == nil && !cones {
+		offset2d.MitreLineCorners(walks, joins, 1, d, tol)
+	}
+	return joins, err
+}
+
+// OffsetLoop is the cap contour of one coalesced loop: offset2d.BuildLoop
+// inward by d with the corners OffsetJoins reads.
+func OffsetLoop(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, d, tol float64, cones bool) ([]sectionrecord.CurveSegment, error) {
+	return offset2d.BuildJoinedLoop(budget, walks, 1, d, tol,
+		func(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, _, d, tol float64) ([]offset2d.Join, error) {
+			return OffsetJoins(budget, walks, d, tol, cones)
+		})
 }
 
 // ContourJoins converts offset joins into the capcontour join readings the contour and closure proofs take.
@@ -79,7 +94,7 @@ func ContourJoins(joins []offset2d.Join) []capcontour.Join {
 // LoopContourDelta re-derives one loop's contour displacement from its record
 // for readings that hold no built band. It uses the same walks and joins as
 // capblend.BuildBand.
-func LoopContourDelta(ctx context.Context, loop sectionrecord.LoopRecord, d, dDelta, tol float64) (float64, error) {
+func LoopContourDelta(ctx context.Context, loop sectionrecord.LoopRecord, d, dDelta, tol float64, cones bool) (float64, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	work := freeform.NewFreeformWork()
 	walks, err := LoopWalks(budget, loop, work)
@@ -89,7 +104,7 @@ func LoopContourDelta(ctx context.Context, loop sectionrecord.LoopRecord, d, dDe
 	if len(walks) == 1 && walks[0].Closed {
 		return WholeCircleDisplacement(walks[0], d, dDelta, tol)
 	}
-	joins, err := OffsetJoins(budget, walks, d, tol)
+	joins, err := OffsetJoins(budget, walks, d, tol, cones)
 	if err != nil {
 		return 0, err
 	}
@@ -100,14 +115,14 @@ func LoopContourDelta(ctx context.Context, loop sectionrecord.LoopRecord, d, dDe
 // as a standalone
 // LoopRecord, used to compute a chamfered cap's per-loop enclosed area and
 // the band's closing disk at the cap level.
-func LoopBoundary(ctx context.Context, loop sectionrecord.LoopRecord, d, tol float64) (sectionrecord.LoopRecord, error) {
+func LoopBoundary(ctx context.Context, loop sectionrecord.LoopRecord, d, tol float64, cones bool) (sectionrecord.LoopRecord, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	work := freeform.NewFreeformWork()
 	walks, err := LoopWalks(budget, loop, work)
 	if err != nil {
 		return sectionrecord.LoopRecord{}, err
 	}
-	segs, err := offset2d.BuildLoop(budget, walks, 1, d, tol)
+	segs, err := OffsetLoop(budget, walks, d, tol, cones)
 	if err != nil {
 		return sectionrecord.LoopRecord{}, err
 	}

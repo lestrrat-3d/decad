@@ -354,9 +354,10 @@ func buildBandWithContourDelta(ctx context.Context, env topo.Env, body *topo.Bod
 			if err != nil {
 				return BandResult{}, err
 			}
-			if cbp.Draft {
-				// A draft's ruling is a prism's lateral edge tilted: its
-				// convexity is the 2D turn of the two walks it joins, the rule
+			if cbp.Draft || (!j.G1 && prev.IsLine() && cur.IsLine()) {
+				// A mitred ruling between two straight walls, and every draft
+				// ruling, is a prism's lateral edge tilted: its convexity is the
+				// 2D turn of the two walks it joins, the rule
 				// prismrecord.BuildLoopSidesAs applies to a vertical edge.
 				e.Convex = prev.TanOutU*cur.TanInV-prev.TanOutV*cur.TanInU > 0
 			}

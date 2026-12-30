@@ -10,7 +10,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
-	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -246,7 +245,7 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 
 		startBoundary := loop
 		if onStart {
-			startBoundary, err = capband.LoopBoundary(ctx, loop, cbp.Start.Dc, offset2d.ShellTol)
+			startBoundary, err = cbp.ContourOf(ctx, li, loop, cbp.Start.Dc)
 			if err != nil {
 				return nil, err
 			}
@@ -270,7 +269,7 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 
 		endBoundary := loop
 		if onEnd {
-			endBoundary, err = capband.LoopBoundary(ctx, loop, cbp.End.Dc, offset2d.ShellTol)
+			endBoundary, err = cbp.ContourOf(ctx, li, loop, cbp.End.Dc)
 			if err != nil {
 				return nil, err
 			}

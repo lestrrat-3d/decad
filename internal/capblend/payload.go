@@ -99,6 +99,10 @@ type Payload struct {
 	// edges take the prism's convexity (agent-docs/modify-design.md Part D §2, §6). A
 	// cap-loop chamfer never sets it.
 	Draft bool
+	// ConeCorners keeps a cone at every reflex corner of a cap-loop chamfer,
+	// straight walls included. BuildChecked and route L set it only where the
+	// mitred contour is refused.
+	ConeCorners bool
 	// insetBlend keeps an untouched cavity's angular refusal through
 	// a cap-loop chamfer and each placement of its displaced payload.
 	insetBlend bool
@@ -537,7 +541,7 @@ func (cbp Payload) OffsetJoins(budget *proofbound.WorkBudget, li int, cl survey2
 		return filletband.OffsetJoins(budget, cl.Walks, d, cbp.LoopSetback(li).DcDelta, offset2d.ShellTol)
 	}
 	if !cbp.Draft {
-		return capband.OffsetJoins(budget, cl.Walks, d, offset2d.ShellTol)
+		return capband.OffsetJoins(budget, cl.Walks, d, offset2d.ShellTol, cbp.ConeCorners)
 	}
 	if len(cl.Walks) == 0 {
 		return nil, fmt.Errorf(`%w: a draft loop holds no walks`, decaderr.ErrDegenerate)
@@ -566,7 +570,7 @@ func (cbp Payload) LoopContourDelta(ctx context.Context, li int, loop sectionrec
 		return filletband.LoopContourDelta(ctx, loop, d, dDelta, offset2d.ShellTol)
 	}
 	if !cbp.Draft {
-		return capband.LoopContourDelta(ctx, loop, d, dDelta, offset2d.ShellTol)
+		return capband.LoopContourDelta(ctx, loop, d, dDelta, offset2d.ShellTol, cbp.ConeCorners)
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	work := freeform.NewFreeformWork()
@@ -596,7 +600,7 @@ func (cbp Payload) LoopContourDelta(ctx context.Context, li int, loop sectionrec
 // with an arc.
 func (cbp Payload) ContourOf(ctx context.Context, li int, loop sectionrecord.LoopRecord, d float64) (sectionrecord.LoopRecord, error) {
 	if !cbp.Draft {
-		return capband.LoopBoundary(ctx, loop, d, offset2d.ShellTol)
+		return capband.LoopBoundary(ctx, loop, d, offset2d.ShellTol, cbp.ConeCorners || cbp.Fillet)
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	cl, err := OneLoopCornerLoop(budget, loop, freeform.NewFreeformWork())

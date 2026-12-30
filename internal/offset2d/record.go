@@ -53,6 +53,13 @@ func InLoop(err error, li int) error {
 // sense. Circular walks and consumed straight walks are rejected before a
 // record can be published. The corner rule is shared with JoinsBudget.
 func BuildLoop(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, s, t, tol float64) ([]sectionrecord.CurveSegment, error) {
+	return BuildJoinedLoop(budget, walks, s, t, tol, SectionJoinsBudget)
+}
+
+// BuildJoinedLoop is BuildLoop with the corners resolved by joinsOf, which
+// answers one Join per walk as SectionJoinsBudget does.
+func BuildJoinedLoop(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, s, t, tol float64,
+	joinsOf func(*proofbound.WorkBudget, []survey2d.SideWalk, float64, float64, float64) ([]Join, error)) ([]sectionrecord.CurveSegment, error) {
 	n := len(walks)
 	if n == 0 {
 		return nil, fmt.Errorf(`%w: an offset loop holds no walks`, decaderr.ErrDegenerate)
@@ -75,7 +82,7 @@ func BuildLoop(budget *proofbound.WorkBudget, walks []survey2d.SideWalk, s, t, t
 		}
 		return []sectionrecord.CurveSegment{CircleSegment(w.CU, w.CV, rr, w.Th1 > w.Th0)}, nil
 	}
-	joins, err := SectionJoinsBudget(budget, walks, s, t, tol)
+	joins, err := joinsOf(budget, walks, s, t, tol)
 	if err != nil {
 		return nil, err
 	}

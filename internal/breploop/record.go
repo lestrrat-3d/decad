@@ -25,6 +25,8 @@ import (
 
 // State owns one route-L record reading and its shared work budget.
 type State struct {
+	// cones keeps every reflex corner's cone (capblend.Payload.ConeCorners).
+	cones        bool
 	Payload      breprecord.Payload
 	Topology     *breprecord.Topology
 	Budget       *proofbound.WorkBudget
@@ -435,7 +437,7 @@ func (r *State) loopFaceView(fi int, sels []Sel) capblend.Payload {
 		Z0: f.Z0, Z1: f.Z0, Z0Delta: f.Z0Delta, Z1Delta: f.Z0Delta,
 		Start: *r.Setback, End: *r.Setback,
 		StartLoops: map[int]bool{}, EndLoops: map[int]bool{},
-		Fillet: r.Kind == breprecord.BandFillet,
+		Fillet: r.Kind == breprecord.BandFillet, ConeCorners: r.cones,
 	}
 	for _, sel := range sels {
 		if sel.Face != fi {
@@ -472,14 +474,29 @@ func (r *State) loopFaceView(fi int, sels []Sel) capblend.Payload {
 // (modify-general §7). The result keeps the receiver's bands and records one
 // more per touched loop.
 func (r *State) RewriteLoopFaces(ctx context.Context, sels []Sel, net *Network) (breprecord.Payload, error) {
-	return r.rewriteLoopFaces(ctx, sels, net, true)
+	return r.mitredLoopFaces(ctx, sels, net, true)
 }
 
 // RewriteAuditedLoopFaces builds a component of a composed rewrite. The caller
 // must already prove that the component's sweep and all other faces form the
 // denoted result together. The component still runs its section and wall audits.
 func (r *State) RewriteAuditedLoopFaces(ctx context.Context, sels []Sel, net *Network) (breprecord.Payload, error) {
-	return r.rewriteLoopFaces(ctx, sels, net, false)
+	return r.mitredLoopFaces(ctx, sels, net, false)
+}
+
+// mitredLoopFaces is rewriteLoopFaces with reflex corners of straight walls
+// mitred, and where that refuses, again with their cones, whose refusal stands.
+// A displaced outline keeps the cones: loopmotion.Prove bounds a reflex corner
+// as the arc about it, and has no term for a miter there, which moves by up to
+// 1/sin of the walls' angle times what one wall moves.
+func (r *State) mitredLoopFaces(ctx context.Context, sels []Sel, net *Network, checkClearance bool) (breprecord.Payload, error) {
+	r.cones = r.Displaced != nil || r.OwnDisplacement
+	out, err := r.rewriteLoopFaces(ctx, sels, net, checkClearance)
+	if err == nil || ctx.Err() != nil || r.Kind != breprecord.BandChamfer || r.cones {
+		return out, err
+	}
+	r.cones = true
+	return r.rewriteLoopFaces(ctx, sels, net, checkClearance)
 }
 
 func (r *State) rewriteLoopFaces(ctx context.Context, sels []Sel, net *Network, checkClearance bool) (breprecord.Payload, error) {
@@ -574,7 +591,7 @@ func (r *State) rewriteLoopFaces(ctx context.Context, sels []Sel, net *Network, 
 		f := r.Payload.Faces[sel.Face]
 		eF := r.Topology.Embeds[sel.Face]
 		n := eF.Axis[2]
-		band := breprecord.LoopBand{Face: sel.Face, Loop: sel.Loop, Orig: sectionrecord.CloneLoopRecord(f.RegionLoop(sel.Loop)), Setback: setback, Sigma: sel.Sigma, Kind: r.Kind,
+		band := breprecord.LoopBand{Face: sel.Face, Loop: sel.Loop, Orig: sectionrecord.CloneLoopRecord(f.RegionLoop(sel.Loop)), Setback: setback, Sigma: sel.Sigma, Kind: r.Kind, ConeCorners: r.cones,
 			Walks: slices.Clone(sel.Walks), Corners: slices.Clone(sel.Corners), SphereFaces: slices.Clone(sel.SphereFaces)}
 		r.reads.Carry(f.RegionLoop(sel.Loop), band.Orig, setback.Dc, setback.DcDelta)
 		delta, err := views[sel.Face].LoopContourDelta(ctx, sel.Loop, band.Orig, setback.Dc, setback.DcDelta)

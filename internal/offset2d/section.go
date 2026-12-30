@@ -98,6 +98,25 @@ func CornerJoin(prev, cur survey2d.SideWalk, s, t, tol float64) (Join, error) {
 	return Join{VertU: vU, VertV: vV, M: Point{U: mx, V: my}}, nil
 }
 
+// MitreLineCorners replaces, in place, each connector arc between two straight
+// walks with the point where their two offset lines meet: the sharp inward
+// corner a chamfer keeps where its two bevel planes meet. A corner beside a
+// circular walk, and one whose offset lines do not meet, keeps its arc.
+// joins are JoinsBudget's over the same walks, s and t.
+func MitreLineCorners(walks []survey2d.SideWalk, joins []Join, s, t, tol float64) {
+	n := len(walks)
+	for i, j := range joins {
+		prev, cur := walks[(i+n-1)%n], walks[i]
+		if !j.Arc || !prev.IsLine() || !cur.IsLine() {
+			continue
+		}
+		mx, my, ok := Intersect(offsetCarrier(prev, s, t, tol), offsetCarrier(cur, s, t, tol), j.VertU, j.VertV)
+		if ok {
+			joins[i] = Join{VertU: j.VertU, VertV: j.VertV, M: Point{U: mx, V: my}}
+		}
+	}
+}
+
 // ExactCornerFeet returns j, a CornerJoin of prev and cur at offset t, with
 // its feet replaced by the exact offset feet of its walks wherever
 // capcontour.ExactJoinFoot finds a float64 that holds one. CornerJoin steps a

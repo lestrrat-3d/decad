@@ -1759,6 +1759,14 @@ Join corresponding analytic pieces:
 | concentric circle/arc ↔ circle/arc | `Cone` (a cylinder only at equal radii) |
 | offset reflex connector ↔ original corner | trimmed `Cone` with corner apex |
 
+**Reflex corners.** Where both walls of a reflex corner are straight, the cap contour takes the point where their two
+offset lines meet, and the two `Plane` patches meet in a mitre, as other CAD engines build it
+(`offset2d.MitreLineCorners`). No connector arc or apex cone exists there. A reflex corner beside a circular wall keeps
+the connector arc and apex cone: a mitred circular wall has no mesh proof, so it could not be a boolean operand. The
+mitre reaches farther into the cap than the cone, so where the mitred build refuses, `BuildChecked` and route L build
+again with the cone at every reflex corner of every selected loop (`Payload.ConeCorners`), and that build's answer
+stands. Route L on a displaced outline (§5.11) takes the cones without trying the mitre.
+
 "A cylinder only at equal radii" is exact equality and nothing looser. Two radii
 that merely round close still name a cone, and the surface built for them must
 be one: the taper is what DX7 reads off that surface, and a tolerance deciding
@@ -4956,11 +4964,10 @@ Other record-based consumers keep their existing payload gates.
   field.** One reader path; it is zero for every axis-aligned loop at a
   millimetre setback, and a per-loop displacement can be added later without
   changing a published measurement.
-- **A reflex corner of `F`'s region takes the cap-loop chamfer's apex cone.**
-  Route L offsets `ℓ` by reach §8.3's construction, which closes every
-  reflex corner with an arc of radius `d` about the corner; a hole's corners
-  are reflex corners of the face around it, so a rectangular mouth's band
-  carries four apex cones, as a prism's rectangular hole loop's does.
+- **A reflex corner of `F`'s region takes the cap-loop chamfer's corner.**
+  Route L offsets `ℓ` by reach §8.3's construction. A hole's corners are reflex
+  corners of the face around it, so a rectangular mouth's band is four `Plane`
+  patches meeting in mitres, as a prism's rectangular hole loop's is.
 - **A removed wall run takes the shell-opening section, straight walls
   along section axes only.** `C` carries that document's rim rule and
   refusals unchanged. A curved wall's rim is a swept face less the cavity's
@@ -5113,9 +5120,8 @@ Route S (S-2):
 Route L (L-1):
 
 - P2, chamfer the pocket mouth, `d = 1.5`: volume within its bound of
-  `15000 − 135/2 − 9π/8` (`30d² + πd³/3`), four `Plane` and four apex `Cone`
-  patches, the top face's hole loop four lines and four arcs of radius 1.5
-  about the mouth's corners, each pocket wall's level at `z = 8.5`.
+  `14928` (`30d² + 4d³/3`), four `Plane` patches meeting in mitres, the top
+  face's hole loop four lines, each pocket wall's level at `z = 8.5`.
 - P2, chamfer the plate's top loop, `d = 1.5`: `Exact` `15000 − 175.5`
   (`80d² − 4d³/3`), the plate's four walls trimmed through the (pl) rule.
 - P1, chamfer the top and bottom loops in one call, `d = 1.5`: volume within
@@ -5126,9 +5132,9 @@ Route L (L-1):
   volume within its bound of `16000 + 1141π/3`, `Edge.IsConvex` false on the
   root's trimmed circle, the plate top's hole of radius 6.
 - P6c, chamfer the port mouth, `d = 1.5`: volume within its bound of
-  `69400 − 135/2 − 9π/8`, the mouth's corners carrying apex cones as P2's.
-- P7, chamfer the top loop, `d = 1`: an apex `Cone` at the reflex corner,
-  volume within its bound of `17280 − 72π − (80 − (5 − π/4)/3)`.
+  `69328`, the mouth's corners mitred as P2's.
+- P7, chamfer the top loop, `d = 1`: a mitre at the reflex corner,
+  volume within its bound of `17280 − 72π − (80 − 4/3)`.
 - P8, chamfer a hole rim, `d = 1`: volume within its bound of
   `15280 − 10π/3`; chamfer the top loop, `d = 1`: four `Plane` and four
   `Cone` patches at G1 joins, volume within its bound of `15232 − 8π/3`.
@@ -5158,9 +5164,7 @@ Route L (L-2):
   bound, and a `Cut` by a box over its corner leaves `14584.625`. P3's rim and
   root and P8's two chamfers are admitted: their mesh volumes lie within the
   published bound of the closed forms. P2's mouth, P6c's port mouth and P7's
-  top loop hold apex cones at reflex corners, which DG4's rule does not admit:
-  their meshes are export-only, within the chord times the curved faces' area
-  of `15000 − 135/2 − 9π/8`, and a `Cut` over them refuses.
+  top loop mitre their reflex corners, so DG4's rule admits them too.
 - P3's rim chamfer tessellates with one count on the cone's two circles;
   P8's top-loop chamfer and its hole-rim chamfer export faceted STEP, the
   top loop's corner cones being band patches whose tags state a departure
@@ -5168,9 +5172,8 @@ Route L (L-2):
   `Sound` on each.
 - The undercut survey lists P3's rim cone, which faces up and out, under a
   pull along `−z` and clears the body along `+z`. The concave-radius survey
-  decides P2's top loop (planes alone) as holding no concave feature, and
-  reads P2's mouth and P3's root undecided: their cones carry a non-zero
-  stamped departure. A clearance pair against P2's result reads `Suspect`
+  decides P2's top loop and mouth (planes alone) as holding no concave feature,
+  and reads P3's root undecided: its cone carries a non-zero stamped departure. A clearance pair against P2's result reads `Suspect`
   where its boxes do not decide it.
 
 ### 10. PR split
@@ -7588,6 +7591,12 @@ LB5 adds `m` to every reach. A record that merges near-equal circles
 shell does: RB7 charges the bound of its offset wall to the whole section. A round
 boss turned about an axis is such a record: its centre is rounded, and the outline
 of the face it stands on is exact. Every refusal here leaves SB1 in charge.
+
+**Reflex corners.** A `Chamfer` of a displaced outline keeps the cone at every reflex corner, never the mitre of
+Part R §8.3. `loopmotion.Prove` bounds a reflex corner as the arc about it: its two feet move with one wall each. A
+mitre lies where the two offset lines cross, and it moves by up to `1/sin θ` times what one wall moves, `θ` the angle
+between the walls. The proof has no term for that, and checks no clearance at the mitre's longer reach.
+The carrier route of carrier-record-design §8.1 takes exact selected loops only, and it mitres them.
 
 **Outline.** `breprecord.WholeProfile` states the section `S` on whole segments
 with shared corners, `X`, and moves segment ends by at most `allow`. Every entry
