@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -26,8 +27,8 @@ import (
 // point q of it lies within P/2 of the true vertex v* of any v along the curve, and so within P/2 of v* in space.
 // Then dist(q, T) ≤ dist(v*, T) + θ·P/2 ≤ dist(v, T) + Bound(v) + θ·P/2. ∎
 //
-// dist(v, T) is read exactly in rationals from the held position and T's frame normal and origin, and every sum and
-// product rounds up.
+// dist(v, T) is read exactly from the held position and T's frame normal and origin, in dyadic arithmetic, and every
+// sum and product rounds up.
 func FlatPatchExtent(f *topo.Face) (float64, bool) {
 	pl, ok := f.Surface.(surfacegeom.Plane)
 	if !ok || !f.FlatPatch || f.RetainedTag || f.Denoted != nil || f.HasAxialDelta || len(f.Loops) != 1 {
@@ -40,14 +41,16 @@ func FlatPatchExtent(f *topo.Face) (float64, bool) {
 	if !proofbound.FiniteVec(n) || !proofbound.FiniteVec(o) {
 		return 0, false
 	}
-	nr := ratVec(n)
-	norm := proofbound.RatSqrtDown(dotRat(nr, nr))
+	nd := proof.DyVec(n)
+	norm := proof.DySqrtDown(proof.DvDot(nd, nd))
 	if !(norm > 0) {
 		return 0, false
 	}
-	or := ratVec(o)
+	od := proof.DyVec(o)
 	perimeter := 0.0
 	nearest := math.Inf(1)
+	// Consecutive edges share a vertex, and reading it again cannot lower the minimum.
+	var seen [2]*topo.Vertex
 	for _, ce := range f.Loops[0].CoEdges {
 		e := ce.Edge
 		if e == nil || e.Start == nil || e.End == nil || e.LengthUnbounded {
@@ -57,15 +60,19 @@ func FlatPatchExtent(f *topo.Face) (float64, bool) {
 			return 0, false
 		}
 		perimeter = proofbound.AbsSumUpper(perimeter, e.Length, e.LengthBound)
-		for _, v := range []*topo.Vertex{e.Start, e.End} {
+		for _, v := range [2]*topo.Vertex{e.Start, e.End} {
+			if v == seen[0] || v == seen[1] {
+				continue
+			}
 			bound := v.Bound.Base()
 			if !proofbound.FiniteVec(v.Position) || !(bound >= 0) || math.IsInf(bound, 0) {
 				return 0, false
 			}
-			off := dotRat(nr, subRat(ratVec(v.Position), or))
-			d := proofbound.DivUpper(proofbound.RatFloatUp(off.Abs(off)), norm)
+			off := proof.DvDot(nd, proof.DvSub(proof.DyVec(v.Position), od))
+			d := proofbound.DivUpper(proof.DyFloatUp(proof.DyAbs(off)), norm)
 			nearest = math.Min(nearest, proofbound.AbsSumUpper(d, bound))
 		}
+		seen = [2]*topo.Vertex{e.Start, e.End}
 	}
 	theta := math.Min(1, f.NormalBound)
 	extent := proofbound.AbsSumUpper(nearest, proofbound.ProductUpper(theta, proofbound.DivUpper(perimeter, 2)))
@@ -77,14 +84,6 @@ func FlatPatchExtent(f *topo.Face) (float64, bool) {
 
 func ratVec(v r3.Vec) [3]*big.Rat {
 	return [3]*big.Rat{new(big.Rat).SetFloat64(v.X), new(big.Rat).SetFloat64(v.Y), new(big.Rat).SetFloat64(v.Z)}
-}
-
-func subRat(a, b [3]*big.Rat) [3]*big.Rat {
-	var out [3]*big.Rat
-	for i := range out {
-		out[i] = new(big.Rat).Sub(a[i], b[i])
-	}
-	return out
 }
 
 func dotRat(a, b [3]*big.Rat) *big.Rat {
