@@ -113,7 +113,7 @@ func withoutInvertedTriangles(budget *proofbound.WorkBudget, verts []r3.Vec, tri
 			ring[vertex] = struct{}{}
 		}
 	}
-	reduced := ProjectedPatch{Axes: patch.Axes, Triangles: make([]int, 0, len(patch.Triangles)-inverted)}
+	reduced := ProjectedPatch{Axes: patch.Axes, ManyLoops: patch.ManyLoops, Triangles: make([]int, 0, len(patch.Triangles)-inverted)}
 	for k, index := range patch.Triangles {
 		if signs[k] != major {
 			continue

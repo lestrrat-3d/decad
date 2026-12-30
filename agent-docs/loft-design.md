@@ -1531,6 +1531,22 @@ candidate list would be too large. Other projected-patch audits keep the
 complete-list route after S8: their row queries can exceed the ceiling even
 when the grouped tree's single counting pass fits it.
 
+### Families of one heading
+
+`LoftCrossingAuditByFamilies` is the audit of the mesh mass reading. It groups
+triangles that share an edge and whose float normals have the same largest axis
+and sign, and offers each group as a projected patch over the other two axes,
+with `ManyLoops` set: a face with holes and a strip around a cylinder have more
+than one boundary loop. Every other condition of the projected-patch proof
+stands, and no two edges of any loops may meet. For projected sign σ, the
+family covers a point σ times the winding number of the boundary around it.
+The loops meet none of each other, so the winding of the other loops is one
+value along a loop. It must be 0 beside a loop whose area sign is σ and σ
+beside a loop of the other sign; then every point is covered at most once.
+The grouping only proposes. Any error from the audit with families, a contact or
+a work limit, runs `LoftCrossingAudit` and returns its result, so the families
+never add a refusal or change one.
+
 ### Exact tables in row batches
 
 Prepare exact tables only after row preflight succeeds. With no projected

@@ -1081,8 +1081,9 @@ occupied-volume proof only when it is closed, all-planar and zero-bound at every
 
 For any payload whose `Tessellate(ctx, tol, VerifyAll)` reports `VolumeVerified()`: the dynamic-mass
 §2.2 curved path over the mesh with `E = volSymDiff`, after the shell closure, orientation,
-vertex-link and exact facet-crossing audits rerun on its triangles (the crossing audit is skipped
-only where the tessellation ran its own facet-contact audit). The widening is per axis: with
+vertex-link and exact facet-crossing audits rerun on its triangles (the crossing audit is
+`LoftCrossingAuditByFamilies`, loft design §6, and is skipped only where the tessellation ran its own
+facet-contact audit). The widening is per axis: with
 `|x_i − O_i| ≤ R_i` over both the mesh and the denoted solid, `V` widens by `E`, `P_i` by `R_i·E`
 and `Q_ij` by `R_i·R_j·E`. The tolerance ladder is deterministic, `tol_k = diameter · 2^−k` for
 `k = 8 … 14`, `diameter` the body box's diagonal; integration stops at the first `k` whose volume
