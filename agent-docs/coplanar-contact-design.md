@@ -2322,3 +2322,20 @@ leaves open. A bore that fails any condition above keeps the mesh Boolean.
 | `TestR6c2f9a81d4e07b35` | bores closer to a wall than the chord, in the swept bend and a full-turn washer | a closed mesh within 0.5, 0.25, 0.1 and 0.05 mm |
 | `TestR3a9d5c17e2b84f60` | a bore mid-turn, one drawn against the axis and one near the inner wall, at chords of 10, 1 and 0.5 mm | a closed mesh within the chord |
 | `TestR8d41f6a2c95b0e73` | a bore flush with both flat faces, and a bend moved a long way before its cut | the mesh Boolean's bounded volume; the body and its copy mesh |
+
+### 29.13 A ball less a box octant
+
+`Cut(ball, box)` keeps an exact record (`internal/boxball`) where an unmoved ball revolved about the origin has its
+centre at a corner of an unmoved axis box, and the box reaches strictly past the radius from that centre along all
+three axes. Every box bound and ball extreme must be a float. The result is the sphere face less one octant and three
+quarter discs on the box's planes. Volume, area, centroid and bounds are closed forms.
+
+The body keeps the ordinary Boolean as its second shape, as in §29.6. The record itself answers the measures, its
+mesh and export, point location (exact) and a `Verify` in which no other body's box meets the ball's box. Every other
+reader takes the second shape, for two reasons:
+
+- mass, contact, point distance and section outlines read the record's own mesh with wider bounds, or not at all;
+- a pair read on the record's mesh is many times slower than on the second shape.
+
+A `Verify` that reports from the record still settles the second shape's checks, so those readers answer after it.
+The wall and undercut surveys do not read the record, so they come from the second shape.

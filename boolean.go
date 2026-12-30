@@ -773,6 +773,12 @@ func (b *Body) boxBall() bool {
 	return ok
 }
 
+// boxBite reports that b's own shape is the record of a ball less the octant a box covers.
+func (b *Body) boxBite() bool {
+	p, ok := ownNode(b).ReadPayload().(boxball.Payload)
+	return ok && p.Bite()
+}
+
 // apartSolids reports that b's own shape is the record of solids that are apart (agent-docs/prism-boolean-design.md Part L).
 func (b *Body) apartSolids() bool {
 	_, ok := ownNode(b).ReadPayload().(apartrecord.Payload)

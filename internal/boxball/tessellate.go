@@ -53,45 +53,41 @@ func Tessellate(ctx context.Context, b *topo.Body, p Payload, chord float64, pro
 		return xyz(p.center).Add(u.Scale(p.radius))
 	}
 	faces := b.Lumps[0].Shells[0].Faces
-	for i := range 3 {
-		for side := range 2 {
-			var projected []triangulation.Point2
-			var loop []int
-			u, v := (i+1)%3, (i+2)%3
-			if side == 0 {
-				u, v = v, u
-			}
-			push := func(q r3.Vec) {
-				a := [3]float64{q.X, q.Y, q.Z}
-				projected = append(projected, triangulation.Point2{U: a[u], V: a[v]})
-				loop = append(loop, add(q))
-			}
-			points, dirs := p.loop(i, side)
-			for j, a := range points {
-				d, e := dirs[a], dirs[points[(j+1)%len(points)]]
-				push(xyz(a))
-				if d != (r3.Vec{}) && e != (r3.Vec{}) {
-					for k := 1; k < rows; k++ {
-						push(onSphere(d.Scale(n - float64(k)).Add(e.Scale(float64(k)))))
-					}
+	patches := p.patches()
+	for index, patch := range patches {
+		var projected []triangulation.Point2
+		var loop []int
+		u, v := patch.u, patch.v
+		push := func(q r3.Vec) {
+			a := [3]float64{q.X, q.Y, q.Z}
+			projected = append(projected, triangulation.Point2{U: a[u], V: a[v]})
+			loop = append(loop, add(q))
+		}
+		points, dirs := patch.points, patch.directions
+		for j, a := range points {
+			d, e := dirs[a], dirs[points[(j+1)%len(points)]]
+			push(xyz(a))
+			if d != (r3.Vec{}) && e != (r3.Vec{}) {
+				for k := 1; k < rows; k++ {
+					push(onSphere(d.Scale(n - float64(k)).Add(e.Scale(float64(k)))))
 				}
 			}
-			ix := make([]int, len(loop))
-			for j := range ix {
-				ix[j] = j
-			}
-			tris, err := triangulation.Triangulate(ctx, projected, [][]int{ix})
-			if err != nil {
-				return nil, err
-			}
-			f := faces[2*i+side]
-			for _, t := range tris {
-				topobuild.AddTriangle(m, [3]int{loop[t[0]], loop[t[1]], loop[t[2]]}, f)
-			}
-			topobuild.SetFaceBound(m, f, bound)
 		}
+		ix := make([]int, len(loop))
+		for j := range ix {
+			ix[j] = j
+		}
+		tris, err := triangulation.Triangulate(ctx, projected, [][]int{ix})
+		if err != nil {
+			return nil, err
+		}
+		f := faces[index]
+		for _, t := range tris {
+			topobuild.AddTriangle(m, [3]int{loop[t[0]], loop[t[1]], loop[t[2]]}, f)
+		}
+		topobuild.SetFaceBound(m, f, bound)
 	}
-	sphere := faces[6]
+	sphere := faces[len(patches)]
 	first := len(m.Triangles)
 	for oct := range 8 {
 		sx, sy, sz := 1-2*(oct&1), 1-2*((oct>>1)&1), 1-2*(oct>>2)
@@ -136,8 +132,8 @@ func Tessellate(ctx context.Context, b *topo.Body, p Payload, chord float64, pro
 		return nil, err
 	}
 	if proofs {
-		// The sphere facets and the notch polygon enclose the same octants.
-		// The union and its mesh can differ only in the radial shell of width 2·bound.
+		// The sphere facets and the planar polygons enclose the same octants.
+		// The solid and its mesh can differ only in the radial shell of width 2·bound.
 		mul := proofbound.BoundedMul
 		r := proofbound.BoundedAdd(exact(p.radius), exact(bound))
 		shell := mul(mul(exact(8*bound), piScalar()), mul(r, r))

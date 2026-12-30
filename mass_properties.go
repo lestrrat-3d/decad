@@ -72,6 +72,9 @@ func (b *Body) MassProperties(ctx context.Context, density units.Value) (MassPro
 	if b == nil {
 		return MassProperties{}, fmt.Errorf("%w: nil body", ErrDegenerate)
 	}
+	if b.cut != nil && b.boxBite() {
+		b = b.proven(ctx) // the cut reads the moments far closer than the record's own mesh
+	}
 	if b.cut != nil && b.cut.exact {
 		// A shaft or a pipe with round bores answers from its own faces, which wait for no check.
 		if err := topo.SettleHeldChecks(ctx, ownNode(b)); err != nil {

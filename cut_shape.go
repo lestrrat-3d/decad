@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
+	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
@@ -218,7 +219,9 @@ func (b *Body) proven(ctx context.Context) *Body {
 	if b == nil || b.cut == nil || ctx == nil {
 		return b
 	}
-	if b.cut.exact { // no such reader knows the exact faces; the cut's own unrun checks still withhold its proofs
+	// No such reader knows the exact faces, and a ball less an octant states wider or fewer readings to one than its
+	// cut does. The cut's own unrun checks still withhold its proofs.
+	if b.cut.exact || b.boxBite() {
 		o, err := b.operandIn(ctx)
 		if err != nil {
 			_ = b.cut.check.Run(ctx) // it keeps the refusal for the reader
@@ -586,13 +589,24 @@ func (b *Body) verifyCut() *cutShape {
 	return nil
 }
 
+// bitePaired reports that n is a ball less an octant and that the box of another live body meets its box.
+func bitePaired(n *topo.Body, live []*topo.Body) bool {
+	bite, ok := n.ReadPayload().(boxball.Payload)
+	return ok && bite.Bite() && slices.ContainsFunc(live, func(o *topo.Body) bool {
+		return o != n && bite.Meets(o.Bounds.Min, o.Bounds.Max, o.Bounds.Bound.Base())
+	})
+}
+
 // verifyLive verifies the live bodies, and reads a body as cut where its own shape leaves a question open.
 func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
-	// A body whose own shape is exact faces without a mesh is checked as cut from the start.
+	// A body whose own shape is exact faces without a mesh is checked as cut from the start. So is a ball less an
+	// octant beside a body its box meets: a pair read on the record's own faces is many times slower than on the cut.
+	// Any other ball less an octant is read on its own faces, and its cut's checks are still settled here: the readers
+	// of that cut wait for them.
 	read := map[*topo.Body]*topo.Body{}
 	for i, n := range live {
 		b := bodyHandle(n)
-		if b.cut == nil || !b.cut.exact || n != bodyIdentityNode(b) {
+		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxBite() {
 			continue
 		}
 		o, err := b.operandIn(ctx)
@@ -601,6 +615,9 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 		}
 		if err != nil {
 			continue // its held check states the refusal
+		}
+		if !b.cut.exact && !bitePaired(n, live) && topo.SettleHeldChecks(ctx, ownNode(o)) == nil {
+			continue
 		}
 		if len(read) == 0 {
 			live = slices.Clone(live)
@@ -625,6 +642,9 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			return verifyrun.Run(ctx, verifyHooks(ctx, d), nodes, cfg)
 		},
 		Surveys: func(n *topo.Body) bool {
+			if bite, ok := n.ReadPayload().(boxball.Payload); ok && bite.Bite() { // no survey reads a ball less an octant
+				return true
+			}
 			if _, cavity := n.ReadPayload().(cavityrecord.Payload); cavity {
 				return true
 			}

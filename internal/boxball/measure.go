@@ -28,14 +28,42 @@ func (p Payload) sphereArea() proofbound.BoundedScalar {
 	return proofbound.BoundedMul(p.diskArea(), exact(4-4/float64(int(1)<<p.supports)))
 }
 
-func (p Payload) measure(b *topo.Body, faces []*topo.Face) {
-	add, sub, mul, div := proofbound.BoundedAdd, proofbound.BoundedSub, proofbound.BoundedMul, proofbound.BoundedDiv
+func measureArea(b *topo.Body, faces []*topo.Face) {
 	area := exact(0)
 	for _, f := range faces {
-		area = add(area, proofbound.MeasuredScalar(f.Area, f.AreaBound))
+		area = proofbound.BoundedAdd(area, proofbound.MeasuredScalar(f.Area, f.AreaBound))
 	}
 	b.Area = measurement.Measurement{Value: units.SquareMillimeters(area.Value),
 		Bound: units.SquareMillimeters(area.Bound), Exactness: measurement.ExactnessOf(area.Bound)}
+}
+
+// measureCut reads the ball less one octant. Its bounding box is the ball's: each of the ball's six axis points lies on
+// the solid.
+func (p Payload) measureCut(b *topo.Body, faces []*topo.Face) {
+	sub, mul, div := proofbound.BoundedSub, proofbound.BoundedMul, proofbound.BoundedDiv
+	measureArea(b, faces)
+	r := exact(p.radius)
+	volume := div(mul(p.sphereArea(), r), exact(3))
+	b.Volume = measurement.CubicMillimeters(volume.Value, volume.Bound)
+	// The octant's first moment about the centre is πr⁴/16 along each axis, and the full ball's is zero.
+	moment := mul(mul(p.diskArea(), mul(r, r)), exact(1.0/16))
+	var center [3]float64
+	bound := 0.0
+	for i := range 3 {
+		at := sub(exact(p.center[i]), div(mul(moment, exact(float64(p.inward[i]))), volume))
+		center[i], bound = at.Value, proofbound.AbsSumUpper(bound, at.Bound)
+	}
+	p.hull(b, center, bound, p.ballLo, p.ballHi)
+}
+
+func (p Payload) hull(b *topo.Body, center [3]float64, bound float64, lo, hi [3]float64) {
+	b.Centroid = measurement.VecMeasurement{Value: xyz(center), Bound: units.Millimeters(bound), Exactness: measurement.ExactnessOf(bound)}
+	b.Bounds = measurement.Box{Min: xyz(lo), Max: xyz(hi), Bound: units.Millimeters(0), Exactness: measurement.ExactnessOf(0)}
+}
+
+func (p Payload) measure(b *topo.Body, faces []*topo.Face) {
+	add, sub, mul, div := proofbound.BoundedAdd, proofbound.BoundedSub, proofbound.BoundedMul, proofbound.BoundedDiv
+	measureArea(b, faces)
 	box := mul(mul(p.width(0), p.width(1)), p.width(2))
 	// The exterior ball volume has the same spherical fraction as its area.
 	gain := div(mul(p.sphereArea(), exact(p.radius)), exact(3))
@@ -55,6 +83,5 @@ func (p Payload) measure(b *topo.Body, faces []*topo.Face) {
 		center[i], bound = at.Value, proofbound.AbsSumUpper(bound, at.Bound)
 		lo[i], hi[i] = min(p.lo[i], p.ballLo[i]), max(p.hi[i], p.ballHi[i])
 	}
-	b.Centroid = measurement.VecMeasurement{Value: xyz(center), Bound: units.Millimeters(bound), Exactness: measurement.ExactnessOf(bound)}
-	b.Bounds = measurement.Box{Min: xyz(lo), Max: xyz(hi), Bound: units.Millimeters(0), Exactness: measurement.ExactnessOf(0)}
+	p.hull(b, center, bound, lo, hi)
 }
