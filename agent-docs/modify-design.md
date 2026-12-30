@@ -1622,7 +1622,9 @@ rewrite then needs `Payload.Carriers`, the error of each segment's line or circl
 and of each corner (`agent-docs/prism-boolean-design.md` Part K §5.2), and one
 size for all corners, held exactly in millimetres (`BlendOp.Even`). `blendCarrierSection` rewrites the
 meridian as it rewrites a displaced prism's section (Part K §7), and the result
-carries the rewritten record, its `SectionDelta` and `SectionWhole`. A receiver
+carries the rewritten record, its `SectionDelta` and `SectionWhole`. The record's
+CB0 does not read a junction inside an exact walk on the axis (§9.3.1,
+`StraightAxisEntries`); the rewrite emits that walk as one segment. A receiver
 without a valid record, an asymmetric chamfer and a size with a conversion error
 keep the refusal of `revolveplan.RequireExactSection`.
 
@@ -3261,7 +3263,11 @@ bounds of the two walks that meet there, and the offset's own enclosures then
 hold from the exact meridian. The kept side of the wall is the receiver's
 recorded outline, so the wall's displacement is the larger of the offset's and
 the receiver's. A walk over several segments with an error between two of them
-is refused, because the exact meridian has a corner inside it.
+is refused, because the exact meridian has a corner inside it. A walk on the axis
+is excepted where the axis is held exactly, its segments are lines with both ends
+exactly on it and each has a zero entry (`revolveplan.Payload.OnAxisExactly`):
+the exact pieces lie on the same line, so a junction error only moves a point
+along the axis, where no face or edge stands.
 
 The audit reads the recorded wall only, so such a wall must also pass
 `wallHolds`: a corner moved along its own line could otherwise bring that line

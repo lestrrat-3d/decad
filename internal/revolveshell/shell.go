@@ -92,8 +92,11 @@ func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Paylo
 		return nil, err
 	}
 	walks := loops[0].Walks
-	if rp.SectionDelta != 0 && !widenCorners(walks, carriers) {
-		return nil, revolveplan.RequireExactSection(rp, "this evaluator's revolve shell")
+	if rp.SectionDelta != 0 {
+		straight := rp.StraightAxisEntries(carriers, loops[:1], func(int) bool { return true })
+		if !widenCorners(walks, straight) {
+			return nil, revolveplan.RequireExactSection(rp, "this evaluator's revolve shell")
+		}
 	}
 	axisAt := -1
 	for i, w := range walks {
