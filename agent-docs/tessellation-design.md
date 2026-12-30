@@ -829,10 +829,10 @@ void shell negative; either wound against its kind is a
 lump reading disagrees with its facets (a cavity read as a second, inside-out
 lump). The reading only falsifies: a shell whose facets do not close on their
 own, an open shell, and a facet of no closed shell decide nothing and are
-left out. `Document.Verify` takes it of a solid of two or more closed shells
+left out. `Document.Verify` skips a cavity record (`prism-boolean-design.md` Part N), whose two shells are proven by
+admission. It takes it of any other solid of two or more closed shells
 (`verifyrun.shellWindingDisproved`), at `VerifyNone` (`verifiedmesh.DraftMesher`),
 since the reading needs no boundary or occupied-volume proof:
-It skips a cavity record (`prism-boolean-design.md` Part N), whose two shells are proven by admission.
 
 1. The first look is a mesh at 100 times the body's single-body chord
    (`meshbool.PairChordFrom` over the body alone). It ends the audit when every
