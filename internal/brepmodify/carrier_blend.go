@@ -115,6 +115,61 @@ func walkEntries(cr prismrecord.CarrierRecord, li int, w survey2d.SideWalk, nseg
 	return eps, cr.Junction[li][(first+nseg-1)%nseg], cr.Junction[li][last], true
 }
 
+// dropLineCuts is cr without the entries of the cuts inside a merged walk, in each loop with a selected corner, where
+// every segment entry of the walk is zero and every recorded carrier of it is one exact line. Such a cut can lie off
+// its recorded point only along that line, and the rewrite emits the walk as one segment, which drops the cut.
+// cr's own entries are left as they are.
+func dropLineCuts(cr prismrecord.CarrierRecord, sections []sectionrecord.LoopRecord, loops []survey2d.CornerLoop,
+	corners []map[int]*cbCorner) prismrecord.CarrierRecord {
+	out := cr
+	out.Junction = slices.Clone(cr.Junction)
+	for li := range loops {
+		if len(corners[li]) == 0 {
+			continue
+		}
+		out.Junction[li] = slices.Clone(cr.Junction[li])
+		for _, w := range loops[li].Walks {
+			if len(w.Segs) < 2 || slices.ContainsFunc(w.Segs, func(s int) bool { return cr.Segment[li][s] != 0 }) ||
+				!onOneLine(sections[li], w.Segs) {
+				continue
+			}
+			for _, s := range w.Segs[:len(w.Segs)-1] {
+				out.Junction[li][s] = 0
+			}
+		}
+	}
+	return out
+}
+
+// onOneLine reports that every listed segment is a line whose recorded carrier ends lie exactly on one line.
+func onOneLine(loop sectionrecord.LoopRecord, segs []int) bool {
+	var u0, v0, du, dv *big.Rat
+	for _, s := range segs {
+		line, ok := loop.Segments[s].(sectionrecord.LineSeg)
+		if !ok {
+			return false
+		}
+		for _, p := range []sectionrecord.Point2{line.Start, line.End} {
+			u, v, ok := ratOf2(p.U, p.V)
+			if !ok {
+				return false
+			}
+			if u0 == nil {
+				u0, v0 = u, v
+				continue
+			}
+			x, y := new(big.Rat).Sub(u, u0), new(big.Rat).Sub(v, v0)
+			switch {
+			case du == nil && (x.Sign() != 0 || y.Sign() != 0):
+				du, dv = x, y
+			case du != nil && new(big.Rat).Mul(x, dv).Cmp(new(big.Rat).Mul(y, du)) != 0:
+				return false
+			}
+		}
+	}
+	return du != nil
+}
+
 // CarrierLateralBlend is §7's carrier route: the fillet (fillet=true, radius
 // size) or equal chamfer (distance size) of every selected lateral corner of
 // a displaced prism with a valid carrier record. matched=false (err nil)
@@ -249,6 +304,9 @@ func blendCarrierSection(ctx context.Context, budget *proofbound.WorkBudget, sou
 		return blendedSection{}, err
 	}
 
+	if fillet {
+		cr = dropLineCuts(cr, sections, loops, corners)
+	}
 	// CB0: a merged walk of a loop with a selected corner carries no entry.
 	for li := range loops {
 		if len(corners[li]) == 0 {
