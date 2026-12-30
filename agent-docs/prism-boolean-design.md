@@ -7213,7 +7213,6 @@ by more than their sum (`prismcells.LoopsClear`, lines, circles and arcs, an arc
 read as its whole circle), and a slab the tool leaves unchanged is a miss.
 Otherwise the pair takes the mesh path.
 
-
 4. **Surveys and clearance (not implemented).** DX7, DX8, DX6 and `analyticBodiesEqual` for the
    stacked payload; §6 states the current staged answers.
 
