@@ -727,9 +727,12 @@ func groupGeom(ctx context.Context, faces map[*topo.Face]int, fp facetedrecord.P
 		own[fi] = append(own[fi], t)
 	}
 	budget := proofbound.NewWorkBudget(ctx)
-	border, err := facetedrecord.BorderAreaTerms(ctx, budget, fp)
-	if err != nil {
-		return nil, err
+	var border []float64
+	if fp.AreaByBorder {
+		var err error
+		if border, err = facetedrecord.BorderAreaTerms(ctx, budget, fp); err != nil {
+			return nil, err
+		}
 	}
 	terms := map[int][]float64{}
 	for _, fi := range slices.Sorted(maps.Keys(own)) {
@@ -742,7 +745,10 @@ func groupGeom(ctx context.Context, faces map[*topo.Face]int, fp facetedrecord.P
 			return nil, err
 		}
 		key := fp.Src[own[fi][0]]
-		terms[key] = append(terms[key], min(g, border[fi]))
+		if border != nil {
+			g = min(g, border[fi])
+		}
+		terms[key] = append(terms[key], g)
 	}
 	out := make(map[int]float64, len(terms))
 	for key, ts := range terms {

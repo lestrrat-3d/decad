@@ -424,7 +424,15 @@ func (r *sheetReader) outward(f int, own sheet) (_ proof.DyV3, ok bool) {
 		}
 		held, _ = r.bm.windingHolds(g)
 	}
-	switch proof.DvDot(held, n).Sign() {
+	along := proof.DvDot(held, n)
+	if own.tilt > 0 {
+		// The true normal lies within 2·tilt of n, which must not change the side.
+		least := proof.DyMul(proof.DyOfFinite(2*own.tilt), proof.DyOfFinite(2*own.tilt))
+		if proof.DyCmp(proof.DyMul(along, along), proof.DyMul(least, proof.DyMul(proof.DvDot(held, held), proof.DvDot(n, n)))) <= 0 {
+			return n, false
+		}
+	}
+	switch along.Sign() {
 	case 1:
 		return n, true
 	case -1:

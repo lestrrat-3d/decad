@@ -23,35 +23,32 @@ type borderMesh struct {
 	groups []*Group
 }
 
-// fineBound is the vertex bound, in millimetres, below which no plane is read to better it.
-const fineBound = 0x1p-30
-
 // fineArea is the area, in square millimetres, below which no plane is read to better a face's term.
 const fineArea = 1e-9
 
-// borderAreaTerms bounds, for each face, how far its held area lies from its true one, by the edges it shares with other
-// faces (agent-docs/faceted-vertex-bounds-design.md §4.2, "By its border"). Each edge counts with the bounds of its own two
-// ends. The chord deficit of a curved face is no part of it, as it is none of facetproof.FacetedAreaGeom.
+// fineBound is the vertex bound, in millimetres, below which no plane is read to better it.
+const fineBound = 0x1p-30
+
+// borderAreaTerms bounds, for each face, how far its held area lies from that of the facets on its true corners: by how the
+// area changes as each corner moves (cornerTerms), or, for a flat face whose true plane is known, by the edges it shares
+// with other faces and the distance of its facets from that plane, whichever is smaller
+// (agent-docs/faceted-vertex-bounds-design.md §4.2, "By its corners" and "By its border"). The chord deficit of a curved
+// face is no part of it, as it is none of facetproof.FacetedAreaGeom.
 func borderAreaTerms(budget *proofbound.WorkBudget, m borderMesh) ([]float64, error) {
-	swept := make([]float64, len(m.groups))
-	err := m.looseEdges(budget, func(f, _, p, q int, long float64) {
-		most := max(m.beta[p], m.beta[q])
-		swept[f] = proofbound.AbsSumUpper(swept[f],
-			proofbound.ProductUpper(most, proofbound.AbsSumUpper(long, proofbound.ChainLengthBound(1, most, long))))
-	})
+	terms, err := m.cornerTerms(budget)
 	if err != nil {
 		return nil, err
 	}
-	// A face whose term is small already needs no plane, but a neighbour of one that does may.
-	wanted, read := make([]bool, len(swept)), make([]bool, len(swept))
+	wanted, read := make([]bool, len(terms)), make([]bool, len(terms))
 	some := false
-	for f, area := range swept {
+	for f, area := range terms {
 		wanted[f] = area > fineArea && m.groups[f].onOnePlane()
 		read[f], some = wanted[f], some || wanted[f]
 	}
 	if !some {
-		return swept, nil
+		return terms, nil
 	}
+	// The plane across an edge of such a face counts too.
 	if err := m.looseEdges(budget, func(f, g, _, _ int, _ float64) { read[g] = read[g] || wanted[f] }); err != nil {
 		return nil, err
 	}
@@ -59,7 +56,7 @@ func borderAreaTerms(budget *proofbound.WorkBudget, m borderMesh) ([]float64, er
 	if err != nil {
 		return nil, err
 	}
-	flat := make([]float64, len(swept))
+	flat := make([]float64, len(terms))
 	for t, tri := range m.tris {
 		if err := budget.Step(); err != nil {
 			return nil, err
@@ -96,12 +93,106 @@ func borderAreaTerms(budget *proofbound.WorkBudget, m borderMesh) ([]float64, er
 	if err != nil {
 		return nil, err
 	}
-	for f := range swept {
+	for f := range terms {
 		if wanted[f] && planes[f].known {
-			swept[f] = min(swept[f], flat[f])
+			terms[f] = min(terms[f], flat[f])
 		}
 	}
-	return swept, nil
+	return terms, nil
+}
+
+// cornerTerms bounds, for each face, how far its held area lies from the area of the same facets on the true corners.
+//
+// Corner v moves by a_v, no longer than beta[v]. With n the unit normal of a held facet of area A and e the edge across from
+// its corner v, the facet's vector area changes by the sum D of e x a_v / 2 over its corners and of a_p x a_q / 2 over its
+// edges. Its area changes by n·D and by no more than |D|²/(2A) on top of that, or 2(|D|-A) where |D| > 2A. Summed over the facets of the
+// face around v, the first part of n·D is a_v·G with G the sum of n x e / 2, which is zero inside a flat face. The second
+// part is a_p x a_q / 2 times n, or times the difference of the two normals at an edge inside the face.
+func (m borderMesh) cornerTerms(budget *proofbound.WorkBudget) ([]float64, error) {
+	terms := make([]float64, len(m.groups))
+	type corner struct{ face, vertex int }
+	type pull struct {
+		corner
+		sum  r3.Vec
+		size float64
+	}
+	// pulls lists the corners in the order they are met, so the sums do not depend on the order of a map.
+	var pulls []pull
+	at := map[corner]int{}
+	units := make([]r3.Vec, len(m.tris))
+	known := make([]bool, len(m.tris))
+	unit := func(t int) (r3.Vec, bool) {
+		if !known[t] {
+			known[t] = true
+			a, b, c := m.verts[m.tris[t][0]], m.verts[m.tris[t][1]], m.verts[m.tris[t][2]]
+			n := m.normal(m.tris[t])
+			// Half of n is off by less than the slop, so its direction is off by less than normalSlop.
+			if long := n.Len(); proofbound.FacetAreaTermSlop(a, b, c) < normalSlop/8*long {
+				units[t] = n.Scale(1 / long)
+			}
+		}
+		return units[t], units[t] != r3.Vec{}
+	}
+	for t, tri := range m.tris {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		if m.exact(tri) {
+			continue
+		}
+		f := m.faceOf[t]
+		n, sure := unit(t)
+		moves, pairs := 0.0, 0.0
+		for k, v := range tri {
+			q, w := tri[(k+1)%3], tri[(k+2)%3]
+			across := distanceUpper(m.verts[q], m.verts[w])
+			moves = proofbound.AbsSumUpper(moves, proofbound.ProductUpper(m.beta[v], across)/2)
+			pair := proofbound.ProductUpper(m.beta[v], m.beta[q]) / 2
+			pairs = proofbound.AbsSumUpper(pairs, pair)
+			if !sure {
+				continue
+			}
+			if m.beta[v] > 0 {
+				own := corner{face: f, vertex: v}
+				i, seen := at[own]
+				if !seen {
+					i = len(pulls)
+					at[own] = i
+					pulls = append(pulls, pull{corner: own})
+				}
+				pulls[i].sum = pulls[i].sum.Add(n.Cross(m.verts[w].Sub(m.verts[q])))
+				pulls[i].size = proofbound.AbsSumUpper(pulls[i].size, across)
+			}
+			if pair > 0 {
+				// The edge from v to q. Each of its two facets counts its own half where they are of one face.
+				turn := 1.0
+				if other := m.adj[t][k]; m.faceOf[other] == f {
+					if o, also := unit(other); also {
+						turn = min(1, proofbound.AbsSumUpper(n.Sub(o).Len()*(1+0x1p-40), 2*normalSlop)/2)
+					}
+				}
+				terms[f] = proofbound.AbsSumUpper(terms[f], proofbound.ProductUpper(pair, turn))
+			}
+		}
+		change := proofbound.AbsSumUpper(moves, pairs)
+		if !sure {
+			terms[f] = proofbound.AbsSumUpper(terms[f], change)
+			continue
+		}
+		// Half the normal's length is the area, off by less than a thousandth here. A smaller area only raises the charge.
+		area := m.normal(tri).Len() / 2 * (1 - 0x1p-10)
+		rest := proofbound.DivUpper(proofbound.ProductUpper(change, change), 2*area)
+		if change > 2*area {
+			rest = proofbound.UpRound(2 * proofbound.UpRound(change-area))
+		}
+		terms[f] = proofbound.AbsSumUpper(terms[f], rest)
+	}
+	for _, p := range pulls {
+		// Each n is off by normalSlop, and the float sum of the products by far less.
+		g := proofbound.AbsSumUpper(p.sum.Len()*(1+0x1p-40), proofbound.ProductUpper(p.size, 2*normalSlop))
+		terms[p.face] = proofbound.AbsSumUpper(terms[p.face], proofbound.ProductUpper(m.beta[p.vertex], g)/2)
+	}
+	return terms, nil
 }
 
 // looseEdges calls visit for each edge, from vertex p to q as face f winds it, that f shares with another face g and that
@@ -130,7 +221,8 @@ func distanceUpper(a, b r3.Vec) float64 {
 }
 
 // BorderAreaTerms is borderAreaTerms for the held mesh of fp, by the face numbers of fp.FaceOf. The geometric term
-// AssembleBody charged face i of a body Build assembled from fp is the smaller of FaceAreaGeom and entry i.
+// AssembleBody charged face i of a body with the payload fp is the smaller of FaceAreaGeom and entry i where
+// fp.AreaByBorder is set, and FaceAreaGeom where it is not.
 func BorderAreaTerms(ctx context.Context, budget *proofbound.WorkBudget, fp Payload) ([]float64, error) {
 	adj, err := facetproof.FacetNeighbors(ctx, fp.Tris)
 	if err != nil {
@@ -148,6 +240,9 @@ func BorderAreaTerms(ctx context.Context, budget *proofbound.WorkBudget, fp Payl
 		faceOf: fp.FaceOf, groups: groups})
 }
 
+// normalSlop is how far the unit normal of a facet may be off for cornerTerms to use it.
+const normalSlop = 0x1p-30
+
 // borderPlane is the true plane of a face, where one is known, and its reading in floats. up is its unit normal, turned to
 // the side the facets of the face wind around.
 type borderPlane struct {
@@ -157,11 +252,11 @@ type borderPlane struct {
 	known bool
 }
 
-// truePlanes reads the true plane of every face of read that has one: the plane its group states, or the closest one through three
-// corners the group states or three of the face's own, each within its vertex bound of a point of the true face.
+// truePlanes reads the true plane of every face of read that has one: the plane its group states, or the closest one through
+// three corners the group states or three of the face's own, each within its vertex bound of a point of the true face.
 func (m borderMesh) truePlanes(budget *proofbound.WorkBudget, read []bool) ([]borderPlane, error) {
 	planes := make([]borderPlane, len(m.groups))
-	corners := make([][]topo.TrueCorner, len(m.groups))
+	corners, reach := make([][]topo.TrueCorner, len(m.groups)), make([]float64, len(m.groups))
 	for t, tri := range m.tris {
 		if err := budget.Step(); err != nil {
 			return nil, err
@@ -173,6 +268,14 @@ func (m borderMesh) truePlanes(budget *proofbound.WorkBudget, read []bool) ([]bo
 		for k, v := range tri {
 			if k < len(m.adj[t]) && m.faceOf[m.adj[t][k]] != f {
 				corners[f] = append(corners[f], topo.TrueCorner{At: m.verts[v], Bound: m.beta[v]})
+			}
+		}
+	}
+	// No vertex of a face, held or true, and none inside it either, lies farther than reach from the first of its corners.
+	for t, tri := range m.tris {
+		if f := m.faceOf[t]; len(corners[f]) > 0 {
+			for _, v := range tri {
+				reach[f] = max(reach[f], proofbound.AbsSumUpper(m.beta[v], distanceUpper(corners[f][0].At, m.verts[v])))
 			}
 		}
 	}
@@ -191,16 +294,14 @@ func (m borderMesh) truePlanes(budget *proofbound.WorkBudget, read []bool) ([]bo
 			planes[f].at, planes[f].known = meshbool.SourcePlaneOfFrame(g.Surface.(surfacegeom.Plane).Frame, 0) //nolint:forcetypeassert // Names answers for a Plane only
 		} else if len(corners[f]) > 0 {
 			own, _ := TightCorners(corners[f])
-			// No vertex of the face, held or true, lies farther from any of these corners than reach.
-			from, reach := corners[f][0].At, 0.0
-			for _, c := range corners[f] {
-				reach = max(reach, proofbound.AbsSumUpper(c.Bound, distanceUpper(from, c.At)))
-			}
-			far := reach
+			// far reaches from the first corner to every corner the plane may go through.
+			far := reach[f]
 			if stated, ok := truth.Corners(); ok {
-				far = max(far, distanceUpper(from, stated[0].At))
+				for _, c := range stated {
+					far = max(far, distanceUpper(corners[f][0].At, c.At))
+				}
 			}
-			planes[f].at, planes[f].known = closestPlane(proofbound.AbsSumUpper(reach, far), own, truth)
+			planes[f].at, planes[f].known = closestPlane(proofbound.AbsSumUpper(reach[f], far), own, truth)
 		}
 		if planes[f].known {
 			planes[f].read = planes[f].at.Reading()

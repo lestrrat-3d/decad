@@ -2,6 +2,7 @@ package meshbool
 
 import (
 	"math"
+	"math/big"
 
 	"github.com/lestrrat-3d/r3"
 
@@ -73,18 +74,22 @@ type PlaneReading struct {
 	delta         float64
 }
 
-// Reading is p in floats.
+// Reading is p in floats. The normal is divided by its largest component before it is rounded, so no component that counts
+// falls below the range of a float.
 func (p SourcePlane) Reading() PlaneReading {
-	long := proof.DySqrtDown(p.plane.nn)
-	at := func(v proof.DyV3, by float64) r3.Vec {
-		var out [3]float64
-		for k := range out {
-			f, _ := v[k].Rat().Float64()
-			out[k] = f / by
+	var n, o [3]float64
+	largest := new(big.Rat)
+	for _, c := range p.plane.n {
+		if size := new(big.Rat).Abs(c.Rat()); size.Cmp(largest) > 0 {
+			largest = size
 		}
-		return r3.Vec{X: out[0], Y: out[1], Z: out[2]}
 	}
-	return PlaneReading{Normal: at(p.plane.n, long), Point: at(p.plane.o, 1), delta: p.delta}
+	for k := range n {
+		n[k], _ = new(big.Rat).Quo(p.plane.n[k].Rat(), largest).Float64()
+		o[k], _ = p.plane.o[k].Rat().Float64()
+	}
+	normal := r3.Vec{X: n[0], Y: n[1], Z: n[2]}
+	return PlaneReading{Normal: normal.Scale(1 / normal.Len()), Point: r3.Vec{X: o[0], Y: o[1], Z: o[2]}, delta: p.delta}
 }
 
 // OffUpper bounds the distance of v from the true plane, for v whose foot on the plane lies within the reach it was read

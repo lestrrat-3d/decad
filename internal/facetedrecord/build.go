@@ -52,6 +52,7 @@ func buildWithCarriers(ctx context.Context, env topo.Env, pp Payload,
 	pp.Diameter = diameterReading
 	pp.FaceOf = faceOf
 	pp.Enclosure = nil
+	pp.AreaByBorder = !pp.BordersInSlack
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
 	body.Wide, body.LateWide = pp.WideBound(), pp.LateWideBound()
@@ -84,6 +85,7 @@ func BuildWithProofBounded(ctx context.Context, budget *proofbound.WorkBudget, e
 	pp.Diameter = diameterReading
 	pp.FaceOf = faceOf
 	pp.Enclosure = nil
+	pp.AreaByBorder = false
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
 	body.Wide, body.LateWide = pp.WideBound(), pp.LateWideBound()
@@ -116,6 +118,7 @@ func BuildWithProofReplay(ctx context.Context, budget *proofbound.WorkBudget, en
 	pp.Diameter = diameter
 	pp.FaceOf = faceOf
 	pp.Enclosure = nil
+	pp.AreaByBorder = false
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
 	body.Wide, body.LateWide = pp.WideBound(), pp.LateWideBound()

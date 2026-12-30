@@ -1176,7 +1176,7 @@ always writes it.
 | `Vertex.Bound` | `MeshBound` | `β(v)` |
 | `Faceted.Bound` (a face) | `MeshBound` | `max δ(t)` over the face's facets |
 | `FacetedCurve.Bound`, `Edge.Length` bound | `MeshBound`; `ChainLengthBound(n, MeshBound, len)` | `max β` over the chain's vertices; `ChainLengthBound(n, that max, len)` |
-| face area bound | `MeshBound × perimeterUpper + AreaSlack + SumSlop + Σ_t FacetAreaTermSlop(t)` | `min(δ_f × perimeterUpper, Σ_t PerturbedTriangleAreaAllow(t, δ(t)), B_f) + AreaSlack + SumSlop + Σ_t FacetAreaTermSlop(t)`, with `δ_f` the face's own `Faceted.Bound`, `B_f` the reading "By its border" below, and the sum the `stitchPayload` row's term over the face's facets, through `AbsSumUpper` |
+| face area bound | `MeshBound × perimeterUpper + AreaSlack + SumSlop + Σ_t FacetAreaTermSlop(t)` | `min(δ_f × perimeterUpper, Σ_t PerturbedTriangleAreaAllow(t, δ(t)), C_f, B_f) + AreaSlack + SumSlop + Σ_t FacetAreaTermSlop(t)`, with `δ_f` the face's own `Faceted.Bound`, `C_f` and `B_f` the readings "By its corners" and "By its border" below, and the sum the `stitchPayload` row's term over the face's facets, through `AbsSumUpper` |
 | body area bound | the same with the summed face perimeters | the sum of every face's geometric term, plus `AreaSlack + SumSlop + Σ_t FacetAreaTermSlop(t)` over every facet |
 | `Volume` | `symA + symB + SweptVolumeAllow(round, preArea)` | `symA + symB + StitchedMesh.RoundingVolumeBound()` (§3.4) |
 | `Centroid` | from `VolSymDiff` and `reach` | unchanged; `reach` is below |
@@ -1192,25 +1192,38 @@ or an exact faceted body (`internal/booloperand/chord.go`'s `IntersectionEnclosu
 The area terms are proven upper bounds on the same displacement, so the
 smallest is one too: the perimeter term is at most the global one because
 `δ_f ≤ MeshBound` (§4.1), the facet sum is tighter on a face of few facets
-whose rims carry a large bound, and `B_f` is tighter where one corner of a
-long border is loose.
+whose rims carry a large bound, and `C_f` and `B_f` are tighter where one
+corner of a long border is loose.
 
-**By its border** (`facetedrecord.borderAreaTerms`). `B_f` charges each edge that the face shares with another face by the
-bounds of its own two ends. An edge with two exact ends counts nothing. A mesh assembled under a bounded shared budget or
-by a replay does not read it. The retained edge blend reads the term a body was charged
-(`BorderAreaTerms`, `agent-docs/modify-design.md` Part E §6.3).
+**By its corners** (`facetedrecord.cornerTerms`). `C_f` bounds how far the area of the held facets lies from that of the
+same facets on the true corners. It needs no plane and holds for every face. Corner `v` moves by `a_v`, with `|a_v| ≤ β(v)`.
+A held facet `t` has the area `A`, the unit normal `n_t`, and the edge `e` across from its corner `v`.
 
-*Every face.* An edge of length `L` whose ends have the bounds `β_p` and `β_q` stands for the piece of the true rim from
-`p*` to `q*`, within `m = max(β_p, β_q)` of the held edge (`agent-docs/flush-contact-design.md` §4.3). It sweeps at most
-`m` times its length, with `ChainLengthBound(1, m, L)` added. The sum is the perimeter term with each edge's own bound for
-`δ_f`.
+1. The vector area of `t` changes by `D = Σ_v ½ e × a_v + Σ ½ a_p × a_q`, the second sum over the edges from `p` to `q`.
+2. The area of the moved facet is `|A·n_t + D|`. It exceeds `A + n_t·D` by some `R ≥ 0`. With `d = |D|` and `x = n_t·D`,
+   `R = √(A² + 2Ax + d²) − A − x`. Over `−d ≤ x ≤ d` it is largest at `x = −d²/(2A)`, where it is `d²/(2A)`. For
+   `d > 2A` that `x` is out of range and `R` is largest at `x = −d`, where it is `2(d − A)`. Both grow with `d` and shrink
+   with `A`, so an upper bound of `d` and a lower one of `A` are safe.
+3. Over the facets of the face around `v`, the first sum of `n_t·D` adds up to `a_v·G_v`, with `G_v = Σ_t ½ n_t × e`. It is
+   at most `β(v)·|G_v|`. `G_v` is zero inside a flat face, and small inside a smooth one.
+4. An edge inside the face lies in two facets, which wind it opposite ways, so its part of the second sum is
+   `½ (a_p × a_q)·(n_t − n_s)`. At the border it is at most `½ β(p)β(q)`.
 
-*A face with a known true plane* `P`. §2 makes each facet's true piece the triangle on its corners' true points, which lie
-in `P` and are shared by the facets around a corner. So the true area is the size of the sum of the facets' signed areas on
-those points. In that sum the edges inside the face cancel, and what the corners' moves change is a sum over the border.
+`C_f` is the sum of the charges of steps 2 to 4 over the facets, corners and edges of the face, inner corners included. A
+facet too thin for its float normal to be trusted counts `|D|` in place of all of them.
+
+**By its border** (`facetedrecord.borderAreaTerms`). `B_f` is read for a flat face whose true plane `P` is known, and only
+where `C_f` is not tiny. A mesh assembled under a bounded shared budget or by a replay reads neither `C_f` nor `B_f`, and
+neither does one whose `AreaSlack` holds its borders. `Payload.AreaByBorder` says which bodies did, so the retained edge
+blend reads the very term a body was charged (`BorderAreaTerms`, `agent-docs/modify-design.md` Part E §6.3).
+
+§2 makes each facet's true piece the triangle on its corners' true points, which lie in `P` and are shared by the facets
+around a corner. So the true area is the size of the sum of the facets' signed areas on those points. In that sum the edges
+inside the face cancel, and what the corners' moves within `P` change is a sum over the border. An edge of length `L` has
+ends `p` and `q` with the bounds `β_p` and `β_q`.
 
 1. Take each held corner to its foot in `P`. A facet's area changes by no more than `PerturbedTriangleAreaAllow` at the
-   largest distance of its corners from `P`, which is at most `β`.
+   largest distance of its corners from `P`, which is at most `β`. Every vertex of the face counts here, also one inside it.
 2. A facet whose foot is turned over enters the signed sum with the wrong sign, so it counts twice its own area. That holds
    for every facet not proven to face the same way as the face. A facet with three exact corners is its own true piece.
 3. Take the feet to the true points, by `a` at `p` and `b` at `q`. The edge `e` from `p` to `q` sweeps the signed area
@@ -1226,7 +1239,7 @@ The true plane is known for a retained `Plane` group with no axial departure, ex
 `TruePlane` is unproven (`agent-docs/faceted-source-retention-design.md` §3.7). It is the plane the group states as exact,
 or the one through three corners: those its `TruePlane` or `AreaPlane` states, or three of the face's own held corners
 (`TightCorners`), whichever fixes it most closely. `meshbool.SourcePlaneOfCorners` bounds how far the true plane lies from
-that one and how far it is turned.
+that one and how far it is turned. The distance holds within a reach that covers every vertex of the face, held and true.
 
 A payload with `BordersInSlack` has no such term: the builder of the whole body proved that its `AreaSlack` contains the shift
 of every face boundary (`agent-docs/loft-sections-design.md` §4.1).

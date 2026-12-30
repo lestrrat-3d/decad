@@ -42,6 +42,8 @@ type Payload struct {
 	// readings leave out their own term for it (agent-docs/faceted-vertex-bounds-design.md §4.2). Only the builder of a
 	// whole body can prove it. Placement, scaling and every operation that changes the mesh drop it.
 	BordersInSlack bool
+	// AreaByBorder says that the area bounds of the body with this payload read BorderAreaTerms. The builders set it.
+	AreaByBorder bool
 	// AxialSectionJoin marks a proven XY section swept through one axial
 	// interval. Its held vertical boundary chains retain a Z direction for
 	// selectors even though their curve type remains bounded FacetedCurve.
