@@ -216,7 +216,11 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		if exact != nil || delta != r3.Identity() {
 			next.Groups[i].FilletCarrier = nil
 			next.Groups[i].TrueCylinder = nil
-			next.Groups[i].TrueWall = nil
+			// ExactGroupPlaced maps the wall on, and so does a stated departure below.
+			next.Groups[i].TrueWall, next.Groups[i].AreaWall = nil, nil
+			if exact != nil {
+				next.Groups[i].AreaWall = fp.Groups[i].statedWall()
+			}
 		}
 		if exact != nil {
 			if err := ExactGroupPlaced(&next.Groups[i], exact, delta, fp.Verts, reach); err != nil {
@@ -284,6 +288,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 					add, stated := PlacedTagDeparture(tag, moved, delta, fp.Verts, reach)
 					if stated {
 						next.Groups[i].NormalBound = min(2, proofbound.AbsSumUpper(fp.Groups[i].NormalBound, add))
+						next.Groups[i].AreaWall = PlacedAreaWall(fp.Groups[i], moved, add)
 					}
 				}
 				// A displacement stated with no record is relative to the tag

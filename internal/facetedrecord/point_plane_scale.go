@@ -191,7 +191,7 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 		group := &next.Groups[i]
 		group.FilletCarrier = nil
 		group.TrueCylinder = nil
-		group.TrueWall = nil
+		group.TrueWall, group.AreaWall = nil, nil
 		// A scale too small to change the tag's floats still moves the true plane, so each claim that a plane is
 		// exact goes, unless the image is exact below.
 		wasExact := group.PlacedPlane != nil && group.Surface == surfacegeom.Surface(*group.PlacedPlane)

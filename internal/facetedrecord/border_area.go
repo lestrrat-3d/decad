@@ -3,6 +3,7 @@ package facetedrecord
 import (
 	"context"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -23,43 +24,79 @@ type borderMesh struct {
 	groups []*Group
 }
 
-// fineArea is the area, in square millimetres, below which no plane is read to better a face's term.
-const fineArea = 1e-9
+// coarseArea is the area, in square millimetres, above which a face read by its surface is read by its corners too.
+const coarseArea = 1e-3
 
-// fineBound is the vertex bound, in millimetres, below which no plane is read to better it.
+// fineBound is the vertex bound, in millimetres, at and below which no face is read: its bounds are tight already.
 const fineBound = 0x1p-30
 
-// borderAreaTerms bounds, for each face, how far its held area lies from that of the facets on its true corners: by how the
-// area changes as each corner moves (cornerTerms), or, for a flat face whose true plane is known, by the edges it shares
-// with other faces and the distance of its facets from that plane, whichever is smaller
-// (agent-docs/faceted-vertex-bounds-design.md §4.2, "By its corners" and "By its border"). The chord deficit of a curved
-// face is no part of it, as it is none of facetproof.FacetedAreaGeom.
+// borderAreaTerms bounds, for each face, how far its held area lies from that of its true patch, the chord deficit of a
+// curved face aside, or is +Inf where every bound of the face is tight already. Where the true surface is known, a cylinder
+// wall is read by the projection onto its cylinder (wallTerms), and a flat face by the edges it shares with other faces and
+// the distance of its facets from its plane (planeTerms). Any other face, and one those leave a coarse term, is read by
+// how its area changes as each corner moves (cornerTerms). The smallest counts. agent-docs/faceted-vertex-bounds-design.md §4.2 proves them: "By its wall", "By its border", "By its
+// corners".
 func borderAreaTerms(budget *proofbound.WorkBudget, m borderMesh) ([]float64, error) {
-	terms, err := m.cornerTerms(budget)
-	if err != nil {
+	n := len(m.groups)
+	terms, loose := make([]float64, n), make([]bool, n)
+	for t, tri := range m.tris {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		if f := m.faceOf[t]; !loose[f] {
+			loose[f] = max(m.beta[tri[0]], m.beta[tri[1]], m.beta[tri[2]]) > fineBound
+		}
+	}
+	for f := range terms {
+		terms[f] = math.Inf(1)
+	}
+	if !slices.Contains(loose, true) {
+		return terms, nil
+	}
+	if err := m.wallTerms(budget, loose, terms); err != nil {
 		return nil, err
 	}
+	if err := m.planeTerms(budget, loose, terms); err != nil {
+		return nil, err
+	}
+	// The corners are read last, and only where the others leave a coarse term or none: it is the slowest of the three.
+	rest, corners := make([]bool, n), make([]float64, n)
+	for f, term := range terms {
+		rest[f], corners[f] = loose[f] && term > coarseArea, math.Inf(1)
+	}
+	if err := m.cornerTerms(budget, rest, corners); err != nil {
+		return nil, err
+	}
+	for f, term := range corners {
+		terms[f] = min(terms[f], term)
+	}
+	return terms, nil
+}
+
+// planeTerms sets terms[f] for each loose flat face whose true plane is known, by the edges it shares with other faces and
+// the distance of its facets from that plane.
+func (m borderMesh) planeTerms(budget *proofbound.WorkBudget, loose []bool, terms []float64) error {
 	wanted, read := make([]bool, len(terms)), make([]bool, len(terms))
 	some := false
-	for f, area := range terms {
-		wanted[f] = area > fineArea && m.groups[f].onOnePlane()
+	for f := range terms {
+		wanted[f] = loose[f] && m.groups[f].onOnePlane()
 		read[f], some = wanted[f], some || wanted[f]
 	}
 	if !some {
-		return terms, nil
+		return nil
 	}
 	// The plane across an edge of such a face counts too.
 	if err := m.looseEdges(budget, func(f, g, _, _ int, _ float64) { read[g] = read[g] || wanted[f] }); err != nil {
-		return nil, err
+		return err
 	}
 	planes, err := m.truePlanes(budget, read)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	flat := make([]float64, len(terms))
 	for t, tri := range m.tris {
 		if err := budget.Step(); err != nil {
-			return nil, err
+			return err
 		}
 		if f := m.faceOf[t]; wanted[f] && planes[f].known {
 			flat[f] = proofbound.AbsSumUpper(flat[f], m.offPlane(tri, planes[f]))
@@ -91,34 +128,41 @@ func borderAreaTerms(budget *proofbound.WorkBudget, m borderMesh) ([]float64, er
 		}
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for f := range terms {
 		if wanted[f] && planes[f].known {
-			terms[f] = min(terms[f], flat[f])
+			terms[f] = flat[f]
 		}
 	}
-	return terms, nil
+	return nil
 }
 
-// cornerTerms bounds, for each face, how far its held area lies from the area of the same facets on the true corners.
+// cornerTerms sets terms[f] for each wanted face to a bound on how far its held area lies from the area of the same facets on the true corners.
 //
 // Corner v moves by a_v, no longer than beta[v]. With n the unit normal of a held facet of area A and e the edge across from
 // its corner v, the facet's vector area changes by the sum D of e x a_v / 2 over its corners and of a_p x a_q / 2 over its
-// edges. Its area changes by n·D and by no more than |D|²/(2A) on top of that, or 2(|D|-A) where |D| > 2A. Summed over the facets of the
-// face around v, the first part of n·D is a_v·G with G the sum of n x e / 2, which is zero inside a flat face. The second
-// part is a_p x a_q / 2 times n, or times the difference of the two normals at an edge inside the face.
-func (m borderMesh) cornerTerms(budget *proofbound.WorkBudget) ([]float64, error) {
-	terms := make([]float64, len(m.groups))
-	type corner struct{ face, vertex int }
-	type pull struct {
-		corner
-		sum  r3.Vec
-		size float64
+// edges. Its area changes by n·D and by no more than |D|²/(2A) on top of that, or 2(|D|-A) where |D| > 2A. Summed over the
+// facets of the face around v, the first part of n·D is a_v·G with G the sum of n x e / 2, which is zero inside a flat
+// face. The second part is a_p x a_q / 2 times n, or times the difference of the two normals at an edge inside the face.
+func (m borderMesh) cornerTerms(budget *proofbound.WorkBudget, wanted []bool, terms []float64) error {
+	if !slices.Contains(wanted, true) {
+		return nil
 	}
-	// pulls lists the corners in the order they are met, so the sums do not depend on the order of a map.
+	for f, want := range wanted {
+		if want {
+			terms[f] = 0
+		}
+	}
+	// pulls holds one entry for each corner of a face. first[v] is one more than the last entry at v, and next one more than
+	// the entry of another face there, or 0.
+	type pull struct {
+		face, vertex, next int
+		sum                r3.Vec
+		size               float64
+	}
 	var pulls []pull
-	at := map[corner]int{}
+	first := make([]int, len(m.verts))
 	units := make([]r3.Vec, len(m.tris))
 	known := make([]bool, len(m.tris))
 	unit := func(t int) (r3.Vec, bool) {
@@ -135,12 +179,12 @@ func (m borderMesh) cornerTerms(budget *proofbound.WorkBudget) ([]float64, error
 	}
 	for t, tri := range m.tris {
 		if err := budget.Step(); err != nil {
-			return nil, err
-		}
-		if m.exact(tri) {
-			continue
+			return err
 		}
 		f := m.faceOf[t]
+		if !wanted[f] || m.exact(tri) {
+			continue
+		}
 		n, sure := unit(t)
 		moves, pairs := 0.0, 0.0
 		for k, v := range tri {
@@ -153,12 +197,14 @@ func (m borderMesh) cornerTerms(budget *proofbound.WorkBudget) ([]float64, error
 				continue
 			}
 			if m.beta[v] > 0 {
-				own := corner{face: f, vertex: v}
-				i, seen := at[own]
-				if !seen {
+				i := first[v] - 1
+				for i >= 0 && pulls[i].face != f {
+					i = pulls[i].next - 1
+				}
+				if i < 0 {
 					i = len(pulls)
-					at[own] = i
-					pulls = append(pulls, pull{corner: own})
+					pulls = append(pulls, pull{face: f, vertex: v, next: first[v]})
+					first[v] = i + 1
 				}
 				pulls[i].sum = pulls[i].sum.Add(n.Cross(m.verts[w].Sub(m.verts[q])))
 				pulls[i].size = proofbound.AbsSumUpper(pulls[i].size, across)
@@ -192,7 +238,7 @@ func (m borderMesh) cornerTerms(budget *proofbound.WorkBudget) ([]float64, error
 		g := proofbound.AbsSumUpper(p.sum.Len()*(1+0x1p-40), proofbound.ProductUpper(p.size, 2*normalSlop))
 		terms[p.face] = proofbound.AbsSumUpper(terms[p.face], proofbound.ProductUpper(m.beta[p.vertex], g)/2)
 	}
-	return terms, nil
+	return nil
 }
 
 // looseEdges calls visit for each edge, from vertex p to q as face f winds it, that f shares with another face g and that

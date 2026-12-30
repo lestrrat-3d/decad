@@ -124,6 +124,9 @@ type Group struct {
 	// TrueWall states the exact curved surface the group's true patch lies on (topo.TrueWall), whether or not the group
 	// keeps a tag. A mesh Boolean states it from the operand face's tag or copies it. Every move and scale drops it.
 	TrueWall *topo.TrueWall
+	// AreaWall states the cylinder under a retained Cylinder tag that a placement moved, where TrueWall is dropped: the true
+	// patch lies within its Delta of the tag. Only the area bound reads it (PlacedAreaWall). A scale drops it.
+	AreaWall *topo.TrueWall
 	// FilletCarrier is the positional evidence of the source fillet.
 	FilletCarrier *topo.FilletCarrier
 	Denoted       *surfacenormal.Revolved

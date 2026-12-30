@@ -492,6 +492,12 @@ stated curve. It proves nothing about the held facets. No published reading, adm
 | a further Boolean, and a copy in place | it stays |
 | a placement, exact rotation, similarity or gap shift that moves the face, and a displaced wall | it is dropped |
 
+**The wall for the area.** A placement, an exact rotation and a gap shift keep the cylinder under a retained tag as
+`Group.AreaWall` and `topo.FaceTruth.AreaWall` (`PlacedAreaWall`). Each adds a quarter of the departure it charges (§3.4)
+times the radius to `Delta`, for that departure is at least `4/R` times how far the tag comes off the true patch. Only the
+area bound (`agent-docs/faceted-vertex-bounds-design.md` §4.2, "By its wall") reads it, so no rim corner or contact gate
+changes. A similarity and a displaced wall drop it.
+
 ## 4. Readers
 
 The existing readers fall into three groups. Each row says what the reader
