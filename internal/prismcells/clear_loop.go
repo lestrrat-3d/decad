@@ -55,7 +55,7 @@ func LoopsClear(budget *proofbound.WorkBudget, loop momentinput.LoopRecord, othe
 
 // clearPart is a line segment from a to b, or, with low set, a circle round a
 // whose radius lies in [low, high]. from and to are set on an arc of at most
-// half a turn, which lies on or right of the line from from to to.
+// half a turn, which lies on or right of the line through from and then to.
 type clearPart struct {
 	a, b      []*big.Rat
 	low, high *big.Rat
