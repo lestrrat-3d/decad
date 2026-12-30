@@ -204,6 +204,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		if delta != r3.Identity() {
 			next.Groups[i].PlacedPlane = nil
 			if exact == nil {
+				next.Groups[i].AreaPlane = nil
 				next.Groups[i].TruePlane = next.Groups[i].TruePlane.Untagged()
 			}
 		}
@@ -215,7 +216,11 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		if exact != nil || delta != r3.Identity() {
 			next.Groups[i].FilletCarrier = nil
 			next.Groups[i].TrueCylinder = nil
-			next.Groups[i].TrueWall = nil
+			// ExactGroupPlaced maps the wall on, and so does a stated departure below.
+			next.Groups[i].TrueWall, next.Groups[i].AreaWall = nil, nil
+			if exact != nil {
+				next.Groups[i].AreaWall = fp.Groups[i].statedWall()
+			}
 		}
 		if exact != nil {
 			if err := ExactGroupPlaced(&next.Groups[i], exact, delta, fp.Verts, reach); err != nil {
@@ -278,10 +283,12 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 				} else if next.Groups[i].Retained {
 					next.Groups[i].PlacedPlane = placedPlane(fp.Groups[i], moved, delta)
 					next.Groups[i].TruePlane = PlacedTruePlane(fp.Groups[i], moved, delta)
+					next.Groups[i].AreaPlane = PlacedAreaPlane(fp.Groups[i], moved, delta)
 					next.Groups[i].TrueCylinder = placedTrueCylinder(fp.Groups[i], moved, delta, fp.Verts, reach)
 					add, stated := PlacedTagDeparture(tag, moved, delta, fp.Verts, reach)
 					if stated {
 						next.Groups[i].NormalBound = min(2, proofbound.AbsSumUpper(fp.Groups[i].NormalBound, add))
+						next.Groups[i].AreaWall = PlacedAreaWall(fp.Groups[i], moved, add)
 					}
 				}
 				// A displacement stated with no record is relative to the tag
@@ -435,6 +442,10 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		proofbound.ProductUpper(2, placed.MeshBound)))
 	next.BindWide(fp.WideBound().Placed(proofbound.AbsSumUpper(1, charge.Stretch), placed.MeshBound))
 	next.BindLateWide(fp.LateWideBound().Placed(proofbound.AbsSumUpper(1, charge.Stretch), placed.MeshBound))
+	next.SettledRims = occupancy.Binding{}
+	if fp.RimsSettled() && !rebuilt {
+		next.BindSettledRims()
+	}
 	next.BindUnplaced(nil)
 	if marks := fp.UnplacedVertices(); marks != nil {
 		reach := fp.UnplacedReaches()

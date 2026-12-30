@@ -150,6 +150,7 @@ func settleRimCorners(ctx context.Context, ma, mb *BoolMesh, segs []rimSegment, 
 			}
 		}
 		if fixed || len(faces[0]) == 1 && len(faces[1]) == 1 {
+			ma.SkippedCorner = ma.SkippedCorner || fixed
 			continue
 		}
 		most := [2]float64{pair[0].reach, pair[1].reach}

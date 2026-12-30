@@ -207,6 +207,13 @@ func readNearSurfaces(ctx context.Context, a, b *topo.Body, bmA, bmB *meshbool.B
 	return s, ctx.Err()
 }
 
+// rimsSettled reports that the bound of every rim corner of the operand body reaches its true corner. The corners of an
+// analytic body are points of its record.
+func rimsSettled(body *topo.Body) bool {
+	fp, ok := body.Payload.(facetedrecord.Payload)
+	return !ok || fp.RimsSettled()
+}
+
 // markUnplaced gives bm the marks of body's payload where mesh is its held one, and the reach the body states for them.
 // A moved operand states no reach: growth moves the far end of a crease more than the held vertex.
 func markUnplaced(body *topo.Body, mesh *topo.Mesh, bm *meshbool.BoolMesh, moved bool) {

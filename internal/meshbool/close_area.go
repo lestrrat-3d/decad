@@ -236,8 +236,9 @@ func keepsOneSheet(ma *sheetReader, i int, mb *sheetReader, j int, by Shifted) (
 		return 0, false
 	}
 	way := facing(a.plane.n, b.plane.n)
-	if way == 0 {
-		if tilt = a.plane.sine(b.plane); !(tilt <= sheetTilt) {
+	if way == 0 || a.tilt > 0 || b.tilt > 0 {
+		// Each true plane lies within an angle of 2·tilt of the one on record.
+		if tilt = proofbound.AbsSumUpper(a.plane.sine(b.plane), 2*a.tilt, 2*b.tilt); !(tilt <= sheetTilt) {
 			return 0, false
 		}
 		way = proof.DyCmp(proof.DvDot(a.plane.n, b.plane.n), proof.DyZero())
@@ -310,6 +311,8 @@ type sheet struct {
 	plane slabPlane
 	face  *topo.Face
 	exact bool
+	// tilt bounds the sine of the angle between plane and the true one.
+	tilt float64
 }
 
 // flatSheet names the plane the true piece of facet f lies in: the plane
@@ -334,7 +337,7 @@ func (bm *BoolMesh) flatSheet(f int, moved bool) (sheet, bool) {
 			return sheet{}, false
 		}
 		source, face, ok := bm.SheetOf(f)
-		return sheet{plane: source.plane, face: face}, ok && face != nil
+		return sheet{plane: source.plane, face: face, tilt: source.tilt}, ok && face != nil
 	}
 	out := sheet{plane: plane, exact: true}
 	for _, v := range TriCorners(bm, f) {
@@ -421,7 +424,15 @@ func (r *sheetReader) outward(f int, own sheet) (_ proof.DyV3, ok bool) {
 		}
 		held, _ = r.bm.windingHolds(g)
 	}
-	switch proof.DvDot(held, n).Sign() {
+	along := proof.DvDot(held, n)
+	if own.tilt > 0 {
+		// The true normal lies within 2·tilt of n, which must not change the side.
+		least := proof.DyMul(proof.DyOfFinite(2*own.tilt), proof.DyOfFinite(2*own.tilt))
+		if proof.DyCmp(proof.DyMul(along, along), proof.DyMul(least, proof.DyMul(proof.DvDot(held, held), proof.DvDot(n, n)))) <= 0 {
+			return n, false
+		}
+	}
+	switch along.Sign() {
 	case 1:
 		return n, true
 	case -1:

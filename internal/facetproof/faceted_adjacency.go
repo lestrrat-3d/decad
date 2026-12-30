@@ -204,6 +204,15 @@ func closedFacetEdgesGrouped(ctx context.Context, tris [][3]int, vertices int) (
 	return neighbors, nil
 }
 
+// FacetNeighbors is MeshAudit.Adj of a closed mesh of facets tris, without the rest of the audit.
+func FacetNeighbors(ctx context.Context, tris [][3]int) ([][]int, error) {
+	neighbors, err := closedFacetEdges(ctx, tris)
+	if err != nil {
+		return nil, err
+	}
+	return closedFacetAdjacency(ctx, tris, neighbors)
+}
+
 // closedFacetAdjacency assembles rows after the audit lifts its coordinates,
 // preserving that phase's precedence over adjacency cancellation checks.
 func closedFacetAdjacency(ctx context.Context, tris [][3]int, neighbors []int) ([][]int, error) {

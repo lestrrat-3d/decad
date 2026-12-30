@@ -40,7 +40,9 @@ type Mesh struct {
 	// interval. Its held vertical boundary chains retain a Z direction for
 	// selectors even though their curve type remains bounded FacetedCurve.
 	AxialSectionJoin bool
-	BordersInSlack   bool // Payload.BordersInSlack
+	BordersInSlack   bool   // Payload.BordersInSlack
+	RimsSettled      bool   // Payload.RimsSettled
+	Unplaced         []bool // Payload.UnplacedVertices
 	VolSymDiff       float64
 	AreaSlack        float64
 	DPair            float64
@@ -462,7 +464,7 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			// bounded replay's groups carry none.
 			f.PlaneRim = group.PlaneRim
 		}
-		f.SetTruth(topo.FaceTruth{Split: group.Split, Wall: group.TrueWall})
+		f.SetTruth(topo.FaceTruth{Split: group.Split, Wall: group.TrueWall, AreaPlane: group.AreaPlane, AreaWall: group.AreaWall})
 		f.TruePlane = group.TruePlane.Untagged()
 		if group.Retained {
 			rho := 0.0
@@ -572,6 +574,19 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 	// bodyGeom sums every face's own geometric term: a rim that moves perturbs
 	// BOTH faces it separates, and each face charges it.
 	bodyGeom := 0.0
+	// A bounded build keeps to the two terms its budget was set for.
+	var border []float64
+	if shared == nil && !in.BordersInSlack {
+		groups := make([]*Group, len(order))
+		for i, g := range faceGroup {
+			groups[i] = &in.Groups[g]
+		}
+		border, err = borderAreaTerms(budget, borderMesh{verts: verts, beta: in.VertexBound, tris: tris, adj: adj,
+			faceOf: facetOrd, groups: groups, settled: in.RimsSettled, unplaced: in.Unplaced})
+		if err != nil {
+			return nil, nil, 0, err
+		}
+	}
 	for ci, faces := range compFaces {
 		for fi, f := range faces {
 			if err := budget.Step(); err != nil {
@@ -592,6 +607,9 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 			geom := facetproof.FacetedAreaGeom(delta, loopLen, area)
 			if in.BordersInSlack {
 				geom = 0
+			}
+			if border != nil {
+				geom = min(geom, border[ord])
 			}
 			bodyGeom = proofbound.AbsSumUpper(bodyGeom, geom)
 			count := 0
@@ -832,9 +850,10 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 }
 
 // FaceAreaGeom is the geometric area term AssembleBody charged face f of the
-// body it assembled from verts, beta and tris, whose facets are f's own: the
-// smaller of its largest facet bound times its upper perimeter and its
-// facets' summed perturbation allowance. A caller that replaces f's facets
+// body it assembled from verts, beta and tris, whose facets are f's own, before
+// the reading by its border (BorderAreaTerms): the smaller of its largest facet
+// bound times its upper perimeter and its facets' summed perturbation
+// allowance. A caller that replaces f's facets
 // reads the term the old body published for f before it rebuilds.
 func FaceAreaGeom(budget *proofbound.WorkBudget, f *topo.Face, verts []r3.Vec, beta []float64, tris [][3]int,
 	facets []int) (float64, error) {

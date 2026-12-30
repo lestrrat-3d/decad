@@ -113,6 +113,10 @@ type Group struct {
 	// from the operand face, and a placement and a similarity map it. nil states nothing. A plane it states belongs to the
 	// Surface it names alone.
 	TruePlane *topo.TruePlane
+	// AreaPlane states the true plane where TruePlane is nil because a placement rounded the tag of the operand's face: the
+	// three corners that face showed. Only the area bound and the flat sheets of a shifted Boolean read it
+	// (agent-docs/faceted-source-retention-design.md §3.7). A placement and a similarity map it as they map TruePlane.
+	AreaPlane *topo.TruePlane
 	// TrueCylinder states the drawn cylinder a retained Cylinder group's true patch lies on, where the tag's radius is a
 	// rebuilt one (topo.TrueCylinder). A mesh Boolean of a stacked BRep states it for the BRep's walls, a later one copies it,
 	// and a placement maps it where the image is exact. Every other move drops it. nil states nothing.
@@ -120,6 +124,9 @@ type Group struct {
 	// TrueWall states the exact curved surface the group's true patch lies on (topo.TrueWall), whether or not the group
 	// keeps a tag. A mesh Boolean states it from the operand face's tag or copies it. Every move and scale drops it.
 	TrueWall *topo.TrueWall
+	// AreaWall states the cylinder under a retained Cylinder tag that a placement moved, where TrueWall is dropped: the true
+	// patch lies within its Delta of the tag. Only the area bound reads it (PlacedAreaWall). A scale drops it.
+	AreaWall *topo.TrueWall
 	// FilletCarrier is the positional evidence of the source fillet.
 	FilletCarrier *topo.FilletCarrier
 	Denoted       *surfacenormal.Revolved

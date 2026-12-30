@@ -94,7 +94,8 @@ func ExactGroupPlaced(g *Group, q *exactrotation.Rotation, delta r3.Transform, v
 		return nil
 	}
 	before := *g
-	g.TruePlane, g.TrueWall = g.TruePlane.Untagged(), nil
+	g.TruePlane, g.AreaPlane, g.TrueWall = g.TruePlane.Untagged(), nil, nil
+	g.AreaWall = nil
 	source, sourceBound, denoted := g.Surface, g.NormalBound, g.Denoted != nil
 	record, axial, hasAxial := g.CapRecord, g.AxialDelta, g.HasAxialDelta
 	g.Surface, g.Denoted, g.NormalBound = nil, nil, 0
@@ -137,8 +138,10 @@ func ExactGroupPlaced(g *Group, q *exactrotation.Rotation, delta r3.Transform, v
 	}
 	g.Surface, g.NormalBound = moved, 2
 	g.TruePlane = mappedTruePlane(before, moved, q.Linear(), q.Translation(), 1)
+	g.AreaPlane = mappedTruePlane(before.forArea(), moved, q.Linear(), q.Translation(), 1)
 	if add, stated := PlacedTagDepartureBy(source, moved, q.Linear(), q.Translation(), 0, verts, reach); stated {
 		g.NormalBound = min(2, proofbound.AbsSumUpper(sourceBound, add))
+		g.AreaWall = PlacedAreaWall(before, moved, add)
 	}
 	return nil
 }

@@ -60,9 +60,19 @@ func sourcePlanes(owner *topo.Body, m *topo.Mesh, walls map[*topo.Face]struct{})
 // sheets names, for a facet of owner's mesh m on a flat face that states a
 // departure along its normal and none of its normal or its extent, the plane of
 // the face's tag and the face: the true piece lies in a plane parallel to that
-// one, the same for every facet of the face (topo.Face.AxialDelta). walls are
-// owner's displaced walls, which state no such plane.
+// one, the same for every facet of the face (topo.Face.AxialDelta). A flat face
+// that states no such departure and is proven to have one true plane
+// (planarFaceTruth) gets the plane through three of its corners, which states
+// how far the true one is turned from it. walls are owner's displaced walls,
+// which state no such plane.
+//
+// The returned function is not safe for concurrent use.
 func sheets(owner *topo.Body, m *topo.Mesh, walls map[*topo.Face]struct{}) func(facet int) (meshbool.SourcePlane, *topo.Face, bool) {
+	type read struct {
+		plane meshbool.SourcePlane
+		ok    bool
+	}
+	byCorners := map[*topo.Face]read{}
 	return func(facet int) (meshbool.SourcePlane, *topo.Face, bool) {
 		if facet >= len(m.Source) || m.Source[facet] == nil {
 			return meshbool.SourcePlane{}, nil, false
@@ -70,8 +80,19 @@ func sheets(owner *topo.Body, m *topo.Mesh, walls map[*topo.Face]struct{}) func(
 		f := m.Source[facet]
 		tag, flat := f.Surface.(surfacegeom.Plane)
 		if _, displaced := walls[f]; !flat || displaced || f.InsetPlane || f.TruePlane.Unproven() || chordedLoftWall(owner, f) || f.DenotationMayDiffer ||
-			f.ExtentDelta != 0 || f.NormalBound != 0 || !(f.AxialDelta > 0) {
+			f.ExtentDelta != 0 || f.AxialDelta != 0 && f.NormalBound != 0 {
 			return meshbool.SourcePlane{}, nil, false
+		}
+		if !(f.AxialDelta > 0) {
+			at, seen := byCorners[f]
+			if !seen {
+				// planarFaceTruth proves that the face has one true plane, and each corner lies near a point of it.
+				if truth := planarFaceTruth(owner, f); truth != nil {
+					at.plane, at.ok = facetedrecord.ClosestFacePlane(f, truth)
+				}
+				byCorners[f] = at
+			}
+			return at.plane, f, at.ok
 		}
 		plane, ok := meshbool.SourcePlaneOfFrame(tag.Frame, f.AxialDelta)
 		return plane, f, ok

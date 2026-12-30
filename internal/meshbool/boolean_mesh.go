@@ -185,6 +185,9 @@ type BoolMesh struct {
 	// Along is set by the mesh pass on the first operand where a corner lies on a crease that runs along the other
 	// operand. Its answer bounds the result's surface there. The corners' own places stay unproven.
 	Along *AlongRead
+	// SkippedCorner reports a point where rims may meet that settleRimCorners did not settle: it kept the bound of a native
+	// rim record, or an accepted graze runs there. That bound need not cover a slide along the rim.
+	SkippedCorner bool
 	// Unplaced marks the vertices of an operand whose place nothing proves, nil for none.
 	Unplaced []bool
 	// UnplacedReach bounds, for each marked vertex, how far its true corner lies from it, zero or nil for no statement.

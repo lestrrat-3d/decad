@@ -14,6 +14,10 @@ type FaceTruth struct {
 	// Drawn is the exact plane of a straight prism wall whose tag is only a rounding of it, nil for every other face. A
 	// face of a mesh Boolean states it through its TruePlane.
 	Drawn *DrawnPlane
+	// AreaPlane is facetedrecord.Group.AreaPlane on a face of a mesh Boolean, nil for every other face.
+	AreaPlane *TruePlane
+	// AreaWall is facetedrecord.Group.AreaWall on a face of a mesh Boolean, nil for every other face.
+	AreaWall *TrueWall
 }
 
 // Truth returns what is stated of f's true patch.

@@ -712,7 +712,7 @@ func geomShortfall(oldGeom, newGeom map[int]float64) float64 {
 }
 
 // groupGeom sums the geometric area term AssembleBody charged each face of a
-// body (facetedrecord.FaceAreaGeom), keyed by the source group of the face's
+// body (facetedrecord.FaceAreaGeom and BorderAreaTerms), keyed by the source group of the face's
 // first facet. faces numbers the body's faces as fp.FaceOf does. With up each
 // sum is rounded up, else down, so it bounds the exact sum of the terms from
 // that side.
@@ -727,6 +727,13 @@ func groupGeom(ctx context.Context, faces map[*topo.Face]int, fp facetedrecord.P
 		own[fi] = append(own[fi], t)
 	}
 	budget := proofbound.NewWorkBudget(ctx)
+	var border []float64
+	if fp.AreaByBorder {
+		var err error
+		if border, err = facetedrecord.BorderAreaTerms(ctx, budget, fp); err != nil {
+			return nil, err
+		}
+	}
 	terms := map[int][]float64{}
 	for _, fi := range slices.Sorted(maps.Keys(own)) {
 		f, ok := byIndex[fi]
@@ -738,6 +745,9 @@ func groupGeom(ctx context.Context, faces map[*topo.Face]int, fp facetedrecord.P
 			return nil, err
 		}
 		key := fp.Src[own[fi][0]]
+		if border != nil {
+			g = min(g, border[fi])
+		}
 		terms[key] = append(terms[key], g)
 	}
 	out := make(map[int]float64, len(terms))

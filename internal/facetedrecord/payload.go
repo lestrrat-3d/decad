@@ -42,6 +42,8 @@ type Payload struct {
 	// readings leave out their own term for it (agent-docs/faceted-vertex-bounds-design.md §4.2). Only the builder of a
 	// whole body can prove it. Placement, scaling and every operation that changes the mesh drop it.
 	BordersInSlack bool
+	// AreaByBorder says that the area bounds of the body with this payload read BorderAreaTerms. The builders set it.
+	AreaByBorder bool
 	// AxialSectionJoin marks a proven XY section swept through one axial
 	// interval. Its held vertical boundary chains retain a Z direction for
 	// selectors even though their curve type remains bounded FacetedCurve.
@@ -211,6 +213,8 @@ type Payload struct {
 	// mesh as Wide is.
 	Operands     [2]measurement.Box
 	OperandsMesh occupancy.Binding
+	// SettledRims is the mesh BindSettledRims stated.
+	SettledRims occupancy.Binding
 	// Unplaced marks the vertices whose place nothing proves, by index in Verts.
 	Unplaced     []bool
 	UnplacedMesh occupancy.Binding
@@ -267,6 +271,15 @@ func (fp *Payload) BindWide(w *topo.WideBound) {
 	if w != nil {
 		fp.WideMesh = occupancy.Bind(fp.Verts, fp.Tris)
 	}
+}
+
+// BindSettledRims states that every corner where two rims of the held mesh meet has a bound that reaches the true corner,
+// or is marked unplaced (agent-docs/faceted-vertex-bounds-design.md §3.2.1).
+func (fp *Payload) BindSettledRims() { fp.SettledRims = occupancy.Bind(fp.Verts, fp.Tris) }
+
+// RimsSettled reports that BindSettledRims stated this held mesh.
+func (fp Payload) RimsSettled() bool {
+	return len(fp.Tris) > 0 && fp.SettledRims.Matches(fp.Verts, fp.Tris)
 }
 
 // BindUnplaced marks the vertices whose place nothing proves (topo.VertexNote.Wide), nil for none.

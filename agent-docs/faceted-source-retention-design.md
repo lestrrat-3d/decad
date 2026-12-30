@@ -381,7 +381,7 @@ top off and it joins the block below, its walls merge by their tag alone, and on
 | Operand face | Statement |
 |---|---|
 | It carries one for its tag, or is unproven | handed on |
-| The group states a departure from its tag | none |
+| The group states a departure from its tag | none (see *The plane for the area*) |
 | Its feature built it, and its `CapRecord` denotes the plane of the tag exactly | Exact, whatever corners the cap has |
 | Its feature built it | Exact when the corners fix a plane, every one has bound 0 and every one lies in the tag's plane, all in exact arithmetic; else three of its corners |
 | It is retained and carries none, as a retained chamfer's plane does | none; a reader reads the face's own corners (`facetedrecord.FaceTruePlane`) |
@@ -394,6 +394,13 @@ when three of them lie on no common line. The one corner of a disk or the two of
 `topo.DrawnPlane`, the recorded plane as exact numbers, on a wall of one recorded line that fails `HoldsWall`. The face
 keeps it in `FaceTruth.Drawn`. `SourceTruePlane` hands it on beside the three corners, and a move maps it exactly. It is
 worked out at each read, from the record's numbers, which the body digest covers. Only `agent-docs/coplanar-contact-design.md` §20.4 reads it.
+
+**The plane for the area.** A turned prism wall states a departure for the rounding of its placed frame alone, and its own
+corners still fix its true plane. `Group.AreaPlane` and `topo.FaceTruth.AreaPlane` hold them (`SourceAreaPlane`), and a
+move and a scale map them as they map a `TruePlane`. Only the area bound (`agent-docs/faceted-vertex-bounds-design.md` §4.2) and
+the flat sheets of a shifted Boolean (`agent-docs/evaluator-design.md` §9) read them. As a `TruePlane` they would
+also reach the contact gates, where they change which attempt a Boolean takes and double some mesh bounds. A result face's
+own corners do not replace them: after a cut most of them are rim points with wide bounds.
 
 **Choice of the corners.** `facetedrecord.CornersApart` takes the first corner of the face's walk, the one farthest from
 it and the one farthest from the line through both, and the earlier of equals. The order of the walk is part of the body,
@@ -484,6 +491,14 @@ stated curve. It proves nothing about the held facets. No published reading, adm
 | a wall of a loft of lines and arcs between parallel planes | the builder states the section curves (`loftrecord.stateWallRims`) |
 | a further Boolean, and a copy in place | it stays |
 | a placement, exact rotation, similarity or gap shift that moves the face, and a displaced wall | it is dropped |
+
+**The wall for the area.** A placement, an exact rotation and a gap shift keep the cylinder under a retained tag as
+`Group.AreaWall` and `topo.FaceTruth.AreaWall` (`PlacedAreaWall`). Each adds a quarter of the departure it charges (§3.4)
+times the radius to `Delta`, for that departure is at least `4/R` times how far the tag comes off the true patch. The map
+stretches the old distance too, by less than its defect `e`, and the departure is at least `4e`: so the old `Delta` also
+grows by the departure times itself. Only the
+area bound (`agent-docs/faceted-vertex-bounds-design.md` §4.2, "By its wall") reads it, so no rim corner or contact gate
+changes. A similarity and a displaced wall drop it.
 
 ## 4. Readers
 

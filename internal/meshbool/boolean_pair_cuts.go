@@ -390,6 +390,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 					return pairCutsResult{}, err
 				}
 				if accepted {
+					ma.SkippedCorner = true
 					continue
 				}
 				if len(grazes) < maxTouchContacts {
@@ -434,6 +435,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 					return pairCutsResult{}, err
 				}
 				if accepted {
+					ma.SkippedCorner = true
 					continue
 				}
 				if len(grazes) < maxTouchContacts {
@@ -457,6 +459,7 @@ func pairCutsForOperation(ctx context.Context, ma, mb *BoolMesh, memo *ContactMe
 			grazes = append(grazes, touchOf(ma, mb, p.I, p.J))
 		}
 		if skipCut {
+			ma.SkippedCorner = true
 			continue
 		}
 		segments = append(segments, rimSegment{p: [2]proof.Xpt{p.C.P0, p.C.P1}, key: [2]string{keyOf(p.C.P0), keyOf(p.C.P1)},
