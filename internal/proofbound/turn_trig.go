@@ -1,7 +1,9 @@
 package proofbound
 
 import (
+	"encoding/binary"
 	"math/big"
+	"math/bits"
 
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 )
@@ -105,7 +107,7 @@ func FixedToRat(v *big.Int) *big.Rat {
 // ABOVE for both results.
 //
 // The budget is not a hand-derived estimate of the series remainder — it is
-// computed FROM the remainder itself. series returns, alongside its partial
+// computed FROM the remainder itself. trigSeries returns, alongside its partial
 // sum, the magnitude of the first OMITTED term: one further step of the same
 // recurrence, carried out but never folded into the sum. Because term
 // magnitudes strictly decrease on [0, pi/4] (TrigSeriesTerms's own comment),
@@ -116,18 +118,18 @@ func FixedToRat(v *big.Int) *big.Rat {
 // The held-back term is itself only approximate — it passed through the same
 // truncating steps as every summed term — so it needs its own margin, and so
 // does the partial sum. Both are bounded by the SAME per-step accounting.
-// Every big.Int operation is exact except: x2's one Rsh (a fixed <1-unit
+// Every integer operation is exact except: x2's one Rsh (a fixed <1-unit
 // error shared by every step, since x2 is computed once and reused) and,
-// per step, one Rsh (the product's fixed-point rescale) and one Quo (the
-// exact-integer divisor) — two more <1-unit truncations. Tracking e_k, the
+// per step, one right shift (the product's fixed-point rescale) and one
+// divide by the exact-integer divisor — two more <1-unit truncations. Tracking e_k, the
 // worst-case error (in units of 2^-TrigFixedBits) in term index k: e_0 = 0
 // (term 0 is the untruncated input, x or 1), and since every value in this
 // series — x, x2, and every term — has magnitude <=1, multiplying a
 // <=1-magnitude quantity with error e by another with its own error adds at
 // most that error (not a multiple of it): e_(k+1) <= e_k*1 (x2's <=1
 // magnitude carries term_k's error through) + 1*e_x2 (term_k's <=1 magnitude
-// carries x2's fixed error through, e_x2<=1) + 1 (the Rsh's own new
-// truncation) + 1 (the Quo's own new truncation) = e_k + 3. So e_k <= 3k.
+// carries x2's fixed error through, e_x2<=1) + 1 (the shift's own new
+// truncation) + 1 (the divide's own new truncation) = e_k + 3. So e_k <= 3k.
 //
 // The partial sum folds in terms 0..TrigSeriesTerms-1 through exact
 // Add/Sub, so its own error is at most their sum: sum_(k=0)^(n-1) 3k =
@@ -140,38 +142,8 @@ func TrigFixedSeries(x *big.Int) (sin, cos, errUnits *big.Int) {
 	x2 := new(big.Int).Mul(x, x)
 	x2.Rsh(x2, TrigFixedBits) // one truncation, one unit low
 
-	// series evaluates the alternating Maclaurin sum starting at `first`
-	// (x for sin, 1 for cos) with successive terms divided by k*(k+1) —
-	// (2)(3), (4)(5), … for sin; (1)(2), (3)(4), … for cos — which is the
-	// fixed-point form of dividing by the next two factorial steps. Every
-	// iteration updates `term` to the NEXT term after folding the current one
-	// into the sum, so once the loop exits (TrigSeriesTerms terms summed,
-	// indices 0..TrigSeriesTerms-1) the variable `term` already holds term
-	// index TrigSeriesTerms — the first OMITTED one — which is returned
-	// alongside the sum as the series' own remainder proof.
-	// product and divisor are storage the steps share: big.Int.Mul allocates a
-	// fresh result whenever its receiver is one of its factors.
-	var product, divisor big.Int
-	series := func(first *big.Int, k0 int64) (sum, remainder *big.Int) {
-		sum = new(big.Int)
-		term := new(big.Int).Set(first)
-		k := k0
-		for n := range TrigSeriesTerms {
-			if n%2 == 0 {
-				sum.Add(sum, term)
-			} else {
-				sum.Sub(sum, term)
-			}
-			product.Mul(term, x2)
-			product.Rsh(&product, TrigFixedBits)
-			term.Quo(&product, divisor.SetInt64(k*(k+1)))
-			k += 2
-		}
-		return sum, term
-	}
-	var sinRem, cosRem *big.Int
-	sin, sinRem = series(x, 2)
-	cos, cosRem = series(TrigFixedOne, 1)
+	sin, sinRem := trigSeries(x, x2, 2)
+	cos, cosRem := trigSeries(TrigFixedOne, x2, 1)
 
 	rem := sinRem
 	if cosRem.CmpAbs(rem) > 0 {
@@ -183,14 +155,103 @@ func TrigFixedSeries(x *big.Int) (sin, cos, errUnits *big.Int) {
 	return sin, cos, errUnits
 }
 
+// trigWords is the width of trigSeries' word form. A value of at most one, in
+// units of 2^-TrigFixedBits, fits it with room for the partial sum.
+const trigWords = 4
+
+// trigSeries evaluates the alternating Maclaurin sum starting at first (x for
+// sin, 1 for cos) with successive terms divided by k*(k+1) — (2)(3), (4)(5),
+// … for sin; (1)(2), (3)(4), … for cos — which is the fixed-point form of
+// dividing by the next two factorial steps. Every iteration updates term to
+// the NEXT term after folding the current one into the sum, so once the loop
+// exits (TrigSeriesTerms terms summed, indices 0..TrigSeriesTerms-1) term
+// already holds term index TrigSeriesTerms — the first OMITTED one — which is
+// returned alongside the sum as the series' own remainder proof.
+//
+// first and x2 lie in [0, 1] in fixed point, TrigFixedSeries's domain: every
+// term then fits trigWords words, the terms decrease, and the partial sum
+// stays between zero and two, so fixed-width unsigned arithmetic gives the
+// integers big.Int would, without allocating.
+func trigSeries(first, x2 *big.Int, k uint64) (sum, remainder *big.Int) {
+	var term, square, total [trigWords]uint64
+	trigLoad(&term, first)
+	trigLoad(&square, x2)
+	for n := range TrigSeriesTerms {
+		var carry uint64
+		if n%2 == 0 {
+			for i := range total {
+				total[i], carry = bits.Add64(total[i], term[i], carry)
+			}
+		} else {
+			for i := range total {
+				total[i], carry = bits.Sub64(total[i], term[i], carry)
+			}
+		}
+		var product [2 * trigWords]uint64
+		for i := range term {
+			var high uint64
+			for j := range square {
+				hi, lo := bits.Mul64(term[i], square[j])
+				lo, c := bits.Add64(lo, product[i+j], 0)
+				hi += c
+				lo, c = bits.Add64(lo, high, 0)
+				product[i+j], high = lo, hi+c
+			}
+			product[i+trigWords] = high
+		}
+		divisor, rem := k*(k+1), uint64(0)
+		for i := trigWords - 1; i >= 0; i-- {
+			const word, shift = TrigFixedBits / 64, TrigFixedBits % 64
+			v := product[i+word]>>shift | product[i+word+1]<<(64-shift)
+			term[i], rem = bits.Div64(rem, v, divisor)
+		}
+		k += 2
+	}
+	return trigStore(&total), trigStore(&term)
+}
+
+// trigLoad writes the non-negative v, below 2^(64*trigWords), into dst.
+func trigLoad(dst *[trigWords]uint64, v *big.Int) {
+	var buf [8 * trigWords]byte
+	v.FillBytes(buf[:])
+	for i := range dst {
+		dst[i] = binary.BigEndian.Uint64(buf[8*(trigWords-1-i):])
+	}
+}
+
+// trigStore is v as a freshly allocated big.Int.
+func trigStore(v *[trigWords]uint64) *big.Int {
+	var buf [8 * trigWords]byte
+	for i := range v {
+		binary.BigEndian.PutUint64(buf[8*(trigWords-1-i):], v[i])
+	}
+	return new(big.Int).SetBytes(buf[:])
+}
+
+// fixedAngle is FixedFloor, or FixedCeil with up, of 2*pi*u for one of pi's
+// bounds. The rounding reads only the product's value, so the product is never
+// reduced to lowest terms and costs no GCD.
+func fixedAngle(pi, u *big.Rat, up bool) *big.Int {
+	num := new(big.Int).Mul(pi.Num(), u.Num())
+	num.Lsh(num, TrigFixedBits+1)
+	den := new(big.Int).Mul(pi.Denom(), u.Denom())
+	quo, rem := num.QuoRem(num, den, new(big.Int))
+	switch {
+	case up && rem.Sign() > 0:
+		quo.Add(quo, big.NewInt(1))
+	case !up && rem.Sign() < 0:
+		quo.Sub(quo, big.NewInt(1))
+	}
+	return quo
+}
+
 // TurnFirstOctantSinCos brackets sin(2*pi*u), cos(2*pi*u) for a rational turn
 // u in [0, 1/8] (angle in [0, pi/4]), by evaluating TrigFixedSeries at each
 // outward-rounded endpoint of the enclosed angle and taking the monotone
 // endpoints: sin increasing, cos decreasing on [0, pi/4].
 func TurnFirstOctantSinCos(u *big.Rat) (RatInterval, RatInterval) {
-	twoU := proofarith.MulRat(new(big.Rat), big.NewRat(2, 1), u)
-	lo := FixedFloor(proofarith.MulRat(new(big.Rat), PiLower, twoU))
-	hi := FixedCeil(proofarith.MulRat(new(big.Rat), PiUpper, twoU))
+	lo := fixedAngle(PiLower, u, false)
+	hi := fixedAngle(PiUpper, u, true)
 	if lo.Sign() < 0 {
 		lo = new(big.Int)
 	}

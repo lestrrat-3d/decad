@@ -144,13 +144,20 @@ func radSinCosKey(x *big.Rat) string {
 // without the memo; RadSinCosInterval's doc comment states the argument.
 func radSinCosIntervalUncached(x *big.Rat) (RatInterval, RatInterval, bool) {
 	twoPi := TwoPiIv
-	// The quotient reads its input endpoints and allocates its result.
-	turn, ok := IntervalQuo(RatInterval{Lo: x, Hi: x}, twoPi)
-	if !ok {
-		return RatInterval{}, RatInterval{}, false
+	// x/2π lies between x over each bound of 2π, the smaller quotient taking
+	// the upper bound for a positive x and the lower one for a negative x.
+	low, high := twoPi.Hi, twoPi.Lo
+	if x.Sign() < 0 {
+		low, high = high, low
 	}
-	base := RatFloorGrid(turn.Lo, TurnGridShift)
-	gap := proofarith.SubRat(new(big.Rat), turn.Hi, base)
+	// The floor reads only the lower quotient's value, so that quotient is
+	// taken unreduced and costs no GCD.
+	num := new(big.Int).Mul(x.Num(), low.Denom())
+	num.Lsh(num, TurnGridShift)
+	num.Div(num, new(big.Int).Mul(x.Denom(), low.Num()))
+	base := proofarith.RatFrac(new(big.Rat), num, new(big.Int).Lsh(big.NewInt(1), TurnGridShift))
+	gap := proofarith.QuoRat(new(big.Rat), x, high)
+	proofarith.SubRat(gap, gap, base)
 	if gap.Sign() < 0 {
 		return RatInterval{}, RatInterval{}, false
 	}
