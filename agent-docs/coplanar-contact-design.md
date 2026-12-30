@@ -2025,6 +2025,27 @@ The prisms and the bar's straight runs are parts of the body, so their stations 
 A tube, a foot on a side wall, a stacked plate, a third prism, or a foot that hangs over an edge or covers part of a hole has
 no such record and takes the route it took before.
 
+**The shell from below** (`pipejoin.Line`). An inward `Shell` that removes one face of the record builds a lined record
+(`Payload.Wall` is the thickness `t`) where the record has one prism and one bar standing on the prism's end cap, no bore,
+and the removed face is the prism's start cap. It reads the body's own record, ahead of the second shape below.
+
+- The thickness converts without a bound, and the bar's radius less `t` is positive and exact as a float.
+- The free end's run is straight and longer than `t`, and its level moved in by `t` is a float.
+- The prism's share is the shell of the prism with a round post of the bar's radius and height `2t` on the foot
+  (`stackedshell.Bosses`), so every condition of that shell holds: a rectangular outline, the post clear inside the
+  outline inset by `t`, round through holes clear of it.
+
+The cavity is every point at least `t` inside the solid's kept faces. Inside the bar that is the sweep of the circle of
+radius `r − t` along the bar's own path, ending `t` short of the free end. At the foot the reentrant circle of radius `r`
+on the cap gives the quarter torus of radius `t` that the post's shell builds. A point of the bar is `r − ρ` from the
+bar's side, where `ρ` is its distance from the path, at a bend as on a straight run, so the two meet on the circle of
+radius `r − t` in the cap's plane for every first run, however short. The post's faces give way to the bar's wall and,
+inside it, to the turned wall of the cavity's run. Volume and first moments are the post's shell less the post and its
+cavity, plus the bar less the cavity's run.
+
+The mesh sews the three parts at the foot's two circles. All three take the greatest count of chords that any has on a
+circle there, and each run's corners move onto the host's, a rounding apart. The mass readings read the mesh.
+
 **Later operations.** The body keeps the ordinary Boolean result as its second shape, as in §29.6, and every later operation
 reads that one. `LocatePoint` reads the two operands through `boolchain.RecordedOperands`, and the mesh where they leave the
 point open. `Body.Section` reads them too and

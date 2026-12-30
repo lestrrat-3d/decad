@@ -7,6 +7,8 @@ package tessdispatch
 import (
 	"context"
 	"fmt"
+	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/payloadclass"
@@ -395,6 +397,9 @@ func displacedCapBlendMesh(ctx context.Context, b *topo.Body, dp capblend.Displa
 // the caller asks for: the volume proof of the whole is made of theirs.
 func joinedPipeMesh(ctx context.Context, b *topo.Body, p pipejoin.Payload, chord float64, opts Options) (*topo.Mesh, error) {
 	env := topo.Env{Doc: &topo.Document{}, Ref: b.Origin.Producer, Alloc: revolveboretess.ScratchAlloc{}}
+	if p.Wall != 0 {
+		return linedPipeMesh(ctx, env, b, p, chord, opts)
+	}
 	parts, err := p.Parts(ctx, env)
 	if err != nil {
 		return nil, err
@@ -406,6 +411,46 @@ func joinedPipeMesh(ctx context.Context, b *topo.Body, p pipejoin.Payload, chord
 		}
 	}
 	return revolveboretess.Join(ctx, b, p, parts, meshes)
+}
+
+// linedPipeMesh meshes the parts of a lined pipe and sews them at the foot. The three parts share the two circles
+// there, so all of them take the greatest count of chords that any of them has on a circle.
+func linedPipeMesh(ctx context.Context, env topo.Env, b *topo.Body, p pipejoin.Payload, chord float64, opts Options) (*topo.Mesh, error) {
+	of, err := p.Lining(ctx, env)
+	if err != nil {
+		return nil, err
+	}
+	parts := [3]*topo.Body{of.Host, of.Runs[0], of.Runs[1]}
+	var meshes [3]*topo.Mesh
+	for i, part := range parts {
+		if meshes[i], err = Body(ctx, part, chord, All, opts); err != nil {
+			return nil, err
+		}
+	}
+	counts, err := revolveboretess.LinedCounts(of, meshes)
+	if err != nil {
+		return nil, err
+	}
+	if count := slices.Max(counts[:]); count != slices.Min(counts[:]) {
+		// The greatest sagitta of count chords on a circle asks for exactly that many of it.
+		if counts[0] != count {
+			fine := min(chord, tessellation.ChordSagitta(of.Radius, 2*math.Pi, count))
+			if meshes[0], err = Body(ctx, of.Host, fine, All, opts); err != nil {
+				return nil, err
+			}
+		}
+		for i, radius := range [2]float64{of.Radius, of.Radius - p.Wall} {
+			run, ok := parts[i+1].Payload.(sweeprecord.Payload)
+			if counts[i+1] == count || !ok {
+				continue
+			}
+			limits := tessellation.LoopLimits{0: tessellation.ChordSagitta(radius, 2*math.Pi, count)}
+			if meshes[i+1], err = compositeSweepMesh(ctx, parts[i+1], run, chord, limits, All, opts.Alloc, false); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return revolveboretess.Lined(ctx, b, of, meshes)
 }
 
 // sweepMesh meshes the body that a sweep's record builds, before the charge of a rounded path.

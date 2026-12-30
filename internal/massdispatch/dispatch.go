@@ -199,7 +199,7 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 	if sweep, ok := b.Payload.(sweeprecord.Payload); ok && sweep.Off == (sweeprecord.OffPath{}) {
 		return orMeshReads(massmoment.SweepProperties(ctx, sweep.MassRecord(), b.Centroid, density))
 	}
-	if pipe, ok := b.Payload.(pipejoin.Payload); ok {
+	if pipe, ok := b.Payload.(pipejoin.Payload); ok && pipe.Wall == 0 {
 		return orMeshReads(massmoment.SweepProperties(ctx, pipe.MassRecord(), b.Centroid, density))
 	}
 	if cup, ok := b.Payload.(cupwall.Payload); ok {

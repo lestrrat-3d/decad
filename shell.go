@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/modifyoption"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
@@ -373,6 +374,20 @@ func buildShellBody(ctx context.Context, b *Body, sel FaceSelector, t units.Valu
 		return nil, errNilSelector
 	case !isQuery:
 		return nil, fmt.Errorf(`%w: the shell's face selector is not a decad face query (%T)`, ErrDegenerate, sel)
+	}
+	// A plate with a bent bar standing on it keeps its exact shell, opened from below (agent-docs/coplanar-contact-design.md
+	// §29.7). It is read from the body's own record, ahead of the mesh that other operations read.
+	if !o.NoOpenings && sense == Inward && tDelta == 0 && len(o.FaceThickness) == 0 && b.joinedPipe() {
+		if removed, err := selectFaces(q, b); err == nil {
+			env := envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx))
+			node, taken, err := pipejoin.Line(ctx, env, ownNode(b), faceNodes(removed), tmm)
+			if err != nil {
+				return nil, err
+			}
+			if taken {
+				return commitModifyResult(ctx, OperationShell, b, bodyHandle(node))
+			}
+		}
 	}
 	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
