@@ -17,8 +17,8 @@ type vec [3]*big.Rat
 
 // clearance is a proven distance between the surface of the turned solid that outer records and the prism that void
 // records, where the prism lies strictly inside it. ok is false where that is not proven, or the pair is of another
-// kind: a ring torus holds a straight-walled prism with no hole (torusClearance), and a ball a prism bounded by whole
-// circles (ballClearance). Neither record holds a displacement.
+// kind: a ring torus holds a straight-walled prism with no hole or a prism bounded by whole circles (torusClearance),
+// and a ball a prism bounded by whole circles (ballClearance). Neither record holds a displacement.
 func clearance(outer revolveplan.Payload, void prismrecord.Payload) (float64, bool) {
 	if !wholeTurn(outer) {
 		return 0, false
@@ -29,15 +29,26 @@ func clearance(outer revolveplan.Payload, void prismrecord.Payload) (float64, bo
 	return torusClearance(outer, void)
 }
 
-// torusClearance is clearance for a ring torus, one whole circle turned: the corners of the prism are mapped into the
-// torus's plane coordinates in exact rationals, and every point of the prism lies in the hull of those corners.
+// torusClearance is clearance for a ring torus, one whole circle turned. The prism is mapped into the torus's plane
+// coordinates in exact rationals: every point of it lies in the hull of its corners, or of the two discs its outer
+// circle makes at its levels.
 func torusClearance(outer revolveplan.Payload, void prismrecord.Payload) (float64, bool) {
 	circle, ok := torusCircle(outer)
 	if !ok {
 		return 0, false
 	}
-	corners, ok := prismCorners(void)
-	if !ok {
+	// points are a straight-walled prism's corners, or the centres of a round one's two discs of the given radius.
+	disc, round := circlePrism(void)
+	var discRadius *big.Rat
+	var corners []vec
+	if round {
+		u, v, z0, z1 := rat(disc.Center.U), rat(disc.Center.V), rat(void.Z0), rat(void.Z1)
+		discRadius = rat(disc.Radius.Base())
+		if u == nil || v == nil || z0 == nil || z1 == nil || discRadius == nil {
+			return 0, false
+		}
+		corners = []vec{{u, v, z0}, {u, v, z1}}
+	} else if corners, ok = prismCorners(void); !ok {
 		return 0, false
 	}
 	fromTool, toolAt, ok := placedPlane(void.Frame, void.Xform)
@@ -95,15 +106,59 @@ func torusClearance(outer revolveplan.Payload, void prismrecord.Payload) (float6
 		}
 	}
 	norm := add(mul(sumW, sumW), mul(sumN, sumN))
-	if along == nil || along.Sign() <= 0 || norm.Sign() == 0 {
+	if along == nil || norm.Sign() == 0 {
+		return 0, false
+	}
+	farthest := proofbound.RatSqrtUp(far)
+	if math.IsInf(farthest, 0) {
+		return 0, false
+	}
+	outward := rat(farthest)
+	if round {
+		// The discs' two in-plane directions, in the torus's radial, normal and axial parts.
+		var spread [2]point
+		for i := range spread {
+			q := apply(inverse, apply(fromTool, unit(i)))
+			spread[i] = point{
+				w: sub(mul(q[1], du), mul(q[0], dv)), n: q[2], z: add(mul(q[0], du), mul(q[1], dv)),
+			}
+		}
+		a, c := spread[0], spread[1]
+		// A linear reading f of a disc spans its radius times sqrt(f(a)^2 + f(c)^2) either side of the centre's.
+		width := func(fa, fc *big.Rat) (*big.Rat, bool) {
+			root := proofbound.RatSqrtUp(add(mul(fa, fa), mul(fc, fc)))
+			if math.IsInf(root, 0) {
+				return nil, false
+			}
+			return mul(discRadius, rat(root)), true
+		}
+		rise, ok1 := width(a.z, c.z)
+		back, ok2 := width(add(mul(a.w, sumW), mul(a.n, sumN)), add(mul(c.w, sumW), mul(c.n, sumN)))
+		// The farthest the disc reaches from the axis takes the largest stretch of its projection across the axis.
+		aa, cc := add(mul(a.w, a.w), mul(a.n, a.n)), add(mul(c.w, c.w), mul(c.n, c.n))
+		ac := add(mul(a.w, c.w), mul(a.n, c.n))
+		half := big.NewRat(1, 2)
+		mean, diff := mul(add(aa, cc), half), mul(sub(aa, cc), half)
+		root := proofbound.RatSqrtUp(add(mul(diff, diff), mul(ac, ac)))
+		if !ok1 || !ok2 || math.IsInf(root, 0) {
+			return 0, false
+		}
+		stretch := proofbound.RatSqrtUp(add(mean, rat(root)))
+		if math.IsInf(stretch, 0) {
+			return 0, false
+		}
+		high = add(high, rise)
+		along = sub(along, back)
+		outward = add(outward, mul(discRadius, rat(stretch)))
+	}
+	if along.Sign() <= 0 {
 		return 0, false
 	}
 	nearest := proofbound.RatSqrtDown(new(big.Rat).Quo(mul(along, along), norm))
-	farthest := proofbound.RatSqrtUp(far)
-	if math.IsInf(farthest, 0) || math.IsInf(nearest, 0) {
+	if math.IsInf(nearest, 0) {
 		return 0, false
 	}
-	off := sub(rat(farthest), major)
+	off := sub(outward, major)
 	if other := sub(major, rat(nearest)); other.Cmp(off) > 0 {
 		off = other
 	}
@@ -336,6 +391,13 @@ func invert(m [3][3]*big.Rat) ([3][3]*big.Rat, bool) {
 		}
 	}
 	return out, true
+}
+
+// unit is the i-th coordinate direction.
+func unit(i int) vec {
+	v := vec{new(big.Rat), new(big.Rat), new(big.Rat)}
+	v[i].SetInt64(1)
+	return v
 }
 
 func apply(m [3][3]*big.Rat, v vec) vec {

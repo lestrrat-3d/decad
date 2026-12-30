@@ -586,20 +586,38 @@ func (b *Body) verifyCut() *cutShape {
 	return nil
 }
 
+// pairMesh is the shape a reading of b against another body takes: the mesh of the pair for a round prism cut in a torus,
+// whose record no pair reading can mesh, and b itself for every other body. It returns only a context error.
+func (b *Body) pairMesh(ctx context.Context) (*Body, error) {
+	cavity, ok := ownNode(b).ReadPayload().(cavityrecord.Payload)
+	if !ok || b.spare == nil || !cavity.RoundInTorus() {
+		return b, nil
+	}
+	return b.shapeOf(ctx, b.spare)
+}
+
 // verifyLive verifies the live bodies, and reads a body as cut where its own shape leaves a question open.
 func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
-	// A body whose own shape is exact faces without a mesh is checked as cut from the start.
+	// A body whose own shape is exact faces without a mesh is checked as cut from the start. So is a round prism cut in a
+	// torus beside another body (pairMesh).
 	read := map[*topo.Body]*topo.Body{}
 	for i, n := range live {
 		b := bodyHandle(n)
-		if b.cut == nil || !b.cut.exact || n != bodyIdentityNode(b) {
+		exact := b.cut != nil && b.cut.exact && n == bodyIdentityNode(b)
+		var o *Body
+		var err error
+		switch {
+		case exact:
+			o, err = b.operandIn(ctx)
+		case len(live) > 1:
+			o, err = b.pairMesh(ctx)
+		default:
 			continue
 		}
-		o, err := b.operandIn(ctx)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
 		}
-		if err != nil {
+		if err != nil || !exact && o == b {
 			continue // its held check states the refusal
 		}
 		if len(read) == 0 {

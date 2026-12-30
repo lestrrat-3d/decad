@@ -37,6 +37,18 @@ type Payload struct {
 // Parts are the outer solid and the cavity's as they stand under p's placement. A caller only reads them.
 func (p Payload) Parts() (apartrecord.Part, apartrecord.Part) { return p.now[0], p.now[1] }
 
+// RoundInTorus reports that p is a prism bounded by whole circles cut in a ring torus.
+func (p Payload) RoundInTorus() bool {
+	rp, turned := p.now[0].Record.(revolveplan.Payload)
+	pp, prism := p.now[1].Record.(prismrecord.Payload)
+	if !turned || !prism {
+		return false
+	}
+	_, torus := torusCircle(rp)
+	_, round := circlePrism(pp)
+	return torus && round
+}
+
 // Transform returns the placement of the whole body.
 func (p Payload) Transform() r3.Transform { return p.Xform }
 

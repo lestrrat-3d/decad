@@ -10057,11 +10057,14 @@ with the arc's centre and ends on the axis.
 **Admission.** Neither record holds a displacement. A tool these do not prove inside takes the mesh, and a placement
 proves it again. All coordinates are read as exact rationals through both placed frames.
 
-- A ring torus admits a straight-walled prism with no hole. The prism's corners are mapped into the torus's plane
-  coordinates. The largest distance from the axis over the prism is at a corner; the smallest is at least the smallest
-  component along the corners' mean direction. With the largest height from the circle's centre, these bound the
-  distance from the circle of the tube's centre over the whole prism, which must stay under the minor radius. What is
-  left, less the torus frame's stretch, is the clearance the record holds.
+- A ring torus admits a straight-walled prism with no hole, or a prism bounded by whole circles. The prism is mapped
+  into the torus's plane coordinates: a straight-walled prism as its corners, a round one as the two discs its outer
+  circle makes at its levels. The largest distance from the axis over the prism is at a corner, or at most a disc
+  centre's plus the disc's radius times the largest stretch of its projection across the axis; the smallest is at least
+  the smallest component along the mean direction of the corners or centres, less for a disc its width along that
+  direction. With the largest height from the circle's centre, these bound the distance from the circle of the tube's
+  centre over the whole prism, which must stay under the minor radius. What is left, less the torus frame's stretch, is
+  the clearance the record holds.
 - A ball admits a prism bounded by whole circles, its outer loop and its holes. The ball's centre is mapped into the
   prism's plane coordinates. With d its distance in the plane from the outer circle's centre, R the outer radius and h
   its distance from the farther level, every point of the prism is within sqrt((d + R)^2 + h^2) of the centre. The
@@ -10081,7 +10084,9 @@ refuses the record read that mesh, and pay for it then.
 
 **Verify's pairs.** `Verify` reads a pair of such a body on its own shape without the held-mesh reading
 (`heldPairVerdict`), and reads the pairs that stay open again on the mesh Boolean. Meshing the record first would repeat
-that second reading on coarser ground.
+that second reading on coarser ground. A prism bounded by whole circles cut in a ring torus is the exception: beside
+another body, `Verify` and `IntersectionVolume` read it on the mesh Boolean from the start, which proves overlaps and
+empty intersections that the record cannot.
 
 **Verify's winding reading.** `Verify` does not take the per-shell winding reading of this record
 (`tessellation-design.md` §4). Admission proves one solid inside the other with a gap, so the two shells are those
