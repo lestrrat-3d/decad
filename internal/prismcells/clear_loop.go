@@ -53,9 +53,11 @@ func LoopsClear(budget *proofbound.WorkBudget, loop momentinput.LoopRecord, othe
 	return true, nil
 }
 
-// contactGap is the part of the operands' size under which two walls count as
-// touching, and a displacement as rounding.
-const contactGap = 1e-9
+// contactGap is the part of the coordinates' size under which two walls count as
+// touching, and a displacement as rounding. It is some thousands of ulps: far
+// above what placing and cutting a section rounds, and small against any gap at
+// coordinates far from the origin.
+const contactGap = 1e-12
 
 // NearMissClear reports whether every wall of tool that stays off a wall of
 // target on the held sections stays off it by more than displaced, so that no
@@ -127,11 +129,20 @@ type clearPart struct {
 func clearPartOf(segment momentinput.CurveSegment) (clearPart, bool) {
 	switch s := segment.(type) {
 	case momentinput.LineSeg:
-		v, ok := floatRats(s.Start.U, s.Start.V, s.End.U, s.End.V)
+		v, ok := floatRats(s.Start.U, s.Start.V, s.End.U, s.End.V, s.TStart, s.TEnd)
 		if !ok {
 			return clearPart{}, false
 		}
-		return clearPart{a: v[:2], b: v[2:]}, true
+		// The wall is the recorded range, not the carrier it is cut from.
+		at := func(t *big.Rat) []*big.Rat {
+			p := make([]*big.Rat, 2)
+			for i := range p {
+				p[i] = new(big.Rat).Sub(v[2+i], v[i])
+				p[i].Add(p[i].Mul(p[i], t), v[i])
+			}
+			return p
+		}
+		return clearPart{a: at(v[4]), b: at(v[5])}, true
 	case momentinput.CircleSeg:
 		v, ok := floatRats(s.Center.U, s.Center.V, s.Radius.Base())
 		if !ok {

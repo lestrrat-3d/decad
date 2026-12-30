@@ -7217,7 +7217,7 @@ target, the ones the tool encloses among them. Otherwise the pair takes the mesh
 path. The hole-free crossing `Cut` charges the walls that cross (Part G §3 A6); a
 tool wall that stays off a target wall on the held sections must stay off it by
 more than the displacement as well (`prismcells.NearMissClear`, which passes a
-displacement under `1e-9` of the operands' size as rounding).
+displacement under `1e-12` of the coordinates' size as rounding).
 
 4. **Surveys and clearance (not implemented).** DX7, DX8, DX6 and `analyticBodiesEqual` for the
    stacked payload; §6 states the current staged answers.
