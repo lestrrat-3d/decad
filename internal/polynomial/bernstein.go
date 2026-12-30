@@ -89,6 +89,29 @@ func MonomialToBernstein(p RatPoly, n int) []*big.Rat {
 	return out
 }
 
+// BernsteinToMonomialPair converts two Bernstein rows to monomial form over one
+// shared positive denominator: the exact coefficient k of a is aOut[k]/den, and
+// likewise for b. Every integer returned is fresh.
+func BernsteinToMonomialPair(a, b []*big.Rat) ([]*big.Int, []*big.Int, *big.Int) {
+	nums, den := bernsteinIntegerRow(append(append(make([]*big.Rat, 0, len(a)+len(b)), a...), b...))
+	monomial := func(differences []*big.Int) []*big.Int {
+		out := make([]*big.Int, len(differences))
+		if len(out) == 0 {
+			return out
+		}
+		// Coefficient k is C(n,k) times the kth forward difference.
+		for k, weight := range bernsteinBinomials(len(out) - 1) {
+			out[k] = new(big.Int).Mul(differences[0], weight)
+			for i := range len(differences) - 1 {
+				differences[i].Sub(differences[i+1], differences[i])
+			}
+			differences = differences[:len(differences)-1]
+		}
+		return out
+	}
+	return monomial(nums[:len(a)]), monomial(nums[len(a):]), den
+}
+
 // BernsteinToMonomial converts Bernstein coefficients to their exact monomial form.
 func BernsteinToMonomial(coeff []*big.Rat) RatPoly {
 	if len(coeff) == 0 {

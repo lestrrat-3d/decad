@@ -111,11 +111,6 @@ func SpanCoordinatePolys(span BezierSpan) (polynomial.RatPoly, polynomial.RatPol
 //	∫v² dA = −⅓∮v³ du
 //	∫uv dA = ½∮u²v dv
 func ExactFreeformMoments(spans []BezierSpan, reversed bool, order MomentIntegralOrder) ExactMoments {
-	half := big.NewRat(1, 2)
-	var third *big.Rat
-	if order >= MomentSecondOrder {
-		third = big.NewRat(1, 3)
-	}
 	out := ExactMoments{
 		Area: new(big.Rat),
 		Mu:   new(big.Rat),
@@ -125,20 +120,7 @@ func ExactFreeformMoments(spans []BezierSpan, reversed bool, order MomentIntegra
 		Mvv:  new(big.Rat),
 	}
 	for _, span := range spans {
-		u, v := SpanCoordinatePolys(span)
-		du, dv := polynomial.RpDeriv(u), polynomial.RpDeriv(v)
-		out.Area.Add(out.Area, new(big.Rat).Mul(half, RpIntegral01(polynomial.RpSub(polynomial.RpMul(u, dv), polynomial.RpMul(v, du)))))
-		if order == MomentAreaOrder {
-			continue
-		}
-		uu, vv := polynomial.RpMul(u, u), polynomial.RpMul(v, v)
-		out.Mu.Add(out.Mu, new(big.Rat).Mul(half, RpIntegral01(polynomial.RpMul(uu, dv))))
-		out.Mv.Sub(out.Mv, new(big.Rat).Mul(half, RpIntegral01(polynomial.RpMul(vv, du))))
-		if order >= MomentSecondOrder {
-			out.Muu.Add(out.Muu, new(big.Rat).Mul(third, RpIntegral01(polynomial.RpMul(polynomial.RpMul(uu, u), dv))))
-			out.Mvv.Sub(out.Mvv, new(big.Rat).Mul(third, RpIntegral01(polynomial.RpMul(polynomial.RpMul(vv, v), du))))
-			out.Muv.Add(out.Muv, new(big.Rat).Mul(half, RpIntegral01(polynomial.RpMul(polynomial.RpMul(uu, v), dv))))
-		}
+		addSpanMoments(out, span, order)
 	}
 	if reversed {
 		for _, value := range []*big.Rat{out.Area, out.Mu, out.Mv, out.Muu, out.Muv, out.Mvv} {
@@ -146,6 +128,101 @@ func ExactFreeformMoments(spans []BezierSpan, reversed bool, order MomentIntegra
 		}
 	}
 	return out
+}
+
+// addSpanMoments adds one span's boundary integrals to out. It multiplies the
+// coordinate polynomials as integers over their shared denominator D and reduces
+// each integral once: an integrand of total degree k in the coordinates lies
+// over D^k.
+func addSpanMoments(out ExactMoments, span BezierSpan, order MomentIntegralOrder) {
+	us := make([]*big.Rat, len(span))
+	vs := make([]*big.Rat, len(span))
+	for i, point := range span {
+		us[i], vs[i] = point.U, point.V
+	}
+	u, v, den := polynomial.BernsteinToMonomialPair(us, vs)
+	du, dv := intDeriv(u), intDeriv(v)
+	var term big.Rat
+	add := func(total *big.Rat, weight int64, p []*big.Int, scale *big.Int) {
+		num, common := intIntegral01(p)
+		common.Mul(common, scale)
+		common.Mul(common, big.NewInt(weight))
+		if weight < 0 {
+			num.Neg(num)
+			common.Neg(common)
+		}
+		proof.AddRat(total, total, proof.RatFrac(&term, num, common))
+	}
+	den2 := new(big.Int).Mul(den, den)
+	area := intMul(u, dv)
+	for i, c := range intMul(v, du) {
+		area[i].Sub(area[i], c)
+	}
+	add(out.Area, 2, area, den2)
+	if order == MomentAreaOrder {
+		return
+	}
+	den3 := new(big.Int).Mul(den2, den)
+	uu, vv := intMul(u, u), intMul(v, v)
+	add(out.Mu, 2, intMul(uu, dv), den3)
+	add(out.Mv, -2, intMul(vv, du), den3)
+	if order < MomentSecondOrder {
+		return
+	}
+	den4 := new(big.Int).Mul(den3, den)
+	add(out.Muu, 3, intMul(intMul(uu, u), dv), den4)
+	add(out.Mvv, -3, intMul(intMul(vv, v), du), den4)
+	add(out.Muv, 2, intMul(intMul(uu, v), dv), den4)
+}
+
+func intDeriv(p []*big.Int) []*big.Int {
+	if len(p) <= 1 {
+		return nil
+	}
+	out := make([]*big.Int, len(p)-1)
+	for i := range out {
+		out[i] = new(big.Int).Mul(p[i+1], big.NewInt(int64(i)+1))
+	}
+	return out
+}
+
+// intMul returns the product of two coefficient rows. An empty row is zero.
+func intMul(a, b []*big.Int) []*big.Int {
+	if len(a) == 0 || len(b) == 0 {
+		return nil
+	}
+	out := make([]*big.Int, len(a)+len(b)-1)
+	for i := range out {
+		out[i] = new(big.Int)
+	}
+	var term big.Int
+	for i, ai := range a {
+		if ai.Sign() == 0 {
+			continue
+		}
+		for j, bj := range b {
+			out[i+j].Add(out[i+j], term.Mul(ai, bj))
+		}
+	}
+	return out
+}
+
+// intIntegral01 is ∫₀¹ of an integer polynomial as num/den with den > 0:
+// den is the least common multiple of 1..len(p).
+func intIntegral01(p []*big.Int) (*big.Int, *big.Int) {
+	den := big.NewInt(1)
+	var divisor, gcd, term big.Int
+	for i := range p {
+		divisor.SetInt64(int64(i) + 1)
+		gcd.GCD(nil, nil, den, &divisor)
+		den.Mul(den, divisor.Quo(&divisor, &gcd))
+	}
+	num := new(big.Int)
+	for i, c := range p {
+		divisor.SetInt64(int64(i) + 1)
+		num.Add(num, term.Mul(c, divisor.Quo(den, &divisor)))
+	}
+	return num, den
 }
 
 // PolyThirdMoments integrates one polynomial boundary path's third-order
