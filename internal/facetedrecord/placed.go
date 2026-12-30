@@ -285,7 +285,9 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 					next.Groups[i].TruePlane = PlacedTruePlane(fp.Groups[i], moved, delta)
 					next.Groups[i].AreaPlane = PlacedAreaPlane(fp.Groups[i], moved, delta)
 					next.Groups[i].TrueCylinder = placedTrueCylinder(fp.Groups[i], moved, delta, fp.Verts, reach)
-					add, stated := PlacedTagDeparture(tag, moved, delta, fp.Verts, reach)
+					g := fp.Groups[i]
+					tagTrue := groupOnCapPlane(g.CapRecord, g.AxialDelta, g.HasAxialDelta, tag)
+					add, stated := placedTagDepartureUnder(tag, moved, delta, fp.Verts, reach, tagTrue)
 					if stated {
 						next.Groups[i].NormalBound = min(2, proofbound.AbsSumUpper(fp.Groups[i].NormalBound, add))
 						next.Groups[i].AreaWall = PlacedAreaWall(fp.Groups[i], moved, add)

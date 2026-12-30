@@ -4,10 +4,12 @@ import (
 	"math"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/capplane"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -48,6 +50,11 @@ const placedTagMaxDefect = 1e-3
 // the origin's rounding alone.
 func PlacedTagDeparture(tag, moved surfacegeom.Surface, delta r3.Transform, verts []r3.Vec,
 	reach float64) (float64, bool) {
+	return placedTagDepartureUnder(tag, moved, delta, verts, reach, nil)
+}
+
+func placedTagDepartureUnder(tag, moved surfacegeom.Surface, delta r3.Transform, verts []r3.Vec,
+	reach float64, tagTrue func() bool) (float64, bool) {
 	linear, err := massmoment.PlacementRotation(delta)
 	if err != nil {
 		return 0, false
@@ -60,7 +67,7 @@ func PlacedTagDeparture(tag, moved surfacegeom.Surface, delta r3.Transform, vert
 	if !ok {
 		return 0, false
 	}
-	return PlacedTagDepartureBy(tag, moved, linear, translation, charge.Stretch, verts, reach)
+	return placedTagDeparture(tag, moved, linear, translation, charge.Stretch, verts, reach, tagTrue)
 }
 
 // PlacedTagDepartureBy is PlacedTagDeparture for a placement given as the exact
@@ -74,6 +81,33 @@ func PlacedTagDeparture(tag, moved surfacegeom.Surface, delta r3.Transform, vert
 // stated range, or a non-finite one, keeps no bound.
 func PlacedTagDepartureBy(tag, moved surfacegeom.Surface, linear [3][3]*big.Rat, translation [3]*big.Rat,
 	e float64, verts []r3.Vec, reach float64) (float64, bool) {
+	return placedTagDeparture(tag, moved, linear, translation, e, verts, reach, nil)
+}
+
+// TagOnCapPlane reports whether tag is a Plane lying exactly on the plane that
+// face's CapRecord denotes. A producer rounds the tag's origin, so a zero
+// AxialDelta, which is relative to the record, does not say this.
+func TagOnCapPlane(face *topo.Face, tag surfacegeom.Surface) bool {
+	plane, ok := tag.(surfacegeom.Plane)
+	if !ok {
+		return false
+	}
+	exact, ok := capplane.OfFace(face)
+	return ok && exact.HoldsFrame(plane.Frame)
+}
+
+// groupOnCapPlane is TagOnCapPlane for a group's cap record and source tag.
+func groupOnCapPlane(record *topo.CapRecord, axial float64, hasAxial bool, tag surfacegeom.Surface) func() bool {
+	return func() bool {
+		return TagOnCapPlane(&topo.Face{CapRecord: record, AxialDelta: axial, HasAxialDelta: hasAxial}, tag)
+	}
+}
+
+// placedTagDeparture is PlacedTagDepartureBy. tagTrue, when not nil, reports
+// whether the source tag is the true plane of its face. Where it is, a Plane
+// whose moved tag is the exact image plane states zero (samePlaneImage).
+func placedTagDeparture(tag, moved surfacegeom.Surface, linear [3][3]*big.Rat, translation [3]*big.Rat,
+	e float64, verts []r3.Vec, reach float64, tagTrue func() bool) (float64, bool) {
 	if !(e <= placedTagMaxDefect) {
 		return 0, false
 	}
@@ -92,7 +126,11 @@ func PlacedTagDepartureBy(tag, moved surfacegeom.Surface, linear [3][3]*big.Rat,
 			p = min(p, offsetAlong(linear, translation, t.Frame.Origin(), m.Frame.Origin(),
 				m.Frame.U(), m.Frame.V(), false))
 		}
-		return proofbound.AbsSumUpper(proofbound.ProductUpper(8, a), proofbound.ProductUpper(4, e), p), true
+		out := proofbound.AbsSumUpper(proofbound.ProductUpper(8, a), proofbound.ProductUpper(4, e), p)
+		if out != 0 && tagTrue != nil && samePlaneImage(linear, translation, t.Frame, m.Frame) && tagTrue() {
+			return 0, true
+		}
+		return out, true
 	case surfacegeom.Cylinder:
 		m, isCyl := moved.(surfacegeom.Cylinder)
 		if !isCyl {
@@ -149,12 +187,14 @@ func PlacedTagDepartureBy(tag, moved surfacegeom.Surface, linear [3][3]*big.Rat,
 // placement PlacedTagDeparture declines keep no bound.
 func PlacedBuiltDeparture(unplaced, placed surfacegeom.Surface, composed r3.Transform, verts []r3.Vec,
 	reach float64) (float64, bool) {
-	return PlacedBuiltDepartureWith(unplaced, placed, composed, massmoment.MapChargeOf, verts, reach)
+	return PlacedBuiltDepartureWith(unplaced, placed, composed, massmoment.MapChargeOf, nil, verts, reach)
 }
 
 // PlacedBuiltDepartureWith is PlacedBuiltDeparture reading the map charge of composed's linear part through chargeOf.
+// tagTrue is placedTagDeparture's, asked about unplaced.
 func PlacedBuiltDepartureWith(unplaced, placed surfacegeom.Surface, composed r3.Transform,
-	chargeOf func([3][3]*big.Rat) (massmoment.MapCharge, error), verts []r3.Vec, reach float64) (float64, bool) {
+	chargeOf func([3][3]*big.Rat) (massmoment.MapCharge, error), tagTrue func() bool,
+	verts []r3.Vec, reach float64) (float64, bool) {
 	linear, err := massmoment.PlacementRotation(composed)
 	if err != nil {
 		return 0, false
@@ -205,7 +245,7 @@ func PlacedBuiltDepartureWith(unplaced, placed surfacegeom.Surface, composed r3.
 	far := farFrom(verts, to, reach)
 	gap := pointGap(linear, translation, from, to)
 	d := proofbound.ProductUpper(2, proofbound.AbsSumUpper(far, gap))
-	return PlacedTagDepartureBy(unplaced, placed, linear, translation, charge.Stretch, nil, d)
+	return placedTagDeparture(unplaced, placed, linear, translation, charge.Stretch, nil, d, tagTrue)
 }
 
 // unmirroredPlane is p with its U and V axes swapped where that is nearer the
@@ -269,6 +309,44 @@ func offsetAlong(linear [3][3]*big.Rat, translation [3]*big.Rat, p, moved, u, v 
 		num = proofbound.RatFloatUp(d.Abs(d))
 	}
 	return proofbound.DivUpper(num, lengthLow)
+}
+
+// samePlaneImage reports whether moved is a plane with a coordinate-axis normal
+// that is exactly the image of the plane of tag under p ↦ linear·p +
+// translation. It compares the two point sets in rational arithmetic: the
+// normals are parallel and the image of tag's origin lies on moved. A tilted
+// plane is left to its charge.
+func samePlaneImage(linear [3][3]*big.Rat, translation [3]*big.Rat, tag, moved r3.Frame) bool {
+	image := func(v r3.Vec) [3]*big.Rat {
+		in := ratVecOf(v)
+		var out [3]*big.Rat
+		for i := range out {
+			out[i] = ratDot(linear[i], in)
+		}
+		return out
+	}
+	normal := ratCross(ratVecOf(moved.U()), ratVecOf(moved.V()))
+	zeros := 0
+	for _, c := range normal {
+		if c.Sign() == 0 {
+			zeros++
+		}
+	}
+	if zeros != 2 {
+		return false
+	}
+	for _, c := range ratCross(ratCross(image(tag.U()), image(tag.V())), normal) {
+		if c.Sign() != 0 {
+			return false
+		}
+	}
+	gap := image(tag.Origin())
+	at := ratVecOf(moved.Origin())
+	for i := range gap {
+		gap[i].Add(gap[i], translation[i])
+		gap[i].Sub(gap[i], at[i])
+	}
+	return ratDot(gap, normal).Sign() == 0
 }
 
 func ratVecOf(v r3.Vec) [3]*big.Rat {

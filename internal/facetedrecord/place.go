@@ -139,7 +139,8 @@ func ExactGroupPlaced(g *Group, q *exactrotation.Rotation, delta r3.Transform, v
 	g.Surface, g.NormalBound = moved, 2
 	g.TruePlane = mappedTruePlane(before, moved, q.Linear(), q.Translation(), 1)
 	g.AreaPlane = mappedTruePlane(before.forArea(), moved, q.Linear(), q.Translation(), 1)
-	if add, stated := PlacedTagDepartureBy(source, moved, q.Linear(), q.Translation(), 0, verts, reach); stated {
+	tagTrue := groupOnCapPlane(record, axial, hasAxial, source)
+	if add, stated := placedTagDeparture(source, moved, q.Linear(), q.Translation(), 0, verts, reach, tagTrue); stated {
 		g.NormalBound = min(2, proofbound.AbsSumUpper(sourceBound, add))
 		g.AreaWall = PlacedAreaWall(before, moved, add)
 	}

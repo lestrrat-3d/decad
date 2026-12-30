@@ -227,7 +227,8 @@ rationals, with orthonormality defect `e` (`massmoment.MapCharge.Stretch`).
   rationals (`offsetAlong`). A rounding within the plane leaves `P = 0`. No
   reader of a retained plane needs the frame origin itself: `MirrorFace`
   reflects across the plane (`r3.Reflection`), `ToFace` reads the `CapRecord`,
-  and the edge rules, the blends and the slab bound read the plane.
+  and the edge rules, the blends and the slab bound read the plane. §3.5 states
+  when a plane with a coordinate-axis normal is charged zero although `a > 0`.
 - **Cylinder, Sphere, Torus.** The true normal is `B⁻ᵀn` and the tag's is
   `B·n`. Their difference `B⁻ᵀ(I − BᵀB)n` has length at most `e/σ`, with
   `σ² ≥ 1 − e`, so the unit normals differ by at most `2e/σ² ≤ 4e`. The tag
@@ -273,8 +274,17 @@ group's `NormalBound` adds the charge.
 
 The charge is zero exactly when the placed tag is the exact image surface: a
 translation whose sums are exact floats, or one whose rounding stays within a
-plane or along a cylinder's axis. A translation whose sum moves the surface
-charges that rounding. A rotation charges `e` and `a`: no float basis is
+plane or along a cylinder's axis. A `Plane` with a coordinate-axis normal is
+also charged zero when the placed tag is the exact image plane: in exact
+rationals, `(B·U)×(B·V)` is parallel to the placed `U × V` and the image of the
+origin lies on the placed plane (`samePlaneImage`). A turn about the plane's
+normal is the usual case: it rounds `U` and `V` within the plane, so a circle on
+that plane is still published. This also needs proof that the source tag is the
+true plane: the face's `CapRecord` must give an exact plane that holds the tag
+frame (`TagOnCapPlane`). A producer rounds a tag's origin, so a zero
+`AxialDelta`, which is relative to the record, does not prove it. A face with no
+record keeps the charge. A translation whose sum moves the surface
+charges that rounding. Any other rotation charges `e` and `a`: no float basis is
 exactly orthonormal except a signed permutation, and `r3.RotationAround` never
 builds one, because `cos(π/2)` of the float `π/2` is about `6.1·10⁻¹⁷`, not 0.
 `r3.FromBasis` with signed unit axes builds an exact quarter turn. A face with no bound keeps its provenance and no tag. A charged
