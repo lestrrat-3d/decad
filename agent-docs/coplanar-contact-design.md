@@ -1641,6 +1641,13 @@ the held half-spaces. Displaced and
 unproven faces continue through the ordinary gate. Read a new swept-wall
 partner only after held contact calls for the proof.
 
+A local side read from the faces near the other operand (§20.2) can separate a Union before the proximity pass. It
+charges the weakest corner of the whole held face, wherever that corner lies, and it leaves the result no side to carry.
+So `separatedUnmoved` then tries the retained sides too. They decide the pair when their reach is no larger, and the
+result carries them on. Otherwise the local side keeps the pair. The read runs only for a pair already separated that
+way, so a Union with no such contact reads no local certificate. A row of teeth that rest one after another on one
+joined ring stays within the ring's bound plus one tooth's (`TestR8f1196cde0a50ac3`).
+
 ## 29. A Revolve seated in a coaxial prism
 
 A full Revolve often stands in a straight prism that shares its axis: a shaft collar sunk into a plate or flange,

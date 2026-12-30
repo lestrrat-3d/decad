@@ -3,6 +3,7 @@ package booleaneval
 import (
 	"context"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/capplane"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -26,6 +27,39 @@ func notifyWallContact(ctx context.Context) {
 	if observe, ok := ctx.Value(wallContactObserverKey{}).(func()); ok {
 		observe()
 	}
+}
+
+// separatedUnmoved reports whether the operands' cap sides, sidesA and sidesB, separate them
+// (meshbool.SeparatedOperands). A pair that needed a local side (agent-docs/coplanar-contact-design.md §20.2) charges the
+// weakest corner of the whole held face, and the result carries no side from it. So a side an earlier Union retained
+// (§28) is tried as well for a Union, and it decides the pair where it charges no more.
+func separatedUnmoved(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, ma, mb *meshbool.BoolMesh,
+	sidesA, sidesB []meshbool.CapSide,
+) (bool, error) {
+	if separated, err := meshbool.SeparatedOperands(ma, mb); err != nil || !separated {
+		return false, err
+	}
+	reach, local := meshbool.SeparationReach(ma)
+	if !local || op != meshbool.OpUnion {
+		return true, nil
+	}
+	observe := func() { notifyWallContact(ctx) }
+	localA, localB := retainedCapSides(a, observe), retainedCapSides(b, observe)
+	if len(localA)+len(localB) == 0 {
+		return true, nil
+	}
+	meshbool.AttachCapSides(ma, mb, slices.Concat(sidesA, localA), slices.Concat(sidesB, localB))
+	separated, err := meshbool.SeparatedOperands(ma, mb)
+	if err != nil {
+		return false, err
+	}
+	if separated {
+		if retained, _ := meshbool.SeparationReach(ma); retained <= reach {
+			return true, nil
+		}
+	}
+	meshbool.AttachCapSides(ma, mb, sidesA, sidesB)
+	return meshbool.SeparatedOperands(ma, mb)
 }
 
 // separatedPrismWallContact adds retained and swept-wall sides after the proximity

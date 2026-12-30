@@ -37,8 +37,10 @@ type FlushFaces struct {
 	inside  map[[2]int]bool
 	// plane is the first operand's cap side of the separated cap pair SeparatedOperands found, nil until it finds one,
 	// and planeReach that pair's reach.
-	plane       *CapSide
-	planeReach  float64
+	plane      *CapSide
+	planeReach float64
+	// planeLocal reports that one of the pair's sides was read from the faces near the other operand (§20.2).
+	planeLocal  bool
 	wallPair    bool
 	carrierPair bool
 	circleWall  *CircleWallTrial
