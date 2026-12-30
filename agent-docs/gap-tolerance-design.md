@@ -193,6 +193,13 @@ each other get no second build: a shift shorter than their Slack leaves them too
 This compares proven bounds and runs no check. The Union does it because `Refine` and the measurements read the result
 alone.
 
+A moved Cut whose largest vertex bound passes the gap tolerance is built once more with each translation reversed
+through every Decisive contact without Slack that it moved outward through (`booleaneval.tightenCut`). Where the target
+turns away from a flat tool face along a curve, as a rounded corner that meets a slot wall does, the outward move
+crosses the curve at almost no angle. The reversed result is kept only when its largest vertex bound is smaller and its
+volume bound, area slack and count of bare source groups are no larger. A grown piece is never reversed. The second
+Boolean runs for those Cuts alone, and it runs whether or not its result is kept.
+
 **Faces flush within rounding.** Two flat faces drawn on one plane whose axes are not the coordinate axes hold corners
 that round apart, so the exact predicates read slivers between them instead of a coplanar overlap. A modeling
 operation therefore looks for such a pair before it cuts (`meshbool.NearFlushContact`,

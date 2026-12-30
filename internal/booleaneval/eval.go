@@ -335,6 +335,15 @@ func evaluateRetried(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 			}
 		}
 	}
+	var used map[int]pieceShift
+	if op == meshbool.OpCut && leavesGates(ctx, nil, nil) {
+		built := recordShifts(attempt, &used)
+		ev, rerr := retry(ctx, err, op, piecesB, built)
+		if rerr != nil {
+			return ev, rerr
+		}
+		return tightenCut(gaptol.Reach(ctx), touch, ev, piecesB, used, attempt), nil
+	}
 	ev, rerr := retry(ctx, err, op, piecesB, attempt)
 	if rerr == nil && op == meshbool.OpUnion && leavesGates(ctx, nil, nil) {
 		return tightenUnion(ctx, touch, ev, mb, piecesB, attempt), nil
